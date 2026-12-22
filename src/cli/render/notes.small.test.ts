@@ -31,6 +31,41 @@ function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
 describe("rowNote", () => {
   test.each<[string, WorkItemSummary, string | undefined]>([
     [
+      "the start time of an item that waits for it",
+      summary({
+        startBlocker: "scheduled",
+        startAfter: "2026-12-24T08:00:00.000Z",
+      }),
+      "12月24日 17:00 から",
+    ],
+    [
+      "the start time before the change of the issue",
+      summary({
+        startBlocker: "scheduled",
+        startAfter: "2026-12-24T08:00:00.000Z",
+        issueChanged: true,
+      }),
+      "12月24日 17:00 から · 元の Issue が変わりました",
+    ],
+    [
+      "the start time after what a person has to decide",
+      summary({
+        startBlocker: "no_product",
+        startAfter: "2026-12-24T08:00:00.000Z",
+      }),
+      "プロダクトを選んでください · 12月24日 17:00 から",
+    ],
+    [
+      "the start time of an item on hold",
+      summary({ status: "on_hold", startAfter: "2026-12-24T08:00:00.000Z" }),
+      "12月24日 17:00 から",
+    ],
+    [
+      "nothing for a start time that passed",
+      summary({ startAfter: "2026-12-04T08:00:00.000Z" }),
+      undefined,
+    ],
+    [
       "the phase and the time of a running item",
       summary({ status: "running", run: runSummary() }),
       "実装 · 30分",

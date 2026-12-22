@@ -348,6 +348,7 @@ describe("createUpdateWorkItem", () => {
           patternChosenBy: null,
           patternReason: null,
           patternJudgedAt: null,
+          startAfter: null,
           updatedAt: NOW,
           textUpdatedAt: NOW,
         },
@@ -1110,6 +1111,7 @@ describe("createUpdateWorkItem and the mark of the pattern judgement", () => {
     patternChosenBy: "factory",
     patternReason: "Open decisions.",
     patternJudgedAt: CREATED_AT,
+    startAfter: null,
   };
 
   function written(
@@ -1262,6 +1264,7 @@ describe("createUpdateWorkItem and returning the pattern to the factory", () => 
     patternChosenBy: "factory",
     patternReason: "Open decisions.",
     patternJudgedAt: CREATED_AT,
+    startAfter: null,
   };
 
   function run(stored: WorkItem, input: { title?: string } = {}) {

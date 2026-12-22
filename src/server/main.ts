@@ -107,6 +107,7 @@ import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -1162,6 +1163,14 @@ const local = localNamesOf(
 );
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);
+// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのと、PR の終わりをレビューの項目に伝えるのと、レビューに元の依頼を渡すのに使う。
+const reviewLinks = createResolveReviewOrigin({
+  repository,
+  runs: runRepository,
+  pullRequests: pullRequestIntakeStore,
+  issues: issueIntakeStore,
+  products: productRepository,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
@@ -1269,6 +1278,12 @@ const runWorkItem = createRunWorkItem({
   // レビューの項目の、元の PR と、準備で読み直す PR の姿と、実行ごとの記録。
   pullRequestIntake: pullRequestIntakeStore,
   reviewPullRequests: githubReviewPullRequests,
+  readOriginRequest: createReadOriginRequest({
+    origins: reviewLinks,
+    runs: runRepository,
+    requirements: runRequirementsRepository,
+    changeRequests: changeRequestRepository,
+  }),
   reviews: pullRequestReviewStore,
   wait: (milliseconds) => Bun.sleep(milliseconds),
 });
@@ -1368,14 +1383,6 @@ const startNextWorkItem = createStartNextWorkItem({
   control,
   onRunSettled: runSettled,
   onError: logRunnerError,
-});
-// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのと、PR の終わりをレビューの項目に伝えるのに使う。
-const reviewLinks = createResolveReviewOrigin({
-  repository,
-  runs: runRepository,
-  pullRequests: pullRequestIntakeStore,
-  issues: issueIntakeStore,
-  products: productRepository,
 });
 // ファクトリーが作った PR が終わったとき、その PR のレビューの項目を、見張りの回を待たずに終わらせる。同期の取り込みと、閉じる操作が呼ぶ。
 const finishReviewItemsOfPullRequest = createFinishReviewItemsOfPullRequest({

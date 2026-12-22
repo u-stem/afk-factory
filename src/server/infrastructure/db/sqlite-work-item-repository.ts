@@ -144,6 +144,7 @@ const ITEM_COLUMNS = {
   patternReason: workItems.patternReason,
   patternJudgedAt: workItems.patternJudgedAt,
   textUpdatedAt: workItems.textUpdatedAt,
+  startAfter: workItems.startAfter,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -160,6 +161,7 @@ const SUMMARY_COLUMNS = {
   repository: workItems.repository,
   source: workItems.source,
   status: workItems.status,
+  startAfter: workItems.startAfter,
   createdAt: workItems.createdAt,
   effectiveProductId: products.id,
   finishedAt: workItems.finishedAt,
@@ -501,6 +503,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): number {
       patternReason: item.patternReason ?? null,
       patternJudgedAt: item.patternJudgedAt ?? null,
       textUpdatedAt: item.textUpdatedAt ?? null,
+      startAfter: item.startAfter ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -655,6 +658,7 @@ export function createSqliteWorkItemRepository(
           ...(values.textUpdatedAt === undefined
             ? {}
             : { textUpdatedAt: values.textUpdatedAt }),
+          startAfter: values.startAfter,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))
@@ -1453,6 +1457,7 @@ export function createSqliteWorkItemRepository(
           patternChosenBy: workItems.patternChosenBy,
           patternJudgedAt: workItems.patternJudgedAt,
           updatedAt: workItems.updatedAt,
+          startAfter: workItems.startAfter,
         })
         .from(workItems)
         .where(ALIVE)
@@ -1496,6 +1501,7 @@ export function createSqliteWorkItemRepository(
               patternJudgedAt: row.patternJudgedAt,
               updatedAt: row.updatedAt,
             }),
+            startAfter: row.startAfter,
           };
         });
     },

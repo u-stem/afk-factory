@@ -644,7 +644,7 @@ export function createGetWorkItem(deps: {
     );
     return {
       ...item,
-      ...resolveWorkItemStart(item, repositories, deps.blocks),
+      ...resolveWorkItemStart(item, repositories, deps.blocks, now),
       canceledMidRun,
       patternJudgementPending: patternJudgementPending({
         ...item,
@@ -708,6 +708,7 @@ export function createGetWorkItem(deps: {
                         .findById(review.effectiveProductId)
                         ?.repositories.map((repository) => repository.fullName),
                   deps.blocks,
+                  now,
                 ).startBlocker,
             })
           : null,

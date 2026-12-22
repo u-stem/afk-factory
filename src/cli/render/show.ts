@@ -254,6 +254,7 @@ function attributes(
             kind: detail.kind,
             status: detail.status,
             startBlocker: detail.startBlocker,
+            startAfter: detail.startAfter,
             run: run ?? null,
             changeRequestQueued: detail.changeRequest !== null,
             pullRequestConflicting: detail.pullRequestConflicting,

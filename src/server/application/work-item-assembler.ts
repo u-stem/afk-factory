@@ -21,7 +21,7 @@ export type WorkItemAssembler = {
   /**
    * 入力が、作業項目の決まりに合うかを確かめる。
    *
-   * ID と時刻は使わない。合わない入力で ID を使い切らないため。
+   * ID は使わない。合わない入力で ID を使い切らないため。時刻は、開始日時を確かめるときだけ読む。
    * プロダクトとリポジトリは、プロダクトの保存先で確かめる。
    * 原因の項目は、作業項目の保存先で確かめる。保存先を渡さないときは、原因の項目を結べない。
    *
@@ -71,6 +71,7 @@ export function createWorkItemAssembler(deps: {
             ?.repositories.map((repository) => repository.fullName),
         acceptedKinds,
         (id) => deps.repository?.findById(id),
+        () => deps.clock.now(),
       ),
     assemble: (fields, entry) =>
       createWorkItem(

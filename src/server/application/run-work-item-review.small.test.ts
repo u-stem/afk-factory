@@ -60,6 +60,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { OriginRequest } from "@/server/domain/origin-request";
 import type {
   ReviewChanges,
   ReviewFinding,
@@ -226,6 +227,15 @@ function manifestWith(range: string): string {
     overrides: { hono: "4.13.23" },
   });
 }
+
+// PR を作った作業項目の、元の依頼。
+const ORIGIN_REQUEST: OriginRequest = {
+  title: "Add search",
+  description: "Find posts by title",
+  acceptanceCriteria: [],
+  outOfScope: [],
+  requests: [],
+};
 
 // 準備を終えて、読む途中で止まった実行。
 function pausedAt(phase: Run["phase"], sessionId: string | null): Run {
@@ -467,6 +477,8 @@ type Options = {
   stopsWhileReadingChangedFiles?: boolean;
   /** 変更の要約を読んでいる間に、実行を止める(一時停止と中止が使う合図)か。 */
   stopsWhileReading?: boolean;
+  /** PR を作った作業項目の、元の依頼の読み出し。省くと、記録で決まらない PR。 */
+  readOriginRequest?: RunWorkItemDeps["readOriginRequest"];
   /** 変更の要約を実行に書けないか。 */
   summaryWriteFails?: boolean;
   /** 起動の前に読む claude の版。省くと、読めない。 */
@@ -812,6 +824,7 @@ function setUp(options: Options = {}) {
       },
     },
     packageRanges: SEMVER_RANGES,
+    readOriginRequest: options.readOriginRequest ?? (() => null),
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
     parseYaml: (text: string): unknown => Bun.YAML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
@@ -3520,6 +3533,34 @@ describe("a review that resumes", () => {
     ]).toEqual([[], true, true]);
   });
 
+  test("hands the original request again when there is no session yet", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record(),
+      readOriginRequest: () => ORIGIN_REQUEST,
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
+  });
+
+  test("does not repeat the original request in the same session", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      readOriginRequest: () => ORIGIN_REQUEST,
+    });
+
+    await world.start();
+
+    expect(
+      world.requests.some(({ prompt }) =>
+        prompt.includes(ORIGIN_REQUEST.description),
+      ),
+    ).toBe(false);
+  });
+
   test("keeps the mode that the preparation decided", async () => {
     const world = setUp({
       run: pausedAt("implementing", "session-1"),
@@ -3816,6 +3857,50 @@ describe("a review that resumes", () => {
   });
 });
 
+describe("the original request of the pull request", () => {
+  test("is read for the pull request and handed to the read", async () => {
+    const asked: [string, string][] = [];
+    const world = setUp({
+      readOriginRequest: (target, reviewItemId) => {
+        asked.push([target.id, reviewItemId]);
+        return ORIGIN_REQUEST;
+      },
+    });
+
+    await world.start();
+
+    expect(asked).toEqual([["PR_1", "item-1"]]);
+    expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
+  });
+
+  test("is handed to a re-review, which has a new session", async () => {
+    const world = setUp({
+      rereview: { trigger: "relabel", replies: [], previous: null },
+      readOriginRequest: () => ORIGIN_REQUEST,
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
+  });
+
+  test("is left out when the records cannot be read, and the review goes on", async () => {
+    const world = setUp({
+      readOriginRequest: () => {
+        throw new Error("a broken row");
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).not.toContain("work-item-title");
+    expect(world.logged.map(([message]) => message)).toContain(
+      "Failed to read the original request of the pull request for review run run-1:",
+    );
+    expect(world.statuses.at(-1)?.to).toBe("reported");
+  });
+});
+
 describe("reviewTargetOf", () => {
   test("returns the values that the preparation decided", () => {
     const review = {
@@ -3829,7 +3914,7 @@ describe("reviewTargetOf", () => {
       changedFiles: null,
       touchesUi: false,
       ci: { kind: "none" },
-      dependencyUpdates: null,
+      facts: { dependencyUpdates: null, originRequest: null },
     } as const;
 
     expect(reviewTargetOf({ review })).toBe(review);

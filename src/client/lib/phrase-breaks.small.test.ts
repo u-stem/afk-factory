@@ -76,6 +76,22 @@ describe("insertPhraseBreaks", () => {
     });
   });
 
+  test("puts no break before a phrase that starts with a space", () => {
+    const tree = paragraph({
+      type: "text",
+      value: "`afkctl` が `RangeError` で終わる",
+    });
+
+    const children = insertPhraseBreaks(tree).children ?? [];
+
+    const spacesAfterBreak = children.filter(
+      (child, index) =>
+        children[index - 1]?.tagName === "wbr" &&
+        hastText(child).startsWith(" "),
+    );
+    expect(spacesAfterBreak).toEqual([]);
+  });
+
   test("wraps the letters around ASCII symbols so they do not break", () => {
     const tree = paragraph({ type: "text", value: "a/b" });
 
@@ -292,7 +308,6 @@ describe("insertPhraseBreaks", () => {
     expect(result).toEqual(
       paragraph(
         { type: "text", value: "設定の" },
-        WBR,
         { type: "text", value: " " },
         strong(image, { type: "text", value: "GitHub" }),
       ),

@@ -5,6 +5,7 @@ import {
   type CommitCheck,
   type HeadChecks,
   isCheckOutcome,
+  isFailedOutcome,
 } from "@/server/domain/commit-checks";
 
 /**
@@ -12,9 +13,10 @@ import {
  *
  * `statusCheckRollup { ... }` の中に置く。件数の上限で読まなかった分は、`totalCount` から分かる。
  * チェックの実行(`CheckRun`)と、コミットステータス(`StatusContext`)の両方を読む。
+ * `checkSuite` は、チェックが属するまとまりで、GitHub Actions では、ワークフローの実行1回分である。
  */
 export const CHECK_CONTEXTS_FIELDS =
-  "contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } }";
+  "contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion checkSuite { conclusion } } ... on StatusContext { context state } } }";
 
 // 小文字にした語が `CheckOutcome` にあれば、その語。なければ `unknown`。
 function knownOutcome(word: string): CheckOutcome {
@@ -48,6 +50,12 @@ export const contextsSchema = z.object({
   nodes: z.array(z.unknown()),
 });
 
+// 読めたチェックと、それが属するまとまりが、取り消されて終わったか。
+type ReadCheck = {
+  readonly check: CommitCheck;
+  readonly suiteCancelled: boolean;
+};
+
 // チェック1つ。実行(`CheckRun`)かコミットステータス(`StatusContext`)で、知っている形のものだけを読む。
 // 終わっていない実行は結論を持たない。終わった実行の結論の語は、`CheckOutcome` の語に合わせる。知らない語は `unknown` にする。
 const checkNodeSchema = z.discriminatedUnion("__typename", [
@@ -57,10 +65,14 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
       name: z.string(),
       status: z.string(),
       conclusion: z.string().nullable(),
+      checkSuite: z.object({ conclusion: z.string().nullable() }).optional(),
     })
-    .transform((node): CommitCheck => ({
-      name: node.name,
-      outcome: outcomeOfRun(node.status, node.conclusion),
+    .transform((node): ReadCheck => ({
+      check: {
+        name: node.name,
+        outcome: outcomeOfRun(node.status, node.conclusion),
+      },
+      suiteCancelled: node.checkSuite?.conclusion === "CANCELLED",
     })),
   z
     .object({
@@ -68,24 +80,37 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
       context: z.string(),
       state: z.string(),
     })
-    .transform((node): CommitCheck => ({
-      name: node.context,
-      outcome: knownOutcome(node.state),
+    .transform((node): ReadCheck => ({
+      check: { name: node.context, outcome: knownOutcome(node.state) },
+      suiteCancelled: false,
     })),
 ]);
 
+// `contexts` の `nodes` から、読めたチェックを取り出す。形が読めなかったものは、入れない。
+function readChecks(contexts: z.infer<typeof contextsSchema>): ReadCheck[] {
+  return contexts.nodes.flatMap((node) => {
+    const read = checkNodeSchema.safeParse(node);
+    return read.success ? [read.data] : [];
+  });
+}
+
 /**
- * `contexts` の `nodes` から、読めたチェックを取り出す。形が読めなかったものは、入れない。
+ * `contexts` の `nodes` から、読めたチェックを取り出す。取り消された実行の中の失敗は、取り消しにする。
+ *
+ * 分けた job の結果をまとめる job(`if: always()`)は、実行が取り消されると、失敗で終わる。
+ * それを失敗と読むと、何も失敗していないのに、人を呼ぶ。
  *
  * @param contexts `contextsSchema` で読んだ `contexts`。
+ * @returns 読めたチェック。形が読めなかったものは、入れない。
  */
-export function checksOf(
+export function checksWithCancelledRuns(
   contexts: z.infer<typeof contextsSchema>,
 ): CommitCheck[] {
-  return contexts.nodes.flatMap((node) => {
-    const check = checkNodeSchema.safeParse(node);
-    return check.success ? [check.data] : [];
-  });
+  return readChecks(contexts).map(({ check, suiteCancelled }) =>
+    suiteCancelled && isFailedOutcome(check.outcome)
+      ? { ...check, outcome: "cancelled" }
+      : check,
+  );
 }
 
 /**
@@ -104,7 +129,7 @@ export function checksReadOf(
   } | null,
 ): Pick<HeadChecks, "checks" | "omitted" | "rollupPending"> {
   if (rollup === null) return { checks: [], omitted: 0, rollupPending: false };
-  const checks = checksOf(rollup.contexts);
+  const checks = readChecks(rollup.contexts).map(({ check }) => check);
   return {
     checks,
     omitted: Math.max(0, rollup.contexts.totalCount - checks.length),

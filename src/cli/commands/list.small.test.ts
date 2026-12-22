@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { parseStatuses } from "@/cli/commands/list";
 import { CliError } from "@/cli/errors";
-import { cli, factory, json, product, summary } from "@/cli/fakes.test-support";
+import {
+  cli,
+  factory,
+  json,
+  jsonWithoutStartAfter,
+  product,
+  summary,
+} from "@/cli/fakes.test-support";
 import type { WorkItemStatus } from "@/shared/api-types";
 
 const STORE = product({ id: "p-store", name: "ストア" });
@@ -40,6 +47,18 @@ describe("afkctl list", () => {
         "  #2  機能  待つ            12月4日",
         "",
       ].join("\n"),
+    ]);
+  });
+
+  test("lists the items of an old server that does not know the start time", async () => {
+    const result = await cli(["list"], {
+      ...ROUTES,
+      "GET /api/work-items": jsonWithoutStartAfter(UNFINISHED),
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      expect.stringContaining("#2  機能  待つ"),
     ]);
   });
 

@@ -522,7 +522,11 @@ export function nextSession(
     answersInText({ settings: call.settings ?? null });
   // 題は、最初のプロンプトから取ったものを持ち続ける。費用は、題ごとに変わることがある。
   const title =
-    previous?.title ?? workItemTitle(call.prompt) ?? reviewTitleOf(call.prompt);
+    previous?.title ??
+    // レビューの頼みは、PR を作った作業項目の題を、区切りに入れて持つことがある。レビューの項目の題は、PR の番号から引く。
+    (REVIEW_PROMPT.test(call.prompt)
+      ? reviewTitleOf(call.prompt)
+      : workItemTitle(call.prompt));
   const costs =
     title === CHECKS_REPEAT.title
       ? { ...COSTS, ...CHECKS_REPEAT.costs }

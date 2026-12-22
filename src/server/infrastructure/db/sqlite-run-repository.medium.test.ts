@@ -699,6 +699,7 @@ describe("createSqliteRunRepository", () => {
       patternChosenBy: null,
       patternReason: null,
       patternJudgedAt: null,
+      startAfter: null,
       updatedAt: STARTED_AT,
     });
     addSucceededRun("run-1", "item-a");

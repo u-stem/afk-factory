@@ -33,6 +33,7 @@
 | `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                              |
 | `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                |
 | `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                              |
+| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                  |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -79,12 +80,19 @@
   - やり直しで待機中へ戻すときは、状態と同じトランザクションで、`pattern_judged_at` を NULL に戻す
     - ファクトリーが選んだ既定のパターンは、`pattern_chosen_by` と `pattern_reason` も NULL に戻す
 - `text_updated_at` は、タイトルか説明を変えたときだけ、`updated_at` と同じ時刻を書く
-  - `updated_at` は、種別、プロダクト、リポジトリ、原因の項目を変えても進む
+  - `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時を変えても進む
   - 文が変わったかを、正確に決めるために持つ
     - 使うのは、実行の証拠で選ぶ判断である（[pipeline.md](../factory/pipeline.md) の「着手の前のパターンの判断」）
   - NULL を許す
     - 既存の行は NULL のままにして、埋め戻さない
     - この列を足す前に文を変えた項目も、変えていないものとして読む
+- `start_after` は、NULL を許す
+  - NULL は、すぐに着手してよいという正式な状態である
+    - 既存の行は NULL のままにして、埋め戻さない
+  - 時刻が過ぎても、着手しても、NULL に戻さない
+    - 待つかは、読むたびに今の時刻と比べて決める（`src/server/domain/start-after.ts`）
+  - 変えたら、`updated_at` を進める
+    - 開始日時は、項目自身の値として扱うため
 - `source` は、作業項目を作るときに、入口が決めて書く
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない

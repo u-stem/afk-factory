@@ -49,6 +49,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
           },
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    // 開始日時。待たないなら null。過ぎた後も残る。
+    startAfter: toIsoOrNull(item.startAfter ?? null),
     // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
     changeRequestQueued: item.changeRequestQueued,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
@@ -103,6 +105,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
+    startAfter: toIsoOrNull(item.startAfter ?? null),
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,

@@ -25,6 +25,9 @@ export function describeFieldError(error: ApiFieldError): string {
         // 原因の項目の invalid_value は、結べない項目を選んだこと(ない、削除した、実装の項目でない、自分自身)と、不具合以外の項目に結ぼうとしたことを表す。
         case "causedBy":
           return "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。";
+        // 開始日時の invalid_value は、過ぎているか、上限(サーバーの `START_AFTER_MAX_AHEAD_MS`)より先であることを表す。
+        case "startAfter":
+          return "今より後で、366日以内の日時にしてください。";
         // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査の項目は、パターンを選べない)。
         case "pattern":
           return "この種別では選べません。";
@@ -48,6 +51,7 @@ export function describeFieldError(error: ApiFieldError): string {
     // 原因の項目の locked は、結んだ原因の項目を外さずに、不具合から別の種別へ変えようとしたことを表す。
     // パターンの locked は、実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了、続きのある中止)に、パターンを変えようとしたことを表す。
     // ファクトリーに選び直させる変更の locked も、同じ状態で送ったことを表す。
+    // 開始日時の locked は、待機中でも保留でもない項目の、開始日時を変えようとしたことを表す。
     case "locked":
       switch (error.field) {
         case "kind":
@@ -57,6 +61,8 @@ export function describeFieldError(error: ApiFieldError): string {
         case "pattern":
         case "returnPatternToFactory":
           return "着手した後は、変えられません。";
+        case "startAfter":
+          return "変えられるのは、待機中と保留の間だけです。";
         case "title":
         case "description":
           return "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";

@@ -1,4 +1,4 @@
-import type { FieldErrors, Product } from "@/cli/client";
+import type { FieldErrors, Product, WorkItemDetail } from "@/cli/client";
 import {
   type Choice,
   flagOption,
@@ -6,8 +6,9 @@ import {
   type ParsedArgs,
   stringOption,
 } from "@/cli/command";
-import type { Context } from "@/cli/context";
+import { type Context, printDetail } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
+import { parseLocalDateTime } from "@/cli/lib/local-date-time";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
 import {
@@ -21,6 +22,7 @@ import { describeFieldError } from "@/shared/field-error-text";
 import { type FlowPattern, patternChoicesOf } from "@/shared/flow-pattern";
 import { attemptText } from "@/shared/run-labels";
 import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
+import { startAfterText } from "@/shared/start-after-text";
 import {
   ADDABLE_KINDS,
   FIELD_LABELS,
@@ -77,6 +79,100 @@ export const CAUSED_BY_OPTION = {
   description: "原因の項目（番号か ID）。bug の項目だけが持てる",
   candidates: "item",
 } as const satisfies OptionSpec;
+
+/**
+ * `--start-after` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ *
+ * 値は、この Mac の時間帯の日時で、`afkctl edit` の `--no-start-after` で消す。
+ */
+export const START_AFTER_OPTION = {
+  type: "string",
+  value: "日時",
+  description: "この日時まで始めない。書き方は例を参照",
+} as const satisfies OptionSpec;
+
+/**
+ * `--start-after` を読む。
+ *
+ * 過ぎていないかと、先すぎないかは、サーバーが決める。
+ *
+ * @param args 解いた引数。
+ * @param context 呼び出しの文脈。今の時刻と時間帯を読む。
+ * @returns 開始日時(ISO 8601)。付いていなければ undefined。
+ * @throws {CliError} 日時として読めない値(使い方の誤り)。
+ */
+export function startAfterOption(
+  args: ParsedArgs,
+  context: Pick<Context, "now" | "timeZone">,
+): string | undefined {
+  const text = stringOption(args, "start-after");
+  if (text === undefined) return undefined;
+  const at = parseLocalDateTime(text, context.now, context.timeZone);
+  if (at === undefined) {
+    throw usageError(
+      `開始日時を読めません: ${excerpt(text)}`,
+      "YYYY-MM-DD HH:MM か MM-DD HH:MM で書いてください。空白を含むので、引用符で囲みます。例: --start-after '12-24 17:00'",
+    );
+  }
+  return at.toISOString();
+}
+
+/**
+ * 項目が開始日時を待つなら、その日時を、薄い行で出す。年を省いて書いた日時が、どの年になったかを、すぐ確かめられるようにするため。
+ *
+ * @param context 呼び出しの文脈。
+ * @param item 項目の状態と、開始日時。
+ */
+export function printStartAfter(
+  context: Context,
+  item: Parameters<typeof startAfterText>[0],
+): void {
+  const text = startAfterText(item, context.now.getTime(), context.timeZone);
+  if (text !== undefined) {
+    printDetail(
+      context,
+      context.style.dim(`${FIELD_LABELS.startAfter}: ${text}`),
+    );
+  }
+}
+
+/**
+ * 足したか直した項目を読み戻す。
+ *
+ * 書き込みは済んでいるので、読めないことでは失敗にしない。失敗にすると、やり直しで、二重に足すことがあるため。
+ *
+ * @param context 呼び出しの文脈。
+ * @param id 項目の ID。
+ * @returns サーバーが記録した項目。読めなければ、理由によらず undefined。
+ */
+export async function readBack(
+  context: Context,
+  id: string,
+): Promise<Safe<WorkItemDetail> | undefined> {
+  try {
+    const detail = await context.api.getWorkItem(id);
+    return detail === undefined ? undefined : toSafe(detail);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 頼んだとおりに待たない項目を、すぐ止める手を答える。待機中なら保留に、進行中なら一時停止にする。
+ *
+ * @param item サーバーが記録した項目。
+ * @returns 手の文。ほかの状態なら空。
+ */
+export function remedyFor(item: Safe<WorkItemDetail>): string[] {
+  switch (item.status) {
+    case "todo":
+      return [`すぐ保留にするには: afkctl hold ${item.number}`];
+    case "running":
+      return [`すぐ止めるには: afkctl pause ${item.number}`];
+    default:
+      return [];
+  }
+}
 
 /**
  * `--pattern` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。

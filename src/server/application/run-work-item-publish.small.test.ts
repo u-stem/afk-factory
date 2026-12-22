@@ -345,6 +345,7 @@ function setUp(options: Options = {}) {
         readRecord: async () => ({ kind: "missing" }),
       },
       packageRanges: SEMVER_RANGES,
+      readOriginRequest: () => null,
       parseToml: (text: string): unknown => Bun.TOML.parse(text),
       parseYaml: (text: string): unknown => Bun.YAML.parse(text),
       dependencyDeadline: () =>
