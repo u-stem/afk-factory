@@ -9,6 +9,7 @@ import {
   type Authorize,
 } from "@/server/presentation/access-key-guard";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { requestGuard } from "@/server/presentation/request-guard";
 import {
   type ApiFieldError,
@@ -42,9 +43,11 @@ type ApiOptions = {
    */
   readonly authorize?: Authorize | undefined;
   /**
-   * 登録の前の確かめの要求が、検査を通り、本文を読んで検証し終えた後に呼ぶ。
-   * Bun.serve の idleTimeout を、この要求だけ外すために使う。`/mcp` と同じ決め方である。
-   * 検査の前や、本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない。
+   * Bun.serve の idleTimeout を、長く待つ要求だけ外す口。どれも、検査と鍵の確かめを通った後に呼ぶ。`/mcp` と同じ決め方である。
+   *
+   * - `needsNoIdleTimeout` の要求は、鍵を確かめた後に呼ぶ
+   * - 登録の前の確かめの要求は、本文を読んで検証し終えた後に呼ぶ。
+   *   本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない
    */
   readonly liftIdleTimeout?: (request: Request) => void;
   /**
@@ -76,6 +79,16 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   const app = base.route("/", signInRoutes(useCases));
   if (options.authorize !== undefined) {
     app.use(accessKeyGuard(options.authorize));
+  }
+  const liftIdleTimeout = options.liftIdleTimeout;
+  if (liftIdleTimeout !== undefined) {
+    // 鍵の確かめより後に置く。鍵のない相手の要求は、通常の idleTimeout のままにする。
+    app.use(async (c, next) => {
+      if (needsNoIdleTimeout(c.req.method, new URL(c.req.url).pathname)) {
+        liftIdleTimeout(c.req.raw);
+      }
+      return next();
+    });
   }
   const inFlight = options.inFlight;
   if (inFlight !== undefined) {
@@ -114,7 +127,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   // 小さなアプリは、`/api` を除いた全体のパスを持ち、`/` に束ねる。分類表や文書が書くパスと、同じ文字列で探せる。
   // 並びが意味を持つのは、1つの小さなアプリの中だけである(`/work-items/done` は `/work-items/:id` より先)。
   return app
-    .route("/", workItemRoutes(useCases, options.liftIdleTimeout))
+    .route("/", workItemRoutes(useCases, liftIdleTimeout))
     .route("/", productRoutes(useCases))
     .route("/", factoryRoutes(useCases))
     .route("/", awayRoutes(useCases))

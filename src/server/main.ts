@@ -336,7 +336,6 @@ import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
-import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
@@ -505,7 +504,7 @@ const GH_LIMITS: GhLimits = {
   list: {
     // すべてのページを合わせた長さ。
     // 大きな組織のメンバーは数百件のリポジトリを持ち、100件のページごとに1秒ほどかかるため、長くとる。
-    // この要求だけは、Bun.serve の idleTimeout を外す(`handleApi`)。
+    // この要求だけは、Bun.serve の idleTimeout を外す(`createApi`)。
     timeoutMs: 60_000,
     // 読むページの数の上限。1ページ100件なので5,000件になる。
     // 1ページに1秒ほどかかるので、`timeoutMs` の中で読み切れる数にする。カーソルが終わらないときの歯止め。
@@ -2306,7 +2305,8 @@ const apiUseCases: ApiUseCases = {
 const authorize = openAccess
   ? undefined
   : (token: string) => accessKey !== undefined && sameToken(token, accessKey);
-// 登録の前の確かめは、検査と本文の検証を通った後に、idleTimeout を外す。`server` は、下で待ち受けを始めた後に読む。
+// 長く待つ要求だけ、検査と鍵の確かめを通った後に、idleTimeout を外す(`createApi`)。`server` は、下で待ち受けを始めた後に読む。
+// 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` などが決める。
 const api = createApi(apiUseCases, {
   authorize,
   liftIdleTimeout: (request) => server.timeout(request, 0),
@@ -2397,17 +2397,6 @@ const agentTelemetry = createAgentTelemetry(
     clock: systemClock,
   }),
 );
-const handleApi = (
-  request: Request,
-  server: Pick<Bun.Server<unknown>, "timeout">,
-) => {
-  // 長く待つ要求だけ、idleTimeout を外す(登録の候補の一覧、リポジトリの確かめ直し、データのフォルダの大きさ)。
-  // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` が決める。
-  if (needsNoIdleTimeout(request.method, new URL(request.url).pathname)) {
-    server.timeout(request, 0);
-  }
-  return api.fetch(request);
-};
 
 // ポートは、1つの DB を1つのサーバーだけが使うことの、守りにしない。守りは DB の鍵である(`takeDatabaseLockOrExit`)。
 // Bun 1.4.5 の macOS で確かめた。`development: false` を明示すると、`reusePort` を書かなくても、
@@ -2435,8 +2424,8 @@ function serveOrExit() {
         // MCP のクライアントが OAuth を始めようとする要求。SPA の HTML に流さない。
         ...OAUTH_REFUSAL_ROUTES,
         // 未知の API のパスも Hono が JSON を返す。SPA の HTML に流さない。
-        "/api": handleApi,
-        "/api/*": handleApi,
+        "/api": (request: Request) => api.fetch(request),
+        "/api/*": (request: Request) => api.fetch(request),
         // 完全に `/mcp` のときだけ。`/mcp/` から下は、これまでどおり SPA に流れる。
         // idleTimeout は、`createMcp` が、検査と本文の読み込みの後に外す。
         "/mcp": (request: Request) => mcp.fetch(request),

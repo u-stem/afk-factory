@@ -10615,6 +10615,50 @@ describe("the access key of the API", () => {
     expect(response.status).toBe(200);
   });
 
+  // idleTimeout を外すのは、鍵を確かめた後だけである。鍵のない相手に、接続を握り続けさせないため。
+  test.each<[string, string, Record<string, string>, number]>([
+    [
+      "a long request with the key",
+      "/api/github/repositories",
+      { ...HOST, Authorization: "Bearer right" },
+      1,
+    ],
+    ["a long request without the key", "/api/github/repositories", HOST, 0],
+    [
+      "a long request with another key",
+      "/api/github/repositories",
+      { ...HOST, Authorization: "Bearer wrong" },
+      0,
+    ],
+    [
+      "a long request that the guard refuses",
+      "/api/github/repositories",
+      { Host: "evil.example", Authorization: "Bearer right" },
+      0,
+    ],
+    [
+      "a short request with the key",
+      "/api/factory",
+      { ...HOST, Authorization: "Bearer right" },
+      0,
+    ],
+  ])(
+    "lifts the idle timeout only for %s",
+    async (_case, path, headers, times) => {
+      let lifted = 0;
+      const api = createApi(fakeUseCases(), {
+        authorize,
+        liftIdleTimeout: () => {
+          lifted += 1;
+        },
+      });
+
+      await api.request(path, { headers });
+
+      expect(lifted).toBe(times);
+    },
+  );
+
   test("does not count a refused request as work in flight", async () => {
     let counted = 0;
     const api = createApi(fakeUseCases(), {
