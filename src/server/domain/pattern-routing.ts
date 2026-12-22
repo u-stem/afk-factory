@@ -244,10 +244,10 @@ export function patternMarkAfterUpdate(input: {
 }
 
 // MCP の入口の更新の後に書く印。更新が、新しい判断を起こさないようにする。
-// どの入口の項目でも、待機中でなくても書く。書かないと、保留の解除か、MCP の入口のやり直しで待機中に戻ったときに、もう一度判断されるため。
-// Issue の項目は、まだ判断していなくても、いつも新しい印を書く。その項目は、既定のパターンで着手する。
-// ほかの入口の項目は、判断を試みた後のときだけ、印を新しい更新日時に移す。
-// まだ判断していなければ、印を書かない。足したときの1回の判断を、足した直後の更新で、飛ばせないようにするため。
+// 書くのは、誰もパターンを選んでいないときだけである。選びがあれば、印によらず判断されない。
+// 更新の前の文について判断を試みた後なら、どの入口の項目でも、印を新しい更新日時に移す。待機中でなくても移す。移さないと、保留の解除か、MCP の入口のやり直しで待機中に戻ったときに、もう一度判断されるため。
+// 待機中の Issue の項目は、更新の前の文をまだ判断していなくても、新しい印を書く。その項目は、既定のパターンで着手する。
+// それ以外で、更新の前の文をまだ判断していなければ、印を変えない。足したときの1回の判断と、人が文を直した後の判断し直しを、更新で飛ばせないようにするため。
 // 判断の途中の更新も、印を移す。途中の判断の答えは、移した先の版に書かれる(`route-work-item-patterns.ts` の `judgedVersionOf`)。
 function markAfterMcpUpdate(input: {
   readonly next: Parameters<typeof patternMarkAfterUpdate>[0]["next"];
@@ -258,7 +258,8 @@ function markAfterMcpUpdate(input: {
   const { next, mark, markedForNow, updatedAt } = input;
   const unmarked = { ...next, patternJudgedAt: null, updatedAt };
   const settles =
-    (next.source === "github_issue" || markedForNow) &&
+    (markedForNow ||
+      (next.source === "github_issue" && next.status === "todo")) &&
     lacksPatternJudgement(unmarked);
   return settles ? updatedAt : mark;
 }

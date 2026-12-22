@@ -496,7 +496,10 @@ describe("patternMarkAfterUpdate", () => {
         ).toEqual(AFTER);
       });
 
-      test("marks an item that was not judged yet", () => {
+      // 待機中の項目だけは、判断を待っていても、新しい印を書く。
+      const marksUnjudged = status === "todo";
+
+      test(`${marksUnjudged ? "marks" : "does not mark"} an item that was not judged yet`, () => {
         const base = input();
 
         expect(
@@ -512,7 +515,22 @@ describe("patternMarkAfterUpdate", () => {
               },
             }),
           ),
-        ).toEqual(AFTER);
+        ).toEqual(marksUnjudged ? AFTER : null);
+      });
+
+      test(`${marksUnjudged ? "replaces" : "keeps"} the mark of the text before a human edit`, () => {
+        const stale = new Date("2026-11-01T00:00:00.000Z");
+        const base = input();
+
+        expect(
+          patternMarkAfterUpdate(
+            input({
+              entry: "mcp",
+              current: { ...base.current, patternJudgedAt: stale },
+              next: { ...base.next, status, patternJudgedAt: stale },
+            }),
+          ),
+        ).toEqual(marksUnjudged ? AFTER : stale);
       });
     },
   );
