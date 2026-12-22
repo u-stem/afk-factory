@@ -327,13 +327,13 @@ describe("afkctl against a real server", () => {
     expect((await itemOf(number)).description).toBe("-x");
   });
 
-  test("exits with 1 and names the URL when the server is not running", async () => {
+  test("exits with 5 and names the URL when the server is not running", async () => {
     const result = await afkctl(["list"], {
       env: { AFK_FACTORY_URL: "http://127.0.0.1:1" },
     });
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
-      1,
+      5,
       "afkctl: afk-factory に接続できませんでした（http://127.0.0.1:1）。",
     ]);
   });

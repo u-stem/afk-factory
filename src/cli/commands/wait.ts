@@ -7,7 +7,14 @@ import {
   takeOptional,
 } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
-import { type Context, println } from "@/cli/context";
+import {
+  NO_FIELDS,
+  type WaitItem,
+  type WaitOccurrence,
+  type WaitResult,
+  type WaitRun,
+} from "@/cli/commands/wait-result";
+import { type Context, printJson, println } from "@/cli/context";
 import { CliError, usageError, WAIT_EXIT_CODES } from "@/cli/errors";
 import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
@@ -34,39 +41,101 @@ export const POLL_MS = 5_000;
  */
 export const MAX_FAILING_MS = 60_000;
 
+/**
+ * サーバーが起こし直されたかもしれないときに、前に読んだ鍵を覚えておく長さ(ミリ秒)。
+ * サーバーがメモリにだけ持つ記録(PR の CI の結果、衝突の印、着手しなかった理由)は、起こし直すと空になる。
+ * 取り込みなどの後に、同じ鍵で戻るので、戻ったものを新しいと数えないためである。
+ */
+export const RESTART_GRACE_MS = 5 * 60_000;
+
 /** `--timeout` に書ける上限(分)。1日である。 */
 const MAX_TIMEOUT_MINUTES = 24 * 60;
 
+// `--timeout` の単位ごとの長さ(ミリ秒)。単位のない数は分である。
+const TIMEOUT_UNIT_MS: Readonly<Record<string, number>> = {
+  "": 60_000,
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+};
+
 const TIMEOUT_OPTION = {
   type: "string",
-  value: "分",
+  value: "長さ",
   numeric: true,
-  description: `待つ上限（分）。省くと、起きるまで待つ。${MAX_TIMEOUT_MINUTES} まで`,
+  description: "待つ上限（90s、9m、1.5h。数だけは分）。1日まで",
 } as const satisfies OptionSpec;
 
 /** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番の鍵である。 */
 type Snapshot = {
+  readonly title: string;
   readonly status: WorkItemDetail["status"];
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
   readonly attention: readonly Factory["attention"][number][];
+  /** 動いているサーバーのコミット。分からなければ null。 */
+  readonly commit: string | null;
 };
+
+/** 人の出番と、確かめられる PR の鍵を覚えて、新しいものを見分ける。 */
+type KnownKeys = {
+  /** サーバーが起こし直されたかもしれないときに呼ぶ。今の鍵を、もう一度現れるまで、最長 `RESTART_GRACE_MS` 覚えておく。 */
+  readonly hold: () => void;
+  /** 読んだ鍵とサーバーのコミットを受けて、新しい鍵を返し、覚えている鍵を置き換える。コミットが変わっていれば、先に `hold` する。 */
+  readonly take: (
+    keys: readonly string[],
+    commit: string | null,
+  ) => ReadonlySet<string>;
+};
+
+// 前の回に読んだ鍵だけを覚える。消えて同じ鍵で戻ったものも、新しいものとして数えるためである。
+// 起こし直しの前後だけは、`held` に残した鍵を、新しいと数えない。
+function createKnownKeys(
+  now: () => number,
+  start: readonly string[],
+  startCommit: string | null,
+): KnownKeys {
+  let last = new Set(start);
+  let lastCommit = startCommit;
+  let held = new Set<string>();
+  let heldUntil = 0;
+  const hold = () => {
+    if (now() >= heldUntil) held.clear();
+    held = new Set([...held, ...last]);
+    heldUntil = now() + RESTART_GRACE_MS;
+  };
+  return {
+    hold,
+    take(keys, commit) {
+      if (commit !== lastCommit) hold();
+      lastCommit = commit;
+      if (now() >= heldUntil) held.clear();
+      const added = new Set(
+        keys.filter((key) => !last.has(key) && !held.has(key)),
+      );
+      last = new Set(keys);
+      // もう一度現れた鍵は、ふだんの扱いに戻す。
+      for (const key of keys) held.delete(key);
+      return added;
+    },
+  };
+}
 
 // `--timeout` の値を、ミリ秒にする。省けば undefined(上限なし)。
 function readTimeout(args: ParsedArgs): number | undefined {
   const text = stringOption(args, "timeout");
   if (text === undefined) return undefined;
-  const minutes = Number(text);
-  if (
-    !/^\d+(?:\.\d+)?$/.test(text) ||
-    minutes <= 0 ||
-    minutes > MAX_TIMEOUT_MINUTES
-  ) {
+  const [, amount, unit = ""] =
+    /^(\d+(?:\.\d+)?|\.\d+)([smh]?)$/.exec(text) ?? [];
+  // 形が合わなければ NaN になり、下の範囲の確かめで断る。
+  const ms = Number(amount) * Number(TIMEOUT_UNIT_MS[unit]);
+  if (!(ms > 0 && ms <= MAX_TIMEOUT_MINUTES * 60_000)) {
     throw usageError(
-      `--timeout は 0 より大きく ${MAX_TIMEOUT_MINUTES} 以下の分にしてください: ${excerpt(text)}`,
+      `--timeout は 0 より大きく1日（${MAX_TIMEOUT_MINUTES}分）以下の長さにしてください: ${excerpt(text)}`,
+      "分の数か、単位を付けた値（90s、9m、1.5h）で書きます。",
     );
   }
-  return minutes * 60_000;
+  return ms;
 }
 
 // 項目の今を読む。消されていれば undefined。
@@ -81,12 +150,14 @@ async function read(
   ]);
   if (detail === undefined || runs === undefined) return undefined;
   return {
+    title: detail.title,
     status: detail.status,
     // 実行は、新しい順に並ぶ。
     latestRun: runs[0],
     attention: factory.attention.filter(
       (entry) => "workItemId" in entry && entry.workItemId === id,
     ),
+    commit: factory.version.commit,
   };
 }
 
@@ -96,50 +167,138 @@ function runName(run: Run): string {
   return `${attemptText(run.attempt)}の${kind}`;
 }
 
-// 最新の実行の変化。始まったか、終わり方が変わったか。
-function runChange(before: Run | undefined, after: Run | undefined) {
-  if (after === undefined) return undefined;
+// 最新の実行の変化の文。始まったか、終わり方が変わったか。
+function runChangeText(before: Run | undefined, after: Run): string {
   const label = runResultLabelOf(after);
-  if (before === undefined || before.id !== after.id) {
+  if (before === undefined) {
     return after.result === "running"
       ? `${runName(after)}が始まりました`
       : `${runName(after)}が始まり、${label}になりました`;
   }
-  if (before.result === after.result) return undefined;
   return after.result === "running"
     ? `${runName(after)}が動き出しました`
     : `${runName(after)}が${label}になりました`;
 }
 
+// 最新の実行の変化。変わっていなければ undefined。
+function runChange(
+  before: Run | undefined,
+  after: Run | undefined,
+): { readonly text: string; readonly run: WaitRun } | undefined {
+  if (after === undefined) return undefined;
+  const same = before?.id === after.id ? before : undefined;
+  if (same?.result === after.result) return undefined;
+  return {
+    text: runChangeText(same, after),
+    run: {
+      id: after.id,
+      attempt: after.attempt,
+      revision: isRevisionRun(after),
+      from: same?.result ?? null,
+      to: after.result,
+    },
+  };
+}
+
 /**
- * 待ち始めたときと、今とを比べて、起きたことを1行にする。何も起きていなければ undefined。
+ * 待ち始めたときと、今とを比べて、起きたことにする。何も起きていなければ undefined。
  *
  * 起きたとみなすのは、次の3つである。
  * - 項目の状態が変わった
  * - 最新の実行が始まったか、終わり方が変わった(修正の依頼の実行と、再レビューの実行を含む)
- * - 項目に、新しい人の出番が来た(前の回に読んだときからあった出番は数えない)
+ * - 項目に、新しい人の出番が来た(`added`。何を新しいとするかは、`createKnownKeys` が決める)
  *
- * 行は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
- * 端末の制御に使える文字は、除いて返す。
+ * 複数が同時に起きたときの `event` は、状態、実行、人の出番の順に選ぶ。
+ * 文は、項目の番号と、今の状態で始める。状態が変わったときは、前の状態も添える。
+ * 文は、端末の制御に使える文字を除いて返す。
  */
 function describeChange(
-  number: number,
+  item: WaitItem,
   before: Snapshot,
   after: Snapshot,
-): string | undefined {
-  const known = new Set(before.attention.map((entry) => entry.key));
-  const parts = [
-    runChange(before.latestRun, after.latestRun),
-    ...after.attention
-      .filter((entry) => !known.has(entry.key))
-      .map((entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`),
-  ].filter((part) => part !== undefined);
+  added: Snapshot["attention"],
+): WaitResult | undefined {
+  const changed = runChange(before.latestRun, after.latestRun);
   const statusChanged = before.status !== after.status;
-  if (!statusChanged && parts.length === 0) return undefined;
   const status = statusChanged
     ? `${STATUS_LABELS[before.status]} → ${STATUS_LABELS[after.status]}`
     : STATUS_LABELS[after.status];
-  return stripControl([`#${number} ${status}`, ...parts].join(" · "));
+  const message = stripControl(
+    [
+      `#${item.number} ${status}`,
+      changed?.text,
+      ...added.map(
+        (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
+      ),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" · "),
+  );
+  const [first, ...rest] = added;
+  const common = {
+    ...NO_FIELDS,
+    item,
+    from: before.status,
+    to: after.status,
+  };
+  const others = rest.map((attention): WaitOccurrence => ({
+    event: "attention_added",
+    ...common,
+    attention,
+  }));
+  const both = { attention: first ?? null, message, others };
+  if (statusChanged) {
+    return {
+      event: "status_changed",
+      ...common,
+      run: changed?.run ?? null,
+      ...both,
+    };
+  }
+  if (changed !== undefined) {
+    return { event: "run_changed", ...common, run: changed.run, ...both };
+  }
+  if (first === undefined) return undefined;
+  return {
+    event: "attention_added",
+    ...common,
+    attention: first,
+    message,
+    others,
+  };
+}
+
+// 起きたことを、標準出力に出す。`--json` なら1つのオブジェクト、そうでなければ文を出す。
+function report(context: Context, result: WaitResult): void {
+  if (context.json) printJson(context, result);
+  else println(context, result.message);
+}
+
+// 待ち終えずに返るときの失敗。文は、ほかの失敗と同じく標準エラーに出るので、標準出力には `--json` のときだけ書く。
+function unfinished(
+  context: Context,
+  result: WaitResult,
+  exitCode: (typeof WAIT_EXIT_CODES)[keyof typeof WAIT_EXIT_CODES],
+): CliError {
+  if (context.json) printJson(context, result);
+  return new CliError(result.message, exitCode);
+}
+
+// 待つ上限に達したときの失敗。`waited` は、指していた項目と状態である。なければ省く。
+function timeoutFailure(
+  context: Context,
+  message: string,
+  waited?: {
+    readonly item: WaitItem;
+    readonly from: WorkItemDetail["status"];
+    readonly to: WorkItemDetail["status"];
+  },
+): CliError {
+  return unfinished(
+    context,
+    { event: "timeout", ...NO_FIELDS, ...waited, message, others: [] },
+    WAIT_EXIT_CODES.timeout,
+  );
 }
 
 /**
@@ -154,6 +313,8 @@ async function poll<T>(
     /** 待った長さを測り始めた時刻。待ち始める前の読む要求の時間も、上限に数えるため。 */
     readonly startedAt: number;
     readonly read: () => Promise<T>;
+    /** 読み直しに失敗するたびに呼ぶ。 */
+    readonly failed: () => void;
     /** 読んだ今を受けて、待ち終えるなら真を返す。 */
     readonly settle: (now: T) => boolean;
     /** 待つ上限に達したときの失敗。 */
@@ -178,6 +339,7 @@ async function poll<T>(
     } catch (error) {
       // つながらないか、答えが遅いだけなら、次の回に読み直す。
       failingSince ??= readAt;
+      options.failed();
       if (context.io.clock.now() - failingSince >= MAX_FAILING_MS) {
         throw error;
       }
@@ -202,9 +364,9 @@ async function waitItem(
       timeoutMs !== undefined &&
       context.io.clock.now() - startedAt >= timeoutMs
     ) {
-      throw new CliError(
+      throw timeoutFailure(
+        context,
         "待つ上限に達しました。待ち始める前に、項目を読み終えられませんでした。",
-        WAIT_EXIT_CODES.timeout,
       );
     }
     return request();
@@ -217,39 +379,67 @@ async function waitItem(
   }).resolve(ref);
   const start = await beforeDeadline(() => read(context, item.id));
   if (start === undefined) throw itemNotFound();
-  // 標準出力には、起きたことの1行だけを出す。書き換えられない端末では、待ち始めの行を残さない。
+  const itemOf = (snapshot: Snapshot): WaitItem => ({
+    number: item.number,
+    id: item.id,
+    title: snapshot.title,
+  });
+  // 標準出力には、起きたことだけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
     { liveOnly: true },
   );
   // 前の回に読んだ材料。状態と最新の実行は、変われば返るので、待ち始めと同じである。
-  // 人の出番は、消えて同じ鍵で戻ったものも、新しい出番として数えるため、毎回置き換える。
   let last = start;
+  const keys = createKnownKeys(
+    () => context.io.clock.now(),
+    start.attention.map((entry) => entry.key),
+    start.commit,
+  );
   try {
     await poll(context, {
       timeoutMs,
       startedAt,
       read: () => read(context, item.id),
+      failed: keys.hold,
       settle: (now) => {
         if (now === undefined) {
-          throw new CliError(
-            `待っている間に #${item.number} が削除されました。`,
+          throw unfinished(
+            context,
+            {
+              event: "deleted",
+              ...NO_FIELDS,
+              item: itemOf(last),
+              from: last.status,
+              message: `待っている間に #${item.number} が削除されました。`,
+              others: [],
+            },
             WAIT_EXIT_CODES.deleted,
           );
         }
-        const line = describeChange(item.number, last, now);
-        if (line !== undefined) {
+        const added = keys.take(
+          now.attention.map((entry) => entry.key),
+          now.commit,
+        );
+        const result = describeChange(
+          itemOf(now),
+          last,
+          now,
+          now.attention.filter((entry) => added.has(entry.key)),
+        );
+        if (result !== undefined) {
           step.clear();
-          println(context, line);
+          report(context, result);
           return true;
         }
         last = now;
         return false;
       },
       timedOut: () =>
-        new CliError(
+        timeoutFailure(
+          context,
           `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`,
-          WAIT_EXIT_CODES.timeout,
+          { item: itemOf(last), from: start.status, to: last.status },
         ),
     });
   } finally {
@@ -288,23 +478,60 @@ function checkableLine(
   );
 }
 
-/** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行である。 */
-type FactoryEvent = { readonly key: string; readonly line: () => string };
+// 人の出番が指す項目。指さない出番(`attentionItem`)なら null。
+function attentionWaitItem(entry: AttentionEntry): WaitItem | null {
+  const item = attentionItem(entry);
+  return item !== undefined && "workItemId" in entry
+    ? { number: item.number, id: entry.workItemId, title: item.title }
+    : null;
+}
+
+/** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行と、`--json` の中身である。 */
+type FactoryEvent = {
+  readonly key: string;
+  readonly line: () => string;
+  readonly occurrence: () => WaitOccurrence;
+};
 
 // ファクトリーの状態から、比べる材料を読む。人の出番と、確かめられるようになった PR である。
 // 鍵は、それぞれの中で決まり、互いに重ならない(確かめられる PR の鍵は `checkable:` で始まる)。
-async function readFactoryEvents(context: Context): Promise<FactoryEvent[]> {
+async function readFactoryEvents(context: Context): Promise<{
+  readonly events: readonly FactoryEvent[];
+  readonly commit: string | null;
+}> {
   const factory = await context.api.getFactory();
-  return [
+  const events: readonly FactoryEvent[] = [
     ...factory.attention.map((entry) => ({
       key: entry.key,
       line: () => attentionLine(entry),
+      occurrence: (): WaitOccurrence => ({
+        event: "attention_added",
+        ...NO_FIELDS,
+        item: attentionWaitItem(entry),
+        attention: entry,
+      }),
     })),
     ...factory.checkablePullRequests.map((entry) => ({
       key: entry.key,
       line: () => checkableLine(entry),
+      occurrence: (): WaitOccurrence => ({
+        event: "pull_request_checkable",
+        ...NO_FIELDS,
+        item: {
+          number: entry.workItemNumber,
+          id: entry.workItemId,
+          title: entry.title,
+        },
+        pullRequest: {
+          number: entry.prNumber,
+          // 欄を返さない古いサーバーでは、null にする。
+          repository: entry.repository ?? null,
+          url: entry.prUrl ?? null,
+        },
+      }),
     })),
   ];
+  return { events, commit: factory.version.commit };
 }
 
 // 項目を指さずに、ファクトリー全体に、新しい人の出番が来るか、PR を確かめられるようになるまで待つ。
@@ -316,30 +543,42 @@ async function waitFactory(
   const startedAt = context.io.clock.now();
   const start = await readFactoryEvents(context);
   const step = context.screen.step(
-    `新しい人の出番と、確かめられる PR を待っています（今は${start.length}件）`,
+    `新しい人の出番と、確かめられる PR を待っています（今は${start.events.length}件）`,
     { liveOnly: true },
   );
-  // 前の回に読んだ鍵。消えて同じ鍵で戻ったものも、新しいものとして数えるため、毎回置き換える。
-  let known = new Set(start.map((entry) => entry.key));
+  const keys = createKnownKeys(
+    () => context.io.clock.now(),
+    start.events.map((entry) => entry.key),
+    start.commit,
+  );
   try {
     await poll(context, {
       timeoutMs,
       startedAt,
       read: () => readFactoryEvents(context),
+      failed: keys.hold,
       settle: (now) => {
-        const added = now.filter((entry) => !known.has(entry.key));
-        if (added.length > 0) {
+        const newKeys = keys.take(
+          now.events.map((entry) => entry.key),
+          now.commit,
+        );
+        const added = now.events.filter((entry) => newKeys.has(entry.key));
+        const [first, ...rest] = added;
+        if (first !== undefined) {
           step.clear();
-          for (const entry of added) println(context, entry.line());
+          report(context, {
+            ...first.occurrence(),
+            message: added.map((entry) => entry.line()).join("\n"),
+            others: rest.map((entry) => entry.occurrence()),
+          });
           return true;
         }
-        known = new Set(now.map((entry) => entry.key));
         return false;
       },
       timedOut: () =>
-        new CliError(
+        timeoutFailure(
+          context,
           "待つ上限に達しました。新しい人の出番は来ていません。",
-          WAIT_EXIT_CODES.timeout,
         ),
     });
   } finally {
@@ -362,14 +601,21 @@ export const waitCommand: CommandSpec = {
   group: "見る",
   summary: "項目に何か起きるか、全体に新しい出番が来るまで待つ",
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
-  options: { timeout: TIMEOUT_OPTION },
+  options: {
+    timeout: TIMEOUT_OPTION,
+    json: {
+      type: "boolean",
+      description: "起きたことを、JSON の1つのオブジェクトで出す",
+    },
+  },
   examples: [
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [
-      "afkctl wait 16 --timeout 9",
+      "afkctl wait 16 --timeout 9m",
       "9分で上限にする。上限で返ると、終了コード 3",
     ],
+    ["afkctl wait --json", "起きたことを、スクリプトが読める形で受け取る"],
   ],
   run,
 };

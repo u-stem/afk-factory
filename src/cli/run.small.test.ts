@@ -176,7 +176,7 @@ describe("runCli", () => {
     );
 
     expect([result.code, result.stderr]).toEqual([
-      1,
+      5,
       [
         "afkctl: afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
         "  サーバーを起動してください: bun start",

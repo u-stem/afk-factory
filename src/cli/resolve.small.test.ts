@@ -324,7 +324,7 @@ describe("resolveItems when the server cannot be reached", () => {
 
     expect([error.message, error.exitCode]).toEqual([
       `afk-factory に接続できませんでした（${BASE}）。`,
-      1,
+      5,
     ]);
   });
 

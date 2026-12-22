@@ -147,7 +147,7 @@ describe("afkctl audits", () => {
     expect([result.code, result.calls]).toEqual([2, []]);
   });
 
-  test("exits with 1 when the server cannot be reached", async () => {
+  test("exits with 5 when the server cannot be reached", async () => {
     const result = await cli(
       ["audits"],
       {},
@@ -158,7 +158,7 @@ describe("afkctl audits", () => {
       },
     );
 
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(5);
   });
 });
 
@@ -345,17 +345,19 @@ describe("afkctl audits accept, dismiss and reopen", () => {
     expect([result.code, result.calls]).toEqual([2, []]);
   });
 
-  test("exits with 1 when the server cannot be reached", async () => {
+  test("exits with 5 when the connection for the change is refused", async () => {
     const result = await cli(
       ["audits", "accept", "3"],
       {},
       {
         transport: async () => {
-          throw new Error("Unable to connect");
+          throw Object.assign(new TypeError("Unable to connect"), {
+            code: "ECONNREFUSED",
+          });
         },
       },
     );
 
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(5);
   });
 });
