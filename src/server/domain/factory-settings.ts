@@ -242,7 +242,7 @@ const SIGNATURE_FIELDS = [
   "commitSignature",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
-// 選択肢の項目。ここにも真偽の項目にも文字の項目にもない項目が、数の項目になる。
+// 選択肢の項目。数の項目は、`NumberSettingKey` が除かない残りの項目である。
 const CHOICE_FIELDS = [
   "reviewDraft",
 ] as const satisfies readonly (keyof FactorySettings)[];
