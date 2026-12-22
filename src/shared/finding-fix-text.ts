@@ -67,3 +67,12 @@ export const FINDING_REPLY_LABELS = {
  * - `rereview_pending`: 修正が push された。再レビューをまだ判断していない
  */
 export type FindingFixWait = NonNullable<WorkItemSummary["findingFixWait"]>;
+
+/**
+ * PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階と、レビューの項目の番号。API の `reviewResultWait` である。
+ *
+ * 段階は、`FindingFixWait` のほかに、次の2つを持つ。
+ * - `reviewing`: レビューが進行中
+ * - `review_queued`: レビューが待機中で、人が何もしなくても始まる
+ */
+export type ReviewResultWait = NonNullable<WorkItemSummary["reviewResultWait"]>;

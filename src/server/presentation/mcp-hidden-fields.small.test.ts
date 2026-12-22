@@ -130,6 +130,7 @@ const LISTED: ListedWorkItem = {
   inputState: null,
   findingFixWait: null,
   findingFixOrigin: null,
+  reviewResultWait: null,
   stopResume: "none",
 };
 
@@ -165,6 +166,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   findingFixWait: null,
+  reviewResultWait: null,
   review: null,
   audit: null,
   auditRequestable: false,
@@ -317,6 +319,8 @@ const CASES: readonly Case[] = [
         "Whether a reported review waits for the fix of its findings, which decides where the row stands on the screen; the caller reads review_reported in the attention of the factory, which leaves out such a review.",
       findingFixOrigin:
         "A hint for the row on the screen about the item whose fix a reported review waits for; it goes with findingFixWait, which the MCP entry does not carry.",
+      reviewResultWait:
+        "Whether a pull request in review waits for the result of its review, which decides where the row stands on the screen; the caller reads the status of the item.",
     },
   },
   {
@@ -370,6 +374,8 @@ const CASES: readonly Case[] = [
         "Which re-review a waiting review item waits for, for the screen and afkctl; the caller reads the status of the item.",
       findingFixWait:
         "Whether a reported review item waits for the fix of its findings or the re-review after it, for the screen and afkctl; the caller reads review_reported in the attention of the factory, which leaves out such an item.",
+      reviewResultWait:
+        "Whether a pull request in review waits for the result of its review, for the screen and afkctl; the caller reads the status of the item.",
       doneReason:
         "Why the item was completed (without a change, or because its pull request ended), for the screen and afkctl; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
       issueClose:

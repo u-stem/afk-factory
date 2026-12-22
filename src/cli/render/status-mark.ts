@@ -1,6 +1,9 @@
 import type { MarkKind } from "@/cli/lib/style";
 import type { WorkItemStatus } from "@/shared/api-types";
-import type { FindingFixWait } from "@/shared/finding-fix-text";
+import type {
+  FindingFixWait,
+  ReviewResultWait,
+} from "@/shared/finding-fix-text";
 import {
   listedStatusOf,
   type SectionId,
@@ -34,6 +37,7 @@ export const SECTION_MARKS: Record<SectionId, MarkKind> = {
 export function statusMarkOf(item: {
   readonly status: WorkItemStatus;
   readonly findingFixWait?: FindingFixWait | null | undefined;
+  readonly reviewResultWait?: ReviewResultWait | null | undefined;
 }): MarkKind {
   const section = sectionOf(listedStatusOf(item));
   if (section !== undefined) return SECTION_MARKS[section];

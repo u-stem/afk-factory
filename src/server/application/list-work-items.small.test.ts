@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { StartBlocks } from "@/server/application/start-blocks";
-import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type {
+  FindingFixWait,
+  ReviewResultWaiting,
+} from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
@@ -153,6 +157,8 @@ function setUp(
     readonly findingFixOrigins?: Readonly<
       Record<string, { readonly id: string; readonly number: number }>
     >;
+    /** その PR のレビューの結果を待っているとする、項目の ID と、その待ち。 */
+    readonly reviewResultWaits?: Readonly<Record<string, ReviewResultWaiting>>;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
   } = {},
@@ -238,6 +244,8 @@ function setUp(
           ? null
           : { wait, origin: options.findingFixOrigins?.[id] ?? null };
       },
+      reviewResultWaitOf: ({ item }) =>
+        options.reviewResultWaits?.[item.id] ?? null,
     },
     postMerge: {
       listChecking: () =>
@@ -391,6 +399,7 @@ describe("createListWorkItems", () => {
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
+        reviewResultWait: null,
         stopResume: "none",
       },
     ]);
@@ -546,6 +555,7 @@ describe("createListWorkItems", () => {
           asked.push(runId);
           return null;
         },
+        reviewResultWaitOf: () => null,
       },
       issues: { listChanges: () => new Map() },
       postMerge: { listChecking: () => [] },
@@ -556,6 +566,91 @@ describe("createListWorkItems", () => {
     listWorkItems();
 
     expect(asked).toEqual(["run-1"]);
+  });
+
+  test("tells the review that a pull request waits for", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      reviewResultWaits: { "id-1": { stage: "reviewing", reviewNumber: 125 } },
+    });
+
+    expect(listWorkItems().items[0]?.reviewResultWait).toEqual({
+      stage: "reviewing",
+      reviewNumber: 125,
+    });
+  });
+
+  test("does not ask for the review of an item that is not in review", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }], {
+      reviewResultWaits: { "id-1": { stage: "reviewing", reviewNumber: 125 } },
+    });
+
+    expect(listWorkItems().items[0]?.reviewResultWait).toBeNull();
+  });
+
+  // 確認待ちの項目1つと、その PR の衝突の印で、読みに渡す材料を取り出す。
+  function askedForReview(
+    conflictingRunIds: readonly string[],
+    marks: Readonly<Record<string, Mark>> = {},
+  ) {
+    const asked: Parameters<FindingFixProgress["reviewResultWaitOf"]>[0][] = [];
+    const listWorkItems = createListWorkItems({
+      repository: {
+        listUnfinished: () => [{ ...SUMMARY, status: "in_review" }],
+        countFinished: () => new Map(),
+      },
+      splits: {
+        listChildStatesAmong: () => new Map(),
+        listParentsAmong: () => new Set(),
+      },
+      runs: { listLatest: () => new Map([["id-1", RUN]]) },
+      products: { list: () => [product("product-1", ["acme/web"])] },
+      changeRequests: { listQueued: () => [] },
+      inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
+      blocks: {
+        get: (id) => marks[id],
+        reasonOf: (id) => marks[id]?.reason,
+      },
+      conflicts: { has: (id) => conflictingRunIds.includes(id) },
+      findingFixes: {
+        waitingOf: () => null,
+        reviewResultWaitOf: (pullRequest) => {
+          asked.push(pullRequest);
+          return null;
+        },
+      },
+      issues: { listChanges: () => new Map() },
+      postMerge: { listChecking: () => [] },
+      stopResumes: () => new Map(),
+      clock: { now: () => CLOCK_NOW },
+    });
+    listWorkItems();
+    return asked[0];
+  }
+
+  test("asks for the review with the latest run of the item", () => {
+    expect(askedForReview([])?.run?.repository).toBe("acme/web");
+  });
+
+  test("tells the review wait that the pull request conflicts", () => {
+    expect(askedForReview(["run-1"])?.conflicting).toBe(true);
+  });
+
+  test("decides the blocker of the review the same way as the list", () => {
+    const asked = askedForReview([], {
+      "review-1": { reason: "missing_config", repository: "acme/web" },
+    });
+
+    const blocker = asked?.startBlockerOf({
+      ...SUMMARY,
+      id: "review-1",
+      kind: "review",
+      effectiveProductId: "product-1",
+      description: "",
+      productId: "product-1",
+      updatedAt: STARTED_AT,
+    });
+
+    expect(blocker).toBe("missing_config");
   });
 
   test("tells an item that waits for an answer", () => {

@@ -4,7 +4,10 @@ import {
   type ChildrenProgressField,
   childrenStalled,
 } from "@/shared/children-progress-text";
-import type { FindingFixWait } from "@/shared/finding-fix-text";
+import type {
+  FindingFixWait,
+  ReviewResultWait,
+} from "@/shared/finding-fix-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import {
   listedStatusOf,
@@ -63,16 +66,19 @@ type TabItem = {
   readonly postMergeProblem?: PostMergeProblemText | null | undefined;
   /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait?: FindingFixWait | null | undefined;
+  /** PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。 */
+  readonly reviewResultWait?: ReviewResultWait | null | undefined;
 } & ChildrenProgressField;
 
 /**
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`listedStatusOf`)。
+ * PR の確認待ちの項目が、その PR のレビューの結果を待っている間も、同じである。
  * マージ後の CI 待ちの項目は、CI の失敗か、終わらないことを人に知らせるとき(`postMergeProblem`)だけ、要対応に並べる。
  * 子の完了待ちの親は、失敗か中止の子か、ごみ箱の子があるとき(`childrenStalled`)だけ、要対応に並べる。
  *
- * @param item 項目の状態と、指摘の修正を待っているかと、マージの後の問題と、子の進み具合。
+ * @param item 項目の状態と、指摘の修正かレビューの結果を待っているかと、マージの後の問題と、子の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
   const status = listedStatusOf(item);
@@ -229,7 +235,7 @@ export function tabPath(tab: ListTab, base = ""): string {
 /**
  * 項目が並ぶタブのパスを作る。詳細の「戻る」の、上の階層に使う。
  *
- * @param item 項目の状態と、指摘の修正を待っているか。
+ * @param item 項目の状態と、指摘の修正かレビューの結果を待っているか。
  * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
  */
 export function listPathOfItem(item: TabItem, base = ""): string {

@@ -208,13 +208,17 @@ function WorkItemDetailView({
   const outlineEntries =
     tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
-  const { status, findingFixWait } = item;
+  const { status, findingFixWait, reviewResultWait } = item;
+  // 読み直しのたびに、待ちは別のオブジェクトになるので、タブは先に決めて、値で比べる。
+  const listTab = tabOfItem({ status, findingFixWait, reviewResultWait });
+  const parentHref = listPathOfItem({
+    status,
+    findingFixWait,
+    reviewResultWait,
+  });
   const parent = useMemo<ScreenLink>(
-    () => ({
-      title: "作業項目",
-      href: listPathOfItem({ status, findingFixWait }),
-    }),
-    [status, findingFixWait],
+    () => ({ title: "作業項目", href: parentHref }),
+    [parentHref],
   );
   // 消した後は、「戻る」と同じ一覧へ移る。
   const back = useBackTarget(parent);
@@ -222,7 +226,7 @@ function WorkItemDetailView({
     id: item.id,
     title: item.title,
     productId: item.productId,
-    tab: tabOfItem({ status, findingFixWait }),
+    tab: listTab,
     backHref: back.href,
   });
   const { controls, starts, actions, bar, overflow, confirmWithdraw } =

@@ -107,7 +107,7 @@ export type PullRequestReviewItems = {
    * @returns レビューの項目と、ID で確かめられたか。項目がなければ空。
    */
   readonly reviewItemsOf: (
-    item: WorkItem,
+    item: Pick<WorkItem, "id" | "effectiveProductId">,
     pullRequest: {
       readonly repository: string;
       readonly repositoryId?: string | null | undefined;

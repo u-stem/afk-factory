@@ -70,6 +70,7 @@ const SUMMARY: ListedWorkItem = {
   inputState: null,
   findingFixWait: null,
   findingFixOrigin: null,
+  reviewResultWait: null,
   stopResume: "none",
 };
 
@@ -105,6 +106,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   findingFixWait: null,
+  reviewResultWait: null,
   review: null,
   audit: null,
   auditRequestable: false,

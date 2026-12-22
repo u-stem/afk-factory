@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { marksOf } from "@/server/application/change-request-marks.test-support";
+import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { AuditLookup } from "@/server/application/ports/merged-audit-store";
@@ -248,6 +249,8 @@ function setUp(
     defects?: readonly WorkItemLink[];
     /** 指摘の修正の読みが返す待ち。省くと、待っていない。 */
     findingFixWait?: FindingFixWait;
+    /** レビューの結果の待ちの読み。省くと、待っていない。 */
+    reviewResultWaitOf?: FindingFixProgress["reviewResultWaitOf"];
     /** マージの後の CI の記録を読む保存先が返す値。省くと、記録がない。 */
     postMergeRecord?: PostMergeRecord;
     /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
@@ -394,7 +397,10 @@ function setUp(
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
     findingHolds: { labelOf: () => intake.findingLabel },
-    findingFixes: { waitOf: () => intake.findingFixWait ?? null },
+    findingFixes: {
+      waitOf: () => intake.findingFixWait ?? null,
+      reviewResultWaitOf: intake.reviewResultWaitOf ?? (() => null),
+    },
     reviewLinks: {
       reviewOf: () => intake.review ?? null,
       originItemOf: () => intake.originItem ?? null,
@@ -463,6 +469,7 @@ describe("createGetWorkItem", () => {
       rereviewPending: null,
       relabelKept: false,
       findingFixWait: null,
+      reviewResultWait: null,
       doneReason: null,
       issueClose: null,
       review: null,
@@ -1947,6 +1954,46 @@ describe("the links between an item and the review of its pull request", () => {
     });
 
     expect(getWorkItem("id-1")?.review).toBeNull();
+  });
+
+  test("tells the review that its pull request waits for", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      null,
+      undefined,
+      [RUN],
+      {
+        reviewResultWaitOf: () => ({ stage: "reviewing", reviewNumber: 2 }),
+      },
+    );
+
+    expect(getWorkItem("id-1")?.reviewResultWait).toEqual({
+      stage: "reviewing",
+      reviewNumber: 2,
+    });
+  });
+
+  test("asks for the review wait with the conflict of its pull request", () => {
+    const asked: boolean[] = [];
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      null,
+      undefined,
+      [RUN],
+      {
+        conflictingRunIds: ["run-1"],
+        reviewResultWaitOf: ({ conflicting }) => {
+          asked.push(conflicting);
+          return null;
+        },
+      },
+    );
+
+    getWorkItem("id-1");
+
+    expect(asked).toEqual([true]);
   });
 
   test("gives an item no link to an origin item", () => {

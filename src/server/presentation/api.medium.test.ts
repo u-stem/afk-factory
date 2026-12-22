@@ -1030,6 +1030,7 @@ describe("assembled API", () => {
             inputState: null,
             findingFixWait: null,
             findingFixOrigin: null,
+            reviewResultWait: null,
           },
         ],
         doneCount: 0,
@@ -1068,6 +1069,7 @@ describe("assembled API", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        reviewResultWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -4103,6 +4105,7 @@ describe("assembled continue API", () => {
             run: { failureKind: "checks_failed" },
             inputState: null,
             findingFixWait: null,
+            reviewResultWait: null,
           },
         ],
       });

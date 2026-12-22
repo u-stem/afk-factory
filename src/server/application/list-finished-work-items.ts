@@ -55,6 +55,7 @@ export function createListFinishedWorkItems(deps: {
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
+        reviewResultWait: null,
         stopResume: "none",
       })),
       hasMore: rows.length > limit,

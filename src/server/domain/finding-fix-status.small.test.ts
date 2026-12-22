@@ -5,6 +5,7 @@ import {
   judgeFindingFix,
   judgeFindingFixOfOrigin,
   judgeFindingFixWait,
+  judgeReviewResultWait,
 } from "@/server/domain/finding-fix-status";
 
 const AT = new Date("2026-12-12T09:00:00.000Z");
@@ -370,5 +371,70 @@ describe("judgeFindingFixWait", () => {
     const wait = judgeFindingFixWait(idle);
 
     expect(wait).toBeNull();
+  });
+});
+
+describe("judgeReviewResultWait", () => {
+  const review = {
+    status: "todo",
+    startsByItself: true,
+    rereviewPending: false,
+    findingFixWait: null,
+  } as const;
+
+  test("waits while the review is running", () => {
+    const stage = judgeReviewResultWait({ ...review, status: "running" });
+
+    expect(stage).toBe("reviewing");
+  });
+
+  test("waits for a queued review that starts without a person", () => {
+    const stage = judgeReviewResultWait(review);
+
+    expect(stage).toBe("review_queued");
+  });
+
+  test("tells a queued review that reviews again", () => {
+    const stage = judgeReviewResultWait({ ...review, rereviewPending: true });
+
+    expect(stage).toBe("rereview_pending");
+  });
+
+  test("does not wait for a queued review that a person has to unblock", () => {
+    const stage = judgeReviewResultWait({ ...review, startsByItself: false });
+
+    expect(stage).toBeNull();
+  });
+
+  test("tells what a reported review waits for", () => {
+    const stage = judgeReviewResultWait({
+      ...review,
+      status: "reported",
+      findingFixWait: "fix_running",
+    });
+
+    expect(stage).toBe("fix_running");
+  });
+
+  test("does not wait for a reported review that waits for nothing", () => {
+    const stage = judgeReviewResultWait({ ...review, status: "reported" });
+
+    expect(stage).toBeNull();
+  });
+
+  test.each([
+    "on_hold",
+    "paused",
+    "failed",
+    "awaiting_input",
+    "awaiting_children",
+    "in_review",
+    "merge_checking",
+    "done",
+    "canceled",
+  ] as const)("does not wait for a review that is %s", (status) => {
+    const stage = judgeReviewResultWait({ ...review, status });
+
+    expect(stage).toBeNull();
   });
 });
