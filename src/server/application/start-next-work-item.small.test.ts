@@ -253,6 +253,8 @@ type Options = {
   orphanedChildren?: Readonly<Record<string, string>>;
   /** 指摘だけの依頼の、ラベルの確かめの結果。`unchecked` は、まだ確かめていない。既定は、ラベルが付いている。 */
   findingLabel?: "present" | "gone" | "unchecked";
+  /** PR のレビューの指摘の扱いが決まっていない、項目の ID。 */
+  reviewHeld?: readonly string[];
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
   /** betterleaks を起動できるか。既定は起動できる。 */
@@ -867,6 +869,8 @@ function setUp(options: Options = {}) {
           ? undefined
           : (options.findingLabel ?? "present"),
     },
+    reviewHold: ({ workItemId }) =>
+      options.reviewHeld?.includes(workItemId) === true,
     state: {
       record: (result) => {
         recorded.push(result);
@@ -5241,6 +5245,58 @@ describe("change requests", () => {
 
       expect(await world.startNext()).toEqual({ started: "item-r" });
     });
+
+    test("does not start while the findings of the review are undecided", async () => {
+      const world = setUp({
+        ...WITH_AUTO_ONLY,
+        candidates: [],
+        reviewHeld: ["item-r"],
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("lets a todo item start while it waits for the review", async () => {
+      const world = setUp({
+        ...WITH_AUTO_ONLY,
+        candidates: [ITEM_B],
+        reviewHeld: ["item-r"],
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-b" });
+    });
+
+    test.each(["conflict", "issue_comment"] as const)(
+      "does not wait for the review once an entry of the kind %s is queued with it",
+      async (kind) => {
+        const [comment] = GITHUB_ONLY.entries;
+        const added =
+          kind === "conflict"
+            ? {
+                id: "entry-c",
+                kind,
+                github: null,
+                body: CONFLICT_ENTRY_BODY,
+                reply: null,
+              }
+            : comment;
+        const world = setUp({
+          ...WITH_REQUEST,
+          requests: [
+            {
+              ...AUTO_ONLY,
+              entries: [
+                ...AUTO_ONLY.entries,
+                ...(added === undefined ? [] : [added]),
+              ],
+            },
+          ],
+          reviewHeld: ["item-r"],
+        });
+
+        expect(await world.startNext()).toEqual({ started: "item-r" });
+      },
+    );
 
     test("records the start as a move of the factory, not of a human", async () => {
       const world = setUp(WITH_AUTO_ONLY);

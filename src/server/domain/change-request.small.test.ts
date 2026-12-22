@@ -16,6 +16,7 @@ import {
   type EntryQuestion,
   everyEntryAnswers,
   findingLocation,
+  isAutoConflictOnly,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
   isConflictEntryKind,
@@ -136,6 +137,19 @@ describe("isFactoryEntryKind", () => {
     ["review_finding", false],
   ])("answers for %p", (kind, expected) => {
     expect(isFactoryEntryKind(kind)).toBe(expected);
+  });
+});
+
+describe("isAutoConflictOnly", () => {
+  test.each<[string, readonly ChangeRequestEntryKind[], boolean]>([
+    ["no entry", [], false],
+    ["an automatic resolution", ["auto_conflict"], true],
+    ["a resolution that a human asked for", ["conflict"], false],
+    ["both resolutions", ["auto_conflict", "conflict"], false],
+    ["a comment next to it", ["auto_conflict", "issue_comment"], false],
+    ["findings", ["review_finding"], false],
+  ])("answers for %s", (_case, kinds, expected) => {
+    expect(isAutoConflictOnly(kinds.map((kind) => ({ kind })))).toBe(expected);
   });
 });
 

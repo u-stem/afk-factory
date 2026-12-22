@@ -8,6 +8,8 @@ import { createPullRequestConflicts } from "@/server/application/pull-request-co
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
+import { createReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
@@ -18,6 +20,9 @@ import {
 } from "@/server/domain/factory-settings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
@@ -66,6 +71,7 @@ function inReview() {
     workItemId: "item-a",
     attempt: 1,
     repository: "acme/web",
+    repositoryId: "R_1",
     branch: "feature/afk-1",
     startedAt: AT,
   });
@@ -77,6 +83,96 @@ function inReview() {
     pushedSha: PUSHED,
     defaultBranch: "main",
   });
+}
+
+// PR のレビューの項目 review。`running` は実行中、`reported` は指摘を持つ報告が出た後、`todo` は着手の前である。
+function addReview(status: "todo" | "running" | "reported") {
+  createSqlitePullRequestIntakeStore(db).addItem({
+    item: {
+      id: "review",
+      title: "acme/web#7 のレビュー",
+      kind: "review",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: AT,
+      updatedAt: AT,
+    },
+    pullRequest: {
+      id: "PR_7",
+      repository: "acme/web",
+      repositoryId: "R_1",
+      number: 7,
+      url: PR_URL,
+    },
+    triggeredAt: AT,
+    headSha: PUSHED,
+    at: AT,
+  });
+  if (status !== "todo") startReview();
+  if (status === "reported") reportReview();
+}
+
+function startReview() {
+  createSqliteRunRepository(db).add({
+    extensionRepository: null,
+    extensionSha: null,
+    id: "run-review",
+    workItemId: "review",
+    attempt: 1,
+    repository: "acme/web",
+    repositoryId: "R_1",
+    branch: "review/run-review",
+    startedAt: AT,
+  });
+  db.run(
+    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-1', 'run-review', 'PR_7', ${PUSHED}, 'me', ${PUSHED}, 'executing', 'label', 'others', 0, ${AT.getTime()})`,
+  );
+  db.run(sql`UPDATE work_items SET status = 'running' WHERE id = 'review'`);
+}
+
+function reportReview() {
+  createSqliteRunRepository(db).update("run-review", {
+    result: "succeeded",
+    finishedAt: NOW,
+    reviewReport: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "Done.",
+      findings: [
+        {
+          path: null,
+          line: null,
+          label: "must",
+          title: "Reads twice",
+          body: "The second read can be stale.",
+          checked: [],
+        },
+      ],
+      unverified: [],
+      checked: [],
+      ciFailed: false,
+      headSha: PUSHED,
+      mode: "executing",
+      executed: true,
+      previous: null,
+      unstructured: false,
+      truncated: false,
+    },
+  });
+  db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
+}
+
+// 指摘を渡さないと決める。渡したときは、指摘の依頼が並ぶので、解消の依頼は並ばない。
+function refuseHandoff() {
+  createSqliteReviewHandoffStore(db).refuse(
+    "run-review",
+    "label_missing",
+    1,
+    NOW,
+  );
 }
 
 const FOUND: { ok: true; value: FoundRepository } = {
@@ -99,12 +195,33 @@ function build(settings: { autoRun: boolean }) {
   const current: FactorySettings = {
     ...DEFAULT_FACTORY_SETTINGS,
     autoRun: settings.autoRun,
+    pullRequestReview: true,
+    reviewFindingFix: true,
   };
   const runs = createSqliteRunRepository(db);
   const items = createSqliteWorkItemRepository(db);
   const changeRequests = createSqliteChangeRequestRepository(db);
   const conflicts = createPullRequestConflicts();
   const startedRuns: string[] = [];
+  const pullRequests = createSqlitePullRequestIntakeStore(db);
+  const reviewHold = createReviewResolutionHold({
+    settings: { get: () => current },
+    workItems: items,
+    origins: createResolveReviewOrigin({
+      repository: items,
+      runs,
+      pullRequests,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
+      products: { findById: () => undefined },
+    }),
+    runs,
+    handoffs: createSqliteReviewHandoffStore(db),
+    pullRequests,
+    clock: { now: () => NOW },
+    onError: (error) => {
+      throw error;
+    },
+  });
   const sync = createSyncPullRequests({
     finishReviews: () => undefined,
     runs,
@@ -121,6 +238,7 @@ function build(settings: { autoRun: boolean }) {
       changeRequests,
       settings: { get: () => current },
       conflicts,
+      reviewHold,
       clock: { now: () => NOW },
       idGenerator: { generate: () => crypto.randomUUID() },
       onMayStart: () => undefined,
@@ -202,6 +320,7 @@ function build(settings: { autoRun: boolean }) {
     },
     patternJudging: { isJudging: () => false },
     findingHolds: { labelOf: () => "present" },
+    reviewHold,
     state: { record: () => undefined },
     clock: { now: () => NOW },
     ids: {
@@ -217,7 +336,7 @@ function build(settings: { autoRun: boolean }) {
     onRunSettled: () => undefined,
     onError: () => undefined,
   });
-  return { sync, startNext, changeRequests, startedRuns };
+  return { sync, startNext, changeRequests, startedRuns, conflicts };
 }
 
 function actorOf(reason: string) {
@@ -238,6 +357,66 @@ describe("the automatic resolution of a conflicting pull request, from the check
       { started: "item-a" },
       ["run-new-1"],
       [["factory", "in_review", "running"]],
+    ]);
+  });
+
+  test.each(["running", "reported"] as const)(
+    "queues nothing while the review is %s and its findings are undecided",
+    async (status) => {
+      inReview();
+      addReview(status);
+      const world = build({ autoRun: true });
+
+      await world.sync();
+
+      expect([
+        world.changeRequests.listQueued(),
+        world.conflicts.awaitsReview("run-1"),
+      ]).toEqual([[], true]);
+    },
+  );
+
+  test("starts after the review ended and what becomes of its findings is decided", async () => {
+    inReview();
+    addReview("running");
+    const world = build({ autoRun: true });
+    await world.sync();
+    reportReview();
+    await world.sync();
+    refuseHandoff();
+
+    await world.sync();
+
+    expect([await world.startNext(), world.startedRuns]).toEqual([
+      { started: "item-a" },
+      ["run-new-1"],
+    ]);
+  });
+
+  test("starts without waiting for a review that has not started", async () => {
+    inReview();
+    addReview("todo");
+    const world = build({ autoRun: true });
+
+    await world.sync();
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("does not start a queued resolution when the review started again, until its findings are decided", async () => {
+    inReview();
+    addReview("todo");
+    const world = build({ autoRun: true });
+    await world.sync();
+    startReview();
+    reportReview();
+
+    const held = await world.startNext();
+    refuseHandoff();
+
+    expect([held, await world.startNext()]).toEqual([
+      { idle: "nothing_to_start" },
+      { started: "item-a" },
     ]);
   });
 

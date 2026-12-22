@@ -423,6 +423,7 @@ beforeEach(() => {
       changeRequests: changeRequestRepository,
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
+      automatedIdle: () => undefined,
       conflicts: pullRequestConflicts,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),

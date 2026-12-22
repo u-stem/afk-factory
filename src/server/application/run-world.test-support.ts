@@ -10,6 +10,7 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
@@ -109,6 +110,8 @@ export type RunWorldOptions = {
   readonly branch: string;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。省くと、いつも付いている。 */
   readonly findingHolds?: Pick<FindingFixHolds, "labelOf">;
+  /** 衝突の自動の解消を、レビューのために待たせるか。省くと、待たせない。 */
+  readonly reviewHold?: ReviewResolutionHold;
   /** 設定。省くと、自動進行が入った既定の設定。 */
   readonly settings?: Partial<FactorySettings>;
   /** エージェントが足すコミットがあるか。あれば、検証を通して push し、PR の先頭が動く。省くと、ない。 */
@@ -359,6 +362,7 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     },
     patternJudging: { isJudging: () => false },
     findingHolds: options.findingHolds ?? { labelOf: () => "present" },
+    reviewHold: options.reviewHold ?? (() => false),
     state: { record: () => undefined },
     clock: { now: options.now },
     ids: {

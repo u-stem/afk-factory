@@ -109,7 +109,7 @@ export type FindingFixProgress = {
    * ファクトリーが作った PR の確認待ちの項目が、その PR のいちばん新しいレビューの結果を待っているかを返す。
    *
    * 待っている間は、人の出番ではない。一覧のタブと、「おかえり」の「あなたの番」は、この答えで決める。
-   * PR が衝突しているときは、人が動かせる事実があるので、待っていない。
+   * PR が衝突していて、人が動かす必要があるときは、待っていない。レビューが片付けば自動の解消が始まる衝突は、呼ぶ側が `conflicting` を偽にする(`conflictAwaitsReview`)。
    * 記録の値が正しくなくて例外が出たら、待っていないとし、例外は `onError` に渡す。
    *
    * @param pullRequest PR の項目と、最後の実行と、衝突しているかと、レビューの項目に着手できない理由を返す関数。
@@ -129,7 +129,7 @@ type ReviewedPullRequest = {
     readonly repositoryId?: string | null | undefined;
     readonly prNumber: number | null;
   } | null;
-  /** PR が既定のブランチと衝突しているか。 */
+  /** PR が既定のブランチと衝突していて、人が動かす必要があるか。 */
   readonly conflicting: boolean;
   /** レビューの項目に着手できない理由を返す。待機中のレビューの項目にだけ呼ぶ。 */
   readonly startBlockerOf: (review: WorkItem) => StartBlocker | null;

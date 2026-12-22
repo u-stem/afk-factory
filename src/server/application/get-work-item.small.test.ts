@@ -201,6 +201,8 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
+    /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
+    awaitingReviewRunIds?: readonly string[];
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
     /** 記録が持つ、元の Issue の変化。省くと、ない。 */
@@ -400,7 +402,10 @@ function setUp(
     },
     blocks,
     holds: { holdOf: () => intake.hold ?? null },
-    conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
+    conflicts: {
+      has: (id) => intake.conflictingRunIds?.includes(id) ?? false,
+      awaitsReview: (id) => intake.awaitingReviewRunIds?.includes(id) ?? false,
+    },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
     findingHolds: { labelOf: () => intake.findingLabel },
@@ -2092,6 +2097,30 @@ describe("the links between an item and the review of its pull request", () => {
     getWorkItem("id-1");
 
     expect(asked).toEqual([true]);
+  });
+
+  test("tells no conflict while the automatic resolution waits for the review", () => {
+    const asked: boolean[] = [];
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        conflictingRunIds: ["run-1"],
+        awaitingReviewRunIds: ["run-1"],
+        reviewResultWaitOf: ({ conflicting }) => {
+          asked.push(conflicting);
+          return null;
+        },
+      },
+    );
+
+    expect([getWorkItem("id-1")?.pullRequestConflicting, asked]).toEqual([
+      true,
+      [false],
+    ]);
   });
 
   test("gives an item no link to an origin item", () => {

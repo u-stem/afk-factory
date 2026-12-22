@@ -160,6 +160,8 @@ type Options = {
   /** 取り下げた依頼の後に、ファクトリーが push したか。 */
   readonly pushedSinceWithdrawn?: boolean;
   readonly origin?: InReviewRun;
+  /** レビューの指摘の扱いが決まっていないか。 */
+  readonly reviewHeld?: boolean;
 };
 
 function setup(options: Options = {}) {
@@ -168,6 +170,7 @@ function setup(options: Options = {}) {
   const added: NewChangeRequest[] = [];
   const appended: NewChangeRequestEntry[][] = [];
   const nudges = { count: 0 };
+  const awaits: [string, boolean][] = [];
   const startedRequests = options.startedRequests ?? [];
   const queue = createQueueAutoConflictResolution({
     workItems: { findById: (id) => (stored?.id === id ? stored : undefined) },
@@ -220,7 +223,13 @@ function setup(options: Options = {}) {
         autoRun: options.autoRun ?? true,
       }),
     },
-    conflicts: { has: () => options.conflicting ?? true },
+    conflicts: {
+      has: () => options.conflicting ?? true,
+      setAwaitsReview: (id, value) => {
+        awaits.push([id, value]);
+      },
+    },
+    reviewHold: () => options.reviewHeld ?? false,
     clock: { now: () => NOW },
     idGenerator: { generate: () => "generated" },
     onMayStart: () => {
@@ -233,7 +242,7 @@ function setup(options: Options = {}) {
     queue(options.origin ?? ORIGIN, pullRequest);
     return added.length > before;
   };
-  return { run, added, appended, nudges };
+  return { run, added, appended, nudges, awaits };
 }
 
 describe("createQueueAutoConflictResolution", () => {
@@ -470,6 +479,43 @@ describe("createQueueAutoConflictResolution", () => {
       });
 
       expect(run()).toBe(true);
+    });
+  });
+
+  describe("the last condition: the findings of the review are decided", () => {
+    test("queues nothing while the review holds the resolution", () => {
+      const { run, added } = setup({ reviewHeld: true });
+
+      expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("marks that only the review is waited for", () => {
+      const { run, awaits } = setup({ reviewHeld: true });
+
+      run();
+
+      expect(awaits).toEqual([["run-1", true]]);
+    });
+
+    test.each<[string, Options]>([
+      ["it queues", { reviewHeld: false }],
+      ["auto run is off", { reviewHeld: true, autoRun: false }],
+      ["nothing conflicts", { reviewHeld: true, conflicting: false }],
+      ["the item cannot be found", { reviewHeld: true, stored: null }],
+      [
+        "a request is queued",
+        {
+          reviewHeld: true,
+          queued: { ...started("queued", "conflict", "x"), runId: null },
+        },
+      ],
+      ["the head is not known", { reviewHeld: true, lastPushed: null }],
+    ])("removes the mark when %s", (_case, options) => {
+      const { run, awaits } = setup(options);
+
+      run();
+
+      expect(awaits).toEqual([["run-1", false]]);
     });
   });
 

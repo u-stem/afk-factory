@@ -1,6 +1,7 @@
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import {
   findingHoldOf,
   findingSwitchOf,
@@ -44,7 +45,7 @@ import type {
 } from "@/server/application/resolve-review-origin";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import {
-  startBlockKind,
+  isAccessBlocked,
   type StartBlocks,
 } from "@/server/application/start-blocks";
 import {
@@ -315,11 +316,6 @@ export type WorkItemDetail = WorkItem & {
   readonly postMerge: PostMergeDetailState | null;
 };
 
-// リポジトリを使ってはいけない印が付いているか。
-function isAccessBlocked(block: ReturnType<StartBlocks["get"]>): boolean {
-  return block !== undefined && startBlockKind(block) === "access";
-}
-
 // リポジトリを、今も登録しているか。マージの後の見張り(`createWatchMergedPullRequests`)と同じく、名前の大文字と小文字を区別しない。
 function isRegistered(
   repository: string | undefined,
@@ -566,7 +562,7 @@ export function createGetWorkItem(deps: {
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
-  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
@@ -731,7 +727,9 @@ export function createGetWorkItem(deps: {
           ? deps.findingFixes.reviewResultWaitOf({
               item,
               run: allRuns[0] ?? null,
-              conflicting: pullRequestConflicting,
+              conflicting:
+                pullRequestConflicting &&
+                !conflictAwaitsReview(deps, id, latestRun.id),
               startBlockerOf: (review) =>
                 resolveWorkItemStart(
                   review,

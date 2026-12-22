@@ -166,6 +166,22 @@ export function isFindingOnly(
 }
 
 /**
+ * 依頼の中身が、ファクトリーが並べた衝突の解消(`auto_conflict`)だけでできているかを答える。
+ *
+ * レビューの指摘の扱いが決まるまで始めない依頼と、指摘に差し替えてよい依頼を決める。人が今頼んだ中身や GitHub のコメントと並んだ依頼は当たらない。
+ *
+ * @param entries 依頼の中身。中身がなければ false。
+ */
+export function isAutoConflictOnly(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => isFactoryEntryKind(entry.kind))
+  );
+}
+
+/**
  * 種別ごとの扱いを決める、呼び出しごとの問いの表。
  *
  * 出どころでまとめた判断(「人か、そうでないか」)を使い回さず、問いごとに、すべての種別の答えを決める。
@@ -188,7 +204,7 @@ export function isFindingOnly(
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
  * - 人が今頼んだ中身と並んだ指摘は、レビューした版から先頭が動いていても落とさない。実行の指示で、その指摘を直さずに `decline` にさせる(答えの番号が、中身の並びに頼るため)
- * - 指摘は、並んでいる依頼があれば、その末尾に足す(`appendToQueued`)。足した依頼が GitHub のコメントを含めば、連なりに数える
+ * - 指摘は、並んでいる指摘だけの依頼があれば、その末尾に足す(`ReviewHandoffStore.handOff`)。`auto_conflict` だけの依頼があれば、その中身を指摘に差し替える。ほかの依頼があれば、待つ
  * - 指摘は、失敗した実行から、次の依頼に持ち越す(`carriedEntriesOf`)。出どころ(`review_finding_handoffs`)も、持ち越した中身に写す
  */
 const ENTRY_QUESTIONS = {

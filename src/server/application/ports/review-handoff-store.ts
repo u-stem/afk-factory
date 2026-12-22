@@ -62,8 +62,8 @@ export type HandOff = {
   /** 渡す中身。報告の指摘の並びのまま。 */
   readonly entries: readonly NewFindingEntry[];
   /**
-   * 新しい依頼を作るときだけ、`entries` の前に置く中身。失敗か中止の修正の実行の依頼から持ち越す、GitHub のコメントと指摘(`carriedEntries`)。
-   * 並んでいる依頼に足すときは、使わない。
+   * 新しい依頼を作るときと、衝突の解消だけの依頼を差し替えるときだけ、`entries` の前に置く中身。失敗か中止の修正の実行の依頼から持ち越す、GitHub のコメントと指摘(`carriedEntries`)。
+   * 並んでいる指摘だけの依頼に足すときは、使わない。
    */
   readonly carried: readonly NewChangeRequestEntry[];
   /** 新しい依頼を作るときの、依頼の ID。 */
@@ -80,12 +80,13 @@ export type HandOff = {
  *
  * - `created`: 新しい依頼を作って、渡した
  * - `appended`: 並んでいる、指摘だけの依頼の末尾に足して、渡した
+ * - `replaced`: 並んでいる、ファクトリーが並べた衝突の解消だけの依頼の中身を、指摘に差し替えて、渡した
  * - `already`: すでに判断している。何も書かなかった
- * - `waiting`: 今は渡せないが、待てば渡せる(元の項目が実行中などか、並んでいる依頼が指摘だけでないか、空きがない)。何も書かなかった。次の回に、もう一度判断する
+ * - `waiting`: 今は渡せないが、待てば渡せる(元の項目が実行中などか、並んでいる依頼に人の中身か GitHub のコメントがあるか、空きがない)。何も書かなかった。次の回に、もう一度判断する
  * - `refused`: 渡さなかった。理由は、判断として書いた
  */
 export type HandOffResult =
-  | { readonly kind: "created" | "appended" }
+  | { readonly kind: "created" | "appended" | "replaced" }
   | { readonly kind: "already" | "waiting" }
   | { readonly kind: "refused"; readonly reason: HandoffRefusal };
 
@@ -190,6 +191,7 @@ export interface ReviewHandoffStore {
    * 5. PR の自動の修正が、上限に達していないこと(`limit_reached`)
    * 6. 並んでいる依頼に、中身の数だけの空きがあること。足りなければ、待つ
    * 並んでいる依頼があれば、末尾に足す。なければ、新しい依頼を作る。中身は、指摘1件につき1件で、出どころ(`review_finding`)を、同じトランザクションで書く。
+   * 並んでいる依頼が、ファクトリーが並べた衝突の解消(`auto_conflict`)だけなら、待たずに、その中身を指摘に差し替える(`replaced`)。その依頼は、指摘の扱いが決まるまで始まらないので、互いに待ち続けるため。衝突が残れば、修正の後に、解消をまた並べる。
    * 並んでいる依頼に、同じ版(`reviewedHeadSha`)の、前のレビューの指摘があれば、足す前に消す。やり直したレビューが、同じ指摘を、重ねて並べないため。空きは、消した後の数で決める。
    * 判断の記録(`handed_off`)も、同じトランザクションで書く。
    * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、元の項目が動いたかもしれないため。

@@ -1,3 +1,4 @@
+import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { StopResumes } from "@/server/application/paused-runs";
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
@@ -16,6 +17,7 @@ import type { WorkItemSplitRepository } from "@/server/application/ports/work-it
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { automatedWorkIdle } from "@/server/application/start-conditions";
 import type {
   FindingFixWait,
   ReviewResultWaiting,
@@ -161,7 +163,9 @@ export function createListWorkItems(deps: {
     "listUnanswered" | "listAnswered"
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
-  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
+  /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。レビューを待つ衝突があるときだけ読む。 */
+  readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかと、PR の確認待ちの項目が、レビューの結果を待っているかを決める読み。 */
   readonly findingFixes: Pick<
     FindingFixProgress,
@@ -277,7 +281,9 @@ export function createListWorkItems(deps: {
               ? deps.findingFixes.reviewResultWaitOf({
                   item,
                   run,
-                  conflicting: pullRequestConflicting,
+                  conflicting:
+                    pullRequestConflicting &&
+                    !conflictAwaitsReview(deps, item.id, pullRequestRunId(run)),
                   startBlockerOf: (review) =>
                     resolveWorkItemStart(
                       review,

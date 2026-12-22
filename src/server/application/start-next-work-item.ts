@@ -57,6 +57,7 @@ import {
   type RepositoryConfigs,
 } from "@/server/application/repository-configs";
 import type { ReviewCiWait } from "@/server/application/review-ci-wait";
+import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import type { RouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import type { RunControl } from "@/server/application/run-control";
 import {
@@ -89,6 +90,7 @@ import type { UpdateRun } from "@/server/application/update-run";
 import {
   type ChangeRequest,
   everyEntryAnswers,
+  isAutoConflictOnly,
   isFindingOnly,
   someEntryAnswers,
 } from "@/server/domain/change-request";
@@ -198,6 +200,8 @@ type StartNextDeps = {
   readonly patternJudging: Pick<RouteWorkItemPatterns, "isJudging">;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。確かめていないか、ラベルがない依頼は、始めない。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
+  /** ファクトリーが並べた衝突の解消だけの依頼を、PR のレビューのために待たせるか。並べるときの確かめと同じものを渡す。 */
+  readonly reviewHold: ReviewResolutionHold;
   /**
    * 新しい作業の開始を止めているか。更新の準備のために、短い間だけ止める(`FactoryHold`)。
    * 止めている間は、自動の着手も、再開も、人が頼んだ作業も始めない。進行中の実行には触れない。
@@ -314,6 +318,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 止まった実行が、項目の PR を作る側の最新の実行でなければ、始めない。項目が入力待ちでなくなったか、答えが消えたときも、始めない。
  * 始める前に、再開と同じく、作業項目が使うリポジトリと、実行の名前を、GitHub で確かめる。使ってはいけなければ、印を付けて始めない。印は、続きを待つ間も残す。
  * 枠が全部使われているとき、ログインがないとき、利用の上限に達しているときは、再開と同じく控える。
+ * ファクトリーが並べた衝突の解消だけの依頼は、PR のレビューの指摘の扱いが決まるまで始めない(`reviewHold`)。
  * 修正依頼で始めるときも、再開と同じく、作業項目が使うリポジトリを GitHub で確かめる。
  * 依頼を出した後に PR が替わった(閉じて、やり直した)依頼と、確認待ちでなくなった項目の依頼は、始めない。
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
@@ -934,6 +939,7 @@ type RevisionCandidate = {
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
 // 人が今頼んだ中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)も選び、`humanAsked` で見分ける。人が今頼んだ作業ではないため。
 // 指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いているときだけ選ぶ(`FindingFixHolds`)。
+// ファクトリーが並べた衝突の解消だけの依頼は、PR のレビューの実行中と、その指摘を渡すかが決まるまでの間は選ばない(`reviewHold`)。並べた後にレビューが再開したときのため。人が頼んだ解消は、ここでは飛ばさず、レビューとの重なり(`pull_request_busy`)で待つ。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
@@ -964,6 +970,8 @@ function revisionCandidates(
       continue;
     const origin = inReview.find((run) => run.workItemId === item.id);
     if (origin?.id !== request.originRunId) continue;
+    if (isAutoConflictOnly(request.entries) && deps.reviewHold(origin))
+      continue;
     if (
       !recentlyBlocked(
         deps,

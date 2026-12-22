@@ -226,6 +226,7 @@ function build(settings: Partial<FactorySettings>, thirdWriter = false) {
     },
     patternJudging: { isJudging: () => false },
     findingHolds: { labelOf: () => "present" },
+    reviewHold: () => false,
     state: { record: () => undefined },
     clock: { now: () => NOW },
     ids: {

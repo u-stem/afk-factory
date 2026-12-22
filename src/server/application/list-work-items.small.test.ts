@@ -243,7 +243,9 @@ function setUp(
     blocks,
     conflicts: {
       has: (id) => options.conflictingRunIds?.includes(id) ?? false,
+      awaitsReview: () => false,
     },
+    automatedIdle: () => undefined,
     findingFixes: {
       waitingOf: ({ id, status }) => {
         const wait =
@@ -562,7 +564,8 @@ describe("createListWorkItems", () => {
       changeRequests: { listQueued: () => [] },
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
       blocks: { get: () => undefined, reasonOf: () => undefined },
-      conflicts: { has: () => false },
+      conflicts: { has: () => false, awaitsReview: () => false },
+      automatedIdle: () => undefined,
       findingFixes: {
         waitingOf: ({ runId }) => {
           asked.push(runId);
@@ -604,6 +607,10 @@ describe("createListWorkItems", () => {
   function askedForReview(
     conflictingRunIds: readonly string[],
     marks: Readonly<Record<string, Mark>> = {},
+    review: {
+      readonly awaited: boolean;
+      readonly idle?: "auto_run_off";
+    } = { awaited: false },
   ) {
     const asked: Parameters<FindingFixProgress["reviewResultWaitOf"]>[0][] = [];
     const listWorkItems = createListWorkItems({
@@ -626,7 +633,11 @@ describe("createListWorkItems", () => {
         get: (id) => marks[id],
         reasonOf: (id) => marks[id]?.reason,
       },
-      conflicts: { has: (id) => conflictingRunIds.includes(id) },
+      conflicts: {
+        has: (id) => conflictingRunIds.includes(id),
+        awaitsReview: () => review.awaited,
+      },
+      automatedIdle: () => review.idle,
       findingFixes: {
         waitingOf: () => null,
         reviewResultWaitOf: (pullRequest) => {
@@ -649,6 +660,19 @@ describe("createListWorkItems", () => {
 
   test("tells the review wait that the pull request conflicts", () => {
     expect(askedForReview(["run-1"])?.conflicting).toBe(true);
+  });
+
+  test("tells no conflict while the automatic resolution waits for the review", () => {
+    expect(askedForReview(["run-1"], {}, { awaited: true })?.conflicting).toBe(
+      false,
+    );
+  });
+
+  test("tells the conflict again once auto run is off", () => {
+    expect(
+      askedForReview(["run-1"], {}, { awaited: true, idle: "auto_run_off" })
+        ?.conflicting,
+    ).toBe(true);
   });
 
   test("decides the blocker of the review the same way as the list", () => {

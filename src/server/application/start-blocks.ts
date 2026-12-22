@@ -147,6 +147,17 @@ export function startBlockKind(
 }
 
 /**
+ * リポジトリを使ってはいけない印が付いているかを答える。
+ *
+ * @param block 着手できない印。なければ undefined。
+ */
+export function isAccessBlocked(
+  block: Pick<StartBlock, "reason"> | undefined,
+): boolean {
+  return block !== undefined && startBlockKind(block) === "access";
+}
+
+/**
  * 空の、着手できない印の置き場を作る。
  *
  * @returns 着手、ファクトリーの状態、確かめ直し、設定の PR の取り込みのユースケースに、同じものを渡す置き場。

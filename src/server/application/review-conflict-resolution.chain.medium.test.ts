@@ -5,9 +5,12 @@ import { sql } from "drizzle-orm";
 import { carriedEntries } from "@/server/application/carried-entries";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
+import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { queueEntry } from "@/server/application/queue-change-request";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createFakeReviewGithub } from "@/server/application/review-github.test-support";
+import { createReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import { createReviewTextGate } from "@/server/application/review-text-gate";
 import {
   createRunWorld,
@@ -38,11 +41,13 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // 連鎖: レビューの実行が報告を書く -> 指摘を元の項目の修正に渡す -> 修正の実行が push する
 //   -> 衝突の解消の実行が、マージのコミットを push する -> 再レビューが始まる -> 再レビューの指摘を、また修正に渡す。
 // 1つの SQLite を、前の段が書いた値のまま次の段に渡す。段の間に、DB への書き込みを挟まない。
+// もう1つの連鎖: レビューの実行中に PR が衝突する -> 指摘が元の項目の修正に渡る -> 修正が push した後に、解消が並ぶ。
 // 外への通信、サーバー、エージェントのプロセスは使わない。
 //
 // ここで確かめるのは、次のとおりである。
 // - 修正の push の後に衝突の解消が先頭を進めても、再レビューがコードを動かす方式で始まり、指摘が修正に渡ること
 // - 同意した先頭の記録が、変わらないこと
+// - レビューの実行中に衝突が起きても、先に並んでいた解消があっても、指摘が元の項目に渡ること
 // 別のテストが持つもの:
 // - 衝突した PR の解消を並べる判断は、auto-conflict-flow.medium.test.ts が持つ
 
@@ -173,7 +178,8 @@ function addItems() {
 }
 
 // レビューの実行、引き渡し、修正の実行、解消の実行、再レビューを始める段を、同じ DB と同じ偽の GitHub で組む。
-function setUp() {
+// `duringReview` は、レビューのエージェントが報告を書く間に呼ぶ。
+function setUp(duringReview: () => void = () => undefined) {
   const products = addItems();
   const items = createSqliteWorkItemRepository(db);
   const runs = createSqliteRunRepository(db);
@@ -190,7 +196,28 @@ function setUp() {
     head: () => world.pullRequestHead(),
     diff: new Map(),
   });
+  const origins = createResolveReviewOrigin({
+    repository: items,
+    runs,
+    pullRequests: intake,
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    products,
+  });
+  const handOffStore = createSqliteReviewHandoffStore(db);
+  const reviewHold = createReviewResolutionHold({
+    settings: { get: () => SETTINGS },
+    workItems: items,
+    origins,
+    runs,
+    handoffs: handOffStore,
+    pullRequests: intake,
+    clock: { now: () => now },
+    onError: (error) => {
+      throw error;
+    },
+  });
   const world = createRunWorld(db, {
+    reviewHold,
     now: () => now,
     originHead: HEAD,
     startSha: ORIGIN_START,
@@ -235,6 +262,7 @@ function setUp() {
     },
     agent: (request) => {
       if (request.prompt.includes("次に、レビューの報告を")) {
+        duringReview();
         return inJson(REPORT);
       }
       if (request.prompt.includes("safeToExecute")) {
@@ -243,7 +271,6 @@ function setUp() {
       return undefined;
     },
   });
-  const handOffStore = createSqliteReviewHandoffStore(db);
   const handOff = createHandOffReviewFindings({
     settings: { get: () => SETTINGS },
     holds: { record: () => undefined, retain: () => undefined },
@@ -256,13 +283,7 @@ function setUp() {
     store: handOffStore,
     workItems: items,
     pullRequests: intake,
-    origins: createResolveReviewOrigin({
-      repository: items,
-      runs,
-      pullRequests: intake,
-      issues: createSqliteIssueIntakeStore(db, () => {}),
-      products,
-    }),
+    origins,
     runs,
     github: github.pullRequests,
     textGate: createReviewTextGate({
@@ -331,7 +352,47 @@ function setUp() {
       { carryOver: false },
     );
   }
-  return { world, handOff, startRereviews, run, queueResolution };
+  const conflicts = createPullRequestConflicts();
+  const queueAutomatic = createQueueAutoConflictResolution({
+    workItems: items,
+    runs,
+    changeRequests,
+    settings: { get: () => ({ ...SETTINGS, autoRun: true }) },
+    conflicts,
+    reviewHold,
+    clock: { now: () => now },
+    idGenerator,
+    onMayStart: () => undefined,
+  });
+  // PR の取り込みの回が、衝突を見つけたときと同じことをする。並んでいる依頼の、中身の種別を返す。
+  function conflict() {
+    const origin = runs
+      .listInReview()
+      .find((found) => found.id === "run-origin");
+    if (origin === undefined) throw new Error("run-origin is not in review");
+    conflicts.set(origin.id, true);
+    queueAutomatic(origin, {
+      baseRefName: "main",
+      headSha: world.pullRequestHead(),
+      approved: false,
+      autoMerge: false,
+    });
+    return queuedKinds();
+  }
+  function queuedKinds() {
+    return changeRequests
+      .findQueued("origin")
+      ?.entries.map((entry) => entry.kind);
+  }
+  return {
+    world,
+    handOff,
+    startRereviews,
+    run,
+    queueResolution,
+    conflict,
+    queuedKinds,
+  };
 }
 
 // レビュー、引き渡し、修正、衝突の解消、再レビュー、引き渡しの順に進める。
@@ -385,5 +446,61 @@ describe("a conflict resolution between the fix and the re-review", () => {
     expect(
       db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
     ).toEqual([[HEAD]]);
+  });
+});
+
+describe("a conflict that comes while the review runs", () => {
+  test("waits for the review, and queues the resolution after the fix of its findings", async () => {
+    const seen: unknown[] = [];
+    const chain = setUp(() => seen.push(chain.conflict()));
+    await chain.run();
+    seen.push(chain.conflict());
+    await chain.handOff();
+    seen.push(chain.conflict());
+    await chain.run();
+    seen.push(chain.conflict());
+
+    expect(seen).toEqual([
+      undefined,
+      undefined,
+      ["review_finding"],
+      ["auto_conflict"],
+    ]);
+  });
+
+  test("hands the findings over, and the fix pushes before the resolution", async () => {
+    const chain = setUp(() => chain.conflict());
+    await chain.run();
+    chain.conflict();
+    await chain.handOff();
+    await chain.run();
+    chain.conflict();
+    await chain.run();
+
+    expect([
+      db.values(sql`SELECT outcome FROM review_handoffs`),
+      chain.world.pushes,
+    ]).toEqual([
+      [["handed_off"]],
+      [
+        `acme/blog feature/origin ${PUSHED_COMMIT}`,
+        `acme/blog feature/origin ${RESOLVED}`,
+      ],
+    ]);
+  });
+
+  test("hands the findings over in place of a resolution that was queued before the review ended", async () => {
+    const chain = setUp(() => chain.queueResolution());
+    await chain.run();
+    // 指摘の扱いが決まるまで、並んでいる解消は始まらない。
+    await chain.run();
+    const before = chain.queuedKinds();
+    await chain.handOff();
+
+    expect([before, chain.queuedKinds(), chain.world.pushes]).toEqual([
+      ["auto_conflict"],
+      ["review_finding"],
+      [],
+    ]);
   });
 });

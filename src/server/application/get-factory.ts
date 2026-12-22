@@ -4,6 +4,7 @@ import type { AwayView } from "@/server/application/away-summary";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import { createFailureNotes } from "@/server/application/failure-notes";
@@ -50,7 +51,7 @@ import type { ReviewOriginResolver } from "@/server/application/resolve-review-o
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import {
-  startBlockKind,
+  isAccessBlocked,
   type StartBlocks,
 } from "@/server/application/start-blocks";
 import {
@@ -271,7 +272,7 @@ export function createGetFactory(deps: {
   /** GitHub への返信の投稿の記録。止めた返信を、人の出番にするために読む。 */
   readonly posts: Pick<ReplyPostStore, "listHeld">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
-  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
   /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
   readonly ci: Pick<PullRequestCi, "finishedHead">;
   /** 元の項目の PR の、PR 後のレビューの項目を引く。 */
@@ -440,11 +441,10 @@ export function createGetFactory(deps: {
     ) {
       return false;
     }
-    const block = deps.blocks.get(workItemId);
     return queuedRequestWillStart({
       entries: queued.entries,
       automatedIdle,
-      accessBlocked: block !== undefined && startBlockKind(block) === "access",
+      accessBlocked: isAccessBlocked(deps.blocks.get(workItemId)),
     });
   }
 
@@ -465,6 +465,7 @@ export function createGetFactory(deps: {
 
   // 既定のブランチと衝突している、確認待ちの項目の PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
+  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突も、含めない(`conflictAwaitsReview`)。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
   // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
   function conflictingPullRequests(
@@ -476,7 +477,12 @@ export function createGetFactory(deps: {
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
       return deps.conflicts.has(run.id) &&
-        !resolutionWillStart(run.workItemId, run.id, automatedIdle)
+        !resolutionWillStart(run.workItemId, run.id, automatedIdle) &&
+        !conflictAwaitsReview(
+          { ...deps, automatedIdle: () => automatedIdle },
+          run.workItemId,
+          run.id,
+        )
         ? [{ originRunId: run.id, workItemId: run.workItemId }]
         : [];
     });

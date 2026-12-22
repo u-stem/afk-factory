@@ -50,6 +50,8 @@ export type AutoResolutionFacts = {
         readonly pushedSince: boolean;
       }
     | undefined;
+  /** PR のレビューが実行中か、その指摘を修正に渡すかが、まだ決まっていないか。 */
+  readonly reviewUndecided: boolean;
 };
 
 /**
@@ -64,6 +66,7 @@ export type AutoResolutionFacts = {
  * - `review_state_unsafe`: PR が承認済みか、自動マージが設定されているか、どちらかが読めない。ファクトリーが書いたマージを、人の確認なしで載せないため
  * - `limit_reached`: 画面と CLI からの依頼を挟まない修正の実行が、上限まで続いている
  * - `attempt_without_push`: 前の自動の解消が push せずに終わり、その後にファクトリーが push していない
+ * - `review_undecided`: ほかの条件はすべて満たすが、PR のレビューが実行中か、その指摘を渡すかが決まっていない。決まれば並べる
  */
 export type AutoResolutionRefusal =
   | "not_conflicting"
@@ -74,7 +77,8 @@ export type AutoResolutionRefusal =
   | "head_unverified"
   | "review_state_unsafe"
   | "limit_reached"
-  | "attempt_without_push";
+  | "attempt_without_push"
+  | "review_undecided";
 
 /**
  * 衝突している確認待ちの PR に、衝突の解消の依頼(`auto_conflict`)を、ファクトリーが自分で並べてよいかを決める。
@@ -88,6 +92,7 @@ export type AutoResolutionRefusal =
  * - PR が、承認済みでなく、自動マージも設定されていない。どちらかが読めなければ、並べない(読めない値は、安全とは言えない)
  * - 画面と CLI の依頼を挟まない修正の実行が、上限まで続いていない(コメントの受け取りと、同じ数を共有する)
  * - 前の自動の解消が、push せずに終わっていれば、その後にファクトリーが push している。失敗、中止、衝突がもうなかった終わりを、同じに扱う
+ * - PR のレビューの実行中でなく、その指摘を修正に渡すかも決まっている。解消が先頭を進めると、指摘が渡らなくなるため。最後に見て、待っても並べない衝突の理由を隠さない
  *
  * @param facts 読んだ事実。
  * @returns 並べてよければ成功を、並べなければ最初に外れた条件を返す。
@@ -125,5 +130,6 @@ export function judgeAutoResolution(
   ) {
     return { ok: false, reason: "attempt_without_push" };
   }
+  if (facts.reviewUndecided) return { ok: false, reason: "review_undecided" };
   return { ok: true };
 }
