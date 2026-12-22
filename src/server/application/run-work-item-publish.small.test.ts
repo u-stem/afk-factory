@@ -1650,7 +1650,17 @@ describe("withRefreshedProse", () => {
 
   test.each([
     ["turns the closing line into a reference", "古い文", "Refs #27"],
+    [
+      "turns the closing line into a reference after a section with no part",
+      "## 頼まれた範囲で入れなかったこと\n\nなし",
+      "Refs #27",
+    ],
     ["keeps the line that a person put back", LEFT_OUT, "Closes #27"],
+    [
+      "keeps the line that a person put back after an unread list",
+      "## 頼まれた範囲で入れなかったこと\n\nエージェントの答えから読めなかったため、確かめられていません。",
+      "Closes #27",
+    ],
   ])(
     "%s when the new text lists a part that the agent left out",
     (_, copy, line) => {

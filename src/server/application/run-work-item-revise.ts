@@ -1004,7 +1004,8 @@ async function publishRevision(
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
   // コミットのメッセージの閉じる語は、PR ぜんたい(PR の基点から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
-  // 今の本文が Issue を閉じるかは、本文を読んだ後に分かるので、閉じるときと閉じないときの2通りで読み、読んだ後に選ぶ(`closesInBody`)。
+  // 今の本文が Issue を閉じるかは、本文を読んだ後に分かるので、閉じるときと閉じないときの2通りで読み、読んだ後に選ぶ。
+  // 文を置き換えるときは、足す行(`refreshedLines`)で選ぶ。置き換えないときは、今の本文に閉じる行があるか(`closesInBody`)で選ぶ。
   const closingReadings = await readCommitClosingReadings(
     deps,
     run,

@@ -99,6 +99,7 @@ import {
   listsAgentOmission,
   omissionsSection,
   type PrOmission,
+  saysOmissionsUnread,
 } from "@/server/domain/pr-omissions";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
 import { prePrReviewReasonText } from "@/server/domain/pre-pr-review";
@@ -1249,7 +1250,10 @@ export function withRefreshedProse(
  *
  * 今の本文に合った方の行(閉じる行か、参照する行)を残す。PR を作るときに、参照する行を足したことがあるため。
  * 閉じる行と合っても、エージェントの判断で外した部分が、書き直した文で初めて載ったときは、参照する行に替える。頼んだことを終えないまま、Issue が閉じないため。
- * 前の文にも載っていたのに閉じる行があるのは、人が閉じる行に書き換えたときなので、替えない。
+ * 次のどちらかなのに閉じる行があるのは、人が閉じる行に書き換えたときなので、替えない。
+ *
+ * - 前の文にも、エージェントの判断で外した部分が載っていた
+ * - 前の文に、一覧を読めなかったと書いてある。その PR は、参照する行で作ったため
  *
  * @param body 今の本文。
  * @param text `copies` は、ファクトリーが書いた文。`prose` は、書き直した文。
@@ -1265,18 +1269,21 @@ export function refreshedLines(
 ): readonly string[] | undefined {
   const current = proseBeforeRecord(body).replaceAll("\r\n", "\n").trimEnd();
   const writtenWith = (lines: readonly string[]) =>
-    text.copies.some(
+    text.copies.find(
       (copy) =>
         joinBody(copy.replaceAll("\r\n", "\n"), ...lines).trimEnd() === current,
     );
-  if (writtenWith(keepLines)) {
+  // 前の文は、行を足す前の控えで読む。足した行を、節の中の文と取り違えないため。
+  const previous = writtenWith(keepLines);
+  if (previous !== undefined) {
     return referenceLines.length > 0 &&
       listsAgentOmission(text.prose) &&
-      !listsAgentOmission(current)
+      !listsAgentOmission(previous) &&
+      !saysOmissionsUnread(previous)
       ? referenceLines
       : keepLines;
   }
-  return referenceLines.length > 0 && writtenWith(referenceLines)
+  return referenceLines.length > 0 && writtenWith(referenceLines) !== undefined
     ? referenceLines
     : undefined;
 }
