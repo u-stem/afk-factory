@@ -4,7 +4,7 @@ import type {
 } from "@/server/domain/leak-findings";
 
 /** 誤検出として通す行を置く、リポジトリ直下のファイル。人が既定のブランチに書く。走査は、`ignoreFrom` のコミットのものだけを読む。 */
-export const LEAK_IGNORE_PATH = ".gitleaksignore";
+export const LEAK_IGNORE_PATH = ".betterleaksignore";
 
 /**
  * 走査の結果。
@@ -23,7 +23,7 @@ export type LeakScanInput = {
   /** 範囲の起点のコミット。このコミットとそれより前は走査しない。 */
   readonly from: string;
   /**
-   * 除外(`.gitleaksignore`)を読むコミット。
+   * 除外(`.betterleaksignore`)を読むコミット。
    *
    * 走査する範囲のコミットは、エージェントが書ける。
    * 除外は、エージェントが書いていないと言えるコミットから読む。
@@ -59,7 +59,7 @@ export interface LeakScanner {
   /**
    * `from` の後から `to` までのコミットを、1つずつ走査する。差分と、コミットオブジェクト全体(メッセージ、作者、コミットした人、ほかのヘッダー)を走査する。
    *
-   * 除外は、`ignoreFrom` のコミットの `.gitleaksignore` の行だけを使う。
+   * 除外は、`ignoreFrom` のコミットの `.betterleaksignore` の行だけを使う。
    * それ以外のコミット、作業のフォルダ、複製の参照(置き換えを含む)にある除外、設定、行の注記は使わない。
    * コミットオブジェクトには除外を効かせない。その見つかったものは、オブジェクトの中の行で返す。
    * `from` と `ignoreFrom` と `to` は、コミットの SHA(16進数の40桁か64桁)で渡す。違えば `failed` を返す。

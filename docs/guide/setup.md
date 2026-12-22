@@ -4,7 +4,7 @@ afk-factory を使い始めるまでの手順です。
 
 ## 必要なもの
 
-- [mise](https://mise.jdx.dev/)（Bun、gh、gitleaks のバージョンを `mise.toml` で固定しています）
+- [mise](https://mise.jdx.dev/)（Bun、gh、Betterleaks のバージョンを `mise.toml` で固定しています）
 - git 2.38 以上（衝突の解消に `git merge-tree --write-tree` を使うため）
 - git の `user.name` と `user.email`（衝突の解消と、拡張リポジトリを新しく作るときに要ります）
   - ファクトリーを動かす利用者の、グローバルの設定（`git config --global`）に書きます
@@ -38,9 +38,9 @@ cd afk-factory
 Bun も、`node_modules` も、先に要りません。
 次の順に進み、1つの手順は、1行で伝えます。
 
-- `mise install` で、`mise.toml` の道具（Bun、gh、gitleaks）を入れます
+- `mise install` で、`mise.toml` の道具（Bun、gh、Betterleaks）を入れます
 - そのリポジトリの Bun で、`bun install --frozen-lockfile` を実行します
-- このリポジトリの道具（Bun、gh、gitleaks）のフォルダを、この実行の `PATH` に足します
+- このリポジトリの道具（Bun、gh、Betterleaks）のフォルダを、この実行の `PATH` に足します
   - 足すのは、`PATH` にまだないフォルダだけです
   - シェルの設定のファイルは、書き換えません
   - 足した `PATH` が、サービスの定義に写ります
@@ -99,9 +99,9 @@ GitHub の認証は `gh` に任せ、ファクトリーは GitHub の認証情�
 - ファクトリーは、SSH の鍵やトークンを作りません
 - ファクトリーは、GitHub に何も登録しません
 
-`gitleaks` も、`mise install` で入ります。
+`betterleaks` も、`mise install` で入ります。
 push の前の秘密の値の走査に使います（[safety.md](./safety.md)）。
-サーバーの PATH から `gitleaks` が見つからないと、作業項目に着手しません。
+`betterleaks` が見つからないか、版が違うと、作業項目に着手しません。
 
 ## ログイン
 

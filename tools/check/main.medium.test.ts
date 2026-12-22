@@ -33,7 +33,7 @@ function runMain(checks: readonly object[]) {
 // 外す検査。流れると落ちるので、外れていることも分かる。
 const EXCLUDED = [
   { name: "test", run: "exit 1" },
-  { name: "gitleaks", run: "exit 1" },
+  { name: "betterleaks", run: "exit 1" },
 ];
 const PASSING = { name: "passing", run: "true" };
 const FAILING = { name: "failing", run: "exit 3" };

@@ -4,8 +4,7 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
-import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
-import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
+import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import {
   clone,
   commit,
@@ -19,12 +18,17 @@ import {
   start,
   TIMEOUT_MS,
   TOKEN,
+  TOKEN_FINGERPRINT,
   useScratch,
-} from "@/server/infrastructure/gitleaks/gitleaks-scanner.test-support";
+} from "@/server/infrastructure/betterleaks/betterleaks-scanner.test-support";
+import { forgeMergeAsSingleParent } from "@/server/infrastructure/git/commit-graph-forgery.test-support";
 
 useScratch();
 
-describe("createGitleaksScanner", () => {
+// 見つかったものがない報告を、標準出力に出す、偽の Betterleaks の1行。
+const WRITE_EMPTY_REPORT = `printf '%s' '${JSON.stringify({ findings: [], scan: { state: "complete" } })}'`;
+
+describe("createBetterleaksScanner", () => {
   describe("scan", () => {
     test("reports commits without secrets as clean", async () => {
       const head = commit({ "a.txt": "hello\n" });
@@ -44,9 +48,41 @@ describe("createGitleaksScanner", () => {
             file: "a.txt",
             line: 2,
             commit: head,
+            fingerprint: TOKEN_FINGERPRINT,
           },
         ],
       });
+    });
+
+    test("reports a file whose name alone matches a rule", async () => {
+      const head = commit({ "certs/prod.p12": "x\n" });
+
+      expect(await scan(head)).toEqual({
+        kind: "found",
+        findings: [
+          {
+            kind: "file",
+            rule: "pkcs12-file",
+            file: "certs/prod.p12",
+            line: null,
+            commit: head,
+            fingerprint: null,
+          },
+        ],
+      });
+    });
+
+    test("reports a file whose name matches a rule for each commit that changes it", async () => {
+      const first = commit({ "certs/prod.p12": "x\n" });
+      const second = commit({ "certs/prod.p12": "y\n" });
+
+      const result = await scan(second);
+
+      expect(
+        result.kind === "found"
+          ? result.findings.map((finding) => finding.commit).toSorted()
+          : [],
+      ).toEqual([first, second].toSorted());
     });
 
     test("finds a secret that a later commit removed", async () => {
@@ -58,21 +94,24 @@ describe("createGitleaksScanner", () => {
 
     test.each([
       [
+        "a betterleaks:allow comment",
+        { "a.txt": `token = "${TOKEN}" # betterleaks:allow\n` },
+      ],
+      [
         "a gitleaks:allow comment",
         { "a.txt": `token = "${TOKEN}" # gitleaks:allow\n` },
       ],
       [
-        "a committed .gitleaks.toml",
+        "a committed .betterleaks.toml",
         {
-          ".gitleaks.toml":
-            '[extend]\nuseDefault = true\n[allowlist]\npaths = ["a.txt"]\n',
+          ".betterleaks.toml": `prefilter = 'attributes["path"] == "a.txt"'\n[extend]\nuseDefault = true\n`,
           "a.txt": `token = "${TOKEN}"\n`,
         },
       ],
       [
-        "a committed .gitleaksignore",
+        "a committed .betterleaksignore",
         {
-          ".gitleaksignore": "a.txt:github-pat:1\n",
+          ".betterleaksignore": `${TOKEN_FINGERPRINT}\n`,
           "a.txt": `token = "${TOKEN}"\n`,
         },
       ],
@@ -84,14 +123,14 @@ describe("createGitleaksScanner", () => {
 
     test.each([
       [
-        "a .gitleaksignore at the root of the clone",
-        ".gitleaksignore",
-        "a.txt:github-pat:1\n",
+        "a .betterleaksignore at the root of the clone",
+        ".betterleaksignore",
+        `${TOKEN_FINGERPRINT}\n`,
       ],
       [
-        "a .gitleaks.toml at the root of the clone",
-        ".gitleaks.toml",
-        '[extend]\nuseDefault = true\n[allowlist]\npaths = ["a.txt"]\n',
+        "a .betterleaks.toml at the root of the clone",
+        ".betterleaks.toml",
+        `prefilter = 'attributes["path"] == "a.txt"'\n[extend]\nuseDefault = true\n`,
       ],
       ["binary attributes in the clone", "info/attributes", "* -diff\n"],
     ])("finds a secret despite %s", async (_case, path, text) => {
@@ -118,7 +157,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("tells git to skip the system attributes", async () => {
-      const spy = join(root, "spy-gitleaks");
+      const spy = join(root, "spy-betterleaks");
       placeFakeCommand(spy, `printf %s "$GIT_ATTR_NOSYSTEM" > "${root}/attr"`);
       const head = commit({ "a.txt": "hello\n" });
 
@@ -149,7 +188,7 @@ describe("createGitleaksScanner", () => {
       expect(await scan(head)).toEqual({
         kind: "failed",
         detail:
-          "the commits to push include a merge commit, which gitleaks does not scan",
+          "the commits to push include a merge commit, which the scan does not cover",
       });
     });
 
@@ -172,19 +211,21 @@ describe("createGitleaksScanner", () => {
       expect(await scan(head)).toEqual({
         kind: "failed",
         detail:
-          "the commits to push include a merge commit, which gitleaks does not scan",
+          "the commits to push include a merge commit, which the scan does not cover",
       });
     });
 
-    test("passes a finding listed in the .gitleaksignore of the start commit", async () => {
-      const from = commit({ ".gitleaksignore": "a.txt:github-pat:1\n" });
+    test("passes a finding listed in the .betterleaksignore of the start commit", async () => {
+      const from = commit({ ".betterleaksignore": `${TOKEN_FINGERPRINT}\n` });
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
       expect(await scan(head, { from })).toEqual({ kind: "clean" });
     });
 
-    test("passes a finding listed in the .gitleaksignore of the ignore source, not of the range start", async () => {
-      const ignoreFrom = commit({ ".gitleaksignore": "a.txt:github-pat:1\n" });
+    test("passes a finding listed in the .betterleaksignore of the ignore source, not of the range start", async () => {
+      const ignoreFrom = commit({
+        ".betterleaksignore": `${TOKEN_FINGERPRINT}\n`,
+      });
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
       // 範囲の起点は、除外のファイルを持たない着手前のコミット。
@@ -194,7 +235,7 @@ describe("createGitleaksScanner", () => {
     });
 
     test("finds a secret whose ignore line only the range start has", async () => {
-      const from = commit({ ".gitleaksignore": "a.txt:github-pat:1\n" });
+      const from = commit({ ".betterleaksignore": `${TOKEN_FINGERPRINT}\n` });
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
       // 除外の出どころは、除外のファイルを持たない着手前のコミット。
@@ -206,7 +247,7 @@ describe("createGitleaksScanner", () => {
     test("finds a secret whose ignore line only a later commit added", async () => {
       const from = commit({ "b.txt": "hello\n" });
       const head = commit({
-        ".gitleaksignore": "a.txt:github-pat:1\n",
+        ".betterleaksignore": `${TOKEN_FINGERPRINT}\n`,
         "a.txt": `token = "${TOKEN}"\n`,
       });
 
@@ -216,9 +257,12 @@ describe("createGitleaksScanner", () => {
     // 走査は、参照を持たない見るためのリポジトリから除外を読むので、複製の置き換えの参照は効かない。
     // `GIT_NO_REPLACE_OBJECTS` は念のための備えで、このテストはそれだけを確かめるものではない。
     test("finds a secret despite a replace ref that forges the ignore file of the start commit", async () => {
-      // 着手のコミットを、`.gitleaksignore` を持つ別の根のコミットに置き換える。複製の参照を通して読むと、除外が効いてしまう。
+      // 着手のコミットを、`.betterleaksignore` を持つ別の根のコミットに置き換える。複製の参照を通して読むと、除外が効いてしまう。
       git(source, "checkout", "-q", "--orphan", "forged");
-      writeFileSync(join(source, ".gitleaksignore"), "a.txt:github-pat:1\n");
+      writeFileSync(
+        join(source, ".betterleaksignore"),
+        `${TOKEN_FINGERPRINT}\n`,
+      );
       git(source, "add", "-A");
       git(source, "commit", "-q", "-m", "forged");
       const forged = git(source, "rev-parse", "HEAD");
@@ -228,6 +272,16 @@ describe("createGitleaksScanner", () => {
       const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
 
       expect((await scan(head)).kind).toBe("found");
+    });
+
+    test("passes a finding whose ignore file also has lines of another form", async () => {
+      // 読めない行をそのまま渡すと、Betterleaks が警告を出し、走査できなかったことになる。
+      const from = commit({
+        ".betterleaksignore": `# fixtures\na.txt:github-pat:1\n${TOKEN_FINGERPRINT}\n`,
+      });
+      const head = commit({ "a.txt": `token = "${TOKEN}"\n` });
+
+      expect(await scan(head, { from })).toEqual({ kind: "clean" });
     });
 
     test("does not scan the start commit or earlier", async () => {
@@ -242,14 +296,11 @@ describe("createGitleaksScanner", () => {
     });
 
     test("fails the scan when git cannot read the commits", async () => {
-      // 差分の走査の後に、複製のオブジェクトを消す偽の gitleaks。メッセージの読み出しが失敗する。
-      const spy = join(root, "spy-gitleaks");
+      // 差分の走査の後に、複製のオブジェクトを消す偽の betterleaks。メッセージの読み出しが失敗する。
+      const spy = join(root, "spy-betterleaks");
       placeFakeCommand(
         spy,
-        [
-          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
-          `rm -rf "${clone()}/objects"`,
-        ].join("\n"),
+        [WRITE_EMPTY_REPORT, `rm -rf "${clone()}/objects"`].join("\n"),
       );
       const head = commit({ "a.txt": "hello\n" });
 
@@ -296,16 +347,11 @@ describe("createGitleaksScanner", () => {
           `exec "${Bun.which("git")}" "$@"`,
         ].join("\n"),
       );
-      const spy = join(root, "spy-gitleaks");
-      placeFakeCommand(
-        spy,
-        [
-          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
-        ].join("\n"),
-      );
+      const spy = join(root, "spy-betterleaks");
+      placeFakeCommand(spy, [WRITE_EMPTY_REPORT].join("\n"));
       const head = commit({ "a.txt": "hello\n" });
 
-      const result = await createGitleaksScanner({
+      const result = await createBetterleaksScanner({
         command: spy,
         reposDir,
         env: { PATH: `${bin}:${process.env.PATH}`, HOME: root },
@@ -322,15 +368,12 @@ describe("createGitleaksScanner", () => {
       expect(result).toEqual({ kind: "failed", detail });
     });
 
-    test("fails the scan when gitleaks cannot scan the commits", async () => {
-      // 差分の走査は空の報告で終え、文の走査は報告なしで失敗する偽の gitleaks。
-      const spy = join(root, "spy-gitleaks");
+    test("fails the scan when betterleaks cannot scan the commits", async () => {
+      // 差分の走査は空の報告で終え、文の走査は報告なしで失敗する偽の betterleaks。
+      const spy = join(root, "spy-betterleaks");
       placeFakeCommand(
         spy,
-        [
-          '[ "$1" = "dir" ] && exit 1',
-          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then printf "[]" > "$2"; fi; shift; done',
-        ].join("\n"),
+        ['[ "$1" = "fs" ] && exit 1', WRITE_EMPTY_REPORT].join("\n"),
       );
       const head = commit({ "a.txt": "hello\n" });
 
@@ -344,7 +387,7 @@ describe("createGitleaksScanner", () => {
 
       expect(result).toEqual({
         kind: "failed",
-        detail: "gitleaks exited with code 1 without a readable report",
+        detail: "betterleaks exited with code 1 without a readable report",
       });
     });
 
@@ -380,10 +423,10 @@ describe("createGitleaksScanner", () => {
       });
     });
 
-    test("fails the scan when gitleaks cannot be started", async () => {
+    test("fails the scan when betterleaks cannot be started", async () => {
       const head = commit({ "a.txt": "hello\n" });
 
-      const result = await scanner(join(root, "no-such-gitleaks")).scan({
+      const result = await scanner(join(root, "no-such-betterleaks")).scan({
         fullName: FULL_NAME,
         from: start,
         ignoreFrom: start,
@@ -393,12 +436,12 @@ describe("createGitleaksScanner", () => {
 
       expect(result).toEqual({
         kind: "failed",
-        detail: "gitleaks could not be started",
+        detail: "betterleaks could not be started",
       });
     });
 
-    test("fails the scan when gitleaks does not finish in time", async () => {
-      const slow = join(root, "slow-gitleaks");
+    test("fails the scan when betterleaks does not finish in time", async () => {
+      const slow = join(root, "slow-betterleaks");
       placeFakeCommand(slow, "exec sleep 30");
       const head = commit({ "a.txt": "hello\n" });
 
@@ -412,7 +455,7 @@ describe("createGitleaksScanner", () => {
 
       expect(result).toEqual({
         kind: "failed",
-        detail: "gitleaks was stopped or did not finish in time",
+        detail: "betterleaks was stopped or did not finish in time",
       });
     });
 
@@ -430,9 +473,9 @@ describe("createGitleaksScanner", () => {
       ["finishes", 'pwd -P > "$ROOT/cwd"', TIMEOUT_MS],
       ["does not finish in time", 'pwd -P > "$ROOT/cwd"\nexec sleep 30', 2000],
     ])(
-      "removes its temporary folder when gitleaks %s",
+      "removes its temporary folder when betterleaks %s",
       async (_case, script, timeoutMs) => {
-        const spy = join(root, "spy-gitleaks");
+        const spy = join(root, "spy-betterleaks");
         placeFakeCommand(spy, script.replace("$ROOT", root));
         const head = commit({ "a.txt": "hello\n" });
 
@@ -452,12 +495,28 @@ describe("createGitleaksScanner", () => {
   });
 
   describe("available", () => {
-    test("reports an installed gitleaks", async () => {
+    test("reports an installed betterleaks", async () => {
       expect(await scanner().available()).toBe(true);
     });
 
-    test("reports a missing gitleaks", async () => {
-      expect(await scanner(join(root, "no-such-gitleaks")).available()).toBe(
+    test.each([
+      ["an older version", "echo 1.10.1"],
+      ["a version that was not checked", "echo 2.1.0"],
+      ["a release candidate", "echo 2.0.0-rc.1"],
+      ["no version", "true"],
+      ["an error", "echo 2.0.3; exit 1"],
+    ])(
+      "reports a betterleaks that answers %s as missing",
+      async (_case, script) => {
+        const fake = join(root, "fake-betterleaks");
+        placeFakeCommand(fake, script);
+
+        expect(await scanner(fake).available()).toBe(false);
+      },
+    );
+
+    test("reports a missing betterleaks", async () => {
+      expect(await scanner(join(root, "no-such-betterleaks")).available()).toBe(
         false,
       );
     });

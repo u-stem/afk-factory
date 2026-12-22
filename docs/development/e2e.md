@@ -291,7 +291,7 @@
     - `stopProcess`、`startProcess`、`restart` である
     - `stopProcess("SIGKILL")` は、後片付けをさせずに落とす
   - 片付けのときに、外への通信があれば失敗にする
-  - 着手するので、PATH に gitleaks が要る
+  - 着手するので、betterleaks が要る
 - 本数は、3つのファイルまでにする
   - 超えるときは、PR に理由を書く
   - 今は3つである

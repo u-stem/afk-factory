@@ -684,7 +684,7 @@ describe("the gate of the scan for secrets", () => {
 
   test("holds a reply when the scan cannot finish", async () => {
     const { post, posted } = setUp({
-      leak: { kind: "failed", detail: "gitleaks is missing" },
+      leak: { kind: "failed", detail: "betterleaks is missing" },
     });
     seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
 

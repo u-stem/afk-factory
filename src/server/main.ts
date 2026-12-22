@@ -207,6 +207,8 @@ import {
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-reader";
+import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
+import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
@@ -292,7 +294,6 @@ import {
   resolveVersionOverride,
   VERSION_OVERRIDE_VARIABLE,
 } from "@/server/infrastructure/git/version-override";
-import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import {
   InvalidPortError,
@@ -485,7 +486,7 @@ const GIT_TIMEOUT_MS = 10 * 60 * 1000;
 // push の前の秘密の値の走査を諦めるまでの時間。大きな変更のコミットを、すべて読み終えられる長さにする。
 const LEAK_SCAN_TIMEOUT_MS = 5 * 60 * 1000;
 
-// 着手の前に、gitleaks を起動できるかを確かめるのを諦めるまでの時間。
+// 着手の前に、betterleaks を起動できるかを確かめるのを諦めるまでの時間。
 const LEAK_SCANNER_CHECK_TIMEOUT_MS = 10_000;
 
 // ひな形を push する git のコマンドを1つ諦めるまでの時間。ひな形は数 KB なので、PR の push より短くてよい。
@@ -903,9 +904,13 @@ const git = createGitWorkspace({
 });
 // 一覧と中身の API が、同じ差分を覚えて使い回す。
 const heldCiChanges = createHeldCiChanges(git, runRepository);
-// gitleaks がなくても、起動は止めない。着手の前の確かめで、着手を見送るだけになる。
-const leakScanner = createGitleaksScanner({
-  command: "gitleaks",
+// betterleaks がなくても、起動は止めない。着手の前の確かめで、着手を見送るだけになる。
+const leakScanner = createBetterleaksScanner({
+  command: resolveBetterleaks(
+    REPOSITORY_ROOT,
+    process.env,
+    LEAK_SCANNER_CHECK_TIMEOUT_MS,
+  ),
   reposDir: dirs.repos,
   env: process.env,
   timeoutMs: LEAK_SCAN_TIMEOUT_MS,

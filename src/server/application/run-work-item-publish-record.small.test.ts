@@ -511,7 +511,7 @@ describe("factoryRecord with the fix of the review findings", () => {
           scan: async () => ({ kind: "clean" }),
           scanText: async (text) => {
             scanned.push({ title: text.title, body: text.body });
-            if (input.scan === "throws") throw new Error("gitleaks crashed");
+            if (input.scan === "throws") throw new Error("betterleaks crashed");
             if (input.scan === "found") {
               return {
                 kind: "found",
@@ -521,7 +521,7 @@ describe("factoryRecord with the fix of the review findings", () => {
               };
             }
             return input.scan === "failed"
-              ? { kind: "failed", detail: "gitleaks is gone" }
+              ? { kind: "failed", detail: "betterleaks is gone" }
               : { kind: "clean" };
           },
         },
@@ -787,7 +787,7 @@ describe("factoryRecord with the fix of the review findings", () => {
     test("does not write what the scan found anywhere", async () => {
       expect(
         await recordWith({ findings: [FINDING], fix: DECLINED, scan: "found" }),
-      ).not.toContain("gitleaks");
+      ).not.toContain("betterleaks");
     });
 
     test("does not write what the scan found in the log", async () => {

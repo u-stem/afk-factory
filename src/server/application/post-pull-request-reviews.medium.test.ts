@@ -1483,7 +1483,7 @@ describe("the gates on the text of the agent", () => {
   test("does not hold a review whose scan could not finish, and tries again after a delay", async () => {
     addReview();
     const { world, run } = setUp();
-    world.leak = { kind: "failed", detail: "no gitleaks" };
+    world.leak = { kind: "failed", detail: "no betterleaks" };
     await run();
     world.leak = { kind: "clean" };
     world.now = new Date(START.getTime() + READ_RETRY_BASE_MS + 1000);
@@ -1496,7 +1496,7 @@ describe("the gates on the text of the agent", () => {
   test("leaves no record while the scan cannot finish", async () => {
     addReview();
     const { world, run } = setUp();
-    world.leak = { kind: "failed", detail: "no gitleaks" };
+    world.leak = { kind: "failed", detail: "no betterleaks" };
 
     await run();
 

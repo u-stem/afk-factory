@@ -1,0 +1,94 @@
+# 秘密の値の走査で使うルール。Betterleaks の組み込みのルールに、足りない分だけを足す。
+# push の前の走査、コミットのフック、CI が、同じこのファイルを読む。
+#
+# 下のルールは、同じ ID の組み込みのルールを置き換える。
+# 組み込みのルールは、組になる値(テナントの ID、サーバーの URL など)や、サービスの名前がそばにないと、報告しない。
+# 走査するのは足した行だけなので、組になる値が前からあると、秘密の値だけを足したことを見落とすため。
+# 消してよい条件: 組み込みのルールが、値だけでも報告するようになったとき。
+# 確かめ方: betterleaks-rules.medium.test.ts から、組み込みのルールだけで通るものを外す。
+
+# パスワードを探す2つのルールは、`postgres://postgres:postgres@localhost` のような、開発用の決まった値にも当たる。
+# push を止めないよう、小文字の単語だけの値(末尾の4桁までの数字を含む)は落とす。
+# 値の乱雑さでは分けない。短い値は乱雑さが必ず低く、11文字までの本物のパスワードが、すべて落ちるため。
+filter = '''
+finding["rule_id"] in ["generic-password", "generic-credential-uri"]
+&& matchesAny(finding["secret"], [`^[a-z]+(?:[ _-][a-z]+)*[0-9]{0,4}$`])
+'''
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "alibaba-secret-key"
+description = "Alibaba Cloud access key secret, reported without the access key ID"
+regex = '''(?i)(?:alibaba|aliyun)(?:[ \t\w.-]{0,40})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([A-Za-z0-9]{30})(?:\\?['"\x60]|[\s;)]|\\[nr]|$)'''
+keywords = ["alibaba", "aliyun"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) < 3.5'''
+
+[[rules]]
+id = "algolia-api-key"
+description = "Algolia API key, reported without the application ID"
+regex = '''(?i)(?:algolia)(?:[ \t\w.-]{0,20})[\s'"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60'"\s=]{0,5}([a-z0-9]{32})(?:\\?['"\x60]|[\s;)]|\\[nr]|$)'''
+keywords = ["algolia"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) < 3'''
+
+[[rules]]
+id = "artifactory-api-key"
+description = "Artifactory API key, reported without the server URL"
+regex = '''\bAKCp[A-Za-z0-9]{68,70}\b'''
+keywords = ["akcp"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) < 3.5'''
+
+[[rules]]
+id = "artifactory-reference-token"
+description = "Artifactory reference token, reported without the server URL"
+regex = '''\bcmVmd[A-Za-z0-9]{59}\b'''
+keywords = ["cmvmd"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) < 3.5'''
+
+[[rules]]
+id = "azure-ad-client-secret"
+description = "Azure AD client secret, reported without the tenant and client IDs"
+regex = '''(?:^|[\\'"\x60\s>=:(,)])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?:$|[\\'"\x60\s<),])'''
+keywords = [
+  "0q~",
+  "1q~",
+  "2q~",
+  "3q~",
+  "4q~",
+  "5q~",
+  "6q~",
+  "7q~",
+  "8q~",
+  "9q~",
+]
+confidence = "high"
+filter = '''entropy(finding["secret"]) <= 3.0'''
+
+[[rules]]
+id = "clickhouse-cloud-api-secret-key"
+description = "ClickHouse Cloud API secret key, reported without the key ID"
+regex = '''\b(4b1d[A-Za-z0-9]{38})\b'''
+keywords = ["4b1d"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) < 3.5'''
+
+[[rules]]
+id = "planetscale-api-token"
+description = "PlanetScale service token, reported without its ID"
+regex = '''\b(pscale_tkn_(?i)[\w=\.-]{32,64})(?:\\?['"\x60]|[\s;)]|\\[nr]|$)'''
+keywords = ["pscale_tkn_"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) <= 3.0'''
+
+[[rules]]
+id = "twilio-api-key"
+description = "Twilio API key, reported without the word twilio nearby"
+regex = '''\bSK[0-9a-fA-F]{32}\b'''
+keywords = ["sk"]
+confidence = "high"
+filter = '''entropy(finding["secret"]) <= 3.0'''

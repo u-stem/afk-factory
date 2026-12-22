@@ -3,18 +3,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
+import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
+import { joinTexts } from "@/server/infrastructure/betterleaks/text-batch";
 import { useSnapshots } from "@/server/infrastructure/git/test-git.test-support";
-import { createGitleaksScanner } from "@/server/infrastructure/gitleaks/gitleaks-scanner";
-import { joinTexts } from "@/server/infrastructure/gitleaks/text-batch";
 
-// `createGitleaksScanner` の試験が共有する、作業の場所とコミットを作る道具。
+// `createBetterleaksScanner` の試験が共有する、作業の場所とコミットを作る道具。
 // `let` の値は、ES モジュールの生きた束縛なので、読み込む側から、そのつどの値が見える。
 
 // すぐ終わる走査が、負荷が高くても間に合う長さ。
 export const TIMEOUT_MS = 30_000;
 export const FULL_NAME = "acme/web";
 const CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-// github-pat のルールに当たる値。ソースに続けて書くと、リポジトリ自身の gitleaks に当たるので、実行時に組み立てる。
+// github-pat のルールに当たる値。ソースに続けて書くと、リポジトリ自身の betterleaks に当たるので、実行時に組み立てる。
 export const TOKEN = [
   "ghp",
   Array.from({ length: 36 }, (_, i) => CHARS[(i * 7 + 3) % CHARS.length]).join(
@@ -22,10 +23,17 @@ export const TOKEN = [
   ),
 ].join("_");
 
-export function realGitleaks(): string {
-  const found = Bun.which("gitleaks");
-  if (found === null) throw new Error("gitleaks is not on the PATH");
-  return found;
+// `TOKEN` を通すときに、除外のファイルに書く行。
+export const TOKEN_FINGERPRINT = new Bun.CryptoHasher("sha256")
+  .update(TOKEN)
+  .digest("hex");
+
+export function realBetterleaks(): string {
+  return resolveBetterleaks(
+    join(import.meta.dir, "..", "..", "..", ".."),
+    process.env,
+    TIMEOUT_MS,
+  );
 }
 
 export let root: string;
@@ -110,8 +118,8 @@ export function clone(): string {
   return join(reposDir, `${FULL_NAME}.git`);
 }
 
-export function scanner(command = realGitleaks(), timeoutMs = TIMEOUT_MS) {
-  return createGitleaksScanner({
+export function scanner(command = realBetterleaks(), timeoutMs = TIMEOUT_MS) {
+  return createBetterleaksScanner({
     command,
     reposDir,
     env: { PATH: process.env.PATH, HOME: root },
@@ -148,7 +156,7 @@ export function useScratch(): void {
   const snapshots = useSnapshots<string>();
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "gitleaks-scanner-"));
+    root = mkdtempSync(join(tmpdir(), "betterleaks-scanner-"));
     source = join(root, "source");
     reposDir = join(root, "repos");
     const copied = snapshots.restore("start", root, [

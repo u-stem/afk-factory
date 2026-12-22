@@ -12,10 +12,15 @@ export type CommitLeakFinding =
       readonly rule: string;
       /** リポジトリ直下からのパス。 */
       readonly file: string;
-      /** 値が始まる行。1 から数える。 */
-      readonly line: number;
+      /** 値が始まる行。1 から数える。ファイルの名前だけで当たるルールでは、値がないので null。 */
+      readonly line: number | null;
       /** 値を含むコミットの SHA。 */
       readonly commit: string;
+      /**
+       * 値の SHA-256(16進数)。誤検出を通すときに、除外のファイルに書く。
+       * ファイルの名前だけで当たるルールでは、値がないので null。
+       */
+      readonly fingerprint: string | null;
     }
   | {
       readonly kind: "message";
@@ -51,10 +56,18 @@ export type PrTextLeakFinding = {
 
 type FileLeakFinding = Extract<CommitLeakFinding, { kind: "file" }>;
 
-// 誤検出を通すときに、既定のブランチの `.gitleaksignore` に書く行。
-// コミットの SHA を含めない。やり直すとコミットの SHA が変わり、含めた行は効かなくなるため。
-function ignoreLine(finding: FileLeakFinding): string {
-  return `${finding.file}:${finding.rule}:${finding.line}`;
+// 見つかった場所。同じ場所の同じ値を、1つの組にまとめるのにも使う。
+function placeOf(finding: FileLeakFinding): string {
+  return finding.line === null
+    ? finding.file
+    : `${finding.file}:${finding.line}`;
+}
+
+// 誤検出の通し方の1行。値で通すので、行がずれても、やり直してコミットの SHA が変わっても効く。
+function allowLine(finding: FileLeakFinding): string {
+  return finding.fingerprint === null
+    ? "  this rule matches the file name, which cannot be allowed through .betterleaksignore"
+    : `  to allow a false positive, add this line to .betterleaksignore on the default branch: ${finding.fingerprint}`;
 }
 
 // 詳細に出す、組の上限。
@@ -62,11 +75,11 @@ function ignoreLine(finding: FileLeakFinding): string {
 const MAX_GROUPS = 20;
 
 const MESSAGE_NOTE =
-  "findings in commit messages cannot be allowed through .gitleaksignore";
+  "findings in commit messages cannot be allowed through .betterleaksignore";
 const MESSAGE_RETRY = "retrying has the agent write new commits";
 
 const PR_TEXT_NOTE =
-  "the pull request text cannot be allowed through .gitleaksignore";
+  "the pull request text cannot be allowed through .betterleaksignore";
 const PR_TEXT_RETRY = "retrying has the agent write it again";
 
 type Group = {
@@ -74,12 +87,12 @@ type Group = {
   readonly commits: Set<string>;
 };
 
-// ファイルは、通すときの行が同じものを1つにまとめる。メッセージは、コミットと行ごとに、ヘッダーは、コミットとルールごとに分ける。
+// ファイルは、ルールと場所と値が同じものを1つにまとめる。メッセージは、コミットと行ごとに、ヘッダーは、コミットとルールごとに分ける。
 // NUL はパスに入らないので、ファイルの鍵とほかの鍵は重ならない。コミットの SHA は16進数なので、メッセージの鍵とヘッダーの鍵も重ならない。
 function groupKey(finding: CommitLeakFinding): string {
   switch (finding.kind) {
     case "file":
-      return ignoreLine(finding);
+      return `${finding.rule}:${placeOf(finding)}:${finding.fingerprint}`;
     case "message":
       return `\0${finding.commit}:${finding.rule}:${finding.line}`;
     case "header":
@@ -96,8 +109,8 @@ function groupEntry({ finding, commits }: Group): string {
     return `- ${finding.rule} in the author, committer or other headers of commit ${shas}`;
   }
   return [
-    `- ${finding.rule} in ${finding.file}:${finding.line} (${commits.size === 1 ? "commit" : "commits"} ${shas})`,
-    `  to allow a false positive, add this line to .gitleaksignore on the default branch: ${ignoreLine(finding)}`,
+    `- ${finding.rule} in ${placeOf(finding)} (${commits.size === 1 ? "commit" : "commits"} ${shas})`,
+    allowLine(finding),
   ].join("\n");
 }
 
@@ -113,7 +126,7 @@ function capped(entries: readonly string[]): string[] {
 /**
  * push するコミットに見つかったものから、実行の失敗の詳細を作る。
  *
- * ファイルは、通すときの行が同じものを1つにまとめ、その行を添える。
+ * ファイルは、ルールと場所と値が同じものを1つにまとめ、通すときの行を添える。
  * メッセージは、コミットと行を書く。ヘッダーは、コミットだけを書き、同じコミットの同じルールを1つにまとめる。
  * メッセージかヘッダーがあれば、通せないことを最後に1度だけ書く。
  * 出すのは、最初に見つけた順の先頭20組までで、残りは件数だけを書く。
@@ -172,7 +185,7 @@ export function prTextLeakDetail(
  * push するきれいなマージのコミットのオブジェクトに見つかったものから、実行の失敗の詳細を作る。
  *
  * コミットのオブジェクトは、作者の名前とメールアドレスを含む。値は利用者の git の設定から読むが、エージェントも書ける。
- * 値そのものは書かない。通すこと(`.gitleaksignore`)はできず、やり直しても同じ設定を読むので、設定を直すよう添える。
+ * 値そのものは書かない。通すこと(`.betterleaksignore`)はできず、やり直しても同じ設定を読むので、設定を直すよう添える。
  *
  * @param findings 見つかったもの。1件以上。
  * @returns ルールと、オブジェクトの中の行を書いた文。

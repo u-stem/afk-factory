@@ -19,11 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # gitleaks が履歴全体を検査するため。
+          # betterleaks が履歴全体を検査するため。
           fetch-depth: 0
           persist-credentials: false
 
-      # mise.toml で固定したバージョンの Bun、gh、gitleaks を入れる。
+      # mise.toml で固定したバージョンの Bun、gh、Betterleaks を入れる。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - run: bun install --frozen-lockfile
@@ -75,7 +75,7 @@ jobs:
         with:
           path: node_modules/.cache/test-timings.json
           key: test-timings-${{ runner.os }}-${{ github.run_id }}
-      - run: gitleaks git --redact
+      - run: betterleaks git --config src/server/infrastructure/betterleaks/rules.toml --ignore-file .betterleaksignore --validate=false --analyze=false --redact
 
   # 画面を本物の Chromium で開いて確かめる(docs/development/e2e.md)。
   # サーバーは使い捨ての DB で隔離して起動し、偽の claude、gh と git の包みを使う。
@@ -95,7 +95,7 @@ jobs:
           persist-credentials: false
 
       # mise.toml で固定したバージョンの Bun を使うために入れる。gh も入るが、このジョブでは使わない(偽の gh を使う)。
-      # gitleaks は使う。パイプラインのテスト(e2e/pipeline/)は着手するので、サーバーが PATH から探す(src/server/main.ts)。
+      # betterleaks は使う。パイプラインのテスト(e2e/pipeline/)は着手するので、サーバーが探す(src/server/main.ts)。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - run: bun install --frozen-lockfile

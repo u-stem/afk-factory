@@ -4,7 +4,7 @@ import {
   parseShaList,
   placeInCommit,
   undecodedEncoding,
-} from "@/server/infrastructure/gitleaks/commit-log";
+} from "@/server/infrastructure/betterleaks/commit-log";
 
 const A = "a".repeat(40);
 const B = "b".repeat(64);

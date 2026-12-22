@@ -34,7 +34,7 @@ export type AttentionEntry = Factory["attention"][number];
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
-    "着手が止まって人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
+    "着手が止まって人が直す必要があるとき（claude や gh のログイン、betterleaks など）",
   review_backlog:
     "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
   decision_needed:

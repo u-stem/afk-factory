@@ -20,13 +20,13 @@ export const ISOLATED_GIT_ENV: Readonly<Record<string, string>> = {
 /**
  * 複製のオブジェクトだけを借りる、空の bare リポジトリを、git を起動せずに書く。
  *
- * 複製の設定、`info/attributes`、直下の `.gitleaks.toml` と `.gitleaksignore` を、git と gitleaks に読ませないため。
+ * 複製の設定、`info/attributes`、直下の `.betterleaks.toml` と `.betterleaksignore` を、git と Betterleaks に読ませないため。
  * エージェントは複製にも書ける。
  * 複製の `objects/info` には、commit-graph も置ける。
  * git は commit-graph の親と木を、オブジェクトと照らさずに信じるので、偽の親でマージのコミットを隠せる。
  * 見るためのリポジトリは alternates で複製の `objects/info` を読むので、設定で commit-graph を読まないようにする。
  * `core.attributesFile` は、利用者の属性のファイルを読ませないために、空にする。
- * `advice.graftFileDeprecated` は、`gitEnv` が渡す `GIT_GRAFT_FILE` に git が付ける助言を、標準エラーに出させないために切る。gitleaks は、標準エラーが空でないと失敗にする。
+ * `advice.graftFileDeprecated` は、`gitEnv` が渡す `GIT_GRAFT_FILE` に git が付ける助言を、標準エラーに出させないために切る。git が失敗したときの詳細に、助言が混ざるため。
  * 使い終わったら、呼ぶ側がフォルダごと消す。
  *
  * @param view 書くフォルダ。まだないこと。親のフォルダはあること。

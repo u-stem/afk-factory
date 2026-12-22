@@ -4,7 +4,7 @@ import { isAbsolute, join } from "node:path";
 // 足りなければ断る道具。エージェントと GitHub の操作と、複製に使う。
 const REQUIRED_TOOLS = ["claude", "gh", "git"] as const;
 // なくても動くが、機能が欠ける道具。秘密の検査、スリープの防止、プロセスの確認に使う。
-const OPTIONAL_TOOLS = ["gitleaks", "caffeinate", "ps"] as const;
+const OPTIONAL_TOOLS = ["betterleaks", "caffeinate", "ps"] as const;
 // エージェントの PATH でも、見つかるべき道具。エージェントが、自分で動かす。
 const AGENT_TOOLS = ["claude", "git"] as const;
 

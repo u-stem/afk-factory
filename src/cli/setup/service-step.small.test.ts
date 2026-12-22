@@ -136,17 +136,17 @@ describe("checkService when the service is not installed", () => {
   });
 
   test("warns once about a tool that is not needed, from the install", async () => {
-    const run = await step({ missingTools: ["gitleaks"] });
+    const run = await step({ missingTools: ["betterleaks"] });
 
     expect(run.outcomes[0]?.next).toContain(
-      "gitleaks が PATH にありません。なくても動きますが、一部の機能が働きません。",
+      "betterleaks が PATH にありません。なくても動きますが、一部の機能が働きません。",
     );
   });
 
   test("does not warn about it when it only checks", async () => {
-    const run = await step({ missingTools: ["gitleaks"] }, { check: true });
+    const run = await step({ missingTools: ["betterleaks"] }, { check: true });
 
-    expect(JSON.stringify(run.outcomes[0]?.next)).not.toContain("gitleaks");
+    expect(JSON.stringify(run.outcomes[0]?.next)).not.toContain("betterleaks");
   });
 
   test("passes the options to the install", async () => {

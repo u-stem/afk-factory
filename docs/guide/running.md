@@ -146,7 +146,7 @@ afkctl service install
 足りないときは、何も書かずに止まります。
 
 - `claude`、`gh`、`git` が、`PATH` にある
-  - `gitleaks`、`caffeinate`、`ps` は、なくても入れます
+  - `betterleaks`、`caffeinate`、`ps` は、なくても入れます
   - ないものは、標準エラーに伝えます
 - `claude` と `git` が、エージェントの `PATH` にもある
   - エージェントの `PATH` は、`PATH` から、mise の `installs` の下を外したものです

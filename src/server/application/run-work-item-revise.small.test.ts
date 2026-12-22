@@ -1022,7 +1022,7 @@ function setUp(options: Options = {}) {
             };
           }
           return options.priorFix?.sectionScan === "failed"
-            ? { kind: "failed" as const, detail: "gitleaks is gone" }
+            ? { kind: "failed" as const, detail: "betterleaks is gone" }
             : { kind: "clean" as const };
         }
         // 書き直した本文の走査は、マージのコミットのオブジェクトの走査と見分ける。
@@ -2038,7 +2038,7 @@ describe("a revision run", () => {
     test("fails with leak_scan_failed, and pushes nothing, when the new body cannot be scanned", async () => {
       const world = setUp({
         newBody: NEW_PROSE,
-        bodyScan: { kind: "failed", detail: "gitleaks is missing" },
+        bodyScan: { kind: "failed", detail: "betterleaks is missing" },
       });
 
       await world.start();
@@ -2509,6 +2509,7 @@ describe("a revision run", () => {
               file: "a.ts",
               line: 1,
               commit: NEW_COMMIT,
+              fingerprint: "e".repeat(64),
             },
           ],
         },
@@ -2963,6 +2964,7 @@ describe("a revision run", () => {
                 file: "a.ts",
                 line: 1,
                 commit: NEW_COMMIT,
+                fingerprint: "e".repeat(64),
               },
             ],
           },
@@ -2971,7 +2973,7 @@ describe("a revision run", () => {
       ],
       [
         "the scan cannot finish",
-        { leakScan: { kind: "failed", detail: "gitleaks is missing" } },
+        { leakScan: { kind: "failed", detail: "betterleaks is missing" } },
         "leak_scan_failed",
       ],
       [
@@ -6064,7 +6066,7 @@ describe("publishing a conflict resolution", () => {
         leakScan: {
           kind: "failed",
           detail:
-            "the commits to push include a merge commit, which gitleaks does not scan",
+            "the commits to push include a merge commit, which the scan does not cover",
         },
       });
 
@@ -6198,7 +6200,7 @@ describe("publishing a conflict resolution", () => {
     test("pushes nothing when the object of the merge commit cannot be scanned", async () => {
       const world = setUp({
         ...RESOLVED,
-        objectScan: { kind: "failed", detail: "gitleaks timed out" },
+        objectScan: { kind: "failed", detail: "betterleaks timed out" },
       });
 
       await world.start();
@@ -6207,7 +6209,7 @@ describe("publishing a conflict resolution", () => {
         world.latest().failureKind,
         world.latest().failureDetail,
         world.pushes,
-      ]).toEqual(["leak_scan_failed", "gitleaks timed out", []]);
+      ]).toEqual(["leak_scan_failed", "betterleaks timed out", []]);
     });
 
     test("pushes nothing when the object of the merge commit cannot be read", async () => {

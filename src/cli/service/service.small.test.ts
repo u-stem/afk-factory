@@ -221,10 +221,10 @@ describe("installService on a fresh machine", () => {
   });
 
   test("warns about an optional tool that is missing, and still installs", async () => {
-    const run = install({ missingTools: ["gitleaks"] });
+    const run = install({ missingTools: ["betterleaks"] });
     await run.result;
 
-    expect(run.notes.join("\n")).toContain("gitleaks が PATH にありません");
+    expect(run.notes.join("\n")).toContain("betterleaks が PATH にありません");
   });
 });
 

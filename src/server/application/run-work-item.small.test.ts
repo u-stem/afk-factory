@@ -2960,12 +2960,13 @@ describe("createRunWorkItem", () => {
           file: "a.txt",
           line: 1,
           commit: SIGNED_COMMIT.sha,
+          fingerprint: "e".repeat(64),
         },
       ],
     };
     const SCAN_FAILED: LeakScanResult<CommitLeakFinding> = {
       kind: "failed",
-      detail: "gitleaks exited with code 1",
+      detail: "betterleaks exited with code 1",
     };
 
     test("scans from the start commit to the verified commit", async () => {
@@ -3023,7 +3024,7 @@ describe("createRunWorkItem", () => {
       expect([
         world.latest().failureKind,
         world.latest().failureDetail,
-      ]).toEqual(["leak_scan_failed", "gitleaks exited with code 1"]);
+      ]).toEqual(["leak_scan_failed", "betterleaks exited with code 1"]);
     });
 
     test.each<[string, LeakScanResult<CommitLeakFinding>]>([
@@ -3079,7 +3080,7 @@ describe("createRunWorkItem", () => {
     };
     const TEXT_SCAN_FAILED: LeakScanResult<PrTextLeakFinding> = {
       kind: "failed",
-      detail: "gitleaks exited with code 1",
+      detail: "betterleaks exited with code 1",
     };
 
     test("scans the title and body the agent wrote", async () => {
@@ -3191,7 +3192,7 @@ describe("createRunWorkItem", () => {
       expect([
         world.latest().failureKind,
         world.latest().failureDetail,
-      ]).toEqual(["leak_scan_failed", "gitleaks exited with code 1"]);
+      ]).toEqual(["leak_scan_failed", "betterleaks exited with code 1"]);
     });
 
     test("does not scan when it reuses the pull request found open on resume", async () => {
@@ -3814,7 +3815,10 @@ describe("createRunWorkItem", () => {
       test("fails with leak_scan_failed when the scan cannot run, without trying again", async () => {
         const world = setUp({
           ...BUDGET_STOP,
-          textScan: { kind: "failed", detail: "gitleaks exited with code 1" },
+          textScan: {
+            kind: "failed",
+            detail: "betterleaks exited with code 1",
+          },
         });
 
         await world.start();
@@ -3828,7 +3832,10 @@ describe("createRunWorkItem", () => {
       test("does not push when the scan cannot run", async () => {
         const world = setUp({
           ...BUDGET_STOP,
-          textScan: { kind: "failed", detail: "gitleaks exited with code 1" },
+          textScan: {
+            kind: "failed",
+            detail: "betterleaks exited with code 1",
+          },
         });
 
         await world.start();
@@ -4132,6 +4139,7 @@ describe("createRunWorkItem", () => {
           file: "a.txt",
           line: 1,
           commit: SIGNED_COMMIT.sha,
+          fingerprint: "e".repeat(64),
         },
       ],
     };
@@ -4164,7 +4172,12 @@ describe("createRunWorkItem", () => {
       ["a secret is found", { leakScan: LEAK_FOUND }],
       [
         "the scan of secrets fails",
-        { leakScan: { kind: "failed", detail: "gitleaks exited with code 1" } },
+        {
+          leakScan: {
+            kind: "failed",
+            detail: "betterleaks exited with code 1",
+          },
+        },
       ],
       ["the agent fails", { outcomes: [stopped("error")] }],
       [

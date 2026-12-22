@@ -280,7 +280,7 @@ function setUp(options: Options = {}) {
             };
           }
           return options.sectionScan === "failed"
-            ? { kind: "failed", detail: "gitleaks is gone" }
+            ? { kind: "failed", detail: "betterleaks is gone" }
             : { kind: "clean" };
         },
       },

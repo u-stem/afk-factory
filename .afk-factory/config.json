@@ -11,7 +11,10 @@
     },
     { "name": "knip", "run": "env CI=true bunx knip" },
     { "name": "test", "run": "bun run test:parallel" },
-    { "name": "gitleaks", "run": "gitleaks git --redact" }
+    {
+      "name": "betterleaks",
+      "run": "betterleaks git --config src/server/infrastructure/betterleaks/rules.toml --ignore-file .betterleaksignore --validate=false --analyze=false --redact"
+    }
   ],
   "protectedPaths": [
     "src/server/infrastructure/agent/factory-stage/**",

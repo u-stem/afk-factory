@@ -30,6 +30,7 @@ const FILE_FINDING: CommitLeakFinding = {
   file: "a.txt",
   line: 3,
   commit: TO,
+  fingerprint: "e".repeat(64),
 };
 
 const TEXT_FINDING: PrTextLeakFinding = {
@@ -109,11 +110,11 @@ describe("scanCommits", () => {
 
   test("returns unscanned with the reason when the scan fails", async () => {
     const { leaks, stop, answer } = setUp();
-    answer.commits = { kind: "failed", detail: "gitleaks exited with 2" };
+    answer.commits = { kind: "failed", detail: "betterleaks exited with 2" };
 
     expect(await scanCommits(leaks, stop, COMMITS)).toEqual({
       kind: "unscanned",
-      detail: "gitleaks exited with 2",
+      detail: "betterleaks exited with 2",
     });
   });
 
@@ -156,11 +157,11 @@ describe("scanPullRequestText", () => {
 
   test("returns unscanned with the reason when the scan fails", async () => {
     const { leaks, stop, answer } = setUp();
-    answer.text = { kind: "failed", detail: "gitleaks timed out" };
+    answer.text = { kind: "failed", detail: "betterleaks timed out" };
 
     expect(await scanPullRequestText(leaks, stop, TEXT)).toEqual({
       kind: "unscanned",
-      detail: "gitleaks timed out",
+      detail: "betterleaks timed out",
     });
   });
 
@@ -261,11 +262,11 @@ describe("scanMergeCommit", () => {
 
   test("returns unscanned with the reason when the scan fails", async () => {
     const { leaks, stop, answer } = setUp();
-    answer.text = { kind: "failed", detail: "gitleaks timed out" };
+    answer.text = { kind: "failed", detail: "betterleaks timed out" };
 
     expect(await scanMergeCommit(leaks, stop, OBJECT)).toEqual({
       kind: "unscanned",
-      detail: "gitleaks timed out",
+      detail: "betterleaks timed out",
     });
   });
 

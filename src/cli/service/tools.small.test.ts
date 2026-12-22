@@ -43,7 +43,7 @@ describe("checkTools", () => {
     "/bin/claude",
     "/bin/gh",
     "/bin/git",
-    "/bin/gitleaks",
+    "/bin/betterleaks",
     "/bin/caffeinate",
     "/bin/ps",
   );
@@ -58,7 +58,7 @@ describe("checkTools", () => {
 
   test("lists the required tools that are missing", async () => {
     expect(
-      await checkTools("/bin", executables("/bin/git", "/bin/gitleaks")),
+      await checkTools("/bin", executables("/bin/git", "/bin/betterleaks")),
     ).toMatchObject({ missing: ["claude", "gh"] });
   });
 
@@ -68,7 +68,7 @@ describe("checkTools", () => {
         "/bin",
         executables("/bin/claude", "/bin/gh", "/bin/git"),
       ),
-    ).toMatchObject({ warnings: ["gitleaks", "caffeinate", "ps"] });
+    ).toMatchObject({ warnings: ["betterleaks", "caffeinate", "ps"] });
   });
 
   test("lists the tools that agents cannot see", async () => {
@@ -81,7 +81,7 @@ describe("checkTools", () => {
           "/x/mise/installs/claude/1/bin/claude",
           "/bin/gh",
           "/bin/git",
-          "/bin/gitleaks",
+          "/bin/betterleaks",
           "/bin/caffeinate",
           "/bin/ps",
         ),

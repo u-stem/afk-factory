@@ -178,9 +178,9 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     { text: "gh にログインしてください", link: null, tone: "action" },
   ],
   [
-    "gitleaks cannot be started",
+    "betterleaks cannot be started",
     autoRunning({ idleReason: "leak_scanner_missing" }),
-    { text: "gitleaks を入れてください", link: null, tone: "action" },
+    { text: "betterleaks を入れてください", link: null, tone: "action" },
   ],
   [
     "reviews are backed up",

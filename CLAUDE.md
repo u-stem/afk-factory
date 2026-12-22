@@ -36,7 +36,7 @@
 - 落ちた検査の名前と出力は、最後にまとめて出る
 - 検査を1つだけ流すときは、表のコマンドを使う
 - 検査の一覧は、`.afk-factory/config.json` の `checks` から読む
-  - テストと gitleaks は除く
+  - テストと betterleaks は除く
   - `checks` に足した検査は、`bun run check` でも流れる
 
 ## ツール
@@ -45,7 +45,7 @@
 - `node`、`npm`、`npx`、`yarn`、`pnpm` は使わない
 - `.env` は Bun が自動で読み込む
 - `dotenv` は使わない
-- Bun、gh、gitleaks のバージョンは `mise.toml` で固定している
+- Bun、gh、Betterleaks のバージョンは `mise.toml` で固定している
   - 勝手に上げない
 - 次の依存は、版を固定している
   - `@tanstack/react-router`

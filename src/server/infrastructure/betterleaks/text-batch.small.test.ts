@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import {
   batchSegments,
+  CANARY_RULE,
   CANARY_RULE_ID,
   joinTexts,
   lineCount,
   locateLine,
   nonEmpty,
-  TEXT_CONFIG,
-} from "@/server/infrastructure/gitleaks/text-batch";
+} from "@/server/infrastructure/betterleaks/text-batch";
 
 describe("joinTexts", () => {
   const CANARY = "afk-factory-canary-3f9a1c5e7b2d4086a1e3c7f95b0d2a64";
@@ -32,9 +32,9 @@ describe("lineCount", () => {
   });
 });
 
-describe("TEXT_CONFIG", () => {
-  test("adds the canary rule to the default rules", () => {
-    expect(TEXT_CONFIG).toContain(`id = "${CANARY_RULE_ID}"`);
+describe("CANARY_RULE", () => {
+  test("matches the canary line under its own rule", () => {
+    expect(CANARY_RULE).toContain(`id = "${CANARY_RULE_ID}"`);
   });
 });
 
