@@ -462,6 +462,21 @@ test("the calendar and the time field keep to the days and times that can be pic
   await expect(dayButton(page, "12月30日")).toBeEnabled();
   await expect(dayButton(page, "12月31日")).toBeDisabled();
   expect(await height()).toBe(opened);
+
+  // いちばん長い日時も、広い幅でも狭い幅でも、省かずに出す。
+  await dayButton(page, "12月30日").press("Enter");
+  await tabTo(page, timeOf(page));
+  await page.keyboard.type("0900PM");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  const label = trigger.getByText("2027年12月30日（木） 21:00");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(label).toBeVisible();
+    expect(
+      await label.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0);
+  }
 });
 
 test("an item moves from the scheduled section to the queue at its start time, without a reload", async ({

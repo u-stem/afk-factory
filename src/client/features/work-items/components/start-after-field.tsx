@@ -25,6 +25,7 @@ import { FIELD_LABELS } from "@/shared/work-item-labels";
  * ポップオーバーの位置は、引き金ではなく、欄の行に合わせる。日を選んで欄の名前が現れても、ポップオーバーが横へ動かないようにするため。
  * 狭い幅では、本文の最後の欄なので、引き金の下に、エラーの文が入る余白を持つ(`pb-6` と `scroll-mb-12`)。
  * エラーの文はフォーカスを移した後に伸びるので、余白がないと、固定したフッターの下に隠れる。
+ * 引き金の幅と、狭い幅での詰めた余白は、いちばん長い日時(`2027年12月23日（木） 21:00`)が省かれずに入る大きさにする。
  */
 export function StartAfterField({
   id,
@@ -63,7 +64,7 @@ export function StartAfterField({
     <div className={cn("pt-4", isSet && "max-lg:pb-6")}>
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverAnchor asChild>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-sm:gap-1">
             {isSet && (
               <Label htmlFor={id} className="mr-1 shrink-0">
                 {FIELD_LABELS.startAfter}
@@ -84,7 +85,7 @@ export function StartAfterField({
                   isSet
                     ? cn(
                         SELECT_TRIGGER_CLASS,
-                        "w-56 scroll-mb-12 tabular-nums max-sm:flex-1",
+                        "w-64 scroll-mb-12 tabular-nums max-sm:flex-1 max-sm:px-2",
                       )
                     : cn(
                         buttonVariants({ variant: "ghost", size: "sm" }),
