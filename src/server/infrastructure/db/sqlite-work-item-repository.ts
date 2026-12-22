@@ -125,6 +125,12 @@ const ALIVE_PRODUCT = and(
   isNull(products.deletedAt),
 );
 
+// 設計から分けた子か。子の表に行があるかで決める。
+const IS_SPLIT_CHILD =
+  sql`EXISTS (SELECT 1 FROM ${workItemSplitChildren} WHERE ${workItemSplitChildren.childId} = ${workItems.id})`.mapWith(
+    Boolean,
+  );
+
 // 詳細で読む列。`deleted_at` を作業項目の値に混ぜないよう、名指しで読む。
 // `products.id` を読むので、必ず `.leftJoin(products, ALIVE_PRODUCT)` と一緒に使う。結ばずに使うと、効いているプロダクトが壊れる。
 const ITEM_COLUMNS = {
@@ -148,6 +154,7 @@ const ITEM_COLUMNS = {
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
+  splitChild: IS_SPLIT_CHILD,
 };
 
 // 一覧で読む列。説明と更新日時は読まない。
@@ -1458,6 +1465,7 @@ export function createSqliteWorkItemRepository(
           patternJudgedAt: workItems.patternJudgedAt,
           updatedAt: workItems.updatedAt,
           startAfter: workItems.startAfter,
+          splitChild: IS_SPLIT_CHILD,
         })
         .from(workItems)
         .where(ALIVE)
@@ -1494,6 +1502,7 @@ export function createSqliteWorkItemRepository(
             repository: row.repository,
             awaitsPatternJudgement: needsPatternJudgement({
               source,
+              splitChild: row.splitChild,
               kind,
               status,
               pattern,

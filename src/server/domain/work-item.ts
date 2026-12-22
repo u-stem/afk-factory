@@ -149,24 +149,34 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
   }
 }
 
-/** ファクトリーが、着手の前にパターンを選ぶ項目の入口。人が書いた文を、そのまま受け取る入口だけである。 */
+/**
+ * ファクトリーが、着手の前にパターンを選ぶ項目の入口。
+ *
+ * 項目の文を外から受け取る入口である。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
+ * レビューの項目(`github_pull_request`)と、ファクトリーが決まった文で足す項目(`improvement`、`audit`)は、含まない。
+ */
 export const ROUTED_SOURCES = [
+  "ui",
+  "mcp",
+  "cli",
   "github_issue",
 ] as const satisfies readonly WorkItemSource[];
 
 /**
  * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
  *
- * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が、実装の流れである。状態と、選んだものは問わない。
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が、実装の流れで、設計から分けた子ではない。状態と、選んだものは問わない。
+ * 子を除くのは、親で承認した要件と設計を説明に持ち、実装から始めると決まっているため。子の追加元は画面なので、入口では見分けられない。
  * 人の選びを、ファクトリーに戻せる項目の範囲でもある(`validateWorkItemChanges`)。
  *
- * @param item 項目の入口と種別。
+ * @param item 項目の入口と種別と、設計から分けた子か。
  */
 export function routesPattern(
-  item: Pick<WorkItem, "source" | "kind">,
+  item: Pick<WorkItem, "source" | "kind" | "splitChild">,
 ): boolean {
   return (
     isOneOf(ROUTED_SOURCES, item.source) &&
+    item.splitChild !== true &&
     flowOf(item.kind) === "implementation"
   );
 }
@@ -464,8 +474,8 @@ export type NewWorkItem = {
    * 選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
    *
    * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
-   * ファクトリーが選ぶのは、Issue から足した項目だけである(`ROUTED_SOURCES`)。MCP の入口、GitHub の PR、改善の提案から足した項目は、選ばれない。
-   * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目は、足した時点では null である。
+   * ファクトリーが選ぶのは、`routesPattern` の項目だけである。GitHub の PR、改善の提案、監査から足した項目と、設計から分けた子は、選ばれない。
+   * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目と、人が選ばずに足した項目は、足した時点では null である。
    * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly pattern?: FlowPattern | null;
@@ -530,6 +540,11 @@ export type WorkItem = NewWorkItem & {
   readonly number: number;
   /** 小さいほど優先する。同じ値なら ID の順に並べる。 */
   readonly position: number;
+  /**
+   * 設計から分けた子か。分割の記録(子の表)から、保存先が読む。作るときは持たない。
+   * 省くと、偽と同じ。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly splitChild?: boolean;
   /**
    * 効いているプロダクトの ID。生きているプロダクトなら `productId` と同じで、消したプロダクトなら null(未定)。
    *
@@ -981,6 +996,7 @@ export function validateWorkItemChanges(
     | "pattern"
     | "patternChosenBy"
     | "source"
+    | "splitChild"
     | "startAfter"
   > & {
     /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */

@@ -50,21 +50,31 @@ export function locksPattern(
  *
  * サーバーの `ROUTED_SOURCES`(src/server/domain/work-item.ts)と同じ値である。層の向きで import できないので、同じ値かを、テストで確かめる。
  */
-export const ROUTED_SOURCES: readonly WorkItemSource[] = ["github_issue"];
+export const ROUTED_SOURCES: readonly WorkItemSource[] = [
+  "ui",
+  "mcp",
+  "cli",
+  "github_issue",
+];
 
 /**
  * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
  *
- * 入口が Issue で、種別が選べるパターンを持つ(実装の流れ)。
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が選べるパターンを持ち(実装の流れ)、設計から分けた子ではない。
  * 分け方は、サーバーの `routesPattern`(src/server/domain/work-item.ts)と揃える。
  *
- * @param item 項目の入口と種別。
+ * @param item 項目の入口と種別と、設計から分けた子か。
  */
 export function routesPattern(item: {
   readonly source: WorkItemSource;
+  readonly splitChild: boolean;
   readonly kind: WorkItemKind;
 }): boolean {
-  return ROUTED_SOURCES.includes(item.source) && showsPatternField(item.kind);
+  return (
+    ROUTED_SOURCES.includes(item.source) &&
+    !item.splitChild &&
+    showsPatternField(item.kind)
+  );
 }
 
 /**
@@ -72,10 +82,11 @@ export function routesPattern(item: {
  *
  * ファクトリーにパターンを選ばせられて(`routesPattern`)、パターンを変えられる(`locksPattern` でない)項目だけに出す。
  *
- * @param item 項目の入口、種別、状態と、進行中か一時停止から中止したか。
+ * @param item 項目の入口、設計から分けた子か、種別、状態と、進行中か一時停止から中止したか。
  */
 export function showsFactoryChoice(item: {
   readonly source: WorkItemSource;
+  readonly splitChild: boolean;
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   readonly canceledMidRun: boolean;
@@ -91,10 +102,11 @@ export function showsFactoryChoice(item: {
  * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)も、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
  * 欄を出さない項目は、いつも false である。
  *
- * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
+ * @param item 項目の入口、設計から分けた子か、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
  */
 export function factoryChoosesPattern(item: {
   readonly source: WorkItemSource;
+  readonly splitChild: boolean;
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   readonly canceledMidRun: boolean;
@@ -116,7 +128,7 @@ export function factoryChoosesPattern(item: {
  * 2つのチェックボックスが、どちらも空のままでも、「実装だけ」と読まれないようにするため。
  *
  * @param checked 「ファクトリーに任せる」が入っているか。
- * @param chosenBy 保存した項目の、パターンを選んだもの。
+ * @param chosenBy 保存した項目の、パターンを選んだもの。まだ保存していない項目(追加のダイアログ)は null。
  */
 export function factoryChoicePending(
   checked: boolean,

@@ -87,7 +87,7 @@ export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
 export const FLOW_FIELD_LABEL = "流れ";
 
 /**
- * 編集のダイアログの流れの欄で、実装の前に書かせる文書を、ファクトリーに選ばせるチェックボックスの名前。
+ * 追加と編集のダイアログの流れの欄で、実装の前に書かせる文書を、ファクトリーに選ばせるチェックボックスの名前。
  * 入っている間は保存がパターンを送らず、切ると、2つのチェックボックスの選びを送る(人が選んだことになる)。
  */
 export const FACTORY_CHOICE_LABEL = "ファクトリーに任せる";

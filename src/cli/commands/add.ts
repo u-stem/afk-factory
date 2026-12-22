@@ -7,6 +7,7 @@ import {
   takeOne,
 } from "@/cli/command";
 import {
+  ADD_PATTERN_OPTION,
   CAUSED_BY_OPTION,
   checkEditAlone,
   chooseProduct,
@@ -17,7 +18,6 @@ import {
   JSON_OPTION,
   kindOption,
   parsePattern,
-  PATTERN_OPTION,
   printStartAfter,
   readBack,
   readDescription,
@@ -43,7 +43,11 @@ import {
   finishDescription,
 } from "@/shared/description-template";
 import { sourceLabel } from "@/shared/source-label";
-import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import {
+  FIELD_LABELS,
+  KIND_LABELS,
+  STATUS_LABELS,
+} from "@/shared/work-item-labels";
 
 // 古いサーバーは、知らない `hold` と `source` と `startAfter` を黙って捨て、待機中の項目を作る。
 // 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。
@@ -168,6 +172,15 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
     printStartAfter(context, added);
+    // 判断を待つかは、サーバーの答えで決める。選べない種別と、判断を知らない古いサーバーでは、出さない。
+    if (added.patternJudgementPending) {
+      printDetail(
+        context,
+        context.style.dim(
+          `${FIELD_LABELS.pattern}: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit ${added.number} --pattern <パターン>）`,
+        ),
+      );
+    }
     if (product !== undefined) {
       if (implied) {
         // 頼んでいないのに選んだことは、結果ではなく、確かめるための知らせなので、標準エラーに書く。
@@ -205,7 +218,7 @@ export const addCommand: CommandSpec = {
   options: {
     ...ITEM_FIELD_OPTIONS,
     "caused-by": CAUSED_BY_OPTION,
-    pattern: PATTERN_OPTION,
+    pattern: ADD_PATTERN_OPTION,
     "start-after": START_AFTER_OPTION,
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
@@ -226,7 +239,7 @@ export const addCommand: CommandSpec = {
     ],
     [
       "afkctl add 検索を足す --pattern implementation",
-      "実装の前に何も書かせない（既定）",
+      "実装の前に何も書かせない（ファクトリーに選ばせない）",
     ],
     [
       "afkctl add 検索を足す --pattern design_first",

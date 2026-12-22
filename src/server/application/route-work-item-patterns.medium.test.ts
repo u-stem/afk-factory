@@ -475,7 +475,7 @@ describe("the conditions of a round", () => {
 
   test("does not read the login when no item awaits the judgement", async () => {
     const { repository, round, calls } = world();
-    addItem(repository, "item-a", { source: "mcp" });
+    addItem(repository, "item-a", { source: "improvement" });
 
     await round();
 
@@ -550,7 +550,33 @@ describe("the conditions of a round", () => {
 });
 
 describe("the items that a round judges", () => {
-  test.each<WorkItemSource>(["ui", "mcp", "cli", "improvement", "audit"])(
+  test.each<WorkItemSource>(["ui", "mcp", "cli"])(
+    "judges an item from %s once",
+    async (source) => {
+      const { repository, round, calls } = world();
+      addItem(repository, "item-a", { source });
+
+      await round();
+      await round();
+
+      expect(calls.requests.length).toBe(1);
+    },
+  );
+
+  test("routes a large change from the CLI to the requirements and the design", async () => {
+    const { repository, round } = world({
+      outcomes: [completed({ ...CLEAR, largeChange: true })],
+    });
+    addItem(repository, "item-a", { source: "cli" });
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").pattern).toBe(
+      "requirements_design_first",
+    );
+  });
+
+  test.each<WorkItemSource>(["improvement", "audit"])(
     "never judges an item from %s",
     async (source) => {
       const { repository, round, calls } = world();
@@ -720,6 +746,15 @@ describe("the verdict", () => {
     await round();
 
     expect(repository.findById("item-a")?.kind).toBe("bug");
+  });
+
+  test("leaves the kind of an item that did not come from an Issue", async () => {
+    const { repository, round } = world({ outcomes: [completed(CLEAR, true)] });
+    addItem(repository, "item-a", { source: "cli" });
+
+    await round();
+
+    expect(repository.findById("item-a")?.kind).toBe("feature");
   });
 
   test("leaves the kind of an item that a human updated", async () => {

@@ -62,7 +62,7 @@ export type UpdateWorkItem = (
  * 開始日時は、待機中と保留の間だけ変えられる。今と違う値にするときだけ、過ぎていないかと、先すぎないかを確かめる(`validateWorkItemChanges`)。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
  * 画面か CLI の入口の更新で、項目が判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
- * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、判断を待つことになる項目に、新しい更新日時の印を書く(`patternMarkAfterUpdate`)。
+ * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、新しい判断を起こさないように印を書く(`patternMarkAfterUpdate`)。
  *
  * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
@@ -146,7 +146,12 @@ export function createUpdateWorkItem(deps: {
     // 文を変えない更新は、判断の印を新しい更新日時に移す。MCP の入口の更新は、判断を起こさないよう、印を書く。
     const patternJudgedAt = patternMarkAfterUpdate({
       current,
-      next: { ...next, source: current.source, status: current.status },
+      next: {
+        ...next,
+        source: current.source,
+        splitChild: current.splitChild === true,
+        status: current.status,
+      },
       entry,
       updatedAt,
     });
@@ -164,6 +169,7 @@ export function createUpdateWorkItem(deps: {
       entry !== "mcp" &&
       needsPatternJudgement({
         source: current.source,
+        splitChild: current.splitChild === true,
         kind: next.kind,
         status: current.status,
         pattern: next.pattern,
