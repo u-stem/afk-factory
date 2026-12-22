@@ -8,7 +8,7 @@ import {
   test,
 } from "bun:test";
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { failedQuery } from "@/server/application/loggable-error.test-support";
@@ -212,7 +212,26 @@ async function listTools() {
 
 const TOOLS = [...AGENT_GITHUB_TOOLS];
 
+const dialects = z.object({
+  tools: z.array(z.object({ inputSchema: z.object({ $schema: z.string() }) })),
+});
+
 describe("the transport", () => {
+  // claude CLI が求める版を、SDK を上げたときに落とさない。
+  test.each(["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"])(
+    "answers initialize with the protocol version %s the client asks for",
+    async (protocolVersion) => {
+      const { github } = fakeGithub();
+
+      const response = await rpc(github, "initialize", {
+        ...INITIALIZE,
+        protocolVersion,
+      });
+
+      expect(await resultOf(response)).toMatchObject({ protocolVersion });
+    },
+  );
+
   test("answers initialize with the name of the server", async () => {
     const { github } = fakeGithub();
 
@@ -748,7 +767,7 @@ describe("tools/list", () => {
     });
 
     test.each(["list_pull_requests", "list_issues", "get_issue"])(
-      "answers a call of the hidden tool %s as an error",
+      "answers a call of the hidden tool %s as a tool that does not exist",
       async (name) => {
         const { github } = fakeGithub(NARROWED);
 
@@ -757,7 +776,9 @@ describe("tools/list", () => {
           arguments: { number: 3 },
         });
 
-        expect(await resultOf(response)).toMatchObject({ isError: true });
+        expect(await response.json()).toMatchObject({
+          error: { code: -32602, message: `Tool ${name} not found` },
+        });
       },
     );
 
@@ -808,6 +829,18 @@ describe("tools/list", () => {
         .filter((tool) => tool.outputSchema !== undefined)
         .map((t) => t.name),
     ).toEqual([]);
+  });
+
+  // Claude の API は、2020-12 の JSON Schema を受ける。
+  test("declares the dialect of every input schema as JSON Schema 2020-12", async () => {
+    const { github } = fakeGithub();
+
+    const response = await rpc(github, "tools/list");
+
+    const { tools } = dialects.parse(await resultOf(response));
+    expect(new Set(tools.map((tool) => tool.inputSchema.$schema))).toEqual(
+      new Set(["https://json-schema.org/draft/2020-12/schema"]),
+    );
   });
 
   test.each<[string, string[]]>([
@@ -1106,12 +1139,28 @@ describe("tools/call: arguments", () => {
     expect(calls).toEqual([]);
   });
 
-  test("returns an error for a tool that does not exist", async () => {
+  test("answers a call of a tool that does not exist with a JSON-RPC error", async () => {
     const { github } = fakeGithub();
 
-    const result = await callTool(github, "merge_pull_request", { number: 7 });
+    const response = await rpc(github, "tools/call", {
+      name: "merge_pull_request",
+      arguments: { number: 7 },
+    });
 
-    expect(result.isError).toBe(true);
+    expect(await response.json()).toMatchObject({
+      error: { code: -32602, message: "Tool merge_pull_request not found" },
+    });
+  });
+
+  test("returns an input it refuses as plain text", async () => {
+    const { github } = fakeGithub();
+
+    const result = await callTool(github, "get_pull_request", { number: 0 });
+
+    expect(result).toMatchObject({
+      content: [{ text: expect.stringMatching(/^Input validation error: /) }],
+      isError: true,
+    });
   });
 });
 
