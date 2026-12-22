@@ -180,6 +180,7 @@ describe("createListFinishedWorkItems", () => {
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
+        reviewResultWait: null,
         stopResume: "none",
       },
     ]);

@@ -1,7 +1,11 @@
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
-import type { StartBlockReason } from "@/server/domain/start-blocker";
+import type {
+  StartBlocker,
+  StartBlockReason,
+} from "@/server/domain/start-blocker";
 
 /**
  * リポジトリを使ってはいけない印。待機中の項目と、一時停止の項目に付く。
@@ -42,6 +46,15 @@ type StartBlock =
     }
   | AccessBlock;
 
+// 待ちの印の理由の一覧。
+const START_WAITS = [
+  "investigation_backlog",
+  "predecessor_unmerged",
+  "ci_running",
+  "repository_busy",
+  "pull_request_busy",
+] as const satisfies readonly StartBlockReason[];
+
 /**
  * 項目が、着手を待つ理由。リポジトリを持たない印である。
  *
@@ -51,14 +64,18 @@ type StartBlock =
  * - `repository_busy`: 同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、PR を書く作業を始めない。書く作業が上限より減ると外れる。同じ worktree の持ち主の実行が動いているときも、PR を書くかによらず始めず、その実行が終わると外れる
  * - `pull_request_busy`: 同じ PR で、書く作業が別の作業(書く作業か、レビュー)と重なるので、始めない。相手が終わると外れる
  */
-type StartWait = Extract<
-  StartBlockReason,
-  | "investigation_backlog"
-  | "predecessor_unmerged"
-  | "ci_running"
-  | "repository_busy"
-  | "pull_request_busy"
->;
+type StartWait = (typeof START_WAITS)[number];
+
+/**
+ * 着手できない理由が、待ちの印のものかを答える。
+ *
+ * レビューの項目に付く待ちの印は、CI と重なりの待ちだけで、どれも人が何もしなくても外れる。
+ *
+ * @param blocker 着手できない理由。
+ */
+export function isStartWait(blocker: StartBlocker): boolean {
+  return isOneOf(START_WAITS, blocker);
+}
 
 /**
  * 着手できない作業項目の印を、メモリに持つ。

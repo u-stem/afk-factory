@@ -91,6 +91,7 @@ function listed(): ListedWorkItem[] {
       inputState: null,
       findingFixWait: null,
       findingFixOrigin: null,
+      reviewResultWait: null,
       stopResume: "none",
       ...overrides.get(item.id),
     }));

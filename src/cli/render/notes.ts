@@ -67,6 +67,8 @@ export function rowNote(
       readonly findingFixWait?: WorkItemSummary["findingFixWait"];
       /** 確認待ちのレビューが待っている相手の元の項目。分かれば、行の文に番号を入れる。 */
       readonly findingFixOrigin?: WorkItemSummary["findingFixOrigin"];
+      /** PR の確認待ちの項目が、レビューの結果を待っているか。待っていれば、PR の番号の後ろに、待っているものを添える。 */
+      readonly reviewResultWait?: WorkItemSummary["reviewResultWait"];
       /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
       readonly issueChanged?: WorkItemSummary["issueChanged"];
       /** マージのコミットの CI を待つ項目の、人に知らせる問題。あれば、PR の番号の後ろに、問題を添える。 */

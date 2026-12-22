@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { createStartBlocks } from "@/server/application/start-blocks";
+import {
+  createStartBlocks,
+  isStartWait,
+} from "@/server/application/start-blocks";
 
 const MISSING = { reason: "missing_config", repository: "acme/web" } as const;
 const PRESENT = { reason: "config_present", repository: "acme/web" } as const;
@@ -332,4 +335,23 @@ describe("createStartBlocks", () => {
       expect(blocks.list()).toEqual([]);
     });
   });
+});
+
+describe("isStartWait", () => {
+  test.each([
+    "investigation_backlog",
+    "predecessor_unmerged",
+    "ci_running",
+    "repository_busy",
+    "pull_request_busy",
+  ] as const)("tells %s apart as a wait", (reason) => {
+    expect(isStartWait(reason)).toBe(true);
+  });
+
+  test.each(["missing_config", "no_push", "no_product"] as const)(
+    "does not take %s for a wait",
+    (reason) => {
+      expect(isStartWait(reason)).toBe(false);
+    },
+  );
 });
