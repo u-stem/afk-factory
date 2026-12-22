@@ -285,6 +285,7 @@ Claude に、消す操作として伝わります。
     - 4つは、`get_metrics` だけが返します
     - 意味は、[metrics.md](./metrics.md) の、それぞれの名前の節にあります
   - 上限を超える期間と、`until` を省いたときの、今日より後の `since` は、`errors` を添えた失敗です
+    - 上限を超える期間の誤りは、欄 `since` の `too_many_buckets` で、`max` に上限を持ちます
     - 暦にない日付と、`since` が `until` より後の指定は、`get_metrics` と同じく、入力の誤りです
 - `get_repeated_failures` は、読むだけです
   - 作業項目を作らず、何も変えません

@@ -3198,11 +3198,14 @@ describe("tools/call: results", () => {
   });
 
   test.each([
-    ["too_many_buckets", "since"],
-    ["since_after_until", "until"],
+    [
+      "too_many_buckets",
+      { field: "since", code: "too_many_buckets", max: 100 },
+    ],
+    ["since_after_until", { field: "until", code: "invalid_type" }],
   ] as const)(
-    "returns %s of get_metrics_series as an error on %s",
-    async (reason, field) => {
+    "returns %s of get_metrics_series as %o",
+    async (reason, error) => {
       const { useCases } = fakeUseCases({
         getMetricsSeries: () => ({ ok: false, reason }),
       });
@@ -3212,10 +3215,7 @@ describe("tools/call: results", () => {
           since: "2026-01-01",
           by: "day",
         }),
-      ).toEqual({
-        isError: true,
-        body: { errors: [{ field, code: "invalid_type" }] },
-      });
+      ).toEqual({ isError: true, body: { errors: [error] } });
     },
   );
 

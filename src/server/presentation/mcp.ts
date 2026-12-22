@@ -732,7 +732,7 @@ function registerTools(
     "get_metrics_series",
     {
       title: "Get metrics by bucket",
-      description: `Get the numbers of get_metrics for each of consecutive buckets of days, oldest first, to see a trend. Each bucket has since and until (both days included, Japan time) and metrics, which is what get_metrics returns for those two days. A day bucket is one calendar day. A week bucket is 7 days counted from since, not a calendar week; the last bucket ends at until and can be shorter. At most ${MAX_SERIES_BUCKETS} buckets: a longer range fails with an error on since. If until is omitted, the range ends today in Japan time; a since after today fails with an error on until. A number that cannot be computed is null.`,
+      description: `Get the numbers of get_metrics for each of consecutive buckets of days, oldest first, to see a trend. Each bucket has since and until (both days included, Japan time) and metrics, which is what get_metrics returns for those two days. A day bucket is one calendar day. A week bucket is 7 days counted from since, not a calendar week; the last bucket ends at until and can be shorter. At most ${MAX_SERIES_BUCKETS} buckets: a longer range fails with the error code too_many_buckets on since, with the maximum in max. If until is omitted, the range ends today in Japan time; a since after today fails with an error on until. A number that cannot be computed is null.`,
       inputSchema: metricsSeriesInput,
       outputSchema: metricsSeries,
       annotations: READ_ONLY,
