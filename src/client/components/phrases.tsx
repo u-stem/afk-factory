@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import {
   breakAfterPathSlashes,
   keepTogetherClassName,
+  needsBreakMark,
   type PhraseEdges,
   splitKeptTogether,
   splitPhrases,
@@ -35,7 +36,7 @@ export function Phrases({
       {phrases.map((phrase, index) => (
         // 同じ文からは、いつも同じ並びになるので、位置を key にしてよい。
         <Fragment key={`${index}-${phrase}`}>
-          {index > 0 && <wbr />}
+          {index > 0 && needsBreakMark(phrase) && <wbr />}
           {/* 前後の要素の文字は、それに接する最初と最後の文節にだけ渡す。 */}
           {splitKeptTogether(phrase, {
             ...edges,

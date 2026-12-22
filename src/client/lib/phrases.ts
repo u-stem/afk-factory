@@ -185,6 +185,25 @@ export function splitPhrases(
   }, []);
 }
 
+// 改行してよい空白で始まる文節。改行しない空白(NBSP)と、全角の空白は含めない。
+const STARTS_WITH_BREAKABLE_SPACE = /^[ \t\n\r\f]/;
+
+/**
+ * 文節の前に、改行の切れ目(`<wbr>`)を置くかどうかを返す。`Phrases` と Markdown の本文で使う。
+ *
+ * 空白で始まる文節の前には置かない。空白で改行できるので、切れ目がなくても、改行してよい場所は減らない。
+ * 置くと、Chrome がページごと落ちることがある。`text-wrap` が `pretty` か `balance` の段落で、
+ * nowrap の要素、`<wbr>`、空白、nowrap の要素の順に並び、幅が合ったときに起きる(Chrome 159 と Chromium 160 で確かめた)。
+ *
+ * 見直す時期: この並びで Chrome が落ちなくなったとき。
+ * 確認方法: `e2e/phrase-breaks.e2e.ts` の文を、この関数が常に true を返す形で流す。
+ *
+ * @param phrase 切れ目の後に来る文節。
+ */
+export function needsBreakMark(phrase: string): boolean {
+  return !STARTS_WITH_BREAKABLE_SPACE.test(phrase);
+}
+
 // パスの中の `/` の後。続く文字が、`/` 以外の ASCII のときだけ当たる(`src/ を` の空白の前や、`//` の間では切らない)。
 const AFTER_PATH_SLASH = /(?<=\/)(?=[!-.0-~])/;
 

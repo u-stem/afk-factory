@@ -33,6 +33,14 @@ describe("Phrases", () => {
     );
   });
 
+  test("puts no break mark before a phrase that starts with a space", () => {
+    const html = renderToStaticMarkup(
+      <Phrases text="`afkctl` が `RangeError` で終わる" />,
+    );
+
+    expect(html).not.toContain("<wbr/> ");
+  });
+
   test("keeps a trailing space with the character after the phrase", () => {
     const html = renderToStaticMarkup(
       <Phrases text="確かめる。わかる " edges={{ after: "x" }} />,
