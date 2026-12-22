@@ -254,6 +254,10 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
   - PR の前のレビュー
     - 変更を読むだけで、コミットしない
     - 指摘のない報告を答える
+  - 要件と設計の文書
+    - 決まった内容を答える
+    - 読むだけで、コミットしない
+    - 設計は、決まっていない点を1つ持ち、子に分けない
   - PR の題と本文
   - PR の本文の主張の確かめ
     - 主張を1つも挙げない
@@ -262,6 +266,10 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
       - 決まった題と文は、`tools/fakes/claim-fixtures.ts` にある
       - 見本の項目には、その題のものがない
       - 記録は、GitHub の PR の本文にだけ出るので、画面では見えない
+- 着手の前の、パターンの判断も答える
+  - 判断は、自動進行が入っているときだけ動くので、見本では起きない
+  - 題が決まった値の項目だけを、大きいと答える
+    - 決まった題は、`tools/fakes/fake-claude.ts` の `LARGE_CHANGE_TITLE` である
 
 ## 偽の claude が答えないもの
 
