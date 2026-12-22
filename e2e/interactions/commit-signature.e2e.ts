@@ -49,6 +49,12 @@ test("the commit signature keeps a refused text, saves several lines and goes ba
   await expect(field).toBeFocused();
   expect(await savedSignature()).toBe(initial);
 
+  // 「既定に戻す」は、前の文字が断られた理由も消す。
+  await restore.click();
+  await expect(field).toHaveValue(initial);
+  await expect(field).toHaveAccessibleDescription("");
+  await expect(field).not.toHaveAttribute("aria-invalid");
+
   // Enter は改行で、保存すると、サーバーが整えた値が欄に出る。
   await field.fill("Made by the factory  ");
   await field.press("End");

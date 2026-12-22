@@ -15,7 +15,7 @@ import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
  * 「コミットの署名」の行。複数行の欄と「保存」と「既定に戻す」を置く。
  *
  * 欄と「保存」の形と振る舞いは、「Issue と PR のラベル」の欄にそろえる(`useSavedTextField`)。ただし、Enter は改行なので、保存はボタンだけで行う。
- * 「既定に戻す」は、欄に既定の値を入れるだけで、「保存」を押すまで保存しない。
+ * 「既定に戻す」は、欄に既定の値を入れて前のエラーを消すだけで、「保存」を押すまで保存しない。
  * `signature` は保存済みの署名、`defaultSignature` はサーバーが返した既定の署名。
  */
 export function CommitSignatureRow({
@@ -83,7 +83,7 @@ export function CommitSignatureRow({
           className="mt-3 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30"
           aria-disabled={isDefault || undefined}
           onClick={() => {
-            if (!isDefault) field.setText(defaultSignature);
+            if (!isDefault) field.replaceText(defaultSignature);
           }}
         >
           既定に戻す

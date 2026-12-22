@@ -31,7 +31,7 @@ import {
  * @param loaded loader が読んだ、今の値。値がないときは空文字を渡す。
  * @param save 欄の文字を保存する関数。成功なら `{ ok: true }`、失敗なら `ok` が false の値を返す。
  * @param failureMessages 保存の失敗から、欄の下と保存の操作の近くに出す文を作る関数。
- * @returns 欄の文字 `text` と変える `setText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
+ * @returns 欄の文字 `text` と、人が打った文字に変える `setText`、画面が用意した値に入れ替えて前のエラーも消す `replaceText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す `inputRef`、欄へフォーカスを移す `focusInput`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
@@ -108,6 +108,12 @@ export function useSavedTextField<
     text: draft.text,
     setText: (text: string) => {
       setDraft((current) => ({ ...current, text }));
+    },
+    replaceText: (text: string) => {
+      setDraft((current) => ({ ...current, text }));
+      // 前のエラーは、入れ替える前の文字のものなので、読み上げの文と一緒に消す。
+      setErrors(NO_ERRORS);
+      setAnnouncement(undefined);
     },
     errors,
     saving: saveState.saving,
