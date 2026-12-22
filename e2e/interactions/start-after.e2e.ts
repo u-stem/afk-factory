@@ -18,6 +18,7 @@ const test = pipelineTest({ showcase: false });
 
 const TITLE = "セールの案内を出す";
 const RENAMED = "セールの案内を早めに出す";
+const ADDED_PRODUCT = "閉じている間に足したプロダクト";
 const FIELD = "開始日時";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -144,13 +145,18 @@ test("a start time is set, changed and removed with the keyboard", async ({
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     // 閉じている間に画面が読み直されても、下書きは「消した」に書き換わらない。
-    const reloaded = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === "/api/products",
+    // 下書きを書く処理は、プロダクトの一覧が変わると動く。足したプロダクトが画面に出れば、その処理も済んでいる。
+    await expectStatus(
+      apiOf(factory.url).products.$post({ json: { name: ADDED_PRODUCT } }),
+      201,
+      "POST products",
     );
+    const added = page.getByRole("link", { name: ADDED_PRODUCT });
+    await expect(added).toBeHidden();
     await page.evaluate(() =>
       document.dispatchEvent(new Event("visibilitychange")),
     );
-    await (await reloaded).finished();
+    await expect(added).toBeVisible();
 
     await edit.press("Enter");
     await expect(input).toHaveValue(saved);
