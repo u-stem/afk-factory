@@ -83,11 +83,8 @@ export function sectionFactory(
 /**
  * 区切りに、いつもと違うことを伝える文を決める。
  *
- * 伝えるのは、待機中の項目が着手されない、次の2つである。
- * - 自動進行が切れていること
- * - 自動の更新のために、動いている作業が終わるまで着手を控えていること。
- *   上から順に着手するという、いつもの文が当たらないので、文ごと替える
- * 2つが重なるときは、自動進行の文を出す。更新が入った後も、着手されないため。
+ * 伝えるのは、自動進行が切れていて、待機中の項目が着手されないことだけである。
+ * 自動の更新のために着手を控えていることは、画面ではファクトリーの知らせが伝えるので、ここでは伝えない。同じ文が2つ並ぶため。
  * ファクトリーの状態を読めていないとき(`factory` が undefined)は、伝えない。切れていると分からないものを、切れていると言わないため。
  *
  * @param id 区切り。
@@ -98,15 +95,17 @@ export function abnormalSectionNote(
   id: SectionId,
   factory: SectionFactory | undefined,
 ): string | undefined {
-  if (id !== "todo" || factory === undefined) return undefined;
-  if (!factory.autoRun) return AUTO_RUN_OFF_TODO_NOTE;
-  return factory.updatePending ?? undefined;
+  return id === "todo" && factory?.autoRun === false
+    ? AUTO_RUN_OFF_TODO_NOTE
+    : undefined;
 }
 
 /**
  * 区切りの見出しの横に添える文を決める。
  *
- * 待機中の文は、自動進行が切れているときと、自動の更新のために着手を控えているときに替える(`abnormalSectionNote`)。どちらも、上から順には着手されないため。
+ * 待機中の文は、自動進行が切れているときと、自動の更新のために着手を控えているときに替える。どちらも、上から順には着手されないため。
+ * 2つが重なるときは、自動進行の文にする。更新が入った後も、着手されないため。
+ * `afkctl list` にはファクトリーの知らせがないので、着手を控えていることも、ここで伝える。
  *
  * @param id 区切り。
  * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。
@@ -116,7 +115,8 @@ export function sectionNote(
   id: SectionId,
   factory: SectionFactory | undefined,
 ): string | undefined {
-  return abnormalSectionNote(id, factory) ?? SECTION_NOTES[id];
+  const pending = id === "todo" ? factory?.updatePending : null;
+  return abnormalSectionNote(id, factory) ?? pending ?? SECTION_NOTES[id];
 }
 
 // 終わった項目(完了と中止)は、要対応、自動、保留のタブの区切りに入れない。終了のタブに並ぶため。

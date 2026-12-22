@@ -210,6 +210,18 @@ describe("sectionNote", () => {
     );
   });
 
+  test("prefers auto-run being off to the automatic update", () => {
+    expect(sectionNote("todo", { ...OFF, updatePending: PENDING })).toBe(
+      "自動進行が切れているため着手されません",
+    );
+  });
+
+  test("keeps the note of the held items while waiting for an update", () => {
+    expect(sectionNote("on_hold", { ...ON, updatePending: PENDING })).toBe(
+      "着手されません",
+    );
+  });
+
   test("keeps the usual waiting note while the factory state is unknown", () => {
     expect(sectionNote("todo", undefined)).toBe("上から順に着手します");
   });
@@ -240,21 +252,9 @@ describe("abnormalSectionNote", () => {
     expect(abnormalSectionNote("todo", ON)).toBeUndefined();
   });
 
-  test("says the waiting items wait for an automatic update", () => {
-    expect(abnormalSectionNote("todo", { ...ON, updatePending: PENDING })).toBe(
-      PENDING,
-    );
-  });
-
-  test("prefers auto-run being off to the automatic update", () => {
+  test("leaves the automatic update to the notice of the factory", () => {
     expect(
-      abnormalSectionNote("todo", { ...OFF, updatePending: PENDING }),
-    ).toBe("自動進行が切れているため着手されません");
-  });
-
-  test("says nothing about the other sections while waiting for an update", () => {
-    expect(
-      abnormalSectionNote("running", { ...ON, updatePending: PENDING }),
+      abnormalSectionNote("todo", { ...ON, updatePending: PENDING }),
     ).toBeUndefined();
   });
 
