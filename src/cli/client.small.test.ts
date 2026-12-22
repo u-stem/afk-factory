@@ -1733,6 +1733,50 @@ describe("the time to wait", () => {
     expect(error.exitCode).toBe(5);
   });
 
+  // 本文を読む途中で、切れるか、時間切れになる応答。Bun の `fetch` が投げる形である。
+  const cutBody = (error: unknown, status: number) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(error);
+        },
+      }),
+      { status },
+    );
+  const reset = Object.assign(new TypeError("cut"), { code: "ECONNRESET" });
+  const timedOut = new DOMException("timed out", "TimeoutError");
+
+  test.each<[string, unknown, string]>([
+    ["cut off", reset, "接続できませんでした"],
+    ["timed out", timedOut, "答えがありませんでした"],
+  ])(
+    "takes a body that was %s as a failure of the connection",
+    async (_name, thrown, message) => {
+      const api = createClient(DEFAULT_URL, async () => cutBody(thrown, 200));
+
+      const error = await errorOf(api.listWorkItems());
+
+      expect([error.message.includes(message), error.exitCode]).toEqual([
+        true,
+        5,
+      ]);
+    },
+  );
+
+  test.each<[string, unknown]>([
+    ["cut off", reset],
+    ["timed out", timedOut],
+  ])(
+    "does not say that a change can be run again when its body was %s",
+    async (_name, thrown) => {
+      const api = createClient(DEFAULT_URL, async () => cutBody(thrown, 201));
+
+      const error = await errorOf(api.addWorkItem(INPUT, false));
+
+      expect(error.exitCode).toBe(1);
+    },
+  );
+
   // 1つの呼び出しで複数の変更を送ると、前の変更は済んでいる。
   test.each<[string, (api: AfkApi) => Promise<unknown>]>([
     ["a change", (api) => api.addWorkItem(INPUT, false)],

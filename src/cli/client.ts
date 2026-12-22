@@ -570,7 +570,13 @@ export function createClient(
   // 読むだけの要求は、記録を変えない。それ以外は、時間切れの後に、サーバーの側で済んでいるかもしれない。
   // この呼び出しで、サーバーに変更が届いたかもしれないか。届いた後は、何が失敗しても、何も変わっていないとは言えない。
   let mayHaveChanged = false;
-  async function send<T>(
+  async function send<
+    T extends {
+      readonly clone: () => {
+        readonly arrayBuffer: () => Promise<ArrayBuffer>;
+      };
+    },
+  >(
     call: (options: { readonly init: RequestInit }) => Promise<T>,
     ms: number,
     changes = ms !== timeouts.read,
@@ -580,6 +586,9 @@ export function createClient(
         init: { signal: AbortSignal.timeout(ms), redirect: "error" },
       });
       mayHaveChanged ||= changes;
+      // 本文を読む途中で切れるか、時間切れになるのも、通信の失敗にする。
+      // ここで写しを読み切るので、この後に本文を読んでも、通信では失敗しない。
+      await response.clone().arrayBuffer();
       return response;
     } catch (error) {
       // 読むだけの要求は、何も変えない。変える要求は、接続を拒まれたときだけ、届いていないと言える。
