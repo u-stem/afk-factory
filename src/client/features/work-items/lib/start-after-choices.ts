@@ -1,4 +1,4 @@
-// 開始日時を付けるメニューの候補の日時。どれも、この端末の時間帯の、きりのよい時刻にする。
+// 開始日時を選ぶポップオーバーの候補の日時。どれも、この端末の時間帯の、きりのよい時刻にする。
 
 const EVENING_HOUR = 21;
 const MORNING_HOUR = 9;
@@ -23,16 +23,6 @@ function daysLater(now: Date, days: number, hour: number): Date {
 }
 
 /**
- * 明日の朝の日時を作る。日時を自分で指定するときの、初めの値にも使う。
- *
- * @param now 今の時刻。
- * @returns 明日の 9:00。
- */
-export function tomorrowMorning(now: Date): Date {
-  return daysLater(now, 1, MORNING_HOUR);
-}
-
-/**
  * 開始日時の候補を、早い順に並べる。
  *
  * 今夜は、21:00 になったら出さない。サーバーが、今より後の日時しか受けないため。
@@ -47,7 +37,7 @@ export function startAfterChoices(now: Date): readonly StartAfterChoice[] {
     (MONDAY - now.getDay() + DAYS_IN_WEEK) % DAYS_IN_WEEK || DAYS_IN_WEEK;
   return [
     ...(now < tonight ? [{ label: "今夜", at: tonight }] : []),
-    { label: "明日の朝", at: tomorrowMorning(now) },
+    { label: "明日の朝", at: daysLater(now, 1, MORNING_HOUR) },
     ...(daysToMonday > 1
       ? [
           {

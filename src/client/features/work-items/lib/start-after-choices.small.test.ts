@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  startAfterChoices,
-  tomorrowMorning,
-} from "@/client/features/work-items/lib/start-after-choices";
+import { startAfterChoices } from "@/client/features/work-items/lib/start-after-choices";
 
 // 候補は、この端末の時間帯の日時なので、今の時刻も、期待する日時も、端末の時間帯で作る。
 // 2026年12月22日は火曜である。
@@ -43,12 +40,11 @@ describe("startAfterChoices", () => {
       at: new Date(2026, 11, date, 9),
     });
   });
-});
 
-describe("tomorrowMorning", () => {
   test("crosses the end of the year", () => {
-    expect(tomorrowMorning(new Date(2026, 11, 31, 23, 59))).toEqual(
-      new Date(2027, 0, 1, 9),
-    );
+    expect(startAfterChoices(new Date(2026, 11, 31, 23, 59))[0]).toEqual({
+      label: "明日の朝",
+      at: new Date(2027, 0, 1, 9),
+    });
   });
 });

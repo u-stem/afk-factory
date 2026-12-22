@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
 import {
+  dropStartAfterError,
   firstErrorField,
   type FormErrors,
-  INCOMPLETE_START_AFTER_ERRORS,
   keepUncheckedErrors,
   saveFailureErrors,
   saveFailureMessage,
@@ -156,8 +156,13 @@ describe("the start time in the errors", () => {
     });
   });
 
-  test("takes the focus when only a part of it was typed", () => {
-    expect(firstErrorField(INCOMPLETE_START_AFTER_ERRORS)).toBe("startAfter");
+  test("goes away when the start time changes, and the others stay", () => {
+    expect(
+      dropStartAfterError({
+        fields: { title: "a", startAfter: "b" },
+        form: "c",
+      }),
+    ).toEqual({ fields: { title: "a" }, form: "c" });
   });
 });
 

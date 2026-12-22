@@ -25,9 +25,9 @@ import {
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
 import {
+  dropStartAfterError,
   firstErrorField,
   type FormErrors,
-  INCOMPLETE_START_AFTER_ERRORS,
   keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
@@ -220,7 +220,7 @@ export function useAddWorkItemForm(
     if (addedToast !== undefined) dismissToast(addedToast);
     addedToast = undefined;
   }, [open]);
-  const { elements, focusField, isStartAfterIncomplete } = useFormElements();
+  const { elements, focusField } = useFormElements();
 
   // 保存に失敗したままだと、読み直しても今の入力を反映していない。開くときの判断で読めないものとして扱う。
   const writeFailed = useRef(false);
@@ -369,10 +369,6 @@ export function useAddWorkItemForm(
     if (saveState.isSaving() || discarding.current) return;
     // 用意した入力から開くダイアログは、入力が届くまで保存しない。案や原因の項目に結ばない項目を足してしまうため。
     if (seeded && seed === undefined) return;
-    if (isStartAfterIncomplete()) {
-      showErrors(INCOMPLETE_START_AFTER_ERRORS);
-      return;
-    }
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの後まで残すか(useSaveState が下ろす)。保存に成功して閉じるときと、閉じた後に届いた結果を見せないときに残す。
     let closing = false;
@@ -546,7 +542,11 @@ export function useAddWorkItemForm(
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
     setPattern: (picked: FlowPattern) =>
       change({ pattern: patternChoiceOf(values.kind, picked) }),
-    setStartAfter: (startAfter: string) => change({ startAfter }),
+    // 直した後に、前の日時のエラーを残さない。
+    setStartAfter: (startAfter: string) => {
+      change({ startAfter });
+      setErrors(dropStartAfterError);
+    },
     focusTitle: () => focusField("title"),
     save,
     discard,
