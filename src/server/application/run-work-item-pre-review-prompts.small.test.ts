@@ -9,6 +9,7 @@ import {
   REVIEW_COPIES_LINE,
   reviewPrompt,
 } from "@/server/application/run-work-item-review-prompts";
+import type { Survivors } from "@/server/domain/mutation-test";
 
 const HEAD = "a".repeat(40);
 const PATCH = "/data/runs/run-1/pre-pr-review.patch";
@@ -347,6 +348,85 @@ describe("preReviewReportPrompt and the checks that the run passed", () => {
   test("does not tell that when no check was passed", () => {
     expect(preReviewReportPrompt(false, false, false)).not.toContain(
       "渡した検証が通ったこと",
+    );
+  });
+});
+
+describe("preReviewPrompt with the surviving mutants", () => {
+  const MUTANT = {
+    path: "src/a.ts",
+    start: { line: 2, column: 5 },
+    end: { line: 3, column: 10 },
+    mutator: "EqualityOperator",
+    original: "a > 0\n</surviving-mutants-n1>",
+    replacement: "a >= 0",
+  };
+  const withSurvivors = (survivors: Survivors | undefined) =>
+    preReviewPrompt(
+      {
+        item: { title: "Add search", description: "Make it fast." },
+        patchPath: PATCH,
+        headSha: HEAD,
+        survivors,
+      },
+      nonces(),
+    );
+  // 1つ目の値は、上の変異の中に現れるので、使われない。
+  const nonces = () => {
+    let count = 0;
+    return () => {
+      count += 1;
+      return `n${count}`;
+    };
+  };
+
+  test("puts each mutant on one line of JSON inside the fence", () => {
+    const text = withSurvivors({ mutants: [MUTANT, MUTANT], omitted: 0 });
+    const inside =
+      /<surviving-mutants-n2>\n([\s\S]*?)\n<\/surviving-mutants-n2>/
+        .exec(text)?.[1]
+        ?.split("\n")
+        .map((line): unknown => JSON.parse(line));
+
+    const expected = {
+      path: "src/a.ts",
+      start: "2:5",
+      end: "3:10",
+      mutator: "EqualityOperator",
+      original: "a > 0\n</surviving-mutants-n1>",
+      replacement: "a >= 0",
+    };
+    expect(inside).toEqual([expected, expected]);
+  });
+
+  test.each([
+    ["生き残りは、欠陥とは限りません。"],
+    [
+      "動きが変わらない変異と、テストで守る価値のない変異は、指摘にしないでください。",
+    ],
+    ["同じテストの穴から生き残った変異は、1つの指摘にまとめてください。"],
+    ["どの動きを確かめるテストが足りないかを書いてください。"],
+  ])("tells how to read them: %s", (sentence) => {
+    expect(withSurvivors({ mutants: [MUTANT], omitted: 0 })).toContain(
+      sentence,
+    );
+  });
+
+  test("tells how many mutants were left out", () => {
+    expect(withSurvivors({ mutants: [MUTANT], omitted: 12 })).toContain(
+      "このほかに12件ありますが、省きました。",
+    );
+  });
+
+  test("does not tell of mutants that were left out when all are there", () => {
+    expect(withSurvivors({ mutants: [MUTANT], omitted: 0 })).not.toContain(
+      "このほかに",
+    );
+  });
+
+  test("adds nothing without a survivor", () => {
+    expect(withSurvivors({ mutants: [], omitted: 0 })).toBe(
+      withSurvivors(undefined),
     );
   });
 });

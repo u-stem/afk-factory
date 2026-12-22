@@ -1,17 +1,20 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
+  leftOf,
   roleUsageOf,
   type RunContext,
   RunFailure,
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
+import { runMutationTest } from "@/server/application/run-work-item-mutation";
 import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
+import type { Survivors } from "@/server/domain/mutation-test";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -115,7 +118,7 @@ const PATCH_FILE = "pre-pr-review.patch";
 /**
  * PR を作る前に、実装の実行が、検証した変更を、新しいセッションでレビューし、結果を記録する。
  *
- * この関数は、読んで記録するだけである。PR の文も、実行の結果も、ブランチも、変えない。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
+ * この関数は、読んで記録するだけである。PR の文も、実行の結果も、ブランチも、変えない(例外は、ミューテーションテストのコマンドの後に、作業のフォルダを戻せない失敗)。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
  * 見つかった指摘を直すのは、この後の段である(`fixPrePrFindings`)。
  * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、変更の危険度が高(`high`)か、人が承認した要件の受け入れ条件があるときである。
  * 危険度が高のときと、受け入れ条件があるときは、設定が切れていても働く。そのときの記録は、対象にした理由(`forcedReason`)を持つ。
@@ -130,8 +133,11 @@ const PATCH_FILE = "pre-pr-review.patch";
  * - 差分が空
  * - 実行の金額か時間の残りが、レビューの上限と、PR の題と本文を書かせる分の予備(`PRE_PR_REVIEW_LIMITS`)の合計に足りない
  *
- * レビューは、読む道具だけの、新しいセッションで行う。作業項目のタイトルと説明と、変更のパッチのファイルだけを渡す。
- * 実装の実行が、このコミットで通した検証の名前も渡す。通ったものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
+ * リポジトリの設定に `mutation` があれば、見送らないと決めた後、レビューの直前に、そのコマンドを1回流す(`runMutationTest`)。
+ * 変えた行の、生き残った変異を、レビューの頼みに渡す。流せなくても、レビューは進む。
+ *
+ * レビューは、読む道具だけの、新しいセッションで行う。渡すのは、作業項目のタイトルと説明、承認した受け入れ条件、変更のパッチのファイル、通った検証の名前、生き残った変異である。
+ * 検証の名前は、実装の実行が、このコミットで通したものとして伝える。この起動はコマンドを動かせないので、動かし直させない。
  * 主のセッションの文脈も、実装したエージェントの文も、渡さない。主のセッションの ID と最後の文は、変えない。
  * 新しいセッションは、同じ役割の前のセッションを続けない(`fresh`)。前の先頭のコミットの文脈を、持ち越さないため。
  * 報告は、読む起動のキャッシュを読めるときは、同じ読む道具のまま、呼び出しを断り、文の中の JSON で書かせる。読めないときは、道具を渡さずに書かせる(`askInForm`)。
@@ -225,11 +231,13 @@ export async function reviewBeforePullRequest(
       activeMs: after.activeMs - recorded.activeMs,
     });
   };
+  // レビューの失敗として受けないよう、`try` の外で流す。作業のフォルダを戻せない失敗は、実行の失敗にするため。
+  const survivors = await runMutationTest(context, head);
   try {
     finish(
       await review(
         context,
-        { head, recorded, criteria, verifiedChecks },
+        { head, recorded, criteria, verifiedChecks, survivors },
         (count) => {
           outsideReads += count;
         },
@@ -289,16 +297,6 @@ function reasonOf(kind: FailureKind): PrePrReviewFailureReason {
   }
 }
 
-// 実行の金額と時間の残り。使い切っていれば、数えるものが投げる失敗を、0 に読み替える。残りがないことの判断は、見送りに使う。
-function leftOf(read: () => number): number {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof RunFailure) return 0;
-    throw error;
-  }
-}
-
 // 差分のパッチを書き、新しいセッションで読ませて、報告を書かせる。
 // パッチを書けなければ、`diff_unreadable`。形に沿った報告を、2回頼んでも得られなければ、`no_report`。
 async function review(
@@ -308,10 +306,11 @@ async function review(
     readonly recorded: { readonly costUsd: number; readonly activeMs: number };
     readonly criteria: readonly string[];
     readonly verifiedChecks: readonly { readonly name: string }[];
+    readonly survivors: Survivors | undefined;
   },
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
-  const { head, recorded, criteria, verifiedChecks } = target;
+  const { head, recorded, criteria, verifiedChecks, survivors } = target;
   const { deps, run, item } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
   try {
@@ -342,7 +341,7 @@ async function review(
   // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
     preReviewPrompt(
-      { item, patchPath, headSha: head, criteria, verifiedChecks },
+      { item, patchPath, headSha: head, criteria, verifiedChecks, survivors },
       () => deps.ids.generate(),
     ),
     purpose,

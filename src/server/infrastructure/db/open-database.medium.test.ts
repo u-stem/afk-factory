@@ -345,6 +345,7 @@ describe("openDatabase", () => {
       ["run_cleanups"],
       ["run_designs"],
       ["run_launches"],
+      ["run_mutation_tests"],
       ["run_requirements"],
       ["run_sessions"],
       ["runs"],

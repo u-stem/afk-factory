@@ -31,6 +31,19 @@ function runShell(
   }).run(folder, command, timeoutMs, new AbortController().signal);
 }
 
+// 番号のプロセスが、少しの間に消えるか。止める合図を送ってから、消えるまでに間がある。
+async function isGone(pid: number): Promise<boolean> {
+  for (let tries = 0; tries < 200; tries += 1) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await Bun.sleep(10);
+  }
+  return false;
+}
+
 describe("createShellCommandRunner", () => {
   test("reports a command that succeeds", async () => {
     expect(await runShell("echo ok")).toEqual({ ok: true, output: "ok\n" });
@@ -90,7 +103,61 @@ describe("createShellCommandRunner", () => {
     expect(await runShell("exec sleep 5", {}, SHORT_TIMEOUT_MS)).toEqual({
       ok: false,
       output: "command did not finish within 1000 ms",
+      timedOut: true,
     });
+  });
+
+  test("adds the environment of one command", async () => {
+    const result = await createShellCommandRunner({
+      env: { PATH: process.env.PATH ?? "", BASE: "1" },
+    }).run(
+      folder,
+      `printf '%s|%s' "$BASE" "$EXTRA"`,
+      TIMEOUT_MS,
+      new AbortController().signal,
+      { EXTRA: "2" },
+    );
+
+    expect(result.output).toBe("1|2");
+  });
+
+  test("does not call a command that could not start timed out", async () => {
+    const result = await createShellCommandRunner({ env: {} }).run(
+      join(folder, "missing"),
+      "true",
+      TIMEOUT_MS,
+      new AbortController().signal,
+    );
+
+    expect([result.ok, result.timedOut]).toEqual([false, undefined]);
+  });
+
+  test.each([
+    ["does not finish in time", false],
+    ["is stopped", true],
+  ])("leaves no child process when a command %s", async (_case, aborts) => {
+    const controller = new AbortController();
+    const pidFile = join(folder, "pid");
+    const pending = createShellCommandRunner({
+      env: { PATH: process.env.PATH ?? "" },
+    }).run(
+      folder,
+      `sleep 60 & echo $! > ${pidFile}; wait`,
+      aborts ? TIMEOUT_MS : SHORT_TIMEOUT_MS,
+      controller.signal,
+    );
+    // 子の番号が書かれるまで待ってから、止める。
+    let pid = Number.NaN;
+    while (!(pid > 0)) {
+      await Bun.sleep(10);
+      if (await Bun.file(pidFile).exists()) {
+        pid = Number.parseInt(await Bun.file(pidFile).text(), 10);
+      }
+    }
+    if (aborts) controller.abort();
+    await pending;
+
+    expect(await isGone(pid)).toBe(true);
   });
 
   test("stops the command when the registry stops every process", async () => {

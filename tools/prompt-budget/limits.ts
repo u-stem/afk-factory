@@ -32,7 +32,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   setupPrompt: 600,
   setupPrTextPrompt: 2_000,
   // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
-  preReviewPrompt: 1_600,
+  // 生き残った変異の読み方と、指摘にするときの決まりを足したので、さらに上げた。書かないと、変異の一覧をそのまま指摘に写し、意味のないテストを足させることがある。変えた行に生き残りがある実行だけに足す。
+  preReviewPrompt: 2_000,
   preReviewReportPrompt: 3_400,
   // 空きの置き方を比べさせる文を、`revisionPrompt` と同じに足したので上げた。
   fixFindingsPrompt: 1_100,

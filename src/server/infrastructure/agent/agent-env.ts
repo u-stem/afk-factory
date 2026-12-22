@@ -24,9 +24,9 @@ function withoutMiseInstalls(path: string): string {
 }
 
 /**
- * エージェントと、setup と checks のコマンドに渡す環境変数を組み立てる。
+ * エージェントと、setup と checks と mutation のコマンドに渡す環境変数を組み立てる。
  *
- * どちらも worktree の中で、作業するリポジトリのものを動かすので、同じ環境にする。
+ * どれも worktree の中で、作業するリポジトリのものを動かすので、同じ環境にする。
  * - `PATH` から、mise の `installs` のフォルダ(`/mise/installs/` を含む要素)を外す。ツールの版を、作業するリポジトリの指定に従わせるため
  * - `MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
@@ -37,7 +37,7 @@ function withoutMiseInstalls(path: string): string {
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
  * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
- *   - setup と checks には渡さない。setup が git のフックを入れるコマンド(`lefthook install` など)を動かすとき、`core.hooksPath` があると失敗しうるため
+ *   - setup と checks と mutation には渡さない。setup が git のフックを入れるコマンド(`lefthook install` など)を動かすとき、`core.hooksPath` があると失敗しうるため
  * - `disableGitHooks` が真なら、`gc.auto` を `0`、`maintenance.auto` を `false` にして、エージェントのコミットが、複製の gc や保守を起こさないようにする
  *   - worktree は複製のオブジェクトと参照の置き場を共有する。エージェントのコミットが gc を起こすと、同じ複製を書き換えるファクトリーの git と重なって動きうるため
  *   - ファクトリー自身の git には、同じ設定を渡している(`FACTORY_GIT_CONFIG`)
@@ -46,8 +46,9 @@ function withoutMiseInstalls(path: string): string {
  *   `loginDir` は、ファクトリー専用のログインのフォルダ(`CLAUDE_CONFIG_DIR`)。
  *   `emptyGhConfig` は、`GH_CONFIG_DIR` に渡す空のフォルダ。
  *   `runsDir` は、実行の場所を置くフォルダ。worktree はこの下にできる。
- *   `disableGitHooks` は、git のフックに加えて、自動の gc と保守も止めるか。エージェントは真、setup と checks は偽。
- *   2つを1つの値で切り替えるのは、複製と worktree にコミットするのが、エージェントだけだから。setup と checks は、コミットしないので、止める必要がない。
+ *   `disableGitHooks` は、git のフックに加えて、自動の gc と保守も止めるか。エージェントは真、setup と checks と mutation は偽。
+ *   2つを1つの値で切り替えるのは、残るコミットを作るのが、エージェントだけだから。setup と checks は、コミットしない前提なので、止める必要がない。
+ *   mutation はコミットしうるが、残したコミットと変更は、流した後に消すので、フックは止めない。gc と保守は、複製の設定でも止めている(`CLONE_MAINTENANCE_CONFIG`)。
  * @returns 子に渡す環境変数のすべて。
  */
 export function agentEnv(options: {
@@ -88,7 +89,7 @@ export function agentEnv(options: {
 /**
  * エージェント(claude)に、モデルを呼んだ記録を送らせる環境変数を作る。
  *
- * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation のコマンドにも渡すため。
  * claude の起動(`request.telemetry` が null でないとき)にだけ、`agentEnv` の上に足す。
  * - `CLAUDE_CODE_ENABLE_TELEMETRY` で、テレメトリを有効にする
  * - `OTEL_LOGS_EXPORTER` で、ログだけを OTLP で送らせる。メトリクスとトレースの出力は、指定しないので、送らない
@@ -118,7 +119,7 @@ export function agentTelemetryEnv(
  * claude は、契約のログインで動くと、1時間の保存を選ぶ。書き込みの料金は、5分なら入力の1.25倍、1時間なら2倍である。
  * 1つのセッションの呼び出しは、ほとんどが数秒おきに続き、読むたびに保存が延びるので、5分で足りる。
  * 5分を超えて間が空くと、続きの最初の呼び出しで、会話を書き直す。
- * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation のコマンドにも渡すため。
  */
 export const AGENT_CACHE_ENV: Readonly<Record<string, string>> = {
   FORCE_PROMPT_CACHING_5M: "1",
@@ -131,7 +132,7 @@ const AGENT_SHELL = "/bin/zsh";
 /**
  * エージェント(claude)の Bash の道具のシェルを、利用者の個人の設定から切り離す環境変数を作る。
  *
- * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks と mutation のコマンドにも渡すため。
  * claude の起動にだけ、`agentEnv` の上に足す。
  * - `CLAUDE_CODE_SHELL` と `SHELL` で、シェルを `/bin/zsh` にする。利用者がどのシェルを使っていても、同じ動きにするため
  * - `CLAUDE_ENV_FILE` で、コマンドの前に読み込むファイル(`SHELL_ENV_FILE`)を渡す。claude が引き継いだ利用者の設定を打ち消し、標準入力を閉じる

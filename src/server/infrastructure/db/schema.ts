@@ -196,7 +196,7 @@ export const runs = sqliteTable(
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // 終わった時刻。終わるまでは NULL。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
-    // 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。
+    // 実行が動いていた時間(ミリ秒)。setup と checks と mutation のコマンドの時間を含む。
     activeMs: integer("active_ms").notNull(),
     // 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。
     costUsd: real("cost_usd").notNull(),
@@ -509,6 +509,37 @@ export const prePrReviewFixes = sqliteTable(
   },
   (table) => [
     // 実行ごとに、レビューしたコミットごとに1つ。外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.headSha] }),
+  ],
+);
+
+// ミューテーションテストの記録。PR 前のレビューを行う実行が、レビューの直前に、リポジトリの設定の `mutation` のコマンドを流したか、流せなかったときに書く。
+// 実行ごと、検証済みのコミットごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runMutationTests = sqliteTable(
+  "run_mutation_tests",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // コマンドを流した、検証済みのコミット。
+    headSha: text("head_sha").notNull(),
+    // 状態。`started`(途中)か `finished`(終えた)。値は domain が決め(`MutationTest`)、CHECK を付けない(同上)。
+    state: text("state").notNull(),
+    // 結果。`reported`(報告を読めた)か `no_result`(結果がない)。途中の行は NULL。値は domain が決める。
+    outcome: text("outcome"),
+    // 結果がない理由。値は domain が決める(`MUTATION_TEST_REASONS`)。`no_result` の行だけが持つ。
+    reason: text("reason"),
+    // 変えた行に重なる変異の数。状態によらず数える。`reported` の行だけが持つ。
+    mutantCount: integer("mutant_count"),
+    // PR 前のレビューに渡した、生き残った変異の数。`reported` の行だけが持つ。
+    handedCount: integer("handed_count"),
+    // 始めた時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
     primaryKey({ columns: [table.runId, table.headSha] }),
   ],
 );

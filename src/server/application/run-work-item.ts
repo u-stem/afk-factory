@@ -52,6 +52,7 @@ import {
   readOptionalConfig,
 } from "@/server/application/run-work-item-investigation";
 import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
+import { settleInterruptedMutation } from "@/server/application/run-work-item-mutation";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -937,6 +938,8 @@ async function workToPullRequest(
   // PR 前のレビューの指摘を直す途中で止まった実行は、検証の前に、作業のフォルダを片づける。
   // 直しのコミットや変更が残ったまま検証すると、実装の検証の直しとして、直させてしまうため。
   await settleInterruptedFix(context);
+  // ミューテーションテストのコマンドの途中で止まった実行も、同じ理由で片づける。
+  await settleInterruptedMutation(context);
   const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes, head) => {
     switch (pattern) {

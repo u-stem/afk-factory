@@ -38,6 +38,11 @@ function setup(
     timeLimitMinutes?: number;
   } = {},
 ) {
+  const commandRuns: {
+    command: string;
+    timeoutMs: number;
+    env: Readonly<Record<string, string>> | undefined;
+  }[] = [];
   const updates: RunChanges[] = [];
   const runSessions = createFakeRunSessions(options.sessions, (totals) =>
     updates.push(totals),
@@ -56,7 +61,12 @@ function setup(
         },
       },
       runSessions,
-      commands: { run: async () => ({ ok: true, output: "" }) },
+      commands: {
+        run: async (_cwd, command, timeoutMs, _signal, env) => {
+          commandRuns.push({ command, timeoutMs, env });
+          return { ok: true, output: "" };
+        },
+      },
       clock: { now: () => NOW },
     },
     {
@@ -70,7 +80,7 @@ function setup(
       stop: createRunControl().begin("run-1"),
     },
   );
-  return { usage, updates, runSessions };
+  return { usage, updates, runSessions, commandRuns };
 }
 
 // 投げた例外を取り出す。投げなければ、投げなかったことを知らせる値を返す。
@@ -86,6 +96,36 @@ function thrown(run: () => unknown): unknown {
 const outcome = (totalCostUsd: number | null, durationMs: number) => ({
   totalCostUsd,
   durationMs,
+});
+
+describe("createRunUsage of a command", () => {
+  test("gives a command the time left of the run", async () => {
+    const { usage, commandRuns } = setup({ timeLimitMinutes: 60 });
+
+    await usage.runCommand("bun test");
+
+    expect(commandRuns).toEqual([
+      { command: "bun test", timeoutMs: 60 * MS_PER_MINUTE, env: undefined },
+    ]);
+  });
+
+  test("gives a command its own time limit and environment", async () => {
+    const { usage, commandRuns } = setup({ timeLimitMinutes: 60 });
+
+    await usage.runCommand("bun mutate", { timeoutMs: 1000, env: { A: "1" } });
+
+    expect(commandRuns).toEqual([
+      { command: "bun mutate", timeoutMs: 1000, env: { A: "1" } },
+    ]);
+  });
+
+  test("gives a command the time left when it is shorter than its own limit", async () => {
+    const { usage, commandRuns } = setup({ timeLimitMinutes: 1 });
+
+    await usage.runCommand("bun mutate", { timeoutMs: 5 * MS_PER_MINUTE });
+
+    expect(commandRuns[0]?.timeoutMs).toBe(MS_PER_MINUTE);
+  });
 });
 
 describe("createRunUsage of the main session", () => {

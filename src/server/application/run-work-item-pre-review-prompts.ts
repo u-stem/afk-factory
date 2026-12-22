@@ -11,6 +11,7 @@ import {
   workItemRequestParts,
 } from "@/server/application/run-work-item-review-prompts";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
+import type { SurvivingMutant, Survivors } from "@/server/domain/mutation-test";
 import { fenceUntrusted, toSingleLine } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -25,10 +26,41 @@ const VERIFIED_NAME_MAX = 100;
 export const PRE_REVIEW_OPENING =
   "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。";
 
+// 生き残った変異の1件を、1行の JSON にする。コードの改行は、JSON が逃がす。
+function survivorLine(mutant: SurvivingMutant): string {
+  const { path, start, end, mutator, original, replacement } = mutant;
+  return JSON.stringify({
+    path,
+    start: `${start.line}:${start.column}`,
+    end: `${end.line}:${end.column}`,
+    mutator,
+    original,
+    replacement,
+  });
+}
+
+// 生き残った変異の読み方の決まり。理由は、次のとおり。
+// - 欠陥とは限らないこと、動きが変わらない変異と守る価値のない変異を指摘にしないこと: 書かないと、変異の一覧を、そのまま指摘に写し、直す段が、意味のないテストを足すため
+// - 同じ穴を1つにまとめること: 1つの足りないテストで、多くの変異が生き残る。1件ずつ指摘にすると、件数の上限(`REVIEW_REPORT_LIMITS.findings`)を使い切るため
+// - 足りないテストが確かめる動きを書くこと: 変異の場所だけでは、直す段が、変異を消すためのテストを書くため
+// 消してよい条件: 変異を渡すのをやめたとき。1つずつ消すなら、消した頼みで、上の偏りが出ないことを、実際のレビューの報告で確かめたとき。
+function survivorsText(tag: string, omitted: number): string {
+  return [
+    `- コードを少し変えても(変異)、どのテストも失敗しなかった所が、変えた行にありました。${tag} の区切りの中に、1行に1件の JSON で並べてあります。\`start\` と \`end\` は \`行:列\`(\`end\` は含みません)、\`mutator\` は変異の種類、\`original\` は元のコード、\`replacement\` は置き換えた文です。長い文は \`…\` で切り、得られなかった文は \`null\` です。`,
+    ...(omitted === 0
+      ? []
+      : [`  - このほかに${omitted}件ありますが、省きました。`]),
+    "  - 生き残りは、欠陥とは限りません。コードを読んで、テストが足りないのかを判断してください。",
+    "  - 動きが変わらない変異と、テストで守る価値のない変異は、指摘にしないでください。",
+    "  - 同じテストの穴から生き残った変異は、1つの指摘にまとめてください。",
+    "  - 指摘には、どの動きを確かめるテストが足りないかを書いてください。",
+  ].join("\n");
+}
+
 /**
  * PR を作る前に、自分の変更をレビューするよう頼む文を作る。
  *
- * 渡すのは、作業項目のタイトルと説明と、変更のパッチのファイルの場所だけである。
+ * いつも渡すのは、作業項目のタイトルと説明と、変更のパッチのファイルの場所である。通った検証の名前、受け入れ条件、生き残った変異は、あるときだけ渡す。
  * 実装したエージェントが何を考えたか(最後の文、PR の本文)は、渡さない。別の目で読ませるためである。
  * PR は、まだない。PR の番号も、GitHub の差分を読む道具(`afk-github`)も、頼みに書かない。
  * 起動では、ファイルを読む道具だけを渡している。書き換えもコミットもできない。頼む文でも、そう伝える。
@@ -41,7 +73,10 @@ export const PRE_REVIEW_OPENING =
  * 人が承認した要件の受け入れ条件(`criteria`)があるときは、区切りに入れて渡し、物差しにして、条件ごとに変更が満たしているかを確かめさせる。
  * 受け入れ条件は、エージェントが書いた文なので、データとして区切りに入れる。満たしていない条件は、`must` の指摘にさせる。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。
+ * 変えた行に、テストが見つけなかった変異(`survivors`)があるときは、区切りに入れて、1件1行の JSON で渡す。
+ * コードは、リポジトリのコマンドが書いた報告と、リポジトリの中身なので、データとして区切りに入れる。
+ *
+ * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -52,6 +87,7 @@ export function preReviewPrompt(
     readonly headSha: string;
     readonly criteria?: readonly string[];
     readonly verifiedChecks?: readonly { readonly name: string }[];
+    readonly survivors?: Survivors | undefined;
   },
   nextNonce: () => string,
 ): string {
@@ -59,15 +95,27 @@ export function preReviewPrompt(
   const verified = (input.verifiedChecks ?? [])
     .slice(0, CONFIG_LIMITS.checks)
     .map((check) => toSingleLine(check.name, VERIFIED_NAME_MAX));
+  // 1件もなければ、渡さないのと同じにする。
+  const survivors =
+    input.survivors?.mutants.length === 0 ? undefined : input.survivors;
   const fenced = fenceUntrusted(
     [
       ...workItemRequestParts(input.item, criteria),
       ...(verified.length === 0
         ? []
         : [{ label: "verified-checks", text: verified.join("\n") }]),
+      ...(survivors === undefined
+        ? []
+        : [
+            {
+              label: "surviving-mutants",
+              text: survivors.mutants.map(survivorLine).join("\n"),
+            },
+          ]),
     ],
     nextNonce,
   );
+  const survivorsTag = `<surviving-mutants-${fenced.nonce}>`;
   const verifiedTag = `<verified-checks-${fenced.nonce}>`;
   const title = `<work-item-title-${fenced.nonce}>`;
   const description = `<work-item-description-${fenced.nonce}>`;
@@ -85,6 +133,9 @@ export function preReviewPrompt(
       : [
           `- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は ${verifiedTag} の区切りの中にあります。この起動では、コマンドを動かせません。検証をもう一度動かす必要はありません。検証が通ったことは、確かめ済みとして扱ってください。検証が見ていない点を、探してください。`,
         ]),
+    ...(survivors === undefined
+      ? []
+      : [survivorsText(survivorsTag, survivors.omitted)]),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,
     REVIEW_COPIES_LINE,

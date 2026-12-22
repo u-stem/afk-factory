@@ -2,6 +2,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { MutationTestRepository } from "@/server/application/ports/mutation-test-repository";
 import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
@@ -22,6 +23,7 @@ import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GateRedo, InFlow } from "@/server/domain/gate-document";
+import type { MutationTest } from "@/server/domain/mutation-test";
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
@@ -276,6 +278,39 @@ export function createFakePrePrReviews(
     listFixesByRun: (runId) => fixes.filter((fix) => fix.runId === runId),
     rows: () => stored,
     fixRows: () => fixes,
+  };
+}
+
+/**
+ * メモリに持つ、ミューテーションテストの記録の保存先。
+ *
+ * @param initial はじめから持つ記録。
+ * @returns 保存先。`rows` は、始めた順の今の記録、`saved` は、書いた順の記録を返す。
+ */
+export function createFakeMutationTests(
+  initial: readonly MutationTest[] = [],
+): MutationTestRepository & {
+  rows(): readonly MutationTest[];
+  saved(): readonly MutationTest[];
+} {
+  const keyOf = (runId: string, headSha: string) => `${runId}/${headSha}`;
+  const stored = new Map(
+    initial.map((test) => [keyOf(test.runId, test.headSha), test]),
+  );
+  const saved: MutationTest[] = [];
+  return {
+    save: (test) => {
+      stored.set(keyOf(test.runId, test.headSha), test);
+      saved.push(test);
+    },
+    dropStarted: (runId, headSha) => {
+      const key = keyOf(runId, headSha);
+      if (stored.get(key)?.state === "started") stored.delete(key);
+    },
+    listByRun: (runId) =>
+      [...stored.values()].filter((test) => test.runId === runId),
+    rows: () => [...stored.values()],
+    saved: () => saved,
   };
 }
 
@@ -547,6 +582,8 @@ export function fakeContext(
       findingHolds: { labelOf: () => "present" },
       git: NO_GIT,
       commands: { run: unused },
+      mutationReport: { clear: unused, read: unused },
+      mutationTests: createFakeMutationTests(),
       agent: { run: unused },
       agentVersion: { read: unused },
       pullRequests: {

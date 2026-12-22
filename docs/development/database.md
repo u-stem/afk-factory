@@ -277,7 +277,7 @@
 | `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                                                               |
 | `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                          |
 | `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                         |
-| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドと、すべてのセッションの時間を含む。NOT NULL                        |
+| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup、checks、mutation のコマンドと、すべてのセッションの時間を含む。NOT NULL                |
 | `cost_usd`             | real    | すべてのセッションの費用の合計（米ドル）。各セッションは、最後に知らされた合計を数える。NOT NULL                              |
 | `session_id`           | text    | 主のセッションの ID。`system/init` を受けた時点で書く。ほかのセッションは書かない（`run_sessions`）。NULL ならない            |
 | `pr_number`            | integer | 作った PR の番号。NULL ならない                                                                                               |
@@ -2743,6 +2743,35 @@
   - 終えた行だけを、レビューの記録に添える
   - 途中の行は、出さない
 
+### run_mutation_tests
+
+| 列             | 型      | 意味                                                                         |
+| -------------- | ------- | ---------------------------------------------------------------------------- |
+| `run_id`       | text    | NOT NULL。コマンドを流した実行。`runs.id` への外部キー。主キーの1つ目        |
+| `head_sha`     | text    | NOT NULL。検証済みの先頭のコミット。主キーの2つ目                            |
+| `state`        | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                      |
+| `outcome`      | text    | 結果。`reported`（報告を読めた）、`no_result`（結果がない）。途中の行は NULL |
+| `reason`       | text    | 結果がない理由。`no_result` の行だけが持つ                                   |
+| `mutant_count` | integer | 変えた行に重なる変異の数。状態によらず数える。`reported` の行だけが持つ      |
+| `handed_count` | integer | PR 前のレビューに渡した、生き残った変異の数。`reported` の行だけが持つ       |
+| `created_at`   | integer | NOT NULL。始めた時刻。UTC のミリ秒                                           |
+
+- ミューテーションテスト（[pipeline.md](../factory/pipeline.md) の「ミューテーションテスト」）の記録を持つ
+- 主キーは `(run_id, head_sha)` である
+  - 先頭の `run_id` が外部キーの子の列を兼ねる
+    - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+  - 同じ実行が同じコミットで流し直したときは、行を置き換える
+- コマンドを流す前に、`state` が `started` の行を書く
+  - 流さないと決めたときは、途中の行を書かず、終えた行を書く
+  - 途中で止まった行は、次の入口が、作業のフォルダを戻してから消す
+- 設定に `mutation` がない実行は、行を持たない
+- `state`、`outcome`、`reason` の値は、domain が決める
+  - 値の定数は、`src/server/domain/mutation-test.ts` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+  - 読み戻せない行は、`no_result` で、`reason` が `unreadable_record` の記録として読む
+    - ほかの記録と、PR を作る流れを、止めないため
+- コマンドの出力と、変異の中身は、残さない
+
 ### pr_claim_checks
 
 | 列              | 型      | 意味                                                                |
@@ -2806,7 +2835,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の26個を、この順に消す
+  - 消すときは先にその項目の次の27個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -2825,6 +2854,7 @@
     - モデルを呼んだ記録（`run_api_calls`）
     - PR 前のレビューの指摘を直した記録（`pre_pr_review_fixes`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
+    - ミューテーションテストの記録（`run_mutation_tests`）
     - PR の本文の確かめの結果（`pr_claim_checks`）
     - 要件のやり直しの記録（`requirements_redos`）
     - 要件の記録（`run_requirements`）
@@ -2866,6 +2896,8 @@
     - モデルを呼んだ記録が、実行を指す
     - PR 前のレビューの指摘を直した記録が、実行を指す
     - PR 前のレビューの記録が、実行を指す
+    - ミューテーションテストの記録が、実行を指す
+    - PR の本文の確かめの結果が、実行を指す
     - 要件のやり直しの記録が、実行を指す
     - 要件の記録が、実行を指す
     - 設計のやり直しの記録が、実行を指す

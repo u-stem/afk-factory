@@ -82,6 +82,7 @@ import {
 import type { Design, ExceededDesignLimit } from "@/server/domain/design";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
+import type { Survivors } from "@/server/domain/mutation-test";
 import type { OriginRequest } from "@/server/domain/origin-request";
 import type { NumberedFinding } from "@/server/domain/pre-pr-review-fix";
 import {
@@ -222,6 +223,24 @@ const changedTestsOf = ({ word }: Sample) =>
 
 const commitsOf = ({ body }: Sample) =>
   [0, 1, MAX_COMMIT_SUBJECTS_IN_PROMPT + 1].map((count) => times(count, body));
+
+// 生き残った変異を1件渡し、上限を超えた件数を添えた、いちばん長い形。
+function survivorsOf({ word, body, number }: Sample): Survivors {
+  const position = { line: number, column: number };
+  return {
+    mutants: [
+      {
+        path: word,
+        start: position,
+        end: position,
+        mutator: word,
+        original: body,
+        replacement: body,
+      },
+    ],
+    omitted: number,
+  };
+}
 
 function* continuations(sample: Sample): Iterable<string> {
   const { word, body, number } = sample;
@@ -854,16 +873,19 @@ export const PROMPT_TARGETS = {
     ),
   preReviewPrompt: (sample) =>
     noneOrOne(sample.word).flatMap((criteria) =>
-      [[], [{ name: sample.word }]].map((verifiedChecks) =>
-        preReviewPrompt(
-          {
-            item: itemOf(sample),
-            patchPath: sample.word,
-            headSha: sample.word,
-            criteria,
-            verifiedChecks,
-          },
-          sampleNonce,
+      [[], [{ name: sample.word }]].flatMap((verifiedChecks) =>
+        [undefined, survivorsOf(sample)].map((survivors) =>
+          preReviewPrompt(
+            {
+              item: itemOf(sample),
+              patchPath: sample.word,
+              headSha: sample.word,
+              criteria,
+              verifiedChecks,
+              survivors,
+            },
+            sampleNonce,
+          ),
         ),
       ),
     ),

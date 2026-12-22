@@ -106,7 +106,7 @@ export type Run = NewRun & {
   readonly failedCheck: string | null;
   /** 終わった時刻。終わるまでは null。 */
   readonly finishedAt: Date | null;
-  /** 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。 */
+  /** 実行が動いていた時間(ミリ秒)。setup と checks と mutation のコマンドの時間を含む。 */
   readonly activeMs: number;
   /** 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。 */
   readonly costUsd: number;

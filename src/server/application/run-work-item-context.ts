@@ -29,6 +29,8 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
+import type { MutationReportFile } from "@/server/application/ports/mutation-report";
+import type { MutationTestRepository } from "@/server/application/ports/mutation-test-repository";
 import type { PackageRanges } from "@/server/application/ports/package-ranges";
 import type { PackageRegistry } from "@/server/application/ports/package-registry";
 import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
@@ -173,6 +175,10 @@ export type RunWorkItemDeps = {
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
+  /** ミューテーションテストのコマンドが書く報告を、消して読む。 */
+  readonly mutationReport: MutationReportFile;
+  /** ミューテーションテストを流した記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
+  readonly mutationTests: MutationTestRepository;
   readonly agent: AgentRunner;
   /** コードを動かすレビューが、読む起動の前に、claude の版を読む。版によって、渡す道具の決め方が違うため。 */
   readonly agentVersion: AgentVersionSource;
@@ -580,7 +586,7 @@ export type SecondarySessionOptions = {
 /**
  * 1つの実行の金額と動いた時間を数え、実行に書く。
  *
- * 動いた時間には、エージェントの時間と、setup と checks のコマンドの時間を数える。
+ * 動いた時間には、エージェントの時間と、setup と checks と mutation のコマンドの時間を数える。
  * 自身は、実行の主のセッションの分を数える。主のセッションのほかのセッションは `openSession` で開く。
  */
 export type RunUsage = SessionUsage & {
@@ -618,8 +624,18 @@ export type RunUsage = SessionUsage & {
    * worktree の中でコマンドを1つ流し、かかった時間を数える。
    *
    * コマンドには、時間の上限の残りだけを渡す。流した後に残りがなければ、`time_exceeded` の `RunFailure` を投げる。
+   *
+   * @param command シェルに渡すコマンドの文字列。
+   * @param options `timeoutMs` は、このコマンドの制限時間。実行の残りのほうが短ければ、残りを使う。`env` は、足す環境変数。
+   * @returns 成功したかと、出力の末尾。制限時間で止めたときは、`timedOut` が真になる。
    */
-  runCommand(command: string): Promise<{ ok: boolean; output: string }>;
+  runCommand(
+    command: string,
+    options?: {
+      readonly timeoutMs?: number;
+      readonly env?: Readonly<Record<string, string>>;
+    },
+  ): Promise<{ ok: boolean; output: string; timedOut?: boolean }>;
 };
 
 /** 主のセッションの、ある段だけに掛ける、金額と時間の上限。 */
@@ -854,6 +870,23 @@ export function roleUsageOf(
     .list(context.run.id)
     .find((one) => one.role === role);
   return { costUsd: session?.costUsd ?? 0, activeMs: session?.activeMs ?? 0 };
+}
+
+/**
+ * 実行の金額か時間の残りを読む。使い切っていれば、数えるものが投げる失敗を、0 に読み替える。
+ *
+ * 残りが足りないときに、失敗にせず、見送る段が使う。
+ *
+ * @param read 残りを読む関数(`RunUsage` の `budgetLeft` か `timeLeft`)。
+ * @returns 残り。
+ */
+export function leftOf(read: () => number): number {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RunFailure) return 0;
+    throw error;
+  }
 }
 
 /**
