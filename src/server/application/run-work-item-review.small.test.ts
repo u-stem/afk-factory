@@ -4042,6 +4042,7 @@ describe("the preparation of a re-review", () => {
     reviewId: "review-0",
     trusted: true,
     ranCode: false,
+    changes: null,
     answers: new Map(),
     headSha: "c".repeat(40),
     report: {
@@ -4586,32 +4587,100 @@ describe("the preparation of a re-review", () => {
       );
     });
 
-    test("leaves out of the list the files that only came from the default branch", async () => {
-      const world = setUp({
-        location: AFTER_LABEL,
-        rereview: afterFix(FIX_FACTS),
-        snapshots: [{ ok: true, value: { ...OWN, baseRefName: "trunk" } }],
-        changedSincePrevious: ["src/cache.ts", "src/unrelated.ts"],
-        range: {
-          mergeBase: MERGE_BASE,
-          diff: [
-            {
-              status: "M",
-              path: "src/cache.ts",
-              oldMode: "100644",
-              newMode: "100644",
-              oldOid: null,
-              newOid: null,
-              added: 1,
-              deleted: 1,
+    describe("narrowing the list of the changed files", () => {
+      // 今の PR の変更の範囲は、src/cache.ts だけ。
+      const RANGE = {
+        mergeBase: MERGE_BASE,
+        diff: [
+          {
+            status: "M",
+            path: "src/cache.ts",
+            oldMode: "100644",
+            newMode: "100644",
+            oldOid: null,
+            newOid: null,
+            added: 1,
+            deleted: 1,
+          },
+        ],
+      } as const;
+
+      // 前のレビューの変更の範囲と、前の先頭から変わったファイルを決めて、最初の頼みを返す。
+      async function promptOf(
+        previousFiles: readonly string[] | null,
+        changedSincePrevious: readonly string[],
+        range: Options["range"] = RANGE,
+      ) {
+        const world = setUp({
+          location: AFTER_LABEL,
+          rereview: afterFix(FIX_FACTS, {
+            previous: {
+              ...PREVIOUS,
+              changes:
+                previousFiles === null
+                  ? null
+                  : { base: MERGE_BASE, files: previousFiles },
             },
-          ],
-        },
+          }),
+          snapshots: [{ ok: true, value: { ...OWN, baseRefName: "trunk" } }],
+          changedSincePrevious,
+          ...(range === undefined ? {} : { range }),
+        });
+        await world.start();
+        return world.requests[0]?.prompt;
+      }
+
+      test("leaves out the files that only came from the default branch", async () => {
+        const prompt = await promptOf(
+          ["src/cache.ts"],
+          ["src/cache.ts", "src/unrelated.ts"],
+        );
+
+        expect(prompt).toMatch(/>\nsrc\/cache\.ts\n<\/changed-files-/);
       });
 
-      await world.start();
+      test("keeps a file that the fix put back to the content of the default branch", async () => {
+        const prompt = await promptOf(
+          ["src/cache.ts", "src/reverted.ts"],
+          ["src/cache.ts", "src/reverted.ts", "src/unrelated.ts"],
+        );
 
-      expect(world.requests[0]?.prompt).toContain("(1件)。\n\n<changed-files-");
+        expect(prompt).toMatch(
+          />\nsrc\/cache\.ts\nsrc\/reverted\.ts\n<\/changed-files-/,
+        );
+      });
+
+      test("keeps a file that only the current range has", async () => {
+        const prompt = await promptOf(
+          ["src/other.ts"],
+          ["src/cache.ts", "src/unrelated.ts"],
+        );
+
+        expect(prompt).toMatch(/>\nsrc\/cache\.ts\n<\/changed-files-/);
+      });
+
+      test("keeps every file when the range of the previous review is missing", async () => {
+        const prompt = await promptOf(null, [
+          "src/cache.ts",
+          "src/unrelated.ts",
+        ]);
+
+        expect(prompt).toMatch(
+          />\nsrc\/cache\.ts\nsrc\/unrelated\.ts\n<\/changed-files-/,
+        );
+      });
+
+      test("keeps every file when the current range could not be read", async () => {
+        const prompt = await promptOf(
+          ["src/cache.ts"],
+          ["src/cache.ts", "src/unrelated.ts"],
+          { ...RANGE, diffFails: true },
+        );
+
+        expect(prompt).toMatch(
+          />\nsrc\/cache\.ts\nsrc\/unrelated\.ts\n<\/changed-files-/,
+        );
+      });
     });
 
     test("asks for the changed files without the list when the previous commit is gone", async () => {

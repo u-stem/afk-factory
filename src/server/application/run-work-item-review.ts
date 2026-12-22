@@ -108,7 +108,7 @@ const SETUP_FAILED_REASON =
  *    `package.json` の直接の依存の版が変わっていれば、npm のレジストリを読み、事実を頼みに写す(`checkDependencyUpdates`)。レジストリを読めなくても、準備は失敗にしない
  *    ファクトリーの記録で、PR を作った作業項目が決まれば、元の依頼も頼みに写す(`readOriginRequest`)
  * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
- *    続けて、5. で決めた変更の範囲を記録に書く(`recordChanges`)。決められなければ null を書く。エージェントに返す差分と、読まなかったファイルを数える元にする
+ *    続けて、5. で決めた変更の範囲を記録に書く(`recordChanges`)。決められなければ null を書く。エージェントに返す差分と、読まなかったファイルを数える元にし、後の再レビューが、変わったファイルの一覧を絞る元にする(`readChangedFiles`)
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
  * @param flow 実行の流れ。
@@ -210,15 +210,10 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     checks.ok ? (checks.value ?? undefined) : undefined,
     pinned.headSha,
   );
-  // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭は、ファクトリーの記録から取る。
+  // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭と変更の範囲は、ファクトリーの記録から取る。
   const changedFiles =
     rereview.trigger === "fix" && rereview.previous !== null
-      ? await readChangedFiles(
-          flow,
-          rereview.previous.headSha,
-          pinned.headSha,
-          changes,
-        )
+      ? await readChangedFiles(flow, rereview.previous, pinned.headSha, changes)
       : null;
   stop.check();
   deps.reviews.record({

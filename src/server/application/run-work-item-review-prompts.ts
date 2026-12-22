@@ -1240,7 +1240,7 @@ export function rereviewPrompt(
           {
             label: "changed-files",
             text: changedFilesText(changedFiles),
-            note: `前のレビューの先頭のコミットから、今の先頭までに変わった、PR のファイルの一覧です(${changedFiles.length}件)。`,
+            note: `前のレビューの先頭のコミットから、今の先頭までに変わったファイルの一覧です(${changedFiles.length}件)。`,
           },
         ]),
     ...shown.map((reply) => ({

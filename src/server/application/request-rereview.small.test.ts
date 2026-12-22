@@ -103,6 +103,8 @@ type World = {
   status: PullRequestStatus | undefined;
   /** PR の、衝突の解消だけの実行の記録。 */
   resolutions: readonly ConflictResolution[];
+  /** 衝突の解消の記録を読むときの例外。なければ undefined。 */
+  resolutionsFailure: Error | undefined;
   /** 書き込みの答え。 */
   written: "started" | "already" | "item_moved";
   /** PR を読む間に呼ぶ。待つ間に記録が変わったことを、まねる。 */
@@ -127,6 +129,7 @@ function setUp(change: (world: World) => void = () => {}) {
     answer: { ok: true, value: snapshot() },
     status: OPEN,
     resolutions: [],
+    resolutionsFailure: undefined,
     written: "started",
     duringRead: () => {},
     reads: 0,
@@ -153,7 +156,14 @@ function setUp(change: (world: World) => void = () => {}) {
       },
     },
     workItems: { findById: () => world.item },
-    runs: { listConflictResolutions: () => world.resolutions },
+    runs: {
+      listConflictResolutions: () => {
+        if (world.resolutionsFailure !== undefined) {
+          throw world.resolutionsFailure;
+        }
+        return world.resolutions;
+      },
+    },
     products: {
       listIntakeProducts: () => ({
         products: [
@@ -237,6 +247,20 @@ describe("asking for the re-review that was skipped", () => {
 });
 
 describe("refusing the re-review that was skipped", () => {
+  test("fails without starting when the records of the conflict resolutions cannot be read", async () => {
+    const { world, request } = setUp((world) => {
+      world.resolutionsFailure = new Error("the records are broken");
+    });
+
+    const failure = await request("review").catch((error: unknown) => error);
+
+    expect([failure, world.restarts, world.mayStart]).toEqual([
+      new Error("the records are broken"),
+      [],
+      0,
+    ]);
+  });
+
   // 記録だけで断る理由。GitHub には問い合わせない。
   test.each<[string, Refusal, (world: World) => void]>([
     ["the item is gone", "not_found", (world) => (world.item = undefined)],

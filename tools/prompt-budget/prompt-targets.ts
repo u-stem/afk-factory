@@ -693,6 +693,7 @@ function* rereviews(sample: Sample): Iterable<string> {
         answers: one,
         trusted,
         ranCode: true,
+        changes: null,
       })),
     ),
   ];

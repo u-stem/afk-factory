@@ -1,4 +1,5 @@
 import { readCiLinks } from "@/server/application/held-ci-files";
+import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { scanTestFiles } from "@/server/application/scan-test-files";
@@ -102,29 +103,31 @@ export async function readReviewChangeSummary(
 /**
  * 修正の後の再レビューに渡す、変わったファイルのパスを読む。
  *
- * 前のレビューがレビューした先頭から、今の先頭までの、木の差分のうち、PR の変更の範囲にもあるものである。複製のオブジェクトだけを読み、ネットワークには出ない。
- * 範囲で絞るのは、間に衝突の解消のマージが挟まると、PR と関係のない既定のブランチの変更が、差分に混ざるため。範囲を決められなかったときは、絞らない。
+ * 前のレビューがレビューした先頭から、今の先頭までの、木の差分のうち、今の PR の変更の範囲か、前のレビューの変更の範囲にあるものである。複製のオブジェクトだけを読み、ネットワークには出ない。
+ * 範囲で絞るのは、間に衝突の解消のマージが挟まると、PR と関係のない既定のブランチの変更が、差分に混ざるため。
+ * 前のレビューの範囲も見るのは、修正が既定のブランチと同じ中身に戻したファイルと、PR が足したのに修正が消したファイルが、今の範囲から外れるため。
+ * どちらかの範囲がなければ、絞らない。変わったファイルの漏れを、余分なファイルの混入よりも避けるため。
  * 前のコミットが複製になくなっているとき(履歴の書き換え)と、読めなかったときは、null を返す。再レビューは、一覧なしで頼む。
  * 読めなかったことは、ログに残す。レビューを失敗にも、一時停止にも、しない。止める合図が出ているときは、ログに残さない。
  *
  * @param flow 実行の流れ。
- * @param from 前のレビューがレビューした先頭のコミット。ファクトリーの記録から取る。
+ * @param previous 前のレビュー。先頭のコミットと変更の範囲は、ファクトリーの記録から取る。
  * @param to 今レビューする先頭のコミット。
- * @param changes 準備で決めた PR の変更の範囲。決められなかったときは null。
+ * @param changes 準備で決めた、今の PR の変更の範囲。決められなかったときは null。
  * @returns 変わったファイルのパス。差分の順(パスの名前の順)。読めなければ null。
  */
 export async function readChangedFiles(
   flow: Pick<RunFlow, "deps" | "run" | "stop">,
-  from: string,
+  previous: Pick<PreviousReview, "headSha" | "changes">,
   to: string,
   changes: ReviewChanges | null,
 ): Promise<readonly string[] | null> {
   const { deps, run, stop } = flow;
   try {
-    const diff = await deps.git.treeDiff(run.repository, from, to);
+    const diff = await deps.git.treeDiff(run.repository, previous.headSha, to);
     const paths = diff.map((entry) => entry.path);
-    if (changes === null) return paths;
-    const inRange = new Set(changes.files);
+    if (changes === null || previous.changes === null) return paths;
+    const inRange = new Set([...changes.files, ...previous.changes.files]);
     return paths.filter((path) => inRange.has(path));
   } catch (error) {
     if (!stop.signal.aborted) {

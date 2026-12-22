@@ -1117,7 +1117,7 @@ export const pullRequestReviews = sqliteTable(
     readsUnconfirmed: integer("reads_unconfirmed").notNull().default(0),
     readsUnknown: integer("reads_unknown").notNull().default(0),
     // 準備のときに手元の複製で決めた、PR の変更の範囲(`ReviewChanges`)の JSON 文字列。共通の祖先のコミットと、変わったファイルのパスを持つ。
-    // 範囲を決められなかったときと、準備で書く前は NULL。エージェントに返す差分と、読まなかったファイルを数える元にする。
+    // 範囲を決められなかったときと、準備で書く前は NULL。エージェントに返す差分と、読まなかったファイルを数える元にし、後の再レビューに渡す、変わったファイルの一覧を絞る元にもする。
     changes: text("changes"),
     // ファクトリーが、エージェントに差分を終わりまで返したファイルのパスの JSON 配列。`changes` のファイルだけを持つ。
     // 道具が差分を返すたびに足す。既定値を DB に持たせるのは、行を準備が足し、読むたびに足すため。

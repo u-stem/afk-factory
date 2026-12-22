@@ -8,6 +8,7 @@ import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-s
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import { createRequestRereview } from "@/server/application/request-rereview";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
@@ -326,6 +327,8 @@ function setUp(
     readonly store?: Partial<FixRereviewStore>;
     /** 作業項目の読み出しを、偽物にする。 */
     readonly workItems?: { readonly findById: () => undefined };
+    /** 衝突の解消の記録の読み出しを、偽物にする。 */
+    readonly runs?: Pick<RunRepository, "listConflictResolutions">;
   } = {},
 ) {
   const world: World = {
@@ -351,7 +354,7 @@ function setUp(
     store,
     waits,
     workItems: overrides.workItems ?? createSqliteWorkItemRepository(db),
-    runs: createSqliteRunRepository(db),
+    runs: overrides.runs ?? createSqliteRunRepository(db),
     products: createSqliteProductRepository(db, {
       clock: systemClock,
       entry: "api",
@@ -1208,6 +1211,30 @@ describe("a change while the pull request is read", () => {
 });
 
 describe("errors", () => {
+  test("decides nothing while the records of the conflict resolutions cannot be read, and starts in a later round", async () => {
+    const { reviewRunId, fixId } = seed();
+    const failure = new Error("the records are broken");
+    let broken = true;
+    const { world, run } = setUp({
+      runs: {
+        listConflictResolutions: () => {
+          if (broken) throw failure;
+          return [];
+        },
+      },
+    });
+
+    await run();
+    const first = [reviewItemStatus(), decision(reviewRunId), world.errors];
+    broken = false;
+    await run();
+
+    expect({ first, second: decision(reviewRunId) }).toEqual({
+      first: [[["reported"]], [[null, null]], [failure]],
+      second: [["started", fixId]],
+    });
+  });
+
   test("passes the error of one finding on and goes on to the next", async () => {
     seed();
     seed({
