@@ -543,10 +543,14 @@
   - エージェントから push できないようにするため
 - エージェントの git には、フックの場所（`core.hooksPath`）を `/dev/null` にして渡す
   - setup が入れたリポジトリのフック（lefthook など）を、エージェントのコミットで動かさないため
-  - setup と checks のコマンドには渡さない
+  - setup、checks、mutation のコマンドには渡さない
     - setup が git のフックを入れるコマンドを動かすとき、`core.hooksPath` があると失敗しうるため
       - 例: `lefthook install` など
-    - コミットするのはエージェントだけなので、止めるのはエージェントだけでよい
+    - 残るコミットを作るのは、エージェントだけである
+      - setup と checks のコマンドは、コミットしない前提である
+      - mutation のコマンドが残したコミットは、流した後に消す
+        - コミットすると、リポジトリのフックは動きうる
+        - フックが残した変更も、一緒に消す
 - エージェントの git には、自動の gc と保守も止めて渡す
   - 設定 `gc.auto` を `0` に、`maintenance.auto` を `false` にする
   - worktree は、複製のオブジェクトと参照の置き場を共有するため
@@ -595,8 +599,8 @@
 - 本体の指示で、push、PR の作成、ブランチの切り替えをしないよう頼む
   - SSOT は `src/server/infrastructure/agent/factory-stage/instructions.md` である
 - `setup`、`checks`、`mutation` のコマンドも、エージェントと同じ環境で動かす
+  - エージェントもコマンドも、作業のフォルダの中で、作業するリポジトリのものを動かすため
   - `mutation` のコマンドにだけ、環境変数を2つ足す（[pipeline.md](./pipeline.md) の「ミューテーションテスト」）
-  - どちらも作業のフォルダの中で、作業するリポジトリのものを動かすため
 
 ## push と gh
 

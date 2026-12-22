@@ -196,7 +196,7 @@ export const runs = sqliteTable(
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // 終わった時刻。終わるまでは NULL。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
-    // 実行が動いていた時間(ミリ秒)。setup と checks のコマンドの時間を含む。
+    // 実行が動いていた時間(ミリ秒)。setup と checks と mutation のコマンドの時間を含む。
     activeMs: integer("active_ms").notNull(),
     // 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。
     costUsd: real("cost_usd").notNull(),

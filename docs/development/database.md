@@ -277,7 +277,7 @@
 | `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                                                               |
 | `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                          |
 | `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                         |
-| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドと、すべてのセッションの時間を含む。NOT NULL                        |
+| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup、checks、mutation のコマンドと、すべてのセッションの時間を含む。NOT NULL                |
 | `cost_usd`             | real    | すべてのセッションの費用の合計（米ドル）。各セッションは、最後に知らされた合計を数える。NOT NULL                              |
 | `session_id`           | text    | 主のセッションの ID。`system/init` を受けた時点で書く。ほかのセッションは書かない（`run_sessions`）。NULL ならない            |
 | `pr_number`            | integer | 作った PR の番号。NULL ならない                                                                                               |
