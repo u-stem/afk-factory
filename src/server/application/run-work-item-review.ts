@@ -410,11 +410,11 @@ export function reviewTargetOf(
  * どれも空なら、失敗(`no_result`)にする。失敗の詳細に、エージェントの出力は入れない。
  *
  * @param context 準備を終えた実行。
- * @param task 最初に頼む仕事の文を作る関数。続きから進めるときは呼ばない。
+ * @param prompt 最初に頼む仕事の文を作る関数。続きから進めるときは呼ばない。
  */
-export async function review(
+export async function reviewPullRequest(
   context: RunContext,
-  task: () => string,
+  prompt: () => string,
 ): Promise<void> {
   const target = reviewTargetOf(context);
   const { phase } = context.run;
@@ -438,7 +438,7 @@ export async function review(
     setPhase(context, "implementing");
     const read = await context.session.read(
       phase === "preparing" || context.usage.sessionId() === null
-        ? task()
+        ? prompt()
         : REVIEW_CONTINUE_PROMPT,
       "review",
     );

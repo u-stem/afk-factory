@@ -86,6 +86,8 @@ const LAUNCHES: ReadonlySet<string> = new Set([
 // 起動を挟む関数のうち、頼みの文を作る関数を、欄でなく引数で受け取るものと、その引数の位置。
 const LAUNCH_WRAPPERS: ReadonlyMap<string, number> = new Map([
   ["askPrText", 1],
+  ["investigate", 1],
+  ["reviewPullRequest", 1],
 ]);
 
 type Constants = ReadonlyMap<string, readonly Expression[]>;

@@ -44,11 +44,17 @@ describe("staleNames", () => {
 });
 
 describe("staleWrappers", () => {
+  // `askPrText` のほかの、今の一覧と合う関数。
+  const others = {
+    path: "application/others.ts",
+    text: "function investigate(c: C, prompt: P) {} function reviewPullRequest(c: C, prompt: P) {}",
+  };
+
   test.each([
     ["a function", "export async function askPrText<T>(c: C, prompt: P) {}"],
     ["an arrow function", "const askPrText = (c: C, prompt: P) => c;"],
   ])("accepts a wrapper that takes the prompt there (%s)", (_case, text) => {
-    expect(staleWrappers([{ path: OTHER, text }])).toEqual([]);
+    expect(staleWrappers([{ path: OTHER, text }, others])).toEqual([]);
   });
 
   test.each([
@@ -57,7 +63,7 @@ describe("staleWrappers", () => {
     ["a removed parameter", "function askPrText(c: C) {}"],
     ["a value that is not a function", "const askPrText = other;"],
   ])("finds a wrapper that no longer matches (%s)", (_case, text) => {
-    expect(staleWrappers([{ path: OTHER, text }])).toEqual([
+    expect(staleWrappers([{ path: OTHER, text }, others])).toEqual([
       expect.stringContaining("askPrText: "),
     ]);
   });
@@ -121,6 +127,8 @@ describe("literalLaunches", () => {
       "a constant passed to a wrapper",
       'const p = () => "書いて"; askPrText(c, p, reader)',
     ],
+    ["an investigation", 'investigate(c, () => "調べて")'],
+    ["a review", "reviewPullRequest(c, () => `${aPrompt()} 見て`)"],
     [
       "a function of the same file",
       'function task() { return "調べて"; } session.work(task(), "build")',
