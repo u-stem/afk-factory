@@ -69,7 +69,7 @@ describe("afkctl open", () => {
       },
     );
 
-    expect(opened).toEqual(["http://localhost:23501"]);
+    expect(opened).toEqual(["http://127.0.0.1:23501"]);
   });
 
   test("opens nothing when the item cannot be found", async () => {

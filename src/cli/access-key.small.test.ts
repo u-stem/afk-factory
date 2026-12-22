@@ -22,13 +22,10 @@ function setUp(key: string | undefined = KEY) {
 }
 
 describe("withAccessKey", () => {
-  test.each([
-    ["127.0.0.1", "http://127.0.0.1:23500/api/factory"],
-    ["localhost", "http://localhost:23500/api/factory"],
-  ])("sends the key as a bearer token (%s)", async (_case, url) => {
+  test("sends the key as a bearer token", async () => {
     const { keyed, header } = setUp();
 
-    await keyed(url);
+    await keyed("http://127.0.0.1:23500/api/factory");
 
     expect(header("Authorization")).toBe(`Bearer ${KEY}`);
   });
@@ -57,6 +54,7 @@ describe("withAccessKey", () => {
 
   test.each([
     ["another host", "http://example.com:23500/api/factory"],
+    ["localhost", "http://localhost:23500/api/factory"],
     ["another address", "http://127.0.0.2:23500/api/factory"],
     ["IPv6", "http://[::1]:23500/api/factory"],
     ["a secure URL", "https://127.0.0.1:23500/api/factory"],
@@ -155,6 +153,19 @@ describe("withAccessKey", () => {
 
     expect(sent[0]?.redirect).toBe("manual");
   });
+
+  test.each(["error", "follow"] as const)(
+    "keeps the redirect rule of a request object (%s)",
+    async (redirect) => {
+      const { keyed, sent } = setUp();
+
+      await keyed(
+        new Request("http://127.0.0.1:23500/api/factory", { redirect }),
+      );
+
+      expect(sent[0]?.redirect).toBe(redirect);
+    },
+  );
 
   test("keeps the redirect rule of the caller", async () => {
     const { keyed, sent } = setUp();

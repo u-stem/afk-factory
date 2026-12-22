@@ -18,8 +18,9 @@ const KEY_FILE = /^([A-Za-z0-9_-]{43})\n?$/;
 // 正しいファイルより大きい値。超えるファイルは、読み切らずに捨てる。
 const KEY_FILE_MAX_BYTES = 128;
 
-// 鍵を送る宛先。`client.ts` の `LOOPBACK_HOSTS` と同じ名前である。
-const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
+// 鍵を送る宛先は、サーバーが待ち受けるアドレスだけである。
+// `localhost` は `::1` にも解決されうるので、含めない(`client.ts` の `parseBaseUrl` が置き換える)。
+const SERVER_HOST = "127.0.0.1";
 
 /**
  * アクセスキーのファイルの場所。
@@ -58,20 +59,21 @@ export function accessKeyReader(
   };
 }
 
-// この Mac の中の http の宛先なら、そのポート。ほかの宛先と、読めない URL は undefined。
+// サーバーのアドレスへの http の宛先なら、そのポート。ほかの宛先と、読めない URL は undefined。
 function loopbackPortOf(input: RequestInfo | URL): number | undefined {
   const url = URL.parse(input instanceof Request ? input.url : String(input));
-  if (url?.protocol !== "http:" || !LOOPBACK_HOSTS.includes(url.hostname)) {
+  if (url?.protocol !== "http:" || url.hostname !== SERVER_HOST) {
     return undefined;
   }
   return url.port === "" ? 80 : Number(url.port);
 }
 
 /**
- * この Mac の中の http の要求に、宛先のポートの鍵を `Authorization: Bearer` で添える。
+ * `http://127.0.0.1` への要求に、宛先のポートの鍵を `Authorization: Bearer` で添える。
  *
  * 鍵がないときと、呼ぶ側が `Authorization` を書いたときは、そのまま送る。
  * 鍵を添える要求は、呼ぶ側が決めていなければ、リダイレクトに従わない。鍵を移し先へ送らないためである。
+ * `Request` を渡したときは、その `redirect` の指定を使う。
  *
  * @param transport HTTP を送る関数。
  * @param readKey ポートの鍵を読む関数。
@@ -94,7 +96,9 @@ export function withAccessKey(
     return await transport(input, {
       ...init,
       headers,
-      redirect: init?.redirect ?? "manual",
+      redirect:
+        init?.redirect ??
+        (input instanceof Request ? input.redirect : "manual"),
     });
   };
 }

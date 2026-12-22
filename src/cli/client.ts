@@ -456,7 +456,7 @@ const URL_HINT = `AFK_FACTORY_URL には ${DEFAULT_URL} のような URL を書�
  * サーバーも、それ以外の宛先を断る(`server/presentation/request-guard.ts`)。
  *
  * @param text `AFK_FACTORY_URL` の値。
- * @returns 末尾の `/` と、パスを除いた URL。
+ * @returns 末尾の `/` と、パスを除いた URL。`localhost` は `127.0.0.1` に置き換える。
  * @throws {CliError} 読めない URL、http でない URL、ループバックでない宛先のとき(使い方の誤り)。
  */
 export function parseBaseUrl(text: string): string {
@@ -478,6 +478,9 @@ export function parseBaseUrl(text: string): string {
       "作業項目のタイトルや説明をほかのマシンに送らないためです。サーバーもそれ以外の宛先を断ります。",
     );
   }
+  // `localhost` は `::1` にも解決されうる。サーバーは 127.0.0.1 だけで待ち受けるので、
+  // `::1` の別の待ち受けに、内容と鍵が届かないようにする。
+  if (url.hostname === "localhost") url.hostname = "127.0.0.1";
   return url.origin;
 }
 
