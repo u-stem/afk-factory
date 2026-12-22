@@ -100,7 +100,7 @@ import {
   type PrOmission,
 } from "@/server/domain/pr-omissions";
 import { withoutPrTextMarkers } from "@/server/domain/pr-text-answer";
-import type { PrePrReviewSkipReason } from "@/server/domain/pre-pr-review";
+import { prePrReviewReasonText } from "@/server/domain/pre-pr-review";
 import {
   type FinishedPrePrReviewFix,
   fixSection,
@@ -1547,15 +1547,6 @@ function riskLine(risk: RiskAssessment): string {
     : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
 }
 
-// 見送った PR 前のレビューの、記録に書く理由。金額か時間の残りが、レビューと PR の文の予備に足りなかったときだけである。
-// 差分が空のときの見送りは、レビューするものがないので、書かない。
-const PRE_PR_REVIEW_SHORT_LABELS: Readonly<
-  Partial<Record<PrePrReviewSkipReason, string>>
-> = {
-  budget_short: "実行の金額の残りが足りなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
-};
-
 // 記録の節に書く、PR 前のレビューの指摘の直し。PR を作った実行の、終えた直しの記録と、そのレビューの報告。
 // 新しく PR を作る実行と、前の流れが作った PR を書き換える実行は、自分の実行の記録を読み、検証した先頭が、直した後の先頭か、レビューした先頭のものを選ぶ。
 // 修正の実行は、先頭が直したコミットの後に進んでいるので、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、節を消さないため。
@@ -1733,20 +1724,27 @@ export async function prePrFixRecord(
   };
 }
 
-// 記録の行。PR 前のレビューを行うはずだったのに、残りが足りず、行わなかったこと。
-// 行うはずだったかは、そのコミットに残した見送りの記録で決める(`reviewBeforePullRequest`)。レビューした実行と、レビューの対象でない実行には、記録がないか、見送りでないので、書かない。
-// 残りが足りない実行は、PR の文も、代わりの文になりうる(`writePrText`)。読む人が、検証した変更を、レビューなしで読むと分かるようにする。
+// 記録の行。PR 前のレビューを行うはずだったのに、残りが足りずに行わなかったか、終えられなかったこと。
+// どちらかは、そのコミットに残した記録で決める(`reviewBeforePullRequest`)。レビューを終えた実行と、レビューの対象でない実行は、書かない。
+// 差分が空のときの見送りは、レビューするものがないので、書かない。
+// 読む人が、検証した変更を、レビューなしで読むと分かるようにする。理由は決まった文だけで、エラーの文と、エージェントの文は入れない。
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
-  const skipped = context.deps.prePrReviews
+  const review = context.deps.prePrReviews
     .listByRun(context.run.id)
-    .find((review) => review.headSha === head && review.outcome === "skipped");
-  const label =
-    skipped?.outcome === "skipped"
-      ? PRE_PR_REVIEW_SHORT_LABELS[skipped.reason]
-      : undefined;
-  return label === undefined
-    ? []
-    : [`PR 前のレビュー: 行っていません（${label}）`];
+    .find((one) => one.headSha === head);
+  if (review === undefined || review.outcome === "reviewed") return [];
+  if (review.outcome === "skipped") {
+    return review.reason === "empty_diff"
+      ? []
+      : [
+          `PR 前のレビュー: 行っていません（${prePrReviewReasonText(review.reason)}）`,
+        ];
+  }
+  const why =
+    review.reason === "unreadable_record"
+      ? "記録を読み込めず、理由は分かりません"
+      : prePrReviewReasonText(review.reason);
+  return [`PR 前のレビュー: 終えられませんでした（${why}）`];
 }
 
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。

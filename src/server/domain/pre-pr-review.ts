@@ -95,6 +95,38 @@ export function isPrePrReviewFailureReason(
   return isOneOf(PRE_PR_REVIEW_FAILURE_REASONS, value);
 }
 
+// 見送りと失敗の理由の文。`src/shared/pre-pr-review-text.ts` と同じ理由を、別の形で持つ。
+// 層の決まりで、server は shared を import できず、共有できない。理由を足すときは、両方に足す(網羅は、型が確かめる)。
+// 読み戻せなかった記録(`unreadable_record`)は、理由が分からないので、ここにない。何と書くかは、使う側が決める。
+const REASON_TEXTS = {
+  empty_diff: "変更がなかったため",
+  budget_short: "実行の金額の残りが足りなかったため",
+  time_short: "実行の時間の残りが足りなかったため",
+  diff_unreadable: "変更の差分を読めなかったため",
+  budget_cap: "レビューの金額の上限に達したため",
+  time_cap: "レビューの時間の上限に達したため",
+  run_limit: "実行の上限に達したため",
+  extension_mismatch: "拡張のファイルが書いた後に変わっていたため",
+  agent_error: "エージェントの起動が終わらなかったため",
+  no_report: "決まった形の報告が得られなかったため",
+} as const satisfies Record<KnownReason, string>;
+
+// 文を持つ理由。
+type KnownReason = Exclude<
+  PrePrReviewSkipReason | PrePrReviewFailureReason,
+  "unreadable_record"
+>;
+
+/**
+ * 見送りと失敗の理由の文。監査の背景と、PR の本文の記録が使う。
+ *
+ * @param reason 理由。読み戻せなかった記録(`unreadable_record`)は、呼ぶ側が先に分ける。
+ * @returns 「〜ため」で終わる、決まった文。エラーの文と、エージェントの文は入らない。
+ */
+export function prePrReviewReasonText(reason: KnownReason): string {
+  return REASON_TEXTS[reason];
+}
+
 /**
  * PR 前のレビューの、金額と時間の上限。設定にはしない。
  *

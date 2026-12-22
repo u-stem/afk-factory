@@ -18,7 +18,10 @@ import {
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import { NO_DEPENDENCY_CHECK } from "@/server/domain/added-dependencies";
-import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type {
+  PrePrReview,
+  PrePrReviewFailureReason,
+} from "@/server/domain/pre-pr-review";
 import type { FinishedPrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlag } from "@/server/domain/review-flags";
@@ -272,6 +275,67 @@ describe("proseBeforeRecord", () => {
     expect(
       proseBeforeRecord(`本文\r\n\r\n${RECORD.replaceAll("\n", "\r\n")}`),
     ).toBe("本文\r\n\r\n");
+  });
+});
+
+describe("factoryRecord with a review that did not finish", () => {
+  function recordWith(
+    reason: PrePrReviewFailureReason,
+    options: { readonly head?: string; readonly revision?: boolean } = {},
+  ): string {
+    const review: PrePrReview = {
+      runId: options.revision === true ? "run-0" : fakeContext(NOW).run.id,
+      headSha: HEAD,
+      outcome: "failed",
+      reason,
+      report: null,
+      costUsd: 1,
+      activeMs: 1000,
+      outsideReadCount: 0,
+      forcedReason: null,
+      createdAt: NOW,
+    };
+    const context = fakeContext(NOW, {
+      ...(options.revision === true
+        ? { runKind: { kind: "revision", originRunId: "run-0" } }
+        : {}),
+      deps: { prePrReviews: createFakePrePrReviews([review], []) },
+    });
+    return factoryRecord(
+      context,
+      { ...VERIFIED, head: options.head ?? HEAD },
+      [],
+      undefined,
+      NO_DEPENDENCY_CHECK,
+      {},
+    );
+  }
+
+  test.each([
+    ["diff_unreadable", "変更の差分を読めなかったため"],
+    ["budget_cap", "レビューの金額の上限に達したため"],
+    ["time_cap", "レビューの時間の上限に達したため"],
+    ["run_limit", "実行の上限に達したため"],
+    ["extension_mismatch", "拡張のファイルが書いた後に変わっていたため"],
+    ["agent_error", "エージェントの起動が終わらなかったため"],
+    ["no_report", "決まった形の報告が得られなかったため"],
+    ["unreadable_record", "記録を読み込めず、理由は分かりません"],
+  ] as const)("says in one line that it did not finish: %s", (reason, why) => {
+    expect(recordWith(reason).split("\n")).toContain(
+      `PR 前のレビュー: 終えられませんでした（${why}）`,
+    );
+  });
+
+  test("says nothing about a review of another head", () => {
+    expect(recordWith("time_cap", { head: "f".repeat(40) })).not.toContain(
+      "PR 前のレビュー",
+    );
+  });
+
+  test("says nothing in the record that a revision writes, as with a skipped review", () => {
+    expect(recordWith("time_cap", { revision: true })).not.toContain(
+      "PR 前のレビュー",
+    );
   });
 });
 
