@@ -1,5 +1,6 @@
 # どのテストも読み込まない src/ のファイルの、許可リストである。
-# この一覧は減らすだけである。決まりは docs/development/testing.md の「テストが読み込まないファイル」にある。
+# ふつうは行が減るだけで、足すのは、テストの要らないファイルだけである。
+# 決まりは docs/development/testing.md の「テストが読み込まないファイル」にある。
 src/cli/lib/step-host.ts
 src/cli/main.ts
 src/cli/service/host.ts
