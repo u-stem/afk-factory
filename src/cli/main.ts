@@ -7,6 +7,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { createConnections } from "@/cli/connections";
 import type { Io } from "@/cli/context";
 import { editInEditor } from "@/cli/editor";
 import {
@@ -19,7 +20,6 @@ import { quietWriter, tolerateOutputErrors } from "@/cli/lib/stream-errors";
 import { openUrl } from "@/cli/opener";
 import { loopbackNoProxy } from "@/cli/proxy";
 import { runCli } from "@/cli/run";
-import { createServiceHost } from "@/cli/service/real-host";
 import { isGuarded } from "@/cli/service/signal-guard";
 import { readVersion } from "@/cli/version";
 
@@ -40,6 +40,16 @@ const root = join(import.meta.dir, "..", "..");
 // 標準入力を1行ずつ読む口。読んだ後は、開いた流れを、終わりに手放す。
 const lines = createLineReader(() => Bun.stdin.stream());
 
+// サーバーと話す道。アクセスキーは、`createConnections` が添える。
+const connections = createConnections({
+  platform: process.platform,
+  env: process.env,
+  root,
+  home: homedir(),
+  uid: process.getuid?.(),
+  transport: (input, init) => fetch(input, init),
+});
+
 const io: Io = {
   env: process.env,
   out: quietWriter(process.stdout, isGuarded),
@@ -58,15 +68,8 @@ const io: Io = {
   version: () => readVersion(root, process.env),
   openUrl: (url) =>
     openUrl(url, { platform: process.platform, env: process.env }),
-  service: createServiceHost({
-    platform: process.platform,
-    env: process.env,
-    root,
-    home: homedir(),
-    uid: process.getuid?.(),
-    transport: (input, init) => fetch(input, init),
-  }),
-  transport: (input, init) => fetch(input, init),
+  service: connections.service,
+  transport: connections.transport,
   now: () => new Date(),
   timeZone: undefined,
   clock: realClock,

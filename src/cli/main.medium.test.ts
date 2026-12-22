@@ -509,3 +509,44 @@ describe("the connection of afkctl", () => {
     }
   });
 });
+
+describe("the access key afkctl sends", () => {
+  const key = "a".repeat(43);
+  let sent: string | null | undefined;
+  let printed = "";
+
+  beforeAll(async () => {
+    // 送られたヘッダーを読むための、偽のサーバー。状態の答えは作らず、404 を返す。
+    const listener = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) => {
+        sent = request.headers.get("Authorization");
+        return Response.json({ error: "not-found" }, { status: 404 });
+      },
+    });
+    const xdg = join(root, "xdg-of-the-key");
+    const folder = join(xdg, "afk-factory", "access-keys");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, String(listener.port)), `${key}\n`);
+    try {
+      const result = await afkctl(["status"], {
+        env: {
+          AFK_FACTORY_URL: `http://127.0.0.1:${listener.port}`,
+          XDG_DATA_HOME: xdg,
+        },
+      });
+      printed = result.stdout + result.stderr;
+    } finally {
+      await listener.stop(true);
+    }
+  });
+
+  test("is the one of the port it talks to", () => {
+    expect(sent).toBe(`Bearer ${key}`);
+  });
+
+  test("is not printed", () => {
+    expect(printed).not.toContain(key);
+  });
+});

@@ -56,8 +56,9 @@ describe("parseBaseUrl", () => {
 
   test.each([
     ["the loopback address", "http://127.0.0.1:9999", "http://127.0.0.1:9999"],
-    ["localhost", "http://localhost:9999/x?y=1", "http://localhost:9999"],
-    ["localhost in capitals", "http://LOCALHOST:9999", "http://localhost:9999"],
+    ["localhost", "http://localhost:9999/x?y=1", "http://127.0.0.1:9999"],
+    ["localhost in capitals", "http://LOCALHOST:9999", "http://127.0.0.1:9999"],
+    ["localhost without a port", "http://localhost", "http://127.0.0.1"],
   ])("accepts %s", (_case, text, origin) => {
     expect(parseBaseUrl(text)).toBe(origin);
   });
