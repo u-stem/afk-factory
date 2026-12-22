@@ -28,7 +28,7 @@ import type {
   StatusChangeReason,
 } from "@/server/domain/work-item-status";
 
-/** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印と、更新日時。 */
+/** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印、開始日時、更新日時と、渡したときだけ、タイトルか説明を変えた時刻。 */
 export type WorkItemUpdate = ChangedWorkItemValues & {
   readonly updatedAt: Date;
   /** タイトルか説明を変えたときの時刻。省くと、今の値を残す。 */
@@ -198,7 +198,7 @@ export interface WorkItemRepository {
    */
   listDefects(causeId: string): WorkItemLink[];
 
-  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
+  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターンとその選び手と理由と判断の印、開始日時、更新日時を書き換える。タイトルか説明を変えた時刻は、渡したときだけ書き換える。並び順、状態、登録日時には触れない。 */
   update(id: string, values: WorkItemUpdate): void;
 
   /**

@@ -25,7 +25,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   reportPrompt: 2_000,
   setupPrompt: 600,
   setupPrTextPrompt: 2_000,
-  preReviewPrompt: 1_500,
+  // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
+  preReviewPrompt: 1_600,
   preReviewReportPrompt: 3_400,
   fixFindingsPrompt: 1_000,
   findingAnswersPrompt: 800,
@@ -34,7 +35,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 元の依頼の読み方と、満たしていない条件の扱いを足したので、さらに上げた。ファクトリーが作った PR だけに足す文である。
   // 切った修正依頼の扱いと、場所を選んだ人の注記を足したので、さらに上げた。どちらも、当てはまる修正依頼があるときだけ足す。
   // 修正依頼への答えの読み方と、公開されていない依頼の文を写さない決まりを足したので、さらに上げた。書かないと、見送った依頼をまた指摘にし、画面の依頼の文が公開の PR に載ることがある。
-  reviewPrompt: 5_500,
+  // 写しを照らす行に、`preReviewPrompt` と同じ観点を足したので、さらに上げた。
+  reviewPrompt: 5_600,
   REVIEW_CONTINUE_PROMPT: 100,
   rereviewPrompt: 1_300,
   triagePrompt: 800,
