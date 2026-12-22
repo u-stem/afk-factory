@@ -20,6 +20,7 @@ import {
   labelStanding,
 } from "@/server/application/review-label";
 import {
+  canSkipFixRereview,
   type FixRereviewRefusal,
   type FixRereviewWait,
   type FixRereviewWaitReason,
@@ -85,7 +86,8 @@ function pullRequestFacts(
  * 3. PR の承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す。PR の先頭は、2 で読み直した PR の姿から取る
  * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す。ラベルを確かめられないときと、承認と自動マージを読めないときは、待っている理由をメモリに書く(`FixRereviewWaits`)
  * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
- * 6. レビューの項目を待機中に戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
+ * 6. 指摘が `nits` だけで、すべて直していれば(`canSkipFixRereview`)、再レビューを省き、レビューの項目を完了にして、判断(`nits_fixed`)を書く。履歴の理由は `review_nits_fixed` である。確認待ちに残すと、読む人の手間だけが増えるため
+ * 7. ほかは、レビューの項目を待機中に戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
  * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットにだけ、同意を延ばして、方式を決める(`fixConsentedHead`)。
  * 待つ場合は、何も書かない。期間(`POST_WINDOW_MS`)を過ぎれば、理由(`window_expired`)を書いて終える。
  * GitHub には、何も書かない。ログには、固定の文と、PR の場所と、理由だけを書く。
@@ -213,6 +215,20 @@ export function createStartFixRereviews(deps: {
       return { stop: false };
     }
     if (again.kind === "wait") return { stop: false };
+    if (canSkipFixRereview(fresh.nitsFix)) {
+      const finished = deps.store.finishWithoutRereview({
+        reviewRunId: fresh.reviewRunId,
+        fixRunId: fresh.fixRun.id,
+        reviewItemId: fresh.reviewItemId,
+        at: deps.clock.now(),
+      });
+      if (finished === "finished") {
+        deps.log(
+          `Finished the review of the pull request ${where} without a re-review: the fix settled ${fresh.findingCount} finding(s), all nits`,
+        );
+      }
+      return { stop: false };
+    }
     const result = deps.store.start({
       reviewRunId: fresh.reviewRunId,
       fixRunId: fresh.fixRun.id,

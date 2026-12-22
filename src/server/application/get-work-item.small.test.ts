@@ -611,18 +611,21 @@ describe("createGetWorkItem", () => {
     });
   });
 
-  test("gives the reason of a review item that the factory finished because it found nothing", () => {
-    const getWorkItem = setUp(
-      { ...ITEM, status: "done", source: "github_pull_request" },
-      undefined,
-      "failed",
-      undefined,
-      [],
-      { lastReason: "review_clean" },
-    );
+  test.each(["review_clean", "review_nits_fixed"] as const)(
+    "gives the reason of a review item that the factory finished by itself (%s)",
+    (lastReason) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "done", source: "github_pull_request" },
+        undefined,
+        "failed",
+        undefined,
+        [],
+        { lastReason },
+      );
 
-    expect(getWorkItem("id-1")?.doneReason).toBe("review_clean");
-  });
+      expect(getWorkItem("id-1")?.doneReason).toBe(lastReason);
+    },
+  );
 
   test("gives the reason of an audit that the factory finished because it found no problem", () => {
     const getWorkItem = setUp(

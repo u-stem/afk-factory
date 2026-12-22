@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  canSkipFixRereview,
   FIX_REREVIEW_REFUSALS,
   fixConsentedHead,
   type FixConsentFacts,
@@ -10,8 +11,13 @@ import {
   isFixRereviewOutcome,
   judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
+  type NitsFixFacts,
 } from "@/server/domain/finding-fix-rereview";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
+import type {
+  FindingLabel,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
 
 const REVIEWED = "a".repeat(40);
 const PUSHED = "b".repeat(40);
@@ -446,9 +452,141 @@ describe("fixDiffBase", () => {
   });
 });
 
+function nitsReport(
+  labels: readonly FindingLabel[] = ["nits", "nits"],
+  overrides: Partial<ReviewReport> = {},
+): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Small points.",
+    findings: labels.map((label) => ({
+      path: "src/cache.ts",
+      line: 1,
+      label,
+      title: "Name",
+      body: "The name is vague.",
+      checked: [],
+    })),
+    unverified: [],
+    checked: [],
+    ciFailed: false,
+    headSha: REVIEWED,
+    mode: "executing",
+    executed: true,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+// `nits` 2件を、どちらも直した材料。1つずつ外して、省かないことを確かめる。
+function nitsFix(overrides: Partial<NitsFixFacts> = {}): NitsFixFacts {
+  return {
+    report: nitsReport(),
+    previousFindingCount: 0,
+    entries: [
+      { findingIndex: 0, fixed: true },
+      { findingIndex: 1, fixed: true },
+    ],
+    resolvedConflict: false,
+    relabelKept: false,
+    ...overrides,
+  };
+}
+
+describe("canSkipFixRereview", () => {
+  test("skips it when every finding is a nit and all were fixed", () => {
+    expect(canSkipFixRereview(nitsFix())).toBe(true);
+  });
+
+  test("skips it when the findings of the review before are all settled", () => {
+    const report = nitsReport(undefined, {
+      previous: {
+        reviewId: "review-0",
+        verdicts: [{ index: 0, verdict: "fixed" }],
+      },
+    });
+
+    expect(
+      canSkipFixRereview(nitsFix({ report, previousFindingCount: 1 })),
+    ).toBe(true);
+  });
+
+  test.each<[string, Partial<NitsFixFacts>]>([
+    ["the report cannot be read", { report: null }],
+    ["the review found nothing", { report: nitsReport([]), entries: [] }],
+    ["a finding is a must", { report: nitsReport(["nits", "must"]) }],
+    ["a finding is an imo", { report: nitsReport(["nits", "imo"]) }],
+    ["a finding is a question", { report: nitsReport(["nits", "q"]) }],
+    [
+      "the review stopped",
+      { report: nitsReport(undefined, { outcome: "stopped" }) },
+    ],
+    [
+      "the report was cut",
+      { report: nitsReport(undefined, { truncated: true }) },
+    ],
+    [
+      "the CI had failed when the review started",
+      { report: nitsReport(undefined, { ciFailed: true }) },
+    ],
+    [
+      "a finding of the review before remains",
+      {
+        report: nitsReport(undefined, {
+          previous: {
+            reviewId: "review-0",
+            verdicts: [{ index: 0, verdict: "not_fixed" }],
+          },
+        }),
+        previousFindingCount: 1,
+      },
+    ],
+    [
+      "a finding of the review before has no verdict",
+      {
+        report: nitsReport(undefined, {
+          previous: { reviewId: "review-0", verdicts: [] },
+        }),
+        previousFindingCount: 1,
+      },
+    ],
+    ["the findings before cannot be counted", { previousFindingCount: null }],
+    [
+      "a finding was declined or answered",
+      {
+        entries: [
+          { findingIndex: 0, fixed: true },
+          { findingIndex: 1, fixed: false },
+        ],
+      },
+    ],
+    [
+      "a finding was not carried",
+      { entries: [{ findingIndex: 0, fixed: true }] },
+    ],
+    [
+      "the fix carried something else",
+      {
+        entries: [
+          { findingIndex: 0, fixed: true },
+          { findingIndex: 1, fixed: true },
+          { findingIndex: null, fixed: true },
+        ],
+      },
+    ],
+    ["the fix resolved a conflict", { resolvedConflict: true }],
+    ["the label was put on again", { relabelKept: true }],
+  ])("does not skip it (%s)", (_case, overrides) => {
+    expect(canSkipFixRereview(nitsFix(overrides))).toBe(false);
+  });
+});
+
 describe("isFixRereviewOutcome", () => {
-  test("accepts started", () => {
-    expect(isFixRereviewOutcome("started")).toBe(true);
+  test.each(["started", "nits_fixed"])("accepts %s", (outcome) => {
+    expect(isFixRereviewOutcome(outcome)).toBe(true);
   });
 
   test.each(FIX_REREVIEW_REFUSALS)("accepts the refusal %s", (reason) => {

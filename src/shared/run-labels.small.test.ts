@@ -40,6 +40,7 @@ import {
   REREVIEW_REPLY_PENDING_TEXT,
   rereviewPendingText,
   REVIEW_CLEAN_DONE_TEXT,
+  REVIEW_NITS_FIXED_DONE_TEXT,
   REVISION_MARK,
   revisionMarkOf,
   revisionNoticeText,
@@ -1800,6 +1801,14 @@ describe("doneReasonText", () => {
     );
   });
 
+  test("tells that the re-review was skipped after nits were fixed", () => {
+    expect(
+      doneReasonText({ status: "done", doneReason: "review_nits_fixed" }),
+    ).toBe(
+      "NITS の指摘だけだったので、直した後の再レビューを省いて完了にしました。",
+    );
+  });
+
   test("tells that the factory finished an audit with no problem", () => {
     expect(doneReasonText({ status: "done", doneReason: "audit_clean" })).toBe(
       "問題なしだったので、ファクトリーが完了にしました。",
@@ -1819,12 +1828,14 @@ describe("doneReasonText", () => {
       PR_MERGED_DONE_TEXT,
       PR_CLOSED_DONE_TEXT,
       REVIEW_CLEAN_DONE_TEXT,
+      REVIEW_NITS_FIXED_DONE_TEXT,
       AUDIT_CLEAN_DONE_TEXT,
       AUDIT_RECORDED_DONE_TEXT,
     ]).toEqual([
       "PR がマージされたので完了にしました。",
       "PR が閉じられたので完了にしました。",
       "指摘がなかったので完了にしました。",
+      "NITS の指摘だけだったので、直した後の再レビューを省いて完了にしました。",
       "問題なしだったので、ファクトリーが完了にしました。",
       "ファクトリー側の指摘だけだったので、改善案に記録して、ファクトリーが完了にしました。",
     ]);

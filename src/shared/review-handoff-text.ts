@@ -68,7 +68,7 @@ export type FixRereviewView = NonNullable<Run["fixRereview"]>;
 // 機能の前に渡した指摘(`before_fix_rereview`)は、句を持たない(null)。
 const FIX_REREVIEW_REASONS: Readonly<
   Record<
-    Exclude<FixRereviewView["outcome"], "pending" | "started">,
+    Exclude<FixRereviewView["outcome"], "pending" | "started" | "nits_fixed">,
     ((origin: number) => string) | null
   >
 > = {
@@ -103,6 +103,8 @@ function fixRereviewSentence(
   switch (fixRereview.outcome) {
     case "started":
       return "修正の後にもう一度レビューを始めました";
+    case "nits_fixed":
+      return "NITS の指摘だけだったので修正の後の再レビューは省きました";
     case "pending":
       if (fixRereview.reviewOff) {
         return "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません";
