@@ -26,8 +26,9 @@ function opensTimeList(event: KeyboardEvent): boolean {
 }
 
 /**
- * 時刻の欄。日を選ぶまでは使えない。
+ * 時刻の欄。日を選ぶまでは直せず、その理由を欄の下に添える。
  *
+ * 直せるようになっても、理由の文の場所は空けておく。日を選んだときに、ポップオーバーの高さが変わり、カレンダーが動かないようにするため。
  * 途中まで消すと、ブラウザは値を空にする。前の時刻を保ち、欄を離れたときに、その時刻を欄へ戻す。
  * 打っている途中の欄を書き換えないよう、値は React に持たせず、外から変わったときだけ欄へ書く。
  */
@@ -43,6 +44,8 @@ function TimeInput({
   onDone: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const noteId = useId();
+  const locked = time === "";
   const showTime = () => {
     if (input.current !== null && input.current.value !== time) {
       input.current.value = time;
@@ -50,23 +53,40 @@ function TimeInput({
   };
   useEffect(showTime, [time]);
   return (
-    <Input
-      ref={input}
-      id={id}
-      type="time"
-      disabled={time === ""}
-      defaultValue={time}
-      className="w-28 tabular-nums [&::-webkit-calendar-picker-indicator]:hidden"
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={showTime}
-      onKeyDown={(event) => {
-        if (opensTimeList(event)) event.preventDefault();
-        if (event.key !== "Enter") return;
-        // 閉じてフォーカスを移した引き金に、同じ Enter が届いて、開き直してしまわないようにする。
-        event.preventDefault();
-        onDone();
-      }}
-    />
+    <div className="border-t px-3 py-2.5">
+      <div className="flex items-center gap-3">
+        <Label htmlFor={id}>時刻</Label>
+        <Input
+          ref={input}
+          id={id}
+          type="time"
+          // disabled にはしない。Tab で止まり、直せない理由が読み上げられるようにするため。
+          readOnly={locked}
+          aria-disabled={locked || undefined}
+          aria-describedby={locked ? noteId : undefined}
+          defaultValue={time}
+          className="w-28 tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:hidden"
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={showTime}
+          onKeyDown={(event) => {
+            if (opensTimeList(event)) event.preventDefault();
+            if (event.key !== "Enter") return;
+            // 閉じてフォーカスを移した引き金に、同じ Enter が届いて、開き直してしまわないようにする。
+            event.preventDefault();
+            onDone();
+          }}
+        />
+      </div>
+      <p
+        id={noteId}
+        className={cn(
+          "pt-2 text-[13px] text-muted-foreground",
+          !locked && "invisible",
+        )}
+      >
+        日を選ぶと、時刻を直せます。
+      </p>
+    </div>
   );
 }
 
@@ -149,17 +169,14 @@ export function StartAfterPicker({
             "[&_button]:after:absolute [&_button]:after:bottom-1 [&_button]:after:size-1 [&_button]:after:rounded-full [&_button]:after:bg-current",
         }}
       />
-      <div className="flex items-center gap-3 border-t px-3 py-2.5">
-        <Label htmlFor={timeId}>時刻</Label>
-        <TimeInput
-          id={timeId}
-          time={timeOf(value)}
-          onChange={(time) => {
-            if (time !== "") onChange(withTime(value, time));
-          }}
-          onDone={onDone}
-        />
-      </div>
+      <TimeInput
+        id={timeId}
+        time={timeOf(value)}
+        onChange={(time) => {
+          if (time !== "") onChange(withTime(value, time));
+        }}
+        onDone={onDone}
+      />
     </div>
   );
 }

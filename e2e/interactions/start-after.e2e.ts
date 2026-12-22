@@ -403,13 +403,25 @@ test("the calendar and the time field keep to the days and times that can be pic
   const opened = await height();
   const caption = picker.getByRole("status");
   await expect(caption).toHaveText("2026年12月");
-  await expect(timeOf(page)).toBeDisabled();
   await expect(dayButton(page, "12月29日")).toBeDisabled();
   await expect(currentDay(page)).toHaveAccessibleName(/^今日、/);
+
+  // 日を選ぶまで、時刻の欄は、フォーカスを受けて理由を伝え、打っても変わらない。
+  const timeNote = "日を選ぶと、時刻を直せます。";
+  await tabTo(page, timeOf(page));
+  await expect(timeOf(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(timeOf(page)).toHaveAccessibleDescription(timeNote);
+  await expect(picker.getByText(timeNote)).toBeVisible();
+  await page.keyboard.type("0500PM");
+  await expect(timeOf(page)).toHaveValue("");
+  await expect(trigger).toBeHidden();
 
   // 9:00 を過ぎた今日は、次の正時から始める。
   await dayButton(page, "12月30日").press("Enter");
   await expect(trigger).toHaveText("12月30日（水） 15:00");
+  await expect(picker.getByText(timeNote)).toBeHidden();
+  await expect(timeOf(page)).toHaveAccessibleDescription("");
+  expect(await height()).toBe(opened);
 
   // 途中まで消しても、前の時刻を保ち、欄を離れると戻る。
   await tabTo(page, timeOf(page));
