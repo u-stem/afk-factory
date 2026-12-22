@@ -826,6 +826,7 @@ function setUp(options: Options = {}) {
     packageRanges: SEMVER_RANGES,
     readOriginRequest: options.readOriginRequest ?? (() => null),
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
+    parseYaml: (text: string): unknown => Bun.YAML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
@@ -2943,7 +2944,7 @@ describe("a review that may run the code", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toContain(
-          "後の版にない入口: hono/vercel",
+          "後の版で開いていない入口: hono/vercel",
         );
       });
 

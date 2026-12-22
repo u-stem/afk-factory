@@ -146,6 +146,43 @@ export function bunfigFacts(parsed: unknown): RegistryFacts | undefined {
 }
 
 /**
+ * `.yarnrc.yml` を読んだ値から、レジストリの事実を読む。
+ *
+ * 見るのは、`npmRegistryServer` と、`npmScopes` のスコープごとの `npmRegistryServer` だけである。トークンは、読まない。
+ * `npmRegistryServer` のないスコープは、yarn と同じく、既定のレジストリを使うものとする。
+ *
+ * @param parsed YAML を読んだ値。中身のないファイルは null。
+ * @returns 事実。値の形が分からないときは undefined。
+ */
+export function yarnrcFacts(parsed: unknown): RegistryFacts | undefined {
+  if (parsed === null) return NO_REGISTRY_FACTS;
+  const top = entriesOf(parsed);
+  if (top === undefined) return undefined;
+  const server = top.find(([key]) => key === "npmRegistryServer")?.[1];
+  const scopesValue = top.find(([key]) => key === "npmScopes")?.[1];
+  const scopes = scopesValue === undefined ? [] : entriesOf(scopesValue);
+  if (scopes === undefined) return undefined;
+  const otherScopes: string[] = [];
+  for (const [scope, value] of scopes) {
+    const fields = entriesOf(value);
+    if (fields === undefined) return undefined;
+    const own = fields.find(([key]) => key === "npmRegistryServer")?.[1];
+    if (own !== undefined && isOtherYarnServer(own)) {
+      otherScopes.push(normalizeScope(scope));
+    }
+  }
+  return {
+    defaultOther: server !== undefined && isOtherYarnServer(server),
+    otherScopes,
+  };
+}
+
+// `.yarnrc.yml` の `npmRegistryServer` の値が、公開のレジストリではないか。文字列でない値は、公開ではないものとして扱う。
+function isOtherYarnServer(value: unknown): boolean {
+  return typeof value !== "string" || !isPublicRegistry(value);
+}
+
+/**
  * 2つの事実を合わせる。どちらかが公開ではないと言うものは、公開ではないとする。
  *
  * @param a 1つめの事実。

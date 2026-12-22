@@ -397,6 +397,47 @@ describe("addedPackages", () => {
     ]);
   });
 
+  test.each([
+    ["npm:^5.0.1", "^5.0.1"],
+    ["npm:5.0.1", "5.0.1"],
+    ["npm:v5.0.1", "v5.0.1"],
+    ["npm:5", "5"],
+    ["npm:5.x", "5.x"],
+    ["npm:~5", "~5"],
+    ["npm:>= 4 <6", ">= 4 <6"],
+    ["npm:4||5", "4||5"],
+    ["npm:4 - 5", "4 - 5"],
+    ["npm:*", "*"],
+    ["NPM:^5", "^5"],
+    ["npm:", "*"],
+  ])("reads %s as a range of the package of the key", (spec, range) => {
+    expect(addedPackages(null, pkg({ a: spec }))).toEqual([
+      { name: "a", target: "a", range },
+    ]);
+  });
+
+  test.each(["real", "7zip-bin", "360.js", "4", "~real"])(
+    "reads the name %s behind npm: with a range as an alias",
+    (target) => {
+      expect(addedPackages(null, pkg({ a: `npm:${target}@^1` }))).toEqual([
+        { name: "a", target, range: "^1" },
+      ]);
+    },
+  );
+
+  test.each(["real", "7zip-bin", "360.js", "~real"])(
+    "reads the name %s behind npm: without a range as an alias",
+    (target) => {
+      expect(addedPackages(null, pkg({ a: `npm:${target}` }))).toEqual([
+        { name: "a", target, range: "*" },
+      ]);
+    },
+  );
+
+  test("does not count a range that only gained the npm protocol", () => {
+    expect(names(pkg({ a: "^4" }), pkg({ a: "npm:^5" }))).toEqual([]);
+  });
+
   test("reads an empty spec as any version", () => {
     expect(addedPackages(null, pkg({ a: " " }))).toEqual([
       { name: "a", target: "a", range: "*" },

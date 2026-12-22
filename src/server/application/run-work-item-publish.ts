@@ -1813,6 +1813,7 @@ async function readAddedDependencies(
       trustedSha: context.configSha,
       registry: deps.packageRegistry,
       parseToml: deps.parseToml,
+      parseYaml: deps.parseYaml,
       logError: deps.logError,
     },
     run.repository,

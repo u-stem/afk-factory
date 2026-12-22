@@ -113,6 +113,7 @@ function setUp(
       },
     },
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
+    parseYaml: (text: string): unknown => Bun.YAML.parse(text),
     logError: (message: string) => {
       logged.push(message);
     },
@@ -781,10 +782,13 @@ describe("checkAddedDependencies", () => {
       expect(configReads).toEqual([
         ".npmrc",
         "bunfig.toml",
+        ".yarnrc.yml",
         "apps/.npmrc",
         "apps/bunfig.toml",
+        "apps/.yarnrc.yml",
         "apps/web/.npmrc",
         "apps/web/bunfig.toml",
+        "apps/web/.yarnrc.yml",
       ]);
     });
 
@@ -830,6 +834,20 @@ describe("checkAddedDependencies", () => {
         kind: "not_sent",
         reason: "other_registry",
       });
+    });
+
+    test("does not send a name that .yarnrc.yml maps to another registry", async () => {
+      const { lookups } = await run(
+        ADDING({ "@acme/x": "^1", foo: "^1" }),
+        undefined,
+        undefined,
+        {
+          ".yarnrc.yml":
+            "npmScopes:\n  acme:\n    npmRegistryServer: https://npm.acme.dev/",
+        },
+      );
+
+      expect(lookups).toEqual([{ name: "foo", range: "^1" }]);
     });
 
     test("looks up nothing when the default registry is another one", async () => {
@@ -893,10 +911,13 @@ describe("checkAddedDependencies", () => {
         expect(trustedReads).toEqual([
           ".npmrc",
           "bunfig.toml",
+          ".yarnrc.yml",
           "apps/.npmrc",
           "apps/bunfig.toml",
+          "apps/.yarnrc.yml",
           "apps/web/.npmrc",
           "apps/web/bunfig.toml",
+          "apps/web/.yarnrc.yml",
         ]);
       });
 

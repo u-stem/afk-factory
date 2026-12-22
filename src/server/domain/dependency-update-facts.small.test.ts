@@ -70,7 +70,7 @@ describe("dependencyFactLines", () => {
     });
 
     expect(lines({ from })).toContain(
-      "[hono] 前の版の exports にあって、後の版にない入口: hono/vercel",
+      "[hono] 前の版の exports で開いていて、後の版で開いていない入口: hono/vercel",
     );
   });
 
@@ -78,7 +78,7 @@ describe("dependencyFactLines", () => {
     const from = manifest({ entries: [{ key: "./vercel", blocked: false }] });
 
     expect(lines({ name: "web", from })).toContain(
-      "[web（hono）] 前の版の exports にあって、後の版にない入口: web/vercel",
+      "[web（hono）] 前の版の exports で開いていて、後の版で開いていない入口: web/vercel",
     );
   });
 
@@ -117,6 +117,32 @@ describe("dependencyFactLines", () => {
         to: manifest({ entries: after }),
       })[2],
     ).toBe(`[hono] ${expected}`);
+  });
+
+  test("does not say that every entry is left when the old version had a pattern", () => {
+    const entries = [{ key: "./*", blocked: false }];
+
+    expect(
+      lines({ from: manifest({ entries }), to: manifest({ entries }) })[2],
+    ).toBe(
+      "[hono] 前の版の exports に * の入口があるので、入口のすべては照らせていない。exports のキーを比べた範囲では、なくなった入口は見つからなかった",
+    );
+  });
+
+  test("names an entry that is newly blocked, and says that the rest is not all compared", () => {
+    const open = { key: "./*", blocked: false };
+
+    expect(
+      lines({
+        from: manifest({ entries: [open] }),
+        to: manifest({
+          entries: [open, { key: "./internal/*", blocked: true }],
+        }),
+      }).slice(2),
+    ).toEqual([
+      "[hono] 前の版の exports で開いていて、後の版で開いていない入口: hono/internal/*（前の版に * の入口があるので、ほかの入口のすべては照らせていない）",
+      "[hono] engines は変わっていない",
+    ]);
   });
 
   test("writes the changes of the engines", () => {
@@ -274,6 +300,19 @@ describe("dependencyFactLines", () => {
     ]);
   });
 
+  test("says that the overrides of the root could not be checked", () => {
+    const result = dependencyFactLines({
+      updates: [fact()],
+      unread: [],
+      rootOverridesUnread: true,
+      uncheckedPeers: [],
+    });
+
+    expect(result.lines[0]).toBe(
+      "リポジトリ直下の package.json を読めなかったので、overrides と resolutions の固定を確かめられなかった",
+    );
+  });
+
   test("drops the facts without a change first", () => {
     const { lines: kept } = dependencyFactLines({
       updates: [
@@ -298,6 +337,39 @@ describe("dependencyFactLines", () => {
     expect(kept.slice(-2)).toEqual([
       "[a（hono）] 調べる数の上限を超えたので確かめていない",
       "[b（hono）] package.json の overrides が、宣言（^5.0.1）と違う版に固定している: 4.13.23",
+    ]);
+  });
+
+  test("keeps the entries that are gone and the overrides over the notes on patterns", () => {
+    const open = { key: "./*", blocked: false };
+    const from = manifest({ entries: [open] });
+    const { lines: kept, omitted } = dependencyFactLines({
+      updates: [
+        ...Array.from({ length: 100 }, () => fact({ from, to: from })),
+        fact({
+          name: "a",
+          from,
+          to: manifest({
+            entries: [open, { key: "./internal/*", blocked: true }],
+          }),
+          overrides: [
+            {
+              section: "overrides",
+              path: "package.json",
+              range: "4.13.23",
+              certain: true,
+            },
+          ],
+        }),
+      ],
+      unread: [],
+      uncheckedPeers: [],
+    });
+
+    expect(omitted).toBeGreaterThan(0);
+    expect(kept.slice(-2)).toEqual([
+      "[a（hono）] package.json の overrides が、宣言（^5.0.1）と違う版に固定している: 4.13.23",
+      "[a（hono）] 前の版の exports で開いていて、後の版で開いていない入口: a/internal/*（前の版に * の入口があるので、ほかの入口のすべては照らせていない）",
     ]);
   });
 

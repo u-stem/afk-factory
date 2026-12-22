@@ -9,6 +9,7 @@ import {
   npmrcFacts,
   type RegistryFacts,
   type RegistryRules,
+  yarnrcFacts,
 } from "@/server/domain/registry-config";
 
 /** 読むレジストリの設定のファイル1つの大きさの上限(バイト数)。超えたファイルは、読めなかったものとして扱う。 */
@@ -21,6 +22,8 @@ type Deps = {
   readonly git: Pick<GitWorkspace, "readTreeFile">;
   /** TOML を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
+  /** YAML を読む。読めなければ投げる。 */
+  readonly parseYaml: (text: string) => unknown;
   readonly logError: (message: string, error: unknown) => void;
 };
 
@@ -34,7 +37,7 @@ function withAncestors(directory: string): readonly string[] {
  * リポジトリの設定が決めている、パッケージを引くレジストリを読む。
  *
  * 足した依存の名前を、公開のレジストリに送ってよいかを決めるために使う(`decideRegistry`)。
- * 読むのは、リポジトリ直下から、足した依存のある `package.json` のフォルダまでの、すべてのフォルダにある `.npmrc` と `bunfig.toml` である。
+ * 読むのは、リポジトリ直下から、足した依存のある `package.json` のフォルダまでの、すべてのフォルダにある `.npmrc`、`bunfig.toml`、`.yarnrc.yml` である。
  * 間のフォルダの設定も、その下の `package.json` の依存に効きうるため、読む。
  * コミットの時点の中身を、複製から直接読む(`readTreeFile`)。作業のフォルダは使わない。
  * 読むのはレジストリの URL だけで、認証の情報は値に残さない。
@@ -45,11 +48,11 @@ function withAncestors(directory: string): readonly string[] {
  * - 大きさが上限(`REGISTRY_CONFIG_MAX_BYTES` バイト)を超える
  * - バイナリである
  * - git が読めなかった
- * - TOML として読めない、または形が分からない
+ * - TOML か YAML として読めない、または形が分からない
  * - フォルダの数が上限(`MAX_REGISTRY_CONFIG_DIRS`)を超える
- * 確かめられないものは、送らないため。git が読めなかったことと、TOML として読めなかったことだけを、ログに残す。
+ * 確かめられないものは、送らないため。git が読めなかったことと、TOML か YAML として読めなかったことだけを、ログに残す。
  *
- * @param deps 複製のファイルを読む git と、TOML を読む関数と、ログに残す関数。
+ * @param deps 複製のファイルを読む git と、TOML と YAML を読む関数と、ログに残す関数。
  * @param repository GitHub の `owner/name`。
  * @param head 読む時点のコミット。
  * @param directories `package.json` のあるフォルダ。リポジトリ直下は `""`。直下は、含めなくても読む。
@@ -65,7 +68,7 @@ export async function readRegistryRules(
   if (unique.length > MAX_REGISTRY_CONFIG_DIRS) return { kind: "unreadable" };
   let facts = NO_REGISTRY_FACTS;
   for (const directory of unique) {
-    for (const name of [".npmrc", "bunfig.toml"]) {
+    for (const name of [".npmrc", "bunfig.toml", ".yarnrc.yml"]) {
       const path = directory === "" ? name : `${directory}/${name}`;
       const read = await readFacts(deps, repository, head, path);
       if (read === undefined) return { kind: "unreadable" };
@@ -101,7 +104,9 @@ async function readFacts(
   if (read.kind !== "text") return undefined;
   if (path.endsWith(".npmrc")) return npmrcFacts(read.text);
   try {
-    return bunfigFacts(deps.parseToml(read.text));
+    return path.endsWith(".yarnrc.yml")
+      ? yarnrcFacts(deps.parseYaml(read.text))
+      : bunfigFacts(deps.parseToml(read.text));
   } catch (error) {
     deps.logError(
       `Failed to parse ${path} in ${repository} for the dependency check:`,

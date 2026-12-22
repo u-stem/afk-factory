@@ -151,6 +151,24 @@ describe("changedDependencies", () => {
   });
 
   test.each([
+    ["npm:^4.13.23", "npm:^5.0.1"],
+    ["^4.13.23", "npm:^5.0.1"],
+    ["npm:^4.13.23", "^5.0.1"],
+  ])("returns the change from %s to %s", (from, to) => {
+    expect(
+      changed({ dependencies: { hono: from } }, { dependencies: { hono: to } }),
+    ).toEqual([
+      {
+        name: "hono",
+        target: "hono",
+        before: "^4.13.23",
+        after: "^5.0.1",
+        remote: false,
+      },
+    ]);
+  });
+
+  test.each([
     ["an added dependency", {}, { dependencies: { a: "1" } }],
     ["a removed dependency", { dependencies: { a: "1" } }, {}],
     [
@@ -261,6 +279,12 @@ describe("overrideConflicts", () => {
     ]);
   });
 
+  test("finds a pin to another version with the npm protocol", () => {
+    expect(conflicts({ resolutions: { hono: "npm:4.13.23" } })).toEqual([
+      { section: "resolutions", range: "4.13.23", certain: true },
+    ]);
+  });
+
   test("finds a pin of a dependency declared outside the registry", () => {
     expect(
       conflicts(
@@ -273,6 +297,10 @@ describe("overrideConflicts", () => {
   test.each([
     ["the same range", { overrides: { hono: "^5.0.1" } }],
     ["a range that meets the declared one", { overrides: { hono: "5.2.0" } }],
+    [
+      "a range with the npm protocol that meets the declared one",
+      { resolutions: { hono: "npm:5.0.1" } },
+    ],
     ["a reference to itself", { overrides: { hono: "$hono" } }],
     ["a reference to nothing", { overrides: { hono: "$gone" } }],
     ["a pin of another package", { overrides: { zod: "3.0.0" } }],

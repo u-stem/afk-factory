@@ -42,6 +42,8 @@ type Deps = {
   readonly ranges: PackageRanges;
   /** `bunfig.toml` を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
+  /** `.yarnrc.yml` を読む。読めなければ投げる。 */
+  readonly parseYaml: (text: string) => unknown;
   readonly logError: (message: string, error: unknown) => void;
 };
 
@@ -118,9 +120,6 @@ export async function checkDependencyUpdates(
   // 上書きを読む `package.json`。ワークスペースでは、直下の上書きだけが効くので、直下も見る。
   const rootFile =
     typeof root === "object" ? [{ path: "package.json", manifest: root }] : [];
-  if (root === "unread" && !unread.includes("package.json")) {
-    unread.push("package.json");
-  }
   const updates = merged.map(({ update, paths: changedIn }) => {
     const own = files.filter(({ path }) => changedIn.includes(path));
     const top = files.filter(({ path }) => path === "package.json");
@@ -130,7 +129,12 @@ export async function checkDependencyUpdates(
       records,
     });
   });
-  return { updates, unread, uncheckedPeers: uncheckedPeersOf(files, records) };
+  return {
+    updates,
+    unread,
+    ...(root === "unread" ? { rootOverridesUnread: true } : {}),
+    uncheckedPeers: uncheckedPeersOf(files, records),
+  };
 }
 
 // 前と後の範囲が、同じ1つの版を名指ししているか。

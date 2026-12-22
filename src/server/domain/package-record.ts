@@ -98,18 +98,72 @@ function isOpen(key: string, entries: readonly PackageEntry[]): boolean {
   return best !== undefined && !best.blocked;
 }
 
+// 2つの `*` のキーの両方に当たる入口の見本。重ならなければ undefined。
+function commonKey(a: string, b: string): string | undefined {
+  const [first, second] = [patternOf(a), patternOf(b)];
+  if (first === undefined || second === undefined) return undefined;
+  const [prefix, shortPrefix] =
+    first.prefix.length >= second.prefix.length
+      ? [first.prefix, second.prefix]
+      : [second.prefix, first.prefix];
+  const [suffix, shortSuffix] =
+    first.suffix.length >= second.suffix.length
+      ? [first.suffix, second.suffix]
+      : [second.suffix, first.suffix];
+  return prefix.startsWith(shortPrefix) && suffix.endsWith(shortSuffix)
+    ? `${prefix}*${suffix}`
+    : undefined;
+}
+
+// 後の版が閉じたキーに当たる入口のうち、前の版で開いていて、後の版で開いていないものがあるか。
+function isNewlyBlocked(
+  key: string,
+  before: readonly PackageEntry[],
+  after: readonly PackageEntry[],
+): boolean {
+  // `*` のキーは、前の版の開いたキーと重なる所(`./features/*.js` と `./features/internal/*` なら `./features/internal/*.js`)で見る。
+  const samples = [
+    key,
+    ...before
+      .filter((entry) => !entry.blocked)
+      .flatMap((entry) => commonKey(key, entry.key) ?? []),
+  ];
+  return samples.some(
+    (sample) => isOpen(sample, before) && !isOpen(sample, after),
+  );
+}
+
 /**
- * 前の版の `exports` にあって、後の版で開いていない入口を返す。
+ * `*` を含む、開いた入口があるか答える。
+ *
+ * そのような版が開いているファイルは、`exports` だけでは決まらないので、入口をすべて並べて照らせない。
+ *
+ * @param entries 版の入口。
+ */
+export function opensPattern(entries: readonly PackageEntry[]): boolean {
+  return entries.some(
+    (entry) => !entry.blocked && patternOf(entry.key) !== undefined,
+  );
+}
+
+/**
+ * 前の版で開いていて、後の版で開いていない入口を返す。
+ *
+ * 前の版のキーのほかに、後の版が新しく閉じたキー(`null`)も返す。前の版が `./*` だけを持つときも、閉じた入口が分かるようにするため。
  *
  * @param before 前の版の入口。
  * @param after 後の版の入口。
- * @returns 入口のキー。`before` の順。
+ * @returns 入口のキー。前の版のキーが先で、`before` の順。続けて、後の版が閉じたキーを、`after` の順。
  */
 export function removedEntries(
   before: readonly PackageEntry[],
   after: readonly PackageEntry[],
 ): readonly string[] {
-  return before
-    .filter((entry) => !entry.blocked && !isOpen(entry.key, after))
-    .map((entry) => entry.key);
+  const gone = before.filter(
+    (entry) => !entry.blocked && !isOpen(entry.key, after),
+  );
+  const closed = after.filter(
+    (entry) => entry.blocked && isNewlyBlocked(entry.key, before, after),
+  );
+  return [...new Set([...gone, ...closed].map((entry) => entry.key))];
 }

@@ -260,8 +260,9 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
     },
     packageRanges: SEMVER_RANGES,
     readOriginRequest: () => null,
-    // 足した依存の確かめは、`bunfig.toml` を持たない世界では読まない。
+    // 足した依存の確かめは、`bunfig.toml` と `.yarnrc.yml` を持たない世界では読まない。
     parseToml: (): unknown => ({}),
+    parseYaml: (): unknown => ({}),
     checkPushTarget: async () => ({ kind: "clear" as const }),
     extensions: {
       write: async (runDir, merged) => ({
