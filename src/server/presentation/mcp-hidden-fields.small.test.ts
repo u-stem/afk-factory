@@ -351,6 +351,8 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       splitParent:
         "A hint for the screen to leave out the retry of an item that was split into children; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
+      splitChild:
+        "A hint for the edit dialog of the screen: the factory never chooses the pattern of a child that was split from a design. The caller reads parentNumber.",
       parent:
         "The link to the parent of a child; the MCP entry returns its number only (parentNumber), and the caller reads the parent with get_work_item.",
       children:

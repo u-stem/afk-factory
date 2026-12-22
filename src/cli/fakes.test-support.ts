@@ -283,6 +283,7 @@ export function detail(
     commentIntakeResumesAt: null,
     confirmRunId: null,
     splitParent: false,
+    splitChild: false,
     split: null,
     parent: null,
     children: [],

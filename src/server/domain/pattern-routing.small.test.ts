@@ -54,16 +54,25 @@ describe("needsPatternJudgement", () => {
     expect(needsPatternJudgement(candidate())).toBe(true);
   });
 
-  test.each<WorkItemSource>([
-    "ui",
-    "mcp",
-    "cli",
-    "github_pull_request",
-    "improvement",
-    "audit",
-  ])("is false for an item from %s", (source) => {
-    expect(needsPatternJudgement(candidate({ source }))).toBe(false);
+  test.each<WorkItemSource>(["ui", "mcp", "cli"])(
+    "is true for a waiting item from %s that nobody judged",
+    (source) => {
+      expect(needsPatternJudgement(candidate({ source }))).toBe(true);
+    },
+  );
+
+  test("is false for a child that was split from a design", () => {
+    expect(
+      needsPatternJudgement(candidate({ source: "ui", splitChild: true })),
+    ).toBe(false);
   });
+
+  test.each<WorkItemSource>(["github_pull_request", "improvement", "audit"])(
+    "is false for an item from %s",
+    (source) => {
+      expect(needsPatternJudgement(candidate({ source }))).toBe(false);
+    },
+  );
 
   test.each<WorkItemKind>(["setup", "investigation", "review"])(
     "is false for the %s kind, which is not the implementation flow",
@@ -177,7 +186,7 @@ describe("patternJudgementPending", () => {
   });
 
   test("is false for an item the factory does not route", () => {
-    expect(patternJudgementPending(pending({ source: "ui" }))).toBe(false);
+    expect(patternJudgementPending(pending({ source: "audit" }))).toBe(false);
   });
 });
 
@@ -260,6 +269,7 @@ describe("routeOf", () => {
 
 describe("judgedKindOf", () => {
   const untouched = {
+    source: "github_issue",
     kind: "feature",
     createdAt: UPDATED_AT,
     updatedAt: UPDATED_AT,
@@ -278,6 +288,13 @@ describe("judgedKindOf", () => {
 
     expect(judgedKindOf({ ...untouched, updatedAt }, true)).toBe("feature");
   });
+
+  test.each<WorkItemSource>(["ui", "mcp", "cli"])(
+    "keeps the kind of an item from %s, because the person may have chosen it",
+    (source) => {
+      expect(judgedKindOf({ ...untouched, source }, true)).toBe("feature");
+    },
+  );
 
   test("keeps a kind other than the default", () => {
     expect(judgedKindOf({ ...untouched, kind: "chore" }, true)).toBe("chore");
@@ -420,7 +437,7 @@ describe("patternMarkAfterUpdate", () => {
     expect(
       patternMarkAfterUpdate(
         withNext(
-          { title: "Other", patternJudgedAt: null, source: "ui" },
+          { title: "Other", patternJudgedAt: null, source: "improvement" },
           { entry: "mcp" },
         ),
       ),
@@ -436,6 +453,44 @@ describe("patternMarkAfterUpdate", () => {
         ),
       ),
     ).toBeNull();
+  });
+
+  test.each<WorkItemStatus>(["todo", "on_hold", "failed", "canceled"])(
+    "moves the mark of an MCP item that was judged while it is %s, so that it is not judged again",
+    (status) => {
+      expect(
+        patternMarkAfterUpdate(
+          withNext({ title: "Other", source: "mcp", status }, { entry: "mcp" }),
+        ),
+      ).toEqual(AFTER);
+    },
+  );
+
+  test("leaves the first judgement of an MCP item that was not judged yet", () => {
+    const base = input();
+
+    expect(
+      patternMarkAfterUpdate(
+        input({
+          entry: "mcp",
+          current: { ...base.current, patternJudgedAt: null },
+          next: {
+            ...base.next,
+            source: "mcp",
+            title: "Other",
+            patternJudgedAt: null,
+          },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not move the mark of an Issue item on hold", () => {
+    expect(
+      patternMarkAfterUpdate(
+        withNext({ title: "Other", status: "on_hold" }, { entry: "mcp" }),
+      ),
+    ).toEqual(BEFORE);
   });
 
   test("does not mark a human update of the text", () => {

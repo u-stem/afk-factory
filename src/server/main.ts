@@ -1039,7 +1039,7 @@ function startSoon() {
   if (!stopped) watchStart.request();
 }
 // 判断を待つ項目のパターンを、次の間隔を待たずに選ぶ。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
-// Issue から項目を足したときと、やり直して待機中に戻したときに呼ぶ。
+// パターンを選ばずに項目を足したときと、やり直して待機中に戻したときに呼ぶ。
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
@@ -1312,7 +1312,7 @@ const productExtensionChecks = createProductExtensionChecks({
   clock: systemClock,
   onError: logRunnerError,
 });
-// 着手の前の、パターンの判断。Issue から足した項目を、項目の文から選んだパターンで着手させる。
+// 着手の前の、パターンの判断。誰もパターンを選んでいない項目を、項目の文から選んだパターンで着手させる。
 // 見張り(`routePatternsWatcher`)が流す。git には触れないので、着手の確かめの錠(`gitTurn`)は取らない。
 // 登録の前の確かめとは、別の印で流す。互いを断らない。
 const routeWorkItemPatterns = createRouteWorkItemPatterns({
@@ -1579,6 +1579,8 @@ const addWorkItem = createAddWorkItem({
   links: auditProposalLinks,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
+  // パターンを選ばずに足した項目を、次の間隔を待たずに判断する。
+  onJudgementWaiting: routePatternsSoon,
 });
 // 登録の前の確かめ。画面の API と MCP の入口が、同じものを使う。登録の前の確かめどうしは、サーバーで1つずつ流れる。
 const checkWorkItemReadiness = createCheckWorkItemReadiness({
@@ -1640,7 +1642,7 @@ const retryWorkItem = createRetryWorkItem({
   control,
   dirs,
   clock: systemClock,
-  // やり直して待機中に戻った Issue の項目は、判断をやり直す。次の間隔を待たずに流す。
+  // やり直して待機中に戻った項目は、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
 // 画面の API と、拡張リポジトリを新しく作る操作が、同じ結ぶ道を使う。
@@ -1871,7 +1873,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     inputRequests: inputRequestRepository,
     clock: systemClock,
-    // 人が Issue の項目の文を直したら、次の間隔を待たずに、パターンを判断し直す。
+    // 人が、ファクトリーがパターンを選ぶ項目の文を直したら、次の間隔を待たずに、パターンを判断し直す。
     onJudgementWaiting: routePatternsSoon,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
@@ -2032,6 +2034,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+    onJudgementWaiting: routePatternsSoon,
   }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({

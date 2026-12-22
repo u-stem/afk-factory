@@ -10,6 +10,7 @@ import {
   createSeededForm,
   findingSeedDescription,
   isBlankForm,
+  patternToSend,
   reconcileKind,
   seededDescription,
   settleProductOnOpen,
@@ -30,11 +31,48 @@ describe("createEmptyForm", () => {
       description: descriptionTemplate("feature"),
       causedBy: null,
       pattern: null,
+      factoryChooses: true,
       startAfter: "",
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+});
+
+describe("patternToSend", () => {
+  test("sends no pattern for a form whose flow was not touched", () => {
+    expect(patternToSend(createEmptyForm())).toEqual({});
+  });
+
+  test("sends no pattern while the factory chooses, although one is kept in the form", () => {
+    expect(patternToSend(formWith({ pattern: "design_first" }))).toEqual({});
+  });
+
+  test("sends the default as null once the choice of the factory is off", () => {
+    expect(patternToSend(formWith({ factoryChooses: false }))).toEqual({
+      pattern: null,
+    });
+  });
+
+  test("sends the chosen pattern once the choice of the factory is off", () => {
+    expect(
+      patternToSend(
+        formWith({ factoryChooses: false, pattern: "design_first" }),
+      ),
+    ).toEqual({ pattern: "design_first" });
+  });
+
+  test("sends null for a kind that cannot choose a pattern", () => {
+    expect(
+      patternToSend(
+        formWith({
+          kind: "investigation",
+          factoryChooses: false,
+          pattern: "design_first",
+        }),
+      ),
+    ).toEqual({ pattern: null });
   });
 });
 

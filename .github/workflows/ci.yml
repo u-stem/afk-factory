@@ -26,7 +26,15 @@ jobs:
       # mise.toml で固定したバージョンの Bun、gh、Betterleaks を入れる。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-      - run: bun install --frozen-lockfile
+      # npm のレジストリが一時的に 403 を返して、job が落ちたことがある。そのため、2回まで試し直す。
+      # `--frozen-lockfile` なので、試し直しても、入る版は変わらない。
+      - name: Install dependencies
+        run: |
+          for wait in 10 30; do
+            bun install --frozen-lockfile && exit 0
+            sleep "$wait"
+          done
+          bun install --frozen-lockfile
 
       # 依存の既知の脆弱性を調べる。除外は使わない。
       - run: bun audit
@@ -99,10 +107,20 @@ jobs:
       # betterleaks は使う。パイプラインのテスト(e2e/pipeline/)は着手するので、サーバーが探す(src/server/main.ts)。
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
-      - run: bun install --frozen-lockfile
+      # 試し直す理由は、上の check にある。
+      - name: Install dependencies
+        run: |
+          for wait in 10 30; do
+            bun install --frozen-lockfile && exit 0
+            sleep "$wait"
+          done
+          bun install --frozen-lockfile
 
-      # ブラウザと、その共有ライブラリを入れる。版は、固定した @playwright/test が決める。
-      - run: bunx --bun playwright install --with-deps chromium
+      # ブラウザを入れる。版は、固定した @playwright/test が決める。
+      # `--with-deps` は付けない。毎回の `apt-get update` と取得が、ミラーの遅いときに3分以上かかるため。
+      # 共有ライブラリは、ランナーのイメージに入っている。足りなくなれば、ブラウザが起動せずに失敗する。
+      # `--with-deps` が入れていたフォントのうち、画面の日本語に要るものは、下で入れる。
+      - run: bunx --bun playwright install chromium
 
       # 日本語の字を、実際の CJK のフォントで並べるため入れる。
       # 字の幅が実際と違うと、折り返しと横のはみ出しの確かめ(narrow-dark)が、意味を失う。

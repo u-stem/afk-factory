@@ -64,7 +64,10 @@
   - 索引を置く
     - 外部キーの子の列で、原因の項目を完全に消すときの確かめと、原因の項目から不具合の項目を引く読み出しが、表を総なめにしないため
 - `pattern_chosen_by`、`pattern_reason`、`pattern_judged_at` は、NULL を許す
-  - 既存の行は NULL のままにして、埋め戻さない
+  - `pattern_chosen_by` と `pattern_reason` は、既存の行を埋め戻さない
+  - `pattern_judged_at` は、画面、CLI、MCP の入口の既存の行だけ、埋め戻した
+    - マイグレーションは `0139_mark_items_added_before_routing` である
+    - 理由は、[pipeline.md](../factory/pipeline.md) の「着手の前のパターンの判断」にある
   - NULL は、誰も選んでいないという正式な状態である
   - `pattern_chosen_by` の値は、domain が決める
     - 値の一覧は、`src/server/domain/flow-pattern.ts` の `PATTERN_CHOOSERS` にある

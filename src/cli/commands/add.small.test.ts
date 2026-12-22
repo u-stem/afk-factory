@@ -125,6 +125,23 @@ describe("afkctl add", () => {
     expect(result.code).toBe(2);
   });
 
+  test("says that the factory chooses the documents of an item that waits for its judgement", async () => {
+    const result = await cli(
+      ["add", "ログインを直す"],
+      routes(undefined, { patternJudgementPending: true }),
+    );
+
+    expect(result.stdout).toContain(
+      "実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit 27 --pattern <パターン>）\n",
+    );
+  });
+
+  test("says nothing about the factory's choice for an item that does not wait for it", async () => {
+    const result = await cli(["add", "ログインを直す"], routes());
+
+    expect(result.stdout).not.toContain("ファクトリーが選びます");
+  });
+
   test("sends no pattern when none is given", async () => {
     const result = await cli(["add", "t"], routes());
 

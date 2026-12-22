@@ -29,6 +29,7 @@ import {
   isBlankForm,
   seededDescription,
 } from "@/client/features/work-items/lib/add-form";
+import { factoryChoicePending } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 import {
@@ -284,6 +285,15 @@ function AddDialog({
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
         onPatternChange={form.setPattern}
+        factoryChoice={
+          form.showsFactoryChoice
+            ? {
+                checked: values.factoryChooses,
+                onChange: form.setFactoryChooses,
+                pending: factoryChoicePending(values.factoryChooses, null),
+              }
+            : undefined
+        }
         onCausedByChange={form.setCausedBy}
         onDescriptionChange={form.setDescription}
         onStartAfterChange={form.setStartAfter}

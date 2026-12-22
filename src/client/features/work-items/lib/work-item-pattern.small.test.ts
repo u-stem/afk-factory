@@ -70,17 +70,19 @@ describe("routesPattern", () => {
   });
 
   const CASES = WORK_ITEM_SOURCES.flatMap((source) =>
-    WORK_ITEM_KINDS.map((kind): [WorkItemSource, WorkItemKind] => [
-      source,
-      kind,
-    ]),
+    WORK_ITEM_KINDS.flatMap(
+      (kind): [WorkItemSource, WorkItemKind, boolean][] => [
+        [source, kind, false],
+        [source, kind, true],
+      ],
+    ),
   );
 
   test.each(CASES)(
-    "answers like the server for the source %s and the kind %s",
-    (source, kind) => {
-      expect(routesPattern({ source, kind })).toBe(
-        serverRoutesPattern({ source, kind }),
+    "answers like the server for the source %s and the kind %s (split child: %p)",
+    (source, kind, splitChild) => {
+      expect(routesPattern({ source, kind, splitChild })).toBe(
+        serverRoutesPattern({ source, kind, splitChild }),
       );
     },
   );
@@ -89,6 +91,7 @@ describe("routesPattern", () => {
 describe("showsFactoryChoice", () => {
   const ISSUE = {
     source: "github_issue",
+    splitChild: false,
     kind: "feature",
     status: "todo",
     canceledMidRun: false,
@@ -98,8 +101,17 @@ describe("showsFactoryChoice", () => {
     expect(showsFactoryChoice(ISSUE)).toBe(true);
   });
 
-  test("hides the choice for an item from the screen", () => {
-    expect(showsFactoryChoice({ ...ISSUE, source: "ui" })).toBe(false);
+  test.each<WorkItemSource>(["ui", "mcp", "cli"])(
+    "shows the choice for a waiting item from %s",
+    (source) => {
+      expect(showsFactoryChoice({ ...ISSUE, source })).toBe(true);
+    },
+  );
+
+  test("hides the choice for a child that was split from a design", () => {
+    expect(
+      showsFactoryChoice({ ...ISSUE, source: "ui", splitChild: true }),
+    ).toBe(false);
   });
 
   test("hides the choice for a kind that cannot choose a pattern", () => {
@@ -124,6 +136,7 @@ describe("showsFactoryChoice", () => {
 describe("factoryChoosesPattern", () => {
   const ISSUE = {
     source: "github_issue",
+    splitChild: false,
     kind: "feature",
     status: "todo",
     canceledMidRun: false,
@@ -162,7 +175,7 @@ describe("factoryChoosesPattern", () => {
   });
 
   test("is false for an item that the choice is not shown for", () => {
-    expect(factoryChoosesPattern({ ...ISSUE, source: "ui" })).toBe(false);
+    expect(factoryChoosesPattern({ ...ISSUE, splitChild: true })).toBe(false);
   });
 });
 

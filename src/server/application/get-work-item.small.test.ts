@@ -455,7 +455,7 @@ describe("createGetWorkItem", () => {
       configIssues: null,
       extensionIssues: null,
       canceledMidRun: false,
-      patternJudgementPending: false,
+      patternJudgementPending: true,
       inputRequest: null,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
