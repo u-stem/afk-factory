@@ -16,6 +16,7 @@ import { openScreen } from "./screen";
 const test = pipelineTest({ showcase: false });
 
 const TITLE = "セールの案内を出す";
+const RENAMED = "セールの案内を早めに出す";
 const FIELD = "開始日時";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -123,6 +124,38 @@ test("a start time is set, changed and removed with the keyboard", async ({
 
     await expect(time).toBeVisible();
     expect((await onlyItem(factory.url)).startAfter).toBe(second.toISOString());
+  });
+
+  await test.step("a partly erased time is not kept as a removal when the dialog closes", async () => {
+    await edit.press("Enter");
+    const saved = await input.inputValue();
+    await input.press("Backspace");
+    await expect(input).toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await edit.press("Enter");
+    await expect(input).toHaveValue(saved);
+    await dialog.getByRole("textbox", { name: "タイトル" }).fill(RENAMED);
+    await page.keyboard.press("Control+Enter");
+    await expect(dialog).toBeHidden();
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(RENAMED);
+    expect((await onlyItem(factory.url)).startAfter).toBe(second.toISOString());
+  });
+
+  await test.step("a removal is kept in the draft", async () => {
+    await edit.press("Enter");
+    await dialog.getByRole("button", { name: "開始日時を消す" }).press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await edit.press("Enter");
+    await expect(
+      dialog.getByRole("button", { name: "開始日時を付ける" }),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "破棄" }).press("Enter");
+    await expect(dialog).toBeHidden();
   });
 
   await test.step("remove it", async () => {

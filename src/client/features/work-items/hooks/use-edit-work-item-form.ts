@@ -180,9 +180,13 @@ export function useEditWorkItemForm(
     // 破棄と保存の成功の後は、下書きを消してある。残っている古い入力を書き戻さない。
     if (discarding.current) return;
     // 画面に出している入力を書く。選んだプロダクトが消えていたら、消えた ID を下書きに残さない。
+    // 途中まで打った開始日時は、値が空になる。そのまま書くと、開き直した後の保存で、開始日時を消してしまうので、保存した値で書く。
+    const draft = isStartAfterIncomplete()
+      ? { ...shown, startAfter: baseline.startAfter }
+      : shown;
     writeFailed.current = !writeEditDraft(
       item.id,
-      serializeEditDraft(shown, baseline),
+      serializeEditDraft(draft, baseline),
     );
     // 入力が変わったときと、プロダクトの一覧が読み直されたときだけ書く。比べる相手は、入力と同じ描画で取り直す。
     // 一覧でも書き直すのは、開いたまま選んだプロダクトが消えたときに、入力に手を付けなくても下書きから外すため。
