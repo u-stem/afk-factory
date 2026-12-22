@@ -213,7 +213,12 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭は、ファクトリーの記録から取る。
   const changedFiles =
     rereview.trigger === "fix" && rereview.previous !== null
-      ? await readChangedFiles(flow, rereview.previous.headSha, pinned.headSha)
+      ? await readChangedFiles(
+          flow,
+          rereview.previous.headSha,
+          pinned.headSha,
+          changes,
+        )
       : null;
   stop.check();
   deps.reviews.record({

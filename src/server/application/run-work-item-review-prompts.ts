@@ -634,7 +634,7 @@ export function reviewExecutePrompt(
   const head =
     previousHeadSha === null
       ? prompt
-      : `${prompt} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${previousHeadSha})と、今の先頭の差です。作業のフォルダで \`git diff ${previousHeadSha}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`;
+      : `${prompt} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${previousHeadSha})と、今の先頭の差です。${MERGED_CHANGES_NOTE}作業のフォルダで \`git diff ${previousHeadSha}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`;
   return [
     head,
     ...(ciRan ? ciLines(ci, nextNonce) : []),
@@ -1157,11 +1157,17 @@ function changedFilesText(files: readonly string[]): string {
   return (omitted > 0 ? [...shown, `…ほか${omitted}件`] : shown).join("\n");
 }
 
+// 前のレビューの先頭と今の先頭の差を伝えるときに、いつも添える文。読む段階とコードを動かす段階の頼みが、同じ文を使う。
+// 理由: 修正と一緒か、修正の後に、衝突の解消のマージが挟まると、PR と関係のない既定のブランチの変更まで、修正が変えた所として指摘し、自動の修正に渡しうるため。
+// 消してよい条件: 差から、既定のブランチから入った変更を除いて渡せるようになったとき。
+const MERGED_CHANGES_NOTE =
+  "衝突の解消で既定のブランチから入った変更は指摘しないでください。";
+
 // 修正の後の再レビューの役目と、見る範囲、新しい点の書き方を伝える行。前のレビューの先頭のコミットは、ファクトリーの記録から取る。
 // 修正が変えた所は、前のレビューの先頭のコミットと今の先頭の差である。この段階の道具は、Read、Grep、Glob だけなので、git は動かせない。
 // 差を見る手がかりは、変わったファイルの一覧(`hasList`)か、PR の差分である。コードを動かす段階には、別の頼み(`reviewExecutePrompt`)で、git を使えると伝える。
 function fixScopeLines(previousHeadSha: string, hasList: boolean): string[] {
-  const place = `- 修正が変えた所は、前のレビューがレビューした先頭のコミット(${previousHeadSha})と、今の先頭の差です。この段階では、git を動かせません。`;
+  const place = `- 修正が変えた所は、前のレビューがレビューした先頭のコミット(${previousHeadSha})と、今の先頭の差です。${MERGED_CHANGES_NOTE}この段階では、git を動かせません。`;
   return [
     "- この再レビューの役目は、前の指摘が直ったかを確かめることです。主に見るのは、前の指摘と、修正が変えた所です。",
     "- 修正が変えた所の新しい欠陥は、印を問わず、指摘として書いてください。修正が変えていない所の新しい点は、印が `must` に当たるものだけを書いてください。`imo`、`nits`、`q` に当たる点は、書かないでください。",
@@ -1234,7 +1240,7 @@ export function rereviewPrompt(
           {
             label: "changed-files",
             text: changedFilesText(changedFiles),
-            note: `前のレビューの先頭のコミットから、今の先頭までに変わったファイルの一覧です(${changedFiles.length}件)。`,
+            note: `前のレビューの先頭のコミットから、今の先頭までに変わった、PR のファイルの一覧です(${changedFiles.length}件)。`,
           },
         ]),
     ...shown.map((reply) => ({

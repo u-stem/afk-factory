@@ -4586,6 +4586,34 @@ describe("the preparation of a re-review", () => {
       );
     });
 
+    test("leaves out of the list the files that only came from the default branch", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+        snapshots: [{ ok: true, value: { ...OWN, baseRefName: "trunk" } }],
+        changedSincePrevious: ["src/cache.ts", "src/unrelated.ts"],
+        range: {
+          mergeBase: MERGE_BASE,
+          diff: [
+            {
+              status: "M",
+              path: "src/cache.ts",
+              oldMode: "100644",
+              newMode: "100644",
+              oldOid: null,
+              newOid: null,
+              added: 1,
+              deleted: 1,
+            },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("(1件)。\n\n<changed-files-");
+    });
+
     test("asks for the changed files without the list when the previous commit is gone", async () => {
       const world = setUp({
         location: AFTER_LABEL,
