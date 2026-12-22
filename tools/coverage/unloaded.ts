@@ -11,6 +11,9 @@ export const UNLOADED_LIST = "tools/coverage/unloaded-files.txt";
 
 const DOCUMENT = "docs/development/testing.md";
 
+// 画面の部品は、一覧でなく、規則で外す。理由は、上の文書にある。
+const SCREEN_COMPONENT = /^src\/client\/.+\.tsx$/;
+
 // 型を消すと何も残らないファイルは、テストが読み込む中身がない。
 function isTypesOnly(path: string, code: string): boolean {
   const loader = path.endsWith("x") ? "tsx" : "ts";
@@ -32,7 +35,7 @@ export function parseList(text: string): string[] {
 /**
  * テストが読み込まなかったファイルを返す。
  *
- * 測らないファイル(テスト、テストの補助、`components/ui/`)と、型だけのファイルは数えない。
+ * 測らないファイル(テスト、テストの補助、`components/ui/`)と、画面の部品(`src/client/` の `.tsx`)と、型だけのファイルは数えない。
  *
  * @param root リポジトリの絶対パス。
  * @param loaded テストが読み込んだファイルの絶対パス。
@@ -47,7 +50,11 @@ export async function findUnloadedFiles(
   );
   const unloaded = scanned.filter((path) => {
     const absolute = join(root, path);
-    return shouldInstrument(absolute, root) && !loaded.has(absolute);
+    return (
+      shouldInstrument(absolute, root) &&
+      !SCREEN_COMPONENT.test(path) &&
+      !loaded.has(absolute)
+    );
   });
   const typesOnly = await Promise.all(
     unloaded.map(async (path) =>
@@ -83,7 +90,7 @@ export function compareWithList(
     ...(stale.length === 0
       ? []
       : [
-          `These lines of ${UNLOADED_LIST} are out of date (a test loads the file now, or it is gone or holds only types). Remove them:\n${lines(stale)}`,
+          `These lines of ${UNLOADED_LIST} are out of date (a test loads the file now, it is gone, or a rule leaves it out). Remove them:\n${lines(stale)}`,
         ]),
   ];
 }

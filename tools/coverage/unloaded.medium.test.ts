@@ -44,12 +44,21 @@ describe("findUnloadedFiles", () => {
     ["a test", "src/a.small.test.ts"],
     ["a test support file", "src/a.test-support.ts"],
     ["a generated component", "src/client/components/ui/button.tsx"],
+    ["a screen component", "src/client/features/a/components/list.tsx"],
     ["not a script", "src/styles.css"],
     ["outside src", "tools/a.ts"],
   ])("leaves out %s", async (_case, path) => {
     add(path);
 
     expect(await findUnloadedFiles(root, new Set())).toEqual([]);
+  });
+
+  test("lists a file of the screen that is not a component", async () => {
+    add("src/client/features/a/lib/rows.ts");
+
+    expect(await findUnloadedFiles(root, new Set())).toEqual([
+      "src/client/features/a/lib/rows.ts",
+    ]);
   });
 
   test.each([
