@@ -37,7 +37,10 @@ import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
-import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import {
+  createSqliteWorkItemRepository,
+  recordStatusChange,
+} from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -2704,6 +2707,17 @@ describe("the transition table at a status write", () => {
     expect(() =>
       repository.finish("item-a", "reported", "canceled", change()),
     ).toThrow("reported to canceled");
+  });
+
+  // ほかの保存先は、`setStatus` と `finish` を通らずに、直に呼ぶ。
+  test("throws when recordStatusChange is given a pair the table lacks", () => {
+    createSqliteWorkItemRepository(db).add(newItem("item-a"));
+
+    expect(() =>
+      db.transaction((tx) => {
+        recordStatusChange(tx, "item-a", "todo", "in_review", change());
+      }),
+    ).toThrow("todo to in_review");
   });
 
   test("writes a history row for paused to paused without changing the status", () => {

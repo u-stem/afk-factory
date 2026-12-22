@@ -1244,7 +1244,10 @@ describe("a change during the judgement", () => {
 
 describe("an update through MCP during the judgement", () => {
   // 本物の更新のユースケースで、つないだモデルの更新を起こす。
-  function editThroughMcp(repository: WorkItemRepository) {
+  function editThroughMcp(
+    repository: WorkItemRepository,
+    changes: { readonly title?: string; readonly description?: string },
+  ) {
     const update = createUpdateWorkItem({
       repository,
       products: { findById: () => undefined },
@@ -1256,19 +1259,20 @@ describe("an update through MCP during the judgement", () => {
       inputRequests: { findOpen: () => undefined },
       clock: { now: () => T1 },
     });
-    expect(update("item-a", { description: "Rewritten" }, "mcp")).toEqual({
-      ok: true,
-    });
+    expect(update("item-a", changes, "mcp")).toEqual({ ok: true });
   }
 
   function judgedWhileEdited(
     source: WorkItemSource,
     outcomes: readonly AgentOutcome[],
+    changes: Parameters<typeof editThroughMcp>[1] = {
+      description: "Rewritten",
+    },
   ) {
     const made = world({
       outcomes,
       during: async (_request, index) => {
-        if (index === 0) editThroughMcp(made.repository);
+        if (index === 0) editThroughMcp(made.repository, changes);
       },
     });
     addItem(made.repository, "item-a", { source });
@@ -1323,6 +1327,18 @@ describe("an update through MCP during the judgement", () => {
     const { repository, round } = judgedWhileEdited("github_issue", [
       completed(LARGE),
     ]);
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+
+  test("drops the verdict of an Issue item when only the title changed", async () => {
+    const { repository, round } = judgedWhileEdited(
+      "github_issue",
+      [completed(LARGE)],
+      { title: "Rewritten" },
+    );
 
     await round();
 

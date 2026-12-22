@@ -967,6 +967,13 @@ describe("findSkipped", () => {
     expect(store.findSkipped("review")?.currentReview).toBe(false);
   });
 
+  test("says the review is not the current one when a newer run exists", () => {
+    skipRereview();
+    addReview(2, "done");
+
+    expect(store.findSkipped("review")?.currentReview).toBe(false);
+  });
+
   test.each(["pr_merged", "pr_closed"])(
     "says the pull request ended after the factory took that in (%s)",
     (reason) => {

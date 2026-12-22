@@ -1160,6 +1160,23 @@ describe("createUpdateWorkItem and the mark of the pattern judgement", () => {
     ).toEqual(NOW);
   });
 
+  test("moves the mark when the MCP entry rewrites an item that is not from an Issue", () => {
+    expect(
+      written({ ...MARKED, source: "ui" }, { title: "Other" }, "mcp")
+        ?.patternJudgedAt,
+    ).toEqual(NOW);
+  });
+
+  test("keeps the old mark when the MCP entry rewrites a child split from a design", () => {
+    expect(
+      written(
+        { ...MARKED, source: "ui", splitChild: true },
+        { title: "Other" },
+        "mcp",
+      )?.patternJudgedAt,
+    ).toEqual(CREATED_AT);
+  });
+
   test("does not mark the text that a human wrote", () => {
     expect(
       written(UNMARKED, { title: "Other" }, "human")?.patternJudgedAt,

@@ -112,6 +112,18 @@ describe("removedEntries", () => {
       ["./a/*.js", "!./a/*"],
       [],
     ],
+    [
+      "only the pattern that is gone when a blocked pattern shares its suffix but not its prefix",
+      ["./a/b/*"],
+      ["!./a/b.js", "./a/*.css", "!./b/*"],
+      ["./a/b/*"],
+    ],
+    [
+      "only the pattern that is gone when a blocked pattern shares its prefix but not its suffix",
+      ["./a/*.json"],
+      ["!./a/b*.js"],
+      ["./a/*.json"],
+    ],
   ])("returns %s", (_case, before, after, expected) => {
     expect(removed(before, after)).toEqual(expected);
   });
@@ -125,5 +137,14 @@ describe("opensPattern", () => {
     ["a blocked pattern", "./a/*", true, false],
   ])("answers for %s", (_case, key, blocked, expected) => {
     expect(opensPattern([{ key, blocked }])).toBe(expected);
+  });
+
+  test("answers true when only one of the entries is a pattern", () => {
+    expect(
+      opensPattern([
+        { key: ".", blocked: false },
+        { key: "./*", blocked: false },
+      ]),
+    ).toBe(true);
   });
 });
