@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { Hono } from "hono";
 
 import { accessKeyGuard } from "@/server/presentation/access-key-guard";
@@ -66,7 +68,7 @@ async function connectError(): Promise<string> {
 describe("an MCP client that tries OAuth after the 401", () => {
   test("ends with the reason and the next step", async () => {
     expect(await connectError()).toBe(
-      "afk-factory does not use OAuth. Register this server again with the header `Authorization: Bearer <access key>`; the MCP page of the settings screen shows the exact form.",
+      'Dynamic Client Registration rejected (HTTP 400): {"error":"invalid_request","error_description":"afk-factory does not use OAuth. Register this server again with the header `Authorization: Bearer <access key>`; the MCP page of the settings screen shows the exact form."}',
     );
   });
 
