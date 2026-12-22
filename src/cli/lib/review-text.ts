@@ -173,6 +173,7 @@ export const DETAIL_TEXT: Readonly<
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
   confirmRunId: { kind: "shown", why: FACTORY },
   splitParent: { kind: "shown", why: FACTORY },
+  splitChild: { kind: "shown", why: FACTORY },
   childrenProgress: { kind: "shown", why: FACTORY },
   // 子の題は、エージェントが分ける案に書いた文だが、足した後は作業項目の題である。作業項目の題は、MCP の入口も一覧で返す。
   parent: {

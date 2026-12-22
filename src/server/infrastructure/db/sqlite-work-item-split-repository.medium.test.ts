@@ -121,6 +121,32 @@ function finishChild(id: string, to: "done" | "canceled") {
   });
 }
 
+describe("the pattern judgement of a split child", () => {
+  // 人が子の文を直すと、ファクトリーの選びが消え、子は、誰も選んでいない画面の項目と同じ形になる。
+  test("never awaits the judgement, although nobody chose its pattern", () => {
+    approve();
+
+    expect(
+      items
+        .listStartCandidates()
+        .filter((item) => item.id.startsWith("child-"))
+        .map((item) => item.awaitsPatternJudgement),
+    ).toEqual([false, false]);
+  });
+
+  test("reads the child as split from a design", () => {
+    approve();
+
+    expect(items.findById("child-1")?.splitChild).toBe(true);
+  });
+
+  test("does not read the parent as a child", () => {
+    approve();
+
+    expect(items.findById("parent")?.splitChild).toBe(false);
+  });
+});
+
 describe("approveSplit", () => {
   test("writes the approval of the requirements in the same go", () => {
     db.run(

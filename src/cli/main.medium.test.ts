@@ -135,7 +135,7 @@ describe("afkctl against a real server", () => {
     expect([added.code, added.stdout]).toEqual([
       0,
       expect.stringMatching(
-        /^#\d+ 「ログインを直す」を追加しました（不具合、待機中）。\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
+        /^#\d+ 「ログインを直す」を追加しました（不具合、待機中）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
       ),
     ]);
   });
@@ -175,7 +175,9 @@ describe("afkctl against a real server", () => {
   test("says that the item was held", async () => {
     const added = await run(["add", "保留と伝える項目", "--hold"]);
 
-    expect(added.stdout).toMatch(/（機能、保留）。\n画面: http\S+\n$/);
+    expect(added.stdout).toMatch(
+      /（機能、保留）。\n実装の前に: .+\n画面: http\S+\n$/,
+    );
   });
 
   test("releases an item", async () => {

@@ -2122,3 +2122,80 @@ describe("0137_fill_reviewed_models", () => {
     expect(reviewed()).toEqual([]);
   });
 });
+
+describe("0139_mark_items_added_before_routing", () => {
+  const FILE = "0139_mark_items_added_before_routing.sql";
+
+  function insertItem(columns: {
+    readonly source: string;
+    readonly status?: string;
+    readonly pattern?: string;
+    readonly chosenBy?: string;
+    readonly judgedAt?: number;
+  }) {
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, number, source, pattern, pattern_chosen_by, pattern_judged_at, created_at, updated_at)
+       VALUES ('item', 't', 'feature', '', 0, ?, 1, ?, ?, ?, ?, 1000, 2000)`,
+      [
+        columns.status ?? "todo",
+        columns.source,
+        columns.pattern ?? null,
+        columns.chosenBy ?? null,
+        columns.judgedAt ?? null,
+      ],
+    );
+  }
+
+  function times() {
+    return db
+      .query("SELECT pattern_judged_at, updated_at FROM work_items")
+      .values();
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+  });
+
+  test.each(["ui", "cli", "mcp"])(
+    "marks an item from %s for its present text",
+    (source) => {
+      insertItem({ source });
+
+      runMigration(FILE);
+
+      expect(times()).toEqual([[2000, 2000]]);
+    },
+  );
+
+  test.each(["on_hold", "failed", "canceled"])(
+    "marks an item that is %s, because it can be waiting again",
+    (status) => {
+      insertItem({ source: "ui", status });
+
+      runMigration(FILE);
+
+      expect(times()).toEqual([[2000, 2000]]);
+    },
+  );
+
+  test("moves a mark that was written for an older text", () => {
+    insertItem({ source: "ui", judgedAt: 1000 });
+
+    runMigration(FILE);
+
+    expect(times()).toEqual([[2000, 2000]]);
+  });
+
+  test.each([
+    ["an Issue", { source: "github_issue" }],
+    ["an audit", { source: "audit" }],
+    ["a human choice", { source: "ui", chosenBy: "human" }],
+    ["a pattern", { source: "ui", pattern: "design_first" }],
+  ])("leaves an item with %s without a mark", (_case, columns) => {
+    insertItem(columns);
+
+    runMigration(FILE);
+
+    expect(times()).toEqual([[null, 2000]]);
+  });
+});

@@ -1413,6 +1413,7 @@ describe("GET /api/work-items/:id", () => {
         commentIntakeResumesAt: null,
         confirmRunId: null,
         splitParent: false,
+        splitChild: false,
         split: null,
         parent: null,
         children: [],

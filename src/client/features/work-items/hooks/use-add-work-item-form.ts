@@ -15,6 +15,7 @@ import {
   createDefectForm,
   createEmptyForm,
   createSeededForm,
+  patternToSend,
   reconcileKind,
   settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
@@ -24,6 +25,10 @@ import {
   resolveOnOpen,
   serializeDraft,
 } from "@/client/features/work-items/lib/draft";
+import {
+  patternPickedFields,
+  shownWithFactoryChoice,
+} from "@/client/features/work-items/lib/edit-form";
 import {
   dropStartAfterError,
   firstErrorField,
@@ -45,10 +50,7 @@ import {
   type CauseChoice,
   causeIdToSend,
 } from "@/client/features/work-items/lib/work-item-cause";
-import {
-  patternChoiceOf,
-  patternOfKind,
-} from "@/client/features/work-items/lib/work-item-pattern";
+import { showsPatternField } from "@/client/features/work-items/lib/work-item-pattern";
 import {
   initialProductId,
   type ProductOption,
@@ -383,8 +385,8 @@ export function useAddWorkItemForm(
         repository,
         // 不具合以外の入力は、選びが残っていても送らない。
         causedBy: causeIdToSend(submitted.kind, submitted.causedBy),
-        // 選べない種別の入力は、選びが残っていても送らない。選んでいなければ、種別の既定を使う。
-        pattern: patternOfKind(submitted.kind, submitted.pattern),
+        // 「ファクトリーに任せる」が入っている間は、送らない。
+        ...patternToSend(submitted),
         startAfter: startAfterToSend(submitted.startAfter),
         // 改善案の行から足すときだけ、案に結ぶ。
         ...(seed?.from === "proposal"
@@ -506,7 +508,8 @@ export function useAddWorkItemForm(
   };
 
   return {
-    values,
+    // 「ファクトリーに任せる」が入っている間は、2つの文書のチェックボックスを空で見せる。入力が持つ選びは、切ったときに戻るよう残す。
+    values: shownWithFactoryChoice(values),
     productId,
     repository,
     errors,
@@ -540,8 +543,12 @@ export function useAddWorkItemForm(
       change({ productId: next, repository: undefined }),
     setRepository: (next: string | null) => change({ repository: next }),
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
+    // チェックボックスを入れ替えたら、「ファクトリーに任せる」は切れる(`patternPickedFields`)。
     setPattern: (picked: FlowPattern) =>
-      change({ pattern: patternChoiceOf(values.kind, picked) }),
+      change(patternPickedFields(values.kind, picked)),
+    setFactoryChooses: (factoryChooses: boolean) => change({ factoryChooses }),
+    // 「ファクトリーに任せる」を出すか。選べるパターンが2つ以上の種別のときだけ出す。
+    showsFactoryChoice: showsPatternField(values.kind),
     // 直した後に、前の日時のエラーを残さない。
     setStartAfter: (startAfter: string) => {
       change({ startAfter });

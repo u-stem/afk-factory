@@ -92,6 +92,8 @@ function fill(thirdWriter: boolean) {
   const items = createSqliteWorkItemRepository(db);
   const base = {
     source: "ui",
+    // パターンの判断は済んでいる。判断を待つ項目は、着手しないため。
+    patternJudgedAt: AT,
     description: "",
     productId: "p1",
     status: "todo",

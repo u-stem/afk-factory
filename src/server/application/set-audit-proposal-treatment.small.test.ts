@@ -51,6 +51,7 @@ function setUp(
   const accepted: { item: NewWorkItem; proposalNumber: number }[] = [];
   const drafted: number[] = [];
   let issued = 0;
+  let hurried = 0;
   const set = createSetAuditProposalTreatment({
     proposals: {
       setTreatment: (input) => {
@@ -91,8 +92,18 @@ function setUp(
         return `id-${issued}`;
       },
     },
+    onJudgementWaiting: () => {
+      hurried += 1;
+    },
   });
-  return { set, writes, accepted, drafted, issuedCount: () => issued };
+  return {
+    set,
+    writes,
+    accepted,
+    drafted,
+    issuedCount: () => issued,
+    hurriedCount: () => hurried,
+  };
 }
 
 describe("createSetAuditProposalTreatment", () => {
@@ -139,6 +150,24 @@ describe("createSetAuditProposalTreatment", () => {
     set(3, "accepted", FROM_SCREEN);
 
     expect(accepted).toHaveLength(1);
+  });
+
+  test("asks to judge the pattern soon when it makes the item", () => {
+    const { set, hurriedCount } = setUp();
+
+    set(3, "accepted", FROM_SCREEN);
+
+    expect(hurriedCount()).toBe(1);
+  });
+
+  test("does not ask to judge the pattern when no item was made", () => {
+    const { set, hurriedCount } = setUp({
+      transaction: { kind: "already_linked" },
+    });
+
+    set(3, "accepted", FROM_SCREEN);
+
+    expect(hurriedCount()).toBe(0);
   });
 
   test("does not set the treatment by itself when it makes the item", () => {

@@ -31,12 +31,12 @@ export function describeFieldError(error: ApiFieldError): string {
         // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査の項目は、パターンを選べない)。
         case "pattern":
           return "この種別では選べません。";
-        // ファクトリーに選び直させる変更の invalid_value は、ファクトリーがパターンを選ばない項目(Issue から足した実装の項目でない項目)に送ったことを表す。
+        // ファクトリーに選び直させる変更の invalid_value は、ファクトリーがパターンを選ばない項目(サーバーの `routesPattern` が偽の項目)に送ったことを表す。
         // 選び手の invalid_value は、パターンを選ぶことと、ファクトリーに任せることを、同じ変更で送ったことを表す。
         case "patternChosenBy":
           return "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。";
         case "returnPatternToFactory":
-          return "ファクトリーに選ばせられるのは、GitHub の Issue から足した、実装の流れの項目だけです。";
+          return "ファクトリーに選ばせられるのは、画面、CLI、MCP、GitHub の Issue から足した、機能、不具合、改善の項目だけです。設計から分けた子の項目は、選ばせられません。";
         // 改善案の invalid_value は、案の行から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
         // 案の欄は画面にないので、文はダイアログの下端に出る。
         case "auditProposal":

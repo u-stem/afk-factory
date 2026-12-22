@@ -395,9 +395,9 @@
 
 - CI の job `e2e` が流す
   - `check` の job と並べて動かす
-  - テストは、2つの job（`e2e-shard`）に分けて流す
-    - 分ける数を変えるときは、`.github/workflows/ci.yml` の `matrix` と `--shard` を揃える
-  - `e2e` は、2つの結果をまとめるだけの job である
+  - テストは、3つの job（`e2e-shard`）に分けて流す
+    - 分ける数は、`.github/workflows/ci.yml` の `matrix` で変える
+  - `e2e` は、分けた job の結果をまとめるだけの job である
     - 必須の check の名前を、分ける数に関わらず1つにするためである
   - 日本語の字を実際のフォントで並べるため、CJK のフォント（`fonts-noto-cjk`）を入れる
   - 手元の実行では、およそ4分かかる（2つのプロジェクトで、約620のテスト）

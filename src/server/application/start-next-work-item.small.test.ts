@@ -235,6 +235,8 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
     productId: "web",
     repository: null,
     status: "todo",
+    // パターンの判断は済んでいる。判断を待つ項目は、着手しないため。
+    patternJudgedAt: NOW,
     createdAt: NOW,
     updatedAt: NOW,
     position: 0,
@@ -3352,7 +3354,7 @@ describe("createStartNextWorkItem", () => {
   describe("an Issue item that awaits the pattern judgement", () => {
     // item-a は、判断を待つ Issue の項目。item-b は、ふつうの項目。
     const AWAITING = candidate("item-a", 0, { awaitsPatternJudgement: true });
-    const ISSUE = { source: "github_issue" } as const;
+    const ISSUE = { source: "github_issue", patternJudgedAt: null } as const;
 
     test("is not started", async () => {
       const { startNext } = setUp({

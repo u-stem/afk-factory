@@ -92,6 +92,7 @@ function setUp(
     listDefects: () => [],
   };
   let issued = 0;
+  const notified: string[] = [];
   const addWorkItem = createAddWorkItem({
     repository,
     products: {
@@ -111,9 +112,49 @@ function setUp(
         return `id-${issued}`;
       },
     },
+    onJudgementWaiting: () => {
+      notified.push("waiting");
+    },
   });
-  return { addWorkItem, added, linked, issuedCount: () => issued };
+  return { addWorkItem, added, linked, notified, issuedCount: () => issued };
 }
+
+describe("createAddWorkItem and the notice of the pattern judgement", () => {
+  function notifiedBy(
+    overrides: Parameters<typeof input>[0],
+    entry: Parameters<ReturnType<typeof setUp>["addWorkItem"]>[1] = FROM_SCREEN,
+  ) {
+    const { addWorkItem, notified } = setUp([], [3]);
+    addWorkItem(input(overrides), entry);
+    return notified;
+  }
+
+  test.each(["ui", "cli", "mcp"] as const)(
+    "tells that an item from %s without a pattern waits for the judgement",
+    (source) => {
+      expect(notifiedBy({}, { source })).toEqual(["waiting"]);
+    },
+  );
+
+  test("tells for an item that is tied to a proposal", () => {
+    expect(notifiedBy({ auditProposal: 3 })).toEqual(["waiting"]);
+  });
+
+  test.each(["implementation", "design_first", null])(
+    "does not tell when a human chose the pattern %p",
+    (pattern) => {
+      expect(notifiedBy({ pattern })).toEqual([]);
+    },
+  );
+
+  test("does not tell for an investigation", () => {
+    expect(notifiedBy({ kind: "investigation" })).toEqual([]);
+  });
+
+  test("does not tell for an item that is added on hold", () => {
+    expect(notifiedBy({}, { source: "ui", status: "on_hold" })).toEqual([]);
+  });
+});
 
 describe("createAddWorkItem", () => {
   test("returns the id of the added item", () => {

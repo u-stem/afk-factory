@@ -4,9 +4,11 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
+import { needsPatternJudgement } from "@/server/domain/pattern-routing";
 import type { Result } from "@/server/domain/validation";
 import type {
   InitialWorkItemStatus,
+  NewWorkItem,
   WorkItemSource,
 } from "@/server/domain/work-item";
 
@@ -20,7 +22,7 @@ type AddWorkItemInput = {
   readonly repository: string | null;
   /** 原因の項目の ID。省くか null なら、結ばない。種別が不具合のときだけ結べる。 */
   readonly causedBy?: string | null | undefined;
-  /** パターン。省くか null なら、種別の既定のパターンを使う。選べるのは、種別が選べるパターンだけ。 */
+  /** パターン。null なら、種別の既定のパターンを選んだことにする。省くと、誰も選んでいないことになり、着手の前にファクトリーが選ぶ(`needsPatternJudgement`)。選べるのは、種別が選べるパターンだけ。 */
   readonly pattern?: string | null | undefined;
   /** 開始日時。省くか null なら、待たない。この時刻が来るまで着手しない。 */
   readonly startAfter?: Date | null | undefined;
@@ -55,6 +57,8 @@ export type AddWorkItem = (
  * 改善案の番号(`auditProposal`)を渡されたときは、項目と案との結びを、1つのトランザクションで書く。案の扱いは変えない。
  * 案がなければ、何も書かず、`auditProposal` の `invalid_value` で断る。
  *
+ * 足した項目が、パターンの判断を待つなら、`onJudgementWaiting` を呼ぶ。
+ *
  * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因の項目を引くのにも使う。`links` は、案との結びを書く保存先。
  * @returns 値が決まりに合えば、入口と状態を付けて保存し、ID を返す。合わなければ理由をすべて返す関数。
  */
@@ -64,8 +68,14 @@ export function createAddWorkItem(deps: {
   readonly links: Pick<AuditProposalLinkStore, "addLinkedWorkItem">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
+  /** 足した項目が、パターンの判断を待つときに呼ぶ。判断を急がせる。省くと、呼ばない。 */
+  readonly onJudgementWaiting?: () => void;
 }): AddWorkItem {
   const assembler = createWorkItemAssembler(deps);
+  const added = (item: NewWorkItem) => {
+    if (needsPatternJudgement(item)) deps.onJudgementWaiting?.();
+    return { ok: true, value: { id: item.id } } as const;
+  };
   return (input, entry) => {
     // MCP の入口は、パターンを選べない(docs/development/entries.md)。入口が入力に載せなくても、ここでも断る。
     // 「設計から始める」「要件から始める」を選ぶと、設計や要件の費用と時間がかかるので、エージェントが自分で決められないようにするため。
@@ -91,7 +101,7 @@ export function createAddWorkItem(deps: {
     });
     if (input.auditProposal === undefined) {
       deps.repository.add(item);
-      return { ok: true, value: { id: item.id } };
+      return added(item);
     }
     // 案があるかの確かめと、項目と結びの書き込みは、保存先が1つのトランザクションで行う。確かめてから書くまでに、案は消えない(案は消さない)。
     const linked = deps.links.addLinkedWorkItem({
@@ -99,7 +109,7 @@ export function createAddWorkItem(deps: {
       proposalNumber: input.auditProposal,
     });
     return linked
-      ? { ok: true, value: { id: item.id } }
+      ? added(item)
       : {
           ok: false,
           errors: [{ field: "auditProposal", code: "invalid_value" }],

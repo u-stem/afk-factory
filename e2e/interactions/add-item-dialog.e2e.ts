@@ -95,3 +95,39 @@ test("the readiness check shows what the fake claude found missing", async ({
 
   await expect(dialog.getByText(READINESS_MISSING_TEXTS[0])).toBeVisible();
 });
+
+test("the factory chooses the flow until a document is picked", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const factory = dialog.getByRole("checkbox", {
+    name: "ファクトリーに任せる",
+  });
+  const requirements = dialog.getByRole("checkbox", { name: "要件を決める" });
+  await expect(factory).toBeChecked();
+  await expect(factory).toHaveAccessibleDescription("着手の前に選びます");
+
+  await requirements.press("Space");
+  await expect(requirements).toBeChecked();
+  await expect(factory).not.toBeChecked();
+
+  // 入れ直すと、選びは空で見え、切ると、切る前の選びに戻る。
+  await factory.press("Space");
+  await expect(requirements).not.toBeChecked();
+  await factory.press("Space");
+  await expect(requirements).toBeChecked();
+});
+
+test("the dialog hides the choice of the factory for an investigation", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+
+  await dialog.getByRole("radio", { name: "調査" }).click();
+
+  await expect(
+    dialog.getByRole("checkbox", { name: "ファクトリーに任せる" }),
+  ).toBeHidden();
+});
