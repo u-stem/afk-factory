@@ -38,14 +38,18 @@ type Deps = {
   readonly git: Pick<GitWorkspace, "readBlob" | "readTreeFile">;
   /** 着手のコミット。レジストリの設定を、エージェントが変えられないこの時点からも読む。 */
   readonly trustedSha: string;
-  readonly registry: PackageRegistry;
+  readonly registry: Pick<PackageRegistry, "lookup">;
   /** `bunfig.toml` を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;
   readonly logError: (message: string, error: unknown) => void;
 };
 
-// 依存を足す先になる `package.json` のパスか。`node_modules` の中のファイルは、リポジトリの依存の定義ではない。
-function isDependencyFile(path: string): boolean {
+/**
+ * 依存を書く先の `package.json` のパスか答える。`node_modules` の中のファイルは、リポジトリの依存の定義ではない。
+ *
+ * @param path リポジトリ直下からのパス。
+ */
+export function isDependencyFile(path: string): boolean {
   const segments = path.split("/");
   return (
     segments.at(-1) === "package.json" && !segments.includes("node_modules")
@@ -290,8 +294,13 @@ function outcomeOf(
     : { kind: "not_sent", reason: decision };
 }
 
-// パスのフォルダ。リポジトリ直下は、空の文字列。
-function directoryOf(path: string): string {
+/**
+ * パスのフォルダを返す。
+ *
+ * @param path リポジトリ直下からのパス。
+ * @returns フォルダのパス。リポジトリ直下は、空の文字列。
+ */
+export function directoryOf(path: string): string {
   const slash = path.lastIndexOf("/");
   return slash < 0 ? "" : path.slice(0, slash);
 }
@@ -315,8 +324,15 @@ async function lookUpOne(
   }
 }
 
-// 同時に `limit` 件までで、`items` を順に処理する。結果は `items` と同じ順。
-async function mapLimited<T, R>(
+/**
+ * 同時に `limit` 件までで、`items` を順に処理する。
+ *
+ * @param items 処理する項目。
+ * @param limit 同時に処理する数の上限。
+ * @param run 1件の処理。
+ * @returns `items` と同じ順の結果。
+ */
+export async function mapLimited<T, R>(
   items: readonly T[],
   limit: number,
   run: (item: T) => Promise<R>,

@@ -41,6 +41,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
 import type { PrOmission } from "@/server/domain/pr-omissions";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const SIGNED = { sha: HEAD, message: `feat: add search\n\n${TRAILER}` };
@@ -341,7 +342,9 @@ function setUp(options: Options = {}) {
             }
           );
         },
+        readRecord: async () => ({ kind: "missing" }),
       },
+      packageRanges: SEMVER_RANGES,
       parseToml: (text: string): unknown => Bun.TOML.parse(text),
       dependencyDeadline: () =>
         options.deadline ?? new AbortController().signal,

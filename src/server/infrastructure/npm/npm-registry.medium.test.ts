@@ -630,3 +630,122 @@ describe("createNpmRegistry with a transport", () => {
     expect(MAX_PACKUMENT_BYTES).toBe(32 * 1024 * 1024);
   });
 });
+
+describe("readRecord", () => {
+  function readRecord(baseUrl: string, ranges: readonly string[]) {
+    return createNpmRegistry({ baseUrl, timeoutMs: TIMEOUT_MS }).readRecord(
+      "foo",
+      ranges,
+      NEVER,
+    );
+  }
+
+  // 範囲ごとに選んだ版。
+  async function versionsOf(baseUrl: string, ranges: readonly string[]) {
+    const result = await readRecord(baseUrl, ranges);
+    return result.kind === "found"
+      ? result.versions.map((manifest) => manifest?.version ?? null)
+      : result;
+  }
+
+  test("picks the named version, then the newest that satisfies the range", async () => {
+    const url = serve(() => packument());
+
+    expect(
+      await versionsOf(url, ["^1.1.0", "^1", "next", "^1.0.5", "^7.0.0", "?"]),
+    ).toEqual(["1.1.0", "1.2.0", "2.0.0-beta.1", "1.2.0", null, null]);
+  });
+
+  test("reads the fields of the latest version", async () => {
+    const url = serve(() =>
+      packument({
+        versions: {
+          "1.2.0": {
+            deprecated: "Use bar.",
+            engines: { node: ">=20", bad: 1 },
+            exports: { ".": "./index.js", "./a": null },
+            peerDependencies: { hono: "^5" },
+          },
+        },
+      }),
+    );
+    const result = await readRecord(url, []);
+
+    expect(result.kind === "found" && result.latest).toEqual({
+      version: "1.2.0",
+      publishedAt: new Date("2026-12-15T00:00:00.000Z"),
+      deprecated: "Use bar.",
+      engines: new Map([["node", ">=20"]]),
+      entries: [
+        { key: ".", blocked: false },
+        { key: "./a", blocked: true },
+      ],
+      peers: new Map([["hono", "^5"]]),
+    });
+  });
+
+  test.each([
+    ["an empty text", "", null],
+    ["false", false, null],
+    ["true", true, ""],
+    ["a value of another shape", 1, null],
+  ])("reads a deprecation of %s", async (_case, deprecated, expected) => {
+    const url = serve(() =>
+      packument({ versions: { "1.2.0": { deprecated } } }),
+    );
+    const result = await readRecord(url, []);
+
+    expect(result.kind === "found" && result.latest?.deprecated).toBe(expected);
+  });
+
+  test("reads a version without a publish time that the range names", async () => {
+    const url = serve(() =>
+      packument({ versions: { "1.0.5": { engines: ["node"] } } }),
+    );
+    const result = await readRecord(url, ["1.0.5"]);
+
+    expect(result.kind === "found" && result.versions).toEqual([
+      {
+        version: "1.0.5",
+        publishedAt: null,
+        deprecated: null,
+        engines: new Map(),
+        entries: null,
+        peers: new Map(),
+      },
+    ]);
+  });
+
+  test("returns no manifest for a version whose record is not a table", async () => {
+    const url = serve(() => packument({ versions: { "1.2.0": "x" } }));
+
+    expect(await versionsOf(url, ["1.2.0"])).toEqual([null]);
+  });
+
+  test("reads a record without versions and tags", async () => {
+    const url = serve(() =>
+      packument({ versions: undefined, "dist-tags": undefined }),
+    );
+
+    expect(await readRecord(url, ["^1"])).toEqual({
+      kind: "found",
+      versions: [null],
+      latest: null,
+    });
+  });
+
+  test("reports a body that is not JSON as unreadable", async () => {
+    const url = serve(() => new Response("<html>"));
+
+    expect(await readRecord(url, ["^1"])).toEqual({
+      kind: "unknown",
+      reason: "unreadable",
+    });
+  });
+
+  test("reports a package the registry does not have", async () => {
+    const url = serve(() => new Response("{}", { status: 404 }));
+
+    expect(await readRecord(url, ["^1"])).toEqual({ kind: "missing" });
+  });
+});

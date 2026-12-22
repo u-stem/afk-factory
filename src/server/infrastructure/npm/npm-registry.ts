@@ -7,8 +7,14 @@ import {
   type PackageLookupFailure,
 } from "@/server/domain/added-dependencies";
 import {
+  exportedEntries,
+  type PackageManifest,
+  type PackageRecord,
+} from "@/server/domain/package-record";
+import {
   isExactVersion,
   readSemverRange,
+  SEMVER_RANGES,
 } from "@/server/infrastructure/npm/semver-range";
 
 /** npm の公開のレジストリ。 */
@@ -42,6 +48,17 @@ const Packument = z.object({
   time: z.record(z.string(), z.unknown()),
   versions: z.record(z.string(), z.unknown()).optional(),
   "dist-tags": z.record(z.string(), z.string()).optional(),
+});
+
+// 名前と範囲の表。形が違えば、空にする。古いパッケージの `engines` は、配列のことがある。
+const TextMap = z.record(z.string(), z.unknown()).catch({});
+
+// 1つの版の記録のうち、使う欄だけ。`deprecated` は、文のほかに真偽値のことがある。
+const Manifest = z.object({
+  deprecated: z.union([z.string(), z.boolean()]).optional().catch(undefined),
+  engines: TextMap,
+  exports: z.unknown().optional(),
+  peerDependencies: TextMap,
 });
 
 // 時刻の文字列を日時にする。読めなければ undefined。
@@ -119,26 +136,81 @@ async function readBody(
   return { text: text + decoder.decode() };
 }
 
+// 本文から、パッケージの記録を読む。読めなければ undefined。
+function parsePackument(text: string): z.infer<typeof Packument> | undefined {
+  try {
+    return Packument.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+// 表の値のうち、文字列のものだけを残す。
+function textsOf(
+  record: Readonly<Record<string, unknown>>,
+): ReadonlyMap<string, string> {
+  return new Map(
+    Object.entries(record).flatMap(([key, value]) =>
+      typeof value === "string" ? [[key, value] as const] : [],
+    ),
+  );
+}
+
+// 記録から、1つの版の中身を読む。その版がないか、形が読めなければ null。
+function manifestOf(
+  packument: z.infer<typeof Packument>,
+  version: string | undefined,
+): PackageManifest | null {
+  const versions = packument.versions ?? {};
+  if (version === undefined || !Object.hasOwn(versions, version)) return null;
+  const parsed = Manifest.safeParse(versions[version]);
+  if (!parsed.success) return null;
+  const { deprecated, engines, exports, peerDependencies } = parsed.data;
+  return {
+    version,
+    publishedAt: toDate(packument.time[version]) ?? null,
+    // 空の文と false は、非推奨の印を外したもの。true は、理由の文のない印である。
+    deprecated: deprecated === true ? "" : deprecated || null,
+    engines: textsOf(engines),
+    entries: exportedEntries(exports),
+    peers: textsOf(peerDependencies),
+  };
+}
+
+// 本文から、範囲ごとの版と、最新の版の中身を読む。
+function toRecord(text: string, ranges: readonly string[]): PackageRecord {
+  const packument = parsePackument(text);
+  if (packument === undefined) return { kind: "unknown", reason: "unreadable" };
+  const versions = Object.keys(packument.versions ?? {});
+  const tags = packument["dist-tags"] ?? {};
+  const pick = (range: string) => {
+    const named = SEMVER_RANGES.named(range);
+    return named !== undefined && versions.includes(named)
+      ? named
+      : select(range, versions, tags, packument.time).match?.version;
+  };
+  return {
+    kind: "found",
+    versions: ranges.map((range) => manifestOf(packument, pick(range))),
+    latest: manifestOf(
+      packument,
+      select("latest", versions, tags, packument.time).match?.version,
+    ),
+  };
+}
+
 // 本文から、パッケージの記録を読んで、結果にする。
 function toLookup(text: string, range: string): PackageLookup {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return { kind: "unknown", reason: "unreadable" };
-  }
-  const parsed = Packument.safeParse(json);
-  const firstPublishedAt = parsed.success
-    ? toDate(parsed.data.time.created)
-    : undefined;
-  if (!parsed.success || firstPublishedAt === undefined) {
+  const packument = parsePackument(text);
+  const firstPublishedAt = toDate(packument?.time.created);
+  if (packument === undefined || firstPublishedAt === undefined) {
     return { kind: "unknown", reason: "unreadable" };
   }
   const selection = select(
     range,
-    Object.keys(parsed.data.versions ?? {}),
-    parsed.data["dist-tags"] ?? {},
-    parsed.data.time,
+    Object.keys(packument.versions ?? {}),
+    packument["dist-tags"] ?? {},
+    packument.time,
   );
   return {
     kind: "found",
@@ -160,7 +232,7 @@ function failureOf(error: unknown): PackageLookupFailure {
 /**
  * npm のレジストリを引く `PackageRegistry` を作る。
  *
- * `GET <レジストリ>/<名前>` で、パッケージの全版の記録を読み、公開の時刻だけを使う。
+ * `GET <レジストリ>/<名前>` で、パッケージの全版の記録を読む。`lookup` は公開の時刻だけを使い、`readRecord` は、選んだ版の中身(`PackageManifest`)も使う。
  * スコープつきの名前は、`/` を `%2F` にして送る。
  * リダイレクトには従わない(`redirect: "manual"`)。3xx の答えは、想定外の状態として返す。別の宛先に問い合わせを送らないため。
  * 見出しは、`accept` と `user-agent` だけを送る。資格情報は送らず、リポジトリの `.npmrc` も読まない。
@@ -176,39 +248,51 @@ export function createNpmRegistry(options: Options): PackageRegistry {
   const maxBytes = options.maxBytes ?? MAX_PACKUMENT_BYTES;
   const transport: RegistryTransport =
     options.transport ?? ((input, init) => fetch(input, init));
+  // 1つのパッケージの記録の本文を読む。読めなければ、失敗の結果を返す。
+  const request = async (
+    name: string,
+    signal: AbortSignal,
+  ): Promise<
+    | { readonly kind: "body"; readonly text: string }
+    | Exclude<PackageLookup, { readonly kind: "found" }>
+  > => {
+    // URL に載せる前に、名前の形を、この層でも確かめる。呼ぶ側の確かめに頼らない。
+    if (!isRegistryPackageName(name)) {
+      return { kind: "unknown", reason: "invalid_name" };
+    }
+    try {
+      const response = await transport(`${base}/${name.replace("/", "%2F")}`, {
+        headers: { accept: "application/json", "user-agent": USER_AGENT },
+        redirect: "manual",
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(options.timeoutMs),
+        ]),
+      });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return { kind: "missing" };
+      }
+      if (response.status !== 200) {
+        await response.body?.cancel();
+        return { kind: "unknown", reason: "status" };
+      }
+      const body = await readBody(response, maxBytes);
+      return "tooLarge" in body
+        ? { kind: "unknown", reason: "too_large" }
+        : { kind: "body", text: body.text };
+    } catch (error) {
+      return { kind: "unknown", reason: failureOf(error) };
+    }
+  };
   return {
     async lookup(name, range, signal) {
-      // URL に載せる前に、名前の形を、この層でも確かめる。呼ぶ側の確かめに頼らない。
-      if (!isRegistryPackageName(name)) {
-        return { kind: "unknown", reason: "invalid_name" };
-      }
-      try {
-        const response = await transport(
-          `${base}/${name.replace("/", "%2F")}`,
-          {
-            headers: { accept: "application/json", "user-agent": USER_AGENT },
-            redirect: "manual",
-            signal: AbortSignal.any([
-              signal,
-              AbortSignal.timeout(options.timeoutMs),
-            ]),
-          },
-        );
-        if (response.status === 404) {
-          await response.body?.cancel();
-          return { kind: "missing" };
-        }
-        if (response.status !== 200) {
-          await response.body?.cancel();
-          return { kind: "unknown", reason: "status" };
-        }
-        const body = await readBody(response, maxBytes);
-        return "tooLarge" in body
-          ? { kind: "unknown", reason: "too_large" }
-          : toLookup(body.text, range);
-      } catch (error) {
-        return { kind: "unknown", reason: failureOf(error) };
-      }
+      const answer = await request(name, signal);
+      return answer.kind === "body" ? toLookup(answer.text, range) : answer;
+    },
+    async readRecord(name, ranges, signal) {
+      const answer = await request(name, signal);
+      return answer.kind === "body" ? toRecord(answer.text, ranges) : answer;
     },
   };
 }

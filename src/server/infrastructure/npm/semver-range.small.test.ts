@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isExactVersion,
   readSemverRange,
+  SEMVER_RANGES,
 } from "@/server/infrastructure/npm/semver-range";
 
 describe("readSemverRange", () => {
@@ -211,5 +212,65 @@ describe("isExactVersion", () => {
     "1.2.3 ",
   ])("rejects %j", (version) => {
     expect(isExactVersion(version)).toBe(false);
+  });
+});
+
+describe("SEMVER_RANGES", () => {
+  test.each([
+    ["5.0.1", "5.0.1"],
+    ["^5.0.1", "5.0.1"],
+    ["~ 5.0.1", "5.0.1"],
+    ["=v5.0.1", "5.0.1"],
+    ["5.0.1-rc.1+build.2", "5.0.1-rc.1"],
+    [">=5.0.1", undefined],
+    ["<5.0.1", undefined],
+    ["^5", undefined],
+    ["^4.0.0 || ^5.0.0", undefined],
+    ["next", undefined],
+  ])("names the version of %j", (range, expected) => {
+    expect(SEMVER_RANGES.named(range)).toBe(expected);
+  });
+
+  test.each([
+    ["^5.0.1", 5],
+    ["10.x", 10],
+    [">= 4.2 < 6", 4],
+    ["1.0.0 - 2.0.0", 1],
+    ["^4 || ^5", 5],
+    ["*", 0],
+    ["<5", undefined],
+    [">4", undefined],
+    [">=1 >=2", undefined],
+    ["latest", undefined],
+  ])("reads the major version of %j", (range, expected) => {
+    expect(SEMVER_RANGES.major(range)).toBe(expected);
+  });
+
+  test.each([
+    ["^4 || ^5", "5.0.1", true],
+    ["^4", "5.0.1", false],
+    ["", "5.0.1", true],
+    ["latest", "5.0.1", undefined],
+    ["^4", "5", undefined],
+  ])("answers whether %j includes %j", (range, version, expected) => {
+    expect(SEMVER_RANGES.includes(range, version)).toBe(expected);
+  });
+
+  test.each([
+    ["4.13.23", "^5.0.1", false],
+    ["^4", "^5", false],
+    ["5.2.0", "^5.0.1", true],
+    ["^5.0.0", "^5.0.1", true],
+    [">=4 <6", "^5.0.1", true],
+    [">=4 <5", "^5.0.1", false],
+    ["^3 || ^5", "^5.0.1", true],
+    ["5.1.x", "^5.0.1", true],
+    ["<5", "^5.0.1", undefined],
+    ["^5.0.1", "next", undefined],
+  ])("answers whether %j and %j overlap", (a, b, expected) => {
+    expect([
+      SEMVER_RANGES.overlaps(a, b),
+      SEMVER_RANGES.overlaps(b, a),
+    ]).toEqual([expected, expected]);
   });
 });

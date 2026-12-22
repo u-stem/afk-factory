@@ -71,6 +71,7 @@ import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 // PR を作った実行の着手のコミット。
@@ -1048,7 +1049,9 @@ function setUp(options: Options = {}) {
     },
     packageRegistry: {
       lookup: async () => ({ kind: "missing" as const }),
+      readRecord: async () => ({ kind: "missing" as const }),
     },
+    packageRanges: SEMVER_RANGES,
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () =>

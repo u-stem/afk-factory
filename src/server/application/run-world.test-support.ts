@@ -31,6 +31,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
+import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 // 本物の SQLite の上で、着手の確かめから実行の終わりまでを流す。
 // 保存先(実行、作業項目、依頼)と、答えの形(`ENTRY_REPLIES_FORMAT`)は本物で、git と GitHub とエージェントはメモリの偽にする。
@@ -253,7 +254,11 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
       scan: async () => ({ kind: "clean" as const }),
       scanText: async () => ({ kind: "clean" as const }),
     },
-    packageRegistry: { lookup: async () => ({ kind: "missing" as const }) },
+    packageRegistry: {
+      lookup: async () => ({ kind: "missing" as const }),
+      readRecord: async () => ({ kind: "missing" as const }),
+    },
+    packageRanges: SEMVER_RANGES,
     // 足した依存の確かめは、`bunfig.toml` を持たない世界では読まない。
     parseToml: (): unknown => ({}),
     checkPushTarget: async () => ({ kind: "clear" as const }),

@@ -121,8 +121,8 @@ export const DEPENDENCIES_UNCHECKED_LINE =
 /** 公開から、この日数より新しいパッケージは、人の確かめを促す。 */
 const YOUNG_PACKAGE_DAYS = 3;
 
-// 依存を書く節。
-const SECTIONS = [
+/** 依存を書く節。 */
+export const DEPENDENCY_SECTIONS = [
   "dependencies",
   "devDependencies",
   "optionalDependencies",
@@ -160,8 +160,12 @@ export function isRegistryPackageName(name: string): boolean {
   );
 }
 
-// 値が、キーを持つ普通のオブジェクトならその項目を、そうでなければ undefined を返す。
-function entriesOf(value: unknown): [string, unknown][] | undefined {
+/**
+ * 値が、キーを持つ普通のオブジェクトならその項目を、そうでなければ undefined を返す。
+ *
+ * @param value JSON として読んだ値。
+ */
+export function entriesOf(value: unknown): [string, unknown][] | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? Object.entries(value)
     : undefined;
@@ -169,18 +173,36 @@ function entriesOf(value: unknown): [string, unknown][] | undefined {
 
 type Spec = { readonly name: string; readonly spec: string };
 
-// 版を固定する、上書きの節。`overrides`(npm)と `resolutions`(yarn)。
-const OVERRIDE_SECTIONS = ["overrides", "resolutions"] as const;
+/** 版を固定する、上書きの節。`overrides`(npm)と `resolutions`(yarn)。 */
+export const OVERRIDE_SECTIONS = ["overrides", "resolutions"] as const;
 
 // 入れ子の上書きを読む深さ。キーの段の数である(`{ a: { b: { c: "1" } } }` の `c` まで)。
 const MAX_OVERRIDE_DEPTH = 3;
 
-// 上書きのキーから、パッケージの名前を取る。`foo@^1` の版の選び方と、`**/foo` や `a/foo` の道筋は、除く。スコープつきの名前は、そのまま残す。
-function overrideKeyName(key: string): string {
+/**
+ * 上書きのキーを、道筋つきの名前と、版の選び方に分ける。
+ *
+ * @param key `foo`、`foo@^1`、`a/foo`、`@scope/foo@^1` のようなキー。
+ * @returns `path` は選び方を除いたキー。`selector` は `@` の後ろで、なければ null。
+ */
+export function splitOverrideKey(key: string): {
+  readonly path: string;
+  readonly selector: string | null;
+} {
   // 版の選び方の始まりは、先頭でも `/` の直後でもない、最初の `@` である。スコープの `@` は、先頭か `/` の直後にある。
   // 選び方の中に `/` や `:` があっても(`foo@acme/x`、`foo@github:a/b`)、名前は、その `@` の前までである。
   const selector = /[^/]@/.exec(key);
-  const bare = selector === null ? key : key.slice(0, selector.index + 1);
+  return selector === null
+    ? { path: key, selector: null }
+    : {
+        path: key.slice(0, selector.index + 1),
+        selector: key.slice(selector.index + 2),
+      };
+}
+
+// 上書きのキーから、パッケージの名前を取る。`foo@^1` の版の選び方と、`**/foo` や `a/foo` の道筋は、除く。スコープつきの名前は、そのまま残す。
+function overrideKeyName(key: string): string {
+  const bare = splitOverrideKey(key).path;
   return /(@[^/]+\/[^/]+|[^/]+)$/.exec(bare)?.[1] ?? bare;
 }
 
@@ -244,7 +266,7 @@ function readSpecs(text: string): readonly Spec[] | undefined {
   const top = entriesOf(parsed);
   if (top === undefined) return undefined;
   const declared = top
-    .filter(([key]) => isOneOf(SECTIONS, key))
+    .filter(([key]) => isOneOf(DEPENDENCY_SECTIONS, key))
     .flatMap(([, value]) => entriesOf(value) ?? [])
     .flatMap(([name, spec]) =>
       // 文字列でない指定は、npm も読めない。
@@ -296,10 +318,20 @@ function remoteSourceOf(spec: string): RemoteSource | undefined {
   return /[:/]/.test(spec) ? "other" : undefined;
 }
 
-// 指定を読む。足したことにしない指定(`isLocalSpec`)は undefined。
-// `remote` のない結果は、レジストリのパッケージで、問い合わせる名前と範囲を持つ。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
-// `remote` のある結果は、レジストリの外から入れる依存で、`range` は指定の文そのもの。
-function readSpec(name: string, rawSpec: string): AddedPackage | undefined {
+/**
+ * 指定を読む。
+ *
+ * `remote` のない結果は、レジストリのパッケージで、問い合わせる名前と範囲を持つ。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
+ * `remote` のある結果は、レジストリの外から入れる依存で、`range` は指定の文そのもの。
+ *
+ * @param name `package.json` に書いてあるキー。
+ * @param rawSpec 指定の文。
+ * @returns 読んだ依存。足したことにしない指定(`isLocalSpec`)は undefined。
+ */
+export function readSpec(
+  name: string,
+  rawSpec: string,
+): AddedPackage | undefined {
   const spec = rawSpec.trim();
   if (NPM_ALIAS.test(spec)) {
     const body = spec.slice("npm:".length);
@@ -379,7 +411,10 @@ function daysSince(at: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - at.getTime()) / DAY_MS));
 }
 
-const FAILURE_TEXTS: Readonly<Record<PackageLookupFailure, string>> = {
+/** 引けなかった理由の言い方。 */
+export const LOOKUP_FAILURE_TEXTS: Readonly<
+  Record<PackageLookupFailure, string>
+> = {
   timeout: "時間切れ",
   network: "つながらなかった",
   status: "想定外の応答",
@@ -401,8 +436,8 @@ const MAX_PATHS_PER_LINE = 3;
 const HIDDEN_PATH = "表示できないパス";
 const HIDDEN_VERSION = "表示できない版";
 
-// 送らなかったわけごとの文。
-const NOT_SENT_TEXTS = {
+/** 送らなかったわけごとの文。 */
+export const NOT_SENT_TEXTS = {
   other_registry: "別のレジストリを使う設定なので確かめていない",
   registry_changed: "この変更がレジストリの設定を変えたので確かめていない",
   config_unreadable: "レジストリの設定を読めなかったので確かめていない",
@@ -424,7 +459,7 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
     case "missing":
       return "npm のレジストリにない";
     case "unknown":
-      return `確かめられなかった（${FAILURE_TEXTS[outcome.reason]}）`;
+      return `確かめられなかった（${LOOKUP_FAILURE_TEXTS[outcome.reason]}）`;
     case "not_looked_up":
       return "確かめていない（確かめる数の上限を超えた）";
     case "not_sent":

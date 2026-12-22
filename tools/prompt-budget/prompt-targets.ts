@@ -72,6 +72,10 @@ import {
   isFindingEntryKind,
   isGithubEntryKind,
 } from "@/server/domain/change-request";
+import {
+  DEPENDENCY_FACTS_MAX_CHARS,
+  type DependencyUpdateCheck,
+} from "@/server/domain/dependency-update-facts";
 import type { Design, ExceededDesignLimit } from "@/server/domain/design";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
@@ -534,6 +538,24 @@ function ciOf({ word, number }: Sample): readonly ReviewCi[] {
   ];
 }
 
+// 版を変えた依存の事実。ないとき、あるとき、長さの上限で行を省いたとき。事実の行は区切りの中なので、中身の種類は変えない。
+function dependencyUpdatesOf(
+  sample: Sample,
+): readonly (DependencyUpdateCheck | null)[] {
+  const { word } = sample;
+  return [
+    null,
+    { updates: [], unread: [word], uncheckedPeers: [] },
+    {
+      updates: [],
+      unread: [word],
+      uncheckedPeers: [
+        { name: word, reason: longerThan(sample, DEPENDENCY_FACTS_MAX_CHARS) },
+      ],
+    },
+  ];
+}
+
 function* executions(sample: Sample): Iterable<string> {
   const { word, number } = sample;
   const check = { name: word, run: word };
@@ -833,16 +855,19 @@ export const PROMPT_TARGETS = {
   reviewPrompt: (sample) =>
     REVIEW_MODES.flatMap((mode) =>
       BOTH.flatMap((touchesUi) =>
-        ciOf(sample).map((ci) =>
-          reviewPrompt(
-            {
-              pullRequestNumber: sample.number,
-              headSha: sample.word,
-              mode,
-              ci,
-              touchesUi,
-            },
-            sampleNonce,
+        ciOf(sample).flatMap((ci) =>
+          dependencyUpdatesOf(sample).map((dependencyUpdates) =>
+            reviewPrompt(
+              {
+                pullRequestNumber: sample.number,
+                headSha: sample.word,
+                mode,
+                ci,
+                touchesUi,
+                dependencyUpdates,
+              },
+              sampleNonce,
+            ),
           ),
         ),
       ),
