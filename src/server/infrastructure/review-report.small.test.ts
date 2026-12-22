@@ -18,9 +18,13 @@ const FACTS = {
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,
+  ranCommand: false,
   stopReason: null,
   ciFailed: false,
 } as const;
+
+// 報告に写らない事実を除いたもの。
+const { ranCommand: _ranCommand, ...REPORT_FACTS } = FACTS;
 
 const REPORT: ReviewReport = {
   outcome: "reviewed",
@@ -37,7 +41,8 @@ const REPORT: ReviewReport = {
   ],
   unverified: ["The tests were not run"],
   checked: ["The cache tests"],
-  ...FACTS,
+  ...REPORT_FACTS,
+  ranPrCode: null,
   previous: null,
   unstructured: false,
   truncated: false,
@@ -54,7 +59,14 @@ describe("REVIEW_REPORT_FORMAT", () => {
   test("describes the fields that the agent writes", () => {
     expect(
       Object.keys(JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties),
-    ).toEqual(["summary", "findings", "unverified", "checked", "previous"]);
+    ).toEqual([
+      "summary",
+      "findings",
+      "unverified",
+      "checked",
+      "previous",
+      "ranPrCode",
+    ]);
   });
 
   test("does not require the verdicts on the previous findings", () => {
@@ -65,6 +77,23 @@ describe("REVIEW_REPORT_FORMAT", () => {
       "checked",
     ]);
   });
+
+  test.each([
+    ["true", true, true],
+    ["false", false, false],
+    ["a text", "yes", false],
+    ["null", null, false],
+    ["missing", undefined, false],
+  ])(
+    "keeps the report when the answer on whether the code was run is %s",
+    (_case, ranPrCode, expected) => {
+      const ran = { ...FACTS, executed: true, ranCommand: true };
+
+      expect(
+        REVIEW_REPORT_FORMAT.parse({ ...ANSWER, ranPrCode }, ran),
+      ).toMatchObject({ summary: ANSWER.summary, ranPrCode: expected });
+    },
+  );
 
   test("reads an answer that left out what was checked", () => {
     const { checked: _checked, ...rest } = ANSWER;
@@ -386,6 +415,26 @@ describe("parseStoredReviewReport", () => {
       kind: "report",
       report: REPORT,
     });
+  });
+
+  test.each([true, false])(
+    "reads back that the code was run as %p",
+    (ranPrCode) => {
+      const report = { ...REPORT, executed: true, ranPrCode };
+
+      expect(parseStoredReviewReport(stringifyReviewReport(report))).toEqual({
+        kind: "report",
+        report,
+      });
+    },
+  );
+
+  test("reads a report that was stored before the answer on whether the code was run as one without the answer", () => {
+    const { ranPrCode: _ranPrCode, ...old } = REPORT;
+
+    expect(
+      parseStoredReviewReport(JSON.stringify({ ...old, executed: true })),
+    ).toMatchObject({ report: { executed: true, ranPrCode: null } });
   });
 
   test("tells that the report cannot be read when a stored verdict is not one of the six", () => {

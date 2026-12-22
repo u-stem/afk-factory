@@ -670,6 +670,7 @@ function* rereviews(sample: Sample): Iterable<string> {
     headSha: word,
     mode: "executing",
     executed: true,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

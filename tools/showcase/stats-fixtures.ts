@@ -250,6 +250,7 @@ function reportOf(review: SeededReview): ReviewReport {
     headSha: "c".repeat(40),
     mode: review.executed ? "executing" : "read_only",
     executed: review.executed,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

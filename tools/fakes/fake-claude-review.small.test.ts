@@ -154,6 +154,7 @@ describe("reviewOutputFor", () => {
         headSha: "a".repeat(40),
         mode: "read_only",
         executed: false,
+        ranCommand: false,
         stopReason: null,
         ciFailed: false,
         previous: { reviewId: "review-1", shown: 3 },

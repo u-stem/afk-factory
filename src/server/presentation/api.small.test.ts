@@ -6130,6 +6130,7 @@ describe("GET /api/work-items/:id/runs", () => {
       headSha: SHA,
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated: false,

@@ -582,6 +582,7 @@ function recordPreReview(
       headSha: input.head,
       mode: "read_only",
       executed: false,
+      ranCommand: false,
       stopReason: null,
       ciFailed: false,
     },

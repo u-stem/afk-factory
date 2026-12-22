@@ -41,6 +41,7 @@ const FACTS: ReviewReportFacts = {
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,
+  ranCommand: false,
   stopReason: null,
   ciFailed: false,
 };
@@ -232,6 +233,7 @@ describe("toReviewReport", () => {
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated: false,
@@ -305,6 +307,7 @@ describe("toReviewReport", () => {
       headSha: "b".repeat(40),
       mode: "executing",
       executed: true,
+      ranCommand: false,
       stopReason: null,
       ciFailed: true,
     });
@@ -314,7 +317,42 @@ describe("toReviewReport", () => {
       headSha: "b".repeat(40),
       mode: "executing",
       executed: true,
+      ranPrCode: false,
     });
+  });
+
+  test.each([
+    { ranCommand: true, answer: true, expected: true },
+    { ranCommand: true, answer: false, expected: false },
+    { ranCommand: true, answer: undefined, expected: false },
+    { ranCommand: false, answer: true, expected: false },
+    { ranCommand: false, answer: false, expected: false },
+  ])(
+    "says whether the code was run from both the record and the answer: %p",
+    ({ ranCommand, answer, expected }) => {
+      const report = toReviewReport(draft({ ranPrCode: answer }), {
+        ...FACTS,
+        mode: "executing",
+        executed: true,
+        ranCommand,
+      });
+
+      expect(report?.ranPrCode).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["did not begin to run the code", { executed: false }],
+    ["was stopped midway", { executed: true, stopReason: "Closed." }],
+  ])("does not say whether a review that %s ran the code", (_case, facts) => {
+    const report = toReviewReport(draft({ ranPrCode: true }), {
+      ...FACTS,
+      mode: "executing",
+      ranCommand: true,
+      ...facts,
+    });
+
+    expect(report?.ranPrCode).toBeNull();
   });
 
   test("marks the report stopped when the code was not run, with the reason in one line", () => {
@@ -687,6 +725,7 @@ describe("unstructuredReviewReport", () => {
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: true,
       truncated: false,
@@ -961,6 +1000,7 @@ describe("completedFindingCount", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,
@@ -1007,6 +1047,7 @@ describe("hasNoFindings", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,
@@ -1065,6 +1106,7 @@ describe("hasNoFindingsAndNoUnverified", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,
@@ -1247,6 +1289,7 @@ describe("settledPreviousFindings", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: {
       reviewId: "review-1",
       verdicts: [

@@ -28,6 +28,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { WorkLogSource } from "@/server/application/ports/work-log-reader";
 import { reviewCiOf } from "@/server/application/review-ci";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
@@ -69,6 +70,7 @@ import type {
 } from "@/server/domain/pull-request-review";
 import type { PreviousLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
+import type { LaunchLabel } from "@/server/domain/work-log";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 import {
   REVIEW_REPORT_FORMAT,
@@ -480,6 +482,8 @@ type Options = {
   stopsWhileReading?: boolean;
   /** PR を作った作業項目の、元の依頼の読み出し。省くと、記録で決まらない PR。 */
   readOriginRequest?: RunWorkItemDeps["readOriginRequest"];
+  /** 実行の作業ログの読み出し。省くと、空のログ。 */
+  readWorkLog?: (stopRun: () => void) => Promise<WorkLogSource>;
   /** 変更の要約を実行に書けないか。 */
   summaryWriteFails?: boolean;
   /** 起動の前に読む claude の版。省くと、読めない。 */
@@ -606,7 +610,13 @@ function setUp(options: Options = {}) {
     },
     mutationTests: createFakeMutationTests(),
     claimChecks: createFakeClaimChecks(),
-    workLog: { read: async () => ({ lines: [], headCut: false }) },
+    workLog: {
+      read: async () =>
+        (await options.readWorkLog?.(() => control.stop(RUN.id))) ?? {
+          lines: [],
+          headCut: false,
+        },
+    },
     launchRecords: { listByWorkItem: () => new Map() },
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
@@ -1433,6 +1443,7 @@ describe("the preparation of a review", () => {
         headSha: SHA,
         mode: "read_only",
         executed: false,
+        ranPrCode: null,
         previous: null,
         unstructured: false,
         truncated: false,
@@ -2068,6 +2079,7 @@ describe("a review that only reads", () => {
       headSha: HEAD,
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated: false,
@@ -2284,7 +2296,96 @@ describe("a review that only reads", () => {
   });
 });
 
+// 起動の印の後に、コマンドを1つ動かし終えた作業ログ。
+function commandLogOf(label: LaunchLabel): WorkLogSource {
+  return {
+    headCut: false,
+    lines: [
+      {
+        kind: "launch",
+        entryId: "0:0",
+        at: null,
+        label,
+        marked: true,
+        claudeCodeVersion: null,
+        launchKey: null,
+      },
+      {
+        kind: "tool_use",
+        entryId: "1:0",
+        at: null,
+        id: "toolu_1",
+        name: "Bash",
+        input: { command: "bun test src/cache.test.ts" },
+        parentId: null,
+      },
+      { kind: "tool_result", id: "toolu_1", content: "ok", error: false },
+    ],
+  };
+}
+
 describe("a review that may run the code", () => {
+  describe("whether the code was run", () => {
+    const reviewed = async (
+      ranPrCode: boolean,
+      readWorkLog: Options["readWorkLog"],
+    ) => {
+      const world = setUp({
+        outcomes: [
+          READ,
+          completed(SAFE),
+          inText(completed({ ...ANSWER, ranPrCode })),
+        ],
+        ...(readWorkLog === undefined ? {} : { readWorkLog }),
+      });
+      await world.start();
+      return world;
+    };
+
+    test.each([
+      ["a command in the stage and the answer", true, "verifying", true],
+      ["no answer that it was run", false, "verifying", false],
+      ["a command only in another stage", true, "implementing", false],
+    ] as const)(
+      "reports it with %s",
+      async (_case, answer, label, expected) => {
+        const world = await reviewed(answer, async () => commandLogOf(label));
+
+        expect(world.latest().reviewReport).toMatchObject({
+          executed: true,
+          stopReason: null,
+          ranPrCode: expected,
+        });
+      },
+    );
+
+    test("keeps the record that the run of the code began when nothing was run", async () => {
+      const world = await reviewed(false, undefined);
+
+      expect(world.settled).toEqual([{ executed: true, stopReason: null }]);
+    });
+
+    test("does not say that the code was run when the work log cannot be read", async () => {
+      const world = await reviewed(true, async () => {
+        throw new Error("unreadable");
+      });
+
+      expect(world.latest().reviewReport).toMatchObject({
+        summary: ANSWER.summary,
+        ranPrCode: false,
+      });
+    });
+
+    test("writes no report when the run is stopped while the work log is read", async () => {
+      const world = await reviewed(true, async (stopRun) => {
+        stopRun();
+        return commandLogOf("verifying");
+      });
+
+      expect(world.latest().reviewReport).toBeUndefined();
+    });
+  });
+
   describe("when the run of the code wrote the report in its last message", () => {
     const ran = () =>
       setUp({
@@ -2418,6 +2519,7 @@ describe("a review that may run the code", () => {
 
     expect(world.latest().reviewReport).toMatchObject({
       executed: true,
+      ranPrCode: false,
       unstructured: true,
       summary: "ran",
     });
@@ -3976,6 +4078,7 @@ describe("the preparation of a re-review", () => {
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,
+      ranPrCode: null,
       previous: null,
       unstructured: false,
       truncated: false,

@@ -480,6 +480,7 @@ function report(overrides: Partial<ReviewReport>): ReviewReport {
     headSha: "head",
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

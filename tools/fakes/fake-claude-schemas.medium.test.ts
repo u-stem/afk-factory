@@ -76,6 +76,7 @@ const REVIEW_FACTS = {
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,
+  ranCommand: false,
   stopReason: null,
   ciFailed: false,
 } as const;

@@ -711,6 +711,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
   return {
     headSha: SHA,
     executed: true,
+    ranPrCode: true,
     readOnly: false,
     stopReason: null,
     moved: false,
@@ -1125,6 +1126,21 @@ describe("composeReviewBody", () => {
       composeReviewBody(bodyInput({ executed: false, readOnly: true })),
     ).toContain(
       "\n\nコードは動かさず読んだだけです。この PR は、コードを動かす条件を満たしていません。\n\n",
+    );
+  });
+
+  test("says near the conclusion that the code could be run but was not, and not in the footer", () => {
+    const body = composeReviewBody(bodyInput({ ranPrCode: false }));
+
+    expect([
+      body.includes("\n\nコードは動かせましたが、動かさずに終えました。\n\n"),
+      body.includes("コードを動かして確認"),
+    ]).toEqual([true, false]);
+  });
+
+  test("keeps the text of a report from before the answer on whether the code was run", () => {
+    expect(composeReviewBody(bodyInput({ ranPrCode: null }))).toBe(
+      composeReviewBody(bodyInput({ ranPrCode: true })),
     );
   });
 
