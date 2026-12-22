@@ -219,6 +219,33 @@ describe("instructedModelsOf", () => {
       expected: ["claude-opus-5-6"],
     },
     {
+      case: "nothing when no alias was requested and the initial model was not called",
+      launch: {
+        requestedModel: null,
+        model: "claude-opsu-5-6",
+        usedModels: ["claude-sonnet-5-6"],
+      },
+      expected: [],
+    },
+    {
+      case: "the initial model when no alias was requested and the used models are unknown",
+      launch: {
+        requestedModel: null,
+        model: "claude-opus-5-6",
+        usedModels: null,
+      },
+      expected: ["claude-opus-5-6"],
+    },
+    {
+      case: "the initial model when no alias was requested and the used models are empty",
+      launch: {
+        requestedModel: null,
+        model: "claude-opus-5-6",
+        usedModels: [],
+      },
+      expected: ["claude-opus-5-6"],
+    },
+    {
       case: "nothing when no alias was requested and the initial model is unknown",
       launch: {
         requestedModel: null,
