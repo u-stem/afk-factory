@@ -863,6 +863,7 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
     - このときは、一時フォルダも残る
   - テストが別のセッションで起こしたプロセスの親が、控える前に終わった
   - `ps` を使えない
+    - 途中から読めなくなったときは、直前までに控えたものだけを止める
     - 残りうることを、stderr に出す
 
 ## C2 を測らない理由
@@ -876,5 +877,3 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
 
 - Bun 標準のカバレッジが分岐を測れるようになったら、istanbul の仕組みを外して Bun 標準に戻す
   - Bun 側の作業は oven-sh/bun#7100 と oven-sh/bun#46534 で追える
-  - 候補は Stryker と、`bun test` 用の `@hughescr/stryker-bun-runner` である
-  - 実行が重くなるので、変更したファイルだけを対象にする（`--incremental`）

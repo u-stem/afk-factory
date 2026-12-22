@@ -2,6 +2,8 @@
 // ランナーは、テストを別のセッションで起こす(`detached: true`)。Stryker を止めても、そのグループには届かないので、pid で追う。
 
 const SAMPLE_INTERVAL_MS = 1000;
+// `ps` を読めないときに、控えを信じてよい古さの上限。これより古い pid は、別のプロセスに使い回されうる。
+const TRUSTED_AGE_MS = 2 * SAMPLE_INTERVAL_MS;
 // 止めたプロセスが消えるのを待つ長さの上限と、見直す間隔。
 const GONE_TIMEOUT_MS = 5000;
 const GONE_POLL_MS = 50;
@@ -19,8 +21,12 @@ type ProcessTable = ReadonlyMap<number, ProcessInfo>;
 // pid、親の pid、プロセスグループ、状態、起動時刻。
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/;
 
-// 動いているプロセスの表。読めなければ undefined。終わって回収を待つもの(状態が Z)は、除く。
-async function readProcesses(): Promise<ProcessTable | undefined> {
+/**
+ * 動いているプロセスの表を読む。終わって回収を待つもの(状態が Z)は、除く。
+ *
+ * @returns pid ごとの表。`ps` を読めなければ undefined。
+ */
+export async function readProcesses(): Promise<ProcessTable | undefined> {
   try {
     const child = Bun.spawn(
       ["ps", "-A", "-o", "pid=,ppid=,pgid=,stat=,lstart="],
@@ -66,7 +72,7 @@ export type DescendantWatch = {
   /**
    * 控えるのをやめ、残っている子孫をすべて止めて、消えるまで待つ。
    *
-   * @returns 止めきれたか。`ps` を読めないか、時間までに消えなければ false。
+   * @returns 止めきれたか。`ps` を読めないか、時間までに消えなければ false。読めないときも、直前までに控えたものは止める。
    */
   stop(): Promise<boolean>;
 };
@@ -78,12 +84,18 @@ export type DescendantWatch = {
  * 控えた子孫が長になったグループに残るものも、子孫とみなす。
  *
  * @param rootPid 起こした子の pid。
+ * @param read プロセスの表の読み方。テストが差し替える。
  * @returns 控え。使い終えたら、必ず `stop` を呼ぶ。
  */
-export function watchDescendants(rootPid: number): DescendantWatch {
+export function watchDescendants(
+  rootPid: number,
+  read: typeof readProcesses = readProcesses,
+): DescendantWatch {
   let known = new Map<number, string>();
   // 控えた子孫が長になったグループ。
   let groups = new Set<number>();
+  // 控えを最後に読めた時刻。
+  let readAt = Number.NEGATIVE_INFINITY;
 
   function update(table: ProcessTable): void {
     const alive = new Map<number, string>();
@@ -108,9 +120,10 @@ export function watchDescendants(rootPid: number): DescendantWatch {
   }
 
   async function sample(): Promise<boolean> {
-    const table = await readProcesses();
+    const table = await read();
     if (table === undefined) return false;
     update(table);
+    readAt = performance.now();
     return true;
   }
 
@@ -134,7 +147,16 @@ export function watchDescendants(rootPid: number): DescendantWatch {
       // 先に、増えなくなるまで一時停止させる。動いている親を1つずつ止めると、その間に起きた子を見落とすため。
       const paused = new Set<number>();
       for (;;) {
-        if (!(await sample())) return false;
+        if (!(await sample())) {
+          // 一時停止させたまま残すと、自分で終わることもできない。
+          const trusted = performance.now() - readAt <= TRUSTED_AGE_MS;
+          const targets = new Set([
+            ...paused,
+            ...(trusted ? known.keys() : []),
+          ]);
+          for (const pid of targets) signal(pid, "SIGKILL");
+          return false;
+        }
         const fresh = [...known.keys()].filter((pid) => !paused.has(pid));
         if (fresh.length === 0) break;
         for (const pid of fresh) {

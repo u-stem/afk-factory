@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { waitForPid } from "@/server/infrastructure/process/pid-file";
 
-import { watchDescendants } from "./processes";
+import { readProcesses, watchDescendants } from "./processes";
 import { isRunning } from "./repository.test-support";
 
 let folder: string;
@@ -32,6 +32,55 @@ function start(script: string) {
   });
   return { child, pidFile };
 }
+
+// 止めたプロセスは、親に回収されるまで少し残る。
+async function disappears(pid: number): Promise<boolean> {
+  const giveUpAt = performance.now() + 3000;
+  while (isRunning(pid) && performance.now() < giveUpAt) await Bun.sleep(20);
+  return !isRunning(pid);
+}
+
+describe("watchDescendants when ps stops working", () => {
+  // 控えに載ってから、`readsLeft` 回だけ読めて、その後は読めなくなる。
+  async function stopWithFailingReads(readsLeft: number, waitMs: number) {
+    const { child, pidFile } = start(
+      `${START_DETACHED} setInterval(() => {}, 1000);`,
+    );
+    const pid = await waitForPid(pidFile);
+    const first = Promise.withResolvers<void>();
+    let left = Number.POSITIVE_INFINITY;
+    const watch = watchDescendants(child.pid, async () => {
+      if (left <= 0) return undefined;
+      left -= 1;
+      const table = await readProcesses();
+      first.resolve();
+      return table;
+    });
+    await first.promise;
+    left = readsLeft;
+    await Bun.sleep(waitMs);
+    const stopped = await watch.stop();
+    return { child, pid, stopped };
+  }
+
+  test.each([
+    ["before pausing", 0],
+    ["after pausing", 1],
+  ])("still kills what it has recorded (%s)", async (_case, readsLeft) => {
+    const { pid, stopped } = await stopWithFailingReads(readsLeft, 0);
+    expect([stopped, await disappears(pid)]).toEqual([false, true]);
+  });
+
+  test("does not signal an old record, whose pid may be reused", async () => {
+    const { child, pid } = await stopWithFailingReads(0, 2500);
+    try {
+      expect(isRunning(pid)).toBe(true);
+    } finally {
+      process.kill(pid, "SIGKILL");
+      child.kill("SIGKILL");
+    }
+  });
+});
 
 describe("watchDescendants", () => {
   test("stops a descendant in another session", async () => {

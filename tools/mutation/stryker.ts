@@ -58,8 +58,9 @@ export function strykerConfig(
     // 既定の HTML の報告は、作業のフォルダに書かれる。
     reporters: ["json"],
     jsonReporter: { fileName: reportPath },
-    // Stryker は、git が無視するファイルも写す。テストに要らない出力を外す。
+    // Stryker は、git が無視するファイルも写す。テストに要らない出力と、開発用の DB を外す。
     ignorePatterns: [
+      "/data",
       "/coverage",
       "/test-results",
       "/playwright-report",

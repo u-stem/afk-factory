@@ -55,6 +55,13 @@ describe("narrowReport", () => {
   });
 });
 
+describe("narrowReport with a gap between the changed lines", () => {
+  test("drops a mutant that spans an unchanged line", () => {
+    const lines = new Map([[PATH, new Set([2, 4])]]);
+    expect(narrowReport(reportOf([2, 1], [4, 9]), lines).files).toEqual({});
+  });
+});
+
 describe("parseReport", () => {
   test("rejects a report without files", () => {
     expect(() => parseReport("{}")).toThrow();
