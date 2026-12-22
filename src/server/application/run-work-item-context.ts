@@ -98,6 +98,7 @@ export type RunWorkItemDeps = {
     | "findById"
     | "update"
     | "lastPushedSha"
+    | "listConflictResolutions"
     | "prBodies"
     | "targetShas"
     | "listByWorkItem"

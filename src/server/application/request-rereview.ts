@@ -8,6 +8,7 @@ import type {
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   type FixRereviewRefusal,
@@ -22,7 +23,7 @@ import {
  * - `not_rereviewable`: 今は頼めない。再レビューを省いて完了にしたままの項目でないか、PR の今のレビューでない
  * - `rereview_settings_off`: 「PR のレビュー」か「指摘の自動修正」が切れている
  * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
- * - `head_moved`: PR の先頭が、修正の実行が push したコミットから動いた
+ * - `head_moved`: PR の先頭が、修正の実行が push したコミットから、ファクトリーの衝突の解消のほかで動いた
  * - `pull_request_approved`: PR が承認済みである
  * - `auto_merge_enabled`: PR に自動マージが設定されている
  * - `label_missing`: レビューを頼んだラベルが、PR にない
@@ -82,13 +83,14 @@ const REFUSALS: Readonly<
  * 3. 読み直した PR が、自動の再レビューと同じ確かめを通る(`judgeRereviewPullRequest`)
  * 重ねて頼んでも、始まるのは1回だけである。先の頼みが項目を待機中に戻すので、後の頼みは 2 で断られる。
  *
- * @param deps 設定、再レビューの判断の保存先、作業項目、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻。`onMayStart` は、始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。
+ * @param deps 設定、再レビューの判断の保存先、作業項目、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻。`onMayStart` は、始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。
  * @returns 項目の ID を受けて、再レビューを始めたら成功を、始めなければ理由を返す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createRequestRereview(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly store: Pick<FixRereviewStore, "findSkipped" | "restart">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<RunRepository, "listConflictResolutions">;
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
   readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
   readonly pullRequests: Pick<PullRequestHost, "state">;

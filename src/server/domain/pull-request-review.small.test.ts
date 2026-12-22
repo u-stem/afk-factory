@@ -129,6 +129,69 @@ describe("judgeReviewMode", () => {
     expect(judgeReviewMode({ ...OWN, headShaAtLabel: null })).toBe("read_only");
   });
 
+  describe("after conflict resolutions of the factory", () => {
+    const FIRST = "b".repeat(40);
+    const SECOND = "c".repeat(40);
+    const RESOLUTIONS = [
+      { headSha: OWN.headShaAtLabel, pushedSha: FIRST },
+      { headSha: FIRST, pushedSha: SECOND },
+    ];
+    const RESOLVED = { ...OWN, headSha: SECOND, resolutions: RESOLUTIONS };
+
+    test("lets the code run after one resolution from the consented head", () => {
+      expect(judgeReviewMode({ ...RESOLVED, headSha: FIRST })).toBe(
+        "executing",
+      );
+    });
+
+    test("lets the code run after two resolutions in a row", () => {
+      expect(judgeReviewMode(RESOLVED)).toBe("executing");
+    });
+
+    test("lets the code run after a resolution of the commit the fix run pushed", () => {
+      expect(
+        judgeReviewMode({
+          ...RESOLVED,
+          headShaAtLabel: "e".repeat(40),
+          fixConsentedHeadSha: FIRST,
+        }),
+      ).toBe("executing");
+    });
+
+    test("reads only when a person pushed after the resolutions", () => {
+      expect(judgeReviewMode({ ...RESOLVED, headSha: "d".repeat(40) })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only when a person pushed before the resolution", () => {
+      expect(
+        judgeReviewMode({
+          ...RESOLVED,
+          resolutions: [{ headSha: FIRST, pushedSha: SECOND }],
+        }),
+      ).toBe("read_only");
+    });
+
+    test("reads only when there is no record of the head at the label", () => {
+      expect(judgeReviewMode({ ...RESOLVED, headShaAtLabel: null })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only a pull request of another author", () => {
+      expect(judgeReviewMode({ ...RESOLVED, authorId: "U_other" })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only a pull request from a fork", () => {
+      expect(judgeReviewMode({ ...RESOLVED, isCrossRepository: true })).toBe(
+        "read_only",
+      );
+    });
+  });
+
   describe("after a fix run", () => {
     const FIXED = "b".repeat(40);
     const AFTER_FIX = { ...OWN, headSha: FIXED, fixConsentedHeadSha: FIXED };

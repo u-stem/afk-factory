@@ -1784,6 +1784,7 @@ const handOffReviewFindings = createHandOffReviewFindings({
 const startFixRereviews = createStartFixRereviews({
   settings: settingsRepository,
   store: fixRereviewStore,
+  runs: runRepository,
   waits: fixRereviewWaits,
   workItems: repository,
   products: productRepository,
@@ -2196,6 +2197,7 @@ const apiUseCases: ApiUseCases = {
   requestRereview: createRequestRereview({
     settings: settingsRepository,
     store: fixRereviewStore,
+    runs: runRepository,
     workItems: repository,
     products: productRepository,
     github: githubReviewPullRequestsForRequest,

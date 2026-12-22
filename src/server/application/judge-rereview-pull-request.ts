@@ -9,6 +9,7 @@ import type {
   PullRequestHost,
   PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
+import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   judgeReviewLabel,
@@ -62,9 +63,10 @@ function pullRequestFacts(
  * GitHub で PR を読み直して、修正の後の再レビューを始めてよいかを決める。何も書かない。
  *
  * 自動の再レビュー(`createStartFixRereviews`)と、人が頼む再レビュー(`createRequestRereview`)が、同じ確かめを通るために、ここに1つだけ置く。
+ * 衝突の解消の記録は、GitHub を読んだ後に読む。読む間に終わった解消も、拾うためである。
  * 答えは、読んだ時点のものである。呼ぶ側は、書く前に、記録だけの確かめをもう一度行う。
  *
- * @param deps 設定、作業項目、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports。
+ * @param deps 設定、作業項目、実行、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports。
  * @param target レビューの項目と、読む PR と、修正の実行が push したコミット。
  * @returns 判断の結果。GitHub に2回まで問い合わせるので、数秒かかることがある。
  */
@@ -72,6 +74,7 @@ export async function judgeRereviewPullRequest(
   deps: {
     readonly settings: Pick<FactorySettingsRepository, "get">;
     readonly workItems: Pick<WorkItemRepository, "findById">;
+    readonly runs: Pick<RunRepository, "listConflictResolutions">;
     readonly products: Pick<ProductRepository, "listIntakeProducts">;
     readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
     readonly pullRequests: Pick<PullRequestHost, "state">;
@@ -119,6 +122,10 @@ export async function judgeRereviewPullRequest(
               }),
             ),
       pushedSha: target.fixRun.pushedSha,
+      resolutions: deps.runs.listConflictResolutions(
+        pullRequest.repository,
+        pullRequest.number,
+      ),
     }),
   };
 }

@@ -314,6 +314,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      listConflictResolutions: () => [],
       prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],

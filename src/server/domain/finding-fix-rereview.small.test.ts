@@ -224,6 +224,7 @@ function judge(
     pullRequest: openPullRequest(),
     label: "trusted",
     pushedSha: PUSHED,
+    resolutions: [],
     ...overrides,
   });
 }
@@ -231,6 +232,33 @@ function judge(
 describe("judgeFixRereviewFromPullRequest", () => {
   test("starts when every condition holds", () => {
     expect(judge()).toBeNull();
+  });
+
+  test("starts when only conflict resolutions moved the head after the fix", () => {
+    expect(
+      judge({
+        pullRequest: openPullRequest({ headSha: OTHER }),
+        resolutions: [{ headSha: PUSHED, pushedSha: OTHER }],
+      }),
+    ).toBeNull();
+  });
+
+  test("refuses when a person pushed after the conflict resolution", () => {
+    expect(
+      judge({
+        pullRequest: openPullRequest({ headSha: OTHER }),
+        resolutions: [{ headSha: PUSHED, pushedSha: "e".repeat(40) }],
+      }),
+    ).toBe("head_moved");
+  });
+
+  test("still refuses an approved pull request after a conflict resolution", () => {
+    expect(
+      judge({
+        pullRequest: openPullRequest({ headSha: OTHER, approved: true }),
+        resolutions: [{ headSha: PUSHED, pushedSha: OTHER }],
+      }),
+    ).toBe("approved");
   });
 
   test("refuses when the pull request cannot be read", () => {

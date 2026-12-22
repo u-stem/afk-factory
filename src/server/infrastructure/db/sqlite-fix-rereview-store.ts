@@ -35,6 +35,7 @@ import type {
   StatusActor,
   StatusChangeReason,
 } from "@/server/domain/work-item-status";
+import { readConflictResolutions } from "@/server/infrastructure/db/conflict-resolution-reads";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -213,6 +214,7 @@ export function createSqliteFixRereviewStore(
       ) {
         continue;
       }
+      const { pushedSha } = fix;
       try {
         if (!isWorkItemStatus(row.reviewStatus)) {
           return invalid(row.reviewRunId, "review_status");
@@ -250,7 +252,7 @@ export function createSqliteFixRereviewStore(
               },
               fixRun: {
                 id: fix.id,
-                pushedSha: fix.pushedSha,
+                pushedSha,
                 finishedAt: fix.finishedAt,
               },
               originStatus,
@@ -260,7 +262,12 @@ export function createSqliteFixRereviewStore(
                 previousFindingCount:
                   report === null ? null : previousFindingCount(report),
                 entries: carriedEntries(fix.id, row.reviewRunId),
-                resolvedConflict: fix.conflictHeadSha !== null,
+                // 修正の push の後に、解消の実行が先頭を進めていれば、再レビューを省かせない。
+                resolvedConflict:
+                  fix.conflictHeadSha !== null ||
+                  readConflictResolutions(db, row.repository, row.number).some(
+                    ({ headSha }) => headSha === pushedSha,
+                  ),
                 relabelKept: row.relabelPendingAt !== null,
               },
             },

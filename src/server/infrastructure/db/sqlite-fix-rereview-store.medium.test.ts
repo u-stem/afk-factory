@@ -756,6 +756,52 @@ describe("the facts for skipping the re-review", () => {
     expect(facts()?.resolvedConflict).toBe(true);
   });
 
+  // 解消だけの実行が、`headSha` から PR の先頭を進めたことにする。
+  function addResolution(headSha: string) {
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-resolution",
+      workItemId: "origin",
+      attempt: 3,
+      repository: "acme/blog",
+      branch: "feature/origin",
+      startedAt: FIX_FINISHED,
+    });
+    runs.update("run-resolution", {
+      result: "succeeded",
+      prNumber: 7,
+      conflictHeadSha: headSha,
+      pushedSha: "c".repeat(40),
+    });
+    db.run(
+      sql`UPDATE runs SET origin_run_id = 'run-origin' WHERE id = 'run-resolution'`,
+    );
+    db.run(
+      sql`INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id) VALUES ('request-resolution', 'origin', 'run-origin', 1, 'run-resolution')`,
+    );
+    db.run(
+      sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES ('entry-resolution', 'request-resolution', 0, 'auto_conflict', 'Resolve')`,
+    );
+  }
+
+  test("says that a conflict was resolved after the push of the fix run", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+    addResolution(PUSHED);
+
+    expect(facts()?.resolvedConflict).toBe(true);
+  });
+
+  test("does not count a conflict that was resolved before the fix run", () => {
+    addOrigin();
+    handOffAndFix(addReview());
+    addResolution(HEAD);
+
+    expect(facts()?.resolvedConflict).toBe(false);
+  });
+
   test("says that the label was put on again during the run", () => {
     addOrigin();
     handOffAndFix(addReview());
