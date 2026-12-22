@@ -2644,9 +2644,14 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - `design_review`: 設計を確かめる
   - `factory_stopped`: 実行を再開するか中止するかを決める
   - 通知の題は、次のとおりである
-    - 承認を待つ3つは、「ワークフローの変更を確かめてください」と「要件の確認を待っています」と「設計の確認を待っています」である
+    - 承認を待つ3つは、次の順である
+      - 「ワークフローの変更を確かめてください」
+      - 「要件の確認を待っています」
+      - 「設計の確認を待っています」
     - `factory_stopped` は、「自動では再開しませんでした」である
-  - 文の SSOT は、`src/shared/run-failure-text.ts` の `DECISION_PAUSE_TEXTS` と `STOP_GAVE_UP_TEXT` である
+  - 文の SSOT は、`src/shared/run-failure-text.ts` の次の2つである
+    - `DECISION_PAUSE_TEXTS`
+    - `STOP_GAVE_UP_TEXT`
   - 「この要件で進める」か「この設計で進める」を押して、「再開」を求めたら、現れなくなる
 - `decision_needed` には、項目の名前を添える
 - `input_needed` の対象は、人の答えを待つ、入力待ちの止まりである
