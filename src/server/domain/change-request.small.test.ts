@@ -24,6 +24,7 @@ import {
   isGithubEntryKind,
   judgeChangeRequest,
   judgeNoCommitEnding,
+  limitedReplyBody,
   type NoCommitEnding,
   someEntryAnswers,
   validateChangeRequestContent,
@@ -368,6 +369,17 @@ describe("findingLocation", () => {
 
   test("has no place for a finding of the whole pull request", () => {
     expect(findingLocation({ path: null, line: null })).toBeUndefined();
+  });
+});
+
+describe("limitedReplyBody", () => {
+  test.each([
+    ["budget_exceeded", "金額"],
+    ["time_exceeded", "時間"],
+  ] as const)("says that no reply was written on %s", (limit, label) => {
+    expect(limitedReplyBody(limit)).toBe(
+      `実行が${label}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確かめてください。`,
+    );
   });
 });
 

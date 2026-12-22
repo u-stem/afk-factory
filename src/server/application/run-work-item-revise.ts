@@ -102,7 +102,7 @@ import type { MergeConflict } from "@/server/domain/merge-conflict";
 import { carriedOver } from "@/server/domain/pr-claim-check";
 import type { LaterResolution } from "@/server/domain/pre-pr-review-fix";
 import { changedTestFiles } from "@/server/domain/review-flags";
-import { workTreeOwnerId } from "@/server/domain/run";
+import { type RunLimit, workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
 
@@ -687,6 +687,7 @@ function requestOf(context: RunContext): ChangeRequest {
  *
  * 答えは、検証を通った後、秘密の値の走査と push の前に頼む(`recordEntryReplies`)。
  * 直しの後のコミットを、答えに反映させるため。走査か push で失敗しても、答えは残る。
+ * 答えか本文を書かせる起動が、実行の金額か時間の上限に達したときも、検証を通ったコミットは push する。答えは決まった文になり、本文は前のままにする。
  * 同じ呼び出しで、PR の本文のうち、エージェントが書いた文も、書き直させる。ファクトリーが前に書いた文(控え)を、PR を作った実行から引いて渡す。
  *
  * コミットがなく、作業ツリーが手つかずのときだけ、成功で終われる(`finishWithoutCommits`)。
@@ -744,6 +745,7 @@ export async function reviseWork(
     originRunId,
     copies,
     prBody: replied.prBody,
+    limit: replied.limit,
     read,
     resolved:
       open === undefined
@@ -766,7 +768,7 @@ async function untouched(context: RunContext): Promise<boolean> {
  * コミットを足さなかった修正の実行を、答えだけで終わらせる。PR は更新しない。
  *
  * 次の順に進める。
- * 1. 依頼の中身ごとの答えを書かせて、保存する(`recordEntryReplies`)。形に沿った答えが得られなければ、`no_commits` で失敗にする
+ * 1. 依頼の中身ごとの答えを書かせて、保存する(`recordEntryReplies`)。形に沿った答えが得られなければ、`no_commits` で失敗にする。実行の上限に達したら、その失敗を投げる
  * 2. 答えの種類から、終わり方を決める(`judgeNoCommitEnding`)。直したと答えた中身があれば、コミットがないのは食い違いなので、`no_commits` で失敗にする
  * 3. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は、すべて質問への答えなら `request_answered`、直さない中身があれば `request_declined`
  *
@@ -808,6 +810,13 @@ const NO_COPY_NOTE =
   "the pull request body was not updated: the factory has no copy of the body that it wrote";
 const NO_BODY_NOTE =
   "the pull request body was not updated: the agent did not return a new body";
+// 書かせる起動が、実行の上限に達したとき。
+const BODY_LIMIT_NOTES: Readonly<Record<RunLimit, string>> = {
+  budget_exceeded:
+    "the pull request body was not updated: the run used up the budget",
+  time_exceeded:
+    "the pull request body was not updated: the run used up the time limit",
+};
 const PROSE_EDITED_NOTE =
   "the pull request body was not updated: a person edited it after the factory wrote it";
 
@@ -833,14 +842,19 @@ async function readyProse(
   body: {
     readonly copies: readonly string[];
     readonly prBody: string | undefined;
+    readonly limit: RunLimit | undefined;
   },
 ): Promise<ProseDecision> {
-  const { copies, prBody } = body;
+  const { copies, prBody, limit } = body;
   if (copies.length === 0) {
     return { kind: "keep", notice: "no_copy", note: NO_COPY_NOTE };
   }
   if (prBody === undefined) {
-    return { kind: "keep", notice: "no_body", note: NO_BODY_NOTE };
+    return {
+      kind: "keep",
+      notice: "no_body",
+      note: limit === undefined ? NO_BODY_NOTE : BODY_LIMIT_NOTES[limit],
+    };
   }
   if (prBody.length > PR_BODY_MAX_LENGTH) {
     return {
@@ -926,7 +940,7 @@ async function tryReadRangeChanges(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`resolved` は、確かめさせた PR 前の指摘(`open`)と、後の修正で解けたというエージェントの答え(`answers`)で、確かめさせなかったときは undefined。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
+ * @param body 本文の書き直し。`resolved` は、確かめさせた PR 前の指摘(`open`)と、後の修正で解けたというエージェントの答え(`answers`)で、確かめさせなかったときは undefined。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`limit` は書かせる起動が達した上限(達しなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
  */
 async function publishRevision(
   context: RunContext,
@@ -935,6 +949,7 @@ async function publishRevision(
     readonly originRunId: string;
     readonly copies: readonly string[];
     readonly prBody: string | undefined;
+    readonly limit: RunLimit | undefined;
     readonly read: RangeChanges | undefined;
     readonly resolved:
       | {

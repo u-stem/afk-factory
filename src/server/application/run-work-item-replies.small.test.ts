@@ -3,12 +3,18 @@ import { describe, expect, test } from "bun:test";
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
+import {
+  RunFailure,
+  UsageLimitReached,
+} from "@/server/application/run-work-item-context";
 import { fakeContext } from "@/server/application/run-work-item-context.test-support";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
+  CONFLICT_GONE_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
+  limitedReplyBody,
 } from "@/server/domain/change-request";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
 import type { LaunchLabel } from "@/server/domain/work-log";
@@ -65,7 +71,7 @@ function jsonText(value: unknown): string {
   return ["Here it is.", "```json", JSON.stringify(value), "```"].join("\n");
 }
 
-// `answers` は、頼むたびに返す結果。`keeps` が真なら、キャッシュを読める起動(`answerKeepingCache`)で、囲みの中に入れて返す。
+// `answers` は、頼むたびに返す結果。`Error` なら投げる。`keeps` が真なら、キャッシュを読める起動(`answerKeepingCache`)で、囲みの中に入れて返す。
 function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
   const asked: Asked[] = [];
   const kept: { prompt: string; label: LaunchLabel | undefined }[] = [];
@@ -95,6 +101,7 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
         purposes.push(purpose);
         const value = options.answers[next];
         next += 1;
+        if (value instanceof Error) throw value;
         return completed(value);
       },
     },
@@ -564,6 +571,128 @@ describe("recordEntryReplies for the pull request body", () => {
 
       expect(world.asked).toEqual([]);
     });
+  });
+});
+
+describe("recordEntryReplies at a limit of the run", () => {
+  const COPY = { current: "Old body" };
+  const STORED = requestOf([
+    entry("entry-1", { kind: "answer", body: "Done.", repliedAt: NOW }),
+  ]);
+  const LIMITS = ["budget_exceeded", "time_exceeded"] as const;
+
+  test.each(LIMITS)(
+    "stores for every entry that no reply was written on %s",
+    async (limit) => {
+      const world = setUp({ answers: [new RunFailure(limit, "used up")] });
+
+      await recordEntryReplies(world.context, TWO, true, COPY);
+
+      expect(world.recorded.map(({ replies }) => replies)).toEqual([
+        [
+          { entryId: "entry-1", kind: "fix", body: limitedReplyBody(limit) },
+          { entryId: "entry-2", kind: "fix", body: limitedReplyBody(limit) },
+        ],
+      ]);
+    },
+  );
+
+  test.each(LIMITS)("returns no body and the limit on %s", async (limit) => {
+    const world = setUp({ answers: [new RunFailure(limit, "used up")] });
+
+    const result = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(result).toEqual({
+      kinds: ["fix", "fix"],
+      prBody: undefined,
+      resolvedFindings: [],
+      limit,
+    });
+  });
+
+  test("says that no reply was written when the second ask reaches the limit", async () => {
+    const world = setUp({
+      answers: ["broken", new RunFailure("budget_exceeded", "used up")],
+    });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.recorded[0]?.replies[0]?.body).toBe(
+      limitedReplyBody("budget_exceeded"),
+    );
+  });
+
+  test("still answers that the conflict was gone", async () => {
+    const world = setUp({
+      answers: [new RunFailure("budget_exceeded", "used up")],
+    });
+    const request = requestOf([{ ...entry("entry-1"), kind: "conflict" }]);
+
+    await recordEntryReplies(world.context, request, true);
+
+    expect(world.recorded[0]?.replies).toEqual([
+      { entryId: "entry-1", kind: "answer", body: CONFLICT_GONE_REPLY_BODY },
+    ]);
+  });
+
+  test.each(LIMITS)(
+    "throws the failure on %s when there are no commits",
+    async (limit) => {
+      const failure = new RunFailure(limit, "used up");
+      const world = setUp({ answers: [failure] });
+
+      const error = await recordEntryReplies(world.context, TWO, false).catch(
+        (thrown: unknown) => thrown,
+      );
+
+      expect([error, world.recorded]).toEqual([failure, []]);
+    },
+  );
+
+  test.each([
+    ["another failure", new RunFailure("agent_error", "broken")],
+    ["the usage limit", new UsageLimitReached(null)],
+  ])("throws %s even when there are commits", async (_case, failure) => {
+    const world = setUp({ answers: [failure] });
+
+    const error = await recordEntryReplies(world.context, TWO, true).catch(
+      (thrown: unknown) => thrown,
+    );
+
+    expect([error, world.recorded]).toEqual([failure, []]);
+  });
+
+  test.each(LIMITS)(
+    "keeps the stored replies when the ask for the body alone ends on %s",
+    async (limit) => {
+      const world = setUp({ answers: [new RunFailure(limit, "used up")] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect([result, world.recorded]).toEqual([
+        { kinds: ["answer"], prBody: undefined, resolvedFindings: [], limit },
+        [],
+      ]);
+    },
+  );
+
+  test("throws another failure of the ask for the body alone", async () => {
+    const failure = new RunFailure("agent_error", "broken");
+    const world = setUp({ answers: [failure] });
+
+    const error = await recordEntryReplies(
+      world.context,
+      STORED,
+      true,
+      COPY,
+    ).catch((thrown: unknown) => thrown);
+
+    expect(error).toBe(failure);
   });
 });
 

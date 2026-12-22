@@ -9,14 +9,13 @@ import {
 } from "@/server/application/gate-document-records";
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
-import type {
-  PrText,
-  PrTextLimit,
-  WrittenPrText,
-} from "@/server/application/ports/pr-text";
+import type { PrText, WrittenPrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
-import { askInForm } from "@/server/application/run-work-item-answer";
+import {
+  askInForm,
+  untilRunLimit,
+} from "@/server/application/run-work-item-answer";
 import { requestAutoReview } from "@/server/application/run-work-item-auto-review";
 import {
   readChangeDiff,
@@ -123,7 +122,11 @@ import {
   type RiskAssessment,
   riskReasonLabel,
 } from "@/server/domain/risk-tier";
-import { workTreeOwnerId } from "@/server/domain/run";
+import {
+  RUN_LIMIT_LABELS,
+  type RunLimit,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 // プロダクトの拡張リポジトリの、PR の本文に足す欄のパス。
@@ -534,7 +537,7 @@ type Target =
       /** 本文の主張の確かめが読む、エージェントが書いた部分。閉じる語を包んである。 */
       readonly claimText: string;
       readonly base: string;
-      readonly limit: PrTextLimit | undefined;
+      readonly limit: RunLimit | undefined;
       /** 元の Issue を閉じる行を足すか。false なら、参照する行を足す(`WrittenPrText.keepsIssueOpen`)。 */
       readonly closes: boolean;
     };
@@ -792,7 +795,7 @@ function failOnLeak(verdict: LeakVerdict): void {
  *
  * 同じセッションのキャッシュを読めるときは、作業の起動と同じ道具で、呼び出しを断り、答えを文で書かせる。読めないときは、道具を渡さず、形に沿った結果で答えさせる(`askPrText`)。
  * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
- * 書かせる起動が、実行の金額か時間の上限に達したときも、PR は作る。検証とレビューを通った作業を、文が書けないことで失わないため(`answerPrText`)。
+ * 書かせる起動が、実行の金額か時間の上限に達したときも、PR は作る。検証とレビューを通った作業を、文が書けないことで失わないため(`untilRunLimit`)。
  * このときの題は作業項目の題、本文は作業の最後の文(`RunContext.lastMessage`)で、先頭に、代わりの文であることを書く(`standInBody`)。
  * 決まった形の答えがなく、起動の最後の文を本文にするときも、長さを切り、開いたままのコードのフェンスを閉じる(`limitBody`)。
  *
@@ -918,7 +921,7 @@ type PrTextReader<T> = {
 };
 
 /**
- * 同じセッションに、PR の文を書かせる起動を流し、答えを読む。実行の金額か時間の上限に達したときは、投げずに、達した上限を返す(`answerPrText`)。
+ * 同じセッションに、PR の文を書かせる起動を流し、答えを読む。実行の金額か時間の上限に達したときは、投げずに、達した上限を返す(`untilRunLimit`)。
  *
  * 書かせる起動は、2通りある(`askInForm`)。
  * - 続けるセッションのキャッシュを読める(`keepsCache`)ときは、作業の起動と同じ道具で、呼び出しを断り、答えを文で書かせる(`answerKeepingCache`)。結果の文を読む(`parseText`)
@@ -943,9 +946,9 @@ export async function askPrText<T>(
       readonly parsed: T | undefined;
       readonly resultText: string;
     }
-  | { readonly kind: "limited"; readonly limit: PrTextLimit }
+  | { readonly kind: "limited"; readonly limit: RunLimit }
 > {
-  const asked = await answerPrText(async () => {
+  const asked = await untilRunLimit(async () => {
     const answered = await askInForm(context.session, {
       prompt,
       jsonSchema: reader.jsonSchema,
@@ -966,44 +969,8 @@ export async function askPrText<T>(
     : { kind: "answered", ...asked.outcome };
 }
 
-/**
- * PR の文を書かせる起動を流す。実行の金額か時間の上限に達したときだけ、投げずに、達した上限を返す。
- *
- * 達するのは、起動の途中と、起動の前に残りがなかったときである。どちらも、数えるもの(`RunUsage`)が `RunFailure` で知らせる。
- * 一時停止と中止(`RunStopped`、`RunPaused`)、利用の上限(`UsageLimitReached`)、ほかの失敗の種類は、これまでどおり、そのまま投げる。
- * 主のセッションに役割の上限はないので、役割の上限(`SessionCapReached`)は受けない。
- *
- * @param ask 書かせる起動。
- * @returns 起動の結果か、達した上限。
- */
-async function answerPrText<T>(
-  ask: () => Promise<T>,
-): Promise<
-  | { readonly kind: "answered"; readonly outcome: T }
-  | { readonly kind: "limited"; readonly limit: PrTextLimit }
-> {
-  try {
-    return { kind: "answered", outcome: await ask() };
-  } catch (error) {
-    if (error instanceof RunFailure) {
-      switch (error.kind) {
-        case "budget_exceeded":
-        case "time_exceeded":
-          return { kind: "limited", limit: error.kind };
-      }
-    }
-    throw error;
-  }
-}
-
-// 上限に達したときの、本文の先頭の断り。PR を読む人に、文をエージェントが書いたのではないと伝える。
-const STAND_IN_LIMIT_LABELS: Readonly<Record<PrTextLimit, string>> = {
-  budget_exceeded: "金額",
-  time_exceeded: "時間",
-};
-
 // 上限に達した実行に残す、決まった文。エージェントの文は含めない。
-const PR_TEXT_LIMIT_NOTES: Readonly<Record<PrTextLimit, string>> = {
+const PR_TEXT_LIMIT_NOTES: Readonly<Record<RunLimit, string>> = {
   budget_exceeded:
     "the pull request text was not written because the run used up the budget",
   time_exceeded:
@@ -1026,11 +993,12 @@ const PR_TEXT_LIMIT_NOTES: Readonly<Record<PrTextLimit, string>> = {
  */
 export function standInBody(
   context: RunContext,
-  limit: PrTextLimit,
+  limit: RunLimit,
   withoutMessage: boolean,
 ): string {
   const message = context.lastMessage.current?.trim() ?? "";
-  const head = `> この題と本文は、PR の文を書く段が${STAND_IN_LIMIT_LABELS[limit]}の上限に達したため、ファクトリーが代わりに置いた文です。`;
+  // 本文の先頭の断り。PR を読む人に、文をエージェントが書いたのではないと伝える。
+  const head = `> この題と本文は、PR の文を書く段が${RUN_LIMIT_LABELS[limit]}の上限に達したため、ファクトリーが代わりに置いた文です。`;
   if (withoutMessage && message !== "") {
     return `${head}\n> 題は作業項目の題です。作業の最後の文は、秘密の値の走査に引っかかったため、省きました。`;
   }
@@ -1306,7 +1274,7 @@ function closeOpenBlocks(body: string): string[] {
  *
  * - `edited`: ファクトリーが書いた文と、今の文が違った
  * - `no_copy`: ファクトリーが書いた文の控えがなかった
- * - `no_body`: エージェントが、書き直した本文を返さなかった
+ * - `no_body`: エージェントが、書き直した本文を返さなかった。書かせる起動が、実行の上限に達したときを含む
  * - `too_long`: 書き直した本文が、長さの上限を超えた
  */
 export type ProseNotice = "edited" | "no_copy" | "no_body" | "too_long";

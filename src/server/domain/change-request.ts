@@ -1,5 +1,6 @@
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
+import { RUN_LIMIT_LABELS, type RunLimit } from "@/server/domain/run";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -446,6 +447,17 @@ export const PR_BODY_MAX_LENGTH = 20_000;
 /** 答えの形に沿った結果を、2回聞いても得られなかったとき、直した依頼の中身に書く文。 */
 export const FALLBACK_FIX_REPLY_BODY =
   "この依頼に沿って PR に修正を足しました。変更はコミットで確かめられます。";
+
+/**
+ * 答えを書く起動が、実行の上限に達したとき、依頼の中身に書く文を作る。
+ *
+ * エージェントが答えたように読ませないため、答えを書けなかったことと、達した上限だけを書き、依頼に応えたとは書かない。
+ *
+ * @param limit 達した上限。
+ */
+export function limitedReplyBody(limit: RunLimit): string {
+  return `実行が${RUN_LIMIT_LABELS[limit]}の上限に達したため、この依頼への返事を書けませんでした。依頼に応えているかは、PR のコミットで確かめてください。`;
+}
 
 /**
  * 修正の実行が、依頼の中身1件に返した答え。画面と CLI に平文で出す。
