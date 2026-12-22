@@ -20,6 +20,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import type { FinishedGroup } from "@/server/domain/finished-group";
 import { isFlowPattern, isPatternChooser } from "@/server/domain/flow-pattern";
 import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -176,11 +177,14 @@ const PATTERN_UNSETTLED = and(
 // 終わった(完了か中止の)行。
 const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
 
-// レビューでも監査でもない行。終了の一覧が、ファクトリーの足した項目で埋まらないように除くときに使う。
-const NOT_REVIEW_NOR_AUDIT = and(
-  ne(workItems.kind, "review" satisfies WorkItemKind),
-  ne(workItems.source, "audit" satisfies WorkItemSource),
-);
+// 終わった項目の、組ごとの条件。
+const REVIEW: WorkItemKind = "review";
+const AUDIT: WorkItemSource = "audit";
+const IN_GROUP = {
+  work: and(ne(workItems.kind, REVIEW), ne(workItems.source, AUDIT)),
+  reviews: eq(workItems.kind, REVIEW),
+  audits: eq(workItems.source, AUDIT),
+} as const satisfies Record<FinishedGroup, unknown>;
 
 /** 終わっていない(完了でも中止でもない)作業項目の条件。 */
 export const UNFINISHED = notInArray(workItems.status, [
@@ -529,7 +533,7 @@ export function createSqliteWorkItemRepository(
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
     },
 
-    listFinished({ limit, productId, excludeReviewsAndAudits, search }) {
+    listFinished({ limit, productId, group, search }) {
       const terms = searchTermsOf(search ?? "");
       const numbers = terms.flatMap((term) => term.digits ?? []);
       return db
@@ -541,7 +545,7 @@ export function createSqliteWorkItemRepository(
             ALIVE,
             FINISHED,
             productId === undefined ? undefined : eq(products.id, productId),
-            excludeReviewsAndAudits === true ? NOT_REVIEW_NOR_AUDIT : undefined,
+            group === undefined ? undefined : IN_GROUP[group],
             ...terms.map(matchesTerm),
           ),
         )

@@ -6,6 +6,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import type { FinishedGroup } from "@/server/domain/finished-group";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -1965,7 +1966,7 @@ describe("finished items", () => {
     query: {
       limit?: number;
       productId?: string;
-      excludeReviewsAndAudits?: boolean;
+      group?: FinishedGroup;
       search?: string;
     } = {},
   ): string[] {
@@ -2131,16 +2132,17 @@ describe("finished items", () => {
     addFinished("audit", at(4), { kind: "investigation", source: "audit" });
   }
 
-  test("leaves reviews and audits out when asked to", () => {
+  test.each([
+    ["work", ["investigation", "feature"]],
+    ["reviews", ["review"]],
+    ["audits", ["audit"]],
+  ] as const)("lists only the %s when asked to", (group, expected) => {
     addFinishedOfEachOrigin();
 
-    expect(finishedIds({ excludeReviewsAndAudits: true })).toEqual([
-      "investigation",
-      "feature",
-    ]);
+    expect(finishedIds({ group })).toEqual([...expected]);
   });
 
-  test("lists reviews and audits unless asked to leave them out", () => {
+  test("lists every group unless asked for one", () => {
     addFinishedOfEachOrigin();
 
     expect(finishedIds()).toEqual([
@@ -2151,10 +2153,10 @@ describe("finished items", () => {
     ]);
   });
 
-  test("applies the limit after leaving reviews and audits out", () => {
+  test("applies the limit within the group", () => {
     addFinishedOfEachOrigin();
 
-    expect(finishedIds({ limit: 2, excludeReviewsAndAudits: true })).toEqual([
+    expect(finishedIds({ limit: 2, group: "work" })).toEqual([
       "investigation",
       "feature",
     ]);

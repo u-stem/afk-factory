@@ -119,17 +119,17 @@ describe("createListFinishedWorkItems", () => {
     expect(queries).toEqual([{ limit: 51, productId: "p" }]);
   });
 
-  test("asks the repository to leave reviews and audits out", () => {
+  test("asks the repository for one group", () => {
     const { listFinishedWorkItems, queries } = setUp([]);
 
     listFinishedWorkItems({
       limit: 50,
       productId: undefined,
-      excludeReviewsAndAudits: true,
+      group: "reviews",
     });
 
     expect(queries).toEqual([
-      { limit: 51, productId: undefined, excludeReviewsAndAudits: true },
+      { limit: 51, productId: undefined, group: "reviews" },
     ]);
   });
 

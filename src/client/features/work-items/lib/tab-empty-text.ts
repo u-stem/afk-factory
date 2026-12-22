@@ -1,3 +1,4 @@
+import type { DoneView } from "@/client/features/work-items/lib/work-item-views";
 import type { ListTab, TabCounts } from "@/client/lib/list-tabs";
 import { DONE_EMPTY_TEXT, unfinishedEmptyText } from "@/shared/empty-text";
 
@@ -24,9 +25,12 @@ export function isFirstRun(counts: TabCounts, finishedCount: number): boolean {
   );
 }
 
-// 終了のタブで、除いたレビューと監査のほかに、並べる項目がないときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
-const DONE_ONLY_HIDDEN_TEXT =
-  "終了した作業項目は、レビューと監査のほかにありません。";
+// 終わった項目はあるが、選んだものがないときの文。「すべて」では、項目がなければ、終わった項目もない。プロダクトのページでは、先頭に「このプロダクトの」を足す。
+const DONE_VIEW_EMPTY_TEXTS = {
+  work: "終了した作業項目は、レビューと監査のほかにありません。",
+  reviews: "終了したレビューはまだありません。",
+  audits: "終了した監査はまだありません。",
+} as const satisfies Record<Exclude<DoneView, "all">, string>;
 
 /**
  * タブが空のときの文を決める。
@@ -51,27 +55,27 @@ export function tabEmptyText(
 /**
  * 終了のタブが空のときの文を決める。
  *
- * レビューと監査を除いていて、終わった項目があれば、「まだありません」とは言わない。除いた項目が終わっているため。
+ * 絞っていて、終わった項目がほかにあれば、絞ったものがないことを言う。「終了した作業項目はまだありません。」は、嘘になるため。
  *
  * @param state.inProduct プロダクトのページか。
  * @param state.firstRun 使い始めか(`isFirstRun`)。
  * @param state.finishedCount 同じ範囲(全体か、そのプロダクト)の、終わった項目の数。レビューと監査も数える。
- * @param state.showsReviewsAndAudits 出している一覧が、レビューと監査も並べるか。
+ * @param state.view 出している一覧が並べるもの。
  * @returns 空の表示の文。
  */
 export function doneTabEmptyText({
   inProduct,
   firstRun,
   finishedCount,
-  showsReviewsAndAudits,
+  view,
 }: {
   inProduct: boolean;
   firstRun: boolean;
   finishedCount: number;
-  showsReviewsAndAudits: boolean;
+  view: DoneView;
 }): string {
-  if (firstRun || showsReviewsAndAudits || finishedCount === 0) {
+  if (firstRun || view === "all" || finishedCount === 0) {
     return tabEmptyText("done", inProduct, firstRun);
   }
-  return `${inProduct ? "このプロダクトの" : ""}${DONE_ONLY_HIDDEN_TEXT}`;
+  return `${inProduct ? "このプロダクトの" : ""}${DONE_VIEW_EMPTY_TEXTS[view]}`;
 }

@@ -1268,15 +1268,16 @@ describe("GET /api/work-items/done", () => {
     expect(queries).toEqual([{ limit: 100, productId: ANCHOR }]);
   });
 
-  test("passes the request to leave reviews and audits out", async () => {
-    const { useCases, queries } = setUp();
+  test.each(["work", "reviews", "audits"])(
+    "passes the group (%s)",
+    async (group) => {
+      const { useCases, queries } = setUp();
 
-    await send(useCases, "/api/work-items/done?excludeReviewsAndAudits=true");
+      await send(useCases, `/api/work-items/done?group=${group}`);
 
-    expect(queries).toEqual([
-      { limit: 50, productId: undefined, excludeReviewsAndAudits: true },
-    ]);
-  });
+      expect(queries).toEqual([expect.objectContaining({ limit: 50, group })]);
+    },
+  );
 
   test("passes the search words", async () => {
     const { useCases, queries } = setUp();
@@ -1304,11 +1305,7 @@ describe("GET /api/work-items/done", () => {
     ["not a number", "limit=many", "limit"],
     ["over the maximum", "limit=1001", "limit"],
     ["product not an id", "productId=store", "productId"],
-    [
-      "exclusion not true",
-      "excludeReviewsAndAudits=false",
-      "excludeReviewsAndAudits",
-    ],
+    ["group not known", "group=all", "group"],
   ])("rejects a malformed query (%s)", async (_case, query, field) => {
     const { useCases } = setUp();
 

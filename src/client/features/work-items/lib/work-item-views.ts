@@ -22,13 +22,34 @@ export function parseDoneLimit(value: unknown): number | undefined {
 }
 
 /**
- * URL の `reviewsAndAudits` を、終了のタブがレビューと監査も並べるかとして読む。
+ * 終了のタブに並べるもの。選択欄に、この順で並べる。
  *
- * @param value URL の問い合わせから読んだ値。
- * @returns 真の値なら true。ほかは undefined(並べない)。既定の値を URL に残さないため、false は返さない。
+ * `all` のほかは、サーバーの組(`src/server/domain/finished-group.ts` の `FINISHED_GROUPS`)である。
  */
-export function parseShowsReviewsAndAudits(value: unknown): true | undefined {
-  return value === true ? true : undefined;
+export const DONE_VIEWS = ["work", "reviews", "audits", "all"] as const;
+
+export type DoneView = (typeof DONE_VIEWS)[number];
+
+/** 終了のタブに、初めに並べるもの。ファクトリーが足した項目で、頼んだ仕事の結果が埋もれないようにするため。 */
+export const DEFAULT_DONE_VIEW = "work" as const satisfies DoneView;
+
+/** 並べるものの、選択欄での名前。 */
+export const DONE_VIEW_LABELS = {
+  work: "作業",
+  reviews: "レビュー",
+  audits: "監査",
+  all: "すべて",
+} as const satisfies Record<DoneView, string>;
+
+/**
+ * 値を、終了のタブに並べるものとして読む。
+ *
+ * @param value URL の `show` か、選択欄の値。
+ * @returns 並べるもの。読めない値と、既定のものは undefined。既定の値を URL に残さないため。
+ */
+export function parseDoneView(value: unknown): DoneView | undefined {
+  const view = DONE_VIEWS.find((candidate) => candidate === value);
+  return view === DEFAULT_DONE_VIEW ? undefined : view;
 }
 
 /**
