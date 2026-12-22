@@ -115,8 +115,32 @@ function world(failures: number) {
       run: { result: "running", pauseReason: null, pausedAt: null },
     });
   const slots = () => listOccupiedRuns({ runs, control });
-  return { items, runs, flow, pauseLost, activity, resumable, resume, slots };
+  return {
+    items,
+    runs,
+    control,
+    runWorkItem,
+    flow,
+    pauseLost,
+    activity,
+    resumable,
+    resume,
+    slots,
+  };
 }
+
+// 立て直しが1回の回で決めてよいのは、この前提があるためである。
+describe("the start of a flow", () => {
+  test("registers the flow before the call returns", async () => {
+    const { runWorkItem, control } = world(0);
+
+    const running = runWorkItem("run-1");
+    const active = control.isActive("run-1");
+    await running;
+
+    expect(active).toBe(true);
+  });
+});
 
 describe("a run whose flow ended without writing how it ended", () => {
   test("is left running by the flow itself", async () => {
