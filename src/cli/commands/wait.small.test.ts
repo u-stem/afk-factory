@@ -294,6 +294,21 @@ describe("afkctl wait", () => {
     expect(result.sleeps).toHaveLength(MAX_FAILING_MS / POLL_MS + 1);
   });
 
+  test("counts the failing time anew after a read that succeeded", async () => {
+    const result = await wait([
+      {},
+      { unreadable: true },
+      { readMs: MAX_FAILING_MS },
+      { unreadable: true },
+      { status: "in_review" },
+    ]);
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      "#16 進行中 → 確認待ち\n",
+    ]);
+  });
+
   test("stops after the same time when every read of the server times out", async () => {
     const result = await wait([{}, { unreadable: true, readMs: 15_000 }]);
 

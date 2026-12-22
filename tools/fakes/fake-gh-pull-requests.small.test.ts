@@ -130,6 +130,12 @@ describe("pullRequestSnapshotAnswer", () => {
     });
   });
 
+  test("answers the default branch as the base", () => {
+    const answer = pullRequestSnapshotAnswer("PR_1", [ENTRY]);
+
+    expect(JSON.parse(answer.stdout).data.node.baseRefName).toBe("main");
+  });
+
   test("answers the label that the viewer applied", () => {
     const answer = pullRequestSnapshotAnswer("PR_1", [ENTRY]);
 

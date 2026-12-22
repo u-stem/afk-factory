@@ -55,9 +55,13 @@ function withFakeGit(body: string): Record<string, string> {
 
 // 複製に対する、指定のサブコマンドの呼び出しを、`release` ができるまで止める偽の git の本文。
 // 止まった呼び出しごとに、`held` に1行を書く。
-function holdingCallsTo(subcommand: string): string {
+// `gitDir` は、止める呼び出しの `--git-dir` の後ろの形である。省くと、`cloneDir` の複製だけを止める。
+function holdingCallsTo(
+  subcommand: string,
+  gitDir = `"${cloneDir()} "`,
+): string {
   return [
-    `case "$*" in *"--git-dir=${cloneDir()} "*" ${subcommand} "*)`,
+    `case "$*" in *"--git-dir="${gitDir}*" ${subcommand} "*)`,
     `  echo held >> "${folder}/held"`,
     "  n=0",
     `  while [ ! -f "${folder}/release" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done;;`,
@@ -367,6 +371,26 @@ describe("worktrees", () => {
       false,
       true,
     ]);
+  });
+
+  // 大文字小文字を区別しないファイルシステムでは、2つの綴りが、同じ複製を指す。
+  test("adds the worktrees of two spellings of one repository one at a time", async () => {
+    const { sha } = await withOneWorktree();
+    await workspace().sync("Acme/blog");
+    const git = workspace(withFakeGit(holdingCallsTo("worktree", "")));
+
+    const { held } = await racing(
+      () => git.createWorktree(FULL_NAME, other(), "feature/afk-2", sha),
+      () =>
+        git.createWorktree(
+          "Acme/blog",
+          join(runs(), "third"),
+          "feature/afk-3",
+          sha,
+        ),
+    );
+
+    expect(held).toBe(1);
   });
 
   test("restores and removes worktrees one call at a time", async () => {

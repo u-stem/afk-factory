@@ -2645,6 +2645,15 @@ describe("createStartNextWorkItem", () => {
       expect(await startNext()).toEqual({ started: "item-a" });
     });
 
+    test("does not remember a failed check as passed", async () => {
+      const { startNext, added } = setUp({ leakScannerAvailable: false });
+      await startNext();
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
     test("reuses an available answer for 5 minutes", async () => {
       const { startNext, leakScanner, clock } = setUp({ candidates: [] });
       await startNext();

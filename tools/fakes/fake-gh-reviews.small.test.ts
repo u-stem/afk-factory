@@ -167,8 +167,6 @@ describe("reviewReadAnswer", () => {
         node_id: "PRRC_7001_0",
         path: "src/a.ts",
         body: "first",
-        line: null,
-        original_line: null,
         position: 1,
         original_position: 1,
       },
@@ -177,8 +175,6 @@ describe("reviewReadAnswer", () => {
         node_id: "PRRC_7001_1",
         path: "src/b.ts",
         body: "second",
-        line: null,
-        original_line: null,
         position: 2,
         original_position: 2,
       },
@@ -391,6 +387,12 @@ describe("viewerReviewsAnswer", () => {
         author: { login: "kumo-labs" },
       },
     ]);
+  });
+
+  test("answers only the node that the query asks for", () => {
+    const answer = viewerReviewsAnswer("PR_71", [ENTRY], [REVIEW]);
+
+    expect(Object.keys(JSON.parse(answer.stdout).data)).toEqual(["node"]);
   });
 
   test("answers a null node for a pull request that is not kept", () => {

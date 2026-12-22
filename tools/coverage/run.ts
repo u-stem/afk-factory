@@ -15,6 +15,7 @@ import { mergeFragments, readFragments } from "./merge";
 import { evaluateCoverage, writeReports } from "./report";
 import { ROOT } from "./root";
 import { createRunDir } from "./run-dir";
+import { checkUnloadedFiles } from "./unloaded";
 
 const FRAGMENTS_PARENT = join(ROOT, "node_modules/.cache/coverage-fragments");
 const REPORT_DIR = join(ROOT, "coverage");
@@ -91,6 +92,21 @@ async function main(): Promise<number> {
     if (evaluation?.coverageMap !== undefined) {
       await writeReports(evaluation.coverageMap, REPORT_DIR);
     }
+    // 読み込まれないファイルは、全部のテストが通ったときだけ調べる。
+    // 引数で一部だけを流したときと、テストが落ちたときは、読み込まれないファイルが多く出て、意味がないためである。
+    if (!coverageOff && process.argv.length > 2) {
+      // 黙って飛ばすと、調べて通ったように見える。
+      console.error(
+        "Files that no test loads were not checked, because arguments were passed to the run",
+      );
+    }
+    const unloadedErrors =
+      merged !== undefined &&
+      merged.errors.length === 0 &&
+      process.argv.length === 2 &&
+      state.child.exitCode === 0
+        ? await checkUnloadedFiles(ROOT, evaluation?.coverageMap?.files() ?? [])
+        : [];
 
     const fileTimes = checkFileTimes({
       before: timingsBefore,
@@ -107,6 +123,7 @@ async function main(): Promise<number> {
       coverageErrors: [
         ...(merged?.errors ?? []),
         ...(evaluation?.error === undefined ? [] : [evaluation.error]),
+        ...unloadedErrors,
       ],
       slowFileErrors: fileTimes.errors,
     });

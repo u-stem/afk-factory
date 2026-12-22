@@ -1700,6 +1700,8 @@ export function pullRequestSnapshotAnswer(
               state: hit.state,
               isCrossRepository: hit.isCrossRepository,
               headRefOid: hit.headSha,
+              // 偽のリポジトリの既定のブランチ。
+              baseRefName: "main",
               lastEditedAt: null,
               editor: null,
               author: { __typename: "User", id: hit.authorId },
@@ -1931,7 +1933,7 @@ function compareAnswer(
  *
  * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
  * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ID とノードの ID とパスと本文を返す。本文は、書いたままである。
- * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)は null で、差分の中の位置(`position`)を持つ。
+ * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)のキーはなく、差分の中の位置(`position`)を持つ。
  * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
  *
  * @param call 読んだ呼び出し。
@@ -1981,8 +1983,6 @@ export function reviewReadAnswer(
           node_id: reviewCommentId(review, index),
           path: comment.path,
           body: comment.body,
-          line: null,
-          original_line: null,
           position: index + 1,
           original_position: index + 1,
         }))
@@ -2087,7 +2087,7 @@ export function viewerReviewsAnswer(
 ): Answer {
   const entry = entries.find((candidate) => candidate.id === id);
   if (entry === undefined) {
-    return json({ data: { viewer: { login: VIEWER_LOGIN }, node: null } });
+    return json({ data: { node: null } });
   }
   const author = { login: VIEWER_LOGIN };
   const own = reviews
@@ -2130,7 +2130,6 @@ export function viewerReviewsAnswer(
   const nodes = [...pending, ...own];
   return json({
     data: {
-      viewer: { login: VIEWER_LOGIN },
       node: {
         __typename: "PullRequest",
         reviews: { totalCount: nodes.length, nodes },
@@ -2500,7 +2499,7 @@ export function replyScanAnswer(
       review.comments.map((_, index) => ({
         isResolved: resolved.has(`PRRT_${reviewCommentId(review, index)}`),
         comments: {
-          pageInfo: { hasNextPage: false },
+          pageInfo: LAST_PAGE,
           nodes: [
             {
               id: `PRRC_${review.id}_${index}`,
@@ -2542,7 +2541,7 @@ export function replyScanAnswer(
           id: entry.id,
           state: entry.state,
           author: { __typename: "User", id: entry.authorId },
-          reviewThreads: { pageInfo: { hasNextPage: false }, nodes: threads },
+          reviewThreads: { pageInfo: LAST_PAGE, nodes: threads },
         },
       },
     },
@@ -2684,6 +2683,27 @@ async function readRepositories(
     }
   }
   return repositories;
+}
+
+// 1回目の問い合わせの答えから、書き込みの直前の軽い問い合わせ(`HEAD_QUERY`)が頼む項目だけを残す。
+// GitHub は、頼んでいない項目を返さないためである。
+const metaHeadSchema = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z
+        .object({ id: z.string(), headRefOid: z.string(), state: z.string() })
+        .nullable(),
+    }),
+  }),
+});
+
+/**
+ * PR の先頭を読む問い合わせ(`gh-comments.ts` の `HEAD_QUERY`)の答えを、1回目の問い合わせの答えから作る。
+ *
+ * @param meta `commentMetaAnswer` の答え。
+ */
+export function commentHeadAnswer(meta: Answer): Answer {
+  return json(metaHeadSchema.parse(JSON.parse(meta.stdout)));
 }
 
 // 1回目の問い合わせに答える。PR のブランチの先頭は、origin のブランチから引く。引けなければ、PR が読めないものとして答える。
@@ -3271,8 +3291,15 @@ export const GRAPHQL_ROUTES: readonly {
   {
     name: "isCommentMetaQuery",
     matches: isCommentMetaQuery,
-    answer: (call, { stateDir, originsDir, gitPath }) =>
-      commentMeta(call.variables, stateDir, originsDir, gitPath),
+    answer: async (call, { stateDir, originsDir, gitPath }) => {
+      const meta = await commentMeta(
+        call.variables,
+        stateDir,
+        originsDir,
+        gitPath,
+      );
+      return call.query === HEAD_QUERY ? commentHeadAnswer(meta) : meta;
+    },
   },
   {
     name: "isCommentContentQuery",

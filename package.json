@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "bun tools/check/main.ts",
+    "contract": "bun tools/contract/main.ts",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:reset": "bun tools/db/reset.ts",
     "dev": "bun tools/dev/main.ts",

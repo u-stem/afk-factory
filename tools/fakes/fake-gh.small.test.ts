@@ -41,6 +41,7 @@ import {
 
 import {
   commentContentAnswer,
+  commentHeadAnswer,
   commentMetaAnswer,
   commentsPath,
   commentUpdatedAt,
@@ -937,6 +938,23 @@ describe("comment queries", () => {
 
   test("takes the light query of the head of a pull request for the first query", () => {
     expect(isCommentMetaQuery(HEAD_QUERY)).toBe(true);
+  });
+
+  test("answers the light query of the head with nothing that it does not ask for", () => {
+    const meta = commentMetaAnswer({
+      number: 7,
+      head: HEAD,
+      state: "OPEN",
+      file: FILE,
+    });
+
+    expect(JSON.parse(commentHeadAnswer(meta).stdout)).toEqual({
+      data: {
+        repository: {
+          pullRequest: { id: "PR_7", headRefOid: HEAD, state: "OPEN" },
+        },
+      },
+    });
   });
 
   test("answers the pull request as owned by the viewer", () => {

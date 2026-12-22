@@ -12,6 +12,7 @@ import {
   validateWorkItemChanges,
   validateWorkItemInput,
   WORK_ITEM_SOURCES,
+  WORK_ITEM_STATUSES,
   type WorkItem,
   type WorkItemKind,
   type WorkItemSource,
@@ -280,24 +281,36 @@ describe("validateWorkItemChanges and the pattern", () => {
 });
 
 describe("locksPattern", () => {
-  test.each<[WorkItemStatus, boolean, boolean]>([
-    ["todo", false, false],
-    ["on_hold", false, false],
-    ["failed", false, false],
-    ["reported", false, false],
-    ["canceled", false, false],
-    ["canceled", true, true],
-    ["running", false, true],
-    ["paused", false, true],
-    ["awaiting_input", false, true],
-    ["in_review", false, true],
-    ["done", false, true],
-  ])(
-    "tells whether the %s status (canceled mid-run: %p) locks the pattern",
-    (status, canceledMidRun, expected) => {
-      expect(locksPattern({ status, canceledMidRun })).toBe(expected);
+  // 状態を足すと、ここに足すまで型検査が通らない。
+  const LOCKED: Record<WorkItemStatus, boolean> = {
+    todo: false,
+    on_hold: false,
+    running: true,
+    paused: true,
+    awaiting_input: true,
+    in_review: true,
+    reported: false,
+    merge_checking: true,
+    awaiting_children: true,
+    done: true,
+    failed: false,
+    canceled: false,
+  };
+
+  test.each(WORK_ITEM_STATUSES)(
+    "tells whether the %s status locks the pattern",
+    (status) => {
+      expect(locksPattern({ status, canceledMidRun: false })).toBe(
+        LOCKED[status],
+      );
     },
   );
+
+  test("locks the pattern of an item that was canceled mid-run", () => {
+    expect(locksPattern({ status: "canceled", canceledMidRun: true })).toBe(
+      true,
+    );
+  });
 });
 
 describe("applyWorkItemChanges and the pattern", () => {
