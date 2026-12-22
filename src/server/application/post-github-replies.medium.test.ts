@@ -8,6 +8,7 @@ import {
   READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/github-write-round";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
@@ -199,7 +200,7 @@ function setUp(
         return `id-${nextId}`;
       },
     },
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
   });
   return {
     config,
@@ -1458,15 +1459,27 @@ describe("a request that goes wrong", () => {
     expect(posted).toHaveLength(1);
   });
 
-  test("logs a fixed line with the ids, without the error", async () => {
+  const LINE =
+    "Failed to post the replies of the change request request-of-item-1 (acme/web#7); going on with the next request (Error)";
+
+  test("writes the line again only when the failure starts or changes", async () => {
+    const { post, logs } = setUp({}, throwingFirst);
+    seedTwo();
+    await post();
+    after(READ_RETRY_BASE_MS);
+
+    await post();
+
+    expect(logs.filter((line) => line === LINE)).toHaveLength(1);
+  });
+
+  test("logs a fixed line with the ids and the name of the error", async () => {
     const { post, logs } = setUp({}, throwingFirst);
     seedTwo();
 
     await post();
 
-    expect(logs).toContain(
-      "Failed to post the replies of the change request request-of-item-1 (acme/web#7); going on with the next request",
-    );
+    expect(logs).toContain(LINE);
   });
 
   test("never writes the message of the error to the log", async () => {

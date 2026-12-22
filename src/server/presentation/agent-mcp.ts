@@ -6,6 +6,7 @@ import {
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { loggableError } from "@/server/application/loggable-error";
 import {
   AGENT_GITHUB_BODY_MAX_POINTS,
   AGENT_GITHUB_COMMENT_MAX_POINTS,
@@ -216,7 +217,10 @@ function registerTools(
     try {
       return respondWith(await run(), notFound);
     } catch (error) {
-      console.error("Unexpected error in the agent MCP entry:", error);
+      console.error(
+        "Unexpected error in the agent MCP entry:",
+        loggableError(error),
+      );
       return INTERNAL_ERROR;
     }
   }
@@ -363,7 +367,10 @@ export function createAgentMcp(
   const app = new Hono();
   app.use(requestGuard);
   app.onError((error, c) => {
-    console.error("Unexpected error in the agent MCP entry:", error);
+    console.error(
+      "Unexpected error in the agent MCP entry:",
+      loggableError(error),
+    );
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post(AGENT_GITHUB_PATH, (c) => {

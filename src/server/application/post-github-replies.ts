@@ -1,3 +1,4 @@
+import { createFailureNotes } from "@/server/application/failure-notes";
 import {
   awaitWriteSlot,
   createBackoff,
@@ -122,6 +123,7 @@ const NO_RESULT = undefined;
  * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えず、回をすぐに終える。
  * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。上限を超えた分は、次の回に回す。
  * ログには、固定の文と、ID と区分だけを書く。返信の本文と、見つかった値は書かない。
+ * 依頼の投稿が投げたときは、例外の名前と code も書く(`createFailureNotes`)。同じ失敗が続く間は、書き直さない。
  *
  * @param deps 投稿の記録、PR を読む ports、投稿する ports、秘密の値の走査、実行の記録、この Mac の名前、時刻と待ちと ID の ports。
  *   `log` は、英語の1行を渡す。
@@ -151,6 +153,8 @@ export function createPostGithubReplies(deps: {
   const backoff = createBackoff(deps.clock);
   // 回数の上限以外の理由で、読めなかった依頼を、間を空けて試し直す。依頼を、読み切れて終えたら消す。
   const retries = createRetryLater<string>(deps.clock);
+  // 依頼ごとの投稿が投げたことの記録。
+  const failures = createFailureNotes(deps.log);
 
   function id(): string {
     return deps.idGenerator.generate();
@@ -847,12 +851,12 @@ export function createPostGithubReplies(deps: {
       }
       // 1つの依頼の例外で、ほかの依頼の投稿を止めない。例外の文は、本文を含みうるので、ログに書かない。
       // 例外が続く依頼も、間を空けて試し直す。
-      const next = await postFor(request, round).catch((): Next => {
-        deps.log(
-          `Failed to post the replies of the change request ${request.requestId} (${request.repository}#${request.prNumber}); going on with the next request`,
-        );
-        return "later";
-      });
+      const next = await failures.guard<Next>(
+        request.requestId,
+        `Failed to post the replies of the change request ${request.requestId} (${request.repository}#${request.prNumber}); going on with the next request`,
+        () => postFor(request, round),
+        "later",
+      );
       if (next === "later") retries.holdOff(request.requestId);
       else retries.release(request.requestId);
       if (next === "backoff") backoff.start();
