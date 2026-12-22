@@ -1362,7 +1362,9 @@ describe("an item deleted during the judgement", () => {
   });
 });
 
-// 判断の途中に割り込める操作を、本物のユースケースで起こす。答えが残るか、判断し直されるかを、操作ごとに確かめる。
+// 判断の途中に割り込める操作ごとに、答えが残るか、判断し直されるかを確かめる。
+// 保留、保留の解除、開始日時の変更、削除は、本物のユースケースで起こす。
+// 並べ替え、中止、やり直し、復元は、保存先を直に呼び、ユースケースが頼むのと同じ書き込みで起こす。
 describe.each(["github_issue", "cli"] as const)(
   "an operation during the judgement of an item from %s",
   (source) => {
@@ -1394,7 +1396,8 @@ describe.each(["github_issue", "cli"] as const)(
       });
       expect(releaseWorkItem("item-a")).toEqual({ ok: true });
     }
-    function remove(entry: "human" | "mcp") {
+    // 画面と CLI の入口は、`entry` を省いて呼ぶ。
+    function remove(entry?: "mcp") {
       return ({ repository, router }: World) => {
         const deleteWorkItem = createDeleteWorkItem({
           repository,
@@ -1428,13 +1431,20 @@ describe.each(["github_issue", "cli"] as const)(
       });
     }
     // 人のやり直しが、保存先に頼む変更。
-    function retry({ repository }: World) {
+    function retry(made: World) {
+      retryKeepingMark(made, { resetPatternJudgement: true });
+    }
+    // MCP の入口のやり直しが、保存先に頼む変更。判断の印を消さない。
+    function retryKeepingMark(
+      { repository }: World,
+      extra: { readonly resetPatternJudgement?: true } = {},
+    ) {
       repository.setStatus("item-a", "canceled", "todo", {
         at: T1,
         actor: "human",
         reason: "retry",
         runId: null,
-        resetPatternJudgement: true,
+        ...extra,
       });
     }
 
@@ -1517,9 +1527,16 @@ describe.each(["github_issue", "cli"] as const)(
         },
       ],
       [
+        "it was canceled and retried through MCP",
+        (made: World) => {
+          cancel(made);
+          retryKeepingMark(made);
+        },
+      ],
+      [
         "it was deleted and restored",
         (made: World) => {
-          remove("human")(made);
+          remove()(made);
           made.repository.restore("item-a", T1);
         },
       ],
@@ -1547,7 +1564,7 @@ describe.each(["github_issue", "cli"] as const)(
       ["a cancellation", cancel, retry],
       [
         "a deletion",
-        remove("human"),
+        remove(),
         ({ repository }: World) => {
           repository.restore("item-a", T2);
         },
