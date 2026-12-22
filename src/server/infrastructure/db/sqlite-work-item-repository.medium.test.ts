@@ -1918,9 +1918,21 @@ describe("number", () => {
 
 describe("finished items", () => {
   // 確認待ちまで進めてから、確認待ちを元の状態として、終わった状態にする。PR の結果で終わるのは、確認待ちの項目であるため。
-  function addInReview(id: string, productId: string | null = null) {
+  function addInReview(
+    id: string,
+    options: {
+      productId?: string | null;
+      kind?: NewWorkItem["kind"];
+      source?: NewWorkItem["source"];
+    } = {},
+  ) {
     const repository = createSqliteWorkItemRepository(db);
-    repository.add({ ...newItem(id), productId });
+    repository.add({
+      ...newItem(id),
+      productId: options.productId ?? null,
+      kind: options.kind ?? "feature",
+      source: options.source ?? "ui",
+    });
     repository.setStatus(id, "todo", "running", change());
     repository.setStatus(id, "running", "in_review", change());
   }
@@ -1933,9 +1945,14 @@ describe("finished items", () => {
   function addFinished(
     id: string,
     finishedAt: Date,
-    options: { status?: "done" | "canceled"; productId?: string | null } = {},
+    options: {
+      status?: "done" | "canceled";
+      productId?: string | null;
+      kind?: NewWorkItem["kind"];
+      source?: NewWorkItem["source"];
+    } = {},
   ) {
-    addInReview(id, options.productId ?? null);
+    addInReview(id, options);
     createSqliteWorkItemRepository(db).finish(
       id,
       "in_review",
@@ -1945,10 +1962,15 @@ describe("finished items", () => {
   }
 
   function finishedIds(
-    query: { limit?: number; productId?: string } = {},
+    query: {
+      limit?: number;
+      productId?: string;
+      excludeReviewsAndAudits?: boolean;
+    } = {},
   ): string[] {
     return createSqliteWorkItemRepository(db)
       .listFinished({
+        ...query,
         limit: query.limit ?? 50,
         productId: query.productId,
       })
@@ -2096,6 +2118,45 @@ describe("finished items", () => {
     addFinished("undecided", at(3));
 
     expect(finishedIds({ productId: "p" })).toEqual(["in-p"]);
+  });
+
+  function addFinishedOfEachOrigin() {
+    addFinished("feature", at(1));
+    addFinished("investigation", at(2), { kind: "investigation" });
+    addFinished("review", at(3), {
+      kind: "review",
+      source: "github_pull_request",
+    });
+    addFinished("audit", at(4), { kind: "investigation", source: "audit" });
+  }
+
+  test("leaves reviews and audits out when asked to", () => {
+    addFinishedOfEachOrigin();
+
+    expect(finishedIds({ excludeReviewsAndAudits: true })).toEqual([
+      "investigation",
+      "feature",
+    ]);
+  });
+
+  test("lists reviews and audits unless asked to leave them out", () => {
+    addFinishedOfEachOrigin();
+
+    expect(finishedIds()).toEqual([
+      "audit",
+      "review",
+      "investigation",
+      "feature",
+    ]);
+  });
+
+  test("applies the limit after leaving reviews and audits out", () => {
+    addFinishedOfEachOrigin();
+
+    expect(finishedIds({ limit: 2, excludeReviewsAndAudits: true })).toEqual([
+      "investigation",
+      "feature",
+    ]);
   });
 
   test("leaves the items of a deleted product out of that product", () => {

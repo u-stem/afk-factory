@@ -24,6 +24,10 @@ export function isFirstRun(counts: TabCounts, finishedCount: number): boolean {
   );
 }
 
+// 終了のタブで、除いたレビューと監査のほかに、並べる項目がないときの文。プロダクトのページでは、先頭に「このプロダクトの」を足す。
+const DONE_ONLY_HIDDEN_TEXT =
+  "終了した作業項目は、レビューと監査のほかにありません。";
+
 /**
  * タブが空のときの文を決める。
  *
@@ -42,4 +46,32 @@ export function tabEmptyText(
 ): string {
   if (firstRun) return unfinishedEmptyText(inProduct, 0);
   return `${inProduct ? "このプロダクトの" : ""}${EMPTY_TEXTS[tab]}`;
+}
+
+/**
+ * 終了のタブが空のときの文を決める。
+ *
+ * レビューと監査を除いていて、終わった項目があれば、「まだありません」とは言わない。除いた項目が終わっているため。
+ *
+ * @param state.inProduct プロダクトのページか。
+ * @param state.firstRun 使い始めか(`isFirstRun`)。
+ * @param state.finishedCount 同じ範囲(全体か、そのプロダクト)の、終わった項目の数。レビューと監査も数える。
+ * @param state.showsReviewsAndAudits 出している一覧が、レビューと監査も並べるか。
+ * @returns 空の表示の文。
+ */
+export function doneTabEmptyText({
+  inProduct,
+  firstRun,
+  finishedCount,
+  showsReviewsAndAudits,
+}: {
+  inProduct: boolean;
+  firstRun: boolean;
+  finishedCount: number;
+  showsReviewsAndAudits: boolean;
+}): string {
+  if (firstRun || showsReviewsAndAudits || finishedCount === 0) {
+    return tabEmptyText("done", inProduct, firstRun);
+  }
+  return `${inProduct ? "このプロダクトの" : ""}${DONE_ONLY_HIDDEN_TEXT}`;
 }

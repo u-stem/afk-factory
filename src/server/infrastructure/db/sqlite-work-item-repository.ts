@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   notInArray,
   or,
   sql,
@@ -35,6 +36,8 @@ import {
   restoreWorkItemSummary,
   storedPatternOf,
   WORK_ITEM_SOURCES,
+  type WorkItemKind,
+  type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
@@ -168,6 +171,12 @@ const PATTERN_UNSETTLED = and(
 
 // 終わった(完了か中止の)行。
 const FINISHED = inArray(workItems.status, FINISHED_WORK_ITEM_STATUSES);
+
+// レビューでも監査でもない行。終了の一覧が、ファクトリーの足した項目で埋まらないように除くときに使う。
+const NOT_REVIEW_NOR_AUDIT = and(
+  ne(workItems.kind, "review" satisfies WorkItemKind),
+  ne(workItems.source, "audit" satisfies WorkItemSource),
+);
 
 /** 終わっていない(完了でも中止でもない)作業項目の条件。 */
 export const UNFINISHED = notInArray(workItems.status, [
@@ -506,7 +515,7 @@ export function createSqliteWorkItemRepository(
         .map((row) => unwrap(restoreWorkItemSummary(row), row.id));
     },
 
-    listFinished({ limit, productId }) {
+    listFinished({ limit, productId, excludeReviewsAndAudits }) {
       return db
         .select(SUMMARY_COLUMNS)
         .from(workItems)
@@ -516,6 +525,7 @@ export function createSqliteWorkItemRepository(
             ALIVE,
             FINISHED,
             productId === undefined ? undefined : eq(products.id, productId),
+            excludeReviewsAndAudits === true ? NOT_REVIEW_NOR_AUDIT : undefined,
           ),
         )
         .orderBy(desc(workItems.finishedAt), desc(workItems.number))

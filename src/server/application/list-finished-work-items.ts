@@ -16,6 +16,8 @@ export type ListFinishedWorkItems = (query: {
   readonly limit: number;
   /** 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。 */
   readonly productId: string | undefined;
+  /** レビューと監査の項目を除くか。省くと除かない。 */
+  readonly excludeReviewsAndAudits?: boolean;
 }) => FinishedWorkItemPage;
 
 /**
@@ -35,8 +37,9 @@ export function createListFinishedWorkItems(deps: {
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly splits: Pick<WorkItemSplitRepository, "listParentsAmong">;
 }): ListFinishedWorkItems {
-  return ({ limit, productId }) => {
-    const rows = deps.repository.listFinished({ limit: limit + 1, productId });
+  return (query) => {
+    const { limit } = query;
+    const rows = deps.repository.listFinished({ ...query, limit: limit + 1 });
     const page = rows.slice(0, limit);
     const ids = page.map((item) => item.id);
     const latestRuns = deps.runs.listLatest(ids);
