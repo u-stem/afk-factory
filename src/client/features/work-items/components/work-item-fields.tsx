@@ -169,7 +169,7 @@ export function WorkItemFields({
   afterDescription?: ReactNode;
   /** 開始日時を、項目の今の状態では変えられないか。変えられなければ、欄を出さない。 */
   startAfterLocked?: boolean;
-  /** 開始日時を変えたときに呼ぶ。消したときと、途中まで打った間は、空の文字列を渡す。 */
+  /** 開始日時を変えたときに呼ぶ。消したときは、空の文字列を渡す。 */
   onStartAfterChange: (startAfter: string) => void;
 }) {
   const id = useId();

@@ -25,6 +25,7 @@ import type {
   TreeEntry,
 } from "@/server/application/ports/git-workspace";
 import { AGENT_GITHUB_SERVER_NAME } from "@/server/domain/agent-github";
+import { TOOL_SEARCH_TOOL } from "@/server/domain/agent-tools";
 import {
   AGENTS_MD_PATH,
   CLAUDE_MD_PATH,
@@ -76,7 +77,7 @@ const ALLOWED_TOOLS = [
   "Read",
   "Write",
   "Skill",
-  "ToolSearch",
+  TOOL_SEARCH_TOOL,
   "WebSearch",
 ] as const;
 

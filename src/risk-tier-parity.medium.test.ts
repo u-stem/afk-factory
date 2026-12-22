@@ -8,6 +8,9 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
+// すべての履歴(1,885通り)を DB に書いて読むので、CI では、ふだんでも3秒ほどかかる。混むと、既定の5秒を超えて落ちた。
+const TIMEOUT_MS = 30_000;
+
 const STARTED_AT = new Date("2026-12-01T09:00:00.000Z");
 
 type Seed = {
@@ -86,9 +89,13 @@ function answers() {
 }
 
 describe("the risk tier of the list and of the detail", () => {
-  test("is the same for every history of runs", () => {
-    const { list, detail } = answers();
+  test(
+    "is the same for every history of runs",
+    () => {
+      const { list, detail } = answers();
 
-    expect(list).toEqual(detail);
-  });
+      expect(list).toEqual(detail);
+    },
+    TIMEOUT_MS,
+  );
 });

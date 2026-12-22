@@ -15,6 +15,7 @@ import {
 } from "@/client/components/ui/popover";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import { useCauseCandidates } from "@/client/features/work-items/hooks/use-cause-candidates";
+import { SELECT_TRIGGER_CLASS } from "@/client/features/work-items/lib/select-trigger-class";
 import {
   CAUSE_FINISHED_LIMIT,
   type CauseChoice,
@@ -35,14 +36,6 @@ const NONE_VALUE = "なし";
 // 一覧の高さの上限。行は 2rem なので、8行と、続きがあると分かるよう、9行目の半分を見せる。
 // 引き金が画面の下の方にあると、一覧は上に開く。高くすると、上の欄を覆ってしまう。
 const LIST_MAX_HEIGHT = "max-h-[17.25rem]";
-
-// 引き金の見た目。選択欄(`SelectTrigger`)と同じにする。
-const TRIGGER_CLASS = cn(
-  "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none",
-  "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
-  "dark:bg-input/30 dark:hover:bg-input/50",
-);
 
 function LoadingRows() {
   return (
@@ -150,7 +143,7 @@ export function CausePicker({
           aria-controls={open ? listId : undefined}
           aria-describedby={errorId}
           aria-invalid={errorId !== undefined || undefined}
-          className={TRIGGER_CLASS}
+          className={SELECT_TRIGGER_CLASS}
         >
           {value === null ? (
             <span className="text-muted-foreground">なし</span>

@@ -20,11 +20,12 @@ const EXPECTED: ExpectedInit = {
 };
 
 describe("GUARDED_READ_TOOLS", () => {
-  test("holds only the tools that read files and GitHub", () => {
+  test("holds only the tools that read files and GitHub, and the one that loads tools", () => {
     expect(GUARDED_READ_TOOLS).toEqual([
       "Read",
       "Grep",
       "Glob",
+      "ToolSearch",
       "mcp__afk-github__list_pull_requests",
       "mcp__afk-github__get_pull_request",
       "mcp__afk-github__get_pull_request_diff",

@@ -6,7 +6,10 @@ import {
   AGENT_GITHUB_TOOLS,
   agentGithubToolName,
 } from "@/server/domain/agent-github";
-import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import {
+  STRUCTURED_OUTPUT_TOOL,
+  TOOL_SEARCH_TOOL,
+} from "@/server/domain/agent-tools";
 import {
   parseToolActivity,
   type ToolUse,
@@ -16,9 +19,10 @@ import {
 const READ_TOOLS: ReadonlySet<string> = new Set(["Read", "Grep", "Glob"]);
 
 // ファイルを読まないと分かっている道具の名前。ファクトリーが渡す GitHub を読む道具(名前は完全に一致するものだけ)と、
-// `--json-schema` を渡すと claude が足す、構造化した出力の道具。ほかの名前の道具は、何をするか分からないので、確かめられなかったものとして数える。
+// 道具の説明を読み込む道具と、`--json-schema` を渡すと claude が足す、構造化した出力の道具。ほかの名前の道具は、何をするか分からないので、確かめられなかったものとして数える。
 const QUIET_TOOLS: ReadonlySet<string> = new Set([
   ...AGENT_GITHUB_TOOLS.map(agentGithubToolName),
+  TOOL_SEARCH_TOOL,
   STRUCTURED_OUTPUT_TOOL,
 ]);
 
