@@ -589,6 +589,19 @@ describe("readExtensionTemplate", () => {
   });
 });
 
+describe("the push of the template", () => {
+  // 切った push は、GitHub の側では通っていることがある。全体の時間の上限だけで諦める。
+  test("has no stall limit", async () => {
+    await template(wrappedGitEnv()).push(FULL_NAME);
+
+    expect(
+      recorded()
+        .split("\n")
+        .filter((line) => line.startsWith("ARGS ") && line.includes(" push ")),
+    ).toEqual([expect.not.stringContaining("http.lowSpeed")]);
+  });
+});
+
 describe("prepare", () => {
   test("says why the template cannot be read, without throwing", () => {
     writeFileSync(join(source, ".DS_Store"), "x");

@@ -11,6 +11,10 @@ import {
   stripInvisibleCharacters,
 } from "@/server/domain/untrusted-text";
 import type { FieldError } from "@/server/domain/validation";
+import {
+  DEFAULT_WORK_ITEM_KIND,
+  type WorkItemKind,
+} from "@/server/domain/work-item";
 
 /**
  * Issue から足した、終わっていない作業項目の数の上限。
@@ -172,6 +176,24 @@ export type LabeledSubject = {
 
 function sameLabel(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
+}
+
+// 不具合の Issue に付けるラベル。GitHub が、新しいリポジトリに初めから作る名前である。
+const BUG_LABEL = "bug";
+
+/**
+ * Issue から足す作業項目の種別を決める。
+ *
+ * 不具合にするのは、後から見つかった不具合を、原因の項目に結べるようにするため。結べるのは、種別が不具合の項目だけである。
+ * ラベルを付けた人は確かめない。種別は、項目の扱いを広げず、詳細の画面で変えられるため。
+ *
+ * @param issue Issue に付いているラベル。
+ * @returns `bug` のラベルがあれば不具合。なければ、省いたときの種別。
+ */
+export function issueKindOf(issue: Pick<GithubIssue, "labels">): WorkItemKind {
+  return issue.labels.some((name) => sameLabel(name, BUG_LABEL))
+    ? "bug"
+    : DEFAULT_WORK_ITEM_KIND;
 }
 
 /**
