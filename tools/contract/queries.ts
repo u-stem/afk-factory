@@ -6,6 +6,8 @@ import { queryOf as mergeChecksQuery } from "@/server/infrastructure/gh/gh-merge
 import { queryOf as pullRequestStatesQuery } from "@/server/infrastructure/gh/gh-pull-request-states";
 import { contentsQuery } from "@/server/infrastructure/gh/gh-workflow-files";
 
+import { isReadDocument } from "./document";
+
 const GH_DIR = join(import.meta.dir, "../../src/server/infrastructure/gh");
 
 // 別名の数で文が変わる問い合わせの、許す数の上限。どのアダプターも、これより小さく区切る。
@@ -28,6 +30,26 @@ export type ReadQueries = {
 };
 
 /**
+ * 呼び名と文の組から、許可リストを作る。
+ *
+ * @param entries 呼び名と GraphQL の文書の組。
+ * @returns 文書から呼び名を引く表。
+ * @throws 読むだけでない文書があるとき。名前が `QUERY` で終わっていても、中身で断る。
+ */
+export function allowListOf(
+  entries: readonly (readonly [name: string, document: string])[],
+): ReadonlyMap<string, string> {
+  return new Map(
+    entries.map(([name, document]) => {
+      if (!isReadDocument(document)) {
+        throw new Error(`${name} is not a read document`);
+      }
+      return [document, name] as const;
+    }),
+  );
+}
+
+/**
  * アダプターが export する `*QUERY` の文と、数で作る文を集める。
  *
  * 一覧を手で持たないので、アダプターに問い合わせを足すと、確かめていない読み出しとして報告に出る。
@@ -42,20 +64,23 @@ export async function collectReadQueries(): Promise<ReadQueries> {
         await import(join(GH_DIR, file)),
       ]),
   );
-  const exported = new Map<string, string>();
-  for (const [name, module] of modules) {
-    for (const [key, value] of Object.entries(module)) {
-      if (key.endsWith("QUERY") && typeof value === "string") {
-        exported.set(value, `${name} ${key}`);
-      }
-    }
-  }
-  const generated = new Map<string, string>();
-  for (const [name, generate] of GENERATORS) {
-    for (let count = 1; count <= MAX_ALIASES; count += 1) {
-      generated.set(generate(count), name);
-    }
-  }
+  const exported = allowListOf(
+    modules.flatMap(([name, module]) =>
+      Object.entries(module).flatMap(([key, value]) =>
+        key.endsWith("QUERY") && typeof value === "string"
+          ? [[`${name} ${key}`, value] as const]
+          : [],
+      ),
+    ),
+  );
+  const generated = allowListOf(
+    GENERATORS.flatMap(([name, generate]) =>
+      Array.from(
+        { length: MAX_ALIASES },
+        (_, index) => [name, generate(index + 1)] as const,
+      ),
+    ),
+  );
   const nameOf = (query: string) => exported.get(query) ?? generated.get(query);
   return {
     has: (query) => nameOf(query) !== undefined,
