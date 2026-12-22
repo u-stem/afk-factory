@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -637,17 +636,15 @@ describe("push", () => {
   });
 
   test("leaves no empty repository behind", async () => {
-    const before = readdirSync(tmpdir()).filter((name) =>
-      name.startsWith("afk-push-"),
-    );
+    await host({ env: wrappedGitEnv() }).push(pushInput());
 
-    await host().push(pushInput());
-
-    expect(
-      readdirSync(tmpdir()).filter(
-        (name) => name.startsWith("afk-push-") && !before.includes(name),
-      ),
-    ).toEqual([]);
+    // 一時フォルダには、並行して動くほかの push のリポジトリもあるので、この push が使ったものだけを確かめる。
+    const used =
+      /^ARGS .*--git-dir=(\S+) .* push /m.exec(recorded("git-env"))?.[1] ?? "";
+    expect([
+      used.startsWith(join(tmpdir(), "afk-push-")),
+      existsSync(used),
+    ]).toEqual([true, false]);
   });
 
   test.each([
