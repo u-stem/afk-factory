@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { changedLinesOf } from "@/server/domain/changed-lines";
+import { ISOLATED_GIT_ENV } from "@/server/infrastructure/git/isolated-view";
 
 import { watchDescendants } from "./processes";
 import {
@@ -49,14 +50,31 @@ export type MutationRunOptions = {
   readonly startStryker: StartStryker;
 };
 
-async function git(root: string, args: readonly string[]): Promise<string> {
+async function git(
+  root: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>> = {},
+): Promise<string> {
   const child = Bun.spawn(["git", ...args], {
     cwd: root,
+    env: { ...process.env, ...env },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const output = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0) throw new Error(`git ${args[0]} failed.`);
+  if ((await child.exited) !== 0)
+    throw new Error(`git ${args.join(" ")} failed.`);
   return output;
+}
+
+// 差分は、ファクトリーの `textDiff` と同じく、利用者とシステムの設定と属性を読ませずに読む。
+// `* -diff` などで中身が省かれると、対象の行がないとみなしてしまうため。
+// `git status` には使わない。利用者の無視の設定が外れ、無視したファイルまで、コミットしていない変更に数えるため。
+function gitDiff(root: string, args: readonly string[]): Promise<string> {
+  return git(
+    root,
+    ["-c", "core.attributesFile=/dev/null", "diff", ...args],
+    ISOLATED_GIT_ENV,
+  );
 }
 
 function splitNul(output: string): string[] {
@@ -73,9 +91,8 @@ async function readTargets(root: string, base: string): Promise<Targets> {
     ])
   ).trim();
   const [diff, changed, files] = await Promise.all([
-    git(root, ["diff", ...DIFF_OPTIONS, from, "HEAD", "--"]),
-    git(root, [
-      "diff",
+    gitDiff(root, [...DIFF_OPTIONS, from, "HEAD", "--"]),
+    gitDiff(root, [
       "--name-only",
       "--diff-filter=d",
       "--no-renames",

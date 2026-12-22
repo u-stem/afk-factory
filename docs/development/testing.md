@@ -811,6 +811,8 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
 変異をかける行は、次のように選ぶ。
 
 - 起点から HEAD までの差分が足した行のうち、`src/server/` の `.ts` の行である
+  - 差分は、利用者とシステムの git の設定と属性を外して読む
+    - ファクトリーが求める、変えた行と揃えるため
 - 次のファイルは除く
   - `src/server/main.ts`
   - `src/server/application/ports/`

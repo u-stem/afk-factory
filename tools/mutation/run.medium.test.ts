@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
 
@@ -76,6 +76,22 @@ function fakeStryker(script: string, received: StrykerInput[] = []) {
   return start;
 }
 
+// 利用者の git の設定と属性を、`home` の下から読ませて動かす。
+async function withHome(home: string, action: () => Promise<void>) {
+  const { HOME, XDG_CONFIG_HOME } = process.env;
+  process.env.HOME = home;
+  delete process.env.XDG_CONFIG_HOME;
+  try {
+    await action();
+  } finally {
+    if (HOME === undefined) delete process.env.HOME;
+    else process.env.HOME = HOME;
+    if (XDG_CONFIG_HOME !== undefined) {
+      process.env.XDG_CONFIG_HOME = XDG_CONFIG_HOME;
+    }
+  }
+}
+
 // 失敗の文。失敗しなければ、空の文。
 function failureOf(running: Promise<void>): Promise<string> {
   return running.then(
@@ -115,6 +131,17 @@ describe("runMutation", () => {
     const received: StrykerInput[] = [];
     await run(repo, fakeStryker("exit 0", received));
     expect(received[0]?.targets.testFiles).toEqual([NEIGHBOR, shortened]);
+  });
+
+  test("ignores the user's attributes in the diff but keeps the user's ignored files", async () => {
+    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+    const home = dirname(repo.reportPath);
+    await Bun.write(join(home, ".config/git/attributes"), "* -diff\n");
+    await Bun.write(join(home, ".config/git/ignore"), "ignored.txt\n");
+    await Bun.write(join(repo.root, "ignored.txt"), "");
+    const received: StrykerInput[] = [];
+    await withHome(home, () => run(repo, fakeStryker("exit 0", received)));
+    expect([...(received[0]?.targets.lines.keys() ?? [])]).toEqual([SOURCE]);
   });
 
   test("fails without a report when the targets have no tests", async () => {
