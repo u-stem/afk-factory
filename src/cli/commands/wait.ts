@@ -125,7 +125,8 @@ function createKnownKeys(
 function readTimeout(args: ParsedArgs): number | undefined {
   const text = stringOption(args, "timeout");
   if (text === undefined) return undefined;
-  const [, amount, unit = ""] = /^(\d+(?:\.\d+)?)([smh]?)$/.exec(text) ?? [];
+  const [, amount, unit = ""] =
+    /^(\d+(?:\.\d+)?|\.\d+)([smh]?)$/.exec(text) ?? [];
   // 形が合わなければ NaN になり、下の範囲の確かめで断る。
   const ms = Number(amount) * Number(TIMEOUT_UNIT_MS[unit]);
   if (!(ms > 0 && ms <= MAX_TIMEOUT_MINUTES * 60_000)) {

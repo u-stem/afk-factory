@@ -445,6 +445,8 @@ describe("afkctl wait", () => {
     ["9m", 540_000],
     ["1.5h", 5_400_000],
     ["2", 120_000],
+    [".5", 30_000],
+    [".5h", 1_800_000],
   ])("waits for the length of --timeout %s", async (value, ms) => {
     const result = await wait([{}], ["--timeout", value]);
 
