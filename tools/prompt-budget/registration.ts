@@ -1,9 +1,4 @@
-import {
-  type Argument,
-  type CallExpression,
-  type Expression,
-  parseSync,
-} from "@swc/core";
+import { type CallExpression, type Expression, parseSync } from "@swc/core";
 
 /** 読んだソースのファイル。 */
 export type SourceFile = { readonly path: string; readonly text: string };
@@ -86,6 +81,11 @@ const LAUNCHES: ReadonlySet<string> = new Set([
   "answerKeepingCache",
 ]);
 
+// 起動を挟む関数のうち、頼みの文を作る関数を、欄でなく引数で受け取るものと、その引数の位置。
+const LAUNCH_WRAPPERS: ReadonlyMap<string, number> = new Map([
+  ["askPrText", 1],
+]);
+
 type Constants = ReadonlyMap<string, readonly Expression[]>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -126,7 +126,7 @@ function methodOf(callee: unknown): string | undefined {
     : undefined;
 }
 
-// 式の値に、その場で書いた文が入るか。空白だけの文は、つなぎなので数えない。
+// 式の値に、その場で書いた文が入るか。関数の式は、返す文を見る。空白だけの文は、つなぎなので数えない。
 // ほかの関数に渡す引数は見ない。関数が返す文は、その関数の場所で確かめる。
 function writesText(expression: Expression, constants: Constants): boolean {
   const inner = (one: Expression) => writesText(one, constants);
@@ -155,6 +155,9 @@ function writesText(expression: Expression, constants: Constants): boolean {
       return expression.elements.some(
         (element) => element !== undefined && inner(element.expression),
       );
+    case "ArrowFunctionExpression":
+    case "FunctionExpression":
+      return returnsText(expression.body, constants);
     case "CallExpression":
       // `[…].join("\n")` のように、文を並べてつなぐ書き方。
       return (
@@ -173,17 +176,15 @@ function writesText(expression: Expression, constants: Constants): boolean {
   }
 }
 
-// 頼みの文を返す関数を、その場で書いた式か。返す式のどれかに、その場で書いた文があるかを答える。
-function returnsText(value: Expression, constants: Constants): boolean {
-  if (value.type !== "ArrowFunctionExpression") {
-    return writesText(value, constants);
-  }
+// 関数の本体が返す式のどれかに、その場で書いた文が入るか。本体は、式1つか、文を並べた節である。
+function returnsText(body: unknown, constants: Constants): boolean {
+  if (!isRecord(body)) return false;
   // 文を並べた本体の節の種類は、型の宣言(`BlockStatement`)と実際の値が違うので、欄で見分ける。
-  if (!("stmts" in value.body)) {
-    return returnsText(value.body, constants);
+  if (!("stmts" in body)) {
+    return isExpression(body) && writesText(body, constants);
   }
   let written = false;
-  visit(value.body, (node) => {
+  visit(body, (node) => {
     const { argument } = node;
     if (node["type"] === "ReturnStatement" && isExpression(argument)) {
       written ||= writesText(argument, constants);
@@ -192,31 +193,67 @@ function returnsText(value: Expression, constants: Constants): boolean {
   return written;
 }
 
-// `prompt: …` の欄の値。起動を挟む関数(`askInForm` など)は、頼みの文をこの欄で受け取る。
-function promptFieldOf(node: Record<string, unknown>): Expression | undefined {
-  const { type, key, value } = node;
-  return type === "KeyValueProperty" &&
-    isRecord(key) &&
-    key["value"] === "prompt" &&
-    isExpression(value)
-    ? value
-    : undefined;
+// 関数の宣言とメソッドを、同じ引数と本体を持つ関数の式とみなす。
+function asFunctionExpression(
+  node: Record<string, unknown>,
+): Expression | undefined {
+  const expression: unknown = { ...node, type: "FunctionExpression" };
+  return isExpression(expression) ? expression : undefined;
 }
 
-// ファイルの中の変数と、その初めの値。同じ名前の変数は、区別せずにすべて持つ。
+// オブジェクトの `prompt` の欄の値。起動を挟む関数(`askInForm` など)は、頼みの文をこの欄で受け取る。
+// `prompt: …`、省略形の `{ prompt }`、メソッドの `prompt() { … }` を読む。
+function promptFieldOf(property: unknown): Expression | undefined {
+  if (!isRecord(property)) return undefined;
+  const { type, key, value } = property;
+  if (type === "Identifier") {
+    return value === "prompt" && isExpression(property) ? property : undefined;
+  }
+  if (!isRecord(key) || key["value"] !== "prompt") return undefined;
+  if (type === "MethodProperty") return asFunctionExpression(property);
+  return isExpression(value) ? value : undefined;
+}
+
+function promptFieldsOf(node: Record<string, unknown>): Expression[] {
+  const { type, properties } = node;
+  if (type !== "ObjectExpression" || !Array.isArray(properties)) return [];
+  return properties.flatMap(
+    (property: unknown) => promptFieldOf(property) ?? [],
+  );
+}
+
+// 呼び出しが受け取る、頼みの文か、それを返す関数と、呼び出す名前。起動でなければ undefined。
+function launchOf(
+  node: Record<string, unknown>,
+): { readonly name: string; readonly prompt: Expression } | undefined {
+  if (!isCall(node)) return undefined;
+  const { callee } = node;
+  const method = methodOf(callee);
+  const name = callee.type === "Identifier" ? callee.value : method;
+  if (name === undefined) return undefined;
+  const index =
+    method === undefined
+      ? LAUNCH_WRAPPERS.get(name)
+      : LAUNCHES.has(method)
+        ? 0
+        : undefined;
+  const prompt = index === undefined ? undefined : node.arguments[index];
+  return prompt === undefined ? undefined : { name, prompt: prompt.expression };
+}
+
+// ファイルの中の変数と、その初めの値。宣言した関数も入れる。同じ名前のものは、区別せずにすべて持つ。
 function constantsOf(tree: unknown): Constants {
   const constants = new Map<string, Expression[]>();
+  const add = (id: unknown, value: unknown) => {
+    if (!isRecord(id) || typeof id["value"] !== "string") return;
+    if (!isExpression(value)) return;
+    constants.set(id["value"], [...(constants.get(id["value"]) ?? []), value]);
+  };
   visit(tree, (node) => {
-    const { id, init } = node;
-    if (
-      node["type"] !== "VariableDeclarator" ||
-      !isRecord(id) ||
-      typeof id["value"] !== "string" ||
-      !isExpression(init)
-    ) {
-      return;
+    if (node["type"] === "VariableDeclarator") add(node["id"], node["init"]);
+    if (node["type"] === "FunctionDeclaration") {
+      add(node["identifier"], asFunctionExpression(node));
     }
-    constants.set(id["value"], [...(constants.get(id["value"]) ?? []), init]);
   });
   return constants;
 }
@@ -228,8 +265,8 @@ function launchMessage(path: string, place: string): string {
 /**
  * セッションの起動に、文を直に書いて渡している所を探す。測る対象から漏れるためである。
  *
- * 起動のメソッドの最初の引数と、起動を挟む関数に渡す `prompt` の欄を見る。
- * 同じファイルの変数に置いた文と、条件や結合で組み立てた文も探す。ほかの関数が返す文は、見ない。
+ * 起動のメソッドの最初の引数と、起動を挟む関数に渡す `prompt` の欄か引数(`LAUNCH_WRAPPERS`)を見る。
+ * 同じファイルの変数に置いた文と関数と、条件や結合で組み立てた文も探す。ほかの関数が返す文は、見ない。
  *
  * @param files サーバーのソース。
  * @returns 見つけたファイルとメソッドごとの、直し方を含む文。
@@ -240,20 +277,14 @@ export function literalLaunches(files: readonly SourceFile[]): string[] {
     const constants = constantsOf(tree);
     const messages: string[] = [];
     visit(tree, (node) => {
-      const field = promptFieldOf(node);
-      if (field !== undefined && returnsText(field, constants)) {
-        messages.push(launchMessage(file.path, "prompt の欄"));
+      for (const field of promptFieldsOf(node)) {
+        if (writesText(field, constants)) {
+          messages.push(launchMessage(file.path, "prompt の欄"));
+        }
       }
-      if (!isCall(node)) return;
-      const method = methodOf(node.callee);
-      const prompt: Argument | undefined = node.arguments[0];
-      if (
-        method !== undefined &&
-        LAUNCHES.has(method) &&
-        prompt !== undefined &&
-        writesText(prompt.expression, constants)
-      ) {
-        messages.push(launchMessage(file.path, method));
+      const launch = launchOf(node);
+      if (launch !== undefined && writesText(launch.prompt, constants)) {
+        messages.push(launchMessage(file.path, launch.name));
       }
     });
     return messages;

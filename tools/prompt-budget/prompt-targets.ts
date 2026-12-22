@@ -617,10 +617,13 @@ function* rereviews(sample: Sample): Iterable<string> {
       })),
     ),
   ];
-  const reply = (authorIsViewer: boolean): ReviewReply => ({
+  const reply = (
+    authorIsViewer: boolean,
+    authorLogin: string | null,
+  ): ReviewReply => ({
     id: word,
     reviewCommentId: word,
-    authorLogin: word,
+    authorLogin,
     authorIsViewer,
     body,
     path: word,
@@ -629,9 +632,12 @@ function* rereviews(sample: Sample): Iterable<string> {
   });
   const replies = [
     [],
-    [reply(true)],
-    [reply(false)],
-    [reply(true), reply(false)],
+    // 書いた人の名前が分からなければ、代わりの語を書かせる。
+    ...[word, null].flatMap((login) => [
+      [reply(true, login)],
+      [reply(false, login)],
+      [reply(true, login), reply(false, login)],
+    ]),
   ];
   for (const trigger of ["relabel", "reply", "fix"] as const) {
     for (const mode of REVIEW_MODES) {

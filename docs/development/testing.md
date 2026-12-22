@@ -452,9 +452,15 @@ NODE_ENV=production PORT=23999 \
     - 頼みの文を返さないものは、理由を添えた許可リストに入れる
   - 起動の引数と `prompt` の欄に、文を直に書いていない
     - 起動は、`work`、`read`、`answer`、`answerKeepingCache` である
+    - `askPrText` に渡す、頼みの文を作る関数も見る
+    - 同じファイルの変数に置いた文と関数も見る
 - `tools/prompt-budget/targets.small.test.ts` が、長さの違う見本で同じ数になることを確かめる
 - 確かめないもの
   - ほかの関数が返す文を、起動に渡していること
+  - 頼みの文を、`prompt` でない名前の欄で渡していること
+  - 起動を挟む関数を足し、頼みの文を引数で渡していること
+    - 足したら、`registration.ts` の `LAUNCH_WRAPPERS` に書く
+  - 作業項目の説明を作る関数が、対象にあること
   - 頼みの関数に足した条件が、見本の組み合わせにあること
   - `CLAUDE.md` の長さ
 

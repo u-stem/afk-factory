@@ -1,12 +1,23 @@
-import { AUDIT_PREVENTABLE_STAGES } from "@/server/domain/audit-attribution";
+import {
+  AUDIT_PREVENTABLE_STAGES,
+  AUDIT_SEVERITIES,
+} from "@/server/domain/audit-attribution";
 import {
   type AuditPrePrReview,
   type PrePrFindingHandling,
 } from "@/server/domain/audit-pre-pr-review";
 import {
+  AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX,
+  AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX,
+  AUDIT_PROPOSAL_DRAFT_MAX,
   AUDIT_PROPOSALS_PROMPT_MAX,
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
+import {
+  type AuditDraftSighting,
+  type AuditFindingText,
+  auditProposalDraft,
+} from "@/server/domain/audit-proposal-draft";
 import {
   AUDIT_REVIEW_FINDING_MAX_LENGTH,
   AUDIT_REVIEW_FINDINGS_MAX,
@@ -30,6 +41,10 @@ import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
 } from "@/server/domain/work-item";
+import {
+  childDescription,
+  type DesignChild,
+} from "@/server/domain/work-item-split";
 
 import { longestOf, sampleNonce } from "./measure";
 import type { PromptSamples } from "./prompt-targets";
@@ -219,9 +234,94 @@ function* audits(sample: Sample): Iterable<string> {
   }
 }
 
+// 改善案から作る下書き。指摘は、読めたものと読めないものを、1件ずつまで並べる。
+function* proposalDrafts(sample: Sample): Iterable<string> {
+  const { word, number, date } = sample;
+  // 引用は区切りの外に出る。途中で切れた見本の値が残らないように、値の後ろの空白で、上限を超えさせる。
+  const textsOf = (max: number) => {
+    const long = `${word}${" ".repeat(max)}`;
+    return [word, `${word}<!--`, long, `${long}<!--`];
+  };
+  const readable = textsOf(AUDIT_PROPOSAL_DRAFT_FINDING_TITLE_MAX).flatMap(
+    (title) =>
+      textsOf(AUDIT_PROPOSAL_DRAFT_FINDING_BODY_MAX).map((body) => ({
+        title,
+        body,
+      })),
+  );
+  const unreadable: readonly (AuditFindingText | undefined)[] = [undefined];
+  const shownTexts = [
+    [],
+    unreadable,
+    ...readable.flatMap((text) => [[text], [text, undefined]]),
+  ];
+  const sighting: AuditDraftSighting = {
+    workItemId: word,
+    workItemNumber: number,
+    pullRequest: word,
+    findingIndex: 0,
+    severity: "critical",
+    at: date,
+  };
+  // 1件で下書きの上限を超えるので、大きさのために省いたと書き添えさせる。
+  const oversized = {
+    sighting: {
+      ...sighting,
+      pullRequest: longerThan(sample, AUDIT_PROPOSAL_DRAFT_MAX),
+    },
+    text: undefined,
+  };
+  for (const title of [word, ""]) {
+    for (const stage of AUDIT_PREVENTABLE_STAGES) {
+      for (const severity of AUDIT_SEVERITIES) {
+        for (const pullRequest of [null, word]) {
+          for (const texts of shownTexts) {
+            const one = { ...sighting, severity, pullRequest };
+            const shown = texts.map((text) => ({ sighting: one, text }));
+            for (const findings of [shown, [...shown, oversized]]) {
+              yield itemText(
+                auditProposalDraft({
+                  source: { number, title, stage, sightings: [one] },
+                  findings,
+                }),
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// 分けた子の説明。前の子に頼らないときと、頼るとき。
+function* childItems({ word }: Sample): Iterable<string> {
+  const first: DesignChild = {
+    title: word,
+    description: word,
+    criteria: [1],
+    order: 1,
+    dependsOn: [],
+  };
+  const second = { ...first, order: 2 };
+  for (const child of [second, { ...second, dependsOn: [1] }]) {
+    yield itemText({
+      title: child.title,
+      description: childDescription({
+        child,
+        children: [first, child],
+        acceptanceCriteria: [word],
+        design: { summary: word, approach: word },
+        parent: { title: word },
+      }),
+    });
+  }
+}
+
 /** 測る、作業項目の説明としてエージェントに渡る文。鍵は、文を作る関数の名前である。 */
 export const TEXT_TARGETS = {
   mergedAuditText: audits,
+  auditProposalDraft: proposalDrafts,
+  childDescription: childItems,
   improvementProposalText: ({ word, number }) =>
     IMPROVABLE_FAILURE_KINDS.flatMap((failureKind) =>
       [null, word].map((failedCheck) =>

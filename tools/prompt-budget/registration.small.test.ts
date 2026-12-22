@@ -78,6 +78,28 @@ describe("literalLaunches", () => {
       "a prompt callback with a body",
       'askInForm(s, { prompt: () => { return "答えて"; } })',
     ],
+    ["a prompt method", 'askInForm(s, { prompt() { return "答えて"; } })'],
+    [
+      "a prompt function expression",
+      'askInForm(s, { prompt: function () { return "答えて"; } })',
+    ],
+    [
+      "a prompt function in a constant",
+      'const p = () => "答えて"; askInForm(s, { prompt: p })',
+    ],
+    [
+      "a declared prompt function",
+      'function p() { return "答えて"; } askInForm(s, { prompt: p })',
+    ],
+    [
+      "a shorthand prompt",
+      'const prompt = async () => "答えて"; askInForm(s, { prompt })',
+    ],
+    ["a wrapper argument", 'askPrText(c, async () => "書いて", reader)'],
+    [
+      "a constant passed to a wrapper",
+      'const p = () => "書いて"; askPrText(c, p, reader)',
+    ],
   ])("finds text written at the launch (%s)", (_case, text) => {
     expect(literalLaunches([{ path: OTHER, text }])).toEqual([
       expect.stringContaining(`${OTHER}: `),
@@ -90,6 +112,11 @@ describe("literalLaunches", () => {
     ["prompts joined by blank lines", "session.work(`${a()}\\n\\n${b()}`)"],
     ["a constant that names itself", "const a = b; const b = a; s.work(a)"],
     ["a prompt callback", "askInForm(s, { prompt: (form) => aPrompt(form) })"],
+    ["a shorthand parameter", "(prompt) => askInForm(s, { prompt })"],
+    ["a wrapper argument", "askPrText(c, async (form) => aPrompt(form), r)"],
+    ["another wrapper argument", 'askPrText("a", (form) => aPrompt(form), r)'],
+    ["another function", 'write("続けて", () => "続けて")'],
+    ["another field", 'askInForm(s, { title: "a", label() { return "b"; } })'],
     ["another method", 'log.write("続けて")'],
   ])("accepts a launch without written text (%s)", (_case, text) => {
     expect(literalLaunches([{ path: OTHER, text }])).toEqual([]);
