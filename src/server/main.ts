@@ -291,6 +291,7 @@ import {
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
+import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 import { createNpmRegistry } from "@/server/infrastructure/npm/npm-registry";
 import {
   InvalidRegistryUrlError,
@@ -1395,6 +1396,7 @@ const addGithubIssues = createAddGithubIssues({
   products: productRepository,
   workItems: repository,
   github: githubIssues,
+  markdownOfRendered: markdownOfRenderedHtml,
   store: issueIntakeStore,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,

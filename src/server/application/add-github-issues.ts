@@ -14,13 +14,13 @@ import type { ProductRepository } from "@/server/application/ports/product-repos
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
-  cleanIssueText,
   declineReasonOfErrors,
   type GithubIssue,
   ISSUE_OPEN_ITEM_LIMIT,
   type IssueDeclineReason,
   type IssueRoute,
   issueRoutes,
+  issueTextFor,
   judgeIssue,
   newestLabelTime,
   orderByLabelTime,
@@ -51,7 +51,8 @@ type Candidate = {
  * 4. 読んだ Issue のうち、まだ決めていない Issue と、断って、その後にラベルを付け直した Issue(`shouldJudgeIssue`)だけを、確かめる
  *    ラベルを付け直したかは、Issue に付いている、使うどのラベルでもよい(`newestLabelTime`)
  * 5. Issue ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgeIssue`)。足せるラベルがなければ、断った理由を記録する。理由を、ラベルを付けた本人に知らせるかも、記録する(`shouldNoticeDecline`)
- * 6. タイトルと本文から、描画で見えない文を除き(`cleanIssueText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
+ * 6. 作業項目にするタイトルと説明を決める(`issueTextFor`)。本文を書いたのがログインしているユーザーだけなら、書かれた本文を整える。それ以外は、GitHub が描いた本文の見える文にする。描いた本文がなければ、確かめられないものとして断る
+ *    作業項目の決まりに合うかは、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
  * 7. 終わっていない、Issue から足した作業項目が上限(`ISSUE_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
@@ -65,7 +66,7 @@ type Candidate = {
  * 記録に書くログは、英語の1行である。タイトルと本文は書かない。
  * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数、置けなかった Issue)は、前の回と同じ間は出さない。
  *
- * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
+ * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、GitHub が描いた本文の HTML を Markdown にする関数、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off` である。読めなかったリポジトリとプロダクトは、理由と一緒に `failures` に並べる。
@@ -75,6 +76,8 @@ export function createAddGithubIssues(deps: {
   readonly products: Pick<ProductRepository, "listIntakeProducts" | "findById">;
   readonly workItems: Pick<WorkItemRepository, "countUnfinishedBySource">;
   readonly github: Pick<GithubIssues, "readLabeledIssues" | "createLabel">;
+  /** GitHub が描いた本文の HTML を、見える文だけの Markdown にする。 */
+  readonly markdownOfRendered: (html: string) => string;
   readonly store: IssueIntakeStore;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
@@ -222,7 +225,16 @@ export function createAddGithubIssues(deps: {
         decline(verdict.reason, verdict.labeledAt, verdict.byViewer);
         continue;
       }
-      const text = cleanIssueText(issue);
+      const text = issueTextFor(issue, viewerId, deps.markdownOfRendered);
+      if (text === null) {
+        decline(
+          "unverifiable",
+          verdict.labeledAt,
+          true,
+          verdict.trustedLabeledAt,
+        );
+        continue;
+      }
       // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。合わない入力は、ここで切って、決まりを写さない。
       const fields = assembler.validate({
         title: text.title,

@@ -1261,7 +1261,9 @@ export function issuesAnswer(
               url: `https://github.com/${hit.fullName}/issues/${issue.number}`,
               title: issue.title,
               body: issue.body,
-              // 見本の Issue は、一度も編集していない。ラベルも、付けた時刻から変えていない。
+              bodyHTML: `<p dir="auto">${Bun.escapeHTML(issue.body)}</p>`,
+              // 見本の Issue は、ログインしているユーザーが書いて、一度も編集していない。ラベルも、付けた時刻から変えていない。
+              author: actor,
               lastEditedAt: null,
               editor: null,
               labels: { nodes: [{ name: label }] },
