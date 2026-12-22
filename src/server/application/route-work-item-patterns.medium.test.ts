@@ -1245,7 +1245,7 @@ describe("a change during the judgement", () => {
 // 本物の更新のユースケースで、つないだモデルの更新を起こす。
 function editThroughMcp(
   repository: WorkItemRepository,
-  description = "Rewritten",
+  changes: { readonly title?: string; readonly description?: string },
   at = T1,
 ) {
   const update = createUpdateWorkItem({
@@ -1259,18 +1259,21 @@ function editThroughMcp(
     inputRequests: { findOpen: () => undefined },
     clock: { now: () => at },
   });
-  expect(update("item-a", { description }, "mcp")).toEqual({ ok: true });
+  expect(update("item-a", changes, "mcp")).toEqual({ ok: true });
 }
 
 describe("an update through MCP during the judgement", () => {
   function judgedWhileEdited(
     source: WorkItemSource,
     outcomes: readonly AgentOutcome[],
+    changes: Parameters<typeof editThroughMcp>[1] = {
+      description: "Rewritten",
+    },
   ) {
     const made = world({
       outcomes,
       during: async (_request, index) => {
-        if (index === 0) editThroughMcp(made.repository);
+        if (index === 0) editThroughMcp(made.repository, changes);
       },
     });
     addItem(made.repository, "item-a", { source });
@@ -1331,6 +1334,18 @@ describe("an update through MCP during the judgement", () => {
     expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
   });
 
+  test("drops the verdict of an Issue item when only the title changed", async () => {
+    const { repository, round } = judgedWhileEdited(
+      "github_issue",
+      [completed(LARGE)],
+      { title: "Rewritten" },
+    );
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").chosenBy).toBeNull();
+  });
+
   test("drops the verdict when a human edited the text of an MCP item", async () => {
     const { repository, round } = world({
       outcomes: [completed(LARGE)],
@@ -1354,7 +1369,7 @@ describe.each(["github_issue", "mcp"] as const)(
       for (const [index, at] of [T1, T2, LATER].entries()) {
         const deps = { workItems: repository, clock: { now: () => at } };
         expect(createHoldWorkItem(deps)("item-a")).toEqual({ ok: true });
-        editThroughMcp(repository, `Rewritten ${index}`, at);
+        editThroughMcp(repository, { description: `Rewritten ${index}` }, at);
         expect(createReleaseWorkItem(deps)("item-a")).toEqual({ ok: true });
         await round();
       }

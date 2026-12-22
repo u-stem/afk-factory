@@ -1510,6 +1510,21 @@ describe("GET /api/work-items/:id", () => {
     } satisfies WorkItemDetail;
   }
 
+  test("tells that the item was split from a design", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) => ({
+        ...itemOfIssue(id, null),
+        source: "ui",
+        issue: null,
+        splitChild: true,
+      }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({ splitChild: true });
+  });
+
   test("returns the Issue that the item came from", async () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) =>

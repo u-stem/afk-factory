@@ -154,6 +154,22 @@ describe("readRegistryRules", () => {
     });
   });
 
+  test("reads a .yarnrc.yml in a directory as YAML", async () => {
+    const { result } = rules(
+      {
+        "apps/web/.yarnrc.yml":
+          'npmRegistryServer: "https://npm.acme.dev/"\nnpmScopes:\n  acme:\n    npmRegistryServer: "https://npm.acme.dev/"',
+      },
+      ["apps/web"],
+    );
+
+    expect(await result).toEqual({
+      kind: "read",
+      defaultOther: true,
+      otherScopes: ["acme"],
+    });
+  });
+
   test("reads nothing special from a .yarnrc.yml that is empty", async () => {
     const { result } = rules({ ".yarnrc.yml": "# nothing\n" });
 
