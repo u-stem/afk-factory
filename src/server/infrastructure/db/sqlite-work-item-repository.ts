@@ -126,6 +126,7 @@ const ALIVE_PRODUCT = and(
 );
 
 // 設計から分けた子か。子の表に行があるかで決める。
+// 親を完全に消すと子の行も消えるので(`purgeDeletedBefore`)、残った子は偽になり、ふつうの項目として扱う。
 const IS_SPLIT_CHILD =
   sql`EXISTS (SELECT 1 FROM ${workItemSplitChildren} WHERE ${workItemSplitChildren.childId} = ${workItems.id})`.mapWith(
     Boolean,
