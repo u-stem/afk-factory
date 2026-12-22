@@ -826,7 +826,8 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
 
 - 変えたファイルと同じフォルダの、同じ名前の `*.small.test.ts` と `*.medium.test.ts`
 - 差分で変えた、small と medium のテスト
-- ほかのテストだけが見つける変異は、生き残りとして載る
+
+ほかのテストだけが見つける変異は、生き残りとして載る。
 
 流し方は、次のとおりである。
 
