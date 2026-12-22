@@ -17,8 +17,11 @@ import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibili
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import {
+  DECIDER_LABELS,
   OMISSIONS_HEADING,
+  OMISSIONS_UNREAD,
   PR_OMISSION_LIMITS,
+  REVISED_BY_HUMAN_LABEL,
 } from "@/server/domain/pr-omissions";
 import {
   PR_TEXT_BODY_MARKER,
@@ -914,12 +917,16 @@ const CLOSING_WORD_RULE =
 
 // 修正の実行に、入れなかった部分の節を保たせ、修正依頼で変わった頼みを足させる決まり。
 // 節は、PR を作るときにファクトリーが足す(`omissionsSection`)ので、テンプレートにはない。
+// 誰が外したかの文は、Issue を閉じる行を参照する行に替えるかを決めるのにも読む(`listsAgentOmission`)。
 // 理由: 書かないと、テンプレートにない節が書き直しで消え、修正依頼で置き換えた決まりや、満たさなくなった受け入れ条件が、本文から分からなくなるため。
 // 消してよい条件: 修正の実行でも、ファクトリーが節を足し直すようになったとき。
 const REVISED_OMISSIONS_RULE = [
-  `- 今の本文に「${OMISSIONS_HEADING}」の節があれば、テンプレートになくても、本文の最後に、同じ形で残してください。`,
+  `- 今の本文に「${OMISSIONS_HEADING}」の節があれば、テンプレートになくても、本文の最後に、残してください。`,
+  "  - 部分ごとに、`- 部分`、`  - 理由: 理由`、`  - 誰が外したか` の3行で書いてください。",
+  `  - 誰が外したかは、「${DECIDER_LABELS.human}」「${DECIDER_LABELS.agent}」「${REVISED_BY_HUMAN_LABEL}」のどれかを、そのまま書いてください。3つ目は、人の修正依頼で変わった部分だけに使い、迷うときは2つ目にします。`,
   "  - 修正で入れた部分は消し、新しく入れないことにした部分は足してください。なくなれば「なし」と書いてください。",
-  "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。理由には、修正依頼で変わったことを書き、依頼の文は写さないでください。",
+  "  - 修正依頼で置き換えた元の決まりと、満たさなくなった元の受け入れ条件も、1件ずつ足してください。この節だけは、修正依頼で変わったことを理由に書いてください。依頼の文は写さないでください。",
+  `  - 「${OMISSIONS_UNREAD}」とあれば、その文を残し、分かった部分だけを足してください。「なし」に変えないでください。`,
   "  - 節がなければ、挙げる部分があるときだけ、節を足してください。",
 ].join("\n");
 

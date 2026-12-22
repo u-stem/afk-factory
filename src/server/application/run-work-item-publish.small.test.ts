@@ -1645,6 +1645,30 @@ describe("withRefreshedProse", () => {
     ).toEqual({ body: `新しい文\n\nRefs #27\n\n${RECORD}`, replaced: true });
   });
 
+  const LEFT_OUT =
+    "## 頼まれた範囲で入れなかったこと\n\n- 並べ替え\n  - 理由: 大きい\n  - エージェントの判断で入れなかった";
+
+  test.each([
+    ["turns the closing line into a reference", "古い文", "Refs #27"],
+    ["keeps the line that a person put back", LEFT_OUT, "Closes #27"],
+  ])(
+    "%s when the new text lists a part that the agent left out",
+    (_, copy, line) => {
+      expect(
+        withRefreshedProse(
+          `${copy}\n\nCloses #27\n\n${OLD}`,
+          { copies: [copy], prose: LEFT_OUT },
+          RECORDS,
+          ["Closes #27"],
+          ["Refs #27"],
+        ),
+      ).toEqual({
+        body: `${LEFT_OUT}\n\n${line}\n\n${RECORD}`,
+        replaced: true,
+      });
+    },
+  );
+
   test("does not take the line that refers to the Issue when none was given", () => {
     expect(
       refresh(`古い文\n\nRefs #27\n\n${OLD}`, REFRESH, ["Closes #27"]).replaced,

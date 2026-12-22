@@ -61,6 +61,7 @@ import {
   readPushScope,
   readSkippedTestsAndDependencies,
   recordHasDependencySection,
+  refreshedLines,
   scanForLeaks,
   scanMergeCommitObject,
   scanPrText,
@@ -1103,9 +1104,13 @@ async function publishRevision(
   // 本文を読めずに書かなかったときは、閉じるときの印と要約と危険度を、実行に残す。
   let decided = decisions.closing;
   const decisionFor = (current: string) => {
-    decided = closesInBody(current, closing)
-      ? decisions.closing
-      : decisions.keepingOpen;
+    const lines =
+      refresh.kind === "use"
+        ? refreshedLines(current, refresh, closing, referring)
+        : undefined;
+    const closes =
+      lines === undefined ? closesInBody(current, closing) : lines === closing;
+    decided = closes ? decisions.closing : decisions.keepingOpen;
     return decided;
   };
   // 書き込みの結果が分からなくなっても(時間切れ、実行が途中で止まる)、置き換えるつもりの文を、書く前に実行に残す。
@@ -1172,8 +1177,8 @@ async function publishRevision(
 }
 
 // 本文の、記録の前の文が、ファクトリーの閉じる行を、行のまま持つか。ファクトリーの Issue がなければ、閉じるものとする(2通りの読みが同じになるため)。
-// 書き換えた本文も、同じ答えになる。文を置き換えるときは、今の本文に合った方の行(閉じる行か、参照する行)を残し(`withRefreshedProse`)、
-// 置き換えないときは、閉じる行のほかの閉じる語を包むため(`withRecord`)。行の比べ方は、`neutraliseClosingKeywords` と同じである。
+// 文を置き換えないときに使う。閉じる行のほかの閉じる語を包む(`withRecord`)ので、書き換えた本文も、同じ答えになる。
+// 文を置き換えるときは、足す行(`refreshedLines`)で決める。行の比べ方は、`neutraliseClosingKeywords` と同じである。
 function closesInBody(current: string, closing: readonly string[]): boolean {
   if (closing.length === 0) return true;
   return proseBeforeRecord(current)

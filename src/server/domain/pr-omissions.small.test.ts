@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   closesIssue,
+  listsAgentOmission,
   omissionsSection,
   type PrOmission,
 } from "@/server/domain/pr-omissions";
@@ -76,5 +77,26 @@ describe("closesIssue", () => {
 
   test("does not close when the list could not be read", () => {
     expect(closesIssue(undefined)).toBe(false);
+  });
+});
+
+describe("listsAgentOmission", () => {
+  const AGENT_SECTION = omissionsSection([BY_AGENT]);
+
+  test.each([
+    ["the section that the factory wrote", AGENT_SECTION, true],
+    ["CRLF line breaks", AGENT_SECTION.replaceAll("\n", "\r\n"), true],
+    ["a section before another one", `${AGENT_SECTION}\n\n## 詳細`, true],
+    ["parts that a person left out", omissionsSection([BY_HUMAN]), false],
+    ["nothing left out", omissionsSection([]), false],
+    ["an unread list", omissionsSection(undefined), false],
+    ["no section", "- エージェントの判断で入れなかった", false],
+    [
+      "the line in another section",
+      `${omissionsSection([])}\n\n## 詳細\n\n- エージェントの判断で入れなかった`,
+      false,
+    ],
+  ])("reads %s", (_, prose, expected) => {
+    expect(listsAgentOmission(prose)).toBe(expected);
   });
 });

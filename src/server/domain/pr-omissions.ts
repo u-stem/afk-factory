@@ -34,7 +34,15 @@ export const PR_OMISSION_LIMITS = {
 /** PR の本文に、ファクトリーが足す、入れなかった部分の節の見出し。修正の実行に、節を残すよう頼む文も使う。 */
 export const OMISSIONS_HEADING = "## 頼まれた範囲で入れなかったこと";
 
-const DECIDER_LABELS: Readonly<Record<OmissionDecider, string>> = {
+/** 入れなかった部分を読めなかったときに、節に書く文。修正の実行に、この文を残すよう頼む文も使う。 */
+export const OMISSIONS_UNREAD =
+  "エージェントの答えから読めなかったため、確かめられていません。";
+
+/** 人の修正依頼で変わった部分に添える文。修正の実行だけが、エージェントに書かせる。 */
+export const REVISED_BY_HUMAN_LABEL = "人の修正依頼で変えた";
+
+/** 部分ごとに添える、誰が外したかの文。修正の実行に、項目の形を伝える文も使う。 */
+export const DECIDER_LABELS: Readonly<Record<OmissionDecider, string>> = {
   human: "人が承認した要件で外した",
   agent: "エージェントの判断で入れなかった",
 };
@@ -57,7 +65,7 @@ export function omissionsSection(
 
 function omissionLines(omitted: readonly PrOmission[] | undefined): string {
   if (omitted === undefined) {
-    return "エージェントの答えから読めなかったため、確かめられていません。";
+    return OMISSIONS_UNREAD;
   }
   if (omitted.length === 0) return "なし";
   return omitted
@@ -90,5 +98,23 @@ export function closesIssue(
   return (
     omitted !== undefined &&
     omitted.every((omission) => omission.decidedBy === "human")
+  );
+}
+
+/**
+ * 本文の、入れなかった部分の節に、エージェントの判断で外した部分があるかを答える。
+ *
+ * 修正の実行が書き直した本文は、節が文だけで返るので、部分に添える行(`DECIDER_LABELS`)で見分ける。
+ *
+ * @param prose 本文の、ファクトリーの記録の前の文。
+ */
+export function listsAgentOmission(prose: string): boolean {
+  const lines = prose.split(/\r?\n/).map((line) => line.trim());
+  const start = lines.indexOf(OMISSIONS_HEADING);
+  if (start === -1) return false;
+  const section = lines.slice(start + 1);
+  const end = section.findIndex((line) => /^##? /.test(line));
+  return (end === -1 ? section : section.slice(0, end)).includes(
+    `- ${DECIDER_LABELS.agent}`,
   );
 }
