@@ -1,4 +1,5 @@
 import type {
+  FactorySettings,
   SettingsFieldError,
   SettingsSaveFailure,
 } from "@/client/features/factory/api/factory-api";
@@ -31,9 +32,6 @@ export function settingErrorMessage(
   return `${lead}${error.min} から ${error.max} の${kind}で入れてください。`;
 }
 
-// Issue のラベルの接頭辞の欄。
-const ISSUE_LABEL_FIELDS = ["issueLabelPrefix"] as const;
-
 // 接頭辞の欄に届くコードを、欄の文にする。範囲と鍵と署名のコードは、数と作業項目とコミットの署名の欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
 function describeIssueLabelError(error: SettingsFieldError): string {
   switch (error.code) {
@@ -52,6 +50,19 @@ function describeIssueLabelError(error: SettingsFieldError): string {
   }
 }
 
+// 欄が1つの行の、保存の失敗を、欄の下と、保存の操作の近くに出す文に振り分ける。
+function singleFieldFailureMessages(
+  failure: SettingsSaveFailure,
+  field: keyof FactorySettings,
+  describe: (error: SettingsFieldError) => string,
+): SingleFieldMessages {
+  if (failure.reason !== "invalid") {
+    return { field: undefined, form: connectionFailureMessage(failure.reason) };
+  }
+  const grouped = groupFieldErrors(failure.errors, [field], describe);
+  return { field: grouped.fields[field], form: grouped.form };
+}
+
 /**
  * Issue のラベルの接頭辞の保存の失敗を、欄の下と、保存の操作の近くに出す文にする。
  *
@@ -61,13 +72,49 @@ function describeIssueLabelError(error: SettingsFieldError): string {
 export function issueLabelFailureMessages(
   failure: SettingsSaveFailure,
 ): SingleFieldMessages {
-  if (failure.reason !== "invalid") {
-    return { field: undefined, form: connectionFailureMessage(failure.reason) };
-  }
-  const grouped = groupFieldErrors(
-    failure.errors,
-    ISSUE_LABEL_FIELDS,
+  return singleFieldFailureMessages(
+    failure,
+    "issueLabelPrefix",
     describeIssueLabelError,
   );
-  return { field: grouped.fields.issueLabelPrefix, form: grouped.form };
+}
+
+// 署名の欄のエラーを、断る理由ごとの文にする。範囲、鍵、文字数のコードは、ほかの欄のものなので、この欄には届かない。形式の誤りと同じ文にする。
+function describeCommitSignatureError(error: SettingsFieldError): string {
+  switch (error.code) {
+    case "required":
+      return "入力してください。";
+    case "line_too_long":
+      return `1行は${error.max}文字以内にしてください。`;
+    case "too_many_lines":
+      return `空の行も数えて、${error.max}行以内にしてください。`;
+    case "unusable_character":
+      return "タブか見えない文字が入っています。一部の絵文字も、見えない文字を含むため使えません。";
+    case "closing_reference":
+      return "Issue を閉じる語の後に、Issue の番号や URL を続けないでください。";
+    case "out_of_range":
+    case "locked":
+    case "too_long":
+    case "invalid_value":
+    case "invalid_type":
+      return "入力の形式が正しくありません。";
+  }
+}
+
+/**
+ * コミットの署名の保存の失敗を、欄の下と、保存の操作の近くに出す文にする。
+ *
+ * 断る理由がいくつもあるときは、サーバーが返した最初の1件だけを出す。
+ *
+ * @param failure 設定の更新の失敗。
+ * @returns 欄のエラーなら欄の下の文を、そうでなければ保存の操作の近くに出す文を持つ値。
+ */
+export function commitSignatureFailureMessages(
+  failure: SettingsSaveFailure,
+): SingleFieldMessages {
+  return singleFieldFailureMessages(
+    failure,
+    "commitSignature",
+    describeCommitSignatureError,
+  );
 }

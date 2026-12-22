@@ -17,6 +17,7 @@ import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
 import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
 import { ParallelRunsRow } from "@/client/features/factory/components/parallel-runs-row";
 import { ParallelWritesRow } from "@/client/features/factory/components/parallel-writes-row";
@@ -260,7 +261,7 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
     >
       <div className="min-w-0">
         {/* ログインに問題があるときだけ、どの画面から来ても、この文がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
-        {/* ファクトリーの知らせのリンクと、ログインの通知は、この問題を指してこのページへ移る。ログインの行は、ページの最後にあり、見出しへ移すだけでは見えない。 */}
+        {/* ファクトリーの知らせのリンクと、ログインの通知は、この問題を指してこのページへ移る。ログインの行は、ページの下のほうにあり、見出しへ移すだけでは見えない。 */}
         {/* 設定のほかのタブから来たときは、先に文書の順で並ぶ、選んだタブが受ける。見出しと同じく、焦点の輪は出さない。 */}
         {/* tabIndex は、いつも付ける。フォーカスを受けた後にログインできたとき、外すとフォーカスが body に落ちるため。Tab の順には入らない。 */}
         <p
@@ -343,7 +344,7 @@ function AgentSettingRows({
       />
       <ParallelRunsRow current={settings.parallelRuns} />
       <ParallelWritesRow current={settings.parallelWrites} />
-      {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
+      {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。 */}
       <SwitchSettingRow
         title="スリープの防止"
         description="実行が進んでいる間は Mac がスリープしないようにします。"
@@ -351,14 +352,18 @@ function AgentSettingRows({
         onCheckedChange={(next) => void keepAwake.setChecked(next)}
       />
       <LoginRow login={factory.login} now={now} />
+      <CommitSignatureRow
+        signature={settings.commitSignature}
+        defaultSignature={factory.defaultCommitSignature}
+      />
     </>
   );
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、モデル、effort、着手を控える使用率、PR の確認待ちの上限、同時に進める数、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、モデル、effort、着手を控える使用率、PR の確認待ちの上限、同時に進める数、スリープの防止、claude のログイン、コミットの署名の行を置く。
  *
- * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。モデルと effort の選択と、同時に進める数の選択は、選んだらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。モデルと effort の選択と、同時に進める数の選択は、選んだらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。

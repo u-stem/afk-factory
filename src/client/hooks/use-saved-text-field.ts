@@ -26,6 +26,7 @@ import {
  * 成功したら、読み直してから知らせる。保存した値が、サイドバーなど後ろの画面に出てから知らせるため。
  * 成功しても欄は空にせず、保存した値を出す。
  * 読み直しで値が変わったら、人が触っていなければ、欄を新しい値に合わせる(`followLoadedText`)。
+ * 欄は1行の `<input>` とみなす。複数行の欄(`<textarea>`)は、型引数 `Element` で伝える。
  *
  * @param loaded loader が読んだ、今の値。値がないときは空文字を渡す。
  * @param save 欄の文字を保存する関数。成功なら `{ ok: true }`、失敗なら `ok` が false の値を返す。
@@ -34,7 +35,10 @@ import {
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す `inputRef`、欄へフォーカスを移す `focusInput`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
-export function useSavedTextField<Failure extends { readonly ok: false }>({
+export function useSavedTextField<
+  Failure extends { readonly ok: false },
+  Element extends HTMLInputElement | HTMLTextAreaElement = HTMLInputElement,
+>({
   loaded,
   save: saveText,
   failureMessages,
@@ -58,7 +62,7 @@ export function useSavedTextField<Failure extends { readonly ok: false }>({
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<Element | null>(null);
   const focusAfterError = useFocusAfterRender<"value">(() => {
     const input = inputRef.current;
     const active = document.activeElement;
