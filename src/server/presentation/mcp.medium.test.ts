@@ -892,11 +892,27 @@ describe("the MCP entry with a real database", () => {
       expect(await twice("pause_work_item", id)).toEqual({ ok: true });
     });
 
-    test("succeeds for resume_work_item", async () => {
+    test("succeeds for resume_work_item once the item runs again", async () => {
       const id = await addRunning();
       await call("pause_work_item", { id });
+      await call("resume_work_item", { id });
+      // 着手の確かめが再開したときに書くのと同じ値を、保存先に書く。
+      createSqliteWorkItemRepository(db).setStatus(id, "paused", "running", {
+        at: new Date(),
+        actor: "factory",
+        reason: "resume",
+        runId: "run-repeated",
+        run: {
+          result: "running",
+          pauseReason: null,
+          pausedAt: null,
+          resumeRequestedAt: null,
+        },
+      });
 
-      expect(await twice("resume_work_item", id)).toEqual({ ok: true });
+      expect(
+        (await call("resume_work_item", { id })).structuredContent,
+      ).toEqual({ ok: true });
     });
 
     test("succeeds for cancel_work_item", async () => {
