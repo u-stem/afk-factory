@@ -1,8 +1,10 @@
+import { accessKeyReader, withAccessKey } from "@/cli/access-key";
 import type { Transport } from "@/cli/client";
+import type { ServiceBackend } from "@/cli/service/backend";
 import { resolveBun } from "@/cli/service/bun-path";
 import { isProcessAlive, probeDataLock } from "@/cli/service/data-lock";
 import { createFiles, pause } from "@/cli/service/files";
-import type { ServiceHost } from "@/cli/service/host";
+import type { ServiceFiles, ServiceHost } from "@/cli/service/host";
 import { createLaunchctlRunner } from "@/cli/service/launchctl-process";
 import { createLaunchdBackend } from "@/cli/service/launchd";
 import { OPEN } from "@/cli/service/notifier-app";
@@ -13,7 +15,7 @@ import { runTool } from "@/cli/service/tool-process";
 import { OSASCRIPT } from "@/cli/service/update-notify";
 
 /** `createServiceHost` に渡すもの。 */
-type HostOptions = {
+export type HostOptions = {
   /** `process.platform`。`darwin` のときだけ、launchd の仕組みを持つ。 */
   readonly platform: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -22,6 +24,7 @@ type HostOptions = {
   readonly home: string;
   /** このユーザーの uid。持たない環境では undefined。 */
   readonly uid: number | undefined;
+  /** 鍵を添えずに送る関数。サーバーへの要求の鍵は、`createServiceHost` が添える。 */
   readonly transport: Transport;
   /** `launchctl` の絶対パス。テストが偽の実行ファイルに替える。 */
   readonly launchctlPath?: string;
@@ -31,10 +34,28 @@ type HostOptions = {
   readonly openPath?: string;
 };
 
+// サービスのサーバーが鍵を置くのは、インストール済みの定義の環境の置き場である。シェルの `XDG_DATA_HOME` は、違いうる。
+// 定義がないか読めなければ、シェルの環境を使う。
+async function serviceEnvironment(
+  files: ServiceFiles,
+  backend: ServiceBackend | undefined,
+  shell: Readonly<Record<string, string | undefined>>,
+): Promise<Readonly<Record<string, string | undefined>>> {
+  if (backend === undefined) return shell;
+  try {
+    const text = await files.readText(backend.unitPath);
+    if (text === undefined) return shell;
+    return backend.describe(text)?.environment ?? shell;
+  } catch {
+    return shell;
+  }
+}
+
 /**
  * サービスのコマンドと `afkctl setup` が使う、本物の環境を作る。
  *
  * macOS(`darwin`)でなければ、動かす仕組みを持たない。コマンドは、それを見て、対応していないと伝える。
+ * サーバーへの要求には、インストール済みの定義の置き場の鍵を添える。
  */
 export function createServiceHost(options: HostOptions): ServiceHost {
   const { uid } = options;
@@ -43,6 +64,23 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     [OSASCRIPT, options.osascriptPath ?? OSASCRIPT],
     [OPEN, options.openPath ?? OPEN],
   ]);
+  const files = createFiles();
+  const backend =
+    options.platform === "darwin" && uid !== undefined
+      ? createLaunchdBackend({
+          run: createLaunchctlRunner(
+            options.launchctlPath === undefined
+              ? {}
+              : { path: options.launchctlPath },
+          ),
+          uid,
+          home: options.home,
+        })
+      : undefined;
+  const transport = withAccessKey(options.transport, async (port) => {
+    const env = await serviceEnvironment(files, backend, options.env);
+    return await accessKeyReader(env, options.home)(port);
+  });
   return {
     env: options.env,
     root: options.root,
@@ -50,25 +88,13 @@ export function createServiceHost(options: HostOptions): ServiceHost {
     uid,
     pid: process.pid,
     isProcessAlive: async (pid) => isProcessAlive(pid),
-    backend:
-      options.platform === "darwin" && uid !== undefined
-        ? createLaunchdBackend({
-            run: createLaunchctlRunner(
-              options.launchctlPath === undefined
-                ? {}
-                : { path: options.launchctlPath },
-            ),
-            uid,
-            home: options.home,
-          })
-        : undefined,
-    files: createFiles(),
+    backend,
+    files,
     resolveBun: (root) => resolveBun(root, options.env),
     portHeld: (port) => isPortHeld(port),
-    probeServer: (port) =>
-      probeServer(port, options.transport, { isHeld: isPortHeld }),
-    holdServer: (port, seconds) => holdServer(port, seconds, options.transport),
-    releaseServer: (port) => releaseServer(port, options.transport),
+    probeServer: (port) => probeServer(port, transport, { isHeld: isPortHeld }),
+    holdServer: (port, seconds) => holdServer(port, seconds, transport),
+    releaseServer: (port) => releaseServer(port, transport),
     databaseLock: async (databasePath) => probeDataLock(databasePath),
     runTool: (command, toolOptions) =>
       runTool(

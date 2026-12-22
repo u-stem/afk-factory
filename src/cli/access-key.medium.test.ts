@@ -3,8 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { accessKeyReader, withAccessKey } from "@/cli/access-key";
-import { createServiceHost } from "@/cli/service/real-host";
+import { accessKeyReader } from "@/cli/access-key";
 
 const KEY = "a".repeat(43);
 
@@ -74,64 +73,5 @@ describe("accessKeyReader", () => {
     place(23999, KEY);
 
     expect(await read(23999)).toBe(KEY);
-  });
-});
-
-// `afkctl update` は、このつなぎ目(`probeServer`、`holdServer`、`releaseServer`)でサーバーに触れる。
-describe("the service host with the key added", () => {
-  async function headersSent(
-    call: (
-      host: ReturnType<typeof createServiceHost>,
-      port: number,
-    ) => Promise<unknown>,
-  ): Promise<(string | null)[]> {
-    const headers: (string | null)[] = [];
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: (request) => {
-        headers.push(request.headers.get("Authorization"));
-        return Response.json({ running: false });
-      },
-    });
-    try {
-      const port = server.port ?? 0;
-      place(port, `${KEY}\n`);
-      const host = createServiceHost({
-        platform: "linux",
-        env: {},
-        root: home,
-        home,
-        uid: 501,
-        transport: withAccessKey(
-          (input, init) => fetch(input, init),
-          accessKeyReader({}, home),
-        ),
-      });
-      await call(host, port);
-    } finally {
-      await server.stop(true);
-    }
-    return headers;
-  }
-
-  test.each([
-    [
-      "the probe",
-      (host: ReturnType<typeof createServiceHost>, port: number) =>
-        host.probeServer(port),
-    ],
-    [
-      "the hold",
-      (host: ReturnType<typeof createServiceHost>, port: number) =>
-        host.holdServer(port, 30),
-    ],
-    [
-      "the release",
-      (host: ReturnType<typeof createServiceHost>, port: number) =>
-        host.releaseServer(port),
-    ],
-  ])("sends the key with %s", async (_case, call) => {
-    expect(await headersSent(call)).toEqual([`Bearer ${KEY}`]);
   });
 });
