@@ -32,7 +32,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   claimJudgePrompt: 3_100,
   // 版を変えた依存の事実の読み方と、確かめられなかったことの扱いを足したので上げた。依存を上げる PR だけに足す文で、ほかの PR の頼みの長さは変わらない。
   // 元の依頼の読み方と、満たしていない条件の扱いを足したので、さらに上げた。ファクトリーが作った PR だけに足す文である。
-  reviewPrompt: 4_300,
+  // 切った修正依頼の扱いと、場所を選んだ人の注記を足したので、さらに上げた。どちらも、当てはまる修正依頼があるときだけ足す。
+  reviewPrompt: 4_700,
   REVIEW_CONTINUE_PROMPT: 100,
   rereviewPrompt: 1_300,
   triagePrompt: 800,

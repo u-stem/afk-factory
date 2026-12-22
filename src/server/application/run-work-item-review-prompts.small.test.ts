@@ -186,6 +186,7 @@ describe("reviewPrompt", () => {
     const ASKED = {
       body: "Rename the button",
       location: null,
+      inForeignThread: false,
       requestedAt: new Date("2026-12-01T09:00:00.000Z"),
       answer: null,
     };
@@ -257,6 +258,29 @@ describe("reviewPrompt", () => {
           "<human-request-n1>\n場所: src/a.ts:12\nRename the button\n</human-request-n1>",
         ].join("\n\n"),
       );
+    });
+
+    test("tells that the author of the request may not have chosen the place", () => {
+      const note = "依頼した人が選んだとは限らない";
+      const foreign = { ...ASKED, inForeignThread: true };
+
+      expect(
+        withRequest({ requests: [{ ...foreign, location: "src/a.ts:12" }] }),
+      ).toContain(note);
+      expect(withRequest({ requests: [foreign] })).not.toContain(note);
+    });
+
+    test("treats the conditions in what was not handed as not checked", () => {
+      const line = "渡していない部分にある条件は、確かめていないこととして";
+      const long = { ...ASKED, body: "あ".repeat(2001) };
+
+      expect(withRequest({ requests: [long] })).toContain(line);
+      expect(
+        withRequest({
+          requests: Array.from({ length: HUMAN_REQUESTS_MAX + 1 }, () => ASKED),
+        }),
+      ).toContain(line);
+      expect(withRequest({ requests: [ASKED] })).not.toContain(line);
     });
 
     test("cuts a long change request and tells it", () => {

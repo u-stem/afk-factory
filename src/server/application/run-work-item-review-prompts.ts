@@ -216,18 +216,26 @@ export const ORIGIN_DESCRIPTION_MAX = 10_000;
  */
 export const HUMAN_REQUESTS_MAX = 5;
 
-// 人の修正依頼1件を、頼みに写す長さの上限(コードポイント)。
-const HUMAN_REQUEST_BODY_MAX = 2000;
+/**
+ * 人の修正依頼1件を、頼みに写す長さの上限(コードポイント)。
+ *
+ * @public 長さの検査(`tools/prompt-budget/`)が、切った形の見本を作るために使う。
+ */
+export const HUMAN_REQUEST_BODY_MAX = 2000;
 
 // 人の修正依頼1件を、区切りに入れる文にする。時刻と答えの種別と、切ったことは、区切りの外に、ファクトリーが書く。
 // 場所は、リポジトリ由来の文なので、区切りの中に、本文の前の1行として入れる。
 // 区切りの名前は、修正の実行の頼みの `change-request` と分ける。偽の claude(`tools/fakes/fake-claude.ts`)が、その名前で修正の頼みを見分けるため。
-function humanRequestPart(request: HumanRequest): UntrustedPart {
+// ほかの人のスレッドへの返信は、場所を選んだのが依頼した人とは限らないことも書く。修正の実行の頼み(`entryParts`)の注記と、同じ事実である。
+function humanRequestPart(
+  request: HumanRequest,
+): UntrustedPart & { readonly truncated: boolean } {
   const body = truncateText(request.body, HUMAN_REQUEST_BODY_MAX, "start");
   return {
+    truncated: body.truncated,
     label: "human-request",
     text: `${request.location === null ? "" : `場所: ${toSingleLine(request.location, REPLY_PATH_MAX)}\n`}${body.text}`,
-    note: `人の修正依頼(依頼した時刻: ${request.requestedAt.toISOString()}、修正の実行の答え: ${request.answer === null ? "なし" : ANSWER_KIND_NAMES[request.answer]}${body.truncated ? `、長いので先頭の${HUMAN_REQUEST_BODY_MAX}文字まで` : ""})`,
+    note: `人の修正依頼(依頼した時刻: ${request.requestedAt.toISOString()}、修正の実行の答え: ${request.answer === null ? "なし" : ANSWER_KIND_NAMES[request.answer]}${body.truncated ? `、長いので先頭の${HUMAN_REQUEST_BODY_MAX}文字まで` : ""}${request.location !== null && request.inForeignThread ? "、場所はスレッドを始めた人が選んだもので、依頼した人が選んだとは限らない" : ""})`,
   };
 }
 
@@ -247,6 +255,7 @@ function originRequestLines(
   );
   const requests = request.requests.slice(0, HUMAN_REQUESTS_MAX);
   const omitted = request.requests.length - requests.length;
+  const requestParts = requests.map(humanRequestPart);
   const { nonce, text } = fenceUntrusted(
     [
       ...workItemRequestParts(
@@ -256,7 +265,7 @@ function originRequestLines(
       ...(outOfScope.length === 0
         ? []
         : [{ label: "out-of-scope", text: outOfScope.join("\n") }]),
-      ...requests.map(humanRequestPart),
+      ...requestParts,
     ],
     nextNonce,
   );
@@ -281,6 +290,13 @@ function originRequestLines(
     ...(omitted > 0
       ? [
           `- 修正依頼は、新しい${HUMAN_REQUESTS_MAX}件だけを渡しています。古い${omitted}件は、渡していません。`,
+        ]
+      : []),
+    // 理由: 書かないと、渡していない条件があるのに、依頼をすべて満たしていると報告することがあるため。
+    // 消してよい条件: この行を外した実行で、切った依頼の続きを、確かめていないこととして書くことを確かめたとき。
+    ...(omitted > 0 || requestParts.some((part) => part.truncated)
+      ? [
+          "- 修正依頼のうち、渡していない部分にある条件は、確かめていないこととして扱ってください。",
         ]
       : []),
     "- 依頼にある条件を満たしていなければ、どの条件かを本文に引いて、指摘にしてください。確かめられなかった条件は、後の報告に、確かめていないこととして書いてください。",
@@ -330,6 +346,7 @@ const UI_RULES_LINES = [
  * 変更が画面のコードを変えるとき(`touchesUi`)は、リポジトリの画面の決まりと、同じ問題を解いている既存の画面の形に照らして、確かめさせる。
  * 変えないときと、変更の範囲を決められなかったときは、この観点を足さない。
  *
+ * 元の依頼(`originRequest`)は、コードを動かす方式にも渡す。ほかの人が書いた文を渡さない決まりの、例外である。理由は、`docs/guide/safety.md` の「PR のレビューについて」にある。
  * 準備でファクトリーが集めた事実(`ReviewFacts`)は、種類ごとに、当てはまるときだけ、区切りに入れて足す。
  * 当てはまらないか、省いた種類は、何も足さない。
  *

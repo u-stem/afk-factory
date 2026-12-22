@@ -10,6 +10,11 @@ export type HumanRequest = {
   readonly body: string;
   /** GitHub のコメントを付けた場所(`ファイル:行`)。場所のない依頼は null。 */
   readonly location: string | null;
+  /**
+   * ほかの人が書いたコメントのあるスレッドへの返信か。
+   * 真のとき、場所は、スレッドを始めた人が選んだものなので、依頼した人が選んだとは限らない。
+   */
+  readonly inForeignThread: boolean;
   readonly requestedAt: Date;
   /** 修正の実行が返した答えの種別。答えがなければ null。 */
   readonly answer: ChangeRequestReplyKind | null;
@@ -58,6 +63,7 @@ export function humanRequestsOf(
       body: entry.body,
       location:
         entry.github === null ? null : (entryLocation(entry.github) ?? null),
+      inForeignThread: entry.github?.inForeignThread === true,
       requestedAt,
       answer: entry.reply?.kind ?? null,
     }));

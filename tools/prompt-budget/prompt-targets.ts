@@ -50,6 +50,7 @@ import {
 } from "@/server/application/run-work-item-requirements-prompts";
 import {
   CHANGED_FILES_MAX,
+  HUMAN_REQUEST_BODY_MAX,
   HUMAN_REQUESTS_MAX,
   ORIGIN_DESCRIPTION_MAX,
   rereviewPrompt,
@@ -561,7 +562,7 @@ function dependencyUpdatesOf(
 
 // PR を作った作業項目の、元の依頼。ないとき、いちばん短いとき、要件と修正依頼を持ち、上限で切ったとき。
 function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
-  const { word, body, date } = sample;
+  const { word, date } = sample;
   return [
     null,
     {
@@ -576,8 +577,9 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       acceptanceCriteria: [word],
       outOfScope: [word],
       requests: times(HUMAN_REQUESTS_MAX + 1, {
-        body,
+        body: longerThan(sample, HUMAN_REQUEST_BODY_MAX),
         location: word,
+        inForeignThread: true,
         requestedAt: date,
         answer: null,
       }),

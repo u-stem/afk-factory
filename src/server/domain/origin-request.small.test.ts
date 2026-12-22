@@ -68,6 +68,7 @@ describe("humanRequestsOf", () => {
       {
         body: "Rename the button.",
         location: null,
+        inForeignThread: false,
         requestedAt: FIRST,
         answer: "decline",
       },
@@ -112,6 +113,14 @@ describe("humanRequestsOf", () => {
         ]),
       ]).map(({ location }) => location),
     ).toEqual(["src/a.ts:12", null]);
+  });
+
+  test("tells a reply in a thread that someone else wrote in", () => {
+    const github = { ...comment("C_1", "src/a.ts"), inForeignThread: true };
+
+    expect(
+      humanRequestsOf([request([entry({ kind: "review_comment", github })])]),
+    ).toMatchObject([{ inForeignThread: true }]);
   });
 
   test("keeps a comment that was carried over only once, from the newest request", () => {
