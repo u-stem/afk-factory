@@ -27,6 +27,44 @@ export function agentPath(path: string): string {
     .join(":");
 }
 
+// mise の `installs` の下のパスから、道具のフォルダ(`…/mise/installs/<道具>/`)を取り出す。ほかのパスでは undefined。
+function toolFolder(entry: string): string | undefined {
+  const at = entry.indexOf(MISE_INSTALLS);
+  if (at === -1) return undefined;
+  const end = entry.indexOf("/", at + MISE_INSTALLS.length);
+  return end === -1 ? undefined : entry.slice(0, end + 1);
+}
+
+/**
+ * PATH の中の、mise の道具のフォルダを、今の版のものに差し替える。
+ *
+ * サービスの PATH は、入れたシェルのものを写すので、道具の版がフォルダの名前に残る。
+ * 差し替えるのは、`binPaths` にある道具だけで、順は変えない。新しい道具は足さない。
+ *
+ * @param path サービスの PATH。
+ * @param binPaths mise が答えた、今の版の道具のフォルダ(`mise bin-paths`)。
+ * @returns 差し替えた PATH。変わるものがなければ、同じ文字列。
+ */
+export function refreshToolPaths(
+  path: string,
+  binPaths: readonly string[],
+): string {
+  const current = Map.groupBy(binPaths, toolFolder);
+  const placed = new Set<string>();
+  return path
+    .split(":")
+    .flatMap((entry) => {
+      const folder = toolFolder(entry);
+      if (folder === undefined) return [entry];
+      const latest = current.get(folder);
+      if (latest === undefined) return [entry];
+      if (placed.has(folder)) return [];
+      placed.add(folder);
+      return latest;
+    })
+    .join(":");
+}
+
 /**
  * PATH から、実行できる道具を探す。
  *

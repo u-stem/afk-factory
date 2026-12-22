@@ -29,7 +29,7 @@ import {
 } from "@/cli/service/service";
 import { withServiceLock } from "@/cli/service/service-lock";
 import { guardSignals, type SignalGuard } from "@/cli/service/signal-guard";
-import { findTool } from "@/cli/service/tools";
+import { findTool, refreshToolPaths } from "@/cli/service/tools";
 import {
   advanceTo,
   commitOfTag,
@@ -73,6 +73,9 @@ import { highestReleaseTag } from "@/cli/version";
  * DB が大きいと、退避に時間がかかるので、再起動の待ち(20秒)より長くする。
  */
 const UPDATE_ANSWER_WAIT_MS = 120_000;
+
+// `mise bin-paths` の待ち時間の上限(ミリ秒)。手元の設定を読むだけである。
+const BIN_PATHS_TIMEOUT_MS = 10_000;
 
 // `mise install` と `bun install` の待ち時間の上限(ミリ秒)。道具や依存を、ネットワークから取ることがある。
 // 時間切れでは、孫のプロセスまで止める(`killGroup`)。戻す操作が、同じフォルダで、入れ直すため。
@@ -547,6 +550,31 @@ async function startingServer(
   }
 }
 
+// 定義の環境変数の、PATH の道具のフォルダを、進めたチェックアウトの版に揃える。
+// 揃えないと、`mise.toml` で上げた道具(gh など)を、サーバーが古い版のまま使い続ける。
+// mise が答えなければ、そのままにする。古い版でも動くので、更新は止めない。
+async function refreshEnvironment(
+  run: UpdateRun,
+): Promise<Readonly<Record<string, string>>> {
+  const { deps, mise, env, root } = run;
+  const { environment } = run.definition.installed;
+  const path = environment["PATH"];
+  if (path === undefined) return environment;
+  const listed = await deps.host.runTool([mise, "bin-paths"], {
+    env,
+    cwd: root,
+    timeoutMs: BIN_PATHS_TIMEOUT_MS,
+  });
+  if (listed?.code !== 0) {
+    deps.say.line(
+      "道具の場所を mise に確かめられなかったので、定義の PATH は、変えていません。",
+    );
+    return environment;
+  }
+  const refreshed = refreshToolPaths(path, listed.stdout.trim().split("\n"));
+  return refreshed === path ? environment : { ...environment, PATH: refreshed };
+}
+
 // 更新の本体のうち、止めた後にする部分。
 async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   const { deps, backend, definition } = run;
@@ -556,16 +584,23 @@ async function swapAndStart(run: UpdateRun, progress: Progress): Promise<void> {
   const bun = await installingTools(run, progress);
   stopIfInterrupted(run);
   const [current, ...rest] = definition.installed.programArguments;
-  if (bun !== current) {
-    // Bun の版が変わったので、定義の Bun のパスだけを書き換える。ほかは、そのままにする。
+  const installed = definition.installed.environment;
+  const environment = await refreshEnvironment(run);
+  if (bun !== current || environment !== installed) {
+    // 道具の版が変わったので、定義の Bun のパスと PATH だけを書き換える。ほかは、そのままにする。
     const text = backend.render({
       programArguments: [bun, ...rest],
       workingDirectory: definition.installed.workingDirectory,
-      environment: definition.installed.environment,
+      environment,
     });
     progress.rewritten = true;
     await host.files.writeText(backend.unitPath, text, 0o600);
-    say.line(`定義の Bun を書き換えました: ${toOneLine(say.place(bun))}`);
+    if (bun !== current) {
+      say.line(`定義の Bun を書き換えました: ${toOneLine(say.place(bun))}`);
+    }
+    if (environment !== installed) {
+      say.line("定義の PATH を、新しい道具の場所に書き換えました");
+    }
   }
   // 読み込まれていなかったサービスは、起こさない。`afkctl service stop` で止めたのは、利用者の判断のため。
   if (!run.wasLoaded) return;
@@ -1089,7 +1124,7 @@ async function runUpdate(
  * 1. チェックアウトが、きれいで、先へ進めるだけで済み、DB を使うサーバーがほかにいないことを確かめる
  * 2. 実行が進行中なら、`now` がなければ断る。サーバーに新しい作業の開始を止めてもらい、動いている処理が終わるのを待つ
  * 3. サービスを外し、ログを退避する。読み込まれていなかったサービスは、外す操作も、起こす操作もしない
- * 4. チェックアウトを進め、`mise install` と `bun install --frozen-lockfile` を実行する。Bun のパスが変われば、定義だけ書き換える
+ * 4. チェックアウトを進め、`mise install` と `bun install --frozen-lockfile` を実行する。Bun のパスか PATH の道具の場所が変われば、定義だけ書き換える
  * 5. サービスを起こし、サーバーが更新先の版を名乗るまで待つ
  *
  * 外した後に失敗したときは、サービスを起こそうとしたかで分ける。
