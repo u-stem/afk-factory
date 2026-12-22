@@ -847,6 +847,12 @@ describe("mergedAuditText: the review findings", () => {
     );
   });
 
+  test("does not say the findings are unrecorded when a report was withheld", () => {
+    expect(text({ withheldReviewReportCount: 1 }).description).toContain(
+      "### レビューの指摘の中身\n\nPR を作った後のレビューの指摘で、ここに載せるものはありません。\n作業のフォルダの中だけを読んだと言えないレビューの報告が1件あります。",
+    );
+  });
+
   test("does not mention withheld reports when there are none", () => {
     expect(
       text({ reviewFindings: [reviewFinding()] }).description,

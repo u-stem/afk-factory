@@ -433,7 +433,10 @@ function findingsSection(
     return [
       "### レビューの指摘の中身",
       "",
-      "PR を作った後のレビューの指摘の中身は、ファクトリーの記録にありません。",
+      // 指摘を載せなかった報告があるときは、記録にないとは言えない。
+      evidence.withheldReviewReportCount > 0
+        ? "PR を作った後のレビューの指摘で、ここに載せるものはありません。"
+        : "PR を作った後のレビューの指摘の中身は、ファクトリーの記録にありません。",
       ...left,
       prePrReviewNote(evidence.prePrReviews),
     ];
