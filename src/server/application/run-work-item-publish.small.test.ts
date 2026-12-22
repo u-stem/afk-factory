@@ -260,6 +260,7 @@ function setUp(options: Options = {}) {
           headSha: facts.headSha,
           mode: facts.mode,
           executed: facts.executed,
+          ranPrCode: null,
           previous: null,
           unstructured: false,
           truncated: false,

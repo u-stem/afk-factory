@@ -40,6 +40,7 @@ const REVIEWED: PrePrReviewView = {
     headSha: HEAD,
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

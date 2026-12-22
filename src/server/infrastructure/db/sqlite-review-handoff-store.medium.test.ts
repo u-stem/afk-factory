@@ -52,6 +52,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     headSha: HEAD,
     mode: "executing",
     executed: true,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

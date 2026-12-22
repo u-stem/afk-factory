@@ -1,0 +1,255 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
+
+import {
+  createRepository,
+  isRunning,
+  type TestRepository,
+} from "./repository.test-support";
+import { DIFF_OPTIONS, runMutation } from "./run";
+import type { StartStryker, StrykerInput } from "./stryker";
+
+const SOURCE = "src/server/domain/a.ts";
+const NEIGHBOR = "src/server/domain/a.small.test.ts";
+
+let repository: TestRepository | undefined;
+
+afterEach(() => {
+  repository?.remove();
+  repository = undefined;
+});
+
+async function prepare(
+  after: Readonly<Record<string, string>>,
+  before: Readonly<Record<string, string>> = {},
+) {
+  repository = await createRepository({ "README.md": "", ...before }, after);
+  return repository;
+}
+
+function run(
+  { root, base, reportPath }: TestRepository,
+  startStryker: StartStryker,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {},
+) {
+  return runMutation({
+    root,
+    base,
+    reportPath,
+    timeoutMs: 60_000,
+    signal: new AbortController().signal,
+    startStryker,
+    ...options,
+  });
+}
+
+const mustNotStart: StartStryker = () => {
+  throw new Error("Stryker was started.");
+};
+
+const mutantAt = (line: number) => ({
+  status: "Survived",
+  mutatorName: "Regex",
+  location: { start: { line, column: 1 }, end: { line, column: 2 } },
+});
+
+// Stryker の代わりに、シェルの1行を動かす。報告は、起こす前に置く。
+function fakeStryker(script: string, received: StrykerInput[] = []) {
+  const start: StartStryker = (input) => {
+    received.push(input);
+    const reportPath = join(input.workDir, "report.json");
+    writeFileSync(
+      reportPath,
+      JSON.stringify({
+        files: { [SOURCE]: { mutants: [mutantAt(1), mutantAt(2)] } },
+      }),
+    );
+    const child = Bun.spawn(["/bin/sh", "-c", script], {
+      cwd: input.root,
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    return { child, reportPath };
+  };
+  return start;
+}
+
+// 利用者の git の設定と属性を、`home` の下から読ませて動かす。
+async function withHome(home: string, action: () => Promise<void>) {
+  const { HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL } = process.env;
+  process.env.HOME = home;
+  delete process.env.XDG_CONFIG_HOME;
+  // あると、`home` の `.gitconfig` が読まれない。
+  delete process.env.GIT_CONFIG_GLOBAL;
+  try {
+    await action();
+  } finally {
+    if (HOME === undefined) delete process.env.HOME;
+    else process.env.HOME = HOME;
+    if (XDG_CONFIG_HOME !== undefined) {
+      process.env.XDG_CONFIG_HOME = XDG_CONFIG_HOME;
+    }
+    if (GIT_CONFIG_GLOBAL !== undefined) {
+      process.env.GIT_CONFIG_GLOBAL = GIT_CONFIG_GLOBAL;
+    }
+  }
+}
+
+// 失敗の文。失敗しなければ、空の文。
+function failureOf(running: Promise<void>): Promise<string> {
+  return running.then(
+    () => "",
+    (error: unknown) => String(error),
+  );
+}
+
+describe("runMutation", () => {
+  test("writes a report without mutants when no target line changed", async () => {
+    const repo = await prepare({ "src/client/a.ts": "1;\n" });
+    await run(repo, mustNotStart);
+    expect(await Bun.file(repo.reportPath).json()).toMatchObject({ files: {} });
+  });
+
+  test("writes only the mutants on the changed lines", async () => {
+    const repo = await prepare(
+      { [SOURCE]: "1;\n3;\n" },
+      { [SOURCE]: "1;\n2;\n", [NEIGHBOR]: "" },
+    );
+    await run(repo, fakeStryker("exit 0"));
+    expect(await Bun.file(repo.reportPath).json()).toEqual({
+      files: { [SOURCE]: { mutants: [mutantAt(2)] } },
+    });
+  });
+
+  test("passes the neighbors and the tests that only lost lines", async () => {
+    const shortened = "tools/b.small.test.ts";
+    const repo = await prepare(
+      { [SOURCE]: "1;\n", [shortened]: "1;\n" },
+      {
+        [NEIGHBOR]: "",
+        [shortened]: "1;\n2;\n",
+        "src/server/domain/c.small.test.ts": "",
+      },
+    );
+    const received: StrykerInput[] = [];
+    await run(repo, fakeStryker("exit 0", received));
+    expect(received[0]?.targets.testFiles).toEqual([NEIGHBOR, shortened]);
+  });
+
+  test("ignores the user's attributes in the diff but keeps the user's ignored files", async () => {
+    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+    const home = dirname(repo.reportPath);
+    await Bun.write(join(home, ".config/git/attributes"), "* -diff\n");
+    await Bun.write(join(home, ".config/git/ignore"), "ignored.txt\n");
+    await Bun.write(join(repo.root, "ignored.txt"), "");
+    const received: StrykerInput[] = [];
+    await withHome(home, () => run(repo, fakeStryker("exit 0", received)));
+    expect([...(received[0]?.targets.lines.keys() ?? [])]).toEqual([SOURCE]);
+  });
+
+  test("ignores the user's git config in the diff", async () => {
+    // 既定の比べ方では1行目だけが、patience では2行目と3行目が、足した行になる。
+    const repo = await prepare(
+      { [SOURCE]: "2;\n1;\n1;\n3;\n" },
+      { [SOURCE]: "1;\n1;\n2;\n3;\n", [NEIGHBOR]: "" },
+    );
+    const home = dirname(repo.reportPath);
+    await Bun.write(
+      join(home, ".gitconfig"),
+      "[diff]\n\talgorithm = patience\n",
+    );
+    const received: StrykerInput[] = [];
+    await withHome(home, () => run(repo, fakeStryker("exit 0", received)));
+    expect([...(received[0]?.targets.lines.get(SOURCE) ?? [])]).toEqual([1]);
+  });
+
+  test("fails without a report when the targets have no tests", async () => {
+    const repo = await prepare({ [SOURCE]: "1;\n" });
+    const message = await failureOf(run(repo, mustNotStart));
+    expect([message, existsSync(repo.reportPath)]).toEqual([
+      expect.stringContaining("No tests found"),
+      false,
+    ]);
+  });
+
+  test("fails without a report when Stryker fails", async () => {
+    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+    const message = await failureOf(run(repo, fakeStryker("exit 3")));
+    expect([message, existsSync(repo.reportPath)]).toEqual([
+      expect.stringContaining("exit code 3"),
+      false,
+    ]);
+  });
+
+  test.each([
+    ["a changed file", "README.md"],
+    ["a new file", "new.txt"],
+  ])("refuses uncommitted changes (%s)", async (_case, path) => {
+    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+    await Bun.write(join(repo.root, path), "changed");
+    expect(await failureOf(run(repo, mustNotStart))).toContain(path);
+  });
+
+  test.each([
+    ["the deadline", { timeoutMs: 1500 }],
+    ["an interruption", { signal: AbortSignal.timeout(1500) }],
+  ])("leaves nothing behind when stopped by %s", async (_case, options) => {
+    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+    const pidFile = join(repo.tmp, "pid");
+    const received: StrykerInput[] = [];
+    const failure = failureOf(
+      run(
+        repo,
+        fakeStryker(`sleep 60 & echo $! > '${pidFile}'; wait`, received),
+        options,
+      ),
+    );
+    const pid = await waitForPid(pidFile);
+    const message = await failure;
+    expect({
+      message,
+      report: existsSync(repo.reportPath),
+      running: isRunning(pid),
+      changes: repo.git("status", "--porcelain"),
+      workDir: existsSync(received[0]?.workDir ?? "/"),
+    }).toEqual({
+      message: expect.stringContaining("Stopped before Stryker"),
+      report: false,
+      running: false,
+      changes: "",
+      workDir: false,
+    });
+  });
+
+  test("stops what Stryker leaves behind after it finished", async () => {
+    const repo = await prepare({ [SOURCE]: "1;\n", [NEIGHBOR]: "" });
+    const pidFile = join(repo.tmp, "pid");
+    // 控えは1秒ごとなので、それより長く動いてから終わる。
+    await run(
+      repo,
+      fakeStryker(`sleep 60 & echo $! > '${pidFile}'; sleep 2.5`),
+    );
+    const pid = readPid(pidFile);
+    expect(pid === undefined || isRunning(pid)).toBe(false);
+  });
+});
+
+describe("DIFF_OPTIONS", () => {
+  test("equals the options of textDiff in git-workspace.ts", async () => {
+    const source = await Bun.file(
+      join(
+        import.meta.dir,
+        "../../src/server/infrastructure/git/git-workspace.ts",
+      ),
+    ).text();
+    const optionsIn = (block: RegExp) =>
+      [...(block.exec(source)?.[0] ?? "").matchAll(/"(-[^"]*[^"-])"/g)].map(
+        (match) => match[1] ?? "",
+      );
+    const guards = optionsIn(/const DIFF_GUARDS = \[[^\]]*\]/);
+    const own = optionsIn(/async function textDiff\([\s\S]*?\.\.\.DIFF_GUARDS/);
+    expect([...own, ...guards]).toEqual(DIFF_OPTIONS);
+  });
+});

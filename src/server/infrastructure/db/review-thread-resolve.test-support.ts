@@ -57,6 +57,7 @@ function rereviewReport(overrides: Partial<ReviewReport> = {}): ReviewReport {
     headSha: HEAD,
     mode: "read_only",
     executed: false,
+    ranPrCode: null,
     previous: {
       reviewId: "review-1",
       verdicts: [{ index: 0, verdict: "fixed" }],

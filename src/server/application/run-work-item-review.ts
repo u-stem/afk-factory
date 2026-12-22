@@ -33,6 +33,7 @@ import {
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import { ranCommandDuring } from "@/server/domain/agent-commands";
 import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
 import {
   fixConsentedHead,
@@ -686,6 +687,29 @@ function previousOf(context: RunContext) {
   return context.deps.reviews.findByRunId(context.run.id)?.previous ?? null;
 }
 
+// コードを動かす段階の間に、エージェントがコマンドを動かした記録があるかを、作業ログから答える。
+// 段階を始めなかったときと、途中で止めたときは、報告が使わないので、読まない。
+// 作業ログを読めなければ、確かめられないので、動かしたとは言わない。レビューは止めない。
+async function ranCommandOf(
+  context: RunContext,
+  execution: ReviewExecution,
+): Promise<boolean> {
+  if (!execution.executed || execution.stopReason !== null) return false;
+  const { deps, run, stop } = context;
+  try {
+    return ranCommandDuring(await deps.workLog.read(run.id), "verifying");
+  } catch (error) {
+    deps.logError(
+      `Failed to read the work log of review run ${run.id} to see whether a command was run:`,
+      error,
+    );
+    return false;
+  } finally {
+    // ログを読む間に、一時停止か中止を頼まれていれば、ここで受ける。
+    stop.check();
+  }
+}
+
 // 報告を書かせる。決まった形の報告を得るか、平文の報告にするか、失敗にする。
 // コードを動かし終えた起動の最後の文(`executedText`)が、決まった形の報告なら、報告の起動を起こさずに、それを使う。
 // 読めなければ、そのことをログに残し、報告の起動で書かせる。報告の起動の印(`reporting`)も、作業ログに残る。
@@ -710,6 +734,7 @@ async function writeReport(
     headSha: target.headSha,
     mode: target.mode,
     executed: execution.executed,
+    ranCommand: await ranCommandOf(context, execution),
     stopReason: execution.stopReason,
     ciFailed: hasFailedCheck(target.ci),
     previous,

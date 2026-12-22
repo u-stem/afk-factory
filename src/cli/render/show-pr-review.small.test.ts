@@ -49,6 +49,7 @@ const REPORT: Report = {
   headSha: "0123456789abcdef0123456789abcdef01234567",
   mode: "executing",
   executed: true,
+  ranPrCode: null,
   previous: null,
   unstructured: false,
   truncated: false,

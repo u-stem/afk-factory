@@ -466,7 +466,7 @@ const TRIAGE_ANSWER_FORMAT_LINES: readonly string[] = [
  * 答えは、エージェントの判断であり、境界ではない。ファクトリーは、判断が「動かさない」なら動かさない。
  *
  * 修正の後の再レビューで、差分の起点(`diffBase`)があるときは、前のレビューの先頭から今の先頭までの差分だけで判断してよいと伝える。
- * 起点は、前のレビューがコードを動かして確かめ、その後のコミットが修正の実行のものだけで、履歴が書き換えられていないときだけ、ファクトリーが渡す(`fixDiffBase`)。
+ * 起点は、前のレビューがコードを動かして確かめ始め、その後のコミットが修正の実行のものだけで、履歴が書き換えられていないときだけ、ファクトリーが渡す(`fixDiffBase`)。
  * PR 全体を読み直していないことを、動かさない理由にさせないためである。差分の中に、動かさないほうがよい変更があれば、今までどおり false にさせる。
  *
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
@@ -494,7 +494,9 @@ export function triagePrompt(
 // 衝突を解消した修正の実行は、既定のブランチをマージするので、差分には、既定のブランチから取り込んだ変更も入る。
 function triageDiffLines(diffBase: string): readonly string[] {
   return [
-    `- これは修正の後の再レビューです。前のレビューは、先頭のコミット(${diffBase})で、この PR のコードを動かして確かめました。その後のコミットは、ファクトリーの修正の実行が作ったもの(衝突の解消のマージを含む)だけで、履歴は書き換えられていません。ファクトリーが、記録と履歴で確かめました。`,
+    // 理由: 起点の条件は、動かす段階を始めた記録だけである。「動かして確かめた」と書くと、何も動かさなかったレビューも、動かしたと伝えるため。
+    // 消してよい条件: 差分だけで動かしてよいかを判断させることを、やめたとき。
+    `- これは修正の後の再レビューです。前のレビューは、先頭のコミット(${diffBase})で、動かしてよいと判断し、動かして確かめる段階を始めました。その後のコミットは、ファクトリーの修正の実行が作ったもの(衝突の解消のマージを含む)だけで、履歴は書き換えられていません。ファクトリーが、記録と履歴で確かめました。`,
     `- そのため、動かしてよいかは、${diffBase} から今の先頭までの差分(修正が変えた所)だけを読んで判断してかまいません。PR 全体を読み直していないことは、動かさない理由にしないでください。`,
     "- 差分の中に、上の例のような変更があるか、差分を読んでも安全だと言えないときは、false にしてください。",
   ];
@@ -660,7 +662,7 @@ type ExecuteReportInput = {
  * 報告の起動の頼み(`reviewReportPrompt`)と、同じ形と決まりで書かせる。形は `json` の囲み1つで頼む。
  * 動かす起動は道具を使うので、道具を呼ばないよう頼む行は入れない。
  * どの起動にも渡る決まりの文は、最後のメッセージに要約を書かせる。報告だけを書かせるため、この起動では報告が要約だと伝える。
- * 動かし終えたことを前提に書く。止めたときと、動かさなかったときは、この頼みを使わない。
+ * 動かす段階を終えたことを前提に書く。何かを動かしたとは決めつけず、動かしたか(`ranPrCode`)を答えさせる。止めたときと、動かさなかったときは、この頼みを使わない。
  *
  * @param input 前のレビューの結果を見せた件数と、CI の失敗の有無。
  * @returns 行の並び。
@@ -673,7 +675,10 @@ export function reviewExecuteReportLines(
   return [
     "確かめ終えた後の、最後のメッセージに書くレビューの報告の決まりは、次のとおりです。",
     "この起動では、このレビューの報告が、最後のメッセージに書く、したことの要約です。要約を別に書かず、報告だけを書いてください。",
-    ...reviewReportFormatLines("text", withPrevious, false),
+    ...reviewReportFormatLines("text", withPrevious, {
+      toolsBlocked: false,
+      asksRan: true,
+    }),
     ...reportRuleLines(
       {
         mode: "executing",
@@ -742,24 +747,29 @@ const PREVIOUS_VERDICT_LINES = [
  *
  * @param answer 答えの渡し方。
  * @param withPrevious 前の指摘ごとの結果(`previous`)も書かせるか。
- * @param toolsBlocked 道具の呼び出しを断る起動で頼むか。省くと真。偽なら、道具を呼ばないよう頼む行を入れない(コードを動かす起動の最後に書かせる報告)。
+ * @param options `toolsBlocked` は、道具の呼び出しを断る起動で頼むか。省くと真。偽なら、道具を呼ばないよう頼む行を入れない(コードを動かす起動の最後に書かせる報告)。`asksRan` は、コードかテストを動かしたか(`ranPrCode`)も書かせるか。省くと偽。
  * @returns `structured` なら、形は別に渡すので、空。
  */
 export function reviewReportFormatLines(
   answer: AnswerForm,
   withPrevious: boolean,
-  toolsBlocked = true,
+  options: {
+    readonly toolsBlocked?: boolean;
+    readonly asksRan?: boolean;
+  } = {},
 ): readonly string[] {
+  const { toolsBlocked = true, asksRan = false } = options;
   if (answer === "structured") return [];
   return [
     JSON_BLOCK_ONLY_LINE,
-    `  - 囲みの中は、\`summary\`、\`findings\`、\`unverified\`、\`checked\`${withPrevious ? "、`previous`" : ""} を持つ、JSON の値1つです。`,
+    `  - 囲みの中は、\`summary\`、\`findings\`、\`unverified\`、\`checked\`${withPrevious ? "、`previous`" : ""}${asksRan ? "、`ranPrCode`" : ""} を持つ、JSON の値1つです。`,
     "  - `summary` は文字列、`unverified` と `checked` は文字列の並びです。`findings` は、`path`(文字列か null)、`line`(整数か null)、`label`、`title`、`body`(どれも文字列)、`checked`(文字列の並び)を持つ値の並びです。",
     ...(withPrevious
       ? [
           "  - `previous` は、`index`(整数)と `verdict`(文字列)を持つ値の並びです。",
         ]
       : []),
+    ...(asksRan ? ["  - `ranPrCode` は、真偽値です。"] : []),
     JSON_LINE_BREAK_LINE,
     ...(toolsBlocked ? [NO_TOOL_CALLS_LINE] : []),
   ];
@@ -844,14 +854,15 @@ const REASON_WRITTEN_SENTENCE =
  *
  * レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
  * 報告の枠は、ファクトリーが決める(`REVIEW_REPORT_LIMITS`)。エージェントは、欄を埋める。
- * 方式、先頭のコミット、動かしたか、動かさなかった理由は、ファクトリーが決めて、報告に足す。エージェントは書かない。
+ * 方式、先頭のコミット、動かし始めたか、動かさなかった理由は、ファクトリーが決めて、報告に足す。エージェントは書かない。
+ * 動かす段階を終えたレビューには、この PR のコードかテストを動かしたか(`ranPrCode`)を答えさせる。ファクトリーが、コマンドの記録と合わせて使う。
  * コードを動かさなかったときは、そのことを先に伝え、動かさないと確かめられない点を、確かめていないこととして書かせる。
  * 動かさなかったことと、その理由は、概要と、確かめていないことに書かせない。ファクトリーがレビューの本文に書くので、同じ説明が重なるためである。
  * 動かさなかった理由が判断の結果のときは、理由を区切りに入れて渡す。理由は、PR を読んだエージェントが書いた文で、PR の文を含みうるため。
  *
  * 先頭のコミットの CI に失敗したチェックがあったとき(`ciFailed`)は、概要の最初(結論の直後)に、そのことを書かせる。名前は、読む段階で区切りに入れて渡したので、ここでは繰り返さない。
  *
- * @param input `retry` は、前の答えが決まった形でなかったために頼み直すか。`mode` は方式。`executed` はコードを動かしたか。`stopReason` はコードを動かさなかった理由で、動かさなかったことがなければ null。`ciFailed` は、先頭のコミットの CI に失敗したチェックがあったか。`answer` は答えの渡し方(`AnswerForm`)で、`text` のときは、答えの形も頼む。省くと `structured`。
+ * @param input `retry` は、前の答えが決まった形でなかったために頼み直すか。`mode` は方式。`executed` はコードを動かして確かめ始めたか。`stopReason` はコードを動かさなかった理由で、動かさなかったことがなければ null。`ciFailed` は、先頭のコミットの CI に失敗したチェックがあったか。`answer` は答えの渡し方(`AnswerForm`)で、`text` のときは、答えの形も頼む。省くと `structured`。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -882,7 +893,9 @@ export function reviewReportPrompt(
   return [
     ...(input.retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "レビューは終わりました。次に、レビューの報告を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
-    ...reviewReportFormatLines(answer, withPrevious),
+    ...reviewReportFormatLines(answer, withPrevious, {
+      asksRan: finishedExecution(input),
+    }),
     ...reportRuleLines(input, reason, answer, withPrevious),
     ...(fenced === undefined
       ? []
@@ -891,6 +904,14 @@ export function reviewReportPrompt(
           fenced.text,
         ]),
   ].join("\n");
+}
+
+// コードを動かす段階を、途中で止めずに終えたか。このレビューだけに、実際に動かしたか(`ranPrCode`)を尋ねる。
+function finishedExecution(input: {
+  readonly executed: boolean;
+  readonly stopReason: string | null;
+}): boolean {
+  return input.executed && input.stopReason === null;
 }
 
 // 報告の頼みのうち、動かしたかと CI の結果に応じた行から、全体の長さの上限までの行。
@@ -911,7 +932,10 @@ function reportRuleLines(
     ...(input.executed
       ? input.stopReason === null
         ? [
-            "- コードは、動かして確かめました。動かして分かったことを、`checked` に書いてください。",
+            // 理由: 動かす段階を始めただけで「動かして確かめた」と伝えると、何も動かさなかったレビューも、動かしたと報告するため。
+            // 消してよい条件: ファクトリーが、動かしたコマンドがこの PR のコードかテストだったかを、記録だけで見分けられるようになったとき。
+            "- コードかテストを動かしたときは、動かして分かったことを、`checked` に書いてください。動かさなかったときは、動かしたと書かないでください。",
+            "- `ranPrCode`(動かしたか): 必ず書いてください。この PR のコードかテストを、実際に動かしたなら `true` です。読むためのコマンドや、準備のコマンドだけなら `false` です。",
           ]
         : [
             `- コードは、動かして確かめている途中で、止めました。止めた理由は、${reason} の区切りの中にあります。動かして分かったことを、\`checked\` に書いてください。${REASON_WRITTEN_SENTENCE}`,

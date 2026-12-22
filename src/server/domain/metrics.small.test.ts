@@ -808,6 +808,7 @@ describe("reviewOutcomeOf", () => {
     headSha: "abc",
     mode: "executing",
     executed: true,
+    ranPrCode: null,
     previous: null,
     unstructured: false,
     truncated: false,

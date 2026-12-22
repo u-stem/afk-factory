@@ -49,7 +49,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   rereviewPrompt: 1_300,
   triagePrompt: 800,
   // 直すと別の指摘が効いてくることを、直し方の案に書かせる行を足したので上げた。
-  reviewExecutePrompt: 6_400,
+  // この PR のコードかテストを動かしたかを答えさせる行を足したので、さらに上げた。書かないと、何も動かさなかったレビューも、動かして確かめたと書くため。
+  reviewExecutePrompt: 6_600,
   REVIEW_EXECUTE_CONTINUE_PROMPT: 300,
   reviewReportPrompt: 4_900,
   readinessPrompt: 1_300,

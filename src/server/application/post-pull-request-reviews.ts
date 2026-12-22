@@ -393,6 +393,7 @@ export function createPostPullRequestReviews(deps: {
     return composeReviewBody({
       headSha: review.headSha,
       executed: review.report.executed,
+      ranPrCode: review.report.ranPrCode,
       readOnly: review.report.mode === "read_only",
       moved: spec.moved,
       unhanded: spec.unhanded,
