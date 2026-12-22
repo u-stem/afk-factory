@@ -16,6 +16,7 @@ import { SKIP_ENV } from "@tools/run-queue/policy";
 import { waitForPid } from "@/server/infrastructure/process/pid-file";
 
 import { LOWER_LIMIT_ENV } from "./file-times";
+import { UNLOADED_LIST } from "./unloaded";
 
 // run.ts を、一時フォルダに作った小さな試しのプロジェクトに向けて、本物の `bun` で流す。
 // 試しのプロジェクトは、このリポジトリの preload を、自分の `src/` に使う。
@@ -100,11 +101,14 @@ function addFiles(files: Record<string, string>) {
   }
 }
 
-function start(extraEnv: Record<string, string> = {}) {
+function start(
+  extraEnv: Record<string, string> = {},
+  args: readonly string[] = [],
+) {
   const inherited = Object.entries(process.env).filter(
     ([name]) => !INHERITED_BLOCKLIST.has(name),
   );
-  return Bun.spawn([process.execPath, RUN], {
+  return Bun.spawn([process.execPath, RUN, ...args], {
     cwd: project,
     env: {
       ...Object.fromEntries(inherited),
@@ -118,8 +122,11 @@ function start(extraEnv: Record<string, string> = {}) {
   });
 }
 
-async function run(extraEnv: Record<string, string> = {}) {
-  const child = start(extraEnv);
+async function run(
+  extraEnv: Record<string, string> = {},
+  args: readonly string[] = [],
+) {
+  const child = start(extraEnv, args);
   const [exitCode, stderr] = await Promise.all([
     child.exited,
     new Response(child.stderr).text(),
@@ -228,6 +235,68 @@ describe("run.ts", () => {
     },
     TIMEOUT_MS,
   );
+
+  describe("with a file that no test loads", () => {
+    // `greet` だけを読み込むテストと、どこからも読み込まれない `unused` を置く。
+    function addUnused(list?: string) {
+      addFiles({
+        "src/greet.ts": GREET,
+        "src/greet.small.test.ts": BOTH_BRANCHES,
+        "src/unused.ts": "export const unused = 1;\n",
+        ...(list === undefined ? {} : { [UNLOADED_LIST]: list }),
+      });
+    }
+
+    test(
+      "fails and names the file",
+      async () => {
+        addUnused();
+
+        const { exitCode, stderr } = await run();
+
+        expect([exitCode, stderr]).toEqual([
+          1,
+          expect.stringContaining("\n  src/unused.ts"),
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+
+    test(
+      "passes when the file is in the list",
+      async () => {
+        addUnused("src/unused.ts\n");
+
+        expect((await run()).exitCode).toBe(0);
+      },
+      TIMEOUT_MS,
+    );
+
+    test(
+      "fails when a test loads a listed file",
+      async () => {
+        addUnused("src/unused.ts\nsrc/greet.ts\n");
+
+        const { exitCode, stderr } = await run();
+
+        expect([exitCode, stderr]).toEqual([
+          1,
+          expect.stringContaining("Remove them:\n  src/greet.ts"),
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+
+    test(
+      "is not checked when only some tests are asked for",
+      async () => {
+        addUnused();
+
+        expect((await run({}, ["src/greet"])).exitCode).toBe(0);
+      },
+      TIMEOUT_MS,
+    );
+  });
 
   describe("with a file over the time limit", () => {
     const SLOW_PATH = "src/slow.small.test.ts";
