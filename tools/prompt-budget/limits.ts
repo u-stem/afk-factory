@@ -8,9 +8,11 @@ import type { TargetName } from "./targets";
  * 上げるときは、その値の隣のコメントに、理由を書く。
  */
 export const LIMITS: Readonly<Record<TargetName, number>> = {
-  implementPrompt: 3_500,
+  // 流用した関数の誤りを、全ての呼び出し元で確かめさせる決まりを足したので上げた。書かないと、気づいた所だけを見て、ほかの呼び出し元の見落としを残すことがある。
+  implementPrompt: 3_700,
   CONTINUE_PROMPT: 100,
-  continuationPrompt: 4_400,
+  // `implementPrompt` と同じ決まりを足したので上げた。
+  continuationPrompt: 4_600,
   revisionPrompt: 4_500,
   entryRepliesPrompt: 4_000,
   prBodyPrompt: 2_600,
