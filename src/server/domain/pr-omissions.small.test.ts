@@ -88,6 +88,8 @@ describe("closesIssue", () => {
 
 describe("listsAgentOmission", () => {
   const AGENT_SECTION = omissionsSection([BY_AGENT]);
+  const FOLDED =
+    "<details>\n<summary>詳細</summary>\n\n- 確かめたこと\n\n</details>";
 
   test.each([
     ["the section that the factory wrote", AGENT_SECTION, true],
@@ -130,6 +132,27 @@ describe("listsAgentOmission", () => {
       "the line in another section",
       `${omissionsSection([])}\n\n## 詳細\n\n- エージェントの判断で入れなかった`,
       false,
+    ],
+    ["none before folded text", `${omissionsSection([])}\n\n${FOLDED}`, false],
+    [
+      "parts that a person left out before folded text",
+      `${omissionsSection([BY_HUMAN])}\n\n${FOLDED}`,
+      false,
+    ],
+    [
+      "parts that a person left out before indented folded text",
+      `${omissionsSection([BY_HUMAN])}\n\n  ${FOLDED}`,
+      false,
+    ],
+    [
+      "a part that the agent left out before folded text",
+      `${AGENT_SECTION}\n\n${FOLDED}`,
+      true,
+    ],
+    [
+      "a list that is folded itself",
+      section("<details>", "", "- 並べ替え", "", "</details>"),
+      true,
     ],
   ])("reads %s", (_, prose, expected) => {
     expect(listsAgentOmission(prose)).toBe(expected);

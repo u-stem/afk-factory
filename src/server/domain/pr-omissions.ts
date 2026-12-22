@@ -135,15 +135,23 @@ export function saysOmissionsUnread(prose: string): boolean {
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+/;
 
 // 節の、見出しの後の行。字下げは、部分の区切りを読むために残す。文字のない行(空の行、`---` など)は除く。
+// 節は、次の見出しか、節の文の後に続く折りたたみの前で終わる。
+// 文の前にある折りたたみは、一覧を包んだものとみて読む。読まないと、部分を見落とし、Issue が閉じるため。
 function omissionsSectionLines(prose: string): readonly string[] {
   const lines = prose.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === OMISSIONS_HEADING);
   if (start === -1) return [];
   const section = lines.slice(start + 1);
-  const end = section.findIndex((line) => /^\s*##? /.test(line));
-  return (end === -1 ? section : section.slice(0, end)).filter((line) =>
-    /[\p{L}\p{N}]/u.test(line),
+  const firstText = section.findIndex(hasText);
+  const end = section.findIndex(
+    (line, at) =>
+      /^\s*##? /.test(line) || (at > firstText && /^\s*<details\b/i.test(line)),
   );
+  return (end === -1 ? section : section.slice(0, end)).filter(hasText);
+}
+
+function hasText(line: string): boolean {
+  return /[\p{L}\p{N}]/u.test(line);
 }
 
 // 節の行を、部分ごとに分ける。最も浅い箇条書きの項目を、部分の始まりとする。その前の文は、前置きとして読まない。
