@@ -317,6 +317,26 @@ export function readsVerdict(reads: ReviewReads): ReadsVerdict {
 }
 
 /**
+ * 読むだけのレビューが、作業のフォルダの中だけを読んだと言えない理由を返す。
+ *
+ * 理由があるレビューの報告の文は、ファクトリーが自分では、どこへも渡さない。
+ * GitHub への投稿は止め、後の実行の頼み(再レビューに渡す前のレビュー、監査に渡すレビューの指摘)にも載せない。
+ * コードを動かす方式は、この確かめの対象でない。
+ *
+ * @param mode レビューの方式。
+ * @param reads 実行ごとの合計。
+ * @returns 言えない理由(`ReadsVerdict`)。読むだけで中だけを読んだと言えるときと、コードを動かす方式は null。
+ */
+export function unconfinedReads(
+  mode: ReviewMode,
+  reads: ReviewReads,
+): Exclude<ReadsVerdict, "confined"> | null {
+  if (mode !== "read_only") return null;
+  const verdict = readsVerdict(reads);
+  return verdict === "confined" ? null : verdict;
+}
+
+/**
  * レビュー報告の指摘の印。レビューコメントの慣習の前置きの語である。
  *
  * 並びは、直す必要の強い順である。レビューの頼み、GitHub への投稿、画面の並びが、この順を使う。

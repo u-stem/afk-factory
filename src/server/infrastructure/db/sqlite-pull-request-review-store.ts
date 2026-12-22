@@ -25,7 +25,9 @@ import {
   isReviewMode,
   isReviewTrigger,
   type ReviewMode,
+  type ReviewReads,
   type ReviewTrigger,
+  unconfinedReads,
 } from "@/server/domain/pull-request-review";
 import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -47,6 +49,7 @@ import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 値は domain が決める(`ReviewMode`、`ReviewTrigger`)。
 const EXECUTING: ReviewMode = "executing";
+const READ_ONLY: ReviewMode = "read_only";
 const LABEL_TRIGGER: ReviewTrigger = "label";
 const REPLY_TRIGGER: ReviewTrigger = "reply";
 const FIX_TRIGGER: ReviewTrigger = "fix";
@@ -59,6 +62,43 @@ const COUNTED = "counted";
 
 // 前のレビューを探すときに、報告が読み戻せないレビューを飛ばして、さかのぼる数の上限。
 const PREVIOUS_LOOKBACK = 10;
+
+// 読んだ場所の確かめの列。
+export const REVIEW_READS_COLUMNS = {
+  readsStarted: pullRequestReviews.readsStarted,
+  readsAudited: pullRequestReviews.readsAudited,
+  readsTotal: pullRequestReviews.readsTotal,
+  readsMatched: pullRequestReviews.readsMatched,
+  readsOutside: pullRequestReviews.readsOutside,
+  readsUnconfirmed: pullRequestReviews.readsUnconfirmed,
+  readsUnknown: pullRequestReviews.readsUnknown,
+};
+
+type ReadsRow = Pick<
+  typeof pullRequestReviews.$inferSelect,
+  keyof typeof REVIEW_READS_COLUMNS
+>;
+
+function readsOf(row: ReadsRow): ReviewReads {
+  return {
+    started: row.readsStarted,
+    audited: row.readsAudited,
+    reads: row.readsTotal,
+    matched: row.readsMatched,
+    outside: row.readsOutside,
+    unconfirmed: row.readsUnconfirmed,
+    unknown: row.readsUnknown,
+  };
+}
+
+// 保存したレビューの報告の文を、後の実行の頼みに載せてよいかを答える(`unconfinedReads`)。
+// 知らない方式は、読むだけとして扱う。
+export function isCarriableReview(
+  row: ReadsRow & { readonly mode: string },
+): boolean {
+  const mode = row.mode === EXECUTING ? EXECUTING : READ_ONLY;
+  return unconfinedReads(mode, readsOf(row)) === null;
+}
 
 // 同じ作業項目の、ほかの実行のうち、最も新しいレビューの記録。報告がなければ(失敗か中止で終わった実行)、それを返す。
 // 失敗した再レビューを、人が試し直したときに、きっかけと返信を引き継ぐために読む。
@@ -430,6 +470,7 @@ export function createSqlitePullRequestReviewStore(
           executed: pullRequestReviews.executed,
           stopReason: pullRequestReviews.stopReason,
           reviewReport: runs.reviewReport,
+          ...REVIEW_READS_COLUMNS,
         })
         .from(pullRequestReviews)
         .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
@@ -450,9 +491,10 @@ export function createSqlitePullRequestReviewStore(
         )
         .all();
       // 報告を読み戻せる、最も新しいレビューを、前のレビューにする。
+      // 作業のフォルダの中だけを読んだと言えないレビューは、飛ばす。その報告の文を、この実行に渡さないためである。
       let previous: PreviousReview | null = null;
       const withReport = earlier
-        .filter((row) => row.reviewReport !== null)
+        .filter((row) => row.reviewReport !== null && isCarriableReview(row))
         .slice(0, PREVIOUS_LOOKBACK);
       for (const candidate of withReport) {
         const stored = parseStoredReviewReport(candidate.reviewReport);
@@ -508,15 +550,7 @@ export function createSqlitePullRequestReviewStore(
         trigger: row.trigger,
         draftPolicy: row.draftPolicy,
         createdAt: row.createdAt,
-        reads: {
-          started: row.readsStarted,
-          audited: row.readsAudited,
-          reads: row.readsTotal,
-          matched: row.readsMatched,
-          outside: row.readsOutside,
-          unconfirmed: row.readsUnconfirmed,
-          unknown: row.readsUnknown,
-        },
+        reads: readsOf(row),
         changes: changesOf(row.changes),
         diffRead: filesOf(row.diffReadFiles),
         executed: row.executed,

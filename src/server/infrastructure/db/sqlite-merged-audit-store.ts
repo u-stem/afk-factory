@@ -43,7 +43,11 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
-import { fixAnswersOf } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import {
+  fixAnswersOf,
+  isCarriableReview,
+  REVIEW_READS_COLUMNS,
+} from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 import { parseStoredRisk } from "@/server/infrastructure/risk-assessment";
@@ -150,12 +154,15 @@ export function createSqliteMergedAuditStore(
   }): {
     findings: AuditReviewFinding[];
     unreadableReportCount: number;
+    withheldReportCount: number;
   } {
     const rows = db
       .select({
         runId: pullRequestReviews.runId,
         report: runs.reviewReport,
         outcome: reviewHandoffs.outcome,
+        mode: pullRequestReviews.mode,
+        ...REVIEW_READS_COLUMNS,
       })
       .from(pullRequestReviews)
       .innerJoin(
@@ -177,12 +184,18 @@ export function createSqliteMergedAuditStore(
       .all();
     const findings: AuditReviewFinding[] = [];
     let unreadableReportCount = 0;
+    let withheldReportCount = 0;
     let round = 0;
     rows.forEach((row) => {
       const stored = parseStoredReviewReport(row.report);
       if (stored.kind === "unreadable") unreadableReportCount += 1;
       if (stored.kind !== "report") return;
       round += 1;
+      // 監査の頼みは、後の実行に渡す。回には数え、指摘の文は載せない。
+      if (!isCarriableReview(row)) {
+        withheldReportCount += 1;
+        return;
+      }
       // 判断は DB では検査しない文字列なので、読み戻すときに確かめる。
       if (row.outcome !== null && !isHandoffOutcome(row.outcome)) {
         throw new Error(
@@ -211,7 +224,7 @@ export function createSqliteMergedAuditStore(
         });
       });
     });
-    return { findings, unreadableReportCount };
+    return { findings, unreadableReportCount, withheldReportCount };
   }
 
   // この PR に属する、PR 前のレビューと、その指摘の直しの記録を読む。
@@ -376,6 +389,7 @@ export function createSqliteMergedAuditStore(
         prePrReviews: prePr.reviews,
         reviewFindings: [...reviewed.findings, ...prePr.findings],
         unreadableReviewReportCount: reviewed.unreadableReportCount,
+        withheldReviewReportCount: reviewed.withheldReportCount,
         humanCommitCount: run.humanCommitCount,
         changeRequestCount: requests.reduce((sum, row) => sum + row.total, 0),
         postMergeCi: run.postMergeCi,

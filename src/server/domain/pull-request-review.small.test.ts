@@ -30,6 +30,7 @@ import {
   settledPreviousFindings,
   toReviewReport,
   toReviewTriage,
+  unconfinedReads,
   unreadFilesOf,
   unstructuredReviewReport,
 } from "@/server/domain/pull-request-review";
@@ -820,6 +821,30 @@ describe("readsVerdict", () => {
 
   test("says confined for a run that read no file but matched calls", () => {
     expect(readsVerdict({ ...clean, reads: 0 })).toBe("confined");
+  });
+});
+
+describe("unconfinedReads", () => {
+  const outside = {
+    started: 1,
+    audited: 1,
+    reads: 4,
+    matched: 4,
+    outside: 1,
+    unconfirmed: 0,
+    unknown: 0,
+  };
+
+  test("says why a read-only run cannot be said to have read only inside", () => {
+    expect(unconfinedReads("read_only", outside)).toBe("outside");
+  });
+
+  test("says nothing for a read-only run that read only inside", () => {
+    expect(unconfinedReads("read_only", { ...outside, outside: 0 })).toBeNull();
+  });
+
+  test("says nothing for a run that could run the code", () => {
+    expect(unconfinedReads("executing", outside)).toBeNull();
   });
 });
 
