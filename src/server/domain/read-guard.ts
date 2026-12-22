@@ -3,6 +3,7 @@ import {
   AGENT_GITHUB_TOOLS,
   agentGithubToolName,
 } from "@/server/domain/agent-github";
+import { TOOL_SEARCH_TOOL } from "@/server/domain/agent-tools";
 import {
   type ExpectedInit,
   type MergedExtensions,
@@ -25,9 +26,11 @@ export const READ_GUARD_SCRIPT_FILE = "read-guard.ts";
  *
  * 断る道具ではなく、許す道具を並べる。claude が道具を足しても、断る側に倒れるため。
  * GitHub を読む道具は、サーバーの名前の前方一致ではなく、1つずつ並べる。サーバーに書く道具を足しても、通さないため。
+ * 道具の説明を読み込む道具も通す。断ると、エージェントが GitHub を読む前に、毎回1往復をむだにするため。読み込んだ道具を呼ぶときも、このフックが見るので、呼べる道具は増えない。
  */
 export const GUARDED_READ_TOOLS: readonly string[] = [
   ...READ_ONLY_TOOLS,
+  TOOL_SEARCH_TOOL,
   ...AGENT_GITHUB_TOOLS.map(agentGithubToolName),
 ];
 

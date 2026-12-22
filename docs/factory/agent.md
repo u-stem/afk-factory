@@ -2305,10 +2305,12 @@
   - 道具の一覧に Bash や Edit があるので、守りは、読む道具だけの起動より弱い
     - フックが効かなければ、エージェントは、判断の前にコマンドを動かせる
   - `PreToolUse` のフックが、許す道具だけを通し、残りをすべて断る
-    - 許すのは、Read、Grep、Glob と、GitHub を読む道具だけである
+    - 許すのは、Read、Grep、Glob、ToolSearch と、GitHub を読む道具だけである
+    - ToolSearch は、渡した道具の説明を読み込むだけである
+      - 読み込んだ道具も、呼ぶときにフックが確かめるので、呼べる道具は増えない
     - 許す名前の SSOT は、`src/server/domain/read-guard.ts` の `GUARDED_READ_TOOLS` である
     - GitHub を読む道具は、1つずつ並べ、サーバーの名前だけでは許さない
-    - Task、Skill、ToolSearch、WebSearch も断る
+    - Task、Skill、WebSearch も断る
   - フックの失敗は、呼び出しを止める側に倒す
     - `onFailure: "block"` を付ける
     - 断るときは、JSON ではなく、終了コード 2 で返す
