@@ -4341,13 +4341,18 @@ describe("a request that is not a plain call", () => {
     },
   );
 
-  // 新しい版のクライアントは、この答えを見て、`initialize` に切り替える。
-  test("answers server/discover as a method it does not have", async () => {
+  // 版を自動で選ぶ新しいクライアントは、`server/discover` で探り、この 400 を見て `initialize` に切り替える。
+  test("refuses the probe of a newer protocol revision with 400", async () => {
     const { useCases } = fakeUseCases();
 
-    const response = await rpc(useCases, "server/discover");
+    const response = await rpc(
+      useCases,
+      "server/discover",
+      {},
+      { ...JSON_RPC, "mcp-protocol-version": "2026-07-28" },
+    );
 
-    expect(await response.json()).toMatchObject({ error: { code: -32601 } });
+    expect(response.status).toBe(400);
   });
 
   test("says that the list of tools never changes", async () => {
