@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  literalLaunches,
+  misplacedPrompts,
+  staleNames,
+  unregisteredPrompts,
+} from "./registration";
+
+const PROMPTS = "application/run-prompts.ts";
+const OTHER = "application/run.ts";
+
+describe("unregisteredPrompts", () => {
+  const files = [
+    {
+      path: PROMPTS,
+      text: "export type Form = 1; export function newPrompt() {} export const PART = 1;",
+    },
+    { path: OTHER, text: "export const other = 1;" },
+  ];
+
+  test("finds an export that is neither a target nor a part", () => {
+    expect(unregisteredPrompts(files, new Set(["PART"]))).toEqual([
+      expect.stringContaining(`${PROMPTS}: newPrompt `),
+    ]);
+  });
+
+  test("accepts types and registered exports", () => {
+    expect(unregisteredPrompts(files, new Set(["PART", "newPrompt"]))).toEqual(
+      [],
+    );
+  });
+});
+
+describe("staleNames", () => {
+  test("finds a registered name that is no longer exported", () => {
+    const files = [{ path: PROMPTS, text: "export const PART = 1;" }];
+
+    expect(staleNames(files, new Set(["PART", "gonePrompt"]))).toEqual([
+      "gonePrompt",
+    ]);
+  });
+});
+
+describe("misplacedPrompts", () => {
+  test.each([
+    ["a function", "export function newPrompt() {}", "newPrompt"],
+    ["a constant", 'export const NEW_PROMPT = "";', "NEW_PROMPT"],
+    ["a renamed export", "const a = 1; export { a as aPrompt };", "aPrompt"],
+  ])("finds a prompt outside the prompt files (%s)", (_case, text, name) => {
+    expect(misplacedPrompts([{ path: OTHER, text }], new Set())).toEqual([
+      expect.stringContaining(`${OTHER}: ${name} `),
+    ]);
+  });
+
+  test.each([
+    ["in a prompt file", PROMPTS, "export function newPrompt() {}"],
+    ["with an allowed name", OTHER, "export function pickForPrompt() {}"],
+    ["with another name", OTHER, "export const PROMPT_MAX = 1;"],
+  ])("accepts an export %s", (_case, path, text) => {
+    expect(
+      misplacedPrompts([{ path, text }], new Set(["pickForPrompt"])),
+    ).toEqual([]);
+  });
+});
+
+describe("literalLaunches", () => {
+  test.each([
+    ["a string", 'session.work("続けて", "build")'],
+    ["a template", "context.session.read(`${a} を読む`)"],
+    ["an optional call", 'session?.answer("答えて")'],
+    ["a branch", 'session.work(first ? taskPrompt() : "続けて")'],
+    ["a joined string", 'session.answerKeepingCache(aPrompt() + "続けて")'],
+    ["joined lines", 'session.work([aPrompt(), "続けて"].join("\\n"))'],
+    ["a constant", 'const text = "続けて"; session.work(text)'],
+    ["a prompt callback", 'askInForm(s, { prompt: async () => "答えて" })'],
+    [
+      "a prompt callback with a body",
+      'askInForm(s, { prompt: () => { return "答えて"; } })',
+    ],
+  ])("finds text written at the launch (%s)", (_case, text) => {
+    expect(literalLaunches([{ path: OTHER, text }])).toEqual([
+      expect.stringContaining(`${OTHER}: `),
+    ]);
+  });
+
+  test.each([
+    ["a prompt function", 'session.work(taskPrompt("a"), "build")'],
+    ["an imported constant", "session.work(CONTINUE_PROMPT)"],
+    ["prompts joined by blank lines", "session.work(`${a()}\\n\\n${b()}`)"],
+    ["a constant that names itself", "const a = b; const b = a; s.work(a)"],
+    ["a prompt callback", "askInForm(s, { prompt: (form) => aPrompt(form) })"],
+    ["another method", 'log.write("続けて")'],
+  ])("accepts a launch without written text (%s)", (_case, text) => {
+    expect(literalLaunches([{ path: OTHER, text }])).toEqual([]);
+  });
+});
