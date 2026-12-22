@@ -10701,15 +10701,12 @@ describe("the access key of the API", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  test.each([
-    ["invalid", 400],
-    ["limited", 429],
-  ] as const)("answers a code that is %s with %d", async (kind, status) => {
+  test("answers a code that cannot be taken with 400", async () => {
     const api = keyed({
-      signIn: signInWith({ exchange: () => ({ kind }) }),
+      signIn: signInWith({ exchange: () => ({ kind: "invalid" }) }),
     });
 
-    expect((await exchange(api, { code: "code" })).status).toBe(status);
+    expect((await exchange(api, { code: "code" })).status).toBe(400);
   });
 
   test.each([

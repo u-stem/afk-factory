@@ -6,8 +6,6 @@ import type { Clock } from "@/server/application/ports/clock";
 import {
   SIGN_IN_CODE_LIMIT,
   SIGN_IN_CODE_TTL_MS,
-  SIGN_IN_FAILURE_LIMIT,
-  SIGN_IN_FAILURE_WINDOW_MS,
   SIGN_IN_OPEN_INTERVAL_MS,
   signInUrl,
 } from "@/server/domain/sign-in";
@@ -17,19 +15,17 @@ import {
  *
  * - `ok`: 取り替えた
  * - `invalid`: 番号がないか、期限が切れたか、使った後である
- * - `limited`: 違う番号が続いたので、しばらく受けない
  */
 type SignInExchange =
-  | { readonly kind: "ok"; readonly key: string }
-  | { readonly kind: "invalid" }
-  | { readonly kind: "limited" };
+  { readonly kind: "ok"; readonly key: string } | { readonly kind: "invalid" };
 
 /** 画面を、アクセスキーでサインインさせる。番号はメモリにだけ持ち、サーバーを起こし直すと消える。 */
 export type SignIn = {
   /**
    * 番号を作り、この Mac の既定のブラウザで、番号を添えた画面を開く。番号は返さない。
    *
-   * @returns 開いた結果。前に開いてから間もなければ `too_soon`。
+   * @returns 開いた結果。前に開いてから間もなければ、開かずに `too_soon`。
+   *   前に開けなかったときは、間もない間、開かずに、同じ失敗を返す。
    */
   openScreen(): Promise<OpenOutcome | "too_soon">;
   /**
@@ -47,6 +43,12 @@ export type SignIn = {
 };
 
 type Issued = { readonly code: string; readonly expiresAt: number };
+
+// 開こうとした1回分。`failure` は、開けなかったと分かった後に入る。
+type Opening = {
+  readonly at: number;
+  failure?: Exclude<OpenOutcome, "opened">;
+};
 
 /**
  * `SignIn` を作る。
@@ -69,8 +71,7 @@ export function createSignIn(deps: {
   readonly clock: Clock;
 }): SignIn {
   let codes: readonly Issued[] = [];
-  let failures: readonly number[] = [];
-  let openedAt: number | undefined;
+  let last: Opening | undefined;
 
   const issueCode = () => {
     const code = deps.nextCode();
@@ -86,30 +87,28 @@ export function createSignIn(deps: {
     issueCode,
     async openScreen() {
       const now = deps.clock.now().getTime();
-      if (openedAt !== undefined && now - openedAt < SIGN_IN_OPEN_INTERVAL_MS) {
-        return "too_soon";
+      if (last !== undefined && now - last.at < SIGN_IN_OPEN_INTERVAL_MS) {
+        return last.failure ?? "too_soon";
       }
       // 開き終える前の要求も断れるよう、待つ前に覚える。
-      openedAt = now;
+      // 開けなかったときも、忘れない。忘れると、失敗が続く間、間を置かずにプロセスを起こせる。
+      const opening: Opening = { at: now };
+      last = opening;
       const code = issueCode();
       const outcome = await deps.opener.open(signInUrl(deps.screenUrl(), code));
       if (outcome !== "opened") {
-        openedAt = undefined;
+        opening.failure = outcome;
         codes = codes.filter((issued) => issued.code !== code);
       }
       return outcome;
     },
     exchange(code) {
       const now = deps.clock.now().getTime();
-      failures = failures.filter((at) => now - at < SIGN_IN_FAILURE_WINDOW_MS);
-      if (failures.length >= SIGN_IN_FAILURE_LIMIT) return { kind: "limited" };
       const found = codes.find(
         (issued) => issued.expiresAt > now && deps.matches(code, issued.code),
       );
-      if (found === undefined) {
-        failures = [...failures, now];
-        return { kind: "invalid" };
-      }
+      // 違う番号は数えない。番号は推測できないので、数えて止めると、届く相手が、人のサインインを止められるだけになる。
+      if (found === undefined) return { kind: "invalid" };
       codes = codes.filter((issued) => issued !== found);
       return { kind: "ok", key: deps.accessKey() };
     },

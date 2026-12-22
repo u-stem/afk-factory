@@ -14,7 +14,7 @@ const NO_STORE = { "Cache-Control": "no-store" } as const;
  * - `POST /sign-in/open`: この Mac の既定のブラウザで、番号を添えた画面を開く。番号は返さない。
  *   開いたら 204、前に開いてから間もなければ 429、この OS では開けなければ 501、開けなかったら 503
  * - `POST /sign-in/key`: 番号を、アクセスキーと取り替える。
- *   番号が使えなければ 400、違う番号が続いていれば 429
+ *   番号が使えなければ 400
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -41,8 +41,6 @@ export function signInRoutes(useCases: ApiUseCases) {
           return c.json({ key: result.key }, 200, NO_STORE);
         case "invalid":
           return c.json({ error: "Invalid Code" }, 400);
-        case "limited":
-          return c.json({ error: "Too Many Requests" }, 429);
       }
     });
 }

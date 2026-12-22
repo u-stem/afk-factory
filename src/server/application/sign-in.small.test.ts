@@ -80,15 +80,30 @@ describe("openScreen", () => {
     expect([second, opened.length]).toEqual(["too_soon", 1]);
   });
 
+  // 失敗の後も間を置く。置かないと、失敗が続く間、呼ばれるたびにプロセスを起こす。
+  // 「開いた直後」とは答えない。開けていないのに、画面が開いたと伝えてしまうため。
   test.each(["unsupported", "failed"] as const)(
-    "can be tried again at once when the browser was not opened (%s)",
+    "answers the failure again, without opening, within five seconds (%s)",
     async (outcome) => {
-      const { signIn } = setup(async () => outcome);
+      const { signIn, opened, advance } = setup(async () => outcome);
       await signIn.openScreen();
+      advance(4999);
 
-      expect(await signIn.openScreen()).toBe(outcome);
+      const second = await signIn.openScreen();
+
+      expect([second, opened.length]).toEqual([outcome, 1]);
     },
   );
+
+  test("tries to open again five seconds after a failure", async () => {
+    const { signIn, opened, advance } = setup(async () => "failed");
+    await signIn.openScreen();
+    advance(5000);
+
+    await signIn.openScreen();
+
+    expect(opened).toHaveLength(2);
+  });
 
   test("takes back the code of an opening that failed", async () => {
     const { signIn } = setup(async () => "failed");
@@ -158,27 +173,13 @@ describe("exchange", () => {
     ]);
   });
 
-  test("stops taking codes after ten wrong ones within a minute", () => {
+  // 違う番号を数えて止めると、届く相手が、人のサインインを止められる。番号は推測できないので、数えない。
+  test("still takes a right code after many wrong ones", () => {
     const { signIn } = setup();
     const code = signIn.issueCode();
-    for (let attempt = 0; attempt < 10; attempt += 1) signIn.exchange("wrong");
-
-    expect(signIn.exchange(code)).toEqual({ kind: "limited" });
-  });
-
-  test("still takes a right code after nine wrong ones", () => {
-    const { signIn } = setup();
-    const code = signIn.issueCode();
-    for (let attempt = 0; attempt < 9; attempt += 1) signIn.exchange("wrong");
-
-    expect(signIn.exchange(code)).toEqual({ kind: "ok", key: KEY });
-  });
-
-  test("takes codes again a minute after the wrong ones", () => {
-    const { signIn, advance } = setup();
-    for (let attempt = 0; attempt < 10; attempt += 1) signIn.exchange("wrong");
-    advance(60_000);
-    const code = signIn.issueCode();
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      signIn.exchange("wrong");
+    }
 
     expect(signIn.exchange(code)).toEqual({ kind: "ok", key: KEY });
   });

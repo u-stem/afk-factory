@@ -10,14 +10,8 @@ export const SIGN_IN_CODE_TTL_MS = 60 * 1000;
 /** 取り替えを待つ番号の上限。超えたら、古いものから忘れる。 */
 export const SIGN_IN_CODE_LIMIT = 5;
 
-/** 鍵のない要求がブラウザを開ける間隔の下限(ミリ秒)。タブが続けて開かないようにする。 */
+/** 鍵のない要求がブラウザを開ける間隔の下限(ミリ秒)。タブもプロセスも、続けて起こさないようにする。 */
 export const SIGN_IN_OPEN_INTERVAL_MS = 5 * 1000;
-
-/** `SIGN_IN_FAILURE_WINDOW_MS` の間に、違う番号を受ける回数の上限。超えたら、正しい番号も受けない。 */
-export const SIGN_IN_FAILURE_LIMIT = 10;
-
-/** 違う番号を数える期間(ミリ秒)。 */
-export const SIGN_IN_FAILURE_WINDOW_MS = 60 * 1000;
 
 /**
  * 番号を添えた、画面の URL。
