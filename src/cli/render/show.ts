@@ -42,7 +42,7 @@ import {
   splitCriteriaText,
   splitDependsText,
 } from "@/shared/gate-document-text";
-import { gateOf } from "@/shared/gate-review";
+import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
@@ -268,13 +268,17 @@ function attributes(
   }
   // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
   // 待っているかは、画面の「要件の確認」「設計の確認」の節と同じ判断(`gateOf`)で決める。承認を断られる状態では、承認の案内を出さない。
+  // 承認が要件も通すか(要件と設計をまとめた確認か)も、画面と同じ判断(`unapprovedRequirementsOf`)で決める。
   // 項目が一時停止であることも要る。サーバーの承認が、これも確かめるためである。
   const gate = detail.status === "paused" ? gateOf(runs) : undefined;
   if (gate !== undefined) {
     pairs.push([
       { text: "" },
       {
-        text: approvalHintOf(gate),
+        text: approvalHintOf(
+          gate,
+          unapprovedRequirementsOf(runs, gate) !== undefined,
+        ),
         paint: style.dim,
       },
     ]);

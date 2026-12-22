@@ -15,6 +15,10 @@ import {
   type GateContent,
   type GateFields,
   gateOf,
+  requirementsRunOf,
+  type RequirementsSourceFields,
+  type UnapprovedRequirements,
+  unapprovedRequirementsOf,
 } from "@/shared/gate-review";
 
 /**
@@ -30,18 +34,6 @@ export type RedoTarget = {
   /** 要件と設計の門をまとめた確認から、要件をやり直すか。ダイアログの説明が変わる。 */
   readonly combined?: boolean;
 };
-
-/** 承認のない要件。設計の確認が、設計と一緒に承認する要件である。`runId` は、要件を書いた実行。 */
-export type UnapprovedRequirements = {
-  readonly runId: string;
-  readonly content: RequirementsView;
-};
-
-/** 実行の設計が前提にした要件を引くのに使う、実行の項目。 */
-type RequirementsSourceFields = Pick<
-  Run,
-  "id" | "attempt" | "requirements" | "designRedo" | "continuesInputRequest"
->;
 
 /**
  * 「要件をやり直す」「設計をやり直す」の対象を決める。門が見せている文書そのもののやり直しである。
@@ -128,30 +120,6 @@ export function recordedDocumentsOf(
 }
 
 /**
- * 実行の設計が前提にした要件を持つ実行を返す。
- *
- * 設計のやり直しと、入力待ちの続きの実行は、要件を書かず、同じ流れの前の実行の要件を引き継ぐので、前の実行へさかのぼる。
- * ほかの実行は、要件を自分で書く。要件がなければ、読み戻せなかったか、要件を通らないパターンなので、さかのぼらない。違う要件を見せないため。
- * さかのぼる順は、実行の回(`attempt`)で決める。渡された並びは始めた時刻の順なので、時計が戻ると、回の順と食い違うため。
- * 選ぶ要件は、サーバーが子の説明と承認に使う要件(`findLatestOfFlow`)と同じで、テストが確かめる。
- */
-function requirementsRunOf<T extends RequirementsSourceFields>(
-  runs: readonly T[],
-  runId: string,
-): T | undefined {
-  const design = runs.find((run) => run.id === runId);
-  if (design === undefined) return undefined;
-  return runs
-    .filter((run) => run.attempt <= design.attempt)
-    .toSorted((a, b) => b.attempt - a.attempt)
-    .find(
-      (run) =>
-        run.requirements !== null ||
-        (run.designRedo === null && run.continuesInputRequest === null),
-    );
-}
-
-/**
  * 実行の設計が前提にした要件の、受け入れ条件の本文。分ける案の子が受け持つ条件の番号を、本文に直すのに使う。
  *
  * @param runs 作業項目の実行。並びは問わない。
@@ -163,28 +131,6 @@ export function criteriaOfDesign(
   runId: string,
 ): readonly string[] {
   return requirementsRunOf(runs, runId)?.requirements?.acceptanceCriteria ?? [];
-}
-
-/**
- * 設計の確認で、設計と一緒に承認する要件を返す。
- *
- * ファクトリーがパターンを選んだ項目は、要件の後で止まらないので、設計の確認に、承認のない要件がある。
- * 人が要件を承認した後の設計の確認では、返さない。
- *
- * @param runs 作業項目の実行。並びは問わない。
- * @param gate 確認を待っている実行と文書(`gateOf`)。待っていなければ undefined。
- * @returns 承認のない要件。なければ undefined。
- */
-export function unapprovedRequirementsOf(
-  runs: readonly RequirementsSourceFields[],
-  gate: Gate<{ readonly id: string }> | undefined,
-): UnapprovedRequirements | undefined {
-  if (gate?.document !== "design") return undefined;
-  const source = requirementsRunOf(runs, gate.run.id);
-  const content = source?.requirements ?? null;
-  return source === undefined || content === null || content.approvedAt !== null
-    ? undefined
-    : { runId: source.id, content };
 }
 
 /**

@@ -116,7 +116,7 @@ export const GATE_DOCUMENT_TEXTS = {
  * 要件と設計の門をまとめた確認の言葉。要件の承認がまだない設計の確認である。
  *
  * - `heading`: 確認を待つ回の、画面の節の見出し
- * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う
+ * - `approvalEffect`: 承認のボタンに、いつも添える1行。1回の承認が、両方を受け入れることを言う。`afkctl show` の承認の案内も、同じ文を続ける
  * - `openQuestionsEffect`: 決まっていない点があるときに、続けて添える文。引数は、要件と設計の件数である。0件の側は書かない
  */
 export const COMBINED_GATE_TEXTS = {
@@ -240,7 +240,10 @@ export function approveLabelOf(
 /**
  * 確認を待つ項目に、`afkctl show` が添える1行。子に分ける案のある設計は、「分けて進める」で承認することを言う。
  *
+ * 要件と設計の門をまとめた確認では、1回の承認が両方を受け入れることを、画面の承認のボタンの上の文と同じ言葉で続ける。
+ *
  * @param gate 確認を待つ文書と、その中身。
+ * @param combined 要件と設計の門をまとめた確認か(`unapprovedRequirementsOf` が要件を返すか)。省くと、まとめていない確認として扱う。
  * @returns 1行の文。
  */
 export function approvalHintOf(
@@ -250,10 +253,13 @@ export function approvalHintOf(
         readonly document: "design";
         readonly content: Pick<DesignView, "split">;
       },
+  combined = false,
 ): string {
-  return gate.document === "design" && proposesSplit(gate.content)
-    ? DESIGN_SPLIT_TEXTS.approvalHint
-    : GATE_DOCUMENT_TEXTS[gate.document].approvalHint;
+  const hint =
+    gate.document === "design" && proposesSplit(gate.content)
+      ? DESIGN_SPLIT_TEXTS.approvalHint
+      : GATE_DOCUMENT_TEXTS[gate.document].approvalHint;
+  return combined ? `${hint}。${COMBINED_GATE_TEXTS.approvalEffect}` : hint;
 }
 
 // 番号を、小さい順に、重ねずに並べる。

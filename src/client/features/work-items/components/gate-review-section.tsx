@@ -6,10 +6,7 @@ import { Button } from "@/client/components/ui/button";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
 import { useSplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
-import {
-  approvalEffectOf,
-  type UnapprovedRequirements,
-} from "@/client/features/work-items/lib/gate-review";
+import { approvalEffectOf } from "@/client/features/work-items/lib/gate-review";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -19,7 +16,7 @@ import {
   GATE_DOCUMENT_TEXTS,
   REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
-import type { Gate } from "@/shared/gate-review";
+import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
 
 /**
  * 状況のタブの「要件の確認」「設計の確認」の節。要件か設計の門で止めた実行の文書を、開いて出し、最後に「この要件で進める」「この設計で進める」を置く。

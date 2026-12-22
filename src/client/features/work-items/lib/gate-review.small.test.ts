@@ -10,7 +10,6 @@ import {
   recordedDocumentsOf,
   redoTargetOf,
   requirementsRedoTargetOf,
-  unapprovedRequirementsOf,
 } from "@/client/features/work-items/lib/gate-review";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
@@ -218,46 +217,6 @@ describe("gateConflictMessage", () => {
         REQUIREMENTS.digest,
       ),
     ).toBe(CI_FILES_WORKTREE_MISSING_MESSAGE);
-  });
-});
-
-describe("unapprovedRequirementsOf", () => {
-  test("gives the requirements of the run that waits at the design", () => {
-    const runs = [waiting({ requirements: REQUIREMENTS })];
-
-    expect(unapprovedRequirementsOf(runs, gateOf(runs))).toEqual({
-      runId: "run-1",
-      content: REQUIREMENTS,
-    });
-  });
-
-  test("gives the requirements of an earlier run to a redo of the design", () => {
-    const runs = [
-      waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
-      waiting({ requirements: REQUIREMENTS, result: "canceled" }),
-    ];
-
-    expect(unapprovedRequirementsOf(runs, gateOf(runs))?.runId).toBe("run-1");
-  });
-
-  test.each<[string, Waiting]>([
-    [
-      "approved requirements",
-      waiting({
-        requirements: {
-          ...REQUIREMENTS,
-          approvedAt: "2026-12-04T09:20:00.000Z",
-        },
-      }),
-    ],
-    ["a run without requirements", waiting()],
-    ["the gate of the requirements", waitingForRequirements()],
-  ])("gives nothing for %s", (_case, run) => {
-    expect(unapprovedRequirementsOf([run], gateOf([run]))).toBeUndefined();
-  });
-
-  test("gives nothing without a gate", () => {
-    expect(unapprovedRequirementsOf([waiting()], undefined)).toBeUndefined();
   });
 });
 

@@ -20,10 +20,7 @@ import {
   bandOf,
   bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
-import {
-  criteriaOfDesign,
-  unapprovedRequirementsOf,
-} from "@/client/features/work-items/lib/gate-review";
+import { criteriaOfDesign } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import { issueChangeTakeInOf } from "@/client/features/work-items/lib/issue-change";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
@@ -33,7 +30,7 @@ import {
   omittedConfigIssuesText,
 } from "@/client/lib/config-issue-text";
 import { extensionIssueText } from "@/client/lib/extension-issue-text";
-import type { Gate } from "@/shared/gate-review";
+import { type Gate, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   pullRequestConflictNotice,

@@ -35,10 +35,7 @@ import { useRequestAuditAction } from "@/client/features/work-items/hooks/use-it
 import { auditDefectSourceOf } from "@/client/features/work-items/lib/audit-finding-defect";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
-import {
-  requirementsRedoTargetOf,
-  unapprovedRequirementsOf,
-} from "@/client/features/work-items/lib/gate-review";
+import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
@@ -65,7 +62,7 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { listPathOfItem, tabOfItem } from "@/client/lib/list-tabs";
 import { currentRunOf } from "@/shared/current-run";
-import { gateOf } from "@/shared/gate-review";
+import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import { progressNoteOf } from "@/shared/run-labels";
 
 // 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。

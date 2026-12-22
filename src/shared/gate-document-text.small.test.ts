@@ -144,6 +144,16 @@ describe("the split of a design", () => {
     ]);
   });
 
+  test("adds to the hint that a combined approval takes both documents", () => {
+    expect([
+      approvalHintOf(withSplit([SPLIT_CHILD]), true),
+      approvalHintOf(withSplit([]), true),
+    ]).toEqual([
+      "承認は、画面の「分けて進める」で行います。承認すると、要件と設計の両方を承認します。",
+      "承認は、画面の「この設計で進める」で行います。承認すると、要件と設計の両方を承認します。",
+    ]);
+  });
+
   test("names the criteria in order, once each", () => {
     expect(splitCriteriaText([5, 1, 4, 1])).toBe("要件 1、4、5");
   });

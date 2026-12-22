@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Run } from "@/shared/api-types";
-import { gateOf } from "@/shared/gate-review";
+import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 
 const DESIGN: NonNullable<Run["design"]> = {
   summary: "Add a search box",
@@ -33,6 +33,9 @@ const REQUIREMENTS: NonNullable<Run["requirements"]> = {
 type Waiting = Pick<
   Run,
   | "id"
+  | "attempt"
+  | "designRedo"
+  | "continuesInputRequest"
   | "result"
   | "pauseReason"
   | "resumeRequested"
@@ -44,6 +47,9 @@ type Waiting = Pick<
 function waiting(overrides: Partial<Waiting> = {}): Waiting {
   return {
     id: "run-1",
+    attempt: 1,
+    designRedo: null,
+    continuesInputRequest: null,
     result: "paused",
     pauseReason: "design_review",
     resumeRequested: false,
@@ -108,5 +114,45 @@ describe("gateOf", () => {
     const latest = waiting({ id: "run-1", result: "failed" });
 
     expect(gateOf([latest, older])).toBeUndefined();
+  });
+});
+
+describe("unapprovedRequirementsOf", () => {
+  test("gives the requirements of the run that waits at the design", () => {
+    const runs = [waiting({ requirements: REQUIREMENTS })];
+
+    expect(unapprovedRequirementsOf(runs, gateOf(runs))).toEqual({
+      runId: "run-1",
+      content: REQUIREMENTS,
+    });
+  });
+
+  test("gives the requirements of an earlier run to a redo of the design", () => {
+    const runs = [
+      waiting({ id: "run-2", attempt: 2, designRedo: { note: "Smaller" } }),
+      waiting({ requirements: REQUIREMENTS, result: "canceled" }),
+    ];
+
+    expect(unapprovedRequirementsOf(runs, gateOf(runs))?.runId).toBe("run-1");
+  });
+
+  test.each<[string, Waiting]>([
+    [
+      "approved requirements",
+      waiting({
+        requirements: {
+          ...REQUIREMENTS,
+          approvedAt: "2026-12-04T09:20:00.000Z",
+        },
+      }),
+    ],
+    ["a run without requirements", waiting()],
+    ["the gate of the requirements", waitingForRequirements()],
+  ])("gives nothing for %s", (_case, run) => {
+    expect(unapprovedRequirementsOf([run], gateOf([run]))).toBeUndefined();
+  });
+
+  test("gives nothing without a gate", () => {
+    expect(unapprovedRequirementsOf([waiting()], undefined)).toBeUndefined();
   });
 });
