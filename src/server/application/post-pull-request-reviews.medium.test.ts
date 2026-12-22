@@ -3696,6 +3696,15 @@ describe("the status of the commit", () => {
     expect(world.statuses).toEqual([]);
   });
 
+  test("is not set while the review of the own pull request is only a draft", async () => {
+    addReview("1", { draftPolicy: "all" });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([world.created[0]?.draft, world.statuses]).toEqual([true, []]);
+  });
+
   test("is not set when something was not checked", async () => {
     addReview("1", { report: report({ unverified: ["The tests"] }) });
     const { world, run } = setUp();

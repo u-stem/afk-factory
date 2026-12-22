@@ -342,6 +342,19 @@ describe("the holder file", () => {
     expect(existsSync(holderPathOf(databasePath))).toBe(true);
   });
 
+  // 持ち主が終わった後に、同じ pid を、別のサーバーが使うことがある。
+  test("is kept when a later process with the same pid replaced it", () => {
+    const lock = acquired();
+    writeHolder(lock, holder);
+    writeFileSync(
+      holderPathOf(databasePath),
+      JSON.stringify({ ...holder, startedAt: "2026-12-19T00:00:00.000Z" }),
+    );
+    removeOwnHolder(lock);
+
+    expect(existsSync(holderPathOf(databasePath))).toBe(true);
+  });
+
   test("is kept when it is unreadable", () => {
     const lock = acquired();
     writeHolder(lock, holder);

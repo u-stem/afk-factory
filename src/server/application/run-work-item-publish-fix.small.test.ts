@@ -82,6 +82,8 @@ type Options = {
   readonly budgetAfterReview?: number;
   /** 検証したコミットまでの変更。起点のコミットごと。 */
   readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
+  /** 終点のコミットごとの変更。あれば、起点ごとの変更(`changes`)より先に使う。 */
+  readonly changesUpTo?: Readonly<Record<string, readonly TreeChange[]>>;
   /** はじめから持つ、レビューの記録。 */
   readonly reviews?: readonly PrePrReview[];
   /** はじめから持つ、直しの記録。 */
@@ -241,7 +243,7 @@ function setUp(options: Options = {}) {
           if (from === HEAD) {
             return (options.fixChanged ?? ["src/a.ts"]).map(change);
           }
-          return options.changes?.[from] ?? [];
+          return options.changesUpTo?.[to] ?? options.changes?.[from] ?? [];
         },
         treeDiff: async () => [counted("src/a.ts")],
         readTreeFile: async () => ({ kind: "absent" }),
@@ -533,6 +535,20 @@ describe("publish with the fix of the review findings", () => {
         "src/a.ts",
         "src/b.ts",
       ]);
+    });
+
+    test("marks the pull request for what the fix itself changed", async () => {
+      const world = setUp({
+        findings: MUST,
+        fixTip: FIXED,
+        changesUpTo: { [FIXED]: [change("db/migrations/0001.sql")] },
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "DB の migration かスキーマの定義を変えた",
+      );
     });
 
     test("does not review the commit of the fix again", async () => {

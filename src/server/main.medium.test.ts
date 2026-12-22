@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
@@ -498,6 +498,17 @@ describe("the entries of a real server and the access key", () => {
     expect([response.status, opened.split("#")[0]]).toEqual([204, url]);
   });
 
+  // 上限を外すと、Bun の既定(128 MiB)まで受ける。本文を読む前に断るので、鍵は要らない。
+  test("refuses a request body over 512 KiB", async () => {
+    const response = await fetch(`${url}api/sign-in/key`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "x".repeat(524_289),
+    });
+
+    expect(response.status).toBe(413);
+  });
+
   test("gives the key for the code in the opened URL", async () => {
     const opened = (await Bun.file(join(root, "opened")).text()).trim();
     const response = await fetch(`${url}api/sign-in/key`, {
@@ -508,6 +519,50 @@ describe("the entries of a real server and the access key", () => {
 
     expect(await response.json()).toEqual({ key });
   });
+});
+
+// このマシンの、ループバックでない IPv4 のアドレス。ネットワークにつながっていなければ undefined。
+// つなぐ相手は自分のマシンなので、通信は外に出ない。
+const NETWORK_ADDRESS = Object.values(networkInterfaces())
+  .flatMap((addresses) => addresses ?? [])
+  .find((address) => address.family === "IPv4" && !address.internal)?.address;
+
+describe("the listening address of a real server", () => {
+  let root = "";
+  let server: Server | undefined;
+  let port = 0;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    server = spawnServer(root);
+    // 出す URL は、待ち受ける名前で変わるので、URL でなく、持ち主の情報からポートを読む。
+    await untilListening(server);
+    const holder = await Bun.file(
+      join(root, "afk-factory.db.lock.json"),
+    ).json();
+    port = holder.port;
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    server?.kill("SIGKILL");
+    await server?.exited;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test.skipIf(NETWORK_ADDRESS === undefined)(
+    "is not reachable through an address of the network",
+    async () => {
+      const outcome = await fetch(
+        `http://${NETWORK_ADDRESS}:${port}/api/factory`,
+        { signal: AbortSignal.timeout(2_000) },
+      ).then(
+        () => "answered",
+        () => "no connection",
+      );
+
+      expect(outcome).toBe("no connection");
+    },
+  );
 });
 
 // DB を開けない起動は、例外の文を残す。文(`no such column` など)が、原因の手がかりになるためである。
