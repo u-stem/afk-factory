@@ -2034,6 +2034,7 @@ const apiUseCases: ApiUseCases = {
     products: productRepository,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
+    onJudgementWaiting: routePatternsSoon,
   }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({

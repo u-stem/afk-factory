@@ -57,7 +57,7 @@ export type SetAuditProposalTreatment = (
  * 項目が決まりに合わなければ、扱いを変えずに、理由を返す。
  * 扱いを「対応する」から変えても、足した項目は、消さず、中止にもしない。
  *
- * @param deps 案の台帳(`proposals`)、案との結びの保存先(`links`)、案の下書き(`draft`)、設定(`settings`)、プロダクトの保存先(`products`)、時刻と ID の ports。
+ * @param deps 案の台帳(`proposals`)、案との結びの保存先(`links`)、案の下書き(`draft`)、設定(`settings`)、プロダクトの保存先(`products`)、時刻と ID の ports、項目を足したときの知らせ(`onJudgementWaiting`)。
  * @returns 案の番号と新しい扱いと入口を受け取り、案がなければ `not_found`、項目が決まりに合わなければ `invalid` を返す関数。成功したときは、足した項目を返す。
  */
 export function createSetAuditProposalTreatment(deps: {
@@ -71,6 +71,8 @@ export function createSetAuditProposalTreatment(deps: {
   readonly products: Pick<ProductRepository, "findById">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
+  /** 作業項目を足したときに呼ぶ。足した項目は、誰もパターンを選んでいないので、判断を急がせる。省くと、呼ばない。 */
+  readonly onJudgementWaiting?: () => void;
 }): SetAuditProposalTreatment {
   const assembler = createWorkItemAssembler(deps);
 
@@ -123,6 +125,7 @@ export function createSetAuditProposalTreatment(deps: {
       case "already_linked":
         return { ok: true, workItem: undefined };
       case "created":
+        deps.onJudgementWaiting?.();
         return {
           ok: true,
           workItem: { id: item.id, number: result.number },
