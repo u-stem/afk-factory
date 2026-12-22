@@ -97,7 +97,7 @@ const LABEL = "pattern judgement";
  *   ただし、動かした後に、利用の上限に当たったか、止める合図が出て、答えがないときと、起こす前に新しい作業の開始を止める頼みが来たときは、印を消す(`clearPatternJudged`)。判断を終えられなかっただけなので、次の回に判断し直す。
  *   印が書けなければ(文が変わった)、その項目は飛ばす。印を書いた項目は、選びを書かなくても、既定のパターンで着手する。判断し直すのは、文を直したか、やり直したときだけである。
  * - 答えを読めたら、所見と、項目の実行に効く上限(`readRunSettings`)から選んだパターンと理由と、判断の後の種別(`judgedKindOf`)を書く(`chooseRoutedPattern`)。書けなければ(判断の間に人が文を変えたか、選んだ)、答えを捨てる。
- *   Issue 以外の項目で、判断の間の更新が印を移したとき(MCP の入口の更新など)は、今の版に書く(`judgedVersionOf`)
+ *   判断の間の更新が印を移したとき(開始日時の変更など)は、今の版に書く(`judgedVersionOf`)。判断の間に保留にされた項目にも書く
  *
  * 判断は、サーバーで1つずつ流す。登録の前の確かめとは、別の印で流し、互いに断らない。
  * 判断の途中の項目は、`isJudging` で答える。判断を終えたら、`onSettled` で着手の確かめを急がせる。
@@ -325,12 +325,17 @@ async function routeOne(
 // 判断の間の更新が、印を新しい更新日時へ移していれば(`patternMarkAfterUpdate`)、今の版を返す。
 // 印を移した更新は、判断をやり直させない。読んだときの版にだけ書くと、1回の判断が、結果を残さずに終わるため。
 // 人が文を変えたときは、印が移らないので、読んだときの版を返す。保存先が書き込みを断り、次の回に判断し直す。
-// Issue の項目は、いつも読んだときの版を返す。判断の間に更新されたら、答えを捨てる。
+// Issue の項目は、MCP の入口が文を変えたときも、印が新しい更新日時になる。その答えは別の文のものなので、読んだときの版を返して、捨てる。
 function judgedVersionOf(deps: Deps, item: WorkItem): WorkItem {
-  if (item.source === "github_issue") return item;
   const current = deps.workItems.findById(item.id);
   // 判断の間に削除された項目は、読めない。
   if (current === undefined) return item;
+  if (
+    item.source === "github_issue" &&
+    (current.title !== item.title || current.description !== item.description)
+  ) {
+    return item;
+  }
   return current.patternJudgedAt?.getTime() === current.updatedAt.getTime()
     ? current
     : item;

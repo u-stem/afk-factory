@@ -372,6 +372,20 @@ describe("clearPatternJudged", () => {
     expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
   });
 
+  test("clears the mark of an item on hold", () => {
+    const repository = marked();
+    repository.setStatus("item-a", "todo", "on_hold", {
+      at: LATER,
+      actor: "human",
+      reason: "hold",
+      runId: null,
+    });
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.judgedAt).toBeNull();
+  });
+
   test("does not clear the mark of an item that has started", () => {
     const repository = marked();
     repository.setStatus("item-a", "todo", "running", {
@@ -537,7 +551,6 @@ describe("chooseRoutedPattern", () => {
   });
 
   test.each([
-    "on_hold",
     "running",
     "paused",
     "awaiting_input",
@@ -553,6 +566,19 @@ describe("chooseRoutedPattern", () => {
     expect(
       repository.chooseRoutedPattern("item-a", UPDATED_AT, requirements),
     ).toBe(false);
+  });
+
+  test("writes to an item on hold and leaves it on hold", () => {
+    const repository = withItem({ status: "on_hold" });
+
+    expect(
+      repository.chooseRoutedPattern("item-a", UPDATED_AT, requirements),
+    ).toBe(true);
+    expect(repository.findById("item-a")).toMatchObject({
+      status: "on_hold",
+      pattern: "requirements_first",
+      patternChosenBy: "factory",
+    });
   });
 
   test("does not write over a pattern", () => {

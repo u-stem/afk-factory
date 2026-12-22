@@ -271,7 +271,11 @@ beforeEach(async () => {
     }),
     moveWorkItem: createMoveWorkItem({ repository }),
     deleteWorkItem: createDeleteMcpWorkItem({
-      delete: createDeleteWorkItem({ repository, clock: systemClock }),
+      delete: createDeleteWorkItem({
+        repository,
+        patternJudging: { isJudging: () => false },
+        clock: systemClock,
+      }),
       workItems: repository,
       splits: createSqliteWorkItemSplitRepository(db),
     }),

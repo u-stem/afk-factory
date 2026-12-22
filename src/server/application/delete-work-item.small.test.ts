@@ -42,6 +42,7 @@ function setUp(marks: boolean) {
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,
+    patternJudging: { isJudging: () => false },
     clock: { now: () => NOW },
   });
   return { deleteWorkItem, calls };

@@ -33,8 +33,8 @@ function setUp(
 ) {
   const calls: string[] = [];
   const deleteMcpWorkItem = createDeleteMcpWorkItem({
-    delete: (id) => {
-      calls.push(id);
+    delete: (id, entry) => {
+      calls.push(`${id} from ${entry}`);
       return deleted;
     },
     workItems: {
@@ -50,6 +50,14 @@ describe("createDeleteMcpWorkItem", () => {
     const { deleteMcpWorkItem } = setUp("todo");
 
     expect(deleteMcpWorkItem("item-a")).toEqual({ ok: true });
+  });
+
+  test("tells the use case that the entry is MCP", () => {
+    const { deleteMcpWorkItem, calls } = setUp("todo");
+
+    deleteMcpWorkItem("item-a");
+
+    expect(calls).toEqual(["item-a from mcp"]);
   });
 
   test("refuses an investigation whose result waits to be read", () => {
