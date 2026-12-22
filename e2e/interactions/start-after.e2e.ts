@@ -172,3 +172,27 @@ test("an item moves from the scheduled section to the queue at its start time, w
   await expect(queued).toHaveCount(3);
   await expect(queued.nth(1)).toContainText(TITLE);
 });
+
+test("the field goes back to its button for the next item when adding continues", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const input = dialog.getByLabel(FIELD, { exact: true });
+  const title = dialog.getByRole("textbox", { name: "タイトル" });
+  await dialog.getByRole("switch", { name: "続けて追加" }).press("Space");
+  await title.fill(TITLE);
+  await dialog.getByRole("button", { name: "開始日時を付ける" }).press("Enter");
+  await typeStart(input, daysFromNow(2));
+
+  await page.keyboard.press("Control+Enter");
+
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
+  await expect(input).toBeHidden();
+  await expect(
+    dialog.getByRole("button", { name: "開始日時を付ける" }),
+  ).toBeVisible();
+});

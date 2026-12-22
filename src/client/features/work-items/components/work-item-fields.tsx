@@ -86,6 +86,7 @@ export function WorkItemFields({
   elements,
   tabs,
   session,
+  emptied = 0,
   twoPane,
   products,
   productId,
@@ -115,6 +116,8 @@ export function WorkItemFields({
   elements: FormElements;
   tabs: DescriptionTabs;
   session: number;
+  /** 開いたまま、入力を空に戻した回数。開始日時の欄を、付けるボタンだけに戻すのに使う。 */
+  emptied?: number;
   /**
    * 広い幅で、2つの欄に分けるか。枠(`FormDialog` の `wide`)と同じ値を渡す。
    * 開いている間に変わると、枠と欄の並びが跳ぶので、使う側が、開き方ごとに値を固定する。
@@ -217,7 +220,7 @@ export function WorkItemFields({
   const startAfterField = (!startAfterLocked ||
     errors.fields.startAfter !== undefined) && (
     <StartAfterField
-      key={`start-after-${session}`}
+      key={`start-after-${session}-${emptied}`}
       id={ids.startAfter}
       value={values.startAfter}
       onChange={onStartAfterChange}

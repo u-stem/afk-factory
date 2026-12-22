@@ -272,6 +272,7 @@ function AddDialog({
         elements={elements}
         tabs={tabs}
         session={form.session}
+        emptied={form.emptied}
         twoPane
         products={products}
         productId={form.productId}

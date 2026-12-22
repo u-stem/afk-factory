@@ -150,6 +150,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   リポジトリの選択や状態が替わって、選んだ種別が選べなくなったら、選べる先頭の種別に替える。
  *   初期設定に替わったとき、タイトルが空なら初めの文を入れる(`reconcileKind`)。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
+ *   `emptied` は、「続けて追加」で入力を空に戻した回数。開いたまま次の項目へ移ったときに、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
@@ -205,6 +206,8 @@ export function useAddWorkItemForm(
   });
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
+  // 「続けて追加」で、入力を空に戻した回数。
+  const [emptied, setEmptied] = useState(0);
   const saveState = useSaveState(open);
   // 「破棄」の後、閉じる動きが終わるまで入力を残すための印。動きの途中で空にすると、入力が消えるちらつきになる。
   const discarding = useRef(false);
@@ -447,6 +450,7 @@ export function useAddWorkItemForm(
         }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm());
+        setEmptied((count) => count + 1);
         setErrors(NO_ERRORS);
         setNotice({ id: result.id, title });
         requestFocus("title");
@@ -516,6 +520,7 @@ export function useAddWorkItemForm(
     notice,
     failures: saveState.failures,
     session: saveState.session,
+    emptied,
     saving: saveState.saving,
     pending: saveState.pending,
     elements,
