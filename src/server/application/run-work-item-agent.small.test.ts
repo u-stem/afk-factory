@@ -71,6 +71,8 @@ function scenario(
     readonly record?: WrittenExtensions["record"];
     /** レビューの実行か。真なら、記録のない直前の起動を、作業の起動とみなさない。 */
     readonly reviews?: boolean;
+    /** コードを動かすレビューの実行が渡す、同じ道具を渡すための確かめ。省くと、渡さない。`unchanged` は、順に返す答えで、尽きたら真。 */
+    readonly sharing?: { readonly unchanged?: readonly boolean[] };
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
   } = {},
@@ -150,6 +152,10 @@ function scenario(
       };
     },
   };
+  const unchanged = [...(options.sharing?.unchanged ?? [])];
+  // 起動の前に読む claude の版。流れの途中で変えられる。
+  const claude: { version: string | null } = { version: "2.1.354" };
+  const versionReads: string[] = [];
   const open = (
     settings = DEFAULT_FACTORY_SETTINGS,
     launches?: RunWorkItemDeps["runLaunches"],
@@ -174,6 +180,12 @@ function scenario(
     const sessions = createAgentSessions(
       {
         agent,
+        agentVersion: {
+          read: async (cwd) => {
+            versionReads.push(cwd);
+            return claude.version;
+          },
+        },
         status: { recordRateLimit: () => {} },
         runLaunches: launches ?? runLaunches,
         clock: { now: () => NOW },
@@ -205,6 +217,10 @@ function scenario(
         stop,
         onWorkCompleted: (resultText) => completed.push(resultText),
         assumedWorkPurpose: options.reviews === true ? null : "build",
+        sharing:
+          options.sharing === undefined
+            ? null
+            : { trackedFilesUnchanged: async () => unchanged.shift() ?? true },
         reads: {
           begin: () => {
             reads.begin += 1;
@@ -226,6 +242,8 @@ function scenario(
     runLaunches,
     agentTelemetry: fakeTelemetry,
     logged,
+    claude,
+    versionReads,
     run: () => run,
   };
 }
@@ -863,6 +881,118 @@ describe("answerKeepingCache after a launch that only read", () => {
     await world.open().session.answerKeepingCache("report", "review");
 
     expect(world.requests[0]?.expected.tools).toEqual(["Read", "Grep", "Glob"]);
+  });
+});
+
+describe("a session that shares the tools of the work with the read", () => {
+  const SHARING = { reviews: true, sharing: {} } as const;
+  const SHARED_TOOLS = ["Bash", "Edit", "Read", "Grep", "Glob"];
+
+  test("reads the version in the worktree before the read", async () => {
+    const world = scenario([MAIN], SHARING);
+
+    await world.open().session.read("read", "review");
+
+    expect(world.versionReads).toEqual(["/data/runs/run-1/worktree"]);
+  });
+
+  test("does not read the version when the run does not share", async () => {
+    const world = scenario([MAIN], { reviews: true });
+
+    await world.open().session.read("read", "review");
+
+    expect(world.versionReads).toEqual([]);
+  });
+
+  test("gives the work after the read the tools of the read", async () => {
+    const world = scenario([MAIN, ANSWER], SHARING);
+    const { session } = world.open();
+    await session.read("read", "review");
+
+    await session.work("run", "review");
+
+    expect(world.requests[1]?.expected.tools).toEqual(SHARED_TOOLS);
+  });
+
+  test("keeps the tools after the version became too old", async () => {
+    const world = scenario([MAIN, ANSWER], SHARING);
+    await world.open().session.read("read", "review");
+    world.claude.version = "2.1.200";
+
+    await world.open().session.work("run", "review");
+
+    expect(world.requests[1]?.expected.tools).toEqual(SHARED_TOOLS);
+  });
+
+  test("reads with only the tools to read when it reads again with a version that is too old", async () => {
+    const world = scenario([MAIN, ANSWER], SHARING);
+    await world.open().session.read("read", "review");
+    world.claude.version = null;
+
+    await world.open().session.read("go on", "review");
+
+    expect(world.requests[1]?.expected.tools).toEqual(["Read", "Grep", "Glob"]);
+  });
+
+  test("gives the work the ordinary tools after a read that did not share", async () => {
+    const world = scenario([MAIN, ANSWER], SHARING);
+    world.claude.version = null;
+    const { session } = world.open();
+    await session.read("read", "review");
+
+    await session.work("run", "review");
+
+    expect(world.requests[1]?.expected.tools).toEqual(["Bash", "Edit"]);
+  });
+
+  test("reads the cache of the shared launch", async () => {
+    const { session } = scenario([MAIN], SHARING).open();
+    await session.read("read", "review");
+
+    expect(session.keepsCache("review")).toBe(true);
+  });
+
+  test("does not give the shared tools to a run that does not share", async () => {
+    const world = scenario([MAIN], { reviews: true });
+    world.runLaunches.add(
+      {
+        runId: "run-1",
+        label: "implementing",
+        claudeCodeVersion: null,
+        initializedAt: NOW,
+        telemetryKey: null,
+        requestedModel: null,
+        requestedEffort: null,
+        model: null,
+        usedModels: null,
+      },
+      { sessionId: "main-session", toolSet: "shared" },
+    );
+    const { session, usage } = world.open();
+    usage.recordSession("main-session");
+
+    await session.answerKeepingCache("report", "review");
+
+    expect(world.requests[0]?.expected.tools).toEqual(["Read", "Grep", "Glob"]);
+  });
+
+  test("never shares in a secondary session", async () => {
+    const world = scenario([REVIEW], SHARING);
+
+    await world.open().secondarySession("pre_review").read("review", "review");
+
+    expect(world.requests[0]?.sharesWorkTools).toBeUndefined();
+  });
+
+  test("fails when the tracked files changed during the read", async () => {
+    const world = scenario([MAIN], {
+      reviews: true,
+      sharing: { unchanged: [true, false] },
+    });
+
+    const error = await caught(world.open().session.read("read", "review"));
+
+    expect(error).toMatchObject({ kind: "extension_mismatch" });
   });
 });
 

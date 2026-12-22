@@ -155,6 +155,15 @@ describe("findLastOfSession", () => {
     });
   });
 
+  test("reads back the tools that a read shares with the work", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch(), { ...SESSION, toolSet: "shared" });
+
+    expect(repository.findLastOfSession("run-1", "session-1")?.toolSet).toBe(
+      "shared",
+    );
+  });
+
   test("does not look at the launches of other sessions and other runs", () => {
     const repository = createSqliteRunLaunchRepository(db);
     repository.add(launch(), { ...SESSION, sessionId: "session-2" });

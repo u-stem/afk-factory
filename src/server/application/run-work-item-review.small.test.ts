@@ -455,6 +455,10 @@ type Options = {
   stopsWhileReading?: boolean;
   /** 変更の要約を実行に書けないか。 */
   summaryWriteFails?: boolean;
+  /** 起動の前に読む claude の版。省くと、読めない。 */
+  claudeVersion?: string;
+  /** 作業のフォルダの、変わったファイルの読み出しの答え。順に返し、尽きたら空を返す。`undefined` は読めないこと、例外は投げること。 */
+  changedPaths?: readonly (readonly string[] | undefined | Error)[];
 };
 
 function setUp(options: Options = {}) {
@@ -495,6 +499,7 @@ function setUp(options: Options = {}) {
   const outcomes = [...(options.outcomes ?? [])];
   const snapshots = [...(options.snapshots ?? [{ ok: true, value: OWN }])];
   const fetches = [...(options.fetches ?? [OK_HEAD])];
+  const changedPaths = [...(options.changedPaths ?? [])];
   const run = options.run ?? RUN;
   const location =
     options.location === undefined ? LOCATION : (options.location ?? undefined);
@@ -698,7 +703,12 @@ function setUp(options: Options = {}) {
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
       supportsMergeResolution: async () => true,
-      changedPaths: async () => [],
+      changedPaths: async () => {
+        if (changedPaths.length === 0) return [];
+        const answer = changedPaths.shift();
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
       isAncestor: async (repository, ancestor, descendant) => {
         ancestry.push([repository, ancestor, descendant]);
         if (options.previousIsAncestor === "fails") {
@@ -725,6 +735,7 @@ function setUp(options: Options = {}) {
           : { ok: true, output: "" };
       },
     },
+    agentVersion: { read: async () => options.claudeVersion ?? null },
     agent: {
       run: async (request) => {
         events.push("agent");
@@ -2397,6 +2408,124 @@ describe("a review that may run the code", () => {
     ]);
   });
 
+  describe("when the read can share the tools of the run of the code", () => {
+    const SHARED = {
+      claudeVersion: "2.1.354",
+      repositoryStage: { mcpServers: {} },
+      paths: ["src/cache.ts"],
+      outcomes: [READ, completed(SAFE), completed(null, "ran"), REPORT_ANSWER],
+    } as const;
+    const SHARED_TOOLS = ["Bash", "Edit", "Read", "Grep", "Glob"];
+
+    test("gives every launch the same tools and the same servers", async () => {
+      const world = setUp(SHARED);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.expected.tools,
+          request.expected.mcpServers,
+        ]),
+      ).toEqual(Array(4).fill([SHARED_TOOLS, ["afk-github"]]));
+    });
+
+    test("lets only the run of the code call the tools that act", async () => {
+      const world = setUp(SHARED);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.readOnly,
+          request.sharesWorkTools === true,
+          request.denyToolCalls === true,
+        ]),
+      ).toEqual([
+        [true, true, false],
+        [true, true, true],
+        [false, false, false],
+        [true, true, true],
+      ]);
+    });
+
+    test("still counts the places that the read looked at", async () => {
+      const world = setUp(SHARED);
+
+      await world.start();
+
+      expect(world.reads).toEqual(["begin run-1", "end run-1 undefined"]);
+    });
+
+    test("fails when the read changed a tracked file", async () => {
+      const world = setUp({
+        ...SHARED,
+        changedPaths: [[], ["src/cache.ts"]],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.requests.length]).toEqual([
+        "extension_mismatch",
+        1,
+      ]);
+    });
+
+    test("fails when the files cannot be checked after the read", async () => {
+      const world = setUp({ ...SHARED, changedPaths: [[], undefined] });
+
+      await world.start();
+
+      expect(world.latest().failureKind).toBe("extension_mismatch");
+    });
+
+    test("goes on when the read left only a new file", async () => {
+      const world = setUp({ ...SHARED, changedPaths: [[], [".DS_Store"]] });
+
+      await world.start();
+
+      expect(world.requests).toHaveLength(4);
+    });
+
+    test.each([
+      ["the version is too old", { claudeVersion: "2.1.294" }],
+      [
+        "a tracked file is already changed",
+        { changedPaths: [["src/cache.ts"]] },
+      ],
+      ["the files cannot be read", { changedPaths: [new Error("git failed")] }],
+      [
+        "there is another MCP server",
+        { repositoryStage: { mcpServers: { repo: {} } } },
+      ],
+      [
+        "the product extension has hooks",
+        {
+          run: WITH_EXTENSION,
+          productStage: { ...PRODUCT_STAGE, mcpServers: {}, hooks: true },
+        },
+      ],
+      [
+        "the pull request is from someone else",
+        {
+          snapshots: [
+            { ok: true, value: { ...OWN, authorId: "U_other" } },
+          ] as const,
+        },
+      ],
+    ])("reads with only the tools to read when %s", async (_case, options) => {
+      const world = setUp({ ...SHARED, ...options });
+
+      await world.start();
+
+      expect(world.requests[0]?.expected.tools).toEqual([
+        "Read",
+        "Grep",
+        "Glob",
+      ]);
+    });
+  });
+
   test("asks whether the code may run with the servers of the read, in the text, and denies every call", async () => {
     const world = setUp({
       outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
@@ -3502,6 +3631,27 @@ describe("a review that resumes", () => {
       ).toEqual([[tools, reads, true, null]]);
     },
   );
+
+  test("keeps the tools that the read shared for the report, even when the version became too old", async () => {
+    const world = setUp({
+      run: pausedAt("reporting", "session-1"),
+      record: record({ executed: true }),
+      previousLaunch: { toolSet: "shared", requestedModel: null },
+      repositoryStage: { mcpServers: {} },
+      claudeVersion: "2.1.294",
+      outcomes: [REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [
+        request.expected.tools,
+        request.sharesWorkTools,
+        request.denyToolCalls,
+      ]),
+    ).toEqual([[["Bash", "Edit", "Read", "Grep", "Glob"], true, true]]);
+  });
 
   test("writes the report with no tool when the model was changed while it was stopped", async () => {
     const world = setUp({

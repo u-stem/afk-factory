@@ -38,9 +38,10 @@ export type RunLaunch = {
  *
  * - `work`: 作業の起動の組
  * - `read`: 読むだけの起動の組
+ * - `shared`: コードを動かすレビューの組。作業の道具に、足りない読む道具を足したもので、読む起動、答えの起動、動かす起動のすべてに、同じものを渡す(`sharedExpected`)
  * - `none`: 道具も MCP サーバーも渡さず、`--json-schema` で答えさせた起動
  */
-const LAUNCH_TOOL_SETS = ["work", "read", "none"] as const;
+const LAUNCH_TOOL_SETS = ["work", "read", "shared", "none"] as const;
 
 /** 起動に渡した道具の組(`LAUNCH_TOOL_SETS`)の1つ。 */
 export type LaunchToolSet = (typeof LAUNCH_TOOL_SETS)[number];

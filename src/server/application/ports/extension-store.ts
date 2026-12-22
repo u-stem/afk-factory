@@ -70,6 +70,7 @@ export interface ExtensionStore {
    *
    * 書く前に `ext/` を空にする。前の書き込みの skill とサブエージェントが、起動時の `system/init` に紛れないようにするため。
    * 本体が同梱したシェルのファイル(`shell-env.sh`)も写す。エージェントの Bash の道具が、コマンドの前に読み込む。
+   * 本体が同梱した、読む道具だけを通すフックのスクリプト(`read-guard.ts`)も写す。
    * 書いた設定は読み戻して検証する。エージェントは、検証を通らない設定を黙って無視するため。
    * リポジトリの拡張の、中身を書けない skill とサブエージェントは捨てる。`system/init` に現れず、理由の分からない食い違いになるため。
    * プロダクトの拡張の、中身を書けない skill とサブエージェントは、捨てずに `ExtensionWriteError` を投げる。
@@ -77,7 +78,7 @@ export interface ExtensionStore {
    * 書き出したフォルダが、着手のコミットの木と違う(`.gitattributes` が、ファイルを落とすか、中身を変えた)ときと、
    * `hooks/hooks.json` を取り出せないときも、捨てずに `ExtensionWriteError` を投げる。
    * 書き出した skill のフォルダも、木と比べる。プロダクトの拡張のものは、違えば同じく投げる。リポジトリの拡張のものは、違えば捨てて、理由を `skipped` に足す。
-   * 設定は3つ書く。`settings.json` と、それに `disableAllHooks` を足した `settings.no-hooks.json`(道具を渡さない起動が使う)と、それに道具の呼び出しを断るフックを足した `settings.deny-tools.json`(道具を使わせない起動が使う)。
+   * 設定は4つ書く。`settings.json` と、それに `disableAllHooks` を足した `settings.no-hooks.json`(道具を渡さない起動が使う)と、それに道具の呼び出しを断るフックを足した `settings.deny-tools.json`(道具を使わせない起動が使う)と、それに読む道具だけを通すフックを足した `settings.read-guard.json`(動かす道具を持つ、読むだけの起動が使う)。
    *
    * @param runDir 実行の場所の絶対パス。
    * @param merged 重ねた拡張。
