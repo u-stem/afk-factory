@@ -3,7 +3,6 @@ import { AnimatePresence, m, type Transition } from "motion/react";
 import { useRef } from "react";
 
 import { Phrases } from "@/client/components/phrases";
-import { StateSwap } from "@/client/components/state-swap";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import type {
   StageProgress,
@@ -279,7 +278,7 @@ function StageRow({
 }
 
 // 示す段階の名前と位置(`検証 3/4`)と、直しの回数(`直し 1/2`)を、文で出す。名前の並びが幅に収まらないときに、段階の並びの下に置く。
-// 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。
+// 段階と回数の文は、替わっても動かさず、1フレームで置き換える。透明から現すと、一瞬消えて、ちらついて見えるため。
 // 直しの回数の行は、高さごと出し入れする。下のものを飛ばさずに押し下げるため。
 // `showName` が false なら、名前と位置の行を出さず、直しの回数の行だけを出す。名前が並びに見えているときに使う。
 function StageSummary({
@@ -295,16 +294,14 @@ function StageSummary({
       {showName && (
         // 1行目は、最小の高さを持つ。並びが広い形と狭い形の間で替わっても、下の行が動かないため。
         <p className="flex min-h-7 items-center">
-          {/* 段階が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。読み直しで替わらなかった文は動かさない。 */}
-          {/* 並びの形が替わって名前の行が出ただけ(幅の変化)では、最初に描いた文として動かさない。 */}
-          <StateSwap as="span" swapKey={`${label} ${position ?? ""}`}>
+          <span>
             {label}
             {position !== undefined && (
               <span className="ml-1.5 text-muted-foreground tabular-nums">
                 {position}
               </span>
             )}
-          </StateSwap>
+          </span>
         </p>
       )}
       <AnimatePresence initial={false}>
@@ -317,14 +314,9 @@ function StageSummary({
             exit={{ height: 0, opacity: 0 }}
             transition={HEIGHT_REVEAL}
           >
-            {/* 回数が替わったら、前の文を一度に置き換え、新しい文がその場で現れる。 */}
-            <StateSwap
-              as="p"
-              swapKey={fixNote}
-              className="text-muted-foreground tabular-nums"
-            >
+            <p className="text-muted-foreground tabular-nums">
               <Phrases text={fixNote} />
-            </StateSwap>
+            </p>
           </m.div>
         )}
       </AnimatePresence>
