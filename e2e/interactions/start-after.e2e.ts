@@ -48,8 +48,8 @@ function tomorrowMorning(): string {
   return `${at.getFullYear()}-${month}-${day}T09:00`;
 }
 
-// 「開始日時を付ける」のメニューの最後の「日時を指定」を、キーボードで選ぶ。
-async function pickCustom(page: Page, open: Locator): Promise<void> {
+// 「開始日時を付ける」のメニューを開き、最後の「日時を指定」へ、キーボードで移る。
+async function focusCustom(page: Page, open: Locator): Promise<void> {
   await open.press("Enter");
   // 開いた直後は、フォーカスがまだ項目に移っていない。移る前のキーは、項目を動かさない。
   await expect(page.getByRole("menuitem").first()).toBeFocused();
@@ -57,6 +57,11 @@ async function pickCustom(page: Page, open: Locator): Promise<void> {
   await expect(
     page.getByRole("menuitem", { name: "日時を指定" }),
   ).toBeFocused();
+}
+
+// 「開始日時を付ける」のメニューの「日時を指定」を、キーボードで選ぶ。
+async function pickCustom(page: Page, open: Locator): Promise<void> {
+  await focusCustom(page, open);
   await page.keyboard.press("Enter");
 }
 
@@ -265,6 +270,55 @@ test("saving right after choosing to enter a time keeps tomorrow morning", async
   expect((await onlyItem(factory.url)).startAfter).toBe(
     new Date(tomorrowMorning()).toISOString(),
   );
+});
+
+test("the save shortcut on a menu item only picks it", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await page.keyboard.type(TITLE);
+  await focusCustom(
+    page,
+    dialog.getByRole("button", { name: "開始日時を付ける" }),
+  );
+
+  await page.keyboard.press("Control+Enter");
+
+  const input = dialog.getByLabel(FIELD, { exact: true });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(tomorrowMorning());
+  expect(await listItems(factory.url)).toHaveLength(0);
+});
+
+test("a save refused while the menu closes keeps the focus on the field with the error", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  // 断りの応答が、閉じる動きの間に必ず届くよう、動きを長くする。
+  await page.addStyleTag({
+    content:
+      '[role="menu"][data-state="closed"] { animation-duration: 2s !important; }',
+  });
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await pickCustom(
+    page,
+    dialog.getByRole("button", { name: "開始日時を付ける" }),
+  );
+
+  await page.keyboard.press("Control+Enter");
+
+  // 閉じる間は、ダイアログが読み上げから外れているので、ロールではなく、フォーカスのある要素で見る。
+  const title = page.locator('input[aria-invalid="true"]');
+  await expect(title).toBeFocused();
+  await expect(page.getByRole("menu")).toBeVisible();
+  const input = dialog.getByLabel(FIELD, { exact: true });
+  await expect(input).toHaveValue(tomorrowMorning());
+  await expect(title).toBeFocused();
 });
 
 test("an item moves from the scheduled section to the queue at its start time, without a reload", async ({

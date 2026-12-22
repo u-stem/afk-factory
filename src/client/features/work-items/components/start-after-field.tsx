@@ -31,6 +31,7 @@ const MAX_INPUT = "9999-12-31T23:59";
  * 候補の日時は、メニューを開いた時に決める。開いている間は、時刻が進んでも変えない。
  * 日時は、選んだ時に `onPick` で渡す。メニューが閉じる動きの間に保存しても、選んだ日時で付くようにするため。
  * 入力に替えるのは、閉じ終えた時(`onPickSettled`)にする。先に替えると、引き金を失ったメニューが跳び、フォーカスも移せない。
+ * `onPickSettled` には、入力へフォーカスを移してよいかを渡す。閉じる間の保存が断られ、エラーの欄へ移っていれば、奪わない。
  */
 function StartAfterMenu({
   elementRef,
@@ -43,11 +44,12 @@ function StartAfterMenu({
   autoFocus: boolean;
   describedBy: string | undefined;
   onPick: (value: string) => void;
-  onPickSettled: () => void;
+  onPickSettled: (takeFocus: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const picked = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const pick = (at: Date) => {
     // 閉じる動きの間も項目はフォーカスを持つ。閉じ始めてからの選択は無視する(`MoreActionsMenu` と同じ)。
     if (!open) return;
@@ -64,7 +66,10 @@ function StartAfterMenu({
     >
       <DropdownMenuTrigger asChild>
         <Button
-          ref={elementRef}
+          ref={(element) => {
+            trigger.current = element;
+            elementRef(element);
+          }}
           type="button"
           variant="ghost"
           size="sm"
@@ -88,7 +93,10 @@ function StartAfterMenu({
           if (!picked.current) return;
           picked.current = false;
           event.preventDefault();
-          onPickSettled();
+          // ふだんは、項目が外れて、フォーカスは引き金を含む箱(body かダイアログ)にある。
+          // 開始日時そのもののエラーでは、引き金にある。どちらでもなければ、ほかの欄へ移っている。
+          const active = document.activeElement;
+          onPickSettled(active === null || active.contains(trigger.current));
         }}
       >
         {startAfterChoices(now).map(({ label, at }) => (
@@ -152,9 +160,9 @@ export function StartAfterField({
             setSettling(true);
             onChange(picked);
           }}
-          onPickSettled={() => {
+          onPickSettled={(takeFocus) => {
             setSettling(false);
-            setLast("opened");
+            setLast(takeFocus ? "opened" : undefined);
           }}
         />
       ) : (
