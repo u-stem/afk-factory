@@ -479,6 +479,7 @@ function setUp(options: Options = {}) {
       readRecord: async () => ({ kind: "missing" }),
     },
     packageRanges: SEMVER_RANGES,
+    readOriginRequest: () => null,
     parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),

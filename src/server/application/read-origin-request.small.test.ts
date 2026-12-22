@@ -1,0 +1,160 @@
+import { describe, expect, test } from "bun:test";
+
+import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createReadOriginRequest } from "@/server/application/read-origin-request";
+import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
+import { fakeContext } from "@/server/application/run-work-item-context.test-support";
+import type { ChangeRequest } from "@/server/domain/change-request";
+import type { RunRequirements } from "@/server/domain/requirements";
+
+const AT = new Date("2026-12-01T09:00:00.000Z");
+const DIGEST = "d".repeat(64);
+const { item: ITEM, run: RUN } = fakeContext(AT);
+
+const TARGET: PullRequestTarget = {
+  id: "PR_1",
+  repository: "acme/blog",
+  repositoryId: "R_1",
+  number: 7,
+  url: "https://github.com/acme/blog/pull/7",
+  headShaAtLabel: null,
+  superseded: false,
+  rereviewPending: null,
+  relabelKept: false,
+};
+
+const REQUIREMENTS: RunRequirements = {
+  runId: "run-0",
+  summary: "Search the posts",
+  acceptanceCriteria: ["The list narrows"],
+  outOfScope: ["Searching the body"],
+  openQuestions: [],
+  digest: DIGEST,
+  costUsd: 0,
+  activeMs: 0,
+  createdAt: AT,
+  approvedAt: AT,
+  approvedDigest: DIGEST,
+};
+
+function changeRequest(originRunId: string, body: string): ChangeRequest {
+  return {
+    id: `request-${body}`,
+    workItemId: "origin",
+    originRunId,
+    entries: [
+      { id: `entry-${body}`, kind: "screen", body, github: null, reply: null },
+    ],
+    requestedAt: AT,
+    runId: "run-9",
+    withdrawnAt: null,
+  };
+}
+
+function read(
+  options: {
+    origin?: ReturnType<ReviewOriginResolver["originForHandoff"]>;
+    run?: Run | null;
+    requirements?: RunRequirements;
+  } = {},
+) {
+  const owners: string[] = [];
+  const request = createReadOriginRequest({
+    origins: {
+      originForHandoff: () =>
+        options.origin === undefined
+          ? {
+              item: { ...ITEM, title: "Add search", description: "Find posts" },
+              originRunId: "run-1",
+              verified: true,
+              current: false,
+            }
+          : options.origin,
+    },
+    // PR を作った実行は、入力待ちから続けた実行である。要件は、流れの最初の実行のものを読む。
+    runs: {
+      findById: () =>
+        options.run === null
+          ? undefined
+          : { ...RUN, id: "run-1", continuesRunId: "run-0" },
+    },
+    requirements: {
+      findLatestOfFlow: (ownerRunId) => {
+        owners.push(ownerRunId);
+        return options.requirements === undefined
+          ? undefined
+          : { ...options.requirements, attempt: 1 };
+      },
+    },
+    changeRequests: {
+      listStartedByWorkItem: () => [
+        changeRequest("run-1", "Rename it"),
+        changeRequest("run-old", "Of a closed pull request"),
+      ],
+    },
+  })(TARGET, "review");
+  return { request, owners };
+}
+
+describe("the original request of a pull request", () => {
+  test("has the title and the description of the item that made it", () => {
+    expect(read().request).toMatchObject({
+      title: "Add search",
+      description: "Find posts",
+      acceptanceCriteria: [],
+      outOfScope: [],
+    });
+  });
+
+  test("is unknown when no item of the factory made it", () => {
+    expect(read({ origin: null }).request).toBeNull();
+  });
+
+  test("is unknown when the ID of the repository does not confirm the item", () => {
+    expect(
+      read({
+        origin: {
+          item: ITEM,
+          originRunId: "run-1",
+          verified: false,
+          current: true,
+        },
+      }).request,
+    ).toBeNull();
+  });
+
+  test("has the approved requirements of the flow", () => {
+    const { request, owners } = read({ requirements: REQUIREMENTS });
+
+    expect(owners).toEqual(["run-0"]);
+    expect(request).toMatchObject({
+      acceptanceCriteria: ["The list narrows"],
+      outOfScope: ["Searching the body"],
+    });
+  });
+
+  test("leaves out requirements that no one approved", () => {
+    expect(
+      read({
+        requirements: {
+          ...REQUIREMENTS,
+          approvedAt: null,
+          approvedDigest: null,
+        },
+      }).request,
+    ).toMatchObject({ acceptanceCriteria: [], outOfScope: [] });
+  });
+
+  test("has no requirements when the run is gone", () => {
+    expect(
+      read({ run: null, requirements: REQUIREMENTS }).request,
+    ).toMatchObject({ acceptanceCriteria: [], outOfScope: [] });
+  });
+
+  test("has only the change requests for this pull request", () => {
+    expect(read().request?.requests.map(({ body }) => body)).toEqual([
+      "Rename it",
+    ]);
+  });
+});

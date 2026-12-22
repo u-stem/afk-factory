@@ -178,6 +178,7 @@ export function isFindingOnly(
  * | `isCountedAsHumanRequest` 主な指標で、人の修正依頼に数えるか | `sqlite-metrics-source.ts` の `humanChangeRequestCounts` | はい | はい | いいえ | いいえ(別に数える) |
  * | `isCarriedOver` 失敗か中止の実行の依頼から、次の依頼へ持ち越すか | `carried-entries.ts` の `carriedEntries`(`carriedEntriesOf`) | いいえ | はい | いいえ | はい(出どころごと) |
  * | `isSkippedForCarryOver` 持ち越しの元を探すとき、この中身だけの依頼を飛ばすか | `carried-entries.ts`、`sqlite-change-request-repository.ts` の `skippedForCarryOver` | いいえ | いいえ | はい | いいえ |
+ * | `isHandedToReview` PR のレビューに、元の依頼の一部として渡すか | `origin-request.ts` の `humanRequestsOf` | `screen` ははい、`conflict` はいいえ(決まった文なので) | はい | いいえ | いいえ |
  *
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
@@ -265,6 +266,15 @@ const ENTRY_QUESTIONS = {
     review_comment: false,
     review: false,
     issue_comment: false,
+    review_finding: false,
+  },
+  isHandedToReview: {
+    screen: true,
+    conflict: false,
+    auto_conflict: false,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
     review_finding: false,
   },
 } as const satisfies Record<string, Record<ChangeRequestEntryKind, boolean>>;

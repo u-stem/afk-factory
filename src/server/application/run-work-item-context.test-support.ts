@@ -561,6 +561,7 @@ export function fakeContext(
       leaks: { scan: unused, scanText: unused },
       packageRegistry: { lookup: unused, readRecord: unused },
       packageRanges: SEMVER_RANGES,
+      readOriginRequest: () => null,
       parseToml: unused,
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: unused,

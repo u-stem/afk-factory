@@ -9,6 +9,7 @@ import {
   isReviewPrompt,
   isReviewReportSchema,
   isReviewTriageSchema,
+  nextSession,
   reviewReadEvents,
   reviewTitleOf,
 } from "./fake-claude";
@@ -105,6 +106,19 @@ describe("reviewTitleOf", () => {
 
   test("has no title for a prompt that is not a review", () => {
     expect(reviewTitleOf("次の作業項目を実装してください。")).toBe(null);
+  });
+});
+
+describe("nextSession", () => {
+  test("names the item of the review, not the item that made the pull request", () => {
+    expect(
+      nextSession(undefined, {
+        jsonSchema: null,
+        resume: null,
+        prompt:
+          "次の作業項目は、PR #1 のレビューです。\n\n<work-item-title-n1>\nAdd search\n</work-item-title-n1>",
+      }).title,
+    ).toBe(REVIEW_ITEM_TITLES.findings);
   });
 });
 
