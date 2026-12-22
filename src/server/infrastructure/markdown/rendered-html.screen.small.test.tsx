@@ -14,20 +14,36 @@ import { toSafeHref } from "@/client/features/work-items/lib/markdown-links";
 import { cleanUntrustedText } from "@/server/domain/untrusted-text";
 import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 
-// HTML の見える文字。空白は、描き方で変わるので、比べない。チェックの印の読み上げの文は、画面に出ないので除く。
-function visible(html: string): string {
+function decode(html: string): string {
   return html
-    .replace(/<span class="sr-only">[^<]*<\/span>/g, "")
-    .replace(/<[^>]*>/g, "")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
     .replaceAll("&#x27;", "'")
-    .replaceAll("&amp;", "&")
-    .replace(/\s+/g, "");
+    .replaceAll("&amp;", "&");
 }
 
-function onScreen(markdown: string): string {
+// 行や升目を分ける要素。前後の語は、画面でつながらない。
+const BLOCK_TAG =
+  /<\/?(?:blockquote|br|details|div|h[1-6]|li|ol|p|summary|table|tbody|td|th|thead|tr|ul)(?=[ />])[^>]*>/g;
+
+// HTML の見える文。地の文は、空白の並びを1つにする。コードのまとまりは、空白も改行も、そのまま比べる。
+// チェックの印の読み上げの文は、画面に出ないので除く。
+function visible(html: string): readonly string[] {
+  return html
+    .replace(/<span class="sr-only">[^<]*<\/span>/g, "")
+    .split(/(<pre[^>]*>[\s\S]*?<\/pre>)/)
+    .map((part) =>
+      part.startsWith("<pre")
+        ? decode(part.replace(/<[^>]*>/g, "")).replace(/\n$/, "")
+        : decode(part.replace(BLOCK_TAG, " ").replace(/<[^>]*>/g, ""))
+            .replace(/\s+/g, " ")
+            .trim(),
+    )
+    .filter((part) => part !== "");
+}
+
+function onScreen(markdown: string): readonly string[] {
   return visible(
     renderToStaticMarkup(
       <Markdown
@@ -132,7 +148,7 @@ describe("the converted body on the factory's screen", () => {
     ["text that looks like markup", LOOKALIKES],
     ["addresses that GitHub did not link", UNLINKED],
   ])("shows the same text as GitHub for %s", (_name, html) => {
-    expect(onScreen(markdownOfRenderedHtml(html))).toBe(visible(html));
+    expect(onScreen(markdownOfRenderedHtml(html))).toEqual(visible(html));
   });
 
   test("shows the same text after the body is cleaned again", () => {
@@ -141,6 +157,6 @@ describe("the converted body on the factory's screen", () => {
       10_000,
     );
 
-    expect(onScreen(cleaned.text)).toBe(visible(LOOKALIKES));
+    expect(onScreen(cleaned.text)).toEqual(visible(LOOKALIKES));
   });
 });

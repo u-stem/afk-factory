@@ -4,6 +4,9 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 // 許すものを並べる作りにする。文の節と、決まった要素の構造だけを出し、ほかの要素は中の文だけを出す。
 // 属性は、下で読むもののほかは、すべて捨てる。
 //
+// 中身を捨てる決まりは、Issue の書き手が HTML に書けるもので、描いて見える文を消せないようにする。
+// GitHub は、書き手の class を外すが、`data-footnote-backref` などの属性と、画像の大きさは残す。
+//
 // 文は、Markdown や HTML に読める書き方を逃がして出す。画面で描いたときと、後で整え直したときに、
 // 見えていた文が、見えない構文に変わらないようにするため。
 
@@ -23,12 +26,7 @@ type Node = Element | string;
 /** 1つの段落の中身の並び。`text` は逃がす前の見える文、`markup` は書き上がった Markdown。 */
 type Segment =
   | { readonly kind: "text"; readonly value: string }
-  | {
-      readonly kind: "markup";
-      readonly value: string;
-      /** 後ろに文字が続くときの書き方。終わりが分かる書き方でないと、続く字まで住所に読まれる。 */
-      readonly closed?: string;
-    }
+  | { readonly kind: "markup"; readonly value: string }
   | { readonly kind: "break" };
 
 /** 書き上がった1つのまとまり。`interrupts` は、直前の行に空行なしで続けられる一覧であること。 */
@@ -112,9 +110,18 @@ const READ_ATTRIBUTES = [
   "data-canonical-src",
   "start",
   "checked",
+  "width",
+  "height",
   "data-footnote-ref",
   "data-footnote-backref",
 ];
+
+// 打ち消し線の要素。
+const STRUCK_TAGS: ReadonlySet<string> = new Set(["del", "s", "strike"]);
+
+// 打ち消し線が、段落や一覧をまたぐときの、前と後ろに出す文。取り下げた指示が、生きた指示に読まれないようにする。
+const STRUCK_START = "(struck through)";
+const STRUCK_END = "(end of struck through)";
 
 // 構造を保つ入れ子の深さの上限。超えた要素は、改行だけにして、中の文を外側に続ける。
 // 呼び出しを重ねすぎて落ちないようにし、行の前に付ける印の長さも抑える。
@@ -135,9 +142,7 @@ function isDropped(element: Element): boolean {
   return (
     DROPPED_TAGS.has(element.tag) ||
     DROPPED_CLASSES.some((name) => element.classes.includes(name)) ||
-    (element.tag === "a" &&
-      (element.classes.includes("anchor") ||
-        element.attributes.has("data-footnote-backref")))
+    (element.tag === "a" && element.classes.includes("anchor"))
   );
 }
 
@@ -193,13 +198,25 @@ function parse(html: string): Element {
         }
         // 深さの上限を超えた要素は、入れ子にしない。まとまりの要素は、前と後ろを改行にして、語がつながらないようにする。
         if (open.length > MAX_DEPTH) {
+          const around = (before: () => void, after: () => void) => {
+            before();
+            source.onEndTag(after);
+          };
           if (!source.canHaveContent) append(node);
           else if (BLOCK_TAGS.has(node.tag)) {
             const lineBreak = () => {
               append(element("br", [], new Map()));
             };
-            lineBreak();
-            source.onEndTag(lineBreak);
+            around(lineBreak, lineBreak);
+          } else if (STRUCK_TAGS.has(node.tag)) {
+            around(
+              () => {
+                top.children.push(` ${STRUCK_START} `);
+              },
+              () => {
+                top.children.push(` ${STRUCK_END} `);
+              },
+            );
           }
           return;
         }
@@ -308,19 +325,6 @@ function escapeLineStart(line: string): string {
   return line.replace(/^(\d{1,9})([.)])(?= |$)/, "$1\\$2");
 }
 
-// 住所の終わりに読まれない後ろ。空白か、空白か段落の終わりの前の句読点である。
-// 句読点の後に要素が続くときは、句読点も住所に読まれうる。
-function endsAddress(
-  next: Segment | undefined,
-  after: Segment | undefined,
-): boolean {
-  if (next === undefined || next.kind === "break") return true;
-  if (next.kind === "markup") return false;
-  const rest = next.value.replace(/^[.,:;!?)]+/, "");
-  if (rest !== "") return /^[ \t\n\r\f]/.test(rest);
-  return after === undefined || after.kind === "break";
-}
-
 // 段落の中身を、行の並びにする。隣り合う文は、つないでから逃がす。要素をまたぐ書き方も逃がすため。
 function assemble(segments: readonly Segment[], place: Place): string {
   const lines: string[] = [];
@@ -357,7 +361,7 @@ function assemble(segments: readonly Segment[], place: Place): string {
     startsWithText = false;
     previousMarkup = "";
   };
-  for (const [index, segment] of segments.entries()) {
+  for (const segment of segments) {
     if (segment.kind === "text") {
       text += segment.value;
       continue;
@@ -367,16 +371,13 @@ function assemble(segments: readonly Segment[], place: Place): string {
       endLine();
       continue;
     }
-    const value =
-      segment.closed === undefined ||
-      endsAddress(segments[index + 1], segments[index + 2])
-        ? segment.value
-        : segment.closed;
-    flushText(value);
+    flushText(segment.value);
     // 続けて書くと、2つのコードの `` ` `` がつながり、1つのコードに読まれる。
-    if (previousMarkup.endsWith("`") && value.startsWith("`")) line += " ";
-    line += value;
-    previousMarkup = value;
+    if (previousMarkup.endsWith("`") && segment.value.startsWith("`")) {
+      line += " ";
+    }
+    line += segment.value;
+    previousMarkup = segment.value;
   }
   flushText("");
   endLine();
@@ -388,15 +389,48 @@ function assembleLine(segments: readonly Segment[], place: Place): string {
   return assemble(segments, place).replace(/\n+/g, " ");
 }
 
-// 要素の下の文を、書かれたままつなげる。`br` は改行、画像は代わりの印にする。コードに使う。
+// 要素の下の文を、書かれたままつなげる。`br` は改行、画像は代わりの印にする。
+// 打ち消し線と、上付きと下付きは、意味が変わらないように印を付ける。コードと、文の確かめに使う。
 function textOf(element: Element): string {
   return element.children
     .map((child) => {
       if (typeof child === "string") return decodeReferences(child);
       if (child.tag === "br") return "\n";
-      return child.tag === "img" ? imageMarker(child) : textOf(child);
+      if (child.tag === "img") return imageMarker(child);
+      const inner = textOf(child);
+      if (STRUCK_TAGS.has(child.tag)) {
+        return inner.trim() === "" ? inner : `~~${inner}~~`;
+      }
+      return `${raisedMarkOf(child)}${inner}`;
     })
     .join("");
+}
+
+// GitHub が脚注の参照に付ける、番号だけのリンクか。属性は書き手も書けるので、文が番号のものに限る。
+function isFootnoteRef(node: Node): boolean {
+  return (
+    typeof node !== "string" &&
+    node.attributes.has("data-footnote-ref") &&
+    /^\d+$/.test(textOf(node).trim())
+  );
+}
+
+// GitHub が脚注の定義に足す、戻りのリンクか。文が戻りの印のものに限る。
+// 属性は書き手も書けるので、ほかの文を持つリンクは、ふつうのリンクとして出す。
+function isBackLink(link: Element): boolean {
+  return (
+    link.attributes.has("data-footnote-backref") &&
+    /^↩(?:\^?\d+)?$/.test(visibleText(textOf(link)).trim())
+  );
+}
+
+// 上付きと下付きの文の前に付ける印。続けて書くと、10の6乗が106になるように、意味が変わる。
+// 脚注の番号は、`[番号]` の形で出すので、付けない。
+function raisedMarkOf(element: Element): string {
+  if (element.tag !== "sup" && element.tag !== "sub") return "";
+  if (element.children.some(isFootnoteRef)) return "";
+  if (visibleText(textOf(element)).trim() === "") return "";
+  return element.tag === "sup" ? "^" : "_";
 }
 
 // リンクと画像の住所を、Markdown の構文を崩さない形にする。
@@ -411,7 +445,12 @@ function encodeAddress(address: string): string {
 // 期限のある鍵を持つ問い合わせの部分。GitHub が、非公開の画像の住所に付ける。
 const TOKEN_QUERY = /(?:^|&)(?:jwt|token|x-amz-[a-z-]+)=/i;
 
+// 画像の代わりの印。大きさが0の画像は、描いても見えないので、住所も出さない。
 function imageMarker(image: Element): string {
+  const unseen = ["width", "height"].some(
+    (name) => Number.parseFloat(image.attributes.get(name) ?? "") === 0,
+  );
+  if (unseen) return "";
   const address =
     image.attributes.get("data-canonical-src") ?? image.attributes.get("src");
   if (address === undefined || !/^https?:\/\//i.test(address)) return "(image)";
@@ -447,15 +486,8 @@ function inlineCode(element: Element, place: Place): readonly Segment[] {
   ];
 }
 
-// 文字そのものが住所のリンクは、住所だけを書く。自動リンクとして読めるように、逃がさない。
+// 文字そのものが住所のリンクは、`<住所>` と書く。住所の終わりが分かり、続く字が住所に読まれないようにする。
 const BARE_ADDRESS = /^[^\s<>[\]`\\|]+$/;
-
-function showsAddress(text: string, address: string): boolean {
-  return (
-    text === address ||
-    text === address.replace(/^(?:https?:\/\/|mailto:)/i, "")
-  );
-}
 
 // 画像を包むだけの、GitHub が足したリンクか。
 function wrapsImageOf(link: Element, address: string): boolean {
@@ -469,32 +501,32 @@ function wrapsImageOf(link: Element, address: string): boolean {
 }
 
 function linkSegments(link: Element, place: Place): readonly Segment[] {
+  if (isBackLink(link)) return [];
+  if (isFootnoteRef(link)) {
+    // 脚注の番号は、`[` を逃がして書く。定義やリンクに読まれないようにするため。
+    return [{ kind: "text", value: `[${textOf(link).trim()}]` }];
+  }
+  // 中の変換は、1回だけにする。2回にすると、リンクが入れ子のとき、深さの2の累乗の回数になる。
   const inner = inlineChildren(link, place);
-  const labelPlace = { ...place, linked: true };
   const address = link.attributes.get("href") ?? "";
   const mention =
     link.classes.includes("user-mention") ||
     link.classes.includes("team-mention");
-  if (link.attributes.has("data-footnote-ref")) {
-    // 脚注の番号は、`[` を逃がして書く。定義やリンクに読まれないようにするため。
-    return [{ kind: "text", value: `[${textOf(link)}]` }];
-  }
   if (mention || !/^(?:https?:|mailto:)/i.test(address)) return inner;
   if (wrapsImageOf(link, address)) return inner;
   // 先頭の `^` は、脚注の参照に読まれる。
-  const label = assembleLine(
-    inlineChildren(link, labelPlace),
-    labelPlace,
-  ).replace(/^\^/, "\\^");
-  if (label === "") return [];
-  const full = `[${label}](${encodeAddress(address)})`;
+  const label = assembleLine(inner, { ...place, linked: true }).replace(
+    /^\^/,
+    "\\^",
+  );
+  // 文が空白だけのリンクは、画面で住所を確かめられないので、住所を出さない。
+  if (label.trim() === "") return inner;
   const text = visibleText(textOf(link)).trim();
-  if (!showsAddress(text, address) || !BARE_ADDRESS.test(text)) {
-    return [{ kind: "markup", value: full }];
-  }
-  // `<住所>` の書き方は、`http:` などを持つ住所だけが読まれる。持たない住所は、リンクの書き方にする。
-  const closed = text === address ? `<${text}>` : full;
-  return [{ kind: "markup", value: text, closed }];
+  const written =
+    text === address && BARE_ADDRESS.test(text)
+      ? `<${text}>`
+      : `[${label}](${encodeAddress(address)})`;
+  return [{ kind: "markup", value: written }];
 }
 
 function inlineChildren(element: Element, place: Place): readonly Segment[] {
@@ -508,7 +540,8 @@ function inlineOf(node: Node, place: Place): readonly Segment[] {
   }
   if (node.tag === "br") return [{ kind: "break" }];
   if (node.tag === "img") {
-    return [{ kind: "markup", value: imageMarker(node) }];
+    const marker = imageMarker(node);
+    return marker === "" ? [] : [{ kind: "markup", value: marker }];
   }
   if (node.tag === "input") {
     // GitHub が描く入力の部品は、チェックリストの印だけである。
@@ -522,23 +555,23 @@ function inlineOf(node: Node, place: Place): readonly Segment[] {
   if (node.tag === "code") return inlineCode(node, place);
   if (node.tag === "pre") return inlineCode(node, place);
   if (node.tag === "a") return linkSegments(node, place);
-  if (
-    !place.struck &&
-    (node.tag === "del" || node.tag === "s" || node.tag === "strike")
-  ) {
+  if (!place.struck && STRUCK_TAGS.has(node.tag)) {
     const inner = inlineChildren(node, { ...place, struck: true });
     if (visibleText(textOf(node)).trim() === "") return inner;
     const mark: Segment = { kind: "markup", value: "~~" };
     return [mark, ...inner, mark];
   }
   const inner = inlineChildren(node, place);
+  const raised = raisedMarkOf(node);
+  if (raised !== "") return [{ kind: "text", value: raised }, ...inner];
   if (!BLOCK_TAGS.has(node.tag)) return inner;
   const space: Segment = { kind: "text", value: " " };
   return [space, ...inner, space];
 }
 
+// 空白だけの文(`&nbsp;` で空けた段落など)は、まとまりにしない。
 function plain(text: string): readonly Block[] {
-  return text === "" ? [] : [{ text, interrupts: false }];
+  return text.trim() === "" ? [] : [{ text, interrupts: false }];
 }
 
 // 言語は、GitHub が色分けに付ける class からだけ読む。短くて安全な形の名前だけを写す。
@@ -560,6 +593,10 @@ function codeBlock(pre: Element, language: string): readonly Block[] {
     /\n$/,
     "",
   );
+  return fenced(content, language);
+}
+
+function fenced(content: string, language: string): readonly Block[] {
   if (content.trim() === "") return [];
   const longest = Math.max(
     2,
@@ -567,6 +604,30 @@ function codeBlock(pre: Element, language: string): readonly Block[] {
   );
   const fence = "`".repeat(longest + 1);
   return plain(`${fence}${language}\n${content}\n${fence}`);
+}
+
+// GitHub が、コードの行を指す URL の代わりに埋め込む表。行の番号のセルは空で、コードのセルは、前後に空白を1つずつ持つ。
+// 表にすると字下げが消えるので、コードの囲みにする。
+function quotedLines(table: Element): readonly Block[] {
+  const lines: string[] = [];
+  const collect = (nodes: readonly Node[]) => {
+    for (const node of nodes) {
+      if (typeof node === "string") {
+        if (node.trim() !== "") lines.push(decodeReferences(node));
+      } else if (node.tag === "tr") {
+        lines.push(
+          node.children
+            .filter((cell) => typeof cell !== "string")
+            .map((cell) => textOf(cell).replace(/^ | $/g, ""))
+            .join(""),
+        );
+      } else {
+        collect(node.children);
+      }
+    }
+  };
+  collect(table.children);
+  return fenced(stripInvisibleCharacters(lines.join("\n")), "");
 }
 
 function heading(element: Element, level: number): readonly Block[] {
@@ -589,6 +650,12 @@ function quote(element: Element, language: string): readonly Block[] {
       .map((line) => (line === "" ? ">" : `> ${line}`))
       .join("\n"),
   );
+}
+
+// 打ち消し線の中のまとまりを、前と後ろの文で挟む。
+function struck(blocks: readonly Block[]): readonly Block[] {
+  if (blocks.length === 0) return blocks;
+  return [...plain(STRUCK_START), ...blocks, ...plain(STRUCK_END)];
 }
 
 // 一覧の項目1つを、印と、印の幅だけ下げた続きの行にする。
@@ -616,15 +683,33 @@ function list(element: Element, language: string): readonly Block[] {
   let number = first;
   const items: string[] = [];
   const stray: Node[] = [];
-  for (const child of element.children) {
-    if (typeof child === "string" || child.tag !== "li") {
-      stray.push(child);
-      continue;
-    }
+  const add = (item: Element, withdrawn: boolean) => {
     const marker = ordered ? `${number}. ` : "- ";
     number += 1;
-    const blocks = blocksOf(child.children, language);
+    const inner = blocksOf(item.children, language);
+    const blocks = withdrawn ? struck(inner) : inner;
     if (blocks.length > 0) items.push(listItem(marker, blocks));
+  };
+  // 型の絞り込みは、項目の型にする。`Element` にすると、項目でない側から、要素が消える。
+  const isItem = (node: Node): node is Element & { readonly tag: "li" } =>
+    typeof node !== "string" && node.tag === "li";
+  for (const child of element.children) {
+    if (isItem(child)) {
+      add(child, false);
+    } else if (
+      typeof child !== "string" &&
+      STRUCK_TAGS.has(child.tag) &&
+      child.children.some(isItem)
+    ) {
+      // GitHub は、`<ul><del><li>` を、そのままの入れ子で返す。項目の順と番号を保って、打ち消しを示す。
+      for (const item of child.children.filter(isItem)) add(item, true);
+      stray.push({
+        ...child,
+        children: child.children.filter((node) => !isItem(node)),
+      });
+    } else {
+      stray.push(child);
+    }
   }
   return [
     ...(items.length === 0
@@ -689,7 +774,9 @@ function blockOf(element: Element, language: string): readonly Block[] {
     case "ol":
       return list(element, language);
     case "table":
-      return table(element, language);
+      return element.classes.includes("js-file-line-container")
+        ? quotedLines(element)
+        : table(element, language);
     default:
       return blocksOf(element.children, languageOf(element) ?? language);
   }
@@ -709,7 +796,8 @@ function blocksOf(nodes: readonly Node[], language: string): readonly Block[] {
       blocks.push(...blockOf(node, language));
     } else if (typeof node !== "string" && node.holdsBlock) {
       flush();
-      blocks.push(...blocksOf(node.children, language));
+      const inner = blocksOf(node.children, language);
+      blocks.push(...(STRUCK_TAGS.has(node.tag) ? struck(inner) : inner));
     } else {
       paragraph.push(...inlineOf(node, PROSE));
     }
@@ -723,11 +811,14 @@ function blocksOf(nodes: readonly Node[], language: string): readonly Block[] {
  *
  * 出すのは、見出し、段落、改行、番号とチェックを持つ一覧、引用、コードの囲み、文の中のコード、打ち消し線、表、
  * `http:` と `https:` と `mailto:` のリンク、画像の代わりの印、`details` の題と中身である。
+ * コードの行を引用した表は、コードの囲みにする。上付きと下付きの文の前には、`^` と `_` を付ける。
+ * まとまりをまたぐ打ち消し線は、前と後ろの文で示す。
  * ほかの要素は、中の文だけを出す。属性は、リンクと画像の住所、一覧の始まりの番号、チェック、コードの言語のほかは出さない。
  * 動画、音声、`svg`、読み上げ専用の文、GitHub が足した操作の部品は、中身ごと捨てる。
+ * 大きさが0の画像と、文が空白だけのリンクの住所は、出さない。
  * 描いた式と図は、元の書き方を写さず、代わりの文を出す。
  * 文のうち、Markdown や HTML に読める書き方は逃がす。見えていた文が、描き直したときに消えないようにするため。
- * 見えない文字は除く。時間は、入力の長さに比例する。
+ * 見えない文字は除く。時間は、入力の長さと、入れ子の深さ(上限は32)の積に比例する。
  *
  * @param html GraphQL の `bodyHTML`。
  * @returns Markdown。見える文がなければ、空の文字列。

@@ -377,7 +377,7 @@ b</pre></li></ul></blockquote>`;
   });
 
   test("goes through an inline element that holds blocks", () => {
-    expect(convert("<del><p>a</p></del>")).toBe("a");
+    expect(convert("<em><p>a</p></em>")).toBe("a");
   });
 
   test("marks text that is struck through", () => {
@@ -418,47 +418,26 @@ describe("markdownOfRenderedHtml: links and images", () => {
       "the address itself",
       "https://example.com/a_b?c=1#frag",
       "https://example.com/a_b?c=1#frag",
+      "<https://example.com/a_b?c=1#frag>",
     ],
     [
       "the address without its scheme",
       "http://www.example.com",
       "www.example.com",
+      "[www.example.com](http://www.example.com)",
     ],
-    ["a mail address", "mailto:x@example.com", "x@example.com"],
-  ])("writes only the text when it is %s", (_name, href, text) => {
-    expect(convert(`<p><a href="${href}">${text}</a></p>`)).toBe(text);
-  });
-
-  test.each([
-    ["a mark", "*", "<https://example.com/a>\\*"],
-    ["a letter", "の先", "<https://example.com/a>の先"],
-    ["a full stop before a letter", ".x", "<https://example.com/a>.x"],
-    ["a full stop and a space", ". x", "https://example.com/a. x"],
-    ["a full stop at the end", ".", "https://example.com/a."],
     [
-      "a full stop before an element",
-      ".<code>x</code>",
-      "<https://example.com/a>.`x`",
+      "a mail address",
+      "mailto:x@example.com",
+      "x@example.com",
+      "[x@example.com](mailto:x@example.com)",
     ],
-    ["a closing bracket", ")", "https://example.com/a)"],
-    ["an element", "<code>x</code>", "<https://example.com/a>`x`"],
-    ["a line break", "<br>x", "https://example.com/a\nx"],
   ])(
-    "ends an address written as itself before %s",
-    (_name, after, expected) => {
-      const address = "https://example.com/a";
-
-      expect(
-        convert(`<p><a href="${address}">${address}</a>${after}</p>`),
-      ).toBe(expected);
+    "writes a link whose text is %s so that its end is known",
+    (_name, href, text, expected) => {
+      expect(convert(`<p><a href="${href}">${text}</a></p>`)).toBe(expected);
     },
   );
-
-  test("writes a link for an address without a scheme that text follows", () => {
-    const html = `<p><a href="http://www.example.com">www.example.com</a>*</p>`;
-
-    expect(convert(html)).toBe("[www.example.com](http://www.example.com)\\*");
-  });
 
   test("writes only the text of an anchor without an address", () => {
     expect(convert("<p><a>text</a></p>")).toBe("text");
@@ -633,6 +612,221 @@ describe("markdownOfRenderedHtml: text that looks like markup", () => {
   });
 });
 
+// GitHub が、書き手の書いた属性と要素を残して描いた HTML。住所の後ろの長い値は省いた。
+describe("markdownOfRenderedHtml: what an author can write", () => {
+  test.each([
+    [
+      // 入力: Do <a href="#x" data-footnote-backref>not</a> remove
+      "keeps the word of an anchor that claims to be a back link",
+      `<p dir="auto">Do <a href="#user-content-x-fbfc" data-footnote-backref="" class="data-footnote-backref">not</a> remove</p>`,
+      "Do not remove",
+    ],
+    [
+      "keeps the address of such an anchor",
+      `<p dir="auto"><a href="https://example.com/-fbfc" data-footnote-backref="" rel="nofollow" class="data-footnote-backref">kept</a></p>`,
+      "[kept](https://example.com/-fbfc)",
+    ],
+    [
+      "keeps an image inside such an anchor",
+      `<p><a href="#x" data-footnote-backref="">↩<img src="https://example.com/a.png"></a></p>`,
+      "↩(image: https://example.com/a.png)",
+    ],
+    [
+      "drops the numbered back link that GitHub writes",
+      `<p>note <a href="#x" data-footnote-backref="">↩</a> <a href="#y" data-footnote-backref="">↩<sup>2</sup></a></p>`,
+      "note",
+    ],
+    [
+      // 入力: Do <a href="https://example.com/w" data-footnote-ref>not</a> remove <sup><a data-footnote-ref href="#y">never</a></sup>
+      "keeps the link of an anchor that claims to be a footnote reference",
+      `<p dir="auto">Do <a href="https://example.com/w-deca" data-footnote-ref="" rel="nofollow">not</a> remove <sup><a data-footnote-ref="" href="#user-content-y-deca">never</a></sup></p>`,
+      "Do [not](https://example.com/w-deca) remove ^never",
+    ],
+  ])("%s", (_name, html, expected) => {
+    expect(convert(html)).toBe(expected);
+  });
+
+  test("marks struck through blocks", () => {
+    // 入力: <del> の中の、一覧
+    const html = `<del>
+<ul dir="auto">
+<li>drop the table</li>
+<li>and the index</li>
+</ul>
+</del>`;
+
+    expect(convert(html)).toBe(
+      "(struck through)\n\n- drop the table\n- and the index\n\n(end of struck through)",
+    );
+  });
+
+  test("marks struck through paragraphs and code", () => {
+    // 入力: <s> の中の、段落とコード
+    const html = `<s>
+<p dir="auto">paragraph one</p>
+<pre class="notranslate"><code class="notranslate">code
+</code></pre>
+</s>`;
+
+    expect(convert(html)).toBe(
+      "(struck through)\n\nparagraph one\n\n```\ncode\n```\n\n(end of struck through)",
+    );
+  });
+
+  test("marks the items that are struck through inside a list", () => {
+    // 入力: <ul><del><li>inside list</li></del></ul>
+    const html = `<ol dir="auto"><li>a</li><del><li>inside list</li></del><li>c</li></ol>`;
+
+    expect(convert(html)).toBe(
+      "1. a\n2. (struck through)\n\n   inside list\n\n   (end of struck through)\n3. c",
+    );
+  });
+
+  test("writes no mark around struck through blocks that show nothing", () => {
+    expect(convert("<del><p> </p></del>")).toBe("");
+  });
+
+  test("marks struck through text below the depth limit", () => {
+    const html = `${"<div>".repeat(40)}<del>x</del>${"</div>".repeat(40)}`;
+
+    expect(convert(html)).toBe("(struck through) x (end of struck through)");
+  });
+
+  test("marks struck through text in a code block", () => {
+    expect(convert("<pre>a <del>no</del> <s> </s></pre>")).toBe(
+      "```\na ~~no~~  \n```",
+    );
+  });
+
+  test("writes a quoted permalink as a code block that keeps its indentation", () => {
+    // 入力: 公開の commit の行を指す URL だけの行。GitHub は、その行の引用を埋め込む。
+    const html = `<p dir="auto">See:</p>
+<p dir="auto"></p><div class="Box Box--condensed my-2">
+  <div class="Box-header f6">
+    <p class="mb-0 text-bold">
+      <a href="https://github.com/cli/cli/blob/e2973453b5cd77df1b246a6147bbed6b47e4ce1c/cmd/gh/main.go#L30-L36">cli/cmd/gh/main.go</a>
+    </p>
+    <p class="mb-0 color-fg-muted">
+        Lines 30 to 36
+      in
+      <a data-pjax="true" class="commit-tease-sha Link--inTextBlock" href="/cli/cli/commit/e2973453b5cd77df1b246a6147bbed6b47e4ce1c">e297345</a>
+    </p>
+  </div>
+  <div itemprop="text" class="Box-body p-0 blob-wrapper blob-wrapper-embedded data">
+    <table class="highlight tab-size mb-0 js-file-line-container" data-tab-size="8" data-paste-markdown-skip="">
+
+        <tbody><tr class="border-0">
+          <td id="L30" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="30"></td>
+          <td id="LC30" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line"> 	<span class="pl-s">"github.com/mgutz/ansi"</span> </td>
+        </tr>
+
+        <tr class="border-0">
+          <td id="L31" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="31"></td>
+          <td id="LC31" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line"> 	<span class="pl-s">"github.com/spf13/cobra"</span> </td>
+        </tr>
+
+        <tr class="border-0">
+          <td id="L32" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="32"></td>
+          <td id="LC32" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line"> ) </td>
+        </tr>
+
+        <tr class="border-0">
+          <td id="L33" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="33"></td>
+          <td id="LC33" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line">  </td>
+        </tr>
+
+        <tr class="border-0">
+          <td id="L34" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="34"></td>
+          <td id="LC34" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line"> <span class="pl-k">var</span> <span class="pl-s1">updaterEnabled</span> <span class="pl-c1">=</span> <span class="pl-s">""</span> </td>
+        </tr>
+
+        <tr class="border-0">
+          <td id="L35" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="35"></td>
+          <td id="LC35" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line">  </td>
+        </tr>
+
+        <tr class="border-0">
+          <td id="L36" class="blob-num border-0 tmp-px-3 py-0 color-bg-default" data-line-number="36"></td>
+          <td id="LC36" class="blob-code border-0 tmp-px-3 py-0 color-bg-default blob-code-inner js-file-line"> <span class="pl-k">type</span> <span class="pl-smi">exitCode</span> <span class="pl-smi">int</span> </td>
+        </tr>
+    </tbody></table>
+  </div>
+</div>
+<p></p>
+<p dir="auto">end</p>`;
+
+    expect(convert(html)).toBe(
+      [
+        "See:",
+        "[cli/cmd/gh/main.go](https://github.com/cli/cli/blob/e2973453b5cd77df1b246a6147bbed6b47e4ce1c/cmd/gh/main.go#L30-L36)",
+        "Lines 30 to 36 in e297345",
+        '```\n\t"github.com/mgutz/ansi"\n\t"github.com/spf13/cobra"\n)\n\nvar updaterEnabled = ""\n\ntype exitCode int\n```',
+        "end",
+      ].join("\n\n"),
+    );
+  });
+
+  test("keeps every text of a quoted permalink, whatever holds it", () => {
+    const html = `<table class="js-file-line-container">loose<tr><td>a</td><td> b </td></tr></table>`;
+
+    expect(convert(html)).toBe("```\nloose\nab\n```");
+  });
+
+  test.each([
+    // 入力: <a href="https://example.com/blank">&nbsp;</a> など
+    [
+      "a no-break space",
+      `<a href="https://example.com/blank" rel="nofollow">\u00A0</a>`,
+    ],
+    [
+      "an ideographic space",
+      `<a href="https://example.com/wide" rel="nofollow">\u3000</a>`,
+    ],
+    [
+      "a raised space",
+      `<a href="https://example.com/sup" rel="nofollow"><sup>\u00A0</sup></a>`,
+    ],
+    [
+      "an image of no width",
+      `<a href="https://example.com/hidden" rel="nofollow"><img src="${CAMO}" width="0" data-canonical-src="https://example.com/w.png" style="max-width: 100%;"></a>`,
+    ],
+  ])("writes no address for a link around %s", (_name, html) => {
+    expect(convert(`<p>${html}</p>`)).toBe("");
+  });
+
+  test.each([
+    ["width and height of zero", `width="0" height="0"`],
+    ["a height of zero", `height="0"`],
+    ["a width of zero per cent", `width="0%"`],
+  ])("writes nothing for an image with %s", (_name, size) => {
+    const html = `<p><a target="_blank" href="${CAMO}"><img src="${CAMO}" ${size} data-canonical-src="https://example.com/z.png"></a></p>`;
+
+    expect(convert(html)).toBe("");
+  });
+
+  test.each([
+    ["a size", `width="1" height="20"`],
+    ["a size that is not a number", `width="wide"`],
+  ])("keeps an image with %s", (_name, size) => {
+    const html = `<p><img src="https://example.com/a.png" ${size}></p>`;
+
+    expect(convert(html)).toBe("(image: https://example.com/a.png)");
+  });
+
+  test("keeps a raised or lowered text apart from what it follows", () => {
+    // 入力: 10<sup>6</sup> H<sub>2</sub>O x<sup>n+1</sup>
+    const html = `<p dir="auto">10<sup>6</sup> H<sub>2</sub>O x<sup>n+1</sup></p>`;
+
+    expect(convert(html)).toBe("10^6 H_2O x^n+1");
+  });
+
+  test("keeps a raised text apart in a code block", () => {
+    const html = `<pre class="notranslate">10<sup>6</sup> x<sup> </sup>y<sup><a data-footnote-ref="">1</a></sup></pre>`;
+
+    expect(convert(html)).toBe("```\n10^6 x y1\n```");
+  });
+});
+
 describe("markdownOfRenderedHtml: size", () => {
   test("flattens blocks that are nested very deeply", () => {
     const depth = 50_000;
@@ -657,6 +851,16 @@ describe("markdownOfRenderedHtml: size", () => {
     const html = `${"<div>".repeat(40)}a<svg><title>t</title></svg>b${"</div>".repeat(40)}`;
 
     expect(convert(html)).toBe("ab");
+  });
+
+  test("converts links nested in one another in a short time", () => {
+    const depth = 22;
+    const html = `${'<a href="https://example.com/">'.repeat(depth)}x${"</a>".repeat(depth)}`;
+    const startedAt = performance.now();
+
+    convert(html);
+
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
   });
 
   test("converts a large body in a short time", () => {
