@@ -500,6 +500,20 @@ describe("a trusted Issue", () => {
     expect(items()).toHaveLength(1);
   });
 
+  test("adds an Issue that carries the bug label as a bug", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const github = fakeGithub({
+      "acme/blog|afk-agent": ok(
+        labeledIssues([issue("I_1", { labels: ["afk-agent", "bug"] })]),
+      ),
+    });
+
+    await round(github)();
+
+    expect(items().map((row) => row[3])).toEqual(["bug"]);
+  });
+
   test("copies the text that the person saw, without the hidden text", async () => {
     turnOn();
     addProduct("p1", [BLOG]);

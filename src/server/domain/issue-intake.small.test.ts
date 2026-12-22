@@ -9,6 +9,7 @@ import {
   isIssueDisposition,
   type IssueEdit,
   type IssueEvent,
+  issueKindOf,
   issueRoutes,
   issueTextFor,
   type IssueTrust,
@@ -1245,6 +1246,23 @@ describe("judgeIssue", () => {
     expect(
       judgeIssue(issue({ labels: ["AFK-Agent"] }), VIEWER, ONE_LABEL),
     ).toMatchObject({ accepted: true });
+  });
+});
+
+describe("issueKindOf", () => {
+  test.each([["bug"], ["Bug"], ["BUG"]])(
+    "makes an Issue labelled %s a bug",
+    (label) => {
+      expect(issueKindOf(issue({ labels: [LABEL, label] }))).toBe("bug");
+    },
+  );
+
+  test.each([
+    { name: "no other label", labels: [LABEL] },
+    { name: "an enhancement", labels: [LABEL, "enhancement"] },
+    { name: "a label that only contains the word", labels: ["not a bug"] },
+  ])("keeps the default kind for an Issue with $name", ({ labels }) => {
+    expect(issueKindOf(issue({ labels }))).toBe("feature");
   });
 });
 
