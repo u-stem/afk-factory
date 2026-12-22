@@ -716,23 +716,25 @@ const READ_ONLY_TOOLS = [
   "get_metrics_series",
   "get_repeated_failures",
 ];
-// 何も作らず、消さないが、ファクトリーのエージェントを起こし、利用の枠と金額を使う。
-const SPENDING_TOOLS = ["check_work_item"];
-const DESTRUCTIVE_TOOLS = ["delete_work_item", "cancel_work_item"];
-const IDEMPOTENT_WRITE_TOOLS = [
-  "update_work_item",
-  "move_work_item",
-  "restore_work_item",
-  "retry_work_item",
-  "hold_work_item",
-  "release_work_item",
-  "pause_work_item",
-  "resume_work_item",
-  "uncancel_work_item",
-  "read_github_now",
-  "stop_auto_run",
-];
-const WRITE_TOOLS = ["add_work_item", ...IDEMPOTENT_WRITE_TOOLS];
+// 注記は、ツールごとに書く。クライアントが、確認を出すかを決めるため。
+// `destructiveHint` と `openWorldHint` がどちらも偽の書き込みは、確認なしで呼ばれうる。
+const WRITE_TOOL_HINTS = {
+  add_work_item: { destructive: false, idempotent: false, openWorld: true },
+  check_work_item: { destructive: false, idempotent: false, openWorld: true },
+  update_work_item: { destructive: false, idempotent: true, openWorld: true },
+  move_work_item: { destructive: false, idempotent: true, openWorld: false },
+  delete_work_item: { destructive: true, idempotent: true, openWorld: false },
+  restore_work_item: { destructive: false, idempotent: true, openWorld: true },
+  retry_work_item: { destructive: true, idempotent: false, openWorld: true },
+  hold_work_item: { destructive: false, idempotent: true, openWorld: false },
+  release_work_item: { destructive: false, idempotent: true, openWorld: true },
+  pause_work_item: { destructive: false, idempotent: true, openWorld: false },
+  resume_work_item: { destructive: false, idempotent: true, openWorld: true },
+  cancel_work_item: { destructive: true, idempotent: true, openWorld: false },
+  uncancel_work_item: { destructive: false, idempotent: true, openWorld: true },
+  read_github_now: { destructive: false, idempotent: true, openWorld: true },
+  stop_auto_run: { destructive: false, idempotent: true, openWorld: false },
+};
 
 describe("the transport", () => {
   test("answers initialize with the name of the server", async () => {
@@ -1037,30 +1039,11 @@ describe("tools/list", () => {
     ]);
   });
 
-  test.each(SPENDING_TOOLS)(
-    "does not mark %s as read-only, because it starts the agent and spends quota",
-    async (name) => {
-      const tool = (await listTools()).find((entry) => entry.name === name);
-
-      expect(tool?.annotations).toEqual({
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: true,
-      });
-    },
-  );
-
-  test("lists every tool once as read-only, spending, write or destructive", async () => {
+  test("lists every tool once as read-only or as a write", async () => {
     const tools = await listTools();
 
     expect(tools.map((tool) => tool.name).sort()).toEqual(
-      [
-        ...READ_ONLY_TOOLS,
-        ...SPENDING_TOOLS,
-        ...WRITE_TOOLS,
-        ...DESTRUCTIVE_TOOLS,
-      ].sort(),
+      [...READ_ONLY_TOOLS, ...Object.keys(WRITE_TOOL_HINTS)].sort(),
     );
   });
 
@@ -1073,46 +1056,27 @@ describe("tools/list", () => {
     });
   });
 
-  test.each(IDEMPOTENT_WRITE_TOOLS)(
-    "marks %s as an idempotent write that is not destructive",
-    async (name) => {
+  test.each(Object.entries(WRITE_TOOL_HINTS))(
+    "tells the client what %s can do",
+    async (name, hints) => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
       expect(tool?.annotations).toEqual({
         readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
+        destructiveHint: hints.destructive,
+        idempotentHint: hints.idempotent,
+        openWorldHint: hints.openWorld,
       });
     },
   );
 
-  test("marks add_work_item as a write that makes a new item each time", async () => {
+  test("tells the caller that a retry throws away the kept work", async () => {
     const tool = (await listTools()).find(
-      (entry) => entry.name === "add_work_item",
+      (entry) => entry.name === "retry_work_item",
     );
 
-    expect(tool?.annotations).toEqual({
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    });
+    expect(tool?.description).toContain("cannot be brought back");
   });
-
-  test.each(DESTRUCTIVE_TOOLS)(
-    "marks %s as an idempotent destructive tool",
-    async (name) => {
-      const tool = (await listTools()).find((entry) => entry.name === name);
-
-      expect(tool?.annotations).toEqual({
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: true,
-        openWorldHint: false,
-      });
-    },
-  );
 
   test("gives every tool a human title", async () => {
     const tools = await listTools();
