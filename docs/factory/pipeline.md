@@ -5103,9 +5103,9 @@ PR の本文に書いた、コマンドと事実の主張を、ファクトリ�
   4. 設定が、上限と形を守り、シェルの記号を含まないか
      - 判定の SSOT は、`src/server/domain/config-rules.ts` の `configViolations` である
      - 次のコマンドの決まりは、`setup`、`checks`、`mutation` に同じく掛ける
-     - コマンドは、印字できる ASCII の1行で、200字までである
-     - コマンドは、シェルの記号を含まない
-       - 記号の一覧の SSOT は、`src/server/domain/command-rules.ts` の `hasShellSymbols` である
+       - コマンドは、印字できる ASCII の1行で、200字までである
+       - コマンドは、シェルの記号を含まない
+         - 記号の一覧の SSOT は、`src/server/domain/command-rules.ts` の `hasShellSymbols` である
      - `setup` は10件まで、`checks` は20件まで、`protectedPaths` は20件まで
      - 検証の名前は、英数字と `.`、`_`、`-` だけの40字までで、重ならない
      - パスは、制御文字を含まない200字まで
