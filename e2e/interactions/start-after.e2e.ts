@@ -407,7 +407,7 @@ test("the calendar and the time field keep to the days and times that can be pic
   await expect(currentDay(page)).toHaveAccessibleName(/^今日、/);
 
   // 日を選ぶまで、時刻の欄は、フォーカスを受けて理由を伝え、打っても変わらない。
-  const timeNote = "日を選ぶと、時刻を直せます。";
+  const timeNote = "先に日を選択";
   await tabTo(page, timeOf(page));
   await expect(timeOf(page)).toHaveAttribute("aria-disabled", "true");
   await expect(timeOf(page)).toHaveAccessibleDescription(timeNote);
