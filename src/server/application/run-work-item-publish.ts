@@ -85,6 +85,7 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import { closeCodeFence, safeSpan } from "@/server/domain/markdown-code";
+import { mutationTestLine } from "@/server/domain/mutation-test";
 import { limitBody } from "@/server/domain/pr-body";
 import {
   type ClaimCheck,
@@ -367,7 +368,12 @@ export async function publish(
  * @returns 承認を数える先頭。先頭を含む。
  */
 function approvedHeadsOf(context: RunContext, head: string): string[] {
-  const reviewed = context.deps.prePrReviews
+  return [head, ...headsBeforeFix(context, head)];
+}
+
+// 直しが、この先頭に替えた、直す前の先頭。コミットを残した直しだけを見る。
+function headsBeforeFix(context: RunContext, head: string): string[] {
+  return context.deps.prePrReviews
     .listFixesByRun(context.run.id)
     .flatMap((fix) =>
       fix.state === "finished" &&
@@ -376,7 +382,6 @@ function approvedHeadsOf(context: RunContext, head: string): string[] {
         ? [fix.headSha]
         : [],
     );
-  return [head, ...reviewed];
 }
 
 // PR を作る手順のうち、走査から、印と変更の要約と危険度を決めるまで。検証した先頭ごとに行う。
@@ -1334,6 +1339,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
+// ミューテーションテストの記録があれば、PR 前のレビューを終えられなかったことの行の次に、その結果の1行を足す(`mutationTestLines`)。
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
 // 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
@@ -1390,6 +1396,7 @@ export function factoryRecord(
     ...(risk === undefined ? [] : [riskLine(risk)]),
     ...gateLines,
     ...missingReviewLines,
+    ...mutationTestLines(context, verified.head),
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     ...(missingTemplate === undefined
       ? []
@@ -1762,6 +1769,33 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
     ? "PR を作ったとき、終えられませんでした"
     : "終えられませんでした";
   return [`PR 前のレビュー: ${failed}（${why}）`];
+}
+
+// 記録の行。ミューテーションテストの結果か、結果がない理由(`mutationTestLine`)。記録がなければ、書かない。
+// PR を作る実行は、自分の実行の、検証した先頭の記録を読む。指摘を直して先頭が替わっていれば、直す前の先頭の記録を読む。直した後には、流し直さないため。
+// 修正の実行は、コマンドを流さず、先頭も進んでいるので、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、行を消さないため。
+function mutationTestLines(context: RunContext, head: string): string[] {
+  const { deps, run, runKind } = context;
+  const revising = runKind.kind === "revision";
+  const runId = revising ? runKind.originRunId : run.id;
+  const tests = deps.mutationTests
+    .listByRun(runId)
+    .filter((test) => test.state === "finished");
+  const before = headsBeforeFix(context, head);
+  const test = revising
+    ? tests.at(-1)
+    : (tests.find((one) => one.headSha === head) ??
+      tests.find((one) => before.includes(one.headSha)));
+  if (test === undefined) return [];
+  const beforeFix = deps.prePrReviews
+    .listFixesByRun(runId)
+    .some(
+      (fix) =>
+        fix.state === "finished" &&
+        fix.outcome === "fixed" &&
+        fix.headSha === test.headSha,
+    );
+  return [mutationTestLine(test, { atCreation: revising, beforeFix })];
 }
 
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。

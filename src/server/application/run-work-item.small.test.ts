@@ -20,6 +20,7 @@ import type {
   LeakScanResult,
   LeakTextInput,
 } from "@/server/application/ports/leak-scanner";
+import type { MutationReportRead } from "@/server/application/ports/mutation-report";
 import type { ImplementationPrText } from "@/server/application/ports/pr-text";
 import type { ProductStageRead } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -495,6 +496,8 @@ type Options = {
   prePrReviews?: readonly PrePrReview[];
   /** はじめから持つ、ミューテーションテストの記録。省くと、ない。 */
   mutationTests?: readonly MutationTest[];
+  /** ミューテーションテストの報告を読んだ結果。省くと、変異のない報告。 */
+  mutationReport?: MutationReportRead;
   /** はじめから持つ、PR 前のレビューの指摘を直した記録。省くと、ない。 */
   prePrFixes?: readonly PrePrReviewFix[];
   /** PR 前のレビューの報告が持つ指摘の印。省くと、指摘なし。 */
@@ -737,7 +740,8 @@ function setUp(options: Options = {}) {
     prePrReviews,
     mutationReport: {
       clear: async () => {},
-      read: async () => ({ kind: "report", mutants: [] }),
+      read: async () =>
+        options.mutationReport ?? { kind: "report", mutants: [] },
     },
     mutationTests,
     claimChecks,
@@ -6018,6 +6022,133 @@ describe("createRunWorkItem", () => {
       expect(world.prePrReviews.rows()).toEqual([]);
     });
 
+    describe("the mutation test", () => {
+      const MUTATING = {
+        ...ON,
+        config: { ...CONFIG, mutation: { run: "bun mutate" } },
+      } satisfies Options;
+      const OUTPUT = "stack trace of the mutation command";
+      const EMPTY_LINE =
+        "ミューテーションテスト: 変えた行の変異0件、PR 前のレビューに渡した生き残り0件";
+      // 本文の、ミューテーションテストの行。
+      const lineOf = (body: string | undefined) =>
+        body
+          ?.split("\n")
+          .find((line) => line.startsWith("ミューテーションテスト"));
+
+      test.each([
+        [
+          "timed_out",
+          "コマンドが時間の上限までに終わらなかったため",
+          {
+            commandResults: {
+              "bun mutate": [{ ok: false, output: OUTPUT, timedOut: true }],
+            },
+          },
+        ],
+        [
+          "no_report",
+          "コマンドが報告を書かなかったため",
+          {
+            commandResults: { "bun mutate": [failedCheck(OUTPUT)] },
+            mutationReport: { kind: "missing" },
+          },
+        ],
+        [
+          "report_invalid",
+          "報告の形が合わなかったため",
+          {
+            commandResults: { "bun mutate": [failedCheck(OUTPUT)] },
+            mutationReport: { kind: "invalid" },
+          },
+        ],
+        [
+          "time_short",
+          "実行の時間の残りが足りなかったため",
+          { settings: { prePrReview: true, timeLimitMinutes: 17 } },
+        ],
+      ] as const)(
+        "reviews, creates the pull request, and leaves the reason in the records: %s",
+        async (reason, text, options) => {
+          const world = setUp({ ...MUTATING, ...options });
+
+          await world.start();
+
+          const body = world.created[0]?.body;
+          expect([
+            world.statuses,
+            world.prePrReviews.rows().map((review) => review.outcome),
+            world.commands.includes("bun mutate"),
+            world.mutationTests
+              .rows()
+              .map((row) => row.state === "finished" && row.reason),
+            lineOf(body),
+            body?.includes(OUTPUT),
+          ]).toEqual([
+            [["running", "in_review"]],
+            ["reviewed"],
+            reason !== "time_short",
+            [reason],
+            `ミューテーションテスト: 結果なし（${text}）`,
+            false,
+          ]);
+        },
+      );
+
+      test("writes that no review ran when the setting is off", async () => {
+        const world = setUp({ ...MUTATING, settings: { prePrReview: false } });
+
+        await world.start();
+
+        expect(lineOf(world.created[0]?.body)).toBe(
+          "ミューテーションテスト: 結果なし（PR 前のレビューを行わなかったため）",
+        );
+      });
+
+      test("changes only the line of the record, against a repository without the command", async () => {
+        const without = setUp(ON);
+        const mutating = setUp(MUTATING);
+        await without.start();
+        await mutating.start();
+
+        expect([
+          without.mutationTests.saved(),
+          without.requests.map((request) => request.prompt),
+          without.created[0]?.body,
+        ]).toEqual([
+          [],
+          mutating.requests.map((request) => request.prompt),
+          mutating.created[0]?.body.replace(`${EMPTY_LINE}\n\n`, ""),
+        ]);
+      });
+
+      test("writes the line in the record of a pull request that a previous flow opened", async () => {
+        const world = setUp({
+          ...MUTATING,
+          run: PUBLISHING,
+          openPullRequest: OPEN_PR,
+          mutationTests: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              createdAt: NOW,
+              state: "finished",
+              outcome: "reported",
+              reason: null,
+              mutantCount: 42,
+              handedCount: 7,
+            },
+          ],
+        });
+
+        await world.start();
+
+        expect(lineOf(world.rewritten[0]?.body)).toBe(
+          "ミューテーションテスト: 変えた行の変異42件、PR 前のレビューに渡した生き残り7件",
+        );
+      });
+    });
+
     describe("the fix of the findings", () => {
       const FIXED_COMMIT = {
         sha: "e".repeat(40),
@@ -6218,6 +6349,9 @@ describe("createRunWorkItem", () => {
         expect([
           world.commands,
           world.prePrReviews.fixRows().map((fix) => "fixedHeadSha" in fix),
+          world.created[0]?.body.includes(
+            "\n\nミューテーションテスト: 変えた行の変異0件、PR 前のレビューに渡した生き残り0件。PR 前のレビューの指摘を直す前の結果です\n\n",
+          ),
         ]).toEqual([
           // 直した後は、検証だけをもう一度流す。
           [
@@ -6229,6 +6363,7 @@ describe("createRunWorkItem", () => {
             "bun test",
           ],
           [true],
+          true,
         ]);
       });
 

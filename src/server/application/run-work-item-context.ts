@@ -177,7 +177,7 @@ export type RunWorkItemDeps = {
   readonly commands: CommandRunner;
   /** ミューテーションテストのコマンドが書く報告を、消して読む。 */
   readonly mutationReport: MutationReportFile;
-  /** ミューテーションテストを流した記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
+  /** ミューテーションテストを流したか、流さなかった記録を、書いて読む。途中で止まった実行の片づけと、PR の本文の記録にも使う。 */
   readonly mutationTests: MutationTestRepository;
   readonly agent: AgentRunner;
   /** コードを動かすレビューが、読む起動の前に、claude の版を読む。版によって、渡す道具の決め方が違うため。 */

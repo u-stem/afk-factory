@@ -36,6 +36,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   createFakeClaimChecks,
+  createFakeMutationTests,
   createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunRequirements,
@@ -65,6 +66,7 @@ import type {
   CommitLeakFinding,
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import type { MutationTest } from "@/server/domain/mutation-test";
 import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
@@ -449,6 +451,8 @@ type Options = {
     /** 記録の指摘の節の走査の結果。省くと、見つからない。 */
     readonly sectionScan?: "found" | "failed";
   };
+  /** PR を作った実行 `run-1` の、ミューテーションテストの記録。省くと、なし。 */
+  priorMutationTest?: MutationTest;
   /** 書き直した本文を走査した結果。省くと、見つからない。 */
   bodyScan?: LeakScanResult<PrTextLeakFinding>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
@@ -766,6 +770,11 @@ function setUp(options: Options = {}) {
             [options.priorFix.review],
             [options.priorFix.fix],
           ),
+    mutationTests: createFakeMutationTests(
+      options.priorMutationTest === undefined
+        ? []
+        : [options.priorMutationTest],
+    ),
     workLog: {
       read: async (runId: string): Promise<WorkLogSource> => {
         const found = options.workLogs?.[runId] ?? {
@@ -7661,6 +7670,37 @@ describe("the claims of the body, in the record of a revision run", () => {
       await world.start();
 
       expect(world.claimChecks.rows().has("run-2")).toBe(true);
+    });
+  });
+
+  describe("the line of the mutation test in the record", () => {
+    test("keeps the result of the run of the pull request, as of its creation", async () => {
+      const world = setUp({
+        priorMutationTest: {
+          runId: "run-1",
+          headSha: START,
+          createdAt: NOW,
+          state: "finished",
+          outcome: "reported",
+          reason: null,
+          mutantCount: 42,
+          handedCount: 7,
+        },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body.split("\n")).toContain(
+        "ミューテーションテスト: 変えた行の変異42件、PR 前のレビューに渡した生き残り7件。PR を作ったときの結果です",
+      );
+    });
+
+    test("writes no line when the run of the pull request has no record", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("ミューテーションテスト");
     });
   });
 

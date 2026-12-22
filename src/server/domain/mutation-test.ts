@@ -31,6 +31,7 @@ export function hasTimeForMutationTest(timeLeftMs: number): boolean {
 /**
  * ミューテーションテストの結果がない理由の値。
  *
+ * - `review_not_run`: レビューの対象でないか、レビューを見送ったので、流さなかった
  * - `time_short`: 実行の時間の残りが足りず、流さなかった
  * - `diff_unreadable`: 変えた行を求める差分を読めず、流さなかった
  * - `timed_out`: コマンドが時間の上限までに終わらなかった
@@ -40,6 +41,7 @@ export function hasTimeForMutationTest(timeLeftMs: number): boolean {
  * - `unreadable_record`: 保存した記録を読み戻せなかった(読み戻すときだけ付ける。書き込みでは使わない)
  */
 const MUTATION_TEST_REASONS = [
+  "review_not_run",
   "time_short",
   "diff_unreadable",
   "timed_out",
@@ -58,6 +60,18 @@ export function isMutationTestReason(
 ): value is MutationTestReason {
   return isOneOf(MUTATION_TEST_REASONS, value);
 }
+
+// 結果がない理由の文。PR の本文に書くので、決まった文だけにし、コマンドの出力とエラーの文は入れない。
+const REASON_TEXTS = {
+  review_not_run: "PR 前のレビューを行わなかったため",
+  time_short: "実行の時間の残りが足りなかったため",
+  diff_unreadable: "変更の差分を読めなかったため",
+  timed_out: "コマンドが時間の上限までに終わらなかったため",
+  no_report: "コマンドが報告を書かなかったため",
+  report_invalid: "報告の形が合わなかったため",
+  report_unreadable: "報告を読めないか、前の報告を消せなかったため",
+  unreadable_record: "記録を読み込めず、結果は分かりません",
+} as const satisfies Record<MutationTestReason, string>;
 
 /**
  * ミューテーションテストの記録。実行ごと、検証済みのコミットごとに1件である。
@@ -90,6 +104,43 @@ export type MutationTest = {
       readonly handedCount: null;
     }
 );
+
+/** 終えたミューテーションテストの記録。 */
+export type FinishedMutationTest = Extract<
+  MutationTest,
+  { readonly state: "finished" }
+>;
+
+// 結果の文の後ろに足す文。今の先頭の結果と、読み違えられないようにする。
+function asOf(when: {
+  readonly atCreation: boolean;
+  readonly beforeFix: boolean;
+}): string {
+  if (when.atCreation && when.beforeFix) {
+    return "。PR を作ったときの、PR 前のレビューの指摘を直す前の結果です";
+  }
+  if (when.atCreation) return "。PR を作ったときの結果です";
+  return when.beforeFix ? "。PR 前のレビューの指摘を直す前の結果です" : "";
+}
+
+/**
+ * PR の本文の記録に書く、ミューテーションテストの1行を作る。
+ *
+ * @param test 終えた記録。
+ * @param when.atCreation 修正の実行が、PR を作った実行の記録から書くか。
+ * @param when.beforeFix 記録の先頭を、PR 前のレビューの指摘の直しが、後のコミットに替えたか。
+ * @returns 変異の数か、結果がない理由を書いた1行。
+ */
+export function mutationTestLine(
+  test: FinishedMutationTest,
+  when: { readonly atCreation: boolean; readonly beforeFix: boolean },
+): string {
+  const result =
+    test.outcome === "reported"
+      ? `変えた行の変異${test.mutantCount}件、PR 前のレビューに渡した生き残り${test.handedCount}件`
+      : `結果なし（${REASON_TEXTS[test.reason]}）`;
+  return `ミューテーションテスト: ${result}${asOf(when)}`;
+}
 
 /** ファイルの中の位置。行も列も、1から数える。 */
 type Position = { readonly line: number; readonly column: number };
