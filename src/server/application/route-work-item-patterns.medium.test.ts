@@ -1583,6 +1583,23 @@ describe.each(["github_issue", "cli"] as const)(
       },
     );
 
+    test("judges the item again when its start time changed before it was canceled and retried", async () => {
+      const made = interrupted(
+        (current) => {
+          setStartAfter(current);
+          cancel(current);
+          retry(current);
+        },
+        [completed(OPEN), completed(LARGE)],
+      );
+
+      await made.round();
+      expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
+      await made.round();
+
+      expect(made.repository.findById("item-a")).toMatchObject(CHOSEN);
+    });
+
     test("does not judge the item again after a deletion through MCP", async () => {
       const made = interrupted(remove("mcp"), [completed(LARGE)]);
 
@@ -1593,6 +1610,32 @@ describe.each(["github_issue", "cli"] as const)(
       expect(made.calls.requests).toHaveLength(1);
       expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
     });
+
+    test.each([
+      [
+        "a deletion through MCP",
+        remove("mcp"),
+        ({ repository }: World) => {
+          repository.restore("item-a", T2);
+        },
+      ],
+      ["a cancellation retried through MCP", cancel, retryKeepingMark],
+    ])(
+      "does not judge the item again when the usage limit came after %s",
+      async (_name, operate, bringBack) => {
+        const made = interrupted(operate, [
+          USAGE_LIMITED_AFTER_LAUNCH,
+          completed(LARGE),
+        ]);
+
+        await made.round();
+        bringBack(made);
+        await made.round();
+
+        expect(made.calls.requests).toHaveLength(1);
+        expect(judgementOf(made.repository, "item-a").chosenBy).toBeNull();
+      },
+    );
   },
 );
 
