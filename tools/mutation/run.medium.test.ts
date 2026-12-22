@@ -78,9 +78,11 @@ function fakeStryker(script: string, received: StrykerInput[] = []) {
 
 // 利用者の git の設定と属性を、`home` の下から読ませて動かす。
 async function withHome(home: string, action: () => Promise<void>) {
-  const { HOME, XDG_CONFIG_HOME } = process.env;
+  const { HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL } = process.env;
   process.env.HOME = home;
   delete process.env.XDG_CONFIG_HOME;
+  // あると、`home` の `.gitconfig` が読まれない。
+  delete process.env.GIT_CONFIG_GLOBAL;
   try {
     await action();
   } finally {
@@ -88,6 +90,9 @@ async function withHome(home: string, action: () => Promise<void>) {
     else process.env.HOME = HOME;
     if (XDG_CONFIG_HOME !== undefined) {
       process.env.XDG_CONFIG_HOME = XDG_CONFIG_HOME;
+    }
+    if (GIT_CONFIG_GLOBAL !== undefined) {
+      process.env.GIT_CONFIG_GLOBAL = GIT_CONFIG_GLOBAL;
     }
   }
 }
@@ -142,6 +147,22 @@ describe("runMutation", () => {
     const received: StrykerInput[] = [];
     await withHome(home, () => run(repo, fakeStryker("exit 0", received)));
     expect([...(received[0]?.targets.lines.keys() ?? [])]).toEqual([SOURCE]);
+  });
+
+  test("ignores the user's git config in the diff", async () => {
+    // 既定の比べ方では1行目だけが、patience では2行目と3行目が、足した行になる。
+    const repo = await prepare(
+      { [SOURCE]: "2;\n1;\n1;\n3;\n" },
+      { [SOURCE]: "1;\n1;\n2;\n3;\n", [NEIGHBOR]: "" },
+    );
+    const home = dirname(repo.reportPath);
+    await Bun.write(
+      join(home, ".gitconfig"),
+      "[diff]\n\talgorithm = patience\n",
+    );
+    const received: StrykerInput[] = [];
+    await withHome(home, () => run(repo, fakeStryker("exit 0", received)));
+    expect([...(received[0]?.targets.lines.get(SOURCE) ?? [])]).toEqual([1]);
   });
 
   test("fails without a report when the targets have no tests", async () => {
