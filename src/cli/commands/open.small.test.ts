@@ -71,6 +71,41 @@ describe("afkctl open", () => {
     expect(opened).toEqual(["http://127.0.0.1:23501/#sign-in=once"]);
   });
 
+  // 既定でないブラウザでサインインするための形。開くはずの URL を、そのまま出す。
+  test("prints the URL with a code instead of opening it", async () => {
+    const { opened, overrides } = opener();
+
+    const result = await cli(["open", "--print"], CODE, overrides);
+
+    expect([result.code, result.stdout, opened]).toEqual([
+      0,
+      "http://127.0.0.1:23500/#sign-in=once\n",
+      [],
+    ]);
+  });
+
+  test("prints the URL of the item", async () => {
+    const result = await cli(["open", "16", "--print"], ROUTES);
+
+    expect(result.stdout).toBe(
+      `http://127.0.0.1:23500/items/${ITEM.id}#sign-in=once\n`,
+    );
+  });
+
+  test("prints the URL without a code when it cannot make one", async () => {
+    const refused = {
+      "POST /api/sign-in/codes": json({ error: "Unauthorized" }, 401),
+    };
+
+    const result = await cli(["open", "--print"], refused);
+
+    expect([result.code, result.stdout, result.stderr.split("\n")[0]]).toEqual([
+      0,
+      "http://127.0.0.1:23500\n",
+      "サインインの番号を作れなかったので、番号のない URL を出します。afk-factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+    ]);
+  });
+
   test("opens the screen without a code when it cannot make one", async () => {
     const { opened, overrides } = opener();
 
