@@ -143,6 +143,14 @@ test("a start time is set, changed and removed with the keyboard", async ({
     await expect(input).toHaveValue("");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    // 閉じている間に画面が読み直されても、下書きは「消した」に書き換わらない。
+    const reloaded = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/products",
+    );
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await (await reloaded).finished();
 
     await edit.press("Enter");
     await expect(input).toHaveValue(saved);

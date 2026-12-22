@@ -179,7 +179,9 @@ export function useEditWorkItemForm(
   const writeFailed = useRef(false);
   useEffect(() => {
     // 破棄と保存の成功の後は、下書きを消してある。残っている古い入力を書き戻さない。
-    if (discarding.current) return;
+    // 閉じている間も書かない。日時の入力が画面になく、途中まで打った日時を、消したことと見分けられないため。
+    // 閉じている間に選んだプロダクトが消えたときは、開くときに下書きから外す。
+    if (!open || discarding.current) return;
     // 画面に出している入力を書く。選んだプロダクトが消えていたら、消えた ID を下書きに残さない。
     // 途中まで打った開始日時は、値が空になる。そのまま書くと、開き直した後の保存で、開始日時を消してしまうので、保存した値で書く。
     const draft = isStartAfterIncomplete()
