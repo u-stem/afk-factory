@@ -396,7 +396,7 @@ const reportedVersion =
 // bun --hot は main.ts を評価し直すが、globalThis は残る。
 // 前の評価で開いた接続をここに置く。
 // 新しい接続でルートを切り替えてから閉じる。閉じてから切り替えると、その間のリクエストが閉じた接続に届く。
-// import.meta.hot は bun --hot のサーバー側では undefined なので使えない（Bun 1.4.5 で確認）。
+// import.meta.hot は bun --hot のサーバー側では undefined なので使えない（Bun 1.5.0 で確認）。
 const DATABASE_SLOT = Symbol.for("afk-factory.database");
 
 // 前の評価で始めた掃除の予定を止める関数を、ここに置く。
@@ -2414,11 +2414,9 @@ const agentTelemetry = createAgentTelemetry(
 );
 
 // ポートは、1つの DB を1つのサーバーだけが使うことの、守りにしない。守りは DB の鍵である(`takeDatabaseLockOrExit`)。
-// Bun 1.4.5 の macOS で確かめた。`development: false` を明示すると、`reusePort` を書かなくても、
-// 同じポートで2つのプロセスが `Bun.serve` に成功する(どちらも待ち受けとして見える)。
-// `routes` も HTML の import も原因ではない。`fetch` だけの `Bun.serve` でも、`development: false` なら成る。
-// `development` を省くか、`development: true` か、`reusePort: false` を明示すると、後の方は EADDRINUSE で失敗する。
-// 本番モードは `development: false` なので、明示した `reusePort: false` で、ポートが使用中なら止まるようにしている。
+// `reusePort: false` を明示して、ポートが使用中なら、後の方が EADDRINUSE で止まるようにしている。
+// Bun 1.5.0 は、`reusePort` を書かなければ共有しない(macOS で確かめた)。
+// 既定には頼らない。Bun 1.4 では、`development: false` だけで、2つのプロセスが同じポートで待ち受けられた。
 function serveOrExit() {
   try {
     return serve({
@@ -2428,7 +2426,7 @@ function serveOrExit() {
       // 既定の 3000 に落とさない。使用中なら、黙って別のポートに逃げずに止める。
       port,
 
-      // ポートの共有を許さない。`development: false` のとき、Bun は共有を許してしまう。
+      // ポートの共有を許さない。理由は、この関数の前のコメントにある。
       reusePort: false,
 
       maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
