@@ -6,6 +6,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type { FinishedGroup } from "@/server/domain/finished-group";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type { RoutedPattern } from "@/server/domain/pattern-routing";
@@ -151,10 +152,10 @@ export interface WorkItemRepository {
    * 終わった時刻は、完了か中止になった時刻(`finish` が書いた値)である。
    * 終わった時刻が同じなら、番号の大きい順にする。
    * `productId` を渡すと、効いているプロダクトがそのプロダクトの項目だけにする。
-   * `excludeReviewsAndAudits` が真なら、レビュー(種別が `review`)と監査(追加元が `audit`)の項目を除く。
+   * `group` を渡すと、その組(`FINISHED_GROUPS`)の項目だけにする。
    * `search` を渡すと、その文のすべての語(`searchTermsOf`)に当たる項目だけにする。語は、題の部分(半角の英字は大文字と小文字を区別しない)か、番号の前方に当てる。
    * 探すときは、番号がちょうど合う項目を、ほかより先にする。`limit` で切れないようにするため。
-   * `limit` は、除いて絞った後の件数に当てる。
+   * `limit` は、絞った後の件数に当てる。
    * `after` を渡すと、終わった新しい順で、その位置より後ろの項目だけにする。新しく終わった項目があっても、位置はずれない。
    * `search` とは一緒に使わない。番号の合う項目を先にする並びでは、位置が決まらないため。
    */
@@ -162,7 +163,7 @@ export interface WorkItemRepository {
     readonly limit: number;
     readonly productId: string | undefined;
     readonly after?: FinishedPosition;
-    readonly excludeReviewsAndAudits?: boolean;
+    readonly group?: FinishedGroup;
     readonly search?: string;
   }): WorkItemSummary[];
 
