@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CHANGE_REQUEST_ENTRY_KINDS,
+  isAutoConflictOnly,
+  isFindingOnly,
+} from "@/server/domain/change-request";
+import {
   FINDINGS_NOT_ADDED_TEXT,
   incompleteReportText,
   MERGED_QUEUED_TEXT,
@@ -13,6 +18,7 @@ import {
 
 const SCREEN = { kind: "screen", finding: null };
 const FINDING = { kind: "review_finding", finding: { title: "名前" } };
+const AUTO_CONFLICT = { kind: "auto_conflict", finding: null };
 
 function item(overrides: Partial<NextStepItem> = {}): NextStepItem {
   return {
@@ -86,6 +92,53 @@ describe("nextStepText", () => {
             [run()],
           ),
         ).toBe(`修正を始めます。${FINDINGS_NOT_ADDED_TEXT}`);
+      },
+    );
+
+    test("does not say that the findings are not added to a request of only the resolution that the factory queued, because they replace it", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([AUTO_CONFLICT], false),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
+    });
+
+    test("says that the findings are not added when a GitHub comment is queued with the resolution of the factory", () => {
+      expect(
+        nextStepText(
+          item({
+            changeRequest: queued([
+              AUTO_CONFLICT,
+              { kind: "review_comment", finding: null },
+            ]),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        ),
+      ).toBe(
+        `修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`,
+      );
+    });
+
+    test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+      "agrees with the server on whether a request of only %s keeps the findings waiting",
+      (kind) => {
+        const entry = kind === FINDING.kind ? FINDING : { kind, finding: null };
+        const text = nextStepText(
+          item({
+            changeRequest: queued([entry]),
+            review: { number: 30, status: "reported", findingCount: 2 },
+          }),
+          [run()],
+        );
+
+        expect(text?.includes(FINDINGS_NOT_ADDED_TEXT) ?? false).toBe(
+          !isFindingOnly([{ kind }]) && !isAutoConflictOnly([{ kind }]),
+        );
       },
     );
 

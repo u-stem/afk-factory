@@ -220,6 +220,8 @@ function setUp(
     findingFix?: boolean;
     /** 指摘だけの依頼の、ラベルの確かめの結果。省くと、まだ確かめていない。 */
     findingLabel?: "present" | "gone";
+    /** 衝突の自動の解消が、レビューの指摘の扱いが決まるのを待つか。省くと、待たない。 */
+    reviewHeld?: boolean;
     /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
     reviewSettings?: { readonly review?: boolean; readonly posting?: boolean };
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
@@ -409,6 +411,7 @@ function setUp(
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
     findingHolds: { labelOf: () => intake.findingLabel },
+    reviewHold: () => intake.reviewHeld ?? false,
     findingFixes: {
       waitOf: () => intake.findingFixWait ?? null,
       reviewResultWaitOf: intake.reviewResultWaitOf ?? (() => null),
@@ -1224,6 +1227,45 @@ describe("createGetWorkItem", () => {
       expect(
         willStart(AUTOMATIC, { reason: "no_push", repository: "acme/web" }),
       ).toBe(false);
+    });
+
+    describe("while the findings of the review are undecided", () => {
+      const COMMENT: ChangeRequest["entries"][number] = {
+        id: "entry-c",
+        kind: "issue_comment",
+        github: null,
+        body: "Rename it.",
+        reply: null,
+      };
+      const willStartOf = (request: ChangeRequest, reviewHeld: boolean) =>
+        setUp(
+          { ...ITEM, status: "in_review" },
+          undefined,
+          "succeeded",
+          request,
+          [],
+          { prNumber: 12, reviewHeld },
+        )("id-1")?.changeRequest?.willStart;
+
+      test("tells that a request of only the resolution of the factory does not start, and starts once they are decided", () => {
+        expect([
+          willStartOf(AUTOMATIC, true),
+          willStartOf(AUTOMATIC, false),
+        ]).toEqual([false, true]);
+      });
+
+      test("tells that a request that a GitHub comment is queued with starts", () => {
+        expect(
+          willStartOf(
+            { ...AUTOMATIC, entries: [...AUTOMATIC.entries, COMMENT] },
+            true,
+          ),
+        ).toBe(true);
+      });
+
+      test("tells that a request of a human starts", () => {
+        expect(willStartOf(QUEUED_REQUEST, true)).toBe(true);
+      });
     });
 
     test("tells that a request of a human starts whatever holds the automatic work", () => {

@@ -1345,7 +1345,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。
   onSettled: startSoon,
 });
-// 衝突の自動の解消を、PR のレビューの指摘の扱いが決まるまで待たせる。並べるときと、始めるときの確かめが、同じものを使う。
+// 衝突の自動の解消を、PR のレビューの指摘の扱いが決まるまで待たせる。並べるときと、始めるときの確かめと、詳細の「始まるか」が、同じものを使う。
 const reviewResolutionHold = createReviewResolutionHold({
   settings: settingsRepository,
   workItems: repository,
@@ -1895,6 +1895,7 @@ const apiUseCases: ApiUseCases = {
     conflicts: pullRequestConflicts,
     automatedIdle,
     findingHolds: findingFixHolds,
+    reviewHold: reviewResolutionHold,
     reviewLinks,
     settings: settingsRepository,
     findingFixes: findingFixProgress,

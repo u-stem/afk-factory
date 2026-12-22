@@ -430,7 +430,7 @@ export function createGetFactory(deps: {
   }
 
   // 衝突の解消の依頼が、この PR に並んでいて、始まるか。始まる依頼は、解消を待てばよいので、人の出番にしない。
-  // 始まるかは、詳細の衝突の知らせと同じ関数(`queuedRequestWillStart`)で決める。
+  // 始まるかは、詳細の衝突の知らせと同じ関数(`queuedRequestWillStart`)で決める。詳細は、レビューの指摘の扱いを待つ間も始まらないと言うが、ここでは始まるものとして数える。扱いが決まれば、ひとりでに始まるか、指摘に差し替わるため。
   // 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、人が頼んでいない依頼は、いつ始まるか分からない。
   function resolutionWillStart(
     workItemId: string,

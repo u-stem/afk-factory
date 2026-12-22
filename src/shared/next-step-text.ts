@@ -51,7 +51,7 @@ export type NextStepRun = {
 export const NO_REREVIEW_AFTER_FIX_TEXT =
   "レビューの指摘を含まない修正なので、終わった後の再レビューは走りません。再レビューにかけるなら、PR のラベルを付け直してください";
 
-/** 指摘でない中身を含む依頼が並んでいる間、待っているレビューの指摘が足されないことの文。 */
+/** 指摘でない中身を含む依頼(ファクトリーが並べた衝突の解消だけの依頼を除く)が並んでいる間、待っているレビューの指摘が足されないことの文。 */
 export const FINDINGS_NOT_ADDED_TEXT =
   "このレビューの指摘が渡されるのを待っていても、この依頼には足しません。待っている指摘は、PR の先頭が動くか3日を過ぎると、渡されずに終わります";
 
@@ -67,6 +67,15 @@ export function relabelCountText(origin: number): string {
 /** 最後まで終えていないレビューの指摘を、渡さないことの文。元の項目の番号を入れる。 */
 export function incompleteReportText(origin: number): string {
   return `レビューを最後まで終えていないので、指摘は渡していません。修正するなら、#${origin} に修正依頼を出してください`;
+}
+
+// 並んでいる依頼が、渡されるレビューの指摘を足さずに待たせるか。指摘だけの依頼には足し、ファクトリーが並べた衝突の解消だけの依頼は、中身を指摘に差し替えるので、どちらも待たせない。
+// サーバーの決まり(`ReviewHandoffStore.handOff`)と同じ答えである。`shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+function keepsFindingsWaiting(entries: readonly NextStepEntry[]): boolean {
+  return (
+    entries.some((entry) => entry.finding == null) &&
+    entries.some((entry) => entry.kind !== "auto_conflict")
+  );
 }
 
 // PR を作った項目の文。マージの後、修正の実行の間、依頼が並んでいる間の順に見る。
@@ -92,14 +101,14 @@ function originItemText(
     (item.status === "running" && run?.result === "running") ||
     (item.status === "paused" && run?.result === "paused");
   // 確認待ちのレビューに指摘があれば、渡すのを待っていることがある。
-  // サーバーは、指摘でない中身を1件でも含む依頼には、指摘を足さずに待つ(`hasOtherThanFindings`)。指摘と人の中身が混ざった依頼も、これに当たる。
+  // サーバーは、指摘でない中身を1件でも含む依頼には、指摘を足さずに待つ。指摘と人の中身が混ざった依頼も、これに当たる。ファクトリーが並べた衝突の解消だけの依頼は、当たらない(`keepsFindingsWaiting`)。
   // 修正が動いている間も、並んでいる依頼は別にあるので、同じく言う。
   // 詳細は、渡すかの判断がまだかを持たないので、文は「待っていても」と条件で言う。
   const findingsWait =
     request !== null &&
     item.review.status === "reported" &&
     (item.review.findingCount ?? 0) > 0 &&
-    request.entries.some((entry) => entry.finding == null);
+    keepsFindingsWaiting(request.entries);
   if (
     fixing &&
     run !== undefined &&
@@ -150,7 +159,7 @@ function reviewItemText(
  *
  * 次の決まりに当たるときに、文を返す。
  * - PR を作った項目に、人の依頼だけ(レビューの指摘を含まない)の修正が並ぶか、動いているか、一時停止している。終わった後の再レビューは走らない
- * - 指摘でない中身を1件でも含む依頼が並んでいる間は、レビューの指摘を足さない。待つ指摘は、PR の先頭が動くと渡されずに終わる
+ * - 指摘でない中身を1件でも含む依頼が並んでいる間は、レビューの指摘を足さない。待つ指摘は、PR の先頭が動くと渡されずに終わる。ファクトリーが並べた衝突の解消だけの依頼は、指摘に差し替わるので、除く
  * - PR をマージした項目に、修正依頼が並んだまま残っている。始めない
  * - レビューの項目のラベルが付け直された。新しい1回目のレビューとして数え直すので、Q だけの指摘でも修正に渡す対象になる
  * - レビューの項目の報告が、最後まで終えていない。指摘は渡さないので、直すなら人が修正依頼を出す

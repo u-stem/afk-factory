@@ -234,6 +234,7 @@ beforeEach(async () => {
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
+      reviewHold: () => false,
       reviewLinks,
       settings: settingsRepository,
       clock: systemClock,

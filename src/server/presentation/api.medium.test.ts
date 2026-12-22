@@ -457,6 +457,7 @@ beforeEach(() => {
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
+      reviewHold: () => false,
       reviewLinks,
       settings: createSqliteFactorySettingsRepository(db, {
         clock: systemClock,
