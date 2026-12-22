@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -336,6 +336,35 @@ describe("runCommandResult", () => {
     });
 
     expect(result).toEqual({ exitCode: 0, stdout: "hi\n", stderr: "" });
+  });
+
+  test("stops the command when reading its output throws", async () => {
+    let pid = 0;
+    const registry = createProcessRegistry({
+      // 起動した子の pid を知るための置き場。後片付けのため、ファイルにも書く。
+      ledger: {
+        record: (child) => {
+          pid = child;
+          writeFileSync(join(folder, "leftover"), `${child}\n`);
+          return () => undefined;
+        },
+      },
+    });
+    const reading = spyOn(Response.prototype, "text").mockImplementation(() =>
+      Promise.reject(new Error("the pipe broke")),
+    );
+    try {
+      await runCommandResult(["/bin/sh", "-c", "exec sleep 30"], {
+        cwd: folder,
+        env: {},
+        timeoutMs: TIMEOUT_MS,
+        registry,
+      }).catch(() => undefined);
+    } finally {
+      reading.mockRestore();
+    }
+
+    expect(await disappearsWithin(pid, 3000)).toBe(true);
   });
 });
 
