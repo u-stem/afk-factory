@@ -143,4 +143,12 @@ describe("errorNameLogger", () => {
 
     expect(written).toEqual([["Error in the step:", "TypeError"]]);
   });
+
+  test("writes the cause and the code of a storage error", () => {
+    errorNameLogger("Error in the step:")(queryError());
+
+    expect(written).toEqual([
+      ["Error in the step:", "Error, caused by SQLiteError SQLITE_FULL"],
+    ]);
+  });
 });

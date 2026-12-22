@@ -71,7 +71,7 @@ export function errorLogger(message: string): (error: unknown) => void {
 }
 
 /**
- * `onError` に渡す関数を作る。例外の文は、どの例外でも書かず、名前だけを残す。
+ * `onError` に渡す関数を作る。例外の文は、どの例外でも書かず、呼び方(`errorLabel`)だけを残す。
  *
  * 保存先の外の例外でも、文に行の値や検証の名前が入りうる場所で使う。
  *
@@ -80,6 +80,6 @@ export function errorLogger(message: string): (error: unknown) => void {
  */
 export function errorNameLogger(message: string): (error: unknown) => void {
   return (error) => {
-    logError(message, error instanceof Error ? error.name : "unknown");
+    logError(message, errorLabel(error));
   };
 }
