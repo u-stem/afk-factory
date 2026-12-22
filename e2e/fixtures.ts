@@ -13,15 +13,8 @@
 import { expect, test as base } from "@playwright/test";
 import { signedInState } from "@tools/e2e-support/access-key";
 
+import { type AllowedError, watchBrowserErrors } from "./browser-errors";
 import { readServer } from "./server-handoff";
-
-/** 見逃す `console.error` の条件。両方に合うものだけを見逃す。 */
-export type AllowedError = {
-  /** `console.error` の文。 */
-  readonly text: RegExp;
-  /** 失敗した要求の URL。 */
-  readonly url: RegExp;
-};
 
 /** プロジェクトの設定(`use`)で決める値。 */
 export type TestOptions = {
@@ -56,28 +49,7 @@ export const test = base.extend<TestOptions & TestFixtures>({
           "allowedErrors must be an object of the form { patterns: [{ text, url }] }",
         );
       }
-      const found: string[] = [];
-      page.on("console", (message) => {
-        const { url } = message.location();
-        if (
-          message.type() === "error" &&
-          !allowedErrors.patterns.some(
-            (allowed) =>
-              allowed.text.test(message.text()) && allowed.url.test(url),
-          )
-        ) {
-          found.push(`console.error: ${message.text()}`);
-        }
-      });
-      page.on("pageerror", (error) => {
-        found.push(`pageerror: ${error.message}`);
-      });
-      // 中断した要求(`requestfailed`)は、応答がないので数えない。
-      page.on("response", (response) => {
-        if (response.status() >= 500) {
-          found.push(`${response.status()} ${response.url()}`);
-        }
-      });
+      const found = watchBrowserErrors(page, allowedErrors.patterns);
       await use();
       expect(found, "errors on the page").toEqual([]);
     },
