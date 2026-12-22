@@ -19,6 +19,7 @@ import {
 } from "@/server/domain/extension";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import {
+  AGENT_CACHE_ENV,
   agentEnv,
   agentShellEnv,
   agentTelemetryEnv,
@@ -156,11 +157,12 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
 // サーバーより低い優先度で起動する(`lowPriorityArgv`)。
 // `nice` を通すと、claude が見つからなくても起動は成り立つので、先に子の PATH で探し、なければ起動しない。
 function spawnClaude(options: RunnerOptions, request: AgentRequest) {
-  // シェルを切り離す変数は、claude の起動にだけ足す。道具を渡さない起動にも足す。使われないだけで、害はないため。
+  // シェルを切り離す変数と、キャッシュの保存の長さを決める変数は、claude の起動にだけ足す。道具を渡さない起動にも足す。使われないだけで、害はないため。
   // 記録を送らせる変数も、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
   const env = {
     ...agentEnv({ ...options, disableGitHooks: true }),
     ...agentShellEnv(request.extensionDir),
+    ...AGENT_CACHE_ENV,
     ...(request.telemetry === null ? {} : agentTelemetryEnv(request.telemetry)),
   };
   const command = Bun.which(options.command, {

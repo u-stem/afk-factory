@@ -112,6 +112,18 @@ export function agentTelemetryEnv(
   };
 }
 
+/**
+ * エージェント(claude)に、キャッシュを5分だけ保存させる環境変数。
+ *
+ * claude は、契約のログインで動くと、1時間の保存を選ぶ。書き込みの料金は、5分なら入力の1.25倍、1時間なら2倍である。
+ * 1つのセッションの呼び出しは、ほとんどが数秒おきに続き、読むたびに保存が延びるので、5分で足りる。
+ * 5分を超えて間が空くと、続きの最初の呼び出しで、会話を書き直す。
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ */
+export const AGENT_CACHE_ENV: Readonly<Record<string, string>> = {
+  FORCE_PROMPT_CACHING_5M: "1",
+};
+
 // エージェントのシェル。どの Mac にもあるものを使い、利用者が入れた版に頼らない。
 // macOS の `/bin/bash` は 3.2 で、claude が古すぎるとみなし、込み入ったコマンドの実行を断るので、使わない。
 const AGENT_SHELL = "/bin/zsh";
