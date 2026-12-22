@@ -549,6 +549,10 @@ describe("readEvidence", () => {
           mode: "read_only",
           trigger: "label",
           createdAt: CREATED_AT,
+          // 作業のフォルダの中だけを読んだと言える、読んだ場所の確かめ。
+          readsStarted: 1,
+          readsAudited: 1,
+          readsMatched: 1,
         })
         .run();
       db.insert(reviewHandoffs)
@@ -712,6 +716,36 @@ describe("readEvidence", () => {
       writeReport("review-b", [reviewFinding()]);
 
       expect(findingsOf()?.map((entry) => entry.round)).toEqual([1]);
+    });
+
+    // 作業のフォルダの外を読んだことを、レビューの記録に書く。
+    function readOutside(reviewRunId: string) {
+      db.update(pullRequestReviews)
+        .set({ readsOutside: 1 })
+        .where(eq(pullRequestReviews.runId, reviewRunId))
+        .run();
+    }
+
+    test("does not read the findings of a read-only review that read outside the work folder", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "untrusted_chain", findingCount: 1 });
+      writeReport("review-a", [reviewFinding({ title: "held" })]);
+      readOutside("review-a");
+      addReview("review-b", { outcome: "untrusted_chain", findingCount: 1 });
+      writeReport("review-b", [reviewFinding({ title: "posted" })]);
+
+      expect(findingsOf()?.map((entry) => [entry.round, entry.title])).toEqual([
+        [2, "posted"],
+      ]);
+    });
+
+    test("counts the reports that were withheld because of the reads", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "untrusted_chain", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+      readOutside("review-a");
+
+      expect(evidenceOf()).toMatchObject({ withheldReviewReportCount: 1 });
     });
 
     test("keeps the position of a finding in its report", () => {

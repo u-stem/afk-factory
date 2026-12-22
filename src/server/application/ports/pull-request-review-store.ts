@@ -87,7 +87,7 @@ export type PreviousReview = {
  *
  * `trigger` は、実行のきっかけ。記録がある実行は記録の値、まだない実行は、受け取り待ちの再レビュー(なければ `label`)である。
  * `replies` は、`reply` の実行のきっかけになった返信を、書いた古い順に並べたもの。ほかのきっかけは空。
- * `previous` は、同じ PR の、前のレビューのうち、報告を読み戻せる新しいもの。なければ null。`fix` の実行は、前のレビューの指摘への、修正の実行の答えも持つ(`PreviousReview.answers`)。
+ * `previous` は、同じ PR の、前のレビューのうち、報告を読み戻せて、後の実行に渡してよい新しいもの(`findRereview`)。なければ null。`fix` の実行は、前のレビューの指摘への、修正の実行の答えも持つ(`PreviousReview.answers`)。
  * `fix` は、`fix` の実行だけが持つ。前のレビューの指摘を運んで push した修正の実行から読んだ、コードを動かしてよいかを決める材料(`fixConsentedHead`)。引けなければ null。省いたときも、同意を延ばさない。
  */
 export type RereviewContext = {
@@ -195,6 +195,7 @@ export interface PullRequestReviewStore {
    * 記録がまだない実行は、PR の、受け取り待ちの再レビュー(`github_pull_requests.rereview_trigger`)と、まだ結んでいない返信を返す。
    * 受け取り待ちがなければ、きっかけは `label` で、返信はない。
    * 前のレビューは、この実行の記録より前の記録(記録がなければ、すべて)のうち、報告を読み戻せる最も新しいものである。
+   * 読むだけのレビューで、作業のフォルダの中だけを読んだと言えないもの(`unconfinedReads`)は、選ばない。その報告の文は、後の実行に渡さない。
    *
    * @param runId 実行の ID。
    * @param pullRequestId PR の ID(GraphQL のノードの ID)。

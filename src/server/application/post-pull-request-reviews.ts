@@ -40,8 +40,8 @@ import type { LocalNames } from "@/server/domain/local-names";
 import { POST_WINDOW_MS, STALE_POSTING_MS } from "@/server/domain/post-attempt";
 import {
   hasNoFindingsAndNoUnverified,
-  readsVerdict,
   reviewCompletion,
+  unconfinedReads,
 } from "@/server/domain/pull-request-review";
 import {
   composeFindingComment,
@@ -611,12 +611,10 @@ export function createPostPullRequestReviews(deps: {
     }
     // 読むだけのレビューが、作業のフォルダの外を読んだか、確かめられなければ、下書きでも書かない。
     // 1回も読んでいない実行も、確かめの欠落を疑って、書かない。
-    if (review.mode === "read_only") {
-      const verdict = readsVerdict(review.reads);
-      if (verdict !== "confined") {
-        settle(review, postId, "held", READS_HELD_REASONS[verdict]);
-        return "go";
-      }
+    const unconfined = unconfinedReads(review.mode, review.reads);
+    if (unconfined !== null) {
+      settle(review, postId, "held", READS_HELD_REASONS[unconfined]);
+      return "go";
     }
     const item = deps.workItems.findById(review.workItemId);
     const productId = item?.effectiveProductId ?? null;
