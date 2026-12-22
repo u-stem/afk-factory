@@ -9,6 +9,6 @@
     "tools/build/*.ts",
     "tools/coverage/*.ts"
   ],
-  "project": ["src/**/*.{ts,tsx,css}"],
+  "project": ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts"],
   "ignoreDependencies": ["bun-plugin-tailwind", "@swc/core"]
 }

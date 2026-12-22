@@ -12,6 +12,7 @@
  * - `checkOverflow` のプロジェクトでは、ページ自体が横にはみ出さない
  */
 
+import { findViolations } from "./accessibility";
 import { expect, test } from "./fixtures";
 import { readServer } from "./server-handoff";
 
@@ -41,6 +42,8 @@ for (const { template, path } of readServer().paths) {
     if (colorScheme === "dark") {
       await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
     }
+
+    expect(await findViolations(page), `violations of ${path}`).toEqual([]);
 
     if (checkOverflow) {
       const overflow = await page.evaluate(() => {

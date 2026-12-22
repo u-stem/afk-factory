@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
+import { requirementsPrompt } from "@/server/application/run-work-item-requirements-prompts";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import { FINDING_ANSWERS_FORMAT } from "@/server/infrastructure/agent/finding-answers";
@@ -122,6 +123,28 @@ const ANSWERED = [
     accepts: (value: unknown) => READINESS_FORMAT.parse(value) !== undefined,
   },
   {
+    name: "requirements",
+    jsonSchema: REQUIREMENTS_FORMAT.jsonSchema,
+    prompt: "Write the requirements.",
+    accepts: (value: unknown) =>
+      REQUIREMENTS_FORMAT.parse(value).kind === "read",
+  },
+  {
+    name: "design",
+    jsonSchema: DESIGN_FORMAT.jsonSchema,
+    prompt: "Write the design.",
+    accepts: (value: unknown) =>
+      DESIGN_FORMAT.parse(value, { criteriaCount: 1, splittable: true })
+        .kind === "read",
+  },
+  {
+    name: "pattern judgement",
+    jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
+    prompt: "Judge the pattern.",
+    accepts: (value: unknown) =>
+      PATTERN_ROUTING_FORMAT.parse(value) !== undefined,
+  },
+  {
     name: "claims of the pull request body",
     jsonSchema: CLAIM_JUDGE_FORMAT.jsonSchema,
     prompt: "Check the claims of the body.",
@@ -131,14 +154,8 @@ const ANSWERED = [
 
 // 答えない形。`label` は、`docs/development/preview.md` に書く名前。
 const UNANSWERED = [
-  { label: "要件の文書", jsonSchema: REQUIREMENTS_FORMAT.jsonSchema },
-  { label: "設計の文書", jsonSchema: DESIGN_FORMAT.jsonSchema },
   { label: "調査の報告", jsonSchema: INVESTIGATION_REPORT_FORMAT.jsonSchema },
   { label: "初期設定の PR の文", jsonSchema: SETUP_PR_TEXT_FORMAT.jsonSchema },
-  {
-    label: "着手の前の、パターンの判断",
-    jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
-  },
   {
     label: "PR 前のレビューの指摘への答え",
     jsonSchema: FINDING_ANSWERS_FORMAT.jsonSchema,
@@ -239,6 +256,20 @@ describe("the read of the change before a pull request", () => {
         patchPath: "/work/change.patch",
         headSha: "a".repeat(40),
       },
+      () => "n1",
+    );
+    const child = claudeCall(fakes, root, prompt, null);
+    await new Response(child.stdout).text();
+
+    expect(existsSync(join(root, "fake-changes"))).toBe(false);
+  });
+});
+
+describe("the read before the requirements", () => {
+  test("makes no commit", async () => {
+    writeFileSync(join(root, "fake-agent.json"), '{"mode":"commit"}\n');
+    const prompt = requirementsPrompt(
+      { title: "Show the stock", description: "Details" },
       () => "n1",
     );
     const child = claudeCall(fakes, root, prompt, null);
