@@ -106,6 +106,30 @@ describe("mutationTestLine", () => {
   ])("says of which time the result is: %j", (when, text) => {
     expect(mutationTestLine(REPORTED, when)).toEndWith(`生き残り7件。${text}`);
   });
+
+  test.each([
+    [
+      { atCreation: false, beforeFix: true },
+      "PR 前のレビューの指摘を直す前の記録です",
+    ],
+    [{ atCreation: true, beforeFix: false }, "PR を作ったときの記録です"],
+    [
+      { atCreation: true, beforeFix: true },
+      "PR を作ったときの、PR 前のレビューの指摘を直す前の記録です",
+    ],
+  ])("does not call a missing result a result: %j", (when, text) => {
+    const test = {
+      ...BASE,
+      outcome: "no_result",
+      reason: "no_report",
+      mutantCount: null,
+      handedCount: null,
+    } as const;
+
+    expect(mutationTestLine(test, when)).toBe(
+      `ミューテーションテスト: 結果なし（コマンドが報告を書かなかったため）。${text}`,
+    );
+  });
 });
 
 describe("chooseSurvivors", () => {

@@ -93,7 +93,7 @@ export type MutationTest = {
       readonly reason: null;
       /** 変えた行に重なる変異の数。状態によらず数える。 */
       readonly mutantCount: number;
-      /** PR 前のレビューに渡した、生き残った変異の数。 */
+      /** PR 前のレビューに渡した、生き残った変異の数。レビューを起こす前に決めるので、頼みを送る前にレビューが失敗しても、残る。 */
       readonly handedCount: number;
     }
   | {
@@ -111,16 +111,17 @@ export type FinishedMutationTest = Extract<
   { readonly state: "finished" }
 >;
 
-// 結果の文の後ろに足す文。今の先頭の結果と、読み違えられないようにする。
-function asOf(when: {
-  readonly atCreation: boolean;
-  readonly beforeFix: boolean;
-}): string {
+// 結果の文の後ろに足す文。今の先頭のものと、読み違えられないようにする。
+// `noun` は、何の時点かを言う語。結果がないときに「結果です」と続けないよう、呼ぶ側が選ぶ。
+function asOf(
+  when: { readonly atCreation: boolean; readonly beforeFix: boolean },
+  noun: "結果" | "記録",
+): string {
   if (when.atCreation && when.beforeFix) {
-    return "。PR を作ったときの、PR 前のレビューの指摘を直す前の結果です";
+    return `。PR を作ったときの、PR 前のレビューの指摘を直す前の${noun}です`;
   }
-  if (when.atCreation) return "。PR を作ったときの結果です";
-  return when.beforeFix ? "。PR 前のレビューの指摘を直す前の結果です" : "";
+  if (when.atCreation) return `。PR を作ったときの${noun}です`;
+  return when.beforeFix ? `。PR 前のレビューの指摘を直す前の${noun}です` : "";
 }
 
 /**
@@ -139,7 +140,7 @@ export function mutationTestLine(
     test.outcome === "reported"
       ? `変えた行の変異${test.mutantCount}件、PR 前のレビューに渡した生き残り${test.handedCount}件`
       : `結果なし（${REASON_TEXTS[test.reason]}）`;
-  return `ミューテーションテスト: ${result}${asOf(when)}`;
+  return `ミューテーションテスト: ${result}${asOf(when, test.outcome === "reported" ? "結果" : "記録")}`;
 }
 
 /** ファイルの中の位置。行も列も、1から数える。 */

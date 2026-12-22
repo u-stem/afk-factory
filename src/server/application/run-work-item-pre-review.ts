@@ -176,6 +176,11 @@ export async function reviewBeforePullRequest(
     return;
   }
   const criteria = approvedCriteriaOf(context);
+  // 設定の判断より先に確かめる。レビューの後に設定を切って再開したとき、ミューテーションテストの結果を、流さなかった記録で置き換えないため。
+  const recordedReviews = deps.prePrReviews.listByRun(run.id);
+  if (recordedReviews.some((one) => one.headSha === head)) {
+    return;
+  }
   const forcedReason = forcedReasonOf({
     enabled,
     highRisk,
@@ -183,10 +188,6 @@ export async function reviewBeforePullRequest(
   });
   if (!enabled && forcedReason === null) {
     recordReviewNotRun(context, head);
-    return;
-  }
-  const recordedReviews = deps.prePrReviews.listByRun(run.id);
-  if (recordedReviews.some((one) => one.headSha === head)) {
     return;
   }
   // 作業のフォルダの外を読んだ数。起動のたびに、確かめが知らせる分を足す。

@@ -516,13 +516,31 @@ describe("reviewBeforePullRequest with a mutation command", () => {
     expect(world.mutationTests.rows()).toEqual([NOT_RUN]);
   });
 
-  test("leaves the record alone when the commit was reviewed", async () => {
-    const world = setUp({ ...MUTATION, initial: [recordOf(HEAD, 1, 1)] });
+  test.each([
+    ["on", { on: true }],
+    ["turned off after the review", { on: false }],
+  ])(
+    "keeps the result of a reviewed commit when the setting is %s",
+    async (_case, options) => {
+      const reported: MutationTest = {
+        ...NOT_RUN,
+        outcome: "reported",
+        reason: null,
+        mutantCount: 4,
+        handedCount: 2,
+      };
+      const world = setUp({
+        ...MUTATION,
+        ...options,
+        initial: [recordOf(HEAD, 1, 1)],
+        initialMutations: [reported],
+      });
 
-    await world.run();
+      await world.run();
 
-    expect(world.mutationTests.saved()).toEqual([]);
-  });
+      expect(world.mutationTests.rows()).toEqual([reported]);
+    },
+  );
 
   test("fails the run when the worktree cannot be put back, and records no review", async () => {
     const world = setUp({ mutation: "stuck" });
