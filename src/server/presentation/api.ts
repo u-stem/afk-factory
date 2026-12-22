@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import type { InFlightWork } from "@/server/application/in-flight-work";
+import { loggableError } from "@/server/application/loggable-error";
 import {
   accessKeyGuard,
   type Authorize,
@@ -117,7 +118,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       const message = STATUS_CODES[error.status] ?? FALLBACK_MESSAGE;
       return c.json({ error: message }, error.status);
     }
-    console.error("Unexpected error in the API:", error);
+    console.error("Unexpected error in the API:", loggableError(error));
     return c.json(INTERNAL_SERVER_ERROR, 500);
   });
 

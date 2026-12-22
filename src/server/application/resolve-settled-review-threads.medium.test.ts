@@ -8,6 +8,7 @@ import {
   READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/github-write-round";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { ResolveAnswer } from "@/server/application/ports/github-replies";
 import {
@@ -158,7 +159,7 @@ function setUp(overrides: Partial<Config> = {}) {
     pause: async (ms) => {
       pauses.push(ms);
     },
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
   });
   const round = (overrides: Partial<ResolveRound> = {}) => {
     const state: ResolveRound = {

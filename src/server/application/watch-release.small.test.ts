@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { Updater } from "@/server/application/ports/updater";
 import { createReleaseWatch } from "@/server/application/watch-release";
 import {
@@ -48,7 +49,7 @@ function watchOf(
     serverCommit:
       options.serverCommit === undefined ? COMMIT : options.serverCommit,
     isStopped: options.stopped ?? (() => false),
-    log: (message) => options.logs?.push(message),
+    log: (message) => options.logs?.push(withoutFrame(message)),
   });
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AgentGithubSessions } from "@/server/application/agent-github-sessions";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type {
   GithubComment,
   GithubReader,
@@ -292,7 +293,7 @@ function setUp(
   const localReads: [string, string, string][] = [];
   const logs: string[] = [];
   const read = createReadAgentGithub({
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
     reviews: {
       findByRunId: (runId) =>
         review.record === undefined

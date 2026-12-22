@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 
+import { loggableError } from "@/server/application/loggable-error";
 import type { RecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import {
   AGENT_TELEMETRY_ATTRIBUTE_KEYS,
@@ -146,7 +147,10 @@ export function createAgentTelemetry(telemetry: RecordAgentTelemetry) {
   app.use(requestGuard);
   app.onError((error, c) => {
     // 本文と、例外のメッセージは、返さない。ログには、例外だけを出す。
-    console.error("Unexpected error in the agent telemetry entry:", error);
+    console.error(
+      "Unexpected error in the agent telemetry entry:",
+      loggableError(error),
+    );
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post(AGENT_TELEMETRY_PATH, async (c) => {

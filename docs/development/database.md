@@ -2982,10 +2982,17 @@
   - 文に、問い合わせの値（タイトル、本文、行の値）が入るため
 - 代わりに、例外の名前と code と、呼び出しの場所（スタック）を書く
   - 原因の例外の名前と code も並べる
-- 保存先の例外は、drizzle と SQLite の例外と、それを原因に持つ例外である
+- SQLite の制約の例外だけは、文も書く
+  - 文は、表と列の名前だけで、値を含まないため
+- 保存先の例外は、drizzle と SQLite の例外と、それを原因か中身に持つ例外である
 - ほかの例外は、調べられるように、そのまま書く
-- この決まりを掛けるのは、`src/server/infrastructure/error-log.ts` を通るログである
-  - 見張りと、ユースケースに渡すログの口が通る
+- 実装は `src/server/application/loggable-error.ts` の `loggableError` である
+- この決まりを掛けるのは、次のログである
+  - 見張りと、ユースケースに渡すログの口（`src/server/infrastructure/error-log.ts`）
+  - API、MCP、エージェント向けの入口の、想定外の例外のログ（`src/server/presentation/`）
+  - 拡張リポジトリの作成の、例外を書くログ
+  - DB を開けなかったときの起動のログ
+- ほかの `console.error` と、文に例外を埋め込むログには、掛からない
 
 ## DB の場所
 

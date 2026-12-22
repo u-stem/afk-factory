@@ -591,7 +591,7 @@ function openOrExit(path: string): AppDatabase {
     return openDatabase(path, { backup: !disposable });
   } catch (error) {
     // 待ち受けを始める前に終える。壊れた DB や、適用漏れのまま動かさないため。
-    console.error(`Failed to open the database at ${path}:`, error);
+    logError(`Failed to open the database at ${path}:`, error);
     // 使い捨ての DB なら、合わなくなったときに作り直し方を示す。黙って消しはしない。
     if (error instanceof MigrationMismatchError && disposable) {
       console.error(

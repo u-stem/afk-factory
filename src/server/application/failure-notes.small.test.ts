@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  createFailureNotes,
-  errorLabel,
-} from "@/server/application/failure-notes";
+import { createFailureNotes } from "@/server/application/failure-notes";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 
 // 名前と code と原因を持つ例外を作る。文は、ログに出てはいけない値にする。
 function failure(
@@ -16,49 +14,16 @@ function failure(
   return error;
 }
 
-describe("errorLabel", () => {
-  test("is the name of the error", () => {
-    expect(errorLabel(failure("TypeError"))).toBe("TypeError");
-  });
-
-  test.each(["SQLITE_FULL", "ENOSPC"])("adds the code %s", (code) => {
-    expect(errorLabel(failure("Error", { code }))).toBe(`Error ${code}`);
-  });
-
-  test.each([
-    ["a sentence", "SECRET body"],
-    ["in lower case", "secret"],
-    ["too long", "A".repeat(41)],
-    ["not a string", 13],
-  ])("leaves out a code that is %s", (_name, code) => {
-    expect(errorLabel(failure("Error", { code }))).toBe("Error");
-  });
-
-  test("names the cause of a wrapped error", () => {
-    const cause = failure("SQLiteError", { code: "SQLITE_FULL" });
-
-    expect(errorLabel(failure("DrizzleError", { cause }))).toBe(
-      "DrizzleError, caused by SQLiteError SQLITE_FULL",
-    );
-  });
-
-  test("stops following the causes of a cause that points back to itself", () => {
-    const error = failure("Error");
-    error.cause = error;
-
-    expect(errorLabel(error)).toBe("Error, caused by Error, caused by Error");
-  });
-
-  test("is unknown for a thrown value that is not an error", () => {
-    expect(errorLabel("SECRET body")).toBe("unknown");
-  });
-});
-
 function setUp() {
   const logs: string[] = [];
+  const raw: string[] = [];
   return {
     logs,
-    notes: createFailureNotes((message) => logs.push(message)),
+    raw,
+    notes: createFailureNotes((message) => {
+      raw.push(message);
+      logs.push(withoutFrame(message));
+    }),
   };
 }
 
@@ -69,6 +34,33 @@ describe("createFailureNotes", () => {
     notes.failed("key", "Failed to read", failure("TypeError"));
 
     expect(logs).toEqual(["Failed to read (TypeError)"]);
+  });
+
+  test("adds where the error was thrown", () => {
+    const { raw, notes } = setUp();
+
+    notes.failed("key", "Failed to read", failure("TypeError"));
+
+    expect(raw[0]).toMatch(
+      /^Failed to read \(TypeError\) at .*failure-notes\.small\.test\.ts:\d+:\d+\)?$/,
+    );
+  });
+
+  test("writes a failure without a stack as the step and the name only", () => {
+    const { raw, notes } = setUp();
+
+    notes.failed("key", "Failed to read", "SECRET");
+
+    expect(raw).toEqual(["Failed to read (unknown)"]);
+  });
+
+  test("does not write again when only the place differs", () => {
+    const { logs, notes } = setUp();
+
+    notes.failed("key", "Failed to read", failure("TypeError"));
+    notes.failed("key", "Failed to read", new TypeError("other place"));
+
+    expect(logs).toHaveLength(1);
   });
 
   test("writes the same failure once while it goes on", () => {

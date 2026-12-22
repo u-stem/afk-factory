@@ -1,9 +1,9 @@
-import { errorLabel } from "@/server/application/failure-notes";
 import {
   currentRedosOf,
   findCurrentDesignOfFlow,
 } from "@/server/application/gate-document-records";
 import { gatherFacts } from "@/server/application/input-request-facts";
+import { errorLabel } from "@/server/application/loggable-error";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {

@@ -7,6 +7,7 @@ import {
   type FindingFixProgress,
 } from "@/server/application/finding-fix-progress";
 import { createGetFactory } from "@/server/application/get-factory";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import { toPausedRuns } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
@@ -469,7 +470,7 @@ function setUp(options: Options = {}) {
     work: { count: () => options.work ?? 0 },
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
   });
   return { getFactory, loginTimeouts, clock, login, reads, waitOfReads, logs };
 }

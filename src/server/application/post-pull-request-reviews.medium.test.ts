@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { READ_RETRY_BASE_MS } from "@/server/application/github-write-round";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
@@ -458,7 +459,7 @@ function setUp(local: LocalNames = LOCAL) {
       return world.resolveNext;
     },
     idGenerator: { generate: () => `id-${(world.ids += 1)}` },
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
   });
   return { world, store, run, logs, pauses };
 }

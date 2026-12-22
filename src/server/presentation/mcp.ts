@@ -9,6 +9,7 @@ import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-ite
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
+import { loggableError } from "@/server/application/loggable-error";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import { documentApproved } from "@/server/domain/gate-document";
@@ -251,7 +252,7 @@ async function respond(
   try {
     return await run();
   } catch (error) {
-    console.error("Unexpected error in the MCP entry:", error);
+    console.error("Unexpected error in the MCP entry:", loggableError(error));
     return INTERNAL_ERROR;
   }
 }
@@ -1060,7 +1061,7 @@ export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
     app.use(accessKeyGuard(options.authorize));
   }
   app.onError((error, c) => {
-    console.error("Unexpected error in the MCP entry:", error);
+    console.error("Unexpected error in the MCP entry:", loggableError(error));
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post("/mcp", (c) =>

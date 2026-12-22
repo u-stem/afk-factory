@@ -8,6 +8,7 @@ import {
   READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/github-write-round";
+import { withoutFrame } from "@/server/application/loggable-error.test-support";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
@@ -199,7 +200,7 @@ function setUp(
         return `id-${nextId}`;
       },
     },
-    log: (message) => logs.push(message),
+    log: (message) => logs.push(withoutFrame(message)),
   });
   return {
     config,
