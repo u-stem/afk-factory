@@ -131,6 +131,19 @@ describe("attentionText", () => {
       "ログインを直す",
     ],
     [
+      "a run that the factory gave up resuming",
+      {
+        key: "a",
+        kind: "decision_needed",
+        reason: "factory_stopped",
+        workItemId: "w",
+        workItemNumber: 1,
+        title: "ログインを直す",
+      },
+      "自動では再開しませんでした",
+      "ログインを直す",
+    ],
+    [
       "a design to check",
       {
         key: "a",

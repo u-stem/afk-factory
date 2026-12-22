@@ -2131,7 +2131,7 @@ describe("renderDetail", () => {
 
     const lines = show(item, [paused], [], PLAIN);
 
-    expect(lines.at(-1)).toBe("                   ファクトリーが止まりました");
+    expect(lines.at(-1)).toBe("                   実行が途切れました");
   });
 
   test("tells that a redo of the design waits to start, not that it waits for a resume", () => {

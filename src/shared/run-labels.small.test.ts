@@ -875,17 +875,17 @@ describe("rowNoteOf for paused items", () => {
     [
       "factory stopped",
       { pauseReason: "factory_stopped" },
-      "ファクトリーが止まりました",
+      "実行が途切れました",
     ],
     [
       "factory stopped, which the factory resumes by itself",
       { pauseReason: "factory_stopped", stopResume: "will_resume" },
-      "ファクトリーが止まりました · 自動で再開します",
+      "実行が途切れました · 自動で再開します",
     ],
     [
       "factory stopped, which the factory gave up resuming by itself",
       { pauseReason: "factory_stopped", stopResume: "gave_up" },
-      "ファクトリーが止まりました",
+      "実行が途切れました",
     ],
     [
       "factory stopped, which a person asked to resume",
@@ -1179,12 +1179,12 @@ describe("stallReasonText", () => {
     [
       "factory stopped",
       { pauseReason: "factory_stopped" },
-      "ファクトリーが止まりました",
+      "実行が途切れました",
     ],
     [
       "factory stopped, which the factory resumes by itself",
       { pauseReason: "factory_stopped", stopResume: "will_resume" },
-      "ファクトリーが止まりました · 自動で再開します",
+      "実行が途切れました · 自動で再開します",
     ],
     [
       "a mark of an automatic resume on a pause by another reason",

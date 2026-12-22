@@ -15,6 +15,7 @@ import type { InFlightWork } from "@/server/application/in-flight-work";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
   countGateReviews,
+  createStopResumes,
   livePausedRuns,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
@@ -544,6 +545,8 @@ export function createGetFactory(deps: {
   }
 
   const activity = createFactoryActivity(deps);
+  // 画面の行と同じ決まりで、自分では再開しなかった実行を知らせる。
+  const stopResumes = createStopResumes(deps);
 
   return async () => {
     const paused = livePausedRuns({
@@ -606,6 +609,7 @@ export function createGetFactory(deps: {
         gateReviewCount,
         inputRequests: deps.inputRequests.listUnanswered(),
         pausedRuns: paused,
+        stopResumes: stopResumes(),
         recentlyFinished: deps.finishedRuns.recent(),
         failedRevisions: deps.runs.listFailedRevisionsInReview(),
         answeredRevisions: answeredRevisions(),
