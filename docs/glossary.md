@@ -45,7 +45,7 @@
 
 ### ひな形
 
-- 意味: 拡張リポジトリを作るときに写す、afk-factory に同梱したフォルダ（`templates/product-extension/`）
+- 意味: 拡張リポジトリを作るときに写す、AFK Factory に同梱したフォルダ（`templates/product-extension/`）
 - 違い: 「テンプレート」は、PR の本文の型である
   - ひな形は、リポジトリの中身の見本であり、PR の本文には関わらない
 - 定義: [repositories.md](./reference/repositories.md) の「ひな形から作る」

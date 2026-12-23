@@ -64,7 +64,7 @@ describe("issueClosingNoticeText", () => {
 
     expect(text).toEqual([
       FACTORY_POST_MARKER,
-      "afk-factory がこの Issue の作業項目 7 を完了にしました。",
+      "AFK Factory がこの Issue の作業項目 7 を完了にしました。",
       "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
     ]);
   });
@@ -79,7 +79,7 @@ describe("issueClosingNoticeText", () => {
     test("says that the merge completed the item and that the user chose to close the Issue", () => {
       expect(text.split("\n")).toEqual([
         FACTORY_POST_MARKER,
-        "afk-factory がこの Issue の作業項目 7 を、PR のマージで完了にしました。",
+        "AFK Factory がこの Issue の作業項目 7 を、PR のマージで完了にしました。",
         "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
       ]);
     });

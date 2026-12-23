@@ -221,7 +221,7 @@ export const ISSUE_CHANGES = {
     {
       id: "IC_blog_web_14_notice",
       author: "viewer",
-      body: `${FACTORY_POST_MARKER}\nafk-factory がこの Issue を作業項目として足しました。`,
+      body: `${FACTORY_POST_MARKER}\nAFK Factory がこの Issue を作業項目として足しました。`,
     },
     {
       id: "IC_blog_web_14_other",
