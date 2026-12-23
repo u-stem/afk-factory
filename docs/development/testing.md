@@ -794,6 +794,7 @@ NODE_ENV=production PORT=23999 \
 - 道具は Stryker で、テストは Bun 用のランナーが流す
   - 版を固定した理由は、[dependencies.md](./dependencies.md) の「Stryker」にある
 - 型検査が捕まえる生き残りは、報告から除く
+  - 使われない変数や引数ができただけの変異は、除かずに残す
 - `.afk-factory/config.json` の `mutation` に登録している
   - ファクトリーが、PR 前のレビューの直前に流す
   - 手でも、次のように流せる
@@ -846,9 +847,13 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
 
 Stryker が終わったら、型検査が捕まえる生き残りを除く。
 
-- 型の誤りになる変異は、CI の型検査が止めるので、足りないテストを示さないため
+- 型が食い違う変異は、CI の型検査が止めるので、足りないテストを示さないため
 - 対象は、状態が `Survived` と `NoCoverage` の変異である
 - HEAD の写しを3つ作り、変異を1つずつ当てて、`tsc --noEmit` を流す
+  - `--noUnusedLocals false` と `--noUnusedParameters false` を付ける
+    - 変数、引数、import が使われなくなっただけの変異を、報告に残すため
+    - その誤りは、型の食い違いではなく、足りないテストを隠すだけである
+    - 変異なしの型検査にも、同じ引数を付ける
   - 3つを並べて流す
   - コアを取り合わないように、`--singleThreaded` を付ける
     - `tsc` は、1つだけでも複数のコアを使うため
