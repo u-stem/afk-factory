@@ -22,6 +22,11 @@ export type RestAnswer =
   | { readonly kind: "unreadable" }
   | { readonly kind: "failed"; readonly failure: GhFailure };
 
+/** 平文を返す REST のパスの答え。`text` は、標準出力のまま。ほかは `RestAnswer` と同じである。 */
+export type RestTextAnswer =
+  | { readonly kind: "text"; readonly text: string }
+  | Exclude<RestAnswer, { readonly kind: "body" }>;
+
 // 401 と回数の上限を除く、HTTP の 4xx の標準エラーの文。リポジトリの側の答えなので、読めなかった設定として記録し、人に判断を任せる。
 // 権限が足りない(403)、見つからない(404)のほか、400、410、422、451 なども含む。401 と回数の上限は、先に見分けて除く。
 // gh 2.108.0 は `gh: <message> (HTTP 404)` と出し、文のない答えでは `gh: HTTP 404` と出す。括弧を付けずに両方に当てる。
@@ -30,14 +35,14 @@ const HTTP_CLIENT_ERROR = /\bHTTP 4\d\d\b/;
 // 2つ目の回数の上限は、403 のほかに 429 でも返る。
 const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
 
-const UNREADABLE_ANSWER: RestAnswer = { kind: "unreadable" };
+const UNREADABLE_ANSWER = { kind: "unreadable" } as const;
 
-function failed(failure: GhFailure): RestAnswer {
-  return { kind: "failed", failure };
+function failed(failure: GhFailure) {
+  return { kind: "failed", failure } as const;
 }
 
 /**
- * `gh api` の REST の結果を、本文か、読めないことか、失敗の種類に読み替える。
+ * `gh api` の REST の結果を、平文か、読めないことか、失敗の種類に読み替える。
  *
  * GraphQL の見分け(`judgeGraphql`)とは分ける。REST の誤りは、本文の `errors` ではなく、HTTP の状態で返るため。
  * 失敗は、標準エラーの文だけで見分ける。gh は、HTTP の誤りでも GitHub の本文を標準出力に出すため、標準出力は見ない。
@@ -47,22 +52,19 @@ function failed(failure: GhFailure): RestAnswer {
  *
  * @param result gh を動かした結果。
  * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
- * @returns 本文か、読めないことか、失敗の種類。
+ * @returns 平文か、読めないことか、失敗の種類。
  */
-export function judgeRest(
+export function judgeRestText(
   result: CommandResult,
   envToken: boolean,
-): RestAnswer {
+): RestTextAnswer {
   if (result === "not_started") return failed("gh_missing");
   if (result === "stopped") return failed("gh_timeout");
   if (result.exitCode === EXIT_AUTH_REQUIRED) {
     return failed("gh_unauthenticated");
   }
   if (result.exitCode === EXIT_OK) {
-    const body = parseJson(result.stdout);
-    return body === undefined
-      ? failed("gh_unexpected")
-      : { kind: "body", body };
+    return { kind: "text", text: result.stdout };
   }
   if (result.exitCode !== EXIT_FAILED) return failed("gh_unexpected");
   const { stderr } = result;
@@ -75,4 +77,23 @@ export function judgeRest(
   if (HTTP_CLIENT_ERROR.test(stderr)) return UNREADABLE_ANSWER;
   if (NETWORK_TEXT.test(stderr)) return failed("gh_network");
   return failed("gh_unexpected");
+}
+
+/**
+ * `gh api` の REST の結果を、JSON の本文か、読めないことか、失敗の種類に読み替える。
+ *
+ * 失敗の見分けは `judgeRestText` と同じである。JSON として読めない答えは `gh_unexpected` にする。
+ *
+ * @param result gh を動かした結果。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 本文か、読めないことか、失敗の種類。
+ */
+export function judgeRest(
+  result: CommandResult,
+  envToken: boolean,
+): RestAnswer {
+  const answer = judgeRestText(result, envToken);
+  if (answer.kind !== "text") return answer;
+  const body = parseJson(answer.text);
+  return body === undefined ? failed("gh_unexpected") : { kind: "body", body };
 }

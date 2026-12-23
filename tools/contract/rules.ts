@@ -25,6 +25,9 @@ const AUTH_STATUS = "auth status --hostname github.com --active";
 // REST のパス。`repos/` の下だけを読む。
 const REST_PATH = /^repos\/[^\s]+$/;
 
+// ジョブのログのパス。端末の制御文字を含む答えを読む引数は、ここだけに許す。
+const JOB_LOG_PATH = /^repos\/[\w.-]+\/[\w.-]+\/actions\/jobs\/\d+\/logs$/;
+
 // `-f` と `-F` の組を読む。組でないものがあれば undefined。
 function fieldsOf(
   args: readonly string[],
@@ -62,7 +65,21 @@ function graphqlRefusal(
     : "not a read query of the adapters";
 }
 
+// `--allow-escape-sequences` の後ろの引数を見る。
+function escapesRefusal(args: readonly string[]): Refusal {
+  const [option, method, path = "", ...rest] = args;
+  return option === "--method" &&
+    method === "GET" &&
+    JOB_LOG_PATH.test(path) &&
+    rest.length === 0
+    ? undefined
+    : "--allow-escape-sequences is only allowed to GET the log of a job";
+}
+
 function restRefusal(args: readonly string[]): Refusal {
+  if (args[0] === "--allow-escape-sequences") {
+    return escapesRefusal(args.slice(1));
+  }
   // `--method GET` を明示したときだけ、項目を渡せる。gh は、項目があると、既定を POST にするため。
   if (args[0] === "--method") {
     const [, method, path = "", ...rest] = args;

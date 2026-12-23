@@ -75,10 +75,26 @@ export function isFailedOutcome(outcome: CheckOutcome): boolean {
   return FAILED_OUTCOMES.includes(outcome);
 }
 
+/** チェックが指す、GitHub Actions のジョブ。 */
+export type CheckJob = {
+  /** ジョブの ID。REST の `actions/jobs/<ID>` に渡す。 */
+  readonly id: number;
+  /** ジョブが属する、ワークフローの実行の ID。分からなければ null。 */
+  readonly runId: number | null;
+  /** 秒の単位である。分からなければ null。 */
+  readonly startedAt: Date | null;
+  /** 秒の単位である。終わっていないか、分からなければ null。 */
+  readonly completedAt: Date | null;
+};
+
 /** チェック1つ。名前は、リポジトリのワークフローが決めた文字列である。 */
 export type CommitCheck = {
   readonly name: string;
   readonly outcome: CheckOutcome;
+  /** GitHub Actions のジョブのときだけ持つ。レビューの準備の読み出し(`readHeadChecks`)だけが付ける。 */
+  readonly job?: CheckJob;
+  /** ジョブの情報を GitHub に断られ、どのジョブか分からないこと。GitHub Actions のジョブでないことと分ける。`job` とは、同時に持たない。 */
+  readonly jobRefused?: true;
 };
 
 /**

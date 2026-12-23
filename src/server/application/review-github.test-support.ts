@@ -134,7 +134,10 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
     setStatus: async () => ({ ok: true, value: null }),
   };
 
-  const pullRequests: Pick<GithubReviewPullRequests, "readHeadChecks"> & {
+  const pullRequests: Pick<
+    GithubReviewPullRequests,
+    "readHeadChecks" | "readJobLog"
+  > & {
     readPullRequest: () => Promise<{
       ok: true;
       value: PullRequestSnapshot;
@@ -142,6 +145,7 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
   } = {
     // 見本の PR には、チェックがない。
     readHeadChecks: async () => ({ ok: true, value: null }),
+    readJobLog: async () => ({ ok: true, value: null }),
     readPullRequest: async () => ({
       ok: true,
       value: {

@@ -310,10 +310,10 @@ export type RunWorkItemDeps = {
     PullRequestIntakeStore,
     "findByWorkItem" | "adoptKeptRelabel"
   >;
-  /** レビューの準備で、PR の今の姿と、先頭のコミットのチェックを読み直す。 */
+  /** レビューの準備で、PR の今の姿と、先頭のコミットのチェックと、失敗したジョブのログを読む。 */
   readonly reviewPullRequests: Pick<
     GithubReviewPullRequests,
-    "readPullRequest" | "readHeadChecks"
+    "readPullRequest" | "readHeadChecks" | "readJobLog"
   >;
   /** レビューの準備と再開が、PR を作った作業項目の、元の依頼を読む。 */
   readonly readOriginRequest: ReadOriginRequest;
@@ -698,6 +698,21 @@ export function mergedCleanly(
   return context.resolution?.conflicts.length === 0;
 }
 
+/**
+ * push する変更のうち、この PR が変えたものを数える起点のコミットを返す。
+ *
+ * 既定のブランチを取り込んだ実行は、取り込んだ先頭にする。そこからの差分には、PR の変更と、解消で書き換えたファイルだけが入り、取り込んだだけの変更は入らない。
+ * `configSha` も、ふつうは同じコミットである。既定のブランチが着手のコミットより前に巻き戻されたときだけ、`configSha` は着手のコミットのままになり、そこからの差分には、取り込んだだけの変更が混ざる。
+ *
+ * @param context 準備を終えた実行。
+ * @returns 起点のコミット。取り込んでいない実行では `configSha`。
+ */
+export function changesBaseOf(
+  context: Pick<RunContext, "resolution" | "configSha">,
+): string {
+  return context.resolution?.targetSha ?? context.configSha;
+}
+
 /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。 */
 export type ReviewContext = {
   /** 方式。準備のときに、PR を読み直して決めた。再開のときは、記録から読む。 */
@@ -747,11 +762,13 @@ export type RunContext = {
   readonly runKind: RunKind;
   readonly item: WorkItem;
   /**
-   * 実行が、設定、リポジトリの拡張、除外、CI のリンクを読み、PR ぜんたいの変更を数える起点にするコミット。
+   * 実行が、設定、リポジトリの拡張、除外、CI のリンクを読むコミット。
    *
+   * PR ぜんたいの変更を数える起点は、このコミットではなく、`changesBaseOf` で決める。
    * PR を作る実行は着手のコミット、修正の実行は PR の基点(`pullRequestBase`)である。
    * 修正の実行では、人が既定のブランチを取り込んだ後に、着手のコミットより新しくなる。
-   * 人の確認が要る変更の印、PR の文、設定と拡張の読み出し、除外の読み出し、初期設定で変えてよいファイルの確かめに使う。
+   * 設定と拡張の読み出し、除外の読み出し、CI のリンクの読み出し、レジストリの設定の読み出しに使う。
+   * PR を作る実行だけが通る段(PR の文、PR 前のレビュー、初期設定で変えてよいファイルの確かめ)は、変更の起点にも使う。既定のブランチを取り込まないためである。
    */
   readonly configSha: string;
   /**

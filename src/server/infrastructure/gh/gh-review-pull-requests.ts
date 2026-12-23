@@ -4,10 +4,12 @@ import { z } from "zod";
 
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
+  GithubJobLog,
   GithubReviewPullRequests,
   LabeledPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
+import type { CiJobStep } from "@/server/domain/ci-job-log";
 import type { HeadChecks } from "@/server/domain/commit-checks";
 import { isViewer } from "@/server/domain/issue-intake";
 import type {
@@ -18,6 +20,7 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import {
   CHECK_CONTEXTS_FIELDS,
+  CHECK_CONTEXTS_WITH_JOBS_FIELDS,
   checksReadOf,
   contextsSchema,
 } from "@/server/infrastructure/gh/gh-check-contexts";
@@ -29,9 +32,14 @@ import {
   labeledEventSchema,
 } from "@/server/infrastructure/gh/gh-issues";
 import {
+  isGraphqlRefusal,
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import {
+  judgeRest,
+  judgeRestText,
+} from "@/server/infrastructure/gh/gh-rest-outcome";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -69,17 +77,35 @@ export const STATE_QUERY =
  */
 export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
+function headChecksQuery(contextsFields: string): string {
+  return `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${contextsFields} } } } } } } }`;
+}
+
 /**
  * PR の先頭のコミットのチェックを読む問い合わせ。
  *
  * チェックの集まり(`statusCheckRollup`)の状態と、チェックの名前と結果を、先頭の100件まで読む。
  * チェックの実行(`CheckRun`)と、コミットステータス(`StatusContext`)の両方を読む。
+ * 失敗したジョブのログを引くために、GitHub Actions のジョブの ID と時刻も読む(`readJobLog`)。
  * チェックを読むコミットは、PR の最後のコミットである。
  * ID は、問い合わせの文に埋め込まず、変数に渡す。
  *
  * @public
  */
-export const HEAD_CHECKS_QUERY = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } } } } }`;
+export const HEAD_CHECKS_QUERY = headChecksQuery(
+  CHECK_CONTEXTS_WITH_JOBS_FIELDS,
+);
+
+/**
+ * `HEAD_CHECKS_QUERY` から、ジョブを引くための欄を除いた問い合わせ。
+ *
+ * `HEAD_CHECKS_QUERY` が権限で断られたときに、読み直しに使う。足した欄だけを断られて、チェックの名前と結果まで失わないため。
+ *
+ * @public
+ */
+export const HEAD_CHECKS_WITHOUT_JOBS_QUERY = headChecksQuery(
+  CHECK_CONTEXTS_FIELDS,
+);
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -136,6 +162,33 @@ const headChecksNodeSchema = z.object({
     ),
   }),
 });
+
+const stepTimeSchema = z.iso
+  .datetime()
+  .transform((time) => new Date(time))
+  .nullable()
+  .catch(null);
+
+// ジョブのステップ。読めなくても、ログ全体から選べるので、失敗にせず、空にする。
+const jobSchema = z
+  .object({
+    steps: z.array(
+      z
+        .object({
+          name: z.string(),
+          conclusion: z.string().nullable(),
+          started_at: stepTimeSchema,
+          completed_at: stepTimeSchema,
+        })
+        .transform((step): CiJobStep => ({
+          name: step.name,
+          conclusion: step.conclusion,
+          startedAt: step.started_at,
+          completedAt: step.completed_at,
+        })),
+    ),
+  })
+  .catch({ steps: [] });
 
 // PR の見分けと場所。ここが読めない PR は、足さないだけでなく、断った記録も書けない。
 const identitySchema = z.object({
@@ -248,8 +301,10 @@ function toPullRequest(
  * 認証は `gh` に任せる。読むだけで、GitHub には何も書かない。
  * 問い合わせの変数は、すべて `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た値には使わない。
  * 問い合わせの文に、リポジトリとラベルの名前を埋め込まない。検索の文も作らない。
+ * ジョブのログは REST で読む。リポジトリの名前とジョブの ID は、形を確かめてから、パスに入れる。
  * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
- * 失敗の種類は `judgeGraphql` が決める。答えの形が読めなければ `gh_unexpected` にする。
+ * 失敗の種類は、GraphQL は `judgeGraphql`、ジョブのステップは `judgeRest`、ジョブのログ(平文)は `judgeRestText` が決める。
+ * 答えの形が読めなければ `gh_unexpected` にする。ジョブのステップだけは、形が読めなくても失敗にせず、空にする。
  *
  * @param options `command` は実行する gh のパスか名前。
  *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
@@ -468,18 +523,29 @@ export function createGhReviewPullRequests(options: {
 
     async readHeadChecks(id) {
       if (!NODE_ID.test(id)) return { ok: false, failure: "gh_unexpected" };
-      const { result, envToken } = await run([
-        "api",
-        "graphql",
-        "-f",
-        `query=${HEAD_CHECKS_QUERY}`,
-        "-f",
-        `id=${id}`,
-      ]);
       // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
       // 組織に断られた(`FORBIDDEN`)ときは、null にせず失敗にする。1件だけを読むので、ほかの PR は巻き込まない。
       // チェックの欄だけを断られると、その欄が null で返る。答えとして読むと、チェックが1つもないことと読み違えるため。
-      const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+      const ask = async (query: string) => {
+        const { result, envToken } = await run([
+          "api",
+          "graphql",
+          "-f",
+          `query=${query}`,
+          "-f",
+          `id=${id}`,
+        ]);
+        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        return {
+          answer,
+          refused: !answer.ok && isGraphqlRefusal(result, answer.failure),
+        };
+      };
+      const first = await ask(HEAD_CHECKS_QUERY);
+      // 断られたのが、ジョブを引くための欄だけなら、欄を除けば読める。1回だけ読み直す。
+      const { answer } = first.refused
+        ? await ask(HEAD_CHECKS_WITHOUT_JOBS_QUERY)
+        : first;
       if (!answer.ok) return answer;
       const parsed = headChecksAnswerSchema.safeParse(answer.body);
       if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
@@ -492,8 +558,48 @@ export function createGhReviewPullRequests(options: {
         value: {
           state: node.data.state,
           headSha: commit.oid,
-          ...checksReadOf(commit.statusCheckRollup),
+          ...checksReadOf(commit.statusCheckRollup, first.refused),
         } satisfies HeadChecks,
+      };
+    },
+
+    async readJobLog(repository, jobId) {
+      // 外から来た値は、gh に渡す前に確かめる。
+      if (!isFullName(repository) || !Number.isSafeInteger(jobId)) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const path = `repos/${repository}/actions/jobs/${jobId}`;
+      const job = await run(["api", "--method", "GET", path]);
+      if (job.result === "too_large") {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const steps = judgeRest(job.result, job.envToken);
+      if (steps.kind === "failed") return { ok: false, failure: steps.failure };
+      if (steps.kind === "unreadable") return { ok: true, value: null };
+      // `--allow-escape-sequences` を付けないと、gh は、端末の制御文字を含む答えを、本文を出さずに断る。CI のログは、ほとんどが色の指定を含む。
+      // gh が断るのは、端末にそのまま出すと、端末を操作されるためである。ここでは端末に出さず、読んだ後に除くので、付けてよい。
+      const log = await run([
+        "api",
+        "--allow-escape-sequences",
+        "--method",
+        "GET",
+        `${path}/logs`,
+      ]);
+      if (log.result === "too_large") {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const answer = judgeRestText(log.result, log.envToken);
+      if (answer.kind === "failed") {
+        return { ok: false, failure: answer.failure };
+      }
+      // 期限が切れたログは 410、始まる前に終わったジョブのログは 404 で断られる。
+      if (answer.kind === "unreadable") return { ok: true, value: null };
+      return {
+        ok: true,
+        value: {
+          steps: jobSchema.parse(steps.body).steps,
+          text: Bun.stripANSI(answer.text),
+        } satisfies GithubJobLog,
       };
     },
   };

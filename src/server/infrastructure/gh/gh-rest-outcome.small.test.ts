@@ -1,13 +1,30 @@
 import { describe, expect, test } from "bun:test";
 
 import type { GhFailure } from "@/server/domain/gh-failure";
-import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
+import {
+  judgeRest,
+  judgeRestText,
+} from "@/server/infrastructure/gh/gh-rest-outcome";
 
 type Result = Parameters<typeof judgeRest>[0];
 
 function failedWith(stderr: string): Result {
   return { exitCode: 1, stdout: "", stderr };
 }
+
+describe("judgeRestText", () => {
+  test("returns the output of a successful call as it is", () => {
+    expect(
+      judgeRestText({ exitCode: 0, stdout: "not json\n", stderr: "" }, false),
+    ).toEqual({ kind: "text", text: "not json\n" });
+  });
+
+  test("reads a refusal by GitHub as unreadable", () => {
+    expect(judgeRestText(failedWith("gh: HTTP 410\n"), false)).toEqual({
+      kind: "unreadable",
+    });
+  });
+});
 
 describe("judgeRest", () => {
   test("returns the parsed body of a successful call", () => {

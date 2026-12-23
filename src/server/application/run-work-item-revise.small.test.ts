@@ -6121,6 +6121,28 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
     kind,
     body: "On purpose.",
   });
+  // ファクトリーが並べた、レビューの指摘だけの依頼。
+  const FINDING_ONLY: ChangeRequest = {
+    ...REQUEST,
+    entries: [
+      {
+        id: "entry-1",
+        kind: "review_finding",
+        github: null,
+        body: "Rename it.",
+        finding: {
+          reviewRunId: "run-review",
+          index: 0,
+          reviewedHeadSha: REMOTE_HEAD,
+          label: "must",
+          path: null,
+          line: null,
+          title: "Rename",
+        },
+        reply: null,
+      },
+    ],
+  };
 
   test("asks whether it may join with the fetched head, and starts the agent on the merge", async () => {
     const world = setUp(JOINED);
@@ -6180,30 +6202,7 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
   });
 
   test("hands the state that it read for the findings over, instead of reading it again", async () => {
-    const world = setUp({
-      ...JOINED,
-      request: {
-        ...REQUEST,
-        entries: [
-          {
-            id: "entry-1",
-            kind: "review_finding",
-            github: null,
-            body: "Rename it.",
-            finding: {
-              reviewRunId: "run-review",
-              index: 0,
-              reviewedHeadSha: REMOTE_HEAD,
-              label: "must",
-              path: null,
-              line: null,
-              title: "Rename",
-            },
-            reply: null,
-          },
-        ],
-      },
-    });
+    const world = setUp({ ...JOINED, request: FINDING_ONLY });
 
     await world.start();
 
@@ -6486,6 +6485,47 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
         ]).toEqual(["succeeded", "implementing", reason, kind, [], []]);
       },
     );
+
+    describe("for a request of review findings only", () => {
+      const APPROVED_LATER: Options = {
+        ...JOINED,
+        request: FINDING_ONLY,
+        prStatuses: [OPEN_ON_TRUNK, { ...OPEN_ON_TRUNK, approved: true }],
+      };
+
+      test("keeps the reply, succeeds and pushes nothing when every finding was declined", async () => {
+        const world = setUp({
+          ...APPROVED_LATER,
+          replies: [[replyOf("decline")]],
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().result,
+          world.changes[0]?.[2].reason,
+          world.recordedReplies[0]?.replies[0]?.kind,
+          world.pushes,
+          world.conflictMarks,
+        ]).toEqual(["succeeded", "request_declined", "decline", [], []]);
+      });
+
+      test("fails with review_state_unsafe and pushes nothing when a finding was fixed", async () => {
+        const world = setUp({ ...APPROVED_LATER, replies: [[replyOf("fix")]] });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+          world.pushes,
+        ]).toEqual([
+          "review_state_unsafe",
+          "the factory does not push the fix that it queued by itself, because pull request #7 is approved",
+          [],
+        ]);
+      });
+    });
 
     test("still pushes the fix that a person asked for", async () => {
       const world = setUp({
@@ -6836,15 +6876,27 @@ describe("publishing a conflict resolution", () => {
       result: "succeeded",
       pushedSha: SEALED,
       finishedAt: NOW,
+      changeSummary: EMPTY_SUMMARY,
+      risk: { tier: "low", reasons: [] },
     });
   });
 
-  test("records no change summary, because the verified head holds what landed on the default branch", async () => {
-    const world = setUp(RESOLVED);
+  test("records the size and the flags of the diff from the merged tip", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("CLAUDE.md")],
+      treeDiff: [countedChange("CLAUDE.md", 10, 2)],
+    });
 
     await world.start();
 
-    expect(world.changes[0]?.[2].run).not.toHaveProperty("changeSummary");
+    expect(world.changes[0]?.[2].run?.changeSummary).toEqual({
+      fileCount: 1,
+      addedLines: 10,
+      deletedLines: 2,
+      binaryFileCount: 0,
+      flags: [{ kind: "agent_instructions", count: 1 }],
+    });
   });
 
   describe("the line of the design in the record", () => {
@@ -6960,9 +7012,14 @@ describe("publishing a conflict resolution", () => {
     const HIGH_RISK: RiskAssessment = { tier: "high", reasons: ["migrations"] };
     const LOW_RISK: RiskAssessment = { tier: "low", reasons: [] };
     const ORIGIN: Run = { ...BASE_RUN, id: "run-1", risk: HIGH_RISK };
+    // 差分を読めないので、危険度を決めない、衝突の解消の実行。
+    const UNREADABLE: Options = {
+      ...RESOLVED,
+      treeDiff: new Error("git failed"),
+    };
 
     test("keeps the line of the pull request, for a conflict resolution run", async () => {
-      const world = setUp({ ...RESOLVED, earlierRuns: [ORIGIN] });
+      const world = setUp({ ...UNREADABLE, earlierRuns: [ORIGIN] });
 
       await world.start();
 
@@ -6998,7 +7055,7 @@ describe("publishing a conflict resolution", () => {
         risk: null,
       };
       const world = setUp({
-        ...RESOLVED,
+        ...UNREADABLE,
         earlierRuns: [silent, revised, ORIGIN],
       });
 
@@ -7014,7 +7071,7 @@ describe("publishing a conflict resolution", () => {
         originRunId: "run-8",
         risk: HIGH_RISK,
       };
-      const world = setUp({ ...RESOLVED, earlierRuns: [other] });
+      const world = setUp({ ...UNREADABLE, earlierRuns: [other] });
 
       await world.start();
 
@@ -7023,7 +7080,7 @@ describe("publishing a conflict resolution", () => {
 
     test("writes no line when no earlier run recorded a tier", async () => {
       const world = setUp({
-        ...RESOLVED,
+        ...UNREADABLE,
         earlierRuns: [{ ...BASE_RUN, id: "run-1", risk: null }],
       });
 
@@ -7033,7 +7090,7 @@ describe("publishing a conflict resolution", () => {
     });
 
     test("still records no tier on the run itself", async () => {
-      const world = setUp({ ...RESOLVED, earlierRuns: [ORIGIN] });
+      const world = setUp({ ...UNREADABLE, earlierRuns: [ORIGIN] });
 
       await world.start();
 
@@ -7041,160 +7098,115 @@ describe("publishing a conflict resolution", () => {
     });
   });
 
-  test("records no tier, because no change summary is made", async () => {
-    const world = setUp(RESOLVED);
+  test("decides the tier again from the diff, instead of keeping the one of an earlier run", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("drizzle/0001_add.sql")],
+      treeDiff: [countedChange("drizzle/0001_add.sql", 3, 0)],
+      earlierRuns: [
+        { ...BASE_RUN, id: "run-1", risk: { tier: "low", reasons: [] } },
+      ],
+    });
 
     await world.start();
 
-    expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
+    expect([
+      world.changes[0]?.[2].run?.risk,
+      world.rewritten[0]?.body.includes("危険度: 高（マイグレーション）"),
+    ]).toEqual([{ tier: "high", reasons: ["migrations"] }, true]);
   });
 
-  test("does not ask for the section of the changed tests, because the merge brings in tests that the agent did not change", async () => {
+  test("asks for the section of the changed tests", async () => {
     const world = setUp({
       ...RESOLVED,
       prChanges: [fileChange("src/a.test.ts")],
+      treeDiff: [countedChange("src/a.test.ts", 3, 1)],
     });
 
     await world.start();
 
     expect(
       world.requests.map((request) => request.prompt).join("\n"),
-    ).not.toContain("既存のテスト");
+    ).toContain("<changed-tests-nonce>\nsrc/a.test.ts\n</changed-tests-nonce>");
   });
 
-  test("leaves the changed test flag out of the record, because the merge brings in tests that the agent did not change", async () => {
+  test("flags the changed test in the record", async () => {
     const world = setUp({
       ...RESOLVED,
       prChanges: [fileChange("src/a.test.ts")],
+      treeDiff: [countedChange("src/a.test.ts", 3, 1)],
     });
 
     await world.start();
 
-    expect(world.rewritten[0]?.body).not.toContain(
-      "既存のテストのファイルの行を書き換えたか消した",
+    expect(world.rewritten[0]?.body).toContain(
+      "既存のテストのファイルの行を書き換えたか消した: `src/a.test.ts`",
     );
   });
 
-  test("does not mark the test files as unread, because a resolution run does not read the diff on purpose", async () => {
+  test("names the files that it could not check when the diff cannot be read", async () => {
     const world = setUp({
       ...RESOLVED,
-      prChanges: [{ ...fileChange("src/a.test.ts"), status: "A" }],
+      prChanges: [
+        { ...fileChange("src/a.test.ts"), status: "A" },
+        fileChange("package.json"),
+      ],
+      treeDiff: new Error("git failed"),
     });
 
     await world.start();
 
-    expect(world.rewritten[0]?.body).not.toContain("テストのファイルを読めず");
+    expect([
+      world.rewritten[0]?.body.includes(
+        "テストのファイルを読めず、飛ばす書き方を確かめていない: `src/a.test.ts`",
+      ),
+      world.rewritten[0]?.body.includes(
+        "- `package.json`: 読めなかったので、足した依存を確かめられなかった",
+      ),
+    ]).toEqual([true, true]);
   });
 
-  test("does not check the dependencies, because the merge brings in the files that the agent did not change", async () => {
+  test("checks the dependencies that the pull request added", async () => {
     const world = setUp({
       ...RESOLVED,
-      prChanges: [{ ...fileChange("package.json"), status: "A" }],
+      treeDiff: [
+        {
+          ...countedChange("package.json", 1, 0),
+          status: "A",
+          newOid: "manifest-oid",
+        },
+      ],
+      blobs: {
+        "manifest-oid": JSON.stringify({ dependencies: { foo: "^1" } }),
+      },
     });
 
     await world.start();
 
-    expect(world.rewritten[0]?.body).not.toContain("足した依存");
+    expect(world.rewritten[0]?.body).toContain(
+      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+    );
   });
 
-  describe("the section of the added dependencies of an earlier record", () => {
-    const WITH_SECTION = `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録（足した依存に要確認）</summary>\n\n#### 足した依存\n\n- \`evil\`: 古い行</details>`;
-    const WITHOUT_SECTION = `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n#### 検証\n\n- 古い行\n\n</details>`;
-
-    test("writes the section again with the fixed line", async () => {
-      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).toContain(
-        "#### 足した依存\n\n- この実行は衝突の解消なので、足した依存を確かめていない\n",
-      );
+  test("does not copy the section of the added dependencies of an earlier record", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prBody: `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録（足した依存に要確認）</summary>\n\n#### 足した依存\n\n- \`evil\`: 古い行</details>`,
     });
 
-    test("keeps the mark in the collapsed heading", async () => {
-      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+    await world.start();
 
-      await world.start();
-
-      expect(world.rewritten[0]?.body).toContain(
-        "<summary>ファクトリーの記録（テストの印は未確認、足した依存に要確認）</summary>",
-      );
-    });
-
-    test("does not copy a line of the old record", async () => {
-      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).not.toContain("evil");
-    });
-
-    test("writes no section when the earlier record had none", async () => {
-      const world = setUp({ ...RESOLVED, prBody: WITHOUT_SECTION });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).not.toContain("足した依存");
-    });
-
-    test("writes the fixed line also when the prose of the agent is kept", async () => {
-      const world = setUp({
-        ...RESOLVED,
-        prBody: WITH_SECTION.replace(PR_PROSE, "人が書き換えた本文"),
-      });
-
-      await world.start();
-
-      expect(world.rewritten[0]?.body).toContain(
-        "- この実行は衝突の解消なので、足した依存を確かめていない",
-      );
-    });
+    expect(world.rewritten[0]?.body).not.toMatch(/足した依存|evil/);
   });
 
-  test("says in the record that the test flags were not checked, when no other flag applies", async () => {
+  test("writes the same record as an ordinary revision when nothing needs a look", async () => {
     const world = setUp(RESOLVED);
+    const ordinary = setUp();
 
     await world.start();
+    await ordinary.start();
 
-    expect(world.rewritten[0]?.body).toContain(
-      "#### 人の確認が要る変更\n\n- なし\n- この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない",
-    );
-  });
-
-  test("says it next to the other flags of the record", async () => {
-    const world = setUp({
-      ...RESOLVED,
-      prChanges: [fileChange("package.json")],
-    });
-
-    await world.start();
-
-    expect(world.rewritten[0]?.body).toContain(
-      "- 依存の宣言かロックファイルを変えた: `package.json`\n- この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない",
-    );
-  });
-
-  test("tells in the collapsed heading that the test flags were not checked", async () => {
-    const world = setUp(RESOLVED);
-
-    await world.start();
-
-    expect(world.rewritten[0]?.body).toContain(
-      "<summary>ファクトリーの記録（テストの印は未確認）</summary>",
-    );
-  });
-
-  test("tells both in the collapsed heading when other flags apply", async () => {
-    const world = setUp({
-      ...RESOLVED,
-      prChanges: [fileChange("package.json")],
-    });
-
-    await world.start();
-
-    expect(world.rewritten[0]?.body).toContain(
-      "<summary>ファクトリーの記録（人の確認が要る変更あり、テストの印は未確認）</summary>",
-    );
+    expect(world.rewritten[0]?.body).toBe(ordinary.rewritten[0]?.body);
   });
 
   test("still flags the other changes of the pull request in the record", async () => {
@@ -7210,12 +7222,52 @@ describe("publishing a conflict resolution", () => {
     );
   });
 
-  test("does not read the counted diff of the pull request", async () => {
-    const world = setUp(RESOLVED);
+  describe("the commit that the changes of the pull request are counted from", () => {
+    // M0 からの読み出しは、この実行が足した変更とコミットのもの。
+    const FROM_TARGET = {
+      counted: [TARGET],
+      changes: [TARGET, M0],
+      commits: [TARGET],
+    };
+    // 行の数を添えた差分、変更の一覧、閉じる語を読むコミットの、それぞれの起点。
+    const rangesOf = (world: ReturnType<typeof setUp>) => ({
+      counted: world.diffReads.map(([from]) => from),
+      changes: world.diffs.map(([from]) => from),
+      commits: world.sinceBase
+        .map(([from]) => from)
+        .filter((from) => from !== M0),
+    });
 
-    await world.start();
+    test("is the merged tip of the default branch", async () => {
+      const world = setUp(RESOLVED);
 
-    expect(world.diffReads).toEqual([]);
+      await world.start();
+
+      expect(rangesOf(world)).toEqual(FROM_TARGET);
+    });
+
+    test("is the merged tip also when the default branch was moved back before the start commit", async () => {
+      const world = setUp({ ...RESOLVED, startBeforeTarget: false });
+
+      await world.start();
+
+      expect([world.configReads.at(-1), rangesOf(world)]).toEqual([
+        START,
+        FROM_TARGET,
+      ]);
+    });
+
+    test("is the merged tip also when the run continues after a stop", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        run: PUBLISHING_RESOLUTION,
+        startBeforeTarget: false,
+      });
+
+      await world.start();
+
+      expect(rangesOf(world)).toEqual(FROM_TARGET);
+    });
   });
 
   test("asks the leak scan about the commits of the agent, after the merge commit, and not about the merge commit", async () => {
@@ -8471,13 +8523,22 @@ describe("the claims of the body, in the record of a revision run", () => {
       expect(world.claimRequests[0]?.prompt).toContain("M src/a.ts +4 -2");
     });
 
-    test("does not give the diff of a conflict resolution run", async () => {
+    test("gives the judge the files of a conflict resolution run too", async () => {
       const world = setUp({
         ...MERGED_ON_TARGET,
         commits: [[NEW_COMMIT_SIGNED]],
         markers: [[]],
         newBody: BODY,
+        treeDiff: [countedChange("src/a.ts", 4, 2)],
       });
+
+      await world.start();
+
+      expect(world.claimRequests[0]?.prompt).toContain("M src/a.ts +4 -2");
+    });
+
+    test("tells the judge that it gets no diff when the diff cannot be read", async () => {
+      const world = setUp({ newBody: BODY, treeDiff: new Error("git failed") });
 
       await world.start();
 

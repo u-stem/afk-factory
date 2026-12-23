@@ -19,6 +19,7 @@ import {
   type RunFlow,
 } from "@/server/application/run-work-item-flow";
 import { readOptionalConfig } from "@/server/application/run-work-item-investigation";
+import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import { collectReviewFacts } from "@/server/application/run-work-item-review-facts";
 import {
   REVIEW_CONTINUE_PROMPT,
@@ -108,6 +109,7 @@ const SETUP_FAILED_REASON =
  *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットに、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットでも、そこから衝突の解消だけで進んだ先でもなければ、読むだけになる
  * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
  *    先頭のコミットの CI の結果も、このとき読む(`reviewCiOf`)。頼みに写す。読めなくても、準備は失敗にしない。渡せないものとして頼む
+ *    失敗したチェックがあれば、GitHub Actions のジョブのログも読む(`collectFailedJobLogs`)。読めないログがあっても、準備は失敗にしない
  *    `package.json` の直接の依存の版が変わっていれば、npm のレジストリを読み、事実を頼みに写す(`checkDependencyUpdates`)。レジストリを読めなくても、準備は失敗にしない
  *    ファクトリーの記録で、PR を作った作業項目が決まれば、元の依頼も頼みに写す(`readOriginRequest`)
  * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
@@ -209,10 +211,15 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   // 先頭のコミットの CI の結果は、頼みに写す。読めなくても、準備は止めない。渡せないものとして頼む。
   const checks = await deps.reviewPullRequests.readHeadChecks(location.id);
   stop.check();
-  const ci = reviewCiOf(
-    checks.ok ? (checks.value ?? undefined) : undefined,
-    pinned.headSha,
+  const ci = await collectFailedJobLogs(
+    deps.reviewPullRequests,
+    location.repository,
+    reviewCiOf(
+      checks.ok ? (checks.value ?? undefined) : undefined,
+      pinned.headSha,
+    ),
   );
+  stop.check();
   // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭と変更の範囲は、ファクトリーの記録から取る。
   const changedFiles =
     rereview.trigger === "fix" && rereview.previous !== null
