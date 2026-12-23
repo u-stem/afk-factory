@@ -22,6 +22,7 @@
 | テスト                 | `bun run test:parallel`                                                         |
 | 依存の脆弱性の検査     | `bun audit`                                                                     |
 | GitHub との契約の確認  | `bun run contract`（GitHub の読み出しを変えたとき。`gh_unexpected` が出たとき） |
+| PR 前のレビューの比較  | `bun run review:bench`（費用がかかる。`docs/development/review-bench.md`）      |
 | 指示の長さの表示       | `bun run prompt:sizes`                                                          |
 
 変更を終える前に、次の順に実行して、すべて通すこと。

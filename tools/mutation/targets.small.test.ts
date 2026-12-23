@@ -67,6 +67,7 @@ describe("selectTargets", () => {
     const changedFiles = [
       "src/cli/version.medium.test.ts",
       "src/cli/version-parity.small.test.ts",
+      "tools/review-bench/problems.medium.test.ts",
     ];
     expect(
       selectTargets(changed(TARGET), changedFiles, new Set()).testFiles,

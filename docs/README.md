@@ -59,6 +59,7 @@
   - テストの決まりと、検査が確かめること、別のサーバーで確かめる手順: [docs/development/testing.md](./development/testing.md)
   - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)
   - エージェントへの指示を足すときと直すときの決まり（理由、消してよい条件、長さ）: [docs/development/agent-instructions.md](./development/agent-instructions.md)
+  - PR 前のレビューの指示文とモデルの比べ方（使い方、結果の読み方、問題の足し方）: [docs/development/review-bench.md](./development/review-bench.md)
   - 端末の出力の決まり（印、色、成功と失敗の行、助言）: [docs/development/cli-output.md](./development/cli-output.md)
   - 画面の見本（`bun preview`）の使い方、見本が持つものと、見せられないもの: [docs/development/preview.md](./development/preview.md)
   - 画面の確かめ（`bun run e2e`、Playwright）の使い方、書き方、Bun で動かすときの限界: [docs/development/e2e.md](./development/e2e.md)
