@@ -6,7 +6,10 @@ import {
 
 // 取り込みの候補。行の先頭か空白の後の `@` と、続く語。強調の記号は、`@` の前にあってもよい。
 // 語の途中の `@` に当てないので、メールアドレスは候補にならない。`\ ` は、パスの中の空白である。
-const CANDIDATE = /(?<!\S)[*_]*@((?:\\ |\S)+)/g;
+const CANDIDATE = /(?<!\S)[*_]*@(?:\\ |\S)+/g;
+
+// 候補の、パスより前の部分。
+const LEAD = /^[*_]*@/;
 
 // パスの後ろに付いた、見出しの指定(`#...`)と、文の句読点と、強調の記号。
 const FRAGMENT = /#.*$/;
@@ -53,8 +56,11 @@ function hideSpans(text: string, spans: readonly Span[]): string {
   return shown + text.slice(from);
 }
 
-function looksLikePath(word: string): boolean {
-  const path = word.replace(FRAGMENT, "").replace(TRAILING_MARKS, "");
+function looksLikePath(candidate: string): boolean {
+  const path = candidate
+    .replace(LEAD, "")
+    .replace(FRAGMENT, "")
+    .replace(TRAILING_MARKS, "");
   return [PATH_START, FILE_IN_FOLDER, DOCUMENT_FILE].some((shape) =>
     shape.test(path),
   );
@@ -62,7 +68,7 @@ function looksLikePath(word: string): boolean {
 
 function countCandidates(text: string): number {
   return Array.from(text.matchAll(CANDIDATE)).filter((match) =>
-    looksLikePath(match[1] ?? ""),
+    looksLikePath(match[0]),
   ).length;
 }
 
