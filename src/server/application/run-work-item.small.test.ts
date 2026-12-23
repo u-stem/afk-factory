@@ -9525,7 +9525,7 @@ describe("createRunWorkItem with a product extension", () => {
     await world.start();
 
     expect(world.written[0]?.instructions).toBe(
-      "## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。",
+      "## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n見出しどうしで指示が食い違うときは、「ファクトリーの本体」の指示を、ほかの見出しの指示より優先してください。「プロダクトの拡張」と「リポジトリの拡張」の指示が食い違うときは、「リポジトリの拡張」の指示を優先してください。",
     );
   });
 

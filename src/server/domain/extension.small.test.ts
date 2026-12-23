@@ -13,7 +13,7 @@ import {
 } from "@/server/domain/extension";
 
 const PRIORITY =
-  "見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。";
+  "見出しどうしで指示が食い違うときは、「ファクトリーの本体」の指示を、ほかの見出しの指示より優先してください。「プロダクトの拡張」と「リポジトリの拡張」の指示が食い違うときは、「リポジトリの拡張」の指示を優先してください。";
 
 function factoryStage(
   overrides: Partial<StageExtensions> = {},
@@ -88,7 +88,7 @@ function mergedOk(stages: readonly StageExtensions[]) {
 }
 
 describe("mergeExtensions", () => {
-  test("joins instructions from the widest stage with headings and ends with the priority sentence", () => {
+  test("joins instructions from the widest stage with headings and ends by putting the factory first and the repository over the product", () => {
     const merged = mergedOk([factoryStage(), repositoryStage()]);
 
     expect(merged.instructions).toBe(
