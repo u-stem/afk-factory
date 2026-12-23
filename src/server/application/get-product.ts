@@ -49,7 +49,7 @@ export type ProductDetail = Omit<Product, "repositories" | "extension"> & {
   };
   readonly extension:
     | (ProductExtension & {
-        /** 拡張リポジトリを取り込めないか、中身が正しくない理由。なければ null。まだ確かめていないときも null。 */
+        /** 拡張リポジトリを使ってはいけないか、取り込めないか、中身が正しくない理由。なければ null。まだ確かめていないときも null。 */
         readonly blocker: ExtensionBlocker | null;
       })
     | null;

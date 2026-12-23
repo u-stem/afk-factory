@@ -9,7 +9,7 @@ const RECHECK = quotedLabel(REPOSITORY_RECHECK_TEXT);
 
 type Unavailable = Extract<Blocker, { kind: "unavailable" }>["cause"];
 
-// 取り込めない理由ごとの、見出しと、案内の文。`sync` の見出しは、作業項目の側の文と同じである。
+// 使ってはいけない理由と、取り込めない理由ごとの、見出しと、案内の文。`sync` の見出しは、作業項目の側の文と同じである。
 // 持ち主が変わったか、権限を失ったか、アーカイブされたときは、GitHub 側で戻すか、結び直すかを選ばせる。
 const UNAVAILABLE: Readonly<
   Record<Unavailable, { title: string; before: string; after: string }>
@@ -52,7 +52,7 @@ const UNAVAILABLE: Readonly<
  * 拡張リポジトリの行の帯の見出し。何が悪いかを言う。
  *
  * 取り込めない理由が分からないとき(`sync`)と、中身が正しくないときは、作業項目の側の、着手できない理由の文と同じものである(`START_BLOCKER_LABELS`)。
- * 項目と行が、同じ原因を違う言葉で言わないため。GitHub が使ってはいけないと答えたときと、コミットがないときは、行だけが、その理由を言う。
+ * 項目と行が、同じ原因を違う言葉で言わないため。GitHub が使ってはいけないと答えたときは、項目は `extension_denied` の1つの文で言い、コミットがないときは `extension_unavailable` の文で言う。どちらも、詳しい理由は、行だけが言う。
  *
  * @param blocker 拡張リポジトリを結んだプロダクトの作業項目のすべてを着手できなくしている理由。
  */
