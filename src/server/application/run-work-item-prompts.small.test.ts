@@ -924,6 +924,37 @@ describe("revisionPrompt", () => {
     });
   });
 
+  describe("a default branch that was merged without a conflict", () => {
+    const MERGE = "9".repeat(40);
+    const prompt = revisionPrompt(
+      ITEM,
+      { entries: [{ kind: "conflict", body: CONFLICT_ENTRY_BODY }] },
+      START,
+      nonce,
+      { state: "merged_cleanly", base: MERGE },
+    );
+
+    test("points at the merge commit, and forbids to rewrite it", () => {
+      expect(prompt).toContain(
+        `自動でマージしたコミット(\`${MERGE}\`)があります。そのコミットと、それより前のコミットは、書き換えないでください`,
+      );
+    });
+
+    test("says that nothing has to be done for the entry, and only the rest is to be fixed", () => {
+      expect(prompt).toContain(
+        "「衝突の解消の依頼」と書いた修正依頼のために、直すものはありません。ファクトリーが、既定のブランチを衝突なしに取り込み済みです。ほかの修正依頼と、検証で通らなかったものだけを、通常のコミットで直してください。",
+      );
+    });
+
+    test("writes no list of conflicts, and asks for no resolution", () => {
+      expect([
+        prompt.includes("conflict-paths"),
+        prompt.includes("衝突は、コミットで解消してください"),
+        prompt.includes(`git log ${START}..HEAD`),
+      ]).toEqual([false, false, false]);
+    });
+  });
+
   test("writes nothing about a conflict when no resolution is given", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 

@@ -83,6 +83,7 @@ import {
   prepareRevision,
   reviseWork,
   revisionTask,
+  startsAtVerification,
 } from "@/server/application/run-work-item-revise";
 import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
@@ -401,6 +402,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
 // 準備が書いた `conflict_head_sha`(PR のブランチの先頭)と `target_sha`(既定のブランチの先頭)から、同じマージを、複製のオブジェクトだけで求め直す。
 // マージは決まった入力から同じ結果になるので、コミットは準備のときの範囲の起点(`base_sha`)と同じになる。違えば、止める。
 // 既定のブランチを取り込み直さない。マージし直すこともしない(値が変わるのを防ぐ)。
+// 衝突なしに取り込めた実行(`mergedCleanly`)は、衝突を0件として返す。準備で GitHub に確かめたので、聞き直さない。
 async function resumedResolution(
   flow: RunFlow,
 ): Promise<ConflictResolutionContext | null> {
@@ -427,7 +429,7 @@ async function resumedResolution(
     );
   }
   flow.stop.check();
-  if (merged.kind !== "conflicts" || merged.mergeCommit !== run.baseSha) {
+  if (merged.kind === "unsupported" || merged.mergeCommit !== run.baseSha) {
     throw new RunFailure(
       "setup_failed",
       "the merge of the conflict resolution run is not the one that the run started from",
@@ -449,7 +451,7 @@ async function resumedResolution(
   return {
     headSha: run.conflictHeadSha,
     targetSha: run.targetSha,
-    conflicts: merged.conflicts,
+    conflicts: merged.kind === "clean" ? [] : merged.conflicts,
     identity,
   };
 }
@@ -907,12 +909,16 @@ async function workToPullRequest(
       holdForReview(context, pattern, document);
     }
   }
+  // 衝突なしに取り込めた既定のブランチを push するだけの実行は、エージェントに頼む作業がないので、検証へ進む。
+  const nothingToAsk =
+    runKind.kind === "revision" && startsAtVerification(context);
   if (
-    phase === "preparing" ||
-    phase === "defining_requirements" ||
-    phase === "designing" ||
-    phase === "implementing" ||
-    phase === "fixing"
+    !nothingToAsk &&
+    (phase === "preparing" ||
+      phase === "defining_requirements" ||
+      phase === "designing" ||
+      phase === "implementing" ||
+      phase === "fixing")
   ) {
     if (phase !== "fixing") setPhase(context, "implementing");
     // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。

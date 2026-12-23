@@ -1,8 +1,10 @@
+import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import {
   askInForm,
   untilRunLimit,
 } from "@/server/application/run-work-item-answer";
 import {
+  mergedCleanly,
   type RunContext,
   RunFailure,
 } from "@/server/application/run-work-item-context";
@@ -16,6 +18,7 @@ import {
   type ChangeRequest,
   type ChangeRequestEntry,
   type ChangeRequestReplyKind,
+  CLEAN_MERGE_REPLY_BODY,
   CONFLICT_GONE_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
   isConflictEntryKind,
@@ -34,19 +37,39 @@ const MAX_ASKS = 2;
 // 保存する、中身1件の答え。
 // 衝突の解消の依頼の中身で、衝突がもうなかった(マージしなかった)ときは、エージェントの答えによらず、決まった文で答える。
 // 直したと言っても、直すものがなかったので、答えの種別も `answer` にする。
+// 衝突なしに取り込めて、そのマージのコミットを push するときも、決まった文で答える。種別は `fix` にする。
 function replyOf(
   context: RunContext,
   entry: ChangeRequestEntry,
   kind: ChangeRequestReplyKind,
   body: string,
-) {
-  return isConflictEntryKind(entry.kind) && context.resolution === null
-    ? {
+): EntryReply {
+  if (isConflictEntryKind(entry.kind)) {
+    if (context.resolution === null) {
+      return {
         entryId: entry.id,
-        kind: "answer" as const,
+        kind: "answer",
         body: CONFLICT_GONE_REPLY_BODY,
-      }
-    : { entryId: entry.id, kind, body };
+      };
+    }
+    if (mergedCleanly(context)) {
+      return { entryId: entry.id, kind: "fix", body: CLEAN_MERGE_REPLY_BODY };
+    }
+  }
+  return { entryId: entry.id, kind, body };
+}
+
+/**
+ * 既定のブランチの取り込みだけを push する実行の答えを、エージェントに頼まずに、決まった文で保存する。
+ *
+ * @param context 準備を終えた、衝突なしに取り込めた実行(`mergedCleanly`)。
+ * @param request 衝突の解消の依頼だけでできた修正依頼。
+ */
+export function recordCleanMergeReplies(
+  context: RunContext,
+  request: ChangeRequest,
+): void {
+  recordStandIns(context, request.entries, CLEAN_MERGE_REPLY_BODY);
 }
 
 /** 答えを書かせた結果。 */
@@ -138,6 +161,7 @@ function recordStandIns(
  * 頼む起動が、実行の金額か時間の上限に達したときも、コミットがあれば投げず、答えを書けなかったと分かる決まった文を、すべての中身の答えにする(`limitedReplyBody`)。検証を通ったコミットを、答えが書けないことで失わないため。コミットがなければ、上限の失敗をそのまま投げる。
  * コミットがないときは、答えが決まらないので、`no_commits` の失敗にする。何も保存しない。
  * 衝突がもうなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`CONFLICT_GONE_REPLY_BODY`)。
+ * 衝突なしに取り込めたマージのコミットを push する実行(`mergedCleanly`)では、同じ中身に、決まった文の `fix` を書く(`CLEAN_MERGE_REPLY_BODY`)。
  * 保存は、すべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
  * すべての中身が答えを持っているとき(一時停止から再開した実行)は、答えを頼まずに、保存した答えを返す。
  * このとき、本文を頼む場合(コミットを足した実行で、控えがある)は、本文だけを1回頼む(`prBodyPrompt`)。頼み直さない。この起動が上限に達したら、本文なしとして、保存した答えを返す。

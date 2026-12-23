@@ -456,6 +456,14 @@ export const AUTO_CONFLICT_ENTRY_BODY =
 export const CONFLICT_GONE_REPLY_BODY =
   "PR は既定のブランチと衝突していませんでした。";
 
+/**
+ * 衝突の解消の依頼の中身に、衝突なしに取り込めた既定のブランチを push するときに返す答えの文。
+ *
+ * 手元の git は衝突なしに取り込めるのに、GitHub が衝突していると判断し続けるときに書く。エージェントの文は使わない。
+ */
+export const CLEAN_MERGE_REPLY_BODY =
+  "既定のブランチを取り込み、マージのコミットを PR に push しました。手元では衝突なしに取り込めましたが、GitHub は衝突していると判断していました。";
+
 export const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
 
 /**

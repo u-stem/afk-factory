@@ -397,7 +397,10 @@ function setUp(options: Options = {}) {
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async () => ({ kind: "absent" }),
       blobSizes: async () => new Map(),
-      mergeForResolution: async () => ({ kind: "clean" }),
+      mergeForResolution: async () => ({
+        kind: "clean",
+        mergeCommit: "0".repeat(40),
+      }),
       conflictMarkerPaths: async () => [],
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
