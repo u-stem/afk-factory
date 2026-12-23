@@ -67,6 +67,12 @@ describe("toMatchObject", () => {
     ).toThrow("(at value.a)");
   });
 
+  test("rejects the value after rejects", () => {
+    expect(() =>
+      expect(Promise.reject({ a: DATE })).rejects.toMatchObject({ a: DATE }),
+    ).toThrow("(at value.a)");
+  });
+
   test.each([
     ["rejected value", { a: DATE }],
     ["ordinary mismatch", { a: 2 }],
@@ -96,6 +102,23 @@ describe("toMatchObject", () => {
   ])("still accepts a partial match (%s)", (_case, received, expected) => {
     expect(received).toMatchObject(expected);
   });
+
+  // 仕組みは `objectContaining` の中を調べない。中身を比べるのは Bun なので、比べなくなったら落とす。
+  test.each([
+    ["Date", new Date(1), new Date(2)],
+    ["Set", new Set(["A"]), new Set(["B"])],
+    ["Map", new Map([["k", 1]]), new Map([["k", 2]])],
+    ["RegExp", /x/, /y/],
+  ])(
+    "still rejects different contents inside expect.objectContaining (%s)",
+    (_case, received, expected) => {
+      expect(() =>
+        expect({ a: { b: received } }).toMatchObject({
+          a: expect.objectContaining({ b: expected }),
+        }),
+      ).toThrow("expect(received).toMatchObject(expected)");
+    },
+  );
 
   test("still accepts a cyclic value", () => {
     expect(cyclic()).toMatchObject(cyclic());
