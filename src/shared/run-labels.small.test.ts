@@ -761,7 +761,10 @@ describe("rowNoteOf", () => {
     ["agent_error", "エージェントが異常終了しました"],
     ["leak_found", "push する変更に秘密の値が見つかりました"],
     ["leak_scan_failed", "秘密の値の走査ができませんでした"],
-    ["publish_failed", "push か PR の作成が通りませんでした"],
+    [
+      "publish_failed",
+      "push か PR の作成が通らないか、作業のフォルダを元に戻せませんでした",
+    ],
     ["worktree_missing", "再開する作業のフォルダが見つかりませんでした"],
     [
       "branch_diverged",
