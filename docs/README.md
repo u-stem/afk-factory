@@ -17,6 +17,13 @@
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/)
+  - アプリの「ドキュメント」に出す、短いページは次の4つである
+    - 何をするツールか、頼めること、利用者が決めること: [docs/guide/overview.md](./guide/overview.md)
+    - 状態の意味と、利用者がすること: [docs/guide/work-items.md](./guide/work-items.md)
+    - CLI と補完を入れる手順と、よく使うコマンド: [docs/guide/cli.md](./guide/cli.md)
+    - MCP の登録と消し方の手順と、つながったかの確かめ方: [docs/guide/mcp.md](./guide/mcp.md)
+    - 決め方と書き方は、[docs/ui/docs.md](./ui/docs.md) にある
+    - 状態の移り変わりの決まりは、[docs/factory/pipeline.md](./factory/pipeline.md) にある
   - 必要なもの、インストール、ログイン: [docs/guide/setup.md](./guide/setup.md)
   - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/guide/running.md](./guide/running.md)
   - データの置き場所、保存するもの、バックアップと復元、置き場所の移し方、増え方: [docs/guide/data.md](./guide/data.md)
@@ -29,8 +36,8 @@
     - 入れ方と変え方は、画面と API の操作である
     - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる
   - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
-  - ほかのリポジトリの Claude から使う MCP の入口（登録、ツール、渡していない操作）: [docs/guide/mcp.md](./guide/mcp.md)
-  - 端末から操作する CLI（`afkctl`）の入れ方、コマンド、出力、終了コード: [docs/guide/cli.md](./guide/cli.md)
+  - ほかのリポジトリの Claude から使う MCP の入口（登録の条件、ツール、渡していない操作）: [docs/reference/mcp.md](./reference/mcp.md)
+  - 端末から操作する CLI（`afkctl`）のリンクの置き方、コマンド、出力、終了コード: [docs/reference/cli.md](./reference/cli.md)
   - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/guide/change-requests.md](./guide/change-requests.md)
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/guide/investigation.md](./guide/investigation.md)
   - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは1日に1件）: [docs/guide/audit.md](./guide/audit.md)
@@ -73,6 +80,7 @@
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
   - 改善案の画面: [docs/ui/proposals.md](./ui/proposals.md)
+  - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
 - 見た目: `bun preview` で開いた画面

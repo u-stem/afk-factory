@@ -156,6 +156,11 @@ module.exports = {
       to: { path: `${FEATURE}|${SHARED}|${COMMON}` },
     },
     { from: { path: FEATURE }, to: EXTERNAL },
+    // 画面に出すガイドの本文。読むのは、ページの一覧を持つ1つのファイルだけである。
+    {
+      from: { path: "^src/client/features/docs/lib/doc-pages\\.ts$" },
+      to: { path: "^docs/guide/[^/]+\\.md$" },
+    },
     {
       from: { path: "^src/client/features/[^/]+/api/" },
       to: { path: server("presentation"), dependencyTypes: ["type-only"] },

@@ -9,7 +9,7 @@ import {
   DISALLOWED,
   REMARK_PLUGINS,
   SHARED_COMPONENTS,
-} from "@/client/features/work-items/components/markdown-prose";
+} from "@/client/components/markdown-prose";
 import { toSafeHref } from "@/client/features/work-items/lib/markdown-links";
 import { cleanUntrustedText } from "@/server/domain/untrusted-text";
 import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
