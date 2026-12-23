@@ -504,7 +504,7 @@ export const CONFLICT_LIST_MAX = 100;
  *
  * - `merged`: ファクトリーが、PR のブランチと既定のブランチを自動でマージしたコミット(`base`)を足場にしている。`conflicts` は、その衝突
  * - `merged_cleanly`: 手元では衝突なしに取り込めたが、GitHub は衝突していると判断している。取り込んだマージのコミット(`base`)を足場にしている。解消するものはない
- * - `gone`: 衝突は、もうない。マージせずに、PR のブランチの先頭のまま始めた
+ * - `gone`: 手元では衝突がなく、GitHub が衝突と判断し続けてもいない(確かめられなかったときを含む)。マージせずに、PR のブランチの先頭のまま始めた
  */
 export type ConflictResolution =
   | {
@@ -548,6 +548,65 @@ function mergedGuidance(
   ];
 }
 
+// 衝突の種類とパスの一覧の区切り。解消させる衝突がなければ、足さない。
+function conflictPathsPart(
+  resolution: ConflictResolution | undefined,
+): readonly UntrustedPart[] {
+  if (resolution?.state !== "merged") return [];
+  return [
+    {
+      label: "conflict-paths",
+      text: resolution.conflicts
+        .slice(0, CONFLICT_LIST_MAX)
+        .map(conflictLine)
+        .join("\n"),
+      note: "衝突の種類とパスの一覧",
+    },
+  ];
+}
+
+// ブランチに今あるコミットを伝え、書き換えさせない文。ファクトリーがマージした実行は、足場のマージのコミットを伝える。
+function branchLines(
+  resolution: ConflictResolution | undefined,
+  prBase: string,
+  conflictTag: string,
+): string[] {
+  switch (resolution?.state) {
+    case "merged":
+      return mergedGuidance(resolution, conflictTag);
+    case "merged_cleanly":
+      // 理由: 書かないと、取り込みのマージのコミットを、rebase や reset で消すことがあり、検証がやり直しになるため。
+      // 消してよい条件: 衝突なしに取り込めた実行で、この指示を外しても、エージェントがマージのコミットを書き換えないことを確かめたとき。
+      return [mergeBaseLine(resolution.base)];
+    case "gone":
+    case undefined:
+      return [
+        `ブランチには、この PR のコミットが既にあります(\`git log ${prBase}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,
+      ];
+  }
+}
+
+// 解消するもののない衝突の解消の依頼に、どう向き合うかの文。解消させるときと、依頼がないときは、足さない。
+function nothingToResolveLines(
+  resolution: ConflictResolution | undefined,
+): string[] {
+  switch (resolution?.state) {
+    case "gone":
+      return [
+        "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。その依頼のために、コミットも作業ツリーの変更もしないでください。後で頼む答えでは、その依頼の種別を `answer` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
+      ];
+    case "merged_cleanly":
+      return [
+        // 理由: 書かないと、ない衝突を探したり、取り込みをやり直したりして、要らないコミットを足すことがあるため。答えの種別を伝えないと、直していないとして、ほかの種別で答えるため。
+        // 消してよい条件: 衝突なしに取り込めた実行で、この指示を外しても、衝突の解消の依頼のためのコミットが出ないことを確かめたとき。
+        "「衝突の解消の依頼」と書いた修正依頼のために、直すものはありません。ファクトリーが、既定のブランチを衝突なしに取り込み済みです。ほかの修正依頼と、検証で通らなかったものだけを、通常のコミットで直してください。マージ、fetch、pull、push はしないでください。後で頼む答えでは、その依頼の種別を `fix` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
+      ];
+    case "merged":
+    case undefined:
+      return [];
+  }
+}
+
 /**
  * 確認待ちの PR への修正を頼む文を作る。
  *
@@ -567,7 +626,7 @@ function mergedGuidance(
  * 衝突の解消の依頼(`conflict`)があるときは、`resolution` で、衝突の扱いを足す。
  * ファクトリーがマージしたとき(`merged`)は、衝突の種類とパスだけを、別の区切りに入れて渡し、足場のコミットからの範囲を伝える。
  * git の文は渡さない。衝突なしに取り込めたとき(`merged_cleanly`)は、足場のコミットを伝え、その依頼のために直すものはないと伝える。
- * 衝突がもうないとき(`gone`)は、その依頼のために何もしないと伝える。
+ * 手元で衝突がないとき(`gone`)は、その依頼のために何もしないと伝える。
  *
  * @param prBase PR の基点のコミット。着手のコミットか、取り込んだ既定のブランチのコミット。このコミットの後から HEAD までが、PR のコミット。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
@@ -591,7 +650,6 @@ export function revisionPrompt(
   openFindings: readonly NumberedFinding[] = [],
 ): string {
   const { entries } = request;
-  const merged = resolution?.state === "merged" ? resolution : undefined;
   const fenced = fenceUntrusted(
     [
       { label: "work-item-title", text: item.title },
@@ -599,18 +657,7 @@ export function revisionPrompt(
       ...entries.flatMap((entry, index) =>
         entryParts(entry, index, entries.length, declines?.[index]),
       ),
-      ...(merged === undefined
-        ? []
-        : [
-            {
-              label: "conflict-paths",
-              text: merged.conflicts
-                .slice(0, CONFLICT_LIST_MAX)
-                .map(conflictLine)
-                .join("\n"),
-              note: "衝突の種類とパスの一覧",
-            },
-          ]),
+      ...conflictPathsPart(resolution),
       ...openFindingsPart(openFindings),
     ],
     nextNonce,
@@ -646,20 +693,10 @@ export function revisionPrompt(
         : "人の修正依頼";
   return [
     `次の作業項目は、実装して PR を出してあります。${subject}に沿って、同じ PR のブランチに修正をコミットまで行ってください。`,
-    // 理由: 書かないと、取り込みのマージのコミットを、rebase や reset で消すことがあり、検証がやり直しになるため。
-    // 消してよい条件: 衝突なしに取り込めた実行で、この指示を外しても、エージェントがマージのコミットを書き換えないことを確かめたとき。
-    ...(resolution?.state === "merged_cleanly"
-      ? [mergeBaseLine(resolution.base)]
-      : []),
-    ...(merged === undefined && resolution?.state !== "merged_cleanly"
-      ? [
-          `ブランチには、この PR のコミットが既にあります(\`git log ${prBase}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,
-        ]
-      : []),
-    ...(merged === undefined ? [] : mergedGuidance(merged, conflictTag)),
-    merged === undefined
-      ? "質問への答えや、直さないと決めた依頼には、コミットしなくてかまいません。そのときは、作業ツリーを変えないでください。修正依頼ごとの答えは、作業の後に、別に頼みます。"
-      : "質問への答えや、直さないと決めた依頼には、コミットしなくてかまいません。ただし、衝突の解消の依頼は別です。衝突は、コミットで解消してください。解消のコミットを足さずに、答えや見送りだけで終えることはできません。修正依頼ごとの答えは、作業の後に、別に頼みます。",
+    ...branchLines(resolution, prBase, conflictTag),
+    resolution?.state === "merged"
+      ? "質問への答えや、直さないと決めた依頼には、コミットしなくてかまいません。ただし、衝突の解消の依頼は別です。衝突は、コミットで解消してください。解消のコミットを足さずに、答えや見送りだけで終えることはできません。修正依頼ごとの答えは、作業の後に、別に頼みます。"
+      : "質問への答えや、直さないと決めた依頼には、コミットしなくてかまいません。そのときは、作業ツリーを変えないでください。修正依頼ごとの答えは、作業の後に、別に頼みます。",
     "依頼に質問が含まれているときは、その依頼のコードを直した場合でも、答えの文で質問に答えてください。",
     "PR の本文が今のコードと合っていないという依頼や指摘は、本文を書き直して直します。本文は、コミットを足した実行の、作業の後に、別に書き直させます。本文のために、ファイルを編集しないでください。コミットを足さない実行では、本文は更新されません。",
     AFTER_FIX_CHECK,
@@ -698,18 +735,7 @@ export function revisionPrompt(
           `「${ENTRY_SOURCE_TEXTS.review_finding}」の文は、コミットメッセージ、コード、コメントにそのまま写さないでください。`,
         ]
       : []),
-    ...(resolution?.state === "gone"
-      ? [
-          "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。その依頼のために、コミットも作業ツリーの変更もしないでください。後で頼む答えでは、その依頼の種別を `answer` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
-        ]
-      : []),
-    ...(resolution?.state === "merged_cleanly"
-      ? [
-          // 理由: 書かないと、ない衝突を探したり、取り込みをやり直したりして、要らないコミットを足すことがあるため。答えの種別を伝えないと、直していないとして、ほかの種別で答えるため。
-          // 消してよい条件: 衝突なしに取り込めた実行で、この指示を外しても、衝突の解消の依頼のためのコミットが出ないことを確かめたとき。
-          "「衝突の解消の依頼」と書いた修正依頼のために、直すものはありません。ファクトリーが、既定のブランチを衝突なしに取り込み済みです。ほかの修正依頼と、検証で通らなかったものだけを、通常のコミットで直してください。マージ、fetch、pull、push はしないでください。後で頼む答えでは、その依頼の種別を `fix` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
-        ]
-      : []),
+    ...nothingToResolveLines(resolution),
     "この PR の会話やコメントから、ほかの修正依頼を探さないでください。修正依頼は、ここに書いたものがすべてです。",
     ...openFindingsWorkLines(openFindings, fenced.nonce),
     fenced.text,

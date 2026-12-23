@@ -909,33 +909,7 @@ async function workToPullRequest(
       holdForReview(context, pattern, document);
     }
   }
-  // 衝突なしに取り込めた既定のブランチを push するだけの実行は、エージェントに頼む作業がないので、検証へ進む。
-  const nothingToAsk =
-    runKind.kind === "revision" && startsAtVerification(context);
-  if (
-    !nothingToAsk &&
-    (phase === "preparing" ||
-      phase === "defining_requirements" ||
-      phase === "designing" ||
-      phase === "implementing" ||
-      phase === "fixing")
-  ) {
-    if (phase !== "fixing") setPhase(context, "implementing");
-    // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
-    const asksTask =
-      phase === "preparing" ||
-      phase === "defining_requirements" ||
-      phase === "designing" ||
-      context.usage.sessionId() === null;
-    const declines =
-      asksTask && runKind.kind === "revision"
-        ? await findingDeclinesOf(context)
-        : undefined;
-    await context.session.work(
-      asksTask ? taskPrompt(context, declines) : CONTINUE_PROMPT,
-      "build",
-    );
-  }
+  await askForWork(context);
   // 修正の実行は、同じ PR を更新する。題は書かせず、依頼の中身ごとの答えと、書き直した本文を書かせる。
   if (runKind.kind === "revision") {
     await reviseWork(context, runKind.originRunId);
@@ -958,6 +932,31 @@ async function workToPullRequest(
         return writePrText(context, changes, head);
     }
   });
+}
+
+// 実装か修正の作業を、エージェントに頼む。まだ頼んでいなければ仕事の文を、途中で止まった実行なら続きを頼む。
+// 検証か PR の途中で止まった実行には、頼まない。
+async function askForWork(context: RunContext): Promise<void> {
+  const { runKind } = context;
+  // 衝突なしに取り込めた既定のブランチを push するだけの実行は、エージェントに頼む作業がないので、検証へ進む。
+  if (runKind.kind === "revision" && startsAtVerification(context)) return;
+  const { phase } = context.run;
+  const beforeWork =
+    phase === "preparing" ||
+    phase === "defining_requirements" ||
+    phase === "designing";
+  if (!beforeWork && phase !== "implementing" && phase !== "fixing") return;
+  if (phase !== "fixing") setPhase(context, "implementing");
+  // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
+  const asksTask = beforeWork || context.usage.sessionId() === null;
+  const declines =
+    asksTask && runKind.kind === "revision"
+      ? await findingDeclinesOf(context)
+      : undefined;
+  await context.session.work(
+    asksTask ? taskPrompt(context, declines) : CONTINUE_PROMPT,
+    "build",
+  );
 }
 
 // 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
