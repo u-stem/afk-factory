@@ -29,7 +29,7 @@ export type EntryRepliesFormat = {
   /**
    * 更新した PR の本文(`prBody`)だけを書かせるときの、結果の形の JSON Schema の文字列。
    *
-   * 答えを保存済みの実行(一時停止から再開した実行)が、本文だけを頼むときに使う。`parsePrBody` で読める。
+   * 頼む答えが残っていない実行(答えを保存した後に再開した実行と、push の後に決まった文で答える実行)が、本文だけを頼むときに使う。`parsePrBody` で読める。
    */
   readonly prBodyJsonSchema: string;
   /**

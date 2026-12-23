@@ -21,7 +21,8 @@
  * パターンの判断の形(`largeChange` を持つ形)は、題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
- * サーバーの `claude-login.ts` と `claude-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
+ * `--system-prompt-file` を渡された呼び出しは、アシスタントへの質問として、書きかけの文字と道具の呼び出しを、間を空けて出す(`assistant-fixtures.ts`)。作業もコミットもしない。
+ * サーバーの `claude-login.ts` と `claude-runner.ts` と `assistant-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
 import { existsSync, readdirSync } from "node:fs";
@@ -32,12 +33,21 @@ import { z } from "zod";
 
 import { PRE_REVIEW_OPENING } from "@/server/application/run-work-item-pre-review-prompts";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import {
+  ASSISTANT_TOOLS,
+  assistantToolName,
+} from "@/server/domain/assistant-tools";
 import { SETTINGS_DENY_TOOLS_FILE } from "@/server/domain/extension";
 import {
   PR_TEXT_BODY_MARKER,
   PR_TEXT_TITLE_MARKER,
 } from "@/server/domain/pr-text-answer";
 
+import {
+  assistantAnswerText,
+  type AssistantStep,
+  assistantSteps,
+} from "./assistant-fixtures";
 import { CLAIM_CONTRADICTED } from "./claim-fixtures";
 import {
   reviewItemTitleOf,
@@ -52,7 +62,7 @@ import {
   workLines,
 } from "./work-log-fixtures";
 
-// 引数の名前の一覧は、3つの集まりに分ける。`claude-runner.ts` の `claudeArgs` が渡す引数と、過不足なく同じになる。
+// 引数の名前の一覧は、3つの集まりに分ける。`claudeArgs`(`claude-runner.ts`)と `assistantArgs`(`assistant-runner.ts`)が渡す引数を合わせたものと、過不足なく同じになる。
 // 同じかどうかは `fake-claude-args.small.test.ts` が確かめる。本物が引数を足すと、そのテストが落ちる。
 // 値を1つ取る引数。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
 export const VALUE_FLAGS = new Set([
@@ -69,6 +79,8 @@ export const VALUE_FLAGS = new Set([
   "--json-schema",
   "--model",
   "--effort",
+  "--allowedTools",
+  "--system-prompt-file",
 ]);
 
 /** 値を取らない引数。 */
@@ -77,6 +89,8 @@ export const BOOLEAN_FLAGS = new Set([
   "--verbose",
   "--strict-mcp-config",
   "--no-session-persistence",
+  "--include-partial-messages",
+  "--disable-slash-commands",
 ]);
 
 // 次の `-` で始まる引数まで、値をいくつでも取る引数。値は、まねる動きに要らないので読み捨てる。
@@ -90,6 +104,9 @@ const FIVE_HOUR_UTILIZATION = 0.34;
 const FIVE_HOUR_RESET_AFTER_SECONDS = 60 * 60;
 const SEVEN_DAY_UTILIZATION = 0.04;
 const SEVEN_DAY_RESET_AFTER_SECONDS = 3 * 24 * 60 * 60;
+
+// アシスタントの答えの、文字と文字の間のミリ秒。足されていく様子が、画面で見える長さにする。
+const ASSISTANT_STEP_MS = 60;
 
 // ログインの期限までの日数。
 const LOGIN_DAYS = 20;
@@ -109,6 +126,8 @@ type PrintCall = {
   readonly model: string | null;
   /** `--settings` で渡された設定のファイル。渡されなければ null。 */
   readonly settings: string | null;
+  /** `--system-prompt-file` を渡されたか。アシスタントの起動だけが渡す。 */
+  readonly answersQuestion: boolean;
   readonly prompt: string;
 };
 
@@ -179,6 +198,7 @@ export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
     jsonSchema: values.get("--json-schema") ?? null,
     model: values.get("--model") ?? null,
     settings: values.get("--settings") ?? null,
+    answersQuestion: values.has("--system-prompt-file"),
     prompt,
   };
 }
@@ -275,6 +295,7 @@ export function initEvent(
     permissionMode: call.permissionMode,
     tools: [
       ...call.tools,
+      ...(call.answersQuestion ? ASSISTANT_TOOLS.map(assistantToolName) : []),
       ...(call.jsonSchema === null ? [] : [STRUCTURED_OUTPUT_TOOL]),
     ],
     mcp_servers: found.mcpServers.map((name) => ({
@@ -581,7 +602,7 @@ export function prTextAnswer(title: string | null): string {
 
 // 本文だけを頼む文の書き出し(`run-work-item-prompts.ts` の `prBodyPrompt`)。
 const PR_BODY_ALONE_START =
-  "作業は終わり、修正依頼への答えは、もう保存してあります。";
+  "作業は終わりました。修正依頼への答えは、書かなくてかまいません。";
 
 // 調査の報告を頼む文の一文(`run-work-item-investigation-prompts.ts` の `reportPrompt`)。
 const REPORT_ASKED = /次に、調査の報告を、決まった形の JSON で書いてください/;
@@ -1190,15 +1211,87 @@ function structuredAnswer(
   throw new Error("fake claude: unsupported --json-schema");
 }
 
+/**
+ * アシスタントの筋書きの1歩を、本物の claude と同じ形の行にする。
+ *
+ * @param step 書きかけの文字か、道具の呼び出し。
+ * @returns 文字は `--include-partial-messages` の差分の行、道具は `assistant` の行。
+ */
+export function assistantStepEvent(step: AssistantStep) {
+  return "text" in step
+    ? {
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: step.text },
+        },
+      }
+    : {
+        type: "assistant",
+        message: {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_fake_assistant",
+              name: assistantToolName(step.tool),
+              input: step.input,
+            },
+          ],
+        },
+      };
+}
+
+// アシスタントの質問に、筋書きのとおりに答える。止められるまで待つ筋書きでは、答え終わらない。
+async function answerQuestion(call: PrintCall): Promise<void> {
+  const sessionId = crypto.randomUUID();
+  const model = modelNameOf(call.model, undefined);
+  emit(
+    initEvent(
+      sessionId,
+      call,
+      await discover(call),
+      FAKE_CLAUDE_VERSION,
+      model,
+    ),
+  );
+  emit(rateLimitEvent(Date.now()));
+  const { steps, waits } = assistantSteps(call.prompt);
+  for (const step of steps) {
+    emit(assistantStepEvent(step));
+    await Bun.sleep(ASSISTANT_STEP_MS);
+  }
+  if (waits) {
+    setInterval(() => {}, 2 ** 31 - 1);
+    return;
+  }
+  emit(
+    resultEvent({
+      sessionId,
+      totalCostUsd: COSTS.answer,
+      text: assistantAnswerText(steps),
+      structuredOutput: null,
+      modelUsage: modelUsageOf({ [model]: COSTS.answer }, model),
+    }),
+  );
+}
+
 async function main(): Promise<void> {
   const [stateDir = "", ...args] = Bun.argv.slice(2);
   const call = parseClaudeArgs(args);
   if (call.kind === "auth_status") {
     const expiresAt = new Date(Date.now() + LOGIN_DAYS * 24 * 60 * 60 * 1000);
     emit({ loggedIn: true, loginExpiresAt: expiresAt.toISOString() });
-    return;
+  } else if (call.answersQuestion) {
+    await answerQuestion(call);
+  } else {
+    await runWork(stateDir, call);
   }
+}
 
+// 実行と、登録の前の確かめなどの呼び出しをまねる。
+async function runWork(stateDir: string, call: PrintCall): Promise<void> {
   const sessionId = call.resume ?? crypto.randomUUID();
   const sessionFile = join(stateDir, "sessions", `${sessionId}.json`);
   const previous = existsSync(sessionFile)

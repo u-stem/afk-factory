@@ -41,6 +41,7 @@ import {
   toInitEvent,
   toRateLimit,
 } from "@/server/infrastructure/agent/stream-json";
+import { forEachLine } from "@/server/infrastructure/process/for-each-line";
 import { lowPriorityArgv } from "@/server/infrastructure/process/low-priority";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { killProcessGroup } from "@/server/infrastructure/process/spawn-command";
@@ -209,26 +210,6 @@ function spawnClaude(options: RunnerOptions, request: AgentRequest) {
   } catch {
     return undefined;
   }
-}
-
-// 1行ずつ `onLine` に渡す。最後の行に改行がなくても渡す。
-async function forEachLine(
-  stream: ReadableStream<Uint8Array>,
-  onLine: (line: string) => void,
-): Promise<void> {
-  const decoder = new TextDecoder();
-  let pending = "";
-  for await (const chunk of stream) {
-    pending += decoder.decode(chunk, { stream: true });
-    let newline = pending.indexOf("\n");
-    while (newline !== -1) {
-      onLine(pending.slice(0, newline));
-      pending = pending.slice(newline + 1);
-      newline = pending.indexOf("\n");
-    }
-  }
-  pending += decoder.decode();
-  if (pending !== "") onLine(pending);
 }
 
 // 出力の末尾だけを持ちながら、終わりまで読む。

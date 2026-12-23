@@ -37,7 +37,7 @@ export type ProcessRegistry = {
   /**
    * 今動いている、作業の子のプロセスの数。`background` の子は数えない。
    *
-   * 実行のエージェント、登録の前の確かめと、パターンの判断のエージェント、ログインを読む claude、
+   * 実行のエージェント、登録の前の確かめと、パターンの判断と、アシスタントのエージェント、ログインを読む claude、
    * git、gh(どの呼び出しも)、betterleaks、setup と checks と mutation のコマンドが、数に入る。
    * 更新の前に、何も動いていないかを見るために使う(`ChildProcesses`)。
    * 子の間の隙間は、数えない。見張りの回や判断の途中は、`InFlightWork` が見る。
