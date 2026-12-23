@@ -61,7 +61,6 @@ import {
   type DependencyCheck,
   dependencyRecordLines,
   needsDependencyLook,
-  NO_DEPENDENCY_CHECK,
 } from "@/server/domain/added-dependencies";
 import {
   type ChangeSummary,
@@ -451,7 +450,7 @@ async function planPush(
   const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
     context,
     verified.head,
-    { counted, changes, conflictResolution: false },
+    { counted, changes },
   );
   context.stop.check();
   await checkBeforePush(
@@ -467,7 +466,6 @@ async function planPush(
       ciPaths,
       closingReferences,
       skippedTests,
-      dropTestChangedFlag: false,
     });
   return {
     flagChanges,
@@ -636,7 +634,7 @@ export function ciFilePaths(
  *
  * @param context 検証を通った実行。
  * @param head 検証したコミット。
- * @param changes 着手のコミット(`configSha`)から `head` までの変更。起点が同じときに、そのまま返す。
+ * @param changes PR ぜんたいの変更(`changesBaseOf` から `head` まで)。範囲の起点が `configSha` と同じときに、そのまま返す。既定のブランチを取り込んだ実行の起点は、取り込みのコミットなので、同じにならない。
  * @returns 足した変更と、CI のパスのリンク。
  */
 export async function readPushScope(
@@ -663,14 +661,11 @@ export async function readPushScope(
  *
  * どちらも、印と同じ範囲の差分(`counted`)から読む。
  * 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
- * 衝突の解消の実行は、差分を読まないので、どちらも確かめない。
- * 既定のブランチから取り込んだテストと `package.json` を、エージェントが足したものと取り違えないため。
- * 衝突の解消の実行かどうかは、呼ぶ側が渡す。この関数は、実行の状態から決めない。
+ * 変わった `package.json` も、読めなかったものとして知らせる(`readAddedDependencies`)。
  *
  * @param context 検証を通った実行。
  * @param head 検証したコミット。
- * @param input `counted` は行の数を添えた差分(読めなかったとき、読まないときは undefined)、`changes` は同じ範囲の、変わったファイルの一覧。
- * @param input.conflictResolution 衝突の解消の実行なら true。true のときは、テストの確かめを差分なしで行い、依存は確かめない(`NO_DEPENDENCY_CHECK`)。
+ * @param input `counted` は行の数を添えた差分(読めなかったときは undefined)、`changes` は同じ範囲の、変わったファイルの一覧。
  * @returns 飛ばす書き方を足したテストのファイルと、足した依存の確かめの結果。
  */
 export async function readSkippedTestsAndDependencies(
@@ -679,20 +674,22 @@ export async function readSkippedTestsAndDependencies(
   input: {
     readonly counted: readonly TreeDiffEntry[] | undefined;
     readonly changes: readonly TreeChange[];
-    readonly conflictResolution: boolean;
   },
 ): Promise<{
   readonly skippedTests: TestScan;
   readonly dependencies: DependencyCheck;
 }> {
-  const { counted, changes, conflictResolution } = input;
+  const { counted, changes } = input;
   const skippedTests =
-    counted === undefined && !conflictResolution
+    counted === undefined
       ? unreadWithoutDiff(changes)
       : await scanTestFiles(context.deps, context.run.repository, counted);
-  const dependencies = conflictResolution
-    ? NO_DEPENDENCY_CHECK
-    : await readAddedDependencies(context, head, counted, changes);
+  const dependencies = await readAddedDependencies(
+    context,
+    head,
+    counted,
+    changes,
+  );
   return { skippedTests, dependencies };
 }
 
@@ -1121,34 +1118,12 @@ function recordEnd(body: string, start: number): number {
     ? body.indexOf(RECORD_END, start)
     : line.index + line[0].length - RECORD_END.length;
 }
-// 衝突の解消の実行の記録に足す、ファクトリーが書いた1行。
-const TEST_FLAGS_UNCHECKED_LINE =
-  "この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない";
 // 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
 const RECORD_FLAG_ITEMS = 50;
 // 記録の、足した依存の行の上限。問い合わせる数の上限(50)を超えた分の、確かめていない行も並べられるようにする。
 const RECORD_DEPENDENCY_ITEMS = 100;
 // 記録の、足した依存の行の、文字数の合計の上限。本文が GitHub の大きさの上限(65,536文字)に近づかないため。
 const RECORD_DEPENDENCY_CHARS = 8_000;
-
-// 記録の「足した依存」の節の見出し。GitHub の画面で直した本文は、改行が CRLF になる。
-const DEPENDENCY_SECTION = /\r?\n#### 足した依存\r?\n/;
-
-/**
- * 本文のファクトリーの記録に、「足した依存」の節があるか答える。
- *
- * 衝突の解消の実行が、前の実行の節を、黙って消さないかを決めるために使う。
- * 見るのは、記録(`withRecord` が置き換える範囲)の中の、節の見出しだけである。本文のほかの部分と、節の中身は、読まない。
- *
- * @param body PR の今の本文。
- */
-export function recordHasDependencySection(body: string): boolean {
-  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
-  if (start === undefined) return false;
-  const end = recordEnd(body, start);
-  const record = end === -1 ? body.slice(start) : body.slice(start, end);
-  return DEPENDENCY_SECTION.test(record);
-}
 
 /**
  * 本文の、ファクトリーの記録より前の文を返す。記録がなければ、本文の全体を返す。
@@ -1350,7 +1325,6 @@ function proseNoticeLine(notice: ProseNotice): string {
 }
 
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
-// 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // ミューテーションテストの記録があれば、PR 前のレビューを終えられなかったことの行の次に、その結果の1行を足す(`mutationTestLines`)。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
@@ -1378,8 +1352,6 @@ export function factoryRecord(
   },
 ): string {
   const { notice, claims, fix, missingTemplate } = extras;
-  // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
-  const testFlagsUnchecked = context.resolution !== null;
   const now = context.deps.clock.now();
   const dependencyLines = dependencyRecordLines(dependencies, now, {
     maxLines: RECORD_DEPENDENCY_ITEMS,
@@ -1388,7 +1360,6 @@ export function factoryRecord(
   const headings = [
     ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
     ...(fix?.unfixedMust === true ? ["直していない指摘（must）あり"] : []),
-    ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),
     ...(needsDependencyLook(dependencies, now) ? ["足した依存に要確認"] : []),
     ...(claims !== undefined && hasContradiction(claims.check)
       ? ["記録と合わない主張あり"]
@@ -1418,12 +1389,11 @@ export function factoryRecord(
           `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
         ]),
     "#### 人の確認が要る変更",
-    bullets([
-      ...(flags.length === 0
+    bullets(
+      flags.length === 0
         ? ["なし"]
-        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`)),
-      ...(testFlagsUnchecked ? [TEST_FLAGS_UNCHECKED_LINE] : []),
-    ]),
+        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
+    ),
     // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
     ...(dependencyLines.length === 0
       ? []
@@ -1479,18 +1449,15 @@ function riskOf(
  * 人の確認が要る変更の印と、変更の要約と、危険度を決める。
  *
  * 読み書きはしない。印の元になる値は、呼ぶ側が先に読んで渡す。
- * 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。
- * エージェントが変えたものではないので、既存のテストの変更の印(`test_changed`)は決めない。
- * 変更の要約は、行の数を添えた差分を読んでいなければ作らず、危険度も決めない(`riskOf`)。
+ * 変更の要約は、行の数を添えた差分を読めなければ作らず、危険度も決めない(`riskOf`)。
  *
  * @param context 検証を通った実行。
  * @param verified 検証の結果。設定の保護するパスから、印を決める。
  * @param input.flagChanges 消した行の数を添えた変更の一覧(`withDeletedLines`)。
- * @param input.counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
+ * @param input.counted 行の数を添えた差分。読めなかったときは undefined。
  * @param input.ciPaths CI のファイルのパス。
  * @param input.closingReferences コミットの閉じる語の参照。
  * @param input.skippedTests 飛ばす書き方を足したテストのファイル。
- * @param input.dropTestChangedFlag 既存のテストの変更の印(`test_changed`)を落とすなら true。衝突の解消の実行で true にする。実行の状態からは決めない。
  * @returns 印と、変更の要約と、危険度。要約と危険度は、決めなかったときは undefined。
  */
 export function decideFlagsAndRisk(
@@ -1502,25 +1469,18 @@ export function decideFlagsAndRisk(
     readonly ciPaths: readonly string[];
     readonly closingReferences: CommitClosingRead;
     readonly skippedTests: TestScan;
-    readonly dropTestChangedFlag: boolean;
   },
 ): FlagsAndRisk {
-  const {
-    flagChanges,
-    counted,
-    ciPaths,
-    closingReferences,
-    skippedTests,
-    dropTestChangedFlag,
-  } = input;
+  const { flagChanges, counted, ciPaths, closingReferences, skippedTests } =
+    input;
   const flags = reviewFlags(
     flagChanges,
     verified.config.protectedPaths,
     ciPaths,
     closingReferences,
     skippedTests,
-  ).filter((flag) => !dropTestChangedFlag || flag.kind !== "test_changed");
-  // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
+  );
+  // 印を決めた範囲の大きさを、実行に残す。読めなければ、残さない。ここでは待たない。
   const summary =
     counted === undefined ? undefined : toChangeSummary(counted, flags);
   return { flags, summary, risk: riskOf(context, summary) };
@@ -1529,7 +1489,7 @@ export function decideFlagsAndRisk(
 /**
  * 修正の実行が決めなかったときに、PR の本文の記録に残す危険度を選ぶ。
  *
- * 衝突の解消の実行と、差分を読めなかった実行は、危険度を決めない。そのとき、記録の行を消さず、同じ PR の、前の実行の値を使う。
+ * 差分を読めなかった実行は、危険度を決めない。そのとき、記録の行を消さず、同じ PR の、前の実行の値を使う。
  * 同じ PR の実行は、PR を作った実行と、その修正の実行である。そのうち、危険度を持つ、いちばん新しい実行の値を選ぶ。
  * 画面(`currentRiskOf`)と統計の表(`sqlite-metrics-source.ts`)が、同じ決まりで選ぶ。3つは、同じ値を言う。
  * 選んだ値は、実行には書かない。実行が決めた値だけを、実行に残す。
@@ -1833,14 +1793,14 @@ function gateReviewLines(context: RunContext): string[] {
 /**
  * push する変更が足した依存を、npm のレジストリで確かめる。PR の記録に書くための結果で、実行の流れは変えない。
  *
- * 記録の他の印と同じ範囲(`RunContext.configSha` から検証した HEAD まで)の差分を読む。
+ * 記録の他の印と同じ範囲(`changesBaseOf` から検証した HEAD まで)の差分を読む。
  * 差分を読めなかったときは、変わった `package.json` を、確かめられなかったものとして返す。
  * 確かめられなかったことは、実行を失敗にも、一時停止にもしない(`checkAddedDependencies`)。
  * 確かめ全体には期限があり、実行を止める合図(一時停止と中止)でも打ち切る。止める合図が出ていれば、確かめた後に `RunStopped` を投げる。
  *
  * @param context 検証を通った実行。
  * @param head 検証したコミット。リポジトリのレジストリの設定を、このコミットと、着手のコミット(`RunContext.configSha`)の2つの時点から読む。
- * @param counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
+ * @param counted 行の数を添えた差分。読めなかったときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。
  * @returns 足した依存の確かめの結果。
  * @throws 実行を止める合図が出ていれば `RunStopped`。

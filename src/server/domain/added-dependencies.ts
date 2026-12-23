@@ -93,30 +93,7 @@ export type DependencyCheck = {
   readonly unread: readonly string[];
   /** 上書きの入れ子が深すぎて、一部を読めなかった `package.json` のパス。足した依存を、一部しか確かめられなかった。 */
   readonly cutOff?: readonly string[];
-  /** true なら、この実行が足した依存を確かめない実行で、そのことを記録に書く(`DEPENDENCIES_UNCHECKED_LINE`)。 */
-  readonly skipped?: true;
 };
-
-/** 足した依存がなく、読めなかったファイルもない結果。記録に節を足さない。 */
-export const NO_DEPENDENCY_CHECK: DependencyCheck = {
-  entries: [],
-  unread: [],
-};
-
-/**
- * 衝突の解消の実行が、前の記録にあった「足した依存」の節を、書き換えるときに書く結果。
- *
- * 衝突の解消の実行は、足した依存を確かめない。前の実行が書いた節を、黙って消さないため、確かめていないことを書く。
- */
-export const DEPENDENCIES_UNCHECKED: DependencyCheck = {
-  entries: [],
-  unread: [],
-  skipped: true,
-};
-
-/** 確かめていない実行が、「足した依存」の節に書く、ファクトリーが決めた1行。 */
-export const DEPENDENCIES_UNCHECKED_LINE =
-  "この実行は衝突の解消なので、足した依存を確かめていない";
 
 /** 公開から、この日数より新しいパッケージは、人の確かめを促す。 */
 const YOUNG_PACKAGE_DAYS = 3;
@@ -573,13 +550,7 @@ export function dependencyRecordLines(
       odd: true,
     })),
   ];
-  const all = [
-    ...(check.skipped === true
-      ? [{ text: DEPENDENCIES_UNCHECKED_LINE, odd: true }]
-      : []),
-    ...rendered,
-    ...extra,
-  ];
+  const all = [...rendered, ...extra];
   const lines = [...all.filter((l) => l.odd), ...all.filter((l) => !l.odd)].map(
     (l) => l.text,
   );
@@ -622,7 +593,6 @@ function fitLines(
  * - 名前が npm の決まりに合わない依存
  * - 確かめられなかった依存と、確かめていない依存(この変更がレジストリの設定を変えたために、送らなかったものを含む)と、読めなかった `package.json`
  * - レジストリの外から入れる依存(git、URL)
- * - 衝突の解消の実行が、前の節を確かめ直さずに書き換えたこと
  * - 最初の公開から `YOUNG_PACKAGE_DAYS` 日に満たない依存
  *
  * @param check 確かめた結果。
@@ -633,7 +603,6 @@ export function needsDependencyLook(
   now: Date,
 ): boolean {
   return (
-    check.skipped === true ||
     check.unread.length > 0 ||
     (check.cutOff?.length ?? 0) > 0 ||
     check.entries.some(

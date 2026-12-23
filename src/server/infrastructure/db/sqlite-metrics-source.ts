@@ -299,7 +299,7 @@ function readPullRequests(
   scope: MetricsScope,
 ): PullRequestOutcome[] {
   // PR の変更の要約は、PR を push した実行(PR を作った実行と、その修正の実行)のうち、要約を持つ最新の実行のもの。
-  // 修正の実行は、PR を作った実行を `origin_run_id` で指す。衝突の解消の実行は要約を持たないので、読み飛ばす。
+  // 修正の実行は、PR を作った実行を `origin_run_id` で指す。要約を持たない実行(差分を読めなかった実行など)は、読み飛ばす。
   // 行ごとの相関副問い合わせで引く。`runs_origin_run_id_idx` と主キーで引けるので、PR ごとに実行を読み直さない。
   const pushRuns = alias(runs, "push_runs");
   // 区切りごとの数字(`series`)は、要約を使わないので、副問い合わせを流さない。

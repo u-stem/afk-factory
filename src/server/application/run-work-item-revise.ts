@@ -26,6 +26,7 @@ import {
   saveClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
 import {
+  changesBaseOf,
   type ConflictResolutionContext,
   finishInReview,
   mergedCleanly,
@@ -68,7 +69,6 @@ import {
   type ProseNotice,
   readPushScope,
   readSkippedTestsAndDependencies,
-  recordHasDependencySection,
   refreshedLines,
   scanForLeaks,
   scanMergeCommitObject,
@@ -88,10 +88,6 @@ import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
-import {
-  DEPENDENCIES_UNCHECKED,
-  type DependencyCheck,
-} from "@/server/domain/added-dependencies";
 import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
@@ -954,9 +950,8 @@ export async function reviseWork(
   const replied = await recordEntryReplies(context, requestOf(context), true, {
     current: copies[0] ?? null,
     openFindings: open?.findings ?? [],
-    // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、節は頼まない。
     changedTests:
-      read === undefined || context.resolution !== null
+      read === undefined
         ? []
         : changedTestFiles(withDeletedLines(read.changes, read.counted)),
   });
@@ -1112,22 +1107,18 @@ type RangeChanges = {
   readonly counted: readonly TreeDiffEntry[] | undefined;
 };
 
-// PR ぜんたいの変更(着手のコミットから検証した HEAD まで)と、行の数を添えた差分を読む。変更を読めなければ、例外を投げる。
-// 行の数を添えた差分は、衝突の解消の実行では読まない。検証した先頭に、既定のブランチの取り込みが入っていて、PR の基点からの差分が、取り込んだ分だけ膨らむため。
+// PR ぜんたいの変更(`changesBaseOf` から検証した HEAD まで)と、行の数を添えた差分を読む。変更を読めなければ、例外を投げる。
+// 既定のブランチを取り込んだ実行でも、起点が取り込んだ先頭なので、取り込んだだけの変更は入らない。
 async function readRangeChanges(
   context: RunContext,
   head: string,
 ): Promise<RangeChanges> {
   const changes = await context.deps.git.changesSince(
     context.run.repository,
-    context.configSha,
+    changesBaseOf(context),
     head,
   );
-  const counted =
-    context.resolution === null
-      ? await readChangeDiff(context, head)
-      : undefined;
-  return { changes, counted };
+  return { changes, counted: await readChangeDiff(context, head) };
 }
 
 // `readRangeChanges` の、失敗しない版。読めなければ、ログに残して undefined を返す。
@@ -1161,13 +1152,14 @@ async function tryReadRangeChanges(
  * 次の順に進める。
  * 1. 範囲の起点(`base_sha`)の後から検証した HEAD までを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed`
  * 2. push の向き先を確かめ、範囲の起点の後の差分が CI のファイルに触れるときは、実行を一時停止にする(`publish` と同じ決まり)
- * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。ファクトリーが並べた依頼(`auto_conflict`だけ)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
+ * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。ファクトリーが並べた依頼(`isAutomaticRequest`)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
+ *    - 頼まれていない衝突の解消だけを push するところなら、違うか読めないときに、push せず、答えだけで成功にする(`endsBeforePush`)
  * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
  *    - 人の確認が要る変更の印と、変更の要約と、危険度は、5 の後の push の直前に決める。コミットの閉じる語の参照も、そこで読む
  *    - 衝突なしに取り込めた実行(`mergedCleanly`)は、通った直後に、衝突の解消の依頼の答えを保存する
- * 7. 本文を書き換える。記録は、PR の基点から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
+ * 7. 本文を書き換える。記録は、`changesBaseOf` から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
  *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
  *    - 文を置き換えなかったときは、記録に、そのわけの1行を書く(`proseNoticeLine`)
  * 8. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は `pr_updated` で、頼まれていない衝突の解消だけを push したときは、答えの終わり方である(`publishedReason`)
@@ -1176,7 +1168,7 @@ async function tryReadRangeChanges(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`resolved` は、確かめさせた PR 前の指摘(`open`)と、後の修正で解けたというエージェントの答え(`answers`)で、確かめさせなかったときは undefined。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`limit` は書かせる起動が達した上限(達しなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
+ * @param body 本文の書き直し。`resolved` は、確かめさせた PR 前の指摘(`open`)と、後の修正で解けたというエージェントの答え(`answers`)で、確かめさせなかったときは undefined。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`limit` は書かせる起動が達した上限(達しなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(`changesBaseOf` から検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
  */
 async function publishRevision(
   context: RunContext,
@@ -1204,18 +1196,17 @@ async function publishRevision(
   const { changes, counted } =
     body.read ?? (await readRangeChanges(context, verified.head));
   // 飛ばす書き方を足したテストのファイルと足した依存は、差分を読んだ直後に読む。push の直前に待つことを増やさないため。
-  // 前の実行の依存の節は、消さずに、確かめていないことを書く(`recordsOf`)。
   const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
     context,
     verified.head,
-    { counted, changes, conflictResolution: context.resolution !== null },
+    { counted, changes },
   );
   const { added, links } = await readPushScope(context, verified.head, changes);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
   const refresh = await readyProse(context, body, verified);
   // 書き直した本文を使うときは、その文のコマンドと主張を、記録と照らす。記録するだけで、止める合図のほかは、この後の流れを変えない。
-  // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。衝突の解消の実行は、差分を渡さない(`counted` がない)。
+  // 照らす間に、道具を持たない新しいセッションを、1回だけ起動する。
   // 使わないときは、起動せず、本文は前のままなので、前の実行の結果を引き継ぐ(下の `carriedClaims`)。
   const claims =
     refresh.kind === "use"
@@ -1244,18 +1235,18 @@ async function publishRevision(
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
-  // コミットのメッセージの閉じる語は、PR ぜんたい(PR の基点から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
+  // コミットのメッセージの閉じる語は、PR ぜんたい(`changesBaseOf` から検証した HEAD まで)から読む。マージの後に閉じるのは、このコミットだけではないため。
   // 今の本文が Issue を閉じるかは、本文を読んだ後に分かるので、閉じるときと閉じないときの2通りで読み、読んだ後に選ぶ。
   // 文を置き換えるときは、足す行(`refreshedLines`)で選ぶ。置き換えないときは、今の本文に閉じる行があるか(`closesInBody`)で選ぶ。
   const closingReadings = await readCommitClosingReadings(
     deps,
     run,
     context.item.effectiveProductId,
-    context.configSha,
+    changesBaseOf(context),
     verified.head,
   );
   context.stop.check();
-  // 要約は、衝突の解消の実行でなければ、push するコミットと読んだ先頭(`verified.head`)が同じである(`commitToPush`)。
+  // 要約は、読んだ先頭(`verified.head`)から作る。既定のブランチを取り込んだ実行では、push するコミットと違うが、木は同じである(`commitToPush`)。
   const decide = (closingReferences: CommitClosingRead) => {
     const decided = decideFlagsAndRisk(context, verified, {
       flagChanges: withDeletedLines(changes, counted),
@@ -1263,8 +1254,6 @@ async function publishRevision(
       ciPaths: ciFilePaths(changes, links),
       closingReferences,
       skippedTests,
-      // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は決めない。
-      dropTestChangedFlag: context.resolution !== null,
     });
     // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
     return {
@@ -1308,16 +1297,15 @@ async function publishRevision(
   // 今の本文は、読んだ後でないと分からないので、置き換えない記録は、本文を受けて作る。
   const recordsFor = (
     { flags, shownRisk }: (typeof decisions)["closing"],
-    check: DependencyCheck,
     current: string,
   ) => ({
-    replaced: factoryRecord(context, verified, flags, shownRisk, check, {
+    replaced: factoryRecord(context, verified, flags, shownRisk, dependencies, {
       claims:
         claims === undefined ? undefined : { check: claims, carried: false },
       fix,
       missingTemplate,
     }),
-    kept: factoryRecord(context, verified, flags, shownRisk, check, {
+    kept: factoryRecord(context, verified, flags, shownRisk, dependencies, {
       fix,
       missingTemplate,
       notice: refresh.kind === "keep" ? refresh.notice : "edited",
@@ -1330,16 +1318,8 @@ async function publishRevision(
             },
     }),
   });
-  // 衝突の解消の実行は、足した依存を確かめない。置き換える記録が「足した依存」の節を持っていれば、消さずに、確かめていないことを書く。
-  // 本文は人が書き換えられるので、読むのは、記録の中の節の見出しの有無だけで、本文の文は写さない。
   const recordsOf = (current: string) =>
-    recordsFor(
-      decisionFor(current),
-      context.resolution !== null && recordHasDependencySection(current)
-        ? DEPENDENCIES_UNCHECKED
-        : dependencies,
-      current,
-    );
+    recordsFor(decisionFor(current), current);
   const closing = factoryClosingLines(context);
   // PR を作るときに、閉じずに参照する行を足していれば、その行も、ファクトリーの行として比べる。
   const referring = factoryClosingLines(context, false);
@@ -1426,8 +1406,8 @@ async function publishRevision(
 }
 
 // 始めるときに確かめた後も、承認と自動マージは変わりうるので、push の前に、もう一度確かめる。push せずに実行を終えたら true。
-// ファクトリーが並べた依頼は、失敗にする。
-// 頼まれていない衝突の解消だけを push する実行は、push せずに、答えだけで終える。人が頼んだのは答えだけで、承認済みの PR に足すコミットは頼んでいないため。
+// 頼まれていない衝突の解消だけを push する実行は、push せずに、答えだけで終える。依頼への答えにコミットは要らず、承認済みの PR に足すコミットは誰も頼んでいないため。ファクトリーが並べた指摘だけの依頼も、すべて見送れば、ここに入る。
+// ファクトリーが並べた依頼で、解消か直しを push するものは、失敗にする。
 // 人が頼んだ直しがある実行は、止めない。解消と直しは1つの木で検証したので、解消だけを外せず、止めると直しも失うため。
 function endsBeforePush(
   context: RunContext,
@@ -1436,19 +1416,21 @@ function endsBeforePush(
 ): boolean {
   const { deps, run } = context;
   const { prNumber } = pullRequestOf(run);
-  if (isAutomaticRequest(request)) {
-    rejectUnsafeReviewState(
-      prNumber,
-      status,
-      asksToResolveConflict(request.entries)
-        ? "push the resolution"
-        : "push the fix",
-    );
+  const reason = publishedReason(context, request);
+  if (reason === "pr_updated") {
+    if (isAutomaticRequest(request)) {
+      rejectUnsafeReviewState(
+        prNumber,
+        status,
+        asksToResolveConflict(request.entries)
+          ? "push the resolution"
+          : "push the fix",
+      );
+    }
     return false;
   }
-  const reason = publishedReason(context, request);
   const problems = unsafeReviewProblems(status);
-  if (reason === "pr_updated" || problems.length === 0) return false;
+  if (problems.length === 0) return false;
   deps.log(
     `Run ${run.id} ends with its replies and does not push the resolution that nobody asked for, because pull request #${prNumber} ${problems.join(" and ")}`,
   );

@@ -29,7 +29,6 @@ import {
 import {
   commitMessagesOf,
   publish,
-  recordHasDependencySection,
   withRecord,
   withRefreshedProse,
   writePrText,
@@ -2375,63 +2374,6 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.rewritten[0]).toContain("- `foo`: npm のレジストリにない");
-  });
-});
-
-describe("recordHasDependencySection", () => {
-  const RECORD = (inner: string) =>
-    `<details>\n\n<summary>ファクトリーの記録</summary>\n\n${inner}\n\n</details>`;
-
-  test("finds the section in the record", () => {
-    expect(
-      recordHasDependencySection(
-        `文\n\n${RECORD("#### 足した依存\n\n- `a`: x")}`,
-      ),
-    ).toBe(true);
-  });
-
-  test("finds the section in a record that has carriage returns", () => {
-    expect(
-      recordHasDependencySection(
-        RECORD("#### 足した依存\n\n- `a`: x").replaceAll("\n", "\r\n"),
-      ),
-    ).toBe(true);
-  });
-
-  test("finds the section in a record that has no closing tag", () => {
-    expect(
-      recordHasDependencySection(
-        "<details>\n\n<summary>ファクトリーの記録</summary>\n\n#### 足した依存\n\n- `a`: x",
-      ),
-    ).toBe(true);
-  });
-
-  test("does not find the section in a record without it", () => {
-    expect(
-      recordHasDependencySection(RECORD("#### 検証\n\n- 直した回数: 0")),
-    ).toBe(false);
-  });
-
-  test("does not find the heading in the text before the record", () => {
-    expect(
-      recordHasDependencySection(
-        `#### 足した依存\n\n${RECORD("#### 検証\n\n- 直した回数: 0")}`,
-      ),
-    ).toBe(false);
-  });
-
-  test("does not find the heading in the text after the record", () => {
-    expect(
-      recordHasDependencySection(
-        `${RECORD("#### 検証\n\n- 直した回数: 0")}\n\n#### 足した依存\n`,
-      ),
-    ).toBe(false);
-  });
-
-  test("does not find the section in a body without a record", () => {
-    expect(recordHasDependencySection("#### 足した依存\n\n- `a`: x")).toBe(
-      false,
-    );
   });
 });
 

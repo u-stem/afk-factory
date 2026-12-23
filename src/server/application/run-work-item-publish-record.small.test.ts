@@ -13,12 +13,11 @@ import {
   openPrePrFindings,
   prePrFixRecord,
   proseBeforeRecord,
-  recordHasDependencySection,
   withRecord,
   withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
-import { NO_DEPENDENCY_CHECK } from "@/server/domain/added-dependencies";
+import type { DependencyCheck } from "@/server/domain/added-dependencies";
 import type { MutationTest } from "@/server/domain/mutation-test";
 import type {
   PrePrReview,
@@ -30,6 +29,9 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
+
+// 足した依存がなく、読めなかったファイルもない結果。
+const NO_DEPENDENCY_CHECK: DependencyCheck = { entries: [], unread: [] };
 
 const VERIFIED: Verified = {
   fixCount: 0,
@@ -235,12 +237,6 @@ describe("a record that was written before the paths were hidden", () => {
       "本文\n\n<details>\n\n<summary>ファクトリーの記録</summary></details>追記";
 
     expect(withRecord(body, NEW, [])).toBe(`本文\n\n${NEW}追記`);
-  });
-
-  test("still shows its dependency section to the check for it", () => {
-    expect(recordHasDependencySection(oldRecord("docs/</details>/a.md"))).toBe(
-      true,
-    );
   });
 
   test("is replaced as a whole by the rewrite that also replaces the text above it", () => {

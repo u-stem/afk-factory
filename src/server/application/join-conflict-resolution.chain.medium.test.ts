@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { sql } from "drizzle-orm";
 
@@ -66,10 +66,34 @@ afterEach(() => {
   db.$client.close();
 });
 
+type Conflict = "text" | "binary" | "busy";
+
+const manifest = (...names: string[]) =>
+  JSON.stringify({
+    dependencies: Object.fromEntries(names.map((name) => [name, "^1"])),
+  });
+
+// `busy` の履歴の、分かれた後に既定のブランチだけが変えたもの。
+const THEIRS = [
+  put("package.json", manifest("theirs")),
+  put("drizzle/0001_theirs.sql", "select 1;\n"),
+  put("src/theirs.test.ts", 'test("theirs, rewritten", () => {});\n'),
+  put("src/theirs-new.test.ts", 'test.skip("theirs", () => {});\n'),
+];
+
+// `busy` の履歴で、頼まれた直しとして、エージェントが書くもの。
+const OURS: Readonly<Record<string, string>> = {
+  "package.json": manifest("theirs", "ours"),
+  "drizzle/0002_ours.sql": "select 2;\n",
+  "src/ours.test.ts": 'test.skip("ours, rewritten", () => {});\n',
+};
+
 // `text` は、エージェントが解消できる衝突。`binary` は、解消できない種類の衝突も含む。
-function conflicting(kind: "text" | "binary"): ReturnType<typeof diverge> {
+// `busy` は、`text` に、既定のブランチだけが変えたテスト、依存、マイグレーションを足したもの。
+function conflicting(kind: Conflict): ReturnType<typeof diverge> {
   const restored = histories.restore(kind, folder);
   if (restored !== undefined) return restored;
+  const busy = kind === "busy";
   const image = (byte: number) =>
     kind === "binary" ? [put("logo.bin", new Uint8Array([0, byte, 0]))] : [];
   const history = diverge({
@@ -77,19 +101,30 @@ function conflicting(kind: "text" | "binary"): ReturnType<typeof diverge> {
       put(".afk-factory/config.json", "config"),
       put("a.txt", TEXT),
       ...image(1),
+      ...(busy
+        ? [
+            put("package.json", manifest()),
+            put("src/ours.test.ts", 'test("ours", () => {});\n'),
+            put("src/theirs.test.ts", 'test("theirs", () => {});\n'),
+          ]
+        : []),
     ],
     head: [EDIT_LEFT, ...image(2)],
-    target: [EDIT_RIGHT, ...image(3)],
+    target: [EDIT_RIGHT, ...image(3), ...(busy ? THEIRS : [])],
   });
   histories.take(kind, folder, ["origin.git"], history);
   return history;
 }
 
 type Options = {
-  readonly conflict?: "text" | "binary";
+  readonly conflict?: Conflict;
   readonly autoRun?: boolean;
   /** エージェントの、依頼への答えの種別。省くと、直した。 */
   readonly reply?: EntryReplyDraft["kind"];
+  /** 衝突の解消のほかに、エージェントが書くファイル。省くと、ない。 */
+  readonly work?: Readonly<Record<string, string>>;
+  /** エージェントが作業している間に、人が PR を承認したか。省くと、承認しない。 */
+  readonly approvedDuringWork?: boolean;
 };
 
 function setUp(options: Options = {}) {
@@ -143,6 +178,9 @@ function setUp(options: Options = {}) {
   const inOrigin = (...args: string[]) =>
     gitOk([`--git-dir=${origin}`, ...args]).trim();
   const pushes: string[] = [];
+  // 書き換えた後の、PR の本文。
+  const bodies: string[] = [];
+  let approved = false;
   const status = () => {
     const headSha = inOrigin("rev-parse", "feature");
     // 取り込んだ先頭だけが、衝突していない。
@@ -154,7 +192,7 @@ function setUp(options: Options = {}) {
         : ("conflicting" as const),
       baseRefName: "trunk",
       headSha,
-      approved: false,
+      approved,
       autoMerge: false,
     };
   };
@@ -175,7 +213,13 @@ function setUp(options: Options = {}) {
     agent: (request) => {
       // 答えを頼む起動は、既定の答えにする。
       if (request.denyToolCalls === true) return undefined;
-      writeFileSync(join(request.cwd, "a.txt"), SOLVED);
+      approved = options.approvedDuringWork ?? false;
+      const written = { ...options.work, "a.txt": SOLVED };
+      for (const [path, content] of Object.entries(written)) {
+        mkdirSync(dirname(join(request.cwd, path)), { recursive: true });
+        writeFileSync(join(request.cwd, path), content);
+      }
+      gitOk(["add", "--all"], request.cwd);
       gitOk(
         ["commit", "--quiet", "--all", "--message", `fix: solve\n\n${TRAILER}`],
         request.cwd,
@@ -201,7 +245,7 @@ function setUp(options: Options = {}) {
         create: async () => ({ ok: false, detail: "not used" }),
         findOpen: async () => undefined,
         rewriteBody: async ({ rewrite }) => {
-          rewrite("body");
+          bodies.push(rewrite("body"));
           return { ok: true, detail: "" };
         },
         state: async () => status(),
@@ -266,6 +310,7 @@ function setUp(options: Options = {}) {
     ...history,
     inOrigin,
     pushes,
+    bodies,
     ask: (kind: "screen" | "review_finding") => {
       working = askAndSettle(kind);
       return working;
@@ -276,6 +321,13 @@ function setUp(options: Options = {}) {
 function outcomes(): unknown {
   return db.values(
     sql`SELECT result, failure_kind, failure_detail FROM runs WHERE id != 'run-origin' ORDER BY attempt`,
+  );
+}
+
+// 修正の実行が残した、危険度の段階、その理由、変更の要約の印。
+function assessments(): unknown {
+  return db.values(
+    sql`SELECT risk_tier, risk_reasons, json_extract(change_summary, '$.flags') FROM runs WHERE id != 'run-origin' ORDER BY attempt`,
   );
 }
 
@@ -335,6 +387,70 @@ describe("a request for a pull request that conflicts with the default branch", 
       [["screen", 0]],
       [["request_answered"]],
     ]);
+  });
+
+  test("keeps the declined findings and pushes nothing when a person approves during the work", async () => {
+    const world = setUp({ reply: "decline", approvedDuringWork: true });
+
+    await world.ask("review_finding");
+
+    expect([
+      db.values(
+        sql`SELECT result, failure_kind FROM runs WHERE id != 'run-origin'`,
+      ),
+      world.pushes,
+      reasons(),
+    ]).toEqual([[["succeeded", null]], [], [["request_declined"]]]);
+  });
+
+  describe("when the default branch changed tests, dependencies and migrations too", () => {
+    test("checks what the requested fix changed, and leaves out what only came with the merge", async () => {
+      const world = setUp({ conflict: "busy", work: OURS });
+
+      await world.ask("screen");
+
+      const body = world.bodies[0] ?? "";
+      expect([
+        body.includes("危険度: 高（"),
+        body.includes(
+          "既存のテストのファイルの行を書き換えたか消した: `src/ours.test.ts`\n",
+        ),
+        body.includes("#### 足した依存\n\n- `ours`: npm のレジストリにない\n"),
+        body.includes("`drizzle/0002_ours.sql`"),
+        body.includes("theirs"),
+      ]).toEqual([true, true, true, true, false]);
+    });
+
+    test("records the tier and the flags of the requested fix", async () => {
+      const world = setUp({ conflict: "busy", work: OURS });
+
+      await world.ask("screen");
+
+      expect(assessments()).toEqual([
+        [
+          "high",
+          JSON.stringify(["test_skipped", "dependencies", "migrations"]),
+          JSON.stringify([
+            { kind: "test_changed", count: 1 },
+            { kind: "test_skipped", count: 1 },
+            { kind: "dependencies", count: 1 },
+            { kind: "migrations", count: 1 },
+          ]),
+        ],
+      ]);
+    });
+
+    test("flags nothing when the fix only resolved the conflict", async () => {
+      const world = setUp({ conflict: "busy" });
+
+      await world.ask("screen");
+
+      expect([
+        assessments(),
+        world.bodies[0]?.includes("#### 人の確認が要る変更\n\n- なし\n"),
+        world.bodies[0]?.includes("theirs"),
+      ]).toEqual([[["low", "[]", "[]"]], true, false]);
+    });
   });
 
   test("fixes only the request when the conflict cannot be resolved, and leaves the conflict to the next sync", async () => {

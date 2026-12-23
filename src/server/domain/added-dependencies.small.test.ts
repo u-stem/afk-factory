@@ -2,20 +2,20 @@ import { describe, expect, test } from "bun:test";
 
 import {
   addedPackages,
-  DEPENDENCIES_UNCHECKED,
-  DEPENDENCIES_UNCHECKED_LINE,
   type DependencyCheck,
   type DependencyEntry,
   type DependencyLineLimits,
   dependencyRecordLines,
   isRegistryPackageName,
   needsDependencyLook,
-  NO_DEPENDENCY_CHECK,
   overridesCutOff,
   type PackageLookupFailure,
 } from "@/server/domain/added-dependencies";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
+
+// 足した依存がなく、読めなかったファイルもない結果。
+const NO_DEPENDENCY_CHECK: DependencyCheck = { entries: [], unread: [] };
 
 function pkg(deps: Record<string, unknown>, section = "dependencies"): string {
   return JSON.stringify({ name: "app", [section]: deps });
@@ -940,20 +940,6 @@ describe("dependencyRecordLines", () => {
     });
   });
 
-  test("writes the fixed line when the run did not check the dependencies", () => {
-    expect(lines(DEPENDENCIES_UNCHECKED)).toEqual([
-      DEPENDENCIES_UNCHECKED_LINE,
-    ]);
-  });
-
-  test("writes the fixed line first", () => {
-    const check: DependencyCheck = {
-      ...only(entry({ outcome: { kind: "missing" } })),
-      skipped: true,
-    };
-    expect(lines(check)[0]).toBe(DEPENDENCIES_UNCHECKED_LINE);
-  });
-
   test("returns no lines for the empty check", () => {
     expect(lines(NO_DEPENDENCY_CHECK)).toEqual([]);
   });
@@ -1080,10 +1066,6 @@ describe("needsDependencyLook", () => {
       }),
     );
     expect(needsDependencyLook(check, NOW)).toBe(true);
-  });
-
-  test("is true when the run did not check the dependencies", () => {
-    expect(needsDependencyLook(DEPENDENCIES_UNCHECKED, NOW)).toBe(true);
   });
 
   test("is true for a package.json that could not be read", () => {

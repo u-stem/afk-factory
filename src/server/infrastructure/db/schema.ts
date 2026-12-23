@@ -294,7 +294,7 @@ export const runs = sqliteTable(
     reviewReport: text("review_report"),
     // 実行が push した変更の、大きさと、人の確認が要る変更の種類の JSON 文字列。PR を作る実行と修正の実行が、成功で終えるときに書く。記録するだけで、ファクトリーの動きは変えない。
     // 形は domain の `ChangeSummary` で、読み戻すときに infrastructure で確かめる(`parseStoredChangeSummary`)。
-    // 書かなかった実行(push しなかった実行、失敗した実行、衝突の解消の実行、数えられなかった実行)と、この列を足す前の実行は NULL。
+    // 書かなかった実行(push しなかった実行、失敗した実行、差分を読めなかった実行)と、この列を足す前の実行と、衝突の解消でも書くようになる前の衝突の解消の実行は NULL。
     changeSummary: text("change_summary"),
     // 実行が push した変更の、危険度の段階(`low`、`medium`、`high`)。変更の要約と同じ実行が、同じ書き込みで書く。記録するだけで、ファクトリーの動きは変えない。
     // 値の決まりは domain の `RiskTier` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
