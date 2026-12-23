@@ -361,7 +361,11 @@ type Options = {
    * 結んである拡張リポジトリの ID は、最初の名前に `X_` を付けたもの。改名しても変わらない。
    */
   extensionAnswers?: Readonly<Record<string, GithubAnswer<FoundRepository>>>;
-  /** 拡張リポジトリを GitHub で引いている間に呼ぶ。結んである拡張リポジトリの名前(プロダクトの ID ごと)を、書き換えられる。 */
+  /**
+   * 拡張リポジトリを GitHub で引いている間に呼ぶ。どちらの引数も、プロダクトの ID ごとの値を書き換えられる。
+   * `links` は、結んである拡張リポジトリの名前。書き換えても ID は変わらず、消すと、結び付きが外れる。
+   * `relinks` は、ID も含めて、別の拡張リポジトリに結び直すときに入れる。`links` より優先する。
+   */
   onExtensionLookup?: (
     links: Record<string, string>,
     relinks: Record<string, ProductExtension>,
