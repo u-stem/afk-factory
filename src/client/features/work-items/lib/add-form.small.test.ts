@@ -33,6 +33,7 @@ describe("createEmptyForm", () => {
       pattern: null,
       factoryChooses: true,
       startAfter: "",
+      recording: false,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
@@ -174,12 +175,25 @@ describe("seededDescription", () => {
   });
 });
 
+describe("the recording choice in the add form", () => {
+  // 調査と初期設定では欄が消えるが、入力の値は残す。
+  test.each(["investigation", "setup"] as const)(
+    "stays on after the kind changes to %s, which hides the field",
+    (kind) => {
+      expect(
+        changeKind(formWith({ recording: true }), kind, null).recording,
+      ).toBe(true);
+    },
+  );
+});
+
 describe("isBlankForm", () => {
   test.each<[string, AddFormValues, boolean]>([
     ["empty", createEmptyForm(), true],
     ["title", formWith({ title: "a" }), false],
     ["description", formWith({ description: "a" }), false],
     ["start time", formWith({ startAfter: "2026-12-24T17:00" }), false],
+    ["recording only", formWith({ recording: true }), false],
     ["empty description", formWith({ description: "" }), true],
     [
       "cause only",

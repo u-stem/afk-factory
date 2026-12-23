@@ -115,7 +115,8 @@ export function resolveRepositoryChoice(
  * 項目が実際に使うリポジトリを決める。
  *
  * 選んだリポジトリがあればそれ、なければ、プロダクトのリポジトリがちょうど1つのとき、それを使う。
- * サーバーの決め方(`effectiveRepository`)と同じで、追加のダイアログが、保存の前に、種別の絞りに使う。
+ * サーバーの決め方(`effectiveRepository`)と同じで、保存の前に使う。
+ * 追加のダイアログは、種別の絞りと、録画の欄を出すかの判断に使う。編集のダイアログは、録画の欄の判断に、`usedRepositoryAfterEdit` を通して使う。
  *
  * @param productId 選んでいるプロダクト。
  * @param choice 保存に送るリポジトリ(`resolveRepositoryChoice`)。選んでいなければ null。
@@ -130,6 +131,32 @@ export function usedRepository(
   if (choice !== null) return choice;
   const [only, ...rest] = repositoriesOf(productId, products);
   return only !== undefined && rest.length === 0 ? only : null;
+}
+
+/**
+ * 編集で、保存した後の項目が実際に使うリポジトリを決める。
+ *
+ * 選んだリポジトリを外された項目は、プロダクトのリポジトリが1つでも、選び直すまで決まらない(サーバーの `effectiveRepository`)。
+ * 保存した値が未定で、プロダクトを変えていなければ、欄で選んだものだけを使う。ほかは、追加と同じ決め方(`usedRepository`)である。
+ *
+ * @param productId 選んでいるプロダクト。
+ * @param choice 欄で選んだリポジトリ(`resolveRepositoryChoice`)。選んでいなければ null。
+ * @param saved 保存した、プロダクトと、項目が使うリポジトリ。
+ * @param products 生きているプロダクトの一覧。
+ * @returns 使うリポジトリの `owner/name`。決まらなければ null。
+ */
+export function usedRepositoryAfterEdit(
+  productId: string | null,
+  choice: string | null,
+  saved: {
+    readonly productId: string | null;
+    readonly repository: string | null;
+  },
+  products: readonly ProductOption[],
+): string | null {
+  return productId === saved.productId && saved.repository === null
+    ? choice
+    : usedRepository(productId, choice, products);
 }
 
 /**

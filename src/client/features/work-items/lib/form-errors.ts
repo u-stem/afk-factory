@@ -18,11 +18,12 @@ export type ErrorField =
   | "repository"
   | "causedBy"
   | "description"
+  | "recording"
   | "startAfter";
 
 // 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
 // 原因の項目は、種別が不具合のときだけ出る欄で、種別の下に置く。流れ(パターン)は、右の欄の最後に置く。入力の欄を先にし、下の行が情報の一覧を、後にするため。
-// 開始日時は、付けない人が多い欄なので、説明の下に置く。
+// 録画と開始日時は、付けない人が多い欄なので、説明の下に置く。
 const FIELD_ORDER = [
   "title",
   "productId",
@@ -31,6 +32,7 @@ const FIELD_ORDER = [
   "causedBy",
   "pattern",
   "description",
+  "recording",
   "startAfter",
 ] as const satisfies readonly ErrorField[];
 
@@ -57,18 +59,33 @@ export function dropStartAfterError(errors: FormErrors): FormErrors {
 }
 
 /**
- * 足す前の確かめが通った後に、残すエラーを選ぶ。
- *
- * 確かめに送る本文には、開始日時が入らない。確かめが通っても、開始日時が正しいとは言えないので、そのエラーだけを残す。
+ * 「録画を残す」を入れ替えた後に、残すエラーを選ぶ。変えた時に消す理由は、開始日時(`dropStartAfterError`)と同じである。
  *
  * @param errors 今出しているエラー。
- * @returns 開始日時のエラーだけを持つエラー。なければ、エラーのない状態。
+ * @returns 「録画を残す」のエラーを除いたエラー。
+ */
+export function dropRecordingError(errors: FormErrors): FormErrors {
+  const { recording: _dropped, ...fields } = errors.fields;
+  return { ...errors, fields };
+}
+
+/**
+ * 足す前の確かめが通った後に、残すエラーを選ぶ。
+ *
+ * 確かめに送る本文には、開始日時と「録画を残す」が入らない。確かめが通っても、2つが正しいとは言えないので、そのエラーだけを残す。
+ *
+ * @param errors 今出しているエラー。
+ * @returns 開始日時と「録画を残す」のエラーだけを持つエラー。なければ、エラーのない状態。
  */
 export function keepUncheckedErrors(errors: FormErrors): FormErrors {
-  const { startAfter } = errors.fields;
-  return startAfter === undefined
-    ? NO_ERRORS
-    : { ...NO_ERRORS, fields: { startAfter } };
+  const { startAfter, recording } = errors.fields;
+  return {
+    ...NO_ERRORS,
+    fields: {
+      ...(startAfter === undefined ? {} : { startAfter }),
+      ...(recording === undefined ? {} : { recording }),
+    },
+  };
 }
 
 /**

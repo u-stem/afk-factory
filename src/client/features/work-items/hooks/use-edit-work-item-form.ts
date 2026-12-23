@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   type AddWorkItemBody,
+  type RepositorySetup,
   updateWorkItem,
   type WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
@@ -14,6 +15,7 @@ import {
   keepAliveProduct,
   parseEditDraft,
   patternPickedFields,
+  preStartFields,
   rebaseEditValues,
   repositoryForProduct,
   saveRequest,
@@ -21,6 +23,7 @@ import {
   shownWithFactoryChoice,
 } from "@/client/features/work-items/lib/edit-form";
 import {
+  dropRecordingError,
   dropStartAfterError,
   firstErrorField,
   type FormErrors,
@@ -47,10 +50,12 @@ import {
   type ProductOption,
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
+import { showsRecordingField } from "@/client/features/work-items/lib/work-item-recording";
 import {
   locksPlacement,
   resolveRepositoryChoice,
   undecideRemovedRepository,
+  usedRepositoryAfterEdit,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
@@ -71,6 +76,7 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     pattern: item.pattern,
     factoryChooses: factoryChoosesPattern(item),
     startAfter: startAfterInputOf(item.startAfter),
+    recording: item.recording,
   };
 }
 
@@ -98,6 +104,7 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。保存に成功したときと、変えた項目がない保存で呼ぶ。
  * @param products 生きているプロダクトの一覧。選んだプロダクトがまだあるかを決めるのに使う。
+ * @param setups 登録したリポジトリごとの状態。録画の欄を出すかを決めるのに使う。一覧そのものが読めていなければ null。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `values.productId` は、画面に出し、保存に送るプロダクト。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -107,16 +114,18 @@ function writeEditDraft(id: string, draft: string | null): boolean {
  *   `changed` は、入力が保存した値と違うか(「破棄」を出すか)。
  *   `saving` は保存の途中か。`pending` は保存が少し続いたか(速い保存で表示がちらつかないように、遅らせて true にする)。
  *   保存に成功して閉じるときは、閉じる動きが終わるまで、どちらも変えない。
+ *   `showsRecording` は、「録画を残す」の欄を出すか。出さない間も、入力の値は変えない。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時のエラーは残す。
+ *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時と録画のエラーは残す。
  */
 export function useEditWorkItemForm(
   item: WorkItemDetail,
   open: boolean,
   close: () => void,
   products: readonly ProductOption[],
+  setups: readonly RepositorySetup[] | null,
 ) {
   const router = useRouter();
   const [values, setValues] = useState<EditFormValues>(() => {
@@ -156,7 +165,7 @@ export function useEditWorkItemForm(
   // 比べと下書きと保存は、入力が持つパターンのまま使う。「ファクトリーに任せる」が入っている間の扱いは、`changedFields` と `updateBody` が決める。
   // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
-  // 開始日時は、着手待ちと保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う。
+  // 開始日時と「録画を残す」は、着手待ちと保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う(`preStartFields`)。
   const startAfterLocked = !takesStartAfter(item.status);
   const shown = {
     ...caused,
@@ -166,7 +175,7 @@ export function useEditWorkItemForm(
     factoryChooses: patternLocked
       ? baseline.factoryChooses
       : caused.factoryChooses,
-    startAfter: startAfterLocked ? baseline.startAfter : caused.startAfter,
+    ...preStartFields(caused, baseline, item.status),
   };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
@@ -427,6 +436,25 @@ export function useEditWorkItemForm(
     showsFactoryChoice:
       showsFactoryChoice(item) && showsPatternField(shown.kind),
     patternLocked,
+    showsRecording: showsRecordingField(
+      {
+        kind: shown.kind,
+        status: item.status,
+        productId: shown.productId,
+        repository: usedRepositoryAfterEdit(
+          shown.productId,
+          repository,
+          baseline,
+          products,
+        ),
+      },
+      setups,
+      errors.fields.recording,
+    ),
+    setRecording: (recording: boolean) => {
+      change({ recording });
+      setErrors(dropRecordingError);
+    },
     // 直した後に、前の日時のエラーを残さない。
     setStartAfter: (startAfter: string) => {
       change({ startAfter });

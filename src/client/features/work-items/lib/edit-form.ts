@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import type { UpdateWorkItemBody } from "@/client/features/work-items/api/work-items-api";
+import type {
+  UpdateWorkItemBody,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
 import { startAfterToSend } from "@/client/features/work-items/lib/start-after-input";
 import {
   sameCause,
@@ -19,6 +22,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { parseStored } from "@/client/lib/draft";
 import { type FlowPattern, isFlowPattern } from "@/shared/flow-pattern";
+import { takesStartAfter } from "@/shared/start-after-text";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
 /**
@@ -51,7 +55,7 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
- * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンと「ファクトリーに任せる」と開始日時も同じである。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンと「ファクトリーに任せる」と開始日時と「録画を残す」も同じである。
  * 知らないパターンは、保存したパターンに戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
@@ -80,6 +84,7 @@ export function parseEditDraft(
       pattern: z.string().nullable().optional(),
       factoryChooses: z.boolean().optional(),
       startAfter: z.string().optional(),
+      recording: z.boolean().optional(),
     }),
   );
   if (draft === undefined) return undefined;
@@ -96,6 +101,7 @@ export function parseEditDraft(
     pattern: patternOfDraft(draft.pattern, savedValues.pattern),
     factoryChooses: draft.factoryChooses ?? savedValues.factoryChooses,
     startAfter: draft.startAfter ?? savedValues.startAfter,
+    recording: draft.recording ?? savedValues.recording,
   };
 }
 
@@ -148,6 +154,9 @@ export function changedFields(
     ...(values.startAfter === saved.startAfter
       ? {}
       : { startAfter: values.startAfter }),
+    ...(values.recording === saved.recording
+      ? {}
+      : { recording: values.recording }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -155,7 +164,7 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトとリポジトリと原因の項目とパターンと「ファクトリーに任せる」と開始日時は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * プロダクトとリポジトリと原因の項目とパターンと「ファクトリーに任せる」と開始日時と「録画を残す」は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
  * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
@@ -187,6 +196,9 @@ export function serializeEditDraft(
     ...(values.startAfter === saved.startAfter
       ? {}
       : { startAfter: values.startAfter }),
+    ...(values.recording === saved.recording
+      ? {}
+      : { recording: values.recording }),
   });
 }
 
@@ -243,10 +255,32 @@ export function rebaseEditValues(
         values.startAfter === baseline.startAfter
           ? saved.startAfter
           : values.startAfter,
+      recording:
+        values.recording === baseline.recording
+          ? saved.recording
+          : values.recording,
     },
     saved,
     aliveProductIds,
   );
+}
+
+/**
+ * 着手待ちと保留の間だけ変えられる欄(開始日時と「録画を残す」)の、保存に使う値を返す。
+ *
+ * ほかの状態では、欄を出さず、サーバーも違う値を断る。着手の前に残した下書きの値で、ほかの欄の保存まで断られないよう、保存した値に戻す。
+ *
+ * @param values 今の入力。
+ * @param saved 保存した値。
+ * @param status 項目の今の状態。
+ */
+export function preStartFields(
+  values: Pick<EditFormValues, "startAfter" | "recording">,
+  saved: Pick<EditFormValues, "startAfter" | "recording">,
+  status: WorkItemStatus,
+): Pick<EditFormValues, "startAfter" | "recording"> {
+  const { startAfter, recording } = takesStartAfter(status) ? values : saved;
+  return { startAfter, recording };
 }
 
 /**

@@ -139,6 +139,7 @@ describe("setupTargetOf", () => {
       repository: "acme/store-docs",
       config: "missing" as const,
       setupInProgress: true,
+      recording: false,
     },
   ];
 
@@ -319,6 +320,7 @@ describe("choosableKindsAt", () => {
         repository: "acme/blog-web",
         config,
         setupInProgress: false,
+        recording: false,
       },
     ];
   }

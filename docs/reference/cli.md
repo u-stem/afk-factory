@@ -379,6 +379,8 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
     - 録る条件は、[repositories.md](./repositories.md) の「録画のコマンド」にあります
   - `afkctl add` で省くと、切になります
   - 種別やリポジトリの設定によらず、入にできます
+  - 画面では、項目を足すダイアログと編集のダイアログの「録画を残す」で選びます
+    - 欄が出るのは、リポジトリの設定に `recording` がある、機能、不具合、改善だけです
   - `afkctl edit <項目> --recording` で、足した後にも入にできます
     - 切にするときは `--no-recording` です
     - どちらも省くと、今の値のままです

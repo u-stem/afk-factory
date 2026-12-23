@@ -43,6 +43,22 @@ function item(
 
 const MISSING: RepoConfigRead = { kind: "missing" };
 
+function presentConfig(
+  recording: { readonly run: string } | undefined,
+): RepoConfigRead {
+  return {
+    kind: "present",
+    config: {
+      setup: [],
+      checks: [{ name: "test", run: "bun test" }],
+      recording,
+      prTemplate: null,
+      protectedPaths: [],
+      workflowChanges: "hold",
+    },
+  };
+}
+
 function listSetups(options: {
   readonly items?: WorkItemSummary[];
   readonly reads?: Record<string, RepoConfigRead>;
@@ -122,6 +138,29 @@ describe("createListRepositorySetups", () => {
     });
 
     expect(find(setups, "acme/docs")?.config).toBe("present");
+  });
+
+  test("tells a repository whose config has a recording command", () => {
+    const setups = listSetups({
+      reads: {
+        "acme/docs": presentConfig({ run: "bun record" }),
+        "acme/web": presentConfig(undefined),
+      },
+    });
+
+    expect(find(setups, "acme/docs")?.recording).toBe(true);
+    expect(find(setups, "acme/web")?.recording).toBe(false);
+  });
+
+  test.each<[string, Record<string, RepoConfigRead>]>([
+    ["not read yet", {}],
+    ["missing", { "acme/docs": MISSING }],
+    [
+      "invalid",
+      { "acme/docs": { kind: "invalid", issues: { items: [], omitted: 0 } } },
+    ],
+  ])("knows no recording command for a config that is %s", (_case, reads) => {
+    expect(find(listSetups({ reads }), "acme/docs")?.recording).toBe(false);
   });
 
   test("has no setup item in progress without items", () => {

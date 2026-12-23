@@ -116,6 +116,9 @@ export const FIELD_LABELS = {
   note: "補足",
 } as const;
 
+/** 追加と編集のダイアログで、「録画を残す」のチェックボックスに添える説明。 */
+export const RECORDING_NOTE = "画面を変えたときだけ録ります";
+
 /** 「録画を残す」が入であることの言葉。切のときは、行を出さない。 */
 export const RECORDING_ON_TEXT = "入";
 

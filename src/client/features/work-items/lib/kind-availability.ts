@@ -46,6 +46,24 @@ const ALL_KINDS: ChoosableKinds = [
 const SETUP_AND_INVESTIGATION: ChoosableKinds = ["setup", "investigation"];
 
 /**
+ * 登録したリポジトリの行を、読み取りから引く。同じリポジトリを2つのプロダクトに登録できるので、プロダクトも合わせて比べる。
+ *
+ * @param productId プロダクト。未定なら null。
+ * @param repository リポジトリの正式な表記。決まらなければ null。
+ * @param setups 登録したリポジトリごとの状態。
+ * @returns 行。プロダクトかリポジトリが決まらないときと、一覧にないときは undefined。
+ */
+export function setupOf(
+  productId: string | null,
+  repository: string | null,
+  setups: readonly RepositorySetup[],
+): RepositorySetup | undefined {
+  return setups.find(
+    (setup) => setup.productId === productId && setup.repository === repository,
+  );
+}
+
+/**
  * 選んだリポジトリの状態を、追加のダイアログの読み取りから引く。
  *
  * 一覧そのものが読めていないときと、一覧にそのリポジトリの行がないときを、分けて扱う。
@@ -63,9 +81,7 @@ export function setupTargetOf(
 ): SetupTarget {
   if (setups === null) return { kind: "unavailable" };
   if (productId === null || repository === null) return { kind: "none" };
-  const found = setups.find(
-    (setup) => setup.productId === productId && setup.repository === repository,
-  );
+  const found = setupOf(productId, repository, setups);
   return {
     kind: "repository",
     repository,
