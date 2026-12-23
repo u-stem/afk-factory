@@ -41,6 +41,8 @@ const FIXED_PATHS = [
   "/settings/mcp",
   "/docs/overview",
   "/docs/work-items",
+  "/docs/cli",
+  "/docs/mcp",
   "/nope",
 ] as const;
 

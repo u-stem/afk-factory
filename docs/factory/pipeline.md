@@ -1206,7 +1206,7 @@ PR の確認待ちの元の項目は、その PR のレビューの結果を待�
   - レビューの待ちを先に言うときも、依頼の理由を読めるようにするため
   - 詳細の知らせの帯と `afkctl show` は、これを読んで文を選ぶ
 - `afkctl wait --for checkable` は、動く側が人なら、理由を出して待つのをやめる
-  - 使い方は、[cli.md](../guide/cli.md) の「1つの PR を確かめられるまで待つ」にある
+  - 使い方は、[cli.md](../reference/cli.md) の「1つの PR を確かめられるまで待つ」にある
 - 確かめられる PR（`checkablePullRequests`）は、同じ読みで決める
   - 待つものがある間は、動く側によらず、挙げない
   - 読むのは、`src/server/application/pull-request-waits.ts` である
@@ -2448,7 +2448,7 @@ PR の確認待ちの元の項目は、その PR のレビューの結果を待�
       - 食い違う案の承認は、いつも断られる
     - 人は、子をやり直すか、新しい項目を足す
     - 画面は、子に分けた親に「やり直す」を置かない（[detail.md](../ui/detail.md) の「状態の操作」）
-    - CLI の補完は、`afkctl retry` の候補に、子に分けた親を出さない（[cli.md](../guide/cli.md)）
+    - CLI の補完は、`afkctl retry` の候補に、子に分けた親を出さない（[cli.md](../reference/cli.md)）
 
 - 設計の記録がある実行は、実装を始める前に、承認を確かめる
   - 承認は、設計の行に書く（`approved_at` と `approved_digest`、[database.md](../development/database.md) の `run_designs`）
@@ -9346,7 +9346,7 @@ PR は作らず、題は変えない。
     - 戻すと、また指す
   - 画面と `afkctl show` が出す（[detail.md](../ui/detail.md) の「属性の並び」）
   - MCP の入口には、ID と番号と状態だけを出す
-    - タイトルは、リンク先の項目を読めば返る（[mcp.md](../guide/mcp.md) の「返さないもの」）
+    - タイトルは、リンク先の項目を読めば返る（[mcp.md](../reference/mcp.md) の「返さないもの」）
 
 ## 改善の提案
 
@@ -9460,7 +9460,7 @@ PR は作らず、題は変えない。
   - 合わないときは、名前を書かず、「検証」とだけ書く
   - 合うかの判断の SSOT は `src/server/domain/config-rules.ts` の `isCheckName` である
   - 名前を説明に書くことは、MCP の入口の「返さないもの」の例外である
-    - [mcp.md](../guide/mcp.md) の「返さないもの」にある
+    - [mcp.md](../reference/mcp.md) の「返さないもの」にある
 - 文を作る関数の SSOT は、次の関数である
   - `src/server/domain/improvement-proposal.ts` の `improvementProposalText`
 

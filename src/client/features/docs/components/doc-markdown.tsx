@@ -136,7 +136,7 @@ const COMPONENTS: Components = {
   pre: ({ node }) => (
     <CopyableCode
       code={node === undefined ? "" : hastText(node).trimEnd()}
-      className="not-prose my-[1em]"
+      className="not-prose my-[1em] font-normal"
     />
   ),
   blockquote: ({ node, children }) => {

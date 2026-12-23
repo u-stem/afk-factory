@@ -162,22 +162,29 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/factory/limits.md",
     `今より後で、${startAfterMaxDays}日先までの日時だけである`,
   ],
-  ["docs/guide/cli.md", `${startAfterMaxDays}日より先の日時は、断ります`],
-  ["docs/guide/mcp.md", `${startAfterMaxDays}日より先の日時は`],
+  ["docs/reference/cli.md", `${startAfterMaxDays}日より先の日時は、断ります`],
+  ["docs/reference/mcp.md", `${startAfterMaxDays}日より先の日時は`],
+  [
+    "docs/guide/mcp.md",
+    `MCP から足せる、終わっていない項目は、${openItems}件までです`,
+  ],
   [
     "src/shared/field-error-text.ts",
     `今より後で、${startAfterMaxDays}日以内の日時`,
   ],
   // 確かめの上限(`READINESS_LIMITS`、`READINESS_MCP_LIMIT`)
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `エージェントは、${seconds}秒と${budget}米ドルを目安に止まります`,
   ],
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `${mcpSeconds}秒と${budget}米ドルを超えると、エージェントを止めます`,
   ],
-  ["docs/guide/mcp.md", `MCP の入口からは、${hours}時間に${checks}回までです`],
+  [
+    "docs/reference/mcp.md",
+    `MCP の入口からは、${hours}時間に${checks}回までです`,
+  ],
   [
     "docs/guide/safety.md",
     `1回が${mcpSeconds}秒と${budget}米ドルを目安に止まり`,
@@ -210,11 +217,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `MCP の入口から足した、終わっていない作業項目は、${openItems}件までです`,
   ],
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `${openItems}件に達すると、\`add_work_item\` は \`too_many_open_items\``,
   ],
   [
@@ -242,7 +249,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `1件ずつの行は、先頭の${TOOLTIP_FAILURE_LIMIT}件までにする`,
   ],
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `先頭の${FAILURE_LIMIT}件までを出し、残りは「ほか2件」のように件数だけを出します`,
   ],
 
@@ -285,16 +292,16 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `\`bun start\`（${production}）と \`bun dev\`（${development} など）`,
   ],
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `claude mcp add --transport http --scope user afk-factory http://127.0.0.1:${production}/mcp`,
   ],
-  ["docs/guide/mcp.md", `\`${production}\` は \`bun start\` のポートです`],
+  ["docs/reference/mcp.md", `\`${production}\` は \`bun start\` のポートです`],
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `接続先の既定は \`http://127.0.0.1:${production}\`（\`bun start\` のポート）です`,
   ],
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `AFK_FACTORY_URL=http://127.0.0.1:${development} afkctl list`,
   ],
   [

@@ -51,6 +51,11 @@ describe.each(pages.map((page) => [page.slug, page] as const))(
       );
     });
 
+    // リード文は、Markdown として描かないので、印を書くと、そのまま文字で出る。
+    test("has a lead without markup", () => {
+      expect(page.lead).not.toMatch(/[`*[\]]/);
+    });
+
     // 画面の見出しの名前を GitHub と揃え、同じ見出しを2つ書かない(2つ目には、GitHub が番号を付ける)。
     test("has the same heading anchors on the screen as on GitHub", () => {
       expect(page.headings.map((heading) => heading.id)).toEqual(

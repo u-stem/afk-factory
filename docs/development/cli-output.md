@@ -7,7 +7,7 @@
 - 値や文そのものは、書かない
   - 文は、画面と同じ `src/shared/` の文を使う
   - 出力の形は、`src/cli/` のテストが確かめる
-- 使う人に向けた出力の説明は、[docs/guide/cli.md](../guide/cli.md) の「出力」にある
+- 使う人に向けた出力の説明は、[docs/reference/cli.md](../reference/cli.md) の「出力」にある
 
 ## 印
 

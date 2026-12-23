@@ -1,3 +1,5 @@
+import cli from "@guide/cli.md" with { type: "text" };
+import mcp from "@guide/mcp.md" with { type: "text" };
 import overview from "@guide/overview.md" with { type: "text" };
 import workItems from "@guide/work-items.md" with { type: "text" };
 
@@ -27,6 +29,13 @@ const SOURCES: readonly {
 }[] = [
   { title: "はじめに", pages: [["overview", overview]] },
   { title: "使い方", pages: [["work-items", workItems]] },
+  {
+    title: "つなぐ",
+    pages: [
+      ["cli", cli],
+      ["mcp", mcp],
+    ],
+  },
 ];
 
 /** 目次の並び。 */
