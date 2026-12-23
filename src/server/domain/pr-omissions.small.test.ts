@@ -240,6 +240,19 @@ describe("readOmissions", () => {
     ["an unread list with a part", section(UNREAD, "", "- 並べ替え")],
     ["text that is not a list", section("並べ替えは入れていない。")],
     ["none with other text", section("なし", "ただし、並べ替えは別。")],
+    [
+      "a part named none with a reason",
+      omissionsSection([
+        { part: "なし", reason: "すべて入れた", decidedBy: "agent" },
+      ]),
+    ],
+    [
+      "a part named none with a reason beside another part",
+      omissionsSection([
+        BY_HUMAN,
+        { part: "なし。", reason: "ほかは入れた", decidedBy: "agent" },
+      ]),
+    ],
   ])("does not tell that nothing was left out (%s)", (_case, prose) => {
     expect(readOmissions(prose)).toEqual({ kind: "unknown" });
   });
@@ -254,6 +267,12 @@ describe("readOmissions", () => {
         section("前置き", "* 並べ替え", "  * 理由\uFF1A 大きい", `  * ${line}`),
       ),
     ).toEqual(listed({ part: "並べ替え", reason: "大きい", decidedBy }));
+  });
+
+  test("leaves out an item that only says none beside a part", () => {
+    expect(readOmissions(section("- なし", "- 並べ替え"))).toEqual(
+      listed({ part: "並べ替え", reason: null, decidedBy: "unreadable" }),
+    );
   });
 
   test("keeps the agent as the one who left a part out when both are written", () => {

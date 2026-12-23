@@ -10728,6 +10728,7 @@ PR をマージして完了した項目の、元の Issue が開いたまま残�
     - 本文の控えか、節がない
     - 一覧を読めなかったと、節に書いてある
     - 節の文が、箇条書きでない
+    - 「なし」の項目の下に、理由などの行が続く
   - SSOT は `src/server/domain/pr-omissions.ts` の `readOmissions` である
 - 知らせは、詳細の API の `issueLeftover` と、一覧の API が返す
   - 一覧は `GET /api/work-items/leftover-issues` で、マージの新しい順に並べる
