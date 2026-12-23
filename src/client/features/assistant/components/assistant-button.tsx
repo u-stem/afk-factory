@@ -13,6 +13,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 名前は、開閉によらず「アシスタントに聞く」にする。開閉は `aria-expanded` で伝える。
  * 狭い幅では、枠が下から全幅で出るので、開いている間は見えなくする。閉じるのは、枠の見出しのボタンである。
+ * 塗りは、枠と同じ面の色にする。どの画面にも出るので、アクセント色にすると、画面の主な操作より目立つため。
  * 位置と大きさは、トーストを避ける値(`client/lib/toast-place.ts`)と揃える。
  */
 export function AssistantButton({
@@ -33,9 +34,10 @@ export function AssistantButton({
   return (
     <Button
       asChild
+      variant="ghost"
       size="icon"
       className={cn(
-        "fixed right-6 bottom-6 z-40 size-12 rounded-full shadow-lg max-md:right-4 max-md:bottom-4",
+        "fixed right-6 bottom-6 z-40 size-12 rounded-full border border-border bg-popover shadow-lg hover:bg-muted dark:hover:bg-muted max-md:right-4 max-md:bottom-4",
         open && "max-md:invisible",
         MOTION_BUTTON_TRANSITION,
       )}
