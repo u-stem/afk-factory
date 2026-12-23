@@ -75,6 +75,45 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  test("reads the recording command", () => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      recording: { run: "bun run record" },
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({
+      kind: "present",
+      config: { recording: { run: "bun run record" } },
+    });
+  });
+
+  test("adds no recording key when the file leaves it out", () => {
+    const read = parseRepoConfig(
+      JSON.stringify({ checks: [{ name: "test", run: "bun test" }] }),
+    );
+
+    expect(read.kind === "present" && "recording" in read.config).toBe(false);
+  });
+
+  test.each<[string, unknown, string, RepoConfigProblem]>([
+    ["null", null, "recording", "invalid"],
+    ["a string", "bun run record", "recording", "invalid"],
+    ["an array", ["bun run record"], "recording", "invalid"],
+    ["an object without run", {}, "recording.run", "missing"],
+    ["an object with an empty run", { run: "" }, "recording.run", "empty"],
+    ["an object with a number as run", { run: 1 }, "recording.run", "invalid"],
+  ])("reports recording that is %s", (_case, recording, path, problem) => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      recording,
+    });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: { items: [{ kind: "shape", path, problem }], omitted: 0 },
+    });
+  });
+
   test("reads the mutation command", () => {
     const text = JSON.stringify({
       checks: [{ name: "test", run: "bun test" }],

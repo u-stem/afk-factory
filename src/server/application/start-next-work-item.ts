@@ -136,6 +136,7 @@ import {
   flowOf,
   followsPullRequest,
   isSetupKind,
+  keepsRecording,
   kindsOfFlow,
   leavesResultText,
   type WorkItem,
@@ -1269,6 +1270,8 @@ function continueRun(
       pattern: stopped.pattern ?? null,
       // 署名は、止まった実行から写さず、今の設定の値にする。止まった実行の署名のコミットは、検証が通す。
       commitSignature: deps.settings.get().commitSignature,
+      // 録画の入切は、着手したときの値を、終わるまで使う。
+      recording: keepsRecording(stopped),
     },
     change: {
       at: startedAt,
@@ -1354,6 +1357,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       pattern: origin.pattern ?? null,
       // 署名は、PR を作った実行から写さず、今の設定の値にする。
       commitSignature: deps.settings.get().commitSignature,
+      // 録画の入切は、着手したときの値を、終わるまで使う。
+      recording: keepsRecording(origin),
     },
     change: {
       at: startedAt,
@@ -2023,6 +2028,8 @@ async function start(
     pattern: patternOf(item),
     // 署名の設定は、実行の間に変えられるので、始めるときの値を実行に写す。
     commitSignature: deps.settings.get().commitSignature,
+    // 確かめる間に変わっていても、着手するときの項目の値を写す。
+    recording: keepsRecording(item),
   });
   if (
     !deps.workItems.setStatus(item.id, "todo", "running", {

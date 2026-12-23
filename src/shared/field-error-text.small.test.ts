@@ -42,6 +42,11 @@ describe("describeFieldError", () => {
       "変えられるのは、着手待ちと保留の間だけです。",
     ],
     [
+      "locked choice to keep a recording",
+      { field: "recording", code: "locked" },
+      "変えられるのは、着手待ちと保留の間だけです。",
+    ],
+    [
       "pattern that the kind cannot choose",
       { field: "pattern", code: "invalid_value" },
       "この種別では選べません。",

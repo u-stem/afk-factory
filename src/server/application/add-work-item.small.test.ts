@@ -186,6 +186,7 @@ describe("createAddWorkItem", () => {
         patternReason: null,
         patternJudgedAt: null,
         startAfter: null,
+        recording: false,
         createdAt: NOW,
         updatedAt: NOW,
       },

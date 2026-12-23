@@ -26,6 +26,8 @@ type AddWorkItemInput = {
   readonly pattern?: string | null | undefined;
   /** 開始日時。省くか null なら、待たない。この時刻が来るまで着手しない。 */
   readonly startAfter?: Date | null | undefined;
+  /** 「録画を残す」の入切。省くと、切。種別やリポジトリの設定によらず受ける。 */
+  readonly recording?: boolean | undefined;
   /**
    * 足す項目を結ぶ、改善案の番号。省くと結ばない。案がなければ、足さずに断る。
    * 案の行の「作業項目を足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。

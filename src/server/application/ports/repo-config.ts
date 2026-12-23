@@ -12,6 +12,8 @@ export type RepoConfig = {
   }[];
   /** PR 前のレビューの直前に、作業のフォルダの中で1回流す、ミューテーションテストのコマンド。決めていなければ、欄がない。 */
   readonly mutation?: { readonly run: string } | undefined;
+  /** 操作の録画を作るコマンド。形を確かめるだけで、まだ流さない。決めていなければ、欄がない。 */
+  readonly recording?: { readonly run: string } | undefined;
   /** PR の本文に足す欄を書いたファイルの、リポジトリ直下からのパス。決めていなければ null。 */
   readonly prTemplate: string | null;
   /** 変えたら人の確認が要る印を付けるパス(glob)。 */

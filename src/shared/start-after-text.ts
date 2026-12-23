@@ -11,7 +11,7 @@ export const START_AFTER_MAX_DAYS = 366;
 /**
  * 開始日時が効く状態かを答える。着手待ちと保留の間だけ、これから始まるので効き、値も変えられる。
  *
- * 分け方は、サーバーの `locksStartAfter`(src/server/domain/work-item.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
+ * 分け方は、サーバーの `locksPreStartFields`(src/server/domain/work-item.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
  *
  * @param status 作業項目の状態。
  */

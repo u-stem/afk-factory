@@ -1116,6 +1116,7 @@ describe("assembled API", () => {
         repository: null,
         startBlocker: "no_product",
         startAfter: null,
+        recording: false,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
@@ -5897,5 +5898,67 @@ describe("assembled start time API", () => {
       { status: "on_hold", startAfter },
       { status: "todo", startAfter },
     ]);
+  });
+});
+
+describe("assembled recording API", () => {
+  async function added(body: Record<string, unknown>): Promise<string> {
+    const response = await post({ title: "T", kind: "chore", ...body });
+    return z.object({ id: z.uuid() }).parse(await response.json()).id;
+  }
+
+  const recordingOf = async (id: string) =>
+    z
+      .object({ recording: z.boolean() })
+      .parse(await get(`/api/work-items/${id}`)).recording;
+
+  test.each([
+    ["on", { recording: true }, true],
+    ["off", { recording: false }, false],
+    ["left out", {}, false],
+  ])(
+    "returns the choice in the detail when it is %s",
+    async (_case, body, expected) => {
+      expect(await recordingOf(await added(body))).toBe(expected);
+    },
+  );
+
+  test("changes the choice and keeps it when it is left out", async () => {
+    const id = await added({});
+
+    expectNoContent(await patch(id, { recording: true }));
+    const turnedOn = await recordingOf(id);
+    expectNoContent(await patch(id, { title: "New" }));
+    const kept = await recordingOf(id);
+    expectNoContent(await patch(id, { recording: false }));
+
+    expect([turnedOn, kept, await recordingOf(id)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  test("refuses to change the choice after the item started", async () => {
+    const id = await added({});
+    db.update(workItems)
+      .set({ status: "running" })
+      .where(eq(workItems.id, id))
+      .run();
+
+    const response = await patch(id, { recording: true });
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: { errors: [{ field: "recording", code: "locked" }] },
+    });
+  });
+
+  test("refuses a choice that is not a boolean", async () => {
+    const response = await post({ title: "T", kind: "chore", recording: null });
+
+    expect(await response.json()).toEqual({
+      errors: [{ field: "recording", code: "invalid_type" }],
+    });
   });
 });

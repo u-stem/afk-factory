@@ -10,9 +10,9 @@ export const MAX_COMPLEXITY = 15;
  * 行を足してよいのは、記録した関数を別のファイルに移したときだけである。
  */
 export const RECORDED: RecordedComplexity = {
-  "src/cli/commands/add.ts": [24],
+  "src/cli/commands/add.ts": [23],
   "src/cli/commands/check.ts": [17],
-  "src/cli/commands/edit.ts": [28],
+  "src/cli/commands/edit.ts": [27],
   "src/cli/commands/list.ts": [24],
   "src/cli/commands/service.ts": [16],
   "src/cli/commands/wait.ts": [20],
@@ -84,7 +84,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/domain/registry-config.ts": [19],
   "src/server/domain/review-handoff.ts": [29],
   "src/server/domain/start-blocker.ts": [21],
-  "src/server/domain/work-item.ts": [35, 25],
+  "src/server/domain/work-item.ts": [33, 25],
   "src/server/domain/work-log.ts": [18],
   "src/server/infrastructure/agent/stream-json.ts": [19],
   "src/server/infrastructure/betterleaks/betterleaks-scanner.ts": [22],
@@ -103,7 +103,6 @@ export const RECORDED: RecordedComplexity = {
   "src/server/presentation/responses/runs.ts": [18],
   "src/server/presentation/responses/work-items.ts": [17],
   "src/shared/attention-text.ts": [18],
-  "src/shared/field-error-text.ts": [22],
   "src/shared/idle-status.ts": [23],
   "src/shared/input-request-text.ts": [16],
   "src/shared/run-labels.ts": [31, 22],

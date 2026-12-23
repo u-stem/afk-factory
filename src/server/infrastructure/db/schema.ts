@@ -68,12 +68,17 @@ export const workItems = sqliteTable(
     // `updated_at` と食い違えば、文が変わったか、試みていないので、判断の対象になる。NULL なら試みていない。
     patternJudgedAt: integer("pattern_judged_at", { mode: "timestamp_ms" }),
     // タイトルか説明を最後に変えた時刻。UTC のミリ秒。DB の既定値は付けない。
-    // `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時を変えても進むので、文が変わったかは、この列で決める。
+    // `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」を変えても進むので、文が変わったかは、この列で決める。
     // NULL なら、登録の後に、文を変えたことがない(この列を足す前の変更も含む)。既存の行は NULL のまま残し、埋め戻さない。
     textUpdatedAt: integer("text_updated_at", { mode: "timestamp_ms" }),
     // 開始日時。UTC のミリ秒。この時刻が来るまで着手しない。DB の既定値は付けない。
     // NULL なら待たない。過ぎた後も消さない。
     startAfter: integer("start_after", { mode: "timestamp_ms" }),
+    // 「録画を残す」の入切。着手のときに、実行(`runs.recording`)に写す。種別やリポジトリの設定によらず持てる。
+    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。この列を足す前の項目は切になる。
+    recording: integer("recording", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),
@@ -274,6 +279,12 @@ export const runs = sqliteTable(
     // 実行のコミットに付ける署名。実行を足すときの設定(`factory_settings.commit_signature`)の値で、複数行になりうる。
     // 前の実行からは写さず、実行の間に設定が変わっても動かさない。この列を足す前の実行は NULL で、domain が既定の行(`COMMIT_TRAILER`)を使ったものとして読む(`commitSignatureOf`)。
     commitSignature: text("commit_signature"),
+    // 「録画を残す」の入切。着手のときに、項目の値(`work_items.recording`)から写し、項目の値が変わっても動かさない。
+    // 続きの実行と、文書のやり直しの実行と、修正の実行は、元の実行から写す。
+    // 既定値 0 を付けるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。この列を足す前の実行は切になる。
+    recording: integer("recording", { mode: "boolean" })
+      .notNull()
+      .default(false),
     // 調査報告の JSON 文字列。調査の流れの実行だけが、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は NULL。
     // 形は domain の `InvestigationReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReport`)。
     report: text("report"),

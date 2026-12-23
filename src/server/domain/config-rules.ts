@@ -118,6 +118,7 @@ export function configViolations(config: {
   readonly setup: readonly string[];
   readonly checks: readonly { readonly name: string; readonly run: string }[];
   readonly mutation?: { readonly run: string } | undefined;
+  readonly recording?: { readonly run: string } | undefined;
   readonly prTemplate: string | null;
   readonly protectedPaths: readonly string[];
   readonly workflowChanges: WorkflowChanges;
@@ -162,6 +163,9 @@ export function configViolations(config: {
   });
   if (config.mutation !== undefined) {
     add("mutation.run", commandRule(config.mutation.run));
+  }
+  if (config.recording !== undefined) {
+    add("recording.run", commandRule(config.recording.run));
   }
   const paths = [
     ...(config.prTemplate === null

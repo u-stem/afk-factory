@@ -110,10 +110,14 @@ export const FIELD_LABELS = {
   repository: "リポジトリ",
   causedBy: "原因の項目",
   startAfter: "開始日時",
+  recording: "録画を残す",
   description: "説明",
   content: "修正依頼の内容",
   note: "補足",
 } as const;
+
+/** 「録画を残す」が入であることの言葉。切のときは、行を出さない。 */
+export const RECORDING_ON_TEXT = "入";
 
 /** 詳細の属性の見出し。画面の右の欄と、`afkctl show` が、同じ言葉を使う。 */
 export const ATTRIBUTE_LABELS = {
@@ -121,6 +125,7 @@ export const ATTRIBUTE_LABELS = {
   pattern: FIELD_LABELS.pattern,
   status: "状態",
   startAfter: FIELD_LABELS.startAfter,
+  recording: FIELD_LABELS.recording,
   pullRequest: "PR",
   postMerge: "マージ後",
   review: "レビュー",

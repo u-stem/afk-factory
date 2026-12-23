@@ -6,6 +6,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
@@ -237,6 +238,18 @@ describe("retrying an item that waits for input", () => {
     await retry("item-a", "human");
 
     expect(w.inputs.listByWorkItem("item-a")[0]?.note).toBeNull();
+  });
+
+  test("keeps the choice to keep a recording", async () => {
+    const w = answered();
+    // 着手の前に選んだ値。ここでは、保存先に直に書く。
+    db.update(workItems).set({ recording: true }).run();
+    const retry = retryWith(w, async () => {});
+
+    await retry("item-a", "human");
+
+    const item = w.repository.findById("item-a");
+    expect([item?.status, item?.recording]).toEqual(["todo", true]);
   });
 
   test("moves the item to todo with the stop closed", async () => {

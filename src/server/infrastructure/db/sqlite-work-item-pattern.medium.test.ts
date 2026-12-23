@@ -103,6 +103,7 @@ describe("storing who chose the pattern", () => {
       patternReason: "The done condition is unclear.",
       patternJudgedAt: JUDGED_AT,
       startAfter: null,
+      recording: false,
     });
 
     expect(repository.findById("item-a")).toEqual(
@@ -112,6 +113,7 @@ describe("storing who chose the pattern", () => {
         patternReason: "The done condition is unclear.",
         patternJudgedAt: JUDGED_AT,
         startAfter: null,
+        recording: false,
       }),
     );
   });
@@ -122,6 +124,7 @@ describe("storing who chose the pattern", () => {
       patternReason: "Reason",
       patternJudgedAt: JUDGED_AT,
       startAfter: null,
+      recording: false,
     });
 
     repository.update("item-a", {
@@ -136,6 +139,7 @@ describe("storing who chose the pattern", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: LATER,
     });
 
@@ -274,6 +278,7 @@ describe("the time that the text changed", () => {
     patternReason: null,
     patternJudgedAt: null,
     startAfter: null,
+    recording: false,
     updatedAt: LATER,
   } as const;
 

@@ -28,6 +28,7 @@ import {
   FIELD_LABELS,
   KIND_LABELS,
   preImplementationText,
+  RECORDING_ON_TEXT,
 } from "@/shared/work-item-labels";
 
 /** 補完に出す種別。API の名前に、画面の名前を添える。 */
@@ -132,6 +133,34 @@ export function printStartAfter(
     printDetail(
       context,
       context.style.dim(`${FIELD_LABELS.startAfter}: ${text}`),
+    );
+  }
+}
+
+/**
+ * `--recording` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ *
+ * ファクトリーはまだ録画しないので、値を持つだけであることも伝える。
+ */
+export const RECORDING_OPTION = {
+  type: "boolean",
+  description: "録画を残すと決めておく（まだ録画はしない）",
+} as const satisfies OptionSpec;
+
+/**
+ * 項目の「録画を残す」が入なら、薄い行で出す。
+ *
+ * @param context 呼び出しの文脈。
+ * @param item サーバーが記録した項目。
+ */
+export function printRecording(
+  context: Context,
+  item: Pick<WorkItemDetail, "recording">,
+): void {
+  if (item.recording) {
+    printDetail(
+      context,
+      context.style.dim(`${FIELD_LABELS.recording}: ${RECORDING_ON_TEXT}`),
     );
   }
 }

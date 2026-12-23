@@ -45,6 +45,7 @@ export function withStartAfter<
 // `pattern` は、人が選ぶパターンで、null なら種別の既定のパターンを選んだことにする。省くと、着手の前にファクトリーが選ぶ。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
 // `auditProposal` は、改善案の番号で、省くと結ばない。案の行の「作業項目を足す」から足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
 // `startAfter` は、開始日時で、省くか null なら待たない。足す前の確かめには持たせない。確かめは、開始日時を使わないため。
+// `recording` は、「録画を残す」の入切で、省くと切にする。足す前の確かめには持たせない。確かめは、録画を使わないため。
 export const addWorkItemApiBody = addWorkItemBody.extend({
   source: z.literal("cli").optional(),
   hold: z.boolean().optional(),
@@ -52,6 +53,7 @@ export const addWorkItemApiBody = addWorkItemBody.extend({
   pattern: z.string().nullable().optional(),
   auditProposal: z.number().int().positive().optional(),
   startAfter: startAfterText.nullable().optional(),
+  recording: z.boolean().optional(),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
@@ -59,6 +61,7 @@ export const addWorkItemApiBody = addWorkItemBody.extend({
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
 // 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
 // 開始日時(`startAfter`)の null は「待たない」で、省くと今の値を残す。
+// 「録画を残す」(`recording`)は真偽値で、省くと今の値を残す。
 // 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口だけが持つので、`updateWorkItemApiBody` が足す。
 const updateWorkItemFields = {
   title: z.string().optional(),
@@ -68,6 +71,7 @@ const updateWorkItemFields = {
   repository: z.string().nullable().optional(),
   causedBy: entityId.nullable().optional(),
   startAfter: startAfterText.nullable().optional(),
+  recording: z.boolean().optional(),
 };
 
 export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
@@ -78,13 +82,14 @@ export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
     body.productId !== undefined ||
     body.repository !== undefined ||
     body.causedBy !== undefined ||
-    body.startAfter !== undefined,
+    body.startAfter !== undefined ||
+    body.recording !== undefined,
   // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
   // 文は MCP の入口が、そのまま誤りとして返す。
   {
     path: [],
     message:
-      "at least one of title, kind, description, productId, repository, causedBy, startAfter is required",
+      "at least one of title, kind, description, productId, repository, causedBy, startAfter, recording is required",
   },
 );
 
@@ -105,7 +110,7 @@ export const updateWorkItemApiBody = z
     {
       path: [],
       message:
-        "at least one of title, kind, description, productId, repository, causedBy, startAfter, pattern, returnPatternToFactory is required",
+        "at least one of title, kind, description, productId, repository, causedBy, startAfter, recording, pattern, returnPatternToFactory is required",
     },
   );
 

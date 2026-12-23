@@ -121,6 +121,16 @@ describe("createSqliteRunRepository", () => {
     );
   });
 
+  test("keeps the recording choice of a run when the item changes its own", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1", { recording: true }));
+
+    db.run(sql`UPDATE work_items SET recording = 0`);
+
+    expect(repository.findById("run-1")?.recording).toBe(true);
+  });
+
   test("reads back an added run with the initial values", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -158,6 +168,7 @@ describe("createSqliteRunRepository", () => {
       originRunId: null,
       pattern: null,
       commitSignature: null,
+      recording: false,
       continuesRunId: null,
       baseSha: null,
       pushedSha: null,
@@ -466,6 +477,7 @@ describe("createSqliteRunRepository", () => {
       originRunId: null,
       pattern: null,
       commitSignature: null,
+      recording: false,
       continuesRunId: null,
       baseSha: null,
       pushedSha: null,
@@ -716,6 +728,7 @@ describe("createSqliteRunRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: STARTED_AT,
     });
     addSucceededRun("run-1", "item-a");

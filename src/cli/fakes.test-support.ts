@@ -108,6 +108,21 @@ export function jsonWithoutStartAfter(body: unknown): Response {
   );
 }
 
+/**
+ * 「録画を残す」を知らない古いサーバーの応答を作る。古いサーバーは、`recording` の欄そのものを返さない。
+ *
+ * @param body 今のサーバーの応答の見本。
+ * @returns どの深さからも `recording` の欄を除いた応答。
+ */
+export function jsonWithoutRecording(body: unknown): Response {
+  return new Response(
+    JSON.stringify(body, (key, value: unknown) =>
+      key === "recording" ? undefined : value,
+    ),
+    { headers: { "content-type": "application/json" } },
+  );
+}
+
 /** 決まった時刻。テストの出力に出る日時が、変わらないようにする。 */
 export const NOW = new Date("2026-12-07T03:30:00Z");
 
@@ -286,6 +301,7 @@ export function detail(
     repository: null,
     startBlocker: null,
     startAfter: null,
+    recording: false,
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,

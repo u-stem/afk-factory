@@ -1412,6 +1412,7 @@ describe("GET /api/work-items/:id", () => {
         repository: null,
         startBlocker: "no_product",
         startAfter: null,
+        recording: false,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
