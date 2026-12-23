@@ -154,7 +154,7 @@ type Written = {
   readonly fallback: "body_only" | "commit_rejected" | null;
 };
 
-// 投稿する期間を過ぎたか。レビューが終わった時刻から数える。人が頼んだレビューは、頼んだ時刻から数える。
+// 投稿する期間を過ぎたか。レビューが終わった時刻から数える。人が頼んだレビューは、終わった時刻と頼んだ時刻の、遅い方から数える。
 function isExpired(review: PostableReview, now: Date): boolean {
   const start = reviewPostWindowStart(review.finishedAt, review.requestedAt);
   return now.getTime() - start.getTime() > POST_WINDOW_MS;
@@ -1081,7 +1081,7 @@ export function createPostPullRequestReviews(deps: {
     );
   }
 
-  // 1つのレビューの投稿を進める。手順の順番には理由があり、`docs/factory/pipeline.md` の「レビューの投稿」にある。
+  // 1つのレビューの投稿を進める。手順の順番は、`docs/factory/pipeline.md` の「レビューの投稿」にある。
   async function postFor(
     review: PostableReview,
     round: Round,
