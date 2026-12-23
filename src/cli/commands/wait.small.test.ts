@@ -12,7 +12,13 @@ import {
   run,
   summary,
 } from "@/cli/fakes.test-support";
-import type { Factory, Run, WorkItemDetail } from "@/shared/api-types";
+import type {
+  Factory,
+  Run,
+  StartBlocker,
+  WorkItemDetail,
+} from "@/shared/api-types";
+import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 const ITEM = summary({
   id: "0192ce07-0000-7000-8000-000000000016",
@@ -45,10 +51,14 @@ type State = {
   readonly olderServer?: boolean;
   /** 項目の種別。省けば、機能。 */
   readonly kind?: WorkItemDetail["kind"];
+  /** 着手できない理由。省けば、ない。 */
+  readonly startBlocker?: StartBlocker;
   /** 項目の PR のレビュー。省けば、ない。 */
   readonly review?: WorkItemDetail["review"];
   /** 並んでいる修正依頼。省けば、ない。 */
   readonly changeRequest?: WorkItemDetail["changeRequest"];
+  /** 自動進行が入っているか。省けば、切れている。 */
+  readonly autoRun?: boolean;
   /** 確かめられる PR の欄を返さない、もっと古いサーバーか。 */
   readonly withoutCheckable?: boolean;
 };
@@ -94,6 +104,7 @@ async function wait(
               status: current().status ?? "running",
               title: current().title ?? ITEM.title,
               kind: current().kind ?? "feature",
+              startBlocker: current().startBlocker ?? null,
               review: current().review ?? null,
               changeRequest: current().changeRequest ?? null,
             }),
@@ -112,6 +123,10 @@ async function wait(
       const body = factory({
         attention: current().attention ?? [],
         checkablePullRequests: current().checkable ?? [],
+        settings: {
+          ...factory().settings,
+          autoRun: current().autoRun ?? false,
+        },
         ...(commit === undefined ? {} : { version: { commit, tag: null } }),
       });
       if (current().withoutCheckable === true) {
@@ -743,6 +758,26 @@ describe("afkctl wait --for checkable", () => {
     },
   };
 
+  // 中身が1件の、並んでいる修正依頼。
+  const requestOf = (
+    kind: "screen" | "issue_comment",
+    willStart: boolean,
+  ): WorkItemDetail["changeRequest"] => ({
+    entries: [
+      {
+        id: "e-1",
+        kind,
+        github: null,
+        finding: null,
+        body: "名前を直す",
+        reply: null,
+      },
+    ],
+    requestedAt: "2026-12-07T03:00:00.000Z",
+    willStart,
+    findingHold: null,
+  });
+
   test("returns at once when the pull request can be checked already", async () => {
     const result = await wait([{ ...IN_REVIEW, checkable: [CHECKABLE] }], FOR);
 
@@ -873,6 +908,25 @@ describe("afkctl wait --for checkable", () => {
         ],
       },
     ],
+    // 再開か続きを頼んであっても、リポジトリを使えなければ、始まらない。
+    [
+      START_BLOCKER_LABELS.archived,
+      {
+        status: "paused",
+        startBlocker: "archived",
+        runs: [
+          run({ result: "paused", pauseReason: "user", resumeRequested: true }),
+        ],
+      },
+    ],
+    [
+      START_BLOCKER_LABELS.no_push,
+      { status: "awaiting_input", startBlocker: "no_push" },
+    ],
+    [
+      "リポジトリを使えないため、並んでいる修正依頼を始められません",
+      { ...IN_REVIEW, changeRequest: requestOf("screen", false) },
+    ],
     // 指摘の修正などを待つ間、サーバーは、レビューの項目を人の出番から外す。
     [
       "この種別の項目は PR を作りません",
@@ -884,6 +938,55 @@ describe("afkctl wait --for checkable", () => {
 
     expect([result.code, result.stdout, result.sleeps]).toEqual([6, "", []]);
     expect(result.stderr).toContain(`${STALLED} · ${reason}`);
+  });
+
+  // 人が解くまで解けない理由だけで返る。値ごとの期待は、実装の表から写さず、ここに書く。
+  const BLOCKER_EXITS = {
+    no_product: 6,
+    no_repository: 6,
+    repository_not_chosen: 6,
+    scheduled: 3,
+    missing_config: 6,
+    invalid_config: 6,
+    config_present: 6,
+    setup_in_progress: 3,
+    extension_unavailable: 3,
+    extension_invalid: 6,
+    investigation_backlog: 6,
+    predecessor_unmerged: 3,
+    ci_running: 3,
+    repository_busy: 3,
+    pull_request_busy: 3,
+    not_found: 6,
+    owner_outside: 6,
+    no_push: 6,
+    archived: 6,
+  } as const satisfies Record<StartBlocker, 3 | 6>;
+
+  const isBlocker = (key: string): key is StartBlocker => key in BLOCKER_EXITS;
+
+  test.each(Object.keys(BLOCKER_EXITS).filter(isBlocker))(
+    "decides whether to wait for an item blocked by %s",
+    async (startBlocker) => {
+      const result = await wait(
+        [{ status: "todo", runs: [], startBlocker }],
+        [...FOR, "--timeout", "15s"],
+      );
+
+      const code = BLOCKER_EXITS[startBlocker];
+      const text = `${STALLED} · ${START_BLOCKER_LABELS[startBlocker]}`;
+      expect(result.code).toBe(code);
+      expect(result.stderr.includes(text)).toBe(code === 6);
+    },
+  );
+
+  test("does not return for a blocked item without --for", async () => {
+    const result = await wait(
+      [{ status: "todo", runs: [], startBlocker: "no_product" }],
+      ["--timeout", "15s"],
+    );
+
+    expect(result.code).toBe(3);
   });
 
   test("tells the turn of the review whose findings cannot be fixed", async () => {
@@ -1002,6 +1105,18 @@ describe("afkctl wait --for checkable", () => {
           willStart: false,
           findingHold: null,
         },
+      },
+    ],
+    [
+      "a request of the person that will start",
+      { ...IN_REVIEW, changeRequest: requestOf("screen", true) },
+    ],
+    [
+      "a request that waits for the usage to go down",
+      {
+        ...IN_REVIEW,
+        autoRun: true,
+        changeRequest: requestOf("issue_comment", false),
       },
     ],
     [

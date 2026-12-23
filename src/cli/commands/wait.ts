@@ -19,18 +19,20 @@ import { type Context, printJson, println } from "@/cli/context";
 import { CliError, usageError, WAIT_EXIT_CODES } from "@/cli/errors";
 import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
-import type { Factory } from "@/shared/api-types";
+import type { Factory, StartBlocker } from "@/shared/api-types";
 import {
   type AttentionEntry,
   attentionItem,
   attentionText,
 } from "@/shared/attention-text";
+import { holdsHumanEntry } from "@/shared/pull-request-conflict-text";
 import { changeRequestWaitOf } from "@/shared/request-entry-text";
 import {
   attemptText,
   changeRequestWaitText,
   isRevisionRun,
   runResultLabelOf,
+  START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
@@ -82,11 +84,41 @@ const FOR_OPTION = {
   candidates: [FOR_CHECKABLE],
 } as const satisfies OptionSpec;
 
+/**
+ * 着手できない理由と、再開できない理由が、人が解くまで解けないものか。値が増えると、型の検査が落ちる。
+ *
+ * 偽にするのは、項目に人が手を付けなくても解けうるものである。待ちの間に返ると、呼ぶ側が待てないため。
+ * - `extension_unavailable`: 取り込みの一時的な失敗でも付く。使ってはいけないときと、応答からは見分けられない
+ * - `setup_in_progress`、`predecessor_unmerged`: 先に進んでいる別の項目が終われば解ける
+ */
+const NEEDS_PERSON = {
+  no_product: true,
+  no_repository: true,
+  repository_not_chosen: true,
+  scheduled: false,
+  missing_config: true,
+  invalid_config: true,
+  config_present: true,
+  setup_in_progress: false,
+  extension_unavailable: false,
+  extension_invalid: true,
+  investigation_backlog: true,
+  predecessor_unmerged: false,
+  ci_running: false,
+  repository_busy: false,
+  pull_request_busy: false,
+  not_found: true,
+  owner_outside: true,
+  no_push: true,
+  archived: true,
+} as const satisfies Record<StartBlocker, boolean>;
+
 /** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番と、確かめられる PR である。 */
 type Snapshot = {
   readonly title: string;
   readonly kind: WorkItemDetail["kind"];
   readonly status: WorkItemDetail["status"];
+  readonly startBlocker: StartBlocker | null;
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
   /** 最新の実行の PR が、マージされずに閉じられたか。 */
@@ -191,11 +223,21 @@ function isAttentionOf(entry: AttentionEntry, id: string): boolean {
 
 // 並んでいる修正依頼が、人が解くまで始まらないなら、その文。
 // 衝突の解消の待ち(`resolution`)は、レビューの指摘の扱いが決まれば始まることがあり、重なりの待ちは、ひとりでに解けるので、含めない。
+// 人が今頼んだ中身を持つ依頼が始まらないのは、リポジトリを使ってはいけない印があるときだけである(サーバーの `queuedRequestWillStart`)。どの印かは、確認待ちの項目の応答にない。
+// 持たない依頼は、同じ印のためか、使用率などのひとりでに解ける待ちのためかを、応答から見分けられないので、含めない。
 function requestHoldOf(
   detail: WorkItemDetail,
   autoRun: boolean,
 ): string | undefined {
-  const wait = changeRequestWaitOf(detail.changeRequest, autoRun);
+  const request = detail.changeRequest;
+  if (
+    request !== null &&
+    !request.willStart &&
+    holdsHumanEntry(request.entries)
+  ) {
+    return "リポジトリを使えないため、並んでいる修正依頼を始められません";
+  }
+  const wait = changeRequestWaitOf(request, autoRun);
   return wait === undefined || wait === "resolution"
     ? undefined
     : changeRequestWaitText(wait);
@@ -221,6 +263,7 @@ async function read(
     title: detail.title,
     kind: detail.kind,
     status: detail.status,
+    startBlocker: detail.startBlocker,
     latestRun,
     // 閉じた印は、PR を作った実行に付く。修正の実行は、同じ PR の番号を持つ。
     pullRequestClosed: runs.some(
@@ -351,6 +394,13 @@ function describeChange(
   };
 }
 
+// 着手できない理由か、再開できない理由が、人が解くまで解けないものなら、その文。
+function blockerReason({ startBlocker }: Snapshot): string | undefined {
+  return startBlocker !== null && NEEDS_PERSON[startBlocker]
+    ? START_BLOCKER_LABELS[startBlocker]
+    : undefined;
+}
+
 // 人が動かすまで、PR を確かめられるようにならない状態なら、その理由。進みうるなら undefined。
 // 利用者が止めた一時停止は、人の出番に入らないので、ここで見分ける。ほかの一時停止は、自分で再開するか、人の出番になる。
 function stopReason(now: Snapshot): string | undefined {
@@ -371,7 +421,7 @@ function stopReason(now: Snapshot): string | undefined {
       return now.latestRun?.pauseReason === "user" &&
         !now.latestRun.resumeRequested
         ? "人が一時停止にしました"
-        : undefined;
+        : blockerReason(now);
     case "in_review":
       // サーバーは、初期設定の PR を、確かめられる PR に挙げない。
       return now.kind === "setup"
@@ -382,10 +432,11 @@ function stopReason(now: Snapshot): string | undefined {
     case "reported":
       // 調査とレビューの項目だけがなる。レビューの項目は、指摘の修正などを待つ間、人の出番から外れるので、出番だけでは決められない。
       return "この種別の項目は PR を作りません";
-    // 状態が増えたときに、型の検査で気づけるよう、残りを並べる。
     case "todo":
-    case "running":
     case "awaiting_input":
+      return blockerReason(now);
+    // 状態が増えたときに、型の検査で気づけるよう、残りを並べる。
+    case "running":
       return undefined;
   }
 }
