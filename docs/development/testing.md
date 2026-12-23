@@ -30,10 +30,14 @@ test.each([
   - `Set`
   - `Map`
   - `RegExp`
-- 理由は、Bun の `toMatchObject` が、この4種類の中身を比べないためである
-  - 日時や集まりが違っていても、テストが通ってしまう
+  - `Error`（`TypeError` などの、継承したものも含む）
+- 理由は、Bun の `toMatchObject` が、この5種類の中身を比べないためである
+  - 日時、集まり、エラーのメッセージが違っていても、テストが通ってしまう
 - 入れると、テストが、値の場所と代わりの書き方を示して落ちる
   - 入れ子、配列の中、変数や関数を通して入れた値も見つける
+- `ArrayBuffer` と、`new Number(1)` のように包んだ値も、中身を比べない
+  - テストにほとんど現れないので、仕組みは調べず、入れても落ちない
+  - 期待値に入れるときは、下の代わりの書き方で比べる
 - 代わりに、次の順に選んで書く
   1. 全体を書けるなら、`toEqual` で比べる
   2. 期待値が平らなら、`toEqual(expect.objectContaining({ ... }))` で比べる
@@ -41,7 +45,7 @@ test.each([
      - `objectContaining` の中の入れ子は、部分一致にならないためである
 - `expect.any(Date)` は、`toMatchObject` の期待値に入れてよい
   - 中身を確かめられるときは、`expect.any(Date)` に弱めない
-- `expect.objectContaining(...)` などの中の日時や集まりも、入れてよい
+- `expect.objectContaining(...)` などの中なら、上の5種類も入れてよい
   - `objectContaining` は、中身を比べるためである
 - `not.toMatchObject` でも、同じように落とす
   - 日時だけが違う値を「一致する」とみなすので、否定の結果も信じられないためである
@@ -54,16 +58,18 @@ test.each([
   - `e2e/` のテストは、`bun test` で流さないので、対象にならない
 - `expect.extend` は使わない
   - `.not` を付けると、落とすつもりの結果が反転して、通ってしまうためである
-- 見直す時期: Bun の `toMatchObject` が、4種類の中身を比べるようになったとき
+- 見直す時期: Bun の `toMatchObject` が、5種類の中身を比べるようになったとき
   - そのときは、この仕組みを外す
-- 確認方法: `bunfig.toml` の `preload` から仕組みを一時的に外し、次の4つを別々のテストで流す
-  - 4つとも落ちれば、仕組みを外せる
+- 確認方法: `bunfig.toml` の `preload` から仕組みを一時的に外し、次の6つを別々のテストで流す
+  - 6つとも落ちれば、仕組みを外せる
 
 ```ts
 expect({ a: new Date(1) }).toMatchObject({ a: new Date(2) });
 expect({ a: new Set(["A"]) }).toMatchObject({ a: new Set(["B"]) });
 expect({ a: new Map([["k", 1]]) }).toMatchObject({ a: new Map([["k", 2]]) });
 expect({ a: /x/ }).toMatchObject({ a: /y/ });
+expect({ a: new Error("a") }).toMatchObject({ a: new Error("b") });
+expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 ```
 
 ## テストのサイズ

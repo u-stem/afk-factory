@@ -30,11 +30,13 @@ describe("toMatchObject", () => {
     ["Set", "Set", new Set(["A"])],
     ["Map", "Map", new Map([["k", 1]])],
     ["RegExp", "RegExp", /x/],
+    ["Error", "Error", new Error("a")],
+    ["subclass of Error", "Error", new TypeError("a")],
   ])(
     "rejects an expected value whose contents it does not compare (%s)",
     (_case, kind, value) => {
       expect(() => expect({ a: value }).toMatchObject({ a: value })).toThrow(
-        `toMatchObject does not compare the contents of a ${kind} (at value.a). ` +
+        `toMatchObject does not compare ${kind} contents (at value.a). ` +
           "Use toEqual, toEqual(expect.objectContaining({ ... })), " +
           "or compare that field on its own with toEqual.",
       );
@@ -51,7 +53,7 @@ describe("toMatchObject", () => {
     ["symbol key", { [Symbol("s")]: DATE }, "value[Symbol(s)]"],
   ])("tells where the value is (%s)", (_case, expected, path) => {
     expect(() => expect(expected).toMatchObject(expected)).toThrow(
-      `a Date (at ${path}).`,
+      `Date contents (at ${path}).`,
     );
   });
 
@@ -109,6 +111,8 @@ describe("toMatchObject", () => {
     ["Set", new Set(["A"]), new Set(["B"])],
     ["Map", new Map([["k", 1]]), new Map([["k", 2]])],
     ["RegExp", /x/, /y/],
+    ["Error message", new Error("a"), new Error("b")],
+    ["Error class", new TypeError("a"), new RangeError("a")],
   ])(
     "still rejects different contents inside expect.objectContaining (%s)",
     (_case, received, expected) => {

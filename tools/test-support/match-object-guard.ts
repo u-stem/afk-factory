@@ -2,11 +2,11 @@
 // 決まり、理由、見直す時期は docs/development/testing.md の「toMatchObject の期待値」にある。
 
 import { expect } from "bun:test";
-import { isDate, isMap, isRegExp, isSet } from "node:util/types";
+import { isDate, isMap, isNativeError, isRegExp, isSet } from "node:util/types";
 
 /** `toMatchObject` が、中身の違いを見逃す値と、その場所。 */
 type UncomparedValue = {
-  readonly kind: "Date" | "Set" | "Map" | "RegExp";
+  readonly kind: "Date" | "Set" | "Map" | "RegExp" | "Error";
   /** 期待値そのものを `value` とした場所（例: `value.comments[0].createdAt`）。 */
   readonly path: string;
 };
@@ -16,6 +16,8 @@ function uncomparedKind(value: object): UncomparedValue["kind"] | undefined {
   if (isSet(value)) return "Set";
   if (isMap(value)) return "Map";
   if (isRegExp(value)) return "RegExp";
+  // 継承したエラーも当たる。欄を足していても、メッセージと種類の違いは見逃される。
+  if (isNativeError(value)) return "Error";
   return undefined;
 }
 
@@ -82,7 +84,7 @@ export function installMatchObjectGuard(): void {
     const found = findUncomparedValue(args[0], "value", new WeakSet());
     if (found !== undefined) {
       const error = new Error(
-        `toMatchObject does not compare the contents of a ${found.kind} (at ${found.path}). ` +
+        `toMatchObject does not compare ${found.kind} contents (at ${found.path}). ` +
           "Use toEqual, toEqual(expect.objectContaining({ ... })), " +
           "or compare that field on its own with toEqual.",
       );
