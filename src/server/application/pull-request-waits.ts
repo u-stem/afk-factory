@@ -122,30 +122,33 @@ export function createPullRequestWaits(deps: {
   readonly humanIdle: () => ReturnType<typeof usageIdle>;
   readonly clock: Clock;
 }): PullRequestWaits {
-  // レビューの項目に着手できない理由と、再開か続きを始められない理由。
-  // 待ちの印は、確かめの印より先に出る(`StartBlocks.reasonOf`)。人が解く確かめの印が隠れないよう、確かめの印だけで決めた理由も足す。
-  const blockersOf = (reviewItemId: string): readonly StartBlocker[] => {
+  // レビューの項目に着手できない理由。`blocks` の印で決める。なければ null。
+  const blockerOf = (
+    reviewItemId: string,
+    blocks: Pick<StartBlocks, "get" | "reasonOf">,
+  ): StartBlocker | null => {
     const item = deps.workItems.findById(reviewItemId);
-    if (item === undefined) return [];
+    if (item === undefined) return null;
     const repositories =
       item.effectiveProductId === null
         ? undefined
         : deps.products
             .findById(item.effectiveProductId)
             ?.repositories.map((repository) => repository.fullName);
-    const now = deps.clock.now();
+    return resolveWorkItemStart(item, repositories, blocks, deps.clock.now())
+      .startBlocker;
+  };
+
+  // レビューの項目に着手できない理由と、再開か続きを始められない理由。
+  // 待ちの印は、確かめの印より先に出る(`StartBlocks.reasonOf`)。人が解く確かめの印が隠れないよう、確かめの印だけで決めた理由も足す。
+  const blockersOf = (reviewItemId: string): readonly StartBlocker[] => {
     const checksOnly = {
       get: deps.blocks.get,
       reasonOf: (id: string) => deps.blocks.get(id)?.reason,
     };
     return [deps.blocks, checksOnly].flatMap((blocks) => {
-      const { startBlocker } = resolveWorkItemStart(
-        item,
-        repositories,
-        blocks,
-        now,
-      );
-      return startBlocker === null ? [] : [startBlocker];
+      const blocker = blockerOf(reviewItemId, blocks);
+      return blocker === null ? [] : [blocker];
     });
   };
 
@@ -210,9 +213,14 @@ export function createPullRequestWaits(deps: {
       status: review.status,
       causes: () => reviewCausesOf(review),
       queue: {
-        startsByItself: () =>
-          deps.automatedIdle() !== "auto_run_off" &&
-          blockersOf(review.id).every(isStartWait),
+        // 一覧と詳細の段階(`reviewResultWaitOf`)と同じく、先に出る印だけで決める。隠れた印のうち、人が解くものは、`causes` が先に言う。
+        startsByItself: () => {
+          const blocker = blockerOf(review.id, deps.blocks);
+          return (
+            deps.automatedIdle() !== "auto_run_off" &&
+            (blocker === null || isStartWait(blocker))
+          );
+        },
         rereview: () => review.rereviewPending,
       },
       // 待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。

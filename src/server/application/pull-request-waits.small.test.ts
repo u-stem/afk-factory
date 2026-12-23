@@ -408,6 +408,17 @@ describe("waitOf", () => {
       "extension_unavailable",
       "factory",
     ],
+    // 段階(`reviewResultWait`)も、この重なりでは `review_queued` である。
+    [
+      "the CI runs, also while the extension repository cannot be read",
+      {
+        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewWait: "ci_running",
+      },
+      "review_queued",
+      "ci_running",
+      "factory",
+    ],
     [
       "the item has no product",
       { reviewItem: { effectiveProductId: null } },
