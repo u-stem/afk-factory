@@ -149,12 +149,6 @@ function progress(
     readonly originNumbers?: Readonly<Record<string, number>>;
     readonly idle?:
       "auto_run_off" | "usage_limited" | "usage_threshold" | undefined;
-    /** 元の項目の PR の、レビューの項目。新しいものを先頭にする。省くと、ない。 */
-    readonly reviews?: readonly WorkItem[];
-    /** レビューの項目が、再レビューを待っている。 */
-    readonly reviewAgain?: boolean;
-    /** レビューの項目に、実行がない。 */
-    readonly reviewWithoutRun?: boolean;
   } = {},
 ): FindingFixProgress {
   const handoff =
@@ -208,24 +202,8 @@ function progress(
               ? workItem("in_review")
               : originWithNumber(id, options.originNumbers),
     },
-    pullRequests: {
-      findByWorkItem: () =>
-        options.reviewAgain === true
-          ? {
-              id: "PR_1",
-              repository: "acme/blog",
-              repositoryId: "R_1",
-              number: 7,
-              url: "https://github.com/acme/blog/pull/7",
-              headShaAtLabel: null,
-              superseded: false,
-              rereviewPending: "fix",
-              relabelKept: false,
-            }
-          : undefined,
-    },
+    pullRequests: { findByWorkItem: () => undefined },
     origins: {
-      reviewItemsOf: () => ({ items: options.reviews ?? [], verified: true }),
       originForHandoff: () => ({
         item: workItem(undecided?.originStatus ?? "in_review"),
         originRunId: "run-origin",
@@ -233,18 +211,7 @@ function progress(
         current: true,
       }),
     },
-    runs: {
-      lastPushedSha: () => HEAD,
-      // 渡された ID の実行だけを返す。別の ID で引く誤りを、テストの失敗として出すため。
-      listLatest: (ids) =>
-        new Map(
-          options.reviewWithoutRun === true
-            ? []
-            : ids
-                .filter((id) => id === "review")
-                .map((id) => [id, { id: REVIEW_RUN }] as const),
-        ),
-    },
+    runs: { lastPushedSha: () => HEAD },
     clock: { now: () => AT },
     onError:
       options.onError ??
@@ -713,7 +680,8 @@ describe("handoffUndecided", () => {
     expect(progress().handoffUndecided(REVIEW_RUN)).toBe(false);
   });
 
-  test("hands an error to onError and does not wait", () => {
+  // 呼ぶ側が受ける。ここで「待っていない」に変えると、読めない項目が、続く材料で別の待ちになりうる。
+  test("throws the error of a row that cannot be read", () => {
     const errors: unknown[] = [];
     const read = progress({
       handoff: null,
@@ -721,8 +689,34 @@ describe("handoffUndecided", () => {
       onError: (error) => errors.push(error),
     });
 
-    expect(read.handoffUndecided(REVIEW_RUN)).toBe(false);
-    expect(errors).toHaveLength(1);
+    expect(() => read.handoffUndecided(REVIEW_RUN)).toThrow("invalid row");
+    expect(errors).toEqual([]);
+  });
+});
+
+describe("readWaitOf", () => {
+  test("tells the same wait as waitOf", () => {
+    const read = progress({ records: [record(0)] });
+
+    expect([read.readWaitOf(REVIEW), read.waitOf(REVIEW)]).toEqual([
+      "fix_queued",
+      "fix_queued",
+    ]);
+  });
+
+  test("tells nothing for a review that waits for nothing", () => {
+    expect(progress({ handoff: null }).readWaitOf(REVIEW)).toBeNull();
+  });
+
+  test("throws the error of a row that cannot be read", () => {
+    const errors: unknown[] = [];
+    const read = progress({
+      throws: true,
+      onError: (error) => errors.push(error),
+    });
+
+    expect(() => read.readWaitOf(REVIEW)).toThrow("invalid row");
+    expect(errors).toEqual([]);
   });
 });
 
@@ -835,174 +829,5 @@ describe("waitingOf", () => {
 
   test("tells nothing when a row cannot be read", () => {
     expect(progress({ throws: true }).waitingOf(REVIEW)).toBeNull();
-  });
-});
-
-// ファクトリーが作った PR の項目と、その最後の実行。
-const PULL_REQUEST_ITEM = {
-  item: { id: "origin", status: "in_review", effectiveProductId: null },
-  run: { repository: "acme/blog", repositoryId: "R_1", prNumber: 7 },
-  conflicting: false,
-  startBlockerOf: () => null,
-} as const;
-
-function reviewItem(status: WorkItemStatus): WorkItem {
-  return { ...workItem(status), id: "review", number: 125, kind: "review" };
-}
-
-describe("reviewResultWaitOf", () => {
-  test("waits while the review runs, and tells its number", () => {
-    const wait = progress({
-      reviews: [reviewItem("running")],
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait).toEqual({ stage: "reviewing", reviewNumber: 125 });
-  });
-
-  test("reads only the newest review", () => {
-    const wait = progress({
-      reviews: [reviewItem("done"), reviewItem("running")],
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait).toBeNull();
-  });
-
-  test("does not wait when the pull request has no review", () => {
-    const wait = progress().reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait).toBeNull();
-  });
-
-  test("does not wait for an item that is not in review", () => {
-    const wait = progress({
-      reviews: [reviewItem("running")],
-    }).reviewResultWaitOf({
-      ...PULL_REQUEST_ITEM,
-      item: { ...PULL_REQUEST_ITEM.item, status: "failed" },
-    });
-
-    expect(wait).toBeNull();
-  });
-
-  test("does not wait while the pull request conflicts", () => {
-    const wait = progress({
-      reviews: [reviewItem("running")],
-    }).reviewResultWaitOf({ ...PULL_REQUEST_ITEM, conflicting: true });
-
-    expect(wait).toBeNull();
-  });
-
-  test.each([
-    null,
-    { repository: "acme/blog", repositoryId: "R_1", prNumber: null },
-  ])("does not wait without a pull request (%p)", (run) => {
-    const wait = progress({
-      reviews: [reviewItem("running")],
-    }).reviewResultWaitOf({ ...PULL_REQUEST_ITEM, run });
-
-    expect(wait).toBeNull();
-  });
-
-  test.each([
-    ["no blocker", null, undefined],
-    ["CI that is running", "ci_running", undefined],
-    ["the writers of the repository", "repository_busy", undefined],
-    ["the work on the pull request", "pull_request_busy", undefined],
-    ["the usage threshold", null, "usage_threshold"],
-    ["the usage limit", null, "usage_limited"],
-  ] as const)("waits for a queued review behind %s", (_, blocker, idle) => {
-    const wait = progress({
-      reviews: [reviewItem("todo")],
-      idle,
-    }).reviewResultWaitOf({
-      ...PULL_REQUEST_ITEM,
-      startBlockerOf: () => blocker,
-    });
-
-    expect(wait?.stage).toBe("review_queued");
-  });
-
-  test.each([
-    ["auto run that is off", null, "auto_run_off"],
-    ["a start time that has not come", "scheduled", undefined],
-    ["a missing config file", "missing_config", undefined],
-    ["a repository that cannot be used", "no_push", undefined],
-  ] as const)(
-    "does not wait for a queued review behind %s",
-    (_, blocker, idle) => {
-      const wait = progress({
-        reviews: [reviewItem("todo")],
-        idle,
-      }).reviewResultWaitOf({
-        ...PULL_REQUEST_ITEM,
-        startBlockerOf: () => blocker,
-      });
-
-      expect(wait).toBeNull();
-    },
-  );
-
-  test("tells a queued review that reviews again", () => {
-    const wait = progress({
-      reviews: [reviewItem("todo")],
-      reviewAgain: true,
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait?.stage).toBe("rereview_pending");
-  });
-
-  test("tells what a reported review waits for", () => {
-    const wait = progress({
-      reviews: [reviewItem("reported")],
-      records: [record(0)],
-      queued: queuedRequest("review_finding"),
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait?.stage).toBe("fix_queued");
-  });
-
-  test("does not wait for a reported review that has no run", () => {
-    const wait = progress({
-      reviews: [reviewItem("reported")],
-      records: [record(0)],
-      reviewWithoutRun: true,
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait).toBeNull();
-  });
-
-  test("does not wait for a reported review that waits for nothing", () => {
-    const wait = progress({
-      reviews: [reviewItem("reported")],
-      handoff: null,
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect(wait).toBeNull();
-  });
-
-  test("does not wait when the records cannot be read, and reports the error", () => {
-    const errors: unknown[] = [];
-    const wait = progress({
-      reviews: [reviewItem("reported")],
-      throws: true,
-      onError: (error) => errors.push(error),
-    }).reviewResultWaitOf(PULL_REQUEST_ITEM);
-
-    expect({ wait, errors: errors.length }).toEqual({ wait: null, errors: 1 });
-  });
-
-  test("does not wait when the blocker cannot be decided", () => {
-    const errors: unknown[] = [];
-    const wait = progress({
-      reviews: [reviewItem("todo")],
-      onError: (error) => errors.push(error),
-    }).reviewResultWaitOf({
-      ...PULL_REQUEST_ITEM,
-      startBlockerOf: () => {
-        throw new Error("invalid row");
-      },
-    });
-
-    expect({ wait, errors: errors.length }).toEqual({ wait: null, errors: 1 });
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { marksOf } from "@/server/application/change-request-marks.test-support";
-import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
@@ -202,8 +201,6 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
-    /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
-    awaitingReviewRunIds?: readonly string[];
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
     /** 記録が持つ、元の Issue の変化。省くと、ない。 */
@@ -255,8 +252,8 @@ function setUp(
     defects?: readonly WorkItemLink[];
     /** 指摘の修正の読みが返す待ち。省くと、待っていない。 */
     findingFixWait?: FindingFixWait;
-    /** レビューの結果の待ちの読み。省くと、待っていない。 */
-    reviewResultWaitOf?: FindingFixProgress["reviewResultWaitOf"];
+    /** ファクトリーが進めるのを待っているかの読み。省くと、待っていない。 */
+    factoryWait?: PullRequestWaits["factoryWaitOf"];
     /** PR の待ちの読み。省くと、待つものがない。 */
     pullRequestWait?: PullRequestWaits["waitOf"];
     /** 並んでいる修正依頼の待ちの読み。省くと、枠を待つだけである。 */
@@ -411,7 +408,6 @@ function setUp(
     holds: { holdOf: () => intake.hold ?? null },
     conflicts: {
       has: (id) => intake.conflictingRunIds?.includes(id) ?? false,
-      awaitsReview: (id) => intake.awaitingReviewRunIds?.includes(id) ?? false,
     },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
@@ -419,9 +415,9 @@ function setUp(
     reviewHold: () => intake.reviewHeld ?? false,
     findingFixes: {
       waitOf: () => intake.findingFixWait ?? null,
-      reviewResultWaitOf: intake.reviewResultWaitOf ?? (() => null),
     },
     pullRequestWaits: {
+      factoryWaitOf: intake.factoryWait ?? (() => null),
       waitOf: (item, runs) =>
         intake.pullRequestWait === undefined
           ? null
@@ -513,7 +509,7 @@ describe("createGetWorkItem", () => {
       rereviewPending: null,
       relabelKept: false,
       findingFixWait: null,
-      reviewResultWait: null,
+      factoryWait: null,
       pullRequestWait: null,
       doneReason: null,
       issueClose: null,
@@ -2110,73 +2106,20 @@ describe("the links between an item and the review of its pull request", () => {
       undefined,
       [RUN],
       {
-        reviewResultWaitOf: () => ({ stage: "reviewing", reviewNumber: 2 }),
+        factoryWait: (_item, runs) =>
+          runs()[0]?.id === RUN.id
+            ? { reason: "reviewing", reviewNumber: 2 }
+            : null,
       },
     );
 
-    expect(getWorkItem("id-1")?.reviewResultWait).toEqual({
-      stage: "reviewing",
+    expect(getWorkItem("id-1")?.factoryWait).toEqual({
+      reason: "reviewing",
       reviewNumber: 2,
     });
   });
 
-  test.each([
-    ["a review without a product", null, "no_product"],
-    ["a review of a product", "product-a", null],
-  ] as const)(
-    "decides the blocker of %s the same way as the list",
-    (_, productId, expected) => {
-      const blockers: (string | null)[] = [];
-      const getWorkItem = setUp(
-        { ...ITEM, status: "in_review" },
-        undefined,
-        null,
-        undefined,
-        [RUN],
-        {
-          reviewResultWaitOf: ({ startBlockerOf }) => {
-            blockers.push(
-              startBlockerOf({
-                ...ITEM,
-                kind: "review",
-                effectiveProductId: productId,
-              }),
-            );
-            return null;
-          },
-        },
-      );
-
-      getWorkItem("id-1");
-
-      expect(blockers).toEqual([expected]);
-    },
-  );
-
-  test("asks for the review wait with the conflict of its pull request", () => {
-    const asked: boolean[] = [];
-    const getWorkItem = setUp(
-      { ...ITEM, status: "in_review" },
-      undefined,
-      null,
-      undefined,
-      [RUN],
-      {
-        conflictingRunIds: ["run-1"],
-        reviewResultWaitOf: ({ conflicting }) => {
-          asked.push(conflicting);
-          return null;
-        },
-      },
-    );
-
-    getWorkItem("id-1");
-
-    expect(asked).toEqual([true]);
-  });
-
-  test("tells no conflict while the automatic resolution waits for the review", () => {
-    const asked: boolean[] = [];
+  test("tells the conflict of its pull request beside the wait", () => {
     const getWorkItem = setUp(
       { ...ITEM, status: "in_review" },
       undefined,
@@ -2185,18 +2128,14 @@ describe("the links between an item and the review of its pull request", () => {
       [],
       {
         conflictingRunIds: ["run-1"],
-        awaitingReviewRunIds: ["run-1"],
-        reviewResultWaitOf: ({ conflicting }) => {
-          asked.push(conflicting);
-          return null;
-        },
+        factoryWait: () => ({ reason: "reviewing", reviewNumber: 2 }),
       },
     );
 
-    expect([getWorkItem("id-1")?.pullRequestConflicting, asked]).toEqual([
-      true,
-      [false],
-    ]);
+    expect(getWorkItem("id-1")).toMatchObject({
+      pullRequestConflicting: true,
+      factoryWait: { reason: "reviewing", reviewNumber: 2 },
+    });
   });
 
   test("gives an item no link to an origin item", () => {

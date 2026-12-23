@@ -1,8 +1,6 @@
-import type {
-  FindingFixWait,
-  ReviewResultWaiting,
-} from "@/server/domain/finding-fix-status";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
+import type { FactoryWait } from "@/server/domain/pull-request-wait";
 import {
   isDecisionPauseReason,
   type PauseReason,
@@ -38,8 +36,8 @@ export type HumanTurnSource = {
   readonly postMergeProblem: PostMergeProblem | null;
   /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait: FindingFixWait | null;
-  /** PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、待っているもの。 */
-  readonly reviewResultWait: ReviewResultWaiting | null;
+  /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているもの。人の出番なら null(`factoryWaitOf`)。 */
+  readonly factoryWait: FactoryWait | null;
   /** 入力待ちの項目の、開いた止まりの状態。 */
   readonly inputState: "unanswered" | "queued" | null;
   /** 一時停止の項目の最後の実行を、ファクトリーが自分で再開するか。 */
@@ -78,7 +76,7 @@ function pausedTurn(item: HumanTurnSource): HumanTurnKind | null {
  * 項目が、今、人の番かを決める。人の番なら、その種類を返す。
  *
  * 作業項目の一覧の「要対応」のタブ(`tabOfItem`)を元に、人が動いても進まないものと、人が動き終えたものを除く。
- * 除くのは、レビューの結果を待つ PR の確認待ち、指摘の修正を待つレビューの確認待ち、答えた後の入力待ち、「再開」を求めた一時停止、ファクトリーが自分で再開する一時停止、人が止めた一時停止、
+ * 除くのは、ファクトリーが進めるのを待つ PR の確認待ち、指摘の修正を待つレビューの確認待ち、答えた後の入力待ち、「再開」を求めた一時停止、ファクトリーが自分で再開する一時停止、人が止めた一時停止、
  * やり直しを待つ一時停止である。
  * 一覧の項目は、すべて決める材料を持つので、読み足さない。
  * 指摘がなく、投稿が片づくのを待つレビューの項目は、ここでは番になる。人の出番(`attention`)と同じく番から外すのは、要約を読む側である(`createAwayReader`)。
@@ -89,7 +87,7 @@ function pausedTurn(item: HumanTurnSource): HumanTurnKind | null {
 export function humanTurnOf(item: HumanTurnSource): HumanTurnKind | null {
   switch (item.status) {
     case "in_review":
-      return item.reviewResultWait === null ? "pull_request" : null;
+      return item.factoryWait === null ? "pull_request" : null;
     case "reported":
       return item.findingFixWait === null ? "report" : null;
     case "awaiting_input":

@@ -30,7 +30,7 @@ const LATE = new Date(
 
 type DetailItem = Parameters<typeof detailTabItemOf>[0];
 
-const NO_WAIT = { findingFixWait: null, reviewResultWait: null } as const;
+const NO_WAIT = { findingFixWait: null, factoryWait: null } as const;
 
 // 同じマージの記録から、一覧と詳細が受け取る項目を作る。
 function mergedItem(
@@ -135,7 +135,7 @@ describe("the tab that the detail goes back to", () => {
         detailTabItemOf({
           ...base,
           status: "in_review",
-          reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+          factoryWait: { reason: "reviewing", reviewNumber: 125 },
         }),
       ),
     ]).toEqual(["auto", "auto"]);

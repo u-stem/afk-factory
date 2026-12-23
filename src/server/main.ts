@@ -1727,7 +1727,7 @@ const cleanReviews = createCleanReviewCompletion({
     "Error in finishing a review item that found nothing:",
   ),
 });
-// 確認待ちの PR が、レビューと修正依頼の何を待っているか。確かめられる PR の一覧と、項目の詳細が、同じ読みを使う。
+// 確認待ちの PR が、レビューと修正依頼の何を待っているか。確かめられる PR の一覧と、項目の一覧と、項目の詳細が、同じ読みを使う。
 const pullRequestWaits = createPullRequestWaits({
   workItems: repository,
   products: productRepository,
@@ -1740,11 +1740,14 @@ const pullRequestWaits = createPullRequestWaits({
   findingHolds: findingFixHolds,
   reviewHold: reviewResolutionHold,
   reviewLinks,
+  pullRequests: pullRequestIntakeStore,
+  conflicts: pullRequestConflicts,
   findingFixes: findingFixProgress,
   cleanReviews,
   automatedIdle,
   humanIdle,
   clock: systemClock,
+  onError: errorNameLogger("Error in the wait of a pull request in review:"),
 });
 // 再レビューが片づいたと判断した、前の指摘のスレッドを、解決する。レビューの投稿の回の中で流す。
 const resolveSettledReviewThreads = createResolveSettledReviewThreads({
@@ -1870,10 +1873,8 @@ const listWorkItems = createListWorkItems({
   inputRequests: inputRequestRepository,
   blocks,
   conflicts: pullRequestConflicts,
-  settings: settingsRepository,
-  findingHolds: findingFixHolds,
-  automatedIdle,
   findingFixes: findingFixProgress,
+  pullRequestWaits,
   issues: issueIntakeStore,
   stopResumes,
 });

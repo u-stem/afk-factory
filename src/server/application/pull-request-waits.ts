@@ -1,4 +1,5 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import {
   type FindingHold,
   findingHoldOf,
@@ -13,15 +14,14 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import type {
-  ReviewLink,
-  ReviewOriginResolver,
-} from "@/server/application/resolve-review-origin";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { PullRequestReviewItems } from "@/server/application/resolve-review-origin";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import {
   isHeldByReview,
@@ -43,6 +43,8 @@ import {
 } from "@/server/domain/change-request";
 import { inputState } from "@/server/domain/input-request";
 import {
+  type FactoryWait,
+  factoryWaitOf,
   judgePullRequestWait,
   type PullRequestWait,
   type PullRequestWaitCause,
@@ -53,6 +55,12 @@ import { latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
 
+/** 待ちを決めるのに使う、PR の項目の値。 */
+type PullRequestItem = Pick<
+  WorkItem,
+  "id" | "status" | "kind" | "effectiveProductId"
+>;
+
 /** 確認待ちの PR と、並んでいる修正依頼が、待っているものを読む関数の組。 */
 export type PullRequestWaits = {
   /**
@@ -60,12 +68,25 @@ export type PullRequestWaits = {
    *
    * @param item PR の項目。
    * @param runs 項目の実行。新しい順。
-   * @returns 待っているもの。待つものがないときと、確認待ちでない項目と、PR を作る流れでない項目(初期設定など)は null。
+   * @returns 待っているもの。待つものがないときと、確認待ちでない項目と、PR を作る流れでない項目(初期設定など)と、記録を読めない項目は null。
    */
   readonly waitOf: (
-    item: WorkItem,
+    item: PullRequestItem,
     runs: readonly Run[],
   ) => PullRequestWait | null;
+  /**
+   * 確認待ちの項目の PR が、人が何もしなくてもファクトリーが進めるのを待っているときの、待っているものを返す。
+   *
+   * 一覧のタブ、「おかえり」の「あなたの番」、詳細の「戻る」が、この答えだけで決める。決まりは、domain の `factoryWaitOf` にある。
+   *
+   * @param item PR の項目。
+   * @param runs 項目の実行を、新しい順に返す関数。確認待ちの、PR を作る流れの項目でだけ呼ぶ。中で例外が出ても、この項目だけを人の出番に残すために、値でなく関数で受ける。
+   * @returns 待っているもの。人の出番の項目と、`waitOf` が null を返す項目は null。
+   */
+  readonly factoryWaitOf: (
+    item: PullRequestItem,
+    runs: () => readonly Run[],
+  ) => FactoryWait | null;
   /**
    * 並んでいる修正依頼を止めているものと、それを解く側を返す。
    *
@@ -93,8 +114,9 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
 /**
  * 確認待ちの PR が待っているものを読む関数を作る。
  *
- * 確かめられる PR の一覧(`get-factory.ts`)と、項目の詳細(`get-work-item.ts`)が、同じ読みを使う。2つの答えを、食い違わせないため。
+ * 確かめられる PR の一覧(`get-factory.ts`)、項目の一覧(`list-work-items.ts`)、項目の詳細(`get-work-item.ts`)が、同じ読みを使う。答えを、食い違わせないため。
  * 状態は保存せず、読むたびに記録から決める。何も書かない。
+ * 記録の値が正しくなくて例外が出たら、その項目は待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1件の誤りで止めないため。
  *
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
@@ -104,7 +126,13 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
 export function createPullRequestWaits(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly products: Pick<ProductRepository, "findById">;
-  readonly runs: Pick<RunRepository, "listByWorkItem" | "listPaused">;
+  readonly runs: Pick<RunRepository, "listByWorkItem" | "listPaused"> & {
+    /** `RunRepository.listLatest` のうち、実行の ID だけを読む。 */
+    readonly listLatest: (
+      workItemIds: readonly string[],
+    ) => ReadonlyMap<string, { readonly id: string }>;
+  };
+  readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
@@ -112,15 +140,18 @@ export function createPullRequestWaits(deps: {
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   readonly reviewHold: ReviewResolutionHold;
-  readonly reviewLinks: Pick<ReviewOriginResolver, "reviewOf">;
+  readonly reviewLinks: Pick<PullRequestReviewItems, "reviewItemsOf">;
+  /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
   readonly findingFixes: Pick<
     FindingFixProgress,
-    "waitOf" | "handoffUndecided"
+    "readWaitOf" | "handoffUndecided"
   >;
   readonly cleanReviews: Pick<CleanReviewCompletion, "postPending">;
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly humanIdle: () => ReturnType<typeof usageIdle>;
   readonly clock: Clock;
+  readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
   // レビューの項目に着手できない理由。`blocks` の印で決める。なければ null。
   const blockerOf = (
@@ -181,7 +212,7 @@ export function createPullRequestWaits(deps: {
   const reviewCausesOf = ({
     id,
     status,
-  }: ReviewLink): readonly PullRequestWaitCause[] => {
+  }: WorkItem): readonly PullRequestWaitCause[] => {
     const blockers = blockersOf(id);
     if (status === "todo") return present([...blockers, deps.automatedIdle()]);
     const own = status === "paused" ? pauseCauseOf(id) : answerCauseOf(id);
@@ -200,20 +231,16 @@ export function createPullRequestWaits(deps: {
   };
 
   const reviewFactsOf = (
-    review: ReviewLink,
+    review: WorkItem,
   ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> => {
-    // 最初に要るときに1回だけ読み、3つの材料で使い回す。何も待たない `reported` のレビューでは、どの材料も呼ばれるため。
-    let read: readonly Run[] | undefined;
-    const reviewRuns = () => {
-      read ??= deps.runs.listByWorkItem(review.id);
-      return read;
-    };
-    const latestRunId = () => reviewRuns()[0]?.id;
+    // 報告の長い文を読まないように、ID だけを読む。
+    const latestRunId = () =>
+      deps.runs.listLatest([review.id]).get(review.id)?.id;
     return {
       status: review.status,
       causes: () => reviewCausesOf(review),
       queue: {
-        // 一覧と詳細の段階(`reviewResultWaitOf`)と同じく、先に出る印だけで決める。隠れた印のうち、人が解くものは、`causes` が先に言う。
+        // 先に出る印だけで決める。隠れた印のうち、人が解くものは、`causes` が先に言う。
         startsByItself: () => {
           const blocker = blockerOf(review.id, deps.blocks);
           return (
@@ -221,14 +248,15 @@ export function createPullRequestWaits(deps: {
             (blocker === null || isStartWait(blocker))
           );
         },
-        rereview: () => review.rereviewPending,
+        rereview: () =>
+          deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
       },
-      // 待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。
+      // 待ちは、レビューの項目を人の出番から外す判断(`waitOf`)と同じ決まりで決める。読めないときに続きを見ないよう、例外は受けずに投げる方を使う。
       findingFixWait: () => {
         const runId = latestRunId();
         return runId === undefined
           ? null
-          : deps.findingFixes.waitOf({
+          : deps.findingFixes.readWaitOf({
               id: review.id,
               status: review.status,
               runId,
@@ -242,7 +270,11 @@ export function createPullRequestWaits(deps: {
             runId !== undefined && deps.findingFixes.handoffUndecided(runId)
           );
         },
-        post: () => deps.cleanReviews.postPending(review.id, reviewRuns()),
+        post: () =>
+          deps.cleanReviews.postPending(
+            review.id,
+            deps.runs.listByWorkItem(review.id),
+          ),
       },
     };
   };
@@ -289,21 +321,56 @@ export function createPullRequestWaits(deps: {
     );
   };
 
+  // PR の項目が待っているものと、それを決めた材料。待ちを決めない項目(確認待ちでない、PR を作る流れでない)は null。
+  const readOf = (item: PullRequestItem, readRuns: () => readonly Run[]) => {
+    if (item.status !== "in_review" || !followsPullRequest(item.kind)) {
+      return null;
+    }
+    const origin = latestImplementationRun(readRuns());
+    const review =
+      origin === undefined || origin.prNumber === null
+        ? undefined
+        : deps.reviewLinks.reviewItemsOf(item, {
+            repository: origin.repository,
+            repositoryId: origin.repositoryId,
+            prNumber: origin.prNumber,
+          }).items[0];
+    const request = deps.changeRequests.findQueued(item.id);
+    const wait = judgePullRequestWait({
+      review: review === undefined ? null : reviewFactsOf(review),
+      changeRequest:
+        request === undefined ? null : { stop: requestWaitOf(request, origin) },
+    });
+    return { origin, review, request, wait };
+  };
+
+  const safely = <T>(read: () => T | null): T | null => {
+    try {
+      return read();
+    } catch (error) {
+      deps.onError(error);
+      return null;
+    }
+  };
+
   return {
-    waitOf: (item, runs) => {
-      if (item.status !== "in_review" || !followsPullRequest(item.kind)) {
-        return null;
-      }
-      const review = deps.reviewLinks.reviewOf(item, runs);
-      const request = deps.changeRequests.findQueued(item.id);
-      return judgePullRequestWait({
-        review: review === null ? null : reviewFactsOf(review),
-        changeRequest:
-          request === undefined
-            ? null
-            : { stop: requestWaitOf(request, latestImplementationRun(runs)) },
-      });
-    },
+    waitOf: (item, runs) =>
+      safely(() => readOf(item, () => runs)?.wait ?? null),
+    factoryWaitOf: (item, runs) =>
+      safely(() => {
+        const read = readOf(item, runs);
+        if (read === null) return null;
+        const { origin, review, request, wait } = read;
+        return factoryWaitOf(wait, {
+          reviewNumber: review?.number ?? null,
+          // 人が解かないと始まらない依頼があれば、待ちの動く側が人になり、ここには来ない。残った人の依頼は、ひとりでに始まる。
+          heldByConflict: () =>
+            origin !== undefined &&
+            deps.conflicts.has(origin.id) &&
+            !conflictAwaitsReview(deps, item.id, origin.id) &&
+            !someEntryAnswers("startsWithoutAutoRun", request?.entries ?? []),
+        });
+      }),
     requestWaitOf,
   };
 }

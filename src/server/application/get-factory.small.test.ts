@@ -183,7 +183,10 @@ type Options = {
   /** 指摘を渡すかの判断が、まだ書かれていない、レビューの実行の ID。 */
   undecidedHandoffs?: readonly string[];
   /** 指摘の修正の待ちの読み。渡すと、上の2つの代わりに使う。 */
-  findingFixes?: Pick<FindingFixProgress, "waitOf" | "handoffUndecided">;
+  findingFixes?: Pick<
+    FindingFixProgress,
+    "waitOf" | "readWaitOf" | "handoffUndecided"
+  >;
   /** 指摘がなく、GitHub への投稿が片づくのを待っている、レビューの項目の ID。 */
   cleanReviewsAwaitingPost?: readonly string[];
   /** 確認待ちの項目の、PR を作った実行。新しい順。 */
@@ -250,7 +253,7 @@ type Options = {
   ciFinished?: Readonly<Record<string, string>>;
   /** CI の記録を最後に読んだ時刻。省けば `NOW`。 */
   ciReadAt?: Date;
-  /** 作業項目ごとの実行(新しい順)。省いた項目は、実行を持たない。 */
+  /** 作業項目ごとの実行(新しい順)。省いた項目は、`inReviewRuns` のその項目の実行だけを持つ。 */
   itemRuns?: Readonly<Record<string, readonly Run[]>>;
   /** 元の項目ごとの、PR 後のレビューの項目の状態。省いた項目は、レビューの項目を持たない。 */
   reviewStatuses?: Readonly<Record<string, WorkItemStatus>>;
@@ -268,6 +271,8 @@ function setUp(options: Options = {}) {
   const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、項目の ID。
   const waitOfReads: string[] = [];
+  // PR の待ちを読めなかったときの例外。
+  const waitErrors: unknown[] = [];
   // 実行の並びを読んだ、項目の ID。
   const itemRunReads: string[] = [];
   // 投稿の待ちの読みに渡した、レビューの実行の並び。
@@ -312,7 +317,11 @@ function setUp(options: Options = {}) {
     listReported: () => options.reportedRuns ?? [],
     listByWorkItem: (id) => {
       itemRunReads.push(id);
-      return options.itemRuns?.[id] ?? [];
+      // 確認待ちの項目は、PR を作った実行を持つ。
+      return (
+        options.itemRuns?.[id] ??
+        (options.inReviewRuns ?? []).filter((run) => run.workItemId === id)
+      );
     },
   };
   const workItems: Parameters<typeof createGetFactory>[0]["workItems"] = {
@@ -344,11 +353,13 @@ function setUp(options: Options = {}) {
     findByRunId: (runId) =>
       options.started?.find((request) => request.runId === runId),
   };
+  const findingFixWaitOf: FindingFixProgress["waitOf"] = ({ id, runId }) => {
+    waitOfReads.push(id);
+    return runId === null ? null : (options.findingFixWaits?.[runId] ?? null);
+  };
   const findingFixes = options.findingFixes ?? {
-    waitOf: ({ id, runId }) => {
-      waitOfReads.push(id);
-      return runId === null ? null : (options.findingFixWaits?.[runId] ?? null);
-    },
+    waitOf: findingFixWaitOf,
+    readWaitOf: findingFixWaitOf,
     handoffUndecided: (runId) =>
       options.undecidedHandoffs?.includes(runId) ?? false,
   };
@@ -356,23 +367,39 @@ function setUp(options: Options = {}) {
   const pullRequestWaits = createPullRequestWaits({
     workItems,
     products: { findById: () => undefined },
-    runs,
+    runs: {
+      ...runs,
+      listLatest: (ids) =>
+        new Map(
+          ids.flatMap((id) => {
+            const run = options.itemRuns?.[id]?.[0];
+            return run === undefined ? [] : [[id, run]];
+          }),
+        ),
+    },
+    pullRequests: { findByWorkItem: () => undefined },
     changeRequests,
     inputRequests: { findOpen: () => undefined },
     reviewLinks: {
-      reviewOf: (item) => {
+      reviewItemsOf: (item) => {
         const status = options.reviewStatuses?.[item.id];
-        return status === undefined
-          ? null
-          : {
-              id: `review-of-${item.id}`,
-              number: 99,
-              status,
-              findingCount: null,
-              rereviewPending: false,
-            };
+        return {
+          items:
+            status === undefined
+              ? []
+              : [
+                  {
+                    ...workItem(`review-of-${item.id}`),
+                    number: 99,
+                    kind: "review",
+                    status,
+                  },
+                ],
+          verified: true,
+        };
       },
     },
+    conflicts: { has: () => false, awaitsReview: () => false },
     fixRereviews: {
       listByWorkItem: (id) =>
         new Map<string, FixRereviewState>(
@@ -398,6 +425,7 @@ function setUp(options: Options = {}) {
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
     clock: { now: () => clock.now },
+    onError: (error) => waitErrors.push(error),
   });
   const getFactory = createGetFactory({
     version: VERSION,
@@ -526,6 +554,7 @@ function setUp(options: Options = {}) {
     login,
     reads,
     waitOfReads,
+    waitErrors,
     itemRunReads,
     postPendingRuns,
     logs,
@@ -2477,6 +2506,32 @@ describe("the pull requests that a person can check", () => {
     expect(waitOfReads).toEqual([]);
   });
 
+  // 読めない項目は、待っていないとする。読めれば再レビューの判断を待つ PR も、この間は挙がるので、知らせが早く出うる。
+  test("lists a pull request whose wait cannot be read, and tells the error", async () => {
+    const reviewed: Options = {
+      reviewStatuses: { "item-1": "reported" },
+      itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+      pendingRereviews: ["review-of-item-1"],
+    };
+    const readable = checkable(reviewed);
+    const unreadable = checkable({
+      ...reviewed,
+      findingFixes: {
+        waitOf: () => null,
+        readWaitOf: () => {
+          throw new Error("invalid row");
+        },
+        handoffUndecided: () => false,
+      },
+    });
+
+    expect((await readable.getFactory()).checkablePullRequests).toEqual([]);
+    expect((await unreadable.getFactory()).checkablePullRequests).toHaveLength(
+      1,
+    );
+    expect(unreadable.waitErrors).toEqual([new Error("invalid row")]);
+  });
+
   // 渡さないと決まると、待ちはなくなる。
   test("lists a pull request whose reported review decided not to hand off its findings", async () => {
     const { getFactory, waitOfReads } = checkable({
@@ -2680,9 +2735,8 @@ describe("the pull requests that a person can check, read from the hand-off reco
           verified: true,
           current: true,
         }),
-        reviewItemsOf: () => ({ items: [], verified: false }),
       },
-      runs: { lastPushedSha: () => HEAD, listLatest: () => new Map() },
+      runs: { lastPushedSha: () => HEAD },
       clock: { now: () => NOW },
       settings: { get: () => settings },
       findingHolds: { labelOf: () => "present" },

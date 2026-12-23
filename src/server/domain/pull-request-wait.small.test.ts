@@ -3,12 +3,12 @@ import { describe, expect, test } from "bun:test";
 import {
   FINDING_FIX_WAITS,
   type FindingFixWait,
-  type ReviewResultStage,
 } from "@/server/domain/finding-fix-status";
 import {
+  factoryWaitOf,
   judgePullRequestWait,
+  type PullRequestWait,
   type PullRequestWaitCause,
-  reviewResultStageOf,
   waitStopOf,
 } from "@/server/domain/pull-request-wait";
 import {
@@ -76,16 +76,6 @@ function everyFact(records: Records): Facts {
   };
 }
 
-// `finding-fix-progress.ts` が読む材料。段階で言えない待ちと、止めているものは読まない。
-function factsOfStage(records: Records): Facts {
-  const { review } = everyFact(records);
-  return {
-    review:
-      review === null ? null : { ...review, causes: () => [], unsettled: null },
-    changeRequest: null,
-  };
-}
-
 function judge(records: Partial<Records>) {
   return judgePullRequestWait(everyFact({ ...QUIET, ...records }));
 }
@@ -124,62 +114,36 @@ function allRecords(): readonly Records[] {
   );
 }
 
-// 待つかと段階の、状態ごとの決まり。状態を足したら、両方の扱いを書くことを、型が求める。
-const STATUS_RULES: Readonly<
-  Record<
-    WorkItemStatus,
-    {
-      /** 確かめられる PR に挙げないか。 */
-      readonly held: (records: Records) => boolean;
-      /** レビューの結果を待つ段階。 */
-      readonly stage: (records: Records) => ReviewResultStage | null;
-    }
-  >
+// 確かめられる PR に挙げないかの、状態ごとの決まり。状態を足したら、扱いを書くことを、型が求める。
+const HELD_RULES: Readonly<
+  Record<WorkItemStatus, (records: Records) => boolean>
 > = {
-  todo: {
-    held: () => true,
-    stage: ({ startsByItself, rereviewQueued }) => {
-      if (!startsByItself) return null;
-      return rereviewQueued ? "rereview_pending" : "review_queued";
-    },
-  },
-  running: { held: () => true, stage: () => "reviewing" },
-  paused: { held: () => true, stage: () => null },
-  awaiting_input: { held: () => true, stage: () => null },
-  in_review: {
-    held: ({ rereviewUndecided }) => rereviewUndecided,
-    stage: () => null,
-  },
-  reported: {
-    held: ({
-      rereviewUndecided,
-      handoffUndecided,
-      postPending,
-      findingFixWait,
-    }) =>
-      rereviewUndecided ||
-      handoffUndecided ||
-      postPending ||
-      findingFixWait !== null,
-    stage: ({ findingFixWait }) => findingFixWait,
-  },
-  on_hold: { held: () => false, stage: () => null },
-  failed: { held: () => false, stage: () => null },
-  awaiting_children: { held: () => false, stage: () => null },
-  merge_checking: { held: () => false, stage: () => null },
-  done: { held: () => false, stage: () => null },
-  canceled: { held: () => false, stage: () => null },
+  todo: () => true,
+  running: () => true,
+  paused: () => true,
+  awaiting_input: () => true,
+  in_review: ({ rereviewUndecided }) => rereviewUndecided,
+  reported: ({
+    rereviewUndecided,
+    handoffUndecided,
+    postPending,
+    findingFixWait,
+  }) =>
+    rereviewUndecided ||
+    handoffUndecided ||
+    postPending ||
+    findingFixWait !== null,
+  on_hold: () => false,
+  failed: () => false,
+  awaiting_children: () => false,
+  merge_checking: () => false,
+  done: () => false,
+  canceled: () => false,
 };
 
 function heldByRules(records: Records): boolean {
   if (records.request !== null) return true;
-  return records.status !== null && STATUS_RULES[records.status].held(records);
-}
-
-function stageByRules(records: Records): ReviewResultStage | null {
-  return records.status === null
-    ? null
-    : STATUS_RULES[records.status].stage(records);
+  return records.status !== null && HELD_RULES[records.status](records);
 }
 
 describe("every combination of the review and the change request", () => {
@@ -191,25 +155,6 @@ describe("every combination of the review and the change request", () => {
     );
 
     expect(changed).toEqual([]);
-  });
-
-  test("tells the stage from the facts that the review result reads", () => {
-    const changed = allRecords().filter(
-      (records) =>
-        reviewResultStageOf(judgePullRequestWait(factsOfStage(records))) !==
-        stageByRules(records),
-    );
-
-    expect(changed).toEqual([]);
-  });
-
-  test("leaves every stage to the factory", () => {
-    const byPerson = allRecords().filter((records) => {
-      const wait = judgePullRequestWait(everyFact(records));
-      return reviewResultStageOf(wait) !== null && wait?.actor === "person";
-    });
-
-    expect(byPerson).toEqual([]);
   });
 
   test("tells a person whenever a person stops the change request", () => {
@@ -340,6 +285,121 @@ describe("judgePullRequestWait", () => {
       cause: "repository_unavailable",
       actor: "person",
     });
+  });
+});
+
+describe("judgePullRequestWait for a review that waits for its start time", () => {
+  const SCHEDULED = {
+    status: "todo",
+    cause: "scheduled",
+    startsByItself: false,
+  } as const;
+
+  test.each<[PullRequestWaitCause | "slot", string, string]>([
+    ["slot", "change_request_queued", "factory"],
+    ["usage_limited", "change_request_queued", "factory"],
+    ["auto_run_off", "change_request_blocked", "person"],
+  ])(
+    "tells the change request, which comes first (%s)",
+    (request, reason, actor) => {
+      expect<unknown>(judge({ ...SCHEDULED, request })).toMatchObject({
+        reason,
+        actor,
+      });
+    },
+  );
+
+  test("tells the review when no change request is queued", () => {
+    expect(judge(SCHEDULED)?.cause).toBe("scheduled");
+  });
+});
+
+describe("factoryWaitOf", () => {
+  const REVIEWING: PullRequestWait = {
+    reason: "reviewing",
+    cause: null,
+    actor: "factory",
+  };
+  const QUEUED: PullRequestWait = {
+    reason: "change_request_queued",
+    cause: null,
+    actor: "factory",
+  };
+
+  function placed(
+    wait: PullRequestWait | null,
+    options: { readonly conflict?: boolean; readonly number?: null } = {},
+  ) {
+    return factoryWaitOf(wait, {
+      reviewNumber: options.number === null ? null : 125,
+      heldByConflict: () => options.conflict ?? false,
+    });
+  }
+
+  test("leaves a pull request that waits for nothing to the person", () => {
+    expect(placed(null)).toBeNull();
+  });
+
+  test("tells the review that the factory moves, with its number", () => {
+    expect(placed(REVIEWING)).toEqual({
+      reason: "reviewing",
+      reviewNumber: 125,
+    });
+  });
+
+  test("tells a queued change request without the number of the review", () => {
+    expect(placed(QUEUED)).toEqual({
+      reason: "change_request_queued",
+      reviewNumber: null,
+    });
+  });
+
+  test.each<PullRequestWait>([
+    { reason: "review_paused", cause: "paused_by_person", actor: "person" },
+    { reason: "change_request_blocked", cause: "finding_off", actor: "person" },
+  ])("leaves a wait that a person moves to the person (%o)", (wait) => {
+    expect(placed(wait)).toBeNull();
+  });
+
+  test("leaves a review that waits for its start time to the person", () => {
+    expect(
+      placed({
+        reason: "review_blocked",
+        cause: "scheduled",
+        actor: "factory",
+      }),
+    ).toBeNull();
+  });
+
+  test("tells a blocked review that the factory moves", () => {
+    expect(
+      placed({
+        reason: "review_blocked",
+        cause: "extension_unavailable",
+        actor: "factory",
+      }),
+    ).toEqual({ reason: "review_blocked", reviewNumber: 125 });
+  });
+
+  test.each([REVIEWING, QUEUED])(
+    "leaves a conflict that a person moves to the person (%o)",
+    (wait) => {
+      expect(placed(wait, { conflict: true })).toBeNull();
+    },
+  );
+
+  test("tells nothing for a wait of a review without its number", () => {
+    expect(placed(REVIEWING, { number: null })).toBeNull();
+  });
+
+  // 動く側だけを見て決める。理由が増えても、人が動く待ちが「自動」に移らないことを確かめる。
+  test("places every combination by the side that moves it", () => {
+    const wrong = allRecords().filter((records) => {
+      const wait = judgePullRequestWait(everyFact(records));
+      return (placed(wait) !== null) !== (wait?.actor === "factory");
+    });
+
+    expect(wrong).toEqual([]);
   });
 });
 

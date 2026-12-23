@@ -73,7 +73,7 @@ const SUMMARY: ListedWorkItem = {
   inputState: null,
   findingFixWait: null,
   findingFixOrigin: null,
-  reviewResultWait: null,
+  factoryWait: null,
   riskTier: null,
   stopResume: "none",
 };
@@ -110,7 +110,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   findingFixWait: null,
-  reviewResultWait: null,
+  factoryWait: null,
   pullRequestWait: null,
   review: null,
   audit: null,

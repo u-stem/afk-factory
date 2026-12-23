@@ -8,7 +8,7 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
-import type { ReviewResultWait } from "@/shared/finding-fix-text";
+import type { FactoryWait } from "@/shared/finding-fix-text";
 import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   attemptText,
@@ -561,7 +561,7 @@ describe("rowNoteOf", () => {
 
   // 確認待ちの PR の項目。最後の実行は、PR を作って成功した。
   const pullRequest = (overrides: {
-    readonly stage: ReviewResultWait["stage"];
+    readonly stage: FactoryWait["reason"];
     readonly changeRequestQueued?: boolean;
     readonly result?: "succeeded" | "failed";
   }) => ({
@@ -575,7 +575,10 @@ describe("rowNoteOf", () => {
       },
     }),
     changeRequestQueued: overrides.changeRequestQueued ?? false,
-    reviewResultWait: { stage: overrides.stage, reviewNumber: 125 },
+    factoryWait:
+      overrides.stage === "change_request_queued"
+        ? { reason: overrides.stage, reviewNumber: null }
+        : { reason: overrides.stage, reviewNumber: 125 },
   });
 
   test.each([
@@ -587,6 +590,13 @@ describe("rowNoteOf", () => {
     ["fix_usage_limit", "利用の上限に達しました"],
     ["fix_running", "指摘を直しています"],
     ["rereview_pending", "#125 の再レビューを待っています"],
+    ["rereview_undecided", "#125 の再レビューを待っています"],
+    ["handoff_undecided", "#125 の指摘を修正に渡すのを待っています"],
+    ["review_blocked", "#125 のレビューを待っています"],
+    ["review_paused", "#125 のレビューの再開を待っています"],
+    ["review_awaiting_input", "#125 のレビューの続きを待っています"],
+    ["review_post_pending", "#125 のレビューの投稿を待っています"],
+    ["change_request_queued", "修正待ち"],
   ] as const)(
     "tells what a pull request waits for after its number (%s)",
     (stage, after) => {
@@ -604,6 +614,8 @@ describe("rowNoteOf", () => {
     ["reviewing", "修正待ち"],
     ["handoff_pending", "修正待ち"],
     ["rereview_pending", "修正待ち"],
+    ["review_paused", "修正待ち"],
+    ["change_request_queued", "修正待ち"],
     ["fix_queued", "指摘の修正を待っています"],
     ["fix_usage_limit", "利用の上限に達しました"],
   ] as const)(
@@ -639,7 +651,7 @@ describe("rowNoteOf", () => {
         prUrl: "https://github.com/acme/web/pull/34",
       },
     }),
-    reviewResultWait: null,
+    factoryWait: null,
     riskTier: "high" as const,
     ...overrides,
   });
@@ -678,7 +690,7 @@ describe("rowNoteOf", () => {
   test("says nothing of the risk while the pull request waits for its review", () => {
     const note = rowNoteOf(
       riskyPullRequest({
-        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+        factoryWait: { reason: "reviewing", reviewNumber: 125 },
       }),
       2,
       NOW_MS,
