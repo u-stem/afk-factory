@@ -1355,6 +1355,31 @@ describe("readIssueStates", () => {
     expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
   });
 
+  test("reads the other Issues when GitHub refuses one", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: {
+            nodes: [
+              null,
+              { __typename: "Issue", id: "I_2", state: "OPEN" },
+              null,
+            ],
+          },
+          errors: [
+            { type: "FORBIDDEN", path: ["nodes", 0] },
+            { type: "NOT_FOUND", path: ["nodes", 2] },
+          ],
+        },
+      },
+    ]);
+
+    expect(
+      await issues(command).readIssueStates(["I_1", "I_2", "I_3"]),
+    ).toEqual({ ok: true, value: new Map([["I_2", "open"]]) });
+  });
+
   test("leaves out an Issue with a state that it does not know", async () => {
     const command = fakeGh([
       states([{ __typename: "Issue", id: "I_1", state: "MERGED" }]),

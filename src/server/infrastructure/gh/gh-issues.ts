@@ -621,8 +621,9 @@ export function createGhIssues(options: {
             .slice(start, start + STATE_CHUNK)
             .flatMap((id) => ["-f", `ids[]=${id}`]),
         ]);
-        // 消えた Issue は、`NOT_FOUND` の誤りと null で返る。答えとして読み、状態の分からないものとして飛ばす。
-        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        // 消えた Issue は `NOT_FOUND`、組織に断られた Issue は `FORBIDDEN` の誤りと null で返る。どちらも答えとして読み、状態の分からないものとして飛ばす。
+        // 読めない1件のために、ほかの Issue の状態まで失わないため。
+        const answer = judgeGraphql(result, envToken);
         if (!answer.ok) return answer;
         const parsed = stateAnswerSchema.safeParse(answer.body);
         if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
