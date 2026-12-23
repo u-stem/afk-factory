@@ -47,6 +47,10 @@ type State = {
   readonly kind?: WorkItemDetail["kind"];
   /** 項目の PR のレビュー。省けば、ない。 */
   readonly review?: WorkItemDetail["review"];
+  /** 並んでいる修正依頼。省けば、ない。 */
+  readonly changeRequest?: WorkItemDetail["changeRequest"];
+  /** 確かめられる PR の欄を返さない、もっと古いサーバーか。 */
+  readonly withoutCheckable?: boolean;
 };
 
 const INPUT_NEEDED = {
@@ -91,6 +95,7 @@ async function wait(
               title: current().title ?? ITEM.title,
               kind: current().kind ?? "feature",
               review: current().review ?? null,
+              changeRequest: current().changeRequest ?? null,
             }),
           ),
     [`GET /api/work-items/${ITEM.id}/runs`]: () =>
@@ -109,6 +114,9 @@ async function wait(
         checkablePullRequests: current().checkable ?? [],
         ...(commit === undefined ? {} : { version: { commit, tag: null } }),
       });
+      if (current().withoutCheckable === true) {
+        return json({ ...body, checkablePullRequests: undefined });
+      }
       return json(
         current().olderServer === true
           ? {
@@ -156,6 +164,18 @@ describe("afkctl wait", () => {
       "#16 進行中 → 確認待ち\n",
     ]);
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
+  });
+
+  test("works with a server that does not tell the pull requests to check", async () => {
+    const result = await wait([
+      { withoutCheckable: true },
+      { withoutCheckable: true, status: "in_review" },
+    ]);
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      "#16 進行中 → 確認待ち\n",
+    ]);
   });
 
   test("tells the change of an item that has no run", async () => {
@@ -697,6 +717,31 @@ describe("afkctl wait --for checkable", () => {
   };
   const LINE = "#16 ログインを直す · PR #7 を確かめられます\n";
   const STALLED = "待っても PR を確かめられるようになりません";
+  const REPORTED = {
+    ...ofReview,
+    key: "review_reported:run-9",
+    kind: "review_reported",
+  } as const satisfies Factory["attention"][number];
+  const HANDED_OFF: State = {
+    ...IN_REVIEW,
+    review: { ...REVIEW, status: "reported" },
+    attention: [REPORTED],
+    changeRequest: {
+      entries: [
+        {
+          id: "e-1",
+          kind: "review_finding",
+          github: null,
+          finding: null,
+          body: "名前を直す",
+          reply: null,
+        },
+      ],
+      requestedAt: "2026-12-07T03:00:00.000Z",
+      willStart: false,
+      findingHold: "label_gone",
+    },
+  };
 
   test("returns at once when the pull request can be checked already", async () => {
     const result = await wait([{ ...IN_REVIEW, checkable: [CHECKABLE] }], FOR);
@@ -786,6 +831,29 @@ describe("afkctl wait --for checkable", () => {
       { status: "in_review", kind: "setup" },
     ],
     [
+      "子の項目に分けたので、この項目は PR を作りません",
+      { status: "awaiting_children" },
+    ],
+    [
+      "レビューのラベルが今も付いているか確かめられないためまだ始めません",
+      HANDED_OFF,
+    ],
+  ])("exits with 6 at once and tells %s", async (reason, state) => {
+    const result = await wait([state], FOR);
+
+    expect([result.code, result.stdout, result.sleeps]).toEqual([6, "", []]);
+    expect(result.stderr).toContain(`${STALLED} · ${reason}`);
+  });
+
+  test("tells the turn of the review whose findings cannot be fixed", async () => {
+    const result = await wait([HANDED_OFF], [...FOR, "--json"]);
+
+    expect(JSON.parse(result.stdout).attention).toEqual(REPORTED);
+  });
+
+  // 作業を止めない出番もあるので、進まないとは言わない。
+  test.each<[string, State]>([
+    [
       "人の出番: 作業が止まり入力を待っています",
       { status: "awaiting_input", attention: [INPUT_NEEDED] },
     ],
@@ -797,11 +865,52 @@ describe("afkctl wait --for checkable", () => {
         attention: [{ ...INPUT_NEEDED, ...ofReview }],
       },
     ],
-  ])("exits with 6 at once and tells %s", async (reason, state) => {
+    [
+      "人の出番: ",
+      {
+        status: "reported",
+        kind: "investigation",
+        attention: [
+          {
+            ...INPUT_NEEDED,
+            key: "investigation_reported:run-1",
+            kind: "investigation_reported",
+          },
+        ],
+      },
+    ],
+    [
+      "人の出番: ",
+      {
+        attention: [
+          {
+            ...INPUT_NEEDED,
+            key: "issue_changed:16",
+            kind: "issue_changed",
+            bodyEdited: true,
+            newComments: 0,
+          },
+        ],
+      },
+    ],
+    ...(
+      [
+        "reply_held",
+        "change_request_answered",
+        "pull_request_conflicting",
+      ] as const
+    ).map((kind): [string, State] => [
+      "人の出番: ",
+      { ...IN_REVIEW, attention: [{ ...INPUT_NEEDED, key: kind, kind }] },
+    ]),
+  ])("exits with 6 at once for %s%j", async (reason, state) => {
     const result = await wait([state], FOR);
 
-    expect([result.code, result.stdout, result.sleeps]).toEqual([6, "", []]);
-    expect(result.stderr).toContain(`${STALLED} · ${reason}`);
+    expect([result.code, result.sleeps]).toEqual([6, []]);
+    expect(result.stderr).toContain(
+      `人の出番があるので、待つのをやめました · ${reason}`,
+    );
+    expect(result.stderr).not.toContain(STALLED);
   });
 
   test("exits with 6 when a turn of the person comes while it waits", async () => {
@@ -831,6 +940,28 @@ describe("afkctl wait --for checkable", () => {
   });
 
   test.each<[string, State]>([
+    ["an item that has not started", { status: "todo", runs: [] }],
+    [
+      "a request that waits for the review to be settled",
+      {
+        ...IN_REVIEW,
+        changeRequest: {
+          entries: [
+            {
+              id: "e-1",
+              kind: "auto_conflict",
+              github: null,
+              finding: null,
+              body: "",
+              reply: null,
+            },
+          ],
+          requestedAt: "2026-12-07T03:00:00.000Z",
+          willStart: false,
+          findingHold: null,
+        },
+      },
+    ],
     [
       "a pause that the factory resumes",
       {
@@ -867,13 +998,7 @@ describe("afkctl wait --for checkable", () => {
       {
         ...IN_REVIEW,
         review: { ...REVIEW, status: "reported" },
-        attention: [
-          {
-            ...ofReview,
-            key: "review_reported:run-9",
-            kind: "review_reported",
-          },
-        ],
+        attention: [REPORTED],
       },
     ],
   ])("keeps waiting through %s", async (_, state) => {

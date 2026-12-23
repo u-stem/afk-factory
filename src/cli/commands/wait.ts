@@ -25,8 +25,10 @@ import {
   attentionItem,
   attentionText,
 } from "@/shared/attention-text";
+import { changeRequestWaitOf } from "@/shared/request-entry-text";
 import {
   attemptText,
+  changeRequestWaitText,
   isRevisionRun,
   runResultLabelOf,
 } from "@/shared/run-labels";
@@ -90,9 +92,11 @@ type Snapshot = {
   /** 最新の実行の PR が、マージされずに閉じられたか。 */
   readonly pullRequestClosed: boolean;
   readonly attention: readonly AttentionEntry[];
-  /** PR 後のレビューの項目の出番のうち、人が答えるまでレビューが進まないもの。 */
+  /** 並んでいる修正依頼が、人が解くまで始まらないとき、その文。始まるか、依頼がなければ undefined。 */
+  readonly requestHold: string | undefined;
+  /** PR 後のレビューの項目の出番のうち、人が動かすまで進まないもの。 */
   readonly reviewStops: readonly AttentionEntry[];
-  /** 項目の PR を確かめられるなら、その1件。判断は、サーバーがする。 */
+  /** 項目の PR を確かめられるなら、その1件。判断は、サーバーがする。`--for checkable` を付けたときだけ読む。 */
   readonly checkable: CheckablePullRequest | undefined;
   /** 動いているサーバーのコミット。分からなければ null。 */
   readonly commit: string | null;
@@ -185,10 +189,23 @@ function isAttentionOf(entry: AttentionEntry, id: string): boolean {
   return "workItemId" in entry && entry.workItemId === id;
 }
 
-// 項目の今を読む。消されていれば undefined。
+// 並んでいる修正依頼が、人が解くまで始まらないなら、その文。
+// 衝突の解消の待ち(`resolution`)は、レビューの指摘の扱いが決まれば始まることがあり、重なりの待ちは、ひとりでに解けるので、含めない。
+function requestHoldOf(
+  detail: WorkItemDetail,
+  autoRun: boolean,
+): string | undefined {
+  const wait = changeRequestWaitOf(detail.changeRequest, autoRun);
+  return wait === undefined || wait === "resolution"
+    ? undefined
+    : changeRequestWaitText(wait);
+}
+
+// 項目の今を読む。消されていれば undefined。確かめられる PR は、欄を持たない古いサーバーでも `--for` なしの待ちが動くよう、`forCheckable` のときだけ読む。
 async function read(
   context: Context,
   id: string,
+  forCheckable: boolean,
 ): Promise<Snapshot | undefined> {
   const [detail, runs, factory] = await Promise.all([
     context.api.getWorkItem(id),
@@ -199,6 +216,7 @@ async function read(
   // 実行は、新しい順に並ぶ。
   const latestRun = runs[0];
   const reviewId = detail.review?.id;
+  const requestHold = requestHoldOf(detail, factory.settings.autoRun);
   return {
     title: detail.title,
     kind: detail.kind,
@@ -209,16 +227,19 @@ async function read(
       (run) => run.prClosed && run.prNumber === latestRun?.prNumber,
     ),
     attention: factory.attention.filter((entry) => isAttentionOf(entry, id)),
-    // 結果の確認(`review_reported`)は含めない。指摘を渡すかをファクトリーが決めるまでの間も出るので、途中で返ってしまうため。
+    requestHold,
+    // 結果の確認(`review_reported`)は、修正依頼が止まっているときだけ含める。指摘を渡すかをファクトリーが決めるまでの間も出るので、いつも含めると、途中で返ってしまうため。
     reviewStops: factory.attention.filter(
       (entry) =>
         reviewId !== undefined &&
         isAttentionOf(entry, reviewId) &&
-        (entry.kind === "input_needed" || entry.kind === "decision_needed"),
+        (entry.kind === "input_needed" ||
+          entry.kind === "decision_needed" ||
+          (entry.kind === "review_reported" && requestHold !== undefined)),
     ),
-    checkable: factory.checkablePullRequests.find(
-      (entry) => entry.workItemId === id,
-    ),
+    checkable: forCheckable
+      ? factory.checkablePullRequests.find((entry) => entry.workItemId === id)
+      : undefined,
     commit: factory.version.commit,
   };
 }
@@ -355,8 +376,14 @@ function stopReason(now: Snapshot): string | undefined {
       // サーバーは、初期設定の PR を、確かめられる PR に挙げない。
       return now.kind === "setup"
         ? "初期設定の PR は、確かめられるかを見分けません"
-        : undefined;
-    default:
+        : now.requestHold;
+    case "awaiting_children":
+      return "子の項目に分けたので、この項目は PR を作りません";
+    // 状態が増えたときに、型の検査で気づけるよう、残りを並べる。
+    case "todo":
+    case "running":
+    case "awaiting_input":
+    case "reported":
       return undefined;
   }
 }
@@ -366,6 +393,7 @@ function stopReason(now: Snapshot): string | undefined {
  *
  * 前との違いは見ない。呼んだときにすでに当てはまっていれば、すぐに返るためである。
  * 項目の状態を先に見るのは、マージの直後などに、続けて読んだ応答の間で、確かめられる PR が残ることがあるため。
+ * 人の出番は、作業を止めないもの(元の Issue の変化など)でも返る。出番だけが理由のときの文は、進まないとは言わない。
  * PR を確かめられるときに残る人の出番(衝突など)は、`others` で伝える。
  */
 function describeCheckable(
@@ -406,7 +434,9 @@ function describeCheckable(
     message: stripControl(
       [
         `#${item.number} ${STATUS_LABELS[now.status]}`,
-        "待っても PR を確かめられるようになりません",
+        reason === undefined
+          ? "人の出番があるので、待つのをやめました"
+          : "待っても PR を確かめられるようになりません",
         reason,
         ...own.map(
           (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
@@ -501,7 +531,7 @@ async function poll<T>(
   }
 }
 
-// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるまで待つ。
+// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるか、人の出番があるまで待つ。
 async function waitItem(
   context: Context,
   ref: string,
@@ -530,7 +560,9 @@ async function waitItem(
       beforeDeadline(() => context.api.listFinishedWorkItems(query)),
     getWorkItem: (id) => beforeDeadline(() => context.api.getWorkItem(id)),
   }).resolve(ref);
-  const start = await beforeDeadline(() => read(context, item.id));
+  const start = await beforeDeadline(() =>
+    read(context, item.id, forCheckable),
+  );
   if (start === undefined) throw itemNotFound();
   const itemOf = (snapshot: Snapshot): WaitItem => ({
     number: item.number,
@@ -583,7 +615,7 @@ async function waitItem(
     await poll(context, {
       timeoutMs,
       startedAt,
-      read: () => read(context, item.id),
+      read: () => read(context, item.id, forCheckable),
       failed: keys.hold,
       settle: (now) => {
         if (now === undefined) {
@@ -791,7 +823,7 @@ export const waitCommand: CommandSpec = {
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     [
       "afkctl wait 16 --for checkable",
-      "#16 の PR を確かめられるまで待つ。待っても進まなければ、終了コード 6",
+      "#16 の PR を確かめられるまで待つ。進まないか出番があれば、終了コード 6",
     ],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [

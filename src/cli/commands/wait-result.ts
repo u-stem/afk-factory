@@ -42,7 +42,7 @@ export type WaitRun = {
   readonly to: Run["result"];
 };
 
-/** 確かめられるようになった PR か、待っても進まなくなった項目の PR。 */
+/** 確かめられるようになった PR か、待つのをやめた項目(`stalled`)の PR。 */
 type WaitPullRequest = {
   readonly number: number;
   /** `owner/name` の形。欄を返さない古いサーバーでは null。 */
@@ -98,7 +98,7 @@ export type WaitOccurrence =
         pullRequest: WaitPullRequest;
       }
     >
-  // 人の出番が理由でなければ、`attention` は null である。
+  // `--for checkable` で、待っても進まないか、人の出番があって、待つのをやめた。人の出番が理由でなければ、`attention` は null である。
   | Variant<"stalled", { item: WaitItem; from: Status; to: Status; run: null }>
   | Variant<"timeout", { run: null; attention: null; pullRequest: null }>
   | Variant<
