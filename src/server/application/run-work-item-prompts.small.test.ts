@@ -165,7 +165,7 @@ describe("implementPrompt", () => {
     );
   });
 
-  test("tells to keep the check passing instead of moving on while broken", () => {
+  test("tells not to move on to the next change while broken", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain("壊れたまま次の変更に移らないでください。");
