@@ -264,11 +264,15 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * 確認待ちの項目の、修正依頼に関わる状態。
  *
  * - `queued`: 実行を始めていない依頼がある
- * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。GitHub のコメントだけの依頼である
+ * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。人が頼んだ中身を持たない依頼である
  * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で始められる(`changeRequestWaitOf`)
  * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
  * - `waiting_finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので、始まらない
  * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない
+ * - `waiting_finding_check`: レビューの指摘だけの依頼が、ラベルの確かめが済むのを待っている。人の手は要らない
+ * - `waiting_access`: リポジトリを使えないので、始まらない
+ * - `waiting_usage_threshold`: 人が頼んだ中身を持たない依頼が、使用率が新しく着手しない値以上なので、下がるまで始まらない。人の手は要らない
+ * - `waiting_usage_limit`: 利用の上限に達しているので、解除されるまで始まらない。人の手は要らない
  * - `waiting_repository`: 同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているので、減るまで始まらない。同じ worktree の持ち主の実行が動いているときも、終わるまで始まらない。人の手は要らない
  * - `waiting_pull_request`: 同じ PR で別の実行(書く実行か、レビュー)が動いているか待っているので、その実行が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
@@ -280,6 +284,10 @@ export type RevisionState =
   | "waiting_finding_off"
   | "waiting_finding_review_off"
   | "waiting_finding_label"
+  | "waiting_finding_check"
+  | "waiting_access"
+  | "waiting_usage_threshold"
+  | "waiting_usage_limit"
   | "waiting_repository"
   | "waiting_pull_request"
   | "failed";
@@ -292,6 +300,10 @@ const REVISION_ROW_TEXTS = {
   waiting_finding_off: REVISION_QUEUED_RESULT,
   waiting_finding_review_off: REVISION_QUEUED_RESULT,
   waiting_finding_label: REVISION_QUEUED_RESULT,
+  waiting_finding_check: REVISION_QUEUED_RESULT,
+  waiting_access: REVISION_QUEUED_RESULT,
+  waiting_usage_threshold: REVISION_QUEUED_RESULT,
+  waiting_usage_limit: REVISION_QUEUED_RESULT,
   waiting_repository: REVISION_QUEUED_RESULT,
   waiting_pull_request: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
@@ -309,6 +321,14 @@ const REVISION_NOTICE_TEXTS = {
     "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
   waiting_finding_label:
     "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+  waiting_finding_check:
+    "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+  waiting_access:
+    "リポジトリを使えないためまだ始めません。使えるようになると始めます",
+  waiting_usage_threshold:
+    "使用率が新しく着手しない値に達しているためまだ始めません。下がると始めます",
+  waiting_usage_limit:
+    "利用の上限に達しているためまだ始めません。解除されると始めます",
   waiting_repository: `${START_BLOCKER_LABELS.repository_busy}。終わると修正を始めます`,
   waiting_pull_request: `${START_BLOCKER_LABELS.pull_request_busy}。終わると修正を始めます`,
   failed: "修正できませんでした。PR は依頼の前のままです",
@@ -371,6 +391,14 @@ function queuedStateOf(wait: ChangeRequestWait | undefined): RevisionState {
       return "waiting_finding_review_off";
     case "finding_label":
       return "waiting_finding_label";
+    case "finding_label_unverified":
+      return "waiting_finding_check";
+    case "repository_unavailable":
+      return "waiting_access";
+    case "usage_threshold":
+      return "waiting_usage_threshold";
+    case "usage_limited":
+      return "waiting_usage_limit";
     case "repository_busy":
       return "waiting_repository";
     case "pull_request_busy":

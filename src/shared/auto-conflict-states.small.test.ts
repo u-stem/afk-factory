@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import type { FailureKind, WorkItemKind } from "@/shared/api-types";
+import type {
+  ChangeRequestStop,
+  FailureKind,
+  WorkItemKind,
+} from "@/shared/api-types";
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { changeRequestWaitOf } from "@/shared/request-entry-text";
 import { rowNoteOf, stallBandTextOf } from "@/shared/run-labels";
@@ -15,6 +19,8 @@ const CONFLICT_ROW = "衝突しています";
 const WAITING_BAND = "実行の枠が空いたら修正を始めます";
 const FAILED_BAND = "修正できませんでした。PR は依頼の前のままです";
 const NOT_STARTING_BAND = "ファクトリーが並べた衝突の解消は今は始まりません";
+const DENIED_BAND =
+  "リポジトリを使えないためまだ始めません。使えるようになると始めます";
 
 type State = {
   readonly kind?: WorkItemKind;
@@ -24,8 +30,8 @@ type State = {
   readonly autoRun: boolean;
   /** 使用率、利用の上限、リポジトリの印のどれかが、人が頼んでいない作業を止めているか。 */
   readonly held?: boolean;
-  /** サーバーが決める、依頼が始まるか。省くと、中身と自動進行と止める理由から決める。 */
-  readonly willStart?: boolean;
+  /** リポジトリを使ってはいけない印があるか。人が頼んだ依頼も止める。 */
+  readonly denied?: boolean;
   /** 一番新しい実行が、失敗した修正の実行のとき、その失敗の種類。 */
   readonly failure?: FailureKind;
   /** 一番新しい実行が、成功した修正の実行か。 */
@@ -73,21 +79,30 @@ function appearanceOf(state: State) {
     inputState: null,
   };
   const entries = (state.queued ?? []).map((kind) => ({ kind }));
-  // サーバーが決める(`queuedRequestWillStart`)。人が頼んだ中身を持てば始まり、持たなければ、自動進行が入っていて、止める理由がないときに始まる。
-  const willStart =
-    state.willStart ??
-    (entries.some(
-      (entry) => entry.kind === "screen" || entry.kind === "conflict",
-    ) ||
-      (state.autoRun && state.held !== true));
-  const request = queued ? { entries, willStart } : null;
+  const human = entries.some(
+    (entry) => entry.kind === "screen" || entry.kind === "conflict",
+  );
+  // 依頼を止めているもの。サーバーが決める(`PullRequestWaits.requestWaitOf`)。どれもなければ、依頼は始まる(`queuedRequestWillStart`)。
+  const cause = ((): ChangeRequestStop["cause"] | null => {
+    if (state.denied === true) return "repository_unavailable";
+    if (human) return null;
+    if (!state.autoRun) return "auto_run_off";
+    return state.held === true ? "usage_threshold" : null;
+  })();
+  const request = queued
+    ? {
+        entries,
+        willStart: cause === null,
+        wait: cause === null ? null : { cause },
+      }
+    : null;
   const row = rowNoteOf(item, 3, 0);
   return {
     row: row?.kind === "pull_request" ? row.after : undefined,
     band: stallBandTextOf(
       {
         ...item,
-        changeRequestWait: changeRequestWaitOf(request, state.autoRun),
+        changeRequestWait: changeRequestWaitOf(request),
       },
       0,
     ),
@@ -223,7 +238,7 @@ describe("what the screen shows while the factory resolves a conflict by itself"
     ).toEqual({ row: "修正待ち", band: WAITING_BAND, notice: undefined });
   });
 
-  // 止める理由が、人が頼んだ依頼にも効くとき(リポジトリの印)、人の出番には出るが、依頼を頼んだ本人に、ファクトリーが並べた依頼の文は出さない。
+  // 止める理由が、人が頼んだ依頼にも効くとき(リポジトリの印)は、止めているものを言う。ファクトリーが並べた依頼の文は出さない。
   // 頼む操作は、人が頼んだ依頼には何もしない。
   test.each<[string, readonly string[]]>([
     ["a request that a human asked for", ["conflict"]],
@@ -236,16 +251,16 @@ describe("what the screen shows while the factory resolves a conflict by itself"
       ["screen", "auto_conflict"],
     ],
   ])(
-    "shows %s as an ordinary waiting request when it does not start",
+    "tells that the repository stops %s, and shows no notice of the conflict",
     (_case, queued) => {
       expect(
         appearanceOf({
           conflicting: true,
           queued,
           autoRun: true,
-          willStart: false,
+          denied: true,
         }),
-      ).toEqual({ row: "修正待ち", band: WAITING_BAND, notice: undefined });
+      ).toEqual({ row: "修正待ち", band: DENIED_BAND, notice: undefined });
     },
   );
 
@@ -255,13 +270,12 @@ describe("what the screen shows while the factory resolves a conflict by itself"
         conflicting: true,
         queued: ["auto_conflict"],
         autoRun: true,
-        willStart: false,
+        denied: true,
       }),
       appearanceOf({
         conflicting: true,
         queued: ["auto_conflict"],
         autoRun: true,
-        willStart: true,
       }),
     ]).toEqual([
       { row: "修正待ち", band: NOT_STARTING_BAND, notice: "available" },

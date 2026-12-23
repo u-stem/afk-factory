@@ -635,6 +635,13 @@ describe("requestWaitOf", () => {
       "person",
     ],
     [
+      "the fix of the findings is off, before the review of pull requests and the label",
+      "review_finding",
+      { findingFix: false, reviewOn: false, label: "gone" },
+      "finding_off",
+      "person",
+    ],
+    [
       "the label is not checked yet",
       "review_finding",
       { label: "unread" },

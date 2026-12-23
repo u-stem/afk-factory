@@ -5,12 +5,9 @@
  * 人が今頼んだ中身には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
  */
 
-import type { StartBlocker } from "@/shared/api-types";
+import type { ChangeRequestStop } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
-import {
-  holdsHumanEntry,
-  isAutomaticResolutionNotStarting,
-} from "@/shared/pull-request-conflict-text";
+import { isAutomaticResolutionNotStarting } from "@/shared/pull-request-conflict-text";
 
 /** GitHub のコメントの出どころの印。 */
 export const GITHUB_SOURCE_LABEL = "GitHub";
@@ -111,66 +108,59 @@ export function hasGithubEntry(
   return entries.some((entry) => entry.github !== null);
 }
 
-/**
- * 並んでいる依頼が、自動進行が切れているために始まらないかを答える。
- *
- * 人が今頼んだ中身(画面と端末で打った文と、衝突の解消の依頼)を持たない依頼(GitHub のコメントだけ)は、自動進行が切れていると始まらない。
- * 人が今頼んだ中身を持つ依頼は、人が頼んだ作業なので、自動進行によらず始まる。
- *
- * @param entries 並んでいる依頼の中身。
- * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined で、始まらないとは言わない。
- */
-export function waitsForAutoRun(
-  entries: readonly { readonly kind: string }[],
-  autoRun: boolean | undefined,
-): boolean {
-  return autoRun === false && !holdsHumanEntry(entries);
-}
+// 依頼を止めているものごとの、待っているもの。修正依頼を止めない理由(レビューだけを止めるもの)は、載せない。
+const WAIT_OF_CAUSE = {
+  repository_unavailable: "repository_unavailable",
+  finding_off: "finding_off",
+  finding_review_off: "finding_review_off",
+  finding_label_gone: "finding_label",
+  finding_label_unverified: "finding_label_unverified",
+  auto_run_off: "auto_run",
+  review_undecided: "resolution",
+  usage_limited: "usage_limited",
+  usage_threshold: "usage_threshold",
+  repository_busy: "repository_busy",
+  pull_request_busy: "pull_request_busy",
+} as const satisfies Partial<Record<ChangeRequestStop["cause"], string>>;
 
 /** 並んでいる依頼が、始まらずに待っているもの(`changeRequestWaitOf`)。 */
 export type ChangeRequestWait =
-  | "resolution"
-  | "auto_run"
-  | "finding_off"
-  | "finding_review_off"
-  | "finding_label"
-  | "repository_busy"
-  | "pull_request_busy";
+  (typeof WAIT_OF_CAUSE)[keyof typeof WAIT_OF_CAUSE];
+
+function stopsRequest(
+  cause: ChangeRequestStop["cause"],
+): cause is keyof typeof WAIT_OF_CAUSE {
+  return Object.hasOwn(WAIT_OF_CAUSE, cause);
+}
 
 /**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
  *
- * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。頼む操作で始められる
- * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
- * - `finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので始まらない
- * - `finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので始まらない
+ * 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.wait`)。ここでは、その答えを読むだけである。
+ *
+ * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。止めているものによらず、頼む操作で始められるので、先に言う
+ * - `repository_unavailable`: リポジトリを使ってはいけない印がある
+ * - `finding_off`、`finding_review_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」か「PR のレビュー」が切れているので始まらない
  * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
+ * - `finding_label_unverified`: レビューの指摘だけの依頼の、ラベルの確かめがまだ済んでいない。ひとりでに解ける
+ * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない
+ * - `usage_threshold`、`usage_limited`: 使用率が新しく着手しない値以上か、利用の上限に達している。ひとりでに解ける
  * - `repository_busy`、`pull_request_busy`: ほかの実行と重なるので、その実行が終わるまで始まらない。人の手は要らず、ひとりでに始まる
  *
- * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。`findingHold` は、指摘だけの依頼を始めない理由。
- * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
- * @param startBlocker 項目の着手できない理由。重なりの待ちの印(`repository_busy`、`pull_request_busy`)だけを読む。省くと、重なりは待っていないとする。
- * @returns 待っているもの。待っていなければ undefined。
+ * @param request 並んでいる依頼(詳細の応答の `changeRequest`)。なければ null。`wait` は、欄を持たない古いサーバーでは undefined である。
+ * @returns 待っているもの。枠を待つだけのときと、欄がないときは undefined。
  */
 export function changeRequestWaitOf(
   request: {
     readonly entries: readonly { readonly kind: string }[];
     readonly willStart: boolean;
-    readonly findingHold?: "setting_off" | "review_off" | "label_gone" | null;
+    readonly wait?: Pick<ChangeRequestStop, "cause"> | null;
   } | null,
-  autoRun: boolean | undefined,
-  startBlocker?: StartBlocker | null,
 ): ChangeRequestWait | undefined {
-  if (request === null) return undefined;
+  const cause = request?.wait?.cause;
+  if (request === null || cause === undefined) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
-  if (request.findingHold === "setting_off") return "finding_off";
-  if (request.findingHold === "review_off") return "finding_review_off";
-  if (request.findingHold === "label_gone") return "finding_label";
-  if (waitsForAutoRun(request.entries, autoRun)) return "auto_run";
-  return startBlocker === "repository_busy" ||
-    startBlocker === "pull_request_busy"
-    ? startBlocker
-    : undefined;
+  return stopsRequest(cause) ? WAIT_OF_CAUSE[cause] : undefined;
 }
 
 /**

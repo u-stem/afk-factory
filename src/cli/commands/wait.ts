@@ -26,7 +26,10 @@ import {
   attentionText,
 } from "@/shared/attention-text";
 import { holdsHumanEntry } from "@/shared/pull-request-conflict-text";
-import { changeRequestWaitOf } from "@/shared/request-entry-text";
+import {
+  type ChangeRequestWait,
+  changeRequestWaitOf,
+} from "@/shared/request-entry-text";
 import {
   attemptText,
   changeRequestWaitText,
@@ -221,10 +224,18 @@ function isAttentionOf(entry: AttentionEntry, id: string): boolean {
   return "workItemId" in entry && entry.workItemId === id;
 }
 
+// 並んでいる依頼が待っているもののうち、人が解くまで解けないので、待つのをやめるもの。
+const REQUEST_HOLDS: readonly ChangeRequestWait[] = [
+  "auto_run",
+  "finding_off",
+  "finding_review_off",
+  "finding_label",
+];
+
 // 並んでいる修正依頼が、人が解くまで始まらないなら、その文。
 // 衝突の解消の待ち(`resolution`)は、レビューの指摘の扱いが決まれば始まることがあり、重なりの待ちは、ひとりでに解けるので、含めない。
 // 人が今頼んだ中身を持つ依頼が始まらないのは、リポジトリを使ってはいけない印があるときだけである(サーバーの `queuedRequestWillStart`)。どの印かは、確認待ちの項目の応答にない。
-// 持たない依頼は、同じ印のためか、使用率などのひとりでに解ける待ちのためかを、応答から見分けられないので、含めない。
+// 持たない依頼が、同じ印だけで始まらないときは、含めない。自動進行も切れていれば、含める。サーバーは、重なった理由のうち印だけを答えるので、自動進行の設定で補う。
 function requestHoldOf(
   detail: WorkItemDetail,
   autoRun: boolean,
@@ -237,10 +248,12 @@ function requestHoldOf(
   ) {
     return "リポジトリを使えないため、並んでいる修正依頼を始められません";
   }
-  const wait = changeRequestWaitOf(request, autoRun);
-  return wait === undefined || wait === "resolution"
-    ? undefined
-    : changeRequestWaitText(wait);
+  const wait = changeRequestWaitOf(request);
+  if (wait === undefined) return undefined;
+  const held =
+    REQUEST_HOLDS.includes(wait) ||
+    (wait === "repository_unavailable" && !autoRun);
+  return held ? changeRequestWaitText(wait) : undefined;
 }
 
 // 項目の今を読む。消されていれば undefined。確かめられる PR は、欄を持たない古いサーバーでも `--for` なしの待ちが動くよう、`forCheckable` のときだけ読む。

@@ -441,7 +441,7 @@ function WorkItemRoute() {
     shouldThrow: false,
   });
   const navigate = workItemRoute.useNavigate();
-  // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切と、次に PR を確かめる時刻だけを取り出して渡す。
+  // 機能どうしは import しないので、ファクトリーの状態から直しの上限と、次に PR を確かめる時刻だけを取り出して渡す。
   return (
     <WorkItemDetailPage
       tab={
@@ -457,7 +457,6 @@ function WorkItemRoute() {
       runs={runs}
       products={loadedItems(products)}
       fixLimit={factory?.fixLimit}
-      autoRun={factory?.settings.autoRun}
       ciFiles={ciFiles}
       workLog={logMatch?.loaderData ?? null}
       focusLastStatement={logMatch?.search.at === "last"}

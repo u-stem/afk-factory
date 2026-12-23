@@ -1106,7 +1106,6 @@ describe("createGetWorkItem", () => {
       entries: QUEUED_REQUEST.entries,
       requestedAt: QUEUED_REQUEST.requestedAt,
       willStart: true,
-      findingHold: null,
       wait: null,
     });
   });
@@ -1184,52 +1183,29 @@ describe("createGetWorkItem", () => {
         [],
         intake,
       )("id-1")?.changeRequest;
-      return [request?.willStart, request?.findingHold];
+      return request?.willStart;
     }
 
     test("will start once the label was checked and is there", () => {
-      expect(stateOf({ findingLabel: "present" })).toEqual([true, null]);
+      expect(stateOf({ findingLabel: "present" })).toBe(true);
     });
 
-    test("is held, with the reason, when the switch is off", () => {
-      expect(stateOf({ findingFix: false, findingLabel: "present" })).toEqual([
-        false,
-        "setting_off",
-      ]);
-    });
-
-    test("is held, with the reason, when the review of pull requests is off", () => {
-      expect(
-        stateOf({
+    test.each<[string, Parameters<typeof setUp>[5]]>([
+      [
+        "the switch of the fix is off",
+        { findingFix: false, findingLabel: "present" },
+      ],
+      [
+        "the review of pull requests is off",
+        {
           reviewSettings: { review: false, posting: true },
           findingLabel: "present",
-        }),
-      ).toEqual([false, "review_off"]);
-    });
-
-    test("gives the switch of the fix before the switch of the review", () => {
-      expect(
-        stateOf({
-          findingFix: false,
-          reviewSettings: { review: false, posting: true },
-          findingLabel: "present",
-        }),
-      ).toEqual([false, "setting_off"]);
-    });
-
-    test("is held, with the reason, when the label is gone", () => {
-      expect(stateOf({ findingLabel: "gone" })).toEqual([false, "label_gone"]);
-    });
-
-    test("does not start, and says no reason, while the label was not checked yet", () => {
-      expect(stateOf({})).toEqual([false, null]);
-    });
-
-    test("gives the switch as the reason when it is off and the label is gone", () => {
-      expect(stateOf({ findingFix: false, findingLabel: "gone" })).toEqual([
-        false,
-        "setting_off",
-      ]);
+        },
+      ],
+      ["the label is gone", { findingLabel: "gone" }],
+      ["the label was not checked yet", {}],
+    ])("does not start while %s", (_case, intake) => {
+      expect(stateOf(intake)).toBe(false);
     });
 
     test("does not hold a request that a typed entry is queued with", () => {
@@ -1243,7 +1219,7 @@ describe("createGetWorkItem", () => {
         findingLabel: "gone",
       })("id-1")?.changeRequest;
 
-      expect([request?.willStart, request?.findingHold]).toEqual([true, null]);
+      expect(request?.willStart).toBe(true);
     });
   });
 
