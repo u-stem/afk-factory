@@ -329,7 +329,9 @@
   - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
 - `pr_number` に索引を置く
   - PR を作った実行を、PR の番号で引く読み出し（`listPullRequestCreations`）が、表を総なめにしないため
-  - 衝突の解消の記録の読み出し（`listConflictResolutions`）も、この索引を使う
+  - 次の2つの読み出しも、この索引を使う
+    - 衝突の解消の記録（`listConflictResolutions`）
+    - push した修正の実行の記録（`listRevisionPushes`）
   - リポジトリは行ごとに、`repository_id` か `repository` で絞る
 - `repository_id` は、着手のときに、プロダクトに登録したリポジトリの ID から写す
   - 修正の実行と続きの実行は PR を作った実行から写す

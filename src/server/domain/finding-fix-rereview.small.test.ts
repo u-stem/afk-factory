@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   canSkipFixRereview,
+  consentedRevisionPushes,
   FIX_REREVIEW_REFUSALS,
   fixConsentedHead,
   type FixConsentFacts,
@@ -13,6 +14,7 @@ import {
   judgeFixRereviewFromRecords,
   judgeSkippedRereview,
   type NitsFixFacts,
+  type RevisionPush,
 } from "@/server/domain/finding-fix-rereview";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type {
@@ -426,6 +428,103 @@ describe("fixConsentedHead", () => {
 
   test("does not extend it when the pushed commit is not recorded", () => {
     expect(fixConsentedHead(consent({ pushedSha: null }))).toBeNull();
+  });
+});
+
+describe("consentedRevisionPushes", () => {
+  const FINDING = {
+    kind: "review_finding",
+    finding: { reviewMode: "executing", reviewedHeadSha: REVIEWED },
+  } as const;
+
+  function pushOf(entries: RevisionPush["entries"]): RevisionPush {
+    return { headSha: REVIEWED, pushedSha: PUSHED, entries };
+  }
+
+  test.each<[string, RevisionPush["entries"]]>([
+    ["a request of a person", [{ kind: "screen", finding: null }]],
+    ["a comment on GitHub", [{ kind: "review_comment", finding: null }]],
+    [
+      "a conflict resolution of a person",
+      [{ kind: "conflict", finding: null }],
+    ],
+    [
+      "a conflict resolution of the factory",
+      [{ kind: "auto_conflict", finding: null }],
+    ],
+    ["a finding of a review that could run the code", [FINDING]],
+    [
+      "all of them together",
+      [
+        { kind: "screen", finding: null },
+        { kind: "issue_comment", finding: null },
+        { kind: "conflict", finding: null },
+        FINDING,
+      ],
+    ],
+  ])("counts a push that carried %s", (_what, entries) => {
+    expect(consentedRevisionPushes([pushOf(entries)])).toEqual([
+      { headSha: REVIEWED, pushedSha: PUSHED },
+    ]);
+  });
+
+  test.each<[string, RevisionPush["entries"]]>([
+    ["nothing", []],
+    ["an unknown kind", [{ kind: null, finding: null }]],
+    [
+      "a finding without its origin",
+      [{ kind: "review_finding", finding: null }],
+    ],
+    [
+      "a finding of a read-only review",
+      [
+        {
+          kind: "review_finding",
+          finding: { reviewMode: "read_only", reviewedHeadSha: REVIEWED },
+        },
+      ],
+    ],
+    [
+      "a finding of a review that is gone",
+      [
+        {
+          kind: "review_finding",
+          finding: { reviewMode: null, reviewedHeadSha: REVIEWED },
+        },
+      ],
+    ],
+    [
+      "a finding of a review of another head",
+      [
+        {
+          kind: "review_finding",
+          finding: { reviewMode: "executing", reviewedHeadSha: OTHER },
+        },
+      ],
+    ],
+    [
+      "one bad entry among good ones",
+      [
+        { kind: "screen", finding: null },
+        FINDING,
+        { kind: null, finding: null },
+      ],
+    ],
+  ])("does not count a push that carried %s", (_what, entries) => {
+    expect(consentedRevisionPushes([pushOf(entries)])).toEqual([]);
+  });
+
+  test("keeps the good pushes next to a bad one", () => {
+    expect(
+      consentedRevisionPushes([
+        pushOf([]),
+        {
+          headSha: PUSHED,
+          pushedSha: OTHER,
+          entries: [{ kind: "screen", finding: null }],
+        },
+      ]),
+    ).toEqual([{ headSha: PUSHED, pushedSha: OTHER }]);
   });
 });
 

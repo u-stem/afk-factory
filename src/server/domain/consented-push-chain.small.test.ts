@@ -1,26 +1,24 @@
 import { describe, expect, test } from "bun:test";
 
-import { isLinkedByConflictResolutions } from "@/server/domain/conflict-resolution-chain";
+import { isLinkedByPushes } from "@/server/domain/consented-push-chain";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 const C = "c".repeat(40);
 const D = "d".repeat(40);
 
-describe("isLinkedByConflictResolutions", () => {
+describe("isLinkedByPushes", () => {
   test("links a commit to itself without a record", () => {
-    expect(isLinkedByConflictResolutions(A, A, [])).toBe(true);
+    expect(isLinkedByPushes(A, A, [])).toBe(true);
   });
 
   test("links the head that one resolution pushed", () => {
-    expect(
-      isLinkedByConflictResolutions(A, B, [{ headSha: A, pushedSha: B }]),
-    ).toBe(true);
+    expect(isLinkedByPushes(A, B, [{ headSha: A, pushedSha: B }])).toBe(true);
   });
 
   test("links two resolutions in any order of the records", () => {
     expect(
-      isLinkedByConflictResolutions(A, C, [
+      isLinkedByPushes(A, C, [
         { headSha: B, pushedSha: C },
         { headSha: A, pushedSha: B },
       ]),
@@ -28,12 +26,12 @@ describe("isLinkedByConflictResolutions", () => {
   });
 
   test("does not link another commit without a record", () => {
-    expect(isLinkedByConflictResolutions(A, B, [])).toBe(false);
+    expect(isLinkedByPushes(A, B, [])).toBe(false);
   });
 
   test("does not link when a commit of a person is between two resolutions", () => {
     expect(
-      isLinkedByConflictResolutions(A, D, [
+      isLinkedByPushes(A, D, [
         { headSha: A, pushedSha: B },
         { headSha: C, pushedSha: D },
       ]),
@@ -41,20 +39,16 @@ describe("isLinkedByConflictResolutions", () => {
   });
 
   test("does not link when a person pushed after the resolution", () => {
-    expect(
-      isLinkedByConflictResolutions(A, C, [{ headSha: A, pushedSha: B }]),
-    ).toBe(false);
+    expect(isLinkedByPushes(A, C, [{ headSha: A, pushedSha: B }])).toBe(false);
   });
 
   test("does not follow a resolution backwards", () => {
-    expect(
-      isLinkedByConflictResolutions(B, A, [{ headSha: A, pushedSha: B }]),
-    ).toBe(false);
+    expect(isLinkedByPushes(B, A, [{ headSha: A, pushedSha: B }])).toBe(false);
   });
 
   test("does not link when the same head leads to two commits", () => {
     expect(
-      isLinkedByConflictResolutions(A, B, [
+      isLinkedByPushes(A, B, [
         { headSha: A, pushedSha: B },
         { headSha: A, pushedSha: C },
       ]),
@@ -63,7 +57,7 @@ describe("isLinkedByConflictResolutions", () => {
 
   test("links when the same resolution is recorded twice", () => {
     expect(
-      isLinkedByConflictResolutions(A, B, [
+      isLinkedByPushes(A, B, [
         { headSha: A, pushedSha: B },
         { headSha: A, pushedSha: B },
       ]),
@@ -72,7 +66,7 @@ describe("isLinkedByConflictResolutions", () => {
 
   test("ends without a link when the records go around", () => {
     expect(
-      isLinkedByConflictResolutions(A, C, [
+      isLinkedByPushes(A, C, [
         { headSha: A, pushedSha: B },
         { headSha: B, pushedSha: A },
       ]),

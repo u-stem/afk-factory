@@ -56,7 +56,7 @@ import {
 } from "@/server/application/run-work-item-review-prompts";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { HeadChecks } from "@/server/domain/commit-checks";
-import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -65,6 +65,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { RevisionPush } from "@/server/domain/finding-fix-rereview";
 import type { OriginRequest } from "@/server/domain/origin-request";
 import type {
   ReviewChanges,
@@ -459,10 +460,12 @@ type Options = {
   repositoryStage?: Partial<StageExtensions>;
   /** 先頭のコミットのチェックの読み出し。省くと、終わって通っている(`CI_DONE`)。 */
   headChecks?: GithubAnswer<HeadChecks | null>;
+  /** PR の、衝突の解消だけの実行の記録。省くと、ない。 */
+  resolutions?: readonly ConsentedPush[];
+  /** PR の、push した修正の実行の記録。省くと、ない。`fails` なら、読むと例外を投げる。 */
+  revisionPushes?: readonly RevisionPush[] | "fails";
   /** ジョブの ID ごとの、ログの読み出し。省くと、GitHub に断られる。 */
   jobLogs?: Readonly<Record<number, GithubAnswer<GithubJobLog | null>>>;
-  /** PR の、衝突の解消だけの実行の記録。省くと、ない。`fails` なら、読むと例外を投げる。 */
-  resolutions?: readonly ConflictResolution[] | "fails";
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
   rereview?: RereviewContext;
   /** 頼みを作った後に、DB が返す再レビューの文脈。省くと、変わらない。報告を書く間に、DB の答えが変わった場合を作る。 */
@@ -610,10 +613,14 @@ function setUp(options: Options = {}) {
       lastPushedSha: () => null,
       listConflictResolutions: (repository, prNumber) => {
         events.push(`resolutions ${repository}#${prNumber}`);
-        if (options.resolutions === "fails") {
+        return options.resolutions ?? [];
+      },
+      listRevisionPushes: (repository, prNumber) => {
+        events.push(`revisionPushes ${repository}#${prNumber}`);
+        if (options.revisionPushes === "fails") {
           throw new Error("database is locked");
         }
-        return options.resolutions ?? [];
+        return options.revisionPushes ?? [];
       },
       prBodies: () => [],
       listByWorkItem: () => [run, ...(options.otherRuns ?? [])],
@@ -1277,47 +1284,122 @@ describe("the preparation of a review", () => {
     expect(world.recorded[0]?.mode).toBe("read_only");
   });
 
-  describe("when a conflict resolution moved the head after the label", () => {
-    // ラベルに同意したのは MOVED で、解消の実行が、PR の先頭(HEAD)を push した。
+  describe("when pushes of the factory moved the head after the label", () => {
+    // ラベルに同意したのは MOVED で、ファクトリーの実行が、PR の先頭(HEAD)を push した。
     const AFTER_LABEL = { ...LOCATION, headShaAtLabel: MOVED };
-    const RESOLVED = [{ headSha: MOVED, pushedSha: HEAD }];
+    const BETWEEN = "d".repeat(40);
+    const RESOLUTION = { kind: "auto_conflict", finding: null } as const;
+    const REQUEST = { kind: "screen", finding: null } as const;
+    const RESOLVED = [
+      { headSha: MOVED, pushedSha: HEAD, entries: [RESOLUTION] },
+    ];
+    const FIXED_THEN_RESOLVED = [
+      { headSha: MOVED, pushedSha: BETWEEN, entries: [REQUEST] },
+      { headSha: BETWEEN, pushedSha: HEAD, entries: [RESOLUTION] },
+    ];
 
-    test("lets the code run in the first review", async () => {
-      const world = setUp({ location: AFTER_LABEL, resolutions: RESOLVED });
+    test.each([
+      ["a conflict resolution", RESOLVED],
+      [
+        "a fix that a person asked for",
+        [{ headSha: MOVED, pushedSha: HEAD, entries: [REQUEST] }],
+      ],
+      ["a fix and then a conflict resolution", FIXED_THEN_RESOLVED],
+    ])(
+      "lets the code run in the first review after %s",
+      async (_what, revisionPushes) => {
+        const world = setUp({ location: AFTER_LABEL, revisionPushes });
 
-      await world.start();
+        await world.start();
 
-      expect(world.recorded[0]?.mode).toBe("executing");
-    });
+        expect(world.recorded[0]?.mode).toBe("executing");
+      },
+    );
 
     test("reads the records of the pull request after it took the head", async () => {
-      const world = setUp({ location: AFTER_LABEL, resolutions: RESOLVED });
+      const world = setUp({ location: AFTER_LABEL, revisionPushes: RESOLVED });
 
       await world.start();
 
       expect(
         world.events.filter((event) =>
-          ["fetchPullRequestHead", "resolutions acme/blog#31"].includes(event),
+          ["fetchPullRequestHead", "revisionPushes acme/blog#31"].includes(
+            event,
+          ),
         ),
-      ).toEqual(["fetchPullRequestHead", "resolutions acme/blog#31"]);
+      ).toEqual(["fetchPullRequestHead", "revisionPushes acme/blog#31"]);
     });
 
-    test("lets the code run after the label was put on again", async () => {
+    test.each([
+      ["a conflict resolution", RESOLVED],
+      ["a fix and then a conflict resolution", FIXED_THEN_RESOLVED],
+    ])(
+      "lets the code run after the label was put on again and %s",
+      async (_what, revisionPushes) => {
+        const world = setUp({
+          location: AFTER_LABEL,
+          revisionPushes,
+          rereview: { trigger: "relabel", replies: [], previous: null },
+        });
+
+        await world.start();
+
+        expect(world.recorded[0]?.mode).toBe("executing");
+      },
+    );
+
+    test("reads only when another push came between the pushes of the factory", async () => {
       const world = setUp({
         location: AFTER_LABEL,
-        resolutions: RESOLVED,
-        rereview: { trigger: "relabel", replies: [], previous: null },
+        revisionPushes: [
+          { headSha: MOVED, pushedSha: BETWEEN, entries: [REQUEST] },
+          { headSha: "e".repeat(40), pushedSha: HEAD, entries: [REQUEST] },
+        ],
       });
 
       await world.start();
 
-      expect(world.recorded[0]?.mode).toBe("executing");
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only when the fix carried a finding of a read-only review", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        revisionPushes: [
+          {
+            headSha: MOVED,
+            pushedSha: HEAD,
+            entries: [
+              {
+                kind: "review_finding",
+                finding: { reviewMode: "read_only", reviewedHeadSha: MOVED },
+              },
+            ],
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only when there is no record of the head at the label", async () => {
+      const world = setUp({
+        location: { ...LOCATION, headShaAtLabel: null },
+        revisionPushes: RESOLVED,
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
     });
 
     test("reads only in a re-review that a reply started", async () => {
       const world = setUp({
         location: AFTER_LABEL,
-        resolutions: RESOLVED,
+        resolutions: [{ headSha: MOVED, pushedSha: HEAD }],
+        revisionPushes: RESOLVED,
         rereview: { trigger: "reply", replies: [], previous: null },
       });
 
@@ -1329,7 +1411,7 @@ describe("the preparation of a review", () => {
     test("reads only a pull request from a fork", async () => {
       const world = setUp({
         location: AFTER_LABEL,
-        resolutions: RESOLVED,
+        revisionPushes: RESOLVED,
         snapshots: [{ ok: true, value: { ...OWN, isCrossRepository: true } }],
       });
 
@@ -1339,7 +1421,7 @@ describe("the preparation of a review", () => {
     });
 
     test("reads only when the records cannot be read, and says so in the log", async () => {
-      const world = setUp({ location: AFTER_LABEL, resolutions: "fails" });
+      const world = setUp({ location: AFTER_LABEL, revisionPushes: "fails" });
 
       await world.start();
 
@@ -1349,7 +1431,7 @@ describe("the preparation of a review", () => {
       ]).toEqual([
         "read_only",
         [
-          "Failed to read the conflict resolutions of the pull request of review run run-1:",
+          "Failed to read the factory pushes to the pull request of review run run-1:",
         ],
       ]);
     });
@@ -4758,6 +4840,27 @@ describe("the preparation of a re-review", () => {
       await world.start();
 
       expect(world.recorded[0]?.mode).toBe("executing");
+    });
+
+    test("follows only the conflict resolutions, not every fix, from the consented head", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(null),
+        revisionPushes: [
+          {
+            headSha: OLD,
+            pushedSha: HEAD,
+            entries: [{ kind: "screen", finding: null }],
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.recorded[0]?.mode,
+        world.events.filter((event) => event.endsWith(" acme/blog#31")),
+      ]).toEqual(["read_only", ["resolutions acme/blog#31"]]);
     });
 
     test("records the trigger of the re-review after a fix", async () => {

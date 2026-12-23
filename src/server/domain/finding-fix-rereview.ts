@@ -1,7 +1,8 @@
+import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import {
-  type ConflictResolution,
-  isLinkedByConflictResolutions,
-} from "@/server/domain/conflict-resolution-chain";
+  type ConsentedPush,
+  isLinkedByPushes,
+} from "@/server/domain/consented-push-chain";
 import {
   findingStateReason,
   findingSwitchReason,
@@ -163,7 +164,7 @@ export function judgeFixRereviewFromRecords(
  * GitHub で読み直した PR から、再レビューを始めてよいかを決める。
  *
  * 設定とラベル(`findingSwitchReason`)と、先頭と承認と自動マージ(`findingStateReason`)は、修正の実行を始める確かめと、同じ関数を使う。
- * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。そこからファクトリーの衝突の解消だけで進んだ先頭は、動いていないものとして扱う(`isLinkedByConflictResolutions`)。
+ * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。そこからファクトリーの衝突の解消だけで進んだ先頭は、動いていないものとして扱う(`isLinkedByPushes`)。
  * ラベルを付けた人を確かめられないときと、承認と自動マージを読めないときは、決めずに待つ。待つのは、`window_expired` までである。
  * 待つ理由は、`wait_label_unverified` と `wait_state_unreadable` で返す。画面が、待っている理由を出すため。
  * 「PR のレビュー」が切れているときも、待つ(`wait`)。理由は持たず、何も記録しない。
@@ -191,7 +192,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   readonly label:
     "trusted" | "label_missing" | "label_not_yours" | "label_unverified";
   readonly pushedSha: string;
-  readonly resolutions: readonly ConflictResolution[];
+  readonly resolutions: readonly ConsentedPush[];
 }): FixRereviewRefusal | FixRereviewWait | null {
   if (input.pullRequest === null) return "pull_request_unreadable";
   if (input.pullRequest.state !== "open") return "pull_request_closed";
@@ -210,7 +211,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   const { headSha, approved, autoMerge } = input.pullRequest;
   const linked =
     headSha !== null &&
-    isLinkedByConflictResolutions(input.pushedSha, headSha, input.resolutions);
+    isLinkedByPushes(input.pushedSha, headSha, input.resolutions);
   const state = findingStateReason({
     reviewedHeadSha: linked ? headSha : input.pushedSha,
     head: headSha ?? undefined,
@@ -348,12 +349,66 @@ export function fixConsentedHead(facts: FixConsentFacts): string | null {
   if (facts.findings.length === 0) return null;
   if (facts.preparedHeadSha === null || facts.pushedSha === null) return null;
   const { preparedHeadSha } = facts;
-  const holds = facts.findings.every(
-    (finding) =>
-      finding.reviewMode === "executing" &&
-      finding.reviewedHeadSha === preparedHeadSha,
+  const holds = facts.findings.every((finding) =>
+    isConsentedFinding(finding, preparedHeadSha),
   );
   return holds ? facts.pushedSha : null;
+}
+
+// 修正の実行が運んでも、同意を延ばしてよい指摘か。コードを動かす方式のレビューが、修正の実行の始まった先頭を見て書いたものだけである。
+// 読むだけのレビューの指摘には、ほかの人の文が影響していることがあるため。
+function isConsentedFinding(
+  finding: FixConsentFacts["findings"][number],
+  preparedHeadSha: string,
+): boolean {
+  return (
+    finding.reviewMode === "executing" &&
+    finding.reviewedHeadSha === preparedHeadSha
+  );
+}
+
+/** 修正の実行が、PR の先頭を進めた記録。同意を延ばしてよいかは、まだ決めていない。 */
+export type RevisionPush = {
+  /** 実行を始めたときの、PR の先頭のコミット。 */
+  readonly headSha: string;
+  /** 実行が push したコミット。 */
+  readonly pushedSha: string;
+  /** 実行が運んだ依頼の中身のすべて。 */
+  readonly entries: readonly {
+    /** 知らない種別は null。 */
+    readonly kind: ChangeRequestEntryKind | null;
+    /** レビューの指摘の出どころ。指摘でないか、記録がなければ null。 */
+    readonly finding: FixConsentFacts["findings"][number] | null;
+  }[];
+};
+
+/**
+ * ラベルで始まるレビュー(`label`、`relabel`)で、同意を延ばしてよい修正の実行の push だけを選ぶ。
+ *
+ * 選んだ記録は、同意した先頭から今の先頭までをたどるのに使う(`isLinkedByPushes`)。
+ * 次のすべてを満たす push だけを選ぶ。
+ * - 運んだ中身が1件以上あり、種別がすべて分かる
+ * - 運んだレビューの指摘が、どれも、修正の後の再レビューで同意を延ばせるものである(`fixConsentedHead` と同じ条件)。出どころの記録がない指摘があれば、選ばない
+ * 指摘のほかの中身は、条件を持たない。どれも、ログインしているユーザーが書いた文か、ファクトリーの決まった文だからである。ユーザーが引用したほかの人の文は、ユーザーの文として扱う。
+ *
+ * @param pushes 同じ PR の、push した修正の実行の記録。並びは問わない。
+ * @returns 選んだ push の、始めたときの先頭と push したコミットの組。
+ */
+export function consentedRevisionPushes(
+  pushes: readonly RevisionPush[],
+): readonly ConsentedPush[] {
+  return pushes
+    .filter(
+      ({ headSha, entries }) =>
+        entries.length > 0 &&
+        entries.every(
+          ({ kind, finding }) =>
+            kind !== null &&
+            (kind !== "review_finding" ||
+              (finding !== null && isConsentedFinding(finding, headSha))),
+        ),
+    )
+    .map(({ headSha, pushedSha }) => ({ headSha, pushedSha }));
 }
 
 /** 修正の後の再レビューが、動かしてよいかを、前の先頭からの差分だけで判断してよいかを決める材料。保存した記録から読む。 */

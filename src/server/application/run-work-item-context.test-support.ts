@@ -586,6 +586,7 @@ export function fakeContext(
         update: () => true,
         lastPushedSha: unused,
         listConflictResolutions: unused,
+        listRevisionPushes: unused,
         prBodies: unused,
         targetShas: unused,
         listByWorkItem: unused,
