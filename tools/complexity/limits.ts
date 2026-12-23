@@ -45,7 +45,6 @@ export const RECORDED: RecordedComplexity = {
   "src/server/application/approve-gate-document.ts": [21],
   "src/server/application/close-work-item-pull-request.ts": [21],
   "src/server/application/finding-fix-progress.ts": [16],
-  "src/server/application/get-work-item.ts": [54],
   "src/server/application/hand-off-review-findings.ts": [24],
   "src/server/application/list-runs.ts": [30],
   "src/server/application/list-work-items.ts": [18],
