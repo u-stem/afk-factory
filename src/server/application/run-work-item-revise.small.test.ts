@@ -8973,6 +8973,10 @@ describe("the claims of the body, in the record of a revision run", () => {
 
       expect(world.requests[0]?.prompt).toContain("[1] must src/a.ts:3");
       expect(world.requests[1]?.prompt).toContain("`resolvedFindings`");
+      // 既定のブランチを取り込んでいない実行は、自分のコミットも答えてよい。
+      expect(
+        world.requests.map(({ prompt }) => prompt).join("\n"),
+      ).not.toContain("既定のブランチを取り込む前から");
     });
 
     test("does not ask to check the findings when the pull request has no copy of the body", async () => {
@@ -9242,6 +9246,10 @@ describe("the claims of the body, in the record of a revision run", () => {
 
         await second.start();
 
+        // 作業の頼みにも、答えの頼みにも、この実行のコミットを答えないよう書く。
+        const rule = "既定のブランチを取り込む前から PR にあったコミットだけ";
+        expect(second.requests[0]?.prompt).toContain(rule);
+        expect(second.requests[1]?.prompt).toContain(rule);
         const body = second.rewritten[0]?.body ?? "";
         expect(second.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
         expect(body).toContain(

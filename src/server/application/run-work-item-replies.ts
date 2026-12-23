@@ -203,6 +203,7 @@ async function prBodyAsk(
     nextNonce: () => context.deps.ids.generate(),
     changedTests: body.changedTests ?? [],
     openFindings: body.openFindings ?? [],
+    merged: context.resolution !== null,
   };
 }
 
