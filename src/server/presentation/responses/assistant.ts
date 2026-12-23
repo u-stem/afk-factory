@@ -49,12 +49,11 @@ export function createAssistantStream(): AssistantStream {
   const encoder = new TextEncoder();
   const left = new AbortController();
   let open = true;
-  let finish = () => {};
-  let write = (_line: Uint8Array) => {};
+  // `start` は、流れを作るときに同期で呼ばれるので、返した後は必ずある。
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
   const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      write = (line) => controller.enqueue(line);
-      finish = () => controller.close();
+    start(started) {
+      controller = started;
     },
     cancel() {
       open = false;
@@ -64,12 +63,13 @@ export function createAssistantStream(): AssistantStream {
   return {
     body,
     emit(event) {
-      if (open) write(encoder.encode(`${JSON.stringify(event)}\n`));
+      if (!open) return;
+      controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
     },
     close() {
       if (!open) return;
       open = false;
-      finish();
+      controller?.close();
     },
     signal: left.signal,
   };
