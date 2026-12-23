@@ -464,6 +464,27 @@ describe("createKeepAwake", () => {
     expect(held).toEqual([null]);
   });
 
+  test.each([
+    "investigation_backlog",
+    "repository_busy",
+    "pull_request_busy",
+  ] as const)(
+    "holds nothing when the only todo item carries another wait (%s)",
+    (wait) => {
+      const { keepAwake, held } = setUp({
+        idleReason: "review_backlog",
+        items: [{}],
+        mark: (blocks) => {
+          blocks.setWait("item-0", wait);
+        },
+      });
+
+      keepAwake();
+
+      expect(held).toEqual([null]);
+    },
+  );
+
   test("holds nothing when the only todo item waits for another setup item", () => {
     const { keepAwake, held } = setUp({
       idleReason: "usage_limited",
