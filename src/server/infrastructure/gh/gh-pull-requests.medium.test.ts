@@ -877,7 +877,8 @@ describe("create", () => {
 
   test("removes the body file when gh does not finish in time", async () => {
     // exec にして、止めた gh の代わりに孫のプロセスが残らないようにする。
-    const gh = fakeGh("exec sleep 5");
+    // 自分で終わった gh の後も、本文のファイルは消える。止めなければ、テストの上限を超えて落ちるよう、長く眠る。
+    const gh = fakeGh("exec sleep 60");
 
     await host({ command: gh, timeoutMs: 1000 }).create(INPUT);
 
@@ -961,6 +962,8 @@ describe("create", () => {
         command: flakyCreate(1, "exec sleep 30"),
         log: (message) => messages.push(message),
         registry,
+        // 時間切れでも同じ結果になる。登録で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
+        timeoutMs: 60_000,
       }).create(INPUT);
       while (!existsSync(join(folder, "calls"))) await Bun.sleep(10);
 
@@ -1000,6 +1003,8 @@ describe("create", () => {
         command: flakyCreate(1, badGateway, "exec sleep 30"),
         log: (message) => messages.push(message),
         registry,
+        // 時間切れでも同じ結果になる。登録で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
+        timeoutMs: 60_000,
         retryDelaysMs: [60_000, 60_000],
       }).create(INPUT);
       while (!(existsSync(join(folder, "calls")) && calls().includes("list")))

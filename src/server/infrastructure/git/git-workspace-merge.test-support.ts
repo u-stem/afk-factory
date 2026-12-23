@@ -173,11 +173,12 @@ export function serverEnv(): Record<string, string> {
 
 export function workspace(
   env: Record<string, string> = serverEnv(),
+  timeoutMs = TIMEOUT_MS,
 ): GitWorkspace {
   return createGitWorkspace({
     reposDir: repos,
     env,
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs,
     cloneUrl: () => pathToFileURL(origin).href,
   });
 }

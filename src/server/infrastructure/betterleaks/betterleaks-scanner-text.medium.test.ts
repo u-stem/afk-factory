@@ -149,7 +149,7 @@ describe("createBetterleaksScanner", () => {
           { kind: "message", rule: "github-pat", line: 4, commit: head },
         ],
       });
-      // コミットを6つ作り、betterleaks を3回起こすので、並行して流すと、既定の5秒を超えることがある。
+      // コミットを6つ作り、betterleaks を3回起こすので、負荷が高いと、直に流す `bun test` の既定の5秒を超えることがある。
     }, 20_000);
 
     test("fails the scan when a single commit is larger than one betterleaks run takes", async () => {

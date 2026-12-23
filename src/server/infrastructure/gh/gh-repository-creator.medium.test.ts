@@ -353,7 +353,8 @@ describe("createGhRepositoryCreator", () => {
 
   test("cannot say whether it was created after a timeout", async () => {
     const path = join(folder, "gh");
-    placeFakeCommand(path, "sleep 5");
+    // 眠りが終わっても、空の出力で同じ結果になる。止めなければ、テストの上限を超えて落ちるよう、長く眠る。
+    placeFakeCommand(path, "sleep 60");
 
     expect(
       await creator(path, { timeoutMs: DEADLINE_MS }).createPrivate("blog"),

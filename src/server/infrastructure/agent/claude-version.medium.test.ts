@@ -59,8 +59,10 @@ describe("createClaudeVersion", () => {
   });
 
   test("knows no version when the command does not finish in time", async () => {
-    expect(await read("exec sleep 5", 100)).toBeNull();
-  });
+    // 眠りが終わっても、既定の時間切れ(10秒)でも、同じ null になる。
+    // どちらでもこのテストが落ちるよう、眠りを長くし、テストの上限を、既定の時間切れより短く決める。
+    expect(await read("exec sleep 60", 100)).toBeNull();
+  }, 8000);
 
   test("knows no version when there is no such command", async () => {
     const version = createClaudeVersion({

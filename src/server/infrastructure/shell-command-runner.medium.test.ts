@@ -143,7 +143,8 @@ describe("createShellCommandRunner", () => {
     }).run(
       folder,
       `sleep 60 & echo $! > ${pidFile}; wait`,
-      aborts ? TIMEOUT_MS : SHORT_TIMEOUT_MS,
+      // 時間切れでも子は消える。合図で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
+      aborts ? 60_000 : SHORT_TIMEOUT_MS,
       controller.signal,
     );
     // 子の番号が書かれるまで待ってから、止める。

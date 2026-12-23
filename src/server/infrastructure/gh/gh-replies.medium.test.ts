@@ -579,7 +579,8 @@ describe("the answer of gh", () => {
 describe("a gh that does not answer in time", () => {
   test("reads a timeout as an outcome that is unknown", async () => {
     const path = join(folder, "slow");
-    placeFakeCommand(path, "sleep 5");
+    // 眠りが終わっても、空の出力で同じ結果になる。止めなければ、テストの上限を超えて落ちるよう、長く眠る。
+    placeFakeCommand(path, "sleep 60");
 
     expect(
       await replies(path, { timeoutMs: DEADLINE_MS }).commentOnPullRequest({
