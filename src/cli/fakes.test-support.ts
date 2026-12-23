@@ -255,6 +255,20 @@ export function summary(
   };
 }
 
+/** 並んでいる依頼の、サーバーの答えの欄の見本。どの決まりにも当たらず、頼み直しても枠を待つだけである。 */
+export const REQUEST_ANSWERS: Pick<
+  NonNullable<WorkItemDetail["changeRequest"]>,
+  "outlook" | "askedWait"
+> = {
+  outlook: {
+    neverStarts: false,
+    mayBecomeFindings: false,
+    keepsFindingsWaiting: false,
+    reviewMayFollow: true,
+  },
+  askedWait: null,
+};
+
 /** 作業項目1件の見本。 */
 export function detail(
   overrides: Partial<WorkItemDetail> = {},
@@ -297,6 +311,7 @@ export function detail(
     findingFixWait: null,
     factoryWait: null,
     pullRequestWait: null,
+    runningFix: null,
     review: null,
     audit: null,
     auditRequestable: false,

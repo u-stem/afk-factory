@@ -170,6 +170,15 @@ const QUEUED_REQUEST: ChangeRequest = {
   withdrawnAt: null,
 };
 
+// 指摘を持つ、確認待ちのレビューの項目へのリンク。
+const REVIEW_LINK: ReviewLink = {
+  id: "review-1",
+  number: 2,
+  status: "reported",
+  findingCount: 2,
+  rereviewPending: false,
+};
+
 // 開いた入力待ちの止まり。中身は、このテストでは読まれない。
 const OPEN_STOP: InputRequest = {
   id: "input-1",
@@ -264,6 +273,8 @@ function setUp(
     pullRequestWait?: PullRequestWaits["waitOf"];
     /** 並んでいる修正依頼の待ちの読み。省くと、枠を待つだけである。 */
     requestWait?: PullRequestWaits["requestWaitOf"];
+    /** 人が頼み直したときの待ちの読み。省くと、枠を待つだけである。 */
+    askedWait?: PullRequestWaits["askedWaitOf"];
     /** マージの後の CI の記録を読む保存先が返す値。省くと、記録がない。 */
     postMergeRecord?: PostMergeRecord;
     /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
@@ -401,6 +412,8 @@ function setUp(
     },
     changeRequests: {
       findQueued: () => queued,
+      findByRunId: (runId) =>
+        intake.started?.find((request) => request.runId === runId),
       listMarksByPullRequest: (_workItemId, originRunId) =>
         marksOf(
           [
@@ -432,6 +445,10 @@ function setUp(
         intake.requestWait === undefined
           ? null
           : intake.requestWait(request, origin),
+      askedWaitOf: (workItemId, origin) =>
+        intake.askedWait === undefined
+          ? null
+          : intake.askedWait(workItemId, origin),
     },
     fixRereviews: {
       findSkipped: (reviewItemId) =>
@@ -517,6 +534,7 @@ describe("createGetWorkItem", () => {
       findingFixWait: null,
       factoryWait: null,
       pullRequestWait: null,
+      runningFix: null,
       doneReason: null,
       issueClose: null,
       review: null,
@@ -1109,6 +1127,13 @@ describe("createGetWorkItem", () => {
       requestedAt: QUEUED_REQUEST.requestedAt,
       willStart: true,
       wait: null,
+      outlook: {
+        neverStarts: false,
+        mayBecomeFindings: false,
+        keepsFindingsWaiting: false,
+        reviewMayFollow: false,
+      },
+      askedWait: null,
     });
   });
 
@@ -1179,6 +1204,8 @@ describe("createGetWorkItem", () => {
       cleanReviews: { postPending: () => false },
       automatedIdle: () => undefined,
       humanIdle: () => undefined,
+      overlapOf: () => undefined,
+      hold: { active: () => false },
       clock: { now: () => NOW },
       onError: (error) => errors.push(error),
     });
@@ -1221,6 +1248,154 @@ describe("createGetWorkItem", () => {
 
     expect(getWorkItem("id-1")?.changeRequest?.wait).toEqual(stop);
     expect(asked).toEqual(["request-1", "run-1"]);
+  });
+
+  test("tells what stops the request after a person asks again, read from the run that made the pull request", () => {
+    const stop = { cause: "usage_limited", actor: "factory" } as const;
+    const asked: unknown[] = [];
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      "succeeded",
+      QUEUED_REQUEST,
+      [],
+      {
+        askedWait: (workItemId, origin) => {
+          asked.push(workItemId, origin?.id);
+          return stop;
+        },
+      },
+    );
+
+    expect(getWorkItem("id-1")?.changeRequest?.askedWait).toEqual(stop);
+    expect(asked).toEqual(["id-1", "run-1"]);
+  });
+
+  describe("what can happen after the queued request", () => {
+    const requestWith = (
+      kind: ChangeRequest["entries"][number]["kind"],
+    ): ChangeRequest => ({
+      ...QUEUED_REQUEST,
+      entries: [
+        { id: "entry-k", kind, github: null, body: "Do it.", reply: null },
+      ],
+    });
+    const outlookOf = (
+      request: ChangeRequest,
+      intake: Parameters<typeof setUp>[5],
+      item: Partial<WorkItem> = { status: "in_review" },
+    ) =>
+      setUp({ ...ITEM, ...item }, undefined, "succeeded", request, [], {
+        prNumber: 12,
+        ...intake,
+      })("id-1")?.changeRequest?.outlook;
+
+    test("keeps the findings of a reported review waiting behind a request of a human", () => {
+      expect(outlookOf(QUEUED_REQUEST, { review: REVIEW_LINK })).toEqual({
+        neverStarts: false,
+        mayBecomeFindings: false,
+        keepsFindingsWaiting: true,
+        reviewMayFollow: false,
+      });
+    });
+
+    test.each<[string, ChangeRequest, Partial<ReviewLink>]>([
+      ["the review is done", QUEUED_REQUEST, { status: "done" }],
+      ["the review has no findings", QUEUED_REQUEST, { findingCount: 0 }],
+      ["the count is not known", QUEUED_REQUEST, { findingCount: null }],
+      ["the request holds only findings", requestWith("review_finding"), {}],
+      [
+        "the request holds only the resolution of the factory",
+        requestWith("auto_conflict"),
+        {},
+      ],
+    ])("keeps no findings waiting when %s", (_case, request, review) => {
+      expect(
+        outlookOf(request, { review: { ...REVIEW_LINK, ...review } })
+          ?.keepsFindingsWaiting,
+      ).toBe(false);
+    });
+
+    test("lets the resolution of the factory become findings only while they are undecided", () => {
+      const request = requestWith("auto_conflict");
+
+      expect(
+        [true, false].map(
+          (reviewHeld) =>
+            outlookOf(request, { review: REVIEW_LINK, reviewHeld })
+              ?.mayBecomeFindings,
+        ),
+      ).toEqual([true, false]);
+    });
+
+    test("lets a review follow a request while the review waits to start", () => {
+      expect(
+        outlookOf(QUEUED_REQUEST, {
+          review: { ...REVIEW_LINK, status: "todo" },
+        })?.reviewMayFollow,
+      ).toBe(true);
+    });
+
+    test("never starts a request that is left on a merged pull request", () => {
+      expect(
+        outlookOf(
+          QUEUED_REQUEST,
+          { lastReason: "pr_merged" },
+          { status: "done" },
+        )?.neverStarts,
+      ).toBe(true);
+    });
+  });
+
+  describe("the fix that runs", () => {
+    const FIX: Run = {
+      ...RUN,
+      id: "run-2",
+      originRunId: "run-1",
+      result: "running",
+    };
+    const STARTED: ChangeRequest = { ...QUEUED_REQUEST, runId: "run-2" };
+    const runningFixOf = (
+      status: WorkItem["status"],
+      run: Run,
+      intake: Parameters<typeof setUp>[5] = {},
+    ) =>
+      setUp({ ...ITEM, status }, undefined, "succeeded", undefined, [run], {
+        started: [STARTED],
+        review: REVIEW_LINK,
+        ...intake,
+      })("id-1")?.runningFix;
+
+    test.each(["running", "paused"] as const)(
+      "tells that no review follows a fix of a human that is %s",
+      (status) => {
+        expect(runningFixOf(status, { ...FIX, result: status })).toEqual({
+          reviewMayFollow: false,
+        });
+      },
+    );
+
+    test("tells that a review can follow while it waits to start", () => {
+      expect(
+        runningFixOf("running", FIX, {
+          review: { ...REVIEW_LINK, status: "todo" },
+        }),
+      ).toEqual({ reviewMayFollow: true });
+    });
+
+    test.each<[string, WorkItem["status"], Run]>([
+      ["the run is not the one of a request", "running", { ...FIX, id: "x" }],
+      ["the item is paused and the run is not", "paused", FIX],
+      ["the item is in review", "in_review", { ...FIX, result: "succeeded" }],
+      // 項目と実行の結果は、終わった後も同じ値になりうる。
+      [
+        "the item and the run are canceled",
+        "canceled",
+        { ...FIX, result: "canceled" },
+      ],
+    ])("tells of no fix when %s", (_case, status, run) => {
+      expect(runningFixOf(status, run)).toBeNull();
+    });
   });
 
   describe("a queued request that holds only review findings", () => {

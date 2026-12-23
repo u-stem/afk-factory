@@ -170,6 +170,7 @@ describe("changeRequestWaitOf", () => {
     "paused_by_person",
     "resume_needed",
     "answer_needed",
+    "held",
   ])("is nothing for a cause that never stops a request: %s", (cause) => {
     expect(changeRequestWaitOf(requestOf("screen", cause))).toBeUndefined();
   });
