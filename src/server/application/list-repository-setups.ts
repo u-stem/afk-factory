@@ -13,7 +13,7 @@ import { effectiveRepository } from "@/server/domain/work-item-repository-choice
  */
 type ConfigPresence = "unknown" | "missing" | "invalid" | "present";
 
-/** 登録した1つのリポジトリについて、追加と編集のダイアログが、種別を絞ることと、録画の欄を出すかを決めることに使う値。 */
+/** 登録した1つのリポジトリについて、追加のダイアログが種別を絞ることと、追加と編集のダイアログが録画の欄を出すかを決めることに使う値。 */
 type RepositorySetup = {
   readonly productId: string;
   /** 登録した正式な表記。 */

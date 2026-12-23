@@ -7,6 +7,7 @@ import {
   keepAliveProduct,
   parseEditDraft,
   patternPickedFields,
+  preStartFields,
   rebaseEditValues,
   repositoryForProduct,
   requestChanges,
@@ -1371,4 +1372,31 @@ describe("the recording choice in the edit form", () => {
       true,
     );
   });
+});
+
+describe("preStartFields", () => {
+  const DRAFT = { ...SAVED, startAfter: "2026-12-24T17:00", recording: true };
+
+  test.each(["todo", "on_hold"] as const)(
+    "keeps the input while the item is %s",
+    (status) => {
+      expect(preStartFields(DRAFT, SAVED, status)).toEqual({
+        startAfter: "2026-12-24T17:00",
+        recording: true,
+      });
+    },
+  );
+
+  test.each(["running", "in_review", "failed", "done"] as const)(
+    "sends only the other fields of a draft left before the start when the item is %s",
+    (status) => {
+      const shown = {
+        ...DRAFT,
+        title: "New",
+        ...preStartFields(DRAFT, SAVED, status),
+      };
+
+      expect(saveRequest(shown, SAVED, [])).toEqual({ title: "New" });
+    },
+  );
 });

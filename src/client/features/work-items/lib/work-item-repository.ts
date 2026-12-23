@@ -115,7 +115,8 @@ export function resolveRepositoryChoice(
  * 項目が実際に使うリポジトリを決める。
  *
  * 選んだリポジトリがあればそれ、なければ、プロダクトのリポジトリがちょうど1つのとき、それを使う。
- * サーバーの決め方(`effectiveRepository`)と同じで、追加のダイアログが、保存の前に、種別の絞りに使う。
+ * サーバーの決め方(`effectiveRepository`)と同じで、保存の前に使う。
+ * 追加のダイアログは、種別の絞りと、録画の欄を出すかの判断に使う。編集のダイアログは、録画の欄の判断に、`usedRepositoryAfterEdit` を通して使う。
  *
  * @param productId 選んでいるプロダクト。
  * @param choice 保存に送るリポジトリ(`resolveRepositoryChoice`)。選んでいなければ null。

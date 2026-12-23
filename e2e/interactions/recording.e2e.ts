@@ -17,6 +17,7 @@ import { openScreen } from "./screen";
 const test = pipelineTest({ showcase: false });
 
 const TITLE = "カートの合計を直す";
+const HIDDEN = "在庫の表示を直す";
 const RENAMED = "カートの合計を正しくする";
 // 録画のコマンドを持つリポジトリと、持たないリポジトリ(tools/fakes/origins.ts)。
 const RECORDS = "acme/store-web";
@@ -122,5 +123,27 @@ test("an item added with the recording turned on keeps it, also while the field 
     await expect(edit).toBeHidden();
 
     expect((await readItem(factory.url, id)).recording).toBe(false);
+  });
+
+  await test.step("adding while the field is hidden keeps the value that was turned on", async () => {
+    await openScreen(page, `${factory.url}/auto`, "作業項目");
+    await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+    await add.getByRole("textbox", { name: "タイトル" }).fill(HIDDEN);
+    await chooseRepository(page, add, RECORDS);
+    await fieldOf(add).press("Space");
+    await expect(fieldOf(add)).toBeChecked();
+    await chooseRepository(page, add, DOES_NOT_RECORD);
+    await expect(fieldOf(add)).toBeHidden();
+    await page.keyboard.press("Control+Enter");
+    await expect(add).toBeHidden();
+
+    const hidden = (await listItems(factory.url)).find(
+      (item) => item.title === HIDDEN,
+    );
+    const saved = await readItem(factory.url, hidden?.id ?? "");
+    expect([saved.repository, saved.recording]).toEqual([
+      DOES_NOT_RECORD,
+      true,
+    ]);
   });
 });

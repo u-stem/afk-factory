@@ -132,7 +132,7 @@ export type ProductSummary = InferResponseType<
   200
 >["items"][number];
 
-/** 追加と編集のダイアログが、種別を絞ることと、録画の欄を出すかを決めることに使う、登録したリポジトリ1つの状態。 */
+/** 追加のダイアログが種別を絞ることと、追加と編集のダイアログが録画の欄を出すかを決めることに使う、登録したリポジトリ1つの状態。 */
 export type RepositorySetup = InferResponseType<
   Client["api"]["repository-setups"]["$get"],
   200

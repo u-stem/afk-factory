@@ -15,6 +15,7 @@ import {
   keepAliveProduct,
   parseEditDraft,
   patternPickedFields,
+  preStartFields,
   rebaseEditValues,
   repositoryForProduct,
   saveRequest,
@@ -164,7 +165,7 @@ export function useEditWorkItemForm(
   // 比べと下書きと保存は、入力が持つパターンのまま使う。「ファクトリーに任せる」が入っている間の扱いは、`changedFields` と `updateBody` が決める。
   // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
-  // 開始日時と「録画を残す」は、着手待ちと保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う。
+  // 開始日時と「録画を残す」は、着手待ちと保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う(`preStartFields`)。
   const startAfterLocked = !takesStartAfter(item.status);
   const shown = {
     ...caused,
@@ -174,8 +175,7 @@ export function useEditWorkItemForm(
     factoryChooses: patternLocked
       ? baseline.factoryChooses
       : caused.factoryChooses,
-    startAfter: startAfterLocked ? baseline.startAfter : caused.startAfter,
-    recording: startAfterLocked ? baseline.recording : caused.recording,
+    ...preStartFields(caused, baseline, item.status),
   };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
