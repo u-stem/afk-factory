@@ -16,6 +16,7 @@
 | 整形                   | `bun fmt`                                                                       |
 | 整形の確認             | `bun fmt --check`                                                               |
 | lint                   | `bunx oxlint --deny-warnings`                                                   |
+| 関数の複雑さの検査     | `bun tools/complexity/main.ts`                                                  |
 | 型検査                 | `bunx tsc --noEmit`                                                             |
 | 依存の向きの検査       | `bunx --bun depcruise --config .dependency-cruiser.cjs src`                     |
 | 未使用コードの検出     | `bunx knip`                                                                     |
@@ -92,6 +93,15 @@
 - `any`、型アサーション（`as`）、非 null アサーション（`!`）は oxlint が禁止している
 - どうしても必要な場合だけ、理由を添えて抑止する
   - 書き方は `// oxlint-disable-next-line <rule> -- <理由>`
+- 1つの関数の複雑さ（oxlint の `complexity`）は、15 以下にする
+  - 超えたら、それだけで読める関数に分ける
+    - 分けた先も、どれも 15 以下にする
+    - 数を下げるためだけに、途中で切り分けない
+  - 抑止コメントで外さない
+  - 前から超えている関数は、`tools/complexity/limits.ts` の値より上げない
+    - 下げたら、そこの値も下げる
+    - 関数を別のファイルに移したときは、値もそのファイルの行に移す
+  - `*.test.*` と `*.test-support.*` のファイルには、掛けない
 - 値の一覧と、その型は、`as const` の配列1つから作る
   - 型は、その配列から導く
   - zod の enum、JSON Schema の enum、型ガードも、その配列から作る
