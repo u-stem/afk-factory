@@ -17,6 +17,7 @@ import {
   bandShowsStopReason,
   changeRequestWaitText,
   confidenceLabelText,
+  continuationHoldOf,
   type ContinuationWait,
   doneReasonText,
   FAILURE_LABELS,
@@ -2088,6 +2089,25 @@ describe("an item whose continuation the factory holds", () => {
       ]).toEqual([told, { kind: "text", text: told }]);
     });
   });
+
+  test.each(["not_found", "owner_outside", "no_push", "archived"] as const)(
+    "yields to the repository that cannot be used (%s)",
+    (startBlocker) => {
+      expect(
+        continuationHoldOf({ startBlocker, continuationWait: "held" }),
+      ).toBe("repository_denied");
+    },
+  );
+
+  test.each(["repository_busy", null] as const)(
+    "is what holds the continuation when the repository can be used (%s)",
+    (startBlocker) => {
+      expect([
+        continuationHoldOf({ startBlocker, continuationWait: "held" }),
+        continuationHoldOf({ startBlocker, continuationWait: null }),
+      ]).toEqual(["held", null]);
+    },
+  );
 
   test.each(["repository_busy", "pull_request_busy"] as const)(
     "is told before the overlap with another run (%s)",
