@@ -1816,7 +1816,7 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     );
   });
 
-  // 同じセッションの続きから再開すると、CI を読み直さず、報告の頼みに判断の決まりが入らない。
+  // 同じセッションの続きから再開すると、CI を読み直さないことがあり、そのときは、報告の頼みに判断の決まりが入らない。
   test("tells the first prompt how to write the judgement of a failed check, for a run that resumes before the report", async () => {
     const world = setUp({
       ...readOnly,
