@@ -838,8 +838,49 @@ describe("afkctl wait --for checkable", () => {
       "レビューのラベルが今も付いているか確かめられないためまだ始めません",
       HANDED_OFF,
     ],
+    [
+      "自動進行が切れているため",
+      {
+        ...IN_REVIEW,
+        changeRequest: {
+          entries: [
+            {
+              id: "e-1",
+              kind: "issue_comment",
+              github: null,
+              finding: null,
+              body: "名前を直す",
+              reply: null,
+            },
+          ],
+          requestedAt: "2026-12-07T03:00:00.000Z",
+          willStart: false,
+          findingHold: null,
+        },
+      },
+    ],
+    [
+      "この種別の項目は PR を作りません · 人の出番: ",
+      {
+        status: "reported",
+        kind: "investigation",
+        attention: [
+          {
+            ...INPUT_NEEDED,
+            key: "investigation_reported:run-1",
+            kind: "investigation_reported",
+          },
+        ],
+      },
+    ],
+    // 指摘の修正などを待つ間、サーバーは、レビューの項目を人の出番から外す。
+    [
+      "この種別の項目は PR を作りません",
+      { status: "reported", kind: "review" },
+    ],
   ])("exits with 6 at once and tells %s", async (reason, state) => {
-    const result = await wait([state], FOR);
+    // 返らなくなったときに、テストが終わらずに止まらないよう、上限を付ける。
+    const result = await wait([state], [...FOR, "--timeout", "15s"]);
 
     expect([result.code, result.stdout, result.sleeps]).toEqual([6, "", []]);
     expect(result.stderr).toContain(`${STALLED} · ${reason}`);
@@ -866,15 +907,16 @@ describe("afkctl wait --for checkable", () => {
       },
     ],
     [
-      "人の出番: ",
+      "人の出番: #17 PR #7 のレビュー · 設計の確認を待っています",
       {
-        status: "reported",
-        kind: "investigation",
+        ...IN_REVIEW,
+        review: { ...REVIEW, status: "paused" },
         attention: [
           {
-            ...INPUT_NEEDED,
-            key: "investigation_reported:run-1",
-            kind: "investigation_reported",
+            ...ofReview,
+            key: "paused:run-9",
+            kind: "decision_needed",
+            reason: "design_review",
           },
         ],
       },
@@ -904,7 +946,7 @@ describe("afkctl wait --for checkable", () => {
       { ...IN_REVIEW, attention: [{ ...INPUT_NEEDED, key: kind, kind }] },
     ]),
   ])("exits with 6 at once for %s%j", async (reason, state) => {
-    const result = await wait([state], FOR);
+    const result = await wait([state], [...FOR, "--timeout", "15s"]);
 
     expect([result.code, result.sleeps]).toEqual([6, []]);
     expect(result.stderr).toContain(

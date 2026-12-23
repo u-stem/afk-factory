@@ -379,11 +379,13 @@ function stopReason(now: Snapshot): string | undefined {
         : now.requestHold;
     case "awaiting_children":
       return "子の項目に分けたので、この項目は PR を作りません";
+    case "reported":
+      // 調査とレビューの項目だけがなる。レビューの項目は、指摘の修正などを待つ間、人の出番から外れるので、出番だけでは決められない。
+      return "この種別の項目は PR を作りません";
     // 状態が増えたときに、型の検査で気づけるよう、残りを並べる。
     case "todo":
     case "running":
     case "awaiting_input":
-    case "reported":
       return undefined;
   }
 }
