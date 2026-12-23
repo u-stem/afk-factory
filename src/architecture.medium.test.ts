@@ -81,6 +81,10 @@ function listTestFiles(): string[] {
   return listRepositoryFiles().filter(isTestFile).sort();
 }
 
+function isTypeScriptFile(path: string): boolean {
+  return /\.[cm]?tsx?$/.test(path);
+}
+
 type TestSize = "small" | "medium";
 
 // サイズは Google のテストサイズに従う。定義は docs/development/testing.md にある。
@@ -479,11 +483,12 @@ describe("repository", () => {
     expect(listLintConfigFiles()).toEqual([".oxlintrc.json"]);
   });
 
-  test("no source file disables a rule that must stay on", async () => {
+  test("no file disables a rule that must stay on", async () => {
     const offenders: string[] = [];
-    for (const path of listSourceFiles()) {
-      if (path === THIS_FILE) continue;
-      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+    // 複雑さの検査は `tools/` と `e2e/` も測るので、`src/` の外も見る。
+    for (const path of listRepositoryFiles().filter(isTypeScriptFile)) {
+      if (path === `src/${THIS_FILE}`) continue;
+      const source = await Bun.file(`${REPOSITORY_ROOT}/${path}`).text();
       if (disablesUnsuppressibleRule(source)) offenders.push(path);
     }
     expect(offenders).toEqual([]);
