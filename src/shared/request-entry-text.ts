@@ -5,7 +5,7 @@
  * 人が今頼んだ中身には、出どころの印を出さない。印は、GitHub のコメントにだけ付ける。
  */
 
-import type { ChangeRequestStop } from "@/shared/api-types";
+import type { ChangeRequestStop, StartBlocker } from "@/shared/api-types";
 import { formatReleaseTime } from "@/shared/date-format";
 import { isAutomaticResolutionNotStarting } from "@/shared/pull-request-conflict-text";
 
@@ -125,7 +125,8 @@ export function hasGithubEntry(
   return entries.some((entry) => entry.github !== null);
 }
 
-// 依頼を止めているものごとの、待っているもの。修正依頼を止めない理由(レビューだけを止めるもの)は、載せない。
+// 依頼を止めているものごとの、待っているもの。修正依頼を止めないもの(レビューだけを止めるもの)は、null にする。
+// 止めているものを足したときの漏れは、型が断る。着手できない理由は、修正依頼も止める2つだけを載せる。
 const WAIT_OF_CAUSE = {
   repository_unavailable: "repository_unavailable",
   finding_off: "finding_off",
@@ -138,13 +139,22 @@ const WAIT_OF_CAUSE = {
   usage_threshold: "usage_threshold",
   repository_busy: "repository_busy",
   pull_request_busy: "pull_request_busy",
-} as const satisfies Partial<Record<ChangeRequestStop["cause"], string>>;
+  paused_by_person: null,
+  resume_needed: null,
+  answer_needed: null,
+} as const satisfies Record<
+  | Exclude<ChangeRequestStop["cause"], StartBlocker>
+  | "repository_busy"
+  | "pull_request_busy",
+  string | null
+>;
 
 /** 並んでいる依頼が、始まらずに待っているもの(`changeRequestWaitOf`)。 */
-export type ChangeRequestWait =
-  (typeof WAIT_OF_CAUSE)[keyof typeof WAIT_OF_CAUSE];
+export type ChangeRequestWait = NonNullable<
+  (typeof WAIT_OF_CAUSE)[keyof typeof WAIT_OF_CAUSE]
+>;
 
-function stopsRequest(
+function isListedCause(
   cause: ChangeRequestStop["cause"],
 ): cause is keyof typeof WAIT_OF_CAUSE {
   return Object.hasOwn(WAIT_OF_CAUSE, cause);
@@ -177,7 +187,7 @@ export function changeRequestWaitOf(
   const cause = request?.wait?.cause;
   if (request === null || cause === undefined) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
-  return stopsRequest(cause) ? WAIT_OF_CAUSE[cause] : undefined;
+  return isListedCause(cause) ? (WAIT_OF_CAUSE[cause] ?? undefined) : undefined;
 }
 
 /**

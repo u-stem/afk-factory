@@ -206,10 +206,13 @@ describe("changeRequestWaitOf", () => {
     ).toEqual([expected, expected, expected]);
   });
 
-  test("is nothing for a cause that never stops a request", () => {
-    expect(
-      changeRequestWaitOf(requestOf("screen", "ci_running")),
-    ).toBeUndefined();
+  test.each<ChangeRequestStop["cause"]>([
+    "ci_running",
+    "paused_by_person",
+    "resume_needed",
+    "answer_needed",
+  ])("is nothing for a cause that never stops a request: %s", (cause) => {
+    expect(changeRequestWaitOf(requestOf("screen", cause))).toBeUndefined();
   });
 
   test.each<ChangeRequestStop["cause"]>([
