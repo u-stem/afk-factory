@@ -7,7 +7,7 @@ import {
   type ProseSize,
   REMARK_PLUGINS,
   SHARED_COMPONENTS,
-} from "@/client/features/work-items/components/markdown-prose";
+} from "@/client/components/markdown-prose";
 import { remarkLiteralFootnotes } from "@/client/lib/agent-footnotes";
 import { rehypeAgentText } from "@/client/lib/agent-text";
 import { rehypePhraseBreaks } from "@/client/lib/phrase-breaks";

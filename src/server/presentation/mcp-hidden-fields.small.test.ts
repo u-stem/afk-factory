@@ -286,7 +286,7 @@ const MODEL_SETTING_HIDDEN =
   "It decides which model and effort the agent runs on, and so what a run costs, so the user changes it on the screen only (docs/development/entries.md).";
 
 const SETTING_HIDDEN =
-  "A money or limit setting. The user changes it on the screen only (docs/guide/mcp.md).";
+  "A money or limit setting. The user changes it on the screen only (docs/reference/mcp.md).";
 
 type Case = {
   readonly name: string;
@@ -370,7 +370,7 @@ const CASES: readonly Case[] = [
       patternReason:
         "The reason that the factory gave for choosing the pattern. The agent of the factory wrote it, so the MCP entry carries only who chose (patternChosenBy), not the text (docs/development/entries.md).",
       inputRequest:
-        "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/guide/mcp.md).",
+        "The stop that the user answers to go on, with its id, facts and the last message of the agent; the MCP entry has no continue operation (docs/development/entries.md). The id of the stop still appears in the key of the input_needed attention, which is harmless: nothing the MCP entry offers takes it (docs/reference/mcp.md).",
       issue:
         "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
       pullRequest:
@@ -396,15 +396,15 @@ const CASES: readonly Case[] = [
       issueLeftover:
         "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and afkctl. Closing or keeping the Issue is the judgement of the user, and the parts are text that an agent wrote, so the MCP entry carries neither (docs/development/entries.md).",
       review:
-        "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
+        "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
       audit:
-        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and afkctl; the MCP entry does not return audit results (docs/guide/mcp.md).",
+        "The link from an item whose pull request the factory made to the audit of the merged pull request, with its state, for the screen and afkctl; the MCP entry does not return audit results (docs/reference/mcp.md).",
       auditRequestable:
         "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
       rereviewRequestable:
         "Whether the user may ask for the re-review that the factory skipped, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for a re-review (docs/development/entries.md).",
       originItem:
-        "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
+        "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
       postMerge:
         "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and afkctl; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
     },
@@ -444,13 +444,13 @@ const CASES: readonly Case[] = [
       noCommitEnding:
         "A hint for the mark of a revision run on the screen; the caller reads the replies, which the MCP entry does not carry (docs/development/entries.md).",
       report:
-        "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
+        "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/reference/mcp.md).",
       reportUnreadable:
-        "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+        "Whether the stored report of an investigation could not be read; it only goes with the report, which the MCP entry does not carry (docs/reference/mcp.md).",
       reviewReport:
-        "The report of a review, written by the agent from the pull request; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
+        "The report of a review, written by the agent from the pull request; it could carry instructions. The user reads it on the screen (docs/reference/mcp.md).",
       reviewReportUnreadable:
-        "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+        "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/reference/mcp.md).",
       handoff:
         "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent and the caller cannot read the result of a review (docs/development/entries.md).",
       findingFixes:
@@ -458,7 +458,7 @@ const CASES: readonly Case[] = [
       fixRereview:
         "Whether the review ran again after the fix of its findings, or why it did not; it goes with the findings, which the MCP entry does not carry (docs/development/entries.md).",
       reviewPost:
-        "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/guide/mcp.md).",
+        "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/reference/mcp.md).",
       inputRequest:
         "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
       continuesInputRequest:
@@ -512,7 +512,7 @@ const CASES: readonly Case[] = [
     mcp: githubIntakeState.shape.issues,
     hidden: {
       enabled:
-        "Whether Issue intake or the pull request review is on. The state of the factory returns no setting but the auto-run (docs/guide/mcp.md).",
+        "Whether Issue intake or the pull request review is on. The state of the factory returns no setting but the auto-run (docs/reference/mcp.md).",
     },
   },
   {
@@ -545,7 +545,7 @@ const CASES: readonly Case[] = [
       parallelRuns: SETTING_HIDDEN,
       parallelWrites: SETTING_HIDDEN,
       issueLabelPrefix:
-        "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/guide/mcp.md).",
+        "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/reference/mcp.md).",
       auditItemDestination:
         "It decides where the work items made from audit proposals go. Accepting a proposal is for the screen, so the user changes it on the screen only (docs/development/entries.md).",
       agentModel: MODEL_SETTING_HIDDEN,
@@ -563,7 +563,8 @@ const CASES: readonly Case[] = [
     api: FACTORY.login,
     mcp: factoryStatus.shape.login,
     hidden: {
-      command: "The login command carries a local path (docs/guide/mcp.md).",
+      command:
+        "The login command carries a local path (docs/reference/mcp.md).",
     },
   },
   {

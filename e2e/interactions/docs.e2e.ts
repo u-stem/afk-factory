@@ -1,0 +1,116 @@
+/**
+ * ドキュメントの画面の、ページの移動と、見出しへのリンクを確かめる。
+ *
+ * 決まりの SSOT は docs/ui/docs.md にある。
+ */
+
+import { expect, test } from "@e2e/fixtures";
+
+import { openScreen } from "./screen";
+
+test("the sidebar opens the first page and the list of pages moves to another", async ({
+  page,
+}) => {
+  await openScreen(page, "/attention", "作業項目");
+  await page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link", { name: "ドキュメント" })
+    .click();
+  await expect(page).toHaveURL(/\/docs\/overview$/);
+
+  const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
+  await pages.getByRole("link", { name: "作業項目の流れ" }).click();
+
+  const heading = page.getByRole("heading", {
+    level: 1,
+    name: "作業項目の流れ",
+  });
+  await expect(heading).toBeFocused();
+  await expect(
+    pages.getByRole("link", { name: "作業項目の流れ" }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test("a link with a heading opens the page at the heading", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    `/docs/work-items#${encodeURIComponent("入力待ちになったら")}`,
+    "作業項目の流れ",
+  );
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
+  ).toBeInViewport();
+});
+
+test("the palette opens the docs", async ({ page }) => {
+  await openScreen(page, "/attention", "作業項目");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await palette.getByRole("combobox").fill("ドキュメント");
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(/\/docs\/overview$/);
+});
+
+test("the link of a heading changes the URL without adding to the history", async ({
+  page,
+}) => {
+  await openScreen(page, "/docs/work-items", "作業項目の流れ");
+  const before = await page.evaluate(() => history.length);
+
+  await page.getByRole("link", { name: "「状態の意味」へのリンク" }).click();
+
+  await expect(page).toHaveURL(
+    new RegExp(`#${encodeURIComponent("状態の意味")}$`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "状態の意味" }),
+  ).toBeInViewport();
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});
+
+test("the select moves to another page on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openScreen(page, "/docs/overview", "概要");
+
+  await page.getByRole("combobox", { name: "ドキュメントのページ" }).click();
+  await page.getByRole("option", { name: "CLI を使う" }).click();
+
+  await expect(page).toHaveURL(/\/docs\/cli$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "CLI を使う" }),
+  ).toBeVisible();
+});
+
+test("an unknown page is not found, and the sidebar leads back to the first page", async ({
+  page,
+}) => {
+  await openScreen(page, "/docs/nope", "ページが見つかりません");
+
+  await page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link", { name: "ドキュメント" })
+    .click();
+
+  await expect(page).toHaveURL(/\/docs\/overview$/);
+});
+
+test("the list of pages shows the headings of the open page at the usual width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openScreen(page, "/docs/overview", "概要");
+  const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
+
+  await pages.getByRole("link", { name: "作業項目の流れ" }).click();
+  await pages.getByRole("button", { name: "入力待ちになったら" }).click();
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
+  ).toBeInViewport();
+});

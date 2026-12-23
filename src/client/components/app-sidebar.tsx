@@ -5,6 +5,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import {
+  BookOpenIcon,
   ChartColumnIcon,
   LightbulbIcon,
   ListTodoIcon,
@@ -51,6 +52,7 @@ import {
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isPlainClick } from "@/client/lib/click";
+import { isReadingDocs } from "@/client/lib/docs-path";
 import { staysOnList } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
@@ -305,7 +307,7 @@ function SidebarNavLink({
   isActive,
   onClick,
 }: {
-  to: "/" | "/proposals" | "/settings" | "/stats";
+  to: "/" | "/docs" | "/proposals" | "/settings" | "/stats";
   icon: LucideIcon;
   label: string;
   isActive: boolean;
@@ -387,6 +389,27 @@ function ProposalsLink() {
       icon={LightbulbIcon}
       label="改善案"
       isActive={isActive}
+    />
+  );
+}
+
+function DocsLink() {
+  const reading = useRouterState({
+    select: (state) => isReadingDocs(state.matches),
+  });
+  // どのページを読んでいても、押して最初のページへ戻さない。
+  // 別の画面へ移るのを待っている間に押したときは、動かして、その移動を取り消す(`useStayOn`)。
+  const stayOnDocs = useStayOn(
+    (resolved, target) => reading && resolved === target,
+  );
+
+  return (
+    <SidebarNavLink
+      to="/docs"
+      icon={BookOpenIcon}
+      label="ドキュメント"
+      isActive={reading}
+      onClick={stayOnDocs}
     />
   );
 }
@@ -759,6 +782,9 @@ export function AppSidebar({
           <Reveal>{awayRow}</Reveal>
           {/* ファクトリーを読めていないときは中身が空になる。空の間は、フッターの間隔も取らない。 */}
           <Reveal className="empty:hidden">{autoRunSwitch}</Reveal>
+          <Reveal>
+            <DocsLink />
+          </Reveal>
           <Reveal>
             <SettingsLink />
           </Reveal>

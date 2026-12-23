@@ -1,6 +1,6 @@
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
 
-// MCP の入口に付ける名前。docs/guide/mcp.md の登録の例と揃える。
+// MCP の入口に付ける名前。docs/reference/mcp.md の登録の例と揃える。
 const SERVER_NAME = "afk-factory";
 
 /** 登録の形を出すエージェント。設定の画面の選択欄に、この順で並べる。 */

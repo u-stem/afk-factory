@@ -17,11 +17,12 @@ const WORKING_DOCS = "docs/superpowers/";
 const DEARU_CONFIG = ".textlintrc.json";
 const DESUMASU_CONFIG = ".textlintrc.desumasu.json";
 
-// です・ます調で書く文書。README.md と docs/guide/ の下と、templates/ の下(利用者が写して読む README)。ほかは、だ・である調で書く。
+// です・ます調で書く文書。README.md と docs/guide/ と docs/reference/ の下と、templates/ の下(利用者が写して読む README)。ほかは、だ・である調で書く。
 function isDesumasu(file: string): boolean {
   return (
     file === "README.md" ||
     file.startsWith("docs/guide/") ||
+    file.startsWith("docs/reference/") ||
     file.startsWith("templates/")
   );
 }
