@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { failedStepLog } from "@/server/domain/ci-job-log";
 import { ciProgress } from "@/server/domain/commit-checks";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { GithubActor } from "@/server/domain/github-comment";
@@ -1540,6 +1541,71 @@ describe("readJobLog", () => {
         ],
         text: "2026-12-09T00:00:00.1Z (fail) adds\n",
       },
+    });
+  });
+
+  test.each([
+    ["an OSC", "\u001b]0;title"],
+    ["a DCS", "\u001bPq"],
+    ["an APC", "\u001b_q"],
+    ["a CSI", "\u001b[31"],
+    ["a C1 OSC", "\u009d0;title"],
+    ["a C1 DCS", "\u0090q"],
+    ["a C1 APC", "\u009fq"],
+    ["a C1 CSI", "\u009b31"],
+  ])("keeps the lines after %s that is not closed", async (_case, open) => {
+    const stdout = `a${open}\nb${open}\r\nc${open}\rd${open}\u2028e${open}\u2029f\n`;
+
+    expect(
+      await reader(fakeGh([JOB, { stdout }])).readJobLog("acme/blog", 9),
+    ).toMatchObject({
+      ok: true,
+      value: { text: "a\nb\r\nc\rd\u2028e\u2029f\n" },
+    });
+  });
+
+  test("keeps the lines inside a sequence that is closed on a later line", async () => {
+    const stdout = "a\u001b]0;title\nb\nc\u001b\\d\n";
+
+    expect(
+      await reader(fakeGh([JOB, { stdout }])).readJobLog("acme/blog", 9),
+    ).toMatchObject({ ok: true, value: { text: "a\nb\ncd\n" } });
+  });
+
+  test("lets the failed step be cut out after a sequence that is not closed", async () => {
+    const command = fakeGh([
+      {
+        json: {
+          steps: [
+            {
+              name: "Test",
+              conclusion: "failure",
+              started_at: "2026-12-09T00:00:05Z",
+              completed_at: "2026-12-09T00:00:06Z",
+            },
+          ],
+        },
+      },
+      {
+        stdout: [
+          "2026-12-09T00:00:01.1Z setup \u001b]0;title",
+          "2026-12-09T00:00:05.1Z error: broken\u001bPq",
+          "2026-12-09T00:00:06.1Z \u001b[31m(fail)\u001b[0m adds",
+          "2026-12-09T00:00:09.1Z cleanup",
+        ].join("\n"),
+      },
+    ]);
+
+    const answer = await reader(command).readJobLog("acme/blog", 9);
+
+    expect(
+      answer.ok &&
+        answer.value &&
+        failedStepLog(answer.value.text, answer.value.steps),
+    ).toEqual({
+      steps: ["Test"],
+      lines: ["error: broken", "(fail) adds"],
+      clipped: false,
     });
   });
 

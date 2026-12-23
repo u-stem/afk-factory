@@ -43,6 +43,16 @@ import {
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
+// 改行のほかに、`stripControlCharacters` が改行に直す文字でも区切る。domain は、直した後の行を読むため。
+const LINE = /[^\n\r\u2028\u2029]+/g;
+
+// 端末の制御文字の列を、行ごとに除く。
+// `Bun.stripANSI` は、閉じていない列があると、渡した文の末尾までを除く。ログの全体を渡すと、後ろの行がすべて黙って消える。
+// 行ごとに渡しても、閉じていない列と同じ行にある、その後ろの文は消える。
+function stripAnsiByLine(text: string): string {
+  return text.replace(LINE, (line) => Bun.stripANSI(line));
+}
+
 /**
  * ラベルを付けた PR を、リポジトリごとに1回の問い合わせで読む。ラベルの出来事も、同じ答えに含める。
  *
@@ -598,7 +608,7 @@ export function createGhReviewPullRequests(options: {
         ok: true,
         value: {
           steps: jobSchema.parse(steps.body).steps,
-          text: Bun.stripANSI(answer.text),
+          text: stripAnsiByLine(answer.text),
         } satisfies GithubJobLog,
       };
     },
