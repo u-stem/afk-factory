@@ -538,7 +538,7 @@ async function startRound(
   // 作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const configRound = deps.configs.beginRound();
   await deps.checkConfigs(configRound);
-  // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、取り込めないことと中身の誤りを言えるようにするため。
+  // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、使ってはいけないこと、取り込めないこと、中身の誤りを言えるようにするため。
   const extensionRound = deps.extensionChecks.beginRound();
   await deps.checkExtensions(extensionRound);
   const now = deps.clock.now();

@@ -9,7 +9,7 @@ const RECHECK = quotedLabel(REPOSITORY_RECHECK_TEXT);
 
 type Unavailable = Extract<Blocker, { kind: "unavailable" }>["cause"];
 
-// 取り込めない理由ごとの、見出しと、案内の文。`sync` の見出しは、作業項目の側の文と同じである。
+// 使ってはいけない理由と、取り込めない理由ごとの、見出しと、案内の文。`sync` の見出しは、作業項目の側の文と同じである。
 // 持ち主が変わったか、権限を失ったか、アーカイブされたときは、GitHub 側で戻すか、結び直すかを選ばせる。
 const UNAVAILABLE: Readonly<
   Record<Unavailable, { title: string; before: string; after: string }>

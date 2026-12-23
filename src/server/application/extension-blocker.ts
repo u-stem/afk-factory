@@ -3,7 +3,7 @@ import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 
 /**
- * 拡張リポジトリを取り込めない理由。
+ * 拡張リポジトリを使ってはいけない理由か、取り込めない理由。
  *
  * - `sync`: gh と git の失敗である。ネットワークや認証、消された、権限がないなどを含む
  * - `empty`: コミットが1つもない
@@ -27,9 +27,9 @@ export type ExtensionBlocker =
   | { readonly kind: "invalid"; readonly issues: ExtensionIssues };
 
 /**
- * 取り込めない理由を、確かめの答えから決める。
+ * 使ってはいけない理由か、取り込めない理由を、確かめの答えから決める。
  *
- * @param outcome 取り込めない答え(`denied` か `unsynced`)。
+ * @param outcome 使ってはいけない答え(`denied`)か、取り込めない答え(`unsynced`)。
  */
 function unavailableCause(
   outcome: Extract<ExtensionCheckOutcome, { kind: "denied" | "unsynced" }>,

@@ -39,7 +39,7 @@ import { cn } from "@/client/lib/utils";
  * 作ったが結べなかったときは、その知らせを欄の下に残す。
  * 欄は「リポジトリ」の節と同じ部品で、候補は、作業するリポジトリを除いたものになる。
  * 結んだ中身は、このプロダクトの実行が、プロダクトの拡張として読む。この節は、結ぶことと、結んだものを読めない理由を出すことを受け持つ。
- * 取り込めないときと、中身が正しくないときは、行の下に、その理由の帯を出す(`ExtensionBlockerStatus`)。
+ * 使ってはいけないときと、取り込めないときと、中身が正しくないときは、行の下に、その理由の帯を出す(`ExtensionBlockerStatus`)。
  */
 export function ExtensionSection({ product }: { product: ProductDetail }) {
   const headingId = useId();
