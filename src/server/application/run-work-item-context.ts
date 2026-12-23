@@ -129,6 +129,8 @@ export type RunWorkItemDeps = {
     | "finishFix"
     | "dropStartedFix"
     | "listFixesByRun"
+    | "saveLaterResolutions"
+    | "listLaterResolutions"
   >;
   /** PR の本文に書いたコマンドを、記録と照らした結果を、実行ごとに書き、再開した実行と修正の実行が読む。 */
   readonly claimChecks: Pick<

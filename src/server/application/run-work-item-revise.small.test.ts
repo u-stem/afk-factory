@@ -470,6 +470,10 @@ type Options = {
     /** 記録の指摘の節の走査の結果。省くと、見つからない。 */
     readonly sectionScan?: "found" | "failed";
   };
+  /** PR 前のレビューの記録の保存先。続けて走らせる実行で、同じものを使うときに渡す。`priorFix` より先に使う。 */
+  prePrReviews?: ReturnType<typeof createFakePrePrReviews>;
+  /** 解いたコミットを確かめるときに読む、PR のコミット(最初の親の並び)。先頭から引く。省くと、`commits` と同じ。 */
+  resolvingCommits?: (head: string) => readonly string[];
   /** PR を作った実行 `run-1` の、ミューテーションテストの記録。省くと、なし。 */
   priorMutationTest?: MutationTest;
   /** 書き直した本文を走査した結果。省くと、見つからない。 */
@@ -746,7 +750,12 @@ function setUp(options: Options = {}) {
       if (options.removeError !== undefined) throw options.removeError;
     },
     currentBranch: async () => BRANCH,
-    commitsBetween: async (_fullName, base, head) => {
+    commitsBetween: async (_fullName, base, head, range) => {
+      if (range?.noMerges === true && options.resolvingCommits !== undefined) {
+        return options
+          .resolvingCommits(head)
+          .map((sha) => ({ sha, message: "m" }));
+      }
       sinceBase.push([base, head]);
       const commits = commitsNow();
       commitCalls += 1;
@@ -796,12 +805,13 @@ function setUp(options: Options = {}) {
     ...base,
     claimChecks,
     prePrReviews:
-      options.priorFix === undefined
+      options.prePrReviews ??
+      (options.priorFix === undefined
         ? base.prePrReviews
         : createFakePrePrReviews(
             [options.priorFix.review],
             [options.priorFix.fix],
-          ),
+          )),
     mutationTests: createFakeMutationTests(
       options.priorMutationTest === undefined
         ? []
@@ -9020,6 +9030,226 @@ describe("the claims of the body, in the record of a revision run", () => {
         expect(body).not.toContain("後の修正で解けた");
       },
     );
+
+    describe("when an earlier revision run confirmed a resolution", () => {
+      const NEXT_COMMIT = "7".repeat(40);
+      const HEADING = "#### PR 前のレビューの指摘\n\n";
+      const resolvedLine = (title: string, commit: string) =>
+        `- 後の修正で解けた \`must\` \`src/a.ts:3\` \`${title}\` — 解いたコミット: \`${commit.slice(0, 7)}\``;
+      // 指摘が2件で、どちらも直していない PR。
+      const [FIRST] = REVIEW.report?.findings ?? [];
+      const TWO_FINDINGS = (): ReturnType<typeof createFakePrePrReviews> => {
+        if (REVIEW.report === null || FIRST === undefined) {
+          throw new Error("the review has no finding");
+        }
+        return createFakePrePrReviews(
+          [
+            {
+              ...REVIEW,
+              report: {
+                ...REVIEW.report,
+                findings: [FIRST, { ...FIRST, title: "Second one" }],
+              },
+            },
+          ],
+          [
+            {
+              ...FIX,
+              findings: [{ status: "unfixed" }, { status: "unfixed" }],
+            },
+          ],
+        );
+      };
+      const oneFinding = () => createFakePrePrReviews([REVIEW], [FIX]);
+      // 2回目の実行。1回目のコミットの上に、`NEXT_COMMIT` を足す。
+      const SECOND: Options = {
+        commits: [[{ ...NEW_COMMIT_SIGNED, sha: NEXT_COMMIT }]],
+        resolvingCommits: () => [NEW_COMMIT, NEXT_COMMIT],
+      };
+      // 1回目の実行。指摘1を、足したコミットで解いたと答える。
+      async function resolveFirst(
+        prePrReviews: ReturnType<typeof createFakePrePrReviews>,
+        options: Options = {},
+      ) {
+        const world = setUp({
+          prePrReviews,
+          resolvedFindings: [{ finding: 1, commit: NEW_COMMIT }],
+          ...options,
+        });
+        await world.start();
+        return world;
+      }
+
+      test("keeps it in the record when the next run does not answer", async () => {
+        const prePrReviews = oneFinding();
+        await resolveFirst(prePrReviews);
+        const second = setUp({ ...SECOND, prePrReviews });
+
+        await second.start();
+
+        const body = second.rewritten[0]?.body ?? "";
+        expect(body).toContain(`${HEADING}後の修正で解けた1件`);
+        expect(body).toContain(resolvedLine("Missing check", NEW_COMMIT));
+        expect(body).not.toContain("直していない");
+      });
+
+      test("asks nothing about the findings when every one is resolved", async () => {
+        const prePrReviews = oneFinding();
+        await resolveFirst(prePrReviews);
+        const second = setUp({ ...SECOND, prePrReviews });
+
+        await second.start();
+
+        const prompts = second.requests.map(({ prompt }) => prompt).join("\n");
+        expect(second.requests).toHaveLength(2);
+        expect(prompts).not.toContain("pre-pr-findings");
+        expect(prompts).not.toContain("resolvedFindings");
+      });
+
+      test("asks only about the open findings, and joins the answers of both runs", async () => {
+        const prePrReviews = TWO_FINDINGS();
+        await resolveFirst(prePrReviews);
+        const second = setUp({
+          ...SECOND,
+          prePrReviews,
+          resolvedFindings: [{ finding: 2, commit: NEXT_COMMIT }],
+        });
+
+        await second.start();
+
+        expect(second.requests[0]?.prompt).toContain("[2] must");
+        expect(second.requests[0]?.prompt).not.toContain("[1] must");
+        const body = second.rewritten[0]?.body ?? "";
+        expect(body).toContain(`${HEADING}後の修正で解けた2件`);
+        expect(body).toContain(resolvedLine("Missing check", NEW_COMMIT));
+        expect(body).toContain(resolvedLine("Second one", NEXT_COMMIT));
+      });
+
+      test("keeps it when the next run pushes only the merge of the default branch", async () => {
+        const prePrReviews = oneFinding();
+        await resolveFirst(prePrReviews);
+        const second = setUp({
+          ...MERGED_ON_TARGET,
+          merge: CLEAN_MERGE,
+          prStatus: { ...OPEN_ON_TRUNK, headSha: REMOTE_HEAD },
+          targetInHead: false,
+          commits: [[]],
+          branchHeads: [M0],
+          prePrReviews,
+          resolvingCommits: (head) =>
+            head === REMOTE_HEAD ? [NEW_COMMIT] : [],
+        });
+
+        await second.start();
+
+        expect(second.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+        expect(second.rewritten[0]?.body).toContain(
+          `${HEADING}後の修正で解けた1件`,
+        );
+      });
+
+      test("keeps it when a run between them ended with answers only", async () => {
+        const prePrReviews = oneFinding();
+        await resolveFirst(prePrReviews);
+        const between = setUp({
+          prePrReviews,
+          commits: [[]],
+          branchHeads: [REMOTE_HEAD],
+          resolvingCommits: () => [NEW_COMMIT],
+          replies: [[{ entry: 1, kind: "answer", body: "On purpose." }]],
+        });
+        await between.start();
+        const third = setUp({ ...SECOND, prePrReviews });
+
+        await third.start();
+
+        expect(between.pushes).toEqual([]);
+        expect(third.rewritten[0]?.body).toContain(
+          `${HEADING}後の修正で解けた1件`,
+        );
+      });
+
+      test("keeps it when the run stops after the answers and continues", async () => {
+        const prePrReviews = oneFinding();
+        const stopped = await resolveFirst(prePrReviews, {
+          leakScan: { kind: "failed", detail: "betterleaks is gone" },
+        });
+        const continued = setUp({
+          run: PUBLISHING,
+          request: REPLIED,
+          prePrReviews,
+        });
+
+        await continued.start();
+
+        expect(stopped.rewritten).toEqual([]);
+        expect(continued.rewritten[0]?.body).toContain(
+          `${HEADING}後の修正で解けた1件`,
+        );
+      });
+
+      test("keeps it when a run between them failed", async () => {
+        const prePrReviews = oneFinding();
+        await resolveFirst(prePrReviews);
+        const failed = setUp({
+          ...SECOND,
+          prePrReviews,
+          push: { ok: false, detail: "rejected" },
+        });
+        await failed.start();
+        const again = setUp({ ...SECOND, prePrReviews });
+
+        await again.start();
+
+        expect(failed.latest().failureKind).toBe("publish_failed");
+        expect(again.rewritten[0]?.body).toContain(
+          `${HEADING}後の修正で解けた1件`,
+        );
+      });
+
+      test("opens it again, and asks again, when its commit left the pull request", async () => {
+        const prePrReviews = oneFinding();
+        // push できなかったので、このコミットは PR に入らない。
+        await resolveFirst(prePrReviews, {
+          push: { ok: false, detail: "rejected" },
+        });
+        const second = setUp({
+          ...SECOND,
+          resolvingCommits: () => [NEXT_COMMIT],
+          prePrReviews,
+        });
+
+        await second.start();
+
+        expect(second.requests[0]?.prompt).toContain("[1] must");
+        expect(second.rewritten[0]?.body).toContain(
+          `${HEADING}直していない1件`,
+        );
+      });
+
+      test("does not take a commit of a run that resolves a conflict, but keeps the earlier one", async () => {
+        const prePrReviews = TWO_FINDINGS();
+        await resolveFirst(prePrReviews);
+        // この実行のコミットは、1つのマージにまとめて push するので、PR に残らない。
+        const second = setUp({
+          ...MERGED_ON_TARGET,
+          prePrReviews,
+          resolvingCommits: (head) =>
+            head === REMOTE_HEAD ? [NEW_COMMIT] : [NEW_COMMIT, NEXT_COMMIT],
+          commits: SECOND.commits ?? [],
+          resolvedFindings: [{ finding: 2, commit: NEXT_COMMIT }],
+        });
+
+        await second.start();
+
+        const body = second.rewritten[0]?.body ?? "";
+        expect(second.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
+        expect(body).toContain(
+          `${HEADING}後の修正で解けた1件、直していない1件`,
+        );
+        expect(body).toContain(resolvedLine("Missing check", NEW_COMMIT));
+      });
+    });
 
     test("does not scan when the run of the pull request has no fix", async () => {
       const world = setUp();

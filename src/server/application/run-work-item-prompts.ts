@@ -1113,7 +1113,7 @@ export type PrBodyAsk =
       readonly nextNonce: () => string;
       /** PR ぜんたいで、既存の行を書き換えたか消したテストのファイル(`changedTestFiles`)。省くか空なら、テストの節は頼まない。 */
       readonly changedTests?: readonly string[];
-      /** PR 前のレビューの指摘のうち、直していないもの(`openPrePrFindings`)。省くか空なら、解けたかは頼まない。 */
+      /** PR 前のレビューの指摘のうち、まだ解けていないもの(`openPrePrFindings` の `findings`)。省くか空なら、解けたかは頼まない。 */
       readonly openFindings?: readonly NumberedFinding[];
     }
   | { readonly kind: "keep" };

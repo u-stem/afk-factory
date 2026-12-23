@@ -504,7 +504,7 @@ export function reviewTargetOf(
  */
 export async function reviewPullRequest(
   context: RunContext,
-  prompt: () => string,
+  prompt: () => string | Promise<string>,
 ): Promise<void> {
   const target = reviewTargetOf(context);
   const { phase } = context.run;
@@ -531,7 +531,7 @@ export async function reviewPullRequest(
     sentFirstPrompt =
       phase === "preparing" || context.usage.sessionId() === null;
     const read = await context.session.read(
-      sentFirstPrompt ? prompt() : REVIEW_CONTINUE_PROMPT,
+      sentFirstPrompt ? await prompt() : REVIEW_CONTINUE_PROMPT,
       "review",
     );
     workTexts = [read.resultText];

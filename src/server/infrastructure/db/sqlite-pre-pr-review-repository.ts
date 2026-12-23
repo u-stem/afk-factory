@@ -16,6 +16,7 @@ import {
 } from "@/server/domain/pre-pr-review-fix";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  prePrLaterResolutions,
   prePrReviewFixes,
   prePrReviews,
   runs,
@@ -296,6 +297,49 @@ export function createSqlitePrePrReviewRepository(
         )
         .all()
         .map(toFix);
+    },
+
+    saveLaterResolutions(runId, headSha, resolutions, at) {
+      if (resolutions.length === 0) return;
+      db.insert(prePrLaterResolutions)
+        .values(
+          resolutions.map(({ finding, commit }) => ({
+            runId,
+            headSha,
+            finding,
+            commitSha: commit,
+            createdAt: at,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [
+            prePrLaterResolutions.runId,
+            prePrLaterResolutions.headSha,
+            prePrLaterResolutions.finding,
+          ],
+          set: {
+            commitSha: sql`excluded.commit_sha`,
+            createdAt: sql`excluded.created_at`,
+          },
+        })
+        .run();
+    },
+
+    listLaterResolutions(runId, headSha) {
+      return db
+        .select({
+          finding: prePrLaterResolutions.finding,
+          commit: prePrLaterResolutions.commitSha,
+        })
+        .from(prePrLaterResolutions)
+        .where(
+          and(
+            eq(prePrLaterResolutions.runId, runId),
+            eq(prePrLaterResolutions.headSha, headSha),
+          ),
+        )
+        .orderBy(asc(prePrLaterResolutions.finding))
+        .all();
     },
 
     listFixesByWorkItem(workItemId) {

@@ -24,7 +24,10 @@ import type {
   PrePrReviewFailureReason,
   PrePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
-import type { FinishedPrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
+import type {
+  FinishedPrePrReviewFix,
+  LaterResolution,
+} from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 
@@ -1029,7 +1032,9 @@ describe("confirmLaterResolutions", () => {
         },
       },
     ],
+    resolved: [],
     since: SINCE,
+    reviewedHead: HEAD,
   };
   const logged: string[] = [];
 
@@ -1179,6 +1184,8 @@ describe("openPrePrFindings", () => {
     createdAt: NOW,
   };
 
+  const LATER = "1".repeat(40);
+
   const UNFIXED: FinishedPrePrReviewFix = {
     runId: "run-1",
     headSha: HEAD,
@@ -1198,22 +1205,56 @@ describe("openPrePrFindings", () => {
         runKind: { kind: "revision", originRunId: "run-1" },
         deps: { prePrReviews: createFakePrePrReviews([REVIEW], [fix]) },
       }),
+      LATER,
     );
   }
 
-  test("returns nothing for a run that is not a revision", () => {
+  // 直していない2件のうち、`saved` を、前の修正の実行が解けたと確かめた PR を読む。
+  async function openWithSaved(
+    saved: readonly LaterResolution[],
+    commits: readonly string[] | Error,
+  ) {
+    const reads: [string, string][] = [];
+    const logged: string[] = [];
+    const prePrReviews = createFakePrePrReviews([REVIEW], [UNFIXED]);
+    prePrReviews.saveLaterResolutions("run-1", HEAD, saved, NOW);
+    const open = await openPrePrFindings(
+      fakeContext(NOW, {
+        runKind: { kind: "revision", originRunId: "run-1" },
+        deps: {
+          prePrReviews,
+          git: {
+            ...fakeContext(NOW).deps.git,
+            commitsBetween: async (_fullName, since, head) => {
+              reads.push([since, head]);
+              if (commits instanceof Error) throw commits;
+              return commits.map((sha) => ({ sha, message: "m" }));
+            },
+          },
+          logError: (message) => {
+            logged.push(message);
+          },
+        },
+      }),
+      LATER,
+    );
+    return { open, reads, logged, prePrReviews };
+  }
+
+  test("returns nothing for a run that is not a revision", async () => {
     expect(
-      openPrePrFindings(
+      await openPrePrFindings(
         fakeContext(NOW, {
           deps: { prePrReviews: createFakePrePrReviews([REVIEW], [UNFIXED]) },
         }),
+        LATER,
       ),
     ).toBeUndefined();
   });
 
-  test("returns the findings left unfixed and the head the fix kept", () => {
+  test("returns the findings left unfixed and the head the fix kept", async () => {
     expect(
-      openOf({
+      await openOf({
         runId: "run-1",
         headSha: HEAD,
         createdAt: NOW,
@@ -1230,30 +1271,32 @@ describe("openPrePrFindings", () => {
       }),
     ).toEqual({
       findings: [{ number: 2, finding: FINDING }],
+      resolved: [],
       since: "e".repeat(40),
+      reviewedHead: HEAD,
     });
   });
 
-  test("uses the reviewed head when the fix kept nothing", () => {
-    expect(
-      openOf({
-        runId: "run-1",
-        headSha: HEAD,
-        createdAt: NOW,
-        state: "finished",
-        outcome: "not_fixed",
-        reason: "budget_short",
-        fixedHeadSha: null,
-        findings: [{ status: "unfixed" }, { status: "unfixed" }],
-        costUsd: 0,
-        activeMs: 0,
-      })?.since,
-    ).toBe(HEAD);
+  test("uses the reviewed head when the fix kept nothing", async () => {
+    const open = await openOf({
+      runId: "run-1",
+      headSha: HEAD,
+      createdAt: NOW,
+      state: "finished",
+      outcome: "not_fixed",
+      reason: "budget_short",
+      fixedHeadSha: null,
+      findings: [{ status: "unfixed" }, { status: "unfixed" }],
+      costUsd: 0,
+      activeMs: 0,
+    });
+
+    expect(open?.since).toBe(HEAD);
   });
 
-  test("returns nothing when every finding was fixed", () => {
+  test("returns nothing when every finding was fixed", async () => {
     expect(
-      openOf({
+      await openOf({
         runId: "run-1",
         headSha: HEAD,
         createdAt: NOW,
@@ -1269,5 +1312,62 @@ describe("openPrePrFindings", () => {
         activeMs: 1000,
       }),
     ).toBeUndefined();
+  });
+
+  test("splits off the findings that an earlier run confirmed as resolved", async () => {
+    const { open, reads } = await openWithSaved(
+      [{ finding: 1, commit: LATER }],
+      [LATER],
+    );
+
+    expect(open).toEqual({
+      findings: [{ number: 2, finding: FINDING }],
+      resolved: [{ finding: 1, commit: LATER }],
+      since: HEAD,
+      reviewedHead: HEAD,
+    });
+    expect(reads).toEqual([[HEAD, LATER]]);
+  });
+
+  test("returns no open finding when every one was resolved later", async () => {
+    const { open } = await openWithSaved(
+      [
+        { finding: 1, commit: LATER },
+        { finding: 2, commit: LATER },
+      ],
+      [LATER],
+    );
+
+    expect(open?.findings).toEqual([]);
+  });
+
+  test("opens a finding again when its commit is no longer in the pull request", async () => {
+    const { open } = await openWithSaved(
+      [{ finding: 1, commit: LATER }],
+      ["2".repeat(40)],
+    );
+
+    expect([
+      open?.findings.map(({ number }) => number),
+      open?.resolved,
+    ]).toEqual([[1, 2], []]);
+  });
+
+  test("does not read the commits when nothing was confirmed before", async () => {
+    const { open, reads } = await openWithSaved([], new Error("must not read"));
+
+    expect([open?.findings.length, reads]).toEqual([2, []]);
+  });
+
+  test("carries nothing over, logs and keeps the rows when the commits cannot be read", async () => {
+    const saved = [{ finding: 1, commit: LATER }];
+    const { open, logged, prePrReviews } = await openWithSaved(
+      saved,
+      new Error("git failed"),
+    );
+
+    expect([open?.findings.length, open?.resolved]).toEqual([2, []]);
+    expect(logged).toHaveLength(1);
+    expect(prePrReviews.listLaterResolutions("run-1", HEAD)).toEqual(saved);
   });
 });

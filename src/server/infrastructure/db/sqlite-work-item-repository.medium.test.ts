@@ -1390,6 +1390,34 @@ describe("number", () => {
     ]);
   });
 
+  test("purges the later resolutions of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqlitePrePrReviewRepository(db).saveLaterResolutions(
+        `run-of-${id}`,
+        "a".repeat(40),
+        [{ finding: 1, commit: "b".repeat(40) }],
+        CREATED_AT,
+      );
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM pre_pr_later_resolutions`)).toEqual(
+      [["run-of-alive"]],
+    );
+  });
+
   test("purges the mutation tests of the purged runs and keeps the others", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {

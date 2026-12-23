@@ -1,6 +1,7 @@
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type {
   FinishedPrePrReviewFix,
+  LaterResolution,
   PrePrReviewFix,
 } from "@/server/domain/pre-pr-review-fix";
 
@@ -64,6 +65,33 @@ export interface PrePrReviewRepository {
    * @returns 始めた順の記録。なければ空。
    */
   listFixesByRun(runId: string): readonly PrePrReviewFix[];
+  /**
+   * PR を作った後の修正で解けたと確かめた指摘を残す。同じ番号の行は、置き換える。空の並びなら、何も書かない。
+   *
+   * @param runId PR を作った実行の ID。確かめた修正の実行ではない。
+   * @param headSha レビューしたコミット。直しの記録の `headSha` である。
+   * @param resolutions 確かめた指摘。番号は重ならない。`commit` は完全な SHA である。
+   * @param at 確かめた時刻。
+   */
+  saveLaterResolutions(
+    runId: string,
+    headSha: string,
+    resolutions: readonly LaterResolution[],
+    at: Date,
+  ): void;
+  /**
+   * PR を作った後の修正で解けたと確かめた指摘を返す。
+   *
+   * 解いたコミットが、今の PR にまだあるかは、確かめない。
+   *
+   * @param runId PR を作った実行の ID。
+   * @param headSha レビューしたコミット。
+   * @returns 番号の順の指摘。なければ空。
+   */
+  listLaterResolutions(
+    runId: string,
+    headSha: string,
+  ): readonly LaterResolution[];
   /**
    * 作業項目の実行ごとの直しの記録を返す。
    *

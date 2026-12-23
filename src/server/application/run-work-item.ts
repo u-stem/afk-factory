@@ -959,7 +959,7 @@ async function askForWork(context: RunContext): Promise<void> {
       ? await findingDeclinesOf(context)
       : undefined;
   await context.session.work(
-    asksTask ? taskPrompt(context, declines) : CONTINUE_PROMPT,
+    asksTask ? await taskPrompt(context, declines) : CONTINUE_PROMPT,
     "build",
   );
 }
@@ -1058,10 +1058,10 @@ function plannedDocument(
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
 // 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
-function taskPrompt(
+async function taskPrompt(
   context: RunContext,
   declines?: readonly (FindingDeclineReason | undefined)[],
-): string {
+): Promise<string> {
   switch (context.runKind.kind) {
     case "revision":
       return revisionTask(context, context.runKind.originRunId, declines);

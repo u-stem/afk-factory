@@ -22,6 +22,7 @@ import {
   improvementProposals,
   inputRequests,
   prClaimChecks,
+  prePrLaterResolutions,
   prePrReviewFixes,
   prePrReviews,
   products,
@@ -243,6 +244,22 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "head_sha"]]);
+  });
+
+  test("refers to the runs from the later resolutions of the pre-PR review findings", () => {
+    const { foreignKeys } = getTableConfig(prePrLaterResolutions);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("keys the later resolutions by the run, the reviewed commit and the finding, the run first", () => {
+    const { primaryKeys } = getTableConfig(prePrLaterResolutions);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["run_id", "head_sha", "finding"]]);
   });
 
   test("refers to the runs from the mutation tests", () => {

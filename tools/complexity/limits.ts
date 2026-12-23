@@ -58,7 +58,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/application/run-work-item-prompts.ts": [23, 20],
   "src/server/application/run-work-item-publish.ts": [29, 16],
   "src/server/application/run-work-item-review-prompts.ts": [19],
-  "src/server/application/run-work-item-revise.ts": [25],
+  "src/server/application/run-work-item-revise.ts": [24],
   "src/server/application/run-work-item-verify.ts": [17],
   "src/server/application/run-work-item.ts": [16],
   "src/server/application/start-next-work-item.ts": [20, 19],
