@@ -95,17 +95,112 @@ describe("nextStepText", () => {
       },
     );
 
-    test("does not say that the findings are not added to a request of only the resolution that the factory queued, because they replace it", () => {
-      expect(
-        nextStepText(
+    describe("a queued request of only the resolution that the factory queued", () => {
+      test.each([
+        ["waits to start", { status: "todo", findingCount: null }, true],
+        ["waits to start", { status: "todo", findingCount: null }, false],
+        ["runs", { status: "running", findingCount: null }, true],
+        ["runs", { status: "running", findingCount: null }, false],
+        [
+          "has findings that may be undecided",
+          { status: "reported", findingCount: 2 },
+          false,
+        ],
+        [
+          "has an unknown count of findings that may be undecided",
+          { status: "reported", findingCount: null },
+          false,
+        ],
+        [
+          "waits for the findings to be handed off",
+          {
+            status: "reported",
+            findingCount: 2,
+            findingFixWait: "handoff_pending",
+          },
+          false,
+        ],
+        [
+          "waits for the review after an earlier fix",
+          {
+            status: "reported",
+            findingCount: 2,
+            findingFixWait: "rereview_pending",
+          },
+          true,
+        ],
+      ] as const)(
+        "says nothing while the review %s (%o, will start: %p)",
+        (_, review, willStart) => {
+          expect(
+            nextStepText(
+              item({
+                changeRequest: queued([AUTO_CONFLICT], willStart),
+                review: { number: 30, ...review },
+              }),
+              [run()],
+            ),
+          ).toBeNull();
+        },
+      );
+
+      test.each([
+        ["has findings that are not handed off", "reported", 2, true],
+        ["has no findings", "reported", 0, false],
+        ["is done", "done", 2, false],
+      ] as const)(
+        "says that no review runs after it when the review %s",
+        (_, status, findingCount, willStart) => {
+          expect(
+            nextStepText(
+              item({
+                changeRequest: queued([AUTO_CONFLICT], willStart),
+                review: { number: 30, status, findingCount },
+              }),
+              [run()],
+            ),
+          ).toBe(
+            `${willStart ? "修正を始めます。" : ""}${NO_REREVIEW_AFTER_FIX_TEXT}`,
+          );
+        },
+      );
+
+      test("says that no review runs after it once the resolution runs", () => {
+        expect(
+          nextStepText(
+            item({
+              status: "running",
+              review: { number: 30, status: "reported", findingCount: 2 },
+            }),
+            [
+              run({
+                result: "running",
+                changeRequest: { entries: [AUTO_CONFLICT] },
+              }),
+            ],
+          ),
+        ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
+      });
+    });
+
+    test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+      "agrees with the server on whether a request of only %s may be replaced by the findings",
+      (kind) => {
+        const entry = kind === FINDING.kind ? FINDING : { kind, finding: null };
+        const text = nextStepText(
           item({
-            changeRequest: queued([AUTO_CONFLICT], false),
-            review: { number: 30, status: "reported", findingCount: 2 },
+            changeRequest: queued([entry]),
+            review: { number: 30, status: "running", findingCount: null },
           }),
           [run()],
-        ),
-      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
-    });
+        );
+
+        // 指摘だけの依頼は、差し替えによらず、再レビューの文を出さない。
+        expect(text === null).toBe(
+          isAutoConflictOnly([{ kind }]) || isFindingOnly([{ kind }]),
+        );
+      },
+    );
 
     test("says that the findings are not added when a GitHub comment is queued with the resolution of the factory", () => {
       expect(
