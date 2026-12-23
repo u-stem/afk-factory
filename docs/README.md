@@ -18,12 +18,28 @@
 - 概要と文書の入口: [README.md](../README.md)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/) と [docs/reference/](./reference/)
   - `docs/guide/` に置くのは、アプリの「ドキュメント」に出す、短いページだけである
-  - `docs/reference/` には、細かい条件と例外と、短いページがまだない使い方を置く
-  - アプリの「ドキュメント」に出す、短いページは次の4つである
+  - `docs/reference/` には、細かい条件と例外と、短いページがない使い方を置く
+  - 短いページは、`docs/reference/` の要点である
+    - 両方にある事実の元は、`docs/reference/` である
+      - 変えるときは、短いページも同じ PR で直す
+    - 例外: CLI と MCP を入れる手順は、短いページだけに書く
+  - アプリの「ドキュメント」に出す、短いページは次のとおりである
     - 何をするツールか、頼めること、利用者が決めること: [docs/guide/overview.md](./guide/overview.md)
+    - 入れてから画面を開くまでの手順: [docs/guide/setup.md](./guide/setup.md)
+    - リポジトリの登録と、設定のファイルの用意: [docs/guide/repositories.md](./guide/repositories.md)
+    - 1件足して、PR をマージするまでの案内: [docs/guide/first-work-item.md](./guide/first-work-item.md)
     - 状態の意味と、利用者がすること: [docs/guide/work-items.md](./guide/work-items.md)
+    - 自動進行、上限、モデル、離席の使い方: [docs/guide/auto-run.md](./guide/auto-run.md)
+    - 確認待ちの PR ですることと、PR のレビューの頼み方: [docs/guide/pull-requests.md](./guide/pull-requests.md)
+    - Issue から足す手順: [docs/guide/issues.md](./guide/issues.md)
+    - 通知の入れ方と、出るとき: [docs/guide/notifications.md](./guide/notifications.md)
     - CLI と補完を入れる手順と、よく使うコマンド: [docs/guide/cli.md](./guide/cli.md)
     - MCP の登録と消し方の手順と、つながったかの確かめ方: [docs/guide/mcp.md](./guide/mcp.md)
+    - 部品の関係と、1件の作業がたどる段階: [docs/guide/architecture.md](./guide/architecture.md)
+    - エージェントが届く範囲と、守れないこと: [docs/guide/safety.md](./guide/safety.md)
+    - データの置き場所と、バックアップと戻し方の手順: [docs/guide/data.md](./guide/data.md)
+    - 更新の手順と、失敗したとき: [docs/guide/upgrading.md](./guide/upgrading.md)
+    - 起きていることから引く、直し方: [docs/guide/troubleshooting.md](./guide/troubleshooting.md)
     - 決め方と書き方は、[docs/ui/docs.md](./ui/docs.md) にある
     - 状態の移り変わりの決まりは、[docs/factory/pipeline.md](./factory/pipeline.md) にある
   - 必要なもの、インストール、ログイン: [docs/reference/setup.md](./reference/setup.md)
