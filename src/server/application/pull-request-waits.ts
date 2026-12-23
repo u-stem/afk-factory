@@ -260,15 +260,23 @@ export function createPullRequestWaits(deps: {
 
   // 着手待ち、一時停止、入力待ちのレビューを、止めているもの。
   // 再開と続きは、進めていた作業なので、着手の確かめと同じく、使用率では止まらない。
-  // ファクトリー全体の理由は、項目の理由の後に置く。開始日時を待つ PR を、短い止めの間だけ人の出番から外さないため。
+  // ファクトリー全体の理由は、CI か重なりの待ちより先に言う。待ちが解けても、始まらないため。
+  // ほかの項目の理由よりは、後に言う。開始日時を待つ PR を、短い止めの間だけ人の出番から外さないため。
+  // 並べ替えるのは、先に出る理由が CI か重なりの待ちのときだけである。隠れた確かめの印(拡張リポジトリを取り込めないなど)を、前に出さないため。
   const reviewCausesOf = ({
     id,
     status,
   }: WorkItem): readonly PullRequestWaitCause[] => {
     const blockers = blockersOf(id);
-    if (status === "todo") return [...blockers, ...factoryCausesOf(false)];
+    const [first] = blockers;
+    const stops = factoryCausesOf(status !== "todo");
+    const causes =
+      first !== undefined && isStartWait(first)
+        ? [...stops, ...blockers]
+        : [...blockers, ...stops];
+    if (status === "todo") return causes;
     const own = status === "paused" ? pauseCauseOf(id) : answerCauseOf(id);
-    return present([own, ...blockers, ...factoryCausesOf(true)]);
+    return present([own, ...causes]);
   };
 
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。

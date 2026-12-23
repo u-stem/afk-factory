@@ -716,6 +716,56 @@ describe("waitOf", () => {
     },
   );
 
+  test.each<[string, Options, string]>([
+    [
+      "the update before the CI",
+      { review: "todo", reviewWait: "ci_running", updatePending: true },
+      "update_pending",
+    ],
+    [
+      "the hold before another run on the repository",
+      {
+        review: "paused",
+        paused: { pauseReason: "factory_stopped" },
+        reviewWait: "repository_busy",
+        held: true,
+      },
+      "held",
+    ],
+    [
+      "the hold before the CI, also while the extension repository cannot be read",
+      {
+        review: "todo",
+        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewWait: "ci_running",
+        held: true,
+      },
+      "held",
+    ],
+    [
+      "the start time before the hold and the CI",
+      {
+        review: "todo",
+        reviewItem: { startAfter: LATER },
+        reviewWait: "ci_running",
+        held: true,
+      },
+      "scheduled",
+    ],
+    [
+      "what a person solves before the hold and the CI",
+      {
+        review: "todo",
+        reviewMark: ACCESS,
+        reviewWait: "ci_running",
+        held: true,
+      },
+      "no_push",
+    ],
+  ])("tells for a review %s", (_case, options, cause) => {
+    expect<unknown>(waitOf(options)?.cause).toBe(cause);
+  });
+
   test("tells no cause for a queued fix whose request is gone", () => {
     expect(
       waitOf({ review: "reported", findingFixWait: "fix_queued", held: true }),
@@ -873,6 +923,10 @@ describe("factoryWaitOf", () => {
     ["a queued request", { request: "screen" }],
     ["a queued resolution", { request: "auto_conflict", conflicting: true }],
     ["a queued review", { review: "todo" }],
+    [
+      "a review that waits for the CI",
+      { review: "todo", reviewWait: "ci_running" },
+    ],
     [
       "a review that waits for its start time",
       { review: "todo", reviewItem: { startAfter: LATER } },
