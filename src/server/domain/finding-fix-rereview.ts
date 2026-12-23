@@ -1,8 +1,8 @@
 import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import {
-  type ConflictResolution,
-  isLinkedByConflictResolutions,
-} from "@/server/domain/conflict-resolution-chain";
+  type ConsentedPush,
+  isLinkedByPushes,
+} from "@/server/domain/consented-push-chain";
 import {
   findingStateReason,
   findingSwitchReason,
@@ -164,7 +164,7 @@ export function judgeFixRereviewFromRecords(
  * GitHub で読み直した PR から、再レビューを始めてよいかを決める。
  *
  * 設定とラベル(`findingSwitchReason`)と、先頭と承認と自動マージ(`findingStateReason`)は、修正の実行を始める確かめと、同じ関数を使う。
- * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。そこからファクトリーの衝突の解消だけで進んだ先頭は、動いていないものとして扱う(`isLinkedByConflictResolutions`)。
+ * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。そこからファクトリーの衝突の解消だけで進んだ先頭は、動いていないものとして扱う(`isLinkedByPushes`)。
  * ラベルを付けた人を確かめられないときと、承認と自動マージを読めないときは、決めずに待つ。待つのは、`window_expired` までである。
  * 待つ理由は、`wait_label_unverified` と `wait_state_unreadable` で返す。画面が、待っている理由を出すため。
  * 「PR のレビュー」が切れているときも、待つ(`wait`)。理由は持たず、何も記録しない。
@@ -192,7 +192,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   readonly label:
     "trusted" | "label_missing" | "label_not_yours" | "label_unverified";
   readonly pushedSha: string;
-  readonly resolutions: readonly ConflictResolution[];
+  readonly resolutions: readonly ConsentedPush[];
 }): FixRereviewRefusal | FixRereviewWait | null {
   if (input.pullRequest === null) return "pull_request_unreadable";
   if (input.pullRequest.state !== "open") return "pull_request_closed";
@@ -211,7 +211,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   const { headSha, approved, autoMerge } = input.pullRequest;
   const linked =
     headSha !== null &&
-    isLinkedByConflictResolutions(input.pushedSha, headSha, input.resolutions);
+    isLinkedByPushes(input.pushedSha, headSha, input.resolutions);
   const state = findingStateReason({
     reviewedHeadSha: linked ? headSha : input.pushedSha,
     head: headSha ?? undefined,
@@ -385,7 +385,7 @@ export type RevisionPush = {
 /**
  * ラベルで始まるレビュー(`label`、`relabel`)で、同意を延ばしてよい修正の実行の push だけを選ぶ。
  *
- * 選んだ記録は、同意した先頭から今の先頭までをたどるのに使う(`isLinkedByConflictResolutions`)。
+ * 選んだ記録は、同意した先頭から今の先頭までをたどるのに使う(`isLinkedByPushes`)。
  * 次のすべてを満たす push だけを選ぶ。
  * - 運んだ中身が1件以上あり、種別がすべて分かる
  * - 運んだレビューの指摘が、どれも、修正の後の再レビューで同意を延ばせるものである(`fixConsentedHead` と同じ条件)。出どころの記録がない指摘があれば、選ばない
@@ -396,7 +396,7 @@ export type RevisionPush = {
  */
 export function consentedRevisionPushes(
   pushes: readonly RevisionPush[],
-): readonly ConflictResolution[] {
+): readonly ConsentedPush[] {
   return pushes
     .filter(
       ({ headSha, entries }) =>

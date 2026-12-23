@@ -8,7 +8,7 @@ import {
   createRequestRereview,
   type RequestRereview,
 } from "@/server/application/request-rereview";
-import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -102,7 +102,7 @@ type World = {
   answer: GithubAnswer<PullRequestSnapshot | null>;
   status: PullRequestStatus | undefined;
   /** PR の、衝突の解消だけの実行の記録。 */
-  resolutions: readonly ConflictResolution[];
+  resolutions: readonly ConsentedPush[];
   /** 衝突の解消の記録を読むときの例外。なければ undefined。 */
   resolutionsFailure: Error | undefined;
   /** 書き込みの答え。 */

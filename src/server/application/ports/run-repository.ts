@@ -1,7 +1,7 @@
 import type { AutoReviewReason } from "@/server/domain/auto-review";
 import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
-import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import type { RevisionPush } from "@/server/domain/finding-fix-rereview";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
@@ -371,7 +371,7 @@ export interface RunRepository {
   /**
    * リポジトリの表記と番号が同じ PR の、衝突の解消だけを頼まれて push した修正の実行の記録を返す。並びは決めない。
    *
-   * 修正の後の再レビューで、同意を解消のマージまで延ばしてよいかを決める材料である(`isLinkedByConflictResolutions`)。
+   * 修正の後の再レビューで、同意を解消のマージまで延ばしてよいかを決める材料である(`isLinkedByPushes`)。
    * 解消を頼んだのが、人かファクトリーかは、区別しない。ほかの中身も運んだ実行と、依頼を引けない実行は、返さない。
    * リポジトリの表記は、大文字と小文字を区別しない。
    *
@@ -381,7 +381,7 @@ export interface RunRepository {
   listConflictResolutions(
     repository: string,
     prNumber: number,
-  ): readonly ConflictResolution[];
+  ): readonly ConsentedPush[];
 
   /**
    * リポジトリの表記と番号が同じ PR の、push した修正の実行の記録を、運んだ中身と一緒に返す。並びは決めない。

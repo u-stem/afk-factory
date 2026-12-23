@@ -137,7 +137,7 @@ describe("judgeReviewMode", () => {
       { headSha: OWN.headShaAtLabel, pushedSha: FIRST },
       { headSha: FIRST, pushedSha: SECOND },
     ];
-    const RESOLVED = { ...OWN, headSha: SECOND, resolutions: RESOLUTIONS };
+    const RESOLVED = { ...OWN, headSha: SECOND, pushes: RESOLUTIONS };
 
     test("lets the code run after one resolution from the consented head", () => {
       expect(judgeReviewMode({ ...RESOLVED, headSha: FIRST })).toBe(
@@ -169,7 +169,7 @@ describe("judgeReviewMode", () => {
       expect(
         judgeReviewMode({
           ...RESOLVED,
-          resolutions: [{ headSha: FIRST, pushedSha: SECOND }],
+          pushes: [{ headSha: FIRST, pushedSha: SECOND }],
         }),
       ).toBe("read_only");
     });

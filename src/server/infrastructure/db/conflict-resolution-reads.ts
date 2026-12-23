@@ -5,7 +5,7 @@ import {
   type ChangeRequestEntryKind,
   isChangeRequestEntryKind,
 } from "@/server/domain/change-request";
-import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -28,7 +28,7 @@ export function readConflictResolutions(
   source: Pick<AppDatabase, "select">,
   repository: string,
   prNumber: number,
-): readonly ConflictResolution[] {
+): readonly ConsentedPush[] {
   const rows = source
     .select({
       runId: runs.id,
@@ -57,7 +57,7 @@ export function readConflictResolutions(
   const found = new Map<
     string,
     {
-      readonly resolution: ConflictResolution;
+      readonly resolution: ConsentedPush;
       readonly entries: { readonly kind: ChangeRequestEntryKind }[];
       known: boolean;
     }

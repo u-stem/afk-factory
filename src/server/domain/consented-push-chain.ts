@@ -4,7 +4,7 @@
  * 修正の後の再レビューでは、衝突の解消だけを頼まれた実行の記録である(`RunRepository.listConflictResolutions`)。
  * ラベルで始まるレビューでは、ほかの修正の実行の記録も含む(`consentedRevisionPushes`)。
  */
-export type ConflictResolution = {
+export type ConsentedPush = {
   /** 実行を始めたときの、PR の先頭のコミット。 */
   readonly headSha: string;
   /** 実行が push したコミット。衝突の解消だけの実行では、マージのコミットである。 */
@@ -20,12 +20,12 @@ export type ConflictResolution = {
  *
  * @param from 起点のコミット。
  * @param to 今の先頭のコミット。
- * @param resolutions 同じ PR の、同意を延ばしてよい push の記録。どの実行を数えるかは、呼ぶ側が決める。並びは問わない。
+ * @param pushes 同じ PR の、同意を延ばしてよい push の記録。どの実行を数えるかは、呼ぶ側が決める。並びは問わない。
  */
-export function isLinkedByConflictResolutions(
+export function isLinkedByPushes(
   from: string,
   to: string,
-  resolutions: readonly ConflictResolution[],
+  pushes: readonly ConsentedPush[],
 ): boolean {
   const visited = new Set<string>();
   let current = from;
@@ -33,7 +33,7 @@ export function isLinkedByConflictResolutions(
     if (visited.has(current)) return false;
     visited.add(current);
     const next = new Set(
-      resolutions
+      pushes
         .filter(({ headSha }) => headSha === current)
         .map(({ pushedSha }) => pushedSha),
     );

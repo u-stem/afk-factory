@@ -34,7 +34,7 @@ import {
 } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
-import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import {
   consentedRevisionPushes,
   fixConsentedHead,
@@ -275,7 +275,7 @@ function consentedPushes(
   { deps, run }: RunFlow,
   location: PullRequestTarget,
   trigger: ReviewTrigger,
-): readonly ConflictResolution[] {
+): readonly ConsentedPush[] {
   if (trigger === "reply") return [];
   try {
     const { repository, number } = location;
@@ -363,7 +363,7 @@ async function pinPullRequest(
           headSha: fetched.sha,
           headShaAtLabel: location.headShaAtLabel,
           fixConsentedHeadSha,
-          resolutions: consentedPushes(flow, location, trigger),
+          pushes: consentedPushes(flow, location, trigger),
         }),
       };
     }

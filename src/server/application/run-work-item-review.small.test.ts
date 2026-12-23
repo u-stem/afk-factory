@@ -55,7 +55,7 @@ import {
 } from "@/server/application/run-work-item-review-prompts";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { HeadChecks } from "@/server/domain/commit-checks";
-import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { ConsentedPush } from "@/server/domain/consented-push-chain";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -460,7 +460,7 @@ type Options = {
   /** 先頭のコミットのチェックの読み出し。省くと、終わって通っている(`CI_DONE`)。 */
   headChecks?: GithubAnswer<HeadChecks | null>;
   /** PR の、衝突の解消だけの実行の記録。省くと、ない。 */
-  resolutions?: readonly ConflictResolution[];
+  resolutions?: readonly ConsentedPush[];
   /** PR の、push した修正の実行の記録。省くと、ない。`fails` なら、読むと例外を投げる。 */
   revisionPushes?: readonly RevisionPush[] | "fails";
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
