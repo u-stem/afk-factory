@@ -4,6 +4,7 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GithubJobLog } from "@/server/application/ports/github-review-pull-requests";
 import { COMMENT_BODY_QUERY } from "@/server/infrastructure/gh/gh-issues";
+import { HEAD_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-review-pull-requests";
 
 import type { ReadAdapters } from "./adapters";
 import type { ReadRunner } from "./run-reads";
@@ -216,6 +217,20 @@ export async function runPlan(
       "reviewPullRequests.readHeadChecks",
       () => gh.reviewPullRequests.readHeadChecks(prId),
       answered,
+    );
+    // アダプターは、ジョブの欄を権限で断られたときだけ送るので、形を見るために直に流す。
+    await read(
+      "HEAD_CHECKS_WITHOUT_JOBS_QUERY (no schema: sent directly)",
+      () =>
+        gh.direct([
+          "api",
+          "graphql",
+          "-f",
+          `query=${HEAD_CHECKS_WITHOUT_JOBS_QUERY}`,
+          "-f",
+          `id=${prId}`,
+        ]),
+      exitedWell,
     );
   }
   await read(

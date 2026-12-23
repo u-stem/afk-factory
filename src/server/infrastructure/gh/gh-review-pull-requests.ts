@@ -19,6 +19,7 @@ import type {
 } from "@/server/domain/pull-request-intake";
 import { isFullName } from "@/server/domain/repository-name";
 import {
+  CHECK_CONTEXTS_FIELDS,
   CHECK_CONTEXTS_WITH_JOBS_FIELDS,
   checksReadOf,
   contextsSchema,
@@ -31,6 +32,7 @@ import {
   labeledEventSchema,
 } from "@/server/infrastructure/gh/gh-issues";
 import {
+  isGraphqlRefusal,
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
@@ -75,6 +77,10 @@ export const STATE_QUERY =
  */
 export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
+function headChecksQuery(contextsFields: string): string {
+  return `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${contextsFields} } } } } } } }`;
+}
+
 /**
  * PR の先頭のコミットのチェックを読む問い合わせ。
  *
@@ -86,7 +92,20 @@ export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $i
  *
  * @public
  */
-export const HEAD_CHECKS_QUERY = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_WITH_JOBS_FIELDS} } } } } } } }`;
+export const HEAD_CHECKS_QUERY = headChecksQuery(
+  CHECK_CONTEXTS_WITH_JOBS_FIELDS,
+);
+
+/**
+ * `HEAD_CHECKS_QUERY` から、ジョブを引くための欄を除いた問い合わせ。
+ *
+ * `HEAD_CHECKS_QUERY` が権限で断られたときに、読み直しに使う。足した欄だけを断られて、チェックの名前と結果まで失わないため。
+ *
+ * @public
+ */
+export const HEAD_CHECKS_WITHOUT_JOBS_QUERY = headChecksQuery(
+  CHECK_CONTEXTS_FIELDS,
+);
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -504,18 +523,29 @@ export function createGhReviewPullRequests(options: {
 
     async readHeadChecks(id) {
       if (!NODE_ID.test(id)) return { ok: false, failure: "gh_unexpected" };
-      const { result, envToken } = await run([
-        "api",
-        "graphql",
-        "-f",
-        `query=${HEAD_CHECKS_QUERY}`,
-        "-f",
-        `id=${id}`,
-      ]);
       // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
       // 組織に断られた(`FORBIDDEN`)ときは、null にせず失敗にする。1件だけを読むので、ほかの PR は巻き込まない。
       // チェックの欄だけを断られると、その欄が null で返る。答えとして読むと、チェックが1つもないことと読み違えるため。
-      const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+      const ask = async (query: string) => {
+        const { result, envToken } = await run([
+          "api",
+          "graphql",
+          "-f",
+          `query=${query}`,
+          "-f",
+          `id=${id}`,
+        ]);
+        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        return {
+          answer,
+          refused: !answer.ok && isGraphqlRefusal(result, answer.failure),
+        };
+      };
+      const first = await ask(HEAD_CHECKS_QUERY);
+      // 断られたのが、ジョブを引くための欄だけなら、欄を除けば読める。1回だけ読み直す。
+      const { answer } = first.refused
+        ? await ask(HEAD_CHECKS_WITHOUT_JOBS_QUERY)
+        : first;
       if (!answer.ok) return answer;
       const parsed = headChecksAnswerSchema.safeParse(answer.body);
       if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
@@ -528,7 +558,7 @@ export function createGhReviewPullRequests(options: {
         value: {
           state: node.data.state,
           headSha: commit.oid,
-          ...checksReadOf(commit.statusCheckRollup),
+          ...checksReadOf(commit.statusCheckRollup, first.refused),
         } satisfies HeadChecks,
       };
     },

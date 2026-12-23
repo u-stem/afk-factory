@@ -61,9 +61,10 @@ export const contextsSchema = z.object({
   nodes: z.array(z.unknown()),
 });
 
-// 読めたチェックと、それが属するまとまりが、取り消されて終わったか。
+// 読めたチェックと、チェックの実行(`CheckRun`)かと、それが属するまとまりが、取り消されて終わったか。
 type ReadCheck = {
   readonly check: CommitCheck;
+  readonly isRun: boolean;
   readonly suiteCancelled: boolean;
 };
 
@@ -124,6 +125,7 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
           outcome: outcomeOfRun(node.status, node.conclusion),
           ...(job === undefined ? {} : { job }),
         },
+        isRun: true,
         suiteCancelled: node.checkSuite?.conclusion === "CANCELLED",
       };
     }),
@@ -135,6 +137,7 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
     })
     .transform((node): ReadCheck => ({
       check: { name: node.context, outcome: knownOutcome(node.state) },
+      isRun: false,
       suiteCancelled: false,
     })),
 ]);
@@ -173,6 +176,7 @@ export function checksWithCancelledRuns(
  * 集まりの状態は、待ち(`PENDING`)かだけを読み、ほかの判定はチェックを1つずつ見る `ciProgress` に任せる。
  *
  * @param rollup チェックの集まり。チェックが1つもないコミットは、GitHub が null で返す。
+ * @param jobsRefused ジョブを引くための欄を GitHub に断られ、欄なしで読んだか。真なら、チェックの実行に印(`jobRefused`)を付ける。コミットステータスは、ジョブでないと分かるので、付けない。
  * @returns 読めたチェックと、件数の上限か形のために読まなかった数と、集まりが待ちであること。
  */
 export function checksReadOf(
@@ -180,9 +184,13 @@ export function checksReadOf(
     readonly state: string;
     readonly contexts: z.infer<typeof contextsSchema>;
   } | null,
+  jobsRefused = false,
 ): Pick<HeadChecks, "checks" | "omitted" | "rollupPending"> {
   if (rollup === null) return { checks: [], omitted: 0, rollupPending: false };
-  const checks = readChecks(rollup.contexts).map(({ check }) => check);
+  const checks = readChecks(rollup.contexts).map(
+    ({ check, isRun }): CommitCheck =>
+      jobsRefused && isRun ? { ...check, jobRefused: true } : check,
+  );
   return {
     checks,
     omitted: Math.max(0, rollup.contexts.totalCount - checks.length),

@@ -90,6 +90,7 @@ import {
 } from "@/server/infrastructure/gh/gh-repositories";
 import {
   HEAD_CHECKS_QUERY,
+  HEAD_CHECKS_WITHOUT_JOBS_QUERY,
   QUERY as PULL_REQUESTS_QUERY,
   SNAPSHOT_QUERY,
   STATE_QUERY as PULL_REQUEST_STATES_QUERY,
@@ -1646,9 +1647,11 @@ export function isPullRequestSnapshotQuery(query: string): boolean {
   return query === SNAPSHOT_QUERY;
 }
 
-/** PR の先頭のコミットのチェックを読む問い合わせか。`gh-review-pull-requests.ts` の `HEAD_CHECKS_QUERY` と、完全に同じものを指す。 */
+/** PR の先頭のコミットのチェックを読む問い合わせか。`gh-review-pull-requests.ts` の `HEAD_CHECKS_QUERY` か `HEAD_CHECKS_WITHOUT_JOBS_QUERY` と、完全に同じものを指す。 */
 export function isPullRequestHeadChecksQuery(query: string): boolean {
-  return query === HEAD_CHECKS_QUERY;
+  return (
+    query === HEAD_CHECKS_QUERY || query === HEAD_CHECKS_WITHOUT_JOBS_QUERY
+  );
 }
 
 /** 置き場から読んだ、PR の見分けと姿。 */
@@ -1876,10 +1879,12 @@ export function jobReadAnswer(
  *
  * @param id 問い合わせた PR の ID。
  * @param entries 置き場にある PR。
+ * @param withJobs ジョブを引くための欄も答えるか。頼まれていない欄を答えると、本物とずれる。
  */
 export function pullRequestHeadChecksAnswer(
   id: string,
   entries: readonly FakePullRequestEntry[],
+  withJobs = true,
 ): Answer {
   const hit = entries.find((entry) => entry.id === id);
   if (hit === undefined) return json({ data: { node: null } });
@@ -1906,18 +1911,26 @@ export function pullRequestHeadChecksAnswer(
                           nodes: scenario.runs.map(
                             ([name, status, conclusion], index) => ({
                               __typename: "CheckRun",
-                              databaseId: jobIdOf(hit.number, index),
-                              startedAt: FAKE_JOB_STARTED_AT,
-                              completedAt:
-                                conclusion === null
-                                  ? null
-                                  : FAKE_JOB_COMPLETED_AT,
+                              ...(withJobs
+                                ? {
+                                    databaseId: jobIdOf(hit.number, index),
+                                    startedAt: FAKE_JOB_STARTED_AT,
+                                    completedAt:
+                                      conclusion === null
+                                        ? null
+                                        : FAKE_JOB_COMPLETED_AT,
+                                  }
+                                : {}),
                               name,
                               status,
                               conclusion,
                               checkSuite: {
-                                app: { slug: "github-actions" },
-                                workflowRun: { databaseId: hit.number },
+                                ...(withJobs
+                                  ? {
+                                      app: { slug: "github-actions" },
+                                      workflowRun: { databaseId: hit.number },
+                                    }
+                                  : {}),
                                 conclusion,
                               },
                             }),
@@ -3371,6 +3384,7 @@ export const GRAPHQL_ROUTES: readonly {
       pullRequestHeadChecksAnswer(
         call.variables.id ?? "",
         await readPullRequestEntries(stateDir),
+        call.query === HEAD_CHECKS_QUERY,
       ),
   },
   {

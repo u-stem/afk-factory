@@ -113,8 +113,12 @@ export async function collectFailedJobLogs(
   return {
     ...ci,
     logs: failed.map(
-      ({ name }, place) =>
-        logs.get(place) ?? { kind: "unread", name, reason: "not_actions" },
+      ({ name, jobRefused }, place) =>
+        logs.get(place) ?? {
+          kind: "unread",
+          name,
+          reason: jobRefused === true ? "refused" : "not_actions",
+        },
     ),
   };
 }

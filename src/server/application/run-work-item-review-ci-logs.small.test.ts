@@ -157,6 +157,23 @@ describe("collectFailedJobLogs", () => {
     ]);
   });
 
+  test("does not say that a check is no job when GitHub refused to tell its job", async () => {
+    const { logs, calls } = await collect(
+      reported([
+        { name: "e2e", outcome: "failure", jobRefused: true },
+        { name: "ci/legacy", outcome: "error" },
+      ]),
+    );
+
+    expect({ logs, calls }).toEqual({
+      logs: [
+        { kind: "unread", name: "e2e", reason: "refused" },
+        { kind: "unread", name: "ci/legacy", reason: "not_actions" },
+      ],
+      calls: [],
+    });
+  });
+
   test("hands the log of one later job when what is left is too small for two", async () => {
     const { logs } = await collect(
       reported([

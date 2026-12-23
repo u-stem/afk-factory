@@ -162,6 +162,33 @@ export function judgeGraphql(
   return graphqlFailure("gh_unexpected");
 }
 
+// GitHub が、権限で断ったことを表す種類。`INSUFFICIENT_SCOPES` は、トークンの範囲が足りないこと。
+const REFUSED_TYPES: ReadonlySet<string> = new Set([
+  "FORBIDDEN",
+  "INSUFFICIENT_SCOPES",
+]);
+
+/**
+ * `judgeGraphql` が失敗とした問い合わせが、権限で断られたものか。
+ *
+ * 誤りがすべて、断ったことを表す種類か `NOT_FOUND` で、断ったことを表す種類が1つはあるときに、断られたものとする。
+ * 知らない種類の誤りが混ざれば、断られたと言えない。
+ *
+ * @param result gh を動かした結果。
+ * @param failure `judgeGraphql` が決めた失敗の種類。通信、ログイン、回数の上限の失敗は、断られたものとしない。
+ */
+export function isGraphqlRefusal(
+  result: CappedCommandResult,
+  failure: GhFailure,
+): boolean {
+  if (typeof result === "string" || failure !== "gh_unexpected") return false;
+  const types = errorTypes(parseJson(result.stdout));
+  return (
+    types.some((type) => REFUSED_TYPES.has(type)) &&
+    types.every((type) => REFUSED_TYPES.has(type) || type === "NOT_FOUND")
+  );
+}
+
 const refusalSchema = z.object({
   errors: z
     .array(

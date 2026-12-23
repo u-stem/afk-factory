@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { HEAD_QUERY } from "@/server/infrastructure/gh/gh-comments";
 import {
   HEAD_CHECKS_QUERY,
+  HEAD_CHECKS_WITHOUT_JOBS_QUERY,
   QUERY as PULL_REQUESTS_QUERY,
   SNAPSHOT_QUERY,
   STATE_QUERY as PULL_REQUEST_STATES_QUERY,
@@ -54,6 +55,12 @@ describe("the queries about pull requests", () => {
 
   test("tells the query that reads the checks of the head commit", () => {
     expect(isPullRequestHeadChecksQuery(HEAD_CHECKS_QUERY)).toBe(true);
+  });
+
+  test("tells the query that reads the checks without the fields of the jobs", () => {
+    expect(isPullRequestHeadChecksQuery(HEAD_CHECKS_WITHOUT_JOBS_QUERY)).toBe(
+      true,
+    );
   });
 
   test("does not take the snapshot query as the query of the checks", () => {
@@ -199,6 +206,25 @@ describe("pullRequestHeadChecksAnswer", () => {
 
   test("answers a failed run for failed checks", () => {
     expect(checksOf("failure").statusCheckRollup.state).toBe("FAILURE");
+  });
+
+  test("answers only the fields that the query without the jobs asks for", () => {
+    const answer = pullRequestHeadChecksAnswer(
+      "PR_1",
+      [{ ...ENTRY, checks: "failure" }],
+      false,
+    );
+
+    expect(
+      JSON.parse(answer.stdout).data.node.commits.nodes[0].commit
+        .statusCheckRollup.contexts.nodes[1],
+    ).toEqual({
+      __typename: "CheckRun",
+      name: "e2e",
+      status: "COMPLETED",
+      conclusion: "FAILURE",
+      checkSuite: { conclusion: "FAILURE" },
+    });
   });
 
   test("answers null for an unknown ID", () => {

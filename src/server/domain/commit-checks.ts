@@ -93,6 +93,8 @@ export type CommitCheck = {
   readonly outcome: CheckOutcome;
   /** GitHub Actions のジョブのときだけ持つ。レビューの準備の読み出し(`readHeadChecks`)だけが付ける。 */
   readonly job?: CheckJob;
+  /** ジョブの情報を GitHub に断られ、どのジョブか分からないこと。GitHub Actions のジョブでないことと分ける。`job` とは、同時に持たない。 */
+  readonly jobRefused?: true;
 };
 
 /**
