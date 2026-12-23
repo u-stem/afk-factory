@@ -35,6 +35,8 @@ function setUp(
     readonly contained?: boolean | Error;
     /** この回数だけ待った後の `stop.check()` で、止まったことにする。0 なら、待つ前の確かめで止まる。 */
     readonly stopAfterWaits?: number;
+    /** この回数だけ読んだ後の `stop.check()` で、止まったことにする。 */
+    readonly stopAfterReads?: number;
   } = {},
 ) {
   const [first, ...later] = answers;
@@ -66,7 +68,10 @@ function setUp(
       },
       {
         check: () => {
-          if (waits.length === options.stopAfterWaits) {
+          if (
+            waits.length === options.stopAfterWaits ||
+            reads === options.stopAfterReads
+          ) {
             throw new Error("stopped");
           }
         },
@@ -192,5 +197,19 @@ describe("confirmGithubConflict", () => {
     const failure = await world.run().catch((error: unknown) => error);
 
     expect([failure, world.reads()]).toEqual([new Error("stopped"), 0]);
+  });
+
+  test("does not take the answer, wait or read again when it is stopped during a read", async () => {
+    const world = setUp([CONFLICTING, open("mergeable")], {
+      stopAfterReads: 1,
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect([failure, world.waits.length, world.reads()]).toEqual([
+      new Error("stopped"),
+      1,
+      1,
+    ]);
   });
 });
