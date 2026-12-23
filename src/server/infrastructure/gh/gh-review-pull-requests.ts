@@ -4,10 +4,12 @@ import { z } from "zod";
 
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
+  GithubJobLog,
   GithubReviewPullRequests,
   LabeledPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
+import type { CiJobStep } from "@/server/domain/ci-job-log";
 import type { HeadChecks } from "@/server/domain/commit-checks";
 import { isViewer } from "@/server/domain/issue-intake";
 import type {
@@ -17,7 +19,7 @@ import type {
 } from "@/server/domain/pull-request-intake";
 import { isFullName } from "@/server/domain/repository-name";
 import {
-  CHECK_CONTEXTS_FIELDS,
+  CHECK_CONTEXTS_WITH_JOBS_FIELDS,
   checksReadOf,
   contextsSchema,
 } from "@/server/infrastructure/gh/gh-check-contexts";
@@ -32,6 +34,10 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import {
+  judgeRest,
+  judgeRestText,
+} from "@/server/infrastructure/gh/gh-rest-outcome";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
@@ -74,12 +80,13 @@ export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $i
  *
  * チェックの集まり(`statusCheckRollup`)の状態と、チェックの名前と結果を、先頭の100件まで読む。
  * チェックの実行(`CheckRun`)と、コミットステータス(`StatusContext`)の両方を読む。
+ * 失敗したジョブのログを引くために、GitHub Actions のジョブの ID と時刻も読む(`readJobLog`)。
  * チェックを読むコミットは、PR の最後のコミットである。
  * ID は、問い合わせの文に埋め込まず、変数に渡す。
  *
  * @public
  */
-export const HEAD_CHECKS_QUERY = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } } } } }`;
+export const HEAD_CHECKS_QUERY = `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_WITH_JOBS_FIELDS} } } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -136,6 +143,33 @@ const headChecksNodeSchema = z.object({
     ),
   }),
 });
+
+const stepTimeSchema = z.iso
+  .datetime()
+  .transform((time) => new Date(time))
+  .nullable()
+  .catch(null);
+
+// ジョブのステップ。読めなくても、ログ全体から選べるので、失敗にせず、空にする。
+const jobSchema = z
+  .object({
+    steps: z.array(
+      z
+        .object({
+          name: z.string(),
+          conclusion: z.string().nullable(),
+          started_at: stepTimeSchema,
+          completed_at: stepTimeSchema,
+        })
+        .transform((step): CiJobStep => ({
+          name: step.name,
+          conclusion: step.conclusion,
+          startedAt: step.started_at,
+          completedAt: step.completed_at,
+        })),
+    ),
+  })
+  .catch({ steps: [] });
 
 // PR の見分けと場所。ここが読めない PR は、足さないだけでなく、断った記録も書けない。
 const identitySchema = z.object({
@@ -249,7 +283,7 @@ function toPullRequest(
  * 問い合わせの変数は、すべて `-f` で渡す。`-F` は `@` で始まる値をファイルとして読むので、外から来た値には使わない。
  * 問い合わせの文に、リポジトリとラベルの名前を埋め込まない。検索の文も作らない。
  * 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
- * 失敗の種類は `judgeGraphql` が決める。答えの形が読めなければ `gh_unexpected` にする。
+ * 失敗の種類は `judgeGraphql`(ジョブのログは `judgeRest`)が決める。答えの形が読めなければ `gh_unexpected` にする。
  *
  * @param options `command` は実行する gh のパスか名前。
  *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
@@ -494,6 +528,38 @@ export function createGhReviewPullRequests(options: {
           headSha: commit.oid,
           ...checksReadOf(commit.statusCheckRollup),
         } satisfies HeadChecks,
+      };
+    },
+
+    async readJobLog(repository, jobId) {
+      // 外から来た値は、gh に渡す前に確かめる。
+      if (!isFullName(repository) || !Number.isSafeInteger(jobId)) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const path = `repos/${repository}/actions/jobs/${jobId}`;
+      const job = await run(["api", "--method", "GET", path]);
+      if (job.result === "too_large") {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const steps = judgeRest(job.result, job.envToken);
+      if (steps.kind === "failed") return { ok: false, failure: steps.failure };
+      if (steps.kind === "unreadable") return { ok: true, value: null };
+      const log = await run(["api", "--method", "GET", `${path}/logs`]);
+      if (log.result === "too_large") {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const answer = judgeRestText(log.result, log.envToken);
+      if (answer.kind === "failed") {
+        return { ok: false, failure: answer.failure };
+      }
+      // 期限が切れたログは 410、始まる前に終わったジョブのログは 404 で断られる。
+      if (answer.kind === "unreadable") return { ok: true, value: null };
+      return {
+        ok: true,
+        value: {
+          steps: jobSchema.parse(steps.body).steps,
+          text: Bun.stripANSI(answer.text),
+        } satisfies GithubJobLog,
       };
     },
   };

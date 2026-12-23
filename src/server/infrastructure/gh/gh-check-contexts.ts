@@ -1,12 +1,18 @@
 import { z } from "zod";
 
 import {
+  type CheckJob,
   type CheckOutcome,
   type CommitCheck,
   type HeadChecks,
   isCheckOutcome,
   isFailedOutcome,
 } from "@/server/domain/commit-checks";
+
+// 断片を作る。`run` と `suite` は、チェックの実行と、そのまとまりに足す欄。足すときは、末尾に空白を付ける。
+function contextsFields(run = "", suite = ""): string {
+  return `contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { ${run}name status conclusion checkSuite { ${suite}conclusion } } ... on StatusContext { context state } } }`;
+}
 
 /**
  * コミットのチェックを、先頭の100件まで読む問い合わせの断片。
@@ -15,8 +21,13 @@ import {
  * チェックの実行(`CheckRun`)と、コミットステータス(`StatusContext`)の両方を読む。
  * `checkSuite` は、チェックが属するまとまりで、GitHub Actions では、ワークフローの実行1回分である。
  */
-export const CHECK_CONTEXTS_FIELDS =
-  "contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion checkSuite { conclusion } } ... on StatusContext { context state } } }";
+export const CHECK_CONTEXTS_FIELDS = contextsFields();
+
+/** `CHECK_CONTEXTS_FIELDS` に、GitHub Actions のジョブを引くための欄(`CheckJob`)を足した断片。 */
+export const CHECK_CONTEXTS_WITH_JOBS_FIELDS = contextsFields(
+  "databaseId startedAt completedAt ",
+  "app { slug } workflowRun { databaseId } ",
+);
 
 // 小文字にした語が `CheckOutcome` にあれば、その語。なければ `unknown`。
 function knownOutcome(word: string): CheckOutcome {
@@ -56,6 +67,41 @@ type ReadCheck = {
   readonly suiteCancelled: boolean;
 };
 
+// GitHub Actions が作ったチェックの、アプリの名前。ほかのアプリのチェックは、ジョブのログを持たない。
+const ACTIONS_APP = "github-actions";
+
+// ジョブを引くための欄。頼まない問い合わせもあり、欠けても、形が違っても、チェックは読めたものとするため、null にする。
+const idSchema = z.number().int().positive().nullish().catch(null);
+const timeSchema = z.iso
+  .datetime()
+  .transform((time) => new Date(time))
+  .nullish()
+  .catch(null);
+const checkSuiteSchema = z.object({
+  conclusion: z.string().nullable(),
+  app: z.object({ slug: z.string() }).nullish().catch(null),
+  workflowRun: z.object({ databaseId: idSchema }).nullish().catch(null),
+});
+
+// チェックの実行から、GitHub Actions のジョブを読む。ほかのアプリの実行と、ID のない実行は undefined。
+function jobOf(node: {
+  readonly databaseId?: number | null | undefined;
+  readonly startedAt?: Date | null | undefined;
+  readonly completedAt?: Date | null | undefined;
+  readonly checkSuite?: z.infer<typeof checkSuiteSchema> | undefined;
+}): CheckJob | undefined {
+  const { databaseId, checkSuite } = node;
+  if (databaseId == null || checkSuite?.app?.slug !== ACTIONS_APP) {
+    return undefined;
+  }
+  return {
+    id: databaseId,
+    runId: checkSuite.workflowRun?.databaseId ?? null,
+    startedAt: node.startedAt ?? null,
+    completedAt: node.completedAt ?? null,
+  };
+}
+
 // チェック1つ。実行(`CheckRun`)かコミットステータス(`StatusContext`)で、知っている形のものだけを読む。
 // 終わっていない実行は結論を持たない。終わった実行の結論の語は、`CheckOutcome` の語に合わせる。知らない語は `unknown` にする。
 const checkNodeSchema = z.discriminatedUnion("__typename", [
@@ -65,15 +111,22 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
       name: z.string(),
       status: z.string(),
       conclusion: z.string().nullable(),
-      checkSuite: z.object({ conclusion: z.string().nullable() }).optional(),
+      databaseId: idSchema,
+      startedAt: timeSchema,
+      completedAt: timeSchema,
+      checkSuite: checkSuiteSchema.optional(),
     })
-    .transform((node): ReadCheck => ({
-      check: {
-        name: node.name,
-        outcome: outcomeOfRun(node.status, node.conclusion),
-      },
-      suiteCancelled: node.checkSuite?.conclusion === "CANCELLED",
-    })),
+    .transform((node): ReadCheck => {
+      const job = jobOf(node);
+      return {
+        check: {
+          name: node.name,
+          outcome: outcomeOfRun(node.status, node.conclusion),
+          ...(job === undefined ? {} : { job }),
+        },
+        suiteCancelled: node.checkSuite?.conclusion === "CANCELLED",
+      };
+    }),
   z
     .object({
       __typename: z.literal("StatusContext"),

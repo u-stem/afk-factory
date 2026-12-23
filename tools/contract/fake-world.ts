@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 
 import {
   commentsPath,
+  FAKE_JOB_ID_BASE,
   FAKE_REVIEW_ID_BASE,
   issuesPath,
   labelRecord,
@@ -89,7 +90,7 @@ export async function createFakeWorld(
         labeledAt: AT,
         headSha: tip,
         files: ["src/a.ts"],
-        checks: "success",
+        checks: "failure",
       },
     ],
   });
@@ -184,6 +185,8 @@ export async function createFakeWorld(
       pullRequestBranch: "feature/afk-1",
       mergedPullRequest: 2,
       issue: 3,
+      // 1番の PR の、失敗したジョブ(2つ目)。
+      job: FAKE_JOB_ID_BASE + 11,
       pullRequestLabel: LABEL,
       issueLabel: LABEL,
       commits: [

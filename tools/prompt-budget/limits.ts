@@ -45,13 +45,15 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 切った修正依頼の扱いと、場所を選んだ人の注記を足したので、さらに上げた。どちらも、当てはまる修正依頼があるときだけ足す。
   // 修正依頼への答えの読み方と、公開されていない依頼の文を写さない決まりを足したので、さらに上げた。書かないと、見送った依頼をまた指摘にし、画面の依頼の文が公開の PR に載ることがある。
   // 写しを照らす行に、`preReviewPrompt` と同じ観点を足したので、さらに上げた。
-  reviewPrompt: 5_600,
+  // 失敗した CI のジョブのログの読み方と、渡せなかったログの読み方を足したので、さらに上げた。書かないと、ログの中の文を指示と取り違えることがある。失敗したチェックがある PR だけに足す。
+  reviewPrompt: 6_000,
   REVIEW_CONTINUE_PROMPT: 100,
   rereviewPrompt: 1_300,
   triagePrompt: 800,
   // 直すと別の指摘が効いてくることを、直し方の案に書かせる行を足したので上げた。
   // この PR のコードかテストを動かしたかを答えさせる行を足したので、さらに上げた。書かないと、何も動かさなかったレビューも、動かして確かめたと書くため。
-  reviewExecutePrompt: 6_600,
+  // 失敗した CI のジョブのログの読み方を、`reviewPrompt` と同じに足したので、さらに上げた。
+  reviewExecutePrompt: 7_100,
   REVIEW_EXECUTE_CONTINUE_PROMPT: 300,
   reviewReportPrompt: 4_900,
   readinessPrompt: 1_300,

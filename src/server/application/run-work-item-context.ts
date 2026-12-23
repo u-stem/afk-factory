@@ -306,10 +306,10 @@ export type RunWorkItemDeps = {
     PullRequestIntakeStore,
     "findByWorkItem" | "adoptKeptRelabel"
   >;
-  /** レビューの準備で、PR の今の姿と、先頭のコミットのチェックを読み直す。 */
+  /** レビューの準備で、PR の今の姿と、先頭のコミットのチェックと、失敗したジョブのログを読む。 */
   readonly reviewPullRequests: Pick<
     GithubReviewPullRequests,
-    "readPullRequest" | "readHeadChecks"
+    "readPullRequest" | "readHeadChecks" | "readJobLog"
   >;
   /** レビューの準備と再開が、PR を作った作業項目の、元の依頼を読む。 */
   readonly readOriginRequest: ReadOriginRequest;

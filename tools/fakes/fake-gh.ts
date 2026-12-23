@@ -1770,11 +1770,92 @@ const FAKE_CHECK_RUNS: Readonly<
   },
 };
 
+// チェックの実行が始まった時刻と、終わった時刻。どのジョブも同じにする。
+const FAKE_JOB_STARTED_AT = "2026-12-09T00:00:00Z";
+const FAKE_JOB_COMPLETED_AT = "2026-12-09T00:01:00Z";
+
+/** チェックの実行の ID の始まり。PR の番号と、実行の順番から、ID を作る。 */
+export const FAKE_JOB_ID_BASE = 90_000_000;
+
+// PR の、`index` 番目のチェックの実行の ID。
+function jobIdOf(number: number, index: number): number {
+  return FAKE_JOB_ID_BASE + number * 10 + index;
+}
+
+// 失敗したジョブのログ。GitHub の実物と同じく、行頭に時刻を持ち、色の指定を含む平文である。
+const FAKE_JOB_LOG = `${[
+  "2026-12-09T00:00:01.0000000Z ##[group]Run bun run e2e",
+  "2026-12-09T00:00:01.1000000Z ##[endgroup]",
+  "2026-12-09T00:00:20.0000000Z error: expect(received).toBe(expected)",
+  "2026-12-09T00:00:20.1000000Z \u001b[31m(fail)\u001b[0m opens the list",
+  "2026-12-09T00:00:30.0000000Z ##[error]Process completed with exit code 1.",
+  "2026-12-09T00:00:31.0000000Z Post job cleanup.",
+].join("\n")}\n`;
+
+/**
+ * `gh api --method GET repos/<owner>/<name>/actions/jobs/<ID>` と、その下の `/logs` の答えを作る。
+ *
+ * ジョブは、終わったチェックの実行の数だけある。知らないジョブは、HTTP 404 で答える。
+ *
+ * @param path REST のパス。
+ * @param entries 置き場にある PR。
+ * @returns 答え。ジョブのパスでなければ undefined。
+ */
+export function jobReadAnswer(
+  path: string,
+  entries: readonly FakePullRequestEntry[],
+): Answer | undefined {
+  const match = /^repos\/([^/]+\/[^/]+)\/actions\/jobs\/(\d+)(\/logs)?$/.exec(
+    path,
+  );
+  if (match === null) return undefined;
+  const id = Number.parseInt(match[2] ?? "", 10);
+  const [run] = entries
+    .filter((entry) => entry.repository === match[1])
+    .flatMap((entry) =>
+      entry.checks === "none"
+        ? []
+        : FAKE_CHECK_RUNS[entry.checks].runs.filter(
+            ([, , conclusion], index) =>
+              conclusion !== null && jobIdOf(entry.number, index) === id,
+          ),
+    );
+  if (run === undefined) return REST_NOT_FOUND;
+  if (match[3] !== undefined) {
+    return { exitCode: 0, stdout: FAKE_JOB_LOG, stderr: "" };
+  }
+  const conclusion = run[2]?.toLowerCase() ?? null;
+  return json({
+    id,
+    name: run[0],
+    status: "completed",
+    conclusion,
+    steps: [
+      {
+        name: "Run bun run e2e",
+        status: "completed",
+        conclusion,
+        number: 1,
+        started_at: "2026-12-09T00:00:01Z",
+        completed_at: "2026-12-09T00:00:30Z",
+      },
+      {
+        name: "Complete job",
+        status: "completed",
+        conclusion: "success",
+        number: 2,
+        started_at: "2026-12-09T00:00:31Z",
+        completed_at: FAKE_JOB_COMPLETED_AT,
+      },
+    ],
+  });
+}
+
 /**
  * PR の先頭のコミットのチェックを読む問い合わせの答えを作る。置き場にない ID は、null で答える。
  *
  * チェックの様子(`checks`)が `none` の PR は、チェックの集まりを null で答える。
- * ほかは、チェックの実行を2つ答える。
+ * ほかは、チェックの実行を2つ答える。どれも、GitHub Actions のジョブである。
  *
  * @param id 問い合わせた PR の ID。
  * @param entries 置き場にある PR。
@@ -1806,11 +1887,22 @@ export function pullRequestHeadChecksAnswer(
                         contexts: {
                           totalCount: scenario.runs.length,
                           nodes: scenario.runs.map(
-                            ([name, status, conclusion]) => ({
+                            ([name, status, conclusion], index) => ({
                               __typename: "CheckRun",
+                              databaseId: jobIdOf(hit.number, index),
+                              startedAt: FAKE_JOB_STARTED_AT,
+                              completedAt:
+                                conclusion === null
+                                  ? null
+                                  : FAKE_JOB_COMPLETED_AT,
                               name,
                               status,
                               conclusion,
+                              checkSuite: {
+                                app: { slug: "github-actions" },
+                                workflowRun: { databaseId: hit.number },
+                                conclusion,
+                              },
                             }),
                           ),
                         },
@@ -3334,6 +3426,19 @@ function recordCall(stateDir: string, name: string): void {
   appendFileSync(callLogPath(stateDir), `${JSON.stringify({ call: name })}\n`);
 }
 
+// `api --method GET` の答えを、パスの種類ごとの関数から引く。
+async function restReadAnswer(
+  call: Extract<GhCall, { readonly kind: "rest_read" }>,
+  stateDir: string,
+): Promise<Answer> {
+  if (isRoleRead(call.path)) return roleAnswer();
+  const entries = await readPullRequestEntries(stateDir);
+  return (
+    jobReadAnswer(call.path, entries) ??
+    reviewReadAnswer(call, entries, await readReviews(stateDir))
+  );
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
@@ -3354,13 +3459,7 @@ async function main(): Promise<number> {
       return answer.exitCode;
     }
     case "rest_read": {
-      const answer = isRoleRead(call.path)
-        ? roleAnswer()
-        : reviewReadAnswer(
-            call,
-            await readPullRequestEntries(stateDir),
-            await readReviews(stateDir),
-          );
+      const answer = await restReadAnswer(call, stateDir);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

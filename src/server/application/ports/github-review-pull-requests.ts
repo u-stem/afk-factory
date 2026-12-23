@@ -1,4 +1,5 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { CiJobStep } from "@/server/domain/ci-job-log";
 import type { HeadChecks } from "@/server/domain/commit-checks";
 import type { LabeledEvent } from "@/server/domain/issue-intake";
 import type {
@@ -62,6 +63,14 @@ export type PullRequestSnapshot = {
   readonly events: readonly LabeledEvent[];
 };
 
+/** GitHub Actions のジョブ1つの、ステップとログ。 */
+export type GithubJobLog = {
+  /** ステップの結論と時刻。読めなければ空。 */
+  readonly steps: readonly CiJobStep[];
+  /** ログの全体。端末の色などの指定は除いてある。行頭の時刻と、見えない文字は残る。信頼しない文である。 */
+  readonly text: string;
+};
+
 /**
  * GitHub の、レビューする PR を読む。
  *
@@ -121,4 +130,18 @@ export interface GithubReviewPullRequests {
    * @returns 読めたチェック。引けなかった(消えた、権限がない、PR でない、コミットがない)ときは null。
    */
   readHeadChecks(id: string): Promise<GithubAnswer<HeadChecks | null>>;
+
+  /**
+   * GitHub Actions のジョブ1つの、ステップとログを読む。
+   *
+   * 実行の全体が終わっていなくても、ジョブが終わっていれば読める。
+   *
+   * @param repository ジョブがあるリポジトリの正式な表記(`owner/name`)。
+   * @param jobId ジョブの ID(`CheckJob` の `id`)。
+   * @returns 読めたログ。GitHub に断られた(権限がない、期限が切れた、消えた)ときは null。大きすぎるログは、失敗である。
+   */
+  readJobLog(
+    repository: string,
+    jobId: number,
+  ): Promise<GithubAnswer<GithubJobLog | null>>;
 }

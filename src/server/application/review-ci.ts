@@ -6,10 +6,35 @@ import {
 } from "@/server/domain/commit-checks";
 
 /**
+ * 失敗したチェック1つの、ログの読み出し結果。`name` はチェックの名前。
+ *
+ * `read` の `steps` は、ログを切り出した失敗したステップの名前で、空なら、ログ全体から選んだ。`cut` は、長さのために一部を省いたこと。
+ * `unread` の `reason` は、次のどれかである。
+ * - `not_actions`: GitHub Actions のジョブではない
+ * - `refused`: GitHub に断られた(権限、期限切れなど)
+ * - `failed`: gh が失敗したか、ログが大きすぎた
+ * - `empty`: ログに文がなかった
+ * - `limit`: 件数か長さの上限のために、渡さなかった
+ */
+export type FailedCheckLog =
+  | {
+      readonly kind: "read";
+      readonly name: string;
+      readonly steps: readonly string[];
+      readonly text: string;
+      readonly cut: boolean;
+    }
+  | {
+      readonly kind: "unread";
+      readonly name: string;
+      readonly reason: "not_actions" | "refused" | "failed" | "empty" | "limit";
+    };
+
+/**
  * レビューの実行が、頼みに写す、PR の先頭のコミットの CI の結果。
  *
  * - `none`: チェックが1つも報告されていない
- * - `reported`: チェックを読めた。`running` は、終わっていないチェックがあること。`omitted` は、件数の上限で読まなかった数
+ * - `reported`: チェックを読めた。`running` は、終わっていないチェックがあること。`omitted` は、件数の上限で読まなかった数。`logs` は、失敗したチェックごとのログで、失敗がなければ持たない
  * - `unavailable`: 渡せない。読めなかったか、レビューした先頭と違うコミットのチェックを読んだか、一時停止から再開した実行である
  */
 export type ReviewCi =
@@ -19,6 +44,7 @@ export type ReviewCi =
       readonly running: boolean;
       readonly checks: readonly CommitCheck[];
       readonly omitted: number;
+      readonly logs?: readonly FailedCheckLog[];
     }
   | { readonly kind: "unavailable" };
 

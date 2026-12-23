@@ -2,6 +2,7 @@
 // 読み出しを足したら、ここにも足す。足し忘れた問い合わせは、報告の「送らなかった問い合わせ」に出る。
 
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { GithubJobLog } from "@/server/application/ports/github-review-pull-requests";
 import { COMMENT_BODY_QUERY } from "@/server/infrastructure/gh/gh-issues";
 
 import type { ReadAdapters } from "./adapters";
@@ -20,6 +21,8 @@ export type Picks = {
   /** マージ済みの PR。 */
   readonly mergedPullRequest: number;
   readonly issue: number;
+  /** ログを読む、終わった GitHub Actions のジョブ。 */
+  readonly job: number;
   /** 開いている PR に付いたラベル。 */
   readonly pullRequestLabel: string;
   /** 開いている Issue に付いたラベル。 */
@@ -36,6 +39,18 @@ export type Picks = {
 function answered(answer: GithubAnswer<unknown>): string | undefined {
   if (!answer.ok) return answer.failure;
   return answer.value === null ? "answered null" : undefined;
+}
+
+// ステップが読めないと、アダプターは空にして、ログ全体から選ぶ。時刻のある行がないと、ステップの行を切り出せない。どちらも、答えの形の違いなので、ここで知らせる。
+function jobLogProblem(
+  answer: GithubAnswer<GithubJobLog | null>,
+): string | undefined {
+  const log = valueOf(answer);
+  if (!log) return answered(answer);
+  if (log.steps.length === 0) return "no steps";
+  return /^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z /m.test(log.text)
+    ? undefined
+    : "no line starts with a time";
 }
 
 // 失敗が、答えの形でない読み出しの答え。
@@ -203,6 +218,11 @@ export async function runPlan(
       answered,
     );
   }
+  await read(
+    "reviewPullRequests.readJobLog",
+    () => gh.reviewPullRequests.readJobLog(repository, picks.job),
+    jobLogProblem,
+  );
 
   const login = valueOf(
     await read(
