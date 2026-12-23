@@ -33,7 +33,7 @@
 
 ### ひな形から作る
 
-afk-factory には、拡張リポジトリのひな形が `templates/product-extension/` にあります。
+AFK Factory には、拡張リポジトリのひな形が `templates/product-extension/` にあります。
 設定の画面の「新しく作る」で、ひな形を写した非公開のリポジトリを作って、プロダクトに結べます。
 
 - 設定の画面の「拡張リポジトリ」の欄の右にある「新しく作る」を押します
@@ -79,18 +79,18 @@ afk-factory には、拡張リポジトリのひな形が `templates/product-ext
   - あなたの git の `user.name` と `user.email` が、ないか、使えない形です
   - [setup.md](./setup.md) の「必要なもの」のとおりに設定してから、もう一度作ってください
 - ファクトリーのひな形のファイルを読めないときは、何も作らずに、そのことを知らせます
-  - afk-factory のフォルダの `templates/product-extension/` に、足りないか、余分なファイルがあります
+  - AFK Factory のフォルダの `templates/product-extension/` に、足りないか、余分なファイルがあります
 - 作れたか分からないときは、そのことを知らせます
   - GitHub でリポジトリを確かめてください
   - できていれば、同じ名前では作れません
   - 欄の一覧の「再読み込み」を押してから、そのリポジトリを選んでください
 
 自分で作るときや、すでにあるリポジトリを使うときは、次のコマンドで、ひな形を写した非公開のリポジトリを作れます。
-afk-factory のフォルダの外で流してください。
+AFK Factory のフォルダの外で流してください。
 
 ```bash
 gh repo create my-product-extension --private --clone
-cp -R <afk-factory のフォルダ>/templates/product-extension/. my-product-extension/
+cp -R <AFK Factory のフォルダ>/templates/product-extension/. my-product-extension/
 git -C my-product-extension add .
 git -C my-product-extension commit -m "chore: add the extension layout"
 git -C my-product-extension push -u origin HEAD

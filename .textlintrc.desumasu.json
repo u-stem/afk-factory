@@ -47,7 +47,7 @@
       // jtf-style の 3.3 と同じ検出なので、そちらに任せる。
       "ja-no-space-around-parentheses": false
     },
-    // 用語は prh.yml、句読点の書き方は prh-notation.yml にある。
+    // 用語は prh.yml、句読点と製品の名前の書き方は prh-notation.yml にある。
     "prh": {
       "rulePaths": ["./prh.yml", "./prh-notation.yml"]
     }

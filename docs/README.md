@@ -3,7 +3,7 @@
 この文書が、事実の種類ごとの SSOT の一覧である。
 
 - 人もエージェントも、事実をどこに書くかは、この一覧で決める
-- 人が afk-factory の文書を読むときは、ここから始める
+- 人が AFK Factory の文書を読むときは、ここから始める
 - エージェントが作業を始めるときの入口は [CLAUDE.md](../CLAUDE.md) である
 
 事実は、種類ごとに SSOT を1つだけ決めて、そこに書く。
@@ -73,7 +73,7 @@
   - 離席の状態、始め方と終え方、戻ったときの要約の中身: [docs/factory/away.md](./factory/away.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、モデルの呼び出しの記録、安全の境界: [docs/factory/agent.md](./factory/agent.md)
     - 画面の質問に答えるアシスタントに渡すものも、同じ文書にある
-- afk-factory の開発の決まり: [docs/development/](./development/)
+- AFK Factory の開発の決まり: [docs/development/](./development/)
   - 層の構成と依存の規則（層が置くもの、依存の向き、境界、強制する道具、規則の変え方）: [docs/development/dependency-rules.md](./development/dependency-rules.md)
     - ほかの事実は、書かずに、この一覧の行き先へ書く
   - 版を固定した依存の、固定する理由、見直す時期、確認方法: [docs/development/dependencies.md](./development/dependencies.md)
