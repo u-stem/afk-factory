@@ -33,6 +33,7 @@ import {
   judgeGraphql,
   NETWORK_TEXT,
   RATE_LIMIT_TEXT,
+  refusalsOf,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import {
@@ -309,28 +310,6 @@ const bodyNodeSchema = z.object({
   id: z.string().regex(NODE_ID),
   body: z.string(),
 });
-
-const refusalSchema = z.object({
-  errors: z
-    .array(
-      z.object({
-        type: z.string().optional(),
-        // 読めない場所は、場所がないものとして扱う。形の違う1件のために、ほかの断りまで見落とさないため。
-        path: z.array(z.unknown()).optional().catch(undefined),
-      }),
-    )
-    .optional(),
-});
-
-// `nodes` の何番目が断られた(`FORBIDDEN`)かを、誤りの場所(`["nodes", 0, ...]`)から見分ける関数を作る。
-// 断られたノードは、消えたノードと同じ null で返る。場所のない誤りは、どれが断られたか分からないので、すべてに当てる。
-function refusalsOf(body: unknown): (index: number) => boolean {
-  const refusals = (refusalSchema.safeParse(body).data?.errors ?? []).filter(
-    (error) => error.type === "FORBIDDEN",
-  );
-  return (index) =>
-    refusals.some(({ path }) => path === undefined || path[1] === index);
-}
 
 // 種別が Issue のノードか。形が読めなかったノードを、消えた Issue(null)や Issue でないものと分けて数えるために使う。
 function isIssueNode(node: unknown): boolean {

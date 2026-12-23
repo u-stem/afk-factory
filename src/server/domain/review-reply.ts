@@ -10,7 +10,7 @@ import {
   truncateText,
 } from "@/server/domain/untrusted-text";
 
-/** 1回の再レビューに数える返信の数の上限。古いほうから数え、残りは数えない(`over_limit`)。 */
+/** 1回の再レビューに数える返信の数の上限。数える順と、超えた返信の扱いは、`createStartPullRequestRereviews` の説明にある。 */
 export const REREVIEW_REPLIES_MAX = 20;
 
 /** 保存する返信の本文の長さの上限(コードポイントの数)。エージェントに渡す前に、この長さに切る。 */
