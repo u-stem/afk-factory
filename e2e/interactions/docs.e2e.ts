@@ -55,6 +55,23 @@ test("the palette opens the docs", async ({ page }) => {
   await expect(page).toHaveURL(/\/docs\/overview$/);
 });
 
+test("the palette finds a heading and opens the page at it", async ({
+  page,
+}) => {
+  await openScreen(page, "/docs/cli", "CLI を使う");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await palette.getByRole("combobox").fill("入力待ちに");
+  await palette.getByRole("option", { name: "入力待ちになったら" }).click();
+
+  await expect(page).toHaveURL(
+    new RegExp(`/docs/work-items#${encodeURIComponent("入力待ちになったら")}$`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
+  ).toBeInViewport();
+});
+
 test("the link of a heading changes the URL without adding to the history", async ({
   page,
 }) => {
@@ -113,4 +130,21 @@ test("the list of pages shows the headings of the open page at the usual width",
   await expect(
     page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
   ).toBeInViewport();
+});
+
+test("the list of pages follows the heading being read near its end", async ({
+  page,
+}) => {
+  // 目次が窓に収まらない低さにする。収まると、一覧が動かなくても、最後の見出しまで見える。
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await openScreen(page, "/docs/troubleshooting", "困ったとき");
+  const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
+  const current = pages.locator('[aria-current="location"]');
+  await expect(current).toHaveText("まず見るところ");
+  await expect(current).toBeInViewport({ ratio: 1 });
+
+  await page.keyboard.press("End");
+
+  await expect(current).toHaveText("更新が失敗した");
+  await expect(current).toBeInViewport({ ratio: 1 });
 });

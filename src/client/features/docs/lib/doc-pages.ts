@@ -1,6 +1,18 @@
+import architecture from "@guide/architecture.md" with { type: "text" };
+import autoRun from "@guide/auto-run.md" with { type: "text" };
 import cli from "@guide/cli.md" with { type: "text" };
+import data from "@guide/data.md" with { type: "text" };
+import firstWorkItem from "@guide/first-work-item.md" with { type: "text" };
+import issues from "@guide/issues.md" with { type: "text" };
 import mcp from "@guide/mcp.md" with { type: "text" };
+import notifications from "@guide/notifications.md" with { type: "text" };
 import overview from "@guide/overview.md" with { type: "text" };
+import pullRequests from "@guide/pull-requests.md" with { type: "text" };
+import repositories from "@guide/repositories.md" with { type: "text" };
+import safety from "@guide/safety.md" with { type: "text" };
+import setup from "@guide/setup.md" with { type: "text" };
+import troubleshooting from "@guide/troubleshooting.md" with { type: "text" };
+import upgrading from "@guide/upgrading.md" with { type: "text" };
 import workItems from "@guide/work-items.md" with { type: "text" };
 
 import {
@@ -27,13 +39,45 @@ const SOURCES: readonly {
   readonly title: string;
   readonly pages: readonly (readonly [slug: string, markdown: string])[];
 }[] = [
-  { title: "はじめに", pages: [["overview", overview]] },
-  { title: "使い方", pages: [["work-items", workItems]] },
+  {
+    title: "はじめに",
+    pages: [
+      ["overview", overview],
+      ["setup", setup],
+      ["repositories", repositories],
+      ["first-work-item", firstWorkItem],
+    ],
+  },
+  {
+    title: "使い方",
+    pages: [
+      ["work-items", workItems],
+      ["auto-run", autoRun],
+      ["pull-requests", pullRequests],
+      ["issues", issues],
+      ["notifications", notifications],
+    ],
+  },
   {
     title: "つなぐ",
     pages: [
       ["cli", cli],
       ["mcp", mcp],
+    ],
+  },
+  {
+    title: "仕組み",
+    pages: [
+      ["architecture", architecture],
+      ["safety", safety],
+      ["data", data],
+    ],
+  },
+  {
+    title: "運用",
+    pages: [
+      ["upgrading", upgrading],
+      ["troubleshooting", troubleshooting],
     ],
   },
 ];

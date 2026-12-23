@@ -69,7 +69,7 @@ export type PullRequestWaitCause = (typeof OWN_CAUSES)[number] | StartBlocker;
 
 // 止めているものごとの、解く側。着手できない理由を足したときの漏れも、型が断る。
 // ひとりでに解ける待ちと、別の実行か見張りが解く待ちだけを、ファクトリーにする。
-// 拡張リポジトリを取り込めないことは、通信の一時的な失敗と見分けられないので、人とは言わない。
+// 拡張リポジトリは、使ってはいけないとき(`extension_denied`)だけを人とする。取り込めないこと(`extension_unavailable`)は、通信の一時的な失敗が多く、待てば解けるため。
 // レビューの指摘の扱い待ち(`review_undecided`)は、人が片づける下書きか未送信のレビューがある間も、人とは言わない。指摘を渡せる期間が過ぎれば、ひとりでに終わるため。
 const CAUSE_ACTORS = {
   repository_unavailable: "person",
@@ -93,6 +93,7 @@ const CAUSE_ACTORS = {
   invalid_config: "person",
   config_present: "person",
   setup_in_progress: "factory",
+  extension_denied: "person",
   extension_unavailable: "factory",
   extension_invalid: "person",
   investigation_backlog: "person",

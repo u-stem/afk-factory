@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  docValue,
   paletteFilter,
   paletteSearchView,
   workItemValue,
@@ -14,6 +15,24 @@ describe("paletteFilter", () => {
   test("ranks a work item below a matching command", () => {
     expect(paletteFilter(workItemValue("a"), "統計")).toBeLessThan(
       paletteFilter("統計の画面", "統"),
+    );
+  });
+
+  test("keeps a docs page whatever was typed", () => {
+    expect(paletteFilter(docValue("cli", undefined), "統計")).toBeGreaterThan(
+      0,
+    );
+  });
+
+  test("ranks a docs heading below a matching command", () => {
+    expect(paletteFilter(docValue("cli", "入れる"), "統計")).toBeLessThan(
+      paletteFilter("統計の画面", "統"),
+    );
+  });
+
+  test("ranks a docs heading above a work item", () => {
+    expect(paletteFilter(docValue("cli", "入れる"), "統計")).toBeGreaterThan(
+      paletteFilter(workItemValue("a"), "統計"),
     );
   });
 
