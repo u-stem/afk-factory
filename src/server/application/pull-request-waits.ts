@@ -199,12 +199,13 @@ export function createPullRequestWaits(deps: {
   const reviewFactsOf = (
     review: ReviewLink,
   ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> => {
-    // 最初に要るときに1回だけ読み、2つの材料で使い回す。何も待たない `reported` のレビューでは、どちらの材料も呼ばれるため。
-    let latest: { readonly id: string | undefined } | undefined;
-    const latestRunId = () => {
-      latest ??= { id: deps.runs.listByWorkItem(review.id)[0]?.id };
-      return latest.id;
+    // 最初に要るときに1回だけ読み、3つの材料で使い回す。何も待たない `reported` のレビューでは、どの材料も呼ばれるため。
+    let read: readonly Run[] | undefined;
+    const reviewRuns = () => {
+      read ??= deps.runs.listByWorkItem(review.id);
+      return read;
     };
+    const latestRunId = () => reviewRuns()[0]?.id;
     return {
       status: review.status,
       causes: () => reviewCausesOf(review),
@@ -233,7 +234,7 @@ export function createPullRequestWaits(deps: {
             runId !== undefined && deps.findingFixes.handoffUndecided(runId)
           );
         },
-        post: () => deps.cleanReviews.postPending(review.id),
+        post: () => deps.cleanReviews.postPending(review.id, reviewRuns()),
       },
     };
   };

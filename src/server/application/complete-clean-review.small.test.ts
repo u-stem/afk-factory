@@ -567,7 +567,9 @@ describe("postPending", () => {
   ])("is true for a clean review with %s", (_case, options) => {
     const { completion } = setUp(options);
 
-    expect(completion.postPending("item-1")).toBe(true);
+    expect(completion.postPending("item-1", options.runs ?? [run()])).toBe(
+      true,
+    );
   });
 
   test.each<[string, Options]>([
@@ -594,13 +596,25 @@ describe("postPending", () => {
   ])("is false for a clean review with %s", (_case, options) => {
     const { completion } = setUp(options);
 
-    expect(completion.postPending("item-1")).toBe(false);
+    expect(completion.postPending("item-1", options.runs ?? [run()])).toBe(
+      false,
+    );
+  });
+
+  test("judges the runs that the caller read, without reading them again", () => {
+    // 保存先の実行は、指摘を持つ。読み直せば、待っていないと答える。
+    const { completion } = setUp({
+      post: null,
+      runs: [run({ reviewReport: report({ findings: [FINDING] }) })],
+    });
+
+    expect(completion.postPending("item-1", [run()])).toBe(true);
   });
 
   test("is false and hands the error over when something throws", () => {
     const { completion, errors } = setUp({ post: null, throws: true });
 
-    expect([completion.postPending("item-1"), errors.length]).toEqual([
+    expect([completion.postPending("item-1", [run()]), errors.length]).toEqual([
       false,
       1,
     ]);

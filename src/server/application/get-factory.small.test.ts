@@ -270,6 +270,8 @@ function setUp(options: Options = {}) {
   const waitOfReads: string[] = [];
   // 実行の並びを読んだ、項目の ID。
   const itemRunReads: string[] = [];
+  // 投稿の待ちの読みに渡した、レビューの実行の並び。
+  const postPendingRuns: (readonly Run[])[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
@@ -388,8 +390,10 @@ function setUp(options: Options = {}) {
     reviewHold: () => false,
     findingFixes,
     cleanReviews: {
-      postPending: (workItemId) =>
-        options.cleanReviewsAwaitingPost?.includes(workItemId) === true,
+      postPending: (workItemId, read) => {
+        postPendingRuns.push(read);
+        return options.cleanReviewsAwaitingPost?.includes(workItemId) === true;
+      },
     },
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
@@ -523,6 +527,7 @@ function setUp(options: Options = {}) {
     reads,
     waitOfReads,
     itemRunReads,
+    postPendingRuns,
     logs,
   };
 }
@@ -2483,19 +2488,20 @@ describe("the pull requests that a person can check", () => {
     expect(waitOfReads).toEqual(["review-of-item-1"]);
   });
 
-  // 実行の並びは長い報告も含むので、いちばん新しい実行を2つの材料が使っても、読むのは1回だけにする。
+  // 実行の並びは長い報告も含むので、3つの材料(投稿の待ちを含む)が使っても、読むのは1回だけにする。
   test.each([
     { name: "one run", reviewRuns: [REVIEW_RUN] },
     { name: "no run", reviewRuns: [] },
   ])(
     "reads the runs of a reported review with $name once per answer",
     async ({ reviewRuns }) => {
-      const { getFactory, itemRunReads } = checkable({
+      const { getFactory, itemRunReads, postPendingRuns } = checkable({
         reviewStatuses: { "item-1": "reported" },
         itemRuns: { "review-of-item-1": reviewRuns },
       });
 
       await getFactory();
+      expect(postPendingRuns).toEqual([reviewRuns]);
       expect(itemRunReads).toEqual(["item-1", "review-of-item-1"]);
 
       // 次の答えは、読み直す。

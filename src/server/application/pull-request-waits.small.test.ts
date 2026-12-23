@@ -172,6 +172,8 @@ type Options = {
   readonly reviewOn?: boolean;
   readonly usage?: "usage_limited" | "usage_threshold";
   readonly paused?: Partial<PausedRunFixture>;
+  /** 一時停止の実行の並びで、レビューの実行より先に並ぶ、別の項目の実行。 */
+  readonly pausedBefore?: PausedRunFixture;
   /** 止まりの答えた時刻。null は、まだ答えていない。省くと、開いた止まりがない。 */
   readonly answeredAt?: Date | null;
   readonly findingFixWait?: FindingFixWait;
@@ -207,6 +209,9 @@ function setUp(options: Options = {}) {
         options.paused === undefined
           ? []
           : toPausedRuns([
+              ...(options.pausedBefore === undefined
+                ? []
+                : [options.pausedBefore]),
               {
                 ...REVIEW_RUN,
                 result: "paused",
@@ -490,6 +495,23 @@ describe("waitOf", () => {
         },
       })?.cause,
     ).toBe("resume_needed");
+  });
+
+  test("reads the paused run of the review itself, not of another item", () => {
+    expect(
+      waitOf({
+        review: "paused",
+        paused: { pauseReason: "factory_stopped" },
+        pausedBefore: {
+          ...REVIEW_RUN,
+          id: "other-run",
+          workItemId: "other-item",
+          result: "paused",
+          pauseReason: "user",
+          pausedAt: NOW,
+        },
+      }),
+    ).toEqual({ reason: "review_paused", cause: null, actor: "factory" });
   });
 
   test("tells that a person resumes a paused review whose run is gone", () => {
