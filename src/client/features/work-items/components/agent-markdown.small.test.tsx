@@ -197,8 +197,10 @@ describe("AgentMarkdown body", () => {
 });
 
 describe("AgentMarkdown with a deep nesting", () => {
-  test("renders a quote nested 7999 levels without running out of stack", () => {
-    expect(readText(`${">".repeat(7999)}a`)).toContain("a");
+  // 深さの上限(`MAX_TREE_DEPTH`)を外すと、2000段から3000段でスタックがあふれる(先に流れたテストで変わる)。余裕を見て、4000段で確かめる。
+  // 時間のほとんどは、Markdown の読み取り(micromark)で、深さの2乗で延びる。必要より深くしない。
+  test("renders a quote nested 4000 levels without running out of stack", () => {
+    expect(readText(`${">".repeat(4000)}a`)).toContain("a");
   });
 
   test("renders a list nested a hundred levels", () => {
