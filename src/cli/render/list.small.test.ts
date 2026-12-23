@@ -142,6 +142,40 @@ describe("renderUnfinished", () => {
     ]);
   });
 
+  test("puts the items that wait for a review or a fix in one section below the running ones", () => {
+    const list = {
+      items: [
+        summary({ number: 4, title: "待つ項目" }),
+        summary({ number: 3, title: "マージした", status: "merge_checking" }),
+        summary({
+          number: 2,
+          title: "レビュー",
+          status: "reported",
+          kind: "review",
+          findingFixWait: "fix_running",
+        }),
+        summary({
+          number: 1,
+          title: "PR",
+          status: "in_review",
+          reviewResultWait: { stage: "reviewing", reviewNumber: 5 },
+        }),
+        summary({ number: 6, title: "動く項目", status: "running" }),
+      ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(
+      unfinished(list, [], MARKED).filter((line) => /^[!✗›-] /.test(line)),
+    ).toEqual([
+      "› 進行中 1",
+      "› レビュー・修正待ち 2",
+      "› マージ後の CI 待ち 1",
+      "- 待機中 1  上から順に着手します",
+    ]);
+  });
+
   test("puts the section of the items that wait for input first, above the failed ones", () => {
     const list = {
       items: [

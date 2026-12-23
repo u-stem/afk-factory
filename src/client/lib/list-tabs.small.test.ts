@@ -109,7 +109,14 @@ describe("sectionsOfTab", () => {
     ],
     [
       "auto",
-      ["running", "merge_checking", "awaiting_children", "todo", "scheduled"],
+      [
+        "running",
+        "review_waiting",
+        "merge_checking",
+        "awaiting_children",
+        "todo",
+        "scheduled",
+      ],
     ],
     ["held", ["on_hold"]],
     ["done", []],
@@ -117,13 +124,25 @@ describe("sectionsOfTab", () => {
     expect(sectionsOfTab(tab)).toEqual(sections);
   });
 
-  test("puts each section on the tab that its status belongs to, the waits for the CI and the children on both", () => {
+  test("puts each section on the tab that its items belong to, the waits for the CI and the children on both", () => {
+    // 状態でない区切りの、項目の状態。
+    const itemIn = (section: ReturnType<typeof sectionsOfTab>[number]) => {
+      switch (section) {
+        case "scheduled":
+          return { status: "todo" } as const;
+        case "review_waiting":
+          return {
+            status: "reported",
+            findingFixWait: "fix_running",
+          } as const;
+        default:
+          return { status: section };
+      }
+    };
     const placed = LIST_TABS.every((tab) =>
       sectionsOfTab(tab).every(
         (section) =>
-          // 予約の区切りの項目の状態は、待機中である。
-          tabOfItem({ status: section === "scheduled" ? "todo" : section }) ===
-            tab ||
+          tabOfItem(itemIn(section)) === tab ||
           ((section === "merge_checking" || section === "awaiting_children") &&
             tab === "attention"),
       ),
@@ -187,6 +206,22 @@ describe("tabCounts", () => {
     });
   });
 
+  test("counts a pull request that waits for its review as automatic", () => {
+    const items = [
+      {
+        status: "in_review",
+        productId: null,
+        reviewResultWait: { stage: "review_queued", reviewNumber: 125 },
+      },
+      { status: "in_review", productId: null, reviewResultWait: null },
+    ] as const;
+    expect(tabCounts(items, undefined)).toEqual({
+      attention: 1,
+      auto: 1,
+      held: 0,
+    });
+  });
+
   test("leaves finished items out", () => {
     const items = [
       { status: "done", productId: null },
@@ -217,6 +252,8 @@ describe("showsSectionHeadings", () => {
     [["running", "todo"], true],
     [["running", "todo", "on_hold"], true],
     [["scheduled"], true],
+    [["review_waiting"], false],
+    [["running", "review_waiting"], true],
   ] as const)("with the sections %p is %p", (sections, expected) => {
     expect(showsSectionHeadings(sections)).toBe(expected);
   });
@@ -367,6 +404,15 @@ describe("listPathOfItem", () => {
   test("sends a review that waits for the fix back to the auto tab", () => {
     expect(
       listPathOfItem({ status: "reported", findingFixWait: "fix_queued" }),
+    ).toBe("/auto");
+  });
+
+  test("sends a pull request that waits for its review back to the auto tab", () => {
+    expect(
+      listPathOfItem({
+        status: "in_review",
+        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+      }),
     ).toBe("/auto");
   });
 });

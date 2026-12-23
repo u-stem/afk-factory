@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { statusMarkOf } from "@/cli/render/status-mark";
+import { SECTION_MARKS, statusMarkOf } from "@/cli/render/status-mark";
 import type { WorkItemStatus } from "@/shared/api-types";
 
 describe("statusMarkOf", () => {
@@ -28,4 +28,17 @@ describe("statusMarkOf", () => {
       statusMarkOf({ status: "reported", findingFixWait: "fix_running" }),
     ).toBe("running");
   });
+
+  test.each([
+    { status: "reported", findingFixWait: "rereview_pending" },
+    {
+      status: "in_review",
+      reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+    },
+  ] as const)(
+    "gives a waiting item the mark of the section that it is listed in (%j)",
+    (item) => {
+      expect(statusMarkOf(item)).toBe(SECTION_MARKS.review_waiting);
+    },
+  );
 });

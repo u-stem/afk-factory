@@ -5,10 +5,10 @@ import {
   abnormalSectionNote,
   groupWorkItems,
   isFinished,
-  listedStatusOf,
   SECTION_LABELS,
   sectionFactory,
   sectionNote,
+  sectionOf,
 } from "@/shared/work-item-sections";
 
 const NOW = Date.parse("2026-12-22T00:00:00.000Z");
@@ -36,6 +36,10 @@ describe("SECTION_LABELS", () => {
 
   test("names the section of the items that wait for their start time", () => {
     expect(SECTION_LABELS.scheduled).toBe("予約");
+  });
+
+  test("names the section of the items that wait for a review or a fix", () => {
+    expect(SECTION_LABELS.review_waiting).toBe("レビュー・修正待ち");
   });
 });
 
@@ -177,8 +181,8 @@ describe("groupWorkItems for items that wait for their start time", () => {
   });
 });
 
-describe("groupWorkItems for a review that waits for the fix of its findings", () => {
-  test("puts the review in the running section, not in the section of the reported items", () => {
+describe("groupWorkItems for the items that wait for a review or a fix", () => {
+  test("puts a waiting review in its own section, not in the section of the reported items", () => {
     const waiting = {
       ...item("waiting", "reported"),
       findingFixWait: "fix_running" as const,
@@ -189,48 +193,97 @@ describe("groupWorkItems for a review that waits for the fix of its findings", (
 
     expect(sections).toEqual([
       { id: "in_review", items: [settled] },
-      { id: "running", items: [waiting] },
+      { id: "review_waiting", items: [waiting] },
+    ]);
+  });
+
+  test("keeps only the items whose status is running in the running section", () => {
+    const review = {
+      ...item("review", "reported"),
+      findingFixWait: "fix_running" as const,
+    };
+    const pullRequest = {
+      ...item("pr", "in_review"),
+      reviewResultWait: { stage: "reviewing", reviewNumber: 125 } as const,
+    };
+    const running = item("running", "running");
+
+    const sections = groupWorkItems([review, running, pullRequest], NOW);
+
+    expect(sections).toEqual([
+      { id: "running", items: [running] },
+      { id: "review_waiting", items: [review, pullRequest] },
+    ]);
+  });
+
+  test("puts the section right below the running one, above the other waits", () => {
+    const items = [
+      { ...item("scheduled", "todo"), startAfter: LATER },
+      item("todo", "todo"),
+      item("children", "awaiting_children"),
+      item("merged", "merge_checking"),
+      {
+        ...item("review", "reported"),
+        findingFixWait: "rereview_pending" as const,
+      },
+      item("running", "running"),
+    ];
+
+    expect(groupWorkItems(items, NOW).map((section) => section.id)).toEqual([
+      "running",
+      "review_waiting",
+      "merge_checking",
+      "awaiting_children",
+      "todo",
+      "scheduled",
     ]);
   });
 });
 
-describe("listedStatusOf", () => {
-  test("keeps the status of a reported item that waits for nothing", () => {
-    expect(listedStatusOf({ status: "reported", findingFixWait: null })).toBe(
-      "reported",
+describe("sectionOf", () => {
+  test("puts a reported item that waits for nothing in the section to review", () => {
+    expect(sectionOf({ status: "reported", findingFixWait: null })).toBe(
+      "in_review",
     );
   });
 
-  test("keeps the status of an item that has no such field", () => {
-    expect(listedStatusOf({ status: "reported" })).toBe("reported");
+  test("puts an item that has no such field in the section of its status", () => {
+    expect(sectionOf({ status: "reported" })).toBe("in_review");
   });
 
-  test("puts a reported review that waits for the fix among the running items", () => {
+  test("puts a reported review that waits for the fix in the section of the waits", () => {
     expect(
-      listedStatusOf({ status: "reported", findingFixWait: "fix_queued" }),
-    ).toBe("running");
+      sectionOf({ status: "reported", findingFixWait: "fix_queued" }),
+    ).toBe("review_waiting");
   });
 
-  test("puts a pull request that waits for its review among the running items", () => {
+  test("puts a pull request that waits for its review in the section of the waits", () => {
     expect(
-      listedStatusOf({
+      sectionOf({
         status: "in_review",
         reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
       }),
-    ).toBe("running");
+    ).toBe("review_waiting");
   });
 
-  test("keeps the status of a pull request that waits for nothing", () => {
-    expect(
-      listedStatusOf({ status: "in_review", reviewResultWait: null }),
-    ).toBe("in_review");
+  test("puts a pull request that waits for nothing in the section to review", () => {
+    expect(sectionOf({ status: "in_review", reviewResultWait: null })).toBe(
+      "in_review",
+    );
   });
 
-  test("keeps the status of an item that is not reported", () => {
-    expect(
-      listedStatusOf({ status: "todo", findingFixWait: "fix_queued" }),
-    ).toBe("todo");
+  test("ignores the wait of an item that is not reported", () => {
+    expect(sectionOf({ status: "todo", findingFixWait: "fix_queued" })).toBe(
+      "todo",
+    );
   });
+
+  test.each(["done", "canceled"] as const)(
+    "gives no section to a finished item (%s)",
+    (status) => {
+      expect(sectionOf({ status })).toBeUndefined();
+    },
+  );
 });
 
 describe("isFinished", () => {
