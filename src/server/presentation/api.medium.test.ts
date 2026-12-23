@@ -1110,6 +1110,7 @@ describe("assembled API", () => {
         relabelKept: false,
         findingFixWait: null,
         pullRequestWait: null,
+        runningFix: null,
         reviewResultWait: null,
         review: null,
         audit: null,

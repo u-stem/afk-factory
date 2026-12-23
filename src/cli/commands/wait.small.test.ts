@@ -8,6 +8,7 @@ import {
   detail,
   factory,
   json,
+  REQUEST_ANSWERS,
   type Route,
   run,
   summary,
@@ -760,6 +761,7 @@ describe("afkctl wait --for checkable", () => {
     requestedAt: "2026-12-07T03:00:00.000Z",
     willStart: false,
     wait,
+    ...REQUEST_ANSWERS,
   });
   const LABEL_GONE = { cause: "finding_label_gone", actor: "person" } as const;
   const HELD_REQUEST: State = {

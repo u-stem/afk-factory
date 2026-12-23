@@ -259,6 +259,37 @@ describe("pullRequestConflictNotice", () => {
       );
     });
 
+    test.each([
+      [null, "実行の枠が空いたときに始めます。"],
+      [
+        "repository_unavailable",
+        "リポジトリを使えるようになったときに始めます。",
+      ],
+      ["usage_limited", "利用の上限が解除されたときに始めます。"],
+      ["repository_busy", "同じリポジトリの作業が終わったときに始めます。"],
+      ["pull_request_busy", "この PR の別の作業が終わったときに始めます。"],
+      // 表にない値は、新しいサーバーの知らない値と同じに扱う。
+      ["auto_run_off", "あなたが頼んだ依頼になります。"],
+    ] as const)(
+      "says when the resolution starts after asking, while %s stops it",
+      (cause, sentence) => {
+        const notice = pullRequestConflictNotice(
+          {
+            ...WAITING,
+            changeRequest: {
+              ...WAITING.changeRequest,
+              askedWait: cause === null ? null : { cause },
+            },
+          },
+          ASK,
+        );
+
+        expect(notice?.detail).toBe(
+          `このままではマージできません。並べてある衝突の解消は今は始まりません。「衝突の解消を頼む」を押すと${sentence}GitHub か手元で解消して push することもできます。`,
+        );
+      },
+    );
+
     test("tells an item of the setup to solve it by hand, as before", () => {
       expect(
         pullRequestConflictNotice({ ...WAITING, kind: "setup" }, ASK)

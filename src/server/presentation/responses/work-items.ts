@@ -267,7 +267,13 @@ export function toDetailResponse(item: WorkItemDetail) {
             willStart: item.changeRequest.willStart,
             // 依頼を止めているものと、それを解く側。枠を待つだけなら null。画面の知らせの帯と、CLI の「修正依頼」の節が、文を選ぶのに使う。MCP の入口には出さない。
             wait: item.changeRequest.wait,
+            // 並んだ依頼に、この後起こりうること(始めないか、指摘に差し替わりうるか、指摘を待たせるか、後にレビューが始まりうるか)。CLI の「次に」の行が、文を選ぶのに使う。MCP の入口には出さない。
+            outlook: item.changeRequest.outlook,
+            // 人が頼み直しても、止めているものと、それを解く側。枠を待つだけなら null。画面と CLI の衝突の知らせが、文を選ぶのに使う。MCP の入口には出さない。
+            askedWait: item.changeRequest.askedWait,
           },
+    // 動いているか一時停止の修正の後に、レビューが始まりうるか。修正が動いていなければ null。CLI の「次に」の行が使う。MCP の入口には出さない。
+    runningFix: item.runningFix,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };

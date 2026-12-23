@@ -789,3 +789,70 @@ describe("requestWaitOf", () => {
     ).toBeNull();
   });
 });
+
+describe("askedWaitOf", () => {
+  const askedWaitOf = (
+    options: Options,
+    review: WorkItemStatus | null = null,
+  ) =>
+    setUp(options).askedWaitOf(
+      "item-1",
+      review === null ? null : { status: review },
+    );
+
+  test("tells nothing when the request only waits for a slot", () => {
+    expect(askedWaitOf({}, "reported")).toBeNull();
+  });
+
+  test("does not tell what does not stop a request of a person", () => {
+    expect(
+      askedWaitOf({
+        autoRun: false,
+        usage: "usage_threshold",
+        reviewHeld: true,
+      }),
+    ).toBeNull();
+  });
+
+  test.each<
+    [string, Options, WorkItemStatus | null, string, "person" | "factory"]
+  >([
+    [
+      "the repository cannot be used, before the usage limit",
+      { denied: "archived", usage: "usage_limited" },
+      null,
+      "repository_unavailable",
+      "person",
+    ],
+    [
+      "the usage limit is reached",
+      { usage: "usage_limited", autoRun: false },
+      null,
+      "usage_limited",
+      "factory",
+    ],
+    [
+      "another run uses the repository",
+      { itemWait: "repository_busy" },
+      null,
+      "repository_busy",
+      "factory",
+    ],
+    [
+      "another run works on the pull request",
+      { itemWait: "pull_request_busy" },
+      null,
+      "pull_request_busy",
+      "factory",
+    ],
+    [
+      "the review of the pull request runs, which leaves no mark on the item",
+      { reviewHeld: true },
+      "running",
+      "pull_request_busy",
+      "factory",
+    ],
+  ])("tells that %s", (_case, options, review, cause, actor) => {
+    expect<unknown>(askedWaitOf(options, review)).toEqual({ cause, actor });
+  });
+});

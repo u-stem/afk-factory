@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { detail, run } from "@/cli/fakes.test-support";
+import { detail, REQUEST_ANSWERS, run } from "@/cli/fakes.test-support";
 import {
   DESIGN_TEXT,
   DETAIL_TEXT,
@@ -148,6 +148,7 @@ const FULL_DETAIL: WorkItemDetail = detail({
     requestedAt: REQUESTED_AT,
     willStart: true,
     wait: null,
+    ...REQUEST_ANSWERS,
   },
 });
 
@@ -339,6 +340,7 @@ describe("withoutReviewText", () => {
           requestedAt: REQUESTED_AT,
           willStart: true,
           wait: null,
+          ...REQUEST_ANSWERS,
         },
       }),
       runs: [],
@@ -355,6 +357,7 @@ describe("withoutReviewText", () => {
           requestedAt: REQUESTED_AT,
           willStart: true,
           wait: null,
+          ...REQUEST_ANSWERS,
         },
       }),
       runs: [],

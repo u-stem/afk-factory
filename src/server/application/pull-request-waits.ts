@@ -79,6 +79,20 @@ export type PullRequestWaits = {
     request: ChangeRequest,
     origin: Run | undefined,
   ) => PullRequestWaitStop | null;
+  /**
+   * 並んでいる修正依頼に、人が今頼んだ中身を足したとき、それでも止めているものと、それを解く側を返す。
+   *
+   * ファクトリーが並べた衝突の解消を、人が頼み直したときに、すぐ始まるかを言うのに使う。
+   * 自動進行の切れと使用率は、人の依頼を止めないので、見ない。
+   *
+   * @param workItemId PR の項目の ID。
+   * @param review その PR のレビューの項目。なければ null。
+   * @returns 止めているもの。枠を待つだけなら null。
+   */
+  readonly askedWaitOf: (
+    workItemId: string,
+    review: Pick<ReviewLink, "status"> | null,
+  ) => PullRequestWaitStop | null;
 };
 
 const FINDING_HOLD_CAUSES: Readonly<Record<FindingHold, PullRequestWaitCause>> =
@@ -102,7 +116,7 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
  *   `onError` は、再レビューの判断の記録を読めなかったときの、例外の出し先。
- * @returns PR の待ちと、修正依頼の待ちを返す関数の組。
+ * @returns PR の待ちと、修正依頼の待ちと、人が頼み直したときの待ちを返す関数の組。
  */
 export function createPullRequestWaits(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -279,17 +293,30 @@ export function createPullRequestWaits(deps: {
       : "finding_label_unverified";
   };
 
+  // 依頼の中身によらず、項目に付いた印で止めているもの。
+  const accessCauseOf = (
+    workItemId: string,
+  ): PullRequestWaitCause | undefined =>
+    isAccessBlocked(deps.blocks.get(workItemId))
+      ? "repository_unavailable"
+      : undefined;
+  const overlapCauseOf = (
+    workItemId: string,
+  ): PullRequestWaitCause | undefined => {
+    const mark = deps.blocks.reasonOf(workItemId);
+    return mark === "repository_busy" || mark === "pull_request_busy"
+      ? mark
+      : undefined;
+  };
+
   const requestWaitOf: PullRequestWaits["requestWaitOf"] = (
     request,
     origin,
   ) => {
     const { workItemId, entries } = request;
-    const mark = deps.blocks.reasonOf(workItemId);
     return waitStopOf(
       present<PullRequestWaitCause>([
-        isAccessBlocked(deps.blocks.get(workItemId))
-          ? "repository_unavailable"
-          : undefined,
+        accessCauseOf(workItemId),
         findingCauseOf(request),
         isHeldByReview(request, origin, deps.reviewHold)
           ? "review_undecided"
@@ -298,12 +325,21 @@ export function createPullRequestWaits(deps: {
         someEntryAnswers("startsWithoutAutoRun", entries)
           ? deps.humanIdle()
           : deps.automatedIdle(),
-        mark === "repository_busy" || mark === "pull_request_busy"
-          ? mark
-          : undefined,
+        overlapCauseOf(workItemId),
       ]),
     );
   };
+
+  const askedWaitOf: PullRequestWaits["askedWaitOf"] = (workItemId, review) =>
+    waitStopOf(
+      present<PullRequestWaitCause>([
+        accessCauseOf(workItemId),
+        deps.humanIdle(),
+        // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。レビューの実行と重なることは、レビューの状態から決める。
+        overlapCauseOf(workItemId) ??
+          (review?.status === "running" ? "pull_request_busy" : undefined),
+      ]),
+    );
 
   return {
     waitOf: (item, runs) => {
@@ -321,5 +357,6 @@ export function createPullRequestWaits(deps: {
       });
     },
     requestWaitOf,
+    askedWaitOf,
   };
 }

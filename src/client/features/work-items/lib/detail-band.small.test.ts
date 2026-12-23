@@ -109,6 +109,13 @@ describe("bandFactsOf", () => {
       requestedAt: "2026-12-17T00:00:00.000Z",
       willStart: cause === null,
       wait: cause === null ? null : { cause, actor: "factory" },
+      outlook: {
+        neverStarts: false,
+        mayBecomeFindings: false,
+        keepsFindingsWaiting: false,
+        reviewMayFollow: true,
+      },
+      askedWait: null,
     };
   }
 
