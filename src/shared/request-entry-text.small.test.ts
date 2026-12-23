@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  type ChangeRequestEntryKind,
+  isChangeRequestEntryKind,
+  isFindingOnly,
+} from "@/server/domain/change-request";
 import type { ChangeRequestStop } from "@/shared/api-types";
 import {
   type ChangeRequestWait,
@@ -13,6 +18,7 @@ import {
   GITHUB_SOURCE_LABEL,
   hasFindingEntry,
   hasGithubEntry,
+  holdsOnlyFindings,
   OUTDATED_LABEL,
 } from "@/shared/request-entry-text";
 
@@ -40,6 +46,41 @@ describe("hasFindingEntry", () => {
 
   test("is false for entries without a finding", () => {
     expect(hasFindingEntry([{ finding: null }, {}])).toBe(false);
+  });
+});
+
+describe("holdsOnlyFindings and the one of the server", () => {
+  // 表の型が、種別の抜けを許さない。
+  const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
+    screen: false,
+    conflict: false,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: true,
+  };
+
+  test.each(Object.keys(EXPECTED).filter(isChangeRequestEntryKind))(
+    "agree on a request of %s, alone and with a finding",
+    (kind) => {
+      const requests = [
+        [{ kind }],
+        [{ kind: "review_finding" }, { kind }],
+      ] as const;
+
+      expect(requests.map(holdsOnlyFindings)).toEqual([
+        EXPECTED[kind],
+        EXPECTED[kind],
+      ]);
+      expect(requests.map(isFindingOnly)).toEqual(
+        requests.map(holdsOnlyFindings),
+      );
+    },
+  );
+
+  test("agree on a request without entries", () => {
+    expect([holdsOnlyFindings([]), isFindingOnly([])]).toEqual([false, false]);
   });
 });
 

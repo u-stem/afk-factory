@@ -29,6 +29,7 @@ import { holdsHumanEntry } from "@/shared/pull-request-conflict-text";
 import {
   type ChangeRequestWait,
   changeRequestWaitOf,
+  holdsOnlyFindings,
 } from "@/shared/request-entry-text";
 import {
   attemptText,
@@ -235,24 +236,25 @@ const REQUEST_HOLDS: readonly ChangeRequestWait[] = [
 // 並んでいる修正依頼が、人が解くまで始まらないなら、その文。
 // 衝突の解消の待ち(`resolution`)は、レビューの指摘の扱いが決まれば始まることがあり、重なりの待ちは、ひとりでに解けるので、含めない。
 // 人が今頼んだ中身を持つ依頼が始まらないのは、リポジトリを使ってはいけない印があるときだけである(サーバーの `queuedRequestWillStart`)。どの印かは、確認待ちの項目の応答にない。
-// 持たない依頼が、同じ印だけで始まらないときは、含めない。自動進行も切れていれば、含める。サーバーは、重なった理由のうち印だけを答えるので、自動進行の設定で補う。
+// 持たない依頼が、同じ印で始まらないときは、次のどちらかなら含める。サーバーは、重なった理由のうち印だけを答えるので、隠れた理由を見落とさないため。
+// - 自動進行も切れている
+// - 指摘だけの依頼である。設定の切れかラベルの外れが隠れていても、応答から見分けられない。印も人が解くものなので、印だけのときも含める
+// 応答に `wait` の欄がない古いサーバーでは、持たない依頼の理由を読めないので、含めずに待ち続ける。
 function requestHoldOf(
   detail: WorkItemDetail,
   autoRun: boolean,
 ): string | undefined {
   const request = detail.changeRequest;
-  if (
-    request !== null &&
-    !request.willStart &&
-    holdsHumanEntry(request.entries)
-  ) {
+  if (request === null) return undefined;
+  if (!request.willStart && holdsHumanEntry(request.entries)) {
     return "リポジトリを使えないため、並んでいる修正依頼を始められません";
   }
   const wait = changeRequestWaitOf(request);
   if (wait === undefined) return undefined;
   const held =
     REQUEST_HOLDS.includes(wait) ||
-    (wait === "repository_unavailable" && !autoRun);
+    (wait === "repository_unavailable" &&
+      (!autoRun || holdsOnlyFindings(request.entries)));
   return held ? changeRequestWaitText(wait) : undefined;
 }
 

@@ -761,7 +761,7 @@ describe("afkctl wait --for checkable", () => {
 
   // 中身が1件の、並んでいる修正依頼。
   const requestOf = (
-    kind: "screen" | "issue_comment",
+    kind: "screen" | "issue_comment" | "review_finding",
     cause: ChangeRequestStop["cause"] | null,
     willStart = cause === null,
   ): WorkItemDetail["changeRequest"] => ({
@@ -888,6 +888,15 @@ describe("afkctl wait --for checkable", () => {
       {
         ...IN_REVIEW,
         changeRequest: requestOf("issue_comment", "repository_unavailable"),
+      },
+    ],
+    // 指摘だけの依頼では、設定の切れかラベルの外れが、リポジトリの印に隠れていることがある。
+    [
+      "リポジトリを使えないためまだ始めません",
+      {
+        ...IN_REVIEW,
+        autoRun: true,
+        changeRequest: requestOf("review_finding", "repository_unavailable"),
       },
     ],
     [

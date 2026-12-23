@@ -33,6 +33,23 @@ export function hasFindingEntry(
 }
 
 /**
+ * 依頼の中身が、レビューの指摘だけでできているかを答える。
+ *
+ * サーバーの `isFindingOnly`(`server/domain/change-request.ts`)と同じ答えである。
+ * `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+ *
+ * @param entries 依頼の中身。中身がなければ false。
+ */
+export function holdsOnlyFindings(
+  entries: readonly { readonly kind: string }[],
+): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => entry.kind === "review_finding")
+  );
+}
+
+/**
  * 依頼の中身の出どころの行を、語の並びにする。画面は語を並べ、`afkctl` は ` · ` でつなぐ。
  *
  * GitHub のコメントは、「GitHub」、場所、差分が変わった印の順に並べる。
