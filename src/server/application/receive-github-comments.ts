@@ -53,7 +53,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットで、読み切れているときだけ進む。先頭が違うか、読み切れていなければ、その印を付けて止める(画面が理由を出す)
  * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。ファクトリーが書いたレビューの指摘の下の返信と、解決済みのスレッドのコメントは、見送ったと記録する。ほかの人も書いたスレッドでも、本人のコメントは選ぶ。ほかの人のコメントは、書いた人の確かめで外れ、本文を読まない
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
- * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
+ * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントと、GitHub に断られたコメントは、この回は飛ばす。
  *    本文が返らなかったコメントは、数だけをログに残す(本文は書かない)。
  *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
  *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)。ほかの人が書いたコメントのあるスレッドへの返信は、行の数も同じに残す。そのことは、依頼の中身に記録する(`isInForeignThread`)
@@ -207,9 +207,9 @@ export function createReceiveGithubComments(deps: {
       return read.failure === "gh_rate_limited" ? "backoff" : "done";
     }
     const contents = new Map(
-      read.value.map((content) => [content.id, content]),
+      read.value.contents.map((content) => [content.id, content]),
     );
-    // 頼んだのに本文が返らなかったコメントは、消えたか、形が読めなかったものである。次の回に確かめ直すので、数だけをログに残す。本文は書かない。
+    // 頼んだのに本文が返らなかったコメントは、消えたか、GitHub に断られたか、形が読めなかったものである。次の回に確かめ直すので、数だけをログに残す。本文は書かない。
     const unreadable = batch.filter((meta) => !contents.has(meta.id)).length;
     if (unreadable > 0) {
       deps.log(
@@ -238,7 +238,7 @@ export function createReceiveGithubComments(deps: {
     const skipped: SkippedComment[] = [];
     for (const meta of batch) {
       const content = contents.get(meta.id);
-      // 消えたコメントと、印を読んだ後に編集されたコメントは、記録せずに、次の回に確かめ直す。
+      // 消えたコメントと、断られたコメントと、印を読んだ後に編集されたコメントは、記録せずに、次の回に確かめ直す。
       if (
         content === undefined ||
         content.updatedAt.getTime() !== meta.updatedAt.getTime()

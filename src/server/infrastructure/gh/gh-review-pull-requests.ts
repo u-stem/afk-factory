@@ -403,8 +403,9 @@ export function createGhReviewPullRequests(options: {
             .slice(start, start + STATE_CHUNK)
             .flatMap((id) => ["-f", `ids[]=${id}`]),
         ]);
-        // 消えた PR は、`NOT_FOUND` の誤りと null で返る。答えとして読み、状態の分からないものとして飛ばす。
-        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        // 消えた PR は `NOT_FOUND`、組織に断られた PR は `FORBIDDEN` の誤りと null で返る。どちらも答えとして読み、状態の分からないものとして飛ばす。
+        // 読めない1件のために、ほかの PR の状態まで失わないため。
+        const answer = judgeGraphql(result, envToken);
         if (!answer.ok) return answer;
         const parsed = stateAnswerSchema.safeParse(answer.body);
         if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
@@ -429,6 +430,8 @@ export function createGhReviewPullRequests(options: {
         `id=${id}`,
       ]);
       // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
+      // 組織に断られた(`FORBIDDEN`)ときは、null にせず失敗にする。1件だけを読むので、ほかの PR は巻き込まない。
+      // 呼ぶ側は、null なら、指摘の受け渡しや再レビューをやめたと記録し、失敗なら、記録せずに後で読み直す。断られただけの PR で、やめないため。
       const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
       if (!answer.ok) return answer;
       const parsed = snapshotAnswerSchema.safeParse(answer.body);
@@ -474,6 +477,8 @@ export function createGhReviewPullRequests(options: {
         `id=${id}`,
       ]);
       // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
+      // 組織に断られた(`FORBIDDEN`)ときは、null にせず失敗にする。1件だけを読むので、ほかの PR は巻き込まない。
+      // チェックの欄だけを断られると、その欄が null で返る。答えとして読むと、チェックが1つもないことと読み違えるため。
       const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
       if (!answer.ok) return answer;
       const parsed = headChecksAnswerSchema.safeParse(answer.body);

@@ -14,6 +14,7 @@ import type {
   ReplyTarget,
   ReviewReplyStore,
 } from "@/server/application/ports/review-reply-store";
+import type { GithubCommentContent } from "@/server/domain/github-comment";
 import { REREVIEW_LIMIT } from "@/server/domain/pull-request-review";
 import {
   hasWriteAccess,
@@ -58,6 +59,46 @@ function ignored(
   };
 }
 
+// 本文を読んだ返信を、数えるかを決める。`content` がないのは、本文を読む前に消えた返信である。断られた返信は、渡さない。
+function decideContent(
+  { meta, authorIsViewer }: Survivor,
+  content: GithubCommentContent | undefined,
+): ReplyDecision {
+  const author = authorOf(meta);
+  if (content === undefined || author === null) {
+    return ignored(meta, authorIsViewer, "gone");
+  }
+  const verdict = judgeReplyContent(
+    {
+      body: content.body,
+      isMinimized: content.isMinimized,
+      editorId:
+        content.editor === null
+          ? null
+          : content.editor.kind === "user"
+            ? content.editor.id
+            : "",
+    },
+    { id: author.id, isViewer: authorIsViewer },
+  );
+  if (verdict.verdict === "ignored") {
+    return ignored(meta, authorIsViewer, verdict.reason);
+  }
+  return {
+    id: meta.id,
+    reviewCommentId: meta.rootId,
+    createdAt: meta.createdAt,
+    authorIsViewer,
+    authorLogin: author.login,
+    outcome: {
+      kind: "counted",
+      body: verdict.body,
+      path: content.path,
+      line: content.line,
+    },
+  };
+}
+
 /**
  * ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにするユースケースを作る。
  *
@@ -73,6 +114,7 @@ function ignored(
  *    権限を読めなかったとき(ネットワーク、回数の上限)は、記録せず、次の回にもう一度決める。権限の答えがないときは、数えない
  * 4. 数える候補のうち、一番新しい更新から、静かな時間(`INTAKE_QUIET_PERIOD_MS`)が過ぎていなければ、待つ。続けて書かれた返信が、1回の再レビューになる
  * 5. 数える候補を、古い順に上限(`REREVIEW_REPLIES_MAX`)まで取り、本文を読んで、もう一度決める(`judgeReplyContent`)。上限を超えた返信は、見たものとして記録する
+ *    GitHub に断られた返信は、記録せず、次の回に読み直す。ほかの返信は、いつもどおり決める
  * 6. 決めたことを書き、数えた返信が1つでもあれば、同じトランザクションで項目を着手待ちに戻す(`ReviewReplyStore.record`)。履歴の理由は `rereview`
  * 数えた返信を、再レビューの準備が、実行の記録に結ぶ。同意した先頭のコミットは、書き換えない。
  * 再レビューを始めたときは、数えた返信に、目(`EYES`)のリアクションをつける(`addEyesReactions`)。再レビューの記録を書いた後に、1回だけ試す。つけられなくても、再レビューは止めない。
@@ -292,52 +334,28 @@ export function createStartPullRequestRereviews(deps: {
       if (decisions.length > 0) write(false);
       return { stop: contents.failure === "gh_rate_limited" };
     }
-    forget(textKey);
     if (!enabled()) return { stop: true };
+    const { refused } = contents.value;
     const byId = new Map(
-      contents.value.map((content) => [content.id, content]),
+      contents.value.contents.map((content) => [content.id, content]),
     );
-    const countedIds: string[] = [];
-    for (const survivor of counting) {
-      const { meta, authorIsViewer } = survivor;
-      const content = byId.get(meta.id);
-      const author = authorOf(meta);
-      if (content === undefined || author === null) {
-        decisions.push(ignored(meta, authorIsViewer, "gone"));
-        continue;
-      }
-      const verdict = judgeReplyContent(
-        {
-          body: content.body,
-          isMinimized: content.isMinimized,
-          editorId:
-            content.editor === null
-              ? null
-              : content.editor.kind === "user"
-                ? content.editor.id
-                : "",
-        },
-        { id: author.id, isViewer: authorIsViewer },
+    // 断られた返信は、消えた返信と違い、今もあるかもしれない。記録すると二度と読まないので、記録せず、次の回に読み直す。
+    const settled = counting
+      .filter(({ meta }) => !refused.has(meta.id))
+      .map((survivor) => decideContent(survivor, byId.get(survivor.meta.id)));
+    if (refused.size > 0) {
+      note(
+        textKey,
+        `GitHub refused to show the text of ${refused.size} reply(ies) of the pull request ${where}`,
       );
-      if (verdict.verdict === "ignored") {
-        decisions.push(ignored(meta, authorIsViewer, verdict.reason));
-        continue;
-      }
-      countedIds.push(meta.id);
-      decisions.push({
-        id: meta.id,
-        reviewCommentId: meta.rootId,
-        createdAt: meta.createdAt,
-        authorIsViewer,
-        authorLogin: author.login,
-        outcome: {
-          kind: "counted",
-          body: verdict.body,
-          path: content.path,
-          line: content.line,
-        },
-      });
+    } else {
+      forget(textKey);
     }
+    decisions.push(...settled);
+    if (decisions.length === 0) return { stop };
+    const countedIds = settled
+      .filter((decision) => decision.outcome.kind === "counted")
+      .map((decision) => decision.id);
     const outcome = write(countedIds.length > 0);
     if (outcome === "started") {
       deps.log(

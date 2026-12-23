@@ -233,6 +233,8 @@ function fakes(options: {
   readonly contents?: (
     ids: readonly string[],
   ) => GithubAnswer<readonly GithubCommentContent[]>;
+  /** 本文を GitHub に断られる返信の ID。 */
+  readonly refused?: ReadonlySet<string>;
   readonly reaction?: (subjectId: string) => ReactAnswer;
 }): Fakes {
   const reads: string[] = [];
@@ -269,12 +271,14 @@ function fakes(options: {
       readContents: async (requested) => {
         const ids = requested.map((comment) => comment.id);
         contents.push([...ids]);
-        return (
-          options.contents?.(ids) ?? {
-            ok: true,
-            value: ids.map((id) => content(id)),
-          }
-        );
+        const refused = options.refused ?? new Set<string>();
+        const answer = options.contents?.(ids) ?? {
+          ok: true,
+          value: ids.filter((id) => !refused.has(id)).map((id) => content(id)),
+        };
+        return answer.ok
+          ? { ok: true, value: { contents: answer.value, refused } }
+          : answer;
       },
     },
   };
@@ -1200,6 +1204,56 @@ describe("the text of a reply", () => {
     await round(parts)();
 
     expect(replyRows()).toEqual([["reply-1", "ignored", "gone", 1]]);
+  });
+
+  test("starts a re-review for the other replies and leaves out one that GitHub refuses", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan([reply("reply-1"), reply("reply-2")])),
+      },
+      refused: new Set(["reply-1"]),
+    });
+
+    await round(parts)();
+
+    expect([
+      statusOf(),
+      replyRows().map((row) => row.slice(0, 2)),
+      parts.reacted,
+    ]).toEqual(["todo", [["reply-2", "counted"]], ["reply-2"]]);
+  });
+
+  test("reads a refused reply again and counts it once GitHub shows it", async () => {
+    const refused = new Set(["reply-1"]);
+    const run = round(
+      fakes({
+        scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+        refused,
+      }),
+    );
+
+    await run();
+    const afterRefusal = [statusOf(), replyRows()];
+    refused.clear();
+    await run();
+
+    expect([afterRefusal, statusOf()]).toEqual([["reported", []], "todo"]);
+  });
+
+  test("says once that GitHub refuses the text of a reply", async () => {
+    const run = round(
+      fakes({
+        scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+        refused: new Set(["reply-1"]),
+      }),
+    );
+
+    await run();
+    await run();
+
+    expect(logs).toEqual([
+      "GitHub refused to show the text of 1 reply(ies) of the pull request acme/blog#7",
+    ]);
   });
 
   test("still starts a re-review for the other replies when one is ignored", async () => {
