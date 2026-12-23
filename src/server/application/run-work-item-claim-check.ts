@@ -393,7 +393,7 @@ function combined(examined: number, rule: Part, judge: Part): ClaimCheck {
  * 本文が代わりの文のときは、どちらも確かめず、理由(`stand_in`)を結果にする。
  *
  * @param context 実行。
- * @param input `body` は、確かめる本文(エージェントが書いた部分)。`standIn` は、本文がファクトリーの代わりの文なら true。`verified` は、検証の結果。`files` は、変えたファイル(足した行と消した行の数つき)で、差分を渡さないとき(衝突の解消、読めなかったとき)は undefined。
+ * @param input `body` は、確かめる本文(エージェントが書いた部分)。`standIn` は、本文がファクトリーの代わりの文なら true。`verified` は、検証の結果。`files` は、変えたファイル(足した行と消した行の数つき)で、差分を読めなかったときは undefined。
  * @returns 結果。
  */
 export async function checkBodyClaims(

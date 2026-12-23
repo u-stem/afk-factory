@@ -178,24 +178,25 @@ describe("pullRequestBase", () => {
   });
 
   describe("the merge commit that the factory made for a conflict", () => {
-    // 木に `a.txt` だけを置いたコミットを作る。
-    function commitFile(
+    // 木に、渡したファイルだけを置いたコミットを作る。
+    function commitFiles(
       message: string,
-      content: string,
+      files: Readonly<Record<string, string>>,
       ...parents: string[]
     ): string {
-      const blob = Bun.spawnSync(
-        ["git", `--git-dir=${clone}`, "hash-object", "-w", "--stdin"],
-        {
-          stdin: new TextEncoder().encode(content),
-          env: { PATH: process.env.PATH ?? "", HOME: root },
-        },
-      )
-        .stdout.toString()
-        .trim();
+      const env = { PATH: process.env.PATH ?? "", HOME: root };
+      const entries = Object.entries(files).map(([path, content]) => {
+        const blob = Bun.spawnSync(
+          ["git", `--git-dir=${clone}`, "hash-object", "-w", "--stdin"],
+          { stdin: new TextEncoder().encode(content), env },
+        )
+          .stdout.toString()
+          .trim();
+        return `100644 blob ${blob}\t${path}\n`;
+      });
       const tree = Bun.spawnSync(["git", `--git-dir=${clone}`, "mktree"], {
-        stdin: new TextEncoder().encode(`100644 blob ${blob}\ta.txt\n`),
-        env: { PATH: process.env.PATH ?? "", HOME: root },
+        stdin: new TextEncoder().encode(entries.join("")),
+        env,
       })
         .stdout.toString()
         .trim();
@@ -206,6 +207,15 @@ describe("pullRequestBase", () => {
         "-m",
         message,
       );
+    }
+
+    // 木に `a.txt` だけを置いたコミットを作る。
+    function commitFile(
+      message: string,
+      content: string,
+      ...parents: string[]
+    ): string {
+      return commitFiles(message, { "a.txt": content }, ...parents);
     }
 
     test("moves the base to the tip of the default branch that the run recorded", async () => {
@@ -247,6 +257,107 @@ describe("pullRequestBase", () => {
         merged.kind === "conflicts" ? merged.mergeCommit : "not a conflict";
 
       expect(await baseOf(start, newer, mergeCommit)).toBe(start);
+    });
+
+    describe("with the resolution of an agent on top", () => {
+      // 既定のブランチを取り込んだ先頭に、`a.txt` の衝突を解いたコミットを足す。`from` は、既定のブランチが分かれたコミット。
+      async function resolved(from: "start" | "before the start") {
+        const older = commitFiles("older", {
+          "a.txt": "1\n2\n3\n",
+          "main.txt": "old",
+          "work.txt": "old",
+        });
+        const start = commitFiles(
+          "start",
+          {
+            "a.txt": "1\n2\n3\n",
+            "dropped.txt": "new",
+            "main.txt": "old",
+            "work.txt": "old",
+          },
+          older,
+        );
+        const head = commitFiles(
+          "work",
+          {
+            "a.txt": "1\nL\n3\n",
+            "dropped.txt": "new",
+            "main.txt": "old",
+            "work.txt": "new",
+          },
+          start,
+        );
+        const target = commitFiles(
+          "main",
+          {
+            "a.txt": "1\nR\n3\n",
+            ...(from === "start" ? { "dropped.txt": "new" } : {}),
+            "main.txt": "new",
+            "work.txt": "old",
+          },
+          from === "start" ? start : older,
+        );
+        const workspace = createGitWorkspace({
+          reposDir: join(root, "repos"),
+          env: { PATH: process.env.PATH, HOME: root },
+          timeoutMs: 30_000,
+        });
+        const merged = await workspace.mergeForResolution(
+          FULL_NAME,
+          head,
+          target,
+        );
+        if (merged.kind !== "conflicts") throw new Error("not a conflict");
+        const solved = commitFiles(
+          "solve",
+          {
+            "a.txt": "1\nboth\n3\n",
+            "dropped.txt": "new",
+            "main.txt": "new",
+            "work.txt": "new",
+          },
+          merged.mergeCommit,
+        );
+        // 変更の一覧と、行の数を添えた差分の、両方のパス。
+        const changedFrom = async (sha: string) => ({
+          changes: (await workspace.changesSince(FULL_NAME, sha, solved)).map(
+            ({ path }) => path,
+          ),
+          counted: (await workspace.treeDiff(FULL_NAME, sha, solved)).map(
+            ({ path }) => path,
+          ),
+        });
+        return { start, target, solved, changedFrom };
+      }
+
+      const both = (paths: string[]) => ({
+        changes: paths,
+        counted: paths,
+      });
+
+      test("differs from the merged tip only in the work and in the files that the resolution rewrote", async () => {
+        const { target, changedFrom } = await resolved("start");
+
+        expect(await changedFrom(target)).toEqual(both(["a.txt", "work.txt"]));
+      });
+
+      test("keeps the base at the start commit, whose diff holds what was merged, when the default branch was moved back", async () => {
+        const { start, target, solved, changedFrom } =
+          await resolved("before the start");
+
+        expect([
+          await baseOf(start, target, solved),
+          await changedFrom(start),
+        ]).toEqual([start, both(["a.txt", "main.txt", "work.txt"])]);
+      });
+
+      test("differs from the merged tip in the work and in what the default branch dropped when it was moved back", async () => {
+        const { target, changedFrom } = await resolved("before the start");
+
+        expect(await changedFrom(target)).toEqual(
+          both(["a.txt", "dropped.txt", "work.txt"]),
+        );
+      });
     });
   });
 });

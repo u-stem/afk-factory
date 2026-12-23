@@ -318,7 +318,7 @@ export function changedTestFiles(
  * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
- * @param changes PR ぜんたいの起点(PR を作る実行は着手のコミット、修正の実行は PR の基点)から作業ブランチの先頭までに変わったファイル。
+ * @param changes PR ぜんたいの起点(PR を作る実行は着手のコミット、修正の実行は PR の基点、既定のブランチを取り込んだ実行は取り込んだ先頭)から作業ブランチの先頭までに変わったファイル。
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
