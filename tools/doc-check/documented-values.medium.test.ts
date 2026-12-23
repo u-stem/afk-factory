@@ -186,11 +186,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `MCP の入口からは、${hours}時間に${checks}回までです`,
   ],
   [
-    "docs/guide/safety.md",
+    "docs/reference/safety.md",
     `1回が${mcpSeconds}秒と${budget}米ドルを目安に止まり`,
   ],
   [
-    "docs/guide/safety.md",
+    "docs/reference/safety.md",
     `MCP の入口から頼めるのは、${hours}時間に${checks}回までです`,
   ],
   [
@@ -231,7 +231,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // Issue から足せる、終わっていない項目の上限(`ISSUE_OPEN_ITEM_LIMIT`)
   [
-    "docs/guide/issues.md",
+    "docs/reference/issues.md",
     `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までです`,
   ],
   [
@@ -241,7 +241,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // 読めなかったものを1行ずつ出す件数(`TOOLTIP_FAILURE_LIMIT`、`FAILURE_LIMIT`)
   [
-    "docs/guide/issues.md",
+    "docs/reference/issues.md",
     `先頭の${TOOLTIP_FAILURE_LIMIT}件までを出し、残りは「ほか2件」のように件数だけを出します`,
   ],
   [
@@ -264,31 +264,31 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `本物のポート（${production} から ${lastPort}）を避ける`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `\`bun start\` は \`http://127.0.0.1:${production}\` で待ち受けます`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `メインの checkout では \`http://127.0.0.1:${development}\` で待ち受けます`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `git の worktree では ${firstWorktree} から ${lastPort} の最初の空きポートで待ち受けます`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `\`bun start\` は、${production} が使用中なら止まります`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `メインの checkout の \`bun dev\` は、${development} が使用中なら止まります`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `git の worktree の \`bun dev\` は、${firstWorktree} から ${lastPort} のすべてが使用中のときだけ止まります`,
   ],
   [
-    "docs/guide/notifications.md",
+    "docs/reference/notifications.md",
     `\`bun start\`（${production}）と \`bun dev\`（${development} など）`,
   ],
   [
@@ -324,7 +324,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // レビューの行のコメントの上限(`MAX_REVIEW_INLINE_COMMENTS`)
   [
-    "docs/guide/pull-request-reviews.md",
+    "docs/reference/pull-request-reviews.md",
     `1つのレビューに、${MAX_REVIEW_INLINE_COMMENTS}件までです`,
   ],
   [
@@ -338,7 +338,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // 1回の再レビューに数える返信の上限(`REREVIEW_REPLIES_MAX`)
   [
-    "docs/guide/pull-request-reviews.md",
+    "docs/reference/pull-request-reviews.md",
     `1回に数える返信は、${REREVIEW_REPLIES_MAX}件までです`,
   ],
   [
@@ -352,7 +352,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // レビューのエージェントに渡す検証の件数(`CONFIG_LIMITS.checks`)
   [
-    "docs/guide/pull-request-reviews.md",
+    "docs/reference/pull-request-reviews.md",
     `先頭から${CONFIG_LIMITS.checks}件を超えた分の検証`,
   ],
 
@@ -370,11 +370,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // ミューテーションテストの上限(`MUTATION_TEST_LIMITS`)
   [
-    "docs/guide/repositories.md",
+    "docs/reference/repositories.md",
     `コマンドは、${mutationMinutes}分までに終わるようにします`,
   ],
   [
-    "docs/guide/repositories.md",
+    "docs/reference/repositories.md",
     `${mutationMinutes}分で止め、報告が書かれていても読みません`,
   ],
   ["docs/factory/limits.md", `コマンドは、${mutationMinutes}分で止める`],
@@ -440,7 +440,7 @@ describe("the values that documents copy from the code", () => {
 const INTAKE_FAILURE_ROW = /^\| `([a-z_]+)` +\| (.+?) +\|$/;
 
 const intakeFailureRows = (
-  await Bun.file(join(REPO_ROOT, "docs/guide/issues.md")).text()
+  await Bun.file(join(REPO_ROOT, "docs/reference/issues.md")).text()
 )
   .split("## 読めなかったとき")[1]
   ?.split("\n## ")[0]

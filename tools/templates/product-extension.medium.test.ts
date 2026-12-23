@@ -15,7 +15,7 @@ import { readmeExamples } from "./readme-examples";
 // ひな形は、利用者が写して使う。読み方が変わったときに、ひな形と README の例が古くならないための検査。
 // - ひな形そのものを、本物の git のリポジトリにして、`readProductStage` で読む。
 // - README に「`<パス>` の例です。」の印を付けて書いた、1つのファイル全体の例を、空の拡張リポジトリの同じパスに置いて読む。
-// ひな形の使い方と、ひな形に置かないものの理由は docs/guide/repositories.md の「ひな形から作る」にある。
+// ひな形の使い方と、ひな形に置かないものの理由は docs/reference/repositories.md の「ひな形から作る」にある。
 // このフォルダのファイルは、`bun fmt` が整形する。oxlint、knip、depcruise は `src/` だけを読むので、ひな形には掛からない。
 // README の行と文体は、tools/doc-check の検査に含める。
 
@@ -152,7 +152,7 @@ async function templateFiles(): Promise<Record<string, string>> {
 }
 
 describe("the template", () => {
-  // 置かないものは、docs/guide/repositories.md の「ひな形から作る」に理由がある。
+  // 置かないものは、docs/reference/repositories.md の「ひな形から作る」に理由がある。
   // 手を入れずに残った置き場所が、そのまま全実行に渡ることと、見本の欄がすべての PR に足されること、
   // この Mac でコマンドが動き始めることを、防ぐため。
   test("holds only the README and empty permission rules", async () => {

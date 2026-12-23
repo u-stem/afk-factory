@@ -6,7 +6,7 @@
  *
  * 設定をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。リポジトリがないので、同期は何も足さずに読み終える。
- * 決まりの SSOT は docs/ui/list.md の「同期のボタン」と、docs/guide/issues.md の「同期」にある。
+ * 決まりの SSOT は docs/ui/list.md の「同期のボタン」と、docs/reference/issues.md の「同期」にある。
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";

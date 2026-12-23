@@ -4,7 +4,7 @@
  * `afkctl show` が、題の下に出す。画面も、同じ関数で同じ文を出せる。
  * 文を出すのは、利用者が見落としやすい流れの決まりに当たるときだけである。
  * PR を作った項目で何が起こりうるかは、サーバーが決める(詳細の応答の `changeRequest.outlook` と `runningFix`)。ここでは、その答えを文にするだけで、種別や状態から推し量らない。
- * 決まりの SSOT は、`docs/guide/change-requests.md` と `docs/factory/pipeline.md` である。
+ * 決まりの SSOT は、`docs/reference/change-requests.md` と `docs/factory/pipeline.md` である。
  */
 import type { WorkItemStatus } from "@/shared/api-types";
 import type { FindingFixWait } from "@/shared/finding-fix-text";

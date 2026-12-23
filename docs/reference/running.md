@@ -82,7 +82,7 @@ bun start  # 本番モード
 - 今のところ、macOS だけが対象です
   - ほかの OS では、どの操作も、対応していないと伝えて、終了コード 1 で止まります
 - 動かす仕組みは、ユーザーごとの launchd のエージェント（LaunchAgent）です
-- 入れた後の `afkctl` のコマンドの一覧は、[cli.md](../reference/cli.md) の「サービスとして動かす」にあります
+- 入れた後の `afkctl` のコマンドの一覧は、[cli.md](./cli.md) の「サービスとして動かす」にあります
 - 初めて使うときは、`./setup` が、サービスも入れます
   - `afkctl setup` が、`afkctl service install` と同じ処理を呼びます
   - 手順は、[setup.md](./setup.md) の「インストール」にあります
@@ -273,7 +273,7 @@ afkctl service install
   - 更新が動いているときは、何も外さずに、断ります
   - 更新のログ（`update.log`）と、記録（`update.json`）は、残します
 - `uninstall` は、`afkctl setup` が作った、通知のアプリと印も、消します
-  - 詳しくは、[cli.md](../reference/cli.md) の「サービスとして動かす」にあります
+  - 詳しくは、[cli.md](./cli.md) の「サービスとして動かす」にあります
 - 定義のファイルが読めなくても、なくても、launchd が読み込んでいれば、`stop` と `uninstall` で止めて外せます
   - このとき、実行の確かめは、既定のポートに行います
 - ログインのセッションがないとき（SSH だけで入っているときなど）は、どの操作も、そう伝えて止まります

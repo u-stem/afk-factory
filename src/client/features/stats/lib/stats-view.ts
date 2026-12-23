@@ -98,7 +98,7 @@ export type DetailColumns = readonly (readonly DetailGroup[])[];
 /**
  * 「PR」のタブの、画面の上に大きく並べる4つの数字を、並びの順に作る。
  *
- * 数字の意味と数え方は `docs/guide/metrics.md` にある。割合の見せ方は `ratioTile` が決める。
+ * 数字の意味と数え方は `docs/reference/metrics.md` にある。割合の見せ方は `ratioTile` が決める。
  *
  * @param metrics 期間の数字。
  * @param series 区切りごとの数字。値の下の小さな推移に使う。

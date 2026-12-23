@@ -3,7 +3,7 @@
 この文書が、改善案の画面の決まりの SSOT である。
 
 - 画面は、監査が挙げた改善案を、すべての期間について見せる
-  - 案の意味と数え方は、[docs/guide/audit.md](../guide/audit.md) の「改善案を読む」にある
+  - 案の意味と数え方は、[docs/reference/audit.md](../reference/audit.md) の「改善案を読む」にある
   - 数字と扱いの名前は、画面と `afkctl audits` が、同じ名前で呼ぶ
     - 名前は、`src/shared/audit-proposal-text.ts` に1つだけ持つ
 - 2つ以上の画面にまたがる決まりは [principles.md](./principles.md) にある

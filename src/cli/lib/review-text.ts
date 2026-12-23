@@ -7,7 +7,7 @@ import type {
 import type { IssueLeftover, Run, WorkItemDetail } from "@/shared/api-types";
 
 // 端末でない出力(エージェントが読みうる)から外す文を決める。
-// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文と、要件と設計の文と、ファクトリーがパターンを選んだ理由の文と、PR に入れなかった部分の文である(docs/guide/safety.md の「PR のレビューについて」)。
+// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文と、要件と設計の文と、ファクトリーがパターンを選んだ理由の文と、PR に入れなかった部分の文である(docs/reference/safety.md の「PR のレビューについて」)。
 // MCP の入口の結果(`mcp-results.ts`)に出ない項目は、下の表のどれかに入れる。入れ忘れると、型検査が通らない。
 // MCP の入口に出る項目は、エージェントが書いた文を含まない作りなので、表に入れない。
 // `shown` の項目に、エージェントの文を含むものがあるときは、出す理由を `why` に書く。
@@ -31,7 +31,7 @@ type McpDesign = NonNullable<McpRun["design"]>;
 type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
 
 const SAFETY =
-  "docs/guide/safety.md, section about letting an agent use afkctl";
+  "docs/reference/safety.md, section about letting an agent use afkctl";
 const SHOWN_BY_DESIGN = `Text of the agent or the repository, which afkctl show returns on purpose (${SAFETY}).`;
 const FACTORY =
   "Made by the factory: a state word, a number, a time or a link.";
@@ -83,7 +83,7 @@ export const RUN_TEXT: Readonly<
   designRedone: { kind: "shown", why: FACTORY },
   changeRequest: {
     kind: "withheld",
-    why: "The body of a finding of the review result, and the answer that a fix run wrote to it. The requests that people wrote, and the answer that a fix run wrote to them, stay (docs/guide/safety.md).",
+    why: "The body of a finding of the review result, and the answer that a fix run wrote to it. The requests that people wrote, and the answer that a fix run wrote to them, stay (docs/reference/safety.md).",
   },
 };
 
@@ -162,7 +162,7 @@ export const DETAIL_TEXT: Readonly<
 > = {
   changeRequest: {
     kind: "withheld",
-    why: "The body of a finding of the review result. The requests that people wrote stay (docs/guide/safety.md).",
+    why: "The body of a finding of the review result. The requests that people wrote stay (docs/reference/safety.md).",
   },
   patternReason: {
     kind: "withheld",
@@ -213,7 +213,7 @@ export const DETAIL_TEXT: Readonly<
 };
 
 // 指摘の依頼の中身は、本文と、それへの答えの文を空にする。題は、「見出しだけを出す」と決めてあるので、残す(docs/factory/pipeline.md の「中身」)。
-// 人が書いた依頼と、修正の実行がそれに書いた答えは、残す(docs/guide/safety.md)。
+// 人が書いた依頼と、修正の実行がそれに書いた答えは、残す(docs/reference/safety.md)。
 function withoutFindingText(entry: Entry): Entry {
   if (entry.kind !== "review_finding" && entry.finding === null) return entry;
   return {
