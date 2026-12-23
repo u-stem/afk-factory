@@ -831,9 +831,10 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
 
 - 変えたファイルと同じフォルダの、同じ名前の `*.small.test.ts` と `*.medium.test.ts`
 - 差分で変えた、small と medium のテスト
-  - `src/architecture.medium.test.ts` は除く
-    - 自分のリポジトリの git を読むので、`.git` のない写しの中では落ちるため
-    - 構成の決まりを調べるテストで、変異を捕まえるためのものではない
+  - `tools/mutation/targets.ts` の `EXCLUDED_TESTS` にあるテストは除く
+  - 除く理由: 自分のリポジトリの git を読むので、`.git` のない写しの中では落ちるため
+  - 除いてよい理由: `src/server/` の振る舞いを確かめるテストではないため
+    - 除いても、見つかる変異は減らない
 
 ほかのテストだけが見つける変異は、生き残りとして載る。
 
@@ -844,6 +845,16 @@ AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \
   - 写しには `.git` がない
   - 自分のリポジトリの git を読むテストは、写しの中では落ちる
 - 書き換える前のテストが1つでも落ちると、Stryker は失敗する
+
+写しの中で落ちるテストを足したら、`tools/mutation/targets.ts` の `EXCLUDED_TESTS` に足す。
+
+- 足し忘れを見つける検査はない
+  - 見つけるには、全テストをもう一度流すことになり、遅いため
+- 洗い出すときは、`.git` のない写しで、全テストを流す
+  - 写しは、`.git` と `node_modules` を除いて、一時フォルダに作る
+  - `node_modules` は、元の木へのシンボリックリンクにする
+  - 写しの直下で `COVERAGE=off bun test --parallel` を流す
+  - 元の木では通り、写しでだけ落ちるテストが、除くものである
 
 Stryker が終わったら、型検査が捕まえる生き残りを除く。
 

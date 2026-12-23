@@ -63,6 +63,16 @@ describe("selectTargets", () => {
     ).toEqual(["src/server/domain/a.small.test.ts"]);
   });
 
+  test("does not run the changed test that reads the commit of this repository", () => {
+    const changedFiles = [
+      "src/cli/version.medium.test.ts",
+      "src/cli/version-parity.small.test.ts",
+    ];
+    expect(
+      selectTargets(changed(TARGET), changedFiles, new Set()).testFiles,
+    ).toEqual(["src/cli/version-parity.small.test.ts"]);
+  });
+
   test("lists a changed neighbor once", () => {
     const neighbor = "src/server/domain/a.small.test.ts";
     expect(
