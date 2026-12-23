@@ -741,6 +741,8 @@ async function openSession(
       settings: flow.settings,
       cwd: prepared.worktree,
       extensions,
+      // 読むだけのレビューの主のセッションは、読む道具と GitHub だけを持つ。ほかの主のセッションは、作業の道具を持つ。
+      audience: prepared.review?.mode === "read_only" ? "github" : "work",
       logFile: agentLogPath(deps.dirs, run.id),
       phase: () => currentPhase({ deps, run }),
       stop,

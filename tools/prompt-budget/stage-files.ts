@@ -10,6 +10,8 @@ const STAGE_DIR = join(
 /** 測る、本体の Markdown。`factory-stage/` からの相対のパス。 */
 export const STAGE_FILES = [
   "instructions.md",
+  "instructions-github.md",
+  "instructions-work.md",
   "pr-template.md",
   "skills/initial-setup/SKILL.md",
 ] as const;

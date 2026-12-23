@@ -40,6 +40,8 @@ import {
   foldName,
   HOOKS_DIR,
   HOOKS_FILE,
+  INSTRUCTION_AUDIENCES,
+  INSTRUCTION_FILES,
   type InstructionFile,
   isValidPermissionRule,
   MCP_READ_ONLY_FILE,
@@ -204,6 +206,14 @@ const DANGEROUS_SERVER_NAMES = new Set([
   "prototype",
 ]);
 
+// 本体の指示のファイルと、届け先。並びの順につないで渡す。
+// 前のファイルの決まりを指す文(「上の区切り」など)があるので、広い届け先のものを先に置く。
+const FACTORY_INSTRUCTION_FILES = [
+  { name: "instructions.md", audience: "read" },
+  { name: "instructions-github.md", audience: "github" },
+  { name: "instructions-work.md", audience: "work" },
+] as const satisfies readonly Omit<InstructionFile, "content">[];
+
 // 本体の Markdown を、エージェントに渡す文として読む。指示の隣に書いた理由は、渡さない。
 async function readBundledMarkdown(file: string): Promise<string> {
   return removeInstructionNotes(await Bun.file(file).text(), file);
@@ -225,8 +235,13 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
     name: SETUP_SKILL_NAME,
     source: join(stageDir, "skills", SETUP_SKILL_NAME),
   };
-  const [content, prTemplate, settingsText] = await Promise.all([
-    readBundledMarkdown(join(stageDir, "instructions.md")),
+  const [instructions, prTemplate, settingsText] = await Promise.all([
+    Promise.all(
+      FACTORY_INSTRUCTION_FILES.map(async (file) => ({
+        ...file,
+        content: await readBundledMarkdown(join(stageDir, file.name)),
+      })),
+    ),
     readBundledMarkdown(join(stageDir, "pr-template.md")),
     Bun.file(join(stageDir, "settings.json")).text(),
     // 書き出すときは、フォルダを写す。ここでは、読めることだけを確かめる。
@@ -241,7 +256,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
   const ordinary: StageExtensions = {
     stage: "factory",
     sha: null,
-    instructions: [{ name: "instructions.md", content }],
+    instructions,
     skills: [],
     agents: [],
     mcpServers: {},
@@ -1177,7 +1192,12 @@ async function writeBase(
 ): Promise<string> {
   const dir = join(runDir, "ext");
   rmSync(dir, { recursive: true, force: true });
-  await Bun.write(join(dir, "instructions.md"), merged.instructions);
+  for (const audience of INSTRUCTION_AUDIENCES) {
+    await Bun.write(
+      join(dir, INSTRUCTION_FILES[audience]),
+      merged.instructions[audience],
+    );
+  }
   await Bun.write(join(dir, SHELL_ENV_FILE), FACTORY_SHELL_ENV);
   await Bun.write(join(dir, READ_GUARD_SCRIPT_FILE), FACTORY_READ_GUARD);
   await writeSettings(dir, merged, signature);

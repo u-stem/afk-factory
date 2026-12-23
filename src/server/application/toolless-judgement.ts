@@ -277,6 +277,7 @@ async function judge<Answer>(
       cwd: space.dir,
       prompt: spec.prompt(),
       extensionDir: extensions.dir,
+      audience: "read",
       // 道具を1つも渡さない起動には、MCP サーバーも渡さない。実行の答えを書かせる起動(`AgentSession` の `answer`)と同じである。
       expected: { ...extensions.expected, tools: [], mcpServers: [] },
       model: choice.model,

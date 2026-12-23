@@ -212,6 +212,7 @@ function scenario(
           record: options.record ?? [],
           findChange: async () => options.changedExtension,
         },
+        audience: "work",
         logFile: "/data/runs/run-1/agent.jsonl",
         phase: () => "implementing",
         stop,
@@ -275,6 +276,27 @@ describe("createAgentSessions", () => {
     await session.answer("write the pull request text", "{}", "text");
 
     expect(world.requests[2]?.resumeSessionId).toBe("main-session");
+  });
+
+  test("keeps the instructions of the main session for a launch that only answers", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answer("write the pull request text", "{}", "text");
+
+    expect(world.requests.map(({ audience }) => audience)).toEqual([
+      "work",
+      "work",
+    ]);
+  });
+
+  test("gives a secondary session only the instructions that every session gets", async () => {
+    const world = scenario([REVIEW]);
+
+    await world.open().secondarySession("pre_review").read("review", "review");
+
+    expect(world.requests[0]?.audience).toBe("read");
   });
 
   test("starts a secondary session without the main session", async () => {

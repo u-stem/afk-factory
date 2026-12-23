@@ -1825,7 +1825,7 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain(
-      "失敗したチェックがあります。原因を、渡したログと、PR の差分とコードから探してください。",
+      "失敗したチェックがあります。原因と、この PR の変更によるものかを、渡したログと、PR の差分とコードから判断してください。推測で決めないでください。判断は、報告に書きます。",
     );
   });
 
@@ -2274,7 +2274,9 @@ describe("a review that only reads", () => {
     const prompt = world.requests[0]?.prompt ?? "";
     expect([
       prompt.includes("PR #31 のレビューです"),
-      prompt.includes("GitHub に何も書けません"),
+      prompt.includes(
+        "PR へのコメント、ブランチの切り替えは、しないでください",
+      ),
       prompt.includes("この PR のコードは動かしません"),
       prompt.includes(HEAD),
     ]).toEqual([true, true, true, true]);
@@ -2298,6 +2300,16 @@ describe("a review that only reads", () => {
     });
   });
 
+  test("gives the agent only the instructions for reading GitHub, at every launch", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(new Set(world.requests.map(({ audience }) => audience))).toEqual(
+      new Set(["github"]),
+    );
+  });
+
   test("still tells the instructions of the product to the agent", async () => {
     const world = setUp({
       ...readOnly,
@@ -2306,7 +2318,7 @@ describe("a review that only reads", () => {
 
     await world.start();
 
-    expect(world.written[0]?.instructions).toContain("product rules");
+    expect(world.written[0]?.instructions.github).toContain("product rules");
   });
 
   test("writes the report with the facts that the factory decided", async () => {
@@ -2571,6 +2583,16 @@ function commandLogOf(label: LaunchLabel): WorkLogSource {
 }
 
 describe("a review that may run the code", () => {
+  test("gives the agent the instructions of a session that works", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(new Set(world.requests.map(({ audience }) => audience))).toEqual(
+      new Set(["work"]),
+    );
+  });
+
   describe("whether the code was run", () => {
     const reviewed = async (
       ranPrCode: boolean,

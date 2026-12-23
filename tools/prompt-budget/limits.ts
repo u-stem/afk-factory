@@ -72,7 +72,10 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   childDescription: 200,
   improvementProposalText: 700,
   modelReviewText: 400,
-  "instructions.md": 2_700,
+  // 本体の指示の3つは、合わせて、分ける前の上限(2,700)を超えない。
+  "instructions.md": 500,
+  "instructions-github.md": 700,
+  "instructions-work.md": 1_500,
   "pr-template.md": 800,
   "skills/initial-setup/SKILL.md": 6_600,
 };

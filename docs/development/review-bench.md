@@ -107,7 +107,7 @@ bun run review:bench --base main --model opus
 
 ## 測れないもの
 
-- 本体の指示（`src/server/infrastructure/agent/factory-stage/instructions.md`）の違い
+- 本体の指示（`src/server/infrastructure/agent/factory-stage/`）の違い
   - 2通りとも、作業ツリーの今のものを渡すため
 - 見つける数の、本番での絶対値
   - リポジトリとプロダクトの拡張、受け入れ条件、生き残った変異を渡さないため

@@ -16,7 +16,10 @@ import {
   type SessionUsage,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
-import { readOnlyExpected } from "@/server/domain/extension";
+import {
+  type InstructionAudience,
+  readOnlyExpected,
+} from "@/server/domain/extension";
 import {
   launchChoiceOf,
   type LaunchChoiceSettings,
@@ -184,6 +187,8 @@ function createAgentSession(
     readonly usage: SessionUsage;
     readonly cwd: string;
     readonly extensions: WrittenExtensions;
+    /** 指示の届け先。セッションのすべての起動に、同じものを渡す。 */
+    readonly audience: InstructionAudience;
     readonly logFile: string;
     readonly phase: () => RunPhase;
     readonly stop: RunStop;
@@ -264,6 +269,7 @@ function createAgentSession(
         effort: choice.effort,
         cwd: input.cwd,
         extensionDir: extensions.dir,
+        audience: input.audience,
         budgetUsd: usage.budgetLeft(),
         timeoutMs: usage.timeLeft(),
         resumeSessionId: usage.sessionId(),
@@ -515,6 +521,8 @@ export function createAgentSessions(
         ...input,
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
+        // どの役割も、読む道具だけか、道具なしで動く。MCP サーバーも渡さない。
+        audience: "read",
         assumedWorkPurpose: null,
         sharing: null,
         onWorkCompleted: () => {},

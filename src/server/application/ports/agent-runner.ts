@@ -1,5 +1,8 @@
 import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
-import type { ExpectedInit } from "@/server/domain/extension";
+import type {
+  ExpectedInit,
+  InstructionAudience,
+} from "@/server/domain/extension";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
@@ -49,6 +52,13 @@ export type AgentRequest = {
   readonly prompt: string;
   /** 拡張を書いたフォルダ(`<runDir>/ext`)の絶対パス。 */
   readonly extensionDir: string;
+  /**
+   * 指示の届け先。渡す指示のファイル(`INSTRUCTION_FILES`)を決める。
+   *
+   * 同じセッションの起動には、道具を渡さない起動も含めて、いつも同じ値を渡す。
+   * 指示は、会話の前置きに入る。途中で変えると、続けるセッションのキャッシュが書き直されるため。
+   */
+  readonly audience: InstructionAudience;
   /** 起動時の `system/init` に現れるはずの値。 */
   readonly expected: ExpectedInit;
   /**

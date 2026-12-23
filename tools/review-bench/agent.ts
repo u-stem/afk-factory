@@ -94,6 +94,8 @@ export async function launch(
   return agent.runner.run({
     ...request,
     extensionDir: agent.extensions.dir,
+    // 測るのは PR 前のレビューなので、本番の役割を持つセッションと同じ届け先にする。
+    audience: "read",
     // 本番は設定の effort を渡す。その違いは docs/development/review-bench.md の「測れないもの」にある。
     effort: null,
     launchLabel: null,
