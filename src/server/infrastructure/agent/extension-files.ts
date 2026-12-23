@@ -62,6 +62,7 @@ import {
   normaliseFrontmatter,
   type PartKind,
 } from "@/server/infrastructure/agent/frontmatter-normalise";
+import { countInstructionImports } from "@/server/infrastructure/agent/instruction-imports";
 import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
@@ -442,6 +443,15 @@ function droppedKeysNotes(path: string, dropped: readonly string[]): string[] {
 type InstructionRead =
   { readonly file: InstructionFile } | { readonly note: string };
 
+// 指示のファイルの、読まなかった取り込みの件数を、1つの理由の文にする。取り込みがなければ、文はない。
+// 記録は公開の PR にも出るので、手元のフォルダの名前を含みうる、取り込む先のパスは書かない。
+function importsNotes(file: InstructionFile): string[] {
+  const count = countInstructionImports(file.content);
+  return count === 0
+    ? []
+    : [`${file.name}: ignored imports of other files: ${count}`];
+}
+
 // 木の項目から、`name` と大文字と小文字を区別せずに一致するものを1つ選ぶ。
 // 綴りだけが違う項目が複数あれば、綴りが一致するものを先に、なければパスの順で最初のものを選ぶ。
 function pickInstructionEntry(
@@ -530,7 +540,9 @@ async function readInstructionFiles(
     claude.length > 0 ? results : [...results, ...(await read(AGENTS_MD_PATH))];
   return {
     files: all.flatMap((result) => ("file" in result ? [result.file] : [])),
-    skipped: all.flatMap((result) => ("note" in result ? [result.note] : [])),
+    skipped: all.flatMap((result) =>
+      "note" in result ? [result.note] : importsNotes(result.file),
+    ),
   };
 }
 
@@ -540,7 +552,7 @@ async function readInstructionFiles(
  * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
  * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらも読めないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
  * 名前は大文字と小文字を区別せずに探し、指す先がリポジトリの中の通常のファイルであるシンボリックリンクは、1段だけたどる。たどれないものは読まず、警告を残す。
- * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。
+ * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。取り込みは、読まなかった件数を警告に残す。
  * 読めない JSON は、その部品がないものとして扱い、警告を残す。
  * skill は `SKILL.md` があるフォルダだけを数える。ないものを数えると、`system/init` に現れず食い違いになるため。
  * シンボリックリンクとサブモジュールの skill とサブエージェントは読まず、警告を残す。
