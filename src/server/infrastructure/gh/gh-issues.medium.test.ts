@@ -553,9 +553,11 @@ describe("readLabeledIssues", () => {
     const answer = await read([{ json: page([node]) }]);
 
     const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
-    expect(issue?.readable && issue.events[0]).toMatchObject({
-      labelUpdatedAt: new Date("2026-12-09T10:00:00Z"),
-    });
+    expect(issue?.readable && issue.events[0]).toEqual(
+      expect.objectContaining({
+        labelUpdatedAt: new Date("2026-12-09T10:00:00Z"),
+      }),
+    );
   });
 
   test("takes the time of the event when the label has no time that it changed", async () => {
@@ -576,10 +578,12 @@ describe("readLabeledIssues", () => {
     const answer = await read([{ json: page([node]) }]);
 
     const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
-    expect(issue?.readable && issue.events[0]).toMatchObject({
-      label: "afk-agent",
-      labelUpdatedAt: new Date("2026-12-09T10:00:00Z"),
-    });
+    expect(issue?.readable && issue.events[0]).toEqual(
+      expect.objectContaining({
+        label: "afk-agent",
+        labelUpdatedAt: new Date("2026-12-09T10:00:00Z"),
+      }),
+    );
   });
 
   test("reads the time that the label of an event changed", async () => {
@@ -600,9 +604,11 @@ describe("readLabeledIssues", () => {
     const answer = await read([{ json: page([node]) }]);
 
     const [issue] = answer.ok ? (answer.value?.issues ?? []) : [];
-    expect(issue?.readable && issue.events[0]).toMatchObject({
-      labelUpdatedAt: new Date("2026-12-09T11:00:00Z"),
-    });
+    expect(issue?.readable && issue.events[0]).toEqual(
+      expect.objectContaining({
+        labelUpdatedAt: new Date("2026-12-09T11:00:00Z"),
+      }),
+    );
   });
 
   test("says that older events were not read when GitHub has a previous page", async () => {

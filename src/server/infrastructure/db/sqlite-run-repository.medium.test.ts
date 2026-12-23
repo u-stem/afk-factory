@@ -1224,7 +1224,9 @@ describe("pause", () => {
 
     repository.update("run-1", pause);
 
-    expect(repository.findById("run-1")).toMatchObject(pause);
+    expect(repository.findById("run-1")).toEqual(
+      expect.objectContaining(pause),
+    );
   });
 
   test("reads back the default branch", () => {

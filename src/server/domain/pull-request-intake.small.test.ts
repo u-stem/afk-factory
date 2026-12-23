@@ -214,10 +214,12 @@ describe("judgePullRequest", () => {
       route(),
     );
 
-    expect(result).toMatchObject({
-      labeledAt: later,
-      trustedLabeledAt: LABELED_AT,
-    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        labeledAt: later,
+        trustedLabeledAt: LABELED_AT,
+      }),
+    );
   });
 
   test("leaves the product open when two labels of two products are trusted", () => {

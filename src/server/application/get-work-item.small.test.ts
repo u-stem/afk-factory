@@ -1778,10 +1778,12 @@ describe("createGetWorkItem", () => {
       { openStop: true, answeredAt, note: "Use the second option." },
     );
 
-    expect(getWorkItem("id-1")?.inputRequest).toMatchObject({
-      answeredAt,
-      note: "Use the second option.",
-    });
+    expect(getWorkItem("id-1")?.inputRequest).toEqual(
+      expect.objectContaining({
+        answeredAt,
+        note: "Use the second option.",
+      }),
+    );
   });
 
   test("gives the open stop that a person answered, as one that waits for a slot", () => {
@@ -2182,12 +2184,14 @@ describe("an investigation", () => {
       childLinks: [child],
     });
 
-    expect(getWorkItem("id-1")).toMatchObject({
-      split: { runId: "run-1", approvedAt: NOW, approvedDigest: "digest-1" },
-      parent: null,
-      children: [child],
-      childrenProgress: { done: 0, total: 1, stalled: false, trashed: true },
-    });
+    expect(getWorkItem("id-1")).toEqual(
+      expect.objectContaining({
+        split: { runId: "run-1", approvedAt: NOW, approvedDigest: "digest-1" },
+        parent: null,
+        children: [child],
+        childrenProgress: { done: 0, total: 1, stalled: false, trashed: true },
+      }),
+    );
   });
 
   test("gives no split and no children for an item that was not split", () => {

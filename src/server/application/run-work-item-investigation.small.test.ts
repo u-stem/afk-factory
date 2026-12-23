@@ -667,11 +667,13 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({
-        result: "succeeded",
-        report: REPORT,
-        finishedAt: NOW,
-      });
+      expect(world.latest()).toEqual(
+        expect.objectContaining({
+          result: "succeeded",
+          report: REPORT,
+          finishedAt: NOW,
+        }),
+      );
     });
 
     test("removes the work tree after the status is written", async () => {
@@ -870,15 +872,17 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({
-        result: "succeeded",
-        report: {
-          ...REPORT,
-          conclusion: CLEAN_ANSWER.conclusion,
-          findings: [],
-        },
-        finishedAt: NOW,
-      });
+      expect(world.latest()).toEqual(
+        expect.objectContaining({
+          result: "succeeded",
+          report: {
+            ...REPORT,
+            conclusion: CLEAN_ANSWER.conclusion,
+            findings: [],
+          },
+          finishedAt: NOW,
+        }),
+      );
     });
 
     test("registers the cleanup in the same status change", async () => {
@@ -991,9 +995,14 @@ describe("an investigation", () => {
 
         await world.start();
 
-        expect(world.latest()).toMatchObject({
+        const run = world.latest();
+        expect({
+          result: run?.result,
+          conclusion: run?.report?.conclusion,
+          finishedAt: run?.finishedAt,
+        }).toEqual({
           result: "succeeded",
-          report: { conclusion: FOUND_ANSWER.conclusion },
+          conclusion: FOUND_ANSWER.conclusion,
           finishedAt: NOW,
         });
       });

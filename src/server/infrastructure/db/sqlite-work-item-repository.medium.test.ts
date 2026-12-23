@@ -3628,25 +3628,29 @@ describe("the stops that wait for input", () => {
     test("writes the changes of the run that stopped", () => {
       const { runs: runRepository } = parked();
 
-      expect(runRepository.findById("run-1")).toMatchObject({
-        result: "failed",
-        failureKind: "checks_failed",
-        finishedAt: CHANGED_AT,
-      });
+      expect(runRepository.findById("run-1")).toEqual(
+        expect.objectContaining({
+          result: "failed",
+          failureKind: "checks_failed",
+          finishedAt: CHANGED_AT,
+        }),
+      );
     });
 
     test("adds the stop with the facts and the last message", () => {
       const { inputs } = parked();
 
-      expect(inputs.findOpen("item-a")).toMatchObject({
-        id: "input-1",
-        runId: "run-1",
-        failureKind: "checks_failed",
-        facts: FACTS,
-        agentMessage: "Which one?",
-        askedAt: CHANGED_AT,
-        answeredAt: null,
-      });
+      expect(inputs.findOpen("item-a")).toEqual(
+        expect.objectContaining({
+          id: "input-1",
+          runId: "run-1",
+          failureKind: "checks_failed",
+          facts: FACTS,
+          agentMessage: "Which one?",
+          askedAt: CHANGED_AT,
+          answeredAt: null,
+        }),
+      );
     });
 
     test("adds a row to the history with the failure kind as the reason", () => {
