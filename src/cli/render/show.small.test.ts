@@ -19,6 +19,7 @@ import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
+import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
 import type {
   ChangeRequestStop,
   IssueLeftover,
@@ -30,6 +31,7 @@ import {
   NO_REREVIEW_AFTER_FIX_TEXT,
 } from "@/shared/next-step-text";
 import { postMergeBandText } from "@/shared/post-merge-text";
+import { stallBandTextOf } from "@/shared/run-labels";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -2245,6 +2247,43 @@ describe("renderDetail", () => {
       expect(lines).toContain("                   設計の確認を待っています");
     });
 
+    test("says why the factory does not go on after the approval, under the state and under the run", () => {
+      const lines = show(
+        detail({ status: "paused", continuationWait: "usage_limited" }),
+        [waiting({ resumeRequested: true })],
+        [],
+        PLAIN,
+      );
+
+      expect(
+        lines.filter(
+          (line) =>
+            line.trim() ===
+            "承認しました。利用の上限に達しているため続きはまだ始めません。解除されると始めます",
+        ),
+      ).toHaveLength(2);
+      expect(lines.join("\n")).not.toContain("実行の枠");
+    });
+
+    test("does not say when it goes on after the approval while the repository cannot be used", () => {
+      const lines = show(
+        detail({
+          status: "paused",
+          startBlocker: "no_push",
+          continuationWait: "update_pending",
+        }),
+        [waiting({ resumeRequested: true })],
+        [],
+        PLAIN,
+      ).map((line) => line.trim());
+
+      expect(lines).toContain("リポジトリに push できません");
+      expect(lines).toContain(
+        "承認しました。リポジトリを使えないため続きはまだ始めません",
+      );
+      expect(lines.join("\n")).not.toContain("更新が終わると");
+    });
+
     test("tells that the approval is done on the screen", () => {
       const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
 
@@ -3548,6 +3587,44 @@ describe("renderDetail", () => {
         "  実行の枠が空いたら続きを始めます。",
       ]);
     });
+
+    test("says why the factory does not go on yet, in the text of the band", () => {
+      const item = {
+        ...waiting({ state: "queued", answeredAt: "2026-12-04T00:50:00.000Z" }),
+        continuationWait: "update_pending" as const,
+      };
+      const text =
+        "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます";
+
+      const lines = show(item, [STOPPED], [], PLAIN);
+
+      expect(stallBandTextOf(bandFactsOf(item, undefined), 0)).toBe(text);
+      expect(lines.map((line) => line.trim())).toContain(text);
+      expect(sectionOf(lines).at(-1)).toBe(`  ${text}。`);
+    });
+
+    test.each([null, "update_pending"] as const)(
+      "does not say when it goes on while the repository cannot be used (%s)",
+      (continuationWait) => {
+        const lines = show(
+          {
+            ...waiting({
+              state: "queued",
+              answeredAt: "2026-12-04T00:50:00.000Z",
+            }),
+            startBlocker: "no_push" as const,
+            continuationWait,
+          },
+          [STOPPED],
+          [],
+          PLAIN,
+        );
+
+        expect(sectionOf(lines).at(-1)).toBe(
+          "  リポジトリを使えないため続きはまだ始めません。",
+        );
+      },
+    );
 
     test("says that it continues without a note after an answer without a note", () => {
       const lines = show(

@@ -25,6 +25,7 @@ function bandItem(overrides: Partial<BandItem> = {}): BandItem {
     changeRequest: null,
     cancelReason: null,
     inputRequest: null,
+    continuationWait: null,
     postMerge: null,
     ...overrides,
   };
@@ -360,5 +361,30 @@ describe("bandSaysFixLimit", () => {
     expect(bandSaysFixLimit(bandFactsOf(bandItem(), undefined, 2), 0)).toBe(
       false,
     );
+  });
+});
+
+describe("the band of an item that waits to go on", () => {
+  test.each<[string, BandItem["continuationWait"], string]>([
+    ["a slot", null, "実行の枠が空いたら続きを始めます"],
+    [
+      "an update",
+      "update_pending",
+      "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+    ],
+  ])("tells that it waits for %s", (_case, continuationWait, text) => {
+    const item = bandItem({
+      status: "awaiting_input",
+      inputRequest: { ...stopWith({}), state: "queued" },
+      continuationWait,
+    });
+
+    expect(
+      bandOf(
+        reasonItem({ status: "awaiting_input" }),
+        bandFactsOf(item, undefined),
+        0,
+      ),
+    ).toEqual({ text, label: "進まない理由" });
   });
 });

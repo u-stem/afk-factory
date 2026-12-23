@@ -129,6 +129,7 @@ const LISTED: ListedWorkItem = {
   splitParent: false,
   inputState: null,
   findingFixWait: null,
+  continuationWait: null,
   findingFixOrigin: null,
   factoryWait: null,
   riskTier: null,
@@ -167,6 +168,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   findingFixWait: null,
+  continuationWait: null,
   factoryWait: null,
   pullRequestWait: null,
   runningFix: null,
@@ -320,6 +322,8 @@ const CASES: readonly Case[] = [
         "A hint for the completion of the CLI to leave out the retry of an item that was split into children; the MCP entry tells it by refusing retry_work_item with split_not_retryable.",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
+      continuationWait:
+        "Why the factory does not start the continuation of an item yet, a hint for the row on the screen; the MCP entry has no continue operation (docs/development/entries.md).",
       findingFixWait:
         "Whether a reported review waits for the fix of its findings, which decides where the row stands on the screen; the caller reads review_reported in the attention of the factory, which leaves out such a review.",
       findingFixOrigin:
@@ -383,6 +387,8 @@ const CASES: readonly Case[] = [
         "Which re-review a waiting review item waits for, for the screen and afkctl; the caller reads the status of the item.",
       findingFixWait:
         "Whether a reported review item waits for the fix of its findings or the re-review after it, for the screen and afkctl; the caller reads review_reported in the attention of the factory, which leaves out such an item.",
+      continuationWait:
+        "Why the factory does not start the continuation of an item yet, for the screen and afkctl; the MCP entry has no continue operation (docs/development/entries.md).",
       factoryWait:
         "Whether a pull request in review waits for the factory to move its review or its change request, for the screen and afkctl; the caller reads the status of the item.",
       pullRequestWait:

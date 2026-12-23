@@ -92,15 +92,18 @@ export const DECISION_PAUSE_TEXTS = {
 export const PUSH_WAITING_TEXT = "ワークフローの変更の確認を待っています";
 export const PUSH_APPROVAL_HINT = "承認は、画面の「承認して進める」で行います";
 
+/** 人が承認したことを言う文。続きがいつ始まるかの文を、後ろに続ける。 */
+export const APPROVED_TEXT = "承認しました。";
+
 /**
- * 人の判断を待つ一時停止を、人が承認した後の文。承認した後は、人がすることがない。
+ * 人の判断を待つ一時停止を、人が承認した後の、実行の枠を待つだけのときの文。承認した後は、人がすることがない。
  *
  * 承認は、「再開」を押した時刻を書く(承認と同じトランザクション)が、人が再開を押すのではない。
  * 実行の枠が空けば、ファクトリーが自分で続きを始める。
+ * ファクトリー全体の理由で始まらない間は、この文ではなく、その理由を言う(`continuationWaitText`)。
  * 一覧の行、詳細の帯、`afkctl` が、同じ文を使う(`pauseText`)。
  */
-export const APPROVED_WAITING_TEXT =
-  "承認しました。実行の枠が空いたら続きを進めます";
+export const APPROVED_WAITING_TEXT = `${APPROVED_TEXT}実行の枠が空いたら続きを進めます`;
 
 /**
  * 一時停止の理由が、人の判断を待つものかを答える。

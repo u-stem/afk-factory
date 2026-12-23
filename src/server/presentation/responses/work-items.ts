@@ -67,6 +67,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     splitParent: item.splitParent,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
+    // 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由。枠を待つだけなら null。一覧の行の2行目が使う。MCP の入口には出さない。
+    continuationWait: item.continuationWait,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
     // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出す。MCP の入口には出さない。
@@ -242,8 +244,10 @@ export function toDetailResponse(item: WorkItemDetail) {
     rereviewPending: item.rereviewPending,
     // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
     relabelKept: item.relabelKept,
-    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。値の意味は、`FindingFixWait` の定義にある。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
+    // 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由。枠を待つだけのときと、ほかは null。画面と CLI が、いつ始まるかの文を選ぶ。MCP の入口には出さない。
+    continuationWait: item.continuationWait,
     // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。ほかは null。画面が、詳細の「戻る」の行き先を一覧のタブにそろえる。MCP の入口には出さない。
     factoryWait: item.factoryWait,
     // PR の確認待ちの項目の PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。

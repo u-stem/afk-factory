@@ -142,6 +142,7 @@ const LISTED: AssistantListedItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   inputState: null,
+  continuationWait: null,
   findingFixWait: null,
   factoryWait: null,
   stopResume: "none",
@@ -207,6 +208,32 @@ describe("openWorkItemsPart", () => {
       "入力待ち: 人の答えを待っています",
     ],
     [
+      "that an answered item waits for a free slot",
+      { status: "awaiting_input", inputState: "queued" },
+      "入力待ち: 答えを受け取り、実行の枠が空くのを待っています",
+    ],
+    [
+      "that an answered item waits for the update",
+      {
+        status: "awaiting_input",
+        inputState: "queued",
+        continuationWait: "update_pending",
+      },
+      "入力待ち: 答えを受け取りました。新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+    ],
+    ...([null, "update_pending"] as const).map(
+      (continuationWait): [string, Partial<AssistantListedItem>, string] => [
+        `that an answered item cannot use the repository (${continuationWait})`,
+        {
+          status: "awaiting_input",
+          inputState: "queued",
+          startBlocker: "no_push",
+          continuationWait,
+        },
+        "入力待ち: リポジトリに push できません。答えを受け取りました。リポジトリを使えないため続きはまだ始めません",
+      ],
+    ),
+    [
       "a queued change request and a conflict",
       {
         status: "in_review",
@@ -252,6 +279,7 @@ const ITEM: AssistantWorkItem = {
   pullRequestConflicting: false,
   factoryWait: null,
   findingFixWait: null,
+  continuationWait: null,
   inputRequest: null,
 };
 
@@ -332,6 +360,23 @@ describe("workItemParts", () => {
       "that it waits for an answer",
       { inputRequest: { state: "unanswered", agentMessage: null } },
       "- 入力待ち: 人の答えを待っています",
+    ],
+    [
+      "that an answered item waits for the usage limit",
+      {
+        inputRequest: { state: "queued", agentMessage: null },
+        continuationWait: "usage_limited",
+      },
+      "- 入力待ち: 答えを受け取りました。利用の上限に達しているため続きはまだ始めません。解除されると始めます",
+    ],
+    [
+      "that an answered item cannot use the repository",
+      {
+        inputRequest: { state: "queued", agentMessage: null },
+        startBlocker: "archived",
+        continuationWait: "usage_limited",
+      },
+      "- 入力待ち: 答えを受け取りました。リポジトリを使えないため続きはまだ始めません",
     ],
     [
       "that the factory is the one to move",

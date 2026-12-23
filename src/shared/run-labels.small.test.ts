@@ -17,6 +17,8 @@ import {
   bandShowsStopReason,
   changeRequestWaitText,
   confidenceLabelText,
+  continuationHoldOf,
+  type ContinuationWait,
   doneReasonText,
   FAILURE_LABELS,
   hasStallReason,
@@ -82,6 +84,7 @@ function item(
       | "changeRequestQueued"
       | "pullRequestConflicting"
       | "inputState"
+      | "continuationWait"
     >
   > = {},
 ): Pick<
@@ -92,6 +95,7 @@ function item(
   | "changeRequestQueued"
   | "pullRequestConflicting"
   | "inputState"
+  | "continuationWait"
 > {
   return {
     status,
@@ -100,6 +104,7 @@ function item(
     changeRequestQueued: false,
     pullRequestConflicting: false,
     inputState: null,
+    continuationWait: null,
     ...overrides,
   };
 }
@@ -2043,6 +2048,120 @@ describe("rereviewPendingText", () => {
 
     expect(stallBandTextOf(waiting, NOW_MS)).toBeUndefined();
   });
+});
+
+describe("an item whose continuation the factory holds", () => {
+  const WAITS: readonly [ContinuationWait, string][] = [
+    ["held", "更新の準備のため続きはまだ始めません。終わると始めます"],
+    [
+      "update_pending",
+      "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+    ],
+    [
+      "usage_limited",
+      "利用の上限に達しているため続きはまだ始めません。解除されると始めます",
+    ],
+  ];
+  const answered = (overrides: Parameters<typeof item>[1] = {}) =>
+    item("awaiting_input", { run: RUN, inputState: "queued", ...overrides });
+  const resumed = (
+    pauseReason: WorkItemRunSummary["pauseReason"],
+    overrides: Parameters<typeof item>[1] = {},
+  ) =>
+    item("paused", {
+      run: { ...RUN, result: "paused", pauseReason, resumeRequested: true },
+      ...overrides,
+    });
+
+  describe.each(WAITS)("%s", (continuationWait, text) => {
+    test.each([
+      ["an answer", answered({ continuationWait }), text],
+      ["a resume", resumed("user", { continuationWait }), text],
+      [
+        "an approval",
+        resumed("design_review", { continuationWait }),
+        `承認しました。${text}`,
+      ],
+    ])("is told in the band and in the row after %s", (_case, facts, told) => {
+      expect([
+        stallBandTextOf(facts, NOW_MS),
+        rowNoteOf(facts, 2, NOW_MS),
+      ]).toEqual([told, { kind: "text", text: told }]);
+    });
+  });
+
+  test.each(["not_found", "owner_outside", "no_push", "archived"] as const)(
+    "yields to the repository that cannot be used (%s)",
+    (startBlocker) => {
+      expect(
+        continuationHoldOf({ startBlocker, continuationWait: "held" }),
+      ).toBe("repository_denied");
+    },
+  );
+
+  test.each(["repository_busy", null] as const)(
+    "is what holds the continuation when the repository can be used (%s)",
+    (startBlocker) => {
+      expect([
+        continuationHoldOf({ startBlocker, continuationWait: "held" }),
+        continuationHoldOf({ startBlocker, continuationWait: null }),
+      ]).toEqual(["held", null]);
+    },
+  );
+
+  test.each(["repository_busy", "pull_request_busy"] as const)(
+    "is told before the overlap with another run (%s)",
+    (startBlocker) => {
+      const facts = { continuationWait: "held", startBlocker } as const;
+
+      expect([
+        stallBandTextOf(answered(facts), NOW_MS),
+        stallBandTextOf(resumed("user", facts), NOW_MS),
+      ]).toEqual([
+        "更新の準備のため続きはまだ始めません。終わると始めます",
+        "更新の準備のため続きはまだ始めません。終わると始めます",
+      ]);
+    },
+  );
+
+  test("leaves the overlap to an item that waits for a slot only", () => {
+    expect(
+      stallBandTextOf(answered({ startBlocker: "repository_busy" }), NOW_MS),
+    ).toBe("同じリポジトリの作業が終わるのを待っています");
+  });
+
+  test("is told after a reason that a person solves", () => {
+    const facts = {
+      continuationWait: "held",
+      startBlocker: "no_push",
+    } as const;
+
+    expect([
+      stallBandTextOf(answered(facts), NOW_MS),
+      stallBandTextOf(resumed("user", facts), NOW_MS),
+    ]).toEqual([
+      "リポジトリに push できません",
+      "リポジトリに push できません",
+    ]);
+  });
+
+  test.each([
+    ["requirements_redo", "要件の書き直しを待っています"],
+    ["design_redo", "設計の書き直しを待っています"],
+  ] as const)(
+    "does not change the band of a redo (%s)",
+    (pauseReason, text) => {
+      const wait = { continuationWait: "held" } as const;
+
+      expect([
+        stallBandTextOf(resumed(pauseReason, wait), NOW_MS),
+        stallBandTextOf(
+          resumed(pauseReason, { ...wait, startBlocker: "repository_busy" }),
+          NOW_MS,
+        ),
+      ]).toEqual([text, "同じリポジトリの作業が終わるのを待っています"]);
+    },
+  );
 });
 
 describe("an item that waits for input", () => {

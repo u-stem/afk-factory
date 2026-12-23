@@ -4,7 +4,7 @@ import {
   type ParsedArgs,
   takeOne,
 } from "@/cli/command";
-import { itemNotFound } from "@/cli/commands/shared";
+import { inputReceivedHint, itemNotFound } from "@/cli/commands/shared";
 import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
@@ -31,7 +31,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (request.state === "queued") {
     throw failure(
       COMPLETE_NO_CHANGE_CONFLICT_TEXTS.not_completable,
-      "補足は受け取り済みです。実行の枠が空くと続きを始めます。",
+      inputReceivedHint(detail),
     );
   }
   // 元が Issue の項目は、既定で元の Issue も閉じる。`--keep-issue` で閉じない。

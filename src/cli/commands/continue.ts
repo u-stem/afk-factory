@@ -1,6 +1,7 @@
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import {
   fieldErrorsFailure,
+  inputReceivedHint,
   itemNotFound,
   readNote,
 } from "@/cli/commands/shared";
@@ -29,7 +30,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (request.state === "queued") {
     throw failure(
       CONTINUE_CONFLICT_TEXTS.not_continuable,
-      "補足は受け取り済みです。実行の枠が空くと続きを始めます。",
+      inputReceivedHint(detail),
     );
   }
   const result = await context.api.continueWorkItem(item.id, request.id, note);
@@ -52,7 +53,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
           ? `${nameOf(item)}を補足なしで続けます。`
           : `${nameOf(item)}に補足を渡しました。`,
       );
-      advise(context, "実行の枠が空くと続きを始めます。");
+      advise(
+        context,
+        // 始まる時期は言わない。枠が空いていても、更新や利用の上限などで始まらないことがあり、渡した後の詳細は読まないため。
+        `始まるまでの様子を見るには: afkctl show ${item.number}`,
+      );
   }
 }
 
