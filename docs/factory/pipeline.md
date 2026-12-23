@@ -1164,7 +1164,10 @@ PR の確認待ちの元の項目は、その PR のレビューの結果を待�
   - 項目は、確認待ちのままである
   - 確認待ちの上限の数え方、通知、数字は、変えない
 - 待っているかは、記録から読むたびに決め、何も保存しない
-  - 段階を決めるのは、`src/server/domain/finding-fix-status.ts` の `judgeReviewResultWait` である
+  - 何を待ち、誰が動けば進むかを決めるのは、`judgePullRequestWait` である
+    - 置き場所は、`src/server/domain/pull-request-wait.ts` である
+    - `afkctl wait` が使う、確かめられる PR の判定も、同じ答えを使う
+  - 段階は、その答えから `reviewResultStageOf` が導く
   - 材料を集めるのは、`src/server/application/finding-fix-progress.ts` である
   - 一覧と詳細が、同じ読みを使う
   - 記録の値が正しくなくて読めなかった項目は、待っていないとして、人の出番に残す

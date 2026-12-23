@@ -3,7 +3,6 @@ import {
   isUnwrittenReply,
 } from "@/server/domain/change-request";
 import type { RunResult } from "@/server/domain/run";
-import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /**
  * レビューの指摘1件の、直し方の状態。レビューの結果のタブが、指摘の横に出す。
@@ -141,13 +140,17 @@ export function judgeFindingFixOfOrigin(
  * - `fix_running`: 修正の実行が動いている
  * - `rereview_pending`: 修正が push された。再レビューをまだ判断していない
  */
-export type FindingFixWait =
-  | "handoff_pending"
-  | "fix_queued"
-  | "fix_usage_threshold"
-  | "fix_usage_limit"
-  | "fix_running"
-  | "rereview_pending";
+export const FINDING_FIX_WAITS = [
+  "handoff_pending",
+  "fix_queued",
+  "fix_usage_threshold",
+  "fix_usage_limit",
+  "fix_running",
+  "rereview_pending",
+] as const;
+
+/** レビューの結果が待っているもの。値の意味は `FINDING_FIX_WAITS` にある。 */
+export type FindingFixWait = (typeof FINDING_FIX_WAITS)[number];
 
 /** 直している最中の指摘の、依頼の状態。 */
 export type FixingState =
@@ -206,41 +209,3 @@ export type ReviewResultWaiting = {
   readonly stage: ReviewResultStage;
   readonly reviewNumber: number;
 };
-
-/**
- * ファクトリーが作った PR の項目が、その PR のレビューの結果を待っているかを決める。
- *
- * 待っている間は、人の出番ではない。人が今 PR を見ても、結果が出てから見直すことになるためである。
- * レビューの項目が保留、一時停止、失敗、入力待ち、完了、中止のときは、人が何もしないと結果が出ないか、結果が出終えているので、待っていない。
- *
- * @param review その PR のいちばん新しいレビューの項目。
- *   `startsByItself` は、着手待ちの項目が、人が何もしなくても始まるか。`rereviewPending` は、着手待ちの項目が再レビューを待っているか。
- *   `findingFixWait` は、確認待ちの項目が待っているもの。
- * @returns 段階。待っていなければ null。
- */
-export function judgeReviewResultWait(review: {
-  readonly status: WorkItemStatus;
-  readonly startsByItself: boolean;
-  readonly rereviewPending: boolean;
-  readonly findingFixWait: FindingFixWait | null;
-}): ReviewResultStage | null {
-  switch (review.status) {
-    case "running":
-      return "reviewing";
-    case "todo":
-      if (!review.startsByItself) return null;
-      return review.rereviewPending ? "rereview_pending" : "review_queued";
-    case "reported":
-      return review.findingFixWait;
-    case "on_hold":
-    case "paused":
-    case "failed":
-    case "awaiting_input":
-    case "awaiting_children":
-    case "in_review":
-    case "merge_checking":
-    case "done":
-    case "canceled":
-      return null;
-  }
-}
