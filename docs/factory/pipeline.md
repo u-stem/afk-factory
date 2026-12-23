@@ -10797,6 +10797,7 @@ PR をマージして完了した項目の、元の Issue が開いたまま残�
   - SSOT は `src/server/domain/pr-omissions.ts` の `readOmissions` である
 - 知らせは、詳細の API の `issueLeftover` と、一覧の API が返す
   - 一覧は `GET /api/work-items/leftover-issues` で、マージの新しい順に並べる
+  - 画面の出し方は、[detail.md](../ui/detail.md) の「マージの後に残った元の Issue の知らせ」にある
   - 出す入口は、[entries.md](../development/entries.md) にある
 - 人の出番には、数えない（[limits.md](./limits.md) の「人の出番にしないもの」）
 

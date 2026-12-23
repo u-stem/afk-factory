@@ -108,6 +108,8 @@ export function toLeftoverIssueResponse(item: LeftoverIssueItem) {
     id: item.workItemId,
     number: item.workItemNumber,
     title: item.title,
+    // プロダクトのページが、そのプロダクトの項目だけに絞る。
+    productId: item.productId,
     mergedAt: item.mergedAt.toISOString(),
     issue: {
       repository: item.issue.repository,
