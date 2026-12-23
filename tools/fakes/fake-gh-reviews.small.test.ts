@@ -90,6 +90,10 @@ describe("parseGhCall of the reviews", () => {
   test.each([
     ["a path outside the repositories", ["api", "--method", "GET", "user"]],
     [
+      "a read that allows escape sequences without a method",
+      ["api", "--allow-escape-sequences", "repos/a/b"],
+    ],
+    [
       "a POST that takes its fields from the arguments",
       ["api", "--method", "POST", "repos/a/b/pulls/1/reviews", "-f", "x=1"],
     ],

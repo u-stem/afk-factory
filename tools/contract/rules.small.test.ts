@@ -13,6 +13,12 @@ describe("refusalOf", () => {
     ["a read query", ["api", "graphql", "-f", `query=${READ}`, "-F", "n=1"]],
     ["a paginated read", ["api", "repos/a/b/rulesets", "--paginate"]],
     ["a GET with fields", "api --method GET repos/a/b -f page=1".split(" ")],
+    [
+      "the log of a job with its escape sequences",
+      "api --allow-escape-sequences --method GET repos/a/b/actions/jobs/9/logs".split(
+        " ",
+      ),
+    ],
     ["pr view", "pr view 1 -R a/b --json body".split(" ")],
     ["pr list", "pr list -R a/b --head x --state open --limit 1".split(" ")],
     ["issue view", "issue view 1 -R a/b --json body".split(" ")],
@@ -29,6 +35,19 @@ describe("refusalOf", () => {
     ["fields without GET", ["api", "repos/a/b/labels", "-f", "name=x"]],
     ["a method flag", ["api", "repos/a/b", "-X", "DELETE"]],
     ["a path outside repos", ["api", "user/repos"]],
+    ...[
+      "--method GET repos/a/b/actions/jobs/9",
+      "--method GET repos/a/b/actions/jobs/9/logs -f page=1",
+      "--method GET repos/a/b/contents/actions/jobs/9/logs",
+      "--method POST repos/a/b/actions/jobs/9/logs",
+      "repos/a/b/actions/jobs/9/logs",
+    ].map(
+      (rest) =>
+        [
+          `escape sequences for ${rest}`,
+          `api --allow-escape-sequences ${rest}`.split(" "),
+        ] as const,
+    ),
     ["pr create", "pr create -R a/b".split(" ")],
     ["pr edit", "pr edit 1 -R a/b --body-file -".split(" ")],
     ["pr close", "pr close 1 -R a/b".split(" ")],

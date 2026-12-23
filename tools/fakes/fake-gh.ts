@@ -116,6 +116,8 @@ type GhCall =
       readonly kind: "rest_read";
       readonly path: string;
       readonly fields: Readonly<Record<string, string>>;
+      /** `--allow-escape-sequences` が付いているか。 */
+      readonly allowsEscapes?: boolean;
     }
   | { readonly kind: "rest_write"; readonly path: string }
   | { readonly kind: "auth_status" }
@@ -176,6 +178,36 @@ function parseGraphql(rest: readonly string[]): GhCall {
 // `api repos/...` に付けてよい引数。ほかの引数(`-X`、`-f`、`--input` など)は、読み取りでなくなるのでまねない。
 const PAGING_FLAGS: ReadonlySet<string> = new Set(["--paginate", "--slurp"]);
 
+// レビューの読み書き(`gh-reviews.ts`)と、ジョブの読み出し。`--method` の後ろを読む。
+// 読みは `GET <パス> -f key=value ...`、書きは `POST <パス> --input -`。
+function parseMethodCall(args: readonly string[]): GhCall {
+  const [method, path, ...rest] = args;
+  if (path?.startsWith("repos/") !== true) return UNSUPPORTED;
+  if (method === "POST") {
+    return rest.join(" ") === "--input -"
+      ? { kind: "rest_write", path }
+      : UNSUPPORTED;
+  }
+  if (method !== "GET") return UNSUPPORTED;
+  const fields: Record<string, string> = {};
+  for (let index = 0; index < rest.length; index += 2) {
+    const field = rest[index + 1] ?? "";
+    const equals = field.indexOf("=");
+    if (rest[index] !== "-f" || equals === -1) return UNSUPPORTED;
+    fields[field.slice(0, equals)] = field.slice(equals + 1);
+  }
+  return { kind: "rest_read", path, fields };
+}
+
+// 端末の制御文字を含む答えを許す引数(`--allow-escape-sequences`)の後ろを読む。サーバーが付ける、`--method GET` の読み出しだけをまねる。
+function parseEscapesCall(args: readonly string[]): GhCall {
+  const [option, ...rest] = args;
+  const call = option === "--method" ? parseMethodCall(rest) : UNSUPPORTED;
+  return call.kind === "rest_read"
+    ? { ...call, allowsEscapes: true }
+    : UNSUPPORTED;
+}
+
 /**
  * gh の引数を読む。
  *
@@ -197,24 +229,9 @@ export function parseGhCall(args: readonly string[]): GhCall {
     return { kind: "mutation" };
   }
   if (pair === "api graphql") return parseGraphql(args.slice(2));
-  // レビューの読み書き(`gh-reviews.ts`)。読みは `--method GET <パス> -f key=value ...`、書きは `--method POST <パス> --input -`。
-  if (command === "api" && subcommand === "--method") {
-    const path = args[3];
-    if (path?.startsWith("repos/") !== true) return UNSUPPORTED;
-    if (first === "POST" && args.length === 6) {
-      return args[4] === "--input" && args[5] === "-"
-        ? { kind: "rest_write", path }
-        : UNSUPPORTED;
-    }
-    if (first !== "GET") return UNSUPPORTED;
-    const fields: Record<string, string> = {};
-    for (let index = 4; index < args.length; index += 2) {
-      const field = args[index + 1] ?? "";
-      const equals = field.indexOf("=");
-      if (args[index] !== "-f" || equals === -1) return UNSUPPORTED;
-      fields[field.slice(0, equals)] = field.slice(equals + 1);
-    }
-    return { kind: "rest_read", path, fields };
+  if (pair === "api --method") return parseMethodCall(args.slice(2));
+  if (pair === "api --allow-escape-sequences") {
+    return parseEscapesCall(args.slice(2));
   }
   if (
     command === "api" &&
@@ -3426,6 +3443,14 @@ function recordCall(stateDir: string, name: string): void {
   appendFileSync(callLogPath(stateDir), `${JSON.stringify({ call: name })}\n`);
 }
 
+// 端末の制御文字を含む答えを、`--allow-escape-sequences` なしで求められたときの gh 2.108.0 の答え。本文は出さない。
+const ESCAPES_REFUSED: Answer = {
+  exitCode: 1,
+  stdout: "",
+  stderr:
+    "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\n",
+};
+
 // `api --method GET` の答えを、パスの種類ごとの関数から引く。
 async function restReadAnswer(
   call: Extract<GhCall, { readonly kind: "rest_read" }>,
@@ -3433,10 +3458,12 @@ async function restReadAnswer(
 ): Promise<Answer> {
   if (isRoleRead(call.path)) return roleAnswer();
   const entries = await readPullRequestEntries(stateDir);
-  return (
+  const answer =
     jobReadAnswer(call.path, entries) ??
-    reviewReadAnswer(call, entries, await readReviews(stateDir))
-  );
+    reviewReadAnswer(call, entries, await readReviews(stateDir));
+  return call.allowsEscapes !== true && answer.stdout.includes("\u001b")
+    ? ESCAPES_REFUSED
+    : answer;
 }
 
 async function main(): Promise<number> {

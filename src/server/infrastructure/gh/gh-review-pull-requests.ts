@@ -544,7 +544,15 @@ export function createGhReviewPullRequests(options: {
       const steps = judgeRest(job.result, job.envToken);
       if (steps.kind === "failed") return { ok: false, failure: steps.failure };
       if (steps.kind === "unreadable") return { ok: true, value: null };
-      const log = await run(["api", "--method", "GET", `${path}/logs`]);
+      // `--allow-escape-sequences` を付けないと、gh は、端末の制御文字を含む答えを、本文を出さずに断る。CI のログは、ほとんどが色の指定を含む。
+      // gh が断るのは、端末にそのまま出すと、端末を操作されるためである。ここでは端末に出さず、読んだ後に除くので、付けてよい。
+      const log = await run([
+        "api",
+        "--allow-escape-sequences",
+        "--method",
+        "GET",
+        `${path}/logs`,
+      ]);
       if (log.result === "too_large") {
         return { ok: false, failure: "gh_unexpected" };
       }

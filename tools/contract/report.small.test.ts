@@ -11,7 +11,13 @@ function logRead(stdout: string) {
       schemaIssues: [],
       calls: [
         {
-          args: ["api", "--method", "GET", "repos/a/b/actions/jobs/9/logs"],
+          args: [
+            "api",
+            "--allow-escape-sequences",
+            "--method",
+            "GET",
+            "repos/a/b/actions/jobs/9/logs",
+          ],
           stdout,
           exitCode: 0,
         },

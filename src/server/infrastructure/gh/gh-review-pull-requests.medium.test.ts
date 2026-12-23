@@ -1440,7 +1440,13 @@ describe("readJobLog", () => {
 
     expect([argsOf(1), argsOf(2)]).toEqual([
       ["api", "--method", "GET", "repos/acme/blog/actions/jobs/9"],
-      ["api", "--method", "GET", "repos/acme/blog/actions/jobs/9/logs"],
+      [
+        "api",
+        "--allow-escape-sequences",
+        "--method",
+        "GET",
+        "repos/acme/blog/actions/jobs/9/logs",
+      ],
     ]);
   });
 

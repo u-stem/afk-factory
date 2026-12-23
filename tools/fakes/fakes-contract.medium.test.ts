@@ -574,6 +574,25 @@ describe("the real reader of the labeled pull requests read from the fake gh", (
     });
   });
 
+  test("is refused the log with its colors when it does not allow the escape sequences", () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "failure" }]);
+
+    const { exitCode, stdout, stderr } = Bun.spawnSync([
+      gh(),
+      "api",
+      "--method",
+      "GET",
+      `repos/${REPOSITORY}/actions/jobs/${FAKE_JOB_ID_BASE + 711}/logs`,
+    ]);
+
+    expect([exitCode, stdout.toString(), stderr.toString()]).toEqual([
+      1,
+      "",
+      "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\n",
+    ]);
+  });
+
   test("reads no log for a job that is still running", async () => {
     addRepository();
     placePullRequests([{ ...PLACED, checks: "pending" }]);
