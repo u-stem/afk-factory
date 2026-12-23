@@ -1422,9 +1422,10 @@ function publishedReason(
   request: ChangeRequest,
 ): "pr_updated" | NoCommitEnding {
   if (!isJoinedResolution(context.resolution, request)) return "pr_updated";
-  const kinds = requestOf(context).entries.flatMap(
-    ({ reply }) => reply?.kind ?? [],
-  );
+  const kinds = requestOf(context)
+    .entries.map(({ reply }) => reply)
+    .filter((reply) => reply !== null)
+    .map(({ kind }) => kind);
   return judgeNoCommitEnding(kinds) ?? "pr_updated";
 }
 
