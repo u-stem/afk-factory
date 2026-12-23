@@ -23,6 +23,12 @@ describe("statusMarkOf", () => {
     },
   );
 
+  test("keeps the mark of the queue for a queued item whatever it waits for", () => {
+    const item = { status: "todo", startBlocker: "ci_running" } as const;
+
+    expect(statusMarkOf(item)).toBe("idle");
+  });
+
   test("counts a review that waits for a fix as running", () => {
     expect(
       statusMarkOf({ status: "reported", findingFixWait: "fix_running" }),
@@ -38,7 +44,7 @@ describe("statusMarkOf", () => {
   ] as const)(
     "gives a waiting item the mark of the section that it is listed in (%j)",
     (item) => {
-      expect(statusMarkOf(item)).toBe(SECTION_MARKS.review_waiting);
+      expect(statusMarkOf(item)).toBe(SECTION_MARKS.waiting);
     },
   );
 });

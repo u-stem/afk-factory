@@ -31,6 +31,7 @@ import {
 } from "@/shared/idle-status";
 import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import {
+  POST_MERGE_WAITING_TEXT,
   postMergeBandText,
   type PostMergeProblemText,
   postMergeTitle,
@@ -1251,7 +1252,7 @@ export type RowNote = (
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
  * 確認待ちの PR の項目は、人の番(`factoryWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
  * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
- * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
+ * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文か、なければ CI を待っていることの文を添える。
  * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
  * 着手待ちと保留の項目は、これから来る開始日時(`startAfterText`)を出す。日時を待つだけの項目(`scheduled`)には、待っていることの文を重ねない。
  *
@@ -1380,19 +1381,8 @@ function stateRowNoteOf(
       ...(after === undefined ? {} : { after }),
     };
   }
-  // マージのコミットの CI を待つ行にも、PR を付ける。CI が失敗したか終わらないときに、GitHub へ行ける近道になる。待っている間も、同じ形にする。
   if (item.status === "merge_checking") {
-    if (run === null || run.prNumber === null || run.prUrl === null) {
-      return undefined;
-    }
-    return {
-      kind: "pull_request",
-      text: `PR #${run.prNumber}`,
-      url: run.prUrl,
-      ...(item.postMergeProblem == null
-        ? {}
-        : { after: postMergeTitle(item.postMergeProblem) }),
-    };
+    return mergeCheckingNoteOf(run, item.postMergeProblem);
   }
   // 調査とレビューの確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の結果のタブで読む。
   if (item.status === "reported") {
@@ -1414,6 +1404,26 @@ function stateRowNoteOf(
   const text =
     stallReasonText(item, now, timeZone) ?? userPauseText(item, fixLimit);
   return text === undefined ? undefined : { kind: "text", text };
+}
+
+// マージのコミットの CI を待つ行に付け足すもの。
+// PR も付ける。CI が失敗したか終わらないときに、GitHub へ行ける近道になる。待っている間も、同じ形にする。
+// 問題がない項目は「結果待ち」の区切りに並び、見出しは何を待つかを言わない。PR がなくても、待っているものを言う。
+function mergeCheckingNoteOf(
+  run: WorkItemRunSummary | null,
+  problem: PostMergeProblemText | null | undefined,
+): RowNote | undefined {
+  if (run === null || run.prNumber === null || run.prUrl === null) {
+    return problem == null
+      ? { kind: "text", text: POST_MERGE_WAITING_TEXT }
+      : undefined;
+  }
+  return {
+    kind: "pull_request",
+    text: `PR #${run.prNumber}`,
+    url: run.prUrl,
+    after: problem == null ? POST_MERGE_WAITING_TEXT : postMergeTitle(problem),
+  };
 }
 
 // 危険度が高い PR の確認待ちの行に添える文。理由は、詳細の「危険度」の行が言う。

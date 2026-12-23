@@ -375,6 +375,8 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * 重なりで始められない作業は、飛ばして残りから選び、項目に待ちの印(`repository_busy`、`pull_request_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
+ * ただし、着手待ちの項目が、前の子のマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
+ * この3つの印は、枠が埋まっているなどで候補を選ばない回でも、片づいていれば外す(`clearSettledResultWaits`)。
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちの項目を止めないため。
  * レビューは、同じ PR を直す作業が、重なりのせいで待っている間も、始めない。
  * 動いている実行がなければ、自動の更新を先に予約する。動いている間は、予約できる間(`canReserveAutomatic`)、何も始めず、合間をつくる。
@@ -456,13 +458,18 @@ function cachedFailure(
 // 1回の着手の確かめ。回が終わるたびに、重なりの待ちの印を、この回に確かめた項目だけにする。
 // 門で終わった回(枠が全部使われている、自動進行が切れている、更新で止めている)も、投げた回も、同じである。
 // 印は、今、重なりだけで始められない項目にだけ残す。ほかの理由で待つ項目に、古い理由を出さないため。
+// 何も始めなかった回では、片づいた結果待ちの印も外す(`clearSettledResultWaits`)。止めている回(`held`)では、何も読まないので外さない。
 async function startNext(
   deps: StartNextDeps,
   memory: Memory,
 ): Promise<StartNextResult> {
   memory.occupancyMarked.clear();
   try {
-    return await decideNext(deps, memory);
+    const result = await decideNext(deps, memory);
+    if ("idle" in result && result.idle !== "held") {
+      await clearSettledResultWaits(deps);
+    }
+    return result;
   } finally {
     dropStaleOccupancyMarks(deps.blocks, memory.occupancyMarked);
   }
@@ -685,7 +692,9 @@ async function startFromCandidates(
     skipped.add(candidate.id);
     // 初期設定の項目は、同じリポジトリの別の初期設定が進んでいる間は着手しない。足す PR を2本作らないため。
     // GitHub に問い合わせる前に決められるので、先に確かめる。
+    // 前の回の待ちの印は外す。画面に出す理由は、待ちの印を先にするので、残すと、初期設定の待ちが隠れるため。
     if (setupInProgress(deps, candidates, candidate)) {
+      deps.blocks.clearWait(candidate.id);
       deps.blocks.set(candidate.id, {
         reason: "setup_in_progress",
         repository: candidate.repository,
@@ -696,7 +705,7 @@ async function startFromCandidates(
       deps.blocks.delete(candidate.id);
     }
     // 枠を使っている実行と重なる項目は、その実行が終わるまで着手しない。待つ間は、次の候補へ進む。
-    // 同じリポジトリを書く実行と、同じ PR を取り合う実行が、重なるものである。GitHub に問い合わせる前に決められるので、先に確かめる。
+    // 同じリポジトリを書く実行と、同じ PR を取り合う実行が、重なるものである。
     // 待ちの印は、確かめの印とは別に付ける。待ちが解けたときに、間隔を置いていた確かめを、待たずにやり直さないため。
     const occupancyWait = occupancyWaitOf({
       candidate: candidatePlacement(deps, candidate, repositoryIds),
@@ -704,30 +713,25 @@ async function startFromCandidates(
       writeLimit: settings.parallelWrites,
       blockedPullRequests: heldPullRequests,
     });
-    if (occupancyWait !== undefined) {
-      deps.blocks.setWait(candidate.id, occupancyWait);
-      memory.occupancyMarked.add(candidate.id);
-      continue;
-    }
     // 確認待ちの調査が上限に達していれば、調査には着手しない。人が結果を確認すると、次の回で外れる。
     // 上限の印は、確かめの印とは別に付ける。上限が空いたときに、間隔を置いていた確かめを、待たずにやり直さないため。
-    if (investigationBacklogFull(deps, candidate)) {
+    if (
+      occupancyWait === undefined &&
+      investigationBacklogFull(deps, candidate)
+    ) {
       deps.blocks.setWait(candidate.id, "investigation_backlog");
       continue;
     }
-    // 分けた子は、頼る前の子の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
-    // 待ちの印は、確かめの印とは別に付ける。理由は、上の調査の上限と同じ。
-    if (!predecessorsMergedOf(deps, candidate.id)) {
-      deps.blocks.setWait(candidate.id, "predecessor_unmerged");
+    // 前の子のマージか CI を待つ間は、重なりがあっても、そちらを理由にする。
+    // 重なりは、枠の空きと一緒に短い間隔で変わる。重なりを先に言うと、項目が一覧の「結果待ち」と「着手待ち」の間を行き来するため。
+    const resultWait = await resultWaitOf(deps, candidate);
+    if (resultWait !== undefined) {
+      deps.blocks.setWait(candidate.id, resultWait);
       continue;
     }
-    // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。待つ間は、次の候補へ進む。
-    // 待ちの印は、確かめの印とは別に付ける。待ちが解けたときに、間隔を置いていた確かめを、待たずにやり直さないため。
-    if (
-      flowOf(candidate.kind) === "review" &&
-      (await deps.reviewCiWait.waits(candidate.id))
-    ) {
-      deps.blocks.setWait(candidate.id, "ci_running");
+    if (occupancyWait !== undefined) {
+      deps.blocks.setWait(candidate.id, occupancyWait);
+      memory.occupancyMarked.add(candidate.id);
       continue;
     }
     deps.blocks.clearWait(candidate.id);
@@ -792,6 +796,61 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
         !waitsForStartAfter(candidate.startAfter, now) &&
         leavesResultText(candidate.kind),
     );
+}
+
+// 着手待ちの項目が、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
+// 分けた子は、頼る前の子の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
+// レビューは、PR の先頭のコミットの CI が終わるまで着手しない。
+async function resultWaitOf(
+  deps: StartNextDeps,
+  candidate: ReadyCandidate,
+): Promise<"predecessor_unmerged" | "ci_running" | undefined> {
+  if (!predecessorsMergedOf(deps, candidate.id)) return "predecessor_unmerged";
+  return flowOf(candidate.kind) === "review" &&
+    (await deps.reviewCiWait.waits(candidate.id))
+    ? "ci_running"
+    : undefined;
+}
+
+// 前の子のマージ、CI、先に進んでいる初期設定を待つ印のうち、片づいたものを外す。新しい印は付けない。
+// これらの印を付け外しするのは、候補を選ぶ段(`startFromCandidates`)だけである。枠が埋まっている間や、門で止まる間も、終わったものを待っていると言い続けないため。
+// 自動進行が切れている間は、待っているものが片づいても始まらないので、確かめない。
+async function clearSettledResultWaits(deps: StartNextDeps): Promise<void> {
+  if (!deps.settings.get().autoRun) return;
+  const candidates = readyCandidates(deps);
+  for (const candidate of candidates) {
+    // CI の読み出しには時間がかかる。その間に、止める頼みが来たら、残りは読まない。
+    if (deps.hold.active()) return;
+    if (
+      candidate.status === "todo" &&
+      (await resultWaitSettled(deps, candidates, candidate))
+    ) {
+      // 初期設定の待ちは確かめの印、ほかは待ちの印である。待ちの印を外すときは、間隔を置いた確かめの印を残す。
+      if (deps.blocks.reasonOf(candidate.id) === "setup_in_progress") {
+        deps.blocks.delete(candidate.id);
+      } else {
+        deps.blocks.clearWait(candidate.id);
+      }
+    }
+  }
+}
+
+// 項目に付いている印が、前の子のマージ、CI、先に進んでいる初期設定のどれかを待つもので、もう片づいたかを答える。ほかの印と、印がない項目は、偽である。
+async function resultWaitSettled(
+  deps: StartNextDeps,
+  candidates: readonly ReadyCandidate[],
+  candidate: ReadyCandidate,
+): Promise<boolean> {
+  switch (deps.blocks.reasonOf(candidate.id)) {
+    case "setup_in_progress":
+      return !setupInProgress(deps, candidates, candidate);
+    case "predecessor_unmerged":
+      return predecessorsMergedOf(deps, candidate.id);
+    case "ci_running":
+      return !(await deps.reviewCiWait.waits(candidate.id));
+    default:
+      return false;
+  }
 }
 
 // 設計で分けた子の候補が、頼る前の子の PR のマージを済ませたかを答える。分けた子でない候補は、待たない。

@@ -848,13 +848,14 @@ describe("rowNoteOf for an item that waits for the CI after the merge", () => {
     prUrl: "https://github.com/example/repo/pull/34",
   };
 
-  test("shows the pull request while the item only waits", () => {
+  test("shows the pull request and says what it waits for while the item only waits", () => {
     expect(
       rowNoteOf(item("merge_checking", { run: MERGED }), 2, NOW_MS),
     ).toEqual({
       kind: "pull_request",
       text: "PR #34",
       url: "https://github.com/example/repo/pull/34",
+      after: "マージの後の CI を待っています",
     });
   });
 
@@ -874,14 +875,20 @@ describe("rowNoteOf for an item that waits for the CI after the merge", () => {
     },
   );
 
-  test("adds nothing without a pull request", () => {
-    expect(rowNoteOf(item("merge_checking"), 2, NOW_MS)).toBeUndefined();
+  test.each([
+    ["a pull request", null],
+    ["the address of the pull request", { ...MERGED, prUrl: null }],
+  ])("says only what it waits for without %s", (_case, run) => {
+    expect(rowNoteOf(item("merge_checking", { run }), 2, NOW_MS)).toEqual({
+      kind: "text",
+      text: "マージの後の CI を待っています",
+    });
   });
 
-  test("adds nothing without the address of the pull request", () => {
+  test("does not say that it waits when a problem has no pull request to show", () => {
     expect(
       rowNoteOf(
-        item("merge_checking", { run: { ...MERGED, prUrl: null } }),
+        { ...item("merge_checking"), postMergeProblem: "ci_failed" },
         2,
         NOW_MS,
       ),

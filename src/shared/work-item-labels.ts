@@ -41,7 +41,7 @@ export function preImplementationText(pattern: FlowPattern): string {
 
 /**
  * 状態の表示名。詳細の属性と、一覧の区切りの見出しに使う。
- * 区切りの見出し(`SECTION_LABELS`)は、この表から引く。状態でない「レビュー・修正待ち」と「予約」だけは、`SECTION_LABELS` が決める。
+ * 区切りの見出し(`SECTION_LABELS`)は、この表から引く。状態でない「結果待ち」と「予約」だけは、`SECTION_LABELS` が決める。
  */
 export const STATUS_LABELS = {
   todo: "着手待ち",

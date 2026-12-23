@@ -221,6 +221,8 @@ Claude に、消す操作として伝わります。
 - 確認待ちの調査が上限に達していると、着手待ちの調査の `startBlocker` が `investigation_backlog` になります
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「確認待ちの調査の上限」にあります
 - PR の先頭のコミットの CI が終わっていないと、着手待ちのレビューの `startBlocker` が `ci_running` になります
+  - 自動進行が入っていれば、実行の枠が埋まっている間も、CI が終わると外れます
+    - 前の子の PR のマージと、先に進んでいる初期設定の待ちも、同じです
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「レビューの CI の待ち」にあります
 - ほかの実行と重なって始められない項目は、`startBlocker` に待ちの名前が入ります
   - 名前は、`repository_busy` と `pull_request_busy` です
@@ -235,6 +237,10 @@ Claude に、消す操作として伝わります。
     - 一時停止の項目
     - 入力待ちの項目
     - 修正依頼が並んだ確認待ちの項目
+  - 着手待ちの項目が、次のどれかも待つときは、重なりではなく、そちらの名前が入ります
+    - PR の CI（`ci_running`）
+    - 前の子の PR のマージ（`predecessor_unmerged`）
+    - 先に進んでいる初期設定（`setup_in_progress`）
   - 相手の実行が終わると、ひとりでに外れます
     - どちらも、人が直すものではありません
   - 理由は、[docs/factory/limits.md](../factory/limits.md) の「同時に進める実行」にあります

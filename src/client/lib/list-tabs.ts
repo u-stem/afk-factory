@@ -1,9 +1,6 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { WorkItemStatus } from "@/shared/api-types";
-import {
-  type ChildrenProgressText,
-  childrenStalled,
-} from "@/shared/children-progress-text";
+import type { ChildrenProgressText } from "@/shared/children-progress-text";
 import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import {
@@ -15,8 +12,8 @@ import {
 /**
  * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
  *
- * - `attention`: 次に動くのは人(失敗、確認待ち、一時停止)
- * - `auto`: 次に動くのはファクトリー(進行中、レビュー・修正待ち、マージ後の CI 待ち、子の完了待ち、着手待ち)
+ * - `attention`: 次に動くのは人(入力待ち、失敗、確認待ち、一時停止、人が決めるマージ後の CI 待ちと子の完了待ち)
+ * - `auto`: 次に動くのはファクトリー(進行中、結果待ち、着手待ち、予約)
  * - `held`: 人が戻すまで、誰も動かない(保留)
  * - `done`: 終わった(完了、中止)
  *
@@ -38,30 +35,21 @@ export const LIST_TAB_LABELS = {
   done: "終了",
 } as const satisfies Record<ListTab, string>;
 
-// 状態から、その項目が並ぶタブへの対応。タブと状態の対応は、ここだけが持つ。
-const TAB_OF_STATUS = {
+// 区切りから、その区切りが並ぶタブへの対応。タブと区切りの対応は、ここだけが持つ。
+const TAB_OF_SECTION = {
   awaiting_input: "attention",
   failed: "attention",
   in_review: "attention",
-  reported: "attention",
   paused: "attention",
+  // マージ後の CI 待ちと子の完了待ちの区切りには、人が決める項目だけが入る(`sectionOf`)。ほかは、結果待ちに並ぶ。
+  merge_checking: "attention",
+  awaiting_children: "attention",
   running: "auto",
-  // マージ後の CI 待ちは、ファクトリーが結果を待つので自動に並ぶ。CI が失敗したか終わらないときは、人が決めるので要対応に並ぶ(`tabOfItem`)。
-  merge_checking: "auto",
-  // 子の完了待ちは、ファクトリーが子を進めるので自動に並ぶ。失敗か中止の子か、ごみ箱の子があるときは、人が決めるので要対応に並ぶ(`tabOfItem`)。
-  awaiting_children: "auto",
+  waiting: "auto",
   todo: "auto",
-  on_hold: "held",
-  done: "done",
-  canceled: "done",
-} as const satisfies Record<WorkItemStatus, ListTab>;
-
-// 状態でない区切りも引ける、タブへの対応。どちらの区切りも、ファクトリーが進めるので自動に並ぶ。
-const TAB_OF_SECTION = {
-  ...TAB_OF_STATUS,
-  review_waiting: "auto",
   scheduled: "auto",
-} as const satisfies Record<WorkItemStatus | SectionId, ListTab>;
+  on_hold: "held",
+} as const satisfies Record<SectionId, SectionTab>;
 
 /**
  * 項目が並ぶタブを決める材料。
@@ -83,43 +71,25 @@ export type TabItem = {
 /**
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
- * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`sectionOf` の `review_waiting`)。
- * PR の確認待ちの項目が、レビューか修正依頼をファクトリーが進めるのを待っている間も、同じである。
- * マージ後の CI 待ちの項目は、CI の失敗か、終わらないことを人に知らせるとき(`postMergeProblem`)だけ、要対応に並べる。
- * 子の完了待ちの親は、失敗か中止の子か、ごみ箱の子があるとき(`childrenStalled`)だけ、要対応に並べる。
+ * 項目が並ぶ区切り(`sectionOf`)のタブに並べる。区切りのない、終わった項目は、終了に並べる。
+ * 着手待ちの項目は、着手待ち、結果待ち、予約のどの区切りに並んでも、自動である。
  *
  * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているかと、マージの後の問題と、子の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
-  if (item.status === "merge_checking" && item.postMergeProblem !== null) {
-    return "attention";
-  }
-  if (childrenStalled(item)) return "attention";
-  return sectionOf(item) === "review_waiting"
-    ? TAB_OF_SECTION.review_waiting
-    : TAB_OF_STATUS[item.status];
+  const section = sectionOf(item);
+  return section === undefined ? "done" : TAB_OF_SECTION[section];
 }
-
-// 自動のタブの区切りのうち、人に知らせる問題がある項目だけが、要対応のタブにも並ぶもの。
-const ATTENTION_TOO: readonly SectionId[] = [
-  "merge_checking",
-  "awaiting_children",
-];
 
 /**
  * タブに並べる区切りを、上から並べた順で返す。
  *
  * 順は `SECTION_ORDER` のまま、そのタブの区切りだけを取り出す。終わった項目のタブは区切らないので、空になる。
- * マージ後の CI 待ちと子の完了待ちの区切りは、自動と要対応の両方に出る。要対応には、人に知らせる問題がある項目だけが入る(`tabOfItem`)。
  *
  * @param tab タブ。
  */
 export function sectionsOfTab(tab: ListTab): readonly SectionId[] {
-  return SECTION_ORDER.filter(
-    (id) =>
-      TAB_OF_SECTION[id] === tab ||
-      (ATTENTION_TOO.includes(id) && tab === "attention"),
-  );
+  return SECTION_ORDER.filter((id) => TAB_OF_SECTION[id] === tab);
 }
 
 /** 区切るタブごとの、項目の数。 */
