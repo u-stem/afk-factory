@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { HastNode } from "@/client/lib/phrase-breaks";
 
-import { transformDocTree } from "./doc-tree";
+import { isCalloutKind, rehypeDocTree, transformDocTree } from "./doc-tree";
 
 function text(value: string): HastNode {
   return { type: "text", value };
@@ -15,6 +15,22 @@ function element(tagName: string, children: readonly HastNode[]): HastNode {
 function root(...children: readonly HastNode[]): HastNode {
   return { type: "root", children };
 }
+
+describe("isCalloutKind", () => {
+  test.each([
+    ["warning", true],
+    ["danger", false],
+    [undefined, false],
+  ])("answers for %p", (value, expected) => {
+    expect(isCalloutKind(value)).toBe(expected);
+  });
+});
+
+describe("rehypeDocTree", () => {
+  test("hands the transform to react-markdown", () => {
+    expect(rehypeDocTree()).toBe(transformDocTree);
+  });
+});
 
 describe("transformDocTree", () => {
   test("gives a heading the anchor of its text", () => {
@@ -58,9 +74,18 @@ describe("transformDocTree", () => {
       element("blockquote", [element("ul", [])]),
     ],
     ["a paragraph", element("p", [text("[!NOTE]")])],
+    ["a quote without children", { type: "element", tagName: "blockquote" }],
     ["a text", text("本文")],
   ])("leaves %s as it is", (_name, node) => {
     expect(transformDocTree(root(node)).children?.[0]).toEqual(node);
+  });
+
+  test("keeps a quote that has only the marker as an empty callout", () => {
+    const quote = element("blockquote", [element("p", [text("[!TIP]")])]);
+
+    expect(transformDocTree(root(quote)).children?.[0]?.children).toEqual([
+      element("p", []),
+    ]);
   });
 
   test("leaves a node without children as it is", () => {
