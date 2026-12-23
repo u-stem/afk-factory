@@ -91,7 +91,7 @@ export type PullRequestWaits = {
    *
    * @param item PR の項目。
    * @param runs 項目の実行を、新しい順に返す関数。確認待ちの、PR を作る流れの項目でだけ呼ぶ。中で例外が出ても、この項目だけを人の出番に残すために、値でなく関数で受ける。
-   * @returns 待っているもの。人の出番の項目と、`waitOf` が null を返す項目と、再レビューの判断の記録を読めない項目は null。
+   * @returns 待っているもの。人の出番の項目と、`waitOf` が null を返す項目と、待ちを決めるのに読んだ記録が正しくない項目は null。先に決まった待ちのために読まなかった記録は、見ない。
    */
   readonly factoryWaitOf: (
     item: PullRequestItem,
@@ -288,13 +288,19 @@ export function createPullRequestWaits(deps: {
       // 待ちは、レビューの項目を人の出番から外す判断(`waitOf`)と同じ決まりで決める。読めないときに続きを見ないよう、例外は受けずに投げる方を使う。
       findingFixWait: () => {
         const runId = latestRunId();
-        return runId === undefined
-          ? null
-          : deps.findingFixes.readWaitOf(
-              { id: review.id, status: review.status, runId },
-              // 同じ行を、続く `awaitsFixRereview` が読んで `onError` に渡すので、ここでは渡さない。
-              invalidRereview === "skip" ? () => undefined : undefined,
-            );
+        if (runId === undefined) return null;
+        const errors: Error[] = [];
+        const wait = deps.findingFixes.readWaitOf(
+          { id: review.id, status: review.status, runId },
+          invalidRereview === "skip"
+            ? (error) => {
+                errors.push(error);
+              }
+            : undefined,
+        );
+        // 待ちがなければ、続く `awaitsFixRereview` が同じ行を読んで `onError` に渡す。二重に渡さないよう、待ちがあるときだけ、ここで渡す。
+        if (wait !== null) errors.forEach((error) => deps.onError(error));
+        return wait;
       },
       unsettled: {
         rereview: () => awaitsFixRereview(review.id, invalidRereview),
@@ -397,7 +403,8 @@ export function createPullRequestWaits(deps: {
       safely(() => readOf(item, () => runs, "skip")?.wait ?? null),
     factoryWaitOf: (item, runs) =>
       safely(() => {
-        // 読めない項目を「自動」に隠さないため、ほかの待ちがあっても、人の出番に残す。
+        // 待ちを決めるのに読んだ記録が正しくなければ、修正依頼が並んでいても、人の出番に残す。読めない項目を「自動」に隠さないため。
+        // 先に決まった待ちのために読まなかった記録は、確かめに行かない。正しくない行はひとりでに直らず、確かめると、進んでいる間も要対応に残り続けるため。待ちが終われば読むので、隠れたままにはならない。
         const read = readOf(item, runs, "throw");
         if (read === null) return null;
         const { origin, review, request, wait } = read;

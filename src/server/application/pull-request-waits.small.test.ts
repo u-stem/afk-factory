@@ -16,7 +16,10 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
-import type { PullRequestWait } from "@/server/domain/pull-request-wait";
+import type {
+  FactoryWait,
+  PullRequestWait,
+} from "@/server/domain/pull-request-wait";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import {
   MAX_AUTO_RESUMES_AFTER_STOP,
@@ -1040,10 +1043,49 @@ describe("waitOf with an invalid re-review row", () => {
     expect(wait?.reason).toBe("rereview_undecided");
     expect(errors).toEqual([error]);
   });
+
+  test("tells the error once, also when the fix of the findings is what it waits for", () => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      latestRereviewError: error,
+      rereviewStates: [{ kind: "invalid", error }],
+      findingFixWait: "fix_queued",
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe("fix_queued");
+    expect(errors).toEqual([error]);
+  });
 });
 
 describe("factoryWaitOf with a re-review record that cannot be read", () => {
   const error = new Error("Invalid fix re-review row");
+
+  // 先に決まった待ちがあれば、前の実行の行は読まない。
+  test.each<[string, Options, FactoryWait["reason"]]>([
+    ["the review runs", { review: "running" }, "reviewing"],
+    [
+      "the fix of the findings is queued",
+      { review: "reported", findingFixWait: "fix_queued" },
+      "fix_queued",
+    ],
+  ])(
+    "does not look at the row of an earlier run while %s",
+    (_case, options, reason) => {
+      const errors: unknown[] = [];
+
+      const wait = setUp({
+        ...options,
+        rereviewStates: [{ kind: "invalid", error }],
+        onError: (each) => errors.push(each),
+      }).factoryWaitOf(ITEM, () => [ORIGIN_RUN]);
+
+      expect(wait?.reason).toBe(reason);
+      expect(errors).toEqual([]);
+    },
+  );
 
   test.each<[string, Options]>([
     ["the records cannot be read", { rereviewError: error }],
