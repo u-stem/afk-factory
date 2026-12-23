@@ -354,6 +354,7 @@ function setUp(
       listChildLinks: () => intake.childLinks ?? [],
     },
     products: {
+      findRepository: () => undefined,
       findById: (id) =>
         [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT].find(
           (product) => product.id === id,
@@ -907,7 +908,12 @@ describe("createGetWorkItem", () => {
             url: PULL_REQUEST.url,
           },
           issue: ISSUE,
-          record: { openSeenAt: NOW, unreadableAt: null, closedSeenAt: null },
+          record: {
+            openSeenAt: NOW,
+            unreadableAt: null,
+            closedSeenAt: null,
+            keptAt: null,
+          },
           closure: undefined,
         },
       },

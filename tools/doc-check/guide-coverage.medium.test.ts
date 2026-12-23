@@ -103,6 +103,8 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   "complete-no-change": "reference",
   "mark-issue-seen": "reference",
   "leftover-issues": written("issues", "afkctl leftover-issues"),
+  "close-issue": written("issues", "afkctl close-issue"),
+  "keep-issue": written("issues", "afkctl keep-issue"),
   delete: "reference",
   restore: "reference",
   metrics: "reference",

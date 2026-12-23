@@ -450,6 +450,39 @@ export const COMPLETE_NO_CHANGE_CONFLICT_TEXTS = {
     "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
 } as const satisfies Partial<Record<ConflictReason, string>>;
 
+/**
+ * マージの後に残った元の Issue を、閉じるか残すかを選ぶ操作が、断られたときの文。
+ *
+ * - `issue_not_decidable`: 残っていることの知らせが出ていないか、閉じる予定が進んでいる
+ * - `issue_in_other_repository`: PR と違うリポジトリの Issue なので、ファクトリーは閉じない。残すことは選べる
+ */
+export const LEFTOVER_ISSUE_CONFLICT_TEXTS = {
+  issue_not_decidable:
+    "この項目の元の Issue は、いま閉じるか残すかを選べません。",
+  issue_in_other_repository:
+    "元の Issue は PR と違うリポジトリにあるので、ファクトリーからは閉じられません。",
+} as const satisfies Partial<Record<ConflictReason, string>>;
+
+/** マージの後に残った元の Issue を、閉じるか残すかを選ぶ操作が、断られた理由。 */
+export type LeftoverIssueConflict = keyof typeof LEFTOVER_ISSUE_CONFLICT_TEXTS;
+
+// `issue_not_decidable` は、ここにない理由の既定なので載せない。
+const LEFTOVER_ISSUE_REASONS = {
+  issue_in_other_repository: "issue_in_other_repository",
+} as const satisfies Partial<Record<ConflictReason, LeftoverIssueConflict>>;
+
+/**
+ * マージの後に残った元の Issue を、閉じるか残すかを選ぶ操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`issue_not_decidable` として扱う。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function leftoverIssueConflictOf(body: unknown): LeftoverIssueConflict {
+  return readConflict(LEFTOVER_ISSUE_REASONS, body, "issue_not_decidable");
+}
+
 /** 入力待ちの項目を、変更不要で完了にする操作が、断られた理由。 */
 export type CompleteNoChangeConflict =
   keyof typeof COMPLETE_NO_CHANGE_CONFLICT_TEXTS;

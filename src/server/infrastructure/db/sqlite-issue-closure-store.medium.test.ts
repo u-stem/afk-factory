@@ -7,6 +7,7 @@ import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-s
 import { issueCloseStateOf } from "@/server/domain/issue-closure";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { githubIssueClosures } from "@/server/infrastructure/db/schema";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -155,6 +156,57 @@ describe("finish with closeIssue", () => {
       disposition: "added",
       workItemId: "item-1",
     });
+  });
+});
+
+describe("request", () => {
+  const rows = () => db.select().from(githubIssueClosures).all();
+  const REQUESTED_AGAIN = {
+    githubNodeId: "I_1",
+    requestedAt: LATER,
+    commentedAt: null,
+    closedAt: null,
+    gaveUpAt: null,
+    reason: "left_open_after_merge",
+  };
+
+  test("adds a plan to an Issue without one", () => {
+    addIssueItem();
+
+    closures.request("I_1", "left_open_after_merge", LATER);
+
+    expect(rows()).toEqual([REQUESTED_AGAIN]);
+  });
+
+  test("starts a plan that gave up again, with the new time and reason", () => {
+    addIssueItem();
+    complete();
+    closures.markGaveUp("I_1", REQUESTED);
+
+    closures.request("I_1", "left_open_after_merge", LATER);
+
+    expect(rows()).toEqual([REQUESTED_AGAIN]);
+  });
+
+  test.each([
+    ["is not settled", () => {}],
+    ["closed the Issue", () => closures.markClosed("I_1", REQUESTED)],
+    [
+      "closed the Issue and gave up the comment",
+      () => {
+        closures.markClosed("I_1", REQUESTED);
+        closures.markGaveUp("I_1", REQUESTED);
+      },
+    ],
+  ])("does not change a plan that %s", (_case, settle) => {
+    addIssueItem();
+    complete();
+    settle();
+    const before = rows();
+
+    closures.request("I_1", "left_open_after_merge", LATER);
+
+    expect(rows()).toEqual(before);
   });
 });
 

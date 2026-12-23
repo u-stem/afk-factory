@@ -15,7 +15,7 @@ export type CheckLeftoverIssues = () => Promise<void>;
  * 記録するだけで、GitHub には何も書かない。Issue を閉じるのは、人が選んだときだけである。
  * 設定の「Issue からの追加」が切れていても行う。ファクトリーが Issue を足すかを決める設定で、足した後の Issue の扱いを決めるものではないため。
  * マージを取り込んでから `LEFTOVER_CHECK_DELAY_MS` がたつまでは、読まない。GitHub が、PR の本文の行で Issue を閉じ終える前に読まないため。
- * 閉じたと読んだ Issue と、閉じる予定が進行中か済んだ Issue は、読まない(`needsLeftoverRead`)。
+ * 閉じたと読んだ Issue と、人が残すと決めた Issue と、閉じる予定が進行中か済んだ Issue は、読まない(`needsLeftoverRead`)。
  * 問い合わせに失敗したときと、答えにない Issue(消えた、権限がない)は、読めなかったと記録する。開いているとも閉じたとも言わないため。
  * ログには、固定の文だけを書く。同じ文は、続けては出さない。
  *

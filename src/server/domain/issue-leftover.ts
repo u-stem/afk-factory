@@ -29,7 +29,20 @@ export type IssueLeftoverRecord = {
   readonly unreadableAt: Date | null;
   /** 閉じていると読めた時刻。読めていなければ null。以後は、開き直されても、読まず、知らせない。 */
   readonly closedSeenAt: Date | null;
+  /** 人が、開いたまま残すと決めた時刻。決めていなければ null。以後は、読まず、知らせない。 */
+  readonly keptAt: Date | null;
 };
+
+// もう読まず、知らせない記録か。閉じていると読めたか、人が残すと決めた。
+function isSettled(record: IssueLeftoverRecord): boolean {
+  return record.closedSeenAt !== null || record.keptAt !== null;
+}
+
+/** 残っている元の Issue について、人が選ぶこと。`close` はファクトリーが閉じる。`keep` は開いたまま残し、もう知らせない。 */
+export const LEFTOVER_ISSUE_ACTIONS = ["close", "keep"] as const;
+
+/** `LEFTOVER_ISSUE_ACTIONS` の1つ。 */
+export type LeftoverIssueAction = (typeof LEFTOVER_ISSUE_ACTIONS)[number];
 
 /**
  * 1回の読み出しで分かった、元の Issue の様子。
@@ -53,17 +66,13 @@ export type IssueLeftoverState =
  *
  * @param record 見張りの記録。まだ一度も読んでいなければ undefined。
  * @param closure 元の Issue を閉じる予定の記録。予定がなければ undefined。
- * @returns 状態。知らせるものがなければ(開いていると読めたことがない、閉じた)null。
+ * @returns 状態。知らせるものがなければ(開いていると読めたことがない、閉じた、残すと決めた)null。
  */
 export function issueLeftoverStateOf(
   record: IssueLeftoverRecord | undefined,
   closure: IssueClosureRecord | undefined,
 ): IssueLeftoverState | null {
-  if (
-    record === undefined ||
-    record.openSeenAt === null ||
-    record.closedSeenAt !== null
-  ) {
+  if (record === undefined || record.openSeenAt === null || isSettled(record)) {
     return null;
   }
   switch (issueCloseStateOf(closure)) {
@@ -82,7 +91,7 @@ export function issueLeftoverStateOf(
 /**
  * 元の Issue の状態を、GitHub から読む必要があるか。
  *
- * 閉じたと読んだ Issue と、閉じる予定が進行中か済んだ Issue は、読まない。
+ * 閉じたと読んだ Issue と、人が残すと決めた Issue と、閉じる予定が進行中か済んだ Issue は、読まない。
  * あきらめた予定の Issue は読む。人が GitHub で閉じたら、知らせを消すため。
  *
  * @param record 見張りの記録。まだ一度も読んでいなければ undefined。
@@ -92,7 +101,7 @@ export function needsLeftoverRead(
   record: IssueLeftoverRecord | undefined,
   closure: IssueClosureRecord | undefined,
 ): boolean {
-  if (record !== undefined && record.closedSeenAt !== null) return false;
+  if (record !== undefined && isSettled(record)) return false;
   const closing = issueCloseStateOf(closure);
   return closing === "keep_open" || closing === "failed";
 }

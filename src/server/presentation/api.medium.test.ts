@@ -10,18 +10,21 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { createCheckLeftoverIssues } from "@/server/application/check-leftover-issues";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
+import { createCloseIssues } from "@/server/application/close-issues";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryHold } from "@/server/application/factory-hold";
@@ -59,6 +62,10 @@ import type {
   AgentOutcome,
   AgentRequest,
 } from "@/server/application/ports/agent-runner";
+import type {
+  GithubIssues,
+  IssueState,
+} from "@/server/application/ports/github-issues";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import {
@@ -99,6 +106,7 @@ import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { issueClosingNoticeText } from "@/server/domain/issue-closure";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -462,6 +470,10 @@ beforeEach(() => {
     listLeftoverIssues: createListLeftoverIssues({
       leftovers: createSqliteIssueLeftoverStore(db),
       runs: runRepository,
+      workItems: repository,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
+      splits: createSqliteWorkItemSplitRepository(db),
+      products: productRepository,
     }),
     getWorkItem: createGetWorkItem({
       pullRequestWaits,
@@ -936,6 +948,16 @@ beforeEach(() => {
         currentBranch: async () => workTree.currentBranch,
       },
       dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayClose: () => {},
+    }),
+    decideLeftoverIssue: createDecideLeftoverIssue({
+      workItems: repository,
+      leftovers: createSqliteIssueLeftoverStore(db),
+      closures: createSqliteIssueClosureStore(db),
+      issues: createSqliteIssueIntakeStore(db, () => {}),
+      splits: createSqliteWorkItemSplitRepository(db),
+      products: productRepository,
       clock: systemClock,
       onMayClose: () => {},
     }),
@@ -3994,6 +4016,179 @@ describe("assembled API of the Issues left after the merge", () => {
         pullRequestUrl: "https://github.com/acme/web/pull/7",
       },
     });
+  });
+
+  // 見張りの、閉じる段と確かめる段を、書いたことを控える偽の GitHub で流す。
+  function watcher() {
+    const clock = { now: () => systemClock.now() };
+    const issue: { state: IssueState; closes: boolean } = {
+      state: "open",
+      closes: true,
+    };
+    const written: string[][] = [];
+    const github: Pick<
+      GithubIssues,
+      "readIssueStates" | "closeIssue" | "commentOnIssue"
+    > = {
+      readIssueStates: async (ids) => ({
+        ok: true,
+        value: new Map(ids.map((id) => [id, issue.state])),
+      }),
+      closeIssue: async (id) => {
+        written.push(["close", id]);
+        if (!issue.closes) return { ok: false, outcome: "rejected" };
+        issue.state = "closed";
+        return { ok: true };
+      },
+      commentOnIssue: async ({ issueId, body }) => {
+        written.push(["comment", issueId, body]);
+        return {
+          ok: true,
+          comment: {
+            nodeId: "IC_1",
+            url: "https://github.com/acme/web/issues/3",
+          },
+        };
+      },
+    };
+    const steps = [
+      createCloseIssues({
+        store: createSqliteIssueClosureStore(db),
+        github,
+        clock,
+        pause: async () => {},
+        log: () => {},
+        onError: (error) => {
+          throw error;
+        },
+      }),
+      createCheckLeftoverIssues({
+        store: createSqliteIssueLeftoverStore(db),
+        github,
+        clock,
+        log: () => {},
+      }),
+    ];
+    return {
+      written,
+      issue,
+      // `daysLater` は、今から進めた日数。その時刻に1回分を流す。
+      round: async (daysLater = 0) => {
+        clock.now = () =>
+          new Date(systemClock.now().getTime() + daysLater * 86_400_000);
+        for (const step of steps) await step();
+      },
+    };
+  }
+
+  function decide(id: string, choice: "close" | "keep") {
+    return api.request(`/api/work-items/${id}/leftover-issue`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: choice }),
+    });
+  }
+
+  const NONE = { items: [] };
+
+  test("closes the Issue with the fixed comment after a person chose it, and tells nothing more", async () => {
+    const id = await addLeftoverItem();
+    const { round, written } = watcher();
+
+    const response = await decide(id, "close");
+    await round();
+
+    expect([
+      response.status,
+      written,
+      await get("/api/work-items/leftover-issues"),
+    ]).toEqual([
+      204,
+      [
+        ["close", "I_1"],
+        ["comment", "I_1", issueClosingNoticeText(1, "left_open_after_merge")],
+      ],
+      NONE,
+    ]);
+  });
+
+  test("tells that the Issue is being closed until the round, and takes no other choice", async () => {
+    const id = await addLeftoverItem();
+    await decide(id, "close");
+
+    const again = await decide(id, "keep");
+
+    expect([
+      again.status,
+      await again.json(),
+      await get(`/api/work-items/${id}`),
+    ]).toMatchObject([
+      409,
+      { reason: "issue_not_decidable" },
+      { issueLeftover: { state: "closing", closable: false } },
+    ]);
+  });
+
+  test("does not write to GitHub however long nobody chooses", async () => {
+    const id = await addLeftoverItem();
+    const { round, written } = watcher();
+
+    for (const days of [0, 1, 30, 365]) await round(days);
+
+    expect([written, await get(`/api/work-items/${id}`)]).toMatchObject([
+      [],
+      { issueLeftover: { state: "open" } },
+    ]);
+  });
+
+  test("lets a person choose again after the factory could not close the Issue in a day", async () => {
+    const id = await addLeftoverItem();
+    const { round, issue } = watcher();
+    issue.closes = false;
+    await decide(id, "close");
+    await round();
+    await round(2);
+    const failed = await get(`/api/work-items/${id}`);
+    issue.closes = true;
+
+    await decide(id, "close");
+    await round();
+
+    expect([failed, issue.state]).toMatchObject([
+      { issueLeftover: { state: "close_failed", closable: true } },
+      "closed",
+    ]);
+  });
+
+  test("tells nothing more after a person chose to keep the Issue open", async () => {
+    const id = await addLeftoverItem();
+    const { round, written } = watcher();
+
+    const response = await decide(id, "keep");
+    await round(30);
+
+    expect([
+      response.status,
+      written,
+      await get("/api/work-items/leftover-issues"),
+    ]).toEqual([204, [], NONE]);
+  });
+
+  test("never closes an Issue in another repository", async () => {
+    const id = await addLeftoverItem();
+    db.update(githubIssues)
+      .set({ repositoryFullName: "acme/issues", repositoryGithubId: "R_2" })
+      .run();
+    const { round, written } = watcher();
+
+    const response = await decide(id, "close");
+    await round();
+
+    expect([response.status, await response.json(), written]).toEqual([
+      409,
+      { error: "Conflict", reason: "issue_in_other_repository" },
+      [],
+    ]);
   });
 
   test("does not count the item as something that needs a person", async () => {

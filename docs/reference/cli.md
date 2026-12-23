@@ -170,6 +170,8 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl continue <項目> [--note <文>]`                       | 入力待ちの項目に、補足を渡して続ける                                          |
 | `afkctl complete-no-change <項目> [--keep-issue]`            | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
 | `afkctl mark-issue-seen <項目>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                   |
+| `afkctl close-issue <項目>`                                  | マージの後に残った、元の Issue を閉じる                                       |
+| `afkctl keep-issue <項目>`                                   | マージの後に残った、元の Issue を開いたまま残し、もう知らせない               |
 | `afkctl request-changes <項目> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                        |
 | `afkctl resolve-conflict <項目>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                          |
 | `afkctl withdraw-change-request <項目>...`                   | 実行を始めていない修正依頼を、取り下げる                                      |
@@ -1800,11 +1802,41 @@ afkctl failures --claude-code-version 2.1.348
   - 誰が外したかも、部分ごとに出ます
   - エージェントが書いた文なので、1行ごとに線を付けます
   - 端末でないときは、文を出さず、読み方を1行で出します
+  - 節の下に、閉じるコマンドと、残すコマンドを添えます
+    - 閉じる予定の間は、添えません
 - `--json` を付けると、`{ "items": […] }` を出します
   - 端末でないときは、部分と理由を空の文字列にします
     - 外したときは、`reviewResultWithheld` を `true` にします
     - 部分の数と、誰が外したかは、残ります
 - MCP の入口には、ありません
+
+### マージの後に残った元の Issue を閉じるか残す
+
+`afkctl show` で、PR に入れなかった部分を読んでから選びます。
+
+```bash
+afkctl show 16
+afkctl close-issue 16
+afkctl keep-issue 16
+```
+
+- どちらも、項目を1つだけ指します
+- `afkctl close-issue` は、元の Issue を閉じるよう、サーバーに頼みます
+  - 成功の文は、頼みを受けたことだけを伝えます
+  - 閉じるのは、すぐ後の見張りの回です
+  - 閉じ終えると、`afkctl show` と `afkctl leftover-issues` から、知らせが消えます
+  - 閉じられなかったときは、「閉じられませんでした」に変わります
+    - もう一度 `afkctl close-issue` を打つと、また試します
+- `afkctl keep-issue` は、元の Issue を開いたまま残します
+  - この項目の知らせは、もう出ません
+  - 取り消すコマンドは、ありません
+- 次のときは、何も変えずに、終了コード 1 で止まります
+  - 知らせが出ていないとき
+  - 閉じる予定が、まだ済んでいないとき
+  - PR と違うリポジトリの Issue を、閉じようとしたとき
+    - 閉じるなら、GitHub で閉じてください
+- 選んだ後の流れは、[issues.md](./issues.md) の「マージの後に Issue が残ったとき」にあります
+- MCP の入口には、この2つの操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
 ### 監査の改善案を見る
 
