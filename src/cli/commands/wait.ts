@@ -110,7 +110,7 @@ const CONDITION_TEXTS = {
 const FOR_OPTION = {
   type: "string",
   value: "条件",
-  description: `条件を満たすまで待つ（${FOR_CHOICES.map(({ value, note }) => `${value}: ${note}`).join("、")}）`,
+  description: `待つ条件（${FOR_CHOICES.map(({ value, note }) => `${value}: ${note}`).join("、")}）`,
   candidates: FOR_CHOICES,
 } as const satisfies OptionSpec;
 
