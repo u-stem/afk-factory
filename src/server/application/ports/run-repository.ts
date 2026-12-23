@@ -53,6 +53,12 @@ export type NewRun = {
    * 省くか null なら、記録がない。この列を足す前の実行で、`COMMIT_TRAILER` を使ったものとして読む。
    */
   readonly commitSignature?: string | null;
+  /**
+   * 「録画を残す」の入切。着手のときに、項目の値から写す。項目の値が後で変わっても、終わるまでこの値を使う。
+   * 続きの実行、文書のやり直しの実行、修正の実行は、元の実行の値を写す。
+   * 省くと、偽と同じ(切)。保存先が読み戻す実行は、いつも持つ。
+   */
+  readonly recording?: boolean;
 };
 
 /**

@@ -1,5 +1,34 @@
 import type { ApiFieldError } from "@/shared/api-types";
 
+// 今は変えられない欄(`locked`)の文。
+// 既定の文は、進行中、一時停止、入力待ち、確認待ちの項目と、結果が出た後(完了も含む)の調査の、プロダクトかリポジトリを変えようとしたことを表す。
+// 開いている間に着手されたときなどに届く。画面は、結果が出た後の調査には、編集を出さない。
+// 種別の locked は、流れをまたぐ変更(初期設定へ、初期設定から、調査へ、調査から)を表す。状態によらず、断る。
+// タイトルと説明の locked は、確認待ちと完了の調査の問いを変えようとしたことを表す。
+// 原因の項目の locked は、結んだ原因の項目を外さずに、不具合から別の種別へ変えようとしたことを表す。
+// パターンの locked は、実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了、続きのある中止)に、パターンを変えようとしたことを表す。
+// ファクトリーに選び直させる変更の locked も、同じ状態で送ったことを表す。
+// 開始日時と「録画を残す」の locked は、着手待ちでも保留でもない項目の、その値を変えようとしたことを表す。
+function lockedText(field: string): string {
+  switch (field) {
+    case "kind":
+      return "初期設定と調査の種別はあとから変えられません。";
+    case "causedBy":
+      return "原因の項目を外してから、種別を変えてください。";
+    case "pattern":
+    case "returnPatternToFactory":
+      return "着手した後は、変えられません。";
+    case "startAfter":
+    case "recording":
+      return "変えられるのは、着手待ちと保留の間だけです。";
+    case "title":
+    case "description":
+      return "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";
+    default:
+      return "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。";
+  }
+}
+
 /**
  * サーバーのエラーのコードから、画面に出す文を作る。
  *
@@ -44,31 +73,8 @@ export function describeFieldError(error: ApiFieldError): string {
         default:
           return "選択肢から選んでください。";
       }
-    // locked は、進行中、一時停止、入力待ち、確認待ちの項目と、結果が出た後(完了も含む)の調査の、プロダクトかリポジトリを変えようとしたことを表す。
-    // 開いている間に着手されたときなどに届く。画面は、結果が出た後の調査には、編集を出さない。
-    // 種別の locked は、流れをまたぐ変更(初期設定へ、初期設定から、調査へ、調査から)を表す。状態によらず、断る。
-    // タイトルと説明の locked は、確認待ちと完了の調査の問いを変えようとしたことを表す。
-    // 原因の項目の locked は、結んだ原因の項目を外さずに、不具合から別の種別へ変えようとしたことを表す。
-    // パターンの locked は、実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了、続きのある中止)に、パターンを変えようとしたことを表す。
-    // ファクトリーに選び直させる変更の locked も、同じ状態で送ったことを表す。
-    // 開始日時の locked は、着手待ちでも保留でもない項目の、開始日時を変えようとしたことを表す。
     case "locked":
-      switch (error.field) {
-        case "kind":
-          return "初期設定と調査の種別はあとから変えられません。";
-        case "causedBy":
-          return "原因の項目を外してから、種別を変えてください。";
-        case "pattern":
-        case "returnPatternToFactory":
-          return "着手した後は、変えられません。";
-        case "startAfter":
-          return "変えられるのは、着手待ちと保留の間だけです。";
-        case "title":
-        case "description":
-          return "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";
-        default:
-          return "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。";
-      }
+      return lockedText(error.field);
     // out_of_range は、作業項目の API は返さない。設定の API と共有する型を網羅するために、形式の誤りと同じ文にする。
     case "out_of_range":
     case "invalid_type":

@@ -30,6 +30,7 @@ import {
 } from "@/server/domain/gate-document";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
+import { keepsRecording } from "@/server/domain/work-item";
 
 // 文書の門で止めた一時停止の理由。
 type GateReviewReason = (typeof GATE_DOCUMENTS)[GateDocument]["reviewReason"];
@@ -199,6 +200,8 @@ export function createRedoGateDocument(deps: {
         pattern,
         // 署名は、止めた実行から写さず、今の設定の値にする。
         commitSignature: deps.settings.get().commitSignature,
+        // 録画の入切は、着手したときの値を、終わるまで使う。
+        recording: keepsRecording(run),
         continuesRunId: workTreeOwnerId(run),
         startSha,
         defaultBranch: run.defaultBranch,

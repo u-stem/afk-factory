@@ -174,6 +174,22 @@ function databaseBeforeDeletedAt(): string {
   return path;
 }
 
+// 「録画を残す」を足す前(0144 まで)の DB に、作業項目と実行を入れて閉じる。
+function databaseBeforeRecording(): string {
+  const path = join(dir, "app.db");
+  const { folder } = copyMigrations("before-recording");
+  keepMigrations(folder, 145);
+  const db = open(path, folder);
+  db.run(
+    sql`INSERT INTO work_items (id, number, title, kind, description, position, status, created_at, updated_at) VALUES ('w', 1, 'Keep me', 'feature', '', 0, 'running', 1234, 1234)`,
+  );
+  db.run(
+    sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd) VALUES ('r', 'w', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 1234, 0, 0)`,
+  );
+  db.$client.close();
+  return path;
+}
+
 // 別のブランチが B を当てた DB と、B の代わりに C を持つコードを作る。
 // 日付は、A < B で、C は引数で決める。
 function otherBranch(cOffset: number): {
@@ -809,6 +825,19 @@ describe("openDatabase", () => {
           sql`SELECT "notnull" FROM pragma_table_info('work_items') WHERE name = 'updated_at'`,
         ),
       ).toEqual([[1]]);
+    });
+  });
+
+  describe("when adding the recording choice to existing rows", () => {
+    test("turns it off for the existing items and runs", () => {
+      const path = databaseBeforeRecording();
+
+      const db = open(path);
+
+      expect([
+        db.values(sql`SELECT id, recording FROM work_items`),
+        db.values(sql`SELECT id, recording FROM runs`),
+      ]).toEqual([[["w", 0]], [["r", 0]]]);
     });
   });
 

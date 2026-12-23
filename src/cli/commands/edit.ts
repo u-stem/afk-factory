@@ -1,4 +1,4 @@
-import type { UpdateInput } from "@/cli/client";
+import type { UpdateInput, WorkItemDetail } from "@/cli/client";
 import {
   type CommandSpec,
   flagOption,
@@ -17,9 +17,11 @@ import {
   parseKind,
   parsePattern,
   PATTERN_OPTION,
+  printRecording,
   printStartAfter,
   readBack,
   readDescription,
+  RECORDING_OPTION,
   remedyFor,
   requireTerminal,
   START_AFTER_OPTION,
@@ -27,17 +29,18 @@ import {
 } from "@/cli/commands/shared";
 import { type Context, println, printSuccess } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
-import { toSafe } from "@/cli/lib/safe";
+import { type Safe, toSafe } from "@/cli/lib/safe";
 import {
   describeModelines,
   findModelines,
   type Modeline,
 } from "@/cli/modeline";
 import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
+import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 // 同じ項目を、選ぶ指定と、外す指定の両方で書いたときは、使い方の誤りにする。
 function exclusive(args: ParsedArgs, choose: string, clear: string): void {
-  if (stringOption(args, choose) !== undefined && flagOption(args, clear)) {
+  if (args.values[choose] !== undefined && flagOption(args, clear)) {
     throw usageError(
       `--${choose} と --${clear} はどちらか一方だけ付けてください。`,
     );
@@ -57,31 +60,85 @@ function modelineFailure(number: number, found: readonly Modeline[]) {
   );
 }
 
-// 古いサーバーは、知らない `startAfter` を黙って捨て、ほかの欄だけを直す。
-// 頼んだとおりに記録されたかを、読み戻した項目で確かめ、記録された日時を出す。違っていれば失敗にする。
-async function confirmStartAfter(
+// 変えた後に、サーバーが記録したかを確かめる欄1つ。
+type Confirmed = {
+  readonly label: string;
+  readonly recorded: (updated: Safe<WorkItemDetail>) => boolean;
+  /** 記録されないまま着手されると困るか。着手した後は変えられないので、止める手を添える。 */
+  readonly needsStop: boolean;
+  readonly print: (updated: Safe<WorkItemDetail>) => void;
+};
+
+// 送った欄のうち、古いサーバーが知らないかもしれないもの。
+// 古いサーバーの応答には、これらの欄がない。待たないことと、切と、同じに扱う。
+function confirmedFields(
+  context: Context,
+  { startAfter, recording }: UpdateInput,
+): Confirmed[] {
+  return [
+    ...(startAfter === undefined
+      ? []
+      : [
+          {
+            label: FIELD_LABELS.startAfter,
+            recorded: (updated: Safe<WorkItemDetail>) =>
+              (updated.startAfter ?? null) === startAfter,
+            needsStop: startAfter !== null,
+            print: (updated: Safe<WorkItemDetail>) =>
+              printStartAfter(context, updated),
+          },
+        ]),
+    ...(recording === undefined
+      ? []
+      : [
+          {
+            label: `「${FIELD_LABELS.recording}」`,
+            recorded: (updated: Safe<WorkItemDetail>) =>
+              (updated.recording ?? false) === recording,
+            needsStop: recording,
+            print: (updated: Safe<WorkItemDetail>) =>
+              printRecording(context, updated),
+          },
+        ]),
+  ];
+}
+
+const labelsOf = (fields: readonly Confirmed[]): string =>
+  fields.map((field) => field.label).join("と");
+
+// 古いサーバーは、知らない `startAfter` と `recording` を黙って捨て、ほかの欄だけを直す。
+// 頼んだとおりに記録されたかを、読み戻した項目で確かめ、記録された値を出す。違っていれば失敗にする。
+async function confirmRecorded(
   context: Context,
   id: string,
-  requested: string | null,
+  input: UpdateInput,
 ): Promise<void> {
+  const fields = confirmedFields(context, input);
+  if (fields.length === 0) return;
   const updated = await readBack(context, id);
   if (updated === undefined) {
     context.io.err(
-      "項目を読み戻せなかったので、開始日時が変わったかは確かめていません。afkctl show で確かめてください。\n",
+      `項目を読み戻せなかったので、${labelsOf(fields)}が変わったかは確かめていません。afkctl show で確かめてください。\n`,
     );
     return;
   }
-  // 古いサーバーの応答には、この欄がない。待たないことと同じに扱う。
-  if ((updated.startAfter ?? null) !== requested) {
+  const missed = fields.filter((field) => !field.recorded(updated));
+  if (missed.length > 0) {
     throw failure(
-      `開始日時を変えるよう頼みましたが、${nameOf(updated)}に記録されませんでした。`,
+      `${labelsOf(missed)}を変えるよう頼みましたが、${nameOf(updated)}に記録されませんでした。`,
       [
-        ...(requested === null ? [] : remedyFor(updated)),
+        ...(missed.some((field) => field.needsStop) ? remedyFor(updated) : []),
         "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
       ].join("\n"),
     );
   }
-  printStartAfter(context, updated);
+  for (const field of fields) field.print(updated);
+}
+
+// `--recording` と `--no-recording` を、送る欄にする。どちらもなければ、送らない。
+function recordingChange(args: ParsedArgs): Pick<UpdateInput, "recording"> {
+  if (flagOption(args, "recording")) return { recording: true };
+  return flagOption(args, "no-recording") ? { recording: false } : {};
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -91,6 +148,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   exclusive(args, "caused-by", "no-caused-by");
   exclusive(args, "pattern", "no-pattern");
   exclusive(args, "start-after", "no-start-after");
+  exclusive(args, "recording", "no-recording");
   checkEditAlone(args);
   const edit = flagOption(args, "edit");
   if (edit) requireTerminal(context);
@@ -117,6 +175,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(flagOption(args, "no-pattern") ? { returnPatternToFactory: true } : {}),
     ...(startAfter === undefined ? {} : { startAfter }),
     ...(flagOption(args, "no-start-after") ? { startAfter: null } : {}),
+    ...recordingChange(args),
   };
   if (productText !== undefined) {
     const products = toSafe(await context.api.listProducts());
@@ -157,9 +216,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     context,
     `${nameOf({ number: item.number, title: title === undefined ? item.title : toSafe(title) })}を更新しました。`,
   );
-  if (input.startAfter !== undefined) {
-    await confirmStartAfter(context, item.id, input.startAfter);
-  }
+  await confirmRecorded(context, item.id, input);
 }
 
 export const editCommand: CommandSpec = {
@@ -218,6 +275,8 @@ export const editCommand: CommandSpec = {
     "no-caused-by": { type: "boolean", description: "原因の項目の結びを外す" },
     "start-after": START_AFTER_OPTION,
     "no-start-after": { type: "boolean", description: "開始日時を消す" },
+    recording: RECORDING_OPTION,
+    "no-recording": { type: "boolean", description: "録画を残すのをやめる" },
   },
   examples: [
     ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],

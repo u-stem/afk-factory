@@ -1389,6 +1389,7 @@ describe("tools/list", () => {
       "hold",
       "causedBy",
       "startAfter",
+      "recording",
     ]);
   });
 
@@ -1629,6 +1630,16 @@ describe("tools/call: the use case behind each tool", () => {
           { startAfter: new Date("2026-12-24T08:00:00.000Z") },
         ],
       ],
+    ],
+    [
+      "add_work_item",
+      { title: "Record it", recording: true },
+      [["addWorkItem", expect.objectContaining({ recording: true }), "todo"]],
+    ],
+    [
+      "update_work_item",
+      { id: ID, recording: false },
+      [["updateWorkItem", ID, { recording: false }]],
     ],
     [
       "update_work_item",
@@ -2245,6 +2256,16 @@ describe("tools/call: results", () => {
     );
   });
 
+  test("returns the choice to keep a recording", async () => {
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({ ...DETAIL, recording: true }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent?.item).toMatchObject({ recording: true });
+  });
+
   test("returns the pattern that a run started with", async () => {
     const { useCases } = fakeUseCases({
       listRuns: () => [{ ...FAILED_RUN, pattern: "design_first" }],
@@ -2275,6 +2296,7 @@ describe("tools/call: results", () => {
         repository: null,
         startBlocker: "no_product",
         startAfter: null,
+        recording: false,
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,

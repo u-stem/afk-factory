@@ -3498,8 +3498,19 @@ describe("createStartNextWorkItem", () => {
         startedAt: NOW,
         pattern: "implementation",
         commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+        recording: false,
       },
     ]);
+  });
+
+  test("copies the choice to keep a recording that the item has when the run starts", async () => {
+    const { startNext, added } = setUp({
+      changedAfterBranchCheck: { recording: true },
+    });
+
+    await startNext();
+
+    expect(added.map((run) => run.recording)).toEqual([true]);
   });
 
   test("records the signature of the settings in the run that it adds", async () => {
@@ -5109,6 +5120,7 @@ describe("change requests", () => {
           defaultBranch: "main",
           pattern: null,
           commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+          recording: false,
         },
         change: {
           at: NOW,
@@ -5130,6 +5142,19 @@ describe("change requests", () => {
 
     expect(world.revisions.map((started) => started.run.pattern)).toEqual([
       "design_first",
+    ]);
+  });
+
+  test("copies the choice to keep a recording from the run that made the pull request to the revision run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, recording: true }],
+    });
+
+    await world.startNext();
+
+    expect(world.revisions.map((started) => started.run.recording)).toEqual([
+      true,
     ]);
   });
 
@@ -6821,6 +6846,19 @@ describe("continuing a stop that a person answered", () => {
     ]);
   });
 
+  test("copies the choice to keep a recording from the run that stopped to the continuation run", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      itemRuns: { "item-s": [{ ...STOPPED, recording: true }] },
+    });
+
+    await world.startNext();
+
+    expect(world.continuations.map((started) => started.run.recording)).toEqual(
+      [true],
+    );
+  });
+
   test("records the signature of the settings, not of the run that stopped, in the continuation run", async () => {
     const world = setUp({
       ...WITH_ANSWER,
@@ -6877,6 +6915,7 @@ describe("continuing a stop that a person answered", () => {
           defaultBranch: "main",
           pattern: null,
           commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+          recording: false,
         },
         change: {
           at: NOW,

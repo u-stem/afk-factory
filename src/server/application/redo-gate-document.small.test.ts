@@ -341,6 +341,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
         extensionSha: "e".repeat(40),
         pattern: PATTERNS[document],
         commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+        recording: false,
         continuesRunId: "run-1",
         startSha: "a".repeat(40),
         defaultBranch: "main",
@@ -356,6 +357,14 @@ describe.each(GATE_DOCUMENT_NAMES)(
       await redo("item-1", "run-1", INPUT);
 
       expect(written[0]?.run.commitSignature).toBe("By: the setting");
+    });
+
+    test("copies the choice to keep a recording from the stopped run", async () => {
+      const { redo, written } = setUp({ run: { ...WAITING, recording: true } });
+
+      await redo("item-1", "run-1", INPUT);
+
+      expect(written[0]?.run.recording).toBe(true);
     });
 
     test("keeps the worktree of the first run of the flow when the stopped run is a redo itself", async () => {
