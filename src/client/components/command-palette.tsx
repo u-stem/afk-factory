@@ -95,7 +95,7 @@ const THEMES: readonly {
 ];
 
 /**
- * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、作業項目の検索のパレット。
+ * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、ドキュメントと作業項目の検索のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
@@ -244,7 +244,7 @@ export function CommandPalette({
           filter={paletteFilter}
           className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
         >
-          <CommandInput placeholder="操作や画面、設定、作業項目を検索…" />
+          <CommandInput placeholder="操作や画面、ドキュメント、作業項目を検索…" />
           <PaletteWorkItemList search={searchWorkItems} onSelect={goToWorkItem}>
             {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
             <CommandGroup heading="操作">

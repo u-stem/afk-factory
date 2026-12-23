@@ -135,7 +135,8 @@ test("the list of pages shows the headings of the open page at the usual width",
 test("the list of pages follows the heading being read near its end", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+  // 目次が窓に収まらない低さにする。収まると、一覧が動かなくても、最後の見出しまで見える。
+  await page.setViewportSize({ width: 1280, height: 400 });
   await openScreen(page, "/docs/troubleshooting", "困ったとき");
   const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
   const current = pages.locator('[aria-current="location"]');

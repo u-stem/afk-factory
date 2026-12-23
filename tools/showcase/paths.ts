@@ -5,6 +5,8 @@
  * 調査とレビューなら結果のタブも開く。表を別に持たないので、見本に項目を足すと、開く画面も増える。
  */
 
+import { basename, join } from "node:path";
+
 import { flowOf } from "@/server/domain/work-item";
 
 import type { ShowcaseContext } from "./context";
@@ -39,12 +41,15 @@ const FIXED_PATHS = [
   "/settings/github",
   "/settings/notifications",
   "/settings/mcp",
-  "/docs/overview",
-  "/docs/work-items",
-  "/docs/cli",
-  "/docs/mcp",
   "/nope",
 ] as const;
+
+// 「ドキュメント」のページ。文書のファイルから作るので、ページを足すと、開く画面も増える。
+// 画面のページの一覧と同じであることは、`tools/doc-check/guide-pages.medium.test.ts` が確かめる。
+const GUIDE = join(import.meta.dir, "..", "..", "docs", "guide");
+const DOC_PATHS = Array.from(new Bun.Glob("*.md").scanSync({ cwd: GUIDE }))
+  .toSorted()
+  .map((file) => `/docs/${basename(file, ".md")}`);
 
 // プロダクトごとに開く画面の、プロダクトの鍵より後ろの部分。
 const PRODUCT_SUFFIXES = ["", "/done", "/settings"] as const;
@@ -56,7 +61,7 @@ const PRODUCT_SUFFIXES = ["", "/done", "/settings"] as const;
  * @returns 置き場のパスと、ID に差し替えたパスの並び。
  */
 export function showcasePaths(context: ShowcaseContext): ShowcasePath[] {
-  const paths: ShowcasePath[] = FIXED_PATHS.map((path) => ({
+  const paths: ShowcasePath[] = [...FIXED_PATHS, ...DOC_PATHS].map((path) => ({
     template: path,
     path,
   }));
