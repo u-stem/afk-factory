@@ -3899,6 +3899,35 @@ describe("a review that resumes", () => {
     },
   );
 
+  test("hands the log only once when the report is asked for again", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      outcomes: [
+        READ,
+        completed(UNSAFE),
+        completed(null, "text"),
+        REPORT_ANSWER,
+      ],
+    });
+
+    await world.start();
+
+    expect(
+      world.requests
+        .slice(-2)
+        .map(({ prompt }) => [
+          prompt.includes("前の答えは、決まった形ではありませんでした。"),
+          prompt.includes("[failure] e2e"),
+          prompt.includes("(fail) opens the list"),
+        ]),
+    ).toEqual([
+      [false, true, true],
+      [true, false, false],
+    ]);
+  });
+
   test("does not repeat the log in the report when the first prompt held it", async () => {
     const world = setUp({
       ...FAILED_WITH_LOG,

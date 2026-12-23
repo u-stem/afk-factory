@@ -810,7 +810,8 @@ async function writeReport(
             previousFindings: previous?.shown ?? null,
             ciFailed: facts.ciFailed,
             answer: form,
-            unseenCi,
+            // 頼み直しは同じセッションの続きで、1回目の頼みの結果とログが見えているので、繰り返さない。
+            unseenCi: retry ? null : unseenCi,
           },
           nextNonce,
         ),

@@ -665,7 +665,7 @@ function* executions(sample: Sample): Iterable<string> {
 
 function* reviewReports(sample: Sample): Iterable<string> {
   const { word, number } = sample;
-  // 再開で読み直し、まだどの頼みにも入れていない CI の結果。失敗があるときだけ渡る。
+  // 再開で読み直し、まだどの頼みにも入れていない CI の結果。失敗があるときだけ渡り、頼み直しには渡らない。
   const failedCi = ciOf(sample).filter(hasFailedCheck);
   for (const answer of ANSWER_FORMS) {
     for (const retry of BOTH) {
@@ -678,7 +678,9 @@ function* reviewReports(sample: Sample): Iterable<string> {
             { mode: "executing", executed: true, stopReason: word },
             { mode: "executing", executed: true, stopReason: null },
           ] as const) {
-            for (const unseenCi of ciFailed ? [null, ...failedCi] : [null]) {
+            for (const unseenCi of ciFailed && !retry
+              ? [null, ...failedCi]
+              : [null]) {
               yield reviewReportPrompt(
                 { ...common, ...state, unseenCi },
                 sampleNonce,
