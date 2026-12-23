@@ -47,6 +47,7 @@ const OWN_CAUSES = [
   "resume_needed",
   "answer_needed",
   "held",
+  "update_pending",
 ] as const;
 
 /**
@@ -63,7 +64,8 @@ const OWN_CAUSES = [
  * - `paused_by_person`: 人がレビューを一時停止にした
  * - `resume_needed`: 人が止めたのではない一時停止だが、人が「再開」を押すまで続かない
  * - `answer_needed`: レビューが、質問への答えを待っている
- * - `held`: 更新の準備のために、新しい作業の開始を止めている(`FactoryHold`)。人が頼み直したときの待ち(`askedWaitOf`)だけが言う
+ * - `held`: 更新の準備のために、新しい作業の開始を止めている(`FactoryHold`)
+ * - `update_pending`: 自動の更新を予約できるので、動いている実行が終わるまで、新しい作業を始めない(`canReserveAutomatic`)
  */
 export type PullRequestWaitCause = (typeof OWN_CAUSES)[number] | StartBlocker;
 
@@ -85,6 +87,7 @@ const CAUSE_ACTORS = {
   resume_needed: "person",
   answer_needed: "person",
   held: "factory",
+  update_pending: "factory",
   no_product: "person",
   no_repository: "person",
   repository_not_chosen: "person",
@@ -188,6 +191,8 @@ type ReviewWaitFacts = {
   };
   /** 確認待ちの項目の、いちばん新しい実行の指摘が待っているもの(`FindingFixProgress.waitOf`)。 */
   readonly findingFixWait: () => FindingFixWait | null;
+  /** 並んでいる指摘の修正(`fix_queued`)を止めている、ファクトリー全体の理由。枠を待つだけなら空。 */
+  readonly fixCauses: () => readonly PullRequestWaitCause[];
   /**
    * `findingFixWait` で言えない、ファクトリーがまだ片づけていないもの。
    *
@@ -272,6 +277,9 @@ function reviewWait(review: ReviewWaitFacts): PullRequestWait | null {
     case "reported": {
       const wait = review.findingFixWait();
       if (wait === null) return unsettledWait(review);
+      if (wait === "fix_queued") {
+        return waitFor(wait, waitStopOf(review.fixCauses()));
+      }
       const cause = FIX_WAIT_CAUSES[wait];
       return waitFor(wait, cause === undefined ? null : waitStopOf([cause]));
     }

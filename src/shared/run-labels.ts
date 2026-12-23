@@ -272,6 +272,8 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_usage_limit`: 利用の上限に達しているので、解除されるまで始まらない。人の手は要らない
  * - `waiting_repository`: 同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているので、減るまで始まらない。同じ worktree の持ち主の実行が動いているときも、終わるまで始まらない。人の手は要らない
  * - `waiting_pull_request`: 同じ PR で別の実行(書く実行か、レビュー)が動いているか待っているので、その実行が終わるまで始まらない。人の手は要らない
+ * - `waiting_hold`: 更新の準備のために、新しい作業の開始を止めているので、解けるまで始まらない。人の手は要らない
+ * - `waiting_update`: 自動の更新を予約できるので、更新が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
 export type RevisionState =
@@ -287,6 +289,8 @@ export type RevisionState =
   | "waiting_usage_limit"
   | "waiting_repository"
   | "waiting_pull_request"
+  | "waiting_hold"
+  | "waiting_update"
   | "failed";
 
 // 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
@@ -303,6 +307,8 @@ const REVISION_ROW_TEXTS = {
   waiting_usage_limit: REVISION_QUEUED_RESULT,
   waiting_repository: REVISION_QUEUED_RESULT,
   waiting_pull_request: REVISION_QUEUED_RESULT,
+  waiting_hold: REVISION_QUEUED_RESULT,
+  waiting_update: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
 
@@ -328,6 +334,9 @@ const REVISION_NOTICE_TEXTS = {
     "利用の上限に達しているためまだ始めません。解除されると始めます",
   waiting_repository: `${START_BLOCKER_LABELS.repository_busy}。終わると修正を始めます`,
   waiting_pull_request: `${START_BLOCKER_LABELS.pull_request_busy}。終わると修正を始めます`,
+  waiting_hold: "更新の準備のためまだ始めません。終わると始めます",
+  waiting_update:
+    "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
   failed: "修正できませんでした。PR は依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -400,6 +409,10 @@ function queuedStateOf(wait: ChangeRequestWait | undefined): RevisionState {
       return "waiting_repository";
     case "pull_request_busy":
       return "waiting_pull_request";
+    case "held":
+      return "waiting_hold";
+    case "update_pending":
+      return "waiting_update";
     case undefined:
       return "queued";
   }

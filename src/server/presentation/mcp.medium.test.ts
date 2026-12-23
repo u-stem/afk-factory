@@ -168,9 +168,8 @@ beforeEach(async () => {
     findingFixes,
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
-    humanIdle: () => undefined,
+    factoryStops: () => [],
     overlapOf: () => undefined,
-    hold: { active: () => false },
     clock: systemClock,
     onError: () => undefined,
   });

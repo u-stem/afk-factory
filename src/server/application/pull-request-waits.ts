@@ -1,6 +1,6 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
-import type { FactoryHold } from "@/server/application/factory-hold";
+import type { FactoryStop } from "@/server/application/factory-stops";
 import {
   type FindingHold,
   findingHoldOf,
@@ -34,10 +34,7 @@ import {
   isStartWait,
   type StartBlocks,
 } from "@/server/application/start-blocks";
-import type {
-  automatedWorkIdle,
-  usageIdle,
-} from "@/server/application/start-conditions";
+import type { automatedWorkIdle } from "@/server/application/start-conditions";
 import {
   type ChangeRequest,
   isFindingOnly,
@@ -115,7 +112,7 @@ export type PullRequestWaits = {
    *
    * ファクトリーが並べた衝突の解消を、人が頼み直したときに、すぐ始まるかを言うのに使う。
    * 自動進行の切れと使用率は、人の依頼を止めないので、見ない。
-   * ログインと道具の確かめも、着手を止めるが、見ない。答えを覚えておらず、読むたびに claude と gh を動かすことになるため。
+   * ログインと道具の確かめも、着手を止めるが、見ない(`factoryStopsOf`)。
    *
    * @param workItemId PR の項目の ID。
    * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
@@ -134,6 +131,20 @@ const FINDING_HOLD_CAUSES: Readonly<Record<FindingHold, PullRequestWaitCause>> =
     label_gone: "finding_label_gone",
   };
 
+// 新しい作業を始めない、ファクトリー全体の理由ごとの、止めているもの。枠を待つだけの `busy` は、止めているものと言わない。
+// 理由を足したときの漏れは、型が断る。
+const STOP_CAUSES = {
+  usage_limited: "usage_limited",
+  usage_threshold: "usage_threshold",
+  held: "held",
+  auto_run_off: "auto_run_off",
+  update_pending: "update_pending",
+  busy: null,
+} as const satisfies Record<
+  Exclude<FactoryStop, "busy">,
+  PullRequestWaitCause
+> & { readonly busy: null };
+
 function present<T>(values: readonly (T | undefined)[]): readonly T[] {
   return values.flatMap((value) => (value === undefined ? [] : [value]));
 }
@@ -148,9 +159,8 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  *
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
- *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
+ *   `factoryStops` は、新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。
  *   `overlapOf` は、PR を作った実行の修正を今始めるとしたら、枠を使っている実行の何を待つか(`occupancyWaitOfFix`)。
- *   `hold` は、新しい作業の開始を止める印。
  *   `onError` は、記録を読めなかったときの、例外の出し先。
  * @returns PR の待ちと、修正依頼の待ちと、人が頼み直したときの待ちを返す関数の組。
  */
@@ -180,12 +190,20 @@ export function createPullRequestWaits(deps: {
   >;
   readonly cleanReviews: Pick<CleanReviewCompletion, "postPending">;
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
-  readonly humanIdle: () => ReturnType<typeof usageIdle>;
+  readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
   readonly overlapOf: (origin: Run) => OccupancyWait | undefined;
-  readonly hold: Pick<FactoryHold, "active">;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
+  // ファクトリー全体の理由のうち、止めているものとして言うもの。
+  const factoryCausesOf = (
+    humanWork: boolean,
+  ): readonly PullRequestWaitCause[] =>
+    deps.factoryStops(humanWork).flatMap((stop) => STOP_CAUSES[stop] ?? []);
+  // 人が今頼んだ中身を持つ依頼は、自動進行にも使用率にもよらず始まる。
+  const requestFactoryCausesOf = ({ entries }: ChangeRequest) =>
+    factoryCausesOf(someEntryAnswers("startsWithoutAutoRun", entries));
+
   // レビューの項目に着手できない理由。`blocks` の印で決める。なければ null。
   const blockerOf = (
     reviewItemId: string,
@@ -242,14 +260,15 @@ export function createPullRequestWaits(deps: {
 
   // 着手待ち、一時停止、入力待ちのレビューを、止めているもの。
   // 再開と続きは、進めていた作業なので、着手の確かめと同じく、使用率では止まらない。
+  // ファクトリー全体の理由は、項目の理由の後に置く。開始日時を待つ PR を、短い止めの間だけ人の出番から外さないため。
   const reviewCausesOf = ({
     id,
     status,
   }: WorkItem): readonly PullRequestWaitCause[] => {
     const blockers = blockersOf(id);
-    if (status === "todo") return present([...blockers, deps.automatedIdle()]);
+    if (status === "todo") return [...blockers, ...factoryCausesOf(false)];
     const own = status === "paused" ? pauseCauseOf(id) : answerCauseOf(id);
-    return present([own, ...blockers, deps.humanIdle()]);
+    return present([own, ...blockers, ...factoryCausesOf(true)]);
   };
 
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
@@ -286,6 +305,7 @@ export function createPullRequestWaits(deps: {
 
   const reviewFactsOf = (
     review: WorkItem,
+    request: ChangeRequest | undefined,
     invalidRereview: InvalidRereview,
   ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> => {
     // 報告の長い文を読まないように、ID だけを読む。
@@ -323,6 +343,8 @@ export function createPullRequestWaits(deps: {
         if (wait !== null) errors.forEach((error) => deps.onError(error));
         return wait;
       },
+      fixCauses: () =>
+        request === undefined ? [] : requestFactoryCausesOf(request),
       unsettled: {
         rereview: () => awaitsFixRereview(review.id, invalidRereview),
         handoff: () => {
@@ -376,18 +398,20 @@ export function createPullRequestWaits(deps: {
     request,
     origin,
   ) => {
-    const { workItemId, entries } = request;
+    const { workItemId } = request;
+    const finding = findingCauseOf(request);
+    const labelUnverified = finding === "finding_label_unverified";
     return waitStopOf(
       present<PullRequestWaitCause>([
         accessCauseOf(workItemId),
-        findingCauseOf(request),
+        // 人が解く設定とラベルは、自動進行の切れより先に言う。
+        labelUnverified ? undefined : finding,
+        // ファクトリー全体の理由で止まっている間は、ラベルの確かめかレビューの扱いが済んでも始まらないので、先に言う。
+        ...requestFactoryCausesOf(request),
+        labelUnverified ? finding : undefined,
         isHeldByReview(request, origin, deps.reviewHold)
           ? "review_undecided"
           : undefined,
-        // 人が今頼んだ中身を持つ依頼は、自動進行にも使用率にもよらず始まる。`automatedIdle` は、自動進行の切れを先に答えるので、人の依頼に使うと、利用の上限が隠れる。
-        someEntryAnswers("startsWithoutAutoRun", entries)
-          ? deps.humanIdle()
-          : deps.automatedIdle(),
         overlapCauseOf(workItemId),
       ]),
     );
@@ -397,9 +421,8 @@ export function createPullRequestWaits(deps: {
     waitStopOf(
       present<PullRequestWaitCause>([
         accessCauseOf(workItemId),
-        deps.humanIdle(),
-        // 人が予約した更新は、動いている作業が終わるまで止めを延ばし、その後に始まる。重なる作業が終わっても依頼は始まらないので、重なりより先に言う。
-        deps.hold.active() ? "held" : undefined,
+        // 更新は、動いている作業が終わった後に始まる。重なる作業が終わっても依頼は始まらないので、重なりより先に言う。
+        ...factoryCausesOf(true),
         // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。印は読まず、枠を使っている実行から、その場で決める。
         origin === undefined ? undefined : deps.overlapOf(origin),
       ]),
@@ -415,6 +438,7 @@ export function createPullRequestWaits(deps: {
       return null;
     }
     const origin = latestImplementationRun(readRuns());
+    const request = deps.changeRequests.findQueued(item.id);
     const review =
       origin === undefined || origin.prNumber === null
         ? undefined
@@ -423,10 +447,11 @@ export function createPullRequestWaits(deps: {
             repositoryId: origin.repositoryId,
             prNumber: origin.prNumber,
           }).items[0];
-    const request = deps.changeRequests.findQueued(item.id);
     const wait = judgePullRequestWait({
       review:
-        review === undefined ? null : reviewFactsOf(review, invalidRereview),
+        review === undefined
+          ? null
+          : reviewFactsOf(review, request, invalidRereview),
       changeRequest:
         request === undefined ? null : { stop: requestWaitOf(request, origin) },
     });

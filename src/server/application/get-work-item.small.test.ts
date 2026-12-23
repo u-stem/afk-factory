@@ -1246,9 +1246,8 @@ describe("createGetWorkItem", () => {
       findingFixes: { readWaitOf: () => null, handoffUndecided: () => false },
       cleanReviews: { postPending: () => false },
       automatedIdle: () => undefined,
-      humanIdle: () => undefined,
+      factoryStops: () => [],
       overlapOf: () => undefined,
-      hold: { active: () => false },
       clock: { now: () => NOW },
       onError: (error) => errors.push(error),
     });

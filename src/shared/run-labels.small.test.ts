@@ -1589,6 +1589,8 @@ describe("revisionStateOf", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["held", "waiting_hold"],
+    ["update_pending", "waiting_update"],
   ] as const)(
     "is waiting for a wait of the item: %s",
     (changeRequestWait, expected) => {
@@ -1696,6 +1698,11 @@ describe("revisionNoticeText", () => {
       "waiting_usage_limit",
       "利用の上限に達しているためまだ始めません。解除されると始めます",
     ],
+    ["waiting_hold", "更新の準備のためまだ始めません。終わると始めます"],
+    [
+      "waiting_update",
+      "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+    ],
     ["failed", "修正できませんでした。PR は依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
@@ -1715,6 +1722,8 @@ describe("changeRequestWaitText", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["held", "waiting_hold"],
+    ["update_pending", "waiting_update"],
   ] as const)(
     "says the same as the notice of the state (%s)",
     (wait, state) => {

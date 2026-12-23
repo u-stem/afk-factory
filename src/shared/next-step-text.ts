@@ -6,8 +6,9 @@
  * PR を作った項目で何が起こりうるかは、サーバーが決める(詳細の応答の `changeRequest.outlook` と `runningFix`)。ここでは、その答えを文にするだけで、種別や状態から推し量らない。
  * 決まりの SSOT は、`docs/guide/change-requests.md` と `docs/factory/pipeline.md` である。
  */
-import type { WorkItemStatus } from "@/shared/api-types";
+import type { ChangeRequestStop, WorkItemStatus } from "@/shared/api-types";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
+import { changeRequestWaitText } from "@/shared/run-labels";
 
 /**
  * 文を決めるのに読む、作業項目の詳細。詳細の API の応答の一部である。
@@ -19,7 +20,7 @@ export type NextStepItem = {
   readonly changeRequest: {
     readonly willStart: boolean;
     /** 依頼を止めているもの。枠を待つだけなら null。 */
-    readonly wait?: object | null | undefined;
+    readonly wait?: Pick<ChangeRequestStop, "cause"> | null | undefined;
     /** 並んだ依頼に、この後起こりうること。 */
     readonly outlook?:
       | {
@@ -71,6 +72,19 @@ export function incompleteReportText(origin: number): string {
   return `レビューを最後まで終えていないので、指摘は渡していません。修正するなら、#${origin} に修正依頼を出してください`;
 }
 
+// 並んでいる依頼がいつ始まるかの文。更新を待つ間は、知らせの帯と同じ文で、待っていることを言う。
+// ほかの止めているものは、言わない。知らせの帯と「修正依頼」の節が言う。
+function startSentences({
+  willStart,
+  wait,
+}: NonNullable<NextStepItem["changeRequest"]>): readonly string[] {
+  if (!willStart) return [];
+  if (wait == null) return ["修正を始めます"];
+  return wait.cause === "held" || wait.cause === "update_pending"
+    ? [changeRequestWaitText(wait.cause)]
+    : [];
+}
+
 // PR を作った項目の文。マージの後、修正の実行の間、依頼が並んでいる間の順に見る。
 function originItemText(item: NextStepItem): string | null {
   const request = item.changeRequest;
@@ -94,8 +108,7 @@ function originItemText(item: NextStepItem): string | null {
     ...(findingsWait ? [FINDINGS_NOT_ADDED_TEXT] : []),
   ];
   if (sentences.length === 0) return null;
-  const starts = request.willStart && request.wait == null;
-  return [...(starts ? ["修正を始めます"] : []), ...sentences].join("。");
+  return [...startSentences(request), ...sentences].join("。");
 }
 
 // レビューの項目の文。ラベルの付け直しを、最後まで終えていない報告より先に言う。付け直しが、次に起きることだからである。

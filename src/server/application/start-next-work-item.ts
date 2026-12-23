@@ -6,6 +6,11 @@ import type {
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
 import type { FactoryHold } from "@/server/application/factory-hold";
+import {
+  factoryStopsOf,
+  gateStopOf,
+  usageStopOf,
+} from "@/server/application/factory-stops";
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
@@ -77,11 +82,10 @@ import {
 import {
   automatedWorkIdle,
   automaticStartRoute,
-  factoryGateIdle,
   humanWorkRoute,
   idleWhileRunning,
   loginIdle,
-  usageIdle,
+  type usageIdle,
 } from "@/server/application/start-conditions";
 import {
   ghFailureIdleReason,
@@ -518,17 +522,10 @@ async function startRound(
   // 枠を使っている実行のせいで始められない作業は、人が頼んだ作業として数えない。着手待ちの項目を止めないため。
   const asked = works.filter((work) => work.humanAsked);
   const human = startableWork(asked, "human_asked").length > 0;
-  // 枠が全部使われているときと、動いている実行がある間に、自動の更新を予約できるときは、新しい作業を始めない。
-  const occupied = listOccupiedRuns(deps).length;
-  const slotTaken =
-    occupied >= settings.parallelRuns ||
-    (occupied > 0 && deps.update.canReserveAutomatic());
-  const gate =
-    factoryGateIdle({
-      autoRun: settings.autoRun,
-      humanWork: human,
-      slotTaken,
-    }) ?? (await loginAndToolsIdle(deps, memory));
+  // ファクトリー全体の理由は、2回読む。ログインの確かめと設定の読み出しに時間がかかり、その間に利用の知らせが変わるため。
+  const stops = () =>
+    factoryStopsOf(deps, { humanWork: human, settings, paused });
+  const gate = gateStopOf(stops()) ?? (await loginAndToolsIdle(deps, memory));
   if (gate !== undefined) {
     // 自動進行が切れていても、設定のファイルは読む。行が「設定のファイルがありません」と言えるのは、読んだ後だけであるため。
     if (gate === "auto_run_off") await readConfigsOnly(deps, memory);
@@ -543,7 +540,7 @@ async function startRound(
   await deps.checkExtensions(extensionRound);
   const now = deps.clock.now();
   const rateLimit = deps.status.lastRateLimit();
-  const usage = usageIdle({ rateLimit, settings, paused, human, now });
+  const usage = usageStopOf(stops());
   // 打った中身を持たない依頼は、自動進行が入っていて、使用率が上限の内のときだけ始める。人の作業と違い、2つとも守る。
   // 決め方は、ファクトリーの状態(人の出番)と同じ1つの関数(`automatedWorkIdle`)に置く。
   const revisions: RevisionScope =
@@ -880,7 +877,7 @@ async function pushToolsIdle(
 }
 
 // 作業項目を始めない、ファクトリー全体の理由のうち、読むものを読んで決める。
-// 自動進行と枠の理由は、読まずに決まるので、先に `factoryGateIdle` が決めている。
+// 自動進行と枠の理由は、読まずに決まるので、先に `factoryStopsOf` が決めている。
 async function loginAndToolsIdle(
   deps: StartNextDeps,
   memory: Pick<Memory, "ghLoggedIn" | "leakScannerAvailable">,

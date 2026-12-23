@@ -27,6 +27,8 @@ type Records = {
   readonly startsByItself: boolean;
   readonly rereviewQueued: boolean;
   readonly findingFixWait: FindingFixWait | null;
+  /** 並んでいる指摘の修正を止めているもの。なければ null。 */
+  readonly fixCause: PullRequestWaitCause | null;
   readonly rereviewUndecided: boolean;
   readonly handoffUndecided: boolean;
   readonly postPending: boolean;
@@ -40,6 +42,7 @@ const QUIET: Records = {
   startsByItself: true,
   rereviewQueued: false,
   findingFixWait: null,
+  fixCause: null,
   rereviewUndecided: false,
   handoffUndecided: false,
   postPending: false,
@@ -60,6 +63,8 @@ function everyFact(records: Records): Facts {
               rereview: () => records.rereviewQueued,
             },
             findingFixWait: () => records.findingFixWait,
+            fixCauses: () =>
+              records.fixCause === null ? [] : [records.fixCause],
             unsettled: {
               rereview: () => records.rereviewUndecided,
               handoff: () => records.handoffUndecided,
@@ -94,6 +99,7 @@ function allRecords(): readonly Records[] {
               both.flatMap((rereviewUndecided) =>
                 both.flatMap((handoffUndecided) =>
                   both.map((postPending) => ({
+                    fixCause: null,
                     status,
                     findingFixWait,
                     request,
@@ -241,6 +247,16 @@ describe("judgePullRequestWait", () => {
       cause: request,
       actor,
     });
+  });
+
+  test("tells what stops the queued fix of a reported review", () => {
+    expect(
+      judge({
+        status: "reported",
+        findingFixWait: "fix_queued",
+        fixCause: "held",
+      }),
+    ).toEqual({ reason: "fix_queued", cause: "held", actor: "factory" });
   });
 
   test.each<[FindingFixWait, PullRequestWaitCause | null]>([
@@ -421,6 +437,7 @@ describe("waitStopOf", () => {
     ["resume_needed", "person"],
     ["answer_needed", "person"],
     ["held", "factory"],
+    ["update_pending", "factory"],
     ["scheduled", "factory"],
     ["ci_running", "factory"],
     ["extension_unavailable", "factory"],
