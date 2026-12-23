@@ -8,7 +8,7 @@ import { entityId } from "@/server/presentation/entity-id";
 // 「もう一度レビューする」は、gh で PR の姿を読んだ後に、承認と自動マージを読む。
 // 拡張リポジトリを新しく作る操作は、gh で作り、git でひな形を push し、gh で引いてから結ぶ。
 // データのフォルダの大きさは、測り終えてから答える。ファイルが多いと、10秒に近づく(上限は `WORKSPACE_USAGE_TIMEOUT_MS`)。
-// 登録の前の確かめと、AFK アシスタントへの質問も、エージェントを1回起こして長引く(`READINESS_LIMITS`、`ASSISTANT_LIMITS`)。ただし、ここには載せない。
+// 登録の前の確かめと、アシスタントへの質問も、エージェントを1回起こして長引く(`READINESS_LIMITS`、`ASSISTANT_LIMITS`)。ただし、ここには載せない。
 // 検査を通っていない要求と、本文を読み終えていない要求まで外さないよう、API が、検査と本文の検証の後に外す(`createApi`)。
 const LONG_REQUESTS: readonly {
   readonly methods: readonly string[];

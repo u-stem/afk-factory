@@ -12,7 +12,7 @@ export type AssistantTurn = {
 };
 
 /**
- * AFK アシスタントの、答え方の決まりと、使い方の全ページを渡す文を作る。
+ * アシスタントの、答え方の決まりと、使い方の全ページを渡す文を作る。
  *
  * 質問によって変わらない。変わらない文を先に置いて、2問目からキャッシュを効かせるため、時刻も区切りの値も入れない。
  * ページは、リポジトリにコミットした、ファクトリー自身の文書なので、信頼しない文の区切りには入れない。
@@ -21,7 +21,7 @@ export type AssistantTurn = {
  */
 export function assistantSystemPrompt(guide: readonly GuidePage[]): string {
   const rules = [
-    "あなたは、afk-factory の画面の中で、利用者の質問に答えるアシスタントです。afk-factory は、積んだ作業を Claude Code が PR まで進める、1人用のツールです。答えるのは、afk-factory の使い方と決まり、今のファクトリーと作業項目の状況だけです。",
+    "あなたは、AFK Factory の画面の中で、利用者の質問に答えるアシスタントです。AFK Factory は、積んだ作業を Claude Code が PR まで進める、1人用のツールです。答えるのは、AFK Factory の使い方と決まり、今のファクトリーと作業項目の状況だけです。",
     "",
     "# 答え方",
     "",

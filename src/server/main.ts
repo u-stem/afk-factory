@@ -963,7 +963,7 @@ const agentGithubSessions = createAgentGithubSessions({
   isActive: (runId) => control.isActive(runId),
   callLimit: AGENT_GITHUB_CALL_LIMIT,
 });
-// AFK アシスタントのエージェントが、道具を引くための接続。質問に答えている間だけ使える。
+// アシスタントのエージェントが、道具を引くための接続。質問に答えている間だけ使える。
 const assistantSessions = createAssistantSessions({
   nextToken: () => crypto.randomUUID(),
   callLimit: ASSISTANT_LIMITS.toolCalls,
@@ -1947,7 +1947,7 @@ const awayReader = createAwayReader({
   onError: errorNameLogger("Error in the away:"),
 });
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
-// 画面、CLI、MCP の入口と、AFK アシスタントが、同じ読みを使う。
+// 画面、CLI、MCP の入口と、アシスタントが、同じ読みを使う。
 const getWorkItem = createGetWorkItem({
   splits: workItemSplitRepository,
   repository,
@@ -2009,15 +2009,15 @@ const getFactory = createGetFactory({
   loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   log: logLine,
 });
-// 動いているチェックアウトの文書。AFK アシスタントに渡すページと、道具が引く節を、同じものから読む。
+// 動いているチェックアウトの文書。アシスタントに渡すページと、道具が引く節を、同じものから読む。
 const documentLibrary = createDocumentLibrary(join(REPOSITORY_ROOT, "docs"));
-// AFK アシスタントが読む作業項目。見ている項目と、道具が読む項目で、同じものを使う。
+// アシスタントが読む作業項目。見ている項目と、道具が読む項目で、同じものを使う。
 const assistantWorkItems = {
   findIdByNumber: (number: number) => repository.findIdByNumber(number),
   getWorkItem,
   listRuns: (id: string) => runRepository.listByWorkItem(id),
 };
-// AFK アシスタント。画面の質問に、今の状況と使い方のページから答える。質問ごとにエージェントを1回起こし、サーバーで1つずつ答える。
+// アシスタント。画面の質問に、今の状況と使い方のページから答える。質問ごとにエージェントを1回起こし、サーバーで1つずつ答える。
 const answerQuestion = createAnswerQuestion({
   status: factoryStatus,
   runs: runRepository,
@@ -2618,7 +2618,7 @@ const agentMcp = createAgentMcp(
     version: reportedVersion,
   },
 );
-// AFK アシスタントのエージェントが、文書と作業項目を読む入口。読む道具だけを持つ。
+// アシスタントのエージェントが、文書と作業項目を読む入口。読む道具だけを持つ。
 const assistantMcp = createAssistantMcp(
   createUseAssistantTools({
     sessions: assistantSessions,
@@ -2669,7 +2669,7 @@ function serveOrExit() {
         "/mcp": (request: Request) => mcp.fetch(request),
         // エージェントが GitHub を読む入口。これも、完全に一致するパスだけで受ける。
         [AGENT_GITHUB_PATH]: (request: Request) => agentMcp.fetch(request),
-        // AFK アシスタントのエージェントが、文書と作業項目を読む入口。これも、完全に一致するパスだけで受ける。
+        // アシスタントのエージェントが、文書と作業項目を読む入口。これも、完全に一致するパスだけで受ける。
         [ASSISTANT_MCP_PATH]: (request: Request) => assistantMcp.fetch(request),
         // エージェントが、モデルを呼んだ記録を送る入口。これも、完全に一致するパスだけで受ける。
         [AGENT_TELEMETRY_PATH]: (request: Request) =>

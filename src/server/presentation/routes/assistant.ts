@@ -10,7 +10,7 @@ import { jsonBody } from "@/server/presentation/routes/validators";
 import { assistantQuestionBody } from "@/server/presentation/schemas/assistant";
 
 /**
- * AFK アシスタントのルート。画面だけの操作である。
+ * アシスタントのルート。画面だけの操作である。
  *
  * 断るときは、エージェントを起こさずに 409 を返す。
  * 始めたら 200 を返し、起きたこと(`AssistantStreamEvent`)を、1行に1つの JSON で流す。最後の行は、`done` か `failed` である。

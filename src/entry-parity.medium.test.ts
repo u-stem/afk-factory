@@ -267,7 +267,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の「全般」の「データの場所」の行。絶対パスを返すので、画面だけに出す。
   "GET /data-location": screenOnly("local_paths"),
   "GET /data-location/usage": screenOnly("local_paths"),
-  // AFK アシスタント。答えは、1行に1つの JSON の流れで返す。
+  // アシスタント。答えは、1行に1つの JSON の流れで返す。
   "POST /assistant/questions": screenOnly("screen_chat"),
   // サインイン。はじめの2つは、アクセスキーの確かめの外にある。
   "POST /sign-in/open": screenOnly("sign_in"),

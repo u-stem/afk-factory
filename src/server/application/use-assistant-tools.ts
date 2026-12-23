@@ -22,7 +22,7 @@ export type AssistantToolAnswer<T> =
   | { readonly ok: false; readonly failure: AssistantToolFailure };
 
 /**
- * AFK アシスタントが引ける、読むだけの3つの道具。
+ * アシスタントが引ける、読むだけの3つの道具。
  *
  * 返すのは、`docs/reference/` と `docs/factory/` の節と、作業項目だけである。パスは受けず、節は、あるものの名前との一致だけで選ぶ。
  */
@@ -59,7 +59,7 @@ export type AssistantWorkItems = {
 };
 
 /**
- * AFK アシスタントの道具のユースケースを作る。
+ * アシスタントの道具のユースケースを作る。
  *
  * どの道具も、先に接続の値を確かめて、回数を数える。
  *

@@ -5,7 +5,7 @@ import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
-// エージェントに状況を伝える、日本語の呼び名。画面と同じ言葉にする。AFK アシスタントの答えの言葉を、画面と揃えるため。
+// エージェントに状況を伝える、日本語の呼び名。画面と同じ言葉にする。アシスタントの答えの言葉を、画面と揃えるため。
 // サーバーは `src/shared/` を import できないので、使う呼び名だけを、ここに写して持つ。
 // 画面の文と同じことは、`src/shared/assistant-words-server-parity.small.test.ts` が確かめる。
 

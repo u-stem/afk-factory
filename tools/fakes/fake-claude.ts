@@ -21,7 +21,7 @@
  * パターンの判断の形(`largeChange` を持つ形)は、題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
- * `--system-prompt-file` を渡された呼び出しは、AFK アシスタントへの質問として、書きかけの文字と道具の呼び出しを、間を空けて出す(`assistant-fixtures.ts`)。作業もコミットもしない。
+ * `--system-prompt-file` を渡された呼び出しは、アシスタントへの質問として、書きかけの文字と道具の呼び出しを、間を空けて出す(`assistant-fixtures.ts`)。作業もコミットもしない。
  * サーバーの `claude-login.ts` と `claude-runner.ts` と `assistant-runner.ts` が渡す引数だけをまねる。ほかの呼び出しは、気づけるように 2 で終わる。
  */
 
@@ -105,7 +105,7 @@ const FIVE_HOUR_RESET_AFTER_SECONDS = 60 * 60;
 const SEVEN_DAY_UTILIZATION = 0.04;
 const SEVEN_DAY_RESET_AFTER_SECONDS = 3 * 24 * 60 * 60;
 
-// AFK アシスタントの答えの、文字と文字の間のミリ秒。足されていく様子が、画面で見える長さにする。
+// アシスタントの答えの、文字と文字の間のミリ秒。足されていく様子が、画面で見える長さにする。
 const ASSISTANT_STEP_MS = 60;
 
 // ログインの期限までの日数。
@@ -126,7 +126,7 @@ type PrintCall = {
   readonly model: string | null;
   /** `--settings` で渡された設定のファイル。渡されなければ null。 */
   readonly settings: string | null;
-  /** `--system-prompt-file` を渡されたか。AFK アシスタントの起動だけが渡す。 */
+  /** `--system-prompt-file` を渡されたか。アシスタントの起動だけが渡す。 */
   readonly answersQuestion: boolean;
   readonly prompt: string;
 };
@@ -1212,7 +1212,7 @@ function structuredAnswer(
 }
 
 /**
- * AFK アシスタントの筋書きの1歩を、本物の claude と同じ形の行にする。
+ * アシスタントの筋書きの1歩を、本物の claude と同じ形の行にする。
  *
  * @param step 書きかけの文字か、道具の呼び出し。
  * @returns 文字は `--include-partial-messages` の差分の行、道具は `assistant` の行。
@@ -1243,7 +1243,7 @@ export function assistantStepEvent(step: AssistantStep) {
       };
 }
 
-// AFK アシスタントの質問に、筋書きのとおりに答える。止められるまで待つ筋書きでは、答え終わらない。
+// アシスタントの質問に、筋書きのとおりに答える。止められるまで待つ筋書きでは、答え終わらない。
 async function answerQuestion(call: PrintCall): Promise<void> {
   const sessionId = crypto.randomUUID();
   const model = modelNameOf(call.model, undefined);

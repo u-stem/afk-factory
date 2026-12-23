@@ -1,12 +1,12 @@
 import type { InitEvent } from "@/server/domain/extension";
 
-/** AFK アシスタントに渡す MCP サーバーの名前。エージェントからは、道具が `mcp__afk-assistant__<道具>` として見える。 */
+/** アシスタントに渡す MCP サーバーの名前。エージェントからは、道具が `mcp__afk-assistant__<道具>` として見える。 */
 export const ASSISTANT_SERVER_NAME = "afk-assistant";
 
-/** AFK アシスタントの道具の入口のパス。利用者の側の入口(`/mcp`)とも、実行の中のエージェントの入口(`/agent-mcp`)とも別である。 */
+/** アシスタントの道具の入口のパス。利用者の側の入口(`/mcp`)とも、実行の中のエージェントの入口(`/agent-mcp`)とも別である。 */
 export const ASSISTANT_MCP_PATH = "/assistant-mcp";
 
-/** AFK アシスタントに渡す道具のすべて。どれも読むだけである。 */
+/** アシスタントに渡す道具のすべて。どれも読むだけである。 */
 export const ASSISTANT_TOOLS = [
   "search_docs",
   "read_doc",

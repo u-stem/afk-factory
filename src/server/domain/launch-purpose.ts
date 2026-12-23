@@ -13,7 +13,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
  * - `review`: レビュー。PR 前のレビューの役割を持つセッションと、レビューの項目の実行のすべての起動
  * - `text`: PR の本文と回答。PR の題と本文、初期設定の PR の文、修正依頼への答え、指摘への返信
  * - `readiness`: 不足を確かめる。実行の外で、項目を足す前に1回起動する。着手の前のパターンの判断も、この目的で起動する
- * - `assistant`: AFK アシスタント。実行の外で、質問のたびに1回起動する。上書きを持たない
+ * - `assistant`: アシスタント。実行の外で、質問のたびに1回起動する。上書きを持たない
  */
 export type LaunchPurpose =
   "build" | "plan" | "review" | "text" | "readiness" | "assistant";

@@ -259,7 +259,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `時間の上限（${seconds}秒）に達した: \`timed_out\``,
   ],
 
-  // AFK アシスタントの上限(`ASSISTANT_LIMITS`)
+  // アシスタントの上限(`ASSISTANT_LIMITS`)
   [
     "docs/factory/limits.md",
     `1問は、${ASSISTANT_LIMITS.timeoutMs / MS_PER_SECOND}秒と、${ASSISTANT_LIMITS.budgetUsd}米ドルを目安に、エージェントを止める`,

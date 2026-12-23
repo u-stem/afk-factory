@@ -25,7 +25,7 @@ import {
 } from "@/server/domain/untrusted-text";
 import type { UsageWindow } from "@/server/domain/usage-window";
 
-// AFK アシスタントに渡す、今の状況の文を作る。どれも、渡された値だけから決まる。
+// アシスタントに渡す、今の状況の文を作る。どれも、渡された値だけから決まる。
 // 返すのは、区切りに入れる前の部品である。題も出力も、利用者とエージェントと外の人が書いた文なので、呼ぶ側が、必ず `fenceUntrusted` で囲む。
 
 /** 状況を作るのに読む、ファクトリーの状態。 */
@@ -147,6 +147,10 @@ function attentionLine(entry: Attention): string {
     : `  - ${words}`;
 }
 
+// `attention` は、知らせるものだけを持つ。読んでマージするだけの PR は入らないので、書かないと、「今すること」の答えから抜ける。
+const ATTENTION_TITLE =
+  "- 人の出番として知らせていること（PR の確認待ちは、ここになくても人の出番である）";
+
 /**
  * ファクトリーの全体の状況を作る。
  *
@@ -172,8 +176,8 @@ export function factoryStatusPart(
     `- 新しく着手しない使用率: 5時間の枠は${settings.usageThresholdPercent}%、週の枠は${settings.weeklyUsageThresholdPercent}%`,
     ...usageWords(factory.usage, now),
     ...(factory.attention.length === 0
-      ? ["- 人の出番: ありません"]
-      : ["- 人の出番:", ...factory.attention.map(attentionLine)]),
+      ? [`${ATTENTION_TITLE}: ありません`]
+      : [`${ATTENTION_TITLE}:`, ...factory.attention.map(attentionLine)]),
   ];
   return { label: "factory-status", text: lines.join("\n") };
 }
