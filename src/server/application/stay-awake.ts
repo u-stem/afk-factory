@@ -68,10 +68,21 @@ export function createKeepAwake(deps: {
     WorkItemRepository,
     "findById" | "listStartCandidates"
   >;
-  readonly blocks: Pick<StartBlocks, "reasonOf">;
+  readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly clock: Clock;
 }): () => void {
-  // 人の手を借りずに進む項目の数。着手の印のある項目は、印が外れるまで進まないので数えない。
+  // 着手待ちの項目が、着手の印に止められずに、人の手を借りずに進むか。
+  // CI の待ちは、人が何もしなくても解けるので、進むとみなす。
+  // 待ちの印は、確かめの印を隠す(`StartBlocks.reasonOf`)。CI が終わっても確かめの印で止まる項目は、進まない。
+  function proceedsByItself(workItemId: string): boolean {
+    const reason = deps.blocks.reasonOf(workItemId);
+    return (
+      reason === undefined ||
+      (reason === "ci_running" && deps.blocks.get(workItemId) === undefined)
+    );
+  }
+
+  // 人の手を借りずに進む項目の数。着手の印のある項目は、CI の待ちを除いて、印が外れるまで進まないので数えない。
   // 開始日時を待つ項目も数えない。何日も先のことがあり、その間ずっとスリープを防がないため。
   // 一時停止は、利用者が止めた項目と、人の判断(CI のファイルの変更の承認と、要件と設計の確認)を待つ項目を数えない(`resumesByItself`)。
   function countStartable(): number {
@@ -82,7 +93,7 @@ export function createKeepAwake(deps: {
         (candidate) =>
           candidate.status === "todo" &&
           !waitsForStartAfter(candidate.startAfter, now) &&
-          deps.blocks.reasonOf(candidate.id) === undefined,
+          proceedsByItself(candidate.id),
       ).length;
     const paused = livePausedRuns({
       runs: deps.runs,
