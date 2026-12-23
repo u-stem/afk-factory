@@ -30,7 +30,7 @@ export type StartBlockReason =
   | RepositoryDenial;
 
 /**
- * 着手待ちの項目を始められない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。
+ * 項目に着手できない理由と、一時停止の項目を再開できない理由と、入力待ちの項目を続けられない理由。
  *
  * `scheduled` は、開始日時がまだ来ていなくて、時刻が来るのを待っていること。印は付けず、時刻から決める。サーバーを起こし直しても変わらない。
  */
@@ -52,7 +52,7 @@ export type StartBlocker =
  * 拡張リポジトリの印は、一時停止と入力待ちの項目には答えない。どちらの実行も、準備のときに決めたコミットで続くため。
  *
  * @param input 項目の状態と、着手の判定に使う値。
- * @returns 始められない理由。着手待ちでも一時停止でもないか、始められれば null。
+ * @returns 着手できない理由。着手待ちでも一時停止でもないか、着手できれば null。
  */
 export function startBlocker(input: {
   readonly status: WorkItemStatus;

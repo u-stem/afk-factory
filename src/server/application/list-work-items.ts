@@ -43,7 +43,7 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly run: RunSummary | null;
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。終わった項目は、決める読みをしないので、持たない(null と区別する)。 */
   readonly effectiveRepository?: string | null;
-  /** 着手待ちの項目を始められない理由。着手待ちでないか、始められれば null。 */
+  /** 着手できない理由。着手待ちでないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
   /** 実行を始めていない修正依頼が、並んでいるか。一覧の行が「修正待ち」を出すのに使う。 */
   readonly changeRequestQueued: boolean;

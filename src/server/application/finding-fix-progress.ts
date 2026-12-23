@@ -131,7 +131,7 @@ type ReviewedPullRequest = {
   } | null;
   /** PR が既定のブランチと衝突していて、人が動かす必要があるか。 */
   readonly conflicting: boolean;
-  /** レビューの項目を始められない理由を返す。着手待ちのレビューの項目にだけ呼ぶ。 */
+  /** レビューの項目に着手できない理由を返す。着手待ちのレビューの項目にだけ呼ぶ。 */
   readonly startBlockerOf: (review: WorkItem) => StartBlocker | null;
 };
 

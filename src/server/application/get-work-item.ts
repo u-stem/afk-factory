@@ -100,7 +100,7 @@ import {
 export type WorkItemDetail = WorkItem & {
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。 */
   readonly effectiveRepository: string | null;
-  /** 着手待ちの項目を始められない理由。着手待ちでないか、始められれば null。 */
+  /** 着手できない理由。着手待ちでないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
   /** 設定のファイルの形が合わない場所と、上限を超えて持たなかった件数。着手できない理由が `invalid_config` のときだけで、ほかは null。 */
   readonly configIssues: RepoConfigIssues | null;
