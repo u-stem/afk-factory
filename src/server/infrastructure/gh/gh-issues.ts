@@ -310,6 +310,27 @@ const bodyNodeSchema = z.object({
   body: z.string(),
 });
 
+const refusalSchema = z.object({
+  errors: z
+    .array(
+      z.object({
+        type: z.string().optional(),
+        path: z.array(z.unknown()).optional(),
+      }),
+    )
+    .optional(),
+});
+
+// `nodes` の何番目が断られた(`FORBIDDEN`)かを、誤りの場所(`["nodes", 0, ...]`)から見分ける関数を作る。
+// 断られたノードは、消えたノードと同じ null で返る。場所のない誤りは、どれが断られたか分からないので、すべてに当てる。
+function refusalsOf(body: unknown): (index: number) => boolean {
+  const refusals = (refusalSchema.safeParse(body).data?.errors ?? []).filter(
+    (error) => error.type === "FORBIDDEN",
+  );
+  return (index) =>
+    refusals.some(({ path }) => path === undefined || path[1] === index);
+}
+
 // 種別が Issue のノードか。形が読めなかったノードを、消えた Issue(null)や Issue でないものと分けて数えるために使う。
 function isIssueNode(node: unknown): boolean {
   return z.object({ __typename: z.literal("Issue") }).safeParse(node).success;
@@ -463,22 +484,26 @@ export function createGhIssues(options: {
       : { ok: false, failure: "gh_unexpected" };
   }
 
-  // ログインしているユーザーが書いたコメントの本文を、ID でまとめて読む。引けなかったコメントは、答えに入れない。
-  async function readCommentBodies(
-    ids: readonly string[],
-  ): Promise<GithubAnswer<ReadonlyMap<string, string>>> {
+  // ログインしているユーザーが書いたコメントの本文を、ID でまとめて読む。引けなかったコメントは、`bodies` に入れない。
+  // 断られたコメントは、消えたコメントと違い、今もあるかもしれない。呼ぶ側が分けられるように、`refused` に入れる。
+  async function readCommentBodies(ids: readonly string[]): Promise<
+    GithubAnswer<{
+      readonly bodies: ReadonlyMap<string, string>;
+      readonly refused: ReadonlySet<string>;
+    }>
+  > {
     const bodies = new Map<string, string>();
+    const refused = new Set<string>();
     for (let start = 0; start < ids.length; start += BODY_CHUNK) {
+      const chunk = ids.slice(start, start + BODY_CHUNK);
       const { result, envToken } = await run([
         "api",
         "graphql",
         "-f",
         `query=${COMMENT_BODY_QUERY}`,
-        ...ids
-          .slice(start, start + BODY_CHUNK)
-          .flatMap((id) => ["-f", `ids[]=${id}`]),
+        ...chunk.flatMap((id) => ["-f", `ids[]=${id}`]),
       ]);
-      const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+      const answer = judgeGraphql(result, envToken);
       if (!answer.ok) return answer;
       const parsed = bodyAnswerSchema.safeParse(answer.body);
       if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
@@ -486,8 +511,12 @@ export function createGhIssues(options: {
         const comment = bodyNodeSchema.safeParse(node);
         if (comment.success) bodies.set(comment.data.id, comment.data.body);
       }
+      const isRefused = refusalsOf(answer.body);
+      for (const [index, id] of chunk.entries()) {
+        if (isRefused(index)) refused.add(id);
+      }
     }
-    return { ok: true, value: bodies };
+    return { ok: true, value: { bodies, refused } };
   }
 
   return {
@@ -662,13 +691,17 @@ export function createGhIssues(options: {
             .slice(start, start + CHANGE_CHUNK)
             .flatMap((id) => ["-f", `ids[]=${id}`]),
         ]);
-        // 消えた Issue は、`NOT_FOUND` の誤りと null で返る。答えとして読み、飛ばす。
-        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        // 消えた Issue は `NOT_FOUND`、組織に断られた Issue は `FORBIDDEN` の誤りと null で返る。どちらも答えとして読み、飛ばす。
+        // 読めない1件のために、ほかの Issue の変化まで失わないため。
+        const answer = judgeGraphql(result, envToken);
         if (!answer.ok) return answer;
         const parsed = changeAnswerSchema.safeParse(answer.body);
         if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
         const { viewer, nodes } = parsed.data.data;
-        const issues = nodes.flatMap((node) => {
+        const isRefused = refusalsOf(answer.body);
+        const issues = nodes.flatMap((node, index) => {
+          // 一部の欄だけを断られた Issue も飛ばす。null の欄を、編集がないことと読み違えないため。
+          if (isRefused(index)) return [];
           const issue = changeNodeSchema.safeParse(node);
           if (!issue.success && isIssueNode(node)) unreadable += 1;
           const since = issue.success ? sinceOf.get(issue.data.id) : undefined;
@@ -682,21 +715,24 @@ export function createGhIssues(options: {
           comment.author.kind === "user" && comment.author.id === viewer.id;
         const isNew = (comment: { readonly createdAt: Date }, since: Date) =>
           comment.createdAt.getTime() > since.getTime();
-        const bodies = await readCommentBodies(
+        const read = await readCommentBodies(
           issues.flatMap(({ issue, since }) =>
             issue.comments.nodes
               .filter((comment) => isOwn(comment) && isNew(comment, since))
               .map((comment) => comment.id),
           ),
         );
-        if (!bodies.ok) return bodies;
+        if (!read.ok) return read;
+        const { bodies, refused } = read.value;
         for (const { issue, since } of issues) {
+          // 本文を断られたコメントがあれば、ファクトリーのものか分けられず、数が決まらない。Issue ごと飛ばす。
+          if (issue.comments.nodes.some(({ id }) => refused.has(id))) continue;
           const commentTimes = issue.comments.nodes
             .filter((comment) => {
               if (!isOwn(comment)) return true;
               // 起点以前の自分のコメントは、本文を読まずに外す。判定も、起点より後のものしか数えない。
               if (!isNew(comment, since)) return false;
-              const body = bodies.value.get(comment.id);
+              const body = bodies.get(comment.id);
               // 本文を読んでいる間に消えたコメントは、数えない。
               return (
                 body !== undefined &&
