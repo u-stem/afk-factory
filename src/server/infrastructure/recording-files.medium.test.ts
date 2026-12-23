@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  appendFileSync,
   existsSync,
+  fstatSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   truncateSync,
@@ -27,6 +31,20 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
+
+// `path` のファイルを開いたままの記述子の数。同じファイルかは、inode で見分ける。
+function openDescriptors(): number {
+  const target = lstatSync(path);
+  return readdirSync("/dev/fd").filter((fd) => {
+    try {
+      const { dev, ino } = fstatSync(Number(fd));
+      return dev === target.dev && ino === target.ino;
+    } catch {
+      // 一覧を読むために開いた記述子は、もう閉じている。
+      return false;
+    }
+  }).length;
+}
 
 describe("sizeOf", () => {
   test("returns the size of a regular file", async () => {
@@ -119,11 +137,62 @@ describe("open", () => {
     await expect(new Response(video).text()).rejects.toThrow("became shorter");
   });
 
-  test("stops reading when the reader cancels", async () => {
+  test.each([
+    ["one read", 5],
+    ["several reads", 600 * 1024],
+  ])(
+    "returns only the checked size when a file of %s became longer",
+    async (_case, size) => {
+      writeFileSync(path, "v".repeat(size));
+      const video = await files.open(path);
+      appendFileSync(path, "more".repeat(256 * 1024));
+
+      const text = await new Response(video).text();
+
+      expect(text === "v".repeat(size)).toBe(true);
+    },
+  );
+
+  test.each([
+    ["a folder", () => mkdirSync(path)],
+    ["an empty file", () => writeFileSync(path, "")],
+  ])("leaves no file open when it refuses %s", async (_case, arrange) => {
+    arrange();
+
+    await files.open(path);
+
+    expect(openDescriptors()).toBe(0);
+  });
+
+  test("closes the file after the last byte", async () => {
     writeFileSync(path, "video");
     const video = await files.open(path);
+    expect(openDescriptors()).toBe(1);
+
+    await new Response(video).text();
+
+    expect(openDescriptors()).toBe(0);
+  });
+
+  test("closes the file when reading fails", async () => {
+    writeFileSync(path, "video");
+    const video = await files.open(path);
+    truncateSync(path, 0);
+    expect(openDescriptors()).toBe(1);
+
+    await expect(new Response(video).text()).rejects.toThrow("became shorter");
+
+    expect(openDescriptors()).toBe(0);
+  });
+
+  test("stops reading and closes the file when the reader cancels", async () => {
+    writeFileSync(path, "video");
+    const video = await files.open(path);
+    expect(openDescriptors()).toBe(1);
 
     await video?.cancel();
+
+    expect(openDescriptors()).toBe(0);
 
     expect(await video?.getReader().read()).toEqual({
       done: true,
