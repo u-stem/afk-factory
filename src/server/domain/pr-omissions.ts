@@ -1,4 +1,4 @@
-import { proseText } from "@/server/domain/markdown-prose";
+import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
 
 /**
  * 頼まれた部分を、誰が外したか。
@@ -105,7 +105,7 @@ export function closesIssue(
  * 本文の、入れなかった部分の節に、エージェントの判断で外した部分があるかを答える。
  *
  * 修正の実行が書き直した本文は、節が文だけで返るので、部分に添える行で見分ける。
- * 人が外した(`HUMAN_DECISIONS`)と読めない部分は、エージェントが外したものとして扱う。書き方のゆれで、頼んだことを終えないまま、Issue が閉じないため。
+ * 人が外した(`leftOutByHuman`)と読めない部分は、エージェントが外したものとして扱う。書き方のゆれで、頼んだことを終えないまま、Issue が閉じないため。
  * 「なし」だけの節と、読めなかったと書いた文(`OMISSIONS_UNREAD`)だけの節には、部分がない。
  *
  * @param prose 本文の、ファクトリーの記録と、Issue を閉じる行を含まない文。含めると、行を部分と取り違える。
@@ -162,13 +162,86 @@ function listedParts(lines: readonly string[]): readonly (readonly string[])[] {
   return starts.map((start, at) => lines.slice(start, starts[at + 1]));
 }
 
-// 部分の説明の行(最初の行)は、誰が外したかの文と取り違えないよう、読まない。
 function leftOutByHuman(part: readonly string[]): boolean {
-  const statements = part.slice(1).map(plainStatement);
-  return (
-    statements.some((statement) => HUMAN_DECISIONS.has(statement)) &&
-    !statements.includes(plainStatement(DECIDER_LABELS.agent))
+  const decidedBy = deciderOf(part);
+  return decidedBy === "human" || decidedBy === "human_request";
+}
+
+// 部分を、誰が外したか。部分の説明の行(最初の行)は、誰が外したかの文と取り違えないよう、読まない。
+// エージェントが外したと書いてあれば、人が外したとも書いてあっても、エージェントが外したものとする。
+function deciderOf(part: readonly string[]): ListedOmission["decidedBy"] {
+  const statements = new Set(part.slice(1).map(plainStatement));
+  const found = DECIDER_STATEMENTS.find(([statement]) =>
+    statements.has(statement),
   );
+  return found === undefined ? "unreadable" : found[1];
+}
+
+/**
+ * 本文から読み戻した、入れなかった部分の1つ。文は、エージェントが書いた信頼しない文である。
+ *
+ * `reason` は、理由が書いていなければ null。
+ * `decidedBy` は、誰が外したか。`human_request` は、人の修正依頼で変えた部分、`unreadable` は、誰が外したかを読み取れない部分である。
+ */
+export type ListedOmission = {
+  readonly part: string;
+  readonly reason: string | null;
+  readonly decidedBy: OmissionDecider | "human_request" | "unreadable";
+};
+
+/** 本文から読み戻した、入れなかった部分。`unknown` は、確かめられないことで、部分がないことではない。 */
+export type OmissionsReading =
+  | { readonly kind: "listed"; readonly parts: readonly ListedOmission[] }
+  | { readonly kind: "unknown" };
+
+/**
+ * PR の本文の、入れなかった部分の節を読み戻す。
+ *
+ * 「なし」だけの節は、部分のない `listed` にする。
+ * 次のどれかなら `unknown` にする。部分がないと読めてしまわないため。
+ * - 本文の控えがないか、節がないか、節に文がない
+ * - 一覧を読めなかったと書いてある
+ * - 箇条書きでない文だけの節で、部分ごとに読めない
+ *
+ * @param prose 本文の、ファクトリーの記録と、Issue を閉じる行を含まない文。控えがなければ undefined。
+ */
+export function readOmissions(prose: string | undefined): OmissionsReading {
+  if (prose === undefined || saysOmissionsUnread(prose)) {
+    return { kind: "unknown" };
+  }
+  const section = omissionsSectionLines(prose);
+  const lines = section.filter(
+    (line) => !NO_PART_LINES.has(plainStatement(line)) && !FOLD_TAG.test(line),
+  );
+  const parts = listedParts(lines);
+  if (parts.length === 0 && (section.length === 0 || lines.length > 0)) {
+    return { kind: "unknown" };
+  }
+  return { kind: "listed", parts: parts.map(listedOmission) };
+}
+
+// 一覧を包んだ折りたたみの、タグだけの行。
+const FOLD_TAG = /^\s*<\/?details\b[^>]*>\s*$/i;
+
+// 理由の行の頭。
+const REASON_LABEL = /^理由\s*[:\uFF1A]\s*/u;
+
+// 部分の行を、部分、理由、誰が外したかに分ける。どれとも読めない行は、文を落とさないよう、理由に続ける。
+function listedOmission(part: readonly string[]): ListedOmission {
+  const lines = part.map((line) =>
+    unescapeProse(line.replace(LIST_ITEM, "").trim()),
+  );
+  const reason = lines
+    .slice(1)
+    .filter((line) => !DECIDER_STATEMENT_SET.has(plainStatement(line)))
+    .map((line) => line.replace(REASON_LABEL, ""))
+    .join(" ")
+    .trim();
+  return {
+    part: lines.slice(0, 1).join(""),
+    reason: reason === "" ? null : reason,
+    decidedBy: deciderOf(part),
+  };
 }
 
 // 行を、書き方のゆれ(箇条書きの記号、「誰が外したか: 」、句点、空白、囲む記号)を除いた文にする。
@@ -183,6 +256,13 @@ const NO_PART_LINES: ReadonlySet<string> = new Set(
   ["なし", OMISSIONS_UNREAD].map(plainStatement),
 );
 
-const HUMAN_DECISIONS: ReadonlySet<string> = new Set(
-  [DECIDER_LABELS.human, REVISED_BY_HUMAN_LABEL].map(plainStatement),
+// 誰が外したかの文と、その読み。先にあるものを優先する。
+const DECIDER_STATEMENTS = [
+  [plainStatement(DECIDER_LABELS.agent), "agent"],
+  [plainStatement(REVISED_BY_HUMAN_LABEL), "human_request"],
+  [plainStatement(DECIDER_LABELS.human), "human"],
+] as const;
+
+const DECIDER_STATEMENT_SET: ReadonlySet<string> = new Set(
+  DECIDER_STATEMENTS.map(([statement]) => statement),
 );

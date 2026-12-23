@@ -46,6 +46,7 @@ import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
@@ -116,6 +117,7 @@ import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
@@ -455,6 +457,10 @@ beforeEach(() => {
       runs: runRepository,
       splits: createSqliteWorkItemSplitRepository(db),
     }),
+    listLeftoverIssues: createListLeftoverIssues({
+      leftovers: createSqliteIssueLeftoverStore(db),
+      runs: runRepository,
+    }),
     getWorkItem: createGetWorkItem({
       pullRequestWaits,
       fixRereviews: createSqliteFixRereviewStore(db),
@@ -469,6 +475,7 @@ beforeEach(() => {
       postMerge: createSqlitePostMergeWatchStore(db),
       audits: createSqliteMergedAuditStore(db),
       closures: createSqliteIssueClosureStore(db),
+      leftovers: createSqliteIssueLeftoverStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),
@@ -1119,6 +1126,7 @@ describe("assembled API", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         pullRequestConflicting: false,
         changeRequest: null,
         createdAt: expect.any(String),
@@ -3917,6 +3925,81 @@ describe("assembled revision run API", () => {
   });
 });
 
+describe("assembled API of the Issues left after the merge", () => {
+  // PR のマージで完了し、元の Issue が開いていると読めた項目。
+  async function addLeftoverItem(): Promise<string> {
+    const id = await addRunningItem();
+    createSqliteRunRepository(db).update("run-1", {
+      result: "succeeded",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "done", source: "github_issue" })
+      .where(eq(workItems.id, id))
+      .run();
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId: id,
+        fromStatus: "in_review",
+        toStatus: "done",
+        actor: "factory",
+        reason: "pr_merged",
+        runId: "run-1",
+        changedAt: new Date("2026-12-04T10:00:00.000Z"),
+      })
+      .run();
+    db.insert(githubIssues)
+      .values({
+        githubNodeId: "I_1",
+        repositoryFullName: "acme/web",
+        repositoryGithubId: "R_1",
+        number: 3,
+        url: "https://github.com/acme/web/issues/3",
+        disposition: "added",
+        workItemId: id,
+        decidedAt: new Date("2026-12-04T08:00:00.000Z"),
+      })
+      .run();
+    createSqliteIssueLeftoverStore(db).record(
+      new Map([["I_1", "open"]]),
+      new Date("2026-12-04T10:10:00.000Z"),
+    );
+    return id;
+  }
+
+  test("lists the item whose Issue is still open", async () => {
+    const id = await addLeftoverItem();
+
+    expect(await get("/api/work-items/leftover-issues")).toMatchObject({
+      items: [
+        {
+          id,
+          issue: { repository: "acme/web", number: 3 },
+          issueLeftover: { state: "open", omissions: { kind: "unknown" } },
+        },
+      ],
+    });
+  });
+
+  test("tells the detail of the item", async () => {
+    const id = await addLeftoverItem();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      issueLeftover: {
+        state: "open",
+        pullRequestUrl: "https://github.com/acme/web/pull/7",
+      },
+    });
+  });
+
+  test("does not count the item as something that needs a person", async () => {
+    await addLeftoverItem();
+
+    expect(await get("/api/factory")).toMatchObject({ attention: [] });
+  });
+});
+
 describe("assembled pull request conflict API", () => {
   // 作業項目を足し、PR を作った実行を持つ確認待ちにする。
   async function addInReviewItem(): Promise<string> {
@@ -4412,6 +4495,7 @@ describe("assembled complete-no-change API", () => {
     expect(await get(`/api/work-items/${id}`)).toMatchObject({
       status: "done",
       issueClose: null,
+      issueLeftover: null,
     });
   });
 

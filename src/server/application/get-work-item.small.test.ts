@@ -4,6 +4,7 @@ import { marksOf } from "@/server/application/change-request-marks.test-support"
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
+import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
 import type { AuditLookup } from "@/server/application/ports/merged-audit-store";
 import type { PostMergeRecord } from "@/server/application/ports/post-merge-watch-store";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
@@ -34,6 +35,7 @@ import type {
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
+import { omissionsSection } from "@/server/domain/pr-omissions";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
@@ -250,6 +252,8 @@ function setUp(
     startSha?: string | null;
     /** 元の Issue を閉じる予定の記録。省くと、予定がない(人が閉じないと選んだ)。 */
     closure?: IssueClosureRecord;
+    /** 元の Issue が残っていないかを確かめる対象。省くと、対象でない。 */
+    leftover?: IssueLeftoverTarget;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
     /** ID で引ける、ほかの項目。原因の項目を引くのに使う。 */
@@ -366,7 +370,9 @@ function setUp(
       findByWorkItem: () => intake.pullRequest,
       pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
     },
+    leftovers: { findTarget: () => intake.leftover },
     runs: {
+      prBodies: () => [omissionsSection([])],
       listByWorkItem: () => [
         ...newer,
         ...(latestRunResult === null
@@ -519,6 +525,7 @@ describe("createGetWorkItem", () => {
       pullRequestWait: null,
       doneReason: null,
       issueClose: null,
+      issueLeftover: null,
       review: null,
       audit: null,
       auditRequestable: false,
@@ -857,6 +864,42 @@ describe("createGetWorkItem", () => {
       ["an item that is not done", { status: "canceled" as const }],
     ])("tells nothing for %s", (_case, overrides) => {
       expect(issueClose({ ...overrides, closure: PENDING })).toBeNull();
+    });
+  });
+
+  test("tells that the Issue of a merged item stayed open", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_issue", status: "done" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        issue: ISSUE,
+        leftover: {
+          workItemId: "id-1",
+          workItemNumber: 1,
+          title: "Title",
+          runId: "run-1",
+          mergedAt: NOW,
+          pullRequest: {
+            repository: "acme/blog",
+            repositoryId: "R_1",
+            number: 31,
+            url: PULL_REQUEST.url,
+          },
+          issue: ISSUE,
+          record: { openSeenAt: NOW, unreadableAt: null, closedSeenAt: null },
+          closure: undefined,
+        },
+      },
+    );
+
+    expect(getWorkItem("id-1")?.issueLeftover).toEqual({
+      state: "open",
+      closable: true,
+      omissions: { kind: "listed", parts: [] },
+      pullRequestUrl: PULL_REQUEST.url,
     });
   });
 

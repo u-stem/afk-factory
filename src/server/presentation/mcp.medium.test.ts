@@ -68,6 +68,7 @@ import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
@@ -248,6 +249,7 @@ beforeEach(async () => {
       postMerge: createSqlitePostMergeWatchStore(db),
       audits: createSqliteMergedAuditStore(db),
       closures: createSqliteIssueClosureStore(db),
+      leftovers: createSqliteIssueLeftoverStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
       holds: createCommentIntakeHolds(),

@@ -502,6 +502,14 @@
   - 変更不要で完了にするのは、入力待ちの項目である
 - 定義: [pipeline.md](./factory/pipeline.md) の「変更不要で完了」
 
+### マージの後に残った元の Issue
+
+- 意味: PR をマージして項目が完了した後も、開いたままの、元の GitHub の Issue
+- 違い: 「人の出番」には数えない
+- 違い: 「元の Issue の変化」は、終わっていない項目の Issue が、書き換えられたことである
+- 定義: [pipeline.md](./factory/pipeline.md) の「マージの後に残った元の Issue」
+- 使い方: [issues.md](./guide/issues.md) の「マージの後に Issue が残ったとき」
+
 ### 保留
 
 - 意味: 利用者が、着手待ちの項目を着手の対象から外した状態

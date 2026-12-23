@@ -1,5 +1,7 @@
 import type { WorkItemDetail } from "@/server/application/get-work-item";
+import type { LeftoverIssueItem } from "@/server/application/list-leftover-issues";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
+import type { IssueLeftover } from "@/server/application/read-issue-leftover";
 import type { WorkItemLink } from "@/server/domain/work-item";
 import {
   isReady,
@@ -83,6 +85,36 @@ function toLinkResponse(link: WorkItemLink) {
     number: link.number,
     title: link.title,
     status: link.status,
+  };
+}
+
+// 元の Issue が残っていることの知らせ。入れなかった部分の文は、エージェントが書いた文なので、読む側は平文で出す。
+function toLeftoverResponse(leftover: IssueLeftover) {
+  return {
+    state: leftover.state,
+    closable: leftover.closable,
+    omissions: leftover.omissions,
+    pullRequestUrl: leftover.pullRequestUrl,
+  };
+}
+
+/**
+ * 元の Issue が残っている項目の1行を、API の応答の形にする。
+ *
+ * @param item ユースケースの答えの1行。
+ */
+export function toLeftoverIssueResponse(item: LeftoverIssueItem) {
+  return {
+    id: item.workItemId,
+    number: item.workItemNumber,
+    title: item.title,
+    mergedAt: item.mergedAt.toISOString(),
+    issue: {
+      repository: item.issue.repository,
+      number: item.issue.number,
+      url: item.issue.url,
+    },
+    issueLeftover: toLeftoverResponse(item.leftover),
   };
 }
 
@@ -218,6 +250,11 @@ export function toDetailResponse(item: WorkItemDetail) {
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,
+    // PR のマージで完了した項目の、元の Issue が残っていることの知らせ。知らせるものがなければ null。CLI が出す。MCP の入口には出さない。
+    issueLeftover:
+      item.issueLeftover === null
+        ? null
+        : toLeftoverResponse(item.issueLeftover),
     // ファクトリーが作った PR の項目が持つ、その PR のレビューの項目へのリンク。ほかは null。画面と CLI が、レビューへのリンクと状態を出す。MCP の入口には出さない(レビューの結果を返さないため)。
     review:
       item.review === null

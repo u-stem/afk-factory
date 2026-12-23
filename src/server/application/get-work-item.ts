@@ -35,6 +35,11 @@ import type {
 } from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
+import {
+  type IssueLeftover,
+  type IssueLeftoverDeps,
+  readIssueLeftover,
+} from "@/server/application/read-issue-leftover";
 import type {
   OriginItemLink,
   ReviewLink,
@@ -268,6 +273,13 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、完了の理由の2文目を出すのに使う。MCP の入口には出さない。
    */
   readonly issueClose: IssueCloseState | null;
+  /**
+   * PR のマージで完了した項目の、元の Issue が残っていることの知らせ。状態、ファクトリーが閉じてよいか、PR に入れなかった部分を持つ。
+   * 知らせるものがない項目(開いていると読めたことがない、Issue が閉じた、マージで完了した項目でない)は null。
+   * 入れなかった部分の文は、エージェントが書いた信頼しない文である。
+   * CLI が、残っていることと、入れなかった部分を出すのに使う。人の出番には数えない。MCP の入口には出さない。
+   */
+  readonly issueLeftover: IssueLeftover | null;
   /**
    * ファクトリーが作った PR の項目が、その PR のレビューの項目を持つとき、その項目へのリンク(いちばん新しい、削除していない項目)。ほかは null。
    * 画面と `afkctl show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
@@ -533,7 +545,7 @@ export function createGetWorkItem(deps: {
     ProductRepository,
     "findById" | "listRegisteredRepositories"
   >;
-  readonly runs: Pick<RunRepository, "listByWorkItem">;
+  readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
   /** 項目が、設計で子に分けた親か、分けた子かを見て、親と子へのリンクを読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
@@ -548,6 +560,8 @@ export function createGetWorkItem(deps: {
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
   readonly closures: Pick<IssueClosureStore, "findByWorkItem">;
+  /** マージで完了した項目の、元の Issue が残っていないかの記録を読む保存先。 */
+  readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "findTarget">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
@@ -660,6 +674,7 @@ export function createGetWorkItem(deps: {
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
     const auditRequest = judgeAuditRequest(item, postMerge, deps);
+    const leftoverTarget = deps.leftovers.findTarget(id);
     // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
     // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
     const pullRequestConflicting =
@@ -758,6 +773,10 @@ export function createGetWorkItem(deps: {
         doneReason === "no_change_needed" && issue !== null
           ? issueCloseStateOf(deps.closures.findByWorkItem(id))
           : null,
+      issueLeftover:
+        leftoverTarget === undefined
+          ? null
+          : readIssueLeftover(leftoverTarget, deps.runs),
       // レビューの項目と監査の項目は、元の項目へのリンクを持つ。レビューでない項目は、レビューへのリンクを持つ。
       review: item.kind === "review" ? null : reviewWithWait(item, allRuns),
       audit: auditLinkOf(auditRequest, deps.repository),

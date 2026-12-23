@@ -189,3 +189,18 @@ export function proseText(text: string): string {
   }
   return joined.join("").trim();
 }
+
+/**
+ * `proseText` がバックスラッシュで消した記号を、元の記号に戻す。
+ *
+ * PR の本文から読み戻した文を、Markdown にせず、文字のまま出すときに使う。
+ * コードの範囲は、範囲の印も中身も変えない。
+ *
+ * @param text PR の本文の1行。
+ */
+export function unescapeProse(text: string): string {
+  return text.replaceAll(
+    /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\\([\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E])/g,
+    (matched, _ticks, symbol: string | undefined) => symbol ?? matched,
+  );
+}

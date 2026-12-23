@@ -54,6 +54,8 @@ const REASONS = {
     "Asking for an audit of a merged pull request starts one more run of the agent that the user did not otherwise start. The press of the user is the consent for that one run, and an agent that could ask would spend the money and the time of the user on audits that no setting allows, and could pick the pull requests that it wants looked at or not looked at.",
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
+  leftover_issues:
+    "Whether to close the source Issue that stayed open after the merge, or to leave it, is the user's own judgement, so the notice is for the screen and the terminal. It carries the parts that the agent left out of the pull request, which are text that an agent wrote, and no MCP entry hands such text to another agent.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
@@ -109,6 +111,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 作業項目
   "GET /work-items": both("list_work_items"),
   "GET /work-items/done": both("list_finished_work_items"),
+  // マージで完了した後に、元の Issue が残っている項目。PR に入れなかった部分の、エージェントが書いた文を含むので、MCP の入口には出さない。
+  "GET /work-items/leftover-issues": { cli: true, mcp: "leftover_issues" },
   "GET /work-items/:id": both("get_work_item"),
   // `get_work_item` は、項目と実行の記録を、1つの結果で返す。
   "GET /work-items/:id/runs": both("get_work_item"),
@@ -269,6 +273,7 @@ const API_USE_CASES: ApiUseCases = {
   checkWorkItemReadiness: unused,
   listWorkItems: unused,
   listFinishedWorkItems: unused,
+  listLeftoverIssues: unused,
   getWorkItem: unused,
   updateWorkItem: unused,
   deleteWorkItem: unused,
@@ -436,6 +441,7 @@ const CALLS: Readonly<{
   listWorkItems: (api) => api.listWorkItems(),
   listFinishedWorkItems: (api) =>
     api.listFinishedWorkItems({ limit: 50, productId: undefined }),
+  listLeftoverIssues: (api) => api.listLeftoverIssues(),
   getWorkItem: (api) => api.getWorkItem(ID),
   listRuns: (api) => api.listRuns(ID),
   addWorkItem: (api) =>

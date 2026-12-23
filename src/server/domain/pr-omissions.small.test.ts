@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import {
   closesIssue,
+  type ListedOmission,
   listsAgentOmission,
+  type OmissionsReading,
   omissionsSection,
   type PrOmission,
+  readOmissions,
   saysOmissionsUnread,
 } from "@/server/domain/pr-omissions";
 
@@ -185,5 +188,94 @@ describe("saysOmissionsUnread", () => {
     ["the text outside the section", UNREAD, false],
   ])("reads %s", (_, prose, expected) => {
     expect(saysOmissionsUnread(prose)).toBe(expected);
+  });
+});
+
+describe("readOmissions", () => {
+  const listed = (...parts: readonly ListedOmission[]): OmissionsReading => ({
+    kind: "listed",
+    parts,
+  });
+
+  test("reads the parts that the factory wrote", () => {
+    expect(
+      readOmissions(
+        `本文\n\n${omissionsSection([
+          BY_HUMAN,
+          { part: "Undo (all).", reason: "Too big.", decidedBy: "agent" },
+        ])}\n\n## 詳細\n\n- 別の節`,
+      ),
+    ).toEqual(
+      listed(BY_HUMAN, {
+        part: "Undo (all).",
+        reason: "Too big.",
+        decidedBy: "agent",
+      }),
+    );
+  });
+
+  test.each([
+    ["the word of the factory", omissionsSection([])],
+    ["a list item with a full stop", section("- なし。")],
+    ["CRLF line breaks", section("なし").replaceAll("\n", "\r\n")],
+    ["folded text", section("<details>", "", "なし", "", "</details>")],
+  ])("tells that nothing was left out (%s)", (_case, prose) => {
+    expect(readOmissions(prose)).toEqual(listed());
+  });
+
+  test.each([
+    ["no copy of the text", undefined],
+    ["no section", "- エージェントの判断で入れなかった"],
+    ["a section without text", section("")],
+    ["an unread list", omissionsSection(undefined)],
+    ["an unread list with a part", section(UNREAD, "", "- 並べ替え")],
+    ["text that is not a list", section("並べ替えは入れていない。")],
+    ["none with other text", section("なし", "ただし、並べ替えは別。")],
+  ])("does not tell that nothing was left out (%s)", (_case, prose) => {
+    expect(readOmissions(prose)).toEqual({ kind: "unknown" });
+  });
+
+  test.each([
+    ["the approved requirements", "人が承認した要件で外した。", "human"],
+    ["a change request", "誰が外したか: 人の修正依頼で変えた", "human_request"],
+    ["the agent", "**エージェントの判断で入れなかった**", "agent"],
+  ] as const)("reads who left a part out (%s)", (_case, line, decidedBy) => {
+    expect(
+      readOmissions(
+        section("前置き", "* 並べ替え", "  * 理由\uFF1A 大きい", `  * ${line}`),
+      ),
+    ).toEqual(listed({ part: "並べ替え", reason: "大きい", decidedBy }));
+  });
+
+  test("keeps the agent as the one who left a part out when both are written", () => {
+    expect(
+      readOmissions(
+        section(
+          "- 並べ替え",
+          "  - 人の修正依頼で変えた",
+          "  - エージェントの判断で入れなかった",
+        ),
+      ),
+    ).toEqual(listed({ part: "並べ替え", reason: null, decidedBy: "agent" }));
+  });
+
+  test("keeps the lines that it cannot read, and does not guess who left the part out", () => {
+    expect(
+      readOmissions(section("- 並べ替え", "  - 理由: 大きい", "  - 相談の上")),
+    ).toEqual(
+      listed({
+        part: "並べ替え",
+        reason: "大きい 相談の上",
+        decidedBy: "unreadable",
+      }),
+    );
+  });
+
+  test("leaves the tags of a folded list out of the reason", () => {
+    expect(
+      readOmissions(section("<details>", "", "- 並べ替え", "", "</details>")),
+    ).toEqual(
+      listed({ part: "並べ替え", reason: null, decidedBy: "unreadable" }),
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { detail, run } from "@/cli/fakes.test-support";
+import { detail, leftoverIssue, run } from "@/cli/fakes.test-support";
 import {
   DESIGN_TEXT,
   DETAIL_TEXT,
@@ -141,6 +141,7 @@ const FULL_RUN: Run = run({
 });
 
 const FULL_DETAIL: WorkItemDetail = detail({
+  issueLeftover: leftoverIssue().issueLeftover,
   patternChosenBy: "factory",
   patternReason: "MARK-pattern-reason",
   changeRequest: {
@@ -497,6 +498,33 @@ describe("the classification of the fields against the MCP results", () => {
       expect(changed).toBe(kind === "withheld");
     },
   );
+
+  test("empties the parts that the pull request left out and keeps who left them out", () => {
+    expect(withheld().item.issueLeftover).toEqual({
+      ...leftoverIssue().issueLeftover,
+      omissions: {
+        kind: "listed",
+        parts: [
+          { part: "", reason: "", decidedBy: "agent" },
+          { part: "", reason: null, decidedBy: "human" },
+        ],
+      },
+    });
+  });
+
+  test("keeps the parts that could not be read as unknown", () => {
+    const issueLeftover = {
+      ...leftoverIssue().issueLeftover,
+      omissions: { kind: "unknown" as const },
+    };
+
+    const { item } = withoutReviewText({
+      item: { ...FULL_DETAIL, issueLeftover },
+      runs: [],
+    });
+
+    expect(item.issueLeftover).toEqual(issueLeftover);
+  });
 
   test("blanks the reason that the factory gave for the pattern", () => {
     expect(withheld().item.patternReason).toBeNull();

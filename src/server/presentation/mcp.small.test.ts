@@ -122,6 +122,7 @@ const DETAIL: WorkItemDetail = {
   postMerge: null,
   doneReason: null,
   issueClose: null,
+  issueLeftover: null,
   changeRequest: null,
   status: "todo",
   position: 4,

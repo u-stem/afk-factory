@@ -4,10 +4,10 @@ import type {
   runRecord,
   workItemDetail,
 } from "@/server/presentation/mcp-results";
-import type { Run, WorkItemDetail } from "@/shared/api-types";
+import type { IssueLeftover, Run, WorkItemDetail } from "@/shared/api-types";
 
 // 端末でない出力(エージェントが読みうる)から外す文を決める。
-// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文と、要件と設計の文と、ファクトリーがパターンを選んだ理由の文である(docs/guide/safety.md の「PR のレビューについて」)。
+// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文と、要件と設計の文と、ファクトリーがパターンを選んだ理由の文と、PR に入れなかった部分の文である(docs/guide/safety.md の「PR のレビューについて」)。
 // MCP の入口の結果(`mcp-results.ts`)に出ない項目は、下の表のどれかに入れる。入れ忘れると、型検査が通らない。
 // MCP の入口に出る項目は、エージェントが書いた文を含まない作りなので、表に入れない。
 // `shown` の項目に、エージェントの文を含むものがあるときは、出す理由を `why` に書く。
@@ -199,6 +199,10 @@ export const DETAIL_TEXT: Readonly<
   pullRequestWait: { kind: "shown", why: FACTORY },
   doneReason: { kind: "shown", why: FACTORY },
   issueClose: { kind: "shown", why: FACTORY },
+  issueLeftover: {
+    kind: "withheld",
+    why: "The parts that the pull request left out, with the reasons, written by the agent. The state, the number of the parts and who left them out stay.",
+  },
   review: { kind: "shown", why: FACTORY },
   audit: { kind: "shown", why: FACTORY },
   auditRequestable: { kind: "shown", why: FACTORY },
@@ -281,10 +285,37 @@ function withoutReviewTextOfRun(run: Run): Run {
   };
 }
 
+/**
+ * 元の Issue が残っていることの知らせから、PR に入れなかった部分の文を外す。形は変えない。
+ *
+ * 部分と理由を、空の文字列にする。部分の数と、誰が外したかは残す。
+ *
+ * @param leftover 知らせ。渡した値は変えない。
+ */
+export function withoutOmissionText(leftover: IssueLeftover): IssueLeftover {
+  const { omissions } = leftover;
+  if (omissions.kind === "unknown") return leftover;
+  return {
+    ...leftover,
+    omissions: {
+      ...omissions,
+      parts: omissions.parts.map((part) => ({
+        ...part,
+        part: "",
+        reason: part.reason === null ? null : "",
+      })),
+    },
+  };
+}
+
 function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
   return {
     ...detail,
     patternReason: null,
+    issueLeftover:
+      detail.issueLeftover === null
+        ? null
+        : withoutOmissionText(detail.issueLeftover),
     changeRequest:
       detail.changeRequest === null
         ? null
@@ -298,7 +329,7 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 /**
  * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
  *
- * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文(設計の分ける案の文を含む)、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由である。
+ * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文(設計の分ける案の文を含む)、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由、PR に入れなかった部分と理由である。
  * 文は、報告とパターンを選んだ理由は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
  *
  * @param value 項目と、その実行の記録。
