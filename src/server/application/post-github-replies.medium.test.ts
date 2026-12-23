@@ -1324,6 +1324,8 @@ describe("a read that fails for a reason other than a rate limit", () => {
       after(20 * 60_000);
     }
 
+    // 上限が60分なので、3日の間、試し直しが続けば、少なくとも1時間に1回は読む。1回も読まない誤りも、途中でやめる誤りも、落とす。
+    expect(reads.length).toBeGreaterThanOrEqual(3 * 24);
     expect(reads.length).toBeLessThan(100);
   });
 
