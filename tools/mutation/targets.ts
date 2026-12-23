@@ -18,6 +18,7 @@ const NEIGHBOR_SUFFIXES = [".small.test.ts", ".medium.test.ts"];
 
 // 差分で変えても流さないテスト。リポジトリの git を読むので、`.git` のない Stryker の写しの中では、書き換える前から落ちる。
 // どれも、変異をかける `src/server/` の振る舞いを確かめるテストではないので、除いても、見つかる変異は減らない。
+// 対象の隣のテストには効かない。`src/server/` のテストは、ここに足さず、写しの中でも落ちない形に直す。
 // 洗い出し方は docs/development/testing.md の「ミューテーションテスト」にある。
 const EXCLUDED_TESTS = [
   "src/architecture.medium.test.ts",
@@ -46,7 +47,7 @@ function isTarget(path: string): boolean {
 /**
  * 差分から、変異をかける行と、流すテストを選ぶ。
  *
- * テストは、対象と同じフォルダで同じ名前のものと、差分で変えたものである。写しの中で落ちるテスト(`EXCLUDED_TESTS`)は除く。
+ * テストは、対象と同じフォルダで同じ名前のものと、差分で変えたものである。差分で変えたもののうち、`EXCLUDED_TESTS` は除く。
  *
  * @param changed 差分が足した行(`changedLinesOf`)。
  * @param changedFiles 差分で足したか変えたファイル。行を消しただけのファイルも含む。`changed` は、それを持たないため。
