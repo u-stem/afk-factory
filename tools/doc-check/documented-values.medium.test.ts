@@ -292,11 +292,6 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `\`bun start\`（${production}）と \`bun dev\`（${development} など）`,
   ],
   [
-    "docs/reference/mcp.md",
-    `claude mcp add --transport http --scope user afk-factory http://127.0.0.1:${production}/mcp`,
-  ],
-  ["docs/reference/mcp.md", `\`${production}\` は \`bun start\` のポートです`],
-  [
     "docs/reference/cli.md",
     `接続先の既定は \`http://127.0.0.1:${production}\`（\`bun start\` のポート）です`,
   ],

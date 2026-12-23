@@ -134,4 +134,4 @@ CLAUDE_CONFIG_DIR=${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude claude aut
 - 鍵を入力したり、貼ったりすることはありません
 - サインインは、ブラウザに残ります
   - ポートが違う画面（`bun dev`）は、別にサインインします
-- MCP の入口を使うときは、鍵を添えて登録します（[mcp.md](../reference/mcp.md) の「登録」）
+- MCP の入口を使うときは、鍵を添えて登録します（[mcp.md](./mcp.md) の「登録する」）

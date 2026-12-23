@@ -8,43 +8,24 @@
 - 使う前に、[safety.md](../guide/safety.md) の「別の Claude からの操作」を読んでください
 - 端末から人が操作するときは、[cli.md](./cli.md) の `afkctl` を使います
 
-## 登録
+## 登録の条件
 
-設定の画面の「MCP」のページ（`/settings/mcp`）に、エージェントごとの登録の形が出ます。
-選んで「コピー」を押し、貼ってください。
+登録の手順と、消し方は、[docs/guide/mcp.md](../guide/mcp.md) にあります。
+ここには、手順にない細かい条件だけを書きます。
 
-- 出るエージェントは、Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI、opencode、Cline です
-- URL は、その画面を開いているポートで作られます
-
-MCP の入口は、アクセスキーを求めます。
-登録の形は、`Authorization: Bearer <アクセスキー>` のヘッダーを持ちます。
-
-- 画面の形は、鍵を伏せて出し、「コピー」は本物の鍵の入った形を写します
-- 鍵は、期限がないので、登録は一度で済みます
-- 鍵のない要求と、違う鍵の要求は、401 で断ります
-- 鍵なしで登録してあると、クライアントが OAuth でのログインを勧めることがあります
-  - ファクトリーは OAuth を使わないので、下の手順で登録し直してください
-- 鍵の入った設定は、ほかの人やコンテナに見せないでください（[safety.md](../guide/safety.md) の「アクセスキーについて」）
-
-Claude Code なら、次の形の1行を流します。
-
-```bash
-claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/mcp \
-  --header "Authorization: Bearer <アクセスキー>"
-```
-
-同じ名前の登録があると、Claude Code は足すのを断ります。
-登録し直すときは、先に消します。
-
-```bash
-claude mcp remove afk-factory --scope user
-```
-
-- ほかのエージェントの置き換え方は、画面の形の下に出ます
-
-- `23500` は `bun start` のポートです
-  - `bun dev` のポートは違います
-  - ポートの決まりは [running.md](../guide/running.md) の「起動」にあります
+- 登録の形は、設定の画面の「MCP」のページ（`/settings/mcp`）が、エージェントごとに出します
+  - URL は、その画面を開いているポートで作られます
+    - `bun start` と `bun dev` では、ポートが違います
+    - ポートの決まりは [running.md](../guide/running.md) の「起動」にあります
+  - 画面の形は、鍵を伏せて出し、「コピー」は本物の鍵の入った形を写します
+  - 同じ名前の登録があるときの置き換え方は、画面の形の下に出ます
+- MCP の入口は、アクセスキーを求めます
+  - 登録の形は、`Authorization: Bearer <アクセスキー>` のヘッダーを持ちます
+  - 鍵には、期限がありません
+  - 鍵のない要求と、違う鍵の要求は、401 で断ります
+  - 鍵なしで登録してあると、クライアントが OAuth でのログインを勧めることがあります
+    - ファクトリーは OAuth を使わないので、登録し直してください
+  - 鍵の扱いの注意は、[safety.md](../guide/safety.md) の「アクセスキーについて」にあります
 - 範囲は、ユーザー（`--scope user`）か、ローカル（既定）にしてください
   - プロジェクト（`--scope project`）では登録しないでください
     - リポジトリの `.mcp.json` に書かれてしまいます

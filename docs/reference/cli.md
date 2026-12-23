@@ -10,18 +10,10 @@
 - ほかのリポジトリで対話している Claude から使うときは、[mcp.md](./mcp.md) の MCP の入口を使います
 - 使う前に、[safety.md](../guide/safety.md) の「別の Claude からの操作」を読んでください
 
-## 入れ方
+## リンクの置き方
 
-clone した後は、リポジトリのフォルダで、`./setup` を実行します。
-
-```bash
-./setup
-```
-
-- `./setup` は、`mise install` と `bun install` の後で、`afkctl setup` を呼びます
-  - `afkctl` を `PATH` に置く手順も、`afkctl setup` が持ちます
-  - 何をするかは、下の「初めての準備をする」にあります
-  - 全体の手順は、[setup.md](../guide/setup.md) の「インストール」にあります
+入れる手順は、[docs/guide/cli.md](../guide/cli.md) の「入れる」にあります。
+`./setup` が `afkctl` を `PATH` に置くまでにすることは、下の「初めての準備をする」にあります。
 
 リンクを自分で置くときは、`bun link` も使えます。
 リポジトリのフォルダで、次を実行します。
@@ -2310,23 +2302,7 @@ afkctl update [--check] [--now] [--background]
 ### 補完を入れる
 
 `afkctl completion <シェル>` は、補完のスクリプトを標準出力に出します。
-シェルに合わせて、置くか、読み込ませます。
-
-zsh は、`fpath` の通ったフォルダに、`_afkctl` の名前で置きます。
-`compinit` より前に、`fpath` を通してください。
-
-```zsh
-mkdir -p ~/.zfunc
-afkctl completion zsh > ~/.zfunc/_afkctl
-# ~/.zshrc の、compinit より前に足す
-fpath=(~/.zfunc $fpath)
-```
-
-bash は、`~/.bashrc` で読み込みます。
-
-```bash
-eval "$(afkctl completion bash)"
-```
+置き方は、[docs/guide/cli.md](../guide/cli.md) の「補完を入れる」にあります。
 
 - 次のものを補完します
   - コマンド
