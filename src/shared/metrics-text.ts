@@ -341,7 +341,7 @@ type PrePrAgreementCell = Exclude<
  * PR 前と PR 後のレビューの突き合わせの、4つの行。並びと名前を、ここに1つだけ持つ。
  *
  * `cell` は、数字(`agreement`)の鍵である。`afkctl metrics` の表は、行と列の見出しで言い、画面は `label` を行の名前にする。
- * PR 後のレビューは、PR を作った後に、人がラベルを付けて頼んだレビューである。どの名前も、その行だけで意味が通る。
+ * PR 後のレビューは、PR を作った後に、ラベルを付けて頼んだレビューである。どの名前も、その行だけで意味が通る。
  */
 export const PRE_PR_AGREEMENT_ROWS = [
   {
