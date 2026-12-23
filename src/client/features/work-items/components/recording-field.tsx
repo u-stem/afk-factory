@@ -52,7 +52,7 @@ export function RecordingField({
           />
           <Label
             htmlFor={id}
-            className="whitespace-nowrap after:absolute after:inset-0"
+            className="font-normal whitespace-nowrap after:absolute after:inset-0"
           >
             {FIELD_LABELS.recording}
           </Label>
