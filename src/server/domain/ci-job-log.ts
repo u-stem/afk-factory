@@ -337,38 +337,50 @@ export function laterJobs(jobs: readonly CheckJob[]): readonly boolean[] {
   );
 }
 
+// 短い順のログの長さから、枠を受け取るログの数を決める。
+// 全部が入るか、`CI_JOB_LOG_MIN` 以上の枠を取れる数だけにする。全員で等しく分けると、どの枠も小さすぎて、残りがあるのに、どのログも渡らないため。
+function servedCount(lengths: readonly number[], room: number): number {
+  let needed = 0;
+  const over = lengths.findIndex((length) => {
+    needed += Math.min(length, CI_JOB_LOG_MIN);
+    return needed > room;
+  });
+  return over === -1 ? lengths.length : over;
+}
+
 /**
  * 全体の上限を、ジョブごとの枠に分ける。
  *
  * 後続でないジョブが先に取り、後続は残りだけを使う。同じ側のジョブどうしは等しく分け、使い切らないジョブの余りを、足りないジョブに回す。
+ * 等しく分けた枠が `CI_JOB_LOG_MIN` を下回るときは、枠を受け取るジョブを、ログの短いものから、入る数だけにする。
  *
- * @param jobs ジョブごとの、ログの長さ(コードポイント)と、後続か。
- * @returns `jobs` と同じ順の、ジョブと枠(コードポイント)。枠は、ログの長さも、1つのジョブの上限も超えない。
+ * @param jobs ジョブごとの、ログの長さ(コードポイント。1以上)と、後続か。
+ * @returns `jobs` と同じ順の、ジョブと枠(コードポイント)。枠は、ログの長さも、1つのジョブの上限も超えない。0なら、枠を受け取れなかった。0でなければ、ログの全部が入るか、`CI_JOB_LOG_MIN` 以上である。
  */
 export function allotLogLengths<
   T extends { readonly length: number; readonly later: boolean },
 >(jobs: readonly T[]): readonly { readonly job: T; readonly share: number }[] {
   let rest = CI_JOB_LOGS_TOTAL_MAX;
-  // 短いものから取ると、余りが、後に取る長いものに回る。
-  return jobs
-    .map((job, index) => ({ job, index }))
-    .toSorted(
-      (a, b) =>
-        Number(a.job.later) - Number(b.job.later) ||
-        a.job.length - b.job.length,
-    )
-    .map(({ job, index }, at, order) => {
-      const left = order
-        .slice(at)
-        .filter((other) => other.job.later === job.later).length;
+  const shares = new Map<number, number>();
+  for (const later of [false, true]) {
+    // 短いものから取ると、余りが、後に取る長いものに回る。
+    const order = jobs
+      .map(({ length, later: isLater }, index) => ({ length, isLater, index }))
+      .filter(({ isLater }) => isLater === later)
+      .toSorted((a, b) => a.length - b.length);
+    const served = servedCount(
+      order.map(({ length }) => length),
+      rest,
+    );
+    order.slice(0, served).forEach(({ length, index }, at) => {
       const share = Math.min(
-        job.length,
+        length,
         CI_JOB_LOG_MAX,
-        Math.floor(rest / left),
+        Math.floor(rest / (served - at)),
       );
       rest -= share;
-      return { job, share, index };
-    })
-    .toSorted((a, b) => a.index - b.index)
-    .map(({ job, share }) => ({ job, share }));
+      shares.set(index, share);
+    });
+  }
+  return jobs.map((job, index) => ({ job, share: shares.get(index) ?? 0 }));
 }

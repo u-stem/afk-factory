@@ -8,6 +8,7 @@ import {
   CI_JOB_LOG_COUNT_MAX,
   CI_JOB_LOG_LINE_MAX,
   CI_JOB_LOG_MAX,
+  CI_JOB_LOG_MIN,
   CI_JOB_LOGS_TOTAL_MAX,
 } from "@/server/domain/ci-job-log";
 import type { CommitCheck } from "@/server/domain/commit-checks";
@@ -153,6 +154,29 @@ describe("collectFailedJobLogs", () => {
       ["job-2", "failed"],
       ["job-3", "empty"],
       ["job-4", "read"],
+    ]);
+  });
+
+  test("hands the log of one later job when what is left is too small for two", async () => {
+    const { logs } = await collect(
+      reported([
+        ...[1, 2, 3].map((id) => failed(id)),
+        failed(4, 10, 11),
+        failed(5, 10, 11),
+      ]),
+      {
+        1: logOf(LONG),
+        2: logOf(LONG),
+        // 後続に、1,000字より多く、2,000字より少ない枠を残す。
+        3: logOf(LONG.slice(0, CI_JOB_LOG_MAX - CI_JOB_LOG_MIN * 1.5)),
+        4: logOf(LONG),
+        5: logOf(LONG),
+      },
+    );
+
+    expect(logs.slice(3)).toEqual([
+      expect.objectContaining({ kind: "read", name: "job-4", cut: true }),
+      { kind: "unread", name: "job-5", reason: "limit" },
     ]);
   });
 

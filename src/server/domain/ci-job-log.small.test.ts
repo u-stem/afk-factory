@@ -4,6 +4,7 @@ import {
   allotLogLengths,
   CI_JOB_LOG_LINE_MAX,
   CI_JOB_LOG_MAX,
+  CI_JOB_LOG_MIN,
   CI_JOB_LOGS_TOTAL_MAX,
   type CiJobStep,
   failedStepLog,
@@ -526,5 +527,31 @@ describe("allotLogLengths", () => {
       0,
       CI_JOB_LOGS_TOTAL_MAX,
     ]);
+  });
+
+  // 後続でないジョブが、後続に `room` 字を残す。
+  const laterShares = (room: number, lengths: readonly number[]) =>
+    sharesOf([
+      first(CI_JOB_LOG_MAX),
+      first(CI_JOB_LOG_MAX),
+      first(CI_JOB_LOG_MAX - room),
+      ...lengths.map(later),
+    ]).slice(3);
+
+  test.each([
+    ["both, when each gets just the minimum", 2 * CI_JOB_LOG_MIN, [1000, 1000]],
+    ["one, when two would get less", 2 * CI_JOB_LOG_MIN - 1, [1999, 0]],
+    ["one, when it gets just the minimum", CI_JOB_LOG_MIN, [1000, 0]],
+    ["none, when one would get less", CI_JOB_LOG_MIN - 1, [0, 0]],
+  ])("gives a share to %s", (_case, room, shares) => {
+    expect(laterShares(room, [9000, 9000])).toEqual(shares);
+  });
+
+  test("gives a share to the shorter logs first, and leaves out the longest", () => {
+    expect(laterShares(2500, [9000, 3000, 1200])).toEqual([0, 1300, 1200]);
+  });
+
+  test("gives a later job its whole log, even when it is shorter than the minimum", () => {
+    expect(laterShares(500, [9000, 400])).toEqual([0, 400]);
   });
 });

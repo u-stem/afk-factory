@@ -7,7 +7,6 @@ import {
 import {
   allotLogLengths,
   CI_JOB_LOG_COUNT_MAX,
-  CI_JOB_LOG_MIN,
   type FailedStepLog,
   failedStepLog,
   laterJobs,
@@ -98,9 +97,9 @@ export async function collectFailedJobLogs(
     return [];
   });
   for (const { job, share } of allotLogLengths(read)) {
-    const { one, log, length } = job;
-    // 全部は入らず、残りの枠も小さすぎるログは、渡さない(初めに入れた `limit` のまま)。
-    if (share < length && share < CI_JOB_LOG_MIN) continue;
+    const { one, log } = job;
+    // 枠を受け取れなかったログは、渡さない(初めに入れた `limit` のまま)。
+    if (share === 0) continue;
     const { text, cut } = pickLogLines(log.lines, share);
     logs.set(one.place, {
       kind: "read",
