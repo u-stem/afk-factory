@@ -69,10 +69,9 @@ export const FINDING_REPLY_LABELS = {
 export type FindingFixWait = NonNullable<WorkItemSummary["findingFixWait"]>;
 
 /**
- * PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階と、レビューの項目の番号。API の `reviewResultWait` である。
+ * PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号。API の `factoryWait` である。
  *
- * 段階は、`FindingFixWait` のほかに、次の2つを持つ。
- * - `reviewing`: レビューが進行中
- * - `review_queued`: レビューが着手待ちで、人が何もしなくても始まる
+ * 理由の値の意味は、サーバーの `PullRequestWaitReason`(`src/server/domain/pull-request-wait.ts`)にある。
+ * 番号は、修正依頼を待つとき(`change_request_queued`)だけ null である。
  */
-export type ReviewResultWait = NonNullable<WorkItemSummary["reviewResultWait"]>;
+export type FactoryWait = NonNullable<WorkItemSummary["factoryWait"]>;

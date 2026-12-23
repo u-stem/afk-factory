@@ -204,7 +204,7 @@ describe("groupWorkItems for the items that wait for a review or a fix", () => {
     };
     const pullRequest = {
       ...item("pr", "in_review"),
-      reviewResultWait: { stage: "reviewing", reviewNumber: 125 } as const,
+      factoryWait: { reason: "reviewing", reviewNumber: 125 } as const,
     };
     const running = item("running", "running");
 
@@ -261,13 +261,13 @@ describe("sectionOf", () => {
     expect(
       sectionOf({
         status: "in_review",
-        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+        factoryWait: { reason: "reviewing", reviewNumber: 125 },
       }),
     ).toBe("review_waiting");
   });
 
   test("puts a pull request that waits for nothing in the section to review", () => {
-    expect(sectionOf({ status: "in_review", reviewResultWait: null })).toBe(
+    expect(sectionOf({ status: "in_review", factoryWait: null })).toBe(
       "in_review",
     );
   });

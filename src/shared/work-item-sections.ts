@@ -1,8 +1,5 @@
 import type { Factory, WorkItemStatus } from "@/shared/api-types";
-import type {
-  FindingFixWait,
-  ReviewResultWait,
-} from "@/shared/finding-fix-text";
+import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
 import { type IdleStatusSource, updatePendingText } from "@/shared/idle-status";
 import { waitsForStart } from "@/shared/start-after-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
@@ -10,7 +7,7 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 /**
  * 要対応、自動、保留のタブの区切り。状態ごとに1つである。
  * 例外は、次の2つである。どちらも、項目の状態は変えない。
- * - `review_waiting`(レビュー・修正待ち): 確認待ちの項目のうち、レビューか指摘の修正を待つものを分けて並べる(`sectionOf`)
+ * - `review_waiting`(レビュー・修正待ち): 確認待ちの項目のうち、レビューか修正をファクトリーが進めるのを待つものを分けて並べる(`sectionOf`)
  * - `scheduled`(予約): 着手待ちの項目のうち、開始日時がまだ来ていないものを分けて並べる(`isScheduled`)
  */
 export type SectionId =
@@ -178,21 +175,21 @@ const SECTION_OF = {
  * 項目が並ぶ区切りを答える。着手待ちの項目が、開始日時を待って予約に並ぶかは見ない(`groupWorkItems`)。
  *
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではない。ファクトリーが進めているが、項目自身の実行は動いていないので、進行中と分けて、レビュー・修正待ちに置く。
- * PR の確認待ちの項目が、その PR のレビューの結果を待っている間も、同じである。
- * 待っているかは、サーバーが決める(`findingFixWait` と `reviewResultWait`)。「おかえり」の「あなたの番」も、同じ答えで決める。
+ * PR の確認待ちの項目が、レビューか修正依頼をファクトリーが進めるのを待っている間も、同じである。
+ * 待っているかは、サーバーが決める(`findingFixWait` と `factoryWait`)。「おかえり」の「あなたの番」も、同じ答えで決める。
  * ほかの項目は、自分の状態の区切りに置く。
  *
- * @param item 項目の状態と、指摘の修正かレビューの結果を待っているか。
+ * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているか。
  * @returns 区切り。終わった項目(完了と中止)は、区切りに入れないので undefined。
  */
 export function sectionOf(item: {
   readonly status: WorkItemStatus;
   readonly findingFixWait?: FindingFixWait | null | undefined;
-  readonly reviewResultWait?: ReviewResultWait | null | undefined;
+  readonly factoryWait?: FactoryWait | null | undefined;
 }): SectionId | undefined {
   const waiting =
     (item.status === "reported" && item.findingFixWait != null) ||
-    (item.status === "in_review" && item.reviewResultWait != null);
+    (item.status === "in_review" && item.factoryWait != null);
   return waiting ? "review_waiting" : SECTION_OF[item.status];
 }
 
@@ -233,7 +230,7 @@ export function groupWorkItems<
   T extends {
     readonly status: WorkItemStatus;
     readonly findingFixWait?: FindingFixWait | null | undefined;
-    readonly reviewResultWait?: ReviewResultWait | null | undefined;
+    readonly factoryWait?: FactoryWait | null | undefined;
     readonly startAfter?: string | null | undefined;
   },
 >(

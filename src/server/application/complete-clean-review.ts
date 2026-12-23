@@ -44,11 +44,12 @@ export type CleanReviewCompletion = {
   /**
    * `awaitsPost` のうち、投稿が片づいていないことだけを答える。再レビューと指摘の修正を待っているかは、見ない。
    *
-   * ラベルの付け直しが残るレビューも、投稿が片づくまでは待っている。その PR を、投稿の前に、確かめられるとしないために使う。
+   * ラベルの付け直しが残るレビューも、投稿が片づくまでは待っている。その PR を、投稿の前に、確かめられるとしないためと、人の出番から外すために使う。
+   * 記録の値が正しくないときの例外は、受けない。呼ぶ側(`PullRequestWaits`)が受ける。「待っていない」に変えると、続く材料で、読めない項目を別の待ちと言いうるため。
    *
    * @param workItemId レビューの項目の ID。
    * @param runs 項目の実行。新しい順。長い報告を含むので、呼ぶ側が読んだものを使い、読み直さない。
-   * @returns 投稿が片づくのを待っていれば true。読めなかったときは false。
+   * @returns 投稿が片づくのを待っていれば true。
    */
   readonly postPending: (workItemId: string, runs: readonly Run[]) => boolean;
 };
@@ -210,6 +211,6 @@ export function createCleanReviewCompletion(deps: {
         );
       }),
     postPending: (workItemId, runs) =>
-      safely(() => postPendingRunOf(workItemId, runs) !== undefined),
+      postPendingRunOf(workItemId, runs) !== undefined,
   };
 }

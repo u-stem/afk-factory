@@ -280,6 +280,15 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       issue_comment: true,
       review_finding: false,
     },
+    isAskedByPerson: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      review_comment: true,
+      review: true,
+      issue_comment: true,
+      review_finding: false,
+    },
   };
 
   const QUESTIONS: readonly EntryQuestion[] = [
@@ -293,6 +302,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
     "isCarriedOver",
     "isSkippedForCarryOver",
     "isHandedToReview",
+    "isAskedByPerson",
   ];
 
   const CASES = QUESTIONS.flatMap((question) =>

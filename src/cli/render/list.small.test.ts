@@ -158,7 +158,7 @@ describe("renderUnfinished", () => {
           number: 1,
           title: "PR",
           status: "in_review",
-          reviewResultWait: { stage: "reviewing", reviewNumber: 5 },
+          factoryWait: { reason: "reviewing", reviewNumber: 5 },
         }),
         summary({ number: 6, title: "動く項目", status: "running" }),
       ],

@@ -5,12 +5,10 @@ import { describe, expect, test } from "bun:test";
 
 import { tabOfItem } from "@/client/lib/list-tabs";
 import type { Attention } from "@/server/application/attention";
-import {
-  FINDING_FIX_WAITS,
-  type ReviewResultStage,
-} from "@/server/domain/finding-fix-status";
+import { FINDING_FIX_WAITS } from "@/server/domain/finding-fix-status";
 import { humanTurnOf, type HumanTurnSource } from "@/server/domain/human-turn";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
+import type { FactoryWait } from "@/server/domain/pull-request-wait";
 import {
   PAUSE_REASONS,
   type PauseReason,
@@ -20,11 +18,27 @@ import { WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 
 const RESUME_REQUESTED_AT = new Date("2026-12-20T00:00:00.000Z");
 
-const REVIEW_RESULT_STAGES = [
-  "reviewing",
-  "review_queued",
-  ...FINDING_FIX_WAITS,
-] as const satisfies readonly ReviewResultStage[];
+// ファクトリーが進めるのを待つ PR の、すべての理由。理由を足すと、ここに書くまで型の検査が失敗する。
+const FACTORY_WAITS: Readonly<Record<FactoryWait["reason"], FactoryWait>> = {
+  reviewing: { reason: "reviewing", reviewNumber: 125 },
+  review_queued: { reason: "review_queued", reviewNumber: 125 },
+  handoff_pending: { reason: "handoff_pending", reviewNumber: 125 },
+  fix_queued: { reason: "fix_queued", reviewNumber: 125 },
+  fix_usage_threshold: { reason: "fix_usage_threshold", reviewNumber: 125 },
+  fix_usage_limit: { reason: "fix_usage_limit", reviewNumber: 125 },
+  fix_running: { reason: "fix_running", reviewNumber: 125 },
+  rereview_pending: { reason: "rereview_pending", reviewNumber: 125 },
+  review_blocked: { reason: "review_blocked", reviewNumber: 125 },
+  review_paused: { reason: "review_paused", reviewNumber: 125 },
+  review_awaiting_input: { reason: "review_awaiting_input", reviewNumber: 125 },
+  rereview_undecided: { reason: "rereview_undecided", reviewNumber: 125 },
+  handoff_undecided: { reason: "handoff_undecided", reviewNumber: 125 },
+  review_post_pending: { reason: "review_post_pending", reviewNumber: 125 },
+  change_request_queued: {
+    reason: "change_request_queued",
+    reviewNumber: null,
+  },
+};
 
 // 決める材料の、すべての組み合わせ。
 function allSources(): readonly HumanTurnSource[] {
@@ -41,13 +55,7 @@ function allSources(): readonly HumanTurnSource[] {
   for (const status of WORK_ITEM_STATUSES) {
     for (const postMergeProblem of [null, ...POST_MERGE_PROBLEMS]) {
       for (const findingFixWait of [null, ...FINDING_FIX_WAITS]) {
-        for (const reviewResultWait of [
-          null,
-          ...REVIEW_RESULT_STAGES.map((stage) => ({
-            stage,
-            reviewNumber: 125,
-          })),
-        ]) {
+        for (const factoryWait of [null, ...Object.values(FACTORY_WAITS)]) {
           for (const inputState of [null, "unanswered", "queued"] as const) {
             for (const stopResume of STOP_RESUME_STATES) {
               for (const run of runs) {
@@ -55,7 +63,7 @@ function allSources(): readonly HumanTurnSource[] {
                   status,
                   postMergeProblem,
                   findingFixWait,
-                  reviewResultWait,
+                  factoryWait,
                   inputState,
                   stopResume,
                   run,
@@ -94,12 +102,25 @@ describe("a human turn and the attention tab", () => {
     expect(outside).toEqual([]);
   });
 
-  test("never makes a turn of a pull request that waits for its review", () => {
+  test("never makes a turn of a pull request that the factory moves", () => {
     const waiting = turns.filter(
-      (item) => item.status === "in_review" && item.reviewResultWait !== null,
+      (item) => item.status === "in_review" && item.factoryWait !== null,
     );
 
     expect(waiting).toEqual([]);
+  });
+
+  // PR の確認待ちは、どちらの向きにも食い違わない。違ってよい場面は、今はない。
+  // ほかの状態は、「要対応」にあっても人の番でないものがある(答えた後の入力待ちなど)ので、上の片方の向きだけを確かめる。
+  test("makes a turn of a pull request exactly when it is in the attention tab", () => {
+    const different = allSources().filter(
+      (item) =>
+        item.status === "in_review" &&
+        (tabOfItem({ ...item, childrenProgress: null }) === "attention") !==
+          (humanTurnOf(item) !== null),
+    );
+
+    expect(different).toEqual([]);
   });
 });
 
@@ -125,7 +146,7 @@ function item(overrides: Partial<HumanTurnSource>): { item: HumanTurnSource } {
       status: "todo",
       postMergeProblem: null,
       findingFixWait: null,
-      reviewResultWait: null,
+      factoryWait: null,
       inputState: null,
       stopResume: "none",
       run: null,
