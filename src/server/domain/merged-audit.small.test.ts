@@ -437,6 +437,14 @@ describe("mergedAuditText", () => {
       "テストを消した、飛ばした、期待値を実装に合わせて書き換えた",
     ],
     ["the review findings", "見送ったものが妥当だったか"],
+    [
+      "the findings that were fixed",
+      "直した指摘も、指摘が正しかったか、直しが別の所を壊していないかを確かめる。",
+    ],
+    [
+      "a wrong finding that was fixed",
+      "誤った指摘を直した例は、害がなくても指摘に挙げる。",
+    ],
     ["the safety files", "`.afk-factory/`、`.claude/`"],
     ["a change by nobody", "自分では何も直さないでください"],
     ["the severity marks", "`【重大】`、`【中】`、`【軽微】`"],
@@ -720,7 +728,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("tells in the third point that the content of the findings is in the background", () => {
     expect(text().description).toContain(
-      "3. レビューの指摘のうち、見送ったものが妥当だったか。PR 前のレビューと、PR を作った後のレビューの、両方を見る。直さなかった指摘と、直せなかった指摘が、見送ってよいものだったか、PR の本文に書かれていたかを確かめる。レビューが見逃したものがないか。レビューの指摘の中身は、背景の区切りの中にある。GitHub を読む道具は、ファクトリーが書いたレビューを返さないことがある\n",
+      "3. レビューの指摘のうち、見送ったものが妥当だったか。PR 前のレビューと、PR を作った後のレビューの、両方を見る。直さなかった指摘と、直せなかった指摘が、見送ってよいものだったか、PR の本文に書かれていたかを確かめる。直した指摘も、指摘が正しかったか、直しが別の所を壊していないかを確かめる。誤った指摘を直した例は、害がなくても指摘に挙げる。レビューの見逃しがないか。指摘は、背景の区切りの中にある。GitHub を読む道具は、ファクトリーのレビューを返さないことがある\n",
     );
   });
 
