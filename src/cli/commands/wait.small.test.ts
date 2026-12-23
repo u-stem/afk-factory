@@ -12,13 +12,15 @@ import {
   run,
   summary,
 } from "@/cli/fakes.test-support";
+import { waitStopOf } from "@/server/domain/pull-request-wait";
 import type {
-  ChangeRequestStop,
   Factory,
+  PullRequestWait,
   Run,
   StartBlocker,
   WorkItemDetail,
 } from "@/shared/api-types";
+import { pullRequestWaitText } from "@/shared/pull-request-wait-text";
 import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
 const ITEM = summary({
@@ -58,8 +60,10 @@ type State = {
   readonly review?: WorkItemDetail["review"];
   /** 並んでいる修正依頼。省けば、ない。 */
   readonly changeRequest?: WorkItemDetail["changeRequest"];
-  /** 自動進行が入っているか。省けば、切れている。 */
-  readonly autoRun?: boolean;
+  /** 確認待ちの PR が待っているもの。省けば、待つものがない。 */
+  readonly pullRequestWait?: PullRequestWait;
+  /** 待ちの理由の欄を返さない、古いサーバーか。 */
+  readonly withoutWait?: boolean;
   /** 確かめられる PR の欄を返さない、もっと古いサーバーか。 */
   readonly withoutCheckable?: boolean;
 };
@@ -98,8 +102,8 @@ async function wait(
     [`GET /api/work-items/${ITEM.id}`]: () =>
       current().deleted === true
         ? json({ error: "Not Found" }, 404)
-        : json(
-            detail({
+        : json({
+            ...detail({
               id: ITEM.id,
               number: 16,
               status: current().status ?? "running",
@@ -108,8 +112,12 @@ async function wait(
               startBlocker: current().startBlocker ?? null,
               review: current().review ?? null,
               changeRequest: current().changeRequest ?? null,
+              pullRequestWait: current().pullRequestWait ?? null,
             }),
-          ),
+            ...(current().withoutWait === true
+              ? { pullRequestWait: undefined }
+              : {}),
+          }),
     [`GET /api/work-items/${ITEM.id}/runs`]: () =>
       current().deleted === true
         ? json({ error: "Not Found" }, 404)
@@ -124,10 +132,6 @@ async function wait(
       const body = factory({
         attention: current().attention ?? [],
         checkablePullRequests: current().checkable ?? [],
-        settings: {
-          ...factory().settings,
-          autoRun: current().autoRun ?? false,
-        },
         ...(commit === undefined ? {} : { version: { commit, tag: null } }),
       });
       if (current().withoutCheckable === true) {
@@ -738,32 +742,10 @@ describe("afkctl wait --for checkable", () => {
     key: "review_reported:run-9",
     kind: "review_reported",
   } as const satisfies Factory["attention"][number];
-  const HANDED_OFF: State = {
-    ...IN_REVIEW,
-    review: { ...REVIEW, status: "reported" },
-    attention: [REPORTED],
-    changeRequest: {
-      entries: [
-        {
-          id: "e-1",
-          kind: "review_finding",
-          github: null,
-          finding: null,
-          body: "名前を直す",
-          reply: null,
-        },
-      ],
-      requestedAt: "2026-12-07T03:00:00.000Z",
-      willStart: false,
-      wait: { cause: "finding_label_gone", actor: "person" },
-    },
-  };
-
   // 中身が1件の、並んでいる修正依頼。
   const requestOf = (
-    kind: "screen" | "issue_comment" | "review_finding",
-    cause: ChangeRequestStop["cause"] | null,
-    willStart = cause === null,
+    kind: "auto_conflict" | "review_finding",
+    wait: NonNullable<WorkItemDetail["changeRequest"]>["wait"],
   ): WorkItemDetail["changeRequest"] => ({
     entries: [
       {
@@ -776,9 +758,30 @@ describe("afkctl wait --for checkable", () => {
       },
     ],
     requestedAt: "2026-12-07T03:00:00.000Z",
-    willStart,
-    wait: cause === null ? null : { cause, actor: "factory" },
+    willStart: false,
+    wait,
   });
+  const LABEL_GONE = { cause: "finding_label_gone", actor: "person" } as const;
+  const HELD_REQUEST: State = {
+    review: { ...REVIEW, status: "reported" },
+    attention: [REPORTED],
+    changeRequest: requestOf("review_finding", LABEL_GONE),
+  };
+  const HANDED_OFF: State = {
+    ...IN_REVIEW,
+    ...HELD_REQUEST,
+    pullRequestWait: { reason: "change_request_blocked", ...LABEL_GONE },
+  };
+  const ANSWER_NEEDED = {
+    reason: "review_awaiting_input",
+    cause: "answer_needed",
+    actor: "person",
+  } as const satisfies PullRequestWait;
+  const CONFLICT = {
+    ...INPUT_NEEDED,
+    key: "pull_request_conflicting:run-1",
+    kind: "pull_request_conflicting",
+  } as const satisfies Factory["attention"][number];
 
   test("returns at once when the pull request can be checked already", async () => {
     const result = await wait([{ ...IN_REVIEW, checkable: [CHECKABLE] }], FOR);
@@ -817,13 +820,8 @@ describe("afkctl wait --for checkable", () => {
   });
 
   test("tells the pull request and the turns of the person that remain", async () => {
-    const conflict = {
-      ...INPUT_NEEDED,
-      key: "pull_request_conflicting:run-1",
-      kind: "pull_request_conflicting",
-    } as const;
     const result = await wait(
-      [{ ...IN_REVIEW, checkable: [CHECKABLE], attention: [conflict] }],
+      [{ ...IN_REVIEW, checkable: [CHECKABLE], attention: [CONFLICT] }],
       [...FOR, "--json"],
     );
 
@@ -832,7 +830,7 @@ describe("afkctl wait --for checkable", () => {
       event: "pull_request_checkable",
       item: { number: 16 },
       pullRequest: { number: 7, repository: "acme/web", url: PR.prUrl },
-      others: [{ event: "attention_added", attention: conflict }],
+      others: [{ event: "attention_added", attention: CONFLICT }],
     });
   });
 
@@ -872,32 +870,8 @@ describe("afkctl wait --for checkable", () => {
       { status: "awaiting_children" },
     ],
     [
-      "レビューのラベルが今も付いているか確かめられないためまだ始めません",
+      "修正依頼: レビューのラベルが今も付いているか確かめられないためまだ始めません",
       HANDED_OFF,
-    ],
-    [
-      "自動進行が切れているため",
-      {
-        ...IN_REVIEW,
-        changeRequest: requestOf("issue_comment", "auto_run_off"),
-      },
-    ],
-    // リポジトリの印が重なると、サーバーは印だけを答える。
-    [
-      "リポジトリを使えないためまだ始めません",
-      {
-        ...IN_REVIEW,
-        changeRequest: requestOf("issue_comment", "repository_unavailable"),
-      },
-    ],
-    // 指摘だけの依頼では、設定の切れかラベルの外れが、リポジトリの印に隠れていることがある。
-    [
-      "リポジトリを使えないためまだ始めません",
-      {
-        ...IN_REVIEW,
-        autoRun: true,
-        changeRequest: requestOf("review_finding", "repository_unavailable"),
-      },
     ],
     [
       "この種別の項目は PR を作りません · 人の出番: ",
@@ -927,13 +901,6 @@ describe("afkctl wait --for checkable", () => {
     [
       START_BLOCKER_LABELS.no_push,
       { status: "awaiting_input", startBlocker: "no_push" },
-    ],
-    [
-      "リポジトリを使えないため、並んでいる修正依頼を始められません",
-      {
-        ...IN_REVIEW,
-        changeRequest: requestOf("screen", "repository_unavailable"),
-      },
     ],
     // 指摘の修正などを待つ間、サーバーは、レビューの項目を人の出番から外す。
     [
@@ -988,6 +955,52 @@ describe("afkctl wait --for checkable", () => {
     },
   );
 
+  type Cause = NonNullable<PullRequestWait["cause"]>;
+
+  // レビューか修正依頼を止めているものごとの、確認待ちの PR の終了コード。着手できない理由は、確認待ちでない項目と同じにする。
+  const CAUSE_EXITS = {
+    ...BLOCKER_EXITS,
+    repository_unavailable: 6,
+    finding_off: 6,
+    finding_review_off: 6,
+    finding_label_gone: 6,
+    finding_label_unverified: 3,
+    auto_run_off: 6,
+    review_undecided: 3,
+    usage_limited: 3,
+    usage_threshold: 3,
+    paused_by_person: 6,
+    resume_needed: 6,
+    answer_needed: 6,
+  } as const satisfies Record<Cause, 3 | 6>;
+
+  const isCause = (key: string): key is Cause => key in CAUSE_EXITS;
+
+  // 動く側は、サーバーの表から読む。着手できない理由の表(`NEEDS_PERSON`)が、サーバーの表と食い違えば、ここか上のテストが落ちる。
+  test.each(
+    (["review_blocked", "change_request_blocked"] as const).flatMap((reason) =>
+      Object.keys(CAUSE_EXITS)
+        .filter(isCause)
+        .map((cause) => [reason, cause] as const),
+    ),
+  )(
+    "decides by the side that the server names for a pull request in review: %s, %s",
+    async (reason, cause) => {
+      const stop = waitStopOf([cause]);
+      if (stop === null) throw new Error("no side for the cause");
+      const pullRequestWait = { reason, ...stop };
+      const result = await wait(
+        [{ ...IN_REVIEW, pullRequestWait }],
+        [...FOR, "--timeout", "15s"],
+      );
+
+      const code = CAUSE_EXITS[cause];
+      const text = `${STALLED} · ${pullRequestWaitText(pullRequestWait)}`;
+      expect(result.code).toBe(code);
+      expect(result.stderr.includes(text)).toBe(code === 6);
+    },
+  );
+
   test("does not return for a blocked item without --for", async () => {
     const result = await wait(
       [{ status: "todo", runs: [], startBlocker: "no_product" }],
@@ -1012,7 +1025,6 @@ describe("afkctl wait --for checkable", () => {
     [
       "人の出番: #17 PR #7 のレビュー · 作業が止まり入力を待っています",
       {
-        ...IN_REVIEW,
         review: REVIEW,
         attention: [{ ...INPUT_NEEDED, ...ofReview }],
       },
@@ -1020,7 +1032,6 @@ describe("afkctl wait --for checkable", () => {
     [
       "人の出番: #17 PR #7 のレビュー · 設計の確認を待っています",
       {
-        ...IN_REVIEW,
         review: { ...REVIEW, status: "paused" },
         attention: [
           {
@@ -1032,6 +1043,8 @@ describe("afkctl wait --for checkable", () => {
         ],
       },
     ],
+    // 確認待ちでない項目では、止まっている修正依頼があるときだけ、レビューの結果の確認でも返る。
+    ["人の出番: #17 PR #7 のレビュー · ", HELD_REQUEST],
     [
       "人の出番: ",
       {
@@ -1046,16 +1059,6 @@ describe("afkctl wait --for checkable", () => {
         ],
       },
     ],
-    ...(
-      [
-        "reply_held",
-        "change_request_answered",
-        "pull_request_conflicting",
-      ] as const
-    ).map((kind): [string, State] => [
-      "人の出番: ",
-      { ...IN_REVIEW, attention: [{ ...INPUT_NEEDED, key: kind, kind }] },
-    ]),
   ])("exits with 6 at once for %s%j", async (reason, state) => {
     const result = await wait([state], [...FOR, "--timeout", "15s"]);
 
@@ -1073,7 +1076,8 @@ describe("afkctl wait --for checkable", () => {
         {
           ...IN_REVIEW,
           review: REVIEW,
-          attention: [INPUT_NEEDED, { ...INPUT_NEEDED, ...ofReview }],
+          pullRequestWait: ANSWER_NEEDED,
+          attention: [CONFLICT, { ...INPUT_NEEDED, ...ofReview }],
         },
       ],
       [...FOR, "--json"],
@@ -1085,75 +1089,113 @@ describe("afkctl wait --for checkable", () => {
         event: "stalled",
         from: "in_review",
         to: "in_review",
-        attention: INPUT_NEEDED,
+        attention: CONFLICT,
         pullRequest: { number: 7, repository: "acme/web", url: PR.prUrl },
         others: [{ event: "attention_added", item: { number: 17 } }],
       },
     ]);
   });
 
+  test("tells the reason and the turns of the person in one line for a pull request in review", async () => {
+    const result = await wait(
+      [
+        {
+          ...IN_REVIEW,
+          review: REVIEW,
+          pullRequestWait: ANSWER_NEEDED,
+          attention: [CONFLICT],
+        },
+      ],
+      FOR,
+    );
+
+    expect(result.stderr).toContain(
+      `#16 確認待ち · ${STALLED} · PR のレビュー: 質問への答えを待っています · 人の出番: PR が既定のブランチと衝突しています`,
+    );
+  });
+
+  test.each(["reply_held", "change_request_answered"] as const)(
+    "waits past the turn of %s until the pull request in review can be checked",
+    async (kind) => {
+      const attention = [{ ...INPUT_NEEDED, key: kind, kind }];
+      const result = await wait(
+        [
+          { ...IN_REVIEW, attention },
+          { ...IN_REVIEW, attention, checkable: [CHECKABLE] },
+        ],
+        [...FOR, "--json"],
+      );
+
+      expect([result.code, JSON.parse(result.stdout)]).toMatchObject([
+        0,
+        {
+          event: "pull_request_checkable",
+          others: [{ event: "attention_added", attention: attention[0] }],
+        },
+      ]);
+    },
+  );
+
+  // 続けて読む2つの応答の間で、待ちが始まることがある。
+  test("keeps waiting while the pull request waits, even when it is listed", async () => {
+    const result = await wait(
+      [
+        {
+          ...IN_REVIEW,
+          checkable: [CHECKABLE],
+          pullRequestWait: {
+            reason: "review_queued",
+            cause: null,
+            actor: "factory",
+          },
+        },
+      ],
+      [...FOR, "--timeout", "15s"],
+    );
+
+    expect(result.code).toBe(3);
+  });
+
+  describe("with a server that does not tell what the pull request waits for", () => {
+    test("returns when the pull request can be checked", async () => {
+      const older = { ...IN_REVIEW, withoutWait: true };
+      const result = await wait(
+        [older, { ...older, checkable: [CHECKABLE] }],
+        FOR,
+      );
+
+      expect([result.code, result.stdout]).toEqual([0, LINE]);
+    });
+
+    test.each<[string, State]>([
+      ["a turn of the person", { attention: [CONFLICT] }],
+      ["the pull requests to check are not told", { withoutCheckable: true }],
+    ])("keeps waiting with %s", async (_, state) => {
+      const result = await wait(
+        [{ ...IN_REVIEW, withoutWait: true, ...state }],
+        [...FOR, "--timeout", "15s"],
+      );
+
+      expect(result.code).toBe(3);
+    });
+  });
+
   test.each<[string, State]>([
     ["an item that has not started", { status: "todo", runs: [] }],
     [
-      "a request that waits for the review to be settled",
-      {
-        ...IN_REVIEW,
-        changeRequest: {
-          entries: [
-            {
-              id: "e-1",
-              kind: "auto_conflict",
-              github: null,
-              finding: null,
-              body: "",
-              reply: null,
-            },
-          ],
-          requestedAt: "2026-12-07T03:00:00.000Z",
-          willStart: false,
-          wait: { cause: "review_undecided", actor: "factory" },
-        },
-      },
+      "the end of the CI of a pull request in review",
+      { ...IN_REVIEW, attention: [CONFLICT] },
     ],
+    // 頼む操作で始められる衝突の解消は、確認待ちでない項目では、止まっている依頼に数えない。
     [
-      "a request of the person that will start",
-      { ...IN_REVIEW, changeRequest: requestOf("screen", null) },
-    ],
-    [
-      "a request that waits for the usage to go down",
+      "a review reported while a resolution of the factory does not start",
       {
-        ...IN_REVIEW,
-        autoRun: true,
-        changeRequest: requestOf("issue_comment", "usage_threshold"),
-      },
-    ],
-    [
-      "a request of the person that waits for the usage limit",
-      {
-        ...IN_REVIEW,
-        changeRequest: requestOf("screen", "usage_limited", true),
-      },
-    ],
-    [
-      "a request that waits for the check of the label",
-      {
-        ...IN_REVIEW,
-        changeRequest: requestOf("issue_comment", "finding_label_unverified"),
-      },
-    ],
-    [
-      "a request of comments that waits for another run",
-      {
-        ...IN_REVIEW,
-        changeRequest: requestOf("issue_comment", "repository_busy", true),
-      },
-    ],
-    [
-      "a request of comments whose repository cannot be used while the auto run is on",
-      {
-        ...IN_REVIEW,
-        autoRun: true,
-        changeRequest: requestOf("issue_comment", "repository_unavailable"),
+        review: { ...REVIEW, status: "reported" },
+        attention: [REPORTED],
+        changeRequest: requestOf("auto_conflict", {
+          cause: "repository_unavailable",
+          actor: "person",
+        }),
       },
     ],
     [
