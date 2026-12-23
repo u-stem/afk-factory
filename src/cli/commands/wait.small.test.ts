@@ -1332,7 +1332,8 @@ describe("afkctl wait --for pull-request", () => {
         { runs: [RUNNING] },
         { status: "in_review", runs: [run(PR)] },
       ],
-      FOR,
+      // 5秒を4回待つので、`LIMITED` では足りない。
+      [...FOR, "--timeout", "30s"],
     );
 
     expect([result.code, result.stdout]).toEqual([0, LINE]);
@@ -1429,7 +1430,7 @@ describe("afkctl wait --for pull-request", () => {
           runs: [run({ ...PR, ...NEXT }), CLOSED],
         },
       ],
-      FOR,
+      LIMITED,
     );
 
     expect([result.code, result.stdout]).toEqual([0, LINE]);
@@ -1468,7 +1469,7 @@ describe("afkctl wait --for pull-request", () => {
           { status: "in_review", kind, runs: [RUNNING] },
           { status: "in_review", kind, runs: [run(PR)] },
         ],
-        FOR,
+        LIMITED,
       );
 
       expect([result.code, result.stdout]).toEqual([0, LINE]);

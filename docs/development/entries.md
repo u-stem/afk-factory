@@ -44,6 +44,8 @@
   - PR を確かめられるかは、CLI で判断しない
     - `GET /api/factory` の `checkablePullRequests` を使う
   - PR ができたかは、CLI が、実行の記録の `prNumber` と `prClosed` から決める
+    - 項目が着手待ち、保留、中止のときは、PR がないとする
+      - 項目と実行を並べて読むので、やり直しの直後に、閉じる前の実行を読むことがあるため
     - やり直しの前に閉じた PR は、できた PR とみなさない
   - 確認待ちの PR が、人が動くまで進まないかも、CLI で判断しない
     - 項目の詳細の `pullRequestWait` の、次に動く側（`actor`）を読む
