@@ -225,29 +225,32 @@ export function createFakeReviewGithub(options: FakeReviewGithubOptions) {
     }),
     readContents: async (requested) => ({
       ok: true,
-      value: requested.flatMap((wanted): GithubCommentContent[] => {
-        const reply = humanReplies.find(
-          (candidate) => candidate.id === wanted.id,
-        );
-        if (reply === undefined) return [];
-        return [
-          {
-            kind: "review_comment",
-            id: reply.id,
-            updatedAt: reply.createdAt,
-            editor: null,
-            isMinimized: false,
-            body: reply.body,
-            path: null,
-            line: null,
-            originalLine: null,
-            startLine: null,
-            diffHunk: null,
-            commitOid: null,
-            outdated: false,
-          },
-        ];
-      }),
+      value: {
+        refused: new Set<string>(),
+        contents: requested.flatMap((wanted): GithubCommentContent[] => {
+          const reply = humanReplies.find(
+            (candidate) => candidate.id === wanted.id,
+          );
+          if (reply === undefined) return [];
+          return [
+            {
+              kind: "review_comment",
+              id: reply.id,
+              updatedAt: reply.createdAt,
+              editor: null,
+              isMinimized: false,
+              body: reply.body,
+              path: null,
+              line: null,
+              originalLine: null,
+              startLine: null,
+              diffHunk: null,
+              commitOid: null,
+              outdated: false,
+            },
+          ];
+        }),
+      },
     }),
   };
 

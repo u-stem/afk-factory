@@ -17,6 +17,7 @@ import { isFullName } from "@/server/domain/repository-name";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   judgeGraphql,
+  refusalsOf,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -294,7 +295,6 @@ export function createGhComments(options: {
   async function query<T>(
     args: readonly string[],
     parse: (body: unknown) => T | undefined,
-    answerTypes?: ReadonlySet<string>,
   ): Promise<GithubAnswer<T>> {
     const env = ghQueryEnv(process.env);
     const result = await runCommandResult(
@@ -313,7 +313,7 @@ export function createGhComments(options: {
         `Stopped gh: the output of a GraphQL query was larger than ${options.maxStdoutBytes} bytes`,
       );
     }
-    const answer = judgeGraphql(result, usesEnvToken(env), answerTypes);
+    const answer = judgeGraphql(result, usesEnvToken(env));
     if (!answer.ok) return answer;
     const value = parse(answer.body);
     return value === undefined
@@ -326,11 +326,11 @@ export function createGhComments(options: {
     return parsed.success ? parsed.data : undefined;
   }
 
-  function parseContents(
-    body: unknown,
-  ): readonly (ContentNode | null)[] | undefined {
+  function parseContents(body: unknown) {
     const parsed = contentSchema.safeParse(body);
-    return parsed.success ? parsed.data.data.nodes : undefined;
+    return parsed.success
+      ? { nodes: parsed.data.data.nodes, isRefused: refusalsOf(body) }
+      : undefined;
   }
 
   return {
@@ -513,13 +513,16 @@ export function createGhComments(options: {
     async readContents(requested: readonly CommentToRead[]) {
       const wanted = new Map(requested.map((comment) => [comment.id, comment]));
       const ids = [...wanted.keys()];
-      const found: GithubCommentContent[] = [];
+      const contents: GithubCommentContent[] = [];
+      const refused = new Set<string>();
       for (let start = 0; start < ids.length; start += CONTENT_CHUNK) {
         const chunk = ids.slice(start, start + CONTENT_CHUNK);
         // ID は、変数に渡す前に、GitHub のノードの ID の形だけを通す。
         if (!chunk.every((id) => NODE_ID.test(id))) {
           return { ok: false, failure: "gh_unexpected" };
         }
+        // 消えたコメントは `NOT_FOUND`、組織に断られたコメントは `FORBIDDEN` の誤りと null で返る。どちらも答えとして読む。
+        // 読めない1件のために、ほかのコメントの本文まで失わないため。
         const answer = await query(
           [
             "-f",
@@ -527,18 +530,22 @@ export function createGhComments(options: {
             ...chunk.flatMap((id) => ["-f", `ids[]=${id}`]),
           ],
           parseContents,
-          // 消えたコメントは、`NOT_FOUND` の誤りと null で返る。読めなかったものとして飛ばす。
-          new Set(["NOT_FOUND"]),
         );
         if (!answer.ok) return answer;
-        for (const node of present(answer.value)) {
+        const { nodes, isRefused } = answer.value;
+        for (const [index, id] of chunk.entries()) {
+          if (isRefused(index)) refused.add(id);
+        }
+        for (const node of present(nodes)) {
           const content = toContent(node);
           const request = wanted.get(content.id);
+          // 一部の欄だけを断られたコメントも、返さない。null の編集した人を、編集がないことと読み違えないため。
+          if (refused.has(content.id)) continue;
           // 頼んだコメントで、頼んだ種別と同じものだけを返す。
-          if (request?.kind === content.kind) found.push(content);
+          if (request?.kind === content.kind) contents.push(content);
         }
       }
-      return { ok: true, value: found };
+      return { ok: true, value: { contents, refused } };
     },
   };
 }
