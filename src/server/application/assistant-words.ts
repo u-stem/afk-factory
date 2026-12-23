@@ -147,6 +147,30 @@ const POST_MERGE_WORDS: Readonly<Record<PostMergeProblem, string>> = {
   ci_pending: "マージの後の CI が終わっていません",
 };
 
+/** 中身によって文が変わる、人の出番の種類。 */
+type VaryingAttention =
+  | "start_blocked"
+  | "decision_needed"
+  | "repeated_failure"
+  | "post_merge_problem";
+
+// 種類だけで文が決まる、人の出番の文。
+const ATTENTION_WORDS: Readonly<
+  Record<Exclude<Attention["kind"], VaryingAttention>, string>
+> = {
+  review_backlog: IDLE_WORDS.review_backlog,
+  input_needed: "作業が止まり入力を待っています",
+  change_request_failed: "修正依頼に対応できませんでした",
+  change_request_answered: "修正依頼に答えました",
+  change_request_declined: "修正依頼を見送りました",
+  comment_intake_paused: "コメントの受け取りと衝突の自動の解消を止めました",
+  investigation_reported: "調査の結果が出ました",
+  review_reported: "レビューの結果が出ました",
+  reply_held: "GitHub への返信を止めました",
+  pull_request_conflicting: "PR が既定のブランチと衝突しています",
+  issue_changed: "元の Issue が変わりました",
+};
+
 /**
  * 人の出番の1件を、何が起きたかの文にする。画面の通知の題と同じ文である。
  *
@@ -158,38 +182,18 @@ export function attentionWords(entry: Attention): string {
   switch (entry.kind) {
     case "start_blocked":
       return IDLE_WORDS[entry.reason];
-    case "review_backlog":
-      return IDLE_WORDS.review_backlog;
     case "decision_needed":
       return entry.reason === "factory_stopped"
         ? STOP_GAVE_UP_WORDS
         : PAUSE_WORDS[entry.reason];
-    case "input_needed":
-      return "作業が止まり入力を待っています";
     case "repeated_failure":
       return entry.stopped
         ? "直近2回の実行が同じ理由で止まりました"
         : "直近2回の実行が同じ理由で失敗しました";
-    case "change_request_failed":
-      return "修正依頼に対応できませんでした";
-    case "change_request_answered":
-      return "修正依頼に答えました";
-    case "change_request_declined":
-      return "修正依頼を見送りました";
-    case "comment_intake_paused":
-      return "コメントの受け取りと衝突の自動の解消を止めました";
-    case "investigation_reported":
-      return "調査の結果が出ました";
-    case "review_reported":
-      return "レビューの結果が出ました";
-    case "reply_held":
-      return "GitHub への返信を止めました";
-    case "pull_request_conflicting":
-      return "PR が既定のブランチと衝突しています";
-    case "issue_changed":
-      return "元の Issue が変わりました";
     case "post_merge_problem":
       return POST_MERGE_WORDS[entry.problem];
+    default:
+      return ATTENTION_WORDS[entry.kind];
   }
 }
 
