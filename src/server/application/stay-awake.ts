@@ -29,7 +29,7 @@ import { waitsForStartAfter } from "@/server/domain/start-after";
  *   `startable` は、解けたらこの Mac の前で誰かが何かをしなくても着手か再開に進む作業項目の数。
  * @returns スリープを防ぐ設定が切れていれば、いつも null。
  *   入っていて、実行が進んでいれば `working`。
- *   進んでいなくても、自動で着手する設定で、人の手を借りずに解ける理由で待っていて、進む項目があれば `waiting`。
+ *   進んでいなくても、自動で着手する設定で、この Mac の前で誰かが何かをしなくても解ける理由で待っていて、進む項目があれば `waiting`。
  *   それ以外は、この Mac の前で誰かが何かをするか、することがないので、防がず null。
  */
 export function awakeMode(input: {
@@ -44,7 +44,7 @@ export function awakeMode(input: {
   if (!input.autoRun || input.idleReason === null || input.startable === 0) {
     return null;
   }
-  // 人の手を借りずに解ける理由だけを待つ。人の出番の理由は、待っても解けないので防がない。
+  // この Mac の前で誰かが何かをしなくても解ける理由だけを待つ。人の出番の理由は、待っても解けないので防がない。
   return classifyIdleReason(input.idleReason).resolution === "itself"
     ? "waiting"
     : null;
