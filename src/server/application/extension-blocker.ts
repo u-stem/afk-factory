@@ -14,7 +14,7 @@ type ExtensionUnavailableCause = "sync" | "empty" | RepositoryDenial;
 /**
  * 拡張リポジトリの単位で、それを結んだプロダクトの作業項目のすべてを着手できなくしているもの。
  *
- * 作業項目の側の着手できない理由(`start-blocker.ts` の `extension_unavailable` と `extension_invalid`)と、同じ原因を指す。
+ * 作業項目の側の着手できない理由(`start-blocker.ts` の `extension_denied`、`extension_unavailable`、`extension_invalid`)と、同じ原因を指す。
  * 設定の画面の拡張リポジトリの行は、それを作業項目より先に出す。
  */
 export type ExtensionBlocker =

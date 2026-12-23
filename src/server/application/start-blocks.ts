@@ -26,6 +26,7 @@ export type AccessBlock = {
  * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが毎回付け外しする。
  * 拡張リポジトリの印は、拡張リポジトリの名前(`repository`)を持つ。作業するリポジトリではない。
  * 拡張リポジトリを結び直したときと、確かめ直して通ったときに、その拡張リポジトリの印をまとめて外すため。
+ * 使ってはいけない印(`extension_denied`)は、どの理由で使えないかを持たない。設定の画面の行が言うため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
  * 待ちの印(`investigation_backlog`、`ci_running`、`repository_busy`、`pull_request_busy`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
@@ -38,6 +39,7 @@ type StartBlock =
       readonly repository: string;
       readonly issues: RepoConfigIssues;
     }
+  | { readonly reason: "extension_denied"; readonly repository: string }
   | { readonly reason: "extension_unavailable"; readonly repository: string }
   | {
       readonly reason: "extension_invalid";
@@ -113,7 +115,7 @@ export type StartBlocks = {
    * 初期設定の項目の、設定のファイルがもうある印(`config_present`)は外さない。設定の PR がマージされて、その印が正しくなるため。
    */
   clearConfig(repository: string): void;
-  /** 拡張リポジトリの印(取り込めないものと壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
+  /** 拡張リポジトリの印(使ってはいけないもの、取り込めないもの、壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
   clearExtension(repository: string): void;
   /** 印のある作業項目と、出す理由(`reasonOf`)を、最初に印を付けた順に返す。 */
   list(): readonly {
@@ -138,6 +140,7 @@ export function startBlockKind(
     case "config_present":
     case "setup_in_progress":
       return "config";
+    case "extension_denied":
     case "extension_unavailable":
     case "extension_invalid":
       return "extension";

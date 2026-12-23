@@ -7,7 +7,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `config_present` と `setup_in_progress` は初期設定の項目だけが持つ。
  * `config_present` は、設定のファイルが、もうあること。
  * `setup_in_progress` は、同じリポジトリの別の初期設定の項目が、もう進んでいること。
- * `extension_unavailable` は、プロダクトの拡張リポジトリを取り込めないこと。
+ * `extension_denied` は、プロダクトの拡張リポジトリを使ってはいけないこと(見つからない、持ち主が違う、push の権限がない、アーカイブされた)。人が直すまで解けない。
+ * `extension_unavailable` は、使ってよい拡張リポジトリを取り込めないこと。通信の失敗などの一時的な理由が多い。コミットが1つもないことも含む。
  * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
  * `investigation_backlog` は調査の項目だけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
  * `predecessor_unmerged` は設計で分けた子だけが持つ。頼る前の子の PR が、まだすべてはマージされていなくて、着手しないこと。
@@ -20,6 +21,7 @@ export type StartBlockReason =
   | "invalid_config"
   | "config_present"
   | "setup_in_progress"
+  | "extension_denied"
   | "extension_unavailable"
   | "extension_invalid"
   | "investigation_backlog"
@@ -70,6 +72,7 @@ export function startBlocker(input: {
       input.block === "invalid_config" ||
       input.block === "config_present" ||
       input.block === "setup_in_progress" ||
+      input.block === "extension_denied" ||
       input.block === "extension_unavailable" ||
       input.block === "extension_invalid" ||
       input.block === "investigation_backlog" ||

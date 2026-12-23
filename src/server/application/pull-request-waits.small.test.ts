@@ -504,6 +504,23 @@ describe("waitOf", () => {
       "factory",
     ],
     [
+      "the extension repository must not be used",
+      { reviewMark: { reason: "extension_denied", repository: "acme/ext" } },
+      "review_blocked",
+      "extension_denied",
+      "person",
+    ],
+    [
+      "the extension repository must not be used, also while the CI runs",
+      {
+        reviewMark: { reason: "extension_denied", repository: "acme/ext" },
+        reviewWait: "ci_running",
+      },
+      "review_blocked",
+      "extension_denied",
+      "person",
+    ],
+    [
       "the item has no product",
       { reviewItem: { effectiveProductId: null } },
       "review_blocked",
@@ -715,6 +732,13 @@ describe("factoryWaitOf", () => {
     [
       "the review waits for its start time",
       { review: "todo", reviewItem: { startAfter: LATER } },
+    ],
+    [
+      "the extension repository must not be used",
+      {
+        review: "todo",
+        reviewMark: { reason: "extension_denied", repository: "acme/ext" },
+      },
     ],
   ])("leaves the pull request to the person when %s", (_case, options) => {
     expect(factoryWaitOf(options)).toBeNull();

@@ -17,6 +17,10 @@ const INVALID = {
   issues: { items: [{ kind: "json" }], omitted: 0 },
 } as const;
 
+const DENIED = {
+  reason: "extension_denied",
+  repository: "acme/kit",
+} as const;
 const UNAVAILABLE = {
   reason: "extension_unavailable",
   repository: "acme/kit",
@@ -130,6 +134,7 @@ describe("createStartBlocks", () => {
   });
 
   test.each([
+    ["denied", DENIED],
     ["unavailable", UNAVAILABLE],
     ["invalid", BROKEN],
   ] as const)(
@@ -143,6 +148,16 @@ describe("createStartBlocks", () => {
       expect(blocks.list()).toEqual([]);
     },
   );
+
+  test("keeps a denied extension mark when clearing the other marks of the same name", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", DENIED);
+
+    blocks.clearAccess("acme/kit");
+    blocks.clearConfig("acme/kit");
+
+    expect(blocks.get("item-1")).toEqual(DENIED);
+  });
 
   test("matches the repository of an extension mark regardless of case", () => {
     const blocks = createStartBlocks();

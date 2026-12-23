@@ -1334,6 +1334,12 @@ describe("stallReasonText", () => {
     );
   });
 
+  test("tells that the extension repository must not be used", () => {
+    const blocked = item("todo", { startBlocker: "extension_denied" });
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe("拡張リポジトリを使えません");
+  });
+
   test("tells that the extension repository cannot be synced", () => {
     const blocked = item("todo", { startBlocker: "extension_unavailable" });
 

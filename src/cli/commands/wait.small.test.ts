@@ -925,6 +925,7 @@ describe("afkctl wait --for checkable", () => {
     invalid_config: 6,
     config_present: 6,
     setup_in_progress: 3,
+    extension_denied: 6,
     extension_unavailable: 3,
     extension_invalid: 6,
     investigation_backlog: 6,

@@ -27,6 +27,11 @@ describe("pullRequestWaitText", () => {
     ["review_paused", "archived", START_BLOCKER_LABELS.archived],
     [
       "review_blocked",
+      "extension_denied",
+      START_BLOCKER_LABELS.extension_denied,
+    ],
+    [
+      "review_blocked",
       "extension_invalid",
       START_BLOCKER_LABELS.extension_invalid,
     ],
