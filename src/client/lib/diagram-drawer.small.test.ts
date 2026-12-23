@@ -230,6 +230,17 @@ describe("createDiagramDrawer", () => {
       expect([await drawn, drawer.peek("a", 500)]).toEqual([null, undefined]);
     });
 
+    test("draws the next one in a new worker when the worker fails while idle", () => {
+      const { drawer, workers, reply, sources } = setUp();
+      void drawer.draw("a", 500);
+      reply(DRAWING);
+      workers[0]?.onError();
+
+      void drawer.draw("b", 500);
+
+      expect(sources()).toEqual([["a"], ["b"]]);
+    });
+
     test("ignores a failure of a worker that was already stopped", () => {
       const { drawer, workers } = setUp();
       void drawer.draw("a", 500);
