@@ -765,6 +765,7 @@ export function finishConflictGone(context: RunContext): void {
  * 人の中身などと並んだレビューの指摘に、直さずに見送らせる理由を決める。
  *
  * 指摘だけの依頼は、始める前と push の前の確かめが、断る(`rejectUntrustedHead`、`rejectUnsafeBeforeFix`、着手の確かめ)。
+ * push の前の確かめだけは、例外がある。指摘をすべて見送り、頼まれていない衝突の解消だけが残ったときは、断らず、push せずに答えだけで終える(`endsBeforePush`)。
  * ほかの中身と並んだ依頼は、断らずに始める。人の中身は、人が頼んだ作業だからである。
  * 代わりに、指摘ごとに、直してよいかを決め(`findingDeclineReason`)、いけないものは、エージェントへの指示で見送らせる。
  * 決めるのは、設定、ラベル、先頭、PR の承認と自動マージである。着手の確かめと、同じ決めを使う。
