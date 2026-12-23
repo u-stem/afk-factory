@@ -69,13 +69,13 @@ import {
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
+import { judgePullRequestWait } from "@/server/domain/pull-request-wait";
 import type { UpdateView } from "@/server/domain/update-run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import {
   blockingUsageWindow,
   type UsageWindow,
 } from "@/server/domain/usage-window";
-import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /** ファクトリー全体の今の状態。 */
 type Factory = {
@@ -186,23 +186,6 @@ type CheckablePullRequest = {
 };
 
 export type GetFactory = () => Promise<Factory>;
-
-// PR 後のレビューの項目が、動いているか、並んでいるか、途中で止まって続きを待つ状態。この間は、PR を確かめられるとしない。
-// 保留と失敗は含めない。どちらも、人が動かすまでレビューが進まないので、待たずに PR を確かめてもらう。
-const REVIEW_BUSY_STATUSES: readonly WorkItemStatus[] = [
-  "todo",
-  "running",
-  "paused",
-  "awaiting_input",
-];
-
-// 修正の後の再レビューの判断を待つ間に、PR を確かめられるとしない、PR 後のレビューの項目の状態。
-// 判断は、レビューが報告を残した状態(`reported`)になるまで待つ(`judgeFixRereviewFromRecords`)。
-// 保留と失敗の間は、人が動かすまで判断が書かれないので、待たない(`REVIEW_BUSY_STATUSES` と同じ)。
-const REVIEW_AWAITING_REREVIEW_STATUSES: readonly WorkItemStatus[] = [
-  "in_review",
-  "reported",
-];
 
 // 設定のファイルを読んでいないリポジトリを、画面が読み直しを続ける理由にする長さ(ミリ秒)。
 // 登録の直後の着手の確かめが、取り込みを終えるのに十分で、読めない理由の間は、いつまでも続けない長さにする。
@@ -500,9 +483,6 @@ export function createGetFactory(deps: {
     return inReviewPullRequests(deps.runs.listInReview()).flatMap(
       ({ run, number }) => {
         if (deps.ci.finishedHead(run.id) === undefined) return [];
-        if (deps.changeRequests.findQueued(run.workItemId) !== undefined) {
-          return [];
-        }
         const item = findById(run.workItemId);
         if (item?.status !== "in_review") return [];
         const runs = deps.runs.listByWorkItem(item.id);
@@ -514,34 +494,17 @@ export function createGetFactory(deps: {
         );
         if (headSha === undefined) return [];
         const review = deps.reviewLinks.reviewOf(item, runs);
-        if (review !== null && REVIEW_BUSY_STATUSES.includes(review.status)) {
-          return [];
-        }
-        if (
-          review !== null &&
-          REVIEW_AWAITING_REREVIEW_STATUSES.includes(review.status) &&
-          awaitsFixRereview(review.id, settings)
-        ) {
-          return [];
-        }
-        // 報告を残したレビューは、指摘を渡すかの判断が書かれるまで、確かめられるとしない(`handoffUndecided`)。
-        // 渡した後は、修正かその後の再レビューを待つ間も、確かめられるとしない。待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。
-        // 再レビューの待ちは、上の `awaitsFixRereview` がすべての実行を見て外す。`waitOf` は、いちばん新しい実行の待ちだけを見るので、重なっても外し方は変わらない。
-        // 渡さないと決まるか、人が解かないと進まないときは、待たない。
-        if (review?.status === "reported") {
-          const reviewRunId = deps.runs.listByWorkItem(review.id)[0]?.id;
-          if (
-            reviewRunId !== undefined &&
-            (deps.findingFixes.handoffUndecided(reviewRunId) ||
-              deps.findingFixes.waitOf({
-                id: review.id,
-                status: review.status,
-                runId: reviewRunId,
-              }) !== null)
-          ) {
-            return [];
-          }
-        }
+        // レビューか修正依頼を待つ間は、理由と、動くのが誰かによらず、確かめられるとしない。
+        // 渡さないと決まるか、人が解かないと進まない指摘のときは、待たない。
+        const wait = judgePullRequestWait({
+          review: review === null ? null : reviewWaitFacts(review, settings),
+          changeRequest:
+            deps.changeRequests.findQueued(item.id) === undefined
+              ? null
+              : // 待つものがあるかだけを見るので、始まるかは読まない。
+                { startsByItself: null },
+        });
+        if (wait !== null) return [];
         return [
           {
             key: `checkable:${run.id}:${headSha}`,
@@ -555,6 +518,39 @@ export function createGetFactory(deps: {
         ];
       },
     );
+  }
+
+  // 確かめられる PR の判定に渡す、レビューの項目の材料。
+  function reviewWaitFacts(
+    review: NonNullable<ReturnType<typeof deps.reviewLinks.reviewOf>>,
+    settings: FactorySettings,
+  ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> {
+    const latestRunId = () => deps.runs.listByWorkItem(review.id)[0]?.id;
+    return {
+      status: review.status,
+      // 待つものがあるかだけを見るので、始まるかは読まない。
+      queue: null,
+      // 待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。
+      findingFixWait: () => {
+        const runId = latestRunId();
+        return runId === undefined
+          ? null
+          : deps.findingFixes.waitOf({
+              id: review.id,
+              status: review.status,
+              runId,
+            });
+      },
+      undecided: {
+        rereview: () => awaitsFixRereview(review.id, settings),
+        handoff: () => {
+          const runId = latestRunId();
+          return (
+            runId !== undefined && deps.findingFixes.handoffUndecided(runId)
+          );
+        },
+      },
+    };
   }
 
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。

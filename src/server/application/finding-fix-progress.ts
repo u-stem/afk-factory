@@ -24,9 +24,12 @@ import {
   type FixingState,
   judgeFindingFixOfOrigin,
   judgeFindingFixWait,
-  judgeReviewResultWait,
   type ReviewResultWaiting,
 } from "@/server/domain/finding-fix-status";
+import {
+  judgePullRequestWait,
+  reviewResultStageOf,
+} from "@/server/domain/pull-request-wait";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -341,24 +344,29 @@ export function createFindingFixProgress(deps: {
       prNumber: run.prNumber,
     }).items[0];
     if (review === undefined) return null;
-    const queued = review.status === "todo";
-    const stage = judgeReviewResultWait({
-      status: review.status,
-      startsByItself: queued && startsByItself(startBlockerOf(review)),
-      rereviewPending:
-        queued &&
-        deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
-      findingFixWait:
-        review.status === "reported"
-          ? (safely({
-              id: review.id,
-              status: review.status,
-              // 報告の長い文を読まないように、要約だけを読む。
-              runId:
-                deps.runs.listLatest([review.id]).get(review.id)?.id ?? null,
-            })?.wait ?? null)
-          : null,
+    const wait = judgePullRequestWait({
+      review: {
+        status: review.status,
+        queue: {
+          startsByItself: () => startsByItself(startBlockerOf(review)),
+          rereview: () =>
+            deps.pullRequests.findByWorkItem(review.id)?.rereviewPending !=
+            null,
+        },
+        findingFixWait: () =>
+          safely({
+            id: review.id,
+            status: review.status,
+            // 報告の長い文を読まないように、要約だけを読む。
+            runId: deps.runs.listLatest([review.id]).get(review.id)?.id ?? null,
+          })?.wait ?? null,
+        // 段階で言えない待ちなので、一覧の行ごとに読み足さない。
+        undecided: null,
+      },
+      // 段階で言えない待ちなので、読まない。
+      changeRequest: null,
     });
+    const stage = reviewResultStageOf(wait);
     return stage === null ? null : { stage, reviewNumber: review.number };
   };
 
