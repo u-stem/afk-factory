@@ -15,6 +15,7 @@ import {
   factory,
   fakeServer,
   json,
+  leftoverIssue,
   metrics,
   metricsSeries,
   noContent,
@@ -367,6 +368,16 @@ describe("getRepeatedFailures", () => {
         claudeCodeVersion: "a b",
       }),
     ).toEqual({ kind: "invalid", errors });
+  });
+});
+
+describe("listLeftoverIssues", () => {
+  test("returns the items whose source Issue is left", async () => {
+    const { api } = clientFor({
+      "GET /api/work-items/leftover-issues": json({ items: [leftoverIssue()] }),
+    });
+
+    expect(await api.listLeftoverIssues()).toEqual([leftoverIssue()]);
   });
 });
 
@@ -1663,6 +1674,11 @@ describe("failures of the connection", () => {
           claudeCodeVersion: undefined,
         }),
       "GET /api/repeated-failures",
+    ],
+    [
+      "listLeftoverIssues",
+      (api: AfkApi) => api.listLeftoverIssues(),
+      "GET /api/work-items/leftover-issues",
     ],
     [
       "getAuditProposals",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { proseText } from "@/server/domain/markdown-prose";
+import { proseText, unescapeProse } from "@/server/domain/markdown-prose";
 import { VERIFIED_CASES } from "@/server/domain/markdown-prose.cases";
 
 // 表(`markdown-prose.cases.ts`)の文は、整えた後の文を GitHub の描画で確かめてある。ここでは、整えた後の文が変わっていないことを確かめる。
@@ -148,5 +148,17 @@ describe("proseText on a long input", () => {
     proseText(text);
 
     expect(Date.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("unescapeProse", () => {
+  test.each([
+    ["punctuation", "It is big, so later (maybe)."],
+    ["a mark in Japanese text", "設定(auto)を変える, 後で!"],
+    ["a code span of the agent", "`a\\.b` を変える."],
+    ["an unmatched backtick", "a ` b."],
+    ["a code span with a backtick in it", "``a`b\\!`` を変える!"],
+  ])("restores the text that proseText escaped (%s)", (_case, text) => {
+    expect(unescapeProse(proseText(text))).toBe(text);
   });
 });

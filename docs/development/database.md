@@ -1477,6 +1477,27 @@
     - 作業項目の行がなくても、済んでいない予定として読むため
     - いつまでも、済んでいない予定として残らない
 
+### github_issue_leftovers
+
+| 列               | 型      | 意味                                                             |
+| ---------------- | ------- | ---------------------------------------------------------------- |
+| `github_node_id` | text    | 主キー。Issue の ID。`github_issues.github_node_id` への外部キー |
+| `open_seen_at`   | integer | 開いていると最後に読めた時刻。NULL なら、読めたことがない        |
+| `unreadable_at`  | integer | 最後の読み出しが失敗した時刻。NULL なら、最後に読めている        |
+| `closed_seen_at` | integer | 閉じていると読めた時刻。NULL なら、読めていない                  |
+
+- マージの後に見張りが読んだ、元の Issue の様子を、Issue の記録ごとに1行で持つ
+  - 流れは、[pipeline.md](../factory/pipeline.md) の「マージの後に残った元の Issue」にある
+  - 行を足すのは、見張りが初めて読んだときである
+- 開いているか閉じていると読めたら、`unreadable_at` を NULL に戻す
+- `closed_seen_at` を書いた行は、もう書き換えない
+  - 開き直された Issue を、知らせないため
+- 知らせの状態は、この行と `github_issue_closures` の行から決める（`issueLeftoverStateOf`）
+- 対象の項目は、行を持たず、読むたびに作業項目と状態の履歴から決める
+  - この仕組みが入る前に完了した項目も、対象にするため
+- 主キーが `github_node_id` なので、ほかの索引は置かない
+- Issue の行は消さないので、この表の行も消さない
+
 ### github_pull_requests
 
 | 列                     | 型      | 意味                                                                                                                             |

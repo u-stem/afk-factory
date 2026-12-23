@@ -37,6 +37,7 @@ import type {
   Factory,
   FinishedList,
   GithubIntake,
+  LeftoverIssue,
   Metrics,
   MetricsSeries,
   ProductSummary,
@@ -361,6 +362,8 @@ export type AfkApi = {
     readonly until: string | undefined;
     readonly claudeCodeVersion: string | undefined;
   }) => Promise<RepeatedFailuresResult>;
+  /** PR のマージで完了した後に、元の Issue が残っている項目。マージの新しい順。 */
+  readonly listLeftoverIssues: () => Promise<readonly LeftoverIssue[]>;
   /** 期間の、監査の改善案の一覧。日付の決まりは `getMetrics` と同じである。 */
   readonly getAuditProposals: (period: {
     readonly since: string | undefined;
@@ -1039,6 +1042,13 @@ export function createClient(
         200: (body) => ({ kind: "ok" as const, report: body }),
         400: invalidOf,
       });
+    },
+    async listLeftoverIssues() {
+      const response = await send(
+        (options) => items["leftover-issues"].$get({}, options),
+        timeouts.read,
+      );
+      return resultOf(response, { 200: (body) => body.items });
     },
     async getAuditProposals({ since, until }) {
       const response = await send(

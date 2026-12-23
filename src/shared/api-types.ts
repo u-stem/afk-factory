@@ -83,6 +83,15 @@ export type WorkItemDetail = InferResponseType<
   200
 >;
 
+/** PR のマージで完了した項目の、元の Issue が残っていることの知らせ。 */
+export type IssueLeftover = NonNullable<WorkItemDetail["issueLeftover"]>;
+
+/** 元の Issue が残っている項目の、一覧の1行。 */
+export type LeftoverIssue = InferResponseType<
+  WorkItemsRoute["leftover-issues"]["$get"],
+  200
+>["items"][number];
+
 /** 確認待ちの項目の PR が、レビューと修正依頼の何を待っているか。理由、止めているもの、次に動く側を持つ。 */
 export type PullRequestWait = NonNullable<WorkItemDetail["pullRequestWait"]>;
 

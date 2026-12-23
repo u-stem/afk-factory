@@ -10,6 +10,7 @@ import {
 } from "@/server/presentation/responses/errors";
 import {
   toDetailResponse,
+  toLeftoverIssueResponse,
   toReadinessResponse,
   toSummaryResponse,
 } from "@/server/presentation/responses/work-items";
@@ -67,6 +68,11 @@ export function workItemRoutes(
         { items: page.items.map(toSummaryResponse), hasMore: page.hasMore },
         200,
       );
+    })
+    .get("/work-items/leftover-issues", (c) => {
+      // このルートも、`/work-items/:id` より先に置く。後に置くと、名前を ID として読むため。
+      const items = useCases.listLeftoverIssues();
+      return c.json({ items: items.map(toLeftoverIssueResponse) }, 200);
     })
     .get("/work-items/:id", pathParams(idPath), (c) => {
       const item = useCases.getWorkItem(c.req.valid("param").id);

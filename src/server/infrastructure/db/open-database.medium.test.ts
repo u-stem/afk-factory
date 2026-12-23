@@ -317,6 +317,7 @@ describe("openDatabase", () => {
       ["factory_settings"],
       ["github_comments"],
       ["github_issue_closures"],
+      ["github_issue_leftovers"],
       ["github_issue_notices"],
       ["github_issues"],
       ["github_posts"],

@@ -1,0 +1,67 @@
+import type { IssueClosureRecord } from "@/server/domain/issue-closure";
+import type {
+  IssueLeftoverRecord,
+  LeftoverObservation,
+} from "@/server/domain/issue-leftover";
+
+/** マージで完了した項目と、その PR と、元の Issue。元の Issue が残っていないかを確かめる対象である。 */
+export type IssueLeftoverTarget = {
+  readonly workItemId: string;
+  /** 画面に出る、作業項目の通し番号。 */
+  readonly workItemNumber: number;
+  readonly title: string;
+  /** PR を作った実行の ID。PR の本文の控えを引くのに使う。 */
+  readonly runId: string;
+  /** マージを取り込んだ時刻。 */
+  readonly mergedAt: Date;
+  /** マージした PR。`repositoryId` は、実行が GitHub の ID を持たなければ null。番号と URL は、記録がなければ null。 */
+  readonly pullRequest: {
+    readonly repository: string;
+    readonly repositoryId: string | null;
+    readonly number: number | null;
+    readonly url: string | null;
+  };
+  /** 元の Issue。`id` は GraphQL のノードの ID。 */
+  readonly issue: {
+    readonly id: string;
+    readonly repository: string;
+    readonly repositoryId: string;
+    readonly number: number;
+    readonly url: string;
+  };
+  /** 見張りの記録。まだ一度も読んでいなければ undefined。 */
+  readonly record: IssueLeftoverRecord | undefined;
+  /** 元の Issue を閉じる予定。予定がなければ undefined。 */
+  readonly closure: IssueClosureRecord | undefined;
+};
+
+/**
+ * マージで完了した項目の、元の Issue が開いたまま残っていないかの記録の保存先。
+ *
+ * 対象は、次をすべて満たす項目である。
+ * - 完了で、削除の印がなく、種別がレビューでない
+ * - PR のマージを取り込んだ履歴(`pr_merged`)がある。いちばん新しい行が結ぶ実行を、PR を作った実行とする
+ * - 元の Issue の記録が結ばれている。設計で分けた子は、記録を持たないので、対象にならない
+ */
+export interface IssueLeftoverStore {
+  /** 対象のうち、閉じたと記録していないものを、マージの新しい順に返す。マージの時刻が同じなら、項目の番号の大きい順にする。 */
+  listTargets(): readonly IssueLeftoverTarget[];
+
+  /**
+   * 作業項目の対象を返す。対象でないか、閉じたと記録していれば undefined。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  findTarget(workItemId: string): IssueLeftoverTarget | undefined;
+
+  /**
+   * 1回の読み出しの結果を、1つのトランザクションで記録する。閉じたと記録した Issue は、変えない。
+   *
+   * @param observations Issue の ID から、読んだ様子への写し。
+   * @param at 読んだ時刻。
+   */
+  record(
+    observations: ReadonlyMap<string, LeftoverObservation>,
+    at: Date,
+  ): void;
+}

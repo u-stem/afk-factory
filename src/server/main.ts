@@ -27,6 +27,7 @@ import { createCancelClosedPullRequestItems } from "@/server/application/cancel-
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { carriedEntries } from "@/server/application/carried-entries";
 import { createCheckIssueChanges } from "@/server/application/check-issue-changes";
+import { createCheckLeftoverIssues } from "@/server/application/check-leftover-issues";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -82,6 +83,7 @@ import { createIntakeRound } from "@/server/application/intake-round";
 import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
+import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
@@ -257,6 +259,7 @@ import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
@@ -831,6 +834,8 @@ const issueIntakeStore = createSqliteIssueIntakeStore(db, logLine);
 const postMergeWatchStore = createSqlitePostMergeWatchStore(db);
 // 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)が使う。
 const issueClosureStore = createSqliteIssueClosureStore(db);
+// マージで完了した項目の、元の Issue が残っていないかの記録。確かめる回と、一覧と、作業項目の詳細が使う。
+const issueLeftoverStore = createSqliteIssueLeftoverStore(db);
 // PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
 const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
 // レビューの実行ごとの記録の保存先。レビューの準備が、PR の先頭と方式を書く。
@@ -1561,6 +1566,13 @@ const closeIssues = createCloseIssues({
   log: logLine,
   onError: errorLogger("Error in closing the Issues:"),
 });
+// マージで完了した項目の、元の Issue が開いたまま残っていないかを確かめる。GitHub には何も書かない。設定の「Issue からの追加」が切れていても動く。Issue を閉じる回の後に流す。
+const checkLeftoverIssues = createCheckLeftoverIssues({
+  store: issueLeftoverStore,
+  github: githubIssues,
+  clock: systemClock,
+  log: logLine,
+});
 // エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
 const postTextPreparer = createPostTextPreparer();
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
@@ -1921,6 +1933,11 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     splits: workItemSplitRepository,
   }),
+  // マージで完了した後に、元の Issue が残っている項目。MCP の入口には渡さない。
+  listLeftoverIssues: createListLeftoverIssues({
+    leftovers: issueLeftoverStore,
+    runs: runRepository,
+  }),
   getWorkItem: createGetWorkItem({
     splits: workItemSplitRepository,
     repository,
@@ -1928,6 +1945,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     inputRequests: inputRequestRepository,
     closures: issueClosureStore,
+    leftovers: issueLeftoverStore,
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
     postMerge: postMergeWatchStore,
@@ -2756,7 +2774,7 @@ const watchComments = createWatcher(
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることを、同じ見張りの中で、続けて流す。
+// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
 // 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
@@ -2767,6 +2785,7 @@ const issueIntakeWatcher = createRequestableWatcher(
       checkIssueChanges,
       postIssueNotices,
       closeIssues,
+      checkLeftoverIssues,
     ],
     isStopped: () => stopped,
     onError: errorLogger("Error in a step of the Issue intake:"),

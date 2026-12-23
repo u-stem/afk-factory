@@ -180,6 +180,7 @@ const DETAIL: WorkItemDetail = {
   postMerge: null,
   doneReason: null,
   issueClose: null,
+  issueLeftover: null,
   changeRequest: null,
   status: "todo",
   position: 0,
@@ -392,6 +393,8 @@ const CASES: readonly Case[] = [
         "Why the item was completed (without a change, or because its pull request ended), for the screen and afkctl; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
       issueClose:
         "What happens to the Issue of an item that was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
+      issueLeftover:
+        "Whether the source Issue stayed open after the merge, with the parts that the agent left out of the pull request, for the screen and afkctl. Closing or keeping the Issue is the judgement of the user, and the parts are text that an agent wrote, so the MCP entry carries neither (docs/development/entries.md).",
       review:
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
       audit:
