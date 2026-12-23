@@ -187,10 +187,12 @@ describe("createSqliteRunRequirementsRepository", () => {
 
       approve(digestOfRequirements(REQUIREMENTS), AT);
 
-      expect(repository.findByRun("run-1")).toMatchObject({
-        approvedAt: AT,
-        approvedDigest: digestOfRequirements(REQUIREMENTS),
-      });
+      expect(repository.findByRun("run-1")).toEqual(
+        expect.objectContaining({
+          approvedAt: AT,
+          approvedDigest: digestOfRequirements(REQUIREMENTS),
+        }),
+      );
     });
 
     test("does not change an approval that is already written", () => {
@@ -200,10 +202,12 @@ describe("createSqliteRunRequirementsRepository", () => {
 
       approve("d2", new Date("2026-12-01T03:00:00.000Z"));
 
-      expect(repository.findByRun("run-1")).toMatchObject({
-        approvedAt: AT,
-        approvedDigest: "d1",
-      });
+      expect(repository.findByRun("run-1")).toEqual(
+        expect.objectContaining({
+          approvedAt: AT,
+          approvedDigest: "d1",
+        }),
+      );
     });
 
     test("still writes the status change when the approval is already written", () => {
@@ -266,10 +270,12 @@ describe("createSqliteRunRequirementsRepository", () => {
         },
       );
 
-      expect(repository.findByRun("run-1")).toMatchObject({
-        approvedAt: AT,
-        approvedDigest: "d1",
-      });
+      expect(repository.findByRun("run-1")).toEqual(
+        expect.objectContaining({
+          approvedAt: AT,
+          approvedDigest: "d1",
+        }),
+      );
     });
 
     test("leaves the content and the digest of the requirements as they were", () => {

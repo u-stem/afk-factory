@@ -206,6 +206,25 @@ describe("afkctl complete-no-change", () => {
     ]);
   });
 
+  test("tells why the factory does not go on yet to an item that has the note already", async () => {
+    const result = await cli(["complete-no-change", "16"], {
+      ...LISTS,
+      [DETAIL]: json(
+        detail({
+          id: ITEM.id,
+          number: 16,
+          status: "awaiting_input",
+          inputRequest: inputRequest({ id: REQUEST_ID, state: "queued" }),
+          continuationWait: "held",
+        }),
+      ),
+    });
+
+    expect(result.stderr).toBe(
+      "afkctl: この項目はいま変更不要で完了にできません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
+    );
+  });
+
   test("tells the state when the server says it cannot be completed", async () => {
     const result = await cli(["complete-no-change", "16"], {
       ...WAITING,

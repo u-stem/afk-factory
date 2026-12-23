@@ -313,7 +313,8 @@ Issue からの追加（[issues.md](./issues.md)）を入れると、GitHub に�
     - 元が Issue の項目に、「元の Issue も閉じる」の選びが出ます
     - 既定は、閉じます
     - `afkctl complete-no-change` は、`--keep-issue` で閉じません
-  - もう1つは、マージの後に残った Issue に、`afkctl close-issue` を打ったときです
+  - もう1つは、マージの後に残った Issue を、閉じると選んだときです
+    - 画面の「閉じる」か、`afkctl close-issue` で選びます
     - 選ばない限り、時間がたっても、閉じません
     - PR と違うリポジトリの Issue は、閉じません
   - 例外は、子に分けた項目です

@@ -83,8 +83,8 @@ describe("createSqliteAgentApiCallRepository", () => {
       call(),
     ]);
 
-    expect(rows()).toMatchObject([
-      {
+    expect(rows()).toEqual([
+      expect.objectContaining({
         runId: "run-1",
         launchKey: "launch-a",
         kind: "request",
@@ -102,7 +102,7 @@ describe("createSqliteAgentApiCallRepository", () => {
         durationMs: 2500,
         statusCode: null,
         errorType: null,
-      },
+      }),
     ]);
   });
 

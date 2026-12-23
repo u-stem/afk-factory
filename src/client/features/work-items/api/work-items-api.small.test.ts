@@ -13,10 +13,12 @@ import {
   completeNoChange,
   confirmWorkItem,
   continueWorkItem,
+  decideLeftoverIssue,
   deleteWorkItem,
   fetchCiFileContent,
   fetchCiFiles,
   fetchFinishedWorkItems,
+  fetchLeftoverIssues,
   fetchRepositorySetups,
   fetchRunLog,
   fetchRuns,
@@ -479,6 +481,11 @@ describe("operations that read a 409 tolerantly", () => {
       "work_changed",
     ],
     [
+      "decideLeftoverIssue",
+      () => decideLeftoverIssue(ID, "close"),
+      "issue_in_other_repository",
+    ],
+    [
       "closeAndRetryWorkItem",
       () => closeAndRetryWorkItem(ID, "defect", 1),
       "pr_changed",
@@ -744,6 +751,12 @@ describe("the reads that throw", () => {
       [{ repository: "a/b" }],
     ],
     [
+      "fetchLeftoverIssues",
+      () => fetchLeftoverIssues(),
+      { items: [{ id: "a" }] },
+      [{ id: "a" }],
+    ],
+    [
       "fetchFinishedWorkItems",
       () => fetchFinishedWorkItems({ limit: 10, productId: undefined }),
       { items: [], hasMore: false },
@@ -785,6 +798,7 @@ describe("the reads that throw", () => {
     ["fetchRunLog", () => fetchRunLog(ID, RUN)],
     ["fetchWorkItems", () => fetchWorkItems()],
     ["fetchRepositorySetups", () => fetchRepositorySetups()],
+    ["fetchLeftoverIssues", () => fetchLeftoverIssues()],
     [
       "fetchFinishedWorkItems",
       () => fetchFinishedWorkItems({ limit: 10, productId: undefined }),

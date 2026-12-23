@@ -629,9 +629,9 @@ describe("createSqliteInputRequestRepository", () => {
 
       repository.reopen("input-1");
 
-      expect(
-        repository.findByContinuationRunId("run-2-of-item-a"),
-      ).toMatchObject({ closedAt: DELETED_AT });
+      expect(repository.findByContinuationRunId("run-2-of-item-a")).toEqual(
+        expect.objectContaining({ closedAt: DELETED_AT }),
+      );
     });
   });
 

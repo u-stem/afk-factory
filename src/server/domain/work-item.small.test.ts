@@ -1911,10 +1911,9 @@ describe("the start time of a work item", () => {
     );
 
   test("is taken when it is ahead", () => {
-    expect(added(FUTURE, now)).toMatchObject({
-      ok: true,
-      value: { startAfter: FUTURE },
-    });
+    const result = added(FUTURE, now);
+
+    expect(result.ok && result.value.startAfter).toEqual(FUTURE);
   });
 
   test.each([

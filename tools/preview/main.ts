@@ -24,6 +24,7 @@ import {
 import { type Fakes, writeFakes } from "@tools/fakes/fakes";
 import { createOrigins } from "@tools/fakes/origins";
 import { buildShowcaseInChild } from "@tools/showcase/build-in-child";
+import { writeLeftoverIssues } from "@tools/showcase/leftover-github";
 
 import { formatPreviewReport, parsePreviewPort } from "./preview-args";
 import { chooseFreePort, previewEnv } from "./preview-env";
@@ -169,7 +170,7 @@ try {
   const guard = await startNetworkGuard();
   stopGuard = guard.stop;
   const network = { registryUrl: registry.url, guardUrl: guard.url };
-  const fakesBin = fakes.bin;
+  const { bin: fakesBin, ghState } = fakes;
 
   // 見本を作って、サーバーを起こす。URL と、開ける画面のパスを出す。
   const launch = async (from: number): Promise<void> => {
@@ -181,6 +182,8 @@ try {
     if (cleaning !== undefined) return;
     if (previous !== undefined)
       rmSync(previous, { recursive: true, force: true });
+    // 見本を作り直すたびに書き直す。前の見本で閉じた Issue が、閉じたまま残らないため。
+    await writeLeftoverIssues(ghState);
     const env = previewEnv(showcaseRoot, fakesBin, process.env, network, port);
     const { url } = await startServer(env);
     const seconds = ((performance.now() - from) / 1000).toFixed(1);

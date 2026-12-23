@@ -11,6 +11,7 @@ import {
   acknowledgeIssueChanges,
   cancelWorkItem,
   confirmWorkItem,
+  decideLeftoverIssue,
   holdWorkItem,
   type ItemActionResult,
   pauseWorkItem,
@@ -27,6 +28,7 @@ import {
 import { acknowledgeFailureOf } from "@/client/features/work-items/lib/acknowledge-failure";
 import { auditRequestFailureOf } from "@/client/features/work-items/lib/audit-request";
 import { conflictResolutionFailureOf } from "@/client/features/work-items/lib/conflict-resolution";
+import { leftoverDecisionFailureOf } from "@/client/features/work-items/lib/issue-leftover";
 import {
   type CallAction,
   CANCELED_REVISION_MESSAGE,
@@ -468,6 +470,62 @@ export function useAcknowledgeIssueChangesAction(
   const send = useCallback(
     () => acknowledge(router, id, latestAt),
     [router, id, latestAt],
+  );
+  return useSerializedAction(send);
+}
+
+// 選んでいる途中の項目は、重ねて送らない。「閉じる」と「残す」の両方を続けて押したときも、先に押したほうだけを送る。
+const decideLeftoverOnce = createKeyedSingleFlight<string>();
+
+// マージの後に残った元の Issue を、閉じるか残すかを選ぶ。失敗は、エラーのトーストで知らせる。
+// 選んだ結果は、知らせの文が替わるか、知らせが消えることで伝わるので、トーストは出さない。
+function decideLeftover(
+  router: Router,
+  id: string,
+  action: "close" | "keep",
+): Promise<void> {
+  return decideLeftoverOnce(id, async () => {
+    const result = await decideLeftoverIssue(id, action);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 押したボタンは、選んだ後になくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = leftoverDecisionFailureOf(result);
+    // 今の状態では選べなかったときは、読み直して今の状態を出してから知らせる。
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    // 読み直した画面から、押したボタンが消えることがある。行き場を失ったフォーカスを、見出しへ移す。
+    focusMainHeadingIfLost();
+    if (failure.retry) {
+      notifyRetryableError(failure.message, () => {
+        void decideLeftover(router, id, action);
+      });
+      return;
+    }
+    notifyError(failure.message);
+  });
+}
+
+/**
+ * マージの後に残った元の Issue を、閉じるか残すかを選ぶ操作を返す。詳細の知らせの枠のボタンが使う。
+ *
+ * 成功したら、読み直しを待って終える。トーストは出さない。閉じるほうは知らせの文が替わり、残すほうは知らせが消えることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。今の状態では選べなかったときは、読み直してから知らせる。
+ *
+ * @param id 作業項目の ID。
+ * @param action `close` はファクトリーが閉じる。`keep` は残し、もう知らせない。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useDecideLeftoverIssueAction(
+  id: string,
+  action: "close" | "keep",
+): ActionControl {
+  const router = useRouter();
+  const send = useCallback(
+    () => decideLeftover(router, id, action),
+    [router, id, action],
   );
   return useSerializedAction(send);
 }

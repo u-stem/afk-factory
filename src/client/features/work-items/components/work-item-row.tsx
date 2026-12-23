@@ -54,7 +54,7 @@ const REORDER_DRAG_ELASTIC = 0.1;
 // つかんでいる間と、置いた行が収まるまでは、ホバーと押したときの色を出さない。
 // カーソルの下を行が通るたびに色が点くとちらつくうえ、一覧が切らない間は、角の四角い色が丸みの外へはみ出るため。
 // 行が自分で色を持たない(`ownColor` が false)ときは、色を別の層(`RowColor`)に持たせる。
-function rowClassName(reordering: boolean, ownColor = true): string {
+export function rowClassName(reordering: boolean, ownColor = true): string {
   return cn(
     "relative isolate select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
     ownColor && "transition-colors",
@@ -110,7 +110,7 @@ export type RowShared = {
 };
 
 // 行に出すプロダクト。未定の行と、一覧にない ID の行には出さない。
-function productOf(
+export function productOf(
   productId: string | null,
   products: readonly ProductOption[],
 ): ProductOption | undefined {

@@ -29,11 +29,11 @@ import type { RowNote } from "@/shared/run-labels";
 
 // 焦点の輪(タイトルのリンクの ::after)の角を、同じ丸みに合わせる。丸みの出どころは `TODO_ROW_CORNERS`(work-item-row.tsx)と同じ。
 // 並べない区切りの箱は、箱が切るが、輪の四角い角が切られて欠けるので、同じように丸める。
-const LINK_RING_CORNERS =
+export const LINK_RING_CORNERS =
   "group-first/row:after:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:after:rounded-b-[calc(var(--radius-xl)-1px)]";
 
 // 行のプロダクト名。頭文字の印は置かない。すぐ隣の名前の最初の1字と同じことを言うため。名前は1行で切り、行の高さを変えない。
-function RowProduct({ product }: { product: ProductOption }) {
+export function RowProduct({ product }: { product: ProductOption }) {
   return <span className="min-w-0 truncate">{product.name}</span>;
 }
 

@@ -230,6 +230,7 @@ beforeEach(async () => {
       conflicts: pullRequestConflicts,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),
+      factoryStops: () => [],
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -257,6 +258,7 @@ beforeEach(async () => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      factoryStops: () => [],
       findingHolds: { labelOf: () => undefined },
       reviewHold: () => false,
       reviewLinks,

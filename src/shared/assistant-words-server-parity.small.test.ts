@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   attentionWords,
+  CONTINUATION_DENIED_WORDS,
+  CONTINUATION_WAIT_WORDS,
   FAILURE_WORDS,
   IDLE_WORDS,
   KIND_WORDS,
@@ -21,6 +23,7 @@ import {
 } from "@/shared/idle-status";
 import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import {
+  continuationWaitText,
   FAILURE_LABELS,
   pauseText,
   PHASE_LABELS,
@@ -83,6 +86,17 @@ describe("the words that tell the assistant the state", () => {
     );
 
     expect(PAUSE_WORDS).toMatchObject(shown);
+  });
+
+  test("name why a continuation does not start as the screen does", () => {
+    expect(CONTINUATION_WAIT_WORDS).toEqual({
+      held: continuationWaitText("held"),
+      update_pending: continuationWaitText("update_pending"),
+      usage_limited: continuationWaitText("usage_limited"),
+    });
+    expect(CONTINUATION_DENIED_WORDS).toBe(
+      continuationWaitText("repository_denied"),
+    );
   });
 
   test.each([

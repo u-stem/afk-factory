@@ -21,6 +21,7 @@ const ITEM: AssistantWorkItem = {
   pullRequestConflicting: false,
   factoryWait: null,
   findingFixWait: null,
+  continuationWait: null,
   inputRequest: null,
 };
 

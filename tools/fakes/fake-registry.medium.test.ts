@@ -39,10 +39,12 @@ describe("the fake registry", () => {
       new AbortController().signal,
     );
 
-    expect(result).toMatchObject({
-      kind: "found",
-      firstPublishedAt: new Date("2015-01-01T00:00:00.000Z"),
-    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        kind: "found",
+        firstPublishedAt: new Date("2015-01-01T00:00:00.000Z"),
+      }),
+    );
   });
 
   test("answers with a version that matches the range", async () => {

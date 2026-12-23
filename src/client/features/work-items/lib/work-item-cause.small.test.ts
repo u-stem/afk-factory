@@ -40,6 +40,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     splitParent: false,
     inputState: null,
     findingFixWait: null,
+    continuationWait: null,
     findingFixOrigin: null,
     factoryWait: null,
     riskTier: null,

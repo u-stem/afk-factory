@@ -1321,8 +1321,13 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.changes).toMatchObject([
-        { at: NOW, actor: "factory", reason: "pr_created", runId: RUN.id },
+      expect(world.changes).toEqual([
+        expect.objectContaining({
+          at: NOW,
+          actor: "factory",
+          reason: "pr_created",
+          runId: RUN.id,
+        }),
       ]);
     });
 
@@ -1331,8 +1336,13 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.changes).toMatchObject([
-        { at: NOW, actor: "factory", reason: "setup_failed", runId: RUN.id },
+      expect(world.changes).toEqual([
+        expect.objectContaining({
+          at: NOW,
+          actor: "factory",
+          reason: "setup_failed",
+          runId: RUN.id,
+        }),
       ]);
     });
 
@@ -1421,12 +1431,14 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({
-        result: "succeeded",
-        prNumber: 7,
-        prUrl: "https://github.com/acme/blog/pull/7",
-        finishedAt: NOW,
-      });
+      expect(world.latest()).toEqual(
+        expect.objectContaining({
+          result: "succeeded",
+          prNumber: 7,
+          prUrl: "https://github.com/acme/blog/pull/7",
+          finishedAt: NOW,
+        }),
+      );
     });
 
     test("writes the phases in order", async () => {
@@ -4345,12 +4357,14 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({
-        result: "failed",
-        failureKind: "checks_failed",
-        failedCheck: "lint",
-        finishedAt: NOW,
-      });
+      expect(world.latest()).toEqual(
+        expect.objectContaining({
+          result: "failed",
+          failureKind: "checks_failed",
+          failedCheck: "lint",
+          finishedAt: NOW,
+        }),
+      );
     });
 
     test("keeps the name of the failed check only for a failed check", async () => {
@@ -4680,10 +4694,12 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.latest()).toMatchObject({
-        result: "failed",
-        finishedAt: NOW,
-      });
+      expect(world.latest()).toEqual(
+        expect.objectContaining({
+          result: "failed",
+          finishedAt: NOW,
+        }),
+      );
     });
 
     test("marks the work item as failed", async () => {

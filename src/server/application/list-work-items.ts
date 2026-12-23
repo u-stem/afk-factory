@@ -1,3 +1,9 @@
+import {
+  continuationBlocksOf,
+  type ContinuationWait,
+  continuationWaitOf,
+} from "@/server/application/continuation-wait";
+import type { FactoryStop } from "@/server/application/factory-stops";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { StopResumes } from "@/server/application/paused-runs";
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
@@ -69,6 +75,11 @@ export type ListedWorkItem = WorkItemSummary & {
    * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
    */
   readonly inputState: "unanswered" | "queued" | null;
+  /**
+   * 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由(`continuationWaitOf`)。
+   * 一覧の行の2行目が、文を決めるのに使う。枠を待つだけの項目と、続きを待っていない項目は null。
+   */
+  readonly continuationWait: ContinuationWait | null;
   /**
    * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。ほかの項目は null。
    * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
@@ -175,6 +186,8 @@ export function createListWorkItems(deps: {
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   /** ファクトリーが止まった後に、自分で再開する実行。一覧の行が、再開を求めない文を出すのに使う。 */
   readonly stopResumes: StopResumes;
+  /** 新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。続きを待つ項目の行が、始まらない理由を言うのに使う。詳細と同じものを渡す。 */
+  readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
   readonly clock: Clock;
 }): ListWorkItems {
   return () => {
@@ -233,15 +246,24 @@ export function createListWorkItems(deps: {
     );
     return {
       items: items.map((item) => {
+        const run = latestRuns.get(item.id) ?? null;
+        const inputState = inputStateOf(
+          item,
+          queuedInputItemIds,
+          unansweredItemIds,
+        );
+        const continuationWait = continuationWaitOf(
+          { status: item.status, inputState, run },
+          deps.factoryStops,
+        );
         const start = resolveWorkItemStart(
           item,
           item.effectiveProductId === null
             ? undefined
             : productRepositories.get(item.effectiveProductId),
-          deps.blocks,
+          continuationBlocksOf(deps.blocks, continuationWait),
           now,
         );
-        const run = latestRuns.get(item.id) ?? null;
         const waiting =
           item.kind === "review"
             ? deps.findingFixes.waitingOf({
@@ -268,7 +290,8 @@ export function createListWorkItems(deps: {
               ? childrenProgressOf(childStates.get(item.id) ?? [])
               : null,
           splitParent: splitParents.has(item.id),
-          inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
+          inputState,
+          continuationWait,
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,
           findingFixOrigin: waiting?.origin ?? null,

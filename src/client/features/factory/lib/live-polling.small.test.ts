@@ -91,11 +91,19 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
 
 describe("livePollingInterval", () => {
   test("does not poll before the factory has been read", () => {
-    expect(livePollingInterval(null)).toBeNull();
+    expect(livePollingInterval(null, false)).toBeNull();
   });
 
   test("does not poll while nothing is in progress", () => {
-    expect(livePollingInterval(idleFactory())).toBeNull();
+    expect(livePollingInterval(idleFactory(), false)).toBeNull();
+  });
+
+  test("polls often while the Issue of the open item is being closed", () => {
+    expect([
+      livePollingInterval(idleFactory(), true),
+      livePollingInterval(idleFactory({ inReviewCount: 1 }), true),
+      livePollingInterval(null, true),
+    ]).toEqual([LIVE_POLLING_INTERVAL_MS, LIVE_POLLING_INTERVAL_MS, null]);
   });
 
   test.each<[string, Partial<Factory>]>([
@@ -181,7 +189,7 @@ describe("livePollingInterval", () => {
       { update: { kind: "updating", tag: "v0.22.0" } },
     ],
   ])("polls fast when %s", (_case, overrides) => {
-    expect(livePollingInterval(idleFactory(overrides))).toBe(
+    expect(livePollingInterval(idleFactory(overrides), false)).toBe(
       LIVE_POLLING_INTERVAL_MS,
     );
   });
@@ -205,25 +213,28 @@ describe("livePollingInterval", () => {
   ])(
     "does not poll when the new release check ended as %s",
     (_name, update) => {
-      expect(livePollingInterval(idleFactory({ update }))).toBeNull();
+      expect(livePollingInterval(idleFactory({ update }), false)).toBeNull();
     },
   );
 
   test("does not poll for a stop that waits for an answer of a person", () => {
     expect(
-      livePollingInterval(idleFactory({ awaitingInputCount: 1 })),
+      livePollingInterval(idleFactory({ awaitingInputCount: 1 }), false),
     ).toBeNull();
   });
 
   test("polls slowly when only an item is waiting for review", () => {
-    expect(livePollingInterval(idleFactory({ inReviewCount: 1 }))).toBe(
+    expect(livePollingInterval(idleFactory({ inReviewCount: 1 }), false)).toBe(
       REVIEW_POLLING_INTERVAL_MS,
     );
   });
 
   test("polls fast when a run is in progress and an item is waiting for review", () => {
     expect(
-      livePollingInterval(idleFactory({ running: true, inReviewCount: 1 })),
+      livePollingInterval(
+        idleFactory({ running: true, inReviewCount: 1 }),
+        false,
+      ),
     ).toBe(LIVE_POLLING_INTERVAL_MS);
   });
 

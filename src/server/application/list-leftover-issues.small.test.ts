@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
 import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
 import { omissionsSection } from "@/server/domain/pr-omissions";
+import type { WorkItem } from "@/server/domain/work-item";
 
 const AT = new Date("2026-12-20T00:00:00.000Z");
 const TARGET: IssueLeftoverTarget = {
@@ -42,11 +43,12 @@ const PENDING = {
 function list(
   target: Partial<IssueLeftoverTarget> = {},
   bodies: readonly string[] = [],
+  workItem?: WorkItem,
 ) {
   return createListLeftoverIssues({
     leftovers: { listTargets: () => [{ ...TARGET, ...target }] },
     runs: { prBodies: (runId) => (runId === "run-1" ? bodies : []) },
-    workItems: { findById: () => undefined },
+    workItems: { findById: () => workItem },
     issues: { findByWorkItem: () => ({ ...TARGET, ...target }).issue },
     splits: { findParentOf: () => undefined },
     products: { findRepository: () => undefined },
@@ -67,6 +69,7 @@ describe("createListLeftoverIssues", () => {
         workItemId: "item-1",
         workItemNumber: 12,
         title: "Add search",
+        productId: null,
         mergedAt: AT,
         issue: TARGET.issue,
         leftover: {
@@ -80,6 +83,31 @@ describe("createListLeftoverIssues", () => {
         },
       },
     ]);
+  });
+
+  test("tells the product that applies to the item", () => {
+    const item: WorkItem = {
+      id: "item-1",
+      number: 12,
+      position: 1,
+      effectiveProductId: "product-1",
+      title: "Add search",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: "acme/web",
+      pattern: null,
+      patternJudgedAt: null,
+      patternChosenBy: null,
+      patternReason: null,
+      source: "github_issue",
+      status: "done",
+      startAfter: null,
+      createdAt: AT,
+      updatedAt: AT,
+    };
+
+    expect(list({}, [], item)[0]?.productId).toBe("product-1");
   });
 
   test("says that the parts are unknown when no text of the pull request was kept", () => {

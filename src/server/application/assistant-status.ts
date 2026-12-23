@@ -1,5 +1,7 @@
 import {
   attentionWords,
+  CONTINUATION_DENIED_WORDS,
+  CONTINUATION_WAIT_WORDS,
   FAILURE_WORDS,
   IDLE_WORDS,
   KIND_WORDS,
@@ -16,6 +18,8 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { Run } from "@/server/application/ports/run-repository";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
+import { isOneOf } from "@/server/domain/is-one-of";
+import { REPOSITORY_DENIALS } from "@/server/domain/repository-access";
 import {
   cleanUntrustedText,
   stripInvisibleCharacters,
@@ -62,6 +66,7 @@ export type AssistantListedItem = Pick<
   | "changeRequestQueued"
   | "pullRequestConflicting"
   | "inputState"
+  | "continuationWait"
   | "findingFixWait"
   | "factoryWait"
   | "stopResume"
@@ -83,6 +88,7 @@ export type AssistantWorkItem = Pick<
   | "pullRequestConflicting"
   | "factoryWait"
   | "findingFixWait"
+  | "continuationWait"
 > & {
   readonly inputRequest: Pick<
     NonNullable<WorkItemDetail["inputRequest"]>,
@@ -217,10 +223,22 @@ function waitNotes(
     : [FACTORY_WAITS];
 }
 
-const INPUT_NOTES = {
-  unanswered: "人の答えを待っています",
-  queued: "答えを受け取り、実行の枠が空くのを待っています",
-} as const;
+// 入力待ちの文。リポジトリを使えないか、ファクトリー全体の理由で続きが始まらない間は、枠のことを言わず、その理由を言う。
+function inputNote(
+  state: "unanswered" | "queued",
+  {
+    startBlocker,
+    continuationWait,
+  }: Pick<AssistantListedItem, "startBlocker" | "continuationWait">,
+): string {
+  if (state === "unanswered") return "人の答えを待っています";
+  if (startBlocker !== null && isOneOf(REPOSITORY_DENIALS, startBlocker)) {
+    return `答えを受け取りました。${CONTINUATION_DENIED_WORDS}`;
+  }
+  return continuationWait === null
+    ? "答えを受け取り、実行の枠が空くのを待っています"
+    : `答えを受け取りました。${CONTINUATION_WAIT_WORDS[continuationWait]}`;
+}
 
 function listedLine(item: AssistantListedItem): string {
   const notes = [
@@ -229,7 +247,7 @@ function listedLine(item: AssistantListedItem): string {
       : [START_BLOCKER_WORDS[item.startBlocker]]),
     ...pauseNotes(item),
     ...runNotes(item),
-    ...(item.inputState === null ? [] : [INPUT_NOTES[item.inputState]]),
+    ...(item.inputState === null ? [] : [inputNote(item.inputState, item)]),
     ...(item.changeRequestQueued ? ["修正依頼が並んでいます"] : []),
     ...(item.pullRequestConflicting
       ? ["PR が既定のブランチと衝突しています"]
@@ -383,7 +401,7 @@ export function workItemParts(
     ...lastRunLines(latest),
     ...(item.inputRequest === null
       ? []
-      : [`- 入力待ち: ${INPUT_NOTES[item.inputRequest.state]}`]),
+      : [`- 入力待ち: ${inputNote(item.inputRequest.state, item)}`]),
     ...pullRequestLines(item, runs),
   ];
   const texts = [

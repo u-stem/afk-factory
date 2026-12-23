@@ -56,7 +56,9 @@ export function sleepingClaudePids(fakes: Fakes): number[] {
 }
 
 /**
- * 眠っている偽の caffeinate の pid を読む。起動のたびに足され、止まったと確かめて消すまで残る。
+ * 眠っている偽の caffeinate の pid を読む。起動のたびに足される。
+ *
+ * TERM などか上限の時間で終わるときは、偽物が自分で消す。SIGKILL で止まったときは、止まったと確かめて消すまで残る。
  *
  * @param fakes 書き出した偽物。
  */

@@ -1,4 +1,5 @@
 import architecture from "@guide/architecture.md" with { type: "text" };
+import assistant from "@guide/assistant.md" with { type: "text" };
 import autoRun from "@guide/auto-run.md" with { type: "text" };
 import cli from "@guide/cli.md" with { type: "text" };
 import data from "@guide/data.md" with { type: "text" };
@@ -56,6 +57,7 @@ const SOURCES: readonly {
       ["pull-requests", pullRequests],
       ["issues", issues],
       ["notifications", notifications],
+      ["assistant", assistant],
     ],
   },
   {
@@ -109,6 +111,23 @@ export const FIRST_DOC_SLUG = "overview";
  */
 export function findDocPage(slug: string): DocPage | undefined {
   return DOC_PAGES.find((page) => page.slug === slug);
+}
+
+/**
+ * ページと見出しを指す文を返す。ほかの画面から、ページへのリンクの名前に使う。
+ *
+ * @param slug URL の名前。
+ * @param anchor 見出しの `#` の後ろの名前。ページ全体を指すときは null。
+ * @returns ページの題。見出しがあれば、後ろに添える。ページがないときは undefined。
+ */
+export function docLinkLabel(
+  slug: string,
+  anchor: string | null,
+): string | undefined {
+  const page = findDocPage(slug);
+  if (page === undefined) return undefined;
+  const heading = page.headings.find(({ id }) => id === anchor);
+  return heading === undefined ? page.title : `${page.title} · ${heading.text}`;
 }
 
 /**

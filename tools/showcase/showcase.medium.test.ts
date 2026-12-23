@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
+import { readIssueLeftover } from "@/server/application/read-issue-leftover";
 import { progressOf } from "@/server/domain/away";
 import { judgeFindingFix } from "@/server/domain/finding-fix-status";
 import { resumeOrder } from "@/server/domain/next-work-item";
@@ -24,9 +25,12 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 import { FIX_WAITING_REVIEW_KEY } from "./finding-fix-wait";
@@ -115,6 +119,39 @@ describe("buildShowcase", () => {
       ),
     ).toBe(true);
   });
+
+  test.each([
+    ["leftover-open", "open", true, "listed"],
+    ["leftover-closing", "closing", false, "listed"],
+    ["leftover-close-failed", "close_failed", true, "listed"],
+    ["leftover-other-repository", "open", false, "listed"],
+    ["leftover-unknown", "open", true, "unknown"],
+  ] as const)(
+    "has %s, an issue left after the merge in the state %s",
+    (key, state, closable, omissions) => {
+      const target = createSqliteIssueLeftoverStore(db).findTarget(
+        showcase.ids.items[key] ?? "",
+      );
+      if (target === undefined) throw new Error(`No leftover issue: ${key}`);
+
+      const leftover = readIssueLeftover(target, {
+        runs: createSqliteRunRepository(db),
+        workItems: createSqliteWorkItemRepository(db),
+        products: createSqliteProductRepository(db, {
+          clock: systemClock,
+          entry: "api",
+        }),
+        issues: createSqliteIssueIntakeStore(db, (message) => {
+          throw new Error(message);
+        }),
+        splits: createSqliteWorkItemSplitRepository(db),
+      });
+
+      expect(leftover?.state).toBe(state);
+      expect(leftover?.closable).toBe(closable);
+      expect(leftover?.omissions.kind).toBe(omissions);
+    },
+  );
 
   test("keeps auto-run off", () => {
     const settings = createSqliteFactorySettingsRepository(db, {

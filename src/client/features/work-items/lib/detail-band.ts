@@ -19,6 +19,7 @@ export type BandItem = Pick<
   | "changeRequest"
   | "cancelReason"
   | "inputRequest"
+  | "continuationWait"
   | "postMerge"
 >;
 
@@ -45,6 +46,8 @@ export function bandFactsOf(
     cancelReason: item.cancelReason,
     // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
     inputState: item.inputRequest?.state ?? null,
+    // 続きが、ファクトリー全体の理由で始まらない間は、帯が、枠のことではなく、その理由を言う。
+    continuationWait: item.continuationWait,
     // 並んでいる依頼を、サーバーが答えた理由が止めているときは、帯が、その理由を言う。
     changeRequestWait: changeRequestWaitOf(item.changeRequest),
     // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。

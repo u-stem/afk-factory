@@ -1,6 +1,12 @@
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import {
+  continuationBlocksOf,
+  type ContinuationWait,
+  continuationWaitOf,
+} from "@/server/application/continuation-wait";
+import type { FactoryStop } from "@/server/application/factory-stops";
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
@@ -263,10 +269,15 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly relabelKept: boolean;
   /**
-   * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。
+   * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。値の意味は、`FindingFixWait` の定義にある。ほかは null。
    * 待っている間は、人の出番ではない。画面と CLI が、待っていることを出す。MCP の入口には出さない。
    */
   readonly findingFixWait: FindingFixWait | null;
+  /**
+   * 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由(`continuationWaitOf`)。枠を待つだけのときと、ほかは null。
+   * 一覧の同じ欄と、同じ答えである。画面と CLI が、いつ始まるかの文を選ぶのに使う。MCP の入口には出さない。
+   */
+  readonly continuationWait: ContinuationWait | null;
   /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号。一覧の同じ欄と、同じ答えである。ほかは null。MCP の入口には出さない。 */
   readonly factoryWait: FactoryWait | null;
   /**
@@ -566,6 +577,19 @@ function runningFixEntriesOf(
     : undefined;
 }
 
+// 続きを待っているかを決める事実。`open` は開いた止まりで、`newestRun` は、修正の実行も含めた最新の実行。
+function continuationFactsOf(
+  item: WorkItem,
+  open: InputRequest | undefined,
+  newestRun: Run | undefined,
+): Parameters<typeof continuationWaitOf>[0] {
+  return {
+    status: item.status,
+    inputState: open === undefined ? null : inputState(open),
+    run: newestRun ?? null,
+  };
+}
+
 /** 詳細に出す値を読む相手。 */
 type Deps = {
   readonly repository: WorkItemRepository;
@@ -619,6 +643,8 @@ type Deps = {
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
+  /** 新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。 */
+  readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
   /** 元の項目とレビューの項目を、互いに引く関数。 */
   readonly reviewLinks: ReviewOriginResolver;
   /** 付け直しが、レビューの投稿を待つかを決める設定。 */
@@ -946,12 +972,16 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       open !== undefined,
       cancelReason === "pr_closed" || cancelReason === "pr_taken",
     );
+    const continuationWait = continuationWaitOf(
+      continuationFactsOf(item, open, runs[0]),
+      deps.factoryStops,
+    );
     return {
       ...item,
       ...resolveWorkItemStart(
         item,
         repositoriesOf(item, deps.products),
-        deps.blocks,
+        continuationBlocksOf(deps.blocks, continuationWait),
         now,
       ),
       canceledMidRun,
@@ -980,6 +1010,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       pullRequest: pullRequestOf(item.source, origin),
       cancelReason,
       ...reviewWaitFieldsOf(item, origin, runs, deps),
+      continuationWait,
       doneReason,
       issueClose: issueCloseOf(item, doneReason, issue, deps.closures),
       issueLeftover: issueLeftoverOf(id, deps),

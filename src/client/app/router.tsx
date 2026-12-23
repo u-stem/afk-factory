@@ -72,6 +72,7 @@ import {
   fetchCiFileContent,
   fetchCiFiles,
   fetchFinishedWorkItems,
+  fetchLeftoverIssues,
   fetchRepositorySetups,
   fetchRunLog,
   fetchRuns,
@@ -87,6 +88,7 @@ import {
 } from "@/client/features/work-items/components/work-items-page";
 import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
 import { leavesResult } from "@/client/features/work-items/lib/investigation-result";
+import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftover";
 import { isFirstRun } from "@/client/features/work-items/lib/tab-empty-text";
 import {
   DEFAULT_DONE_VIEW,
@@ -262,17 +264,42 @@ const DONE_TAB_OPTIONS = {
 // 終了のタブの中で、読むものを変える移動(「さらに表示」と、並べる項目の選択)。履歴は足さず、スクロールの位置も保つ。
 const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
 
+// 元の Issue が残っている項目。補う知らせなので、読めなくても投げず、一覧はそのまま出す。
+// 読めなければ、最後に読めた値を出し、それを知らせる。一度も読めていなければ、残っている項目がないときと同じ見た目になる。
+const loadLastLeftoverIssues = createLastGoodLoader(fetchLeftoverIssues);
+async function loadLeftoverIssues(
+  routeId: string,
+  report: (routeId: string, stale: boolean) => void,
+) {
+  const { value, stale } = await loadLastLeftoverIssues();
+  report(routeId, stale);
+  return value ?? [];
+}
+
 // 作業項目の一覧の画面の枠。見出し、追加のボタン、要対応、自動、保留、終了のタブを持ち、タブの本文を `Outlet` に描く。
 // 4つのタブ(`/attention`、`/auto`、`/held`、`/done`)を子のルートにして、タブを移っても枠を作り直さない。
 // パスを持たない枠なので、「戻る」の画面の見分け(`screenKey`)では、4つのタブが同じ画面になる。
 // 終了のタブ以外の3つは、枠が読んだ一覧を共有する。タブの名前の数が、ほかのタブの数も要るため。
 // 終了のタブも、数のために枠の一覧を読む。終わった項目は数だけが載り、中身は終了のタブが別に読む。
-const loadWorkItems = reloadSafe(() => fetchWorkItems());
+// 元の Issue が残っている項目も、枠が読む。終了のタブの名前の点が、ほかのタブを開いているときも要るため。
+const workItemsStale = createSourceStale(markStale);
+const loadWorkItems = reloadSafe(
+  () => fetchWorkItems(),
+  undefined,
+  undefined,
+  workItemsStale("items"),
+);
 
 const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "work-items",
-  loader: (context) => loadWorkItems(undefined, context),
+  loader: async (context) => {
+    const [list, leftovers] = await Promise.all([
+      loadWorkItems(undefined, context),
+      loadLeftoverIssues(context.route.id, workItemsStale("leftovers")),
+    ]);
+    return { ...list, leftovers };
+  },
   component: WorkItemsRoute,
 });
 
@@ -280,7 +307,7 @@ const workItemsRoute = createRoute({
 // 読むのはファクトリー全体の Issue と PR なので、プロダクトのページには置かない。
 // 機能どうしは import しないので、枠が持つ同期を、ここで渡す。
 function WorkItemsRoute() {
-  const { items } = workItemsRoute.useLoaderData<typeof router>();
+  const { items, leftovers } = workItemsRoute.useLoaderData<typeof router>();
   const { githubSync } = useShellSwitches();
   const tab = useListTab({
     attention: attentionItemsRoute.id,
@@ -298,6 +325,7 @@ function WorkItemsRoute() {
       }
       tab={tab}
       counts={tabCounts(items, undefined)}
+      hasLeftoverIssues={leftovers.length > 0}
       links={{
         attention: linkOptions({ to: "/attention" }),
         auto: linkOptions({ to: "/auto" }),
@@ -365,12 +393,14 @@ const doneItemsRoute = createRoute({
 
 function DoneItemsRoute() {
   const page = doneItemsRoute.useLoaderData<typeof router>();
-  const { items, doneCount } = workItemsRoute.useLoaderData<typeof router>();
+  const { items, doneCount, leftovers } =
+    workItemsRoute.useLoaderData<typeof router>();
   const { limit, view } = doneItemsRoute.useLoaderDeps<typeof router>();
   const navigate = doneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
       items={page.items}
+      leftovers={leftovers}
       firstRun={isFirstRun(tabCounts(items, undefined), doneCount)}
       finishedCount={doneCount}
       products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
@@ -943,7 +973,7 @@ function WelcomeBackRoute() {
 // 作り直した要素には、止まったポインターのホバーが、次にポインターが動くまで当たらない。
 // 一覧は、並べ替えの状態を全件で持つので、絞らずに全件を読む(useWorkItemOrder)。プロダクトとは、並べて読む。
 // 終了のタブ以外の3つは、枠が読んだ一覧を共有する。終了のタブも、タブの名前の数のために、枠の一覧を読む。
-// 2つの読み込みは同じルートの知らせを出すので、まとめて1つにする。読めなかった一覧が、読めたプロダクトに隠れないため。
+// 3つの読み込みは同じルートの知らせを出すので、まとめて1つにする。読めなかった一覧が、読めたプロダクトに隠れないため。
 const productStale = createSourceStale(markStale);
 const loadProduct = reloadSafe(
   fetchProduct,
@@ -962,15 +992,17 @@ const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
   loader: async ({ params, ...context }) => {
-    const [product, list] = await Promise.all([
+    const [product, list, leftovers] = await Promise.all([
       loadProduct(params.id, context),
       loadProductWorkItems(undefined, context),
+      loadLeftoverIssues(context.route.id, productStale("leftovers")),
     ]);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
     return {
       product,
       items: list.items,
+      leftovers: leftoverIssuesOf(leftovers, product.id),
       // 終わった項目の数。一覧が空のときの文を決めるのに使う。中身は、終了のタブが別に読む。
       doneCount: list.doneCountByProduct[product.id] ?? 0,
     };
@@ -979,11 +1011,17 @@ const productRoute = createRoute({
 });
 
 function ProductRoute() {
-  const { product, items } = productRoute.useLoaderData<typeof router>();
+  const { product, items, leftovers } =
+    productRoute.useLoaderData<typeof router>();
   return (
     // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
     // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、ダイアログの状態を持ち越さないようにする。
-    <ProductPage key={product.id} product={product} items={items} />
+    <ProductPage
+      key={product.id}
+      product={product}
+      items={items}
+      hasLeftoverIssues={leftovers.length > 0}
+    />
   );
 }
 
@@ -993,9 +1031,11 @@ function ProductRoute() {
 function ProductPage({
   product,
   items,
+  hasLeftoverIssues,
 }: {
   product: ProductDetail;
   items: WorkItemList["items"];
+  hasLeftoverIssues: boolean;
 }) {
   const actions = useProductActions(product);
   // 描いているタブ。移る先の読み込みを待つ間は、前のタブの本文が出ているので、位置ではなく描いているマッチで決める。
@@ -1014,6 +1054,7 @@ function ProductPage({
         commands={actions.commands}
         tab={tab}
         counts={tabCounts(items, product.id)}
+        hasLeftoverIssues={hasLeftoverIssues}
         links={{
           attention: linkOptions({ to: "/products/$id/attention", params }),
           auto: linkOptions({ to: "/products/$id/auto", params }),
@@ -1087,13 +1128,14 @@ const productDoneItemsRoute = createRoute({
 
 function ProductDoneItemsRoute() {
   const page = productDoneItemsRoute.useLoaderData<typeof router>();
-  const { product, items, doneCount } =
+  const { product, items, doneCount, leftovers } =
     productRoute.useLoaderData<typeof router>();
   const { limit, view } = productDoneItemsRoute.useLoaderDeps<typeof router>();
   const navigate = productDoneItemsRoute.useNavigate();
   return (
     <DoneWorkItems
       items={page.items}
+      leftovers={leftovers}
       firstRun={isFirstRun(tabCounts(items, product.id), doneCount)}
       finishedCount={doneCount}
       products={[]}

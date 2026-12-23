@@ -18,6 +18,7 @@ import {
   newestAttemptId,
   QUEUED_ATTEMPT_ID,
 } from "@/client/features/work-items/lib/run-attempts";
+import type { ContinuationHold } from "@/shared/run-labels";
 
 /**
  * 状況のタブの、回の並び。新しい順に、回ごとの結果、時間、金額、PR と、開くと中身を出す。
@@ -43,6 +44,7 @@ import {
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
  * @param stopReasonInBand 知らせの帯が、入力待ちの止まった理由を言っているか(`bandShowsStopReason`)。言っているときだけ、一番新しい回の詳細から、ファクトリーの最初の文を省く。
  * @param rereviewPending 着手待ちのレビューの項目が、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
+ * @param continuationHold 続きを止めているもの(`continuationHoldOf`)。一時停止した回の文が使う。枠を待つだけなら null。
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
@@ -59,6 +61,7 @@ export function RunAttempts({
   itemStatus,
   stopReasonInBand,
   rereviewPending,
+  continuationHold,
   itemKind,
   currentPrUrl,
   originNumber,
@@ -75,6 +78,7 @@ export function RunAttempts({
   itemStatus: WorkItemStatus;
   stopReasonInBand: boolean;
   rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
+  continuationHold: ContinuationHold | null;
   itemKind: WorkItemKind;
   currentPrUrl: string | null;
   /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */
@@ -125,6 +129,7 @@ export function RunAttempts({
               itemStatus={itemStatus}
               stopReasonInBand={stopReasonInBand}
               rereviewPending={rereviewPending}
+              continuationHold={continuationHold}
               currentPrUrl={currentPrUrl}
               originNumber={originNumber}
               shownStopId={shownStopId}

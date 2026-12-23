@@ -262,7 +262,9 @@ describe("createClaudeRunner", () => {
 
     const outcome = await runner(command).run(request());
 
-    expect(outcome).toMatchObject({ rateLimit: { observedAt: NOW } });
+    expect("rateLimit" in outcome && outcome.rateLimit?.observedAt).toEqual(
+      NOW,
+    );
   });
 
   test("returns the last rate limit", async () => {
@@ -270,8 +272,8 @@ describe("createClaudeRunner", () => {
 
     const outcome = await runner(command).run(request());
 
-    expect(outcome).toMatchObject({
-      rateLimit: {
+    expect("rateLimit" in outcome && outcome.rateLimit).toEqual(
+      expect.objectContaining({
         status: "allowed",
         resetsAt: new Date(1_800_000_000_000),
         windows: [
@@ -281,8 +283,8 @@ describe("createClaudeRunner", () => {
             resetsAt: new Date(1_800_000_000_000),
           },
         ],
-      },
-    });
+      }),
+    );
   });
 
   test("reads the last line without a newline", async () => {

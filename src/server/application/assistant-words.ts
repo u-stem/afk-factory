@@ -1,4 +1,5 @@
 import type { Attention } from "@/server/application/attention";
+import type { ContinuationWait } from "@/server/application/continuation-wait";
 import type { StartIdleReason } from "@/server/application/start-state";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
@@ -111,6 +112,21 @@ export const PAUSE_WORDS: Readonly<Record<PauseReason, string>> = {
   design_review: "設計の確認を待っています",
   design_redo: "設計の書き直しを待っています",
 };
+
+/** 続きがファクトリー全体の理由で始まらない間の文。 */
+export const CONTINUATION_WAIT_WORDS: Readonly<
+  Record<ContinuationWait, string>
+> = {
+  held: "更新の準備のため続きはまだ始めません。終わると始めます",
+  update_pending:
+    "新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
+  usage_limited:
+    "利用の上限に達しているため続きはまだ始めません。解除されると始めます",
+};
+
+/** 続きが、リポジトリを使えなくて始まらない間の文。人が直すまで始まらないので、いつ始めるかを言わない。 */
+export const CONTINUATION_DENIED_WORDS =
+  "リポジトリを使えないため続きはまだ始めません";
 
 /** ファクトリーが止まった一時停止を、自分では再開しないときの文。 */
 export const STOP_GAVE_UP_WORDS = "自動では再開しませんでした";

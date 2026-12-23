@@ -532,8 +532,14 @@ describe("createApproveGateDocument with a split", () => {
 
     expect(await approve()).toEqual({ ok: true });
     expect(started.count).toBe(1);
-    expect(written[0]?.children[0]).toMatchObject({
-      item: {
+    const child = written[0]?.children[0];
+    expect({
+      item: child?.item,
+      order: child?.order,
+      dependsOn: child?.dependsOn,
+      criteria: child?.criteria,
+    }).toEqual({
+      item: expect.objectContaining({
         id: "child-1",
         title: "Add the tables",
         kind: ITEM.kind,
@@ -544,20 +550,25 @@ describe("createApproveGateDocument with a split", () => {
         pattern: "implementation",
         patternChosenBy: "factory",
         patternJudgedAt: NOW,
-      },
+      }),
       order: 1,
       dependsOn: [],
       criteria: [1],
     });
-    expect(written[0]?.children[0]?.item.description).toContain(
-      "- （1）The tables exist.",
-    );
-    expect(written[0]?.change).toMatchObject({
+    expect(child?.item.description).toContain("- （1）The tables exist.");
+    const change = written[0]?.change;
+    expect({
+      reason: change?.reason,
+      actor: change?.actor,
+      runId: change?.runId,
+      approval: change?.approval,
+      run: change?.run,
+    }).toEqual({
       reason: "design_split",
       actor: "human",
       runId: "run-1",
       approval: { document: "design", digest: RECORDED.digest },
-      run: { result: "succeeded", finishedAt: NOW },
+      run: expect.objectContaining({ result: "succeeded", finishedAt: NOW }),
     });
   });
 

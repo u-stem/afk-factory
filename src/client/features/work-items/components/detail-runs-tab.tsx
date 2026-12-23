@@ -11,9 +11,13 @@ import { GateReviewSection } from "@/client/features/work-items/components/gate-
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
 import { IssueChangeNotice } from "@/client/features/work-items/components/issue-change-notice";
+import { IssueLeftoverNotice } from "@/client/features/work-items/components/issue-leftover-notice";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
-import { useAcknowledgeIssueChangesAction } from "@/client/features/work-items/hooks/use-item-action";
+import {
+  useAcknowledgeIssueChangesAction,
+  useDecideLeftoverIssueAction,
+} from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import {
   type BandFacts,
@@ -36,7 +40,7 @@ import {
   pullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
 import { commentIntakeNotice } from "@/shared/request-entry-text";
-import { bandShowsStopReason } from "@/shared/run-labels";
+import { bandShowsStopReason, continuationHoldOf } from "@/shared/run-labels";
 
 // 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。見せている変化の時刻を、操作に添える。
 function IssueChangeSection({
@@ -56,6 +60,24 @@ function IssueChangeSection({
       takeIn={issueChangeTakeInOf(item)}
       issueUrl={issue.url}
       ack={acknowledge}
+    />
+  );
+}
+
+// マージの後に残った元の Issue の知らせ。閉じるか残すかを選ぶ操作は、この部品が持つ。
+function IssueLeftoverSection({
+  item,
+  issueUrl,
+}: {
+  item: WorkItemDetail;
+  issueUrl: string;
+}) {
+  return (
+    <IssueLeftoverNotice
+      leftover={item.issueLeftover}
+      issueUrl={issueUrl}
+      close={useDecideLeftoverIssueAction(item.id, "close")}
+      keep={useDecideLeftoverIssueAction(item.id, "keep")}
     />
   );
 }
@@ -134,7 +156,11 @@ export function DetailRunsTab({
       />
       {/* 足した後に、元の Issue の本文が編集されたか、コメントが付いたときの知らせ。変わった中身は出さず、GitHub へのリンクと「確認済みにする」を置く。 */}
       {item.issue !== null && (
-        <IssueChangeSection item={item} issue={item.issue} />
+        <>
+          <IssueChangeSection item={item} issue={item.issue} />
+          {/* PR をマージした後も、元の Issue が残っているときの知らせ。入れなかった部分を見せ、「閉じる」と「残す」を置く。 */}
+          <IssueLeftoverSection item={item} issueUrl={item.issue.url} />
+        </>
       )}
       {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
       <IntakeNotice
@@ -186,6 +212,7 @@ export function DetailRunsTab({
         itemStatus={item.status}
         stopReasonInBand={stopReasonInBand}
         rereviewPending={item.rereviewPending}
+        continuationHold={continuationHoldOf(item)}
         itemKind={item.kind}
         currentPrUrl={pullRequest?.url ?? null}
         originNumber={item.originItem?.number ?? null}

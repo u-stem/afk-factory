@@ -372,9 +372,10 @@ describe("listPostable", () => {
       NOW,
     );
 
-    expect(store.listPostable(() => {})[0]).toMatchObject({
+    const review = store.listPostable(() => {})[0];
+    expect({ postId: review?.postId, post: review?.post }).toEqual({
       postId: "post-1",
-      post: {
+      post: expect.objectContaining({
         state: "waiting_pending_review",
         reason: null,
         attempts: 0,
@@ -382,7 +383,7 @@ describe("listPostable", () => {
         status: null,
         url: null,
         updatedAt: NOW,
-      },
+      }),
     });
   });
 

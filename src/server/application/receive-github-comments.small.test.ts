@@ -424,7 +424,21 @@ describe("a comment that is received", () => {
 
     await world.receive();
 
-    expect(world.calls.received).toMatchObject([
+    expect(
+      world.calls.received.map((call) => ({
+        workItemId: call.workItemId,
+        originRunId: call.originRunId,
+        entries: call.entries.map(({ kind, body, github }) => ({
+          kind,
+          body,
+          nodeId: github.nodeId,
+          databaseId: github.databaseId,
+          commentedAt: github.commentedAt,
+        })),
+        maxEntries: call.maxEntries,
+        at: call.at,
+      })),
+    ).toEqual([
       {
         workItemId: "item-1",
         originRunId: "run-1",
@@ -432,11 +446,9 @@ describe("a comment that is received", () => {
           {
             kind: "issue_comment",
             body: "Body of IC_1",
-            github: {
-              nodeId: "IC_1",
-              databaseId: 100,
-              commentedAt: WRITTEN_AT,
-            },
+            nodeId: "IC_1",
+            databaseId: 100,
+            commentedAt: WRITTEN_AT,
           },
         ],
         maxEntries: REQUEST_ENTRIES_MAX,

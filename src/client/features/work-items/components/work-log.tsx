@@ -18,6 +18,7 @@ import {
 import { AnimatePresence, frame, m } from "motion/react";
 import { memo, type ReactNode, useId, useLayoutEffect, useRef } from "react";
 
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { RenderGuard } from "@/client/components/render-guard";
 import type {
@@ -27,7 +28,6 @@ import type {
   WorkLog,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import {
   CommandDescription,
   WrappedCommandDescription,

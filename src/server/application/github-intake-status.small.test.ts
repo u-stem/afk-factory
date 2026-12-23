@@ -112,11 +112,13 @@ describe("createGithubIntakeStatus", () => {
     const status = statusOf();
     await status.track("pullRequests", async () => FAILED)();
 
-    expect(status.view().pullRequests).toMatchObject({
-      lastReadAt: NOW,
-      failed: true,
-      failures: [NETWORK],
-    });
+    expect(status.view().pullRequests).toEqual(
+      expect.objectContaining({
+        lastReadAt: NOW,
+        failed: true,
+        failures: [NETWORK],
+      }),
+    );
   });
 
   test("clears the failure after a round that read everything", async () => {
@@ -153,13 +155,15 @@ describe("createGithubIntakeStatus", () => {
       })(),
     ).rejects.toBe(error);
 
-    expect(status.view().issues).toMatchObject({
-      reading: false,
-      held: false,
-      lastReadAt: NOW,
-      failed: true,
-      failures: [{ target: "round", reason: "unexpected_error" }],
-    });
+    expect(status.view().issues).toEqual(
+      expect.objectContaining({
+        reading: false,
+        held: false,
+        lastReadAt: NOW,
+        failed: true,
+        failures: [{ target: "round", reason: "unexpected_error" }],
+      }),
+    );
   });
 });
 
@@ -184,11 +188,13 @@ describe("while the factory holds new work", () => {
     const run = status.track("issues", round.read)();
     round.finish(READ);
     await run;
-    expect(status.view().issues).toMatchObject({
-      reading: false,
-      held: false,
-      lastReadAt: NOW,
-    });
+    expect(status.view().issues).toEqual(
+      expect.objectContaining({
+        reading: false,
+        held: false,
+        lastReadAt: NOW,
+      }),
+    );
   });
 
   test("reads a running round as reading, then waits for the hold", async () => {

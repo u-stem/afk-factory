@@ -9,6 +9,7 @@ import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import { DoneFilterSelect } from "@/client/features/work-items/components/done-filter-select";
+import { LeftoverIssueSection } from "@/client/features/work-items/components/leftover-issue-section";
 import {
   EmptyState,
   ListOrEmpty,
@@ -21,6 +22,7 @@ import { SectionList } from "@/client/features/work-items/components/work-item-s
 import { useDoneShowMore } from "@/client/features/work-items/hooks/use-done-show-more";
 import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
 import { useWorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
+import { LEFTOVER_TAB_MARK_TEXT } from "@/client/features/work-items/lib/issue-leftover";
 import { hasClockRow } from "@/client/features/work-items/lib/run-labels";
 import {
   doneTabEmptyText,
@@ -43,6 +45,7 @@ import {
   type TabCounts,
   tabOfItem,
 } from "@/client/lib/list-tabs";
+import type { LeftoverIssue } from "@/shared/api-types";
 import { rowNoteOf } from "@/shared/run-labels";
 import type { SectionFactory } from "@/shared/work-item-sections";
 
@@ -55,6 +58,7 @@ import type { SectionFactory } from "@/shared/work-item-sections";
  * `toolbar` は上の帯の右で、追加のボタンの左に置くもの(全体の一覧の「同期」、プロダクトのページの「プロダクトの設定」)、`commands` は ⌘K に足す、この画面のコマンドである。
  * `tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作る)である。
  * `counts` は、タブの名前に添える数の元になる、区切るタブごとの項目の数である。
+ * `hasLeftoverIssues` は、元の Issue が残っている項目が、この一覧の範囲にあるか。あれば、終了のタブに点を付ける。
  * `children` は、開いているタブの本文(`OpenWorkItems` か `DoneWorkItems`)である。
  */
 export function WorkItemsPage({
@@ -63,6 +67,7 @@ export function WorkItemsPage({
   commands,
   tab,
   counts,
+  hasLeftoverIssues,
   links,
   children,
 }: {
@@ -71,6 +76,7 @@ export function WorkItemsPage({
   commands?: PageCommandGroup;
   tab: ListTab;
   counts: TabCounts;
+  hasLeftoverIssues: boolean;
   links: Readonly<Record<ListTab, LinkOptions>>;
   children: ReactNode;
 }) {
@@ -92,6 +98,10 @@ export function WorkItemsPage({
             label: LIST_TAB_LABELS[listTab],
             link: links[listTab],
             count: tabCountOf(listTab, counts),
+            mark:
+              listTab === "done" && hasLeftoverIssues
+                ? LEFTOVER_TAB_MARK_TEXT
+                : undefined,
           }))}
           current={LIST_TABS.indexOf(tab)}
         />
@@ -167,9 +177,11 @@ export function OpenWorkItems({
 
 /**
  * 終了のタブ。終わった(完了か中止の)項目を、区切らずに、終わった新しい順に並べる。
+ * 元の Issue が残っている項目があれば、その上に、区切り「元の Issue の確認」を置く。
  *
  * 行の左には結果を、右端には終わった日を出す。タイトルの下には何も付け足さないので、行は1行になる。順位の欄は置かず、並べ替えもしない。
  * `items` は、サーバーが終わった新しい順に返したまま渡す。
+ * `leftovers` は、元の Issue が残っている項目で、一覧の範囲に絞って渡す。`view` では絞らない。
  * `products` は生きているプロダクトの一覧で、行のプロダクト名を引くのに使う。プロダクトのページでは空にする。
  * `inProduct` は、プロダクトのページか。空の表示の文を決めるのに使う。
  * `firstRun` は、作業項目がまだ1件もないか(`isFirstRun`)。空の表示の文を決めるのに使う。
@@ -180,6 +192,7 @@ export function OpenWorkItems({
  */
 export function DoneWorkItems({
   items,
+  leftovers,
   products,
   inProduct,
   firstRun,
@@ -191,6 +204,7 @@ export function DoneWorkItems({
   onShowMore,
 }: {
   items: readonly WorkItemSummary[];
+  leftovers: readonly LeftoverIssue[];
   products: readonly ProductOption[];
   inProduct: boolean;
   firstRun: boolean;
@@ -234,6 +248,7 @@ export function DoneWorkItems({
           }}
         />
       )}
+      <LeftoverIssueSection items={leftovers} products={products} now={now} />
       <ListOrEmpty
         empty={items.length === 0}
         emptyState={
