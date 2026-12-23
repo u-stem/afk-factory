@@ -1,3 +1,4 @@
+import { KIND_WORDS } from "@/server/application/assistant-words";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import {
   flowOf,
@@ -32,16 +33,6 @@ export const READINESS_CRITERIA = {
   /** 迷ったときの向き。挙げない側に倒す。 */
   bias: "迷ったときは、挙げないでください。",
 } as const;
-
-// 種別の呼び名。画面と同じ言葉である。サーバーは画面向けの言葉を持たないので、頼みの文に使う分だけ、ここに持つ。
-const KIND_NAMES: Readonly<Record<WorkItemKind, string>> = {
-  feature: "機能",
-  bug: "不具合",
-  chore: "改善",
-  setup: "初期設定",
-  investigation: "調査",
-  review: "レビュー",
-};
 
 // 流れごとの、やり遂げるという言葉の意味と、大きすぎる場合の言い方。
 // レビューは、確かめの入力が受けない種別(`ADDABLE_KINDS` の外)なので、ふだんは使わない。種別の全体を型で満たすために持つ。
@@ -118,7 +109,7 @@ export function readinessPrompt(
     "次の作業項目を、人に質問せずに最後までやり遂げられるかを判断してください。ファイルを読み書きしないでください。コマンドも流さないでください。作業項目の文だけを読んで答えてください。",
     "- 作業するエージェントは、リポジトリのコードと文書を読めます。ただし、人に質問できません。",
     `- やり遂げるとは、${texts.finish}です。`,
-    `- 種別は「${KIND_NAMES[subject.kind]}」です。`,
+    `- 種別は「${KIND_WORDS[subject.kind]}」です。`,
     product === null
       ? "- プロダクトは、まだ決まっていません。"
       : "- プロダクトは決まっています。",
