@@ -292,6 +292,85 @@ describe("pickLogLines", () => {
     ).toEqual([]);
   });
 
+  // Playwright の形のログ。落ちたテストの一覧の後ろに、理由の付いた見出しがまとまって出る。
+  const playwrightLog = (names: readonly string[], between: number) => {
+    const server = (name: string) =>
+      noise(between, `[WebServer] ${name} ${"served a page ".repeat(13)}`);
+    const reasonOf = (name: string) => [
+      `    Error: ${name} is not visible`,
+      `    Locator: getByText(${name})`,
+      `    Expected: ${name}`,
+      `    Received: hidden ${name}`,
+    ];
+    return {
+      reasonOf,
+      lines: [
+        ...names.flatMap((name) => [
+          ...server(name),
+          `  ✘  1 [chromium] › a.spec.ts:3:1 › ${name}`,
+        ]),
+        ...server("last"),
+        ...names.flatMap((name, index) => [
+          `  ${index + 1}) [chromium] › a.spec.ts:3:1 › ${name} ─────`,
+          "",
+          ...reasonOf(name),
+        ]),
+      ],
+    };
+  };
+
+  test("shares the room between the names of the failed tests and the reasons at the end", () => {
+    const names = ["first", "second", "third"];
+    const { lines, reasonOf } = playwrightLog(names, 40);
+
+    const kept = pickLogLines(lines, CI_JOB_LOG_MAX).text.split("\n");
+
+    const besideNames = lines.flatMap((one, index) =>
+      one.includes("✘") ? lines.slice(index - 1, index + 2) : [],
+    );
+    expect(besideNames).toHaveLength(9);
+    expect(
+      [...besideNames, ...names.flatMap(reasonOf)].filter(
+        (one) => !kept.includes(one),
+      ),
+    ).toEqual([]);
+  });
+
+  test("keeps the headings at the end when the list of the failed tests is longer than half of the room", () => {
+    const names = Array.from({ length: 150 }, (_, index) => `test ${index}`);
+    const { lines } = playwrightLog(names, 1);
+
+    const { text } = pickLogLines(lines, CI_JOB_LOG_MAX);
+
+    expect(text).toContain("✘  1 [chromium] › a.spec.ts:3:1 › test 0\n");
+    expect(text).toContain("  150) [chromium] › a.spec.ts:3:1 › test 149 ");
+    expect(text).toContain("    Received: hidden test 147\n");
+  });
+
+  test("keeps a line at the end that may tell the failure when many before it may too", () => {
+    const { text } = pickLogLines(
+      [...noise(500, "an error may follow"), "the last error", ...noise(100)],
+      1000,
+    );
+
+    expect(text).toContain("the last error");
+  });
+
+  test("fills the rest of the room from the end without the passed tests", () => {
+    const { text } = pickLogLines(
+      [
+        ...noise(500),
+        ...noise(500, "  ✓  1 [chromium] › opens"),
+        "3 skipped",
+        ...noise(5, "(pass) adds"),
+      ],
+      1000,
+    );
+
+    expect(text).not.toMatch(/✓|\(pass\)/);
+    expect(text).toContain("cache 499\n[500行を省略]\n3 skipped\n[5行を省略]");
+  });
+
   test("leaves half of the room to what surrounds the names, when many tests fail", () => {
     const lines = Array.from({ length: 500 }, (_, index) => [
       `reason ${index}`,

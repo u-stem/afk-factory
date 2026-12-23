@@ -113,7 +113,7 @@ const UNREAD_LOG_REASONS: Readonly<
   Record<Extract<FailedCheckLog, { kind: "unread" }>["reason"], string>
 > = {
   not_actions: "GitHub Actions のジョブではない",
-  refused: "GitHub に断られた。権限がないか、期限切れ",
+  refused: "GitHub に断られた。権限がない、期限切れ、ログがないなど",
   failed: "読み出しに失敗したか、大きすぎる",
   empty: "ログに文がない",
   limit: "件数か長さの上限を超えた",

@@ -2753,7 +2753,7 @@ describe("the prompts and the logs of the failed jobs", () => {
       [
         `<ci-job-log-missing-n1> ${DATA_NOTICE}\n\n<ci-job-log-missing-n1>`,
         "[GitHub Actions のジョブではない] not_actions",
-        "[GitHub に断られた。権限がないか、期限切れ] refused",
+        "[GitHub に断られた。権限がない、期限切れ、ログがないなど] refused",
         "[読み出しに失敗したか、大きすぎる] failed",
         "[ログに文がない] empty",
         "[件数か長さの上限を超えた] limit",

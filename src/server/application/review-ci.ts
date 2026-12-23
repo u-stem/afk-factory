@@ -11,7 +11,7 @@ import {
  * `read` の `steps` は、ログを切り出した失敗したステップの名前で、空なら、ログ全体から選んだ。`cut` は、長さのために行を省いたこと。`clipped` は、長い行を途中で切ったこと。
  * `unread` の `reason` は、次のどれかである。
  * - `not_actions`: GitHub Actions のジョブではない
- * - `refused`: GitHub に断られた(権限、期限切れなど)
+ * - `refused`: GitHub に断られた(権限がない、期限切れ、ログがないなど)
  * - `failed`: gh が失敗したか、ログが大きすぎた
  * - `empty`: ログに文がなかった
  * - `limit`: 件数か長さの上限のために、渡さなかった

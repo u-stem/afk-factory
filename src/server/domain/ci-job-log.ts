@@ -50,7 +50,7 @@ const SECOND_LENGTH = "2026-01-01T00:00:00".length;
 // 失敗したステップの最後に、ランナーが書く行。
 const STEP_END = /^##\[error\]Process completed with exit code/;
 
-// 通ったテストの行。名前に `error` や `failed` を含むことが多いので、印の行として数えない。印の行の前後としても足さない。
+// 通ったテストの行。名前に `error` や `failed` を含むことが多いので、印の行として数えない。印の行の前後としても、末尾としても足さない。
 const PASSED_LINE = /^\s*(?:\(pass\)|[✓✔√]|ok \d|PASS\b|--- PASS)/;
 
 // 失敗を名指しする行。GitHub Actions、bun test、Playwright、Jest、Go、pytest、TAP の形である。
@@ -204,24 +204,40 @@ function createPicker(lines: readonly string[]) {
 
 type Picker = ReturnType<typeof createPicker>;
 
-// 印の行の前後を、近い行から順に足す。枠に入らない行に当たったら、その側はそこで止める。
+// 印の行の前後を、近い行から足す。どの印の行にも、前と後ろの1行ずつを順番に足し、1周したら、次に近い行へ進む。
+// 印の行を1つずつ済ませると、先の印の行の前後が枠を使い切り、後ろにまとまって出る理由が残らないため。
+// 枠に入らない行に当たったら、その側はそこで止める。
 // 通ったテストの行は飛ばす。並行に流れたテストの行が、落ちたテストの行を囲み、理由の枠を使い切るため。飛ばした行も、前後の行数に数える。
-function addContext(
+function addContexts(
   picker: Picker,
   lines: readonly string[],
-  center: number,
+  centers: readonly number[],
   context: { readonly before: number; readonly after: number },
   max: number,
 ): void {
-  const addSide = (count: number, direction: 1 | -1) => {
-    for (let step = 1; step <= count; step += 1) {
-      const index = center + direction * step;
-      if (PASSED_LINE.test(lines[index] ?? "")) continue;
-      if (!picker.add(index, max)) break;
-    }
-  };
-  addSide(context.before, -1);
-  addSide(context.after, 1);
+  const add = (index: number) =>
+    PASSED_LINE.test(lines[index] ?? "") || picker.add(index, max);
+  // まだ足せる側。
+  let open = centers.flatMap((center) => [
+    { center, direction: -1, count: context.before },
+    { center, direction: 1, count: context.after },
+  ]);
+  for (let step = 1; open.length > 0; step += 1) {
+    open = open.filter(
+      ({ center, direction, count }) =>
+        step <= count && add(center + direction * step),
+    );
+  }
+}
+
+// 先頭と末尾から、交互に並べる。枠が途中で尽きても、ログの前と後ろの、どちらの印の行も残すため。
+// Playwright は、落ちたテストの一覧(`✘`)を先に、理由の付いた見出し(`1) … ›`)を後ろに出す。
+function fromBothEnds(indexes: readonly number[]): number[] {
+  const half = Math.ceil(indexes.length / 2);
+  const back = indexes.slice(half).toReversed();
+  return indexes
+    .slice(0, half)
+    .flatMap((index, at) => [index, ...back.slice(at, at + 1)]);
 }
 
 function indexesOf(
@@ -256,11 +272,11 @@ function joinKept(lines: readonly string[], kept: ReadonlySet<number>): string {
  *
  * 上限に入らないときは、次の順に選び、元の順に並べる。落ちたテストの名前と理由は、ログの途中にあり、末尾だけを残すと消えるため。
  * 1. 失敗を名指しする行(強い印)。上限の半分まで
- * 2. 強い印の前後
+ * 2. 強い印の前後。どの強い印にも、近い行から順番に足す
  * 3. 失敗に関わるかもしれない行(弱い印)と、その前後
- * 4. 末尾
+ * 4. 末尾から前へ
  *
- * 2と3の前後には、通ったテストの行を足さない。
+ * 1から3の印の行は、ログの先頭と末尾から交互に取る。2から4では、通ったテストの行を足さない。
  *
  * @param lines ログの行。
  * @param max 長さの上限(コードポイント)。`CI_JOB_LOG_MIN` 以上を渡す。
@@ -272,29 +288,28 @@ export function pickLogLines(
 ): { readonly text: string; readonly cut: boolean } {
   if (logLength(lines) <= max) return { text: lines.join("\n"), cut: false };
   const picker = createPicker(lines);
-  const strong = indexesOf(
-    lines,
-    (line) => STRONG_LINE.test(line) && !PASSED_LINE.test(line),
+  const strong = fromBothEnds(
+    indexesOf(
+      lines,
+      (line) => STRONG_LINE.test(line) && !PASSED_LINE.test(line),
+    ),
   );
   for (const index of strong) {
     // 枠が小さく、最初の1行が半分に入らないときも、1行は残す。
     // 入らない長い行は飛ばす。後ろにある、短い名前の行を残すため。
     picker.add(index, picker.kept.size === 0 ? max : max / 2);
   }
-  for (const index of strong) {
-    if (picker.kept.has(index)) {
-      addContext(picker, lines, index, STRONG_CONTEXT, max);
-    }
-  }
-  const weak = indexesOf(
-    lines,
-    (line) => WEAK_LINE.test(line) && !PASSED_LINE.test(line),
+  const named = strong.filter((index) => picker.kept.has(index));
+  addContexts(picker, lines, named, STRONG_CONTEXT, max);
+  const weak = fromBothEnds(
+    indexesOf(lines, (line) => WEAK_LINE.test(line) && !PASSED_LINE.test(line)),
   );
   for (const index of weak) {
     if (!picker.add(index, max)) break;
-    addContext(picker, lines, index, WEAK_CONTEXT, max);
+    addContexts(picker, lines, [index], WEAK_CONTEXT, max);
   }
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
+  const rest = indexesOf(lines, (line) => !PASSED_LINE.test(line));
+  for (const index of rest.toReversed()) {
     if (!picker.add(index, max)) break;
   }
   return { text: joinKept(lines, picker.kept), cut: true };

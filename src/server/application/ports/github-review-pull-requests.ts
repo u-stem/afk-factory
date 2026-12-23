@@ -138,7 +138,7 @@ export interface GithubReviewPullRequests {
    *
    * @param repository ジョブがあるリポジトリの正式な表記(`owner/name`)。
    * @param jobId ジョブの ID(`CheckJob` の `id`)。
-   * @returns 読めたログ。GitHub に断られた(権限がない、期限が切れた、消えた)ときは null。大きすぎるログは、失敗である。
+   * @returns 読めたログ。GitHub に断られた(権限がない、期限切れ、ログがないなど)ときは null。大きすぎるログは、失敗である。
    */
   readJobLog(
     repository: string,
