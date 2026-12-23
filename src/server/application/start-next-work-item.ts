@@ -57,7 +57,10 @@ import {
   type RepositoryConfigs,
 } from "@/server/application/repository-configs";
 import type { ReviewCiWait } from "@/server/application/review-ci-wait";
-import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
+import {
+  isHeldByReview,
+  type ReviewResolutionHold,
+} from "@/server/application/review-resolution-hold";
 import type { RouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import type { RunControl } from "@/server/application/run-control";
 import {
@@ -90,7 +93,6 @@ import type { UpdateRun } from "@/server/application/update-run";
 import {
   type ChangeRequest,
   everyEntryAnswers,
-  isAutoConflictOnly,
   isFindingOnly,
   someEntryAnswers,
 } from "@/server/domain/change-request";
@@ -970,8 +972,7 @@ function revisionCandidates(
       continue;
     const origin = inReview.find((run) => run.workItemId === item.id);
     if (origin?.id !== request.originRunId) continue;
-    if (isAutoConflictOnly(request.entries) && deps.reviewHold(origin))
-      continue;
+    if (isHeldByReview(request, origin, deps.reviewHold)) continue;
     if (
       !recentlyBlocked(
         deps,

@@ -29,7 +29,7 @@ export type ReviewResolutionHold = (
 /**
  * 並んでいる依頼が、レビューの指摘の扱いが決まるまで始まらない、ファクトリーが並べた衝突の解消だけの依頼かを答える。
  *
- * 着手の前に依頼を選ぶ確かめ(`start-next-work-item.ts` の `revisionCandidates`)と、同じ答えである。
+ * 着手の前に依頼を選ぶ確かめ(`start-next-work-item.ts` の `revisionCandidates`)と、API の待ちの理由が、どちらもこの関数を使う。始めない依頼と、待っていると答える依頼を、食い違わせないため。
  *
  * @param request 並んでいる依頼。
  * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
