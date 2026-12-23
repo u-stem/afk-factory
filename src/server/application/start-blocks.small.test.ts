@@ -187,6 +187,46 @@ describe("createStartBlocks", () => {
     },
   );
 
+  test("replaces the extension marks of the repository regardless of case, and keeps the wait", () => {
+    const blocks = createStartBlocks();
+    blocks.set("item-1", UNAVAILABLE);
+    blocks.setWait("item-1", "ci_running");
+
+    blocks.replaceExtension("Acme/Kit", DENIED);
+
+    expect([blocks.get("item-1"), blocks.reasonOf("item-1")]).toEqual([
+      DENIED,
+      "ci_running",
+    ]);
+  });
+
+  test.each([
+    [
+      "another extension repository's mark",
+      { reason: "extension_unavailable", repository: "acme/other" },
+    ],
+    ["a repository mark", { reason: "no_push", repository: "acme/kit" }],
+  ] as const)(
+    "keeps other marks when replacing extension marks (%s)",
+    (_case, block) => {
+      const blocks = createStartBlocks();
+      blocks.set("item-1", block);
+
+      blocks.replaceExtension("acme/kit", DENIED);
+
+      expect(blocks.get("item-1")).toEqual(block);
+    },
+  );
+
+  test("puts no mark on an item without one when replacing extension marks", () => {
+    const blocks = createStartBlocks();
+    blocks.setWait("item-1", "ci_running");
+
+    blocks.replaceExtension("acme/kit", DENIED);
+
+    expect(blocks.get("item-1")).toBeUndefined();
+  });
+
   test("lists the reason of an invalid extension mark", () => {
     const blocks = createStartBlocks();
     blocks.set("item-1", BROKEN);

@@ -5,6 +5,10 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import {
+  extensionStartOf,
+  refreshExtensionMarks,
+} from "@/server/application/extension-marks";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
@@ -1839,36 +1843,23 @@ async function hasExtension(
   if (outcome.kind === "unverified") {
     return { kind: "failed", failure: outcome.failure };
   }
-  if (outcome.kind === "checked" && outcome.verdict.kind === "valid") {
+  // 印の名前は、確かめの後に保存先から読み直した名前にする。確かめが改名を書き戻していると、確かめる前に読んだ名前は古い。
+  const current = extensionOf(deps, candidate.productId);
+  // 待ちのために、この確かめが届かない項目の印も、同じ答えに揃える。
+  refreshExtensionMarks(deps.blocks, link, current, outcome);
+  const checked = extensionStartOf(outcome, current?.fullName ?? link.fullName);
+  if (checked.ok) {
     clearExtensionBlock(deps, id);
     return {
       kind: "go",
       extension: {
-        fullName: outcome.fullName,
+        fullName: checked.fullName,
         githubId: link.githubId,
-        sha: outcome.sha,
+        sha: checked.sha,
       },
     };
   }
-  // 印の名前は、確かめの後に保存先から読み直した名前にする。確かめが改名を書き戻していると、確かめる前に読んだ名前は古い。
-  const name =
-    extensionOf(deps, candidate.productId)?.fullName ?? link.fullName;
-  deps.blocks.set(
-    id,
-    outcome.kind === "checked" && outcome.verdict.kind === "invalid"
-      ? {
-          reason: "extension_invalid",
-          repository: name,
-          issues: outcome.verdict.issues,
-        }
-      : {
-          reason:
-            outcome.kind === "denied"
-              ? "extension_denied"
-              : "extension_unavailable",
-          repository: name,
-        },
-  );
+  deps.blocks.set(id, checked.block);
   return { kind: "blocked" };
 }
 

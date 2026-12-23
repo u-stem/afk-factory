@@ -834,6 +834,7 @@ function setUp(options: Options = {}) {
           })),
       },
       checks: extensionChecks,
+      blocks,
     }),
     blocks,
     reviewCiWait: {
@@ -1359,6 +1360,61 @@ describe("re-validating the extension repository by its GitHub id", () => {
       "extension_denied",
       "extension_unavailable",
     ]);
+  });
+
+  describe("when the check of the start does not reach a marked item", () => {
+    const UNAVAILABLE = {
+      reason: "extension_unavailable",
+      repository: "acme/kit",
+    } as const;
+    const DENIED = {
+      reason: "extension_denied",
+      repository: "acme/kit",
+    } as const;
+
+    test.each<[string, Options]>([
+      [
+        "a review waits for the CI",
+        {
+          candidates: [candidate("item-a", 1, { kind: "review" })],
+          waitsForCi: ["item-a"],
+        },
+      ],
+      ["auto-run is off", { settings: { autoRun: false } }],
+    ])("follows the sweep while %s", async (_case, options) => {
+      const world = setUp({
+        ...LINKED,
+        ...options,
+        extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+      });
+      world.blocks.set("item-a", UNAVAILABLE);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual(DENIED);
+    });
+
+    test("follows the check of another item that shares the extension repository", async () => {
+      const world = setUp({
+        ...LINKED,
+        candidates: [
+          candidate("item-a", 1, { kind: "review" }),
+          candidate("item-c", 2),
+        ],
+        waitsForCi: ["item-a"],
+      });
+      // 正しいと覚えているので、全体の確かめは飛ばされ、item-c の確かめだけが、アーカイブを見つける。
+      await world.extensionChecks
+        .beginRound()
+        .check({ fullName: "acme/kit", githubId: KIT_ID }, { throttle: false });
+      world.clock.now = new Date(world.clock.now.getTime() + 10 * 60_000);
+      world.extensionAnswers[KIT_ID] = answer({ isArchived: true });
+      world.blocks.set("item-a", UNAVAILABLE);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual(DENIED);
+    });
   });
 
   test("keeps the denied mark within the wait without asking GitHub again", async () => {

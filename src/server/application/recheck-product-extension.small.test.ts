@@ -99,17 +99,17 @@ describe("createRecheckProductExtension", () => {
   });
 
   test.each([
-    ["invalid", INVALID],
-    ["not synced", { kind: "unsynced", empty: false }],
-    ["denied", { kind: "denied", reason: "no_push" }],
+    ["invalid", INVALID, "extension_invalid"],
+    ["not synced", { kind: "unsynced", empty: false }, "extension_unavailable"],
+    ["denied", { kind: "denied", reason: "no_push" }, "extension_denied"],
   ] as const)(
-    "keeps the marks when the extension repository is still %s",
-    async (_case, outcome) => {
+    "gives the marks the present reason when the extension repository is %s",
+    async (_case, outcome, reason) => {
       const { recheck, blocks } = setUp({ outcome });
 
       await recheck("product-a");
 
-      expect(blocks.list().length).toBe(1);
+      expect(blocks.list()).toEqual([{ workItemId: "item-1", reason }]);
     },
   );
 
