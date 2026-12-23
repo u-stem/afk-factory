@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type {
   FixRereviewCandidate,
+  FixRereviewState,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
 import { limitedReplyBody } from "@/server/domain/change-request";
@@ -1178,7 +1179,7 @@ describe("listByWorkItem", () => {
     expect(store.listByWorkItem("review")).toEqual(new Map());
   });
 
-  test("throws for a decision with an unknown value", () => {
+  test("tells a decision with an unknown value apart and keeps the other runs", () => {
     addOrigin();
     const reviewRunId = addReview();
     handOffAndFix(reviewRunId);
@@ -1186,8 +1187,22 @@ describe("listByWorkItem", () => {
       sql`UPDATE review_handoffs SET fix_rereview_outcome = 'odd' WHERE run_id = ${reviewRunId}`,
     );
 
-    expect(() => store.listByWorkItem("review")).toThrow(
-      "Invalid fix re-review row run-review-1: fix_rereview_outcome invalid_value",
+    const laterRunId = addReview(2);
+    handOffAndFix(laterRunId, { fixId: "run-fix-2", requestId: "request-2" });
+
+    expect(store.listByWorkItem("review")).toEqual(
+      new Map<string, FixRereviewState>([
+        [
+          reviewRunId,
+          {
+            kind: "invalid",
+            error: new Error(
+              "Invalid fix re-review row run-review-1: fix_rereview_outcome invalid_value",
+            ),
+          },
+        ],
+        [laterRunId, { kind: "pending" }],
+      ]),
     );
   });
 });

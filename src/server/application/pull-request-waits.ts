@@ -58,6 +58,8 @@ export type PullRequestWaits = {
   /**
    * 確認待ちの項目の PR が、レビューと修正依頼の何を待っているかを返す。
    *
+   * 再レビューの判断の記録を読めなければ、その判断は待っていないとし、例外は `onError` に渡す。ほかの待ちは、そのまま返す。
+   *
    * @param item PR の項目。
    * @param runs 項目の実行。新しい順。
    * @returns 待っているもの。待つものがないときと、確認待ちでない項目と、PR を作る流れでない項目(初期設定など)は null。
@@ -193,15 +195,20 @@ export function createPullRequestWaits(deps: {
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
   // 判断の前は、レビューの項目が確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
   // 2つの設定のどちらかが切れている間は、再レビューは始まらないので、待たない(`finding-fix-progress.ts` と同じ)。
-  // 記録の値が正しくなくて読めなければ、待っていないとする。詳細と状態の読み出し全体を、1行の誤りで止めないため。
+  // 値が正しくない行の判断と、読みが例外を投げたときは、待っていないとする。詳細と状態の読み出し全体を、1行の誤りで止めないため。
+  // 読めた行の判断待ちは残す。これから再レビューが始まる PR を、別の行の誤りで、先に挙げないため。
   // ほかに待つものがなければ、その PR は、確かめられる PR に挙がる。正しくない行は、ひとりでに直らないので、待つとすると、PR がいつまでも挙がらず、人が気づけないため。
   const awaitsFixRereview = (reviewItemId: string): boolean => {
     const settings = deps.settings.get();
     if (!settings.reviewFindingFix || !settings.pullRequestReview) return false;
     try {
-      return [...deps.fixRereviews.listByWorkItem(reviewItemId).values()].some(
-        (state) => state.kind === "pending",
-      );
+      const states = [
+        ...deps.fixRereviews.listByWorkItem(reviewItemId).values(),
+      ];
+      for (const state of states) {
+        if (state.kind === "invalid") deps.onError(state.error);
+      }
+      return states.some((state) => state.kind === "pending");
     } catch (error) {
       deps.onError(error);
       return false;

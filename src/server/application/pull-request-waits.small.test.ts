@@ -180,6 +180,8 @@ type Options = {
   readonly findingFixWait?: FindingFixWait;
   readonly handoffUndecided?: boolean;
   readonly rereviewUndecided?: boolean;
+  /** レビューの項目の実行ごとの、再レビューの状態。省くと、`rereviewUndecided` で決まる。 */
+  readonly rereviewStates?: readonly FixRereviewState[];
   /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
   readonly rereviewError?: Error;
   /** 例外の出し先。省くと、受けた例外をそのまま投げる。 */
@@ -238,6 +240,14 @@ function setUp(options: Options = {}) {
     fixRereviews: {
       listByWorkItem: () => {
         if (options.rereviewError !== undefined) throw options.rereviewError;
+        if (options.rereviewStates !== undefined) {
+          return new Map(
+            options.rereviewStates.map((state, index) => [
+              `review-run-${index}`,
+              state,
+            ]),
+          );
+        }
         return new Map<string, FixRereviewState>(
           options.rereviewUndecided === true
             ? [["review-run-0", { kind: "pending" }]]
@@ -611,6 +621,34 @@ describe("waitOf with a re-review record that cannot be read", () => {
       expect(errors).toEqual([rereviewError]);
     },
   );
+});
+
+describe("waitOf with an invalid re-review row", () => {
+  const error = new Error("Invalid fix re-review row");
+
+  test.each<[string, FixRereviewState, PullRequestWait["reason"] | undefined]>([
+    [
+      "still waits for another run that is not decided",
+      { kind: "pending" },
+      "rereview_undecided",
+    ],
+    [
+      "waits for nothing when the other run is decided",
+      { kind: "decided", outcome: "started" },
+      undefined,
+    ],
+  ])("hands the error to onError and %s", (_case, other, reason) => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      rereviewStates: [{ kind: "invalid", error }, other],
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe(reason);
+    expect(errors).toEqual([error]);
+  });
 });
 
 describe("requestWaitOf", () => {

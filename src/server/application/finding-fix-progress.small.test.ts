@@ -514,6 +514,26 @@ describe("waitOf", () => {
     ).toBeNull();
   });
 
+  test("hands an invalid re-review row of the run to onError and does not wait", () => {
+    const error = new Error("Invalid fix re-review row");
+    const errors: unknown[] = [];
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+      }),
+    ];
+
+    const wait = progress({
+      records,
+      rereview: { kind: "invalid", error },
+      onError: (each) => errors.push(each),
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+    expect(errors).toEqual([error]);
+  });
+
   test("does not wait for the re-review when the setting is off", () => {
     const records = [
       record(0, {

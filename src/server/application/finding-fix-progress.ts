@@ -294,14 +294,16 @@ export function createFindingFixProgress(deps: {
         judgement.phase === "running" ? "running" : queuedState(workItemId);
       return [{ origin: linkOf(origin), state }];
     });
+    const rereview =
+      settings.reviewFindingFix && settings.pullRequestReview
+        ? deps.fixRereviews.listByWorkItem(id).get(runId)
+        : undefined;
+    if (rereview?.kind === "invalid") throw rereview.error;
     const wait = judgeFindingFixWait({
       handedOff,
       handoffPending: false,
       fixing: fixing.map(({ state }) => state),
-      rereviewPending:
-        settings.reviewFindingFix &&
-        settings.pullRequestReview &&
-        deps.fixRereviews.listByWorkItem(id).get(runId)?.kind === "pending",
+      rereviewPending: rereview?.kind === "pending",
     });
     if (wait === null) return null;
     // 待ちを決めた状態の依頼を持つ項目を、相手にする。再レビューの待ちは、相手を言わない。
