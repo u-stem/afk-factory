@@ -267,6 +267,8 @@ function setUp(options: Options = {}) {
   const logs: string[] = [];
   // 指摘の修正の待ちを読んだ、項目の ID。
   const waitOfReads: string[] = [];
+  // 実行の並びを読んだ、項目の ID。
+  const itemRunReads: string[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
@@ -351,7 +353,10 @@ function setUp(options: Options = {}) {
       listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
       listInReview: () => options.inReviewRuns ?? [],
       listReported: () => options.reportedRuns ?? [],
-      listByWorkItem: (id) => options.itemRuns?.[id] ?? [],
+      listByWorkItem: (id) => {
+        itemRunReads.push(id);
+        return options.itemRuns?.[id] ?? [];
+      },
     },
     changeRequests: {
       listMarksByPullRequest: (_workItemId, originRunId) =>
@@ -484,7 +489,16 @@ function setUp(options: Options = {}) {
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
     log: (message) => logs.push(withoutFrame(message)),
   });
-  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads, logs };
+  return {
+    getFactory,
+    loginTimeouts,
+    clock,
+    login,
+    reads,
+    waitOfReads,
+    itemRunReads,
+    logs,
+  };
 }
 
 /** 答えを返した後の、後片付け(答えの記録)まで進める。 */
@@ -2441,6 +2455,42 @@ describe("the pull requests that a person can check", () => {
 
     expect((await getFactory()).checkablePullRequests).toHaveLength(1);
     expect(waitOfReads).toEqual(["review-of-item-1"]);
+  });
+
+  // 実行の並びは長い報告も含むので、いちばん新しい実行を2つの材料が使っても、読むのは1回だけにする。
+  test.each([
+    { name: "one run", reviewRuns: [REVIEW_RUN] },
+    { name: "no run", reviewRuns: [] },
+  ])(
+    "reads the runs of a reported review with $name once per answer",
+    async ({ reviewRuns }) => {
+      const { getFactory, itemRunReads } = checkable({
+        reviewStatuses: { "item-1": "reported" },
+        itemRuns: { "review-of-item-1": reviewRuns },
+      });
+
+      await getFactory();
+      expect(itemRunReads).toEqual(["item-1", "review-of-item-1"]);
+
+      // 次の答えは、読み直す。
+      await getFactory();
+      expect(itemRunReads).toEqual([
+        "item-1",
+        "review-of-item-1",
+        "item-1",
+        "review-of-item-1",
+      ]);
+    },
+  );
+
+  test("does not read the runs of a review that is not reported", async () => {
+    const { getFactory, itemRunReads } = checkable({
+      reviewStatuses: { "item-1": "in_review" },
+    });
+
+    await getFactory();
+
+    expect(itemRunReads).toEqual(["item-1"]);
   });
 
   test("does not read the wait of a review that is not reported", async () => {

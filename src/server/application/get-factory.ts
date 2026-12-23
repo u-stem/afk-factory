@@ -526,7 +526,12 @@ export function createGetFactory(deps: {
     review: NonNullable<ReturnType<typeof deps.reviewLinks.reviewOf>>,
     settings: FactorySettings,
   ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> {
-    const latestRunId = () => deps.runs.listByWorkItem(review.id)[0]?.id;
+    // 最初に要るときに1回だけ読み、2つの材料で使い回す。何も待たない `reported` のレビューでは、どちらの材料も呼ばれるため。
+    let latest: { readonly id: string | undefined } | undefined;
+    const latestRunId = () => {
+      latest ??= { id: deps.runs.listByWorkItem(review.id)[0]?.id };
+      return latest.id;
+    };
     return {
       status: review.status,
       // 待つものがあるかだけを見るので、始まるかは読まない。
