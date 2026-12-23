@@ -805,7 +805,7 @@ describe("an update that fails after the database moved", () => {
         "DB のマイグレーションが始まっていたので、元の版には戻していません。",
         `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-01.db`,
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/guide/data.md の「戻す」と、${ROOT}/docs/guide/upgrading.md の「古い版に戻すとき」に従ってください。`,
+        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
         "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
       ].join("\n"),
     );
@@ -837,7 +837,7 @@ describe("an update that fails after the database moved", () => {
         "DB の退避のフォルダを読めなかったので、マイグレーションが始まったかを、確かめられませんでした。",
         `フォルダ: ${BACKUPS}`,
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/guide/data.md の「戻す」と、${ROOT}/docs/guide/upgrading.md の「古い版に戻すとき」に従ってください。`,
+        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
         "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
       ].join("\n"),
     ]);
@@ -943,7 +943,7 @@ describe("when the database may have been created by the failed start", () => {
         `DB: ${DATABASE}`,
         "戻す DB の退避は、ありません。元の版に戻すなら、DB（と -wal、-shm）を消すと、元の版が作り直します。",
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/guide/data.md の「戻す」と、${ROOT}/docs/guide/upgrading.md の「古い版に戻すとき」に従ってください。`,
+        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
         "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
       ].join("\n"),
     );

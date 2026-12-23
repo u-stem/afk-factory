@@ -1082,7 +1082,7 @@ describe("findRereview of a re-review after a fix", () => {
 
   // 決めたこと: 既定のブランチをマージして衝突を解消した修正の実行が push したマージのコミットにも、同意を延ばす。
   // 修正の実行が、そのマージの木で `setup` と検証を流しており、コードを動かすレビューも、同じ `setup` を既定のブランチの設定で流すためである。
-  // 理由は docs/guide/safety.md の「直した後の再レビュー」にある。これが変わるときは、文書も変える。
+  // 理由は docs/reference/safety.md の「直した後の再レビュー」にある。これが変わるときは、文書も変える。
   test("extends the consent to the merge commit that a fix run pushed after it merged the base branch", () => {
     const merge = "e".repeat(40);
     addFix({ baseSha: merge, conflictHeadSha: HEAD });

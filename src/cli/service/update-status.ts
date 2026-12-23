@@ -218,7 +218,7 @@ export function updateProblems(
     case "stopped-midway":
       return [
         `更新が、途中で止まりました（段階: ${PHASE_TEXT[status.phase]}）。サービスが外れたままのことがあります。${where}`,
-        `直し方は、${toOneLine(checkout)}/docs/guide/upgrading.md の「更新する側が止まったとき」にあります。`,
+        `直し方は、${toOneLine(checkout)}/docs/reference/upgrading.md の「更新する側が止まったとき」にあります。`,
       ];
     case "no-record":
       return [

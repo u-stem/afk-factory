@@ -240,7 +240,7 @@ function pullRequestGroupRow(label: string, group: PullRequestGroup): string[] {
   ];
 }
 
-// PR の区分の見出しの、先頭の列を除く部分。見出しは縮めてあり、対応は docs/guide/metrics.md の「変更の大きさと印ごとの数字」にある。
+// PR の区分の見出しの、先頭の列を除く部分。見出しは縮めてあり、対応は docs/reference/metrics.md の「変更の大きさと印ごとの数字」にある。
 const PULL_REQUEST_GROUP_HEADER = [
   "PR",
   "マージ",
@@ -780,7 +780,7 @@ export function renderMetricsSeries(
   series: MetricsSeries,
   env: RenderEnv,
 ): string[] {
-  // 見出しは、80桁の端末に収まるよう、期間の数字(`renderMetrics`)の見出しを縮めたものにする。対応は docs/guide/metrics.md の「区切りごとの数字」にある。
+  // 見出しは、80桁の端末に収まるよう、期間の数字(`renderMetrics`)の見出しを縮めたものにする。対応は docs/reference/metrics.md の「区切りごとの数字」にある。
   const header = [
     "期間",
     "PR",

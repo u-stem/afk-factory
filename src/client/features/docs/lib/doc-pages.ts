@@ -22,7 +22,7 @@ export type DocChapter = {
 };
 
 // 画面に出すページは、ここに書いたものだけである。並びは、目次の順と、「前へ」「次へ」の順になる。
-// `docs/guide/` のほかの文書は、まだ短く書き直していないので、出さない。
+// `docs/guide/` に置いた文書がすべてここにあることは、tools/doc-check/guide-pages.medium.test.ts が確かめる。
 const SOURCES: readonly {
   readonly title: string;
   readonly pages: readonly (readonly [slug: string, markdown: string])[];

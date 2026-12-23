@@ -8,7 +8,7 @@
 - 画面と同じ言葉と並びで出します
   - 画面だけに残した操作は、下の「できないこと」にあります
 - ほかのリポジトリで対話している Claude から使うときは、[mcp.md](./mcp.md) の MCP の入口を使います
-- 使う前に、[safety.md](../guide/safety.md) の「別の Claude からの操作」を読んでください
+- 使う前に、[safety.md](./safety.md) の「別の Claude からの操作」を読んでください
 
 ## リンクの置き方
 
@@ -65,7 +65,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 - 接続先の既定は `http://127.0.0.1:23500`（`bun start` のポート）です
   - 変えるときは、`AFK_FACTORY_URL` に URL を書きます
   - 例: `AFK_FACTORY_URL=http://127.0.0.1:23501 afkctl list`
-  - ポートの決まりは [running.md](../guide/running.md) の「起動」にあります
+  - ポートの決まりは [running.md](./running.md) の「起動」にあります
   - 書けるのは、`http` で、宛先が `127.0.0.1` か `localhost` の URL だけです
     - `localhost` は、`127.0.0.1` に置き換えて使います
       - `localhost` は `::1` を指すことがあり、サーバーは `::1` で待ち受けないためです
@@ -74,7 +74,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
     - サーバーも、それ以外の宛先のリクエストを断ります
     - `afkctl --help` は、使えない値でも出て、値に印を付けて見せます
 - サーバーは、アクセスキーを求めます
-  - `afkctl` は、接続先のポートの鍵を、自分で読んで添えます（[data.md](../guide/data.md) の「保存するもの」）
+  - `afkctl` は、接続先のポートの鍵を、自分で読んで添えます（[data.md](./data.md) の「保存するもの」）
   - 鍵を入力したり、設定したりすることはありません
   - 鍵を断られたときは、読んだ鍵のファイルを示して、終了コード 1 で止まります
     - 多くは、サーバーと違う `XDG_DATA_HOME` で動かしています
@@ -154,34 +154,34 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 画面の詳細の操作と同じです。
 項目は、いくつでも並べられます（下の「まとめて操作する」）。
 
-| コマンド                                                     | 何をするか                                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `afkctl hold <項目>...`                                      | 着手待ちの項目を、保留にする                                                         |
-| `afkctl release <項目>...`                                   | 保留を解いて、着手待ちに戻す                                                         |
-| `afkctl pause <項目>...`                                     | 進行中の項目を、一時停止にする                                                       |
-| `afkctl resume <項目>...`                                    | 一時停止の項目の「再開」を受け付ける                                                 |
-| `afkctl cancel <項目>...`                                    | 進行中、一時停止、入力待ち、失敗の項目を、中止する                                   |
-| `afkctl uncancel <項目>...`                                  | 中止した項目を、中止の前に戻す                                                       |
-| `afkctl retry <項目>...`                                     | 失敗、入力待ち、中止の項目と、確認待ちの調査を、着手待ちに戻してやり直す             |
-| `afkctl confirm <項目> --run <回>`                           | 確認待ちの調査とレビューと、マージの後の CI の問題を、確かめて完了にする             |
-| `afkctl post-review <項目> --run <回>`                       | 投稿していないレビューを、結果を読んで GitHub に投稿する                             |
-| `afkctl request-rereview <項目>`                             | 指摘が NITS だけだったので省いた再レビューを始める                                   |
-| `afkctl request-audit <項目>`                                | 完了した項目の、マージした PR の監査を頼む                                           |
-| `afkctl continue <項目> [--note <文>]`                       | 入力待ちの項目に、補足を渡して続ける                                                 |
-| `afkctl complete-no-change <項目> [--keep-issue]`            | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                             |
-| `afkctl mark-issue-seen <項目>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                          |
-| `afkctl close-issue <項目>`                                  | マージの後に残った、元の Issue を閉じる                                              |
-| `afkctl keep-issue <項目>`                                   | マージの後に残った、元の Issue を開いたまま残し、もう知らせない                      |
-| `afkctl request-changes <項目> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                               |
-| `afkctl resolve-conflict <項目>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                                 |
-| `afkctl withdraw-change-request <項目>...`                   | 実行を始めていない修正依頼を、取り下げる                                             |
-| `afkctl close-and-retry <項目> --pr <番号> --reason <理由>`  | 確認待ちの PR を閉じて、最初からやり直す                                             |
-| `afkctl close-and-cancel <項目> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、項目を中止にする                                             |
-| `afkctl audits accept <番号>`                                | 監査が挙げた改善案を、対応するにする                                                 |
-| `afkctl audits dismiss <番号>`                               | 監査が挙げた改善案を、見送るにする                                                   |
-| `afkctl audits reopen <番号>`                                | 監査が挙げた改善案を、未決に戻す                                                     |
-| `afkctl delete <項目>...`                                    | 項目を削除する。戻せる期間は、[data.md](../guide/data.md) の「増え方と片付け」にある |
-| `afkctl restore <ID>...`                                     | 削除した項目を戻す                                                                   |
+| コマンド                                                     | 何をするか                                                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `afkctl hold <項目>...`                                      | 着手待ちの項目を、保留にする                                                  |
+| `afkctl release <項目>...`                                   | 保留を解いて、着手待ちに戻す                                                  |
+| `afkctl pause <項目>...`                                     | 進行中の項目を、一時停止にする                                                |
+| `afkctl resume <項目>...`                                    | 一時停止の項目の「再開」を受け付ける                                          |
+| `afkctl cancel <項目>...`                                    | 進行中、一時停止、入力待ち、失敗の項目を、中止する                            |
+| `afkctl uncancel <項目>...`                                  | 中止した項目を、中止の前に戻す                                                |
+| `afkctl retry <項目>...`                                     | 失敗、入力待ち、中止の項目と、確認待ちの調査を、着手待ちに戻してやり直す      |
+| `afkctl confirm <項目> --run <回>`                           | 確認待ちの調査とレビューと、マージの後の CI の問題を、確かめて完了にする      |
+| `afkctl post-review <項目> --run <回>`                       | 投稿していないレビューを、結果を読んで GitHub に投稿する                      |
+| `afkctl request-rereview <項目>`                             | 指摘が NITS だけだったので省いた再レビューを始める                            |
+| `afkctl request-audit <項目>`                                | 完了した項目の、マージした PR の監査を頼む                                    |
+| `afkctl continue <項目> [--note <文>]`                       | 入力待ちの項目に、補足を渡して続ける                                          |
+| `afkctl complete-no-change <項目> [--keep-issue]`            | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
+| `afkctl mark-issue-seen <項目>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                   |
+| `afkctl close-issue <項目>`                                  | マージの後に残った、元の Issue を閉じる                                       |
+| `afkctl keep-issue <項目>`                                   | マージの後に残った、元の Issue を開いたまま残し、もう知らせない               |
+| `afkctl request-changes <項目> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                        |
+| `afkctl resolve-conflict <項目>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                          |
+| `afkctl withdraw-change-request <項目>...`                   | 実行を始めていない修正依頼を、取り下げる                                      |
+| `afkctl close-and-retry <項目> --pr <番号> --reason <理由>`  | 確認待ちの PR を閉じて、最初からやり直す                                      |
+| `afkctl close-and-cancel <項目> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、項目を中止にする                                      |
+| `afkctl audits accept <番号>`                                | 監査が挙げた改善案を、対応するにする                                          |
+| `afkctl audits dismiss <番号>`                               | 監査が挙げた改善案を、見送るにする                                            |
+| `afkctl audits reopen <番号>`                                | 監査が挙げた改善案を、未決に戻す                                              |
+| `afkctl delete <項目>...`                                    | 項目を削除する。戻せる期間は、[data.md](./data.md) の「増え方と片付け」にある |
+| `afkctl restore <ID>...`                                     | 削除した項目を戻す                                                            |
 
 自動進行のコマンドです。
 
@@ -286,11 +286,11 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
   - `investigation`（調査）は、調べて、結果を文で残す作業項目です
     - PR を作らず、何も push しません
     - 設定のファイルがなくても着手します
-    - 使い方は、[investigation.md](../guide/investigation.md) にあります
+    - 使い方は、[investigation.md](./investigation.md) にあります
   - `afkctl edit` では、`setup` や `investigation` へ変えることも、そこから変えることもできません
   - `review`（レビュー）は、書けません
     - レビューの項目は、ラベルを付けた PR から、ファクトリーだけが足します
-    - 使い方は、[pull-request-reviews.md](../guide/pull-request-reviews.md) にあります
+    - 使い方は、[pull-request-reviews.md](./pull-request-reviews.md) にあります
   - 省くと `feature` です（画面の追加のダイアログと同じです）
 - パターンは、`--pattern` で選びます
   - `afkctl add` と `afkctl edit` が受けます
@@ -303,7 +303,7 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
     - 画面の名前では書けません
   - 選べるのは、種別が `feature`、`bug`、`chore` のときだけです
   - `afkctl add` で省くと、着手の前に、ファクトリーが選びます
-    - 選び方は、[issues.md](../guide/issues.md) の「進め方の選び方」にあります
+    - 選び方は、[issues.md](./issues.md) の「進め方の選び方」にあります
     - 足した結果に、ファクトリーが選ぶことと、自分で選ぶ方法が出ます
     - 種別が `investigation` か `setup` のときは、選びません
   - 実装から始めると決めているときは、`--pattern implementation` を付けます
@@ -317,9 +317,9 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
   - `requirements_design_first` の実行は、実装の前に、要件と設計を、この順に書いてから進みます
     - 要件を書いた後に止まり、あなたが要件を承認すると、同じ実行が設計を書きます
     - 設計を書いた後にもう一度止まり、あなたが設計を承認すると、実装へ進みます
-    - ファクトリーがこのパターンを選んだ項目は、止まるのが多くて1回です（[issues.md](../guide/issues.md) の「大きい Issue の承認」）
+    - ファクトリーがこのパターンを選んだ項目は、止まるのが多くて1回です（[issues.md](./issues.md) の「大きい Issue の承認」）
     - 設計が子に分ける案を持つときは、承認すると、子の作業項目が足されます
-      - 流れは、[auto-run.md](../guide/auto-run.md) の「子に分けた作業項目」にあります
+      - 流れは、[auto-run.md](./auto-run.md) の「子に分けた作業項目」にあります
     - 決まりは、[pipeline.md](../factory/pipeline.md) の「要件と設計を続ける実行」にあります
   - 実行が着手した後と、完了した後は、変えられません
     - 同じ値を送る変更は、受けます
@@ -438,7 +438,7 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
   - 先頭の BOM は、外して調べます
   - 見つけた行の番号と種類を示し、終了コード 1 で止まります
   - 行の中身は出しません
-  - 止める理由は、[safety.md](../guide/safety.md) の「`afkctl` をエージェントに使わせるとき」にあります
+  - 止める理由は、[safety.md](./safety.md) の「`afkctl` をエージェントに使わせるとき」にあります
   - 読むには `afkctl show <番号>` を使います
   - 置き換えるには `afkctl edit <番号> --description-file <パス>` を使います
   - 無視する指定はありません
@@ -546,7 +546,7 @@ afkctl check 在庫の表示を直す && afkctl add 在庫の表示を直す
 確認待ちの項目の PR を、同じ PR のまま直すよう頼みます。
 直してほしいことのほかに、質問も送れます。
 質問には、コードを変えずに答えます。
-依頼の流れと、結果は、[change-requests.md](../guide/change-requests.md) にあります。
+依頼の流れと、結果は、[change-requests.md](./change-requests.md) にあります。
 
 ```bash
 afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"
@@ -601,7 +601,7 @@ afkctl withdraw-change-request 16
     - ファクトリーの並べた解消が始まらないときは、頼むといつ始まるかも書きます
       - 例: 「利用の上限が解除されたときに始めます。」
     - ファクトリーでは解消できない衝突のときは、頼むコマンドを書かず、GitHub か手元で解消するよう書きます
-  - 衝突の扱いは、[change-requests.md](../guide/change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
+  - 衝突の扱いは、[change-requests.md](./change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
 - `afkctl show` は、端末に出すとき、状態と実行の行に印を付けます
   - 状態の値の印は、一覧の区切りと同じです
   - 実行の行の頭の印は、次のとおりです
@@ -688,7 +688,7 @@ afkctl withdraw-change-request 16
   - 1回の承認が要件と設計の両方を通すときは、そのことも続けて伝えます
     - 続ける文は、「承認すると、要件と設計の両方を承認します。」です
     - ファクトリーが要件と設計を書くと決めた項目が、設計の後で止まったときです
-    - 決まりは、[issues.md](../guide/issues.md) の「大きい Issue の承認」にあります
+    - 決まりは、[issues.md](./issues.md) の「大きい Issue の承認」にあります
 - 要件の記録がある実行は、実行の表の後に、「要件」の節が出ます
   - 設計の節と同じ形で、実行の回ごとに、要件の中身が並びます
     - 並ぶのは、要約、受け入れ条件、対象外、決まっていない点です
@@ -743,7 +743,7 @@ afkctl withdraw-change-request 16
     - エージェントが読む出力に、文が混ざらないようにするためです
   - 指摘と概要は、画面の「状況」のタブで読みます
   - 記録のある実行がなければ、節ごと出しません
-  - 決まりは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「PR 前のレビュー」にあります
+  - 決まりは、[pull-request-reviews.md](./pull-request-reviews.md) の「PR 前のレビュー」にあります
 - 修正依頼で始めた実行は、`afkctl show` の実行の行に印が出ます
   - 印は、「修正」です
   - 答えだけで終えた実行は「回答」、直さないと決めて終えた実行は「見送り」です
@@ -751,7 +751,7 @@ afkctl withdraw-change-request 16
   - 書いたときは、書いたコメントの URL を添えます
   - 止めたときと、書かなかったときは、その理由を添えます
   - 失敗か中止で終わった依頼には、PR への知らせの状態を、中身の後に出します
-  - 決まりは、[change-requests.md](../guide/change-requests.md) の「GitHub への返信」にあります
+  - 決まりは、[change-requests.md](./change-requests.md) の「GitHub への返信」にあります
 - `afkctl withdraw-change-request` は、項目をいくつでも並べられます
   - 取り下げられるのは、実行を始めていない依頼だけです
   - 実行を始めた依頼は、取り下げられません
@@ -768,14 +768,14 @@ afkctl withdraw-change-request 16
     - PR が、既定のブランチと衝突していないとき
     - 項目が PR の確認待ちでないとき
     - 項目が初期設定のとき
-  - 解消の流れは、[change-requests.md](../guide/change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
+  - 解消の流れは、[change-requests.md](./change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
 - MCP の入口には、修正依頼を出す操作、取り下げる操作、衝突の解消を頼む操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
 ### PR を閉じてやり直す
 
 確認待ちの項目の PR を閉じて、最初からやり直します。
 画面の詳細の「やり直す」と同じ操作です。
-流れは、[change-requests.md](../guide/change-requests.md) の「PR を閉じてやり直す」にあります。
+流れは、[change-requests.md](./change-requests.md) の「PR を閉じてやり直す」にあります。
 
 ```bash
 afkctl close-and-retry 16 --pr 42 --reason approach
@@ -794,7 +794,7 @@ afkctl close-and-retry 16 --pr 42 --reason 方針違い
   - 値は `intent`（意図違い）、`approach`（方針違い）、`defect`（不具合）、`too_big`（大きすぎる）、`other`（その他）です
   - 括弧の中の日本語の名前でも、渡せます
   - 日本語の名前は、補完の説明と、渡し忘れや誤りの文に出ます
-- 理由は、閉じた PR の記録になり、主な指標の「閉じた理由」に数えられます（[metrics.md](../guide/metrics.md)）
+- 理由は、閉じた PR の記録になり、主な指標の「閉じた理由」に数えられます（[metrics.md](./metrics.md)）
 - 閉じるのは PR だけです
   - ブランチは消さず、コメントも付けません
   - マージもしません
@@ -821,7 +821,7 @@ afkctl close-and-retry 16 --pr 42 --reason 方針違い
 
 確認待ちの項目の PR を閉じて、項目を中止にします。
 画面の詳細の「中止」と同じ操作です。
-流れは、[change-requests.md](../guide/change-requests.md) の「PR を閉じて中止にする」にあります。
+流れは、[change-requests.md](./change-requests.md) の「PR を閉じて中止にする」にあります。
 
 ```bash
 afkctl close-and-cancel 16 --pr 42 --reason approach
@@ -858,7 +858,7 @@ afkctl close-and-cancel 16 --pr 42 --reason 方針違い
 確認待ちの調査を、結果を読んで完了にします。
 マージの後の CI が失敗したか、終わらない項目も、確かめて完了にします。
 画面の詳細の「完了にする」と同じ操作です。
-流れは、[investigation.md](../guide/investigation.md) にあります。
+流れは、[investigation.md](./investigation.md) にあります。
 
 ```bash
 afkctl show 16
@@ -924,7 +924,7 @@ afkctl post-review 16 --run 1
   - その項目に、渡した回の実行がなければ、終了コード 2 で止まります
 - 打つのは頼みで、書くのは、サーバーが、次の回に行います
   - 書けたかは、`afkctl show <項目>` の「投稿」の行で読みます
-  - 書く前の関所は、ふつうの投稿と同じです（[safety.md](../guide/safety.md) の「PR のレビューについて」）
+  - 書く前の関所は、ふつうの投稿と同じです（[safety.md](./safety.md) の「PR のレビューについて」）
 - 次のときは、何も変えずに、終了コード 1 で止まります
   - 渡した回が、最新の結果の回と違う
   - 今は頼めない（確認待ちでない、「PR のレビュー」が切れている、頼めない投稿の状態）
@@ -951,7 +951,7 @@ afkctl request-rereview 16
   - 頼めるときだけ、`もう一度レビューするなら: afkctl request-rereview <項目>` の行が出ます
 - 成功すると、同じ項目が着手待ちに戻ります
   - 費用は、レビューの実行1回分かかります
-- 頼める条件は、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「省いた再レビューを始める」にあります
+- 頼める条件は、[pull-request-reviews.md](./pull-request-reviews.md) の「省いた再レビューを始める」にあります
 - 条件に当たらないときは、何も変えずに理由を出し、終了コード 1 で止まります
   - GitHub で PR を読めなかったときも、同じです
 - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
@@ -977,7 +977,7 @@ afkctl request-audit 16
   - 成功すると、足した監査の番号を伝えます
   - 着手は、ふつうの調査と同じです
   - 費用は、監査の実行1回分かかります
-- 頼める条件と、従わない決まりは、[audit.md](../guide/audit.md) の「自分で頼む」にあります
+- 頼める条件と、従わない決まりは、[audit.md](./audit.md) の「自分で頼む」にあります
 - 次のときは、何も足さずに、終了コード 1 で止まります
   - 項目が、完了でないか、マージして完了した PR を持たない
   - その PR の監査を、もう足してある
@@ -1040,7 +1040,7 @@ afkctl complete-no-change 16 --keep-issue
     - 「これから閉じる」「閉じた」「開いたまま」「閉じられなかった」の4つです
   - 閉じられなかったときは、GitHub で閉じてください
   - 元が Issue でない項目では、`--keep-issue` は何も変えません
-  - Issue を閉じる流れは、[issues.md](../guide/issues.md) の「変更不要で完了にしたとき」にあります
+  - Issue を閉じる流れは、[issues.md](./issues.md) の「変更不要で完了にしたとき」にあります
 - 止まった実行は、失敗のまま残ります
 - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
@@ -1049,7 +1049,7 @@ afkctl complete-no-change 16 --keep-issue
 Issue から足した項目の元の Issue に、足した後の本文の編集か、コメントがあると、知らせが出ます。
 その知らせを、確認済みにします。
 画面の「状況」のタブにある、知らせの「確認済みにする」と同じ操作です。
-知らせの意味は、[issues.md](../guide/issues.md) の「足した後に Issue が変わったとき」にあります。
+知らせの意味は、[issues.md](./issues.md) の「足した後に Issue が変わったとき」にあります。
 
 ```bash
 afkctl show 16
@@ -1253,7 +1253,7 @@ afkctl failures --claude-code-version 2.1.348
     次に  レビューを最後まで終えていないので、指摘は渡していません。修正するなら、#18 に修正依頼を出してください
     ```
 
-  - 決まりは、[change-requests.md](../guide/change-requests.md) の「ファクトリーのレビューの指摘」にあります
+  - 決まりは、[change-requests.md](./change-requests.md) の「ファクトリーのレビューの指摘」にあります
 - `afkctl show` は、調査の項目の結果を、「調査結果」の節に出します
   - 概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順です
     - 画面の章と同じ順と名前です
@@ -1270,7 +1270,7 @@ afkctl failures --claude-code-version 2.1.348
 - `afkctl show` は、レビューの項目の結果を、「レビュー結果」の節に出します
   - 方式と、コードを動かしたか、レビューした版、報告の中身の順です
     - 動かせたが何も動かさなかったレビューは、動かさずに終えたと出ます
-      - 決め方は、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「方式」にあります
+      - 決め方は、[pull-request-reviews.md](./pull-request-reviews.md) の「方式」にあります
     - 中身は、概要、指摘、確かめていないこと、確かめたことの順です
     - 画面と同じ順と名前です
   - 指摘は、1件ごとに、印と場所（`パス:行`）、題、本文を並べます
@@ -1332,7 +1332,7 @@ afkctl failures --claude-code-version 2.1.348
   - PR を作った項目には、「レビュー」の行に、レビューの項目の番号と状態を出します
   - レビューの項目には、「元の項目」の行に、PR を作った項目の番号を出します
   - 監査の項目にも、「元の項目」の行に、見直した PR を作った項目の番号を出します
-  - 文は、画面と同じです（[pull-request-reviews.md](../guide/pull-request-reviews.md)）
+  - 文は、画面と同じです（[pull-request-reviews.md](./pull-request-reviews.md)）
 - `afkctl show` はレビューの項目の実行の行に、指摘を渡したかの1行を添えます
   - 渡したときは渡した件数と、元の項目の番号が出ます
   - 渡さなかったときは渡さなかった理由が出ます
@@ -1340,7 +1340,7 @@ afkctl failures --claude-code-version 2.1.348
     - 始めたか、待っているか、始めなかった理由です
   - 修正の後の再レビューに指摘がなかったときは、そのことが出ます
   - 元の項目の修正依頼の中身には出どころの行（「レビューの指摘」と、場所か「PR 全体」）が出ます
-  - 文は画面と同じです（[change-requests.md](../guide/change-requests.md)）
+  - 文は画面と同じです（[change-requests.md](./change-requests.md)）
 - `afkctl show` は、入力待ちの止まりで止まった実行を、「止まり」と呼びます
   - 呼ぶのは、実行の行の結果の欄です
   - 「失敗」とは呼びません
@@ -1727,8 +1727,8 @@ afkctl failures --claude-code-version 2.1.348
   - 日付の検査は、サーバーを呼ぶ前に `afkctl` が行います
   - サーバーが止まっていても、同じ誤りは終了コード 2 です
 - `--by day` と `--by week` で、期間を区切って、区切りごとの数字を表にします
-  - `--since` の決まり、区切りの切り方、数の上限は、[metrics.md](../guide/metrics.md) の「区切りごとの数字」にあります
-- 数字の意味と、どの期間に数えるかは、[metrics.md](../guide/metrics.md) にあります
+  - `--since` の決まり、区切りの切り方、数の上限は、[metrics.md](./metrics.md) の「区切りごとの数字」にあります
+- 数字の意味と、どの期間に数えるかは、[metrics.md](./metrics.md) にあります
 - 1行目に期間を出し、その下に、数字を意味のまとまり（節）に分けて並べます
   - 節は、次の8つで、見出しは太字です
     - 「PR」と「マージの後」と「流れ」
@@ -1748,20 +1748,20 @@ afkctl failures --claude-code-version 2.1.348
 - 「レビュー」の節の最後に、元の項目に渡した指摘の結果を、印ごとにした表を続けます
 - 「変更」の節に、変更の大きさと印で分けた、PR とレビューの表を並べます
   - `--by` で区切った表には、入りません
-  - 見方は、[metrics.md](../guide/metrics.md) の「変更の大きさと印ごとの数字」にあります
+  - 見方は、[metrics.md](./metrics.md) の「変更の大きさと印ごとの数字」にあります
 - 「PR 前のレビュー」の節に、数字と、PR 前と PR 後のレビューの表を並べます
   - `--by` で区切った表には、入りません
-  - 見方は、[metrics.md](../guide/metrics.md) の「PR 前のレビュー」にあります
+  - 見方は、[metrics.md](./metrics.md) の「PR 前のレビュー」にあります
 - 「差し戻し」の節に、文書のやり直しの表と、PR の確認待ちからの戻りの表を並べます
   - `--by` で区切った表には、入りません
-  - 見方は、[metrics.md](../guide/metrics.md) の「差し戻し」にあります
+  - 見方は、[metrics.md](./metrics.md) の「差し戻し」にあります
 - 最後の「モデルごとの呼び出し」の節に、モデルごとの表を並べます
   - `--by` で区切った表には、入りません
   - 行は、上位の20件までです
     - 超えたモデルは、最後の1行に、「そのほか12件」の名前でまとめます
   - 長いモデルの名前は、40文字で切ります
   - 表の下に、記録が届いた起動の数を、1行で書きます
-  - 見方は、[metrics.md](../guide/metrics.md) の「モデルごとの呼び出し」にあります
+  - 見方は、[metrics.md](./metrics.md) の「モデルごとの呼び出し」にあります
 - `--json` は、API の応答をそのまま出します
 
 ### 繰り返している失敗を見る
@@ -1769,8 +1769,8 @@ afkctl failures --claude-code-version 2.1.348
 - `afkctl failures` は、同じ失敗が3回以上あったものを、表にして出します
   - 期間の指定は、`afkctl metrics` と同じです
   - `--claude-code-version` で、その版を使った失敗だけに絞れます
-    - 絞り方と、版の形は、[repeated-failures.md](../guide/repeated-failures.md) の「Claude Code の版」にあります
-  - 数え方と、出すものは、[repeated-failures.md](../guide/repeated-failures.md) にあります
+    - 絞り方と、版の形は、[repeated-failures.md](./repeated-failures.md) の「Claude Code の版」にあります
+  - 数え方と、出すものは、[repeated-failures.md](./repeated-failures.md) にあります
 - 端末では、失敗の種類の頭に `✗` を付け、リポジトリを太字にします
   - 幅が足りなければ、失敗の種類を折ります
   - それでも足りなければ、回数から後ろを、行の下の1行に移します
@@ -1783,7 +1783,7 @@ afkctl failures --claude-code-version 2.1.348
 
 - `afkctl leftover-issues` は、マージの後も残っている元の Issue を、表にして出します
   - マージの新しい順です
-  - 何が残るかは、[issues.md](../guide/issues.md) の「マージの後に Issue が残ったとき」にあります
+  - 何が残るかは、[issues.md](./issues.md) の「マージの後に Issue が残ったとき」にあります
 - 「Issue の状態」の列は、次のどれかです
   - 開いたまま
   - 確かめられません
@@ -1830,7 +1830,7 @@ afkctl keep-issue 16
   - 閉じる予定が、まだ済んでいないとき
   - PR と違うリポジトリの Issue を、閉じようとしたとき
     - 閉じるなら、GitHub で閉じてください
-- 選んだ後の流れは、[issues.md](../guide/issues.md) の「マージの後に Issue が残ったとき」にあります
+- 選んだ後の流れは、[issues.md](./issues.md) の「マージの後に Issue が残ったとき」にあります
 - MCP の入口には、この2つの操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
 ### 監査の改善案を見る
@@ -1880,16 +1880,16 @@ afkctl keep-issue 16
   - 期間に、その案がなければ、終了コード 1 で止まります
 - `afkctl audits accept <番号>`、`dismiss <番号>`、`reopen <番号>` は、案の扱いを選びます
   - 画面の扱いの選択欄と同じ操作です
-  - 選んだ扱いが、監査の頼みの文にどう効くかは、[audit.md](../guide/audit.md) の「扱いを選ぶ」にあります
+  - 選んだ扱いが、監査の頼みの文にどう効くかは、[audit.md](./audit.md) の「扱いを選ぶ」にあります
   - 今の扱いと同じ扱いを選んでも、成功します
   - `accept` は、設定の「改善案の作業項目の行き先」を選んでいれば、作業項目も作ります
-    - 作る条件と作る項目は、[audit.md](../guide/audit.md) の「「対応する」で作業項目を作る」にあります
+    - 作る条件と作る項目は、[audit.md](./audit.md) の「「対応する」で作業項目を作る」にあります
     - 作ったときは、「案 #3 の作業項目 #94 を作りました。」と、番号を出します
     - 作らなかったときは、標準エラーに、作っていないことを知らせます
     - 作る項目の追加元は、`cli` です
     - 作る項目が、作業項目の決まりに合わなければ、扱いを変えずに、終了コード 1 で止まります
     - 同じ行き先には、新しいモデルが動いたときの、指示の見直しの項目も足されます
-      - 項目は、[audit.md](../guide/audit.md) の「新しいモデルが動いたときの見直し」にあります
+      - 項目は、[audit.md](./audit.md) の「新しいモデルが動いたときの見直し」にあります
   - 案の番号は、期間にかかわらず、いまある案を指します
     - `--since` と `--until` は付けられません
   - ない番号は、終了コード 1 で止まります
@@ -1897,7 +1897,7 @@ afkctl keep-issue 16
     - 作業項目を作ったときは、`workItem`（`id` と `number`）も出します
   - MCP の入口には、ありません
 - 題は、監査のエージェントが書いた文です
-- 見分けと限界は、[audit.md](../guide/audit.md) の「改善案を読む」にあります
+- 見分けと限界は、[audit.md](./audit.md) の「改善案を読む」にあります
 - `--json` は、API の応答をそのまま出します
   - 番号を付けたときは、その案の1件だけを出します
 
@@ -1905,12 +1905,12 @@ afkctl keep-issue 16
 
 - `afkctl history` は、設定の変更を、新しい順に、1つを1行にした表にして出します
   - いつ、誰が、何を、何から何へ変えたかを見られます
-  - 残るものと残らないもの、読むときの限界は、[safety.md](../guide/safety.md) の「設定の履歴について」にあります
+  - 残るものと残らないもの、読むときの限界は、[safety.md](./safety.md) の「設定の履歴について」にあります
 - 表の列は、次のとおりです
   - 日時: 変えた時刻です
   - 入口: 「API（画面か CLI）」「MCP」「ファクトリー」のどれかです
     - 「人」とは書きません
-    - 人が操作した証明ではないためです（[safety.md](../guide/safety.md) の「設定の履歴について」）
+    - 人が操作した証明ではないためです（[safety.md](./safety.md) の「設定の履歴について」）
   - 対象: ファクトリー全体の設定か、名前と範囲（プロダクトかリポジトリ）です
   - 項目: 変えた設定の名前か、操作の名前です
   - 前と後: 変える前と後の値です
@@ -1950,7 +1950,7 @@ afkctl keep-issue 16
 - `afkctl intake` は、ラベルを付けた Issue と PR を、次の間隔を待たずに読むよう頼みます
   - ふだんは、5分ごとに読みます
   - 読み終えるのは待たずに、頼んだ直後の様子を出します
-  - 決まりは、[issues.md](../guide/issues.md) の「同期」にあります
+  - 決まりは、[issues.md](./issues.md) の「同期」にあります
 - Issue と PR を、1行ずつ出します
   - 頼んだ種類は「読むよう頼みました」と出します
   - 新しい作業の開始を止めている間は、止めが解けてから読むことを出します
@@ -1960,7 +1960,7 @@ afkctl keep-issue 16
 - 最後に読み終えた回で読めなかったものがあれば、その種類の行の下に並べます
   - 件数と、どのリポジトリかプロダクトが、どんな理由で読めなかったかを出します
   - 先頭の5件までを出し、残りは「ほか2件」のように件数だけを出します
-  - 理由の文は、[issues.md](../guide/issues.md) の「読めなかったとき」にあります
+  - 理由の文は、[issues.md](./issues.md) の「読めなかったとき」にあります
 - 例
 
   ```text
@@ -2009,7 +2009,7 @@ afkctl version
   - 2行目に、そろえるコマンド（`afkctl update`）を、水色で書きます
     - サービスでなければ、`git pull` とサーバーの再起動だと添えます
   - 食い違うと、操作に失敗することもあります
-  - 直し方は、[upgrading.md](../guide/upgrading.md) の「動いている版を見る」にあります
+  - 直し方は、[upgrading.md](./upgrading.md) の「動いている版を見る」にあります
 
 ### 初めての準備をする
 
@@ -2052,7 +2052,7 @@ afkctl setup [--check]
     - 分からないときは、「確かめられませんでした」と示し、`gh auth login` は案内しません
     - 「確かめられませんでした」も、要対応に数えます
   - `claude` は、ファクトリー専用のログインを確かめます
-    - 場所は、[setup.md](../guide/setup.md) の「ログイン」と同じです
+    - 場所は、[setup.md](./setup.md) の「ログイン」と同じです
     - フォルダの中に `.claude.json` がなければ、`claude` を動かさず、ログインなしとして扱います
     - 動かすと、`claude` が設定のファイルを作るためです
     - `--check` でも、何も書き込みません
@@ -2165,7 +2165,7 @@ afkctl setup [--check]
 | `--port <ポート>`   | サービスが待ち受けるポート。既定は 23500        |
 
 - 場所とポートのオプションは、`afkctl service install` と同じです
-  - 値の決まりは、[running.md](../guide/running.md) の「サービスとして動かす」にあります
+  - 値の決まりは、[running.md](./running.md) の「サービスとして動かす」にあります
 - root では、使えません
 - git の worktree では、使えません
   - サービスの置き場所は、残す方のチェックアウトにするためです
@@ -2180,7 +2180,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
 ```
 
 サーバーを、ログインのたびに起動するサービスとして動かします。
-入れるもの、書くもの、確かめること、ログの扱いは、[running.md](../guide/running.md) の「サービスとして動かす」にあります。
+入れるもの、書くもの、確かめること、ログの扱いは、[running.md](./running.md) の「サービスとして動かす」にあります。
 
 - サーバーを呼ばずに動きます
   - `AFK_FACTORY_URL` が使えない値でも、動きます
@@ -2188,7 +2188,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
     - 読めなければ、守るものがないので、そのまま進みます
   - 起こす前の確かめでは、サービスが使う DB の鍵を、読み取るだけで調べます
     - 取らず、何も書きません
-    - ほかのサーバーが使っていれば、断ります（[running.md](../guide/running.md) の「入れる」）
+    - ほかのサーバーが使っていれば、断ります（[running.md](./running.md) の「入れる」）
 - macOS だけが対象です
   - ほかの OS では、対応していないと標準エラーに1行で伝えて、終了コード 1 で止まります
 - サービスを変える操作は、同時に1つしか進みません
@@ -2197,7 +2197,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
   - ほかの操作が動いているときは、その名前と pid を伝えて、断ります
   - `status` と `logs` は、鍵を取りません
   - 鍵は、持ち主が終われば、OS が外します
-    - 詳しくは、[running.md](../guide/running.md) の「動かす、止める、見る」にあります
+    - 詳しくは、[running.md](./running.md) の「動かす、止める、見る」にあります
 - オプションは、操作ごとに決まっています
   - 別の操作のオプションを付けると、使い方の誤り（終了コード 2）です
 
@@ -2242,7 +2242,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
       - 今のサーバーの版が、その更新を始めたときの版と違えば、出しません
     - 更新が、終わった形を書かずに、途中で止まったとき
       - サービスが動いて、サーバーが答えているときは、出しません
-      - 直し方は、[upgrading.md](../guide/upgrading.md) の「更新する側が止まったとき」にあります
+      - 直し方は、[upgrading.md](./upgrading.md) の「更新する側が止まったとき」にあります
     - 更新の job が、記録を書かずに終わったとき
       - サービスが動いて、サーバーが答えているときは、終了コード 0 なら出しません
     - 更新の job が、動いているのか、終わったのか、読めないとき
@@ -2259,7 +2259,7 @@ afkctl service <install|uninstall|start|stop|restart|status|logs>
     - 消せなかったことを、1行だけ伝えます
   - 入れ直した後は、`afkctl setup` で、通知を設定し直します
 - `logs -f` は、ログが `server.log.1` に移されたり、切り詰められたりしても、先頭から出し続けます
-- 実行が進行中のときと、処理が動いているときの待ち方と断り方と、`--now` は、[running.md](../guide/running.md) の「実行が進行中のとき」にあります
+- 実行が進行中のときと、処理が動いているときの待ち方と断り方と、`--now` は、[running.md](./running.md) の「実行が進行中のとき」にあります
 
 ### サービスを更新する
 
@@ -2268,7 +2268,7 @@ afkctl update [--check] [--now] [--background]
 ```
 
 サービスのサーバーを、最新のリリースに更新して、起こし直します。
-手順、更新先の決め方、失敗したときの扱いは、[upgrading.md](../guide/upgrading.md) の「サービスとして動かしているとき」にあります。
+手順、更新先の決め方、失敗したときの扱いは、[upgrading.md](./upgrading.md) の「サービスとして動かしているとき」にあります。
 
 - サーバーの API は、止める前の確かめと、止めてもらう頼みにだけ使います
   - `AFK_FACTORY_URL` が使えない値でも、動きます
@@ -2353,9 +2353,9 @@ afkctl update [--check] [--now] [--background]
   - 始めたことと、ログの場所と、状態の見方を伝えます
   - すでに更新が動いているときは、止めずに、終了コード 1 で断ります
   - `--server-pid` の pid が、サービスのサーバーでなければ、何も書かずに、終了コード 1 で断ります
-  - 手順、job の環境、更新の記録（`--report`）は、[upgrading.md](../guide/upgrading.md) の「裏で更新する」にあります
+  - 手順、job の環境、更新の記録（`--report`）は、[upgrading.md](./upgrading.md) の「裏で更新する」にあります
 - 更新が失敗したときは、終了コード 1 で、標準エラーに理由と、サービスの状態を出します
-  - 実行が進行中のときと、処理が動いているときの待ち方と断り方は、`afkctl service` と同じです（[running.md](../guide/running.md) の「実行が進行中のとき」）
+  - 実行が進行中のときと、処理が動いているときの待ち方と断り方は、`afkctl service` と同じです（[running.md](./running.md) の「実行が進行中のとき」）
 
 ### 補完を入れる
 
@@ -2489,7 +2489,7 @@ afkctl update [--check] [--now] [--background]
     - PR に入れなかった部分と理由の文も、同じく外します
     - 外す文は、`src/cli/lib/review-text.ts` の表で決めています
     - MCP の入口が返さない項目は、この表で、外すか、出す理由を書きます
-    - 調査の報告などは、外さずに返します（[safety.md](../guide/safety.md) の「`afkctl` をエージェントに使わせるとき」）
+    - 調査の報告などは、外さずに返します（[safety.md](./safety.md) の「`afkctl` をエージェントに使わせるとき」）
   - 本文のない応答（`edit`、`move`、状態を変えるコマンドなど）には、`--json` はありません
     - 成功は終了コードで分かります
 - 結果は標準出力に、助言は標準エラーに出します
@@ -2573,14 +2573,14 @@ CLI にはありません。
 - コミットの署名の設定
 
 渡していないことは、安全の境界ではありません。
-この Mac でシェルを使えるものは、アクセスキーのファイルを読んで、HTTP の API を直接呼べます（[safety.md](../guide/safety.md)）。
+この Mac でシェルを使えるものは、アクセスキーのファイルを読んで、HTTP の API を直接呼べます（[safety.md](./safety.md)）。
 
 ## 追加元
 
 CLI から足した項目は、詳細の画面の属性に「追加元」が「CLI」と出ます（[docs/ui/detail.md](../ui/detail.md)）。
-追加元の扱いは、[safety.md](../guide/safety.md) の「別の Claude からの操作」にあります。
+追加元の扱いは、[safety.md](./safety.md) の「別の Claude からの操作」にあります。
 
 Issue から足した項目の追加元は、「GitHub の Issue」です。
 `afkctl show` は、その項目の追加元に、元の Issue の表記（`owner/name#12`）と URL を添えます。
 Issue が閉じられて、着手する前にファクトリーが中止にした項目は、`afkctl show` の「状態」の下に、理由を出します。
-文は、「Issue が閉じられたので中止しました。」です（[issues.md](../guide/issues.md) の「Issue が閉じられたとき」）。
+文は、「Issue が閉じられたので中止しました。」です（[issues.md](./issues.md) の「Issue が閉じられたとき」）。

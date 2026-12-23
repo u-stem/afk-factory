@@ -807,12 +807,12 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - 残す操作は、人に読ませるための知らせを消すため
   - 流れは、[pipeline.md](../factory/pipeline.md) の「マージの後に残った元の Issue」にある
 - シェルを使えるエージェントは、ここに挙げた操作も `afkctl` で打てる
-  - 打てることは、[safety.md](../guide/safety.md) の「`afkctl` をエージェントに使わせるとき」にある
+  - 打てることは、[safety.md](../reference/safety.md) の「`afkctl` をエージェントに使わせるとき」にある
 - 渡さない理由は、この文書の「出す基準」にだけ書く
 - 利用者に向けた、各入口が持たない操作の一覧は、[mcp.md](../reference/mcp.md) の「渡していない操作」と、[cli.md](../reference/cli.md) の「できないこと」にある
   - 一覧には操作だけを書き、理由は書かずに、この文書へリンクする
   - 2つの一覧は、持たない操作の言葉を揃える
-- 渡していないことは、安全の境界ではない（[safety.md](../guide/safety.md)）
+- 渡していないことは、安全の境界ではない（[safety.md](../reference/safety.md)）
 
 ## 入口の作り
 
@@ -858,7 +858,7 @@ presentation には、実行の中のエージェントが使う入口もある�
     - 画面、CLI、MCP の入口の追加と更新は、種別にレビューを受けない
     - 足せる種別の SSOT は `src/server/domain/work-item.ts` の `ADDABLE_KINDS` である
     - 画面と CLI の側の一覧は、`src/shared/work-item-labels.ts` の `ADDABLE_KINDS` である
-  - 名乗りの扱いは、[safety.md](../guide/safety.md) にある
+  - 名乗りの扱いは、[safety.md](../reference/safety.md) にある
 - 設定を変えた入口は、設定の履歴に書く
   - 入口は、`main.ts` が、設定を変えるユースケースと、プロダクトの保存先を作るときに決めて渡す
   - MCP の入口が止める操作は、別のユースケースを作り、`mcp` を渡す

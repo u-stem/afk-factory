@@ -1022,7 +1022,7 @@ function findingPlace(finding: TextFinding): string[] {
 export const REVIEW_NOT_RUN_TEXT =
   "コードは動かせましたが、動かさずに終えました。";
 
-// 結論の重みを変える断り。読むだけの方式は、コードを動かす条件を満たさない PR だったことを添える。条件は、利用者の案内(`docs/guide/pull-request-reviews.md`)にある。
+// 結論の重みを変える断り。読むだけの方式は、コードを動かす条件を満たさない PR だったことを添える。条件は、利用者の案内(`docs/reference/pull-request-reviews.md`)にある。
 // 理由(`stopReason`)は、エージェントが書いた文を含むので、この行に混ぜず、次の節に書く(`reasonSection`)。
 function notes(input: ReviewBodyInput): string[] {
   const written: string[] = [];

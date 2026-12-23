@@ -10,7 +10,7 @@ afkctl metrics --since 2026-12-01 --until 2026-12-06
 ```
 
 - 動いている afk-factory のサーバーに、数字を問い合わせて、表にして出します
-  - 接続先は、ほかの `afkctl` のコマンドと同じです（[cli.md](../reference/cli.md) の「使う前に」）
+  - 接続先は、ほかの `afkctl` のコマンドと同じです（[cli.md](./cli.md) の「使う前に」）
     - 別のサーバー（`bun dev` のサーバーなど）は、`AFK_FACTORY_URL` で指します
   - サーバーに届かなければ、そのことを出して、終了コード 5 で止まります
 - `--since` と `--until` の決まりは、下の「期間」にあります
@@ -48,7 +48,7 @@ afkctl metrics --since 2026-12-01 --until 2026-12-06
     - `humanChangeRequestTotal`
     - `humanInputTotal`
     - `uncountedMergeCount`
-- Claude からは、MCP の入口の `get_metrics` で、同じ数字を読めます（[mcp.md](../reference/mcp.md)）
+- Claude からは、MCP の入口の `get_metrics` で、同じ数字を読めます（[mcp.md](./mcp.md)）
 - 画面でも、サイドバーの「統計」で、同じ数字を見られます
   - 直近7日、4週、12週のどれかを選び、主な数字と、区切りごとの推移を見ます
   - PR の数字は「PR」のタブに、レビューの数字は「レビュー」のタブに出ます
@@ -118,7 +118,7 @@ afkctl metrics --since 2026-11-01 --by week
         - 「PR 前のレビュー」
         - 「モデルごとの呼び出し」
         - 「差し戻し」
-- Claude からは、MCP の入口の `get_metrics_series` で、同じ数字を読めます（[mcp.md](../reference/mcp.md)）
+- Claude からは、MCP の入口の `get_metrics_series` で、同じ数字を読めます（[mcp.md](./mcp.md)）
 
 ## 出す数字
 
@@ -858,7 +858,7 @@ afkctl metrics --since 2026-11-01 --by week
   - 分母は、期間の中でマージした PR です
   - 閉じた PR は、分母にも分子にも入りません
 - 数えるのは、あなたかエージェントが結んだものだけです
-  - 結び方は、[cli.md](../reference/cli.md) の「足す」と、[mcp.md](../reference/mcp.md) にあります
+  - 結び方は、[cli.md](./cli.md) の「足す」と、[mcp.md](./mcp.md) にあります
   - afk-factory は、不具合を見つけて、自分では結びません
   - 結んでいない不具合は、数えません
 - 結んだ後に、数字は変わります

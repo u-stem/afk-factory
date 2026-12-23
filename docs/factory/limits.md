@@ -6,7 +6,7 @@
 - ここでは数を写さず、置き場を指す
 - 着手した後の流れは [pipeline.md](./pipeline.md) にある
 - 設定の既定値と、変えられる範囲は `src/server/domain/factory-settings.ts` にある
-- 設定の変え方（画面と API）は、[docs/guide/auto-run.md](../guide/auto-run.md) の「設定」にある
+- 設定の変え方（画面と API）は、[docs/reference/auto-run.md](../reference/auto-run.md) の「設定」にある
 - 画面での見せ方は [docs/ui/](../ui/) にある
 
 ## 自動進行
@@ -15,7 +15,7 @@
   - 設定のキーは `autoRun` である
 - 既定では切れている
   - 人が始めると決めるまで、エージェントを動かさないため
-- 入れ方と切り方は、[docs/guide/auto-run.md](../guide/auto-run.md) の「自動進行」にある
+- 入れ方と切り方は、[docs/reference/auto-run.md](../reference/auto-run.md) の「自動進行」にある
 - 自動進行が切れている間は、どの作業項目にも着手しない
   - 1件だけを手で始める操作はない
 - 自動進行が切れていても、設定のファイルの確かめ（下の「設定のファイルの確かめ方」）は行う
@@ -351,7 +351,7 @@
     - 錠は、`src/server/infrastructure/git/git-workspace.ts` にある
   - 同じファイルに触りそうな項目を、続けて始めないようにはしない
     - 後に取り込む PR が既定のブランチと衝突したら、衝突の解消をファクトリーに頼める
-    - 頼み方は、[change-requests.md](../guide/change-requests.md) の「PR が既定のブランチと衝突したとき」にある
+    - 頼み方は、[change-requests.md](../reference/change-requests.md) の「PR が既定のブランチと衝突したとき」にある
 - `setup`、`checks`、`mutation` のコマンドは、別の実行のコマンドと、重なって動く
   - 固定のポートや容器の名前を使うと、ぶつかりうる
   - ファクトリーは、ぶつからないようにはしない
@@ -2676,7 +2676,7 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
 - 切ると、どの理由でも `caffeinate` を動かさない
   - 動いている `caffeinate` も止める
 - 変えたら、着手の前の確かめの回を待たずに、すぐ反映する
-- キーの扱いは、ほかの設定と同じである（[docs/guide/auto-run.md](../guide/auto-run.md) の「設定」）
+- キーの扱いは、ほかの設定と同じである（[docs/reference/auto-run.md](../reference/auto-run.md) の「設定」）
 - 入切は、設定の画面の「エージェント」のページの「スリープの防止」と ⌘K で行う
   - 画面の決まりは [docs/ui/settings.md](../ui/settings.md) の「スイッチの行」にある
 
@@ -2754,7 +2754,7 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - `caffeinate` では、ふたを閉じたスリープを防げない
 - ファクトリーは、`pmset` などのシステムの設定を変えない
 - ふたを閉じたまま動かすには、利用者が電源と外部のディスプレイをつなぐ
-  - 手順は [docs/guide/running.md](../guide/running.md) の「スリープの防止」にある
+  - 手順は [docs/reference/running.md](../reference/running.md) の「スリープの防止」にある
 
 ## 人の出番
 
@@ -2877,7 +2877,7 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - 新しい実行の作業項目が消えていれば、含めない
   - 3回目の失敗も同じ種類なら、新しい実行が替わるので、`key` が替わる
   - 期間をさかのぼった繰り返しは、別の読み取りである
-    - 数え方は、[repeated-failures.md](../guide/repeated-failures.md) にある
+    - 数え方は、[repeated-failures.md](../reference/repeated-failures.md) にある
 
 - `change_request_failed` の対象は、次の2つを満たす実行である
   - 項目が PR の確認待ちで、その項目の最新の実行である

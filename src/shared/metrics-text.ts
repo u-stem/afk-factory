@@ -5,7 +5,7 @@ import { RISK_TIER_LABELS } from "@/shared/risk-tier-text";
 /**
  * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
  *
- * どの数字を、どの期間に、どう数えるかの SSOT は `docs/guide/metrics.md` にある。ここは名前だけを持つ。
+ * どの数字を、どの期間に、どう数えるかの SSOT は `docs/reference/metrics.md` にある。ここは名前だけを持つ。
  * 画面だけが使う言葉(節の見出し、凡例など)は、ここに置かない。
  */
 export const METRIC_LABELS = {
@@ -97,7 +97,7 @@ export const CHANGE_SIZE_KEYS: readonly ChangeSizeKey[] = [
   "unrecorded",
 ];
 
-/** 変更の大きさの区分の表示名。境界の SSOT は、サーバーの `change-size.ts` と `docs/guide/metrics.md` にある。 */
+/** 変更の大きさの区分の表示名。境界の SSOT は、サーバーの `change-size.ts` と `docs/reference/metrics.md` にある。 */
 export const CHANGE_SIZE_LABELS = {
   under_50: "50行未満",
   "50_to_199": "50〜199行",
@@ -222,7 +222,7 @@ export const PRE_PR_RESULT_KEYS: readonly PrePrResultKey[] = [
  * PR 前のレビューの結果の区分の表示名。`afkctl metrics` と画面の「変更」のタブが、同じ名前で呼ぶ。
  *
  * どの名前も、その行だけで意味が通るよう、何があったかを含める。表の見出し(`CHANGE_TABLE_TITLES.prePrResult`)が、PR 前のレビューの結果で分けた表だと言う。
- * 「レビューなし」には、レビューを終えられなかったものと、見送ったものと、`must` の有無を言えなかったものも入る(`docs/guide/metrics.md`)。
+ * 「レビューなし」には、レビューを終えられなかったものと、見送ったものと、`must` の有無を言えなかったものも入る(`docs/reference/metrics.md`)。
  */
 export const PRE_PR_RESULT_LABELS = {
   with_must: `${REVIEW_FINDING_LABEL_TEXT.must} の指摘あり`,
@@ -298,7 +298,7 @@ export function prePrReasonRowLabel(
  * PR 前のレビューの数字の名前。`afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
  *
  * どの名前も、その行だけで意味が通るよう、「PR 前のレビュー」を含める。割合の名前に「割合」は付けない。値の形が、割合だと言うため。
- * 数字の意味と数え方は `docs/guide/metrics.md` の「PR 前のレビュー」にある。
+ * 数字の意味と数え方は `docs/reference/metrics.md` の「PR 前のレビュー」にある。
  */
 export const PRE_PR_REVIEW_METRIC_LABELS = {
   reviewed: "PR 前にレビューした",
@@ -368,7 +368,7 @@ export const PRE_PR_AGREEMENT_ROWS = [
 /**
  * モデルごとの呼び出しの表の言葉。`afkctl metrics` と画面の「モデル」のタブが、同じ言葉を使う。
  *
- * 数字の意味と数え方は `docs/guide/metrics.md` の「モデルごとの呼び出し」にある。
+ * 数字の意味と数え方は `docs/reference/metrics.md` の「モデルごとの呼び出し」にある。
  */
 export const MODEL_CALL_TEXT = {
   /** 表の見出し。 */

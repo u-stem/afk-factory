@@ -67,7 +67,7 @@ export type Transport = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-/** 既定の接続先。`bun start` の URL である(`docs/guide/running.md` の「起動」)。 */
+/** 既定の接続先。`bun start` の URL である(`docs/reference/running.md` の「起動」)。 */
 export const DEFAULT_URL = "http://127.0.0.1:23500";
 
 type Client = ReturnType<typeof hc<AppType>>;

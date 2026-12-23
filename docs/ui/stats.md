@@ -3,7 +3,7 @@
 この文書が、統計の画面の決まりの SSOT である。
 
 - 画面は、期間の数字を、`afkctl metrics` と同じ数字で見せる
-  - 数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) にある
+  - 数字の意味と数え方は、[docs/reference/metrics.md](../reference/metrics.md) にある
   - 数字の名前は、画面と `afkctl` が、同じ名前で呼ぶ
     - 同じ名前で呼ぶものは、`src/shared/metrics-text.ts` に1つだけ持つ
     - 画面だけのものは、画面の側に持つ（「明細」にある）
@@ -584,7 +584,7 @@
   - 「PR 前と PR 後の突き合わせ」
     - 先頭は、「PR 前と PR 後の両方をレビューした PR」である
       - PR 前のレビューと、PR 後のレビューの、両方が付いた PR の数である
-      - 組の決まりは、[metrics.md](../guide/metrics.md) の「PR 前と PR 後のレビューの突き合わせ」にある
+      - 組の決まりは、[metrics.md](../reference/metrics.md) の「PR 前と PR 後のレビューの突き合わせ」にある
       - 次の4つの行の分母になる
     - 4つの行は、分母を組の数にした割合で書く
       - 書き方は、「指摘の結果」の行と同じである
@@ -617,7 +617,7 @@
     - 棒は行の文字を替えず、行の幅も字の大きさも、棒のない行と同じである
   - 内訳の名前は、その行だけで意味が通るように、数えるものを含める
     - 例: 「コードを動かしたレビュー」「MUST の指摘」
-- レビューの数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) の「レビュー」にある
+- レビューの数字の意味と数え方は、[docs/reference/metrics.md](../reference/metrics.md) の「レビュー」にある
   - 「コードを動かしたレビュー」は、コードを動かし始めたレビューである
     - 動かし始めた後に止めたものも含む
     - 動かす段階に入り、何も動かさずに終えたものも含む
@@ -626,11 +626,11 @@
   - 大きな数字の「指摘のないレビュー」と「MUST のあるレビュー」で、同じ数を使う
   - 「レビューの回数」より小さいことがある
     - 指摘がないとは言えないレビューを、分母から外すため
-    - 外すレビューの種類は、[docs/guide/metrics.md](../guide/metrics.md) の「レビュー」にある
+    - 外すレビューの種類は、[docs/reference/metrics.md](../reference/metrics.md) の「レビュー」にある
   - 分母を数として出さないと、割合が、レビューの回数に対する割合に読める
     - 例: 14回のレビューで「58%（7 / 12）」
   - 分母が 0 でも、行は残す
-- 「指摘の結果」の数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) の「渡した指摘のその後」にある
+- 「指摘の結果」の数字の意味と数え方は、[docs/reference/metrics.md](../reference/metrics.md) の「渡した指摘のその後」にある
   - 「修正済みの指摘」は、実際に直ったことを、確かめた数ではない
     - 修正の実行が、決まった形の答えを返さなかったとき、ファクトリーが補った答えも数える
     - 実行の上限に達して書けなかった返事は、数えない
@@ -647,7 +647,7 @@
     - 差の小さい側に置く
   - 画面の結果の行の名前は、`afkctl metrics` の表の列の言葉に、「の指摘」を続ける
 - 指摘の件数は、指摘を省いたレビューがあると、実際より小さいことがある
-  - 省く決まりは、[docs/guide/metrics.md](../guide/metrics.md) の「レビュー」にある
+  - 省く決まりは、[docs/reference/metrics.md](../reference/metrics.md) の「レビュー」にある
 - 費用は大きな数字と同じ書き方、時間は「マージ1件あたりの動いていた時間」と同じ書き方にする
 - 割合の行（「PR」のタブの「マージの後」など）は、「割合の見せ方」の明細の書き方にする
 - 名前は、画面と `afkctl metrics` が同じ名前で呼ぶものと、画面だけのものに分ける
@@ -662,7 +662,7 @@
 - 決める関数は、次の2つである
   - `src/client/features/stats/lib/stats-view.ts` の `pullRequestDetails`
   - `src/client/features/stats/lib/stats-view.ts` の `reviewDetails`
-- PR 前のレビューの数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) の「PR 前のレビュー」にある
+- PR 前のレビューの数字の意味と数え方は、[docs/reference/metrics.md](../reference/metrics.md) の「PR 前のレビュー」にある
   - 期間に入れる時刻は、3つの組で違う
     - 回数と費用と指摘は、記録した時刻である
     - 突き合わせは、PR 後のレビューを始めた時刻である
@@ -746,7 +746,7 @@
 
 - 変更の要約の区分ごとの数字を、表で見せる
   - 大きい変更や印のある変更が、人の手を要したかを、読むためである
-  - 区分の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) の「変更の大きさと印ごとの数字」にある
+  - 区分の意味と数え方は、[docs/reference/metrics.md](../reference/metrics.md) の「変更の大きさと印ごとの数字」にある
 - 大きな数字と推移は、持たない
   - 区切りごとの数字は、変更の要約の区分を持たないため
   - 空の大きな数字の枠も、残さない
@@ -825,7 +825,7 @@
         - 危険度が高の PR
         - 要件を承認した PR
       - そのため、この表の行の比べ方には、危険度とパターンが混ざる
-    - 理由は、[docs/guide/metrics.md](../guide/metrics.md) の「PR 前のレビュー」にある
+    - 理由は、[docs/reference/metrics.md](../reference/metrics.md) の「PR 前のレビュー」にある
   - 3つの行は、PR がなくても残す
     - 「記録なし」の行は、置かない
   - 行の名前の列は、広い幅でも狭い幅でも、長い名前の幅にする
@@ -875,7 +875,7 @@
 ## モデルのタブ
 
 - 期間のモデルの呼び出しを、モデルごとの表で見せる
-  - 数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) の「モデルごとの呼び出し」にある
+  - 数字の意味と数え方は、[docs/reference/metrics.md](../reference/metrics.md) の「モデルごとの呼び出し」にある
   - 元は、エージェントが送る記録で、欠けることがある
   - 実行の費用の数字とは、別の出どころである
     - 「PR」と「レビュー」と「変更」のタブの費用は、実行が知らせる合計から出す
@@ -969,7 +969,7 @@
 ## 監査のタブ
 
 - 期間の監査の数を見せる
-  - 監査の意味と数え方は、[docs/guide/audit.md](../guide/audit.md) にある
+  - 監査の意味と数え方は、[docs/reference/audit.md](../reference/audit.md) にある
   - 数字の名前は、画面と `afkctl audits` が、同じ名前で呼ぶ
     - 名前は、`src/shared/audit-proposal-text.ts` に1つだけ持つ
 - 監査が挙げた改善案は、このタブに置かない

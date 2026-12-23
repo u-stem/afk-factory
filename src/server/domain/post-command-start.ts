@@ -12,7 +12,7 @@ const LINE_PREFIX =
 // - テストの許可を頼む語: `ok to test`
 // ファクトリーのコメントは、あなたのアカウントで書かれるので、自動化は、あなたの命令として受け取る。
 // `@` で呼ぶ bot は、`@名前` を包むので、ここには含めない。
-// 語を足すときは、ここだけを直す。`docs/guide/safety.md` の「GitHub への投稿について」の語も同じにする。
+// 語を足すときは、ここだけを直す。`docs/reference/safety.md` の「GitHub への投稿について」の語も同じにする。
 const COMMAND_START =
   /\/[A-Za-z0-9_-]+(?=[ \t\n]|$)|(?:bors|ok to test)(?=[ \t\n]|$)/iy;
 
