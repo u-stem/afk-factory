@@ -2875,6 +2875,63 @@ describe("renderDetail", () => {
     expect(lines.at(-1)).toContain("修正 · ");
   });
 
+  describe("the line of a run that also resolves the conflict", () => {
+    const LINE = "    この回は既定のブランチとの衝突の解消も含みます。";
+
+    test("follows the row of the run", () => {
+      const revision = run({
+        originRunId: "run-1",
+        attempt: 2,
+        resolvesConflict: true,
+      });
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.at(-2)).toContain("修正 · ");
+      expect(lines.at(-1)).toBe(LINE);
+    });
+
+    test("comes between the reason and the detail of a failure", () => {
+      const revision = run({
+        originRunId: "run-1",
+        attempt: 2,
+        resolvesConflict: true,
+        result: "failed",
+        failureKind: "conflict_unresolved",
+        failureDetail: "src/total.ts",
+      });
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      const at = lines.indexOf(LINE);
+      expect(lines[at - 1]).toContain("衝突を解消できませんでした");
+      expect(lines.slice(at + 1).join("\n")).toContain("src/total.ts");
+    });
+
+    test("is absent for a run that does not merge the default branch", () => {
+      const revision = run({ originRunId: "run-1", attempt: 2 });
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).not.toContain(LINE);
+    });
+  });
+
   test.each([
     ["request_answered", "回答"],
     ["request_declined", "見送り"],

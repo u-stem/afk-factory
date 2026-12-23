@@ -6130,6 +6130,7 @@ describe("GET /api/work-items/:id/runs", () => {
             closeReason: null,
             prClosed: false,
             noCommitEnding: null,
+            resolvesConflict: false,
             inputRequest: null,
             continuesInputRequest: null,
             requirementsRedo: null,
@@ -7262,6 +7263,17 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(result.body).toMatchObject({
       items: [{ noCommitEnding: "request_declined" }],
     });
+  });
+
+  test("says that a run also resolves the conflict, without the commit", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, conflictHeadSha: "c".repeat(40) }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ resolvesConflict: true }] });
+    expect(JSON.stringify(result.body)).not.toContain("c".repeat(40));
   });
 
   test("says whether a resume was requested", async () => {

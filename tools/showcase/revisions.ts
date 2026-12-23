@@ -36,6 +36,8 @@ type Revision = {
   }[];
   /** 修正の実行の終わり方。 */
   readonly outcome: "pushed" | "answered" | "declined" | FailureKind;
+  /** 既定のブランチとの衝突の解消も載せた実行か。省くと、載せていない。 */
+  readonly resolvesConflict?: boolean;
 };
 
 /** PR を作った成功の実行を持つ項目を足す。確認待ちで終える。 */
@@ -161,6 +163,9 @@ function reviseOnce(
     activeMs: 9 * 60 * 1000,
     finishedAt,
     ...(outcome === "pushed" ? { pushedSha: SHA("d") } : {}),
+    ...(revision.resolvesConflict === true
+      ? { conflictHeadSha: origin.pushedSha ?? SHA("b") }
+      : {}),
     ...(succeeded
       ? {}
       : {
@@ -222,6 +227,8 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
         bodies: [body],
         replies: [{ kind: "fix", body: "依頼のとおりに直しました。" }],
         outcome: "pushed",
+        // 最後の回だけ、頼まれていない衝突の解消も載せる。
+        resolvesConflict: index === REVISION_REQUESTS.revised.length - 1,
       },
       index + 1,
     );
