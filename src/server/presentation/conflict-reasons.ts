@@ -52,6 +52,10 @@ export const CONFLICT_REASONS = [
   "factory_held",
   "not_updatable",
   "update_started",
+  "held",
+  "not_logged_in",
+  "usage_limited",
+  "assistant_busy",
   "conflict",
 ] as const;
 

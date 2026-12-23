@@ -2,6 +2,7 @@ import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-i
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { AnswerQuestion } from "@/server/application/answer-question";
 import type { ApproveGateDocument } from "@/server/application/approve-gate-document";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { GetLastAway } from "@/server/application/away-state";
@@ -155,4 +156,5 @@ export type ApiUseCases = {
   readonly requestConflictResolution: RequestConflictResolution;
   readonly withdrawChangeRequest: WithdrawChangeRequest;
   readonly signIn: SignIn;
+  readonly answerQuestion: AnswerQuestion;
 };

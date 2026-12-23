@@ -12,6 +12,7 @@ import { TOOLTIP_FAILURE_LIMIT } from "@/client/features/factory/lib/github-sync
 import { ACTIVITY_WINDOW_MS } from "@/client/lib/notification-activity";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
 import { changeSizeFloorText } from "@/server/domain/change-size";
 import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
@@ -256,6 +257,32 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/factory/pipeline.md",
     `時間の上限（${seconds}秒）に達した: \`timed_out\``,
+  ],
+
+  // AFK アシスタントの上限(`ASSISTANT_LIMITS`)
+  [
+    "docs/factory/limits.md",
+    `1問は、${ASSISTANT_LIMITS.timeoutMs / MS_PER_SECOND}秒と、${ASSISTANT_LIMITS.budgetUsd}米ドルを目安に、エージェントを止める`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `質問は、${ASSISTANT_LIMITS.question.toLocaleString("en-US")}字までである`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `今までの会話は、${ASSISTANT_LIMITS.turns}往復まで、1つの文は${ASSISTANT_LIMITS.turnText.toLocaleString("en-US")}字までである`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `終わっていない項目の一覧は、${ASSISTANT_LIMITS.listedItems}件までである`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `道具を引けるのは、1問で${ASSISTANT_LIMITS.toolCalls}回までである`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `それまでの質問と答え（直近の${ASSISTANT_LIMITS.turns}往復まで）`,
   ],
 
   // 画面の「ドキュメント」に出すページの数。

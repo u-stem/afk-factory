@@ -398,6 +398,8 @@ beforeEach(() => {
     isStopped: () => false,
   });
   api = createApi({
+    // 組み立ては、`assistant.medium.test.ts` が確かめる。
+    answerQuestion: () => Promise.reject(new Error("not used here")),
     checkWorkItemReadiness: createReadinessForTest({
       products: productRepository,
       runs: runRepository,

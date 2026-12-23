@@ -16,6 +16,7 @@ import {
   type ApiFieldError,
   NOT_FOUND,
 } from "@/server/presentation/responses/errors";
+import { assistantRoutes } from "@/server/presentation/routes/assistant";
 import { auditProposalRoutes } from "@/server/presentation/routes/audit-proposals";
 import { awayRoutes } from "@/server/presentation/routes/away";
 import { dataLocationRoutes } from "@/server/presentation/routes/data-location";
@@ -47,7 +48,7 @@ type ApiOptions = {
    * Bun.serve の idleTimeout を、長く待つ要求だけ外す口。どれも、検査と鍵の確かめを通った後に呼ぶ。`/mcp` と同じ決め方である。
    *
    * - `needsNoIdleTimeout` の要求は、鍵を確かめた後に呼ぶ
-   * - 登録の前の確かめの要求は、本文を読んで検証し終えた後に呼ぶ。
+   * - 登録の前の確かめと、AFK アシスタントへの質問の要求は、本文を読んで検証し終えた後に呼ぶ。
    *   本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない
    */
   readonly liftIdleTimeout?: (request: Request) => void;
@@ -137,7 +138,8 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))
     .route("/", runRoutes(useCases))
-    .route("/", signInCodeRoutes(useCases));
+    .route("/", signInCodeRoutes(useCases))
+    .route("/", assistantRoutes(useCases, liftIdleTimeout));
 }
 
 /** Hono RPC の型。`client/features/<機能名>/api/` だけが `import type` で参照する。 */

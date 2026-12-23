@@ -78,6 +78,8 @@ const REASONS = {
     "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afkctl service status. No MCP entry hands a local path to another agent.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, the commit signature, and the limits of money and time. An MCP entry that returned it would show those settings.",
+  screen_chat:
+    "It is the chat of the screen, which answers a person who does not want to leave the screen. A terminal has afkctl status and afkctl show, and the other side of the MCP entry is an agent that can read the state and the documents by itself. Each question also starts an agent, which spends the usage and the money of the user.",
   sign_in:
     "Signing the screen in with the access key. A screen that has no key yet calls these two without it, so they sit outside the key check. afkctl and MCP clients already hold the key and have no use for them.",
   sign_in_code:
@@ -257,6 +259,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // 設定の「全般」の「データの場所」の行。絶対パスを返すので、画面だけに出す。
   "GET /data-location": screenOnly("local_paths"),
   "GET /data-location/usage": screenOnly("local_paths"),
+  // AFK アシスタント。答えは、1行に1つの JSON の流れで返す。
+  "POST /assistant/questions": screenOnly("screen_chat"),
   // サインイン。はじめの2つは、アクセスキーの確かめの外にある。
   "POST /sign-in/open": screenOnly("sign_in"),
   "POST /sign-in/key": screenOnly("sign_in"),
@@ -270,6 +274,7 @@ function unused(): never {
 
 const API_USE_CASES: ApiUseCases = {
   addWorkItem: unused,
+  answerQuestion: unused,
   checkWorkItemReadiness: unused,
   listWorkItems: unused,
   listFinishedWorkItems: unused,

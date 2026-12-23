@@ -17,8 +17,10 @@ import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
 import { createAgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
+import { createAnswerQuestion } from "@/server/application/answer-question";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
+import { createAssistantSessions } from "@/server/application/assistant-sessions";
 import { createAwayState } from "@/server/application/away-state";
 import { createAwayReader } from "@/server/application/away-summary";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
@@ -173,12 +175,15 @@ import { createFindUnhandedFindings } from "@/server/application/unhanded-findin
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { createUseAssistantTools } from "@/server/application/use-assistant-tools";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import { createReleaseWatch } from "@/server/application/watch-release";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
+import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
+import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
@@ -196,6 +201,7 @@ import {
 import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-env";
 import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import { createAssistantRunner } from "@/server/infrastructure/agent/assistant-runner";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -290,6 +296,7 @@ import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-upda
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { createDocumentLibrary } from "@/server/infrastructure/document-library";
 import {
   errorLogger,
   errorNameLogger,
@@ -363,6 +370,7 @@ import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import { createAssistantMcp } from "@/server/presentation/assistant-mcp";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
@@ -955,6 +963,11 @@ const agentGithubSessions = createAgentGithubSessions({
   nextToken: () => crypto.randomUUID(),
   isActive: (runId) => control.isActive(runId),
   callLimit: AGENT_GITHUB_CALL_LIMIT,
+});
+// AFK アシスタントのエージェントが、道具を引くための接続。質問に答えている間だけ使える。
+const assistantSessions = createAssistantSessions({
+  nextToken: () => crypto.randomUUID(),
+  callLimit: ASSISTANT_LIMITS.toolCalls,
 });
 // エージェントがモデルを呼んだ記録の保存先。入口が足し、作業ログが起動ごとの内訳として読む。
 const agentApiCalls = createSqliteAgentApiCallRepository(db);
@@ -1925,7 +1938,108 @@ const awayReader = createAwayReader({
   onError: errorNameLogger("Error in the away:"),
 });
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
+// 画面、CLI、MCP の入口と、AFK アシスタントが、同じ読みを使う。
+const getWorkItem = createGetWorkItem({
+  splits: workItemSplitRepository,
+  repository,
+  products: productRepository,
+  runs: runRepository,
+  inputRequests: inputRequestRepository,
+  closures: issueClosureStore,
+  leftovers: issueLeftoverStore,
+  changeRequests: changeRequestRepository,
+  issues: issueIntakeStore,
+  postMerge: postMergeWatchStore,
+  audits: mergedAuditStore,
+  pullRequests: pullRequestIntakeStore,
+  blocks,
+  holds: commentIntakeHolds,
+  backoff: commentIntakeBackoff,
+  conflicts: pullRequestConflicts,
+  automatedIdle,
+  findingHolds: findingFixHolds,
+  reviewHold: reviewResolutionHold,
+  reviewLinks,
+  settings: settingsRepository,
+  findingFixes: findingFixProgress,
+  pullRequestWaits,
+  fixRereviews: fixRereviewStore,
+  clock: systemClock,
+});
+const getFactory = createGetFactory({
+  version: serverVersion,
+  updates: updateRun,
+  githubIntake: githubIntakeStatus,
+  away: awayState,
+  settings: settingsRepository,
+  status: factoryStatus,
+  runs: runRepository,
+  changeRequests: changeRequestRepository,
+  posts: replyPostStore,
+  conflicts: pullRequestConflicts,
+  findingHolds: findingFixHolds,
+  ci: pullRequestCi,
+  pullRequestWaits,
+  control,
+  finishedRuns,
+  workItems: repository,
+  inputRequests: inputRequestRepository,
+  products: productRepository,
+  configs: repositoryConfigs,
+  extensionChecks: productExtensionChecks,
+  findingFixes: findingFixProgress,
+  cleanReviews,
+  issues: issueIntakeStore,
+  postMerge: postMergeWatchStore,
+  blocks,
+  state: startState,
+  hold: factoryHold,
+  processes: registry,
+  work: inFlightWork,
+  clock: systemClock,
+  loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
+  log: logLine,
+});
+// 動いているチェックアウトの文書。AFK アシスタントに渡すページと、道具が引く節を、同じものから読む。
+const documentLibrary = createDocumentLibrary(join(REPOSITORY_ROOT, "docs"));
+// AFK アシスタントが読む作業項目。見ている項目と、道具が読む項目で、同じものを使う。
+const assistantWorkItems = {
+  findIdByNumber: (number: number) => repository.findIdByNumber(number),
+  getWorkItem,
+  listRuns: (id: string) => runRepository.listByWorkItem(id),
+};
+// AFK アシスタント。画面の質問に、今の状況と使い方のページから答える。質問ごとにエージェントを1回起こし、サーバーで1つずつ答える。
+const answerQuestion = createAnswerQuestion({
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  settings: settingsRepository,
+  clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
+  agent: createAssistantRunner({
+    command: "claude",
+    ...agentDirs,
+    clock: systemClock,
+    registry,
+    mcpUrl: () =>
+      `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}${ASSISTANT_MCP_PATH}`,
+  }),
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  sessions: assistantSessions,
+  library: documentLibrary,
+  getFactory,
+  listWorkItems,
+  items: assistantWorkItems,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  logError,
+});
 const apiUseCases: ApiUseCases = {
+  answerQuestion,
   addWorkItem,
   checkWorkItemReadiness,
   listWorkItems,
@@ -1939,33 +2053,7 @@ const apiUseCases: ApiUseCases = {
     leftovers: issueLeftoverStore,
     runs: runRepository,
   }),
-  getWorkItem: createGetWorkItem({
-    splits: workItemSplitRepository,
-    repository,
-    products: productRepository,
-    runs: runRepository,
-    inputRequests: inputRequestRepository,
-    closures: issueClosureStore,
-    leftovers: issueLeftoverStore,
-    changeRequests: changeRequestRepository,
-    issues: issueIntakeStore,
-    postMerge: postMergeWatchStore,
-    audits: mergedAuditStore,
-    pullRequests: pullRequestIntakeStore,
-    blocks,
-    holds: commentIntakeHolds,
-    backoff: commentIntakeBackoff,
-    conflicts: pullRequestConflicts,
-    automatedIdle,
-    findingHolds: findingFixHolds,
-    reviewHold: reviewResolutionHold,
-    reviewLinks,
-    settings: settingsRepository,
-    findingFixes: findingFixProgress,
-    pullRequestWaits,
-    fixRereviews: fixRereviewStore,
-    clock: systemClock,
-  }),
+  getWorkItem,
   updateWorkItem: createUpdateWorkItem({
     repository,
     products: productRepository,
@@ -2081,40 +2169,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: errorLogger("Error in the repository candidates:"),
   }),
-  getFactory: createGetFactory({
-    version: serverVersion,
-    updates: updateRun,
-    githubIntake: githubIntakeStatus,
-    away: awayState,
-    settings: settingsRepository,
-    status: factoryStatus,
-    runs: runRepository,
-    changeRequests: changeRequestRepository,
-    posts: replyPostStore,
-    conflicts: pullRequestConflicts,
-    findingHolds: findingFixHolds,
-    ci: pullRequestCi,
-    pullRequestWaits,
-    control,
-    finishedRuns,
-    workItems: repository,
-    inputRequests: inputRequestRepository,
-    products: productRepository,
-    configs: repositoryConfigs,
-    extensionChecks: productExtensionChecks,
-    findingFixes: findingFixProgress,
-    cleanReviews,
-    issues: issueIntakeStore,
-    postMerge: postMergeWatchStore,
-    blocks,
-    state: startState,
-    hold: factoryHold,
-    processes: registry,
-    work: inFlightWork,
-    clock: systemClock,
-    loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
-    log: logLine,
-  }),
+  getFactory,
   getMetrics,
   getMetricsSeries: createGetMetricsSeries({
     // 区切りの日付を、`GET /metrics` と同じ規則で期間にする。
@@ -2539,6 +2594,16 @@ const agentMcp = createAgentMcp(
     version: reportedVersion,
   },
 );
+// AFK アシスタントのエージェントが、文書と作業項目を読む入口。読む道具だけを持つ。
+const assistantMcp = createAssistantMcp(
+  createUseAssistantTools({
+    sessions: assistantSessions,
+    library: documentLibrary,
+    workItems: assistantWorkItems,
+    nextNonce: () => uuidV7IdGenerator.generate(),
+  }),
+  { version: reportedVersion },
+);
 // 実行の中のエージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る入口。入口は受けるだけで、読み出しは持たない。
 // 記録は、読むための内訳である。実行の費用と予算と起動を止める判断は、これで決めない。
 const agentTelemetry = createAgentTelemetry(
@@ -2580,6 +2645,8 @@ function serveOrExit() {
         "/mcp": (request: Request) => mcp.fetch(request),
         // エージェントが GitHub を読む入口。これも、完全に一致するパスだけで受ける。
         [AGENT_GITHUB_PATH]: (request: Request) => agentMcp.fetch(request),
+        // AFK アシスタントのエージェントが、文書と作業項目を読む入口。これも、完全に一致するパスだけで受ける。
+        [ASSISTANT_MCP_PATH]: (request: Request) => assistantMcp.fetch(request),
         // エージェントが、モデルを呼んだ記録を送る入口。これも、完全に一致するパスだけで受ける。
         [AGENT_TELEMETRY_PATH]: (request: Request) =>
           agentTelemetry.fetch(request),
