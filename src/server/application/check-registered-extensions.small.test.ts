@@ -27,7 +27,7 @@ function setUp(options: {
   const blocks = createStartBlocks();
   blocks.set("item-1", {
     reason: "extension_unavailable",
-    repository: "acme/kit",
+    githubId: "X_acme/kit",
   });
   const calls: { fullName: string; throttle: boolean }[] = [];
   const round: ExtensionRound = {

@@ -70,7 +70,7 @@ function setUp(
   const blocks = createStartBlocks();
   blocks.set("item-1", {
     reason: "extension_unavailable",
-    repository: "acme/old-kit",
+    githubId: "R_old",
   });
   let reads = 0;
   const setProductExtension = createSetProductExtension({
@@ -397,6 +397,23 @@ describe("createSetProductExtension", () => {
       await setProductExtension("product-a", { githubId: "R_kit" });
 
       expect(blocks.list()).toEqual([]);
+    });
+
+    test("keeps the marks of another extension repository that has the same name as the replaced one", async () => {
+      const { setProductExtension, blocks } = setUp({
+        stored: {
+          ...PRODUCT,
+          extension: { fullName: "acme/old-kit", githubId: "R_recreated" },
+        },
+      });
+      const mark = blocks.get("item-1");
+
+      await setProductExtension("product-a", { githubId: "R_kit" });
+
+      expect([mark?.reason, blocks.get("item-1")]).toEqual([
+        "extension_unavailable",
+        mark,
+      ]);
     });
 
     test("keeps the marks of another extension repository when nothing was replaced", async () => {
