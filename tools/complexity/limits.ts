@@ -111,7 +111,7 @@ export const RECORDED: RecordedComplexity = {
   "tools/contract/shape.ts": [16],
   "tools/coverage/run.ts": [24],
   "tools/fakes/fake-claude.ts": [27, 24, 20],
-  "tools/fakes/fake-gh.ts": [48, 29, 25, 20, 19, 17],
+  "tools/fakes/fake-gh.ts": [37, 28, 25, 20, 19, 17],
   "tools/prompt-budget/registration.ts": [21],
   "tools/run-queue/queue.ts": [18],
   "tools/showcase/revisions.ts": [17],

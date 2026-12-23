@@ -1228,6 +1228,7 @@ function setUp(options: Options = {}) {
     reviewPullRequests: {
       readPullRequest: async () => ({ ok: true, value: null }),
       readHeadChecks: async () => ({ ok: true, value: null }),
+      readJobLog: async () => ({ ok: true, value: null }),
     },
     reviews: {
       record: () => {},

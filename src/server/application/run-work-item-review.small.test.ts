@@ -8,6 +8,7 @@ import type {
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
+  GithubJobLog,
   GithubReviewPullRequests,
   PullRequestSnapshot,
 } from "@/server/application/ports/github-review-pull-requests";
@@ -458,6 +459,8 @@ type Options = {
   repositoryStage?: Partial<StageExtensions>;
   /** 先頭のコミットのチェックの読み出し。省くと、終わって通っている(`CI_DONE`)。 */
   headChecks?: GithubAnswer<HeadChecks | null>;
+  /** ジョブの ID ごとの、ログの読み出し。省くと、GitHub に断られる。 */
+  jobLogs?: Readonly<Record<number, GithubAnswer<GithubJobLog | null>>>;
   /** PR の、衝突の解消だけの実行の記録。省くと、ない。`fails` なら、読むと例外を投げる。 */
   resolutions?: readonly ConflictResolution[] | "fails";
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
@@ -547,7 +550,7 @@ function setUp(options: Options = {}) {
 
   const reviewPullRequests: Pick<
     GithubReviewPullRequests,
-    "readPullRequest" | "readHeadChecks"
+    "readPullRequest" | "readHeadChecks" | "readJobLog"
   > = {
     readPullRequest: async () => {
       events.push("readPullRequest");
@@ -557,6 +560,10 @@ function setUp(options: Options = {}) {
     readHeadChecks: async () => {
       events.push("readHeadChecks");
       return options.headChecks ?? { ok: true, value: CI_DONE };
+    },
+    readJobLog: async (repository, jobId) => {
+      events.push(`readJobLog ${repository} ${jobId}`);
+      return options.jobLogs?.[jobId] ?? { ok: true, value: null };
     },
   };
 
@@ -1770,6 +1777,80 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     expect(world.requests[0]?.prompt).toContain(
       "失敗したチェックがあります。原因を、PR の差分とコードから探し",
     );
+  });
+
+  const FAILED_JOB: HeadChecks = {
+    ...CI_DONE,
+    checks: [
+      {
+        name: "e2e",
+        outcome: "failure",
+        job: { id: 9, runId: 1, startedAt: null, completedAt: null },
+      },
+      { name: "legacy", outcome: "error" },
+    ],
+  };
+  const JOB_LOG = {
+    ok: true,
+    value: { steps: [], text: "(fail) opens the list" },
+  } as const;
+
+  test("hands the log of a failed job, and names the check whose log is missing", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: true, value: FAILED_JOB },
+      jobLogs: { 9: JOB_LOG },
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "ジョブ: e2e\n失敗したステップ: 不明(ログ全体から選んだ)\n\n(fail) opens the list\n",
+    );
+    expect(world.requests[0]?.prompt).toContain(
+      "[GitHub Actions のジョブではない] legacy",
+    );
+  });
+
+  test("hands the log to the stage that runs the code too", async () => {
+    const world = setUp({
+      headChecks: { ok: true, value: FAILED_JOB },
+      jobLogs: { 9: JOB_LOG },
+      outcomes: [completed(null, "Read."), completed(SAFE)],
+    });
+
+    await world.start();
+
+    expect(world.requests[2]?.prompt).toContain("(fail) opens the list");
+  });
+
+  test("still reviews when no log can be read", async () => {
+    const world = setUp({
+      ...readOnly,
+      headChecks: { ok: true, value: FAILED_JOB },
+      jobLogs: { 9: { ok: false, failure: "gh_timeout" } },
+    });
+
+    await world.start();
+
+    expect(world.latest().result).toBe("succeeded");
+    expect(world.requests[0]?.prompt).toContain(
+      "[読み出しに失敗したか、大きすぎる] e2e",
+    );
+  });
+
+  test.each<[string, HeadChecks, readonly string[]]>([
+    ["a job failed", FAILED_JOB, [`readJobLog ${RUN.repository} 9`]],
+    ["no check failed", CI_DONE, []],
+    ["the head moved", { ...FAILED_JOB, headSha: MOVED }, []],
+  ])("reads the logs as needed when %s", async (_case, value, reads) => {
+    const world = setUp({ ...readOnly, headChecks: { ok: true, value } });
+
+    await world.start();
+
+    expect(
+      world.events.filter((event) => event.startsWith("readJobLog")),
+    ).toEqual([...reads]);
   });
 
   test("asks the report to say first that a check failed", async () => {

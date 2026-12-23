@@ -90,6 +90,7 @@ import {
 } from "@/server/infrastructure/gh/gh-repositories";
 import {
   HEAD_CHECKS_QUERY,
+  HEAD_CHECKS_WITHOUT_JOBS_QUERY,
   QUERY as PULL_REQUESTS_QUERY,
   SNAPSHOT_QUERY,
   STATE_QUERY as PULL_REQUEST_STATES_QUERY,
@@ -116,6 +117,8 @@ type GhCall =
       readonly kind: "rest_read";
       readonly path: string;
       readonly fields: Readonly<Record<string, string>>;
+      /** `--allow-escape-sequences` が付いているか。 */
+      readonly allowsEscapes?: boolean;
     }
   | { readonly kind: "rest_write"; readonly path: string }
   | { readonly kind: "auth_status" }
@@ -176,6 +179,36 @@ function parseGraphql(rest: readonly string[]): GhCall {
 // `api repos/...` に付けてよい引数。ほかの引数(`-X`、`-f`、`--input` など)は、読み取りでなくなるのでまねない。
 const PAGING_FLAGS: ReadonlySet<string> = new Set(["--paginate", "--slurp"]);
 
+// レビューの読み書き(`gh-reviews.ts`)と、ジョブの読み出し。`--method` の後ろを読む。
+// 読みは `GET <パス> -f key=value ...`、書きは `POST <パス> --input -`。
+function parseMethodCall(args: readonly string[]): GhCall {
+  const [method, path, ...rest] = args;
+  if (path?.startsWith("repos/") !== true) return UNSUPPORTED;
+  if (method === "POST") {
+    return rest.join(" ") === "--input -"
+      ? { kind: "rest_write", path }
+      : UNSUPPORTED;
+  }
+  if (method !== "GET") return UNSUPPORTED;
+  const fields: Record<string, string> = {};
+  for (let index = 0; index < rest.length; index += 2) {
+    const field = rest[index + 1] ?? "";
+    const equals = field.indexOf("=");
+    if (rest[index] !== "-f" || equals === -1) return UNSUPPORTED;
+    fields[field.slice(0, equals)] = field.slice(equals + 1);
+  }
+  return { kind: "rest_read", path, fields };
+}
+
+// 端末の制御文字を含む答えを許す引数(`--allow-escape-sequences`)の後ろを読む。サーバーが付ける、`--method GET` の読み出しだけをまねる。
+function parseEscapesCall(args: readonly string[]): GhCall {
+  const [option, ...rest] = args;
+  const call = option === "--method" ? parseMethodCall(rest) : UNSUPPORTED;
+  return call.kind === "rest_read"
+    ? { ...call, allowsEscapes: true }
+    : UNSUPPORTED;
+}
+
 /**
  * gh の引数を読む。
  *
@@ -197,24 +230,9 @@ export function parseGhCall(args: readonly string[]): GhCall {
     return { kind: "mutation" };
   }
   if (pair === "api graphql") return parseGraphql(args.slice(2));
-  // レビューの読み書き(`gh-reviews.ts`)。読みは `--method GET <パス> -f key=value ...`、書きは `--method POST <パス> --input -`。
-  if (command === "api" && subcommand === "--method") {
-    const path = args[3];
-    if (path?.startsWith("repos/") !== true) return UNSUPPORTED;
-    if (first === "POST" && args.length === 6) {
-      return args[4] === "--input" && args[5] === "-"
-        ? { kind: "rest_write", path }
-        : UNSUPPORTED;
-    }
-    if (first !== "GET") return UNSUPPORTED;
-    const fields: Record<string, string> = {};
-    for (let index = 4; index < args.length; index += 2) {
-      const field = args[index + 1] ?? "";
-      const equals = field.indexOf("=");
-      if (args[index] !== "-f" || equals === -1) return UNSUPPORTED;
-      fields[field.slice(0, equals)] = field.slice(equals + 1);
-    }
-    return { kind: "rest_read", path, fields };
+  if (pair === "api --method") return parseMethodCall(args.slice(2));
+  if (pair === "api --allow-escape-sequences") {
+    return parseEscapesCall(args.slice(2));
   }
   if (
     command === "api" &&
@@ -1629,9 +1647,11 @@ export function isPullRequestSnapshotQuery(query: string): boolean {
   return query === SNAPSHOT_QUERY;
 }
 
-/** PR の先頭のコミットのチェックを読む問い合わせか。`gh-review-pull-requests.ts` の `HEAD_CHECKS_QUERY` と、完全に同じものを指す。 */
+/** PR の先頭のコミットのチェックを読む問い合わせか。`gh-review-pull-requests.ts` の `HEAD_CHECKS_QUERY` か `HEAD_CHECKS_WITHOUT_JOBS_QUERY` と、完全に同じものを指す。 */
 export function isPullRequestHeadChecksQuery(query: string): boolean {
-  return query === HEAD_CHECKS_QUERY;
+  return (
+    query === HEAD_CHECKS_QUERY || query === HEAD_CHECKS_WITHOUT_JOBS_QUERY
+  );
 }
 
 /** 置き場から読んだ、PR の見分けと姿。 */
@@ -1770,18 +1790,101 @@ const FAKE_CHECK_RUNS: Readonly<
   },
 };
 
+// チェックの実行が始まった時刻と、終わった時刻。どのジョブも同じにする。
+const FAKE_JOB_STARTED_AT = "2026-12-09T00:00:00Z";
+const FAKE_JOB_COMPLETED_AT = "2026-12-09T00:01:00Z";
+
+/** チェックの実行の ID の始まり。PR の番号と、実行の順番から、ID を作る。 */
+export const FAKE_JOB_ID_BASE = 90_000_000;
+
+// PR の、`index` 番目のチェックの実行の ID。
+function jobIdOf(number: number, index: number): number {
+  return FAKE_JOB_ID_BASE + number * 10 + index;
+}
+
+// 失敗したジョブのログ。GitHub の実物と同じく、行頭に時刻を持ち、色の指定を含む平文である。
+const FAKE_JOB_LOG = `${[
+  "2026-12-09T00:00:01.0000000Z ##[group]Run bun run e2e",
+  "2026-12-09T00:00:01.1000000Z ##[endgroup]",
+  "2026-12-09T00:00:20.0000000Z error: expect(received).toBe(expected)",
+  "2026-12-09T00:00:20.1000000Z \u001b[31m(fail)\u001b[0m opens the list",
+  "2026-12-09T00:00:30.0000000Z ##[error]Process completed with exit code 1.",
+  "2026-12-09T00:00:31.0000000Z Post job cleanup.",
+].join("\n")}\n`;
+
+/**
+ * `gh api --method GET repos/<owner>/<name>/actions/jobs/<ID>` と、その下の `/logs` の答えを作る。
+ *
+ * ジョブは、終わったチェックの実行の数だけある。知らないジョブは、HTTP 404 で答える。
+ *
+ * @param path REST のパス。
+ * @param entries 置き場にある PR。
+ * @returns 答え。ジョブのパスでなければ undefined。
+ */
+export function jobReadAnswer(
+  path: string,
+  entries: readonly FakePullRequestEntry[],
+): Answer | undefined {
+  const match = /^repos\/([^/]+\/[^/]+)\/actions\/jobs\/(\d+)(\/logs)?$/.exec(
+    path,
+  );
+  if (match === null) return undefined;
+  const id = Number.parseInt(match[2] ?? "", 10);
+  const [run] = entries
+    .filter((entry) => entry.repository === match[1])
+    .flatMap((entry) =>
+      entry.checks === "none"
+        ? []
+        : FAKE_CHECK_RUNS[entry.checks].runs.filter(
+            ([, , conclusion], index) =>
+              conclusion !== null && jobIdOf(entry.number, index) === id,
+          ),
+    );
+  if (run === undefined) return REST_NOT_FOUND;
+  if (match[3] !== undefined) {
+    return { exitCode: 0, stdout: FAKE_JOB_LOG, stderr: "" };
+  }
+  const conclusion = run[2]?.toLowerCase() ?? null;
+  return json({
+    id,
+    name: run[0],
+    status: "completed",
+    conclusion,
+    steps: [
+      {
+        name: "Run bun run e2e",
+        status: "completed",
+        conclusion,
+        number: 1,
+        started_at: "2026-12-09T00:00:01Z",
+        completed_at: "2026-12-09T00:00:30Z",
+      },
+      {
+        name: "Complete job",
+        status: "completed",
+        conclusion: "success",
+        number: 2,
+        started_at: "2026-12-09T00:00:31Z",
+        completed_at: FAKE_JOB_COMPLETED_AT,
+      },
+    ],
+  });
+}
+
 /**
  * PR の先頭のコミットのチェックを読む問い合わせの答えを作る。置き場にない ID は、null で答える。
  *
  * チェックの様子(`checks`)が `none` の PR は、チェックの集まりを null で答える。
- * ほかは、チェックの実行を2つ答える。
+ * ほかは、チェックの実行を2つ答える。どれも、GitHub Actions のジョブである。
  *
  * @param id 問い合わせた PR の ID。
  * @param entries 置き場にある PR。
+ * @param withJobs ジョブを引くための欄も答えるか。頼まれていない欄を答えると、本物とずれる。
  */
 export function pullRequestHeadChecksAnswer(
   id: string,
   entries: readonly FakePullRequestEntry[],
+  withJobs = true,
 ): Answer {
   const hit = entries.find((entry) => entry.id === id);
   if (hit === undefined) return json({ data: { node: null } });
@@ -1806,11 +1909,30 @@ export function pullRequestHeadChecksAnswer(
                         contexts: {
                           totalCount: scenario.runs.length,
                           nodes: scenario.runs.map(
-                            ([name, status, conclusion]) => ({
+                            ([name, status, conclusion], index) => ({
                               __typename: "CheckRun",
+                              ...(withJobs
+                                ? {
+                                    databaseId: jobIdOf(hit.number, index),
+                                    startedAt: FAKE_JOB_STARTED_AT,
+                                    completedAt:
+                                      conclusion === null
+                                        ? null
+                                        : FAKE_JOB_COMPLETED_AT,
+                                  }
+                                : {}),
                               name,
                               status,
                               conclusion,
+                              checkSuite: {
+                                ...(withJobs
+                                  ? {
+                                      app: { slug: "github-actions" },
+                                      workflowRun: { databaseId: hit.number },
+                                    }
+                                  : {}),
+                                conclusion,
+                              },
                             }),
                           ),
                         },
@@ -3262,6 +3384,7 @@ export const GRAPHQL_ROUTES: readonly {
       pullRequestHeadChecksAnswer(
         call.variables.id ?? "",
         await readPullRequestEntries(stateDir),
+        call.query === HEAD_CHECKS_QUERY,
       ),
   },
   {
@@ -3334,6 +3457,29 @@ function recordCall(stateDir: string, name: string): void {
   appendFileSync(callLogPath(stateDir), `${JSON.stringify({ call: name })}\n`);
 }
 
+// 端末の制御文字を含む答えを、`--allow-escape-sequences` なしで求められたときの gh 2.108.0 の答え。本文は出さない。
+const ESCAPES_REFUSED: Answer = {
+  exitCode: 1,
+  stdout: "",
+  stderr:
+    "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\n",
+};
+
+// `api --method GET` の答えを、パスの種類ごとの関数から引く。
+async function restReadAnswer(
+  call: Extract<GhCall, { readonly kind: "rest_read" }>,
+  stateDir: string,
+): Promise<Answer> {
+  if (isRoleRead(call.path)) return roleAnswer();
+  const entries = await readPullRequestEntries(stateDir);
+  const answer =
+    jobReadAnswer(call.path, entries) ??
+    reviewReadAnswer(call, entries, await readReviews(stateDir));
+  return call.allowsEscapes !== true && answer.stdout.includes("\u001b")
+    ? ESCAPES_REFUSED
+    : answer;
+}
+
 async function main(): Promise<number> {
   const [stateDir = "", originsDir = "", gitPath = "", ...args] =
     Bun.argv.slice(2);
@@ -3354,13 +3500,7 @@ async function main(): Promise<number> {
       return answer.exitCode;
     }
     case "rest_read": {
-      const answer = isRoleRead(call.path)
-        ? roleAnswer()
-        : reviewReadAnswer(
-            call,
-            await readPullRequestEntries(stateDir),
-            await readReviews(stateDir),
-          );
+      const answer = await restReadAnswer(call, stateDir);
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

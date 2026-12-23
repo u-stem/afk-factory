@@ -1546,6 +1546,22 @@ describe("the gates on the text of the agent", () => {
     expect([post()?.reason, world.created.length]).toEqual(["leak_found", 0]);
   });
 
+  test("scans the lines of a CI log that the report quotes, and holds them", async () => {
+    const line = "npm config set token=a-value-from-the-log";
+    addReview("1", {
+      report: report({
+        findings: [{ ...FINDING, body: `CI の出力: ${line}` }],
+      }),
+    });
+    const { world, run } = setUp();
+    world.leak = { kind: "found", findings: [] };
+
+    await run();
+
+    expect(world.scanned[0]).toContain(line);
+    expect([post()?.reason, world.created.length]).toEqual(["leak_found", 0]);
+  });
+
   test("does not hold a review whose scan could not finish, and tries again after a delay", async () => {
     addReview();
     const { world, run } = setUp();

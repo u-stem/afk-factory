@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { failedStepLog } from "@/server/domain/ci-job-log";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
@@ -17,6 +18,7 @@ import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
 
 import {
   commentsPath,
+  FAKE_JOB_ID_BASE,
   MERGE_COMMIT_SHA,
   MERGE_COMMIT_SHA_CANCELLED,
   MERGE_COMMIT_SHA_FAILED,
@@ -498,8 +500,26 @@ describe("the real reader of the labeled pull requests read from the fake gh", (
       state: "open",
       headSha: HEAD,
       checks: [
-        { name: "check", outcome: "success" },
-        { name: "e2e", outcome: "in_progress" },
+        {
+          name: "check",
+          outcome: "success",
+          job: {
+            id: FAKE_JOB_ID_BASE + 710,
+            runId: 71,
+            startedAt: expect.any(Date),
+            completedAt: expect.any(Date),
+          },
+        },
+        {
+          name: "e2e",
+          outcome: "in_progress",
+          job: {
+            id: FAKE_JOB_ID_BASE + 711,
+            runId: 71,
+            startedAt: expect.any(Date),
+            completedAt: null,
+          },
+        },
       ],
       omitted: 0,
       rollupPending: true,
@@ -526,6 +546,60 @@ describe("the real reader of the labeled pull requests read from the fake gh", (
     expect(
       answer.ok && answer.value?.checks.map((check) => check.outcome),
     ).toEqual(["success", "failure"]);
+  });
+
+  test("reads the steps and the log of a failed job", async () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "failure" }]);
+
+    const answer = await reader().readJobLog(
+      REPOSITORY,
+      FAKE_JOB_ID_BASE + 711,
+    );
+
+    expect(
+      answer.ok &&
+        answer.value !== null &&
+        failedStepLog(answer.value.text, answer.value.steps),
+    ).toEqual({
+      steps: ["Run bun run e2e"],
+      lines: [
+        "##[group]Run bun run e2e",
+        "##[endgroup]",
+        "error: expect(received).toBe(expected)",
+        "(fail) opens the list",
+        "##[error]Process completed with exit code 1.",
+      ],
+      clipped: false,
+    });
+  });
+
+  test("is refused the log with its colors when it does not allow the escape sequences", () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "failure" }]);
+
+    const { exitCode, stdout, stderr } = Bun.spawnSync([
+      gh(),
+      "api",
+      "--method",
+      "GET",
+      `repos/${REPOSITORY}/actions/jobs/${FAKE_JOB_ID_BASE + 711}/logs`,
+    ]);
+
+    expect([exitCode, stdout.toString(), stderr.toString()]).toEqual([
+      1,
+      "",
+      "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\n",
+    ]);
+  });
+
+  test("reads no log for a job that is still running", async () => {
+    addRepository();
+    placePullRequests([{ ...PLACED, checks: "pending" }]);
+
+    expect(
+      await reader().readJobLog(REPOSITORY, FAKE_JOB_ID_BASE + 711),
+    ).toEqual({ ok: true, value: null });
   });
 
   test("reads an unknown pull request as null", async () => {

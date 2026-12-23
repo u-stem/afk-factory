@@ -11,8 +11,14 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { ciProgress } from "@/server/domain/commit-checks";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import type { GithubActor } from "@/server/domain/github-comment";
-import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
+import {
+  createGhReviewPullRequests,
+  HEAD_CHECKS_QUERY,
+  HEAD_CHECKS_WITHOUT_JOBS_QUERY,
+} from "@/server/infrastructure/gh/gh-review-pull-requests";
 
 // テストの上限。負荷の下でも、すぐ終わる偽の gh が、何回も呼ばれて間に合う長さにする。
 const TIMEOUT_MS = 5000;
@@ -1081,22 +1087,124 @@ describe("readHeadChecks", () => {
     conclusion,
   });
 
-  test("fails for a pull request that GitHub refuses", async () => {
-    const command = fakeGh([
-      {
-        exitCode: 1,
-        json: {
-          data: { node: null },
-          errors: [{ type: "FORBIDDEN", path: ["node"] }],
+  // 誤りの種類ごとの、断られた答え。
+  const refused = (...types: readonly string[]) => ({
+    exitCode: 1,
+    json: { data: { node: null }, errors: types.map((type) => ({ type })) },
+  });
+
+  test("fails for a pull request that GitHub refuses, after reading it again only once", async () => {
+    const command = fakeGh([refused("FORBIDDEN"), refused("FORBIDDEN")]);
+
+    expect({
+      answer: await reader(command).readHeadChecks("PR_1"),
+      calls: calls(),
+    }).toEqual({ answer: { ok: false, failure: "gh_unexpected" }, calls: 2 });
+  });
+
+  test.each([
+    ["FORBIDDEN", ["FORBIDDEN"]],
+    ["INSUFFICIENT_SCOPES", ["INSUFFICIENT_SCOPES"]],
+    ["FORBIDDEN and NOT_FOUND", ["FORBIDDEN", "NOT_FOUND"]],
+  ])(
+    "reads the checks without the fields of the jobs when GitHub answers %s",
+    async (_case, types) => {
+      const command = fakeGh([
+        refused(...types),
+        headChecks(
+          [
+            run("e2e", "COMPLETED", "FAILURE"),
+            {
+              __typename: "StatusContext",
+              context: "ci/legacy",
+              state: "ERROR",
+            },
+          ],
+          { rollupState: "FAILURE" },
+        ),
+      ]);
+
+      const answer = await reader(command).readHeadChecks("PR_1");
+
+      expect(answer).toEqual({
+        ok: true,
+        value: {
+          state: "open",
+          headSha: HEAD,
+          checks: [
+            { name: "e2e", outcome: "failure", jobRefused: true },
+            { name: "ci/legacy", outcome: "error" },
+          ],
+          omitted: 0,
+          rollupPending: false,
         },
-      },
+      });
+      expect([1, 2].map((call) => argsOf(call))).toEqual(
+        [HEAD_CHECKS_QUERY, HEAD_CHECKS_WITHOUT_JOBS_QUERY].map((query) => [
+          "api",
+          "graphql",
+          "-f",
+          `query=${query}`,
+          "-f",
+          "id=PR_1",
+        ]),
+      );
+    },
+  );
+
+  // レビューの前の CI の終わり待ち(`review-ci-wait.ts`)が、この答えから進み具合を決める。
+  test.each([
+    ["running", "IN_PROGRESS", null],
+    ["finished", "COMPLETED", "FAILURE"],
+  ] as const)(
+    "tells that the CI is %s when the fields of the jobs are refused",
+    async (progress, status, conclusion) => {
+      const answer = await reader(
+        fakeGh([
+          refused("FORBIDDEN"),
+          headChecks([run("e2e", status, conclusion)]),
+        ]),
+      ).readHeadChecks("PR_1");
+
+      expect(answer.ok && answer.value && ciProgress(answer.value)).toBe(
+        progress,
+      );
+    },
+  );
+
+  test("returns the failure of the second read when it fails for another reason", async () => {
+    const command = fakeGh([
+      refused("FORBIDDEN"),
+      { exitCode: 1, stderr: "error connecting to api.github.com" },
     ]);
 
     expect(await reader(command).readHeadChecks("PR_1")).toEqual({
       ok: false,
-      failure: "gh_unexpected",
+      failure: "gh_network",
     });
   });
+
+  test.each<[string, Answer, GhFailure]>([
+    [
+      "the network",
+      { exitCode: 1, stderr: "error connecting to api.github.com" },
+      "gh_network",
+    ],
+    ["the login", { exitCode: 4 }, "gh_unauthenticated"],
+    ["the rate limit", refused("FORBIDDEN", "RATE_LIMITED"), "gh_rate_limited"],
+    ["an unknown error", refused("FORBIDDEN", "INTERNAL"), "gh_unexpected"],
+    ["an error without a type", { exitCode: 1, json: {} }, "gh_unexpected"],
+  ])(
+    "does not read again after a failure of %s",
+    async (_case, answer, failure) => {
+      const command = fakeGh([answer]);
+
+      expect({
+        answer: await reader(command).readHeadChecks("PR_1"),
+        calls: calls(),
+      }).toEqual({ answer: { ok: false, failure }, calls: 1 });
+    },
+  );
 
   test("reads the head commit and the names and outcomes of its checks", async () => {
     const answer = await reader(
@@ -1301,4 +1409,225 @@ describe("readHeadChecks", () => {
       failure: "gh_unauthenticated",
     });
   });
+});
+
+describe("the jobs of readHeadChecks", () => {
+  const RUN = {
+    __typename: "CheckRun",
+    name: "e2e",
+    status: "COMPLETED",
+    conclusion: "FAILURE",
+    databaseId: 81_234_567_890,
+    startedAt: "2026-12-09T00:00:00Z",
+    completedAt: "2026-12-09T00:05:00Z",
+    checkSuite: {
+      conclusion: "FAILURE",
+      app: { slug: "github-actions" },
+      workflowRun: { databaseId: 7 },
+    },
+  };
+
+  async function read(node: unknown) {
+    const command = fakeGh([
+      {
+        json: {
+          data: {
+            node: {
+              __typename: "PullRequest",
+              id: "PR_1",
+              state: "OPEN",
+              commits: {
+                nodes: [
+                  {
+                    commit: {
+                      oid: HEAD,
+                      statusCheckRollup: {
+                        state: "FAILURE",
+                        contexts: { totalCount: 1, nodes: [node] },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    ]);
+    const answer = await reader(command).readHeadChecks("PR_1");
+    return answer.ok ? answer.value?.checks : undefined;
+  }
+
+  test("reads the job of a check of GitHub Actions", async () => {
+    expect(await read(RUN)).toEqual([
+      {
+        name: "e2e",
+        outcome: "failure",
+        job: {
+          id: 81_234_567_890,
+          runId: 7,
+          startedAt: new Date("2026-12-09T00:00:00Z"),
+          completedAt: new Date("2026-12-09T00:05:00Z"),
+        },
+      },
+    ]);
+  });
+
+  test.each([
+    [
+      "another app",
+      { ...RUN, checkSuite: { ...RUN.checkSuite, app: { slug: "deployer" } } },
+    ],
+    ["no app", { ...RUN, checkSuite: { ...RUN.checkSuite, app: null } }],
+    ["no ID", { ...RUN, databaseId: null }],
+  ])("reads a check with %s as one without a job", async (_case, node) => {
+    expect(await read(node)).toEqual([{ name: "e2e", outcome: "failure" }]);
+  });
+
+  test("keeps a job whose run and times cannot be read", async () => {
+    expect(
+      await read({
+        ...RUN,
+        startedAt: "soon",
+        completedAt: null,
+        checkSuite: { ...RUN.checkSuite, workflowRun: null },
+      }),
+    ).toEqual([
+      {
+        name: "e2e",
+        outcome: "failure",
+        job: {
+          id: 81_234_567_890,
+          runId: null,
+          startedAt: null,
+          completedAt: null,
+        },
+      },
+    ]);
+  });
+});
+
+describe("readJobLog", () => {
+  const JOB = {
+    json: {
+      steps: [
+        {
+          name: "Test",
+          conclusion: "failure",
+          started_at: "2026-12-09T00:00:00Z",
+          completed_at: null,
+        },
+      ],
+    },
+  };
+
+  test("reads the steps and the log, without the colors of the terminal", async () => {
+    const command = fakeGh([
+      JOB,
+      { stdout: "2026-12-09T00:00:00.1Z \u001b[31m(fail)\u001b[0m adds\n" },
+    ]);
+
+    expect(await reader(command).readJobLog("acme/blog", 9)).toEqual({
+      ok: true,
+      value: {
+        steps: [
+          {
+            name: "Test",
+            conclusion: "failure",
+            startedAt: new Date("2026-12-09T00:00:00Z"),
+            completedAt: null,
+          },
+        ],
+        text: "2026-12-09T00:00:00.1Z (fail) adds\n",
+      },
+    });
+  });
+
+  test("only reads, from the paths of the job", async () => {
+    await reader(fakeGh([JOB, { stdout: "" }])).readJobLog("acme/blog", 9);
+
+    expect([argsOf(1), argsOf(2)]).toEqual([
+      ["api", "--method", "GET", "repos/acme/blog/actions/jobs/9"],
+      [
+        "api",
+        "--allow-escape-sequences",
+        "--method",
+        "GET",
+        "repos/acme/blog/actions/jobs/9/logs",
+      ],
+    ]);
+  });
+
+  test("reads the log of a job whose steps it cannot read", async () => {
+    const command = fakeGh([{ json: { steps: "none" } }, { stdout: "a" }]);
+
+    expect(await reader(command).readJobLog("acme/blog", 9)).toEqual({
+      ok: true,
+      value: { steps: [], text: "a" },
+    });
+  });
+
+  const REFUSED = { exitCode: 1, stderr: "gh: Not Found (HTTP 404)" };
+  const EXPIRED = { exitCode: 1, stderr: "gh: Gone (HTTP 410)" };
+  const OFFLINE = { exitCode: 1, stderr: "gh: HTTP 502" };
+
+  test.each([
+    ["the job is not found", [REFUSED], 1],
+    ["the log has expired", [JOB, EXPIRED], 2],
+  ])("returns null when %s", async (_case, answers, count) => {
+    const answer = await reader(fakeGh(answers)).readJobLog("acme/blog", 9);
+
+    expect([answer, calls()]).toEqual([{ ok: true, value: null }, count]);
+  });
+
+  test.each([
+    ["the job", [OFFLINE]],
+    ["the log", [JOB, OFFLINE]],
+  ])("fails when gh cannot read %s", async (_case, answers) => {
+    expect(await reader(fakeGh(answers)).readJobLog("acme/blog", 9)).toEqual({
+      ok: false,
+      failure: "gh_network",
+    });
+  });
+
+  test.each([
+    ["the job", [{ stdout: "x".repeat(300) }]],
+    ["the log", [JOB, { stdout: "x".repeat(300) }]],
+  ])("fails when %s is larger than the limit", async (_case, answers) => {
+    const logged: string[] = [];
+
+    const answer = await reader(fakeGh(answers), {
+      maxStdoutBytes: 200,
+      log: (message) => logged.push(message),
+    }).readJobLog("acme/blog", 9);
+
+    expect([answer, logged]).toEqual([
+      { ok: false, failure: "gh_unexpected" },
+      ["Stopped gh: the output was larger than 200 bytes"],
+    ]);
+  });
+
+  test("fails when gh does not answer in time", async () => {
+    const command = join(folder, "gh");
+    placeFakeCommand(command, "exec sleep 30");
+
+    expect(
+      await reader(command, { timeoutMs: 200 }).readJobLog("acme/blog", 9),
+    ).toEqual({ ok: false, failure: "gh_timeout" });
+  });
+
+  test.each([
+    ["a repository", "acme/..", 9],
+    ["a job", "acme/blog", 1.5],
+  ])(
+    "fails for %s in another form, without calling gh",
+    async (_case, name, id) => {
+      const answer = await reader(fakeGh([JOB])).readJobLog(name, id);
+
+      expect([answer, calls()]).toEqual([
+        { ok: false, failure: "gh_unexpected" },
+        0,
+      ]);
+    },
+  );
 });

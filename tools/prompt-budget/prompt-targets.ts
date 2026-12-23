@@ -552,7 +552,7 @@ function* designReports(sample: Sample): Iterable<string> {
 }
 
 // CI の結果。ないとき、渡せないとき、終わったか、失敗があるか、件数を省いたか。
-function ciOf({ word, number }: Sample): readonly ReviewCi[] {
+function ciOf({ word, body, number }: Sample): readonly ReviewCi[] {
   return [
     { kind: "none" },
     { kind: "unavailable" },
@@ -566,6 +566,24 @@ function ciOf({ word, number }: Sample): readonly ReviewCi[] {
         })),
       ),
     ),
+    // 失敗したジョブのログが、切らずに入ったもの、切ったもの、渡せなかったもの。
+    ...BOTH.map((running) => ({
+      kind: "reported" as const,
+      running,
+      checks: [{ name: word, outcome: "failure" as const }],
+      omitted: number,
+      logs: [
+        ...BOTH.map((cut) => ({
+          kind: "read" as const,
+          name: word,
+          steps: [word],
+          text: body,
+          cut,
+          clipped: cut,
+        })),
+        { kind: "unread" as const, name: word, reason: "refused" as const },
+      ],
+    })),
   ];
 }
 

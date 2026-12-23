@@ -43,6 +43,55 @@ async function richestPullRequest(
   return best?.number;
 }
 
+// ログの期限(既定は90日)が切れていないと見なせる長さ。
+const LOG_LIFE_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * ログを読むジョブを選ぶ。
+ *
+ * 失敗のログの形を確かめたいので、失敗したジョブを先に探す。なければ、終わって通ったジョブにする。
+ * 飛ばされたジョブはログを持たないので、選ばない。
+ *
+ * @param gh PR の先頭とチェックを読むアダプター。
+ * @param repository `owner/name`。
+ * @param numbers PR の番号。先のものから探し、重なりと undefined は飛ばす。
+ * @returns ジョブの ID。
+ * @throws どの PR にもないとき。
+ */
+export async function jobToRead(
+  gh: {
+    readonly comments: Pick<ReadAdapters["comments"], "readPullRequestHead">;
+    readonly reviewPullRequests: Pick<
+      ReadAdapters["reviewPullRequests"],
+      "readHeadChecks"
+    >;
+  },
+  repository: string,
+  numbers: readonly (number | undefined)[],
+): Promise<number> {
+  const oldest = Date.now() - LOG_LIFE_MS;
+  let passed: number | undefined;
+  const candidates = [...new Set(numbers)].filter(
+    (number) => number !== undefined,
+  );
+  for (const number of candidates.slice(0, CANDIDATES)) {
+    const head = await gh.comments.readPullRequestHead(repository, number);
+    if (!head.ok || head.value === null) continue;
+    const read = await gh.reviewPullRequests.readHeadChecks(head.value.id);
+    const checks = (read.ok ? read.value?.checks : undefined) ?? [];
+    const readable = checks.filter(
+      ({ job }) => (job?.completedAt?.getTime() ?? 0) > oldest,
+    );
+    const failed = readable.find(({ outcome }) => outcome === "failure");
+    if (failed?.job !== undefined) return failed.job.id;
+    passed ??= readable.find(({ outcome }) => outcome === "success")?.job?.id;
+  }
+  if (passed === undefined) {
+    throw new Error(`${repository} has no finished job whose log can be read`);
+  }
+  return passed;
+}
+
 async function commentedIssue(
   gh: ReadAdapters,
   repository: string,
@@ -105,6 +154,11 @@ export async function discoverPicks(
       issues.map((one) => one.number),
     ));
   const mergedPullRequest = merged[0]?.number;
+  const job = await jobToRead(gh, repository, [
+    pullRequest,
+    ...candidates,
+    ...merged.map((one) => one.number),
+  ]);
   const chosen = issues.filter((one) => one.number === issue);
   const issueLabel = labelOf(chosen) ?? labelOf(issues);
   const pullRequestLabel = labelOf(open);
@@ -142,6 +196,7 @@ export async function discoverPicks(
     pullRequestBranch,
     mergedPullRequest,
     issue,
+    job,
     pullRequestLabel,
     issueLabel,
     commits: [mergeCommit],
