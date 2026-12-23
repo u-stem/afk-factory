@@ -8,7 +8,7 @@ type CommandResult = {
   readonly timedOut?: boolean;
 };
 
-/** リポジトリの `setup` と `checks` と `mutation` のコマンドを、worktree の中で流す。 */
+/** リポジトリの `setup` と `checks` と `mutation` と `recording` のコマンドを、worktree の中で流す。 */
 export interface CommandRunner {
   /**
    * シェルのコマンドを1つ流す。

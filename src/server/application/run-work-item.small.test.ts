@@ -48,6 +48,7 @@ import {
   createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunLaunches,
+  createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
@@ -100,6 +101,7 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
+import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { FailureKind } from "@/server/domain/run";
 import type {
@@ -438,6 +440,8 @@ type Options = {
   itemStatus?: WorkItemStatus | null;
   /** コマンド1つにかかるミリ秒。偽の時計を、その分だけ進める。 */
   commandMs?: number;
+  /** コマンドごとの、かかった時間(ミリ秒)。`commandMs` に足す。省くと、足さない。 */
+  slowCommands?: Readonly<Record<string, number>>;
   /** この状態へ移そうとしたときに、作業項目が先に動かされていたことにする。 */
   movedBefore?: "in_review" | "paused";
   writePatch?: () => Promise<void>;
@@ -498,6 +502,12 @@ type Options = {
   mutationTests?: readonly MutationTest[];
   /** ミューテーションテストの報告を読んだ結果。省くと、変異のない報告。 */
   mutationReport?: MutationReportRead;
+  /** はじめから持つ、録画の記録。省くと、ない。 */
+  recordings?: readonly RunRecording[];
+  /** 録画の台本と録画のファイルの、パスごとの大きさ(バイト)。省くと、どちらもない。 */
+  recordingSizes?: Readonly<Record<string, number>>;
+  /** 作業のフォルダを戻せないことにする。 */
+  restoreThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの指摘を直した記録。省くと、ない。 */
   prePrFixes?: readonly PrePrReviewFix[];
   /** PR 前のレビューの報告が持つ指摘の印。省くと、指摘なし。 */
@@ -585,6 +595,7 @@ function setUp(options: Options = {}) {
   const claimRequests: AgentRequest[] = [];
   const commands: string[] = [];
   const commandTimeouts: number[] = [];
+  const commandEnvs: Readonly<Record<string, string>>[] = [];
   const pushes: string[] = [];
   const comparisons: [string, string, string][] = [];
   const diffReads: [string, string, string][] = [];
@@ -667,6 +678,7 @@ function setUp(options: Options = {}) {
     options.prePrFixes,
   );
   const mutationTests = createFakeMutationTests(options.mutationTests);
+  const runRecordings = createFakeRunRecordings(options.recordings);
   const restores: string[] = [];
   const claimChecks = createFakeClaimChecks();
   for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
@@ -745,6 +757,11 @@ function setUp(options: Options = {}) {
         options.mutationReport ?? { kind: "report", mutants: [] },
     },
     mutationTests,
+    recordingFiles: {
+      sizeOf: async (path) => options.recordingSizes?.[path],
+      clear: async () => {},
+    },
+    runRecordings,
     claimChecks,
     workLog: { read: async () => ({ lines: [], headCut: false }) },
     launchRecords: { listByWorkItem: () => new Map() },
@@ -909,14 +926,17 @@ function setUp(options: Options = {}) {
       fetchPullRequestHead: async () => ({ ok: false, detail: "unused" }),
       restoreWorktree: async (_fullName, _path, _branch, sha) => {
         restores.push(sha);
+        if (options.restoreThrows === true) throw new Error("index.lock");
       },
     },
     commands: {
-      run: async (_cwd, command, timeoutMs, _signal) => {
+      run: async (_cwd, command, timeoutMs, _signal, env) => {
         commands.push(command);
         stopAt("command");
         commandTimeouts.push(timeoutMs);
-        elapsedMs += options.commandMs ?? 0;
+        elapsedMs +=
+          (options.commandMs ?? 0) + (options.slowCommands?.[command] ?? 0);
+        if (env !== undefined) commandEnvs.push(env);
         return commandResults.get(command)?.() ?? PASSED;
       },
     },
@@ -1232,6 +1252,7 @@ function setUp(options: Options = {}) {
     runLaunches,
     prePrReviews,
     mutationTests,
+    runRecordings,
     restores,
     claimChecks,
     runRequirements,
@@ -1245,6 +1266,7 @@ function setUp(options: Options = {}) {
     claimRequests,
     commands,
     commandTimeouts,
+    commandEnvs,
     pushes,
     comparisons,
     patchStarts,
@@ -6390,6 +6412,284 @@ describe("createRunWorkItem", () => {
         ]);
       });
 
+      describe("the recording", () => {
+        const SCRIPT = "/data/runs/run-1/recording-script.ts";
+        const VIDEO = "/data/runs/run-1/recording.webm";
+        const RECORDING = {
+          run: { ...RUN, recording: true },
+          config: { ...CONFIG, recording: { run: "bun record" } },
+          changes: [fileChange("M", "src/search.tsx")],
+          recordingSizes: { [SCRIPT]: 100, [VIDEO]: 1000 },
+        } satisfies Options;
+        const recordedAs = (headSha: string): RunRecording => ({
+          runId: "run-1",
+          headSha,
+          createdAt: NOW,
+          state: "finished",
+          outcome: "recorded",
+          reason: null,
+        });
+        // PR の作り方と、実行と作業項目の結果。録画の成否で変わってはいけないもの。
+        const outcomeOf = (world: ReturnType<typeof setUp>) => ({
+          statuses: world.statuses,
+          pushes: world.pushes,
+          created: world.created,
+          result: world.latest().result,
+          failureKind: world.latest().failureKind,
+          failureDetail: world.latest().failureDetail,
+        });
+
+        test("records the head of the pull request once, after the agent wrote the text", async () => {
+          const world = setUp(RECORDING);
+
+          await world.start();
+
+          expect([
+            world.commands,
+            world.commandEnvs,
+            world.runRecordings.rows(),
+            world.created[0]?.sha,
+          ]).toEqual([
+            ["bun install", "bun lint", "bun test", "bun record"],
+            [{ AFK_RECORDING_SCRIPT: SCRIPT, AFK_RECORDING_OUTPUT: VIDEO }],
+            [recordedAs(SIGNED_COMMIT.sha)],
+            SIGNED_COMMIT.sha,
+          ]);
+        });
+
+        test("records the fixed commit when the findings of the review were fixed", async () => {
+          const world = setUp({
+            ...FIXING,
+            ...RECORDING,
+            // 検証、直す前の確かめ、直した後の確かめ、push の直前の確かめ、録画の後の確かめの順に、先頭を読む。
+            branchHeads: [
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+              FIXED_COMMIT.sha,
+            ],
+          });
+
+          await world.start();
+
+          expect([
+            world.commands.filter((command) => command === "bun record"),
+            world.runRecordings.rows(),
+            world.created[0]?.sha,
+          ]).toEqual([
+            ["bun record"],
+            [recordedAs(FIXED_COMMIT.sha)],
+            FIXED_COMMIT.sha,
+          ]);
+        });
+
+        test("tells the agent where to write the script only when the run keeps a recording", async () => {
+          const on = setUp(RECORDING);
+          const off = setUp({ ...RECORDING, run: RUN });
+          await on.start();
+          await off.start();
+
+          expect([
+            on.requests[0]?.prompt,
+            off.requests[0]?.prompt,
+            off.commands.includes("bun record"),
+            off.runRecordings.saved(),
+          ]).toEqual([
+            implementPrompt(ITEM, () => NONCE, [], SCRIPT),
+            implementPrompt(ITEM, () => NONCE),
+            false,
+            [],
+          ]);
+        });
+
+        test.each([
+          ["no_script", { recordingSizes: {} }],
+          [
+            "command_failed",
+            { commandResults: { "bun record": [failedCheck("boom")] } },
+          ],
+          [
+            "timed_out",
+            {
+              commandResults: {
+                "bun record": [{ ok: false, output: "", timedOut: true }],
+              },
+            },
+          ],
+          ["time_short", { slowCommands: { "bun record": 600 * 60_000 } }],
+          ["no_video", { recordingSizes: { [SCRIPT]: 100 } }],
+          [
+            "too_large",
+            { recordingSizes: { [SCRIPT]: 100, [VIDEO]: 60 * 1024 * 1024 } },
+          ],
+        ] as const)(
+          "creates the same pull request when nothing was recorded: %s",
+          async (reason, options) => {
+            const recorded = setUp(RECORDING);
+            const world = setUp({ ...RECORDING, ...options });
+            await recorded.start();
+            await world.start();
+
+            expect([
+              world.runRecordings
+                .rows()
+                .map((row) => row.state === "finished" && row.reason),
+              outcomeOf(world),
+              world.latest().result,
+            ]).toEqual([[reason], outcomeOf(recorded), "succeeded"]);
+          },
+        );
+
+        test.each([[false], [true]])(
+          "pushes the verified commit when the command left a commit, even if the branch cannot be put back (%p)",
+          async (restoreThrows) => {
+            const recorded = setUp(RECORDING);
+            const world = setUp({
+              ...RECORDING,
+              restoreThrows,
+              // 検証、push の直前の確かめ、録画の後の確かめの順に、先頭を読む。コマンドが、コミットを残した。
+              branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+                FIXED_COMMIT.sha,
+              ],
+            });
+            await recorded.start();
+            await world.start();
+
+            expect([world.restores, outcomeOf(world)]).toEqual([
+              [SIGNED_COMMIT.sha],
+              outcomeOf(recorded),
+            ]);
+          },
+        );
+
+        const INTERRUPTED = {
+          ...RECORDING,
+          run: { ...PUBLISHING, recording: true },
+          recordings: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              createdAt: NOW,
+              state: "started",
+            },
+          ],
+          commits: [[SIGNED_COMMIT]],
+        } satisfies Options;
+
+        test("puts the branch back, and records again, after a stop during the command", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            // 作業のフォルダは、コマンドが作ったコミットを持つ。
+            branchHeads: [
+              FIXED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+              SIGNED_COMMIT.sha,
+            ],
+          });
+
+          await world.start();
+
+          expect([
+            world.restores,
+            world.commands,
+            world.runRecordings.rows(),
+          ]).toEqual([
+            [SIGNED_COMMIT.sha],
+            ["bun lint", "bun test", "bun record"],
+            [recordedAs(SIGNED_COMMIT.sha)],
+          ]);
+        });
+
+        test("fails without a pull request when the interrupted branch cannot be put back", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            branchHeads: [FIXED_COMMIT.sha],
+            restoreThrows: true,
+          });
+
+          await world.start();
+
+          expect([
+            world.latest().failureKind,
+            world.commands,
+            world.pushes,
+          ]).toEqual(["publish_failed", [], []]);
+        });
+
+        test.each([[false], [true]])(
+          "does not verify what the command left when a flow stopped after it could not put the branch back (the resumed flow cannot either: %p)",
+          async (restoreThrows) => {
+            const first = setUp({
+              ...RECORDING,
+              restoreThrows: true,
+              branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+                FIXED_COMMIT.sha,
+              ],
+            });
+            await first.start();
+            // 最初の流れは、push の途中で落ちた。録画の行と、コマンドが作ったコミットが残っている。
+            const resumed = setUp({
+              ...INTERRUPTED,
+              recordings: first.runRecordings.rows(),
+              restoreThrows,
+              branchHeads: [
+                FIXED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+              ],
+            });
+
+            await resumed.start();
+
+            expect([
+              resumed.restores,
+              resumed.commands,
+              resumed.created.map(({ sha }) => sha),
+              resumed.latest().failureKind,
+            ]).toEqual(
+              restoreThrows
+                ? [[SIGNED_COMMIT.sha], [], [], "publish_failed"]
+                : [
+                    [SIGNED_COMMIT.sha],
+                    ["bun lint", "bun test"],
+                    [SIGNED_COMMIT.sha],
+                    undefined,
+                  ],
+            );
+          },
+        );
+
+        test("does not record again for a pull request that a previous flow opened", async () => {
+          const world = setUp({
+            ...INTERRUPTED,
+            openPullRequest: OPEN_PR,
+            recordings: [
+              {
+                runId: "run-1",
+                headSha: SIGNED_COMMIT.sha,
+                createdAt: NOW,
+                state: "finished",
+                outcome: "recorded",
+                reason: null,
+              },
+            ],
+          });
+
+          await world.start();
+
+          expect([world.commands, world.latest().result]).toEqual([
+            ["bun lint", "bun test"],
+            "succeeded",
+          ]);
+        });
+      });
+
       test("does not ask the agent again for the findings of a fix that was interrupted", async () => {
         const world = setUp({
           ...FIXING,
@@ -9184,6 +9484,20 @@ describe("createRunWorkItem", () => {
           },
           () => NONCE,
         ),
+      );
+    });
+
+    test("tells the continuation to write the script of the first run", async () => {
+      const world = setUp({
+        ...WITH_STOP,
+        run: { ...WITH_STOP.run, recording: true },
+        config: { ...CONFIG, recording: { run: "bun record" } },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "`/data/runs/run-0/recording-script.ts`",
       );
     });
 

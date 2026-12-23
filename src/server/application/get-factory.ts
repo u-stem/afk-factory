@@ -102,7 +102,7 @@ type Factory = {
    *
    * 次のどれかが動いていれば真になる。
    * - 実行か、実行の流れ(`running`と同じ。止められない push から PR の作成までの区間も、流れが終わるまで含む)
-   * - 子のプロセス(`ChildProcesses`)。claude、git、gh、betterleaks、setup と checks と mutation のコマンドが当たる。ログインを読む claude も含む
+   * - 子のプロセス(`ChildProcesses`)。claude、git、gh、betterleaks、setup と checks と mutation と recording のコマンドが当たる。ログインを読む claude も含む
    * - 始めた仕事(`InFlightWork`)。見張りの1回と、判断と、状態を変える API の要求が、始まりから終わりまで当たる
    * 流れの集まり(`RunControl`)と子のプロセスの登録(`ProcessRegistry`)と仕事の数は別の仕組みなので、3つを見る。
    * 仕事の数は、子のプロセスの間の隙間を埋める。見張りの1回の中で、gh の呼び出しの間に子がいない間も、真のままにする。

@@ -9,10 +9,11 @@ import type { TargetName } from "./targets";
  */
 export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 流用した関数の誤りを、全ての呼び出し元で確かめさせる決まりを足したので上げた。書かないと、気づいた所だけを見て、ほかの呼び出し元の見落としを残すことがある。
-  implementPrompt: 3_700,
+  // 録画の操作の台本を書かせる決まりを足したので、さらに上げた。書かないと、録画のコマンドが流す台本がない。録画を残す実行だけに足す。
+  implementPrompt: 3_900,
   CONTINUE_PROMPT: 100,
-  // `implementPrompt` と同じ決まりを足したので上げた。
-  continuationPrompt: 4_600,
+  // `implementPrompt` と同じ2つの決まりを足したので上げた。
+  continuationPrompt: 4_800,
   // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
   revisionPrompt: 4_600,
   // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。

@@ -34,7 +34,7 @@ export function formatMinutes(ms: number): string {
  * - 終わった実行: 始めてから終わるまで。一時停止が1分以上あれば、その長さを添える
  * - 一時停止中: 動いていた時間(`activeMs`)
  *
- * 動いていた時間(`activeMs`)は、時間の上限が数える時間で、エージェントと `setup`、`checks`、`mutation` のコマンドの分だけである。
+ * 動いていた時間(`activeMs`)は、時間の上限が数える時間で、エージェントと `setup`、`checks`、`mutation`、`recording` のコマンドの分だけである。
  * 複製の更新、push、PR の作成と、一時停止していた間を含まないので、終わった実行の長さとしては出さない。
  *
  * @param run 実行の結果、始めた時刻と終わった時刻(ISO 8601。終わっていなければ null)、動いていた時間と一時停止していた時間(ミリ秒)。

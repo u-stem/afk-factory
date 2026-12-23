@@ -38,6 +38,7 @@ import {
   runDesigns,
   runLaunches,
   runMutationTests,
+  runRecordings,
   runRequirements,
   runs,
   runSessions,
@@ -258,6 +259,14 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "head_sha"]]);
+  });
+
+  test("refers to the runs from the recordings", () => {
+    const { foreignKeys } = getTableConfig(runRecordings);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
   });
 
   test("refers to the runs from the claim checks", () => {

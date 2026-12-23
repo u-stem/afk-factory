@@ -4,7 +4,7 @@ import {
   type RunContext,
   RunFailure,
 } from "@/server/application/run-work-item-context";
-import { isAt, putBack } from "@/server/application/run-work-item-worktree";
+import { settleWorktree } from "@/server/application/run-work-item-worktree";
 import {
   type ChangedLines,
   changedLinesOf,
@@ -23,27 +23,8 @@ import {
 // 元のコードを切り出すために読む、1つのファイルの大きさの上限(バイト)。
 const SOURCE_MAX_BYTES = 10 * 1024 * 1024;
 
-// 戻すのに失敗したときの、失敗の詳細に書く句。
+// 作業のフォルダを戻すときの、ログと失敗の詳細に書く句。
 const AFTER_COMMAND = "the mutation test command";
-
-// 作業のフォルダを、検証済みのコミットに揃える。
-// コマンドが `.git` を壊すと、状態を読むこと自体が失敗する。そのときも、戻すことを試み、戻せなければ失敗にする。
-async function settleWorktree(
-  context: RunContext,
-  head: string,
-): Promise<void> {
-  let settled = false;
-  try {
-    settled = await isAt(context, head);
-  } catch (error) {
-    context.stop.check();
-    context.deps.logError(
-      `Failed to read the worktree of run ${context.run.id} after the mutation test command:`,
-      error,
-    );
-  }
-  if (!settled) await putBack(context, head, AFTER_COMMAND);
-}
 
 /**
  * ミューテーションテストのコマンドの途中で止まった実行を片づける。
@@ -60,7 +41,7 @@ export async function settleInterruptedMutation(
   const { deps, run } = context;
   for (const test of deps.mutationTests.listByRun(run.id)) {
     if (test.state !== "started") continue;
-    await settleWorktree(context, test.headSha);
+    await settleWorktree(context, test.headSha, AFTER_COMMAND);
     deps.mutationTests.dropStarted(run.id, test.headSha);
   }
 }
@@ -222,7 +203,7 @@ export async function runMutationTest(
   if (typeof changed === "string") return giveUp(changed);
   deps.mutationTests.save({ ...base, state: "started" });
   const inTime = await runInTime(context, command, reportPath);
-  await settleWorktree(context, head);
+  await settleWorktree(context, head, AFTER_COMMAND);
   if (!inTime) return giveUp("timed_out");
   const report = await deps.mutationReport.read(reportPath);
   context.stop.check();

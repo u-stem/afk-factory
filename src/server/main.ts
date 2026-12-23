@@ -286,6 +286,7 @@ import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
+import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
@@ -334,6 +335,7 @@ import { resolveOpenAccess } from "@/server/infrastructure/open-access";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import {
@@ -432,7 +434,7 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 // 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation)も止める関数を、ここに置く。
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 
@@ -1219,6 +1221,8 @@ const runWorkItem = createRunWorkItem({
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
   mutationTests: createSqliteMutationTestRepository(db),
+  recordingFiles: createRecordingFiles(),
+  runRecordings: createSqliteRunRecordingRepository(db),
   agent: agentRunner,
   agentVersion,
   pullRequests,
