@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
   judgeGraphql,
+  refusalsOf,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 
@@ -226,5 +227,47 @@ describe("judgeGraphql", () => {
     ],
   ])("classifies the failure (%s)", (_case, result, envToken, failure) => {
     expect(judgeGraphql(result, envToken)).toEqual({ ok: false, failure });
+  });
+});
+
+describe("refusalsOf", () => {
+  // 0番目から2番目までのうち、断られたものの番号。
+  const refusedOf = (body: unknown) => [0, 1, 2].filter(refusalsOf(body));
+
+  test.each<[string, unknown, number[]]>([
+    ["no error", { data: {} }, []],
+    ["a body that is not an answer", undefined, []],
+    [
+      "one refused node",
+      { errors: [{ type: "FORBIDDEN", path: ["nodes", 1] }] },
+      [1],
+    ],
+    [
+      "one refused field",
+      { errors: [{ type: "FORBIDDEN", path: ["nodes", 1, "editor"] }] },
+      [1],
+    ],
+    [
+      "a missing node",
+      { errors: [{ type: "NOT_FOUND", path: ["nodes", 1] }] },
+      [],
+    ],
+    [
+      "a refusal without a place",
+      { errors: [{ type: "FORBIDDEN" }] },
+      [0, 1, 2],
+    ],
+    [
+      "a refusal next to an error whose place cannot be read",
+      {
+        errors: [
+          { type: "NOT_FOUND", path: "nodes" },
+          { type: "FORBIDDEN", path: ["nodes", 2] },
+        ],
+      },
+      [2],
+    ],
+  ])("finds the refused nodes of %s", (_case, body, expected) => {
+    expect(refusedOf(body)).toEqual(expected);
   });
 });

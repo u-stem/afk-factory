@@ -425,9 +425,9 @@ describe("the real reader of the comments read from the fake gh", () => {
       { kind: "review_comment", id: "PRRC_1" },
     ]);
 
-    expect(answer.ok && answer.value.map((content) => content.body)).toEqual([
-      "Rename it.",
-    ]);
+    expect(
+      answer.ok && answer.value.contents.map((content) => content.body),
+    ).toEqual(["Rename it."]);
   });
 });
 
