@@ -65,6 +65,7 @@
     - 次の欄は、MCP の入口が修正依頼を扱わないので、出さない
       - 項目の詳細の `changeRequest`（`outlook` と `askedWait` を含む）
       - 項目の詳細の `runningFix`
+      - 実行の `resolvesConflict`
   - 何を「起きた」とみなすかは、[cli.md](../reference/cli.md) の次の節にある
     - 「待つ」
     - 「1つの PR を確かめられるまで待つ」
