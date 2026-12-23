@@ -125,6 +125,12 @@ describe("attributionInstructions", () => {
     );
   });
 
+  test("covers a wrong finding in the meaning of the review stage", () => {
+    expect(attributionInstructions()).toContain(
+      "- レビュー: レビューが見つけるか、誤った指摘を出さないか、見送った指摘を直していれば防げた",
+    );
+  });
+
   test.each(AUDIT_PREVENTABLE_STAGES)("offers the stage %s", (stage) => {
     expect(lines.some((line) => line.startsWith(`- ${stage}: `))).toBe(true);
   });

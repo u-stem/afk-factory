@@ -42,7 +42,7 @@ export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 5000;
  * レビューの指摘の枠の、最低の長さ(UTF-16 の単位の数)。
  *
  * いまある改善案は、この枠を残した後の余りに載せ、入らない分は後ろから落とす(`mergedAuditText`)。
- * 案の一覧が、レビューの指摘を押し出して、監査がレビューの見送りを見直せなくなることを防ぐため。
+ * 案の一覧が、レビューの指摘を押し出して、監査がレビューの指摘の扱いを見直せなくなることを防ぐため。
  * 元の項目の説明などが、枠より前の文を長くしても、案を載せなければ、この枠を割らない。
  */
 export const AUDIT_REVIEW_FINDINGS_FLOOR = 2000;
@@ -222,7 +222,7 @@ function entryText(
   const text = [
     `[${position}] ${finding.label} ${locationText(finding)} — ${reviewText(finding)}`,
     `扱い: ${findingHandlingText(finding)}`,
-    // 見送りが妥当かを見る材料なので、長い本文に押し出されて切れないよう、本文より前に置く。
+    // 見送りと直しが妥当かを見る材料なので、長い本文に押し出されて切れないよう、本文より前に置く。
     ...(agentText === null || replyBlock === null
       ? []
       : [agentText.label, ...replyBlock.lines]),
@@ -249,7 +249,7 @@ function isFixed(finding: AuditReviewFinding): boolean {
 }
 
 // 直した記録がある指摘は最後。それぞれの中は、重い順(must が先)、同じなら新しいレビュー、同じなら報告の中の順。
-// 監査は、見送りが妥当だったかを見る。直した指摘が枠を埋めて、直していない指摘を押し出さないようにするため。
+// 監査は、見送った指摘も、直した指摘も見る。直していない指摘を先にするのは、直した指摘が枠を埋めて、直していない指摘を押し出さないようにするため。
 // PR 前のレビューは、PR を作った後のどのレビューより古い。
 function byPriority(a: AuditReviewFinding, b: AuditReviewFinding): number {
   return (
