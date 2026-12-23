@@ -18,8 +18,13 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-// ブラウザの置き場を空にして流す。一時フォルダに残ったものと、録画の有無も返す。
-async function run(script: string, env: Record<string, string> = {}) {
+// ブラウザの置き場を空にして流す。一時フォルダとブラウザの置き場に残ったものも返す。
+// `stopAt` を渡すと、台本がそのファイルを書いたときに、SIGTERM で止める。
+async function run(
+  script: string,
+  env: Record<string, string> = {},
+  stopAt?: string,
+) {
   const temporary = join(folder, "tmp");
   const browsers = join(folder, "browsers");
   mkdirSync(temporary);
@@ -37,6 +42,12 @@ async function run(script: string, env: Record<string, string> = {}) {
     },
     stdio: ["ignore", "ignore", "pipe"],
   });
+  if (stopAt !== undefined) {
+    while (child.exitCode === null && !(await Bun.file(stopAt).exists())) {
+      await Bun.sleep(20);
+    }
+    child.kill("SIGTERM");
+  }
   const [errors, exitCode] = await Promise.all([
     new Response(child.stderr).text(),
     child.exited,
@@ -69,6 +80,19 @@ test.each([
   expect(exitCode).toBe(1);
   expect(errors).toContain("The recording script is not valid");
   expect(errors).toContain(message);
+});
+
+test("stops on SIGTERM while the script never finishes loading", async () => {
+  const started = join(folder, "started");
+  const { errors, exitCode } = await run(
+    `await Bun.write(${JSON.stringify(started)}, "started");
+    await new Promise(() => {});
+    ${SCRIPT}`,
+    {},
+    started,
+  );
+
+  expect([exitCode, errors]).toEqual([1, "Stopped by SIGTERM.\n"]);
 });
 
 test.each([["AFK_RECORDING_SCRIPT"], ["AFK_RECORDING_OUTPUT"]])(

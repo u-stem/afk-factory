@@ -11,6 +11,7 @@ import {
   sceneUrl,
 } from "./preview-report";
 import type { RecordingScript } from "./script";
+import { unlessStopped } from "./stop-signal";
 
 // 画面と録画の大きさ。
 const SIZE = { width: 1280, height: 800 } as const;
@@ -57,22 +58,6 @@ async function film(
   await page.screencast.start({ path: output, size: SIZE });
   await script.default({ page, url: scenes.url });
   await page.screencast.stop();
-}
-
-// 止める合図が来たら、`work` の終わりを待たずに失敗にする。
-async function unlessStopped<T>(
-  signal: AbortSignal,
-  work: Promise<T>,
-): Promise<T> {
-  const { promise, reject } = Promise.withResolvers<never>();
-  const stop = () => reject(signal.reason);
-  signal.addEventListener("abort", stop, { once: true });
-  if (signal.aborted) stop();
-  try {
-    return await Promise.race([work, promise]);
-  } finally {
-    signal.removeEventListener("abort", stop);
-  }
 }
 
 /**

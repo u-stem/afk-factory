@@ -1,8 +1,16 @@
 # 見本の確かめ（`bun preview`）
 
-この文書が、`bun preview` の使い方と、見本で見せられるものと見せられないものの SSOT である。
+この文書は、次の事柄の SSOT である。
 
-- 動きの細部と値の SSOT は、`tools/preview/` と `tools/showcase/` のコードとコメントである
+- `bun preview` の使い方
+- 見本で見せられるものと、見せられないもの
+- 操作の録画の台本の形、書き方、手での流し方
+
+動きの細部と値の SSOT は、次のフォルダのコードとコメントである。
+
+- `tools/preview/`
+- `tools/showcase/`
+- `tools/recording/`
 
 ## 何をするか
 

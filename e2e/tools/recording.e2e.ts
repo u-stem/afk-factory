@@ -26,6 +26,9 @@ const test = base.extend<{ folder: string }>({
   },
 });
 
+// 最初のコマと比べるコマの時刻。文書の例の台本が、最初に止まっている間(`LOOK_MS`)に収める。
+const LATER_SECONDS = 0.8;
+
 test.describe.configure({ timeout: 90_000 });
 
 // コマンドを流す。一時フォルダを `folder` の中に向け、終わった後に残ったものも返す。
@@ -94,29 +97,49 @@ test("the example script of the document is recorded from a painted screen", asy
   await expect
     .poll(() => video.evaluate((node: HTMLVideoElement) => node.readyState))
     .toBeGreaterThanOrEqual(2);
-  // サイドバーの右の、画面の本文に、文字などの濃い点がどれだけあるか。読み込みの途中では、本文がまだ空である。
-  const darkShare = await video.evaluate((node: HTMLVideoElement) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = node.videoWidth;
-    canvas.height = node.videoHeight;
-    const context = canvas.getContext("2d");
-    if (context === null) throw new Error("No 2d context");
-    context.drawImage(node, 0, 0);
-    const left = Math.round(canvas.width / 4);
-    const { data } = context.getImageData(
-      left,
-      0,
-      canvas.width - left,
-      canvas.height,
-    );
-    let dark = 0;
-    for (let index = 0; index < data.length; index += 4) {
-      const [red = 255, green = 255, blue = 255] = data.subarray(index);
-      if (red + green + blue < 3 * 128) dark += 1;
-    }
-    return dark / (data.length / 4);
-  });
-  expect(darkShare).toBeGreaterThan(0.005);
+  const { dark, changed } = await video.evaluate(
+    async (node: HTMLVideoElement, laterSeconds) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = node.videoWidth;
+      canvas.height = node.videoHeight;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (context === null) throw new Error("No 2d context");
+      // サイドバーの右の、画面の本文の、点ごとの明るさ(0 から 255)を読む。
+      const left = Math.round(canvas.width / 4);
+      const read = () => {
+        context.drawImage(node, 0, 0);
+        const { data } = context.getImageData(
+          left,
+          0,
+          canvas.width - left,
+          canvas.height,
+        );
+        return Array.from({ length: data.length / 4 }, (_, index) => {
+          const [red = 0, green = 0, blue = 0] = data.subarray(index * 4);
+          return (red + green + blue) / 3;
+        });
+      };
+      const first = read();
+      await new Promise((resolve) => {
+        node.addEventListener("seeked", resolve, { once: true });
+        node.currentTime = laterSeconds;
+      });
+      const later = read();
+      const share = (matches: (value: number, index: number) => boolean) =>
+        first.filter(matches).length / first.length;
+      return {
+        dark: share((value) => value < 128),
+        changed: share(
+          (value, index) => Math.abs(value - (later[index] ?? 0)) > 48,
+        ),
+      };
+    },
+    LATER_SECONDS,
+  );
+  // 文字などの濃い点がある。白い画面のままなら、2つのコマは変わらない。
+  expect(dark).toBeGreaterThan(0.005);
+  // 描き終えてから録り始めていれば、台本が止まっている間に、絵は変わらない。
+  expect(changed).toBeLessThan(0.005);
 });
 
 test("a script that leaves the preview opens nothing outside, and the preview is stopped", async ({
