@@ -196,6 +196,7 @@ export const DETAIL_TEXT: Readonly<
   relabelKept: { kind: "shown", why: FACTORY },
   findingFixWait: { kind: "shown", why: FACTORY },
   reviewResultWait: { kind: "shown", why: FACTORY },
+  pullRequestWait: { kind: "shown", why: FACTORY },
   doneReason: { kind: "shown", why: FACTORY },
   issueClose: { kind: "shown", why: FACTORY },
   review: { kind: "shown", why: FACTORY },

@@ -12,6 +12,10 @@ import type {
   PullRequestReviewItems,
   ReviewOriginResolver,
 } from "@/server/application/resolve-review-origin";
+import {
+  type ChangeRequest,
+  isAutoConflictOnly,
+} from "@/server/domain/change-request";
 
 /**
  * 衝突の自動の解消を、PR のレビューのために待たせるかを答える関数。
@@ -21,6 +25,27 @@ import type {
 export type ReviewResolutionHold = (
   origin: Pick<Run, "workItemId" | "repository" | "repositoryId" | "prNumber">,
 ) => boolean;
+
+/**
+ * 並んでいる依頼が、レビューの指摘の扱いが決まるまで始まらない、ファクトリーが並べた衝突の解消だけの依頼かを答える。
+ *
+ * 着手の前に依頼を選ぶ確かめ(`start-next-work-item.ts` の `revisionCandidates`)と、同じ答えである。
+ *
+ * @param request 並んでいる依頼。
+ * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
+ * @param reviewHold 衝突の自動の解消を待たせるかを答える関数。
+ */
+export function isHeldByReview(
+  request: Pick<ChangeRequest, "entries" | "originRunId">,
+  origin: Run | undefined,
+  reviewHold: ReviewResolutionHold,
+): boolean {
+  return (
+    isAutoConflictOnly(request.entries) &&
+    origin?.id === request.originRunId &&
+    reviewHold(origin)
+  );
+}
 
 /**
  * 衝突の自動の解消を、レビューの指摘の扱いが決まるまで待たせるかを答える関数を作る。何も書かない。

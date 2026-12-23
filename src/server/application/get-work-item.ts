@@ -38,13 +38,17 @@ import type {
   WorkItemSplitRepository,
 } from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import type {
   OriginItemLink,
   ReviewLink,
   ReviewOriginResolver,
 } from "@/server/application/resolve-review-origin";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
-import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
+import {
+  isHeldByReview,
+  type ReviewResolutionHold,
+} from "@/server/application/review-resolution-hold";
 import {
   isAccessBlocked,
   type StartBlocks,
@@ -56,7 +60,6 @@ import {
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
-  isAutoConflictOnly,
   isFindingOnly,
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
@@ -82,6 +85,10 @@ import {
   postMergeDetailStateOf,
   postMergeProblemOf,
 } from "@/server/domain/post-merge";
+import type {
+  PullRequestWait,
+  PullRequestWaitStop,
+} from "@/server/domain/pull-request-wait";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import {
@@ -134,6 +141,8 @@ export type WorkItemDetail = WorkItem & {
     readonly willStart: boolean;
     /** レビューの指摘だけの依頼を、始めない理由。設定の「指摘の自動修正」が切れている(`setting_off`)か、「PR のレビュー」が切れている(`review_off`)か、ラベルが付いていると確かめられない(`label_gone`)。指摘だけの依頼でないか、確かめを待っているだけのときは null。 */
     readonly findingHold: "setting_off" | "review_off" | "label_gone" | null;
+    /** 依頼を止めているものと、それを解く側(`PullRequestWaits.requestWaitOf`)。枠を待つだけなら null。`pullRequestWait` が、レビューの待ちを先に言うときも、依頼の理由を読めるように持つ。 */
+    readonly wait: PullRequestWaitStop | null;
   } | null;
   /**
    * GitHub のコメントの受け取りの状態。確認待ちで、初期設定でなく、PR を持つ項目だけが持つ。ほかは null。
@@ -236,6 +245,11 @@ export type WorkItemDetail = WorkItem & {
   readonly findingFixWait: FindingFixWait | null;
   /** ファクトリーが作った PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階と、レビューの項目の番号。ほかは null。 */
   readonly reviewResultWait: ReviewResultWaiting | null;
+  /**
+   * PR の確認待ちの項目の PR が、レビューと修正依頼の何を待ち、何が止めていて、次に動くのが人かファクトリーか(`PullRequestWaits.waitOf`)。
+   * 待つものがないときと、確認待ちでない項目と、初期設定の項目は null。確かめられる PR の一覧(`checkablePullRequests`)と、同じ答えである。MCP の入口には出さない。
+   */
+  readonly pullRequestWait: PullRequestWait | null;
   /**
    * 完了の項目が、完了になった理由のうち、人の選びかファクトリーが決めたもの。
    * 入力待ちから「変更不要で完了にする」で完了にした項目は `no_change_needed`(状態の履歴の最後の理由で決める)。
@@ -580,6 +594,8 @@ export function createGetWorkItem(deps: {
     FindingFixProgress,
     "waitOf" | "reviewResultWaitOf"
   >;
+  /** 確認待ちの PR と、並んでいる修正依頼が待っているものの読み。確かめられる PR の一覧と同じものを渡す。 */
+  readonly pullRequestWaits: PullRequestWaits;
   /** 省いて完了にした再レビューを読む保存先。 */
   readonly fixRereviews: Pick<FixRereviewStore, "findSkipped">;
   readonly clock: Clock;
@@ -635,11 +651,6 @@ export function createGetWorkItem(deps: {
     const findingFixReady = (request: ChangeRequest): boolean =>
       !isFindingOnly(request.entries) ||
       findingSwitchOf(request, switches) === undefined;
-    // ファクトリーが並べた衝突の解消だけの依頼は、レビューの指摘の扱いが決まるまで始まらない(`revisionCandidates`)。急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
-    const heldByReview = (request: ChangeRequest): boolean =>
-      isAutoConflictOnly(request.entries) &&
-      latestRun?.id === request.originRunId &&
-      deps.reviewHold(latestRun);
     const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
     const commentIntake =
@@ -711,8 +722,10 @@ export function createGetWorkItem(deps: {
                   accessBlocked: isAccessBlocked(deps.blocks.get(id)),
                 }) &&
                 findingFixReady(queued) &&
-                !heldByReview(queued),
+                // レビューの指摘の扱いを待つ間は、急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
+                !isHeldByReview(queued, latestRun, deps.reviewHold),
               findingHold: findingHoldOf(queued, switches),
+              wait: deps.pullRequestWaits.requestWaitOf(queued, latestRun),
             },
       commentIntake,
       commentIntakeResumesAtMs,
@@ -754,6 +767,7 @@ export function createGetWorkItem(deps: {
                 ).startBlocker,
             })
           : null,
+      pullRequestWait: deps.pullRequestWaits.waitOf(item, allRuns),
       issue,
       pullRequest: pullRequestOf(item.source, origin),
       cancelReason,

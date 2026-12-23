@@ -347,6 +347,8 @@ export function createFindingFixProgress(deps: {
     const wait = judgePullRequestWait({
       review: {
         status: review.status,
+        // 段階だけを読むので、止めているものは読まない。
+        causes: () => [],
         queue: {
           startsByItself: () => startsByItself(startBlockerOf(review)),
           rereview: () =>
@@ -361,7 +363,7 @@ export function createFindingFixProgress(deps: {
             runId: deps.runs.listLatest([review.id]).get(review.id)?.id ?? null,
           })?.wait ?? null,
         // 段階で言えない待ちなので、一覧の行ごとに読み足さない。
-        undecided: null,
+        unsettled: null,
       },
       // 段階で言えない待ちなので、読まない。
       changeRequest: null,

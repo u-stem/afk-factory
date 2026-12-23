@@ -12,6 +12,7 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { SplitChildLink } from "@/server/application/ports/work-item-split-repository";
+import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import type {
   OriginItemLink,
   ReviewLink,
@@ -256,6 +257,10 @@ function setUp(
     findingFixWait?: FindingFixWait;
     /** レビューの結果の待ちの読み。省くと、待っていない。 */
     reviewResultWaitOf?: FindingFixProgress["reviewResultWaitOf"];
+    /** PR の待ちの読み。省くと、待つものがない。 */
+    pullRequestWait?: PullRequestWaits["waitOf"];
+    /** 並んでいる修正依頼の待ちの読み。省くと、枠を待つだけである。 */
+    requestWait?: PullRequestWaits["requestWaitOf"];
     /** マージの後の CI の記録を読む保存先が返す値。省くと、記録がない。 */
     postMergeRecord?: PostMergeRecord;
     /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
@@ -416,6 +421,16 @@ function setUp(
       waitOf: () => intake.findingFixWait ?? null,
       reviewResultWaitOf: intake.reviewResultWaitOf ?? (() => null),
     },
+    pullRequestWaits: {
+      waitOf: (item, runs) =>
+        intake.pullRequestWait === undefined
+          ? null
+          : intake.pullRequestWait(item, runs),
+      requestWaitOf: (request, origin) =>
+        intake.requestWait === undefined
+          ? null
+          : intake.requestWait(request, origin),
+    },
     fixRereviews: {
       findSkipped: (reviewItemId) =>
         intake.skippedRereview === undefined
@@ -499,6 +514,7 @@ describe("createGetWorkItem", () => {
       relabelKept: false,
       findingFixWait: null,
       reviewResultWait: null,
+      pullRequestWait: null,
       doneReason: null,
       issueClose: null,
       review: null,
@@ -1091,7 +1107,49 @@ describe("createGetWorkItem", () => {
       requestedAt: QUEUED_REQUEST.requestedAt,
       willStart: true,
       findingHold: null,
+      wait: null,
     });
+  });
+
+  test("tells what the pull request waits for, read from the item and all of its runs", () => {
+    const wait = {
+      reason: "review_blocked",
+      cause: "ci_running",
+      actor: "factory",
+    } as const;
+    const asked: unknown[] = [];
+    const item: WorkItem = { ...ITEM, status: "in_review" };
+    const getWorkItem = setUp(item, undefined, null, undefined, [RUN], {
+      pullRequestWait: (...args) => {
+        asked.push(args);
+        return wait;
+      },
+    });
+
+    expect(getWorkItem("id-1")?.pullRequestWait).toEqual(wait);
+    expect(asked).toEqual([[item, [RUN]]]);
+  });
+
+  test("tells what stops the queued request, read from the run that made the pull request", () => {
+    const stop = { cause: "auto_run_off", actor: "person" } as const;
+    const asked: unknown[] = [];
+    const revision: Run = { ...RUN, id: "run-2", originRunId: "run-1" };
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      null,
+      QUEUED_REQUEST,
+      [revision, RUN],
+      {
+        requestWait: (request, origin) => {
+          asked.push(request.id, origin?.id);
+          return stop;
+        },
+      },
+    );
+
+    expect(getWorkItem("id-1")?.changeRequest?.wait).toEqual(stop);
+    expect(asked).toEqual(["request-1", "run-1"]);
   });
 
   describe("a queued request that holds only review findings", () => {

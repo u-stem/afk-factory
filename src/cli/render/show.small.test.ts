@@ -2388,6 +2388,7 @@ describe("renderDetail", () => {
         requestedAt: "2026-12-07T03:00:00.000Z",
         willStart: true,
         findingHold: null,
+        wait: null,
       },
     });
 
@@ -2446,6 +2447,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             findingHold: null,
+            wait: null,
           },
         }),
         [],
@@ -2484,6 +2486,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             findingHold: null,
+            wait: null,
           },
         }),
         [],
@@ -2983,6 +2986,7 @@ describe("renderDetail", () => {
           requestedAt: REQUESTED_AT,
           willStart,
           findingHold,
+          wait: null,
         },
       });
     }
@@ -3622,6 +3626,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: false,
             findingHold: null,
+            wait: null,
           },
         }),
         [run()],
@@ -3653,6 +3658,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             findingHold: null,
+            wait: null,
           },
         }),
         [run()],
@@ -3860,6 +3866,7 @@ describe("the next step of an item", () => {
       requestedAt: "2026-12-07T03:00:00.000Z",
       willStart: true,
       findingHold: null,
+      wait: null,
     },
   });
 

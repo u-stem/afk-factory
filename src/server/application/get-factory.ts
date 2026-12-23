@@ -32,7 +32,6 @@ import type {
   FactoryStatus,
   LoginStatus,
 } from "@/server/application/ports/factory-status";
-import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
@@ -47,8 +46,8 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
 import type { PullRequestCi } from "@/server/application/pull-request-ci";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
-import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import {
@@ -69,7 +68,6 @@ import {
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
-import { judgePullRequestWait } from "@/server/domain/pull-request-wait";
 import type { UpdateView } from "@/server/domain/update-run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import {
@@ -147,7 +145,7 @@ type Factory = {
   readonly attention: readonly Attention[];
   /**
    * 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
-   * 確かめられるのは、PR の先頭のコミットの CI が終わり(`PullRequestCi`)、PR 後のレビューが動いておらず並んでもおらず、修正依頼が並んでいないときである。
+   * 確かめられるのは、PR の先頭のコミットの CI が終わり(`PullRequestCi`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
    * 修正の実行が動いている項目は、確認待ちでないので含まれない。
    */
   readonly checkablePullRequests: readonly CheckablePullRequest[];
@@ -261,10 +259,8 @@ export function createGetFactory(deps: {
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
   readonly ci: Pick<PullRequestCi, "finishedHead">;
-  /** 元の項目の PR の、PR 後のレビューの項目を引く。 */
-  readonly reviewLinks: Pick<ReviewOriginResolver, "reviewOf">;
-  /** 修正の実行が push した後の、再レビューの判断の記録。判断の前の間は、PR を確かめられるとしない。 */
-  readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
+  /** 確認待ちの PR が、レビューと修正依頼の何を待っているかの読み。待つ間は、PR を確かめられるとしない。項目の詳細と同じものを渡す。 */
+  readonly pullRequestWaits: Pick<PullRequestWaits, "waitOf">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -289,14 +285,8 @@ export function createGetFactory(deps: {
     ProductExtensionChecks,
     "last" | "requestedAt"
   >;
-  /**
-   * 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。
-   * 指摘を渡すかの判断がまだ書かれていないかも読む。書かれるまでは、PR を確かめられるとしない。
-   */
-  readonly findingFixes: Pick<
-    FindingFixProgress,
-    "waitOf" | "handoffUndecided"
-  >;
+  /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。 */
+  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
   /** 確認待ちのレビューの項目が、指摘がなく、GitHub への投稿が片づくのを待っているかを決める読み。待っている間は、人の出番にしない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   /** 元の Issue の変化。知らせる変化を持つ項目を、人の出番にするために、1回でまとめて読む。 */
@@ -478,7 +468,6 @@ export function createGetFactory(deps: {
   // CI の終わりを先に確かめ、終わっていない PR では、項目とレビューを引かない。
   function checkablePullRequests(
     findById: (id: string) => ReturnType<typeof deps.workItems.findById>,
-    settings: FactorySettings,
   ): CheckablePullRequest[] {
     return inReviewPullRequests(deps.runs.listInReview()).flatMap(
       ({ run, number }) => {
@@ -493,19 +482,9 @@ export function createGetFactory(deps: {
           runs[0]?.startedAt.getTime(),
         );
         if (headSha === undefined) return [];
-        const review = deps.reviewLinks.reviewOf(item, runs);
         // レビューか修正依頼を待つ間は、理由と、動くのが誰かによらず、確かめられるとしない。
         // 渡さないと決まるか、人が解かないと進まない指摘のときは、待たない。
-        // 修正依頼が並ぶ PR でも、レビューの記録を読む。依頼だけを先に見て外すと、何を待つかの決まりが、関数の外にも残るため。
-        const wait = judgePullRequestWait({
-          review: review === null ? null : reviewWaitFacts(review, settings),
-          changeRequest:
-            deps.changeRequests.findQueued(item.id) === undefined
-              ? null
-              : // 待つものがあるかだけを見るので、始まるかは読まない。
-                { startsByItself: null },
-        });
-        if (wait !== null) return [];
+        if (deps.pullRequestWaits.waitOf(item, runs) !== null) return [];
         return [
           {
             key: `checkable:${run.id}:${headSha}`,
@@ -518,57 +497,6 @@ export function createGetFactory(deps: {
           },
         ];
       },
-    );
-  }
-
-  // 確かめられる PR の判定に渡す、レビューの項目の材料。
-  function reviewWaitFacts(
-    review: NonNullable<ReturnType<typeof deps.reviewLinks.reviewOf>>,
-    settings: FactorySettings,
-  ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> {
-    // 最初に要るときに1回だけ読み、2つの材料で使い回す。何も待たない `reported` のレビューでは、どちらの材料も呼ばれるため。
-    let latest: { readonly id: string | undefined } | undefined;
-    const latestRunId = () => {
-      latest ??= { id: deps.runs.listByWorkItem(review.id)[0]?.id };
-      return latest.id;
-    };
-    return {
-      status: review.status,
-      // 待つものがあるかだけを見るので、始まるかは読まない。
-      queue: null,
-      // 待ちは、人の出番から外す判断と同じ関数(`waitOf`)で決める。
-      findingFixWait: () => {
-        const runId = latestRunId();
-        return runId === undefined
-          ? null
-          : deps.findingFixes.waitOf({
-              id: review.id,
-              status: review.status,
-              runId,
-            });
-      },
-      undecided: {
-        rereview: () => awaitsFixRereview(review.id, settings),
-        handoff: () => {
-          const runId = latestRunId();
-          return (
-            runId !== undefined && deps.findingFixes.handoffUndecided(runId)
-          );
-        },
-      },
-    };
-  }
-
-  // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
-  // 判断の前は、レビューの項目が確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
-  // 2つの設定のどちらかが切れている間は、再レビューは始まらないので、待たない(`finding-fix-progress.ts` と同じ)。
-  function awaitsFixRereview(
-    reviewItemId: string,
-    settings: FactorySettings,
-  ): boolean {
-    if (!settings.reviewFindingFix || !settings.pullRequestReview) return false;
-    return [...deps.fixRereviews.listByWorkItem(reviewItemId).values()].some(
-      (state) => state.kind === "pending",
     );
   }
 
@@ -675,7 +603,7 @@ export function createGetFactory(deps: {
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
-      checkablePullRequests: checkablePullRequests(findById, settings),
+      checkablePullRequests: checkablePullRequests(findById),
       version: deps.version,
       update,
       githubIntake: deps.githubIntake.view(),
