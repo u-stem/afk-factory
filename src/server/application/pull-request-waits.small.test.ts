@@ -16,6 +16,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
+import type { PullRequestWait } from "@/server/domain/pull-request-wait";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import {
   MAX_AUTO_RESUMES_AFTER_STOP,
@@ -179,6 +180,12 @@ type Options = {
   readonly findingFixWait?: FindingFixWait;
   readonly handoffUndecided?: boolean;
   readonly rereviewUndecided?: boolean;
+  /** レビューの項目の実行ごとの、再レビューの状態。省くと、`rereviewUndecided` で決まる。 */
+  readonly rereviewStates?: readonly FixRereviewState[];
+  /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
+  readonly rereviewError?: Error;
+  /** 例外の出し先。省くと、受けた例外をそのまま投げる。 */
+  readonly onError?: (error: unknown) => void;
   readonly postPending?: boolean;
 };
 
@@ -231,12 +238,22 @@ function setUp(options: Options = {}) {
           : { ...STOP, answeredAt: options.answeredAt },
     },
     fixRereviews: {
-      listByWorkItem: () =>
-        new Map<string, FixRereviewState>(
+      listByWorkItem: () => {
+        if (options.rereviewError !== undefined) throw options.rereviewError;
+        if (options.rereviewStates !== undefined) {
+          return new Map(
+            options.rereviewStates.map((state, index) => [
+              `review-run-${index}`,
+              state,
+            ]),
+          );
+        }
+        return new Map<string, FixRereviewState>(
           options.rereviewUndecided === true
             ? [["review-run-0", { kind: "pending" }]]
             : [],
-        ),
+        );
+      },
     },
     settings: {
       get: () => ({
@@ -271,6 +288,11 @@ function setUp(options: Options = {}) {
     humanIdle: () =>
       options.usage === "usage_limited" ? options.usage : undefined,
     clock: { now: () => NOW },
+    onError:
+      options.onError ??
+      ((error) => {
+        throw error;
+      }),
   });
 }
 
@@ -561,6 +583,71 @@ describe("waitOf", () => {
       cause: null,
       actor: "factory",
     });
+  });
+});
+
+describe("waitOf with a re-review record that cannot be read", () => {
+  test.each<[string, Options, PullRequestWait["reason"] | undefined]>([
+    ["nothing for a reported review", { review: "reported" }, undefined],
+    ["nothing for a review in review", { review: "in_review" }, undefined],
+    [
+      "the hand-off",
+      { review: "reported", handoffUndecided: true },
+      "handoff_undecided",
+    ],
+    [
+      "the post",
+      { review: "reported", postPending: true },
+      "review_post_pending",
+    ],
+    [
+      "the change request",
+      { review: "reported", request: "screen" },
+      "change_request_queued",
+    ],
+  ])(
+    "hands the error to onError and waits for %s",
+    (_case, options, reason) => {
+      const rereviewError = new Error("Invalid fix re-review row");
+      const errors: unknown[] = [];
+
+      const wait = waitOf({
+        ...options,
+        rereviewError,
+        onError: (error) => errors.push(error),
+      });
+
+      expect(wait?.reason).toBe(reason);
+      expect(errors).toEqual([rereviewError]);
+    },
+  );
+});
+
+describe("waitOf with an invalid re-review row", () => {
+  const error = new Error("Invalid fix re-review row");
+
+  test.each<[string, FixRereviewState, PullRequestWait["reason"] | undefined]>([
+    [
+      "still waits for another run that is not decided",
+      { kind: "pending" },
+      "rereview_undecided",
+    ],
+    [
+      "waits for nothing when the other run is decided",
+      { kind: "decided", outcome: "started" },
+      undefined,
+    ],
+  ])("hands the error to onError and %s", (_case, other, reason) => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      rereviewStates: [{ kind: "invalid", error }, other],
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe(reason);
+    expect(errors).toEqual([error]);
   });
 });
 

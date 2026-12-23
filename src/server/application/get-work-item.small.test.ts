@@ -12,12 +12,18 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { SplitChildLink } from "@/server/application/ports/work-item-split-repository";
-import type { PullRequestWaits } from "@/server/application/pull-request-waits";
+import {
+  createPullRequestWaits,
+  type PullRequestWaits,
+} from "@/server/application/pull-request-waits";
 import type {
   OriginItemLink,
   ReviewLink,
 } from "@/server/application/resolve-review-origin";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import {
+  createStartBlocks,
+  type StartBlocks,
+} from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -1127,6 +1133,58 @@ describe("createGetWorkItem", () => {
 
     expect(getWorkItem("id-1")?.pullRequestWait).toEqual(wait);
     expect(asked).toEqual([[item, [RUN]]]);
+  });
+
+  test("answers the detail when the re-review record of the review cannot be read", () => {
+    const rereviewError = new Error("Invalid fix re-review row");
+    const errors: unknown[] = [];
+    const waits = createPullRequestWaits({
+      workItems: { findById: () => undefined },
+      products: { findById: () => undefined },
+      runs: { listByWorkItem: () => [], listPaused: () => [] },
+      changeRequests: { findQueued: () => undefined },
+      inputRequests: { findOpen: () => undefined },
+      fixRereviews: {
+        listByWorkItem: () => {
+          throw rereviewError;
+        },
+      },
+      settings: {
+        get: () => ({
+          ...DEFAULT_FACTORY_SETTINGS,
+          pullRequestReview: true,
+          reviewFindingFix: true,
+        }),
+      },
+      blocks: createStartBlocks(),
+      findingHolds: { labelOf: () => "present" },
+      reviewHold: () => false,
+      reviewLinks: {
+        reviewOf: () => ({
+          id: "review-1",
+          number: 2,
+          status: "reported",
+          findingCount: null,
+          rereviewPending: false,
+        }),
+      },
+      findingFixes: { waitOf: () => null, handoffUndecided: () => false },
+      cleanReviews: { postPending: () => false },
+      automatedIdle: () => undefined,
+      humanIdle: () => undefined,
+      clock: { now: () => NOW },
+      onError: (error) => errors.push(error),
+    });
+    const item: WorkItem = { ...ITEM, status: "in_review" };
+    const getWorkItem = setUp(item, undefined, null, undefined, [RUN], {
+      pullRequestWait: waits.waitOf,
+    });
+
+    expect(getWorkItem("id-1")).toMatchObject({
+      id: "id-1",
+      pullRequestWait: null,
+    });
+    expect(errors).toEqual([rereviewError]);
   });
 
   test("tells what stops the queued request, read from the run that made the pull request", () => {

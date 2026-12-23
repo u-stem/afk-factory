@@ -109,11 +109,13 @@ type RestartFixRereviewResult = "started" | "already" | "item_moved";
  *
  * - `pending`: 修正の実行が push した。再レビューをまだ判断していない
  * - `decided`: 判断した。始めたとき(`started`)と、始めなかった理由
+ * - `invalid`: 行の値が正しくない。1行の誤りで、ほかの実行の状態まで読めなくならないように、例外を投げずに `error` で返す
  * 渡していない指摘と、修正の実行がまだ push していない指摘は、持たない。
  */
 export type FixRereviewState =
   | { readonly kind: "pending" }
-  | { readonly kind: "decided"; readonly outcome: FixRereviewOutcome };
+  | { readonly kind: "decided"; readonly outcome: FixRereviewOutcome }
+  | { readonly kind: "invalid"; readonly error: Error };
 
 /**
  * 修正の実行が push した後の再レビューの、判断と書き込みの保存先。
@@ -225,7 +227,7 @@ export interface FixRereviewStore {
    * レビューの項目の実行ごとの、修正の後の再レビューの状態を返す。持たない実行は含めない。
    *
    * 状況のタブが、レビューの実行の下に、再レビューを始めたか、始めなかった理由か、待っていることを1行で出すのに使う。
-   * 値が正しくない行があれば、行の ID を付けた例外にする。
+   * 値が正しくない行は、行の ID を付けた例外を、その実行の `invalid` で返す。扱いは、呼ぶ側が決める。
    *
    * @param workItemId レビューの項目の ID。
    */

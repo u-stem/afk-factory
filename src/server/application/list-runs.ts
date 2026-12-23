@@ -201,6 +201,7 @@ function listedFixRereview(
   waiting: FixRereviewWaitReason | undefined,
 ): ListedFixRereview | null {
   if (state === undefined) return null;
+  if (state.kind === "invalid") throw state.error;
   return state.kind === "pending"
     ? { kind: "pending", reviewOn, waiting: waiting ?? null }
     : state;

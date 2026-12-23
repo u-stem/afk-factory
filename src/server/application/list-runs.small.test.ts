@@ -320,6 +320,12 @@ describe("createListRuns and the re-review after a fix", () => {
     ]);
   });
 
+  test("throws for an invalid row", () => {
+    const error = new Error("Invalid fix re-review row");
+
+    expect(() => rereviewOf({ kind: "invalid", error })).toThrow(error);
+  });
+
   test("gives no reason to what was decided even if one is left", () => {
     expect(
       rereviewOf(

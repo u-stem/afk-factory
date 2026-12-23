@@ -166,6 +166,7 @@ beforeEach(async () => {
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
     clock: systemClock,
+    onError: () => undefined,
   });
   const control = createRunControl();
   const addWorkItem = createAddWorkItem({
