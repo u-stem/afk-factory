@@ -16,7 +16,9 @@
 - 用語の意味と、似た言葉との使い分け: [docs/glossary.md](./glossary.md)
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
-- 使い方（利用者がする手順）: [docs/guide/](./guide/)
+- 使い方（利用者がする手順）: [docs/guide/](./guide/) と [docs/reference/](./reference/)
+  - `docs/guide/` に置くのは、アプリの「ドキュメント」に出す、短いページだけである
+  - `docs/reference/` には、細かい条件と例外と、短いページがまだない使い方を置く
   - アプリの「ドキュメント」に出す、短いページは次の4つである
     - 何をするツールか、頼めること、利用者が決めること: [docs/guide/overview.md](./guide/overview.md)
     - 状態の意味と、利用者がすること: [docs/guide/work-items.md](./guide/work-items.md)
@@ -24,30 +26,30 @@
     - MCP の登録と消し方の手順と、つながったかの確かめ方: [docs/guide/mcp.md](./guide/mcp.md)
     - 決め方と書き方は、[docs/ui/docs.md](./ui/docs.md) にある
     - 状態の移り変わりの決まりは、[docs/factory/pipeline.md](./factory/pipeline.md) にある
-  - 必要なもの、インストール、ログイン: [docs/guide/setup.md](./guide/setup.md)
-  - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/guide/running.md](./guide/running.md)
-  - データの置き場所、保存するもの、バックアップと復元、置き場所の移し方、増え方: [docs/guide/data.md](./guide/data.md)
-  - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/guide/repositories.md](./guide/repositories.md)
+  - 必要なもの、インストール、ログイン: [docs/reference/setup.md](./reference/setup.md)
+  - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/reference/running.md](./reference/running.md)
+  - データの置き場所、保存するもの、バックアップと復元、置き場所の移し方、増え方: [docs/reference/data.md](./reference/data.md)
+  - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/reference/repositories.md](./reference/repositories.md)
     - 拡張リポジトリの作り方と、そのひな形（`templates/product-extension/`）の使い方も、同じ文書にある
     - ひな形の `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
-  - ラベルを付けた GitHub の Issue から、作業項目を足す設定と、ラベルの決め方、足す条件: [docs/guide/issues.md](./guide/issues.md)
-  - ラベルを付けた PR をレビューする設定と、結果の読み方: [docs/guide/pull-request-reviews.md](./guide/pull-request-reviews.md)
-  - 自動進行の入れ方と、設定の変え方: [docs/guide/auto-run.md](./guide/auto-run.md)
+  - ラベルを付けた GitHub の Issue から、作業項目を足す設定と、ラベルの決め方、足す条件: [docs/reference/issues.md](./reference/issues.md)
+  - ラベルを付けた PR をレビューする設定と、結果の読み方: [docs/reference/pull-request-reviews.md](./reference/pull-request-reviews.md)
+  - 自動進行の入れ方と、設定の変え方: [docs/reference/auto-run.md](./reference/auto-run.md)
     - 入れ方と変え方は、画面と API の操作である
     - 自動進行は CLI でも入切でき、止めることだけは MCP の入口からもできる
-  - 通知の入れ方と、アプリとしてのインストール: [docs/guide/notifications.md](./guide/notifications.md)
+  - 通知の入れ方と、アプリとしてのインストール: [docs/reference/notifications.md](./reference/notifications.md)
   - ほかのリポジトリの Claude から使う MCP の入口（登録の条件、ツール、渡していない操作）: [docs/reference/mcp.md](./reference/mcp.md)
   - 端末から操作する CLI（`afkctl`）のリンクの置き方、コマンド、出力、終了コード: [docs/reference/cli.md](./reference/cli.md)
-  - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/guide/change-requests.md](./guide/change-requests.md)
-  - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/guide/investigation.md](./guide/investigation.md)
-  - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは1日に1件）: [docs/guide/audit.md](./guide/audit.md)
+  - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/reference/change-requests.md](./reference/change-requests.md)
+  - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/reference/investigation.md](./reference/investigation.md)
+  - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは1日に1件）: [docs/reference/audit.md](./reference/audit.md)
     - 入れ方、選び方、結果の読み方、改善案の読み方、限界がある
     - 新しいモデルが動いたときに足す、指示の見直しの項目も、同じ文書にある
-  - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/guide/safety.md](./guide/safety.md)
+  - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/reference/safety.md](./reference/safety.md)
     - 設定の履歴に残るものと、読むときの限界も、同じ文書にある
-  - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)
-  - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
-  - 繰り返している失敗の報告の出し方と、数え方: [docs/guide/repeated-failures.md](./guide/repeated-failures.md)
+  - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/reference/upgrading.md](./reference/upgrading.md)
+  - 期間ごとの数字の出し方と、数字の意味: [docs/reference/metrics.md](./reference/metrics.md)
+  - 繰り返している失敗の報告の出し方と、数え方: [docs/reference/repeated-failures.md](./reference/repeated-failures.md)
 - ファクトリーの振る舞い（状態、段階、上限、エージェントの起こし方）: [docs/factory/](./factory/)
   - 作業項目の状態と、実行の段階、失敗、入力待ち、やり直し: [docs/factory/pipeline.md](./factory/pipeline.md)
   - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)

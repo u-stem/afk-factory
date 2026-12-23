@@ -65,7 +65,7 @@
     - HMR に任せる
   - 見直す時期: 起こし直さなくても、Bun が新しいファイルを解決できるようになったとき
   - 確認方法: `bun dev` を動かしたまま、新しいファイルを作って `@/` から import する
-- サーバーのポートの決まりは `docs/guide/running.md` の「起動」にある
+- サーバーのポートの決まりは `docs/reference/running.md` の「起動」にある
 - drizzle-kit は `bun run db:generate` で動かす
   - `bunx drizzle-kit` は使わない
   - 理由: `bunx` は、入っていない版を npm から取りに行くため

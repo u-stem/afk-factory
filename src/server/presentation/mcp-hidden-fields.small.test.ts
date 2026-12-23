@@ -573,7 +573,7 @@ const CASES: readonly Case[] = [
     mcp: repeatedFailures.shape.groups.element,
     hidden: {
       failedCheck:
-        "A name from the repository's config; written by the repository. The MCP entry groups by repository and failure kind only (docs/guide/repeated-failures.md).",
+        "A name from the repository's config; written by the repository. The MCP entry groups by repository and failure kind only (docs/reference/repeated-failures.md).",
     },
   },
   {

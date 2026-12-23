@@ -105,7 +105,7 @@
   - 控えめな1行「ディスクの空き 418 GB」
 - 絶対パスは、コードの箱（`CopyableCode`）に出す
   - 押して、コピーできる
-  - 場所を移す手順は、画面に書かない（[data.md](../guide/data.md) の「置き場所を移す」）
+  - 場所を移す手順は、画面に書かない（[data.md](../reference/data.md) の「置き場所を移す」）
 - 量は、右に寄せて、数字の幅をそろえる
   - 書き方は、1000ごとに上がる単位で、`2.2 MB`、`4.4 GB` の形にする
   - 書き方の関数は、`src/shared/byte-size.ts` の `formatByteSize` である
@@ -499,7 +499,7 @@
   - 理由がいくつもあるときは、サーバーが返した最初の1つだけを出す
   - 決まりの SSOT は、サーバーの domain（`commit-signature.ts`）である
 - `#` で始まる行は、断らない
-  - git の設定によって消えることは、利用者向けの案内に書く（[repositories.md](../guide/repositories.md) の「コミットの署名」）
+  - git の設定によって消えることは、利用者向けの案内に書く（[repositories.md](../reference/repositories.md) の「コミットの署名」）
 - 欄の下に、「既定に戻す」のボタンを置く
   - 押すと、欄に既定の署名が入り、「保存」で確定する
     - 既定の署名は、API の `defaultCommitSignature` である
@@ -614,7 +614,7 @@
   - ⌘K には置かない
     - 入れる操作は、画面で説明を読んでから行うため
     - 3つの設定（投稿、書き方、指摘の自動修正）は、どれも画面だけである
-  - 書く内容と守りは、[docs/guide/pull-request-reviews.md](../guide/pull-request-reviews.md) にある
+  - 書く内容と守りは、[docs/reference/pull-request-reviews.md](../reference/pull-request-reviews.md) にある
 - 「レビューの書き方」の行は、「レビューの投稿」の下に置く
   - 名前は「レビューの書き方」、説明は「レビューを送らない下書きで書くか、すぐ送るかです。下書きは GitHub で読んであなたが送ります。」にする
   - 選択肢は、厳しい方から並べる
@@ -681,7 +681,7 @@
   - 入れた直後に、足すかどうかを1回調べる
     - 足した項目は、一覧の着手待ちに出る
   - 働き方は、[docs/factory/pipeline.md](../factory/pipeline.md) の「マージした PR の監査」にある
-  - 使い方は、[docs/guide/audit.md](../guide/audit.md) にある
+  - 使い方は、[docs/reference/audit.md](../reference/audit.md) にある
 - 「改善案の作業項目の行き先」の行は、GitHub のページの、いちばん下に置く
   - 名前は「改善案の作業項目の行き先」にする
   - 説明は、次の3文にする
@@ -801,7 +801,7 @@
   - アイコンは、押した後の姿を、lucide のベル（`BellIcon`）と斜線の入ったベル（`BellOffIcon`）で表す
 - インストールの案内は、画面に置かない
   - Chrome のアドレスバーのインストールのボタンが入口である
-  - 手順は [docs/guide/notifications.md](../guide/notifications.md) にある
+  - 手順は [docs/reference/notifications.md](../reference/notifications.md) にある
 
 ## MCP のページ
 

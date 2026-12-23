@@ -24,7 +24,7 @@ export type ChangeSizeKey = (typeof CHANGE_SIZE_KEYS)[number];
  * 境界は暫定である。数字を見て、決め直すことがある。
  * 変更の危険度(`assessRisk`)も、この境界を使う。`200_to_499` と `500_or_more` が、中と高の大きさの理由になる。
  * 境界を変えると、これから決める危険度の境目も変わる。保存した危険度は、書き換えない。
- * 境界の SSOT はここだけで、鍵(`CHANGE_SIZE_KEYS`)と文書(`docs/guide/metrics.md`)が、同じ値を持つ。
+ * 境界の SSOT はここだけで、鍵(`CHANGE_SIZE_KEYS`)と文書(`docs/reference/metrics.md`)が、同じ値を持つ。
  */
 const UPPER_LIMITS = {
   under_50: 50,

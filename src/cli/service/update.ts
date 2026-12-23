@@ -868,7 +868,7 @@ function stayStoppedFailure(
       stopped
         ? "サービスは、止めたままです。"
         : "サービスを止められませんでした。afkctl service stop で、止めてください。",
-      `元の版に戻すときは、${join(run.root, "docs/guide/data.md")} の「戻す」と、${join(run.root, "docs/guide/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
+      `元の版に戻すときは、${join(run.root, "docs/reference/data.md")} の「戻す」と、${join(run.root, "docs/reference/upgrading.md")} の「古い版に戻すとき」に従ってください。`,
       "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
     ].join("\n"),
   );

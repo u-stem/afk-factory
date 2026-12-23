@@ -2594,7 +2594,7 @@ function serveOrExit() {
   } catch (error) {
     if (isAddressInUseError(error)) {
       console.error(
-        `Port ${port} is already in use. Stop the process using it, or start with PORT=<free port>. If you do not know that process, make a new access key (see docs/guide/safety.md).`,
+        `Port ${port} is already in use. Stop the process using it, or start with PORT=<free port>. If you do not know that process, make a new access key (see docs/reference/safety.md).`,
       );
       process.exit(1);
     }

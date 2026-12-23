@@ -47,6 +47,15 @@ function opensInDocs(
   );
 }
 
+// 書いたのに画面に出し忘れたページを見つける。長い文書は docs/reference/ に置く。
+test("the screen shows every page of docs/guide", () => {
+  const files = Array.from(new Bun.Glob("*.md").scanSync({ cwd: GUIDE }));
+
+  expect(files.toSorted()).toEqual(
+    [...slugs].map((slug) => `${slug}.md`).toSorted(),
+  );
+});
+
 describe.each(pages.map((page) => [page.slug, page] as const))(
   "the guide page %s",
   (slug, page) => {
