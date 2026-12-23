@@ -1,7 +1,7 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { WorkItemStatus } from "@/shared/api-types";
 import {
-  type ChildrenProgressField,
+  type ChildrenProgressText,
   childrenStalled,
 } from "@/shared/children-progress-text";
 import type {
@@ -66,16 +66,22 @@ const TAB_OF_SECTION = {
   scheduled: "auto",
 } as const satisfies Record<WorkItemStatus | SectionId, ListTab>;
 
-/** 項目が並ぶタブを決める材料。 */
-type TabItem = {
+/**
+ * 項目が並ぶタブを決める材料。
+ *
+ * どの欄も省けない。渡し忘れると、一覧と違うタブに決まるので、型の検査で落とすため。
+ */
+export type TabItem = {
   readonly status: WorkItemStatus;
   /** マージのコミットの CI を待つ項目の、人に知らせる問題(CI の失敗か、終わらないこと)。ないときと、待つ項目でないときは null。 */
-  readonly postMergeProblem?: PostMergeProblemText | null | undefined;
+  readonly postMergeProblem: PostMergeProblemText | null;
   /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
-  readonly findingFixWait?: FindingFixWait | null | undefined;
+  readonly findingFixWait: FindingFixWait | null;
   /** PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。 */
-  readonly reviewResultWait?: ReviewResultWait | null | undefined;
-} & ChildrenProgressField;
+  readonly reviewResultWait: ReviewResultWait | null;
+  /** 子の完了待ちの親の、子の進み具合。子に分けていない項目では null。 */
+  readonly childrenProgress: ChildrenProgressText | null;
+};
 
 /**
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
@@ -88,7 +94,7 @@ type TabItem = {
  * @param item 項目の状態と、指摘の修正かレビューの結果を待っているかと、マージの後の問題と、子の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
-  if (item.status === "merge_checking" && item.postMergeProblem != null) {
+  if (item.status === "merge_checking" && item.postMergeProblem !== null) {
     return "attention";
   }
   if (childrenStalled(item)) return "attention";
@@ -244,7 +250,7 @@ export function tabPath(tab: ListTab, base = ""): string {
 /**
  * 項目が並ぶタブのパスを作る。詳細の「戻る」の、上の階層に使う。
  *
- * @param item 項目の状態と、指摘の修正かレビューの結果を待っているか。
+ * @param item 項目が並ぶタブを決める材料。`tabOfItem` と同じ。
  * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
  */
 export function listPathOfItem(item: TabItem, base = ""): string {

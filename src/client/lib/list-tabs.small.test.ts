@@ -13,6 +13,7 @@ import {
   staysOnList,
   tabCountOf,
   tabCounts,
+  type TabItem,
   tabOfItem,
   tabPath,
 } from "@/client/lib/list-tabs";
@@ -33,6 +34,27 @@ const STATUSES = [
   "canceled",
 ] as const satisfies readonly WorkItemStatus[];
 
+// タブを決める材料。テストごとに、見たい欄だけを上書きする。
+function tabItem(
+  overrides: Partial<TabItem> & Pick<TabItem, "status">,
+): TabItem {
+  return {
+    postMergeProblem: null,
+    findingFixWait: null,
+    reviewResultWait: null,
+    childrenProgress: null,
+    ...overrides,
+  };
+}
+
+// 数える項目。プロダクトは、省くとなしにする。
+function countedItem({
+  productId = null,
+  ...overrides
+}: Parameters<typeof tabItem>[0] & { readonly productId?: string | null }) {
+  return { productId, ...tabItem(overrides) };
+}
+
 describe("tabOfItem", () => {
   test.each([
     ["awaiting_input", "attention"],
@@ -48,49 +70,53 @@ describe("tabOfItem", () => {
     ["done", "done"],
     ["canceled", "done"],
   ] as const)("puts %s on the %s tab", (status, tab) => {
-    expect(tabOfItem({ status })).toBe(tab);
+    expect(tabOfItem(tabItem({ status }))).toBe(tab);
   });
 
   test.each(["ci_failed", "ci_pending"] as const)(
     "puts an item that waits for the CI on the attention tab when the problem is %s",
     (postMergeProblem) => {
-      expect(tabOfItem({ status: "merge_checking", postMergeProblem })).toBe(
-        "attention",
-      );
+      expect(
+        tabOfItem(tabItem({ status: "merge_checking", postMergeProblem })),
+      ).toBe("attention");
     },
   );
 
   test("keeps an item that only waits for the CI on the auto tab", () => {
     expect(
-      tabOfItem({ status: "merge_checking", postMergeProblem: null }),
+      tabOfItem(tabItem({ status: "merge_checking", postMergeProblem: null })),
     ).toBe("auto");
   });
 
   test("covers every status with one of the four tabs", () => {
     expect(
-      STATUSES.every((status) => LIST_TABS.includes(tabOfItem({ status }))),
+      STATUSES.every((status) =>
+        LIST_TABS.includes(tabOfItem(tabItem({ status }))),
+      ),
     ).toBe(true);
   });
 
   test("puts a reported review that waits for the fix on the auto tab", () => {
     expect(
-      tabOfItem({ status: "reported", findingFixWait: "fix_running" }),
+      tabOfItem(tabItem({ status: "reported", findingFixWait: "fix_running" })),
     ).toBe("auto");
   });
 
   test("puts a pull request that waits for its review on the auto tab", () => {
     expect(
-      tabOfItem({
-        status: "in_review",
-        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
-      }),
+      tabOfItem(
+        tabItem({
+          status: "in_review",
+          reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+        }),
+      ),
     ).toBe("auto");
   });
 
   test("keeps a reported review that waits for nothing on the attention tab", () => {
-    expect(tabOfItem({ status: "reported", findingFixWait: null })).toBe(
-      "attention",
-    );
+    expect(
+      tabOfItem(tabItem({ status: "reported", findingFixWait: null })),
+    ).toBe("attention");
   });
 });
 
@@ -142,7 +168,7 @@ describe("sectionsOfTab", () => {
     const placed = LIST_TABS.every((tab) =>
       sectionsOfTab(tab).every(
         (section) =>
-          tabOfItem(itemIn(section)) === tab ||
+          tabOfItem(tabItem(itemIn(section))) === tab ||
           ((section === "merge_checking" || section === "awaiting_children") &&
             tab === "attention"),
       ),
@@ -154,15 +180,21 @@ describe("sectionsOfTab", () => {
     const progress = { done: 1, total: 3, stalled: false, trashed: false };
 
     expect([
-      tabOfItem({ status: "awaiting_children", childrenProgress: progress }),
-      tabOfItem({
-        status: "awaiting_children",
-        childrenProgress: { ...progress, stalled: true },
-      }),
-      tabOfItem({
-        status: "awaiting_children",
-        childrenProgress: { ...progress, trashed: true },
-      }),
+      tabOfItem(
+        tabItem({ status: "awaiting_children", childrenProgress: progress }),
+      ),
+      tabOfItem(
+        tabItem({
+          status: "awaiting_children",
+          childrenProgress: { ...progress, stalled: true },
+        }),
+      ),
+      tabOfItem(
+        tabItem({
+          status: "awaiting_children",
+          childrenProgress: { ...progress, trashed: true },
+        }),
+      ),
     ]).toEqual(["auto", "attention", "attention"]);
   });
 });
@@ -170,14 +202,14 @@ describe("sectionsOfTab", () => {
 describe("tabCounts", () => {
   test("counts the items of each tab", () => {
     const items = [
-      { status: "failed", productId: null },
-      { status: "in_review", productId: null },
-      { status: "awaiting_input", productId: null },
-      { status: "running", productId: null },
-      { status: "todo", productId: null },
-      { status: "todo", productId: null },
-      { status: "on_hold", productId: null },
-    ] as const;
+      countedItem({ status: "failed" }),
+      countedItem({ status: "in_review" }),
+      countedItem({ status: "awaiting_input" }),
+      countedItem({ status: "running" }),
+      countedItem({ status: "todo" }),
+      countedItem({ status: "todo" }),
+      countedItem({ status: "on_hold" }),
+    ];
     expect(tabCounts(items, undefined)).toEqual({
       attention: 3,
       auto: 3,
@@ -187,18 +219,18 @@ describe("tabCounts", () => {
 
   test("counts only the items of the product when one is given", () => {
     const items = [
-      { status: "failed", productId: "a" },
-      { status: "failed", productId: "b" },
-      { status: "todo", productId: null },
-    ] as const;
+      countedItem({ status: "failed", productId: "a" }),
+      countedItem({ status: "failed", productId: "b" }),
+      countedItem({ status: "todo" }),
+    ];
     expect(tabCounts(items, "a")).toEqual({ attention: 1, auto: 0, held: 0 });
   });
 
   test("counts a reported review that waits for the fix as automatic", () => {
     const items = [
-      { status: "reported", productId: null, findingFixWait: "fix_running" },
-      { status: "reported", productId: null, findingFixWait: null },
-    ] as const;
+      countedItem({ status: "reported", findingFixWait: "fix_running" }),
+      countedItem({ status: "reported", findingFixWait: null }),
+    ];
     expect(tabCounts(items, undefined)).toEqual({
       attention: 1,
       auto: 1,
@@ -208,13 +240,12 @@ describe("tabCounts", () => {
 
   test("counts a pull request that waits for its review as automatic", () => {
     const items = [
-      {
+      countedItem({
         status: "in_review",
-        productId: null,
         reviewResultWait: { stage: "review_queued", reviewNumber: 125 },
-      },
-      { status: "in_review", productId: null, reviewResultWait: null },
-    ] as const;
+      }),
+      countedItem({ status: "in_review", reviewResultWait: null }),
+    ];
     expect(tabCounts(items, undefined)).toEqual({
       attention: 1,
       auto: 1,
@@ -224,9 +255,9 @@ describe("tabCounts", () => {
 
   test("leaves finished items out", () => {
     const items = [
-      { status: "done", productId: null },
-      { status: "canceled", productId: null },
-    ] as const;
+      countedItem({ status: "done" }),
+      countedItem({ status: "canceled" }),
+    ];
     expect(tabCounts(items, undefined)).toEqual({
       attention: 0,
       auto: 0,
@@ -285,7 +316,7 @@ describe("tabCountOf", () => {
 });
 
 describe("bareRedirectTab", () => {
-  const ITEM = (status: WorkItemStatus) => ({ status, productId: null });
+  const ITEM = (status: WorkItemStatus) => countedItem({ status });
 
   test("opens the attention tab when the list loaded with an item to attend to", () => {
     expect(
@@ -306,7 +337,7 @@ describe("bareRedirectTab", () => {
   });
 
   test("counts only the product's items inside a product", () => {
-    const items = [{ status: "failed", productId: "a" }] as const;
+    const items = [countedItem({ status: "failed", productId: "a" })];
     expect(
       bareRedirectTab({ status: "success", loaderData: { items } }, "b"),
     ).toBe("auto");
@@ -398,21 +429,25 @@ describe("listPathOfItem", () => {
     ["done", "/done"],
     ["canceled", "/done"],
   ] as const)("sends %s back to %s", (status, expected) => {
-    expect(listPathOfItem({ status })).toBe(expected);
+    expect(listPathOfItem(tabItem({ status }))).toBe(expected);
   });
 
   test("sends a review that waits for the fix back to the auto tab", () => {
     expect(
-      listPathOfItem({ status: "reported", findingFixWait: "fix_queued" }),
+      listPathOfItem(
+        tabItem({ status: "reported", findingFixWait: "fix_queued" }),
+      ),
     ).toBe("/auto");
   });
 
   test("sends a pull request that waits for its review back to the auto tab", () => {
     expect(
-      listPathOfItem({
-        status: "in_review",
-        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
-      }),
+      listPathOfItem(
+        tabItem({
+          status: "in_review",
+          reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+        }),
+      ),
     ).toBe("/auto");
   });
 });

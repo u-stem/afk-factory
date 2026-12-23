@@ -96,7 +96,9 @@ describe("a human turn and the attention tab", () => {
   });
 
   test("never makes a turn of an item outside the attention tab", () => {
-    const outside = turns.filter((item) => tabOfItem(item) !== "attention");
+    const outside = turns.filter(
+      (item) => tabOfItem({ ...item, childrenProgress: null }) !== "attention",
+    );
 
     expect(outside).toEqual([]);
   });
