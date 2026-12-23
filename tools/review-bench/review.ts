@@ -129,11 +129,20 @@ export async function review(
     if (typeof outcome === "string" || outcome.kind !== "completed") {
       return failed(outcome);
     }
-    const findings = await readFindings(
-      source,
-      parseJsonAnswer(outcome.resultText) ?? null,
-      prepared.problem.head,
-    );
+    let findings: readonly Finding[] | null;
+    try {
+      findings = await readFindings(
+        source,
+        parseJsonAnswer(outcome.resultText) ?? null,
+        prepared.problem.head,
+      );
+    } catch (error) {
+      // 読む子の1回の失敗で、比較の全体と、この回の費用の記録を失わないようにする。
+      return finish({
+        findings: null,
+        reason: `the report could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
     if (findings !== null) return finish({ findings, reason: null });
   }
   return finish({ findings: null, reason: "the report was not in the form" });

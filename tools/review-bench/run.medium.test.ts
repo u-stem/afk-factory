@@ -99,6 +99,27 @@ function valueOf(args: readonly string[], name: string): string | undefined {
   return index === -1 ? undefined : args[index + 1];
 }
 
+// 作業ツリーと違う指示文を作るコミットを足す。`reader` は、報告を読むファイルの中身で、省くとファイルを置かない。
+async function commitPrompts(reader?: string): Promise<string> {
+  await Bun.write(
+    join(
+      repository.root,
+      "src/server/application/run-work-item-pre-review-prompts.ts",
+    ),
+    `export const preReviewPrompt = (input) => "OLD REVIEW " + JSON.stringify(input);
+    export const preReviewReportPrompt = () => "OLD REPORT \`json\`";`,
+  );
+  if (reader !== undefined) {
+    await Bun.write(
+      join(repository.root, "src/server/infrastructure/review-report.ts"),
+      reader,
+    );
+  }
+  repository.git("add", "-A");
+  repository.git("commit", "-q", "-m", "prompts");
+  return repository.git("rev-parse", "HEAD").trim();
+}
+
 // 失敗を待ち、その文を返す。成功すれば空。
 async function messageOf(running: Promise<unknown>): Promise<string> {
   try {
@@ -158,6 +179,48 @@ describe("runBench", () => {
       const report = made.find((call) => call.kind === "report");
       expect(valueOf(report?.args ?? [], "--max-budget-usd")).toBe("1.5");
       expect(logged.at(-1)).toMatch(/^1-a +hit +hit$/m);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "gives each side the prompts of its own code",
+    async () => {
+      const base = await commitPrompts(
+        "export const REVIEW_REPORT_FORMAT = { parse: (value) => value };",
+      );
+      const { calls, finished } = await bench(FOUND, { base });
+      const { runs } = await finished();
+
+      expect(runs.map((run) => run.status)).toEqual(["reviewed", "reviewed"]);
+      // A は opus、B は sonnet で動く。頼みの文は、最後の引数である。
+      const madeWithOld = (kind: string) =>
+        Object.fromEntries(
+          calls()
+            .filter((call) => call.kind === kind)
+            .map((call) => [
+              valueOf(call.args, "--model"),
+              call.args.at(-1)?.startsWith("OLD "),
+            ]),
+        );
+      expect(madeWithOld("read")).toEqual({ opus: true, sonnet: false });
+      expect(madeWithOld("report")).toEqual({ opus: true, sonnet: false });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "keeps the cost and the other side when the code of one side cannot read the report",
+    async () => {
+      const base = await commitPrompts();
+      const { finished } = await bench(FOUND, { base });
+      const { runs } = await finished();
+
+      expect(runs).toMatchObject([
+        { arm: "A", status: "no_report", reviewCostUsd: 0.75 },
+        { arm: "B", status: "reviewed", reviewCostUsd: 0.75 },
+      ]);
+      expect(runs[0]?.reason).toStartWith("the report could not be read:");
     },
     TIMEOUT_MS,
   );

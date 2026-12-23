@@ -56,9 +56,20 @@ describe("estimateText", () => {
     );
   });
 
-  test("tells that some rounds will not run", () => {
-    expect(estimateText([PROBLEM], 2, 5)).toContain(
-      "Some rounds will not run.",
-    );
+  // 1つの組は、見込みが $2.56 で、始めるには $4.6 の残りが要る。
+  test.each([
+    { limit: 4, leftOut: "4 of 4" },
+    { limit: 7.1, leftOut: "2 of 4" },
+  ])(
+    "tells that $leftOut reviews will not run up to $limit dollars",
+    ({ limit, leftOut }) => {
+      expect(estimateText([PROBLEM], 2, limit)).toContain(
+        `At the expected cost, ${leftOut} reviews will not run`,
+      );
+    },
+  );
+
+  test("does not tell so when the last pair can still start", () => {
+    expect(estimateText([PROBLEM], 2, 7.2)).not.toContain("will not run");
   });
 });

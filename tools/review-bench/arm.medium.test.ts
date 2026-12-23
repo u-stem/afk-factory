@@ -77,6 +77,32 @@ describe("buildPrompts", () => {
   );
 
   test(
+    "reads the imports of the tree from the same tree",
+    async () => {
+      await Bun.write(
+        join(folder, "tsconfig.json"),
+        JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
+      );
+      // 作業ツリーにもあるファイルなので、作業ツリーに解決されると、この名前の値が見つからない。
+      await Bun.write(
+        join(folder, "src/server/application/run-work-item-review-prompts.ts"),
+        'export const OLD_LINE = "OLD LINE";',
+      );
+      await Bun.write(
+        join(folder, PROMPTS),
+        `import { OLD_LINE } from "@/server/application/run-work-item-review-prompts";
+        export const preReviewPrompt = (input) => OLD_LINE + JSON.stringify(input);
+        export const preReviewReportPrompt = () => OLD_LINE + "\`json\`";`,
+      );
+      const prompts = await buildPrompts(source(folder), [PREPARED], "nonce");
+
+      expect(prompts.reviews[0]).toStartWith("OLD LINE{");
+      expect(prompts.reports).toEqual(["OLD LINE`json`", "OLD LINE`json`"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "fails on a tree without the functions",
     async () => {
       await expect(

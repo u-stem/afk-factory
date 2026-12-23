@@ -72,8 +72,26 @@ export function fitsLimit(
   return spentUsd + pairCapUsd(problem) <= limitUsd;
 }
 
+function expectedPairUsd(problem: Problem): number {
+  return (
+    2 * (EXPECTED_REVIEW_USD + problem.defects.length * EXPECTED_JUDGE_USD)
+  );
+}
+
+// 見込みの額で順に進めたときに、上限のために始まらない組の数。止めた後の組は、どれも始まらない。
+function pairsLeftOut(pairs: readonly Problem[], limitUsd: number): number {
+  let spentUsd = 0;
+  for (const [index, problem] of pairs.entries()) {
+    if (!fitsLimit(spentUsd, problem, limitUsd)) return pairs.length - index;
+    spentUsd += expectedPairUsd(problem);
+  }
+  return 0;
+}
+
 /**
  * 起動の数と費用の見込みを、人が読む文にする。
+ *
+ * 見込みどおりに進むと、金額の上限のために流れない回があるときは、その数も書く。
  *
  * @param problems 流す問題。
  * @param rounds 問題ごとの回数。
@@ -84,18 +102,24 @@ export function estimateText(
   rounds: number,
   limitUsd: number,
 ): string {
-  const reviews = problems.length * rounds * 2;
+  const pairs = Array.from({ length: rounds }, () => problems).flat();
+  const reviews = pairs.length * 2;
   const judgements =
-    problems.reduce((total, one) => total + one.defects.length, 0) * rounds * 2;
-  const expected =
-    reviews * EXPECTED_REVIEW_USD + judgements * EXPECTED_JUDGE_USD;
+    pairs.reduce((total, one) => total + one.defects.length, 0) * 2;
+  const expected = pairs.reduce(
+    (total, one) => total + expectedPairUsd(one),
+    0,
+  );
+  const leftOut = pairsLeftOut(pairs, limitUsd) * 2;
   return [
     `Reviews: ${reviews} (${reviews * REVIEW_LAUNCHES.min} to ${reviews * REVIEW_LAUNCHES.max} launches)`,
     `Judgements: up to ${judgements} launches`,
     `Expected cost: about $${expected.toFixed(2)}`,
     `Limit: $${limitUsd.toFixed(2)}`,
-    ...(expected > limitUsd
-      ? ["The expected cost is above the limit. Some rounds will not run."]
-      : []),
+    ...(leftOut === 0
+      ? []
+      : [
+          `At the expected cost, ${leftOut} of ${reviews} reviews will not run because of the limit.`,
+        ]),
   ].join("\n");
 }
