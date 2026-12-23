@@ -41,8 +41,11 @@ async function chooseRepository(
   dialog: Locator,
   repository: string,
 ): Promise<void> {
-  await dialog.getByRole("combobox", { name: "リポジトリ" }).press("Enter");
+  const select = dialog.getByRole("combobox", { name: "リポジトリ" });
+  await select.press("Enter");
   await page.getByRole("option", { name: repository }).press("Enter");
+  // フォーカスは、閉じた後に遅れて戻る。待たないと、次のキーが選択欄に届き、開き直す。
+  await expect(select).toBeFocused();
 }
 
 test("an item added with the recording turned on keeps it, also while the field is hidden", async ({
