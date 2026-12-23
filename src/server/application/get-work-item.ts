@@ -299,7 +299,7 @@ export type WorkItemDetail = WorkItem & {
   readonly issueClose: IssueCloseState | null;
   /**
    * PR のマージで完了した項目の、元の Issue が残っていることの知らせ。状態、ファクトリーが閉じてよいか、PR に入れなかった部分を持つ。
-   * 知らせるものがない項目(開いていると読めたことがない、Issue が閉じた、マージで完了した項目でない)は null。
+   * 知らせるものがない項目(開いていると読めたことがない、Issue が閉じた、人が残すと決めた、マージで完了した項目でない)は null。
    * 入れなかった部分の文は、エージェントが書いた信頼しない文である。
    * CLI が、残っていることと、入れなかった部分を出すのに使う。人の出番には数えない。MCP の入口には出さない。
    */
@@ -579,7 +579,7 @@ export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<
     ProductRepository,
-    "findById" | "listRegisteredRepositories"
+    "findById" | "listRegisteredRepositories" | "findRepository"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
   /** 項目が、設計で子に分けた親か、分けた子かを見て、親と子へのリンクを読む。 */
@@ -845,7 +845,10 @@ export function createGetWorkItem(deps: {
       issueLeftover:
         leftoverTarget === undefined
           ? null
-          : readIssueLeftover(leftoverTarget, deps.runs),
+          : readIssueLeftover(leftoverTarget, {
+              ...deps,
+              workItems: deps.repository,
+            }),
       review,
       audit: auditLinkOf(auditRequest, deps.repository),
       auditRequestable: auditRequest.kind === "requestable",

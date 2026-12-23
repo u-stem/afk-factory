@@ -16,6 +16,7 @@ import type { CompleteNoChange } from "@/server/application/complete-no-change";
 import type { ConfirmWorkItem } from "@/server/application/confirm-work-item";
 import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
+import type { DecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetAuditProposalDraft } from "@/server/application/get-audit-proposal-draft";
@@ -139,6 +140,7 @@ export type ApiUseCases = {
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
+  readonly decideLeftoverIssue: DecideLeftoverIssue;
   readonly pauseWorkItem: PauseWorkItem;
   readonly holdWorkItem: HoldWorkItem;
   readonly releaseWorkItem: ReleaseWorkItem;

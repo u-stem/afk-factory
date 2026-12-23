@@ -77,6 +77,17 @@ const INPUT_NEEDED = {
   workItemNumber: 16,
 } as const satisfies Factory["attention"][number];
 
+// 人が手を付けなくても解けうるので、`--for` で待ち続ける、着手できない理由。
+const WAITED_BLOCKERS: ReadonlySet<StartBlocker> = new Set([
+  "scheduled",
+  "setup_in_progress",
+  "extension_unavailable",
+  "predecessor_unmerged",
+  "ci_running",
+  "repository_busy",
+  "pull_request_busy",
+]);
+
 /**
  * 待つ間の状態を、読み直すたびに次へ進める偽のサーバーと、時計を作って、`afkctl wait` を動かす。
  *
@@ -976,6 +987,7 @@ describe("afkctl wait --for checkable", () => {
     resume_needed: 6,
     answer_needed: 6,
     held: 3,
+    update_pending: 3,
   } as const satisfies Record<Cause, 3 | 6>;
 
   const isCause = (key: string): key is Cause => key in CAUSE_EXITS;
@@ -1289,6 +1301,283 @@ describe("afkctl wait --for checkable", () => {
   });
 });
 
+describe("afkctl wait --for pull-request", () => {
+  const FOR = ["--for", "pull-request"];
+  // 返らなくなったときに、テストが終わらずに止まらないよう、上限を付ける。
+  const LIMITED = [...FOR, "--timeout", "15s"];
+  const PR = {
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+  };
+  const FIX = { ...PR, id: "run-2", attempt: 2, originRunId: run().id };
+  const CLOSED = run({ ...PR, prClosed: true });
+  const NEXT = { id: "run-3", attempt: 2 };
+  const LINE = `#16 ログインを直す · PR #7 ができました · ${PR.prUrl}\n`;
+  const STALLED = "待っても PR はできません";
+  const DECISION = {
+    key: "paused:run-1",
+    kind: "decision_needed",
+    workItemId: ITEM.id,
+    title: ITEM.title,
+    workItemNumber: 16,
+  } as const;
+
+  test("returns only when the pull request is created", async () => {
+    const result = await wait(
+      [
+        { status: "todo", runs: [] },
+        { runs: [RUNNING] },
+        {
+          status: "paused",
+          runs: [run({ result: "paused", pauseReason: "usage_limit" })],
+        },
+        { runs: [RUNNING] },
+        { status: "in_review", runs: [run(PR)] },
+      ],
+      // 5秒を4回待つので、`LIMITED` では足りない。
+      [...FOR, "--timeout", "30s"],
+    );
+
+    expect([result.code, result.stdout]).toEqual([0, LINE]);
+    expect(result.sleeps).toHaveLength(4);
+  });
+
+  test.each<[string, State]>([
+    ["is in review", { status: "in_review", runs: [run(PR)] }],
+    [
+      "sets up a repository",
+      { status: "in_review", kind: "setup", runs: [run(PR)] },
+    ],
+    ["is being fixed", { runs: [run({ ...FIX, result: "running" }), run(PR)] }],
+    [
+      "is being fixed and was paused by the person",
+      {
+        status: "paused",
+        runs: [run({ ...FIX, result: "paused", pauseReason: "user" }), run(PR)],
+      },
+    ],
+    ["was merged", { status: "merge_checking", runs: [run(PR)] }],
+    ["is done after the merge", { status: "done", runs: [run(PR)] }],
+    [
+      "has the number of a closed one in another repository",
+      {
+        status: "in_review",
+        runs: [run({ ...PR, ...NEXT }), { ...CLOSED, repository: "acme/old" }],
+      },
+    ],
+  ])(
+    "returns at once when the pull request of the item %s",
+    async (_, state) => {
+      const result = await wait([state], LIMITED);
+
+      expect([result.code, result.stdout, result.sleeps]).toEqual([
+        0,
+        LINE,
+        [],
+      ]);
+    },
+  );
+
+  test("leaves out the URL that is not known", async () => {
+    const result = await wait(
+      [{ status: "in_review", runs: [run({ ...PR, prUrl: null })] }],
+      LIMITED,
+    );
+
+    expect(result.stdout).toBe("#16 ログインを直す · PR #7 ができました\n");
+  });
+
+  test("tells the turns of the person that remain", async () => {
+    const conflict = {
+      ...INPUT_NEEDED,
+      key: "pull_request_conflicting:run-1",
+      kind: "pull_request_conflicting",
+    } as const;
+    const repeated = {
+      ...INPUT_NEEDED,
+      key: "failures:run-1",
+      kind: "repeated_failure",
+      failureKind: "time_exceeded",
+      stopped: false,
+    } as const;
+    const result = await wait(
+      [
+        {
+          status: "in_review",
+          runs: [run(PR)],
+          attention: [repeated, conflict],
+        },
+      ],
+      [...LIMITED, "--json"],
+    );
+
+    const body = JSON.parse(result.stdout);
+    expect([result.code, body.event]).toEqual([0, "pull_request_created"]);
+    expect(body.message).toBe(
+      `${LINE}#16 ログインを直す · PR が既定のブランチと衝突しています`,
+    );
+    expect(body.others).toMatchObject([
+      { event: "attention_added", attention: conflict },
+    ]);
+  });
+
+  test("does not take the closed pull request for the one of the retry", async () => {
+    const result = await wait(
+      [
+        { status: "todo", runs: [CLOSED] },
+        { runs: [CLOSED] },
+        { runs: [run({ ...NEXT, result: "running" }), CLOSED] },
+        {
+          status: "in_review",
+          runs: [run({ ...PR, ...NEXT }), CLOSED],
+        },
+      ],
+      LIMITED,
+    );
+
+    expect([result.code, result.stdout]).toEqual([0, LINE]);
+    expect(result.sleeps).toHaveLength(3);
+  });
+
+  // 項目と実行は並べて読むので、やり直しの前の、閉じた印のない実行が見えることがある。
+  test.each<[string, State, number]>([
+    ["todo", { status: "todo" }, 3],
+    ["on hold", { status: "on_hold" }, 6],
+    ["canceled", { status: "canceled" }, 6],
+  ])(
+    "does not take the pull request of an earlier run of an item that is %s",
+    async (_, state, code) => {
+      const result = await wait([{ ...state, runs: [run(PR)] }], LIMITED);
+
+      expect(result.code).toBe(code);
+    },
+  );
+
+  test("tells that the pull request was closed", async () => {
+    const result = await wait(
+      [{ status: "canceled", runs: [run(FIX), CLOSED] }],
+      LIMITED,
+    );
+
+    expect(result.code).toBe(6);
+    expect(result.stderr).toContain(`${STALLED} · PR が閉じられました`);
+  });
+
+  test.each(["feature", "setup"] as const)(
+    "reads again when the runs of a %s in review are not up to date",
+    async (kind) => {
+      const result = await wait(
+        [
+          { status: "in_review", kind, runs: [RUNNING] },
+          { status: "in_review", kind, runs: [run(PR)] },
+        ],
+        LIMITED,
+      );
+
+      expect([result.code, result.stdout]).toEqual([0, LINE]);
+      expect(result.sleeps).toHaveLength(1);
+    },
+  );
+
+  // PR ができる前は、返る場面も、理由の文も、`checkable` と同じである。違うのは、理由の前置きだけである。
+  test.each<[string, State, 3 | 6]>([
+    ...Object.keys(START_BLOCKER_LABELS)
+      .filter((key): key is StartBlocker => key in START_BLOCKER_LABELS)
+      .map((startBlocker): [string, State, 3 | 6] => [
+        `blocked by ${startBlocker}`,
+        { status: "todo", runs: [], startBlocker },
+        WAITED_BLOCKERS.has(startBlocker) ? 3 : 6,
+      ]),
+    [
+      "waiting for the approval of the requirements",
+      {
+        status: "paused",
+        attention: [{ ...DECISION, reason: "requirements_review" }],
+      },
+      6,
+    ],
+    [
+      "waiting for the approval of the design",
+      {
+        status: "paused",
+        attention: [{ ...DECISION, reason: "design_review" }],
+      },
+      6,
+    ],
+    [
+      "waiting for an input",
+      { status: "awaiting_input", attention: [INPUT_NEEDED] },
+      6,
+    ],
+    [
+      "paused by the person",
+      {
+        status: "paused",
+        runs: [run({ result: "paused", pauseReason: "user" })],
+      },
+      6,
+    ],
+    ["failed", { status: "failed", runs: [run({ result: "failed" })] }, 6],
+    ["on hold", { status: "on_hold", runs: [] }, 6],
+    ["canceled", { status: "canceled", runs: [] }, 6],
+    ["done without a change", { status: "done", runs: [run()] }, 6],
+    ["split into children", { status: "awaiting_children", runs: [run()] }, 6],
+    [
+      "an investigation that reported",
+      { status: "reported", kind: "investigation", runs: [run()] },
+      6,
+    ],
+    ["running", {}, 3],
+  ])(
+    "ends in the same way as checkable before the pull request: %s",
+    async (_, state, code) => {
+      const created = await wait([state], [...LIMITED, "--json"]);
+      const checkable = await wait(
+        [state],
+        ["--for", "checkable", "--timeout", "15s", "--json"],
+      );
+
+      expect([created.code, checkable.code]).toEqual([code, code]);
+      const { message, ...rest } = JSON.parse(created.stdout);
+      const { message: other, ...expected } = JSON.parse(checkable.stdout);
+      expect(rest).toEqual(expected);
+      expect(message).toBe(
+        other
+          .replace("待っても PR を確かめられるようになりません", STALLED)
+          .replace("まだ確かめられません", "まだできていません"),
+      );
+    },
+  );
+
+  test("exits with 3 when the time runs out", async () => {
+    const result = await wait([{}], LIMITED);
+
+    expect([result.code, result.stdout]).toEqual([3, ""]);
+    expect(result.stderr).toContain(
+      "待つ上限に達しました。#16 の PR は、まだできていません（進行中）。",
+    );
+  });
+
+  test.each<[string, State, number]>([
+    ["the item is deleted", { deleted: true }, 4],
+    ["the server cannot be reached", { down: true }, 5],
+  ])("exits when %s", async (_, state, code) => {
+    const result = await wait([{}, state], FOR);
+
+    expect(result.code).toBe(code);
+  });
+
+  test("tells the conditions in the help and for an unknown one", async () => {
+    const help = await cli(["wait", "--help"], {});
+    const unknown = await wait([{}], ["--for", "merged"]);
+
+    expect(help.stdout).toContain("（checkable か pull-request）");
+    expect(unknown.stderr).toContain(
+      "書ける条件は checkable（PR を確かめられる）、pull-request（PR ができた）です。",
+    );
+  });
+});
+
 describe("afkctl wait --json", () => {
   const WAITED = { number: 16, id: ITEM.id, title: ITEM.title };
   const NOTHING = {
@@ -1393,6 +1682,28 @@ describe("afkctl wait --json", () => {
         item: CHECKABLE_ITEM,
         pullRequest: PULL_REQUEST,
         message: "#168 要件と設計の文書 · PR #512 を確かめられます",
+      },
+    },
+    pull_request_created: {
+      states: [
+        {},
+        {
+          status: "in_review",
+          runs: [
+            run({ prNumber: PULL_REQUEST.number, prUrl: PULL_REQUEST.url }),
+          ],
+        },
+      ],
+      args: ["--for", "pull-request"],
+      code: 0,
+      body: {
+        ...NOTHING,
+        event: "pull_request_created",
+        item: WAITED,
+        from: "running",
+        to: "in_review",
+        pullRequest: PULL_REQUEST,
+        message: `#16 ログインを直す · PR #512 ができました · ${PULL_REQUEST.url}`,
       },
     },
     stalled: {

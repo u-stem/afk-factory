@@ -20,6 +20,8 @@ import {
   continueConflictOf,
   isReviewPostReadFailed,
   isSplitNotRetryable,
+  type LeftoverIssueConflict,
+  leftoverIssueConflictOf,
   type RequestConflictReason,
   requestConflictReasonOf,
   type RereviewConflict,
@@ -263,6 +265,12 @@ type CompleteNoChangeResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "conflict"; readonly reason: CompleteNoChangeConflict };
 
+/** マージの後に残った元の Issue を、閉じるか残すかを選んだ結果。閉じる方の `ok` は、頼みを受けたことだけを表す。 */
+type DecideLeftoverIssueResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: LeftoverIssueConflict };
+
 /**
  * CLI が使える操作。サーバーの API のうち、CLI に出すものだけを並べる。
  *
@@ -335,6 +343,11 @@ export type AfkApi = {
     inputRequestId: string,
     closeIssue: boolean,
   ) => Promise<CompleteNoChangeResult>;
+  /** マージの後に残った元の Issue を、閉じる(`close`)か、残す(`keep`)。GitHub で閉じるのは、サーバーの見張りである。 */
+  readonly decideLeftoverIssue: (
+    id: string,
+    action: "close" | "keep",
+  ) => Promise<DecideLeftoverIssueResult>;
   /** 元の Issue の、本文の編集とコメントの追加の知らせを、確認済みにする。見た変化のいちばん新しい時刻(詳細の `issue.changes.latestAt`)は必須。それより新しい変化は、消えない。知らせがなくても成功する。 */
   readonly acknowledgeIssueChanges: (
     id: string,
@@ -917,6 +930,22 @@ export function createClient(
         400: unexpectedStatus,
         404: NOT_FOUND,
         409: conflictBy(completeNoChangeConflictOf),
+      });
+    },
+    async decideLeftoverIssue(id, action) {
+      const response = await send(
+        (options) =>
+          items[":id"]["leftover-issue"].$post(
+            { param: { id }, json: { action } },
+            options,
+          ),
+        timeouts.write,
+      );
+      return resultOf(response, {
+        204: OK,
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(leftoverIssueConflictOf),
       });
     },
     async requestChanges(id, content) {

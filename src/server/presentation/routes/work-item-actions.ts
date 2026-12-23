@@ -14,6 +14,7 @@ import {
   completeNoChangeBody,
   confirmBody,
   continueBody,
+  leftoverIssueBody,
   reviewPostBody,
 } from "@/server/presentation/schemas/work-item-actions";
 
@@ -191,6 +192,20 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
         const result = await useCases.completeNoChange(
           c.req.valid("param").id,
           c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/leftover-issue",
+      pathParams(idPath),
+      jsonBody(leftoverIssueBody),
+      (c) => {
+        const result = useCases.decideLeftoverIssue(
+          c.req.valid("param").id,
+          c.req.valid("json").action,
         );
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);

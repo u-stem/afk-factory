@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { eq } from "drizzle-orm";
 
 import type { IssueLeftoverStore } from "@/server/application/ports/issue-leftover-store";
-import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
 import {
   githubIssueClosures,
   githubIssueLeftovers,
@@ -14,7 +20,10 @@ import {
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
-import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import {
+  migratedTemplate,
+  openTestDatabase,
+} from "@/server/infrastructure/db/test-database.test-support";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const MERGED_AT = new Date("2026-12-05T00:00:00.000Z");
@@ -213,6 +222,7 @@ describe("record", () => {
       openSeenAt: FIRST,
       unreadableAt: null,
       closedSeenAt: null,
+      keptAt: null,
     });
   });
 
@@ -226,6 +236,7 @@ describe("record", () => {
       openSeenAt: FIRST,
       unreadableAt: SECOND,
       closedSeenAt: null,
+      keptAt: null,
     });
   });
 
@@ -239,6 +250,7 @@ describe("record", () => {
       openSeenAt: SECOND,
       unreadableAt: null,
       closedSeenAt: null,
+      keptAt: null,
     });
   });
 
@@ -268,8 +280,50 @@ describe("record", () => {
           openSeenAt: FIRST,
           unreadableAt: null,
           closedSeenAt: FIRST,
+          keptAt: null,
         },
       ]);
     },
   );
+});
+
+describe("keep", () => {
+  test("leaves out only the item whose Issue a person keeps open", () => {
+    addMerged("a");
+    addMerged("b");
+    store.record(
+      new Map([
+        ["I_a", "open"],
+        ["I_b", "open"],
+      ]),
+      FIRST,
+    );
+
+    store.keep("I_a", SECOND);
+
+    expect([listedIds(), store.findTarget("a")]).toEqual([["b"], undefined]);
+  });
+
+  test("lasts after a later read and after the database is opened again", () => {
+    const dir = mkdtempSync(join(tmpdir(), "afk-factory-leftover-"));
+    const path = join(dir, "factory.db");
+    try {
+      db.$client.close();
+      writeFileSync(path, migratedTemplate());
+      db = openDatabase(path, { backup: false });
+      store = createSqliteIssueLeftoverStore(db);
+      addMerged("a");
+      store.record(new Map([["I_a", "open"]]), FIRST);
+      store.keep("I_a", FIRST);
+      store.record(new Map([["I_a", "open"]]), SECOND);
+      db.$client.close();
+
+      db = openDatabase(path, { backup: false });
+      store = createSqliteIssueLeftoverStore(db);
+
+      expect(listedIds()).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

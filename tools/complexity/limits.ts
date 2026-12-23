@@ -107,7 +107,6 @@ export const RECORDED: RecordedComplexity = {
   "src/shared/field-error-text.ts": [22],
   "src/shared/idle-status.ts": [23],
   "src/shared/input-request-text.ts": [16],
-  "src/shared/next-step-text.ts": [17],
   "src/shared/run-labels.ts": [31, 22],
   "tools/contract/discover.ts": [17],
   "tools/contract/plan.ts": [32],

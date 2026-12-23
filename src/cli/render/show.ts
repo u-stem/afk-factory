@@ -1632,8 +1632,29 @@ function nextStepLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
   ];
 }
 
+// 残っている元の Issue を、閉じるか残すかを選ぶ、次に打つコマンド。閉じる予定が進んでいる間は、選べないので出さない。
+function leftoverCommandLines(
+  leftover: NonNullable<Detail["issueLeftover"]>,
+  number: number,
+  env: RenderEnv,
+): string[] {
+  if (leftover.state === "closing") return [];
+  return [
+    ...(leftover.closable
+      ? dimSentence(`閉じるなら: afkctl close-issue ${number}`, env)
+      : dimSentence(
+          "PR と違うリポジトリの Issue なので、閉じるなら GitHub で閉じてください",
+          env,
+        )),
+    ...dimSentence(
+      `開いたまま残し、もう知らせないなら: afkctl keep-issue ${number}`,
+      env,
+    ),
+  ];
+}
+
 /**
- * マージの後に残っている元の Issue の節。状態、Issue の URL、PR に入れなかった部分を出す。
+ * マージの後に残っている元の Issue の節。状態、Issue の URL、PR に入れなかった部分、次に打つコマンドを出す。
  *
  * 部分と理由は、エージェントが書いた文なので、1行ごとに線を付けて出す(`bordered`)。端末でない出力(`showReview` が偽)では、文を出さず、読み方を1行で出す。
  * 入れなかった部分を確かめられないときは、「なし」とは言わず、本文を読む PR の URL を出す。
@@ -1682,7 +1703,7 @@ function issueLeftoverLines(
           )),
     );
   }
-  return [...lines, ""];
+  return [...lines, ...leftoverCommandLines(leftover, detail.number, env), ""];
 }
 
 /**

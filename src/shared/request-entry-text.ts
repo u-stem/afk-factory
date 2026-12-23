@@ -124,8 +124,9 @@ const WAIT_OF_CAUSE = {
   pull_request_busy: "pull_request_busy",
   paused_by_person: null,
   resume_needed: null,
+  held: "held",
+  update_pending: "update_pending",
   answer_needed: null,
-  held: null,
 } as const satisfies Record<
   | Exclude<ChangeRequestStop["cause"], StartBlocker>
   | "repository_busy"
@@ -161,13 +162,15 @@ export function changeRequestWaitOfCause(
  *
  * 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.wait`)。ここでは、その答えを読むだけである。
  *
- * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。止めているものによらず、頼む操作で、人が頼んだ依頼に替えられるので、先に言う。替えた後も止めるもの(リポジトリの印、利用の上限、ほかの実行との重なり、更新の準備)は、衝突の知らせが言う(`pullRequestConflictNotice`)
+ * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。止めているものによらず、頼む操作で、人が頼んだ依頼に替えられるので、先に言う。替えた後も止めるもの(リポジトリの印、利用の上限、ほかの実行との重なり、更新の準備、更新の待ち)は、衝突の知らせが言う(`pullRequestConflictNotice`)
  * - `repository_unavailable`: リポジトリを使ってはいけない印がある
  * - `finding_off`、`finding_review_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」か「PR のレビュー」が切れているので始まらない
  * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
  * - `finding_label_unverified`: レビューの指摘だけの依頼の、ラベルの確かめがまだ済んでいない。ひとりでに解ける
  * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない
  * - `usage_threshold`、`usage_limited`: 使用率が新しく着手しない値以上か、利用の上限に達している。ひとりでに解ける
+ * - `held`: 更新の準備のために、新しい作業の開始を止めている。ひとりでに解ける
+ * - `update_pending`: 新しい版への自動の更新を待っている。ひとりでに解ける
  * - `repository_busy`、`pull_request_busy`: ほかの実行と重なるので、その実行が終わるまで始まらない。人の手は要らず、ひとりでに始まる
  *
  * @param request 並んでいる依頼(詳細の応答の `changeRequest`)。なければ null。`wait` は、欄を持たない古いサーバーでは undefined である。

@@ -81,6 +81,7 @@ export function shellQuote(text: string): string {
 // 自分の pid を名前にしたファイルを置き、止められるまで待つ。サーバーがプロセスグループごと止めたかを、テストが pid で確かめる。
 // 引数は読まない。本物のように `-w` の pid の終わりは見ないので、サーバーが SIGKILL で消えたときは、呼んだ側の後片付けが止める。
 // `exec` で置き換えると trap が消えるので、`sleep` を子にして待つ。
+// `sleep` は短くして繰り返す。`wait` に入る直前に届いた TERM の trap は、`wait` が終わるまで動かないため。長く眠ると、止まらなくなる。
 // TERM などで終わるときは、自分の pid のファイルを消す。pid が使い回された後に、別のプロセスを止めないため。
 // SIGKILL は trap できないので、サーバーが止めたときのファイルは残る。呼んだ側が、止まったと確かめた後に消す。
 function caffeinateScript(fakes: Fakes): string {
@@ -91,10 +92,12 @@ function caffeinateScript(fakes: Fakes): string {
     'sleeper=""',
     `trap 'rm -f "$file"; [ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM INT HUP`,
     ': > "$file"',
-    "sleep 86400 &",
-    "sleeper=$!",
-    'wait "$sleeper"',
-    'rm -f "$file"',
+    "while :; do",
+    "  sleep 1 &",
+    "  sleeper=$!",
+    '  wait "$sleeper"',
+    '  sleeper=""',
+    "done",
     "",
   ].join("\n");
 }

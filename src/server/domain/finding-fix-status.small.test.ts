@@ -322,6 +322,19 @@ describe("judgeFindingFixWait", () => {
     expect(wait).toBe("fix_usage_limit");
   });
 
+  test.each([
+    [["update_hold"], "fix_update_hold"],
+    [["update_pending"], "fix_update_pending"],
+    [["update_pending", "update_hold"], "fix_update_hold"],
+    [["usage_threshold", "update_pending"], "fix_update_pending"],
+    [["update_hold", "queued"], "fix_queued"],
+  ] as const)(
+    "names the update that holds a request back (%p)",
+    (fixing, expected) => {
+      expect(judgeFindingFixWait({ ...idle, fixing })).toBe(expected);
+    },
+  );
+
   test("names the queued request before the usage wait", () => {
     const wait = judgeFindingFixWait({
       ...idle,

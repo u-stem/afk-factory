@@ -208,6 +208,19 @@ describe("renderCompletion", () => {
     ).toEqual([]);
   });
 
+  // zsh では、説明の文にも条件の名前が入るので、値の候補の形まで照らす。
+  test.each([
+    ["zsh", /checkable\\:"[^"]*" pull-request\\:"/],
+    ["bash", /--for\) .*compgen -W 'checkable pull-request'/],
+  ] as const)(
+    "completes the conditions to wait for in %s",
+    (shell, candidates) => {
+      const script = renderCompletion(shell, COMMANDS).join("\n");
+
+      expect(script).toMatch(candidates);
+    },
+  );
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });

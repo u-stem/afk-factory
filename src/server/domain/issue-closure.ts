@@ -2,16 +2,16 @@ import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { isOneOf } from "@/server/domain/is-one-of";
 
 /**
- * 変更不要で完了にした項目の、元の Issue を閉じる予定の、状態。
+ * 元の Issue を閉じる予定の、状態。
  *
- * - `keep_open`: 人が、閉じないと選んだ。予定を持たない
+ * - `keep_open`: 予定を持たない。変更不要で完了にした項目では、人が閉じないと選んだことを表す
  * - `pending`: 閉じる予定で、まだ済んでいない
  * - `closed`: 閉じた。すでに閉じていたことを読んだときも、これである
  * - `failed`: 期限を過ぎて、閉じられなかった
  */
 export type IssueCloseState = "keep_open" | "pending" | "closed" | "failed";
 
-/** 閉じる予定の記録。人が閉じると選んだ時刻と、済んだ時刻。 */
+/** 閉じる予定の記録。予定を足した時刻と、済んだ時刻。 */
 export type IssueClosureRecord = {
   readonly requestedAt: Date;
   /** 閉じる前のコメントを書き終えた時刻。書き終えていなければ null。 */
@@ -42,11 +42,16 @@ export function issueCloseStateOf(
  *
  * - `no_change_needed`: 人が、変更不要で完了にして、「元の Issue も閉じる」を選んだ
  * - `children_done`: 作業項目を子に分け、子がすべて完了したので、ファクトリーが親を完了にした
+ * - `left_open_after_merge`: PR のマージで完了した後に、元の Issue が開いたまま残っていたので、人が閉じると選んだ。状態の履歴の理由ではない
  */
 export type IssueClosureReason = (typeof ISSUE_CLOSURE_REASONS)[number];
 
 // 閉じた理由の一覧。閉じる予定の行が、理由の列に持つ値である。
-const ISSUE_CLOSURE_REASONS = ["no_change_needed", "children_done"] as const;
+const ISSUE_CLOSURE_REASONS = [
+  "no_change_needed",
+  "children_done",
+  "left_open_after_merge",
+] as const;
 
 /**
  * 値が、閉じた理由の1つか。
@@ -88,11 +93,17 @@ export function issueClosingNoticeText(
         `afk-factory がこの Issue の作業項目 ${workItemNumber} を完了にしました。`,
         "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
       ].join("\n");
+    case "left_open_after_merge":
+      return [
+        FACTORY_POST_MARKER,
+        `afk-factory がこの Issue の作業項目 ${workItemNumber} を、PR のマージで完了にしました。`,
+        "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
+      ].join("\n");
   }
 }
 
 /**
- * 閉じる予定を、あきらめるまでの時間(ミリ秒)。人が閉じると選んだ時刻からである。
+ * 閉じる予定を、あきらめるまでの時間(ミリ秒)。予定を足した時刻からである。
  *
  * 閉じられないまま何週間も過ぎた後に、突然閉じない。断られ続ける予定を、いつまでも試し続けないためでもある。
  * 設定にはしない。
@@ -102,7 +113,7 @@ export const CLOSE_ISSUE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 /**
  * 閉じる予定が、あきらめるほど、古いかを答える。
  *
- * @param requestedAt 人が閉じると選んだ時刻。
+ * @param requestedAt 予定を足した時刻。
  * @param now 今の時刻。
  */
 export function isClosureExpired(requestedAt: Date, now: Date): boolean {

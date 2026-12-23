@@ -48,7 +48,8 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
       printSuccess(context, `${nameOf(item)}に修正を依頼しました。`);
       advise(
         context,
-        `実行の枠が空くと修正を始めます。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+        // 始まる時期は言わない。枠が空いていても、更新や利用の上限などで始まらないことがあり、ここではそれを読まないため。
+        `始まるまでの様子を見るには: afkctl show ${item.number}。取り下げるには: afkctl withdraw-change-request ${item.number}`,
       );
   }
 }
@@ -75,7 +76,7 @@ export const requestChangesCommand: CommandSpec = {
   examples: [
     [
       'afkctl request-changes 16 --content "ヘルパーの名前を findPosts に直す"',
-      "枠が空いたら同じ PR に直しを足す",
+      "同じ PR に直しを足すよう頼む",
     ],
     [
       "afkctl request-changes 16 --content-file review.md",

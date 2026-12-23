@@ -47,6 +47,7 @@ const OWN_CAUSES = [
   "resume_needed",
   "answer_needed",
   "held",
+  "update_pending",
 ] as const;
 
 /**
@@ -63,7 +64,8 @@ const OWN_CAUSES = [
  * - `paused_by_person`: 人がレビューを一時停止にした
  * - `resume_needed`: 人が止めたのではない一時停止だが、人が「再開」を押すまで続かない
  * - `answer_needed`: レビューが、質問への答えを待っている
- * - `held`: 更新の準備のために、新しい作業の開始を止めている(`FactoryHold`)。人が頼み直したときの待ち(`askedWaitOf`)だけが言う
+ * - `held`: 更新の準備のために、新しい作業の開始を止めている(`FactoryHold`)
+ * - `update_pending`: 自動の更新を予約できるので、動いている実行が終わるまで、新しい作業を始めない(`canReserveAutomatic`)
  */
 export type PullRequestWaitCause = (typeof OWN_CAUSES)[number] | StartBlocker;
 
@@ -85,6 +87,7 @@ const CAUSE_ACTORS = {
   resume_needed: "person",
   answer_needed: "person",
   held: "factory",
+  update_pending: "factory",
   no_product: "person",
   no_repository: "person",
   repository_not_chosen: "person",
@@ -147,6 +150,8 @@ const REASON_ACTORS = {
   review_queued: "factory",
   handoff_pending: "factory",
   fix_queued: "factory",
+  fix_update_hold: "factory",
+  fix_update_pending: "factory",
   fix_usage_threshold: "factory",
   fix_usage_limit: "factory",
   fix_running: "factory",
@@ -163,8 +168,10 @@ const REASON_ACTORS = {
   change_request_blocked: "person",
 } as const satisfies Record<PullRequestWaitReason, WaitActor>;
 
-// 指摘の修正の待ちのうち、利用の理由で止まっているもの。
+// 指摘の修正の待ちのうち、ファクトリー全体の理由で止まっているもの。
 const FIX_WAIT_CAUSES: Partial<Record<FindingFixWait, PullRequestWaitCause>> = {
+  fix_update_hold: "held",
+  fix_update_pending: "update_pending",
   fix_usage_threshold: "usage_threshold",
   fix_usage_limit: "usage_limited",
 };

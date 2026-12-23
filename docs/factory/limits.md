@@ -333,6 +333,12 @@
   - 再開、続き、修正、着手待ちの項目の、どれも始めない
   - 動いている実行が終わると、合間ができて、更新を予約する
   - 利用者が頼んだ更新は、今までどおり、止めてから、動いているものを待つ
+  - この間に並ぶ修正依頼は、更新を待っていると言う
+    - 言うのは、次の文である
+      - 詳細の知らせの帯
+        - 指摘の修正を待つ、レビューの項目の帯も含む
+      - 衝突の知らせ
+      - `afkctl show` の「次に」の行と、「修正依頼」の節
   - 予約できるかを答えるのは、`canReserveAutomatic` である
   - 置き場は、`src/server/application/update-run.ts` である
 - 何かが動いている間に出す、着手しない理由は、次の3つだけである
@@ -602,6 +608,11 @@
 
 この一覧は、確かめる順に並べる。
 
+- 更新の準備の止めと、1. と 2. と 7. と 8. の条件は、1つの関数に置く
+  - `src/server/application/factory-stops.ts` の `factoryStopsOf` である
+  - PR の待ち、指摘の修正の待ち、修正依頼を止めているものの答えも、この関数を使う
+    - 答えの決まりは、[pipeline.md](./pipeline.md) の「PR の待ちの理由と動く側」にある
+  - この関数が答える理由を足すと、答える側が扱うまで、型検査が通らない
 - 一覧の SSOT は `src/server/application/start-state.ts` の `StartIdleReason` である
 - 最後の着手の前の確かめで着手しなかった理由は、メモリに持つ
   - `GET /api/factory` で読める
@@ -659,7 +670,7 @@
 - 順の SSOT は `src/server/application/start-next-work-item.ts` の `startNext` である
   - 着手待ちの項目に進んだ後の順は、同じファイルの `startFromCandidates` にある
   - 読んだ値から決める部分は、`start-conditions.ts` の次の5つにある
-    - `factoryGateIdle`
+    - `autoRunIdle`
     - `idleWhileRunning`
     - `loginIdle`
     - `humanWorkRoute`
@@ -1666,7 +1677,7 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - 切れる前に並んだ依頼は、並んだまま待つ
   - 自動進行を入れるか、「衝突の解消を頼む」を押すと、枠が空いたときに始まる
     - 人が頼んだ依頼も止めるものがあれば、解けるまで始まらない
-    - リポジトリの印、利用の上限、更新の準備、ほかの実行との重なりである
+    - リポジトリの印、利用の上限、更新の準備、自動の更新の待ち、ほかの実行との重なりである
 - 自動で頼まない PR は、人の出番として知らせる（下の「人の出番」）
   - レビューだけを待っている PR は、自動で始まるので、知らせない
   - 渡した指摘の修正が始まるのを待っている PR も、知らせない
@@ -1947,7 +1958,14 @@ AFK アシスタント（[agent.md](./agent.md) の「AFK アシスタントの�
   - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
     - 項目は、`issues.pageCap` である
 - Issue の状態は、1回の問い合わせで、50件の ID を引く
-  - 閉じられた Issue の項目を中止にするために読む（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
+  - 読むのは、次の3つの段である
+    - 閉じられた Issue の項目を中止にする段（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
+    - 元の Issue を閉じる段（[pipeline.md](./pipeline.md) の「元の Issue を閉じる」）
+      - 閉じる前に、予定ごとに1件ずつ読む
+    - マージの後に残った Issue を確かめる段
+      - 流れは、[pipeline.md](./pipeline.md) の「マージの後に残った元の Issue」にある
+      - 対象の数に、上限はない
+      - 開いたままの Issue と、読めない Issue は、回ごとに読み直す
   - 50件を超えたら、50件ずつに分けて、続けて問い合わせる
   - 値の SSOT は `src/server/infrastructure/gh/gh-issues.ts` の `STATE_CHUNK` である
 
@@ -2251,9 +2269,10 @@ AFK アシスタント（[agent.md](./agent.md) の「AFK アシスタントの�
   - 足さなかった理由の知らせは、知らせ終えた理由にしない
   - 値の SSOT は、同じファイルの `NOTICE_EXPIRY_MS` である
 - 2つとも、設定にはしない
-- 変更不要で完了にした項目の、元の Issue を閉じる予定にも、同じ上限と間隔を当てる
+- 元の Issue を閉じる予定にも、同じ上限と間隔を当てる
   - コメントと閉じる操作の組を、1つと数える
-  - 人が選んでから24時間を過ぎても閉じられていない予定は、もう試さない
+  - 予定を足してから24時間を過ぎても閉じられていない予定は、もう試さない
+    - マージの後に残った Issue は、人がもう一度選ぶと、そこから数え直す
     - 値の SSOT は `src/server/domain/issue-closure.ts` の `CLOSE_ISSUE_EXPIRY_MS` である
   - 流れは、[pipeline.md](./pipeline.md) の「元の Issue を閉じる」にある
 

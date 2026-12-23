@@ -4,7 +4,7 @@ import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import {
   automatedWorkIdle,
   automaticStartRoute,
-  factoryGateIdle,
+  autoRunIdle,
   humanWorkRoute,
   idleWhileRunning,
   loginIdle,
@@ -125,23 +125,16 @@ describe("automatedWorkIdle", () => {
   });
 });
 
-describe("factoryGateIdle", () => {
-  // autoRun, humanWork, slotTaken, 期待する理由
-  const TABLE = [
-    [false, false, false, "auto_run_off"],
-    [false, false, true, "auto_run_off"],
-    [false, true, false, undefined],
-    [false, true, true, "busy"],
-    [true, false, false, undefined],
-    [true, false, true, "busy"],
-    [true, true, false, undefined],
-    [true, true, true, "busy"],
-  ] as const;
-
-  test.each(TABLE)(
-    "autoRun %p, humanWork %p, slotTaken %p gives %p",
-    (autoRun, humanWork, slotTaken, expected) => {
-      expect(factoryGateIdle({ autoRun, humanWork, slotTaken })).toBe(expected);
+describe("autoRunIdle", () => {
+  test.each([
+    [false, false, "auto_run_off"],
+    [false, true, undefined],
+    [true, false, undefined],
+    [true, true, undefined],
+  ] as const)(
+    "autoRun %p, humanWork %p gives %p",
+    (autoRun, humanWork, expected) => {
+      expect(autoRunIdle({ autoRun, humanWork })).toBe(expected);
     },
   );
 });
@@ -199,27 +192,6 @@ describe("idleWhileRunning", () => {
           workWaiting: false,
         }),
       ).toBe("busy");
-    },
-  );
-
-  test.each([
-    [false, false],
-    [false, true],
-    [true, false],
-    [true, true],
-  ] as const)(
-    "matches factoryGateIdle with a taken slot (autoRun %p, humanWork %p)",
-    (autoRun, humanWork) => {
-      expect<string | undefined>(
-        factoryGateIdle({ autoRun, humanWork, slotTaken: true }),
-      ).toBe(
-        idleWhileRunning({
-          autoRun,
-          humanWork,
-          updatePending: false,
-          workWaiting: true,
-        }),
-      );
     },
   );
 });

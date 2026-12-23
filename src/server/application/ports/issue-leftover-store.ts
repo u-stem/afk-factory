@@ -44,11 +44,11 @@ export type IssueLeftoverTarget = {
  * - 元の Issue の記録が結ばれている。設計で分けた子は、記録を持たないので、対象にならない
  */
 export interface IssueLeftoverStore {
-  /** 対象のうち、閉じたと記録していないものを、マージの新しい順に返す。マージの時刻が同じなら、項目の番号の大きい順にする。 */
+  /** 対象のうち、閉じたとも、残すと決めたとも記録していないものを、マージの新しい順に返す。マージの時刻が同じなら、項目の番号の大きい順にする。 */
   listTargets(): readonly IssueLeftoverTarget[];
 
   /**
-   * 作業項目の対象を返す。対象でないか、閉じたと記録していれば undefined。
+   * 作業項目の対象を返す。対象でないか、閉じたか、残すと決めたと記録していれば undefined。
    *
    * @param workItemId 作業項目の ID。
    */
@@ -64,4 +64,12 @@ export interface IssueLeftoverStore {
     observations: ReadonlyMap<string, LeftoverObservation>,
     at: Date,
   ): void;
+
+  /**
+   * 人が、開いたまま残すと決めたと記録する。以後は、対象に含めない。
+   *
+   * @param issueId Issue の ID。見張りが一度は読んだ Issue だけを渡す。
+   * @param at 決めた時刻。
+   */
+  keep(issueId: string, at: Date): void;
 }

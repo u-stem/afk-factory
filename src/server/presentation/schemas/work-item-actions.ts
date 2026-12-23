@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LEFTOVER_ISSUE_ACTIONS } from "@/server/domain/issue-leftover";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import { entityId } from "@/server/presentation/entity-id";
 
@@ -34,4 +35,9 @@ export const continueBody = z.strictObject({
 export const completeNoChangeBody = z.strictObject({
   inputRequestId: entityId,
   closeIssue: z.boolean(),
+});
+
+// マージの後に残った元の Issue を、閉じるか残すかの本文。余計な項目を持つ本文は断る。
+export const leftoverIssueBody = z.strictObject({
+  action: z.enum(LEFTOVER_ISSUE_ACTIONS),
 });

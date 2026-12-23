@@ -56,6 +56,8 @@ const REASONS = {
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   leftover_issues:
     "Whether to close the source Issue that stayed open after the merge, or to leave it, is the user's own judgement, so the notice is for the screen and the terminal. It carries the parts that the agent left out of the pull request, which are text that an agent wrote, and no MCP entry hands such text to another agent.",
+  human_issue_decision:
+    "Closing the source Issue that stayed open after the merge is an outward action on the GitHub account of the user, and keeping it open clears a notice that exists to make a human read what the agent left out. An agent that could choose either would hide its own unfinished work from the user.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
@@ -169,6 +171,12 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /work-items/:id/complete-no-change": {
     cli: true,
     mcp: "human_completion",
+  },
+
+  // マージの後に残った元の Issue を、閉じるか残すかを選ぶ。CLI は、人が選ぶ入口として出す。MCP の入口には出さない。
+  "POST /work-items/:id/leftover-issue": {
+    cli: true,
+    mcp: "human_issue_decision",
   },
 
   // 投稿していないレビューを、人が押して、あとから GitHub に投稿する。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
@@ -337,6 +345,7 @@ const API_USE_CASES: ApiUseCases = {
   acknowledgeIssueChanges: unused,
   continueWorkItem: unused,
   completeNoChange: unused,
+  decideLeftoverIssue: unused,
   pauseWorkItem: unused,
   holdWorkItem: unused,
   releaseWorkItem: unused,
@@ -482,6 +491,7 @@ const CALLS: Readonly<{
   requestRereview: (api) => api.requestRereview(ID),
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   completeNoChange: (api) => api.completeNoChange(ID, ID, true),
+  decideLeftoverIssue: (api) => api.decideLeftoverIssue(ID, "close"),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   acknowledgeIssueChanges: (api) =>
     api.acknowledgeIssueChanges(ID, "2026-12-10T10:00:00.000Z"),
