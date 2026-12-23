@@ -11,7 +11,7 @@
   - 例は、次のコマンドである
     - `afkctl service`、`afkctl setup`、`afkctl update`
     - `afkctl version`、`afkctl completion`
-  - コマンドの一覧は、[cli.md](../guide/cli.md) の「コマンド」の表が持つ
+  - コマンドの一覧は、[cli.md](../reference/cli.md) の「コマンド」の表が持つ
     - 足し忘れは、`src/entry-parity.medium.test.ts` が見つける
   - `afkctl service` は、この Mac のサービス（launchd）を操作する、ローカルのコマンドである
     - サーバーの API は、止める前の確かめに、`GET /api/factory` を読むだけである
@@ -63,7 +63,7 @@
     - 次の欄は、MCP の入口が修正依頼を扱わないので、出さない
       - 項目の詳細の `changeRequest`（`outlook` と `askedWait` を含む）
       - 項目の詳細の `runningFix`
-  - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の次の節にある
+  - 何を「起きた」とみなすかは、[cli.md](../reference/cli.md) の次の節にある
     - 「待つ」
     - 「1つの PR を確かめられるまで待つ」
     - 「PR ができるまで待つ」
@@ -163,7 +163,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 画面と CLI は、状態の食い違いの 409 で、画面や表示が古いことを知るため
   - 読み替えは、`src/server/application/is-mcp-action-done.ts` にある
   - 例外は、実行を待っている「再開」の呼び直しで、どの入口も成功にする
-  - 返す結果は、[mcp.md](../guide/mcp.md) の「同じ操作の呼び直し」にある
+  - 返す結果は、[mcp.md](../reference/mcp.md) の「同じ操作の呼び直し」にある
 
 ## 出す基準
 
@@ -174,7 +174,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 期間ごとの数字（`GET /api/metrics`）と、その区切りごとの数字（`GET /api/metrics/series`）である
   - 繰り返している失敗（`GET /api/repeated-failures`）も、これに当たる
   - どちらも、何も書かず、作業項目も作らない
-  - 返さないものは、[mcp.md](../guide/mcp.md) の「返さないもの」にある
+  - 返さないものは、[mcp.md](../reference/mcp.md) の「返さないもの」にある
 - 足す前の確かめ（`POST /api/work-items/readiness`）も、これに当たる
   - `afkctl check` と、MCP の入口の `check_work_item` である
   - 何も足さず、何も変えない
@@ -798,12 +798,12 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
     - 渡した時刻より新しい変化は、消えない
   - 知らせがなくても、成功する
 - シェルを使えるエージェントは、ここに挙げた操作も `afkctl` で打てる
-  - 打てることは、[safety.md](../guide/safety.md) の「`afkctl` をエージェントに使わせるとき」にある
+  - 打てることは、[safety.md](../reference/safety.md) の「`afkctl` をエージェントに使わせるとき」にある
 - 渡さない理由は、この文書の「出す基準」にだけ書く
-- 利用者に向けた、各入口が持たない操作の一覧は、[mcp.md](../guide/mcp.md) の「渡していない操作」と、[cli.md](../guide/cli.md) の「できないこと」にある
+- 利用者に向けた、各入口が持たない操作の一覧は、[mcp.md](../reference/mcp.md) の「渡していない操作」と、[cli.md](../reference/cli.md) の「できないこと」にある
   - 一覧には操作だけを書き、理由は書かずに、この文書へリンクする
   - 2つの一覧は、持たない操作の言葉を揃える
-- 渡していないことは、安全の境界ではない（[safety.md](../guide/safety.md)）
+- 渡していないことは、安全の境界ではない（[safety.md](../reference/safety.md)）
 
 ## 入口の作り
 
@@ -849,7 +849,7 @@ presentation には、実行の中のエージェントが使う入口もある�
     - 画面、CLI、MCP の入口の追加と更新は、種別にレビューを受けない
     - 足せる種別の SSOT は `src/server/domain/work-item.ts` の `ADDABLE_KINDS` である
     - 画面と CLI の側の一覧は、`src/shared/work-item-labels.ts` の `ADDABLE_KINDS` である
-  - 名乗りの扱いは、[safety.md](../guide/safety.md) にある
+  - 名乗りの扱いは、[safety.md](../reference/safety.md) にある
 - 設定を変えた入口は、設定の履歴に書く
   - 入口は、`main.ts` が、設定を変えるユースケースと、プロダクトの保存先を作るときに決めて渡す
   - MCP の入口が止める操作は、別のユースケースを作り、`mcp` を渡す
@@ -1169,8 +1169,8 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - 要求は、本物の `createClient` を、要求を記録する偽の HTTP で動かして導く
   - `AfkApi` にメソッドを足すと、テストの `CALLS` に足すまで、型の検査が失敗する
 - 利用者向けの文書の表が、MCP の入口のツールと `afkctl` のコマンドと、過不足なく同じであること
-  - 表は、[mcp.md](../guide/mcp.md) の「ツール」と、[cli.md](../guide/cli.md) の「コマンド」である
-- [mcp.md](../guide/mcp.md) の各ツールが、合図に合う見出しの表にあること
+  - 表は、[mcp.md](../reference/mcp.md) の「ツール」と、[cli.md](../reference/cli.md) の「コマンド」である
+- [mcp.md](../reference/mcp.md) の各ツールが、合図に合う見出しの表にあること
   - 合図は、`tools/list` が返す `annotations` である
   - 見出しは、「ツール」の下の `###` である
   - 読むだけ（`readOnlyHint`）のツールは、「読むだけのツール」に置く

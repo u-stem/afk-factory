@@ -162,28 +162,35 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/factory/limits.md",
     `今より後で、${startAfterMaxDays}日先までの日時だけである`,
   ],
-  ["docs/guide/cli.md", `${startAfterMaxDays}日より先の日時は、断ります`],
-  ["docs/guide/mcp.md", `${startAfterMaxDays}日より先の日時は`],
+  ["docs/reference/cli.md", `${startAfterMaxDays}日より先の日時は、断ります`],
+  ["docs/reference/mcp.md", `${startAfterMaxDays}日より先の日時は`],
+  [
+    "docs/guide/mcp.md",
+    `MCP から足せる、終わっていない項目は、${openItems}件までです`,
+  ],
   [
     "src/shared/field-error-text.ts",
     `今より後で、${startAfterMaxDays}日以内の日時`,
   ],
   // 確かめの上限(`READINESS_LIMITS`、`READINESS_MCP_LIMIT`)
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `エージェントは、${seconds}秒と${budget}米ドルを目安に止まります`,
   ],
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `${mcpSeconds}秒と${budget}米ドルを超えると、エージェントを止めます`,
   ],
-  ["docs/guide/mcp.md", `MCP の入口からは、${hours}時間に${checks}回までです`],
   [
-    "docs/guide/safety.md",
+    "docs/reference/mcp.md",
+    `MCP の入口からは、${hours}時間に${checks}回までです`,
+  ],
+  [
+    "docs/reference/safety.md",
     `1回が${mcpSeconds}秒と${budget}米ドルを目安に止まり`,
   ],
   [
-    "docs/guide/safety.md",
+    "docs/reference/safety.md",
     `MCP の入口から頼めるのは、${hours}時間に${checks}回までです`,
   ],
   [
@@ -210,11 +217,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `MCP の入口から足した、終わっていない作業項目は、${openItems}件までです`,
   ],
   [
-    "docs/guide/mcp.md",
+    "docs/reference/mcp.md",
     `${openItems}件に達すると、\`add_work_item\` は \`too_many_open_items\``,
   ],
   [
@@ -224,7 +231,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // Issue から足せる、終わっていない項目の上限(`ISSUE_OPEN_ITEM_LIMIT`)
   [
-    "docs/guide/issues.md",
+    "docs/reference/issues.md",
     `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までです`,
   ],
   [
@@ -234,7 +241,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // 読めなかったものを1行ずつ出す件数(`TOOLTIP_FAILURE_LIMIT`、`FAILURE_LIMIT`)
   [
-    "docs/guide/issues.md",
+    "docs/reference/issues.md",
     `先頭の${TOOLTIP_FAILURE_LIMIT}件までを出し、残りは「ほか2件」のように件数だけを出します`,
   ],
   [
@@ -242,7 +249,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `1件ずつの行は、先頭の${TOOLTIP_FAILURE_LIMIT}件までにする`,
   ],
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `先頭の${FAILURE_LIMIT}件までを出し、残りは「ほか2件」のように件数だけを出します`,
   ],
 
@@ -257,44 +264,39 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `本物のポート（${production} から ${lastPort}）を避ける`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `\`bun start\` は \`http://127.0.0.1:${production}\` で待ち受けます`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `メインの checkout では \`http://127.0.0.1:${development}\` で待ち受けます`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `git の worktree では ${firstWorktree} から ${lastPort} の最初の空きポートで待ち受けます`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `\`bun start\` は、${production} が使用中なら止まります`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `メインの checkout の \`bun dev\` は、${development} が使用中なら止まります`,
   ],
   [
-    "docs/guide/running.md",
+    "docs/reference/running.md",
     `git の worktree の \`bun dev\` は、${firstWorktree} から ${lastPort} のすべてが使用中のときだけ止まります`,
   ],
   [
-    "docs/guide/notifications.md",
+    "docs/reference/notifications.md",
     `\`bun start\`（${production}）と \`bun dev\`（${development} など）`,
   ],
   [
-    "docs/guide/mcp.md",
-    `claude mcp add --transport http --scope user afk-factory http://127.0.0.1:${production}/mcp`,
-  ],
-  ["docs/guide/mcp.md", `\`${production}\` は \`bun start\` のポートです`],
-  [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `接続先の既定は \`http://127.0.0.1:${production}\`（\`bun start\` のポート）です`,
   ],
   [
-    "docs/guide/cli.md",
+    "docs/reference/cli.md",
     `AFK_FACTORY_URL=http://127.0.0.1:${development} afkctl list`,
   ],
   [
@@ -322,7 +324,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // レビューの行のコメントの上限(`MAX_REVIEW_INLINE_COMMENTS`)
   [
-    "docs/guide/pull-request-reviews.md",
+    "docs/reference/pull-request-reviews.md",
     `1つのレビューに、${MAX_REVIEW_INLINE_COMMENTS}件までです`,
   ],
   [
@@ -336,7 +338,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // 1回の再レビューに数える返信の上限(`REREVIEW_REPLIES_MAX`)
   [
-    "docs/guide/pull-request-reviews.md",
+    "docs/reference/pull-request-reviews.md",
     `1回に数える返信は、${REREVIEW_REPLIES_MAX}件までです`,
   ],
   [
@@ -350,7 +352,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // レビューのエージェントに渡す検証の件数(`CONFIG_LIMITS.checks`)
   [
-    "docs/guide/pull-request-reviews.md",
+    "docs/reference/pull-request-reviews.md",
     `先頭から${CONFIG_LIMITS.checks}件を超えた分の検証`,
   ],
 
@@ -368,11 +370,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
 
   // ミューテーションテストの上限(`MUTATION_TEST_LIMITS`)
   [
-    "docs/guide/repositories.md",
+    "docs/reference/repositories.md",
     `コマンドは、${mutationMinutes}分までに終わるようにします`,
   ],
   [
-    "docs/guide/repositories.md",
+    "docs/reference/repositories.md",
     `${mutationMinutes}分で止め、報告が書かれていても読みません`,
   ],
   ["docs/factory/limits.md", `コマンドは、${mutationMinutes}分で止める`],
@@ -438,7 +440,7 @@ describe("the values that documents copy from the code", () => {
 const INTAKE_FAILURE_ROW = /^\| `([a-z_]+)` +\| (.+?) +\|$/;
 
 const intakeFailureRows = (
-  await Bun.file(join(REPO_ROOT, "docs/guide/issues.md")).text()
+  await Bun.file(join(REPO_ROOT, "docs/reference/issues.md")).text()
 )
   .split("## 読めなかったとき")[1]
   ?.split("\n## ")[0]

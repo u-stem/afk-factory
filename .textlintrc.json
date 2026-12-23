@@ -1,6 +1,6 @@
 {
   // 文書の書き方の規則。根拠と、基準から外れた点の理由は docs/development/writing.md にある。
-  // この設定は、だ・である調の文書に使う。README.md と docs/guide/ には、.textlintrc.desumasu.json を使う。
+  // この設定は、だ・である調の文書に使う。README.md と docs/guide/ と docs/reference/ には、.textlintrc.desumasu.json を使う。
   // 2つの設定の違いは、no-mix-dearu-desumasu の優先する文体だけである（tools/doc-check/textlint.medium.test.ts が確かめる）。
   "rules": {
     "preset-ja-technical-writing": {

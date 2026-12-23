@@ -638,7 +638,7 @@ const REPOSITORY_ROOT = join(import.meta.dir, "..");
 
 const TOOL_ROW = /^\| `([a-z_]+)`/gm;
 
-// docs/guide/mcp.md の「ツール」の下の、`###` の見出し。
+// docs/reference/mcp.md の「ツール」の下の、`###` の見出し。
 const TOOL_HEADINGS = {
   readOnly: "読むだけのツール",
   outward: "実行や GitHub に届くツール",
@@ -690,9 +690,9 @@ function namesInTable(section: string, pattern: RegExp): Set<string> {
 }
 
 describe("the guides list what the entries have", () => {
-  test("docs/guide/mcp.md lists every tool of the MCP entry", async () => {
+  test("docs/reference/mcp.md lists every tool of the MCP entry", async () => {
     const section = await guideSection(
-      "docs/guide/mcp.md",
+      "docs/reference/mcp.md",
       "## ツール",
       "## 入力と結果の決まり",
     );
@@ -702,15 +702,15 @@ describe("the guides list what the entries have", () => {
       namesInTable(section, TOOL_ROW),
     ).map(
       (name) =>
-        `The MCP entry has the tool "${name}", but the tables of "ツール" in docs/guide/mcp.md do not list it. Add a row.`,
+        `The MCP entry has the tool "${name}", but the tables of "ツール" in docs/reference/mcp.md do not list it. Add a row.`,
     );
 
     expect(problems).toEqual([]);
   });
 
-  test("docs/guide/mcp.md lists no tool that the MCP entry lacks", async () => {
+  test("docs/reference/mcp.md lists no tool that the MCP entry lacks", async () => {
     const section = await guideSection(
-      "docs/guide/mcp.md",
+      "docs/reference/mcp.md",
       "## ツール",
       "## 入力と結果の決まり",
     );
@@ -720,15 +720,15 @@ describe("the guides list what the entries have", () => {
       await mcpTools(),
     ).map(
       (name) =>
-        `docs/guide/mcp.md lists the tool "${name}", but the MCP entry has no such tool. Remove or rename the row.`,
+        `docs/reference/mcp.md lists the tool "${name}", but the MCP entry has no such tool. Remove or rename the row.`,
     );
 
     expect(problems).toEqual([]);
   });
 
-  test("docs/guide/mcp.md puts every tool under the heading that its annotations give", async () => {
+  test("docs/reference/mcp.md puts every tool under the heading that its annotations give", async () => {
     const section = await guideSection(
-      "docs/guide/mcp.md",
+      "docs/reference/mcp.md",
       "## ツール",
       "## 入力と結果の決まり",
     );
@@ -742,16 +742,16 @@ describe("the guides list what the entries have", () => {
       return found.length === 1 && found[0] === wanted
         ? []
         : [
-            `The annotations of the tool "${tool.name}" put it under "### ${wanted}" in docs/guide/mcp.md, but it sits under ${found.map((heading) => `"### ${heading}"`).join(", ") || "no heading"}. Move the row, or fix the annotations in src/server/presentation/mcp.ts.`,
+            `The annotations of the tool "${tool.name}" put it under "### ${wanted}" in docs/reference/mcp.md, but it sits under ${found.map((heading) => `"### ${heading}"`).join(", ") || "no heading"}. Move the row, or fix the annotations in src/server/presentation/mcp.ts.`,
           ];
     });
 
     expect(problems).toEqual([]);
   });
 
-  test("docs/guide/cli.md lists every command of afkctl", async () => {
+  test("docs/reference/cli.md lists every command of afkctl", async () => {
     const section = await guideSection(
-      "docs/guide/cli.md",
+      "docs/reference/cli.md",
       "## コマンド",
       "### オプションの短い名前",
     );
@@ -761,15 +761,15 @@ describe("the guides list what the entries have", () => {
       namesInTable(section, /^\| `afkctl ([a-z-]+)/gm),
     ).map(
       (name) =>
-        `afkctl has the command "${name}", but the tables of "コマンド" in docs/guide/cli.md do not list it. Add a row.`,
+        `afkctl has the command "${name}", but the tables of "コマンド" in docs/reference/cli.md do not list it. Add a row.`,
     );
 
     expect(problems).toEqual([]);
   });
 
-  test("docs/guide/cli.md lists no command that afkctl lacks", async () => {
+  test("docs/reference/cli.md lists no command that afkctl lacks", async () => {
     const section = await guideSection(
-      "docs/guide/cli.md",
+      "docs/reference/cli.md",
       "## コマンド",
       "### オプションの短い名前",
     );
@@ -779,7 +779,7 @@ describe("the guides list what the entries have", () => {
       new Set(COMMANDS.map((command) => command.name)),
     ).map(
       (name) =>
-        `docs/guide/cli.md lists the command "${name}", but afkctl has no such command. Remove or rename the row.`,
+        `docs/reference/cli.md lists the command "${name}", but afkctl has no such command. Remove or rename the row.`,
     );
 
     expect(problems).toEqual([]);

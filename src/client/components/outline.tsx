@@ -20,13 +20,26 @@ export type OutlineProps = {
   readonly onSelect: (id: string) => void;
 };
 
+type OutlineListProps = OutlineProps & {
+  /**
+   * 別の一覧の中に入れ子で置くか。省くと false。
+   * 真なら、今読んでいる項目のほかを控えめな色にし、長い項目は省かずに折り返す。外の一覧の項目より目立たせず、狭い幅でも全文を読めるようにするため。
+   */
+  readonly nested?: boolean;
+};
+
 // 項目は、見出しへ移る操作であって、ページの移動ではないので、リンクではなくボタンにする。
 // 章の文字は、項目の並びの左端から始め、節は1段だけ字下げする。
 // 印は、文字の左の余白(`-left-3`)に、細い線(`before`)で付ける。線は文字を押さないので、印が移っても、文字は動かない。
 // 置き場は、この余白(`-ml-3 pl-3`)を、自分の中に持たなければならない。持たないと、スクロールの箱や、高さの動きの切り取りが、線を切る。
 // 節は、読んでいる間だけ、文字も濃くする。太さは変えない。変えると、文字の幅が変わり、省く位置が動くため。
 // 印は、滑らせず、すぐ移す。読んでいる見出しは、スクロールの間じゅう替わり続けるため。
-export function OutlineList({ items, current, onSelect }: OutlineProps) {
+export function OutlineList({
+  items,
+  current,
+  onSelect,
+  nested = false,
+}: OutlineListProps) {
   return (
     <ul>
       {items.map((item) => {
@@ -40,15 +53,18 @@ export function OutlineList({ items, current, onSelect }: OutlineProps) {
               className={cn(
                 "relative flex w-full min-w-0 rounded-sm py-1 pr-1 text-left text-[13px]/5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 "before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full",
-                item.level === 1 ? "font-medium" : "pl-3",
+                item.level === 2 && "pl-3",
+                item.level === 1 && !nested && "font-medium",
                 isCurrent && "before:bg-foreground",
                 // 章は濃く、章の中の節は控えめにして、2段を見分ける。節は、読んでいる間だけ濃くなる。
-                isCurrent || item.level === 1
+                isCurrent || (item.level === 1 && !nested)
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <span className="min-w-0 truncate">{item.label}</span>
+              <span className={cn("min-w-0", !nested && "truncate")}>
+                {item.label}
+              </span>
             </button>
           </li>
         );

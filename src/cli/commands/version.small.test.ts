@@ -147,7 +147,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe(
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\n",
+      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
     );
   });
 
@@ -165,7 +165,7 @@ describe("afkctl version", () => {
     );
 
     expect(result.stderr).toBe(
-      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\n",
+      "afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\nそろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
     );
   });
 
@@ -379,7 +379,7 @@ describe("afkctl version", () => {
       );
 
       expect(result.stderr).toBe(
-        "! afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\n  そろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\n",
+        "! afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。\n  そろえるには: afkctl update（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\n",
       );
     });
 
@@ -391,7 +391,7 @@ describe("afkctl version", () => {
       );
 
       expect(result.stderr.split("\n")[1]).toBe(
-        "  \u001b[2mそろえるには: \u001b[22m\u001b[36mafkctl update\u001b[39m\u001b[2m（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）\u001b[22m",
+        "  \u001b[2mそろえるには: \u001b[22m\u001b[36mafkctl update\u001b[39m\u001b[2m（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）\u001b[22m",
       );
     });
   });

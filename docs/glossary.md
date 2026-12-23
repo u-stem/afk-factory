@@ -48,7 +48,7 @@
 - 意味: 拡張リポジトリを作るときに写す、afk-factory に同梱したフォルダ（`templates/product-extension/`）
 - 違い: 「テンプレート」は、PR の本文の型である
   - ひな形は、リポジトリの中身の見本であり、PR の本文には関わらない
-- 定義: [repositories.md](./guide/repositories.md) の「ひな形から作る」
+- 定義: [repositories.md](./reference/repositories.md) の「ひな形から作る」
 
 ### Issue と PR のラベル
 
@@ -74,7 +74,7 @@
   - Issue の編集とラベルの付け外しは、作業項目に反映しない
 - 違い: 「PR の取り込み」は、確認待ちの PR の状態を読むことである
   - Issue を足すことは、「取り込み」と呼ばない
-- 定義: [pipeline.md](./factory/pipeline.md) の「Issue からの追加」と、[issues.md](./guide/issues.md)
+- 定義: [pipeline.md](./factory/pipeline.md) の「Issue からの追加」と、[issues.md](./reference/issues.md)
 
 ### Issue へのコメント
 
@@ -84,7 +84,7 @@
 - 違い: 「返信」は、GitHub のコメントから受け取った中身への、PR への答えである
   - Issue へのコメントは、Issue の文を写さない
 - 違い: 「知らせ」は、画面の本文の最上端に出る、ファクトリー全体の状態の1行である
-- 定義: [pipeline.md](./factory/pipeline.md) の「Issue へのコメント」と、[issues.md](./guide/issues.md)
+- 定義: [pipeline.md](./factory/pipeline.md) の「Issue へのコメント」と、[issues.md](./reference/issues.md)
 
 ### 追加元
 
@@ -110,7 +110,7 @@
 - 違い: 「改善の提案」は、同じ失敗が繰り返されたときに足す
   - 追加元は同じだが、数の上限は別に数える
 - 定義: [pipeline.md](./factory/pipeline.md) の「指示の見直し」
-- 使い方: [audit.md](./guide/audit.md) の「新しいモデルが動いたときの見直し」
+- 使い方: [audit.md](./reference/audit.md) の「新しいモデルが動いたときの見直し」
 
 ### 監査
 
@@ -122,7 +122,7 @@
 - 違い: 「改善の提案」は、ファクトリーが足す、直す作業の項目である
   - 監査は、見て報告するだけで、何も直さない
 - 定義: [pipeline.md](./factory/pipeline.md) の「マージした PR の監査」
-- 使い方: [audit.md](./guide/audit.md)
+- 使い方: [audit.md](./reference/audit.md)
 
 ### 改善案
 
@@ -135,13 +135,13 @@
 - 違い: 「指摘」は、1回の監査の報告にある1件である
   - 改善案は、複数の監査の指摘をまとめた単位である
 - 定義: [pipeline.md](./factory/pipeline.md) の「監査の改善案」
-- 使い方: [audit.md](./guide/audit.md) の「改善案を読む」
+- 使い方: [audit.md](./reference/audit.md) の「改善案を読む」
 
 ### 複製
 
 - 意味: ファクトリーが `repos/` に持つ、リポジトリの bare の複製
 - 違い: 「作業のフォルダ」は、実行ごとに作るフォルダである
-- 定義: [data.md](./guide/data.md) の「保存するもの」
+- 定義: [data.md](./reference/data.md) の「保存するもの」
 
 ### 初期設定
 
@@ -154,7 +154,7 @@
 - 違い: PR を作らず、何も push しない
   - 結果が出ると、「確認待ち」になる
 - 定義: [pipeline.md](./factory/pipeline.md) の「調査の実行」
-- 使い方: [investigation.md](./guide/investigation.md)
+- 使い方: [investigation.md](./reference/investigation.md)
 
 ### 調査結果
 
@@ -172,7 +172,7 @@
   - 足せるのは、ファクトリーだけである（画面、`afkctl`、MCP の入口からは足せない）
   - 結果が出ると、「確認待ち」になる
 - 定義: [pipeline.md](./factory/pipeline.md) の「レビューの実行」
-- 使い方: [pull-request-reviews.md](./guide/pull-request-reviews.md)
+- 使い方: [pull-request-reviews.md](./reference/pull-request-reviews.md)
 
 ### レビュー結果
 
@@ -194,7 +194,7 @@
   - 設定が切れていても、変更の危険度が高いときと、人が要件を承認した項目は行う
   - 設定の名前は「PR 前のレビュー」である
 - 定義: [pipeline.md](./factory/pipeline.md) の「PR 前のレビュー」
-- 使い方: [pull-request-reviews.md](./guide/pull-request-reviews.md) の「PR 前のレビュー」
+- 使い方: [pull-request-reviews.md](./reference/pull-request-reviews.md) の「PR 前のレビュー」
 
 ### ミューテーションテスト
 
@@ -205,7 +205,7 @@
   - ミューテーションテストは、結果によらず、PR の作成を進める
   - 変えた行で生き残った変異は、PR 前のレビューに渡す
 - 定義: [pipeline.md](./factory/pipeline.md) の「ミューテーションテスト」
-- 使い方: [repositories.md](./guide/repositories.md) の「ミューテーションテストのコマンド」
+- 使い方: [repositories.md](./reference/repositories.md) の「ミューテーションテストのコマンド」
 
 ### 本文の主張の確かめ
 
@@ -508,7 +508,7 @@
 - 違い: 「人の出番」には数えない
 - 違い: 「元の Issue の変化」は、終わっていない項目の Issue が、書き換えられたことである
 - 定義: [pipeline.md](./factory/pipeline.md) の「マージの後に残った元の Issue」
-- 使い方: [issues.md](./guide/issues.md) の「マージの後に Issue が残ったとき」
+- 使い方: [issues.md](./reference/issues.md) の「マージの後に Issue が残ったとき」
 
 ### 保留
 
@@ -526,12 +526,12 @@
 
 - 意味: 項目を一覧から消す操作
 - 違い: 「中止」は、項目を残す状態である
-- 定義: [data.md](./guide/data.md) の「増え方と片付け」
+- 定義: [data.md](./reference/data.md) の「増え方と片付け」
 
 ### 保持期間
 
 - 意味: 削除した項目と、中止した実行の作業のフォルダを、残しておく期間
-- 定義: [data.md](./guide/data.md) の「増え方と片付け」
+- 定義: [data.md](./reference/data.md) の「増え方と片付け」
   - 値は `src/server/domain/retention.ts` の `RETENTION_MS` である
 
 ## 進め方と上限
@@ -603,7 +603,7 @@
 - 違い: 作業項目の状態の移り変わりの記録（状態の履歴）とは別である
 - 違い: 記録する入口は、サーバーが見分けられるものだけで、「入口」の数え方とは違う
   - 値と決め方は、[database.md](./development/database.md) の「setting_changes」にある
-- 定義: [safety.md](./guide/safety.md) の「設定の履歴について」
+- 定義: [safety.md](./reference/safety.md) の「設定の履歴について」
 
 ## 人への知らせ
 
@@ -660,7 +660,7 @@
 
 - 意味: Chrome が出す、人の出番の通知
 - 違い: 画面の中の「知らせ」とは別である
-- 定義: [notifications.md](./guide/notifications.md)
+- 定義: [notifications.md](./reference/notifications.md)
 
 ### 帯
 
@@ -695,7 +695,7 @@
 - 意味: サーバーが、待ち受けるポートごとに作る、API と MCP の入口を使うための鍵
 - 違い: GitHub のトークンでも、Claude の API キーでもない
   - 「ログイン」にも使わない
-- 定義: [data.md](./guide/data.md) の「保存するもの」
+- 定義: [data.md](./reference/data.md) の「保存するもの」
 
 ### サインイン
 
@@ -713,7 +713,7 @@
 
 - 意味: 実行ごとの `runs/<実行の ID>/`
 - 違い: 「作業のフォルダ」は、その中の `worktree/` である
-- 定義: [data.md](./guide/data.md) の「保存するもの」
+- 定義: [data.md](./reference/data.md) の「保存するもの」
 
 ### 箱
 

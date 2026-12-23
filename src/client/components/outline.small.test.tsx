@@ -46,6 +46,22 @@ describe("OutlineList", () => {
     ]).toHaveLength(1);
   });
 
+  test("quiets every entry but the current one when nested", () => {
+    const html = renderToStaticMarkup(
+      OutlineList({
+        items: ITEMS,
+        current: "b",
+        onSelect: () => {},
+        nested: true,
+      }),
+    );
+    const quiet = [...html.matchAll(/<button[^>]*class="([^"]*)"/g)].map(
+      (match) => (match[1] ?? "").split(" ").includes("text-muted-foreground"),
+    );
+
+    expect(quiet).toEqual([true, false]);
+  });
+
   // 項目のボタンの class を、項目の並びの順に取り出す。
   function classesOf(current: string | null): string[] {
     return [
