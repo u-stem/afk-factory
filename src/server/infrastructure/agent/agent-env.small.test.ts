@@ -59,6 +59,10 @@ describe("agentEnv", () => {
     expect(envFrom({}, false)["GIT_CONFIG_KEY_2"]).toBeUndefined();
   });
 
+  test("keeps claude from expanding the file mentions in a prompt", () => {
+    expect(envFrom({})["CLAUDE_CODE_DISABLE_FILE_MENTIONS"]).toBe("1");
+  });
+
   test("disables the background tasks of the agent", () => {
     expect(envFrom({})["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]).toBe("1");
   });
