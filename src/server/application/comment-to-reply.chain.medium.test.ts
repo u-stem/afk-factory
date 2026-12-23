@@ -165,11 +165,14 @@ function createFakeGithub(headOf: () => string) {
     }),
     readContents: async (requested) => ({
       ok: true,
-      value: comments
-        .filter((comment) =>
-          requested.some((wanted) => wanted.id === comment.id),
-        )
-        .map(contentOf),
+      value: {
+        contents: comments
+          .filter((comment) =>
+            requested.some((wanted) => wanted.id === comment.id),
+          )
+          .map(contentOf),
+        refused: new Set<string>(),
+      },
     }),
   };
   return { reading, reactions, written };

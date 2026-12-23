@@ -552,10 +552,12 @@ type Target =
 // push するコミットを走査する。PR の本文を書かせる前に行い、見つかったときに書かせる費用を払わない。
 // 走査するのは、範囲の起点の後から。除外は、エージェントが変えられないよう、`configSha` のコミットを `ignoreFrom` で渡す。
 // 一時停止と中止は、走査の間も受ける(`scanCommits`)。
+// 足したコミットがない実行(衝突なしに取り込めた既定のブランチを push する実行)は、範囲が空なので走査しない。push するマージのコミットは、`scanMergeCommitObject` が走査する。
 export async function scanForLeaks(
   context: RunContext,
   head: string,
 ): Promise<void> {
+  if (head === context.base) return;
   const { deps, run } = context;
   const verdict = await scanCommits(deps.leaks, context.stop, {
     fullName: run.repository,
@@ -1315,8 +1317,10 @@ function closeOpenBlocks(body: string): string[] {
  * - `no_copy`: ファクトリーが書いた文の控えがなかった
  * - `no_body`: エージェントが、書き直した本文を返さなかった。書かせる起動が、実行の上限に達したときを含む
  * - `too_long`: 書き直した本文が、長さの上限を超えた
+ * - `merge_only`: 既定のブランチの取り込みだけを push するので、書き直しを頼まなかった
  */
-export type ProseNotice = "edited" | "no_copy" | "no_body" | "too_long";
+export type ProseNotice =
+  "edited" | "no_copy" | "no_body" | "too_long" | "merge_only";
 
 // 記録の1行に書く、置き換えなかったわけ。決まった文だけで、エージェントの文は入れない。
 const PROSE_NOTICE_REASONS: Readonly<Record<ProseNotice, string>> = {
@@ -1324,6 +1328,7 @@ const PROSE_NOTICE_REASONS: Readonly<Record<ProseNotice, string>> = {
   no_copy: "ファクトリーが前に書いた本文の控えがありません",
   no_body: "エージェントが、書き直した本文を返しませんでした",
   too_long: "書き直した本文が、長さの上限を超えました",
+  merge_only: "既定のブランチの取り込みだけを push しました",
 };
 
 /**

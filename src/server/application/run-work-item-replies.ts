@@ -1,8 +1,10 @@
+import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import {
   askInForm,
   untilRunLimit,
 } from "@/server/application/run-work-item-answer";
 import {
+  mergedCleanly,
   type RunContext,
   RunFailure,
 } from "@/server/application/run-work-item-context";
@@ -16,7 +18,9 @@ import {
   type ChangeRequest,
   type ChangeRequestEntry,
   type ChangeRequestReplyKind,
+  CLEAN_MERGE_REPLY_BODY,
   CONFLICT_GONE_REPLY_BODY,
+  CONFLICT_UNCONFIRMED_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
   isConflictEntryKind,
   limitedReplyBody,
@@ -31,22 +35,137 @@ import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
 const MAX_ASKS = 2;
 
+/**
+ * 取り込みのマージをしなかった実行の、衝突の解消の依頼の中身1件の答えを作る。
+ *
+ * GitHub の判断を確かめられなかった実行は、準備が、その文を先に保存している(`recordConflictView`)。保存した文がなければ、衝突していなかったと答える。
+ * 直したと言っても、直すものがなかったので、種別は `answer` にする。
+ *
+ * @param entry 衝突の解消の依頼の中身。
+ * @returns 保存する答え。
+ */
+export function unmergedReplyOf(entry: ChangeRequestEntry): EntryReply {
+  return {
+    entryId: entry.id,
+    kind: "answer",
+    body: entry.reply?.body ?? CONFLICT_GONE_REPLY_BODY,
+  };
+}
+
+/**
+ * 取り込みのマージをしないと決めた準備が、GitHub の判断を確かめられなかったことを、衝突の解消の依頼の答えとして保存する。
+ *
+ * 確かめた結果は、準備だけが知っている。再開した実行も同じ文で答えられるよう、答えとして残す。
+ * 答えのない中身は、衝突していなかったと答えるので(`unmergedReplyOf`)、答えが変わる中身だけを書く。準備をやり直して、判断が変わったときも、書き直す。
+ *
+ * @param deps ports。
+ * @param request 実行を始めた修正依頼。
+ * @param confirmed GitHub も、衝突していないと確かめられたか。
+ */
+export function recordConflictView(
+  deps: Pick<RunContext["deps"], "changeRequests" | "clock">,
+  request: ChangeRequest,
+  confirmed: boolean,
+): void {
+  const body = confirmed
+    ? CONFLICT_GONE_REPLY_BODY
+    : CONFLICT_UNCONFIRMED_REPLY_BODY;
+  const replies = request.entries
+    .filter(
+      (entry) =>
+        isConflictEntryKind(entry.kind) && unmergedReplyOf(entry).body !== body,
+    )
+    .map((entry) => ({ entryId: entry.id, kind: "answer" as const, body }));
+  if (replies.length > 0) {
+    deps.changeRequests.recordReplies(replies, deps.clock.now());
+  }
+}
+
+/**
+ * 取り込みのマージに進むと決めた準備が、前の準備の保存した、衝突の解消の依頼の答えを消す。
+ *
+ * 準備をやり直して、判断が「マージしない」から変わったときのためである。残すと、「衝突していませんでした」などの古い答えを、済んだ答えとして数えてしまう(`settledKind`)。
+ *
+ * @param deps ports。
+ * @param request 実行を始めた修正依頼。
+ */
+export function clearConflictReplies(
+  deps: Pick<RunContext["deps"], "changeRequests">,
+  request: ChangeRequest,
+): void {
+  const answered = request.entries
+    .filter((entry) => isConflictEntryKind(entry.kind) && entry.reply !== null)
+    .map((entry) => entry.id);
+  if (answered.length > 0) deps.changeRequests.clearReplies(answered);
+}
+
+// 取り込みのマージを push した後に答える中身か。答えの文が「push しました」と言うので、push が通るまで保存しない。
+function awaitsPush(context: RunContext, entry: ChangeRequestEntry): boolean {
+  return mergedCleanly(context) && isConflictEntryKind(entry.kind);
+}
+
+// 答えを頼まなくてよい中身の、答えの種別。頼む必要があれば undefined。
+function settledKind(
+  context: RunContext,
+  entry: ChangeRequestEntry,
+): ChangeRequestReplyKind | undefined {
+  return awaitsPush(context, entry) ? "fix" : entry.reply?.kind;
+}
+
 // 保存する、中身1件の答え。
-// 衝突の解消の依頼の中身で、衝突がもうなかった(マージしなかった)ときは、エージェントの答えによらず、決まった文で答える。
-// 直したと言っても、直すものがなかったので、答えの種別も `answer` にする。
+// 衝突の解消の依頼の中身で、マージしなかったときは、エージェントの答えによらず、決まった文で答える。
 function replyOf(
   context: RunContext,
   entry: ChangeRequestEntry,
   kind: ChangeRequestReplyKind,
   body: string,
-) {
-  return isConflictEntryKind(entry.kind) && context.resolution === null
-    ? {
-        entryId: entry.id,
-        kind: "answer" as const,
-        body: CONFLICT_GONE_REPLY_BODY,
-      }
+): EntryReply {
+  return context.resolution === null && isConflictEntryKind(entry.kind)
+    ? unmergedReplyOf(entry)
     : { entryId: entry.id, kind, body };
+}
+
+/**
+ * 衝突なしに取り込めたマージのコミットを push した後に、衝突の解消の依頼の答えを、決まった文で保存する。
+ *
+ * push の前に保存すると、push しなかった実行にも「push しました」が残るためである。ほかの実行では、何もしない。
+ *
+ * @param context push を終えた、修正の実行。
+ * @param request 実行を始めた修正依頼。
+ */
+export function recordPushedMergeReplies(
+  context: RunContext,
+  request: ChangeRequest,
+): void {
+  const replies = request.entries
+    .filter((entry) => awaitsPush(context, entry))
+    .map((entry) => ({
+      entryId: entry.id,
+      kind: "fix" as const,
+      body: CLEAN_MERGE_REPLY_BODY,
+    }));
+  if (replies.length === 0) return;
+  const { changeRequests, clock } = context.deps;
+  changeRequests.recordReplies(replies, clock.now());
+}
+
+// 答えを保存し、すべての中身の種別を並び順に返す。push の後に答える中身は、保存せずに `fix` とする。
+function saveReplies(
+  context: RunContext,
+  entries: readonly ChangeRequestEntry[],
+  replies: readonly EntryReply[],
+): readonly ChangeRequestReplyKind[] {
+  const { changeRequests, clock } = context.deps;
+  const held = new Set(
+    entries
+      .filter((entry) => awaitsPush(context, entry))
+      .map((entry) => entry.id),
+  );
+  changeRequests.recordReplies(
+    replies.filter((reply) => !held.has(reply.entryId)),
+    clock.now(),
+  );
+  return replies.map((reply) => (held.has(reply.entryId) ? "fix" : reply.kind));
 }
 
 /** 答えを書かせた結果。 */
@@ -86,7 +205,7 @@ async function prBodyAsk(
   };
 }
 
-// 答えを保存済みの実行に、本文だけを書かせる。前のセッションを続ける。
+// 頼む答えが残っていない実行(答えを保存済みか、push の後に決まった文で答える実行)に、本文だけを書かせる。前のセッションを続ける。
 // セッションがなければ、新しいセッションで頼む。そのセッションは、今の本文とテンプレートだけを知っているので、本文は、今の本文に近い文になる。
 // 実行の金額か時間の上限に達したときと、形に沿わない答えは、本文なしとして扱う。ほかの理由で完了しなければ、その失敗をそのまま投げる。
 async function askPrBodyAlone(
@@ -118,11 +237,9 @@ function recordStandIns(
   entries: readonly ChangeRequestEntry[],
   body: string,
 ): RepliesResult {
-  const { deps } = context;
   const replies = entries.map((entry) => replyOf(context, entry, "fix", body));
-  deps.changeRequests.recordReplies(replies, deps.clock.now());
   return {
-    kinds: replies.map((reply) => reply.kind),
+    kinds: saveReplies(context, entries, replies),
     prBody: undefined,
     resolvedFindings: [],
   };
@@ -137,9 +254,10 @@ function recordStandIns(
  * 2回とも形に沿わなければ、コミットがあるときは、すべての中身を「直した」(`fix`)にし、決まった文を答えにする。
  * 頼む起動が、実行の金額か時間の上限に達したときも、コミットがあれば投げず、答えを書けなかったと分かる決まった文を、すべての中身の答えにする(`limitedReplyBody`)。検証を通ったコミットを、答えが書けないことで失わないため。コミットがなければ、上限の失敗をそのまま投げる。
  * コミットがないときは、答えが決まらないので、`no_commits` の失敗にする。何も保存しない。
- * 衝突がもうなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`CONFLICT_GONE_REPLY_BODY`)。
- * 保存は、すべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
- * すべての中身が答えを持っているとき(一時停止から再開した実行)は、答えを頼まずに、保存した答えを返す。
+ * 取り込みのマージをしなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`unmergedReplyOf`)。
+ * 衝突なしに取り込めたマージのコミットを push する実行(`mergedCleanly`)では、同じ中身の答えを保存せず、種別だけを `fix` として返す。保存は、push の後に行う(`recordPushedMergeReplies`)。
+ * 保存は、残りのすべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
+ * 頼む中身がないとき(すべての答えを保存した後に再開した実行と、push の後に答える中身だけの依頼)は、答えを頼まない。
  * このとき、本文を頼む場合(コミットを足した実行で、控えがある)は、本文だけを1回頼む(`prBodyPrompt`)。頼み直さない。この起動が上限に達したら、本文なしとして、保存した答えを返す。
  *
  * @param context 準備を終えた修正の実行。
@@ -156,14 +274,12 @@ export async function recordEntryReplies(
 ): Promise<RepliesResult> {
   const { deps } = context;
   const { entries } = request;
-  const stored = entries.flatMap((entry) =>
-    entry.reply === null ? [] : [entry.reply.kind],
-  );
+  const settled = entries.flatMap((entry) => settledKind(context, entry) ?? []);
   const bodyAsk = await prBodyAsk(context, body);
-  if (stored.length === entries.length) {
-    // 答えは、もう保存してある。本文だけを頼む。
+  if (settled.length === entries.length) {
+    // 頼む答えはない。本文だけを頼む。
     return {
-      kinds: stored,
+      kinds: settled,
       ...(bodyAsk?.kind === "revise"
         ? await askPrBodyAlone(context, bodyAsk)
         : { prBody: undefined, resolvedFindings: [] }),
@@ -199,9 +315,8 @@ export async function recordEntryReplies(
         : [replyOf(context, entry, draft.kind, draft.body)];
     });
     if (replies.length === entries.length) {
-      deps.changeRequests.recordReplies(replies, deps.clock.now());
       return {
-        kinds: replies.map((reply) => reply.kind),
+        kinds: saveReplies(context, entries, replies),
         // 控えがないか、コミットを足していなければ、本文は頼んでいないので、書いてあっても受けない。
         prBody:
           bodyAsk?.kind === "revise"

@@ -300,6 +300,7 @@ NODE_ENV=production PORT=23999 \
   - 文書の文を直すときは、表の文も揃えて直す
 - 確かめる値は、次のとおりである
   - 足す前の確かめの上限（`READINESS_LIMITS` と `READINESS_MCP_LIMIT`）
+  - アシスタントの上限（`ASSISTANT_LIMITS`）
   - MCP と Issue から足せる、終わっていない項目の上限
   - サーバーのポート（`src/server/infrastructure/listen-port.ts`）
     - `src/cli/client.ts` の `DEFAULT_URL` が、本番のポートを指すことも確かめる
@@ -374,14 +375,17 @@ NODE_ENV=production PORT=23999 \
   - テストは、次の2つのファイルにある
     - `tools/fakes/fakes.medium.test.ts`
     - `tools/fakes/fakes-contract.medium.test.ts`
-- 偽の `claude` の引数は、本物の起動引数（`claudeArgs`）と突き合わせる
+- 偽の `claude` の引数は、本物の起動引数（`claudeArgs` と `assistantArgs`）と突き合わせる
   - `claudeArgs` は `claude-runner.ts` が export する（`@public` を付ける）
-  - 偽の `claude` が知る引数の名前は、`claudeArgs` が渡す名前と、過不足なく同じにする
+  - `assistantArgs` は `assistant-runner.ts` が、同じように export する
+  - 偽の `claude` が知る引数の名前は、2つが渡す名前と、過不足なく同じにする
   - 本物が引数を足すと、`tools/fakes/fake-claude-args.small.test.ts` が落ちる
   - 偽の `claude` が読み間違えるときも、同じテストが落ちる
 - 偽の `claude` が出す行は、本物の読み手に通して確かめる
   - `system/init` と `rate_limit_event` と `result` は `parseStreamLine` に通す
   - 道具の呼び出しの行は `parseToolActivity` に通す
+  - アシスタントの文字と道具の行は `readAssistantLine` に通す
+    - テストは `tools/fakes/assistant-fixtures.small.test.ts` にある
   - 作業ログの行は `parseWorkLogLine` に通す（`work-log-fixtures.small.test.ts`）
   - テストは `tools/fakes/fake-claude-stream.small.test.ts` にある
 
