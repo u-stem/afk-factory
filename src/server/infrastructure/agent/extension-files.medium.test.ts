@@ -676,6 +676,39 @@ describe("readRepositoryStage", () => {
     ]);
   });
 
+  test("records how many imports it did not read, without their paths", async () => {
+    const content = "@~/private/rules.md\n@docs/style.md\n";
+    const sha = await commitToClone({
+      "CLAUDE.md": content,
+      ".claude/CLAUDE.md": "@../AGENTS.md",
+      "AGENTS.md": "agent rules",
+      "docs/style.md": "style",
+    });
+
+    const stage = await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS);
+
+    expect([stage.instructions, stage.skipped]).toEqual([
+      [
+        { name: "CLAUDE.md", content },
+        { name: ".claude/CLAUDE.md", content: "@../AGENTS.md" },
+      ],
+      [
+        "CLAUDE.md: ignored imports of other files: 2",
+        ".claude/CLAUDE.md: ignored imports of other files: 1",
+      ],
+    ]);
+  });
+
+  test("records nothing for an at sign that is not an import", async () => {
+    const sha = await commitToClone({
+      "CLAUDE.md": "Run `bun run --filter @sugara/api test`. Ask @taro.",
+    });
+
+    expect(
+      (await readRepositoryStage(git, FULL_NAME, sha, FACTORY_PORTS)).skipped,
+    ).toEqual([]);
+  });
+
   test("reads nothing from a CLAUDE.md that is a submodule", async () => {
     const sha = await commitToClone(
       { "README.md": "hello" },

@@ -110,7 +110,7 @@ export type StageExtensions = {
   readonly deny: readonly string[];
   /** 本体だけが持つ。本体の skill の名前を、より後の段(プロダクトの拡張とリポジトリの拡張)が使うとエラーにする。置き換えを許さず、実行を止める。 */
   readonly reserved: readonly string[];
-  /** 捨てた部品や規則の、短い英語の理由。パスを含む。実行は止めず、記録にだけ残す。プロダクトの拡張は、読めない部品を捨てずに壊れたものとして扱うので、ここに入るのは安全のために外した部品だけ。 */
+  /** 捨てた部品や規則と、読まなかったもの(frontmatter のキー、指示の取り込み)の、短い英語の理由。パスを含む。実行は止めず、記録にだけ残す。プロダクトの拡張は、読めない部品を捨てずに壊れたものとして扱うので、ここに入るのは安全のために外した部品だけ。 */
   readonly skipped: readonly string[];
 };
 
@@ -132,7 +132,7 @@ type MergedItem = NamedItem & { readonly stage: ExtensionStage };
 /** どの段のどの部品を渡したかの記録。 */
 type ExtensionRecord = {
   readonly kind: (typeof EXTENSION_RECORD_KINDS)[number];
-  /** `skipped` のときは、捨てた理由。 */
+  /** `skipped` のときは、捨てたか読まなかった理由。 */
   readonly name: string;
   readonly stage: ExtensionStage;
   readonly sha: string | null;
