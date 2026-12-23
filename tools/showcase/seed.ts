@@ -335,6 +335,75 @@ export const ISSUE_FLOW_ITEMS = {
 } as const;
 
 /**
+ * PR をマージした後も、元の Issue が開いたまま残った項目の見本。PR は、どれも store-web にある。
+ *
+ * - `open`: エージェントと人が外した部分が1つずつある項目。「閉じる」と「残す」を選べる
+ * - `closing`: 「閉じる」を選んだ後の、閉じている途中の項目
+ * - `closeFailed`: 「閉じる」を選んだが、閉じられなかった項目
+ * - `otherRepository`: Issue が、PR と違うリポジトリ(store-api)にある項目。「閉じる」を選べない
+ * - `unknownOmissions`: 入れなかった部分の一覧を読めなかった項目
+ *
+ * `closing` のほかは、偽の gh の置き場にも書く(`leftover-github.ts`)。
+ */
+export const LEFTOVER_ISSUE_ITEMS = {
+  open: {
+    repository: "acme/store-web",
+    issue: {
+      id: "I_store_web_41",
+      number: 41,
+      title: "注文の一覧を、期間と店舗で絞り込めるようにする",
+      body: "注文が増えて探しにくい。期間と店舗で絞り込み、選んだ条件は保存したい。",
+      labeledAt: "2026-12-01T13:00:00.000Z",
+    },
+    pullRequest: 301,
+  },
+  closing: {
+    repository: "acme/store-web",
+    issue: {
+      id: "I_store_web_42",
+      number: 42,
+      title: "商品の画像を、拡大して見られるようにする",
+      body: "商品の画像が小さい。押したら拡大してほしい。",
+      labeledAt: "2026-12-01T13:15:00.000Z",
+    },
+    pullRequest: 302,
+  },
+  closeFailed: {
+    repository: "acme/store-web",
+    issue: {
+      id: "I_store_web_43",
+      number: 43,
+      title: "カートの合計に、送料を含めて出す",
+      body: "送料が最後の画面まで分からない。カートで合計に含めて見せたい。",
+      labeledAt: "2026-12-01T13:30:00.000Z",
+    },
+    pullRequest: 303,
+  },
+  otherRepository: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_44",
+      number: 44,
+      title: "配送の状況を、注文の詳細に出す",
+      body: "API は配送の状況を返している。画面の注文の詳細にも出したい。",
+      labeledAt: "2026-12-01T13:45:00.000Z",
+    },
+    pullRequest: 304,
+  },
+  unknownOmissions: {
+    repository: "acme/store-web",
+    issue: {
+      id: "I_store_web_45",
+      number: 45,
+      title: "お気に入りの商品を、並べ替えられるようにする",
+      body: "お気に入りが増えると探しにくい。追加した順と値段の順で並べ替えたい。",
+      labeledAt: "2026-12-01T14:00:00.000Z",
+    },
+    pullRequest: 305,
+  },
+} as const;
+
+/**
  * 「ストア」の見本の作業項目のうち、見本の行(`implementation.ts`、`gates.ts`、`revisions.ts`)が、題と説明を共有するもの。
  *
  * - `review`、`merged`、`defect`: store-web の項目。変更の危険度は、`review` が高、`merged` が中になる(`risk-fixtures.ts`)。`defect` は、`merged` を原因の項目として結ぶ
