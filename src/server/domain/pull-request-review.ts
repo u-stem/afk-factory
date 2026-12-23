@@ -184,7 +184,7 @@ export function rereviewsLeft(streak: number): number {
  *
  * ログインしているユーザー以外が書いた返信が1つでもあれば、`read_only` にする。
  * ほかの人の文を、コードを動かすエージェントに届けないため。ラベルを付け直した再レビューと、最初のレビューは、方式を変えない。
- * 返信を受けた再レビューは、ラベルの同意(`headShaAtLabel`)を書き換えない。修正で PR の先頭が動いていれば、元の決まり(`judgeReviewMode`)で、すでに読むだけになる。衝突の解消だけで動いたときも、同意を延ばさないので、同じである。
+ * 返信を受けた再レビューは、ラベルの同意(`headShaAtLabel`)を書き換えない。修正で PR の先頭が動いていれば、元の決まり(`judgeReviewMode`)で、すでに読むだけになる。ファクトリーの修正や衝突の解消だけで動いたときも、同意を延ばさないので、同じである。
  *
  * @param mode 元の決まりで決めた方式。
  * @param trigger この実行のきっかけ。
@@ -210,10 +210,11 @@ export function rereviewMode(
  * ラベルを付けたときの先頭から、先頭が変わった PR も、読むだけにする。利用者が同意したのは、別のコミットだったため。
  * 同意したときの先頭が分からないときも、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
  * 着手の準備のときに読み直した答えで決める。足したときの記録では決めない。
- * 修正の後の再レビュー(`fix`)だけは、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして扱う(`fixConsentedHead`)。同意した先頭は、書き換えない。
- * どちらのコミットからも、ファクトリーの衝突の解消だけで進んだ先頭まで、同意を延ばす(`isLinkedByConflictResolutions`)。人の push が挟まれば、延ばさない。
+ * 修正の後の再レビュー(`fix`)では、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして扱う(`fixConsentedHead`)。同意した先頭は、書き換えない。
+ * どちらのコミットからも、`resolutions` の push だけで進んだ先頭まで、同意を延ばす(`isLinkedByConflictResolutions`)。人の push が挟まれば、延ばさない。
+ * `resolutions` は、きっかけごとに呼ぶ側が決める。ラベルで始まるレビュー(`label`、`relabel`)では、同意を延ばしてよい修正の実行の push(`consentedRevisionPushes`)、修正の後の再レビューでは、衝突の解消だけの実行の push である。
  *
- * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。`resolutions` は、この PR の、衝突の解消だけの実行の記録。省くか空なら、同意を延ばさない。
+ * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。`resolutions` は、この PR の、同意を延ばしてよい push の記録。省くか空なら、同意を延ばさない。
  */
 export function judgeReviewMode(input: {
   readonly authorId: string | null;

@@ -47,6 +47,7 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 // ここで確かめるのは、次のとおりである。
 // - 修正の push の後に衝突の解消が先頭を進めても、再レビューがコードを動かす方式で始まり、指摘が修正に渡ること
 // - 同意した先頭の記録が、変わらないこと
+// - 最初のレビューの前に、人の頼んだ修正と衝突の解消が先頭を進めても、同じであること
 // - レビューの実行中に衝突が起きても、先に並んでいた解消があっても、指摘が元の項目に渡ること
 // 別のテストが持つもの:
 // - 衝突した PR の解消を並べる判断は、auto-conflict-flow.medium.test.ts が持つ
@@ -332,6 +333,27 @@ function setUp(duringReview: () => void = () => undefined) {
     await world.settled();
     now = new Date(now.getTime() + 60_000);
   }
+  // 人が、画面から修正を頼んだことにする。
+  function requestFix() {
+    queueEntry(
+      {
+        changeRequests,
+        runs,
+        idGenerator,
+        clock: { now: () => now },
+        onMayStart: () => undefined,
+      },
+      "origin",
+      "run-origin",
+      {
+        id: idGenerator.generate(),
+        kind: "screen",
+        github: null,
+        body: "Read the cache once.",
+      },
+      { carryOver: false },
+    );
+  }
   function queueResolution() {
     queueEntry(
       {
@@ -389,6 +411,7 @@ function setUp(duringReview: () => void = () => undefined) {
     handOff,
     startRereviews,
     run,
+    requestFix,
     queueResolution,
     conflict,
     queuedKinds,
@@ -446,6 +469,43 @@ describe("a conflict resolution between the fix and the re-review", () => {
     expect(
       db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
     ).toEqual([[HEAD]]);
+  });
+});
+
+describe("a fix and a conflict resolution before the first review", () => {
+  // 修正、衝突の解消、最初のレビュー、引き渡しの順に進める。
+  async function throughTheFirstReview() {
+    const chain = setUp();
+    chain.requestFix();
+    await chain.run();
+    chain.queueResolution();
+    await chain.run();
+    await chain.run();
+    await chain.handOff();
+    return chain;
+  }
+
+  test("reviews the last push in the mode that runs the code", async () => {
+    const { world } = await throughTheFirstReview();
+
+    expect([
+      world.pushes,
+      db.values(sql`SELECT trigger, mode, head_sha FROM pull_request_reviews`),
+      db.values(sql`SELECT head_sha_at_label FROM github_pull_requests`),
+    ]).toEqual([
+      [
+        `acme/blog feature/origin ${PUSHED_COMMIT}`,
+        `acme/blog feature/origin ${RESOLVED}`,
+      ],
+      [["label", "executing", RESOLVED]],
+      [[HEAD]],
+    ]);
+  });
+
+  test("hands the findings of the review over to the fix", async () => {
+    const { queuedKinds } = await throughTheFirstReview();
+
+    expect(queuedKinds()).toEqual(["review_finding"]);
   });
 });
 

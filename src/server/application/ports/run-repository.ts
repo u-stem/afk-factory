@@ -2,6 +2,7 @@ import type { AutoReviewReason } from "@/server/domain/auto-review";
 import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
+import type { RevisionPush } from "@/server/domain/finding-fix-rereview";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
@@ -370,7 +371,7 @@ export interface RunRepository {
   /**
    * リポジトリの表記と番号が同じ PR の、衝突の解消だけを頼まれて push した修正の実行の記録を返す。並びは決めない。
    *
-   * レビューの同意を、解消のマージまで延ばしてよいかを決める材料である(`isLinkedByConflictResolutions`)。
+   * 修正の後の再レビューで、同意を解消のマージまで延ばしてよいかを決める材料である(`isLinkedByConflictResolutions`)。
    * 解消を頼んだのが、人かファクトリーかは、区別しない。ほかの中身も運んだ実行と、依頼を引けない実行は、返さない。
    * リポジトリの表記は、大文字と小文字を区別しない。
    *
@@ -381,6 +382,22 @@ export interface RunRepository {
     repository: string,
     prNumber: number,
   ): readonly ConflictResolution[];
+
+  /**
+   * リポジトリの表記と番号が同じ PR の、push した修正の実行の記録を、運んだ中身と一緒に返す。並びは決めない。
+   *
+   * ラベルで始まるレビューの同意を、修正の push まで延ばしてよいかを決める材料である。数えてよい実行は、呼ぶ側が選ぶ(`consentedRevisionPushes`)。
+   * 衝突の解消だけの実行も含む。始めたときの先頭か push の記録がない実行と、依頼か中身を引けない実行は、返さない。
+   * 種別を知らない中身と、出どころの記録がない指摘は、除かずに null で返す。
+   * リポジトリの表記は、大文字と小文字を区別しない。
+   *
+   * @param repository リポジトリの表記(`owner/name`)。
+   * @param prNumber PR の番号。
+   */
+  listRevisionPushes(
+    repository: string,
+    prNumber: number,
+  ): readonly RevisionPush[];
 
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;

@@ -2100,3 +2100,167 @@ describe("listConflictResolutions", () => {
     expect(list("acme/WEB")).toEqual([{ headSha: HEAD, pushedSha: PUSHED }]);
   });
 });
+
+describe("listRevisionPushes", () => {
+  const HEAD = "a".repeat(40);
+  const PUSHED = "b".repeat(40);
+  const REVIEWED = "c".repeat(40);
+
+  // PR を作った実行 run-1 への、中身の種別が `kinds` の依頼で始めた修正の実行 run-2 を足す。
+  function addPush(
+    kinds: readonly string[],
+    changes: RunChanges = {},
+    repository = "acme/web",
+  ) {
+    addWorkItem("item-a");
+    createSqliteRunRepository(db).add(newRun("run-1", { repository }));
+    createSqliteRunRepository(db).update("run-1", {
+      prNumber: 7,
+      baseSha: "e".repeat(40),
+      pushedSha: HEAD,
+    });
+    addRevisionRun("run-2", "item-a", "run-1", { repository });
+    createSqliteRunRepository(db).update("run-2", {
+      prNumber: 7,
+      baseSha: HEAD,
+      pushedSha: PUSHED,
+      ...changes,
+    });
+    db.run(
+      sql`INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id) VALUES ('request-1', 'item-a', 'run-1', 1, 'run-2')`,
+    );
+    for (const [position, kind] of kinds.entries()) {
+      db.run(
+        sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES (${`entry-${position}`}, 'request-1', ${position}, ${kind}, 'Body')`,
+      );
+    }
+  }
+
+  // 1つ目の中身に、レビューの指摘の出どころを足す。
+  function addFindingOrigin(reviewRunId: string | null) {
+    db.run(
+      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title) VALUES ('entry-0', ${reviewRunId}, 0, ${REVIEWED}, 'must', 'Title')`,
+    );
+  }
+
+  // 方式が `mode` のレビューの記録を、実行 run-3 に足す。
+  function addReview(mode: string) {
+    createSqliteRunRepository(db).add(newRun("run-3", { attempt: 3 }));
+    db.run(
+      sql`INSERT INTO github_pull_requests (github_node_id, repository_full_name, repository_github_id, number, url, trigger, disposition, decided_at) VALUES ('PR_1', 'acme/web', 'R_1', 7, 'https://github.com/acme/web/pull/7', 'label', 'added', 1)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, github_node_id, run_id, head_sha, viewer_login, config_sha, mode, trigger, created_at) VALUES ('review-1', 'PR_1', 'run-3', ${REVIEWED}, 'me', ${HEAD}, ${mode}, 'label', 1)`,
+    );
+  }
+
+  function list(repository = "acme/web", prNumber = 7) {
+    return createSqliteRunRepository(db).listRevisionPushes(
+      repository,
+      prNumber,
+    );
+  }
+
+  test("returns the push with every entry, and an unknown kind as null", () => {
+    addPush(["screen", "auto_conflict", "something_else"]);
+
+    expect(list()).toEqual([
+      {
+        headSha: HEAD,
+        pushedSha: PUSHED,
+        entries: [
+          { kind: "screen", finding: null },
+          { kind: "auto_conflict", finding: null },
+          { kind: null, finding: null },
+        ],
+      },
+    ]);
+  });
+
+  test.each([
+    ["executing", "executing"],
+    ["read_only", "read_only"],
+    ["something_else", null],
+  ] as const)(
+    "reads the origin of a finding of a review in the mode %s",
+    (mode, expected) => {
+      addPush(["review_finding"]);
+      addReview(mode);
+      addFindingOrigin("run-3");
+
+      expect(list()[0]?.entries).toEqual([
+        {
+          kind: "review_finding",
+          finding: { reviewMode: expected, reviewedHeadSha: REVIEWED },
+        },
+      ]);
+    },
+  );
+
+  test("reads a finding whose review is gone without a mode", () => {
+    addPush(["review_finding"]);
+    addFindingOrigin(null);
+
+    expect(list()[0]?.entries).toEqual([
+      {
+        kind: "review_finding",
+        finding: { reviewMode: null, reviewedHeadSha: REVIEWED },
+      },
+    ]);
+  });
+
+  test("keeps a finding that has no record of its origin", () => {
+    addPush(["review_finding"]);
+
+    expect(list()[0]?.entries).toEqual([
+      { kind: "review_finding", finding: null },
+    ]);
+  });
+
+  test("takes the head before the merge for a run that started from a merge", () => {
+    addPush(["conflict"], {
+      baseSha: "d".repeat(40),
+      conflictHeadSha: HEAD,
+    });
+
+    expect(list()[0]?.headSha).toBe(HEAD);
+  });
+
+  test("does not return a run without the head that it started from", () => {
+    addPush(["screen"], { baseSha: null });
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run that did not push", () => {
+    addPush(["screen"], { pushedSha: null });
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run whose request cannot be found", () => {
+    addPush(["screen"]);
+    db.run(sql`UPDATE change_requests SET run_id = NULL`);
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return the run that made the pull request", () => {
+    addPush(["screen"]);
+    db.run(sql`UPDATE change_requests SET run_id = 'run-1'`);
+
+    expect(list()).toEqual([]);
+  });
+
+  test("does not return a run on another pull request", () => {
+    addPush(["screen"]);
+
+    expect([list("acme/web", 8), list("acme/api", 7)]).toEqual([[], []]);
+  });
+
+  test("does not tell the letter case of the repository", () => {
+    addPush(["screen"], {}, "Acme/Web");
+
+    expect(list("acme/WEB")).toHaveLength(1);
+  });
+});

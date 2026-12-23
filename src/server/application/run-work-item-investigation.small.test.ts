@@ -313,6 +313,7 @@ function setUp(options: Options = {}) {
       },
       lastPushedSha: () => null,
       listConflictResolutions: () => [],
+      listRevisionPushes: () => [],
       prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],

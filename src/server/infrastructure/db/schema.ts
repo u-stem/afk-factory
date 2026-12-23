@@ -320,7 +320,7 @@ export const runs = sqliteTable(
     index("runs_origin_run_id_idx").on(table.originRunId),
     // 同じく外部キーの子の列。続きの実行から作業のフォルダを持つ実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため。
     index("runs_continues_run_id_idx").on(table.continuesRunId),
-    // PR を作った実行を、PR の番号で引く読み出し(`listPullRequestCreations`)と、衝突の解消の記録の読み出し(`listConflictResolutions`)。リポジトリは、行ごとに ID か表記で絞る。
+    // PR を作った実行を、PR の番号で引く読み出し(`listPullRequestCreations`)と、修正の実行の push の読み出し(`listConflictResolutions`、`listRevisionPushes`)。リポジトリは、行ごとに ID か表記で絞る。
     index("runs_pr_number_idx").on(table.prNumber),
     // 進行中と一時停止の実行を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで探す。増え続ける実行を総なめにしないため。
     index("runs_result_started_at_idx").on(
@@ -1076,7 +1076,7 @@ export const githubPullRequests = sqliteTable(
     // きっかけを確かめた時刻。ラベルの出来事の時刻。UTC のミリ秒。DB の既定値は付けない。出来事が読めなかったときは NULL。
     triggeredAt: integer("triggered_at", { mode: "timestamp_ms" }),
     // ラベルを付けた(同意した)ときの PR の先頭のコミット。作業項目にした行は、必ず持つ。断った行は NULL。
-    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、修正の後の再レビューと、衝突の解消だけで進んだ先頭である(`judgeReviewMode`)。ラベルを付け直すと、書き換わる。
+    // 着手の準備で読み直した先頭が、これと違えば、コードを動かさない(同意したのは、別のコミットだったため)。例外は、同意を延ばしてよいファクトリーの修正と衝突の解消だけで進んだ先頭である(`judgeReviewMode`)。ラベルを付け直すと、書き換わる。
     headShaAtLabel: text("head_sha_at_label"),
     // 再レビューを始めたきっかけで、まだ実行の準備が受け取っていないもの。値は domain が決め(`ReviewTrigger`)、CHECK を付けない。`reply` か `relabel`。
     // 再レビューを始めるときに書き、準備がレビューの記録を書くと同時に消す。NULL なら、受け取り待ちの再レビューがない(準備は `label` のきっかけで記録する)。

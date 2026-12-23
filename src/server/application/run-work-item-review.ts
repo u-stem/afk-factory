@@ -36,6 +36,7 @@ import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { ranCommandDuring } from "@/server/domain/agent-commands";
 import type { ConflictResolution } from "@/server/domain/conflict-resolution-chain";
 import {
+  consentedRevisionPushes,
   fixConsentedHead,
   fixDiffBase,
 } from "@/server/domain/finding-fix-rereview";
@@ -97,8 +98,9 @@ const SETUP_FAILED_REASON =
  * 0. 実行を始める前に受けた、残してあるラベルの付け直しを、今の同意にする(`adoptKeptRelabel`)。項目の PR の記録を読む。記録が別の項目に結び直されていれば(ラベルの付け直しで新しい項目ができた)、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_taken`)。同じ PR を、2つの項目がレビューしないため
  * 1. 複製を最新にし、既定のブランチの先頭を決める。指示と拡張と設定は、PR の先頭ではなく、この先頭から読む。PR を書いた人が、指示を差し替えられないため
  * 2. PR の今の姿を読み直す。閉じられたか、マージされていれば、実行を失敗にせず、作業項目を中止にする(履歴の理由は `pr_closed`)。結果が出たレビューの実行がすでにある項目は、完了にする(理由は `pr_merged` か `pr_closed`)。読めなければ `setup_failed`
- *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から、ファクトリーの衝突の解消のほかで動いた PR は、読むだけにする
- *    衝突の解消の記録は、先頭を取り込んだ後に読む。返信を受けた再レビューでは、同意を解消まで延ばさない
+ *    読み直した答えから、方式(`judgeReviewMode`)を決める。足したときの記録では決めない。ただし、ラベルを付けたときの先頭から、同意を延ばしてよいファクトリーの push のほかで動いた PR は、読むだけにする
+ *    同意を延ばしてよい push は、ラベルで始まるレビュー(`label`、`relabel`)では修正の実行の push(`consentedRevisionPushes`)、修正の後の再レビューでは衝突の解消だけの実行の push である。返信を受けた再レビューでは、同意を延ばさない
+ *    push の記録は、先頭を取り込んだ後に読む
  *    返信を受けた再レビューは、ほかの人の返信が1つでもあれば、読むだけにする(`rereviewMode`)。返信は、同意を書き換えないので、修正で先頭が動いた PR は、元の決まりで、すでに読むだけである
  * 3. PR の先頭のコミットを、複製に取り込む(`fetchPullRequestHead`)。同じリポジトリのブランチの PR も、フォークの PR も、リポジトリの側の参照から取り込む
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
@@ -266,22 +268,25 @@ function touchesUiOf(changes: ReviewChanges | null): boolean {
   return changes !== null && touchesUiCode(changes.files);
 }
 
-// 同意を延ばしてよい、衝突の解消だけの実行の記録。先頭を取り込んだ後に読む。再レビューを始めた後に終わった解消も、拾うためである。
+// 同意を延ばしてよい、ファクトリーの push の記録。先頭を取り込んだ後に読む。レビューを始めた後に終わった実行も、拾うためである。
+// ラベルで始まるレビューは、修正の実行の push をたどる。修正の後の再レビューは、修正の push への同意を `fixConsentedHead` で決めるので、衝突の解消だけをたどる。
 // 返信を受けた再レビューは、同意を延ばさない。記録を読めなければ、延ばさずに進める。先頭が動いていれば、読むだけになる。
-function consentedResolutions(
+function consentedPushes(
   { deps, run }: RunFlow,
   location: PullRequestTarget,
   trigger: ReviewTrigger,
 ): readonly ConflictResolution[] {
   if (trigger === "reply") return [];
   try {
-    return deps.runs.listConflictResolutions(
-      location.repository,
-      location.number,
-    );
+    const { repository, number } = location;
+    return trigger === "fix"
+      ? deps.runs.listConflictResolutions(repository, number)
+      : consentedRevisionPushes(
+          deps.runs.listRevisionPushes(repository, number),
+        );
   } catch (error) {
     deps.logError(
-      `Failed to read the conflict resolutions of the pull request of review run ${run.id}:`,
+      `Failed to read the factory pushes to the pull request of review run ${run.id}:`,
       error,
     );
     return [];
@@ -358,7 +363,7 @@ async function pinPullRequest(
           headSha: fetched.sha,
           headShaAtLabel: location.headShaAtLabel,
           fixConsentedHeadSha,
-          resolutions: consentedResolutions(flow, location, trigger),
+          resolutions: consentedPushes(flow, location, trigger),
         }),
       };
     }

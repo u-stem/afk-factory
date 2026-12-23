@@ -55,6 +55,7 @@ import {
 } from "@/server/infrastructure/change-summary";
 import { readConflictResolutions } from "@/server/infrastructure/db/conflict-resolution-reads";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { readRevisionPushes } from "@/server/infrastructure/db/revision-push-reads";
 import {
   runs,
   workItems,
@@ -600,6 +601,9 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
 
     listConflictResolutions: (repository, prNumber) =>
       readConflictResolutions(db, repository, prNumber),
+
+    listRevisionPushes: (repository, prNumber) =>
+      readRevisionPushes(db, repository, prNumber),
 
     hasOtherOnBranch(runId, repository, branch) {
       return (

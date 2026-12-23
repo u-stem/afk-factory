@@ -1,3 +1,4 @@
+import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import {
   type ConflictResolution,
   isLinkedByConflictResolutions,
@@ -348,12 +349,66 @@ export function fixConsentedHead(facts: FixConsentFacts): string | null {
   if (facts.findings.length === 0) return null;
   if (facts.preparedHeadSha === null || facts.pushedSha === null) return null;
   const { preparedHeadSha } = facts;
-  const holds = facts.findings.every(
-    (finding) =>
-      finding.reviewMode === "executing" &&
-      finding.reviewedHeadSha === preparedHeadSha,
+  const holds = facts.findings.every((finding) =>
+    isConsentedFinding(finding, preparedHeadSha),
   );
   return holds ? facts.pushedSha : null;
+}
+
+// 修正の実行が運んでも、同意を延ばしてよい指摘か。コードを動かす方式のレビューが、修正の実行の始まった先頭を見て書いたものだけである。
+// 読むだけのレビューの指摘には、ほかの人の文が影響していることがあるため。
+function isConsentedFinding(
+  finding: FixConsentFacts["findings"][number],
+  preparedHeadSha: string,
+): boolean {
+  return (
+    finding.reviewMode === "executing" &&
+    finding.reviewedHeadSha === preparedHeadSha
+  );
+}
+
+/** 修正の実行が、PR の先頭を進めた記録。同意を延ばしてよいかは、まだ決めていない。 */
+export type RevisionPush = {
+  /** 実行を始めたときの、PR の先頭のコミット。 */
+  readonly headSha: string;
+  /** 実行が push したコミット。 */
+  readonly pushedSha: string;
+  /** 実行が運んだ依頼の中身のすべて。 */
+  readonly entries: readonly {
+    /** 知らない種別は null。 */
+    readonly kind: ChangeRequestEntryKind | null;
+    /** レビューの指摘の出どころ。指摘でないか、記録がなければ null。 */
+    readonly finding: FixConsentFacts["findings"][number] | null;
+  }[];
+};
+
+/**
+ * ラベルで始まるレビュー(`label`、`relabel`)で、同意を延ばしてよい修正の実行の push だけを選ぶ。
+ *
+ * 選んだ記録は、同意した先頭から今の先頭までをたどるのに使う(`isLinkedByConflictResolutions`)。
+ * 次のすべてを満たす push だけを選ぶ。
+ * - 運んだ中身が1件以上あり、種別がすべて分かる
+ * - 運んだレビューの指摘が、どれも、修正の後の再レビューで同意を延ばせるものである(`fixConsentedHead` と同じ条件)。出どころの記録がない指摘があれば、選ばない
+ * 指摘のほかの中身は、条件を持たない。画面の依頼も、受け取った GitHub のコメントも、ログインしているユーザーが書いたものだけだからである。
+ *
+ * @param pushes 同じ PR の、push した修正の実行の記録。並びは問わない。
+ * @returns 選んだ push の、始めたときの先頭と push したコミットの組。
+ */
+export function consentedRevisionPushes(
+  pushes: readonly RevisionPush[],
+): readonly ConflictResolution[] {
+  return pushes
+    .filter(
+      ({ headSha, entries }) =>
+        entries.length > 0 &&
+        entries.every(
+          ({ kind, finding }) =>
+            kind !== null &&
+            (kind !== "review_finding" ||
+              (finding !== null && isConsentedFinding(finding, headSha))),
+        ),
+    )
+    .map(({ headSha, pushedSha }) => ({ headSha, pushedSha }));
 }
 
 /** 修正の後の再レビューが、動かしてよいかを、前の先頭からの差分だけで判断してよいかを決める材料。保存した記録から読む。 */
