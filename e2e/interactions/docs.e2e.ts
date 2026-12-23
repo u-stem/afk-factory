@@ -99,3 +99,18 @@ test("an unknown page is not found, and the sidebar leads back to the first page
 
   await expect(page).toHaveURL(/\/docs\/overview$/);
 });
+
+test("the list of pages shows the headings of the open page at the usual width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openScreen(page, "/docs/overview", "概要");
+  const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
+
+  await pages.getByRole("link", { name: "作業項目の流れ" }).click();
+  await pages.getByRole("button", { name: "入力待ちになったら" }).click();
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
+  ).toBeInViewport();
+});

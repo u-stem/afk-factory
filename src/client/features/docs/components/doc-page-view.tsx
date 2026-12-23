@@ -60,7 +60,7 @@ export function DocPageView({ page }: { page: DocPage }) {
         <p className="mt-3 text-[17px]/relaxed text-pretty text-muted-foreground">
           <Phrases text={page.lead} />
         </p>
-        <div className="mt-4 @5xl:hidden">
+        <div className="mt-4 @3xl:hidden">
           <DocOutline headings={page.headings} variant="inline" />
         </div>
         <DocMarkdown source={page.body} />

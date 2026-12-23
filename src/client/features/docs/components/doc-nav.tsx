@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LayoutGroup, m } from "motion/react";
+import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { useId } from "react";
 
 import {
@@ -11,13 +11,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
+import { DocOutline } from "@/client/features/docs/components/doc-outline";
 import { DOC_CHAPTERS } from "@/client/features/docs/lib/doc-pages";
-import { SELECTION_SLIDE } from "@/client/lib/motion";
+import { ROW_PRESENCE, SELECTION_SLIDE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
 /**
  * ページの一覧。章ごとに分けて、左の列に置く。
  *
+ * 右の目次の列が出ない幅では、開いているページの下に、そのページの見出しを並べる。目次を、いつも見える所に置くため。
+ * 見出しの並びは、高さごと出入りする。
  * 選んだページの地は、選んだページへ滑って移る。ページを移っても作り直されないよう、枠に置く。
  *
  * @param current 開いているページの、URL の名前。
@@ -73,6 +76,29 @@ export function DocNav({
                       )}
                       {page.title}
                     </Link>
+                    <AnimatePresence initial={false}>
+                      {selected && (
+                        <m.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={ROW_PRESENCE}
+                          className="overflow-clip [overflow-clip-margin:4px] @5xl:hidden"
+                        >
+                          {/* 左の線は、今読んでいる見出しの印(`OutlineList` の `-left-3`)と、同じ位置に引く。 */}
+                          <div
+                            role="group"
+                            aria-label="目次"
+                            className="my-1 ml-2.5 border-l border-border py-0.5 pl-[11px]"
+                          >
+                            <DocOutline
+                              headings={page.headings}
+                              variant="nested"
+                            />
+                          </div>
+                        </m.div>
+                      )}
+                    </AnimatePresence>
                   </li>
                 );
               })}
