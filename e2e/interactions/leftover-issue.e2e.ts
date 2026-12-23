@@ -13,8 +13,12 @@ import { join } from "node:path";
 import type { IsolatedServer } from "@e2e/isolated-server";
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
 import { patchSettings, readRecords } from "@e2e/pipeline/support";
+import type { Page } from "@playwright/test";
 import { writeLeftoverIssues } from "@tools/showcase/leftover-github";
 import { LEFTOVER_ISSUE_ITEMS } from "@tools/showcase/seed";
+
+import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
+import type { Factory } from "@/shared/api-types";
 
 import { openScreen } from "./screen";
 
@@ -37,11 +41,45 @@ function closuresOf(factory: IsolatedServer): Promise<unknown[]> {
   return readRecords(join(factory.fakes.ghState, "issue-closures.jsonl"));
 }
 
+/**
+ * 画面が読むファクトリーの状態から、見本の項目と設定の変更が作る、周期で読み直す理由をなくす。
+ *
+ * 見本には一時停止と PR の確認待ちの項目があり、そのままでは、Issue を閉じている途中でなくても読み直すため。
+ *
+ * @returns 画面に渡した状態だけで決まる、読み直しの間隔。渡すたびに足す。null でないものがあれば、理由が残っている。
+ */
+async function quietFactory(
+  page: Page,
+): Promise<ReadonlySet<ReturnType<typeof livePollingInterval>>> {
+  const intervals = new Set<ReturnType<typeof livePollingInterval>>();
+  await page.route(/\/api\/factory$/, async (route) => {
+    const response = await route.fetch();
+    const factory: Factory = await response.json();
+    const { issues, pullRequests } = factory.githubIntake;
+    const quiet: Factory = {
+      ...factory,
+      pausedCount: 0,
+      inputQueuedCount: 0,
+      inReviewCount: 0,
+      configsUnread: false,
+      githubIntake: {
+        ...factory.githubIntake,
+        issues: { ...issues, reading: false },
+        pullRequests: { ...pullRequests, reading: false },
+      },
+    };
+    intervals.add(livePollingInterval(quiet, false));
+    await route.fulfill({ response, json: quiet });
+  });
+  return intervals;
+}
+
 test("closing the issue tells that it is on the way, and the notice leaves once it is closed", async ({
   factory,
   page,
 }) => {
   const { ghState } = factory.fakes;
+  const otherIntervals = await quietFactory(page);
   await openScreen(page, pathOf(factory, "leftover-open"), ISSUE.title);
   const notice = page.getByRole("note", { name: NOTICE });
   await expect(notice).toContainText("エージェントの判断で入れなかった");
@@ -64,8 +102,9 @@ test("closing the issue tells that it is on the way, and the notice leaves once 
   await expect
     .poll(() => closuresOf(factory), { timeout: 30_000 })
     .toContainEqual({ repository: REPOSITORY, number: ISSUE.number });
-  // 自動進行は切れているので、消えるのは、閉じている途中の詳細が、5秒ごとに読み直すためである。
+  // ほかの読み直す理由はないので、消えるのは、閉じている途中の詳細が、5秒ごとに読み直すためである。
   await expect(notice).toHaveCount(0, { timeout: 20_000 });
+  expect([...otherIntervals]).toEqual([null]);
   await expect(
     page.getByRole("heading", { level: 1, name: ISSUE.title }),
   ).toBeVisible();
