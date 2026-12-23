@@ -9850,6 +9850,14 @@ describe("createRunWorkItem with a product extension", () => {
     expect(world.productReads).toEqual([[EXTENSION, EXTENSION_SHA]]);
   });
 
+  test("gives the agent the instructions of a session that works", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.requests[0]?.audience).toBe("work");
+  });
+
   test("layers the product between the factory and the repository", async () => {
     const world = setUp({
       run: WITH_EXTENSION,
@@ -9861,7 +9869,7 @@ describe("createRunWorkItem with a product extension", () => {
 
     await world.start();
 
-    expect(world.written[0]?.instructions).toBe(
+    expect(world.written[0]?.instructions.work).toBe(
       "## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n見出しどうしで指示が食い違うときは、「ファクトリーの本体」の指示を、ほかの見出しの指示より優先してください。「プロダクトの拡張」と「リポジトリの拡張」の指示が食い違うときは、「リポジトリの拡張」の指示を優先してください。",
     );
   });

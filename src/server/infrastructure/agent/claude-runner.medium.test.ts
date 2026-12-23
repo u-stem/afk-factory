@@ -151,6 +151,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     cwd: folder,
     prompt: "Implement #12",
     extensionDir: "/run/ext",
+    audience: "work",
     expected: EXPECTED,
     model: null,
     effort: null,
@@ -922,6 +923,22 @@ describe("createClaudeRunner", () => {
       "Implement #12",
     ]);
   });
+
+  test.each([
+    ["read", "/run/ext/instructions.read.md"],
+    ["github", "/run/ext/instructions.github.md"],
+    ["work", "/run/ext/instructions.md"],
+  ] as const)(
+    "passes the instructions written for the audience (%s)",
+    async (audience, file) => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ audience }));
+
+      const args = writtenArgs();
+      expect(args[args.indexOf("--append-system-prompt-file") + 1]).toBe(file);
+    },
+  );
 
   describe("with deny rules to pass as launch arguments", () => {
     const denying = {

@@ -91,7 +91,7 @@ describe("mergeExtensions", () => {
   test("joins instructions from the widest stage with headings and ends by putting the factory first and the repository over the product", () => {
     const merged = mergedOk([factoryStage(), repositoryStage()]);
 
-    expect(merged.instructions).toBe(
+    expect(merged.instructions.work).toBe(
       `## ファクトリーの本体\n\nfactory rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
     );
   });
@@ -103,7 +103,7 @@ describe("mergeExtensions", () => {
       repositoryStage(),
     ]);
 
-    expect(merged.instructions).toBe(
+    expect(merged.instructions.work).toBe(
       `## ファクトリーの本体\n\nfactory rules\n\n## プロダクトの拡張\n\nproduct rules\n\n## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
     );
   });
@@ -161,13 +161,46 @@ describe("mergeExtensions", () => {
     ]);
   });
 
+  test("gives each audience the files for it and for the audiences before it", () => {
+    const merged = mergedOk([
+      factoryStage({
+        instructions: [
+          { name: "a.md", content: "for all" },
+          { name: "b.md", content: "for github", audience: "github" },
+          { name: "c.md", content: "for work", audience: "work" },
+        ],
+      }),
+    ]);
+
+    const text = (body: string) =>
+      `## ファクトリーの本体\n\n${body}\n\n${PRIORITY}`;
+    expect(merged.instructions).toEqual({
+      read: text("for all"),
+      github: text("for all\n\nfor github"),
+      work: text("for all\n\nfor github\n\nfor work"),
+    });
+  });
+
+  test("omits the heading of a stage whose files do not reach the audience", () => {
+    const merged = mergedOk([
+      factoryStage({
+        instructions: [{ name: "c.md", content: "for work", audience: "work" }],
+      }),
+      repositoryStage(),
+    ]);
+
+    expect(merged.instructions.read).toBe(
+      `## リポジトリの拡張\n\nrepository rules\n\n${PRIORITY}`,
+    );
+  });
+
   test("omits the heading of a stage without instructions", () => {
     const merged = mergedOk([
       factoryStage(),
       repositoryStage({ instructions: [] }),
     ]);
 
-    expect(merged.instructions).toBe(
+    expect(merged.instructions.work).toBe(
       `## ファクトリーの本体\n\nfactory rules\n\n${PRIORITY}`,
     );
   });
@@ -175,7 +208,7 @@ describe("mergeExtensions", () => {
   test("is empty when no stage has instructions", () => {
     const merged = mergedOk([factoryStage({ instructions: [] })]);
 
-    expect(merged.instructions).toBe("");
+    expect(merged.instructions.work).toBe("");
   });
 
   test("keeps the skill of the narrower stage when names collide", () => {
@@ -517,7 +550,7 @@ describe("mergeExtensions", () => {
       }),
     ]);
 
-    expect(merged.instructions).toBe(
+    expect(merged.instructions.work).toBe(
       `## リポジトリの拡張\n\nroot rules\n\ndot rules\n\n${PRIORITY}`,
     );
   });

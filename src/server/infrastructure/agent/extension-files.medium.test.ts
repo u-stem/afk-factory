@@ -43,6 +43,18 @@ const FULL_NAME = "acme/blog";
 
 const FACTORY_STAGE_DIR = join(import.meta.dir, "factory-stage");
 
+// 本体の指示のファイルの記録。どの実行の記録にも、届け先によらず、すべてが先頭に入る。
+const FACTORY_INSTRUCTION_RECORDS = [
+  "instructions.md",
+  "instructions-github.md",
+  "instructions-work.md",
+].map((name) => ({
+  kind: "instructions" as const,
+  name,
+  stage: "factory" as const,
+  sha: null,
+}));
+
 // 本体の初期設定の skill のフォルダ。ソースの `factory-stage/skills/` の下にある。
 const BUNDLED_SKILL_DIR = join(FACTORY_STAGE_DIR, "skills", "initial-setup");
 
@@ -234,6 +246,8 @@ describe("loadFactoryFiles", () => {
 
   test.each([
     ["instructions.md"],
+    ["instructions-github.md"],
+    ["instructions-work.md"],
     ["pr-template.md"],
     ["skills/initial-setup/SKILL.md"],
     ["skills/initial-setup/references/more.md"],
@@ -1454,7 +1468,15 @@ describe("createExtensionStore", () => {
 
     await writeExtensions(merged, sha);
 
-    expect(await readText("instructions.md")).toBe(merged.instructions);
+    expect([
+      await readText("instructions.read.md"),
+      await readText("instructions.github.md"),
+      await readText("instructions.md"),
+    ]).toEqual([
+      merged.instructions.read,
+      merged.instructions.github,
+      merged.instructions.work,
+    ]);
   });
 
   test("passes the comments of the repository's instructions and skills as they are", async () => {
@@ -2099,12 +2121,7 @@ describe("createExtensionStore", () => {
       const { record } = await writeExtensions(merged, sha);
 
       expect(record).toEqual([
-        {
-          kind: "instructions",
-          name: "instructions.md",
-          stage: "factory",
-          sha: null,
-        },
+        ...FACTORY_INSTRUCTION_RECORDS,
         { kind: "skill", name: "lint", stage: "repository", sha },
         { kind: "agent", name: "reviewer", stage: "repository", sha },
         {
@@ -2233,12 +2250,7 @@ describe("createExtensionStore", () => {
       const { record } = await writeLayered(merged, productSha, sha);
 
       expect(record).toEqual([
-        {
-          kind: "instructions",
-          name: "instructions.md",
-          stage: "factory",
-          sha: null,
-        },
+        ...FACTORY_INSTRUCTION_RECORDS,
         { kind: "skill", name: "lint", stage: "product", sha: productSha },
         { kind: "agent", name: "reviewer", stage: "repository", sha },
       ]);
@@ -2683,7 +2695,7 @@ describe("createExtensionStore", () => {
       [
         "removed folder",
         (ext) => rmSync(ext, { recursive: true }),
-        "instructions.md",
+        "instructions.github.md",
       ],
     ])("names the path that changed (%s)", async (_case, change, path) => {
       const { merged, sha } = await mergedWith({
@@ -2877,7 +2889,7 @@ describe("createExtensionStore", () => {
         ],
       };
       const merged: MergedExtensions = {
-        instructions: "",
+        instructions: { read: "", github: "", work: "" },
         skills: stage.skills.map((item) => ({ ...item, stage: "repository" })),
         agents: [],
         mcpServers: {},
@@ -2896,7 +2908,7 @@ describe("createExtensionStore", () => {
 
     test("refuses to write two agents whose names differ only in case", async () => {
       const merged: MergedExtensions = {
-        instructions: "",
+        instructions: { read: "", github: "", work: "" },
         skills: [],
         agents: [
           { name: "Bar", source: ".claude/agents/Bar.md", stage: "repository" },
@@ -2969,7 +2981,15 @@ describe("createExtensionStore().writeBundled", () => {
 
     await writeBundled(merged);
 
-    expect(await readText("instructions.md")).toBe(merged.instructions);
+    expect([
+      await readText("instructions.read.md"),
+      await readText("instructions.github.md"),
+      await readText("instructions.md"),
+    ]).toEqual([
+      merged.instructions.read,
+      merged.instructions.github,
+      merged.instructions.work,
+    ]);
   });
 
   test("writes the settings of a session with tools and the settings without hooks", async () => {

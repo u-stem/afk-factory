@@ -19,6 +19,7 @@ export function agentRequest(
     cwd: "/work",
     prompt: "do the work",
     extensionDir: "/ext",
+    audience: "work",
     expected: {
       tools: ["Task", "Bash", "Read"],
       disallowedTools: ["Bash(git push:*)", "Bash(gh:*)"],

@@ -435,6 +435,14 @@ describe("judgeWithoutTools", () => {
       ]).toEqual([[], []]);
     });
 
+    test("passes only the instructions that every session gets", async () => {
+      const { judge, calls } = setup();
+
+      await judge();
+
+      expect(calls.requests[0]?.audience).toBe("read");
+    });
+
     test("keeps the other expectations of the written extensions", async () => {
       const { judge, calls } = setup();
 

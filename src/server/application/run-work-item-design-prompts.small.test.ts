@@ -37,15 +37,12 @@ const SPLITTABLE = { criteriaCount: 12, splittable: true };
 const IMPLEMENT_WITH_DESIGN = [
   "次の作業項目を実装し、作業ブランチにコミットまで行ってください。",
   "",
-  "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
-  "",
   "作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、その出力を渡して、直すよう頼みます。作業の間は、変えたものに関わるテストと検証だけを、変えた直後に流してください。すべての検証を流すのは、ファクトリーです。終える前に、自分で流す必要はありません。",
   "",
   [
-    "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、次のように進めてください。",
-    "- 変える前に、それを使うファイルの数を、検索で調べてください。多いときは、一度に変えず、小さな段に分ける計画を立ててください。",
-    "- 先に広げて、最後に締めてください。新しい欄は任意で足し、使う側を移してから、必須にします。新しいメソッドは足して、呼ぶ側を移してから、古いものを消します。締めるまでを、この作業の中で終えてください。",
-    "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。壊れたまま次の変更に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
+    "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
+    "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移してから、必須にするか、古いものを消します。締めるまでを、この作業の中で終えてください。",
+    "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
   ].join("\n"),
   "",
   [
@@ -314,23 +311,9 @@ describe("designPrompt", () => {
     expect(prompt).toContain("決まっていない点として残してください");
   });
 
-  test("tells that recommending is not deciding", () => {
-    expect(prompt).toContain("勧めるのは、決めることではありません。");
-  });
-
-  test("tells that the approval is what accepts the recommendation", () => {
+  test("asks only to prepare a recommendation, and leaves how to write it to the report", () => {
     expect(prompt).toContain(
-      "人が設計を承認して、はじめて、勧めを受け入れたことになります。",
-    );
-  });
-
-  test("tells to attach a recommendation to a point that is left open", () => {
-    expect(prompt).toContain("残すときは、勧める選択肢を添えてください。");
-  });
-
-  test("names the exception to the recommendation in the stage prompt", () => {
-    expect(prompt).toContain(
-      "人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要って勧められないときだけは、添えなくてかまいません。",
+      "決まっていない点として残してください。後で勧める選択肢も書けるように、材料を読んでおいてください。\n",
     );
   });
 

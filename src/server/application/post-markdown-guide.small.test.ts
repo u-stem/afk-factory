@@ -8,7 +8,7 @@ import {
 describe("postMarkdownGuide", () => {
   test("says that the text is posted to GitHub as Markdown", () => {
     expect(postMarkdownGuide("答えの文")[0]).toBe(
-      "- 答えの文は、GitHub に、Markdown のまま書かれます。GitHub の画面で、人が読みます。",
+      "- 答えの文は、GitHub に、Markdown のまま書かれます。",
     );
   });
 
@@ -18,27 +18,21 @@ describe("postMarkdownGuide", () => {
     );
   });
 
-  test("tells that a mention is wrapped, not sent", () => {
+  test("tells not to write a mention", () => {
     expect(postMarkdownGuide("x").join("\n")).toContain(
-      "`@名前` は、書かないでください。書いても、ファクトリーがコードの範囲に包むので、通知は送られません。",
+      "`@名前` は、書かないでください。",
     );
   });
 
   test("tells not to break a line inside a paragraph", () => {
     expect(postMarkdownGuide("x").join("\n")).toContain(
-      "段落の途中で、改行しないでください。",
+      "1つの段落は、1行に書いてください。",
     );
   });
 
-  test("tells not to write a tag of HTML", () => {
+  test("tells not to write a tag or a comment of HTML, which are shown as text", () => {
     expect(postMarkdownGuide("x").join("\n")).toContain(
-      "HTML のタグは、書かないでください。Markdown で書いてください。",
-    );
-  });
-
-  test("tells that a tag and a comment of HTML are shown as text", () => {
-    expect(postMarkdownGuide("x").join("\n")).toContain(
-      "`<details>` や `<img>` や HTML のコメント(`<!-- -->`)は、タグにならず、そのまま文字で見えます。",
+      "HTML のタグとコメントは、書かないでください。そのまま文字で見えます。",
     );
   });
 
@@ -51,12 +45,6 @@ describe("postMarkdownGuide", () => {
   test("tells to write a path from the root of the repository", () => {
     expect(postMarkdownGuide("x").join("\n")).toContain(
       "ファイルは、リポジトリ直下からのパス(`src/a.ts` など)で書いてください。",
-    );
-  });
-
-  test("tells that a path of this Mac is replaced, also in code", () => {
-    expect(postMarkdownGuide("x").join("\n")).toContain(
-      "この Mac のフォルダのパスは、`~` などの短い名前に書き換えられます。コードの囲みの中も同じです。",
     );
   });
 

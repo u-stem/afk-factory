@@ -48,10 +48,9 @@ const FACTORY_RUNS_ALL_CHECKS =
 
 // ほかのファイルが使う形を変えるときの作り方。実装と続きの実行に、同じ文を渡す。
 const SHARED_SHAPE_RULES_TEXT = [
-  "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、次のように進めてください。",
-  "- 変える前に、それを使うファイルの数を、検索で調べてください。多いときは、一度に変えず、小さな段に分ける計画を立ててください。",
-  "- 先に広げて、最後に締めてください。新しい欄は任意で足し、使う側を移してから、必須にします。新しいメソッドは足して、呼ぶ側を移してから、古いものを消します。締めるまでを、この作業の中で終えてください。",
-  "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。壊れたまま次の変更に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
+  "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
+  "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移してから、必須にするか、古いものを消します。締めるまでを、この作業の中で終えてください。",
+  "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
 ].join("\n");
 
 // 既存の判定や決まりを写すときの作り方。実装と続きの実行に、同じ文を渡す。
@@ -102,12 +101,10 @@ describe("implementPrompt", () => {
     expect(prompt).not.toMatch(/#\d/);
   });
 
-  test("tells the agent to ask instead of committing a guess", () => {
+  test("leaves the rule not to commit a guess to the instructions of the factory", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
-    expect(prompt).toContain(
-      "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
-    );
+    expect(prompt).not.toContain("推測でコミット");
   });
 
   test("tells that the factory runs the checks after the work and asks to fix a failure", () => {
@@ -128,19 +125,11 @@ describe("implementPrompt", () => {
     expect(prompt).toContain(FACTORY_RUNS_ALL_CHECKS);
   });
 
-  test("tells to count the files that use a shared shape before changing it", () => {
+  test("tells to look for the users of a shared shape and to split the work when there are many", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain(
-      "変える前に、それを使うファイルの数を、検索で調べてください。",
-    );
-  });
-
-  test("tells to plan small steps when many files use the shape", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
-
-    expect(prompt).toContain(
-      "多いときは、一度に変えず、小さな段に分ける計画を立ててください。",
+      "ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、",
     );
   });
 
@@ -148,7 +137,7 @@ describe("implementPrompt", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain(
-      "先に広げて、最後に締めてください。新しい欄は任意で足し、使う側を移してから、必須にします。新しいメソッドは足して、呼ぶ側を移してから、古いものを消します。",
+      "先に広げて、最後に締めてください。\n- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移してから、必須にするか、古いものを消します。",
     );
   });
 
@@ -162,14 +151,14 @@ describe("implementPrompt", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain(
-      "変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。",
+      "変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、",
     );
   });
 
   test("tells not to move on to the next change while broken", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
-    expect(prompt).toContain("壊れたまま次の変更に移らないでください。");
+    expect(prompt).toContain("壊れたまま次に移らないでください。");
   });
 
   test("tells where the commands of the checks are", () => {
@@ -257,10 +246,8 @@ describe("continuationPrompt", () => {
   const prompt = (overrides: Partial<ContinuationStop> = {}) =>
     continuationPrompt(ITEM, { ...STOP, ...overrides }, nonce);
 
-  test("tells the agent to ask instead of committing a guess", () => {
-    expect(prompt()).toContain(
-      "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
-    );
+  test("leaves the rule not to commit a guess to the instructions of the factory", () => {
+    expect(prompt()).not.toContain("推測でコミット");
   });
 
   test("tells that the factory runs the checks after the work and asks to fix a failure", () => {
@@ -281,7 +268,7 @@ describe("continuationPrompt", () => {
 
   test("tells to run the type check with the tests right after changing a shape", () => {
     expect(prompt()).toContain(
-      "変えた直後に、テストのコードも含めて、型の検査かコンパイルを行うコマンドを流してください。",
+      "変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、",
     );
   });
 

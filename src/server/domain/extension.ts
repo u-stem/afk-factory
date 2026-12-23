@@ -17,6 +17,27 @@ export const EXTENSION_RECORD_KINDS = [
   "skipped",
 ] as const;
 
+/**
+ * 指示の届け先の一覧。セッションにできることの、少ない順に並べる。
+ *
+ * - `read`: ファイルを読むか、道具を持たずに答えを書くセッション
+ * - `github`: `read` に加えて、GitHub を読む道具を持つセッション
+ * - `work`: `github` に加えて、コマンドを動かし、ファイルを書き換えられるセッション
+ *
+ * 後の届け先は、前の届け先にできることを、すべて持つ。指示は、書いた届け先と、それより後の届け先に渡す。
+ */
+export const INSTRUCTION_AUDIENCES = ["read", "github", "work"] as const;
+
+/** 指示の届け先。 */
+export type InstructionAudience = (typeof INSTRUCTION_AUDIENCES)[number];
+
+/** `ext/` の、届け先ごとの指示のファイル。 */
+export const INSTRUCTION_FILES = {
+  read: "instructions.read.md",
+  github: "instructions.github.md",
+  work: "instructions.md",
+} as const satisfies Record<InstructionAudience, string>;
+
 /** `ext/` の、エージェントに渡す設定のファイル。 */
 export const SETTINGS_FILE = "settings.json";
 
@@ -91,6 +112,8 @@ export type InstructionFile = {
   /** 記録に残す名前。プロダクトとリポジトリの拡張は、それぞれのリポジトリ直下からのパス、本体は同梱したファイルの名前。 */
   readonly name: string;
   readonly content: string;
+  /** 渡す届け先のうち、できることが最も少ないもの。省くと `read` で、すべての届け先に渡す。本体だけが使う。 */
+  readonly audience?: InstructionAudience;
 };
 
 /** 1つの段が持つ拡張。 */
@@ -140,8 +163,8 @@ type ExtensionRecord = {
 
 /** 段を重ねた結果。 */
 export type MergedExtensions = {
-  /** 段ごとに見出しを付けて連結し、末尾に優先の順を伝える文を足したもの。どの段にも指示がなければ空文字。 */
-  readonly instructions: string;
+  /** 届け先ごとの指示。届け先に渡すファイルを、段ごとに見出しを付けて連結し、末尾に優先の順を伝える文を足したもの。渡す指示がなければ空文字。 */
+  readonly instructions: Readonly<Record<InstructionAudience, string>>;
   readonly skills: readonly MergedItem[];
   readonly agents: readonly MergedItem[];
   readonly mcpServers: Readonly<Record<string, unknown>>;
@@ -151,6 +174,7 @@ export type MergedExtensions = {
   readonly allow: readonly string[];
   /** 和。重複なし。 */
   readonly deny: readonly string[];
+  /** 指示のファイルは、渡す届け先によらず、すべてを書く。 */
   readonly record: readonly ExtensionRecord[];
 };
 
@@ -189,11 +213,33 @@ const PRIORITY_NOTE = [
   `「${STAGE_HEADINGS.product}」と「${STAGE_HEADINGS.repository}」の指示が食い違うときは、「${STAGE_HEADINGS.repository}」の指示を優先してください。`,
 ].join("");
 
+// 届け先に渡す指示のファイルか。
+function reaches(file: InstructionFile, audience: InstructionAudience) {
+  return (
+    INSTRUCTION_AUDIENCES.indexOf(file.audience ?? "read") <=
+    INSTRUCTION_AUDIENCES.indexOf(audience)
+  );
+}
+
+// 1つの届け先に渡す指示を、段ごとに見出しを付けて、広い順につなぐ。渡すファイルのない段は、見出しも書かない。
+function instructionsFor(
+  stages: readonly StageExtensions[],
+  audience: InstructionAudience,
+): string {
+  const sections = stages.flatMap((stage) => {
+    const files = stage.instructions.filter((file) => reaches(file, audience));
+    if (files.length === 0) return [];
+    const body = files.map((file) => file.content).join("\n\n");
+    return [`## ${STAGE_HEADINGS[stage.stage]}\n\n${body}`];
+  });
+  return sections.length === 0 ? "" : [...sections, PRIORITY_NOTE].join("\n\n");
+}
+
 /**
  * 段の拡張を重ねる。
  *
  * 名前が同じ skill、サブエージェント、MCP サーバーは、より後の（狭い）段のものが残る。
- * 指示は、段ごとに見出しを付けて広い順に連結する。1つの段に複数のファイルがあれば、空行でつなぐ。
+ * 指示は、届け先(`InstructionAudience`)ごとに、段ごとに見出しを付けて広い順に連結する。1つの段に複数のファイルがあれば、空行でつなぐ。
  * 指示の優先は、部品の置き換えと違い、本体がいつも先で、その次がリポジトリの拡張、最後がプロダクトの拡張である。
  * allow と deny は、すべての段の和を取る。
  *
@@ -219,24 +265,19 @@ export function mergeExtensions(
   >();
   const allow = new Set<string>();
   const deny = new Set<string>();
-  const sections: string[] = [];
   const record: ExtensionRecord[] = [];
   // フックは名前を持たず、置き換えの対象にならない。プロダクトの拡張の段だけが持てる。
   const hooksStage = stages.find(carriesHooks);
 
   for (const stage of stages) {
-    if (stage.instructions.length > 0) {
-      const body = stage.instructions.map((file) => file.content).join("\n\n");
-      sections.push(`## ${STAGE_HEADINGS[stage.stage]}\n\n${body}`);
-      // 指示は部品の名前を持たないので、記録には元のファイルの名前を、読んだファイルごとに書く。
-      for (const file of stage.instructions) {
-        record.push({
-          kind: "instructions",
-          name: file.name,
-          stage: stage.stage,
-          sha: stage.sha,
-        });
-      }
+    // 指示は部品の名前を持たないので、記録には元のファイルの名前を、読んだファイルごとに書く。
+    for (const file of stage.instructions) {
+      record.push({
+        kind: "instructions",
+        name: file.name,
+        stage: stage.stage,
+        sha: stage.sha,
+      });
     }
     for (const [name, value] of Object.entries(stage.mcpServers)) {
       mcpServers.set(name, { value, stage });
@@ -278,8 +319,11 @@ export function mergeExtensions(
   return {
     ok: true,
     value: {
-      instructions:
-        sections.length === 0 ? "" : [...sections, PRIORITY_NOTE].join("\n\n"),
+      instructions: {
+        read: instructionsFor(stages, "read"),
+        github: instructionsFor(stages, "github"),
+        work: instructionsFor(stages, "work"),
+      },
       skills: survivingItems(skills),
       agents: survivingItems(agents),
       mcpServers: Object.fromEntries(

@@ -12,6 +12,7 @@ import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 import {
   type ExpectedInit,
   initMismatches,
+  INSTRUCTION_FILES,
   MCP_READ_ONLY_FILE,
   SETTINGS_DENY_TOOLS_FILE,
   SETTINGS_FILE,
@@ -111,6 +112,7 @@ function guardMismatches(
  *
  * - `--setting-sources ""` と `CLAUDE_CODE_DISABLE_CLAUDE_MDS`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY` で、利用者の設定、CLAUDE.md、メモリを読ませない
  * - 道具と権限のモードは、`system/init` と突き合わせる値をそのまま渡す。渡す値と比べる値を1か所で決めるため
+ * - 指示は、届け先(`audience`)のファイルを渡す。起動の道具からは選ばない
  * - 本体の deny の規則は、`--disallowedTools` でも渡す。設定のファイルの deny と同じ規則を、起動の引数でも固定するため
  * - `--disallowedTools` は、続く値をいくつでも飲み込む。直後に別の引数が続く位置に置き、規則がないときは引数ごと省く
  * - 道具を1つも渡さない起動(PR の本文、修正依頼の答え)は、フックをすべて切る設定のファイルを渡す。止められる道具の呼び出しがなく、構造化した出力の内部の道具を止められたり、起動と終わりのフックが動いたりするため
@@ -152,7 +154,7 @@ export function claudeArgs(command: string, request: AgentRequest): string[] {
       ? []
       : ["--disallowedTools", ...request.expected.disallowedTools]),
     "--append-system-prompt-file",
-    join(ext, "instructions.md"),
+    join(ext, INSTRUCTION_FILES[request.audience]),
     "--settings",
     join(ext, settingsFileOf(request, noTools)),
     ...(noMcp
