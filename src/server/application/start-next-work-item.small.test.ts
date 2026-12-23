@@ -834,6 +834,7 @@ function setUp(options: Options = {}) {
           })),
       },
       checks: extensionChecks,
+      blocks,
     }),
     blocks,
     reviewCiWait: {
@@ -1268,7 +1269,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
 
       expect([result, world.blocks.get("item-a"), world.added]).toEqual([
         { idle: "nothing_to_start" },
-        { reason: "extension_unavailable", repository: "acme/kit" },
+        { reason: "extension_denied", repository: "acme/kit" },
         [],
       ]);
     },
@@ -1321,6 +1322,132 @@ describe("re-validating the extension repository by its GitHub id", () => {
     delete world.extensionAnswers[KIT_ID];
 
     expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
+  test("marks the item as denied once a repository that could not be synced is denied", async () => {
+    const world = setUp({
+      ...LINKED,
+      syncs: { "acme/kit": { ok: false, detail: "offline" } },
+    });
+    await world.startNext();
+    const before = world.blocks.get("item-a")?.reason;
+    // 使ってよいと確かめた答えを使い回す10分が過ぎてから、GitHub に問い合わせ直す。
+    world.clock.now = new Date(world.clock.now.getTime() + 10 * 60_000);
+    world.extensionAnswers[KIT_ID] = answer({ isArchived: true });
+
+    await world.startNext();
+
+    expect([before, world.blocks.get("item-a")?.reason]).toEqual([
+      "extension_unavailable",
+      "extension_denied",
+    ]);
+  });
+
+  test("marks the item as unavailable once a denied repository is usable but cannot be synced", async () => {
+    const world = setUp({
+      ...LINKED,
+      extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+      syncs: { "acme/kit": { ok: false, detail: "offline" } },
+    });
+    await world.startNext();
+    const before = world.blocks.get("item-a")?.reason;
+    world.clock.now = new Date(world.clock.now.getTime() + RECHECK_WAIT_MS);
+    delete world.extensionAnswers[KIT_ID];
+
+    await world.startNext();
+
+    expect([before, world.blocks.get("item-a")?.reason]).toEqual([
+      "extension_denied",
+      "extension_unavailable",
+    ]);
+  });
+
+  describe("when the check of the start does not reach a marked item", () => {
+    const UNAVAILABLE = {
+      reason: "extension_unavailable",
+      repository: "acme/kit",
+    } as const;
+    const DENIED = {
+      reason: "extension_denied",
+      repository: "acme/kit",
+    } as const;
+
+    test.each<[string, Options]>([
+      [
+        "a review waits for the CI",
+        {
+          candidates: [candidate("item-a", 1, { kind: "review" })],
+          waitsForCi: ["item-a"],
+        },
+      ],
+      ["auto-run is off", { settings: { autoRun: false } }],
+    ])("follows the sweep while %s", async (_case, options) => {
+      const world = setUp({
+        ...LINKED,
+        ...options,
+        extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+      });
+      world.blocks.set("item-a", UNAVAILABLE);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual(DENIED);
+    });
+
+    test("follows the check of another item that shares the extension repository", async () => {
+      const world = setUp({
+        ...LINKED,
+        candidates: [
+          candidate("item-a", 1, { kind: "review" }),
+          candidate("item-c", 2),
+        ],
+        waitsForCi: ["item-a"],
+      });
+      // 正しいと覚えているので、全体の確かめは飛ばされ、item-c の確かめだけが、アーカイブを見つける。
+      await world.extensionChecks
+        .beginRound()
+        .check({ fullName: "acme/kit", githubId: KIT_ID }, { throttle: false });
+      world.clock.now = new Date(world.clock.now.getTime() + 10 * 60_000);
+      world.extensionAnswers[KIT_ID] = answer({ isArchived: true });
+      world.blocks.set("item-a", UNAVAILABLE);
+
+      await world.startNext();
+
+      expect(world.blocks.get("item-a")).toEqual(DENIED);
+    });
+  });
+
+  test("keeps the denied mark within the wait without asking GitHub again", async () => {
+    const world = setUp({
+      ...LINKED,
+      extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+    });
+    await world.startNext();
+    world.clock.now = new Date(world.clock.now.getTime() + TICK_MS);
+
+    await world.startNext();
+
+    expect([
+      world.blocks.get("item-a")?.reason,
+      world.extensionLookups,
+    ]).toEqual(["extension_denied", [KIT_ID]]);
+  });
+
+  test("keeps the denied mark when GitHub cannot be asked again", async () => {
+    const world = setUp({
+      ...LINKED,
+      extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+    });
+    await world.startNext();
+    world.clock.now = new Date(world.clock.now.getTime() + RECHECK_WAIT_MS);
+    world.extensionAnswers[KIT_ID] = { ok: false, failure: "gh_network" };
+
+    const result = await world.startNext();
+
+    expect([result, world.blocks.get("item-a")]).toEqual([
+      { idle: "gh_network" },
+      { reason: "extension_denied", repository: "acme/kit" },
+    ]);
   });
 
   describe("when the extension repository was renamed", () => {
@@ -1397,7 +1524,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
       await world.startNext();
 
       expect(world.blocks.get("item-a")).toEqual({
-        reason: "extension_unavailable",
+        reason: "extension_denied",
         repository: "acme/kit",
       });
     });

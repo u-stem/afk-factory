@@ -4,7 +4,10 @@ import { createCheckRegisteredExtensions } from "@/server/application/check-regi
 import type {
   ExtensionCheckOutcome,
   ExtensionRound,
+  ExtensionRoundOutcome,
 } from "@/server/application/product-extension-checks";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import type { StartBlockReason } from "@/server/domain/start-blocker";
 
 const VALID: ExtensionCheckOutcome = {
   kind: "checked",
@@ -18,12 +21,19 @@ function setUp(options: {
   readonly extensions: readonly string[];
   /** GitHub の ID ごとの、最後の答え。 */
   readonly last?: Readonly<Record<string, ExtensionCheckOutcome>>;
+  /** 確かめの答え。既定は、正しい。 */
+  readonly outcome?: ExtensionRoundOutcome;
 }) {
+  const blocks = createStartBlocks();
+  blocks.set("item-1", {
+    reason: "extension_unavailable",
+    repository: "acme/kit",
+  });
   const calls: { fullName: string; throttle: boolean }[] = [];
   const round: ExtensionRound = {
     check: async ({ fullName }, { throttle }) => {
       calls.push({ fullName, throttle });
-      return VALID;
+      return options.outcome ?? VALID;
     },
   };
   const check = createCheckRegisteredExtensions({
@@ -35,8 +45,9 @@ function setUp(options: {
         })),
     },
     checks: { last: (githubId) => options.last?.[githubId] },
+    blocks,
   });
-  return { run: () => check(round), calls };
+  return { run: () => check(round), calls, blocks };
 }
 
 describe("createCheckRegisteredExtensions", () => {
@@ -101,6 +112,26 @@ describe("createCheckRegisteredExtensions", () => {
       expect(world.calls.length).toBe(1);
     },
   );
+
+  test.each<[string, ExtensionRoundOutcome, StartBlockReason | undefined]>([
+    [
+      "replaces the marks when the repository is denied",
+      { kind: "denied", reason: "archived" },
+      "extension_denied",
+    ],
+    ["clears the marks when the repository is valid", VALID, undefined],
+    [
+      "keeps the marks when GitHub cannot be asked",
+      { kind: "unverified", failure: "gh_network" },
+      "extension_unavailable",
+    ],
+  ])("%s", async (_case, outcome, reason) => {
+    const world = setUp({ extensions: ["acme/kit"], outcome });
+
+    await world.run();
+
+    expect(world.blocks.reasonOf("item-1")).toBe(reason);
+  });
 
   test("checks nothing when no product links an extension repository", async () => {
     const world = setUp({ extensions: [] });

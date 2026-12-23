@@ -435,6 +435,7 @@ describe("waitStopOf", () => {
     ["missing_config", "person"],
     ["invalid_config", "person"],
     ["config_present", "person"],
+    ["extension_denied", "person"],
     ["extension_invalid", "person"],
     ["investigation_backlog", "person"],
     ["not_found", "person"],

@@ -5,6 +5,10 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import {
+  extensionStartOf,
+  refreshExtensionMarks,
+} from "@/server/application/extension-marks";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import {
   factoryStopsOf,
@@ -352,7 +356,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
  * 拡張リポジトリは、着手のたびに、GitHub の ID で使ってよいかを確かめる。確かめた答えは、使ってよければ10分間使い回す。
- * 使ってはいけないか、取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。
+ * 使ってはいけなければ `extension_denied`、取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。
  * GitHub に問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 名前が変わっていれば、今の名前を保存先に書き戻し、実行には今の名前を写す。
  * 確かめと間隔は `product-extension-checks.ts` が受け持つ。結んだ全拡張リポジトリも、設定のファイルと同じ回に確かめる(`checkExtensions`)。
@@ -535,7 +539,7 @@ async function startRound(
   // 作業項目の着手も同じ回を使い、この回で取り込んだリポジトリを取り込み直さない。
   const configRound = deps.configs.beginRound();
   await deps.checkConfigs(configRound);
-  // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、取り込めないことと中身の誤りを言えるようにするため。
+  // 拡張リポジトリも、同じ間隔で確かめる。設定の画面の行が、使ってはいけないこと、取り込めないこと、中身の誤りを言えるようにするため。
   const extensionRound = deps.extensionChecks.beginRound();
   await deps.checkExtensions(extensionRound);
   const now = deps.clock.now();
@@ -1812,7 +1816,7 @@ type ExtensionGate =
   | { readonly kind: "failed"; readonly failure: GhFailure };
 
 // プロダクトの拡張リポジトリが、使ってよく、読めて、中身が正しいかを答える。
-// 使ってはいけないか、取り込めないか、正しくなければ、`extension_unavailable` か `extension_invalid` の印を付ける。
+// 使ってはいけなければ `extension_denied`、取り込めなければ `extension_unavailable`、正しくなければ `extension_invalid` の印を付ける。
 // 結んでいなければ、拡張リポジトリの印を外して、着手してよいと答える。
 // 印のある項目の拡張リポジトリは、最近確かめたなら、確かめずに、最後の答えを使う。
 // ただし、この回にどのみち確かめる拡張リポジトリ(`unthrottled`)は待たない。印のない項目だけが新しい中身を見て、上にある印のある項目より先に着手しないため。
@@ -1836,30 +1840,23 @@ async function hasExtension(
   if (outcome.kind === "unverified") {
     return { kind: "failed", failure: outcome.failure };
   }
-  if (outcome.kind === "checked" && outcome.verdict.kind === "valid") {
+  // 印の名前は、確かめの後に保存先から読み直した名前にする。確かめが改名を書き戻していると、確かめる前に読んだ名前は古い。
+  const current = extensionOf(deps, candidate.productId);
+  // 待ちのために、この確かめが届かない項目の印も、同じ答えに揃える。
+  refreshExtensionMarks(deps.blocks, link, current, outcome);
+  const checked = extensionStartOf(outcome, current?.fullName ?? link.fullName);
+  if (checked.ok) {
     clearExtensionBlock(deps, id);
     return {
       kind: "go",
       extension: {
-        fullName: outcome.fullName,
+        fullName: checked.fullName,
         githubId: link.githubId,
-        sha: outcome.sha,
+        sha: checked.sha,
       },
     };
   }
-  // 印の名前は、確かめの後に保存先から読み直した名前にする。確かめが改名を書き戻していると、確かめる前に読んだ名前は古い。
-  const name =
-    extensionOf(deps, candidate.productId)?.fullName ?? link.fullName;
-  deps.blocks.set(
-    id,
-    outcome.kind === "checked" && outcome.verdict.kind === "invalid"
-      ? {
-          reason: "extension_invalid",
-          repository: name,
-          issues: outcome.verdict.issues,
-        }
-      : { reason: "extension_unavailable", repository: name },
-  );
+  deps.blocks.set(id, checked.block);
   return { kind: "blocked" };
 }
 

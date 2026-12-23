@@ -28,6 +28,11 @@ import { useEffect } from "react";
 
 import { usePageCommands } from "@/client/components/page-commands";
 import {
+  type PaletteDoc,
+  PaletteDocList,
+  type PaletteDocSearch,
+} from "@/client/components/palette-docs";
+import {
   type PaletteWorkItem,
   PaletteWorkItemList,
   type PaletteWorkItemSearch,
@@ -90,7 +95,7 @@ const THEMES: readonly {
 ];
 
 /**
- * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、作業項目の検索のパレット。
+ * ⌘K(Apple 以外では Ctrl+K)で開く、操作、画面の移動、外観の切替、ドキュメントと作業項目の検索のパレット。
  *
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
@@ -104,7 +109,8 @@ const THEMES: readonly {
  * 「通知」は、このブラウザだけの設定なので、ファクトリーの状態に依らず並べる。通知の API がないブラウザでは並べない。
  * 今の画面が `Page` の `commands` で渡したコマンドは、「操作」の後に、その画面の見出しのグループで出す。
  * 画面のコマンドのうち、自分でフォーカスを移すもの(`movesFocus`)は、ダイアログを開く「操作」のコマンドと同じく、フォーカスを戻さずに閉じてから呼ぶ。
- * 何か打つと、当たった作業項目を、いちばん下のグループに出す。作業項目の読み方と当て方は機能が持つので、アプリの枠から `searchWorkItems` を受け取る。
+ * 何か打つと、当たったドキュメントのページと見出しを、コマンドの下に出し、当たった作業項目を、いちばん下のグループに出す。
+ * 読み方と当て方は機能が持つので、アプリの枠から `searchDocs` と `searchWorkItems` を受け取る。
  */
 export function CommandPalette({
   onAddWorkItem,
@@ -118,6 +124,7 @@ export function CommandPalette({
   pullRequestReview,
   keepAwake,
   notifications,
+  searchDocs,
   searchWorkItems,
 }: {
   onAddWorkItem: () => void;
@@ -131,6 +138,7 @@ export function CommandPalette({
   pullRequestReview: SwitchState | undefined;
   keepAwake: SwitchState | undefined;
   notifications: SwitchState | undefined;
+  searchDocs: PaletteDocSearch;
   searchWorkItems: PaletteWorkItemSearch;
 }) {
   const {
@@ -196,6 +204,16 @@ export function CommandPalette({
     );
   };
 
+  const goToDoc = ({ slug, heading }: PaletteDoc) => {
+    closeAndRun(() =>
+      navigate({
+        to: "/docs/$page",
+        params: { page: slug },
+        hash: heading?.id ?? "",
+      }),
+    );
+  };
+
   // ダイアログを開くコマンドと、欄へフォーカスを移すコマンドでは、開く前の要素へフォーカスを戻さない。
   // 開いたダイアログが最初の欄へ、コマンドが欄へ、自分で移すため。
   // 開いているほかのダイアログは、開く側が閉じる(use-shared-dialog.ts のダイアログの組)。
@@ -210,7 +228,7 @@ export function CommandPalette({
       <DialogHeader className="sr-only">
         <DialogTitle>検索と操作</DialogTitle>
         <DialogDescription>
-          操作、画面の移動、外観の切替、作業項目を検索します。
+          操作、画面の移動、外観の切替、ドキュメント、作業項目を検索します。
         </DialogDescription>
       </DialogHeader>
       <DialogContent
@@ -226,7 +244,7 @@ export function CommandPalette({
           filter={paletteFilter}
           className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
         >
-          <CommandInput placeholder="操作や画面、設定、作業項目を検索…" />
+          <CommandInput placeholder="操作や画面、ドキュメント、作業項目を検索…" />
           <PaletteWorkItemList search={searchWorkItems} onSelect={goToWorkItem}>
             {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
             <CommandGroup heading="操作">
@@ -480,6 +498,7 @@ export function CommandPalette({
                 </CommandItem>
               ))}
             </CommandGroup>
+            <PaletteDocList search={searchDocs} onSelect={goToDoc} />
           </PaletteWorkItemList>
         </Command>
       </DialogContent>

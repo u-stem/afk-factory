@@ -53,14 +53,19 @@ describe("runChecks", () => {
 
 describe("the checks of this repository", () => {
   // CLAUDE.md が `bun run check` に任せる検査が、設定から消えたか、名前を変えたら落ちる。
-  test.each(["audit", "format", "lint", "typecheck", "depcruise", "knip"])(
-    "include %s",
-    async (name) => {
-      const read = parseRepoConfig(
-        await Bun.file(join(REPO_ROOT, ".afk-factory", "config.json")).text(),
-      );
-      const checks = read.kind === "present" ? read.config.checks : [];
-      expect(selectChecks(checks).map((check) => check.name)).toContain(name);
-    },
-  );
+  test.each([
+    "audit",
+    "format",
+    "lint",
+    "complexity",
+    "typecheck",
+    "depcruise",
+    "knip",
+  ])("include %s", async (name) => {
+    const read = parseRepoConfig(
+      await Bun.file(join(REPO_ROOT, ".afk-factory", "config.json")).text(),
+    );
+    const checks = read.kind === "present" ? read.config.checks : [];
+    expect(selectChecks(checks).map((check) => check.name)).toContain(name);
+  });
 });
