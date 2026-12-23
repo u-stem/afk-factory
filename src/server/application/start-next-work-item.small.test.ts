@@ -8939,13 +8939,109 @@ describe("running several runs at once", () => {
       expect(world.blocks.reasonOf("item-s")).toBe("config_present");
     });
 
-    test("are not added", async () => {
-      const world = setUp({ ...FULL, waitsForCi: ["item-r"] });
+    // 3つの項目が、CI、前の子のマージ、先に進んでいる初期設定を、それぞれ待っている。印は、まだない。
+    const WAITING: Options = {
+      ...FULL,
+      candidates: [
+        REVIEW,
+        WEB_TODO,
+        SETUP,
+        candidate("item-t", 3, { kind: "setup", status: "in_review" }),
+      ],
+      waitsForCi: ["item-r"],
+      splitChildren: [EARLIER, CHILD],
+      items: { "item-0": { status: "in_review" } },
+    };
+
+    const { running: _running, ...FREE } = WAITING;
+
+    test.each<[string, Options, IdleReason]>([
+      ["the slots are full", WAITING, "busy"],
+      [
+        "Claude is not logged in",
+        { ...FREE, login: { loggedIn: false, expiresAt: null } },
+        "not_logged_in",
+      ],
+    ])(
+      "are added to the items that wait while %s",
+      async (_case, options, idle) => {
+        const world = setUp(options);
+
+        expect(await world.startNext()).toEqual({ idle });
+
+        expect(
+          ["item-r", "item-a", "item-s"].map((id) => world.blocks.reasonOf(id)),
+        ).toEqual([...ALL]);
+      },
+    );
+
+    test.each([
+      ["auto-run is off", { settings: { autoRun: false } }],
+      ["the factory holds new work", { hold: { active: true } }],
+    ])("are not added while %s", async (_case, options) => {
+      const world = setUp({ ...WAITING, ...options });
+
+      await world.startNext();
+
+      expect(world.blocks.list()).toEqual([]);
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("are not added to an item whose start time has not come", async () => {
+      const world = setUp({
+        ...FULL,
+        candidates: [
+          { ...REVIEW, startAfter: new Date(NOW.getTime() + 60_000) },
+        ],
+        waitsForCi: ["item-r"],
+      });
 
       await world.startNext();
 
       expect(world.blocks.reasonOf("item-r")).toBeUndefined();
       expect(world.ciWaits).toEqual([]);
+    });
+
+    test("replace the mark of a run in the way", async () => {
+      const world = setUp(WAITING);
+      for (const id of ["item-r", "item-a", "item-s"]) {
+        world.blocks.setWait(id, "repository_busy");
+      }
+
+      await world.startNext();
+
+      expect(
+        ["item-r", "item-a", "item-s"].map((id) => world.blocks.reasonOf(id)),
+      ).toEqual([...ALL]);
+    });
+
+    test("do not replace the mark of the full backlog of investigations", async () => {
+      const world = setUp(WAITING);
+      world.blocks.setWait("item-a", "investigation_backlog");
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("investigation_backlog");
+    });
+
+    test("are added below the item that the round starts, after its run has begun", async () => {
+      const begunAtRead: number[] = [];
+      let begun = 0;
+      const world = setUp({
+        candidates: [ITEM_A, candidate("item-r", 1, { kind: "review" })],
+        runWorkItem: async () => {
+          begun += 1;
+        },
+        get waitsForCi() {
+          begunAtRead.push(begun);
+          return ["item-r"];
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+
+      expect(world.blocks.reasonOf("item-r")).toBe("ci_running");
+      expect(begunAtRead).toEqual([1]);
     });
 
     test("are not checked while auto-run is off", async () => {
@@ -8966,7 +9062,7 @@ describe("running several runs at once", () => {
       expect(world.ciWaits).toEqual([]);
     });
 
-    test("are not checked any further once a hold begins while the CI is read", async () => {
+    test("stay as they are once a hold begins while the CI is read", async () => {
       const hold = { active: false };
       const world = marked({
         ...FULL,
@@ -8980,11 +9076,7 @@ describe("running several runs at once", () => {
 
       await world.startNext();
 
-      expect(world.reasons()).toEqual([
-        undefined,
-        "predecessor_unmerged",
-        "setup_in_progress",
-      ]);
+      expect(world.reasons()).toEqual([...ALL]);
     });
   });
 

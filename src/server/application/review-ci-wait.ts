@@ -148,7 +148,15 @@ export function createReviewCiWait(deps: {
       }
       const read = await deps.read(workItemId);
       if (read?.state !== undefined && read.state !== "open") {
-        entries.delete(workItemId);
+        // 待たない答えも、読み直す間隔の内は使い回す。先頭を覚えないので、開き直されれば、待ちを数え直す。
+        entries.set(workItemId, {
+          headSha: null,
+          since: now,
+          checkedAt: now,
+          limitMs: 0,
+          capped: false,
+          waiting: false,
+        });
         return false;
       }
       const next = aged(
