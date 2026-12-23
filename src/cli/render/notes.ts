@@ -4,7 +4,7 @@ import type { WorkItemKind, WorkItemSummary } from "@/shared/api-types";
 import { formatMinutes } from "@/shared/duration";
 import {
   type CancelReasonField,
-  type ContinuationWait,
+  type ContinuationHold,
   pauseText as sharedPauseText,
   phaseText as sharedPhaseText,
   REVISION_MARK,
@@ -32,13 +32,13 @@ export function phaseText(
  *
  * @param run 一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか。
  * @param env 今の時刻と時間帯。
- * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か、省く。
+ * @param wait 続きを止めているもの(`continuationHoldOf`)。枠を待つだけなら null か、省く。
  * @returns 理由の文。文を出さないときは undefined。
  */
 export function pauseText(
   run: Parameters<typeof sharedPauseText>[0],
   env: Pick<RenderEnv, "now" | "timeZone">,
-  wait?: ContinuationWait | null,
+  wait?: ContinuationHold | null,
 ): string | undefined {
   return sharedPauseText(run, env.now.getTime(), env.timeZone, wait);
 }

@@ -113,6 +113,7 @@ import {
   attemptText,
   changeRequestWaitText,
   confidenceLabelText,
+  continuationHoldOf,
   doneReasonText,
   failureText,
   inputQueuedText,
@@ -643,7 +644,10 @@ function inputRequestTail(
     ...head,
     "",
     ...answer,
-    ...sentence(`${inputQueuedText(detail.continuationWait, "band")}。`, env),
+    ...sentence(
+      `${inputQueuedText(continuationHoldOf(detail), "band")}。`,
+      env,
+    ),
   ];
 }
 
@@ -954,7 +958,7 @@ function runReason(
   if (run.failureKind !== null) {
     return failureText({ failureKind: run.failureKind, phase: run.phase });
   }
-  return pauseText(run, env, detail.continuationWait);
+  return pauseText(run, env, continuationHoldOf(detail));
 }
 
 // 回の下に添える、指摘を元の項目の修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。

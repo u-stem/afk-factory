@@ -36,7 +36,7 @@ import {
   pullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
 import { commentIntakeNotice } from "@/shared/request-entry-text";
-import { bandShowsStopReason } from "@/shared/run-labels";
+import { bandShowsStopReason, continuationHoldOf } from "@/shared/run-labels";
 
 // 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。見せている変化の時刻を、操作に添える。
 function IssueChangeSection({
@@ -186,7 +186,7 @@ export function DetailRunsTab({
         itemStatus={item.status}
         stopReasonInBand={stopReasonInBand}
         rereviewPending={item.rereviewPending}
-        continuationWait={item.continuationWait}
+        continuationHold={continuationHoldOf(item)}
         itemKind={item.kind}
         currentPrUrl={pullRequest?.url ?? null}
         originNumber={item.originItem?.number ?? null}

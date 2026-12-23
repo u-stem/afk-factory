@@ -246,6 +246,8 @@ function setUp(
     >;
     /** ファクトリー全体の理由。省くと、ない。 */
     factoryStops?: readonly FactoryStop[];
+    /** 印の置き場。確かめの印と待ちの印を、両方付けるときに渡す。省くと、1つの印だけを返す。 */
+    blocks?: StartBlocks;
     /** 項目に、開いた入力待ちの止まりがあるか。 */
     openStop?: boolean;
     /** 項目が、設計で子に分けた親か。省くと、分けていない。 */
@@ -332,7 +334,7 @@ function setUp(
     countOpenPullRequests: () => 0,
     listDefects: (id) => (id === stored.id ? [...(intake.defects ?? [])] : []),
   };
-  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
+  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = intake.blocks ?? {
     get: () => mark,
     reasonOf: () => mark?.reason,
   };
@@ -1817,6 +1819,27 @@ describe("createGetWorkItem", () => {
     );
 
     expect(getWorkItem("id-1")?.continuationWait).toBe("update_pending");
+  });
+
+  test("tells the denied repository before the overlap of an item whose continuation the factory holds", () => {
+    const blocks = createStartBlocks();
+    blocks.set("id-1", { reason: "no_push", repository: "acme/web" });
+    blocks.setWait("id-1", "repository_busy");
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      {
+        openStop: true,
+        answeredAt: new Date("2026-12-03T00:00:00.000Z"),
+        factoryStops: ["held"],
+        blocks,
+      },
+    );
+
+    expect(getWorkItem("id-1")?.startBlocker).toBe("no_push");
   });
 
   test("tells no wait of the factory while nobody answered", () => {

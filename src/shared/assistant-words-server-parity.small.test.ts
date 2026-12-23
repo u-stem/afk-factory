@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   attentionWords,
+  CONTINUATION_DENIED_WORDS,
   CONTINUATION_WAIT_WORDS,
   FAILURE_WORDS,
   IDLE_WORDS,
@@ -93,6 +94,9 @@ describe("the words that tell the assistant the state", () => {
       update_pending: continuationWaitText("update_pending"),
       usage_limited: continuationWaitText("usage_limited"),
     });
+    expect(CONTINUATION_DENIED_WORDS).toBe(
+      continuationWaitText("repository_denied"),
+    );
   });
 
   test.each([

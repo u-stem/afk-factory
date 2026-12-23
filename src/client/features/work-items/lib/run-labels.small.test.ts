@@ -192,6 +192,22 @@ describe("pausedRunHint", () => {
     },
   );
 
+  test.each<[PauseReason, string]>([
+    ["design_review", "続き"],
+    ["requirements_redo", "要件の書き直し"],
+    ["design_redo", "設計の書き直し"],
+  ])(
+    "does not tell when it starts while the repository cannot be used (%s)",
+    (pauseReason, subject) => {
+      expect(
+        pausedRunHint(
+          { pauseReason, resumeRequested: true, stopResume: "none" },
+          "repository_denied",
+        ),
+      ).toBe(`リポジトリを使えないため${subject}はまだ始めません。`);
+    },
+  );
+
   test("tells that the run goes on once resumed after a person pressed resume", () => {
     expect(
       pausedRunHint({

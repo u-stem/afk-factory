@@ -221,6 +221,18 @@ describe("openWorkItemsPart", () => {
       },
       "入力待ち: 答えを受け取りました。新しい版への更新を待っているため続きはまだ始めません。更新が終わると始めます",
     ],
+    ...([null, "update_pending"] as const).map(
+      (continuationWait): [string, Partial<AssistantListedItem>, string] => [
+        `that an answered item cannot use the repository (${continuationWait})`,
+        {
+          status: "awaiting_input",
+          inputState: "queued",
+          startBlocker: "no_push",
+          continuationWait,
+        },
+        "入力待ち: リポジトリに push できません。答えを受け取りました。リポジトリを使えないため続きはまだ始めません",
+      ],
+    ),
     [
       "a queued change request and a conflict",
       {
@@ -356,6 +368,15 @@ describe("workItemParts", () => {
         continuationWait: "usage_limited",
       },
       "- 入力待ち: 答えを受け取りました。利用の上限に達しているため続きはまだ始めません。解除されると始めます",
+    ],
+    [
+      "that an answered item cannot use the repository",
+      {
+        inputRequest: { state: "queued", agentMessage: null },
+        startBlocker: "archived",
+        continuationWait: "usage_limited",
+      },
+      "- 入力待ち: 答えを受け取りました。リポジトリを使えないため続きはまだ始めません",
     ],
     [
       "that the factory is the one to move",

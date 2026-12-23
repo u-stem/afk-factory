@@ -124,6 +124,10 @@ export const CONTINUATION_WAIT_WORDS: Readonly<
     "利用の上限に達しているため続きはまだ始めません。解除されると始めます",
 };
 
+/** 続きが、リポジトリを使えなくて始まらない間の文。人が直すまで始まらないので、いつ始めるかを言わない。 */
+export const CONTINUATION_DENIED_WORDS =
+  "リポジトリを使えないため続きはまだ始めません";
+
 /** ファクトリーが止まった一時停止を、自分では再開しないときの文。 */
 export const STOP_GAVE_UP_WORDS = "自動では再開しませんでした";
 

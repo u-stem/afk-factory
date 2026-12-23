@@ -20,7 +20,11 @@ import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import { type FlowPattern, patternChoicesOf } from "@/shared/flow-pattern";
-import { attemptText, continuationWaitText } from "@/shared/run-labels";
+import {
+  attemptText,
+  continuationHoldOf,
+  continuationWaitText,
+} from "@/shared/run-labels";
 import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 import { startAfterText } from "@/shared/start-after-text";
 import {
@@ -33,15 +37,16 @@ import {
 /**
  * 補足を受け取り済みの項目を、もう一度続けるか完了にしようとしたときの案内。
  *
- * @param detail 読んだ詳細。ファクトリー全体の理由で続きが始まらない間は、枠のことではなく、その理由を言う。
+ * @param detail 読んだ詳細。続きを止めているものがある間は、枠のことではなく、その理由を言う。
  */
-export function inputReceivedHint({
-  continuationWait,
-}: Pick<WorkItemDetail, "continuationWait">): string {
+export function inputReceivedHint(
+  detail: Pick<WorkItemDetail, "startBlocker" | "continuationWait">,
+): string {
+  const hold = continuationHoldOf(detail);
   return `補足は受け取り済みです。${
-    continuationWait == null
+    hold === null
       ? "実行の枠が空くと続きを始めます"
-      : continuationWaitText(continuationWait)
+      : continuationWaitText(hold)
   }。`;
 }
 

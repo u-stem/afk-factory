@@ -483,22 +483,49 @@ const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
 /** 続きを止めているファクトリー全体の理由。一覧と詳細の API の `continuationWait` である。値の意味は、サーバーの `ContinuationWait` の定義にある。 */
 export type ContinuationWait = NonNullable<WorkItemSummary["continuationWait"]>;
 
+/** 続きを止めているもの。ファクトリー全体の理由か、リポジトリを使えないこと(`repository_denied`)。 */
+export type ContinuationHold = ContinuationWait | "repository_denied";
+
 /** 続きを待つ項目の文を決めるのに使う欄。欄を持たない古いサーバーと、枠を待つだけのときは、待ちを言わない。 */
 type ContinuationWaitField = {
   readonly continuationWait?: ContinuationWait | null | undefined;
 };
 
 /**
- * 続きがファクトリー全体の理由で始まらない間の文を書く。句点は付けない。
+ * 続きを待つ項目の、続きを止めているものを決める。
+ *
+ * リポジトリを使えない間は、枠が空いても、更新が終わっても始まらないので、ファクトリー全体の理由より先に答える。
+ * 知らせの帯と一覧の行は、着手できない理由を先に言うので、これを使わない。それより後に続きのことを言う、回の下の文と `afkctl` が使う。
+ *
+ * @param item 着手できない理由と、続きを止めているファクトリー全体の理由。
+ * @returns 止めているもの。枠かほかの実行を待つだけなら null。
+ */
+export function continuationHoldOf(
+  item: Pick<WorkItemSummary, "startBlocker"> & ContinuationWaitField,
+): ContinuationHold | null {
+  switch (item.startBlocker) {
+    case "not_found":
+    case "owner_outside":
+    case "no_push":
+    case "archived":
+      return "repository_denied";
+    default:
+      return item.continuationWait ?? null;
+  }
+}
+
+/**
+ * 続きを止めているものがある間の文を書く。句点は付けない。
  *
  * 答えた後の入力待ちと、「再開」か承認の後の一時停止に使う。画面の帯、一覧の行、回の下の文、`afkctl` が、同じ文を使う。
+ * リポジトリを使えないときは、人が直すまで始まらないので、いつ始めるかを言わない。
  *
  * @param wait 止めている理由。
  * @param subject まだ始めないもの。省くと「続き」。
- * @returns 止めている理由と、いつ始めるかを言う文。
+ * @returns 止めている理由と、分かるときは、いつ始めるかを言う文。
  */
 export function continuationWaitText(
-  wait: ContinuationWait,
+  wait: ContinuationHold,
   subject = "続き",
 ): string {
   switch (wait) {
@@ -508,6 +535,8 @@ export function continuationWaitText(
       return `新しい版への更新を待っているため${subject}はまだ始めません。更新が終わると始めます`;
     case "usage_limited":
       return `利用の上限に達しているため${subject}はまだ始めません。解除されると始めます`;
+    case "repository_denied":
+      return `リポジトリを使えないため${subject}はまだ始めません`;
   }
 }
 
@@ -554,10 +583,10 @@ function overlapYieldsToWait(
   );
 }
 
-// 「再開」を押した後か、承認した後の文。ファクトリー全体の理由で始まらない間は、枠のことを言わず、その理由を言う。
+// 「再開」を押した後か、承認した後の文。続きを止めているものがある間は、枠のことを言わず、その理由を言う。
 function resumeWaitingText(
   approved: boolean,
-  wait: ContinuationWait | null | undefined,
+  wait: ContinuationHold | null | undefined,
 ): string {
   if (wait == null) {
     return approved ? APPROVED_WAITING_TEXT : "再開を待っています";
@@ -590,14 +619,14 @@ type PauseFields = Pick<
  * @param run 実行の一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか、ファクトリーが自分で再開するか。
  * @param now 今の時刻(エポックからのミリ秒)。解除の時刻が今日かどうかの判断に使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
- * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か、省く。
+ * @param wait 続きを止めているもの。枠を待つだけなら null か、省く。
  * @returns 理由の文。一時停止の理由がないか、利用者が止めて「再開」をまだ押していなければ undefined。
  */
 export function pauseText(
   run: PauseFields,
   now: number,
   timeZone?: string,
-  wait?: ContinuationWait | null,
+  wait?: ContinuationHold | null,
 ): string | undefined {
   if (run.pauseReason === null) return undefined;
   if (
@@ -1102,14 +1131,14 @@ export function bandShowsStopReason(
 /**
  * 人が答えた後の入力待ちの文を書く。句点は付けない。
  *
- * ファクトリー全体の理由で始まらない間は、どの場所でも、その理由を言う。
+ * 続きを止めているものがある間は、どの場所でも、その理由を言う。
  * 画面の帯は、文末の句点を付けずに書く。`afkctl show` は、1行の文として出すので、呼ぶ側が句点を足す。
  *
- * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か undefined。
+ * @param wait 続きを止めているもの。枠を待つだけなら null か undefined。
  * @param surface 文を出す場所。`afkctl show` の「入力」の節は、詳細の帯と同じ文を使う。
  */
 export function inputQueuedText(
-  wait: ContinuationWait | null | undefined,
+  wait: ContinuationHold | null | undefined,
   surface: "row" | "band",
 ): string {
   if (wait != null) return continuationWaitText(wait);

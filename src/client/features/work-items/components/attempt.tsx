@@ -64,7 +64,7 @@ import {
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import { runHandoffLine } from "@/shared/review-handoff-text";
 import {
-  type ContinuationWait,
+  type ContinuationHold,
   isRevisionRun,
   revisionMarkOf,
   runResultLabelOf,
@@ -89,7 +89,7 @@ export function Attempt({
   itemStatus,
   stopReasonInBand,
   rereviewPending,
-  continuationWait,
+  continuationHold,
   currentPrUrl,
   originNumber,
   shownStopId,
@@ -108,7 +108,7 @@ export function Attempt({
   itemStatus: WorkItemStatus;
   stopReasonInBand: boolean;
   rereviewPending: "reply" | "relabel" | "fix" | null | undefined;
-  continuationWait: ContinuationWait | null;
+  continuationHold: ContinuationHold | null;
   currentPrUrl: string | null;
   originNumber: number | null;
   shownStopId: string | null;
@@ -264,10 +264,10 @@ export function Attempt({
                 {/* 「承認して進める」を押した後は文が替わるので、知らせの帯の文と同じく、その場で置き換える。 */}
                 <StateSwap
                   as="p"
-                  swapKey={pausedRunHint(run, continuationWait)}
+                  swapKey={pausedRunHint(run, continuationHold)}
                   className="text-[13px] text-pretty text-muted-foreground"
                 >
-                  <Phrases text={pausedRunHint(run, continuationWait)} />
+                  <Phrases text={pausedRunHint(run, continuationHold)} />
                 </StateSwap>
               </BodyPart>
             )}

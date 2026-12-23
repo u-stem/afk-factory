@@ -276,6 +276,26 @@ describe("afkctl continue", () => {
     );
   });
 
+  test("does not tell when it goes on while the repository of an item that has the note cannot be used", async () => {
+    const result = await cli(["continue", "16"], {
+      ...LISTS,
+      [DETAIL]: json(
+        detail({
+          id: ITEM.id,
+          number: 16,
+          status: "awaiting_input",
+          inputRequest: inputRequest({ id: REQUEST_ID, state: "queued" }),
+          startBlocker: "no_push",
+          continuationWait: "held",
+        }),
+      ),
+    });
+
+    expect(result.stderr).toBe(
+      "afkctl: この項目はいま続けられません。\n  補足は受け取り済みです。リポジトリを使えないため続きはまだ始めません。\n",
+    );
+  });
+
   test("tells the state when the server refuses to continue", async () => {
     const result = await cli(["continue", "16"], {
       ...WAITING,

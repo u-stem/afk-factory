@@ -6,7 +6,10 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
-import type { StartBlocks } from "@/server/application/start-blocks";
+import {
+  createStartBlocks,
+  type StartBlocks,
+} from "@/server/application/start-blocks";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
@@ -183,6 +186,8 @@ function setUp(
     readonly products?: ProductListItem[];
     /** 作業項目の ID ごとの、着手の確かめが付けた印。 */
     readonly marks?: Readonly<Record<string, Mark>>;
+    /** 印の置き場。確かめの印と待ちの印を、両方付けるときに渡す。省くと、`marks` から作る。 */
+    readonly blocks?: StartBlocks;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
     /** 設計で分けた子。 */
     readonly splitChildren?: readonly (SplitChild & ChildState)[];
@@ -233,7 +238,7 @@ function setUp(
     listUnfinished: () => items,
     countFinished: () => options.finishedCounts ?? new Map(),
   };
-  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
+  const blocks: Pick<StartBlocks, "get" | "reasonOf"> = options.blocks ?? {
     get: (id) => options.marks?.[id],
     reasonOf: (id) => options.marks?.[id]?.reason,
   };
@@ -738,11 +743,14 @@ describe("createListWorkItems", () => {
     expect(listWorkItems().items[0]?.inputState).toBe("queued");
   });
 
-  test("tells the denied repository of an item whose continuation the factory holds", () => {
+  test("tells the denied repository before the overlap of an item whose continuation the factory holds", () => {
+    const blocks = createStartBlocks();
+    blocks.set("id-1", { reason: "no_push", repository: "acme/web" });
+    blocks.setWait("id-1", "repository_busy");
     const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
       queuedInputItemIds: ["id-1"],
       factoryStops: ["held"],
-      marks: { "id-1": { reason: "no_push", repository: "acme/web" } },
+      blocks,
     });
 
     expect(listWorkItems().items[0]?.startBlocker).toBe("no_push");

@@ -7,7 +7,7 @@ import {
   STOP_GAVE_UP_TEXT,
 } from "@/shared/run-failure-text";
 import {
-  type ContinuationWait,
+  type ContinuationHold,
   continuationWaitText,
 } from "@/shared/run-labels";
 import { takesStartAfter } from "@/shared/start-after-text";
@@ -19,19 +19,19 @@ import { takesStartAfter } from "@/shared/start-after-text";
  * 人の判断を待つ回が、承認された後は、人がすることがないので、実行の枠が空いたら続きから進めることを書く。
  * 利用者が「再開」を押した後は、再開したときのことを書く。
  * 要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、始まるのを待っているので、枠が空いたら始めることを書く。
- * この2つは、ファクトリー全体の理由で始まらない間は、枠のことではなく、その理由を書く(`continuationWaitText`)。
+ * 承認された後と、やり直しで足した実行は、続きを止めているものがある間は、枠のことではなく、その理由を書く(`continuationWaitText`)。
  * ファクトリーが止まった後に、ファクトリーが自分で再開する回は、利用者がすることがないので、枠が空いたら自動で続きから進めることを書く。
  * 自動進行が入っているのに、回数か長さの上限でファクトリーが再開しなかった回は、自動では再開しなかったことと、「再開」で続けられることを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか、ファクトリーが自分で再開するか。
- * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か、省く。
+ * @param wait 続きを止めているもの(`continuationHoldOf`)。枠を待つだけなら null か、省く。
  */
 export function pausedRunHint(
   run: Pick<
     WorkItemRunSummary,
     "pauseReason" | "resumeRequested" | "stopResume"
   >,
-  wait?: ContinuationWait | null,
+  wait?: ContinuationHold | null,
 ): string {
   // 要件か設計のやり直しで足した実行は、再開を押さずに、枠が空くと始まる。再開の文は、合わない。
   if (run.pauseReason === "requirements_redo") {
@@ -64,9 +64,9 @@ export function pausedRunHint(
   return "再開するとこの回の続きから進めます。";
 }
 
-// 人がすることがなく、始まるのを待つ回の文。ファクトリー全体の理由で始まらない間は、その理由を書く。
+// 人がすることがなく、始まるのを待つ回の文。続きを止めているものがある間は、その理由を書く。
 function startingHint(
-  wait: ContinuationWait | null | undefined,
+  wait: ContinuationHold | null | undefined,
   subject: string,
   next: string,
 ): string {

@@ -3584,6 +3584,29 @@ describe("renderDetail", () => {
       expect(sectionOf(lines).at(-1)).toBe(`  ${text}。`);
     });
 
+    test.each([null, "update_pending"] as const)(
+      "does not say when it goes on while the repository cannot be used (%s)",
+      (continuationWait) => {
+        const lines = show(
+          {
+            ...waiting({
+              state: "queued",
+              answeredAt: "2026-12-04T00:50:00.000Z",
+            }),
+            startBlocker: "no_push" as const,
+            continuationWait,
+          },
+          [STOPPED],
+          [],
+          PLAIN,
+        );
+
+        expect(sectionOf(lines).at(-1)).toBe(
+          "  リポジトリを使えないため続きはまだ始めません。",
+        );
+      },
+    );
+
     test("says that it continues without a note after an answer without a note", () => {
       const lines = show(
         waiting({ state: "queued", answeredAt: "2026-12-04T00:50:00.000Z" }),
