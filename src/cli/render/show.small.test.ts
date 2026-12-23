@@ -2265,6 +2265,25 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("実行の枠");
     });
 
+    test("does not say when it goes on after the approval while the repository cannot be used", () => {
+      const lines = show(
+        detail({
+          status: "paused",
+          startBlocker: "no_push",
+          continuationWait: "update_pending",
+        }),
+        [waiting({ resumeRequested: true })],
+        [],
+        PLAIN,
+      ).map((line) => line.trim());
+
+      expect(lines).toContain("リポジトリに push できません");
+      expect(lines).toContain(
+        "承認しました。リポジトリを使えないため続きはまだ始めません",
+      );
+      expect(lines.join("\n")).not.toContain("更新が終わると");
+    });
+
     test("tells that the approval is done on the screen", () => {
       const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
 
