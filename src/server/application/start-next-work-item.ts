@@ -356,7 +356,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 設定のファイルの確かめと、その間隔は `repository-configs.ts` が受け持つ。
  * 設定のファイルの後に、プロダクトが結んだ拡張リポジトリを確かめる(`hasExtension`)。
  * 拡張リポジトリは、着手のたびに、GitHub の ID で使ってよいかを確かめる。確かめた答えは、使ってよければ10分間使い回す。
- * 使ってはいけなければ `extension_denied`、取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。
+ * 使ってはいけなければ `extension_denied`、取り込めなければ `extension_unavailable`、中身が読めないか形に合わなければ `extension_invalid` の印を付けて、次の候補へ進む。確かめている間に外されたか、別のものへ結び直されていたら、印は付けない。
  * GitHub に問い合わせられなければ、印を付けずに、その回の着手を見送る。
  * 名前が変わっていれば、今の名前を保存先に書き戻し、実行には今の名前を写す。
  * 確かめと間隔は `product-extension-checks.ts` が受け持つ。結んだ全拡張リポジトリも、設定のファイルと同じ回に確かめる(`checkExtensions`)。
@@ -1805,7 +1805,7 @@ function extensionsSyncedAnyway(
  * 拡張リポジトリの確かめの答え。
  *
  * - `go`: 着手してよい。`extension` は、確かめた拡張リポジトリの今の名前と ID と、判定したコミット。結んでいなければ null
- * - `blocked`: 着手できない。印を付けてある。確かめている間に別のものへ結び直されていたときだけは、付けない
+ * - `blocked`: 着手できない。印を付けてある。確かめている間に外されたか、別のものへ結び直されていたときだけは、付けない
  * - `failed`: GitHub に問い合わせられず、使ってよいか確かめられなかった。印は付けない
  */
 type CheckedExtension = ProductExtension & { readonly sha: string };
@@ -1817,6 +1817,7 @@ type ExtensionGate =
 
 // プロダクトの拡張リポジトリが、使ってよく、読めて、中身が正しいかを答える。
 // 使ってはいけなければ `extension_denied`、取り込めなければ `extension_unavailable`、正しくなければ `extension_invalid` の印を付ける。
+// 確かめている間に外されたか、別のものへ結び直されていたら、印は付けない。
 // 結んでいなければ、拡張リポジトリの印を外して、着手してよいと答える。
 // 印のある項目の拡張リポジトリは、最近確かめたなら、確かめずに、最後の答えを使う。
 // ただし、この回にどのみち確かめる拡張リポジトリ(`unthrottled`)は待たない。印のない項目だけが新しい中身を見て、上にある印のある項目より先に着手しないため。
@@ -1854,10 +1855,9 @@ async function hasExtension(
       },
     };
   }
-  // 確かめている間に別の拡張リポジトリへ結び直されていたら、答えは前のもので、この項目には当たらない。
-  // 付けると、今の拡張リポジトリの答えでは揃わない印が残る。印を付けずに、次の確かめに任せる。
-  const current = extensionOf(deps, candidate.productId);
-  if (current === null || sameExtension(link, current)) {
+  // 確かめている間に外されたか、別の拡張リポジトリへ結び直されていたら、答えは前のもので、この項目には当たらない。
+  // 付けると、後で結んだ拡張リポジトリの答えでは揃わない印が残る。印を付けずに、次の確かめに任せる。
+  if (sameExtension(link, extensionOf(deps, candidate.productId))) {
     deps.blocks.set(id, checked.block);
   }
   return { kind: "blocked" };

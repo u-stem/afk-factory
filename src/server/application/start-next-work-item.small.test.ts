@@ -1518,7 +1518,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
       });
     });
 
-    test("marks the item with the id it read before the check when the link is gone afterwards", async () => {
+    test("does not mark the item when the link is gone after the check", async () => {
       const unlink = { armed: false };
       const world = await knownValidThenRenamed({
         ...LINKED,
@@ -1529,12 +1529,12 @@ describe("re-validating the extension repository by its GitHub id", () => {
       });
       unlink.armed = true;
 
-      await world.startNext();
+      const result = await world.startNext();
 
-      expect(world.blocks.get("item-a")).toEqual({
-        reason: "extension_denied",
-        githubId: "X_acme/kit",
-      });
+      expect([result, world.blocks.get("item-a")]).toEqual([
+        { idle: "nothing_to_start" },
+        undefined,
+      ]);
     });
 
     test("does not mark the item when another repository of the same name was linked during the check", async () => {
