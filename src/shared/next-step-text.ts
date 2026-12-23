@@ -81,6 +81,7 @@ function isAutoConflictOnly(entries: readonly NextStepEntry[]): boolean {
 
 // 並んでいる衝突の解消だけの依頼が、レビューの指摘に差し替わるか、その後に再レビューが始まりうるか。
 // 待機中のレビューは、`willStart` が真でも、解消の後に始まりうる。
+// 一時停止中のレビューは、依頼が始まる前に再開すると、依頼を待たせ、指摘に差し替えうる。いつ再開するかは分からないので、`willStart` が真でも、差し替わらないとは言えない。
 // 確認待ちのレビューは、次のどちらかのときだけ、差し替わらないと言える。
 // - 指摘が0件である。件数を言えない(null)報告は、止まった報告のように、渡す指摘を持つことがあるので、当たらない
 // - 依頼が始まる(`willStart`)。サーバーは、指摘の扱いが決まるまで偽にする。偽の理由は、自動進行や使用率のこともあるので、偽からは決まったかが分からない
@@ -90,7 +91,13 @@ function mayBecomeFindings(
   review: NonNullable<NextStepItem["review"]>,
 ): boolean {
   if (!isAutoConflictOnly(request.entries)) return false;
-  if (review.status === "todo" || review.status === "running") return true;
+  if (
+    review.status === "todo" ||
+    review.status === "running" ||
+    review.status === "paused"
+  ) {
+    return true;
+  }
   if (review.status !== "reported") return false;
   return (
     review.findingFixWait != null ||

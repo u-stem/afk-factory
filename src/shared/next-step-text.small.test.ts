@@ -101,6 +101,8 @@ describe("nextStepText", () => {
         ["waits to start", { status: "todo", findingCount: null }, false],
         ["runs", { status: "running", findingCount: null }, true],
         ["runs", { status: "running", findingCount: null }, false],
+        ["is paused", { status: "paused", findingCount: null }, true],
+        ["is paused", { status: "paused", findingCount: null }, false],
         [
           "has findings that may be undecided",
           { status: "reported", findingCount: 2 },
