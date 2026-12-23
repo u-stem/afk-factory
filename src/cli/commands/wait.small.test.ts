@@ -1568,7 +1568,7 @@ describe("afkctl wait --for pull-request", () => {
     const help = await cli(["wait", "--help"], {});
     const unknown = await wait([{}], ["--for", "merged"]);
 
-    expect(help.stdout).toContain("pull-request: PR ができた");
+    expect(help.stdout).toContain("（checkable か pull-request）");
     expect(unknown.stderr).toContain(
       "書ける条件は checkable（PR を確かめられる）、pull-request（PR ができた）です。",
     );

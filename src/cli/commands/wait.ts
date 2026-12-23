@@ -110,7 +110,8 @@ const CONDITION_TEXTS = {
 const FOR_OPTION = {
   type: "string",
   value: "条件",
-  description: `待つ条件（${FOR_CHOICES.map(({ value, note }) => `${value}: ${note}`).join("、")}）`,
+  // 条件の意味は、例と補完に出す。ここに並べると、ヘルプの1行の幅に収まらないため。
+  description: `満たすまで待つ条件（${FOR_CHOICES.map(({ value }) => value).join(" か ")}）`,
   candidates: FOR_CHOICES,
 } as const satisfies OptionSpec;
 
