@@ -571,6 +571,10 @@ export const runRecordings = sqliteTable("run_recordings", {
   outcome: text("outcome"),
   // 録れなかった理由。値は domain が決める(`RECORDING_REASONS`)。`not_recorded` の行だけが持つ。
   reason: text("reason"),
+  // コマンドの後に、作業のフォルダを戻せず、まだ片づけていないか。再開した実行が、検証の前に、`head_sha` へ戻してから偽にする。
+  needsRestore: integer("needs_restore", { mode: "boolean" })
+    .notNull()
+    .default(false),
   // 始めた時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });

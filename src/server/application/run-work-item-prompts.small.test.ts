@@ -2600,15 +2600,15 @@ describe("the script of the recording", () => {
   });
 
   test.each(asks)(
-    "%s adds one paragraph, and says nothing without the path",
+    "%s without the path is the same text without the one paragraph",
     (_name, promptOf) => {
-      const without = promptOf().split("\n\n");
+      const parts = promptOf("/s").split("\n\n");
+      const others = parts.filter((part) => !part.includes("録画"));
 
-      expect(
-        promptOf("/s")
-          .split("\n\n")
-          .filter((part) => !without.includes(part)),
-      ).toHaveLength(1);
+      expect([parts.length - others.length, others.join("\n\n")]).toEqual([
+        1,
+        promptOf(),
+      ]);
     },
   );
 

@@ -74,6 +74,10 @@ describe("createSqliteRunRecordingRepository", () => {
     ["a started recording", STARTED],
     ["a finished recording", RECORDED],
     ["a recording that failed", TIMED_OUT],
+    [
+      "a recording that left the worktree changed",
+      { ...RECORDED, needsRestore: true },
+    ],
   ])("reads back %s", (_case, saved) => {
     const repository = createSqliteRunRecordingRepository(db);
 

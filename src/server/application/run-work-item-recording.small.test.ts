@@ -305,7 +305,7 @@ describe("recordScreen", () => {
     await world.record();
 
     expect([world.recordings.rows(), world.logged]).toEqual([
-      [RECORDED],
+      [{ ...RECORDED, needsRestore: true }],
       [
         "Failed to put the branch of run run-1 back to the verified commit: Error: locked",
       ],
@@ -377,6 +377,20 @@ describe("settleInterruptedRecording", () => {
     expect([world.events, world.recordings.rows()]).toEqual([
       [`restore ${BRANCH} ${HEAD}`, `clear ${VIDEO}`],
       [],
+    ]);
+  });
+
+  test("puts the worktree back and keeps the result when an earlier flow could not", async () => {
+    const world = setUp({
+      initial: [{ ...RECORDED, needsRestore: true }],
+      dirty: true,
+    });
+
+    await world.settle();
+
+    expect([world.events, world.recordings.rows()]).toEqual([
+      [`restore ${BRANCH} ${HEAD}`],
+      [{ ...RECORDED, needsRestore: false }],
     ]);
   });
 

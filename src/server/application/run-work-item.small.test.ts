@@ -6620,6 +6620,51 @@ describe("createRunWorkItem", () => {
           ]).toEqual(["publish_failed", [], []]);
         });
 
+        test.each([[false], [true]])(
+          "does not verify what the command left when a flow stopped after it could not put the branch back (the resumed flow cannot either: %p)",
+          async (restoreThrows) => {
+            const first = setUp({
+              ...RECORDING,
+              restoreThrows: true,
+              branchHeads: [
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+                FIXED_COMMIT.sha,
+              ],
+            });
+            await first.start();
+            // 最初の流れは、push の途中で落ちた。録画の行と、コマンドが作ったコミットが残っている。
+            const resumed = setUp({
+              ...INTERRUPTED,
+              recordings: first.runRecordings.rows(),
+              restoreThrows,
+              branchHeads: [
+                FIXED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+                SIGNED_COMMIT.sha,
+              ],
+            });
+
+            await resumed.start();
+
+            expect([
+              resumed.restores,
+              resumed.commands,
+              resumed.created.map(({ sha }) => sha),
+              resumed.latest().failureKind,
+            ]).toEqual(
+              restoreThrows
+                ? [[SIGNED_COMMIT.sha], [], [], "publish_failed"]
+                : [
+                    [SIGNED_COMMIT.sha],
+                    ["bun lint", "bun test"],
+                    [SIGNED_COMMIT.sha],
+                    undefined,
+                  ],
+            );
+          },
+        );
+
         test("does not record again for a pull request that a previous flow opened", async () => {
           const world = setUp({
             ...INTERRUPTED,

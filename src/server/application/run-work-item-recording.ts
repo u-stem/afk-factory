@@ -65,6 +65,7 @@ async function clearVideo(context: RunContext): Promise<boolean> {
  * コマンドを流す前に、途中の行を書く。一時停止かサーバーの再起動で、途中のまま残った行が、対象である。
  * 検証を流す前に呼ぶ。コマンドが残したコミットや変更を、実装の変更として扱わないため。
  * 作業のフォルダを、録画を始めたコミットに戻してから、書きかけの録画と行を消す。次の入口が、コマンドを流し直す。
+ * コマンドを終えた後に戻せなかった行(`needsRestore`)も、同じに戻す。結果は決まっているので、行と録画は残し、流し直さない。
  * 戻せなければ、実行を失敗(`publish_failed`)にする。コマンドが残したコミットを、PR に入れないため。
  *
  * @param context 準備を終えた実行。
@@ -74,8 +75,14 @@ export async function settleInterruptedRecording(
 ): Promise<void> {
   const { deps, run } = context;
   const recording = deps.runRecordings.findByRun(run.id);
-  if (recording?.state !== "started") return;
+  if (recording === undefined) return;
+  // 片づいた行の後は、検証の直しが新しいコミットを足していることがある。古いコミットへ戻さないよう、触れない。
+  if (recording.state === "finished" && recording.needsRestore !== true) return;
   await settleWorktree(context, recording.headSha, AFTER_COMMAND);
+  if (recording.state === "finished") {
+    deps.runRecordings.save({ ...recording, needsRestore: false });
+    return;
+  }
   await clearVideo(context);
   deps.runRecordings.remove(run.id);
 }
@@ -109,41 +116,53 @@ async function runInTime(
   }
 }
 
-// コマンドの後に、作業のフォルダを戻す。
+// コマンドの後に、作業のフォルダを戻す。戻せたかを返す。
 // 戻せなくても進む。push は、検証したコミットの SHA を複製から送るので、残った変更もコミットも、PR に入らない。
-async function tidyWorktree(context: RunContext, head: string): Promise<void> {
+// 戻せなかったことは記録に残す。PR を作り終える前に止まると、再開した実行が検証し直すため。
+async function tidyWorktree(
+  context: RunContext,
+  head: string,
+): Promise<boolean> {
   try {
     await settleWorktree(context, head, AFTER_COMMAND);
+    return true;
   } catch (error) {
     // 戻せなかったことは、`putBack` がログに書いてある。
-    if (error instanceof RunFailure && error.kind === "publish_failed") return;
+    if (error instanceof RunFailure && error.kind === "publish_failed") {
+      return false;
+    }
     throw error;
   }
 }
 
-// 台本を確かめてから流し、録画を確かめる。録れなかった理由を返す。録れれば undefined。
+// 台本を確かめてから流し、録画を確かめる。録れなかった理由(録れれば undefined)と、作業のフォルダを戻せないままかを返す。
 async function record(
   context: RunContext,
   command: string,
   base: Pick<RunRecording, "runId" | "headSha" | "createdAt">,
-): Promise<RecordingReason | undefined> {
+): Promise<{
+  readonly reason: RecordingReason | undefined;
+  readonly needsRestore?: true;
+}> {
   const { deps, run } = context;
   const timeLeftMs = leftOf(() => context.usage.timeLeft());
-  if (timeLeftMs <= 0) return "time_short";
+  if (timeLeftMs <= 0) return { reason: "time_short" };
   const script = await deps.recordingFiles.sizeOf(scriptPathOf(context));
   context.stop.check();
-  if (script === undefined) return "no_script";
+  if (script === undefined) return { reason: "no_script" };
   // 前の録画が残ると、今回の録画と取り違える。
-  if (!(await clearVideo(context))) return "no_video";
+  if (!(await clearVideo(context))) return { reason: "no_video" };
   deps.runRecordings.save({ ...base, state: "started" });
   const failed = await runInTime(context, command, timeLeftMs);
-  await tidyWorktree(context, base.headSha);
-  if (failed !== undefined) return failed;
+  const left = (await tidyWorktree(context, base.headSha))
+    ? {}
+    : ({ needsRestore: true } as const);
+  if (failed !== undefined) return { reason: failed, ...left };
   const bytes = await deps.recordingFiles.sizeOf(
     recordingVideoPath(deps.dirs, run.id),
   );
   context.stop.check();
-  return videoProblem(bytes);
+  return { reason: videoProblem(bytes), ...left };
 }
 
 /**
@@ -179,8 +198,8 @@ export async function recordScreen(
   }
   if (earlier?.state === "finished" && earlier.headSha === head) return;
   const base = { runId: run.id, headSha: head, createdAt: deps.clock.now() };
-  const reason = await record(context, command, base);
-  const finished = { ...base, state: "finished" } as const;
+  const { reason, ...left } = await record(context, command, base);
+  const finished = { ...base, state: "finished", ...left } as const;
   if (reason === undefined) {
     deps.runRecordings.save({ ...finished, outcome: "recorded", reason: null });
     return;

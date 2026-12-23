@@ -2840,14 +2840,15 @@
 
 ### run_recordings
 
-| 列           | 型      | 意味                                                                        |
-| ------------ | ------- | --------------------------------------------------------------------------- |
-| `run_id`     | text    | 主キー。録画のコマンドを流したか、流せなかった実行。`runs.id` への外部キー  |
-| `head_sha`   | text    | NOT NULL。録ったか、録ろうとした、検証済みの先頭のコミット                  |
-| `state`      | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                     |
-| `outcome`    | text    | 結果。`recorded`（録れた）、`not_recorded`（録れなかった）。途中の行は NULL |
-| `reason`     | text    | 録れなかった理由。`not_recorded` の行だけが持つ                             |
-| `created_at` | integer | NOT NULL。始めた時刻。UTC のミリ秒                                          |
+| 列              | 型      | 意味                                                                                   |
+| --------------- | ------- | -------------------------------------------------------------------------------------- |
+| `run_id`        | text    | 主キー。録画のコマンドを流したか、流せなかった実行。`runs.id` への外部キー             |
+| `head_sha`      | text    | NOT NULL。録ったか、録ろうとした、検証済みの先頭のコミット                             |
+| `state`         | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                                |
+| `outcome`       | text    | 結果。`recorded`（録れた）、`not_recorded`（録れなかった）。途中の行は NULL            |
+| `reason`        | text    | 録れなかった理由。`not_recorded` の行だけが持つ                                        |
+| `needs_restore` | integer | NOT NULL。コマンドの後に作業のフォルダを戻せず、まだ片づけていないか。0 か 1。既定値 0 |
+| `created_at`    | integer | NOT NULL。始めた時刻。UTC のミリ秒                                                     |
 
 - 操作の録画（[pipeline.md](../factory/pipeline.md) の「操作の録画」）の記録を持つ
 - 実行ごとに1行である
@@ -2855,6 +2856,8 @@
 - コマンドを流す前に、`state` が `started` の行を書く
   - 流せないと決めたときは、途中の行を書かず、終えた行を書く
   - 途中で止まった行は、次の入口が、作業のフォルダを戻してから消す
+- `needs_restore` が 1 の行は、再開した実行が、検証の前にフォルダを戻してから 0 にする
+  - 録った結果は決まっているので、行は消さない
 - 録画の対象でない実行は、行を持たない
   - 前の流れが録った後に対象でなくなったときは、行を消す
 - `state`、`outcome`、`reason` の値は、domain が決める

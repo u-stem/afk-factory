@@ -55,17 +55,21 @@ export type RunRecording = {
   readonly createdAt: Date;
 } & (
   | { readonly state: "started" }
-  | {
+  | ({
       readonly state: "finished";
-      /** 録れた。 */
-      readonly outcome: "recorded";
-      readonly reason: null;
-    }
-  | {
-      readonly state: "finished";
-      readonly outcome: "not_recorded";
-      readonly reason: RecordingReason;
-    }
+      /** コマンドの後に、作業のフォルダを戻せず、まだ片づけていないか。省くと、片づいている。 */
+      readonly needsRestore?: boolean;
+    } & (
+      | {
+          /** 録れた。 */
+          readonly outcome: "recorded";
+          readonly reason: null;
+        }
+      | {
+          readonly outcome: "not_recorded";
+          readonly reason: RecordingReason;
+        }
+    ))
 );
 
 /**

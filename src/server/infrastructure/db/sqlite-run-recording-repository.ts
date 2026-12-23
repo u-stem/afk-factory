@@ -16,7 +16,11 @@ function readRecording(row: Row): RunRecording {
   const { runId, headSha, createdAt } = row;
   const base = { runId, headSha, createdAt };
   if (row.state === "started") return { ...base, state: "started" };
-  const finished = { ...base, state: "finished" } as const;
+  const finished = {
+    ...base,
+    state: "finished",
+    ...(row.needsRestore ? { needsRestore: true } : {}),
+  } as const;
   if (row.state === "finished") {
     if (row.outcome === "recorded" && row.reason === null) {
       return { ...finished, outcome: "recorded", reason: null };
@@ -50,6 +54,7 @@ export function createSqliteRunRecordingRepository(
         state: recording.state,
         outcome: finished?.outcome ?? null,
         reason: finished?.reason ?? null,
+        needsRestore: finished?.needsRestore ?? false,
         createdAt: recording.createdAt,
       };
       db.insert(runRecordings)
