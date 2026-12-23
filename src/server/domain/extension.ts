@@ -140,7 +140,7 @@ type ExtensionRecord = {
 
 /** 段を重ねた結果。 */
 export type MergedExtensions = {
-  /** 段ごとに見出しを付けて連結し、末尾に優先の一文を足したもの。どの段にも指示がなければ空文字。 */
+  /** 段ごとに見出しを付けて連結し、末尾に優先の順を伝える文を足したもの。どの段にも指示がなければ空文字。 */
   readonly instructions: string;
   readonly skills: readonly MergedItem[];
   readonly agents: readonly MergedItem[];
@@ -182,14 +182,19 @@ const STAGE_HEADINGS: Readonly<Record<ExtensionStage, string>> = {
   repository: "リポジトリの拡張",
 };
 
-const PRIORITY_SENTENCE =
-  "見出しどうしで指示が食い違うときは、より後の見出しの指示を優先してください。";
+// 理由: 書かないと、リポジトリの指示にある、人が手元で行う手順(push や PR の作成など)が、本体の決まりより優先されうるため。
+// 消してよい条件: この文を外した実行で、食い違う指示があっても、本体の決まりと、狭い段の拡張に従うことを確かめたとき。
+const PRIORITY_NOTE = [
+  `見出しどうしで指示が食い違うときは、「${STAGE_HEADINGS.factory}」の指示を、ほかの見出しの指示より優先してください。`,
+  `「${STAGE_HEADINGS.product}」と「${STAGE_HEADINGS.repository}」の指示が食い違うときは、「${STAGE_HEADINGS.repository}」の指示を優先してください。`,
+].join("");
 
 /**
  * 段の拡張を重ねる。
  *
  * 名前が同じ skill、サブエージェント、MCP サーバーは、より後の（狭い）段のものが残る。
  * 指示は、段ごとに見出しを付けて広い順に連結する。1つの段に複数のファイルがあれば、空行でつなぐ。
+ * 指示の優先は、部品の置き換えと違い、本体がいつも先で、その次がリポジトリの拡張、最後がプロダクトの拡張である。
  * allow と deny は、すべての段の和を取る。
  *
  * @param stages 広い順に並べた段。先頭が最も広い段。
@@ -274,9 +279,7 @@ export function mergeExtensions(
     ok: true,
     value: {
       instructions:
-        sections.length === 0
-          ? ""
-          : [...sections, PRIORITY_SENTENCE].join("\n\n"),
+        sections.length === 0 ? "" : [...sections, PRIORITY_NOTE].join("\n\n"),
       skills: survivingItems(skills),
       agents: survivingItems(agents),
       mcpServers: Object.fromEntries(
