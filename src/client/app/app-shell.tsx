@@ -132,7 +132,7 @@ export function AppShell() {
   const awayOpen = away.view !== null;
   // 右下のアシスタントの枠の開閉。サイドバーの外の ⌘K からも開く。
   const assistant = useAssistantPanel();
-  // 打ちかけの質問と、届いている途中の答えは、枠を閉じていても、保存していない入力と同じに扱う。
+  // 読み込み直すと失うものがアシスタントにある間は、保存していない入力と同じに扱う(`losesOnReload`)。
   const assistantBusy = useRef(false);
   const readReloadActivity = useCallback(() => {
     const activity = readActivity();

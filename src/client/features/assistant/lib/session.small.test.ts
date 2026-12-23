@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AnswerEvent } from "@/client/features/assistant/lib/conversation";
-import { VIEW_PATH_MAX_LENGTH } from "@/client/features/assistant/lib/limits";
 import {
   type AskBody,
   type AskEnd,
   createAssistantSession,
 } from "@/client/features/assistant/lib/session";
+import { ASSISTANT_VIEW_PATH_MAX_LENGTH } from "@/shared/server-limits";
 
 type Call = {
   readonly body: AskBody;
@@ -67,9 +67,11 @@ describe("createAssistantSession", () => {
   test("cuts a path that the server would refuse", () => {
     const { session, calls } = setUp();
 
-    session.ask("a", `/${"p".repeat(VIEW_PATH_MAX_LENGTH)}`);
+    session.ask("a", `/${"p".repeat(ASSISTANT_VIEW_PATH_MAX_LENGTH)}`);
 
-    expect(calls[0]?.body.view.path).toHaveLength(VIEW_PATH_MAX_LENGTH);
+    expect(calls[0]?.body.view.path).toHaveLength(
+      ASSISTANT_VIEW_PATH_MAX_LENGTH,
+    );
   });
 
   test("adds the events to the answer and tells the listeners", () => {

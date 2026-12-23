@@ -12,7 +12,7 @@ import {
   type Turn,
   type UnsentReason,
 } from "@/client/features/assistant/lib/conversation";
-import { VIEW_PATH_MAX_LENGTH } from "@/client/features/assistant/lib/limits";
+import { ASSISTANT_VIEW_PATH_MAX_LENGTH } from "@/shared/server-limits";
 
 /** サーバーへ送る質問。 */
 export type AskBody = {
@@ -107,7 +107,7 @@ export function createAssistantSession(send: Ask): AssistantSession {
     dispatch(action);
     void run(action.id, {
       question,
-      view: { path: path.slice(0, VIEW_PATH_MAX_LENGTH) },
+      view: { path: path.slice(0, ASSISTANT_VIEW_PATH_MAX_LENGTH) },
       turns,
     });
   }

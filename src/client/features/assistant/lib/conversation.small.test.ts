@@ -5,14 +5,15 @@ import {
   type Conversation,
   type ConversationAction,
   historyOf,
+  losesOnReload,
   reduceConversation,
   retryableOf,
   UNFINISHED_ANSWER_MARK,
 } from "@/client/features/assistant/lib/conversation";
 import {
-  HISTORY_TURNS,
-  TURN_TEXT_MAX_LENGTH,
-} from "@/client/features/assistant/lib/limits";
+  ASSISTANT_TURN_TEXT_MAX_LENGTH,
+  ASSISTANT_TURNS_MAX,
+} from "@/shared/server-limits";
 
 function run(...actions: readonly ConversationAction[]): Conversation {
   return actions.reduce<Conversation>(reduceConversation, []);
@@ -198,12 +199,11 @@ describe("historyOf", () => {
     ]);
   });
 
-  test(`sends only the last ${HISTORY_TURNS} exchanges`, () => {
-    const actions = Array.from({ length: HISTORY_TURNS + 2 }, (_, index) => [
-      ask(index),
-      text(index, "a"),
-      done(index),
-    ]).flat();
+  test(`sends only the last ${ASSISTANT_TURNS_MAX} exchanges`, () => {
+    const actions = Array.from(
+      { length: ASSISTANT_TURNS_MAX + 2 },
+      (_, index) => [ask(index), text(index, "a"), done(index)],
+    ).flat();
 
     expect(historyOf(run(...actions)).map((turn) => turn.question)).toEqual([
       "q2",
@@ -216,7 +216,7 @@ describe("historyOf", () => {
   });
 
   test("cuts a long answer to what the server takes", () => {
-    const long = "あ".repeat(TURN_TEXT_MAX_LENGTH + 1);
+    const long = "あ".repeat(ASSISTANT_TURN_TEXT_MAX_LENGTH + 1);
     const result = run(ask(1, long), text(1, long), done(1));
 
     expect(
@@ -224,22 +224,50 @@ describe("historyOf", () => {
         question.length,
         answer.length,
       ]),
-    ).toEqual([[TURN_TEXT_MAX_LENGTH, TURN_TEXT_MAX_LENGTH]]);
+    ).toEqual([
+      [ASSISTANT_TURN_TEXT_MAX_LENGTH, ASSISTANT_TURN_TEXT_MAX_LENGTH],
+    ]);
   });
 
   test("keeps a partial answer with its mark within the limit", () => {
-    const long = "あ".repeat(TURN_TEXT_MAX_LENGTH);
+    const long = "あ".repeat(ASSISTANT_TURN_TEXT_MAX_LENGTH);
     const result = run(ask(1), text(1, long), stop(1));
 
-    expect(historyOf(result)[0]?.answer.length).toBe(TURN_TEXT_MAX_LENGTH);
+    expect(historyOf(result)[0]?.answer.length).toBe(
+      ASSISTANT_TURN_TEXT_MAX_LENGTH,
+    );
   });
 
   test("does not cut a character of two units in half", () => {
-    const long = `${"a".repeat(TURN_TEXT_MAX_LENGTH - 1)}😀`;
+    const long = `${"a".repeat(ASSISTANT_TURN_TEXT_MAX_LENGTH - 1)}😀`;
     const result = run(ask(1), text(1, long), done(1));
 
     expect(historyOf(result)[0]?.answer).toBe(
-      "a".repeat(TURN_TEXT_MAX_LENGTH - 1),
+      "a".repeat(ASSISTANT_TURN_TEXT_MAX_LENGTH - 1),
     );
+  });
+});
+
+describe("losesOnReload", () => {
+  test.each([
+    ["nothing", { open: true, draft: " ", conversation: [] }, false],
+    ["a draft", { open: false, draft: "なぜ", conversation: [] }, true],
+    [
+      "a running answer",
+      { open: false, draft: "", conversation: run(ask(1)) },
+      true,
+    ],
+    [
+      "a finished conversation in a closed panel",
+      { open: false, draft: "", conversation: run(ask(1), done(1)) },
+      false,
+    ],
+    [
+      "a finished conversation in an open panel",
+      { open: true, draft: "", conversation: run(ask(1), done(1)) },
+      true,
+    ],
+  ])("answers for %s", (_case, state, loses) => {
+    expect(losesOnReload(state)).toBe(loses);
   });
 });

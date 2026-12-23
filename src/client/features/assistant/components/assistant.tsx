@@ -13,7 +13,7 @@ import { AssistantButton } from "@/client/features/assistant/components/assistan
 import { AssistantPanel } from "@/client/features/assistant/components/assistant-panel";
 import type { AssistantPanelControl } from "@/client/features/assistant/hooks/use-assistant-panel";
 import { useConversation } from "@/client/features/assistant/hooks/use-conversation";
-import { answeringOf } from "@/client/features/assistant/lib/conversation";
+import { losesOnReload } from "@/client/features/assistant/lib/conversation";
 import { isDismissKey } from "@/client/features/assistant/lib/keys";
 
 /**
@@ -25,9 +25,9 @@ import { isDismissKey } from "@/client/features/assistant/lib/keys";
  * @param panel 枠の開閉(`useAssistantPanel`)。
  * @param hidden ボタンも枠も出さないか(離席の幕の間)。会話は残る。
  * @param path 見ている画面のパス。まだ解決していなければ undefined。
- * @param isOverUsage 利用の枠が、新しく着手しない使用率を超えているかを答える関数。
+ * @param isOverUsage 利用の枠が、新しく着手しない使用率に達しているかを答える関数。
  * @param docLabel 根拠のページの名前を引く関数。
- * @param busy 打ちかけの文があるか、答えている間、true にする置き場。枠を閉じていても、画面の読み込み直しで失わないようにする。
+ * @param busy 読み込み直すと失うものがある間、true にする置き場(`losesOnReload`)。
  */
 export function Assistant({
   panel,
@@ -59,8 +59,8 @@ export function Assistant({
     button.current?.focus();
   }, [open]);
 
-  const working =
-    draft.trim() !== "" || answeringOf(chat.conversation) !== undefined;
+  const { conversation } = chat;
+  const working = losesOnReload({ open, draft, conversation });
   useEffect(() => {
     busy.current = working;
     return () => {

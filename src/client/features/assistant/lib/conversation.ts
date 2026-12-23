@@ -2,9 +2,9 @@
 // 型は、流れの1行(サーバーの `AssistantStreamEvent`)に合わせる。合わせているかは、`api/answer-stream.ts` が型で確かめる。
 
 import {
-  HISTORY_TURNS,
-  TURN_TEXT_MAX_LENGTH,
-} from "@/client/features/assistant/lib/limits";
+  ASSISTANT_TURN_TEXT_MAX_LENGTH,
+  ASSISTANT_TURNS_MAX,
+} from "@/shared/server-limits";
 
 /** エージェントが引いている道具。 */
 export type ToolUse =
@@ -104,6 +104,25 @@ export const UNFINISHED_ANSWER_MARK = "\n\n（この答えは途中で終わり�
 export function answeringOf(conversation: Conversation): Exchange | undefined {
   const last = conversation.at(-1);
   return last?.outcome.kind === "answering" ? last : undefined;
+}
+
+/**
+ * 画面を自分で読み込み直すと、失うものがあるかを答える。
+ *
+ * 終わった会話は、枠を開いているときだけ数える。離席の幕の間は、枠が DOM から外れ、開いたダイアログとしては数えられないため。
+ *
+ * @param state 枠が開いているか、打ちかけの質問、会話。
+ */
+export function losesOnReload(state: {
+  readonly open: boolean;
+  readonly draft: string;
+  readonly conversation: Conversation;
+}): boolean {
+  return (
+    state.draft.trim() !== "" ||
+    answeringOf(state.conversation) !== undefined ||
+    (state.open && state.conversation.length > 0)
+  );
 }
 
 /**
@@ -212,8 +231,8 @@ function cutTo(text: string, max: number): string {
 function turnOf({ question, answer, outcome }: Exchange): Turn {
   const mark = outcome.kind === "done" ? "" : UNFINISHED_ANSWER_MARK;
   return {
-    question: cutTo(question, TURN_TEXT_MAX_LENGTH),
-    answer: cutTo(answer, TURN_TEXT_MAX_LENGTH - mark.length) + mark,
+    question: cutTo(question, ASSISTANT_TURN_TEXT_MAX_LENGTH),
+    answer: cutTo(answer, ASSISTANT_TURN_TEXT_MAX_LENGTH - mark.length) + mark,
   };
 }
 
@@ -224,11 +243,11 @@ function turnOf({ question, answer, outcome }: Exchange): Turn {
  * 途中で終わった答えは、そのことを添えて送る。長い文は切る。サーバーは、超えると質問ごと断るため。
  *
  * @param conversation 次の質問を足す前の会話。
- * @returns 古い順。直近の `HISTORY_TURNS` 往復まで。
+ * @returns 古い順。直近の `ASSISTANT_TURNS_MAX` 往復まで。
  */
 export function historyOf(conversation: Conversation): Turn[] {
   return conversation
     .filter((exchange) => exchange.answer !== "")
-    .slice(-HISTORY_TURNS)
+    .slice(-ASSISTANT_TURNS_MAX)
     .map(turnOf);
 }

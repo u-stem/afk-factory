@@ -5,14 +5,14 @@ import { SwapIcon } from "@/client/components/swap-icon";
 import { Button } from "@/client/components/ui/button";
 import { Textarea } from "@/client/components/ui/textarea";
 import { isSendKey } from "@/client/features/assistant/lib/keys";
-import { QUESTION_MAX_LENGTH } from "@/client/features/assistant/lib/limits";
+import { ASSISTANT_QUESTION_MAX_LENGTH } from "@/shared/server-limits";
 
 /**
  * 質問の入力欄と、送るボタン。答えている間は、同じボタンが「止める」になる。
  *
  * ボタンは、空のときも `disabled` にせず `aria-disabled` にする。押せなくすると、フォーカスが行き場を失うため。
  *
- * @param overUsage 利用の枠が、新しく着手しない使用率を超えているか。超えていれば、1行で知らせる。
+ * @param overUsage 利用の枠が、新しく着手しない使用率に達しているか。達していれば、1行で知らせる。
  */
 export function Composer({
   ref,
@@ -41,7 +41,7 @@ export function Composer({
           rows={1}
           aria-label="質問"
           placeholder="質問を入力"
-          maxLength={QUESTION_MAX_LENGTH}
+          maxLength={ASSISTANT_QUESTION_MAX_LENGTH}
           value={draft}
           onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={(event) => {
@@ -67,7 +67,7 @@ export function Composer({
       </div>
       {overUsage && (
         <p className="pt-2 text-xs text-muted-foreground">
-          利用の枠が、新しく着手しない使用率を超えています。
+          利用の枠が、新しく着手しない使用率に達しています。
         </p>
       )}
     </div>
