@@ -15,7 +15,7 @@ function source(overrides: Partial<HumanTurnSource> = {}): HumanTurnSource {
     status: "todo",
     postMergeProblem: null,
     findingFixWait: null,
-    reviewResultWait: null,
+    factoryWait: null,
     inputState: null,
     stopResume: "none",
     run: null,
@@ -169,7 +169,7 @@ describe("a pull request that waits for its review", () => {
     const turn = humanTurnOf(
       source({
         status: "in_review",
-        reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+        factoryWait: { reason: "reviewing", reviewNumber: 125 },
       }),
     );
 

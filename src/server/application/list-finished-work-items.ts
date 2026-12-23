@@ -66,7 +66,7 @@ export function createListFinishedWorkItems(deps: {
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
-        reviewResultWait: null,
+        factoryWait: null,
         riskTier: null,
         stopResume: "none",
       })),

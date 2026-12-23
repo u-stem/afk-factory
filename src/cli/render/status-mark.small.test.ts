@@ -33,7 +33,7 @@ describe("statusMarkOf", () => {
     { status: "reported", findingFixWait: "rereview_pending" },
     {
       status: "in_review",
-      reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+      factoryWait: { reason: "reviewing", reviewNumber: 125 },
     },
   ] as const)(
     "gives a waiting item the mark of the section that it is listed in (%j)",

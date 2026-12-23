@@ -149,6 +149,7 @@ beforeEach(async () => {
     onError: () => undefined,
   });
   const blocks = createStartBlocks();
+  const pullRequestConflicts = createPullRequestConflicts();
   const pullRequestWaits = createPullRequestWaits({
     workItems: repository,
     products: productRepository,
@@ -161,6 +162,8 @@ beforeEach(async () => {
     findingHolds: { labelOf: () => undefined },
     reviewHold: () => false,
     reviewLinks,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    conflicts: pullRequestConflicts,
     findingFixes,
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
@@ -186,7 +189,6 @@ beforeEach(async () => {
     onPullRequestReviewChanged: () => {},
     onMergedAuditEnabled: () => {},
   });
-  const pullRequestConflicts = createPullRequestConflicts();
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -212,19 +214,17 @@ beforeEach(async () => {
       runs: runRepository,
     }),
     listWorkItems: createListWorkItems({
-      settings: settingsRepository,
-      findingHolds: { labelOf: () => undefined },
       splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
       findingFixes,
+      pullRequestWaits,
       repository,
       runs: runRepository,
       products: productRepository,
       changeRequests: createSqliteChangeRequestRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
-      automatedIdle: () => undefined,
       conflicts: pullRequestConflicts,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),

@@ -1,7 +1,6 @@
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
-import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
@@ -62,10 +61,7 @@ import {
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import { judgeSkippedRereview } from "@/server/domain/finding-fix-rereview";
-import type {
-  FindingFixWait,
-  ReviewResultWaiting,
-} from "@/server/domain/finding-fix-status";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import {
   type InputRequest,
   inputState,
@@ -83,6 +79,7 @@ import {
   postMergeProblemOf,
 } from "@/server/domain/post-merge";
 import type {
+  FactoryWait,
   PullRequestWait,
   PullRequestWaitStop,
 } from "@/server/domain/pull-request-wait";
@@ -238,8 +235,8 @@ export type WorkItemDetail = WorkItem & {
    * 待っている間は、人の出番ではない。画面と CLI が、待っていることを出す。MCP の入口には出さない。
    */
   readonly findingFixWait: FindingFixWait | null;
-  /** ファクトリーが作った PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階と、レビューの項目の番号。ほかは null。 */
-  readonly reviewResultWait: ReviewResultWaiting | null;
+  /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号。一覧の同じ欄と、同じ答えである。ほかは null。MCP の入口には出さない。 */
+  readonly factoryWait: FactoryWait | null;
   /**
    * PR の確認待ちの項目の PR が、レビューと修正依頼の何を待ち、何が止めていて、次に動くのが人かファクトリーか(`PullRequestWaits.waitOf`)。
    * 待つものがないときと、確認待ちでない項目と、初期設定の項目は null。確かめられる PR の一覧(`checkablePullRequests`)と、同じ答えである。MCP の入口には出さない。
@@ -575,7 +572,7 @@ export function createGetWorkItem(deps: {
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
-  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
@@ -585,11 +582,8 @@ export function createGetWorkItem(deps: {
   /** 付け直しが、レビューの投稿を待つかを決める設定。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
-  readonly findingFixes: Pick<
-    FindingFixProgress,
-    "waitOf" | "reviewResultWaitOf"
-  >;
-  /** 確認待ちの PR と、並んでいる修正依頼が待っているものの読み。確かめられる PR の一覧と同じものを渡す。 */
+  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
+  /** 確認待ちの PR と、並んでいる修正依頼が待っているものの読み。一覧と、確かめられる PR の一覧と、同じものを渡す。 */
   readonly pullRequestWaits: PullRequestWaits;
   /** 省いて完了にした再レビューを読む保存先。 */
   readonly fixRereviews: Pick<FixRereviewStore, "findSkipped">;
@@ -739,27 +733,7 @@ export function createGetWorkItem(deps: {
         split === undefined ? null : childrenProgressOf(children),
       pullRequestConflicting,
       // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
-      reviewResultWait:
-        item.status === "in_review"
-          ? deps.findingFixes.reviewResultWaitOf({
-              item,
-              run: allRuns[0] ?? null,
-              conflicting:
-                pullRequestConflicting &&
-                !conflictAwaitsReview(deps, id, latestRun.id),
-              startBlockerOf: (review) =>
-                resolveWorkItemStart(
-                  review,
-                  review.effectiveProductId === null
-                    ? undefined
-                    : deps.products
-                        .findById(review.effectiveProductId)
-                        ?.repositories.map((repository) => repository.fullName),
-                  deps.blocks,
-                  now,
-                ).startBlocker,
-            })
-          : null,
+      factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => allRuns),
       pullRequestWait: deps.pullRequestWaits.waitOf(item, allRuns),
       issue,
       pullRequest: pullRequestOf(item.source, origin),

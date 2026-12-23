@@ -16,7 +16,7 @@ export function detailTabItemOf(
     | "status"
     | "postMerge"
     | "findingFixWait"
-    | "reviewResultWait"
+    | "factoryWait"
     | "childrenProgress"
   >,
 ): TabItem {
@@ -24,7 +24,7 @@ export function detailTabItemOf(
     status: item.status,
     postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
     findingFixWait: item.findingFixWait,
-    reviewResultWait: item.reviewResultWait,
+    factoryWait: item.factoryWait,
     childrenProgress: item.childrenProgress,
   };
 }

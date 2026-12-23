@@ -69,8 +69,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     findingFixWait: item.findingFixWait,
     // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出す。MCP の入口には出さない。
     findingFixOrigin: item.findingFixOrigin,
-    // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
-    reviewResultWait: item.reviewResultWait,
+    // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
+    factoryWait: item.factoryWait,
     // PR の確認待ちの項目の、今の PR の危険度の段階。記録がない項目と、ほかの状態の項目は null。一覧の行が、高いことを出す。理由は詳細が出すので、段階だけを返す。MCP の入口には出さない。
     riskTier: item.riskTier,
   };
@@ -210,8 +210,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     relabelKept: item.relabelKept,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
-    // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。ほかは null。画面が、詳細の「戻る」の行き先を一覧のタブにそろえる。MCP の入口には出さない。
-    reviewResultWait: item.reviewResultWait,
+    // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。ほかは null。画面が、詳細の「戻る」の行き先を一覧のタブにそろえる。MCP の入口には出さない。
+    factoryWait: item.factoryWait,
     // PR の確認待ちの項目の PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。
     pullRequestWait: item.pullRequestWait,
     // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。

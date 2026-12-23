@@ -4,10 +4,7 @@ import {
   type ChildrenProgressText,
   childrenStalled,
 } from "@/shared/children-progress-text";
-import type {
-  FindingFixWait,
-  ReviewResultWait,
-} from "@/shared/finding-fix-text";
+import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import {
   SECTION_ORDER,
@@ -77,8 +74,8 @@ export type TabItem = {
   readonly postMergeProblem: PostMergeProblemText | null;
   /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait: FindingFixWait | null;
-  /** PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。 */
-  readonly reviewResultWait: ReviewResultWait | null;
+  /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。 */
+  readonly factoryWait: FactoryWait | null;
   /** 子の完了待ちの親の、子の進み具合。子に分けていない項目では null。 */
   readonly childrenProgress: ChildrenProgressText | null;
 };
@@ -87,11 +84,11 @@ export type TabItem = {
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`sectionOf` の `review_waiting`)。
- * PR の確認待ちの項目が、その PR のレビューの結果を待っている間も、同じである。
+ * PR の確認待ちの項目が、レビューか修正依頼をファクトリーが進めるのを待っている間も、同じである。
  * マージ後の CI 待ちの項目は、CI の失敗か、終わらないことを人に知らせるとき(`postMergeProblem`)だけ、要対応に並べる。
  * 子の完了待ちの親は、失敗か中止の子か、ごみ箱の子があるとき(`childrenStalled`)だけ、要対応に並べる。
  *
- * @param item 項目の状態と、指摘の修正かレビューの結果を待っているかと、マージの後の問題と、子の進み具合。
+ * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているかと、マージの後の問題と、子の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
   if (item.status === "merge_checking" && item.postMergeProblem !== null) {
