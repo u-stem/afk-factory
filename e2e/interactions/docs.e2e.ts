@@ -131,3 +131,19 @@ test("the list of pages shows the headings of the open page at the usual width",
     page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
   ).toBeInViewport();
 });
+
+test("the list of pages follows the heading being read near its end", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openScreen(page, "/docs/troubleshooting", "困ったとき");
+  const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
+  const current = pages.locator('[aria-current="location"]');
+  await expect(current).toHaveText("まず見るところ");
+  await expect(current).toBeInViewport({ ratio: 1 });
+
+  await page.keyboard.press("End");
+
+  await expect(current).toHaveText("更新が失敗した");
+  await expect(current).toBeInViewport({ ratio: 1 });
+});
