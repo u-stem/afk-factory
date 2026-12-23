@@ -13,7 +13,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "afkctl — afk-factory を端末から操作します",
+      "afkctl — AFK Factory を端末から操作します",
     ]);
   });
 
@@ -178,7 +178,7 @@ describe("runCli", () => {
     expect([result.code, result.stderr]).toEqual([
       5,
       [
-        "afkctl: afk-factory に接続できませんでした（http://127.0.0.1:23500）。",
+        "afkctl: AFK Factory に接続できませんでした（http://127.0.0.1:23500）。",
         "  サーバーを起動してください: bun start",
         "  別の接続先は AFK_FACTORY_URL で指せます。",
         "",
@@ -244,7 +244,7 @@ describe("runCli", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: afk-factory が想定外の応答を返しました（HTTP 500）。",
+      "afkctl: AFK Factory が想定外の応答を返しました（HTTP 500）。",
     ]);
   });
 

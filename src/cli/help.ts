@@ -50,7 +50,7 @@ export function renderTopHelp(
     ...COMMANDS.map((command) => displayWidth(command.name)),
   );
   const lines = [
-    `${style.bold("afkctl")} — afk-factory を端末から操作します`,
+    `${style.bold("afkctl")} — AFK Factory を端末から操作します`,
     "",
     style.bold("使い方"),
     "  afkctl <コマンド> [引数] [オプション]",

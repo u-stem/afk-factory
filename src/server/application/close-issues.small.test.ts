@@ -488,7 +488,7 @@ describe("createCloseIssues", () => {
 
       await round()();
 
-      expect(logs.some((line) => line.includes("afk-factory が"))).toBe(false);
+      expect(logs.some((line) => line.includes("AFK Factory が"))).toBe(false);
     });
   });
 

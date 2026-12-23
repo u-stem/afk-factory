@@ -22,7 +22,7 @@ import {
 export function addedNoticeText(workItemNumber: number): string {
   return [
     FACTORY_POST_MARKER,
-    `afk-factory がこの Issue を作業項目 ${workItemNumber} として足しました。`,
+    `AFK Factory がこの Issue を作業項目 ${workItemNumber} として足しました。`,
     "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
     "作業項目には自動では反映しません。",
   ].join("\n");
@@ -31,7 +31,7 @@ export function addedNoticeText(workItemNumber: number): string {
 const SETTLE_MINUTES = ISSUE_SETTLE_WINDOW_MS / 60_000;
 
 // 断ったことを書く行。理由の行と、やり直し方の行が続く。
-const NOT_ADDED = "afk-factory はこの Issue を作業項目として足しませんでした。";
+const NOT_ADDED = "AFK Factory はこの Issue を作業項目として足しませんでした。";
 
 // ラベルを付け直す書き方。ラベルを付けた時刻が新しくなったときだけ、確かめ直すため(`shouldJudgeIssue`)。
 const RELABEL = "ラベルをいったん外して付け直してください。";

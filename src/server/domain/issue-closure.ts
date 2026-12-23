@@ -84,19 +84,19 @@ export function issueClosingNoticeText(
     case "no_change_needed":
       return [
         FACTORY_POST_MARKER,
-        `afk-factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
+        `AFK Factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
         "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
       ].join("\n");
     case "children_done":
       return [
         FACTORY_POST_MARKER,
-        `afk-factory がこの Issue の作業項目 ${workItemNumber} を完了にしました。`,
+        `AFK Factory がこの Issue の作業項目 ${workItemNumber} を完了にしました。`,
         "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
       ].join("\n");
     case "left_open_after_merge":
       return [
         FACTORY_POST_MARKER,
-        `afk-factory がこの Issue の作業項目 ${workItemNumber} を、PR のマージで完了にしました。`,
+        `AFK Factory がこの Issue の作業項目 ${workItemNumber} を、PR のマージで完了にしました。`,
         "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
       ].join("\n");
   }

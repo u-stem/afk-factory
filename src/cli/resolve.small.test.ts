@@ -323,7 +323,7 @@ describe("resolveItems when the server cannot be reached", () => {
     const error = await errorOf(resolveItems(resolver, ["1", "2", "3"]));
 
     expect([error.message, error.exitCode]).toEqual([
-      `afk-factory に接続できませんでした（${BASE}）。`,
+      `AFK Factory に接続できませんでした（${BASE}）。`,
       5,
     ]);
   });
@@ -346,7 +346,7 @@ describe("resolveItems when the server cannot be reached", () => {
     const error = await errorOf(resolveItems(resolver, ["1", "2"]));
 
     expect(error.message).toBe(
-      "afk-factory が想定外の応答を返しました（HTTP 500）。",
+      "AFK Factory が想定外の応答を返しました（HTTP 500）。",
     );
   });
 });
