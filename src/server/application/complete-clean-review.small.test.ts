@@ -550,3 +550,73 @@ describe("awaitsPost", () => {
     ]);
   });
 });
+
+describe("postPending", () => {
+  test.each<[string, Options]>([
+    ["no post record", { post: null }],
+    ["a post that is being written", { post: "posting" }],
+    ["a post whose outcome is unknown", { post: "unknown" }],
+    [
+      "a pending post and a relabel that is kept",
+      { post: null, target: { ...TARGET, relabelKept: true } },
+    ],
+    [
+      "a pending post and findings that are being fixed",
+      { post: null, wait: "fix_running" },
+    ],
+  ])("is true for a clean review with %s", (_case, options) => {
+    const { completion } = setUp(options);
+
+    expect(completion.postPending("item-1", options.runs ?? [run()])).toBe(
+      true,
+    );
+  });
+
+  test.each<[string, Options]>([
+    ["a post that reached GitHub", { post: "posted" }],
+    ["a draft post", { post: "posted_draft" }],
+    ["a held post", { post: "held" }],
+    ["a failed post", { post: "failed" }],
+    [
+      "a post that stopped checking whether it was written",
+      { post: "unknown", postReason: "unknown_expired" },
+    ],
+    [
+      "no post after the window",
+      { post: null, now: new Date(NOW.getTime() + POST_WINDOW_MS) },
+    ],
+    [
+      "no post while the posting is off",
+      { post: null, settings: { pullRequestReviewPosting: false } },
+    ],
+    [
+      "no post while the review of pull requests is off",
+      { post: null, settings: { pullRequestReview: false } },
+    ],
+  ])("is false for a clean review with %s", (_case, options) => {
+    const { completion } = setUp(options);
+
+    expect(completion.postPending("item-1", options.runs ?? [run()])).toBe(
+      false,
+    );
+  });
+
+  test("judges the runs that the caller read, without reading them again", () => {
+    // 保存先の実行は、指摘を持つ。読み直せば、待っていないと答える。
+    const { completion } = setUp({
+      post: null,
+      runs: [run({ reviewReport: report({ findings: [FINDING] }) })],
+    });
+
+    expect(completion.postPending("item-1", [run()])).toBe(true);
+  });
+
+  test("is false and hands the error over when something throws", () => {
+    const { completion, errors } = setUp({ post: null, throws: true });
+
+    expect([completion.postPending("item-1", [run()]), errors.length]).toEqual([
+      false,
+      1,
+    ]);
+  });
+});

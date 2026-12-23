@@ -1,0 +1,697 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type PausedRunFixture,
+  toPausedRuns,
+} from "@/server/application/paused-run.test-support";
+import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createPullRequestWaits } from "@/server/application/pull-request-waits";
+import { createStartBlocks } from "@/server/application/start-blocks";
+import type {
+  ChangeRequest,
+  ChangeRequestEntryKind,
+} from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import type { InputRequest } from "@/server/domain/input-request";
+import type { Product } from "@/server/domain/product";
+import type { RepositoryDenial } from "@/server/domain/repository-access";
+import {
+  MAX_AUTO_RESUMES_AFTER_STOP,
+  type PauseReason,
+} from "@/server/domain/run";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-03T09:00:00.000Z");
+const LATER = new Date("2026-12-03T10:00:00.000Z");
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  source: "ui",
+  number: 1,
+  title: "Add a wait",
+  kind: "feature",
+  description: "",
+  productId: "product-1",
+  effectiveProductId: "product-1",
+  repository: null,
+  status: "in_review",
+  position: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
+const REVIEW_ITEM: WorkItem = {
+  ...ITEM,
+  id: "review-1",
+  number: 2,
+  kind: "review",
+  source: "github_pull_request",
+};
+
+const PRODUCT: Product = {
+  id: "product-1",
+  name: "Web",
+  createdAt: NOW,
+  updatedAt: NOW,
+  repositories: [{ id: "repo-1", fullName: "acme/web", githubId: null }],
+  extension: null,
+  workItemCount: 1,
+};
+
+const ORIGIN_RUN: Run = {
+  extensionRepository: null,
+  extensionSha: null,
+  id: "run-1",
+  workItemId: "item-1",
+  attempt: 1,
+  repository: "acme/web",
+  branch: "feature/afk-1",
+  startedAt: NOW,
+  startSha: null,
+  phase: "publishing",
+  fixCount: 0,
+  result: "succeeded",
+  failureKind: null,
+  failureDetail: null,
+  failedCheck: null,
+  finishedAt: NOW,
+  activeMs: 0,
+  costUsd: 0,
+  sessionId: null,
+  prNumber: 7,
+  prUrl: null,
+  extensions: null,
+  pauseReason: null,
+  pausedAt: null,
+  resumeAt: null,
+  resumeRequestedAt: null,
+  pausedMs: 0,
+  defaultBranch: null,
+  heldSha: null,
+  heldAt: null,
+  pushAllowedSha: null,
+  pushAllowedAt: null,
+  closeReason: null,
+  humanCommitCount: null,
+  originRunId: null,
+  continuesRunId: null,
+  baseSha: null,
+  pushedSha: null,
+  report: null,
+  reportUnreadable: false,
+  reviewReport: null,
+  reviewReportUnreadable: false,
+  changeSummary: null,
+  risk: null,
+  autoReviewReasons: null,
+  targetSha: null,
+  conflictHeadSha: null,
+};
+
+const REVIEW_RUN: Run = {
+  ...ORIGIN_RUN,
+  id: "review-run-1",
+  workItemId: "review-1",
+  prNumber: null,
+};
+
+const STOP: InputRequest = {
+  id: "input-1",
+  workItemId: "review-1",
+  runId: "review-run-1",
+  failureKind: "checks_failed",
+  facts: null,
+  factsUnreadable: true,
+  agentMessage: null,
+  agentMessageTruncated: false,
+  askedAt: NOW,
+  note: null,
+  answeredAt: null,
+  continuationRunId: null,
+  closedAt: null,
+};
+
+// 待ちは、中身の種別だけで決まるので、出どころは持たせない。
+function requestOf(kind: ChangeRequestEntryKind): ChangeRequest {
+  return {
+    id: "request-1",
+    workItemId: "item-1",
+    originRunId: "run-1",
+    entries: [
+      { id: "entry-1", kind, body: "Fix it.", github: null, reply: null },
+    ],
+    requestedAt: NOW,
+    runId: null,
+    withdrawnAt: null,
+  };
+}
+
+type Mark = Parameters<ReturnType<typeof createStartBlocks>["set"]>[1];
+type Wait = Parameters<ReturnType<typeof createStartBlocks>["setWait"]>[1];
+
+type Options = {
+  /** レビューの項目の状態。省くと、レビューの項目がない。 */
+  readonly review?: WorkItemStatus;
+  readonly reviewItem?: Partial<WorkItem>;
+  /** レビューの項目を、引いた後に削除したか。 */
+  readonly reviewGone?: boolean;
+  readonly rereview?: boolean;
+  /** レビューの項目に付いた、確かめの印と待ちの印。 */
+  readonly reviewMark?: Mark;
+  readonly reviewWait?: Wait;
+  /** 並んでいる修正依頼の、中身の種別。省くと、並んでいない。 */
+  readonly request?: ChangeRequestEntryKind;
+  readonly denied?: RepositoryDenial;
+  readonly itemWait?: Wait;
+  readonly label?: "present" | "gone" | "unread";
+  readonly reviewHeld?: boolean;
+  readonly autoRun?: boolean;
+  readonly findingFix?: boolean;
+  readonly reviewOn?: boolean;
+  readonly usage?: "usage_limited" | "usage_threshold";
+  readonly paused?: Partial<PausedRunFixture>;
+  /** 一時停止の実行の並びで、レビューの実行より先に並ぶ、別の項目の実行。 */
+  readonly pausedBefore?: PausedRunFixture;
+  /** 止まりの答えた時刻。null は、まだ答えていない。省くと、開いた止まりがない。 */
+  readonly answeredAt?: Date | null;
+  readonly findingFixWait?: FindingFixWait;
+  readonly handoffUndecided?: boolean;
+  readonly rereviewUndecided?: boolean;
+  readonly postPending?: boolean;
+};
+
+function setUp(options: Options = {}) {
+  const blocks = createStartBlocks();
+  if (options.reviewMark) blocks.set("review-1", options.reviewMark);
+  if (options.reviewWait) blocks.setWait("review-1", options.reviewWait);
+  if (options.denied) {
+    blocks.set("item-1", { reason: options.denied, repository: "acme/web" });
+  }
+  if (options.itemWait) blocks.setWait("item-1", options.itemWait);
+  const status = options.review;
+  const autoRun = options.autoRun ?? true;
+  const label = options.label ?? "present";
+  return createPullRequestWaits({
+    workItems: {
+      findById: (id) =>
+        id === "review-1" && status !== undefined && options.reviewGone !== true
+          ? { ...REVIEW_ITEM, status, ...options.reviewItem }
+          : undefined,
+    },
+    products: {
+      findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
+    },
+    runs: {
+      listByWorkItem: () => [REVIEW_RUN],
+      listPaused: () =>
+        options.paused === undefined
+          ? []
+          : toPausedRuns([
+              ...(options.pausedBefore === undefined
+                ? []
+                : [options.pausedBefore]),
+              {
+                ...REVIEW_RUN,
+                result: "paused",
+                pausedAt: NOW,
+                ...options.paused,
+              },
+            ]),
+    },
+    changeRequests: {
+      findQueued: () =>
+        options.request === undefined ? undefined : requestOf(options.request),
+    },
+    inputRequests: {
+      findOpen: () =>
+        options.answeredAt === undefined
+          ? undefined
+          : { ...STOP, answeredAt: options.answeredAt },
+    },
+    fixRereviews: {
+      listByWorkItem: () =>
+        new Map<string, FixRereviewState>(
+          options.rereviewUndecided === true
+            ? [["review-run-0", { kind: "pending" }]]
+            : [],
+        ),
+    },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        autoRun,
+        reviewFindingFix: options.findingFix ?? true,
+        pullRequestReview: options.reviewOn ?? true,
+      }),
+    },
+    blocks,
+    findingHolds: { labelOf: () => (label === "unread" ? undefined : label) },
+    reviewHold: () => options.reviewHeld ?? false,
+    reviewLinks: {
+      reviewOf: () =>
+        status === undefined
+          ? null
+          : {
+              id: "review-1",
+              number: 2,
+              status,
+              findingCount: null,
+              rereviewPending: options.rereview ?? false,
+            },
+    },
+    findingFixes: {
+      waitOf: () => options.findingFixWait ?? null,
+      handoffUndecided: () => options.handoffUndecided ?? false,
+    },
+    cleanReviews: { postPending: () => options.postPending ?? false },
+    automatedIdle: () => (autoRun ? options.usage : "auto_run_off"),
+    // 人が頼んだ作業は、使用率では止まらない。
+    humanIdle: () =>
+      options.usage === "usage_limited" ? options.usage : undefined,
+    clock: { now: () => NOW },
+  });
+}
+
+function waitOf(options: Options, item: Partial<WorkItem> = {}) {
+  return setUp(options).waitOf({ ...ITEM, ...item }, [ORIGIN_RUN]);
+}
+
+describe("waitOf", () => {
+  test("waits for nothing without a review and a change request", () => {
+    expect(waitOf({})).toBeNull();
+  });
+
+  test.each<[string, Partial<WorkItem>]>([
+    ["is not in review", { status: "running" }],
+    ["is the initial setup", { kind: "setup" }],
+  ])("tells nothing for an item that %s", (_case, item) => {
+    expect(waitOf({ review: "running" }, item)).toBeNull();
+  });
+
+  test.each<[string, Options, string]>([
+    ["runs", { review: "running" }, "reviewing"],
+    ["waits for a slot", { review: "todo" }, "review_queued"],
+    [
+      "waits for a slot to run again",
+      { review: "todo", rereview: true },
+      "rereview_pending",
+    ],
+    [
+      "has findings that are being fixed",
+      { review: "reported", findingFixWait: "fix_running" },
+      "fix_running",
+    ],
+    [
+      "has not decided the hand-off",
+      { review: "reported", handoffUndecided: true },
+      "handoff_undecided",
+    ],
+    [
+      "has not decided the re-review",
+      { review: "reported", rereviewUndecided: true },
+      "rereview_undecided",
+    ],
+    [
+      "waits for its post",
+      { review: "reported", postPending: true },
+      "review_post_pending",
+    ],
+    [
+      "was resumed by a person",
+      {
+        review: "paused",
+        autoRun: false,
+        paused: { pauseReason: "user", resumeRequestedAt: NOW },
+      },
+      "review_paused",
+    ],
+    [
+      "resumes by itself",
+      { review: "paused", paused: { pauseReason: "factory_stopped" } },
+      "review_paused",
+    ],
+    [
+      "was answered",
+      { review: "awaiting_input", autoRun: false, answeredAt: NOW },
+      "review_awaiting_input",
+    ],
+  ])("leaves a review that %s to the factory", (_case, options, reason) => {
+    expect<unknown>(waitOf(options)).toEqual({
+      reason,
+      cause: null,
+      actor: "factory",
+    });
+  });
+
+  test.each([{ findingFix: false }, { reviewOn: false }])(
+    "does not wait for a re-review that cannot start (%o)",
+    (settings) => {
+      expect(
+        waitOf({ review: "reported", rereviewUndecided: true, ...settings }),
+      ).toBeNull();
+    },
+  );
+
+  const ACCESS: Mark = { reason: "no_push", repository: "acme/web" };
+
+  test.each<[string, Options, string, string, "person" | "factory"]>([
+    [
+      "the auto run is off",
+      { autoRun: false },
+      "review_blocked",
+      "auto_run_off",
+      "person",
+    ],
+    [
+      "the start time has not come",
+      { reviewItem: { startAfter: LATER } },
+      "review_blocked",
+      "scheduled",
+      "factory",
+    ],
+    [
+      "the CI runs",
+      { reviewWait: "ci_running" },
+      "review_queued",
+      "ci_running",
+      "factory",
+    ],
+    [
+      "another run works on the pull request",
+      { reviewWait: "pull_request_busy" },
+      "review_queued",
+      "pull_request_busy",
+      "factory",
+    ],
+    [
+      "the usage is high",
+      { usage: "usage_threshold" },
+      "review_queued",
+      "usage_threshold",
+      "factory",
+    ],
+    [
+      "the usage limit is reached",
+      { usage: "usage_limited" },
+      "review_queued",
+      "usage_limited",
+      "factory",
+    ],
+    [
+      "the extension repository cannot be read",
+      {
+        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+      },
+      "review_blocked",
+      "extension_unavailable",
+      "factory",
+    ],
+    // 段階(`reviewResultWait`)も、この重なりでは `review_queued` である。
+    [
+      "the CI runs, also while the extension repository cannot be read",
+      {
+        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewWait: "ci_running",
+      },
+      "review_queued",
+      "ci_running",
+      "factory",
+    ],
+    [
+      "the item has no product",
+      { reviewItem: { effectiveProductId: null } },
+      "review_blocked",
+      "no_product",
+      "person",
+    ],
+    [
+      "the repository cannot be used",
+      { reviewMark: ACCESS },
+      "review_blocked",
+      "no_push",
+      "person",
+    ],
+    [
+      "the repository cannot be used, also while the CI runs",
+      { reviewMark: ACCESS, reviewWait: "ci_running" },
+      "review_blocked",
+      "no_push",
+      "person",
+    ],
+  ])(
+    "tells that a queued review does not start because %s",
+    (_case, options, reason, cause, actor) => {
+      expect<unknown>(waitOf({ review: "todo", ...options })).toEqual({
+        reason,
+        cause,
+        actor,
+      });
+    },
+  );
+
+  test("tells no blocker for a queued review whose item is gone", () => {
+    expect(
+      waitOf({ review: "todo", reviewGone: true, reviewWait: "ci_running" }),
+    ).toEqual({ reason: "review_queued", cause: null, actor: "factory" });
+  });
+
+  test.each<[string, PauseReason, Options, string, "person" | "factory"]>([
+    ["a person paused it", "user", {}, "paused_by_person", "person"],
+    [
+      "a person has to decide",
+      "ci_files_changed",
+      {},
+      "resume_needed",
+      "person",
+    ],
+    [
+      "the auto run is off",
+      "factory_stopped",
+      { autoRun: false },
+      "auto_run_off",
+      "person",
+    ],
+    [
+      "the usage limit is reached",
+      "usage_limit",
+      { usage: "usage_limited" },
+      "usage_limited",
+      "factory",
+    ],
+    [
+      "another run uses the repository",
+      "factory_stopped",
+      { reviewWait: "repository_busy" },
+      "repository_busy",
+      "factory",
+    ],
+  ])(
+    "tells that a paused review does not go on because %s",
+    (_case, pauseReason, options, cause, actor) => {
+      expect<unknown>(
+        waitOf({ review: "paused", paused: { pauseReason }, ...options }),
+      ).toEqual({ reason: "review_paused", cause, actor });
+    },
+  );
+
+  test("tells that a person resumes a review that the factory resumed too often", () => {
+    expect(
+      waitOf({
+        review: "paused",
+        paused: {
+          pauseReason: "factory_stopped",
+          autoResumes: MAX_AUTO_RESUMES_AFTER_STOP,
+        },
+      })?.cause,
+    ).toBe("resume_needed");
+  });
+
+  test("reads the paused run of the review itself, not of another item", () => {
+    expect(
+      waitOf({
+        review: "paused",
+        paused: { pauseReason: "factory_stopped" },
+        pausedBefore: {
+          ...REVIEW_RUN,
+          id: "other-run",
+          workItemId: "other-item",
+          result: "paused",
+          pauseReason: "user",
+          pausedAt: NOW,
+        },
+      }),
+    ).toEqual({ reason: "review_paused", cause: null, actor: "factory" });
+  });
+
+  test("tells that a person resumes a paused review whose run is gone", () => {
+    expect(waitOf({ review: "paused" })?.cause).toBe("resume_needed");
+  });
+
+  test.each<[string, Options]>([
+    ["waits for the answer", { answeredAt: null }],
+    ["has no open stop", {}],
+  ])("tells that a person answers a review that %s", (_case, options) => {
+    expect(waitOf({ review: "awaiting_input", ...options })).toEqual({
+      reason: "review_awaiting_input",
+      cause: "answer_needed",
+      actor: "person",
+    });
+  });
+
+  test("tells the change request that a person moves before the review that the factory moves", () => {
+    expect(
+      waitOf({
+        review: "reported",
+        findingFixWait: "fix_queued",
+        request: "review_finding",
+        denied: "no_push",
+      }),
+    ).toEqual({
+      reason: "change_request_blocked",
+      cause: "repository_unavailable",
+      actor: "person",
+    });
+  });
+
+  test("tells that a change request waits for a slot", () => {
+    expect(waitOf({ request: "screen" })).toEqual({
+      reason: "change_request_queued",
+      cause: null,
+      actor: "factory",
+    });
+  });
+});
+
+describe("requestWaitOf", () => {
+  function requestWaitOf(
+    kind: ChangeRequestEntryKind,
+    options: Options,
+    origin: Run | undefined = ORIGIN_RUN,
+  ) {
+    return setUp(options).requestWaitOf(requestOf(kind), origin);
+  }
+
+  test.each<ChangeRequestEntryKind>([
+    "screen",
+    "issue_comment",
+    "auto_conflict",
+    "review_finding",
+  ])("tells nothing for a request that only waits for a slot (%s)", (kind) => {
+    expect(requestWaitOf(kind, {})).toBeNull();
+  });
+
+  test.each<
+    [string, ChangeRequestEntryKind, Options, string, "person" | "factory"]
+  >([
+    [
+      "the repository cannot be used",
+      "screen",
+      { denied: "archived" },
+      "repository_unavailable",
+      "person",
+    ],
+    [
+      "the auto run is off",
+      "issue_comment",
+      { autoRun: false },
+      "auto_run_off",
+      "person",
+    ],
+    [
+      "the usage is high",
+      "issue_comment",
+      { usage: "usage_threshold" },
+      "usage_threshold",
+      "factory",
+    ],
+    [
+      "the usage limit is reached",
+      "screen",
+      { usage: "usage_limited", autoRun: false },
+      "usage_limited",
+      "factory",
+    ],
+    [
+      "the fix of the findings is off",
+      "review_finding",
+      { findingFix: false },
+      "finding_off",
+      "person",
+    ],
+    [
+      "the review of pull requests is off",
+      "review_finding",
+      { reviewOn: false },
+      "finding_review_off",
+      "person",
+    ],
+    [
+      "the label is gone",
+      "review_finding",
+      { label: "gone" },
+      "finding_label_gone",
+      "person",
+    ],
+    [
+      "the label is not checked yet",
+      "review_finding",
+      { label: "unread" },
+      "finding_label_unverified",
+      "factory",
+    ],
+    [
+      "the findings of the review are undecided",
+      "auto_conflict",
+      { reviewHeld: true },
+      "review_undecided",
+      "factory",
+    ],
+    [
+      "another run uses the repository",
+      "screen",
+      { itemWait: "repository_busy" },
+      "repository_busy",
+      "factory",
+    ],
+    [
+      "another run works on the pull request",
+      "screen",
+      { itemWait: "pull_request_busy" },
+      "pull_request_busy",
+      "factory",
+    ],
+    [
+      "a person has to act, before the wait for another run",
+      "issue_comment",
+      { autoRun: false, itemWait: "repository_busy" },
+      "auto_run_off",
+      "person",
+    ],
+  ])(
+    "tells that a request does not start because %s",
+    (_case, kind, options, cause, actor) => {
+      expect<unknown>(requestWaitOf(kind, options)).toEqual({ cause, actor });
+    },
+  );
+
+  test("does not stop a request that a person typed for the switches, the usage and the auto run", () => {
+    expect(
+      requestWaitOf("screen", {
+        autoRun: false,
+        findingFix: false,
+        usage: "usage_threshold",
+        reviewHeld: true,
+      }),
+    ).toBeNull();
+  });
+
+  test("does not hold the resolution of an older pull request for the review", () => {
+    const newer = { ...ORIGIN_RUN, id: "run-2" };
+
+    expect(
+      requestWaitOf("auto_conflict", { reviewHeld: true }, newer),
+    ).toBeNull();
+  });
+});

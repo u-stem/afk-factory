@@ -212,6 +212,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     findingFixWait: item.findingFixWait,
     // PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。ほかは null。画面が、詳細の「戻る」の行き先を一覧のタブにそろえる。MCP の入口には出さない。
     reviewResultWait: item.reviewResultWait,
+    // PR の確認待ちの項目の PR が、レビューと修正依頼の何を待ち(`reason`)、何が止めていて(`cause`)、次に動くのが人かファクトリーか(`actor`)。待つものがなければ null。MCP の入口には出さない。
+    pullRequestWait: item.pullRequestWait,
     // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean` と `review_nits_fixed`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
@@ -265,6 +267,8 @@ export function toDetailResponse(item: WorkItemDetail) {
             willStart: item.changeRequest.willStart,
             // レビューの指摘だけの依頼を始めない理由。画面と CLI が、知らせの帯に出す。MCP の入口には出さない。
             findingHold: item.changeRequest.findingHold,
+            // 依頼を止めているものと、それを解く側。枠を待つだけなら null。MCP の入口には出さない。
+            wait: item.changeRequest.wait,
           },
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),

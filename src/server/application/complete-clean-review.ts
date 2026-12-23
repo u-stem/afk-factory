@@ -3,7 +3,10 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewPostStore } from "@/server/application/ports/review-post-store";
-import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { judgeConfirm } from "@/server/domain/investigation";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
@@ -38,6 +41,16 @@ export type CleanReviewCompletion = {
    * @returns 待っていれば true。読めなかったときは false。
    */
   readonly awaitsPost: (workItemId: string) => boolean;
+  /**
+   * `awaitsPost` のうち、投稿が片づいていないことだけを答える。再レビューと指摘の修正を待っているかは、見ない。
+   *
+   * ラベルの付け直しが残るレビューも、投稿が片づくまでは待っている。その PR を、投稿の前に、確かめられるとしないために使う。
+   *
+   * @param workItemId レビューの項目の ID。
+   * @param runs 項目の実行。新しい順。長い報告を含むので、呼ぶ側が読んだものを使い、読み直さない。
+   * @returns 投稿が片づくのを待っていれば true。読めなかったときは false。
+   */
+  readonly postPending: (workItemId: string, runs: readonly Run[]) => boolean;
 };
 
 // 投稿が、まだ片づいていないだけの状態。ここから先は、次の回までに、投稿が決まる。
@@ -76,11 +89,12 @@ export function createCleanReviewCompletion(deps: {
 }): CleanReviewCompletion {
   // 軽い条件を満たすレビューの、最新の実行。満たさなければ undefined。
   // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューの項目で、報告に指摘がないかを確かめる。
-  function findingFreeRunOf(workItemId: string) {
+  // `runs` は、呼ぶ側が読んだ実行。省くと、要るときに読む。
+  function findingFreeRunOf(workItemId: string, runs?: readonly Run[]) {
     const item = deps.workItems.findById(workItemId);
     if (item === undefined || flowOf(item.kind) !== "review") return undefined;
     const latest = latestImplementationRun(
-      deps.runs.listByWorkItem(workItemId),
+      runs ?? deps.runs.listByWorkItem(workItemId),
     );
     if (latest === undefined) return undefined;
     const judged = judgeConfirm({
@@ -120,6 +134,47 @@ export function createCleanReviewCompletion(deps: {
     );
   }
 
+  // 投稿が片づくのを待つ、指摘のないレビューの最新の実行。待っていなければ undefined。
+  function postPendingRunOf(workItemId: string, runs?: readonly Run[]) {
+    const findingFree = findingFreeRunOf(workItemId, runs);
+    if (findingFree === undefined || findingFree.finishedAt === null) {
+      return undefined;
+    }
+    const settings = deps.settings.get();
+    if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
+      return undefined;
+    }
+    // 投稿する期間(`reviewPostWindowStart`)を過ぎれば、投稿は来ない。人が頼んだ時刻は、読まない。期間を短く数える側に倒す。
+    const waited =
+      deps.clock.now().getTime() -
+      reviewPostWindowStart(findingFree.finishedAt, null).getTime();
+    if (waited >= POST_WINDOW_MS) return undefined;
+    const post = deps.posts
+      .listByWorkItem(workItemId)
+      .get(findingFree.runId)?.post;
+    // 確かめるのをやめた投稿と、先頭が動いたか分からない投稿は、完了にならない。
+    if (
+      post !== null &&
+      post !== undefined &&
+      (!UNSETTLED_POSTS.includes(post.state) ||
+        post.reason === "unknown_expired" ||
+        post.headMoved !== false)
+    ) {
+      return undefined;
+    }
+    return findingFree;
+  }
+
+  // 読めなかったときは、待っていないとして、人の出番に残す。
+  function safely(read: () => boolean): boolean {
+    try {
+      return read();
+    } catch (error) {
+      deps.onError(error);
+      return false;
+    }
+  }
+
   return {
     complete: (workItemId) => {
       try {
@@ -147,38 +202,14 @@ export function createCleanReviewCompletion(deps: {
       }
     },
 
-    awaitsPost: (workItemId) => {
-      try {
-        const findingFree = findingFreeRunOf(workItemId);
-        if (findingFree === undefined || findingFree.finishedAt === null)
-          return false;
-        const settings = deps.settings.get();
-        if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
-          return false;
-        }
-        // 投稿する期間(`reviewPostWindowStart`)を過ぎれば、投稿は来ない。人が頼んだ時刻は、読まない。期間を短く数える側に倒す。
-        const waited =
-          deps.clock.now().getTime() -
-          reviewPostWindowStart(findingFree.finishedAt, null).getTime();
-        if (waited >= POST_WINDOW_MS) return false;
-        const post = deps.posts
-          .listByWorkItem(workItemId)
-          .get(findingFree.runId)?.post;
-        if (post !== null && post !== undefined) {
-          // 確かめるのをやめた投稿と、先頭が動いたか分からない投稿は、完了にならない。
-          if (
-            !UNSETTLED_POSTS.includes(post.state) ||
-            post.reason === "unknown_expired" ||
-            post.headMoved !== false
-          ) {
-            return false;
-          }
-        }
-        return !isWaitedOn(workItemId, findingFree);
-      } catch (error) {
-        deps.onError(error);
-        return false;
-      }
-    },
+    awaitsPost: (workItemId) =>
+      safely(() => {
+        const findingFree = postPendingRunOf(workItemId);
+        return (
+          findingFree !== undefined && !isWaitedOn(workItemId, findingFree)
+        );
+      }),
+    postPending: (workItemId, runs) =>
+      safely(() => postPendingRunOf(workItemId, runs) !== undefined),
   };
 }

@@ -296,6 +296,7 @@ export function detail(
     relabelKept: false,
     findingFixWait: null,
     reviewResultWait: null,
+    pullRequestWait: null,
     review: null,
     audit: null,
     auditRequestable: false,

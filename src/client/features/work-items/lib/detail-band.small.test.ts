@@ -107,6 +107,7 @@ describe("bandFactsOf", () => {
     requestedAt: "2026-12-17T00:00:00.000Z",
     willStart: false,
     findingHold: null,
+    wait: null,
   };
 
   test("marks a queued request that waits for the auto run", () => {

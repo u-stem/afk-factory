@@ -64,6 +64,7 @@ import {
   createPullRequestConflicts,
   type PullRequestConflicts,
 } from "@/server/application/pull-request-conflicts";
+import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -309,6 +310,24 @@ beforeEach(() => {
     onError: () => undefined,
   });
   const blocks = createStartBlocks();
+  const pullRequestWaits = createPullRequestWaits({
+    workItems: repository,
+    products: productRepository,
+    runs: runRepository,
+    changeRequests: createSqliteChangeRequestRepository(db),
+    inputRequests: createSqliteInputRequestRepository(db),
+    fixRereviews: createSqliteFixRereviewStore(db),
+    settings: settingsRepository,
+    blocks,
+    findingHolds: { labelOf: () => undefined },
+    reviewHold: () => false,
+    reviewLinks,
+    findingFixes,
+    cleanReviews: { postPending: () => false },
+    automatedIdle: () => undefined,
+    humanIdle: () => undefined,
+    clock: systemClock,
+  });
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
   const setProductExtension = createSetProductExtension({
@@ -438,6 +457,7 @@ beforeEach(() => {
       splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
+      pullRequestWaits,
       fixRereviews: createSqliteFixRereviewStore(db),
       splits: createSqliteWorkItemSplitRepository(db),
       findingFixes,
@@ -631,8 +651,7 @@ beforeEach(() => {
       posts: createSqliteReplyPostStore(db),
       conflicts: pullRequestConflicts,
       ci: { finishedHead: () => undefined },
-      reviewLinks: { reviewOf: () => null },
-      fixRereviews: { listByWorkItem: () => new Map() },
+      pullRequestWaits,
       control,
       finishedRuns: createRecentFinishedRuns({ runs: runRepository }),
       workItems: repository,
@@ -1089,6 +1108,7 @@ describe("assembled API", () => {
         rereviewPending: null,
         relabelKept: false,
         findingFixWait: null,
+        pullRequestWait: null,
         reviewResultWait: null,
         review: null,
         audit: null,

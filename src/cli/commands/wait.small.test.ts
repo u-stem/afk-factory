@@ -755,6 +755,7 @@ describe("afkctl wait --for checkable", () => {
       requestedAt: "2026-12-07T03:00:00.000Z",
       willStart: false,
       findingHold: "label_gone",
+      wait: null,
     },
   };
 
@@ -776,6 +777,7 @@ describe("afkctl wait --for checkable", () => {
     requestedAt: "2026-12-07T03:00:00.000Z",
     willStart,
     findingHold: null,
+    wait: null,
   });
 
   test("returns at once when the pull request can be checked already", async () => {
@@ -891,6 +893,7 @@ describe("afkctl wait --for checkable", () => {
           requestedAt: "2026-12-07T03:00:00.000Z",
           willStart: false,
           findingHold: null,
+          wait: null,
         },
       },
     ],
@@ -1104,6 +1107,7 @@ describe("afkctl wait --for checkable", () => {
           requestedAt: "2026-12-07T03:00:00.000Z",
           willStart: false,
           findingHold: null,
+          wait: null,
         },
       },
     ],

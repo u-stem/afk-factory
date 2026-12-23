@@ -10,7 +10,12 @@ import {
   withoutReviewText,
 } from "@/cli/lib/review-text";
 import { runRecord, workItemDetail } from "@/server/presentation/mcp-results";
-import type { Run, WorkItemDetail } from "@/shared/api-types";
+import type {
+  ChangeRequestStop,
+  PullRequestWait,
+  Run,
+  WorkItemDetail,
+} from "@/shared/api-types";
 
 type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
 
@@ -143,6 +148,7 @@ const FULL_DETAIL: WorkItemDetail = detail({
     requestedAt: REQUESTED_AT,
     willStart: true,
     findingHold: null,
+    wait: null,
   },
 });
 
@@ -296,6 +302,27 @@ describe("withoutReviewText", () => {
     expect(entries[1]).toEqual(HUMAN_ENTRY);
   });
 
+  test("keeps what the pull request and its change request wait for", () => {
+    const stop: ChangeRequestStop = { cause: "finding_off", actor: "person" };
+    const wait: PullRequestWait = { reason: "change_request_blocked", ...stop };
+    const { changeRequest } = FULL_DETAIL;
+    if (changeRequest === null) throw new Error("expected a change request");
+
+    const { item } = withoutReviewText({
+      item: {
+        ...FULL_DETAIL,
+        pullRequestWait: wait,
+        changeRequest: { ...changeRequest, wait: stop },
+      },
+      runs: [],
+    });
+
+    expect([item.pullRequestWait, item.changeRequest?.wait]).toEqual([
+      wait,
+      stop,
+    ]);
+  });
+
   test("leaves a run without a change request without one", () => {
     const result = withoutReviewText({
       item: FULL_DETAIL,
@@ -313,6 +340,7 @@ describe("withoutReviewText", () => {
           requestedAt: REQUESTED_AT,
           willStart: true,
           findingHold: null,
+          wait: null,
         },
       }),
       runs: [],
@@ -329,6 +357,7 @@ describe("withoutReviewText", () => {
           requestedAt: REQUESTED_AT,
           willStart: true,
           findingHold: null,
+          wait: null,
         },
       }),
       runs: [],

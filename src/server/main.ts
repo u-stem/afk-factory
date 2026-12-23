@@ -102,6 +102,7 @@ import { createPostPullRequestReviews } from "@/server/application/post-pull-req
 import { createProductExtensionChecks } from "@/server/application/product-extension-checks";
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
@@ -151,7 +152,10 @@ import { createSetProductRunLimits } from "@/server/application/set-product-run-
 import { createSignIn } from "@/server/application/sign-in";
 import { createStartAway } from "@/server/application/start-away";
 import { createStartBlocks } from "@/server/application/start-blocks";
-import { automatedWorkIdle } from "@/server/application/start-conditions";
+import {
+  automatedWorkIdle,
+  usageIdle,
+} from "@/server/application/start-conditions";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartPullRequestRereviews } from "@/server/application/start-pull-request-rereviews";
@@ -1678,12 +1682,19 @@ const setProductExtension = createSetProductExtension({
 // 人が頼んでいない作業を、今は始められない理由。詳細の衝突の知らせが、並んでいる依頼が始まるかを決めるのと、一覧と詳細が、レビューを待つ衝突を人の番から外すのに使う。
 // 着手の確かめと、人の出番が使うのと同じ決め(`automatedWorkIdle`)である。
 function automatedIdle() {
-  return automatedWorkIdle({
+  return automatedWorkIdle(idleFacts());
+}
+// 人が頼んだ作業を、今は始められない理由。自動進行にも使用率にもよらない。
+function humanIdle() {
+  return usageIdle({ ...idleFacts(), human: true });
+}
+function idleFacts() {
+  return {
     rateLimit: factoryStatus.lastRateLimit(),
     settings: settingsRepository.get(),
     paused: livePausedRuns({ runs: runRepository, workItems: repository }),
     now: systemClock.now(),
-  });
+  };
 }
 // レビューの指摘の、直し方の進み具合。結果の指摘ごとの印と、人の出番から外す判断(一覧、通知)が、同じ読みを使う。
 const findingFixProgress = createFindingFixProgress({
@@ -1715,6 +1726,25 @@ const cleanReviews = createCleanReviewCompletion({
   onError: errorNameLogger(
     "Error in finishing a review item that found nothing:",
   ),
+});
+// 確認待ちの PR が、レビューと修正依頼の何を待っているか。確かめられる PR の一覧と、項目の詳細が、同じ読みを使う。
+const pullRequestWaits = createPullRequestWaits({
+  workItems: repository,
+  products: productRepository,
+  runs: runRepository,
+  changeRequests: changeRequestRepository,
+  inputRequests: inputRequestRepository,
+  fixRereviews: fixRereviewStore,
+  settings: settingsRepository,
+  blocks,
+  findingHolds: findingFixHolds,
+  reviewHold: reviewResolutionHold,
+  reviewLinks,
+  findingFixes: findingFixProgress,
+  cleanReviews,
+  automatedIdle,
+  humanIdle,
+  clock: systemClock,
 });
 // 再レビューが片づいたと判断した、前の指摘のスレッドを、解決する。レビューの投稿の回の中で流す。
 const resolveSettledReviewThreads = createResolveSettledReviewThreads({
@@ -1899,6 +1929,7 @@ const apiUseCases: ApiUseCases = {
     reviewLinks,
     settings: settingsRepository,
     findingFixes: findingFixProgress,
+    pullRequestWaits,
     fixRereviews: fixRereviewStore,
     clock: systemClock,
   }),
@@ -2030,8 +2061,7 @@ const apiUseCases: ApiUseCases = {
     conflicts: pullRequestConflicts,
     findingHolds: findingFixHolds,
     ci: pullRequestCi,
-    reviewLinks,
-    fixRereviews: fixRereviewStore,
+    pullRequestWaits,
     control,
     finishedRuns,
     workItems: repository,

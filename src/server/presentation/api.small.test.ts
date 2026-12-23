@@ -1367,6 +1367,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1426,6 +1427,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1484,6 +1486,7 @@ describe("GET /api/work-items/:id", () => {
       relabelKept: false,
       findingFixWait: null,
       reviewResultWait: null,
+      pullRequestWait: null,
       review: null,
       audit: null,
       auditRequestable: false,
@@ -1601,6 +1604,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1672,6 +1676,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1780,6 +1785,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1877,6 +1883,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1936,6 +1943,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -1993,6 +2001,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2055,6 +2064,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2117,6 +2127,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2173,6 +2184,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2231,6 +2243,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2298,6 +2311,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -2371,6 +2385,7 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -9072,7 +9087,7 @@ describe("DELETE /api/work-items/:id/change-request", () => {
 });
 
 describe("GET /api/work-items/:id with a change request", () => {
-  test("returns the queued request with an ISO time", async () => {
+  test("returns the queued request with an ISO time, and what the pull request waits for", async () => {
     const useCases = fakeUseCases({
       getWorkItem: (id) => ({
         id,
@@ -9109,6 +9124,11 @@ describe("GET /api/work-items/:id with a change request", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: {
+          reason: "review_queued",
+          cause: "ci_running",
+          actor: "factory",
+        },
         review: null,
         audit: null,
         auditRequestable: false,
@@ -9134,6 +9154,7 @@ describe("GET /api/work-items/:id with a change request", () => {
           requestedAt: UPDATED_AT,
           willStart: true,
           findingHold: null,
+          wait: { cause: "usage_limited", actor: "factory" },
         },
       }),
     });
@@ -9143,6 +9164,11 @@ describe("GET /api/work-items/:id with a change request", () => {
     expect(result).toMatchObject({
       status: 200,
       body: {
+        pullRequestWait: {
+          reason: "review_queued",
+          cause: "ci_running",
+          actor: "factory",
+        },
         changeRequest: {
           entries: [
             {
@@ -9156,6 +9182,7 @@ describe("GET /api/work-items/:id with a change request", () => {
           requestedAt: "2026-12-01T10:30:00.456Z",
           willStart: true,
           findingHold: null,
+          wait: { cause: "usage_limited", actor: "factory" },
         },
       },
     });
@@ -9215,6 +9242,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -9240,6 +9268,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
           requestedAt: UPDATED_AT,
           willStart: true,
           findingHold: null,
+          wait: null,
         },
       }),
     });
@@ -9326,6 +9355,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         relabelKept: false,
         findingFixWait: null,
         reviewResultWait: null,
+        pullRequestWait: null,
         review: null,
         audit: null,
         auditRequestable: false,
@@ -9359,6 +9389,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
           requestedAt: UPDATED_AT,
           willStart: true,
           findingHold: null,
+          wait: null,
         },
       }),
     });

@@ -22,6 +22,7 @@ import type {
   InReviewRun,
   Run,
 } from "@/server/application/ports/run-repository";
+import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
@@ -269,6 +270,8 @@ function setUp(options: Options = {}) {
   const waitOfReads: string[] = [];
   // 実行の並びを読んだ、項目の ID。
   const itemRunReads: string[] = [];
+  // 投稿の待ちの読みに渡した、レビューの実行の並び。
+  const postPendingRuns: (readonly Run[])[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
@@ -293,6 +296,109 @@ function setUp(options: Options = {}) {
   for (const workItemId of options.accessBlocked ?? []) {
     blocks.set(workItemId, { reason: "no_push", repository: "acme/web" });
   }
+  const settings: Parameters<typeof createGetFactory>[0]["settings"] = {
+    get: () => ({
+      ...DEFAULT_FACTORY_SETTINGS,
+      autoRun: options.autoRun ?? DEFAULT_FACTORY_SETTINGS.autoRun,
+      ...options.reviewSettings,
+    }),
+  };
+  const runs: Parameters<typeof createGetFactory>[0]["runs"] = {
+    listRunning: () => (options.running === undefined ? [] : [options.running]),
+    listPaused: () => toPausedRuns(options.pausedRuns ?? []),
+    listFailedRevisionsInReview: () => options.failedRevisions ?? [],
+    listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
+    listInReview: () => options.inReviewRuns ?? [],
+    listReported: () => options.reportedRuns ?? [],
+    listByWorkItem: (id) => {
+      itemRunReads.push(id);
+      return options.itemRuns?.[id] ?? [];
+    },
+  };
+  const workItems: Parameters<typeof createGetFactory>[0]["workItems"] = {
+    findById: (id) => {
+      reads.lookups.push(id);
+      return options.noItem === true
+        ? undefined
+        : {
+            ...workItem(id),
+            status:
+              options.itemStatuses?.[id] ??
+              (options.pausedRuns?.some((run) => run.workItemId === id)
+                ? "paused"
+                : "running"),
+          };
+    },
+    lastStatusChange: () => undefined,
+    countByStatus: (status) =>
+      status === "paused" ? (options.paused ?? 0) : 0,
+    countOpenPullRequests: () => options.inReview ?? 0,
+  };
+  const changeRequests: Parameters<
+    typeof createGetFactory
+  >[0]["changeRequests"] = {
+    listMarksByPullRequest: (_workItemId, originRunId) =>
+      marksOf(options.started ?? [], originRunId),
+    findQueued: (workItemId) =>
+      options.queued?.workItemId === workItemId ? options.queued : undefined,
+    findByRunId: (runId) =>
+      options.started?.find((request) => request.runId === runId),
+  };
+  const findingFixes = options.findingFixes ?? {
+    waitOf: ({ id, runId }) => {
+      waitOfReads.push(id);
+      return runId === null ? null : (options.findingFixWaits?.[runId] ?? null);
+    },
+    handoffUndecided: (runId) =>
+      options.undecidedHandoffs?.includes(runId) ?? false,
+  };
+  // 投稿を待つ PR は、項目の ID で決める。止めているものは、挙げるかを変えないので、どれも止めない。
+  const pullRequestWaits = createPullRequestWaits({
+    workItems,
+    products: { findById: () => undefined },
+    runs,
+    changeRequests,
+    inputRequests: { findOpen: () => undefined },
+    reviewLinks: {
+      reviewOf: (item) => {
+        const status = options.reviewStatuses?.[item.id];
+        return status === undefined
+          ? null
+          : {
+              id: `review-of-${item.id}`,
+              number: 99,
+              status,
+              findingCount: null,
+              rereviewPending: false,
+            };
+      },
+    },
+    fixRereviews: {
+      listByWorkItem: (id) =>
+        new Map<string, FixRereviewState>(
+          options.pendingRereviews?.includes(id)
+            ? [
+                ["review-run-0", { kind: "decided", outcome: "started" }],
+                ["review-run-1", { kind: "pending" }],
+              ]
+            : [["review-run-0", { kind: "decided", outcome: "started" }]],
+        ),
+    },
+    settings,
+    blocks,
+    findingHolds: { labelOf: () => options.findingLabel ?? "present" },
+    reviewHold: () => false,
+    findingFixes,
+    cleanReviews: {
+      postPending: (workItemId, read) => {
+        postPendingRuns.push(read);
+        return options.cleanReviewsAwaitingPost?.includes(workItemId) === true;
+      },
+    },
+    automatedIdle: () => undefined,
+    humanIdle: () => undefined,
+    clock: { now: () => clock.now },
+  });
   const getFactory = createGetFactory({
     version: VERSION,
     updates: {
@@ -322,13 +428,7 @@ function setUp(options: Options = {}) {
       current: () => options.away ?? null,
       hasLast: () => options.hasLastAway ?? false,
     },
-    settings: {
-      get: () => ({
-        ...DEFAULT_FACTORY_SETTINGS,
-        autoRun: options.autoRun ?? DEFAULT_FACTORY_SETTINGS.autoRun,
-        ...options.reviewSettings,
-      }),
-    },
+    settings,
     status: {
       login: async (timeoutMs) => {
         loginTimeouts.push(timeoutMs);
@@ -345,27 +445,8 @@ function setUp(options: Options = {}) {
       lastRateLimit: () =>
         usage === null ? null : { info: usage, recordedAt: NOW },
     },
-    runs: {
-      listRunning: () =>
-        options.running === undefined ? [] : [options.running],
-      listPaused: () => toPausedRuns(options.pausedRuns ?? []),
-      listFailedRevisionsInReview: () => options.failedRevisions ?? [],
-      listAnsweredRevisionsInReview: () => options.answeredRevisions ?? [],
-      listInReview: () => options.inReviewRuns ?? [],
-      listReported: () => options.reportedRuns ?? [],
-      listByWorkItem: (id) => {
-        itemRunReads.push(id);
-        return options.itemRuns?.[id] ?? [];
-      },
-    },
-    changeRequests: {
-      listMarksByPullRequest: (_workItemId, originRunId) =>
-        marksOf(options.started ?? [], originRunId),
-      findQueued: (workItemId) =>
-        options.queued?.workItemId === workItemId ? options.queued : undefined,
-      findByRunId: (runId) =>
-        options.started?.find((request) => request.runId === runId),
-    },
+    runs,
+    changeRequests,
     posts: { listHeld: () => options.heldReplies ?? [] },
     conflicts: {
       has: (id) => options.conflicting?.includes(id) ?? false,
@@ -379,51 +460,9 @@ function setUp(options: Options = {}) {
           ? undefined
           : options.ciFinished?.[id],
     },
-    reviewLinks: {
-      reviewOf: (item) => {
-        const status = options.reviewStatuses?.[item.id];
-        return status === undefined
-          ? null
-          : {
-              id: `review-of-${item.id}`,
-              number: 99,
-              status,
-              findingCount: null,
-              rereviewPending: false,
-            };
-      },
-    },
-    fixRereviews: {
-      listByWorkItem: (id) =>
-        new Map<string, FixRereviewState>(
-          options.pendingRereviews?.includes(id)
-            ? [
-                ["review-run-0", { kind: "decided", outcome: "started" }],
-                ["review-run-1", { kind: "pending" }],
-              ]
-            : [["review-run-0", { kind: "decided", outcome: "started" }]],
-        ),
-    },
+    pullRequestWaits,
     finishedRuns: { recent: () => options.finished ?? [] },
-    workItems: {
-      findById: (id) => {
-        reads.lookups.push(id);
-        return options.noItem === true
-          ? undefined
-          : {
-              ...workItem(id),
-              status:
-                options.itemStatuses?.[id] ??
-                (options.pausedRuns?.some((run) => run.workItemId === id)
-                  ? "paused"
-                  : "running"),
-            };
-      },
-      lastStatusChange: () => undefined,
-      countByStatus: (status) =>
-        status === "paused" ? (options.paused ?? 0) : 0,
-      countOpenPullRequests: () => options.inReview ?? 0,
-    },
+    workItems,
     inputRequests: {
       countUnanswered: () => options.awaitingInput ?? 0,
       countAnswered: () => options.inputQueued ?? 0,
@@ -460,16 +499,7 @@ function setUp(options: Options = {}) {
         options.extensionRequestedAt?.[githubId.slice(2)],
     },
     control: { hasActive: () => options.active ?? false },
-    findingFixes: options.findingFixes ?? {
-      waitOf: ({ id, runId }) => {
-        waitOfReads.push(id);
-        return runId === null
-          ? null
-          : (options.findingFixWaits?.[runId] ?? null);
-      },
-      handoffUndecided: (runId) =>
-        options.undecidedHandoffs?.includes(runId) ?? false,
-    },
+    findingFixes,
     cleanReviews: {
       awaitsPost: (workItemId) =>
         options.cleanReviewsAwaitingPost?.includes(workItemId) === true,
@@ -497,6 +527,7 @@ function setUp(options: Options = {}) {
     reads,
     waitOfReads,
     itemRunReads,
+    postPendingRuns,
     logs,
   };
 }
@@ -2457,19 +2488,20 @@ describe("the pull requests that a person can check", () => {
     expect(waitOfReads).toEqual(["review-of-item-1"]);
   });
 
-  // 実行の並びは長い報告も含むので、いちばん新しい実行を2つの材料が使っても、読むのは1回だけにする。
+  // 実行の並びは長い報告も含むので、3つの材料(投稿の待ちを含む)が使っても、読むのは1回だけにする。
   test.each([
     { name: "one run", reviewRuns: [REVIEW_RUN] },
     { name: "no run", reviewRuns: [] },
   ])(
     "reads the runs of a reported review with $name once per answer",
     async ({ reviewRuns }) => {
-      const { getFactory, itemRunReads } = checkable({
+      const { getFactory, itemRunReads, postPendingRuns } = checkable({
         reviewStatuses: { "item-1": "reported" },
         itemRuns: { "review-of-item-1": reviewRuns },
       });
 
       await getFactory();
+      expect(postPendingRuns).toEqual([reviewRuns]);
       expect(itemRunReads).toEqual(["item-1", "review-of-item-1"]);
 
       // 次の答えは、読み直す。
@@ -2542,6 +2574,21 @@ describe("the pull requests that a person can check", () => {
     const { getFactory } = checkable({ queued: QUEUED });
 
     expect((await getFactory()).checkablePullRequests).toEqual([]);
+  });
+
+  test("leaves out a pull request while the post of its clean review is not settled, and lists it once it is", async () => {
+    const reviewed: Options = {
+      reviewStatuses: { "item-1": "reported" },
+      itemRuns: { "review-of-item-1": [REVIEW_RUN] },
+    };
+    const pending = checkable({
+      ...reviewed,
+      cleanReviewsAwaitingPost: ["review-of-item-1"],
+    });
+    const settled = checkable(reviewed);
+
+    expect((await pending.getFactory()).checkablePullRequests).toEqual([]);
+    expect((await settled.getFactory()).checkablePullRequests).toHaveLength(1);
   });
 
   test("leaves out an item that is no longer in review", async () => {

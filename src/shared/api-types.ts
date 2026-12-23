@@ -83,6 +83,14 @@ export type WorkItemDetail = InferResponseType<
   200
 >;
 
+/** 確認待ちの項目の PR が、レビューと修正依頼の何を待っているか。理由、止めているもの、次に動く側を持つ。 */
+export type PullRequestWait = NonNullable<WorkItemDetail["pullRequestWait"]>;
+
+/** 並んでいる修正依頼を止めているものと、それを解く側。 */
+export type ChangeRequestStop = NonNullable<
+  NonNullable<WorkItemDetail["changeRequest"]>["wait"]
+>;
+
 /** 作業項目の実行1回の記録。 */
 export type Run = InferResponseType<
   WorkItemsRoute[":id"]["runs"]["$get"],
