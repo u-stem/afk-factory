@@ -86,6 +86,7 @@
 | `client/main.tsx`                                                           | 起点。描画するだけ                                 | `client/app`、`client/index.css`、外部パッケージ |
 | `client/index.html`、`client/index.css`、`client/styles/`、`client/assets/` | HTML、CSS、それらが参照する画像などのファイル      | —                                                |
 | `client/pwa/`                                                               | サービスワーカー、manifest、通知のアイコン         | —（どこからも import しない）                    |
+| `client/diagram/`                                                           | 図を描く Web Worker                                | `client/diagram`、`client/lib/`、外部パッケージ  |
 
 - 依存は「共有 → 機能 → app」の一方向にだけ許す
 - 機能から別の機能は import しない
@@ -137,6 +138,9 @@
 - それ以外の、client から server への import は禁止する
 - server から client への import は、`server/main.ts` が `client/index.html` を読み込む1か所だけ
 - `client/pwa/` のファイルは、import しない
+- `client/diagram/` のファイルは、`client/diagram/` の外から import しない
+  - 図を描く道具が、画面のファイルに混ざるためである
+  - サーバーは、入口のファイルのパスだけを知り、別のファイルに包んで配る
 
 ### 外部パッケージ
 

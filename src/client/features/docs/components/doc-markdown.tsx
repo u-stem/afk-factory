@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 
 import { CopyableCode } from "@/client/components/copyable-code";
+import { DiagramSlot } from "@/client/components/diagram-slot";
 import { ExternalLink } from "@/client/components/external-link";
 import {
   DISALLOWED,
@@ -18,6 +19,7 @@ import {
   rehypeDocTree,
 } from "@/client/features/docs/lib/doc-tree";
 import { isPlainClick } from "@/client/lib/click";
+import { diagramSourceOf } from "@/client/lib/diagram-source";
 import { hastText, rehypePhraseBreaks } from "@/client/lib/phrase-breaks";
 import { cn } from "@/client/lib/utils";
 
@@ -134,13 +136,22 @@ const COMPONENTS: Components = {
       {children}
     </Heading>
   ),
+  // `mermaid` の囲みコードは、説明と同じく、図にする。
   // コードの箱は、設定の画面と同じ部品にする。写せる見た目を、アプリの中で1つにするため。
-  pre: ({ node }) => (
-    <CopyableCode
-      code={node === undefined ? "" : hastText(node).trimEnd()}
-      className="not-prose my-[1em] font-normal"
-    />
-  ),
+  pre: ({ node }) => {
+    const code = (
+      <CopyableCode
+        code={node === undefined ? "" : hastText(node).trimEnd()}
+        className="not-prose my-[1em] font-normal"
+      />
+    );
+    const source = diagramSourceOf(node);
+    return source === undefined ? (
+      code
+    ) : (
+      <DiagramSlot source={source} fallback={code} />
+    );
+  },
   blockquote: ({ node, children }) => {
     const kind = node?.properties["data-callout"];
     return isCalloutKind(kind) ? (

@@ -18,7 +18,7 @@ const KNOWN = [
   COMMON,
   "^src/server/(domain|application|infrastructure|presentation)/",
   "^src/server/main\\.ts$",
-  "^src/client/(app|components|hooks|lib|styles)/",
+  "^src/client/(app|components|diagram|hooks|lib|styles)/",
   FEATURE,
   "^src/client/(main\\.tsx|index\\.html|index\\.css)$",
 ].join("|");
@@ -165,6 +165,12 @@ module.exports = {
       from: { path: "^src/client/features/[^/]+/api/" },
       to: { path: server("presentation"), dependencyTypes: ["type-only"] },
     },
+    // 図を描く Web Worker。ほかのファイルからは import しない(画面のファイルに、図を描く道具を混ぜないため)。
+    {
+      from: { path: "^src/client/diagram/" },
+      to: { path: "^src/client/(diagram|lib)/" },
+    },
+    { from: { path: "^src/client/diagram/" }, to: EXTERNAL },
     {
       from: { path: "^src/client/app/" },
       to: { path: `^src/client/app/|${FEATURE}|${SHARED}|${COMMON}` },

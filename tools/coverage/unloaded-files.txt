@@ -5,6 +5,7 @@ src/cli/lib/step-host.ts
 src/cli/main.ts
 src/cli/service/host.ts
 src/client/app/start-sign-in.ts
+src/client/diagram/worker.ts
 src/client/features/assistant/hooks/use-assistant-panel.ts
 src/client/features/assistant/hooks/use-conversation.ts
 src/client/features/assistant/hooks/use-follow-latest.ts
@@ -81,6 +82,7 @@ src/client/hooks/use-back-target.ts
 src/client/hooks/use-brief-confirmation.ts
 src/client/hooks/use-command-palette.ts
 src/client/hooks/use-delayed-true.ts
+src/client/hooks/use-diagram.ts
 src/client/hooks/use-dialog-focus-lifecycle.ts
 src/client/hooks/use-document-title.ts
 src/client/hooks/use-fits-width.ts
