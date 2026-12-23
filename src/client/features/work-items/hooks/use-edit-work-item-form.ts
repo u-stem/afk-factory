@@ -449,6 +449,7 @@ export function useEditWorkItemForm(
         ),
       },
       setups,
+      errors.fields.recording,
     ),
     setRecording: (recording: boolean) => {
       change({ recording });

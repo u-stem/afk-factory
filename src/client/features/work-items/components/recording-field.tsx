@@ -13,7 +13,6 @@ import { FIELD_LABELS, RECORDING_NOTE } from "@/shared/work-item-labels";
  * 「録画を残す」の欄。チェックボックスの右に、いつ録るかの説明を添える。
  *
  * 出入りは、ほかの条件で出る欄と同じく、高さごと動かす。
- * 出さない条件のときも、エラーがあれば出す。変えられなくなった後に断られたときに、エラーの文が行き場をなくさないため。
  * 名前は、行全体を押せるラベルである。「ファクトリーに任せる」の行と同じ作りにする。
  */
 export function RecordingField({
@@ -36,7 +35,7 @@ export function RecordingField({
   const noteId = useId();
   const invalid = error !== undefined;
   return (
-    <BelowFieldReveal show={show || invalid}>
+    <BelowFieldReveal show={show}>
       {/* 上の欄との隙間は、動く箱の中に持たせる。 */}
       <div className="pt-4">
         <div className="relative grid min-h-6 grid-cols-[1rem_max-content_1fr] items-center gap-x-2.5">

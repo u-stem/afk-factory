@@ -34,7 +34,9 @@ describe("showsRecordingField", () => {
     ["investigation", false],
     ["review", false],
   ])("answers %s with %p when the config records", (kind, expected) => {
-    expect(showsRecordingField({ ...ITEM, kind }, [setup({})])).toBe(expected);
+    expect(showsRecordingField({ ...ITEM, kind }, [setup({})], undefined)).toBe(
+      expected,
+    );
   });
 
   test.each(
@@ -43,34 +45,46 @@ describe("showsRecordingField", () => {
       status === "todo" || status === "on_hold",
     ]),
   )("answers a saved item in status %s with %p", (status, expected) => {
-    expect(showsRecordingField({ ...ITEM, status }, [setup({})])).toBe(
-      expected,
-    );
+    expect(
+      showsRecordingField({ ...ITEM, status }, [setup({})], undefined),
+    ).toBe(expected);
   });
 
   test("is hidden when the config has no recording command", () => {
-    expect(showsRecordingField(ITEM, [setup({ recording: false })])).toBe(
-      false,
-    );
+    expect(
+      showsRecordingField(ITEM, [setup({ recording: false })], undefined),
+    ).toBe(false);
   });
 
   test.each([
     ["the product", { ...ITEM, productId: null }],
     ["the repository", { ...ITEM, repository: null }],
   ])("is hidden while %s is undecided", (_case, item) => {
-    expect(showsRecordingField(item, [setup({})])).toBe(false);
+    expect(showsRecordingField(item, [setup({})], undefined)).toBe(false);
   });
 
   test("does not take the config of the same repository in another product", () => {
     expect(
-      showsRecordingField(ITEM, [
-        setup({ productId: "blog" }),
-        setup({ recording: false }),
-      ]),
+      showsRecordingField(
+        ITEM,
+        [setup({ productId: "blog" }), setup({ recording: false })],
+        undefined,
+      ),
     ).toBe(false);
   });
 
+  // 着手された後に保存が断られると、出す条件から外れたまま、エラーが付く。
+  test("is shown while it has an error, even when nothing else shows it", () => {
+    const started = { ...ITEM, status: "running" } as const;
+
+    expect([
+      showsRecordingField(started, [setup({})], undefined),
+      showsRecordingField(started, [setup({})], "locked"),
+      showsRecordingField(started, null, "locked"),
+    ]).toEqual([false, true, true]);
+  });
+
   test("is hidden when the list of repositories could not be read", () => {
-    expect(showsRecordingField(ITEM, null)).toBe(false);
+    expect(showsRecordingField(ITEM, null, undefined)).toBe(false);
   });
 });

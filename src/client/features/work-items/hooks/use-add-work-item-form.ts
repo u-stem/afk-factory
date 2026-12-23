@@ -557,6 +557,7 @@ export function useAddWorkItemForm(
     showsRecording: showsRecordingField(
       { kind: values.kind, productId, repository: usedRepositoryName },
       setups,
+      errors.fields.recording,
     ),
     setRecording: (recording: boolean) => {
       change({ recording });
