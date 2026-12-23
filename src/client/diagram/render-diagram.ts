@@ -48,7 +48,7 @@ export const DIAGRAM_PALETTES = {
 } as const satisfies Record<"light" | "dark", Palette>;
 
 // 図の文が、文の中の設定(`%%{init}%%` と frontmatter)で変えられない項目。
-// 色と字体を変えられると、暗い配色で読めない図になる。ほかの項目は、Mermaid の既定が守る(`securityLevel` など)。
+// 色と字体を変えられると、暗い配色で読めない図になる。箱や線ごとの色(`style` など)は設定ではないので、ここでは止まらない(`OWN_COLOURS`)。ほかの項目は、Mermaid の既定が守る(`securityLevel` など)。
 const LOCKED_KEYS = [
   "secure",
   "securityLevel",
@@ -131,6 +131,20 @@ function smoothed(svg: string): string {
   return svg.replace(">", () => `>${SMOOTHING}`);
 }
 
+// 図の文が、自分で色を決めているか。シーケンス図の `rect` と `box` と、`style`、`classDef`、`linkStyle` の色の指定である。
+// 広めに見分ける。色のない `box` や、箱の文字を取り違えても、暗い配色で明るい図が出るだけで、読めなくはならない。
+const OWN_COLOURS =
+  /(?:^|[;\n])\s*(?:rect|box)\s|\b(?:style|classDef|linkStyle)\s[^;\n]*(?:fill|stroke|color)\s*:/;
+
+// 明るい配色の図に、明るい地を敷く。
+function onLightGround(svg: string): string {
+  return svg.replace(
+    ">",
+    () =>
+      `><style>svg{background:${DIAGRAM_PALETTES.light.background}}</style>`,
+  );
+}
+
 async function drawIn(
   palette: Palette,
   source: string,
@@ -155,6 +169,9 @@ async function drawIn(
  * 2つの配色を先に描いておく。テーマを替えたときに、描き直しを待たずに、画面と同じ1フレームで替えるためである。
  * DOM を使わないので、Web Worker の中で動く。
  *
+ * 文が自分で色を決めている図は、暗い配色でも、明るい配色の図を、明るい地に載せて出す。
+ * 書いた人は、明るい地で読める色を選ぶことが多く、暗い配色の白い字を重ねると、読めなくなるため。
+ *
  * @param source Mermaid の文。エージェントが書いた、信頼しない文のことがある。
  * @param availableWidth 図を置く場所の幅(px)。狭ければ、Mermaid が間を詰めるか、横に流れる図を縦に組み替える。
  * @returns 2つの SVG と、図の大きさ。
@@ -165,10 +182,12 @@ export async function renderDiagram(
   availableWidth: number,
 ): Promise<DiagramDrawing> {
   const light = await drawIn(DIAGRAM_PALETTES.light, source, availableWidth);
-  const dark = await drawIn(DIAGRAM_PALETTES.dark, source, availableWidth);
+  const dark = OWN_COLOURS.test(source)
+    ? onLightGround(light.svg)
+    : (await drawIn(DIAGRAM_PALETTES.dark, source, availableWidth)).svg;
   return {
     light: smoothed(light.svg),
-    dark: smoothed(dark.svg),
+    dark: smoothed(dark),
     width: Math.ceil(light.width),
     height: Math.ceil(light.height),
   };

@@ -148,14 +148,27 @@ describe("createDiagramDrawer", () => {
     ]);
   });
 
-  test("ignores a late reply to a diagram that already ended", () => {
+  test("ignores a late reply to an earlier diagram while it draws the next", () => {
     const { drawer, workers } = setUp();
     void drawer.draw("a", 500);
+    void drawer.draw("b", 500);
     workers[0]?.onReply({ id: 0, drawing: DRAWING });
 
     workers[0]?.onReply({ id: 0, drawing: null });
 
-    expect(drawer.peek("a", 500)).toEqual(DRAWING);
+    expect(drawer.peek("b", 500)).toBeUndefined();
+  });
+
+  test("does not count the time of a drawn diagram against the next", async () => {
+    const { drawer, workers, reply } = setUp(40);
+    void drawer.draw("a", 500);
+    await Bun.sleep(25);
+    reply(DRAWING);
+    void drawer.draw("b", 500);
+
+    await Bun.sleep(25);
+
+    expect(workers[0]?.terminated).toBe(false);
   });
 
   describe("when a diagram takes too long", () => {
@@ -168,11 +181,21 @@ describe("createDiagramDrawer", () => {
     });
 
     test("does not try it again", async () => {
-      const { drawer } = setUp(5);
+      const { drawer, reply } = setUp(5);
+      void drawer.draw("a", 500);
+      reply(DRAWING);
 
       await drawer.draw("slow", 500);
 
       expect(drawer.peek("slow", 500)).toBeNull();
+    });
+
+    test("tries it again later when the worker has never answered", async () => {
+      const { drawer } = setUp(5);
+
+      await drawer.draw("first", 500);
+
+      expect(drawer.peek("first", 500)).toBeUndefined();
     });
 
     test("draws the next one in a new worker", async () => {

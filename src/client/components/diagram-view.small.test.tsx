@@ -42,6 +42,10 @@ describe("DiagramView", () => {
     expect(image).toContain(className);
   });
 
+  test("names the image as a diagram", () => {
+    expect(render(DRAWING)).toContain('alt="図"');
+  });
+
   test("shrinks a drawing only as far as its text can be read", () => {
     expect(render(DRAWING)).toContain("max-width:max(100%, 340px)");
   });

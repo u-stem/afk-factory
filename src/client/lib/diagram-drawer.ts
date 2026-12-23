@@ -64,7 +64,7 @@ type Job = {
  * スレッドは、最初の図のときに起こし、使い回す。図のない画面では、起こさない。
  * 時間切れか、スレッドの誤りでは、スレッドを捨て、その図だけを描けなかったことにする。次の図は、新しいスレッドで描く。
  * 描けなかったことも覚える。同じ文を、開くたびに描き直さないため。
- * ただし、スレッドの誤りは覚えない。サーバーが止まっていて、道具を読めなかっただけのことがあるため。
+ * ただし、スレッドの誤りと、スレッドの最初の1枚の時間切れは、覚えない。サーバーが止まっているか忙しくて、道具を読めなかっただけのことがあるため。
  *
  * @param options `openWorker` はスレッドを起こす関数。`timeoutMs` は、1枚を待つ上限(ミリ秒)。
  */
@@ -78,6 +78,8 @@ export function createDiagramDrawer({
   const drawn = new Map<string, DiagramDrawing | null>();
   const jobs = new Map<string, Job>();
   let worker: DiagramWorker | undefined;
+  // 今のスレッドが、1回でも答えたか。答えていれば、道具は読み終えている。
+  let answered = false;
   let current: { readonly id: number; readonly job: Job } | undefined;
   let nextId = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -109,13 +111,16 @@ export function createDiagramDrawer({
     if (worker !== undefined) return worker;
     const opened = openWorker({
       onReply: ({ id, drawing }) => {
-        if (id === current?.id) settle(drawing, true);
+        if (id !== current?.id) return;
+        answered = true;
+        settle(drawing, true);
       },
       onError: () => {
         if (opened === worker) discardWorker(false);
       },
     });
     worker = opened;
+    answered = false;
     return opened;
   };
   const drawNext = () => {
@@ -123,7 +128,7 @@ export function createDiagramDrawer({
     const [job] = jobs.values();
     if (job === undefined) return;
     current = { id: nextId++, job };
-    timer = setTimeout(() => discardWorker(true), timeoutMs);
+    timer = setTimeout(() => discardWorker(answered), timeoutMs);
     readyWorker().postMessage({
       id: current.id,
       source: job.source,

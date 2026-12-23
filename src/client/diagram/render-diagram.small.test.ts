@@ -73,6 +73,47 @@ describe("renderDiagram", () => {
     );
   });
 
+  test.each([
+    [
+      "a coloured part of a sequence",
+      "sequenceDiagram\n  rect rgb(240,248,255)\n  A->>B: x\n  end",
+    ],
+    [
+      "a coloured group of a sequence",
+      "sequenceDiagram\n  box rgb(255,255,224) G\n  participant A\n  end\n  A->>A: x",
+    ],
+    ["a styled node", "flowchart LR\n  A --> B\n  style A color:#333"],
+    ["a class", "flowchart LR\n  A:::x --> B\n  classDef x fill:#fee"],
+    ["a styled line", "flowchart LR\n  A --> B; linkStyle 0 stroke:#f00"],
+  ])(
+    "puts a drawing with its own colours on a light ground in the dark theme (%s)",
+    async (_case, source) => {
+      const { light, dark } = await renderDiagram(source, WIDTH);
+
+      expect(dark.replace("<style>svg{background:#ffffff}</style>", "")).toBe(
+        light,
+      );
+    },
+  );
+
+  test("keeps the dark colours when a class sets no colour", async () => {
+    const { dark } = await renderDiagram(
+      "flowchart LR\n  A:::x --> B\n  classDef x stroke-dasharray:4 4",
+      WIDTH,
+    );
+
+    expect(dark).toContain(DIAGRAM_PALETTES.dark.fill);
+  });
+
+  test.each(["light", "dark"] as const)(
+    "smooths the text like the page (%s)",
+    async (theme) => {
+      expect((await renderDiagram(FLOW, WIDTH))[theme]).toContain(
+        "-webkit-font-smoothing:antialiased",
+      );
+    },
+  );
+
   test("drops a link that runs a script", async () => {
     const { light } = await renderDiagram(
       'flowchart LR\n  A --> B\n  click A "javascript:alert(1)"',

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   applyOverflowAttributes,
   overflowsHorizontally,
+  watchOverflow,
   watchTableOverflow,
 } from "@/client/lib/table-overflow";
 
@@ -194,6 +195,18 @@ describe("watchTableOverflow", () => {
     });
 
     expect(attributes.get("role")).toBe("region");
+  });
+
+  test("names the box with the name it is given", () => {
+    const { box, attributes } = boxOf({
+      scrollWidth: 900,
+      clientWidth: 600,
+      child: null,
+    });
+
+    watchOverflow("図")(isDiv(box) ? box : null);
+
+    expect(attributes.get("aria-label")).toBe("図");
   });
 
   test("names the box after the caption of its table", () => {

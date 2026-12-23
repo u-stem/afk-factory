@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
-import { DiagramProvider } from "@/client/components/diagram-slot";
+import {
+  DiagramPause,
+  DiagramProvider,
+} from "@/client/components/diagram-slot";
 
 const DIAGRAM = "```mermaid\nflowchart LR\n  A --> B\n```";
 const markdown = (source: string) => (
@@ -32,6 +35,19 @@ describe("a mermaid block of a Markdown text", () => {
     expect(renderToStaticMarkup(markdown(DIAGRAM))).toContain(
       '<pre><code class="language-mermaid">flowchart LR\n  A --&gt; B\n</code></pre>',
     );
+  });
+
+  test.each([
+    ["stays the written text while the text still arrives", true, false],
+    ["is drawn once the text has arrived", false, true],
+  ])("%s", (_case, paused, drawn) => {
+    const html = renderToStaticMarkup(
+      <DiagramProvider value={FakeDiagram}>
+        <DiagramPause paused={paused}>{markdown(DIAGRAM)}</DiagramPause>
+      </DiagramProvider>,
+    );
+
+    expect(html.includes("<figure>")).toBe(drawn);
   });
 
   test.each([

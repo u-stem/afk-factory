@@ -10,7 +10,7 @@ type AttributeBox = {
   removeAttribute(name: string): void;
 };
 
-// あふれている間だけ付ける属性。読み上げが「表」の領域と伝え、キーボードの人が、矢印で横に動かせるようにする。
+// あふれている間だけ付ける属性。読み上げが、名前(「表」か「図」)の付いた領域と伝え、キーボードの人が、矢印で横に動かせるようにする。
 // 名前を付ける属性(`aria-label`、`aria-labelledby`)は、役割(`role`)と同じ間だけ付ける。役割のない箱に名前を付けることは、ARIA が禁じている。
 const OVERFLOW_ATTRIBUTES: readonly (readonly [string, string])[] = [
   ["role", "region"],
@@ -55,12 +55,13 @@ export function applyOverflowAttributes(
   name = "表",
 ): void {
   if (!overflowing) {
-    for (const [name] of OVERFLOW_ATTRIBUTES) box.removeAttribute(name);
-    for (const name of NAME_ATTRIBUTES) box.removeAttribute(name);
+    for (const [attribute] of OVERFLOW_ATTRIBUTES)
+      box.removeAttribute(attribute);
+    for (const attribute of NAME_ATTRIBUTES) box.removeAttribute(attribute);
     return;
   }
-  for (const [name, value] of OVERFLOW_ATTRIBUTES)
-    box.setAttribute(name, value);
+  for (const [attribute, value] of OVERFLOW_ATTRIBUTES)
+    box.setAttribute(attribute, value);
   // 名前は、どちらか1つだけ付ける。`aria-labelledby` が `aria-label` に勝つので、片方を外す。
   if (captionId === undefined) {
     box.setAttribute("aria-label", name);

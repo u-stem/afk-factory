@@ -16,6 +16,27 @@ const DiagramContext = createContext<ComponentType<DiagramProps> | null>(null);
  */
 export const DiagramProvider = DiagramContext.Provider;
 
+/**
+ * 下の Markdown の本文の図を、描かずに元の文字のまま出す。
+ *
+ * 少しずつ届く本文に使う。書きかけの図は、描けるときと描けないときが入れ替わり、図と文字がちらつくため。
+ * `paused` を替えても、本文の部品は作り直されない。
+ */
+export function DiagramPause({
+  paused,
+  children,
+}: {
+  paused: boolean;
+  children: ReactNode;
+}) {
+  const Diagram = use(DiagramContext);
+  return (
+    <DiagramProvider value={paused ? null : Diagram}>
+      {children}
+    </DiagramProvider>
+  );
+}
+
 /** 図を置く場所。図を描く部品が渡されていなければ、元の文字を出す。 */
 export function DiagramSlot({ source, fallback }: DiagramProps) {
   const Diagram = use(DiagramContext);
