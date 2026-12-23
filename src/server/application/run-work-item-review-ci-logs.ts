@@ -107,7 +107,8 @@ export async function collectFailedJobLogs(
       name: one.name,
       steps: log.steps,
       text,
-      cut: cut || log.clipped,
+      cut,
+      clipped: log.clipped,
     });
   }
   return {

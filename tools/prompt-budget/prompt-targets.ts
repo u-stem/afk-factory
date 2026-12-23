@@ -579,6 +579,7 @@ function ciOf({ word, body, number }: Sample): readonly ReviewCi[] {
           steps: [word],
           text: body,
           cut,
+          clipped: cut,
         })),
         { kind: "unread" as const, name: word, reason: "refused" as const },
       ],

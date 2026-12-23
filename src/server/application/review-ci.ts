@@ -8,7 +8,7 @@ import {
 /**
  * 失敗したチェック1つの、ログの読み出し結果。`name` はチェックの名前。
  *
- * `read` の `steps` は、ログを切り出した失敗したステップの名前で、空なら、ログ全体から選んだ。`cut` は、長さのために一部を省いたこと。
+ * `read` の `steps` は、ログを切り出した失敗したステップの名前で、空なら、ログ全体から選んだ。`cut` は、長さのために行を省いたこと。`clipped` は、長い行を途中で切ったこと。
  * `unread` の `reason` は、次のどれかである。
  * - `not_actions`: GitHub Actions のジョブではない
  * - `refused`: GitHub に断られた(権限、期限切れなど)
@@ -23,6 +23,7 @@ export type FailedCheckLog =
       readonly steps: readonly string[];
       readonly text: string;
       readonly cut: boolean;
+      readonly clipped: boolean;
     }
   | {
       readonly kind: "unread";

@@ -92,6 +92,7 @@ describe("collectFailedJobLogs", () => {
           steps: [],
           text: "log of 2",
           cut: false,
+          clipped: false,
         },
       ],
       calls: [[REPOSITORY, 2]],
@@ -123,6 +124,7 @@ describe("collectFailedJobLogs", () => {
         steps: ["Test"],
         text: "broken",
         cut: false,
+        clipped: false,
       },
     ]);
   });
@@ -157,16 +159,16 @@ describe("collectFailedJobLogs", () => {
   test("says that a log was cut to the limit of one job", async () => {
     const { logs } = await collect(reported([failed(1)]), { 1: logOf(LONG) });
 
-    expect(logs[0]).toMatchObject({ kind: "read", cut: true });
+    expect(logs[0]).toMatchObject({ kind: "read", cut: true, clipped: false });
     expect(lengthOf(logs[0])).toBeLessThanOrEqual(CI_JOB_LOG_MAX);
   });
 
-  test("says that a log was cut when only a long line was", async () => {
+  test("does not say that lines were left out when only a long line was cut", async () => {
     const { logs } = await collect(reported([failed(1)]), {
       1: logOf("x".repeat(CI_JOB_LOG_LINE_MAX + 1)),
     });
 
-    expect(logs[0]).toMatchObject({ kind: "read", cut: true });
+    expect(logs[0]).toMatchObject({ kind: "read", cut: false, clipped: true });
   });
 
   test("keeps the logs of all the jobs within the total", async () => {
