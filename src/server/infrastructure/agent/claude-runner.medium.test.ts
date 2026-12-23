@@ -686,25 +686,29 @@ describe("createClaudeRunner", () => {
   });
 
   test("returns the result soon when the agent does not exit after it", async () => {
-    // 上限(10秒)まで待てば、テストの上限(5秒)を超えて落ちる。
-    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
+    // 渡した短い時間で打ち切らなければ、既定の打ち切り(10秒)か、claude の終わり(60秒)まで返らない。
+    // どちらでもこのテストが落ちるよう、テストの上限を、既定の打ち切りより短く決める。
+    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 60");
 
     const outcome = await runner(command, createProcessRegistry(), 100).run(
-      request({ timeoutMs: 10_000 }),
+      request({ timeoutMs: 60_000 }),
     );
 
     expect(outcome.kind).toBe("completed");
-  });
+  }, 8000);
 
   test("stops the processes the agent left behind", async () => {
-    // 背景の sleep は、標準出力を持ったまま5秒眠る。
-    // 終わった後に残った子孫を止めなければ、出力を読み終わらず、テストの上限を超える。
+    // 背景の sleep は、標準出力を持ったまま60秒眠る。
+    // 終わった後に残った子孫を止めなければ、出力を読み終わらない。
+    // `result` の後の打ち切り(既定は10秒)でも止まるので、それも60秒に延ばし、テストの上限を超えて落ちるようにする。
     const command = fakeClaude(
       lines(INIT, SUCCESS),
-      `sleep 5 &\necho $! > "${folder}/leftover"`,
+      `sleep 60 &\necho $! > "${folder}/leftover"`,
     );
 
-    await runner(command).run(request({ timeoutMs: 10_000 }));
+    await runner(command, createProcessRegistry(), 60_000).run(
+      request({ timeoutMs: 60_000 }),
+    );
     const leftover = await waitForPid(join(folder, "leftover"));
 
     expect(await disappearsWithin(leftover, 3000)).toBe(true);
@@ -863,7 +867,8 @@ describe("createClaudeRunner", () => {
   });
 
   test("stops at once when the signal was aborted before the start", async () => {
-    const command = fakeClaude(lines(INIT), "exec sleep 5");
+    // 自分で終わった claude も `error` になる。止めなければ `timed_out` になるよう、時間切れより長く眠る。
+    const command = fakeClaude(lines(INIT), "exec sleep 60");
     const controller = new AbortController();
     controller.abort();
 
