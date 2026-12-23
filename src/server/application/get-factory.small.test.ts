@@ -2757,7 +2757,7 @@ describe("the pull requests that a person can check, read from the hand-off reco
       clock: { now: () => NOW },
       settings: { get: () => settings },
       findingHolds: { labelOf: () => "present" },
-      automatedIdle: () => undefined,
+      factoryStops: () => [],
       onError: (error) => {
         throw error;
       },

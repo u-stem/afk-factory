@@ -848,17 +848,26 @@ export type RereviewPendingField = {
 const FINDING_FIX_WAIT_ROW_TEXTS = {
   handoff_pending: "指摘を修正に渡すのを待っています",
   fix_queued: "指摘の修正を待っています",
+  fix_update_hold: "指摘の修正を待っています",
+  fix_update_pending: "指摘の修正を待っています",
   fix_usage_threshold: USAGE_THRESHOLD_WAIT_TEXT,
   fix_usage_limit: USAGE_LIMIT_REACHED_TEXT,
   fix_running: "指摘を直しています",
   rereview_pending: "再レビューを待っています",
 } as const satisfies Record<FindingFixWait, string>;
 
+function originFixWaitText(origin: number): string {
+  return `#${origin} の修正を待っています`;
+}
+
 // 待っている相手の元の項目が分かるときの、同じ行の文。相手の番号を入れて、どの作業項目を待っているかを言う。
 // 使用率と利用の上限の待ちは、ファクトリー全体の待ちなので、相手を言わない。再レビューの待ちは、レビューの項目自身の待ちなので、相手を言わない。
+// 更新の待ちは短いので、行の文は替えず、枠の待ちと同じにする。更新を待つことは、詳細の知らせの帯が言う。
 const FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS = {
   handoff_pending: (origin) => `指摘を #${origin} の修正に渡すのを待っています`,
-  fix_queued: (origin) => `#${origin} の修正を待っています`,
+  fix_queued: originFixWaitText,
+  fix_update_hold: originFixWaitText,
+  fix_update_pending: originFixWaitText,
   fix_running: (origin) => `#${origin} で指摘を直しています`,
 } as const satisfies Partial<
   Record<FindingFixWait, (origin: number) => string>
@@ -903,6 +912,8 @@ const REVIEW_WAIT_ROW_TEXTS = {
   review_queued: reviewWaitText,
   handoff_pending: handoffWaitText,
   fix_queued: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_queued,
+  fix_update_hold: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_update_hold,
+  fix_update_pending: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_update_pending,
   fix_usage_threshold: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_threshold,
   fix_usage_limit: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_limit,
   fix_running: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_running,
@@ -929,6 +940,8 @@ function factoryWaitRowText(wait: FactoryWait): string {
 function isFindingFixReason(reason: FactoryWait["reason"]): boolean {
   return (
     reason === "fix_queued" ||
+    reason === "fix_update_hold" ||
+    reason === "fix_update_pending" ||
     reason === "fix_usage_threshold" ||
     reason === "fix_usage_limit" ||
     reason === "fix_running"
@@ -939,6 +952,10 @@ function isFindingFixReason(reason: FactoryWait["reason"]): boolean {
 const FINDING_FIX_WAIT_NOTICE_TEXTS = {
   handoff_pending: "指摘を元の項目の修正に渡すのを待っています。",
   fix_queued: "指摘を直す修正を、実行の枠が空いたら始めます。",
+  fix_update_hold:
+    "更新の準備のため指摘を直す修正はまだ始めません。終わると始めます。",
+  fix_update_pending:
+    "新しい版への更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
   fix_usage_threshold: `${USAGE_THRESHOLD_WAIT_TEXT}。指摘を直す修正は、そのあとで始めます。`,
   fix_usage_limit: `${USAGE_LIMIT_REACHED_TEXT}。指摘を直す修正は、解けたら始めます。`,
   fix_running: "指摘を直す修正を実行しています。",

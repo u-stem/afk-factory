@@ -23,6 +23,8 @@ const SUBJECTS = {
   review_queued: REVIEW,
   handoff_pending: REVIEW,
   fix_queued: REVIEW,
+  fix_update_hold: REVIEW,
+  fix_update_pending: REVIEW,
   fix_usage_threshold: REVIEW,
   fix_usage_limit: REVIEW,
   fix_running: REVIEW,

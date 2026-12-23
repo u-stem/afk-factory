@@ -313,7 +313,6 @@ export function createPullRequestWaits(deps: {
 
   const reviewFactsOf = (
     review: WorkItem,
-    request: ChangeRequest | undefined,
     invalidRereview: InvalidRereview,
   ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> => {
     // 報告の長い文を読まないように、ID だけを読む。
@@ -351,8 +350,6 @@ export function createPullRequestWaits(deps: {
         if (wait !== null) errors.forEach((error) => deps.onError(error));
         return wait;
       },
-      fixCauses: () =>
-        request === undefined ? [] : requestFactoryCausesOf(request),
       unsettled: {
         rereview: () => awaitsFixRereview(review.id, invalidRereview),
         handoff: () => {
@@ -457,9 +454,7 @@ export function createPullRequestWaits(deps: {
           }).items[0];
     const wait = judgePullRequestWait({
       review:
-        review === undefined
-          ? null
-          : reviewFactsOf(review, request, invalidRereview),
+        review === undefined ? null : reviewFactsOf(review, invalidRereview),
       changeRequest:
         request === undefined ? null : { stop: requestWaitOf(request, origin) },
     });

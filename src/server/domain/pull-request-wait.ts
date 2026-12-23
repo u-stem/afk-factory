@@ -149,6 +149,8 @@ const REASON_ACTORS = {
   review_queued: "factory",
   handoff_pending: "factory",
   fix_queued: "factory",
+  fix_update_hold: "factory",
+  fix_update_pending: "factory",
   fix_usage_threshold: "factory",
   fix_usage_limit: "factory",
   fix_running: "factory",
@@ -165,8 +167,10 @@ const REASON_ACTORS = {
   change_request_blocked: "person",
 } as const satisfies Record<PullRequestWaitReason, WaitActor>;
 
-// 指摘の修正の待ちのうち、利用の理由で止まっているもの。
+// 指摘の修正の待ちのうち、ファクトリー全体の理由で止まっているもの。
 const FIX_WAIT_CAUSES: Partial<Record<FindingFixWait, PullRequestWaitCause>> = {
+  fix_update_hold: "held",
+  fix_update_pending: "update_pending",
   fix_usage_threshold: "usage_threshold",
   fix_usage_limit: "usage_limited",
 };
@@ -191,8 +195,6 @@ type ReviewWaitFacts = {
   };
   /** 確認待ちの項目の、いちばん新しい実行の指摘が待っているもの(`FindingFixProgress.waitOf`)。 */
   readonly findingFixWait: () => FindingFixWait | null;
-  /** 並んでいる指摘の修正(`fix_queued`)を止めている、ファクトリー全体の理由。枠を待つだけなら空。 */
-  readonly fixCauses: () => readonly PullRequestWaitCause[];
   /**
    * `findingFixWait` で言えない、ファクトリーがまだ片づけていないもの。
    *
@@ -277,9 +279,6 @@ function reviewWait(review: ReviewWaitFacts): PullRequestWait | null {
     case "reported": {
       const wait = review.findingFixWait();
       if (wait === null) return unsettledWait(review);
-      if (wait === "fix_queued") {
-        return waitFor(wait, waitStopOf(review.fixCauses()));
-      }
       const cause = FIX_WAIT_CAUSES[wait];
       return waitFor(wait, cause === undefined ? null : waitStopOf([cause]));
     }

@@ -1782,6 +1782,25 @@ describe("reading the configs", () => {
 
     expect(synced).toEqual(["acme/web"]);
   });
+
+  // ファクトリー全体の理由を、設定の読み出しの後にも読み直すことを守る。先に読んだ答えを使い回すと、上限のまま始めてしまう。
+  test.each<[string, Options]>([
+    ["a todo item", {}],
+    ["a requested resume", WITH_PAUSED],
+  ])(
+    "does not start %s when the usage limit is reached while the configs are read",
+    async (_case, base) => {
+      const options: Options = { ...base };
+      options.checkConfigs = async () => {
+        options.rateLimit = REJECTED;
+      };
+      const world = setUp(options);
+
+      expect(await world.startNext()).toEqual({ idle: "usage_limited" });
+      expect(world.started).toEqual([]);
+      expect(world.statuses).toEqual([]);
+    },
+  );
 });
 
 describe("resuming", () => {

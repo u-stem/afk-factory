@@ -1731,7 +1731,7 @@ const findingFixProgress = createFindingFixProgress({
   clock: systemClock,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
-  automatedIdle,
+  factoryStops,
   onError: errorNameLogger("Error in the fix state of the review findings:"),
 });
 // 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。

@@ -308,7 +308,7 @@ beforeEach(() => {
     runs: runRepository,
     clock: systemClock,
     findingHolds: { labelOf: () => undefined },
-    automatedIdle: () => undefined,
+    factoryStops: () => [],
     onError: () => undefined,
   });
   const blocks = createStartBlocks();

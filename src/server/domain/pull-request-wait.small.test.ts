@@ -27,8 +27,6 @@ type Records = {
   readonly startsByItself: boolean;
   readonly rereviewQueued: boolean;
   readonly findingFixWait: FindingFixWait | null;
-  /** 並んでいる指摘の修正を止めているもの。なければ null。 */
-  readonly fixCause: PullRequestWaitCause | null;
   readonly rereviewUndecided: boolean;
   readonly handoffUndecided: boolean;
   readonly postPending: boolean;
@@ -42,7 +40,6 @@ const QUIET: Records = {
   startsByItself: true,
   rereviewQueued: false,
   findingFixWait: null,
-  fixCause: null,
   rereviewUndecided: false,
   handoffUndecided: false,
   postPending: false,
@@ -63,8 +60,6 @@ function everyFact(records: Records): Facts {
               rereview: () => records.rereviewQueued,
             },
             findingFixWait: () => records.findingFixWait,
-            fixCauses: () =>
-              records.fixCause === null ? [] : [records.fixCause],
             unsettled: {
               rereview: () => records.rereviewUndecided,
               handoff: () => records.handoffUndecided,
@@ -99,7 +94,6 @@ function allRecords(): readonly Records[] {
               both.flatMap((rereviewUndecided) =>
                 both.flatMap((handoffUndecided) =>
                   both.map((postPending) => ({
-                    fixCause: null,
                     status,
                     findingFixWait,
                     request,
@@ -249,19 +243,11 @@ describe("judgePullRequestWait", () => {
     });
   });
 
-  test("tells what stops the queued fix of a reported review", () => {
-    expect(
-      judge({
-        status: "reported",
-        findingFixWait: "fix_queued",
-        fixCause: "held",
-      }),
-    ).toEqual({ reason: "fix_queued", cause: "held", actor: "factory" });
-  });
-
   test.each<[FindingFixWait, PullRequestWaitCause | null]>([
     ["handoff_pending", null],
     ["fix_queued", null],
+    ["fix_update_hold", "held"],
+    ["fix_update_pending", "update_pending"],
     ["fix_usage_threshold", "usage_threshold"],
     ["fix_usage_limit", "usage_limited"],
     ["fix_running", null],

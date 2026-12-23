@@ -691,14 +691,6 @@ describe("waitOf", () => {
       "review_paused",
     ],
     [{ review: "awaiting_input", answeredAt: NOW }, "review_awaiting_input"],
-    [
-      {
-        review: "reported",
-        findingFixWait: "fix_queued",
-        request: "review_finding",
-      },
-      "fix_queued",
-    ],
   ];
 
   test.each(
@@ -766,11 +758,30 @@ describe("waitOf", () => {
     expect<unknown>(waitOf(options)?.cause).toBe(cause);
   });
 
-  test("tells no cause for a queued fix whose request is gone", () => {
-    expect(
-      waitOf({ review: "reported", findingFixWait: "fix_queued", held: true }),
-    ).toEqual({ reason: "fix_queued", cause: null, actor: "factory" });
-  });
+  // 指摘の修正の待ちは、`FindingFixProgress` が、止めているものまで決める。
+  test.each<[FindingFixWait, Options, string]>([
+    ["fix_update_hold", { held: true }, "held"],
+    ["fix_update_pending", { updatePending: true }, "update_pending"],
+  ])(
+    "tells the update that holds the queued fix (%s)",
+    (findingFixWait, stop, cause) => {
+      const options: Options = {
+        review: "reported",
+        request: "review_finding",
+        findingFixWait,
+        ...stop,
+      };
+
+      expect<unknown>(waitOf(options)).toEqual({
+        reason: findingFixWait,
+        cause,
+        actor: "factory",
+      });
+      expect<unknown>(
+        setUp(options).factoryWaitOf(ITEM, () => [ORIGIN_RUN]),
+      ).toEqual({ reason: findingFixWait, reviewNumber: 2 });
+    },
+  );
 
   test("tells that a change request waits for a slot", () => {
     expect(waitOf({ request: "screen" })).toEqual({
@@ -934,14 +945,6 @@ describe("factoryWaitOf", () => {
     [
       "a paused review",
       { review: "paused", paused: { pauseReason: "factory_stopped" } },
-    ],
-    [
-      "a queued fix",
-      {
-        review: "reported",
-        findingFixWait: "fix_queued",
-        request: "review_finding",
-      },
     ],
     ["nothing to wait for", { review: "reported" }],
   ])(

@@ -18,6 +18,8 @@ type ReviewState = {
 const WAIT_STATE_TEXTS = {
   handoff_pending: "指摘を渡す待ち",
   fix_queued: "指摘の修正待ち",
+  fix_update_hold: "指摘の修正待ち",
+  fix_update_pending: "指摘の修正待ち",
   fix_usage_threshold: "指摘の修正待ち",
   fix_usage_limit: "指摘の修正待ち",
   fix_running: "指摘を修正中",
