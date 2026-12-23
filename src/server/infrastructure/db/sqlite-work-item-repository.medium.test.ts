@@ -453,8 +453,9 @@ describe("createSqliteWorkItemRepository", () => {
 
   test("turns the recording off for an item that did not choose it", () => {
     const repository = createSqliteWorkItemRepository(db);
+    const { recording: _omitted, ...item } = newItem("item-a");
 
-    repository.add(newItem("item-a"));
+    repository.add(item);
 
     expect(repository.findById("item-a")?.recording).toBe(false);
   });
