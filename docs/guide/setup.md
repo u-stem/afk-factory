@@ -12,7 +12,8 @@ AFK Factory を Mac に入れて、画面を開くまでの手順です。
 | GitHub のアカウント                                           | リポジトリを読み、push し、PR を作る |
 
 git には、名前とメールアドレスを設定しておきます。
-ファクトリーが衝突を解消するときの、コミットの作者になります。
+ファクトリーが作るコミットの作者になり、GitHub にも載ります。
+公開したくなければ、GitHub の noreply のアドレスを書きます。
 
 ```bash
 git config --global user.name "<名前>"
@@ -80,6 +81,7 @@ mise exec -- gh auth login
 
 - 端末で `afkctl open` を実行しても、サインインした画面が開きます
 - 既定でないブラウザでは、`afkctl open --no-browser` で出た URL を開きます
+  - この URL は、1分以内に、1回だけ使えます
 
 ## サーバーを動かす、止める
 
