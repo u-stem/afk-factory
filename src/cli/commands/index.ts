@@ -28,6 +28,10 @@ import {
 import { failuresCommand } from "@/cli/commands/failures";
 import { historyCommand } from "@/cli/commands/history";
 import { intakeCommand } from "@/cli/commands/intake";
+import {
+  closeIssueCommand,
+  keepIssueCommand,
+} from "@/cli/commands/leftover-issue-decision";
 import { leftoverIssuesCommand } from "@/cli/commands/leftover-issues";
 import { listCommand } from "@/cli/commands/list";
 import { markIssueSeenCommand } from "@/cli/commands/mark-issue-seen";
@@ -68,6 +72,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   continueCommand,
   completeNoChangeCommand,
   markIssueSeenCommand,
+  closeIssueCommand,
+  keepIssueCommand,
   deleteCommand,
   restoreCommand,
   statusCommand,

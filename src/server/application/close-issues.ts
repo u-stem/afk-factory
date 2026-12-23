@@ -13,9 +13,9 @@ import {
 export type CloseIssues = () => Promise<void>;
 
 /**
- * 変更不要で完了にした項目の、元の Issue を閉じるユースケースを作る。
+ * 元の Issue を閉じるユースケースを作る。GitHub の Issue を閉じるのは、ここだけである。
  *
- * 人が「元の Issue も閉じる」を選んだ予定(`IssueClosureStore`)を、背景の回で行う。完了と同じトランザクションでは、GitHub に書かない。
+ * 閉じる予定(`IssueClosureStore`)を、背景の回で行う。予定は、人が変更不要で完了にして「元の Issue も閉じる」を選んだとき、子がすべて完了したとき、マージの後に残った Issue を人が閉じると選んだときに足す。完了と同じトランザクションでは、GitHub に書かない。
  * 設定の「Issue からの追加」が、切れていても行う。ファクトリーが Issue から足すかを決める設定ではなく、人が押して頼んだ操作だからである。
  * 外したリポジトリの Issue も行う。許されていなければ、GitHub が断り、期限の後にあきらめる。
  * 回ごとに、1つの予定につき、次のことを行う。先に閉じ、閉じられた後で、コメントを書く。閉じる権限がないのに、閉じたと書かないためである。
@@ -43,7 +43,7 @@ export type CloseIssues = () => Promise<void>;
  * @returns 1回分を流す関数。GitHub に書くので、数秒かかることがある。
  */
 export function createCloseIssues(deps: {
-  readonly store: IssueClosureStore;
+  readonly store: Omit<IssueClosureStore, "request">;
   readonly github: Pick<
     GithubIssues,
     "readIssueStates" | "commentOnIssue" | "closeIssue"

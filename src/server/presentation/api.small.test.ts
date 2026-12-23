@@ -610,6 +610,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     acknowledgeIssueChanges: () => ({ ok: true }),
     continueWorkItem: async () => ({ ok: true }),
     completeNoChange: async () => ({ ok: true }),
+    decideLeftoverIssue: () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
     closeAndCancelWorkItem: async () => ({ ok: true }),
     pauseWorkItem: () => ({ ok: true }),
@@ -8509,6 +8510,67 @@ describe("GET /api/work-items/:id/runs/:runId/log", () => {
       (await send(fakeUseCases(), `/api/work-items/${ID}/runs/run-1/log`))
         .status,
     ).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/:id/leftover-issue", () => {
+  const PATH = `/api/work-items/${ID}/leftover-issue`;
+  const CLOSE = JSON.stringify({ action: "close" });
+
+  test.each(["close", "keep"] as const)(
+    "passes the choice to the use case and returns 204 (%s)",
+    async (action) => {
+      const calls: unknown[] = [];
+      const useCases = fakeUseCases({
+        decideLeftoverIssue: (...args) => {
+          calls.push(args);
+          return { ok: true };
+        },
+      });
+
+      const status = await statusOf(
+        useCases,
+        PATH,
+        post(JSON.stringify({ action })),
+      );
+
+      expect([status, calls]).toEqual([204, [[ID, action]]]);
+    },
+  );
+
+  test("returns 404 for an unknown item", async () => {
+    const useCases = fakeUseCases({
+      decideLeftoverIssue: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(CLOSE))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test.each(["issue_not_decidable", "issue_in_other_repository"] as const)(
+    "returns 409 with the reason (%s)",
+    async (reason) => {
+      const useCases = fakeUseCases({
+        decideLeftoverIssue: () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(CLOSE))).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason },
+      });
+    },
+  );
+
+  test.each([
+    ["no keys", {}],
+    ["an unknown choice", { action: "reopen" }],
+    ["an extra key", { action: "close", reason: "done" }],
+  ])("returns 400 for a body with %s", async (_case, body) => {
+    expect(
+      await statusOf(fakeUseCases(), PATH, post(JSON.stringify(body))),
+    ).toBe(400);
   });
 });
 

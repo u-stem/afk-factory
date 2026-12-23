@@ -4300,8 +4300,27 @@ describe("the source Issue that is left after the merge", () => {
         "  │   - エージェントの判断で入れなかった",
         "  │ - MARK-second",
         "  │   - 人が承認した要件で外した",
+        "  閉じるなら: afkctl close-issue 16",
+        "  開いたまま残し、もう知らせないなら: afkctl keep-issue 16",
       ]
     `);
+  });
+
+  test("offers no command while the Issue is being closed", () => {
+    expect(
+      sectionOf({ state: "closing", closable: false }).join("\n"),
+    ).not.toContain("afkctl");
+  });
+
+  test("offers only to keep an Issue that the factory does not close", () => {
+    expect(
+      sectionOf({ closable: false })
+        .slice(-2)
+        .map((line) => line.trim()),
+    ).toEqual([
+      "PR と違うリポジトリの Issue なので、閉じるなら GitHub で閉じてください",
+      "開いたまま残し、もう知らせないなら: afkctl keep-issue 16",
+    ]);
   });
 
   test.each([
@@ -4315,7 +4334,7 @@ describe("the source Issue that is left after the merge", () => {
   test("tells that nothing was left out", () => {
     expect(
       sectionOf({ omissions: { kind: "listed", parts: [] } })
-        .at(-1)
+        .at(-3)
         ?.trim(),
     ).toBe("PR に入れなかった部分: なし");
   });
@@ -4323,7 +4342,7 @@ describe("the source Issue that is left after the merge", () => {
   test("shows the pull request when the parts are unknown", () => {
     expect(
       sectionOf({ omissions: { kind: "unknown" } })
-        .slice(-2)
+        .slice(-4, -2)
         .map((line) => line.trim()),
     ).toEqual([
       "PR に入れなかった部分: 確かめられません",
@@ -4334,7 +4353,7 @@ describe("the source Issue that is left after the merge", () => {
   test("tells only that the parts are unknown without the URL of the pull request", () => {
     expect(
       sectionOf({ omissions: { kind: "unknown" }, pullRequestUrl: null })
-        .at(-1)
+        .at(-3)
         ?.trim(),
     ).toBe("PR に入れなかった部分: 確かめられません");
   });

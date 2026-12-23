@@ -1310,7 +1310,8 @@ export const githubIssueNotices = sqliteTable(
   (table) => [primaryKey({ columns: [table.githubNodeId, table.reason] })],
 );
 
-// 変更不要で完了にした項目の、元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときに、完了と同じトランザクションで足す。
+// 元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときと、子がすべて完了したときに、完了と同じトランザクションで足す。
+// PR のマージで完了した後に残った Issue を、人が閉じると選んだときも足す。あきらめた予定があれば、同じ行を入れ直す。
 // 人が閉じないと選んだときは、足さない。Issue の行は消さないので、この表の行も消さない。
 export const githubIssueClosures = sqliteTable("github_issue_closures", {
   // 閉じる Issue。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -1325,7 +1326,7 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   closedAt: integer("closed_at", { mode: "timestamp_ms" }),
   // 期限を過ぎて、あきらめた時刻。閉じていなければ閉じるのを、閉じた後のコメントが残るときはコメントを、あきらめた。書いた後は、もう試さない。
   gaveUpAt: integer("gave_up_at", { mode: "timestamp_ms" }),
-  // 閉じた理由。予定を足すときに、完了と同じトランザクションで書く。値は domain が決める(`ISSUE_CLOSURE_REASONS`)。CHECK を付けない。
+  // 閉じた理由。予定を足すときに書く。値は domain が決める(`ISSUE_CLOSURE_REASONS`)。CHECK を付けない。
   // 既定値 'no_change_needed' を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。既存の行は、変更不要で完了にしたものである。
   reason: text("reason").notNull().default("no_change_needed"),
 });
@@ -1343,6 +1344,8 @@ export const githubIssueLeftovers = sqliteTable("github_issue_leftovers", {
   unreadableAt: integer("unreadable_at", { mode: "timestamp_ms" }),
   // 閉じていると読めた時刻。書いた後は、もう読まず、行を変えない。
   closedSeenAt: integer("closed_seen_at", { mode: "timestamp_ms" }),
+  // 人が、開いたまま残すと決めた時刻。書いた後は、もう読まず、知らせない。
+  keptAt: integer("kept_at", { mode: "timestamp_ms" }),
 });
 
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。

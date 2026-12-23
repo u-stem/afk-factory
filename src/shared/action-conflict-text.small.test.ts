@@ -21,6 +21,7 @@ import {
   gateRedoConflictOf,
   isReviewPostReadFailed,
   isSplitNotRetryable,
+  leftoverIssueConflictOf,
   requestConflictReasonOf,
   requestConflictText,
   REREVIEW_CONFLICT_TEXTS,
@@ -382,6 +383,25 @@ describe("continueConflictOf", () => {
       input_request_changed:
         "入力待ちの中身が変わりました。もう一度確かめてください。",
     });
+  });
+});
+
+describe("leftoverIssueConflictOf", () => {
+  test.each([
+    [
+      "a reason that says the repository is another",
+      { reason: "issue_in_other_repository" },
+      "issue_in_other_repository",
+    ],
+    [
+      "a reason that says there is nothing to decide",
+      { reason: "issue_not_decidable" },
+      "issue_not_decidable",
+    ],
+    ["a reason that is unknown", { reason: "new" }, "issue_not_decidable"],
+    ["a body that is null", null, "issue_not_decidable"],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(leftoverIssueConflictOf(body)).toBe(expected);
   });
 });
 

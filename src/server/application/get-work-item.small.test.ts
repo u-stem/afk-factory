@@ -907,7 +907,12 @@ describe("createGetWorkItem", () => {
             url: PULL_REQUEST.url,
           },
           issue: ISSUE,
-          record: { openSeenAt: NOW, unreadableAt: null, closedSeenAt: null },
+          record: {
+            openSeenAt: NOW,
+            unreadableAt: null,
+            closedSeenAt: null,
+            keptAt: null,
+          },
           closure: undefined,
         },
       },

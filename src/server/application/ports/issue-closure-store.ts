@@ -18,16 +18,17 @@ export type PendingClosure = {
   readonly closedAt: Date | null;
   /** 閉じた後のコメントを書き終えた時刻。書き終えていなければ null。書き終えた予定は、コメントを書き直さない。 */
   readonly commentedAt: Date | null;
-  /** 閉じる理由。閉じた後のコメントの文を決める。予定を足したときの、状態の履歴の理由である。 */
+  /** 閉じる理由。閉じた後のコメントの文を決める。 */
   readonly reason: IssueClosureReason;
   /** 作業項目がごみ箱にあるか。ごみ箱にある間は、試さない。期限を過ぎていれば、あきらめる。 */
   readonly inTrash: boolean;
 };
 
 /**
- * 変更不要で完了にした項目と、子がすべて完了した親の、元の Issue を閉じる予定の保存先。
+ * 変更不要で完了にした項目と、子がすべて完了した親と、マージの後に残っていて人が閉じると選んだ項目の、元の Issue を閉じる予定の保存先。
  *
- * 予定を足すのは、完了と同じトランザクションである(`WorkItemRepository.finish` の `closeIssue`)。ここは、読むことと、済んだ記録を書くことを受け持つ。
+ * 完了と一緒に閉じる予定は、完了と同じトランザクションで足す(`WorkItemRepository.finish` の `closeIssue`)。
+ * ここは、完了した後に選んだ予定を足すこと(`request`)と、読むことと、済んだ記録を書くことを受け持つ。
  * 人が閉じないと選んだ項目は、予定を持たない。
  */
 export interface IssueClosureStore {
@@ -37,6 +38,18 @@ export interface IssueClosureStore {
    * @param workItemId 作業項目の ID。
    */
   findByWorkItem(workItemId: string): IssueClosureRecord | undefined;
+
+  /**
+   * 完了した後に、人が閉じると選んだ Issue の予定を足す。
+   *
+   * あきらめた予定があれば、同じ行の時刻と理由を入れ直し、もう一度試すようにする。
+   * 進行中の予定と、閉じた予定は、変えない。
+   *
+   * @param issueId Issue の ID。記録のある Issue だけを渡す。
+   * @param reason 閉じる理由。
+   * @param at 人が選んだ時刻。期限の起点になる。
+   */
+  request(issueId: string, reason: IssueClosureReason, at: Date): void;
 
   /**
    * まだ済んでいない予定を、人が選んだ時刻の古い順に返す。時刻が同じなら、Issue の ID の順にする。

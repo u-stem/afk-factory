@@ -24,7 +24,12 @@ const TARGET: IssueLeftoverTarget = {
     number: 3,
     url: "https://github.com/acme/web/issues/3",
   },
-  record: { openSeenAt: AT, unreadableAt: null, closedSeenAt: null },
+  record: {
+    openSeenAt: AT,
+    unreadableAt: null,
+    closedSeenAt: null,
+    keptAt: null,
+  },
   closure: undefined,
 };
 const PENDING = {

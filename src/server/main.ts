@@ -47,6 +47,7 @@ import { createCompleteNoChange } from "@/server/application/complete-no-change"
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -1064,7 +1065,7 @@ function issueItemsAdded() {
   startSoon();
 }
 // Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したとき、
-// 元の Issue も閉じる選びで、項目を変更不要で完了にしたときに呼ぶ(閉じる段が、同じ回の中にあるため)。
+// 元の Issue も閉じる選びで、項目を変更不要で完了にしたとき、マージの後に残った元の Issue を閉じると選んだときに呼ぶ(閉じる段が、同じ回の中にあるため)。
 // 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
 // 流している回は、頼みより前の状態を読んでいるかもしれないため。
 function issueIntakeSoon() {
@@ -1557,7 +1558,7 @@ const postIssueNotices = createPostIssueNotices({
   log: logLine,
   onError: errorLogger("Error in the Issue notices:"),
 });
-// 変更不要で完了にした項目の、元の Issue を閉じる。人が選んだ予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
+// 元の Issue を閉じる。足してある予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
 const closeIssues = createCloseIssues({
   store: issueClosureStore,
   github: githubIssues,
@@ -2316,6 +2317,17 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onMayClose: issueIntakeSoon,
   }),
+  // 人が選んだときだけ、マージの後に残った元の Issue を、閉じるか残す。MCP の入口には渡さない。GitHub に書くのは、見張りの閉じる段である。
+  decideLeftoverIssue: createDecideLeftoverIssue({
+    workItems: repository,
+    leftovers: issueLeftoverStore,
+    closures: issueClosureStore,
+    issues: issueIntakeStore,
+    splits: workItemSplitRepository,
+    products: productRepository,
+    clock: systemClock,
+    onMayClose: issueIntakeSoon,
+  }),
   holdWorkItem: createHoldWorkItem({
     workItems: repository,
     clock: systemClock,
@@ -2774,7 +2786,7 @@ const watchComments = createWatcher(
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
+// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、閉じる予定のある Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
 // 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
