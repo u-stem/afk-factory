@@ -17,6 +17,11 @@
 - 1か所のコードにだけ関わる理由: そのコードの横のコメント
 - 概要と文書の入口: [README.md](../README.md)
 - 使い方（利用者がする手順）: [docs/guide/](./guide/)
+  - アプリの「ドキュメント」に出す、短いページは次の2つである
+    - 何をするツールか、頼めること、利用者が決めること: [docs/guide/overview.md](./guide/overview.md)
+    - 状態の意味と、利用者がすること: [docs/guide/work-items.md](./guide/work-items.md)
+    - 決め方と書き方は、[docs/ui/docs.md](./ui/docs.md) にある
+    - 状態の移り変わりの決まりは、[docs/factory/pipeline.md](./factory/pipeline.md) にある
   - 必要なもの、インストール、ログイン: [docs/guide/setup.md](./guide/setup.md)
   - 起動、ポート、サービスとして動かす手順、スリープの防止: [docs/guide/running.md](./guide/running.md)
   - データの置き場所、保存するもの、バックアップと復元、置き場所の移し方、増え方: [docs/guide/data.md](./guide/data.md)
@@ -73,6 +78,7 @@
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
   - 改善案の画面: [docs/ui/proposals.md](./ui/proposals.md)
+  - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
 - 見た目: `bun preview` で開いた画面

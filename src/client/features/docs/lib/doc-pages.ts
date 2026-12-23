@@ -1,0 +1,76 @@
+import overview from "@guide/overview.md" with { type: "text" };
+import workItems from "@guide/work-items.md" with { type: "text" };
+
+import {
+  type DocText,
+  parseDocText,
+} from "@/client/features/docs/lib/doc-text";
+
+/** 画面に出すページ。`slug` は URL の名前で、`docs/guide/` のファイルの名前と同じである。 */
+export type DocPage = DocText & {
+  readonly slug: string;
+  /** ページが入る章の名前。 */
+  readonly chapter: string;
+};
+
+/** 目次の章。 */
+export type DocChapter = {
+  readonly title: string;
+  readonly pages: readonly DocPage[];
+};
+
+// 画面に出すページは、ここに書いたものだけである。並びは、目次の順と、「前へ」「次へ」の順になる。
+// `docs/guide/` のほかの文書は、まだ短く書き直していないので、出さない。
+const SOURCES: readonly {
+  readonly title: string;
+  readonly pages: readonly (readonly [slug: string, markdown: string])[];
+}[] = [
+  { title: "はじめに", pages: [["overview", overview]] },
+  { title: "使い方", pages: [["work-items", workItems]] },
+];
+
+/** 目次の並び。 */
+export const DOC_CHAPTERS: readonly DocChapter[] = SOURCES.map(
+  ({ title, pages }) => ({
+    title,
+    pages: pages.map(([slug, markdown]) => ({
+      slug,
+      chapter: title,
+      ...parseDocText(markdown),
+    })),
+  }),
+);
+
+const DOC_PAGES: readonly DocPage[] = DOC_CHAPTERS.flatMap(
+  (chapter) => chapter.pages,
+);
+
+/** `/docs` を開いたときに移る、最初のページ。 */
+export const FIRST_DOC_SLUG = "overview";
+
+/**
+ * URL の名前からページを探す。
+ *
+ * @param slug URL の名前。
+ * @returns ページ。ないときは undefined。
+ */
+export function findDocPage(slug: string): DocPage | undefined {
+  return DOC_PAGES.find((page) => page.slug === slug);
+}
+
+/**
+ * 目次の順で、前と次のページを返す。
+ *
+ * @param slug 今のページの、URL の名前。
+ * @returns 端のページでは、その側が undefined。
+ */
+export function neighborsOf(slug: string): {
+  readonly previous: DocPage | undefined;
+  readonly next: DocPage | undefined;
+} {
+  const index = DOC_PAGES.findIndex((page) => page.slug === slug);
+  return {
+    previous: index > 0 ? DOC_PAGES[index - 1] : undefined,
+    next: index === -1 ? undefined : DOC_PAGES[index + 1],
+  };
+}

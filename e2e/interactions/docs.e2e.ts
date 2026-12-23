@@ -1,0 +1,60 @@
+/**
+ * ドキュメントの画面の、ページの移動と、見出しへのリンクを確かめる。
+ *
+ * 決まりの SSOT は docs/ui/docs.md にある。
+ */
+
+import { expect, test } from "@e2e/fixtures";
+
+import { openScreen } from "./screen";
+
+test("the sidebar opens the first page and the list of pages moves to another", async ({
+  page,
+}) => {
+  await openScreen(page, "/attention", "作業項目");
+  await page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link", { name: "ドキュメント" })
+    .click();
+  await expect(page).toHaveURL(/\/docs\/overview$/);
+
+  const pages = page.getByRole("navigation", { name: "ドキュメントのページ" });
+  await pages.getByRole("link", { name: "作業項目の流れ" }).click();
+
+  const heading = page.getByRole("heading", {
+    level: 1,
+    name: "作業項目の流れ",
+  });
+  await expect(heading).toBeFocused();
+  await expect(
+    pages.getByRole("link", { name: "作業項目の流れ" }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test("a link with a heading opens the page at the heading", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    `/docs/work-items#${encodeURIComponent("入力待ちになったら")}`,
+    "作業項目の流れ",
+  );
+
+  await expect(
+    page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
+  ).toBeInViewport();
+});
+
+test("the palette opens the docs", async ({ page }) => {
+  await openScreen(page, "/attention", "作業項目");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await palette.getByRole("combobox").fill("ドキュメント");
+  await page.keyboard.press("Enter");
+
+  await expect(page).toHaveURL(/\/docs\/overview$/);
+});
+
+test("an unknown page is not found", async ({ page }) => {
+  await openScreen(page, "/docs/nope", "ページが見つかりません");
+});
