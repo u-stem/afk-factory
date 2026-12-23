@@ -272,6 +272,23 @@ describe("runMutation while it checks types", () => {
     expect(await reportedLines(repo)).toEqual([2]);
   });
 
+  test("ignores the user's attributes in the copies", async () => {
+    const repo = await prepare(FILES);
+    const home = dirname(repo.reportPath);
+    await Bun.write(
+      join(home, ".config/git/attributes"),
+      "*.ts export-ignore\n",
+    );
+    await withHome(home, () =>
+      run(repo, fakeStryker("exit 0"), {
+        startTypecheck: fakeTypecheck(
+          `grep -q MUTANT ${SOURCE} || exit 0; ${FAIL}`,
+        ),
+      }),
+    );
+    expect(await reportedLines(repo)).toEqual([]);
+  });
+
   test.each([
     ["fails without any mutant", FAIL],
     ["fails without a type error", "grep -q MUTANT src -r && exit 1; exit 0"],
