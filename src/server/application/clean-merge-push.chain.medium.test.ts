@@ -34,6 +34,7 @@ import {
   useScratch,
   workspace,
 } from "@/server/infrastructure/git/git-workspace-merge.test-support";
+import { useSnapshots } from "@/server/infrastructure/git/test-git.test-support";
 
 // 連鎖: 衝突の解消の依頼 -> 既定のブランチの取り込み -> 検証 -> 取り込みのマージのコミットの push -> もう一度の依頼。
 // git は本物で、GitHub とエージェントは偽にする。GitHub は、既定で「衝突している」と答え続ける。
@@ -43,6 +44,8 @@ const T0 = new Date("2026-12-23T08:00:00.000Z");
 const EDITED = MANY_LINES.replace("line 3\n", "line 3, edited\n");
 
 useScratch();
+
+const histories = useSnapshots<ReturnType<typeof diverge>>();
 
 let db: AppDatabase;
 
@@ -56,11 +59,10 @@ afterEach(() => {
 
 type ConflictKind = "conflict" | "auto_conflict";
 
-function setUp(mergeable: PullRequestMergeable = "conflicting") {
-  writeFileSync(
-    join(home, ".gitconfig"),
-    `[user]\n\tname = ${USER.name}\n\temail = ${USER.email}\n`,
-  );
+// 履歴はどのテストでも同じなので、1回だけ作り、2回目からは origin の写しを置く。
+function movedHistory(): ReturnType<typeof diverge> {
+  const restored = histories.restore("moved", folder);
+  if (restored !== undefined) return restored;
   const history = diverge({
     base: [
       put(".afk-factory/config.json", "config"),
@@ -69,6 +71,16 @@ function setUp(mergeable: PullRequestMergeable = "conflicting") {
     head: [put("docs/guide/data.md", EDITED)],
     target: [move("docs/guide", "docs/reference")],
   });
+  histories.take("moved", folder, ["origin.git"], history);
+  return history;
+}
+
+function setUp(mergeable: PullRequestMergeable = "conflicting") {
+  writeFileSync(
+    join(home, ".gitconfig"),
+    `[user]\n\tname = ${USER.name}\n\temail = ${USER.email}\n`,
+  );
+  const history = movedHistory();
   const runs = createSqliteRunRepository(db);
   createSqliteWorkItemRepository(db).add({
     id: "origin",
@@ -248,23 +260,29 @@ describe("a pull request that only GitHub calls conflicting", () => {
     expect(world.checked).toEqual([`bun test ${world.target}\n`]);
   });
 
-  test("does not push again for another request, even when GitHub still says that it conflicts", async () => {
-    const world = setUp();
+  describe("after the merge was pushed", () => {
+    let world: ReturnType<typeof setUp>;
 
-    await world.resolve("conflict");
-    await world.resolve("conflict");
+    beforeEach(async () => {
+      world = setUp();
+      await world.resolve("conflict");
+    });
 
-    expect([world.pushes.length, outcomes(), replies()]).toEqual([
-      1,
-      [
-        ["succeeded", null],
-        ["succeeded", null],
-      ],
-      [
-        ["fix", CLEAN_MERGE_REPLY_BODY],
-        ["answer", CONFLICT_GONE_REPLY_BODY],
-      ],
-    ]);
+    test("does not push again for another request, even when GitHub still says that it conflicts", async () => {
+      await world.resolve("conflict");
+
+      expect([world.pushes.length, outcomes(), replies()]).toEqual([
+        1,
+        [
+          ["succeeded", null],
+          ["succeeded", null],
+        ],
+        [
+          ["fix", CLEAN_MERGE_REPLY_BODY],
+          ["answer", CONFLICT_GONE_REPLY_BODY],
+        ],
+      ]);
+    });
   });
 });
 
