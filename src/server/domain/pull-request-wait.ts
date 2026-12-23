@@ -46,6 +46,7 @@ const OWN_CAUSES = [
   "paused_by_person",
   "resume_needed",
   "answer_needed",
+  "held",
 ] as const;
 
 /**
@@ -62,6 +63,7 @@ const OWN_CAUSES = [
  * - `paused_by_person`: 人がレビューを一時停止にした
  * - `resume_needed`: 人が止めたのではない一時停止だが、人が「再開」を押すまで続かない
  * - `answer_needed`: レビューが、質問への答えを待っている
+ * - `held`: 更新の準備のために、新しい作業の開始を止めている(`FactoryHold`)。人が頼み直したときの待ち(`askedWaitOf`)だけが言う
  */
 export type PullRequestWaitCause = (typeof OWN_CAUSES)[number] | StartBlocker;
 
@@ -82,6 +84,7 @@ const CAUSE_ACTORS = {
   paused_by_person: "person",
   resume_needed: "person",
   answer_needed: "person",
+  held: "factory",
   no_product: "person",
   no_repository: "person",
   repository_not_chosen: "person",

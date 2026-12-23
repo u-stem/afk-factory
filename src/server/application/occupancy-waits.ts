@@ -23,7 +23,7 @@ export type PlacedWork = {
 };
 
 /** 重なりの待ちとして、項目に付ける印。 */
-type OccupancyWait = Extract<
+export type OccupancyWait = Extract<
   StartBlockReason,
   "repository_busy" | "pull_request_busy"
 >;

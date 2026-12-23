@@ -58,6 +58,9 @@
       - 確認待ちの PR が待つものと、止めているものと、次に動く側を持つ
     - 作業項目と一覧の行の `factoryWait` も、同じ理由で、出さない
       - 一覧のタブを決める値で、画面と CLI だけが使う
+    - 次の欄は、MCP の入口が修正依頼を扱わないので、出さない
+      - 項目の詳細の `changeRequest`（`outlook` と `askedWait` を含む）
+      - 項目の詳細の `runningFix`
   - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の「待つ」と「1つの PR を確かめられるまで待つ」にある
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
   - 足し忘れると、`src/entry-parity.medium.test.ts` が失敗する

@@ -8,6 +8,7 @@ import {
   detail,
   factory,
   json,
+  REQUEST_ANSWERS,
   type Route,
   run,
   summary,
@@ -760,6 +761,7 @@ describe("afkctl wait --for checkable", () => {
     requestedAt: "2026-12-07T03:00:00.000Z",
     willStart: false,
     wait,
+    ...REQUEST_ANSWERS,
   });
   const LABEL_GONE = { cause: "finding_label_gone", actor: "person" } as const;
   const HELD_REQUEST: State = {
@@ -972,6 +974,7 @@ describe("afkctl wait --for checkable", () => {
     paused_by_person: 6,
     resume_needed: 6,
     answer_needed: 6,
+    held: 3,
   } as const satisfies Record<Cause, 3 | 6>;
 
   const isCause = (key: string): key is Cause => key in CAUSE_EXITS;
@@ -1186,7 +1189,7 @@ describe("afkctl wait --for checkable", () => {
       "the end of the CI of a pull request in review",
       { ...IN_REVIEW, attention: [CONFLICT] },
     ],
-    // 頼む操作で始められる衝突の解消は、確認待ちでない項目では、止まっている依頼に数えない。
+    // 頼む操作で、人が頼んだ依頼に替えられる衝突の解消は、確認待ちでない項目では、止まっている依頼に数えない。
     [
       "a review reported while a resolution of the factory does not start",
       {

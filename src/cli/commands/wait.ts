@@ -243,7 +243,7 @@ async function read(
   const latestRun = runs[0];
   const reviewId = detail.review?.id;
   const { changeRequest } = detail;
-  // ファクトリーが並べた衝突の解消は、頼む操作で始められるので、止まっているとは数えない。
+  // ファクトリーが並べた衝突の解消は、頼む操作で、人が頼んだ依頼に替えられるので、止まっているとは数えない。
   const requestStopped =
     changeRequest?.wait?.actor === "person" &&
     !isAutomaticResolutionNotStarting(changeRequest);

@@ -10,6 +10,7 @@ import {
   leftoverIssue,
   NOW,
   product,
+  REQUEST_ANSWERS,
   REQUIREMENTS_SAMPLE,
   run,
   TIME_ZONE,
@@ -2393,6 +2394,7 @@ describe("renderDetail", () => {
         requestedAt: "2026-12-07T03:00:00.000Z",
         willStart: true,
         wait: null,
+        ...REQUEST_ANSWERS,
       },
     });
 
@@ -2438,6 +2440,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [],
@@ -2476,6 +2479,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [],
@@ -2974,6 +2978,7 @@ describe("renderDetail", () => {
           requestedAt: REQUESTED_AT,
           willStart: cause === null,
           wait: cause === null ? null : { cause, actor: "factory" },
+          ...REQUEST_ANSWERS,
         },
       });
     }
@@ -3676,6 +3681,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: false,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [run()],
@@ -3685,6 +3691,39 @@ describe("renderDetail", () => {
 
       expect(lines.join("\n")).toContain(
         "「afkctl resolve-conflict 1」を実行すると実行の枠が空いたときに始めます。",
+      );
+    });
+
+    test("tells what has to end before the resolution starts after the command", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          pullRequestConflicting: true,
+          changeRequest: {
+            entries: [
+              {
+                id: "e-1",
+                kind: "auto_conflict",
+                github: null,
+                finding: null,
+                body: "PR と既定のブランチの衝突を解消してください。",
+                reply: null,
+              },
+            ],
+            requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: false,
+            wait: { cause: "usage_limited", actor: "factory" },
+            ...REQUEST_ANSWERS,
+            askedWait: { cause: "usage_limited", actor: "factory" },
+          },
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "「afkctl resolve-conflict 1」を実行すると利用の上限が解除されたときに始めます。",
       );
     });
 
@@ -3707,6 +3746,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [run()],
@@ -3914,6 +3954,8 @@ describe("the next step of an item", () => {
       requestedAt: "2026-12-07T03:00:00.000Z",
       willStart: true,
       wait: null,
+      ...REQUEST_ANSWERS,
+      outlook: { ...REQUEST_ANSWERS.outlook, reviewMayFollow: false },
     },
   });
 
@@ -3943,6 +3985,20 @@ describe("the next step of an item", () => {
     expect(next.map((line) => line.trim()).join("")).toBe(
       `次に  修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
     );
+  });
+
+  // 欄を持たない古いサーバーの応答。推し量らず、行を出さない。
+  test("shows the item of an old server that does not answer what happens next", () => {
+    const old = structuredClone(REVIEWED);
+    Reflect.deleteProperty(old, "runningFix");
+    if (old.changeRequest !== null) {
+      Reflect.deleteProperty(old.changeRequest, "outlook");
+      Reflect.deleteProperty(old.changeRequest, "askedWait");
+    }
+
+    const lines = show(old, [run({ prNumber: 12 })], [], PLAIN);
+
+    expect(lines[2]).toBe("  種別      機能");
   });
 
   test("tells the origin item to ask for the fix when the review did not finish", () => {

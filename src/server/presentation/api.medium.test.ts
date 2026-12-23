@@ -330,6 +330,8 @@ beforeEach(() => {
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
+    overlapOf: () => undefined,
+    hold: { active: () => false },
     clock: systemClock,
     onError: () => undefined,
   });
@@ -1115,6 +1117,7 @@ describe("assembled API", () => {
         relabelKept: false,
         findingFixWait: null,
         pullRequestWait: null,
+        runningFix: null,
         factoryWait: null,
         review: null,
         audit: null,

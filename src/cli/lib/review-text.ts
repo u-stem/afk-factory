@@ -197,6 +197,7 @@ export const DETAIL_TEXT: Readonly<
   findingFixWait: { kind: "shown", why: FACTORY },
   factoryWait: { kind: "shown", why: FACTORY },
   pullRequestWait: { kind: "shown", why: FACTORY },
+  runningFix: { kind: "shown", why: FACTORY },
   doneReason: { kind: "shown", why: FACTORY },
   issueClose: { kind: "shown", why: FACTORY },
   issueLeftover: {

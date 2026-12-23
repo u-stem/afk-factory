@@ -143,7 +143,7 @@ async function runResolveConflict(
       printSuccess(context, `${nameOf(item)}の衝突の解消を頼みました。`);
       advise(
         context,
-        `実行の枠が空くと既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
+        `始まると既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request ${item.number}`,
       );
   }
 }
@@ -158,7 +158,7 @@ export const resolveConflictCommand: CommandSpec = {
   examples: [
     [
       "afkctl resolve-conflict 16",
-      "枠が空いたら既定のブランチを取り込んで衝突を解消し、PR に push する",
+      "既定のブランチを取り込んで衝突を解消し、PR に push するよう頼む",
     ],
   ],
   run: runResolveConflict,

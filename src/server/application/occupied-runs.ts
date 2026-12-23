@@ -1,3 +1,7 @@
+import {
+  type OccupancyWait,
+  occupancyWaitOf,
+} from "@/server/application/occupancy-waits";
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type {
   Run,
@@ -152,4 +156,27 @@ export function listOccupyingRuns(deps: {
         }
       : { runId, ...describeRun(deps, run) },
   );
+}
+
+/**
+ * 実行の PR を直す修正を今始めるとしたら、枠を使っている実行の何を待つかを答える。何も書かず、印も付けない。
+ *
+ * 着手の確かめが印を付けるのは、着手の候補だけである。候補でない依頼について、候補になったときの答えを知るのに使う。
+ *
+ * @param deps 枠を使っている実行と、実行の材料を読む口。
+ * @param origin PR を作った実行。
+ * @param writeLimit 同じリポジトリで同時に書ける実行の数(`parallelWrites`)。
+ * @returns 着手の確かめが付けるのと同じ印。重ならなければ undefined。
+ */
+export function occupancyWaitOfFix(
+  deps: Parameters<typeof listOccupyingRuns>[0],
+  origin: Run,
+  writeLimit: number,
+): OccupancyWait | undefined {
+  return occupancyWaitOf({
+    candidate: describeRun(deps, origin),
+    occupied: listOccupyingRuns(deps),
+    writeLimit,
+    blockedPullRequests: [],
+  });
 }

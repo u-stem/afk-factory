@@ -182,6 +182,33 @@ export function isAutoConflictOnly(
 }
 
 /**
+ * 渡すレビューの指摘を、並んでいる依頼にどう置くか。
+ *
+ * - `replace`: 依頼の中身を、指摘に差し替える
+ * - `append`: 依頼の末尾に、指摘を足す
+ * - `wait`: 指摘を足さず、依頼が始まるか取り下げられるまで待つ
+ */
+export type FindingPlacement = "replace" | "append" | "wait";
+
+/**
+ * 渡すレビューの指摘を、並んでいる依頼にどう置くかを決める。
+ *
+ * 指摘を渡す書き込み(`ReviewHandoffStore.handOff`)と、次に起きることの答え(`request-outlook.ts`)が、どちらもこの関数を使う。
+ * ファクトリーが並べた衝突の解消だけの依頼は、指摘の扱いが決まるまで始まらない(`isHeldByReview`)。待つと、互いに待ち続けるので、中身を差し替える。解消は落としてよい。衝突が残れば、修正の後の PR の取り込みが、また並べる。
+ * ほかは、指摘だけの依頼にだけ、足す。人の中身や、GitHub のコメントと並べると、設定と PR の状態を見る確かめが、指摘だけの依頼のものと食い違う。
+ *
+ * @param entries 並んでいる依頼の中身。中身がなければ `append`。
+ */
+export function findingPlacementOf(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): FindingPlacement {
+  if (isAutoConflictOnly(entries)) return "replace";
+  return entries.every((entry) => isFindingEntryKind(entry.kind))
+    ? "append"
+    : "wait";
+}
+
+/**
  * 種別ごとの扱いを決める、呼び出しごとの問いの表。
  *
  * 出どころでまとめた判断(「人か、そうでないか」)を使い回さず、問いごとに、すべての種別の答えを決める。
@@ -205,7 +232,7 @@ export function isAutoConflictOnly(
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
  * - 人が今頼んだ中身と並んだ指摘は、レビューした版から先頭が動いていても落とさない。実行の指示で、その指摘を直さずに `decline` にさせる(答えの番号が、中身の並びに頼るため)
- * - 指摘は、並んでいる指摘だけの依頼があれば、その末尾に足す(`ReviewHandoffStore.handOff`)。`auto_conflict` だけの依頼があれば、その中身を指摘に差し替える。ほかの依頼があれば、待つ
+ * - 指摘は、並んでいる指摘だけの依頼があれば、その末尾に足す(`ReviewHandoffStore.handOff`)。`auto_conflict` だけの依頼があれば、その中身を指摘に差し替える。ほかの依頼があれば、待つ。決める関数は `findingPlacementOf` である
  * - 指摘は、失敗した実行から、次の依頼に持ち越す(`carriedEntriesOf`)。出どころ(`review_finding_handoffs`)も、持ち越した中身に写す
  */
 const ENTRY_QUESTIONS = {

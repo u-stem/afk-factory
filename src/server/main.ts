@@ -91,6 +91,7 @@ import { createListRuns } from "@/server/application/list-runs";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
+import { occupancyWaitOfFix } from "@/server/application/occupied-runs";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
 import { createPauseLostRuns } from "@/server/application/pause-lost-runs";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
@@ -1758,6 +1759,18 @@ const pullRequestWaits = createPullRequestWaits({
   cleanReviews,
   automatedIdle,
   humanIdle,
+  overlapOf: (origin) =>
+    occupancyWaitOfFix(
+      {
+        runs: runRepository,
+        control,
+        workItems: repository,
+        pullRequests: pullRequestIntakeStore,
+      },
+      origin,
+      settingsRepository.get().parallelWrites,
+    ),
+  hold: factoryHold,
   clock: systemClock,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
 });

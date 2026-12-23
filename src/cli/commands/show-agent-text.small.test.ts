@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { cli, detail, json, run, summary } from "@/cli/fakes.test-support";
+import {
+  cli,
+  detail,
+  json,
+  REQUEST_ANSWERS,
+  run,
+  summary,
+} from "@/cli/fakes.test-support";
 import type { Run } from "@/shared/api-types";
 
 // 端末でない出力に、エージェントが書いた文が混ざらないことを、文の印で確かめる。
@@ -101,6 +108,7 @@ const DETAIL = detail({
     requestedAt: "2026-12-04T00:45:00.000Z",
     willStart: true,
     wait: null,
+    ...REQUEST_ANSWERS,
   },
 });
 
