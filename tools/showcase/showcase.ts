@@ -18,6 +18,7 @@ import { openDatabase } from "@/server/infrastructure/db/open-database";
 import { seedAway } from "./away";
 import { seedCiFiles } from "./ci-files";
 import { createContext, type ShowcaseIds } from "./context";
+import { seedFindingFixWait } from "./finding-fix-wait";
 import { seedGates } from "./gates";
 import { seedImplementation } from "./implementation";
 import { seedIntake } from "./issues";
@@ -97,6 +98,7 @@ export async function buildShowcase(
     seedIntake(context);
     seedReviews(context);
     seedSkippedRereview(context);
+    seedFindingFixWait(context);
     // 画面を開くたびに複製から差分を読む項目なので、データの置き場の複製も作る。
     await seedCiFiles(context, join(places.dataDir, "repos"));
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。

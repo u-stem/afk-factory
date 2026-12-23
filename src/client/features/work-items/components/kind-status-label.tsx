@@ -11,6 +11,7 @@ import {
   GitMergeIcon,
   GitPullRequestIcon,
   HandIcon,
+  HourglassIcon,
   ListTreeIcon,
   LoaderIcon,
   type LucideIcon,
@@ -60,9 +61,12 @@ const STATUS_ICONS = {
   failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
 
-// 区切りの見出しのアイコン。状態と同じアイコンにする。予約だけは状態ではないので、日時を待つことを言うアイコンにする。
+// 区切りの見出しのアイコン。状態と同じアイコンにする。次の2つだけは状態ではないので、ここで決める。
+// 予約は、日時を待つことを言うアイコンにする。
+// レビュー・修正待ちは、待つことを言う砂時計にする。進行中の回る印とも、レビューの種別の印(`GitPullRequestIcon`)とも、取り違えない形である。
 const SECTION_ICONS = {
   ...STATUS_ICONS,
+  review_waiting: HourglassIcon,
   scheduled: CalendarClockIcon,
 } as const satisfies Record<SectionId, LucideIcon>;
 

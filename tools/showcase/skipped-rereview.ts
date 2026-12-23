@@ -4,6 +4,8 @@
  * ファクトリーが作った PR のレビューが、細かい指摘(`nits`)だけを書き、元の項目の修正の実行が、すべて直して push した後の形で足す。
  * 指摘を渡す、修正を始める、省いて完了にする、の3つは、サーバーと同じ保存先を通す。詳細の「もう一度レビューする」が、本物と同じ記録から出るようにするため。
  *
+ * 指摘を渡して修正を始めるまでの書き方は、修正を待つレビューの見本(`finding-fix-wait.ts`)も使う。
+ *
  * ボタンは、「PR のレビュー」を入れると出る。見本の設定は切なので、開いただけでは出ない(`docs/development/preview.md`)。
  */
 
@@ -43,7 +45,8 @@ export const SKIPPED_REREVIEW_PULL_REQUEST = {
 /** レビューの項目の題。 */
 export const SKIPPED_REREVIEW_TITLE = "acme/store-web#78 のレビュー";
 
-const REVIEWED_SHA = SHA("7");
+// 元の項目の実行が push した、レビューを受けたコミットの種。
+const REVIEWED_SEED = "7";
 
 const FINDINGS = [
   {
@@ -64,74 +67,95 @@ const FINDINGS = [
   },
 ] as const satisfies ReviewReport["findings"];
 
-const REPORT: ReviewReport = {
-  outcome: "reviewed",
-  stopReason: null,
-  summary: "注文の一覧を、新しい順に並べる変更。動きに問題はない。",
-  findings: FINDINGS,
-  unverified: [],
-  checked: ["注文が同じ時刻に並ぶときの順"],
-  ciFailed: false,
-  headSha: REVIEWED_SHA,
-  mode: "executing",
-  executed: true,
-  ranPrCode: null,
-  previous: null,
-  unstructured: false,
-  truncated: false,
+/** ファクトリーが作った PR と、そのレビューの見本の値。 */
+type ReviewedPullRequestSpec = {
+  /** 元の項目の鍵。実行の鍵は、`<鍵>-1`(PR を作った実行)と `<鍵>-revision-1`(修正の実行)にする。 */
+  readonly originKey: string;
+  readonly originTitle: string;
+  readonly originDescription: string;
+  /** レビューの項目の鍵。 */
+  readonly reviewKey: string;
+  readonly reviewTitle: string;
+  readonly pullRequest: {
+    readonly id: string;
+    readonly repository: string;
+    readonly number: number;
+    readonly labeledAt: string;
+  };
+  /** レビューを受けたコミットの種。40回並べて、コミットの SHA にする。 */
+  readonly reviewedSeed: string;
+  readonly report: Pick<ReviewReport, "summary" | "findings" | "checked">;
+  /** 元の項目を登録したのは、今から何分前か。修正の実行は、その45分後に始まる。 */
+  readonly createdAgoMinutes: number;
+};
+
+/** 指摘を渡して始めた修正の実行。 */
+type StartedFix = {
+  readonly reviewRunId: string;
+  readonly fixRunId: string;
+  readonly fixRunKey: string;
 };
 
 /**
- * 元の項目と、再レビューを省いて完了にしたレビューの項目を足す。
+ * 元の項目が作った PR を、レビューの項目がレビューし、指摘を元の項目に渡して、修正の実行を始めた形を足す。
+ *
+ * 修正の実行は、進行中のまま返す。見本に進行中の実行は残せないので、呼ぶ側が、終わらせるか一時停止にする。
  *
  * @param context 見本を書く道具。
+ * @param spec PR とレビューの値。
+ * @returns 始めた修正の実行と、レビューの実行。
  */
-export function seedSkippedRereview(context: ShowcaseContext): void {
+export function seedFindingFixStart(
+  context: ShowcaseContext,
+  spec: ReviewedPullRequestSpec,
+): StartedFix {
   const { addItem, addRun, move, ago, db } = context;
-  const pullRequest = SKIPPED_REREVIEW_PULL_REQUEST;
+  const { originKey, reviewKey, pullRequest } = spec;
+  const created = spec.createdAgoMinutes;
+  const reviewedSha = SHA(spec.reviewedSeed);
   const url = `https://github.com/${pullRequest.repository}/pull/${pullRequest.number}`;
 
-  addItem(ORIGIN_KEY, {
-    title: "注文の一覧を、新しい順に並べる",
+  addItem(originKey, {
+    title: spec.originTitle,
     kind: "feature",
-    description: "注文の一覧が、古い順に並ぶ。新しい順に変える。",
+    description: spec.originDescription,
     product: "store",
     repository: pullRequest.repository,
-    createdAgoMinutes: 400,
+    createdAgoMinutes: created,
   });
-  const originRunKey = `${ORIGIN_KEY}-1`;
+  const originRunKey = `${originKey}-1`;
   const originChanges = prRunChanges({
     repository: pullRequest.repository,
     number: pullRequest.number,
-    seed: "7",
+    seed: spec.reviewedSeed,
   });
-  addRun(ORIGIN_KEY, originRunKey, {
+  const originRunId = addRun(originKey, originRunKey, {
     repository: pullRequest.repository,
-    startedAgoMinutes: 390,
+    startedAgoMinutes: created - 10,
     durationMinutes: 14,
     result: "succeeded",
     costUsd: 1.1,
     changes: originChanges,
   });
-  move(ORIGIN_KEY, "todo", "running", {
+  move(originKey, "todo", "running", {
     reason: "start",
-    agoMinutes: 390,
+    agoMinutes: created - 10,
     runKey: originRunKey,
   });
-  move(ORIGIN_KEY, "running", "in_review", {
+  move(originKey, "running", "in_review", {
     reason: "pr_created",
-    agoMinutes: 376,
+    agoMinutes: created - 24,
     runKey: originRunKey,
   });
 
   // レビューの項目は、サーバーが足すときと同じく、PR のリポジトリからプロダクトを決めた形にする。
-  const item = context.newItem(REVIEW_KEY, {
-    title: SKIPPED_REREVIEW_TITLE,
+  const item = context.newItem(reviewKey, {
+    title: spec.reviewTitle,
     kind: "review",
     product: "store",
     repository: pullRequest.repository,
     source: "github_pull_request",
-    createdAgoMinutes: 370,
+    createdAgoMinutes: created - 30,
   });
   const added = createSqlitePullRequestIntakeStore(db).addItem({
     item,
@@ -143,83 +167,82 @@ export function seedSkippedRereview(context: ShowcaseContext): void {
       url,
     },
     triggeredAt: new Date(pullRequest.labeledAt),
-    headSha: REVIEWED_SHA,
+    headSha: reviewedSha,
     at: item.createdAt,
   });
-  if (added !== "added") throw new Error(`Could not add review ${REVIEW_KEY}`);
-  context.register(REVIEW_KEY, item.id);
-  const reviewRunKey = `${REVIEW_KEY}-1`;
-  const reviewRunId = addRun(REVIEW_KEY, reviewRunKey, {
+  if (added !== "added") throw new Error(`Could not add review ${reviewKey}`);
+  context.register(reviewKey, item.id);
+  const reviewRunKey = `${reviewKey}-1`;
+  const report: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    ...spec.report,
+    unverified: [],
+    ciFailed: false,
+    headSha: reviewedSha,
+    mode: "executing",
+    executed: true,
+    ranPrCode: null,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+  const reviewRunId = addRun(reviewKey, reviewRunKey, {
     repository: pullRequest.repository,
     branch: `review/${pullRequest.number}`,
-    startedAgoMinutes: 365,
+    startedAgoMinutes: created - 35,
     durationMinutes: 6,
     result: "succeeded",
     phase: "reporting",
     costUsd: 0.6,
     changes: {
-      reviewReport: REPORT,
+      reviewReport: report,
       prNumber: pullRequest.number,
       prUrl: url,
     },
   });
-  move(REVIEW_KEY, "todo", "running", {
+  move(reviewKey, "todo", "running", {
     reason: "start",
-    agoMinutes: 365,
+    agoMinutes: created - 35,
     runKey: reviewRunKey,
   });
-  move(REVIEW_KEY, "running", "reported", {
+  move(reviewKey, "running", "reported", {
     reason: "reported",
-    agoMinutes: 359,
+    agoMinutes: created - 41,
     runKey: reviewRunKey,
   });
   const reviews = createSqlitePullRequestReviewStore(db);
   reviews.record({
-    id: stableId("review", REVIEW_KEY),
+    id: stableId("review", reviewKey),
     pullRequestId: pullRequest.id,
     runId: reviewRunId,
-    headSha: REVIEWED_SHA,
+    headSha: reviewedSha,
     viewerLogin: "kumo-labs",
     configSha: SHA("2"),
     mode: "executing",
     trigger: "label",
     draftPolicy: "others",
-    createdAt: ago(365),
+    createdAt: ago(created - 35),
   });
   reviews.settle(reviewRunId, { executed: true, stopReason: null });
 
-  fixFindings(context, { originRunKey, reviewRunId, originChanges });
-}
-
-// 指摘を元の項目に渡し、修正の実行がすべて直して push し、再レビューを省いて完了にする。
-function fixFindings(
-  context: ShowcaseContext,
-  input: {
-    readonly originRunKey: string;
-    readonly reviewRunId: string;
-    readonly originChanges: ReturnType<typeof prRunChanges>;
-  },
-): void {
-  const { items, runs, move, ago, db } = context;
-  const { reviewRunId, originChanges } = input;
-  const originId = context.itemId(ORIGIN_KEY);
-  const originRunId = context.runId(input.originRunKey);
-  const requestId = stableId("change-request", ORIGIN_KEY);
+  const originId = context.itemId(originKey);
+  const requestId = stableId("change-request", originKey);
   const handed = createSqliteReviewHandoffStore(db).handOff({
     runId: reviewRunId,
-    pullRequestId: SKIPPED_REREVIEW_PULL_REQUEST.id,
+    pullRequestId: pullRequest.id,
     workItemId: originId,
     originRunId,
-    reviewedHeadSha: REVIEWED_SHA,
-    entries: FINDINGS.map((finding, index) => ({
-      id: stableId("change-request-entry", `${ORIGIN_KEY}:${index}`),
+    reviewedHeadSha: reviewedSha,
+    entries: spec.report.findings.map((finding, index) => ({
+      id: stableId("change-request-entry", `${originKey}:${index}`),
       kind: "review_finding" as const,
       body: `${finding.title}\n\n${finding.body}`,
       github: null,
       finding: {
         reviewRunId,
         index,
-        reviewedHeadSha: REVIEWED_SHA,
+        reviewedHeadSha: reviewedSha,
         label: finding.label,
         path: finding.path,
         line: finding.line,
@@ -230,41 +253,68 @@ function fixFindings(
     newRequestId: requestId,
     maxEntries: 50,
     roundLimit: FINDING_FIX_LIMIT,
-    at: ago(357),
+    at: ago(created - 43),
   });
   if (handed.kind !== "created") {
-    throw new Error(`Could not hand off the findings of ${REVIEW_KEY}`);
+    throw new Error(`Could not hand off the findings of ${reviewKey}`);
   }
 
-  const fixRunKey = `${ORIGIN_KEY}-revision-1`;
+  const fixRunKey = `${originKey}-revision-1`;
   const fixRunId = stableId("run", fixRunKey);
   context.ids.runs[fixRunKey] = fixRunId;
-  const started = items.startRevision({
+  const started = context.items.startRevision({
     requestId,
     run: {
       id: fixRunId,
       workItemId: originId,
       attempt: 2,
-      repository: SKIPPED_REREVIEW_PULL_REQUEST.repository,
-      branch: `showcase/${ORIGIN_KEY}`,
-      startedAt: ago(355),
+      repository: pullRequest.repository,
+      branch: `showcase/${originKey}`,
+      startedAt: ago(created - 45),
       extensionRepository: null,
       extensionSha: null,
       originRunId,
       continuesRunId: null,
-      startSha: REVIEWED_SHA,
+      startSha: reviewedSha,
       prNumber: originChanges.prNumber,
       prUrl: originChanges.prUrl,
       defaultBranch: originChanges.defaultBranch,
     },
     change: {
-      at: ago(355),
+      at: ago(created - 45),
       actor: "factory",
       reason: "change_requested",
       runId: fixRunId,
     },
   });
   if (!started) throw new Error(`Could not start a revision: ${fixRunKey}`);
+  return { reviewRunId, fixRunId, fixRunKey };
+}
+
+/**
+ * 元の項目と、再レビューを省いて完了にしたレビューの項目を足す。
+ *
+ * @param context 見本を書く道具。
+ */
+export function seedSkippedRereview(context: ShowcaseContext): void {
+  const { runs, move, ago, db } = context;
+  const { reviewRunId, fixRunId, fixRunKey } = seedFindingFixStart(context, {
+    originKey: ORIGIN_KEY,
+    originTitle: "注文の一覧を、新しい順に並べる",
+    originDescription: "注文の一覧が、古い順に並ぶ。新しい順に変える。",
+    reviewKey: REVIEW_KEY,
+    reviewTitle: SKIPPED_REREVIEW_TITLE,
+    pullRequest: SKIPPED_REREVIEW_PULL_REQUEST,
+    reviewedSeed: REVIEWED_SEED,
+    report: {
+      summary: "注文の一覧を、新しい順に並べる変更。動きに問題はない。",
+      findings: FINDINGS,
+      checked: ["注文が同じ時刻に並ぶときの順"],
+    },
+    createdAgoMinutes: 400,
+  });
+
+  // 修正の実行がすべて直して push し、再レビューを省いて完了にする。
   const fixedAt = ago(349);
   runs.update(fixRunId, {
     result: "succeeded",

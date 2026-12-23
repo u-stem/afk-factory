@@ -9,7 +9,9 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 /**
  * 要対応、自動、保留のタブの区切り。状態ごとに1つである。
- * 例外は `scheduled`(予約)で、待機中の項目のうち、開始日時がまだ来ていないものを分けて並べる。項目の状態は、待機中のままである。
+ * 例外は、次の2つである。どちらも、項目の状態は変えない。
+ * - `review_waiting`(レビュー・修正待ち): 確認待ちの項目のうち、レビューか指摘の修正を待つものを分けて並べる(`sectionOf`)
+ * - `scheduled`(予約): 待機中の項目のうち、開始日時がまだ来ていないものを分けて並べる(`isScheduled`)
  */
 export type SectionId =
   | "awaiting_input"
@@ -17,6 +19,7 @@ export type SectionId =
   | "in_review"
   | "paused"
   | "running"
+  | "review_waiting"
   | "merge_checking"
   | "awaiting_children"
   | "todo"
@@ -31,7 +34,8 @@ export type SectionId =
  * 保留は、人が手を付ける必要もファクトリーが進める予定もないので、いちばん下に置く。
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
- * マージ後の CI 待ち(`merge_checking`)は、進行中の下、待機中の上に置く。ファクトリーが CI の結果を待っている間は自動のタブに、CI が失敗したか終わらないときは、人が決めるので要対応のタブに並ぶ(`postMergeProblem`)。どちらのタブでも、この位置である。
+ * レビュー・修正待ち(`review_waiting`)は、進行中のすぐ下に置く。項目自身の実行は動いていないが、ほかの項目の実行が進めているため。
+ * マージ後の CI 待ち(`merge_checking`)は、レビュー・修正待ちの下、待機中の上に置く。ファクトリーが CI の結果を待っている間は自動のタブに、CI が失敗したか終わらないときは、人が決めるので要対応のタブに並ぶ(`postMergeProblem`)。どちらのタブでも、この位置である。
  * 子の完了待ち(`awaiting_children`)は、マージ後の CI 待ちの下、待機中の上に置く。子が進む間は自動のタブに、失敗か中止の子か、ごみ箱の子があるときは、人が決めるので要対応のタブに並ぶ(`childrenProgress`)。どちらのタブでも、この位置である。
  */
 export const SECTION_ORDER = [
@@ -40,6 +44,7 @@ export const SECTION_ORDER = [
   "in_review",
   "paused",
   "running",
+  "review_waiting",
   "merge_checking",
   "awaiting_children",
   "todo",
@@ -47,13 +52,14 @@ export const SECTION_ORDER = [
   "on_hold",
 ] as const satisfies readonly SectionId[];
 
-/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「予約」だけは、ここで決める。画面と `afkctl list` が使う。 */
+/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「レビュー・修正待ち」と「予約」だけは、ここで決める。画面と `afkctl list` が使う。 */
 export const SECTION_LABELS = {
   awaiting_input: STATUS_LABELS.awaiting_input,
   failed: STATUS_LABELS.failed,
   in_review: STATUS_LABELS.in_review,
   paused: STATUS_LABELS.paused,
   running: STATUS_LABELS.running,
+  review_waiting: "レビュー・修正待ち",
   merge_checking: STATUS_LABELS.merge_checking,
   awaiting_children: STATUS_LABELS.awaiting_children,
   todo: STATUS_LABELS.todo,
@@ -169,34 +175,25 @@ const SECTION_OF = {
 } as const satisfies Record<WorkItemStatus, SectionId | undefined>;
 
 /**
- * 一覧が、項目を置く状態を答える。タブと区切りは、この状態で決める。
+ * 項目が並ぶ区切りを答える。待機中の項目が、開始日時を待って予約に並ぶかは見ない(`groupWorkItems`)。
  *
- * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではない。ファクトリーが進めているので、進行中に置く。
+ * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではない。ファクトリーが進めているが、項目自身の実行は動いていないので、進行中と分けて、レビュー・修正待ちに置く。
  * PR の確認待ちの項目が、その PR のレビューの結果を待っている間も、同じである。
  * 待っているかは、サーバーが決める(`findingFixWait` と `reviewResultWait`)。「おかえり」の「あなたの番」も、同じ答えで決める。
- * ほかの項目は、自分の状態に置く。
+ * ほかの項目は、自分の状態の区切りに置く。
  *
  * @param item 項目の状態と、指摘の修正かレビューの結果を待っているか。
+ * @returns 区切り。終わった項目(完了と中止)は、区切りに入れないので undefined。
  */
-export function listedStatusOf(item: {
+export function sectionOf(item: {
   readonly status: WorkItemStatus;
   readonly findingFixWait?: FindingFixWait | null | undefined;
   readonly reviewResultWait?: ReviewResultWait | null | undefined;
-}): WorkItemStatus {
+}): SectionId | undefined {
   const waiting =
     (item.status === "reported" && item.findingFixWait != null) ||
     (item.status === "in_review" && item.reviewResultWait != null);
-  return waiting ? "running" : item.status;
-}
-
-/**
- * 状態が並ぶ区切りを答える。待機中の項目が、開始日時を待って予約に並ぶかは見ない(`groupWorkItems`)。
- *
- * @param status 項目の状態。
- * @returns 区切り。終わった項目(完了と中止)は、区切りに入れないので undefined。
- */
-export function sectionOf(status: WorkItemStatus): SectionId | undefined {
-  return SECTION_OF[status];
+  return waiting ? "review_waiting" : SECTION_OF[item.status];
 }
 
 /**
@@ -205,7 +202,7 @@ export function sectionOf(status: WorkItemStatus): SectionId | undefined {
  * @param status 項目の状態。
  */
 export function isFinished(status: WorkItemStatus): boolean {
-  return sectionOf(status) === undefined;
+  return SECTION_OF[status] === undefined;
 }
 
 /**
@@ -245,10 +242,7 @@ export function groupWorkItems<
 ): readonly { readonly id: SectionId; readonly items: readonly T[] }[] {
   return SECTION_ORDER.flatMap((id) => {
     const inSection = items.filter(
-      (item) =>
-        (isScheduled(item, now)
-          ? "scheduled"
-          : sectionOf(listedStatusOf(item))) === id,
+      (item) => (isScheduled(item, now) ? "scheduled" : sectionOf(item)) === id,
     );
     if (inSection.length === 0) return [];
     return [

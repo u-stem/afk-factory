@@ -10,16 +10,16 @@ import type {
 } from "@/shared/finding-fix-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import {
-  listedStatusOf,
   SECTION_ORDER,
   type SectionId,
+  sectionOf,
 } from "@/shared/work-item-sections";
 
 /**
  * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
  *
  * - `attention`: 次に動くのは人(失敗、確認待ち、一時停止)
- * - `auto`: 次に動くのはファクトリー(進行中、待機中、マージ後の CI 待ち)
+ * - `auto`: 次に動くのはファクトリー(進行中、レビュー・修正待ち、マージ後の CI 待ち、子の完了待ち、待機中)
  * - `held`: 人が戻すまで、誰も動かない(保留)
  * - `done`: 終わった(完了、中止)
  *
@@ -59,6 +59,13 @@ const TAB_OF_STATUS = {
   canceled: "done",
 } as const satisfies Record<WorkItemStatus, ListTab>;
 
+// 状態でない区切りも引ける、タブへの対応。どちらの区切りも、ファクトリーが進めるので自動に並ぶ。
+const TAB_OF_SECTION = {
+  ...TAB_OF_STATUS,
+  review_waiting: "auto",
+  scheduled: "auto",
+} as const satisfies Record<WorkItemStatus | SectionId, ListTab>;
+
 /** 項目が並ぶタブを決める材料。 */
 type TabItem = {
   readonly status: WorkItemStatus;
@@ -73,7 +80,7 @@ type TabItem = {
 /**
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
- * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`listedStatusOf`)。
+ * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`sectionOf` の `review_waiting`)。
  * PR の確認待ちの項目が、その PR のレビューの結果を待っている間も、同じである。
  * マージ後の CI 待ちの項目は、CI の失敗か、終わらないことを人に知らせるとき(`postMergeProblem`)だけ、要対応に並べる。
  * 子の完了待ちの親は、失敗か中止の子か、ごみ箱の子があるとき(`childrenStalled`)だけ、要対応に並べる。
@@ -81,12 +88,13 @@ type TabItem = {
  * @param item 項目の状態と、指摘の修正かレビューの結果を待っているかと、マージの後の問題と、子の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
-  const status = listedStatusOf(item);
-  if (status === "merge_checking" && item.postMergeProblem != null) {
+  if (item.status === "merge_checking" && item.postMergeProblem != null) {
     return "attention";
   }
   if (childrenStalled(item)) return "attention";
-  return TAB_OF_STATUS[status];
+  return sectionOf(item) === "review_waiting"
+    ? TAB_OF_SECTION.review_waiting
+    : TAB_OF_STATUS[item.status];
 }
 
 // 自動のタブの区切りのうち、人に知らせる問題がある項目だけが、要対応のタブにも並ぶもの。
@@ -106,8 +114,7 @@ const ATTENTION_TOO: readonly SectionId[] = [
 export function sectionsOfTab(tab: ListTab): readonly SectionId[] {
   return SECTION_ORDER.filter(
     (id) =>
-      // 予約の項目の状態は、待機中のままである。
-      TAB_OF_STATUS[id === "scheduled" ? "todo" : id] === tab ||
+      TAB_OF_SECTION[id] === tab ||
       (ATTENTION_TOO.includes(id) && tab === "attention"),
   );
 }
