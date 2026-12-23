@@ -2798,8 +2798,10 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
     - `afkctl show` に渡せる
   - 通知の文は、番号を使わない
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
-  - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる
-    - そのため、`start_blocked` と `review_backlog` は、自動進行が入っているときだけ現れる
+  - 自動進行が切れていて、人が頼んだ作業もなければ、着手しない理由は `auto_run_off` になる
+    - その間は、`start_blocked` も `review_backlog` も現れない
+  - 人の頼んだ作業があれば、自動進行を切っていても、`start_blocked` は現れうる
+    - 着手の確かめが、ログインと道具まで進むため
 - `review_backlog` は、そのときの3つの数を添える
   - 開いた PR が人の確認を待つ項目の数（`inReviewCount`）
   - 入力待ちの数（`awaitingInputCount`）
