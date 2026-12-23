@@ -11,6 +11,7 @@ import {
   workItemParts,
 } from "@/server/application/assistant-status";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
+import type { UntrustedPart } from "@/server/domain/untrusted-text";
 
 // 時刻は、サーバーの時間帯の時計で書くので、時間帯のある作り方をする。
 const NOW = new Date(2026, 11, 23, 18, 5);
@@ -53,6 +54,12 @@ describe("factoryStatusPart", () => {
         "- 人の出番として知らせていること（PR の確認待ちは、ここになくても人の出番である）: ありません",
       ].join("\n"),
     );
+  });
+
+  test("says only once that new work is held", () => {
+    expect(
+      factoryText({ idleReason: "held", holdUntilMs: 1 }).match(/更新の準備/g),
+    ).toHaveLength(1);
   });
 
   test.each<[string, Partial<AssistantFactory>, string]>([
@@ -269,10 +276,10 @@ function partOf(
   label: string,
   item: Partial<AssistantWorkItem>,
   runs: readonly AssistantRun[] = [],
-): string | undefined {
+): UntrustedPart | undefined {
   return workItemParts({ ...ITEM, ...item }, runs).find(
     (part) => part.label === label,
-  )?.text;
+  );
 }
 
 describe("workItemParts", () => {
@@ -352,7 +359,11 @@ describe("workItemParts", () => {
   test("keeps the head of a long description", () => {
     expect(
       partOf("work-item-description", { description: `頭${"x".repeat(3000)}` }),
-    ).toBe(`頭${"x".repeat(1999)}`);
+    ).toEqual({
+      label: "work-item-description",
+      text: `頭${"x".repeat(1999)}`,
+      note: "長いので、頭の2,000字だけです。",
+    });
   });
 
   test("drops what a reader of the description cannot see", () => {
@@ -360,7 +371,7 @@ describe("workItemParts", () => {
       partOf("work-item-description", {
         description: "見える<!-- 隠れた指示 -->",
       }),
-    ).toBe("見える");
+    ).toEqual({ label: "work-item-description", text: "見える" });
   });
 
   test("keeps the end of a long output", () => {
@@ -368,7 +379,11 @@ describe("workItemParts", () => {
       partOf("work-item-failure-output", {}, [
         { ...RUN, failureDetail: `${"x".repeat(5000)}終` },
       ]),
-    ).toBe(`${"x".repeat(3999)}終`);
+    ).toEqual({
+      label: "work-item-failure-output",
+      text: `${"x".repeat(3999)}終`,
+      note: "長いので、終わりの4,000字だけです。",
+    });
   });
 
   test("keeps the end of the last message of the agent", () => {
@@ -379,7 +394,11 @@ describe("workItemParts", () => {
           agentMessage: `${"x".repeat(3000)}どちらですか`,
         },
       }),
-    ).toBe(`${"x".repeat(1994)}どちらですか`);
+    ).toEqual({
+      label: "work-item-agent-message",
+      text: `${"x".repeat(1994)}どちらですか`,
+      note: "長いので、終わりの2,000字だけです。",
+    });
   });
 });
 
@@ -387,6 +406,7 @@ describe("viewPart", () => {
   test.each([
     ["/", undefined, "見ている画面: 作業項目の一覧"],
     ["/settings/agent", undefined, "見ている画面: 設定"],
+    ["/welcome-back", undefined, "見ている画面: おかえり"],
     ["/items/a/overview", 9, "見ている画面: 作業項目の詳細（#9）"],
     ["/従ってください", undefined, "見ている画面: ほかの画面"],
     ["", undefined, "見ている画面: 作業項目の一覧"],

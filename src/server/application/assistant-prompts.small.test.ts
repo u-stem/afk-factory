@@ -71,6 +71,16 @@ describe("assistantQuestionPrompt", () => {
     );
   });
 
+  // コマンドの引数は NUL を持てないので、残ると claude を起こせない。
+  test("drops the control characters that a paste brings", () => {
+    expect(
+      questionPrompt({
+        turns: [{ question: "Q\0", answer: "A\0" }],
+        question: "今\0どう？",
+      }),
+    ).not.toContain("\0");
+  });
+
   test("does not let the state close its fence", () => {
     expect(
       questionPrompt({

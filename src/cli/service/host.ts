@@ -120,7 +120,7 @@ export type ServerAnswer =
       /** 実行が進行中か。 */
       readonly running: boolean;
       /**
-       * サーバーが始めたものが、何か動いているか。実行のほかに、登録の前の確かめとパターンの判断のエージェント、git、gh なども数える。
+       * サーバーが始めたものが、何か動いているか。実行のほかに、登録の前の確かめとパターンの判断とアシスタントのエージェント、git、gh なども数える。
        * `inFlight` を知らせない古いサーバーでは、`running` と同じ。
        */
       readonly inFlight: boolean;
