@@ -133,6 +133,93 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
 - どちらのコマンドも、`Executable doesn't exist` か `is not installed` を出して失敗する
 - 出力が勧める `playwright install` や `install-browser` は、流さない
 
+## 操作を録画する
+
+`bun --no-install tools/recording/main.ts` が、見本の画面で台本の操作を流し、WebM の録画を残す。
+
+- 「録画を残す」が入の項目で、ファクトリーが PR を作る直前に流す
+  - `.afk-factory/config.json` の `recording` のコマンドである
+  - 流す条件は、[pipeline.md](../factory/pipeline.md) の「操作の録画」にある
+- 上の「Playwright で撮る」の代わりにはならない
+  - 見た目は、これまでどおり、画像を撮って見る
+
+### 台本の形
+
+台本は、次のように書く。
+
+```ts
+export const path = "/auto";
+
+const LOOK_MS = 1200;
+
+export default async ({ page }) => {
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("button", { name: "項目を追加" }).click();
+  await page.waitForTimeout(LOOK_MS);
+  await page
+    .getByRole("textbox", { name: "タイトル" })
+    .pressSequentially("カートの合計を直す", { delay: 120 });
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("radio", { name: "不具合" }).click();
+  await page.waitForTimeout(LOOK_MS);
+};
+```
+
+- `path` に、変えた画面のパスを書く
+  - 省くと `/` を開く
+  - `bun preview` が出す一覧の、`/items/:recorded/runs` の形で書ける
+- `default` の関数に、変えた動きの操作を書く
+  - `page` は、`path` を開き終えた Playwright の `Page` である
+  - `url` は、見本の基準の URL で、末尾に `/` が付かない
+- パッケージとリポジトリのコードは、import しない
+  - 台本は作業ツリーの外にあり、依存を解決できないため
+- 関数が失敗すると、録画も失敗になる
+
+### 台本の書き方
+
+- 変えた動きだけを見せる
+  - `path` で、動きにいちばん近い画面から始める
+  - 変えていない画面を回って見せない
+- 人が目で追える速さにする
+  - 最初と、操作のたびに、1秒あまり止まる
+    - Playwright の操作は一瞬で終わり、続けると何が変わったか見えないため
+  - 文字は、`fill` ではなく `pressSequentially` で、`delay` を付けて打つ
+- `page.goto` は、録っている間に使わない
+  - 読み込みの白い画面が、録画に入るため
+  - 画面を移るときは、リンクを押す
+- 長さは、30秒までを目安にする
+  - 録画の上限は、3分と 50 MiB である（[limits.md](../factory/limits.md) の「操作の録画の上限」）
+  - 3分には、見本の起動と片づけも入る
+    - コマンドは、始めてから2分40秒で、自分で止まって失敗する
+
+### 手で流す
+
+台本を書いたら、リポジトリの最上位のフォルダで流して、録れることを確かめる。
+`<台本>` は、台本の絶対パスに置き換える。
+
+```sh
+OUT=$(mktemp -d)/recording.webm
+AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/recording/main.ts
+```
+
+- 録画のファイルは、コミットしない
+- 録れたら 0 で、録れなければ理由を出して 0 以外で終わる
+- どちらでも、ブラウザを閉じ、見本を止めてから終わる
+- ブラウザか ffmpeg が入っていなければ、入れずに 0 以外で終わる
+  - 出力が勧める `playwright install` は、流さない
+
+### 録り方の決まり
+
+- 見本は、`tools/preview/main.ts` を子のプロセスで起こす
+  - 隔離は、下の「隔離」と同じである
+  - ブラウザは、見本のサーバー以外への要求を断る
+    - 台本が本物のファクトリーの URL を書いても、開かない
+- 録り始めるのは、`path` の画面を描き終えた後である
+  - 再生する前の静止画が最初のコマなので、白いと、何の録画か分からないため
+  - 見出しが出て、絵が動かなくなるまで待つ
+    - 動き続ける画面では、5秒で待つのをやめて録り始める
+- `e2e/tools/recording.e2e.ts` が、上の台本を流して確かめる
+
 ## 隔離
 
 - DB、データの置き場、ログインのフォルダは、一時フォルダの中に置く
@@ -223,7 +310,7 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
     - 見るのは、`/items/:recorded/runs` である
     - 2回目が録画のある実行で、1回目が録れなかった実行である
     - 録画は、2秒ほどの小さい WebM（`tools/showcase/recording.webm`）である
-    - 録画のコマンドは、流さない
+    - 見本を作るときに、録画のコマンドは流さない
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）

@@ -9,6 +9,7 @@
 | 開発サーバー           | `bun dev`                                                                       |
 | 本番モードのサーバー   | `bun start`                                                                     |
 | 見本の確認             | `bun preview`（見た目を変えたとき。下の「フロントエンド」）                     |
+| 操作の録画             | `bun --no-install tools/recording/main.ts`（下の「フロントエンド」）            |
 | 画面の通し確認         | `bun run e2e`（CI で落ちたものを再現するとき。下の「テスト」）                  |
 | マイグレーションの作成 | `bun run db:generate --name <名前>`                                             |
 | 開発用の DB の作り直し | `bun run db:reset`                                                              |
@@ -191,6 +192,9 @@
   - 撮った画像は、コミットしない
   - 見た画面と、見られなかった画面を、PR の本文に書く
   - 手順は `docs/development/preview.md` の「Playwright で撮る」にある
+- 録画の台本を頼まれたときは、`docs/development/preview.md` の「操作を録画する」に従って書く
+  - 書いたら、そこにあるコマンドを1回流して、録れることを確かめる
+  - 上の、画像を撮って見る確かめは、省かない
 - Chrome で開くときは、利用者のタブには触れず、新しいタブで開く
 - Chrome で開くのは、`bun preview` が出した URL だけにする
   - 本物のファクトリーのポート（23500 から 23509）は、開かない
