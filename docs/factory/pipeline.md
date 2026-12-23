@@ -1205,6 +1205,8 @@ PR の確認待ちの元の項目は、その PR のレビューの結果を待�
 - 修正依頼を止めているものは、`changeRequest.wait` でも返す
   - レビューの待ちを先に言うときも、依頼の理由を読めるようにするため
   - 詳細の知らせの帯と `afkctl show` は、これを読んで文を選ぶ
+- `afkctl wait --for checkable` は、動く側が人なら、理由を出して待つのをやめる
+  - 使い方は、[cli.md](../guide/cli.md) の「1つの PR を確かめられるまで待つ」にある
 - 確かめられる PR（`checkablePullRequests`）は、同じ読みで決める
   - 待つものがある間は、動く側によらず、挙げない
   - 読むのは、`src/server/application/pull-request-waits.ts` である

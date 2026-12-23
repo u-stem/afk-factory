@@ -33,23 +33,6 @@ export function hasFindingEntry(
 }
 
 /**
- * 依頼の中身が、レビューの指摘だけでできているかを答える。
- *
- * サーバーの `isFindingOnly`(`server/domain/change-request.ts`)と同じ答えである。
- * `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
- *
- * @param entries 依頼の中身。中身がなければ false。
- */
-export function holdsOnlyFindings(
-  entries: readonly { readonly kind: string }[],
-): boolean {
-  return (
-    entries.length > 0 &&
-    entries.every((entry) => entry.kind === "review_finding")
-  );
-}
-
-/**
  * 依頼の中身の出どころの行を、語の並びにする。画面は語を並べ、`afkctl` は ` · ` でつなぐ。
  *
  * GitHub のコメントは、「GitHub」、場所、差分が変わった印の順に並べる。
@@ -161,6 +144,18 @@ function isListedCause(
 }
 
 /**
+ * 依頼を止めているものから、依頼が待っているものを決める。依頼の中身は見ない。
+ *
+ * @param cause サーバーが答えた、止めているもの。
+ * @returns 待っているもの。修正依頼を止めないものと、知らない値では undefined。
+ */
+export function changeRequestWaitOfCause(
+  cause: ChangeRequestStop["cause"],
+): ChangeRequestWait | undefined {
+  return isListedCause(cause) ? (WAIT_OF_CAUSE[cause] ?? undefined) : undefined;
+}
+
+/**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
  *
  * 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.wait`)。ここでは、その答えを読むだけである。
@@ -187,7 +182,7 @@ export function changeRequestWaitOf(
   const cause = request?.wait?.cause;
   if (request === null || cause === undefined) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
-  return isListedCause(cause) ? (WAIT_OF_CAUSE[cause] ?? undefined) : undefined;
+  return changeRequestWaitOfCause(cause);
 }
 
 /**
