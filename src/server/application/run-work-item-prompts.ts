@@ -720,7 +720,7 @@ function repositoryTextLines(
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param resolution 衝突の扱い。衝突の解消の依頼を含まず、取り込んでもいないときは省く。
  * @param declines 中身ごとの、直さずに見送る理由。中身と同じ並びで、理由がない中身は undefined。指摘の中身に、理由の文と見送りを頼む文を添える。省くと、添えない。
- * @param openFindings PR 前のレビューの指摘のうち、直していないもの。作業の中で、今の先頭で解けているかを確かめさせる。省くか空なら、頼まない。
+ * @param openFindings PR 前のレビューの指摘のうち、まだ解けていないもの(`openPrePrFindings` の `findings`)。作業の中で、今の先頭で解けているかを確かめさせる。省くか空なら、頼まない。
  * @returns エージェントに渡す文。
  */
 export function revisionPrompt(
@@ -835,7 +835,7 @@ export function revisionPrompt(
 const OPEN_FINDING_TITLE_MAX_LENGTH = 200;
 const OPEN_FINDING_PATH_MAX_LENGTH = 300;
 
-// PR 前のレビューの指摘のうち、直していないものの区切り。1行1件で、番号、印、場所、題の順である。
+// PR 前のレビューの指摘のうち、まだ解けていないものの区切り。1行1件で、番号、印、場所、題の順である。
 // 題と場所は、別のエージェントとリポジトリが書いた文なので、区切りの中に置く。
 function openFindingsPart(
   findings: readonly NumberedFinding[],
