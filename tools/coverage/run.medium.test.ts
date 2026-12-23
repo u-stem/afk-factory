@@ -371,6 +371,43 @@ test("waits", () => Bun.sleep(50));
     );
   });
 
+  describe("with a test that does not end", () => {
+    const HANGS = `import { test } from "bun:test";
+test("hangs", () => new Promise(() => {}));
+`;
+
+    async function runHanging(args: readonly string[] = []) {
+      addFiles({ "src/hangs.small.test.ts": HANGS });
+      return run({ COVERAGE: "off" }, args);
+    }
+
+    test(
+      "fails it after 20 seconds",
+      async () => {
+        const { exitCode, stderr } = await runHanging();
+
+        expect([exitCode, stderr]).toEqual([
+          1,
+          expect.stringContaining("timed out after 20000ms"),
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+
+    test(
+      "uses the timeout given as an argument",
+      async () => {
+        const { exitCode, stderr } = await runHanging(["--timeout", "100"]);
+
+        expect([exitCode, stderr]).toEqual([
+          1,
+          expect.stringContaining("timed out after 100ms"),
+        ]);
+      },
+      TIMEOUT_MS,
+    );
+  });
+
   describe("when it is stopped by a signal", () => {
     async function stopWhileWaiting() {
       addFiles({ "src/waits.small.test.ts": WAITS_FOR_A_SIGNAL });

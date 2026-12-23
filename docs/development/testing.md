@@ -181,6 +181,7 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 - 次の方法では直さない
   - テストを消すか、飛ばす
   - 時間切れの上限を延ばす
+    - 上限の決まりは、「テスト1本の時間の上限」にある
   - 本物の git を、偽物に替える
 - 本物の git を使うテストの準備は、次の形で減らす
   - 道具は `src/server/infrastructure/git/test-git.test-support.ts` にある
@@ -209,6 +210,25 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
   - `tools/coverage/run.medium.test.ts` が、短いテストで確かめるために使う
   - 既定より大きい値は、効かない
   - 普段は設定しない
+
+### テスト1本の時間の上限
+
+- `bun run test:parallel` では、テスト1本の上限は20秒である
+  - 値は、`tools/coverage/run.ts` の `TEST_TIMEOUT_MS` だけで決める
+  - CI の job `check` も同じ入口で流すので、同じ上限になる
+- Bun の既定の5秒から延ばした理由は、負荷が高いときに、関係のないテストが落ちたためである
+  - 個別のテストや `tsc` などは、順番待ちに入らないので、重なることがある
+- 動きが止まったテストは、この上限で落ちる
+- 引数で `--timeout` を渡すと、渡した値が使われる
+- テストが自分で決めた上限は、この値より優先される
+  - 例: `setDefaultTimeout` や、テストごとの値
+- パスを指した `bun test <パス>` には効かない
+  - `tools/coverage/run.ts` を通らないので、Bun の既定の5秒のままである
+  - 延ばしたいときは、`--timeout` を付ける
+- 時間切れになったテストの中の処理は、止まらずに動き続ける
+  - 片づけた DB やフォルダに触れると、次のテストの失敗になる
+  - 長い処理を始めるテストは、`afterEach` で、処理の終わりを待ってから片づける
+    - 例: `src/server/application/clean-merge-push.chain.medium.test.ts`
 
 ## 別のサーバーで確かめる
 
@@ -722,6 +742,7 @@ NODE_ENV=production PORT=23999 \
   - 入口は `tools/coverage/run.ts` である
   - `bun test` には、先頭に `--parallel` と `--pass-with-no-tests` を足して渡す
     - 時間の記録の `--timings` と `--update-timings` も足す
+    - テスト1本の時間の上限の `--timeout` も足す
   - 受け取った引数は、その後ろにそのまま続ける
   - CI と変更を終える前の確認は、これで流す
 - 並行にすると、ファイルが複数のワーカー（プロセス）に分かれる
@@ -779,7 +800,8 @@ NODE_ENV=production PORT=23999 \
   - `bun run e2e`
 - 理由は、複数の worktree とセッションが、同時に流すと遅くなり、結果を信じられなくなるため
   - `bun run test:parallel` は、すべてのコアを使う
-  - 2つが重なると、テストが5秒の時間切れで落ち、流し直しになる
+  - 2つが重なると、テストが時間切れで落ち、流し直しになることがある
+    - 上限は、「テスト1本の時間の上限」にある
 - 流す前に、鍵を取る
   - 鍵を持つ実行が終わるまで、次の実行は自動で待つ
   - 待つ実行は、着いた順に始まる
