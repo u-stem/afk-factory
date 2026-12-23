@@ -11,9 +11,11 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { failedStepLog } from "@/server/domain/ci-job-log";
 import { ciProgress } from "@/server/domain/commit-checks";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { GithubActor } from "@/server/domain/github-comment";
+import { stripControlCharacters } from "@/server/domain/untrusted-text";
 import {
   createGhReviewPullRequests,
   HEAD_CHECKS_QUERY,
@@ -1540,6 +1542,108 @@ describe("readJobLog", () => {
         ],
         text: "2026-12-09T00:00:00.1Z (fail) adds\n",
       },
+    });
+  });
+
+  const textOf = async (stdout: string) => {
+    const answer = await reader(fakeGh([JOB, { stdout }])).readJobLog(
+      "acme/blog",
+      9,
+    );
+    return answer.ok ? answer.value?.text : undefined;
+  };
+
+  test.each([
+    ["an OSC", "\u001b]", "0;title "],
+    ["a DCS", "\u001bP", "q "],
+    ["an SOS", "\u001bX", "q "],
+    ["a PM", "\u001b^", "q "],
+    ["an APC", "\u001b_", "q "],
+    ["a CSI", "\u001b[", "31"],
+    ["a C1 OSC", "\u009d", "0;title "],
+    ["a C1 DCS", "\u0090", "q "],
+    ["a C1 SOS", "\u0098", "q "],
+    ["a C1 PM", "\u009e", "q "],
+    ["a C1 APC", "\u009f", "q "],
+    ["a C1 CSI", "\u009b", "31"],
+  ])(
+    "removes only the start of %s that is not closed",
+    async (_case, start, rest) => {
+      expect(await textOf(`a${start}${rest}\nb\n`)).toBe(`a${rest}\nb\n`);
+    },
+  );
+
+  test("keeps the reason on the line of a sequence that is not closed, without its colors", async () => {
+    expect(
+      await textOf(
+        "\u001b[31m(fail)\u001b[0m \u001b]0;a\u001b\\\u001b]error: \u001b[1mbroken\u001b[0m x\n",
+      ),
+    ).toBe("(fail) error: broken x\n");
+  });
+
+  test("keeps the words after a CSI that is not in the right form", async () => {
+    expect(await textOf("\u001b[落ちた理由 12m\n\u009b落ちた m\n")).toBe(
+      "落ちた理由 12m\n落ちた m\n",
+    );
+  });
+
+  test("removes a title and a link that are closed on their line", async () => {
+    expect(
+      await textOf(
+        "\u001b]0;title\u0007a \u001b]8;;https://example.com\u001b\\b\u001b]8;;\u001b\\\n",
+      ),
+    ).toBe("a b\n");
+  });
+
+  test("keeps the lines inside a sequence that is closed on a later line, for every line break", async () => {
+    const breaks = Array.from({ length: 0x10000 }, (_, code) =>
+      String.fromCharCode(code),
+    ).filter((character) => stripControlCharacters(character) === "\n");
+
+    const text = await textOf(
+      breaks.map((end) => `a\u001b]0;title${end}b${end}c\u001b\\d`).join("\n"),
+    );
+
+    expect(text).toBe(
+      breaks.map((end) => `a0;title${end}b${end}cd`).join("\n"),
+    );
+    expect(breaks).toContain("\n");
+  });
+
+  test("lets the failed step be cut out after a sequence that is not closed", async () => {
+    const command = fakeGh([
+      {
+        json: {
+          steps: [
+            {
+              name: "Test",
+              conclusion: "failure",
+              started_at: "2026-12-09T00:00:05Z",
+              completed_at: "2026-12-09T00:00:06Z",
+            },
+          ],
+        },
+      },
+      {
+        stdout: [
+          "2026-12-09T00:00:01.1Z setup \u001b]0;title",
+          "2026-12-09T00:00:05.1Z error: broken\u001bPq",
+          "2026-12-09T00:00:06.1Z \u001b[31m(fail)\u001b[0m adds",
+          "2026-12-09T00:00:09.1Z cleanup",
+        ].join("\n"),
+      },
+    ]);
+
+    const answer = await reader(command).readJobLog("acme/blog", 9);
+
+    expect(
+      answer.ok &&
+        answer.value &&
+        failedStepLog(answer.value.text, answer.value.steps),
+    ).toEqual({
+      steps: ["Test"],
+      lines: ["error: brokenq", "(fail) adds"],
+      clipped: false,
     });
   });
 

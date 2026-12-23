@@ -67,7 +67,7 @@ export type PullRequestSnapshot = {
 export type GithubJobLog = {
   /** ステップの結論と時刻。読めなければ空。 */
   readonly steps: readonly CiJobStep[];
-  /** ログの全体。端末の色などの指定は除いてある。行頭の時刻と、見えない文字は残る。信頼しない文である。 */
+  /** ログの全体。端末の色などの指定は、行ごとに除いてある。行の中で閉じていない指定は、始まりの文字だけを除き、後ろの文を残す。行頭の時刻と、見えない文字は残る。信頼しない文である。 */
   readonly text: string;
 };
 
