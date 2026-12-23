@@ -168,9 +168,8 @@ function waitsOf(reviewStatus: WorkItemStatus | undefined) {
     findingFixes: { readWaitOf: () => null, handoffUndecided: () => false },
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
-    humanIdle: () => undefined,
+    factoryStops: () => [],
     overlapOf: () => undefined,
-    hold: { active: () => false },
     clock: { now: () => CLOCK_NOW },
     onError: () => undefined,
   });

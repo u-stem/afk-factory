@@ -63,6 +63,8 @@ export const FINDING_REPLY_LABELS = {
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているもの。API の詳細の `findingFixWait` である。
  *
  * - `fix_queued`: 修正の依頼が並んでいて、始まるのを待っている
+ * - `fix_update_hold`、`fix_update_pending`: 修正の依頼が並んでいるが、更新の準備か、自動の更新の待ちで、始まらない
+ * - `fix_usage_threshold`、`fix_usage_limit`: 修正の依頼が並んでいるが、使用率か利用の上限で、始まらない
  * - `fix_running`: 修正の実行が動いている
  * - `rereview_pending`: 修正が push された。再レビューをまだ判断していない
  */

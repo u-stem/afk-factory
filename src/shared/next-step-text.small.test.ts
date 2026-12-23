@@ -87,6 +87,23 @@ describe("nextStepText", () => {
       },
     );
 
+    test.each([
+      ["held", "更新の準備のためまだ始めません。終わると始めます"],
+      [
+        "update_pending",
+        "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+      ],
+    ] as const)(
+      "says that the fix waits for the update instead of that it starts (%s)",
+      (cause, text) => {
+        const changeRequest = queued({}, { wait: { cause } });
+
+        expect(nextStepText(item({ changeRequest }), [])).toBe(
+          `${text}。${NO_REREVIEW_AFTER_FIX_TEXT}`,
+        );
+      },
+    );
+
     test("says that no review runs after the fix that runs", () => {
       expect(
         nextStepText(

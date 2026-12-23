@@ -3183,6 +3183,12 @@ describe("renderDetail", () => {
         TYPED,
         "リポジトリを使えないためまだ始めません。使えるようになると始めます",
       ],
+      ["held", TYPED, "更新の準備のためまだ始めません。終わると始めます"],
+      [
+        "update_pending",
+        TYPED,
+        "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+      ],
       [
         "repository_busy",
         TYPED,

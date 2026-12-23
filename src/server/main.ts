@@ -53,6 +53,7 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
+import { factoryStopsOf } from "@/server/application/factory-stops";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
@@ -156,10 +157,7 @@ import { createSetProductRunLimits } from "@/server/application/set-product-run-
 import { createSignIn } from "@/server/application/sign-in";
 import { createStartAway } from "@/server/application/start-away";
 import { createStartBlocks } from "@/server/application/start-blocks";
-import {
-  automatedWorkIdle,
-  usageIdle,
-} from "@/server/application/start-conditions";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartPullRequestRereviews } from "@/server/application/start-pull-request-rereviews";
@@ -1699,9 +1697,20 @@ const setProductExtension = createSetProductExtension({
 function automatedIdle() {
   return automatedWorkIdle(idleFacts());
 }
-// 人が頼んだ作業を、今は始められない理由。自動進行にも使用率にもよらない。
-function humanIdle() {
-  return usageIdle({ ...idleFacts(), human: true });
+// 新しい作業を始めない、ファクトリー全体の理由。着手の確かめと同じ関数で決める。
+function factoryStops(humanWork: boolean) {
+  const { settings, paused } = idleFacts();
+  return factoryStopsOf(
+    {
+      hold: factoryHold,
+      update: updateRun,
+      runs: runRepository,
+      control,
+      status: factoryStatus,
+      clock: systemClock,
+    },
+    { humanWork, settings, paused },
+  );
 }
 function idleFacts() {
   return {
@@ -1724,7 +1733,7 @@ const findingFixProgress = createFindingFixProgress({
   clock: systemClock,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
-  automatedIdle,
+  factoryStops,
   onError: errorNameLogger("Error in the fix state of the review findings:"),
 });
 // 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。
@@ -1760,7 +1769,7 @@ const pullRequestWaits = createPullRequestWaits({
   findingFixes: findingFixProgress,
   cleanReviews,
   automatedIdle,
-  humanIdle,
+  factoryStops,
   overlapOf: (origin) =>
     occupancyWaitOfFix(
       {
@@ -1772,7 +1781,6 @@ const pullRequestWaits = createPullRequestWaits({
       origin,
       settingsRepository.get().parallelWrites,
     ),
-  hold: factoryHold,
   clock: systemClock,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
 });

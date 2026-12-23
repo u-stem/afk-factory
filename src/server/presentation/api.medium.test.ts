@@ -316,7 +316,7 @@ beforeEach(() => {
     runs: runRepository,
     clock: systemClock,
     findingHolds: { labelOf: () => undefined },
-    automatedIdle: () => undefined,
+    factoryStops: () => [],
     onError: () => undefined,
   });
   const blocks = createStartBlocks();
@@ -337,9 +337,8 @@ beforeEach(() => {
     findingFixes,
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
-    humanIdle: () => undefined,
+    factoryStops: () => [],
     overlapOf: () => undefined,
-    hold: { active: () => false },
     clock: systemClock,
     onError: () => undefined,
   });

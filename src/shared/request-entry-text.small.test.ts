@@ -157,6 +157,8 @@ describe("changeRequestWaitOf", () => {
     ["usage_threshold", "usage_threshold"],
     ["repository_busy", "repository_busy"],
     ["pull_request_busy", "pull_request_busy"],
+    ["held", "held"],
+    ["update_pending", "update_pending"],
   ])("tells what stops the request: %s", (cause, expected) => {
     expect(
       ["screen", "issue_comment", "review_finding"].map((kind) =>
@@ -170,7 +172,6 @@ describe("changeRequestWaitOf", () => {
     "paused_by_person",
     "resume_needed",
     "answer_needed",
-    "held",
   ])("is nothing for a cause that never stops a request: %s", (cause) => {
     expect(changeRequestWaitOf(requestOf("screen", cause))).toBeUndefined();
   });

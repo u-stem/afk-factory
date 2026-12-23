@@ -246,6 +246,8 @@ describe("judgePullRequestWait", () => {
   test.each<[FindingFixWait, PullRequestWaitCause | null]>([
     ["handoff_pending", null],
     ["fix_queued", null],
+    ["fix_update_hold", "held"],
+    ["fix_update_pending", "update_pending"],
     ["fix_usage_threshold", "usage_threshold"],
     ["fix_usage_limit", "usage_limited"],
     ["fix_running", null],
@@ -421,6 +423,7 @@ describe("waitStopOf", () => {
     ["resume_needed", "person"],
     ["answer_needed", "person"],
     ["held", "factory"],
+    ["update_pending", "factory"],
     ["scheduled", "factory"],
     ["ci_running", "factory"],
     ["extension_unavailable", "factory"],
