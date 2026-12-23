@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { factoryStopsOf } from "@/server/application/factory-stops";
 import {
   type PausedRunFixture,
   toPausedRuns,
@@ -175,6 +176,10 @@ type Options = {
   readonly overlap?: "repository_busy" | "pull_request_busy";
   /** 更新の準備のために、新しい作業の開始を止めているか。 */
   readonly held?: boolean;
+  /** 自動の更新を予約できるか。 */
+  readonly updatePending?: boolean;
+  /** 枠が全部使われているか。 */
+  readonly busy?: boolean;
   readonly label?: "present" | "gone" | "unread";
   readonly reviewHeld?: boolean;
   readonly autoRun?: boolean;
@@ -209,6 +214,21 @@ type Options = {
   /** 実行の並びを読んだ項目の ID を、書き足す先。 */
   readonly runReads?: string[];
 };
+
+// 利用の理由の選択から、最後の利用の知らせを作る。
+function rateLimitOf(usage: Options["usage"]) {
+  if (usage === undefined) return null;
+  return {
+    recordedAt: NOW,
+    info: {
+      status: usage === "usage_limited" ? "rejected" : "allowed_warning",
+      resetsAt: LATER,
+      limitType: "seven_day",
+      observedAt: NOW,
+      windows: [{ key: "seven_day", utilization: 0.99, resetsAt: LATER }],
+    },
+  } as const;
+}
 
 function setUp(options: Options = {}) {
   const blocks = createStartBlocks();
@@ -350,11 +370,24 @@ function setUp(options: Options = {}) {
       },
     },
     automatedIdle: () => (autoRun ? options.usage : "auto_run_off"),
-    // 人が頼んだ作業は、使用率では止まらない。
-    humanIdle: () =>
-      options.usage === "usage_limited" ? options.usage : undefined,
+    // 着手の確かめと同じ本物で決める。並びを、テストに写さないため。
+    factoryStops: (humanWork) =>
+      factoryStopsOf(
+        {
+          hold: { active: () => options.held ?? false },
+          update: { canReserveAutomatic: () => options.updatePending ?? false },
+          status: { lastRateLimit: () => rateLimitOf(options.usage) },
+          clock: { now: () => NOW },
+          runs: { listRunning: () => [], findById: () => undefined },
+          control: { activeRunIds: () => (options.busy ? ["run-9"] : []) },
+        },
+        {
+          humanWork,
+          settings: { ...DEFAULT_FACTORY_SETTINGS, autoRun, parallelRuns: 1 },
+          paused: [],
+        },
+      ),
     overlapOf: () => options.overlap,
-    hold: { active: () => options.held ?? false },
     clock: { now: () => NOW },
     // 渡さなければ、投げ直す。本体が例外を null に変えるので、テストの書き損じを、失敗として出すため。
     onError:
@@ -662,6 +695,111 @@ describe("waitOf", () => {
     });
   });
 
+  // 着手の確かめが、ファクトリー全体の理由で始めない間の、待ちと理由。
+  const STOPS = [
+    ["held", { held: true }],
+    ["update_pending", { updatePending: true }],
+  ] as const;
+  const WAITING: readonly [Options, PullRequestWait["reason"]][] = [
+    [{ request: "screen" }, "change_request_queued"],
+    [{ review: "todo" }, "review_queued"],
+    [
+      { review: "paused", paused: { pauseReason: "factory_stopped" } },
+      "review_paused",
+    ],
+    [{ review: "awaiting_input", answeredAt: NOW }, "review_awaiting_input"],
+  ];
+
+  test.each(
+    STOPS.flatMap(([cause, stop]) =>
+      WAITING.map(([options, reason]) => ({ cause, stop, options, reason })),
+    ),
+  )(
+    "tells $cause for $reason while the factory starts nothing",
+    ({ cause, stop, options, reason }) => {
+      expect(waitOf({ ...options, ...stop })).toEqual({
+        reason,
+        cause,
+        actor: "factory",
+      });
+    },
+  );
+
+  test.each<[string, Options, string]>([
+    [
+      "the update before the CI",
+      { review: "todo", reviewWait: "ci_running", updatePending: true },
+      "update_pending",
+    ],
+    [
+      "the hold before another run on the repository",
+      {
+        review: "paused",
+        paused: { pauseReason: "factory_stopped" },
+        reviewWait: "repository_busy",
+        held: true,
+      },
+      "held",
+    ],
+    [
+      "the hold before the CI, also while the extension repository cannot be read",
+      {
+        review: "todo",
+        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewWait: "ci_running",
+        held: true,
+      },
+      "held",
+    ],
+    [
+      "the start time before the hold and the CI",
+      {
+        review: "todo",
+        reviewItem: { startAfter: LATER },
+        reviewWait: "ci_running",
+        held: true,
+      },
+      "scheduled",
+    ],
+    [
+      "what a person solves before the hold and the CI",
+      {
+        review: "todo",
+        reviewMark: ACCESS,
+        reviewWait: "ci_running",
+        held: true,
+      },
+      "no_push",
+    ],
+  ])("tells for a review %s", (_case, options, cause) => {
+    expect<unknown>(waitOf(options)?.cause).toBe(cause);
+  });
+
+  // 指摘の修正の待ちは、`FindingFixProgress` が、止めているものまで決める。
+  test.each<[FindingFixWait, Options, string]>([
+    ["fix_update_hold", { held: true }, "held"],
+    ["fix_update_pending", { updatePending: true }, "update_pending"],
+  ])(
+    "tells the update that holds the queued fix (%s)",
+    (findingFixWait, stop, cause) => {
+      const options: Options = {
+        review: "reported",
+        request: "review_finding",
+        findingFixWait,
+        ...stop,
+      };
+
+      expect<unknown>(waitOf(options)).toEqual({
+        reason: findingFixWait,
+        cause,
+        actor: "factory",
+      });
+      expect<unknown>(
+        setUp(options).factoryWaitOf(ITEM, () => [ORIGIN_RUN]),
+      ).toEqual({ reason: findingFixWait, reviewNumber: 2 });
+    },
+  );
+
   test("tells that a change request waits for a slot", () => {
     expect(waitOf({ request: "screen" })).toEqual({
       reason: "change_request_queued",
@@ -814,6 +952,36 @@ describe("factoryWaitOf", () => {
     reason: "change_request_queued",
     reviewNumber: null,
   } as const;
+
+  // 短い止めのたびに、一覧のタブが変わらないようにするため。
+  test.each<[string, Options]>([
+    ["a queued request", { request: "screen" }],
+    ["a queued resolution", { request: "auto_conflict", conflicting: true }],
+    ["a queued review", { review: "todo" }],
+    [
+      "a review that waits for the CI",
+      { review: "todo", reviewWait: "ci_running" },
+    ],
+    [
+      "a review that waits for its start time",
+      { review: "todo", reviewItem: { startAfter: LATER } },
+    ],
+    [
+      "a paused review",
+      { review: "paused", paused: { pauseReason: "factory_stopped" } },
+    ],
+    ["nothing to wait for", { review: "reported" }],
+  ])(
+    "does not change while the factory starts nothing: %s",
+    (_case, options) => {
+      const before = factoryWaitOf(options);
+
+      expect([
+        factoryWaitOf({ ...options, held: true }),
+        factoryWaitOf({ ...options, updatePending: true }),
+      ]).toEqual([before, before]);
+    },
+  );
 
   test.each<[string, Options]>([
     ["waits for a slot", { request: "screen" }],
@@ -1264,6 +1432,58 @@ describe("requestWaitOf", () => {
     },
   );
 
+  test.each<[string, ChangeRequestEntryKind, Options, string]>([
+    ["the start of new work is on hold", "screen", { held: true }, "held"],
+    [
+      "an automatic update waits, also for a request of a person",
+      "screen",
+      { updatePending: true, autoRun: false },
+      "update_pending",
+    ],
+    [
+      "an automatic update waits, before the check of the label",
+      "review_finding",
+      { updatePending: true, label: "unread" },
+      "update_pending",
+    ],
+    [
+      "the start of new work is on hold, before the undecided findings",
+      "auto_conflict",
+      { held: true, reviewHeld: true },
+      "held",
+    ],
+    [
+      "an automatic update waits, before another run on the repository",
+      "screen",
+      { updatePending: true, itemWait: "repository_busy" },
+      "update_pending",
+    ],
+    [
+      "the usage limit is reached, before the hold and the update",
+      "screen",
+      { usage: "usage_limited", held: true, updatePending: true },
+      "usage_limited",
+    ],
+    [
+      "a person turns the fix of the findings on, before the auto run",
+      "review_finding",
+      { findingFix: false, autoRun: false, held: true },
+      "finding_off",
+    ],
+    [
+      "a person turns the auto run on, before the hold",
+      "issue_comment",
+      { autoRun: false, held: true },
+      "auto_run_off",
+    ],
+  ])("tells that %s", (_case, kind, options, cause) => {
+    expect<unknown>(requestWaitOf(kind, options)?.cause).toBe(cause);
+  });
+
+  test("tells nothing while all slots are taken", () => {
+    expect(requestWaitOf("screen", { busy: true })).toBeNull();
+  });
+
   test("does not stop a request that a person typed for the switches, the usage and the auto run", () => {
     expect(
       requestWaitOf("screen", {
@@ -1350,6 +1570,12 @@ describe("askedWaitOf", () => {
       "the start of new work is on hold, before another run on the repository",
       { held: true, overlap: "repository_busy" },
       "held",
+      "factory",
+    ],
+    [
+      "an automatic update waits, before another run on the repository",
+      { updatePending: true, busy: true, overlap: "repository_busy" },
+      "update_pending",
       "factory",
     ],
     [

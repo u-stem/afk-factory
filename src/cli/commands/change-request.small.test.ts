@@ -47,7 +47,7 @@ describe("afkctl request-changes", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」に修正を依頼しました。\n",
-      "実行の枠が空くと修正を始めます。取り下げるには: afkctl withdraw-change-request 16\n",
+      "始まるまでの様子を見るには: afkctl show 16。取り下げるには: afkctl withdraw-change-request 16\n",
     ]);
   });
 

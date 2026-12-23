@@ -14,6 +14,7 @@ const OPEN: IssueLeftoverRecord = {
   openSeenAt: AT,
   unreadableAt: null,
   closedSeenAt: null,
+  keptAt: null,
 };
 const PENDING: IssueClosureRecord = {
   requestedAt: AT,
@@ -57,6 +58,13 @@ describe("issueLeftoverStateOf", () => {
       "unreadable",
     ],
     ["read as closed", { ...OPEN, closedSeenAt: AT }, undefined, null],
+    ["kept open by a person", { ...OPEN, keptAt: AT }, undefined, null],
+    [
+      "kept open by a person after a plan gave up",
+      { ...OPEN, keptAt: AT },
+      GAVE_UP,
+      null,
+    ],
     ["a plan to close it", OPEN, PENDING, "closing"],
     ["a plan that closed it", OPEN, CLOSED, null],
     ["a plan that gave up", OPEN, GAVE_UP, "close_failed"],
@@ -76,6 +84,7 @@ describe("needsLeftoverRead", () => {
     ["never read", undefined, undefined, true],
     ["read as open", OPEN, undefined, true],
     ["read as closed", { ...OPEN, closedSeenAt: AT }, undefined, false],
+    ["kept open by a person", { ...OPEN, keptAt: AT }, undefined, false],
     ["a plan to close it", OPEN, PENDING, false],
     ["a plan that closed it", OPEN, CLOSED, false],
     ["a plan that gave up", OPEN, GAVE_UP, true],

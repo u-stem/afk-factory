@@ -24,6 +24,8 @@ const FACTORY_WAITS: Readonly<Record<FactoryWait["reason"], FactoryWait>> = {
   review_queued: { reason: "review_queued", reviewNumber: 125 },
   handoff_pending: { reason: "handoff_pending", reviewNumber: 125 },
   fix_queued: { reason: "fix_queued", reviewNumber: 125 },
+  fix_update_hold: { reason: "fix_update_hold", reviewNumber: 125 },
+  fix_update_pending: { reason: "fix_update_pending", reviewNumber: 125 },
   fix_usage_threshold: { reason: "fix_usage_threshold", reviewNumber: 125 },
   fix_usage_limit: { reason: "fix_usage_limit", reviewNumber: 125 },
   fix_running: { reason: "fix_running", reviewNumber: 125 },

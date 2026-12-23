@@ -28,7 +28,7 @@ async function run(_args: ParsedArgs, context: Context): Promise<void> {
   if (items.length > 0) {
     advise(
       context,
-      "入れなかった部分と理由は、afkctl show <番号> で読めます。",
+      "入れなかった部分と理由、閉じるか残すかを選ぶコマンドは、afkctl show <番号> で読めます。",
     );
   }
 }

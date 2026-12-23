@@ -72,6 +72,22 @@ describe("issueClosingNoticeText", () => {
   test("never puts a hash before a number", () => {
     expect(issueClosingNoticeText(7)).not.toContain("#");
   });
+
+  describe("for an Issue left open after the merge", () => {
+    const text = issueClosingNoticeText(7, "left_open_after_merge");
+
+    test("says that the merge completed the item and that the user chose to close the Issue", () => {
+      expect(text.split("\n")).toEqual([
+        FACTORY_POST_MARKER,
+        "afk-factory がこの Issue の作業項目 7 を、PR のマージで完了にしました。",
+        "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
+      ]);
+    });
+
+    test.each(["変更不要", "#"])("does not contain %s", (part) => {
+      expect(text).not.toContain(part);
+    });
+  });
 });
 
 describe("isClosureExpired", () => {

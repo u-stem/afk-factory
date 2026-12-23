@@ -47,11 +47,13 @@ import { createCompleteNoChange } from "@/server/application/complete-no-change"
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
+import { factoryStopsOf } from "@/server/application/factory-stops";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
@@ -155,10 +157,7 @@ import { createSetProductRunLimits } from "@/server/application/set-product-run-
 import { createSignIn } from "@/server/application/sign-in";
 import { createStartAway } from "@/server/application/start-away";
 import { createStartBlocks } from "@/server/application/start-blocks";
-import {
-  automatedWorkIdle,
-  usageIdle,
-} from "@/server/application/start-conditions";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
 import { createStartNextWorkItem } from "@/server/application/start-next-work-item";
 import { createStartPullRequestRereviews } from "@/server/application/start-pull-request-rereviews";
@@ -832,9 +831,9 @@ const commentIntakeStore = createSqliteCommentIntakeStore(db);
 const issueIntakeStore = createSqliteIssueIntakeStore(db, logLine);
 // マージの後の見張りの保存先。見張る回と、人の出番と、作業項目の詳細(マージの後の問題)と、確認済みにする操作が使う。
 const postMergeWatchStore = createSqlitePostMergeWatchStore(db);
-// 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)が使う。
+// 元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)と、マージの後に残った Issue を閉じると選ぶ操作が使う。
 const issueClosureStore = createSqliteIssueClosureStore(db);
-// マージで完了した項目の、元の Issue が残っていないかの記録。確かめる回と、一覧と、作業項目の詳細が使う。
+// マージで完了した項目の、元の Issue が残っていないかの記録。確かめる回と、一覧と、作業項目の詳細と、閉じるか残すかを選ぶ操作が使う。
 const issueLeftoverStore = createSqliteIssueLeftoverStore(db);
 // PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
 const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
@@ -1064,7 +1063,7 @@ function issueItemsAdded() {
   startSoon();
 }
 // Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したとき、
-// 元の Issue も閉じる選びで、項目を変更不要で完了にしたときに呼ぶ(閉じる段が、同じ回の中にあるため)。
+// 元の Issue も閉じる選びで、項目を変更不要で完了にしたとき、マージの後に残った元の Issue を閉じると選んだときに呼ぶ(閉じる段が、同じ回の中にあるため)。
 // 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
 // 流している回は、頼みより前の状態を読んでいるかもしれないため。
 function issueIntakeSoon() {
@@ -1558,7 +1557,7 @@ const postIssueNotices = createPostIssueNotices({
   log: logLine,
   onError: errorLogger("Error in the Issue notices:"),
 });
-// 変更不要で完了にした項目の、元の Issue を閉じる。人が選んだ予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
+// 元の Issue を閉じる。足してある予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
 const closeIssues = createCloseIssues({
   store: issueClosureStore,
   github: githubIssues,
@@ -1698,9 +1697,20 @@ const setProductExtension = createSetProductExtension({
 function automatedIdle() {
   return automatedWorkIdle(idleFacts());
 }
-// 人が頼んだ作業を、今は始められない理由。自動進行にも使用率にもよらない。
-function humanIdle() {
-  return usageIdle({ ...idleFacts(), human: true });
+// 新しい作業を始めない、ファクトリー全体の理由。着手の確かめと同じ関数で決める。
+function factoryStops(humanWork: boolean) {
+  const { settings, paused } = idleFacts();
+  return factoryStopsOf(
+    {
+      hold: factoryHold,
+      update: updateRun,
+      runs: runRepository,
+      control,
+      status: factoryStatus,
+      clock: systemClock,
+    },
+    { humanWork, settings, paused },
+  );
 }
 function idleFacts() {
   return {
@@ -1723,7 +1733,7 @@ const findingFixProgress = createFindingFixProgress({
   clock: systemClock,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
-  automatedIdle,
+  factoryStops,
   onError: errorNameLogger("Error in the fix state of the review findings:"),
 });
 // 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。
@@ -1759,7 +1769,7 @@ const pullRequestWaits = createPullRequestWaits({
   findingFixes: findingFixProgress,
   cleanReviews,
   automatedIdle,
-  humanIdle,
+  factoryStops,
   overlapOf: (origin) =>
     occupancyWaitOfFix(
       {
@@ -1771,7 +1781,6 @@ const pullRequestWaits = createPullRequestWaits({
       origin,
       settingsRepository.get().parallelWrites,
     ),
-  hold: factoryHold,
   clock: systemClock,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
 });
@@ -1938,6 +1947,10 @@ const apiUseCases: ApiUseCases = {
   listLeftoverIssues: createListLeftoverIssues({
     leftovers: issueLeftoverStore,
     runs: runRepository,
+    workItems: repository,
+    issues: issueIntakeStore,
+    splits: workItemSplitRepository,
+    products: productRepository,
   }),
   getWorkItem: createGetWorkItem({
     splits: workItemSplitRepository,
@@ -2314,6 +2327,17 @@ const apiUseCases: ApiUseCases = {
     inputRequests: inputRequestRepository,
     git,
     dirs,
+    clock: systemClock,
+    onMayClose: issueIntakeSoon,
+  }),
+  // 人が選んだときだけ、マージの後に残った元の Issue を、閉じるか残す。MCP の入口には渡さない。GitHub に書くのは、見張りの閉じる段である。
+  decideLeftoverIssue: createDecideLeftoverIssue({
+    workItems: repository,
+    leftovers: issueLeftoverStore,
+    closures: issueClosureStore,
+    issues: issueIntakeStore,
+    splits: workItemSplitRepository,
+    products: productRepository,
     clock: systemClock,
     onMayClose: issueIntakeSoon,
   }),
@@ -2775,7 +2799,7 @@ const watchComments = createWatcher(
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
+// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、閉じる予定のある Issue を閉じることと、マージの後に残った Issue の確かめを、同じ見張りの中で、続けて流す。
 // 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",

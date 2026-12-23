@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
 import { isIssueClosureReason } from "@/server/domain/issue-closure";
@@ -18,7 +18,7 @@ const isUnfinished = or(
 /**
  * SQLite に保存する `IssueClosureStore` を作る。
  *
- * 予定の行を足すのは、`WorkItemRepository.finish` である(完了と同じトランザクションで足すため)。
+ * 完了と一緒に閉じる予定の行は、`WorkItemRepository.finish` が足す(完了と同じトランザクションで足すため)。
  *
  * @param db `openDatabase` で開いた接続。
  * @returns 元の Issue を閉じる予定の保存先。
@@ -42,6 +42,18 @@ export function createSqliteIssueClosureStore(
         )
         .where(eq(githubIssues.workItemId, workItemId))
         .get();
+    },
+
+    request(issueId, reason, at) {
+      db.insert(githubIssueClosures)
+        .values({ githubNodeId: issueId, requestedAt: at, reason })
+        .onConflictDoUpdate({
+          target: githubIssueClosures.githubNodeId,
+          set: { requestedAt: at, reason, gaveUpAt: null },
+          // あきらめた予定だけを入れ直す。閉じた後のコメントをあきらめた予定は、閉じているので、入れ直さない。
+          setWhere: sql`${githubIssueClosures.gaveUpAt} is not null and ${githubIssueClosures.closedAt} is null`,
+        })
+        .run();
     },
 
     listPending() {

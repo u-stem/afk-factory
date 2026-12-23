@@ -274,6 +274,8 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_usage_limit`: 利用の上限に達しているので、解除されるまで始まらない。人の手は要らない
  * - `waiting_repository`: 同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているので、減るまで始まらない。同じ worktree の持ち主の実行が動いているときも、終わるまで始まらない。人の手は要らない
  * - `waiting_pull_request`: 同じ PR で別の実行(書く実行か、レビュー)が動いているか待っているので、その実行が終わるまで始まらない。人の手は要らない
+ * - `waiting_hold`: 更新の準備のために、新しい作業の開始を止めているので、解けるまで始まらない。人の手は要らない
+ * - `waiting_update`: 自動の更新を予約できるので、更新が終わるまで始まらない。人の手は要らない
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
 export type RevisionState =
@@ -289,6 +291,8 @@ export type RevisionState =
   | "waiting_usage_limit"
   | "waiting_repository"
   | "waiting_pull_request"
+  | "waiting_hold"
+  | "waiting_update"
   | "failed";
 
 // 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
@@ -305,6 +309,8 @@ const REVISION_ROW_TEXTS = {
   waiting_usage_limit: REVISION_QUEUED_RESULT,
   waiting_repository: REVISION_QUEUED_RESULT,
   waiting_pull_request: REVISION_QUEUED_RESULT,
+  waiting_hold: REVISION_QUEUED_RESULT,
+  waiting_update: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
 
@@ -330,6 +336,9 @@ const REVISION_NOTICE_TEXTS = {
     "利用の上限に達しているためまだ始めません。解除されると始めます",
   waiting_repository: `${START_BLOCKER_LABELS.repository_busy}。終わると修正を始めます`,
   waiting_pull_request: `${START_BLOCKER_LABELS.pull_request_busy}。終わると修正を始めます`,
+  waiting_hold: "更新の準備のためまだ始めません。終わると始めます",
+  waiting_update:
+    "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
   failed: "修正できませんでした。PR は依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -402,6 +411,10 @@ function queuedStateOf(wait: ChangeRequestWait | undefined): RevisionState {
       return "waiting_repository";
     case "pull_request_busy":
       return "waiting_pull_request";
+    case "held":
+      return "waiting_hold";
+    case "update_pending":
+      return "waiting_update";
     case undefined:
       return "queued";
   }
@@ -837,17 +850,26 @@ export type RereviewPendingField = {
 const FINDING_FIX_WAIT_ROW_TEXTS = {
   handoff_pending: "指摘を修正に渡すのを待っています",
   fix_queued: "指摘の修正を待っています",
+  fix_update_hold: "指摘の修正を待っています",
+  fix_update_pending: "指摘の修正を待っています",
   fix_usage_threshold: USAGE_THRESHOLD_WAIT_TEXT,
   fix_usage_limit: USAGE_LIMIT_REACHED_TEXT,
   fix_running: "指摘を直しています",
   rereview_pending: "再レビューを待っています",
 } as const satisfies Record<FindingFixWait, string>;
 
+function originFixWaitText(origin: number): string {
+  return `#${origin} の修正を待っています`;
+}
+
 // 待っている相手の元の項目が分かるときの、同じ行の文。相手の番号を入れて、どの作業項目を待っているかを言う。
 // 使用率と利用の上限の待ちは、ファクトリー全体の待ちなので、相手を言わない。再レビューの待ちは、レビューの項目自身の待ちなので、相手を言わない。
+// 更新の待ちは短いので、行の文は替えず、枠の待ちと同じにする。更新を待つことは、詳細の知らせの帯が言う。
 const FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS = {
   handoff_pending: (origin) => `指摘を #${origin} の修正に渡すのを待っています`,
-  fix_queued: (origin) => `#${origin} の修正を待っています`,
+  fix_queued: originFixWaitText,
+  fix_update_hold: originFixWaitText,
+  fix_update_pending: originFixWaitText,
   fix_running: (origin) => `#${origin} で指摘を直しています`,
 } as const satisfies Partial<
   Record<FindingFixWait, (origin: number) => string>
@@ -892,6 +914,8 @@ const REVIEW_WAIT_ROW_TEXTS = {
   review_queued: reviewWaitText,
   handoff_pending: handoffWaitText,
   fix_queued: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_queued,
+  fix_update_hold: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_update_hold,
+  fix_update_pending: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_update_pending,
   fix_usage_threshold: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_threshold,
   fix_usage_limit: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_limit,
   fix_running: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_running,
@@ -918,6 +942,8 @@ function factoryWaitRowText(wait: FactoryWait): string {
 function isFindingFixReason(reason: FactoryWait["reason"]): boolean {
   return (
     reason === "fix_queued" ||
+    reason === "fix_update_hold" ||
+    reason === "fix_update_pending" ||
     reason === "fix_usage_threshold" ||
     reason === "fix_usage_limit" ||
     reason === "fix_running"
@@ -928,6 +954,10 @@ function isFindingFixReason(reason: FactoryWait["reason"]): boolean {
 const FINDING_FIX_WAIT_NOTICE_TEXTS = {
   handoff_pending: "指摘を元の項目の修正に渡すのを待っています。",
   fix_queued: "指摘を直す修正を、実行の枠が空いたら始めます。",
+  fix_update_hold:
+    "更新の準備のため指摘を直す修正はまだ始めません。終わると始めます。",
+  fix_update_pending:
+    "新しい版への更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
   fix_usage_threshold: `${USAGE_THRESHOLD_WAIT_TEXT}。指摘を直す修正は、そのあとで始めます。`,
   fix_usage_limit: `${USAGE_LIMIT_REACHED_TEXT}。指摘を直す修正は、解けたら始めます。`,
   fix_running: "指摘を直す修正を実行しています。",

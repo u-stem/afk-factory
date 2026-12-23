@@ -1,3 +1,4 @@
+import type { FactoryStop } from "@/server/application/factory-stops";
 import { findingHoldOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { handoffVerdictFromRecords } from "@/server/application/handoff-record-verdict";
@@ -11,7 +12,6 @@ import type { ReviewHandoffStore } from "@/server/application/ports/review-hando
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
-import type { automatedWorkIdle } from "@/server/application/start-conditions";
 import { someEntryAnswers } from "@/server/domain/change-request";
 import {
   type FindingEntryFacts,
@@ -31,9 +31,22 @@ function linkOf(item: WorkItem): NonNullable<FindingFixWaiting["origin"]> {
 // 待ちごとの、その待ちを決めた依頼の状態。依頼の状態から決まらない待ちは持たない。
 const FIXING_STATE_OF_WAIT: Partial<Record<FindingFixWait, FixingState>> = {
   fix_queued: "queued",
+  fix_update_hold: "update_hold",
+  fix_update_pending: "update_pending",
   fix_usage_threshold: "usage_threshold",
   fix_usage_limit: "usage_limit",
   fix_running: "running",
+};
+
+// 新しい作業を始めない、ファクトリー全体の理由ごとの、並んでいる依頼の状態。
+// 自動進行の切れは人が解くので `held`、枠を待つだけの `busy` は `queued` にする。理由を足したときの漏れは、型が断る。
+const FIXING_STATE_OF_STOP: Readonly<Record<FactoryStop, FixingState>> = {
+  usage_limited: "usage_limit",
+  usage_threshold: "usage_threshold",
+  held: "update_hold",
+  auto_run_off: "held",
+  update_pending: "update_pending",
+  busy: "queued",
 };
 
 /** レビューの結果の指摘1件の、直し方の状態。 */
@@ -133,7 +146,7 @@ type FindingFixWaiting = {
  * 待ちを決める間に、記録の値が正しくなくて例外が出たら、その項目は待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1行の誤りで止めないため。
  *
  * @param deps 依頼の中身を読む保存先と、指摘を渡す判断と、修正の後の再レビューの判断と、並んでいる依頼と、作業項目と、設定と、ラベルの確かめの記憶。
- *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
+ *   `factoryStops` は、新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。
  *   `origins`、`pullRequests`、`runs`、`clock` は、指摘を渡す判断を、記録だけから決める(`handoffVerdictFromRecords`)のに使う。
  * @returns 指摘ごとの状態と、待ちを返す関数の組。
  */
@@ -149,7 +162,7 @@ export function createFindingFixProgress(deps: {
   readonly clock: Clock;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
-  readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
+  readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
   readonly onError: (error: unknown) => void;
 }): FindingFixProgress {
   // 指摘の位置ごとに、その指摘を運んだ中身を集めて、状態を決める。位置の順に返す。
@@ -178,25 +191,20 @@ export function createFindingFixProgress(deps: {
       });
   };
 
-  // 並んでいる依頼が、今は始まらない理由。人が解かないと始まらない(設定とラベルと、切れた自動進行)か、待てば始まる(使用率と利用の上限)か、始まる。
+  // 並んでいる依頼が、今は始まらない理由。人が解かないと始まらない(設定とラベルと、切れた自動進行)か、待てば始まる(更新と、使用率と、利用の上限)か、始まる。
   const queuedState = (workItemId: string): FixingState => {
     const request = deps.changeRequests.findQueued(workItemId);
     if (request === undefined) return "queued";
     if (findingHoldOf(request, { ...deps, settings: deps.settings.get() })) {
       return "held";
     }
-    // 人が今頼んだ中身を持つ依頼は、自動進行にも使用率にもよらず始まる(利用の上限だけは、すべての依頼を止める)。
+    // 人が今頼んだ中身を持つ依頼は、自動進行にも使用率にもよらず始まる(利用の上限と更新は、すべての依頼を止める)。
     const human = someEntryAnswers("startsWithoutAutoRun", request.entries);
-    switch (deps.automatedIdle()) {
-      case "auto_run_off":
-        return human ? "queued" : "held";
-      case "usage_threshold":
-        return human ? "queued" : "usage_threshold";
-      case "usage_limited":
-        return "usage_limit";
-      case undefined:
-        return "queued";
-    }
+    const states = deps
+      .factoryStops(human)
+      .map((stop) => FIXING_STATE_OF_STOP[stop]);
+    // 人が解くものを先に言う(`waitStopOf` と同じ)。
+    return states.includes("held") ? "held" : (states[0] ?? "queued");
   };
 
   // まだ渡していないレビューの、記録からの判断。人が何かしないと判断が書かれないとき(「PR のレビュー」が切れている、人が片づける投稿)と、候補がないときは undefined。

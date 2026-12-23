@@ -427,9 +427,8 @@ function setUp(options: Options = {}) {
       },
     },
     automatedIdle: () => undefined,
-    humanIdle: () => undefined,
+    factoryStops: () => [],
     overlapOf: () => undefined,
-    hold: { active: () => false },
     clock: { now: () => clock.now },
     onError: (error) => waitErrors.push(error),
   });
@@ -2758,7 +2757,7 @@ describe("the pull requests that a person can check, read from the hand-off reco
       clock: { now: () => NOW },
       settings: { get: () => settings },
       findingHolds: { labelOf: () => "present" },
-      automatedIdle: () => undefined,
+      factoryStops: () => [],
       onError: (error) => {
         throw error;
       },

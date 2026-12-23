@@ -1306,6 +1306,54 @@ describe("continueWorkItem", () => {
   });
 });
 
+describe("decideLeftoverIssue", () => {
+  const ROUTE = `POST /api/work-items/${ID}/leftover-issue`;
+
+  test.each(["close", "keep"] as const)(
+    "sends the choice (%s)",
+    async (action) => {
+      const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+      const result = await api.decideLeftoverIssue(ID, action);
+
+      expect([result, calls.at(-1)?.body]).toEqual([
+        { kind: "ok" },
+        { action },
+      ]);
+    },
+  );
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.decideLeftoverIssue(ID, "close")).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  test("returns the reason on 409", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json(
+        { error: "Conflict", reason: "issue_in_other_repository" },
+        409,
+      ),
+    });
+
+    expect(await api.decideLeftoverIssue(ID, "close")).toEqual({
+      kind: "conflict",
+      reason: "issue_in_other_repository",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect(
+      (await errorOf(api.decideLeftoverIssue(ID, "close"))).message,
+    ).toContain("HTTP 500");
+  });
+});
+
 describe("acknowledgeIssueChanges", () => {
   const SEEN = "2026-12-10T10:00:00.000Z";
   const ROUTE = `POST /api/work-items/${ID}/issue-changes/ack`;

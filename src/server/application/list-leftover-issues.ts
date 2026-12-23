@@ -2,6 +2,7 @@ import type { IssueLeftoverTarget } from "@/server/application/ports/issue-lefto
 import {
   type IssueLeftover,
   type IssueLeftoverDeps,
+  type LeftoverClosableDeps,
   readIssueLeftover,
 } from "@/server/application/read-issue-leftover";
 
@@ -19,16 +20,18 @@ export type ListLeftoverIssues = () => readonly LeftoverIssueItem[];
  * 保存した記録だけを読む。GitHub には問い合わせない。
  * 人の出番(`listAttention`)には数えない。
  *
- * @param deps 知らせを読む保存先。
+ * @param deps 知らせを読む保存先と、閉じてよいかを決めるのに読む保存先。
  * @returns マージの新しい順の一覧を返す関数。
  */
-export function createListLeftoverIssues(deps: {
-  readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "listTargets">;
-  readonly runs: IssueLeftoverDeps["runs"];
-}): ListLeftoverIssues {
+export function createListLeftoverIssues(
+  deps: {
+    readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "listTargets">;
+    readonly runs: IssueLeftoverDeps["runs"];
+  } & LeftoverClosableDeps,
+): ListLeftoverIssues {
   return () =>
     deps.leftovers.listTargets().flatMap((target) => {
-      const leftover = readIssueLeftover(target, deps.runs);
+      const leftover = readIssueLeftover(target, deps);
       return leftover === null
         ? []
         : [

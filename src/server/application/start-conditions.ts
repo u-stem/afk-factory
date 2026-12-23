@@ -64,33 +64,31 @@ export function automatedWorkIdle(input: {
   readonly paused: readonly Run[];
   readonly now: Date;
 }): "auto_run_off" | "usage_limited" | "usage_threshold" | undefined {
-  if (!input.settings.autoRun) return "auto_run_off";
-  return usageIdle({ ...input, human: false });
+  return (
+    autoRunIdle({ autoRun: input.settings.autoRun, humanWork: false }) ??
+    usageIdle({ ...input, human: false })
+  );
 }
 
 /**
- * 作業項目を始めない、ファクトリーの中の理由を、ログインを読む前に決める。
+ * 自動進行が切れているために、作業を始めないかを決める。
  *
  * 人が頼んだ作業は、自動進行が切れていても進める。「再開」を押された実行は、利用者が続けると決めたため。
- * 枠が使われている間は、人が頼んだ作業も、次の作業も始めない。
  *
- * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業があるか。`slotTaken` は実行の枠が使われているか。
+ * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業か。
  * @returns 始めない理由。控えなければ undefined。
  */
-export function factoryGateIdle(input: {
+export function autoRunIdle(input: {
   readonly autoRun: boolean;
   readonly humanWork: boolean;
-  readonly slotTaken: boolean;
-}): "auto_run_off" | "busy" | undefined {
-  if (!input.autoRun && !input.humanWork) return "auto_run_off";
-  if (input.slotTaken) return "busy";
-  return undefined;
+}): "auto_run_off" | undefined {
+  return input.autoRun || input.humanWork ? undefined : "auto_run_off";
 }
 
 /**
  * 何かが動いている間に、ファクトリーが出す、着手しない理由を決める。
  *
- * 枠が全部使われているときの答え(`factoryGateIdle`)と同じである。自動進行の理由が先で、なければ `busy` である。
+ * 自動進行の理由が先で、なければ `busy` である。
  * ただし、自動の更新を予約できるために控えているときは、`busy` ではなく `update_pending` にする。
  * 枠が埋まっているだけのときと見分けて、着手待ちの項目が始まらない理由を、人が読み取れるようにするため。
  * 着手できる作業がないときは、`busy` のままにする。待つものがないのに控えていると出すと、何かが止められていると読めるため。
@@ -108,8 +106,10 @@ export function idleWhileRunning(input: {
   readonly updatePending: boolean;
   readonly workWaiting: boolean;
 }): "auto_run_off" | "busy" | "update_pending" {
-  if (!input.autoRun && !input.humanWork) return "auto_run_off";
-  return input.updatePending && input.workWaiting ? "update_pending" : "busy";
+  return (
+    autoRunIdle(input) ??
+    (input.updatePending && input.workWaiting ? "update_pending" : "busy")
+  );
 }
 
 /**

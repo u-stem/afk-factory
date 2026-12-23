@@ -84,6 +84,7 @@ export function createSqliteIssueLeftoverStore(
           isNull(workItems.deletedAt),
           ne(workItems.kind, "review"),
           isNull(githubIssueLeftovers.closedSeenAt),
+          isNull(githubIssueLeftovers.keptAt),
           condition,
         ),
       )
@@ -98,6 +99,7 @@ export function createSqliteIssueLeftoverStore(
                 openSeenAt: record.openSeenAt,
                 unreadableAt: record.unreadableAt,
                 closedSeenAt: record.closedSeenAt,
+                keptAt: record.keptAt,
               },
         closure:
           closure === null
@@ -132,6 +134,13 @@ export function createSqliteIssueLeftoverStore(
         },
         { behavior: "immediate" },
       );
+    },
+
+    keep(issueId, at) {
+      db.update(githubIssueLeftovers)
+        .set({ keptAt: at })
+        .where(eq(githubIssueLeftovers.githubNodeId, issueId))
+        .run();
     },
   };
 }
