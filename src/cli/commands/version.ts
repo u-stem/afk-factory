@@ -41,7 +41,7 @@ function adviseMismatch(context: Context): void {
     `${withMark(style, "attention", style.dim("afkctl とサーバーのコミットが違います。食い違うと、操作が失敗することがあります。"))}\n`,
   );
   io.err(
-    `${lead}${style.dim("そろえるには: ")}${style.cyan("afkctl update")}${style.dim("（サービスのとき。ほかは git pull とサーバーの再起動。docs/guide/upgrading.md）")}\n`,
+    `${lead}${style.dim("そろえるには: ")}${style.cyan("afkctl update")}${style.dim("（サービスのとき。ほかは git pull とサーバーの再起動。docs/reference/upgrading.md）")}\n`,
   );
 }
 

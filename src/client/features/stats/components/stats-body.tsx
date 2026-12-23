@@ -15,7 +15,7 @@ import {
  *
  * 何を並べるかは、`statsTabView` が決める。ここは、推移に出す数の選び(大きな数字の選び)と、グラフの選びの状態(`TrendChart`)を結ぶだけである。
  * 推移に出す数は、この部品の状態で持つ。期間を替えても残り、タブを移ると先頭の数に戻る(`resolveTrendMetric`)。URL には書かない。
- * 数字の意味と数え方は `docs/guide/metrics.md` にある。この画面の決まりは `docs/ui/stats.md` にある。
+ * 数字の意味と数え方は `docs/reference/metrics.md` にある。この画面の決まりは `docs/ui/stats.md` にある。
  * `tab` は開いているタブ、`stats` は枠のルートが読んだ数字である。タブを移っても、読み直さない。
  */
 export function StatsBody({ tab, stats }: { tab: SummaryTab; stats: Stats }) {

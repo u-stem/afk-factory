@@ -2,7 +2,7 @@
 
 afk-factory のプロダクトに結ぶ、拡張リポジトリです。
 ここに置いたファイルは、そのプロダクトのすべての作業項目の実行に、追加の設定として渡ります。
-置き方の全体は、afk-factory の `docs/guide/repositories.md` の「拡張リポジトリ」にあります。
+置き方の全体は、afk-factory の `docs/reference/repositories.md` の「拡張リポジトリ」にあります。
 
 ## 置くもの
 

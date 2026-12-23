@@ -571,7 +571,7 @@
 - `auto_review_reasons` は、PR 後のレビューを自動で頼んだ理由を記録する
   - 書くのは、PR を作る実行が、PR にラベルを付けられたときだけである
     - 成功と同じ書き込みで書く
-    - 決め方は、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「ファクトリーが作った PR」にある
+    - 決め方は、[pull-request-reviews.md](../reference/pull-request-reviews.md) の「ファクトリーが作った PR」にある
   - 理由の鍵の JSON 配列で、空の配列は書かない
     - 鍵は、domain が決める（`src/server/domain/auto-review.ts` の `AUTO_REVIEW_REASONS`）
   - CHECK 制約は付けない（「列と制約の決まり」）
@@ -1085,7 +1085,7 @@
 
 - 確認待ちの PR への修正依頼を、1件1行で持つ
   - 行を書くのは、修正依頼の機能である
-  - 数字の集計は、行を読むだけで、書かない（[metrics.md](../guide/metrics.md)）
+  - 数字の集計は、行を読むだけで、書かない（[metrics.md](../reference/metrics.md)）
 - `origin_run_id` は、PR を作った実行を指す
   - 同じ作業項目に実行が複数あっても、依頼を数える先は、PR を作った実行になる
   - 依頼で始めた実行（`run_id`）は、数える先を変えない
@@ -1271,7 +1271,7 @@
 
 - ファクトリーが見た GitHub のコメントを、1件1行で持つ受け取り記録である
   - 受け取ったコメントも、見送ったコメントも、同じ表に書く
-  - 書くのは、GitHub のコメントの受け取りである（[change-requests.md](../guide/change-requests.md) の「GitHub のコメント」）
+  - 書くのは、GitHub のコメントの受け取りである（[change-requests.md](../reference/change-requests.md) の「GitHub のコメント」）
 - 主キーは `(kind, github_node_id)` である
   - 記録にあるコメントは、二度と受け取らない
   - 依頼を取り下げても、行は消さない
@@ -1287,7 +1287,7 @@
     - ファクトリーの印で始まる本文
   - `factory_posted` は、ファクトリーが GitHub に投稿した返信である
     - 受け取りが、ファクトリー自身の返信を、依頼にしないための行である
-    - 書くのは、返信の投稿である（[change-requests.md](../guide/change-requests.md) の「GitHub への返信」）
+    - 書くのは、返信の投稿である（[change-requests.md](../reference/change-requests.md) の「GitHub への返信」）
     - 返信の記録（`github_posts`）の更新と、同じトランザクションで書く
     - `origin_run_id` は、返信した PR を作った実行である
 - 受け取る条件を満たさないコメントは、書かない
@@ -1653,7 +1653,7 @@
     - 始めた数と、確かめを受けた数が、同じである
     - 道具を呼んで結果を受けた数が、1 以上である
     - 外を読んだ数と、確かめきれなかった数と、知らない形の数が、0 である
-  - レビューの結果を GitHub に書く前の関所が読む（[safety.md](../guide/safety.md) の「PR のレビューについて」）
+  - レビューの結果を GitHub に書く前の関所が読む（[safety.md](../reference/safety.md) の「PR のレビューについて」）
   - 既定値 0 を持たせるのは、行の追加を準備に任せ、起動のたびに数を足すため
 - `changes` は、共通の祖先のコミットと、変わったファイルのパスを持つ（`ReviewChanges`）
   - 準備が、手元の複製で決める
@@ -1691,7 +1691,7 @@
 | `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                              |
 
 - ファクトリーが GitHub に書くレビューの記録を、レビューごとに1行で持つ
-  - 何を書くかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「GitHub への投稿」にある
+  - 何を書くかは、[pull-request-reviews.md](../reference/pull-request-reviews.md) の「GitHub への投稿」にある
   - 状態の動きは、[pipeline.md](../factory/pipeline.md) の「レビューの投稿」にある
 - 行を足すのは、GitHub を呼ぶ前である
   - 呼んだ結果は、同じ行に書く
@@ -1822,7 +1822,7 @@
 | `updated_at`         | integer | 解決の結果を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。記録だけで、判断には使わない |
 
 - 再レビューが、片づいたと判断した前の指摘のスレッドを、解決した結果を、指摘ごとに1行で持つ
-  - 何を、いつ解決するかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「前の指摘のスレッドの解決」にある
+  - 何を、いつ解決するかは、[pull-request-reviews.md](../reference/pull-request-reviews.md) の「前の指摘のスレッドの解決」にある
   - 解決は、`createResolveSettledReviewThreads` が、レビューの投稿の見張りの回の中で行う
 - 行を足すのは、解決を試して、結果が出たときである
   - 試す前の行は持たない
@@ -1972,7 +1972,7 @@
     - 同じコメントに含めた行は、同じ `comment_node_id` と `comment_url` を持つ
   - 実行が失敗か中止で終わったときの、PR への1つの知らせは、依頼ごとに1行になる
     - この行は `entry_id` が NULL である
-  - 何を投稿するかは、[change-requests.md](../guide/change-requests.md) の「GitHub への返信」にある
+  - 何を投稿するかは、[change-requests.md](../reference/change-requests.md) の「GitHub への返信」にある
 - `entry_id` に一意の索引を置く
   - 1つの中身は、1回だけ返信するため
   - NULL は重ならない
@@ -3107,7 +3107,7 @@
 ## DB の場所
 
 DB の場所は、`resolveDatabasePath` が次の順で決める。
-利用者に向けた場所の説明は、`docs/guide/data.md` の「置き場所」にある。
+利用者に向けた場所の説明は、`docs/reference/data.md` の「置き場所」にある。
 
 - `DATABASE_PATH` があれば、それを使う
   - 値は、ファイルのパスか `:memory:` にする
@@ -3116,7 +3116,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - `:memory:` のときは、ファイルを作らない
 - `NODE_ENV` が `production` のときは、リポジトリの外に置く
   - リポジトリの外に置くのは、`git clean` や worktree の削除で消えないようにするため
-- それ以外では、リポジトリの `data/` の中に置く（ファイル名は、`docs/guide/data.md` の「置き場所」にある）
+- それ以外では、リポジトリの `data/` の中に置く（ファイル名は、`docs/reference/data.md` の「置き場所」にある）
   - 作業ブランチのマイグレーションが、普段使う DB に当たらないようにするため
   - 開発用の DB は、いつ消しても構わない
   - `bun run db:reset` が作り直せる DB は、マイグレーションの前に退避しない
@@ -3253,7 +3253,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - 書かず、作らない
   - 調べる間は、取ろうとする別のサーバーが「使用中」で断られることがある
 - 調べた結果を、サービスの操作が使う
-  - 規則と、断る文は、`docs/guide/running.md` の「入れる」にある
+  - 規則と、断る文は、`docs/reference/running.md` の「入れる」にある
 
 `bun run db:reset` も、同じ鍵を、消す前に取る。
 

@@ -187,7 +187,7 @@ NODE_ENV=production PORT=23999 \
   - 実行は、本物のログインの使用量を使う
   - 実行のセッションの記録も、`<置き場>/claude` の下に残る
 - アクセスキーも、別にならない
-  - `<置き場>/access-keys/<ポート>` に作り、止めた後も残る（[data.md](../guide/data.md) の「保存するもの」）
+  - `<置き場>/access-keys/<ポート>` に作り、止めた後も残る（[data.md](../reference/data.md) の「保存するもの」）
   - API と MCP の入口は、この鍵を求める
   - 画面は、「サインイン」を押してサインインする
     - 利用者のブラウザを開きたくないときは、`AFK_FACTORY_OPENER_PATH` に偽のコマンドを渡す
@@ -547,7 +547,7 @@ NODE_ENV=production PORT=23999 \
 
 - 確かめるのは、ひな形が読み方に合っていることである
   - 対象は、`templates/product-extension/` である
-  - 使い方と、置かないものの理由は、`docs/guide/repositories.md` の「ひな形から作る」にある
+  - 使い方と、置かないものの理由は、`docs/reference/repositories.md` の「ひな形から作る」にある
 - ひな形を、本物の git のリポジトリにして、`readProductStage` で読む
   - 読めることと、何も重ねないことを確かめる
   - 持つファイルが、`README.md` と、規則が空の `settings.json` だけであることも確かめる
@@ -800,7 +800,7 @@ NODE_ENV=production PORT=23999 \
   - ファクトリーが、PR 前のレビューの直前に流す
   - 手でも、次のように流せる
 - 環境変数を2つ読む
-  - 意味は、[repositories.md](../guide/repositories.md) の「ミューテーションテストのコマンド」にある
+  - 意味は、[repositories.md](../reference/repositories.md) の「ミューテーションテストのコマンド」にある
 
 ```sh
 AFK_MUTATION_BASE=$(git merge-base origin/main HEAD) \

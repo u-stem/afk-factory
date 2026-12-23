@@ -5,7 +5,7 @@
 - 値と一覧の SSOT はコードである
 - ここでは値を写さず、置き場を指す
 - エージェントを起こす段階と、その前後の流れは [pipeline.md](./pipeline.md) にある
-- 利用者が行う手順（ログイン、リポジトリの設定）は [docs/guide/](../guide/) にある
+- 利用者が行う手順（ログイン、リポジトリの設定）は [docs/reference/](../reference/) にある
 
 ## エージェント
 
@@ -32,12 +32,12 @@
 
 - エージェントは、ファクトリー専用の Claude の設定フォルダ（`CLAUDE_CONFIG_DIR`）のログインで動く
   - 置き場は、`${XDG_DATA_HOME:-~/.local/share}/afk-factory/claude` である
-  - `XDG_DATA_HOME` の扱いは、[docs/guide/data.md](../guide/data.md) の「置き場所」にある
+  - `XDG_DATA_HOME` の扱いは、[docs/reference/data.md](../reference/data.md) の「置き場所」にある
   - `AFK_FACTORY_DATA_DIR` を指定しても、この置き場は変わらない
   - 開発（`bun dev`）でも本番（`bun start`）でも、同じフォルダを使う
     - 二度ログインせずに済むため
 - ログインは、利用者が最初に一度だけ行う
-  - 手順と、期限が切れたときのログインのし直し方は、[docs/guide/setup.md](../guide/setup.md) の「ログイン」にある
+  - 手順と、期限が切れたときのログインのし直し方は、[docs/reference/setup.md](../reference/setup.md) の「ログイン」にある
 - ファクトリーは、このフォルダを作らず、書き換えない
   - ログインの状態を読むだけである
 - ログインの状態は、`claude auth status` で読む
@@ -841,7 +841,7 @@
     - 被害は、レビューの文面に留まる
     - レビューは、初めは GitHub に書かない
     - 書くときも、初めの設定では、ほかの人の PR は下書きで書く
-      - 設定の SSOT は [pull-request-reviews.md](../guide/pull-request-reviews.md) である
+      - 設定の SSOT は [pull-request-reviews.md](../reference/pull-request-reviews.md) である
   - 外す PR は、準備で記録した番号の PR だけである
     - 番号は、実行のリポジトリの中で読む
     - エージェントが渡す番号と、記録した番号が同じときだけ外す
@@ -1480,7 +1480,7 @@
   - `[env]` のある `mise.toml` も読めるようにするため
 - ファクトリー自身が動かす git と gh には、外さない
   - 作業のフォルダの外で動くので、shims では版が決まらないこともあるため
-- 利用者が前もって行うこと（`mise install`）は、[docs/guide/repositories.md](../guide/repositories.md) の「ツールの版」にある
+- 利用者が前もって行うこと（`mise install`）は、[docs/reference/repositories.md](../reference/repositories.md) の「ツールの版」にある
 
 ## コミット
 
@@ -2296,10 +2296,10 @@
 - GitHub を読む道具が絞るのは、悪意のないエージェントが読む範囲である
   - 読む先を、作業するリポジトリだけにする
   - 悪意のあるエージェントは、隠した認証を元に戻して、ほかのリポジトリも読める
-- 利用者に及ぶ危険と、利用者への注意は、[docs/guide/safety.md](../guide/safety.md) にある
+- 利用者に及ぶ危険と、利用者への注意は、[docs/reference/safety.md](../reference/safety.md) にある
 - API と MCP の入口のアクセスキーは、同じアカウントのエージェントを止めない
   - 鍵が守るのは、ホストのファイルを読めない相手（コンテナの中のプログラムなど）である
-    - 守る相手の全体は、[safety.md](../guide/safety.md) の「アクセスキーについて」にある
+    - 守る相手の全体は、[safety.md](../reference/safety.md) の「アクセスキーについて」にある
   - エージェントは、確認なしで、シェルとファイルの読み書きの道具を使える
   - 鍵は、サーバーと `afkctl` が読める場所にあり、エージェントも同じ場所を読める
   - DB のファイルも、API を通らずに、直接読み書きできる
