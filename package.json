@@ -15,6 +15,7 @@
     "e2e": "bunx --bun playwright test",
     "preview": "bun tools/preview/main.ts",
     "prompt:sizes": "bun tools/prompt-budget/main.ts",
+    "review:bench": "bun tools/review-bench/main.ts",
     "start": "NODE_ENV=production bun src/server/main.ts",
     "test:parallel": "bun tools/coverage/run.ts",
     "typecheck": "tsc --noEmit"

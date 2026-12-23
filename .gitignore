@@ -54,3 +54,6 @@ docs/superpowers/
 # bun run e2e の出力（Playwright）
 /test-results
 /playwright-report
+
+# bun run review:bench の結果
+/review-bench

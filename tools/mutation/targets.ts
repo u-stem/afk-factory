@@ -23,6 +23,7 @@ const NEIGHBOR_SUFFIXES = [".small.test.ts", ".medium.test.ts"];
 const EXCLUDED_TESTS = [
   "src/architecture.medium.test.ts",
   "src/cli/version.medium.test.ts",
+  "tools/review-bench/problems.medium.test.ts",
 ];
 
 const TEST_FILE = /\.(?:small|medium)\.test\.tsx?$/;
