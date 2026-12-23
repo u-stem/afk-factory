@@ -93,6 +93,37 @@ describe("conflictAwaitsReview", () => {
     expect(awaits(facts)).toBe(false);
   });
 
+  describe("while the automatic resolution is queued", () => {
+    const RESOLUTION = queuedWith("auto_conflict");
+
+    // 並んだ後は、PR の取り込みが印を付けない。
+    test("is true without the mark, because the resolution will start", () => {
+      expect(awaits({ marked: false, queued: RESOLUTION })).toBe(true);
+    });
+
+    test.each<[string, Facts]>(STOPS)("is false when %s", (_case, facts) => {
+      expect(awaits({ ...facts, marked: false, queued: RESOLUTION })).toBe(
+        false,
+      );
+    });
+
+    test("is false for the request of a pull request that was closed", () => {
+      expect(
+        awaits({
+          marked: false,
+          queued: { ...RESOLUTION, originRunId: "run-old" },
+        }),
+      ).toBe(false);
+    });
+  });
+
+  test.each([true, false])(
+    "follows the mark (%p) while the resolution that a human asked for is queued",
+    (marked) => {
+      expect(awaits({ marked, queued: queuedWith("conflict") })).toBe(marked);
+    },
+  );
+
   describe("while the findings of the review are queued to be fixed", () => {
     const FINDINGS = queuedWith("review_finding");
 
