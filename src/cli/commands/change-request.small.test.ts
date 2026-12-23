@@ -203,7 +203,7 @@ describe("afkctl resolve-conflict", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」の衝突の解消を頼みました。\n",
-      "実行の枠が空くと既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request 16\n",
+      "始まると既定のブランチを取り込んで解消します。取り下げるには: afkctl withdraw-change-request 16\n",
     ]);
   });
 

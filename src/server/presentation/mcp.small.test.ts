@@ -112,6 +112,7 @@ const DETAIL: WorkItemDetail = {
   findingFixWait: null,
   factoryWait: null,
   pullRequestWait: null,
+  runningFix: null,
   review: null,
   audit: null,
   auditRequestable: false,

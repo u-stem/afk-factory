@@ -4,6 +4,7 @@ import {
   describeRun,
   listOccupiedRuns,
   listOccupyingRuns,
+  occupancyWaitOfFix,
   workTreeOwnerOf,
 } from "@/server/application/occupied-runs";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
@@ -239,5 +240,35 @@ describe("listOccupyingRuns", () => {
         pullRequest: null,
       },
     ]);
+  });
+});
+
+describe("occupancyWaitOfFix", () => {
+  const ORIGIN = runFixture({ id: "run-1", workItemId: "item-1", prNumber: 7 });
+  const OTHER = runFixture({ id: "run-2", workItemId: "item-2", prNumber: 8 });
+  const waitOf = (kind: WorkItemKind | null, writeLimit = 1) =>
+    occupancyWaitOfFix(
+      reads({
+        running: kind === null ? [] : [OTHER],
+        kinds: { "item-1": "feature", "item-2": kind ?? "feature" },
+        pullRequests: { "item-2": REVIEWED },
+      }),
+      ORIGIN,
+      writeLimit,
+    );
+
+  test("waits for a run that writes to the same repository, up to the limit", () => {
+    expect([waitOf("feature", 1), waitOf("feature", 2)]).toEqual([
+      "repository_busy",
+      undefined,
+    ]);
+  });
+
+  test("waits for a review of the same pull request that runs", () => {
+    expect(waitOf("review")).toBe("pull_request_busy");
+  });
+
+  test("waits for nothing while no run takes a slot", () => {
+    expect(waitOf(null)).toBeUndefined();
   });
 });

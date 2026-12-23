@@ -125,6 +125,7 @@ const WAIT_OF_CAUSE = {
   paused_by_person: null,
   resume_needed: null,
   answer_needed: null,
+  held: null,
 } as const satisfies Record<
   | Exclude<ChangeRequestStop["cause"], StartBlocker>
   | "repository_busy"
@@ -160,7 +161,7 @@ export function changeRequestWaitOfCause(
  *
  * 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.wait`)。ここでは、その答えを読むだけである。
  *
- * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。止めているものによらず、頼む操作で始められるので、先に言う
+ * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。止めているものによらず、頼む操作で、人が頼んだ依頼に替えられるので、先に言う。替えた後も止めるもの(リポジトリの印、利用の上限、ほかの実行との重なり、更新の準備)は、衝突の知らせが言う(`pullRequestConflictNotice`)
  * - `repository_unavailable`: リポジトリを使ってはいけない印がある
  * - `finding_off`、`finding_review_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」か「PR のレビュー」が切れているので始まらない
  * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)

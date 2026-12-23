@@ -8,7 +8,6 @@ import {
   isNotNull,
   isNull,
   max,
-  notInArray,
   or,
   type SQL,
   sql,
@@ -28,7 +27,6 @@ import {
   entryKindsAnswering,
   type EntryQuestion,
   FACTORY_ENTRY_KINDS,
-  FINDING_ENTRY_KINDS,
   type FindingEntryOrigin,
   type GithubEntryOrigin,
   isChangeRequestEntryKind,
@@ -37,7 +35,6 @@ import {
   isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
-import { isOneOf } from "@/server/domain/is-one-of";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -276,53 +273,22 @@ export function queuedFindingEntryIds(
 }
 
 /**
- * 依頼が、指摘(`FINDING_ENTRY_KINDS`)以外の中身を1件でも持つかを答える。
+ * 依頼の中身の、ID と種別を返す。指摘を並んでいる依頼にどう置くかを決めるのに使う。
  *
- * 指摘を足してよい依頼かを決めるのに使う。指摘だけの依頼にだけ、足す。
+ * 種別は、DB では検査しない文字列のまま返す。知らない値をどう扱うかは、呼ぶ側が決める。
  *
  * @param tx 呼ぶ側のトランザクション。
  * @param requestId 依頼の ID。
  */
-export function hasOtherThanFindings(
+export function entryKindsOf(
   tx: Transaction,
   requestId: string,
-): boolean {
-  return (
-    tx
-      .select({ id: changeRequestEntries.id })
-      .from(changeRequestEntries)
-      .where(
-        and(
-          eq(changeRequestEntries.changeRequestId, requestId),
-          notInArray(changeRequestEntries.kind, [...FINDING_ENTRY_KINDS]),
-        ),
-      )
-      .limit(1)
-      .all().length > 0
-  );
-}
-
-/**
- * 依頼が、ファクトリーが並べた衝突の解消(`FACTORY_ENTRY_KINDS`)だけでできているとき、その中身の ID を返す。
- *
- * 決め方は、domain の `isAutoConflictOnly` と同じである。
- *
- * @param tx 呼ぶ側のトランザクション。
- * @param requestId 依頼の ID。
- * @returns 中身の ID。ほかの中身が1件でもあれば空。
- */
-export function autoConflictOnlyEntryIds(
-  tx: Transaction,
-  requestId: string,
-): string[] {
-  const entries = tx
+): { id: string; kind: string }[] {
+  return tx
     .select({ id: changeRequestEntries.id, kind: changeRequestEntries.kind })
     .from(changeRequestEntries)
     .where(eq(changeRequestEntries.changeRequestId, requestId))
     .all();
-  return entries.every((entry) => isOneOf(FACTORY_ENTRY_KINDS, entry.kind))
-    ? entries.map((entry) => entry.id)
-    : [];
 }
 
 /**

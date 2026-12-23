@@ -16,6 +16,8 @@ import {
   type EntryQuestion,
   everyEntryAnswers,
   findingLocation,
+  type FindingPlacement,
+  findingPlacementOf,
   isAutoConflictOnly,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
@@ -151,6 +153,42 @@ describe("isAutoConflictOnly", () => {
     ["findings", ["review_finding"], false],
   ])("answers for %s", (_case, kinds, expected) => {
     expect(isAutoConflictOnly(kinds.map((kind) => ({ kind })))).toBe(expected);
+  });
+});
+
+describe("findingPlacementOf", () => {
+  const SINGLE = {
+    screen: "wait",
+    conflict: "wait",
+    auto_conflict: "replace",
+    review_comment: "wait",
+    review: "wait",
+    issue_comment: "wait",
+    review_finding: "append",
+  } as const satisfies Record<ChangeRequestEntryKind, FindingPlacement>;
+
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "places the findings by the kind of a request of only %s",
+    (kind) => {
+      expect(findingPlacementOf([{ kind }, { kind }])).toBe(SINGLE[kind]);
+    },
+  );
+
+  test.each<[string, readonly ChangeRequestEntryKind[], FindingPlacement]>([
+    ["no entry", [], "append"],
+    ["findings and a typed entry", ["review_finding", "screen"], "wait"],
+    [
+      "the resolution of the factory and a comment",
+      ["auto_conflict", "review_comment"],
+      "wait",
+    ],
+    [
+      "the resolution of the factory and findings",
+      ["auto_conflict", "review_finding"],
+      "wait",
+    ],
+  ])("places the findings for %s", (_case, kinds, expected) => {
+    expect(findingPlacementOf(kinds.map((kind) => ({ kind })))).toBe(expected);
   });
 });
 

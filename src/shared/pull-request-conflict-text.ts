@@ -1,4 +1,5 @@
 import type {
+  ChangeRequestStop,
   FailureKind,
   WorkItemKind,
   WorkItemStatus,
@@ -93,6 +94,27 @@ export function isAutomaticResolutionNotStarting(request: {
   );
 }
 
+// 人が頼み直しても止めるものごとの、頼むとどうなるかの文。「<頼む操作>と…」に続く。
+// 人が頼んだ依頼を止めうるものだけを載せる。ほかの値と、新しいサーバーの知らない値は、いつ始まるかを言わない(`ASKED_UNKNOWN_TEXT`)。
+const ASKED_TEXTS: Partial<Record<ChangeRequestStop["cause"], string>> = {
+  repository_unavailable: "リポジトリを使えるようになったときに始めます。",
+  usage_limited: "利用の上限が解除されたときに始めます。",
+  repository_busy: "同じリポジトリの作業が終わったときに始めます。",
+  pull_request_busy: "この PR の別の作業が終わったときに始めます。",
+  held: "更新の準備が終わったときに始めます。",
+};
+const ASKED_FREE_TEXT = "実行の枠が空いたときに始めます。";
+const ASKED_UNKNOWN_TEXT = "あなたが頼んだ依頼になります。";
+
+// 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.askedWait`)。ここでは、その答えを文にするだけである。
+function askedText(
+  stop: Pick<ChangeRequestStop, "cause"> | null | undefined,
+): string {
+  return stop == null
+    ? ASKED_FREE_TEXT
+    : (ASKED_TEXTS[stop.cause] ?? ASKED_UNKNOWN_TEXT);
+}
+
 /**
  * 詳細に出す、PR の衝突の知らせを決める。
  *
@@ -100,13 +122,14 @@ export function isAutomaticResolutionNotStarting(request: {
  * 調査の確認待ち(`reported`)は、PR を持たないので、出さない。
  * 衝突の解消を頼んである間(並んでいる依頼が、衝突の解消を含み、始まるとき)は、出さない。
  * 知らせの帯が、いつ始まるかを言い、状況のタブの回が、頼んだ文を出しているため。
- * ファクトリーが並べた依頼が、始まらないとき(`isAutomaticResolutionNotStarting`)は、出す。始まらないことを言い、頼む操作を添える。人が頼むと、人が頼んだ依頼として始まるため。
+ * ファクトリーが並べた依頼が、始まらないとき(`isAutomaticResolutionNotStarting`)は、出す。始まらないことを言い、頼む操作を添える。人が頼むと、人が頼んだ依頼になるため。
+ * 人が頼んでも、リポジトリの印や利用の上限などが止める間は、すぐには始まらない。何が解ければ始まるかを、サーバーの答え(`askedWait`)から言う。
  * 人が今頼んだ中身を持つ依頼は、始まらなくても、並んでいる間は出さない。頼む操作は、人が頼んだ依頼には何もしないため。
  * 初期設定の項目は、衝突の解消を頼めないので、人が解消する文を出す。
  * 最新の実行が、衝突の解消の依頼で失敗した実行(`conflict_unsupported`)のときは、頼んでも同じ結果になるので、人が解消する文を出す。
  * `conflict_unresolved` で失敗した後は、頼み直せるので、頼む操作を出す。
  *
- * @param item 作業項目の状態と種別、PR が衝突しているか(詳細の応答の `pullRequestConflicting`)、並んでいる修正依頼、最新の実行。
+ * @param item 作業項目の状態と種別、PR が衝突しているか(詳細の応答の `pullRequestConflicting`)、並んでいる修正依頼、最新の実行。依頼の `askedWait` は、人が頼み直しても止めているもので、欄を持たない古いサーバーでは undefined である。
  * @param ask 頼める項目の説明に入れる、頼む操作。「<操作>とファクトリーが…」と続く。画面は「「衝突の解消を頼む」を押す」、CLI はコマンドを実行する、と書く。
  * @returns 題と説明と出し方。PR の確認待ちでないか、衝突していないか、頼んである間は undefined。
  */
@@ -118,6 +141,7 @@ export function pullRequestConflictNotice(
     readonly changeRequest: {
       readonly entries: readonly { readonly kind: string }[];
       readonly willStart: boolean;
+      readonly askedWait?: Pick<ChangeRequestStop, "cause"> | null | undefined;
     } | null;
     readonly run: {
       readonly originRunId: string | null;
@@ -131,7 +155,7 @@ export function pullRequestConflictNotice(
     return undefined;
   }
   const queued = item.changeRequest;
-  // ファクトリーが並べた解消が始まらないとき(自動進行が切れている、レビューの指摘の扱いを待っているなど)だけ、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
+  // ファクトリーが並べた解消が始まらないとき(自動進行が切れている、レビューの指摘の扱いを待っているなど)だけ、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になる。
   const waiting = queued !== null && isAutomaticResolutionNotStarting(queued);
   if (queued !== null && asksToResolveConflict(queued.entries) && !waiting) {
     return undefined;
@@ -159,7 +183,7 @@ export function pullRequestConflictNotice(
   return {
     title,
     detail: waiting
-      ? `このままではマージできません。並べてある衝突の解消は今は始まりません。${ask}と実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。`
+      ? `このままではマージできません。並べてある衝突の解消は今は始まりません。${ask}と${askedText(queued.askedWait)}GitHub か手元で解消して push することもできます。`
       : `このままではマージできません。${ask}とファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。`,
     resolution: "available",
   };

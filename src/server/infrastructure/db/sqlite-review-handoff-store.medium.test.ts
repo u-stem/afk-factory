@@ -787,6 +787,15 @@ describe("handOff", () => {
       expect(store.handOff(handOff(runId))).toEqual({ kind: "waiting" });
     });
 
+    // 種別は DB で検査しないので、知らない値の行がありうる。何の中身か分からないので、差し替えも足しもしない。
+    test("waits while it holds an entry of a kind that it does not know", () => {
+      const runId = setUpRun();
+      queue(CONFLICT);
+      db.run(sql`UPDATE change_request_entries SET kind = 'unknown'`);
+
+      expect(store.handOff(handOff(runId))).toEqual({ kind: "waiting" });
+    });
+
     test("writes no decision and appends nothing while it waits", () => {
       const runId = setUpRun();
       queue(TYPED);

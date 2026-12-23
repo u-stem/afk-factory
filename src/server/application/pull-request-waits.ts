@@ -1,5 +1,6 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import type { FactoryHold } from "@/server/application/factory-hold";
 import {
   type FindingHold,
   findingHoldOf,
@@ -7,6 +8,7 @@ import {
 } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import type { OccupancyWait } from "@/server/application/occupancy-waits";
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -108,6 +110,21 @@ export type PullRequestWaits = {
     request: ChangeRequest,
     origin: Run | undefined,
   ) => PullRequestWaitStop | null;
+  /**
+   * 並んでいる修正依頼に、人が今頼んだ中身を足したとき、それでも止めているものと、それを解く側を返す。
+   *
+   * ファクトリーが並べた衝突の解消を、人が頼み直したときに、すぐ始まるかを言うのに使う。
+   * 自動進行の切れと使用率は、人の依頼を止めないので、見ない。
+   * ログインと道具の確かめも、着手を止めるが、見ない。答えを覚えておらず、読むたびに claude と gh を動かすことになるため。
+   *
+   * @param workItemId PR の項目の ID。
+   * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
+   * @returns 止めているもの。枠を待つだけなら null。
+   */
+  readonly askedWaitOf: (
+    workItemId: string,
+    origin: Run | undefined,
+  ) => PullRequestWaitStop | null;
 };
 
 const FINDING_HOLD_CAUSES: Readonly<Record<FindingHold, PullRequestWaitCause>> =
@@ -132,8 +149,10 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
+ *   `overlapOf` は、PR を作った実行の修正を今始めるとしたら、枠を使っている実行の何を待つか(`occupancyWaitOfFix`)。
+ *   `hold` は、新しい作業の開始を止める印。
  *   `onError` は、記録を読めなかったときの、例外の出し先。
- * @returns PR の待ちと、修正依頼の待ちを返す関数の組。
+ * @returns PR の待ちと、修正依頼の待ちと、人が頼み直したときの待ちを返す関数の組。
  */
 export function createPullRequestWaits(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -162,6 +181,8 @@ export function createPullRequestWaits(deps: {
   readonly cleanReviews: Pick<CleanReviewCompletion, "postPending">;
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly humanIdle: () => ReturnType<typeof usageIdle>;
+  readonly overlapOf: (origin: Run) => OccupancyWait | undefined;
+  readonly hold: Pick<FactoryHold, "active">;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
@@ -335,17 +356,30 @@ export function createPullRequestWaits(deps: {
       : "finding_label_unverified";
   };
 
+  // 依頼の中身によらず、項目に付いた印で止めているもの。
+  const accessCauseOf = (
+    workItemId: string,
+  ): PullRequestWaitCause | undefined =>
+    isAccessBlocked(deps.blocks.get(workItemId))
+      ? "repository_unavailable"
+      : undefined;
+  const overlapCauseOf = (
+    workItemId: string,
+  ): PullRequestWaitCause | undefined => {
+    const mark = deps.blocks.reasonOf(workItemId);
+    return mark === "repository_busy" || mark === "pull_request_busy"
+      ? mark
+      : undefined;
+  };
+
   const requestWaitOf: PullRequestWaits["requestWaitOf"] = (
     request,
     origin,
   ) => {
     const { workItemId, entries } = request;
-    const mark = deps.blocks.reasonOf(workItemId);
     return waitStopOf(
       present<PullRequestWaitCause>([
-        isAccessBlocked(deps.blocks.get(workItemId))
-          ? "repository_unavailable"
-          : undefined,
+        accessCauseOf(workItemId),
         findingCauseOf(request),
         isHeldByReview(request, origin, deps.reviewHold)
           ? "review_undecided"
@@ -354,12 +388,22 @@ export function createPullRequestWaits(deps: {
         someEntryAnswers("startsWithoutAutoRun", entries)
           ? deps.humanIdle()
           : deps.automatedIdle(),
-        mark === "repository_busy" || mark === "pull_request_busy"
-          ? mark
-          : undefined,
+        overlapCauseOf(workItemId),
       ]),
     );
   };
+
+  const askedWaitOf: PullRequestWaits["askedWaitOf"] = (workItemId, origin) =>
+    waitStopOf(
+      present<PullRequestWaitCause>([
+        accessCauseOf(workItemId),
+        deps.humanIdle(),
+        // 人が予約した更新は、動いている作業が終わるまで止めを延ばし、その後に始まる。重なる作業が終わっても依頼は始まらないので、重なりより先に言う。
+        deps.hold.active() ? "held" : undefined,
+        // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。印は読まず、枠を使っている実行から、その場で決める。
+        origin === undefined ? undefined : deps.overlapOf(origin),
+      ]),
+    );
 
   // PR の項目が待っているものと、それを決めた材料。待ちを決めない項目(確認待ちでない、PR を作る流れでない)は null。
   const readOf = (
@@ -419,5 +463,6 @@ export function createPullRequestWaits(deps: {
         });
       }),
     requestWaitOf,
+    askedWaitOf,
   };
 }

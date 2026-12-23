@@ -169,6 +169,7 @@ const DETAIL: WorkItemDetail = {
   findingFixWait: null,
   factoryWait: null,
   pullRequestWait: null,
+  runningFix: null,
   review: null,
   audit: null,
   auditRequestable: false,
@@ -385,6 +386,8 @@ const CASES: readonly Case[] = [
         "Whether a pull request in review waits for the factory to move its review or its change request, for the screen and afkctl; the caller reads the status of the item.",
       pullRequestWait:
         "What a pull request in review waits for in its review and its change request, what stops it and who moves it next, for the screen and afkctl; a caller that reads without waiting needs only the count of the pull requests in review and the items (docs/development/entries.md).",
+      runningFix:
+        "Whether a review can start after the fix that runs, for the line of afkctl show about what happens next; the MCP entry does not carry change requests (docs/development/entries.md).",
       doneReason:
         "Why the item was completed (without a change, or because its pull request ended), for the screen and afkctl; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
       issueClose:
