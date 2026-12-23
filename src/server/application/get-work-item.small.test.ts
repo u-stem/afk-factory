@@ -354,6 +354,7 @@ function setUp(
       listChildLinks: () => intake.childLinks ?? [],
     },
     products: {
+      findRepository: () => undefined,
       findById: (id) =>
         [PRODUCT, EMPTY_PRODUCT, TWO_PRODUCT].find(
           (product) => product.id === id,

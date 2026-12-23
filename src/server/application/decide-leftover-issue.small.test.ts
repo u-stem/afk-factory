@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
+import {
+  type LeftoverClosableDeps,
+  readIssueLeftover,
+} from "@/server/application/read-issue-leftover";
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
 import type { LeftoverIssueAction } from "@/server/domain/issue-leftover";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -24,7 +28,8 @@ const ITEM: WorkItem = {
   title: "Add search",
   kind: "feature",
   description: "",
-  productId: "product-1",
+  // 選んだプロダクトはなく、リポジトリから決まる項目。登録した行は、効いているプロダクトで引く。
+  productId: null,
   repository: "acme/web",
   pattern: null,
   patternJudgedAt: null,
@@ -54,53 +59,61 @@ function setUp(
   const { target = {}, issue = {}, registeredId = "R_1" } = overrides;
   const calls: unknown[][] = [];
   const linked = issue === null ? undefined : { ...ISSUE, ...issue };
-  const decide = createDecideLeftoverIssue({
-    workItems: { findById: (id) => (id === ITEM.id ? ITEM : undefined) },
-    leftovers: {
-      findTarget: () =>
-        target === null
-          ? undefined
-          : {
-              workItemId: ITEM.id,
-              workItemNumber: ITEM.number,
-              title: ITEM.title,
-              runId: "run-1",
-              mergedAt: READ_AT,
-              pullRequest: {
-                repository: "acme/web",
-                repositoryId: "R_1",
-                number: 7,
-                url: "https://github.com/acme/web/pull/7",
-              },
-              issue: linked ?? ISSUE,
-              record: {
-                openSeenAt: READ_AT,
-                unreadableAt: null,
-                closedSeenAt: null,
-                keptAt: null,
-              },
-              closure: undefined,
-              ...target,
-            },
-      keep: (...args) => calls.push(["keep", ...args]),
+  const found: IssueLeftoverTarget = {
+    workItemId: ITEM.id,
+    workItemNumber: ITEM.number,
+    title: ITEM.title,
+    runId: "run-1",
+    mergedAt: READ_AT,
+    pullRequest: {
+      repository: "acme/web",
+      repositoryId: "R_1",
+      number: 7,
+      url: "https://github.com/acme/web/pull/7",
     },
-    closures: { request: (...args) => calls.push(["request", ...args]) },
+    issue: linked ?? ISSUE,
+    record: {
+      openSeenAt: READ_AT,
+      unreadableAt: null,
+      closedSeenAt: null,
+      keptAt: null,
+    },
+    closure: undefined,
+    ...target,
+  };
+  const deps: LeftoverClosableDeps = {
+    workItems: { findById: (id) => (id === ITEM.id ? ITEM : undefined) },
     issues: { findByWorkItem: () => linked },
     splits: { findParentOf: () => undefined },
     products: {
-      findRepository: (productId, fullName) => ({
-        id: "repository-1",
-        productId,
-        fullName,
-        githubId: registeredId,
-        createdAt: READ_AT,
-        lastCheck: null,
-      }),
+      findRepository: (productId, fullName) =>
+        productId === ITEM.effectiveProductId
+          ? {
+              id: "repository-1",
+              productId,
+              fullName,
+              githubId: registeredId,
+              createdAt: READ_AT,
+              lastCheck: null,
+            }
+          : undefined,
     },
+  };
+  const decide = createDecideLeftoverIssue({
+    ...deps,
+    leftovers: {
+      findTarget: () => (target === null ? undefined : found),
+      keep: (...args) => calls.push(["keep", ...args]),
+    },
+    closures: { request: (...args) => calls.push(["request", ...args]) },
     clock: { now: () => NOW },
     onMayClose: () => calls.push(["round"]),
   });
-  return { decide, calls };
+  // 知らせが、閉じてよいと言うか。
+  const shownClosable = () =>
+    readIssueLeftover(found, { ...deps, runs: { prBodies: () => [] } })
+      ?.closable;
+  return { decide, calls, shownClosable };
 }
 
 const REQUESTED = [["request", "I_1", "left_open_after_merge", NOW], ["round"]];
@@ -204,23 +217,46 @@ describe("createDecideLeftoverIssue", () => {
     });
   });
 
-  test("reads the registered repository when the run has no ID of it", () => {
-    const { decide } = setUp({
-      target: {
-        pullRequest: {
-          repository: "acme/web",
-          repositoryId: null,
-          number: 7,
-          url: null,
-        },
+  describe("when the run has no ID of its repository", () => {
+    const NO_ID = {
+      pullRequest: {
+        repository: "acme/web",
+        repositoryId: null,
+        number: 7,
+        url: null,
       },
-      registeredId: "R_2",
-    });
+    };
 
-    expect(decide("item-1", "close")).toEqual({
-      ok: false,
-      reason: "issue_in_other_repository",
-    });
+    test.each([
+      ["the same name with another registered ID", {}, "R_2", false],
+      [
+        "a renamed repository with the same registered ID",
+        { repository: "acme/old" },
+        "R_1",
+        true,
+      ],
+      ["the same name without a registered ID", {}, null, true],
+      [
+        "another name without a registered ID",
+        { repository: "acme/old" },
+        null,
+        false,
+      ],
+    ])(
+      "shows and decides the same for %s",
+      (_case, issue, registeredId, expected) => {
+        const { decide, shownClosable } = setUp({
+          target: NO_ID,
+          issue,
+          registeredId,
+        });
+
+        expect([shownClosable(), decide("item-1", "close").ok]).toEqual([
+          expected,
+          expected,
+        ]);
+      },
+    );
   });
 
   test("does not close an Issue whose link to the item is gone", () => {

@@ -1,15 +1,10 @@
-import {
-  type ClosingDeps,
-  closingTarget,
-} from "@/server/application/commit-closing-references";
 import type { Clock } from "@/server/application/ports/clock";
 import type { IssueClosureStore } from "@/server/application/ports/issue-closure-store";
-import type {
-  IssueLeftoverStore,
-  IssueLeftoverTarget,
-} from "@/server/application/ports/issue-leftover-store";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import { factoryClosedIssue } from "@/server/domain/closing-reference";
+import type { IssueLeftoverStore } from "@/server/application/ports/issue-leftover-store";
+import {
+  isLeftoverClosable,
+  type LeftoverClosableDeps,
+} from "@/server/application/read-issue-leftover";
 import {
   issueLeftoverStateOf,
   type LeftoverIssueAction,
@@ -34,7 +29,7 @@ export type DecideLeftoverIssue = (
  * 選べるのは、残っていることの知らせが出ていて、閉じる予定が進んでいないときだけである(`issueLeftoverStateOf`)。
  * - 閉じる(`close`): 閉じる予定を足すか、あきらめた予定を入れ直し、見張りの回をすぐ流すよう頼む(`onMayClose`)。GitHub に書くのは `close-issues.ts` だけなので、ここでは閉じない
  * - 残す(`keep`): 残すと決めたことを記録する。以後は、確かめず、知らせない。PR と違うリポジトリの Issue でも選べる
- * PR と違うリポジトリの Issue は、閉じない。PR の本文に閉じる行を足すかと同じ決まりで見分ける(`closingTarget` と `factoryClosedIssue`)。
+ * PR と違うリポジトリの Issue は、閉じない。知らせの `closable` と同じ関数で見分ける(`isLeftoverClosable`)。
  * 読むことから書くことまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  *
  * @param deps 作業項目、知らせ、閉じる予定の保存先、元の Issue とリポジトリを読む保存先、時刻の ports、見張りの回をすぐ流すよう頼む関数。
@@ -42,36 +37,16 @@ export type DecideLeftoverIssue = (
  */
 export function createDecideLeftoverIssue(
   deps: {
-    readonly workItems: Pick<WorkItemRepository, "findById">;
     readonly leftovers: Pick<IssueLeftoverStore, "findTarget" | "keep">;
     readonly closures: Pick<IssueClosureStore, "request">;
     readonly clock: Clock;
     readonly onMayClose: () => void;
-  } & Pick<ClosingDeps, "issues" | "splits" | "products">,
+  } & LeftoverClosableDeps,
 ): DecideLeftoverIssue {
-  // ファクトリーが閉じてよい Issue か。
-  function closable(
-    { workItemId, pullRequest }: IssueLeftoverTarget,
-    productId: string | null,
-  ): boolean {
-    const closing = closingTarget(
-      deps,
-      { workItemId, repository: pullRequest.repository },
-      productId,
-    );
-    if (closing === undefined || !closing.closes) return false;
-    // PR を作った実行が持つ ID を先に使う。登録した行は、マージの後に、外されたり、付け替えられたりするため。
-    return (
-      factoryClosedIssue(closing.issue, {
-        ...closing.pullRequest,
-        githubId: pullRequest.repositoryId ?? closing.pullRequest.githubId,
-      }) !== undefined
-    );
-  }
-
   return (id, action) => {
-    const item = deps.workItems.findById(id);
-    if (item === undefined) return { ok: false, reason: "not_found" };
+    if (deps.workItems.findById(id) === undefined) {
+      return { ok: false, reason: "not_found" };
+    }
     const target = deps.leftovers.findTarget(id);
     const state =
       target === undefined
@@ -84,7 +59,7 @@ export function createDecideLeftoverIssue(
       deps.leftovers.keep(target.issue.id, deps.clock.now());
       return { ok: true };
     }
-    if (!closable(target, item.productId)) {
+    if (!isLeftoverClosable(target, deps)) {
       return { ok: false, reason: "issue_in_other_repository" };
     }
     deps.closures.request(

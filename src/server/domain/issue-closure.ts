@@ -11,7 +11,7 @@ import { isOneOf } from "@/server/domain/is-one-of";
  */
 export type IssueCloseState = "keep_open" | "pending" | "closed" | "failed";
 
-/** 閉じる予定の記録。人が閉じると選んだ時刻と、済んだ時刻。 */
+/** 閉じる予定の記録。予定を足した時刻と、済んだ時刻。 */
 export type IssueClosureRecord = {
   readonly requestedAt: Date;
   /** 閉じる前のコメントを書き終えた時刻。書き終えていなければ null。 */
@@ -103,7 +103,7 @@ export function issueClosingNoticeText(
 }
 
 /**
- * 閉じる予定を、あきらめるまでの時間(ミリ秒)。人が閉じると選んだ時刻からである。
+ * 閉じる予定を、あきらめるまでの時間(ミリ秒)。予定を足した時刻からである。
  *
  * 閉じられないまま何週間も過ぎた後に、突然閉じない。断られ続ける予定を、いつまでも試し続けないためでもある。
  * 設定にはしない。
@@ -113,7 +113,7 @@ export const CLOSE_ISSUE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 /**
  * 閉じる予定が、あきらめるほど、古いかを答える。
  *
- * @param requestedAt 人が閉じると選んだ時刻。
+ * @param requestedAt 予定を足した時刻。
  * @param now 今の時刻。
  */
 export function isClosureExpired(requestedAt: Date, now: Date): boolean {

@@ -46,6 +46,10 @@ function list(
   return createListLeftoverIssues({
     leftovers: { listTargets: () => [{ ...TARGET, ...target }] },
     runs: { prBodies: (runId) => (runId === "run-1" ? bodies : []) },
+    workItems: { findById: () => undefined },
+    issues: { findByWorkItem: () => ({ ...TARGET, ...target }).issue },
+    splits: { findParentOf: () => undefined },
+    products: { findRepository: () => undefined },
   })();
 }
 

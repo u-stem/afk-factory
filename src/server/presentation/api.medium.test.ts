@@ -470,6 +470,10 @@ beforeEach(() => {
     listLeftoverIssues: createListLeftoverIssues({
       leftovers: createSqliteIssueLeftoverStore(db),
       runs: runRepository,
+      workItems: repository,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
+      splits: createSqliteWorkItemSplitRepository(db),
+      products: productRepository,
     }),
     getWorkItem: createGetWorkItem({
       pullRequestWaits,

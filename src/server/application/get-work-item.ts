@@ -579,7 +579,7 @@ export function createGetWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<
     ProductRepository,
-    "findById" | "listRegisteredRepositories"
+    "findById" | "listRegisteredRepositories" | "findRepository"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
   /** 項目が、設計で子に分けた親か、分けた子かを見て、親と子へのリンクを読む。 */
@@ -845,7 +845,10 @@ export function createGetWorkItem(deps: {
       issueLeftover:
         leftoverTarget === undefined
           ? null
-          : readIssueLeftover(leftoverTarget, deps.runs),
+          : readIssueLeftover(leftoverTarget, {
+              ...deps,
+              workItems: deps.repository,
+            }),
       review,
       audit: auditLinkOf(auditRequest, deps.repository),
       auditRequestable: auditRequest.kind === "requestable",

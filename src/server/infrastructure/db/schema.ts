@@ -1318,7 +1318,7 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   githubNodeId: text("github_node_id")
     .primaryKey()
     .references(() => githubIssues.githubNodeId),
-  // 人が閉じると選んだ時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。期限の起点になる。
+  // 予定を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。期限の起点になる。
   requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
   // 閉じた後のコメントを、書き終えた時刻。書けたときと、書けたか分からないまま試し直さないと決めたときと、最初から閉じていたときに書く。NULL の間は、閉じた後なら回ごとに試す。
   commentedAt: integer("commented_at", { mode: "timestamp_ms" }),

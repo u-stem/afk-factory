@@ -833,9 +833,9 @@ const commentIntakeStore = createSqliteCommentIntakeStore(db);
 const issueIntakeStore = createSqliteIssueIntakeStore(db, logLine);
 // マージの後の見張りの保存先。見張る回と、人の出番と、作業項目の詳細(マージの後の問題)と、確認済みにする操作が使う。
 const postMergeWatchStore = createSqlitePostMergeWatchStore(db);
-// 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)が使う。
+// 元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)と、マージの後に残った Issue を閉じると選ぶ操作が使う。
 const issueClosureStore = createSqliteIssueClosureStore(db);
-// マージで完了した項目の、元の Issue が残っていないかの記録。確かめる回と、一覧と、作業項目の詳細が使う。
+// マージで完了した項目の、元の Issue が残っていないかの記録。確かめる回と、一覧と、作業項目の詳細と、閉じるか残すかを選ぶ操作が使う。
 const issueLeftoverStore = createSqliteIssueLeftoverStore(db);
 // PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
 const pullRequestIntakeStore = createSqlitePullRequestIntakeStore(db);
@@ -1938,6 +1938,10 @@ const apiUseCases: ApiUseCases = {
   listLeftoverIssues: createListLeftoverIssues({
     leftovers: issueLeftoverStore,
     runs: runRepository,
+    workItems: repository,
+    issues: issueIntakeStore,
+    splits: workItemSplitRepository,
+    products: productRepository,
   }),
   getWorkItem: createGetWorkItem({
     splits: workItemSplitRepository,
