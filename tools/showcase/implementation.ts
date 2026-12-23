@@ -1,5 +1,5 @@
 /**
- * 実装の流れの項目の見本。待機中から完了までの、画面が区別する状態を1つずつ足す。
+ * 実装の流れの項目の見本。着手待ちから完了までの、画面が区別する状態を1つずつ足す。
  *
  * 流れは、パイプラインを動かさず、保存先を通して行を書く。実行は、終わった形で足す。
  * 進行中(`running`)の実行は足さない。サーバーが起動のときに、一時停止にするため。
@@ -78,7 +78,7 @@ export async function seedImplementation(
     throw new Error("The seed work items are missing");
   }
 
-  // 待機中の項目。説明の見出し、チェックリスト、表、コードの囲みが写る。
+  // 着手待ちの項目。説明の見出し、チェックリスト、表、コードの囲みが写る。
   addItem("detail", {
     title: detailSeed.title,
     kind: "feature",

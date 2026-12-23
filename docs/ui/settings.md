@@ -679,7 +679,7 @@
     - 画面だけに残す
     - 理由は [docs/development/entries.md](../development/entries.md) の「画面だけに残す」操作にある
   - 入れた直後に、足すかどうかを1回調べる
-    - 足した項目は、一覧の待機中に出る
+    - 足した項目は、一覧の着手待ちに出る
   - 働き方は、[docs/factory/pipeline.md](../factory/pipeline.md) の「マージした PR の監査」にある
   - 使い方は、[docs/guide/audit.md](../guide/audit.md) にある
 - 「改善案の作業項目の行き先」の行は、GitHub のページの、いちばん下に置く

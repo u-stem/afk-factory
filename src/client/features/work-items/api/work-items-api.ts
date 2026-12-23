@@ -591,7 +591,7 @@ const ITEM_ACTION_RULES = { ...BODY_SENT_RULES, 409: CONFLICT };
 // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
 
 /**
- * 待機中の作業項目を保留にする。保留の項目は、ファクトリーが着手しない。
+ * 着手待ちの作業項目を保留にする。保留の項目は、ファクトリーが着手しない。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
@@ -609,7 +609,7 @@ export async function holdWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 保留の作業項目を、待機中に戻す。並びは、保留にする前の位置のまま。
+ * 保留の作業項目を、着手待ちに戻す。並びは、保留にする前の位置のまま。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
@@ -699,7 +699,7 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
 }
 
 /**
- * 失敗か中止の作業項目を、待機中に戻す。並び順は変えない。
+ * 失敗か中止の作業項目を、着手待ちに戻す。並び順は変えない。
  *
  * 失敗しても例外は投げず、理由を返す。子に分けた親を断られたときは `split_not_retryable` を返す。
  *
@@ -1039,7 +1039,7 @@ export type RequestRereviewResult =
     };
 
 /**
- * 省いて完了にした再レビューを頼む。頼めたら、同じ項目が待機中に戻る。
+ * 省いて完了にした再レビューを頼む。頼めたら、同じ項目が着手待ちに戻る。
  *
  * 失敗しても例外は投げず、理由を返す。
  *

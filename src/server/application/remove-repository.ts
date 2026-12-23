@@ -24,7 +24,7 @@ export type RemoveRepository = (
  * @param deps 保存先。
  * @returns 外したら成功を、プロダクトかリポジトリがなければ `not_found` を、
  *   進行中、一時停止、確認待ちの項目が使っていれば `in_use` を、
- *   確かめずに送られ、待機中、失敗、マージ後の CI 待ちの項目が使っていれば、その数を持つ `confirm_required` を返す関数。
+ *   確かめずに送られ、着手待ち、失敗、マージ後の CI 待ちの項目が使っていれば、その数を持つ `confirm_required` を返す関数。
  */
 export function createRemoveRepository(deps: {
   readonly repository: Pick<ProductRepository, "removeRepository">;

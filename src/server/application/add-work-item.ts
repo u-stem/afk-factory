@@ -36,7 +36,7 @@ type AddWorkItemInput = {
 /**
  * 追加する入口と、作った直後の状態。入口が決めて渡す。リクエストの本文からは受け取らない。
  *
- * `status` を省くと待機中にする。
+ * `status` を省くと着手待ちにする。
  */
 type AddWorkItemEntry = {
   readonly source: WorkItemSource;

@@ -250,7 +250,7 @@ function attributes(
   const note =
     detail.status === "in_review" || detail.status === "merge_checking"
       ? undefined
-      : // 残してあるラベルの付け直しは、確認待ちの「結果が出ました」より先に言う。待機中は、着手できない理由が先である。
+      : // 残してあるラベルの付け直しは、確認待ちの「結果が出ました」より先に言う。着手待ちは、始められない理由が先である。
         (rereviewPendingText(detail) ??
         rowNote(
           {

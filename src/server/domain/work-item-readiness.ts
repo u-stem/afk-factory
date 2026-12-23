@@ -85,7 +85,7 @@ export type WorkItemReadiness = {
 /**
  * ファクトリーだけで決められる、足りないものを答える。エージェントは使わない。
  *
- * 着手できない理由と同じ決め方(`startBlocker`、`effectiveRepository`)で、待機中の項目として確かめる。
+ * 着手できない理由と同じ決め方(`startBlocker`、`effectiveRepository`)で、着手待ちの項目として確かめる。
  * 設定のファイルと拡張リポジトリの印は、リポジトリを確かめた後に付くので、ここでは見ない。
  *
  * @param input `productRepositories` は効いているプロダクトのリポジトリの正式な表記。プロダクトが未定なら undefined。

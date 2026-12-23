@@ -2,7 +2,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 
 /**
- * MCP の入口から、保留の作業項目を待機中に戻すユースケースを作る。
+ * MCP の入口から、保留の作業項目を着手待ちに戻すユースケースを作る。
  *
  * 改善の提案(追加元が `improvement`)は、解かずに `not_releasable` を返す。
  * 保留を解くことが、提案の承認である。ファクトリー自身の提案を、呼んだ Claude が承認しないため。

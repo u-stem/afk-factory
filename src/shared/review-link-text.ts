@@ -7,14 +7,14 @@ type ReviewState = {
   readonly status: WorkItemStatus;
   /** 最新の報告の指摘の件数。報告がないか、決まった形で書けなかったときは null。 */
   readonly findingCount: number | null;
-  /** 待機中のレビューが、再レビューを待っているか。 */
+  /** 着手待ちのレビューが、再レビューを待っているか。 */
   readonly rereviewPending: boolean;
   /** 確認待ちのレビューが、指摘を渡すこと、指摘の修正、その後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait?: FindingFixWait | null | undefined;
 };
 
 // 確認待ちのレビューが、ファクトリーの進めるものを待っている間の文。一覧の行と同じことを、指摘の件数なしで短く言う。
-// 人の出番でないので、「確認待ち」とは言わない。再レビューを待つ文は、待機中のレビューと同じ「再レビュー待ち」である。
+// 人の出番でないので、「確認待ち」とは言わない。再レビューを待つ文は、着手待ちのレビューと同じ「再レビュー待ち」である。
 const WAIT_STATE_TEXTS = {
   handoff_pending: "指摘を渡す待ち",
   fix_queued: "指摘の修正待ち",

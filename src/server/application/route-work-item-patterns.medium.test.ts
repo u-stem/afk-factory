@@ -1530,7 +1530,7 @@ describe.each(["github_issue", "cli"] as const)(
       });
       expect(update("item-a", { startAfter: LATER })).toEqual({ ok: true });
     }
-    // Issue が閉じられて、ファクトリーが中止にした。待機中の項目を中止にするのは、この道だけである。
+    // Issue が閉じられて、ファクトリーが中止にした。着手待ちの項目を中止にするのは、この道だけである。
     function cancel({ repository }: World) {
       repository.finish("item-a", "todo", "canceled", {
         at: T1,
@@ -1870,7 +1870,7 @@ describe("one judgement at a time", () => {
   });
 });
 
-// 実装の段階で、コミットなしで失敗した実行。やり直した後の項目は、待機中に戻っている。
+// 実装の段階で、コミットなしで失敗した実行。やり直した後の項目は、着手待ちに戻っている。
 function failedRun(
   overrides: Partial<NewRun> = {},
   changes: Parameters<

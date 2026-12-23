@@ -9,7 +9,7 @@ export const repositoryPath = z.object({
   repositoryId: entityId,
 });
 
-// 外す要求の本文。待機中、失敗、マージ後の CI 待ちの項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
+// 外す要求の本文。着手待ち、失敗、マージ後の CI 待ちの項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
 export const removeRepositoryBody = z.object({
   confirmed: z.boolean().default(false),
 });

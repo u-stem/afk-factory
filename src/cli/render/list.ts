@@ -114,7 +114,7 @@ function doneCountOf(
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
  * @param filter 絞った条件(プロダクトと状態。絞っていなければ undefined)と、自動進行の入切。
- *   入切は、待機中の見出しの横の文を決める。ファクトリーの状態を読めていなければ undefined。
+ *   入切は、着手待ちの見出しの横の文を決める。ファクトリーの状態を読めていなければ undefined。
  * @returns 出力する行。
  */
 export function renderUnfinished(

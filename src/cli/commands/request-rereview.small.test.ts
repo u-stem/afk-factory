@@ -41,7 +41,7 @@ describe("afkctl request-rereview", () => {
 
     expect([result.code, result.stdout, result.calls.at(-1)?.body]).toEqual([
       0,
-      "#16 「acme/blog#7 のレビュー」を待機中に戻しました。もう一度レビューします。\n",
+      "#16 「acme/blog#7 のレビュー」を着手待ちに戻しました。もう一度レビューします。\n",
       {},
     ]);
   });

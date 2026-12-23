@@ -1,5 +1,5 @@
 /**
- * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来た項目が「予約」から「待機中」へ移ることを確かめる。
+ * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来た項目が「予約」から「着手待ち」へ移ることを確かめる。
  *
  * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
@@ -505,7 +505,7 @@ test("an item moves from the scheduled section to the queue at its start time, w
   await page.clock.install();
   await openScreen(page, `${factory.url}/auto`, "作業項目");
   const scheduled = section(page, /^予約/);
-  const queued = section(page, /^待機中/).getByRole("listitem");
+  const queued = section(page, /^着手待ち/).getByRole("listitem");
   await expect(scheduled.getByRole("listitem")).toHaveCount(1);
   await expect(queued).toHaveCount(2);
 

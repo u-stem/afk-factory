@@ -118,7 +118,7 @@ export type ShowcaseContext = {
   readonly products: ReturnType<typeof createSqliteProductRepository>;
   /** 今から `minutes` 分前の時刻。 */
   readonly ago: (minutes: number) => Date;
-  /** 項目を待機中で足し、鍵に結ぶ。 */
+  /** 項目を着手待ちで足し、鍵に結ぶ。 */
   readonly addItem: (key: string, spec: ItemSpec) => string;
   /** 項目の足す値を作る。保存先が違う入口(GitHub の Issue など)が、足すときに使う。 */
   readonly newItem: (key: string, spec: ItemSpec) => NewWorkItem;

@@ -63,7 +63,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "ok":
       printSuccess(
         context,
-        `${nameOf(item)}の PR を閉じ、やり直します。待機中に戻しました。`,
+        `${nameOf(item)}の PR を閉じ、やり直します。着手待ちに戻しました。`,
       );
       advise(context, "閉じた PR とブランチは GitHub に残ります。");
       return;

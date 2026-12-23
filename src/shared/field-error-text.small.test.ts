@@ -39,7 +39,7 @@ describe("describeFieldError", () => {
     [
       "locked start time",
       { field: "startAfter", code: "locked" },
-      "変えられるのは、待機中と保留の間だけです。",
+      "変えられるのは、着手待ちと保留の間だけです。",
     ],
     [
       "pattern that the kind cannot choose",

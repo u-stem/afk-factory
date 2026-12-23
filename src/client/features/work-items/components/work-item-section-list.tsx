@@ -21,7 +21,7 @@ import {
 
 // タブの区切りの並び。区切りは「人の出番の順」に上から並べ、項目がない区切りは出さない(groupWorkItems)。
 // 見出しは、タブに項目のある区切りが2つ以上あるときと、予約があるときだけ出す(showsSectionHeadings)。
-// `now` は、分の境目ごとに進む今の時刻。開始日時が来た項目を、読み直さなくても、予約から待機中へ移す。
+// `now` は、分の境目ごとに進む今の時刻。開始日時が来た項目を、読み直さなくても、予約から着手待ちへ移す。
 export function SectionList({
   tab,
   order,
@@ -48,7 +48,7 @@ export function SectionList({
     mounted.current = true;
   }, []);
   const tabSections = sectionsOfTab(tab);
-  // 並べ替える待機中がこのタブに入るかで、順位の欄を取るかを決める。
+  // 並べ替える着手待ちがこのタブに入るかで、順位の欄を取るかを決める。
   const hasTodo = tabSections.includes("todo");
   const tabItems = order.items.filter((item) => tabOfItem(item) === tab);
   const notes = new Map(
@@ -96,8 +96,8 @@ export function SectionList({
           </AnimatePresence>
         );
       })}
-      {/* 待機中の行のリンクに結び付ける、並べ替えの操作の説明。目には見せない。 */}
-      {/* 待機中の区切りが出入りしても残るよう、区切りの外に置く。 */}
+      {/* 着手待ちの行のリンクに結び付ける、並べ替えの操作の説明。目には見せない。 */}
+      {/* 着手待ちの区切りが出入りしても残るよう、区切りの外に置く。 */}
       {hasTodo && (
         <p id={hintId} hidden>
           {reorderHint(isApplePlatform(navigator.userAgent))}

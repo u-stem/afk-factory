@@ -101,7 +101,7 @@ describe("renderUnfinished", () => {
       "   #1  機能    壊れた項目  12月4日",
       "               検証が通りませんでした",
       "",
-      "待機中 1  上から順に着手します",
+      "着手待ち 1  上から順に着手します",
       "   #3  機能    待つ項目    12月4日",
       "",
       "保留 1  着手されません",
@@ -131,7 +131,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinished(list, [], PLAIN)).toEqual([
-      "待機中 1  上から順に着手します",
+      "着手待ち 1  上から順に着手します",
       "  #3  機能  待つ項目  12月4日",
       "",
       "予約 2",
@@ -172,7 +172,7 @@ describe("renderUnfinished", () => {
       "› 進行中 1",
       "› レビュー・修正待ち 2",
       "› マージ後の CI 待ち 1",
-      "- 待機中 1  上から順に着手します",
+      "- 着手待ち 1  上から順に着手します",
     ]);
   });
 
@@ -253,7 +253,7 @@ describe("renderUnfinished", () => {
         factory: { autoRun: false, updatePending: null },
       }),
     ).toEqual([
-      "待機中 1  自動進行が切れているため着手されません",
+      "着手待ち 1  自動進行が切れているため着手されません",
       "  #1  機能  a  12月4日",
     ]);
   });
@@ -269,7 +269,7 @@ describe("renderUnfinished", () => {
       unfinished(list, [], PLAIN, {
         factory: { autoRun: true, updatePending: null },
       })[0],
-    ).toBe("待機中 1  上から順に着手します");
+    ).toBe("着手待ち 1  上から順に着手します");
   });
 
   test("says the waiting items wait for an automatic update", () => {
@@ -283,7 +283,7 @@ describe("renderUnfinished", () => {
       unfinished(list, [], PLAIN, {
         factory: { autoRun: true, updatePending: UPDATE_PENDING },
       })[0],
-    ).toBe(`待機中 1  ${UPDATE_PENDING}`);
+    ).toBe(`着手待ち 1  ${UPDATE_PENDING}`);
   });
 
   test("adds the product column only when an item has a product", () => {
@@ -297,7 +297,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
-      "待機中 2  上から順に着手します",
+      "着手待ち 2  上から順に着手します",
       "  #1  機能  a  ストア  12月4日",
       "  #2  機能  b          12月4日",
     ]);
@@ -314,7 +314,7 @@ describe("renderUnfinished", () => {
     };
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
-      "待機中 2  上から順に着手します",
+      "着手待ち 2  上から順に着手します",
       "  #1  機能  a  ストア  12月4日",
       "  #2  機能  b          12月4日",
     ]);

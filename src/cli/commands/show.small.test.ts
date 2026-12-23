@@ -72,7 +72,7 @@ describe("afkctl show", () => {
     });
 
     expect(result.stdout).toMatch(
-      /\n {2}状態 +[^\n]*待機中\n +12月24日 17:00 から\n/,
+      /\n {2}状態 +[^\n]*着手待ち\n +12月24日 17:00 から\n/,
     );
   });
 

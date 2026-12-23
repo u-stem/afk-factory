@@ -202,7 +202,7 @@ test("a work item goes from its start to a merged pull request, and the pieces p
       pullRequestReviewPosting: true,
       reviewFindingFix: false,
     });
-    // 項目は足されるが、CI が終わるまで、待機中のまま着手しない。
+    // 項目は足されるが、CI が終わるまで、着手待ちのまま始まらない。
     await expect
       .poll(
         async () => {

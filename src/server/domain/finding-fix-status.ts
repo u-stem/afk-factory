@@ -196,8 +196,8 @@ export function judgeFindingFixWait(
  * ファクトリーが作った PR の項目が、その PR のレビューの結果を待っているときの、段階。
  *
  * - `reviewing`: レビューの項目が進行中
- * - `review_queued`: レビューの項目が待機中で、人が何もしなくても始まる
- * - ほかは、確認待ちのレビューの項目が待っているもの(`FindingFixWait`)。待機中の再レビューは `rereview_pending` にする
+ * - `review_queued`: レビューの項目が着手待ちで、人が何もしなくても始まる
+ * - ほかは、確認待ちのレビューの項目が待っているもの(`FindingFixWait`)。着手待ちの再レビューは `rereview_pending` にする
  */
 export type ReviewResultStage = "reviewing" | "review_queued" | FindingFixWait;
 
@@ -214,7 +214,7 @@ export type ReviewResultWaiting = {
  * レビューの項目が保留、一時停止、失敗、入力待ち、完了、中止のときは、人が何もしないと結果が出ないか、結果が出終えているので、待っていない。
  *
  * @param review その PR のいちばん新しいレビューの項目。
- *   `startsByItself` は、待機中の項目が、人が何もしなくても始まるか。`rereviewPending` は、待機中の項目が再レビューを待っているか。
+ *   `startsByItself` は、着手待ちの項目が、人が何もしなくても始まるか。`rereviewPending` は、着手待ちの項目が再レビューを待っているか。
  *   `findingFixWait` は、確認待ちの項目が待っているもの。
  * @returns 段階。待っていなければ null。
  */

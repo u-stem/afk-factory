@@ -36,7 +36,7 @@ const SCREEN_DIFFERS: Partial<Record<StartIdleReason, StatusTone | null>> = {
   not_logged_in: null,
   login_expired: null,
   // サーバーは、実行が動いている間だけの理由なので `none` にする(スリープの防ぎ方を `busy` と揃える)。
-  // 画面は、待機中の項目が始まらない理由を伝えるため、時間が経てば解ける `waiting` で出す。
+  // 画面は、着手待ちの項目が始まらない理由を伝えるため、時間が経てば解ける `waiting` で出す。
   update_pending: "waiting",
 };
 

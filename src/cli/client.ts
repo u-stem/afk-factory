@@ -318,7 +318,7 @@ export type AfkApi = {
     id: string,
     runId: string,
   ) => Promise<RequestReviewPostResult>;
-  /** 細かい指摘だけだったので省いた再レビューを頼む。頼めたら、同じ項目が待機中に戻る。 */
+  /** 細かい指摘だけだったので省いた再レビューを頼む。頼めたら、同じ項目が着手待ちに戻る。 */
   readonly requestRereview: (id: string) => Promise<RequestRereviewResult>;
   /** 完了した項目の、マージした PR の監査を頼む。設定の「マージした PR の監査」には従わない。足すのは監査の項目で、着手は調査と同じ決まりに従う。 */
   readonly requestAudit: (id: string) => Promise<RequestAuditResult>;

@@ -64,7 +64,7 @@ function useOpensDialog(setOpen: (open: boolean) => void): ActionControl {
  * 詳細の画面の、状態の操作。上の帯のボタン、「…」のメニュー、⌘K のコマンドが、同じ操作を共有する。
  *
  * @param item 操作する作業項目。
- * @param run 今の実行。待機中は undefined。
+ * @param run 今の実行。着手待ちは undefined。
  * @param dialogs 操作が開くダイアログ。
  * @returns 操作ごとの状態(`controls`)と始める関数(`starts`)、今できる操作(`actions`)、
  *   帯に置く操作(`bar`)と「…」のメニューへ移す操作(`overflow`)。

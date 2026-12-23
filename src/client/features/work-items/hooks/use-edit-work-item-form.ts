@@ -156,7 +156,7 @@ export function useEditWorkItemForm(
   // 比べと下書きと保存は、入力が持つパターンのまま使う。「ファクトリーに任せる」が入っている間の扱いは、`changedFields` と `updateBody` が決める。
   // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
-  // 開始日時は、待機中と保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う。
+  // 開始日時は、着手待ちと保留の間だけ変えられる。ほかの状態では欄を出さないので、下書きの値も保存した値に戻して扱う。
   const startAfterLocked = !takesStartAfter(item.status);
   const shown = {
     ...caused,

@@ -156,7 +156,7 @@ type Options = {
   autoRun?: boolean;
   keepAwake?: boolean;
   idleReason?: StartIdleReason | null;
-  /** 並んでいる項目。既定は、リポジトリが決まった待機中の項目。 */
+  /** 並んでいる項目。既定は、リポジトリが決まった着手待ちの項目。 */
   items?: readonly Partial<StartCandidate>[];
   /** 一時停止の実行。項目は、同じ ID の一時停止の項目として並ぶ。 */
   paused?: readonly (Partial<Run> & { readonly autoResumes?: number })[];

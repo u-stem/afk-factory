@@ -185,7 +185,7 @@ const PATTERN_UNCHOSEN = and(
   isNull(workItems.patternChosenBy),
 );
 
-// ファクトリーが、パターンの判断を始められる行。待機中の行だけである。
+// ファクトリーが、パターンの判断を始められる行。着手待ちの行だけである。
 const PATTERN_UNSETTLED = and(eq(workItems.status, "todo"), PATTERN_UNCHOSEN);
 
 // ファクトリーが、始めた判断の終わり(選びか、印の取り消し)を書ける行。
@@ -349,7 +349,7 @@ export function recordStatusChange(
       )
       .run();
   }
-  // やり直しで待機中へ戻すときは、ファクトリーがパターンを選び直せるようにする。更新日時は変えない。
+  // やり直しで着手待ちへ戻すときは、ファクトリーがパターンを選び直せるようにする。更新日時は変えない。
   // 判断の印は、いつも消す。ファクトリーが選んだ既定のパターンも消す。選んだ既定でないパターンと、人の選びは残す。
   if (change.resetPatternJudgement === true) {
     tx.update(workItems)

@@ -48,7 +48,7 @@ test("Escape closes the palette and returns focus to the previous element", asyn
   await expect(link).toBeFocused();
 });
 
-// 見本(`tools/showcase/`)の、完了した項目と、待機中の項目の題。
+// 見本(`tools/showcase/`)の、完了した項目と、着手待ちの項目の題。
 const FINISHED_TITLE = "商品の詳細に、レビューの件数を出す";
 const WAITING_TITLE =
   "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする";

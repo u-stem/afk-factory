@@ -496,7 +496,7 @@ describe("patternMarkAfterUpdate", () => {
         ).toEqual(AFTER);
       });
 
-      // 待機中の項目だけは、判断を待っていても、新しい印を書く。
+      // 着手待ちの項目だけは、判断を待っていても、新しい印を書く。
       const marksUnjudged = status === "todo";
 
       test(`${marksUnjudged ? "marks" : "does not mark"} an item that was not judged yet`, () => {

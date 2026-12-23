@@ -106,7 +106,7 @@ function StartAfterProperty({
   );
 }
 
-// 項目の今の PR。PR ができたときと、待機中に戻したときは、行が高さごと出入りする。
+// 項目の今の PR。PR ができたときと、着手待ちに戻したときは、行が高さごと出入りする。
 function PullRequestProperty({
   pullRequest,
 }: {
