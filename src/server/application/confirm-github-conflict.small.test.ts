@@ -33,7 +33,7 @@ function setUp(
   answers: readonly [PullRequestStatus, ...(PullRequestStatus | undefined)[]],
   options: {
     readonly contained?: boolean | Error;
-    /** この回数だけ `stop.check()` を通した後に、止まったことにする。 */
+    /** この回数だけ待った後の `stop.check()` で、止まったことにする。0 なら、待つ前の確かめで止まる。 */
     readonly stopAfterWaits?: number;
   } = {},
 ) {
@@ -171,6 +171,19 @@ describe("confirmGithubConflict", () => {
         "could not find whether the pull request already has the tip of the default branch: Error: boom",
       ),
     );
+  });
+
+  test("does not wait or read when it is stopped while git checks the tip", async () => {
+    const world = setUp([UNKNOWN], { stopAfterWaits: 0 });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect([
+      failure,
+      world.ancestors.length,
+      world.waits,
+      world.reads(),
+    ]).toEqual([new Error("stopped"), 1, [], 0]);
   });
 
   test("does not read again when it is stopped during a wait", async () => {

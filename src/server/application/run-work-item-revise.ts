@@ -4,6 +4,7 @@ import type {
   MergeForResolution,
   TreeDiffEntry,
 } from "@/server/application/ports/git-workspace";
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type {
   Run,
   RunChanges,
@@ -71,8 +72,10 @@ import {
   withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
 import {
-  recordCleanMergeReplies,
+  recordConflictView,
   recordEntryReplies,
+  recordPushedMergeReplies,
+  unmergedReplyOf,
 } from "@/server/application/run-work-item-replies";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import {
@@ -87,7 +90,6 @@ import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
-  CONFLICT_GONE_REPLY_BODY,
   isConflictEntryKind,
   isFindingOnly,
   judgeNoCommitEnding,
@@ -206,11 +208,12 @@ function rejectUnsafeReviewState(
   );
 }
 
-// ファクトリーが並べた依頼(レビューの指摘)の実行を、エージェントを起こす前に、費用を払わずに止める確かめ。
-// PR が開いていて、承認済みでなく、自動マージもないときだけ、進める。読めないときは、準備の失敗にする。
-async function rejectUnsafeBeforeFix(flow: RunFlow): Promise<void> {
+// 準備のときの PR の状態を読む。読めないか、開いていなければ、準備の失敗にする。
+async function readOpenPullRequest(
+  flow: RunFlow,
+  prNumber: number,
+): Promise<Extract<PullRequestStatus, { readonly state: "open" }>> {
   const { deps, run, stop } = flow;
-  const { prNumber } = pullRequestOf(run);
   const status = await deps.pullRequests.state(run.repository, prNumber);
   stop.check();
   if (status === undefined) {
@@ -225,6 +228,14 @@ async function rejectUnsafeBeforeFix(flow: RunFlow): Promise<void> {
       `pull request #${prNumber} is no longer open (${status.state})`,
     );
   }
+  return status;
+}
+
+// ファクトリーが並べた依頼(レビューの指摘)の実行を、エージェントを起こす前に、費用を払わずに止める確かめ。
+// PR が開いていて、承認済みでなく、自動マージもないときだけ、進める。読めないときは、準備の失敗にする。
+async function rejectUnsafeBeforeFix(flow: RunFlow): Promise<void> {
+  const { prNumber } = pullRequestOf(flow.run);
+  const status = await readOpenPullRequest(flow, prNumber);
   rejectUnsafeReviewState(prNumber, status, "start the fix");
 }
 
@@ -243,11 +254,11 @@ const BRANCH_DETAIL_MAX_LENGTH = 100;
 /**
  * 準備のときの、PR のブランチと既定のブランチを合わせた結果。
  *
- * - `clean`: 衝突がなく、取り込む用もない。PR のブランチの先頭のまま進める
+ * - `clean`: 手元では衝突がなく、取り込まない。PR のブランチの先頭のまま進める。`confirmed` は、GitHub の判断が決まったか。偽なら、読み直しの上限までに決まらなかった
  * - `merged`: マージのコミットの上で進める。`conflicts` が空なら、手元では衝突がないのに、GitHub が衝突と判断し続けた PR である
  */
 type PreparedMerge =
-  | { readonly kind: "clean" }
+  | { readonly kind: "clean"; readonly confirmed: boolean }
   | {
       readonly kind: "merged";
       readonly mergeCommit: string;
@@ -290,20 +301,7 @@ async function mergeForPreparation(
       "resolving a conflict needs git 2.38 or newer (git merge-tree --write-tree), and the git of the server is older",
     );
   }
-  const status = await deps.pullRequests.state(run.repository, prNumber);
-  stop.check();
-  if (status === undefined) {
-    throw new RunFailure(
-      "setup_failed",
-      `could not read the state of pull request #${prNumber}`,
-    );
-  }
-  if (status.state !== "open") {
-    throw new RunFailure(
-      "setup_failed",
-      `pull request #${prNumber} is no longer open (${status.state})`,
-    );
-  }
+  const status = await readOpenPullRequest(flow, prNumber);
   if (isAutomaticRequest(request)) {
     rejectUnsafeReviewState(prNumber, status, "resolve the conflict");
   }
@@ -342,7 +340,9 @@ async function mergeForPreparation(
       target: synced.sha,
       first: status,
     });
-    if (view !== "conflicting") return { kind: "clean" };
+    if (view !== "conflicting") {
+      return { kind: "clean", confirmed: view === "stale" };
+    }
   }
   // push の前に作るきれいなマージのコミットの題には、2つのブランチの名前が入る。形に合わなければ、エージェントを起こす前に断る。
   for (const name of [synced.defaultBranch, run.branch]) {
@@ -546,6 +546,7 @@ export async function prepareRevision(
       );
     }
   }
+  answerUnmerged(deps, request, merge);
   return {
     configSha: prBase,
     base: start,
@@ -558,6 +559,17 @@ export async function prepareRevision(
     review: null,
     usage,
   };
+}
+
+// 取り込みのマージをしなかった準備が、GitHub の判断を確かめられたかを、衝突の解消の依頼の答えに残す。
+// 準備の最後に書く。準備の途中で止まれば、準備からやり直して、判断も変わりうるため。
+function answerUnmerged(
+  deps: RunWorkItemDeps,
+  request: ChangeRequest | undefined,
+  merge: PreparedMerge | undefined,
+): void {
+  if (request === undefined || merge?.kind !== "clean") return;
+  recordConflictView(deps, request, merge.confirmed);
 }
 
 /**
@@ -594,10 +606,10 @@ export function startsAtVerification(context: RunContext): boolean {
 }
 
 /**
- * 衝突がもうなかった衝突の解消の依頼を、エージェントを起こさずに、答えだけで終わらせる。PR は更新しない。
+ * 取り込みのマージをしなかった衝突の解消の依頼を、エージェントを起こさずに、答えだけで終わらせる。PR は更新しない。
  *
  * 次の順に進める。
- * 1. すべての中身に、決まった文の `answer` を保存する(`CONFLICT_GONE_REPLY_BODY`)
+ * 1. すべての中身に、決まった文の `answer` を保存する(`unmergedReplyOf`)。GitHub の判断を確かめられなかったときは、衝突していなかったとは言わない
  * 2. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は `request_answered`
  *
  * 費用も、動いた時間も、書かない(エージェントを起こしていない)。人の修正依頼には数えない(`request_answered`)。
@@ -609,11 +621,7 @@ export function finishConflictGone(context: RunContext): void {
   const { deps } = context;
   context.stop.check();
   deps.changeRequests.recordReplies(
-    requestOf(context).entries.map((entry) => ({
-      entryId: entry.id,
-      kind: "answer" as const,
-      body: CONFLICT_GONE_REPLY_BODY,
-    })),
+    requestOf(context).entries.map(unmergedReplyOf),
     deps.clock.now(),
   );
   finishAnswered(context, "request_answered");
@@ -735,6 +743,7 @@ function requestOf(context: RunContext): ChangeRequest {
  *
  * 答えは、検証を通った後、秘密の値の走査と push の前に頼む(`recordEntryReplies`)。
  * 直しの後のコミットを、答えに反映させるため。走査か push で失敗しても、答えは残る。
+ * 衝突なしに取り込めた実行の、衝突の解消の依頼の答えだけは、push の後に保存する(`recordPushedMergeReplies`)。push したと言う文だからである。
  * 答えか本文を書かせる起動が、実行の金額か時間の上限に達したときも、検証を通ったコミットは push する。答えは決まった文になり、本文は前のままにする。
  * 同じ呼び出しで、PR の本文のうち、エージェントが書いた文も、書き直させる。ファクトリーが前に書いた文(控え)を、PR を作った実行から引いて渡す。
  *
@@ -819,14 +828,10 @@ export async function reviseWork(
 }
 
 // 既定のブランチの取り込みだけを push する実行の、依頼の中身ごとの答えを保存する。
-// 衝突の解消の依頼だけなら、エージェントに頼まず、決まった文だけを保存する。
+// 衝突の解消の依頼の答えは、push の後に保存する(`recordPushedMergeReplies`)。その依頼だけなら、ここでは何も頼まない。
 // ほかの中身があれば、答えを書かせる。直したと答えた中身があれば、コミットがないのは食い違いなので、push せずに `no_commits` で失敗にする。
 async function replyWithoutCommits(context: RunContext): Promise<void> {
   const request = requestOf(context);
-  if (asksOnlyToResolve(request)) {
-    recordCleanMergeReplies(context, request);
-    return;
-  }
   const { kinds } = await recordEntryReplies(context, request, false);
   const claimsFix = request.entries.some(
     (entry, index) =>
@@ -1004,7 +1009,7 @@ async function tryReadRangeChanges(
  * - 記録の前の文の閉じる語の包み
  * - 記録の前の、エージェントが書いた文。エージェントが書き直した本文を返し、人が書き換えていないときだけ、置き換える
  *
- * 書き直した本文を使わないとき(返さなかった、上限を超えた、控えがない、人が書き換えた)は、文は前のまま残し、そのことを実行の失敗の詳細に残す。実行は成功にする。
+ * 書き直した本文を使わないとき(取り込みだけを push した、返さなかった、上限を超えた、控えがない、人が書き換えた)は、文は前のまま残し、そのことを実行の失敗の詳細に残す。実行は成功にする。
  * 書き直した本文は、PR を作るときと同じに、秘密の値の走査にかけ、閉じる語を包む。走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` にする。
  *
  * 次の順に進める。
@@ -1015,6 +1020,7 @@ async function tryReadRangeChanges(
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
  *    - 人の確認が要る変更の印と、変更の要約と、危険度は、5 の後の push の直前に決める。コミットの閉じる語の参照も、そこで読む
+ *    - 衝突なしに取り込めた実行(`mergedCleanly`)は、通った直後に、衝突の解消の依頼の答えを保存する
  * 7. 本文を書き換える。記録は、PR の基点から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
  *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
  *    - 文を置き換えなかったときは、記録に、そのわけの1行を書く(`proseNoticeLine`)
@@ -1154,6 +1160,7 @@ async function publishRevision(
     sha: toPush,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
+  recordPushedMergeReplies(context, queued);
   // push したので、PR は、もう衝突していない。GitHub は、push の直後は計算を終えず、`unknown` を答えるので、待たずに印を外す。
   if (context.resolution !== null && context.runKind.kind === "revision") {
     deps.pullRequestConflicts.set(context.runKind.originRunId, false);

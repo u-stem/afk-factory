@@ -12,6 +12,7 @@ import {
   CLEAN_MERGE_REPLY_BODY,
   CONFLICT_ENTRY_BODY,
   CONFLICT_GONE_REPLY_BODY,
+  CONFLICT_UNCONFIRMED_REPLY_BODY,
 } from "@/server/domain/change-request";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
@@ -267,18 +268,18 @@ describe("a pull request that only GitHub calls conflicting", () => {
   });
 });
 
-describe("a pull request whose conflict on GitHub was only an old value", () => {
-  test.each(["mergeable", "unknown"] as const)(
-    "pushes nothing when GitHub answers %s",
-    async (mergeable) => {
+describe("a pull request that GitHub does not keep calling conflicting", () => {
+  test.each([
+    ["mergeable", CONFLICT_GONE_REPLY_BODY],
+    ["unknown", CONFLICT_UNCONFIRMED_REPLY_BODY],
+  ] as const)(
+    "pushes nothing, and says what it knows, when GitHub answers %s",
+    async (mergeable, body) => {
       const world = setUp(mergeable);
 
       await world.resolve("conflict");
 
-      expect([world.pushes, replies()]).toEqual([
-        [],
-        [["answer", CONFLICT_GONE_REPLY_BODY]],
-      ]);
+      expect([world.pushes, replies()]).toEqual([[], [["answer", body]]]);
     },
   );
 });

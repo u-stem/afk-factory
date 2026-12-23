@@ -43,11 +43,14 @@ import {
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
+import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
   CLEAN_MERGE_REPLY_BODY,
   CONFLICT_ENTRY_BODY,
+  CONFLICT_GONE_REPLY_BODY,
+  CONFLICT_UNCONFIRMED_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
   limitedReplyBody,
   PR_BODY_MAX_LENGTH,
@@ -995,8 +998,26 @@ function setUp(options: Options = {}) {
       },
     },
     changeRequests: {
-      findByRunId: () =>
-        options.request === null ? undefined : (options.request ?? REQUEST),
+      // 保存した答えは、次に読む依頼に入る。
+      findByRunId: () => {
+        if (options.request === null) return undefined;
+        const request = options.request ?? REQUEST;
+        const saved = new Map(
+          recordedReplies.flatMap(({ replies, at }) =>
+            replies.map(({ entryId, kind, body }) => [
+              entryId,
+              { kind, body, repliedAt: at },
+            ]),
+          ),
+        );
+        return {
+          ...request,
+          entries: request.entries.map((entry) => ({
+            ...entry,
+            reply: saved.get(entry.id) ?? entry.reply,
+          })),
+        };
+      },
       recordReplies: (replies: readonly EntryReply[], at: Date) => {
         recordedReplies.push({ replies, at });
         order.push("record");
@@ -4829,7 +4850,7 @@ describe("a revision run that resolves a conflict", () => {
         expect([
           world.requests.length > 0,
           world.requests[0]?.prompt.includes(
-            "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。",
+            "「衝突の解消の依頼」と書いた修正依頼の衝突は、手元で取り込んでみると、ありませんでした。その依頼のために、直すものはありません。",
           ),
           world.requests[0]?.prompt.includes("conflict-paths"),
         ]).toEqual([true, true, false]);
@@ -5383,6 +5404,26 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
     commits: [[], [NEW_COMMIT_SIGNED]],
     branchHeads: [M0, NEW_COMMIT],
   };
+  // 準備を終えた後に止まった実行。
+  const STOPPED_MERGE: Run = {
+    ...PUBLISHING,
+    baseSha: M0,
+    targetSha: TARGET,
+    conflictHeadSha: REMOTE_HEAD,
+    defaultBranch: "trunk",
+  };
+  const AUTO_REQUEST: ChangeRequest = {
+    ...CONFLICT_REQUEST,
+    entries: [
+      {
+        id: "entry-1",
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ],
+  };
   const repliesOf = (world: ReturnType<typeof setUp>) =>
     world.recordedReplies.flatMap((recorded) => recorded.replies);
 
@@ -5434,12 +5475,51 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
     expect(world.conflictMarks).toEqual([]);
   });
 
-  test("replies with the fixed text", async () => {
+  test("replies with the fixed text, after the push", async () => {
     const world = setUp(PUSHED_MERGE);
 
     await world.start();
 
-    expect(repliesOf(world)).toEqual([PUSH_REPLY]);
+    expect([repliesOf(world), world.order]).toEqual([
+      [PUSH_REPLY],
+      ["push", "record"],
+    ]);
+  });
+
+  test.each<[string, RunFailure["kind"], Options]>([
+    [
+      "the push is refused",
+      "publish_failed",
+      { push: { ok: false, detail: "rejected" } },
+    ],
+    [
+      "the scan finds a secret in the merge commit",
+      "leak_found",
+      {
+        objectScan: {
+          kind: "found",
+          findings: [{ kind: "pr_text", rule: "r", field: "body", line: 1 }],
+        },
+      },
+    ],
+    [
+      "a person approved in between",
+      "review_state_unsafe",
+      {
+        request: AUTO_REQUEST,
+        prStatuses: [
+          CONFLICTING_ON_TRUNK,
+          CONFLICTING_ON_TRUNK,
+          { ...CONFLICTING_ON_TRUNK, approved: true },
+        ],
+      },
+    ],
+  ])("does not say that it pushed when %s", async (_case, kind, options) => {
+    const world = setUp({ ...PUSHED_MERGE, ...options });
+
+    await world.start();
+
+    expect([world.latest().failureKind, repliesOf(world)]).toEqual([kind, []]);
   });
 
   test("scans the merge commit, but not the empty range", async () => {
@@ -5469,11 +5549,109 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
 
     await world.start();
 
-    expect([world.pushes, world.waits, repliesOf(world)[0]?.kind]).toEqual([
-      [],
-      [3000, 3000, 3000, 3000],
-      "answer",
-    ]);
+    expect([world.pushes, world.waits]).toEqual([[], [3000, 3000, 3000, 3000]]);
+  });
+
+  describe("when GitHub does not settle", () => {
+    const UNSETTLED: Options = {
+      ...PUSHED_MERGE,
+      prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "unknown" },
+      branchHeads: [REMOTE_HEAD],
+    };
+    const UNCONFIRMED_REPLY = {
+      entryId: "entry-1",
+      kind: "answer" as const,
+      body: CONFLICT_UNCONFIRMED_REPLY_BODY,
+    };
+    const ANSWERS: readonly EntryReplyDraft[] = [
+      { entry: 1, kind: "answer", body: "Gone." },
+      { entry: 2, kind: "answer", body: "On purpose." },
+    ];
+    const answeredBefore = (body: string): ChangeRequest => ({
+      ...CONFLICT_AND_QUESTION,
+      entries: CONFLICT_AND_QUESTION.entries.map((entry) =>
+        entry.kind === "conflict"
+          ? { ...entry, reply: { kind: "answer", body, repliedAt: NOW } }
+          : entry,
+      ),
+    });
+
+    test("does not say that there was no conflict", async () => {
+      const world = setUp(UNSETTLED);
+
+      await world.start();
+
+      expect([world.latest().result, repliesOf(world).at(-1)]).toEqual([
+        "succeeded",
+        UNCONFIRMED_REPLY,
+      ]);
+    });
+
+    test("keeps that reply next to the answer to a question", async () => {
+      const world = setUp({
+        ...UNSETTLED,
+        request: CONFLICT_AND_QUESTION,
+        replies: [ANSWERS],
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies.at(-1)?.replies).toEqual([
+        UNCONFIRMED_REPLY,
+        { entryId: "entry-2", kind: "answer", body: "On purpose." },
+      ]);
+    });
+
+    test("keeps that reply when it continues after a stop", async () => {
+      const world = setUp({
+        ...UNSETTLED,
+        request: answeredBefore(CONFLICT_UNCONFIRMED_REPLY_BODY),
+        run: { ...PUBLISHING, phase: "implementing" },
+        replies: [ANSWERS],
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies.at(-1)?.replies[0]).toEqual(
+        UNCONFIRMED_REPLY,
+      );
+    });
+
+    test("takes that reply back when it prepares again and GitHub settled", async () => {
+      const world = setUp({
+        ...UNSETTLED,
+        prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "mergeable" },
+        request: answeredBefore(CONFLICT_UNCONFIRMED_REPLY_BODY),
+        replies: [ANSWERS],
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies.at(-1)?.replies[0]?.body).toBe(
+        CONFLICT_GONE_REPLY_BODY,
+      );
+    });
+
+    test("asks for the reply again when it prepares again and the branches conflict", async () => {
+      const world = setUp({
+        ...MERGED_ON_TARGET,
+        request: {
+          ...CONFLICT_REQUEST,
+          entries: answeredBefore(
+            CONFLICT_UNCONFIRMED_REPLY_BODY,
+          ).entries.slice(0, 1),
+        },
+        commits: [[NEW_COMMIT_SIGNED]],
+        markers: [[]],
+        replies: [[{ entry: 1, kind: "fix", body: "Kept both sides." }]],
+      });
+
+      await world.start();
+
+      expect(repliesOf(world)).toEqual([
+        { entryId: "entry-1", kind: "fix", body: "Kept both sides." },
+      ]);
+    });
   });
 
   describe("when a check fails on the merged tree", () => {
@@ -5499,6 +5677,28 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
         world.leakScans.map(({ from, to }) => [from, to]),
         repliesOf(world),
       ]).toEqual([[[M0, NEW_COMMIT]], [PUSH_REPLY]]);
+    });
+
+    test("asks the same session to go on when it stopped during the fix", async () => {
+      const world = setUp({
+        ...FIXED_ONCE,
+        run: { ...STOPPED_MERGE, phase: "fixing", fixCount: 1 },
+        commandResults: {},
+        commits: [[NEW_COMMIT_SIGNED]],
+        branchHeads: [NEW_COMMIT],
+      });
+
+      await world.start();
+
+      expect([
+        world.requests[0]?.prompt,
+        world.requests[0]?.resumeSessionId,
+        world.pushes,
+      ]).toEqual([
+        CONTINUE_PROMPT,
+        "session-9",
+        [`acme/blog ${BRANCH} ${SEALED}`],
+      ]);
     });
 
     test("does not repeat the request in the second fix", async () => {
@@ -5553,11 +5753,70 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
       ]).toEqual([
         true,
         [
-          PUSH_REPLY,
           { entryId: "entry-2", kind: "answer", body: "On purpose." },
+          PUSH_REPLY,
         ],
         [`acme/blog ${BRANCH} ${SEALED}`],
       ]);
+    });
+
+    test("keeps only the reply to the other entry when it says that it fixed it", async () => {
+      const world = setUp({
+        ...WITH_QUESTION,
+        replies: [[fix(1), second("fix")]],
+      });
+
+      await world.start();
+
+      expect(repliesOf(world)).toEqual([
+        { entryId: "entry-2", kind: "fix", body: "On purpose." },
+      ]);
+    });
+
+    test.each([
+      ["budget_exceeded", "budget_exceeded"],
+      ["time_exceeded", "timed_out"],
+    ] as const)(
+      "fails with %s, and pushes and saves nothing, when the call for the replies reaches the limit",
+      async (kind, outcome) => {
+        const world = setUp({
+          ...WITH_QUESTION,
+          replyOutcome: stopped(outcome),
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.pushes,
+          world.recordedReplies,
+        ]).toEqual([kind, [], []]);
+      },
+    );
+
+    test("does not ask for the replies again when only the reply after the push is missing", async () => {
+      const [conflict, question] = CONFLICT_AND_QUESTION.entries;
+      if (conflict === undefined || question === undefined) {
+        throw new Error("the request has two entries");
+      }
+      const world = setUp({
+        ...WITH_QUESTION,
+        run: { ...STOPPED_MERGE, phase: "publishing" },
+        request: {
+          ...CONFLICT_AND_QUESTION,
+          entries: [
+            conflict,
+            {
+              ...question,
+              reply: { kind: "answer", body: "On purpose.", repliedAt: NOW },
+            },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect([world.requests, repliesOf(world)]).toEqual([[], [PUSH_REPLY]]);
     });
 
     test("fails with no_commits, and pushes nothing, when it says that it fixed the other entry", async () => {
@@ -5594,18 +5853,7 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
   test("does not push a merge that the factory queued when a person approved in between", async () => {
     const world = setUp({
       ...PUSHED_MERGE,
-      request: {
-        ...CONFLICT_REQUEST,
-        entries: [
-          {
-            id: "entry-1",
-            kind: "auto_conflict",
-            github: null,
-            body: AUTO_CONFLICT_ENTRY_BODY,
-            reply: null,
-          },
-        ],
-      },
+      request: AUTO_REQUEST,
       prStatuses: [
         CONFLICTING_ON_TRUNK,
         CONFLICTING_ON_TRUNK,
@@ -5624,14 +5872,7 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
   test("checks and pushes without asking GitHub about the conflict again when it continues after a stop", async () => {
     const world = setUp({
       ...PUSHED_MERGE,
-      run: {
-        ...PUBLISHING,
-        phase: "verifying",
-        baseSha: M0,
-        targetSha: TARGET,
-        conflictHeadSha: REMOTE_HEAD,
-        defaultBranch: "trunk",
-      },
+      run: { ...STOPPED_MERGE, phase: "verifying" },
     });
 
     await world.start();
@@ -5722,6 +5963,21 @@ describe("a resolution that changes nothing", () => {
     await world.start();
 
     expect(world.latest().failureKind).toBe("no_commits");
+  });
+
+  test("keeps the text that the agent wrote about the conflict that it resolved", async () => {
+    const world = setUp({
+      ...MERGED_ON_TARGET,
+      commits: [[NEW_COMMIT_SIGNED]],
+      markers: [[]],
+      replies: [[{ entry: 1, kind: "fix", body: "Kept both sides." }]],
+    });
+
+    await world.start();
+
+    expect(world.recordedReplies.map(({ replies }) => replies)).toEqual([
+      [{ entryId: "entry-1", kind: "fix", body: "Kept both sides." }],
+    ]);
   });
 
   test("answers a question that was batched with the conflict, when the conflict was resolved by commits", async () => {
