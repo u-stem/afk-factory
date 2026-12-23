@@ -743,7 +743,7 @@ export type CauseLookup = (id: string) => Pick<WorkItem, "kind"> | undefined;
  *
  * @param input 結ぼうとする項目の、種別と、原因の項目の ID。
  * @param findCause 原因にしたい項目を引く関数。
- * @param own 今の項目の ID と原因の項目。まだない項目(追加)は undefined。今と同じ原因は、引かずに受ける。
+ * @param own 今の項目の ID と原因の項目。まだない項目(追加)は undefined。今と同じ原因は、引かずに受ける。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
  * @returns 結べなければ、欄 `causedBy` の誤り。
  */
 function causeErrors(
@@ -945,130 +945,157 @@ export type ValidWorkItemChanges = {
   readonly startAfter?: Date | null;
 };
 
-/**
- * 作業項目への変更が、決まりに合うかを確かめる。
- *
- * 送られた項目だけを、追加と同じ決まりで確かめる。送らない項目は、今の値のまま残るので見ない。
- * 後で上限を狭めても、送らない古い値が変更を妨げないようにするため。
- * リポジトリは、送ったあとのプロダクト(送らなければ今のプロダクト)にあるかを確かめる。
- * 進行中、一時停止、入力待ち、確認待ちの項目と、そこから続きのある中止をした項目では、プロダクトとリポジトリを、今使っている値と違う値にする変更を `locked` で断る(`locksPlacement`)。
- * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
- * 調査の結果を出した後と、レビューの項目では(`locksQuestion`)、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
- * 調査の結果を出した後と、レビューの結果を出した後(`hasResult`)は、プロダクトとリポジトリも、上と同じく断る。
- * MCP の入口(`item.entry` が `mcp`)からは、改善の提案(追加元が `improvement`)と監査(追加元が `audit`)の、どの状態でも、送ったどの値の変更も `locked` で断る。今の値と同じ値を送っても、断る。
- * 新しいモデルに足す、指示の見直しの項目も、追加元が `improvement` なので、同じに断る。
- * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目と、入力待ちから中止した項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
- * MCP の入口からは、パターンを送った変更も、今の値と同じでも `locked` で断る。パターンを選ぶと、設計の費用と時間がかかるため。
- * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
- * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
- * パターンは、選べるもの(`patternChoicesOf`)だけを受ける。作業を始めた後(`locksPattern`)は、今の値と違う値にする変更を `locked` で断る。
- * 今の値と同じなら、断らない。画面は、今の値を送るため。種別の既定のパターンは、null として扱う。
- * パターンを送った変更は、今と同じ値でも、選び手を `human` にする(`patternChosenBy`)。人の選びは、ファクトリーの判断に勝つ。
- * `returnPatternToFactory` を真にした変更は、パターンと選び手と判断の印を null に戻す。ファクトリーにパターンを選ばせられる項目(`routesPattern`)だけが受ける。
- * ファクトリーにパターンを選ばせられない項目は `returnPatternToFactory` の `invalid_value`、`pattern` と一緒に送った変更は、選び手が食い違うので `patternChosenBy` の `invalid_value`、作業を始めた後(`locksPattern`)の項目と MCP の入口は `returnPatternToFactory` の `locked` で断る。
- * パターンを送らずに、ファクトリーが選んだ項目の、タイトルか説明を今の値と違う値にすると、パターンと選び手を null にする。文が変わったので、選び直すため。作業を始めた後(`locksPattern`)は、消さない。
- * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
- * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
- * ただし、結んだ原因の項目が削除されていて見えないときは、断らずに、同じ更新で結びを外す。
- * 開始日時は、着手待ちと保留の間だけ変えられる(`locksStartAfter`)。ほかの状態では、今の値と違う値にする変更を `locked` で断る。
- * 新しい開始日時が、過ぎているか、上限より先なら、`invalid_value` で断る(`acceptsStartAfter`)。
- * 今の値と同じなら、過ぎていても断らない。ほかの欄だけを直す変更が、今の値を一緒に送っても、妨げないため。
- *
- * @param input 確かめる変更。
- * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態、続きのある中止か、今の値は、変えられるかを決めるのに使う。
- * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
- * @param findCause 原因にしたい項目を引く関数。原因の項目を、今と違う値で送ったときだけ呼ぶ。
- * @param now 今の時刻を答える関数。開始日時を、今と違う値で送ったときだけ呼ぶ。省くと、どの新しい開始日時も受けない。
- * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
- */
-export function validateWorkItemChanges(
-  input: WorkItemChangesInput,
-  item: Pick<
-    WorkItem,
-    | "kind"
-    | "title"
-    | "description"
-    | "productId"
-    | "effectiveProductId"
-    | "repository"
-    | "status"
-    | "causedBy"
-    | "pattern"
-    | "patternChosenBy"
-    | "source"
-    | "splitChild"
-    | "startAfter"
-  > & {
-    /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */
-    readonly id: string;
-    readonly canceledMidRun: boolean;
-    /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止した項目を、見分けるのに使う。 */
-    readonly hasOpenInputRequest?: boolean;
-    /** 変更を求めた入口。`mcp` のときだけ、入力待ちの項目の、タイトルと説明を変えさせない。省くと、画面と CLI の入口と同じ。 */
-    readonly entry?: "human" | "mcp";
-  },
-  productRepositories: ProductRepositories,
-  findCause: CauseLookup = () => undefined,
-  now?: () => Date,
-): Result<ValidWorkItemChanges> {
-  const title = input.title?.trim();
-  const {
-    kind,
-    description,
-    productId,
-    repository,
-    causedBy,
-    pattern,
-    returnPatternToFactory,
-    startAfter,
-  } = input;
+/** 変更を確かめるときに見る、今の作業項目。 */
+type EditedWorkItem = Pick<
+  WorkItem,
+  | "id"
+  | "kind"
+  | "title"
+  | "description"
+  | "productId"
+  | "effectiveProductId"
+  | "repository"
+  | "status"
+  | "causedBy"
+  | "pattern"
+  | "patternChosenBy"
+  | "source"
+  | "splitChild"
+  | "startAfter"
+> & {
+  readonly canceledMidRun: boolean;
+  /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止した項目を、見分けるのに使う。 */
+  readonly hasOpenInputRequest?: boolean;
+  /** 変更を求めた入口。省くと、画面と CLI の入口と同じ。 */
+  readonly entry?: "human" | "mcp";
+};
 
-  // 改善の提案(追加元が `improvement`)は、MCP の入口から、どの状態でも、送ったどの値も変えられない。
-  // 人が読んで承認する文を、呼んだ Claude が書き換えたり、承認の後に書き換えて、やり直させたりしないため。
-  // 値が今と同じかは見ず、送った値をすべて `locked` で断る。画面と CLI は、変えられる。
-  // 新しいモデルに足す、指示の見直しの項目も、追加元が同じなので、同じに断る。
-  // 監査(追加元が `audit`)も同じである。頼みの文は、ファクトリーの決まった文で、呼んだ Claude が書き換えて、監査の見方を変えないため。
-  if (
-    item.entry === "mcp" &&
-    (item.source === "improvement" || item.source === "audit")
-  ) {
-    const sent = (
-      [
-        ["title", title],
-        ["kind", kind],
-        ["description", description],
-        ["productId", productId],
-        ["repository", repository],
-        ["causedBy", causedBy],
-        ["pattern", pattern],
-        ["startAfter", startAfter],
-      ] as const
-    ).filter(([, value]) => value !== undefined);
-    if (sent.length > 0) {
-      return {
-        ok: false,
-        errors: sent.map(([field]) => ({ field, code: "locked" })),
-      };
-    }
+// 改善の提案(指示の見直しを含む)と監査では、MCP の入口から送った値を、今と同じ値でもすべて断る。
+// 人が読んで承認する文と、監査の見方を決める文を、呼んだ Claude に書き換えさせないため。
+// `returnPatternToFactory` は、どの項目でも `returnPatternErrors` が断る。
+function mcpFactoryItemRefusals(
+  changes: WorkItemChangesInput,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (item.entry !== "mcp") return [];
+  if (item.source !== "improvement" && item.source !== "audit") return [];
+  const fields = [
+    "title",
+    "kind",
+    "description",
+    "productId",
+    "repository",
+    "causedBy",
+    "pattern",
+    "startAfter",
+  ] as const;
+  return fields
+    .filter((field) => changes[field] !== undefined)
+    .flatMap((field) => locked(field));
+}
+
+// `locksQuestion` に、MCP の入口だけの決まりを足したもの。
+// MCP の入口は、入力待ちの項目のタイトルと説明も変えられない。続きの実行は、始まるときに文を読む。
+// 人が「続ける」を押した後に、呼んだ Claude が、別の頼みにすり替えられないようにするため。
+// 入力待ちから中止した項目も同じ。中止を元に戻すと、同じ止まりに答えられるため。
+function locksText(item: EditedWorkItem): boolean {
+  if (locksQuestion(item)) return true;
+  if (item.entry !== "mcp") return false;
+  return (
+    item.status === "awaiting_input" ||
+    (item.status === "canceled" && item.hasOpenInputRequest === true)
+  );
+}
+
+function titleErrors(
+  title: string | undefined,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (title === undefined) return [];
+  return title !== item.title && locksText(item)
+    ? locked("title")
+    : requiredText("title", title, TITLE_MAX_LENGTH);
+}
+
+function descriptionErrors(
+  description: string | undefined,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (description === undefined) return [];
+  return description !== item.description && locksText(item)
+    ? locked("description")
+    : optionalText("description", description, DESCRIPTION_MAX_LENGTH);
+}
+
+function kindErrors(
+  kind: string | undefined,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (kind === undefined) return [];
+  if (!isWorkItemKind(kind)) return invalidValue("kind");
+  return crossesFlowBoundary(item.kind, kind) ? locked("kind") : [];
+}
+
+// 変更後の種別。送った種別が正しくなければ undefined。
+function nextKindOf(
+  kind: string | undefined,
+  item: EditedWorkItem,
+): WorkItemKind | undefined {
+  if (kind === undefined) return item.kind;
+  return isWorkItemKind(kind) ? kind : undefined;
+}
+
+// 原因の項目の確かめと、書く値。
+// 原因を送らずに不具合から別の種別へ変えるときは、結びを外してから変えるよう断る。
+// 結んだ項目が削除されていれば、画面に出ず、外す手段がないので、断らずに一緒に外す。
+function causeChange(
+  causedBy: string | null | undefined,
+  nextKind: WorkItemKind,
+  item: EditedWorkItem,
+  findCause: CauseLookup,
+): {
+  readonly errors: FieldError[];
+  readonly value: Pick<ValidWorkItemChanges, "causedBy">;
+} {
+  const current = item.causedBy ?? null;
+  const leavesBug = item.kind === "bug" && nextKind !== "bug";
+  if (causedBy === undefined && leavesBug && current !== null) {
+    return findCause(current) === undefined
+      ? { errors: [], value: { causedBy: null } }
+      : { errors: locked("causedBy"), value: {} };
   }
+  return {
+    errors: causeErrors(
+      {
+        kind: nextKind,
+        causedBy: causedBy === undefined ? current : causedBy,
+      },
+      findCause,
+      item,
+    ),
+    value: causedBy === undefined ? {} : { causedBy },
+  };
+}
 
-  const kindIsValid = kind === undefined || isWorkItemKind(kind);
-  // プロダクトもリポジトリも送らなければ、確かめるものがないので問い合わせない。
-  const repositories =
-    productId === undefined && repository === undefined
-      ? undefined
-      : repositoriesOf(
-          productId === undefined ? item.productId : productId,
-          productRepositories,
-        );
-
-  // 進行中、一時停止、入力待ち、確認待ちの間と、続きのある中止の間と、調査の結果を出した後は、プロダクトとリポジトリを変えない。
-  // 調査とレビューの結果は、調べたリポジトリのものなので、結果を出した後に、リポジトリを付け替えない。
-  // 今使っている値と同じなら、変えないので受ける。画面は、生の値ではなく、今使っている値を出して送るため。
+// プロダクトとリポジトリを確かめる。
+// 変えられない間も、今使っている値と同じなら受ける。画面は、生の値ではなく、今使っている値を送るため。
+function placementErrors(
+  { productId, repository }: WorkItemChangesInput,
+  item: EditedWorkItem,
+  productRepositories: ProductRepositories,
+): FieldError[] {
+  // どちらも送らなければ、確かめるものがないので問い合わせない。
+  if (productId === undefined && repository === undefined) return [];
+  const repositories = repositoriesOf(
+    productId === undefined ? item.productId : productId,
+    productRepositories,
+  );
   const holding =
     locksPlacement(item.status, item.canceledMidRun) || hasResult(item);
-  const productLocked =
-    holding && productId !== undefined && productId !== item.effectiveProductId;
+  const productIssues =
+    holding && productId !== undefined && productId !== item.effectiveProductId
+      ? locked("productId")
+      : productErrors(productId, repositories);
   const repositoryLocked =
     holding &&
     repository !== undefined &&
@@ -1077,168 +1104,150 @@ export function validateWorkItemChanges(
         item.repository,
         repositoriesOf(item.effectiveProductId, productRepositories),
       );
-
+  if (repositoryLocked) return [...productIssues, ...locked("repository")];
   // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
-  const productIssues = productLocked
-    ? locked("productId")
-    : productErrors(productId, repositories);
-  const repositoryIssues =
-    productIssues.length > 0 ? [] : repositoryErrors(repository, repositories);
+  return productIssues.length > 0
+    ? productIssues
+    : repositoryErrors(repository, repositories);
+}
 
-  // 流れをまたぐ種別の変更は、値の形が正しいときだけ見る。
-  const kindLocked =
-    kind !== undefined &&
-    isWorkItemKind(kind) &&
-    crossesFlowBoundary(item.kind, kind);
-
-  // 調査の結果を出した後は、問いを変えない。今の値と同じなら、変えないので受ける。
-  // MCP の入口は、入力待ちの項目の、タイトルと説明も変えられない。続きの実行は、始まるときに項目のタイトルと説明を読んで頼まれる。
-  // 人が止まりを読んで「続ける」を押した後に、呼んだ Claude が書き換えて、人の優先で動く実行に、別の頼みを渡せないようにするため。
-  // 画面と CLI は、始まるまでの間も変えられる。人が自分で見て変えた値は、頼みに入る。
-  // 入力待ちから中止した項目(開いた止まりが残る)も同じ。中止を元に戻すと、入力待ちに戻って、同じ止まりに答えられるため。
-  const questionLocked =
-    locksQuestion(item) ||
-    (item.entry === "mcp" &&
-      (item.status === "awaiting_input" ||
-        (item.status === "canceled" && item.hasOpenInputRequest === true)));
-  const titleLocked =
-    questionLocked && title !== undefined && title !== item.title;
-  const descriptionLocked =
-    questionLocked &&
-    description !== undefined &&
-    description !== item.description;
-
-  // 送った値が今と違うときは、結べるかを確かめる。
-  // 今と同じ値は、結べるかを確かめない。原因の項目が、結んだ後に削除されていても、ほかの値を変えられるようにするため。
-  const nextKind = kindIsValid ? (kind ?? item.kind) : undefined;
-  // 原因の項目を送らずに、不具合から別の種別へ変えるとき。
-  // 結んだ原因の項目が見えるなら、外してから変えるよう断る(`locked`)。
-  // 原因の項目を削除してあれば、詳細には出ず、外す手段がないので、同じ更新で外す。
-  const keptCause =
-    nextKind !== undefined &&
-    nextKind !== "bug" &&
-    item.kind === "bug" &&
-    causedBy === undefined
-      ? (item.causedBy ?? null)
-      : null;
-  const clearsHiddenCause =
-    keptCause !== null && findCause(keptCause) === undefined;
-  const causeIssues =
-    nextKind === undefined
-      ? []
-      : keptCause !== null
-        ? clearsHiddenCause
-          ? []
-          : locked("causedBy")
-        : causeErrors(
-            {
-              kind: nextKind,
-              causedBy: causedBy === undefined ? item.causedBy : causedBy,
-            },
-            findCause,
-            item,
-          );
-
-  // 送ったパターンは、変更後の種別で確かめる。種別が変わるときも、流れをまたがないので、選べるパターンは同じである。
-  const patternIssue =
+// 送ったパターンを確かめる。
+// MCP の入口は、今と同じ値でも断る。パターンを選ぶと、設計の費用と時間がかかるため(docs/development/entries.md)。
+// 入口の入力にパターンはないが、足されても通さないよう、ここでも断る。
+function patternErrors(
+  pattern: string | null | undefined,
+  nextKind: WorkItemKind | undefined,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (pattern === undefined) return [];
+  if (item.entry === "mcp") return locked("pattern");
+  // 種別が正しくなければ、選べるパターンが決まらないので、既定のパターン(null)を送ったとみなす。
+  const choice =
     nextKind === undefined
       ? { errors: [], value: null }
       : patternChoice(nextKind, pattern);
-  const patternLocked =
-    pattern !== undefined &&
-    patternIssue.errors.length === 0 &&
-    patternIssue.value !== (item.pattern ?? null) &&
-    locksPattern(item);
+  if (choice.errors.length > 0) return choice.errors;
+  // 作業を始めた後も、今と同じ値なら受ける。画面は、今の値を送るため。
+  return choice.value !== (item.pattern ?? null) && locksPattern(item)
+    ? locked("pattern")
+    : [];
+}
 
-  // MCP の入口は、パターンを送ったら、今の値と同じでも断る。入口が入力に載せなくても、ここでも断る(docs/development/entries.md)。
-  const patternRefusedForEntry = item.entry === "mcp" && pattern !== undefined;
+// パターンをファクトリーに選び直させる変更を確かめる。
+// MCP の入口を断る理由と、ここでも断る理由は、`patternErrors` と同じ。
+function returnPatternErrors(
+  { returnPatternToFactory, pattern }: WorkItemChangesInput,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (returnPatternToFactory !== true) return [];
+  if (item.entry === "mcp") return locked("returnPatternToFactory");
+  // ファクトリーに任せる選びと、人が選ぶ選びが、同じ変更で食い違う。
+  if (pattern !== undefined) return invalidValue("patternChosenBy");
+  if (!routesPattern(item)) return invalidValue("returnPatternToFactory");
+  return locksPattern(item) ? locked("returnPatternToFactory") : [];
+}
 
-  // ファクトリーに選び直させる変更は、MCP の入口からは断る。パターンを選ぶのと同じく、設計の費用と時間がかかる選びに戻すため。
-  // パターンと一緒には送れない。ファクトリーに任せる選びと、人が選ぶ選びが、同じ変更で食い違うため。
-  // ファクトリーにパターンを選ばせられない項目(`routesPattern`)は、断る。作業を始めた後(`locksPattern`)は、パターンを変えないので、断る。
-  const returnsPattern = returnPatternToFactory === true;
-  const returnIssues: readonly FieldError[] = !returnsPattern
-    ? []
-    : item.entry === "mcp"
-      ? locked("returnPatternToFactory")
-      : pattern !== undefined
-        ? invalidValue("patternChosenBy")
-        : !routesPattern(item)
-          ? invalidValue("returnPatternToFactory")
-          : locksPattern(item)
-            ? locked("returnPatternToFactory")
-            : [];
-
-  const startAfterIssues =
-    startAfter === undefined || sameStartAfter(startAfter, item.startAfter)
-      ? []
-      : locksStartAfter(item.status)
-        ? locked("startAfter")
-        : startAfterErrors(startAfter, now);
-
-  const errors = [
-    ...(title === undefined
-      ? []
-      : titleLocked
-        ? locked("title")
-        : requiredText("title", title, TITLE_MAX_LENGTH)),
-    ...(kindIsValid ? [] : invalidValue("kind")),
-    ...(kindLocked ? locked("kind") : []),
-    ...causeIssues,
-    ...productIssues,
-    ...(repositoryLocked ? locked("repository") : repositoryIssues),
-    ...(description === undefined
-      ? []
-      : descriptionLocked
-        ? locked("description")
-        : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
-    ...(patternLocked || patternRefusedForEntry
-      ? locked("pattern")
-      : patternIssue.errors),
-    ...returnIssues,
-    ...startAfterIssues,
-  ];
-  if (!kindIsValid || errors.length > 0) return { ok: false, errors };
-
-  // 人がパターンを送ると、今と同じ値でも、人が選んだことにする。人の選びは、ファクトリーの判断に勝つ。
-  // 作業を始めた後(`locksPattern`)は、今と同じ値を送っても、選び手を変えない。始めた後は、記録を残すため。
-  // 送らずに、ファクトリーが選んだ項目のタイトルか説明を変えるときは、選びを消す。文が変わったので、選び直すため。
-  // 作業を始めた後(`locksPattern`)は、パターンを変えないので、選びも消さない。
-  // MCP の入口は、消さない。つないだモデルが、文を書き換えて、自分の工程の選びを消せないようにするため(docs/development/entries.md)。
+// パターンと、その選び手と、判断の印に書く値。確かめを通った変更だけを渡す。
+function patternValue(
+  changes: WorkItemChangesInput,
+  nextKind: WorkItemKind,
+  item: EditedWorkItem,
+): Pick<
+  ValidWorkItemChanges,
+  "pattern" | "patternChosenBy" | "patternJudgedAt"
+> {
+  const { title, description, pattern, returnPatternToFactory } = changes;
+  // 判断の印も消す。残ると、判断を試みた項目に見えて、選び直さない。
+  if (returnPatternToFactory === true) {
+    return { pattern: null, patternChosenBy: null, patternJudgedAt: null };
+  }
+  const started = locksPattern(item);
+  if (pattern !== undefined) {
+    const { value } = patternChoice(nextKind, pattern);
+    // 今と同じ値でも、人が選んだことにする。始めた後は、選び手の記録を残す。
+    return started
+      ? { pattern: value }
+      : { pattern: value, patternChosenBy: "human" };
+  }
+  // ファクトリーは文から選ぶので、文が変わったら選び直させる。
+  // MCP の入口では消さない。つないだモデルが、文を書き換えて、自分の工程の選びを消せないようにするため(docs/development/entries.md)。
   const textChanged =
     (title !== undefined && title !== item.title) ||
     (description !== undefined && description !== item.description);
-  // ファクトリーに選び直させるときは、選びと判断の印を消す。判断の印が残ると、試みた項目に見えて、選び直さないため。
-  const patternValue: Pick<
-    ValidWorkItemChanges,
-    "pattern" | "patternChosenBy" | "patternJudgedAt"
-  > = returnsPattern
-    ? { pattern: null, patternChosenBy: null, patternJudgedAt: null }
-    : pattern !== undefined
-      ? locksPattern(item)
-        ? { pattern: patternIssue.value }
-        : { pattern: patternIssue.value, patternChosenBy: "human" }
-      : item.patternChosenBy === "factory" &&
-          textChanged &&
-          !locksPattern(item) &&
-          item.entry !== "mcp"
-        ? { pattern: null, patternChosenBy: null }
-        : {};
+  const reselects =
+    textChanged &&
+    item.patternChosenBy === "factory" &&
+    !started &&
+    item.entry !== "mcp";
+  return reselects ? { pattern: null, patternChosenBy: null } : {};
+}
+
+// 今と同じ開始日時は、過ぎていても受ける。画面が今の値を一緒に送っても、ほかの欄の変更を妨げないため。
+function startAfterChangeErrors(
+  startAfter: Date | null | undefined,
+  item: EditedWorkItem,
+  now: (() => Date) | undefined,
+): FieldError[] {
+  if (startAfter === undefined) return [];
+  if (sameStartAfter(startAfter, item.startAfter)) return [];
+  return locksStartAfter(item.status)
+    ? locked("startAfter")
+    : startAfterErrors(startAfter, now);
+}
+
+/**
+ * 作業項目への変更が、決まりに合うかを確かめる。
+ *
+ * 送られた項目だけを確かめる。後で上限を狭めても、送らない古い値が、変更を妨げないようにするため。
+ * ただし、不具合から別の種別へ変えるときは、送らない原因の項目も見る(`causeChange`)。
+ * 今は変えられない項目は `locked` で断る。項目ごとの決まりは、上の `titleErrors` などの関数にある。
+ *
+ * @param input 確かめる変更。
+ * @param item 今の作業項目。
+ * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
+ * @param findCause 原因にしたい項目を引く関数。原因の項目を今と違う値で送ったときと、送らずに不具合から別の種別へ変えるときだけ呼ぶ。
+ * @param now 今の時刻を答える関数。開始日時を、今と違う値で送ったときだけ呼ぶ。省くと、どの新しい開始日時も受けない。
+ * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
+ */
+export function validateWorkItemChanges(
+  input: WorkItemChangesInput,
+  item: EditedWorkItem,
+  productRepositories: ProductRepositories,
+  findCause: CauseLookup = () => undefined,
+  now?: () => Date,
+): Result<ValidWorkItemChanges> {
+  const changes = { ...input, title: input.title?.trim() };
+  const refusals = mcpFactoryItemRefusals(changes, item);
+  if (refusals.length > 0) return { ok: false, errors: refusals };
+
+  const { title, description, productId, repository, startAfter } = changes;
+  const nextKind = nextKindOf(changes.kind, item);
+  const cause =
+    nextKind === undefined
+      ? { errors: [], value: {} }
+      : causeChange(changes.causedBy, nextKind, item, findCause);
+  const errors = [
+    ...titleErrors(title, item),
+    ...kindErrors(changes.kind, item),
+    ...cause.errors,
+    ...placementErrors(changes, item, productRepositories),
+    ...descriptionErrors(description, item),
+    ...patternErrors(changes.pattern, nextKind, item),
+    ...returnPatternErrors(changes, item),
+    ...startAfterChangeErrors(startAfter, item, now),
+  ];
+  if (nextKind === undefined || errors.length > 0) return { ok: false, errors };
 
   return {
     ok: true,
     value: {
       ...(title === undefined ? {} : { title }),
-      ...(kind === undefined ? {} : { kind }),
+      ...(changes.kind === undefined ? {} : { kind: nextKind }),
       ...(description === undefined ? {} : { description }),
       ...(productId === undefined ? {} : { productId }),
       ...(repository === undefined ? {} : { repository }),
-      ...(clearsHiddenCause
-        ? { causedBy: null }
-        : causedBy === undefined
-          ? {}
-          : { causedBy }),
-      ...patternValue,
+      ...cause.value,
+      ...patternValue(changes, nextKind, item),
       ...(startAfter === undefined ? {} : { startAfter }),
     },
   };
