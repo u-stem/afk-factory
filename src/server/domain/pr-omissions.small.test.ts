@@ -113,6 +113,11 @@ describe("listsAgentOmission", () => {
     ],
     ["a part without who left it out", section("- 並べ替え"), true],
     [
+      "a part whose first line is the text of a person",
+      section("- 人が承認した要件で外した", "  - 理由: 大きい"),
+      true,
+    ],
+    [
       "a part whose label is changed",
       section("- 並べ替え", "  - 人が承認した要件で外したものではない"),
       true,
@@ -219,6 +224,10 @@ describe("readOmissions", () => {
     ["a list item with a full stop", section("- なし。")],
     ["CRLF line breaks", section("なし").replaceAll("\n", "\r\n")],
     ["folded text", section("<details>", "", "なし", "", "</details>")],
+    [
+      "folded text whose tag has an attribute",
+      section("<details open>", "", "なし", "", "</details>"),
+    ],
   ])("tells that nothing was left out (%s)", (_case, prose) => {
     expect(readOmissions(prose)).toEqual(listed());
   });
@@ -276,6 +285,30 @@ describe("readOmissions", () => {
       readOmissions(section("<details>", "", "- 並べ替え", "", "</details>")),
     ).toEqual(
       listed({ part: "並べ替え", reason: null, decidedBy: "unreadable" }),
+    );
+  });
+
+  test("does not read who left a part out from its first line", () => {
+    expect(
+      readOmissions(section("- 人が承認した要件で外した", "  - 理由: 大きい")),
+    ).toEqual(
+      listed({
+        part: "人が承認した要件で外した",
+        reason: "大きい",
+        decidedBy: "unreadable",
+      }),
+    );
+  });
+
+  test("keeps the label of the reason in the middle of a line", () => {
+    expect(
+      readOmissions(section("- 並べ替え", "  - 見送った理由: 大きい")),
+    ).toEqual(
+      listed({
+        part: "並べ替え",
+        reason: "見送った理由: 大きい",
+        decidedBy: "unreadable",
+      }),
     );
   });
 });
