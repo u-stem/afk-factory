@@ -1019,6 +1019,26 @@ describe("afkctl wait --for checkable", () => {
     expect(JSON.parse(result.stdout).attention).toEqual(REPORTED);
   });
 
+  // 頼む操作で、人が頼んだ依頼に替えられる衝突の解消は、止まっている依頼に数えない。
+  test("leaves out the turn of the review when a resolution of the factory does not start", async () => {
+    const stop = { cause: "repository_unavailable", actor: "person" } as const;
+    const result = await wait(
+      [
+        {
+          ...HANDED_OFF,
+          changeRequest: requestOf("auto_conflict", stop),
+          pullRequestWait: { reason: "change_request_blocked", ...stop },
+        },
+      ],
+      [...FOR, "--json"],
+    );
+
+    expect([result.code, JSON.parse(result.stdout)]).toMatchObject([
+      6,
+      { event: "stalled", attention: null, others: [] },
+    ]);
+  });
+
   // 作業を止めない出番もあるので、進まないとは言わない。
   test.each<[string, State]>([
     [
@@ -1046,8 +1066,6 @@ describe("afkctl wait --for checkable", () => {
         ],
       },
     ],
-    // 確認待ちでない項目では、止まっている修正依頼があるときだけ、レビューの結果の確認でも返る。
-    ["人の出番: #17 PR #7 のレビュー · ", HELD_REQUEST],
     [
       "人の出番: ",
       {
@@ -1189,16 +1207,12 @@ describe("afkctl wait --for checkable", () => {
       "the end of the CI of a pull request in review",
       { ...IN_REVIEW, attention: [CONFLICT] },
     ],
-    // 頼む操作で、人が頼んだ依頼に替えられる衝突の解消は、確認待ちでない項目では、止まっている依頼に数えない。
+    // 修正の実行が動く間は、依頼は並んでいない。レビューの結果の確認の出番が残っていても、返らない。
     [
-      "a review reported while a resolution of the factory does not start",
+      "a review reported while a fix runs",
       {
         review: { ...REVIEW, status: "reported" },
         attention: [REPORTED],
-        changeRequest: requestOf("auto_conflict", {
-          cause: "repository_unavailable",
-          actor: "person",
-        }),
       },
     ],
     [
