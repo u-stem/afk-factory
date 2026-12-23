@@ -77,27 +77,45 @@ export function shellQuote(text: string): string {
   return `'${text.replaceAll("'", "'\\''")}'`;
 }
 
+// 片付けから漏れた偽の caffeinate が、自分で終わるまでの上限の秒数。24時間。
+const CAFFEINATE_LIMIT_SECONDS = 86_400;
+
 // 偽の caffeinate。本物の caffeinate を動かさない。
 // 自分の pid を名前にしたファイルを置き、止められるまで待つ。サーバーがプロセスグループごと止めたかを、テストが pid で確かめる。
 // 引数は読まない。本物のように `-w` の pid の終わりは見ないので、サーバーが SIGKILL で消えたときは、呼んだ側の後片付けが止める。
+// 後片付けも強制終了されたときに残り続けないよう、自分の pid のファイルか置き場のフォルダが消えたときと、上限の時間が過ぎたときは、自分で終わる。
 // `exec` で置き換えると trap が消えるので、`sleep` を子にして待つ。
 // `sleep` は短くして繰り返す。`wait` に入る直前に届いた TERM の trap は、`wait` が終わるまで動かないため。長く眠ると、止まらなくなる。
-// TERM などで終わるときは、自分の pid のファイルを消す。pid が使い回された後に、別のプロセスを止めないため。
+// TERM などと上限の時間で終わるときは、自分の pid のファイルを消す。pid が使い回された後に、別のプロセスを止めないため。
 // SIGKILL は trap できないので、サーバーが止めたときのファイルは残る。呼んだ側が、止まったと確かめた後に消す。
-function caffeinateScript(fakes: Fakes): string {
+/**
+ * 偽の caffeinate の本文を作る。
+ *
+ * @param stateDir 自分の pid を名前にしたファイルを置くフォルダの絶対パス。
+ * @param limitSeconds 止められなくても終わるまでの秒数。1秒の `sleep` の回数で数えるので、実際は少し長い。
+ * @returns `/bin/sh` のスクリプト。
+ */
+export function caffeinateScript(
+  stateDir: string,
+  limitSeconds: number,
+): string {
   return [
     "#!/bin/sh",
-    `file=${shellQuote(fakes.caffeinateState)}"/$$"`,
+    `file=${shellQuote(stateDir)}"/$$"`,
     // trap は、ファイルを置く前に仕掛ける。置いた直後に TERM が届いても、ファイルを消して終わるため。
     'sleeper=""',
     `trap 'rm -f "$file"; [ -n "$sleeper" ] && kill "$sleeper" 2>/dev/null; exit 0' TERM INT HUP`,
     ': > "$file"',
-    "while :; do",
+    `left=${limitSeconds}`,
+    'while [ -e "$file" ] && [ "$left" -gt 0 ]; do',
     "  sleep 1 &",
     "  sleeper=$!",
     '  wait "$sleeper"',
     '  sleeper=""',
+    "  left=$((left - 1))",
     "done",
+    'rm -f "$file"',
+    "exit 0",
     "",
   ].join("\n");
 }
@@ -265,7 +283,10 @@ export async function writeFakes(
     ]),
   );
   await writeExecutable(join(fakes.bin, "git"), gitScript(realGit, fakes));
-  await writeExecutable(join(fakes.bin, "caffeinate"), caffeinateScript(fakes));
+  await writeExecutable(
+    join(fakes.bin, "caffeinate"),
+    caffeinateScript(fakes.caffeinateState, CAFFEINATE_LIMIT_SECONDS),
+  );
   await writeExecutable(join(fakes.bin, "afkctl"), afkctlScript(fakes));
   await writeExecutable(join(fakes.bin, "open"), openScript(fakes));
   return fakes;

@@ -40,7 +40,7 @@ import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-exte
 
 import { READINESS_MISSING_TEXTS } from "./fake-claude";
 import { callLogPath, issuesPath, repositoryOverridePath } from "./fake-gh";
-import { type Fakes, writeFakes } from "./fakes";
+import { caffeinateScript, type Fakes, writeFakes } from "./fakes";
 
 let root: string;
 let fakes: Fakes;
@@ -557,6 +557,42 @@ describe("caffeinate wrapper", () => {
     child.kill();
 
     expect(exitedEarly).toBe(false);
+  });
+
+  // 片付ける側が強制終了されると、誰も止めない。残り続けないことを確かめる。
+  test.each([
+    ["its folder", () => fakes.caffeinateState],
+    ["its pid file", (pid: number) => join(fakes.caffeinateState, String(pid))],
+  ])("ends by itself after %s is removed", async (_case, removed) => {
+    const child = Bun.spawn([join(fakes.bin, "caffeinate"), "-i", "-w", "1"], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    try {
+      const pid = await waitForRecordedPid();
+
+      rmSync(removed(pid), { recursive: true });
+
+      expect(await pollFor(() => child.exitCode ?? undefined)).toBe(0);
+    } finally {
+      child.kill("SIGKILL");
+    }
+  });
+
+  test("ends by itself at the time limit and removes its pid file", async () => {
+    const script = caffeinateScript(fakes.caffeinateState, 1);
+    const child = Bun.spawn(["/bin/sh", "-c", script], {
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    try {
+      await waitForRecordedPid();
+
+      expect(await pollFor(() => child.exitCode ?? undefined)).toBe(0);
+      expect(readdirSync(fakes.caffeinateState)).toEqual([]);
+    } finally {
+      child.kill("SIGKILL");
+    }
   });
 });
 
