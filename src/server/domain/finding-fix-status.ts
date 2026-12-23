@@ -135,6 +135,8 @@ export function judgeFindingFixOfOrigin(
  *
  * - `handoff_pending`: 指摘を元の項目に渡す判断を、まだ書いていない。記録からは、待てば渡せる
  * - `fix_queued`: 修正の依頼が並んでいて、始まるのを待っている
+ * - `fix_update_hold`: 修正の依頼が並んでいるが、更新の準備のために新しい作業の開始を止めているので、始まらない
+ * - `fix_update_pending`: 修正の依頼が並んでいるが、自動の更新を予約できるので、更新が終わるまで始まらない
  * - `fix_usage_threshold`: 修正の依頼が並んでいるが、使用率が新しく着手しない値以上なので、始まらない
  * - `fix_usage_limit`: 修正の依頼が並んでいるが、利用の上限に達しているので、始まらない
  * - `fix_running`: 修正の実行が動いている
@@ -143,6 +145,8 @@ export function judgeFindingFixOfOrigin(
 export const FINDING_FIX_WAITS = [
   "handoff_pending",
   "fix_queued",
+  "fix_update_hold",
+  "fix_update_pending",
   "fix_usage_threshold",
   "fix_usage_limit",
   "fix_running",
@@ -154,7 +158,13 @@ export type FindingFixWait = (typeof FINDING_FIX_WAITS)[number];
 
 /** 直している最中の指摘の、依頼の状態。 */
 export type FixingState =
-  "queued" | "usage_threshold" | "usage_limit" | "running" | "held";
+  | "queued"
+  | "update_hold"
+  | "update_pending"
+  | "usage_threshold"
+  | "usage_limit"
+  | "running"
+  | "held";
 
 /** `judgeFindingFixWait` の材料。 */
 export type FindingFixWaitFacts = {
@@ -165,7 +175,7 @@ export type FindingFixWaitFacts = {
   /**
    * 直している最中の指摘それぞれの、依頼の状態。
    * 並んでいる依頼が、人が何かしないと始まらないとき(設定が切れている、ラベルを確かめられない、自動進行が切れている)は、`held` にする。
-   * 使用率か利用の上限で、今は始まらないときは、そのとおり(`usage_threshold`、`usage_limit`)にする。待てば、ひとりでに始まる。
+   * 更新、使用率、利用の上限のどれかで、今は始まらないときは、そのとおり(`update_hold`、`update_pending`、`usage_threshold`、`usage_limit`)にする。待てば、ひとりでに始まる。
    */
   readonly fixing: readonly FixingState[];
   /** 修正が push された後の再レビューを、待っているか。「指摘の自動修正」と「PR のレビュー」が入っているときだけ、待っているとする。 */
@@ -178,7 +188,7 @@ export type FindingFixWaitFacts = {
  * 待っている間は、人の出番ではない。人が何もしなくても、ファクトリーが進める。
  * まだ渡していないときは、記録からは待てば渡せるときだけ、待っているとする。渡さないと決まるか、人の操作を待つときは、人の出番である。
  * 渡した指摘がすべて決着したか(直した、見送った、失敗した)、人が解かないと始まらない依頼だけが残っているときは、待っていない。レビューの項目は、人の出番に戻る。
- * 実行が動いているものを先に言い、次に並んでいる依頼、使用率と利用の上限の待ち、再レビューの待ちの順に言う。
+ * 実行が動いているものを先に言い、次に並んでいる依頼、更新の待ち、使用率と利用の上限の待ち、再レビューの待ちの順に言う。
  *
  * @param facts 記録から読んだ材料。
  * @returns 待っているもの。待っていなければ null。
@@ -189,6 +199,8 @@ export function judgeFindingFixWait(
   if (!facts.handedOff) return facts.handoffPending ? "handoff_pending" : null;
   if (facts.fixing.includes("running")) return "fix_running";
   if (facts.fixing.includes("queued")) return "fix_queued";
+  if (facts.fixing.includes("update_hold")) return "fix_update_hold";
+  if (facts.fixing.includes("update_pending")) return "fix_update_pending";
   if (facts.fixing.includes("usage_threshold")) return "fix_usage_threshold";
   if (facts.fixing.includes("usage_limit")) return "fix_usage_limit";
   if (facts.fixing.includes("held")) return null;

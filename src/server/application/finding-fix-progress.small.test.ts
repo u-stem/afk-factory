@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { factoryStopsOf } from "@/server/application/factory-stops";
 import {
   createFindingFixProgress,
   type FindingFixProgress,
@@ -24,7 +25,25 @@ import type { ReviewPostState } from "@/server/domain/review-post";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const AT = new Date("2026-12-12T09:00:00.000Z");
+const LATER = new Date("2026-12-12T12:00:00.000Z");
 const REVIEW_RUN = "run-review";
+
+type Idle = "auto_run_off" | "usage_limited" | "usage_threshold";
+
+// 利用の理由から、最後の利用の知らせを作る。
+function rateLimitOf(idle: Idle | undefined) {
+  if (idle !== "usage_limited" && idle !== "usage_threshold") return null;
+  return {
+    recordedAt: AT,
+    info: {
+      status: idle === "usage_limited" ? "rejected" : "allowed_warning",
+      resetsAt: LATER,
+      limitType: "seven_day",
+      observedAt: AT,
+      windows: [{ key: "seven_day", utilization: 0.99, resetsAt: LATER }],
+    },
+  } as const;
+}
 
 function facts(overrides: Partial<FindingEntryFacts> = {}): FindingEntryFacts {
   return {
@@ -147,8 +166,13 @@ function progress(
      * 渡したときは、`onError` を省くと、受けた例外を投げ直す。本体が例外を捕まえて null にするので、ID の書き損じを、テストの失敗として出すため。
      */
     readonly originNumbers?: Readonly<Record<string, number>>;
-    readonly idle?:
-      "auto_run_off" | "usage_limited" | "usage_threshold" | undefined;
+    readonly idle?: Idle | undefined;
+    /** 更新の準備のために、新しい作業の開始を止めているか。 */
+    readonly held?: boolean;
+    /** 自動の更新を予約できるか。 */
+    readonly updatePending?: boolean;
+    /** 枠が全部使われているか。 */
+    readonly busy?: boolean;
   } = {},
 ): FindingFixProgress {
   const handoff =
@@ -240,7 +264,27 @@ function progress(
     findingHolds: {
       labelOf: () => (options.labelPresent === false ? "gone" : "present"),
     },
-    automatedIdle: () => options.idle,
+    // 着手の確かめと同じ本物で決める。並びを、テストに写さないため。
+    factoryStops: (humanWork) =>
+      factoryStopsOf(
+        {
+          hold: { active: () => options.held ?? false },
+          update: { canReserveAutomatic: () => options.updatePending ?? false },
+          status: { lastRateLimit: () => rateLimitOf(options.idle) },
+          clock: { now: () => AT },
+          runs: { listRunning: () => [], findById: () => undefined },
+          control: { activeRunIds: () => (options.busy ? ["run-9"] : []) },
+        },
+        {
+          humanWork,
+          settings: {
+            ...DEFAULT_FACTORY_SETTINGS,
+            autoRun: options.idle !== "auto_run_off",
+            parallelRuns: 1,
+          },
+          paused: [],
+        },
+      ),
   });
 }
 
@@ -418,6 +462,55 @@ describe("waitOf", () => {
     }).waitOf(REVIEW);
 
     expect(wait).toBe("fix_queued");
+  });
+
+  test.each<
+    [
+      string,
+      ChangeRequestEntryKind,
+      NonNullable<Parameters<typeof progress>[0]>,
+      string | null,
+    ]
+  >([
+    ["the hold", "review_finding", { held: true }, "fix_update_hold"],
+    [
+      "the automatic update",
+      "review_finding",
+      { updatePending: true },
+      "fix_update_pending",
+    ],
+    [
+      "the update for a request that a person asked for",
+      "screen",
+      { updatePending: true, idle: "auto_run_off" },
+      "fix_update_pending",
+    ],
+    [
+      "the usage limit before the hold",
+      "review_finding",
+      { held: true, idle: "usage_limited" },
+      "fix_usage_limit",
+    ],
+    [
+      "nothing while a person has to turn auto run on, also during the hold",
+      "review_finding",
+      { held: true, idle: "auto_run_off" },
+      null,
+    ],
+    [
+      "only the queue while all slots are taken",
+      "review_finding",
+      { busy: true },
+      "fix_queued",
+    ],
+  ])("tells %s", (_case, kind, options, expected) => {
+    const review = progress({
+      records: [record(0)],
+      queued: queuedRequest(kind),
+      ...options,
+    });
+
+    expect<string | null>(review.waitOf(REVIEW)).toBe(expected);
   });
 
   test("tells the usage limit that holds a queued request", () => {

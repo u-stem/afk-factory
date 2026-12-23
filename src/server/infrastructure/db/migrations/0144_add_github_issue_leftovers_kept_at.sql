@@ -1,0 +1,1 @@
+ALTER TABLE `github_issue_leftovers` ADD `kept_at` integer;

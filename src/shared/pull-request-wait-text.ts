@@ -23,6 +23,8 @@ const SUBJECTS = {
   review_queued: REVIEW,
   handoff_pending: REVIEW,
   fix_queued: REVIEW,
+  fix_update_hold: REVIEW,
+  fix_update_pending: REVIEW,
   fix_usage_threshold: REVIEW,
   fix_usage_limit: REVIEW,
   fix_running: REVIEW,
@@ -54,6 +56,7 @@ const REVIEW_CAUSE_TEXTS = {
   finding_label_unverified: null,
   review_undecided: null,
   held: null,
+  update_pending: null,
 } as const satisfies Record<Exclude<Cause, StartBlocker>, string | null>;
 
 // 待っているものか、止めているものを読めないとき(知らない値を返す新しいサーバーなど)の文。

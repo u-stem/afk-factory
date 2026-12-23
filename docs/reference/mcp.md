@@ -641,6 +641,8 @@ MCP の入口には、渡していません。
 - マージの後に残った、元の Issue の一覧を読む操作
   - PR に入れなかった部分の文を、別の Claude に渡さないためです
   - `afkctl leftover-issues` で読めます
+- マージの後に残った、元の Issue を閉じる操作と、残す操作
+  - `afkctl close-issue` と `afkctl keep-issue` で選べます
 - 監査の改善案を読む操作と、扱いを選ぶ操作
   - 扱いを「対応する」にすると、設定の行き先に、作業項目も作るためです
   - 行き先の設定（`auditItemDestination`）も、入力にも結果にも出しません

@@ -17,7 +17,8 @@ export type Lengths = ReadonlyMap<string, number>;
 // 最も長い組み合わせの文字数。
 function longestLength(samples: PromptSamples, sample: Sample): number {
   let longest = 0;
-  for (const text of samples(sample)) {
+  // 組み合わせの多くは同じ文になる。同じ文を測り直さない。
+  for (const text of new Set(samples(sample))) {
     longest = Math.max(longest, factoryLength(text, sample));
   }
   return longest;

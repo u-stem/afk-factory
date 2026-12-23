@@ -24,7 +24,12 @@ const TARGET: IssueLeftoverTarget = {
     number: 3,
     url: "https://github.com/acme/web/issues/3",
   },
-  record: { openSeenAt: AT, unreadableAt: null, closedSeenAt: null },
+  record: {
+    openSeenAt: AT,
+    unreadableAt: null,
+    closedSeenAt: null,
+    keptAt: null,
+  },
   closure: undefined,
 };
 const PENDING = {
@@ -41,6 +46,10 @@ function list(
   return createListLeftoverIssues({
     leftovers: { listTargets: () => [{ ...TARGET, ...target }] },
     runs: { prBodies: (runId) => (runId === "run-1" ? bodies : []) },
+    workItems: { findById: () => undefined },
+    issues: { findByWorkItem: () => ({ ...TARGET, ...target }).issue },
+    splits: { findParentOf: () => undefined },
+    products: { findRepository: () => undefined },
   })();
 }
 

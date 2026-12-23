@@ -524,6 +524,8 @@ describe("rowNoteOf", () => {
   test.each([
     ["handoff_pending", "指摘を #125 の修正に渡すのを待っています"],
     ["fix_queued", "#125 の修正を待っています"],
+    ["fix_update_hold", "#125 の修正を待っています"],
+    ["fix_update_pending", "#125 の修正を待っています"],
     ["fix_running", "#125 で指摘を直しています"],
     ["rereview_pending", "再レビューを待っています"],
     ["fix_usage_threshold", "利用の枠の残りを取っておくため、待っています"],
@@ -586,6 +588,8 @@ describe("rowNoteOf", () => {
     ["reviewing", "#125 でレビューしています"],
     ["handoff_pending", "#125 の指摘を修正に渡すのを待っています"],
     ["fix_queued", "指摘の修正を待っています"],
+    ["fix_update_hold", "指摘の修正を待っています"],
+    ["fix_update_pending", "指摘の修正を待っています"],
     ["fix_usage_threshold", "利用の枠の残りを取っておくため、待っています"],
     ["fix_usage_limit", "利用の上限に達しました"],
     ["fix_running", "指摘を直しています"],
@@ -617,6 +621,8 @@ describe("rowNoteOf", () => {
     ["review_paused", "修正待ち"],
     ["change_request_queued", "修正待ち"],
     ["fix_queued", "指摘の修正を待っています"],
+    ["fix_update_hold", "指摘の修正を待っています"],
+    ["fix_update_pending", "指摘の修正を待っています"],
     ["fix_usage_limit", "利用の上限に達しました"],
   ] as const)(
     "adds only one text while a request is queued (%s)",
@@ -1595,6 +1601,8 @@ describe("revisionStateOf", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["held", "waiting_hold"],
+    ["update_pending", "waiting_update"],
   ] as const)(
     "is waiting for a wait of the item: %s",
     (changeRequestWait, expected) => {
@@ -1702,6 +1710,11 @@ describe("revisionNoticeText", () => {
       "waiting_usage_limit",
       "利用の上限に達しているためまだ始めません。解除されると始めます",
     ],
+    ["waiting_hold", "更新の準備のためまだ始めません。終わると始めます"],
+    [
+      "waiting_update",
+      "新しい版への更新を待っているためまだ始めません。更新が終わると始めます",
+    ],
     ["failed", "修正できませんでした。PR は依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
@@ -1721,6 +1734,8 @@ describe("changeRequestWaitText", () => {
     ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
+    ["held", "waiting_hold"],
+    ["update_pending", "waiting_update"],
   ] as const)(
     "says the same as the notice of the state (%s)",
     (wait, state) => {
@@ -1944,6 +1959,14 @@ describe("rereviewPendingText", () => {
 
   test.each([
     ["fix_queued", "指摘を直す修正を、実行の枠が空いたら始めます。"],
+    [
+      "fix_update_hold",
+      "更新の準備のため指摘を直す修正はまだ始めません。終わると始めます。",
+    ],
+    [
+      "fix_update_pending",
+      "新しい版への更新を待っているため指摘を直す修正はまだ始めません。更新が終わると始めます。",
+    ],
     ["fix_running", "指摘を直す修正を実行しています。"],
     ["rereview_pending", REREVIEW_FIX_PENDING_TEXT],
   ] as const)(
