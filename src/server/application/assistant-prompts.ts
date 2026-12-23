@@ -2,6 +2,7 @@ import type { GuidePage } from "@/server/application/ports/document-library";
 import { SOURCES_MARK } from "@/server/domain/assistant";
 import {
   fenceUntrusted,
+  stripControlCharacters,
   type UntrustedPart,
 } from "@/server/domain/untrusted-text";
 
@@ -77,12 +78,14 @@ export function assistantSystemPrompt(guide: readonly GuidePage[]): string {
 function conversationPart(turns: readonly AssistantTurn[]): UntrustedPart {
   return {
     label: "conversation",
-    text: turns
-      .map(
-        ({ question, answer }) =>
-          `利用者: ${question}\n\nアシスタント: ${answer}`,
-      )
-      .join("\n\n"),
+    text: stripControlCharacters(
+      turns
+        .map(
+          ({ question, answer }) =>
+            `利用者: ${question}\n\nアシスタント: ${answer}`,
+        )
+        .join("\n\n"),
+    ),
   };
 }
 
@@ -104,7 +107,8 @@ export function assistantQuestionPrompt(
     [
       ...input.status,
       ...(input.turns.length === 0 ? [] : [conversationPart(input.turns)]),
-      { label: "question", text: input.question },
+      // 貼り付けた端末の出力などに NUL が混じると、頼む文を引数で渡せず、起こせないため、会話と同じく除く。
+      { label: "question", text: stripControlCharacters(input.question) },
     ],
     nextNonce,
   );

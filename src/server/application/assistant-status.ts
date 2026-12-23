@@ -169,7 +169,9 @@ export function factoryStatusPart(
     ...(idle === null
       ? []
       : [`- 新しい作業を始めていない理由: ${IDLE_WORDS[idle]}`]),
-    ...(factory.holdUntilMs === null ? [] : [`- ${IDLE_WORDS.held}`]),
+    ...(factory.holdUntilMs === null || idle === "held"
+      ? []
+      : [`- ${IDLE_WORDS.held}`]),
     `- 同時に動かす数の上限: ${settings.parallelRuns}`,
     `- 確認待ちの上限: ${settings.reviewBacklogLimit}件（今は、PR の確認待ち${factory.inReviewCount}件、入力待ち${factory.awaitingInputCount}件、要件と設計の確認待ち${factory.gateReviewCount}件）`,
     `- 1回の実行の上限: ${settings.timeLimitMinutes}分、${settings.budgetUsd}ドル`,
@@ -270,6 +272,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map([
   ["products", "プロダクト"],
   ["stats", "統計"],
   ["proposals", "改善案"],
+  ["welcome-back", "おかえり"],
   ["docs", "ドキュメント"],
   ["settings", "設定"],
 ]);
@@ -336,9 +339,26 @@ function startLines(item: AssistantWorkItem): readonly string[] {
   ];
 }
 
+// 切ったことを、区切りの外に書く。書かないと、一部を全文と思って「書かれていない」と答えるため。
+function longPart(
+  label: string,
+  { text, truncated }: { readonly text: string; readonly truncated: boolean },
+  kept: string,
+): UntrustedPart {
+  return {
+    label,
+    text,
+    ...(truncated ? { note: `長いので、${kept}だけです。` } : {}),
+  };
+}
+
 // 終わりを残して切る。失敗の原因も、エージェントの問いも、終わりに来るため。
-function endOf(text: string, max: number): string {
-  return truncateText(stripInvisibleCharacters(text), max, "end").text;
+function endPart(label: string, text: string, max: number): UntrustedPart {
+  return longPart(
+    label,
+    truncateText(stripInvisibleCharacters(text), max, "end"),
+    `終わりの${max.toLocaleString("en-US")}字`,
+  );
 }
 
 /**
@@ -346,7 +366,7 @@ function endOf(text: string, max: number): string {
  *
  * @param item 項目の詳細。
  * @param runs 項目の実行。新しい順。
- * @returns 事実、説明の頭、最後の実行の出力の終わり、入力待ちの最後の文。ないものは含めない。
+ * @returns 事実、説明の頭、最後の実行の出力の終わり、入力待ちの最後の文。ないものは含めない。切ったものには、切ったことを添える。
  */
 export function workItemParts(
   item: AssistantWorkItem,
@@ -367,21 +387,21 @@ export function workItemParts(
     ...pullRequestLines(item, runs),
   ];
   const texts = [
-    {
-      label: "work-item-description",
-      text: cleanUntrustedText(item.description, TEXT_LIMITS.description).text,
-    },
-    {
-      label: "work-item-failure-output",
-      text: endOf(latest?.failureDetail ?? "", TEXT_LIMITS.output),
-    },
-    {
-      label: "work-item-agent-message",
-      text: endOf(
-        item.inputRequest?.agentMessage ?? "",
-        TEXT_LIMITS.agentMessage,
-      ),
-    },
+    longPart(
+      "work-item-description",
+      cleanUntrustedText(item.description, TEXT_LIMITS.description),
+      `頭の${TEXT_LIMITS.description.toLocaleString("en-US")}字`,
+    ),
+    endPart(
+      "work-item-failure-output",
+      latest?.failureDetail ?? "",
+      TEXT_LIMITS.output,
+    ),
+    endPart(
+      "work-item-agent-message",
+      item.inputRequest?.agentMessage ?? "",
+      TEXT_LIMITS.agentMessage,
+    ),
   ];
   return [
     { label: "work-item", text: facts.join("\n") },
