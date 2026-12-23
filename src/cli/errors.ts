@@ -2,9 +2,11 @@
  * `afkctl wait` が、待ち終えずに返るときの終了コード。
  *
  * `timeout` は、待つ上限に達した。`deleted` は、待っている間に項目が消された。
+ * `stalled` は、PR を確かめられるまで待つ指定(`--for checkable`)で、待っても進まなくなったか、人の出番がある。
+ * 5 は `UNREACHABLE_EXIT_CODE` が使うので、飛ばす。
  * 1 と 2 は、ほかのコマンドと同じ意味のままにする。
  */
-export const WAIT_EXIT_CODES = { timeout: 3, deleted: 4 } as const;
+export const WAIT_EXIT_CODES = { timeout: 3, deleted: 4, stalled: 6 } as const;
 
 /**
  * サーバーに届かず、何も変わっていないときの終了コード。同じコマンドを、そのままやり直せる。どのコマンドでも同じである。
@@ -30,7 +32,7 @@ type ExitCode =
  * 利用者に見せて終える失敗。`afkctl` はこの例外を受けて、文と次の手を stderr に出し、終了コードを返す。
  *
  * 終了コード: 1 は実行時の失敗(見つからない、今はできない、入力の誤り)、2 は使い方の誤り。
- * 3 と 4 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。5 は、届かず何も変わっていない(`unreachable`)。
+ * 3 と 4 と 6 は、`afkctl wait` だけが使う(`WAIT_EXIT_CODES`)。5 は、届かず何も変わっていない(`unreachable`)。
  */
 export class CliError extends Error {
   readonly exitCode: ExitCode;
