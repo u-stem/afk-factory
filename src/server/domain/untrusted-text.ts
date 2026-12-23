@@ -40,6 +40,7 @@ export function truncateText(
  * @param text 整える文。
  */
 export function stripControlCharacters(text: string): string {
+  // 改行にする文字は、CI のログを行の終わりで切る `SEQUENCE`(`gh-review-pull-requests.ts`)と揃える。
   return text
     .replace(/\r\n?|[\u2028\u2029]/g, "\n")
     .replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "");

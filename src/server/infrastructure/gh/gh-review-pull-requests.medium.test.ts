@@ -15,6 +15,7 @@ import { failedStepLog } from "@/server/domain/ci-job-log";
 import { ciProgress } from "@/server/domain/commit-checks";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { GithubActor } from "@/server/domain/github-comment";
+import { stripControlCharacters } from "@/server/domain/untrusted-text";
 import {
   createGhReviewPullRequests,
   HEAD_CHECKS_QUERY,
@@ -1544,32 +1545,69 @@ describe("readJobLog", () => {
     });
   });
 
-  test.each([
-    ["an OSC", "\u001b]0;title"],
-    ["a DCS", "\u001bPq"],
-    ["an APC", "\u001b_q"],
-    ["a CSI", "\u001b[31"],
-    ["a C1 OSC", "\u009d0;title"],
-    ["a C1 DCS", "\u0090q"],
-    ["a C1 APC", "\u009fq"],
-    ["a C1 CSI", "\u009b31"],
-  ])("keeps the lines after %s that is not closed", async (_case, open) => {
-    const stdout = `a${open}\nb${open}\r\nc${open}\rd${open}\u2028e${open}\u2029f\n`;
+  const textOf = async (stdout: string) => {
+    const answer = await reader(fakeGh([JOB, { stdout }])).readJobLog(
+      "acme/blog",
+      9,
+    );
+    return answer.ok ? answer.value?.text : undefined;
+  };
 
+  test.each([
+    ["an OSC", "\u001b]", "0;title "],
+    ["a DCS", "\u001bP", "q "],
+    ["an SOS", "\u001bX", "q "],
+    ["a PM", "\u001b^", "q "],
+    ["an APC", "\u001b_", "q "],
+    ["a CSI", "\u001b[", "31"],
+    ["a C1 OSC", "\u009d", "0;title "],
+    ["a C1 DCS", "\u0090", "q "],
+    ["a C1 SOS", "\u0098", "q "],
+    ["a C1 PM", "\u009e", "q "],
+    ["a C1 APC", "\u009f", "q "],
+    ["a C1 CSI", "\u009b", "31"],
+  ])(
+    "removes only the start of %s that is not closed",
+    async (_case, start, rest) => {
+      expect(await textOf(`a${start}${rest}\nb\n`)).toBe(`a${rest}\nb\n`);
+    },
+  );
+
+  test("keeps the reason on the line of a sequence that is not closed, without its colors", async () => {
     expect(
-      await reader(fakeGh([JOB, { stdout }])).readJobLog("acme/blog", 9),
-    ).toMatchObject({
-      ok: true,
-      value: { text: "a\nb\r\nc\rd\u2028e\u2029f\n" },
-    });
+      await textOf(
+        "\u001b[31m(fail)\u001b[0m \u001b]0;a\u001b\\\u001b]error: \u001b[1mbroken\u001b[0m x\n",
+      ),
+    ).toBe("(fail) error: broken x\n");
   });
 
-  test("keeps the lines inside a sequence that is closed on a later line", async () => {
-    const stdout = "a\u001b]0;title\nb\nc\u001b\\d\n";
+  test("keeps the words after a CSI that is not in the right form", async () => {
+    expect(await textOf("\u001b[落ちた理由 12m\n\u009b落ちた m\n")).toBe(
+      "落ちた理由 12m\n落ちた m\n",
+    );
+  });
 
+  test("removes a title and a link that are closed on their line", async () => {
     expect(
-      await reader(fakeGh([JOB, { stdout }])).readJobLog("acme/blog", 9),
-    ).toMatchObject({ ok: true, value: { text: "a\nb\ncd\n" } });
+      await textOf(
+        "\u001b]0;title\u0007a \u001b]8;;https://example.com\u001b\\b\u001b]8;;\u001b\\\n",
+      ),
+    ).toBe("a b\n");
+  });
+
+  test("keeps the lines inside a sequence that is closed on a later line, for every line break", async () => {
+    const breaks = Array.from({ length: 0x10000 }, (_, code) =>
+      String.fromCharCode(code),
+    ).filter((character) => stripControlCharacters(character) === "\n");
+
+    const text = await textOf(
+      breaks.map((end) => `a\u001b]0;title${end}b${end}c\u001b\\d`).join("\n"),
+    );
+
+    expect(text).toBe(
+      breaks.map((end) => `a0;title${end}b${end}cd`).join("\n"),
+    );
+    expect(breaks).toContain("\n");
   });
 
   test("lets the failed step be cut out after a sequence that is not closed", async () => {
@@ -1604,7 +1642,7 @@ describe("readJobLog", () => {
         failedStepLog(answer.value.text, answer.value.steps),
     ).toEqual({
       steps: ["Test"],
-      lines: ["error: broken", "(fail) adds"],
+      lines: ["error: brokenq", "(fail) adds"],
       clipped: false,
     });
   });

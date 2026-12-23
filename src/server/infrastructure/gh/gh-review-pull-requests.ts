@@ -43,14 +43,29 @@ import {
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
-// 改行のほかに、`stripControlCharacters` が改行に直す文字でも区切る。domain は、直した後の行を読むため。
-const LINE = /[^\n\r\u2028\u2029]+/g;
+// 端末の制御文字の列の始まりから、次の列の始まりか、行の終わりの前まで。列を閉じる `ESC \` は、中に含める。
+// 行は、改行のほかに、`stripControlCharacters` が改行に直す文字でも終わる。domain は、直した後の行を読むため。
+const SEQUENCE =
+  // oxlint-disable-next-line no-control-regex -- 端末の制御文字の列を見分ける
+  /[\u001b\u0090\u0098\u009b\u009d-\u009f][^\n\r\u001b\u0090\u0098\u009b\u009d-\u009f\u2028\u2029]*(?:\u001b\\[^\n\r\u001b\u0090\u0098\u009b\u009d-\u009f\u2028\u2029]*)*/g;
 
-// 端末の制御文字の列を、行ごとに除く。
-// `Bun.stripANSI` は、閉じていない列があると、渡した文の末尾までを除く。ログの全体を渡すと、後ろの行がすべて黙って消える。
-// 行ごとに渡しても、閉じていない列と同じ行にある、その後ろの文は消える。
-function stripAnsiByLine(text: string): string {
-  return text.replace(LINE, (line) => Bun.stripANSI(line));
+// 列の、始まりの文字だけ。
+const SEQUENCE_START =
+  // oxlint-disable-next-line no-control-regex -- 端末の制御文字の列を見分ける
+  /^(?:\u001b[[\]PX^_]?|[\u0090\u0098\u009b\u009d-\u009f])/;
+
+// 終わりの文字まで正しく続かない CSI。`Bun.stripANSI` は、間の日本語なども、次の英字まで除く。
+// oxlint-disable-next-line no-control-regex -- 端末の制御文字の列を見分ける
+const BROKEN_CSI = /^(?:\u001b\[|\u009b)(?![0-?]*[ -/]*[@-~])/;
+
+// 閉じていない列は、始まりの文字だけを除き、後ろの文を残す。
+// 題名などの余分な文字は残るが、ログに書かれた失敗の理由を、黙って消さないほうを選ぶ。
+// `Bun.stripANSI` は、閉じていない列があると、末尾までを除く。後ろに足した改行も消えるかで、見分ける。
+function stripSequence(sequence: string): string {
+  const stripped = Bun.stripANSI(`${sequence}\n`);
+  return BROKEN_CSI.test(sequence) || !stripped.endsWith("\n")
+    ? sequence.replace(SEQUENCE_START, "")
+    : stripped.slice(0, -1);
 }
 
 /**
@@ -608,7 +623,7 @@ export function createGhReviewPullRequests(options: {
         ok: true,
         value: {
           steps: jobSchema.parse(steps.body).steps,
-          text: stripAnsiByLine(answer.text),
+          text: answer.text.replace(SEQUENCE, stripSequence),
         } satisfies GithubJobLog,
       };
     },
