@@ -1,9 +1,6 @@
+import { agentUnavailable } from "@/server/application/agent-availability";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { InFlightWork } from "@/server/application/in-flight-work";
-import {
-  livePausedRuns,
-  usageLimitEndsMs,
-} from "@/server/application/paused-runs";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -28,7 +25,6 @@ import {
   type LaunchPurpose,
 } from "@/server/domain/launch-purpose";
 import { toSingleLine } from "@/server/domain/untrusted-text";
-import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 
 /** 道具を渡さない判断の起動が使う、保存先とポート。 */
 export type ToollessJudgementDeps = {
@@ -232,9 +228,9 @@ async function judge<Answer>(
   if (deps.hold.active()) {
     return notJudged("held", untracedOutcome("held"));
   }
-  const refusal = await unavailable(deps);
+  const refusal = await agentUnavailable(deps);
   if (refusal !== undefined) {
-    return notJudged(refusal, untracedOutcome(refusal));
+    return notJudged(refusal.reason, untracedOutcome(refusal.reason));
   }
   // ログインの読み出しは、10秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
   if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
@@ -330,28 +326,6 @@ async function removeQuietly(
       error,
     );
   }
-}
-
-// エージェントを起こしてよいかを、着手と同じ読み出しで見る。人が頼んだ作業なので、自動進行の入切と使用率の上限は見ない。
-async function unavailable(
-  deps: ToollessJudgementDeps,
-): Promise<"not_logged_in" | "usage_limited" | undefined> {
-  const now = deps.clock.now();
-  const login = await deps.status.login();
-  // 読めないログインは、ログインしていないときと同じに扱う。着手と同じである。
-  if (
-    login === undefined ||
-    !login.loggedIn ||
-    (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime())
-  ) {
-    return "not_logged_in";
-  }
-  // 利用の上限は、最後の知らせと、利用の上限で一時停止した実行の両方から見る。起こし直してメモリの知らせが消えても、解除まで控えるため。
-  const paused = livePausedRuns(deps);
-  const ends = usageLimitEndsMs(deps.status.lastRateLimit(), paused);
-  return activeUsageLimitEndMs(ends, now.getTime()) === null
-    ? undefined
-    : "usage_limited";
 }
 
 // エージェントの終わり方を、結果にする。利用の上限の知らせは、実行と同じに記録する。
