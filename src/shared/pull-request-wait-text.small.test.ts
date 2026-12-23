@@ -65,4 +65,19 @@ describe("pullRequestWaitText", () => {
       );
     },
   );
+
+  // 型にない値を渡すため、応答の JSON から読む。
+  test.each([
+    ['{"reason":"new_reason","cause":"no_push"}', "人が動かすまで進みません"],
+    [
+      '{"reason":"review_blocked","cause":"new_cause"}',
+      "PR のレビュー: 人が動かすまで進みません",
+    ],
+    [
+      '{"reason":"change_request_blocked","cause":"new_cause"}',
+      "修正依頼: 人が動かすまで進みません",
+    ],
+  ])("has a text for a value of a newer server: %s", (body, text) => {
+    expect(pullRequestWaitText(JSON.parse(body))).toBe(text);
+  });
 });

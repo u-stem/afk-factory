@@ -590,7 +590,7 @@ async function poll<T>(
   }
 }
 
-// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるか、人の出番があるまで待つ。
+// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるか、人の出番があるまで待つ。確認待ちの PR では、人の出番だけでは返らない(`describeCheckable`)。
 async function waitItem(
   context: Context,
   ref: string,
@@ -882,7 +882,7 @@ export const waitCommand: CommandSpec = {
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     [
       "afkctl wait 16 --for checkable",
-      "#16 の PR を確かめられるまで待つ。進まないか出番があれば、終了コード 6",
+      "#16 の PR を確かめられるまで待つ。待っても進まなければ、終了コード 6",
     ],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [

@@ -55,7 +55,7 @@ const REVIEW_CAUSE_TEXTS = {
   review_undecided: null,
 } as const satisfies Record<Exclude<Cause, StartBlocker>, string | null>;
 
-// 止めているものを読めないとき(知らない値を返す新しいサーバーなど)の文。
+// 待っているものか、止めているものを読めないとき(知らない値を返す新しいサーバーなど)の文。
 const UNKNOWN_CAUSE_TEXT = "人が動かすまで進みません";
 
 function isStartBlocker(cause: Cause): cause is StartBlocker {
@@ -79,12 +79,13 @@ function reviewCauseText(cause: Cause): string | null {
  * 修正依頼の文は、詳細の知らせの帯と同じ文にする。ただし、ファクトリーが並べた衝突の解消でも、何が止めているかを言う。
  *
  * @param wait 次に動く側が人である待ち(詳細の応答の `pullRequestWait`)。
- * @returns 待っているものと、止めているもの(`修正依頼: リポジトリを使えないため…`)。文末の句点は付けない。
+ * @returns 待っているものと、止めているもの(`修正依頼: リポジトリを使えないため…`)。文末の句点は付けない。知らない理由では、待っているものを付けない。
  */
 export function pullRequestWaitText({
   reason,
   cause,
 }: Pick<PullRequestWait, "reason" | "cause">): string {
+  if (!Object.hasOwn(SUBJECTS, reason)) return UNKNOWN_CAUSE_TEXT;
   const subject = SUBJECTS[reason];
   const textOf =
     subject === CHANGE_REQUEST ? requestCauseText : reviewCauseText;

@@ -98,7 +98,7 @@ export type WaitOccurrence =
         pullRequest: WaitPullRequest;
       }
     >
-  // `--for checkable` で、待っても進まないか、人の出番があって、待つのをやめた。人の出番が理由でなければ、`attention` は null である。
+  // `--for checkable` で、待っても進まないか、人の出番があって、待つのをやめた。人の出番がなければ、`attention` は null である。
   | Variant<"stalled", { item: WaitItem; from: Status; to: Status; run: null }>
   | Variant<"timeout", { run: null; attention: null; pullRequest: null }>
   | Variant<
