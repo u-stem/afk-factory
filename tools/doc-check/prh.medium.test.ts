@@ -26,7 +26,7 @@ const dictionary = dictionarySchema.parse(
   Bun.YAML.parse(await Bun.file(join(REPO_ROOT, "prh.yml")).text()),
 );
 
-// 句読点の辞書（prh-notation.yml）。形が壊れていないことだけを確かめる。
+// 句読点と製品の名前の辞書（prh-notation.yml）。形が壊れていないことだけを確かめる。
 const notationSchema = z.object({
   version: z.literal(1),
   rules: z

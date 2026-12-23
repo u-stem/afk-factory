@@ -43,10 +43,15 @@ import {
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
+import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
+  type ChangeRequestReply,
+  CLEAN_MERGE_REPLY_BODY,
   CONFLICT_ENTRY_BODY,
+  CONFLICT_GONE_REPLY_BODY,
+  CONFLICT_UNCONFIRMED_REPLY_BODY,
   FALLBACK_FIX_REPLY_BODY,
   limitedReplyBody,
   PR_BODY_MAX_LENGTH,
@@ -348,6 +353,8 @@ type Options = {
   recordedTips?: readonly string[];
   /** 範囲の起点が、エージェントの作業の後の HEAD の祖先か。省くと、祖先。 */
   baseIsAncestor?: boolean;
+  /** 既定のブランチの先頭が、もう PR のブランチに入っているか。省くと、入っている(GitHub に確かめ直さない)。 */
+  targetInHead?: boolean;
   /** 準備で worktree を揃えるときに投げる例外。 */
   restoreError?: Error;
   /** サーバーの git が、衝突の解消に使えるか(2.38 以上か)。Error なら、版を読めない。省くと、使える。 */
@@ -502,7 +509,7 @@ const JUDGE_VALUE = "judge-value";
 
 // 本文だけを頼む文の書き出し(`prBodyPrompt`)。答えと並べて頼む文と見分ける。
 const BODY_ALONE_PROMPT_START =
-  "作業は終わり、修正依頼への答えは、もう保存してあります。";
+  "作業は終わりました。修正依頼への答えは、書かなくてかまいません。";
 
 // 答えを頼む呼び出しの結果。`keeping` なら、結果の印を `json` の囲みに入れた文で、そうでなければ、形に沿った結果で返す。
 function answered(keeping: boolean, value: string | undefined): AgentOutcome {
@@ -555,6 +562,8 @@ function setUp(options: Options = {}) {
   );
   // 準備の手順が、worktree を揃えることと、コマンドを流すことの順に起きた順。
   const prepareOrder: string[] = [];
+  // 待った時間。
+  const waits: number[] = [];
   // PR の状態を読んだ回数。
   const stateReads: number[] = [];
   // 記録した先頭を引いた、PR を作った実行の ID。
@@ -584,6 +593,8 @@ function setUp(options: Options = {}) {
   // 今の答えの頼みに、エージェントが返した答え。
   let currentReplies: readonly EntryReplyDraft[] | undefined;
   const recordedReplies: { replies: readonly EntryReply[]; at: Date }[] = [];
+  // 中身の ID ごとの、今の答え。消した答えは null。
+  const savedReplies = new Map<string, ChangeRequestReply | null>();
   let prChangesFailed = 0;
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
@@ -636,7 +647,9 @@ function setUp(options: Options = {}) {
         ? (options.startBeforeTarget ?? true)
         : ancestor === START
           ? (options.isAncestor ?? true)
-          : (options.baseIsAncestor ?? true),
+          : ancestor === TARGET
+            ? (options.targetInHead ?? true)
+            : (options.baseIsAncestor ?? true),
     readFile: async (_fullName, sha, path) => {
       // PR の本文に足す欄は、いつもないものとする。設定を読んだ回数には数えない。
       if (path !== ".afk-factory/config.json") {
@@ -674,7 +687,7 @@ function setUp(options: Options = {}) {
     },
     mergeForResolution: async (_fullName, head, target) => {
       merges.push([head, target]);
-      const merged = options.merge ?? { kind: "clean" };
+      const merged = options.merge ?? CLEAN_MERGE;
       if (merged instanceof Error) throw merged;
       return merged;
     },
@@ -988,11 +1001,29 @@ function setUp(options: Options = {}) {
       },
     },
     changeRequests: {
-      findByRunId: () =>
-        options.request === null ? undefined : (options.request ?? REQUEST),
+      // 保存した答えは、次に読む依頼に入る。
+      findByRunId: () => {
+        if (options.request === null) return undefined;
+        const request = options.request ?? REQUEST;
+        return {
+          ...request,
+          entries: request.entries.map((entry) => ({
+            ...entry,
+            reply: savedReplies.has(entry.id)
+              ? (savedReplies.get(entry.id) ?? null)
+              : entry.reply,
+          })),
+        };
+      },
       recordReplies: (replies: readonly EntryReply[], at: Date) => {
         recordedReplies.push({ replies, at });
+        for (const { entryId, kind, body } of replies) {
+          savedReplies.set(entryId, { kind, body, repliedAt: at });
+        }
         order.push("record");
+      },
+      clearReplies: (entryIds: readonly string[]) => {
+        for (const id of entryIds) savedReplies.set(id, null);
       },
     },
     entryReplies: {
@@ -1107,6 +1138,9 @@ function setUp(options: Options = {}) {
       logged.push(`${message} ${String(error)}`);
     },
     ids: { generate: () => "nonce" },
+    wait: async (milliseconds: number) => {
+      waits.push(milliseconds);
+    },
     readProductStage: async (_git: unknown, fullName: string, sha: string) => {
       productReads.push([fullName, sha]);
       return {
@@ -1162,6 +1196,7 @@ function setUp(options: Options = {}) {
     markerReads,
     prepareOrder,
     stateReads,
+    waits,
     tipReads,
     configReads,
     stageReads,
@@ -1178,6 +1213,7 @@ function setUp(options: Options = {}) {
     copyReads,
     control,
     recordedReplies,
+    savedReplies,
     order,
     claimChecks,
   };
@@ -4400,6 +4436,9 @@ const CONFLICTS: MergeForResolution = {
   conflicts: [{ kind: "content", paths: ["src/a.ts"] }],
 };
 
+// 自動のマージが、衝突なしで済んだ結果。
+const CLEAN_MERGE: MergeForResolution = { kind: "clean", mergeCommit: M0 };
+
 // PR の基点を、準備が記録した既定のブランチの先頭にする。マージのコミット(M0)は、その先頭を親に持つ。
 const MERGED_ON_TARGET: Options = {
   request: CONFLICT_REQUEST,
@@ -4676,7 +4715,7 @@ describe("a revision run that resolves a conflict", () => {
     const CLEAN: Options = {
       request: CONFLICT_REQUEST,
       prStatus: OPEN_ON_TRUNK,
-      merge: { kind: "clean" },
+      merge: CLEAN_MERGE,
     };
     const GONE_REPLY = "PR は既定のブランチと衝突していませんでした。";
     const answer = (entry: number): EntryReplyDraft => ({
@@ -4815,7 +4854,7 @@ describe("a revision run that resolves a conflict", () => {
         expect([
           world.requests.length > 0,
           world.requests[0]?.prompt.includes(
-            "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。",
+            "「衝突の解消の依頼」と書いた修正依頼の衝突は、手元で取り込んでみると、ありませんでした。その依頼のために、直すものはありません。",
           ),
           world.requests[0]?.prompt.includes("conflict-paths"),
         ]).toEqual([true, true, false]);
@@ -5057,7 +5096,7 @@ describe("a revision run that resolves a conflict", () => {
     });
 
     test("does not read the identity of the user when the conflict is gone", async () => {
-      const world = setUp({ ...MERGED_ON_TARGET, merge: { kind: "clean" } });
+      const world = setUp({ ...MERGED_ON_TARGET, merge: CLEAN_MERGE });
 
       await world.start();
 
@@ -5243,7 +5282,10 @@ describe("a revision run that resolves a conflict", () => {
     });
 
     test.each([
-      ["no longer a conflict", { kind: "clean" } as const],
+      [
+        "clean, at another commit",
+        { ...CLEAN_MERGE, mergeCommit: "7".repeat(40) },
+      ],
       [
         "another merge commit",
         { ...CONFLICTS, mergeCommit: "7".repeat(40) } as const,
@@ -5314,7 +5356,7 @@ describe("a revision run that resolves a conflict", () => {
     test("forgets the head of a resolution when it prepares again and the conflict is gone", async () => {
       const world = setUp({
         ...MERGED_ON_TARGET,
-        merge: { kind: "clean" },
+        merge: CLEAN_MERGE,
         run: { ...STOPPED, phase: "preparing" },
       });
 
@@ -5337,6 +5379,570 @@ describe("a revision run that resolves a conflict", () => {
 
       expect(world.merges).toEqual([]);
     });
+  });
+});
+
+describe("a merge without a conflict that GitHub still calls a conflict", () => {
+  const CONFLICTING_ON_TRUNK: PullRequestStatus = {
+    ...OPEN_ON_TRUNK,
+    headSha: REMOTE_HEAD,
+  };
+  // 手元では衝突なしに取り込めて、GitHub が衝突と答え続ける。エージェントはコミットを足さない。
+  const PUSHED_MERGE: Options = {
+    ...MERGED_ON_TARGET,
+    merge: CLEAN_MERGE,
+    prStatus: CONFLICTING_ON_TRUNK,
+    targetInHead: false,
+    commits: [[]],
+    branchHeads: [M0],
+  };
+  const PUSH_REPLY = {
+    entryId: "entry-1",
+    kind: "fix" as const,
+    body: CLEAN_MERGE_REPLY_BODY,
+  };
+  // 検証を1回直させる。直しの後は、エージェントのコミットが1つある。
+  const FIXED_ONCE: Options = {
+    ...PUSHED_MERGE,
+    commandResults: { "bun test": [false, true] },
+    commits: [[], [NEW_COMMIT_SIGNED]],
+    branchHeads: [M0, NEW_COMMIT],
+  };
+  // 準備を終えた後に止まった実行。
+  const STOPPED_MERGE: Run = {
+    ...PUBLISHING,
+    baseSha: M0,
+    targetSha: TARGET,
+    conflictHeadSha: REMOTE_HEAD,
+    defaultBranch: "trunk",
+  };
+  const AUTO_REQUEST: ChangeRequest = {
+    ...CONFLICT_REQUEST,
+    entries: [
+      {
+        id: "entry-1",
+        kind: "auto_conflict",
+        github: null,
+        body: AUTO_CONFLICT_ENTRY_BODY,
+        reply: null,
+      },
+    ],
+  };
+  const repliesOf = (world: ReturnType<typeof setUp>) =>
+    world.recordedReplies.flatMap((recorded) => recorded.replies);
+
+  test("checks the merged tree, and pushes the clean merge commit without the agent", async () => {
+    const world = setUp(PUSHED_MERGE);
+
+    await world.start();
+
+    expect([
+      world.latest().result,
+      world.requests,
+      world.commands,
+      world.seals[0]?.head,
+      world.pushes,
+    ]).toEqual([
+      "succeeded",
+      [],
+      ["bun install", "bun test"],
+      M0,
+      [`acme/blog ${BRANCH} ${SEALED}`],
+    ]);
+  });
+
+  test("prepares as a resolution does, and names the commit that it pushed", async () => {
+    const world = setUp(PUSHED_MERGE);
+
+    await world.start();
+
+    expect([world.restores[0]?.[2], world.updates[1]]).toEqual([
+      M0,
+      {
+        baseSha: M0,
+        targetSha: TARGET,
+        conflictHeadSha: REMOTE_HEAD,
+        defaultBranch: "trunk",
+      },
+    ]);
+    expect(world.latest().pushedSha).toBe(SEALED);
+  });
+
+  test("clears the conflict mark when the merge was pushed", async () => {
+    const world = setUp(PUSHED_MERGE);
+
+    await world.start();
+
+    expect(world.conflictMarks).toEqual([["run-1", false]]);
+  });
+
+  test("clears the conflict mark only after the push", async () => {
+    const world = setUp({
+      ...PUSHED_MERGE,
+      push: { ok: false, detail: "rejected" },
+    });
+
+    await world.start();
+
+    expect(world.conflictMarks).toEqual([]);
+  });
+
+  test("replies with the fixed text, after the push", async () => {
+    const world = setUp(PUSHED_MERGE);
+
+    await world.start();
+
+    expect([repliesOf(world), world.order]).toEqual([
+      [PUSH_REPLY],
+      ["push", "record"],
+    ]);
+  });
+
+  test.each<[string, RunFailure["kind"], Options]>([
+    [
+      "the push is refused",
+      "publish_failed",
+      { push: { ok: false, detail: "rejected" } },
+    ],
+    [
+      "the scan finds a secret in the merge commit",
+      "leak_found",
+      {
+        objectScan: {
+          kind: "found",
+          findings: [{ kind: "pr_text", rule: "r", field: "body", line: 1 }],
+        },
+      },
+    ],
+    [
+      "a person approved in between",
+      "review_state_unsafe",
+      {
+        request: AUTO_REQUEST,
+        prStatuses: [
+          CONFLICTING_ON_TRUNK,
+          CONFLICTING_ON_TRUNK,
+          { ...CONFLICTING_ON_TRUNK, approved: true },
+        ],
+      },
+    ],
+  ])("does not say that it pushed when %s", async (_case, kind, options) => {
+    const world = setUp({ ...PUSHED_MERGE, ...options });
+
+    await world.start();
+
+    expect([world.latest().failureKind, repliesOf(world)]).toEqual([kind, []]);
+  });
+
+  test("scans the merge commit, but not the empty range", async () => {
+    const world = setUp(PUSHED_MERGE);
+
+    await world.start();
+
+    expect([world.leakScans, world.objectReads]).toEqual([[], [SEALED]]);
+  });
+
+  test("keeps the text of the body, and says why in the record", async () => {
+    const world = setUp(PUSHED_MERGE);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toStartWith(PR_PROSE);
+    expect(world.rewritten[0]?.body).toContain(
+      "理由: 既定のブランチの取り込みだけを push しました",
+    );
+  });
+
+  test("does not merge when GitHub does not settle", async () => {
+    const world = setUp({
+      ...PUSHED_MERGE,
+      prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "unknown" },
+    });
+
+    await world.start();
+
+    expect([world.pushes, world.waits]).toEqual([[], [3000, 3000, 3000, 3000]]);
+  });
+
+  describe("when GitHub does not settle", () => {
+    const UNSETTLED: Options = {
+      ...PUSHED_MERGE,
+      prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "unknown" },
+      branchHeads: [REMOTE_HEAD],
+    };
+    const UNCONFIRMED_REPLY = {
+      entryId: "entry-1",
+      kind: "answer" as const,
+      body: CONFLICT_UNCONFIRMED_REPLY_BODY,
+    };
+    const ANSWERS: readonly EntryReplyDraft[] = [
+      { entry: 1, kind: "answer", body: "Gone." },
+      { entry: 2, kind: "answer", body: "On purpose." },
+    ];
+    const answeredBefore = (body: string): ChangeRequest => ({
+      ...CONFLICT_AND_QUESTION,
+      entries: CONFLICT_AND_QUESTION.entries.map((entry) =>
+        entry.kind === "conflict"
+          ? { ...entry, reply: { kind: "answer", body, repliedAt: NOW } }
+          : entry,
+      ),
+    });
+
+    test("does not say that there was no conflict", async () => {
+      const world = setUp(UNSETTLED);
+
+      await world.start();
+
+      expect([world.latest().result, repliesOf(world).at(-1)]).toEqual([
+        "succeeded",
+        UNCONFIRMED_REPLY,
+      ]);
+    });
+
+    test("keeps that reply next to the answer to a question", async () => {
+      const world = setUp({
+        ...UNSETTLED,
+        request: CONFLICT_AND_QUESTION,
+        replies: [ANSWERS],
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies.at(-1)?.replies).toEqual([
+        UNCONFIRMED_REPLY,
+        { entryId: "entry-2", kind: "answer", body: "On purpose." },
+      ]);
+    });
+
+    test("keeps that reply when it continues after a stop", async () => {
+      const world = setUp({
+        ...UNSETTLED,
+        request: answeredBefore(CONFLICT_UNCONFIRMED_REPLY_BODY),
+        run: { ...PUBLISHING, phase: "implementing" },
+        replies: [ANSWERS],
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies.at(-1)?.replies[0]).toEqual(
+        UNCONFIRMED_REPLY,
+      );
+    });
+
+    test("takes that reply back when it prepares again and GitHub settled", async () => {
+      const world = setUp({
+        ...UNSETTLED,
+        prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "mergeable" },
+        request: answeredBefore(CONFLICT_UNCONFIRMED_REPLY_BODY),
+        replies: [ANSWERS],
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies.at(-1)?.replies[0]?.body).toBe(
+        CONFLICT_GONE_REPLY_BODY,
+      );
+    });
+
+    describe("and it prepares again and the branches conflict", () => {
+      const RESOLVED: Options = {
+        ...MERGED_ON_TARGET,
+        commits: [[NEW_COMMIT_SIGNED]],
+        markers: [[]],
+        replies: [[{ entry: 1, kind: "fix", body: "Kept both sides." }]],
+      };
+      const RESOLVED_REPLIES = [
+        { entryId: "entry-1", kind: "fix" as const, body: "Kept both sides." },
+      ];
+      // 衝突の解消だけの依頼。ほかの中身があると、古い答えが残っていても、すべての答えを頼み直すので、違いが出ない。
+      const onlyConflict = (body: string): ChangeRequest => ({
+        ...CONFLICT_REQUEST,
+        entries: answeredBefore(body).entries.slice(0, 1),
+      });
+      // 準備が保存した答え。
+      const savedByPreparation = async (options: Options): Promise<string> => {
+        const world = setUp(options);
+        await world.start();
+        return world.recordedReplies[0]?.replies[0]?.body ?? "";
+      };
+
+      test("asks for the reply again", async () => {
+        const world = setUp({
+          ...RESOLVED,
+          request: onlyConflict(CONFLICT_UNCONFIRMED_REPLY_BODY),
+        });
+
+        await world.start();
+
+        expect(repliesOf(world)).toEqual(RESOLVED_REPLIES);
+      });
+
+      test("asks for the reply again after a preparation in between that found no conflict", async () => {
+        const unconfirmed = await savedByPreparation({
+          ...UNSETTLED,
+          request: CONFLICT_REQUEST,
+        });
+        const gone = await savedByPreparation({
+          ...UNSETTLED,
+          prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "mergeable" },
+          request: onlyConflict(unconfirmed),
+        });
+        const world = setUp({ ...RESOLVED, request: onlyConflict(gone) });
+
+        await world.start();
+
+        expect([unconfirmed, gone, repliesOf(world)]).toEqual([
+          CONFLICT_UNCONFIRMED_REPLY_BODY,
+          CONFLICT_GONE_REPLY_BODY,
+          RESOLVED_REPLIES,
+        ]);
+      });
+
+      test("keeps no old reply when the setup fails after the merge", async () => {
+        const world = setUp({
+          ...RESOLVED,
+          request: onlyConflict(CONFLICT_GONE_REPLY_BODY),
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.savedReplies.get("entry-1"),
+        ]).toEqual(["setup_failed", null]);
+      });
+    });
+  });
+
+  describe("when a check fails on the merged tree", () => {
+    test("asks a new session to fix it, with the request before the failure", async () => {
+      const world = setUp(FIXED_ONCE);
+
+      await world.start();
+
+      const prompt = world.requests[0]?.prompt ?? "";
+      expect([
+        prompt.includes("衝突なしに取り込み済みです"),
+        prompt.indexOf("<change-request-") < prompt.indexOf("<check-output-"),
+        world.pushes,
+      ]).toEqual([true, true, [`acme/blog ${BRANCH} ${SEALED}`]]);
+    });
+
+    test("scans the commit of the fix, and still replies with the fixed text", async () => {
+      const world = setUp(FIXED_ONCE);
+
+      await world.start();
+
+      expect([
+        world.leakScans.map(({ from, to }) => [from, to]),
+        repliesOf(world),
+      ]).toEqual([[[M0, NEW_COMMIT]], [PUSH_REPLY]]);
+    });
+
+    test("asks the same session to go on when it stopped during the fix", async () => {
+      const world = setUp({
+        ...FIXED_ONCE,
+        run: { ...STOPPED_MERGE, phase: "fixing", fixCount: 1 },
+        commandResults: {},
+        commits: [[NEW_COMMIT_SIGNED]],
+        branchHeads: [NEW_COMMIT],
+      });
+
+      await world.start();
+
+      expect([
+        world.requests[0]?.prompt,
+        world.requests[0]?.resumeSessionId,
+        world.pushes,
+      ]).toEqual([
+        CONTINUE_PROMPT,
+        "session-9",
+        [`acme/blog ${BRANCH} ${SEALED}`],
+      ]);
+    });
+
+    test("does not repeat the request in the second fix", async () => {
+      const world = setUp({
+        ...FIXED_ONCE,
+        commandResults: { "bun test": [false, false, true] },
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("<change-request-");
+    });
+
+    test("fails with checks_failed, and pushes nothing, when it cannot be fixed", async () => {
+      const world = setUp({
+        ...FIXED_ONCE,
+        commandResults: { "bun test": [false, false, false] },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "checks_failed",
+        [],
+      ]);
+    });
+  });
+
+  describe("with a question in the same request", () => {
+    const WITH_QUESTION: Options = {
+      ...PUSHED_MERGE,
+      request: CONFLICT_AND_QUESTION,
+    };
+    const second = (kind: EntryReplyDraft["kind"]): EntryReplyDraft => ({
+      entry: 2,
+      kind,
+      body: "On purpose.",
+    });
+
+    test("asks the agent on the merged tree, and pushes the merge with the answer", async () => {
+      const world = setUp({
+        ...WITH_QUESTION,
+        replies: [[fix(1), second("answer")]],
+      });
+
+      await world.start();
+
+      expect([
+        world.requests[0]?.prompt.includes("衝突なしに取り込み済みです"),
+        repliesOf(world),
+        world.pushes,
+      ]).toEqual([
+        true,
+        [
+          { entryId: "entry-2", kind: "answer", body: "On purpose." },
+          PUSH_REPLY,
+        ],
+        [`acme/blog ${BRANCH} ${SEALED}`],
+      ]);
+    });
+
+    test("keeps only the reply to the other entry when it says that it fixed it", async () => {
+      const world = setUp({
+        ...WITH_QUESTION,
+        replies: [[fix(1), second("fix")]],
+      });
+
+      await world.start();
+
+      expect(repliesOf(world)).toEqual([
+        { entryId: "entry-2", kind: "fix", body: "On purpose." },
+      ]);
+    });
+
+    test.each([
+      ["budget_exceeded", "budget_exceeded"],
+      ["time_exceeded", "timed_out"],
+    ] as const)(
+      "fails with %s, and pushes and saves nothing, when the call for the replies reaches the limit",
+      async (kind, outcome) => {
+        const world = setUp({
+          ...WITH_QUESTION,
+          replyOutcome: stopped(outcome),
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.pushes,
+          world.recordedReplies,
+        ]).toEqual([kind, [], []]);
+      },
+    );
+
+    test("does not ask for the replies again when only the reply after the push is missing", async () => {
+      const [conflict, question] = CONFLICT_AND_QUESTION.entries;
+      if (conflict === undefined || question === undefined) {
+        throw new Error("the request has two entries");
+      }
+      const world = setUp({
+        ...WITH_QUESTION,
+        run: { ...STOPPED_MERGE, phase: "publishing" },
+        request: {
+          ...CONFLICT_AND_QUESTION,
+          entries: [
+            conflict,
+            {
+              ...question,
+              reply: { kind: "answer", body: "On purpose.", repliedAt: NOW },
+            },
+          ],
+        },
+      });
+
+      await world.start();
+
+      expect([world.requests, repliesOf(world)]).toEqual([[], [PUSH_REPLY]]);
+    });
+
+    test("fails with no_commits, and pushes nothing, when it says that it fixed the other entry", async () => {
+      const world = setUp({
+        ...WITH_QUESTION,
+        replies: [[fix(1), second("fix")]],
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "no_commits",
+        [],
+      ]);
+    });
+
+    test("asks to restore the merge when the agent took it away", async () => {
+      const world = setUp({
+        ...WITH_QUESTION,
+        baseIsAncestor: false,
+        branchHeads: [REMOTE_HEAD],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.requests[1]?.prompt.includes("was rewritten"),
+        world.pushes,
+      ]).toEqual(["checks_failed", true, []]);
+    });
+  });
+
+  test("does not push a merge that the factory queued when a person approved in between", async () => {
+    const world = setUp({
+      ...PUSHED_MERGE,
+      request: AUTO_REQUEST,
+      prStatuses: [
+        CONFLICTING_ON_TRUNK,
+        CONFLICTING_ON_TRUNK,
+        { ...CONFLICTING_ON_TRUNK, approved: true },
+      ],
+    });
+
+    await world.start();
+
+    expect([world.latest().failureKind, world.pushes]).toEqual([
+      "review_state_unsafe",
+      [],
+    ]);
+  });
+
+  test("checks and pushes without asking GitHub about the conflict again when it continues after a stop", async () => {
+    const world = setUp({
+      ...PUSHED_MERGE,
+      run: { ...STOPPED_MERGE, phase: "verifying" },
+    });
+
+    await world.start();
+
+    expect([world.waits, world.requests, world.pushes]).toEqual([
+      [],
+      [],
+      [`acme/blog ${BRANCH} ${SEALED}`],
+    ]);
   });
 });
 
@@ -5418,6 +6024,21 @@ describe("a resolution that changes nothing", () => {
     await world.start();
 
     expect(world.latest().failureKind).toBe("no_commits");
+  });
+
+  test("keeps the text that the agent wrote about the conflict that it resolved", async () => {
+    const world = setUp({
+      ...MERGED_ON_TARGET,
+      commits: [[NEW_COMMIT_SIGNED]],
+      markers: [[]],
+      replies: [[{ entry: 1, kind: "fix", body: "Kept both sides." }]],
+    });
+
+    await world.start();
+
+    expect(world.recordedReplies.map(({ replies }) => replies)).toEqual([
+      [{ entryId: "entry-1", kind: "fix", body: "Kept both sides." }],
+    ]);
   });
 
   test("answers a question that was batched with the conflict, when the conflict was resolved by commits", async () => {
@@ -5638,7 +6259,7 @@ describe("the conflict markers that a resolution leaves", () => {
     const world = setUp({
       request: CONFLICT_REQUEST,
       prStatus: OPEN_ON_TRUNK,
-      merge: { kind: "clean" },
+      merge: CLEAN_MERGE,
       markers: [["src/a.ts"]],
     });
 
@@ -6601,7 +7222,7 @@ describe("publishing a conflict resolution", () => {
       const world = setUp({
         request: CONFLICT_AND_QUESTION,
         prStatus: OPEN_ON_TRUNK,
-        merge: { kind: "clean" },
+        merge: CLEAN_MERGE,
         markers: [[]],
         commits: [[NEW_COMMIT_SIGNED]],
         replies: [

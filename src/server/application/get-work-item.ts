@@ -17,7 +17,10 @@ import type {
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
-import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
+import type {
+  PostMergeRecord,
+  PostMergeWatchStore,
+} from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   PullRequestIntakeStore,
@@ -563,19 +566,8 @@ function runningFixEntriesOf(
     : undefined;
 }
 
-export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
-
-/**
- * 作業項目を1件返すユースケースを作る。
- *
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、入力待ちの止まりの保存先と、修正依頼の保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
- * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、Issue の扱いの保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
- *   Issue の扱いの保存先は、Issue から足した項目の、元の Issue と、Issue が閉じられて中止になった理由を読むのに使う。
- *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
- *   修正依頼の保存先は、並んでいる依頼と、動いている修正を始めた依頼を読むのに使う。
- * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態と受け取りを再開する時刻を足して返し、なければ `undefined` を返す関数。
- */
-export function createGetWorkItem(deps: {
+/** 詳細に出す値を読む相手。 */
+type Deps = {
   readonly repository: WorkItemRepository;
   readonly products: Pick<
     ProductRepository,
@@ -638,103 +630,316 @@ export function createGetWorkItem(deps: {
   /** 省いて完了にした再レビューを読む保存先。 */
   readonly fixRereviews: Pick<FixRereviewStore, "findSkipped">;
   readonly clock: Clock;
-}): GetWorkItem {
-  // 元の項目から見たレビューに、レビューが待っているものを足す。レビューの結果の実行は、いちばん新しい実行である。
-  const reviewWithWait = (item: WorkItem, runs: readonly Run[]) => {
-    const review = deps.reviewLinks.reviewOf(item, runs);
-    if (review === null) return null;
-    return {
-      ...review,
-      findingFixWait: deps.findingFixes.waitOf({
-        id: review.id,
-        status: review.status,
-        runId: deps.runs.listByWorkItem(review.id)[0]?.id ?? null,
-      }),
-    };
-  };
+};
 
+// 効いているプロダクトのリポジトリ。プロダクトが未定か、消えていれば undefined(消したプロダクトは、`effectiveProductId` が null になる)。
+function repositoriesOf(
+  item: WorkItem,
+  products: Deps["products"],
+): readonly string[] | undefined {
+  return item.effectiveProductId === null
+    ? undefined
+    : products
+        .findById(item.effectiveProductId)
+        ?.repositories.map((repository) => repository.fullName);
+}
+
+// 元の項目から見たレビューに、レビューが待っているものを足す。レビューの結果の実行は、いちばん新しい実行である。
+// レビューの項目は、レビューへのリンクではなく、元の項目へのリンクを持つ(`originItemOf`)。
+function reviewOf(
+  item: WorkItem,
+  runs: readonly Run[],
+  deps: Pick<Deps, "reviewLinks" | "findingFixes" | "runs">,
+): WorkItemDetail["review"] {
+  if (item.kind === "review") return null;
+  const review = deps.reviewLinks.reviewOf(item, runs);
+  if (review === null) return null;
+  return {
+    ...review,
+    findingFixWait: deps.findingFixes.waitOf({
+      id: review.id,
+      status: review.status,
+      runId: deps.runs.listByWorkItem(review.id)[0]?.id ?? null,
+    }),
+  };
+}
+
+function inputRequestOf(
+  item: WorkItem,
+  open: InputRequest | undefined,
+  runs: readonly Run[],
+): WorkItemDetail["inputRequest"] {
+  if (item.status !== "awaiting_input" || open === undefined) return null;
+  const state = inputState(open);
+  const stoppedRun = runs.find((run) => run.id === open.runId);
+  return {
+    ...open,
+    state,
+    completable:
+      state === "unanswered" &&
+      wasUntouchedAtStop(open.facts, stoppedRun?.startSha ?? null),
+  };
+}
+
+// レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
+function isFindingFixReady(
+  request: ChangeRequest,
+  { settings, findingHolds }: Pick<Deps, "settings" | "findingHolds">,
+): boolean {
+  return (
+    !isFindingOnly(request.entries) ||
+    findingSwitchOf(request, { settings: settings.get(), findingHolds }) ===
+      undefined
+  );
+}
+
+// 並んでいる修正依頼と、この後起こりうること。
+function changeRequestOf(
+  item: WorkItem,
+  derived: {
+    readonly runs: readonly Run[];
+    readonly latestRun: Run | undefined;
+    readonly review: WorkItemDetail["review"];
+    readonly doneReason: WorkItemDetail["doneReason"];
+  },
+  deps: Pick<
+    Deps,
+    | "changeRequests"
+    | "settings"
+    | "findingHolds"
+    | "reviewHold"
+    | "automatedIdle"
+    | "blocks"
+    | "pullRequestWaits"
+  >,
+): WorkItemDetail["changeRequest"] {
+  const queued = deps.changeRequests.findQueued(item.id);
+  if (queued === undefined) return null;
+  const { entries, requestedAt } = queued;
+  const { runs, latestRun, review, doneReason } = derived;
+  const heldByReview = isHeldByReview(queued, latestRun, deps.reviewHold);
+  return {
+    entries,
+    requestedAt,
+    willStart:
+      queuedRequestWillStart({
+        entries,
+        automatedIdle: deps.automatedIdle(),
+        accessBlocked: isAccessBlocked(deps.blocks.get(item.id)),
+      }) &&
+      isFindingFixReady(queued, deps) &&
+      // レビューの指摘の扱いを待つ間は、急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
+      !heldByReview,
+    wait: deps.pullRequestWaits.requestWaitOf(queued, latestRun),
+    outlook: {
+      neverStarts: isPullRequestMerged({
+        status: item.status,
+        doneReason,
+        latestPrNumber: runs[0]?.prNumber ?? null,
+      }),
+      mayBecomeFindings: findingsMayReplace(entries, review, heldByReview),
+      keepsFindingsWaiting:
+        findingPlacementOf(entries) === "wait" &&
+        review?.status === "reported" &&
+        (review.findingCount ?? 0) > 0,
+      reviewMayFollow: reviewMayRunAfterFix(entries, review),
+    },
+    askedWait: deps.pullRequestWaits.askedWaitOf(item.id, latestRun),
+  };
+}
+
+// `newestRun` は、修正の実行も含めた最新の実行。
+function runningFixOf(
+  item: WorkItem,
+  newestRun: Run | undefined,
+  review: WorkItemDetail["review"],
+  changeRequests: Deps["changeRequests"],
+): WorkItemDetail["runningFix"] {
+  const entries = runningFixEntriesOf(item, newestRun, changeRequests);
+  return entries === undefined
+    ? null
+    : { reviewMayFollow: reviewMayRunAfterFix(entries, review) };
+}
+
+// GitHub のコメントの受け取りの状態と、控えている受け取りを再開する時刻。
+function commentIntakeFieldsOf(
+  item: WorkItem,
+  latestRun: Run | undefined,
+  now: Date,
+  deps: Pick<Deps, "changeRequests" | "holds" | "backoff">,
+): Pick<WorkItemDetail, "commentIntake" | "commentIntakeResumesAtMs"> {
+  // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
+  const receives =
+    item.status === "in_review" &&
+    followsPullRequest(item.kind) &&
+    latestRun?.prNumber != null;
+  const commentIntake = receives
+    ? commentIntakeOf(deps, item.id, latestRun.id, deps.holds.holdOf(item.id))
+    : null;
+  // 止めている項目は、控えが解けても受け取らないので、再開の時刻を持たない。
+  const untilMs = deps.backoff.untilMs();
+  const waits = commentIntake === "active" && now.getTime() < untilMs;
+  return { commentIntake, commentIntakeResumesAtMs: waits ? untilMs : null };
+}
+
+// 設計で子に分けた親の記録と子と、分けた子の親。
+function splitFieldsOf(
+  id: string,
+  deps: Pick<Deps, "splits" | "repository">,
+): Pick<
+  WorkItemDetail,
+  "splitParent" | "split" | "parent" | "children" | "childrenProgress"
+> {
+  const parent = parentOf(id, deps);
+  const split = deps.splits.findByParent(id);
+  if (split === undefined) {
+    return {
+      splitParent: false,
+      split: null,
+      parent,
+      children: [],
+      childrenProgress: null,
+    };
+  }
+  const children = deps.splits.listChildLinks(id);
+  return {
+    splitParent: true,
+    split: {
+      runId: split.runId,
+      approvedAt: split.createdAt,
+      approvedDigest: split.approvedDigest,
+    },
+    parent,
+    children,
+    childrenProgress: childrenProgressOf(children),
+  };
+}
+
+// 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
+// 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
+function isPullRequestConflicting(
+  item: WorkItem,
+  latestRun: Run | undefined,
+  conflicts: Deps["conflicts"],
+): boolean {
+  return (
+    item.status === "in_review" &&
+    latestRun !== undefined &&
+    conflicts.has(latestRun.id)
+  );
+}
+
+// 元の PR から足したレビューの項目が、待っているもの。
+function reviewWaitFieldsOf(
+  item: WorkItem,
+  origin: ReturnType<Deps["pullRequests"]["findByWorkItem"]>,
+  runs: readonly Run[],
+  deps: Pick<Deps, "settings" | "findingFixes">,
+): Pick<WorkItemDetail, "rereviewPending" | "relabelKept" | "findingFixWait"> {
+  return {
+    rereviewPending:
+      item.status === "todo" ? (origin?.rereviewPending ?? null) : null,
+    relabelKept:
+      item.status === "reported" &&
+      origin?.relabelKept === true &&
+      postingOn(deps.settings.get()),
+    findingFixWait:
+      item.kind === "review"
+        ? deps.findingFixes.waitOf({
+            id: item.id,
+            status: item.status,
+            runId: runs[0]?.id ?? null,
+          })
+        : null,
+  };
+}
+
+// 元の Issue の扱い。変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
+function issueCloseOf(
+  item: WorkItem,
+  doneReason: WorkItemDetail["doneReason"],
+  issue: WorkItemDetail["issue"],
+  closures: Deps["closures"],
+): WorkItemDetail["issueClose"] {
+  return doneReason === "no_change_needed" && issue !== null
+    ? issueCloseStateOf(closures.findByWorkItem(item.id))
+    : null;
+}
+
+function issueLeftoverOf(
+  id: string,
+  deps: Pick<
+    Deps,
+    "leftovers" | "repository" | "runs" | "issues" | "products" | "splits"
+  >,
+): WorkItemDetail["issueLeftover"] {
+  const target = deps.leftovers.findTarget(id);
+  return target === undefined
+    ? null
+    : readIssueLeftover(target, { ...deps, workItems: deps.repository });
+}
+
+function confirmRunIdOf(
+  item: WorkItem,
+  latestRun: Run | undefined,
+  record: PostMergeRecord | null,
+  now: Date,
+): WorkItemDetail["confirmRunId"] {
+  const postMergeProblem =
+    record === null
+      ? null
+      : postMergeProblemOf(
+          { status: item.status, ci: record.ci, mergedAt: record.mergedAt },
+          now,
+        );
+  return confirmableRunId({ item, latestRun, postMergeProblem }) ?? null;
+}
+
+function postMergeOf(
+  item: WorkItem,
+  record: PostMergeRecord | null,
+  runs: readonly Run[],
+  now: Date,
+  products: Deps["products"],
+): WorkItemDetail["postMerge"] {
+  if (record === null) return null;
+  const repository = runs.find((run) => run.id === record.runId)?.repository;
+  return postMergeDetailStateOf(
+    {
+      status: item.status,
+      ci: record.ci,
+      mergedAt: record.mergedAt,
+      watched: isRegistered(repository, products),
+    },
+    now,
+  );
+}
+
+export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
+
+/**
+ * 作業項目を1件返すユースケースを作る。
+ *
+ * @param deps 保存先と、メモリに持つ印の置き場と、設定と、時刻。
+ * @returns ID の作業項目に、詳細に出す値を足して返す関数。項目がなければ `undefined` を返す。
+ */
+export function createGetWorkItem(deps: Deps): GetWorkItem {
   return (id) => {
     const item = deps.repository.findById(id);
     if (item === undefined) return undefined;
-    // 生きているプロダクトだけから決める。消したプロダクトは、効いているプロダクトが null になる。
-    const product =
-      item.effectiveProductId === null
-        ? undefined
-        : deps.products.findById(item.effectiveProductId);
-    const repositories = product?.repositories.map(
-      (repository) => repository.fullName,
-    );
-    // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
-    const allRuns = deps.runs.listByWorkItem(id);
+    // 新しい順に並ぶ。
+    const runs = deps.runs.listByWorkItem(id);
+    // 修正の実行を除いた、PR を作る側の最新の実行。
+    const latestRun = latestImplementationRun(runs);
     const now = deps.clock.now();
     const postMerge = deps.postMerge.findRecord(id);
-    const postMergeProblem =
-      postMerge === null
-        ? null
-        : postMergeProblemOf(
-            {
-              status: item.status,
-              ci: postMerge.ci,
-              mergedAt: postMerge.mergedAt,
-            },
-            now,
-          );
-    const latestRun = latestImplementationRun(allRuns);
-    // レビューの項目と監査の項目は、元の項目へのリンクを持つ。レビューでない項目は、レビューへのリンクを持つ。
-    const review =
-      item.kind === "review" ? null : reviewWithWait(item, allRuns);
-    const fixEntries = runningFixEntriesOf(
-      item,
-      allRuns[0],
-      deps.changeRequests,
-    );
-    const queued = deps.changeRequests.findQueued(id);
-    // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
-    const switches = {
-      settings: deps.settings.get(),
-      findingHolds: deps.findingHolds,
-    };
-    const findingFixReady = (request: ChangeRequest): boolean =>
-      !isFindingOnly(request.entries) ||
-      findingSwitchOf(request, switches) === undefined;
     const open = deps.inputRequests.findOpen(id);
-    // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
-    const commentIntake =
-      item.status === "in_review" &&
-      followsPullRequest(item.kind) &&
-      latestRun?.prNumber != null
-        ? commentIntakeOf(deps, id, latestRun.id, deps.holds.holdOf(id))
-        : null;
-    // 止めている項目は、控えが解けても受け取らないので、再開の時刻を持たない。
-    const backoffUntilMs = deps.backoff.untilMs();
-    const commentIntakeResumesAtMs =
-      commentIntake === "active" && deps.clock.now().getTime() < backoffUntilMs
-        ? backoffUntilMs
-        : null;
-    const cancelReason = cancelReasonOf(item, deps, id);
-    const split = deps.splits.findByParent(id);
-    const children = split === undefined ? [] : deps.splits.listChildLinks(id);
-    const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const origin = deps.pullRequests.findByWorkItem(id);
+    const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
+    const review = reviewOf(item, runs, deps);
+    const cancelReason = cancelReasonOf(item, deps, id);
     const doneReason = doneReasonOf(item, deps);
-    const heldByReview =
-      queued !== undefined &&
-      isHeldByReview(queued, latestRun, deps.reviewHold);
     const auditRequest = judgeAuditRequest(item, postMerge, deps);
-    const leftoverTarget = deps.leftovers.findTarget(id);
-    // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
-    // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
-    const pullRequestConflicting =
-      item.status === "in_review" &&
-      latestRun !== undefined &&
-      deps.conflicts.has(latestRun.id);
-    const stop =
-      item.status === "awaiting_input" && open !== undefined ? open : undefined;
-    // 止まった実行の着手のコミットと、止まりの事実の写しから、手つかずで止まったかを安く決める。
-    const stoppedRun =
-      stop === undefined
-        ? undefined
-        : allRuns.find((run) => run.id === stop.runId);
     const canceledMidRun = isCanceledMidRun(
       item.status,
       latestRun?.result,
@@ -743,112 +948,41 @@ export function createGetWorkItem(deps: {
     );
     return {
       ...item,
-      ...resolveWorkItemStart(item, repositories, deps.blocks, now),
+      ...resolveWorkItemStart(
+        item,
+        repositoriesOf(item, deps.products),
+        deps.blocks,
+        now,
+      ),
       canceledMidRun,
       patternJudgementPending: patternJudgementPending({
         ...item,
         canceledMidRun,
       }),
-      inputRequest:
-        stop === undefined
-          ? null
-          : {
-              ...stop,
-              state: inputState(stop),
-              completable:
-                inputState(stop) === "unanswered" &&
-                wasUntouchedAtStop(stop.facts, stoppedRun?.startSha ?? null),
-            },
-      changeRequest:
-        queued === undefined
-          ? null
-          : {
-              entries: queued.entries,
-              requestedAt: queued.requestedAt,
-              willStart:
-                queuedRequestWillStart({
-                  entries: queued.entries,
-                  automatedIdle: deps.automatedIdle(),
-                  accessBlocked: isAccessBlocked(deps.blocks.get(id)),
-                }) &&
-                findingFixReady(queued) &&
-                // レビューの指摘の扱いを待つ間は、急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
-                !heldByReview,
-              wait: deps.pullRequestWaits.requestWaitOf(queued, latestRun),
-              outlook: {
-                neverStarts: isPullRequestMerged({
-                  status: item.status,
-                  doneReason,
-                  latestPrNumber: allRuns[0]?.prNumber ?? null,
-                }),
-                mayBecomeFindings: findingsMayReplace(
-                  queued.entries,
-                  review,
-                  heldByReview,
-                ),
-                keepsFindingsWaiting:
-                  findingPlacementOf(queued.entries) === "wait" &&
-                  review?.status === "reported" &&
-                  (review.findingCount ?? 0) > 0,
-                reviewMayFollow: reviewMayRunAfterFix(queued.entries, review),
-              },
-              askedWait: deps.pullRequestWaits.askedWaitOf(id, latestRun),
-            },
-      runningFix:
-        fixEntries === undefined
-          ? null
-          : { reviewMayFollow: reviewMayRunAfterFix(fixEntries, review) },
-      commentIntake,
-      commentIntakeResumesAtMs,
-      confirmRunId:
-        confirmableRunId({ item, latestRun, postMergeProblem }) ?? null,
-      splitParent: split !== undefined,
-      split:
-        split === undefined
-          ? null
-          : {
-              runId: split.runId,
-              approvedAt: split.createdAt,
-              approvedDigest: split.approvedDigest,
-            },
-      parent: parentOf(id, deps),
-      children,
-      childrenProgress:
-        split === undefined ? null : childrenProgressOf(children),
-      pullRequestConflicting,
+      inputRequest: inputRequestOf(item, open, runs),
+      changeRequest: changeRequestOf(
+        item,
+        { runs, latestRun, review, doneReason },
+        deps,
+      ),
+      runningFix: runningFixOf(item, runs[0], review, deps.changeRequests),
+      ...commentIntakeFieldsOf(item, latestRun, now, deps),
+      ...splitFieldsOf(id, deps),
+      pullRequestConflicting: isPullRequestConflicting(
+        item,
+        latestRun,
+        deps.conflicts,
+      ),
       // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
-      factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => allRuns),
-      pullRequestWait: deps.pullRequestWaits.waitOf(item, allRuns),
+      factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => runs),
+      pullRequestWait: deps.pullRequestWaits.waitOf(item, runs),
       issue,
       pullRequest: pullRequestOf(item.source, origin),
       cancelReason,
-      rereviewPending:
-        item.status === "todo" ? (origin?.rereviewPending ?? null) : null,
-      relabelKept:
-        item.status === "reported" &&
-        origin?.relabelKept === true &&
-        postingOn(deps.settings.get()),
-      findingFixWait:
-        item.kind === "review"
-          ? deps.findingFixes.waitOf({
-              id: item.id,
-              status: item.status,
-              runId: allRuns[0]?.id ?? null,
-            })
-          : null,
+      ...reviewWaitFieldsOf(item, origin, runs, deps),
       doneReason,
-      // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
-      issueClose:
-        doneReason === "no_change_needed" && issue !== null
-          ? issueCloseStateOf(deps.closures.findByWorkItem(id))
-          : null,
-      issueLeftover:
-        leftoverTarget === undefined
-          ? null
-          : readIssueLeftover(leftoverTarget, {
-              ...deps,
-              workItems: deps.repository,
-            }),
+      issueClose: issueCloseOf(item, doneReason, issue, deps.closures),
+      issueLeftover: issueLeftoverOf(id, deps),
       review,
       audit: auditLinkOf(auditRequest, deps.repository),
       auditRequestable: auditRequest.kind === "requestable",
@@ -860,21 +994,8 @@ export function createGetWorkItem(deps: {
         flowOf(item.kind) === "implementation"
           ? deps.repository.listDefects(id)
           : [],
-      postMerge:
-        postMerge === null
-          ? null
-          : postMergeDetailStateOf(
-              {
-                status: item.status,
-                ci: postMerge.ci,
-                mergedAt: postMerge.mergedAt,
-                watched: isRegistered(
-                  allRuns.find((run) => run.id === postMerge.runId)?.repository,
-                  deps.products,
-                ),
-              },
-              now,
-            ),
+      confirmRunId: confirmRunIdOf(item, latestRun, postMerge, now),
+      postMerge: postMergeOf(item, postMerge, runs, now, deps.products),
     };
   };
 }

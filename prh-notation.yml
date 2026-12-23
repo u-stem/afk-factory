@@ -1,5 +1,5 @@
-# 句読点の書き方のうち、JTF 日本語標準スタイルガイドの規則では確かめられないもの。
-# 根拠は docs/development/writing.md の「基準からの外れ」にある。
+# 句読点と製品の名前の書き方のうち、JTF 日本語標準スタイルガイドの規則では確かめられないもの。
+# 根拠は docs/development/writing.md の「基準からの外れ」と「製品の名前」にある。
 version: 1
 rules:
   - expected: ": "
@@ -9,3 +9,6 @@ rules:
   - expected: "$1: "
     pattern: /([ぁ-んァ-ヶ一-龠々ー）」]):(?=[^\s])/
     prh: コロンの後ろには、スペースを置く。
+  - expected: AFK Factory
+    pattern: /(?<![\w.\/~-])afk-factory(?![\w\/-]|\.\w)/
+    prh: 製品の名前は「AFK Factory」と書く。コマンド、パス、リポジトリ、MCP サーバーの名前は、コードとして囲んで書く。

@@ -267,7 +267,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
 const FACTORY_FILES = await loadFactoryFiles(FACTORY_STAGE_DIR);
 
 /**
- * ファクトリーの本体。afk-factory に同梱したファイルから作る。
+ * ファクトリーの本体。AFK Factory に同梱したファイルから作る。
  * 初期設定でない作業項目に渡す。skill は持たない。
  */
 export const FACTORY_STAGE: StageExtensions = FACTORY_FILES.ordinary;

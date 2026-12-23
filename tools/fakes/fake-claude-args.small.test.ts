@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { hasOnlyAssistantTools } from "@/server/domain/assistant-tools";
 import {
   MCP_READ_ONLY_FILE,
   SETTINGS_DENY_TOOLS_FILE,
@@ -7,11 +8,13 @@ import {
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
 import { SETTINGS_READ_GUARD_FILE } from "@/server/domain/read-guard";
+import { assistantArgs } from "@/server/infrastructure/agent/assistant-runner";
 import { claudeArgs } from "@/server/infrastructure/agent/claude-runner";
 
 import { agentRequest } from "./agent-request-fixtures";
 import {
   BOOLEAN_FLAGS,
+  initEvent,
   parseClaudeArgs,
   VALUE_FLAGS,
   VARIADIC_FLAGS,
@@ -83,6 +86,18 @@ const VARIANTS = [
   ],
 ] as const;
 
+// アシスタントの起動。モデルと effort を選んだ形で、渡しうる引数がすべて出る。
+const ASSISTANT_ARGS = assistantArgs("claude", {
+  cwd: "/scratch",
+  systemPrompt: "rules",
+  prompt: "how is it?",
+  token: "token-1",
+  model: "haiku",
+  effort: "low",
+  budgetUsd: 0.5,
+  timeoutMs: 60_000,
+});
+
 // 引数の並びから、引数の名前だけを取り出す。値には、`-` で始まるものがない。
 function flagsOf(args: readonly string[]): string[] {
   const end = args.indexOf("--");
@@ -121,15 +136,54 @@ describe("the arguments that the real runner passes, read by the fake claude", (
     );
   });
 
+  test("reads a question to the assistant as one", () => {
+    expect(parseClaudeArgs(ASSISTANT_ARGS.slice(1))).toMatchObject({
+      kind: "print",
+      answersQuestion: true,
+      tools: [],
+      permissionMode: "dontAsk",
+      mcpConfig: "/scratch/mcp.json",
+      model: "haiku",
+      prompt: "how is it?",
+    });
+  });
+
+  test("does not read a work launch as a question to the assistant", () => {
+    expect(
+      parseClaudeArgs(claudeArgs("claude", agentRequest()).slice(1)),
+    ).toMatchObject({ answersQuestion: false });
+  });
+
+  // 偽の claude が名乗る道具が、サーバーの確かめを通らないと、質問がすべて失敗になる。
+  test("names the tools that the assistant accepts", () => {
+    const call = parseClaudeArgs(ASSISTANT_ARGS.slice(1));
+    if (call.kind !== "print") throw new Error("Expected a print call");
+    const event = initEvent("s1", call, {
+      mcpServers: ["afk-assistant"],
+      plugin: null,
+      skills: [],
+      agents: [],
+    });
+
+    expect(
+      hasOnlyAssistantTools({
+        ...event,
+        mcpServers: event.mcp_servers.map(({ name }) => name),
+        plugins: event.plugins.map(({ name }) => name),
+      }),
+    ).toBe(true);
+  });
+
   // 偽の claude が持つ引数の名前と、本物がどれかの形で渡す引数の名前が、過不足なく同じである。
   // 限界: 本物の側は、`VARIANTS` が作る引数だけである。
   // `claudeArgs` に、条件つきの新しい引数を足したら、それを渡す形を `VARIANTS` にも足す。
   test("knows every argument that the real runner passes, and no other", () => {
-    const real = new Set(
-      VARIANTS.flatMap(([, overrides]) =>
+    const real = new Set([
+      ...VARIANTS.flatMap(([, overrides]) =>
         flagsOf(claudeArgs("claude", agentRequest(overrides))),
       ),
-    );
+      ...flagsOf(ASSISTANT_ARGS),
+    ]);
     const known = new Set([
       ...VALUE_FLAGS,
       ...BOOLEAN_FLAGS,

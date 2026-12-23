@@ -13,11 +13,16 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
  * - `review`: レビュー。PR 前のレビューの役割を持つセッションと、レビューの項目の実行のすべての起動
  * - `text`: PR の本文と回答。PR の題と本文、初期設定の PR の文、修正依頼への答え、指摘への返信
  * - `readiness`: 不足を確かめる。実行の外で、項目を足す前に1回起動する。着手の前のパターンの判断も、この目的で起動する
+ * - `assistant`: アシスタント。実行の外で、質問のたびに1回起動する。上書きを持たない
  */
-export type LaunchPurpose = "build" | "plan" | "review" | "text" | "readiness";
+export type LaunchPurpose =
+  "build" | "plan" | "review" | "text" | "readiness" | "assistant";
 
-/** 実行の中の起動の目的。`readiness` は、実行の外で起動するので含まない。 */
-export type RunLaunchPurpose = Exclude<LaunchPurpose, "readiness">;
+/** 実行の中の起動の目的。`readiness` と `assistant` は、実行の外で起動するので含まない。 */
+export type RunLaunchPurpose = Exclude<
+  LaunchPurpose,
+  "readiness" | "assistant"
+>;
 
 /** 起動に渡す、モデルと effort の選び方。null は、渡さないこと。 */
 export type LaunchChoice = {
@@ -40,7 +45,7 @@ export type LaunchChoiceSettings = Pick<
  * 起動の目的に使う、モデルと effort を決める。
  *
  * モデルは、目的の上書きがあればそれを、なければ基本(`agentModel`)を使う。
- * `build` は上書きを持たず、いつも基本である。
+ * `build` と `assistant` は上書きを持たず、いつも基本である。
  * effort は、目的によらず、いつも `agentEffort` である。目的ごとには選べない。
  * 基本が空なら、そのモデルは渡さない。
  *
@@ -61,6 +66,7 @@ function modelOf(
 ): AgentModelAlias | null {
   switch (purpose) {
     case "build":
+    case "assistant":
       return settings.agentModel;
     case "plan":
       return settings.planModel ?? settings.agentModel;
