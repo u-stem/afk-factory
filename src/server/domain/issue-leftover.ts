@@ -41,9 +41,9 @@ export type LeftoverObservation = "open" | "closed" | "unreadable";
  * マージの後に残っている、元の Issue の状態。
  *
  * - `open`: 最後の読み出しで開いていた
- * - `unreadable`: 前は開いていたが、今は状態を確かめられない
+ * - `unreadable`: 前は開いていたが、今は状態を確かめられない。閉じる予定をあきらめた後も、読めなければこれである
  * - `closing`: 閉じる予定が済んでいない
- * - `close_failed`: 期限を過ぎて、閉じられなかった
+ * - `close_failed`: 期限を過ぎて閉じられず、最後の読み出しでも開いていた
  */
 export type IssueLeftoverState =
   "open" | "unreadable" | "closing" | "close_failed";
@@ -72,7 +72,8 @@ export function issueLeftoverStateOf(
     case "pending":
       return "closing";
     case "failed":
-      return "close_failed";
+      // 今は読めないなら、まだ開いていると読める文を出さない。
+      return record.unreadableAt === null ? "close_failed" : "unreadable";
     case "keep_open":
       return record.unreadableAt === null ? "open" : "unreadable";
   }

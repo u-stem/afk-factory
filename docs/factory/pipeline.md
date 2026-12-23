@@ -10674,14 +10674,16 @@ PR をマージして完了した項目の、元の Issue が開いたまま残�
   - 表は `github_issue_leftovers` である（[database.md](../development/database.md)）
   - 問い合わせに失敗したときと、答えにない Issue は、読めなかったと記録する
     - Issue が消えたときと、読む権限がないときは、答えに出ない
+    - 答えにない Issue があっても、ほかの Issue の状態は記録する
 - 知らせるのは、開いていると一度は読めた Issue だけである
   - 閉じていると読めたら、知らせは自動で消える
 - 知らせの状態は、次の4つである
   - `open`: 最後に読んだとき、開いていた
   - `unreadable`: 前は開いていたが、今は確かめられない
     - 開いているとも、閉じたとも言わない
+    - 閉じる予定をあきらめた後も、今は読めなければ、これである
   - `closing`: 閉じる予定が、済んでいない
-  - `close_failed`: 閉じる予定が、期限を過ぎて閉じられなかった
+  - `close_failed`: 閉じる予定が期限を過ぎて閉じられず、最後に読んだときも開いていた
   - SSOT は `src/server/domain/issue-leftover.ts` の `issueLeftoverStateOf` である
 - 知らせは、ファクトリーが閉じてよいか（`closable`）を持つ
   - PR と同じリポジトリの Issue で、`closing` でないときだけ、真である

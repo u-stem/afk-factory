@@ -60,6 +60,12 @@ describe("issueLeftoverStateOf", () => {
     ["a plan to close it", OPEN, PENDING, "closing"],
     ["a plan that closed it", OPEN, CLOSED, null],
     ["a plan that gave up", OPEN, GAVE_UP, "close_failed"],
+    [
+      "a plan that gave up, unreadable now",
+      { ...OPEN, unreadableAt: AT },
+      GAVE_UP,
+      "unreadable",
+    ],
   ] as const)("decides the state (%s)", (_case, record, closure, expected) => {
     expect(issueLeftoverStateOf(record, closure)).toBe(expected);
   });
