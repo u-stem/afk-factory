@@ -152,7 +152,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     defaultBranch: synced.defaultBranch,
   });
   const config = await readOptionalConfig(flow, configSha);
-  // 修正の後の再レビューだけが、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして、方式を決める。
+  // 修正の実行が push したコミットを、同意した先頭と並ぶ起点に足すのは、修正の後の再レビューだけである。ラベルで始まるレビューは、同意した先頭から、修正の push をたどる(`consentedPushes`)。
   const pinned = await pinPullRequest(
     flow,
     location,
