@@ -41,6 +41,8 @@
   - 読むのは、項目の詳細と実行の記録と、`GET /api/factory` である
     - どのルートも、分類表に行がある
   - 項目を省くと、`GET /api/factory` だけを読む
+  - PR を確かめられるかは、CLI で判断しない
+    - `GET /api/factory` の `checkablePullRequests` を使う
   - 待つための新しいルートは、足さない
     - サーバーを読み直すので、ファクトリーの記録の作りに頼らない
   - MCP の入口には、出さない
@@ -48,7 +50,7 @@
     - MCP の入口は、`get_work_item` と `get_factory_status` で、同じものを読めるため
     - ただし、確かめられる PR（`GET /api/factory` の `checkablePullRequests`）は、MCP の入口に出さない
       - 待たずに読むクライアントは、確認待ちの数と項目を読めば足りるため
-  - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の「待つ」にある
+  - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の「待つ」と「1つの PR を確かめられるまで待つ」にある
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
   - 足し忘れると、`src/entry-parity.medium.test.ts` が失敗する
   - 失敗の文に、足す場所と書き方が出る

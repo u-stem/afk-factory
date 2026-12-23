@@ -1,5 +1,6 @@
 import type { Run, WorkItemDetail } from "@/cli/client";
 import {
+  type Choice,
   type CommandSpec,
   type OptionSpec,
   type ParsedArgs,
@@ -66,16 +67,38 @@ const TIMEOUT_OPTION = {
   description: "待つ上限（90s、9m、1.5h。数だけは分）。1日まで",
 } as const satisfies OptionSpec;
 
-/** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番の鍵である。 */
+/** `--for` に書ける条件。今は、項目の PR を確かめられることだけである。 */
+const FOR_CHECKABLE = {
+  value: "checkable",
+  note: "PR を確かめられる",
+} as const satisfies Choice;
+
+const FOR_OPTION = {
+  type: "string",
+  value: "条件",
+  description: "条件を満たすまで待つ（checkable: PR を確かめられる）",
+  candidates: [FOR_CHECKABLE],
+} as const satisfies OptionSpec;
+
+/** 比べる材料。読んだときの、項目の状態と、最新の実行と、項目の人の出番と、確かめられる PR である。 */
 type Snapshot = {
   readonly title: string;
+  readonly kind: WorkItemDetail["kind"];
   readonly status: WorkItemDetail["status"];
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
-  readonly attention: readonly Factory["attention"][number][];
+  /** 最新の実行の PR が、マージされずに閉じられたか。 */
+  readonly pullRequestClosed: boolean;
+  readonly attention: readonly AttentionEntry[];
+  /** PR 後のレビューの項目の出番のうち、人が答えるまでレビューが進まないもの。 */
+  readonly reviewStops: readonly AttentionEntry[];
+  /** 項目の PR を確かめられるなら、その1件。判断は、サーバーがする。 */
+  readonly checkable: CheckablePullRequest | undefined;
   /** 動いているサーバーのコミット。分からなければ null。 */
   readonly commit: string | null;
 };
+
+type CheckablePullRequest = Factory["checkablePullRequests"][number];
 
 /** 人の出番と、確かめられる PR の鍵を覚えて、新しいものを見分ける。 */
 type KnownKeys = {
@@ -138,6 +161,30 @@ function readTimeout(args: ParsedArgs): number | undefined {
   return ms;
 }
 
+// `--for` を読む。付いていれば true。知らない条件と、項目を省いた指定は断る。
+function readFor(args: ParsedArgs, ref: string | undefined): boolean {
+  const text = stringOption(args, "for");
+  if (text === undefined) return false;
+  if (text !== FOR_CHECKABLE.value) {
+    throw usageError(
+      `--for の条件を読めません: ${excerpt(text)}`,
+      `書ける条件は ${FOR_CHECKABLE.value}（${FOR_CHECKABLE.note}）です。`,
+    );
+  }
+  if (ref === undefined) {
+    throw usageError(
+      "--for は、項目を指して使います。",
+      `例: afkctl wait 16 --for ${FOR_CHECKABLE.value}`,
+    );
+  }
+  return true;
+}
+
+// 出番が、項目 `id` のものか。
+function isAttentionOf(entry: AttentionEntry, id: string): boolean {
+  return "workItemId" in entry && entry.workItemId === id;
+}
+
 // 項目の今を読む。消されていれば undefined。
 async function read(
   context: Context,
@@ -149,13 +196,28 @@ async function read(
     context.api.getFactory(),
   ]);
   if (detail === undefined || runs === undefined) return undefined;
+  // 実行は、新しい順に並ぶ。
+  const latestRun = runs[0];
+  const reviewId = detail.review?.id;
   return {
     title: detail.title,
+    kind: detail.kind,
     status: detail.status,
-    // 実行は、新しい順に並ぶ。
-    latestRun: runs[0],
-    attention: factory.attention.filter(
-      (entry) => "workItemId" in entry && entry.workItemId === id,
+    latestRun,
+    // 閉じた印は、PR を作った実行に付く。修正の実行は、同じ PR の番号を持つ。
+    pullRequestClosed: runs.some(
+      (run) => run.prClosed && run.prNumber === latestRun?.prNumber,
+    ),
+    attention: factory.attention.filter((entry) => isAttentionOf(entry, id)),
+    // 結果の確認(`review_reported`)は含めない。指摘を渡すかをファクトリーが決めるまでの間も出るので、途中で返ってしまうため。
+    reviewStops: factory.attention.filter(
+      (entry) =>
+        reviewId !== undefined &&
+        isAttentionOf(entry, reviewId) &&
+        (entry.kind === "input_needed" || entry.kind === "decision_needed"),
+    ),
+    checkable: factory.checkablePullRequests.find(
+      (entry) => entry.workItemId === id,
     ),
     commit: factory.version.commit,
   };
@@ -268,6 +330,96 @@ function describeChange(
   };
 }
 
+// 人が動かすまで、PR を確かめられるようにならない状態なら、その理由。進みうるなら undefined。
+// 利用者が止めた一時停止は、人の出番に入らないので、ここで見分ける。ほかの一時停止は、自分で再開するか、人の出番になる。
+function stopReason(now: Snapshot): string | undefined {
+  switch (now.status) {
+    case "failed":
+      return "項目が失敗しました";
+    case "canceled":
+      return now.pullRequestClosed
+        ? "PR が閉じられました"
+        : "項目が中止されました";
+    case "done":
+      return "項目が完了しました";
+    case "merge_checking":
+      return "PR がマージされました";
+    case "on_hold":
+      return "項目が保留になっています";
+    case "paused":
+      return now.latestRun?.pauseReason === "user" &&
+        !now.latestRun.resumeRequested
+        ? "人が一時停止にしました"
+        : undefined;
+    case "in_review":
+      // サーバーは、初期設定の PR を、確かめられる PR に挙げない。
+      return now.kind === "setup"
+        ? "初期設定の PR は、確かめられるかを見分けません"
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * PR を確かめられるまで待つときに、返るかを、読んだ今だけから決める。待ち続けるなら undefined。
+ *
+ * 前との違いは見ない。呼んだときにすでに当てはまっていれば、すぐに返るためである。
+ * 項目の状態を先に見るのは、マージの直後などに、続けて読んだ応答の間で、確かめられる PR が残ることがあるため。
+ * PR を確かめられるときに残る人の出番(衝突など)は、`others` で伝える。
+ */
+function describeCheckable(
+  item: WaitItem,
+  before: Snapshot,
+  now: Snapshot,
+): WaitResult | undefined {
+  // 失敗の繰り返しは、比べた実行の項目を指すだけで、やり直して進んでいる間も残る。項目の失敗は、状態で分かる。
+  const own = now.attention.filter(
+    (entry) => entry.kind !== "repeated_failure",
+  );
+  const reason = stopReason(now);
+  if (reason === undefined && now.checkable !== undefined) {
+    return {
+      ...checkableOccurrence(now.checkable),
+      message: [
+        checkableLine(now.checkable),
+        ...own.map((entry) => attentionLine(entry)),
+      ].join("\n"),
+      others: own.map((entry) => attentionOccurrence(entry)),
+    };
+  }
+  const stops = [...own, ...now.reviewStops];
+  if (reason === undefined && stops.length === 0) return undefined;
+  const [first, ...rest] = stops;
+  const run = now.latestRun;
+  return {
+    event: "stalled",
+    ...NO_FIELDS,
+    item,
+    from: before.status,
+    to: now.status,
+    attention: first ?? null,
+    pullRequest:
+      run === undefined || run.prNumber === null
+        ? null
+        : { number: run.prNumber, repository: run.repository, url: run.prUrl },
+    message: stripControl(
+      [
+        `#${item.number} ${STATUS_LABELS[now.status]}`,
+        "待っても PR を確かめられるようになりません",
+        reason,
+        ...own.map(
+          (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
+        ),
+        ...now.reviewStops.map((entry) => `人の出番: ${attentionLine(entry)}`),
+      ]
+        .filter((part) => part !== undefined)
+        .join(" · "),
+    ),
+    others: rest.map((entry) => attentionOccurrence(entry)),
+  };
+}
+
 // 起きたことを、標準出力に出す。`--json` なら1つのオブジェクト、そうでなければ文を出す。
 function report(context: Context, result: WaitResult): void {
   if (context.json) printJson(context, result);
@@ -349,11 +501,12 @@ async function poll<T>(
   }
 }
 
-// 項目を1つ指して、その項目に何か起きるまで待つ。
+// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるまで待つ。
 async function waitItem(
   context: Context,
   ref: string,
   timeoutMs: number | undefined,
+  forCheckable: boolean,
 ): Promise<void> {
   // 待った長さは、項目を解く前から測る。解くのと最初の読み込みにも、読む要求が続くことがあるため。
   const startedAt = context.io.clock.now();
@@ -386,17 +539,47 @@ async function waitItem(
   });
   // 標準出力には、起きたことだけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
-    `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
+    forCheckable
+      ? `#${item.number} の PR を確かめられるまで待っています（${STATUS_LABELS[start.status]}）`
+      : `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
     { liveOnly: true },
   );
-  // 前の回に読んだ材料。状態と最新の実行は、変われば返るので、待ち始めと同じである。
+  // 前の回に読んだ材料。`forCheckable` でなければ、状態と最新の実行は、変われば返るので、待ち始めと同じである。
   let last = start;
   const keys = createKnownKeys(
     () => context.io.clock.now(),
     start.attention.map((entry) => entry.key),
     start.commit,
   );
+  // 新しいことが起きたか。新しいかは、覚えた鍵と比べて決める。
+  const changeOf = (now: Snapshot): WaitResult | undefined => {
+    const added = keys.take(
+      now.attention.map((entry) => entry.key),
+      now.commit,
+    );
+    return describeChange(
+      itemOf(now),
+      last,
+      now,
+      now.attention.filter((entry) => added.has(entry.key)),
+    );
+  };
+  // 読んだ今を受けて、返るなら出して真を返す。
+  const settleSnapshot = (now: Snapshot): boolean => {
+    const result = forCheckable
+      ? describeCheckable(itemOf(now), last, now)
+      : changeOf(now);
+    last = now;
+    if (result === undefined) return false;
+    step.clear();
+    if (result.event === "stalled") {
+      throw unfinished(context, result, WAIT_EXIT_CODES.stalled);
+    }
+    report(context, result);
+    return true;
+  };
   try {
+    if (forCheckable && settleSnapshot(start)) return;
     await poll(context, {
       timeoutMs,
       startedAt,
@@ -417,28 +600,14 @@ async function waitItem(
             WAIT_EXIT_CODES.deleted,
           );
         }
-        const added = keys.take(
-          now.attention.map((entry) => entry.key),
-          now.commit,
-        );
-        const result = describeChange(
-          itemOf(now),
-          last,
-          now,
-          now.attention.filter((entry) => added.has(entry.key)),
-        );
-        if (result !== undefined) {
-          step.clear();
-          report(context, result);
-          return true;
-        }
-        last = now;
-        return false;
+        return settleSnapshot(now);
       },
       timedOut: () =>
         timeoutFailure(
           context,
-          `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`,
+          forCheckable
+            ? `待つ上限に達しました。#${item.number} の PR は、まだ確かめられません（${STATUS_LABELS[last.status]}）。`
+            : `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`,
           { item: itemOf(last), from: start.status, to: last.status },
         ),
     });
@@ -470,9 +639,7 @@ function attentionLine(entry: AttentionEntry): string {
  *
  * 項目の番号とタイトルと、PR の番号を出す。端末の制御に使える文字は、除いて返す。
  */
-function checkableLine(
-  entry: Factory["checkablePullRequests"][number],
-): string {
+function checkableLine(entry: CheckablePullRequest): string {
   return stripControl(
     `#${entry.workItemNumber} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確かめられます`,
   );
@@ -484,6 +651,35 @@ function attentionWaitItem(entry: AttentionEntry): WaitItem | null {
   return item !== undefined && "workItemId" in entry
     ? { number: item.number, id: entry.workItemId, title: item.title }
     : null;
+}
+
+// 人の出番の1件を、`--json` の中身にする。
+function attentionOccurrence(entry: AttentionEntry): WaitOccurrence {
+  return {
+    event: "attention_added",
+    ...NO_FIELDS,
+    item: attentionWaitItem(entry),
+    attention: entry,
+  };
+}
+
+// 確かめられる PR の1件を、`--json` の中身にする。
+function checkableOccurrence(entry: CheckablePullRequest): WaitOccurrence {
+  return {
+    event: "pull_request_checkable",
+    ...NO_FIELDS,
+    item: {
+      number: entry.workItemNumber,
+      id: entry.workItemId,
+      title: entry.title,
+    },
+    pullRequest: {
+      number: entry.prNumber,
+      // 欄を返さない古いサーバーでは、null にする。
+      repository: entry.repository ?? null,
+      url: entry.prUrl ?? null,
+    },
+  };
 }
 
 /** 項目を指さずに待つときに、比べる1件。鍵と、返るときに出す1行と、`--json` の中身である。 */
@@ -504,31 +700,12 @@ async function readFactoryEvents(context: Context): Promise<{
     ...factory.attention.map((entry) => ({
       key: entry.key,
       line: () => attentionLine(entry),
-      occurrence: (): WaitOccurrence => ({
-        event: "attention_added",
-        ...NO_FIELDS,
-        item: attentionWaitItem(entry),
-        attention: entry,
-      }),
+      occurrence: () => attentionOccurrence(entry),
     })),
     ...factory.checkablePullRequests.map((entry) => ({
       key: entry.key,
       line: () => checkableLine(entry),
-      occurrence: (): WaitOccurrence => ({
-        event: "pull_request_checkable",
-        ...NO_FIELDS,
-        item: {
-          number: entry.workItemNumber,
-          id: entry.workItemId,
-          title: entry.title,
-        },
-        pullRequest: {
-          number: entry.prNumber,
-          // 欄を返さない古いサーバーでは、null にする。
-          repository: entry.repository ?? null,
-          url: entry.prUrl ?? null,
-        },
-      }),
+      occurrence: () => checkableOccurrence(entry),
     })),
   ];
   return { events, commit: factory.version.commit };
@@ -589,11 +766,12 @@ async function waitFactory(
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOptional(waitCommand, args.positionals);
   const timeoutMs = readTimeout(args);
+  const forCheckable = readFor(args, ref);
   if (ref === undefined) {
     await waitFactory(context, timeoutMs);
     return;
   }
-  await waitItem(context, ref, timeoutMs);
+  await waitItem(context, ref, timeoutMs, forCheckable);
 }
 
 export const waitCommand: CommandSpec = {
@@ -603,6 +781,7 @@ export const waitCommand: CommandSpec = {
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: {
     timeout: TIMEOUT_OPTION,
+    for: FOR_OPTION,
     json: {
       type: "boolean",
       description: "起きたことを、JSON の1つのオブジェクトで出す",
@@ -610,6 +789,10 @@ export const waitCommand: CommandSpec = {
   },
   examples: [
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
+    [
+      "afkctl wait 16 --for checkable",
+      "#16 の PR を確かめられるまで待つ。待っても進まなければ、終了コード 6",
+    ],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [
       "afkctl wait 16 --timeout 9m",

@@ -119,7 +119,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
     attention: factory.attention,
-    // 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときに読む。MCP の入口には出さない。
+    // 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときと、`--for checkable` で待つときに読む。MCP の入口には出さない。
     checkablePullRequests: factory.checkablePullRequests,
     // 動いているサーバーの版。画面と `afkctl version` が示す。コミットは、画面と端末が短く切って書く。
     version: { commit: factory.version.commit, tag: factory.version.tag },

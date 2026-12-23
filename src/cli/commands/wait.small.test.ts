@@ -43,6 +43,10 @@ type State = {
   readonly commit?: string;
   /** PR のリポジトリと URL を返さない、古いサーバーか。 */
   readonly olderServer?: boolean;
+  /** 項目の種別。省けば、機能。 */
+  readonly kind?: WorkItemDetail["kind"];
+  /** 項目の PR のレビュー。省けば、ない。 */
+  readonly review?: WorkItemDetail["review"];
 };
 
 const INPUT_NEEDED = {
@@ -85,6 +89,8 @@ async function wait(
               number: 16,
               status: current().status ?? "running",
               title: current().title ?? ITEM.title,
+              kind: current().kind ?? "feature",
+              review: current().review ?? null,
             }),
           ),
     [`GET /api/work-items/${ITEM.id}/runs`]: () =>
@@ -661,6 +667,249 @@ describe("afkctl wait without an item", () => {
   });
 });
 
+describe("afkctl wait --for checkable", () => {
+  const FOR = ["--for", "checkable"];
+  const PR = {
+    prNumber: 7,
+    prUrl: "https://github.com/acme/web/pull/7",
+  };
+  const CHECKABLE = {
+    key: `checkable:run-1:${"a".repeat(40)}`,
+    workItemId: ITEM.id,
+    workItemNumber: 16,
+    title: ITEM.title,
+    repository: "acme/web",
+    ...PR,
+  } as const satisfies Factory["checkablePullRequests"][number];
+  const IN_REVIEW: State = { status: "in_review", runs: [run(PR)] };
+  const REVIEW = {
+    id: "0192ce07-0000-7000-8000-000000000017",
+    number: 17,
+    status: "awaiting_input",
+    findingCount: null,
+    rereviewPending: false,
+    findingFixWait: null,
+  } as const satisfies WorkItemDetail["review"];
+  const ofReview = {
+    workItemId: REVIEW.id,
+    title: "PR #7 のレビュー",
+    workItemNumber: 17,
+  };
+  const LINE = "#16 ログインを直す · PR #7 を確かめられます\n";
+  const STALLED = "待っても PR を確かめられるようになりません";
+
+  test("returns at once when the pull request can be checked already", async () => {
+    const result = await wait([{ ...IN_REVIEW, checkable: [CHECKABLE] }], FOR);
+
+    expect([result.code, result.stdout, result.sleeps]).toEqual([0, LINE, []]);
+  });
+
+  test("does not return for runs that start and end on the way", async () => {
+    const fix = { ...PR, id: "run-2", attempt: 2, originRunId: run().id };
+    const result = await wait(
+      [
+        {},
+        IN_REVIEW,
+        { runs: [run({ ...fix, result: "running" }), run(PR)] },
+        { status: "in_review", runs: [run(fix), run(PR)] },
+        { ...IN_REVIEW, checkable: [CHECKABLE] },
+      ],
+      FOR,
+    );
+
+    expect([result.code, result.stdout]).toEqual([0, LINE]);
+    expect(result.sleeps).toHaveLength(4);
+  });
+
+  test("keeps waiting for the pull request of another item", async () => {
+    const other = { ...CHECKABLE, workItemId: "another" };
+    const result = await wait(
+      [{ ...IN_REVIEW, checkable: [other] }],
+      [...FOR, "--timeout", "15s"],
+    );
+
+    expect(result.code).toBe(3);
+    expect(result.stderr).toContain(
+      "待つ上限に達しました。#16 の PR は、まだ確かめられません（確認待ち）。",
+    );
+  });
+
+  test("tells the pull request and the turns of the person that remain", async () => {
+    const conflict = {
+      ...INPUT_NEEDED,
+      key: "pull_request_conflicting:run-1",
+      kind: "pull_request_conflicting",
+    } as const;
+    const result = await wait(
+      [{ ...IN_REVIEW, checkable: [CHECKABLE], attention: [conflict] }],
+      [...FOR, "--json"],
+    );
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      event: "pull_request_checkable",
+      item: { number: 16 },
+      pullRequest: { number: 7, repository: "acme/web", url: PR.prUrl },
+      others: [{ event: "attention_added", attention: conflict }],
+    });
+  });
+
+  test.each<[string, State]>([
+    ["項目が失敗しました", { status: "failed" }],
+    ["項目が中止されました", { status: "canceled" }],
+    [
+      "PR が閉じられました",
+      {
+        status: "canceled",
+        runs: [
+          run({ ...PR, id: "run-2", originRunId: run().id }),
+          run({ ...PR, prClosed: true }),
+        ],
+      },
+    ],
+    ["項目が完了しました", { status: "done" }],
+    // マージの前に読んだ、確かめられる PR が残っていても、マージされたことを伝える。
+    [
+      "PR がマージされました",
+      { status: "merge_checking", checkable: [CHECKABLE] },
+    ],
+    ["項目が保留になっています", { status: "on_hold" }],
+    [
+      "人が一時停止にしました",
+      {
+        status: "paused",
+        runs: [run({ result: "paused", pauseReason: "user" })],
+      },
+    ],
+    [
+      "初期設定の PR は、確かめられるかを見分けません",
+      { status: "in_review", kind: "setup" },
+    ],
+    [
+      "人の出番: 作業が止まり入力を待っています",
+      { status: "awaiting_input", attention: [INPUT_NEEDED] },
+    ],
+    [
+      "人の出番: #17 PR #7 のレビュー · 作業が止まり入力を待っています",
+      {
+        ...IN_REVIEW,
+        review: REVIEW,
+        attention: [{ ...INPUT_NEEDED, ...ofReview }],
+      },
+    ],
+  ])("exits with 6 at once and tells %s", async (reason, state) => {
+    const result = await wait([state], FOR);
+
+    expect([result.code, result.stdout, result.sleeps]).toEqual([6, "", []]);
+    expect(result.stderr).toContain(`${STALLED} · ${reason}`);
+  });
+
+  test("exits with 6 when a turn of the person comes while it waits", async () => {
+    const result = await wait(
+      [
+        IN_REVIEW,
+        {
+          ...IN_REVIEW,
+          review: REVIEW,
+          attention: [INPUT_NEEDED, { ...INPUT_NEEDED, ...ofReview }],
+        },
+      ],
+      [...FOR, "--json"],
+    );
+
+    expect([result.code, JSON.parse(result.stdout)]).toMatchObject([
+      6,
+      {
+        event: "stalled",
+        from: "in_review",
+        to: "in_review",
+        attention: INPUT_NEEDED,
+        pullRequest: { number: 7, repository: "acme/web", url: PR.prUrl },
+        others: [{ event: "attention_added", item: { number: 17 } }],
+      },
+    ]);
+  });
+
+  test.each<[string, State]>([
+    [
+      "a pause that the factory resumes",
+      {
+        status: "paused",
+        runs: [run({ result: "paused", pauseReason: "usage_limit" })],
+      },
+    ],
+    [
+      "a pause that the person asked to resume",
+      {
+        status: "paused",
+        runs: [
+          run({ result: "paused", pauseReason: "user", resumeRequested: true }),
+        ],
+      },
+    ],
+    [
+      "a repeated failure that remains after a retry",
+      {
+        attention: [
+          {
+            ...INPUT_NEEDED,
+            key: "failures:run-1",
+            kind: "repeated_failure",
+            failureKind: "time_exceeded",
+            stopped: false,
+          },
+        ],
+      },
+    ],
+    // 指摘を渡すかをファクトリーが決めるまでの間も、結果の確認の出番が出る。
+    [
+      "a review whose findings may be handed off",
+      {
+        ...IN_REVIEW,
+        review: { ...REVIEW, status: "reported" },
+        attention: [
+          {
+            ...ofReview,
+            key: "review_reported:run-9",
+            kind: "review_reported",
+          },
+        ],
+      },
+    ],
+  ])("keeps waiting through %s", async (_, state) => {
+    const result = await wait([state], [...FOR, "--timeout", "15s"]);
+
+    expect(result.code).toBe(3);
+  });
+
+  test("exits with 4 when the item is deleted while it waits", async () => {
+    const result = await wait([{}, { deleted: true }], FOR);
+
+    expect(result.code).toBe(4);
+  });
+
+  test("exits with 5 when the server cannot be reached for too long", async () => {
+    const result = await wait([{}, { down: true }], FOR);
+
+    expect(result.code).toBe(5);
+  });
+
+  test.each<[string, readonly string[], string | null, string]>([
+    ["without an item", FOR, null, "--for は、項目を指して使います。"],
+    [
+      "for an unknown condition",
+      ["--for", "merged"],
+      "16",
+      "--for の条件を読めません: merged",
+    ],
+  ])("exits with 2 %s", async (_, args, ref, message) => {
+    const result = await wait([{}], args, ref);
+
+    expect([result.code, result.calls]).toEqual([2, []]);
+    expect(result.stderr).toContain(message);
+  });
+});
+
 describe("afkctl wait --json", () => {
   const WAITED = { number: 16, id: ITEM.id, title: ITEM.title };
   const NOTHING = {
@@ -765,6 +1014,20 @@ describe("afkctl wait --json", () => {
         item: CHECKABLE_ITEM,
         pullRequest: PULL_REQUEST,
         message: "#168 要件と設計の文書 · PR #512 を確かめられます",
+      },
+    },
+    stalled: {
+      states: [{}, { status: "failed", runs: [run({ result: "failed" })] }],
+      args: ["--for", "checkable"],
+      code: 6,
+      body: {
+        ...NOTHING,
+        event: "stalled",
+        item: WAITED,
+        from: "running",
+        to: "failed",
+        message:
+          "#16 失敗 · 待っても PR を確かめられるようになりません · 項目が失敗しました",
       },
     },
     timeout: {
