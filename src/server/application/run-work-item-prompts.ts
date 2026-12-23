@@ -1178,6 +1178,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
  * @param prBody 本文をどう頼むか。省くと、本文のことを頼まない。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`repliesAnswerFormatLines`)。省くと `structured`。
+ * @param joined 頼まれていない衝突の解消を載せた実行か(`isJoinedResolution`)。真なら、解消のコミットを、答えの種別に数えさせない。省くと、偽。
  * @returns エージェントに渡す文。
  */
 export function entryRepliesPrompt(
@@ -1185,6 +1186,7 @@ export function entryRepliesPrompt(
   retry: boolean,
   prBody?: PrBodyAsk,
   answer: AnswerForm = "structured",
+  joined = false,
 ): string {
   return [
     ...(retry
@@ -1193,7 +1195,11 @@ export function entryRepliesPrompt(
     "作業は終わりました。次に、修正依頼の中身ごとに、答えを書いてください。ファイルを編集したり、コミットしたりしないでください。",
     `- 修正依頼は${entryCount}件あります。1 から ${entryCount} までの番号ごとに、答えを1つずつ書いてください。`,
     `- \`fix\` は、直したときです。何を直したかを書いてください。依頼に質問が含まれていたときは、その答えも同じ文に書いてください。${SAME_FLAW_ANSWER}${LEFTOVER_SPACE_ANSWER}`,
-    "- `answer` は、質問に答えたときです。直す必要がなく、コミットしていません。",
+    // 理由: 載せた実行で書かないと、質問に答えただけでも、解消のコミットを見て `fix` と答え、依頼が直しとして数えられることがあるため。
+    // 消してよい条件: 載せた実行でも「コミットしていません」と頼んで、質問だけの依頼の答えが `answer` になることを確かめたとき。
+    joined
+      ? "- `answer` は、質問に答えたときです。直す必要がなく、その依頼のためのコミットはありません。衝突の解消と、検証を通すためのコミットは、種別に数えないでください。"
+      : "- `answer` は、質問に答えたときです。直す必要がなく、コミットしていません。",
     // 理由: 書かないと、見送った理由が分からず、依頼した人が次を決められないことがあるため。
     // 消してよい条件: この指示を外した実行で、見送りの答えに、理由が書かれることを確かめたとき。
     "- `decline` は、直さないと決めたときです。その理由を書いてください。",

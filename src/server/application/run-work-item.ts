@@ -229,9 +229,8 @@ async function prepareFromScratch(flow: RunFlow): Promise<RunContext> {
   const { runKind } = flow;
   switch (runKind.kind) {
     case "revision":
-      return openSession(
-        flow,
-        await prepareRevision(flow, runKind.originRunId),
+      return prepareRevision(flow, runKind.originRunId, (prepared) =>
+        openSession(flow, prepared),
       );
     case "continuation":
     case "gate_redo":

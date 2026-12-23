@@ -514,7 +514,7 @@ export async function prepareBase(
  *
  * 衝突の解消を頼まない依頼でも、ファクトリーが自分で解消を並べてよい条件に当てはまれば、同じマージを行い、衝突の解消も載せる(`joinableStatus`)。
  * 解消のための実行と push が、もう1回要らないようにするため。載せたことは、依頼の中身には足さず、`conflict_head_sha` だけに残る。
- * 載せたマージが作れないときと、マージした木で `setup` が通らないときは、失敗にせず、PR のブランチの先頭に戻して、依頼だけを直す。
+ * 載せたマージが作れないときと、マージの上で準備が通らないとき(`failsOnlyJoined`)は、失敗にせず、PR のブランチの先頭に戻して、依頼だけを直す。
  *
  * 次の順に進める。
  * 1. 複製を最新にし、その fetch の結果から、origin の PR のブランチの先頭を受け取る。ブランチがないか、着手のコミットがその先祖でなければ、`branch_diverged` にする
@@ -528,12 +528,14 @@ export async function prepareBase(
  *
  * @param flow 実行の流れ。実行は、修正の実行。
  * @param originRunId PR を作った実行の ID。ファクトリーが最後に push したコミットを引くのに使う。
- * @returns セッションを開くのに使う値。
+ * @param open 準備の値から、セッションを開く関数。拡張を、PR の基点から読む。載せた解消をやめてやり直すときは、2回呼ぶ。
+ * @returns `open` の戻り値。
  */
-export async function prepareRevision(
+export async function prepareRevision<Opened>(
   flow: RunFlow,
   originRunId: string,
-): Promise<PreparedRun> {
+  open: (prepared: PreparedRun) => Promise<Opened>,
+): Promise<Opened> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
@@ -576,44 +578,54 @@ export async function prepareRevision(
     worktree: workTreePath(deps.dirs, workTreeOwnerId(run)),
     stop,
   });
-  let prepared = await prepareTree(flow, start, merge, usage);
-  // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
-  if (merge?.kind !== "clean" || !asksOnlyToResolve(request)) {
-    let failure = await runSetup(prepared);
-    // 衝突の印がロックファイルなどに入ると、マージした木で `setup` が通らないことがある。
-    // 頼まれていない解消のために、人の依頼の直しを失わないよう、1回だけ、PR のブランチの先頭に戻してやり直す。
-    if (
-      failure !== undefined &&
-      request !== undefined &&
-      isJoinedResolution(prepared.resolution, request)
-    ) {
-      deps.log(
-        `Run ${run.id} goes back to the head of the pull request, because the setup failed on the merge of the default branch: ${failure.message}`,
-      );
-      prepared = await prepareTree(flow, start, undefined, usage);
-      failure = await runSetup(prepared);
+  const prepareOn = async (chosen: PreparedMerge | undefined) => {
+    const prepared = await prepareTree(flow, start, chosen, usage);
+    // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
+    if (chosen?.kind !== "clean" || !asksOnlyToResolve(request)) {
+      await runSetup(prepared);
     }
-    if (failure !== undefined) throw failure;
+    answerUnmerged(deps, request, chosen);
+    return open(prepared);
+  };
+  try {
+    return await prepareOn(merge);
+  } catch (error) {
+    if (!failsOnlyJoined(error, request, merge)) throw error;
+    deps.log(
+      `Run ${run.id} goes back to the head of the pull request, because the preparation failed on the merge of the default branch: ${error.message}`,
+    );
+    return prepareOn(undefined);
   }
-  answerUnmerged(deps, request, merge);
-  return prepared;
 }
 
-// 設定の `setup` のコマンドを、順に流す。通らなければ、そこで止め、準備の失敗を返す。止めたときと、時間の上限は、投げる。
-async function runSetup({
-  config,
-  usage,
-}: PreparedRevision): Promise<RunFailure | undefined> {
+// 準備の失敗が、頼まれていない解消を載せたためかもしれないか。真なら、PR のブランチの先頭に戻して、1回だけやり直す。
+// 載せると、設定と拡張を既定のブランチの先頭から読むので、それが壊れていると失敗する。衝突の印がロックファイルなどに入ると、`setup` も通らないことがある。
+// どちらでも、頼まれていない解消のために、人の依頼の直しを失わないため。実行の上限と、止めた合図は、当たらない。
+function failsOnlyJoined(
+  error: unknown,
+  request: ChangeRequest | undefined,
+  merge: PreparedMerge | undefined,
+): error is RunFailure {
+  return (
+    error instanceof RunFailure &&
+    (error.kind === "setup_failed" || error.kind === "extension_mismatch") &&
+    request !== undefined &&
+    merge?.kind === "merged" &&
+    isJoinedResolution(merge, request)
+  );
+}
+
+// 設定の `setup` のコマンドを、順に流す。通らなければ、そこで止め、準備の失敗にする。
+async function runSetup({ config, usage }: PreparedRevision): Promise<void> {
   for (const command of config.setup) {
     const result = await usage.runCommand(command);
     if (!result.ok) {
-      return new RunFailure(
+      throw new RunFailure(
         "setup_failed",
         `setup command ${command} failed:\n${outputTail(result.output)}`,
       );
     }
   }
-  return undefined;
 }
 
 // 準備の結果。修正の実行は、設定を必ず読む。

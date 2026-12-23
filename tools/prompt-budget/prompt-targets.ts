@@ -823,7 +823,9 @@ export const PROMPT_TARGETS = {
     ]) {
       for (const retry of BOTH) {
         for (const answer of ANSWER_FORMS) {
-          yield entryRepliesPrompt(sample.number, retry, ask, answer);
+          for (const joined of BOTH) {
+            yield entryRepliesPrompt(sample.number, retry, ask, answer, joined);
+          }
         }
       }
     }

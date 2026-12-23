@@ -1739,6 +1739,16 @@ describe("entryRepliesPrompt", () => {
     expect(prompt).toContain(`\`${kind}\``);
   });
 
+  test("does not say that an answer has no commit at all, when the run also resolved a conflict", () => {
+    const line = entryRepliesPrompt(1, false, undefined, "structured", true)
+      .split("\n")
+      .find((text) => text.startsWith("- `answer` は"));
+
+    expect(line).toBe(
+      "- `answer` は、質問に答えたときです。直す必要がなく、その依頼のためのコミットはありません。衝突の解消と、検証を通すためのコミットは、種別に数えないでください。",
+    );
+  });
+
   test("does not forbid Markdown", () => {
     const prompt = entryRepliesPrompt(1, false);
 

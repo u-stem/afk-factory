@@ -349,6 +349,8 @@ type Options = {
    * undefined なら、ちょうど1つに決まらない。Error なら、git が失敗する。
    */
   mergeBase?: string | undefined | Error;
+  /** PR のブランチの先頭(`REMOTE_HEAD`)との共通の祖先。省くと、`mergeBase` と同じ。 */
+  mergeBaseOfHead?: string;
   /** ファクトリーが最後に push したコミット。省くと、`REMOTE_HEAD`。 */
   lastPushed?: string | null;
   /** 着手のコミットが、PR の基点にする共通の祖先の祖先か。省くと、祖先。偽なら、既定のブランチが巻き戻されている。 */
@@ -399,6 +401,10 @@ type Options = {
   writePatchError?: Error;
   request?: ChangeRequest | null;
   config?: RepoConfig;
+  /** 設定のファイルがないコミット。省くと、どのコミットにもある。 */
+  configMissingAt?: readonly string[];
+  /** リポジトリの拡張に、互いに上書きする skill があるコミット。省くと、なし。 */
+  extensionBrokenAt?: string;
   outcomes?: readonly AgentOutcome[];
   /** コマンドごとの結果の並び。省くと、いつも通る。 */
   commandResults?: Readonly<Record<string, readonly boolean[]>>;
@@ -665,7 +671,9 @@ function setUp(options: Options = {}) {
         return undefined;
       }
       configReads.push(sha);
-      return "config";
+      return options.configMissingAt?.includes(sha) === true
+        ? undefined
+        : "config";
     },
     // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
     readTreeFile: async (_fullName, sha, path) => {
@@ -678,6 +686,9 @@ function setUp(options: Options = {}) {
     },
     mergeBase: async (_fullName, first, second) => {
       mergeBases.push([first, second]);
+      if (second === REMOTE_HEAD && options.mergeBaseOfHead !== undefined) {
+        return options.mergeBaseOfHead;
+      }
       const found = "mergeBase" in options ? options.mergeBase : START;
       if (found instanceof Error) throw found;
       return found;
@@ -1170,7 +1181,15 @@ function setUp(options: Options = {}) {
       sha: string,
     ) => {
       stageReads.push(sha);
-      return EMPTY_STAGE;
+      return options.extensionBrokenAt === sha
+        ? {
+            ...EMPTY_STAGE,
+            skills: ["lint", "Lint"].map((name) => ({
+              name,
+              source: `.claude/skills/${name}`,
+            })),
+          }
+        : EMPTY_STAGE;
     },
     parseRepoConfig: (text: string | undefined) =>
       text === "config"
@@ -6240,7 +6259,99 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
     ]);
   });
 
+  describe("when the default branch is broken", () => {
+    test.each([
+      ["has no config", { configMissingAt: [TARGET] }],
+      [
+        "has skills that would overwrite each other",
+        { extensionBrokenAt: TARGET },
+      ],
+    ] satisfies [string, Options][])(
+      "goes back to the head of the pull request, and fixes only the request, when it %s",
+      async (_name, broken) => {
+        const world = setUp({ ...JOINED, ...broken, mergeBaseOfHead: START });
+
+        await world.start();
+
+        expect([
+          world.latest().result,
+          world.latest().conflictHeadSha,
+          world.latest().baseSha,
+          world.pushes,
+          world.conflictMarks,
+          world.logged.some((line) =>
+            line.includes("goes back to the head of the pull request"),
+          ),
+        ]).toEqual([
+          "succeeded",
+          null,
+          REMOTE_HEAD,
+          [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
+          [],
+          true,
+        ]);
+      },
+    );
+
+    test("fails with setup_failed when the head has no config either", async () => {
+      const world = setUp({
+        ...JOINED,
+        mergeBaseOfHead: START,
+        configMissingAt: [TARGET, START],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.configReads,
+        world.requests,
+      ]).toEqual(["setup_failed", [TARGET, START], []]);
+    });
+
+    test("does not go back when the request asks to resolve the conflict", async () => {
+      const world = setUp({ ...MERGED_ON_TARGET, configMissingAt: [TARGET] });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.configReads]).toEqual([
+        "setup_failed",
+        [TARGET],
+      ]);
+    });
+  });
+
+  test.each([
+    ["tells", JOINED, true],
+    ["does not tell", {}, false],
+  ] satisfies [string, Options, boolean][])(
+    "%s the agent to leave the commits of the resolution out of the kinds of the replies",
+    async (_name, options, told) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(
+        world.requests.some(({ prompt }) =>
+          prompt.includes("種別に数えないでください"),
+        ),
+      ).toBe(told);
+    },
+  );
+
   describe("when the setup fails on the merge", () => {
+    test("does not go back when the time limit is reached during the setup", async () => {
+      const world = setUp({ ...JOINED, run: { ...REVISION, activeMs: 1e12 } });
+
+      await world.start();
+
+      // 失敗の後始末も作業のフォルダを揃えるので、設定を読んだ回数で、準備をやり直していないことを見る。
+      expect([world.latest().failureKind, world.configReads]).toEqual([
+        "time_exceeded",
+        [TARGET],
+      ]);
+    });
+
     test("goes back to the head of the pull request once, and fixes only the request", async () => {
       const world = setUp({
         ...JOINED,

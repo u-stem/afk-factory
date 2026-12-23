@@ -1658,6 +1658,7 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - ファクトリーに push の記録がない PR も、同じ理由で止める
     - この機能の前に作った PR が、当たる
     - 答えだけで終えた修正の実行は、push しないので、記録を増やさない
+      - 頼まれていない衝突の解消を push した実行は除く
   - 次にファクトリーが push すれば、戻る
 - 数え方の SSOT は、`src/server/domain/comment-intake.ts` の `automatedStreak` である
 

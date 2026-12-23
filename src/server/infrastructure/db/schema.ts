@@ -264,7 +264,7 @@ export const runs = sqliteTable(
     // 衝突の解消でない実行と、PR を作る実行と、準備を終えていない実行は NULL。
     conflictHeadSha: text("conflict_head_sha"),
     // この実行が push したコミット。成功で終えた、push をした実行だけが持つ。
-    // 答えだけで終えた実行は push しないので NULL。GitHub のコメントの受け取りが、PR の先頭と照らす。
+    // 答えだけで終えた実行は、頼まれていない衝突の解消を push した実行を除いて、push しないので NULL。GitHub のコメントの受け取りが、PR の先頭と照らす。
     pushedSha: text("pushed_sha"),
     // 着手のときに、作業項目のプロダクトに結んであった拡張リポジトリの正式な表記(owner/name)。
     // 結んでいないプロダクトと、プロダクトのない項目は NULL。着手の後にプロダクトの結びが変わっても、動かさない。
