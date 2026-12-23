@@ -437,14 +437,17 @@ function bodyAsksOf(
 ): readonly Extract<PrBodyAsk, { kind: "revise" }>[] {
   return templatesOf(sample).flatMap((template) =>
     changedTestsOf(sample).flatMap((changedTests) =>
-      openFindingsOf(sample).map((openFindings) => ({
-        kind: "revise" as const,
-        current: sample.body,
-        template,
-        nextNonce: sampleNonce,
-        changedTests,
-        openFindings,
-      })),
+      openFindingsOf(sample).flatMap((openFindings) =>
+        BOTH.map((merged) => ({
+          kind: "revise" as const,
+          current: sample.body,
+          template,
+          nextNonce: sampleNonce,
+          changedTests,
+          openFindings,
+          merged,
+        })),
+      ),
     ),
   );
 }

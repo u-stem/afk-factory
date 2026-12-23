@@ -59,7 +59,7 @@ export async function readOptionalConfig(
  */
 export async function investigate(
   context: RunContext,
-  prompt: () => string,
+  prompt: () => string | Promise<string>,
 ): Promise<void> {
   const { phase } = context.run;
   let workText: string | undefined;
@@ -67,7 +67,7 @@ export async function investigate(
     setPhase(context, "implementing");
     const worked = await context.session.work(
       phase === "preparing" || context.usage.sessionId() === null
-        ? prompt()
+        ? await prompt()
         : INVESTIGATION_CONTINUE_PROMPT,
       "build",
     );

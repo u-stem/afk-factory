@@ -566,4 +566,74 @@ describe("createSqlitePrePrReviewRepository", () => {
       error.mockRestore();
     });
   });
+
+  describe("the later resolutions", () => {
+    const COMMIT_1 = "1".repeat(40);
+    const COMMIT_2 = "2".repeat(40);
+
+    test("reads back the resolutions in the order of the findings", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.saveLaterResolutions(
+        "run-1",
+        HEAD_A,
+        [
+          { finding: 3, commit: COMMIT_1 },
+          { finding: 1, commit: COMMIT_2 },
+        ],
+        CREATED_AT,
+      );
+
+      expect(repository.listLaterResolutions("run-1", HEAD_A)).toEqual([
+        { finding: 1, commit: COMMIT_2 },
+        { finding: 3, commit: COMMIT_1 },
+      ]);
+    });
+
+    test("replaces the commit and the time of the same finding, and keeps the others", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const later = new Date(CREATED_AT.getTime() + 1000);
+      repository.saveLaterResolutions(
+        "run-1",
+        HEAD_A,
+        [
+          { finding: 1, commit: COMMIT_1 },
+          { finding: 2, commit: COMMIT_1 },
+        ],
+        CREATED_AT,
+      );
+      repository.saveLaterResolutions(
+        "run-1",
+        HEAD_A,
+        [{ finding: 2, commit: COMMIT_2 }],
+        later,
+      );
+
+      expect(
+        db.values(
+          sql`SELECT finding, commit_sha, created_at FROM pre_pr_later_resolutions ORDER BY finding`,
+        ),
+      ).toEqual([
+        [1, COMMIT_1, CREATED_AT.getTime()],
+        [2, COMMIT_2, later.getTime()],
+      ]);
+    });
+
+    test("writes nothing for no resolution", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      repository.saveLaterResolutions("run-1", HEAD_A, [], CREATED_AT);
+
+      expect(repository.listLaterResolutions("run-1", HEAD_A)).toEqual([]);
+    });
+
+    test("keeps the runs and the reviewed commits apart", () => {
+      const repository = createSqlitePrePrReviewRepository(db);
+      const resolutions = [{ finding: 1, commit: COMMIT_1 }];
+      repository.saveLaterResolutions("run-1", HEAD_A, resolutions, CREATED_AT);
+
+      expect([
+        repository.listLaterResolutions("run-1", HEAD_B),
+        repository.listLaterResolutions("run-2", HEAD_A),
+      ]).toEqual([[], []]);
+    });
+  });
 });

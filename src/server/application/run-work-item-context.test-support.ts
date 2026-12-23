@@ -243,12 +243,15 @@ export function createFakePrePrReviews(
   | "finishFix"
   | "dropStartedFix"
   | "listFixesByRun"
+  | "saveLaterResolutions"
+  | "listLaterResolutions"
 > & {
   rows(): readonly PrePrReview[];
   fixRows(): readonly PrePrReviewFix[];
 } {
   const stored = [...initial];
   const fixes = [...initialFixes];
+  const resolutions = new Map<string, Map<number, string>>();
   const indexOfFix = (runId: string, headSha: string) =>
     fixes.findIndex((fix) => fix.runId === runId && fix.headSha === headSha);
   return {
@@ -278,6 +281,16 @@ export function createFakePrePrReviews(
       }
     },
     listFixesByRun: (runId) => fixes.filter((fix) => fix.runId === runId),
+    saveLaterResolutions: (runId, headSha, confirmed) => {
+      const key = `${runId}/${headSha}`;
+      const saved = resolutions.get(key) ?? new Map<number, string>();
+      for (const { finding, commit } of confirmed) saved.set(finding, commit);
+      resolutions.set(key, saved);
+    },
+    listLaterResolutions: (runId, headSha) =>
+      [...(resolutions.get(`${runId}/${headSha}`) ?? [])]
+        .map(([finding, commit]) => ({ finding, commit }))
+        .toSorted((a, b) => a.finding - b.finding),
     rows: () => stored,
     fixRows: () => fixes,
   };

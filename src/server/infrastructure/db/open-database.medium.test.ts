@@ -342,6 +342,7 @@ describe("openDatabase", () => {
       ["input_requests"],
       ["last_update_start"],
       ["pr_claim_checks"],
+      ["pre_pr_later_resolutions"],
       ["pre_pr_review_fixes"],
       ["pre_pr_reviews"],
       ["products"],

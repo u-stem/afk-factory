@@ -1560,33 +1560,81 @@ function prePrFixOf(
     : { report: review.report, fix };
 }
 
-/** 修正の実行に、後の修正で解けたかを確かめさせる、PR 前の指摘。 */
+/** PR を作ったときに直していなかった、PR 前の指摘の、今の扱い。 */
 export type OpenPrePrFindings = {
-  /** 直していない指摘。番号は、報告の指摘の番号である。 */
+  /** まだ解けていない指摘。修正の実行に、後の修正で解けたかを確かめさせる。番号は、報告の指摘の番号である。すべて解けていれば空。 */
   readonly findings: readonly NumberedFinding[];
+  /** 前の修正の実行が解けたと確かめた指摘のうち、解いたコミットが、今の並びにあるもの。 */
+  readonly resolved: readonly LaterResolution[];
   /** PR を作ったときの先頭。直したなら直した後の先頭、直さなかったならレビューした先頭である。これより後のコミットだけを、解いたコミットとして受ける。 */
   readonly since: string;
+  /** レビューしたコミット。確かめた結果を、この値と、PR を作った実行に結んで残す(`saveLaterResolutions`)。 */
+  readonly reviewedHead: string;
 };
 
+// 解いたコミットとして受けるコミットの SHA。PR を作ったときの先頭(`since`)の後から `head` までを読む。読めなければ、ログに残して undefined。
+// 最初の親だけをたどり、マージのコミットを外す。既定のブランチをマージして入ったコミットも、取り込んだマージのコミット自身も、解いたコミットとして受けないため。
+async function readResolvingShas(
+  context: RunContext,
+  since: string,
+  head: string,
+): Promise<readonly string[] | undefined> {
+  try {
+    const commits = await context.deps.git.commitsBetween(
+      context.run.repository,
+      since,
+      head,
+      { firstParent: true, noMerges: true },
+    );
+    return commits.map((commit) => commit.sha);
+  } catch (error) {
+    context.deps.logError(
+      `Failed to read the commits of run ${context.run.id} to confirm the later resolutions:`,
+      error,
+    );
+    return undefined;
+  }
+}
+
 /**
- * 修正の実行で、PR 前のレビューの指摘のうち、直していないものを返す。
+ * 修正の実行で、PR を作ったときに直していなかった PR 前の指摘を、まだ解けていないものと、後の修正で解けたものに分けて返す。
  *
  * 記録の節と同じ直しの記録(PR を作った実行の、いちばん新しい記録)から読む。
+ * 解けたものは、前の修正の実行が確かめて残した結果である。解いたコミットが、PR を作ったときの先頭の後から `head` までにまだあるものだけを引き継ぐ。
+ * 残した結果がなければ、コミットを読まない。コミットを読めなければ、引き継がず、すべてをまだ解けていないものとする。残した結果は消さない。
  *
  * @param context 修正の実行。
- * @returns 直していない指摘と、PR を作ったときの先頭。修正の実行でないとき、直しの記録がないとき、直していない指摘がないときは undefined。
+ * @param head 確かめる範囲の終わりのコミット。
+ * @returns 指摘と、PR を作ったときの先頭。修正の実行でないとき、直しの記録がないとき、PR を作ったときに直していない指摘がなかったときは undefined。
  */
-export function openPrePrFindings(
+export async function openPrePrFindings(
   context: RunContext,
-): OpenPrePrFindings | undefined {
+  head: string,
+): Promise<OpenPrePrFindings | undefined> {
   if (context.runKind.kind !== "revision") return undefined;
   // 修正の実行では、`prePrFixOf` は先頭を使わず、PR を作った実行の、いちばん新しい記録を返す。
   const found = prePrFixOf(context, context.base);
   if (found === undefined) return undefined;
-  const findings = openFindingsOf(found.report, found.fix);
-  return findings.length === 0
-    ? undefined
-    : { findings, since: found.fix.fixedHeadSha ?? found.fix.headSha };
+  const { report, fix } = found;
+  const findings = openFindingsOf(report, fix);
+  if (findings.length === 0) return undefined;
+  const since = fix.fixedHeadSha ?? fix.headSha;
+  const saved = context.deps.prePrReviews.listLaterResolutions(
+    context.runKind.originRunId,
+    fix.headSha,
+  );
+  const shas =
+    saved.length === 0
+      ? []
+      : ((await readResolvingShas(context, since, head)) ?? []);
+  const resolved = saved.filter(({ commit }) => shas.includes(commit));
+  const numbers = new Set(resolved.map(({ finding }) => finding));
+  return {
+    findings: findings.filter(({ number }) => !numbers.has(number)),
+    resolved,
+    since,
+    reviewedHead: fix.headSha,
+  };
 }
 
 // 答えのコミットとして受ける SHA の長さの下限。短い SHA と同じ長さである。
@@ -1596,12 +1644,12 @@ const RESOLVING_SHA_MIN_LENGTH = 7;
  * エージェントが、後の修正で解けたと答えた PR 前の指摘を、確かめて残す。
  *
  * 番号は、確かめさせた指摘(`open.findings`)のものだけを受ける。同じ番号は、最初の答えだけを確かめ、後の答えは捨てる。
- * コミットは、PR を作ったときの先頭(`open.since`)の後から、検証した先頭までの、最初の親の並びの、マージでない、ただ1つのコミットに当たるものだけを受ける。短い SHA でもよい。
+ * コミットは、PR を作ったときの先頭(`open.since`)の後から、`head` までの、最初の親の並びの、マージでない、ただ1つのコミットに当たるものだけを受ける。短い SHA でもよい。
  * 当たらない答えは、確かめられなかったものとして捨てる。コミットを読めなければ、すべて捨てて、ログに残す。
  *
  * @param context 修正の実行。
  * @param open 確かめさせた指摘(`openPrePrFindings`)。
- * @param head 検証した先頭。
+ * @param head 確かめる範囲の終わりのコミット。`openPrePrFindings` に渡したものと同じにする。
  * @param answers エージェントの答え。`commit` は、信頼しない文である。
  * @returns 確かめた答え。`commit` は、完全な SHA である。
  */
@@ -1617,23 +1665,8 @@ export async function confirmLaterResolutions(
     if (numbers.has(finding) && !asked.has(finding)) asked.set(finding, commit);
   }
   if (asked.size === 0) return [];
-  let shas: readonly string[];
-  try {
-    const commits = await context.deps.git.commitsBetween(
-      context.run.repository,
-      open.since,
-      head,
-      // 最初の親だけをたどり、マージのコミットを外す。既定のブランチをマージして入ったコミットも、取り込んだマージのコミット自身も、解いたコミットとして受けないため。
-      { firstParent: true, noMerges: true },
-    );
-    shas = commits.map((commit) => commit.sha);
-  } catch (error) {
-    context.deps.logError(
-      `Failed to read the commits of run ${context.run.id} to confirm the later resolutions:`,
-      error,
-    );
-    return [];
-  }
+  const shas = await readResolvingShas(context, open.since, head);
+  if (shas === undefined) return [];
   const confirmed = new Map<number, string>();
   for (const [finding, commit] of asked) {
     const prefix = commit.trim().toLowerCase();
@@ -1666,7 +1699,7 @@ export type PrePrFixRecord = {
  *
  * @param context 実行。
  * @param head 検証した先頭。
- * @param resolutions PR を作った後の修正で解けた指摘(`confirmLaterResolutions`)。修正の実行だけが渡す。省くと、ない。
+ * @param resolutions PR を作った後の修正で解けた指摘。前の実行から引き継いだもの(`openPrePrFindings`)と、この実行が確かめたもの(`confirmLaterResolutions`)。修正の実行だけが渡す。省くと、ない。
  * @returns 節。直しの記録がないとき、節に書くものがないときは undefined。
  */
 export async function prePrFixRecord(

@@ -96,7 +96,7 @@ export type VerifyOptions = {
    * 主のセッションがまだないときだけ、直しの文の前に添える文を作る。
    * エージェントを起こさずに検証へ来た実行(`mergedCleanly`)は、直しが最初の起動になり、作業項目も依頼も知らないためである。
    */
-  readonly introduction?: () => string;
+  readonly introduction?: () => string | Promise<string>;
 };
 
 /**
@@ -177,7 +177,7 @@ export async function verifyWithFixes(
       deps.ids.generate(),
     );
     await session.work(
-      introduced(context, options.introduction, fix),
+      await introduced(context, options.introduction, fix),
       "build",
       label,
     );
@@ -185,14 +185,14 @@ export async function verifyWithFixes(
 }
 
 // 直しの文。主のセッションがまだなければ、作業項目と依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
-function introduced(
+async function introduced(
   context: RunContext,
   introduction: VerifyOptions["introduction"],
   fix: string,
-): string {
+): Promise<string> {
   return introduction === undefined || context.usage.sessionId() !== null
     ? fix
-    : `${introduction()}\n\n${fix}`;
+    : `${await introduction()}\n\n${fix}`;
 }
 
 // 実行の金額の残り。残りがなければ、数えるものが投げる失敗の詳細に、見つかった問題を続けて投げ直す。

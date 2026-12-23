@@ -524,6 +524,31 @@ export const prePrReviewFixes = sqliteTable(
   ],
 );
 
+// PR を作った後の修正で解けたと確かめた、PR 前のレビューの指摘。修正の実行のエージェントが答えたコミットを、ファクトリーが確かめたときに足す。
+// PR を作った実行と、レビューしたコミットと、指摘の番号ごとに1行である。同じ PR のどの修正の実行も、同じ行を読む。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const prePrLaterResolutions = sqliteTable(
+  "pre_pr_later_resolutions",
+  {
+    // 確かめた修正の実行ではなく、PR を作った実行。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // レビューした、検証済みのコミット。`pre_pr_review_fixes` の同じ組の行が、指摘ごとの扱いを持つ。
+    headSha: text("head_sha").notNull(),
+    // 報告の指摘の番号。1 から数える。
+    finding: integer("finding").notNull(),
+    // 解いたコミットの、完全な SHA。今の PR の並びにあるかは、読むたびに確かめる。
+    commitSha: text("commit_sha").notNull(),
+    // 確かめた時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.headSha, table.finding] }),
+  ],
+);
+
 // ミューテーションテストの記録。リポジトリの設定に `mutation` がある実行が、PR 前のレビューの直前にコマンドを流したか、流さなかったときに書く。レビューをしない実行も、流さなかった理由を書く。
 // 実行ごと、検証済みのコミットごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
