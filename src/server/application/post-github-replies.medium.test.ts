@@ -1306,15 +1306,27 @@ describe("a read that fails for a reason other than a rate limit", () => {
   });
 
   test("reads only a few times in three days, not once a minute", async () => {
-    const { post, reads } = setUp({ pullRequest: FAILED });
+    // 読めない間は、何も記録しないので、投稿の候補は変わらない。時間のほとんどを占める候補の読み出しは、1回だけにする。
+    const { post, reads } = setUp({ pullRequest: FAILED }, (store) => {
+      let listed: ReturnType<ReplyPostStore["listPostable"]> | undefined;
+      return {
+        ...store,
+        listPostable: (sinceMs, onInvalid) =>
+          (listed ??= store.listPostable(sinceMs, onInvalid)),
+      };
+    });
     seed({ entries: [REVIEW_COMMENT] });
 
-    // 1分ごとの見張りを、5分ごとにまとめて確かめる。上限は60分なので、3日で百回に届かない。
-    for (let step = 0; step < (3 * 24 * 60) / 5; step += 1) {
+    // 1分ごとの見張りを、20分ごとにまとめて確かめる。上限は60分なので、3日で百回に届かない。
+    // 間を空けない誤りなら、216回読むので、落ちる。
+    for (let step = 0; step < (3 * 24 * 60) / 20; step += 1) {
       await post();
-      after(5 * 60_000);
+      after(20 * 60_000);
     }
 
+    // 上限が60分なので、3日の間、試し直しが続けば、少なくとも1時間に1回は読む。1回も読まない誤りも、試し直しを途中でやめる誤りも、落とす。
+    // 候補の一覧は固定しているので、候補が途中で消える誤り(投稿する期間を縮めたときなど)は、ここでは見つからない。
+    expect(reads.length).toBeGreaterThanOrEqual(3 * 24);
     expect(reads.length).toBeLessThan(100);
   });
 
