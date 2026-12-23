@@ -1835,9 +1835,9 @@ describe("prBodyPrompt", () => {
     nextNonce: nonce,
   } as const;
 
-  test("says that the replies are already stored and asks for the body alone", () => {
+  test("says that the replies are not needed and asks for the body alone", () => {
     expect(prBodyPrompt(REVISE)).toStartWith(
-      "作業は終わり、修正依頼への答えは、もう保存してあります。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
+      "作業は終わりました。修正依頼への答えは、書かなくてかまいません。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
     );
   });
 

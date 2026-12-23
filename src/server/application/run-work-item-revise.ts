@@ -240,7 +240,7 @@ async function rejectUnsafeBeforeFix(flow: RunFlow): Promise<void> {
   rejectUnsafeReviewState(prNumber, status, "start the fix");
 }
 
-// 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
+// 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、取り込まなかったとき、エージェントを起こす用がない。
 function asksOnlyToResolve(request: ChangeRequest | undefined): boolean {
   return request !== undefined && asksOnlyToResolveConflict(request.entries);
 }
@@ -428,7 +428,7 @@ export async function prepareBase(
  * 修正の実行の準備をする。エージェントを起こす前に行い、費用を払わずに失敗にできるものは、ここで失敗にする。
  *
  * 衝突の解消の依頼(`conflict`)を含む依頼は、3 と 4 の間で、既定のブランチの先頭と自動でマージする(`mergeForPreparation`)。
- * 衝突がなければ、マージせず、ふつうの修正の実行と同じに進める。
+ * 衝突がなく、GitHub の値が古いだけか、GitHub の判断を確かめられなければ、マージせず、ふつうの修正の実行と同じに進める。
  * 衝突が解消できる種類か、衝突がないのに GitHub が衝突と判断し続けるなら、ファクトリーが作ったマージのコミット(M0)を、
  * 以降の「PR のブランチの先頭」として扱う(PR の基点、worktree、範囲の起点、`conflict_head_sha`)。`setup` は、マージした木で流す。
  * 解消できない衝突、git の版が古いこと、PR の取り込み先が既定のブランチでないことは、エージェントを起こさずに失敗にする。
@@ -486,7 +486,7 @@ export async function prepareRevision(
     await rejectUnsafeBeforeFix(flow);
   }
   // 衝突の解消の依頼があれば、PR のブランチの先頭と既定のブランチの先頭を、ここで自動でマージする。
-  // 衝突がなければ、マージせずに、ふつうの修正の実行と同じに進める。依頼を探せないときも、解消の依頼がないものとして進める。
+  // 取り込まないと決めたとき(`clean`)は、ふつうの修正の実行と同じに進める。依頼を探せないときも、解消の依頼がないものとして進める。
   const merge =
     followsPullRequest(flow.item.kind) &&
     request !== undefined &&
@@ -548,7 +548,7 @@ export async function prepareRevision(
     worktree,
     stop,
   });
-  // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
+  // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさない(`endsWithoutAgent`)。作業をしないので、`setup` も流さない。
   const commands =
     merge?.kind === "clean" && asksOnlyToResolve(request) ? [] : config.setup;
   for (const command of commands) {
@@ -627,7 +627,8 @@ export function startsAtVerification(context: RunContext): boolean {
  * 2. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す。理由は `request_answered`
  *
  * 費用も、動いた時間も、書かない(エージェントを起こしていない)。人の修正依頼には数えない(`request_answered`)。
- * 衝突の印は、準備が、マージが衝突なしと確かめたときに外している。
+ * 衝突の印は、準備が、取り込まないと決めたときに外している。
+ * GitHub が衝突と判断し続けて、取り込みを push する実行は、ここを通らず、push の後に印を外す(`publishRevision`)。
  *
  * @param context 準備を終えた、修正の実行。`endsWithoutAgent` が true であること。
  */
@@ -724,7 +725,7 @@ function findingsToCheck(context: RunContext, originRunId: string) {
 
 // 衝突の解消の依頼を含むときの、衝突の扱い。含まなければ undefined。
 // マージした実行(`resolution`がある)は、衝突を解消させる。衝突なしに取り込めた実行は、直すものがないと伝える。
-// マージしなかった実行は、衝突がもうないものとして伝える。
+// 取り込まなかった実行は、GitHub の判断を確かめられなかったときも、解消する衝突がないものとして伝える。
 function conflictResolutionOf(
   context: RunContext,
   request: ChangeRequest,

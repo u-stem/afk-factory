@@ -889,7 +889,7 @@ async function workToPullRequest(
     | "requirements_design_first"
     | "setup",
 ): Promise<void> {
-  // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
+  // 衝突の解消の依頼だけで、取り込まなかったときは、エージェントを起こさず、決まった答えで終える。
   const { runKind } = context;
   if (runKind.kind === "revision" && endsWithoutAgent(context)) {
     finishConflictGone(context);

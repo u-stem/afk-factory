@@ -493,7 +493,7 @@ describe("recordEntryReplies for the pull request body", () => {
       await recordEntryReplies(world.context, STORED, true, COPY);
 
       expect(world.asked[0]?.prompt).toStartWith(
-        "作業は終わり、修正依頼への答えは、もう保存してあります。",
+        "作業は終わりました。修正依頼への答えは、書かなくてかまいません。",
       );
     });
 
