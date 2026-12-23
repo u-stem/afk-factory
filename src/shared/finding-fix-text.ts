@@ -73,6 +73,6 @@ export type FindingFixWait = NonNullable<WorkItemSummary["findingFixWait"]>;
  *
  * 段階は、`FindingFixWait` のほかに、次の2つを持つ。
  * - `reviewing`: レビューが進行中
- * - `review_queued`: レビューが待機中で、人が何もしなくても始まる
+ * - `review_queued`: レビューが着手待ちで、人が何もしなくても始まる
  */
 export type ReviewResultWait = NonNullable<WorkItemSummary["reviewResultWait"]>;

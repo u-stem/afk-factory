@@ -47,7 +47,7 @@ describe("the commands that change the status", () => {
     ["resume", "#16 「ログインを直す」の再開を受け付けました。\n"],
     ["cancel", "#16 「ログインを直す」を中止しました。\n"],
     ["uncancel", "#16 「ログインを直す」の中止を元に戻しました。\n"],
-    ["retry", "#16 「ログインを直す」をやり直します。待機中に戻しました。\n"],
+    ["retry", "#16 「ログインを直す」をやり直します。着手待ちに戻しました。\n"],
   ])("%s tells what was done", async (action, stdout) => {
     const result = await cli([action, "16"], {
       ...LISTS,

@@ -42,6 +42,10 @@ describe("KIND_LABELS", () => {
 });
 
 describe("STATUS_LABELS", () => {
+  test("calls the todo status 着手待ち", () => {
+    expect(STATUS_LABELS.todo).toBe("着手待ち");
+  });
+
   test("calls the awaiting input status 入力待ち", () => {
     expect(STATUS_LABELS.awaiting_input).toBe("入力待ち");
   });

@@ -1356,7 +1356,7 @@ describe("renderDetail", () => {
       expect(lines.slice(start, start + 3).map((line) => line.trim())).toEqual([
         expect.stringMatching(/^子の作業項目 +1 \/ 2 完了 · .+ に承認$/),
         "1. #21 「子 1」 完了",
-        "2. #22 「子 2」 待機中 · ごみ箱 · #21 の後",
+        "2. #22 「子 2」 着手待ち · ごみ箱 · #21 の後",
       ]);
     });
 
@@ -1441,7 +1441,7 @@ describe("renderDetail", () => {
         lines.filter((line) => line.includes("#16") || line.includes("#17")),
       ).toEqual([
         "  見つかった不具合  #16 「ログインを直す」 完了",
-        "                    #17 「表示」 待機中",
+        "                    #17 「表示」 着手待ち",
       ]);
     });
 
@@ -1702,7 +1702,7 @@ describe("renderDetail", () => {
 
     expect(lines.slice(2, 5)).toEqual([
       "  種別      機能",
-      "  状態      待機中",
+      "  状態      着手待ち",
       "            プロダクトを選んでください",
     ]);
   });
@@ -1748,7 +1748,7 @@ describe("renderDetail", () => {
 
       expect(lines.slice(2, 5)).toEqual([
         "  種別      レビュー",
-        "  状態      待機中",
+        "  状態      着手待ち",
         `            ${text}`,
       ]);
     },
@@ -3945,7 +3945,7 @@ describe("renderDetail on a terminal", () => {
       ["running", "› 進行中"],
       ["in_review", "! 確認待ち"],
       ["failed", "✗ 失敗"],
-      ["todo", "- 待機中"],
+      ["todo", "- 着手待ち"],
     ] as const)(
       "puts the mark of the list before the status (%s)",
       (status, text) => {

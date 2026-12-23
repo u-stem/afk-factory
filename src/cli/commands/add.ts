@@ -49,7 +49,7 @@ import {
   STATUS_LABELS,
 } from "@/shared/work-item-labels";
 
-// 古いサーバーは、知らない `hold` と `source` と `startAfter` を黙って捨て、待機中の項目を作る。
+// 古いサーバーは、知らない `hold` と `source` と `startAfter` を黙って捨て、着手待ちの項目を作る。
 // 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。
 function mismatch(
   added: Safe<WorkItemDetail>,

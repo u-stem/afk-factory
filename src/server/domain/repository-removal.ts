@@ -16,7 +16,7 @@ export type RemovalDecision =
   | { readonly kind: "in_use" }
   | { readonly kind: "confirm"; readonly workItemCount: number };
 
-// 外す前に確かめを求める状態。待機中、保留、失敗は、外すと、リポジトリを選び直すまで着手しない。
+// 外す前に確かめを求める状態。着手待ち、保留、失敗は、外すと、リポジトリを選び直すまで始まらない。
 // マージ後の CI 待ちは、外すと CI を待たずに完了になる(見張れなくなるため)。
 const CONFIRMED_BEFORE_REMOVAL: ReadonlySet<WorkItemStatus> = new Set([
   "todo",
@@ -31,7 +31,7 @@ const CONFIRMED_BEFORE_REMOVAL: ReadonlySet<WorkItemStatus> = new Set([
  * 使うとは、作業項目が実際に使うリポジトリ(`effectiveRepository`)が、外すリポジトリであること。
  * 進行中、一時停止、入力待ち、確認待ちの項目と、進行中、一時停止、入力待ちから中止した項目(`isCanceledMidRun`)が使っていれば、確かめた後でも断る。
  * 中止した項目は、元に戻すと一時停止か入力待ちに戻り、続きを同じリポジトリで進めるため。
- * 待機中か失敗の項目と、マージ後の CI 待ちの項目が使っていれば、確かめていなければ確かめを求める。
+ * 着手待ちか失敗の項目と、マージ後の CI 待ちの項目が使っていれば、確かめていなければ確かめを求める。
  * マージ後の CI 待ちの項目は、外すと、CI を待たずに完了になる。
  * 外すときは、選ばずに(プロダクトのただ1つのリポジトリとして)使っていた項目を、状態によらず `pin` に挙げる。
  * 外した後に、ほかのリポジトリへ黙って移らないよう、外すリポジトリの名前を残すため。中止の項目も、元に戻すかやり直すと動き出すので含める。

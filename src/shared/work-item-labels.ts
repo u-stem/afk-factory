@@ -44,7 +44,7 @@ export function preImplementationText(pattern: FlowPattern): string {
  * 区切りの見出し(`SECTION_LABELS`)は、この表から引く。状態でない「レビュー・修正待ち」と「予約」だけは、`SECTION_LABELS` が決める。
  */
 export const STATUS_LABELS = {
-  todo: "待機中",
+  todo: "着手待ち",
   on_hold: "保留",
   running: "進行中",
   paused: "一時停止",

@@ -45,7 +45,7 @@ function toSplitChild(
   };
 }
 
-// 子の状態を読む。読めない状態の子は、例外を投げずに、待機中として返す。完了にもマージ済みにも数えないためである。
+// 子の状態を読む。読めない状態の子は、例外を投げずに、着手待ちとして返す。完了にもマージ済みにも数えないためである。
 // 1行が壊れているだけで、一覧と着手の回の全体を止めないため。親の完了の判断(`finishParentWhenChildrenDone`)と同じく、完了とみなさない。
 const statusOf = (status: string): WorkItemStatus =>
   isWorkItemStatus(status) ? status : "todo";

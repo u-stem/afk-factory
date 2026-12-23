@@ -43,7 +43,7 @@ describe("afkctl list", () => {
         "失敗 1",
         "  #1  機能  壊れた  ストア  12月4日",
         "",
-        "待機中 1  上から順に着手します",
+        "着手待ち 1  上から順に着手します",
         "  #2  機能  待つ            12月4日",
         "",
       ].join("\n"),
@@ -158,7 +158,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout).toContain(
-      "待機中 1  自動進行が切れているため着手されません",
+      "着手待ち 1  自動進行が切れているため着手されません",
     );
   });
 
@@ -172,13 +172,13 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toContain("待機中 1  上から順に着手します");
+    expect(result.stdout).toContain("着手待ち 1  上から順に着手します");
   });
 
   test("keeps the usual waiting note when the factory state cannot be read", async () => {
     const result = await cli(["list"], ROUTES);
 
-    expect(result.stdout).toContain("待機中 1  上から順に着手します");
+    expect(result.stdout).toContain("着手待ち 1  上から順に着手します");
   });
 
   test("points to the finished items on the standard error", async () => {
@@ -287,6 +287,17 @@ describe("afkctl list", () => {
     expect(JSON.parse(result.stdout).items).toEqual([page.items[1]]);
   });
 
+  test("reads 着手待ち as the same status as todo", async () => {
+    const byLabel = await cli(
+      ["list", "--status", "着手待ち", "--json"],
+      ROUTES,
+    );
+    const byName = await cli(["list", "--status", "todo", "--json"], ROUTES);
+
+    expect(JSON.parse(byLabel.stdout).items).toEqual([UNFINISHED.items[1]]);
+    expect(byLabel.stdout).toBe(byName.stdout);
+  });
+
   test("says that no item has the status although others exist", async () => {
     const result = await cli(["list", "--status", "一時停止"], ROUTES);
 
@@ -298,12 +309,12 @@ describe("afkctl list", () => {
 
   test("says that no item of the product has the status", async () => {
     const result = await cli(
-      ["list", "--status", "待機中", "--product", "ストア"],
+      ["list", "--status", "着手待ち", "--product", "ストア"],
       ROUTES,
     );
 
     expect(result.stdout).toBe(
-      "このプロダクトの待機中の作業項目はありません。\n",
+      "このプロダクトの着手待ちの作業項目はありません。\n",
     );
   });
 

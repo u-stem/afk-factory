@@ -26,7 +26,7 @@ export type ReviewLink = {
    * 確認待ちと完了以外の状態は、件数を言わないので null。
    */
   readonly findingCount: number | null;
-  /** 待機中のレビューの項目が、再レビューを待っているか。 */
+  /** 着手待ちのレビューの項目が、再レビューを待っているか。 */
   readonly rereviewPending: boolean;
 };
 
@@ -67,7 +67,7 @@ export type ReviewOriginResolver = {
   /**
    * レビューした PR を作った項目を返す。
    *
-   * その PR は、元の項目の今の PR でなくてよい。閉じてやり直した項目と、待機中に戻した項目も、PR を作った項目である。
+   * その PR は、元の項目の今の PR でなくてよい。閉じてやり直した項目と、着手待ちに戻した項目も、PR を作った項目である。
    *
    * @param target レビューの項目が結ぶ PR。結ぶ PR がなければ undefined。
    * @returns PR を作った元の項目。ファクトリーが作った PR でなければ null。
@@ -124,7 +124,7 @@ function sameRepository(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
-// 項目の今の PR を作った実行。待機中に戻した項目は、前の実行の PR を今の PR として扱わない(画面の「PR」の行と同じ)。
+// 項目の今の PR を作った実行。着手待ちに戻した項目は、前の実行の PR を今の PR として扱わない(画面の「PR」の行と同じ)。
 // PR を作る側の最新の実行だけを見る。閉じてやり直した項目は、新しい実行の PR が今の PR である。
 function currentPullRequestRun(
   status: WorkItemStatus,

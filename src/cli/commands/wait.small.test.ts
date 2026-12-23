@@ -184,7 +184,7 @@ describe("afkctl wait", () => {
       { status: "on_hold", runs: [] },
     ]);
 
-    expect(result.stdout).toBe("#16 待機中 → 保留\n");
+    expect(result.stdout).toBe("#16 着手待ち → 保留\n");
   });
 
   test("does not return when the pull request of the item can be checked", async () => {

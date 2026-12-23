@@ -52,7 +52,7 @@ export type ReplyDecision = {
  * `record` の答え。
  *
  * - `recorded`: 決めたことを書いた
- * - `started`: 決めたことを書き、項目を待機中に戻して、再レビューを始めた
+ * - `started`: 決めたことを書き、項目を着手待ちに戻して、再レビューを始めた
  * - `item_moved`: 再レビューを始めようとしたが、項目が確認待ちでなくなっていたので、何も書かなかった
  */
 type RecordRepliesOutcome = "recorded" | "started" | "item_moved";
@@ -105,7 +105,7 @@ export interface ReviewReplyStore {
   findFactoryPosted(ids: readonly string[]): ReadonlySet<string>;
 
   /**
-   * 返信について決めたことを書く。再レビューを始めるときは、同じトランザクションで、項目を待機中に戻す。
+   * 返信について決めたことを書く。再レビューを始めるときは、同じトランザクションで、項目を着手待ちに戻す。
    *
    * 始めるときは、項目が確認待ちで、削除の印がないことを確かめる。確かめに通らなければ、何も書かずに `item_moved` を返す。
    * 始めたときは、履歴の理由は `rereview`、ファクトリーが移したものとして残し、PR に、受け取り待ちの再レビュー(`reply`)を書く。

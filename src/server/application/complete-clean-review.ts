@@ -102,7 +102,7 @@ export function createCleanReviewCompletion(deps: {
     workItemId: string,
     findingFree: NonNullable<ReturnType<typeof findingFreeRunOf>>,
   ): boolean {
-    // 付け直しの再レビューも、受け取り待ちの再レビューも、この項目を待機中に戻す。完了にすると、始まらない。
+    // 付け直しの再レビューも、受け取り待ちの再レビューも、この項目を着手待ちに戻す。完了にすると、始まらない。
     const target = deps.pullRequests.findByWorkItem(workItemId);
     if (
       target !== undefined &&

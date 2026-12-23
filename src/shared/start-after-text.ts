@@ -9,7 +9,7 @@ import { formatDateTime } from "@/shared/date-format";
 export const START_AFTER_MAX_DAYS = 366;
 
 /**
- * 開始日時が効く状態かを答える。待機中と保留の間だけ、これから始まるので効き、値も変えられる。
+ * 開始日時が効く状態かを答える。着手待ちと保留の間だけ、これから始まるので効き、値も変えられる。
  *
  * 分け方は、サーバーの `locksStartAfter`(src/server/domain/work-item.ts)と揃える。層の向きで import できないので、揃っているかをテストで確かめる。
  *
@@ -20,7 +20,7 @@ export function takesStartAfter(status: WorkItemStatus): boolean {
 }
 
 /**
- * まだ始まっていない項目(待機中と保留)の、開始日時がまだ来ていないかを答える。
+ * まだ始まっていない項目(着手待ちと保留)の、開始日時がまだ来ていないかを答える。
  *
  * 開始日時ちょうどは、来たものとして扱う。比べ方は、サーバーの `waitsForStartAfter`(src/server/domain/start-after.ts)と揃える。
  *
@@ -44,7 +44,7 @@ export function waitsForStart(
 /**
  * 開始日時を待つことを言う文を作る(`12月24日 17:00 から`)。
  *
- * まだ始まっていない項目(待機中と保留)の、これから来る開始日時だけを言う。過ぎた開始日時は、着手に影響しないため。
+ * まだ始まっていない項目(着手待ちと保留)の、これから来る開始日時だけを言う。過ぎた開始日時は、着手に影響しないため。
  *
  * @param item 作業項目の状態と、開始日時(ISO 8601)。
  * @param now 今の時刻(エポックからのミリ秒)。

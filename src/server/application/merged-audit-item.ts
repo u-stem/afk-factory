@@ -59,7 +59,7 @@ export function prepareMergedAuditItem(
 }
 
 /**
- * 監査の作業項目(種別は調査、状態は待機中、追加元は `audit`)と、見直す PR の記録を、1つのトランザクションで書く。
+ * 監査の作業項目(種別は調査、状態は着手待ち、追加元は `audit`)と、見直す PR の記録を、1つのトランザクションで書く。
  *
  * @param deps 作業項目を作る道具と、監査の保存先。
  * @param input `fields` は `prepareMergedAuditItem` が返した入力。`choice` は見直す PR。`basis` は足す理由。

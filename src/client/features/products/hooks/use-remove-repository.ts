@@ -24,7 +24,7 @@ import {
 type RemovalRequest = {
   readonly productId: string;
   readonly repository: RepositorySummary;
-  /** 待機中か失敗の項目が使うことを、利用者が確かめたか。 */
+  /** 着手待ちか失敗の項目が使うことを、利用者が確かめたか。 */
   readonly confirmed: boolean;
   /** サーバーが確かめを求めたときに、使う項目の数で呼ぶ。 */
   readonly onConfirmRequired: (workItemCount: number) => void;
@@ -80,7 +80,7 @@ const removeWithUndo = createUndoableRemoval<
  *
  * まず確かめずに外す。外すかはサーバーが決める。
  * 進行中、一時停止、確認待ちの項目が使うときは、外さずにエラーのトーストで理由を出す。
- * 待機中か失敗の項目だけが使うときは、確認のダイアログを開き、「外す」で確かめた印を付けて送り直す。
+ * 着手待ちか失敗の項目だけが使うときは、確認のダイアログを開き、「外す」で確かめた印を付けて送り直す。
  * 外したら、「元に戻す」を持つトーストを出す。「元に戻す」は、同じリポジトリを、GitHub で確かめ直してから登録し直す。
  * 戻したら、戻した行のリンクへフォーカスを移す。
  *

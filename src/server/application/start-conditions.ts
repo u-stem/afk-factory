@@ -92,14 +92,14 @@ export function factoryGateIdle(input: {
  *
  * 枠が全部使われているときの答え(`factoryGateIdle`)と同じである。自動進行の理由が先で、なければ `busy` である。
  * ただし、自動の更新を予約できるために控えているときは、`busy` ではなく `update_pending` にする。
- * 枠が埋まっているだけのときと見分けて、待機中の項目が始まらない理由を、人が読み取れるようにするため。
+ * 枠が埋まっているだけのときと見分けて、着手待ちの項目が始まらない理由を、人が読み取れるようにするため。
  * 着手できる作業がないときは、`busy` のままにする。待つものがないのに控えていると出すと、何かが止められていると読めるため。
  * 枠が空いていて、同時に進める実行が2つ以上でも、動いている間は、この理由だけを出す。
  * 前の回の別の理由(使用率、確認待ちの上限など)が、実行の途中に画面へ出ないようにするため。
  *
  * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業があるか。
  *   `updatePending` は、自動の更新を予約できるので、新しい作業を始めないか(`canReserveAutomatic`)。
- *   `workWaiting` は、着手できる作業(待機中の項目か、人が頼んだ作業)があるか。
+ *   `workWaiting` は、始められる作業(着手待ちの項目か、人が頼んだ作業)があるか。
  * @returns 着手しない理由。
  */
 export function idleWhileRunning(input: {
@@ -134,20 +134,20 @@ export function loginIdle(input: {
 /** 利用の理由。 */
 type UsageReason = NonNullable<ReturnType<typeof usageIdle>>;
 
-/** 人が頼んだ作業を始めるかの決め。`automatic` は、人が頼んだ作業がないので、待機中の項目の決めに進む。 */
+/** 人が頼んだ作業を始めるかの決め。`automatic` は、人が頼んだ作業がないので、着手待ちの項目の決めに進む。 */
 export type HumanWorkRoute =
   | { readonly route: "human_work" }
   | { readonly route: "idle"; readonly reason: UsageReason }
   | { readonly route: "automatic" };
 
 /**
- * 人が頼んだ作業を始めるか、利用の理由で控えるか、待機中の項目の決めに進むかを決める。
+ * 人が頼んだ作業を始めるか、利用の理由で控えるか、着手待ちの項目の決めに進むかを決める。
  *
  * 人が頼んだ作業(`humanWork`)と、自動で始められる修正依頼(`automatedRevisionWaiting`)は、PR の確認待ちの上限を数えずに、先に始める。
  * 利用の理由があれば、始めずにその理由を返す。
  *
  * @param input `humanWork` は人が頼んだ作業があるか。`automatedRevisionWaiting` は、人が頼んでいない修正依頼が、今始められるか。`usage` は `usageIdle` の答え。
- * @returns 人の作業を始める決めか、利用の理由で控える決めか、待機中の項目へ進む決め。
+ * @returns 人の作業を始める決めか、利用の理由で控える決めか、着手待ちの項目へ進む決め。
  */
 export function humanWorkRoute(input: {
   readonly humanWork: boolean;
@@ -162,13 +162,13 @@ export function humanWorkRoute(input: {
     : { route: "idle", reason: input.usage };
 }
 
-/** 待機中の項目を始めるかの決め。`candidates` の `backlogFull` は、PR の確認待ちが上限に達しているか。 */
+/** 着手待ちの項目を始めるかの決め。`candidates` の `backlogFull` は、PR の確認待ちが上限に達しているか。 */
 export type AutomaticRoute =
   | { readonly route: "idle"; readonly reason: UsageReason | "review_backlog" }
   | { readonly route: "candidates"; readonly backlogFull: boolean };
 
 /**
- * 待機中の項目に着手するか、PR の確認待ちの上限と利用の理由で控えるかを決める。
+ * 着手待ちの項目を始めるか、PR の確認待ちの上限と利用の理由で控えるかを決める。
  *
  * 人の確認を待つものは、PR、答えを待っている入力待ちの止まり、承認を待つ要件か設計の門の3つで、合わせて上限に数える。
  * 調査とレビューは PR を作らないので、上限に達していても、着手するものがあれば先へ進む。そのときは、候補をそれだけに絞る(`backlogFull`)。

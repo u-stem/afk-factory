@@ -2,7 +2,7 @@
  * 止まった項目を、画面から進める操作を通す。
  *
  * 入力待ちの項目に、補足を渡して続け、続きの実行が確認待ちまで進む。
- * 失敗した項目は、「やり直す」で待機中に戻る。
+ * 失敗した項目は、「やり直す」で着手待ちに戻る。
  * どちらの止まり方も、origin のリポジトリの設定を書き換えて作る。
  * 状態を変えるので、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  */
@@ -105,7 +105,7 @@ test("a waiting item goes on with the note, and a failed item is queued again wi
 
     await page.getByRole("button", { name: "やり直す" }).click();
 
-    // 待機中の項目の操作は、「保留」だけである。
+    // 着手待ちの項目の操作は、「保留」だけである。
     await expect(page.getByRole("button", { name: "保留" })).toBeVisible();
     expect((await readItem(factory.url, failed)).status).toBe("todo");
   });

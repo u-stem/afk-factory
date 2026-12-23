@@ -1044,7 +1044,7 @@ function startSoon() {
   if (!stopped) watchStart.request();
 }
 // 判断を待つ項目のパターンを、次の間隔を待たずに選ぶ。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
-// パターンを選ばずに項目を足したときと、やり直して待機中に戻したときに呼ぶ。
+// パターンを選ばずに項目を足したときと、やり直して着手待ちに戻したときに呼ぶ。
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
@@ -1664,7 +1664,7 @@ const retryWorkItem = createRetryWorkItem({
   control,
   dirs,
   clock: systemClock,
-  // やり直して待機中に戻った項目は、判断をやり直す。次の間隔を待たずに流す。
+  // やり直して着手待ちに戻った項目は、判断をやり直す。次の間隔を待たずに流す。
   onRetried: routePatternsSoon,
 });
 // 画面の API と、拡張リポジトリを新しく作る操作が、同じ結ぶ道を使う。

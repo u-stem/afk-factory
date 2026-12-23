@@ -8,12 +8,12 @@ type ReleaseWorkItemResult =
 export type ReleaseWorkItem = (id: string) => ReleaseWorkItemResult;
 
 /**
- * 保留の作業項目を、利用者の操作で待機中に戻すユースケースを作る。
+ * 保留の作業項目を、利用者の操作で着手待ちに戻すユースケースを作る。
  *
- * 並び順は変えない。保留にする前の位置の待機中に戻る。
+ * 並び順は変えない。保留にする前の位置の着手待ちに戻る。
  *
  * @param deps 作業項目の保存先と時刻の ports。
- * @returns 待機中に戻したら成功を、項目がないか消してあれば `not_found` を、保留でないか、書く前に状態が変わっていれば `not_releasable` を返す関数。
+ * @returns 着手待ちに戻したら成功を、項目がないか消してあれば `not_found` を、保留でないか、書く前に状態が変わっていれば `not_releasable` を返す関数。
  */
 export function createReleaseWorkItem(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "setStatus">;

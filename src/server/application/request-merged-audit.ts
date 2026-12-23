@@ -43,7 +43,7 @@ export type RequestMergedAudit = (id: string) => RequestMergedAuditResult;
  * 人が、完了した項目の PR の監査を頼むユースケースを作る。
  *
  * 見直すのは、項目の、いちばん新しいマージの実行の PR である。
- * 足すのは、ファクトリーが足す監査と同じ、ふつうの調査の項目である(追加元は `audit`、状態は待機中、足す理由は `manual`)。
+ * 足すのは、ファクトリーが足す監査と同じ、ふつうの調査の項目である(追加元は `audit`、状態は着手待ち、足す理由は `manual`)。
  * 文と置き場所の決まりは、ファクトリーが足す監査と同じ部品を使う(`prepareMergedAuditItem`)。
  * 頼めるかは、保存した記録だけで決める(`judgeAuditRequest`)。外れたら、何も書かない。
  *

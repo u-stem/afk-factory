@@ -181,7 +181,7 @@ function WorkItemDetailView({
   const now = useMinuteClock(
     runs.some(hasClockText) || item.commentIntakeResumesAt !== null,
   );
-  // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
+  // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。着手待ちは、今の実行を持たない(currentRunOf)。
   const facts = bandFactsOf(item, run, autoRun, fixLimit);
   const pullRequest = currentPullRequestOf(run);
   const risk = currentRiskOf(item.status, runs);

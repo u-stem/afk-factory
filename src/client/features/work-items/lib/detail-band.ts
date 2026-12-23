@@ -26,7 +26,7 @@ export type BandItem = Pick<
  * 知らせの帯の文と、「状態」の値の下の文を、一覧の行と同じ関数で決めるための事実を作る。
  *
  * @param item 作業項目。
- * @param run 今の実行。待機中は、今の実行を持たない(`currentRunOf`)。
+ * @param run 今の実行。着手待ちは、今の実行を持たない(`currentRunOf`)。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。省いても同じ。入力待ちの帯が、上限に達したことを言うのに使う。
  * @returns 一覧の行の関数に渡す事実。
@@ -82,7 +82,7 @@ export type BandReasonItem = Pick<
  * 知らせの帯に出す文と、その見出し。
  *
  * 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
- * 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
+ * 着手待ちで再レビューを待つレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
  * `afkctl show` の「状態」の下の文と同じ事実を、画面の帯の書き方で言う。端末との違いは、`cli/render/show.ts` の `attributes` の注に書いてある。
  * 文の優先は、進まない理由、完了の理由、再レビューの待ちの順である。
  *

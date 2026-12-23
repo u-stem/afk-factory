@@ -204,7 +204,7 @@ export function toDetailResponse(item: WorkItemDetail) {
           },
     // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
     cancelReason: item.cancelReason,
-    // 待機中のレビューの項目が、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
+    // 着手待ちのレビューの項目が、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
     rereviewPending: item.rereviewPending,
     // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
     relabelKept: item.relabelKept,

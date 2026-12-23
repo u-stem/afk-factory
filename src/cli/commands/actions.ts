@@ -51,7 +51,7 @@ type ActionCopy = {
 const COPY = {
   retry: {
     summary: "失敗か中止の項目と、確認待ちの調査をやり直す",
-    done: "をやり直します。待機中に戻しました。",
+    done: "をやり直します。着手待ちに戻しました。",
     candidates: "retryable-item",
     examples: [
       ["afkctl retry 16", "失敗した項目を最初からやり直す"],
@@ -59,7 +59,7 @@ const COPY = {
     ],
   },
   hold: {
-    summary: "待機中の項目を保留にする",
+    summary: "着手待ちの項目を保留にする",
     done: "を保留にしました。",
     next: (numbers) => `保留を解くには: afkctl release ${numbers}`,
     examples: [
@@ -68,9 +68,9 @@ const COPY = {
     ],
   },
   release: {
-    summary: "保留の項目を待機中に戻す",
+    summary: "保留の項目を着手待ちに戻す",
     done: "の保留を解きました。",
-    examples: [["afkctl release 16", "保留を解いて待機中に戻す"]],
+    examples: [["afkctl release 16", "保留を解いて着手待ちに戻す"]],
   },
   pause: {
     summary: "進行中の項目を一時停止にする",

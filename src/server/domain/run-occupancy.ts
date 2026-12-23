@@ -29,7 +29,7 @@ export type OccupyingRun = {
 /**
  * 始めようとする実行の、重なりを決める材料。`OccupyingRun` から実行の ID を除いたもの。
  *
- * `workTreeOwnerId` は、新しい worktree を作る実行(待機中の項目の着手)では null で、ほかの実行と重ならない。
+ * `workTreeOwnerId` は、新しい worktree を作る実行(着手待ちの項目を始める実行)では null で、ほかの実行と重ならない。
  */
 export type PlacementCandidate = Omit<
   OccupyingRun,

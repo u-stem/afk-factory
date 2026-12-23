@@ -44,7 +44,7 @@ type ReviewSeed = {
   readonly post?: PostSeed;
   /**
    * 項目の終わり方。省くと、結果を読んでもらう確認待ち(`reported`)のまま残す。
-   * `rereview` は、再レビューを待つ待機中へ戻す。
+   * `rereview` は、着手待ちへ戻し、再レビューを待たせる。
    */
   readonly end?: "review_clean" | "pr_merged" | "rereview";
 };

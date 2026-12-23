@@ -118,7 +118,7 @@ describe("reviewStateText", () => {
   });
 
   test.each([
-    ["todo", "待機中"],
+    ["todo", "着手待ち"],
     ["failed", "失敗"],
     ["canceled", "中止"],
     ["on_hold", "保留"],

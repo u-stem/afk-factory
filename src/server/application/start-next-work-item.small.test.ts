@@ -7341,14 +7341,14 @@ describe("the automatic update, in the gap between two works", () => {
     expect(await world.startNext()).toEqual({ idle: "busy" });
   });
 
-  // 自動進行が切れていても、人が頼んだ作業は更新を待つ。待機中の項目がなくても、そのことを出す。
+  // 自動進行が切れていても、人が頼んだ作業は更新を待つ。着手待ちの項目がなくても、そのことを出す。
   test("says the update waits while only human work waits and auto run is off", async () => {
     const world = setUp({
       settings: { autoRun: false },
       running: RUNNING,
       automaticUpdate: true,
       paused: [PAUSED],
-      // 待機中の項目には並べず、止まりの項目だけを読めるようにする。
+      // 着手待ちの項目には並べず、止まりの項目だけを読めるようにする。
       items: { "item-p": { status: "paused" } },
       candidates: [],
     });

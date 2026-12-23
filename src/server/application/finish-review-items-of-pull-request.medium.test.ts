@@ -153,7 +153,7 @@ function pullRequest(
   };
 }
 
-// ラベルを付けた PR を、レビューの項目にする。`status` が確認待ちか、待機中で結果が出ているなら、報告のある実行を足す。
+// ラベルを付けた PR を、レビューの項目にする。`status` が確認待ちか、着手待ちで結果が出ているなら、報告のある実行を足す。
 function addReview(
   id: string,
   options: {

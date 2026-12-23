@@ -135,7 +135,7 @@ describe("afkctl against a real server", () => {
     expect([added.code, added.stdout]).toEqual([
       0,
       expect.stringMatching(
-        /^#\d+ 「ログインを直す」を追加しました（不具合、待機中）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
+        /^#\d+ 「ログインを直す」を追加しました（不具合、着手待ち）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
       ),
     ]);
   });
@@ -200,7 +200,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま修正を依頼できません。\n  今の状態: 待機中\n",
+      "afkctl: この項目はいま修正を依頼できません。\n  今の状態: 着手待ち\n",
     ]);
   });
 
@@ -211,7 +211,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: この項目はいま衝突の解消を頼めません。\n  今の状態: 待機中\n",
+      "afkctl: この項目はいま衝突の解消を頼めません。\n  今の状態: 着手待ち\n",
     ]);
   });
 

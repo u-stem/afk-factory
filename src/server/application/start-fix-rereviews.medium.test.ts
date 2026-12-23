@@ -602,7 +602,7 @@ describe("skipping the re-review after a fix of nits", () => {
     });
 
     const asked = await ask("review");
-    // 再レビューの実行が、待機中の項目を確認待ちまで進めた後の回でも、同じ記録で省かない。
+    // 再レビューの実行が、着手待ちの項目を確認待ちまで進めた後の回でも、同じ記録で省かない。
     db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
     await run();
 

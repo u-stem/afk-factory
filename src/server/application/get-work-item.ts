@@ -100,7 +100,7 @@ import {
 export type WorkItemDetail = WorkItem & {
   /** 実際に使うリポジトリの正式な表記。決まらなければ null。 */
   readonly effectiveRepository: string | null;
-  /** 待機中の項目に着手できない理由。待機中でないか、着手できれば null。 */
+  /** 着手できない理由。着手待ちでないか、着手できれば null。 */
   readonly startBlocker: StartBlocker | null;
   /** 設定のファイルの形が合わない場所と、上限を超えて持たなかった件数。着手できない理由が `invalid_config` のときだけで、ほかは null。 */
   readonly configIssues: RepoConfigIssues | null;
@@ -218,8 +218,8 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly cancelReason: "issue_closed" | "pr_closed" | "pr_taken" | null;
   /**
-   * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。`reply` は指摘への返信、`relabel` はラベルの付け直し。
-   * 待機中でない項目と、再レビューを待っていない項目は null。
+   * 着手待ちのレビューの項目が、再レビューを待っているときの、きっかけ。`reply` は指摘への返信、`relabel` はラベルの付け直し。
+   * 着手待ちでない項目と、再レビューを待っていない項目は null。
    * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
    */
   readonly rereviewPending: "reply" | "relabel" | "fix" | null;

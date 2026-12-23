@@ -338,7 +338,7 @@ export type RepositoryRemoveResult =
  *
  * @param productId プロダクトの ID。
  * @param repositoryId リポジトリの ID。
- * @param confirmed 待機中か失敗の項目が使うことを、利用者が確かめたか。
+ * @param confirmed 着手待ちか失敗の項目が使うことを、利用者が確かめたか。
  * @returns 成功か、失敗の理由。`confirm_required` は、選び直しが要る作業項目の数を持つ。
  */
 export async function removeRepository(

@@ -715,7 +715,7 @@ describe("rowNumberOf", () => {
 });
 
 describe("proposalAction", () => {
-  const LINK = { id: "item-93", number: "#93", status: "待機中" };
+  const LINK = { id: "item-93", number: "#93", status: "着手待ち" };
 
   function action(overrides: Partial<Parameters<typeof proposalAction>[0]>) {
     return proposalAction({

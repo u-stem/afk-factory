@@ -55,7 +55,7 @@ export type ReviewReport = NonNullable<Run["reviewReport"]>;
 /** レビュー報告の指摘1件。 */
 export type ReviewFinding = ReviewReport["findings"][number];
 
-/** 待機中の項目に、ファクトリーが着手できない理由。 */
+/** 項目に、ファクトリーが着手できない理由。 */
 export type StartBlocker = NonNullable<WorkItemSummary["startBlocker"]>;
 
 /** `.afk-factory/config.json` の、誤りの1か所。 */

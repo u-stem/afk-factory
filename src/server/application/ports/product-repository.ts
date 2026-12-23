@@ -29,7 +29,7 @@ export type ProductListItem = ProductSummary & {
  * リポジトリを外した結果。
  *
  * `not_found` はプロダクトかリポジトリがないこと。`in_use` は、使う項目があって断ったこと。
- * `confirm_required` は、待機中、失敗、マージ後の CI 待ちの項目が使うので、確かめを求めたこと。`workItemCount` はその数。
+ * `confirm_required` は、着手待ち、失敗、マージ後の CI 待ちの項目が使うので、確かめを求めたこと。`workItemCount` はその数。
  */
 export type RepositoryRemoval =
   | { readonly kind: "removed" }
@@ -157,7 +157,7 @@ export interface ProductRepository {
    * 使う作業項目を数えて、消すかを domain の `judgeRepositoryRemoval` で決める。数えるのと消すのは、1つのトランザクションで行う。
    * 確かめのダイアログを開いている間に状況が変わっても、この判断が勝つ。
    *
-   * @param confirmed 利用者が、待機中、失敗、マージ後の CI 待ちの項目が使うことを確かめたか。
+   * @param confirmed 利用者が、着手待ち、失敗、マージ後の CI 待ちの項目が使うことを確かめたか。
    */
   removeRepository(
     productId: string,

@@ -57,7 +57,7 @@ describe("afkctl add", () => {
     });
 
     expect(result.stdout.split("\n").slice(0, 2)).toEqual([
-      "✓ #27 「ログインを直す」を追加しました（機能、待機中）。",
+      "✓ #27 「ログインを直す」を追加しました（機能、着手待ち）。",
       `  画面: http://127.0.0.1:23500/items/${NEW_ID}`,
     ]);
   });
@@ -68,7 +68,7 @@ describe("afkctl add", () => {
     expect([result.code, result.stdout]).toEqual([
       0,
       [
-        "#27 「ログインを直す」を追加しました（機能、待機中）。",
+        "#27 「ログインを直す」を追加しました（機能、着手待ち）。",
         `画面: http://127.0.0.1:23500/items/${NEW_ID}`,
         "",
       ].join("\n"),
@@ -672,12 +672,12 @@ describe("afkctl add reading back what the server recorded", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       [
-        "#27 「ログインを直す」を追加しました（機能、待機中）。",
+        "#27 「ログインを直す」を追加しました（機能、着手待ち）。",
         `画面: http://127.0.0.1:23500/items/${NEW_ID}`,
         "",
       ].join("\n"),
       [
-        "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
+        "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「着手待ち」になりました。",
         "  自動進行が入っているとこのまま着手されることがあります。",
         "  すぐ保留にするには: afkctl hold 27",
         "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
@@ -764,7 +764,7 @@ describe("afkctl add reading back what the server recorded", () => {
     );
 
     expect(result.stderr.split("\n").slice(0, 3)).toEqual([
-      "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「待機中」になりました。",
+      "afkctl: 保留で足すよう頼みましたが、#27 「ログインを直す」は「着手待ち」になりました。",
       "  追加元が CLI として記録されませんでした（記録された追加元: 画面）。",
       "  自動進行が入っているとこのまま着手されることがあります。",
     ]);

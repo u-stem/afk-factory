@@ -131,7 +131,7 @@ type ReviewedPullRequest = {
   } | null;
   /** PR が既定のブランチと衝突していて、人が動かす必要があるか。 */
   readonly conflicting: boolean;
-  /** レビューの項目に着手できない理由を返す。待機中のレビューの項目にだけ呼ぶ。 */
+  /** レビューの項目に着手できない理由を返す。着手待ちのレビューの項目にだけ呼ぶ。 */
   readonly startBlockerOf: (review: WorkItem) => StartBlocker | null;
 };
 
@@ -322,7 +322,7 @@ export function createFindingFixProgress(deps: {
     }
   };
 
-  // 待機中のレビューの項目が、人が何もしなくても始まるか。使用率と利用の上限は、待てば始まる。開始日時の待ちは、長いことがあるので、始まるとはみなさない。
+  // 着手待ちのレビューの項目が、人が何もしなくても始まるか。使用率と利用の上限は、待てば始まる。開始日時の待ちは、長いことがあるので、始まるとはみなさない。
   const startsByItself = (blocker: StartBlocker | null): boolean =>
     deps.automatedIdle() !== "auto_run_off" &&
     (blocker === null || isStartWait(blocker));

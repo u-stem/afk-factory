@@ -42,7 +42,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "#16 「ログインを直す」の PR を閉じ、やり直します。待機中に戻しました。\n",
+      "#16 「ログインを直す」の PR を閉じ、やり直します。着手待ちに戻しました。\n",
       "閉じた PR とブランチは GitHub に残ります。\n",
     ]);
   });

@@ -38,11 +38,11 @@ export type WorkItemOrder = {
    */
   readonly items: readonly WorkItemSummary[];
   /**
-   * 待機中の項目の ID から、順位(1 から数える)への対応。
-   * 全体の順の中での、待機中の項目の順位で、絞る前のまま。
+   * 着手待ちの項目の ID から、順位(1 から数える)への対応。
+   * 全体の順の中での、着手待ちの項目の順位で、絞る前のまま。
    */
   readonly ranks: ReadonlyMap<string, number>;
-  /** 並べ替えられる項目(画面に並べる待機中の項目)の ID。画面に並べる順。 */
+  /** 並べ替えられる項目(画面に並べる着手待ちの項目)の ID。画面に並べる順。 */
   readonly reorderableIds: readonly string[];
   /** つかんでいる行の ID。 */
   readonly liftedId: string | undefined;
@@ -81,15 +81,15 @@ function findLink(id: string): HTMLElement | null {
 }
 
 /**
- * 一覧の並べ替えを扱う。並べ替えられるのは、待機中の区切りの項目だけである。開始日時を待つ項目は、待機中でも除く。
+ * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りの項目だけである。開始日時を待つ項目は、着手待ちでも除く。
  *
  * 置いたとき(⌥+↑↓ では押すたび)に画面の順を先に替え、動かした操作を1つずつ順に送る。
  * 全部送り終えたら、1回だけ読み直す。
  * つかんでいる間と、保存して読み直すまでの間は、loader の順を画面に当てない。
  * 2回目のドラッグの最中に、1回目の読み直しが返っても、行が跳ねて戻らないようにするため。
  * 保存に失敗したら、残りを捨て、エラーのトーストを出して読み直す。行は保存されている順へ滑って戻る。
- * 並べ替えの状態は、絞らずに、待機中でない項目も含めた全件で持ち、描くときに絞る。
- * 待機中の項目の中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。順位と読み上げは、全体の待機中の項目の中での順位で言う。
+ * 並べ替えの状態は、絞らずに、着手待ちでない項目も含めた全件で持ち、描くときに絞る。
+ * 着手待ちの項目の中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。順位と読み上げは、全体の着手待ちの項目の中での順位で言う。
  *
  * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
@@ -144,11 +144,11 @@ export function useWorkItemOrder(
   const shownItems = ordered.filter(
     (item) => productId === undefined || item.productId === productId,
   );
-  // 全体の順から、並べ替えられる項目(待機中で、見えている項目)の ID を取り出す。
+  // 全体の順から、並べ替えられる項目(着手待ちで、見えている項目)の ID を取り出す。
   const visibleOf = (order: readonly string[]) =>
     reorderableIds(order, byId, productId, now);
   const movableIds = visibleOf(orderIds);
-  // 一覧から消えた行と、絞って描かない行と、待機中でなくなった行は、影も外へ描かない。
+  // 一覧から消えた行と、絞って描かない行と、着手待ちでなくなった行は、影も外へ描かない。
   const raisedIds = new Set(
     [...raised].filter((id) => movableIds.includes(id)),
   );
@@ -259,8 +259,8 @@ export function useWorkItemOrder(
     setAnnouncement((previous) => (previous === text ? `${text} ` : text));
   }
 
-  // 全体の順から直前の項目と順位を決める。絞った一覧でも、全体の待機中の項目の中での順位で読み上げる。
-  // 直前の項目は、待機中でない項目のこともある。並び順は全体で1本のため。
+  // 全体の順から直前の項目と順位を決める。絞った一覧でも、全体の着手待ちの項目の中での順位で読み上げる。
+  // 直前の項目は、着手待ちでない項目のこともある。並び順は全体で1本のため。
   function save(id: string, order: readonly string[]): void {
     dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
     const rank = todoRanks(order, byId, now).get(id);

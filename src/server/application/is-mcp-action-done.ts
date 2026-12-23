@@ -15,7 +15,7 @@ export type IsMcpActionDone = (action: RepeatableAction, id: string) => boolean;
  * 項目が、操作の目指す状態にあれば、入口は、断らずに成功を返す。画面と CLI の入口は、この読み替えを受けず、断る。
  * 読むだけで、何も書かない。
  *
- * - `hold` は保留、`release` は待機中、`resume` は進行中、`cancel` は中止なら、済んでいる
+ * - `hold` は保留、`release` は着手待ち、`resume` は進行中、`cancel` は中止なら、済んでいる
  * - `pause` は、利用者の一時停止で、「再開」が押されていないときだけ、済んでいる。
  *   ファクトリーが止めた一時停止は、ひとりでに再開しうるためである
  * - `uncancel` は、状態の履歴の最後の行が、中止を元に戻した行なら、済んでいる。

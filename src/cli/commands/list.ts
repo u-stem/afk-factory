@@ -83,7 +83,7 @@ export function parseStatuses(text: string): readonly WorkItemStatus[] {
   );
 }
 
-// 待機中の見出しの横の文を決めるために、自動進行の入切を読む。
+// 着手待ちの見出しの横の文を決めるために、自動進行の入切を読む。
 // 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
 async function readSectionFactory(
   context: Context,
@@ -178,7 +178,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   };
   if (context.json) return printJson(context, narrowed);
   const safe = toSafe(narrowed);
-  // 待機中の項目がなければ、待機中の見出しは出ないので、読まない。
+  // 着手待ちの項目がなければ、着手待ちの見出しは出ないので、読まない。
   const factory = narrowed.items.some((item) => item.status === "todo")
     ? await readSectionFactory(context)
     : undefined;
@@ -207,7 +207,7 @@ export const listCommand: CommandSpec = {
       type: "string",
       short: "s",
       value: "状態",
-      description: "この状態だけを出す（待機中、失敗、完了 など）",
+      description: "この状態だけを出す（着手待ち、失敗、完了 など）",
       candidates: STATUS_CHOICES,
     },
     product: {

@@ -28,7 +28,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "ok":
       printSuccess(
         context,
-        `${nameOf(item)}を待機中に戻しました。もう一度レビューします。`,
+        `${nameOf(item)}を着手待ちに戻しました。もう一度レビューします。`,
       );
   }
 }

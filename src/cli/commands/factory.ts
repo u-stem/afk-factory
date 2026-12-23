@@ -62,7 +62,7 @@ export const autoCommand: CommandSpec = {
   ],
   options: {},
   examples: [
-    ["afkctl auto on", "待機中の項目を上から順に着手させる"],
+    ["afkctl auto on", "着手待ちの項目を上から順に始めさせる"],
     ["afkctl auto off", "新しい着手を止める。進行中の項目は進み続ける"],
   ],
   async run(args: ParsedArgs, context: Context) {

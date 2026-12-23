@@ -135,8 +135,8 @@ function RowLeadLabel({ lead }: { lead: RowLead }) {
   );
 }
 
-// 行の中身。並べ替えられる行(待機中)と、ほかの区切りの行と、終了のタブの行で共有する。
-// 箱の中には、順位の欄を取らない。待機中の順位は、箱の外の左(`RankNumber`)に出す。
+// 行の中身。並べ替えられる行(着手待ち)と、ほかの区切りの行と、終了のタブの行で共有する。
+// 箱の中には、順位の欄を取らない。着手待ちの順位は、箱の外の左(`RankNumber`)に出す。
 export function RowContent({
   item,
   product,
