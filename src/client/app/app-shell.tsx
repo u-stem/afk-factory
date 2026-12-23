@@ -1,6 +1,7 @@
 import {
   getRouteApi,
   Outlet,
+  useMatch,
   useMatchRoute,
   useNavigate,
   useRouter,
@@ -95,6 +96,18 @@ async function probeServer(): Promise<ServerProbe> {
   return { commit, assets };
 }
 
+// 開いている詳細の項目が、マージの後に残った元の Issue を閉じている途中か。詳細のどのタブでも同じ。
+function useIssueClosing(): boolean {
+  return (
+    useMatch<typeof appRouter, "/items/$id", true, false, boolean>({
+      from: "/items/$id",
+      shouldThrow: false,
+      select: (match) =>
+        match.loaderData?.item.issueLeftover?.state === "closing",
+    }) ?? false
+  );
+}
+
 /** どの画面にも共通する枠。画面を移っても作り直さない。 */
 export function AppShell() {
   const pathname = useRouterState({
@@ -128,11 +141,12 @@ export function AppShell() {
   const awayNow = factory !== null && factory.away !== null;
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
   const notifications = useNotifications(factory?.attention, awayNow);
+  const issueClosing = useIssueClosing();
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
   // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足された項目を出すため)。
   // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
   useLivePolling(
-    livePollingInterval(factory),
+    livePollingInterval(factory, issueClosing),
     () => router.invalidate(),
     notifications?.checked === true,
   );

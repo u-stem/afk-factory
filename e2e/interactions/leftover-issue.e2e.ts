@@ -1,7 +1,7 @@
 /**
  * マージした後に残った元の Issue の知らせで、「閉じる」と「残す」を選べることを確かめる。
  *
- * - 閉じる: 閉じ終えるまで「閉じている途中」と出て、選ぶボタンが消える。閉じ終えると、知らせが消える
+ * - 閉じる: 閉じ終えるまで「閉じている途中」と出て、選ぶボタンが消える。閉じ終えると、操作しなくても、知らせが消える
  * - 残す: Issue には触れず、詳細の知らせと、「終了」のタブの印と行が消える
  *
  * 項目と Issue の状態を変えるので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
@@ -64,11 +64,11 @@ test("closing the issue tells that it is on the way, and the notice leaves once 
   await expect
     .poll(() => closuresOf(factory), { timeout: 30_000 })
     .toContainEqual({ repository: REPOSITORY, number: ISSUE.number });
-  await page.reload();
+  // 自動進行は切れているので、消えるのは、閉じている途中の詳細が、5秒ごとに読み直すためである。
+  await expect(notice).toHaveCount(0, { timeout: 20_000 });
   await expect(
     page.getByRole("heading", { level: 1, name: ISSUE.title }),
   ).toBeVisible();
-  await expect(notice).toHaveCount(0);
 });
 
 test("the finished tab leads to the issue, and keeping it takes it off the list", async ({
