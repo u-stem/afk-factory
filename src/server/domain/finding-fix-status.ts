@@ -196,16 +196,10 @@ export function judgeFindingFixWait(
 }
 
 /**
- * ファクトリーが作った PR の項目が、その PR のレビューの結果を待っているときの、段階。
+ * ファクトリーが作った PR の項目が、その PR のレビューの結果か、指摘の修正を待っている理由(`PullRequestWaitReason` の一部)。
  *
  * - `reviewing`: レビューの項目が進行中
  * - `review_queued`: レビューの項目が着手待ちで、人が何もしなくても始まる
  * - ほかは、確認待ちのレビューの項目が待っているもの(`FindingFixWait`)。着手待ちの再レビューは `rereview_pending` にする
  */
 export type ReviewResultStage = "reviewing" | "review_queued" | FindingFixWait;
-
-/** ファクトリーが作った PR の項目が、その PR のレビューの結果を待っているときの、段階と、レビューの項目の番号。 */
-export type ReviewResultWaiting = {
-  readonly stage: ReviewResultStage;
-  readonly reviewNumber: number;
-};

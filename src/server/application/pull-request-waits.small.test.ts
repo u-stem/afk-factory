@@ -16,7 +16,10 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
-import type { PullRequestWait } from "@/server/domain/pull-request-wait";
+import type {
+  FactoryWait,
+  PullRequestWait,
+} from "@/server/domain/pull-request-wait";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import {
   MAX_AUTO_RESUMES_AFTER_STOP,
@@ -156,6 +159,8 @@ type Options = {
   /** レビューの項目の状態。省くと、レビューの項目がない。 */
   readonly review?: WorkItemStatus;
   readonly reviewItem?: Partial<WorkItem>;
+  /** レビューの項目に、実行がないか。 */
+  readonly reviewRunGone?: boolean;
   /** レビューの項目を、引いた後に削除したか。 */
   readonly reviewGone?: boolean;
   readonly rereview?: boolean;
@@ -191,6 +196,18 @@ type Options = {
   /** 例外の出し先。省くと、受けた例外をそのまま投げる。 */
   readonly onError?: (error: unknown) => void;
   readonly postPending?: boolean;
+  /** 投稿の記録を読むと、例外を投げる。 */
+  readonly postUnreadable?: boolean;
+  /** PR が既定のブランチと衝突しているか。 */
+  readonly conflicting?: boolean;
+  /** 衝突の自動の解消が、レビューだけを待っている印。 */
+  readonly awaitsReview?: boolean;
+  /** 指摘の修正の待ちを読むと、例外を投げる。 */
+  readonly unreadable?: boolean;
+  /** いちばん新しい実行の再レビューの行が、正しくないときの例外。指摘の修正の待ちの読みも、これに当たる。 */
+  readonly latestRereviewError?: Error;
+  /** 実行の並びを読んだ項目の ID を、書き足す先。 */
+  readonly runReads?: string[];
 };
 
 function setUp(options: Options = {}) {
@@ -215,7 +232,16 @@ function setUp(options: Options = {}) {
       findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
     },
     runs: {
-      listByWorkItem: () => [REVIEW_RUN],
+      listByWorkItem: (id) => {
+        options.runReads?.push(id);
+        return [REVIEW_RUN];
+      },
+      listLatest: (ids) =>
+        new Map(
+          ids
+            .filter((id) => id === "review-1" && options.reviewRunGone !== true)
+            .map((id) => [id, { id: REVIEW_RUN.id }] as const),
+        ),
       listPaused: () =>
         options.paused === undefined
           ? []
@@ -271,22 +297,58 @@ function setUp(options: Options = {}) {
     findingHolds: { labelOf: () => (label === "unread" ? undefined : label) },
     reviewHold: () => options.reviewHeld ?? false,
     reviewLinks: {
-      reviewOf: () =>
-        status === undefined
-          ? null
-          : {
-              id: "review-1",
-              number: 2,
-              status,
-              findingCount: null,
-              rereviewPending: options.rereview ?? false,
-            },
+      // 今の PR(`ORIGIN_RUN`)のレビューだけを返す。別の PR で引く誤りを、テストの失敗として出すため。
+      reviewItemsOf: (item, { prNumber }) => ({
+        items:
+          status === undefined ||
+          item.id !== "item-1" ||
+          prNumber !== ORIGIN_RUN.prNumber
+            ? []
+            : [
+                { ...REVIEW_ITEM, status, ...options.reviewItem },
+                { ...REVIEW_ITEM, id: "review-0", status: "running" },
+              ],
+        verified: true,
+      }),
+    },
+    pullRequests: {
+      findByWorkItem: () => ({
+        id: "PR_1",
+        repository: "acme/web",
+        repositoryId: "R_1",
+        number: 7,
+        url: "https://github.com/acme/web/pull/7",
+        headShaAtLabel: null,
+        superseded: false,
+        rereviewPending: options.rereview === true ? "fix" : null,
+        relabelKept: false,
+      }),
+    },
+    conflicts: {
+      has: (id) => id === ORIGIN_RUN.id && options.conflicting === true,
+      awaitsReview: () => options.awaitsReview ?? false,
     },
     findingFixes: {
-      waitOf: () => options.findingFixWait ?? null,
+      readWaitOf: ({ runId }, onInvalidRereview) => {
+        if (options.unreadable === true) throw new Error("invalid row");
+        if (options.latestRereviewError !== undefined) {
+          if (onInvalidRereview === undefined) {
+            throw options.latestRereviewError;
+          }
+          onInvalidRereview(options.latestRereviewError);
+        }
+        return runId === REVIEW_RUN.id
+          ? (options.findingFixWait ?? null)
+          : null;
+      },
       handoffUndecided: () => options.handoffUndecided ?? false,
     },
-    cleanReviews: { postPending: () => options.postPending ?? false },
+    cleanReviews: {
+      postPending: () => {
+        if (options.postUnreadable === true) throw new Error("invalid post");
+        return options.postPending ?? false;
+      },
+    },
     automatedIdle: () => (autoRun ? options.usage : "auto_run_off"),
     // 人が頼んだ作業は、使用率では止まらない。
     humanIdle: () =>
@@ -294,6 +356,7 @@ function setUp(options: Options = {}) {
     overlapOf: () => options.overlap,
     hold: { active: () => options.held ?? false },
     clock: { now: () => NOW },
+    // 渡さなければ、投げ直す。本体が例外を null に変えるので、テストの書き損じを、失敗として出すため。
     onError:
       options.onError ??
       ((error) => {
@@ -436,7 +499,6 @@ describe("waitOf", () => {
       "extension_unavailable",
       "factory",
     ],
-    // 段階(`reviewResultWait`)も、この重なりでは `review_queued` である。
     [
       "the CI runs, also while the extension repository cannot be read",
       {
@@ -592,6 +654,323 @@ describe("waitOf", () => {
   });
 });
 
+describe("waitOf for what the records do not have", () => {
+  test("does not look for a review without a pull request", () => {
+    const waits = setUp({ review: "running" });
+
+    expect([
+      waits.waitOf(ITEM, []),
+      waits.waitOf(ITEM, [{ ...ORIGIN_RUN, prNumber: null }]),
+    ]).toEqual([null, null]);
+  });
+
+  test("does not wait for a reported review that has no run", () => {
+    expect(
+      waitOf({
+        review: "reported",
+        reviewRunGone: true,
+        findingFixWait: "fix_running",
+        handoffUndecided: true,
+      }),
+    ).toBeNull();
+  });
+
+  test("tells nothing, and hands the error to onError, when a row cannot be read", () => {
+    const errors: unknown[] = [];
+
+    expect(
+      waitOf({
+        review: "reported",
+        unreadable: true,
+        rereviewUndecided: true,
+        onError: (error) => errors.push(error),
+      }),
+    ).toBeNull();
+    expect(errors).toEqual([new Error("invalid row")]);
+  });
+});
+
+describe("factoryWaitOf", () => {
+  function factoryWaitOf(
+    options: Options,
+    item: Partial<WorkItem> = {},
+    runs: readonly Run[] = [ORIGIN_RUN],
+  ) {
+    return setUp(options).factoryWaitOf({ ...ITEM, ...item }, () => runs);
+  }
+
+  // 待つものがない PR。CI は待ちの材料にないので、CI だけを待つ PR も、ここに入る。
+  test("leaves a pull request that waits for nothing to the person", () => {
+    expect(factoryWaitOf({ review: "reported" })).toBeNull();
+  });
+
+  test.each<[string, Options]>([
+    ["the auto run is off", { review: "todo", autoRun: false }],
+    [
+      "a person paused the review",
+      { review: "paused", paused: { pauseReason: "user" } },
+    ],
+    [
+      "the review waits for an answer",
+      { review: "awaiting_input", answeredAt: null },
+    ],
+    [
+      "a person has to allow the change request",
+      { review: "running", request: "review_finding", label: "gone" },
+    ],
+    [
+      "the review waits for its start time",
+      { review: "todo", reviewItem: { startAfter: LATER } },
+    ],
+  ])("leaves the pull request to the person when %s", (_case, options) => {
+    expect(factoryWaitOf(options)).toBeNull();
+  });
+
+  test.each<[string, Options, string]>([
+    ["the review runs", { review: "running" }, "reviewing"],
+    [
+      "the review waits for the CI",
+      { review: "todo", reviewWait: "ci_running" },
+      "review_queued",
+    ],
+    [
+      "the extension repository cannot be read",
+      {
+        review: "todo",
+        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+      },
+      "review_blocked",
+    ],
+    [
+      "the findings are being fixed",
+      { review: "reported", findingFixWait: "fix_running" },
+      "fix_running",
+    ],
+    [
+      "the re-review waits",
+      { review: "todo", rereview: true },
+      "rereview_pending",
+    ],
+    [
+      "the re-review is not decided",
+      { review: "in_review", rereviewUndecided: true },
+      "rereview_undecided",
+    ],
+    [
+      "the hand-off is not decided",
+      { review: "reported", handoffUndecided: true },
+      "handoff_undecided",
+    ],
+    [
+      "the post of the review is not settled",
+      { review: "reported", postPending: true },
+      "review_post_pending",
+    ],
+    [
+      "the review resumes by itself",
+      { review: "paused", paused: { pauseReason: "factory_stopped" } },
+      "review_paused",
+    ],
+    [
+      "the review was answered",
+      { review: "awaiting_input", answeredAt: NOW },
+      "review_awaiting_input",
+    ],
+  ])(
+    "tells the review when the factory moves it because %s",
+    (_case, options, reason) => {
+      expect<unknown>(factoryWaitOf(options)).toEqual({
+        reason,
+        reviewNumber: 2,
+      });
+    },
+  );
+
+  const QUEUED = {
+    reason: "change_request_queued",
+    reviewNumber: null,
+  } as const;
+
+  test.each<[string, Options]>([
+    ["waits for a slot", { request: "screen" }],
+    [
+      "waits for the usage limit",
+      { request: "screen", usage: "usage_limited" },
+    ],
+    [
+      "comes before the review that waits for its start time",
+      {
+        request: "screen",
+        review: "todo",
+        reviewItem: { startAfter: LATER },
+      },
+    ],
+    [
+      "is a resolution that waits for the findings of the review",
+      { request: "auto_conflict", reviewHeld: true, conflicting: true },
+    ],
+  ])("tells a change request that %s", (_case, options) => {
+    expect(factoryWaitOf(options)).toEqual(QUEUED);
+  });
+
+  test("leaves a conflict that a person moves to the person, also while the review runs", () => {
+    expect(factoryWaitOf({ review: "running", conflicting: true })).toBeNull();
+  });
+
+  test.each<[string, Options]>([
+    ["the resolution waits for the review", { awaitsReview: true }],
+    ["a person asked for a change", { request: "screen" }],
+  ])("does not hold a conflict when %s", (_case, options) => {
+    expect(
+      factoryWaitOf({ review: "running", conflicting: true, ...options }),
+    ).toEqual({ reason: "reviewing", reviewNumber: 2 });
+  });
+
+  test("tells the change request of a person in a conflict without a review", () => {
+    expect(factoryWaitOf({ conflicting: true, request: "screen" })).toEqual(
+      QUEUED,
+    );
+  });
+
+  test("leaves a conflict to the person when the resolution does not start by itself", () => {
+    expect(
+      factoryWaitOf({
+        conflicting: true,
+        request: "auto_conflict",
+        usage: "usage_threshold",
+      }),
+    ).toBeNull();
+  });
+
+  // GitHub のコメントも、人が頼み終えたものである。使用率で待つ間も、下がればひとりでに始まる。
+  test.each<[ChangeRequestEntryKind, Options]>([
+    ["review_comment", {}],
+    ["review", {}],
+    ["issue_comment", {}],
+    ["issue_comment", { usage: "usage_threshold" }],
+    ["issue_comment", { usage: "usage_limited" }],
+  ])(
+    "tells the change request from GitHub in a conflict (%s, %o)",
+    (request, options) => {
+      expect(factoryWaitOf({ conflicting: true, request, ...options })).toEqual(
+        QUEUED,
+      );
+    },
+  );
+
+  test("leaves a conflict to the person when the auto run is off for a request from GitHub", () => {
+    expect(
+      factoryWaitOf({
+        conflicting: true,
+        request: "issue_comment",
+        autoRun: false,
+      }),
+    ).toBeNull();
+  });
+
+  test("leaves a conflict to the person when the change request of a person cannot start", () => {
+    expect(
+      factoryWaitOf({
+        conflicting: true,
+        request: "screen",
+        denied: "no_push",
+      }),
+    ).toBeNull();
+  });
+
+  // 印は、PR を作った実行に付く。最後の実行が修正の実行でも、元の実行で引く。
+  test("reads the conflict and the review from the run that made the pull request", () => {
+    const revision = {
+      ...ORIGIN_RUN,
+      id: "run-2",
+      originRunId: "run-1",
+      prNumber: null,
+    };
+
+    expect([
+      factoryWaitOf({ review: "running" }, {}, [revision, ORIGIN_RUN])?.reason,
+      factoryWaitOf({ review: "running", conflicting: true }, {}, [
+        revision,
+        ORIGIN_RUN,
+      ]),
+    ]).toEqual(["reviewing", null]);
+  });
+
+  test("tells a change request of an item without a run", () => {
+    expect(factoryWaitOf({ request: "screen" }, {}, [])).toEqual(QUEUED);
+  });
+
+  test.each<[string, Partial<WorkItem>]>([
+    ["is not in review", { status: "running" }],
+    ["is the initial setup", { kind: "setup" }],
+  ])("does not read the runs of an item that %s", (_case, item) => {
+    let reads = 0;
+    const wait = setUp({ review: "running" }).factoryWaitOf(
+      { ...ITEM, ...item },
+      () => {
+        reads += 1;
+        return [ORIGIN_RUN];
+      },
+    );
+
+    expect([wait, reads]).toEqual([null, 0]);
+  });
+
+  // 実行の並びは長い報告も含むので、投稿の待ちを確かめるときだけ読む。
+  test("reads the runs of the review only to look at its post", () => {
+    const early: string[] = [];
+    const late: string[] = [];
+    factoryWaitOf({
+      review: "reported",
+      findingFixWait: "fix_running",
+      runReads: early,
+    });
+    factoryWaitOf({ review: "reported", runReads: late });
+
+    expect([early, late]).toEqual([[], ["review-1"]]);
+  });
+
+  test("keeps an item that cannot be read in the turn of the person, also with a queued change request", () => {
+    const errors: unknown[] = [];
+
+    expect(
+      factoryWaitOf({
+        review: "reported",
+        unreadable: true,
+        request: "screen",
+        onError: (error) => errors.push(error),
+      }),
+    ).toBeNull();
+    expect(errors).toEqual([new Error("invalid row")]);
+  });
+
+  test("keeps an item whose post cannot be read in the turn of the person, also with a queued change request", () => {
+    const errors: unknown[] = [];
+
+    expect(
+      factoryWaitOf({
+        review: "reported",
+        postUnreadable: true,
+        request: "screen",
+        onError: (error) => errors.push(error),
+      }),
+    ).toBeNull();
+    expect(errors).toEqual([new Error("invalid post")]);
+  });
+
+  test("keeps an item whose runs cannot be read in the turn of the person", () => {
+    const errors: unknown[] = [];
+    const wait = setUp({
+      request: "screen",
+      onError: (error) => errors.push(error),
+    }).factoryWaitOf(ITEM, () => {
+      throw new Error("invalid run");
+    });
+
+    expect([wait, errors]).toEqual([null, [new Error("invalid run")]]);
+  });
+});
+
 describe("waitOf with a re-review record that cannot be read", () => {
   test.each<[string, Options, PullRequestWait["reason"] | undefined]>([
     ["nothing for a reported review", { review: "reported" }, undefined],
@@ -655,6 +1034,91 @@ describe("waitOf with an invalid re-review row", () => {
     expect(wait?.reason).toBe(reason);
     expect(errors).toEqual([error]);
   });
+
+  // いちばん新しい実行の行は、指摘の修正の待ちの読みにも当たる。そこで止まると、ほかの待ちが消える。
+  test("still waits for another run, and tells the error once, when the row of the latest run is invalid", () => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      latestRereviewError: error,
+      rereviewStates: [{ kind: "invalid", error }, { kind: "pending" }],
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe("rereview_undecided");
+    expect(errors).toEqual([error]);
+  });
+
+  test("tells the error once, also when the fix of the findings is what it waits for", () => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      latestRereviewError: error,
+      rereviewStates: [{ kind: "invalid", error }],
+      findingFixWait: "fix_queued",
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe("fix_queued");
+    expect(errors).toEqual([error]);
+  });
+});
+
+describe("factoryWaitOf with a re-review record that cannot be read", () => {
+  const error = new Error("Invalid fix re-review row");
+
+  // 先に決まった待ちがあれば、前の実行の行は読まない。
+  test.each<[string, Options, FactoryWait["reason"]]>([
+    ["the review runs", { review: "running" }, "reviewing"],
+    [
+      "the fix of the findings is queued",
+      { review: "reported", findingFixWait: "fix_queued" },
+      "fix_queued",
+    ],
+  ])(
+    "does not look at the row of an earlier run while %s",
+    (_case, options, reason) => {
+      const errors: unknown[] = [];
+
+      const wait = setUp({
+        ...options,
+        rereviewStates: [{ kind: "invalid", error }],
+        onError: (each) => errors.push(each),
+      }).factoryWaitOf(ITEM, () => [ORIGIN_RUN]);
+
+      expect(wait?.reason).toBe(reason);
+      expect(errors).toEqual([]);
+    },
+  );
+
+  test.each<[string, Options]>([
+    ["the records cannot be read", { rereviewError: error }],
+    [
+      "one row is invalid",
+      { rereviewStates: [{ kind: "invalid", error }, { kind: "pending" }] },
+    ],
+    [
+      "the row of the latest run is invalid",
+      { latestRereviewError: error, findingFixWait: "fix_running" },
+    ],
+  ])(
+    "keeps the item in the turn of the person, also with a queued change request, when %s",
+    (_case, options) => {
+      const errors: unknown[] = [];
+
+      const wait = setUp({
+        ...options,
+        review: "reported",
+        request: "screen",
+        onError: (each) => errors.push(each),
+      }).factoryWaitOf(ITEM, () => [ORIGIN_RUN]);
+
+      expect(wait).toBeNull();
+      expect(errors).toEqual([error]);
+    },
+  );
 });
 
 describe("requestWaitOf", () => {

@@ -19,10 +19,7 @@ import {
 } from "@/shared/children-progress-text";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
-import type {
-  FindingFixWait,
-  ReviewResultWait,
-} from "@/shared/finding-fix-text";
+import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
 import { STAGE_PARTS } from "@/shared/flow-pattern";
 import {
   GATE_DOCUMENT_NAMES,
@@ -872,30 +869,56 @@ function findingFixWaitRowText(
   return FINDING_FIX_WAIT_ROW_TEXTS[wait];
 }
 
-// PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、PR の番号の後ろに添える文。
+function reviewWaitText(review: number): string {
+  return `#${review} のレビューを待っています`;
+}
+
+function handoffWaitText(review: number): string {
+  return `#${review} の指摘を修正に渡すのを待っています`;
+}
+
+function rereviewWaitText(review: number): string {
+  return `#${review} の再レビューを待っています`;
+}
+
+// PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、PR の番号の後ろに添える文。
+// 修正依頼を待つときの文は、並んでいる依頼の文(`REVISION_ROW_TEXTS`)である(`factoryWaitRowText`)。
 // レビューの項目の行と言い回しをそろえ、番号は、レビューの項目のものを言う。
 // 指摘の修正の段階は、この項目自身の修正なので、番号を言わない。
-const REVIEW_RESULT_WAIT_ROW_TEXTS = {
+const REVIEW_WAIT_ROW_TEXTS = {
   reviewing: (review) => `#${review} でレビューしています`,
-  review_queued: (review) => `#${review} のレビューを待っています`,
-  handoff_pending: (review) => `#${review} の指摘を修正に渡すのを待っています`,
+  review_queued: reviewWaitText,
+  handoff_pending: handoffWaitText,
   fix_queued: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_queued,
   fix_usage_threshold: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_threshold,
   fix_usage_limit: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_usage_limit,
   fix_running: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_running,
-  rereview_pending: (review) => `#${review} の再レビューを待っています`,
+  rereview_pending: rereviewWaitText,
+  rereview_undecided: rereviewWaitText,
+  handoff_undecided: handoffWaitText,
+  review_blocked: reviewWaitText,
+  review_paused: (review) => `#${review} のレビューの再開を待っています`,
+  review_awaiting_input: (review) =>
+    `#${review} のレビューの続きを待っています`,
+  review_post_pending: (review) => `#${review} のレビューの投稿を待っています`,
 } as const satisfies Record<
-  ReviewResultWait["stage"],
+  Exclude<FactoryWait["reason"], "change_request_queued">,
   (review: number) => string
 >;
 
-// 指摘の修正が始まるのを待っているか、動いている段階。並んでいる依頼は、その修正である。
-function isFindingFixStage(stage: ReviewResultWait["stage"]): boolean {
+function factoryWaitRowText(wait: FactoryWait): string {
+  return wait.reviewNumber === null
+    ? REVISION_ROW_TEXTS.queued
+    : REVIEW_WAIT_ROW_TEXTS[wait.reason](wait.reviewNumber);
+}
+
+// 指摘の修正が始まるのを待っているか、動いている理由。並んでいる依頼は、その修正である。
+function isFindingFixReason(reason: FactoryWait["reason"]): boolean {
   return (
-    stage === "fix_queued" ||
-    stage === "fix_usage_threshold" ||
-    stage === "fix_usage_limit" ||
-    stage === "fix_running"
+    reason === "fix_queued" ||
+    reason === "fix_usage_threshold" ||
+    reason === "fix_usage_limit" ||
+    reason === "fix_running"
   );
 }
 
@@ -1194,7 +1217,7 @@ export type RowNote = (
  * 元の Issue が変わった項目(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
- * 確認待ちの PR の項目は、人の番(`reviewResultWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
+ * 確認待ちの PR の項目は、人の番(`factoryWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
  * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
  * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
  * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
@@ -1204,7 +1227,7 @@ export type RowNote = (
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
  *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
- *   `reviewResultWait` は、PR の確認待ちの項目が、その PR のレビューの結果を待っているときの、段階とレビューの番号。
+ *   `factoryWait` は、PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。
  *   `riskTier` は、PR の確認待ちの項目の、今の PR の危険度の段階。省くか null なら、記録がない。
  *   `startAfter` は、開始日時(ISO 8601)。省くか null なら、待たない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
@@ -1229,7 +1252,7 @@ export function rowNoteOf(
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
-      readonly reviewResultWait?: ReviewResultWait | null | undefined;
+      readonly factoryWait?: FactoryWait | null | undefined;
       readonly riskTier?: RiskTierKey | null | undefined;
       readonly issueChanged?: boolean | undefined;
       readonly startAfter?: string | null | undefined;
@@ -1286,7 +1309,7 @@ function stateRowNoteOf(
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
         { readonly number: number } | null | undefined;
-      readonly reviewResultWait?: ReviewResultWait | null | undefined;
+      readonly factoryWait?: FactoryWait | null | undefined;
       readonly riskTier?: RiskTierKey | null | undefined;
     },
   fixLimit: number | undefined,
@@ -1319,7 +1342,7 @@ function stateRowNoteOf(
       text: `PR #${run.prNumber}`,
       url: run.prUrl,
       // 危険度が高いことは、人が PR を見る番のときだけ言う。
-      ...(item.riskTier === "high" && item.reviewResultWait == null
+      ...(item.riskTier === "high" && item.factoryWait == null
         ? { risk: HIGH_RISK_ROW_TEXT }
         : {}),
       ...(after === undefined ? {} : { after }),
@@ -1365,8 +1388,8 @@ function stateRowNoteOf(
 const HIGH_RISK_ROW_TEXT = `${RISK_LABEL} ${RISK_TIER_LABELS.high}`;
 
 // 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。
-// レビューの結果を待つ項目は、待っているものを言う。ただし、依頼が並んでいて、指摘の修正の段階でなければ、「修正待ち」を出す。
-// 衝突している項目は、サーバーが待っているとしないので、次の順に決まる。
+// ファクトリーが進めるのを待つ項目は、待っているものを言う。ただし、依頼が並んでいて、指摘の修正を待つのでなければ、「修正待ち」を出す。
+// 人が動かす衝突がある項目は、サーバーが待っているとしない(人が頼んだ依頼が始まるときを除く)ので、次の順に決まる。
 // 待っていないときの優先は、次の順である。
 // 1. 修正待ち。並んでいる依頼は、これから起きることで、PR の先頭を動かす。衝突は、その後に決まり直す
 // 2. 衝突している。マージを止める事実なので、前の修正の失敗より先に出す
@@ -1377,19 +1400,19 @@ function rowAfterTextOf(
     WorkItemSummary,
     "status" | "changeRequestQueued" | "pullRequestConflicting"
   > & {
-    readonly reviewResultWait?: ReviewResultWait | null | undefined;
+    readonly factoryWait?: FactoryWait | null | undefined;
   },
   run: Pick<WorkItemRunSummary, "originRunId" | "result">,
 ): string | undefined {
   const state = revisionStateOf(item, run);
-  const waiting = item.reviewResultWait;
+  const waiting = item.factoryWait;
   if (
     waiting != null &&
     (state === undefined ||
       state === "failed" ||
-      isFindingFixStage(waiting.stage))
+      isFindingFixReason(waiting.reason))
   ) {
-    return REVIEW_RESULT_WAIT_ROW_TEXTS[waiting.stage](waiting.reviewNumber);
+    return factoryWaitRowText(waiting);
   }
   if (
     state === "queued" ||

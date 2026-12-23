@@ -249,7 +249,7 @@ export function summary(
     inputState: null,
     findingFixWait: null,
     findingFixOrigin: null,
-    reviewResultWait: null,
+    factoryWait: null,
     riskTier: null,
     ...overrides,
   };
@@ -309,7 +309,7 @@ export function detail(
     rereviewPending: null,
     relabelKept: false,
     findingFixWait: null,
-    reviewResultWait: null,
+    factoryWait: null,
     pullRequestWait: null,
     runningFix: null,
     review: null,

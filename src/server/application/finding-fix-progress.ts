@@ -10,11 +10,7 @@ import type { PullRequestIntakeStore } from "@/server/application/ports/pull-req
 import type { ReviewHandoffStore } from "@/server/application/ports/review-handoff-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import type {
-  PullRequestReviewItems,
-  ReviewOriginResolver,
-} from "@/server/application/resolve-review-origin";
-import { isStartWait } from "@/server/application/start-blocks";
+import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import type { automatedWorkIdle } from "@/server/application/start-conditions";
 import { someEntryAnswers } from "@/server/domain/change-request";
 import {
@@ -24,13 +20,7 @@ import {
   type FixingState,
   judgeFindingFixOfOrigin,
   judgeFindingFixWait,
-  type ReviewResultWaiting,
 } from "@/server/domain/finding-fix-status";
-import {
-  judgePullRequestWait,
-  reviewResultStageOf,
-} from "@/server/domain/pull-request-wait";
-import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 // 一覧の行が、待っている相手として出す、元の項目の ID と番号。
@@ -85,6 +75,19 @@ export type FindingFixProgress = {
     readonly runId: string | null;
   }) => FindingFixWait | null;
   /**
+   * `waitOf` と同じ待ちを返すが、記録の値が正しくないときの例外を受けない。
+   *
+   * PR の待ち(`PullRequestWaits`)が使う。例外を「待っていない」に変えると、続く材料を見て、読めない項目を別の待ちと言いうるため。
+   *
+   * @param review レビューの項目。`waitOf` と同じ。
+   * @param onInvalidRereview この実行の再レビューの判断の行が正しくないときに、例外を渡す関数。戻れば、その判断を待っていないとして続ける。省くと、投げる。
+   * @returns 待っているもの。`waitOf` と同じ。
+   */
+  readonly readWaitOf: (
+    review: Parameters<FindingFixProgress["waitOf"]>[0],
+    onInvalidRereview?: (error: Error) => void,
+  ) => FindingFixWait | null;
+  /**
    * `waitOf` と同じ待ちに、待っている相手の元の項目を添えて返す。
    *
    * 一覧の行が、どの作業項目を待っているかを出すのに使う。
@@ -101,41 +104,13 @@ export type FindingFixProgress = {
    * レビューの実行の、指摘を渡すかの判断が、まだ書かれておらず、ファクトリーが書くのを待つかを返す。
    *
    * `waitOf` の渡す待ちより広い。記録からは GitHub を読みに行ける(`read_pull_request`)ときも、判断が書かれるまでは待つ。
-   * 確かめられる PR の判定が、判断の前に PR を挙げないために使う。人の出番の判断には使わない。
+   * 確かめられる PR の判定と、PR の項目を人の出番から外す判断(`PullRequestWaits.factoryWaitOf`)に使う。レビューの項目自身の人の出番の判断には使わない。
    * 記録から断ると決まるとき、「PR のレビュー」が切れているとき、人が片づける投稿(下書き、未送信のレビュー)があるときは、待たない。
-   * 記録の値が正しくなくて例外が出たら、待たないとし、例外は `onError` に渡す。
+   * 記録の値が正しくないときの例外は、受けない。呼ぶ側(`PullRequestWaits`)が受ける。
    *
    * @param reviewRunId レビューの項目の、いちばん新しい実行の ID。
    */
   readonly handoffUndecided: (reviewRunId: string) => boolean;
-  /**
-   * ファクトリーが作った PR の確認待ちの項目が、その PR のいちばん新しいレビューの結果を待っているかを返す。
-   *
-   * 待っている間は、人の出番ではない。一覧のタブと、「おかえり」の「あなたの番」は、この答えで決める。
-   * PR が衝突していて、人が動かす必要があるときは、待っていない。レビューが片付けば自動の解消が始まる衝突と、並べた自動の解消が始まるのを待つ衝突と、指摘の修正が始まるのを待つ衝突は、呼ぶ側が `conflicting` を偽にする(`conflictAwaitsReview`)。
-   * 記録の値が正しくなくて例外が出たら、待っていないとし、例外は `onError` に渡す。
-   *
-   * @param pullRequest PR の項目と、最後の実行と、衝突しているかと、レビューの項目に着手できない理由を返す関数。
-   * @returns 段階と、レビューの項目の番号。確認待ちでないとき、PR かレビューがないとき、待っていないときは null。
-   */
-  readonly reviewResultWaitOf: (
-    pullRequest: ReviewedPullRequest,
-  ) => ReviewResultWaiting | null;
-};
-
-/** レビューの結果を待っているかを決める、PR の項目の材料。 */
-type ReviewedPullRequest = {
-  readonly item: Pick<WorkItem, "id" | "status" | "effectiveProductId">;
-  /** 項目の最後の実行。修正の実行は、PR を作った実行の PR を引き継いでいる。実行がなければ null。 */
-  readonly run: {
-    readonly repository: string;
-    readonly repositoryId?: string | null | undefined;
-    readonly prNumber: number | null;
-  } | null;
-  /** PR が既定のブランチと衝突していて、人が動かす必要があるか。 */
-  readonly conflicting: boolean;
-  /** レビューの項目に着手できない理由を返す。着手待ちのレビューの項目にだけ呼ぶ。 */
-  readonly startBlockerOf: (review: WorkItem) => StartBlocker | null;
 };
 
 /**
@@ -160,7 +135,6 @@ type FindingFixWaiting = {
  * @param deps 依頼の中身を読む保存先と、指摘を渡す判断と、修正の後の再レビューの判断と、並んでいる依頼と、作業項目と、設定と、ラベルの確かめの記憶。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `origins`、`pullRequests`、`runs`、`clock` は、指摘を渡す判断を、記録だけから決める(`handoffVerdictFromRecords`)のに使う。
- *   `origins`、`pullRequests`、`runs` は、PR の項目が待つレビューの項目と、その再レビューの待ちと、最後の実行も読む。
  * @returns 指摘ごとの状態と、待ちを返す関数の組。
  */
 export function createFindingFixProgress(deps: {
@@ -170,14 +144,8 @@ export function createFindingFixProgress(deps: {
   readonly changeRequests: Pick<ChangeRequestRepository, "findQueued">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
-  readonly origins: Pick<ReviewOriginResolver, "originForHandoff"> &
-    Pick<PullRequestReviewItems, "reviewItemsOf">;
-  readonly runs: Pick<RunRepository, "lastPushedSha"> & {
-    /** `RunRepository.listLatest` のうち、実行の ID だけを読む。 */
-    readonly listLatest: (
-      workItemIds: readonly string[],
-    ) => ReadonlyMap<string, { readonly id: string }>;
-  };
+  readonly origins: Pick<ReviewOriginResolver, "originForHandoff">;
+  readonly runs: Pick<RunRepository, "lastPushedSha">;
   readonly clock: Clock;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
@@ -259,11 +227,12 @@ export function createFindingFixProgress(deps: {
     return { origin: linkOf(decision.origin.item) };
   };
 
-  const waitingOf: FindingFixProgress["waitingOf"] = ({
-    id,
-    status,
-    runId,
-  }) => {
+  const waitingOf = (
+    { id, status, runId }: Parameters<FindingFixProgress["waitingOf"]>[0],
+    onInvalidRereview: (error: Error) => void = (error) => {
+      throw error;
+    },
+  ): FindingFixWaiting | null => {
     if (status !== "reported" || runId === null) return null;
     const handedOff =
       deps.handoffs.findByRunId(runId)?.outcome === "handed_off";
@@ -298,7 +267,7 @@ export function createFindingFixProgress(deps: {
       settings.reviewFindingFix && settings.pullRequestReview
         ? deps.fixRereviews.listByWorkItem(id).get(runId)
         : undefined;
-    if (rereview?.kind === "invalid") throw rereview.error;
+    if (rereview?.kind === "invalid") onInvalidRereview(rereview.error);
     const wait = judgeFindingFixWait({
       handedOff,
       handoffPending: false,
@@ -327,62 +296,7 @@ export function createFindingFixProgress(deps: {
     }
   };
 
-  // 着手待ちのレビューの項目が、人が何もしなくても始まるか。使用率と利用の上限は、待てば始まる。開始日時の待ちは、長いことがあるので、始まるとはみなさない。
-  const startsByItself = (blocker: StartBlocker | null): boolean =>
-    deps.automatedIdle() !== "auto_run_off" &&
-    (blocker === null || isStartWait(blocker));
-
-  const reviewResultWait = ({
-    item,
-    run,
-    conflicting,
-    startBlockerOf,
-  }: ReviewedPullRequest): ReviewResultWaiting | null => {
-    if (item.status !== "in_review" || conflicting) return null;
-    if (run === null || run.prNumber === null) return null;
-    const review = deps.origins.reviewItemsOf(item, {
-      repository: run.repository,
-      repositoryId: run.repositoryId,
-      prNumber: run.prNumber,
-    }).items[0];
-    if (review === undefined) return null;
-    const wait = judgePullRequestWait({
-      review: {
-        status: review.status,
-        // 段階だけを読むので、止めているものは読まない。
-        causes: () => [],
-        queue: {
-          startsByItself: () => startsByItself(startBlockerOf(review)),
-          rereview: () =>
-            deps.pullRequests.findByWorkItem(review.id)?.rereviewPending !=
-            null,
-        },
-        findingFixWait: () =>
-          safely({
-            id: review.id,
-            status: review.status,
-            // 報告の長い文を読まないように、要約だけを読む。
-            runId: deps.runs.listLatest([review.id]).get(review.id)?.id ?? null,
-          })?.wait ?? null,
-        // 段階で言えない待ちなので、一覧の行ごとに読み足さない。
-        unsettled: null,
-      },
-      // 段階で言えない待ちなので、読まない。
-      changeRequest: null,
-    });
-    const stage = reviewResultStageOf(wait);
-    return stage === null ? null : { stage, reviewNumber: review.number };
-  };
-
   return {
-    reviewResultWaitOf: (pullRequest) => {
-      try {
-        return reviewResultWait(pullRequest);
-      } catch (error) {
-        deps.onError(error);
-        return null;
-      }
-    },
     findingsOf: (reviewRunId) =>
       judgementsOf(reviewRunId).map(({ index, judgement }): FindingFixView =>
         judgement.status === "declined" || judgement.status === "answered"
@@ -391,15 +305,12 @@ export function createFindingFixProgress(deps: {
       ),
 
     waitOf: (review) => safely(review)?.wait ?? null,
+    readWaitOf: (review, onInvalidRereview) =>
+      waitingOf(review, onInvalidRereview)?.wait ?? null,
     waitingOf: safely,
     handoffUndecided: (reviewRunId) => {
-      try {
-        const decision = undecidedHandoff(reviewRunId);
-        return decision !== undefined && decision.verdict.kind !== "refuse";
-      } catch (error) {
-        deps.onError(error);
-        return false;
-      }
+      const decision = undecidedHandoff(reviewRunId);
+      return decision !== undefined && decision.verdict.kind !== "refuse";
     },
   };
 }

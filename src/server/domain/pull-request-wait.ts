@@ -8,7 +8,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 /**
  * 確認待ちの PR が、何かを待っている理由。
  *
- * - `ReviewResultStage` の値: レビューの結果が、人が何もしなくても出るのを待っている
+ * - `ReviewResultStage` の値: 動いているか、枠か解ける待ちだけが残るレビュー、指摘の受け渡しと修正、再レビューを待っている
  * - `review_blocked`: 着手待ちのレビューが、止めているものが解けるまで始まらない。何が止めているかは `cause` が言う
  * - `review_paused`: レビューが一時停止で、続きを待っている
  * - `review_awaiting_input`: レビューが、質問への答えか、答えた後の続きを待っている
@@ -125,33 +125,42 @@ export type PullRequestWait = {
   readonly actor: WaitActor;
 };
 
-// 理由ごとの、止めているものがないときの動く側と、レビューの結果を待つ段階として言えるか。
-// 段階の理由は、すべて同じ名前の段階にする。型が、段階を足したときの漏れも断る。
-const TRAITS: {
-  readonly [Reason in PullRequestWaitReason]: {
-    readonly actor: WaitActor;
-    readonly stage: Reason extends ReviewResultStage ? Reason : null;
-  };
-} = {
-  reviewing: { actor: "factory", stage: "reviewing" },
-  review_queued: { actor: "factory", stage: "review_queued" },
-  handoff_pending: { actor: "factory", stage: "handoff_pending" },
-  fix_queued: { actor: "factory", stage: "fix_queued" },
-  fix_usage_threshold: { actor: "factory", stage: "fix_usage_threshold" },
-  fix_usage_limit: { actor: "factory", stage: "fix_usage_limit" },
-  fix_running: { actor: "factory", stage: "fix_running" },
-  rereview_pending: { actor: "factory", stage: "rereview_pending" },
-  // 止めているものを読まない呼ぶ側だけが、止めているもののないまま、この理由になる。始まるとは言えないので、人とする。
-  review_blocked: { actor: "person", stage: null },
+/** 修正依頼の待ちを除いた、レビューの側の待ちの理由。 */
+type ReviewSideReason = Exclude<
+  PullRequestWaitReason,
+  "change_request_queued" | "change_request_blocked"
+>;
+
+/**
+ * 確認待ちの PR が、人が何もしなくてもファクトリーが進めるので、人の出番でないときの、待っているもの。
+ *
+ * `reviewNumber` は、待っているレビューの項目の番号。修正依頼を待つときは null。
+ */
+export type FactoryWait =
+  | { readonly reason: ReviewSideReason; readonly reviewNumber: number }
+  | { readonly reason: "change_request_queued"; readonly reviewNumber: null };
+
+// 理由ごとの、止めているものがないときの動く側。
+const REASON_ACTORS = {
+  reviewing: "factory",
+  review_queued: "factory",
+  handoff_pending: "factory",
+  fix_queued: "factory",
+  fix_usage_threshold: "factory",
+  fix_usage_limit: "factory",
+  fix_running: "factory",
+  rereview_pending: "factory",
+  // この理由になるときは、いつも止めているものがある。もしなければ、始まるとは言えないので、人とする。
+  review_blocked: "person",
   // 止めているものがなければ、人が「再開」を押したか答えた後か、ひとりでに再開するもので、枠を待つだけである。
-  review_paused: { actor: "factory", stage: null },
-  review_awaiting_input: { actor: "factory", stage: null },
-  rereview_undecided: { actor: "factory", stage: null },
-  handoff_undecided: { actor: "factory", stage: null },
-  review_post_pending: { actor: "factory", stage: null },
-  change_request_queued: { actor: "factory", stage: null },
-  change_request_blocked: { actor: "person", stage: null },
-};
+  review_paused: "factory",
+  review_awaiting_input: "factory",
+  rereview_undecided: "factory",
+  handoff_undecided: "factory",
+  review_post_pending: "factory",
+  change_request_queued: "factory",
+  change_request_blocked: "person",
+} as const satisfies Record<PullRequestWaitReason, WaitActor>;
 
 // 指摘の修正の待ちのうち、利用の理由で止まっているもの。
 const FIX_WAIT_CAUSES: Partial<Record<FindingFixWait, PullRequestWaitCause>> = {
@@ -168,13 +177,11 @@ type ReviewWaitFacts = {
   readonly status: WorkItemStatus;
   /**
    * 着手待ち、一時停止、入力待ちの項目を、止めているもの。枠を待つだけなら空。
-   *
-   * 段階だけを読む呼ぶ側は、空を返す。段階は、`queue` だけで決まる。
    */
   readonly causes: () => readonly PullRequestWaitCause[];
   /** 着手待ちの項目の材料。 */
   readonly queue: {
-    /** レビューの結果を待つ段階として言える待ちか。待てば始まっても、長く待つことのあるもの(開始日時など)は偽にする。 */
+    /** 止めているものがないか、着手の確かめが解けるのを待つだけか。待てば始まっても、長く待つことのあるもの(開始日時など)は偽にする。 */
     readonly startsByItself: () => boolean;
     /** 再レビューを待っているか。 */
     readonly rereview: () => boolean;
@@ -182,7 +189,7 @@ type ReviewWaitFacts = {
   /** 確認待ちの項目の、いちばん新しい実行の指摘が待っているもの(`FindingFixProgress.waitOf`)。 */
   readonly findingFixWait: () => FindingFixWait | null;
   /**
-   * 段階で言えない、ファクトリーがまだ片づけていないもの。null は、呼ぶ側が読まないことを表し、待たないとする。
+   * `findingFixWait` で言えない、ファクトリーがまだ片づけていないもの。
    *
    * 判断の2つは `findingFixWait` より広いので、1つにまとめない。
    */
@@ -193,7 +200,7 @@ type ReviewWaitFacts = {
     readonly handoff: () => boolean;
     /** 指摘のないレビューの、GitHub への投稿が片づくのを待っているか(`CleanReviewCompletion.postPending`)。 */
     readonly post: () => boolean;
-  } | null;
+  };
 };
 
 /** `judgePullRequestWait` の材料。 */
@@ -201,7 +208,7 @@ type PullRequestWaitFacts = {
   /** その PR のレビューの項目。なければ null。 */
   readonly review: ReviewWaitFacts | null;
   /**
-   * PR の項目に並んでいる修正依頼。並んでいないか、呼ぶ側が読まなければ null。
+   * PR の項目に並んでいる修正依頼。並んでいなければ null。
    *
    * `stop` は、止めているもの(`waitStopOf`)。枠を待つだけなら null。
    */
@@ -231,13 +238,12 @@ function waitFor(
   return {
     reason,
     cause: stop?.cause ?? null,
-    actor: stop?.actor ?? TRAITS[reason].actor,
+    actor: stop?.actor ?? REASON_ACTORS[reason],
   };
 }
 
-// 確認待ちのレビューの、段階で言えない待ち。
+// 確認待ちのレビューの、`findingFixWait` で言えない待ち。
 function unsettledWait({ unsettled }: ReviewWaitFacts): PullRequestWait | null {
-  if (unsettled === null) return null;
   if (unsettled.rereview()) return waitFor("rereview_undecided");
   if (unsettled.handoff()) return waitFor("handoff_undecided");
   return unsettled.post() ? waitFor("review_post_pending") : null;
@@ -270,9 +276,7 @@ function reviewWait(review: ReviewWaitFacts): PullRequestWait | null {
       return waitFor(wait, cause === undefined ? null : waitStopOf([cause]));
     }
     case "in_review":
-      return review.unsettled?.rereview() === true
-        ? waitFor("rereview_undecided")
-        : null;
+      return review.unsettled.rereview() ? waitFor("rereview_undecided") : null;
     case "on_hold":
     case "failed":
     case "awaiting_children":
@@ -299,10 +303,10 @@ function changeRequestWait({
  *
  * 次の2つの読みが、この1つの判定を使う。
  * - PR の待ち(`PullRequestWaits.waitOf`): 項目の詳細の `pullRequestWait` と、人が確かめられる PR の一覧(`get-factory.ts` の `checkablePullRequests`)。一覧は、待つものがあれば、理由と動く側によらず挙げない
- * - レビューの結果の待ち(`FindingFixProgress.reviewResultWaitOf`): ファクトリーが動いてレビューの結果が出る理由だけを、待ちとする(`reviewResultStageOf`)。修正依頼と、止めているものは読まない
+ * - 人の出番から外す待ち(`PullRequestWaits.factoryWaitOf`): この答えから、`factoryWaitOf` が決める
  *
  * いくつも待っているときは、人が動くものを先に言う。ファクトリーの待ちを先に言うと、人が動くまで進まないことが隠れるため。
- * 同じ側どうしなら、レビューの待ちを、修正依頼の待ちより先に言う。確認待ちのレビューでは、いちばん新しい実行の待ちを先に言う。
+ * 同じ側どうしなら、レビューの待ちを、修正依頼の待ちより先に言う。ただし、着手待ちのレビューが開始日時を待つときは、先に起きる修正依頼の待ちを言う。確認待ちのレビューでは、いちばん新しい実行の待ちを先に言う。
  * CI は見ない。待ちの読みが、CI の材料を持たないためである。
  *
  * @param facts 記録から読んだ材料。
@@ -316,22 +320,40 @@ export function judgePullRequestWait(
     facts.changeRequest === null
       ? null
       : changeRequestWait(facts.changeRequest);
-  if (review === null) return request;
-  return review.actor === "factory" && request?.actor === "person"
+  if (review === null || request === null) return review ?? request;
+  return review.actor === "factory" &&
+    (request.actor === "person" || review.cause === "scheduled")
     ? request
     : review;
 }
 
 /**
- * 待っているものを、レビューの結果を待つ段階として言う。
+ * 確認待ちの PR を、人の出番から外すかを決める。
  *
- * 段階で言える間は、人の出番ではない。人が今 PR を見ても、結果が出てから見直すことになるためである。
+ * 一覧のタブ、「おかえり」の「あなたの番」、詳細の「戻る」、`afkctl list` の区切りは、この答えだけで決める。
+ * 次のときは、ファクトリーが動く待ちでも、人の出番に残す。
+ * - 着手待ちのレビューが、開始日時を待つ。1年近く先のこともあり、その間 PR が隠れるため
+ * - PR に、人が動かす衝突がある。ただし、人が頼んだ修正依頼がひとりでに始まるときは、人はもう頼み終えているので外す
+ * CI だけを待つ PR は、待つものがない(`judgePullRequestWait`)ので、人の出番に残る。
  *
  * @param wait `judgePullRequestWait` の答え。
- * @returns 段階。待つものがないか、段階で言えない理由のときは null。
+ * @param facts `reviewNumber` は、待ちを決めたレビューの項目の番号。レビューがなければ null。
+ *   `heldByConflict` は、人が動かす衝突があり、ひとりでに始まる人の修正依頼がないか。答えに要るときだけ呼ぶ。
+ * @returns 待っているものとレビューの番号。人の出番なら null。
  */
-export function reviewResultStageOf(
+export function factoryWaitOf(
   wait: PullRequestWait | null,
-): ReviewResultStage | null {
-  return wait === null ? null : TRAITS[wait.reason].stage;
+  facts: {
+    readonly reviewNumber: number | null;
+    readonly heldByConflict: () => boolean;
+  },
+): FactoryWait | null {
+  if (wait === null || wait.actor === "person") return null;
+  if (wait.cause === "scheduled" || facts.heldByConflict()) return null;
+  const { reason } = wait;
+  if (reason === "change_request_queued") return { reason, reviewNumber: null };
+  // 人が解く依頼の待ちと、レビューのないレビューの待ちは起きない。型を絞るためだけに見る。
+  return reason === "change_request_blocked" || facts.reviewNumber === null
+    ? null
+    : { reason, reviewNumber: facts.reviewNumber };
 }

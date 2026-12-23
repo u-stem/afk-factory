@@ -1,23 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
-import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import type {
-  FindingFixWait,
-  ReviewResultWaiting,
-} from "@/server/domain/finding-fix-status";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import type { RiskTier } from "@/server/domain/risk-tier";
 import type { StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import type { WorkItemSummary } from "@/server/domain/work-item";
+import type {
+  WorkItemStatus,
+  WorkItemSummary,
+} from "@/server/domain/work-item";
 import type { ChildState, SplitChild } from "@/server/domain/work-item-split";
 
 const STARTED_AT = new Date("2026-12-01T09:00:00.000Z");
@@ -126,6 +126,56 @@ const INVALID_CONFIG: Mark = {
   issues: { items: [{ kind: "json" }], omitted: 0 },
 };
 
+// 本物の読み。どの項目の PR にも、渡した状態のレビューの項目が1つあるとする。
+function waitsOf(reviewStatus: WorkItemStatus | undefined) {
+  return createPullRequestWaits({
+    workItems: { findById: () => undefined },
+    products: { findById: () => undefined },
+    runs: {
+      listByWorkItem: () => [],
+      listPaused: () => [],
+      listLatest: () => new Map(),
+    },
+    pullRequests: { findByWorkItem: () => undefined },
+    changeRequests: { findQueued: () => undefined },
+    inputRequests: { findOpen: () => undefined },
+    fixRereviews: { listByWorkItem: () => new Map() },
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    blocks: { get: () => undefined, reasonOf: () => undefined },
+    findingHolds: { labelOf: () => undefined },
+    reviewHold: () => false,
+    reviewLinks: {
+      reviewItemsOf: () => ({
+        items:
+          reviewStatus === undefined
+            ? []
+            : [
+                {
+                  ...SUMMARY,
+                  id: "review-1",
+                  number: 125,
+                  kind: "review",
+                  status: reviewStatus,
+                  description: "",
+                  productId: null,
+                  updatedAt: STARTED_AT,
+                },
+              ],
+        verified: true,
+      }),
+    },
+    conflicts: { has: () => false, awaitsReview: () => false },
+    findingFixes: { readWaitOf: () => null, handoffUndecided: () => false },
+    cleanReviews: { postPending: () => false },
+    automatedIdle: () => undefined,
+    humanIdle: () => undefined,
+    overlapOf: () => undefined,
+    hold: { active: () => false },
+    clock: { now: () => CLOCK_NOW },
+    onError: () => undefined,
+  });
+}
+
 function setUp(
   items: WorkItemSummary[],
   options: {
@@ -159,8 +209,10 @@ function setUp(
     readonly findingFixOrigins?: Readonly<
       Record<string, { readonly id: string; readonly number: number }>
     >;
-    /** その PR のレビューの結果を待っているとする、項目の ID と、その待ち。 */
-    readonly reviewResultWaits?: Readonly<Record<string, ReviewResultWaiting>>;
+    /** どの項目の PR にもあるとする、レビューの項目の状態。省くと、レビューの項目がない。 */
+    readonly reviewStatus?: WorkItemStatus;
+    /** 実行の記録を読むと、例外を投げる作業項目の ID。 */
+    readonly unreadableItemIds?: readonly string[];
     /** 今の PR の危険度の段階を持つとする、項目の ID と、その段階。 */
     readonly riskTiers?: ReadonlyMap<string, RiskTier>;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
@@ -170,6 +222,7 @@ function setUp(
   const runQueries: (readonly string[])[] = [];
   const childStateQueries: (readonly string[])[] = [];
   const riskQueries: (readonly string[])[] = [];
+  const itemRunQueries: string[] = [];
   let changeReads = 0;
   const repository: Pick<
     WorkItemRepository,
@@ -213,12 +266,16 @@ function setUp(
         riskQueries.push(ids);
         return options.riskTiers ?? new Map();
       },
+      listByWorkItem: (id) => {
+        itemRunQueries.push(id);
+        if (options.unreadableItemIds?.includes(id) === true) {
+          throw new Error("invalid row");
+        }
+        return [{ ...RUN, workItemId: id, prNumber: 7 }];
+      },
     },
     products: { list: () => options.products ?? [] },
-    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
-    findingHolds: { labelOf: () => undefined },
     changeRequests: {
-      findQueued: () => undefined,
       listQueued: () =>
         (options.queuedItemIds ?? []).map((workItemId) => ({
           id: `request-of-${workItemId}`,
@@ -247,9 +304,7 @@ function setUp(
     blocks,
     conflicts: {
       has: (id) => options.conflictingRunIds?.includes(id) ?? false,
-      awaitsReview: () => false,
     },
-    automatedIdle: () => undefined,
     findingFixes: {
       waitingOf: ({ id, status }) => {
         const wait =
@@ -258,9 +313,8 @@ function setUp(
           ? null
           : { wait, origin: options.findingFixOrigins?.[id] ?? null };
       },
-      reviewResultWaitOf: ({ item }) =>
-        options.reviewResultWaits?.[item.id] ?? null,
     },
+    pullRequestWaits: waitsOf(options.reviewStatus),
     postMerge: {
       listChecking: () =>
         Object.entries(options.mergeChecks ?? {}).map(
@@ -289,6 +343,7 @@ function setUp(
     runQueries,
     childStateQueries,
     riskQueries,
+    itemRunQueries,
     changeReads: () => changeReads,
   });
 }
@@ -414,7 +469,7 @@ describe("createListWorkItems", () => {
         inputState: null,
         findingFixWait: null,
         findingFixOrigin: null,
-        reviewResultWait: null,
+        factoryWait: null,
         riskTier: null,
         stopResume: "none",
       },
@@ -563,22 +618,20 @@ describe("createListWorkItems", () => {
       runs: {
         listLatest: () => new Map([["id-1", RUN]]),
         listPullRequestRiskTiers: () => new Map(),
+        listByWorkItem: () => [],
       },
       products: { list: () => [] },
-      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
-      findingHolds: { labelOf: () => undefined },
-      changeRequests: { listQueued: () => [], findQueued: () => undefined },
+      changeRequests: { listQueued: () => [] },
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
       blocks: { get: () => undefined, reasonOf: () => undefined },
-      conflicts: { has: () => false, awaitsReview: () => false },
-      automatedIdle: () => undefined,
+      conflicts: { has: () => false },
       findingFixes: {
         waitingOf: ({ runId }) => {
           asked.push(runId);
           return null;
         },
-        reviewResultWaitOf: () => null,
       },
+      pullRequestWaits: waitsOf(undefined),
       issues: { listChanges: () => new Map() },
       postMerge: { listChecking: () => [] },
       stopResumes: () => new Map(),
@@ -592,113 +645,50 @@ describe("createListWorkItems", () => {
 
   test("tells the review that a pull request waits for", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
-      reviewResultWaits: { "id-1": { stage: "reviewing", reviewNumber: 125 } },
+      reviewStatus: "running",
     });
 
-    expect(listWorkItems().items[0]?.reviewResultWait).toEqual({
-      stage: "reviewing",
+    expect(listWorkItems().items[0]?.factoryWait).toEqual({
+      reason: "reviewing",
       reviewNumber: 125,
     });
   });
 
-  test("does not ask for the review of an item that is not in review", () => {
+  test("tells no wait of an item that is not in review", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "failed" }], {
-      reviewResultWaits: { "id-1": { stage: "reviewing", reviewNumber: 125 } },
+      reviewStatus: "running",
     });
 
-    expect(listWorkItems().items[0]?.reviewResultWait).toBeNull();
+    expect(listWorkItems().items[0]?.factoryWait).toBeNull();
   });
 
-  // 確認待ちの項目1つと、その PR の衝突の印で、読みに渡す材料を取り出す。
-  function askedForReview(
-    conflictingRunIds: readonly string[],
-    marks: Readonly<Record<string, Mark>> = {},
-    review: {
-      readonly awaited: boolean;
-      readonly idle?: "auto_run_off";
-    } = { awaited: false },
-  ) {
-    const asked: Parameters<FindingFixProgress["reviewResultWaitOf"]>[0][] = [];
-    const listWorkItems = createListWorkItems({
-      repository: {
-        listUnfinished: () => [{ ...SUMMARY, status: "in_review" }],
-        countFinished: () => new Map(),
-      },
-      splits: {
-        listChildStatesAmong: () => new Map(),
-        listParentsAmong: () => new Set(),
-      },
-      runs: {
-        listLatest: () => new Map([["id-1", RUN]]),
-        listPullRequestRiskTiers: () => new Map(),
-      },
-      products: { list: () => [product("product-1", ["acme/web"])] },
-      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
-      findingHolds: { labelOf: () => undefined },
-      changeRequests: { listQueued: () => [], findQueued: () => undefined },
-      inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
-      blocks: {
-        get: (id) => marks[id],
-        reasonOf: (id) => marks[id]?.reason,
-      },
-      conflicts: {
-        has: (id) => conflictingRunIds.includes(id),
-        awaitsReview: () => review.awaited,
-      },
-      automatedIdle: () => review.idle,
-      findingFixes: {
-        waitingOf: () => null,
-        reviewResultWaitOf: (pullRequest) => {
-          asked.push(pullRequest);
-          return null;
-        },
-      },
-      issues: { listChanges: () => new Map() },
-      postMerge: { listChecking: () => [] },
-      stopResumes: () => new Map(),
-      clock: { now: () => CLOCK_NOW },
-    });
+  test("does not read the runs of an item that is not in review", () => {
+    const listWorkItems = setUp([
+      { ...SUMMARY, status: "in_review" },
+      { ...SUMMARY, id: "id-2", status: "failed" },
+      { ...SUMMARY, id: "id-3", kind: "review", status: "reported" },
+    ]);
+
     listWorkItems();
-    return asked[0];
-  }
 
-  test("asks for the review with the latest run of the item", () => {
-    expect(askedForReview([])?.run?.repository).toBe("acme/web");
+    expect(listWorkItems.itemRunQueries).toEqual(["id-1"]);
   });
 
-  test("tells the review wait that the pull request conflicts", () => {
-    expect(askedForReview(["run-1"])?.conflicting).toBe(true);
-  });
-
-  test("tells no conflict while the automatic resolution waits for the review", () => {
-    expect(askedForReview(["run-1"], {}, { awaited: true })?.conflicting).toBe(
-      false,
+  test("keeps an item whose runs cannot be read in the turn of the person, and returns the others", () => {
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, status: "in_review" },
+        { ...SUMMARY, id: "id-2", status: "in_review" },
+      ],
+      { unreadableItemIds: ["id-1"], reviewStatus: "running" },
     );
-  });
 
-  test("tells the conflict again once auto run is off", () => {
     expect(
-      askedForReview(["run-1"], {}, { awaited: true, idle: "auto_run_off" })
-        ?.conflicting,
-    ).toBe(true);
-  });
-
-  test("decides the blocker of the review the same way as the list", () => {
-    const asked = askedForReview([], {
-      "review-1": { reason: "missing_config", repository: "acme/web" },
-    });
-
-    const blocker = asked?.startBlockerOf({
-      ...SUMMARY,
-      id: "review-1",
-      kind: "review",
-      effectiveProductId: "product-1",
-      description: "",
-      productId: "product-1",
-      updatedAt: STARTED_AT,
-    });
-
-    expect(blocker).toBe("missing_config");
+      listWorkItems().items.map((item) => [item.id, item.factoryWait]),
+    ).toEqual([
+      ["id-1", null],
+      ["id-2", { reason: "reviewing", reviewNumber: 125 }],
+    ]);
   });
 
   test("tells the risk tier of the pull request of an item in review", () => {

@@ -41,7 +41,7 @@ function tabItem(
   return {
     postMergeProblem: null,
     findingFixWait: null,
-    reviewResultWait: null,
+    factoryWait: null,
     childrenProgress: null,
     ...overrides,
   };
@@ -107,7 +107,7 @@ describe("tabOfItem", () => {
       tabOfItem(
         tabItem({
           status: "in_review",
-          reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+          factoryWait: { reason: "reviewing", reviewNumber: 125 },
         }),
       ),
     ).toBe("auto");
@@ -242,9 +242,9 @@ describe("tabCounts", () => {
     const items = [
       countedItem({
         status: "in_review",
-        reviewResultWait: { stage: "review_queued", reviewNumber: 125 },
+        factoryWait: { reason: "review_queued", reviewNumber: 125 },
       }),
-      countedItem({ status: "in_review", reviewResultWait: null }),
+      countedItem({ status: "in_review", factoryWait: null }),
     ];
     expect(tabCounts(items, undefined)).toEqual({
       attention: 1,
@@ -445,7 +445,7 @@ describe("listPathOfItem", () => {
       listPathOfItem(
         tabItem({
           status: "in_review",
-          reviewResultWait: { stage: "reviewing", reviewNumber: 125 },
+          factoryWait: { reason: "reviewing", reviewNumber: 125 },
         }),
       ),
     ).toBe("/auto");
