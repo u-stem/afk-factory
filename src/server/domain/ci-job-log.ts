@@ -50,7 +50,7 @@ const SECOND_LENGTH = "2026-01-01T00:00:00".length;
 // 失敗したステップの最後に、ランナーが書く行。
 const STEP_END = /^##\[error\]Process completed with exit code/;
 
-// 通ったテストの行。名前に `error` や `failed` を含むことが多いので、印の行として数えない。
+// 通ったテストの行。名前に `error` や `failed` を含むことが多いので、印の行として数えない。印の行の前後としても足さない。
 const PASSED_LINE = /^\s*(?:\(pass\)|[✓✔√]|ok \d|PASS\b|--- PASS)/;
 
 // 失敗を名指しする行。GitHub Actions、bun test、Playwright、Jest、Go、pytest、TAP の形である。
@@ -86,8 +86,9 @@ function secondOf(date: Date): string {
 }
 
 // ステップの行の範囲(終わりを含まない)。行がなければ undefined。
-// 時刻は秒の単位なので、終わりと同じ秒の行には、次のステップの行が混ざる。ランナーが終わりの行を書いていれば、そこで切る。
-// 終わりの行が2つ以上あれば、最後で切る。始まりと同じ秒に、前のステップの終わりの行が混ざることがあるため。
+// 時刻は秒の単位なので、終わりと同じ秒の行には、次のステップの行が混ざる。ランナーがその秒に終わりの行を書いていれば、そこで切る。2つ以上あれば、最後で切る。
+// 終わりより前の秒にある終わりの行では、切らない。後ろに、このステップの行が続くことがあるため。
+// 始まりと終わりが同じ秒なら、終わりの行が前のステップのものか見分けられないので、切らない。次のステップの行が混ざっても、このステップの行を失わないほうを選ぶ。
 function rangeOf(
   lines: readonly TimedLine[],
   startedAt: Date,
@@ -99,9 +100,12 @@ function rangeOf(
   const from = lines.findIndex(inside);
   if (from === -1) return undefined;
   const to = lines.findLastIndex(inside);
-  const end = lines.findLastIndex(
-    (line, index) => index >= from && index <= to && STEP_END.test(line.text),
-  );
+  const end =
+    first === last
+      ? -1
+      : lines.findLastIndex(
+          ({ time, text }) => time === last && STEP_END.test(text),
+        );
   return [from, (end === -1 ? to : end) + 1];
 }
 
@@ -201,18 +205,23 @@ function createPicker(lines: readonly string[]) {
 type Picker = ReturnType<typeof createPicker>;
 
 // 印の行の前後を、近い行から順に足す。枠に入らない行に当たったら、その側はそこで止める。
+// 通ったテストの行は飛ばす。並行に流れたテストの行が、落ちたテストの行を囲み、理由の枠を使い切るため。飛ばした行も、前後の行数に数える。
 function addContext(
   picker: Picker,
+  lines: readonly string[],
   center: number,
   context: { readonly before: number; readonly after: number },
   max: number,
 ): void {
-  for (let step = 1; step <= context.before; step += 1) {
-    if (!picker.add(center - step, max)) break;
-  }
-  for (let step = 1; step <= context.after; step += 1) {
-    if (!picker.add(center + step, max)) break;
-  }
+  const addSide = (count: number, direction: 1 | -1) => {
+    for (let step = 1; step <= count; step += 1) {
+      const index = center + direction * step;
+      if (PASSED_LINE.test(lines[index] ?? "")) continue;
+      if (!picker.add(index, max)) break;
+    }
+  };
+  addSide(context.before, -1);
+  addSide(context.after, 1);
 }
 
 function indexesOf(
@@ -251,6 +260,8 @@ function joinKept(lines: readonly string[], kept: ReadonlySet<number>): string {
  * 3. 失敗に関わるかもしれない行(弱い印)と、その前後
  * 4. 末尾
  *
+ * 2と3の前後には、通ったテストの行を足さない。
+ *
  * @param lines ログの行。
  * @param max 長さの上限(コードポイント)。`CI_JOB_LOG_MIN` 以上を渡す。
  * @returns 選んだ文と、行を省いたか。
@@ -271,7 +282,9 @@ export function pickLogLines(
     picker.add(index, picker.kept.size === 0 ? max : max / 2);
   }
   for (const index of strong) {
-    if (picker.kept.has(index)) addContext(picker, index, STRONG_CONTEXT, max);
+    if (picker.kept.has(index)) {
+      addContext(picker, lines, index, STRONG_CONTEXT, max);
+    }
   }
   const weak = indexesOf(
     lines,
@@ -279,7 +292,7 @@ export function pickLogLines(
   );
   for (const index of weak) {
     if (!picker.add(index, max)) break;
-    addContext(picker, index, WEAK_CONTEXT, max);
+    addContext(picker, lines, index, WEAK_CONTEXT, max);
   }
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     if (!picker.add(index, max)) break;

@@ -79,6 +79,31 @@ describe("failedStepLog", () => {
     ]);
   });
 
+  test.each([
+    ["in the second it starts", 5, 6],
+    ["in the only second it ran", 5, 5],
+  ])(
+    "keeps the step without an exit line when the step before wrote one %s",
+    (_case, from, to) => {
+      const log = [line(5, EXIT), line(5, "tests"), line(to, "broken")];
+
+      expect(
+        failedStepLog(log.join("\n"), [step("Test", "failure", from, to)])
+          .lines,
+      ).toEqual([EXIT, "tests", "broken"]);
+    },
+  );
+
+  test("keeps what the step wrote after an exit line in the middle of it", () => {
+    const log = [line(5, "a"), line(7, EXIT), line(9, "broken")].join("\n");
+
+    expect(failedStepLog(log, [step("Test", "failure", 5, 9)]).lines).toEqual([
+      "a",
+      EXIT,
+      "broken",
+    ]);
+  });
+
   test("keeps the lines of every failed step in the order of the log", () => {
     const log = [line(1, "a"), line(3, "b"), line(5, "c")].join("\n");
 
@@ -236,6 +261,35 @@ describe("pickLogLines", () => {
     const { text } = pickLogLines([...noise(500), passed, ...noise(500)], 1000);
 
     expect(text).not.toContain(passed);
+  });
+
+  test("keeps the reasons at the end when passed tests surround the names of the failed ones", () => {
+    const passed = (count: number) =>
+      noise(count, `  ✓  1 [chromium] › ${"opens the page ".repeat(14)}`);
+    const names = ["first", "second", "third"];
+    const reasonOf = (name: string) => [
+      `    Error: ${name} is not visible`,
+      ...noise(20, `      at the step of ${name}`),
+      `    Expected: ${name}`,
+    ];
+    const lines = [
+      ...names.flatMap((name) => [
+        ...passed(40),
+        `  ✘  1 [chromium] › a.spec.ts:3:1 › ${name}`,
+      ]),
+      ...passed(40),
+      ...names.flatMap((name, index) => [
+        `  ${index + 1}) [chromium] › a.spec.ts:3:1 › ${name} ─────`,
+        "",
+        ...reasonOf(name),
+      ]),
+    ];
+
+    const kept = pickLogLines(lines, CI_JOB_LOG_MAX).text.split("\n");
+
+    expect(
+      names.flatMap(reasonOf).filter((one) => !kept.includes(one)),
+    ).toEqual([]);
   });
 
   test("leaves half of the room to what surrounds the names, when many tests fail", () => {
