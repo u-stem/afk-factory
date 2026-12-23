@@ -1,4 +1,5 @@
 import architecture from "@guide/architecture.md" with { type: "text" };
+import assistant from "@guide/assistant.md" with { type: "text" };
 import autoRun from "@guide/auto-run.md" with { type: "text" };
 import cli from "@guide/cli.md" with { type: "text" };
 import data from "@guide/data.md" with { type: "text" };
@@ -56,6 +57,7 @@ const SOURCES: readonly {
       ["pull-requests", pullRequests],
       ["issues", issues],
       ["notifications", notifications],
+      ["assistant", assistant],
     ],
   },
   {

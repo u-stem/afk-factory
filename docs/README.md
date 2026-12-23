@@ -33,6 +33,7 @@
     - 確認待ちの PR ですることと、PR のレビューの頼み方: [docs/guide/pull-requests.md](./guide/pull-requests.md)
     - Issue から足す手順: [docs/guide/issues.md](./guide/issues.md)
     - 通知の入れ方と、出るとき: [docs/guide/notifications.md](./guide/notifications.md)
+    - 画面の右下の AFK アシスタントへの聞き方: [docs/guide/assistant.md](./guide/assistant.md)
     - CLI と補完を入れる手順と、よく使うコマンド: [docs/guide/cli.md](./guide/cli.md)
     - MCP の登録と消し方の手順と、つながったかの確かめ方: [docs/guide/mcp.md](./guide/mcp.md)
     - 部品の関係と、1件の作業がたどる段階: [docs/guide/architecture.md](./guide/architecture.md)
@@ -102,5 +103,6 @@
   - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
+  - 右下の AFK アシスタントのボタンと枠: [docs/ui/assistant.md](./ui/assistant.md)
 - 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)
