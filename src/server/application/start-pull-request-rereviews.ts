@@ -14,6 +14,7 @@ import type {
   ReplyTarget,
   ReviewReplyStore,
 } from "@/server/application/ports/review-reply-store";
+import { createRefusedReads } from "@/server/application/refused-reads";
 import type { GithubCommentContent } from "@/server/domain/github-comment";
 import { REREVIEW_LIMIT } from "@/server/domain/pull-request-review";
 import {
@@ -114,7 +115,8 @@ function decideContent(
  *    権限を読めなかったとき(ネットワーク、回数の上限)は、記録せず、次の回にもう一度決める。権限の答えがないときは、数えない
  * 4. 数える候補のうち、一番新しい更新から、静かな時間(`INTAKE_QUIET_PERIOD_MS`)が過ぎていなければ、待つ。続けて書かれた返信が、1回の再レビューになる
  * 5. 数える候補を、古い順に上限(`REREVIEW_REPLIES_MAX`)まで取り、本文を読んで、もう一度決める(`judgeReplyContent`)。上限を超えた返信は、見たものとして記録する
- *    GitHub に断られた返信は、記録せず、次の回に読み直す。ほかの返信は、いつもどおり決める
+ *    GitHub に断られた返信は、記録せず、次の回から、ほかの返信の後ろに回して読み直す(`createRefusedReads`)。ほかの返信は、いつもどおり決める
+ *    断られた返信があった回と、本文を読めなかった回は、上限を超えた返信も記録せず、次の回に決め直す
  * 6. 決めたことを書き、数えた返信が1つでもあれば、同じトランザクションで項目を着手待ちに戻す(`ReviewReplyStore.record`)。履歴の理由は `rereview`
  * 数えた返信を、再レビューの準備が、実行の記録に結ぶ。同意した先頭のコミットは、書き換えない。
  * 再レビューを始めたときは、数えた返信に、目(`EYES`)のリアクションをつける(`addEyesReactions`)。再レビューの記録を書いた後に、1回だけ試す。つけられなくても、再レビューは止めない。
@@ -149,6 +151,7 @@ export function createStartPullRequestRereviews(deps: {
   };
   // 毎回の回で同じ文になる記録は、前の回と同じ間は、出さない。メモリだけに持つ。
   const lastNoted = new Map<string, string>();
+  const refusedReads = createRefusedReads();
   const note = (key: string, message: string) => {
     if (lastNoted.get(key) === message) return;
     lastNoted.set(key, message);
@@ -313,12 +316,11 @@ export function createStartPullRequestRereviews(deps: {
       if (decisions.length > 0) write(false);
       return { stop };
     }
-    const counting = survivors.slice(0, REREVIEW_REPLIES_MAX);
-    for (const survivor of survivors.slice(REREVIEW_REPLIES_MAX)) {
-      decisions.push(
-        ignored(survivor.meta, survivor.authorIsViewer, "over_limit"),
-      );
-    }
+    const picked = refusedReads.pick(
+      survivors.map(({ meta }) => meta.id),
+      REREVIEW_REPLIES_MAX,
+    );
+    const counting = survivors.filter(({ meta }) => picked.has(meta.id));
     const contents = await deps.comments.readContents(
       counting.map((survivor) => ({
         kind: "review_comment",
@@ -336,6 +338,7 @@ export function createStartPullRequestRereviews(deps: {
     }
     if (!enabled()) return { stop: true };
     const { refused } = contents.value;
+    refusedReads.record(picked, refused);
     const byId = new Map(
       contents.value.contents.map((content) => [content.id, content]),
     );
@@ -352,6 +355,18 @@ export function createStartPullRequestRereviews(deps: {
       forget(textKey);
     }
     decisions.push(...settled);
+    // 上限を超えた返信は、断られたものが枠を使わなかった回にだけ、見たものとして記録する。
+    // 断られたものが枠を使った回に記録すると、枠に入れたはずの返信まで、二度と読まれない。前に断られて後ろに回した返信も、記録しない。
+    if (refused.size === 0) {
+      decisions.push(
+        ...survivors
+          .filter(({ meta }) => !picked.has(meta.id))
+          .filter(({ meta }) => !refusedReads.has(meta.id))
+          .map(({ meta, authorIsViewer }) =>
+            ignored(meta, authorIsViewer, "over_limit"),
+          ),
+      );
+    }
     if (decisions.length === 0) return { stop };
     const countedIds = settled
       .filter((decision) => decision.outcome.kind === "counted")

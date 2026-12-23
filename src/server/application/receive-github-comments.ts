@@ -24,6 +24,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
+import { createRefusedReads } from "@/server/application/refused-reads";
 import type { NewGithubEntry } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import {
@@ -54,6 +55,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。ファクトリーが書いたレビューの指摘の下の返信と、解決済みのスレッドのコメントは、見送ったと記録する。ほかの人も書いたスレッドでも、本人のコメントは選ぶ。ほかの人のコメントは、書いた人の確かめで外れ、本文を読まない
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントと、GitHub に断られたコメントは、この回は飛ばす。
+ *    断られたコメントは、次の回から、ほかの候補の後ろに回す(`createRefusedReads`)。空きをふさがないためである
  *    本文が返らなかったコメントは、数だけをログに残す(本文は書かない)。
  *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
  *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)。ほかの人が書いたコメントのあるスレッドへの返信は、行の数も同じに残す。そのことは、依頼の中身に記録する(`isInForeignThread`)
@@ -99,6 +101,7 @@ export function createReceiveGithubComments(deps: {
   readonly pause: (ms: number) => Promise<void>;
   readonly log: (message: string) => void;
 }): ReceiveGithubComments {
+  const refusedReads = createRefusedReads();
   // 1つの PR を受け取る。回数の上限に当たったら `backoff` を返し、残りの項目も控える。
   async function receiveFor(
     origin: InReviewRun,
@@ -194,7 +197,11 @@ export function createReceiveGithubComments(deps: {
     const room =
       REQUEST_ENTRIES_MAX -
       (deps.changeRequests.findQueued(item.id)?.entries.length ?? 0);
-    const batch = candidates.slice(0, Math.max(0, room));
+    const picked = refusedReads.pick(
+      candidates.map(({ id }) => id),
+      room,
+    );
+    const batch = candidates.filter(({ id }) => picked.has(id));
     if (batch.length === 0) return "done";
 
     const read = await deps.comments.readContents(
@@ -206,6 +213,7 @@ export function createReceiveGithubComments(deps: {
       );
       return read.failure === "gh_rate_limited" ? "backoff" : "done";
     }
+    refusedReads.record(picked, read.value.refused);
     const contents = new Map(
       read.value.contents.map((content) => [content.id, content]),
     );

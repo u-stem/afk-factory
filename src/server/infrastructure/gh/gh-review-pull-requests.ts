@@ -431,7 +431,7 @@ export function createGhReviewPullRequests(options: {
       ]);
       // 消えた PR は、`NOT_FOUND` の誤りと null で返る。読めないものとして null で答える。
       // 組織に断られた(`FORBIDDEN`)ときは、null にせず失敗にする。1件だけを読むので、ほかの PR は巻き込まない。
-      // 呼ぶ側は、null なら、指摘の受け渡しや再レビューをやめたと記録し、失敗なら、記録せずに後で読み直す。断られただけの PR で、やめないため。
+      // null なら指摘の受け渡しなどをやめたと記録し、失敗なら後で読み直す呼ぶ側がある。断られただけの PR で、やめないため。
       const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
       if (!answer.ok) return answer;
       const parsed = snapshotAnswerSchema.safeParse(answer.body);

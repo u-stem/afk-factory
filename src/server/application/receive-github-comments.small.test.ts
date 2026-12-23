@@ -377,7 +377,7 @@ function setUp(options: Options = {}) {
             contents: (options.contents ?? []).filter((found) =>
               wanted.has(found.id),
             ),
-            refused: new Set(options.refused),
+            refused: new Set(options.refused?.filter((id) => wanted.has(id))),
           },
         };
       },
@@ -1814,6 +1814,30 @@ describe("the text of a comment", () => {
       world.calls.received[0]?.entries.map((e) => e.github.nodeId),
       world.calls.skipped,
     ]).toEqual([["IC_2"], []]);
+  });
+
+  test("receives a readable comment in the next round when a refused one took the only room", async () => {
+    const world = setUp({
+      pull: { ok: true, value: snapshot([meta("IC_1"), meta("IC_2")]) },
+      contents: [content("IC_2")],
+      refused: ["IC_1"],
+      queued: request(
+        "req-0",
+        Array.from({ length: REQUEST_ENTRIES_MAX - 1 }, (_, index) =>
+          entry(`e-${index}`),
+        ),
+      ),
+    });
+
+    await world.receive();
+    await world.receive();
+
+    expect([
+      world.calls.reads.map((read) => read.map(({ id }) => id)),
+      world.calls.received.map(({ entries }) =>
+        entries.map((e) => e.github.nodeId),
+      ),
+    ]).toEqual([[["IC_1"], ["IC_2"]], [["IC_2"]]]);
   });
 
   test("logs how many comments came back without text, and nothing else", async () => {
