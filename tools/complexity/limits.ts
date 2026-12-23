@@ -50,7 +50,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/application/list-runs.ts": [30],
   "src/server/application/list-work-items.ts": [18],
   "src/server/application/post-github-replies.ts": [21],
-  "src/server/application/post-pull-request-reviews.ts": [68, 21],
+  "src/server/application/post-pull-request-reviews.ts": [21],
   "src/server/application/receive-github-comments.ts": [38],
   "src/server/application/resolve-settled-review-threads.ts": [24],
   "src/server/application/retry-work-item.ts": [23],
