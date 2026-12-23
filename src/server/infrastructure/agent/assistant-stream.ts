@@ -27,15 +27,15 @@ function textOf(line: string): string | undefined {
   }
 }
 
-// 番号が読めない呼び出しは、道具の側が断るので、何もしていないものとして扱う。
+// 番号が読めない呼び出しは、道具の側が断る。それでも、前置きを捨てられるよう、道具を引いたことは伝える。
 function toolEvents(use: ToolUse): readonly AssistantAgentEvent[] {
   const tool = assistantToolOf(use.name);
   if (tool === undefined) return [];
   if (tool !== "read_work_item") return [{ type: "tool", tool }];
   const input = workItemInput.safeParse(use.input);
-  return input.success
-    ? [{ type: "tool", tool, number: input.data.number }]
-    : [];
+  return [
+    { type: "tool", tool, number: input.success ? input.data.number : null },
+  ];
 }
 
 /**

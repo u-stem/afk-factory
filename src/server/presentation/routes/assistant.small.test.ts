@@ -19,6 +19,7 @@ function send(
   answerQuestion: AnswerQuestion,
   body: unknown = BODY,
   lift?: (request: Request) => void,
+  signal?: AbortSignal,
 ) {
   return new Hono()
     .route("/", assistantRoutes({ answerQuestion }, lift))
@@ -26,6 +27,7 @@ function send(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
     });
 }
 
@@ -140,6 +142,19 @@ describe("POST /assistant/questions", () => {
       return { ok: true, done: new Promise(() => {}) };
     });
     await response.body?.cancel();
+
+    expect(stopped?.aborted).toBe(true);
+  });
+
+  test("tells the agent to stop when the request is cut before the response", async () => {
+    let stopped: AbortSignal | undefined;
+    const request = new AbortController();
+    const answerQuestion: AnswerQuestion = async (_question, _emit, signal) => {
+      stopped = signal;
+      request.abort();
+      return { ok: true, done: Promise.resolve() };
+    };
+    await send(answerQuestion, BODY, undefined, request.signal);
 
     expect(stopped?.aborted).toBe(true);
   });

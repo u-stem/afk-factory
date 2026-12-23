@@ -5,7 +5,7 @@ import { viewPart } from "@/server/application/assistant-status";
 import { createAnswerFilter, resolveSources } from "@/server/domain/assistant";
 import { readAssistantLine } from "@/server/infrastructure/agent/assistant-stream";
 
-import { assistantSteps } from "./assistant-fixtures";
+import { assistantAnswerText, assistantSteps } from "./assistant-fixtures";
 import { assistantStepEvent } from "./fake-claude";
 
 // 本物の頼む文から選んだ筋書きを、サーバーの読み手に通す。形がずれると、画面に何も出ないので、ここで落とす。
@@ -76,5 +76,18 @@ describe("the script of the fake claude for a question", () => {
     );
 
     expect(assistantSteps(prompt).waits).toBe(waits);
+  });
+});
+
+describe("assistantAnswerText", () => {
+  test("joins only the text after the last tool", () => {
+    expect(
+      assistantAnswerText([
+        { text: "調べます" },
+        { tool: "search_docs", input: {} },
+        { text: "は" },
+        { text: "い" },
+      ]),
+    ).toBe("はい");
   });
 });

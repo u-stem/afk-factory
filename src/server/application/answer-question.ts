@@ -147,8 +147,9 @@ export function createAnswerQuestion(deps: Deps): AnswerQuestion {
         free();
         return refused({ reason: "held" });
       }
-      const done = answerIn(deps, space, { guide, prompt }, emit, signal);
-      return { ok: true, done: done.finally(free) };
+      const last = answerIn(deps, space, { guide, prompt }, emit, signal);
+      // 終わりは、次の質問を受けられるようになってから伝える。画面が、伝えた直後に次を聞いても、断らないため。
+      return { ok: true, done: last.finally(free).then(emit) };
     } catch (error) {
       free();
       throw error;
@@ -185,14 +186,14 @@ async function promptOf(
   );
 }
 
-// エージェントを起こし、答え終わるまで伝え、場所と接続の値を片付ける。拒否はしない。
+// エージェントを起こし、答えを伝え、場所と接続の値を片付ける。終わりの1件は、伝えずに返す。拒否はしない。
 async function answerIn(
   deps: Deps,
   space: ScratchSpace,
   input: { readonly guide: readonly GuidePage[]; readonly prompt: string },
   emit: (event: AssistantEvent) => void,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<AssistantEvent> {
   const startedAt = deps.clock.now().getTime();
   const token = deps.sessions.open();
   const answer = createAnswer(emit);
@@ -220,13 +221,13 @@ async function answerIn(
     if (outcome.rateLimit !== null) {
       deps.status.recordRateLimit(outcome.rateLimit);
     }
-    answer.finish(outcome, (line) =>
+    return answer.finish(outcome, (line) =>
       resolveSources(line, input.guide, (number) => findItem(deps, number)),
     );
   } catch (error) {
     // 例外の文は、質問や項目の文を含みうるので、呼び方だけを残す。
     deps.logError("Failed to answer a question", errorLabel(error));
-    emit({ type: "failed", reason: "failed" });
+    return { type: "failed", reason: "failed" };
   } finally {
     deps.sessions.close(token);
     await removeQuietly(deps, space);
@@ -258,6 +259,8 @@ function createAnswer(emit: (event: AssistantEvent) => void) {
   let calls = 0;
   // 捨てていない文字を、もう流したか。
   let shown = false;
+  // 捨てていない文字の、根拠の行を切り取る前のもの。
+  let written = "";
 
   function show(text: string): void {
     if (text === "") return;
@@ -265,35 +268,50 @@ function createAnswer(emit: (event: AssistantEvent) => void) {
     emit({ type: "text", text });
   }
 
+  function write(text: string): void {
+    written += text;
+    show(filter.push(text));
+  }
+
+  function startOver(): void {
+    filter = createAnswerFilter();
+    written = "";
+    if (shown) emit({ type: "reset" });
+    shown = false;
+  }
+
   return {
     receive(event: AssistantAgentEvent): void {
-      if (event.type === "text") {
-        show(filter.push(event.text));
-        return;
+      switch (event.type) {
+        case "text":
+          write(event.text);
+          return;
+        case "answer":
+          // 途中で通信が切れてやり直すと、流した文字が重なるか欠ける。全文と違うときだけ、書き直す。
+          if (event.text === "" || event.text === written) return;
+          startOver();
+          write(event.text);
+          return;
+        case "tool":
+          calls += 1;
+          // 道具を引く前の前置き(「調べます」など)は、答えではない。
+          startOver();
+          emit(event);
       }
-      calls += 1;
-      // 道具を引く前の前置き(「調べます」など)は、答えではない。
-      filter = createAnswerFilter();
-      if (shown) emit({ type: "reset" });
-      shown = false;
-      emit(event);
     },
     toolCalls: () => calls,
     finish(
       outcome: AssistantOutcome,
       sourcesOf: (line: string) => ReturnType<typeof resolveSources>,
-    ): void {
+    ): AssistantEvent {
       show(filter.end());
       if (outcome.kind !== "completed") {
-        emit({ type: "failed", reason: FAILURES[outcome.kind] });
-        return;
+        return { type: "failed", reason: FAILURES[outcome.kind] };
       }
       // 答えの文字が1つも届かないまま終わったら、答えたことにしない。
-      emit(
-        shown
-          ? { type: "done", sources: sourcesOf(filter.sources()) }
-          : { type: "failed", reason: "failed" },
-      );
+      return shown
+        ? { type: "done", sources: sourcesOf(filter.sources()) }
+        : { type: "failed", reason: "failed" };
     },
   };
 }

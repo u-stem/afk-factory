@@ -43,7 +43,11 @@ import {
   PR_TEXT_TITLE_MARKER,
 } from "@/server/domain/pr-text-answer";
 
-import { type AssistantStep, assistantSteps } from "./assistant-fixtures";
+import {
+  assistantAnswerText,
+  type AssistantStep,
+  assistantSteps,
+} from "./assistant-fixtures";
 import { CLAIM_CONTRADICTED } from "./claim-fixtures";
 import {
   reviewItemTitleOf,
@@ -1266,7 +1270,7 @@ async function answerQuestion(call: PrintCall): Promise<void> {
     resultEvent({
       sessionId,
       totalCostUsd: COSTS.answer,
-      text: "Done.",
+      text: assistantAnswerText(steps),
       structuredOutput: null,
       modelUsage: modelUsageOf({ [model]: COSTS.answer }, model),
     }),

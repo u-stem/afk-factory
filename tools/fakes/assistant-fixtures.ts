@@ -92,3 +92,16 @@ export function assistantSteps(prompt: string): AssistantScript {
     ? { steps: texts("考えて", "います。"), waits: true }
     : { steps: stepsFor(prompt, question), waits: false };
 }
+
+/**
+ * 筋書きの答えの全文を作る。本物の `result` と同じく、最後の道具の後に書いた文字だけをつなぐ。
+ *
+ * @param steps 筋書きの歩み。
+ */
+export function assistantAnswerText(steps: readonly AssistantStep[]): string {
+  const start = steps.findLastIndex((step) => "tool" in step) + 1;
+  return steps
+    .slice(start)
+    .map((step) => ("text" in step ? step.text : ""))
+    .join("");
+}

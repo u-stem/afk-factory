@@ -53,8 +53,8 @@ export type AssistantToolUse =
   | {
       readonly type: "tool";
       readonly tool: "read_work_item";
-      /** 読んでいる項目の番号。 */
-      readonly number: number;
+      /** 読んでいる項目の番号。エージェントが渡した番号を読めなければ null。 */
+      readonly number: number | null;
     };
 
 /** 答えが途中で終わった理由。 */
@@ -65,7 +65,7 @@ export type AssistantFailure =
  * 答えの途中で起きること。画面へ、起きた順に流す。
  *
  * - `text`: 足していく文字
- * - `reset`: ここまでの文字を捨てる。道具を引く前の前置きが、答えに残らないようにする
+ * - `reset`: ここまでの文字を捨てる。道具を引く前の前置きと、書き直した答えの前の文字が、答えに残らないようにする
  * - `tool`: 道具を引いている
  * - `done`: 答え終えた
  * - `failed`: 途中で終わった。届いた文字は残す
@@ -169,6 +169,9 @@ type SourceReference =
 
 const DOC_REFERENCE = /^(?:docs\/)?guide\/([\w-]+)\.md(?:#(.+))?$/;
 
+// 根拠の区切り。見出しも「、」を含むので、次の根拠の頭の前だけで分ける。
+const REFERENCE_SEPARATOR = /[,、](?=[\s*_`]*(?:(?:docs\/)?guide\/|#\d))/;
+
 const ITEM_REFERENCE = /^#(\d{1,9})$/;
 
 function referenceOf(text: string): SourceReference | undefined {
@@ -199,7 +202,7 @@ export function resolveSources(
   ) => { readonly id: string; readonly title: string } | undefined,
 ): readonly AssistantSource[] {
   const found = new Map<string, AssistantSource>();
-  for (const text of line.split(/[,、]/)) {
+  for (const text of line.split(REFERENCE_SEPARATOR)) {
     const source = resolveReference(referenceOf(text), guide, findWorkItem);
     if (source !== undefined) found.set(JSON.stringify(source), source);
   }

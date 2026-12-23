@@ -93,7 +93,8 @@ describe("createAnswerFilter", () => {
 const GUIDE = [
   {
     name: "auto-run",
-    markdown: "# 自動進行\n\n## `始まらない` とき\n\n### 上限",
+    markdown:
+      "# 自動進行\n\n## `始まらない` とき\n\n### 上限\n\n## 入れる、止める",
   },
   { name: "setup", markdown: "# 入れる" },
 ];
@@ -123,6 +124,18 @@ describe("resolveSources", () => {
     expect(sourcesOf("guide/auto-run.md#始まらない とき")).toEqual([
       { type: "doc", page: "auto-run", heading: "始まらない-とき" },
     ]);
+  });
+
+  test.each([
+    ["guide/auto-run.md#入れる、止める, #21"],
+    ["#21、guide/auto-run.md#入れる、止める"],
+    ["`guide/auto-run.md#入れる、止める`、**#21**"],
+  ])("keeps a heading that holds the separator whole (%s)", (line) => {
+    expect(sourcesOf(line)).toContainEqual({
+      type: "doc",
+      page: "auto-run",
+      heading: "入れる止める",
+    });
   });
 
   test.each([

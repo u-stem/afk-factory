@@ -98,6 +98,7 @@ function fakeClaude(events: readonly unknown[], after = ""): string {
       `echo $$ > "${folder}/pid"`,
       `printf '%s\\0' "$@" > "${folder}/args"`,
       `/usr/bin/env > "${folder}/env"`,
+      `[ /dev/stderr -ef /dev/null ] && echo closed > "${folder}/stderr"`,
       `/bin/cat "${folder}/stream"`,
       after,
     ].join("\n"),
@@ -260,10 +261,19 @@ describe("what the assistant is started with", () => {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
     "FORCE_PROMPT_CACHING_5M=1",
     "ENABLE_TOOL_SEARCH=false",
+    "CLAUDE_CODE_DISABLE_ATTACHMENTS=1",
+    "CLAUDE_CODE_DISABLE_FILE_MENTIONS=1",
   ])("is the environment with %s", async (line) => {
     await answer(fakeClaude([INIT, RESULT]));
 
     expect(writtenEnv().has(line)).toBe(true);
+  });
+
+  // 質問の文を含みうるので、サーバーのログへ流さない。
+  test("is an error output that goes nowhere", async () => {
+    await answer(fakeClaude([INIT, RESULT]));
+
+    expect(existsSync(join(folder, "stderr"))).toBe(true);
   });
 
   test.each(["GH_TOKEN=secret", "ANTHROPIC_API_KEY=secret"])(
@@ -299,17 +309,26 @@ describe("what the assistant writes", () => {
       { type: "text", text: "調べます" },
       { type: "tool", tool: "read_work_item", number: 9 },
       { type: "text", text: "はい" },
+      { type: "answer", text: "はい。" },
     ]);
   });
 
   test("is not passed on before the tools are checked", async () => {
-    const { events } = await answer(fakeClaude([text("はい"), INIT, RESULT]));
+    const { events } = await answer(fakeClaude([text("先"), INIT, RESULT]));
 
-    expect(events).toEqual([]);
+    expect(events).toEqual([{ type: "answer", text: "はい。" }]);
   });
 
   test("is not passed on after the end", async () => {
-    const { events } = await answer(fakeClaude([INIT, RESULT, text("はい")]));
+    const { events } = await answer(fakeClaude([INIT, RESULT, text("後")]));
+
+    expect(events).toEqual([{ type: "answer", text: "はい。" }]);
+  });
+
+  test("is not a whole answer when it failed", async () => {
+    const { events } = await answer(
+      fakeClaude([INIT, { ...RESULT, is_error: true }]),
+    );
 
     expect(events).toEqual([]);
   });
@@ -405,6 +424,24 @@ describe("how the assistant is stopped", () => {
       outcome.kind,
       await disappears(await waitForPid(join(folder, "pid"))),
     ]).toEqual(["timed_out", true]);
+  });
+
+  test("stops the process at once when it has another tool", async () => {
+    const init = { ...INIT, tools: [...INIT.tools, "Read"] };
+    const { outcome } = await answer(fakeClaude([init], SLEEP));
+
+    expect([
+      outcome.kind,
+      await disappears(await waitForPid(join(folder, "pid"))),
+    ]).toEqual(["wrong_tools", true]);
+  });
+
+  // 残ると、何も動いていないことを待つ更新が、始まらなくなる。
+  test("is not counted as running after the answer", async () => {
+    const registry = createProcessRegistry();
+    await answer(fakeClaude([INIT, RESULT]), { registry });
+
+    expect(registry.activeCount()).toBe(0);
   });
 
   test("stops the process when the signal comes", async () => {

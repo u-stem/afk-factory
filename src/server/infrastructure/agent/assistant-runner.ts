@@ -49,9 +49,13 @@ type RunnerOptions = {
 const SYSTEM_PROMPT_FILE = "system-prompt.md";
 const MCP_CONFIG_FILE = "mcp.json";
 
-// 渡さないと、道具の一覧が後回しになり、起動時の道具の突き合わせも、最初の呼び出しも、できないことがある。
-const TOOL_SEARCH_ENV: Readonly<Record<string, string>> = {
+// AFK アシスタントの起動にだけ足す変数。
+const ASSISTANT_ENV: Readonly<Record<string, string>> = {
+  // 渡さないと、道具の一覧が後回しになり、起動時の道具の突き合わせも、最初の呼び出しも、できないことがある。
   ENABLE_TOOL_SEARCH: "false",
+  // 頼む文の中の `@パス` の展開を、添付ごと止める。`agentEnv` が止めるのは中身だけで、「道具で読め」という添え書きが残るため。
+  // 実行では使えない(skill の一覧が消える)が、ここでは skill を渡さない。
+  CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
 };
 
 /**
@@ -137,7 +141,7 @@ function spawnAssistant(options: RunnerOptions, request: AssistantRequest) {
   const env = {
     ...agentEnv({ ...options, disableGitHooks: true }),
     ...AGENT_CACHE_ENV,
-    ...TOOL_SEARCH_ENV,
+    ...ASSISTANT_ENV,
   };
   const command = Bun.which(options.command, {
     PATH: env.PATH ?? "",
@@ -205,8 +209,11 @@ function createLineReader(
           return readLimit(toRateLimit(event, clock.now()));
         case "result": {
           if (!verified) return wrongTools;
-          const { kind, totalCostUsd } = judgeResult(event);
-          return { kind, costUsd: totalCostUsd };
+          const judged = judgeResult(event);
+          if (judged.kind === "completed") {
+            onEvent({ type: "answer", text: judged.resultText });
+          }
+          return { kind: judged.kind, costUsd: judged.totalCostUsd };
         }
       }
     },

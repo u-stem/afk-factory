@@ -33,6 +33,11 @@ describe("readAssistantLine", () => {
       { number: 9 },
       { type: "tool", tool: "read_work_item", number: 9 },
     ],
+    [
+      "read_work_item",
+      { number: "9" },
+      { type: "tool", tool: "read_work_item", number: null },
+    ],
   ] as const)("reads a call of a tool (%s)", (tool, input, event) => {
     expect(
       readAssistantLine(
@@ -51,10 +56,6 @@ describe("readAssistantLine", () => {
       },
     ],
     ["a tool that was not given", use("Read", { file_path: "/etc/passwd" })],
-    [
-      "a number that is not one",
-      use("mcp__afk-assistant__read_work_item", { number: "9" }),
-    ],
   ])("ignores %s", (_case, line) => {
     expect(readAssistantLine(JSON.stringify(line))).toEqual([]);
   });

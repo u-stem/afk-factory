@@ -170,10 +170,16 @@ function setup(options: Setup = {}) {
     log: (message) => logs.push(message),
     logError: (...args) => errors.push(args),
   });
+  // 起きたことを受けた時に残っていたもの。
+  const leftAt: unknown[] = [];
+  const left = () => ({ folders, working, tokens: tokens.size });
   const ask = (question = QUESTION) =>
     answerQuestion(
       question,
-      (event) => events.push(event),
+      (event) => {
+        events.push(event);
+        leftAt.push(left());
+      },
       new AbortController().signal,
     );
   return {
@@ -189,7 +195,8 @@ function setup(options: Setup = {}) {
     recorded,
     logs,
     errors,
-    left: () => ({ folders, working, tokens: tokens.size }),
+    left,
+    leftAt,
   };
 }
 
@@ -247,6 +254,13 @@ describe("a question that is refused", () => {
       ok: false,
       refusal: { reason: "assistant_busy" },
     });
+  });
+
+  test("says so to one of two questions that come at the same time", async () => {
+    const { ask } = setup();
+    const results = await Promise.all([ask(), ask()]);
+
+    expect(results.filter(({ ok }) => ok)).toHaveLength(1);
   });
 
   test("is not refused after the other question ended", async () => {
@@ -366,6 +380,83 @@ describe("what the screen receives", () => {
     ]);
   });
 
+  test("drops a part of the mark that was held before a tool", async () => {
+    const { answered, events } = setup({
+      events: [
+        { type: "text", text: "SOUR" },
+        { type: "tool", tool: "search_docs" },
+        { type: "text", text: "はい" },
+      ],
+    });
+    await answered();
+
+    expect(events).toEqual([
+      { type: "tool", tool: "search_docs" },
+      { type: "text", text: "はい" },
+      { type: "done", sources: [] },
+    ]);
+  });
+
+  test("is written again when the whole answer is another one", async () => {
+    const { answered, events } = setup({
+      events: [
+        { type: "text", text: "はい。自動" },
+        { type: "text", text: "はい。自動進行は" },
+        { type: "answer", text: "はい。自動進行は切れています。\nSOURCES: #9" },
+      ],
+    });
+    await answered();
+
+    expect(events.slice(2)).toEqual([
+      { type: "reset" },
+      { type: "text", text: "はい。自動進行は切れています。" },
+      {
+        type: "done",
+        sources: [
+          {
+            type: "work_item",
+            number: 9,
+            id: ITEM_ID,
+            title: "検索を速くする",
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("is not written again when the whole answer is the same", async () => {
+    const { answered, events } = setup({
+      events: [
+        { type: "text", text: "調べます" },
+        { type: "tool", tool: "search_docs" },
+        { type: "text", text: "はい\nSOURCES:" },
+        { type: "text", text: " #1" },
+        { type: "answer", text: "はい\nSOURCES: #1" },
+      ],
+    });
+    await answered();
+
+    expect(events.slice(3)).toEqual([
+      { type: "text", text: "はい" },
+      { type: "done", sources: [] },
+    ]);
+  });
+
+  test("keeps the text when the whole answer is empty", async () => {
+    const { answered, events } = setup({
+      events: [
+        { type: "text", text: "はい" },
+        { type: "answer", text: "" },
+      ],
+    });
+    await answered();
+
+    expect(events).toEqual([
+      { type: "text", text: "はい" },
+      { type: "done", sources: [] },
+    ]);
+  });
+
   test.each([
     ["timed_out", "timed_out"],
     ["budget_exceeded", "budget_exceeded"],
@@ -423,6 +514,14 @@ describe("what is left after the answer", () => {
     await answered().catch(() => undefined);
 
     expect(left()).toEqual(NOTHING_LEFT);
+  });
+
+  // 画面は、終わりを受けた直後に、次の質問を送れる。
+  test("is nothing when the end is told", async () => {
+    const { answered, leftAt } = setup();
+    await answered();
+
+    expect(leftAt).toEqual([NOTHING_LEFT]);
   });
 
   test("counts as work while it answers", async () => {

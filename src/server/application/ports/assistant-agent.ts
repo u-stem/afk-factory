@@ -17,9 +17,16 @@ export type AssistantRequest = {
   readonly timeoutMs: number;
 };
 
-/** 答えている間に起きたこと。`text` は、書かれた文字の続き。 */
+/**
+ * 答えている間に起きたこと。
+ *
+ * - `text`: 書かれた文字の続き
+ * - `answer`: 書き終えた答えの全文。最後に1回だけ届く。途中で書き直すと、`text` をつないだものと違うことがある
+ */
 export type AssistantAgentEvent =
-  { readonly type: "text"; readonly text: string } | AssistantToolUse;
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "answer"; readonly text: string }
+  | AssistantToolUse;
 
 /**
  * 終わり方。
