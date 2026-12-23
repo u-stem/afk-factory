@@ -12,6 +12,7 @@ import {
   NO_FIELDS,
   type WaitItem,
   type WaitOccurrence,
+  type WaitPullRequest,
   type WaitResult,
   type WaitRun,
 } from "@/cli/commands/wait-result";
@@ -74,17 +75,43 @@ const TIMEOUT_OPTION = {
   description: "待つ上限（90s、9m、1.5h。数だけは分）。1日まで",
 } as const satisfies OptionSpec;
 
-/** `--for` に書ける条件。今は、項目の PR を確かめられることだけである。 */
-const FOR_CHECKABLE = {
-  value: "checkable",
-  note: "PR を確かめられる",
-} as const satisfies Choice;
+/** `--for` に書ける条件。 */
+const FOR_CHOICES = [
+  { value: "checkable", note: "PR を確かめられる" },
+  { value: "pull-request", note: "PR ができた" },
+] as const satisfies readonly Choice[];
+
+type WaitCondition = (typeof FOR_CHOICES)[number]["value"];
+
+/** 条件ごとの文。 */
+const CONDITION_TEXTS = {
+  checkable: {
+    waiting: "を確かめられるまで待っています",
+    timedOut: "は、まだ確かめられません",
+    stalled: "待っても PR を確かめられるようになりません",
+  },
+  "pull-request": {
+    waiting: "ができるまで待っています",
+    timedOut: "は、まだできていません",
+    stalled: "待っても PR はできません",
+  },
+} as const satisfies Record<
+  WaitCondition,
+  {
+    /** 待っている間の1行のうち、`#16 の PR` の後に続ける文。 */
+    readonly waiting: string;
+    /** 待つ上限に達したときの文のうち、`#16 の PR` の後に続ける文。 */
+    readonly timedOut: string;
+    /** 待っても進まないときの、理由の前置き。 */
+    readonly stalled: string;
+  }
+>;
 
 const FOR_OPTION = {
   type: "string",
   value: "条件",
-  description: "条件を満たすまで待つ（checkable: PR を確かめられる）",
-  candidates: [FOR_CHECKABLE],
+  description: `条件を満たすまで待つ（${FOR_CHOICES.map(({ value, note }) => `${value}: ${note}`).join("、")}）`,
+  candidates: FOR_CHOICES,
 } as const satisfies OptionSpec;
 
 /**
@@ -127,7 +154,7 @@ type Snapshot = {
   readonly startBlocker: StartBlocker | null;
   /** 最新の実行。実行がなければ undefined。 */
   readonly latestRun: Run | undefined;
-  /** 最新の実行の PR が、マージされずに閉じられたか。 */
+  /** 最新の実行の PR が、マージされずに閉じられたか。閉じた項目をやり直して、新しい実行が始まる前も、真である。 */
   readonly pullRequestClosed: boolean;
   readonly attention: readonly AttentionEntry[];
   /** 確認待ちの PR が待っているもの。判断は、サーバーがする。待つものがないか、欄を返さない古いサーバーでは null。 */
@@ -203,23 +230,27 @@ function readTimeout(args: ParsedArgs): number | undefined {
   return ms;
 }
 
-// `--for` を読む。付いていれば true。知らない条件と、項目を省いた指定は断る。
-function readFor(args: ParsedArgs, ref: string | undefined): boolean {
+// `--for` の条件を読む。付いていなければ undefined。知らない条件と、項目を省いた指定は断る。
+function readFor(
+  args: ParsedArgs,
+  ref: string | undefined,
+): WaitCondition | undefined {
   const text = stringOption(args, "for");
-  if (text === undefined) return false;
-  if (text !== FOR_CHECKABLE.value) {
+  if (text === undefined) return undefined;
+  const choice = FOR_CHOICES.find(({ value }) => value === text);
+  if (choice === undefined) {
     throw usageError(
       `--for の条件を読めません: ${excerpt(text)}`,
-      `書ける条件は ${FOR_CHECKABLE.value}（${FOR_CHECKABLE.note}）です。`,
+      `書ける条件は ${FOR_CHOICES.map(({ value, note }) => `${value}（${note}）`).join("、")}です。`,
     );
   }
   if (ref === undefined) {
     throw usageError(
       "--for は、項目を指して使います。",
-      `例: afkctl wait 16 --for ${FOR_CHECKABLE.value}`,
+      `例: afkctl wait 16 --for ${choice.value}`,
     );
   }
-  return true;
+  return choice.value;
 }
 
 // 出番が、項目 `id` のものか。
@@ -227,11 +258,11 @@ function isAttentionOf(entry: AttentionEntry, id: string): boolean {
   return "workItemId" in entry && entry.workItemId === id;
 }
 
-// 項目の今を読む。消されていれば undefined。確かめられる PR は、`forCheckable` のときだけ読む。
+// 項目の今を読む。消されていれば undefined。確かめられる PR は、`checkable` を待つときだけ読む。
 async function read(
   context: Context,
   id: string,
-  forCheckable: boolean,
+  condition: WaitCondition | undefined,
 ): Promise<Snapshot | undefined> {
   const [detail, runs, factory] = await Promise.all([
     context.api.getWorkItem(id),
@@ -241,6 +272,8 @@ async function read(
   if (detail === undefined || runs === undefined) return undefined;
   // 実行は、新しい順に並ぶ。
   const latestRun = runs[0];
+  // 閉じた印は、PR を作った実行に付く。番号で照らさないのは、リポジトリを替えてやり直すと、別の PR が同じ番号になりうるため。
+  const originRunId = latestRun?.originRunId ?? latestRun?.id;
   const reviewId = detail.review?.id;
   const { changeRequest } = detail;
   // ファクトリーが並べた衝突の解消は、頼む操作で、人が頼んだ依頼に替えられるので、止まっているとは数えない。
@@ -253,9 +286,8 @@ async function read(
     status: detail.status,
     startBlocker: detail.startBlocker,
     latestRun,
-    // 閉じた印は、PR を作った実行に付く。修正の実行は、同じ PR の番号を持つ。
     pullRequestClosed: runs.some(
-      (run) => run.prClosed && run.prNumber === latestRun?.prNumber,
+      (run) => run.prClosed && run.id === originRunId,
     ),
     attention: factory.attention.filter((entry) => isAttentionOf(entry, id)),
     pullRequestWait: detail.pullRequestWait ?? null,
@@ -268,10 +300,13 @@ async function read(
           entry.kind === "decision_needed" ||
           (entry.kind === "review_reported" && requestStopped)),
     ),
-    checkable: forCheckable
-      ? // もっと古いサーバーは、この欄も返さない。確かめられる PR がないものとして待つ。
-        factory.checkablePullRequests?.find((entry) => entry.workItemId === id)
-      : undefined,
+    checkable:
+      condition === "checkable"
+        ? // もっと古いサーバーは、この欄も返さない。確かめられる PR がないものとして待つ。
+          factory.checkablePullRequests?.find(
+            (entry) => entry.workItemId === id,
+          )
+        : undefined,
     commit: factory.version.commit,
   };
 }
@@ -437,19 +472,76 @@ function stopReason(now: Snapshot): string | undefined {
   }
 }
 
+// 実行の PR。まだなければ null。
+function pullRequestOf(run: Run | undefined): WaitPullRequest | null {
+  return run === undefined || run.prNumber === null
+    ? null
+    : { number: run.prNumber, repository: run.repository, url: run.prUrl };
+}
+
+// 項目の今の PR。まだないか、マージされずに閉じられていれば null。マージされた PR は返す。
+// 次の状態では、PR がないとする。項目と実行は並べて読むので、やり直しの直後に、閉じる前の実行が見えることがあるため。
+function currentPullRequest(now: Snapshot): WaitPullRequest | null {
+  const without =
+    now.status === "todo" ||
+    now.status === "on_hold" ||
+    now.status === "canceled";
+  return without || now.pullRequestClosed ? null : pullRequestOf(now.latestRun);
+}
+
+// 待っていた条件を満たしていれば、起きたことと、その1行。`reason` は、確かめられるようにならない理由(`stopReason`)である。
+function metCondition(
+  condition: WaitCondition,
+  item: WaitItem,
+  before: Snapshot,
+  now: Snapshot,
+  reason: string | undefined,
+): { readonly occurrence: WaitOccurrence; readonly line: string } | undefined {
+  if (condition === "pull-request") {
+    // マージされた後や、修正の途中で止まっていても、PR はできているので、`reason` は見ない。
+    const pullRequest = currentPullRequest(now);
+    if (pullRequest === null) return undefined;
+    return {
+      occurrence: {
+        event: "pull_request_created",
+        ...NO_FIELDS,
+        item,
+        from: before.status,
+        to: now.status,
+        pullRequest,
+      },
+      line: createdLine(item, pullRequest),
+    };
+  }
+  return reason === undefined &&
+    now.pullRequestWait === null &&
+    now.checkable !== undefined
+    ? {
+        occurrence: checkableOccurrence(now.checkable),
+        line: checkableLine(now.checkable),
+      }
+    : undefined;
+}
+
 /**
- * PR を確かめられるまで待つときに、返るかを、読んだ今だけから決める。待ち続けるなら undefined。
+ * `--for` の条件を満たすまで待つときに、返るかを、読んだ今だけから決める。待ち続けるなら undefined。
  *
  * 前との違いは見ない。呼んだときにすでに当てはまっていれば、すぐに返るためである。
  * 項目の状態を先に見るのは、マージの直後などに、続けて読んだ応答の間で、確かめられる PR が残ることがあるため。
- * 確認待ち(初期設定を除く)では、サーバーの答えだけで決める。
+ * 待っても進まないかと、人の出番の扱いは、どの条件でも同じである。
+ *
+ * `pull-request` では、PR があれば、ほかを見ずに待ち終える。
+ * 確認待ちなのに PR が読めないのは、古い実行の記録が見えたときなので、次の回まで待つ。
+ *
+ * `checkable` の確認待ち(初期設定を除く)では、サーバーの答えだけで決める。
  * - 待っているもの(`pullRequestWait`)の動く側が人なら、理由を添えて待つのをやめる
  * - 待つものがなく、確かめられる PR に挙がっていれば、待ち終える
  * - ほかは待つ。人の出番(衝突、止めた返信など)だけでは返らず、返るときに添える
  *
  * ほかの状態では、人の出番は、作業を止めないもの(元の Issue の変化など)でも返る。出番だけが理由のときの文は、進まないとは言わない。
  */
-function describeCheckable(
+function describeCondition(
+  condition: WaitCondition,
   item: WaitItem,
   before: Snapshot,
   now: Snapshot,
@@ -459,26 +551,24 @@ function describeCheckable(
     (entry) => entry.kind !== "repeated_failure",
   );
   const reason = stopReason(now);
-  if (
-    reason === undefined &&
-    now.pullRequestWait === null &&
-    now.checkable !== undefined
-  ) {
+  const met = metCondition(condition, item, before, now, reason);
+  if (met !== undefined) {
     return {
-      ...checkableOccurrence(now.checkable),
-      message: [
-        checkableLine(now.checkable),
-        ...own.map((entry) => attentionLine(entry)),
-      ].join("\n"),
+      ...met.occurrence,
+      message: [met.line, ...own.map((entry) => attentionLine(entry))].join(
+        "\n",
+      ),
       others: own.map((entry) => attentionOccurrence(entry)),
     };
+  }
+  if (condition === "pull-request" && now.status === "in_review") {
+    return undefined;
   }
   const stops = [...own, ...now.reviewStops];
   if (reason === undefined && (isCheckableReview(now) || stops.length === 0)) {
     return undefined;
   }
   const [first, ...rest] = stops;
-  const run = now.latestRun;
   return {
     event: "stalled",
     ...NO_FIELDS,
@@ -486,16 +576,13 @@ function describeCheckable(
     from: before.status,
     to: now.status,
     attention: first ?? null,
-    pullRequest:
-      run === undefined || run.prNumber === null
-        ? null
-        : { number: run.prNumber, repository: run.repository, url: run.prUrl },
+    pullRequest: pullRequestOf(now.latestRun),
     message: stripControl(
       [
         `#${item.number} ${STATUS_LABELS[now.status]}`,
         reason === undefined
           ? "人の出番があるので、待つのをやめました"
-          : "待っても PR を確かめられるようになりません",
+          : CONDITION_TEXTS[condition].stalled,
         reason,
         ...own.map(
           (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
@@ -590,12 +677,12 @@ async function poll<T>(
   }
 }
 
-// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるか、人の出番があるまで待つ。確認待ちの PR では、人の出番だけでは返らない(`describeCheckable`)。
+// 項目を1つ指して、その項目に何か起きるまで待つ。`condition` があれば、それを満たすか、待っても進まなくなるか、人の出番があるまで待つ。確認待ちの PR では、人の出番だけでは返らない(`describeCondition`)。
 async function waitItem(
   context: Context,
   ref: string,
   timeoutMs: number | undefined,
-  forCheckable: boolean,
+  condition: WaitCondition | undefined,
 ): Promise<void> {
   // 待った長さは、項目を解く前から測る。解くのと最初の読み込みにも、読む要求が続くことがあるため。
   const startedAt = context.io.clock.now();
@@ -619,9 +706,7 @@ async function waitItem(
       beforeDeadline(() => context.api.listFinishedWorkItems(query)),
     getWorkItem: (id) => beforeDeadline(() => context.api.getWorkItem(id)),
   }).resolve(ref);
-  const start = await beforeDeadline(() =>
-    read(context, item.id, forCheckable),
-  );
+  const start = await beforeDeadline(() => read(context, item.id, condition));
   if (start === undefined) throw itemNotFound();
   const itemOf = (snapshot: Snapshot): WaitItem => ({
     number: item.number,
@@ -630,12 +715,12 @@ async function waitItem(
   });
   // 標準出力には、起きたことだけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
-    forCheckable
-      ? `#${item.number} の PR を確かめられるまで待っています（${STATUS_LABELS[start.status]}）`
-      : `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`,
+    condition === undefined
+      ? `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`
+      : `#${item.number} の PR ${CONDITION_TEXTS[condition].waiting}（${STATUS_LABELS[start.status]}）`,
     { liveOnly: true },
   );
-  // 前の回に読んだ材料。`forCheckable` でなければ、状態と最新の実行は、変われば返るので、待ち始めと同じである。
+  // 前の回に読んだ材料。`condition` がなければ、状態と最新の実行は、変われば返るので、待ち始めと同じである。
   let last = start;
   const keys = createKnownKeys(
     () => context.io.clock.now(),
@@ -657,9 +742,10 @@ async function waitItem(
   };
   // 読んだ今を受けて、返るなら出して真を返す。
   const settleSnapshot = (now: Snapshot): boolean => {
-    const result = forCheckable
-      ? describeCheckable(itemOf(now), last, now)
-      : changeOf(now);
+    const result =
+      condition === undefined
+        ? changeOf(now)
+        : describeCondition(condition, itemOf(now), last, now);
     last = now;
     if (result === undefined) return false;
     step.clear();
@@ -670,11 +756,11 @@ async function waitItem(
     return true;
   };
   try {
-    if (forCheckable && settleSnapshot(start)) return;
+    if (condition !== undefined && settleSnapshot(start)) return;
     await poll(context, {
       timeoutMs,
       startedAt,
-      read: () => read(context, item.id, forCheckable),
+      read: () => read(context, item.id, condition),
       failed: keys.hold,
       settle: (now) => {
         if (now === undefined) {
@@ -696,9 +782,9 @@ async function waitItem(
       timedOut: () =>
         timeoutFailure(
           context,
-          forCheckable
-            ? `待つ上限に達しました。#${item.number} の PR は、まだ確かめられません（${STATUS_LABELS[last.status]}）。`
-            : `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`,
+          condition === undefined
+            ? `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`
+            : `待つ上限に達しました。#${item.number} の PR ${CONDITION_TEXTS[condition].timedOut}（${STATUS_LABELS[last.status]}）。`,
           { item: itemOf(last), from: start.status, to: last.status },
         ),
     });
@@ -733,6 +819,19 @@ function attentionLine(entry: AttentionEntry): string {
 function checkableLine(entry: CheckablePullRequest): string {
   return stripControl(
     `#${entry.workItemNumber} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確かめられます`,
+  );
+}
+
+// できた PR を、1行にする。URL がなければ省く。端末の制御に使える文字は、除いて返す。
+function createdLine(item: WaitItem, pullRequest: WaitPullRequest): string {
+  return stripControl(
+    [
+      `#${item.number} ${toOneLine(item.title)}`,
+      `PR #${pullRequest.number} ができました`,
+      pullRequest.url,
+    ]
+      .filter((part) => part !== null)
+      .join(" · "),
   );
 }
 
@@ -857,12 +956,12 @@ async function waitFactory(
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOptional(waitCommand, args.positionals);
   const timeoutMs = readTimeout(args);
-  const forCheckable = readFor(args, ref);
+  const condition = readFor(args, ref);
   if (ref === undefined) {
     await waitFactory(context, timeoutMs);
     return;
   }
-  await waitItem(context, ref, timeoutMs, forCheckable);
+  await waitItem(context, ref, timeoutMs, condition);
 }
 
 export const waitCommand: CommandSpec = {
@@ -883,6 +982,10 @@ export const waitCommand: CommandSpec = {
     [
       "afkctl wait 16 --for checkable",
       "PR を確かめられるまで待つ。進まないか、確認待ち前に出番があれば終了コード 6",
+    ],
+    [
+      "afkctl wait 16 --for pull-request",
+      "PR ができるまで待つ。人が動くまでできなければ、終了コード 6",
     ],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [

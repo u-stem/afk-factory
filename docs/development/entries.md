@@ -43,6 +43,8 @@
   - 項目を省くと、`GET /api/factory` だけを読む
   - PR を確かめられるかは、CLI で判断しない
     - `GET /api/factory` の `checkablePullRequests` を使う
+  - PR ができたかは、CLI が、実行の記録の `prNumber` と `prClosed` から決める
+    - やり直しの前に閉じた PR は、できた PR とみなさない
   - 確認待ちの PR が、人が動くまで進まないかも、CLI で判断しない
     - 項目の詳細の `pullRequestWait` の、次に動く側（`actor`）を読む
     - CLI が決めるのは、理由の文だけである
@@ -61,7 +63,10 @@
     - 次の欄は、MCP の入口が修正依頼を扱わないので、出さない
       - 項目の詳細の `changeRequest`（`outlook` と `askedWait` を含む）
       - 項目の詳細の `runningFix`
-  - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の「待つ」と「1つの PR を確かめられるまで待つ」にある
+  - 何を「起きた」とみなすかは、[cli.md](../guide/cli.md) の次の節にある
+    - 「待つ」
+    - 「1つの PR を確かめられるまで待つ」
+    - 「PR ができるまで待つ」
 - API に操作（ルート）を足したら、同じ PR で、分類表に1行足す
   - 足し忘れると、`src/entry-parity.medium.test.ts` が失敗する
   - 失敗の文に、足す場所と書き方が出る

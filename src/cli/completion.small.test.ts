@@ -208,6 +208,15 @@ describe("renderCompletion", () => {
     ).toEqual([]);
   });
 
+  test.each(["zsh", "bash"] as const)(
+    "completes the conditions to wait for in %s",
+    (shell) => {
+      const script = renderCompletion(shell, COMMANDS).join("\n");
+
+      expect(script).toMatch(/checkable.*pull-request/);
+    },
+  );
+
   test("tells zsh which command the file completes", () => {
     expect(renderCompletion("zsh", COMMANDS)[0]).toBe("#compdef afkctl");
   });
