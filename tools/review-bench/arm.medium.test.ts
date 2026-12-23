@@ -9,7 +9,12 @@ import {
 } from "@/server/application/run-work-item-pre-review-prompts";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
-import { buildPrompts, type PromptSource, readFindings } from "./arm";
+import {
+  buildPrompts,
+  checkReportReader,
+  type PromptSource,
+  readFindings,
+} from "./arm";
 import type { PreparedProblem } from "./prepare";
 
 const TIMEOUT_MS = 20_000;
@@ -174,6 +179,31 @@ describe("readFindings", () => {
     "tells that an answer is not a report",
     async () => {
       expect(await readFindings(source(ROOT), null, "a".repeat(40))).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("checkReportReader", () => {
+  test(
+    "accepts the code of the working tree",
+    async () => {
+      expect(await checkReportReader(source(ROOT))).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "fails on a tree that does not take the sample as a report",
+    async () => {
+      await Bun.write(
+        join(folder, "src/server/infrastructure/review-report.ts"),
+        "export const REVIEW_REPORT_FORMAT = { parse: () => undefined };",
+      );
+
+      await expect(checkReportReader(source(folder))).rejects.toThrow(
+        "The code of commit abc cannot read a report for this tool: the finding of the sample was lost",
+      );
     },
     TIMEOUT_MS,
   );

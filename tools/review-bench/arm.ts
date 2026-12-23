@@ -139,3 +139,45 @@ export async function readFindings(
   );
   return answer.findings;
 }
+
+// 起動の前に読ませる、見本の報告。指摘の欄の違いは、指摘が1件はないと分からない。
+const SAMPLE_REPORT = {
+  summary: "Sample",
+  findings: [
+    {
+      path: "sample.ts",
+      line: 1,
+      label: "must",
+      title: "Sample",
+      body: "Sample",
+      checked: ["Sample"],
+    },
+  ],
+  unverified: [],
+  checked: [],
+};
+
+/**
+ * その木のコードが読んだ報告を、道具が使えるかを、見本の報告で確かめる。
+ *
+ * 指示文を作れても、指摘の欄が違うコミットがある。確かめずに流すと、費用を使った後に、報告がすべて失われる。
+ *
+ * @param source 指示文の元になる木。
+ * @throws 見本の指摘を読めないとき。
+ */
+export async function checkReportReader(source: PromptSource): Promise<void> {
+  let findings: readonly Finding[] | null;
+  try {
+    findings = await readFindings(source, SAMPLE_REPORT, "0".repeat(40));
+  } catch (error) {
+    throw new Error(
+      `The code of ${source.label} cannot read a report for this tool: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  if (findings?.length !== SAMPLE_REPORT.findings.length) {
+    throw new Error(
+      `The code of ${source.label} cannot read a report for this tool: the finding of the sample was lost`,
+    );
+  }
+}

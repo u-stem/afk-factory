@@ -7,7 +7,12 @@ import type { ProcessRegistry } from "@/server/infrastructure/process/process-re
 
 import { type BenchAgent, createBenchAgent } from "./agent";
 import type { CompareArgs } from "./args";
-import { type ArmPrompts, buildPrompts, type PromptSource } from "./arm";
+import {
+  type ArmPrompts,
+  buildPrompts,
+  checkReportReader,
+  type PromptSource,
+} from "./arm";
 import { estimateText, fitsLimit } from "./budget";
 import { judge } from "./judge";
 import {
@@ -58,7 +63,7 @@ function sameArms(a: Arm, b: Arm): boolean {
   return a.model === b.model && Bun.deepEquals(a.prompts, b.prompts);
 }
 
-// 2通りの指示文を作る。エージェントを起こす前に、すべて作れることを確かめる。
+// 2通りの指示文を作る。エージェントを起こす前に、すべて作れることと、報告を読めることを確かめる。
 async function createArms(
   options: BenchOptions,
   prepared: readonly PreparedProblem[],
@@ -87,6 +92,7 @@ async function createArms(
     buildPrompts(base, prepared, nonce),
     buildPrompts(working, prepared, nonce),
   ]);
+  await Promise.all([checkReportReader(base), checkReportReader(working)]);
   const [modelA, modelB] = args.models;
   const arms = {
     A: { source: base, model: modelA, prompts: promptsA },

@@ -99,8 +99,8 @@ function valueOf(args: readonly string[], name: string): string | undefined {
   return index === -1 ? undefined : args[index + 1];
 }
 
-// 作業ツリーと違う指示文を作るコミットを足す。`reader` は、報告を読むファイルの中身で、省くとファイルを置かない。
-async function commitPrompts(reader?: string): Promise<string> {
+// 作業ツリーと違う指示文を作るコミットを足す。`reader` は、報告を読むファイルの中身である。
+async function commitPrompts(reader: string): Promise<string> {
   await Bun.write(
     join(
       repository.root,
@@ -109,12 +109,10 @@ async function commitPrompts(reader?: string): Promise<string> {
     `export const preReviewPrompt = (input) => "OLD REVIEW " + JSON.stringify(input);
     export const preReviewReportPrompt = () => "OLD REPORT \`json\`";`,
   );
-  if (reader !== undefined) {
-    await Bun.write(
-      join(repository.root, "src/server/infrastructure/review-report.ts"),
-      reader,
-    );
-  }
+  await Bun.write(
+    join(repository.root, "src/server/infrastructure/review-report.ts"),
+    reader,
+  );
   repository.git("add", "-A");
   repository.git("commit", "-q", "-m", "prompts");
   return repository.git("rev-parse", "HEAD").trim();
@@ -212,7 +210,15 @@ describe("runBench", () => {
   test(
     "keeps the cost and the other side when the code of one side cannot read the report",
     async () => {
-      const base = await commitPrompts();
+      // 起動の前に読ませる見本は読めて、本物の報告だけを読めないコード。
+      const base = await commitPrompts(
+        `export const REVIEW_REPORT_FORMAT = {
+          parse: (value) => {
+            if (value.summary === "Summary") throw new Error("unreadable");
+            return value;
+          },
+        };`,
+      );
       const { finished } = await bench(FOUND, { base });
       const { runs } = await finished();
 
@@ -338,6 +344,27 @@ describe("runBench", () => {
       const { calls, run } = await bench(FOUND, { base: repository.base });
 
       expect(await messageOf(run())).toContain("The code of commit");
+      expect(calls()).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "starts nothing when the findings of the commit are in another form",
+    async () => {
+      // 指摘に `checked` の欄がなかったころのコミットと、同じ形を返す。
+      const base = await commitPrompts(
+        `export const REVIEW_REPORT_FORMAT = {
+          parse: ({ findings }) => ({
+            findings: findings.map(({ checked, ...finding }) => finding),
+          }),
+        };`,
+      );
+      const { calls, run } = await bench(FOUND, { base });
+
+      expect(await messageOf(run())).toMatch(
+        /The code of commit \w+ cannot read a report for this tool: [^]*checked/,
+      );
       expect(calls()).toEqual([]);
     },
     TIMEOUT_MS,
