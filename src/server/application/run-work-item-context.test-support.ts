@@ -7,6 +7,7 @@ import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
+import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type {
@@ -27,6 +28,7 @@ import type { MutationTest } from "@/server/domain/mutation-test";
 import type { ClaimCheck } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { PrePrReviewFix } from "@/server/domain/pre-pr-review-fix";
+import type { RunRecording } from "@/server/domain/recording";
 import type {
   NewRunRequirements,
   RunRequirements,
@@ -314,6 +316,34 @@ export function createFakeMutationTests(
   };
 }
 
+/**
+ * メモリに持つ、録画の記録の保存先。
+ *
+ * @param initial はじめから持つ記録。
+ * @returns 保存先。`rows` は、今の記録、`saved` は、書いた順の記録を返す。
+ */
+export function createFakeRunRecordings(
+  initial: readonly RunRecording[] = [],
+): RunRecordingRepository & {
+  rows(): readonly RunRecording[];
+  saved(): readonly RunRecording[];
+} {
+  const stored = new Map(initial.map((one) => [one.runId, one]));
+  const saved: RunRecording[] = [];
+  return {
+    save: (recording) => {
+      stored.set(recording.runId, recording);
+      saved.push(recording);
+    },
+    remove: (runId) => {
+      stored.delete(runId);
+    },
+    findByRun: (runId) => stored.get(runId),
+    rows: () => [...stored.values()],
+    saved: () => saved,
+  };
+}
+
 // 流れの文書のうち、実行の回がいちばん大きいものに、回を添えて返す。回が同じなら、あとの行を選ぶ。
 function latestByAttempt<T extends { readonly runId: string }>(
   rows: readonly T[],
@@ -585,6 +615,8 @@ export function fakeContext(
       commands: { run: unused },
       mutationReport: { clear: unused, read: unused },
       mutationTests: createFakeMutationTests(),
+      recordingFiles: { sizeOf: unused, clear: unused },
+      runRecordings: createFakeRunRecordings(),
       agent: { run: unused },
       agentVersion: { read: unused },
       pullRequests: {

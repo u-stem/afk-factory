@@ -24,6 +24,7 @@ import {
   createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunLaunches,
+  createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
@@ -324,6 +325,11 @@ function setUp(options: Options = {}) {
       read: async () => ({ kind: "missing" }),
     },
     mutationTests: createFakeMutationTests(),
+    recordingFiles: {
+      sizeOf: () => Promise.reject(new Error("not used")),
+      clear: () => Promise.reject(new Error("not used")),
+    },
+    runRecordings: createFakeRunRecordings(),
     claimChecks: createFakeClaimChecks(),
     workLog: { read: async () => ({ lines: [], headCut: false }) },
     launchRecords: { listByWorkItem: () => new Map() },

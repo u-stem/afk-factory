@@ -24,7 +24,7 @@ function setUp(
   const blocks = createStartBlocks();
   blocks.set("item-1", {
     reason: "extension_unavailable",
-    repository: "acme/kit",
+    githubId: "R_kit",
   });
   const clear = createClearProductExtension({
     repository: {
@@ -81,6 +81,17 @@ describe("createClearProductExtension", () => {
     clear("product-a", { githubId: "R_kit" });
 
     expect(blocks.list()).toEqual([]);
+  });
+
+  test("keeps the marks of another extension repository with the same name", () => {
+    const { clear, blocks } = setUp("cleared", {
+      ...LINKED,
+      extension: { fullName: "acme/kit", githubId: "R_recreated" },
+    });
+
+    clear("product-a", { githubId: "R_recreated" });
+
+    expect(blocks.list().length).toBe(1);
   });
 
   test("has the start checked after unlinking", () => {

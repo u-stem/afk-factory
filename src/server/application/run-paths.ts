@@ -45,3 +45,33 @@ export function mutationReportPath(
 ): string {
   return `${dirs.runs}/${runId}/mutation-report.json`;
 }
+
+/**
+ * 録画の操作の台本の絶対パスを返す。
+ *
+ * 作業のフォルダの外なので、コミットにも、検証の「コミットしていない変更」にも入らない。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param ownerId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。続きの実行も、同じ台本を使う。
+ * @returns 台本のファイルの絶対パス。ファイルがあるとは限らない。
+ */
+export function recordingScriptPath(
+  dirs: { readonly runs: string },
+  ownerId: string,
+): string {
+  return `${dirs.runs}/${ownerId}/recording-script.ts`;
+}
+
+/**
+ * 録画のコマンドが書き出す、録画のファイルの絶対パスを返す。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param runId コマンドを流す実行の ID。
+ * @returns 録画のファイルの絶対パス。ファイルがあるとは限らない。
+ */
+export function recordingVideoPath(
+  dirs: { readonly runs: string },
+  runId: string,
+): string {
+  return `${dirs.runs}/${runId}/recording.webm`;
+}

@@ -121,7 +121,7 @@ export function WorkItemsPage({
  * `productId` を渡すと、そのプロダクトの項目だけを並べる。
  * `firstRun` は、作業項目がまだ1件もないか(`isFirstRun`)。空のタブの文を決めるのに使う。
  * `fixLimit` は直しの上限で、進行中の行の段階に添える。ファクトリーの状態が読めていなければ undefined。
- * `factory` は、自動進行の入切(`sectionFactory`)で、自動進行が切れていることを伝える文を決める。ファクトリーの状態が読めていなければ undefined。
+ * `factory` は、自動進行の入切(`sectionFactory`)で、自動進行が切れていることを伝える文と、着手待ちの項目が並ぶ区切りを決める。ファクトリーの状態が読めていなければ undefined。
  */
 export function OpenWorkItems({
   tab,
@@ -145,7 +145,7 @@ export function OpenWorkItems({
   const now = useMinuteClock(
     items.some((item) => tabOfItem(item) === tab && hasClockRow(item)),
   );
-  const order = useWorkItemOrder(items, productId, now);
+  const order = useWorkItemOrder(items, productId, now, factory?.autoRun);
   // 空かどうかは、このタブに並べる件数で決める。
   const shownCount = order.items.filter(
     (item) => tabOfItem(item) === tab,

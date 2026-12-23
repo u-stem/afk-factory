@@ -1,0 +1,1 @@
+ALTER TABLE `run_recordings` ADD `needs_restore` integer DEFAULT false NOT NULL;

@@ -173,7 +173,7 @@ describe("createAfkctlUpdater", () => {
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
     // 時間切れは、起動から数える。短すぎると、負荷の下で、スクリプトが孫の pid を書く前に止められ、
-    // pid を待つ間(最長5秒)に、テストの上限(5秒)を超える。起動に余裕を持たせる。
+    // pid を待つ間(最長5秒)に、直に流す `bun test` の既定の上限(5秒)を超える。起動に余裕を持たせる。
     const { updater } = updaterOf(afkctl, folder, { timeoutMs: 2000 });
     const result = await updater.check();
     const child = await readPid(join(folder, "child"));
@@ -185,7 +185,10 @@ describe("createAfkctlUpdater", () => {
     const { afkctl, folder } = await fake(
       `sleep 60 &\necho $! > "$(dirname "$0")/child"\nwait`,
     );
-    const { updater, registry } = updaterOf(afkctl, folder);
+    // 時間切れでも同じ結果になる。登録で止まらなければ、テストの上限を超えて落ちるよう、時間切れを長くする。
+    const { updater, registry } = updaterOf(afkctl, folder, {
+      timeoutMs: 60_000,
+    });
     const checking = updater.check();
     const child = await readPid(join(folder, "child"));
     registry.stopAll();

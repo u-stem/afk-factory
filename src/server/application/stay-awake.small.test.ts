@@ -10,6 +10,10 @@ import type {
   SleepGuard,
 } from "@/server/application/ports/sleep-guard";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  createStartBlocks,
+  type StartBlocks,
+} from "@/server/application/start-blocks";
 import type { StartIdleReason } from "@/server/application/start-state";
 import { awakeMode, createKeepAwake } from "@/server/application/stay-awake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -164,6 +168,8 @@ type Options = {
   now?: Date;
   /** 着手できない印のある項目の ID。 */
   blocked?: readonly string[];
+  /** ほかの印を付ける。`blocked` の後に呼ぶ。 */
+  mark?: (blocks: StartBlocks) => void;
 };
 
 function workItemOf(id: string): WorkItem {
@@ -211,6 +217,11 @@ function setUp(options: Options = {}) {
     pausedAt: NOW,
     ...run,
   }));
+  const blocks = createStartBlocks();
+  for (const id of options.blocked ?? []) {
+    blocks.set(id, { reason: "missing_config", repository: "acme/web" });
+  }
+  options.mark?.(blocks);
   const keepAwake = createKeepAwake({
     guard,
     runs: {
@@ -233,10 +244,7 @@ function setUp(options: Options = {}) {
           : undefined,
       listStartCandidates: () => items,
     },
-    blocks: {
-      reasonOf: (id) =>
-        options.blocked?.includes(id) === true ? "missing_config" : undefined,
-    },
+    blocks,
     clock: { now: () => options.now ?? NOW },
   });
   return { keepAwake, held };
@@ -396,6 +404,102 @@ describe("createKeepAwake", () => {
     keepAwake();
 
     expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds the waiting mode when the only todo item waits for CI", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      items: [{ kind: "review" }],
+      mark: (blocks) => {
+        blocks.setWait("item-0", "ci_running");
+      },
+    });
+
+    keepAwake();
+
+    expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds nothing when the only todo item waits for CI and carries another start block", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      items: [{ kind: "review" }],
+      blocked: ["item-0"],
+      mark: (blocks) => {
+        blocks.setWait("item-0", "ci_running");
+      },
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test("holds the waiting mode when review is backed up and the only todo item waits for an earlier split item to merge", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "review_backlog",
+      items: [{}],
+      mark: (blocks) => {
+        blocks.setWait("item-0", "predecessor_unmerged");
+      },
+    });
+
+    keepAwake();
+
+    expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds nothing when the only todo item waits for an earlier split item to merge and carries another start block", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "review_backlog",
+      items: [{}],
+      blocked: ["item-0"],
+      mark: (blocks) => {
+        blocks.setWait("item-0", "predecessor_unmerged");
+      },
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
+  });
+
+  test.each([
+    "investigation_backlog",
+    "repository_busy",
+    "pull_request_busy",
+  ] as const)(
+    "holds nothing when the only todo item carries another wait (%s)",
+    (wait) => {
+      const { keepAwake, held } = setUp({
+        idleReason: "review_backlog",
+        items: [{}],
+        mark: (blocks) => {
+          blocks.setWait("item-0", wait);
+        },
+      });
+
+      keepAwake();
+
+      expect(held).toEqual([null]);
+    },
+  );
+
+  test("holds nothing when the only todo item waits for another setup item", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "usage_limited",
+      items: [{ kind: "setup" }],
+      mark: (blocks) => {
+        blocks.set("item-0", {
+          reason: "setup_in_progress",
+          repository: "acme/web",
+        });
+      },
+    });
+
+    keepAwake();
+
+    expect(held).toEqual([null]);
   });
 
   test("does not count items in review as items that would proceed", () => {

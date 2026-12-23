@@ -85,6 +85,7 @@ import {
   runDesigns,
   runLaunches,
   runMutationTests,
+  runRecordings,
   runRequirements,
   runs,
   runSessions,
@@ -1008,6 +1009,9 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(runMutationTests)
             .where(inArray(runMutationTests.runId, purgedRunIds))
+            .run();
+          tx.delete(runRecordings)
+            .where(inArray(runRecordings.runId, purgedRunIds))
             .run();
           tx.delete(prClaimChecks)
             .where(inArray(prClaimChecks.runId, purgedRunIds))

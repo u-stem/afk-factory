@@ -31,6 +31,12 @@ import {
 
 useScratch();
 
+// 止めた偽の git が、`release` を待つ回数の上限。1回は0.05秒なので、60秒になる。
+// 上限で自分から進むと、止まっている間に進むはずの呼び出しが待たされる誤りを、見逃す。テストの上限より十分長くする。
+const HOLD_TRIES = 1200;
+// 止めた git の時間切れ。既定(10秒)では、時間切れで錠が放され、同じ誤りを見逃す。
+const HOLD_TIMEOUT_MS = 60_000;
+
 // origin の既定のブランチに、コミットを1つ足す。
 function pushed(content: string): string {
   const sha = commit("change", put("README.md", content));
@@ -64,7 +70,7 @@ function holdingCallsTo(
     `case "$*" in *"--git-dir="${gitDir}*" ${subcommand} "*)`,
     `  echo held >> "${folder}/held"`,
     "  n=0",
-    `  while [ ! -f "${folder}/release" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done;;`,
+    `  while [ ! -f "${folder}/release" ] && [ $n -lt ${HOLD_TRIES} ]; do sleep 0.05; n=$((n+1)); done;;`,
     "esac",
   ].join("\n");
 }
@@ -202,7 +208,7 @@ describe("first clone under a name that differs in case", () => {
       `    "${Bun.which("git")}" "$@" || exit $?`,
       `    echo held >> "${folder}/held"`,
       "    n=0",
-      `    while [ ! -f "${folder}/release" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done`,
+      `    while [ ! -f "${folder}/release" ] && [ $n -lt ${HOLD_TRIES} ]; do sleep 0.05; n=$((n+1)); done`,
       "    exit 0",
       "  fi;;",
       "esac",
@@ -290,11 +296,11 @@ describe("sync that started earlier and writes later", () => {
       `  if mkdir "${folder}/older" 2>/dev/null; then`,
       `    echo held >> "${folder}/held"`,
       "    n=0",
-      `    while [ ! -f "${folder}/release" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done`,
+      `    while [ ! -f "${folder}/release" ] && [ $n -lt ${HOLD_TRIES} ]; do sleep 0.05; n=$((n+1)); done`,
       "  fi;;",
       "esac",
     ].join("\n");
-    const git = workspace(withFakeGit(body));
+    const git = workspace(withFakeGit(body), HOLD_TIMEOUT_MS);
     const older = git.sync(FULL_NAME);
     await untilHeld(1);
     gitOk(["push", "--quiet", origin, "HEAD:refs/heads/feature/afk-9"], work);

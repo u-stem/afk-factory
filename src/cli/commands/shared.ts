@@ -159,12 +159,10 @@ export function printStartAfter(
 
 /**
  * `--recording` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
- *
- * ファクトリーはまだ録画しないので、値を持つだけであることも伝える。
  */
 export const RECORDING_OPTION = {
   type: "boolean",
-  description: "録画を残すと決めておく（まだ録画はしない）",
+  description: "画面を変えたら、操作の録画を残す",
 } as const satisfies OptionSpec;
 
 /**

@@ -19,15 +19,15 @@ const INVALID = {
 
 const DENIED = {
   reason: "extension_denied",
-  repository: "acme/kit",
+  githubId: "X_kit",
 } as const;
 const UNAVAILABLE = {
   reason: "extension_unavailable",
-  repository: "acme/kit",
+  githubId: "X_kit",
 } as const;
 const BROKEN = {
   reason: "extension_invalid",
-  repository: "acme/kit",
+  githubId: "X_kit",
   issues: { items: [{ file: "mcp.json", problem: "not_json" }], omitted: 0 },
 } as const;
 
@@ -143,13 +143,13 @@ describe("createStartBlocks", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", block);
 
-      blocks.clearExtension("acme/kit");
+      blocks.clearExtension("X_kit");
 
       expect(blocks.list()).toEqual([]);
     },
   );
 
-  test("keeps a denied extension mark when clearing the other marks of the same name", () => {
+  test("keeps a denied extension mark when clearing the marks of work repositories", () => {
     const blocks = createStartBlocks();
     blocks.set("item-1", DENIED);
 
@@ -159,19 +159,19 @@ describe("createStartBlocks", () => {
     expect(blocks.get("item-1")).toEqual(DENIED);
   });
 
-  test("matches the repository of an extension mark regardless of case", () => {
+  test("tells apart the ids of extension marks that differ only in case", () => {
     const blocks = createStartBlocks();
     blocks.set("item-1", UNAVAILABLE);
 
-    blocks.clearExtension("Acme/Kit");
+    blocks.clearExtension("x_KIT");
 
-    expect(blocks.list()).toEqual([]);
+    expect(blocks.get("item-1")).toEqual(UNAVAILABLE);
   });
 
   test.each([
     [
       "another extension repository's mark",
-      { reason: "extension_unavailable", repository: "acme/other" },
+      { reason: "extension_unavailable", githubId: "X_other" },
     ],
     ["a missing config mark", MISSING],
     ["a repository mark", { reason: "no_push", repository: "acme/kit" }],
@@ -181,18 +181,18 @@ describe("createStartBlocks", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", block);
 
-      blocks.clearExtension("acme/kit");
+      blocks.clearExtension("X_kit");
 
       expect(blocks.get("item-1")).toEqual(block);
     },
   );
 
-  test("replaces the extension marks of the repository regardless of case, and keeps the wait", () => {
+  test("replaces the extension marks of the repository, and keeps the wait", () => {
     const blocks = createStartBlocks();
     blocks.set("item-1", UNAVAILABLE);
     blocks.setWait("item-1", "ci_running");
 
-    blocks.replaceExtension("Acme/Kit", DENIED);
+    blocks.replaceExtension("X_kit", DENIED);
 
     expect([blocks.get("item-1"), blocks.reasonOf("item-1")]).toEqual([
       DENIED,
@@ -203,7 +203,7 @@ describe("createStartBlocks", () => {
   test.each([
     [
       "another extension repository's mark",
-      { reason: "extension_unavailable", repository: "acme/other" },
+      { reason: "extension_unavailable", githubId: "X_other" },
     ],
     ["a repository mark", { reason: "no_push", repository: "acme/kit" }],
   ] as const)(
@@ -212,7 +212,7 @@ describe("createStartBlocks", () => {
       const blocks = createStartBlocks();
       blocks.set("item-1", block);
 
-      blocks.replaceExtension("acme/kit", DENIED);
+      blocks.replaceExtension("X_kit", DENIED);
 
       expect(blocks.get("item-1")).toEqual(block);
     },
@@ -222,7 +222,7 @@ describe("createStartBlocks", () => {
     const blocks = createStartBlocks();
     blocks.setWait("item-1", "ci_running");
 
-    blocks.replaceExtension("acme/kit", DENIED);
+    blocks.replaceExtension("X_kit", DENIED);
 
     expect(blocks.get("item-1")).toBeUndefined();
   });
@@ -337,7 +337,7 @@ describe("createStartBlocks", () => {
       blocks.set("item-1", BROKEN);
       blocks.setWait("item-1", "investigation_backlog");
 
-      blocks.clearExtension("acme/kit");
+      blocks.clearExtension("X_kit");
 
       expect(blocks.reasonOf("item-1")).toBe("investigation_backlog");
     });

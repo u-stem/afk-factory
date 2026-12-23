@@ -43,6 +43,18 @@ import { useSnapshots } from "@/server/infrastructure/git/test-git.test-support"
 const T0 = new Date("2026-12-23T08:00:00.000Z");
 const EDITED = MANY_LINES.replace("line 3\n", "line 3, edited\n");
 
+// 今のテストが始めた、依頼と実行。
+let resolving: Promise<void> | undefined;
+
+// 時間切れになったテストの実行は、止まらずに動き続ける。終わるのを待ってから、フォルダと DB を片づける。
+// 待たないと、閉じた DB に触れた例外が、次のテストの失敗になり、残りのテストが続けて落ちる。
+// `afterEach` は付けた順に動くので、フォルダを消す `useScratch` より先に付ける。
+afterEach(async () => {
+  // 実行の失敗は、`resolve` を待つテストが受け取る。
+  await resolving?.catch(() => undefined);
+  resolving = undefined;
+});
+
 useScratch();
 
 const histories = useSnapshots<ReturnType<typeof diverge>>();
@@ -170,7 +182,7 @@ function setUp(mergeable: PullRequestMergeable = "conflicting") {
     },
   });
   // 衝突の解消を頼み、その実行が終わるのを待つ。
-  async function resolve(kind: ConflictKind) {
+  async function requestAndSettle(kind: ConflictKind) {
     queueEntry(
       {
         changeRequests: createSqliteChangeRequestRepository(db),
@@ -192,6 +204,10 @@ function setUp(mergeable: PullRequestMergeable = "conflicting") {
     );
     await world.startNext();
     await world.settled();
+  }
+  function resolve(kind: ConflictKind): Promise<void> {
+    resolving = requestAndSettle(kind);
+    return resolving;
   }
   return { ...history, resolve, inOrigin, pushes, launches, checked };
 }

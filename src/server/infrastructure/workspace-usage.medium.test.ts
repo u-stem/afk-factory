@@ -89,7 +89,8 @@ describe("createWorkspaceMeter", () => {
       dirs: [base],
       env: ENV,
       timeoutMs: 200,
-      command: ["/bin/sh", "-c", "sleep 5", "sh"],
+      // 眠りが終わっても、同じ null になる。止めなければ、テストの上限を超えて落ちるよう、長く眠る。
+      command: ["/bin/sh", "-c", "sleep 60", "sh"],
     }).measure();
 
     expect(bytes).toBeNull();

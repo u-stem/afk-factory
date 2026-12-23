@@ -128,7 +128,8 @@ describe("createClaudeLogin", () => {
     const command = fakeClaude("sleep 30");
 
     expect(await login(command, 100)).toBeUndefined();
-  });
+    // 渡した時間を使わなければ、既定の時間切れ(10秒)で同じ結果になる。それより短く決めて、落ちるようにする。
+  }, 8000);
 
   test("reads the login of a claude that answers within the given time", async () => {
     const command = fakeClaude(statusOf({ loggedIn: true }));

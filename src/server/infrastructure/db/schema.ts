@@ -201,7 +201,7 @@ export const runs = sqliteTable(
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // 終わった時刻。終わるまでは NULL。
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
-    // 実行が動いていた時間(ミリ秒)。setup と checks と mutation のコマンドの時間を含む。
+    // 実行が動いていた時間(ミリ秒)。setup と checks と mutation と recording のコマンドの時間を含む。
     activeMs: integer("active_ms").notNull(),
     // 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。
     costUsd: real("cost_usd").notNull(),
@@ -554,6 +554,30 @@ export const runMutationTests = sqliteTable(
     primaryKey({ columns: [table.runId, table.headSha] }),
   ],
 );
+
+// 録画の記録。リポジトリの設定に `recording` があり、「録画を残す」が入の実行が、画面のコードを変えた PR を作る直前に、コマンドを流したか、流せなかったときに書く。
+// 実行ごとに1行である。流す前に、途中(`started`)の行を書き、終えたら結果(`finished`)に書き換える。別のコミットで録り直したときは、置き換える。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runRecordings = sqliteTable("run_recordings", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 録ったか、録ろうとした、検証済みのコミット。
+  headSha: text("head_sha").notNull(),
+  // 状態。`started`(途中)か `finished`(終えた)。値は domain が決め(`RunRecording`)、CHECK を付けない(同上)。
+  state: text("state").notNull(),
+  // 結果。`recorded`(録れた)か `not_recorded`(録れなかった)。途中の行は NULL。値は domain が決める。
+  outcome: text("outcome"),
+  // 録れなかった理由。値は domain が決める(`RECORDING_REASONS`)。`not_recorded` の行だけが持つ。
+  reason: text("reason"),
+  // コマンドの後に、作業のフォルダを戻せず、まだ片づけていないか。再開した実行が、検証の前に、`head_sha` へ戻してから偽にする。
+  needsRestore: integer("needs_restore", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  // 始めた時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // PR の本文の確かめの結果。PR を作るか書き換える実行が、本文に書いたコマンドと主張を、記録と照らしたときに足す。
 // 記録するだけで、ファクトリーの動きは変えない。実行ごとに1行で、再開した実行は、同じ行を置き換える。

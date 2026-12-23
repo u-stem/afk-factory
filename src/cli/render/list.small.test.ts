@@ -142,7 +142,7 @@ describe("renderUnfinished", () => {
     ]);
   });
 
-  test("puts the items that wait for a review or a fix in one section below the running ones", () => {
+  test("puts the items that wait for other work or the CI in one section below the running ones", () => {
     const list = {
       items: [
         summary({ number: 4, title: "待つ項目" }),
@@ -161,6 +161,18 @@ describe("renderUnfinished", () => {
           factoryWait: { reason: "reviewing", reviewNumber: 5 },
         }),
         summary({ number: 6, title: "動く項目", status: "running" }),
+        summary({
+          number: 7,
+          title: "CI を待つレビュー",
+          kind: "review",
+          startBlocker: "ci_running",
+        }),
+        summary({
+          number: 8,
+          title: "CI が失敗した",
+          status: "merge_checking",
+          postMergeProblem: "ci_failed",
+        }),
       ],
       doneCount: 0,
       doneCountByProduct: {},
@@ -169,11 +181,32 @@ describe("renderUnfinished", () => {
     expect(
       unfinished(list, [], MARKED).filter((line) => /^[!✗›-] /.test(line)),
     ).toEqual([
+      "! マージ後の CI 待ち 1",
       "› 進行中 1",
-      "› レビュー・修正待ち 2",
-      "› マージ後の CI 待ち 1",
+      "› 結果待ち 4",
       "- 着手待ち 1  上から順に着手します",
     ]);
+  });
+
+  test("keeps a queued item that waits for the CI in the queue while auto-run is off", () => {
+    const list = {
+      items: [
+        summary({
+          number: 7,
+          title: "CI を待つレビュー",
+          kind: "review",
+          startBlocker: "ci_running",
+        }),
+      ],
+      doneCount: 0,
+      doneCountByProduct: {},
+    };
+
+    expect(
+      unfinished(list, [], PLAIN, {
+        factory: { autoRun: false, updatePending: null },
+      })[0],
+    ).toBe("着手待ち 1  自動進行が切れているため着手されません");
   });
 
   test("puts the section of the items that wait for input first, above the failed ones", () => {

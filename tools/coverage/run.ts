@@ -23,6 +23,11 @@ const REPORT_DIR = join(ROOT, "coverage");
 // 流すたびに書き直す。なくても流せる。CI は、このファイルをキャッシュに残す(.github/workflows/ci.yml)。
 const TIMINGS_FILE = join(ROOT, "node_modules/.cache/test-timings.json");
 
+// テスト1本の時間の上限(ミリ秒)。`bun run test:parallel` と CI の上限は、ここだけで決める。
+// Bun の既定の5秒では、順番待ちに入らない実行(個別のテスト、ミューテーションテスト、`tsc` など)と重なったときに、
+// ふだんは1秒ほどのテストまで落ちるため、延ばす。止まったテストは、この上限で落ちる。
+const TEST_TIMEOUT_MS = 20_000;
+
 const HANDLED_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 
 type HandledSignal = (typeof HANDLED_SIGNALS)[number];
@@ -65,6 +70,8 @@ async function main(): Promise<number> {
         "--pass-with-no-tests",
         `--timings=${TIMINGS_FILE}`,
         "--update-timings",
+        // 同じ引数が2つあると、Bun は後ろを使う。渡された `--timeout` が勝つよう、受け取った引数より前に置く。
+        `--timeout=${TEST_TIMEOUT_MS}`,
         ...process.argv.slice(2),
       ],
       {

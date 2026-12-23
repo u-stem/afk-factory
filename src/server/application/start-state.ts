@@ -75,7 +75,7 @@ export function ghFailureIdleReason(failure: GhFailure): StartIdleReason {
 /**
  * 着手しなかった理由を、解け方で3つに振り分ける。
  *
- * - `itself`: 時間が経つか、人が別の場所から PR を取り込むと、人の手を借りずに解ける
+ * - `itself`: 時間が経つか、人が別の場所から PR を取り込むと、この Mac の前で誰かが何かをしなくても解ける
  * - `person`: この Mac の前で誰かが何かをしないと解けない。`reason` は、振り分けた後の理由
  * - `none`: 解くことがない(着手の確かめが、そもそも着手の対象にしない)
  *

@@ -44,6 +44,7 @@ import type { ReadProductStage } from "@/server/application/ports/product-stage"
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { PullRequestIntakeStore } from "@/server/application/ports/pull-request-intake-store";
 import type { PullRequestReviewStore } from "@/server/application/ports/pull-request-review-store";
+import type { RecordingFiles } from "@/server/application/ports/recording-files";
 import type {
   RepoConfig,
   RepoConfigRead,
@@ -56,6 +57,7 @@ import type {
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
+import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
 import type {
   Run,
   RunChanges,
@@ -180,6 +182,10 @@ export type RunWorkItemDeps = {
   readonly mutationReport: MutationReportFile;
   /** ミューテーションテストを流したか、流さなかった記録を、書いて読む。途中で止まった実行の片づけと、PR の本文の記録にも使う。 */
   readonly mutationTests: MutationTestRepository;
+  /** 録画の台本があるかと、録画のコマンドが書いた録画を確かめ、録画を消す。 */
+  readonly recordingFiles: RecordingFiles;
+  /** 録画を録れたか、録れなかった記録を、書いて読む。途中で止まった実行の片づけにも使う。 */
+  readonly runRecordings: RunRecordingRepository;
   readonly agent: AgentRunner;
   /** コードを動かすレビューが、読む起動の前に、claude の版を読む。版によって、渡す道具の決め方が違うため。 */
   readonly agentVersion: AgentVersionSource;
@@ -587,7 +593,7 @@ export type SecondarySessionOptions = {
 /**
  * 1つの実行の金額と動いた時間を数え、実行に書く。
  *
- * 動いた時間には、エージェントの時間と、setup と checks と mutation のコマンドの時間を数える。
+ * 動いた時間には、エージェントの時間と、setup と checks と mutation と recording のコマンドの時間を数える。
  * 自身は、実行の主のセッションの分を数える。主のセッションのほかのセッションは `openSession` で開く。
  */
 export type RunUsage = SessionUsage & {

@@ -192,7 +192,8 @@ describe("probeServer", () => {
     expect(
       await probeServer(23500, transport, { ...HELD, timeoutMs: 10 }),
     ).toEqual({ kind: "unknown", reason: "timeout" });
-  });
+    // 渡した時間を使わなければ、既定の時間切れ(8秒)で同じ結果になる。それより短く決めて、落ちるようにする。
+  }, 6000);
 
   test("waits longer than the server may hold the answer back", () => {
     // サーバーは、ログインの状態を読む間、答えを5秒まで待たせることがある。

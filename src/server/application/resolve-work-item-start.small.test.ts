@@ -21,14 +21,16 @@ function blocks(
   options: { readonly backlog?: boolean } = {},
 ) {
   const marks = createStartBlocks();
-  if (reason === "missing_config" || reason === "extension_unavailable") {
+  if (reason === "missing_config") {
     marks.set(ITEM.id, { reason, repository: "acme/web" });
+  } else if (reason === "extension_unavailable") {
+    marks.set(ITEM.id, { reason, githubId: "X_kit" });
   } else if (reason === "invalid_config") {
     marks.set(ITEM.id, { reason, repository: "acme/web", issues: ISSUES });
   } else if (reason === "extension_invalid") {
     marks.set(ITEM.id, {
       reason,
-      repository: "acme/kit",
+      githubId: "X_kit",
       issues: EXTENSION_ISSUES,
     });
   }

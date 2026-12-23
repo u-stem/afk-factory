@@ -449,9 +449,9 @@ const startAfterInput = startAfterText.describe(
   `Do not start the item before this time: ISO 8601 with an offset or Z, for example 2026-12-24T17:00:00+09:00. It must be in the future and at most ${START_AFTER_MAX_DAYS} days ahead.`,
 );
 
-// 録画のコマンドは、まだ流さない。値だけを持つことを、呼ぶ側に伝える。流すようにしたら、文を直す。
+// 入にしても、録らない項目がある。録る条件を、呼ぶ側に伝える。条件の SSOT は `recordScreen`(`run-work-item-recording.ts`)である。
 const RECORDING_TEXT =
-  "Whether the user wants a screen recording kept for this item. The choice is only stored for now: the factory does not record yet.";
+  "Whether the user wants a screen recording kept for this item. The factory records only a feature, bug or chore item whose change touches UI code, in a repository whose config has a recording command.";
 const recordingInput = z.boolean();
 
 // 追加の入力。種別は、省くと既定(`feature`)にする。CLI と同じである。
