@@ -90,6 +90,8 @@
 - 依存は「共有 → 機能 → app」の一方向にだけ許す
 - 機能から別の機能は import しない
 - 機能の中は `api/`、`components/`、`hooks/`、`lib/` のどれかに置く
+- 例外として、`client/features/docs/` のページの一覧だけは、`docs/guide/` を import できる
+  - 画面に出すガイドの本文を、画面のファイルに含めるため
 
 ### 共有の依存
 

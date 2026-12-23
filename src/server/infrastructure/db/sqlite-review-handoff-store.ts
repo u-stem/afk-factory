@@ -16,7 +16,12 @@ import type {
   ReviewHandoffStore,
   UndecidedRead,
 } from "@/server/application/ports/review-handoff-store";
-import { FINDING_ENTRY_KINDS } from "@/server/domain/change-request";
+import {
+  FINDING_ENTRY_KINDS,
+  type FindingPlacement,
+  findingPlacementOf,
+  isChangeRequestEntryKind,
+} from "@/server/domain/change-request";
 import { isOneOf } from "@/server/domain/is-one-of";
 import {
   findingFixRoundsBefore,
@@ -43,8 +48,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 import {
   appendEntries,
-  autoConflictOnlyEntryIds,
-  hasOtherThanFindings,
+  entryKindsOf,
   insertRequest,
   queuedFindingEntryIds,
   removeEntries,
@@ -63,6 +67,16 @@ import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 const CANDIDATE_STATUSES = ["reported", "done", "canceled"] as const;
 
 const HANDED_OFF = "handed_off";
+
+// 並んでいる依頼に、指摘をどう置くか。知らない種別の中身があれば、差し替えも足しもせずに待つ。
+function placementIn(
+  entries: readonly { readonly kind: string }[],
+): FindingPlacement {
+  const known = entries.flatMap(({ kind }) =>
+    isChangeRequestEntryKind(kind) ? [{ kind }] : [],
+  );
+  return known.length === entries.length ? findingPlacementOf(known) : "wait";
+}
 
 // 同じ PR のレビューを、新しい順に並べたもの。各行は、指摘を渡したかを持つ。
 type PullRequestReview = {
@@ -313,26 +327,18 @@ export function createSqliteReviewHandoffStore(
             chainFrom(reviewsOf(tx, input.pullRequestId), input.runId),
           );
           if (rounds >= input.roundLimit) return refuse("limit_reached");
-          // ファクトリーが並べた衝突の解消だけの依頼は、この判断が決まるまで始まらない(`review-resolution-hold.ts`)。待つと、互いに待ち続けるので、中身を指摘に差し替える。
-          // 解消は落としてよい。衝突が残れば、修正の後の PR の取り込みが、また並べる。
-          const autoConflicts =
-            queued === undefined ? [] : autoConflictOnlyEntryIds(tx, queued.id);
-          const swaps = autoConflicts.length > 0;
-          // ほかは、指摘だけの依頼にだけ、足す。人の中身や、GitHub のコメントと並べると、設定と PR の状態を見る確かめが、指摘だけの依頼のものと食い違う。
+          const queuedEntries =
+            queued === undefined ? [] : entryKindsOf(tx, queued.id);
+          const placement = placementIn(queuedEntries);
           // 待つのは、依頼が始まるか取り下げられるまで、先頭が動くまで、期間を過ぎるまでである。
-          if (
-            queued !== undefined &&
-            !swaps &&
-            hasOtherThanFindings(tx, queued.id)
-          ) {
-            return { kind: "waiting" };
-          }
+          if (placement === "wait") return { kind: "waiting" };
+          const swaps = placement === "replace";
           // 同じ版の、前のレビューの指摘は、差し替える。空きは、消した後の数で決める。
           const replaced =
             queued === undefined
               ? []
               : swaps
-                ? autoConflicts
+                ? queuedEntries.map((entry) => entry.id)
                 : queuedFindingEntryIds(tx, queued.id, input.reviewedHeadSha);
           const existing =
             queued === undefined

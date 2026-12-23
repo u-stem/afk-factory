@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   proseClassName,
   proseHeadingClassName,
-} from "@/client/features/work-items/components/markdown-prose";
+} from "@/client/components/markdown-prose";
 
 describe("proseHeadingClassName", () => {
   test.each([

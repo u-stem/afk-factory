@@ -53,6 +53,7 @@ const REVIEW_CAUSE_TEXTS = {
   finding_label_gone: null,
   finding_label_unverified: null,
   review_undecided: null,
+  held: null,
 } as const satisfies Record<Exclude<Cause, StartBlocker>, string | null>;
 
 // 待っているものか、止めているものを読めないとき(知らない値を返す新しいサーバーなど)の文。

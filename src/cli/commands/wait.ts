@@ -244,7 +244,7 @@ async function read(
   const latestRun = runs[0];
   const reviewId = detail.review?.id;
   const { changeRequest } = detail;
-  // ファクトリーが並べた衝突の解消は、頼む操作で始められるので、止まっているとは数えない。
+  // ファクトリーが並べた衝突の解消は、頼む操作で、人が頼んだ依頼に替えられるので、止まっているとは数えない。
   const requestStopped =
     changeRequest?.wait?.actor === "person" &&
     !isAutomaticResolutionNotStarting(changeRequest);
@@ -260,7 +260,7 @@ async function read(
     ),
     attention: factory.attention.filter((entry) => isAttentionOf(entry, id)),
     pullRequestWait: detail.pullRequestWait ?? null,
-    // 結果の確認(`review_reported`)は、修正依頼が止まっているときだけ含める。指摘を渡すかをファクトリーが決めるまでの間も出るので、いつも含めると、途中で返ってしまうため。
+    // 結果の確認(`review_reported`)は、修正依頼が止まっているときだけ含める。依頼が並ぶのは確認待ちの項目だけなので、返るかは変えず、確認待ちの PR が返るときに添える出番だけを決める。指摘を渡すかをファクトリーが決めるまでの間も出るので、いつも含めると、途中で返ってしまうため。
     reviewStops: factory.attention.filter(
       (entry) =>
         reviewId !== undefined &&
@@ -883,7 +883,7 @@ export const waitCommand: CommandSpec = {
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     [
       "afkctl wait 16 --for checkable",
-      "#16 の PR を確かめられるまで待つ。待っても進まなければ、終了コード 6",
+      "PR を確かめられるまで待つ。進まないか、確認待ち前に出番があれば終了コード 6",
     ],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [

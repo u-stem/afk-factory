@@ -20,6 +20,7 @@ import { fakeHost } from "@/cli/service/service.test-support";
 import type {
   AuditProposals,
   Factory,
+  LeftoverIssue,
   Metrics,
   MetricsSeries,
   RepeatedFailures,
@@ -255,6 +256,20 @@ export function summary(
   };
 }
 
+/** 並んでいる依頼の、サーバーの答えの欄の見本。どの決まりにも当たらず、頼み直しても枠を待つだけである。 */
+export const REQUEST_ANSWERS: Pick<
+  NonNullable<WorkItemDetail["changeRequest"]>,
+  "outlook" | "askedWait"
+> = {
+  outlook: {
+    neverStarts: false,
+    mayBecomeFindings: false,
+    keepsFindingsWaiting: false,
+    reviewMayFollow: true,
+  },
+  askedWait: null,
+};
+
 /** 作業項目1件の見本。 */
 export function detail(
   overrides: Partial<WorkItemDetail> = {},
@@ -297,6 +312,7 @@ export function detail(
     findingFixWait: null,
     factoryWait: null,
     pullRequestWait: null,
+    runningFix: null,
     review: null,
     audit: null,
     auditRequestable: false,
@@ -307,6 +323,7 @@ export function detail(
     postMerge: null,
     doneReason: null,
     issueClose: null,
+    issueLeftover: null,
     changeRequest: null,
     createdAt: "2026-12-04T00:05:00.000Z",
     updatedAt: "2026-12-04T00:35:00.000Z",
@@ -1143,6 +1160,36 @@ export function settingChanges(
       },
     ],
     hasMore: false,
+    ...overrides,
+  };
+}
+
+/** マージの後に元の Issue が残っている項目の見本。入れなかった部分を2つ持つ。 */
+export function leftoverIssue(
+  overrides: Partial<LeftoverIssue> = {},
+): LeftoverIssue {
+  return {
+    id: "0192ce07-0000-7000-8000-000000000016",
+    number: 16,
+    title: "並べ替えを足す",
+    mergedAt: "2026-12-06T01:00:00.000Z",
+    issue: {
+      repository: "acme/web",
+      number: 7,
+      url: "https://github.com/acme/web/issues/7",
+    },
+    issueLeftover: {
+      state: "open",
+      closable: true,
+      omissions: {
+        kind: "listed",
+        parts: [
+          { part: "MARK-part", reason: "MARK-reason", decidedBy: "agent" },
+          { part: "MARK-second", reason: null, decidedBy: "human" },
+        ],
+      },
+      pullRequestUrl: "https://github.com/acme/web/pull/12",
+    },
     ...overrides,
   };
 }

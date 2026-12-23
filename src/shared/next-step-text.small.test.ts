@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  CHANGE_REQUEST_ENTRY_KINDS,
-  isAutoConflictOnly,
-  isFindingOnly,
-} from "@/server/domain/change-request";
-import {
   FINDINGS_NOT_ADDED_TEXT,
   incompleteReportText,
   MERGED_QUEUED_TEXT,
@@ -16,438 +11,168 @@ import {
   relabelCountText,
 } from "@/shared/next-step-text";
 
-const SCREEN = { kind: "screen", finding: null };
-const FINDING = { kind: "review_finding", finding: { title: "名前" } };
-const AUTO_CONFLICT = { kind: "auto_conflict", finding: null };
+type Request = NonNullable<NextStepItem["changeRequest"]>;
+type Outlook = NonNullable<Request["outlook"]>;
 
 function item(overrides: Partial<NextStepItem> = {}): NextStepItem {
   return {
     status: "in_review",
     changeRequest: null,
-    review: { number: 30, status: "reported", findingCount: 0 },
+    runningFix: null,
+    review: { number: 30 },
     originItem: null,
-    doneReason: null,
     ...overrides,
   };
 }
 
 function run(overrides: Partial<NextStepRun> = {}): NextStepRun {
-  return {
-    result: "succeeded",
-    prNumber: 12,
-    changeRequest: null,
-    handoff: null,
-    ...overrides,
-  };
+  return { handoff: null, ...overrides };
 }
 
+// サーバーの答えを持つ、並んでいる依頼。省いた答えは、人の依頼だけの修正で、後にレビューが始まらないときのものである。
 function queued(
-  entries: NonNullable<NextStepItem["changeRequest"]>["entries"],
-  willStart = true,
-): NextStepItem["changeRequest"] {
-  return { entries, willStart };
+  outlook: Partial<Outlook> = {},
+  request: Partial<Request> = {},
+): Request {
+  return {
+    willStart: true,
+    wait: null,
+    outlook: {
+      neverStarts: false,
+      mayBecomeFindings: false,
+      keepsFindingsWaiting: false,
+      reviewMayFollow: false,
+      ...outlook,
+    },
+    ...request,
+  };
 }
 
 describe("nextStepText", () => {
   describe("an item that made the pull request", () => {
-    test("says that a fix of only human requests runs no review after it", () => {
-      expect(
-        nextStepText(item({ changeRequest: queued([SCREEN]) }), [run()]),
-      ).toBe(`修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`);
+    test.each<[string, Partial<Outlook>, string | null]>([
+      [
+        "no review follows",
+        {},
+        `修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
+      ],
+      [
+        "no review follows and the findings wait",
+        { keepsFindingsWaiting: true },
+        `修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`,
+      ],
+      [
+        "a review may follow and the findings wait",
+        { reviewMayFollow: true, keepsFindingsWaiting: true },
+        `修正を始めます。${FINDINGS_NOT_ADDED_TEXT}`,
+      ],
+      ["a review may follow", { reviewMayFollow: true }, null],
+      ["the request may become findings", { mayBecomeFindings: true }, null],
+    ])("tells of a queued request when %s", (_case, outlook, expected) => {
+      expect(nextStepText(item({ changeRequest: queued(outlook) }), [])).toBe(
+        expected,
+      );
     });
 
-    test("leaves out that the fix starts when the request does not start", () => {
+    test.each<[string, Partial<Request>]>([
+      ["does not start", { willStart: false }],
+      // 人が頼んだ依頼は、利用の上限で止まっていても、`willStart` は真である。
+      ["is stopped by something", { wait: { cause: "usage_limited" } }],
+    ])(
+      "leaves out that the fix starts when the request %s",
+      (_case, request) => {
+        expect(
+          nextStepText(item({ changeRequest: queued({}, request) }), []),
+        ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
+      },
+    );
+
+    test("says that no review runs after the fix that runs", () => {
       expect(
-        nextStepText(item({ changeRequest: queued([SCREEN], false) }), [run()]),
+        nextStepText(
+          item({ status: "running", runningFix: { reviewMayFollow: false } }),
+          [],
+        ),
       ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
     });
 
-    test("says that the findings of the review are not added to a request with human entries", () => {
+    test("does not say that no review runs after the fix that runs when one may follow", () => {
       expect(
         nextStepText(
-          item({
-            changeRequest: queued([SCREEN]),
-            review: { number: 30, status: "reported", findingCount: 2 },
-          }),
-          [run()],
+          item({ status: "running", runningFix: { reviewMayFollow: true } }),
+          [],
         ),
-      ).toBe(
-        `修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`,
-      );
+      ).toBeNull();
     });
 
-    test.each([
-      ["a human entry", SCREEN],
-      ["a GitHub comment", { kind: "review_comment", finding: null }],
-      ["a conflict resolution", { kind: "conflict", finding: null }],
-    ] as const)(
-      "says that the findings of the review are not added to a request that mixes findings and %s",
-      (_, other) => {
-        expect(
-          nextStepText(
-            item({
-              changeRequest: queued([FINDING, other]),
-              review: { number: 30, status: "reported", findingCount: 2 },
-            }),
-            [run()],
-          ),
-        ).toBe(`修正を始めます。${FINDINGS_NOT_ADDED_TEXT}`);
-      },
-    );
-
-    describe("a queued request of only the resolution that the factory queued", () => {
-      test.each([
-        ["waits to start", { status: "todo", findingCount: null }, true],
-        ["waits to start", { status: "todo", findingCount: null }, false],
-        ["runs", { status: "running", findingCount: null }, true],
-        ["runs", { status: "running", findingCount: null }, false],
-        ["is paused", { status: "paused", findingCount: null }, true],
-        ["is paused", { status: "paused", findingCount: null }, false],
-        ["is on hold", { status: "on_hold", findingCount: null }, true],
-        ["is on hold", { status: "on_hold", findingCount: null }, false],
-        [
-          "waits for input",
-          { status: "awaiting_input", findingCount: null },
-          true,
-        ],
-        [
-          "waits for input",
-          { status: "awaiting_input", findingCount: null },
-          false,
-        ],
-        ["has failed", { status: "failed", findingCount: null }, true],
-        ["has failed", { status: "failed", findingCount: null }, false],
-        [
-          "has findings that may be undecided",
-          { status: "reported", findingCount: 2 },
-          false,
-        ],
-        [
-          "has an unknown count of findings that may be undecided",
-          { status: "reported", findingCount: null },
-          false,
-        ],
-        [
-          "waits for the findings to be handed off",
-          {
-            status: "reported",
-            findingCount: 2,
-            findingFixWait: "handoff_pending",
-          },
-          false,
-        ],
-        [
-          "waits for the review after an earlier fix",
-          {
-            status: "reported",
-            findingCount: 2,
-            findingFixWait: "rereview_pending",
-          },
-          true,
-        ],
-      ] as const)(
-        "says nothing while the review %s (%o, will start: %p)",
-        (_, review, willStart) => {
-          expect(
-            nextStepText(
-              item({
-                changeRequest: queued([AUTO_CONFLICT], willStart),
-                review: { number: 30, ...review },
-              }),
-              [run()],
-            ),
-          ).toBeNull();
-        },
-      );
-
-      test.each([
-        ["has findings that are not handed off", "reported", 2, true],
-        ["has no findings", "reported", 0, false],
-        ["is done", "done", 2, false],
-        ["is canceled", "canceled", null, false],
-      ] as const)(
-        "says that no review runs after it when the review %s",
-        (_, status, findingCount, willStart) => {
-          expect(
-            nextStepText(
-              item({
-                changeRequest: queued([AUTO_CONFLICT], willStart),
-                review: { number: 30, status, findingCount },
-              }),
-              [run()],
-            ),
-          ).toBe(
-            `${willStart ? "修正を始めます。" : ""}${NO_REREVIEW_AFTER_FIX_TEXT}`,
-          );
-        },
-      );
-
-      test("says that no review runs after it once the resolution runs", () => {
-        expect(
-          nextStepText(
-            item({
-              status: "running",
-              review: { number: 30, status: "reported", findingCount: 2 },
-            }),
-            [
-              run({
-                result: "running",
-                changeRequest: { entries: [AUTO_CONFLICT] },
-              }),
-            ],
-          ),
-        ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
-      });
-    });
-
-    test.each(CHANGE_REQUEST_ENTRY_KINDS)(
-      "agrees with the server on whether a request of only %s may be replaced by the findings",
-      (kind) => {
-        const entry = kind === FINDING.kind ? FINDING : { kind, finding: null };
-        const text = nextStepText(
-          item({
-            changeRequest: queued([entry]),
-            review: { number: 30, status: "running", findingCount: null },
-          }),
-          [run()],
-        );
-
-        // 指摘だけの依頼は、差し替えによらず、再レビューの文を出さない。
-        expect(text === null).toBe(
-          isAutoConflictOnly([{ kind }]) || isFindingOnly([{ kind }]),
-        );
-      },
-    );
-
-    test("says that the findings are not added when a GitHub comment is queued with the resolution of the factory", () => {
-      expect(
-        nextStepText(
-          item({
-            changeRequest: queued([
-              AUTO_CONFLICT,
-              { kind: "review_comment", finding: null },
-            ]),
-            review: { number: 30, status: "reported", findingCount: 2 },
-          }),
-          [run()],
-        ),
-      ).toBe(
-        `修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`,
-      );
-    });
-
-    test.each(CHANGE_REQUEST_ENTRY_KINDS)(
-      "agrees with the server on whether a request of only %s keeps the findings waiting",
-      (kind) => {
-        const entry = kind === FINDING.kind ? FINDING : { kind, finding: null };
-        const text = nextStepText(
-          item({
-            changeRequest: queued([entry]),
-            review: { number: 30, status: "reported", findingCount: 2 },
-          }),
-          [run()],
-        );
-
-        expect(text?.includes(FINDINGS_NOT_ADDED_TEXT) ?? false).toBe(
-          !isFindingOnly([{ kind }]) && !isAutoConflictOnly([{ kind }]),
-        );
-      },
-    );
-
-    test("says that the findings are not added to a queued request while a fix of only human requests runs", () => {
+    test("says that the findings are not added to a queued request while a fix runs", () => {
       expect(
         nextStepText(
           item({
             status: "running",
-            changeRequest: queued([FINDING, SCREEN], false),
-            review: { number: 30, status: "reported", findingCount: 2 },
+            runningFix: { reviewMayFollow: false },
+            changeRequest: queued({
+              keepsFindingsWaiting: true,
+              reviewMayFollow: true,
+            }),
           }),
-          [run({ result: "running", changeRequest: { entries: [SCREEN] } })],
+          [],
         ),
       ).toBe(`${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`);
     });
 
-    test("says that the findings are not added to a mixed request that does not start", () => {
+    test("tells of the queued request while a fix runs that a review may follow", () => {
       expect(
         nextStepText(
           item({
-            changeRequest: queued([FINDING, SCREEN], false),
-            review: { number: 30, status: "reported", findingCount: 2 },
+            status: "running",
+            runningFix: { reviewMayFollow: true },
+            changeRequest: queued({
+              keepsFindingsWaiting: true,
+              reviewMayFollow: true,
+            }),
           }),
-          [run()],
+          [],
         ),
-      ).toBe(FINDINGS_NOT_ADDED_TEXT);
+      ).toBe(`修正を始めます。${FINDINGS_NOT_ADDED_TEXT}`);
     });
 
-    test("says nothing for a mixed request when the review is not waiting", () => {
-      expect(
-        nextStepText(
-          item({
-            changeRequest: queued([FINDING, SCREEN]),
-            review: { number: 30, status: "done", findingCount: 2 },
-          }),
-          [run()],
-        ),
-      ).toBeNull();
-    });
-
-    test("says nothing for a request of only findings while the review waits", () => {
-      expect(
-        nextStepText(
-          item({
-            changeRequest: queued([FINDING]),
-            review: { number: 30, status: "reported", findingCount: 2 },
-          }),
-          [run()],
-        ),
-      ).toBeNull();
-    });
-
-    test("does not speak of waiting findings when the review is not waiting", () => {
-      expect(
-        nextStepText(
-          item({
-            changeRequest: queued([SCREEN]),
-            review: { number: 30, status: "done", findingCount: 2 },
-          }),
-          [run()],
-        ),
-      ).toBe(`修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`);
-    });
-
-    test("does not speak of waiting findings when the count of findings is not known", () => {
-      expect(
-        nextStepText(
-          item({
-            changeRequest: queued([SCREEN]),
-            review: { number: 30, status: "reported", findingCount: null },
-          }),
-          [run()],
-        ),
-      ).toBe(`修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`);
-    });
-
-    test("says that a running fix of only human requests runs no review after it", () => {
-      expect(
-        nextStepText(item({ status: "running" }), [
-          run({
-            result: "running",
-            changeRequest: { entries: [SCREEN] },
-          }),
-          run(),
-        ]),
-      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
-    });
-
-    test("says that a paused fix of only human requests runs no review after it", () => {
-      expect(
-        nextStepText(item({ status: "paused" }), [
-          run({
-            result: "paused",
-            changeRequest: { entries: [SCREEN] },
-          }),
-        ]),
-      ).toBe(NO_REREVIEW_AFTER_FIX_TEXT);
-    });
-
-    test("says nothing for a paused item whose run is not paused", () => {
-      expect(
-        nextStepText(item({ status: "paused" }), [
-          run({ result: "running", changeRequest: { entries: [SCREEN] } }),
-        ]),
-      ).toBeNull();
-    });
-
-    test.each([
-      ["a request that carries findings", { changeRequest: queued([FINDING]) }],
-      [
-        "a request on a pull request that the factory did not review",
-        { changeRequest: queued([SCREEN]), review: null },
-      ],
-      ["no request", {}],
-    ] as const)("says nothing for %s", (_, overrides) => {
-      expect(nextStepText(item(overrides), [run()])).toBeNull();
-    });
-
-    test("says nothing for a running fix that carries findings", () => {
-      expect(
-        nextStepText(item({ status: "running" }), [
-          run({
-            result: "running",
-            changeRequest: { entries: [SCREEN, FINDING] },
-          }),
-        ]),
-      ).toBeNull();
-    });
-
-    test("says nothing for a running run that is not a fix", () => {
-      expect(
-        nextStepText(item({ status: "running" }), [run({ result: "running" })]),
-      ).toBeNull();
-    });
-
-    test.each(["merge_checking", "done"] as const)(
-      "says that a request left on a merged pull request does not start when the item is %s",
-      (status) => {
+    test.each<[string, NextStepItem["review"]]>([
+      ["reviewed", { number: 30 }],
+      ["did not review", null],
+    ])(
+      "says that a request left on a merged pull request that the factory %s does not start",
+      (_case, review) => {
         expect(
           nextStepText(
-            item({ status, changeRequest: queued([FINDING], false) }),
-            [run()],
+            item({
+              status: "done",
+              review,
+              changeRequest: queued({ neverStarts: true }),
+            }),
+            [],
           ),
         ).toBe(MERGED_QUEUED_TEXT);
       },
     );
 
-    test("says that a request left on a merged pull request does not start when the factory did not review it", () => {
-      expect(
-        nextStepText(
-          item({
-            status: "done",
-            review: null,
-            changeRequest: queued([SCREEN], false),
-          }),
-          [run()],
-        ),
-      ).toBe(MERGED_QUEUED_TEXT);
-    });
-
-    test("does not call an item merged when it was done for another reason", () => {
-      expect(
-        nextStepText(
-          item({
-            status: "done",
-            doneReason: "no_change_needed",
-            review: null,
-            changeRequest: queued([SCREEN], false),
-          }),
-          [run()],
-        ),
-      ).toBeNull();
-    });
-
-    test("does not call an item merged when only an older run has a pull request", () => {
-      expect(
-        nextStepText(
-          item({
-            status: "done",
-            review: null,
-            changeRequest: queued([SCREEN], false),
-          }),
-          [run({ prNumber: null }), run()],
-        ),
-      ).toBeNull();
-    });
-
-    test("does not call an item done without a pull request merged", () => {
-      expect(
-        nextStepText(
-          item({
-            status: "done",
-            changeRequest: queued([FINDING], false),
-          }),
-          [run({ prNumber: null })],
-        ),
-      ).toBeNull();
+    test.each<[string, Partial<NextStepItem>]>([
+      [
+        "a request on a pull request that the factory did not review",
+        { changeRequest: queued(), review: null },
+      ],
+      ["no request", {}],
+      // 答えの欄を持たない古いサーバーでは、推し量らない。
+      [
+        "a request of an old server that does not answer",
+        {
+          status: "done",
+          changeRequest: { willStart: true },
+          runningFix: undefined,
+        },
+      ],
+    ])("says nothing for %s", (_case, overrides) => {
+      expect(nextStepText(item(overrides), [run()])).toBeNull();
     });
   });
 

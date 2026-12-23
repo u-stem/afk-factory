@@ -420,6 +420,7 @@ describe("waitStopOf", () => {
     ["paused_by_person", "person"],
     ["resume_needed", "person"],
     ["answer_needed", "person"],
+    ["held", "factory"],
     ["scheduled", "factory"],
     ["ci_running", "factory"],
     ["extension_unavailable", "factory"],

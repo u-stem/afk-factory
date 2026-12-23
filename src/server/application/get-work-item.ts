@@ -35,6 +35,11 @@ import type {
 } from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
+import {
+  type IssueLeftover,
+  type IssueLeftoverDeps,
+  readIssueLeftover,
+} from "@/server/application/read-issue-leftover";
 import type {
   OriginItemLink,
   ReviewLink,
@@ -56,6 +61,7 @@ import {
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
+  findingPlacementOf,
   isFindingOnly,
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
@@ -83,6 +89,11 @@ import type {
   PullRequestWait,
   PullRequestWaitStop,
 } from "@/server/domain/pull-request-wait";
+import {
+  findingsMayReplace,
+  isPullRequestMerged,
+  reviewMayRunAfterFix,
+} from "@/server/domain/request-outlook";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import {
@@ -135,7 +146,25 @@ export type WorkItemDetail = WorkItem & {
     readonly willStart: boolean;
     /** 依頼を止めているものと、それを解く側(`PullRequestWaits.requestWaitOf`)。枠を待つだけなら null。`pullRequestWait` が、レビューの待ちを先に言うときも、依頼の理由を読めるように持つ。 */
     readonly wait: PullRequestWaitStop | null;
+    /** 並んだ依頼に、この後起こりうること。`afkctl show` の「次に」の行が、文を選ぶのに使う。MCP の入口には出さない。 */
+    readonly outlook: {
+      /** PR がマージ済みなので、依頼を始めないか(`isPullRequestMerged`)。 */
+      readonly neverStarts: boolean;
+      /** 依頼の中身が、レビューの指摘に差し替わりうるか(`findingsMayReplace`)。 */
+      readonly mayBecomeFindings: boolean;
+      /** 確認待ちのレビューに指摘があり、この依頼が並んでいる間は、足さずに待たせるか(`findingPlacementOf`)。 */
+      readonly keepsFindingsWaiting: boolean;
+      /** 依頼の修正が終わった後に、レビューが始まりうるか(`reviewMayRunAfterFix`)。 */
+      readonly reviewMayFollow: boolean;
+    };
+    /** 人が「衝突の解消を頼む」で頼み直しても、止めているものと、それを解く側(`PullRequestWaits.askedWaitOf`)。枠を待つだけなら null。画面と CLI の衝突の知らせが、いつ始まるかの文を選ぶのに使う。MCP の入口には出さない。 */
+    readonly askedWait: PullRequestWaitStop | null;
   } | null;
+  /**
+   * 動いているか、一時停止している修正。修正の実行でないときと、動いていないときは null。
+   * `reviewMayFollow` は、修正が終わった後に、レビューが始まりうるか(`reviewMayRunAfterFix`)。`afkctl show` の「次に」の行が使う。MCP の入口には出さない。
+   */
+  readonly runningFix: { readonly reviewMayFollow: boolean } | null;
   /**
    * GitHub のコメントの受け取りの状態。確認待ちで、初期設定でなく、PR を持つ項目だけが持つ。ほかは null。
    * 画面が、止めている理由を出すのに使う。MCP の入口には出さない。
@@ -268,6 +297,13 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、完了の理由の2文目を出すのに使う。MCP の入口には出さない。
    */
   readonly issueClose: IssueCloseState | null;
+  /**
+   * PR のマージで完了した項目の、元の Issue が残っていることの知らせ。状態、ファクトリーが閉じてよいか、PR に入れなかった部分を持つ。
+   * 知らせるものがない項目(開いていると読めたことがない、Issue が閉じた、マージで完了した項目でない)は null。
+   * 入れなかった部分の文は、エージェントが書いた信頼しない文である。
+   * CLI が、残っていることと、入れなかった部分を出すのに使う。人の出番には数えない。MCP の入口には出さない。
+   */
+  readonly issueLeftover: IssueLeftover | null;
   /**
    * ファクトリーが作った PR の項目が、その PR のレビューの項目を持つとき、その項目へのリンク(いちばん新しい、削除していない項目)。ほかは null。
    * 画面と `afkctl show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
@@ -515,6 +551,18 @@ function postingOn(settings: {
   return settings.pullRequestReview && settings.pullRequestReviewPosting;
 }
 
+// 項目と最新の実行が、ともに進行中か、ともに一時停止のときの、その実行を始めた依頼の中身。
+function runningFixEntriesOf(
+  item: WorkItem,
+  latest: Run | undefined,
+  changeRequests: Pick<ChangeRequestRepository, "findByRunId">,
+): readonly ChangeRequestEntry[] | undefined {
+  if (item.status !== "running" && item.status !== "paused") return undefined;
+  return latest?.result === item.status
+    ? changeRequests.findByRunId(latest.id)?.entries
+    : undefined;
+}
+
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 
 /**
@@ -524,7 +572,7 @@ export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
  * @param deps 保存先と、プロダクトの保存先と、実行の保存先と、修正依頼の保存先と、Issue の扱いの保存先と、着手できない印の置き場と、受け取りを止めている印の置き場と、PR の衝突の印の置き場と、問い合わせを控える時刻の置き場と、時刻。プロダクトの保存先は、実際に使うリポジトリと着手できない理由を決めるのに使う。
  *   Issue の扱いの保存先は、Issue から足した項目の、元の Issue と、Issue が閉じられて中止になった理由を読むのに使う。
  *   実行の保存先は、進行中か一時停止から中止したかを決めるのに使う。
- *   修正依頼の保存先は、並んでいる依頼を読むのに使う。
+ *   修正依頼の保存先は、並んでいる依頼と、動いている修正を始めた依頼を読むのに使う。
  * @returns ID の作業項目の全体に実際に使うリポジトリと着手できない理由と設定のファイルの形が合わない場所と受け取りの状態と受け取りを再開する時刻を足して返し、なければ `undefined` を返す関数。
  */
 export function createGetWorkItem(deps: {
@@ -533,7 +581,7 @@ export function createGetWorkItem(deps: {
     ProductRepository,
     "findById" | "listRegisteredRepositories"
   >;
-  readonly runs: Pick<RunRepository, "listByWorkItem">;
+  readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
   /** 項目が、設計で子に分けた親か、分けた子かを見て、親と子へのリンクを読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
@@ -548,9 +596,11 @@ export function createGetWorkItem(deps: {
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
   readonly closures: Pick<IssueClosureStore, "findByWorkItem">;
+  /** マージで完了した項目の、元の Issue が残っていないかの記録を読む保存先。 */
+  readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "findTarget">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "findQueued" | "listMarksByPullRequest"
+    "findQueued" | "findByRunId" | "listMarksByPullRequest"
   >;
   /** 作業項目の元になった Issue を読む保存先。 */
   readonly issues: Pick<
@@ -630,6 +680,14 @@ export function createGetWorkItem(deps: {
             now,
           );
     const latestRun = latestImplementationRun(allRuns);
+    // レビューの項目と監査の項目は、元の項目へのリンクを持つ。レビューでない項目は、レビューへのリンクを持つ。
+    const review =
+      item.kind === "review" ? null : reviewWithWait(item, allRuns);
+    const fixEntries = runningFixEntriesOf(
+      item,
+      allRuns[0],
+      deps.changeRequests,
+    );
     const queued = deps.changeRequests.findQueued(id);
     // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
     const switches = {
@@ -659,7 +717,11 @@ export function createGetWorkItem(deps: {
     const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
+    const heldByReview =
+      queued !== undefined &&
+      isHeldByReview(queued, latestRun, deps.reviewHold);
     const auditRequest = judgeAuditRequest(item, postMerge, deps);
+    const leftoverTarget = deps.leftovers.findTarget(id);
     // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
     // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
     const pullRequestConflicting =
@@ -711,9 +773,31 @@ export function createGetWorkItem(deps: {
                 }) &&
                 findingFixReady(queued) &&
                 // レビューの指摘の扱いを待つ間は、急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
-                !isHeldByReview(queued, latestRun, deps.reviewHold),
+                !heldByReview,
               wait: deps.pullRequestWaits.requestWaitOf(queued, latestRun),
+              outlook: {
+                neverStarts: isPullRequestMerged({
+                  status: item.status,
+                  doneReason,
+                  latestPrNumber: allRuns[0]?.prNumber ?? null,
+                }),
+                mayBecomeFindings: findingsMayReplace(
+                  queued.entries,
+                  review,
+                  heldByReview,
+                ),
+                keepsFindingsWaiting:
+                  findingPlacementOf(queued.entries) === "wait" &&
+                  review?.status === "reported" &&
+                  (review.findingCount ?? 0) > 0,
+                reviewMayFollow: reviewMayRunAfterFix(queued.entries, review),
+              },
+              askedWait: deps.pullRequestWaits.askedWaitOf(id, latestRun),
             },
+      runningFix:
+        fixEntries === undefined
+          ? null
+          : { reviewMayFollow: reviewMayRunAfterFix(fixEntries, review) },
       commentIntake,
       commentIntakeResumesAtMs,
       confirmRunId:
@@ -758,8 +842,11 @@ export function createGetWorkItem(deps: {
         doneReason === "no_change_needed" && issue !== null
           ? issueCloseStateOf(deps.closures.findByWorkItem(id))
           : null,
-      // レビューの項目と監査の項目は、元の項目へのリンクを持つ。レビューでない項目は、レビューへのリンクを持つ。
-      review: item.kind === "review" ? null : reviewWithWait(item, allRuns),
+      issueLeftover:
+        leftoverTarget === undefined
+          ? null
+          : readIssueLeftover(leftoverTarget, deps.runs),
+      review,
       audit: auditLinkOf(auditRequest, deps.repository),
       auditRequestable: auditRequest.kind === "requestable",
       rereviewRequestable:

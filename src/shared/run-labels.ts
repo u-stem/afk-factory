@@ -264,7 +264,7 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  *
  * - `queued`: 実行を始めていない依頼がある
  * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。人が頼んだ中身を持たない依頼である
- * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で始められる(`changeRequestWaitOf`)
+ * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で、人が頼んだ依頼に替えられる(`changeRequestWaitOf`)
  * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
  * - `waiting_finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので、始まらない
  * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない

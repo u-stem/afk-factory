@@ -7,8 +7,10 @@ import {
   detail,
   INPUT_FACTS,
   inputRequest,
+  leftoverIssue,
   NOW,
   product,
+  REQUEST_ANSWERS,
   REQUIREMENTS_SAMPLE,
   run,
   TIME_ZONE,
@@ -17,7 +19,11 @@ import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
-import type { ChangeRequestStop, ReplyPost } from "@/shared/api-types";
+import type {
+  ChangeRequestStop,
+  IssueLeftover,
+  ReplyPost,
+} from "@/shared/api-types";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   incompleteReportText,
@@ -2388,6 +2394,7 @@ describe("renderDetail", () => {
         requestedAt: "2026-12-07T03:00:00.000Z",
         willStart: true,
         wait: null,
+        ...REQUEST_ANSWERS,
       },
     });
 
@@ -2433,6 +2440,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [],
@@ -2471,6 +2479,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [],
@@ -2969,6 +2978,7 @@ describe("renderDetail", () => {
           requestedAt: REQUESTED_AT,
           willStart: cause === null,
           wait: cause === null ? null : { cause, actor: "factory" },
+          ...REQUEST_ANSWERS,
         },
       });
     }
@@ -3671,6 +3681,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: false,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [run()],
@@ -3680,6 +3691,39 @@ describe("renderDetail", () => {
 
       expect(lines.join("\n")).toContain(
         "「afkctl resolve-conflict 1」を実行すると実行の枠が空いたときに始めます。",
+      );
+    });
+
+    test("tells what has to end before the resolution starts after the command", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          pullRequestConflicting: true,
+          changeRequest: {
+            entries: [
+              {
+                id: "e-1",
+                kind: "auto_conflict",
+                github: null,
+                finding: null,
+                body: "PR と既定のブランチの衝突を解消してください。",
+                reply: null,
+              },
+            ],
+            requestedAt: "2026-12-07T03:00:00.000Z",
+            willStart: false,
+            wait: { cause: "usage_limited", actor: "factory" },
+            ...REQUEST_ANSWERS,
+            askedWait: { cause: "usage_limited", actor: "factory" },
+          },
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "「afkctl resolve-conflict 1」を実行すると利用の上限が解除されたときに始めます。",
       );
     });
 
@@ -3702,6 +3746,7 @@ describe("renderDetail", () => {
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
             wait: null,
+            ...REQUEST_ANSWERS,
           },
         }),
         [run()],
@@ -3909,6 +3954,8 @@ describe("the next step of an item", () => {
       requestedAt: "2026-12-07T03:00:00.000Z",
       willStart: true,
       wait: null,
+      ...REQUEST_ANSWERS,
+      outlook: { ...REQUEST_ANSWERS.outlook, reviewMayFollow: false },
     },
   });
 
@@ -3938,6 +3985,20 @@ describe("the next step of an item", () => {
     expect(next.map((line) => line.trim()).join("")).toBe(
       `次に  修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
     );
+  });
+
+  // 欄を持たない古いサーバーの応答。推し量らず、行を出さない。
+  test("shows the item of an old server that does not answer what happens next", () => {
+    const old = structuredClone(REVIEWED);
+    Reflect.deleteProperty(old, "runningFix");
+    if (old.changeRequest !== null) {
+      Reflect.deleteProperty(old.changeRequest, "outlook");
+      Reflect.deleteProperty(old.changeRequest, "askedWait");
+    }
+
+    const lines = show(old, [run({ prNumber: 12 })], [], PLAIN);
+
+    expect(lines[2]).toBe("  種別      機能");
   });
 
   test("tells the origin item to ask for the fix when the review did not finish", () => {
@@ -4192,5 +4253,110 @@ describe("renderDetail on a terminal", () => {
         .filter((line) => !line.includes("://"))
         .every((line) => displayWidth(line, { ambiguousWide: true }) <= 40),
     ).toBe(true);
+  });
+});
+
+describe("the source Issue that is left after the merge", () => {
+  const HEADING = "マージの後に残った元の Issue";
+
+  // 節の行。見出しの次から、次の空行の手前まで。
+  function sectionOf(
+    overrides: Partial<IssueLeftover> = {},
+    { showReview = true, issue = true } = {},
+  ): readonly string[] {
+    const item = detail({
+      number: 16,
+      status: "done",
+      issue: issue
+        ? {
+            repository: "acme/web",
+            number: 7,
+            url: "https://github.com/acme/web/issues/7",
+            changes: null,
+          }
+        : null,
+      issueLeftover: { ...leftoverIssue().issueLeftover, ...overrides },
+    });
+    const lines = renderDetail(
+      toSafe(item),
+      [],
+      [],
+      PLAIN,
+      "http://127.0.0.1:23500/items/x",
+      showReview,
+    );
+    const start = lines.indexOf(HEADING) + 1;
+    return lines.slice(start, lines.indexOf("", start));
+  }
+
+  test("shows the state, the Issue and the parts with who left them out", () => {
+    expect(sectionOf()).toMatchInlineSnapshot(`
+      [
+        "  PR をマージした後も、元の Issue が開いたままです。",
+        "  acme/web#7 https://github.com/acme/web/issues/7",
+        "  PR に入れなかった部分: 2件",
+        "  │ - MARK-part",
+        "  │   - 理由: MARK-reason",
+        "  │   - エージェントの判断で入れなかった",
+        "  │ - MARK-second",
+        "  │   - 人が承認した要件で外した",
+      ]
+    `);
+  });
+
+  test.each([
+    ["unreadable", "元の Issue の状態を、今は確かめられません。"],
+    ["closing", "元の Issue をこれから閉じます。"],
+    ["close_failed", "元の Issue は閉じられませんでした。"],
+  ] as const)("tells the state %s", (state, text) => {
+    expect(sectionOf({ state })[0]?.trim()).toBe(text);
+  });
+
+  test("tells that nothing was left out", () => {
+    expect(
+      sectionOf({ omissions: { kind: "listed", parts: [] } })
+        .at(-1)
+        ?.trim(),
+    ).toBe("PR に入れなかった部分: なし");
+  });
+
+  test("shows the pull request when the parts are unknown", () => {
+    expect(
+      sectionOf({ omissions: { kind: "unknown" } })
+        .slice(-2)
+        .map((line) => line.trim()),
+    ).toEqual([
+      "PR に入れなかった部分: 確かめられません",
+      "PR の本文で確かめてください: https://github.com/acme/web/pull/12",
+    ]);
+  });
+
+  test("tells only that the parts are unknown without the URL of the pull request", () => {
+    expect(
+      sectionOf({ omissions: { kind: "unknown" }, pullRequestUrl: null })
+        .at(-1)
+        ?.trim(),
+    ).toBe("PR に入れなかった部分: 確かめられません");
+  });
+
+  test("does not print the text that the agent wrote outside a terminal", () => {
+    const text = sectionOf({}, { showReview: false }).join("\n");
+
+    expect([text.includes("MARK-"), text.includes("afkctl show 16")]).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  test("leaves the Issue out when the item has no link to it", () => {
+    expect(sectionOf({}, { issue: false }).join("\n")).not.toContain(
+      "acme/web#7",
+    );
+  });
+
+  test("is not shown for an item without a leftover", () => {
+    expect(show(detail({ status: "done" }), [], [], PLAIN)).not.toContain(
+      HEADING,
+    );
   });
 });

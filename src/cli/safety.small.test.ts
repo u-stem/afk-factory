@@ -5,6 +5,7 @@ import {
   detail,
   factory,
   json,
+  leftoverIssue,
   product,
   run,
   summary,
@@ -125,6 +126,7 @@ const LIST = {
   doneCount: 1,
   doneCountByProduct: { "p-store": 1 },
 };
+const LEFTOVER = { items: [leftoverIssue()] };
 const FINISHED = {
   items: [
     summary({
@@ -145,6 +147,7 @@ function routesWith(tamper: (value: unknown) => unknown) {
     "GET /api/products": json({ items: tamper([STORE]) }),
     "GET /api/work-items": json(tamper(LIST)),
     "GET /api/work-items/done?limit=50": json(tamper(FINISHED)),
+    "GET /api/work-items/leftover-issues": json(tamper(LEFTOVER)),
     "GET /api/work-items/0192ce07-0000-7000-8000-000000000001": json(
       tamper(ITEM),
     ),
@@ -200,6 +203,7 @@ describe("the output of every command", () => {
     ["show by an id", ["show", "0192ce07-0000-7000-8000-000000000001"], false],
     ["products", ["products"], true],
     ["status", ["status"], true],
+    ["leftover-issues", ["leftover-issues"], true],
     ["delete", ["delete", "16"], false],
   ])("is the same for a hostile answer (%s)", async (_case, argv, withIds) => {
     const { plain, attacked } = await bothOutputs(argv, withIds);
@@ -217,6 +221,7 @@ describe("the output of every command", () => {
     ["show", ["show", "16"]],
     ["products", ["products"]],
     ["status", ["status"]],
+    ["leftover-issues", ["leftover-issues"]],
     ["delete", ["delete", "16"]],
   ])("is not empty and succeeds (%s)", async (_case, argv) => {
     const { attacked } = await bothOutputs(argv, false);
@@ -230,6 +235,7 @@ describe("the output of every command", () => {
     ["show", ["show", "16", "--json"]],
     ["products", ["products", "--json"]],
     ["status", ["status", "--json"]],
+    ["leftover-issues", ["leftover-issues", "--json"]],
   ])("keeps no unsafe character with --json (%s)", async (_case, argv) => {
     const { attacked } = await bothOutputs(argv, false);
 

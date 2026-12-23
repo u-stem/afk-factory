@@ -63,8 +63,11 @@
 足すのは、見張り（5分ごと）である。
 実行を始めるのは、ほかの項目と同じ、着手の確かめである。
 
-- 設定の「Issue からの追加」が切れていれば、何もしない
-  - GitHub にも問い合わせない
+- 設定の「Issue からの追加」が切れていれば、Issue を足す段は、何もしない
+  - この段は、GitHub にも問い合わせない
+  - 同じ見張りの次の2つの段は、切れていても動き、対象があれば問い合わせる
+    - 変更不要で完了にした項目の、元の Issue を閉じる段
+    - マージの後に残った、元の Issue を確かめる段
   - 既定は切である
   - 入れる操作は、画面だけにある（[entries.md](../development/entries.md) の「出す基準」）
 - 見張りは、間隔を待たずに、次のときにも1回流す
@@ -79,12 +82,13 @@
 - Webhook と、`gh search` は使わない
   - 検索は、索引の遅れで、付けたばかりのラベルを見落とすため
 - 1回の流れの SSOT は `src/server/application/add-github-issues.ts` である
-- 見張りの1回は、5つの段を、順に流す
+- 見張りの1回は、6つの段を、順に流す
   - Issue を足す
   - 閉じられた Issue の項目を中止にする（「Issue が閉じられたとき」）
   - 足した後の Issue の変化を確かめる（「足した後の変化」）
   - Issue にコメントを書く（「Issue へのコメント」）
   - 変更不要で完了にした項目の、元の Issue を閉じる（「元の Issue を閉じる」）
+  - マージの後に残った、元の Issue を確かめる（「マージの後に残った元の Issue」）
 - 1つの段の例外は、その段の失敗として、ログに残す
   - 次の段は、続けて流す
   - 流れの SSOT は `src/server/application/intake-round.ts` である
@@ -1222,8 +1226,37 @@ PR の確認待ちの項目は、ファクトリーが PR を進めるのを待�
 - 修正依頼を止めているものは、`changeRequest.wait` でも返す
   - レビューの待ちを先に言うときも、依頼の理由を読めるようにするため
   - 詳細の知らせの帯と `afkctl show` は、これを読んで文を選ぶ
+- 人が頼み直しても依頼を止めるものは、`changeRequest.askedWait` で返す
+  - 見るのは、次の4つである
+    - リポジトリの印
+    - 利用の上限
+    - 更新の準備のために、新しい作業の開始を止めていること（`held`）
+    - ほかの実行との重なり
+  - 当たるものが重なるときは、上の並びで先のものを言う
+    - `held` を重なりより先に言うのは、作業が終わっても始まらないためである
+      - 人が予約した更新は、動いている作業が終わるのを待ってから始まる
+      - 決まりは、[limits.md](./limits.md) の「更新の予約」にある
+  - 次のものは見ない
+    - 自動進行の切れと使用率
+      - 人の依頼を止めないため
+    - ログインと、gh と betterleaks の確かめ
+      - 着手を止めるが、詳細を読むたびに claude と gh を動かすことになるため
+      - この間の衝突の知らせは、枠が空けば始まると言うことがある
+  - 重なりは、印を読まず、枠を使っている実行から、その場で決める
+    - レビューの扱いを待つ依頼には、着手の確かめが、重なりの印を付けないため
+    - 決める関数は、着手の確かめと同じ `placementBlock` である
+  - 衝突の知らせは、これを読んで、いつ始まるかを言う
+- 並んだ依頼に、この後起こりうることは、`changeRequest.outlook` で返す
+  - PR がマージ済みなので、始めないか（`neverStarts`）
+  - 中身が、レビューの指摘に差し替わりうるか（`mayBecomeFindings`）
+  - 確認待ちのレビューの指摘を、足さずに待たせるか（`keepsFindingsWaiting`）
+  - 修正の後に、レビューが始まりうるか（`reviewMayFollow`）
+- 動いているか一時停止の修正の後に、レビューが始まりうるかは、`runningFix` で返す
+  - 修正が動いていなければ、null である
+- `outlook` と `runningFix` は、`afkctl show` の「次に」の行が、文を選ぶのに使う
+  - 決める関数は、`src/server/domain/request-outlook.ts` と `findingPlacementOf` である
 - `afkctl wait --for checkable` は、動く側が人なら、理由を出して待つのをやめる
-  - 使い方は、[cli.md](../guide/cli.md) の「1つの PR を確かめられるまで待つ」にある
+  - 使い方は、[cli.md](../reference/cli.md) の「1つの PR を確かめられるまで待つ」にある
 - 確かめられる PR（`checkablePullRequests`）は、同じ読みで決める
   - 待つものがある間は、動く側によらず、挙げない
   - 読むのは、`src/server/application/pull-request-waits.ts` である
@@ -1457,6 +1490,7 @@ PR の確認待ちの項目は、ファクトリーが PR を進めるのを待�
   6. 並んでいる依頼があれば、指摘だけの依頼である
      - 人の中身か GitHub のコメントがあれば、待つ
      - ファクトリーが並べた衝突の解消だけの依頼なら、待たずに進む
+     - 決める関数は、`src/server/domain/change-request.ts` の `findingPlacementOf` である
   7. 依頼に、指摘の数だけの空きがある
      - なければ、待つ
 - 外れたときは渡さない理由を判断として書く
@@ -2472,7 +2506,7 @@ PR の確認待ちの項目は、ファクトリーが PR を進めるのを待�
       - 食い違う案の承認は、いつも断られる
     - 人は、子をやり直すか、新しい項目を足す
     - 画面は、子に分けた親に「やり直す」を置かない（[detail.md](../ui/detail.md) の「状態の操作」）
-    - CLI の補完は、`afkctl retry` の候補に、子に分けた親を出さない（[cli.md](../guide/cli.md)）
+    - CLI の補完は、`afkctl retry` の候補に、子に分けた親を出さない（[cli.md](../reference/cli.md)）
 
 - 設計の記録がある実行は、実装を始める前に、承認を確かめる
   - 承認は、設計の行に書く（`approved_at` と `approved_digest`、[database.md](../development/database.md) の `run_designs`）
@@ -9370,7 +9404,7 @@ PR は作らず、題は変えない。
     - 戻すと、また指す
   - 画面と `afkctl show` が出す（[detail.md](../ui/detail.md) の「属性の並び」）
   - MCP の入口には、ID と番号と状態だけを出す
-    - タイトルは、リンク先の項目を読めば返る（[mcp.md](../guide/mcp.md) の「返さないもの」）
+    - タイトルは、リンク先の項目を読めば返る（[mcp.md](../reference/mcp.md) の「返さないもの」）
 
 ## 改善の提案
 
@@ -9484,7 +9518,7 @@ PR は作らず、題は変えない。
   - 合わないときは、名前を書かず、「検証」とだけ書く
   - 合うかの判断の SSOT は `src/server/domain/config-rules.ts` の `isCheckName` である
   - 名前を説明に書くことは、MCP の入口の「返さないもの」の例外である
-    - [mcp.md](../guide/mcp.md) の「返さないもの」にある
+    - [mcp.md](../reference/mcp.md) の「返さないもの」にある
 - 文を作る関数の SSOT は、次の関数である
   - `src/server/domain/improvement-proposal.ts` の `improvementProposalText`
 
@@ -10645,6 +10679,63 @@ GitHub に書くのは、完了にする操作の中ではなく、見張りの�
   - 宛先は、Issue のノードの ID で、変更の文は、標準入力の JSON で渡す
   - 結果の読み替えの SSOT は、次の関数である
     - `src/server/infrastructure/gh/gh-replies.ts` の `judgeMutation`
+
+### マージの後に残った元の Issue
+
+PR をマージして完了した項目の、元の Issue が開いたまま残っていないかを、見張りの回が確かめる。
+確かめて記録するだけで、GitHub には何も書かない。
+
+- 対象は、次をすべて満たす項目である
+  - 元が GitHub の Issue である
+  - 状態が完了で、ごみ箱にない
+  - 完了にしたのが、PR のマージである
+    - マージ後の CI 待ちの間は、完了していないので、対象でない
+    - 変更不要で完了にした項目と、子に分けた親は、対象でない
+  - 種別がレビューでない
+- この仕組みが入る前に完了した項目も、対象である
+- PR と違うリポジトリの Issue も、対象である
+  - PR の本文に閉じる行を足さないので、残りやすいため
+- 設定の「Issue からの追加」が切れていても、確かめる
+  - 設定は、ファクトリーが Issue を足すかを決めるものであるため
+- マージを取り込んでから10分がたつまでは、確かめない
+  - GitHub が、本文の閉じる行で Issue を閉じ終える前に、読まないため
+  - 値の SSOT は `src/server/domain/issue-leftover.ts` の `LEFTOVER_CHECK_DELAY_MS` である
+- 次の Issue は、読まない
+  - 一度でも、閉じていると読めたもの
+    - 後で開き直されても、知らせない
+  - 閉じる予定が進行中か、済んだもの（「元の Issue を閉じる」）
+    - あきらめた予定の Issue は、読む
+- 読んだことは、Issue ごとに1行で記録する
+  - 表は `github_issue_leftovers` である（[database.md](../development/database.md)）
+  - 問い合わせに失敗したときと、答えにない Issue は、読めなかったと記録する
+    - Issue が消えたときと、読む権限がないときは、答えに出ない
+    - 答えにない Issue があっても、ほかの Issue の状態は記録する
+- 知らせるのは、開いていると一度は読めた Issue だけである
+  - 閉じていると読めたら、知らせは自動で消える
+- 知らせの状態は、次の4つである
+  - `open`: 最後に読んだとき、開いていた
+  - `unreadable`: 前は開いていたが、今は確かめられない
+    - 開いているとも、閉じたとも言わない
+    - 閉じる予定をあきらめた後も、今は読めなければ、これである
+  - `closing`: 閉じる予定が、済んでいない
+  - `close_failed`: 閉じる予定が期限を過ぎて閉じられず、最後に読んだときも開いていた
+  - SSOT は `src/server/domain/issue-leftover.ts` の `issueLeftoverStateOf` である
+- 知らせは、ファクトリーが閉じてよいか（`closable`）を持つ
+  - PR と同じリポジトリの Issue で、`closing` でないときだけ、真である
+- 知らせは、PR に入れなかった部分（`omissions`）を持つ
+  - マージした PR の本文の控えから、「頼まれた範囲で入れなかったこと」の節を読む
+  - 部分ごとに、理由と、誰が外したかを持つ
+  - 節が「なし」だけなら、部分のない一覧（`listed`）にする
+  - 次のときは、確かめられない（`unknown`）とし、「なし」とは言わない
+    - 本文の控えか、節がない
+    - 一覧を読めなかったと、節に書いてある
+    - 節の文が、箇条書きでない
+    - 「なし」の項目の下に、理由などの行が続く
+  - SSOT は `src/server/domain/pr-omissions.ts` の `readOmissions` である
+- 知らせは、詳細の API の `issueLeftover` と、一覧の API が返す
+  - 一覧は `GET /api/work-items/leftover-issues` で、マージの新しい順に並べる
+  - 出す入口は、[entries.md](../development/entries.md) にある
+- 人の出番には、数えない（[limits.md](./limits.md) の「人の出番にしないもの」）
 
 ### 入力待ちの限界
 

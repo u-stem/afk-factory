@@ -169,6 +169,8 @@ function waitsOf(reviewStatus: WorkItemStatus | undefined) {
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
+    overlapOf: () => undefined,
+    hold: { active: () => false },
     clock: { now: () => CLOCK_NOW },
     onError: () => undefined,
   });
