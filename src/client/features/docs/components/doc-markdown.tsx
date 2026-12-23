@@ -65,10 +65,12 @@ function Callout({
 function Heading({
   as: Tag,
   id,
+  name,
   children,
 }: {
   as: "h2" | "h3";
   id: string | undefined;
+  name: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -77,7 +79,7 @@ function Heading({
     <div className="group/heading relative">
       <a
         href={href}
-        aria-label="この見出しへのリンク"
+        aria-label={`「${name}」へのリンク`}
         onClick={(event) => {
           if (!isPlainClick(event)) return;
           event.preventDefault();
@@ -122,13 +124,13 @@ function DocLink({ href, children }: ComponentProps<"a">) {
 const COMPONENTS: Components = {
   ...SHARED_COMPONENTS,
   a: ({ node: _node, ...props }) => <DocLink {...props} />,
-  h2: ({ id, children }) => (
-    <Heading as="h2" id={id}>
+  h2: ({ node, id, children }) => (
+    <Heading as="h2" id={id} name={node === undefined ? "" : hastText(node)}>
       {children}
     </Heading>
   ),
-  h3: ({ id, children }) => (
-    <Heading as="h3" id={id}>
+  h3: ({ node, id, children }) => (
+    <Heading as="h3" id={id} name={node === undefined ? "" : hastText(node)}>
       {children}
     </Heading>
   ),

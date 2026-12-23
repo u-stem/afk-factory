@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Markdown from "react-markdown";
+
 import { DOC_CHAPTERS } from "@/client/features/docs/lib/doc-pages";
+import { rehypeDocTree } from "@/client/features/docs/lib/doc-tree";
 
 import { headingAnchors, linkReferences } from "./references";
 
@@ -61,6 +66,18 @@ describe.each(pages.map((page) => [page.slug, page] as const))(
       expect(page.headings.map((heading) => heading.id)).toEqual(
         headingAnchors(page.body),
       );
+    });
+
+    // 目次は Markdown から、画面の見出しは描いた後の文字から、名前を作る。2つが食い違うと、目次を押しても移らない。
+    test("draws headings with the ids that the outline uses", () => {
+      const html = renderToStaticMarkup(
+        createElement(Markdown, { rehypePlugins: [rehypeDocTree] }, page.body),
+      );
+      const drawn = Array.from(html.matchAll(/<h[23] id="([^"]+)"/g)).map(
+        (match) => match[1],
+      );
+
+      expect(drawn).toEqual(page.headings.map((heading) => heading.id));
     });
 
     test("links only to pages and headings that the screen shows", () => {

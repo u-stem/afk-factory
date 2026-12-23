@@ -29,6 +29,14 @@
 `afkctl` は、動いているサーバーにつなぎます。
 アクセスキーは自分で読むので、入力することはありません。
 
+つながらないときは、サーバーを起こします。
+
+```bash
+afkctl service start
+```
+
+サービスとして入れていないときは、AFK Factory のフォルダで `bun start` を実行します。
+
 ## 作業項目を足す
 
 ```bash
@@ -87,6 +95,11 @@ afkctl wait 16
 | `afkctl continue 16`    | 入力待ちの項目を続ける                  |
 | `afkctl auto on`        | 自動進行を入れる。止めるのは `auto off` |
 | `afkctl service status` | サーバーが動いているかを見る            |
+
+- PR の確認待ちの項目は、`close-and-cancel` で中止し、`close-and-retry` でやり直します
+  - どちらも、PR を閉じます
+- 承認を待つ項目は、`resume` では進みません
+  - 画面で読んで、承認します
 
 すべてのコマンドは、`afkctl help` に出ます。
 コマンドごとの使い方は、後ろに `--help` を付けると出ます。

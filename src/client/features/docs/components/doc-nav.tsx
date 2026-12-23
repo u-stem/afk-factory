@@ -34,18 +34,18 @@ export function DocNav({
     <LayoutGroup id={id}>
       <nav aria-label="ドキュメントのページ" className={className}>
         {DOC_CHAPTERS.map((chapter, index) => (
-          <section
-            key={chapter.title}
-            aria-labelledby={`${id}-${index}`}
-            className="not-first:mt-6"
-          >
-            <h2
+          <div key={chapter.title} className="not-first:mt-6">
+            {/* 見出しの要素にはしない。ページの題(h1)より前に、段の低い見出しが並ぶのを避けるため。 */}
+            <p
               id={`${id}-${index}`}
               className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground"
             >
               {chapter.title}
-            </h2>
-            <ul className="flex flex-col gap-0.5">
+            </p>
+            <ul
+              aria-labelledby={`${id}-${index}`}
+              className="flex flex-col gap-0.5"
+            >
               {chapter.pages.map((page) => {
                 const selected = page.slug === current;
                 return (
@@ -77,7 +77,7 @@ export function DocNav({
                 );
               })}
             </ul>
-          </section>
+          </div>
         ))}
       </nav>
     </LayoutGroup>

@@ -449,7 +449,8 @@ NODE_ENV=production PORT=23999 \
   - 作業用の `docs/superpowers/` は読まない
 - textlint の API を、`bun test` の中で呼ぶ
   - 設定は、`.textlintrc.json`（だ・である調）と `.textlintrc.desumasu.json`（です・ます調）にある
-  - README.md と `docs/guide/` と `templates/` は、です・ます調の設定で読む
+  - です・ます調の設定で読むのは、次の文書である
+    - README.md、`docs/guide/`、`docs/reference/`、`templates/`
   - 2つの設定の違いが、文体の指定だけであることも確かめる
   - 固定の悪い文を渡して、規則が読まれていることも確かめる
     - 文体の混在、英字のスペース、辞書の語、コロン、鉤括弧の中と外

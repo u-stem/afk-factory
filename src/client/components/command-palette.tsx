@@ -52,7 +52,7 @@ import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen } from "@/client/lib/arrival-focus";
-import { isDocsPath } from "@/client/lib/docs-path";
+import { isReadingDocs } from "@/client/lib/docs-path";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import { paletteFilter } from "@/client/lib/palette-search";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
@@ -144,6 +144,9 @@ export function CommandPalette({
   } = useCommandPalette();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const readingDocs = useRouterState({
+    select: (s) => isReadingDocs(s.matches),
+  });
   const { preference, setPreference } = useTheme();
   const { accent, setAccent } = useAccent();
   const pageCommands = usePageCommands();
@@ -170,7 +173,7 @@ export function CommandPalette({
         : to === "/stats"
           ? isStatsPath(pathname)
           : to === "/docs"
-            ? isDocsPath(pathname)
+            ? readingDocs
             : isOnScreen(pathname, to);
     closeAndRun(() => (here ? undefined : navigate({ to })));
   };

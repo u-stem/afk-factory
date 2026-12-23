@@ -52,7 +52,7 @@ import {
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isPlainClick } from "@/client/lib/click";
-import { isDocsPath, staysOnDocs } from "@/client/lib/docs-path";
+import { isReadingDocs } from "@/client/lib/docs-path";
 import { staysOnList } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
@@ -394,19 +394,21 @@ function ProposalsLink() {
 }
 
 function DocsLink() {
-  // 読み込みの間は解決済みの位置を読む。移る先の読み込みを待つ間は、前の画面が出ているため。
-  const pathname = useRouterState({
-    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  const reading = useRouterState({
+    select: (state) => isReadingDocs(state.matches),
   });
   // どのページを読んでいても、押して最初のページへ戻さない。
-  const stayOnDocs = useStayOn(staysOnDocs);
+  // 別の画面へ移るのを待っている間に押したときは、動かして、その移動を取り消す(`useStayOn`)。
+  const stayOnDocs = useStayOn(
+    (resolved, target) => reading && resolved === target,
+  );
 
   return (
     <SidebarNavLink
       to="/docs"
       icon={BookOpenIcon}
       label="ドキュメント"
-      isActive={isDocsPath(pathname)}
+      isActive={reading}
       onClick={stayOnDocs}
     />
   );

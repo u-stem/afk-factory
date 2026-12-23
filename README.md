@@ -13,6 +13,7 @@ Bun + TypeScript 製で、サーバーと管理画面を1つのプロセスで�
 - GitHub の Issue から作業項目を足すときは、[GitHub の Issue から足す](./docs/guide/issues.md) を読んでください
 - ラベルを付けた GitHub の PR をレビューしてもらうときは、[PR のレビュー](./docs/guide/pull-request-reviews.md) を読んでください
 - 端末から操作するときは、[CLI（afkctl）](./docs/guide/cli.md) を使えます
+  - 全部のコマンドは、[CLI の詳細](./docs/reference/cli.md) にあります
 - 新しい版に上げるときは、[新しい版に上げる](./docs/guide/upgrading.md) を読んでください
 - DB とデータのフォルダの場所と、バックアップは、[データの置き場所とバックアップ](./docs/guide/data.md) にあります
 - どの文書に何が書いてあるかは、[文書の地図](./docs/README.md) にあります

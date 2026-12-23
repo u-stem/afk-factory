@@ -3,10 +3,18 @@ import { join } from "node:path";
 
 import plugin from "./guide-text-plugin";
 
+const ROOT = join(import.meta.dir, "..", "..");
+
 describe("guide text plugin", () => {
-  test("keeps a guide page as it is written, even without the text type", async () => {
+  test.each([
+    ["without the text type", "tools/build/guide-text-plugin.fixture.ts"],
+    [
+      "as the docs screen reads it",
+      "src/client/features/docs/lib/doc-pages.ts",
+    ],
+  ])("keeps a guide page as it is written, %s", async (_name, entry) => {
     const result = await Bun.build({
-      entrypoints: [join(import.meta.dir, "guide-text-plugin.fixture.ts")],
+      entrypoints: [join(ROOT, entry)],
       target: "browser",
       plugins: [plugin],
     });

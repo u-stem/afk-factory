@@ -55,6 +55,47 @@ test("the palette opens the docs", async ({ page }) => {
   await expect(page).toHaveURL(/\/docs\/overview$/);
 });
 
-test("an unknown page is not found", async ({ page }) => {
+test("the link of a heading changes the URL without adding to the history", async ({
+  page,
+}) => {
+  await openScreen(page, "/docs/work-items", "作業項目の流れ");
+  const before = await page.evaluate(() => history.length);
+
+  await page.getByRole("link", { name: "「状態の意味」へのリンク" }).click();
+
+  await expect(page).toHaveURL(
+    new RegExp(`#${encodeURIComponent("状態の意味")}$`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "状態の意味" }),
+  ).toBeInViewport();
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});
+
+test("the select moves to another page on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openScreen(page, "/docs/overview", "概要");
+
+  await page.getByRole("combobox", { name: "ドキュメントのページ" }).click();
+  await page.getByRole("option", { name: "CLI を使う" }).click();
+
+  await expect(page).toHaveURL(/\/docs\/cli$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "CLI を使う" }),
+  ).toBeVisible();
+});
+
+test("an unknown page is not found, and the sidebar leads back to the first page", async ({
+  page,
+}) => {
   await openScreen(page, "/docs/nope", "ページが見つかりません");
+
+  await page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link", { name: "ドキュメント" })
+    .click();
+
+  await expect(page).toHaveURL(/\/docs\/overview$/);
 });

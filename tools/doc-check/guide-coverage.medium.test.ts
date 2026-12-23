@@ -21,7 +21,7 @@ import { inlineCodes } from "./references";
 // 決まりと限界は docs/ui/docs.md の「更新漏れを防ぐ」にある。
 //
 // 落ちたときは、テストを緩めず、ページを今の仕様に直す。
-// 設定かコマンドを足して落ちたときは、下の `SETTING_PLACES` か `COMMAND_PLACES` に、書く場所を1行足す。
+// 設定、コマンド、MCP のツールを足して落ちたときは、下の `…_PLACES` の表に、書く場所を1行足す。
 
 /** 機能を、どこに書くか。 */
 type Place =
@@ -36,7 +36,10 @@ function written(page: string, mention: string): Place {
   return { page, mention };
 }
 
-function planned(page: string): Place {
+// 出すときの、ファイルの名前(`docs/guide/<名前>.md`)で書く。違う名前で出すと、予定のまま残っても気づけない。
+function planned(
+  page: "auto-run" | "issues" | "pull-requests" | "upgrading",
+): Place {
   return { planned: page };
 }
 
@@ -100,8 +103,8 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   edit: "reference",
   move: "reference",
   "withdraw-change-request": "reference",
-  "close-and-retry": "reference",
-  "close-and-cancel": "reference",
+  "close-and-retry": written("cli", "close-and-retry"),
+  "close-and-cancel": written("cli", "close-and-cancel"),
   confirm: "reference",
   "post-review": "reference",
   "request-rereview": "reference",
@@ -116,7 +119,45 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   history: "reference",
 };
 
+// MCP の入口のツール。足すと、下のテストが、ここに足すまで落ちる。
+const TOOL_PLACES: Readonly<Record<string, Place>> = {
+  add_work_item: written("mcp", "作業項目を足し"),
+  update_work_item: written("mcp", "直し"),
+  move_work_item: written("mcp", "並べ替える"),
+  list_work_items: written("mcp", "一覧と"),
+  list_finished_work_items: written("mcp", "一覧と"),
+  get_work_item: written("mcp", "進み具合と"),
+  get_factory_status: written("mcp", "afk-factory の状態を教えて"),
+  get_metrics: written("mcp", "期間の数字を読む"),
+  get_metrics_series: written("mcp", "期間の数字を読む"),
+  hold_work_item: written("mcp", "保留、"),
+  release_work_item: written("mcp", "保留、"),
+  pause_work_item: written("mcp", "一時停止、"),
+  resume_work_item: written("mcp", "再開、"),
+  cancel_work_item: written("mcp", "中止、"),
+  uncancel_work_item: written("mcp", "中止、"),
+  retry_work_item: written("mcp", "やり直しをする"),
+  read_github_now: written("mcp", "すぐに読ませる"),
+  stop_auto_run: written("mcp", "自動進行を止める"),
+  delete_work_item: written("mcp", "作業項目を消す"),
+  restore_work_item: "reference",
+  check_work_item: "reference",
+  list_products: "reference",
+  get_repeated_failures: "reference",
+};
+
 const ROOT = join(import.meta.dir, "..", "..");
+
+// `docs/reference/mcp.md` の表の1列目。表が入口のツールと同じことは、`src/entry-parity.medium.test.ts` が確かめる。
+const toolNames = [
+  ...new Set(
+    Array.from(
+      (await Bun.file(join(ROOT, "docs/reference/mcp.md")).text()).matchAll(
+        /^\| `([a-z_]+)` +\|/gm,
+      ),
+    ).map((match) => match[1] ?? ""),
+  ),
+];
 
 const pages = DOC_CHAPTERS.flatMap((chapter) => chapter.pages);
 
@@ -159,12 +200,19 @@ describe("the tables of the guide pages", () => {
     );
   });
 
+  test("list every kind of work that afkctl add takes", () => {
+    const kinds = ADDABLE_KINDS.map((kind) => KIND_LABELS[kind]).join("、");
+
+    expect(bodyOf("cli")).toContain(`${kinds}のどれかを書きます`);
+  });
+
   test("name every agent that the settings screen can register", () => {
     const names = mcpClientEntries("http://127.0.0.1/mcp", "").map(
       (client) => client.label,
     );
 
-    expect(bodyOf("mcp")).toContain(names.join("、"));
+    // 後ろの文まで比べる。最後の名前を消したときに、短い並びが一部に当たって通るのを防ぐため。
+    expect(bodyOf("mcp")).toContain(`${names.join("、")} から選べます`);
   });
 });
 
@@ -183,13 +231,24 @@ const screenCode = (
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .replace(/^\s*\/\/.*$/gm, "");
 
+// 画面のコードにある、まるごとの文言。文字列、JSX の中の文、1行だけの JSX の文から集める。
+// 部分の一致では、「再開」のような短い名前が、別の文に当たって通ってしまうため。
+const screenWords = new Set(
+  [
+    ...Array.from(screenCode.matchAll(/["`]([^"`\n]+)["`]/g)),
+    ...Array.from(screenCode.matchAll(/>([^<>{}\n]+)</g)),
+    ...Array.from(screenCode.matchAll(/^\s*([^\s<>{}"'`;]+)$/gm)),
+  ].map((match) => (match[1] ?? "").trim()),
+);
+
 describe.each(pages.map((page) => [page.slug, page] as const))(
   "the guide page %s",
   (_slug, page) => {
     test("quotes only words that the screen shows", () => {
-      const gone = Array.from(page.body.matchAll(/「([^」]+)」/g))
+      const text = [page.title, page.lead, page.body].join("\n");
+      const gone = Array.from(text.matchAll(/「([^」]+)」/g))
         .map((match) => match[1] ?? "")
-        .filter((words) => !screenCode.includes(words));
+        .filter((words) => !screenWords.has(words));
 
       expect(gone).toEqual([]);
     });
@@ -234,6 +293,7 @@ describe.each(pages.map((page) => [page.slug, page] as const))(
 const places: readonly (readonly [string, Place])[] = [
   ...Object.entries(SETTING_PLACES),
   ...Object.entries(COMMAND_PLACES),
+  ...Object.entries(TOOL_PLACES),
 ];
 
 describe("the places of the features", () => {
@@ -241,6 +301,10 @@ describe("the places of the features", () => {
     expect(Object.keys(COMMAND_PLACES).toSorted()).toEqual(
       COMMANDS.map((command) => command.name).toSorted(),
     );
+  });
+
+  test("cover every tool of the MCP entry", () => {
+    expect(Object.keys(TOOL_PLACES).toSorted()).toEqual(toolNames.toSorted());
   });
 
   test("point to pages that mention the feature", () => {
