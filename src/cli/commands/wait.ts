@@ -19,21 +19,20 @@ import { type Context, printJson, println } from "@/cli/context";
 import { CliError, usageError, WAIT_EXIT_CODES } from "@/cli/errors";
 import { excerpt, stripControl, toOneLine } from "@/cli/lib/text";
 import { createItemResolver } from "@/cli/resolve";
-import type { Factory, StartBlocker } from "@/shared/api-types";
+import type {
+  Factory,
+  PullRequestWait,
+  StartBlocker,
+} from "@/shared/api-types";
 import {
   type AttentionEntry,
   attentionItem,
   attentionText,
 } from "@/shared/attention-text";
-import { holdsHumanEntry } from "@/shared/pull-request-conflict-text";
-import {
-  type ChangeRequestWait,
-  changeRequestWaitOf,
-  holdsOnlyFindings,
-} from "@/shared/request-entry-text";
+import { isAutomaticResolutionNotStarting } from "@/shared/pull-request-conflict-text";
+import { pullRequestWaitText } from "@/shared/pull-request-wait-text";
 import {
   attemptText,
-  changeRequestWaitText,
   isRevisionRun,
   runResultLabelOf,
   START_BLOCKER_LABELS,
@@ -94,6 +93,9 @@ const FOR_OPTION = {
  * 偽にするのは、項目に人が手を付けなくても解けうるものである。待ちの間に返ると、呼ぶ側が待てないため。
  * - `extension_unavailable`: 取り込みの一時的な失敗でも付く。使ってはいけないときと、応答からは見分けられない
  * - `setup_in_progress`、`predecessor_unmerged`: 先に進んでいる別の項目が終われば解ける
+ *
+ * 使うのは、確認待ちでない項目である。確認待ちの PR では、サーバーが、レビューを止めている同じ理由の動く側を答える(`server/domain/pull-request-wait.ts`)。
+ * `cli` はサーバーの層の値を import できないので、別に持つ。食い違わないことは、テストが理由ごとに確かめる。
  */
 const NEEDS_PERSON = {
   no_product: true,
@@ -128,8 +130,8 @@ type Snapshot = {
   /** 最新の実行の PR が、マージされずに閉じられたか。 */
   readonly pullRequestClosed: boolean;
   readonly attention: readonly AttentionEntry[];
-  /** 並んでいる修正依頼が、人が解くまで始まらないとき、その文。始まるか、依頼がなければ undefined。 */
-  readonly requestHold: string | undefined;
+  /** 確認待ちの PR が待っているもの。判断は、サーバーがする。待つものがないか、欄を返さない古いサーバーでは null。 */
+  readonly pullRequestWait: PullRequestWait | null;
   /** PR 後のレビューの項目の出番のうち、人が動かすまで進まないもの。 */
   readonly reviewStops: readonly AttentionEntry[];
   /** 項目の PR を確かめられるなら、その1件。判断は、サーバーがする。`--for checkable` を付けたときだけ読む。 */
@@ -225,40 +227,7 @@ function isAttentionOf(entry: AttentionEntry, id: string): boolean {
   return "workItemId" in entry && entry.workItemId === id;
 }
 
-// 並んでいる依頼が待っているもののうち、人が解くまで解けないので、待つのをやめるもの。
-const REQUEST_HOLDS: readonly ChangeRequestWait[] = [
-  "auto_run",
-  "finding_off",
-  "finding_review_off",
-  "finding_label",
-];
-
-// 並んでいる修正依頼が、人が解くまで始まらないなら、その文。
-// 衝突の解消の待ち(`resolution`)は、レビューの指摘の扱いが決まれば始まることがあり、重なりの待ちは、ひとりでに解けるので、含めない。
-// 人が今頼んだ中身を持つ依頼が始まらないのは、リポジトリを使ってはいけない印があるときだけである(サーバーの `queuedRequestWillStart`)。どの印かは、確認待ちの項目の応答にない。
-// 持たない依頼が、同じ印で始まらないときは、次のどちらかなら含める。サーバーは、重なった理由のうち印だけを答えるので、隠れた理由を見落とさないため。
-// - 自動進行も切れている
-// - 指摘だけの依頼である。設定の切れかラベルの外れが隠れていても、応答から見分けられない。印も人が解くものなので、印だけのときも含める
-// 応答に `wait` の欄がない古いサーバーでは、持たない依頼の理由を読めないので、含めずに待ち続ける。
-function requestHoldOf(
-  detail: WorkItemDetail,
-  autoRun: boolean,
-): string | undefined {
-  const request = detail.changeRequest;
-  if (request === null) return undefined;
-  if (!request.willStart && holdsHumanEntry(request.entries)) {
-    return "リポジトリを使えないため、並んでいる修正依頼を始められません";
-  }
-  const wait = changeRequestWaitOf(request);
-  if (wait === undefined) return undefined;
-  const held =
-    REQUEST_HOLDS.includes(wait) ||
-    (wait === "repository_unavailable" &&
-      (!autoRun || holdsOnlyFindings(request.entries)));
-  return held ? changeRequestWaitText(wait) : undefined;
-}
-
-// 項目の今を読む。消されていれば undefined。確かめられる PR は、欄を持たない古いサーバーでも `--for` なしの待ちが動くよう、`forCheckable` のときだけ読む。
+// 項目の今を読む。消されていれば undefined。確かめられる PR は、`forCheckable` のときだけ読む。
 async function read(
   context: Context,
   id: string,
@@ -273,7 +242,11 @@ async function read(
   // 実行は、新しい順に並ぶ。
   const latestRun = runs[0];
   const reviewId = detail.review?.id;
-  const requestHold = requestHoldOf(detail, factory.settings.autoRun);
+  const { changeRequest } = detail;
+  // ファクトリーが並べた衝突の解消は、頼む操作で始められるので、止まっているとは数えない。
+  const requestStopped =
+    changeRequest?.wait?.actor === "person" &&
+    !isAutomaticResolutionNotStarting(changeRequest);
   return {
     title: detail.title,
     kind: detail.kind,
@@ -285,7 +258,7 @@ async function read(
       (run) => run.prClosed && run.prNumber === latestRun?.prNumber,
     ),
     attention: factory.attention.filter((entry) => isAttentionOf(entry, id)),
-    requestHold,
+    pullRequestWait: detail.pullRequestWait ?? null,
     // 結果の確認(`review_reported`)は、修正依頼が止まっているときだけ含める。指摘を渡すかをファクトリーが決めるまでの間も出るので、いつも含めると、途中で返ってしまうため。
     reviewStops: factory.attention.filter(
       (entry) =>
@@ -293,10 +266,11 @@ async function read(
         isAttentionOf(entry, reviewId) &&
         (entry.kind === "input_needed" ||
           entry.kind === "decision_needed" ||
-          (entry.kind === "review_reported" && requestHold !== undefined)),
+          (entry.kind === "review_reported" && requestStopped)),
     ),
     checkable: forCheckable
-      ? factory.checkablePullRequests.find((entry) => entry.workItemId === id)
+      ? // もっと古いサーバーは、この欄も返さない。確かめられる PR がないものとして待つ。
+        factory.checkablePullRequests?.find((entry) => entry.workItemId === id)
       : undefined,
     commit: factory.version.commit,
   };
@@ -416,6 +390,11 @@ function blockerReason({ startBlocker }: Snapshot): string | undefined {
     : undefined;
 }
 
+// サーバーが、確かめられる PR に挙げうる確認待ちか。初期設定の PR は、挙げない。
+function isCheckableReview(now: Snapshot): boolean {
+  return now.status === "in_review" && now.kind !== "setup";
+}
+
 // 人が動かすまで、PR を確かめられるようにならない状態なら、その理由。進みうるなら undefined。
 // 利用者が止めた一時停止は、人の出番に入らないので、ここで見分ける。ほかの一時停止は、自分で再開するか、人の出番になる。
 function stopReason(now: Snapshot): string | undefined {
@@ -438,10 +417,12 @@ function stopReason(now: Snapshot): string | undefined {
         ? "人が一時停止にしました"
         : blockerReason(now);
     case "in_review":
-      // サーバーは、初期設定の PR を、確かめられる PR に挙げない。
-      return now.kind === "setup"
-        ? "初期設定の PR は、確かめられるかを見分けません"
-        : now.requestHold;
+      if (!isCheckableReview(now)) {
+        return "初期設定の PR は、確かめられるかを見分けません";
+      }
+      return now.pullRequestWait?.actor === "person"
+        ? pullRequestWaitText(now.pullRequestWait)
+        : undefined;
     case "awaiting_children":
       return "子の項目に分けたので、この項目は PR を作りません";
     case "reported":
@@ -461,8 +442,12 @@ function stopReason(now: Snapshot): string | undefined {
  *
  * 前との違いは見ない。呼んだときにすでに当てはまっていれば、すぐに返るためである。
  * 項目の状態を先に見るのは、マージの直後などに、続けて読んだ応答の間で、確かめられる PR が残ることがあるため。
- * 人の出番は、作業を止めないもの(元の Issue の変化など)でも返る。出番だけが理由のときの文は、進まないとは言わない。
- * PR を確かめられるときに残る人の出番(衝突など)は、`others` で伝える。
+ * 確認待ち(初期設定を除く)では、サーバーの答えだけで決める。
+ * - 待っているもの(`pullRequestWait`)の動く側が人なら、理由を添えて待つのをやめる
+ * - 待つものがなく、確かめられる PR に挙がっていれば、待ち終える
+ * - ほかは待つ。人の出番(衝突、止めた返信など)だけでは返らず、返るときに添える
+ *
+ * ほかの状態では、人の出番は、作業を止めないもの(元の Issue の変化など)でも返る。出番だけが理由のときの文は、進まないとは言わない。
  */
 function describeCheckable(
   item: WaitItem,
@@ -474,7 +459,11 @@ function describeCheckable(
     (entry) => entry.kind !== "repeated_failure",
   );
   const reason = stopReason(now);
-  if (reason === undefined && now.checkable !== undefined) {
+  if (
+    reason === undefined &&
+    now.pullRequestWait === null &&
+    now.checkable !== undefined
+  ) {
     return {
       ...checkableOccurrence(now.checkable),
       message: [
@@ -485,7 +474,9 @@ function describeCheckable(
     };
   }
   const stops = [...own, ...now.reviewStops];
-  if (reason === undefined && stops.length === 0) return undefined;
+  if (reason === undefined && (isCheckableReview(now) || stops.length === 0)) {
+    return undefined;
+  }
   const [first, ...rest] = stops;
   const run = now.latestRun;
   return {
@@ -599,7 +590,7 @@ async function poll<T>(
   }
 }
 
-// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるか、人の出番があるまで待つ。
+// 項目を1つ指して、その項目に何か起きるまで待つ。`forCheckable` なら、PR を確かめられるか、待っても進まなくなるか、人の出番があるまで待つ。確認待ちの PR では、人の出番だけでは返らない(`describeCheckable`)。
 async function waitItem(
   context: Context,
   ref: string,
@@ -891,7 +882,7 @@ export const waitCommand: CommandSpec = {
     ["afkctl wait 16", "#16 に何か起きるまで待つ"],
     [
       "afkctl wait 16 --for checkable",
-      "#16 の PR を確かめられるまで待つ。進まないか出番があれば、終了コード 6",
+      "#16 の PR を確かめられるまで待つ。待っても進まなければ、終了コード 6",
     ],
     ["afkctl wait", "新しい人の出番が来るか、PR を確かめられるまで待つ"],
     [

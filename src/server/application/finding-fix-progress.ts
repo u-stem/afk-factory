@@ -80,9 +80,13 @@ export type FindingFixProgress = {
    * PR の待ち(`PullRequestWaits`)が使う。例外を「待っていない」に変えると、続く材料を見て、読めない項目を別の待ちと言いうるため。
    *
    * @param review レビューの項目。`waitOf` と同じ。
+   * @param onInvalidRereview この実行の再レビューの判断の行が正しくないときに、例外を渡す関数。戻れば、その判断を待っていないとして続ける。省くと、投げる。
    * @returns 待っているもの。`waitOf` と同じ。
    */
-  readonly readWaitOf: FindingFixProgress["waitOf"];
+  readonly readWaitOf: (
+    review: Parameters<FindingFixProgress["waitOf"]>[0],
+    onInvalidRereview?: (error: Error) => void,
+  ) => FindingFixWait | null;
   /**
    * `waitOf` と同じ待ちに、待っている相手の元の項目を添えて返す。
    *
@@ -223,11 +227,12 @@ export function createFindingFixProgress(deps: {
     return { origin: linkOf(decision.origin.item) };
   };
 
-  const waitingOf: FindingFixProgress["waitingOf"] = ({
-    id,
-    status,
-    runId,
-  }) => {
+  const waitingOf = (
+    { id, status, runId }: Parameters<FindingFixProgress["waitingOf"]>[0],
+    onInvalidRereview: (error: Error) => void = (error) => {
+      throw error;
+    },
+  ): FindingFixWaiting | null => {
     if (status !== "reported" || runId === null) return null;
     const handedOff =
       deps.handoffs.findByRunId(runId)?.outcome === "handed_off";
@@ -258,14 +263,16 @@ export function createFindingFixProgress(deps: {
         judgement.phase === "running" ? "running" : queuedState(workItemId);
       return [{ origin: linkOf(origin), state }];
     });
+    const rereview =
+      settings.reviewFindingFix && settings.pullRequestReview
+        ? deps.fixRereviews.listByWorkItem(id).get(runId)
+        : undefined;
+    if (rereview?.kind === "invalid") onInvalidRereview(rereview.error);
     const wait = judgeFindingFixWait({
       handedOff,
       handoffPending: false,
       fixing: fixing.map(({ state }) => state),
-      rereviewPending:
-        settings.reviewFindingFix &&
-        settings.pullRequestReview &&
-        deps.fixRereviews.listByWorkItem(id).get(runId)?.kind === "pending",
+      rereviewPending: rereview?.kind === "pending",
     });
     if (wait === null) return null;
     // 待ちを決めた状態の依頼を持つ項目を、相手にする。再レビューの待ちは、相手を言わない。
@@ -298,7 +305,8 @@ export function createFindingFixProgress(deps: {
       ),
 
     waitOf: (review) => safely(review)?.wait ?? null,
-    readWaitOf: (review) => waitingOf(review)?.wait ?? null,
+    readWaitOf: (review, onInvalidRereview) =>
+      waitingOf(review, onInvalidRereview)?.wait ?? null,
     waitingOf: safely,
     handoffUndecided: (reviewRunId) => {
       const decision = undecidedHandoff(reviewRunId);

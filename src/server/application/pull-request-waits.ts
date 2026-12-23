@@ -61,14 +61,24 @@ type PullRequestItem = Pick<
   "id" | "status" | "kind" | "effectiveProductId"
 >;
 
+/**
+ * 再レビューの判断の記録を読めないときの扱い。
+ *
+ * - `skip`: その判断を待っていないとし、ほかの待ちを見る
+ * - `throw`: 例外を投げ、項目の全体を読めないとする
+ */
+type InvalidRereview = "skip" | "throw";
+
 /** 確認待ちの PR と、並んでいる修正依頼が、待っているものを読む関数の組。 */
 export type PullRequestWaits = {
   /**
    * 確認待ちの項目の PR が、レビューと修正依頼の何を待っているかを返す。
    *
+   * 再レビューの判断の記録を読めなければ、その判断は待っていないとし、例外は `onError` に渡す。ほかの待ちは、そのまま返す。
+   *
    * @param item PR の項目。
    * @param runs 項目の実行。新しい順。
-   * @returns 待っているもの。待つものがないときと、確認待ちでない項目と、PR を作る流れでない項目(初期設定など)と、記録を読めない項目は null。
+   * @returns 待っているもの。待つものがないときと、確認待ちでない項目と、PR を作る流れでない項目(初期設定など)と、ほかの記録を読めない項目は null。
    */
   readonly waitOf: (
     item: PullRequestItem,
@@ -81,7 +91,7 @@ export type PullRequestWaits = {
    *
    * @param item PR の項目。
    * @param runs 項目の実行を、新しい順に返す関数。確認待ちの、PR を作る流れの項目でだけ呼ぶ。中で例外が出ても、この項目だけを人の出番に残すために、値でなく関数で受ける。
-   * @returns 待っているもの。人の出番の項目と、`waitOf` が null を返す項目は null。
+   * @returns 待っているもの。人の出番の項目と、`waitOf` が null を返す項目と、再レビューの判断の記録を読めない項目は null。
    */
   readonly factoryWaitOf: (
     item: PullRequestItem,
@@ -117,10 +127,12 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  * 確かめられる PR の一覧(`get-factory.ts`)、項目の一覧(`list-work-items.ts`)、項目の詳細(`get-work-item.ts`)が、同じ読みを使う。答えを、食い違わせないため。
  * 状態は保存せず、読むたびに記録から決める。何も書かない。
  * 記録の値が正しくなくて例外が出たら、その項目は待っていないとして、人の出番に残す。例外は `onError` に渡す。一覧と状態の読み出し全体を、1件の誤りで止めないため。
+ * 再レビューの判断の記録だけは、`waitOf` では、その判断だけを待っていないとして、ほかの待ちを返す。
  *
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
+ *   `onError` は、記録を読めなかったときの、例外の出し先。
  * @returns PR の待ちと、修正依頼の待ちを返す関数の組。
  */
 export function createPullRequestWaits(deps: {
@@ -222,16 +234,38 @@ export function createPullRequestWaits(deps: {
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
   // 判断の前は、レビューの項目が確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
   // 2つの設定のどちらかが切れている間は、再レビューは始まらないので、待たない(`finding-fix-progress.ts` と同じ)。
-  const awaitsFixRereview = (reviewItemId: string): boolean => {
+  // `skip` では、値が正しくない行の判断と、読みが例外を投げたときは、待っていないとする。詳細と状態の読み出し全体を、1行の誤りで止めないため。
+  // 読めた行の判断待ちは残す。これから再レビューが始まる PR を、別の行の誤りで、先に挙げないため。
+  // ほかに待つものがなければ、その PR は、確かめられる PR に挙がる。正しくない行は、ひとりでに直らないので、待つとすると、PR がいつまでも挙がらず、人が気づけないため。
+  const awaitsFixRereview = (
+    reviewItemId: string,
+    invalidRereview: InvalidRereview,
+  ): boolean => {
     const settings = deps.settings.get();
     if (!settings.reviewFindingFix || !settings.pullRequestReview) return false;
-    return [...deps.fixRereviews.listByWorkItem(reviewItemId).values()].some(
-      (state) => state.kind === "pending",
-    );
+    const read = () => {
+      const states = [
+        ...deps.fixRereviews.listByWorkItem(reviewItemId).values(),
+      ];
+      for (const state of states) {
+        if (state.kind !== "invalid") continue;
+        if (invalidRereview === "throw") throw state.error;
+        deps.onError(state.error);
+      }
+      return states.some((state) => state.kind === "pending");
+    };
+    if (invalidRereview === "throw") return read();
+    try {
+      return read();
+    } catch (error) {
+      deps.onError(error);
+      return false;
+    }
   };
 
   const reviewFactsOf = (
     review: WorkItem,
+    invalidRereview: InvalidRereview,
   ): NonNullable<Parameters<typeof judgePullRequestWait>[0]["review"]> => {
     // 報告の長い文を読まないように、ID だけを読む。
     const latestRunId = () =>
@@ -256,14 +290,14 @@ export function createPullRequestWaits(deps: {
         const runId = latestRunId();
         return runId === undefined
           ? null
-          : deps.findingFixes.readWaitOf({
-              id: review.id,
-              status: review.status,
-              runId,
-            });
+          : deps.findingFixes.readWaitOf(
+              { id: review.id, status: review.status, runId },
+              // 同じ行を、続く `awaitsFixRereview` が読んで `onError` に渡すので、ここでは渡さない。
+              invalidRereview === "skip" ? () => undefined : undefined,
+            );
       },
       unsettled: {
-        rereview: () => awaitsFixRereview(review.id),
+        rereview: () => awaitsFixRereview(review.id, invalidRereview),
         handoff: () => {
           const runId = latestRunId();
           return (
@@ -322,7 +356,11 @@ export function createPullRequestWaits(deps: {
   };
 
   // PR の項目が待っているものと、それを決めた材料。待ちを決めない項目(確認待ちでない、PR を作る流れでない)は null。
-  const readOf = (item: PullRequestItem, readRuns: () => readonly Run[]) => {
+  const readOf = (
+    item: PullRequestItem,
+    readRuns: () => readonly Run[],
+    invalidRereview: InvalidRereview,
+  ) => {
     if (item.status !== "in_review" || !followsPullRequest(item.kind)) {
       return null;
     }
@@ -337,7 +375,8 @@ export function createPullRequestWaits(deps: {
           }).items[0];
     const request = deps.changeRequests.findQueued(item.id);
     const wait = judgePullRequestWait({
-      review: review === undefined ? null : reviewFactsOf(review),
+      review:
+        review === undefined ? null : reviewFactsOf(review, invalidRereview),
       changeRequest:
         request === undefined ? null : { stop: requestWaitOf(request, origin) },
     });
@@ -355,10 +394,11 @@ export function createPullRequestWaits(deps: {
 
   return {
     waitOf: (item, runs) =>
-      safely(() => readOf(item, () => runs)?.wait ?? null),
+      safely(() => readOf(item, () => runs, "skip")?.wait ?? null),
     factoryWaitOf: (item, runs) =>
       safely(() => {
-        const read = readOf(item, runs);
+        // 読めない項目を「自動」に隠さないため、ほかの待ちがあっても、人の出番に残す。
+        const read = readOf(item, runs, "throw");
         if (read === null) return null;
         const { origin, review, request, wait } = read;
         return factoryWaitOf(wait, {

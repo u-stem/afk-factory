@@ -68,8 +68,12 @@ const PULL_REQUEST_ENDED: readonly StatusChangeReason[] = [
 ];
 const SUCCEEDED = "succeeded";
 
+function invalidRow(id: string, field: string): Error {
+  return new Error(`Invalid fix re-review row ${id}: ${field} invalid_value`);
+}
+
 function invalid(id: string, field: string): never {
-  throw new Error(`Invalid fix re-review row ${id}: ${field} invalid_value`);
+  throw invalidRow(id, field);
 }
 
 /**
@@ -540,7 +544,10 @@ export function createSqliteFixRereviewStore(
         } else if (isFixRereviewOutcome(row.outcome)) {
           states.set(row.runId, { kind: "decided", outcome: row.outcome });
         } else {
-          return invalid(row.runId, "fix_rereview_outcome");
+          states.set(row.runId, {
+            kind: "invalid",
+            error: invalidRow(row.runId, "fix_rereview_outcome"),
+          });
         }
       }
       return states;

@@ -22,6 +22,7 @@ import {
   isConflictEntryKind,
   isFactoryEntryKind,
   isFindingEntryKind,
+  isFindingOnly,
   isGithubEntryKind,
   isUnwrittenReply,
   judgeChangeRequest,
@@ -634,5 +635,32 @@ describe("asksOnlyToResolveConflict", () => {
 
   test("is false for no entry", () => {
     expect(asksOnlyToResolveConflict([])).toBe(false);
+  });
+});
+
+describe("isFindingOnly", () => {
+  // 表の型が、種別の抜けを許さない。
+  const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
+    screen: false,
+    conflict: false,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: true,
+  };
+
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)(
+    "answers for a request of %s, alone and with a finding",
+    (kind) => {
+      expect([
+        isFindingOnly([{ kind }]),
+        isFindingOnly([{ kind: "review_finding" }, { kind }]),
+      ]).toEqual([EXPECTED[kind], EXPECTED[kind]]);
+    },
+  );
+
+  test("is false for a request without entries", () => {
+    expect(isFindingOnly([])).toBe(false);
   });
 });

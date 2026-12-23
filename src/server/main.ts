@@ -1747,7 +1747,7 @@ const pullRequestWaits = createPullRequestWaits({
   automatedIdle,
   humanIdle,
   clock: systemClock,
-  onError: errorNameLogger("Error in the wait of a pull request in review:"),
+  onError: errorNameLogger("Error in the waits of the pull requests:"),
 });
 // 再レビューが片づいたと判断した、前の指摘のスレッドを、解決する。レビューの投稿の回の中で流す。
 const resolveSettledReviewThreads = createResolveSettledReviewThreads({

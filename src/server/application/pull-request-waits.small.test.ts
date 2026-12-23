@@ -16,6 +16,7 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { Product } from "@/server/domain/product";
+import type { PullRequestWait } from "@/server/domain/pull-request-wait";
 import type { RepositoryDenial } from "@/server/domain/repository-access";
 import {
   MAX_AUTO_RESUMES_AFTER_STOP,
@@ -181,6 +182,12 @@ type Options = {
   readonly findingFixWait?: FindingFixWait;
   readonly handoffUndecided?: boolean;
   readonly rereviewUndecided?: boolean;
+  /** レビューの項目の実行ごとの、再レビューの状態。省くと、`rereviewUndecided` で決まる。 */
+  readonly rereviewStates?: readonly FixRereviewState[];
+  /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
+  readonly rereviewError?: Error;
+  /** 例外の出し先。省くと、受けた例外をそのまま投げる。 */
+  readonly onError?: (error: unknown) => void;
   readonly postPending?: boolean;
   /** 投稿の記録を読むと、例外を投げる。 */
   readonly postUnreadable?: boolean;
@@ -190,7 +197,8 @@ type Options = {
   readonly awaitsReview?: boolean;
   /** 指摘の修正の待ちを読むと、例外を投げる。 */
   readonly unreadable?: boolean;
-  readonly onError?: (error: unknown) => void;
+  /** いちばん新しい実行の再レビューの行が、正しくないときの例外。指摘の修正の待ちの読みも、これに当たる。 */
+  readonly latestRereviewError?: Error;
   /** 実行の並びを読んだ項目の ID を、書き足す先。 */
   readonly runReads?: string[];
 };
@@ -253,12 +261,22 @@ function setUp(options: Options = {}) {
           : { ...STOP, answeredAt: options.answeredAt },
     },
     fixRereviews: {
-      listByWorkItem: () =>
-        new Map<string, FixRereviewState>(
+      listByWorkItem: () => {
+        if (options.rereviewError !== undefined) throw options.rereviewError;
+        if (options.rereviewStates !== undefined) {
+          return new Map(
+            options.rereviewStates.map((state, index) => [
+              `review-run-${index}`,
+              state,
+            ]),
+          );
+        }
+        return new Map<string, FixRereviewState>(
           options.rereviewUndecided === true
             ? [["review-run-0", { kind: "pending" }]]
             : [],
-        ),
+        );
+      },
     },
     settings: {
       get: () => ({
@@ -304,8 +322,14 @@ function setUp(options: Options = {}) {
       awaitsReview: () => options.awaitsReview ?? false,
     },
     findingFixes: {
-      readWaitOf: ({ runId }) => {
+      readWaitOf: ({ runId }, onInvalidRereview) => {
         if (options.unreadable === true) throw new Error("invalid row");
+        if (options.latestRereviewError !== undefined) {
+          if (onInvalidRereview === undefined) {
+            throw options.latestRereviewError;
+          }
+          onInvalidRereview(options.latestRereviewError);
+        }
         return runId === REVIEW_RUN.id
           ? (options.findingFixWait ?? null)
           : null;
@@ -936,6 +960,117 @@ describe("factoryWaitOf", () => {
 
     expect([wait, errors]).toEqual([null, [new Error("invalid run")]]);
   });
+});
+
+describe("waitOf with a re-review record that cannot be read", () => {
+  test.each<[string, Options, PullRequestWait["reason"] | undefined]>([
+    ["nothing for a reported review", { review: "reported" }, undefined],
+    ["nothing for a review in review", { review: "in_review" }, undefined],
+    [
+      "the hand-off",
+      { review: "reported", handoffUndecided: true },
+      "handoff_undecided",
+    ],
+    [
+      "the post",
+      { review: "reported", postPending: true },
+      "review_post_pending",
+    ],
+    [
+      "the change request",
+      { review: "reported", request: "screen" },
+      "change_request_queued",
+    ],
+  ])(
+    "hands the error to onError and waits for %s",
+    (_case, options, reason) => {
+      const rereviewError = new Error("Invalid fix re-review row");
+      const errors: unknown[] = [];
+
+      const wait = waitOf({
+        ...options,
+        rereviewError,
+        onError: (error) => errors.push(error),
+      });
+
+      expect(wait?.reason).toBe(reason);
+      expect(errors).toEqual([rereviewError]);
+    },
+  );
+});
+
+describe("waitOf with an invalid re-review row", () => {
+  const error = new Error("Invalid fix re-review row");
+
+  test.each<[string, FixRereviewState, PullRequestWait["reason"] | undefined]>([
+    [
+      "still waits for another run that is not decided",
+      { kind: "pending" },
+      "rereview_undecided",
+    ],
+    [
+      "waits for nothing when the other run is decided",
+      { kind: "decided", outcome: "started" },
+      undefined,
+    ],
+  ])("hands the error to onError and %s", (_case, other, reason) => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      rereviewStates: [{ kind: "invalid", error }, other],
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe(reason);
+    expect(errors).toEqual([error]);
+  });
+
+  // いちばん新しい実行の行は、指摘の修正の待ちの読みにも当たる。そこで止まると、ほかの待ちが消える。
+  test("still waits for another run, and tells the error once, when the row of the latest run is invalid", () => {
+    const errors: unknown[] = [];
+
+    const wait = waitOf({
+      review: "reported",
+      latestRereviewError: error,
+      rereviewStates: [{ kind: "invalid", error }, { kind: "pending" }],
+      onError: (each) => errors.push(each),
+    });
+
+    expect(wait?.reason).toBe("rereview_undecided");
+    expect(errors).toEqual([error]);
+  });
+});
+
+describe("factoryWaitOf with a re-review record that cannot be read", () => {
+  const error = new Error("Invalid fix re-review row");
+
+  test.each<[string, Options]>([
+    ["the records cannot be read", { rereviewError: error }],
+    [
+      "one row is invalid",
+      { rereviewStates: [{ kind: "invalid", error }, { kind: "pending" }] },
+    ],
+    [
+      "the row of the latest run is invalid",
+      { latestRereviewError: error, findingFixWait: "fix_running" },
+    ],
+  ])(
+    "keeps the item in the turn of the person, also with a queued change request, when %s",
+    (_case, options) => {
+      const errors: unknown[] = [];
+
+      const wait = setUp({
+        ...options,
+        review: "reported",
+        request: "screen",
+        onError: (each) => errors.push(each),
+      }).factoryWaitOf(ITEM, () => [ORIGIN_RUN]);
+
+      expect(wait).toBeNull();
+      expect(errors).toEqual([error]);
+    },
+  );
 });
 
 describe("requestWaitOf", () => {
