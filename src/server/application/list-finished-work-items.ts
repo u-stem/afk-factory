@@ -64,6 +64,7 @@ export function createListFinishedWorkItems(deps: {
         childrenProgress: null,
         splitParent: splitParents.has(item.id),
         inputState: null,
+        continuationWait: null,
         findingFixWait: null,
         findingFixOrigin: null,
         factoryWait: null,

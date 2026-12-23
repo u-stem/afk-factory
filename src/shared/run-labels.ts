@@ -9,7 +9,6 @@ import type {
   StartBlocker,
   WorkItemKind,
   WorkItemRunSummary,
-  WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
 import {
@@ -43,6 +42,7 @@ import {
   type RiskTierKey,
 } from "@/shared/risk-tier-text";
 import {
+  APPROVED_TEXT,
   APPROVED_WAITING_TEXT,
   DECISION_PAUSE_TEXTS,
   FAILURE_TEXTS,
@@ -478,34 +478,91 @@ export function attemptText(attempt: number): string {
 // 人が答えた後の入力待ちの文。続きの実行は、実行の枠が空くと、着手の確かめが始める。
 const INPUT_QUEUED_ROW = "続きを待っています";
 
+const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
+
+/** 続きを止めているファクトリー全体の理由。一覧と詳細の API の `continuationWait` である。値の意味は、サーバーの `ContinuationWait` の定義にある。 */
+export type ContinuationWait = NonNullable<WorkItemSummary["continuationWait"]>;
+
+/** 続きを待つ項目の文を決めるのに使う欄。欄を持たない古いサーバーと、枠を待つだけのときは、待ちを言わない。 */
+type ContinuationWaitField = {
+  readonly continuationWait?: ContinuationWait | null | undefined;
+};
+
 /**
- * 人が答えた後の入力待ちを、詳細の知らせの帯で言う文。句点は付けない。
+ * 続きがファクトリー全体の理由で始まらない間の文を書く。句点は付けない。
  *
- * 画面の帯は、文末の句点を付けずに書く。`afkctl show` は、1行の文として出すので、呼ぶ側が句点を足す。
+ * 答えた後の入力待ちと、「再開」か承認の後の一時停止に使う。画面の帯、一覧の行、回の下の文、`afkctl` が、同じ文を使う。
+ *
+ * @param wait 止めている理由。
+ * @param subject まだ始めないもの。省くと「続き」。
+ * @returns 止めている理由と、いつ始めるかを言う文。
  */
-export const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
+export function continuationWaitText(
+  wait: ContinuationWait,
+  subject = "続き",
+): string {
+  switch (wait) {
+    case "held":
+      return `更新の準備のため${subject}はまだ始めません。終わると始めます`;
+    case "update_pending":
+      return `新しい版への更新を待っているため${subject}はまだ始めません。更新が終わると始めます`;
+    case "usage_limited":
+      return `利用の上限に達しているため${subject}はまだ始めません。解除されると始めます`;
+  }
+}
 
 /**
  * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 着手待ちの項目と、リポジトリを使えずに再開できない一時停止の項目と、リポジトリを使えずに続けられない入力待ちの項目に出す。
+ * 続きがファクトリー全体の理由で始まらない間は、ほかの実行との重なりを言わない(`overlapYieldsToWait`)。
  *
- * @param item 作業項目の状態と、着手できない理由。
+ * @param item 作業項目の状態と、着手できない理由と、続きを止めている理由と、今の実行。
  * @returns 理由の文。着手待ち、一時停止、入力待ちのどれでもないか、理由がなければ undefined。
  */
-function startBlockerText(item: {
-  readonly status: WorkItemStatus;
-  readonly startBlocker: StartBlocker | null;
-}): string | undefined {
+function startBlockerText(
+  item: Pick<WorkItemSummary, "status" | "startBlocker"> &
+    Partial<Pick<WorkItemSummary, "run">> &
+    ContinuationWaitField,
+): string | undefined {
   if (
     (item.status !== "todo" &&
       item.status !== "paused" &&
       item.status !== "awaiting_input") ||
-    item.startBlocker === null
+    item.startBlocker === null ||
+    overlapYieldsToWait(item)
   ) {
     return undefined;
   }
   return START_BLOCKER_LABELS[item.startBlocker];
+}
+
+// ほかの実行との重なりより、続きを止めているファクトリー全体の理由を先に言うか。
+// 更新を待つ間は、別の実行が動いていて重なりの印が付きやすく、重なりを先に言うと、更新のことが隠れるため。人が解く理由は、今までどおり先に言う。
+// 要件か設計のやり直しの帯と行は、ファクトリー全体の理由を言わないので、重なりを言う。
+function overlapYieldsToWait(
+  item: Pick<WorkItemSummary, "startBlocker"> &
+    Partial<Pick<WorkItemSummary, "run">> &
+    ContinuationWaitField,
+): boolean {
+  return (
+    item.continuationWait != null &&
+    (item.startBlocker === "repository_busy" ||
+      item.startBlocker === "pull_request_busy") &&
+    item.run?.pauseReason !== "requirements_redo" &&
+    item.run?.pauseReason !== "design_redo"
+  );
+}
+
+// 「再開」を押した後か、承認した後の文。ファクトリー全体の理由で始まらない間は、枠のことを言わず、その理由を言う。
+function resumeWaitingText(
+  approved: boolean,
+  wait: ContinuationWait | null | undefined,
+): string {
+  if (wait == null) {
+    return approved ? APPROVED_WAITING_TEXT : "再開を待っています";
+  }
+  return `${approved ? APPROVED_TEXT : ""}${continuationWaitText(wait)}`;
 }
 
 // 一時停止の理由の文を決めるのに使う、実行の項目。
@@ -520,6 +577,7 @@ type PauseFields = Pick<
  * 「再開」を押した後は、理由の代わりに、再開を待っていることを出す。
  * 人の判断を待つ一時停止(`isDecisionPauseReason`)は、人が承認すると「再開」を押した時刻が書かれるが、人が再開を押すのではない。
  * 再開とは呼ばず、承認したことと、実行の枠が空いたら続きを進めることを出す(`APPROVED_WAITING_TEXT`)。
+ * どちらも、ファクトリー全体の理由で始まらない間は、枠や再開を待つ文の代わりに、その理由を言う(`continuationWaitText`)。
  * ただし、要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
  * 再開とは呼ばず、書き直しを待っていることを出す。
  * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
@@ -532,12 +590,14 @@ type PauseFields = Pick<
  * @param run 実行の一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか、ファクトリーが自分で再開するか。
  * @param now 今の時刻(エポックからのミリ秒)。解除の時刻が今日かどうかの判断に使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
+ * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か、省く。
  * @returns 理由の文。一時停止の理由がないか、利用者が止めて「再開」をまだ押していなければ undefined。
  */
 export function pauseText(
   run: PauseFields,
   now: number,
   timeZone?: string,
+  wait?: ContinuationWait | null,
 ): string | undefined {
   if (run.pauseReason === null) return undefined;
   if (
@@ -547,9 +607,7 @@ export function pauseText(
     return PAUSE_LABELS[run.pauseReason];
   }
   if (run.resumeRequested) {
-    return isDecisionPauseReason(run.pauseReason)
-      ? APPROVED_WAITING_TEXT
-      : "再開を待っています";
+    return resumeWaitingText(isDecisionPauseReason(run.pauseReason), wait);
   }
   if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];
@@ -1009,7 +1067,11 @@ export function rereviewPendingText(
 // 入力待ちの項目の文が、何を言うか。リポジトリを使えない理由が先、次に、答えた後の続きの待ち、次に、止まった実行の理由。
 // 文を決める関数(`stallReasonText`)と、帯が止まった理由を言うかの答え(`bandShowsStopReason`)が、同じ決め方を使う。
 function awaitingInputPart(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "inputState"
+  > &
+    ContinuationWaitField,
 ): "blocked" | "queued" | "reason" | "none" {
   if (startBlockerText(item) !== undefined) return "blocked";
   if (item.inputState === "queued") return "queued";
@@ -1026,11 +1088,32 @@ function awaitingInputPart(
  * @returns 入力待ちで、帯が止まった理由(と、直しをめぐる文)を言っていれば true。
  */
 export function bandShowsStopReason(
-  item: Pick<WorkItemSummary, "status" | "run" | "startBlocker" | "inputState">,
+  item: Pick<
+    WorkItemSummary,
+    "status" | "run" | "startBlocker" | "inputState"
+  > &
+    ContinuationWaitField,
 ): boolean {
   return (
     item.status === "awaiting_input" && awaitingInputPart(item) === "reason"
   );
+}
+
+/**
+ * 人が答えた後の入力待ちの文を書く。句点は付けない。
+ *
+ * ファクトリー全体の理由で始まらない間は、どの場所でも、その理由を言う。
+ * 画面の帯は、文末の句点を付けずに書く。`afkctl show` は、1行の文として出すので、呼ぶ側が句点を足す。
+ *
+ * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か undefined。
+ * @param surface 文を出す場所。`afkctl show` の「入力」の節は、詳細の帯と同じ文を使う。
+ */
+export function inputQueuedText(
+  wait: ContinuationWait | null | undefined,
+  surface: "row" | "band",
+): string {
+  if (wait != null) return continuationWaitText(wait);
+  return surface === "band" ? INPUT_QUEUED_BAND : INPUT_QUEUED_ROW;
 }
 
 /**
@@ -1039,6 +1122,7 @@ export function bandShowsStopReason(
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、着手待ちは着手できない理由、一時停止は一時停止の理由である。
  * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
  * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら続きを始めます」と書く(`surface`)。
+ * 答えた後の入力待ちと、「再開」か承認の後の一時停止は、ファクトリー全体の理由で始まらない間、どちらの場所でも、その理由を言う(`continuationWaitText`)。ほかの実行との重なりより先に言う。
  * 入力待ちの帯だけは、直しの上限に達していれば、そのことを理由の文に続ける(`fixStopText`)。一覧の行と通知は、短いままである。
  * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
@@ -1046,7 +1130,7 @@ export function bandShowsStopReason(
  * @param item 作業項目の状態、今の実行の要約、着手できない理由、入力待ちの止まりの状態、直しの上限(帯だけが読む)。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
- * @param surface 文を出す場所。答えた後の入力待ちの文だけが、場所で変わる。省くと、一覧の行。
+ * @param surface 文を出す場所。入力待ちの文だけが、場所で変わる。省くと、一覧の行。
  * @returns 理由の文。失敗、入力待ち、一時停止、着手待ち、ファクトリーが中止にした中止のほかの状態と、理由が揃わないときは undefined。
  */
 export function stallReasonText(
@@ -1057,7 +1141,8 @@ export function stallReasonText(
     CancelReasonField &
     PostMergeProblemField &
     ChildrenProgressField &
-    FixStopField,
+    FixStopField &
+    ContinuationWaitField,
   now: number,
   timeZone?: string,
   surface: "row" | "band" = "row",
@@ -1072,7 +1157,7 @@ export function stallReasonText(
       const part = awaitingInputPart(item);
       if (part === "blocked") return startBlockerText(item);
       if (part === "queued") {
-        return surface === "band" ? INPUT_QUEUED_BAND : INPUT_QUEUED_ROW;
+        return inputQueuedText(item.continuationWait, surface);
       }
       if (run === null || run.failureKind === null) return undefined;
       const reason = failureText({
@@ -1084,7 +1169,9 @@ export function stallReasonText(
     case "paused": {
       const blocked = startBlockerText(item);
       if (blocked !== undefined) return blocked;
-      return run === null ? undefined : pauseText(run, now, timeZone);
+      return run === null
+        ? undefined
+        : pauseText(run, now, timeZone, item.continuationWait);
     }
     case "todo":
       return startBlockerText(item);
@@ -1138,7 +1225,8 @@ export function stallBandTextOf(
     CancelReasonField &
     PostMergeProblemField &
     ChildrenProgressField &
-    FixStopField & {
+    FixStopField &
+    ContinuationWaitField & {
       readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
   now: number,
@@ -1279,7 +1367,8 @@ export function rowNoteOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
-    ChildrenProgressField & {
+    ChildrenProgressField &
+    ContinuationWaitField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:
@@ -1336,7 +1425,8 @@ function stateRowNoteOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
-    ChildrenProgressField & {
+    ChildrenProgressField &
+    ContinuationWaitField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly findingFixOrigin?:

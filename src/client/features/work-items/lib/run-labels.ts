@@ -6,6 +6,10 @@ import {
   isDecisionPauseReason,
   STOP_GAVE_UP_TEXT,
 } from "@/shared/run-failure-text";
+import {
+  type ContinuationWait,
+  continuationWaitText,
+} from "@/shared/run-labels";
 import { takesStartAfter } from "@/shared/start-after-text";
 
 /**
@@ -15,27 +19,30 @@ import { takesStartAfter } from "@/shared/start-after-text";
  * 人の判断を待つ回が、承認された後は、人がすることがないので、実行の枠が空いたら続きから進めることを書く。
  * 利用者が「再開」を押した後は、再開したときのことを書く。
  * 要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、始まるのを待っているので、枠が空いたら始めることを書く。
+ * この2つは、ファクトリー全体の理由で始まらない間は、枠のことではなく、その理由を書く(`continuationWaitText`)。
  * ファクトリーが止まった後に、ファクトリーが自分で再開する回は、利用者がすることがないので、枠が空いたら自動で続きから進めることを書く。
  * 自動進行が入っているのに、回数か長さの上限でファクトリーが再開しなかった回は、自動では再開しなかったことと、「再開」で続けられることを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか、ファクトリーが自分で再開するか。
+ * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か、省く。
  */
 export function pausedRunHint(
   run: Pick<
     WorkItemRunSummary,
     "pauseReason" | "resumeRequested" | "stopResume"
   >,
+  wait?: ContinuationWait | null,
 ): string {
   // 要件か設計のやり直しで足した実行は、再開を押さずに、枠が空くと始まる。再開の文は、合わない。
   if (run.pauseReason === "requirements_redo") {
-    return "実行の枠が空いたら要件を書き直します。";
+    return startingHint(wait, "要件の書き直し", "要件を書き直します");
   }
   if (run.pauseReason === "design_redo") {
-    return "実行の枠が空いたら設計を書き直します。";
+    return startingHint(wait, "設計の書き直し", "設計を書き直します");
   }
   // 承認した後は、人がすることがない。再開の文は、合わない。
   if (run.resumeRequested && isDecisionPauseReason(run.pauseReason)) {
-    return "実行の枠が空いたらこの回の続きから進めます。";
+    return startingHint(wait, "続き", "この回の続きから進めます");
   }
   // 止まった後に、ファクトリーが自分で再開する回は、人がすることがない。サーバーは、「再開」を押した後には `none` を返す。
   if (run.stopResume === "will_resume") {
@@ -55,6 +62,17 @@ export function pausedRunHint(
     return "設計を承認するとこの回の続きから進めます。";
   }
   return "再開するとこの回の続きから進めます。";
+}
+
+// 人がすることがなく、始まるのを待つ回の文。ファクトリー全体の理由で始まらない間は、その理由を書く。
+function startingHint(
+  wait: ContinuationWait | null | undefined,
+  subject: string,
+  next: string,
+): string {
+  return wait == null
+    ? `実行の枠が空いたら${next}。`
+    : `${continuationWaitText(wait, subject)}。`;
 }
 
 /**

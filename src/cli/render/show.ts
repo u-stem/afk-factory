@@ -115,7 +115,7 @@ import {
   confidenceLabelText,
   doneReasonText,
   failureText,
-  INPUT_QUEUED_BAND,
+  inputQueuedText,
   isStopRun,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
@@ -246,7 +246,7 @@ function attributes(
   ]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
   // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。
-  // - 答えた後の入力待ちは、一覧の行の短い文を出す。帯の長い文は、「入力」の節にある
+  // - 答えた後の入力待ちは、一覧の行の短い文を出す。帯の長い文は、「入力」の節にある。ファクトリー全体の理由で始まらない間は、どちらも帯と同じ文である
   // - 確認待ちは、ここに出さない。PR の衝突は「PR が」の節に、修正依頼の待ちは「修正依頼」の節に出る
   // - マージ後の CI の問題は、ここではなく「マージ後」の行の下に出る
   // - 調査とレビューの確認待ちは、帯を持たない画面と違い、結果が出たことを1行で言う。結果のタブへ行く手がかりになる
@@ -268,6 +268,7 @@ function attributes(
             pullRequestConflicting: detail.pullRequestConflicting,
             cancelReason: detail.cancelReason,
             inputState: detail.inputRequest?.state ?? null,
+            continuationWait: detail.continuationWait,
           },
           env,
         ) ??
@@ -585,11 +586,11 @@ function factPairs(
 // 止まりの最後の文と、補足の行。答えた後は、補足と、続きを始めることを添える。
 function inputRequestTail(
   request: NonNullable<Detail["inputRequest"]>,
-  number: number,
-  fromIssue: boolean,
+  detail: Detail,
   env: RenderEnv,
 ): string[] {
   const { style } = env;
+  const { number } = detail;
   const message =
     request.agentMessage === null
       ? sentence(INPUT_REQUEST_TEXTS.messageGone, env)
@@ -621,7 +622,7 @@ function inputRequestTail(
             env,
           )
         : []),
-      ...(request.completable && fromIssue
+      ...(request.completable && detail.issue !== null
         ? sentence(
             "元の Issue も閉じます。閉じないときは: " +
               `afkctl complete-no-change ${number} --keep-issue`,
@@ -638,7 +639,12 @@ function inputRequestTail(
           ...bordered(request.note, "", env),
           "",
         ];
-  return [...head, "", ...answer, ...sentence(`${INPUT_QUEUED_BAND}。`, env)];
+  return [
+    ...head,
+    "",
+    ...answer,
+    ...sentence(`${inputQueuedText(detail.continuationWait, "band")}。`, env),
+  ];
 }
 
 /**
@@ -662,7 +668,7 @@ function inputRequestLines(detail: Detail, env: RenderEnv): string[] {
       "  ",
       env.width === undefined ? undefined : Math.min(env.width, READING_WIDTH),
     ),
-    ...inputRequestTail(request, detail.number, detail.issue !== null, env),
+    ...inputRequestTail(request, detail, env),
     "",
   ];
 }
@@ -940,11 +946,15 @@ function gateDocumentLines(
 }
 
 // 回の下に添える、失敗や一時停止の理由。
-function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
+function runReason(
+  run: Safe<Run>,
+  detail: Detail,
+  env: RenderEnv,
+): string | undefined {
   if (run.failureKind !== null) {
     return failureText({ failureKind: run.failureKind, phase: run.phase });
   }
-  return pauseText(run, env);
+  return pauseText(run, env, detail.continuationWait);
 }
 
 // 回の下に添える、指摘を元の項目の修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
@@ -1037,7 +1047,7 @@ function runRow(
   // 要約は、push した実行と、レビューの実行が持つ。指摘を渡す判断は、レビューの実行だけが持つ。
   // 危険度は、push した実行だけが持つ。PR 後のレビューを自動で頼んだことは、PR を作った実行だけが持ち、危険度の後に並ぶ。
   const reason =
-    runReason(run, env) ??
+    runReason(run, detail, env) ??
     joinedNotes(
       handoffNote(run, originItem),
       changeSummaryNote(run),

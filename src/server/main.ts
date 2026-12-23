@@ -1912,6 +1912,7 @@ const listWorkItems = createListWorkItems({
   pullRequestWaits,
   issues: issueIntakeStore,
   stopResumes,
+  factoryStops,
 });
 // 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。
 function unreadableAwayLogger(message: string): void {
@@ -1970,6 +1971,7 @@ const apiUseCases: ApiUseCases = {
     backoff: commentIntakeBackoff,
     conflicts: pullRequestConflicts,
     automatedIdle,
+    factoryStops,
     findingHolds: findingFixHolds,
     reviewHold: reviewResolutionHold,
     reviewLinks,

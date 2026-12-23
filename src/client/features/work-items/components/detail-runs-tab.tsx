@@ -186,6 +186,7 @@ export function DetailRunsTab({
         itemStatus={item.status}
         stopReasonInBand={stopReasonInBand}
         rereviewPending={item.rereviewPending}
+        continuationWait={item.continuationWait}
         itemKind={item.kind}
         currentPrUrl={pullRequest?.url ?? null}
         originNumber={item.originItem?.number ?? null}

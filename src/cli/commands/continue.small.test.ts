@@ -57,7 +57,7 @@ describe("afkctl continue", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」に補足を渡しました。\n",
-      "実行の枠が空くと続きを始めます。\n",
+      "始まるまでの様子を見るには: afkctl show 16\n",
     ]);
   });
 
@@ -255,6 +255,25 @@ describe("afkctl continue", () => {
       1,
       "afkctl: この項目はいま続けられません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
+  });
+
+  test("tells why the factory does not go on yet to an item that has the note already", async () => {
+    const result = await cli(["continue", "16"], {
+      ...LISTS,
+      [DETAIL]: json(
+        detail({
+          id: ITEM.id,
+          number: 16,
+          status: "awaiting_input",
+          inputRequest: inputRequest({ id: REQUEST_ID, state: "queued" }),
+          continuationWait: "held",
+        }),
+      ),
+    });
+
+    expect(result.stderr).toBe(
+      "afkctl: この項目はいま続けられません。\n  補足は受け取り済みです。更新の準備のため続きはまだ始めません。終わると始めます。\n",
+    );
   });
 
   test("tells the state when the server refuses to continue", async () => {

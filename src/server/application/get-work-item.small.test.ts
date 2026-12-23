@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { marksOf } from "@/server/application/change-request-marks.test-support";
+import type { FactoryStop } from "@/server/application/factory-stops";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
@@ -243,6 +244,8 @@ function setUp(
     automatedIdle?: ReturnType<
       Parameters<typeof createGetWorkItem>[0]["automatedIdle"]
     >;
+    /** ファクトリー全体の理由。省くと、ない。 */
+    factoryStops?: readonly FactoryStop[];
     /** 項目に、開いた入力待ちの止まりがあるか。 */
     openStop?: boolean;
     /** 項目が、設計で子に分けた親か。省くと、分けていない。 */
@@ -437,6 +440,7 @@ function setUp(
     },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
+    factoryStops: () => intake.factoryStops ?? [],
     findingHolds: { labelOf: () => intake.findingLabel },
     reviewHold: () => intake.reviewHeld ?? false,
     findingFixes: {
@@ -539,6 +543,7 @@ describe("createGetWorkItem", () => {
       rereviewPending: null,
       relabelKept: false,
       findingFixWait: null,
+      continuationWait: null,
       factoryWait: null,
       pullRequestWait: null,
       runningFix: null,
@@ -1796,6 +1801,55 @@ describe("createGetWorkItem", () => {
 
     expect(getWorkItem("id-1")?.inputRequest?.state).toBe("queued");
   });
+
+  test("tells why an answered item does not go on yet", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      {
+        openStop: true,
+        answeredAt: new Date("2026-12-03T00:00:00.000Z"),
+        factoryStops: ["update_pending", "busy"],
+      },
+    );
+
+    expect(getWorkItem("id-1")?.continuationWait).toBe("update_pending");
+  });
+
+  test("tells no wait of the factory while nobody answered", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "awaiting_input" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { openStop: true, factoryStops: ["held"] },
+    );
+
+    expect(getWorkItem("id-1")?.continuationWait).toBeNull();
+  });
+
+  test.each([
+    ["after the resume", NOW, "usage_limited"],
+    ["before the resume", null, null],
+  ] as const)(
+    "tells why a paused item does not go on yet only %s",
+    (_case, resumeRequestedAt, expected) => {
+      const getWorkItem = setUp(
+        { ...ITEM, status: "paused" },
+        undefined,
+        null,
+        undefined,
+        [{ ...RUN, result: "paused", pauseReason: "user", resumeRequestedAt }],
+        { factoryStops: ["usage_limited"] },
+      );
+
+      expect(getWorkItem("id-1")?.continuationWait).toBe(expected);
+    },
+  );
 
   test("gives no stop for an item that does not wait for input", () => {
     const getWorkItem = setUp(

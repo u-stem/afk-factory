@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { FactoryStop } from "@/server/application/factory-stops";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -216,6 +217,8 @@ function setUp(
     readonly riskTiers?: ReadonlyMap<string, RiskTier>;
     /** ファクトリーが止まった後に、自分で再開するかを答える実行の ID と、その答え。 */
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
+    /** ファクトリー全体の理由。省くと、ない。 */
+    readonly factoryStops?: readonly FactoryStop[];
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -328,6 +331,7 @@ function setUp(
         ),
     },
     stopResumes: () => options.stopResumeStates ?? new Map(),
+    factoryStops: () => options.factoryStops ?? [],
     clock: { now: () => CLOCK_NOW },
     issues: {
       listChanges: () => {
@@ -467,6 +471,7 @@ describe("createListWorkItems", () => {
         splitParent: false,
         inputState: null,
         findingFixWait: null,
+        continuationWait: null,
         findingFixOrigin: null,
         factoryWait: null,
         riskTier: null,
@@ -634,6 +639,7 @@ describe("createListWorkItems", () => {
       issues: { listChanges: () => new Map() },
       postMerge: { listChecking: () => [] },
       stopResumes: () => new Map(),
+      factoryStops: () => [],
       clock: { now: () => CLOCK_NOW },
     });
 
@@ -731,6 +737,41 @@ describe("createListWorkItems", () => {
 
     expect(listWorkItems().items[0]?.inputState).toBe("queued");
   });
+
+  test("tells why an answered item does not go on yet", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      queuedInputItemIds: ["id-1"],
+      factoryStops: ["held"],
+    });
+
+    expect(listWorkItems().items[0]?.continuationWait).toBe("held");
+  });
+
+  test("tells no wait of the factory while nobody answered", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      unansweredItemIds: ["id-1"],
+      factoryStops: ["held"],
+    });
+
+    expect(listWorkItems().items[0]?.continuationWait).toBeNull();
+  });
+
+  test.each([
+    ["after the resume", CLOCK_NOW, "update_pending"],
+    ["before the resume", null, null],
+  ] as const)(
+    "tells why a paused item does not go on yet only %s",
+    (_case, resumeRequestedAt, expected) => {
+      const listWorkItems = setUp([{ ...SUMMARY, status: "paused" }], {
+        runs: new Map([
+          ["id-1", { ...RUN, result: "paused", resumeRequestedAt }],
+        ]),
+        factoryStops: ["update_pending"],
+      });
+
+      expect(listWorkItems().items[0]?.continuationWait).toBe(expected);
+    },
+  );
 
   test("tells no state for an item that waits for input without an open stop", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }]);

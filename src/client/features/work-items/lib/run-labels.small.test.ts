@@ -174,6 +174,24 @@ describe("pausedRunHint", () => {
     },
   );
 
+  test.each<[PauseReason, string]>([
+    ["design_review", "続き"],
+    ["requirements_redo", "要件の書き直し"],
+    ["design_redo", "設計の書き直し"],
+  ])(
+    "tells the wait of the factory instead of the slot (%s)",
+    (pauseReason, subject) => {
+      expect(
+        pausedRunHint(
+          { pauseReason, resumeRequested: true, stopResume: "none" },
+          "update_pending",
+        ),
+      ).toBe(
+        `新しい版への更新を待っているため${subject}はまだ始めません。更新が終わると始めます。`,
+      );
+    },
+  );
+
   test("tells that the run goes on once resumed after a person pressed resume", () => {
     expect(
       pausedRunHint({

@@ -4,6 +4,7 @@ import type { WorkItemKind, WorkItemSummary } from "@/shared/api-types";
 import { formatMinutes } from "@/shared/duration";
 import {
   type CancelReasonField,
+  type ContinuationWait,
   pauseText as sharedPauseText,
   phaseText as sharedPhaseText,
   REVISION_MARK,
@@ -31,13 +32,15 @@ export function phaseText(
  *
  * @param run 一時停止の理由、解除の時刻(ISO 8601)、「再開」を押したか。
  * @param env 今の時刻と時間帯。
+ * @param wait 続きを止めているファクトリー全体の理由。枠を待つだけなら null か、省く。
  * @returns 理由の文。文を出さないときは undefined。
  */
 export function pauseText(
   run: Parameters<typeof sharedPauseText>[0],
   env: Pick<RenderEnv, "now" | "timeZone">,
+  wait?: ContinuationWait | null,
 ): string | undefined {
-  return sharedPauseText(run, env.now.getTime(), env.timeZone);
+  return sharedPauseText(run, env.now.getTime(), env.timeZone, wait);
 }
 
 /**
@@ -66,6 +69,8 @@ export function rowNote(
     CancelReasonField & {
       /** 開始日時。待たないなら null。 */
       readonly startAfter: WorkItemSummary["startAfter"];
+      /** 続きを止めているファクトリー全体の理由。あれば、行は、枠のことではなく、その理由を言う。 */
+      readonly continuationWait?: WorkItemSummary["continuationWait"];
       /** 確認待ちのレビューが、指摘の修正を待っているか。待っていれば、行は待っているものを言う。 */
       readonly findingFixWait?: WorkItemSummary["findingFixWait"];
       /** 確認待ちのレビューが待っている相手の元の項目。分かれば、行の文に番号を入れる。 */

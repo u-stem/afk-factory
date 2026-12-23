@@ -20,7 +20,7 @@ import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import { type FlowPattern, patternChoicesOf } from "@/shared/flow-pattern";
-import { attemptText } from "@/shared/run-labels";
+import { attemptText, continuationWaitText } from "@/shared/run-labels";
 import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 import { startAfterText } from "@/shared/start-after-text";
 import {
@@ -29,6 +29,21 @@ import {
   KIND_LABELS,
   preImplementationText,
 } from "@/shared/work-item-labels";
+
+/**
+ * 補足を受け取り済みの項目を、もう一度続けるか完了にしようとしたときの案内。
+ *
+ * @param detail 読んだ詳細。ファクトリー全体の理由で続きが始まらない間は、枠のことではなく、その理由を言う。
+ */
+export function inputReceivedHint({
+  continuationWait,
+}: Pick<WorkItemDetail, "continuationWait">): string {
+  return `補足は受け取り済みです。${
+    continuationWait == null
+      ? "実行の枠が空くと続きを始めます"
+      : continuationWaitText(continuationWait)
+  }。`;
+}
 
 /** 補完に出す種別。API の名前に、画面の名前を添える。 */
 export const KIND_CHOICES: readonly Choice[] = ADDABLE_KINDS.map((value) => ({

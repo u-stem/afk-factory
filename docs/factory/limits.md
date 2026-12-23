@@ -605,6 +605,8 @@
   - `src/server/application/factory-stops.ts` の `factoryStopsOf` である
   - PR の待ち、指摘の修正の待ち、修正依頼を止めているものの答えも、この関数を使う
     - 答えの決まりは、[pipeline.md](./pipeline.md) の「PR の待ちの理由と動く側」にある
+  - 答えた後の入力待ちと、再開か承認の後の一時停止の、待ちの答えも、この関数を使う
+    - 答えの決まりは、[pipeline.md](./pipeline.md) の「続きを止めている理由」にある
   - この関数が答える理由を足すと、答える側が扱うまで、型検査が通らない
 - 一覧の SSOT は `src/server/application/start-state.ts` の `StartIdleReason` である
 - 最後の着手の前の確かめで着手しなかった理由は、メモリに持つ
