@@ -197,6 +197,18 @@ function rejectUnsafeReviewState(
     | "start the fix"
     | "push the fix",
 ): void {
+  const problems = unsafeReviewProblems(status);
+  if (problems.length === 0) return;
+  throw new RunFailure(
+    "review_state_unsafe",
+    `the factory does not ${action} that it queued by itself, because pull request #${prNumber} ${problems.join(" and ")}`,
+  );
+}
+
+// 承認済みか、自動マージがあるか、どちらかを読めないときの、そのわけ。どれでもなければ空。
+function unsafeReviewProblems(
+  status: Pick<OpenPullRequestStatus, "approved" | "autoMerge">,
+): string[] {
   const problems: string[] = [];
   if (status.approved === null) {
     problems.push("has an approval that could not be read");
@@ -208,11 +220,7 @@ function rejectUnsafeReviewState(
   } else if (status.autoMerge) {
     problems.push("has auto-merge set");
   }
-  if (problems.length === 0) return;
-  throw new RunFailure(
-    "review_state_unsafe",
-    `the factory does not ${action} that it queued by itself, because pull request #${prNumber} ${problems.join(" and ")}`,
-  );
+  return problems;
 }
 
 // 準備のときの PR の状態を読む。読めないか、開いていなければ、準備の失敗にする。
@@ -1218,17 +1226,8 @@ async function publishRevision(
         : `pull request #${prNumber} is no longer open (${status.state})`,
     );
   }
-  // 始めるときに確かめた後も、承認と自動マージは変わりうる。ファクトリーが並べた依頼は、push の前に、もう一度確かめる。
   const request = requestOf(context);
-  if (isAutomaticRequest(request)) {
-    rejectUnsafeReviewState(
-      prNumber,
-      status,
-      asksToResolveConflict(request.entries)
-        ? "push the resolution"
-        : "push the fix",
-    );
-  }
+  if (endsBeforePush(context, request, status)) return;
   const carriedClaims = carriedClaimCheck(context, body.originRunId);
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
@@ -1412,6 +1411,39 @@ async function publishRevision(
     notes,
   );
   if (toPush !== verified.head) await moveToPushed(context, toPush);
+}
+
+// 始めるときに確かめた後も、承認と自動マージは変わりうるので、push の前に、もう一度確かめる。push せずに実行を終えたら true。
+// ファクトリーが並べた依頼は、失敗にする。
+// 頼まれていない衝突の解消だけを push する実行は、push せずに、答えだけで終える。人が頼んだのは答えだけで、承認済みの PR に足すコミットは頼んでいないため。
+// 人が頼んだ直しがある実行は、止めない。解消と直しは1つの木で検証したので、解消だけを外せず、止めると直しも失うため。
+function endsBeforePush(
+  context: RunContext,
+  request: ChangeRequest,
+  status: OpenPullRequestStatus,
+): boolean {
+  const { deps, run } = context;
+  const { prNumber } = pullRequestOf(run);
+  if (isAutomaticRequest(request)) {
+    rejectUnsafeReviewState(
+      prNumber,
+      status,
+      asksToResolveConflict(request.entries)
+        ? "push the resolution"
+        : "push the fix",
+    );
+    return false;
+  }
+  const reason = publishedReason(context, request);
+  const problems = unsafeReviewProblems(status);
+  if (reason === "pr_updated" || problems.length === 0) return false;
+  deps.log(
+    `Run ${run.id} ends with its replies and does not push the resolution that nobody asked for, because pull request #${prNumber} ${problems.join(" and ")}`,
+  );
+  // push しないので、答えだけで終えた実行と同じに、段階を実装で終える。
+  setPhase(context, "implementing");
+  finishAnswered(context, reason);
+  return true;
 }
 
 // push した実行を確認待ちへ戻す理由。

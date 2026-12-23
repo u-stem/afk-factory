@@ -6348,6 +6348,62 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
     },
   );
 
+  describe("when the review state changes after the preparation", () => {
+    test.each([
+      ["answer", "request_answered", { approved: true }],
+      ["decline", "request_declined", { autoMerge: true }],
+      ["answer", "request_answered", { approved: null }],
+    ] as const)(
+      "keeps the reply %s, ends as %s and pushes nothing for %p",
+      async (kind, reason, changed) => {
+        const world = setUp({
+          ...JOINED,
+          replies: [[replyOf(kind)]],
+          prStatus: { ...OPEN_ON_TRUNK, ...changed },
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().result,
+          world.latest().phase,
+          world.changes[0]?.[2].reason,
+          world.recordedReplies[0]?.replies[0]?.kind,
+          world.pushes,
+          world.conflictMarks,
+        ]).toEqual(["succeeded", "implementing", reason, kind, [], []]);
+      },
+    );
+
+    test("still pushes the fix that a person asked for", async () => {
+      const world = setUp({
+        ...JOINED,
+        prStatus: { ...OPEN_ON_TRUNK, approved: true },
+      });
+
+      await world.start();
+
+      expect([world.changes[0]?.[2].reason, world.pushes]).toEqual([
+        "pr_updated",
+        [`acme/blog ${BRANCH} ${SEALED}`],
+      ]);
+    });
+  });
+
+  test.each(["answer", "decline"] as const)(
+    "says that it updated the pull request, when a run without the resolution pushes commits with the reply %s",
+    async (kind) => {
+      const world = setUp({ replies: [[replyOf(kind)]] });
+
+      await world.start();
+
+      expect([world.changes[0]?.[2].reason, world.pushes.length]).toEqual([
+        "pr_updated",
+        1,
+      ]);
+    },
+  );
+
   test("tells the agent that the merge is done, and pushes it with an answer, when only GitHub calls it a conflict", async () => {
     const world = setUp({
       ...JOINED,

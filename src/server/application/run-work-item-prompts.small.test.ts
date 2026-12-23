@@ -947,6 +947,25 @@ describe("revisionPrompt", () => {
       );
     });
 
+    test("says the same when another entry stands beside it", () => {
+      const mixed = revisionPrompt(
+        ITEM,
+        {
+          entries: [
+            { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+            { kind: "screen", body: "Rename the helper." },
+          ],
+        },
+        START,
+        nonce,
+        { state: "merged_cleanly", base: MERGE },
+      );
+
+      expect(mixed).toContain(
+        "「衝突の解消の依頼」と書いた修正依頼のために、直すものはありません。",
+      );
+    });
+
     test("writes no list of conflicts, and asks for no resolution", () => {
       expect([
         prompt.includes("conflict-paths"),
