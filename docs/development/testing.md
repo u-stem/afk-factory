@@ -23,6 +23,49 @@ test.each([
 });
 ```
 
+## toMatchObject の期待値
+
+- `toMatchObject` の期待値に、次の値を入れない
+  - `Date`
+  - `Set`
+  - `Map`
+  - `RegExp`
+- 理由は、Bun の `toMatchObject` が、この4種類の中身を比べないためである
+  - 日時や集まりが違っていても、テストが通ってしまう
+- 入れると、テストが、値の場所と代わりの書き方を示して落ちる
+  - 入れ子、配列の中、変数や関数を通して入れた値も見つける
+- 代わりに、次の順に選んで書く
+  1. 全体を書けるなら、`toEqual` で比べる
+  2. 期待値が平らなら、`toEqual(expect.objectContaining({ ... }))` で比べる
+  3. 入れ子なら、要る欄だけを取り出して、1つの `toEqual` で比べる
+     - `objectContaining` の中の入れ子は、部分一致にならないためである
+- `expect.any(Date)` は、`toMatchObject` の期待値に入れてよい
+  - 中身を確かめられるときは、`expect.any(Date)` に弱めない
+- `expect.objectContaining(...)` などの中の日時や集まりも、入れてよい
+  - `objectContaining` は、中身を比べるためである
+- `not.toMatchObject` でも、同じように落とす
+  - 日時だけが違う値を「一致する」とみなすので、否定の結果も信じられないためである
+
+### toMatchObject を調べる仕組み
+
+- `tools/test-support/match-object-guard.ts` が、`toMatchObject` を、期待値を調べる関数で包む
+- `bunfig.toml` の `[test]` の `preload` から読み込むので、すべてのテストに効く
+  - `COVERAGE=off` でも効く
+  - `e2e/` のテストは、`bun test` で流さないので、対象にならない
+- `expect.extend` は使わない
+  - `.not` を付けると、落とすつもりの結果が反転して、通ってしまうためである
+- 見直す時期: Bun の `toMatchObject` が、4種類の中身を比べるようになったとき
+  - そのときは、この仕組みを外す
+- 確認方法: `bunfig.toml` の `preload` から仕組みを一時的に外し、次の4つを別々のテストで流す
+  - 4つとも落ちれば、仕組みを外せる
+
+```ts
+expect({ a: new Date(1) }).toMatchObject({ a: new Date(2) });
+expect({ a: new Set(["A"]) }).toMatchObject({ a: new Set(["B"]) });
+expect({ a: new Map([["k", 1]]) }).toMatchObject({ a: new Map([["k", 2]]) });
+expect({ a: /x/ }).toMatchObject({ a: /y/ });
+```
+
 ## テストのサイズ
 
 テストは、Google のテストサイズの定義に従って、small と medium に分ける。

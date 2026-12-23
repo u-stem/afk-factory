@@ -119,35 +119,39 @@ describe("redoGate", () => {
   test("ends the run at the gate as canceled, keeping when it stopped", () => {
     redo();
 
-    expect(createSqliteRunRepository(db).findById("run-1")).toMatchObject({
-      result: "canceled",
-      finishedAt: REDONE_AT,
-      pauseReason: null,
-      pausedAt: PAUSED_AT,
-    });
+    expect(createSqliteRunRepository(db).findById("run-1")).toEqual(
+      expect.objectContaining({
+        result: "canceled",
+        finishedAt: REDONE_AT,
+        pauseReason: null,
+        pausedAt: PAUSED_AT,
+      }),
+    );
   });
 
   test("adds a paused run that waits to start, on the worktree of the first run", () => {
     redo();
 
-    expect(createSqliteRunRepository(db).findById("run-2")).toMatchObject({
-      attempt: 2,
-      phase: "designing",
-      result: "paused",
-      pauseReason: "design_redo",
-      pausedAt: REDONE_AT,
-      resumeRequestedAt: REDONE_AT,
-      continuesRunId: "run-1",
-      startSha: "a".repeat(40),
-      defaultBranch: "main",
-      branch: "feature/afk-1",
-      originRunId: null,
-      sessionId: null,
-      costUsd: 0,
-      activeMs: 0,
-      fixCount: 0,
-      pausedMs: 0,
-    });
+    expect(createSqliteRunRepository(db).findById("run-2")).toEqual(
+      expect.objectContaining({
+        attempt: 2,
+        phase: "designing",
+        result: "paused",
+        pauseReason: "design_redo",
+        pausedAt: REDONE_AT,
+        resumeRequestedAt: REDONE_AT,
+        continuesRunId: "run-1",
+        startSha: "a".repeat(40),
+        defaultBranch: "main",
+        branch: "feature/afk-1",
+        originRunId: null,
+        sessionId: null,
+        costUsd: 0,
+        activeMs: 0,
+        fixCount: 0,
+        pausedMs: 0,
+      }),
+    );
   });
 
   test("keeps the item paused", () => {

@@ -112,11 +112,13 @@ describe("assemble", () => {
       ? assembler.assemble(fields.value, { source: "cli", status: "on_hold" })
       : undefined;
 
-    expect(item).toMatchObject({
-      id: "item-1",
-      source: "cli",
-      status: "on_hold",
-      createdAt: NOW,
-    });
+    expect(item).toEqual(
+      expect.objectContaining({
+        id: "item-1",
+        source: "cli",
+        status: "on_hold",
+        createdAt: NOW,
+      }),
+    );
   });
 });

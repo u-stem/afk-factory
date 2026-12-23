@@ -296,11 +296,13 @@ describe("createSqliteProductRepository", () => {
 
     repository.rename("p", "日記", LATER);
 
-    expect(repository.findById("p")).toMatchObject({
-      name: "日記",
-      createdAt: CREATED_AT,
-      updatedAt: LATER,
-    });
+    expect(repository.findById("p")).toEqual(
+      expect.objectContaining({
+        name: "日記",
+        createdAt: CREATED_AT,
+        updatedAt: LATER,
+      }),
+    );
   });
 
   test("returns renamed after renaming", () => {

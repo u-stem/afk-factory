@@ -105,13 +105,15 @@ describe("storing who chose the pattern", () => {
       startAfter: null,
     });
 
-    expect(repository.findById("item-a")).toMatchObject({
-      pattern: "requirements_first",
-      patternChosenBy: "factory",
-      patternReason: "The done condition is unclear.",
-      patternJudgedAt: JUDGED_AT,
-      startAfter: null,
-    });
+    expect(repository.findById("item-a")).toEqual(
+      expect.objectContaining({
+        pattern: "requirements_first",
+        patternChosenBy: "factory",
+        patternReason: "The done condition is unclear.",
+        patternJudgedAt: JUDGED_AT,
+        startAfter: null,
+      }),
+    );
   });
 
   test("writes the chooser, the reason, and the mark with an update", () => {

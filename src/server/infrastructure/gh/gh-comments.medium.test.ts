@@ -95,6 +95,20 @@ function comments(
   });
 }
 
+// 本文を読んだ結果から、読めたコメントと断られたコメントの ID を取り出す。
+function idsOf(
+  answer: Awaited<
+    ReturnType<ReturnType<typeof createGhComments>["readContents"]>
+  >,
+) {
+  return answer.ok
+    ? {
+        read: answer.value.contents.map((content) => content.id),
+        refused: answer.value.refused,
+      }
+    : undefined;
+}
+
 const USER = { __typename: "User", id: "U_me" };
 
 function commentNode(id: string, overrides: Record<string, unknown> = {}) {
@@ -203,25 +217,21 @@ describe("readPullRequest", () => {
 
     const answer = await readMeta(gh);
 
-    expect(answer).toMatchObject({
-      value: {
-        comments: [
-          {
-            kind: "issue_comment",
-            id: "IC_1",
-            databaseId: 11,
-            createdAt: new Date("2026-12-09T01:00:00Z"),
-            updatedAt: new Date("2026-12-09T01:05:00Z"),
-            author: { kind: "user", id: "U_me" },
-            editor: null,
-            state: null,
-            isMinimized: false,
-            createdViaEmail: false,
-            thread: null,
-          },
-        ],
-      },
-    });
+    expect(answer.ok && answer.value?.comments).toEqual([
+      expect.objectContaining({
+        kind: "issue_comment",
+        id: "IC_1",
+        databaseId: 11,
+        createdAt: new Date("2026-12-09T01:00:00Z"),
+        updatedAt: new Date("2026-12-09T01:05:00Z"),
+        author: { kind: "user", id: "U_me" },
+        editor: null,
+        state: null,
+        isMinimized: false,
+        createdViaEmail: false,
+        thread: null,
+      }),
+    ]);
   });
 
   test("reads the reviews with their state", async () => {
@@ -402,14 +412,11 @@ describe("readPullRequest", () => {
 
     const answer = await readMeta(gh);
 
-    expect(answer).toMatchObject({
-      value: {
-        comments: [
-          { lastEditedAt: new Date("2026-12-09T01:03:00Z") },
-          { lastEditedAt: null },
-        ],
-      },
-    });
+    const comments = answer.ok ? answer.value?.comments : undefined;
+    expect(comments?.map((comment) => comment.lastEditedAt)).toEqual([
+      new Date("2026-12-09T01:03:00Z"),
+      null,
+    ]);
   });
 
   test("reads the editor of a comment that someone edited", async () => {
@@ -1235,9 +1242,9 @@ describe("readContents", () => {
       { kind: "issue_comment", id: "IC_2" },
     ]);
 
-    expect(answer).toMatchObject({
-      ok: true,
-      value: { contents: [{ id: "IC_2" }], refused: new Set() },
+    expect(idsOf(answer)).toEqual({
+      read: ["IC_2"],
+      refused: new Set(),
     });
   });
 
@@ -1398,9 +1405,9 @@ describe("readContents", () => {
       { kind: "issue_comment", id: "IC_3" },
     ]);
 
-    expect(answer).toMatchObject({
-      ok: true,
-      value: { contents: [{ id: "IC_2" }], refused: new Set(["IC_1"]) },
+    expect(idsOf(answer)).toEqual({
+      read: ["IC_2"],
+      refused: new Set(["IC_1"]),
     });
   });
 
@@ -1423,9 +1430,9 @@ describe("readContents", () => {
       { kind: "issue_comment", id: "IC_2" },
     ]);
 
-    expect(answer).toMatchObject({
-      ok: true,
-      value: { contents: [{ id: "IC_2" }], refused: new Set(["IC_1"]) },
+    expect(idsOf(answer)).toEqual({
+      read: ["IC_2"],
+      refused: new Set(["IC_1"]),
     });
   });
 
@@ -1448,9 +1455,9 @@ describe("readContents", () => {
       })),
     );
 
-    expect(answer).toMatchObject({
-      ok: true,
-      value: { contents: [{ id: "IC_0" }], refused: new Set(["IC_100"]) },
+    expect(idsOf(answer)).toEqual({
+      read: ["IC_0"],
+      refused: new Set(["IC_100"]),
     });
   });
 

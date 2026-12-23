@@ -1221,11 +1221,16 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.changes).toMatchObject([
+      expect(world.changes).toEqual([
         [
           "running",
           "in_review",
-          { at: NOW, actor: "factory", reason: "pr_updated", runId: "run-2" },
+          expect.objectContaining({
+            at: NOW,
+            actor: "factory",
+            reason: "pr_updated",
+            runId: "run-2",
+          }),
         ],
       ]);
     });
@@ -2722,16 +2727,16 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.changes).toMatchObject([
+      expect(world.changes).toEqual([
         [
           "running",
           "in_review",
-          {
+          expect.objectContaining({
             at: NOW,
             actor: "factory",
             reason: "request_answered",
             runId: "run-2",
-          },
+          }),
         ],
       ]);
     });
@@ -3220,16 +3225,16 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.changes).toMatchObject([
+      expect(world.changes).toEqual([
         [
           "running",
           "in_review",
-          {
+          expect.objectContaining({
             at: NOW,
             actor: "factory",
             reason: "branch_diverged",
             runId: "run-2",
-          },
+          }),
         ],
       ]);
     });

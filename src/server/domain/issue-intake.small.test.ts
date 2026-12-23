@@ -1108,8 +1108,8 @@ describe("judgeIssue", () => {
       labeled(at(12), ME, "shop-agent"),
     ];
 
-    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toMatchObject(
-      { labeledAt: at(12) },
+    expect(judgeIssue(twoLabels({ events }), VIEWER, TWO_LABELS)).toEqual(
+      expect.objectContaining({ labeledAt: at(12) }),
     );
   });
 

@@ -197,12 +197,14 @@ describe("carriedEntriesOf", () => {
   });
 
   test("keeps the origin of a comment", () => {
-    expect(carriedEntriesOf({ entries: [fromGithub("a")] })[0]).toMatchObject({
-      id: "a",
-      kind: "issue_comment",
-      body: "a",
-      github: fromGithub("a").github,
-    });
+    expect(carriedEntriesOf({ entries: [fromGithub("a")] })[0]).toEqual(
+      expect.objectContaining({
+        id: "a",
+        kind: "issue_comment",
+        body: "a",
+        github: fromGithub("a").github,
+      }),
+    );
   });
 
   test("keeps the findings of a review next to the comments, in order", () => {

@@ -147,16 +147,18 @@ describe("createAddImprovementProposal", () => {
 
     await run();
 
-    expect(added[0]?.item).toMatchObject({
-      id: "item-new-1",
-      kind: "chore",
-      status: "on_hold",
-      source: "improvement",
-      productId: "product-web",
-      repository: "acme/web",
-      createdAt: NOW,
-      updatedAt: NOW,
-    });
+    expect(added[0]?.item).toEqual(
+      expect.objectContaining({
+        id: "item-new-1",
+        kind: "chore",
+        status: "on_hold",
+        source: "improvement",
+        productId: "product-web",
+        repository: "acme/web",
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    );
   });
 
   test("writes the title of the template", async () => {

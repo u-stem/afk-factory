@@ -416,10 +416,12 @@ describe("the records of what is done", () => {
 
     closures.markClosedByOther("I_1", LATER);
 
-    expect(closures.findByWorkItem("item-1")).toMatchObject({
-      closedAt: LATER,
-      commentedAt: LATER,
-    });
+    expect(closures.findByWorkItem("item-1")).toEqual(
+      expect.objectContaining({
+        closedAt: LATER,
+        commentedAt: LATER,
+      }),
+    );
   });
 
   test("does not write the time of the close by another over the time of a close", () => {
