@@ -58,7 +58,10 @@ export function SectionList({
     }),
   );
   const sections = new Map(
-    groupWorkItems(tabItems, now).map((section) => [section.id, section.items]),
+    groupWorkItems(tabItems, now, factory?.autoRun).map((section) => [
+      section.id,
+      section.items,
+    ]),
   );
   const headingShown = showsSectionHeadings([...sections.keys()]);
   const shared: RowShared = {

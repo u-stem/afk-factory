@@ -249,7 +249,18 @@ function attributes(
   }
   pairs.push([
     { text: LABELS.status, paint: style.dim },
-    markedCell(style, statusMarkOf(detail), STATUS_LABELS[detail.status]),
+    markedCell(
+      style,
+      // 詳細は、マージの後の CI の様子だけを持つので、`list` と同じ印になるよう、問題を決め直して渡す。
+      statusMarkOf({
+        ...detail,
+        postMergeProblem: postMergeProblemOfState(
+          detail.status,
+          detail.postMerge,
+        ),
+      }),
+      STATUS_LABELS[detail.status],
+    ),
   ]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
   // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。

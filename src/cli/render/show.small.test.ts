@@ -1620,6 +1620,27 @@ describe("renderDetail", () => {
       },
     );
 
+    test.each([
+      ["failed", "!"],
+      ["failed_unwatched", "!"],
+      ["pending", "!"],
+      ["waiting", "›"],
+    ] as const)(
+      "marks the status as the list does while the CI is %s",
+      (postMerge, mark) => {
+        const lines = show(
+          detail({ number: 16, status: "merge_checking", postMerge }),
+          [MERGED_RUN],
+          [],
+          { ...PLAIN, style: createStyle(false, true) },
+        );
+
+        expect(
+          lines.some((line) => line.includes(`${mark} マージ後の CI 待ち`)),
+        ).toBe(true);
+      },
+    );
+
     test("says nothing more than the row while the CI is only awaited", () => {
       const lines = show(
         detail({ number: 16, status: "merge_checking", postMerge: "waiting" }),

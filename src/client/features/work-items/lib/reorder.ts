@@ -1,15 +1,14 @@
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
-import { isScheduled } from "@/shared/work-item-sections";
+import { type TodoItem, todoSectionOf } from "@/shared/work-item-sections";
 
-// 並べ替えの対象かを決める材料。
-type QueueItem = {
-  readonly status: WorkItemStatus;
-  readonly startAfter?: string | null | undefined;
-};
-
-// 着手待ちの区切りに並ぶ項目か。開始日時を待つ項目は、予約の区切りに日時の順で並ぶので、除く。
-function isQueued(item: QueueItem | undefined, now: number): boolean {
-  return item?.status === "todo" && !isScheduled(item, now);
+// 着手待ちの区切りに並ぶ項目か。予約と結果待ちの区切りに並ぶ項目は、枠が空いても順番では始まらないので、除く。
+function isQueued(
+  item: TodoItem | undefined,
+  now: number,
+  autoRun: boolean | undefined,
+): boolean {
+  return (
+    item?.status === "todo" && todoSectionOf(item, now, autoRun) === "todo"
+  );
 }
 
 /** 保存を待つ並べ替え。`afterId` は直前に来る項目の ID で、先頭なら null。 */
@@ -95,26 +94,28 @@ export function stepSaveQueue(
  * 全体の順から、並べ替えられる項目の ID を取り出す。
  *
  * 並べ替えられるのは、着手待ちの項目だけである。ファクトリーが上から順に始めるのは、着手待ちの項目だけのため。
- * 開始日時を待つ項目(予約の区切りに並ぶもの)も除く。日時の順に並ぶため。
+ * 開始日時を待つ項目(予約の区切りに並ぶもの)と、ほかの作業か CI の終わりを待つ項目(結果待ちの区切りに並ぶもの)も除く。上から順には始まらないため。
  * 絞った一覧では、そのプロダクトの項目だけにする。
  *
  * @param order 全体の順の ID。
  * @param items ID から引く項目。ないもの(ほかで消された項目)は除く。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
+ * @param autoRun 自動進行が入っているか。読めていなければ undefined。
  * @returns 並べ替えられる項目の ID。全体の順のまま。
  */
 export function reorderableIds(
   order: readonly string[],
-  items: ReadonlyMap<string, QueueItem & { readonly productId: string | null }>,
+  items: ReadonlyMap<string, TodoItem & { readonly productId: string | null }>,
   productId: string | undefined,
   now: number,
+  autoRun: boolean | undefined,
 ): string[] {
   return order.filter((id) => {
     const item = items.get(id);
     return (
       item !== undefined &&
-      isQueued(item, now) &&
+      isQueued(item, now, autoRun) &&
       (productId === undefined || item.productId === productId)
     );
   });
@@ -123,20 +124,22 @@ export function reorderableIds(
 /**
  * 着手待ちの項目の、全体の順の中での順位を決める。
  *
- * 着手待ちの項目だけを 1 から数える。ほかの状態の項目と、開始日時を待つ項目は、ファクトリーが着手する順に関わらないため。
+ * 着手待ちの項目だけを 1 から数える。ほかの状態の項目と、予約と結果待ちの区切りに並ぶ項目は、ファクトリーが着手する順に関わらないため。
  * 絞った一覧でも、絞る前の着手待ちの項目の中での順位にする(1、4、7 のように飛ぶ)。
  *
  * @param order 全体の順の ID。
  * @param items ID から引く項目。ないもの(ほかで消された項目)は数えない。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
+ * @param autoRun 自動進行が入っているか。読めていなければ undefined。
  * @returns 着手待ちの項目の ID から、順位への対応。
  */
 export function todoRanks(
   order: readonly string[],
-  items: ReadonlyMap<string, QueueItem>,
+  items: ReadonlyMap<string, TodoItem>,
   now: number,
+  autoRun: boolean | undefined,
 ): ReadonlyMap<string, number> {
-  const todo = order.filter((id) => isQueued(items.get(id), now));
+  const todo = order.filter((id) => isQueued(items.get(id), now, autoRun));
   return new Map(todo.map((id, index) => [id, index + 1]));
 }
 
@@ -155,7 +158,7 @@ export function afterIdOf(order: readonly string[], id: string): string | null {
 /**
  * 並べ替えられる項目(`reorderableIds`)の中で動かした結果を、全体の順に織り込む。
  *
- * 並び順は全体で1本なので、見えていない項目(着手待ちでない項目と、開始日時を待つ項目と、絞った一覧のほかのプロダクトの項目)の位置は変えない。
+ * 並び順は全体で1本なので、見えていない項目(着手待ちでない項目と、予約と結果待ちの区切りに並ぶ項目と、絞った一覧のほかのプロダクトの項目)の位置は変えない。
  * 動かした項目は、見えている直前の項目の直後に置く。見えている先頭へ動かしたときは、見えている次の項目の直前に置く。
  * 全体の順から `afterId` を決めるので、保存の API は絞らない一覧と同じものを使える。
  *
