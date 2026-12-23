@@ -29,7 +29,7 @@ import {
 /**
  * 「記録なし」の行の意味を伝える、表の下の1文。
  *
- * 変更の要約を記録する前のものと、記録を読み戻せないものが入る(`docs/guide/metrics.md`)。
+ * 変更の要約を記録する前のものと、記録を読み戻せないものが入る(`docs/reference/metrics.md`)。
  */
 export const UNRECORDED_NOTE = `「${CHANGE_SIZE_LABELS.unrecorded}」には、記録を始める前の変更などが入ります。`;
 
@@ -213,7 +213,7 @@ function prePrResultTable(
 /**
  * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を印で分けた表、PR を危険度で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
  *
- * 数字の意味と数え方は `docs/guide/metrics.md` の「変更の大きさと印ごとの数字」と「PR 前のレビュー」にある。
+ * 数字の意味と数え方は `docs/reference/metrics.md` の「変更の大きさと印ごとの数字」と「PR 前のレビュー」にある。
  * 割合は、画面のほかの明細の行と同じ書き方にする(`ratioRowText`)。`afkctl metrics` の表は、「分子 / 分母」と書く。
  * 大きさと危険度の行は、PR もレビューもなくても、すべて残す。印の種類の行は、PR のない種類を省く。
  *

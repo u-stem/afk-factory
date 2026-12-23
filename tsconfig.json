@@ -33,6 +33,8 @@
       "@/*": ["./src/*"],
       // tools/ の道具が、別のフォルダの道具を読むときに使う。親の相対パス(../)は lint が禁じている。
       "@tools/*": ["./tools/*"],
+      // src/client/features/docs/ が、画面に出すガイドの Markdown を読むときに使う。
+      "@guide/*": ["./docs/guide/*"],
       // e2e/interactions/ のテストが、e2e/ の道具を読むときに使う。
       "@e2e/*": ["./e2e/*"]
     }

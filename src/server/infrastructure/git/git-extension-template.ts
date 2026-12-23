@@ -29,7 +29,7 @@ import {
   runCommand,
 } from "@/server/infrastructure/process/spawn-command";
 
-// ひな形のコミットの題。手で作る手順(`docs/guide/repositories.md`)のコミットと同じにする。
+// ひな形のコミットの題。手で作る手順(`docs/reference/repositories.md`)のコミットと同じにする。
 // 題の後に、ファクトリーが関わったことを示す署名を、別の段落として足す。
 const COMMIT_SUBJECT = "chore: add the extension layout";
 

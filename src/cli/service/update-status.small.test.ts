@@ -369,7 +369,7 @@ describe("an update that was cut off", () => {
       await problemsOf({ ...DOWN, job: KILLED }, record({ phase: "stop" })),
     ).toEqual([
       `更新が、途中で止まりました（段階: サービスを外す）。サービスが外れたままのことがあります。ログ: ${JOB_LOG}`,
-      `直し方は、${ROOT}/docs/guide/upgrading.md の「更新する側が止まったとき」にあります。`,
+      `直し方は、${ROOT}/docs/reference/upgrading.md の「更新する側が止まったとき」にあります。`,
     ]);
   });
 

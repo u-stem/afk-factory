@@ -20,6 +20,12 @@ import { WelcomeBackPage } from "@/client/app/welcome-back-page";
 import { fetchLastAway } from "@/client/features/away/api/away-api";
 import { fetchDataLocation } from "@/client/features/data-location/api/data-location-api";
 import { LiveDataLocationRow } from "@/client/features/data-location/components/live-data-location-row";
+import { DocPageView } from "@/client/features/docs/components/doc-page-view";
+import { DocsFrame } from "@/client/features/docs/components/docs-frame";
+import {
+  findDocPage,
+  FIRST_DOC_SLUG,
+} from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
@@ -714,6 +720,55 @@ function ProposalsRoute() {
   );
 }
 
+// ドキュメントの画面の枠。ページの一覧を持ち、開いているページを `Outlet` に描く。
+// ページを子のルートにして、ページを移っても枠を作り直さない。
+// 文書は、画面のバンドルに入っているので、サーバーからは読まない。
+const docsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/docs",
+  component: DocsRoute,
+});
+
+function DocsRoute() {
+  // 描いているページ。位置ではなく描いているマッチで決める(設定の枠と同じ)。
+  const page = useMatch({ from: docsPageRoute.id, shouldThrow: false });
+  return (
+    <DocsFrame current={page?.params.page}>
+      <Outlet />
+    </DocsFrame>
+  );
+}
+
+// `/docs` は、ページを決める前の根で、開いたままにならない。最初のページへ、履歴を置き換えて移る。
+const docsIndexRoute = createRoute({
+  getParentRoute: () => docsRoute,
+  path: "/",
+  beforeLoad: () => {
+    throw redirect({
+      to: "/docs/$page",
+      params: { page: FIRST_DOC_SLUG },
+      replace: true,
+    });
+  },
+});
+
+const docsPageRoute = createRoute({
+  getParentRoute: () => docsRoute,
+  path: "$page",
+  loader: ({ params }) => {
+    const page = findDocPage(params.page);
+    if (page === undefined) throw notFound();
+    return page;
+  },
+  component: DocsPageRoute,
+});
+
+function DocsPageRoute() {
+  const page = docsPageRoute.useLoaderData<typeof router>();
+  // 前のページの、開いた目次と、コピーの印を持ち越さないよう、作り直す。
+  return <DocPageView key={page.slug} page={page} />;
+}
+
 // 設定の画面の枠。見出しと、全般、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
 // 5つのページを子のルートにして、ページを移っても枠を作り直さない。
 // 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。読むものは持たない(ファクトリーの状態は、ルートの loader が読んだものを使う)。
@@ -1130,6 +1185,7 @@ const routeTree = rootRoute.addChildren([
   ]),
   proposalsRoute,
   welcomeBackRoute,
+  docsRoute.addChildren([docsIndexRoute, docsPageRoute]),
   settingsRoute.addChildren([
     settingsGeneralRoute,
     settingsAgentRoute,

@@ -2,6 +2,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BellIcon,
   BellOffIcon,
+  BookOpenIcon,
   BotIcon,
   BotOffIcon,
   ChartColumnIcon,
@@ -51,6 +52,7 @@ import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen } from "@/client/lib/arrival-focus";
+import { isReadingDocs } from "@/client/lib/docs-path";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import { paletteFilter } from "@/client/lib/palette-search";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
@@ -142,6 +144,9 @@ export function CommandPalette({
   } = useCommandPalette();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const readingDocs = useRouterState({
+    select: (s) => isReadingDocs(s.matches),
+  });
   const { preference, setPreference } = useTheme();
   const { accent, setAccent } = useAccent();
   const pageCommands = usePageCommands();
@@ -161,13 +166,15 @@ export function CommandPalette({
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   // 一覧は4つのタブ、統計は3つのタブが同じ画面なので、どのタブにいても、すでにその画面にいるものとして動かさない。
   // 統計の根(`/stats`)へ移ると、PR のタブへ置き換わり、開いているタブと期間が失われるため。
-  const go = (to: "/" | "/proposals" | "/settings" | "/stats") => {
+  const go = (to: "/" | "/docs" | "/proposals" | "/settings" | "/stats") => {
     const here =
       to === "/"
         ? isListViewPath(pathname, "")
         : to === "/stats"
           ? isStatsPath(pathname)
-          : isOnScreen(pathname, to);
+          : to === "/docs"
+            ? readingDocs
+            : isOnScreen(pathname, to);
     closeAndRun(() => (here ? undefined : navigate({ to })));
   };
 
@@ -410,6 +417,13 @@ export function CommandPalette({
                   {product.name}
                 </CommandItem>
               ))}
+              <CommandItem
+                keywords={["docs", "help", "guide", "使い方", "ヘルプ"]}
+                onSelect={() => go("/docs")}
+              >
+                <BookOpenIcon />
+                ドキュメント
+              </CommandItem>
               <CommandItem
                 keywords={["settings"]}
                 onSelect={() => go("/settings")}

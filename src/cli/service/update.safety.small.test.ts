@@ -297,7 +297,7 @@ describe("a backup that appears while the service is being stopped", () => {
         "DB のマイグレーションが始まっていたので、元の版には戻していません。",
         `マイグレーションの前の DB: ${BACKUPS}/2026-12-19T00-00-09-late.db（書いている途中で止めたので、完全とは限りません）`,
         "サービスは、止めたままです。",
-        `元の版に戻すときは、${ROOT}/docs/guide/data.md の「戻す」と、${ROOT}/docs/guide/upgrading.md の「古い版に戻すとき」に従ってください。`,
+        `元の版に戻すときは、${ROOT}/docs/reference/data.md の「戻す」と、${ROOT}/docs/reference/upgrading.md の「古い版に戻すとき」に従ってください。`,
         "原因を直して、新しい版のまま起こすときは、afkctl service start を実行してください。",
       ].join("\n"),
     );
