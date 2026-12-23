@@ -1,4 +1,4 @@
-// 対象を選び、Stryker を流し、変えた行の変異だけの報告を書く。
+// 対象を選び、Stryker を流し、変えた行の変異から、型検査が捕まえる生き残りを除いて、報告を書く。
 
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { changedLinesOf } from "@/server/domain/changed-lines";
 import { ISOLATED_GIT_ENV } from "@/server/infrastructure/git/isolated-view";
 
-import { watchDescendants } from "./processes";
+import { excludeCaught, survivorsOf } from "./exclude";
+import { stopTree, watchDescendants } from "./processes";
 import {
   emptyReport,
   type MutationReport,
@@ -16,6 +17,7 @@ import {
 } from "./report";
 import type { StartStryker } from "./stryker";
 import { selectTargets, type Targets } from "./targets";
+import { prepareChecks, type StartTypecheck } from "./typecheck";
 
 /**
  * 差分を読む `git diff` の引数。
@@ -43,11 +45,16 @@ export type MutationRunOptions = {
   readonly base: string;
   /** 報告を書く場所。 */
   readonly reportPath: string;
-  /** Stryker を打ち切るまでの長さ。ミリ秒。過ぎたら、報告を書かずに片づけて終わる。 */
+  /**
+   * 全体を打ち切るまでの長さ。ミリ秒。
+   *
+   * Stryker の途中で過ぎたら、報告を書かずに片づけて終わる。型検査の途中で過ぎたら、確かめていない生き残りを残して、報告を書く。
+   */
   readonly timeoutMs: number;
-  /** 中断を伝える。届いたら、締め切りと同じに終わる。 */
+  /** 中断を伝える。届いたら、どの段でも、報告を書かずに片づけて終わる。 */
   readonly signal: AbortSignal;
   readonly startStryker: StartStryker;
+  readonly startTypecheck: StartTypecheck;
 };
 
 async function git(
@@ -66,13 +73,13 @@ async function git(
   return output;
 }
 
-// 差分は、ファクトリーの `textDiff` と同じく、利用者とシステムの設定と属性を読ませずに読む。
-// `* -diff` などで中身が省かれると、対象の行がないとみなしてしまうため。
+// 差分と型検査の写しは、ファクトリーの `textDiff` と同じく、利用者とシステムの設定と属性を読ませずに読む。
+// `* -diff` などで差分の中身が省かれると、対象の行がないとみなしてしまうため。写しのファイルも、属性で欠けうるため。
 // `git status` には使わない。利用者の無視の設定が外れ、無視したファイルまで、コミットしていない変更に数えるため。
-function gitDiff(root: string, args: readonly string[]): Promise<string> {
+function isolatedGit(root: string, args: readonly string[]): Promise<string> {
   return git(
     root,
-    ["-c", "core.attributesFile=/dev/null", "diff", ...args],
+    ["-c", "core.attributesFile=/dev/null", ...args],
     ISOLATED_GIT_ENV,
   );
 }
@@ -91,8 +98,9 @@ async function readTargets(root: string, base: string): Promise<Targets> {
     ])
   ).trim();
   const [diff, changed, files] = await Promise.all([
-    gitDiff(root, [...DIFF_OPTIONS, from, "HEAD", "--"]),
-    gitDiff(root, [
+    isolatedGit(root, ["diff", ...DIFF_OPTIONS, from, "HEAD", "--"]),
+    isolatedGit(root, [
+      "diff",
       "--name-only",
       "--diff-filter=d",
       "--no-renames",
@@ -120,27 +128,32 @@ function aborted(signal: AbortSignal): Promise<"aborted"> {
   });
 }
 
+// 一時フォルダを渡して動かす。どう終わっても、フォルダを消す。
+async function inWorkDir<T>(
+  action: (workDir: string) => Promise<T>,
+): Promise<T> {
+  const workDir = mkdtempSync(join(realpathSync(tmpdir()), "afk-mutation-"));
+  try {
+    return await action(workDir);
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
 // Stryker を流し、報告を読む。どう終わっても、子孫と一時フォルダを残さない。
-async function mutate(
+function mutate(
   { root, startStryker }: MutationRunOptions,
   targets: Targets,
   signal: AbortSignal,
 ): Promise<MutationReport> {
-  const workDir = mkdtempSync(join(realpathSync(tmpdir()), "afk-mutation-"));
-  try {
+  return inWorkDir(async (workDir) => {
     const { child, reportPath } = startStryker({ root, workDir, targets });
     const watch = watchDescendants(child.pid);
     let outcome: number | "aborted";
     try {
       outcome = await Promise.race([child.exited, aborted(signal)]);
     } finally {
-      if (!(await watch.stop())) {
-        // `ps` を読めない環境でも、直の子だけは止める。
-        child.kill("SIGKILL");
-        console.error(
-          "Some processes started by Stryker may still be running.",
-        );
-      }
+      await stopTree(child, watch);
     }
     if (outcome === "aborted" || signal.aborted) {
       throw new Error("Stopped before Stryker finished. No report is written.");
@@ -151,15 +164,57 @@ async function mutate(
       );
     }
     return parseReport(await Bun.file(reportPath).text());
-  } finally {
-    rmSync(workDir, { recursive: true, force: true });
+  });
+}
+
+// 型検査が捕まえる生き残りを除く。用意に失敗しても、Stryker の結果は使えるので、除かずに返す。
+async function dropCaught(
+  { root, startTypecheck }: MutationRunOptions,
+  report: MutationReport,
+  signal: AbortSignal,
+): Promise<MutationReport> {
+  if (survivorsOf(report).length === 0) return report;
+  try {
+    return await inWorkDir(async (workDir) => {
+      const archive = join(workDir, "head.tar");
+      await isolatedGit(root, [
+        "archive",
+        "--format=tar",
+        "-o",
+        archive,
+        "HEAD",
+      ]);
+      const checks = await prepareChecks({
+        root,
+        archive,
+        workDir,
+        start: startTypecheck,
+        signal,
+      });
+      if (checks.length === 0 && !signal.aborted) {
+        console.error("The type check fails without any mutant.");
+      }
+      const result = await excludeCaught(report, checks, signal);
+      console.log(
+        `Dropped ${result.excluded} mutants that the type check catches.`,
+      );
+      if (result.unchecked > 0) {
+        console.error(
+          `Kept ${result.unchecked} surviving mutants without a type check.`,
+        );
+      }
+      return result.report;
+    });
+  } catch (error) {
+    console.error("The type check could not run. Kept all mutants.", error);
+    return report;
   }
 }
 
 /**
- * 変えた `src/server/` の行に変異をかけ、報告を書く。
+ * 変えた `src/server/` の行に変異をかけ、型検査が捕まえる生き残りを除いて、報告を書く。
  *
- * @param options 流す木、起点、報告の場所、締め切り、中断、Stryker の起こし方。
+ * @param options 流す木、起点、報告の場所、締め切り、中断、Stryker と型検査の起こし方。
  * @throws 報告を書けないとき(コミットしていない変更がある、テストがない、Stryker が失敗した、途中で止められた)。
  */
 export async function runMutation(options: MutationRunOptions): Promise<void> {
@@ -188,10 +243,15 @@ export async function runMutation(options: MutationRunOptions): Promise<void> {
       `No tests found for the changed files. No report is written:\n${[...targets.lines.keys()].join("\n")}`,
     );
   }
-  const report = narrowReport(
-    await mutate(options, targets, signal),
-    targets.lines,
+  const report = await dropCaught(
+    options,
+    narrowReport(await mutate(options, targets, signal), targets.lines),
+    signal,
   );
+  // 締め切りと違い、中断では報告を書かない。
+  if (options.signal.aborted) {
+    throw new Error("Interrupted. No report is written.");
+  }
   await Bun.write(reportPath, JSON.stringify(report));
   const mutants = Object.values(report.files).flatMap((file) => file.mutants);
   console.log(`Wrote ${mutants.length} mutants on the changed lines.`);

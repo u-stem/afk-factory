@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { readPid, waitForPid } from "@/server/infrastructure/process/pid-file";
@@ -11,6 +11,7 @@ import {
 } from "./repository.test-support";
 import { DIFF_OPTIONS, runMutation } from "./run";
 import type { StartStryker, StrykerInput } from "./stryker";
+import type { StartTypecheck } from "./typecheck";
 
 const SOURCE = "src/server/domain/a.ts";
 const NEIGHBOR = "src/server/domain/a.small.test.ts";
@@ -33,7 +34,11 @@ async function prepare(
 function run(
   { root, base, reportPath }: TestRepository,
   startStryker: StartStryker,
-  options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  options: {
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    startTypecheck?: StartTypecheck;
+  } = {},
 ) {
   return runMutation({
     root,
@@ -42,6 +47,7 @@ function run(
     timeoutMs: 60_000,
     signal: new AbortController().signal,
     startStryker,
+    startTypecheck: fakeTypecheck("exit 0"),
     ...options,
   });
 }
@@ -50,9 +56,19 @@ const mustNotStart: StartStryker = () => {
   throw new Error("Stryker was started.");
 };
 
+// 型検査の代わりに、写しの直下でシェルの1行を動かす。
+function fakeTypecheck(script: string): StartTypecheck {
+  return (tree) =>
+    Bun.spawn(["/bin/sh", "-c", script], {
+      cwd: tree,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+}
+
 const mutantAt = (line: number) => ({
   status: "Survived",
   mutatorName: "Regex",
+  replacement: "MUTANT",
   location: { start: { line, column: 1 }, end: { line, column: 2 } },
 });
 
@@ -233,6 +249,151 @@ describe("runMutation", () => {
     );
     const pid = readPid(pidFile);
     expect(pid === undefined || isRunning(pid)).toBe(false);
+  });
+});
+
+describe("runMutation while it checks types", () => {
+  const FILES = { [SOURCE]: "1;\n2;\n", [NEIGHBOR]: "" };
+  const FAIL = "echo 'a.ts(1,1): error TS1: x'; exit 1";
+
+  async function reportedLines(repo: TestRepository): Promise<number[]> {
+    const { files } = await Bun.file(repo.reportPath).json();
+    const mutants: ReturnType<typeof mutantAt>[] = files[SOURCE]?.mutants ?? [];
+    return mutants.map((mutant) => mutant.location.start.line);
+  }
+
+  test("drops only the survivors that the type check catches", async () => {
+    const repo = await prepare(FILES);
+    await run(repo, fakeStryker("exit 0"), {
+      startTypecheck: fakeTypecheck(`grep -q '^MUTANT' ${SOURCE} || exit 0
+        head -1 ${SOURCE} | grep -q MUTANT || exit 0
+        ${FAIL}`),
+    });
+    expect(await reportedLines(repo)).toEqual([2]);
+  });
+
+  test("ignores the user's attributes in the copies", async () => {
+    const repo = await prepare(FILES);
+    const home = dirname(repo.reportPath);
+    await Bun.write(
+      join(home, ".config/git/attributes"),
+      "*.ts export-ignore\n",
+    );
+    await withHome(home, () =>
+      run(repo, fakeStryker("exit 0"), {
+        startTypecheck: fakeTypecheck(
+          `grep -q MUTANT ${SOURCE} || exit 0; ${FAIL}`,
+        ),
+      }),
+    );
+    expect(await reportedLines(repo)).toEqual([]);
+  });
+
+  test.each([
+    ["fails without any mutant", FAIL],
+    ["fails without a type error", "grep -q MUTANT src -r && exit 1; exit 0"],
+  ])("keeps every survivor when the check %s", async (_case, script) => {
+    const repo = await prepare(FILES);
+    await run(repo, fakeStryker("exit 0"), {
+      startTypecheck: fakeTypecheck(script),
+    });
+    expect(await reportedLines(repo)).toEqual([1, 2]);
+  });
+
+  test("keeps every survivor when the check cannot start", async () => {
+    const repo = await prepare(FILES);
+    await run(repo, fakeStryker("exit 0"), {
+      startTypecheck: () => {
+        throw new Error("cannot start");
+      },
+    });
+    expect(await reportedLines(repo)).toEqual([1, 2]);
+  });
+
+  test("keeps only the survivor whose check cannot start", async () => {
+    const repo = await prepare(FILES);
+    await run(repo, fakeStryker("exit 0"), {
+      startTypecheck: (tree) => {
+        const source = readFileSync(join(tree, SOURCE), "utf8");
+        if (source.startsWith("MUTANT")) throw new Error("cannot start");
+        return fakeTypecheck(`grep -q MUTANT ${SOURCE} || exit 0; ${FAIL}`)(
+          tree,
+        );
+      },
+    });
+    expect(await reportedLines(repo)).toEqual([1]);
+  });
+
+  // 1行目の変異はすぐに捕まえ、2行目の変異では終わらない型検査。pid は、シェルが起こした孫のものである。
+  function hangingTypecheck(pidFile: string) {
+    return fakeTypecheck(`grep -q MUTANT ${SOURCE} || exit 0
+      if head -1 ${SOURCE} | grep -q MUTANT; then ${FAIL}; fi
+      sleep 60 & echo $! > '${pidFile}'; wait`);
+  }
+
+  // 道具の一時フォルダを、調べられる場所に作らせる。
+  async function withTmp<T>(tmp: string, action: () => Promise<T>): Promise<T> {
+    const { TMPDIR } = process.env;
+    process.env.TMPDIR = tmp;
+    try {
+      return await action();
+    } finally {
+      if (TMPDIR === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = TMPDIR;
+    }
+  }
+
+  test("writes the report with the unchecked survivors at the deadline", async () => {
+    const repo = await prepare(FILES);
+    const pidFile = join(dirname(repo.reportPath), "pid");
+    await withTmp(repo.tmp, () =>
+      run(repo, fakeStryker("exit 0"), {
+        timeoutMs: 4000,
+        startTypecheck: hangingTypecheck(pidFile),
+      }),
+    );
+    const pid = readPid(pidFile);
+    expect({
+      lines: await reportedLines(repo),
+      started: pid !== undefined,
+      running: pid !== undefined && isRunning(pid),
+      changes: repo.git("status", "--porcelain"),
+      temporary: readdirSync(repo.tmp),
+    }).toEqual({
+      lines: [2],
+      started: true,
+      running: false,
+      changes: "",
+      temporary: [],
+    });
+    // 締め切りまで必ず待つので、既定の5秒では、重いときに足りない。
+  }, 20_000);
+
+  test("writes no report when interrupted", async () => {
+    const repo = await prepare(FILES);
+    const pidFile = join(dirname(repo.reportPath), "pid");
+    const stop = new AbortController();
+    const failure = withTmp(repo.tmp, () =>
+      failureOf(
+        run(repo, fakeStryker("exit 0"), {
+          signal: stop.signal,
+          startTypecheck: hangingTypecheck(pidFile),
+        }),
+      ),
+    );
+    const pid = await waitForPid(pidFile);
+    stop.abort();
+    expect({
+      message: await failure,
+      report: existsSync(repo.reportPath),
+      running: isRunning(pid),
+      temporary: readdirSync(repo.tmp),
+    }).toEqual({
+      message: expect.stringContaining("Interrupted"),
+      report: false,
+      running: false,
+      temporary: [],
+    });
   });
 });
 
