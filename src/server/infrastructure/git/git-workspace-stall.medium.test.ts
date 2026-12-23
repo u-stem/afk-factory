@@ -37,7 +37,11 @@ function served(transfer: Transfer): string {
 
 function against(
   url: string,
-  limits: { stallSeconds?: number; lsRemoteTimeoutMs?: number } = {},
+  limits: {
+    stallSeconds?: number;
+    lsRemoteTimeoutMs?: number;
+    timeoutMs?: number;
+  } = {},
 ) {
   return workspace({
     cloneUrl: () => url,
@@ -127,6 +131,8 @@ describe("ls-remote", () => {
     const result = await against(served("no-answer"), {
       stallSeconds: 60,
       lsRemoteTimeoutMs: 500,
+      // ほかのコマンドの上限でも同じ結果になる。短い上限が効かなければ、テストの上限を超えて落ちるよう、長くする。
+      timeoutMs: 60_000,
     }).sync(FULL_NAME);
 
     expect(result).toEqual({

@@ -557,7 +557,8 @@ describe("states", () => {
 
   test("reads nothing when gh does not finish in time", async () => {
     const command = join(folder, "slow-gh");
-    placeFakeCommand(command, "sleep 5");
+    // 眠りが終わっても、空の出力で同じ結果になる。止めなければ、テストの上限を超えて落ちるよう、長く眠る。
+    placeFakeCommand(command, "sleep 60");
 
     expect((await rawReader(command, 200)("acme/web", [7])).states.size).toBe(
       0,

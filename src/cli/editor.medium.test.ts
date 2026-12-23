@@ -311,7 +311,8 @@ describe("editInEditor and the signals", () => {
       let folder: string | undefined;
       const command = await editor(
         `term-${name}`,
-        `dirname "$1" > '${record}'; kill -${name} $PPID; exec sleep 5`,
+        // エディタが自分で終わっても、同じ結果になる。止めなければ、テストの上限を超えて落ちるよう、長く眠る。
+        `dirname "$1" > '${record}'; kill -${name} $PPID; exec sleep 60`,
       );
       const { exits, exit } = recordedExit(() => folder);
       const pending = editInEditor(

@@ -566,9 +566,10 @@ describe("createClaudeRunner", () => {
   test("stops the agent when the extensions differ", async () => {
     const init = { ...INIT, tools: ["Bash"] };
     // exec にして、止めたシェルの代わりに sleep が残らないようにする。
-    const command = fakeClaude(lines(init), "exec sleep 5");
+    // 自分で終わっても、時間切れでも、pid は消える。止めなければ、テストの上限を超えて落ちるよう、どちらも長くする。
+    const command = fakeClaude(lines(init), "exec sleep 60");
 
-    await runner(command).run(request());
+    await runner(command).run(request({ timeoutMs: 60_000 }));
     const pid = await waitForPid(join(folder, "pid"));
 
     expect(await disappearsWithin(pid, 3000)).toBe(true);
@@ -676,9 +677,11 @@ describe("createClaudeRunner", () => {
   });
 
   test("keeps the result when the agent does not exit after it", async () => {
-    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 5");
+    // 自分で終わっても、`result` の後の打ち切り(既定は10秒)でも、同じ結果になる。
+    // 時間切れで止まらなければ、テストの上限を超えて落ちるよう、どちらも60秒にする。
+    const command = fakeClaude(lines(INIT, SUCCESS), "exec sleep 60");
 
-    const outcome = await runner(command).run(
+    const outcome = await runner(command, createProcessRegistry(), 60_000).run(
       request({ timeoutMs: SHORT_TIMEOUT_MS }),
     );
 

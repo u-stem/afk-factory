@@ -163,9 +163,9 @@ describe("runCommand", () => {
   });
 
   test("stops the leftover children when it gives up", async () => {
-    // 背景の sleep は、標準出力を持ったまま10秒眠る。
-    // 期限でプロセスグループごと止まれば、10秒を待たずに消える。
-    const command = script(leavingChild("sleep 10"));
+    // 背景の sleep は、標準出力を持ったまま60秒眠る。
+    // 期限でプロセスグループごと止まれば、60秒を待たずに消える。止めなければ、テストの上限を超えて落ちる。
+    const command = script(leavingChild("sleep 60"));
 
     await run(command, { timeoutMs: SHORT_TIMEOUT_MS });
     const leftover = await waitForPid(join(folder, "leftover"));
@@ -284,16 +284,17 @@ describe("runCommand", () => {
 
   test("stops the process group when the registry stops every process", async () => {
     const registry = createProcessRegistry();
-    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は10秒残る。
+    // 背景の sleep を残してから眠る。止めるのがコマンドだけなら、背景の sleep は60秒残る。
+    // 時間切れでも消えるので、登録で止まらなければテストの上限を超えて落ちるよう、時間切れも60秒にする。
     const command = script(
-      ["sleep 10 &", `echo $! > "${folder}/leftover"`, "exec sleep 5"].join(
+      ["sleep 60 &", `echo $! > "${folder}/leftover"`, "exec sleep 60"].join(
         "\n",
       ),
     );
     const pending = runCommand([command], {
       cwd: folder,
       env: { PATH: process.env.PATH ?? "" },
-      timeoutMs: 10_000,
+      timeoutMs: 60_000,
       registry,
     });
     // pid を書き終えるまで待つ。書く途中で止めると、ファイルが空のまま残るため。
