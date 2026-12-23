@@ -125,6 +125,9 @@ const RUN = run({
   },
 });
 
+// `--json` に出る形。操作の録画の記録は、画面だけに出すので、持たない。
+const { recording: _recording, ...SHOWN_RUN } = RUN;
+
 function routes(runs: readonly Run[] = [RUN]) {
   return {
     "GET /api/work-items": json({
@@ -250,13 +253,19 @@ describe("afkctl show --json on a terminal or with --result, as it is", () => {
       outIsTty: true,
     });
 
-    expect(JSON.parse(result.stdout)).toEqual({ item: DETAIL, runs: [RUN] });
+    expect(JSON.parse(result.stdout)).toEqual({
+      item: DETAIL,
+      runs: [SHOWN_RUN],
+    });
   });
 
   test("prints the item and the runs as they are with --result", async () => {
     const result = await cli(["show", "16", "--json", "--result"], routes());
 
-    expect(JSON.parse(result.stdout)).toEqual({ item: DETAIL, runs: [RUN] });
+    expect(JSON.parse(result.stdout)).toEqual({
+      item: DETAIL,
+      runs: [SHOWN_RUN],
+    });
   });
 });
 

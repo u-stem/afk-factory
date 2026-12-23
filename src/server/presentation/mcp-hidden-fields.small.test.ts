@@ -95,6 +95,7 @@ const RUN: ListedRun = {
   designRedo: null,
   designRedone: false,
   designRedoable: false,
+  screenRecording: null,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
@@ -445,6 +446,8 @@ const CASES: readonly Case[] = [
       sessionId: "The session of the agent; not for the caller.",
       extensions:
         "Names of the repository's extensions; written by the repository.",
+      recording:
+        "Whether the operation of the screen was recorded, or why not; it only goes with the video, which only the screen plays (docs/development/entries.md).",
       changeRequest:
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
       noCommitEnding:

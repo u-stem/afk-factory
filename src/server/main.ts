@@ -116,6 +116,7 @@ import { createQueueAutoConflictResolution } from "@/server/application/queue-au
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
+import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -1158,6 +1159,9 @@ const agentVersion = createClaudeVersion({
 });
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
+// 操作の録画の記録と、録画のファイル。録る段が書き、画面の API が読む。
+const runRecordingRepository = createSqliteRunRecordingRepository(db);
+const recordingFiles = createRecordingFiles();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 // 実行のエージェントの出力を読む。実行が本文の確かめに、画面が作業ログに使う。
 const workLogReader = createWorkLogReader({ dirs });
@@ -1221,8 +1225,8 @@ const runWorkItem = createRunWorkItem({
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
   mutationTests: createSqliteMutationTestRepository(db),
-  recordingFiles: createRecordingFiles(),
-  runRecordings: createSqliteRunRecordingRepository(db),
+  recordingFiles,
+  runRecordings: runRecordingRepository,
   agent: agentRunner,
   agentVersion,
   pullRequests,
@@ -2280,6 +2284,7 @@ const apiUseCases: ApiUseCases = {
     handoffs: reviewHandoffStore,
     prePrReviews: prePrReviewRepository,
     runLaunches: runLaunchRepository,
+    runRecordings: runRecordingRepository,
     runRequirements: runRequirementsRepository,
     requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
@@ -2444,6 +2449,14 @@ const apiUseCases: ApiUseCases = {
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
+  // 実行の操作の録画を返す。画面だけが読む。
+  readRecording: createReadRecording({
+    workItems: repository,
+    runs: runRepository,
+    runRecordings: runRecordingRepository,
+    videos: recordingFiles,
+    dirs,
+  }),
   // 実行のエージェントの出力を、整えて返す。画面だけが読む。
   readWorkLog: createReadWorkLog({
     workItems: repository,

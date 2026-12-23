@@ -244,7 +244,15 @@ describe("the output of every command", () => {
 
   test.each([
     ["list", ["list", "--json"], LIST],
-    ["show", ["show", "16", "--json"], { item: ITEM, runs: RUNS }],
+    [
+      "show",
+      ["show", "16", "--json"],
+      // 操作の録画の記録は、画面だけに出すので、`--json` にも出ない。
+      {
+        item: ITEM,
+        runs: RUNS.map(({ recording: _recording, ...rest }) => rest),
+      },
+    ],
   ])(
     "gives back the values of the answer with --json (%s)",
     async (_case, argv, value) => {

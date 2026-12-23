@@ -460,6 +460,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     requirementsRedoDigestAtDesign: null,
     designRedo: null,
     designRedone: false,
+    recording: null,
     originRunId: null,
     report: null,
     reportUnreadable: false,

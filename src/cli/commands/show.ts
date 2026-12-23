@@ -26,6 +26,9 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     const visible = showReview ? shown : withoutReviewText(shown);
     return printJson(context, {
       ...visible,
+      // 操作の録画の記録は、画面だけに出す(docs/development/entries.md)。
+      // `undefined` の項目は、JSON に出ない。
+      runs: visible.runs.map((run) => ({ ...run, recording: undefined })),
       // 何かを外したときだけ、外したことを伝える。
       ...(showReview || Bun.deepEquals(shown, visible, true)
         ? {}

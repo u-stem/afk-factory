@@ -14,9 +14,9 @@ import type { IssueLeftover, Run, WorkItemDetail } from "@/shared/api-types";
 // 型検査が確かめるのは、最上位の項目の名前だけである。
 // API と MCP の入口が、どちらも持つ項目の中にある文(たとえば `prePrReviews` の中)は、人が確かめる。
 
-/** 項目の扱い。`withheld` は、端末でなく `--result` もないとき、文を外す。`shown` は、そのまま出す。 */
+/** 項目の扱い。`withheld` は、端末でなく `--result` もないとき、文を外す。`shown` は、そのまま出す。`screen_only` は、画面だけの項目で、いつも外す。 */
 type TextClass = {
-  readonly kind: "withheld" | "shown";
+  readonly kind: "withheld" | "shown" | "screen_only";
   readonly why: string;
 };
 
@@ -81,6 +81,10 @@ export const RUN_TEXT: Readonly<
     why: `The note that a person gave to redo a design. ${SHOWN_BY_DESIGN}`,
   },
   designRedone: { kind: "shown", why: FACTORY },
+  recording: {
+    kind: "screen_only",
+    why: "The record of the screen recording, which only goes with the video. Only the screen plays the video (docs/development/entries.md).",
+  },
   changeRequest: {
     kind: "withheld",
     why: "The body of a finding of the review result, and the answer that a fix run wrote to it. The requests that people wrote, and the answer that a fix run wrote to them, stay (docs/reference/safety.md).",

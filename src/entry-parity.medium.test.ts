@@ -60,6 +60,8 @@ const REASONS = {
     "Closing the source Issue that stayed open after the merge is an outward action on the GitHub account of the user, and keeping it open clears a notice that exists to make a human read what the agent left out. An agent that could choose either would hide its own unfinished work from the user.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
+  screen_recording:
+    "The recording is a video of the screen that the code changed by an agent drew, and it can show secret values. The user watches it on the screen. A terminal cannot play it, an agent has no use for a video, and no entry hands the file out.",
   human_confirmation:
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   human_audit_decision:
@@ -149,6 +151,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
   // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
+  // 実行の操作の録画。画面に出た秘密の値が写りうるので、画面だけに出す。
+  "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
 
   // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/close-and-retry": {
@@ -355,6 +359,7 @@ const API_USE_CASES: ApiUseCases = {
   listCiFiles: unused,
   readCiFile: unused,
   readWorkLog: unused,
+  readRecording: unused,
   approvePush: unused,
   approveGateDocument: unused,
   redoGateDocument: unused,

@@ -84,6 +84,7 @@ import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
+import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
@@ -274,6 +275,7 @@ beforeEach(async () => {
       handoffs: createSqliteReviewHandoffStore(db),
       prePrReviews: createSqlitePrePrReviewRepository(db),
       runLaunches: createSqliteRunLaunchRepository(db),
+      runRecordings: createSqliteRunRecordingRepository(db),
       runRequirements: createSqliteRunRequirementsRepository(db),
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),

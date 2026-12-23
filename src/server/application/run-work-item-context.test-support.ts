@@ -339,6 +339,7 @@ export function createFakeRunRecordings(
       stored.delete(runId);
     },
     findByRun: (runId) => stored.get(runId),
+    listByWorkItem: () => stored,
     rows: () => [...stored.values()],
     saved: () => saved,
   };

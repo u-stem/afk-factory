@@ -390,6 +390,8 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
   - 入の項目には、`afkctl show` が「録画を残す」の行を出します
     - 切の項目には、行を出しません
     - `--json` は、`item` の `recording` に、入切を真偽値で出します
+  - 録画と、録れたかどうかは、画面の「状況」のタブだけに出ます
+    - `afkctl show` は、`--json` でも出しません
 - 説明は、`--description` の文か、`--description-file` のファイルで渡します
   - `--description-file -` は、標準入力から読みます
   - ファイルの相対パスは、呼んだ場所から読みます

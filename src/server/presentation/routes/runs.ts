@@ -23,11 +23,18 @@ import {
   runChangeBody,
 } from "@/server/presentation/schemas/runs";
 
+// 録画の応答のヘッダー。中身はリポジトリのコマンドが書いたもので、WebM とは限らない。
+// 種類を固定し、ブラウザに中身から推し量らせない。画面のオリジンで、文書やスクリプトとして読ませないため。
+const VIDEO_HEADERS = {
+  "Content-Type": "video/webm",
+  "X-Content-Type-Options": "nosniff",
+} as const;
+
 // 1つのファイルの中身が、返す上限を超えたとき。
 const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 
 /**
- * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、push と要件と設計の承認ややり直し。
+ * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、push と要件と設計の承認ややり直し。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -89,6 +96,21 @@ export function runRoutes(useCases: ApiUseCases) {
           return c.json(NOT_FOUND, 404);
       }
     })
+    .get(
+      "/work-items/:id/runs/:runId/recording",
+      pathParams(runPath),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const video = await useCases.readRecording(id, runId);
+        if (video === undefined) return c.json(NOT_FOUND, 404);
+        // Hono は HEAD を GET のルートに渡し、本文を読まずに捨てる。開いたファイルを、ここで閉じる。
+        if (c.req.method === "HEAD") {
+          await video.cancel();
+          return c.body(null, 200, VIDEO_HEADERS);
+        }
+        return c.body(video, 200, VIDEO_HEADERS);
+      },
+    )
     .post(
       "/work-items/:id/runs/:runId/push-approval",
       pathParams(runPath),

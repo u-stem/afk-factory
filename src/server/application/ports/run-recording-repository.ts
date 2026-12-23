@@ -21,4 +21,11 @@ export interface RunRecordingRepository {
    * @returns 記録。なければ undefined。
    */
   findByRun(runId: string): RunRecording | undefined;
+  /**
+   * 作業項目の実行の記録を返す。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 実行の ID ごとの記録。記録のない実行は持たない。
+   */
+  listByWorkItem(workItemId: string): ReadonlyMap<string, RunRecording>;
 }
