@@ -59,7 +59,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   reviewExecutePrompt: 7_500,
   REVIEW_EXECUTE_CONTINUE_PROMPT: 300,
   // 失敗したチェックの判断の決まりを、`reviewPrompt` と同じに足したので上げた。
-  reviewReportPrompt: 5_100,
+  // 再開で読み直した CI の結果とログを、まだどの頼みにも入れていないときだけ入れるので、さらに上げた。書かないと、チェックの名前もログも知らないまま、判断を書かせることになる。
+  reviewReportPrompt: 6_000,
   readinessPrompt: 1_300,
   // 大きくなりそうかの問いと目安を足したので上げた。ファクトリーが選んだ項目を、子に分ける流れへ回すのに要る。
   // 不具合の報告かの問いを足したので、さらに上げた。ラベルのない不具合の Issue を、原因の項目に結べるようにするのに要る。

@@ -2859,6 +2859,24 @@ describe("reviewReportPrompt and a failed check of the CI", () => {
     },
   );
 
+  test("gives the checks that no other prompt held, and the rule of the judgement only once", () => {
+    const text = report({
+      ciFailed: true,
+      unseenCi: {
+        kind: "reported",
+        running: false,
+        checks: [{ name: "e2e", outcome: "failure" }],
+        omitted: 0,
+      },
+    });
+
+    expect([
+      text.includes("[failure] e2e"),
+      text.split(FAILED_CHECK_RULES[0][1]).length - 1,
+      text.includes("テストを広く流さないでください"),
+    ]).toEqual([true, 1, false]);
+  });
+
   test("does not say so when no check failed", () => {
     expect(report({ ciFailed: false })).not.toContain(
       "CI に、失敗したチェックがありました",

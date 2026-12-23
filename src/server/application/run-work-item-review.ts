@@ -511,6 +511,8 @@ export async function reviewPullRequest(
   let workTexts: readonly string[] = [];
   // コードを動かし終えた起動の最後の文。最後に報告を書かせたので、報告として先に読む。動かさなかったときは null。
   let executedText: string | null = null;
+  // CI の結果を入れた最初の頼みを、この流れで送ったか。
+  let sentFirstPrompt = false;
   const executeCode = async (resumed: boolean) => {
     const result = await execute(context, resumed);
     executedText = result.text;
@@ -521,10 +523,10 @@ export async function reviewPullRequest(
   };
   if (phase === "preparing" || phase === "implementing") {
     setPhase(context, "implementing");
+    sentFirstPrompt =
+      phase === "preparing" || context.usage.sessionId() === null;
     const read = await context.session.read(
-      phase === "preparing" || context.usage.sessionId() === null
-        ? prompt()
-        : REVIEW_CONTINUE_PROMPT,
+      sentFirstPrompt ? prompt() : REVIEW_CONTINUE_PROMPT,
       "review",
     );
     workTexts = [read.resultText];
@@ -541,6 +543,11 @@ export async function reviewPullRequest(
   const written = await writeReport(context, target, execution, {
     workTexts,
     executedText,
+    // 再開で読み直した結果は、最初の頼みも、動かす頼みも送らずに報告へ進むと、まだ伝えていない。
+    unseenCi:
+      sentFirstPrompt || executedText !== null || !hasFailedCheck(target.ci)
+        ? null
+        : target.ci,
   });
   await concludeReported(
     context,
@@ -760,10 +767,11 @@ async function writeReport(
   texts: {
     readonly workTexts: readonly string[];
     readonly executedText: string | null;
+    readonly unseenCi: ReviewCi | null;
   },
 ): Promise<{ report: ReviewReport; note?: string }> {
   const { reviewReport: format } = context.deps;
-  const { workTexts, executedText } = texts;
+  const { workTexts, executedText, unseenCi } = texts;
   // 前の指摘ごとの結果は、前のレビューの結果を、最初の頼みでエージェントに見せた再レビューだけが書く。
   // 値のない記録(見せていない実行と、値を残す前の実行)は、書かせず、書かれても捨てる。
   const previous = previousOf(context);
@@ -802,6 +810,7 @@ async function writeReport(
             previousFindings: previous?.shown ?? null,
             ciFailed: facts.ciFailed,
             answer: form,
+            unseenCi,
           },
           nextNonce,
         ),

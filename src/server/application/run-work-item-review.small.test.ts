@@ -3830,6 +3830,7 @@ describe("a review that resumes", () => {
     ["reading only", "implementing", "read_only", false],
     ["running the code", "verifying", "executing", true],
     ["at the report", "reporting", "executing", true],
+    ["at the report without the code", "reporting", "read_only", false],
   ] as const)(
     "does not read the checks again when it goes on in its session %s",
     async (_case, phase, mode, executed) => {
@@ -3857,6 +3858,87 @@ describe("a review that resumes", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain("(fail) opens the list");
+  });
+
+  test.each([
+    [
+      "the triage refuses the code",
+      { run: pausedAt("implementing", "session-1") },
+      [READ, completed(UNSAFE), REPORT_ANSWER],
+    ],
+    [
+      "the setup fails",
+      { run: pausedAt("verifying", "session-1"), commandsFail: true },
+      [REPORT_ANSWER],
+    ],
+    [
+      "the label is gone and there is no session",
+      {
+        run: pausedAt("verifying", null),
+        snapshots: [{ ok: true, value: { ...OWN, labels: [] } }],
+      },
+      [REPORT_ANSWER],
+    ],
+  ] as const)(
+    "hands the checks and the log to the report when no other prompt held them because %s",
+    async (_case, options, outcomes) => {
+      const world = setUp({
+        ...FAILED_WITH_LOG,
+        ...options,
+        record: record(),
+        outcomes,
+      });
+
+      await world.start();
+
+      const prompt = world.requests.at(-1)?.prompt ?? "";
+      expect([
+        prompt.includes("[failure] e2e"),
+        prompt.includes("(fail) opens the list"),
+      ]).toEqual([true, true]);
+    },
+  );
+
+  test("does not repeat the log in the report when the first prompt held it", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("implementing", null),
+      record: record(),
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain(
+      "(fail) opens the list",
+    );
+  });
+
+  test("does not repeat the log in the report when the prompt of the code held it", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("verifying", "session-1"),
+      record: record(),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain(
+      "(fail) opens the list",
+    );
+  });
+
+  test("hands no checks to the report when the checks read again have no failure", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain("<ci-checks-");
   });
 
   test("records that a check failed when the checks were read again", async () => {
