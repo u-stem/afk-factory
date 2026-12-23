@@ -435,10 +435,25 @@ describe("createKeepAwake", () => {
     expect(held).toEqual([null]);
   });
 
-  test("holds nothing when the only todo item waits for an earlier split item to merge", () => {
+  test("holds the waiting mode when review is backed up and the only todo item waits for an earlier split item to merge", () => {
     const { keepAwake, held } = setUp({
-      idleReason: "usage_limited",
+      idleReason: "review_backlog",
       items: [{}],
+      mark: (blocks) => {
+        blocks.setWait("item-0", "predecessor_unmerged");
+      },
+    });
+
+    keepAwake();
+
+    expect(held).toEqual(["waiting"]);
+  });
+
+  test("holds nothing when the only todo item waits for an earlier split item to merge and carries another start block", () => {
+    const { keepAwake, held } = setUp({
+      idleReason: "review_backlog",
+      items: [{}],
+      blocked: ["item-0"],
       mark: (blocks) => {
         blocks.setWait("item-0", "predecessor_unmerged");
       },
@@ -448,6 +463,27 @@ describe("createKeepAwake", () => {
 
     expect(held).toEqual([null]);
   });
+
+  test.each([
+    "investigation_backlog",
+    "repository_busy",
+    "pull_request_busy",
+  ] as const)(
+    "holds nothing when the only todo item carries another wait (%s)",
+    (wait) => {
+      const { keepAwake, held } = setUp({
+        idleReason: "review_backlog",
+        items: [{}],
+        mark: (blocks) => {
+          blocks.setWait("item-0", wait);
+        },
+      });
+
+      keepAwake();
+
+      expect(held).toEqual([null]);
+    },
+  );
 
   test("holds nothing when the only todo item waits for another setup item", () => {
     const { keepAwake, held } = setUp({

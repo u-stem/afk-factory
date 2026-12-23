@@ -9150,6 +9150,44 @@ describe("running several runs at once", () => {
 
       expect(world.reasons()).toEqual([...ALL]);
     });
+
+    test("are not added for an earlier child that is merged while the CI is read", async () => {
+      const options: Options = {
+        ...WAITING,
+        // CI を読んでいる間に、前の子の PR がマージされる。
+        get waitsForCi() {
+          options.items = { "item-0": { status: "done" } };
+          return ["item-r"];
+        },
+      };
+      const world = setUp(options);
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-r")).toBe("ci_running");
+      expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+    });
+
+    test.each(["running", "paused"] as const)(
+      "are neither added to nor taken off an item that is %s, and its CI is not read",
+      async (status) => {
+        const world = setUp({
+          ...WAITING,
+          candidates: [
+            { ...REVIEW, status },
+            { ...WEB_TODO, status },
+          ],
+          waitsForCi: [],
+        });
+        world.blocks.setWait("item-r", "ci_running");
+
+        await world.startNext();
+
+        expect(world.ciWaits).toEqual([]);
+        expect(world.blocks.reasonOf("item-r")).toBe("ci_running");
+        expect(world.blocks.reasonOf("item-a")).toBeUndefined();
+      },
+    );
   });
 
   describe("the marks of a wait for the runs in the way", () => {
