@@ -9,22 +9,45 @@ import {
 import { DEFAULT_URL } from "@/cli/client";
 import { FAILURE_LIMIT } from "@/cli/commands/intake";
 import { TOOLTIP_FAILURE_LIMIT } from "@/client/features/factory/lib/github-sync";
+import { ACTIVITY_WINDOW_MS } from "@/client/lib/notification-activity";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
+import { changeSizeFloorText } from "@/server/domain/change-size";
+import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
 import {
   CI_RECHECK_MS,
   CI_REGISTER_GRACE_MS,
   CI_WAIT_CAP_MS,
 } from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
-import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  PARALLEL_RUNS,
+  PARALLEL_WRITES,
+} from "@/server/domain/factory-settings";
+import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
+import {
+  ISSUE_OPEN_ITEM_LIMIT,
+  ISSUE_SETTLE_WINDOW_MS,
+} from "@/server/domain/issue-intake";
+import { LEFTOVER_CHECK_DELAY_MS } from "@/server/domain/issue-leftover";
 import { MUTATION_TEST_LIMITS } from "@/server/domain/mutation-test";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
+import { POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS } from "@/server/domain/post-merge";
 import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
-import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
+import {
+  FINDING_FIX_LIMIT,
+  REVIEW_OPEN_ITEM_LIMIT,
+  REVIEW_REPORT_LIMITS,
+} from "@/server/domain/pull-request-review";
+import { canceledCleanupDueMs } from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
+import { SIGN_IN_CODE_TTL_MS } from "@/server/domain/sign-in";
 import { START_AFTER_MAX_AHEAD_MS } from "@/server/domain/start-after";
+import { UPDATE_CHECK_INTERVAL_MS } from "@/server/domain/update-status";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {
   READINESS_LIMITS,
@@ -151,7 +174,27 @@ const worstLength = carriedLength("fix");
 const answersLength = worstLength - previousLimit;
 const answerLineLength = answersLength / REVIEW_REPORT_LIMITS.findings;
 
-const startAfterMaxDays = START_AFTER_MAX_AHEAD_MS / (24 * 60 * 60 * 1000);
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+const startAfterMaxDays = START_AFTER_MAX_AHEAD_MS / MS_PER_DAY;
+
+const defaults = DEFAULT_FACTORY_SETTINGS;
+const retentionDays = canceledCleanupDueMs(new Date(0)) / MS_PER_DAY;
+
+// 見に行く間隔は、`src/server/main.ts` の中だけの定数である。読み込むとサーバーが起きるので、文字から読む。
+const mainSource = await Bun.file(join(REPO_ROOT, "src/server/main.ts")).text();
+
+function intervalOf(name: string): number {
+  const factors = new RegExp(`^const ${name} = ([\\d *]+);$`, "m").exec(
+    mainSource,
+  )?.[1];
+  if (factors === undefined) {
+    throw new Error(`src/server/main.ts has no interval named ${name}`);
+  }
+  return factors.split("*").reduce((product, factor) => product * +factor, 1);
+}
+
+const issueIntakeMinutes =
+  intervalOf("ISSUE_INTAKE_INTERVAL_MS") / MS_PER_MINUTE;
 
 // 文書のパスと、そこに書いてあるはずの文。文は、コードの値から作る。
 // 別の上限が同じ数を持つことがあるので、文は、その値の意味が分かる長さまで書く。
@@ -214,6 +257,129 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/factory/pipeline.md",
     `時間の上限（${seconds}秒）に達した: \`timed_out\``,
   ],
+
+  // 画面の「ドキュメント」に出すページの数。
+  [
+    "docs/guide/setup.md",
+    `${SIGN_IN_CODE_TTL_MS / MS_PER_MINUTE}分以内に、1回だけ使えます`,
+  ],
+  [
+    "docs/guide/first-work-item.md",
+    `画面に出るまで、${intervalOf("PULL_REQUEST_INTERVAL_MS") / MS_PER_MINUTE}分ほどかかります`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `確認待ちの調査が${INVESTIGATION_REPORTED_LIMIT}件ある`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `${defaults.timeLimitMinutes}分、${defaults.budgetUsd}米ドル`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `5時間の枠は ${defaults.usageThresholdPercent}%、週の枠は ${defaults.weeklyUsageThresholdPercent}%`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `待つ項目が何件で控えるか | ${defaults.reviewBacklogLimit}件 |`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `同時に進める実行の数。${Math.max(...PARALLEL_RUNS)}件まで | ${defaults.parallelRuns}件 |`,
+  ],
+  [
+    "docs/guide/auto-run.md",
+    `同時に PR を書く数。${Math.max(...PARALLEL_WRITES)}件まで | ${defaults.parallelWrites}件 |`,
+  ],
+  [
+    "docs/guide/pull-requests.md",
+    `修正が${AUTOMATED_REVISION_LIMIT}回続くと、受け取りを止めます`,
+  ],
+  [
+    "docs/guide/pull-requests.md",
+    `危険度が高いか、${changeSizeFloorText()}変わったとき`,
+  ],
+  [
+    "docs/guide/pull-requests.md",
+    `レビューの項目が${REVIEW_OPEN_ITEM_LIMIT}件あると`,
+  ],
+  ["docs/guide/pull-requests.md", `続けて${FINDING_FIX_LIMIT}回まで直します`],
+  [
+    "docs/guide/pull-requests.md",
+    `レビューが終わってから${POST_WINDOW_MS / MS_PER_DAY}日を過ぎて送ると`,
+  ],
+  [
+    "docs/guide/issues.md",
+    `ファクトリーは、${issueIntakeMinutes}分ごとに Issue を読みます`,
+  ],
+  ["docs/guide/issues.md", `${issueIntakeMinutes}分を待たずに読ませるには`],
+  [
+    "docs/guide/issues.md",
+    `ラベルを付ける直前の${ISSUE_SETTLE_WINDOW_MS / MS_PER_MINUTE}分にも`,
+  ],
+  [
+    "docs/guide/issues.md",
+    `終わっていない項目が${issueOpenItems}件あると、減るまで足しません`,
+  ],
+  [
+    "docs/guide/issues.md",
+    `マージしてから${LEFTOVER_CHECK_DELAY_MS / MS_PER_MINUTE}分以上たった後です`,
+  ],
+  [
+    "docs/guide/notifications.md",
+    `${POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS / MS_PER_HOUR}時間たっても終わらない`,
+  ],
+  [
+    "docs/guide/notifications.md",
+    `操作が${ACTIVITY_WINDOW_MS / MS_PER_SECOND}秒ないか`,
+  ],
+  [
+    "docs/guide/architecture.md",
+    `| 始められる項目 | ${intervalOf("START_INTERVAL_MS") / MS_PER_SECOND}秒ごと |`,
+  ],
+  ...[
+    "PULL_REQUEST_INTERVAL_MS",
+    "COMMENT_INTAKE_INTERVAL_MS",
+    "POST_MERGE_INTERVAL_MS",
+  ].map(
+    (name) =>
+      [
+        "docs/guide/architecture.md",
+        `| PR のマージとコメント、マージ後の CI | ${intervalOf(name) / MS_PER_MINUTE}分ごと |`,
+      ] as const,
+  ),
+  ...["ISSUE_INTAKE_INTERVAL_MS", "PULL_REQUEST_REVIEW_INTERVAL_MS"].map(
+    (name) =>
+      [
+        "docs/guide/architecture.md",
+        `| ラベルを付けた Issue と PR | ${intervalOf(name) / MS_PER_MINUTE}分ごと |`,
+      ] as const,
+  ),
+  [
+    "docs/guide/architecture.md",
+    `コメントは、${INTAKE_QUIET_PERIOD_MS / MS_PER_MINUTE}分ほど待ってから`,
+  ],
+  ["docs/guide/data.md", `| 削除した項目 | ${retentionDays}日を過ぎると`],
+  ["docs/guide/data.md", `中止から${retentionDays}日を過ぎた後`],
+  ["docs/guide/data.md", `削除した項目は、${retentionDays}日の間は戻せます`],
+  [
+    "docs/guide/data.md",
+    `空きが増えるのは、${retentionDays}日を過ぎて、完全に消えた後です`,
+  ],
+  [
+    "docs/guide/data.md",
+    `中止したものの空きが増えるのは、${retentionDays}日を過ぎた後です`,
+  ],
+  [
+    "docs/guide/upgrading.md",
+    `その後は${UPDATE_CHECK_INTERVAL_MS / MS_PER_MINUTE}分ごとに確かめます`,
+  ],
+  [
+    "docs/guide/troubleshooting.md",
+    `Issue から${issueOpenItems}件、PR から${REVIEW_OPEN_ITEM_LIMIT}件あります`,
+  ],
+  ["docs/guide/setup.md", `http://127.0.0.1:${production}`],
+  ["docs/guide/safety.md", `access-keys/${production}`],
 
   // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
   [
@@ -422,7 +588,11 @@ const documents = new Map(
   await Promise.all(
     [...new Set(COPIES.map(([path]) => path))].map(
       async (path) =>
-        [path, await Bun.file(join(REPO_ROOT, path)).text()] as const,
+        [
+          path,
+          // 表の列を揃える空白は、中身が変わると幅も変わるので、1つに縮めて比べる。
+          (await Bun.file(join(REPO_ROOT, path)).text()).replace(/ {2,}/g, " "),
+        ] as const,
     ),
   ),
 );

@@ -49,6 +49,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: bun fmt --check
       - run: bunx oxlint --deny-warnings
+      - run: bun tools/complexity/main.ts
       - run: bunx tsc --noEmit
       - run: bunx --bun depcruise --config .dependency-cruiser.cjs src
       - run: bunx knip

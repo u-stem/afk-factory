@@ -8,7 +8,7 @@ import type { UpdateDisplay } from "@/client/features/factory/lib/update-text";
 import { serverVersionText } from "@/shared/version-text";
 
 /**
- * 設定の画面の「全般」のページの、いちばん下の「版」の行。動いているサーバーの版と、新しい版の状態の文と、その操作を出す。
+ * 設定の画面の「全般」のページの「版」の行。動いているサーバーの版と、新しい版の状態の文と、その操作を出す。
  *
  * 版は、サイドバーの上端と同じ文字にする(`serverVersionText`)。分からないときは「不明」と出す。
  * 状態の文は、見張りが確かめた最後の結果と、画面から始めた更新の進み具合である。確かめた時刻、手動の確認ボタン、ダイアログは置かない。

@@ -4,8 +4,13 @@ import { defaultFilter } from "cmdk";
 // 作業項目の値の頭。コマンドの値(表示の文字)と重ならないようにする。
 const WORK_ITEM_PREFIX = "work-item:";
 
+// ドキュメントの見出しの値の頭。
+const DOC_PREFIX = "doc:";
+
 // 絞り込みは済んでいるので必ず残すための点。合うコマンドより下に並ぶよう、ごく小さくする。
 const WORK_ITEM_SCORE = 1e-12;
+// 作業項目より上に並べる。作業項目は後から届くので、上に入ると、出ている行を押し下げるため。
+const DOC_SCORE = 1e-11;
 
 /**
  * パレットの項目の値を、作業項目の ID から作る。
@@ -14,6 +19,16 @@ const WORK_ITEM_SCORE = 1e-12;
  */
 export function workItemValue(id: string): string {
   return `${WORK_ITEM_PREFIX}${id}`;
+}
+
+/**
+ * パレットの項目の値を、ドキュメントのページと見出しから作る。
+ *
+ * @param slug ページの、URL の名前。
+ * @param heading 見出しの `id`。ページそのものなら undefined。
+ */
+export function docValue(slug: string, heading: string | undefined): string {
+  return `${DOC_PREFIX}${slug}#${heading ?? ""}`;
 }
 
 /**
@@ -26,9 +41,9 @@ export function isWorkItemValue(value: string): boolean {
 }
 
 /**
- * cmdk の `filter`。作業項目は必ず残し、コマンドは cmdk の当て方に任せる。
+ * cmdk の `filter`。作業項目とドキュメントは必ず残し、コマンドは cmdk の当て方に任せる。
  *
- * 作業項目は、サーバーと画面で絞り済みである。題の語が、cmdk の曖昧な一致で落ちないようにする。
+ * 作業項目とドキュメントは、サーバーと画面で絞り済みである。題の語が、cmdk の曖昧な一致で落ちないようにする。
  *
  * @param value 項目の値。
  * @param search 打った文。
@@ -40,9 +55,9 @@ export function paletteFilter(
   search: string,
   keywords?: string[],
 ): number {
-  return isWorkItemValue(value)
-    ? WORK_ITEM_SCORE
-    : defaultFilter(value, search, keywords);
+  if (isWorkItemValue(value)) return WORK_ITEM_SCORE;
+  if (value.startsWith(DOC_PREFIX)) return DOC_SCORE;
+  return defaultFilter(value, search, keywords);
 }
 
 /**

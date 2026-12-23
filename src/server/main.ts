@@ -1395,6 +1395,7 @@ const startNextWorkItem = createStartNextWorkItem({
   checkExtensions: createCheckRegisteredExtensions({
     products: productRepository,
     checks: productExtensionChecks,
+    blocks,
   }),
   changeRequests: changeRequestRepository,
   blocks,

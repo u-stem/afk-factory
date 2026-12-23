@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 
 import {
   Outline,
@@ -18,13 +18,16 @@ import { scrollToHeading } from "@/client/lib/scroll-to-heading";
  * 今読んでいる見出しの状態は、スクロールのたびに変わる。本文まで描き直さないよう、ここだけが持つ。
  *
  * @param variant `side` は広い幅の右の列、`nested` は中くらいの幅の、ページの一覧の中、`inline` は狭い幅の、題の下に置く閉じた目次。
+ * @param onCurrentChange 今読んでいる見出しの印が移った後に呼ぶ。
  */
 export function DocOutline({
   headings,
   variant,
+  onCurrentChange,
 }: {
   headings: readonly DocHeading[];
   variant: "side" | "nested" | "inline";
+  onCurrentChange?: () => void;
 }) {
   const items = useMemo(
     () =>
@@ -37,6 +40,10 @@ export function DocOutline({
   );
   const { current, select } = useScrollSpy(items.map((item) => item.id));
   const reduceMotion = usePrefersReducedMotion();
+  const notify = useEffectEvent(() => onCurrentChange?.());
+  useEffect(() => {
+    if (current !== null) notify();
+  }, [current]);
   const onSelect = (id: string) => {
     if (scrollToHeading(id, !reduceMotion)) select(id);
   };
