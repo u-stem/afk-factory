@@ -38,7 +38,7 @@ export type ExtensionBlock =
  * 拡張リポジトリを結び直したときに、その拡張リポジトリの印をまとめて外し、確かめ直したときに、まとめて今の答えに揃えるため。
  * 使ってはいけない印(`extension_denied`)は、どの理由で使えないかを持たない。設定の画面の行が言うため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
- * 待ちの印(`investigation_backlog`、`ci_running`、`repository_busy`、`pull_request_busy`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
+ * 待ちの印(`StartWait`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }

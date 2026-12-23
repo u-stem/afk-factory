@@ -181,7 +181,7 @@ describe("renderUnfinished", () => {
     expect(
       unfinished(list, [], MARKED).filter((line) => /^[!✗›-] /.test(line)),
     ).toEqual([
-      "› マージ後の CI 待ち 1",
+      "! マージ後の CI 待ち 1",
       "› 進行中 1",
       "› 結果待ち 4",
       "- 着手待ち 1  上から順に着手します",

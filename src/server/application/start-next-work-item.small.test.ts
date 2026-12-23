@@ -8825,20 +8825,28 @@ describe("running several runs at once", () => {
       expect(world.added).toEqual([]);
     });
 
-    test("says that another setup is in progress over an old mark of a run in the way", async () => {
+    test("says that another setup is in progress over an old mark of a run in the way, even before the round ends", async () => {
+      const during: unknown[] = [];
       const world = setUp({
         settings: TWO,
         running: WEB_WRITER,
         candidates: [
           candidate("item-w", 0, { kind: "setup", status: "running" }),
           candidate("item-a", 1, { kind: "setup" }),
+          { ...REVIEW, position: 2 },
         ],
+        // 後ろのレビューの CI を読む間に、画面が理由を読む。回の終わりには、重なりの印が別に外れる。
+        get waitsForCi() {
+          during.push(world.blocks.reasonOf("item-a"));
+          return ["item-r"];
+        },
         githubIds: IDS,
       });
       world.blocks.setWait("item-a", "repository_busy");
 
       await world.startNext();
 
+      expect(during[0]).toBe("setup_in_progress");
       expect(world.blocks.reasonOf("item-a")).toBe("setup_in_progress");
       expect(world.added).toEqual([]);
     });

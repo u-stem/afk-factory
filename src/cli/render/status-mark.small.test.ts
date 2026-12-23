@@ -29,6 +29,30 @@ describe("statusMarkOf", () => {
     expect(statusMarkOf(item)).toBe("idle");
   });
 
+  test.each([
+    [{ status: "merge_checking", postMergeProblem: "ci_failed" }, "attention"],
+    [{ status: "merge_checking", postMergeProblem: null }, "running"],
+    [
+      {
+        status: "awaiting_children",
+        childrenProgress: { done: 1, total: 3, stalled: true, trashed: false },
+      },
+      "attention",
+    ],
+    [
+      {
+        status: "awaiting_children",
+        childrenProgress: { done: 1, total: 3, stalled: false, trashed: false },
+      },
+      "running",
+    ],
+  ] as const)(
+    "asks for a person only when a person has to decide (%j)",
+    (item, kind) => {
+      expect(statusMarkOf(item)).toBe(kind);
+    },
+  );
+
   test("counts a review that waits for a fix as running", () => {
     expect(
       statusMarkOf({ status: "reported", findingFixWait: "fix_running" }),
