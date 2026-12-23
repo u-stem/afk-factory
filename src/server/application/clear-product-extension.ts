@@ -33,7 +33,7 @@ export function createClearProductExtension(deps: {
     const cleared = deps.repository.clearExtension(productId, input.githubId);
     if (cleared === "cleared") {
       if (linked !== null) {
-        deps.blocks.clearExtension(linked.fullName);
+        deps.blocks.clearExtension(linked.githubId);
       }
       deps.onMayStart();
       return { ok: true };

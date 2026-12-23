@@ -41,7 +41,7 @@ function setUp(
   const blocks = createStartBlocks();
   blocks.set("item-1", {
     reason: "extension_unavailable",
-    repository: "acme/kit",
+    githubId: "X_1",
   });
   const recheck = createRecheckProductExtension({
     products: {

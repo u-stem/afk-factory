@@ -59,6 +59,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { ProductExtension } from "@/server/domain/product";
 import type { GithubRepository } from "@/server/domain/repository-access";
 import {
   MAX_AUTO_RESUME_AGE_MS,
@@ -361,7 +362,10 @@ type Options = {
    */
   extensionAnswers?: Readonly<Record<string, GithubAnswer<FoundRepository>>>;
   /** 拡張リポジトリを GitHub で引いている間に呼ぶ。結んである拡張リポジトリの名前(プロダクトの ID ごと)を、書き換えられる。 */
-  onExtensionLookup?: (links: Record<string, string>) => void;
+  onExtensionLookup?: (
+    links: Record<string, string>,
+    relinks: Record<string, ProductExtension>,
+  ) => void;
   /** ブランチの空きを確かめた後に、プロダクトの ID ごとに結び直す拡張リポジトリの名前。確かめの途中で結び直されたとき。 */
   relinkAfterBranchCheck?: Readonly<Record<string, string>>;
   /** 人が答えた後で、続きの実行を始めていない入力待ちの止まり。答えた古い順。 */
@@ -517,7 +521,11 @@ function setUp(options: Options = {}) {
   };
   const extensionLookups: string[] = [];
   const extensionRenames: [string, string][] = [];
+  // `onExtensionLookup` が書き換える、確かめている間に結び直された拡張リポジトリ。
+  const relinks: Record<string, ProductExtension> = {};
   const linkOf = (productId: string) => {
+    const meanwhile = relinks[productId];
+    if (meanwhile !== undefined) return meanwhile;
     const relinked =
       branchChecks.length > 0
         ? options.relinkAfterBranchCheck?.[productId]
@@ -534,7 +542,7 @@ function setUp(options: Options = {}) {
     github: {
       findById: async (githubId) => {
         extensionLookups.push(githubId);
-        options.onExtensionLookup?.(links);
+        options.onExtensionLookup?.(links, relinks);
         return (
           extensionAnswers[githubId] ?? foundByName(githubId.slice(2), githubId)
         );
@@ -1019,7 +1027,7 @@ describe("checking the extension repository", () => {
       { idle: "nothing_to_start" },
       {
         reason: "extension_invalid",
-        repository: "acme/kit",
+        githubId: "X_acme/kit",
         issues: {
           items: [{ file: "mcp.json", problem: "not_json" }],
           omitted: 0,
@@ -1038,7 +1046,7 @@ describe("checking the extension repository", () => {
 
     expect(blocks.get("item-a")).toEqual({
       reason: "extension_unavailable",
-      repository: "acme/kit",
+      githubId: "X_acme/kit",
     });
   });
 
@@ -1074,7 +1082,7 @@ describe("checking the extension repository", () => {
     const { startNext, blocks } = setUp(LINKED);
     blocks.set("item-a", {
       reason: "extension_invalid",
-      repository: "acme/kit",
+      githubId: "X_acme/kit",
       issues: {
         items: [{ file: "mcp.json", problem: "not_json" }],
         omitted: 0,
@@ -1090,7 +1098,7 @@ describe("checking the extension repository", () => {
     const { startNext, blocks } = setUp({ candidates: [ITEM_A] });
     blocks.set("item-a", {
       reason: "extension_unavailable",
-      repository: "acme/kit",
+      githubId: "X_acme/kit",
     });
 
     await startNext();
@@ -1269,7 +1277,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
 
       expect([result, world.blocks.get("item-a"), world.added]).toEqual([
         { idle: "nothing_to_start" },
-        { reason: "extension_denied", repository: "acme/kit" },
+        { reason: "extension_denied", githubId: "X_acme/kit" },
         [],
       ]);
     },
@@ -1365,11 +1373,11 @@ describe("re-validating the extension repository by its GitHub id", () => {
   describe("when the check of the start does not reach a marked item", () => {
     const UNAVAILABLE = {
       reason: "extension_unavailable",
-      repository: "acme/kit",
+      githubId: "X_acme/kit",
     } as const;
     const DENIED = {
       reason: "extension_denied",
-      repository: "acme/kit",
+      githubId: "X_acme/kit",
     } as const;
 
     test.each<[string, Options]>([
@@ -1446,7 +1454,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
 
     expect([result, world.blocks.get("item-a")]).toEqual([
       { idle: "gh_network" },
-      { reason: "extension_denied", repository: "acme/kit" },
+      { reason: "extension_denied", githubId: "X_acme/kit" },
     ]);
   });
 
@@ -1496,7 +1504,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
       return world;
     }
 
-    test("marks the item under the new name when the sync fails after the rename was found", async () => {
+    test("marks the item with the same id when the sync fails after the rename was found", async () => {
       const world = await knownValidThenRenamed({
         ...RENAMED,
         syncs: { "acme/kit-new": { ok: false, detail: "offline" } },
@@ -1506,11 +1514,11 @@ describe("re-validating the extension repository by its GitHub id", () => {
 
       expect(world.blocks.get("item-a")).toEqual({
         reason: "extension_unavailable",
-        repository: "acme/kit-new",
+        githubId: "X_acme/kit",
       });
     });
 
-    test("marks the item under the name it read before the check when the link is gone afterwards", async () => {
+    test("marks the item with the id it read before the check when the link is gone afterwards", async () => {
       const unlink = { armed: false };
       const world = await knownValidThenRenamed({
         ...LINKED,
@@ -1525,11 +1533,32 @@ describe("re-validating the extension repository by its GitHub id", () => {
 
       expect(world.blocks.get("item-a")).toEqual({
         reason: "extension_denied",
-        repository: "acme/kit",
+        githubId: "X_acme/kit",
       });
     });
 
-    test("marks the item under the new name when the contents turn out invalid", async () => {
+    test("does not mark the item when another repository of the same name was linked during the check", async () => {
+      const relink = { armed: false };
+      const world = await knownValidThenRenamed({
+        ...LINKED,
+        extensionAnswers: { [KIT_ID]: answer({ isArchived: true }) },
+        onExtensionLookup: (_links, relinks) => {
+          if (relink.armed) {
+            relinks.web = { fullName: "acme/kit", githubId: "X_recreated" };
+          }
+        },
+      });
+      relink.armed = true;
+
+      const result = await world.startNext();
+
+      expect([result, world.blocks.get("item-a")]).toEqual([
+        { idle: "nothing_to_start" },
+        undefined,
+      ]);
+    });
+
+    test("marks the item with the same id when the contents turn out invalid", async () => {
       const world = await knownValidThenRenamed({
         ...RENAMED,
         syncs: {
@@ -1551,7 +1580,7 @@ describe("re-validating the extension repository by its GitHub id", () => {
 
       expect(world.blocks.get("item-a")).toMatchObject({
         reason: "extension_invalid",
-        repository: "acme/kit-new",
+        githubId: "X_acme/kit",
       });
     });
 
@@ -6142,7 +6171,7 @@ describe("investigation items", () => {
 
       expect(world.blocks.get("item-a")).toEqual({
         reason: "extension_invalid",
-        repository: "acme/kit",
+        githubId: "X_acme/kit",
         issues: {
           items: [{ file: "mcp.json", problem: "not_json" }],
           omitted: 0,
@@ -6161,7 +6190,7 @@ describe("investigation items", () => {
 
       expect(world.blocks.get("item-a")).toEqual({
         reason: "extension_unavailable",
-        repository: "acme/kit",
+        githubId: "X_acme/kit",
       });
     });
 
@@ -6173,7 +6202,7 @@ describe("investigation items", () => {
       });
       world.blocks.set("item-a", {
         reason: "extension_invalid",
-        repository: "acme/kit",
+        githubId: "X_acme/kit",
         issues: {
           items: [{ file: "mcp.json", problem: "not_json" }],
           omitted: 0,

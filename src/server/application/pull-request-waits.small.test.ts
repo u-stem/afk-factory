@@ -526,7 +526,7 @@ describe("waitOf", () => {
     [
       "the extension repository cannot be read",
       {
-        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewMark: { reason: "extension_unavailable", githubId: "X_ext" },
       },
       "review_blocked",
       "extension_unavailable",
@@ -535,7 +535,7 @@ describe("waitOf", () => {
     [
       "the CI runs, also while the extension repository cannot be read",
       {
-        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewMark: { reason: "extension_unavailable", githubId: "X_ext" },
         reviewWait: "ci_running",
       },
       "review_queued",
@@ -544,7 +544,7 @@ describe("waitOf", () => {
     ],
     [
       "the extension repository must not be used",
-      { reviewMark: { reason: "extension_denied", repository: "acme/ext" } },
+      { reviewMark: { reason: "extension_denied", githubId: "X_ext" } },
       "review_blocked",
       "extension_denied",
       "person",
@@ -552,7 +552,7 @@ describe("waitOf", () => {
     [
       "the extension repository must not be used, also while the CI runs",
       {
-        reviewMark: { reason: "extension_denied", repository: "acme/ext" },
+        reviewMark: { reason: "extension_denied", githubId: "X_ext" },
         reviewWait: "ci_running",
       },
       "review_blocked",
@@ -745,7 +745,7 @@ describe("waitOf", () => {
       "the hold before the CI, also while the extension repository cannot be read",
       {
         review: "todo",
-        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewMark: { reason: "extension_unavailable", githubId: "X_ext" },
         reviewWait: "ci_running",
         held: true,
       },
@@ -881,7 +881,7 @@ describe("factoryWaitOf", () => {
       "the extension repository must not be used",
       {
         review: "todo",
-        reviewMark: { reason: "extension_denied", repository: "acme/ext" },
+        reviewMark: { reason: "extension_denied", githubId: "X_ext" },
       },
     ],
   ])("leaves the pull request to the person when %s", (_case, options) => {
@@ -899,7 +899,7 @@ describe("factoryWaitOf", () => {
       "the extension repository cannot be read",
       {
         review: "todo",
-        reviewMark: { reason: "extension_unavailable", repository: "acme/ext" },
+        reviewMark: { reason: "extension_unavailable", githubId: "X_ext" },
       },
       "review_blocked",
     ],

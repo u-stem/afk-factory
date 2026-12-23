@@ -42,10 +42,7 @@ export function createCheckRegisteredExtensions(deps: {
       const outcome = await round.check(link, { throttle: true });
       // 問い合わせられなければ、何も学んでいないので、印を変えない。
       if (outcome.kind === "unverified") continue;
-      const current = deps.products
-        .listLiveExtensions()
-        .find(({ githubId }) => githubId === link.githubId);
-      refreshExtensionMarks(deps.blocks, link, current, outcome);
+      refreshExtensionMarks(deps.blocks, link.githubId, outcome);
     }
   };
 }

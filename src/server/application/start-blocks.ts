@@ -17,13 +17,18 @@ export type AccessBlock = {
   readonly repository: string;
 };
 
-/** 拡張リポジトリの印。`repository` は、拡張リポジトリの名前。 */
+/**
+ * 拡張リポジトリの印。`githubId` は、確かめた拡張リポジトリの GitHub の ID。
+ *
+ * 名前は持たない。消して同じ名前で作り直した別のリポジトリを、同じものと取り違えないため。
+ * ID が分からない印はない。プロダクトに結んだ拡張リポジトリ(`ProductExtension`)は、いつも ID を持つため。
+ */
 export type ExtensionBlock =
-  | { readonly reason: "extension_denied"; readonly repository: string }
-  | { readonly reason: "extension_unavailable"; readonly repository: string }
+  | { readonly reason: "extension_denied"; readonly githubId: string }
+  | { readonly reason: "extension_unavailable"; readonly githubId: string }
   | {
       readonly reason: "extension_invalid";
-      readonly repository: string;
+      readonly githubId: string;
       readonly issues: ExtensionIssues;
     };
 
@@ -34,7 +39,7 @@ export type ExtensionBlock =
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
  * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定の項目だけが持つ。
  * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが毎回付け外しする。
- * 拡張リポジトリの印は、拡張リポジトリの名前(`repository`)を持つ。作業するリポジトリではない。
+ * 拡張リポジトリの印は、拡張リポジトリの GitHub の ID(`githubId`)を持つ。作業するリポジトリのものではない。
  * 拡張リポジトリを結び直したときに、その拡張リポジトリの印をまとめて外し、確かめ直したときに、まとめて今の答えに揃えるため。
  * 使ってはいけない印(`extension_denied`)は、どの理由で使えないかを持たない。設定の画面の行が言うため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
@@ -119,14 +124,14 @@ export type StartBlocks = {
    * 初期設定の項目の、設定のファイルがもうある印(`config_present`)は外さない。設定の PR がマージされて、その印が正しくなるため。
    */
   clearConfig(repository: string): void;
-  /** 拡張リポジトリの印(使ってはいけないもの、取り込めないもの、壊れているもの)のうち、`repository` のものを、すべて外す。名前は大文字と小文字を区別しない。 */
-  clearExtension(repository: string): void;
+  /** 拡張リポジトリの印(使ってはいけないもの、取り込めないもの、壊れているもの)のうち、GitHub の ID が `githubId` のものを、すべて外す。 */
+  clearExtension(githubId: string): void;
   /**
-   * 拡張リポジトリの印のうち、`repository` のものを、すべて `block` に置き換える。null なら外す。
+   * 拡張リポジトリの印のうち、GitHub の ID が `githubId` のものを、すべて `block` に置き換える。null なら外す。
    *
-   * 印のない項目には付けない。待ちの印は変えない。名前は大文字と小文字を区別しない。
+   * 印のない項目には付けない。待ちの印は変えない。
    */
-  replaceExtension(repository: string, block: ExtensionBlock | null): void;
+  replaceExtension(githubId: string, block: ExtensionBlock | null): void;
   /** 印のある作業項目と、出す理由(`reasonOf`)を、最初に印を付けた順に返す。 */
   list(): readonly {
     readonly workItemId: string;
@@ -200,27 +205,24 @@ export function createStartBlocks(): StartBlocks {
       wait === null ? { wait: null, check: block } : { wait, check: block },
     );
   };
-  // `kind` の確かめの印のうち、`repository` のものを、`block` に置き換える。null なら外す。
+  // `matches` に合う確かめの印を、`block` に置き換える。null なら外す。
   const replaceChecks = (
-    kind: "access" | "extension" | "config",
-    repository: string,
+    matches: (check: StartBlock) => boolean,
     block: StartBlock | null,
-    only?: ReadonlySet<StartBlockReason>,
   ) => {
-    const name = repository.toLowerCase();
     for (const [workItemId, entry] of entries) {
-      const { check } = entry;
-      if (
-        check !== undefined &&
-        startBlockKind(check) === kind &&
-        (only === undefined || only.has(check.reason)) &&
-        check.repository.toLowerCase() === name
-      ) {
-        if (block === null) dropCheck(workItemId, entry);
-        else setCheck(workItemId, block);
-      }
+      if (entry.check === undefined || !matches(entry.check)) continue;
+      if (block === null) dropCheck(workItemId, entry);
+      else setCheck(workItemId, block);
     }
   };
+  // 作業するリポジトリの印が、`repository` のものか。拡張リポジトリの印は、名前を持たないので、合わない。
+  const isOfRepository = (check: StartBlock, repository: string) =>
+    "repository" in check &&
+    check.repository.toLowerCase() === repository.toLowerCase();
+  // 拡張リポジトリの印が、GitHub の ID が `githubId` のものか。
+  const isOfExtension = (check: StartBlock, githubId: string) =>
+    "githubId" in check && check.githubId === githubId;
   return {
     get: (workItemId) => entries.get(workItemId)?.check,
     set: setCheck,
@@ -247,22 +249,26 @@ export function createStartBlocks(): StartBlocks {
       return entry === undefined ? undefined : reasonOfEntry(entry);
     },
     clearAccess: (repository) => {
-      replaceChecks("access", repository, null);
+      replaceChecks(
+        (check) => isAccessBlocked(check) && isOfRepository(check, repository),
+        null,
+      );
     },
     // 設定のファイルの印のうち、ないものと壊れているものだけを外す。もうある印と、別の初期設定が進んでいる印は残す。
     clearConfig: (repository) => {
       replaceChecks(
-        "config",
-        repository,
+        (check) =>
+          (check.reason === "missing_config" ||
+            check.reason === "invalid_config") &&
+          isOfRepository(check, repository),
         null,
-        new Set<StartBlockReason>(["missing_config", "invalid_config"]),
       );
     },
-    clearExtension: (repository) => {
-      replaceChecks("extension", repository, null);
+    clearExtension: (githubId) => {
+      replaceChecks((check) => isOfExtension(check, githubId), null);
     },
-    replaceExtension: (repository, block) => {
-      replaceChecks("extension", repository, block);
+    replaceExtension: (githubId, block) => {
+      replaceChecks((check) => isOfExtension(check, githubId), block);
     },
     list: () =>
       [...entries].map(([workItemId, entry]) => ({

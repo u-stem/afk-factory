@@ -52,12 +52,7 @@ export function createRecheckProductExtension(deps: {
     if (outcome.kind === "unverified") {
       return { ok: false, reason: "unavailable", failure: outcome.failure };
     }
-    refreshExtensionMarks(
-      deps.blocks,
-      extension,
-      deps.products.findById(productId)?.extension,
-      outcome,
-    );
+    refreshExtensionMarks(deps.blocks, extension.githubId, outcome);
     deps.onMayStart();
     return { ok: true };
   };

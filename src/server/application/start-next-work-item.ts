@@ -1805,7 +1805,7 @@ function extensionsSyncedAnyway(
  * 拡張リポジトリの確かめの答え。
  *
  * - `go`: 着手してよい。`extension` は、確かめた拡張リポジトリの今の名前と ID と、判定したコミット。結んでいなければ null
- * - `blocked`: 着手できない。印を付けてある
+ * - `blocked`: 着手できない。印を付けてある。確かめている間に別のものへ結び直されていたときだけは、付けない
  * - `failed`: GitHub に問い合わせられず、使ってよいか確かめられなかった。印は付けない
  */
 type CheckedExtension = ProductExtension & { readonly sha: string };
@@ -1840,11 +1840,9 @@ async function hasExtension(
   if (outcome.kind === "unverified") {
     return { kind: "failed", failure: outcome.failure };
   }
-  // 印の名前は、確かめの後に保存先から読み直した名前にする。確かめが改名を書き戻していると、確かめる前に読んだ名前は古い。
-  const current = extensionOf(deps, candidate.productId);
   // 待ちのために、この確かめが届かない項目の印も、同じ答えに揃える。
-  refreshExtensionMarks(deps.blocks, link, current, outcome);
-  const checked = extensionStartOf(outcome, current?.fullName ?? link.fullName);
+  refreshExtensionMarks(deps.blocks, link.githubId, outcome);
+  const checked = extensionStartOf(outcome, link.githubId);
   if (checked.ok) {
     clearExtensionBlock(deps, id);
     return {
@@ -1856,7 +1854,12 @@ async function hasExtension(
       },
     };
   }
-  deps.blocks.set(id, checked.block);
+  // 確かめている間に別の拡張リポジトリへ結び直されていたら、答えは前のもので、この項目には当たらない。
+  // 付けると、今の拡張リポジトリの答えでは揃わない印が残る。印を付けずに、次の確かめに任せる。
+  const current = extensionOf(deps, candidate.productId);
+  if (current === null || sameExtension(link, current)) {
+    deps.blocks.set(id, checked.block);
+  }
   return { kind: "blocked" };
 }
 

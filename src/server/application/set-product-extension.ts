@@ -124,7 +124,7 @@ export function createSetProductExtension(deps: {
     );
     if (written === "set") {
       // 前の拡張リポジトリで付けた印は、もう当たらない。新しい拡張リポジトリは、次の確かめで読み直す。
-      if (previous !== null) deps.blocks.clearExtension(previous.fullName);
+      if (previous !== null) deps.blocks.clearExtension(previous.githubId);
       deps.extensionChecks.forget(repository.githubId);
       deps.onMayStart();
       return { ok: true };
