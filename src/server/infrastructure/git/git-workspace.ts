@@ -868,7 +868,6 @@ export function createGitWorkspace(options: {
         (merged.exitCode === 1 && merged.stdout === "");
       if (failed) throw new Error(failureDetail("merge-tree", merged));
       const output = parseMergeTreeOutput(merged.stdout, merged.exitCode === 0);
-      if (output.kind === "clean") return { kind: "clean" };
       if (output.kind === "unsupported") return output;
       const mergeCommit = (
         await must(
@@ -886,7 +885,9 @@ export function createGitWorkspace(options: {
         )
       ).trim();
       requireCommitSha(mergeCommit);
-      return { kind: "conflicts", mergeCommit, conflicts: output.conflicts };
+      return output.kind === "clean"
+        ? { kind: "clean", mergeCommit }
+        : { kind: "conflicts", mergeCommit, conflicts: output.conflicts };
     });
   }
 

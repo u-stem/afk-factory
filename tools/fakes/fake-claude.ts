@@ -602,7 +602,7 @@ export function prTextAnswer(title: string | null): string {
 
 // 本文だけを頼む文の書き出し(`run-work-item-prompts.ts` の `prBodyPrompt`)。
 const PR_BODY_ALONE_START =
-  "作業は終わり、修正依頼への答えは、もう保存してあります。";
+  "作業は終わりました。修正依頼への答えは、書かなくてかまいません。";
 
 // 調査の報告を頼む文の一文(`run-work-item-investigation-prompts.ts` の `reportPrompt`)。
 const REPORT_ASKED = /次に、調査の報告を、決まった形の JSON で書いてください/;

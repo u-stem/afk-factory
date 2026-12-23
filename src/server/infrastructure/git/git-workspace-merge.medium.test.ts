@@ -44,7 +44,7 @@ describe("mergeForResolution", () => {
       target: [put("b.txt", "1\nR\n3\n")],
     });
 
-    expect(result).toEqual({ kind: "clean" });
+    expect(result).toMatchObject({ kind: "clean" });
   });
 
   test("says clean for a merge that is automatic in one file", async () => {
@@ -55,7 +55,23 @@ describe("mergeForResolution", () => {
       target: [put("a.txt", `${lines.slice(0, 19).join("")}Y\n`)],
     });
 
-    expect(result).toEqual({ kind: "clean" });
+    expect(result).toMatchObject({ kind: "clean" });
+  });
+
+  test("makes a commit of a clean merge, with the head and the target as its parents", async () => {
+    const { result, head, target } = await mergeOf({
+      base: [put("a.txt", TEXT), put("b.txt", TEXT)],
+      head: [EDIT_LEFT],
+      target: [put("b.txt", "1\nR\n3\n")],
+    });
+    const mergeCommit =
+      result.kind === "clean" ? result.mergeCommit : "not a clean merge";
+
+    expect([
+      inClone("log", "-1", "--format=%P", mergeCommit).trim(),
+      inClone("show", `${mergeCommit}:a.txt`),
+      inClone("show", `${mergeCommit}:b.txt`),
+    ]).toEqual([`${head} ${target}`, "1\nL\n3\n", "1\nR\n3\n"]);
   });
 
   test("tells a content conflict", async () => {
@@ -570,7 +586,9 @@ describe("mergeForResolution", () => {
     test("does not change the result", async () => {
       const { git, head, target } = await forged();
 
-      expect(await git.mergeForResolution(FULL_NAME, head, target)).toEqual({
+      expect(
+        await git.mergeForResolution(FULL_NAME, head, target),
+      ).toMatchObject({
         kind: "clean",
       });
     });
