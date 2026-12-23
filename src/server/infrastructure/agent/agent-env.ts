@@ -33,7 +33,7 @@ function withoutMiseInstalls(path: string): string {
  * - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` で、道具のバックグラウンド実行(`run_in_background`)を止める。ヘッドレスでは、ターンの終わりが実行の終わりで、終わりの通知を待てないため
  *   - 終わりの通知を待つと書いて終えると、コミットのないまま実行が失敗する
  * - `CLAUDE_CODE_DISABLE_FILE_MENTIONS` で、頼む文の中の `@パス` を、ファイルの中身に展開させない。頼む文は、Issue の本文など、ほかの人の文を含むため
- *   - 展開は、道具の呼び出しではない。道具を渡さない起動でも起き、読む場所を絞るフックも通らない
+ *   - 展開は、道具の呼び出しではない。道具を渡さない起動でも起き、道具の呼び出しを確かめるフックも通らない
  *   - 添付をすべて止める `CLAUDE_CODE_DISABLE_ATTACHMENTS` は使わない。skill の一覧まで、エージェントに届かなくなるため
  * - `BASH_DEFAULT_TIMEOUT_MS` と `BASH_MAX_TIMEOUT_MS` で、前面の Bash の時間を、既定10分、最大30分にする。長いコマンドは前面で終わらせるしかないため
  *   - 値は設定ではなく、固定である。実行全体は、時間の上限(`timeLimitMinutes`)が止める
