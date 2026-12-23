@@ -294,12 +294,15 @@ function* continuations(sample: Sample): Iterable<string> {
       for (const failedCheck of [null, { name: word, output: body }]) {
         for (const fact of facts) {
           for (const documents of [[], plans]) {
-            yield continuationPrompt(
-              item,
-              { failureKind, note, failedCheck, facts: fact },
-              sampleNonce,
-              documents,
-            );
+            for (const script of [undefined, word]) {
+              yield continuationPrompt(
+                item,
+                { failureKind, note, failedCheck, facts: fact },
+                sampleNonce,
+                documents,
+                script,
+              );
+            }
           }
         }
       }
@@ -804,7 +807,9 @@ function* claimJudgements(sample: Sample): Iterable<string> {
 export const PROMPT_TARGETS = {
   *implementPrompt(sample) {
     for (const plans of plansOf(sample)) {
-      yield implementPrompt(itemOf(sample), sampleNonce, plans);
+      for (const script of [undefined, sample.word]) {
+        yield implementPrompt(itemOf(sample), sampleNonce, plans, script);
+      }
     }
   },
   CONTINUE_PROMPT: () => [CONTINUE_PROMPT],

@@ -43,6 +43,7 @@ import {
   REVIEW_OPEN_ITEM_LIMIT,
   REVIEW_REPORT_LIMITS,
 } from "@/server/domain/pull-request-review";
+import { RECORDING_LIMITS } from "@/server/domain/recording";
 import { canceledCleanupDueMs } from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
@@ -89,6 +90,9 @@ const mutationMinutes = MUTATION_TEST_LIMITS.capMs / MS_PER_MINUTE;
 const mutationNeedsMinutes =
   mutationMinutes +
   (PRE_PR_REVIEW_LIMITS.capMs + PRE_PR_REVIEW_LIMITS.reserveMs) / MS_PER_MINUTE;
+
+const recordingMinutes = RECORDING_LIMITS.capMs / MS_PER_MINUTE;
+const recordingMib = RECORDING_LIMITS.maxBytes / (1024 * 1024);
 
 const production = PRODUCTION_PORT;
 const development = DEVELOPMENT_PORT;
@@ -583,6 +587,23 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/factory/limits.md",
     `置き換えの文は、1つ${MUTATION_TEST_LIMITS.textLength}字までにする`,
+  ],
+
+  // 操作の録画の上限(`RECORDING_LIMITS`)
+  [
+    "docs/reference/repositories.md",
+    `コマンドは、${recordingMinutes}分までに終わるようにします`,
+  ],
+  [
+    "docs/reference/repositories.md",
+    `${recordingMinutes}分で止め、録画が書かれていても残しません`,
+  ],
+  ["docs/reference/repositories.md", `大きさは、${recordingMib} MiB までです`],
+  ["docs/reference/data.md", `1つの実行で ${recordingMib} MiB までです`],
+  ["docs/factory/limits.md", `録画のコマンドは、${recordingMinutes}分で止める`],
+  [
+    "docs/factory/limits.md",
+    `録画のファイルは、${recordingMib} MiB までにする`,
   ],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)

@@ -41,6 +41,7 @@ import {
   type PrTemplate,
   prTextPrompt,
 } from "@/server/application/run-work-item-prompts";
+import { recordScreen } from "@/server/application/run-work-item-recording";
 import {
   committedShas,
   leftBranch,
@@ -159,6 +160,7 @@ const PRODUCT_TEMPLATE = "pr-template.md";
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
+ * 設定に `recording` があり、「録画を残す」が入なら、push の直前に、画面の操作を録る(`recordScreen`)。録れなくても、PR の作り方は変えない。
  * push の直前にも、ブランチの先頭がそのコミットのままかを確かめ、違えば `publish_failed` にする。
  * 作れたら、実行を成功にし、作業項目を確認待ちにする。
  * PR の作成の途中で止まった実行を再開したときは、ブランチの開いている PR を先に探し、あればそれを使う。
@@ -264,6 +266,12 @@ export async function publish(
   const missingTemplate = await missingTemplatePath(context);
   // 道具を使わせずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
+  // PR の先頭になるコミットで、画面の操作を録る。後にエージェントを起こす手順はなく、録画の成否は、この後の手順を変えない。
+  await recordScreen(
+    context,
+    verified.head,
+    flagChanges.map((change) => change.path),
+  );
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({

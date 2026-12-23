@@ -182,7 +182,8 @@ Claude に、消す操作として伝わります。
   - 着手を待っている間の `startBlocker` は、`scheduled` です
   - `check_work_item` は、`startAfter` を受けません
 - 「録画を残す」の入切は `recording` で、値は真偽値です
-  - ファクトリーは値を持つだけで、まだ録画しません
+  - 入の項目で、画面のコードを変えると、PR を作る直前に操作を録画します
+    - 録る条件は、[repositories.md](./repositories.md) の「録画のコマンド」にあります
   - `add_work_item` と `update_work_item` が受けます
     - `add_work_item` で省くと、切（false）になります
     - `update_work_item` で省くと、今の値のままです

@@ -2566,3 +2566,56 @@ describe("entryRepliesPrompt limits", () => {
     );
   });
 });
+
+describe("the script of the recording", () => {
+  const STOPPED = {
+    failureKind: "no_commits",
+    note: null,
+    failedCheck: null,
+    facts: null,
+  } as const;
+  const asks = [
+    [
+      "implementPrompt",
+      (script?: string) =>
+        implementPrompt({ title: "t", description: "" }, nonce, [], script),
+    ],
+    [
+      "continuationPrompt",
+      (script?: string) =>
+        continuationPrompt(
+          { title: "t", description: "" },
+          STOPPED,
+          nonce,
+          [],
+          script,
+        ),
+    ],
+  ] as const;
+
+  test.each(asks)("%s asks for the script at the path", (_name, promptOf) => {
+    expect(promptOf("/runs/1/recording-script.ts")).toContain(
+      "台本を `/runs/1/recording-script.ts` に書いてください",
+    );
+  });
+
+  test.each(asks)(
+    "%s adds one paragraph, and says nothing without the path",
+    (_name, promptOf) => {
+      const without = promptOf().split("\n\n");
+
+      expect(
+        promptOf("/s")
+          .split("\n\n")
+          .filter((part) => !without.includes(part)),
+      ).toHaveLength(1);
+    },
+  );
+
+  test("the prompts say nothing about a recording by default", () => {
+    expect(asks.map(([, promptOf]) => promptOf().includes("録画"))).toEqual([
+      false,
+      false,
+    ]);
+  });
+});

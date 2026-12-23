@@ -56,3 +56,30 @@ export async function putBack(
   }
   context.stop.check();
 }
+
+/**
+ * リポジトリのコマンドの後に、作業のフォルダを、検証済みのコミットに揃える。揃っていれば、触れない。
+ *
+ * コマンドが `.git` を壊すと、状態を読むこと自体が失敗する。そのときも、戻すことを試み、戻せなければ失敗にする(`putBack`)。
+ *
+ * @param context 準備を終えた実行。
+ * @param head 検証済みのコミット。
+ * @param after 何の後に戻すか。ログと失敗の詳細に書く、英語の句。
+ */
+export async function settleWorktree(
+  context: RunContext,
+  head: string,
+  after: string,
+): Promise<void> {
+  let settled = false;
+  try {
+    settled = await isAt(context, head);
+  } catch (error) {
+    context.stop.check();
+    context.deps.logError(
+      `Failed to read the worktree of run ${context.run.id} after ${after}:`,
+      error,
+    );
+  }
+  if (!settled) await putBack(context, head, after);
+}

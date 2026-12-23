@@ -284,7 +284,7 @@
 | `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                                                               |
 | `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                          |
 | `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                         |
-| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup、checks、mutation のコマンドと、すべてのセッションの時間を含む。NOT NULL                |
+| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup、checks、mutation、recording のコマンドと、すべてのセッションの時間を含む。NOT NULL     |
 | `cost_usd`             | real    | すべてのセッションの費用の合計（米ドル）。各セッションは、最後に知らされた合計を数える。NOT NULL                              |
 | `session_id`           | text    | 主のセッションの ID。`system/init` を受けた時点で書く。ほかのセッションは書かない（`run_sessions`）。NULL ならない            |
 | `pr_number`            | integer | 作った PR の番号。NULL ならない                                                                                               |
@@ -2838,6 +2838,32 @@
 - PR の本文の、ファクトリーの記録の1行は、この表から書く
   - 修正の実行は、PR を作った実行の、いちばん新しい行を読む
 
+### run_recordings
+
+| 列           | 型      | 意味                                                                        |
+| ------------ | ------- | --------------------------------------------------------------------------- |
+| `run_id`     | text    | 主キー。録画のコマンドを流したか、流せなかった実行。`runs.id` への外部キー  |
+| `head_sha`   | text    | NOT NULL。録ったか、録ろうとした、検証済みの先頭のコミット                  |
+| `state`      | text    | NOT NULL。状態。`started`（途中）、`finished`（終えた）                     |
+| `outcome`    | text    | 結果。`recorded`（録れた）、`not_recorded`（録れなかった）。途中の行は NULL |
+| `reason`     | text    | 録れなかった理由。`not_recorded` の行だけが持つ                             |
+| `created_at` | integer | NOT NULL。始めた時刻。UTC のミリ秒                                          |
+
+- 操作の録画（[pipeline.md](../factory/pipeline.md) の「操作の録画」）の記録を持つ
+- 実行ごとに1行である
+  - 別のコミットで録り直したときは、行を置き換える
+- コマンドを流す前に、`state` が `started` の行を書く
+  - 流せないと決めたときは、途中の行を書かず、終えた行を書く
+  - 途中で止まった行は、次の入口が、作業のフォルダを戻してから消す
+- 録画の対象でない実行は、行を持たない
+  - 前の流れが録った後に対象でなくなったときは、行を消す
+- `state`、`outcome`、`reason` の値は、domain が決める
+  - 値の定数は、`src/server/domain/recording.ts` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+  - 読み戻せない行は、`not_recorded` で、`reason` が `unreadable_record` の記録として読む
+    - PR を作る流れを、止めないため
+- 録画と台本の中身と、コマンドの出力は、残さない
+
 ### pr_claim_checks
 
 | 列              | 型      | 意味                                                                |
@@ -2923,6 +2949,7 @@
     - PR 前のレビューの指摘を直した記録（`pre_pr_review_fixes`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
     - ミューテーションテストの記録（`run_mutation_tests`）
+    - 操作の録画の記録（`run_recordings`）
     - PR の本文の確かめの結果（`pr_claim_checks`）
     - 設計のやり直しの記録（`design_redos`）
     - 設計の記録（`run_designs`）
@@ -2967,6 +2994,7 @@
     - PR 前のレビューの指摘を直した記録が、実行を指す
     - PR 前のレビューの記録が、実行を指す
     - ミューテーションテストの記録が、実行を指す
+    - 操作の録画の記録が、実行を指す
     - PR の本文の確かめの結果が、実行を指す
     - 設計のやり直しの記録が、実行を指す
     - 設計の記録が、実行を指す

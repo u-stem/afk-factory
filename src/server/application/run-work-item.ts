@@ -62,6 +62,10 @@ import {
   publish,
   writePrText,
 } from "@/server/application/run-work-item-publish";
+import {
+  recordingScriptFor,
+  settleInterruptedRecording,
+} from "@/server/application/run-work-item-recording";
 import { requirementsPlan } from "@/server/application/run-work-item-requirements-prompts";
 import {
   prepareReview,
@@ -920,6 +924,8 @@ async function workToPullRequest(
   await settleInterruptedFix(context);
   // ミューテーションテストのコマンドの途中で止まった実行も、同じ理由で片づける。
   await settleInterruptedMutation(context);
+  // 録画のコマンドの途中で止まった実行も、同じ理由で片づける。
+  await settleInterruptedRecording(context);
   const verified = await verifyWithFixes(context);
   await publish(context, verified, (changes, head) => {
     switch (pattern) {
@@ -987,6 +993,7 @@ function continuationTask(context: RunContext): string {
     },
     () => deps.ids.generate(),
     plannedOf(context),
+    recordingScriptFor(context),
   );
 }
 
@@ -1079,11 +1086,21 @@ function patternTask(context: RunContext): string {
     case "review":
       return reviewTask(context);
     case "implementation":
-      return implementPrompt(context.item, nextNonce);
+      return implementPrompt(
+        context.item,
+        nextNonce,
+        [],
+        recordingScriptFor(context),
+      );
     case "design_first":
     case "requirements_first":
     case "requirements_design_first":
-      return implementPrompt(context.item, nextNonce, plannedOf(context));
+      return implementPrompt(
+        context.item,
+        nextNonce,
+        plannedOf(context),
+        recordingScriptFor(context),
+      );
   }
 }
 
