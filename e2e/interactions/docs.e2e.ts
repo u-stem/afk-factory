@@ -55,6 +55,23 @@ test("the palette opens the docs", async ({ page }) => {
   await expect(page).toHaveURL(/\/docs\/overview$/);
 });
 
+test("the palette finds a heading and opens the page at it", async ({
+  page,
+}) => {
+  await openScreen(page, "/docs/cli", "CLI を使う");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await palette.getByRole("combobox").fill("入力待ちに");
+  await palette.getByRole("option", { name: "入力待ちになったら" }).click();
+
+  await expect(page).toHaveURL(
+    new RegExp(`/docs/work-items#${encodeURIComponent("入力待ちになったら")}$`),
+  );
+  await expect(
+    page.getByRole("heading", { level: 2, name: "入力待ちになったら" }),
+  ).toBeInViewport();
+});
+
 test("the link of a heading changes the URL without adding to the history", async ({
   page,
 }) => {
