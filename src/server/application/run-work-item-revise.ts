@@ -72,6 +72,7 @@ import {
   withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
 import {
+  clearConflictReplies,
   recordConflictView,
   recordEntryReplies,
   recordPushedMergeReplies,
@@ -372,6 +373,19 @@ async function mergeForPreparation(
   };
 }
 
+// 準備のマージを行い、マージに進むと決めたら、前の準備が書いた、マージしなかったときの答えを消す。
+// この後の準備が失敗しても、古い答えを残さないよう、決めた直後に消す。
+async function mergeOrKeepHead(
+  flow: RunFlow,
+  synced: { readonly defaultBranch: string; readonly sha: string },
+  head: string,
+  request: ChangeRequest,
+): Promise<PreparedMerge> {
+  const merge = await mergeForPreparation(flow, synced, head, request);
+  if (merge.kind === "merged") clearConflictReplies(flow.deps, request);
+  return merge;
+}
+
 /**
  * 修正の実行の PR の基点を決める(`pullRequestBase`)。git が失敗したら、準備の失敗にする。
  *
@@ -477,7 +491,7 @@ export async function prepareRevision(
     followsPullRequest(flow.item.kind) &&
     request !== undefined &&
     asksToResolveConflict(request.entries)
-      ? await mergeForPreparation(flow, synced, head, request)
+      ? await mergeOrKeepHead(flow, synced, head, request)
       : undefined;
   // マージが衝突なしで済み、GitHub が今も衝突と判断しているとは言えないので、印を外す。GitHub の値は、古いことがある。
   // 衝突と判断し続けた PR(`merged`)の印は、push の後に外す。

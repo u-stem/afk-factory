@@ -126,6 +126,7 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
         recordReplies: (replies, at) => {
           recorded.push({ replies, at });
         },
+        clearReplies: () => undefined,
       },
     },
   });

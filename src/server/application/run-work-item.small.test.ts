@@ -989,6 +989,7 @@ function setUp(options: Options = {}) {
     changeRequests: {
       findByRunId: () => undefined,
       recordReplies: () => undefined,
+      clearReplies: () => undefined,
     },
     leaks: {
       scan: async (input) => {

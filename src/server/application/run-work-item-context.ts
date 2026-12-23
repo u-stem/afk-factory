@@ -190,7 +190,7 @@ export type RunWorkItemDeps = {
   /** 修正の実行が、始めた依頼の内容を読み、中身ごとの答えを書く。 */
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "findByRunId" | "recordReplies"
+    "findByRunId" | "recordReplies" | "clearReplies"
   >;
   /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;

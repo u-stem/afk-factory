@@ -81,25 +81,35 @@ export function recordConflictView(
   }
 }
 
+/**
+ * 取り込みのマージに進むと決めた準備が、前の準備の保存した、衝突の解消の依頼の答えを消す。
+ *
+ * 準備をやり直して、判断が「マージしない」から変わったときのためである。残すと、「衝突していませんでした」などの古い答えを、済んだ答えとして数えてしまう(`settledKind`)。
+ *
+ * @param deps ports。
+ * @param request 実行を始めた修正依頼。
+ */
+export function clearConflictReplies(
+  deps: Pick<RunContext["deps"], "changeRequests">,
+  request: ChangeRequest,
+): void {
+  const answered = request.entries
+    .filter((entry) => isConflictEntryKind(entry.kind) && entry.reply !== null)
+    .map((entry) => entry.id);
+  if (answered.length > 0) deps.changeRequests.clearReplies(answered);
+}
+
 // 取り込みのマージを push した後に答える中身か。答えの文が「push しました」と言うので、push が通るまで保存しない。
 function awaitsPush(context: RunContext, entry: ChangeRequestEntry): boolean {
   return mergedCleanly(context) && isConflictEntryKind(entry.kind);
 }
 
 // 答えを頼まなくてよい中身の、答えの種別。頼む必要があれば undefined。
-// 準備が「確かめられなかった」と書いた後に、準備をやり直して取り込んだ実行では、その答えは古いので、数えない。
 function settledKind(
   context: RunContext,
   entry: ChangeRequestEntry,
 ): ChangeRequestReplyKind | undefined {
-  if (awaitsPush(context, entry)) return "fix";
-  if (
-    context.resolution !== null &&
-    entry.reply?.body === CONFLICT_UNCONFIRMED_REPLY_BODY
-  ) {
-    return undefined;
-  }
-  return entry.reply?.kind;
+  return awaitsPush(context, entry) ? "fix" : entry.reply?.kind;
 }
 
 // 保存する、中身1件の答え。

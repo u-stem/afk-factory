@@ -132,6 +132,15 @@ export interface ChangeRequestRepository {
   recordReplies(replies: readonly EntryReply[], at: Date): void;
 
   /**
+   * 依頼の中身への答えを、まとめて消し、まだ答えていない状態に戻す。
+   *
+   * 準備をやり直した実行が、前の準備の書いた答えを取り消すのに使う。答えのない中身は、そのままにする。
+   *
+   * @param entryIds 答えを消す中身の ID。
+   */
+  clearReplies(entryIds: readonly string[]): void;
+
+  /**
    * 作業項目の、実行を始めた依頼を返す。取り下げた依頼も含む。状況のタブが、実行ごとの依頼を読むのに使う。
    *
    * 順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。

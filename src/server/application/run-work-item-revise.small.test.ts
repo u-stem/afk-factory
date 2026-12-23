@@ -47,6 +47,7 @@ import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
+  type ChangeRequestReply,
   CLEAN_MERGE_REPLY_BODY,
   CONFLICT_ENTRY_BODY,
   CONFLICT_GONE_REPLY_BODY,
@@ -592,6 +593,8 @@ function setUp(options: Options = {}) {
   // 今の答えの頼みに、エージェントが返した答え。
   let currentReplies: readonly EntryReplyDraft[] | undefined;
   const recordedReplies: { replies: readonly EntryReply[]; at: Date }[] = [];
+  // 中身の ID ごとの、今の答え。消した答えは null。
+  const savedReplies = new Map<string, ChangeRequestReply | null>();
   let prChangesFailed = 0;
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
@@ -1002,25 +1005,25 @@ function setUp(options: Options = {}) {
       findByRunId: () => {
         if (options.request === null) return undefined;
         const request = options.request ?? REQUEST;
-        const saved = new Map(
-          recordedReplies.flatMap(({ replies, at }) =>
-            replies.map(({ entryId, kind, body }) => [
-              entryId,
-              { kind, body, repliedAt: at },
-            ]),
-          ),
-        );
         return {
           ...request,
           entries: request.entries.map((entry) => ({
             ...entry,
-            reply: saved.get(entry.id) ?? entry.reply,
+            reply: savedReplies.has(entry.id)
+              ? (savedReplies.get(entry.id) ?? null)
+              : entry.reply,
           })),
         };
       },
       recordReplies: (replies: readonly EntryReply[], at: Date) => {
         recordedReplies.push({ replies, at });
+        for (const { entryId, kind, body } of replies) {
+          savedReplies.set(entryId, { kind, body, repliedAt: at });
+        }
         order.push("record");
+      },
+      clearReplies: (entryIds: readonly string[]) => {
+        for (const id of entryIds) savedReplies.set(id, null);
       },
     },
     entryReplies: {
@@ -1210,6 +1213,7 @@ function setUp(options: Options = {}) {
     copyReads,
     control,
     recordedReplies,
+    savedReplies,
     order,
     claimChecks,
   };
@@ -5632,25 +5636,74 @@ describe("a merge without a conflict that GitHub still calls a conflict", () => 
       );
     });
 
-    test("asks for the reply again when it prepares again and the branches conflict", async () => {
-      const world = setUp({
+    describe("and it prepares again and the branches conflict", () => {
+      const RESOLVED: Options = {
         ...MERGED_ON_TARGET,
-        request: {
-          ...CONFLICT_REQUEST,
-          entries: answeredBefore(
-            CONFLICT_UNCONFIRMED_REPLY_BODY,
-          ).entries.slice(0, 1),
-        },
         commits: [[NEW_COMMIT_SIGNED]],
         markers: [[]],
         replies: [[{ entry: 1, kind: "fix", body: "Kept both sides." }]],
+      };
+      const RESOLVED_REPLIES = [
+        { entryId: "entry-1", kind: "fix" as const, body: "Kept both sides." },
+      ];
+      // 衝突の解消だけの依頼。ほかの中身があると、古い答えが残っていても、すべての答えを頼み直すので、違いが出ない。
+      const onlyConflict = (body: string): ChangeRequest => ({
+        ...CONFLICT_REQUEST,
+        entries: answeredBefore(body).entries.slice(0, 1),
+      });
+      // 準備が保存した答え。
+      const savedByPreparation = async (options: Options): Promise<string> => {
+        const world = setUp(options);
+        await world.start();
+        return world.recordedReplies[0]?.replies[0]?.body ?? "";
+      };
+
+      test("asks for the reply again", async () => {
+        const world = setUp({
+          ...RESOLVED,
+          request: onlyConflict(CONFLICT_UNCONFIRMED_REPLY_BODY),
+        });
+
+        await world.start();
+
+        expect(repliesOf(world)).toEqual(RESOLVED_REPLIES);
       });
 
-      await world.start();
+      test("asks for the reply again after a preparation in between that found no conflict", async () => {
+        const unconfirmed = await savedByPreparation({
+          ...UNSETTLED,
+          request: CONFLICT_REQUEST,
+        });
+        const gone = await savedByPreparation({
+          ...UNSETTLED,
+          prStatus: { ...CONFLICTING_ON_TRUNK, mergeable: "mergeable" },
+          request: onlyConflict(unconfirmed),
+        });
+        const world = setUp({ ...RESOLVED, request: onlyConflict(gone) });
 
-      expect(repliesOf(world)).toEqual([
-        { entryId: "entry-1", kind: "fix", body: "Kept both sides." },
-      ]);
+        await world.start();
+
+        expect([unconfirmed, gone, repliesOf(world)]).toEqual([
+          CONFLICT_UNCONFIRMED_REPLY_BODY,
+          CONFLICT_GONE_REPLY_BODY,
+          RESOLVED_REPLIES,
+        ]);
+      });
+
+      test("keeps no old reply when the setup fails after the merge", async () => {
+        const world = setUp({
+          ...RESOLVED,
+          request: onlyConflict(CONFLICT_GONE_REPLY_BODY),
+          commandResults: { "bun install": [false] },
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.savedReplies.get("entry-1"),
+        ]).toEqual(["setup_failed", null]);
+      });
     });
   });
 
