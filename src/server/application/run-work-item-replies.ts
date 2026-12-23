@@ -121,13 +121,13 @@ function replyOf(
  * push の前に保存すると、push しなかった実行にも「push しました」が残るためである。ほかの実行では、何もしない。
  *
  * @param context push を終えた、修正の実行。
- * @param request 実行を始めた修正依頼。探せなければ undefined で、何もしない。
+ * @param request 実行を始めた修正依頼。
  */
 export function recordPushedMergeReplies(
   context: RunContext,
-  request: ChangeRequest | undefined,
+  request: ChangeRequest,
 ): void {
-  const replies = (request?.entries ?? [])
+  const replies = request.entries
     .filter((entry) => awaitsPush(context, entry))
     .map((entry) => ({
       entryId: entry.id,

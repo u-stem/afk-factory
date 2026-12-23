@@ -1093,12 +1093,12 @@ async function publishRevision(
     );
   }
   // 始めるときに確かめた後も、承認と自動マージは変わりうる。ファクトリーが並べた依頼は、push の前に、もう一度確かめる。
-  const queued = deps.changeRequests.findByRunId(run.id);
-  if (queued !== undefined && isAutomaticRequest(queued)) {
+  const request = requestOf(context);
+  if (isAutomaticRequest(request)) {
     rejectUnsafeReviewState(
       prNumber,
       status,
-      asksToResolveConflict(queued.entries)
+      asksToResolveConflict(request.entries)
         ? "push the resolution"
         : "push the fix",
     );
@@ -1160,7 +1160,7 @@ async function publishRevision(
     sha: toPush,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  recordPushedMergeReplies(context, queued);
+  recordPushedMergeReplies(context, request);
   // push したので、PR は、もう衝突していない。GitHub は、push の直後は計算を終えず、`unknown` を答えるので、待たずに印を外す。
   if (context.resolution !== null && context.runKind.kind === "revision") {
     deps.pullRequestConflicts.set(context.runKind.originRunId, false);
