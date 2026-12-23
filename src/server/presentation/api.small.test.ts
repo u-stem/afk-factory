@@ -9981,6 +9981,7 @@ describe("GET /api/work-items/leftover-issues", () => {
             workItemId: "item-1",
             workItemNumber: 12,
             title: "Add search",
+            productId: "product-1",
             mergedAt: new Date("2026-12-20T00:00:00.000Z"),
             issue: {
               id: "I_1",
@@ -10004,6 +10005,7 @@ describe("GET /api/work-items/leftover-issues", () => {
             id: "item-1",
             number: 12,
             title: "Add search",
+            productId: "product-1",
             mergedAt: "2026-12-20T00:00:00.000Z",
             issue: {
               repository: "acme/blog",

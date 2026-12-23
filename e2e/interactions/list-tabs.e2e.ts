@@ -1,10 +1,14 @@
 /**
  * 一覧のタブを移る操作と、終了のタブに並べるものを選ぶ操作を、キーボードで確かめる。
+ * 終了のタブの、残った元の Issue の点と区切りが、プロダクトで絞られることと、読めなくても一覧を隠さないことも確かめる。
  *
  * 決まりの SSOT は docs/ui/principles.md の「タブ」と、docs/ui/list.md の「終了のタブ」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
+import { showcasePath } from "@e2e/server-handoff";
+import type { Page } from "@playwright/test";
+import { LEFTOVER_ISSUE_ITEMS } from "@tools/showcase/seed";
 
 import { openScreen } from "./screen";
 
@@ -71,4 +75,51 @@ test("the select of the finished tab stays clear of the tabs on a phone", async 
   expect(select?.x).toBeGreaterThanOrEqual(
     (lastTab?.x ?? Number.NaN) + (lastTab?.width ?? Number.NaN),
   );
+});
+
+function finishedTab(page: Page) {
+  return page
+    .getByRole("navigation", { name: "表示" })
+    .getByRole("link", { name: /^終了/ });
+}
+
+function leftoverSection(page: Page) {
+  return page.getByRole("region", { name: "元の Issue の確認" });
+}
+
+const LEFTOVER_MARK = /元の Issue の確認があります/;
+
+test("the page of a product tells only about the issues left open in that product", async ({
+  page,
+}) => {
+  await openScreen(page, showcasePath("/products/:store/done"), "ストア");
+  await expect(finishedTab(page)).toHaveAccessibleName(LEFTOVER_MARK);
+  await expect(leftoverSection(page)).toBeVisible();
+
+  await openScreen(page, showcasePath("/products/:blog/done"), "ブログ");
+  await expect(finishedTab(page)).toBeVisible();
+  await expect(finishedTab(page)).not.toHaveAccessibleName(LEFTOVER_MARK);
+  await expect(leftoverSection(page)).toHaveCount(0);
+});
+
+test.describe("when the issues left open cannot be read", () => {
+  const LEFTOVER_API = /\/api\/work-items\/leftover-issues$/;
+  test.use({
+    allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: LEFTOVER_API }] },
+  });
+
+  test("the finished tab still lists the finished items", async ({ page }) => {
+    await page.route(LEFTOVER_API, (route) => route.abort());
+    const failed = page.waitForEvent("requestfailed", (request) =>
+      LEFTOVER_API.test(request.url()),
+    );
+
+    await openScreen(page, "/done", "作業項目");
+
+    await failed;
+    await expect(
+      page.getByRole("link", { name: LEFTOVER_ISSUE_ITEMS.open.issue.title }),
+    ).toBeVisible();
+    await expect(leftoverSection(page)).toHaveCount(0);
+  });
 });

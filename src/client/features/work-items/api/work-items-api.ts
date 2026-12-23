@@ -22,6 +22,8 @@ import {
   gateRedoConflictOf,
   isReviewPostReadFailed,
   isSplitNotRetryable,
+  type LeftoverIssueConflict,
+  leftoverIssueConflictOf,
   type RequestConflictReason,
   requestConflictReasonOf,
   type RereviewConflict,
@@ -35,6 +37,7 @@ import type {
   ApiFieldError,
   CloseReason,
   FinishedList,
+  LeftoverIssue,
   PauseReason,
   RepositorySetup,
   Run,
@@ -1209,6 +1212,49 @@ export async function completeNoChange(
 }
 
 /**
+ * マージの後に残った元の Issue を、閉じるか残すかを選んだ結果。
+ *
+ * `conflict` は、今の状態では選べないこと。理由(`conflict`)は、画面の文を決める。
+ */
+export type DecideLeftoverIssueResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: LeftoverIssueConflict;
+    }
+  | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
+
+/**
+ * マージの後に残った元の Issue を、閉じるか残すかを選ぶ。
+ *
+ * 閉じるほうの成功は、頼みを受けたことだけを表す。GitHub で閉じるのは、サーバーの見張りである。
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param action `close` はファクトリーが閉じる。`keep` は残し、もう知らせない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function decideLeftoverIssue(
+  id: string,
+  action: "close" | "keep",
+): Promise<DecideLeftoverIssueResult> {
+  return settle(
+    workItems[":id"]["leftover-issue"].$post({
+      param: { id: encodeURIComponent(id) },
+      json: { action },
+    }),
+    {
+      204: DONE,
+      400: unexpectedStatus,
+      404: NOT_FOUND,
+      // JSON として読めなければ、今の状態では選べないものとして扱う。読み直すので、今の状態が出る。
+      409: tolerantConflictBy(leftoverIssueConflictOf),
+    },
+  );
+}
+
+/**
  * 実行を始めていない修正依頼を取り消す。実行を始めた依頼は取り消せない。
  *
  * 失敗しても例外は投げず、理由を返す。
@@ -1343,6 +1389,22 @@ export async function fetchRepositorySetups(): Promise<
   const status: number = response.status;
   if (status !== 200) {
     throw new RequestFailure(`Failed to load repository setups: ${status}`);
+  }
+  const { items } = await response.json();
+  return items;
+}
+
+/**
+ * PR をマージした後も、元の Issue が残っている項目を、マージの新しい順に読む。
+ *
+ * @returns 残っている項目。プロダクトでは絞らない。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader が決める。
+ */
+export async function fetchLeftoverIssues(): Promise<readonly LeftoverIssue[]> {
+  const response = await sendRequest(() => workItems["leftover-issues"].$get());
+  const status: number = response.status;
+  if (status !== 200) {
+    throw new RequestFailure(`Failed to load leftover issues: ${status}`);
   }
   const { items } = await response.json();
   return items;

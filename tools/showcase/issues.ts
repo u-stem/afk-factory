@@ -10,13 +10,21 @@ import {
   ISSUE_CHANGES,
   ISSUE_FLOW_ITEMS,
   ISSUE_WORK_ITEMS,
+  LEFTOVER_ISSUE_ITEMS,
   MCP_WORK_ITEM,
 } from "@tools/showcase/seed";
 
+import {
+  omissionsSection,
+  type PrOmission,
+} from "@/server/domain/pr-omissions";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
+import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 
 import type { ItemSpec, ShowcaseContext } from "./context";
+import { prRunChanges } from "./implementation";
 
 /** 足す Issue。 */
 type IssueSeed = {
@@ -80,6 +88,116 @@ export function addIssueItem(
   for (const notice of store.listPendingNotices()) {
     store.markNoticed(notice, item.createdAt);
   }
+}
+
+const AGENT_OMISSION: PrOmission = {
+  part: "選んだ条件を保存して、次に開いたときに戻す",
+  reason:
+    "保存する場所が決まっておらず、サーバーに持つなら API の変更が要るため。",
+  decidedBy: "agent",
+};
+const HUMAN_OMISSION: PrOmission = {
+  part: "絞り込んだ結果を、CSV で書き出す",
+  reason: "要件の「今回はしないこと」にあるため。",
+  decidedBy: "human",
+};
+
+// マージした後に残った元の Issue の見本。`omitted` を省くと、入れなかった部分の一覧を読めなかった形にする。
+const LEFTOVERS: readonly {
+  readonly key: string;
+  readonly seed: (typeof LEFTOVER_ISSUE_ITEMS)[keyof typeof LEFTOVER_ISSUE_ITEMS];
+  readonly omitted?: readonly PrOmission[];
+  readonly closure?: "pending" | "gave_up";
+}[] = [
+  {
+    key: "leftover-open",
+    seed: LEFTOVER_ISSUE_ITEMS.open,
+    omitted: [AGENT_OMISSION, HUMAN_OMISSION],
+  },
+  {
+    key: "leftover-closing",
+    seed: LEFTOVER_ISSUE_ITEMS.closing,
+    omitted: [
+      {
+        part: "指で広げて拡大する操作",
+        reason: "使っている部品が、指の操作に対応していないため。",
+        decidedBy: "agent",
+      },
+    ],
+    closure: "pending",
+  },
+  {
+    key: "leftover-close-failed",
+    seed: LEFTOVER_ISSUE_ITEMS.closeFailed,
+    omitted: [
+      {
+        part: "離島への送料を、合計に含める",
+        reason: "離島の送料の表が、リポジトリにないため。",
+        decidedBy: "agent",
+      },
+    ],
+    closure: "gave_up",
+  },
+  {
+    key: "leftover-other-repository",
+    seed: LEFTOVER_ISSUE_ITEMS.otherRepository,
+    omitted: [],
+  },
+  { key: "leftover-unknown", seed: LEFTOVER_ISSUE_ITEMS.unknownOmissions },
+];
+
+// PR を store-web でマージして完了にし、元の Issue が開いていたと読んだ記録を足す。
+function seedLeftoverIssues(context: ShowcaseContext): void {
+  const { addRun, move, ago } = context;
+  const closures = createSqliteIssueClosureStore(context.db);
+  const repository = "acme/store-web";
+  LEFTOVERS.forEach(({ key, seed, omitted, closure }, index) => {
+    // 新しい完了の行に混ざらないよう、3日前から1時間ずつ遡らせる。
+    const startAt = 60 * (72 + index);
+    const runKey = `${key}-1`;
+    addIssueItem(context, key, seed.repository, seed.issue, {
+      kind: "feature",
+      product: "store",
+      createdAgoMinutes: startAt + 30,
+    });
+    addRun(key, runKey, {
+      repository,
+      startedAgoMinutes: startAt,
+      durationMinutes: 15,
+      result: "succeeded",
+      costUsd: 1.4,
+      changes: {
+        ...prRunChanges({ repository, number: seed.pullRequest, seed: "8" }),
+        ...(omitted === undefined ? {} : { prBody: omissionsSection(omitted) }),
+      },
+    });
+    move(key, "todo", "running", {
+      reason: "start",
+      agoMinutes: startAt,
+      runKey,
+    });
+    move(key, "running", "in_review", {
+      reason: "pr_created",
+      agoMinutes: startAt - 15,
+      runKey,
+    });
+    move(key, "in_review", "done", {
+      reason: "pr_merged",
+      agoMinutes: startAt - 30,
+      runKey,
+    });
+    createSqliteIssueLeftoverStore(context.db).record(
+      new Map([[seed.issue.id, "open"]]),
+      ago(startAt - 45),
+    );
+    if (closure === undefined) return;
+    // 閉じる予定は、24時間であきらめる。途中のものは、今しがた選んだ形にする。
+    const requestedAgo = closure === "pending" ? 5 : 60 * 48;
+    closures.request(seed.issue.id, "left_open_after_merge", ago(requestedAgo));
+    if (closure === "gave_up") {
+      closures.markGaveUp(seed.issue.id, ago(60 * 24));
+    }
+  });
 }
 
 /**
@@ -182,6 +300,8 @@ export function seedIntake(context: ShowcaseContext): void {
       agoMinutes: 60 * 11 - index * 10,
     });
   });
+
+  seedLeftoverIssues(context);
 
   // MCP の入口から、保留で足した項目。
   addItem("mcp", {

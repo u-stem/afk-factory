@@ -22,6 +22,24 @@ export const STALE_NOTICE_DELAY_MS = LIVE_POLLING_INTERVAL_MS + 3 * 1000;
  */
 export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
 
+// ファクトリーの状態の中に、短い間隔で読み直す理由があるか。
+function changesSoon(factory: Factory): boolean {
+  return (
+    factory.settings.autoRun ||
+    factory.running ||
+    factory.pausedCount > 0 ||
+    factory.inputQueuedCount > 0 ||
+    factory.configsUnread ||
+    factory.hold !== null ||
+    factory.away !== null ||
+    factory.githubIntake.issues.reading ||
+    factory.githubIntake.pullRequests.reading ||
+    factory.update.kind === "checking" ||
+    factory.update.kind === "waiting" ||
+    factory.update.kind === "updating"
+  );
+}
+
 /**
  * ファクトリーの状態を読み直す間隔を決める。ファクトリーが読めていなければ読み直さない。
  *
@@ -37,29 +55,19 @@ export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
  * 更新を予約している間(`waiting`)と、更新している間(`updating`)も、短い間隔で読み直す。
  * 進み具合を出すためと、更新でサーバーが止まった間に、戻ったことをすぐ知るためである。
  * サーバーが答えない間も、最後に読めた状態がこれなら、読み直しを続ける。
+ * 元の Issue を閉じている途中の項目の詳細を開いている間(`issueClosing`)も、短い間隔で読み直す。閉じ終えたことを、すぐ知らせから消すため。
  * 確認待ちの項目だけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
+ * @param issueClosing 開いている詳細の項目が、マージの後に残った元の Issue を閉じている途中か。
  * @returns 読み直す間隔(ミリ秒)。読み直さないなら null。
  */
-export function livePollingInterval(factory: Factory | null): number | null {
+export function livePollingInterval(
+  factory: Factory | null,
+  issueClosing: boolean,
+): number | null {
   if (factory === null) return null;
-  if (
-    factory.settings.autoRun ||
-    factory.running ||
-    factory.pausedCount > 0 ||
-    factory.inputQueuedCount > 0 ||
-    factory.configsUnread ||
-    factory.hold !== null ||
-    factory.away !== null ||
-    factory.githubIntake.issues.reading ||
-    factory.githubIntake.pullRequests.reading ||
-    factory.update.kind === "checking" ||
-    factory.update.kind === "waiting" ||
-    factory.update.kind === "updating"
-  ) {
-    return LIVE_POLLING_INTERVAL_MS;
-  }
+  if (issueClosing || changesSoon(factory)) return LIVE_POLLING_INTERVAL_MS;
   if (factory.inReviewCount > 0) {
     return REVIEW_POLLING_INTERVAL_MS;
   }

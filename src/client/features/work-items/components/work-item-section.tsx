@@ -22,7 +22,7 @@ import {
 } from "@/shared/work-item-sections";
 
 // 区切りの見出しの件数。
-function CountBadge({ count }: { count: number }) {
+export function CountBadge({ count }: { count: number }) {
   return (
     <span className="rounded-full bg-muted px-2 py-px text-xs font-medium tabular-nums">
       {count}
@@ -31,7 +31,8 @@ function CountBadge({ count }: { count: number }) {
   );
 }
 
-const HEADING_CLASS_NAME =
+/** 区切りの見出しの見た目。 */
+export const HEADING_CLASS_NAME =
   "flex shrink-0 items-center gap-2 text-[13px] font-semibold text-muted-foreground";
 
 // 1つの区切り。出入りは高さで動かす。区切りの上の隙間も、区切りの側に持たせて一緒に畳む。

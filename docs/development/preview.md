@@ -221,6 +221,14 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
   - 入力待ちの止まり
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査
+- マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
+  - 開いたまま、閉じている途中、閉じられなかった
+  - PR と違うリポジトリの Issue、入れなかった部分の一覧を読めなかったもの
+  - 一覧は `/done`、知らせは `/items/:leftover-open/runs` などで見る
+  - 元の Issue は、偽の gh の置き場にも書く（`tools/showcase/leftover-github.ts`）
+    - サーバーが起動のときに、Issue の様子を読み直すためである
+    - 閉じている途中の Issue だけは、書かない
+      - 書くと、サーバーがすぐに閉じ終えるためである
 - 指摘が NITS だけで、再レビューを省いて完了にしたレビュー（`tools/showcase/skipped-rereview.ts`）
   - 見るのは、`/items/:review-nits-fixed/runs` である
   - 帯の「もう一度レビューする」は、設定の「PR のレビュー」を入れると出る
@@ -343,7 +351,8 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
     - 修正の実行を待つレビューだけは、切でも待ちになる
       - このとき、元の項目は修正を進めているので、PR の確認待ちではない
 - GitHub に書く過程
-  - レビューの投稿の途中経過、元の Issue を閉じる予定
+  - レビューの投稿の途中経過
+  - 変更不要で完了にした項目の、元の Issue を閉じる予定
 - レビューのやり直しと、返信から始めた再レビューの連なり
 - 離れている間に、作業が進んだ離席の、戻る流れ
   - 見本は、パイプラインを流さないため

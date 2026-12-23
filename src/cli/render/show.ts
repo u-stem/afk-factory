@@ -4,11 +4,6 @@ import { flowLines, proseLines, READING_WIDTH } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
 import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
-import {
-  LEFTOVER_STATE_TEXTS,
-  OMISSION_DECIDER_TEXTS,
-  omissionCountText,
-} from "@/cli/render/issue-leftover";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { statusMarkOf } from "@/cli/render/status-mark";
 import {
@@ -54,6 +49,11 @@ import {
 } from "@/shared/input-request-text";
 import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
+import {
+  LEFTOVER_STATE_TITLES,
+  OMISSION_DECIDER_TEXTS,
+  omissionCountText,
+} from "@/shared/issue-leftover-text";
 import { modelsText } from "@/shared/model-text";
 import { nextStepText } from "@/shared/next-step-text";
 import {
@@ -1669,7 +1669,7 @@ function issueLeftoverLines(
   const { omissions, pullRequestUrl } = leftover;
   const lines = [
     env.style.bold("マージの後に残った元の Issue"),
-    ...sentence(LEFTOVER_STATE_TEXTS[leftover.state], env),
+    ...sentence(`${LEFTOVER_STATE_TITLES[leftover.state]}。`, env),
     ...(issue === null
       ? []
       : dimSentence(`${issueReference(issue)} ${issue.url}`, env)),

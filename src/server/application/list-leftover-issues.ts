@@ -10,7 +10,11 @@ import {
 export type LeftoverIssueItem = Pick<
   IssueLeftoverTarget,
   "workItemId" | "workItemNumber" | "title" | "mergedAt" | "issue"
-> & { readonly leftover: IssueLeftover };
+> & {
+  /** 効いているプロダクトの ID。未定なら null。 */
+  readonly productId: string | null;
+  readonly leftover: IssueLeftover;
+};
 
 export type ListLeftoverIssues = () => readonly LeftoverIssueItem[];
 
@@ -39,6 +43,9 @@ export function createListLeftoverIssues(
               workItemId: target.workItemId,
               workItemNumber: target.workItemNumber,
               title: target.title,
+              productId:
+                deps.workItems.findById(target.workItemId)
+                  ?.effectiveProductId ?? null,
               mergedAt: target.mergedAt,
               issue: target.issue,
               leftover,

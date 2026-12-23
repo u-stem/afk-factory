@@ -1172,6 +1172,7 @@ export function leftoverIssue(
     id: "0192ce07-0000-7000-8000-000000000016",
     number: 16,
     title: "並べ替えを足す",
+    productId: null,
     mergedAt: "2026-12-06T01:00:00.000Z",
     issue: {
       repository: "acme/web",

@@ -8,18 +8,20 @@ import { cn } from "@/client/lib/utils";
 /**
  * タブの1つ。`link` は、そのタブの画面への行き先で、`linkOptions` で作る。
  * `count` は、名前の後ろに添える数。省くと、名前だけを出す。
+ * `mark` は、名前の後ろに付ける小さな点の、読み上げの文。省くと、点を付けない。
  */
 export type PageTab = {
   readonly label: string;
   readonly link: LinkOptions;
   readonly count?: number | undefined;
+  readonly mark?: string | undefined;
 };
 
 /**
  * ページの見出しの下に置くタブの並び。タブは、画面を移るリンクである。
  *
  * 作業項目の詳細(説明、状況、作業ログ)、作業項目の一覧(要対応、自動、保留、終了)、設定(全般、エージェント、GitHub、通知、MCP)、統計(PR、レビュー)で使う。タブは2つ以上で、それぞれ同じページの子のルートにする。
- * 名前の後ろに、数を添えられる(`PageTab` の `count`)。
+ * 名前の後ろに、数を添えられる(`PageTab` の `count`)。数の代わりに、小さな点も付けられる(`mark`)。
  * タブをまたいで残る、ページの枠に置く。
  * 選ばれているタブの下線は、選んだタブへ滑って移る。
  * ほかの対象のページへ移ったときは、画面の移動と同じく、下線を滑らせない。
@@ -84,6 +86,17 @@ export function PageTabs({
                         {tab.count}
                         <span className="sr-only">件</span>
                       </span>
+                    )}
+                    {/* 点は、目に見える印で、読み上げには文を添える。 */}
+                    {tab.mark !== undefined && (
+                      <>
+                        {" "}
+                        <span
+                          aria-hidden="true"
+                          className="inline-block size-1.5 rounded-full bg-primary align-middle"
+                        />
+                        <span className="sr-only">{tab.mark}</span>
+                      </>
                     )}
                   </span>
                   {selected && (
