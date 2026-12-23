@@ -27,6 +27,7 @@ export type NextStepItem = {
     readonly number: number;
     readonly status: WorkItemStatus;
     readonly findingCount: number | null;
+    readonly findingFixWait?: FindingFixWait | null | undefined;
   } | null;
   readonly originItem: { readonly number: number } | null;
   /** 完了の理由。PR のマージで完了にした項目は null である。 */
@@ -69,12 +70,52 @@ export function incompleteReportText(origin: number): string {
   return `レビューを最後まで終えていないので、指摘は渡していません。修正するなら、#${origin} に修正依頼を出してください`;
 }
 
+// 依頼の中身が、ファクトリーが並べた衝突の解消だけか。
+// サーバーの `isAutoConflictOnly`(`server/domain/change-request.ts`)と同じ答えである。`shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
+function isAutoConflictOnly(entries: readonly NextStepEntry[]): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => entry.kind === "auto_conflict")
+  );
+}
+
+// まだ終えていないか、止まっていても、人かファクトリーがまた進めうるレビューの状態。
+const MAY_PROCEED_REVIEW_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
+  "todo",
+  "on_hold",
+  "running",
+  "paused",
+  "awaiting_input",
+  "failed",
+]);
+
+// 並んでいる衝突の解消だけの依頼が、レビューの指摘に差し替わるか、その後に再レビューが始まりうるか。
+// 待機中のレビューは、`willStart` が真でも、解消の後に始まりうる。
+// 止まっているレビュー(保留、一時停止中、入力待ち、失敗)は、依頼が始まる前にまた進むと、依頼を待たせ、指摘に差し替えうる。いつ進むかは分からないので、`willStart` が真でも、差し替わらないとは言えない。
+// 完了と中止のレビューは、終わったものとして扱い、当てない。人が戻せば、その後の状態で決まる。
+// 確認待ちのレビューは、次のどちらかのときだけ、差し替わらないと言える。
+// - 指摘が0件である。件数を言えない(null)報告は、止まった報告のように、渡す指摘を持つことがあるので、当たらない
+// - 依頼が始まる(`willStart`)。サーバーは、指摘の扱いが決まるまで偽にする。偽の理由は、自動進行や使用率のこともあるので、偽からは決まったかが分からない
+// 指摘の修正か再レビューを待っている(`findingFixWait`)間は、指摘を渡した後でも、再レビューが始まりうる。
+function mayBecomeFindings(
+  request: NonNullable<NextStepItem["changeRequest"]>,
+  review: NonNullable<NextStepItem["review"]>,
+): boolean {
+  if (!isAutoConflictOnly(request.entries)) return false;
+  if (MAY_PROCEED_REVIEW_STATUSES.has(review.status)) return true;
+  if (review.status !== "reported") return false;
+  return (
+    review.findingFixWait != null ||
+    (review.findingCount !== 0 && !request.willStart)
+  );
+}
+
 // 並んでいる依頼が、渡されるレビューの指摘を足さずに待たせるか。指摘だけの依頼には足し、ファクトリーが並べた衝突の解消だけの依頼は、中身を指摘に差し替えるので、どちらも待たせない。
 // サーバーの決まり(`ReviewHandoffStore.handOff`)と同じ答えである。`shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
 function keepsFindingsWaiting(entries: readonly NextStepEntry[]): boolean {
   return (
     entries.some((entry) => entry.finding == null) &&
-    entries.some((entry) => entry.kind !== "auto_conflict")
+    !isAutoConflictOnly(entries)
   );
 }
 
@@ -119,7 +160,8 @@ function originItemText(
       ? `${NO_REREVIEW_AFTER_FIX_TEXT}。${FINDINGS_NOT_ADDED_TEXT}`
       : NO_REREVIEW_AFTER_FIX_TEXT;
   }
-  if (request === null) return null;
+  // 差し替わりうる依頼は、何が始まるかも、再レビューが走るかも言えないので、行を出さない。
+  if (request === null || mayBecomeFindings(request, item.review)) return null;
   const noRereview = !hasFindingEntry(request.entries);
   if (!noRereview && !findingsWait) return null;
   const sentences = [
@@ -158,7 +200,7 @@ function reviewItemText(
  * 項目で次に起きることを、1文で決める。
  *
  * 次の決まりに当たるときに、文を返す。
- * - PR を作った項目に、人の依頼だけ(レビューの指摘を含まない)の修正が並ぶか、動いているか、一時停止している。終わった後の再レビューは走らない
+ * - PR を作った項目に、人の依頼だけ(レビューの指摘を含まない)の修正が並ぶか、動いているか、一時停止している。終わった後の再レビューは走らない。ファクトリーが並べた衝突の解消だけの依頼が並んでいて、レビューの指摘に差し替わりうる間は、除く
  * - 指摘でない中身を1件でも含む依頼が並んでいる間は、レビューの指摘を足さない。待つ指摘は、PR の先頭が動くと渡されずに終わる。ファクトリーが並べた衝突の解消だけの依頼は、指摘に差し替わるので、除く
  * - PR をマージした項目に、修正依頼が並んだまま残っている。始めない
  * - レビューの項目のラベルが付け直された。新しい1回目のレビューとして数え直すので、Q だけの指摘でも修正に渡す対象になる
