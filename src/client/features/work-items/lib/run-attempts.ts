@@ -77,6 +77,7 @@ export function isAttemptOpen(
  * 入力を受けて続けた回も、人が渡した補足があれば出す(`continuationNoteOf`)。
  * 要件か設計をやり直した回も、人が添えた注文があれば出す(`redoNoteOf`)。
  * 要件(`requirements`)と設計(`design`)と PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
+ * 操作の録画の記録(`recording`)がある回も、録画か、録れなかった理由を出すので、開ける。
  * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
@@ -88,7 +89,13 @@ export function isAttemptExpandable(
     "result" | "changeRequest" | "prePrReviews" | "requirements" | "design"
   > &
     Partial<
-      Pick<Run, "continuesInputRequest" | "requirementsRedo" | "designRedo">
+      Pick<
+        Run,
+        | "continuesInputRequest"
+        | "requirementsRedo"
+        | "designRedo"
+        | "recording"
+      >
     >,
   kind: WorkItemKind,
 ): boolean {
@@ -100,6 +107,7 @@ export function isAttemptExpandable(
     run.prePrReviews.length > 0 ||
     run.requirements !== null ||
     run.design !== null ||
+    (run.recording ?? null) !== null ||
     kind === "investigation" ||
     kind === "review"
   );

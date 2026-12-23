@@ -19,6 +19,7 @@ import {
   fetchCiFiles,
   fetchFinishedWorkItems,
   fetchLeftoverIssues,
+  fetchRecording,
   fetchRepositorySetups,
   fetchRunLog,
   fetchRuns,
@@ -780,10 +781,31 @@ describe("the reads that throw", () => {
     ["fetchRuns", () => fetchRuns(ID)],
     ["fetchRunLog", () => fetchRunLog(ID, RUN)],
     ["fetchCiFiles", () => fetchCiFiles(ID, RUN)],
+    [
+      "fetchRecording",
+      () => fetchRecording(ID, RUN, new AbortController().signal),
+    ],
   ])("%s returns undefined for a 404", async (_name, call) => {
     stubFetch(answerOf(404));
 
     expect<unknown>(await call()).toBeUndefined();
+  });
+
+  test("fetchRecording returns the video of a 200", async () => {
+    stubFetch(new Response("video"));
+
+    const video = await fetchRecording(ID, RUN, new AbortController().signal);
+
+    expect(await video?.text()).toBe("video");
+  });
+
+  test("fetchRecording passes the signal that stops the request", async () => {
+    const sent = stubFetch(answerOf(404));
+    const { signal } = new AbortController();
+
+    await fetchRecording(ID, RUN, signal);
+
+    expect(sent.mock.calls[0]?.[1]?.signal).toBe(signal);
   });
 
   test("fetchCiFiles returns undefined for a 409", async () => {
@@ -799,6 +821,10 @@ describe("the reads that throw", () => {
     ["fetchWorkItems", () => fetchWorkItems()],
     ["fetchRepositorySetups", () => fetchRepositorySetups()],
     ["fetchLeftoverIssues", () => fetchLeftoverIssues()],
+    [
+      "fetchRecording",
+      () => fetchRecording(ID, RUN, new AbortController().signal),
+    ],
     [
       "fetchFinishedWorkItems",
       () => fetchFinishedWorkItems({ limit: 10, productId: undefined }),

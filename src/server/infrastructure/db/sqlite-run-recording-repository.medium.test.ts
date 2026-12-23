@@ -109,6 +109,24 @@ describe("createSqliteRunRecordingRepository", () => {
     ]).toEqual([undefined, other]);
   });
 
+  test("lists the records of the runs of one work item", () => {
+    const repository = createSqliteRunRecordingRepository(db);
+    const other: RunRecording = { ...STARTED, runId: "run-2" };
+    repository.save(RECORDED);
+    repository.save(other);
+
+    expect([
+      repository.listByWorkItem("item-1"),
+      repository.listByWorkItem("item-2"),
+    ]).toEqual([
+      new Map<string, RunRecording>([
+        ["run-1", RECORDED],
+        ["run-2", other],
+      ]),
+      new Map(),
+    ]);
+  });
+
   test.each([
     ["an unknown state", sql`state = 'paused'`],
     ["an unknown outcome", sql`outcome = 'other'`],

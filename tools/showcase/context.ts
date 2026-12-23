@@ -14,11 +14,12 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import type { FlowPattern, PatternChooser } from "@/server/domain/flow-pattern";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import type { RunPhase, RunResult } from "@/server/domain/run";
-import type {
-  NewWorkItem,
-  WorkItemKind,
-  WorkItemSource,
-  WorkItemStatus,
+import {
+  keepsRecording,
+  type NewWorkItem,
+  type WorkItemKind,
+  type WorkItemSource,
+  type WorkItemStatus,
 } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
@@ -80,6 +81,8 @@ export type ItemSpec = {
   readonly createdAgoMinutes: number;
   /** 開始日時は、今から何分後か。省くと、付けない。 */
   readonly startsInMinutes?: number;
+  /** 「録画を残す」の入切。省くと切。項目の実行にも写す。 */
+  readonly recording?: boolean;
 };
 
 /** 実行を足すときの値。時刻は、今から遡る分で書く。 */
@@ -213,6 +216,7 @@ export function createContext(input: {
       patternJudgedAt: spec.patternJudged === true ? createdAt : null,
       startAfter:
         spec.startsInMinutes === undefined ? null : ago(-spec.startsInMinutes),
+      recording: spec.recording ?? false,
       createdAt,
       updatedAt: createdAt,
     };
@@ -268,6 +272,7 @@ export function createContext(input: {
         extensionRepository: null,
         extensionSha: null,
         pattern: spec.pattern ?? null,
+        recording: keepsRecording(items.findById(itemId(itemKey)) ?? {}),
       });
       const durationMs =
         spec.durationMinutes === undefined

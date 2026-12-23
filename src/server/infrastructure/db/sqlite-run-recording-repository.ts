@@ -6,7 +6,7 @@ import {
   type RunRecording,
 } from "@/server/domain/recording";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runRecordings } from "@/server/infrastructure/db/schema";
+import { runRecordings, runs } from "@/server/infrastructure/db/schema";
 
 type Row = typeof runRecordings.$inferSelect;
 
@@ -74,6 +74,21 @@ export function createSqliteRunRecordingRepository(
         .where(eq(runRecordings.runId, runId))
         .get();
       return row === undefined ? undefined : readRecording(row);
+    },
+
+    listByWorkItem(workItemId) {
+      const rows = db
+        .select({ recording: runRecordings })
+        .from(runRecordings)
+        .innerJoin(runs, eq(runs.id, runRecordings.runId))
+        .where(eq(runs.workItemId, workItemId))
+        .all();
+      return new Map(
+        rows.map(({ recording }) => [
+          recording.runId,
+          readRecording(recording),
+        ]),
+      );
     },
   };
 }

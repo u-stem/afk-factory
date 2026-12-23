@@ -28,9 +28,11 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
+import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
 import { FIX_WAITING_REVIEW_KEY } from "./finding-fix-wait";
@@ -413,5 +415,39 @@ describe("the finished away of the showcase", () => {
     expect(away.end.endedAt.getTime() - away.startedAt.getTime()).toBe(
       161 * 60 * 1000,
     );
+  });
+});
+
+describe("the showcase of the screen recordings", () => {
+  function recordingOf(key: string) {
+    return createSqliteRunRecordingRepository(db).findByRun(
+      showcase.ids.runs[key] ?? "",
+    );
+  }
+
+  test("has a run without a video and a run with one", () => {
+    expect([
+      recordingOf("recorded-1"),
+      recordingOf("recorded-2"),
+    ]).toMatchObject([
+      { outcome: "not_recorded", reason: "command_failed" },
+      { outcome: "recorded" },
+    ]);
+  });
+
+  test("puts a video that the API returns in the folder of the run", async () => {
+    const video = await createRecordingFiles().open(
+      join(
+        showcase.places.dataDir,
+        "runs",
+        showcase.ids.runs["recorded-2"] ?? "",
+        "recording.webm",
+      ),
+    );
+
+    // EBML の先頭の印。
+    expect(
+      new Uint8Array(await new Response(video).arrayBuffer()).slice(0, 4),
+    ).toEqual(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]));
   });
 });

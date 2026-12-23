@@ -128,6 +128,7 @@ const LISTED_RUN: ListedRun = {
   designRedo: null,
   designRedone: false,
   designRedoable: false,
+  screenRecording: null,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
@@ -633,6 +634,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
+    readRecording: async () => undefined,
     approvePush: async () => ({ ok: true }),
     approveGateDocument: async () => ({ ok: true }),
     redoGateDocument: async () => ({ ok: true }),
@@ -6117,6 +6119,7 @@ describe("GET /api/work-items/:id/runs", () => {
             fixRereview: null,
             requirements: null,
             design: null,
+            recording: null,
             prePrReviews: [],
             claudeCodeVersions: [],
             models: [],
@@ -8539,6 +8542,78 @@ describe("GET /api/work-items/:id/runs/:runId/log", () => {
   test("returns 404 for a run ID that is not a UUID", async () => {
     expect(
       (await send(fakeUseCases(), `/api/work-items/${ID}/runs/run-1/log`))
+        .status,
+    ).toBe(404);
+  });
+});
+
+describe("GET /api/work-items/:id/runs/:runId/recording", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/recording`;
+
+  function request(useCases: ApiUseCases, method = "GET") {
+    return createApi(useCases).request(PATH, { method, headers: HOST });
+  }
+
+  test("returns the video as it is", async () => {
+    const response = await request(
+      fakeUseCases({ readRecording: async () => new Blob(["video"]).stream() }),
+    );
+
+    expect([response.status, await response.text()]).toEqual([200, "video"]);
+  });
+
+  test("fixes the type and forbids the browser to guess another one", async () => {
+    const { headers } = await request(
+      fakeUseCases({ readRecording: async () => new Blob(["<p>"]).stream() }),
+    );
+
+    expect([
+      headers.get("Content-Type"),
+      headers.get("X-Content-Type-Options"),
+    ]).toEqual(["video/webm", "nosniff"]);
+  });
+
+  test("passes the ids of the path to the use case", async () => {
+    const calls: Parameters<ApiUseCases["readRecording"]>[] = [];
+
+    await request(
+      fakeUseCases({
+        readRecording: async (...call) => {
+          calls.push(call);
+          return undefined;
+        },
+      }),
+    );
+
+    expect(calls).toEqual([[ID, RUN_ID]]);
+  });
+
+  test("closes the video that a HEAD request does not read", async () => {
+    let canceled = 0;
+    const video = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        canceled += 1;
+      },
+    });
+
+    const response = await request(
+      fakeUseCases({ readRecording: async () => video }),
+      "HEAD",
+    );
+
+    expect([response.status, canceled]).toEqual([200, 1]);
+  });
+
+  test("returns 404 when the run has no recording", async () => {
+    expect(await send(fakeUseCases(), PATH)).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 404 for a run ID that is not a UUID", async () => {
+    expect(
+      (await send(fakeUseCases(), `/api/work-items/${ID}/runs/run-1/recording`))
         .status,
     ).toBe(404);
   });
@@ -11080,6 +11155,9 @@ describe("the access key of the API", () => {
     ["/api/work-items"],
     ["/api/nothing"],
     ["/api/sign-in/open"],
+    [`/api/work-items/${ID}/runs/${RUN_ID}/recording`],
+    // 鍵は、URL では受けない。
+    [`/api/work-items/${ID}/runs/${RUN_ID}/recording?key=right`],
   ])("refuses GET %s without the key", async (path) => {
     const response = await keyed().request(path, { headers: HOST });
 

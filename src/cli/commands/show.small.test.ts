@@ -116,10 +116,16 @@ describe("afkctl show", () => {
     expect(result.stdout).toContain("実行 1");
   });
 
-  test("prints the item and its runs as they are with --json", async () => {
+  test("prints the item and its runs with --json, without the record of the screen recording", async () => {
     const result = await cli(["show", "16", "--json"], ROUTES);
 
-    expect(JSON.parse(result.stdout)).toEqual({ item: DETAIL, runs: RUNS });
+    expect(JSON.parse(result.stdout)).toEqual({
+      item: DETAIL,
+      runs: RUNS.map(({ recording, ...rest }) => {
+        expect(recording).toBeNull();
+        return rest;
+      }),
+    });
   });
 
   test("exits with 1 when the item is gone before it is read", async () => {

@@ -1,4 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -74,6 +83,7 @@ import {
 } from "@/server/application/pull-request-conflicts";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -142,12 +152,14 @@ import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
+import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createApi } from "@/server/presentation/api";
@@ -192,6 +204,9 @@ function fakeRepository(fullName: string): GithubRepository {
     owner: { kind: "organization", login: "acme", viewerIsMember: true },
   };
 }
+
+// 録画のファイルを読む場所。録画のテストだけが、一時フォルダに替える。
+const recordingDirs = { runs: "/data/runs" };
 
 const HELD_RUN_ID = "0190d1c2-aaaa-7bbb-8ccc-000000000001";
 const HELD_HEAD = "b".repeat(40);
@@ -778,6 +793,7 @@ beforeEach(() => {
       handoffs: createSqliteReviewHandoffStore(db),
       prePrReviews: createSqlitePrePrReviewRepository(db),
       runLaunches: createSqliteRunLaunchRepository(db),
+      runRecordings: createSqliteRunRecordingRepository(db),
       runRequirements: createSqliteRunRequirementsRepository(db),
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
@@ -888,6 +904,13 @@ beforeEach(() => {
       runs: runRepository,
       heldCiChanges: createHeldCiChanges(HELD_GIT, runRepository),
       git: HELD_GIT,
+    }),
+    readRecording: createReadRecording({
+      workItems: repository,
+      runs: runRepository,
+      runRecordings: createSqliteRunRecordingRepository(db),
+      videos: createRecordingFiles(),
+      dirs: recordingDirs,
     }),
     readWorkLog: createReadWorkLog({
       workItems: repository,
@@ -5964,6 +5987,85 @@ describe("assembled recording API", () => {
 
     expect(await response.json()).toEqual({
       errors: [{ field: "recording", code: "invalid_type" }],
+    });
+  });
+});
+
+describe("assembled run recording API", () => {
+  const RUN = "0190d1c2-aaaa-7bbb-8ccc-00000000000a";
+  const HEAD = "a".repeat(40);
+  let video: string;
+
+  beforeEach(() => {
+    recordingDirs.runs = mkdtempSync(join(tmpdir(), "afk-api-recording-"));
+    mkdirSync(join(recordingDirs.runs, RUN));
+    video = join(recordingDirs.runs, RUN, "recording.webm");
+  });
+
+  afterEach(() => {
+    rmSync(recordingDirs.runs, { recursive: true, force: true });
+  });
+
+  // 録れた記録を持つ実行のある項目を足す。
+  async function addRecordedItem(): Promise<string> {
+    const id = await addItem();
+    const at = new Date("2026-12-06T09:00:00.000Z");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: RUN,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+    });
+    createSqliteRunRecordingRepository(db).save({
+      runId: RUN,
+      headSha: HEAD,
+      createdAt: at,
+      state: "finished",
+      outcome: "recorded",
+      reason: null,
+    });
+    return id;
+  }
+
+  const read = (id: string) =>
+    api.request(`/api/work-items/${id}/runs/${RUN}/recording`, {
+      headers: HEADERS,
+    });
+
+  test("returns the recording of the run", async () => {
+    const id = await addRecordedItem();
+    writeFileSync(video, "video");
+
+    const response = await read(id);
+
+    expect([response.status, await response.text()]).toEqual([200, "video"]);
+  });
+
+  test("answers 404 for a symbolic link in the place of the recording", async () => {
+    const id = await addRecordedItem();
+    const secret = join(recordingDirs.runs, "secret");
+    writeFileSync(secret, "secret");
+    symlinkSync(secret, video);
+
+    const response = await read(id);
+
+    expect([response.status, await response.json()]).toEqual([
+      404,
+      { error: "Not Found" },
+    ]);
+  });
+
+  test("lists the record with the run", async () => {
+    const id = await addRecordedItem();
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [
+        { recording: { headSha: HEAD, outcome: "recorded", reason: null } },
+      ],
     });
   });
 });

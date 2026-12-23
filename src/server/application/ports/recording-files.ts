@@ -1,4 +1,4 @@
-/** 録画の台本と、録画のファイル。中身は読まず、判断に使わない。 */
+/** 録る段が使う、録画の台本と録画のファイル。中身は読まず、判断に使わない。 */
 export interface RecordingFiles {
   /**
    * 普通のファイルの大きさを返す。シンボリックリンクはたどらず、普通のファイルと見なさない。例外は投げない。
@@ -13,4 +13,17 @@ export interface RecordingFiles {
    * @param path 録画のファイルの絶対パス。
    */
   clear(path: string): Promise<void>;
+}
+
+/** 画面に返すために、録画のファイルを読む口。 */
+export interface RecordingVideos {
+  /**
+   * 録画のファイルを開く。シンボリックリンクはたどらず、名前付きパイプでは待たない。例外は投げない。
+   *
+   * 種類と大きさは、開いたファイルそのもので確かめる。確かめた後に、別のファイルと差し替えられないようにするため。
+   *
+   * @param path 録画のファイルの絶対パス。
+   * @returns 中身の流れ。読み終えるか、`cancel` を呼ぶまで、ファイルを開いたままにする。録れた録画と見なせるファイルがなければ undefined。
+   */
+  open(path: string): Promise<ReadableStream<Uint8Array> | undefined>;
 }

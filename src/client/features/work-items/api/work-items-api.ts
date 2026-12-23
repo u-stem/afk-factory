@@ -181,6 +181,37 @@ export async function fetchRunLog(
   throw new RequestFailure(`Failed to load the work log: ${status}`);
 }
 
+/**
+ * 実行の操作の録画を、丸ごと読む。
+ *
+ * `video` の `src` に API のパスを書くと、アクセスキーを添えられない。鍵を URL に入れないよう、ここで読んでから渡す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param signal 読むのをやめる合図。
+ * @returns 録画。録画がなければ undefined。
+ * @throws 通信に失敗したか、やめたときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchRecording(
+  id: string,
+  runId: string,
+  signal: AbortSignal,
+): Promise<Blob | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await sendRequest(() =>
+    workItems[":id"].runs[":runId"].recording.$get(
+      {
+        param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      },
+      { init: { signal } },
+    ),
+  );
+  const status: number = response.status;
+  if (status === 200) return response.blob();
+  if (status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the recording: ${status}`);
+}
+
 /** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */
 export type CiFileList = InferResponseType<
   (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["$get"],

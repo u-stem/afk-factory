@@ -27,6 +27,7 @@ import type {
 import type { ReviewThreadResolveStore } from "@/server/application/ports/review-thread-resolve-store";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
+import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
 import type {
   Run,
   RunRepository,
@@ -58,6 +59,7 @@ import type {
   FinishedPrePrReviewFix,
   PrePrReviewFix,
 } from "@/server/domain/pre-pr-review-fix";
+import type { RecordingReason, RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import {
   REVIEW_DRAFT_WATCH_MS,
@@ -192,7 +194,28 @@ export type ListedRun = Run & {
   readonly designRedone: boolean;
   /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
   readonly designRedoable: boolean;
+  /** 終えた操作の録画の記録。録る条件に当たらなかった実行と、録っている途中の実行は null。実行の「録画を残す」の入切(`recording`)とは別である。 */
+  readonly screenRecording: ListedRecording | null;
 };
+
+/** 状況のタブに出す、操作の録画の記録。`reason` は、録れなかったときだけ持つ。 */
+type ListedRecording = {
+  readonly headSha: string;
+} & (
+  | { readonly outcome: "recorded"; readonly reason: null }
+  | { readonly outcome: "not_recorded"; readonly reason: RecordingReason }
+);
+
+// 録画の記録を、画面に出す形にする。途中の記録は、結果がないので出さない。
+function listedRecording(
+  recording: RunRecording | undefined,
+): ListedRecording | null {
+  if (recording?.state !== "finished") return null;
+  const { headSha } = recording;
+  return recording.outcome === "recorded"
+    ? { headSha, outcome: "recorded", reason: null }
+    : { headSha, outcome: "not_recorded", reason: recording.reason };
+}
 
 // 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかと、待っている理由を添える。
 function listedFixRereview(
@@ -243,9 +266,10 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、要件の指紋(`requirementsRedoDigestAtDesign`)も添える。門をまとめた流れの要件は、承認がない。画面が、設計の確認に、要件からやり直す操作を出すため。
+ * 操作の録画の記録(`screenRecording`)も、実行ごとに添える。画面が、実行の回に、録画か、録れなかった理由を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
- * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、止まった後に自分で再開する実行と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
+ * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、操作の録画の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、止まった後に自分で再開する実行と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
  * @returns 作業項目の実行を、新しい順に返す関数。作業項目がないか、削除してあれば `undefined` を返す。
  */
 export function createListRuns(deps: {
@@ -268,6 +292,7 @@ export function createListRuns(deps: {
     "listByWorkItem" | "listFixesByWorkItem"
   >;
   readonly runLaunches: Pick<RunLaunchRepository, "listByWorkItem">;
+  readonly runRecordings: Pick<RunRecordingRepository, "listByWorkItem">;
   readonly runRequirements: Pick<
     RunRequirementsRepository,
     "listByWorkItem" | "findByRun" | "findLatestOfFlow"
@@ -313,6 +338,7 @@ export function createListRuns(deps: {
     const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
     const prePrFixes = deps.prePrReviews.listFixesByWorkItem(workItemId);
     const launches = deps.runLaunches.listByWorkItem(workItemId);
+    const recordings = deps.runRecordings.listByWorkItem(workItemId);
     const requirements = deps.runRequirements.listByWorkItem(workItemId);
     const requirementsRedos = deps.requirementsRedos.listByWorkItem(workItemId);
     const requirementsRedone = new Set(
@@ -422,6 +448,7 @@ export function createListRuns(deps: {
         designRedo: designGate.redo,
         designRedone: designGate.redone,
         designRedoable: designRedoGate !== undefined,
+        screenRecording: listedRecording(recordings.get(run.id)),
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)

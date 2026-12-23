@@ -32,6 +32,7 @@ import { CloseReasonPicker } from "@/client/features/work-items/components/close
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
 import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { RunRecording } from "@/client/features/work-items/components/run-recording";
 import {
   criteriaOfDesign,
   recordedDocumentsOf,
@@ -75,6 +76,22 @@ export type GateShown = {
   readonly runId: string;
   readonly document: GateDocument;
 };
+
+// 回の見出しに添える、始めたきっかけの印。最初から進めた回には、付けない。
+function titleMarkOf(run: Run) {
+  if (isRevisionRun(run)) {
+    return revisionMarkOf(run);
+  }
+  if (run.continuesInputRequest !== null) {
+    return CONTINUATION_MARK;
+  }
+  if (run.requirementsRedo !== null) {
+    return GATE_DOCUMENT_TEXTS.requirements.redoMark;
+  }
+  return run.designRedo === null
+    ? undefined
+    : GATE_DOCUMENT_TEXTS.design.redoMark;
+}
 
 export function Attempt({
   itemId,
@@ -166,17 +183,7 @@ export function Attempt({
         title={
           <AttemptTitle
             attempt={run.attempt}
-            revisionMark={
-              isRevisionRun(run)
-                ? revisionMarkOf(run)
-                : run.continuesInputRequest !== null
-                  ? CONTINUATION_MARK
-                  : run.requirementsRedo !== null
-                    ? GATE_DOCUMENT_TEXTS.requirements.redoMark
-                    : run.designRedo === null
-                      ? undefined
-                      : GATE_DOCUMENT_TEXTS.design.redoMark
-            }
+            revisionMark={titleMarkOf(run)}
             result={runResultLabelOf(run)}
           />
         }
@@ -242,6 +249,17 @@ export function Attempt({
             {run.prePrReviews.length > 0 && (
               <BodyPart key="pre-pr-review">
                 <PrePrReviews reviews={run.prePrReviews} />
+              </BodyPart>
+            )}
+            {/* 録画は PR を作る直前に録るので、PR 前のレビューの下、後に起きる失敗や一時停止の文の上に置く。 */}
+            {run.recording !== null && (
+              <BodyPart key="recording">
+                <RunRecording
+                  itemId={itemId}
+                  runId={run.id}
+                  attempt={run.attempt}
+                  recording={run.recording}
+                />
               </BodyPart>
             )}
             {failure !== undefined && (

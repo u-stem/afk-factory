@@ -219,6 +219,11 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
   - PR の前のレビュー
   - 修正の依頼と、その答え
   - 入力待ちの止まり
+  - 操作の録画（`tools/showcase/recordings.ts`）
+    - 見るのは、`/items/:recorded/runs` である
+    - 2回目が録画のある実行で、1回目が録れなかった実行である
+    - 録画は、2秒ほどの小さい WebM（`tools/showcase/recording.webm`）である
+    - 録画のコマンドは、流さない
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）

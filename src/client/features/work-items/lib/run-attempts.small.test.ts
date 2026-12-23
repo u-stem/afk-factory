@@ -137,6 +137,41 @@ describe("isAttemptExpandable", () => {
     ).toBe(true);
   });
 
+  test.each([
+    [
+      "a video",
+      { headSha: "a".repeat(40), outcome: "recorded", reason: null } as const,
+      true,
+    ],
+    [
+      "a reason for no video",
+      {
+        headSha: "a".repeat(40),
+        outcome: "not_recorded",
+        reason: "no_script",
+      } as const,
+      true,
+    ],
+    ["no record", null, false],
+  ])(
+    "has a body to open for an attempt that succeeded only when it has a recording record (%s)",
+    (_case, recording, expected) => {
+      expect(
+        isAttemptExpandable(
+          {
+            result: "succeeded",
+            changeRequest: null,
+            prePrReviews: [],
+            requirements: null,
+            design: null,
+            recording,
+          },
+          "feature",
+        ),
+      ).toBe(expected);
+    },
+  );
+
   test("has no body to open for a setup that succeeded", () => {
     expect(
       isAttemptExpandable(

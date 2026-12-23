@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { createListRuns } from "@/server/application/list-runs";
+import { createListRuns, type ListedRun } from "@/server/application/list-runs";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { RecordedPost } from "@/server/application/ports/reply-post-store";
 import type {
@@ -27,6 +27,7 @@ import type {
   PrePrReviewFix,
 } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import type { StopResumeState } from "@/server/domain/run";
@@ -162,6 +163,12 @@ const STOP: InputRequest = {
   closedAt: null,
 };
 
+const RECORDING_BASE = {
+  runId: RUN.id,
+  headSha: "c".repeat(40),
+  createdAt: new Date("2026-12-04T01:00:00.000Z"),
+};
+
 function listRuns(
   closed: readonly string[] = [],
   requests: readonly ChangeRequest[] = [],
@@ -177,6 +184,7 @@ function listRuns(
   candidate?: PostableReview,
   threadResolves: ReadonlyMap<string, readonly ThreadResolve[]> = new Map(),
   stopResumeStates: ReadonlyMap<string, StopResumeState> = new Map(),
+  recordings: ReadonlyMap<string, RunRecording> = new Map(),
 ) {
   return createListRuns({
     runs: {
@@ -196,6 +204,7 @@ function listRuns(
       listFixesByWorkItem: () => new Map(),
     },
     runLaunches: { listByWorkItem: () => new Map() },
+    runRecordings: { listByWorkItem: () => recordings },
     runRequirements: NO_REQUIREMENTS,
     requirementsRedos: NO_REDOS,
     runDesigns: NO_DESIGNS,
@@ -237,6 +246,7 @@ describe("createListRuns and the findings that were handed off", () => {
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -420,6 +430,7 @@ describe("createListRuns and the requirements", () => {
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: {
         ...NO_REQUIREMENTS,
         listByWorkItem: () => recordedOf(),
@@ -534,9 +545,63 @@ describe("createListRuns", () => {
         designRedo: null,
         designRedone: false,
         designRedoable: false,
+        screenRecording: null,
       },
     ]);
   });
+
+  test.each<[string, RunRecording | undefined, ListedRun["screenRecording"]]>([
+    ["no record", undefined, null],
+    ["a record in progress", { ...RECORDING_BASE, state: "started" }, null],
+    [
+      "a video",
+      {
+        ...RECORDING_BASE,
+        state: "finished",
+        outcome: "recorded",
+        reason: null,
+      },
+      { headSha: RECORDING_BASE.headSha, outcome: "recorded", reason: null },
+    ],
+    [
+      "a reason for no video",
+      {
+        ...RECORDING_BASE,
+        state: "finished",
+        needsRestore: true,
+        outcome: "not_recorded",
+        reason: "timed_out",
+      },
+      {
+        headSha: RECORDING_BASE.headSha,
+        outcome: "not_recorded",
+        reason: "timed_out",
+      },
+    ],
+  ])(
+    "gives only the finished screen recording to its run (%s)",
+    (_case, recording, expected) => {
+      const runs = listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [],
+        new Map(),
+        {},
+        new Map(),
+        new Map(),
+        ITEM,
+        [RUN],
+        undefined,
+        new Map(),
+        new Map(),
+        recording === undefined ? new Map() : new Map([[RUN.id, recording]]),
+      )("item-1");
+
+      expect(runs?.map((run) => run.screenRecording)).toEqual([expected]);
+    },
+  );
 
   test("returns an empty list for a work item without runs", () => {
     const list = createListRuns({
@@ -557,6 +622,7 @@ describe("createListRuns", () => {
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1289,6 +1355,7 @@ describe("createListRuns and the pre-PR reviews", () => {
         listFixesByWorkItem: () => fixes,
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1420,6 +1487,7 @@ describe("createListRuns and the launches of the agent", () => {
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => launches },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1536,6 +1604,7 @@ describe("createListRuns and the design", () => {
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
@@ -1636,6 +1705,7 @@ describe("createListRuns and the redo of the design", () => {
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: {
@@ -1787,6 +1857,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
         listFixesByWorkItem: () => new Map(),
       },
       runLaunches: { listByWorkItem: () => new Map() },
+      runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: {
         ...NO_REQUIREMENTS,
         findLatestOfFlow: (owner) =>

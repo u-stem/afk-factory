@@ -298,6 +298,8 @@ export function toRunResponse(run: ListedRun) {
     designRedo: run.designRedo,
     // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
     designRedone: run.designRedone,
+    // 終えた操作の録画の、録ったコミット、録れたか、録れなかった理由の値。画面が、回の中身に、録画か理由の文を出す。録る条件に当たらなかった実行と、録っている途中の実行は null。録画の中身は、別のルートが返す。`afkctl show` と MCP の入口には出さない。
+    recording: run.screenRecording,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
