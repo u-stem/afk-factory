@@ -26,7 +26,7 @@ import { waitsForStartAfter } from "@/server/domain/start-after";
  *   `keepAwake` は、スリープを防ぐ設定か。
  *   `autoRun` は、自動で着手する設定か。
  *   `idleReason` は、最後の着手の確かめが着手しなかった理由。確かめていないか、最後に着手したなら null。
- *   `startable` は、解けたら人の手を借りずに着手か再開に進む作業項目の数。
+ *   `startable` は、解けたらこの Mac の前で誰かが何かをしなくても着手か再開に進む作業項目の数。
  * @returns スリープを防ぐ設定が切れていれば、いつも null。
  *   入っていて、実行が進んでいれば `working`。
  *   進んでいなくても、自動で着手する設定で、人の手を借りずに解ける理由で待っていて、進む項目があれば `waiting`。
@@ -71,18 +71,20 @@ export function createKeepAwake(deps: {
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly clock: Clock;
 }): () => void {
-  // 着手待ちの項目が、着手の印に止められずに、人の手を借りずに進むか。
-  // CI の待ちは、人が何もしなくても解けるので、進むとみなす。
-  // 待ちの印は、確かめの印を隠す(`StartBlocks.reasonOf`)。CI が終わっても確かめの印で止まる項目は、進まない。
+  // 着手待ちの項目が、着手の印に止められずに、この Mac の前で誰かが何かをしなくても進むか。
+  // CI の待ちは人が何もしなくても解け、前の子のマージの待ちは人が別の場所から PR をマージすると解けるので、進むとみなす。
+  // 待ちの印は、確かめの印を隠す(`StartBlocks.reasonOf`)。待ちが解けても確かめの印で止まる項目は、進まない。
+  // 初期設定の待ち(`setup_in_progress`)は、進むとみなさない。先の初期設定の PR がマージされると、後の初期設定は要らなくなり、着手しないため。
   function proceedsByItself(workItemId: string): boolean {
     const reason = deps.blocks.reasonOf(workItemId);
     return (
       reason === undefined ||
-      (reason === "ci_running" && deps.blocks.get(workItemId) === undefined)
+      ((reason === "ci_running" || reason === "predecessor_unmerged") &&
+        deps.blocks.get(workItemId) === undefined)
     );
   }
 
-  // 人の手を借りずに進む項目の数。着手の印のある項目は、CI の待ちを除いて、印が外れるまで進まないので数えない。
+  // この Mac の前で誰かが何かをしなくても進む項目の数。着手の印のある項目は、CI の待ちと前の子のマージの待ちを除いて、印が外れるまで進まないので数えない。
   // 開始日時を待つ項目も数えない。何日も先のことがあり、その間ずっとスリープを防がないため。
   // 一時停止は、利用者が止めた項目と、人の判断(CI のファイルの変更の承認と、要件と設計の確認)を待つ項目を数えない(`resumesByItself`)。
   function countStartable(): number {
