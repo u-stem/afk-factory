@@ -605,6 +605,10 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/factory/limits.md",
     `録画のファイルは、${recordingMib} MiB までにする`,
   ],
+  [
+    "docs/development/preview.md",
+    `録画の上限は、${recordingMinutes}分と ${recordingMib} MiB である`,
+  ],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)
   [

@@ -1,6 +1,7 @@
 /**
  * 録画のコマンド(`tools/recording/main.ts`)が、文書の例の台本で、白くないコマから始まる録画を残すことと、
- * 台本が失敗しても、見本の外を開かず、見本を片づけて 0 以外で終わることを確かめる。
+ * 台本が失敗しても、途中で止められても、ブラウザと見本を片づけて 0 以外で終わることを確かめる。
+ * ページが見本の外を開かないことも確かめる。
  *
  * 本物の Chromium と ffmpeg が要るので、`bun test` ではなく、ここに置く。
  * 見本は、コマンドが自分で起こす。共有のサーバーは使わない。
@@ -28,7 +29,8 @@ const test = base.extend<{ folder: string }>({
 test.describe.configure({ timeout: 90_000 });
 
 // コマンドを流す。一時フォルダを `folder` の中に向け、終わった後に残ったものも返す。
-async function runCommand(folder: string, script: string) {
+// `stopAt` を渡すと、台本がそのファイルを書いたときに、SIGTERM で止める。
+async function runCommand(folder: string, script: string, stopAt?: string) {
   const temporary = join(folder, "tmp");
   await mkdir(temporary);
   const scriptPath = join(folder, "recording-script.ts");
@@ -48,13 +50,20 @@ async function runCommand(folder: string, script: string) {
       stderr: "pipe",
     },
   );
-  const [errors, exitCode] = await Promise.all([
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  // 見本の一時フォルダは、見本が終わった後に消える。
+  const reading = new Response(child.stderr).text();
+  if (stopAt !== undefined) {
+    try {
+      await expect
+        .poll(() => Bun.file(stopAt).exists(), { timeout: 60_000 })
+        .toBe(true);
+    } finally {
+      child.kill("SIGTERM");
+    }
+  }
+  const [errors, exitCode] = await Promise.all([reading, child.exited]);
+  // 見本の一時フォルダは見本が、ブラウザのプロファイルはブラウザが、終わった後に消える。
   const left = (await readdir(temporary)).filter((name) =>
-    name.startsWith("afk-"),
+    /^(afk-|playwright)/.test(name),
   );
   return { errors, exitCode, left, video };
 }
@@ -133,4 +142,21 @@ test("a script that leaves the preview opens nothing outside, and the preview is
   } finally {
     await outside.stop(true);
   }
+});
+
+test("a command stopped while it records closes the browser and stops the preview", async ({
+  folder,
+}) => {
+  const started = join(folder, "started");
+  const result = await runCommand(
+    folder,
+    `export default async ({ page }) => {
+      await Bun.write(${JSON.stringify(started)}, "started");
+      await page.waitForTimeout(600_000);
+    };`,
+    started,
+  );
+
+  expect([result.exitCode, result.left], result.errors).toEqual([1, []]);
+  expect(result.errors).toContain("Stopped by SIGTERM.");
 });

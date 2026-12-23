@@ -44,16 +44,21 @@ export function readPreviewReport(output: string): PreviewScenes | undefined {
  * 台本が決めたパスを、見本で開ける URL にする。
  *
  * @param scenes 起動した見本。
- * @param path 置き場のパスか、そのまま開くパス。`/` で始まる。
+ * @param path 置き場のパスか、そのまま開くパス。`/` で始まる。置き場のパスにも、`?` か `#` から後ろを付けられる。
  * @returns 開く URL。
  * @throws `:` で始まる鍵を含むのに、見本の置き場のパスにないとき。
  */
 export function sceneUrl(scenes: PreviewScenes, path: string): string {
-  const resolved = scenes.paths.get(path);
-  if (resolved === undefined && path.includes("/:")) {
-    throw new Error(`The preview has no scene ${path}`);
+  // 一覧には、問い合わせの付いた行もある。全体で探してから、問い合わせの前だけで探す。
+  const whole = scenes.paths.get(path);
+  if (whole !== undefined) return `${scenes.url}${whole}`;
+  const end = path.search(/[?#]/);
+  const template = end === -1 ? path : path.slice(0, end);
+  const resolved = scenes.paths.get(template);
+  if (resolved === undefined && template.includes("/:")) {
+    throw new Error(`The preview has no scene ${template}`);
   }
-  return `${scenes.url}${resolved ?? path}`;
+  return `${scenes.url}${resolved ?? template}${path.slice(template.length)}`;
 }
 
 /**

@@ -12,7 +12,7 @@ import { type PreviewScenes, readPreviewReport } from "./preview-report";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
 
-// 見本は、自分のサーバーを10秒まで待って片づける。それより長く待つ。
+// 見本が、自分のサーバーの終わりを待つ時間(`tools/preview/main.ts` の `STOP_TIMEOUT_MS`)より、長く待つ。
 const STOP_TIMEOUT_MS = 13_000;
 
 /** 起こした見本。 */

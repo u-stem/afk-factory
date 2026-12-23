@@ -51,21 +51,31 @@ describe("readPreviewReport", () => {
 describe("sceneUrl", () => {
   const scenes = {
     url: URL_TEXT,
-    paths: new Map([["/items/:review/runs", "/items/0190-item/runs"]]),
+    paths: new Map([
+      ["/items/:review/runs", "/items/0190-item/runs"],
+      ["/stats?period=7d", "/stats?period=seven"],
+    ]),
   };
 
   test.each([
     ["/items/:review/runs", `${URL_TEXT}/items/0190-item/runs`],
+    ["/items/:review/runs?a=/:b", `${URL_TEXT}/items/0190-item/runs?a=/:b`],
+    ["/items/:review/runs#end", `${URL_TEXT}/items/0190-item/runs#end`],
+    ["/stats?period=7d", `${URL_TEXT}/stats?period=seven`],
     ["/done?period=7d", `${URL_TEXT}/done?period=7d`],
+    ["/done?next=/:a", `${URL_TEXT}/done?next=/:a`],
   ])("opens %s", (path, url) => {
     expect(sceneUrl(scenes, path)).toBe(url);
   });
 
-  test("throws for a scene that the preview does not have", () => {
-    expect(() => sceneUrl(scenes, "/items/:gone")).toThrow(
-      "The preview has no scene /items/:gone",
-    );
-  });
+  test.each([["/items/:gone"], ["/items/:gone?a=1"]])(
+    "throws for %s, which the preview does not have",
+    (path) => {
+      expect(() => sceneUrl(scenes, path)).toThrow(
+        "The preview has no scene /items/:gone",
+      );
+    },
+  );
 });
 
 describe("isOutsidePreview", () => {
