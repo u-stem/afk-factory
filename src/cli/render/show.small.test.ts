@@ -17,7 +17,7 @@ import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
-import type { ReplyPost } from "@/shared/api-types";
+import type { ChangeRequestStop, ReplyPost } from "@/shared/api-types";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   incompleteReportText,
@@ -2387,7 +2387,6 @@ describe("renderDetail", () => {
         ],
         requestedAt: "2026-12-07T03:00:00.000Z",
         willStart: true,
-        findingHold: null,
         wait: null,
       },
     });
@@ -2406,19 +2405,6 @@ describe("renderDetail", () => {
         "実行 1",
         expect.any(String),
       ]);
-    });
-
-    test("tells that the request waits for the other run of the repository", () => {
-      const lines = show(
-        { ...WAITING, startBlocker: "repository_busy" },
-        [run()],
-        [],
-        PLAIN,
-      );
-
-      expect(lines[lines.indexOf("修正依頼") + 2]).toBe(
-        "  同じリポジトリの作業が終わるのを待っています。終わると修正を始めます",
-      );
     });
 
     test("separates the entries of a request with an empty line", () => {
@@ -2446,7 +2432,6 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
-            findingHold: null,
             wait: null,
           },
         }),
@@ -2485,7 +2470,6 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
-            findingHold: null,
             wait: null,
           },
         }),
@@ -2969,8 +2953,7 @@ describe("renderDetail", () => {
         github?: Place | null;
         finding?: Finding;
       }[],
-      findingHold: "setting_off" | "review_off" | "label_gone" | null = null,
-      willStart = true,
+      cause: ChangeRequestStop["cause"] | null = null,
     ) {
       return detail({
         status: "in_review",
@@ -2984,9 +2967,8 @@ describe("renderDetail", () => {
             reply: null,
           })),
           requestedAt: REQUESTED_AT,
-          willStart,
-          findingHold,
-          wait: null,
+          willStart: cause === null,
+          wait: cause === null ? null : { cause, actor: "factory" },
         },
       });
     }
@@ -3126,38 +3108,101 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("suggestion");
     });
 
-    test.each<["setting_off" | "review_off" | "label_gone", string]>([
+    const FINDING = {
+      kind: "review_finding",
+      body: "b",
+      github: null,
+      finding: { location: null, label: "nits", title: "T" },
+    } as const;
+    const TYPED = { kind: "screen", body: "b", github: null } as const;
+    const COMMENT = {
+      kind: "issue_comment",
+      body: "b",
+      github: null,
+    } as const;
+
+    test.each<
       [
-        "setting_off",
+        ChangeRequestStop["cause"],
+        typeof FINDING | typeof TYPED | typeof COMMENT,
+        string,
+      ]
+    >([
+      [
+        "finding_off",
+        FINDING,
         "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
       ],
       [
-        "review_off",
+        "finding_review_off",
+        FINDING,
         "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
       ],
       [
-        "label_gone",
+        "finding_label_gone",
+        FINDING,
         "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
       ],
-    ])("says why the findings do not start: %s", (hold, text) => {
-      const finding = {
-        kind: "review_finding" as const,
-        body: "b",
-        github: null,
-        finding: { location: null, label: "nits" as const, title: "T" },
-      };
-
-      const lines = show(waiting([finding], hold), [run()], [], PLAIN);
+      [
+        "finding_label_unverified",
+        FINDING,
+        "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+      ],
+      [
+        "usage_threshold",
+        FINDING,
+        "使用率が新しく着手しない値に達しているためまだ始めません。下がると始めます",
+      ],
+      [
+        "usage_threshold",
+        COMMENT,
+        "使用率が新しく着手しない値に達しているためまだ始めません。下がると始めます",
+      ],
+      [
+        "usage_limited",
+        COMMENT,
+        "利用の上限に達しているためまだ始めません。解除されると始めます",
+      ],
+      [
+        "auto_run_off",
+        COMMENT,
+        "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
+      ],
+      [
+        "repository_unavailable",
+        TYPED,
+        "リポジトリを使えないためまだ始めません。使えるようになると始めます",
+      ],
+      [
+        "repository_busy",
+        TYPED,
+        "同じリポジトリの作業が終わるのを待っています。終わると修正を始めます",
+      ],
+    ])("says why the request does not start: %s", (cause, entry, text) => {
+      const lines = show(waiting([entry], cause), [run()], [], PLAIN);
 
       expect(requestOf(lines)[2]).toBe(`  ${text}`);
+    });
+
+    // `wait` の欄を持たない古いサーバーの応答。
+    test("says no reason for the answer of a server without the reason", () => {
+      const old = waiting([COMMENT], "auto_run_off");
+      if (old.changeRequest !== null) {
+        Reflect.deleteProperty(old.changeRequest, "wait");
+      }
+
+      expect(requestOf(show(old, [run()], [], PLAIN))).toEqual([
+        "修正依頼",
+        "  順番待ち · 12月7日 12:00に依頼",
+        "  │ b",
+      ]);
     });
 
     test("says that the resolution of the conflict does not start when the factory queued it", () => {
       const lines = show(
         waiting(
           [{ kind: "auto_conflict", body: "b", github: null }],
-          null,
-          false,
+          "review_undecided",
         ),
         [run()],
         [],
@@ -3625,7 +3670,6 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: false,
-            findingHold: null,
             wait: null,
           },
         }),
@@ -3657,7 +3701,6 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
-            findingHold: null,
             wait: null,
           },
         }),
@@ -3865,7 +3908,6 @@ describe("the next step of an item", () => {
       ],
       requestedAt: "2026-12-07T03:00:00.000Z",
       willStart: true,
-      findingHold: null,
       wait: null,
     },
   });

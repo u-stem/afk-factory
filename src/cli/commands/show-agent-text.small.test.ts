@@ -100,7 +100,6 @@ const DETAIL = detail({
     entries: [...ENTRIES],
     requestedAt: "2026-12-04T00:45:00.000Z",
     willStart: true,
-    findingHold: null,
     wait: null,
   },
 });

@@ -265,9 +265,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             requestedAt: item.changeRequest.requestedAt.toISOString(),
             // 今の状態で始まるか。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決める。MCP の入口には出さない。
             willStart: item.changeRequest.willStart,
-            // レビューの指摘だけの依頼を始めない理由。画面と CLI が、知らせの帯に出す。MCP の入口には出さない。
-            findingHold: item.changeRequest.findingHold,
-            // 依頼を止めているものと、それを解く側。枠を待つだけなら null。MCP の入口には出さない。
+            // 依頼を止めているものと、それを解く側。枠を待つだけなら null。画面の知らせの帯と、CLI の「修正依頼」の節が、文を選ぶのに使う。MCP の入口には出さない。
             wait: item.changeRequest.wait,
           },
     createdAt: item.createdAt.toISOString(),

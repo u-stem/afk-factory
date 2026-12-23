@@ -147,7 +147,6 @@ const FULL_DETAIL: WorkItemDetail = detail({
     entries: [FINDING_ENTRY, HUMAN_ENTRY],
     requestedAt: REQUESTED_AT,
     willStart: true,
-    findingHold: null,
     wait: null,
   },
 });
@@ -339,7 +338,6 @@ describe("withoutReviewText", () => {
           entries: [{ ...FINDING_ENTRY, finding: null }],
           requestedAt: REQUESTED_AT,
           willStart: true,
-          findingHold: null,
           wait: null,
         },
       }),
@@ -356,7 +354,6 @@ describe("withoutReviewText", () => {
           entries: [{ ...FINDING_ENTRY, reply: null }],
           requestedAt: REQUESTED_AT,
           willStart: true,
-          findingHold: null,
           wait: null,
         },
       }),

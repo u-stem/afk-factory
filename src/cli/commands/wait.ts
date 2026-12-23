@@ -26,7 +26,11 @@ import {
   attentionText,
 } from "@/shared/attention-text";
 import { holdsHumanEntry } from "@/shared/pull-request-conflict-text";
-import { changeRequestWaitOf } from "@/shared/request-entry-text";
+import {
+  type ChangeRequestWait,
+  changeRequestWaitOf,
+  holdsOnlyFindings,
+} from "@/shared/request-entry-text";
 import {
   attemptText,
   changeRequestWaitText,
@@ -221,26 +225,37 @@ function isAttentionOf(entry: AttentionEntry, id: string): boolean {
   return "workItemId" in entry && entry.workItemId === id;
 }
 
+// 並んでいる依頼が待っているもののうち、人が解くまで解けないので、待つのをやめるもの。
+const REQUEST_HOLDS: readonly ChangeRequestWait[] = [
+  "auto_run",
+  "finding_off",
+  "finding_review_off",
+  "finding_label",
+];
+
 // 並んでいる修正依頼が、人が解くまで始まらないなら、その文。
 // 衝突の解消の待ち(`resolution`)は、レビューの指摘の扱いが決まれば始まることがあり、重なりの待ちは、ひとりでに解けるので、含めない。
 // 人が今頼んだ中身を持つ依頼が始まらないのは、リポジトリを使ってはいけない印があるときだけである(サーバーの `queuedRequestWillStart`)。どの印かは、確認待ちの項目の応答にない。
-// 持たない依頼は、同じ印のためか、使用率などのひとりでに解ける待ちのためかを、応答から見分けられないので、含めない。
+// 持たない依頼が、同じ印で始まらないときは、次のどちらかなら含める。サーバーは、重なった理由のうち印だけを答えるので、隠れた理由を見落とさないため。
+// - 自動進行も切れている
+// - 指摘だけの依頼である。設定の切れかラベルの外れが隠れていても、応答から見分けられない。印も人が解くものなので、印だけのときも含める
+// 応答に `wait` の欄がない古いサーバーでは、持たない依頼の理由を読めないので、含めずに待ち続ける。
 function requestHoldOf(
   detail: WorkItemDetail,
   autoRun: boolean,
 ): string | undefined {
   const request = detail.changeRequest;
-  if (
-    request !== null &&
-    !request.willStart &&
-    holdsHumanEntry(request.entries)
-  ) {
+  if (request === null) return undefined;
+  if (!request.willStart && holdsHumanEntry(request.entries)) {
     return "リポジトリを使えないため、並んでいる修正依頼を始められません";
   }
-  const wait = changeRequestWaitOf(request, autoRun);
-  return wait === undefined || wait === "resolution"
-    ? undefined
-    : changeRequestWaitText(wait);
+  const wait = changeRequestWaitOf(request);
+  if (wait === undefined) return undefined;
+  const held =
+    REQUEST_HOLDS.includes(wait) ||
+    (wait === "repository_unavailable" &&
+      (!autoRun || holdsOnlyFindings(request.entries)));
+  return held ? changeRequestWaitText(wait) : undefined;
 }
 
 // 項目の今を読む。消されていれば undefined。確かめられる PR は、欄を持たない古いサーバーでも `--for` なしの待ちが動くよう、`forCheckable` のときだけ読む。

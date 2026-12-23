@@ -490,11 +490,7 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.timeZone,
   );
   const { entries } = changeRequest;
-  const wait = changeRequestWaitOf(
-    changeRequest,
-    undefined,
-    detail.startBlocker,
-  );
+  const wait = changeRequestWaitOf(changeRequest);
   const body =
     hasGithubEntry(entries) || hasFindingEntry(entries)
       ? entries.flatMap((entry, index) => [
@@ -511,7 +507,6 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
     // 依頼が始まらずに待っているときは、その理由を、画面の知らせの帯と同じ文で言う。
-    // 自動進行が切れているための待ち(`auto_run`)は、端末が自動進行の入切を読まないので、ここでは言えない。
     ...(wait === undefined
       ? []
       : dimSentence(changeRequestWaitText(wait), env)),

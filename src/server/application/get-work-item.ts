@@ -2,10 +2,7 @@ import type { CommentIntakeBackoff } from "@/server/application/comment-intake-b
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
-import {
-  findingHoldOf,
-  findingSwitchOf,
-} from "@/server/application/finding-fix-hold";
+import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { judgeAuditRequest } from "@/server/application/judge-audit-request";
@@ -139,8 +136,6 @@ export type WorkItemDetail = WorkItem & {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
     readonly willStart: boolean;
-    /** レビューの指摘だけの依頼を、始めない理由。設定の「指摘の自動修正」が切れている(`setting_off`)か、「PR のレビュー」が切れている(`review_off`)か、ラベルが付いていると確かめられない(`label_gone`)。指摘だけの依頼でないか、確かめを待っているだけのときは null。 */
-    readonly findingHold: "setting_off" | "review_off" | "label_gone" | null;
     /** 依頼を止めているものと、それを解く側(`PullRequestWaits.requestWaitOf`)。枠を待つだけなら null。`pullRequestWait` が、レビューの待ちを先に言うときも、依頼の理由を読めるように持つ。 */
     readonly wait: PullRequestWaitStop | null;
   } | null;
@@ -643,7 +638,6 @@ export function createGetWorkItem(deps: {
     const latestRun = latestImplementationRun(allRuns);
     const queued = deps.changeRequests.findQueued(id);
     // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
-    // 画面には、始まらない理由が分かるものだけを出す。確かめを待っているだけのときは、理由を出さない。
     const switches = {
       settings: deps.settings.get(),
       findingHolds: deps.findingHolds,
@@ -724,7 +718,6 @@ export function createGetWorkItem(deps: {
                 findingFixReady(queued) &&
                 // レビューの指摘の扱いを待つ間は、急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
                 !isHeldByReview(queued, latestRun, deps.reviewHold),
-              findingHold: findingHoldOf(queued, switches),
               wait: deps.pullRequestWaits.requestWaitOf(queued, latestRun),
             },
       commentIntake,

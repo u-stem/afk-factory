@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  answersEntryQuestion,
   type ChangeRequestEntryKind,
   isChangeRequestEntryKind,
+  isFindingOnly,
 } from "@/server/domain/change-request";
+import type { ChangeRequestStop } from "@/shared/api-types";
 import {
+  type ChangeRequestWait,
   changeRequestWaitOf,
   COMMENT_INTAKE_NOTICES,
   commentIntakeNotice,
@@ -16,8 +18,8 @@ import {
   GITHUB_SOURCE_LABEL,
   hasFindingEntry,
   hasGithubEntry,
+  holdsOnlyFindings,
   OUTDATED_LABEL,
-  waitsForAutoRun,
 } from "@/shared/request-entry-text";
 
 // 時刻の書き方を、実行する場所の時間帯に頼らず決めるため。
@@ -44,6 +46,41 @@ describe("hasFindingEntry", () => {
 
   test("is false for entries without a finding", () => {
     expect(hasFindingEntry([{ finding: null }, {}])).toBe(false);
+  });
+});
+
+describe("holdsOnlyFindings and the one of the server", () => {
+  // 表の型が、種別の抜けを許さない。
+  const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
+    screen: false,
+    conflict: false,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: true,
+  };
+
+  test.each(Object.keys(EXPECTED).filter(isChangeRequestEntryKind))(
+    "agree on a request of %s, alone and with a finding",
+    (kind) => {
+      const requests = [
+        [{ kind }],
+        [{ kind: "review_finding" }, { kind }],
+      ] as const;
+
+      expect(requests.map(holdsOnlyFindings)).toEqual([
+        EXPECTED[kind],
+        EXPECTED[kind],
+      ]);
+      expect(requests.map(isFindingOnly)).toEqual(
+        requests.map(holdsOnlyFindings),
+      );
+    },
+  );
+
+  test("agree on a request without entries", () => {
+    expect([holdsOnlyFindings([]), isFindingOnly([])]).toEqual([false, false]);
   });
 });
 
@@ -128,205 +165,86 @@ describe("entryText", () => {
   });
 });
 
-describe("waitsForAutoRun", () => {
-  test("is true for comments only while auto run is off", () => {
-    expect(waitsForAutoRun([{ kind: "issue_comment" }], false)).toBe(true);
-  });
-
-  test("is false for comments only while auto run is on", () => {
-    expect(waitsForAutoRun([{ kind: "issue_comment" }], true)).toBe(false);
-  });
-
-  test("is false when auto run is not known", () => {
-    expect(waitsForAutoRun([{ kind: "issue_comment" }], undefined)).toBe(false);
-  });
-
-  test("is true for findings of a review only while auto run is off", () => {
-    expect(waitsForAutoRun([{ kind: "review_finding" }], false)).toBe(true);
-  });
-
-  test("is false when a typed entry is among the comments", () => {
-    expect(
-      waitsForAutoRun([{ kind: "issue_comment" }, { kind: "screen" }], false),
-    ).toBe(false);
-  });
-});
-
-describe("waitsForAutoRun against the domain", () => {
-  // `shared` はサーバーの層を import できないので、種別の判断を写している。写しが食い違わないことを、すべての種別で確かめる。
-  // 表の型が、種別の抜けを許さない。
-  const EXPECTED: Record<ChangeRequestEntryKind, boolean> = {
-    screen: false,
-    conflict: false,
-    auto_conflict: true,
-    review_comment: true,
-    review: true,
-    issue_comment: true,
-    review_finding: true,
-  };
-
-  const KINDS = Object.keys(EXPECTED).filter(isChangeRequestEntryKind);
-
-  test.each(KINDS)("%s waits for auto run as the table says", (kind) => {
-    expect(waitsForAutoRun([{ kind }], false)).toBe(EXPECTED[kind]);
-  });
-
-  test.each(KINDS)("%s agrees with startsWithoutAutoRun", (kind) => {
-    expect(waitsForAutoRun([{ kind }], false)).toBe(
-      !answersEntryQuestion("startsWithoutAutoRun", kind),
-    );
-  });
-});
-
 describe("changeRequestWaitOf", () => {
-  const AUTO = { entries: [{ kind: "auto_conflict" }] };
+  // サーバーは、依頼を止めているものを、`cause` で答える。
+  const requestOf = (
+    kind: string,
+    cause: ChangeRequestStop["cause"] | null,
+    willStart = cause === null,
+  ) => ({
+    entries: [{ kind }],
+    willStart,
+    wait: cause === null ? null : { cause },
+  });
 
   test("is nothing without a queued request", () => {
-    expect(changeRequestWaitOf(null, false)).toBeUndefined();
+    expect(changeRequestWaitOf(null)).toBeUndefined();
   });
 
-  test("waits for the resolution when a request of the factory does not start", () => {
-    expect(changeRequestWaitOf({ ...AUTO, willStart: false }, true)).toBe(
-      "resolution",
-    );
+  test("is nothing for a request that only waits for a slot", () => {
+    expect(changeRequestWaitOf(requestOf("screen", null))).toBeUndefined();
   });
 
-  test("waits for the resolution when it does not start and auto run is off", () => {
-    expect(changeRequestWaitOf({ ...AUTO, willStart: false }, false)).toBe(
-      "resolution",
-    );
-  });
-
-  test.each([
-    ["setting_off", "finding_off"],
-    ["review_off", "finding_review_off"],
-    ["label_gone", "finding_label"],
-  ] as const)(
-    "waits for the reason that findings are held: %s",
-    (findingHold, expected) => {
-      expect(
-        changeRequestWaitOf(
-          {
-            entries: [{ kind: "review_finding" }],
-            willStart: false,
-            findingHold,
-          },
-          true,
-        ),
-      ).toBe(expected);
-    },
-  );
-
-  test("names the hold of the findings before auto run", () => {
-    expect(
-      changeRequestWaitOf(
-        {
-          entries: [{ kind: "review_finding" }],
-          willStart: false,
-          findingHold: "setting_off",
-        },
-        false,
-      ),
-    ).toBe("finding_off");
-  });
-
-  test("waits for nothing for findings that are not held", () => {
-    expect(
-      changeRequestWaitOf(
-        {
-          entries: [{ kind: "review_finding" }],
-          willStart: true,
-          findingHold: null,
-        },
-        true,
-      ),
-    ).toBeUndefined();
-  });
-
-  test("waits for nothing when a request of the factory starts", () => {
-    expect(
-      changeRequestWaitOf({ ...AUTO, willStart: true }, true),
-    ).toBeUndefined();
-  });
-
-  test("waits for auto run when a request of comments waits while auto run is off", () => {
-    expect(
-      changeRequestWaitOf(
-        { entries: [{ kind: "issue_comment" }], willStart: false },
-        false,
-      ),
-    ).toBe("auto_run");
-  });
-
-  test.each([
+  // どの種別の依頼を何が止めるかは、サーバーが決める。ここでは、種別によらず、答えのとおりに言う。
+  test.each<[ChangeRequestStop["cause"], ChangeRequestWait]>([
+    ["repository_unavailable", "repository_unavailable"],
+    ["finding_off", "finding_off"],
+    ["finding_review_off", "finding_review_off"],
+    ["finding_label_gone", "finding_label"],
+    ["finding_label_unverified", "finding_label_unverified"],
+    ["auto_run_off", "auto_run"],
+    ["review_undecided", "resolution"],
+    ["usage_limited", "usage_limited"],
+    ["usage_threshold", "usage_threshold"],
     ["repository_busy", "repository_busy"],
     ["pull_request_busy", "pull_request_busy"],
-  ] as const)(
-    "waits for the other run when the item is marked %s",
-    (startBlocker, expected) => {
-      expect(
-        changeRequestWaitOf(
-          { entries: [{ kind: "screen" }], willStart: true },
-          true,
-          startBlocker,
-        ),
-      ).toBe(expected);
+  ])("tells what stops the request: %s", (cause, expected) => {
+    expect(
+      ["screen", "issue_comment", "review_finding"].map((kind) =>
+        changeRequestWaitOf(requestOf(kind, cause)),
+      ),
+    ).toEqual([expected, expected, expected]);
+  });
+
+  test.each<ChangeRequestStop["cause"]>([
+    "ci_running",
+    "paused_by_person",
+    "resume_needed",
+    "answer_needed",
+  ])("is nothing for a cause that never stops a request: %s", (cause) => {
+    expect(changeRequestWaitOf(requestOf("screen", cause))).toBeUndefined();
+  });
+
+  test.each<ChangeRequestStop["cause"]>([
+    "auto_run_off",
+    "usage_threshold",
+    "usage_limited",
+    "repository_unavailable",
+    "review_undecided",
+  ])(
+    "waits for the resolution when a request of the factory does not start for %s",
+    (cause) => {
+      expect(changeRequestWaitOf(requestOf("auto_conflict", cause))).toBe(
+        "resolution",
+      );
     },
   );
 
-  test("names the wait for auto run before the wait for the other run", () => {
+  test("tells the other run for a request of the factory that starts after it", () => {
     expect(
-      changeRequestWaitOf(
-        { entries: [{ kind: "issue_comment" }], willStart: false },
-        false,
-        "repository_busy",
-      ),
-    ).toBe("auto_run");
+      changeRequestWaitOf(requestOf("auto_conflict", "repository_busy", true)),
+    ).toBe("repository_busy");
   });
 
-  test("waits for nothing for a mark that is not a wait for another run", () => {
-    expect(
-      changeRequestWaitOf(
-        { entries: [{ kind: "screen" }], willStart: true },
-        true,
-        "ci_running",
-      ),
-    ).toBeUndefined();
-  });
-
-  test("waits for nothing when a request of comments does not start for another reason", () => {
-    expect(
-      changeRequestWaitOf(
-        { entries: [{ kind: "issue_comment" }], willStart: false },
-        true,
-      ),
-    ).toBeUndefined();
-  });
-
-  test.each([
-    [["conflict"]],
-    [["auto_conflict", "conflict"]],
-    [["auto_conflict", "screen"]],
-  ])(
-    "waits for nothing when a human asked for the request %p, even when it does not start",
-    (kinds) => {
+  // `wait` の欄を持たない古いサーバーの応答。
+  test.each(["screen", "issue_comment", "auto_conflict"])(
+    "is nothing for the answer of a server without the reason (%s)",
+    (kind) => {
       expect(
-        changeRequestWaitOf(
-          { entries: kinds.map((kind) => ({ kind })), willStart: false },
-          true,
-        ),
+        changeRequestWaitOf({ entries: [{ kind }], willStart: false }),
       ).toBeUndefined();
     },
   );
-
-  test("waits for nothing when a human asked, whatever auto run is", () => {
-    expect(
-      changeRequestWaitOf(
-        { entries: [{ kind: "screen" }], willStart: true },
-        false,
-      ),
-    ).toBeUndefined();
-  });
 });
 
 describe("commentIntakeNotice", () => {

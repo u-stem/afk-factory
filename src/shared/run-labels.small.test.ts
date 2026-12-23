@@ -1571,6 +1571,10 @@ describe("revisionStateOf", () => {
     ["finding_off", "waiting_finding_off"],
     ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],
+    ["finding_label_unverified", "waiting_finding_check"],
+    ["repository_unavailable", "waiting_access"],
+    ["usage_threshold", "waiting_usage_threshold"],
+    ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
   ] as const)(
@@ -1664,6 +1668,22 @@ describe("revisionNoticeText", () => {
       "waiting_finding_label",
       "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
     ],
+    [
+      "waiting_finding_check",
+      "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+    ],
+    [
+      "waiting_access",
+      "リポジトリを使えないためまだ始めません。使えるようになると始めます",
+    ],
+    [
+      "waiting_usage_threshold",
+      "使用率が新しく着手しない値に達しているためまだ始めません。下がると始めます",
+    ],
+    [
+      "waiting_usage_limit",
+      "利用の上限に達しているためまだ始めません。解除されると始めます",
+    ],
     ["failed", "修正できませんでした。PR は依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
@@ -1677,6 +1697,10 @@ describe("changeRequestWaitText", () => {
     ["finding_off", "waiting_finding_off"],
     ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],
+    ["finding_label_unverified", "waiting_finding_check"],
+    ["repository_unavailable", "waiting_access"],
+    ["usage_threshold", "waiting_usage_threshold"],
+    ["usage_limited", "waiting_usage_limit"],
     ["repository_busy", "waiting_repository"],
     ["pull_request_busy", "waiting_pull_request"],
   ] as const)(

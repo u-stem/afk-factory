@@ -27,14 +27,12 @@ export type BandItem = Pick<
  *
  * @param item 作業項目。
  * @param run 今の実行。着手待ちは、今の実行を持たない(`currentRunOf`)。
- * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。省いても同じ。入力待ちの帯が、上限に達したことを言うのに使う。
  * @returns 一覧の行の関数に渡す事実。
  */
 export function bandFactsOf(
   item: BandItem,
   run: Run | undefined,
-  autoRun: boolean | undefined,
   fixLimit?: number,
 ) {
   return {
@@ -47,12 +45,8 @@ export function bandFactsOf(
     cancelReason: item.cancelReason,
     // 入力待ちは、人が答えた後は、続きの枠を待っていることを、帯が言う。
     inputState: item.inputRequest?.state ?? null,
-    // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
-    changeRequestWait: changeRequestWaitOf(
-      item.changeRequest,
-      autoRun,
-      item.startBlocker,
-    ),
+    // 並んでいる依頼を、サーバーが答えた理由が止めているときは、帯が、その理由を言う。
+    changeRequestWait: changeRequestWaitOf(item.changeRequest),
     // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
     postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
     // 外したリポジトリの項目は、CI が通っても自動では完了にならないので、帯の文が変わる。

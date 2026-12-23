@@ -98,7 +98,6 @@ export type WorkLogData = {
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
- * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときは null。
  * @param focusLastStatement 作業ログのタブへ、最後の文を求めて着いたか(URL の問い合わせ `at`)。
@@ -110,7 +109,6 @@ export function WorkItemDetailPage({
   runs,
   products,
   fixLimit,
-  autoRun,
   ciFiles,
   workLog,
   focusLastStatement,
@@ -121,7 +119,6 @@ export function WorkItemDetailPage({
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
-  autoRun: boolean | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
   focusLastStatement: boolean;
@@ -137,7 +134,6 @@ export function WorkItemDetailPage({
       runs={runs}
       products={products}
       fixLimit={fixLimit}
-      autoRun={autoRun}
       ciFiles={ciFiles}
       workLog={workLog}
       focusLastStatement={focusLastStatement}
@@ -152,7 +148,6 @@ function WorkItemDetailView({
   runs,
   products,
   fixLimit,
-  autoRun,
   ciFiles,
   workLog,
   focusLastStatement,
@@ -163,7 +158,6 @@ function WorkItemDetailView({
   runs: readonly Run[];
   products: readonly ProductOption[];
   fixLimit: number | undefined;
-  autoRun: boolean | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
   focusLastStatement: boolean;
@@ -183,7 +177,7 @@ function WorkItemDetailView({
     runs.some(hasClockText) || item.commentIntakeResumesAt !== null,
   );
   // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。着手待ちは、今の実行を持たない(currentRunOf)。
-  const facts = bandFactsOf(item, run, autoRun, fixLimit);
+  const facts = bandFactsOf(item, run, fixLimit);
   const pullRequest = currentPullRequestOf(run);
   const risk = currentRiskOf(item.status, runs);
   const autoReview = currentAutoReviewOf(item.status, runs);

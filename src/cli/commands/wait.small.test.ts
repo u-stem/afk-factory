@@ -13,6 +13,7 @@ import {
   summary,
 } from "@/cli/fakes.test-support";
 import type {
+  ChangeRequestStop,
   Factory,
   Run,
   StartBlocker,
@@ -754,15 +755,15 @@ describe("afkctl wait --for checkable", () => {
       ],
       requestedAt: "2026-12-07T03:00:00.000Z",
       willStart: false,
-      findingHold: "label_gone",
-      wait: null,
+      wait: { cause: "finding_label_gone", actor: "person" },
     },
   };
 
   // 中身が1件の、並んでいる修正依頼。
   const requestOf = (
-    kind: "screen" | "issue_comment",
-    willStart: boolean,
+    kind: "screen" | "issue_comment" | "review_finding",
+    cause: ChangeRequestStop["cause"] | null,
+    willStart = cause === null,
   ): WorkItemDetail["changeRequest"] => ({
     entries: [
       {
@@ -776,8 +777,7 @@ describe("afkctl wait --for checkable", () => {
     ],
     requestedAt: "2026-12-07T03:00:00.000Z",
     willStart,
-    findingHold: null,
-    wait: null,
+    wait: cause === null ? null : { cause, actor: "factory" },
   });
 
   test("returns at once when the pull request can be checked already", async () => {
@@ -879,22 +879,24 @@ describe("afkctl wait --for checkable", () => {
       "自動進行が切れているため",
       {
         ...IN_REVIEW,
-        changeRequest: {
-          entries: [
-            {
-              id: "e-1",
-              kind: "issue_comment",
-              github: null,
-              finding: null,
-              body: "名前を直す",
-              reply: null,
-            },
-          ],
-          requestedAt: "2026-12-07T03:00:00.000Z",
-          willStart: false,
-          findingHold: null,
-          wait: null,
-        },
+        changeRequest: requestOf("issue_comment", "auto_run_off"),
+      },
+    ],
+    // リポジトリの印が重なると、サーバーは印だけを答える。
+    [
+      "リポジトリを使えないためまだ始めません",
+      {
+        ...IN_REVIEW,
+        changeRequest: requestOf("issue_comment", "repository_unavailable"),
+      },
+    ],
+    // 指摘だけの依頼では、設定の切れかラベルの外れが、リポジトリの印に隠れていることがある。
+    [
+      "リポジトリを使えないためまだ始めません",
+      {
+        ...IN_REVIEW,
+        autoRun: true,
+        changeRequest: requestOf("review_finding", "repository_unavailable"),
       },
     ],
     [
@@ -928,7 +930,10 @@ describe("afkctl wait --for checkable", () => {
     ],
     [
       "リポジトリを使えないため、並んでいる修正依頼を始められません",
-      { ...IN_REVIEW, changeRequest: requestOf("screen", false) },
+      {
+        ...IN_REVIEW,
+        changeRequest: requestOf("screen", "repository_unavailable"),
+      },
     ],
     // 指摘の修正などを待つ間、サーバーは、レビューの項目を人の出番から外す。
     [
@@ -1106,21 +1111,49 @@ describe("afkctl wait --for checkable", () => {
           ],
           requestedAt: "2026-12-07T03:00:00.000Z",
           willStart: false,
-          findingHold: null,
-          wait: null,
+          wait: { cause: "review_undecided", actor: "factory" },
         },
       },
     ],
     [
       "a request of the person that will start",
-      { ...IN_REVIEW, changeRequest: requestOf("screen", true) },
+      { ...IN_REVIEW, changeRequest: requestOf("screen", null) },
     ],
     [
       "a request that waits for the usage to go down",
       {
         ...IN_REVIEW,
         autoRun: true,
-        changeRequest: requestOf("issue_comment", false),
+        changeRequest: requestOf("issue_comment", "usage_threshold"),
+      },
+    ],
+    [
+      "a request of the person that waits for the usage limit",
+      {
+        ...IN_REVIEW,
+        changeRequest: requestOf("screen", "usage_limited", true),
+      },
+    ],
+    [
+      "a request that waits for the check of the label",
+      {
+        ...IN_REVIEW,
+        changeRequest: requestOf("issue_comment", "finding_label_unverified"),
+      },
+    ],
+    [
+      "a request of comments that waits for another run",
+      {
+        ...IN_REVIEW,
+        changeRequest: requestOf("issue_comment", "repository_busy", true),
+      },
+    ],
+    [
+      "a request of comments whose repository cannot be used while the auto run is on",
+      {
+        ...IN_REVIEW,
+        autoRun: true,
+        changeRequest: requestOf("issue_comment", "repository_unavailable"),
       },
     ],
     [

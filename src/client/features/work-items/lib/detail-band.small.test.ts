@@ -7,7 +7,7 @@ import {
   type BandReasonItem,
   bandSaysFixLimit,
 } from "@/client/features/work-items/lib/detail-band";
-import type { WorkItemRunSummary } from "@/shared/api-types";
+import type { ChangeRequestStop, WorkItemRunSummary } from "@/shared/api-types";
 import { postMergeBandText } from "@/shared/post-merge-text";
 import {
   PR_MERGED_DONE_TEXT,
@@ -79,70 +79,80 @@ function stopWith(
 
 describe("bandFactsOf", () => {
   test("has no current run while the item waits", () => {
-    expect(bandFactsOf(bandItem(), undefined, undefined).run).toBeNull();
+    expect(bandFactsOf(bandItem(), undefined).run).toBeNull();
   });
 
   test("has no queued request without a change request", () => {
-    expect(
-      bandFactsOf(bandItem(), undefined, undefined).changeRequestQueued,
-    ).toBe(false);
+    expect(bandFactsOf(bandItem(), undefined).changeRequestQueued).toBe(false);
   });
 
   test("has no input state without an input request", () => {
-    expect(bandFactsOf(bandItem(), undefined, undefined).inputState).toBeNull();
+    expect(bandFactsOf(bandItem(), undefined).inputState).toBeNull();
   });
 
-  // GitHub のコメントだけの依頼。人が今頼んだ中身を持たないので、自動進行が切れていると始まらない。
-  const GITHUB_ONLY_REQUEST: NonNullable<BandItem["changeRequest"]> = {
-    entries: [
-      {
-        id: "entry-1",
-        kind: "issue_comment",
-        body: "please fix",
-        github: null,
-        finding: null,
-        reply: null,
-      },
+  // 止めているものが `cause` の、並んでいる依頼。
+  function requestStoppedBy(
+    kind: "screen" | "issue_comment" | "review_finding",
+    cause: ChangeRequestStop["cause"] | null,
+  ): NonNullable<BandItem["changeRequest"]> {
+    return {
+      entries: [
+        {
+          id: "entry-1",
+          kind,
+          body: "please fix",
+          github: null,
+          finding: null,
+          reply: null,
+        },
+      ],
+      requestedAt: "2026-12-17T00:00:00.000Z",
+      willStart: cause === null,
+      wait: cause === null ? null : { cause, actor: "factory" },
+    };
+  }
+
+  test.each([
+    [
+      "screen",
+      "repository_unavailable",
+      "リポジトリを使えないためまだ始めません。使えるようになると始めます",
     ],
-    requestedAt: "2026-12-17T00:00:00.000Z",
-    willStart: false,
-    findingHold: null,
-    wait: null,
-  };
-
-  test("marks a queued request that waits for the auto run", () => {
-    expect(
-      bandFactsOf(
-        bandItem({ status: "in_review", changeRequest: GITHUB_ONLY_REQUEST }),
-        undefined,
-        false,
-      ).changeRequestWait,
-    ).toBe("auto_run");
-  });
-
-  test("does not wait for the auto run while it is on", () => {
-    expect(
-      bandFactsOf(
-        bandItem({ status: "in_review", changeRequest: GITHUB_ONLY_REQUEST }),
-        undefined,
-        true,
-      ).changeRequestWait,
-    ).toBeUndefined();
-  });
-
-  test("marks a queued request that waits for the repository", () => {
-    expect(
-      bandFactsOf(
+    [
+      "issue_comment",
+      "usage_threshold",
+      "使用率が新しく着手しない値に達しているためまだ始めません。下がると始めます",
+    ],
+    [
+      "issue_comment",
+      "usage_limited",
+      "利用の上限に達しているためまだ始めません。解除されると始めます",
+    ],
+    [
+      "review_finding",
+      "usage_threshold",
+      "使用率が新しく着手しない値に達しているためまだ始めません。下がると始めます",
+    ],
+    [
+      "review_finding",
+      "finding_label_unverified",
+      "レビューのラベルを確かめています。確かめ終えると修正を始めます",
+    ],
+    ["screen", null, "実行の枠が空いたら修正を始めます"],
+  ] as const)(
+    "makes the band tell what stops a queued request (%s, %s)",
+    (kind, cause, text) => {
+      const facts = bandFactsOf(
         bandItem({
           status: "in_review",
-          startBlocker: "repository_busy",
-          changeRequest: GITHUB_ONLY_REQUEST,
+          changeRequest: requestStoppedBy(kind, cause),
         }),
         undefined,
-        true,
-      ).changeRequestWait,
-    ).toBe("repository_busy");
-  });
+      );
+
+      expect(stallBandTextOf(facts, 0)).toBe(text);
+    },
+  );
 
   test("takes from the stop whether no fix was started for want of budget", () => {
     expect(
@@ -151,7 +161,6 @@ describe("bandFactsOf", () => {
           status: "awaiting_input",
           inputRequest: stopWith({ fixNotStarted: true }),
         }),
-        undefined,
         undefined,
       ).fixNotStarted,
     ).toBe(true);
@@ -165,7 +174,6 @@ describe("bandFactsOf", () => {
           inputRequest: { ...stopWith({}), facts: null },
         }),
         undefined,
-        undefined,
       ).fixNotStarted,
     ).toBe(false);
   });
@@ -174,7 +182,6 @@ describe("bandFactsOf", () => {
     expect(
       bandFactsOf(
         bandItem({ status: "canceled", cancelReason: "issue_closed" }),
-        undefined,
         undefined,
       ).cancelReason,
     ).toBe("issue_closed");
@@ -185,7 +192,6 @@ describe("bandFactsOf", () => {
       bandFactsOf(
         bandItem({ status: "merge_checking", postMerge: "failed" }),
         undefined,
-        undefined,
       ).postMergeProblem,
     ).toBe("ci_failed");
   });
@@ -193,7 +199,6 @@ describe("bandFactsOf", () => {
   test("makes the band tell that a failed CI of a removed repository is not watched", () => {
     const facts = bandFactsOf(
       bandItem({ status: "merge_checking", postMerge: "failed_unwatched" }),
-      undefined,
       undefined,
     );
 
@@ -253,7 +258,7 @@ describe("bandOf", () => {
       label: "再レビューの待ち",
     },
   ])("shows $name", ({ band, reason, text, label }) => {
-    expect(bandOf(reason, bandFactsOf(band, undefined, undefined), 0)).toEqual({
+    expect(bandOf(reason, bandFactsOf(band, undefined), 0)).toEqual({
       text,
       label,
     });
@@ -301,7 +306,6 @@ describe("bandSaysFixLimit", () => {
         },
       }),
       undefined,
-      undefined,
       fixLimit,
     ),
     run,
@@ -340,8 +344,8 @@ describe("bandSaysFixLimit", () => {
   });
 
   test("is false when the band has no text", () => {
-    expect(
-      bandSaysFixLimit(bandFactsOf(bandItem(), undefined, undefined, 2), 0),
-    ).toBe(false);
+    expect(bandSaysFixLimit(bandFactsOf(bandItem(), undefined, 2), 0)).toBe(
+      false,
+    );
   });
 });
