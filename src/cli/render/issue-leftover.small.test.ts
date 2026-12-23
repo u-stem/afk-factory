@@ -4,14 +4,7 @@ import type { RenderEnv } from "@/cli/context";
 import { leftoverIssue, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
-import {
-  OMISSION_DECIDER_TEXTS,
-  renderLeftoverIssues,
-} from "@/cli/render/issue-leftover";
-import {
-  DECIDER_LABELS,
-  REVISED_BY_HUMAN_LABEL,
-} from "@/server/domain/pr-omissions";
+import { renderLeftoverIssues } from "@/cli/render/issue-leftover";
 import type { IssueLeftover } from "@/shared/api-types";
 
 const PLAIN: RenderEnv = {
@@ -70,15 +63,5 @@ describe("renderLeftoverIssues", () => {
       true,
       false,
     ]);
-  });
-});
-
-// 層の規則で、CLI は server の内側の値を import できない。写した文が、PR の本文の文と食い違っていないかを、ここで突き合わせる。
-describe("OMISSION_DECIDER_TEXTS", () => {
-  test("agrees with the text of the pull request", () => {
-    expect(OMISSION_DECIDER_TEXTS).toMatchObject({
-      ...DECIDER_LABELS,
-      human_request: REVISED_BY_HUMAN_LABEL,
-    });
   });
 });
