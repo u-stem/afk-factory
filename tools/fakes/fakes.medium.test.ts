@@ -579,6 +579,13 @@ describe("caffeinate wrapper", () => {
     }
   });
 
+  // 上限が誤って縮むと、見本や e2e の途中で終わる。24時間は待てないので、書き出した本文で確かめる。
+  test("is written with a limit of 24 hours", () => {
+    const body = readFileSync(join(fakes.bin, "caffeinate.body"), "utf8");
+
+    expect(body).toContain("\nleft=86400\n");
+  });
+
   test("ends by itself at the time limit and removes its pid file", async () => {
     const script = caffeinateScript(fakes.caffeinateState, 1);
     const child = Bun.spawn(["/bin/sh", "-c", script], {
