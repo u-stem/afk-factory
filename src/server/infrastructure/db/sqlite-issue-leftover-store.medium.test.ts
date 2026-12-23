@@ -6,6 +6,7 @@ import type { IssueLeftoverStore } from "@/server/application/ports/issue-leftov
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubIssueClosures,
+  githubIssueLeftovers,
   githubIssues,
   workItems,
   workItemStatusChanges,
@@ -250,4 +251,25 @@ describe("record", () => {
 
     expect(listedIds()).toEqual([]);
   });
+
+  // 閉じた項目は一覧に出ないので、行を直に読む。
+  test.each(["open", "unreadable", "closed"] as const)(
+    "does not rewrite the record of a closed Issue (%s)",
+    (observation) => {
+      addMerged("a");
+      store.record(new Map([["I_a", "open"]]), FIRST);
+      store.record(new Map([["I_a", "closed"]]), FIRST);
+
+      store.record(new Map([["I_a", observation]]), SECOND);
+
+      expect(db.select().from(githubIssueLeftovers).all()).toEqual([
+        {
+          githubNodeId: "I_a",
+          openSeenAt: FIRST,
+          unreadableAt: null,
+          closedSeenAt: FIRST,
+        },
+      ]);
+    },
+  );
 });
