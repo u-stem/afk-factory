@@ -269,10 +269,10 @@ describe("validateWorkItemChanges and the pattern", () => {
     });
   });
 
-  test("refuses the pattern as well when an unknown kind is sent while the item runs", () => {
+  test("refuses even the current pattern when an unknown kind is sent while the item runs", () => {
     expect(
       validateWorkItemChanges(
-        { kind: "epic", pattern: "requirements_first" },
+        { kind: "epic", pattern: "design_first" },
         item({ status: "running", pattern: "design_first" }),
         noProducts,
       ),
