@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 
 function render(source: string): string {
   return renderToStaticMarkup(

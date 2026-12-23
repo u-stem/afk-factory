@@ -1,3 +1,5 @@
+import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
+
 // 画面と `afkctl` が、同じ値を写して持つ、サーバーの入口の上限。
 // 写しは `src/shared/server-limits.ts` にある。型でこの値と結んであるので、ここを変えると型検査が落ちる。
 // 値を変えるときは、写しも同じ値に直す。
@@ -14,7 +16,19 @@ export const SEARCH_MAX_LENGTH = 200;
 /**
  * 要求の本文の上限(バイト)。512 KiB である。
  *
- * 正しい入力の最大は、エスケープを含めても約 250 KB である。
+ * 正しい入力の最大は、エスケープを含めても約 300 KB である(日本語の質問と、アシスタントの会話の6往復)。
  * 写しが型で結べるよう、式ではなく数のまま書く。
  */
 export const MAX_REQUEST_BODY_BYTES = 524_288;
+
+/** アシスタントへの質問の長さの上限(UTF-16 の単位)。 */
+export const ASSISTANT_QUESTION_MAX_LENGTH = ASSISTANT_LIMITS.question;
+
+/** アシスタントへ送れる、今までの会話の往復の数。 */
+export const ASSISTANT_TURNS_MAX = ASSISTANT_LIMITS.turns;
+
+/** 今までの会話の、1つの文の長さの上限(UTF-16 の単位)。 */
+export const ASSISTANT_TURN_TEXT_MAX_LENGTH = ASSISTANT_LIMITS.turnText;
+
+/** 見ている画面のパスの長さの上限。画面のパスは、項目の ID を含んでも、これより十分に短い。 */
+export const ASSISTANT_VIEW_PATH_MAX_LENGTH = 500;

@@ -336,7 +336,7 @@ describe("afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       5,
-      "afkctl: afk-factory に接続できませんでした（http://127.0.0.1:1）。",
+      "afkctl: AFK Factory に接続できませんでした（http://127.0.0.1:1）。",
     ]);
   });
 

@@ -473,6 +473,10 @@ const DATA_LOCATION = {
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
+    answerQuestion: async () => ({
+      ok: false,
+      refusal: { reason: "assistant_busy" },
+    }),
     checkWorkItemReadiness: async () => ({
       ok: true,
       value: { items: [], agent: "judged" },

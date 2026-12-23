@@ -3723,6 +3723,18 @@ for (const rewrite of CAPPED_REWRITES) {
 }
 
 describe("a rewrite in the body, when it is within the cap", () => {
+  test("counts toward the writes of the round", async () => {
+    for (let n = 1; n <= 11; n += 1) {
+      addReview(String(n), { report: report({ findings: [FINDING] }) });
+    }
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect(world.created).toHaveLength(10);
+  });
+
   test("pauses once before it", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run, pauses } = setUp();

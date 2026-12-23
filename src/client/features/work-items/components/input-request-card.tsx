@@ -1,6 +1,7 @@
 import { AnimatePresence, useIsPresent } from "motion/react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 import {
   FieldError,
   FormAlert,
@@ -17,7 +18,6 @@ import type {
   WorkItemDetail,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
 import { DisclosedList } from "@/client/features/work-items/components/disclosed-list";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";

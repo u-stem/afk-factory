@@ -3,7 +3,7 @@
 この文書が、事実の種類ごとの SSOT の一覧である。
 
 - 人もエージェントも、事実をどこに書くかは、この一覧で決める
-- 人が afk-factory の文書を読むときは、ここから始める
+- 人が AFK Factory の文書を読むときは、ここから始める
 - エージェントが作業を始めるときの入口は [CLAUDE.md](../CLAUDE.md) である
 
 事実は、種類ごとに SSOT を1つだけ決めて、そこに書く。
@@ -33,6 +33,7 @@
     - 確認待ちの PR ですることと、PR のレビューの頼み方: [docs/guide/pull-requests.md](./guide/pull-requests.md)
     - Issue から足す手順: [docs/guide/issues.md](./guide/issues.md)
     - 通知の入れ方と、出るとき: [docs/guide/notifications.md](./guide/notifications.md)
+    - 画面の右下のアシスタントへの聞き方: [docs/guide/assistant.md](./guide/assistant.md)
     - CLI と補完を入れる手順と、よく使うコマンド: [docs/guide/cli.md](./guide/cli.md)
     - MCP の登録と消し方の手順と、つながったかの確かめ方: [docs/guide/mcp.md](./guide/mcp.md)
     - 部品の関係と、1件の作業がたどる段階: [docs/guide/architecture.md](./guide/architecture.md)
@@ -71,7 +72,8 @@
   - いつ着手し、どの上限で止まるか、スリープの防止、人の出番: [docs/factory/limits.md](./factory/limits.md)
   - 離席の状態、始め方と終え方、戻ったときの要約の中身: [docs/factory/away.md](./factory/away.md)
   - エージェントの起こし方、渡すものと渡さないもの、拡張、モデルの呼び出しの記録、安全の境界: [docs/factory/agent.md](./factory/agent.md)
-- afk-factory の開発の決まり: [docs/development/](./development/)
+    - 画面の質問に答えるアシスタントに渡すものも、同じ文書にある
+- AFK Factory の開発の決まり: [docs/development/](./development/)
   - 層の構成と依存の規則（層が置くもの、依存の向き、境界、強制する道具、規則の変え方）: [docs/development/dependency-rules.md](./development/dependency-rules.md)
     - ほかの事実は、書かずに、この一覧の行き先へ書く
   - 版を固定した依存の、固定する理由、見直す時期、確認方法: [docs/development/dependencies.md](./development/dependencies.md)
@@ -101,5 +103,6 @@
   - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
+  - 右下のアシスタントのボタンと枠: [docs/ui/assistant.md](./ui/assistant.md)
 - 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

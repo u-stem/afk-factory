@@ -144,9 +144,12 @@ function setUp(
       const wanted = new Set(requested.map((comment) => comment.id));
       return {
         ok: true,
-        value: comments()
-          .filter((comment) => wanted.has(comment.id))
-          .map(content),
+        value: {
+          contents: comments()
+            .filter((comment) => wanted.has(comment.id))
+            .map(content),
+          refused: new Set<string>(),
+        },
       };
     },
   };

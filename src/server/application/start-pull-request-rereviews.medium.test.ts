@@ -233,6 +233,8 @@ function fakes(options: {
   readonly contents?: (
     ids: readonly string[],
   ) => GithubAnswer<readonly GithubCommentContent[]>;
+  /** 本文を GitHub に断られる返信の ID。 */
+  readonly refused?: ReadonlySet<string>;
   readonly reaction?: (subjectId: string) => ReactAnswer;
 }): Fakes {
   const reads: string[] = [];
@@ -269,12 +271,14 @@ function fakes(options: {
       readContents: async (requested) => {
         const ids = requested.map((comment) => comment.id);
         contents.push([...ids]);
-        return (
-          options.contents?.(ids) ?? {
-            ok: true,
-            value: ids.map((id) => content(id)),
-          }
-        );
+        const refused = new Set(ids.filter((id) => options.refused?.has(id)));
+        const answer = options.contents?.(ids) ?? {
+          ok: true,
+          value: ids.filter((id) => !refused.has(id)).map((id) => content(id)),
+        };
+        return answer.ok
+          ? { ok: true, value: { contents: answer.value, refused } }
+          : answer;
       },
     },
   };
@@ -1202,6 +1206,85 @@ describe("the text of a reply", () => {
     expect(replyRows()).toEqual([["reply-1", "ignored", "gone", 1]]);
   });
 
+  test("starts a re-review for the other replies and leaves out one that GitHub refuses", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan([reply("reply-1"), reply("reply-2")])),
+      },
+      refused: new Set(["reply-1"]),
+    });
+
+    await round(parts)();
+
+    expect([
+      statusOf(),
+      replyRows().map((row) => row.slice(0, 2)),
+      parts.reacted,
+    ]).toEqual(["todo", [["reply-2", "counted"]], ["reply-2"]]);
+  });
+
+  test("reads a refused reply again and counts it once GitHub shows it", async () => {
+    const refused = new Set(["reply-1"]);
+    const run = round(
+      fakes({
+        scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+        refused,
+      }),
+    );
+
+    await run();
+    const afterRefusal = [statusOf(), replyRows()];
+    refused.clear();
+    await run();
+
+    expect([afterRefusal, statusOf()]).toEqual([["reported", []], "todo"]);
+  });
+
+  test("says once that GitHub refuses the text of a reply", async () => {
+    const run = round(
+      fakes({
+        scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+        refused: new Set(["reply-1"]),
+      }),
+    );
+
+    await run();
+    await run();
+
+    expect(logs).toEqual([
+      "GitHub refused to show the text of 1 reply(ies) of the pull request acme/blog#7",
+    ]);
+  });
+
+  test("says again that GitHub refuses a reply after the text could be read", async () => {
+    const refused = new Set(["reply-1"]);
+    const scans = { "acme/blog#7": ok(scan([reply("reply-1")])) };
+    const run = round(
+      fakes({
+        scans,
+        refused,
+        // 空の本文は数えないので、読めた回にも、項目は確認待ちのまま残る。
+        contents: (ids) => ({
+          ok: true,
+          value: ids
+            .filter((id) => !refused.has(id))
+            .map((id) => content(id, { body: "" })),
+        }),
+      }),
+    );
+
+    await run();
+    refused.clear();
+    await run();
+    refused.add("reply-2");
+    scans["acme/blog#7"] = ok(scan([reply("reply-1"), reply("reply-2")]));
+    await run();
+
+    const line =
+      "GitHub refused to show the text of 1 reply(ies) of the pull request acme/blog#7";
+    expect(logs).toEqual([line, line]);
+  });
+
   test("still starts a re-review for the other replies when one is ignored", async () => {
     const parts = fakes({
       scans: {
@@ -1292,6 +1375,73 @@ describe("the text of a reply", () => {
     await round(parts)();
 
     expect(parts.reads).toEqual(["acme/blog#7"]);
+  });
+
+  // 書いた時刻を1秒ずつずらした返信。静かな時間が過ぎたところまで、時刻も進める。
+  function manyReplies(count: number): ReplyMeta[] {
+    now = new Date(REPLY_AT.getTime() + 100 * 1000 + INTAKE_QUIET_PERIOD_MS);
+    return Array.from({ length: count }, (_, index) =>
+      reply(`reply-${String(index).padStart(2, "0")}`, {
+        createdAt: new Date(REPLY_AT.getTime() + index * 1000),
+        updatedAt: new Date(REPLY_AT.getTime() + index * 1000),
+      }),
+    );
+  }
+
+  test("counts a later reply in the next round when refused replies filled the limit", async () => {
+    const many = manyReplies(REREVIEW_REPLIES_MAX + 1);
+    const run = round(
+      fakes({
+        scans: { "acme/blog#7": ok(scan(many)) },
+        refused: new Set(
+          many.slice(0, REREVIEW_REPLIES_MAX).map(({ id }) => id),
+        ),
+      }),
+    );
+
+    await run();
+    const afterRefusal = [statusOf(), replyRows()];
+    await run();
+
+    expect([
+      afterRefusal,
+      statusOf(),
+      replyRows().map((row) => row.slice(0, 2)),
+    ]).toEqual([
+      ["reported", []],
+      "todo",
+      [[`reply-${REREVIEW_REPLIES_MAX}`, "counted"]],
+    ]);
+  });
+
+  test("does not record a refused reply as over the limit when others fill it later", async () => {
+    const many = manyReplies(REREVIEW_REPLIES_MAX + 2);
+    const scans = { "acme/blog#7": ok(scan(many.slice(0, 1))) };
+    const run = round(fakes({ scans, refused: new Set(["reply-00"]) }));
+
+    await run();
+    scans["acme/blog#7"] = ok(scan(many));
+    await run();
+
+    expect([
+      replyRows().some((row) => row[0] === "reply-00"),
+      db.values(
+        sql`SELECT github_node_id FROM pull_request_review_replies WHERE reason = 'over_limit'`,
+      ),
+    ]).toEqual([false, [[`reply-${REREVIEW_REPLIES_MAX + 1}`]]]);
+  });
+
+  test("records no reply as over the limit when the text cannot be read", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan(manyReplies(REREVIEW_REPLIES_MAX + 1))),
+      },
+      contents: () => fail("gh_network"),
+    });
+
+    await round(parts)();
+
+    expect(replyRows()).toEqual([]);
   });
 
   test("counts only the oldest replies up to the limit, and records the others as seen", async () => {

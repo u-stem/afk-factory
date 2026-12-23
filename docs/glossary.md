@@ -45,7 +45,7 @@
 
 ### ひな形
 
-- 意味: 拡張リポジトリを作るときに写す、afk-factory に同梱したフォルダ（`templates/product-extension/`）
+- 意味: 拡張リポジトリを作るときに写す、AFK Factory に同梱したフォルダ（`templates/product-extension/`）
 - 違い: 「テンプレート」は、PR の本文の型である
   - ひな形は、リポジトリの中身の見本であり、PR の本文には関わらない
 - 定義: [repositories.md](./reference/repositories.md) の「ひな形から作る」
@@ -411,6 +411,13 @@
 
 - 意味: `.afk-factory/config.json` の有無と形を確かめること
 - 定義: [limits.md](./factory/limits.md) の「設定のファイルの確かめ方」
+
+### アシスタント
+
+- 意味: 画面の質問に、使い方のページと今の状況から答えるエージェント
+  - 読むだけで、操作はしない
+- 違い: 「調査」は、登録したプロダクトのコードを調べる作業項目である
+- 定義: [agent.md](./factory/agent.md) の「アシスタントの起動」
 
 ## 状態
 

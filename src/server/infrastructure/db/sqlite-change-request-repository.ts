@@ -490,6 +490,13 @@ export function createSqliteChangeRequestRepository(
       );
     },
 
+    clearReplies(entryIds) {
+      db.update(changeRequestEntries)
+        .set({ replyKind: null, replyBody: null, repliedAt: null })
+        .where(inArray(changeRequestEntries.id, [...entryIds]))
+        .run();
+    },
+
     findQueued(workItemId) {
       const row = db
         .select()

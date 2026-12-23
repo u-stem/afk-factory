@@ -235,6 +235,31 @@ describe("the dearu config", () => {
     );
   });
 
+  test.each([
+    ["in a sentence", "- afk-factory を使う。\n"],
+    ["at the end of a sentence", "- 使うのは afk-factory。\n"],
+    ["in a heading", "# afk-factory\n"],
+    ["before a code", "- afk-factory の `docs/` を読む。\n"],
+  ])("reports the old name of the product %s", async (_case, text) => {
+    const findings = await findingsOf(dearuLinter, text, SAMPLE_FILE);
+
+    expect(findings.map(({ message }) => message).join("\n")).toContain(
+      "製品の名前は",
+    );
+  });
+
+  test.each([
+    ["a code", "- `afk-factory` を消す。\n"],
+    ["a path", "- ~/.local/share/afk-factory/ を読む。\n"],
+    ["a longer name", "- afk-factory-dev を読む。\n"],
+  ])("lets %s keep the name as it is", async (_case, text) => {
+    const findings = await findingsOf(dearuLinter, text, SAMPLE_FILE);
+
+    expect(findings.map(({ message }) => message).join("\n")).not.toContain(
+      "製品の名前は",
+    );
+  });
+
   test("ignores a violation inside quotes", async () => {
     const findings = await findingsOf(
       dearuLinter,

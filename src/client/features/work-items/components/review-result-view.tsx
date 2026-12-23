@@ -10,15 +10,15 @@ import {
 import { AnimatePresence, m } from "motion/react";
 import { memo, type ReactNode, useId } from "react";
 
+import {
+  AgentMarkdown,
+  type HeadingBase,
+} from "@/client/components/agent-markdown";
 import { ExternalLink } from "@/client/components/external-link";
 import { proseHeadingClassName } from "@/client/components/markdown-prose";
 import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
-import {
-  AgentMarkdown,
-  type HeadingBase,
-} from "@/client/features/work-items/components/agent-markdown";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";

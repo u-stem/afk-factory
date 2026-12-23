@@ -658,6 +658,31 @@ describe("readPullRequestStates", () => {
     expect(answer.ok && [...answer.value.keys()]).toEqual(["PR_2"]);
   });
 
+  test("reads the other pull requests when GitHub refuses one", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: {
+            nodes: [
+              null,
+              { __typename: "PullRequest", id: "PR_2", state: "MERGED" },
+              null,
+            ],
+          },
+          errors: [
+            { type: "FORBIDDEN", path: ["nodes", 0] },
+            { type: "NOT_FOUND", path: ["nodes", 2] },
+          ],
+        },
+      },
+    ]);
+
+    expect(
+      await reader(command).readPullRequestStates(["PR_1", "PR_2", "PR_3"]),
+    ).toEqual({ ok: true, value: new Map([["PR_2", "merged"]]) });
+  });
+
   test("leaves out a pull request with a state that it does not know", async () => {
     const command = fakeGh([
       states([{ __typename: "PullRequest", id: "PR_1", state: "DRAFT" }]),
@@ -951,6 +976,23 @@ describe("readPullRequest", () => {
     });
   });
 
+  test("fails for a pull request that GitHub refuses", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: { viewer: { id: "U_me", login: "me" }, node: null },
+          errors: [{ type: "FORBIDDEN", path: ["node"] }],
+        },
+      },
+    ]);
+
+    expect(await reader(command).readPullRequest("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
   test("returns null for a head that is not a commit id", async () => {
     const answer = await reader(
       fakeGh([snapshot({ headRefOid: "refs/heads/main" })]),
@@ -1037,6 +1079,23 @@ describe("readHeadChecks", () => {
     name,
     status,
     conclusion,
+  });
+
+  test("fails for a pull request that GitHub refuses", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: { node: null },
+          errors: [{ type: "FORBIDDEN", path: ["node"] }],
+        },
+      },
+    ]);
+
+    expect(await reader(command).readHeadChecks("PR_1")).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
   });
 
   test("reads the head commit and the names and outcomes of its checks", async () => {

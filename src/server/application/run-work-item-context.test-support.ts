@@ -595,7 +595,11 @@ export function fakeContext(
         rewriteBody: unused,
         state: unused,
       },
-      changeRequests: { findByRunId: unused, recordReplies: unused },
+      changeRequests: {
+        findByRunId: unused,
+        recordReplies: unused,
+        clearReplies: unused,
+      },
       leaks: { scan: unused, scanText: unused },
       packageRegistry: { lookup: unused, readRecord: unused },
       packageRanges: SEMVER_RANGES,

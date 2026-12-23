@@ -22,7 +22,7 @@ const PULL_REQUEST = {
 };
 
 let db: AppDatabase;
-let state: PullRequestState;
+let state: PullRequestState | undefined;
 
 beforeEach(() => {
   db = openTestDatabase();
@@ -73,10 +73,15 @@ function round() {
     settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
     store: createSqlitePullRequestIntakeStore(db),
     github: {
-      readPullRequestStates: async (ids) => ({
-        ok: true,
-        value: new Map(ids.map((id) => [id, state])),
-      }),
+      readPullRequestStates: async (ids) => {
+        const known = state;
+        return {
+          ok: true,
+          value: new Map(
+            known === undefined ? [] : ids.map((id) => [id, known]),
+          ),
+        };
+      },
     },
     workItems: createSqliteWorkItemRepository(db),
     clock: { now: () => NOW },
@@ -120,6 +125,15 @@ describe("a work item whose pull request was closed before it started", () => {
 
   test("stays when the pull request is open", async () => {
     state = "open";
+
+    await round()();
+
+    expect(status()).toBe("todo");
+  });
+
+  // GitHub に断られた PR と、消えた PR は、答えに入らない。
+  test("stays when the state of the pull request is not known", async () => {
+    state = undefined;
 
     await round()();
 

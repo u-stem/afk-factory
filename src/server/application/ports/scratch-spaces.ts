@@ -11,7 +11,7 @@ export type ScratchSpace = {
 /**
  * 使い捨ての作業の場所を作る。
  *
- * 実行の場所(`RunFolders`)と違い、リポジトリも実行の記録も持たない。道具を渡さない判断(`judgeWithoutTools`)が、エージェントを起こすために使う。
+ * 実行の場所(`RunFolders`)と違い、リポジトリも実行の記録も持たない。道具を渡さない判断(`judgeWithoutTools`)と、アシスタント(`createAnswerQuestion`)が、エージェントを起こすために使う。
  */
 export interface ScratchSpaces {
   /**

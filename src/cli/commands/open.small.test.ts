@@ -102,7 +102,7 @@ describe("afkctl open", () => {
     expect([result.code, result.stdout, result.stderr.split("\n")[0]]).toEqual([
       0,
       "http://127.0.0.1:23500\n",
-      "サインインの番号を作れなかったので、番号のない URL を出します。afk-factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+      "サインインの番号を作れなかったので、番号のない URL を出します。AFK Factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
     ]);
   });
 
@@ -123,7 +123,7 @@ describe("afkctl open", () => {
     const result = await cli(["open"], refused, overrides);
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "サインインの番号を作れなかったので、URL だけを開きます。afk-factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
+      "サインインの番号を作れなかったので、URL だけを開きます。AFK Factory がアクセスキーを受け付けませんでした（HTTP 401、http://127.0.0.1:23500）。",
     );
   });
 

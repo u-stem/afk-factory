@@ -1,10 +1,10 @@
 import { useId } from "react";
 
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { REQUEST_CONTENT_LABEL } from "@/client/features/work-items/lib/revision";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";

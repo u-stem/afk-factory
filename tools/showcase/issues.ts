@@ -222,7 +222,7 @@ export function seedIntake(context: ShowcaseContext): void {
   issues.recordChanges(context.itemId("issue"), {
     bodyEditedAt: ago(60),
     newComments: ISSUE_CHANGES.comments.filter(
-      (comment) => !comment.body.includes("afk-factory がこの Issue"),
+      (comment) => !comment.body.includes("AFK Factory がこの Issue"),
     ).length,
     latestCommentAt: ago(30),
   });

@@ -1,5 +1,6 @@
 import {
   type AgentSession,
+  mergedCleanly,
   outputTail,
   type RunContext,
   RunFailure,
@@ -48,7 +49,7 @@ const MARKER_DETAIL_PATH_LENGTH = 100;
 export type Verified = {
   /** 直させた回数。 */
   readonly fixCount: number;
-  /** 検証を通ったときの、範囲の起点(`RunContext.base`)より後のコミットの SHA を、古い順に空白でつないだもの。 */
+  /** 検証を通ったときの、範囲の起点(`RunContext.base`)より後のコミットの SHA を、古い順に空白でつないだもの。空になるのは、衝突なしに取り込めた既定のブランチだけを push する実行(`mergedCleanly`)だけである。 */
   readonly commits: string;
   /** 検証を通ったときの HEAD のコミットの SHA。push するのは、このコミット。 */
   readonly head: string;
@@ -91,6 +92,11 @@ export type VerifyOptions = {
   readonly own?: boolean;
   /** 直させる起動の名前。省くと、起動する時点の実行の段階。 */
   readonly label?: LaunchLabel;
+  /**
+   * 主のセッションがまだないときだけ、直しの文の前に添える文を作る。
+   * エージェントを起こさずに検証へ来た実行(`mergedCleanly`)は、直しが最初の起動になり、作業項目も依頼も知らないためである。
+   */
+  readonly introduction?: () => string;
 };
 
 /**
@@ -104,7 +110,8 @@ export type VerifyOptions = {
  * 通らなかった検証の名前は、変わったときに実行へ書く。整形でない検証があれば、その名前を書く。次の検証で通れば、null に戻す。
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
  * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
- * コミットがなければ、直させずに失敗にする。段階は、検証に進める前に確かめるので、そのときの実装(直しの後なら直し)のまま残す。
+ * 衝突なしに取り込めた既定のブランチを push するための実行(`mergedCleanly`)は、足したコミットがなくても検証する。
+ * ほかの実行は、コミットがなければ、直させずに失敗にする。段階は、検証に進める前に確かめるので、そのときの実装(直しの後なら直し)のまま残す。
  * 修正の実行は、範囲の起点が HEAD の祖先でなければ(履歴を書き換えた)、検証のコマンドを流さずに、書き換える前へ戻らせる。
  *
  * 初期設定の項目は、検証のコマンドを、エージェントが書いた設定から読む(`findSetupProblems`)。読めない設定と、許していない変更も、直させる問題にする。
@@ -166,12 +173,26 @@ export async function verifyWithFixes(
     if (free) formatRounds += 1;
     else fixCount += 1;
     if (writes) deps.runs.update(run.id, { phase: "fixing", fixCount });
+    const fix = fixPrompt(problems.map(toFixProblem), () =>
+      deps.ids.generate(),
+    );
     await session.work(
-      fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
+      introduced(context, options.introduction, fix),
       "build",
       label,
     );
   }
+}
+
+// 直しの文。主のセッションがまだなければ、作業項目と依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
+function introduced(
+  context: RunContext,
+  introduction: VerifyOptions["introduction"],
+  fix: string,
+): string {
+  return introduction === undefined || context.usage.sessionId() !== null
+    ? fix
+    : `${introduction()}\n\n${fix}`;
 }
 
 // 実行の金額の残り。残りがなければ、数えるものが投げる失敗の詳細に、見つかった問題を続けて投げ直す。
@@ -273,6 +294,7 @@ type BranchState =
 // 離れていると、ブランチが空に見えても、エージェントはコミットしているかもしれないため。
 // HEAD は実行のブランチを指している。先頭は、そのブランチの参照から SHA で読み、以後は SHA だけで指す。
 // そのブランチにコミットがなければ、検証に進めず、`no_commits` で失敗にする。
+// 衝突なしに取り込めた実行だけは、範囲の起点(取り込みのマージのコミット)そのものを検証する。起点より前へ戻したブランチは、`verify` が履歴の書き換えとして直させる。
 async function inspectBranch(context: RunContext): Promise<BranchState> {
   const away = await headAway(context);
   if (away !== undefined) return { kind: "away", current: away.current };
@@ -281,7 +303,7 @@ async function inspectBranch(context: RunContext): Promise<BranchState> {
     context.run.branch,
   );
   const commits = head === undefined ? [] : await commitsOf(context, head);
-  if (head === undefined || commits.length === 0) {
+  if (head === undefined || (commits.length === 0 && !mergedCleanly(context))) {
     throw new RunFailure("no_commits", NO_COMMITS_DETAIL);
   }
   return { kind: "on", head, commits };
