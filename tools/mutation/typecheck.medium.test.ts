@@ -16,6 +16,7 @@ const TSCONFIG = JSON.stringify({
   compilerOptions: {
     strict: true,
     noUnusedLocals: true,
+    noUnusedParameters: true,
     moduleDetection: "force",
     types: [],
   },
@@ -25,10 +26,14 @@ const TSCONFIG = JSON.stringify({
 let repository: TestRepository;
 let workDir: string;
 
-async function prepare(source: string, signal = new AbortController().signal) {
+async function prepare(
+  source: string,
+  others: Readonly<Record<string, string>> = {},
+  signal = new AbortController().signal,
+) {
   repository = await createRepository(
     { "tsconfig.json": TSCONFIG },
-    { [SOURCE]: source },
+    { [SOURCE]: source, ...others },
   );
   workDir = join(dirname(repository.root), "work");
   mkdirSync(workDir);
@@ -68,7 +73,7 @@ describe("prepareChecks", () => {
   });
 
   test("gives no checks after the signal", async () => {
-    expect(await prepare("export {};\n", AbortSignal.abort())).toEqual([]);
+    expect(await prepare("export {};\n", {}, AbortSignal.abort())).toEqual([]);
   });
 });
 
@@ -82,6 +87,49 @@ describe("a check of a mutant inside an optional chain", () => {
     expect(
       await check?.(SOURCE, { ...mutant, mutatorName: "MethodExpression" }),
     ).toBe("passed");
+  });
+});
+
+describe("a check of a mutant that only leaves something unused", () => {
+  // 元のコード、置き換える部分、その置き換えの文。
+  test.each([
+    [
+      "a parameter of a condition",
+      'export function codeOf(kind: string) { return kind === "timeout" ? 3 : 0; }\n',
+      'kind === "timeout"',
+      "true",
+    ],
+    [
+      "a parameter of an emptied body",
+      "export function add(sink: string[], message: string) { sink.push(message); }\n",
+      "{ sink.push(message); }",
+      "{}",
+    ],
+    [
+      "a parameter of a removed call",
+      "export function add(sink: string[], message: string) { sink.push(message); }\n",
+      "sink.push(message);",
+      ";",
+    ],
+    [
+      "a local variable",
+      "export function f() { const a = Date.now(); return a > 1; }\n",
+      "a > 1",
+      "true",
+    ],
+    [
+      "an import",
+      'import { b } from "./b"; export const f = () => b > 1;\n',
+      "b > 1",
+      "true",
+    ],
+  ])("passes for %s", async (_case, source, original, replacement) => {
+    const [check] = await prepare(source, {
+      "b.ts": "export const b: number = 1;\n",
+    });
+    const start = source.indexOf(original) + 1;
+    const mutant = mutantOf(start, start + original.length, replacement);
+    expect(await check?.(SOURCE, mutant)).toBe("passed");
   });
 });
 
@@ -99,7 +147,7 @@ describe("a check", () => {
     expect([
       await check?.(SOURCE, mutantOf(26, 27, '""')),
       await check?.(SOURCE, mutantOf(26, 27, "2")),
-      await check?.(SOURCE, mutantOf(1, 7, "")),
+      await check?.(SOURCE, mutantOf(26, 27, "null")),
     ]).toEqual(["caught", "passed", "caught"]);
   });
 

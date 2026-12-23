@@ -40,6 +40,11 @@ export const startTypecheck: StartTypecheck = (tree) =>
       // 色が付くと、`error TS` の間に制御文字が入る。
       "--pretty",
       "false",
+      // 使われなくなっただけの誤りは、足りないテストを隠す。リポジトリの設定が有効にしていても、切る。
+      "--noUnusedLocals",
+      "false",
+      "--noUnusedParameters",
+      "false",
     ],
     { cwd: tree, stdio: ["ignore", "pipe", "ignore"] },
   );
