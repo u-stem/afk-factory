@@ -6,7 +6,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { AwayLayer } from "@/client/app/away-layer";
 import {
@@ -132,6 +132,12 @@ export function AppShell() {
   const awayOpen = away.view !== null;
   // 右下のアシスタントの枠の開閉。サイドバーの外の ⌘K からも開く。
   const assistant = useAssistantPanel();
+  // 打ちかけの質問と、届いている途中の答えは、枠を閉じていても、保存していない入力と同じに扱う。
+  const assistantBusy = useRef(false);
+  const readReloadActivity = useCallback(() => {
+    const activity = readActivity();
+    return assistantBusy.current ? { ...activity, dirty: true } : activity;
+  }, [readActivity]);
   const roomBesidePanel = useMediaQuery(ROOM_BESIDE_PANEL_QUERY);
   useEffect(() => {
     awayPresence.set(awayOpen);
@@ -154,7 +160,7 @@ export function AppShell() {
     factory?.version.commit ?? null,
     probeServer,
     awayOpen,
-    readActivity,
+    readReloadActivity,
   );
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
@@ -372,6 +378,7 @@ export function AppShell() {
               path={pathname}
               isOverUsage={(now) => isOverUsageThreshold(factory, now)}
               docLabel={docLinkLabel}
+              busy={assistantBusy}
             />
             {/* 離席中は、どの画面でも、画面全体を覆う。 */}
             <AwayLayer control={away} factory={factory} />

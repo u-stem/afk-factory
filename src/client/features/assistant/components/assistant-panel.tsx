@@ -16,13 +16,19 @@ import type { useConversation } from "@/client/features/assistant/hooks/use-conv
 import { answeringOf } from "@/client/features/assistant/lib/conversation";
 import { spokenText } from "@/client/features/assistant/lib/wording";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { useIsMobile } from "@/client/hooks/use-mobile";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { isPlainClick } from "@/client/lib/click";
 import { EASE_OUT } from "@/client/lib/motion";
 import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
 
 // 枠が、ボタンのある右下の角から、短く開く動き。
 // 開くときは大きさを変えない(docs/ui/principles.md の「ダイアログ」にある、Chrome の描き方の理由)。
 const OPEN_TRANSITION = { duration: 0.18, ease: EASE_OUT } as const;
+
+function isInLink(target: EventTarget): boolean {
+  return target instanceof Element && target.closest("a[href]") !== null;
+}
 
 /**
  * アシスタントの枠。背景を暗くせず、下の画面を操作できる(non-modal)。
@@ -61,6 +67,7 @@ export function AssistantPanel({
   const input = useRef<HTMLTextAreaElement>(null);
   const present = useIsPresent();
   const reduceMotion = usePrefersReducedMotion();
+  const isMobile = useIsMobile();
   const now = useMinuteClock(true);
   const { conversation, ask, retry, stop, clear } = chat;
   const answering = answeringOf(conversation) !== undefined;
@@ -88,8 +95,16 @@ export function AssistantPanel({
       role="dialog"
       aria-labelledby={titleId}
       data-state={present ? "open" : "closed"}
+      // 中の文を押しても、フォーカスが枠の中に残り、Esc で閉じられるようにする。
+      tabIndex={-1}
       inert={!present}
       onKeyDown={onKeyDown}
+      onClick={(event) => {
+        // 狭い幅では、枠が画面を覆う。今いる画面を指すリンクは、移っても何も変わらないので、押したら閉じる。
+        if (isMobile && isPlainClick(event) && isInLink(event.target)) {
+          onDismiss();
+        }
+      }}
       initial={{ opacity: 0, x: 8, y: 8 }}
       animate={{ opacity: 1, x: 0, y: 0 }}
       exit={{
@@ -99,7 +114,7 @@ export function AssistantPanel({
       }}
       transition={OPEN_TRANSITION}
       style={{ transformOrigin: "bottom right" }}
-      className="fixed right-6 bottom-21 z-40 flex h-[min(70dvh,40rem)] w-100 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg max-md:inset-x-0 max-md:bottom-0 max-md:h-[70dvh] max-md:w-full max-md:rounded-b-none"
+      className="fixed right-6 bottom-21 z-40 flex h-[min(70dvh,40rem)] w-100 flex-col overflow-hidden rounded-xl outline-none border bg-popover text-popover-foreground shadow-lg max-md:inset-x-0 max-md:bottom-0 max-md:h-[70dvh] max-md:w-full max-md:rounded-b-none"
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
         <h2 id={titleId} className="mr-auto text-sm font-semibold">

@@ -38,6 +38,17 @@ describe("askAssistant", () => {
     });
   });
 
+  // 渡さないと、画面だけが止まり、サーバーのエージェントが動き続ける。
+  test("cuts the request when the signal comes", async () => {
+    const fetch = respondWith(() => new Response('{"type":"reset"}\n'));
+    const controller = new AbortController();
+    await askAssistant(BODY, { signal: controller.signal, onEvent: () => {} });
+
+    controller.abort();
+
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  });
+
   test("tells the events of the stream", async () => {
     respondWith(
       () =>

@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { Loader2Icon } from "lucide-react";
 import { memo } from "react";
 
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
   AnswerSources,
   type DocLabel,
 } from "@/client/features/assistant/components/answer-sources";
-import { AssistantAnswer } from "@/client/features/assistant/components/assistant-answer";
 import type {
   Exchange,
   Outcome,
@@ -79,7 +79,9 @@ export const ExchangeView = memo(function ExchangeView({
         {question}
       </p>
       <div className="mt-3">
-        {answer !== "" && <AssistantAnswer source={answer} />}
+        {answer !== "" && (
+          <AgentMarkdown source={answer} headingBase={3} size="chat" />
+        )}
         {outcome.kind === "answering" && answer === "" && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />

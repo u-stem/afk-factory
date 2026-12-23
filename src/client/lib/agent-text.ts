@@ -10,25 +10,14 @@ function showsHref(visible: string, href: string): boolean {
   return visible === href || visible === bare;
 }
 
-/** 行き先を見て、押せるリンクのまま残すかを決める関数。 */
-type KeepsLink = (href: string) => boolean;
-
-const KEEPS_NONE: KeepsLink = () => false;
-
-function isReplacedLink(node: HastNode, keeps: KeepsLink): boolean {
-  if (node.type !== "element" || node.tagName !== "a") return false;
-  const href = node.properties?.["href"];
-  return !(typeof href === "string" && keeps(href));
+function isLink(node: HastNode): boolean {
+  return node.type === "element" && node.tagName === "a";
 }
 
 // リンクを、押せない文字に替える。行き先が見えている文字と違えば、後ろに括弧で添える。`depth` は、リンクの節の深さである。
-function unwrapLink(
-  node: HastNode,
-  depth: number,
-  keeps: KeepsLink,
-): readonly HastNode[] {
+function unwrapLink(node: HastNode, depth: number): readonly HastNode[] {
   const children = (node.children ?? []).map((child) =>
-    replaceLinks(child, depth + 1, keeps),
+    replaceLinks(child, depth + 1),
   );
   const href = node.properties?.["href"];
   // `#` で始まる行き先は、同じページの中への移動である。エージェントの文には、移る先がないので、添えない。
@@ -43,19 +32,15 @@ function unwrapLink(
 }
 
 // `depth` 段目の節のリンクを替える。上限(`MAX_TREE_DEPTH`)より深ければ、中身を文字だけにする。リンクは残らない。
-function replaceLinks(
-  node: HastNode,
-  depth: number,
-  keeps: KeepsLink,
-): HastNode {
+function replaceLinks(node: HastNode, depth: number): HastNode {
   if (node.children === undefined) return node;
   if (depth > MAX_TREE_DEPTH) return { type: "text", value: hastText(node) };
   return {
     ...node,
     children: node.children.flatMap((child) =>
-      isReplacedLink(child, keeps)
-        ? unwrapLink(child, depth + 1, keeps)
-        : [replaceLinks(child, depth + 1, keeps)],
+      isLink(child)
+        ? unwrapLink(child, depth + 1)
+        : [replaceLinks(child, depth + 1)],
     ),
   };
 }
@@ -71,20 +56,14 @@ function replaceLinks(
  * 元の木は変えない。
  *
  * @param node 木の根か、その中の節。
- * @param keeps 行き先を見て、リンクのまま残すかを決める関数。省くと、1つも残さない。
  * @returns リンクを替えた木。子を持たない節は、そのまま返す。
  */
-export function replaceLinksWithText<T extends HastNode>(
-  node: T,
-  keeps: KeepsLink = KEEPS_NONE,
-): T {
+export function replaceLinksWithText<T extends HastNode>(node: T): T {
   if (node.children === undefined) return node;
   return {
     ...node,
     children: node.children.flatMap((child) =>
-      isReplacedLink(child, keeps)
-        ? unwrapLink(child, 1, keeps)
-        : [replaceLinks(child, 1, keeps)],
+      isLink(child) ? unwrapLink(child, 1) : [replaceLinks(child, 1)],
     ),
   };
 }
@@ -164,13 +143,10 @@ function demote(
  * リンクを押せない文字に替え(`replaceLinksWithText`)、見出しを下げる(`demoteHeadings`)。
  *
  * @param options `base` は、文の見出しの一番上の段(`demoteHeadings`)。
- *   `keeps` は、押せるリンクのまま残す行き先を決める関数(`replaceLinksWithText`)。画面の中の行き先だけを残す使い方に限る。
  * @returns 木を受け取り、2つの変換をかけた木を返す変換の関数。
  */
 export function rehypeAgentText(options: {
   readonly base: number;
-  readonly keeps?: KeepsLink;
 }): <T extends HastNode>(tree: T) => T {
-  return (tree) =>
-    demoteHeadings(replaceLinksWithText(tree, options.keeps), options.base);
+  return (tree) => demoteHeadings(replaceLinksWithText(tree), options.base);
 }

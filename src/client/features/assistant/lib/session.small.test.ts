@@ -158,6 +158,24 @@ describe("createAssistantSession", () => {
     ]);
   });
 
+  test.each([
+    ["the next question", "ask"],
+    ["the same question again", "retry"],
+  ] as const)(
+    "keeps what a stopped answer still sends out of %s",
+    (_case, next) => {
+      const { session, calls } = setUp();
+      session.ask("a", "/");
+      session.stop();
+      if (next === "ask") session.ask("b", "/");
+      else session.retry("/");
+
+      calls[0]?.emit({ type: "text", text: "前の続き" });
+
+      expect(session.get().at(-1)?.answer).toBe("");
+    },
+  );
+
   test("does nothing on stop when nothing is being answered", () => {
     const { session } = setUp();
 

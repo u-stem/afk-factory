@@ -1,11 +1,19 @@
 import { AnimatePresence } from "motion/react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import type { DocLabel } from "@/client/features/assistant/components/answer-sources";
 import { AssistantButton } from "@/client/features/assistant/components/assistant-button";
 import { AssistantPanel } from "@/client/features/assistant/components/assistant-panel";
 import type { AssistantPanelControl } from "@/client/features/assistant/hooks/use-assistant-panel";
 import { useConversation } from "@/client/features/assistant/hooks/use-conversation";
+import { answeringOf } from "@/client/features/assistant/lib/conversation";
 import { isDismissKey } from "@/client/features/assistant/lib/keys";
 
 /**
@@ -19,6 +27,7 @@ import { isDismissKey } from "@/client/features/assistant/lib/keys";
  * @param path 見ている画面のパス。まだ解決していなければ undefined。
  * @param isOverUsage 利用の枠が、新しく着手しない使用率を超えているかを答える関数。
  * @param docLabel 根拠のページの名前を引く関数。
+ * @param busy 打ちかけの文があるか、答えている間、true にする置き場。枠を閉じていても、画面の読み込み直しで失わないようにする。
  */
 export function Assistant({
   panel,
@@ -26,12 +35,14 @@ export function Assistant({
   path,
   isOverUsage,
   docLabel,
+  busy,
 }: {
   panel: AssistantPanelControl;
   hidden: boolean;
   path: string | undefined;
   isOverUsage: (now: Date) => boolean;
   docLabel: DocLabel;
+  busy: RefObject<boolean>;
 }) {
   const chat = useConversation();
   const [draft, setDraft] = useState("");
@@ -47,6 +58,15 @@ export function Assistant({
     returnsFocus.current = false;
     button.current?.focus();
   }, [open]);
+
+  const working =
+    draft.trim() !== "" || answeringOf(chat.conversation) !== undefined;
+  useEffect(() => {
+    busy.current = working;
+    return () => {
+      busy.current = false;
+    };
+  }, [busy, working]);
 
   if (hidden) return null;
 

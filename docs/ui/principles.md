@@ -884,8 +884,8 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
   - ダイアログ、シート、ポップオーバー、選択欄の一覧、メニュー、コマンドパレットのどれかが開いている
     - 離席中の幕（[away.md](./away.md)）は、数えない
     - 幕は、人が手を止める画面ではなく、人が離れている間の画面であるため
-  - アシスタントの枠は、ダイアログに数える（[assistant.md](./assistant.md) の「枠」）
     - 幕の下に、入力中のダイアログがあれば、そのダイアログが数えられるので、読み込み直さない
+  - アシスタントの枠は、ダイアログに数える（[assistant.md](./assistant.md) の「枠」）
   - 文字を入れる欄に、フォーカスがある
   - 文字を選んでいる
   - 人が入れた入力を、まだ保存していない
@@ -2362,7 +2362,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
     - 段を決める関数は、`src/client/lib/agent-text.ts` の `demoteHeadings` である
   - それ以外の字組み、色分け、改行の決まりは、説明と同じである
   - 実装は、次にある
-    - `src/client/features/work-items/components/agent-markdown.tsx`
+    - `src/client/components/agent-markdown.tsx`
     - 部品の名前は `AgentMarkdown` である
     - 変換は、`src/client/lib/agent-text.ts` にある
   - 済んだかどうかは、読み上げに文字（「済み」「未完了」）で伝える

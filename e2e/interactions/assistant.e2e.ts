@@ -89,6 +89,34 @@ test("stopping keeps what arrived, and Escape closes the panel and returns to th
   await expect(assistant.button).toBeFocused();
 });
 
+test("asking again starts over, clearing brings the examples back, and the button closes the panel", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/attention`, "作業項目");
+  const assistant = assistantOf(page);
+  const stop = assistant.panel.getByRole("button", { name: "止める" });
+  await assistant.button.click();
+  await assistant.input.fill("止まるまで考えて");
+  await assistant.input.press("Enter");
+  await expect(assistant.log).toContainText("考えています。");
+  await stop.click();
+
+  await assistant.panel.getByRole("button", { name: "もう一度聞く" }).click();
+  await expect(stop).toBeVisible();
+  await expect(assistant.log).not.toContainText("途中で止めました。");
+  await assistant.panel.getByRole("button", { name: "会話を消す" }).click();
+
+  await expect(
+    assistant.panel.getByRole("button", {
+      name: "今、私がすることはありますか？",
+    }),
+  ).toBeVisible();
+  await expect(assistant.input).toBeFocused();
+  await assistant.button.click();
+  await expect(assistant.panel).toBeHidden();
+});
+
 test("a question while another is being answered is refused", async ({
   factory,
   page,
@@ -134,4 +162,29 @@ test("on a narrow screen, the palette opens the panel and moving closes it witho
   await expect(assistant.panel).toBeHidden();
   await assistant.button.click();
   await expect(assistant.log).toContainText("通知は、");
+});
+
+test("on a narrow screen, a link to the shown item uncovers it, and the panel has its own close button", async ({
+  factory,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await page.getByRole("link", { name: WAITING_TITLE }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: WAITING_TITLE }),
+  ).toBeVisible();
+  const assistant = assistantOf(page);
+  await assistant.button.click();
+  await assistant.panel
+    .getByRole("button", { name: "この項目は、今どうなっていますか？" })
+    .click();
+
+  await assistant.sources.getByRole("link", { name: /パスワード/ }).click();
+  await expect(assistant.panel).toBeHidden();
+  await assistant.button.click();
+  await assistant.panel.getByRole("button", { name: "閉じる" }).click();
+
+  await expect(assistant.panel).toBeHidden();
+  await expect(assistant.button).toBeFocused();
 });
