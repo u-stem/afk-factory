@@ -1,8 +1,11 @@
+import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { StopResumes } from "@/server/application/paused-runs";
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
@@ -16,6 +19,7 @@ import type { WorkItemSplitRepository } from "@/server/application/ports/work-it
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type { automatedWorkIdle } from "@/server/application/start-conditions";
 import type {
   FindingFixWait,
   ReviewResultWaiting,
@@ -154,14 +158,22 @@ export function createListWorkItems(deps: {
   >;
   readonly runs: Pick<RunRepository, "listLatest" | "listPullRequestRiskTiers">;
   readonly products: Pick<ProductRepository, "list">;
-  readonly changeRequests: Pick<ChangeRequestRepository, "listQueued">;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    "listQueued" | "findQueued"
+  >;
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。衝突が、指摘の修正を待つだけかを決めるのに使う。 */
+  readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 入力待ちの止まり。答えを待っているものと、答えた後で枠を待っているものを読む。 */
   readonly inputRequests: Pick<
     InputRequestRepository,
     "listUnanswered" | "listAnswered"
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
-  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
+  /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。レビューか指摘の修正を待つ衝突があるときだけ読む。 */
+  readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかと、PR の確認待ちの項目が、レビューの結果を待っているかを決める読み。 */
   readonly findingFixes: Pick<
     FindingFixProgress,
@@ -277,7 +289,9 @@ export function createListWorkItems(deps: {
               ? deps.findingFixes.reviewResultWaitOf({
                   item,
                   run,
-                  conflicting: pullRequestConflicting,
+                  conflicting:
+                    pullRequestConflicting &&
+                    !conflictAwaitsReview(deps, item.id, pullRequestRunId(run)),
                   startBlockerOf: (review) =>
                     resolveWorkItemStart(
                       review,

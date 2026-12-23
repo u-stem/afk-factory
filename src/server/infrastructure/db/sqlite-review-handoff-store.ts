@@ -43,6 +43,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 import {
   appendEntries,
+  autoConflictOnlyEntryIds,
   hasOtherThanFindings,
   insertRequest,
   queuedFindingEntryIds,
@@ -312,16 +313,27 @@ export function createSqliteReviewHandoffStore(
             chainFrom(reviewsOf(tx, input.pullRequestId), input.runId),
           );
           if (rounds >= input.roundLimit) return refuse("limit_reached");
-          // 指摘だけの依頼にだけ、足す。人の中身や、GitHub のコメント、衝突の解消と並べると、設定と PR の状態を見る確かめが、指摘だけの依頼のものと食い違う。
+          // ファクトリーが並べた衝突の解消だけの依頼は、この判断が決まるまで始まらない(`review-resolution-hold.ts`)。待つと、互いに待ち続けるので、中身を指摘に差し替える。
+          // 解消は落としてよい。衝突が残れば、修正の後の PR の取り込みが、また並べる。
+          const autoConflicts =
+            queued === undefined ? [] : autoConflictOnlyEntryIds(tx, queued.id);
+          const swaps = autoConflicts.length > 0;
+          // ほかは、指摘だけの依頼にだけ、足す。人の中身や、GitHub のコメントと並べると、設定と PR の状態を見る確かめが、指摘だけの依頼のものと食い違う。
           // 待つのは、依頼が始まるか取り下げられるまで、先頭が動くまで、期間を過ぎるまでである。
-          if (queued !== undefined && hasOtherThanFindings(tx, queued.id)) {
+          if (
+            queued !== undefined &&
+            !swaps &&
+            hasOtherThanFindings(tx, queued.id)
+          ) {
             return { kind: "waiting" };
           }
           // 同じ版の、前のレビューの指摘は、差し替える。空きは、消した後の数で決める。
           const replaced =
             queued === undefined
               ? []
-              : queuedFindingEntryIds(tx, queued.id, input.reviewedHeadSha);
+              : swaps
+                ? autoConflicts
+                : queuedFindingEntryIds(tx, queued.id, input.reviewedHeadSha);
           const existing =
             queued === undefined
               ? 0
@@ -331,8 +343,8 @@ export function createSqliteReviewHandoffStore(
                   .where(eq(changeRequestEntries.changeRequestId, queued.id))
                   .all()
                   .reduce((sum, row) => sum + row.total, 0);
-          // 空きがなければ、待つ。人が依頼を始めるか取り下げれば、空く。持ち越す中身は、新しい依頼の先頭に置くので、数に入れる。
-          const carried = queued === undefined ? input.carried : [];
+          // 空きがなければ、待つ。人が依頼を始めるか取り下げれば、空く。持ち越す中身は、新しい依頼と、差し替えた依頼の先頭に置くので、数に入れる。
+          const carried = queued === undefined || swaps ? input.carried : [];
           if (
             existing - replaced.length + carried.length + input.entries.length >
             input.maxEntries
@@ -349,8 +361,8 @@ export function createSqliteReviewHandoffStore(
             .run();
           if (queued !== undefined) {
             removeEntries(tx, replaced);
-            appendEntries(tx, queued.id, input.entries);
-            return { kind: "appended" };
+            appendEntries(tx, queued.id, [...carried, ...input.entries]);
+            return { kind: swaps ? "replaced" : "appended" };
           }
           insertRequest(tx, {
             id: input.newRequestId,

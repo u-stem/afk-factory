@@ -88,6 +88,7 @@ function build(options: { readonly autoRun?: boolean } = {}) {
       }),
     },
     conflicts,
+    reviewHold: () => false,
     clock: { now: () => LATER },
     idGenerator: { generate: () => crypto.randomUUID() },
     onMayStart: () => {

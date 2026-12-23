@@ -721,20 +721,65 @@ describe("handOff", () => {
       github: null,
     };
 
-    function queue(entry: typeof TYPED | typeof COMMENT | typeof CONFLICT) {
+    const HUMAN_CONFLICT = {
+      ...CONFLICT,
+      id: "human",
+      kind: "conflict" as const,
+    };
+
+    function queue(
+      ...entries: (
+        typeof TYPED | typeof COMMENT | typeof CONFLICT | typeof HUMAN_CONFLICT
+      )[]
+    ) {
       createSqliteChangeRequestRepository(db).add({
         id: "request-0",
         workItemId: "origin",
         originRunId: "run-origin",
         requestedAt: NOW,
-        entries: [entry],
+        entries,
       });
     }
+
+    const queuedEntryIds = () =>
+      createSqliteChangeRequestRepository(db)
+        .findQueued("origin")
+        ?.entries.map((entry) => entry.id);
+
+    // 自動の解消だけの依頼は、指摘の扱いが決まるまで始まらない。待つと、互いに待ち続ける。
+    test("takes the place of a conflict resolution that the factory queued", () => {
+      const runId = setUpRun();
+      queue(CONFLICT);
+
+      expect([store.handOff(handOff(runId)), queuedEntryIds()]).toEqual([
+        { kind: "replaced" },
+        ["entry-0", "entry-1"],
+      ]);
+    });
+
+    test("puts the carried entries in front when it takes the place of a conflict resolution", () => {
+      const runId = setUpRun();
+      queue(CONFLICT);
+
+      store.handOff(handOff(runId, { carried: [{ ...TYPED, id: "carried" }] }));
+
+      expect(queuedEntryIds()).toEqual(["carried", "entry-0", "entry-1"]);
+    });
+
+    test("waits while a comment is next to the conflict resolution of the factory", () => {
+      const runId = setUpRun();
+      queue(CONFLICT, COMMENT);
+
+      expect([store.handOff(handOff(runId)), queuedEntryIds()]).toEqual([
+        { kind: "waiting" },
+        ["conflict", "comment"],
+      ]);
+    });
 
     test.each([
       ["a typed entry", TYPED],
       ["a comment of GitHub", COMMENT],
-      ["a conflict resolution", CONFLICT],
+      ["a conflict resolution that a human asked for", HUMAN_CONFLICT],
     ] as const)("waits while it holds %s", (_case, entry) => {
       const runId = setUpRun();
       queue(entry);

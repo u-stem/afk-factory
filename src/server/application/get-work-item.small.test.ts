@@ -201,6 +201,8 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
+    /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
+    awaitingReviewRunIds?: readonly string[];
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
     /** 記録が持つ、元の Issue の変化。省くと、ない。 */
@@ -218,6 +220,8 @@ function setUp(
     findingFix?: boolean;
     /** 指摘だけの依頼の、ラベルの確かめの結果。省くと、まだ確かめていない。 */
     findingLabel?: "present" | "gone";
+    /** 衝突の自動の解消が、レビューの指摘の扱いが決まるのを待つか。省くと、待たない。 */
+    reviewHeld?: boolean;
     /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
     reviewSettings?: { readonly review?: boolean; readonly posting?: boolean };
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
@@ -400,10 +404,14 @@ function setUp(
     },
     blocks,
     holds: { holdOf: () => intake.hold ?? null },
-    conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
+    conflicts: {
+      has: (id) => intake.conflictingRunIds?.includes(id) ?? false,
+      awaitsReview: (id) => intake.awaitingReviewRunIds?.includes(id) ?? false,
+    },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
     findingHolds: { labelOf: () => intake.findingLabel },
+    reviewHold: () => intake.reviewHeld ?? false,
     findingFixes: {
       waitOf: () => intake.findingFixWait ?? null,
       reviewResultWaitOf: intake.reviewResultWaitOf ?? (() => null),
@@ -1219,6 +1227,45 @@ describe("createGetWorkItem", () => {
       expect(
         willStart(AUTOMATIC, { reason: "no_push", repository: "acme/web" }),
       ).toBe(false);
+    });
+
+    describe("while the findings of the review are undecided", () => {
+      const COMMENT: ChangeRequest["entries"][number] = {
+        id: "entry-c",
+        kind: "issue_comment",
+        github: null,
+        body: "Rename it.",
+        reply: null,
+      };
+      const willStartOf = (request: ChangeRequest, reviewHeld: boolean) =>
+        setUp(
+          { ...ITEM, status: "in_review" },
+          undefined,
+          "succeeded",
+          request,
+          [],
+          { prNumber: 12, reviewHeld },
+        )("id-1")?.changeRequest?.willStart;
+
+      test("tells that a request of only the resolution of the factory does not start, and starts once they are decided", () => {
+        expect([
+          willStartOf(AUTOMATIC, true),
+          willStartOf(AUTOMATIC, false),
+        ]).toEqual([false, true]);
+      });
+
+      test("tells that a request that a GitHub comment is queued with starts", () => {
+        expect(
+          willStartOf(
+            { ...AUTOMATIC, entries: [...AUTOMATIC.entries, COMMENT] },
+            true,
+          ),
+        ).toBe(true);
+      });
+
+      test("tells that a request of a human starts", () => {
+        expect(willStartOf(QUEUED_REQUEST, true)).toBe(true);
+      });
     });
 
     test("tells that a request of a human starts whatever holds the automatic work", () => {
@@ -2092,6 +2139,30 @@ describe("the links between an item and the review of its pull request", () => {
     getWorkItem("id-1");
 
     expect(asked).toEqual([true]);
+  });
+
+  test("tells no conflict while the automatic resolution waits for the review", () => {
+    const asked: boolean[] = [];
+    const getWorkItem = setUp(
+      { ...ITEM, status: "in_review" },
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        conflictingRunIds: ["run-1"],
+        awaitingReviewRunIds: ["run-1"],
+        reviewResultWaitOf: ({ conflicting }) => {
+          asked.push(conflicting);
+          return null;
+        },
+      },
+    );
+
+    expect([getWorkItem("id-1")?.pullRequestConflicting, asked]).toEqual([
+      true,
+      [false],
+    ]);
   });
 
   test("gives an item no link to an origin item", () => {

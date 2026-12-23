@@ -13,7 +13,11 @@ import type {
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { queueEntry } from "@/server/application/queue-change-request";
-import { judgeAutoResolution } from "@/server/domain/auto-resolution";
+import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
+import {
+  type AutoResolutionRefusal,
+  judgeAutoResolution,
+} from "@/server/domain/auto-resolution";
 import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
 
 /**
@@ -40,6 +44,7 @@ export type QueueAutoConflictResolution = (
  * 並べるのは、新しい依頼だけである。並んでいる依頼があれば、足さない。前の失敗した修正の実行の GitHub のコメントは、持ち越さない(`queueEntry` の `carryOver`)。
  * 前の自動の解消の結果は、保存先の事実から読む。一番新しい自動の解消が push せずに終わり、その後にファクトリーが push していなければ、並べない。
  * 始めた実行が push しなかったときと、実行を始める前に人が取り下げたときを、同じに扱う。取り下げた依頼を、次の確かめで並べ直さないため。
+ * PR のレビューが実行中か、その指摘を渡すかが決まっていない間は、並べない(`reviewHold`)。ほかの条件をすべて満たすときは、レビューを待っている印を付け、ほかのときは外す(`setAwaitsReview`)。
  * 読む前と並べる前の間に、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
  * 並べたら、着手の確かめを促す(`queueEntry`)。実行を始めるのは、着手の確かめである。
  * 実行は、人が頼んだ依頼ではないので、自動進行が切れていれば始まらず、使用率が高ければ始まらず、先頭がファクトリーの push と違えば `head_changed` で終わる。
@@ -63,23 +68,28 @@ export function createQueueAutoConflictResolution(deps: {
     | "lastAutomaticAttempt"
   >;
   readonly settings: Pick<FactorySettingsRepository, "get">;
-  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "setAwaitsReview">;
+  /** PR のレビューのために、解消を待たせるか。着手の確かめと同じものを渡す。 */
+  readonly reviewHold: ReviewResolutionHold;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
   /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
 }): QueueAutoConflictResolution {
-  return (origin, pullRequest) => {
+  // 並べなければ、その理由を返す。並べたときと、項目を引けないときは undefined。
+  const queueOrRefuse = (
+    ...[origin, pullRequest]: Parameters<QueueAutoConflictResolution>
+  ): AutoResolutionRefusal | undefined => {
     // 衝突していない PR が大半なので、安い確かめから先に行い、ほかの事実は読まない。
     const conflicting = deps.conflicts.has(origin.id);
-    if (!conflicting) return;
+    if (!conflicting) return "not_conflicting";
     const { autoRun } = deps.settings.get();
-    if (!autoRun) return;
+    if (!autoRun) return "auto_run_off";
     const queued = deps.changeRequests.findQueued(origin.workItemId);
-    if (queued !== undefined) return;
+    if (queued !== undefined) return "already_queued";
     // 削除の印を付けた項目は、引けない。PR は読むが、衝突の解消は並べない。
     const item = deps.workItems.findById(origin.workItemId);
-    if (item === undefined) return;
+    if (item === undefined) return undefined;
     const attempt = deps.changeRequests.lastAutomaticAttempt(origin.id);
     const verdict = judgeAutoResolution({
       conflicting,
@@ -97,8 +107,9 @@ export function createQueueAutoConflictResolution(deps: {
         attempt === undefined
           ? undefined
           : attemptResult(deps, origin, attempt),
+      reviewUndecided: deps.reviewHold(origin),
     });
-    if (!verdict.ok) return;
+    if (!verdict.ok) return verdict.reason;
     // 決まりに合うと分かってから、ID を使う。
     queueEntry(
       deps,
@@ -112,6 +123,11 @@ export function createQueueAutoConflictResolution(deps: {
       },
       { carryOver: false },
     );
+    return undefined;
+  };
+  return (origin, pullRequest) => {
+    const refusal = queueOrRefuse(origin, pullRequest);
+    deps.conflicts.setAwaitsReview(origin.id, refusal === "review_undecided");
   };
 }
 

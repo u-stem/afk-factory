@@ -1,6 +1,7 @@
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
 import {
   findingHoldOf,
   findingSwitchOf,
@@ -43,8 +44,9 @@ import type {
   ReviewOriginResolver,
 } from "@/server/application/resolve-review-origin";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
+import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import {
-  startBlockKind,
+  isAccessBlocked,
   type StartBlocks,
 } from "@/server/application/start-blocks";
 import {
@@ -54,6 +56,7 @@ import {
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
+  isAutoConflictOnly,
   isFindingOnly,
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
@@ -123,7 +126,7 @@ export type WorkItemDetail = WorkItem & {
     | null;
   /**
    * 並んでいる修正依頼(実行を始めていない、取り下げていない依頼)。なければ null。
-   * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
+   * `willStart` は、今の状態で始まるか(`queuedRequestWillStart`)。ファクトリーが並べた衝突の解消だけの依頼は、レビューの指摘の扱いが決まるのを待つ間も偽にする。指摘だけの依頼は、設定かラベルのために始めない間も偽にする。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決めるのに使う。MCP の入口には出さない。
    */
   readonly changeRequest: {
     readonly entries: readonly ChangeRequestEntry[];
@@ -314,11 +317,6 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly postMerge: PostMergeDetailState | null;
 };
-
-// リポジトリを使ってはいけない印が付いているか。
-function isAccessBlocked(block: ReturnType<StartBlocks["get"]>): boolean {
-  return block !== undefined && startBlockKind(block) === "access";
-}
 
 // リポジトリを、今も登録しているか。マージの後の見張り(`createWatchMergedPullRequests`)と同じく、名前の大文字と小文字を区別しない。
 function isRegistered(
@@ -563,10 +561,12 @@ export function createGetWorkItem(deps: {
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
+  /** 衝突の自動の解消を、PR のレビューの指摘の扱いが決まるまで待たせるか。着手の確かめと同じものを渡す。 */
+  readonly reviewHold: ReviewResolutionHold;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
-  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
@@ -635,6 +635,11 @@ export function createGetWorkItem(deps: {
     const findingFixReady = (request: ChangeRequest): boolean =>
       !isFindingOnly(request.entries) ||
       findingSwitchOf(request, switches) === undefined;
+    // ファクトリーが並べた衝突の解消だけの依頼は、レビューの指摘の扱いが決まるまで始まらない(`revisionCandidates`)。急ぐ人が頼めるように、衝突の知らせと頼む操作を出させる。
+    const heldByReview = (request: ChangeRequest): boolean =>
+      isAutoConflictOnly(request.entries) &&
+      latestRun?.id === request.originRunId &&
+      deps.reviewHold(latestRun);
     const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
     const commentIntake =
@@ -704,7 +709,9 @@ export function createGetWorkItem(deps: {
                   entries: queued.entries,
                   automatedIdle: deps.automatedIdle(),
                   accessBlocked: isAccessBlocked(deps.blocks.get(id)),
-                }) && findingFixReady(queued),
+                }) &&
+                findingFixReady(queued) &&
+                !heldByReview(queued),
               findingHold: findingHoldOf(queued, switches),
             },
       commentIntake,
@@ -731,7 +738,9 @@ export function createGetWorkItem(deps: {
           ? deps.findingFixes.reviewResultWaitOf({
               item,
               run: allRuns[0] ?? null,
-              conflicting: pullRequestConflicting,
+              conflicting:
+                pullRequestConflicting &&
+                !conflictAwaitsReview(deps, id, latestRun.id),
               startBlockerOf: (review) =>
                 resolveWorkItemStart(
                   review,

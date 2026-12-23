@@ -51,7 +51,7 @@ export type HandOffReviewFindings = () => Promise<void>;
  * 3b. 投稿の関所を通っていないレビュー(「レビューの投稿」が切れていたか、投稿しなかったか、書けなかった)は、投稿と同じ関所にかける(`ReviewTextGate`)。止める理由に当たれば、その理由を書いて終える。秘密の値の走査を終えられなければ、何も書かずに次の回に回す
  * 4. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`ReviewHandoffStore.handOff`)
  * 5. 指摘1件を、依頼の中身1件にして、元の項目の修正依頼に渡す。判断も、同じトランザクションで書く
- * 新しい依頼を作ったときは、着手の確かめを促す。実行を始めるのは、着手の確かめである。自動進行が切れているか、使用率が高い間は、始まらない。
+ * 新しい依頼を作ったときと、ファクトリーが並べた衝突の解消だけの依頼を指摘に差し替えたときは、着手の確かめを促す。実行を始めるのは、着手の確かめである。自動進行が切れているか、使用率が高い間は、始まらない。
  * GitHub には、何も書かない。ログには、固定の文と、PR の場所と件数だけを書く。指摘の文は書かない。
  * 渡した後も、並んでいる指摘だけの依頼のラベルを、回ごとに確かめ直す(`recheckQueuedFindings`)。
  * 並んでいる間に、ラベルが外されたか、PR が閉じられたかを、着手の確かめが知るため。確かめた結果は、メモリに書く(`FindingFixHolds`)。
@@ -211,6 +211,12 @@ export function createHandOffReviewFindings(deps: {
       case "created":
         deps.log(
           `Handed off ${report.findings.length} finding(s) of the review of ${where} to a new change request`,
+        );
+        deps.onMayStart();
+        break;
+      case "replaced":
+        deps.log(
+          `Handed off ${report.findings.length} finding(s) of the review of ${where} in place of the automatic conflict resolution that was waiting`,
         );
         deps.onMayStart();
         break;

@@ -330,6 +330,7 @@ describe("the automatic resolution in one round of the sync", () => {
           get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun: true }),
         },
         conflicts,
+        reviewHold: () => false,
         clock: { now: () => SYNCED_AT },
         idGenerator: { generate: () => crypto.randomUUID() },
         onMayStart: () => undefined,

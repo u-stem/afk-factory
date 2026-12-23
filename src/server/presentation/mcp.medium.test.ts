@@ -192,6 +192,8 @@ beforeEach(async () => {
       runs: runRepository,
     }),
     listWorkItems: createListWorkItems({
+      settings: settingsRepository,
+      findingHolds: { labelOf: () => undefined },
       splits: createSqliteWorkItemSplitRepository(db),
       postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
@@ -202,6 +204,7 @@ beforeEach(async () => {
       changeRequests: createSqliteChangeRequestRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
+      automatedIdle: () => undefined,
       conflicts: pullRequestConflicts,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),
@@ -231,6 +234,7 @@ beforeEach(async () => {
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
+      reviewHold: () => false,
       reviewLinks,
       settings: settingsRepository,
       clock: systemClock,
@@ -364,6 +368,7 @@ beforeEach(async () => {
       grouping: { byCheck: false },
     }),
     getFactory: createGetFactory({
+      findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
       githubIntake: {

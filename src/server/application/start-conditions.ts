@@ -202,7 +202,7 @@ export function automaticStartRoute(input: {
  * 印がなければ、自動進行にも使用率にもよらず始まる中身(`startsWithoutAutoRun`)を持つ依頼は、そのとおりに始まる。
  * 利用の上限が解けるのを待つ間も、人が頼んだ作業なので、始まるものとして数える。
  * 持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は、人が頼んでいない作業を始められる(`automatedWorkIdle`)ときだけ始まる。
- * 人の出番(`pull_request_conflicting`)と、詳細の衝突の知らせが、同じ答えを使う。
+ * 人の出番(`pull_request_conflicting`)と、詳細の衝突の知らせが、同じ答えを使う。レビューの指摘の扱いを待つ間(`ReviewResolutionHold`)は、ここでは見ない。詳細だけが、足して見る。
  *
  * @param input `entries` は依頼の中身。`automatedIdle` は `automatedWorkIdle` の答え。`accessBlocked` は、項目にリポジトリを使ってはいけない印があるか。
  */

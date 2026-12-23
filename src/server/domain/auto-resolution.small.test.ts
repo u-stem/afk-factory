@@ -21,6 +21,7 @@ const QUEUEABLE: AutoResolutionFacts = {
   lastAttempt: undefined,
   approved: false,
   autoMerge: false,
+  reviewUndecided: false,
 };
 
 function judge(overrides: Partial<AutoResolutionFacts>) {
@@ -147,6 +148,22 @@ describe("judgeAutoResolution", () => {
     expect(
       judge({ lastAttempt: { pushedSha: "c".repeat(40), pushedSince: false } }),
     ).toEqual({ ok: true });
+  });
+
+  test("does not queue while what becomes of the findings of the review is undecided", () => {
+    expect(judge({ reviewUndecided: true })).toEqual({
+      ok: false,
+      reason: "review_undecided",
+    });
+  });
+
+  test("names the undecided review last, so that it hides no other reason", () => {
+    expect(
+      judge({
+        reviewUndecided: true,
+        lastAttempt: { pushedSha: null, pushedSince: false },
+      }),
+    ).toEqual({ ok: false, reason: "attempt_without_push" });
   });
 
   test("names the first condition that fails", () => {

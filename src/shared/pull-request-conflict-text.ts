@@ -131,7 +131,7 @@ export function pullRequestConflictNotice(
     return undefined;
   }
   const queued = item.changeRequest;
-  // ファクトリーが並べた解消が始まらないとき(自動進行が切れているなど)だけ、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
+  // ファクトリーが並べた解消が始まらないとき(自動進行が切れている、レビューの指摘の扱いを待っているなど)だけ、頼む操作と一緒に出す。人が頼むと、人が頼んだ依頼になって始まる。
   const waiting = queued !== null && isAutomaticResolutionNotStarting(queued);
   if (queued !== null && asksToResolveConflict(queued.entries) && !waiting) {
     return undefined;

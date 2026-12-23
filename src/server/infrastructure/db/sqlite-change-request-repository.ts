@@ -37,6 +37,7 @@ import {
   isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { isOneOf } from "@/server/domain/is-one-of";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -299,6 +300,29 @@ export function hasOtherThanFindings(
       .limit(1)
       .all().length > 0
   );
+}
+
+/**
+ * 依頼が、ファクトリーが並べた衝突の解消(`FACTORY_ENTRY_KINDS`)だけでできているとき、その中身の ID を返す。
+ *
+ * 決め方は、domain の `isAutoConflictOnly` と同じである。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param requestId 依頼の ID。
+ * @returns 中身の ID。ほかの中身が1件でもあれば空。
+ */
+export function autoConflictOnlyEntryIds(
+  tx: Transaction,
+  requestId: string,
+): string[] {
+  const entries = tx
+    .select({ id: changeRequestEntries.id, kind: changeRequestEntries.kind })
+    .from(changeRequestEntries)
+    .where(eq(changeRequestEntries.changeRequestId, requestId))
+    .all();
+  return entries.every((entry) => isOneOf(FACTORY_ENTRY_KINDS, entry.kind))
+    ? entries.map((entry) => entry.id)
+    : [];
 }
 
 /**

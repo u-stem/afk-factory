@@ -138,6 +138,7 @@ import {
   createReadHeadChecks,
   createReviewCiWait,
 } from "@/server/application/review-ci-wait";
+import { createReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { createRunControl, runFlowsIn } from "@/server/application/run-control";
@@ -1344,12 +1345,26 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。
   onSettled: startSoon,
 });
+// 衝突の自動の解消を、PR のレビューの指摘の扱いが決まるまで待たせる。並べるときと、始めるときの確かめと、詳細の「始まるか」が、同じものを使う。
+const reviewResolutionHold = createReviewResolutionHold({
+  settings: settingsRepository,
+  workItems: repository,
+  origins: reviewLinks,
+  runs: runRepository,
+  handoffs: reviewHandoffStore,
+  pullRequests: pullRequestIntakeStore,
+  clock: systemClock,
+  onError: errorNameLogger(
+    "Error in the review wait of the conflict resolution:",
+  ),
+});
 const startNextWorkItem = createStartNextWorkItem({
   splits: workItemSplitRepository,
   update: updateRun,
   patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
+  reviewHold: reviewResolutionHold,
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1415,6 +1430,7 @@ const syncPullRequests = createSyncPullRequests({
     changeRequests: changeRequestRepository,
     settings: settingsRepository,
     conflicts: pullRequestConflicts,
+    reviewHold: reviewResolutionHold,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
     onMayStart: startSoon,
@@ -1659,7 +1675,7 @@ const setProductExtension = createSetProductExtension({
   blocks,
   onMayStart: startSoon,
 });
-// 人が頼んでいない作業を、今は始められない理由。詳細の衝突の知らせが、並んでいる依頼が始まるかを決めるのに使う。
+// 人が頼んでいない作業を、今は始められない理由。詳細の衝突の知らせが、並んでいる依頼が始まるかを決めるのと、一覧と詳細が、レビューを待つ衝突を人の番から外すのに使う。
 // 着手の確かめと、人の出番が使うのと同じ決め(`automatedWorkIdle`)である。
 function automatedIdle() {
   return automatedWorkIdle({
@@ -1824,6 +1840,9 @@ const listWorkItems = createListWorkItems({
   inputRequests: inputRequestRepository,
   blocks,
   conflicts: pullRequestConflicts,
+  settings: settingsRepository,
+  findingHolds: findingFixHolds,
+  automatedIdle,
   findingFixes: findingFixProgress,
   issues: issueIntakeStore,
   stopResumes,
@@ -1876,6 +1895,7 @@ const apiUseCases: ApiUseCases = {
     conflicts: pullRequestConflicts,
     automatedIdle,
     findingHolds: findingFixHolds,
+    reviewHold: reviewResolutionHold,
     reviewLinks,
     settings: settingsRepository,
     findingFixes: findingFixProgress,
@@ -2008,6 +2028,7 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
     conflicts: pullRequestConflicts,
+    findingHolds: findingFixHolds,
     ci: pullRequestCi,
     reviewLinks,
     fixRereviews: fixRereviewStore,

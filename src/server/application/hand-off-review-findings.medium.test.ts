@@ -1524,6 +1524,19 @@ describe("reading the pull request again", () => {
     expect(world.mayStart).toBe(0);
   });
 
+  test("logs the findings that took the place of an automatic conflict resolution, and asks for a check of the start", async () => {
+    const { world, round } = setUp({ handOff: () => ({ kind: "replaced" }) });
+
+    await round();
+
+    expect([world.logs, world.mayStart]).toEqual([
+      [
+        "Handed off 2 finding(s) of the review of acme/blog#1 in place of the automatic conflict resolution that was waiting",
+      ],
+      1,
+    ]);
+  });
+
   test("logs the reason when the write refuses", async () => {
     const { world, round } = setUp({
       handOff: () => ({ kind: "refused", reason: "head_moved" }),
