@@ -310,7 +310,7 @@ export type RunWorkItemDeps = {
     PullRequestIntakeStore,
     "findByWorkItem" | "adoptKeptRelabel"
   >;
-  /** レビューの準備で、PR の今の姿と、先頭のコミットのチェックと、失敗したジョブのログを読む。 */
+  /** レビューの準備と、CI の結果を入れる頼みを作り直す再開で、PR の先頭のコミットのチェックと、失敗したジョブのログを読む。準備では、PR の今の姿も読む。 */
   readonly reviewPullRequests: Pick<
     GithubReviewPullRequests,
     "readPullRequest" | "readHeadChecks" | "readJobLog"
@@ -746,8 +746,8 @@ export type ReviewContext = {
   /**
    * レビューする先頭のコミットの CI の結果。頼みに写す。
    *
-   * 準備のときに、PR の先頭のコミットのチェックを読んで決める。再開した実行は、記録に持たないので、渡せない(`unavailable`)。
-   * 最初の頼みを作り直すときも、渡せないものとして頼む。
+   * 準備のときに、PR の先頭のコミットのチェックを読んで決める。記録には持たない。
+   * 再開した実行は、この値を入れる頼みを作り直すときだけ、読み直す(`reopenReview`)。ほかの再開では、渡せない(`unavailable`)。
    */
   readonly ci: ReviewCi;
   /** 準備でファクトリーが集めた事実。頼みに写す。 */

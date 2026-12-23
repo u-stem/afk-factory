@@ -3,7 +3,7 @@ import {
   assistantSystemPrompt,
 } from "@/server/application/assistant-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
-import type { ReviewCi } from "@/server/application/review-ci";
+import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
 import {
   CLAIM_BODY_MAX,
   CLAIM_COMMANDS_MAX,
@@ -663,7 +663,10 @@ function* executions(sample: Sample): Iterable<string> {
   }
 }
 
-function* reviewReports({ word, number }: Sample): Iterable<string> {
+function* reviewReports(sample: Sample): Iterable<string> {
+  const { word, number } = sample;
+  // 再開で読み直し、まだどの頼みにも入れていない CI の結果。失敗があるときだけ渡り、頼み直しには渡らない。
+  const failedCi = ciOf(sample).filter(hasFailedCheck);
   for (const answer of ANSWER_FORMS) {
     for (const retry of BOTH) {
       for (const ciFailed of BOTH) {
@@ -675,7 +678,14 @@ function* reviewReports({ word, number }: Sample): Iterable<string> {
             { mode: "executing", executed: true, stopReason: word },
             { mode: "executing", executed: true, stopReason: null },
           ] as const) {
-            yield reviewReportPrompt({ ...common, ...state }, sampleNonce);
+            for (const unseenCi of ciFailed && !retry
+              ? [null, ...failedCi]
+              : [null]) {
+              yield reviewReportPrompt(
+                { ...common, ...state, unseenCi },
+                sampleNonce,
+              );
+            }
           }
         }
       }

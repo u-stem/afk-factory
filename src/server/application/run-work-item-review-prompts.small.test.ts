@@ -2453,6 +2453,26 @@ describe("the previous result that a re-review carries", () => {
   });
 });
 
+// 失敗したチェックの判断の決まり。読む頼みと、報告の頼みが、同じ文を使う。
+const FAILED_CHECK_RULES = [
+  [
+    "the name, the judgement and the cause go right after the conclusion",
+    "- 失敗したチェックごとに、失敗がこの PR の変更によるものかを、渡したログから判断してください。概要の結論の直後に、チェックの名前、判断、原因を書いてください。",
+  ],
+  [
+    "a failure from the change is a must finding",
+    "  - この PR の変更によるなら、印が `must` の指摘にもしてください。",
+  ],
+  [
+    "a failure from elsewhere is no finding",
+    "  - 変更によらないもの(揺れるテスト、ネットワーク、準備の失敗など)なら、そう書き、指摘にしないでください。",
+  ],
+  [
+    "a cause that cannot be told is said to be so",
+    "  - ログ、差分、コードを読んでも決められなければ、決められないと書いてください。推測で決めないでください。",
+  ],
+] as const;
+
 describe("reviewPrompt and the result of the CI", () => {
   const FAILED_CI = {
     kind: "reported",
@@ -2552,11 +2572,18 @@ describe("reviewPrompt and the result of the CI", () => {
     ).not.toContain("失敗したチェックがあります");
   });
 
-  test("tells to report a failed check first, and to name a finding when the change caused it", () => {
+  test("tells to look for the cause of a failed check in the log, without running the tests widely", () => {
     expect(task({ ci: FAILED_CI })).toContain(
-      "- 失敗したチェックがあります。原因を、PR の差分とコードから探し、報告の最初(概要の結論の直後)で伝えてください。原因が、この PR の変更にあると読めたときは、印が `must` の指摘にしてください。",
+      "- 失敗したチェックがあります。原因を、渡したログと、PR の差分とコードから探してください。ログを読めば原因が分かるときは、確かめるためにテストを広く流さないでください。",
     );
   });
+
+  test.each(FAILED_CHECK_RULES)(
+    "tells how to judge a failed check: %s",
+    (_case, rule) => {
+      expect(task({ ci: FAILED_CI })).toContain(rule);
+    },
+  );
 
   test("does not tell that when no check failed", () => {
     expect(task({ ci: REPORTED_CI })).not.toContain(
@@ -2819,10 +2846,35 @@ describe("the prompts and the logs of the failed jobs", () => {
 });
 
 describe("reviewReportPrompt and a failed check of the CI", () => {
-  test("asks to say that a check failed right after the conclusion", () => {
+  test("tells that a check failed", () => {
     expect(report({ ciFailed: true })).toContain(
-      "- 先頭のコミットの CI に、失敗したチェックがありました。概要の結論の直後に、失敗したチェックの名前と、分かった原因を書いてください。原因が、この PR の変更にあると読めたときは、印が `must` の指摘にしてください。",
+      "- 先頭のコミットの CI に、失敗したチェックがありました。",
     );
+  });
+
+  test.each(FAILED_CHECK_RULES)(
+    "tells how to judge a failed check: %s",
+    (_case, rule) => {
+      expect(report({ ciFailed: true })).toContain(rule);
+    },
+  );
+
+  test("gives the checks that no other prompt held, and the rule of the judgement only once", () => {
+    const text = report({
+      ciFailed: true,
+      unseenCi: {
+        kind: "reported",
+        running: false,
+        checks: [{ name: "e2e", outcome: "failure" }],
+        omitted: 0,
+      },
+    });
+
+    expect([
+      text.includes("[failure] e2e"),
+      text.split(FAILED_CHECK_RULES[0][1]).length - 1,
+      text.includes("テストを広く流さないでください"),
+    ]).toEqual([true, 1, false]);
   });
 
   test("does not say so when no check failed", () => {

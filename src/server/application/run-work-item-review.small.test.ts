@@ -145,38 +145,6 @@ const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
   () => NONCE,
 );
 
-// 一時停止から再開した実行は、準備のときに読んだ CI の結果を、記録に持たない。頼みを作り直すと、CI の結果は渡せない。
-const RESUMED_EXECUTE_PROMPT = reviewExecutePrompt(
-  {
-    hasSetup: true,
-    previousHeadSha: null,
-    checks: [],
-    ci: { kind: "unavailable" },
-    report: { previousFindings: null },
-  },
-  () => NONCE,
-);
-const RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
-  {
-    hasSetup: false,
-    previousHeadSha: null,
-    checks: [],
-    ci: { kind: "unavailable" },
-    report: { previousFindings: null },
-  },
-  () => NONCE,
-);
-const RESUMED_EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
-  {
-    hasSetup: true,
-    previousHeadSha: null,
-    checks: CHECKS,
-    ci: { kind: "unavailable" },
-    report: { previousFindings: null },
-  },
-  () => NONCE,
-);
-
 const RUN: Run = {
   extensionRepository: null,
   extensionSha: null,
@@ -1857,7 +1825,7 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain(
-      "失敗したチェックがあります。原因を、PR の差分とコードから探し",
+      "失敗したチェックがあります。原因を、渡したログと、PR の差分とコードから探してください。",
     );
   });
 
@@ -1893,6 +1861,22 @@ describe("the result of the CI that the preparation hands to the prompts", () =>
       "[GitHub Actions のジョブではない] legacy",
     );
   });
+
+  test.each(["label", "relabel", "reply", "fix"] as const)(
+    "hands the log of a failed job to a review started by %s",
+    async (trigger) => {
+      const world = setUp({
+        ...readOnly,
+        headChecks: { ok: true, value: FAILED_JOB },
+        jobLogs: { 9: JOB_LOG },
+        rereview: { trigger, replies: [], previous: null },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain("(fail) opens the list");
+    },
+  );
 
   test("hands the log to the stage that runs the code too", async () => {
     const world = setUp({
@@ -3860,6 +3844,252 @@ describe("a review that resumes", () => {
     ]);
   });
 
+  // 失敗したジョブが1つある CI の結果と、そのログ。
+  const FAILED_WITH_LOG = {
+    headChecks: {
+      ok: true,
+      value: {
+        ...CI_DONE,
+        checks: [
+          {
+            name: "e2e",
+            outcome: "failure",
+            job: { id: 9, runId: 1, startedAt: null, completedAt: null },
+          },
+        ],
+      },
+    },
+    jobLogs: {
+      9: { ok: true, value: { steps: [], text: "(fail) opens the list" } },
+    },
+  } as const satisfies Options;
+  const ciReads = (world: ReturnType<typeof setUp>) =>
+    world.events.filter((event) => /^read(HeadChecks|JobLog)/.test(event));
+
+  test.each([
+    ["reading without a session", "implementing", null, "read_only", false],
+    [
+      "reading before the code",
+      "implementing",
+      "session-1",
+      "executing",
+      false,
+    ],
+    [
+      "before the code began to run",
+      "verifying",
+      "session-1",
+      "executing",
+      false,
+    ],
+    [
+      "running the code without a session",
+      "verifying",
+      null,
+      "executing",
+      true,
+    ],
+  ] as const)(
+    "reads the checks and the logs once more when it stopped %s",
+    async (_case, phase, sessionId, mode, executed) => {
+      const world = setUp({
+        ...FAILED_WITH_LOG,
+        run: pausedAt(phase, sessionId),
+        record: record({ mode, executed }),
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(ciReads(world)).toEqual([
+        "readHeadChecks",
+        `readJobLog ${RUN.repository} 9`,
+      ]);
+    },
+  );
+
+  test.each([
+    ["reading only", "implementing", "read_only", false],
+    ["running the code", "verifying", "executing", true],
+    ["at the report", "reporting", "executing", true],
+    ["at the report without the code", "reporting", "read_only", false],
+  ] as const)(
+    "does not read the checks again when it goes on in its session %s",
+    async (_case, phase, mode, executed) => {
+      const world = setUp({
+        ...FAILED_WITH_LOG,
+        run: pausedAt(phase, "session-1"),
+        record: record({ mode, executed }),
+        outcomes: [READ, REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(ciReads(world)).toEqual([]);
+    },
+  );
+
+  test("hands the log to the run of the code that starts in a new session", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("verifying", null),
+      record: record({ executed: true }),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain("(fail) opens the list");
+  });
+
+  test.each([
+    [
+      "the triage refuses the code",
+      { run: pausedAt("implementing", "session-1") },
+      [READ, completed(UNSAFE), REPORT_ANSWER],
+    ],
+    [
+      "the setup fails",
+      { run: pausedAt("verifying", "session-1"), commandsFail: true },
+      [REPORT_ANSWER],
+    ],
+    [
+      "the label is gone and there is no session",
+      {
+        run: pausedAt("verifying", null),
+        snapshots: [{ ok: true, value: { ...OWN, labels: [] } }],
+      },
+      [REPORT_ANSWER],
+    ],
+  ] as const)(
+    "hands the checks and the log to the report when no other prompt held them because %s",
+    async (_case, options, outcomes) => {
+      const world = setUp({
+        ...FAILED_WITH_LOG,
+        ...options,
+        record: record(),
+        outcomes,
+      });
+
+      await world.start();
+
+      const prompt = world.requests.at(-1)?.prompt ?? "";
+      expect([
+        prompt.includes("[failure] e2e"),
+        prompt.includes("(fail) opens the list"),
+      ]).toEqual([true, true]);
+    },
+  );
+
+  test("hands the log only once when the report is asked for again", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      outcomes: [
+        READ,
+        completed(UNSAFE),
+        completed(null, "text"),
+        REPORT_ANSWER,
+      ],
+    });
+
+    await world.start();
+
+    expect(
+      world.requests
+        .slice(-2)
+        .map(({ prompt }) => [
+          prompt.includes("前の答えは、決まった形ではありませんでした。"),
+          prompt.includes("[failure] e2e"),
+          prompt.includes("(fail) opens the list"),
+        ]),
+    ).toEqual([
+      [false, true, true],
+      [true, false, false],
+    ]);
+  });
+
+  test("does not repeat the log in the report when the first prompt held it", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("implementing", null),
+      record: record(),
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain(
+      "(fail) opens the list",
+    );
+  });
+
+  test("does not repeat the log in the report when the prompt of the code held it", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("verifying", "session-1"),
+      record: record(),
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain(
+      "(fail) opens the list",
+    );
+  });
+
+  test("hands no checks to the report when the checks read again have no failure", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", "session-1"),
+      record: record(),
+      outcomes: [READ, completed(UNSAFE), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.at(-1)?.prompt).not.toContain("<ci-checks-");
+  });
+
+  test("records that a check failed when the checks were read again", async () => {
+    const world = setUp({
+      ...FAILED_WITH_LOG,
+      run: pausedAt("implementing", null),
+      record: record({ mode: "read_only" }),
+    });
+
+    await world.start();
+
+    expect(world.latest().reviewReport?.ciFailed).toBe(true);
+  });
+
+  test.each<[string, GithubAnswer<HeadChecks | null>]>([
+    ["cannot be read", { ok: false, failure: "gh_timeout" }],
+    [
+      "are of a head that moved during the pause",
+      { ok: true, value: { ...CI_DONE, headSha: MOVED } },
+    ],
+  ])(
+    "still reviews, without the result of the CI, when the checks %s",
+    async (_case, headChecks) => {
+      const world = setUp({
+        headChecks,
+        run: pausedAt("implementing", null),
+        record: record({ mode: "read_only" }),
+      });
+
+      await world.start();
+
+      expect([
+        world.requests[0]?.prompt.includes(
+          "CI の結果は、この頼みでは渡せません。",
+        ),
+        world.latest().result,
+      ]).toEqual([true, "succeeded"]);
+    },
+  );
+
   test("continues the read in the same session", async () => {
     const world = setUp({
       run: pausedAt("implementing", "session-1"),
@@ -3971,7 +4201,7 @@ describe("a review that resumes", () => {
 
     expect([world.commands, world.requests[0]?.prompt]).toEqual([
       ["bun install", "bun run build"],
-      RESUMED_EXECUTE_PROMPT,
+      EXECUTE_PROMPT,
     ]);
   });
 
@@ -4077,7 +4307,7 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(RESUMED_EXECUTE_PROMPT);
+    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT);
   });
 
   test("gives the checks to the resumed run of the code that has no session", async () => {
@@ -4093,7 +4323,7 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(RESUMED_EXECUTE_PROMPT_WITH_CHECKS);
+    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT_WITH_CHECKS);
   });
 
   test("tells the resumed run of the code without a session that no setup was run when there is no configuration file", async () => {
@@ -4106,9 +4336,7 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(
-      RESUMED_EXECUTE_PROMPT_WITHOUT_SETUP,
-    );
+    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
   });
 
   test("goes straight to the report when it stopped at the report", async () => {
