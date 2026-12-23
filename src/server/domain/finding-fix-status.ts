@@ -140,13 +140,17 @@ export function judgeFindingFixOfOrigin(
  * - `fix_running`: 修正の実行が動いている
  * - `rereview_pending`: 修正が push された。再レビューをまだ判断していない
  */
-export type FindingFixWait =
-  | "handoff_pending"
-  | "fix_queued"
-  | "fix_usage_threshold"
-  | "fix_usage_limit"
-  | "fix_running"
-  | "rereview_pending";
+export const FINDING_FIX_WAITS = [
+  "handoff_pending",
+  "fix_queued",
+  "fix_usage_threshold",
+  "fix_usage_limit",
+  "fix_running",
+  "rereview_pending",
+] as const;
+
+/** レビューの結果が待っているもの。値の意味は `FINDING_FIX_WAITS` にある。 */
+export type FindingFixWait = (typeof FINDING_FIX_WAITS)[number];
 
 /** 直している最中の指摘の、依頼の状態。 */
 export type FixingState =

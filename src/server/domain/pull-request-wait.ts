@@ -12,7 +12,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * - `review_paused`: レビューが一時停止で、続きを待っている
  * - `review_awaiting_input`: レビューが、質問への答えを待っている
  * - `rereview_undecided`: 修正が push された後の、再レビューを始めるかの判断が、まだ書かれていない。いちばん新しい実行の待ち(`rereview_pending`)では言えないもの
- * - `handoff_undecided`: 指摘を渡すかの判断が、まだ書かれていない。記録からは待てば渡せると言えないもの(言えるものは `handoff_pending`)
+ * - `handoff_undecided`: 指摘を渡すかの判断が、まだ書かれていない。記録からは待てば渡せると言えないもの(言えるものは `handoff_pending`)。ラベルを付けた人を確かめられない、GitHub に問い合わせられないなどで、書かれないまま続くこともある
  * - `change_request_queued`: 修正依頼が並んでいて、人が何もしなくても始まる
  * - `change_request_blocked`: 修正依頼が並んでいるが、人が解かないと始まらないか、始まるとは言えない
  */
@@ -26,7 +26,14 @@ type PullRequestWaitReason =
   | "change_request_queued"
   | "change_request_blocked";
 
-/** 確認待ちの PR が待っているもの。`actor` は、動けば進む側。 */
+/**
+ * 確認待ちの PR が待っているもの。
+ *
+ * `actor` は、次に動くはずの側で、必ず進むことも、人の出番かどうかも、約束しない。
+ * - `factory` でも、`handoff_undecided` は、判断を書けない間、進まない。その間は、レビューの項目が人の出番になる
+ * - `person` は、ひとりでに始まるとは言えないときも含む。開始日時を待つレビューと、呼ぶ側が始まるかを読まなかったレビューと修正依頼は、人が動かなくても始まりうる
+ * `actor` を使う呼ぶ側は、始まるかの材料(`queue` と `changeRequest.startsByItself`)を、読んで渡す。
+ */
 type PullRequestWait = {
   readonly reason: PullRequestWaitReason;
   readonly actor: "person" | "factory";

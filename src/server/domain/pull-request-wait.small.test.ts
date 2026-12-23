@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import type {
-  FindingFixWait,
-  ReviewResultStage,
+import {
+  FINDING_FIX_WAITS,
+  type FindingFixWait,
+  type ReviewResultStage,
 } from "@/server/domain/finding-fix-status";
 import {
   judgePullRequestWait,
@@ -14,15 +15,6 @@ import {
 } from "@/server/domain/work-item";
 
 type Facts = Parameters<typeof judgePullRequestWait>[0];
-
-const FINDING_FIX_WAITS = [
-  "handoff_pending",
-  "fix_queued",
-  "fix_usage_threshold",
-  "fix_usage_limit",
-  "fix_running",
-  "rereview_pending",
-] as const satisfies readonly FindingFixWait[];
 
 /** 記録から読める材料の、1つの組み合わせ。 */
 type Records = {

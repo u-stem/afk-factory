@@ -5,9 +5,9 @@ import { describe, expect, test } from "bun:test";
 
 import { tabOfItem } from "@/client/lib/list-tabs";
 import type { Attention } from "@/server/application/attention";
-import type {
-  FindingFixWait,
-  ReviewResultStage,
+import {
+  FINDING_FIX_WAITS,
+  type ReviewResultStage,
 } from "@/server/domain/finding-fix-status";
 import { humanTurnOf, type HumanTurnSource } from "@/server/domain/human-turn";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
@@ -20,19 +20,10 @@ import { WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 
 const RESUME_REQUESTED_AT = new Date("2026-12-20T00:00:00.000Z");
 
-const FIX_WAITS = [
-  "handoff_pending",
-  "fix_queued",
-  "fix_usage_threshold",
-  "fix_usage_limit",
-  "fix_running",
-  "rereview_pending",
-] as const satisfies readonly FindingFixWait[];
-
 const REVIEW_RESULT_STAGES = [
   "reviewing",
   "review_queued",
-  ...FIX_WAITS,
+  ...FINDING_FIX_WAITS,
 ] as const satisfies readonly ReviewResultStage[];
 
 // 決める材料の、すべての組み合わせ。
@@ -49,7 +40,7 @@ function allSources(): readonly HumanTurnSource[] {
   const sources: HumanTurnSource[] = [];
   for (const status of WORK_ITEM_STATUSES) {
     for (const postMergeProblem of [null, ...POST_MERGE_PROBLEMS]) {
-      for (const findingFixWait of [null, ...FIX_WAITS]) {
+      for (const findingFixWait of [null, ...FINDING_FIX_WAITS]) {
         for (const reviewResultWait of [
           null,
           ...REVIEW_RESULT_STAGES.map((stage) => ({

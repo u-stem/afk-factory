@@ -496,6 +496,7 @@ export function createGetFactory(deps: {
         const review = deps.reviewLinks.reviewOf(item, runs);
         // レビューか修正依頼を待つ間は、理由と、動くのが誰かによらず、確かめられるとしない。
         // 渡さないと決まるか、人が解かないと進まない指摘のときは、待たない。
+        // 修正依頼が並ぶ PR でも、レビューの記録を読む。依頼だけを先に見て外すと、何を待つかの決まりが、関数の外にも残るため。
         const wait = judgePullRequestWait({
           review: review === null ? null : reviewWaitFacts(review, settings),
           changeRequest:

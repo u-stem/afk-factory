@@ -235,11 +235,14 @@ function progress(
     },
     runs: {
       lastPushedSha: () => HEAD,
-      listLatest: () =>
+      // 渡された ID の実行だけを返す。別の ID で引く誤りを、テストの失敗として出すため。
+      listLatest: (ids) =>
         new Map(
           options.reviewWithoutRun === true
             ? []
-            : [["review", { id: REVIEW_RUN }]],
+            : ids
+                .filter((id) => id === "review")
+                .map((id) => [id, { id: REVIEW_RUN }] as const),
         ),
     },
     clock: { now: () => AT },
