@@ -1,6 +1,14 @@
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
-import type { ReviewExecution } from "@/server/application/ports/pull-request-review-store";
-import { hasFailedCheck, reviewCiOf } from "@/server/application/review-ci";
+import type {
+  PullRequestReviewRecord,
+  ReviewExecution,
+} from "@/server/application/ports/pull-request-review-store";
+import type { Run } from "@/server/application/ports/run-repository";
+import {
+  hasFailedCheck,
+  type ReviewCi,
+  reviewCiOf,
+} from "@/server/application/review-ci";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import { workTreePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
@@ -207,17 +215,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     online: true,
   });
   // 先頭のコミットの CI の結果は、頼みに写す。読めなくても、準備は止めない。渡せないものとして頼む。
-  const checks = await deps.reviewPullRequests.readHeadChecks(location.id);
-  stop.check();
-  const ci = await collectFailedJobLogs(
-    deps.reviewPullRequests,
-    location.repository,
-    reviewCiOf(
-      checks.ok ? (checks.value ?? undefined) : undefined,
-      pinned.headSha,
-    ),
-  );
-  stop.check();
+  const ci = await readReviewCi(flow, location, pinned.headSha);
   // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭と変更の範囲は、ファクトリーの記録から取る。
   const changedFiles =
     rereview.trigger === "fix" && rereview.previous !== null
@@ -266,6 +264,35 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     },
     usage,
   };
+}
+
+// 先頭のコミットの CI の結果と、失敗したジョブのログを読む。読めないか、PR の先頭が `headSha` から動いていれば、渡せないもの(`unavailable`)にする。
+async function readReviewCi(
+  { deps, stop }: RunFlow,
+  location: PullRequestTarget,
+  headSha: string,
+): Promise<ReviewCi> {
+  const checks = await deps.reviewPullRequests.readHeadChecks(location.id);
+  stop.check();
+  const ci = await collectFailedJobLogs(
+    deps.reviewPullRequests,
+    location.repository,
+    reviewCiOf(checks.ok ? (checks.value ?? undefined) : undefined, headSha),
+  );
+  stop.check();
+  return ci;
+}
+
+// 開き直した実行が、CI の結果を入れる頼み(`reviewPrompt` か `reviewExecutePrompt`)を、これから新しく作りうるか。
+// 分かれ方は、続きから進める所(`reviewPullRequest` と `execute`)と揃える。準備の途中で止まった実行は、開き直さず、準備からやり直すので、ここには来ない。
+function rebuildsCiPrompt(
+  { phase, sessionId }: Pick<Run, "phase" | "sessionId">,
+  { mode, executed }: Pick<PullRequestReviewRecord, "mode" | "executed">,
+): boolean {
+  if (phase === "implementing") {
+    return sessionId === null || mode === "executing";
+  }
+  return phase === "verifying" && (sessionId === null || !executed);
 }
 
 // 変更の範囲に、画面のコードがあるか。範囲を決められなかったときは false。
@@ -383,7 +410,8 @@ async function pinPullRequest(
 /**
  * 準備を終えたレビューの実行を、開き直すときの値を、実行の記録から読む。
  *
- * ネットワークには出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
+ * CI の結果を入れる頼みを作り直すときだけ、GitHub から、先頭のコミットのチェックを1回読み直し、失敗があればログも読む。読めないときと、停止中に先頭が動いたときは、渡せないものとして頼み、実行は失敗にしない。
+ * ほかでは、ネットワークに出ない。PR を読み直さず、取り込み直さない。版を変えた依存の事実も、レジストリには問い合わせず、複製から分かることだけを調べ直す。元の依頼は、保存した記録から読み直す。再開した実行は、準備のときに決めた先頭のコミットと方式で続ける。
  *
  * @param flow 実行の流れ。
  * @returns レビューの値と、範囲の起点(PR の先頭のコミット)。
@@ -412,8 +440,10 @@ export async function reopenReview(flow: RunFlow): Promise<{
       stopReason: record.stopReason,
       changedFiles: null,
       touchesUi: touchesUiOf(record.changes),
-      // 再開した実行は、準備のときに読んだ CI の結果を、記録に持たない。
-      ci: { kind: "unavailable" },
+      // 準備のときに読んだ CI の結果は、記録に持たない。使う頼みを作り直すときだけ、読み直す。
+      ci: rebuildsCiPrompt(run, record)
+        ? await readReviewCi(flow, location, record.headSha)
+        : { kind: "unavailable" },
       facts: await collectReviewFacts(flow, {
         location,
         changes: record.changes,
