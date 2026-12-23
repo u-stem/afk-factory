@@ -6,6 +6,7 @@ import {
 } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import type { OccupancyWait } from "@/server/application/occupancy-waits";
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
@@ -86,12 +87,12 @@ export type PullRequestWaits = {
    * 自動進行の切れと使用率は、人の依頼を止めないので、見ない。
    *
    * @param workItemId PR の項目の ID。
-   * @param review その PR のレビューの項目。なければ null。
+   * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
    * @returns 止めているもの。枠を待つだけなら null。
    */
   readonly askedWaitOf: (
     workItemId: string,
-    review: Pick<ReviewLink, "status"> | null,
+    origin: Run | undefined,
   ) => PullRequestWaitStop | null;
 };
 
@@ -115,6 +116,7 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
+ *   `overlapOf` は、PR を作った実行の修正を今始めるとしたら、枠を使っている実行の何を待つか(`occupancyWaitOfFix`)。
  *   `onError` は、再レビューの判断の記録を読めなかったときの、例外の出し先。
  * @returns PR の待ちと、修正依頼の待ちと、人が頼み直したときの待ちを返す関数の組。
  */
@@ -137,6 +139,7 @@ export function createPullRequestWaits(deps: {
   readonly cleanReviews: Pick<CleanReviewCompletion, "postPending">;
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly humanIdle: () => ReturnType<typeof usageIdle>;
+  readonly overlapOf: (origin: Run) => OccupancyWait | undefined;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
@@ -330,14 +333,13 @@ export function createPullRequestWaits(deps: {
     );
   };
 
-  const askedWaitOf: PullRequestWaits["askedWaitOf"] = (workItemId, review) =>
+  const askedWaitOf: PullRequestWaits["askedWaitOf"] = (workItemId, origin) =>
     waitStopOf(
       present<PullRequestWaitCause>([
         accessCauseOf(workItemId),
         deps.humanIdle(),
-        // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。レビューの実行と重なることは、レビューの状態から決める。
-        overlapCauseOf(workItemId) ??
-          (review?.status === "running" ? "pull_request_busy" : undefined),
+        // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。印は読まず、枠を使っている実行から、その場で決める。
+        origin === undefined ? undefined : deps.overlapOf(origin),
       ]),
     );
 

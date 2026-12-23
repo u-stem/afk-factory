@@ -783,7 +783,7 @@ export function createGetWorkItem(deps: {
                   (review.findingCount ?? 0) > 0,
                 reviewMayFollow: reviewMayRunAfterFix(queued.entries, review),
               },
-              askedWait: deps.pullRequestWaits.askedWaitOf(id, review),
+              askedWait: deps.pullRequestWaits.askedWaitOf(id, latestRun),
             },
       runningFix:
         fixEntries === undefined

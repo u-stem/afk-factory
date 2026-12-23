@@ -1188,7 +1188,7 @@ describe("afkctl wait --for checkable", () => {
       "the end of the CI of a pull request in review",
       { ...IN_REVIEW, attention: [CONFLICT] },
     ],
-    // 頼む操作で始められる衝突の解消は、確認待ちでない項目では、止まっている依頼に数えない。
+    // 頼む操作で、人が頼んだ依頼に替えられる衝突の解消は、確認待ちでない項目では、止まっている依頼に数えない。
     [
       "a review reported while a resolution of the factory does not start",
       {

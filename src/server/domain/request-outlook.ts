@@ -12,7 +12,7 @@ type Entries = readonly { readonly kind: ChangeRequestEntryKind }[];
 /** 見通しを決めるのに読む、PR のレビューの項目。 */
 type ReviewFacts = {
   readonly status: WorkItemStatus;
-  /** 確認待ちのレビューが、指摘の修正か再レビューを待っているもの(`FindingFixProgress.waitOf`)。 */
+  /** 確認待ちのレビューが、指摘を渡すことか、その修正か、再レビューを待っているもの(`FindingFixProgress.waitOf`)。 */
   readonly findingFixWait: FindingFixWait | null;
 };
 
@@ -26,6 +26,7 @@ const MAY_START_REVIEW_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
   "failed",
 ]);
 
+// 指摘を渡すことか、その修正か、再レビューを待っている、確認待ちのレビューか。
 function awaitsFindingFix(review: ReviewFacts): boolean {
   return review.status === "reported" && review.findingFixWait !== null;
 }
@@ -37,6 +38,7 @@ function awaitsFindingFix(review: ReviewFacts): boolean {
  * - 修正が、レビューの指摘を含む。直した後に、再レビューを判断する
  * - レビューが、まだ始まっていないか、止まっている。修正の種類によらず、後で進みうる
  * - 衝突の解消だけの修正で、レビューが、前に渡した指摘の修正か再レビューを待っている。解消の後も、その再レビューが始まりうる
+ *   - 指摘を渡す前の待ち(`handoff_pending`)は、当てない。解消の push で先頭が動くと、その指摘は渡らず(`head_moved`)、再レビューも始まらないため
  *
  * @param entries 修正の依頼の中身。
  * @param review PR のレビューの項目。なければ null。
@@ -49,7 +51,9 @@ export function reviewMayRunAfterFix(
   if (review === null) return false;
   return (
     MAY_START_REVIEW_STATUSES.has(review.status) ||
-    (asksOnlyToResolveConflict(entries) && awaitsFindingFix(review))
+    (asksOnlyToResolveConflict(entries) &&
+      awaitsFindingFix(review) &&
+      review.findingFixWait !== "handoff_pending")
   );
 }
 

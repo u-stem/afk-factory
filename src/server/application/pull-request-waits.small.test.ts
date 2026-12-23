@@ -166,6 +166,8 @@ type Options = {
   readonly request?: ChangeRequestEntryKind;
   readonly denied?: RepositoryDenial;
   readonly itemWait?: Wait;
+  /** 枠を使っている実行との、今の重なり。印とは別に決まる。 */
+  readonly overlap?: "repository_busy" | "pull_request_busy";
   readonly label?: "present" | "gone" | "unread";
   readonly reviewHeld?: boolean;
   readonly autoRun?: boolean;
@@ -287,6 +289,7 @@ function setUp(options: Options = {}) {
     // 人が頼んだ作業は、使用率では止まらない。
     humanIdle: () =>
       options.usage === "usage_limited" ? options.usage : undefined,
+    overlapOf: () => options.overlap,
     clock: { now: () => NOW },
     onError:
       options.onError ??
@@ -791,17 +794,11 @@ describe("requestWaitOf", () => {
 });
 
 describe("askedWaitOf", () => {
-  const askedWaitOf = (
-    options: Options,
-    review: WorkItemStatus | null = null,
-  ) =>
-    setUp(options).askedWaitOf(
-      "item-1",
-      review === null ? null : { status: review },
-    );
+  const askedWaitOf = (options: Options) =>
+    setUp(options).askedWaitOf("item-1", ORIGIN_RUN);
 
   test("tells nothing when the request only waits for a slot", () => {
-    expect(askedWaitOf({}, "reported")).toBeNull();
+    expect(askedWaitOf({})).toBeNull();
   });
 
   test("does not tell what does not stop a request of a person", () => {
@@ -814,45 +811,39 @@ describe("askedWaitOf", () => {
     ).toBeNull();
   });
 
-  test.each<
-    [string, Options, WorkItemStatus | null, string, "person" | "factory"]
-  >([
+  test("tells no overlap for an item without a run", () => {
+    expect(
+      setUp({ overlap: "repository_busy" }).askedWaitOf("item-1", undefined),
+    ).toBeNull();
+  });
+
+  // 重なりの例は、項目に印がない。指摘の扱いを待つ依頼には、印が付かないため。
+  test.each<[string, Options, string, "person" | "factory"]>([
     [
       "the repository cannot be used, before the usage limit",
       { denied: "archived", usage: "usage_limited" },
-      null,
       "repository_unavailable",
       "person",
     ],
     [
       "the usage limit is reached",
       { usage: "usage_limited", autoRun: false },
-      null,
       "usage_limited",
       "factory",
     ],
     [
-      "another run uses the repository",
-      { itemWait: "repository_busy" },
-      null,
+      "another run uses the repository, while the findings are undecided",
+      { reviewHeld: true, overlap: "repository_busy" },
       "repository_busy",
       "factory",
     ],
     [
-      "another run works on the pull request",
-      { itemWait: "pull_request_busy" },
-      null,
+      "another run works on the pull request, while the findings are undecided",
+      { reviewHeld: true, overlap: "pull_request_busy" },
       "pull_request_busy",
       "factory",
     ],
-    [
-      "the review of the pull request runs, which leaves no mark on the item",
-      { reviewHeld: true },
-      "running",
-      "pull_request_busy",
-      "factory",
-    ],
-  ])("tells that %s", (_case, options, review, cause, actor) => {
-    expect<unknown>(askedWaitOf(options, review)).toEqual({ cause, actor });
+  ])("tells that %s", (_case, options, cause, actor) => {
+    expect<unknown>(askedWaitOf(options)).toEqual({ cause, actor });
   });
 });

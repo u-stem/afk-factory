@@ -4,7 +4,10 @@ import {
   CHANGE_REQUEST_ENTRY_KINDS,
   type ChangeRequestEntryKind,
 } from "@/server/domain/change-request";
-import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import {
+  FINDING_FIX_WAITS,
+  type FindingFixWait,
+} from "@/server/domain/finding-fix-status";
 import {
   findingsMayReplace,
   isPullRequestMerged,
@@ -79,6 +82,16 @@ describe("reviewMayRunAfterFix", () => {
     },
   );
 
+  // 解消の push で先頭が動くと、まだ渡していない指摘は渡らず、再レビューも始まらない。
+  test.each(FINDING_FIX_WAITS)(
+    "tells whether a re-review can follow a resolution while the review waits (%s)",
+    (wait) => {
+      expect(
+        reviewMayRunAfterFix(entriesOf("conflict"), review("reported", wait)),
+      ).toBe(wait !== "handoff_pending");
+    },
+  );
+
   test("tells that no review follows on a pull request without one", () => {
     expect(reviewMayRunAfterFix(entriesOf("screen"), null)).toBe(false);
   });
@@ -106,6 +119,7 @@ describe("findingsMayReplace", () => {
   test.each<[string, FindingFixWait | null, boolean, boolean]>([
     ["is undecided", null, true, true],
     ["waits for a re-review", "rereview_pending", false, true],
+    ["waits for the hand-off", "handoff_pending", false, true],
     ["is settled", null, false, false],
   ])(
     "tells for a reported review whose hand-off %s",

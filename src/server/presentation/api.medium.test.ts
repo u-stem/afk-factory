@@ -326,6 +326,7 @@ beforeEach(() => {
     cleanReviews: { postPending: () => false },
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
+    overlapOf: () => undefined,
     clock: systemClock,
     onError: () => undefined,
   });

@@ -449,10 +449,10 @@ function setUp(
         intake.requestWait === undefined
           ? null
           : intake.requestWait(request, origin),
-      askedWaitOf: (workItemId, review) =>
+      askedWaitOf: (workItemId, origin) =>
         intake.askedWait === undefined
           ? null
-          : intake.askedWait(workItemId, review),
+          : intake.askedWait(workItemId, origin),
     },
     fixRereviews: {
       findSkipped: (reviewItemId) =>
@@ -1197,6 +1197,7 @@ describe("createGetWorkItem", () => {
       cleanReviews: { postPending: () => false },
       automatedIdle: () => undefined,
       humanIdle: () => undefined,
+      overlapOf: () => undefined,
       clock: { now: () => NOW },
       onError: (error) => errors.push(error),
     });
@@ -1234,7 +1235,7 @@ describe("createGetWorkItem", () => {
     expect(asked).toEqual(["request-1", "run-1"]);
   });
 
-  test("tells what stops the request after a person asks again, read from the item and its review", () => {
+  test("tells what stops the request after a person asks again, read from the run that made the pull request", () => {
     const stop = { cause: "usage_limited", actor: "factory" } as const;
     const asked: unknown[] = [];
     const getWorkItem = setUp(
@@ -1244,16 +1245,15 @@ describe("createGetWorkItem", () => {
       QUEUED_REQUEST,
       [],
       {
-        review: REVIEW_LINK,
-        askedWait: (workItemId, review) => {
-          asked.push(workItemId, review?.status);
+        askedWait: (workItemId, origin) => {
+          asked.push(workItemId, origin?.id);
           return stop;
         },
       },
     );
 
     expect(getWorkItem("id-1")?.changeRequest?.askedWait).toEqual(stop);
-    expect(asked).toEqual(["id-1", "reported"]);
+    expect(asked).toEqual(["id-1", "run-1"]);
   });
 
   describe("what can happen after the queued request", () => {
@@ -1372,6 +1372,12 @@ describe("createGetWorkItem", () => {
       ["the run is not the one of a request", "running", { ...FIX, id: "x" }],
       ["the item is paused and the run is not", "paused", FIX],
       ["the item is in review", "in_review", { ...FIX, result: "succeeded" }],
+      // 項目と実行の結果は、終わった後も同じ値になりうる。
+      [
+        "the item and the run are canceled",
+        "canceled",
+        { ...FIX, result: "canceled" },
+      ],
     ])("tells of no fix when %s", (_case, status, run) => {
       expect(runningFixOf(status, run)).toBeNull();
     });
