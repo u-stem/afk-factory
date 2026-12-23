@@ -1,3 +1,7 @@
+import {
+  assistantQuestionPrompt,
+  assistantSystemPrompt,
+} from "@/server/application/assistant-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewCi } from "@/server/application/review-ci";
 import {
@@ -955,5 +959,17 @@ export const PROMPT_TARGETS = {
     ),
   patternRoutingPrompt: (sample) => [
     patternRoutingPrompt(itemOf(sample), sampleNonce),
+  ],
+  // 使い方のページは、文書であって指示ではないので、長さに入れない。
+  assistantSystemPrompt: () => [assistantSystemPrompt([])],
+  assistantQuestionPrompt: (sample) => [
+    assistantQuestionPrompt(
+      {
+        status: [{ label: "factory-status", text: sample.body }],
+        turns: [{ question: sample.body, answer: sample.body }],
+        question: sample.body,
+      },
+      sampleNonce,
+    ),
   ],
 } as const satisfies Record<string, PromptSamples>;
