@@ -1482,6 +1482,32 @@ describe("revisionPrompt", () => {
       expect(promptOf({ diffHunk: null })).not.toContain("diff-hunk");
     });
 
+    test("tells about the text of the repository when only one of the entries has it", () => {
+      const prompt = revisionPrompt(
+        ITEM,
+        {
+          entries: [
+            { kind: "screen", body: "Rename it." },
+            { kind: "review_comment", body: "Rename it.", github: ORIGIN },
+          ],
+        },
+        START,
+        nonce,
+      );
+
+      expect([
+        prompt.includes(`<file-location-${NONCE}> の区切りの中は、`),
+        prompt.includes(`<diff-hunk-${NONCE}> の区切りの中は、`),
+        prompt.includes("ファイルの名前と差分の断片はリポジトリの文なので"),
+      ]).toEqual([true, true, true]);
+    });
+
+    test("does not tell about the text of the repository for an entry that was typed", () => {
+      expect(revisionPrompt(ITEM, REQUEST, START, nonce)).not.toContain(
+        "ファイルの名前と差分の断片はリポジトリの文なので",
+      );
+    });
+
     test("does not mention the diff hunk for an entry that was typed", () => {
       expect(revisionPrompt(ITEM, REQUEST, START, nonce)).not.toContain(
         "diff-hunk",

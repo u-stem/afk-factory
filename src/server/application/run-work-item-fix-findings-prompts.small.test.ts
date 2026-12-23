@@ -185,7 +185,9 @@ describe("findingAnswersPrompt", () => {
       .split("\n")
       .find((text) => text.startsWith("- `fixed` は"));
 
-    expect(line).toContain(SAME_FLAW_ANSWER);
+    expect(line).toContain(
+      `${SAME_FLAW_ANSWER}多ければ代表の場所と件数だけ書きます。`,
+    );
   });
 
   test("tells not to answer fixed without a commit", () => {
