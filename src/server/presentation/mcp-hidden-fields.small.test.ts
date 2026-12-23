@@ -452,6 +452,8 @@ const CASES: readonly Case[] = [
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
       noCommitEnding:
         "A hint for the mark of a revision run on the screen; the caller reads the replies, which the MCP entry does not carry (docs/development/entries.md).",
+      resolvesConflict:
+        "A hint for the row of a run on the screen; the caller has no operation that depends on it (docs/development/entries.md).",
       report:
         "The report of an investigation, written by the agent from the repository; it could carry instructions. The user reads it on the screen (docs/reference/mcp.md).",
       reportUnreadable:

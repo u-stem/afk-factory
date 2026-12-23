@@ -17,6 +17,8 @@ import {
  * @param workItemId 作業項目の ID。
  * @param originRunId 今の PR を作った実行。ほかの PR の依頼は、数えない。
  * @param hold GitHub を読んで決めた、止めている理由(先頭が違う、コメントが読み切れない)。止めていなければ null。
+ * @param startingRunId 着手の直前の状態を読むときの、今の修正の実行の ID。その実行の依頼は、まだ並んでいるものとして扱う。
+ *   続いた回数に数えないので、上限の回の実行が、自分を数えて上限に当たらない。打った中身を持てば、並んでいるときと同じに、数え直す。省くと、今の状態を読む。
  */
 export function commentIntakeOf(
   deps: {
@@ -28,12 +30,16 @@ export function commentIntakeOf(
   workItemId: string,
   originRunId: string,
   hold: CommentHold | null,
+  startingRunId?: string,
 ): CommentIntakeState {
   // 中身は読まない。数える依頼は、実行を始めたものだけで、並んでいる依頼は、打った中身を持つかだけを見る。
-  const marks = deps.changeRequests.listMarksByPullRequest(
-    workItemId,
-    originRunId,
-  );
+  const marks = deps.changeRequests
+    .listMarksByPullRequest(workItemId, originRunId)
+    .map((mark) =>
+      startingRunId !== undefined && mark.runId === startingRunId
+        ? { ...mark, runId: null, withdrawn: false }
+        : mark,
+    );
   const queued = marks.find((mark) => mark.runId === null && !mark.withdrawn);
   return judgeCommentIntake({
     streak: automatedStreak(marks.filter((mark) => mark.runId !== null)),

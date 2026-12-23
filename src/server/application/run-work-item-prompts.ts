@@ -7,6 +7,7 @@ import {
   entryLocation,
   everyEntryAnswers,
   findingLocation,
+  isConflictEntryKind,
   isFindingEntryKind,
   isGithubEntryKind,
   PR_BODY_MAX_LENGTH,
@@ -540,7 +541,9 @@ const CONFLICT_PATH_MAX_LENGTH = 200;
 export const CONFLICT_LIST_MAX = 100;
 
 /**
- * 修正の実行が、衝突の解消の依頼(`conflict`)に、どう向き合うか。
+ * 修正の実行が、PR のブランチと既定のブランチの衝突に、どう向き合うか。
+ *
+ * 衝突の解消の依頼を含む実行と、頼まれていない衝突の解消を載せた実行(`isJoinedResolution`)が持つ。`gone` は、依頼を含む実行だけが持つ。
  *
  * - `merged`: ファクトリーが、PR のブランチと既定のブランチを自動でマージしたコミット(`base`)を足場にしている。`conflicts` は、その衝突
  * - `merged_cleanly`: 手元では衝突なしに取り込めたが、GitHub は衝突していると判断している。取り込んだマージのコミット(`base`)を足場にしている。解消するものはない
@@ -621,14 +624,18 @@ function branchLines(
     case "gone":
     case undefined:
       return [
-        `ブランチには、この PR のコミットが既にあります(\`git log ${prBase}..HEAD\` で読めます)。新しいコミットを足して直してください。既存のコミットは書き換えないでください(rebase、amend、reset はしません)。`,
+        // 理由: 書かないと、依頼の文が衝突の解消を求めたときに、エージェントが自分で既定のブランチをマージし、範囲に署名のないコミットが入って、実行が失敗するため。
+        // 消してよい条件: この指示を外した実行で、「衝突も解消して」と書いた依頼でも、エージェントがマージしないことを確かめたとき。
+        `この PR のコミットは \`git log ${prBase}..HEAD\` で読めます。書き換えず(rebase、amend、reset はしません)、新しいコミットで直してください。マージ、fetch、pull はしないでください。依頼が衝突の解消を求めていても同じです。解消はファクトリーが扱います。`,
       ];
   }
 }
 
-// 解消するもののない衝突の解消の依頼に、どう向き合うかの文。解消させるときと、依頼がないときは、足さない。
+// 解消する衝突がないときの、向き合い方の文。解消させるときと、取り込んでいなくて依頼もないときは、足さない。
+// `asked` は、衝突の解消の依頼を含むか。頼まれていない取り込みを載せた実行は、含まない。
 function nothingToResolveLines(
   resolution: ConflictResolution | undefined,
+  asked: boolean,
 ): string[] {
   switch (resolution?.state) {
     case "gone":
@@ -636,6 +643,13 @@ function nothingToResolveLines(
         "「衝突の解消の依頼」と書いた修正依頼の衝突は、手元で取り込んでみると、ありませんでした。その依頼のために、直すものはありません。その依頼のために、コミットも作業ツリーの変更もしないでください。後で頼む答えでは、その依頼の種別を `answer` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
       ];
     case "merged_cleanly":
+      if (!asked) {
+        return [
+          // 理由: 書かないと、取り込みをやり直して、要らないマージのコミットを足すことがあるため。
+          // 消してよい条件: 頼まれていない取り込みを載せた実行で、この指示を外しても、エージェントがマージしないことを確かめたとき。
+          "既定のブランチは、ファクトリーが衝突なしに取り込み済みです。マージ、fetch、pull、push はしないでください。",
+        ];
+      }
       return [
         // 理由: 書かないと、ない衝突を探したり、取り込みをやり直したりして、要らないコミットを足すことがあるため。答えの種別を伝えないと、直していないとして、ほかの種別で答えるため。
         // 消してよい条件: 衝突なしに取り込めた実行で、この指示を外しても、衝突の解消の依頼のためのコミットが出ないことを確かめたとき。
@@ -697,14 +711,14 @@ function repositoryTextLines(
  *
  * @param item 作業項目のタイトルと説明。
  * @param request 修正依頼。中身ごとに、同じ名前の区切りで囲んで、並び順に渡す。
- * 衝突の解消の依頼(`conflict`)があるときは、`resolution` で、衝突の扱いを足す。
+ * 衝突の解消の依頼(`conflict`)があるときと、頼まれていない衝突の解消を載せたときは、`resolution` で、衝突の扱いを足す。
  * ファクトリーがマージしたとき(`merged`)は、衝突の種類とパスだけを、別の区切りに入れて渡し、足場のコミットからの範囲を伝える。
- * git の文は渡さない。衝突なしに取り込めたとき(`merged_cleanly`)は、足場のコミットを伝え、その依頼のために直すものはないと伝える。
+ * git の文は渡さない。衝突なしに取り込めたとき(`merged_cleanly`)は、足場のコミットと、依頼があれば、その依頼のために直すものはないことを伝える。
  * 手元で衝突がないとき(`gone`)は、その依頼のために何もしないと伝える。
  *
  * @param prBase PR の基点のコミット。着手のコミットか、取り込んだ既定のブランチのコミット。このコミットの後から HEAD までが、PR のコミット。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
- * @param resolution 衝突の解消の依頼を含むときの、衝突の扱い。含まないときは省く。
+ * @param resolution 衝突の扱い。衝突の解消の依頼を含まず、取り込んでもいないときは省く。
  * @param declines 中身ごとの、直さずに見送る理由。中身と同じ並びで、理由がない中身は undefined。指摘の中身に、理由の文と見送りを頼む文を添える。省くと、添えない。
  * @param openFindings PR 前のレビューの指摘のうち、直していないもの。作業の中で、今の先頭で解けているかを確かめさせる。省くか空なら、頼まない。
  * @returns エージェントに渡す文。
@@ -803,7 +817,10 @@ export function revisionPrompt(
           `「${ENTRY_SOURCE_TEXTS.review_finding}」の文は、コミットメッセージ、コード、コメントにそのまま写さないでください。`,
         ]
       : []),
-    ...nothingToResolveLines(resolution),
+    ...nothingToResolveLines(
+      resolution,
+      entries.some((entry) => isConflictEntryKind(entry.kind)),
+    ),
     "この PR の会話やコメントから、ほかの修正依頼を探さないでください。修正依頼は、ここに書いたものがすべてです。",
     ...openFindingsWorkLines(openFindings, fenced.nonce),
     fenced.text,
@@ -1161,6 +1178,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
  * @param prBody 本文をどう頼むか。省くと、本文のことを頼まない。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`repliesAnswerFormatLines`)。省くと `structured`。
+ * @param joined 頼まれていない衝突の解消を載せた実行か(`isJoinedResolution`)。真なら、解消のコミットを、答えの種別に数えさせない。省くと、偽。
  * @returns エージェントに渡す文。
  */
 export function entryRepliesPrompt(
@@ -1168,6 +1186,7 @@ export function entryRepliesPrompt(
   retry: boolean,
   prBody?: PrBodyAsk,
   answer: AnswerForm = "structured",
+  joined = false,
 ): string {
   return [
     ...(retry
@@ -1176,7 +1195,11 @@ export function entryRepliesPrompt(
     "作業は終わりました。次に、修正依頼の中身ごとに、答えを書いてください。ファイルを編集したり、コミットしたりしないでください。",
     `- 修正依頼は${entryCount}件あります。1 から ${entryCount} までの番号ごとに、答えを1つずつ書いてください。`,
     `- \`fix\` は、直したときです。何を直したかを書いてください。依頼に質問が含まれていたときは、その答えも同じ文に書いてください。${SAME_FLAW_ANSWER}${LEFTOVER_SPACE_ANSWER}`,
-    "- `answer` は、質問に答えたときです。直す必要がなく、コミットしていません。",
+    // 理由: 載せた実行で書かないと、質問に答えただけでも、解消のコミットを見て `fix` と答え、依頼が直しとして数えられることがあるため。
+    // 消してよい条件: 載せた実行でも「コミットしていません」と頼んで、質問だけの依頼の答えが `answer` になることを確かめたとき。
+    joined
+      ? "- `answer` は、質問に答えたときです。直す必要がなく、その依頼のためのコミットはありません。衝突の解消と、検証を通すためのコミットは、種別に数えないでください。"
+      : "- `answer` は、質問に答えたときです。直す必要がなく、コミットしていません。",
     // 理由: 書かないと、見送った理由が分からず、依頼した人が次を決められないことがあるため。
     // 消してよい条件: この指示を外した実行で、見送りの答えに、理由が書かれることを確かめたとき。
     "- `decline` は、直さないと決めたときです。その理由を書いてください。",

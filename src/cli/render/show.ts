@@ -65,7 +65,10 @@ import {
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultWithNote,
 } from "@/shared/pre-pr-review-text";
-import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
+import {
+  pullRequestConflictNotice,
+  resolvesConflictLines,
+} from "@/shared/pull-request-conflict-text";
 import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
 import {
   changeRequestWaitOf,
@@ -1047,7 +1050,13 @@ function runRow(
 ): Row {
   const { style } = env;
   const { kind, originItem } = detail;
-  const tail = failureTailLines(run, detail.number, env);
+  // 衝突の解消も行うことは、失敗の理由や変更の要約とは別の行に、結果によらず出す。
+  const tail = [
+    ...resolvesConflictLines(run).flatMap((line) =>
+      dimSentence(line, env, "    "),
+    ),
+    ...failureTailLines(run, detail.number, env),
+  ];
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run, kind),

@@ -45,6 +45,7 @@ export const RUN_TEXT: Readonly<
   sessionId: { kind: "shown", why: SHOWN_BY_DESIGN },
   extensions: { kind: "shown", why: SHOWN_BY_DESIGN },
   noCommitEnding: { kind: "shown", why: FACTORY },
+  resolvesConflict: { kind: "shown", why: FACTORY },
   report: {
     kind: "shown",
     why: `The report of an investigation. ${SHOWN_BY_DESIGN}`,

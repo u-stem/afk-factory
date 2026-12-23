@@ -947,6 +947,25 @@ describe("revisionPrompt", () => {
       );
     });
 
+    test("says the same when another entry stands beside it", () => {
+      const mixed = revisionPrompt(
+        ITEM,
+        {
+          entries: [
+            { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+            { kind: "screen", body: "Rename the helper." },
+          ],
+        },
+        START,
+        nonce,
+        { state: "merged_cleanly", base: MERGE },
+      );
+
+      expect(mixed).toContain(
+        "「衝突の解消の依頼」と書いた修正依頼のために、直すものはありません。",
+      );
+    });
+
     test("writes no list of conflicts, and asks for no resolution", () => {
       expect([
         prompt.includes("conflict-paths"),
@@ -956,10 +975,47 @@ describe("revisionPrompt", () => {
     });
   });
 
-  test("writes nothing about a conflict when no resolution is given", () => {
+  test("writes nothing about a conflict to resolve when no resolution is given", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
-    expect(prompt).not.toContain("衝突");
+    expect([
+      prompt.includes("衝突の印"),
+      prompt.includes("取り込み済み"),
+      prompt.includes("ありませんでした"),
+    ]).toEqual([false, false, false]);
+  });
+
+  test.each([undefined, { state: "gone" }] as const)(
+    "forbids merging the default branch, even when the request asks for it, while the resolution is %p",
+    (resolution) => {
+      const prompt = revisionPrompt(ITEM, REQUEST, START, nonce, resolution);
+
+      expect(prompt).toContain(
+        "マージ、fetch、pull はしないでください。依頼が衝突の解消を求めていても同じです。解消はファクトリーが扱います。",
+      );
+    },
+  );
+
+  describe("when the default branch was merged without a request to resolve the conflict", () => {
+    test("tells that the merge is done and forbids merging again", () => {
+      const prompt = revisionPrompt(ITEM, REQUEST, START, nonce, {
+        state: "merged_cleanly",
+        base: "f".repeat(40),
+      });
+
+      expect(prompt).toContain(
+        "既定のブランチは、ファクトリーが衝突なしに取り込み済みです。マージ、fetch、pull、push はしないでください。",
+      );
+    });
+
+    test("does not speak of a request that is not there", () => {
+      const prompt = revisionPrompt(ITEM, REQUEST, START, nonce, {
+        state: "merged_cleanly",
+        base: "f".repeat(40),
+      });
+
+      expect(prompt).not.toContain("「衝突の解消の依頼」と書いた修正依頼");
+    });
   });
 
   test("tells that the factory runs the checks after the work and asks to fix a failure", () => {
@@ -1088,7 +1144,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "新しいコミットを足して直してください。既存のコミットは書き換えないでください",
+      "書き換えず(rebase、amend、reset はしません)、新しいコミットで直してください",
     );
   });
 
@@ -1681,6 +1737,16 @@ describe("entryRepliesPrompt", () => {
     const prompt = entryRepliesPrompt(1, false);
 
     expect(prompt).toContain(`\`${kind}\``);
+  });
+
+  test("does not say that an answer has no commit at all, when the run also resolved a conflict", () => {
+    const line = entryRepliesPrompt(1, false, undefined, "structured", true)
+      .split("\n")
+      .find((text) => text.startsWith("- `answer` は"));
+
+    expect(line).toBe(
+      "- `answer` は、質問に答えたときです。直す必要がなく、その依頼のためのコミットはありません。衝突の解消と、検証を通すためのコミットは、種別に数えないでください。",
+    );
   });
 
   test("does not forbid Markdown", () => {

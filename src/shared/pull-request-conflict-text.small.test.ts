@@ -13,6 +13,7 @@ import {
   PULL_REQUEST_CONFLICT_ROW_TEXT,
   PULL_REQUEST_CONFLICT_TITLE,
   pullRequestConflictNotice,
+  resolvesConflictLines,
 } from "@/shared/pull-request-conflict-text";
 
 const ASK = "「衝突の解消を頼む」を押す";
@@ -45,6 +46,22 @@ describe("the texts of a conflicting pull request", () => {
 
   test("names the operation that asks for the resolution", () => {
     expect(PULL_REQUEST_CONFLICT_ASK_LABEL).toBe("衝突の解消を頼む");
+  });
+});
+
+describe("resolvesConflictLines", () => {
+  test("tells that the run also resolves the conflict", () => {
+    expect(resolvesConflictLines({ resolvesConflict: true })).toEqual([
+      "この回は既定のブランチとの衝突の解消も含みます。",
+    ]);
+  });
+
+  test("has no line for a run that does not merge the default branch", () => {
+    expect(resolvesConflictLines({ resolvesConflict: false })).toEqual([]);
+  });
+
+  test("has no line for a run of a server that does not send the field", () => {
+    expect(resolvesConflictLines({})).toEqual([]);
   });
 });
 

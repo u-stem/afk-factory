@@ -921,6 +921,7 @@ function setUp(options: Options = {}) {
     cleanups: { schedule: () => {}, take: () => undefined },
     control,
     pullRequestConflicts: { set: () => undefined },
+    joinableStatus: async () => undefined,
     findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),

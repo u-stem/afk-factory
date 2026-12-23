@@ -1,3 +1,4 @@
+import { isJoinedResolution } from "@/server/application/join-conflict-resolution";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import {
   askInForm,
@@ -289,7 +290,13 @@ export async function recordEntryReplies(
     const launch = () =>
       askInForm(context.session, {
         prompt: async (form) =>
-          entryRepliesPrompt(entries.length, ask > 0, bodyAsk, form),
+          entryRepliesPrompt(
+            entries.length,
+            ask > 0,
+            bodyAsk,
+            form,
+            isJoinedResolution(context.resolution, request),
+          ),
         jsonSchema: deps.entryReplies.jsonSchema,
         purpose: "text",
         // 答えを書く起動は、段階ではなく、答えを書く起動として区切る。起動した時点の段階は、何のための起動かを言わないため。

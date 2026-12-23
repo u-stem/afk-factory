@@ -84,6 +84,7 @@ export function AttemptReportNote({
 // - 結果が破棄された回の、投稿の状態(`attemptPostNote`)
 // - 指摘を元の項目の修正に渡したか(`reviewHandoffLine`)
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
+// - PR の衝突の解消も行う実行であること(`resolvesConflictLines`)
 // - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
 // - 起動に使った claude の版と、前の回からの変更(`attemptVersionLine`)。見出しの数字には足さない。成功した回は開けないので、本文ではなく、見出しの下に置く
 // - 頼んだモデルと違う系統のモデルだけが動いたこと(`attemptModelLine`)。食い違った回だけに出し、置き場は版の行と同じ

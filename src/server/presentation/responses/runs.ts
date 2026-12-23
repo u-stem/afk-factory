@@ -170,6 +170,8 @@ export function toRunResponse(run: ListedRun) {
     prClosed: run.prClosed,
     // コミットを足さずに成功で終えた実行の終わり方。画面が、修正の実行の印を終わり方で決める。
     noCommitEnding: run.noCommitEnding,
+    // 実行が、既定のブランチを取り込んで、PR の衝突の解消も行うか。準備を終えるまでは偽。頼まれていない解消を載せた実行も真になる。画面と CLI が、1行で出す。
+    resolvesConflict: run.conflictHeadSha !== null,
     // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
     originRunId: run.originRunId,
     // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
