@@ -1851,8 +1851,31 @@ describe("readIssueChanges", () => {
     expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
   });
 
-  // 自分のコメントを1つずつ持つ2つの Issue。本文の問い合わせは、`error` の誤りと、1つ目が null の答えを返す。
-  function firstBodyMissing(error: unknown) {
+  test("does not log an Issue whose shape it cannot read because GitHub refused a field", async () => {
+    const logs: string[] = [];
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: {
+            viewer: { id: "U_me" },
+            nodes: [changeNode("I_1", { comments: null }), changeNode("I_2")],
+          },
+          errors: [{ type: "FORBIDDEN", path: ["nodes", 0, "comments"] }],
+        },
+      },
+    ]);
+
+    const answer = await issues(command, {
+      log: (message) => logs.push(message),
+    }).readIssueChanges(want(["I_1", "I_2"]));
+
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
+    expect(logs).toEqual([]);
+  });
+
+  // 自分のコメントを1つずつ持つ2つの Issue。本文の問い合わせは、`errors` の誤りと、1つ目が null の答えを返す。
+  function firstBodyMissing(...errors: unknown[]) {
     return fakeGh([
       meta(
         ["1", "2"].map((n) =>
@@ -1872,7 +1895,7 @@ describe("readIssueChanges", () => {
               { __typename: "IssueComment", id: "C_2", body: "plain" },
             ],
           },
-          errors: [error],
+          errors,
         },
       },
     ]);
@@ -1898,6 +1921,17 @@ describe("readIssueChanges", () => {
         ],
       ]),
     });
+  });
+
+  test("finds a refused comment next to an error whose place it cannot read", async () => {
+    const command = firstBodyMissing(
+      { type: "NOT_FOUND", path: null },
+      { type: "FORBIDDEN", path: ["nodes", 0] },
+    );
+
+    const answer = await issues(command).readIssueChanges(want(["I_1", "I_2"]));
+
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
   });
 
   test("does not count a comment that is gone, and keeps its Issue", async () => {
@@ -2240,5 +2274,35 @@ describe("readIssueChanges", () => {
     await factsOf(command);
 
     expect(calls()).toBe(3);
+  });
+
+  test("finds the Issue of a comment that GitHub refuses in the second batch", async () => {
+    const nodes = Array.from({ length: 50 }, (_, index) =>
+      comment(`C_${index}`, "2026-12-10T09:00:00Z", USER),
+    );
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", { comments: { nodes } }),
+        changeNode("I_2", {
+          comments: { nodes: [comment("C_50", "2026-12-10T09:00:00Z", USER)] },
+        }),
+      ]),
+      bodies(nodes.map((_, index) => [`C_${index}`, "plain"])),
+      {
+        exitCode: 1,
+        json: {
+          data: { nodes: [null] },
+          errors: [{ type: "FORBIDDEN", path: ["nodes", 0] }],
+        },
+      },
+    ]);
+
+    const answer = await issues(command).readIssueChanges(want(["I_1", "I_2"]));
+
+    expect(argsOf(3).filter((arg) => arg.startsWith("ids[]="))).toEqual([
+      "ids[]=C_50",
+    ]);
+    expect(answer.ok && [...answer.value.keys()]).toEqual(["I_1"]);
+    expect(answer.ok && answer.value.get("I_1")?.commentTimes).toHaveLength(50);
   });
 });

@@ -315,7 +315,8 @@ const refusalSchema = z.object({
     .array(
       z.object({
         type: z.string().optional(),
-        path: z.array(z.unknown()).optional(),
+        // 読めない場所は、場所がないものとして扱う。形の違う1件のために、ほかの断りまで見落とさないため。
+        path: z.array(z.unknown()).optional().catch(undefined),
       }),
     )
     .optional(),
