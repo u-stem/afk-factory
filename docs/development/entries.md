@@ -192,6 +192,14 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 該当するのは、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査、モデルと effort、お金と制限、コミットの署名の設定である
   - 画面には、置かない
   - 履歴の残し方は、[database.md](./database.md) の「setting_changes」にある
+- マージの後に残った元の Issue の一覧は、CLI に出す
+  - 経路は `GET /api/work-items/leftover-issues` で、CLI は `afkctl leftover-issues` である
+  - 項目ごとの知らせは、詳細の `issueLeftover` で、`afkctl show` が出す
+  - 何も書かず、作業項目も作らない
+  - 画面には、まだ置いていない
+  - MCP の入口には、一覧も `issueLeftover` も出さない
+    - 入れなかった部分の文は、エージェントが書いた文で、別のエージェントに渡さないため
+  - 端末でない出力では、CLI も、部分と理由の文を外す
 - 監査の改善案の読み取り（`GET /api/audit-proposals`）は、画面と CLI に出す
   - 画面は、サイドバーの「改善案」（`/proposals`）で、CLI は `afkctl audits` である
   - 画面は、期間を指定せずに読む

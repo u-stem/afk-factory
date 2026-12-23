@@ -7,6 +7,7 @@ import {
   detail,
   INPUT_FACTS,
   inputRequest,
+  leftoverIssue,
   NOW,
   product,
   REQUEST_ANSWERS,
@@ -18,7 +19,11 @@ import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
-import type { ChangeRequestStop, ReplyPost } from "@/shared/api-types";
+import type {
+  ChangeRequestStop,
+  IssueLeftover,
+  ReplyPost,
+} from "@/shared/api-types";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   incompleteReportText,
@@ -4248,5 +4253,110 @@ describe("renderDetail on a terminal", () => {
         .filter((line) => !line.includes("://"))
         .every((line) => displayWidth(line, { ambiguousWide: true }) <= 40),
     ).toBe(true);
+  });
+});
+
+describe("the source Issue that is left after the merge", () => {
+  const HEADING = "マージの後に残った元の Issue";
+
+  // 節の行。見出しの次から、次の空行の手前まで。
+  function sectionOf(
+    overrides: Partial<IssueLeftover> = {},
+    { showReview = true, issue = true } = {},
+  ): readonly string[] {
+    const item = detail({
+      number: 16,
+      status: "done",
+      issue: issue
+        ? {
+            repository: "acme/web",
+            number: 7,
+            url: "https://github.com/acme/web/issues/7",
+            changes: null,
+          }
+        : null,
+      issueLeftover: { ...leftoverIssue().issueLeftover, ...overrides },
+    });
+    const lines = renderDetail(
+      toSafe(item),
+      [],
+      [],
+      PLAIN,
+      "http://127.0.0.1:23500/items/x",
+      showReview,
+    );
+    const start = lines.indexOf(HEADING) + 1;
+    return lines.slice(start, lines.indexOf("", start));
+  }
+
+  test("shows the state, the Issue and the parts with who left them out", () => {
+    expect(sectionOf()).toMatchInlineSnapshot(`
+      [
+        "  PR をマージした後も、元の Issue が開いたままです。",
+        "  acme/web#7 https://github.com/acme/web/issues/7",
+        "  PR に入れなかった部分: 2件",
+        "  │ - MARK-part",
+        "  │   - 理由: MARK-reason",
+        "  │   - エージェントの判断で入れなかった",
+        "  │ - MARK-second",
+        "  │   - 人が承認した要件で外した",
+      ]
+    `);
+  });
+
+  test.each([
+    ["unreadable", "元の Issue の状態を、今は確かめられません。"],
+    ["closing", "元の Issue をこれから閉じます。"],
+    ["close_failed", "元の Issue は閉じられませんでした。"],
+  ] as const)("tells the state %s", (state, text) => {
+    expect(sectionOf({ state })[0]?.trim()).toBe(text);
+  });
+
+  test("tells that nothing was left out", () => {
+    expect(
+      sectionOf({ omissions: { kind: "listed", parts: [] } })
+        .at(-1)
+        ?.trim(),
+    ).toBe("PR に入れなかった部分: なし");
+  });
+
+  test("shows the pull request when the parts are unknown", () => {
+    expect(
+      sectionOf({ omissions: { kind: "unknown" } })
+        .slice(-2)
+        .map((line) => line.trim()),
+    ).toEqual([
+      "PR に入れなかった部分: 確かめられません",
+      "PR の本文で確かめてください: https://github.com/acme/web/pull/12",
+    ]);
+  });
+
+  test("tells only that the parts are unknown without the URL of the pull request", () => {
+    expect(
+      sectionOf({ omissions: { kind: "unknown" }, pullRequestUrl: null })
+        .at(-1)
+        ?.trim(),
+    ).toBe("PR に入れなかった部分: 確かめられません");
+  });
+
+  test("does not print the text that the agent wrote outside a terminal", () => {
+    const text = sectionOf({}, { showReview: false }).join("\n");
+
+    expect([text.includes("MARK-"), text.includes("afkctl show 16")]).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  test("leaves the Issue out when the item has no link to it", () => {
+    expect(sectionOf({}, { issue: false }).join("\n")).not.toContain(
+      "acme/web#7",
+    );
+  });
+
+  test("is not shown for an item without a leftover", () => {
+    expect(show(detail({ status: "done" }), [], [], PLAIN)).not.toContain(
+      HEADING,
+    );
   });
 });

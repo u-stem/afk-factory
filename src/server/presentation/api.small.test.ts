@@ -597,6 +597,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getLastAway: () => null,
     getDataLocation: async () => DATA_LOCATION,
     getWorkspaceUsage: async () => ({ workspaceBytes: 4_400_000_000 }),
+    listLeftoverIssues: () => [],
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
@@ -1379,6 +1380,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1440,6 +1442,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -1500,6 +1503,7 @@ describe("GET /api/work-items/:id", () => {
       postMerge: null,
       doneReason: null,
       issueClose: null,
+      issueLeftover: null,
       issue: {
         repository: "acme/blog",
         number: 7,
@@ -1619,6 +1623,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: {
           repository: "acme/blog",
@@ -1692,6 +1697,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         inputRequest: null,
         changeRequest: null,
         status: "canceled",
@@ -1802,6 +1808,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         inputRequest: null,
         changeRequest: null,
         status: "in_review",
@@ -1901,6 +1908,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         inputRequest: null,
         changeRequest: null,
         status: "done",
@@ -1962,6 +1970,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         inputRequest: null,
         changeRequest: null,
         status: "todo",
@@ -2021,6 +2030,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -2085,6 +2095,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -2149,6 +2160,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         changeRequest: null,
       }),
     });
@@ -2207,6 +2219,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -2267,6 +2280,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -2336,6 +2350,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -2411,6 +2426,7 @@ describe("GET /api/work-items/:id", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: null,
@@ -9155,6 +9171,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: {
@@ -9283,6 +9300,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: {
@@ -9403,6 +9421,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         postMerge: null,
         doneReason: null,
         issueClose: null,
+        issueLeftover: null,
         issue: null,
         pullRequest: null,
         changeRequest: {
@@ -9873,6 +9892,62 @@ describe("GET /api/repeated-failures", () => {
     expect(result).toEqual({
       status: 400,
       body: { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("GET /api/work-items/leftover-issues", () => {
+  test("returns the items whose Issue stayed after the merge", async () => {
+    const leftover = {
+      state: "open",
+      closable: true,
+      omissions: {
+        kind: "listed",
+        parts: [{ part: "Sorting", reason: "Too big", decidedBy: "agent" }],
+      },
+      pullRequestUrl: "https://github.com/acme/blog/pull/31",
+    } as const;
+
+    const result = await send(
+      fakeUseCases({
+        listLeftoverIssues: () => [
+          {
+            workItemId: "item-1",
+            workItemNumber: 12,
+            title: "Add search",
+            mergedAt: new Date("2026-12-20T00:00:00.000Z"),
+            issue: {
+              id: "I_1",
+              repository: "acme/blog",
+              repositoryId: "R_1",
+              number: 7,
+              url: "https://github.com/acme/blog/issues/7",
+            },
+            leftover,
+          },
+        ],
+      }),
+      "/api/work-items/leftover-issues",
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: "item-1",
+            number: 12,
+            title: "Add search",
+            mergedAt: "2026-12-20T00:00:00.000Z",
+            issue: {
+              repository: "acme/blog",
+              number: 7,
+              url: "https://github.com/acme/blog/issues/7",
+            },
+            issueLeftover: leftover,
+          },
+        ],
+      },
     });
   });
 });

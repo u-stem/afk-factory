@@ -4,6 +4,11 @@ import { flowLines, proseLines, READING_WIDTH } from "@/cli/lib/prose";
 import type { Safe } from "@/cli/lib/safe";
 import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
+import {
+  LEFTOVER_STATE_TEXTS,
+  OMISSION_DECIDER_TEXTS,
+  omissionCountText,
+} from "@/cli/render/issue-leftover";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { statusMarkOf } from "@/cli/render/status-mark";
 import {
@@ -1628,6 +1633,59 @@ function nextStepLines(detail: Detail, runs: Runs, env: RenderEnv): string[] {
 }
 
 /**
+ * マージの後に残っている元の Issue の節。状態、Issue の URL、PR に入れなかった部分を出す。
+ *
+ * 部分と理由は、エージェントが書いた文なので、1行ごとに線を付けて出す(`bordered`)。端末でない出力(`showReview` が偽)では、文を出さず、読み方を1行で出す。
+ * 入れなかった部分を確かめられないときは、「なし」とは言わず、本文を読む PR の URL を出す。
+ */
+function issueLeftoverLines(
+  detail: Detail,
+  env: RenderEnv,
+  showReview: boolean,
+): string[] {
+  const { issueLeftover: leftover, issue } = detail;
+  if (leftover === null) return [];
+  const { omissions, pullRequestUrl } = leftover;
+  const lines = [
+    env.style.bold("マージの後に残った元の Issue"),
+    ...sentence(LEFTOVER_STATE_TEXTS[leftover.state], env),
+    ...(issue === null
+      ? []
+      : dimSentence(`${issueReference(issue)} ${issue.url}`, env)),
+    ...sentence(`PR に入れなかった部分: ${omissionCountText(omissions)}`, env),
+  ];
+  if (omissions.kind === "unknown") {
+    if (pullRequestUrl !== null) {
+      lines.push(
+        ...dimSentence(`PR の本文で確かめてください: ${pullRequestUrl}`, env),
+      );
+    }
+  } else if (omissions.parts.length > 0) {
+    lines.push(
+      ...(showReview
+        ? bordered(
+            omissions.parts
+              .map((part) =>
+                [
+                  `- ${part.part}`,
+                  ...(part.reason === null ? [] : [`  - 理由: ${part.reason}`]),
+                  `  - ${OMISSION_DECIDER_TEXTS[part.decidedBy]}`,
+                ].join("\n"),
+              )
+              .join("\n"),
+            "",
+            env,
+          )
+        : dimSentence(
+            `部分と理由は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`,
+            env,
+          )),
+    );
+  }
+  return [...lines, ""];
+}
+
+/**
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
  * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
@@ -1672,6 +1730,7 @@ export function renderDetail(
     ...pullRequestConflictLines(detail, runs, env),
     ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),
+    ...issueLeftoverLines(detail, env, showReview),
     ...resultLines(detail, runs, env, showReview),
     ...prReviewLines(detail, reviewRuns, env, showReview),
   ];

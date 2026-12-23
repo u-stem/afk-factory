@@ -111,6 +111,7 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   "request-audit": "reference",
   "complete-no-change": "reference",
   "mark-issue-seen": "reference",
+  "leftover-issues": planned("issues"),
   delete: "reference",
   restore: "reference",
   metrics: "reference",

@@ -1,0 +1,45 @@
+import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
+import {
+  type IssueLeftover,
+  type IssueLeftoverDeps,
+  readIssueLeftover,
+} from "@/server/application/read-issue-leftover";
+
+/** 元の Issue が残っている項目の1行。 */
+export type LeftoverIssueItem = Pick<
+  IssueLeftoverTarget,
+  "workItemId" | "workItemNumber" | "title" | "mergedAt" | "issue"
+> & { readonly leftover: IssueLeftover };
+
+export type ListLeftoverIssues = () => readonly LeftoverIssueItem[];
+
+/**
+ * マージで完了した後に、元の Issue が残っている項目を並べるユースケースを作る。
+ *
+ * 保存した記録だけを読む。GitHub には問い合わせない。
+ * 人の出番(`listAttention`)には数えない。
+ *
+ * @param deps 知らせを読む保存先。
+ * @returns マージの新しい順の一覧を返す関数。
+ */
+export function createListLeftoverIssues(deps: {
+  readonly leftovers: Pick<IssueLeftoverDeps["leftovers"], "listTargets">;
+  readonly runs: IssueLeftoverDeps["runs"];
+}): ListLeftoverIssues {
+  return () =>
+    deps.leftovers.listTargets().flatMap((target) => {
+      const leftover = readIssueLeftover(target, deps.runs);
+      return leftover === null
+        ? []
+        : [
+            {
+              workItemId: target.workItemId,
+              workItemNumber: target.workItemNumber,
+              title: target.title,
+              mergedAt: target.mergedAt,
+              issue: target.issue,
+              leftover,
+            },
+          ];
+    });
+}

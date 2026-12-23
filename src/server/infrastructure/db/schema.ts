@@ -1330,6 +1330,21 @@ export const githubIssueClosures = sqliteTable("github_issue_closures", {
   reason: text("reason").notNull().default("no_change_needed"),
 });
 
+// マージで完了した項目の、元の Issue が開いたまま残っていないかの記録。Issue 1つにつき1行で、見張りが初めて読んだときに足す。
+// Issue の行は消さないので、この表の行も消さない。
+export const githubIssueLeftovers = sqliteTable("github_issue_leftovers", {
+  // 確かめた Issue。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  githubNodeId: text("github_node_id")
+    .primaryKey()
+    .references(() => githubIssues.githubNodeId),
+  // 開いていると最後に読めた時刻。UTC のミリ秒。DB の既定値は付けない。NULL なら、開いていると読めたことがない。
+  openSeenAt: integer("open_seen_at", { mode: "timestamp_ms" }),
+  // 最後の読み出しが失敗した時刻。読めたら NULL に戻す。
+  unreadableAt: integer("unreadable_at", { mode: "timestamp_ms" }),
+  // 閉じていると読めた時刻。書いた後は、もう読まず、行を変えない。
+  closedSeenAt: integer("closed_seen_at", { mode: "timestamp_ms" }),
+});
+
 // GitHub のコメントの受け取りを、初めて動かした時刻。`id` が常に 1 の1行だけを持つ。
 // この時刻より前に書かれたコメントは受け取らない。1度書いたら変えない。
 export const commentIntake = sqliteTable("comment_intake", {
