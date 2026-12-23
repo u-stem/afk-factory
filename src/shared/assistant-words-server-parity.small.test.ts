@@ -30,7 +30,7 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
 import { usageWindowLabel } from "@/shared/usage-window-label";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
-// サーバーは `shared` を import できないので、AFK アシスタントに状況を伝える呼び名は、画面の文の写しである。
+// サーバーは `shared` を import できないので、アシスタントに状況を伝える呼び名は、画面の文の写しである。
 // 答えの言葉が画面と食い違わないことを、ここで確かめる(テストはどの層も import できる)。
 
 const NOW = new Date("2026-12-23T09:00:00.000Z");

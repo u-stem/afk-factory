@@ -7,7 +7,7 @@ const PATH_MAX_LENGTH = 500;
 
 const turnText = z.string().max(ASSISTANT_LIMITS.turnText);
 
-/** AFK アシスタントへの質問の本文。 */
+/** アシスタントへの質問の本文。 */
 export const assistantQuestionBody = z.object({
   // 空白だけの質問は受けない。
   question: z.string().max(ASSISTANT_LIMITS.question).regex(/\S/),

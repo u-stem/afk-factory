@@ -49,7 +49,7 @@ type RunnerOptions = {
 const SYSTEM_PROMPT_FILE = "system-prompt.md";
 const MCP_CONFIG_FILE = "mcp.json";
 
-// AFK アシスタントの起動にだけ足す変数。
+// アシスタントの起動にだけ足す変数。
 const ASSISTANT_ENV: Readonly<Record<string, string>> = {
   // 渡さないと、道具の一覧が後回しになり、起動時の道具の突き合わせも、最初の呼び出しも、できないことがある。
   ENABLE_TOOL_SEARCH: "false",

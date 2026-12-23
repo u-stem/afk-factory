@@ -311,7 +311,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 続いている離席の様子と、終えた離席があるかである
     - MCP の入口の `get_factory_status` には、返さない
 
-- AFK アシスタントへの質問（`POST /api/assistant/questions`）は、画面だけに残す
+- アシスタントへの質問（`POST /api/assistant/questions`）は、画面だけに残す
   - 画面を離れずに、状況と使い方を聞くためのものである
   - CLI には、出さない
     - 端末には、`afkctl status` と `afkctl show` があるため
@@ -322,8 +322,8 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
     - 形は、`src/server/presentation/responses/assistant.ts` の `AssistantStreamEvent` である
     - Hono RPC の型には載らないので、画面は、ここから型を取る
   - 画面が接続を切ると、エージェントを止める
-  - 渡すものは [agent.md](../factory/agent.md) の「AFK アシスタントの起動」にある
-  - 上限と断る条件は [limits.md](../factory/limits.md) の「AFK アシスタントの上限」にある
+  - 渡すものは [agent.md](../factory/agent.md) の「アシスタントの起動」にある
+  - 上限と断る条件は [limits.md](../factory/limits.md) の「アシスタントの上限」にある
 
 - データの場所の読み出しは、画面だけに残す
   - 読み出しは、次の2つである
@@ -842,7 +842,7 @@ presentation には、ファクトリーが動かすエージェントのため�
 その入口は3つである。
 1つ目は、実行の中のエージェントが GitHub を読む入口（`agent-mcp.ts`）である。
 2つ目は、実行の中のエージェントが、モデルを呼んだ記録を送る入口（`agent-telemetry.ts`）である。
-3つ目は、AFK アシスタントが、文書と作業項目を読む入口（`assistant-mcp.ts`）である。
+3つ目は、アシスタントが、文書と作業項目を読む入口（`assistant-mcp.ts`）である。
 3つの入口の決まりは、下の3つの節にある。
 層の規則は [dependency-rules.md](./dependency-rules.md) にある。
 
@@ -899,7 +899,7 @@ presentation には、ファクトリーが動かすエージェントのため�
 - MCP の入口は、本文を SDK に渡す前に読む
   - バッチは断り、処理には時間の上限を掛ける
 - idleTimeout を外すのは、検査を通り、本文を読み終えた後である
-  - 確かめの API と、AFK アシスタントへの質問の API も、この決め方に従う
+  - 確かめの API と、アシスタントへの質問の API も、この決め方に従う
     - API は、検査と本文の検証を通った後に、外す関数を呼ぶ（`createApi` の `liftIdleTimeout`）
     - パスだけで外す一覧（`needsNoIdleTimeout`）には、載せない
 - ツールの入力の形は、`src/server/presentation/schemas/` の zod の定義を元にして作る
@@ -974,10 +974,10 @@ presentation には、ファクトリーが動かすエージェントのため�
 - 本文の上限は、ほかの入口と同じである（`MAX_REQUEST_BODY_BYTES`）
   - この入口のために上げない
 
-## AFK アシスタントが文書と作業項目を読む入口
+## アシスタントが文書と作業項目を読む入口
 
-AFK アシスタントのエージェントに渡す入口である。
-何を渡し、何を渡さないかは、[docs/factory/agent.md](../factory/agent.md) の「AFK アシスタントの起動」にある。
+アシスタントのエージェントに渡す入口である。
+何を渡し、何を渡さないかは、[docs/factory/agent.md](../factory/agent.md) の「アシスタントの起動」にある。
 
 - 入口は `assistant-mcp.ts` で、`/assistant-mcp` の1つのパスだけで POST を受ける
   - パスと、道具の名前の SSOT は `src/server/domain/assistant-tools.ts` である
@@ -1011,7 +1011,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
     - CI のファイルと push の承認
     - PR を閉じた理由の記録
     - 画面から始める更新の予約と取り消し
-    - AFK アシスタントへの質問
+    - アシスタントへの質問
       - 利用の上限のときだけ、解ける時刻（`untilMs`）も返す
   - MCP の入口の失敗（`isError`）も、同じ `reason` を返す
     - 作業項目への操作では、項目の今の状態（`status`）も返す
@@ -1171,12 +1171,12 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - `update_started`: 更新がもう始まっていて、予約を取り消せない
     - 何も変えていない
     - 画面は、読み直して、更新中の状態を出す
-  - `held`: AFK アシスタントへの質問で、更新の準備のために、新しい作業を止めている
+  - `held`: アシスタントへの質問で、更新の準備のために、新しい作業を止めている
     - エージェントは起こしていない
-  - `not_logged_in`: AFK アシスタントへの質問で、Claude にログインしていない
+  - `not_logged_in`: アシスタントへの質問で、Claude にログインしていない
     - ログインの期限が切れているときと、ログインを読めないときも同じである
-  - `usage_limited`: AFK アシスタントへの質問で、利用の上限に達している
-  - `assistant_busy`: AFK アシスタントが、ほかの質問に答えている
+  - `usage_limited`: アシスタントへの質問で、利用の上限に達している
+  - `assistant_busy`: アシスタントが、ほかの質問に答えている
     - 答えるのは、サーバーで1つずつである
   - `conflict`: 画面が見せたコミットと違う、止めた実行でない、PR を閉じていない実行である
     - PR を閉じる2つの操作では、PR がもう閉じているかマージされている、または閉じる前に項目が動いたことも表す

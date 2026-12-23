@@ -86,7 +86,7 @@ const VARIANTS = [
   ],
 ] as const;
 
-// AFK アシスタントの起動。モデルと effort を選んだ形で、渡しうる引数がすべて出る。
+// アシスタントの起動。モデルと effort を選んだ形で、渡しうる引数がすべて出る。
 const ASSISTANT_ARGS = assistantArgs("claude", {
   cwd: "/scratch",
   systemPrompt: "rules",
