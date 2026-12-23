@@ -4,6 +4,7 @@
     { "name": "audit", "run": "bun audit" },
     { "name": "format", "run": "bun fmt --check", "kind": "format" },
     { "name": "lint", "run": "bunx oxlint --deny-warnings" },
+    { "name": "complexity", "run": "bun tools/complexity/main.ts" },
     { "name": "typecheck", "run": "bunx tsc --noEmit" },
     {
       "name": "depcruise",

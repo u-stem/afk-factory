@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-const ARCHITECTURE_RULES = [
+// 抑止コメントで外してはいけない規則。層の規則と、関数の複雑さ(`tools/complexity/`)。
+const UNSUPPRESSIBLE_RULES = [
+  "complexity",
   "no-restricted-globals",
   "no-restricted-imports",
   "no-relative-parent-imports",
@@ -13,13 +15,13 @@ const THIS_FILE = "architecture.medium.test.ts";
 const DISABLE_DIRECTIVE =
   /(?:oxlint|eslint)-disable(?:-next-line|-line)?(?<rules>[^\n*]*)/g;
 
-function disablesArchitectureRule(source: string): boolean {
+function disablesUnsuppressibleRule(source: string): boolean {
   for (const match of source.matchAll(DISABLE_DIRECTIVE)) {
     const rulesAndReason = match.groups?.["rules"] ?? "";
     const rules = (rulesAndReason.split("--")[0] ?? "").trim();
     // 規則の名前が無い抑止は、すべての規則を外す。
     if (rules === "") return true;
-    if (ARCHITECTURE_RULES.some((rule) => rules.includes(rule))) return true;
+    if (UNSUPPRESSIBLE_RULES.some((rule) => rules.includes(rule))) return true;
   }
   return false;
 }
@@ -292,12 +294,13 @@ describe("findLooseStringLists", () => {
   });
 });
 
-describe("disablesArchitectureRule", () => {
+describe("disablesUnsuppressibleRule", () => {
   test.each([
     [
       "next-line disable",
       "// oxlint-disable-next-line no-restricted-globals -- reason",
     ],
+    ["complexity disable", "// oxlint-disable-next-line complexity -- reason"],
     ["blanket block disable", "/* oxlint-disable */"],
     [
       "eslint-style line disable",
@@ -308,8 +311,8 @@ describe("disablesArchitectureRule", () => {
       "rule inside a comma-separated list",
       "// oxlint-disable-next-line eqeqeq, no-restricted-globals -- reason",
     ],
-  ])("detects a disable of an architecture rule (%s)", (_case, source) => {
-    expect(disablesArchitectureRule(source)).toBe(true);
+  ])("detects a disable of a rule that must stay on (%s)", (_case, source) => {
+    expect(disablesUnsuppressibleRule(source)).toBe(true);
   });
 
   test.each([
@@ -322,7 +325,7 @@ describe("disablesArchitectureRule", () => {
       "// oxlint-disable-next-line eqeqeq -- unrelated to no-restricted-globals",
     ],
   ])("ignores a disable of other rules (%s)", (_case, source) => {
-    expect(disablesArchitectureRule(source)).toBe(false);
+    expect(disablesUnsuppressibleRule(source)).toBe(false);
   });
 });
 
@@ -476,12 +479,12 @@ describe("repository", () => {
     expect(listLintConfigFiles()).toEqual([".oxlintrc.json"]);
   });
 
-  test("no source file disables an architecture rule", async () => {
+  test("no source file disables a rule that must stay on", async () => {
     const offenders: string[] = [];
     for (const path of listSourceFiles()) {
       if (path === THIS_FILE) continue;
       const source = await Bun.file(`${import.meta.dir}/${path}`).text();
-      if (disablesArchitectureRule(source)) offenders.push(path);
+      if (disablesUnsuppressibleRule(source)) offenders.push(path);
     }
     expect(offenders).toEqual([]);
   });
