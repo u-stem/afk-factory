@@ -253,6 +253,38 @@ export function openWorkItemsPart(
   return { label: "open-work-items", text: lines.join("\n") };
 }
 
+const LIST_SCREEN = "作業項目の一覧";
+
+// パスの最初の部分ごとの、画面の呼び名。サイドバーと画面の見出しの言葉である。
+const SCREEN_WORDS: ReadonlyMap<string, string> = new Map([
+  ["", LIST_SCREEN],
+  ["attention", LIST_SCREEN],
+  ["auto", LIST_SCREEN],
+  ["held", LIST_SCREEN],
+  ["done", LIST_SCREEN],
+  ["items", "作業項目の詳細"],
+  ["products", "プロダクト"],
+  ["stats", "統計"],
+  ["proposals", "改善案"],
+  ["docs", "ドキュメント"],
+  ["settings", "設定"],
+]);
+
+/**
+ * 見ている画面を伝える。
+ *
+ * @param path 画面のパス。知らないパスは、そのまま渡さず「ほかの画面」にする。
+ * @param number 見ている項目の番号。項目の詳細でないか、項目がなければ undefined。
+ */
+export function viewPart(
+  path: string,
+  number: number | undefined,
+): UntrustedPart {
+  const screen = SCREEN_WORDS.get(path.split("/")[1] ?? "") ?? "ほかの画面";
+  const item = number === undefined ? "" : `（#${number}）`;
+  return { label: "current-screen", text: `見ている画面: ${screen}${item}` };
+}
+
 const RESULT_WORDS: Readonly<Record<Run["result"], string>> = {
   running: "進行中",
   paused: "一時停止",

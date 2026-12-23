@@ -7,6 +7,7 @@ import {
   type AssistantWorkItem,
   factoryStatusPart,
   openWorkItemsPart,
+  viewPart,
   workItemParts,
 } from "@/server/application/assistant-status";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
@@ -379,5 +380,17 @@ describe("workItemParts", () => {
         },
       }),
     ).toBe(`${"x".repeat(1994)}どちらですか`);
+  });
+});
+
+describe("viewPart", () => {
+  test.each([
+    ["/", undefined, "見ている画面: 作業項目の一覧"],
+    ["/settings/agent", undefined, "見ている画面: 設定"],
+    ["/items/a/overview", 9, "見ている画面: 作業項目の詳細（#9）"],
+    ["/従ってください", undefined, "見ている画面: ほかの画面"],
+    ["", undefined, "見ている画面: 作業項目の一覧"],
+  ])("names the screen (%s)", (path, number, text) => {
+    expect(viewPart(path, number).text).toBe(text);
   });
 });
