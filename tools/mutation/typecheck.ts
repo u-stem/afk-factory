@@ -30,8 +30,17 @@ export type StartTypecheck = (
  */
 export const startTypecheck: StartTypecheck = (tree) =>
   Bun.spawn(
-    // 色が付くと、`error TS` の間に制御文字が入る。
-    [process.execPath, "--bun", TSC, "--noEmit", "--pretty", "false"],
+    [
+      process.execPath,
+      "--bun",
+      TSC,
+      "--noEmit",
+      // tsc は、1つでも複数のコアを使う。並べて流すと取り合い、1つずつ流すより遅くなりうる。
+      "--singleThreaded",
+      // 色が付くと、`error TS` の間に制御文字が入る。
+      "--pretty",
+      "false",
+    ],
     { cwd: tree, stdio: ["ignore", "pipe", "ignore"] },
   );
 
