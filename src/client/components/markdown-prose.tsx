@@ -85,6 +85,8 @@ const SIZES = {
   item: "text-[15px]/relaxed",
   // 入力待ちのカードの本文(13px)と同じ大きさ。カードの中の、小さな字の文(依頼の答え、レビューの指摘)に使う。
   card: "text-pretty text-[13px]/relaxed",
+  // アシスタントの答え。幅 400px の枠に合わせて、本文より小さくする。
+  chat: "text-pretty text-sm/relaxed",
 } as const;
 
 /** 文字の大きさ。 */

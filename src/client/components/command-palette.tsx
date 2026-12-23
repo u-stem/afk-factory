@@ -16,6 +16,7 @@ import {
   LightbulbIcon,
   ListTodoIcon,
   type LucideIcon,
+  MessageCircleIcon,
   MonitorIcon,
   MonitorOffIcon,
   MoonIcon,
@@ -100,8 +101,9 @@ const THEMES: readonly {
  * パレットは機能を import できないので、追加のダイアログを直接は開かない。
  * 「項目を追加」と「プロダクトを追加」を選んだときは、パレットを閉じてから、アプリの枠から受け取った関数を呼ぶ。
  * プロダクトの一覧も、アプリの枠から受け取り、「移動」に並べる。
- * 「離席する」は、「プロダクトを追加」の次、「自動進行」の前に並べる。サイドバーのフッターの並びと同じにするため。
- * 「GitHub と同期」は、「プロダクトを追加」と「離席する」の間に並べる。Issue からの追加と PR のレビューが両方とも切れていれば、アプリの枠が `onSyncGithub` を渡さないので、並べない。
+ * 「アシスタントに聞く」は、「プロダクトを追加」の次に並べる。
+ * 「離席する」は、「自動進行」の前に並べる。サイドバーのフッターの並びと同じにするため。
+ * 「GitHub と同期」は、「アシスタントに聞く」と「離席する」の間に並べる。Issue からの追加と PR のレビューが両方とも切れていれば、アプリの枠が `onSyncGithub` を渡さないので、並べない。
  * 「移動」の最後に、終えた離席があるときだけ、「前回の離席」を並べる。最後の離席の要約を、いつでも開き直せるようにするため。
  * 終えた離席がなければ、アプリの枠が `onOpenLastAway` を渡さないので、並べない。
  * 「自動進行」と「Issue からの追加」と「PR のレビュー」と「スリープの防止」と「通知」の入切も、アプリの枠から受け取り、「操作」の最後に、この順で並べる。
@@ -115,6 +117,7 @@ const THEMES: readonly {
 export function CommandPalette({
   onAddWorkItem,
   onAddProduct,
+  onOpenAssistant,
   products,
   onStartAway,
   onSyncGithub,
@@ -129,6 +132,7 @@ export function CommandPalette({
 }: {
   onAddWorkItem: () => void;
   onAddProduct: () => void;
+  onOpenAssistant: () => void;
   products: readonly PaletteProduct[];
   onStartAway: () => void;
   onSyncGithub: (() => void) | undefined;
@@ -261,6 +265,13 @@ export function CommandPalette({
               >
                 <PlusIcon />
                 プロダクトを追加
+              </CommandItem>
+              <CommandItem
+                keywords={["assistant", "chat", "ai", "質問", "アシスタント"]}
+                onSelect={() => handOffFocus(onOpenAssistant)}
+              >
+                <MessageCircleIcon />
+                アシスタントに聞く
               </CommandItem>
               {onSyncGithub !== undefined && (
                 <CommandItem

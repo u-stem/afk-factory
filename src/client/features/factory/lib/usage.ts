@@ -10,6 +10,32 @@ function toPercent(utilization: number): number {
 }
 
 /**
+ * 利用の枠のどれかが、新しく着手しない使用率に届いているかを決める。
+ *
+ * サーバーの `blockingUsageWindow` と同じ決め方である(食い違いは `usage-server-parity.small.test.ts` が見つける)。
+ * サーバーが答える `usageBlockingWindow` は、自動進行がそのために待っている間だけ持つので、ここで決める。
+ *
+ * @param factory ファクトリーの状態。読めていなければ null。
+ * @param now 今の時刻。戻る時刻を過ぎた枠は、使用率を 0 とみなす。
+ */
+export function isOverUsageThreshold(
+  factory: Pick<Factory, "usage" | "settings"> | null,
+  now: Date,
+): boolean {
+  if (factory === null) return false;
+  const { usage, settings } = factory;
+  return (usage?.windows ?? []).some((window) => {
+    if (new Date(window.resetsAt).getTime() <= now.getTime()) return false;
+    const percent =
+      window.key === "five_hour"
+        ? settings.usageThresholdPercent
+        : settings.weeklyUsageThresholdPercent;
+    // 割合どうしで比べる。百分率に直すと、丸めで食い違うため。
+    return window.utilization >= percent / 100;
+  });
+}
+
+/**
  * 設定の画面に出す、最後に見た利用の枠ごとの使用率の文を作る。
  *
  * 戻る時刻がまだ先の枠だけを書く。

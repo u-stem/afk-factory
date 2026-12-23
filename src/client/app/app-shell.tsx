@@ -6,7 +6,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { AwayLayer } from "@/client/app/away-layer";
 import {
@@ -25,14 +25,18 @@ import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
 import { Toaster } from "@/client/components/toaster";
 import { SidebarInset, SidebarProvider } from "@/client/components/ui/sidebar";
+import { Assistant } from "@/client/features/assistant/components/assistant";
+import { useAssistantPanel } from "@/client/features/assistant/hooks/use-assistant-panel";
 import { AwayRow } from "@/client/features/away/components/away-row";
 import { useAway } from "@/client/features/away/hooks/use-away";
+import { docLinkLabel } from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AutoRunSwitch } from "@/client/features/factory/components/auto-run-switch";
 import { FactoryNotice } from "@/client/features/factory/components/factory-notice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
 import { useGithubSync } from "@/client/features/factory/hooks/use-github-sync";
 import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
+import { isOverUsageThreshold } from "@/client/features/factory/lib/usage";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
 import { useRetitleProductScreens } from "@/client/features/products/hooks/use-retitle-product-screens";
@@ -45,6 +49,7 @@ import { useAddWorkItemDialog } from "@/client/features/work-items/hooks/use-add
 import { useTrackPreviousScreens } from "@/client/hooks/use-back-target";
 import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
+import { useMediaQuery } from "@/client/hooks/use-media-query";
 import { useNotifications } from "@/client/hooks/use-notifications";
 import {
   type ServerProbe,
@@ -64,6 +69,10 @@ import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { productPageId } from "@/client/lib/product-page";
 import { assetUrls } from "@/client/lib/served-assets";
 import { readSidebarOpen } from "@/client/lib/sidebar-state";
+import {
+  ROOM_BESIDE_PANEL_QUERY,
+  toastPlaceOf,
+} from "@/client/lib/toast-place";
 import { serverVersionText } from "@/shared/version-text";
 
 // ルートの loader が読む、プロダクトの一覧とファクトリーの状態を引く口。
@@ -121,6 +130,15 @@ export function AppShell() {
   const away = useAway(factory, readActivity);
   // 離席中の幕が出ている間は、タブの名前も「離席中」にする。幕の後ろで画面が移っても、変わらない。
   const awayOpen = away.view !== null;
+  // 右下のアシスタントの枠の開閉。サイドバーの外の ⌘K からも開く。
+  const assistant = useAssistantPanel();
+  // 読み込み直すと失うものがアシスタントにある間は、保存していない入力と同じに扱う(`losesOnReload`)。
+  const assistantBusy = useRef(false);
+  const readReloadActivity = useCallback(() => {
+    const activity = readActivity();
+    return assistantBusy.current ? { ...activity, dirty: true } : activity;
+  }, [readActivity]);
+  const roomBesidePanel = useMediaQuery(ROOM_BESIDE_PANEL_QUERY);
   useEffect(() => {
     awayPresence.set(awayOpen);
   }, [awayOpen]);
@@ -142,7 +160,7 @@ export function AppShell() {
     factory?.version.commit ?? null,
     probeServer,
     awayOpen,
-    readActivity,
+    readReloadActivity,
   );
   // 「自動進行」の入切。サイドバーの行と ⌘K で共有し、どちらから押しても見た目が同じになるようにする。
   const autoRun = useFactorySwitch(
@@ -284,7 +302,8 @@ export function AppShell() {
               // スキップリンクで移ったフォーカスを受け取るため。
               id={MAIN_CONTENT_ID}
               tabIndex={-1}
-              className="duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
+              // 下の余白は、右下のアシスタントのボタンに、画面の一番下の内容が隠れないようにするためである。
+              className="pb-8 duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
             >
               {/* ファクトリーの知らせは、どの画面でも、上の帯の上に出す。帯と本文を、知らせの高さだけ押し下げる。 */}
               <FactoryNotice factory={factory} />
@@ -306,6 +325,7 @@ export function AppShell() {
             <CommandPalette
               onAddWorkItem={addWorkItem}
               onAddProduct={addProduct}
+              onOpenAssistant={assistant.show}
               products={loadedItems(products)}
               onStartAway={away.start}
               onSyncGithub={githubSync.available ? githubSync.sync : undefined}
@@ -344,7 +364,22 @@ export function AppShell() {
             {/* どの画面からでも開けるよう、枠に置く。 */}
             <AddProductDialog />
             {/* ダイアログが閉じた後も、画面を移った後も知らせが残るよう、ダイアログの外の枠に置く。 */}
-            <Toaster />
+            <Toaster
+              place={toastPlaceOf({
+                buttonShown: !awayOpen,
+                panelOpen: assistant.open,
+                roomBeside: roomBesidePanel,
+              })}
+            />
+            {/* 会話は、ここに置いた部品が持つ。画面を移っても残る。離席中は、出さずに残す。 */}
+            <Assistant
+              panel={assistant}
+              hidden={awayOpen}
+              path={pathname}
+              isOverUsage={(now) => isOverUsageThreshold(factory, now)}
+              docLabel={docLinkLabel}
+              busy={assistantBusy}
+            />
             {/* 離席中は、どの画面でも、画面全体を覆う。 */}
             <AwayLayer control={away} factory={factory} />
           </SidebarProvider>

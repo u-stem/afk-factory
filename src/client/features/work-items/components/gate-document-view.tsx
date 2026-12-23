@@ -2,9 +2,9 @@ import { ChevronRightIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
 import type { SplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";

@@ -1,9 +1,9 @@
 import { type ComponentType, memo, type ReactNode } from "react";
 
+import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { proseHeadingClassName } from "@/client/components/markdown-prose";
 import { PathText } from "@/client/components/path-text";
 import { TextParts } from "@/client/components/text-parts";
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import {
   type AuditDefectSource,
   type ProductFinding,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DOC_CHAPTERS,
+  docLinkLabel,
   findDocPage,
   FIRST_DOC_SLUG,
   neighborsOf,
@@ -28,6 +29,29 @@ describe("the pages of the docs", () => {
 describe("findDocPage", () => {
   test("returns undefined for an unknown name", () => {
     expect(findDocPage("nope")).toBeUndefined();
+  });
+});
+
+describe("docLinkLabel", () => {
+  const page = findDocPage("work-items");
+  const heading = page?.headings[0];
+
+  test("is the title of the page", () => {
+    expect(docLinkLabel("work-items", null)).toBe(page?.title);
+  });
+
+  test("adds the heading", () => {
+    expect(docLinkLabel("work-items", heading?.id ?? "")).toBe(
+      `${page?.title} · ${heading?.text}`,
+    );
+  });
+
+  test("is the title when the heading is unknown", () => {
+    expect(docLinkLabel("work-items", "nope")).toBe(page?.title);
+  });
+
+  test("is undefined for an unknown page", () => {
+    expect(docLinkLabel("nope", null)).toBeUndefined();
   });
 });
 
