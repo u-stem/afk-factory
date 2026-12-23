@@ -100,14 +100,15 @@ type PullRequestHead =
  * PR の先頭と既定のブランチの先頭を合わせてみた結果(`mergeForResolution`)。
  *
  * - `clean`: 衝突なしで合わさる。解消は要らない
- * - `conflicts`: 衝突があり、すべてが解消させられる種類(`SUPPORTED_CONFLICT_KINDS`)である。
- *   `mergeCommit` は、衝突の印を含む自動のマージの木を持つコミット(親は、PR の先頭と既定のブランチの先頭の順)。
- *   複製のオブジェクトに入っているので、worktree をこのコミットへ動かせる。参照は作らない
+ * - `conflicts`: 衝突があり、すべてが解消させられる種類(`SUPPORTED_CONFLICT_KINDS`)である
  * - `unsupported`: 解消させられない衝突を含む(バイナリ、サブモジュール、mode、ディレクトリとファイル、知らない種類)か、
  *   git の出力を読めなかった。`reasons` は、理由の短い名前で、パスは含まない。コミットは作らない
+ *
+ * `mergeCommit` は、自動のマージの木を持つコミット(親は、PR の先頭と既定のブランチの先頭の順)。`conflicts` の木は、衝突の印を含む。
+ * 複製のオブジェクトに入っているので、worktree をこのコミットへ動かせる。参照は作らない。
  */
 export type MergeForResolution =
-  | { readonly kind: "clean" }
+  | { readonly kind: "clean"; readonly mergeCommit: string }
   | {
       readonly kind: "conflicts";
       readonly mergeCommit: string;
@@ -541,7 +542,7 @@ export interface GitWorkspace {
    * その振る舞いは、git の版で変わりうる。呼ぶ側は、属性に頼らない(印の長さや、ドライバを仮定しない)。
    * 衝突の印の名前は、`head` と `target` の SHA である。ブランチの名前ではない。
    * マージの結果の木のオブジェクトは、複製に書く。一時のリポジトリは、終わったら消す。
-   * 衝突があるときのコミット(`mergeCommit`)は、決まった題、決まった作者、決まった日時で作る。同じ入力なら、同じ SHA になる。
+   * 合わせたコミット(`mergeCommit`)は、決まった題、決まった作者、決まった日時で作る。同じ入力なら、同じ SHA になる。
    * 複製が他のリポジトリのオブジェクトを借りていれば、書かずに例外を投げる。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。

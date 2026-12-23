@@ -1236,6 +1236,23 @@ describe("recordReplies", () => {
     });
   });
 
+  test("reads a cleared reply as null, and keeps the others", () => {
+    const requests = startedRequest();
+    requests.recordReplies(
+      [
+        { entryId: "entry-1", kind: "answer", body: "Gone." },
+        { entryId: "entry-2", kind: "answer", body: "Because." },
+      ],
+      LATER,
+    );
+
+    requests.clearReplies(["entry-1"]);
+
+    expect(
+      requests.findByRunId("run-revision")?.entries.map((entry) => entry.reply),
+    ).toEqual([null, { kind: "answer", body: "Because.", repliedAt: LATER }]);
+  });
+
   test("writes none of the replies when one of them cannot be written", () => {
     const requests = startedRequest();
     db.run(

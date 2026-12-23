@@ -903,7 +903,7 @@ describe("revisionPrompt", () => {
       });
 
       expect(prompt).toContain(
-        "「衝突の解消の依頼」と書いた修正依頼の衝突は、もうありません。その依頼のために、直すものはありません。その依頼のために、コミットも作業ツリーの変更もしないでください。後で頼む答えでは、その依頼の種別を `answer` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
+        "「衝突の解消の依頼」と書いた修正依頼の衝突は、手元で取り込んでみると、ありませんでした。その依頼のために、直すものはありません。その依頼のために、コミットも作業ツリーの変更もしないでください。後で頼む答えでは、その依頼の種別を `answer` にしてください。答えの文は、ファクトリーが決まった文に置き換えます。",
       );
     });
 
@@ -921,6 +921,37 @@ describe("revisionPrompt", () => {
       });
 
       expect(prompt).not.toContain("conflict-paths");
+    });
+  });
+
+  describe("a default branch that was merged without a conflict", () => {
+    const MERGE = "9".repeat(40);
+    const prompt = revisionPrompt(
+      ITEM,
+      { entries: [{ kind: "conflict", body: CONFLICT_ENTRY_BODY }] },
+      START,
+      nonce,
+      { state: "merged_cleanly", base: MERGE },
+    );
+
+    test("points at the merge commit, and forbids to rewrite it", () => {
+      expect(prompt).toContain(
+        `自動でマージしたコミット(\`${MERGE}\`)があります。そのコミットと、それより前のコミットは、書き換えないでください`,
+      );
+    });
+
+    test("says that nothing has to be done for the entry, and only the rest is to be fixed", () => {
+      expect(prompt).toContain(
+        "「衝突の解消の依頼」と書いた修正依頼のために、直すものはありません。ファクトリーが、既定のブランチを衝突なしに取り込み済みです。ほかの修正依頼と、検証で通らなかったものだけを、通常のコミットで直してください。",
+      );
+    });
+
+    test("writes no list of conflicts, and asks for no resolution", () => {
+      expect([
+        prompt.includes("conflict-paths"),
+        prompt.includes("衝突は、コミットで解消してください"),
+        prompt.includes(`git log ${START}..HEAD`),
+      ]).toEqual([false, false, false]);
     });
   });
 
@@ -1804,9 +1835,9 @@ describe("prBodyPrompt", () => {
     nextNonce: nonce,
   } as const;
 
-  test("says that the replies are already stored and asks for the body alone", () => {
+  test("says that the replies are not needed and asks for the body alone", () => {
     expect(prBodyPrompt(REVISE)).toStartWith(
-      "作業は終わり、修正依頼への答えは、もう保存してあります。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
+      "作業は終わりました。修正依頼への答えは、書かなくてかまいません。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
     );
   });
 

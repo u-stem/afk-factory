@@ -408,6 +408,7 @@ function* revisions(sample: Sample): Iterable<string> {
   const resolutions: readonly (ConflictResolution | undefined)[] = [
     undefined,
     { state: "gone" },
+    { state: "merged_cleanly", base: word },
     ...[1, CONFLICT_LIST_MAX + 1].map((count) => ({
       state: "merged" as const,
       base: word,
