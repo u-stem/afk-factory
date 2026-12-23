@@ -460,7 +460,7 @@ NODE_ENV=production PORT=23999 \
   - `tools/doc-check/prh.medium.test.ts` が、辞書の対応を確かめる
     - 辞書の「あるべき語」が、用語集の見出しである
     - 辞書の「使わない言い方」が、用語集の見出しではない
-- 句読点の辞書は、`prh-notation.yml` にある
+- 句読点と製品の名前の辞書は、`prh-notation.yml` にある
   - 辞書の形だけを確かめる
 - 確かめないもの
   - 辞書にない言い方
