@@ -327,6 +327,7 @@ beforeEach(() => {
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
     overlapOf: () => undefined,
+    hold: { active: () => false },
     clock: systemClock,
     onError: () => undefined,
   });

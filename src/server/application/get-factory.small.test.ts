@@ -404,6 +404,7 @@ function setUp(options: Options = {}) {
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
     overlapOf: () => undefined,
+    hold: { active: () => false },
     clock: { now: () => clock.now },
     onError: (error) => waitErrors.push(error),
   });

@@ -1756,6 +1756,7 @@ const pullRequestWaits = createPullRequestWaits({
       origin,
       settingsRepository.get().parallelWrites,
     ),
+  hold: factoryHold,
   clock: systemClock,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
 });

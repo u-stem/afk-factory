@@ -974,6 +974,7 @@ describe("afkctl wait --for checkable", () => {
     paused_by_person: 6,
     resume_needed: 6,
     answer_needed: 6,
+    held: 3,
   } as const satisfies Record<Cause, 3 | 6>;
 
   const isCause = (key: string): key is Cause => key in CAUSE_EXITS;

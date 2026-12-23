@@ -268,6 +268,7 @@ describe("pullRequestConflictNotice", () => {
       ["usage_limited", "利用の上限が解除されたときに始めます。"],
       ["repository_busy", "同じリポジトリの作業が終わったときに始めます。"],
       ["pull_request_busy", "この PR の別の作業が終わったときに始めます。"],
+      ["held", "更新の準備が終わったときに始めます。"],
       // 表にない値は、新しいサーバーの知らない値と同じに扱う。
       ["auto_run_off", "あなたが頼んだ依頼になります。"],
     ] as const)(

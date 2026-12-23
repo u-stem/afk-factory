@@ -168,6 +168,8 @@ type Options = {
   readonly itemWait?: Wait;
   /** 枠を使っている実行との、今の重なり。印とは別に決まる。 */
   readonly overlap?: "repository_busy" | "pull_request_busy";
+  /** 更新の準備のために、新しい作業の開始を止めているか。 */
+  readonly held?: boolean;
   readonly label?: "present" | "gone" | "unread";
   readonly reviewHeld?: boolean;
   readonly autoRun?: boolean;
@@ -290,6 +292,7 @@ function setUp(options: Options = {}) {
     humanIdle: () =>
       options.usage === "usage_limited" ? options.usage : undefined,
     overlapOf: () => options.overlap,
+    hold: { active: () => options.held ?? false },
     clock: { now: () => NOW },
     onError:
       options.onError ??
@@ -841,6 +844,18 @@ describe("askedWaitOf", () => {
       "another run works on the pull request, while the findings are undecided",
       { reviewHeld: true, overlap: "pull_request_busy" },
       "pull_request_busy",
+      "factory",
+    ],
+    [
+      "the start of new work is on hold",
+      { held: true, autoRun: false },
+      "held",
+      "factory",
+    ],
+    [
+      "the usage limit is reached, before the hold",
+      { held: true, usage: "usage_limited" },
+      "usage_limited",
       "factory",
     ],
   ])("tells that %s", (_case, options, cause, actor) => {

@@ -1,4 +1,5 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
+import type { FactoryHold } from "@/server/application/factory-hold";
 import {
   type FindingHold,
   findingHoldOf,
@@ -85,6 +86,7 @@ export type PullRequestWaits = {
    *
    * ファクトリーが並べた衝突の解消を、人が頼み直したときに、すぐ始まるかを言うのに使う。
    * 自動進行の切れと使用率は、人の依頼を止めないので、見ない。
+   * ログインと道具の確かめも、着手を止めるが、見ない。答えを覚えておらず、読むたびに claude と gh を動かすことになるため。
    *
    * @param workItemId PR の項目の ID。
    * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
@@ -117,6 +119,7 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
  *   `overlapOf` は、PR を作った実行の修正を今始めるとしたら、枠を使っている実行の何を待つか(`occupancyWaitOfFix`)。
+ *   `hold` は、新しい作業の開始を止める印。
  *   `onError` は、再レビューの判断の記録を読めなかったときの、例外の出し先。
  * @returns PR の待ちと、修正依頼の待ちと、人が頼み直したときの待ちを返す関数の組。
  */
@@ -140,6 +143,7 @@ export function createPullRequestWaits(deps: {
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly humanIdle: () => ReturnType<typeof usageIdle>;
   readonly overlapOf: (origin: Run) => OccupancyWait | undefined;
+  readonly hold: Pick<FactoryHold, "active">;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
@@ -340,6 +344,8 @@ export function createPullRequestWaits(deps: {
         deps.humanIdle(),
         // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。印は読まず、枠を使っている実行から、その場で決める。
         origin === undefined ? undefined : deps.overlapOf(origin),
+        // 更新の準備は短く終わるので、ほかに止めるものがあれば、そちらを言う。
+        deps.hold.active() ? "held" : undefined,
       ]),
     );
 

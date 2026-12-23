@@ -101,6 +101,7 @@ const ASKED_TEXTS: Partial<Record<ChangeRequestStop["cause"], string>> = {
   usage_limited: "利用の上限が解除されたときに始めます。",
   repository_busy: "同じリポジトリの作業が終わったときに始めます。",
   pull_request_busy: "この PR の別の作業が終わったときに始めます。",
+  held: "更新の準備が終わったときに始めます。",
 };
 const ASKED_FREE_TEXT = "実行の枠が空いたときに始めます。";
 const ASKED_UNKNOWN_TEXT = "あなたが頼んだ依頼になります。";
