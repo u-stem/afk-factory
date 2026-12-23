@@ -1899,7 +1899,14 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - 値の SSOT は `src/server/main.ts` の `GH_LIMITS` である
     - 項目は、`issues.pageCap` である
 - Issue の状態は、1回の問い合わせで、50件の ID を引く
-  - 閉じられた Issue の項目を中止にするために読む（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
+  - 読むのは、次の3つの段である
+    - 閉じられた Issue の項目を中止にする段（[pipeline.md](./pipeline.md) の「Issue が閉じられたとき」）
+    - 元の Issue を閉じる段（[pipeline.md](./pipeline.md) の「元の Issue を閉じる」）
+      - 閉じる前に、予定ごとに1件ずつ読む
+    - マージの後に残った Issue を確かめる段
+      - 流れは、[pipeline.md](./pipeline.md) の「マージの後に残った元の Issue」にある
+      - 対象の数に、上限はない
+      - 開いたままの Issue と、読めない Issue は、回ごとに読み直す
   - 50件を超えたら、50件ずつに分けて、続けて問い合わせる
   - 値の SSOT は `src/server/infrastructure/gh/gh-issues.ts` の `STATE_CHUNK` である
 
