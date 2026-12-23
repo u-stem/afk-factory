@@ -3,6 +3,7 @@
  *
  * 筋書きは、質問の文の言葉で選ぶ。
  * - 「止まるまで」を含む: 文字を出した後、止められるまで待つ。「止める」を確かめるため
+ * - 「止まるまで」と「図」を含む: 図を書いた後、止められるまで待つ。答えが届く間は図にしないことを確かめるため
  * - 「#<番号>」を含むか、「この項目」を含む: 作業項目を読む道具を引いてから答える
  * - 「通知」を含む: 文書を探す道具と、読む道具を引いてから答える
  * - ほか: 道具を引かずに答える
@@ -88,9 +89,15 @@ function stepsFor(prompt: string, question: string): readonly AssistantStep[] {
  */
 export function assistantSteps(prompt: string): AssistantScript {
   const question = questionOf(prompt);
-  return question.includes("止まるまで")
-    ? { steps: texts("考えて", "います。"), waits: true }
-    : { steps: stepsFor(prompt, question), waits: false };
+  if (!question.includes("止まるまで")) {
+    return { steps: stepsFor(prompt, question), waits: false };
+  }
+  return {
+    steps: question.includes("図")
+      ? texts("```mermaid\nflowchart LR\n", "  A[準備] --> B[実装]\n```\n")
+      : texts("考えて", "います。"),
+    waits: true,
+  };
 }
 
 /**

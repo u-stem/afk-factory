@@ -89,6 +89,25 @@ test("stopping keeps what arrived, and Escape closes the panel and returns to th
   await expect(assistant.button).toBeFocused();
 });
 
+test("a diagram stays the written text until the answer ends", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/attention`, "作業項目");
+  const assistant = assistantOf(page);
+  const diagram = assistant.log.getByRole("img", { name: "図", exact: true });
+  await assistant.button.click();
+  await assistant.input.fill("止まるまで図を描いて");
+  await assistant.input.press("Enter");
+  await expect(assistant.log).toContainText("A[準備] --> B[実装]");
+  await expect(assistant.log.locator("code")).toBeVisible();
+  await expect(diagram).toHaveCount(0);
+
+  await assistant.panel.getByRole("button", { name: "止める" }).click();
+
+  await expect(diagram).toHaveCount(1);
+});
+
 test("asking again starts over, clearing brings the examples back, and the button closes the panel", async ({
   factory,
   page,

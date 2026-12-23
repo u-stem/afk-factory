@@ -131,10 +131,11 @@ function smoothed(svg: string): string {
   return svg.replace(">", () => `>${SMOOTHING}`);
 }
 
-// 図の文が、自分で色を決めているか。シーケンス図の `rect` と `box` と、`style`、`classDef`、`linkStyle` の色の指定である。
+// 図の文が、自分で色を決めているか。シーケンス図の `rect` と `box`、`style` と `classDef` と `linkStyle` の色、C4 の図の `UpdateElementStyle` と `UpdateRelStyle`、四象限の図の点の `color` である。
+// Mermaid は、これらの語の大文字と小文字を区別しない。
 // 広めに見分ける。色のない `box` や、箱の文字を取り違えても、暗い配色で明るい図が出るだけで、読めなくはならない。
 const OWN_COLOURS =
-  /(?:^|[;\n])\s*(?:rect|box)\s|\b(?:style|classDef|linkStyle)\s[^;\n]*(?:fill|stroke|color)\s*:/;
+  /(?:^|[;\n])[ \t]*(?:rect|box)\s|\b(?:style|classDef|linkStyle)\s[^;\n]*(?:fill|stroke|color)\s*:|\bUpdate(?:Element|Rel)Style[ \t]*\(|\][^;\n]*\bcolor\s*:/i;
 
 // 明るい配色の図に、明るい地を敷く。
 function onLightGround(svg: string): string {

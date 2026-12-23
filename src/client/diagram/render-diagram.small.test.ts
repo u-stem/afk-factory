@@ -84,15 +84,29 @@ describe("renderDiagram", () => {
     ],
     ["a styled node", "flowchart LR\n  A --> B\n  style A color:#333"],
     ["a class", "flowchart LR\n  A:::x --> B\n  classDef x fill:#fee"],
+    [
+      "capital letters",
+      "sequenceDiagram\n  Rect rgb(240,248,255)\n  A->>B: x\n  end",
+    ],
+    [
+      "a styled element of a C4 diagram",
+      'C4Context\n  Person(a, "A")\n  UpdateElementStyle(a, $bgColor="#fff3b0")',
+    ],
+    [
+      "a coloured point of a quadrant chart",
+      "quadrantChart\n  A: [0.3, 0.6] color: #ffff00",
+    ],
     ["a styled line", "flowchart LR\n  A --> B; linkStyle 0 stroke:#f00"],
   ])(
     "puts a drawing with its own colours on a light ground in the dark theme (%s)",
     async (_case, source) => {
       const { light, dark } = await renderDiagram(source, WIDTH);
 
-      expect(dark.replace("<style>svg{background:#ffffff}</style>", "")).toBe(
+      const ground = "<style>svg{background:#ffffff}</style>";
+      expect([dark.includes(ground), dark.replace(ground, "")]).toEqual([
+        true,
         light,
-      );
+      ]);
     },
   );
 

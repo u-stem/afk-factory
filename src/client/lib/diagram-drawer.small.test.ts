@@ -160,13 +160,13 @@ describe("createDiagramDrawer", () => {
   });
 
   test("does not count the time of a drawn diagram against the next", async () => {
-    const { drawer, workers, reply } = setUp(40);
+    const { drawer, workers, reply } = setUp(400);
     void drawer.draw("a", 500);
-    await Bun.sleep(25);
+    await Bun.sleep(250);
     reply(DRAWING);
     void drawer.draw("b", 500);
 
-    await Bun.sleep(25);
+    await Bun.sleep(200);
 
     expect(workers[0]?.terminated).toBe(false);
   });
@@ -196,6 +196,17 @@ describe("createDiagramDrawer", () => {
       await drawer.draw("first", 500);
 
       expect(drawer.peek("first", 500)).toBeUndefined();
+    });
+
+    test("tries the first one of a new worker again later", async () => {
+      const { drawer, reply } = setUp(5);
+      void drawer.draw("a", 500);
+      reply(DRAWING);
+      await drawer.draw("slow", 500);
+
+      await drawer.draw("first of the new worker", 500);
+
+      expect(drawer.peek("first of the new worker", 500)).toBeUndefined();
     });
 
     test("draws the next one in a new worker", async () => {
