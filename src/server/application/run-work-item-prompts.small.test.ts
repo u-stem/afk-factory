@@ -48,7 +48,7 @@ const FACTORY_RUNS_ALL_CHECKS =
 
 // ほかのファイルが使う形を変えるときの作り方。実装と続きの実行に、同じ文を渡す。
 const SHARED_SHAPE_RULES_TEXT = [
-  "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、先に広げて、最後に締めてください。",
+  "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
   "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移してから、必須にするか、古いものを消します。締めるまでを、この作業の中で終えてください。",
   "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
 ].join("\n");
@@ -125,11 +125,11 @@ describe("implementPrompt", () => {
     expect(prompt).toContain(FACTORY_RUNS_ALL_CHECKS);
   });
 
-  test("tells to look for the users of a shared shape before changing it", () => {
+  test("tells to look for the users of a shared shape and to split the work when there are many", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain(
-      "ほかのファイルが使うものを変えるときは、使う側を検索し、",
+      "ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、",
     );
   });
 

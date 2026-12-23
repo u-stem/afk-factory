@@ -9850,6 +9850,14 @@ describe("createRunWorkItem with a product extension", () => {
     expect(world.productReads).toEqual([[EXTENSION, EXTENSION_SHA]]);
   });
 
+  test("gives the agent the instructions of a session that works", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.requests[0]?.audience).toBe("work");
+  });
+
   test("layers the product between the factory and the repository", async () => {
     const world = setUp({
       run: WITH_EXTENSION,
