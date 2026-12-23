@@ -84,7 +84,7 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   hold: written("cli", "afkctl hold"),
   release: written("cli", "release"),
   pause: written("cli", "afkctl pause"),
-  resume: written("cli", "resume"),
+  resume: written("cli", "続けるのは `resume`"),
   cancel: written("cli", "afkctl cancel"),
   uncancel: written("cli", "uncancel"),
   retry: written("cli", "afkctl retry"),
@@ -122,7 +122,7 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
 // MCP の入口のツール。足すと、下のテストが、ここに足すまで落ちる。
 const TOOL_PLACES: Readonly<Record<string, Place>> = {
   add_work_item: written("mcp", "作業項目を足し"),
-  update_work_item: written("mcp", "直し"),
+  update_work_item: written("mcp", "直し、並べ替える"),
   move_work_item: written("mcp", "並べ替える"),
   list_work_items: written("mcp", "一覧と"),
   list_finished_work_items: written("mcp", "一覧と"),
