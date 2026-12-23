@@ -103,6 +103,20 @@ describe("nextStepText", () => {
         ["runs", { status: "running", findingCount: null }, false],
         ["is paused", { status: "paused", findingCount: null }, true],
         ["is paused", { status: "paused", findingCount: null }, false],
+        ["is on hold", { status: "on_hold", findingCount: null }, true],
+        ["is on hold", { status: "on_hold", findingCount: null }, false],
+        [
+          "waits for input",
+          { status: "awaiting_input", findingCount: null },
+          true,
+        ],
+        [
+          "waits for input",
+          { status: "awaiting_input", findingCount: null },
+          false,
+        ],
+        ["has failed", { status: "failed", findingCount: null }, true],
+        ["has failed", { status: "failed", findingCount: null }, false],
         [
           "has findings that may be undecided",
           { status: "reported", findingCount: 2 },
@@ -150,6 +164,7 @@ describe("nextStepText", () => {
         ["has findings that are not handed off", "reported", 2, true],
         ["has no findings", "reported", 0, false],
         ["is done", "done", 2, false],
+        ["is canceled", "canceled", null, false],
       ] as const)(
         "says that no review runs after it when the review %s",
         (_, status, findingCount, willStart) => {
