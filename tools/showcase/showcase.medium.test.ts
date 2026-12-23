@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import { progressOf } from "@/server/domain/away";
+import { judgeFindingFix } from "@/server/domain/finding-fix-status";
 import { resumeOrder } from "@/server/domain/next-work-item";
 import {
   WORK_ITEM_KINDS,
@@ -20,6 +21,7 @@ import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-
 import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -27,6 +29,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
+import { FIX_WAITING_REVIEW_KEY } from "./finding-fix-wait";
 import { buildShowcase, type Showcase } from "./showcase";
 import { SKIPPED_REREVIEW_PULL_REQUEST } from "./skipped-rereview";
 
@@ -130,6 +133,21 @@ describe("buildShowcase", () => {
       currentReview: true,
       pullRequestEnded: false,
       fixRun: { pushedSha: SKIPPED_REREVIEW_PULL_REQUEST.headSha },
+    });
+  });
+
+  test("has a review to read whose findings are being fixed", () => {
+    const review = allItems().find(
+      (item) => item.id === showcase.ids.items[FIX_WAITING_REVIEW_KEY],
+    );
+    const entries = createSqliteFindingFixStore(db).listByReviewRun(
+      showcase.ids.runs[`${FIX_WAITING_REVIEW_KEY}-1`] ?? "",
+    );
+
+    expect(review?.status).toBe("reported");
+    expect(judgeFindingFix(entries.map((entry) => entry.facts))).toMatchObject({
+      status: "fixing",
+      phase: "running",
     });
   });
 

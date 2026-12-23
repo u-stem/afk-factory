@@ -227,6 +227,11 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
   - 押すと、断られる
     - 偽の gh が、この PR を持たないためである
     - 始まる動きは、`e2e/interactions/rereview-request.e2e.ts` が確かめる
+- 指摘の修正を待つレビュー（`tools/showcase/finding-fix-wait.ts`）
+  - `/auto` の「レビュー・修正待ち」の区切りに並ぶ
+  - 修正の実行は、利用者が一時停止した形である
+    - 進行中の実行は、書けないためである
+    - 一時停止でも、サーバーは、直していると見る
 - 終えた離席を1つ（`tools/showcase/away.ts`）
   - 離れていた長さは、2時間41分である
   - 「あなたの番」は4件である
