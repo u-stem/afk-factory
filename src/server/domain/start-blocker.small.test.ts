@@ -13,6 +13,8 @@ test.each([
   ["paused", ["a/b"], "a/b", "config_present", null],
   ["todo", ["a/b"], "a/b", "setup_in_progress", "setup_in_progress"],
   ["paused", ["a/b"], "a/b", "setup_in_progress", null],
+  ["todo", ["a/b"], "a/b", "extension_denied", "extension_denied"],
+  ["paused", ["a/b"], "a/b", "extension_denied", null],
   ["todo", ["a/b"], "a/b", "extension_unavailable", "extension_unavailable"],
   ["paused", ["a/b"], "a/b", "extension_unavailable", null],
   ["todo", ["a/b"], "a/b", "extension_invalid", "extension_invalid"],
@@ -124,6 +126,7 @@ describe("startBlocker for repository checks", () => {
     ["no mark", null],
     ["missing config mark", "missing_config"],
     ["invalid config mark", "invalid_config"],
+    ["extension denied mark", "extension_denied"],
     ["extension unavailable mark", "extension_unavailable"],
     ["investigation backlog mark", "investigation_backlog"],
   ] as const)(

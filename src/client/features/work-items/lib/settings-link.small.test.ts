@@ -49,6 +49,7 @@ describe("settingsTarget", () => {
   );
 
   test.each([
+    ["an extension repository that must not be used", "extension_denied"],
     ["an extension repository that cannot be synced", "extension_unavailable"],
     ["an extension repository with wrong contents", "extension_invalid"],
   ] as const)(

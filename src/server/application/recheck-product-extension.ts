@@ -1,3 +1,4 @@
+import { refreshExtensionMarks } from "@/server/application/extension-marks";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -19,10 +20,10 @@ export type RecheckProductExtension = (productId: string) => Promise<
  * 覚えた答えは使わず、取り込む間隔にもよらず、GitHub に問い合わせ直して、既定のブランチの今の先頭を読み直す。
  * 最後の答えは、新しい答えが得られるまで残す。行が、問い合わせられない間も、前の理由を出し続けるため。
  * 読み直して正しいと分かったら、その拡張リポジトリの印をすぐ外す。
- * 取り込めないか、正しくないままのときは、印をそのまま残す。行は、読み直した答えを出す。
+ * 使ってはいけないか、取り込めないか、正しくないときは、その拡張リポジトリの印を、すぐ今の理由に替える。行と、項目の理由と、PR の置き場所を揃えるため。
  * どちらの場合も、着手を確かめさせる(`onMayStart`)。
  * 取り込むのは、git の錠の中で行う。着手の確かめと同じ複製を取り込むため。
- * 取り込めなくても、成功として返す。行がその理由を出す。
+ * 使ってはいけなくても、取り込めなくても、成功として返す。行がその理由を出す。
  * GitHub に問い合わせられなければ、何も変えずに、失敗の種類を返す。着手も確かめさせない。
  *
  * @param deps プロダクトの保存先、拡張リポジトリの確かめの記憶、着手できない印の置き場、git の錠、着手を確かめさせる関数。
@@ -34,7 +35,7 @@ export function createRecheckProductExtension(deps: {
     ProductExtensionChecks,
     "beginRound" | "invalidate"
   >;
-  readonly blocks: Pick<StartBlocks, "clearExtension">;
+  readonly blocks: Pick<StartBlocks, "replaceExtension">;
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
   readonly onMayStart: () => void;
 }): RecheckProductExtension {
@@ -51,10 +52,12 @@ export function createRecheckProductExtension(deps: {
     if (outcome.kind === "unverified") {
       return { ok: false, reason: "unavailable", failure: outcome.failure };
     }
-    if (outcome.kind === "checked" && outcome.verdict.kind === "valid") {
-      deps.blocks.clearExtension(outcome.fullName);
-      deps.blocks.clearExtension(extension.fullName);
-    }
+    refreshExtensionMarks(
+      deps.blocks,
+      extension,
+      deps.products.findById(productId)?.extension,
+      outcome,
+    );
     deps.onMayStart();
     return { ok: true };
   };
