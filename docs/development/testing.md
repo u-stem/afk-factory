@@ -222,7 +222,8 @@ expect({ a: new TypeError("a") }).toMatchObject({ a: new RangeError("a") });
 - 引数で `--timeout` を渡すと、渡した値が使われる
 - テストが自分で決めた上限は、この値より優先される
   - 例: `setDefaultTimeout` や、テストごとの値
-- パスを指した `bun test <パス>` には効かない
+- `bun run test:parallel` を通さずに、直に流す `bun test` には効かない
+  - 例: パスを指した `bun test <パス>`、パスなしの `bun test`、`bun test --parallel`
   - `tools/coverage/run.ts` を通らないので、Bun の既定の5秒のままである
   - 延ばしたいときは、`--timeout` を付ける
 - 時間切れになったテストの中の処理は、止まらずに動き続ける

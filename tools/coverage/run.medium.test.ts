@@ -381,6 +381,8 @@ test("hangs", () => new Promise(() => {}));
       return run({ COVERAGE: "off" }, args);
     }
 
+    // 上限の値が本当に効くことを確かめるため、必ず20秒待つ。このファイルの時間の多くは、このテストが占める。
+    // ファイルの時間が目安(`file-times.ts`)を超えるようになったら、このテストを別のファイルに分ける。
     test(
       "fails it after 20 seconds",
       async () => {
