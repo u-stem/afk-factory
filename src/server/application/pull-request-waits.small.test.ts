@@ -858,6 +858,18 @@ describe("askedWaitOf", () => {
       "usage_limited",
       "factory",
     ],
+    [
+      "the start of new work is on hold, before another run on the repository",
+      { held: true, overlap: "repository_busy" },
+      "held",
+      "factory",
+    ],
+    [
+      "the start of new work is on hold, before another run on the pull request",
+      { held: true, overlap: "pull_request_busy" },
+      "held",
+      "factory",
+    ],
   ])("tells that %s", (_case, options, cause, actor) => {
     expect<unknown>(askedWaitOf(options)).toEqual({ cause, actor });
   });

@@ -342,10 +342,10 @@ export function createPullRequestWaits(deps: {
       present<PullRequestWaitCause>([
         accessCauseOf(workItemId),
         deps.humanIdle(),
+        // 人が予約した更新は、動いている作業が終わるまで止めを延ばし、その後に始まる。重なる作業が終わっても依頼は始まらないので、重なりより先に言う。
+        deps.hold.active() ? "held" : undefined,
         // レビューの指摘の扱いを待つ自動の依頼は、着手の候補に入らず、重なりの印が付かない。印は読まず、枠を使っている実行から、その場で決める。
         origin === undefined ? undefined : deps.overlapOf(origin),
-        // 更新の準備は短く終わるので、ほかに止めるものがあれば、そちらを言う。
-        deps.hold.active() ? "held" : undefined,
       ]),
     );
 
