@@ -9,7 +9,7 @@ import type {
 } from "@/client/features/assistant/lib/conversation";
 import { formatReleaseTime } from "@/shared/date-format";
 
-/** 答えの下に出す、途中で終わった理由。`link` があれば、文の後にリンクを置く。 */
+/** 答えの下に出す、途中で終わった理由。`link` があれば、文の下にリンクを置く。 */
 export type OutcomeNote = {
   readonly text: string;
   readonly link?: "agent_settings";
@@ -40,7 +40,7 @@ function refusalNote(refusal: Refusal, now: Date): OutcomeNote {
   if (refusal.reason === "usage_limited") {
     const until = formatReleaseTime(new Date(refusal.untilMs), now);
     return {
-      text: `利用の上限に達しています。${until} を過ぎたら、もう一度聞けます。`,
+      text: `利用の上限に達しています。${until} を過ぎると、また聞けます。`,
     };
   }
   const text = REFUSAL_TEXTS[refusal.reason];

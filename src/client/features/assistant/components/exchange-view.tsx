@@ -34,18 +34,15 @@ function OutcomeLine({
     <div className="mt-2 flex flex-col items-start gap-2 text-[13px] text-muted-foreground">
       <p className="text-pretty">
         <Phrases text={note.text} />
-        {note.link === "agent_settings" && (
-          <>
-            {" "}
-            <Link
-              to="/settings/agent"
-              className={cn("font-medium", TEXT_LINK_CLASS_NAME)}
-            >
-              エージェントの設定を開く
-            </Link>
-          </>
-        )}
       </p>
+      {note.link === "agent_settings" && (
+        <Link
+          to="/settings/agent"
+          className={cn("font-medium", TEXT_LINK_CLASS_NAME)}
+        >
+          エージェントの設定を開く
+        </Link>
+      )}
       {onRetry !== undefined && (
         <Button type="button" variant="outline" size="xs" onClick={onRetry}>
           もう一度聞く

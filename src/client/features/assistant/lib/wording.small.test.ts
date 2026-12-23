@@ -58,7 +58,7 @@ describe("outcomeNote", () => {
       NOW,
     );
 
-    expect(note?.text).toContain("15:00 を過ぎたら");
+    expect(note?.text).toContain("15:00 を過ぎると");
   });
 
   test("leads to the agent settings when not logged in", () => {
