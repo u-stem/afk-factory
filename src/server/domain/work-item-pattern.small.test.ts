@@ -269,6 +269,22 @@ describe("validateWorkItemChanges and the pattern", () => {
     });
   });
 
+  test("refuses even the current pattern when an unknown kind is sent while the item runs", () => {
+    expect(
+      validateWorkItemChanges(
+        { kind: "epic", pattern: "design_first" },
+        item({ status: "running", pattern: "design_first" }),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [
+        { field: "kind", code: "invalid_value" },
+        { field: "pattern", code: "locked" },
+      ],
+    });
+  });
+
   test("does not let the MCP entry change the pattern of a proposal of the factory", () => {
     expect(
       validateWorkItemChanges(
