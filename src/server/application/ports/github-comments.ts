@@ -12,6 +12,14 @@ export type CommentToRead = {
   readonly id: string;
 };
 
+/** コメントの本文を読んだ結果。 */
+type CommentContents = {
+  /** 読めたコメントの本文と位置。 */
+  readonly contents: readonly GithubCommentContent[];
+  /** GitHub に断られたコメントの ID。消えたコメントと違い、今もあるかもしれない。`contents` には入れない。 */
+  readonly refused: ReadonlySet<string>;
+};
+
 /** PR の今の印。書き込みの直前に、PR が書いてよい状態かを確かめるために読む。 */
 type PullRequestHead = Pick<
   GithubPullRequestComments["pullRequest"],
@@ -61,11 +69,12 @@ export interface GithubComments {
    * コメントの本文と位置を読む。
    *
    * 消えたコメントと、種別が合わないコメントは、結果に含めない。
+   * GitHub に断られたコメントは、`refused` に入れて、消えたコメントと分ける。一部の欄だけを断られたコメントも、同じに扱う。
    *
    * @param comments 読むコメント。
-   * @returns 読めたコメントの本文と位置。
+   * @returns 読めたコメントの本文と位置と、断られたコメントの ID。
    */
   readContents(
     comments: readonly CommentToRead[],
-  ): Promise<GithubAnswer<readonly GithubCommentContent[]>>;
+  ): Promise<GithubAnswer<CommentContents>>;
 }
