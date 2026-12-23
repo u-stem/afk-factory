@@ -250,23 +250,9 @@ describe("requirementsPrompt", () => {
     expect(prompt).toContain("決まっていない点として残してください");
   });
 
-  test("tells that recommending is not deciding", () => {
-    expect(prompt).toContain("勧めるのは、決めることではありません。");
-  });
-
-  test("tells that the approval is what accepts the recommendation", () => {
+  test("asks only to prepare a recommendation, and leaves how to write it to the report", () => {
     expect(prompt).toContain(
-      "人が要件を承認して、はじめて、勧めを受け入れたことになります。",
-    );
-  });
-
-  test("tells to attach a recommendation to a point that is left open", () => {
-    expect(prompt).toContain("残すときは、勧める選択肢を添えてください。");
-  });
-
-  test("names the exception to the recommendation in the stage prompt", () => {
-    expect(prompt).toContain(
-      "人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要って勧められないときだけは、添えなくてかまいません。",
+      "決まっていない点として残してください。後で勧める選択肢も書けるように、材料を読んでおいてください。\n",
     );
   });
 
