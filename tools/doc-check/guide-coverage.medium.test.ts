@@ -27,8 +27,6 @@ import { inlineCodes } from "./references";
 type Place =
   /** 画面に出ているページ。`mention` の文字が、そのページにあることを確かめる。 */
   | { readonly page: string; readonly mention: string }
-  /** これから書くページ。ページが画面に出たら、`written` に替える。 */
-  | { readonly planned: string }
   /** 細かいので、`docs/reference/` だけに書く。 */
   | "reference";
 
@@ -36,41 +34,34 @@ function written(page: string, mention: string): Place {
   return { page, mention };
 }
 
-// 出すときの、ファイルの名前(`docs/guide/<名前>.md`)で書く。違う名前で出すと、予定のまま残っても気づけない。
-function planned(
-  page: "auto-run" | "issues" | "pull-requests" | "upgrading",
-): Place {
-  return { planned: page };
-}
-
 // 設定の項目。足すと、型の検査が、ここに足すまで落ちる。
 const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   autoRun: written("overview", "自動進行"),
-  keepAwake: planned("auto-run"),
-  timeLimitMinutes: planned("auto-run"),
-  budgetUsd: planned("auto-run"),
-  usageThresholdPercent: planned("auto-run"),
-  weeklyUsageThresholdPercent: planned("auto-run"),
-  reviewBacklogLimit: planned("auto-run"),
-  parallelRuns: planned("auto-run"),
-  parallelWrites: planned("auto-run"),
-  agentModel: planned("auto-run"),
-  planModel: planned("auto-run"),
-  reviewModel: planned("auto-run"),
-  textModel: planned("auto-run"),
-  readinessModel: planned("auto-run"),
-  agentEffort: planned("auto-run"),
-  issueIntake: planned("issues"),
-  issueLabelPrefix: planned("issues"),
-  pullRequestReview: planned("pull-requests"),
-  pullRequestReviewPosting: planned("pull-requests"),
-  reviewDraft: planned("pull-requests"),
-  reviewFindingFix: planned("pull-requests"),
-  prePrReview: planned("pull-requests"),
-  commitSignature: planned("pull-requests"),
+  keepAwake: written("auto-run", "「スリープの防止」"),
+  timeLimitMinutes: written("auto-run", "1回の実行に使える時間と金額"),
+  budgetUsd: written("auto-run", "1回の実行に使える時間と金額"),
+  usageThresholdPercent: written("auto-run", "5時間の枠は 80%"),
+  weeklyUsageThresholdPercent: written("auto-run", "週の枠は 90%"),
+  reviewBacklogLimit: written("auto-run", "| PR の確認待ちの上限 "),
+  parallelRuns: written("auto-run", "| 同時に進める数 "),
+  parallelWrites: written("auto-run", "| 同じリポジトリで書く数 "),
+  agentModel: written("auto-run", "「基本」を選ぶと"),
+  planModel: written("auto-run", "| 要件と設計 "),
+  reviewModel: written("auto-run", "| レビュー "),
+  textModel: written("auto-run", "| PR の本文と回答 "),
+  readinessModel: written("auto-run", "| 不足を確かめる "),
+  agentEffort: written("auto-run", "「effort」は"),
+  issueIntake: written("issues", "「Issue からの追加」"),
+  issueLabelPrefix: written("issues", "「Issue と PR のラベル」"),
+  pullRequestReview: written("pull-requests", "「PR のレビュー」"),
+  pullRequestReviewPosting: written("pull-requests", "「レビューの投稿」"),
+  reviewDraft: written("pull-requests", "「レビューの書き方」"),
+  reviewFindingFix: written("pull-requests", "「指摘の自動修正」"),
+  prePrReview: written("pull-requests", "「PR 前のレビュー」"),
+  commitSignature: written("pull-requests", "「コミットの署名」"),
   mergedAudit: "reference",
   auditItemDestination: "reference",
-  autoUpdate: planned("upgrading"),
+  autoUpdate: written("upgrading", "「自動で更新する」を入れると"),
 };
 
 // `afkctl` のコマンド。足すと、下のテストが、ここに足すまで落ちる。
@@ -95,10 +86,10 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   service: written("cli", "afkctl service status"),
   completion: written("cli", "afkctl completion"),
   version: written("cli", "afkctl version"),
-  update: planned("upgrading"),
-  intake: planned("issues"),
-  "request-changes": planned("pull-requests"),
-  "resolve-conflict": planned("pull-requests"),
+  update: written("upgrading", "afkctl update --check"),
+  intake: written("issues", "afkctl intake"),
+  "request-changes": written("pull-requests", "afkctl request-changes"),
+  "resolve-conflict": written("pull-requests", "afkctl resolve-conflict"),
   products: "reference",
   edit: "reference",
   move: "reference",
@@ -111,7 +102,7 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   "request-audit": "reference",
   "complete-no-change": "reference",
   "mark-issue-seen": "reference",
-  "leftover-issues": planned("issues"),
+  "leftover-issues": written("issues", "afkctl leftover-issues"),
   delete: "reference",
   restore: "reference",
   metrics: "reference",
@@ -232,13 +223,13 @@ const screenCode = (
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .replace(/^\s*\/\/.*$/gm, "");
 
-// 画面のコードにある、まるごとの文言。文字列、JSX の中の文、1行だけの JSX の文から集める。
+// 画面のコードにある、まるごとの文言。文字列、JSX の中の文、1行を占める JSX の文から集める。
 // 部分の一致では、「再開」のような短い名前が、別の文に当たって通ってしまうため。
 const screenWords = new Set(
   [
     ...Array.from(screenCode.matchAll(/["`]([^"`\n]+)["`]/g)),
     ...Array.from(screenCode.matchAll(/>([^<>{}\n]+)</g)),
-    ...Array.from(screenCode.matchAll(/^\s*([^\s<>{}"'`;]+)$/gm)),
+    ...Array.from(screenCode.matchAll(/^\s*([^\s<>{}"'`;][^<>{}"'`;\n]*)$/gm)),
   ].map((match) => (match[1] ?? "").trim()),
 );
 
@@ -312,22 +303,9 @@ describe("the places of the features", () => {
     const missing = places.filter(
       ([, place]) =>
         typeof place === "object" &&
-        "page" in place &&
         !bodyOf(place.page).includes(place.mention),
     );
 
     expect(missing).toEqual([]);
-  });
-
-  // 予定のページを出したら、予定のままの機能を、書いたことにする(`written`)か、`reference` にするかを決める。
-  test("plan only pages that are not on the screen yet", () => {
-    const published = places.filter(
-      ([, place]) =>
-        typeof place === "object" &&
-        "planned" in place &&
-        findDocPage(place.planned) !== undefined,
-    );
-
-    expect(published).toEqual([]);
   });
 });
