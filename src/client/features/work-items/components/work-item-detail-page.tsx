@@ -35,6 +35,7 @@ import { useRequestAuditAction } from "@/client/features/work-items/hooks/use-it
 import { auditDefectSourceOf } from "@/client/features/work-items/lib/audit-finding-defect";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
+import { detailTabItemOf } from "@/client/features/work-items/lib/detail-tab-item";
 import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
@@ -211,15 +212,11 @@ function WorkItemDetailView({
   const [failedRunId, setFailedRunId] = useState<string | null>(null);
   const outlineEntries =
     tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
-  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
-  const { status, findingFixWait, reviewResultWait } = item;
-  // 読み直しのたびに、待ちは別のオブジェクトになるので、タブは先に決めて、値で比べる。
-  const listTab = tabOfItem({ status, findingFixWait, reviewResultWait });
-  const parentHref = listPathOfItem({
-    status,
-    findingFixWait,
-    reviewResultWait,
-  });
+  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目が一覧で並ぶタブにする。
+  const tabItem = detailTabItemOf(item);
+  // 読み直しのたびに、材料は別のオブジェクトになるので、タブは先に決めて、値で比べる。
+  const listTab = tabOfItem(tabItem);
+  const parentHref = listPathOfItem(tabItem);
   const parent = useMemo<ScreenLink>(
     () => ({ title: "作業項目", href: parentHref }),
     [parentHref],
