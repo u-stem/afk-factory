@@ -11,6 +11,7 @@ import {
   quotedText,
   shortenedQuotedText,
 } from "@/client/lib/quoted-message";
+import { toasterPlacement, type ToastPlace } from "@/client/lib/toast-place";
 
 // React.CSSProperties は CSS 変数を持たない。
 // このプロジェクトの lint は型アサーションを禁じているので、型を広げて渡す。
@@ -49,15 +50,16 @@ const UNDO_TOAST_DURATION_MS = 10_000;
 /**
  * 操作の結果を知らせるトーストの置き場。アプリの枠に1つだけ置く。
  *
- * 位置と積み重ねは、sonner の既定に従う。
+ * 積み重ねは、sonner の既定に従う。位置は、右下のアシスタントのボタンと枠を避ける(`toast-place.ts`)。
  * 出ている時間も既定に従う。ただし、「元に戻す」を持つトーストは長く出す(`notifyUndoable`)。
  * 読み上げは、sonner の `aria-live` の領域が受け持つ。
  * 動きを減らす設定では、sonner 自身の規則と `index.css` の規則の両方が動きを止めるので、手当ては要らない。
  */
-export function Toaster() {
+export function Toaster({ place }: { place: ToastPlace }) {
   const { theme } = useTheme();
   return (
     <Sonner
+      {...toasterPlacement(place)}
       theme={theme}
       containerAriaLabel="通知"
       icons={{

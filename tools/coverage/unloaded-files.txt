@@ -5,6 +5,9 @@ src/cli/lib/step-host.ts
 src/cli/main.ts
 src/cli/service/host.ts
 src/client/app/start-sign-in.ts
+src/client/features/assistant/hooks/use-assistant-panel.ts
+src/client/features/assistant/hooks/use-conversation.ts
+src/client/features/assistant/hooks/use-follow-latest.ts
 src/client/features/away/api/away-api.ts
 src/client/features/away/hooks/use-away.ts
 src/client/features/data-location/hooks/use-workspace-usage.ts
@@ -87,6 +90,7 @@ src/client/hooks/use-form-dialog-lifecycle.ts
 src/client/hooks/use-inline-add-form.ts
 src/client/hooks/use-inline-input-focus.ts
 src/client/hooks/use-live-polling.ts
+src/client/hooks/use-media-query.ts
 src/client/hooks/use-minute-clock.ts
 src/client/hooks/use-mobile.ts
 src/client/hooks/use-notifications.ts

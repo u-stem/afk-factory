@@ -112,6 +112,23 @@ export function findDocPage(slug: string): DocPage | undefined {
 }
 
 /**
+ * ページと見出しを指す文を返す。ほかの画面から、ページへのリンクの名前に使う。
+ *
+ * @param slug URL の名前。
+ * @param anchor 見出しの `#` の後ろの名前。ページ全体を指すときは null。
+ * @returns ページの題。見出しがあれば、後ろに添える。ページがないときは undefined。
+ */
+export function docLinkLabel(
+  slug: string,
+  anchor: string | null,
+): string | undefined {
+  const page = findDocPage(slug);
+  if (page === undefined) return undefined;
+  const heading = page.headings.find(({ id }) => id === anchor);
+  return heading === undefined ? page.title : `${page.title} · ${heading.text}`;
+}
+
+/**
  * 目次の順で、前と次のページを返す。
  *
  * @param slug 今のページの、URL の名前。
