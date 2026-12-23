@@ -25,6 +25,8 @@ const repoConfigSchema = z.object({
     .min(1),
   // 省略だけを許す。`null` は、書き間違いとして断る。
   mutation: z.object({ run: command }).optional(),
+  // `mutation` と同じく、省略だけを許す。
+  recording: z.object({ run: command }).optional(),
   prTemplate: command.nullish().transform((path) => path ?? null),
   // 空の glob はどのパスにも合わないので、書き間違いとして断る。
   protectedPaths: z.array(z.string().min(1)).default([]),

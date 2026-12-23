@@ -3527,8 +3527,19 @@ describe("createStartNextWorkItem", () => {
         startedAt: NOW,
         pattern: "implementation",
         commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+        recording: false,
       },
     ]);
+  });
+
+  test("copies the choice to keep a recording that the item has when the run starts", async () => {
+    const { startNext, added } = setUp({
+      changedAfterBranchCheck: { recording: true },
+    });
+
+    await startNext();
+
+    expect(added.map((run) => run.recording)).toEqual([true]);
   });
 
   test("records the signature of the settings in the run that it adds", async () => {
@@ -5138,6 +5149,7 @@ describe("change requests", () => {
           defaultBranch: "main",
           pattern: null,
           commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+          recording: false,
         },
         change: {
           at: NOW,
@@ -5159,6 +5171,19 @@ describe("change requests", () => {
 
     expect(world.revisions.map((started) => started.run.pattern)).toEqual([
       "design_first",
+    ]);
+  });
+
+  test("copies the choice to keep a recording from the run that made the pull request to the revision run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, recording: true }],
+    });
+
+    await world.startNext();
+
+    expect(world.revisions.map((started) => started.run.recording)).toEqual([
+      true,
     ]);
   });
 
@@ -6850,6 +6875,19 @@ describe("continuing a stop that a person answered", () => {
     ]);
   });
 
+  test("copies the choice to keep a recording from the run that stopped to the continuation run", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      itemRuns: { "item-s": [{ ...STOPPED, recording: true }] },
+    });
+
+    await world.startNext();
+
+    expect(world.continuations.map((started) => started.run.recording)).toEqual(
+      [true],
+    );
+  });
+
   test("records the signature of the settings, not of the run that stopped, in the continuation run", async () => {
     const world = setUp({
       ...WITH_ANSWER,
@@ -6906,6 +6944,7 @@ describe("continuing a stop that a person answered", () => {
           defaultBranch: "main",
           pattern: null,
           commitSignature: DEFAULT_FACTORY_SETTINGS.commitSignature,
+          recording: false,
         },
         change: {
           at: NOW,
@@ -8318,20 +8357,28 @@ describe("running several runs at once", () => {
       expect(await world.startNext()).toEqual({ started: "item-b" });
     });
 
-    test("does not ask about the CI of the review that waits", async () => {
-      const fix = running("f", { workItemId: "item-q", prNumber: 7 });
-      const world = setUp({
-        settings: TWO,
-        running: fix,
-        candidates: [REVIEW],
-        pullRequests: SEVEN,
-        githubIds: IDS,
-      });
+    test.each([
+      ["the CI while it is running", ["item-r"], "ci_running"],
+      ["the fix once the CI has finished", [], "pull_request_busy"],
+    ] as const)(
+      "asks about the CI even while a fix runs, and says that it waits for %s",
+      async (_case, waitsForCi, reason) => {
+        const world = setUp({
+          settings: TWO,
+          running: running("f", { workItemId: "item-q", prNumber: 7 }),
+          candidates: [REVIEW],
+          pullRequests: SEVEN,
+          waitsForCi,
+          githubIds: IDS,
+        });
 
-      await world.startNext();
+        await world.startNext();
 
-      expect(world.ciWaits).toEqual([]);
-    });
+        expect(world.ciWaits).toContain("item-r");
+        expect(world.blocks.reasonOf("item-r")).toBe(reason);
+        expect(world.added).toEqual([]);
+      },
+    );
 
     test("waits while its queued fix is held back only by the repository", async () => {
       const world = setUp({
@@ -8786,6 +8833,318 @@ describe("running several runs at once", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "held" });
+    });
+  });
+
+  describe("a wait for a result together with a run in the way", () => {
+    const CHILDREN: readonly SplitChild[] = [
+      {
+        childId: "item-0",
+        parentId: "parent",
+        order: 1,
+        dependsOn: [],
+        criteria: [1],
+      },
+      {
+        childId: "item-a",
+        parentId: "parent",
+        order: 2,
+        dependsOn: [1],
+        criteria: [2],
+      },
+    ];
+    const WAITING_CHILD: Options = {
+      settings: TWO,
+      candidates: [WEB_TODO],
+      splitChildren: CHILDREN,
+      items: { "item-0": { status: "in_review" } },
+      githubIds: IDS,
+    };
+
+    test("keeps the same reason while the run in the way comes and goes", async () => {
+      const options: Options = { ...WAITING_CHILD };
+      const world = setUp(options);
+      const reasons: unknown[] = [];
+
+      for (const run of [undefined, WEB_WRITER, undefined]) {
+        delete options.running;
+        if (run !== undefined) options.running = run;
+        await world.startNext();
+        reasons.push(world.blocks.reasonOf("item-a"));
+      }
+
+      expect(reasons).toEqual([
+        "predecessor_unmerged",
+        "predecessor_unmerged",
+        "predecessor_unmerged",
+      ]);
+      expect(world.added).toEqual([]);
+    });
+
+    test("turns to the run in the way once the earlier child is merged", async () => {
+      const options: Options = { ...WAITING_CHILD, running: WEB_WRITER };
+      const world = setUp(options);
+      await world.startNext();
+      options.items = { "item-0": { status: "done" } };
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("repository_busy");
+      expect(world.added).toEqual([]);
+    });
+
+    test("says that another setup is in progress over an old mark of a run in the way, even before the round ends", async () => {
+      const during: unknown[] = [];
+      const world = setUp({
+        settings: TWO,
+        running: WEB_WRITER,
+        candidates: [
+          candidate("item-w", 0, { kind: "setup", status: "running" }),
+          candidate("item-a", 1, { kind: "setup" }),
+          { ...REVIEW, position: 2 },
+        ],
+        // 後ろのレビューの CI を読む間に、画面が理由を読む。回の終わりには、重なりの印が別に外れる。
+        get waitsForCi() {
+          during.push(world.blocks.reasonOf("item-a"));
+          return ["item-r"];
+        },
+        githubIds: IDS,
+      });
+      world.blocks.setWait("item-a", "repository_busy");
+
+      await world.startNext();
+
+      expect(during[0]).toBe("setup_in_progress");
+      expect(world.blocks.reasonOf("item-a")).toBe("setup_in_progress");
+      expect(world.added).toEqual([]);
+    });
+  });
+
+  describe("the marks of a wait for a result while the slots are full", () => {
+    const SETUP = candidate("item-s", 2, { kind: "setup" });
+    const FULL: Options = {
+      running: API_WRITER,
+      candidates: [REVIEW, WEB_TODO, SETUP],
+      githubIds: IDS,
+    };
+    const CHILD: SplitChild = {
+      childId: "item-a",
+      parentId: "parent",
+      order: 2,
+      dependsOn: [1],
+      criteria: [2],
+    };
+    const EARLIER: SplitChild = {
+      childId: "item-0",
+      parentId: "parent",
+      order: 1,
+      dependsOn: [],
+      criteria: [1],
+    };
+
+    // 3つの項目に、前の回が付けた、結果を待つ印を付ける。
+    function marked(options: Options) {
+      const world = setUp(options);
+      world.blocks.setWait("item-r", "ci_running");
+      world.blocks.setWait("item-a", "predecessor_unmerged");
+      world.blocks.set("item-s", {
+        reason: "setup_in_progress",
+        repository: "acme/web",
+      });
+      const reasons = () =>
+        ["item-r", "item-a", "item-s"].map((id) => world.blocks.reasonOf(id));
+      return { ...world, reasons };
+    }
+
+    const ALL = [
+      "ci_running",
+      "predecessor_unmerged",
+      "setup_in_progress",
+    ] as const;
+
+    test("are taken off once what they wait for is over", async () => {
+      const world = marked(FULL);
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+
+      expect(world.reasons()).toEqual([undefined, undefined, undefined]);
+    });
+
+    test("stay while what they wait for goes on", async () => {
+      const world = marked({
+        ...FULL,
+        candidates: [
+          REVIEW,
+          WEB_TODO,
+          SETUP,
+          candidate("item-t", 3, { kind: "setup", status: "in_review" }),
+        ],
+        waitsForCi: ["item-r"],
+        splitChildren: [EARLIER, CHILD],
+        items: { "item-0": { status: "in_review" } },
+      });
+
+      await world.startNext();
+
+      expect(world.reasons()).toEqual([...ALL]);
+    });
+
+    test("leave the other marks as they are", async () => {
+      const world = setUp(FULL);
+      world.blocks.set("item-a", {
+        reason: "missing_config",
+        repository: "acme/web",
+      });
+      world.blocks.setWait("item-a", "predecessor_unmerged");
+      world.blocks.set("item-s", {
+        reason: "config_present",
+        repository: "acme/web",
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("missing_config");
+      expect(world.blocks.reasonOf("item-s")).toBe("config_present");
+    });
+
+    // 3つの項目が、CI、前の子のマージ、先に進んでいる初期設定を、それぞれ待っている。印は、まだない。
+    const WAITING: Options = {
+      ...FULL,
+      candidates: [
+        REVIEW,
+        WEB_TODO,
+        SETUP,
+        candidate("item-t", 3, { kind: "setup", status: "in_review" }),
+      ],
+      waitsForCi: ["item-r"],
+      splitChildren: [EARLIER, CHILD],
+      items: { "item-0": { status: "in_review" } },
+    };
+
+    const { running: _running, ...FREE } = WAITING;
+
+    test.each<[string, Options, IdleReason]>([
+      ["the slots are full", WAITING, "busy"],
+      [
+        "Claude is not logged in",
+        { ...FREE, login: { loggedIn: false, expiresAt: null } },
+        "not_logged_in",
+      ],
+    ])(
+      "are added to the items that wait while %s",
+      async (_case, options, idle) => {
+        const world = setUp(options);
+
+        expect(await world.startNext()).toEqual({ idle });
+
+        expect(
+          ["item-r", "item-a", "item-s"].map((id) => world.blocks.reasonOf(id)),
+        ).toEqual([...ALL]);
+      },
+    );
+
+    test.each([
+      ["auto-run is off", { settings: { autoRun: false } }],
+      ["the factory holds new work", { hold: { active: true } }],
+    ])("are not added while %s", async (_case, options) => {
+      const world = setUp({ ...WAITING, ...options });
+
+      await world.startNext();
+
+      expect(world.blocks.list()).toEqual([]);
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("are not added to an item whose start time has not come", async () => {
+      const world = setUp({
+        ...FULL,
+        candidates: [
+          { ...REVIEW, startAfter: new Date(NOW.getTime() + 60_000) },
+        ],
+        waitsForCi: ["item-r"],
+      });
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-r")).toBeUndefined();
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("replace the mark of a run in the way", async () => {
+      const world = setUp(WAITING);
+      for (const id of ["item-r", "item-a", "item-s"]) {
+        world.blocks.setWait(id, "repository_busy");
+      }
+
+      await world.startNext();
+
+      expect(
+        ["item-r", "item-a", "item-s"].map((id) => world.blocks.reasonOf(id)),
+      ).toEqual([...ALL]);
+    });
+
+    test("do not replace the mark of the full backlog of investigations", async () => {
+      const world = setUp(WAITING);
+      world.blocks.setWait("item-a", "investigation_backlog");
+
+      await world.startNext();
+
+      expect(world.blocks.reasonOf("item-a")).toBe("investigation_backlog");
+    });
+
+    test("are added below the item that the round starts, after its run has begun", async () => {
+      const begunAtRead: number[] = [];
+      let begun = 0;
+      const world = setUp({
+        candidates: [ITEM_A, candidate("item-r", 1, { kind: "review" })],
+        runWorkItem: async () => {
+          begun += 1;
+        },
+        get waitsForCi() {
+          begunAtRead.push(begun);
+          return ["item-r"];
+        },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+
+      expect(world.blocks.reasonOf("item-r")).toBe("ci_running");
+      expect(begunAtRead).toEqual([1]);
+    });
+
+    test("are not checked while auto-run is off", async () => {
+      const world = marked({ ...FULL, settings: { autoRun: false } });
+
+      await world.startNext();
+
+      expect(world.reasons()).toEqual([...ALL]);
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("are not checked while the factory holds new work", async () => {
+      const world = marked({ ...FULL, hold: { active: true } });
+
+      expect(await world.startNext()).toEqual({ idle: "held" });
+
+      expect(world.reasons()).toEqual([...ALL]);
+      expect(world.ciWaits).toEqual([]);
+    });
+
+    test("stay as they are once a hold begins while the CI is read", async () => {
+      const hold = { active: false };
+      const world = marked({
+        ...FULL,
+        hold,
+        // CI を読んでいる間に、止める頼みが来る。
+        get waitsForCi() {
+          hold.active = true;
+          return [];
+        },
+      });
+
+      await world.startNext();
+
+      expect(world.reasons()).toEqual([...ALL]);
     });
   });
 

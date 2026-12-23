@@ -466,6 +466,18 @@ describe("createReviewCiWait and the interval of rechecking", () => {
     expect(reads()).toBe(1);
   });
 
+  test("does not read again within the interval after the pull request was found closed", async () => {
+    const { wait, advance, reads } = setUp(
+      reading(["in_progress"], { state: "closed" }),
+    );
+    await wait.waits("review-1");
+
+    advance(CI_RECHECK_MS - 1);
+
+    expect(await wait.waits("review-1")).toBe(false);
+    expect(reads()).toBe(1);
+  });
+
   test("does not read again within the interval after a failed read", async () => {
     const { wait, advance, reads } = setUp(undefined);
     await wait.waits("review-1");

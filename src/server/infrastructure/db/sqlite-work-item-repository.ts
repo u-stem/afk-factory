@@ -153,6 +153,7 @@ const ITEM_COLUMNS = {
   patternJudgedAt: workItems.patternJudgedAt,
   textUpdatedAt: workItems.textUpdatedAt,
   startAfter: workItems.startAfter,
+  recording: workItems.recording,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -523,6 +524,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): number {
       patternJudgedAt: item.patternJudgedAt ?? null,
       textUpdatedAt: item.textUpdatedAt ?? null,
       startAfter: item.startAfter ?? null,
+      recording: item.recording ?? false,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -678,6 +680,7 @@ export function createSqliteWorkItemRepository(
             ? {}
             : { textUpdatedAt: values.textUpdatedAt }),
           startAfter: values.startAfter,
+          recording: values.recording,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))

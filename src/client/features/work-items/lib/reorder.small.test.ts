@@ -195,7 +195,7 @@ describe("reorderableIds", () => {
   const ORDER = ["a", "r", "b", "f", "c", "d"];
 
   test("keeps only todo items when not narrowed to a product", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined, NOW)).toEqual([
+    expect(reorderableIds(ORDER, ITEMS, undefined, NOW, true)).toEqual([
       "a",
       "b",
       "c",
@@ -203,11 +203,13 @@ describe("reorderableIds", () => {
   });
 
   test("keeps only the todo items of the product", () => {
-    expect(reorderableIds(ORDER, ITEMS, "p", NOW)).toEqual(["a"]);
+    expect(reorderableIds(ORDER, ITEMS, "p", NOW, true)).toEqual(["a"]);
   });
 
   test("skips IDs that are not in the items", () => {
-    expect(reorderableIds(["z", "a"], ITEMS, undefined, NOW)).toEqual(["a"]);
+    expect(reorderableIds(["z", "a"], ITEMS, undefined, NOW, true)).toEqual([
+      "a",
+    ]);
   });
 });
 
@@ -220,8 +222,11 @@ describe("an item that waits for its start time", () => {
   const ORDER = ["a", "s", "b"];
 
   test("is neither reordered nor ranked", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined, NOW)).toEqual(["a", "b"]);
-    expect([...todoRanks(ORDER, ITEMS, NOW)]).toEqual([
+    expect(reorderableIds(ORDER, ITEMS, undefined, NOW, true)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect([...todoRanks(ORDER, ITEMS, NOW, true)]).toEqual([
       ["a", 1],
       ["b", 2],
     ]);
@@ -230,12 +235,58 @@ describe("an item that waits for its start time", () => {
   test("is reordered and ranked again from its start time", () => {
     const at = Date.parse(LATER);
 
-    expect(reorderableIds(ORDER, ITEMS, undefined, at)).toEqual(ORDER);
-    expect(todoRanks(ORDER, ITEMS, at).get("s")).toBe(2);
+    expect(reorderableIds(ORDER, ITEMS, undefined, at, true)).toEqual(ORDER);
+    expect(todoRanks(ORDER, ITEMS, at, true).get("s")).toBe(2);
   });
 
   test("keeps its place when the items around it are reordered", () => {
     expect(weaveVisibleOrder(ORDER, ["b", "a"], "b")).toEqual(["b", "a", "s"]);
+  });
+});
+
+describe("an item that waits for other work or the CI", () => {
+  const itemsWith = (startBlocker: "ci_running" | null) =>
+    new Map([
+      ["a", { status: "todo", productId: null, startBlocker: null }],
+      ["w", { status: "todo", productId: null, startBlocker }],
+      ["b", { status: "todo", productId: null, startBlocker: null }],
+    ] as const);
+  const ORDER = ["a", "w", "b"];
+
+  test("is neither reordered nor ranked", () => {
+    const items = itemsWith("ci_running");
+
+    expect(reorderableIds(ORDER, items, undefined, NOW, true)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect([...todoRanks(ORDER, items, NOW, true)]).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+  });
+
+  test("is reordered and ranked while auto-run is off", () => {
+    const items = itemsWith("ci_running");
+
+    expect(reorderableIds(ORDER, items, undefined, NOW, false)).toEqual(ORDER);
+    expect(todoRanks(ORDER, items, NOW, false).get("w")).toBe(2);
+  });
+
+  test("returns to its place once the wait is over, after the items around it were reordered", () => {
+    const visible = reorderableIds(
+      ORDER,
+      itemsWith("ci_running"),
+      undefined,
+      NOW,
+      true,
+    );
+    const next = weaveVisibleOrder(ORDER, visible.toReversed(), "b");
+
+    expect(next).toEqual(["b", "a", "w"]);
+    expect(reorderableIds(next, itemsWith(null), undefined, NOW, true)).toEqual(
+      ["b", "a", "w"],
+    );
   });
 });
 
@@ -249,7 +300,7 @@ describe("todoRanks", () => {
   ]);
 
   test("counts only todo items in the order", () => {
-    const ranks = todoRanks(["r", "a", "d", "b", "c"], ITEMS, NOW);
+    const ranks = todoRanks(["r", "a", "d", "b", "c"], ITEMS, NOW, true);
 
     expect([...ranks]).toEqual([
       ["a", 1],
@@ -259,7 +310,7 @@ describe("todoRanks", () => {
   });
 
   test("skips IDs that are not in the items", () => {
-    const ranks = todoRanks(["z", "b", "a"], ITEMS, NOW);
+    const ranks = todoRanks(["z", "b", "a"], ITEMS, NOW, true);
 
     expect([...ranks]).toEqual([
       ["b", 1],

@@ -34,6 +34,7 @@
 | `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                |
 | `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                              |
 | `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                  |
+| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                           |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -85,7 +86,7 @@
   - やり直しで着手待ちへ戻すときは、状態と同じトランザクションで、`pattern_judged_at` を NULL に戻す
     - ファクトリーが選んだ既定のパターンは、`pattern_chosen_by` と `pattern_reason` も NULL に戻す
 - `text_updated_at` は、タイトルか説明を変えたときだけ、`updated_at` と同じ時刻を書く
-  - `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時を変えても進む
+  - `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」を変えても進む
   - 文が変わったかを、正確に決めるために持つ
     - 使うのは、実行の証拠で選ぶ判断である（[pipeline.md](../factory/pipeline.md) の「着手の前のパターンの判断」）
   - NULL を許す
@@ -98,6 +99,12 @@
     - 待つかは、読むたびに今の時刻と比べて決める（`src/server/domain/start-after.ts`）
   - 変えたら、`updated_at` を進める
     - 開始日時は、項目自身の値として扱うため
+- `recording` は、項目自身の値である
+  - 変えたら、`updated_at` を進める
+  - 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+    - この列を足す前からある項目は、切になる
+  - 種別と、リポジトリの設定によらず持てる
+  - 決まりは、[pipeline.md](../factory/pipeline.md) の「作業項目の状態」にある
 - `source` は、作業項目を作るときに、入口が決めて書く
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない
@@ -307,6 +314,7 @@
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
 | `pattern`              | text    | 実行を始めたときに決めた、実行が通る工程のパターン。NULL なら、記録がなく、種別の既定                                         |
 | `commit_signature`     | text    | 実行のコミットに付ける署名。複数行になりうる。NULL なら、記録がなく、既定の行                                                 |
+| `recording`            | integer | 「録画を残す」の入切。着手のときに項目から写す。NOT NULL。0 か 1。既定値 0                                                    |
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 | `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
 | `change_summary`       | text    | push した変更か、レビューした PR の差分の要約の JSON 文字列。NULL なら、要約を残していない                                    |
@@ -386,6 +394,8 @@
       - プロダクトの結びが変わっていても、写した値を使う
     - `pattern`
       - 修正の実行は、PR を作った実行と同じ工程の続きであるため
+    - `recording`
+      - 録画の入切は、着手したときの値を、終わるまで使うため
     - `commit_signature` は写さず、始めるときの設定の値を書く
   - `attempt` は、PR を作る実行と同じ数え方で続ける
   - `session_id` は写さない
@@ -604,6 +614,11 @@
   - NULL は、この列を足す前に始めた実行である
     - domain の `COMMIT_TRAILER` を使ったものとして読む（`commitSignatureOf`）
   - 使い方は、[agent.md](../factory/agent.md) の「コミット」にある
+- `recording` は、着手のときに、項目の値（`work_items.recording`）から写す
+  - 足した後は、項目の値が変わっても動かさない
+  - 続きの実行と、文書のやり直しの実行と、修正の実行は、元の実行の値を写す
+  - 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+    - この列を足す前に始めた実行は、切になる
 - `pattern` は、実行を足すときに、項目のパターンから決めて書く（[pipeline.md](../factory/pipeline.md) の「パターン」）
   - 項目のパターンは、実行の間に選び直せるので、実行ごとに持つ
     - 失敗した実行と、これから着手する実行の間で、選び直せるため

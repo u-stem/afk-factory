@@ -38,12 +38,12 @@ export type ExtensionBlock =
  * 設定のファイルの印は、読んだリポジトリの名前(`repository`)を持つ。設定の PR がマージされたときに、そのリポジトリの印をまとめて外すため。
  * 設定のファイルが壊れている印は、形が合わない場所と、上限を超えて持たなかった件数(`issues`)を持つ。詳細の画面が、どこを直すかを出すため。
  * 設定のファイルが、もうある印(`config_present`)と、同じリポジトリの別の初期設定が進んでいる印(`setup_in_progress`)は、初期設定の項目だけが持つ。
- * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが毎回付け外しする。
+ * 初期設定は、設定のファイルがないときだけ、リポジトリに1つずつ着手できる。`setup_in_progress` は、着手の確かめが付け外しし、回の終わりにも、今の待ちに揃える。
  * 拡張リポジトリの印は、拡張リポジトリの GitHub の ID(`githubId`)を持つ。作業するリポジトリのものではない。
  * 拡張リポジトリを結び直したときに、その拡張リポジトリの印をまとめて外し、確かめ直したときに、まとめて今の答えに揃えるため。
  * 使ってはいけない印(`extension_denied`)は、どの理由で使えないかを持たない。設定の画面の行が言うため。
  * 壊れている印(`extension_invalid`)は、悪いファイルと、上限を超えて持たなかった件数(`issues`)を持つ。
- * 待ちの印(`investigation_backlog`、`ci_running`、`repository_busy`、`pull_request_busy`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
+ * 待ちの印(`StartWait`)は、この型には入れない。確かめの印とは別に持つ(`StartBlocks`)。
  */
 type StartBlock =
   | { readonly reason: "missing_config"; readonly repository: string }
@@ -68,6 +68,7 @@ const START_WAITS = [
 
 /**
  * 項目が、着手を待つ理由。リポジトリを持たない印である。
+ * 着手待ちの項目では、`predecessor_unmerged` と `ci_running` を、重なりの待ち(`repository_busy`、`pull_request_busy`)より先に付ける。
  *
  * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
  * - `predecessor_unmerged`: 設計で分けた子が、頼る前の子の PR のマージを待っていて、着手しない。前の子がすべてマージ後の CI 待ちか完了になると外れる
@@ -94,7 +95,7 @@ export function isStartWait(blocker: StartBlocker): boolean {
  *
  * 印は2種類ある。
  * - 確かめの印: 設定のファイル、拡張リポジトリ、リポジトリを使ってはいけない理由の印。間隔を置いた確かめ直しの目印も兼ねる
- * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`)。リポジトリを持たない
+ * - 待ちの印(`StartWait`): 調査の上限(`investigation_backlog`)、前の子のマージの待ち(`predecessor_unmerged`)、レビューの CI の待ち(`ci_running`)、ほかの実行との重なりの待ち(`repository_busy`、`pull_request_busy`)。リポジトリを持たない
  *
  * 2つは、別に持つ。待ちの印が確かめの印を置き換えると、待ちが解けたときに、間隔を置いていた確かめが、待たずにやり直されるため。
  * 画面と状態に出す理由(`reasonOf`)は、待ちの印を先にする。着手の確かめは、待ちの印の項目の確かめを、飛ばすため。

@@ -118,6 +118,7 @@ const RUN_COLUMNS = {
   extensionSha: runs.extensionSha,
   pattern: runs.pattern,
   commitSignature: runs.commitSignature,
+  recording: runs.recording,
   report: runs.report,
   reviewReport: runs.reviewReport,
   changeSummary: runs.changeSummary,

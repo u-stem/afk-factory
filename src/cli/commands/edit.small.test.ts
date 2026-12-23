@@ -5,6 +5,7 @@ import {
   cli,
   detail,
   json,
+  jsonWithoutRecording,
   jsonWithoutStartAfter,
   noContent,
   product,
@@ -755,5 +756,114 @@ describe("afkctl edit", () => {
     const result = await cli(argv, ROUTES);
 
     expect(result.code).toBe(2);
+  });
+});
+
+describe("afkctl edit --recording", () => {
+  test("turns the choice on and shows it", async () => {
+    const result = await cli(
+      ["edit", "16", "--recording"],
+      recorded({ recording: true }),
+    );
+
+    expect([
+      result.code,
+      patchBody(result.calls),
+      result.stdout.split("\n")[1],
+    ]).toEqual([0, { recording: true }, "録画を残す: 入"]);
+  });
+
+  test("turns the choice off with --no-recording", async () => {
+    const result = await cli(
+      ["edit", "16", "--no-recording"],
+      recorded({ recording: false }),
+    );
+
+    expect([result.code, result.stderr, patchBody(result.calls)]).toEqual([
+      0,
+      "",
+      { recording: false },
+    ]);
+  });
+
+  test("leaves the choice out of the body when it is not given", async () => {
+    const result = await cli(["edit", "16", "--title", "新"], ROUTES);
+
+    expect(patchBody(result.calls)).toEqual({ title: "新" });
+  });
+
+  test("refuses both options at once", async () => {
+    const result = await cli(
+      ["edit", "16", "--recording", "--no-recording"],
+      ROUTES,
+    );
+
+    expect([result.code, result.stderr.split("\n")[0]]).toEqual([
+      2,
+      "afkctl: --recording と --no-recording はどちらか一方だけ付けてください。",
+    ]);
+  });
+
+  test("fails with the remedy when an old server did not record the choice", async () => {
+    const result = await cli(["edit", "16", "--title", "新", "--recording"], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: jsonWithoutRecording(
+        detail({ id: ITEM.id, number: 16, title: "古いタイトル" }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: 「録画を残す」を変えるよう頼みましたが、#16 「古いタイトル」に記録されませんでした。",
+        "  すぐ保留にするには: afkctl hold 16",
+        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("turns the choice off through an old server that does not know it", async () => {
+    const result = await cli(["edit", "16", "--no-recording"], {
+      ...ROUTES,
+      [`GET /api/work-items/${ITEM.id}`]: jsonWithoutRecording(
+        detail({ id: ITEM.id, number: 16 }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([0, ""]);
+  });
+
+  test("names both values when the item cannot be read back", async () => {
+    const result = await cli(
+      ["edit", "16", "--recording", "--no-start-after"],
+      {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json({ error: "Not Found" }, 404),
+      },
+    );
+
+    expect(result.stderr).toBe(
+      "項目を読み戻せなかったので、開始日時と「録画を残す」が変わったかは確かめていません。afkctl show で確かめてください。\n",
+    );
+  });
+
+  test("tells that the choice is locked after the item started", async () => {
+    const result = await cli(["edit", "16", "--recording"], {
+      ...ROUTES,
+      [`PATCH /api/work-items/${ITEM.id}`]: json(
+        { errors: [{ field: "recording", code: "locked" }] },
+        400,
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: 入力に誤りがあります。",
+        "  録画を残す: 変えられるのは、着手待ちと保留の間だけです。",
+        "",
+      ].join("\n"),
+    ]);
   });
 });

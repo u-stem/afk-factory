@@ -1673,7 +1673,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 - 「続けて追加」で次の項目へ移ったときも、初めのボタンに戻す
 - 編集で欄を出すのは、着手待ちと保留の間だけである
   - 分け方の SSOT は、`src/shared/start-after-text.ts` の `takesStartAfter` である
-    - サーバーの `locksStartAfter`（`src/server/domain/work-item.ts`）と揃える
+    - サーバーの `locksPreStartFields`（`src/server/domain/work-item.ts`）と揃える
   - 開いている間に着手されたら、欄を隠し、保存した値のまま扱う
   - エラーが出ている間は、状態によらず出す
     - エラーの文が、行き場をなくさないため

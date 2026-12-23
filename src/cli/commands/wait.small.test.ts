@@ -1562,7 +1562,11 @@ describe("afkctl wait --for pull-request", () => {
     ["the item is deleted", { deleted: true }, 4],
     ["the server cannot be reached", { down: true }, 5],
   ])("exits when %s", async (_, state, code) => {
-    const result = await wait([{}, state], FOR);
+    const result = await wait(
+      [{}, state],
+      // つながらない間は1分待つので、`LIMITED` では足りない。
+      [...FOR, "--timeout", "2m"],
+    );
 
     expect(result.code).toBe(code);
   });
@@ -1694,7 +1698,7 @@ describe("afkctl wait --json", () => {
           ],
         },
       ],
-      args: ["--for", "pull-request"],
+      args: ["--for", "pull-request", "--timeout", "15s"],
       code: 0,
       body: {
         ...NOTHING,

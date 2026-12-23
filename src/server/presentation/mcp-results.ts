@@ -127,6 +127,8 @@ export const workItemDetail = z.object({
   startBlocker: z.string().nullable(),
   // 開始日時。来るまで着手しない。待たないなら null。
   startAfter: isoTime.nullable(),
+  // 「録画を残す」の入切。
+  recording: z.boolean(),
   configIssues: z
     .object({ items: z.array(configIssue), omitted: count })
     .nullable(),

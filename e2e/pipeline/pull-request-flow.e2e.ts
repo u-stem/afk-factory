@@ -35,6 +35,7 @@ import { z } from "zod";
 
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { REPLY_FOOTER } from "@/server/domain/github-reply";
+import { groupWorkItems } from "@/shared/work-item-sections";
 
 import { expect, pipelineTest } from "./fixtures";
 import {
@@ -218,6 +219,13 @@ test("a work item goes from its start to a merged pull request, and the pieces p
       )
       .toBe("todo,ci_running");
     expect(await readRuns(factory.url, review)).toEqual([]);
+    // 待つ間は、画面と `afkctl list` の「結果待ち」の区切りに並ぶ。
+    const waiting = groupWorkItems(
+      await listItems(factory.url),
+      Date.now(),
+      true,
+    ).find((section) => section.id === "waiting");
+    expect(waiting?.items.map((listed) => listed.id)).toContain(review);
   });
 
   await test.step("the pull request of the factory becomes a review item and its review is posted once the CI has finished", async () => {

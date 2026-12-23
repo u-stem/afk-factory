@@ -9,6 +9,7 @@ import {
   sectionFactory,
   sectionNote,
   sectionOf,
+  todoSectionOf,
 } from "@/shared/work-item-sections";
 
 const NOW = Date.parse("2026-12-22T00:00:00.000Z");
@@ -38,8 +39,8 @@ describe("SECTION_LABELS", () => {
     expect(SECTION_LABELS.scheduled).toBe("予約");
   });
 
-  test("names the section of the items that wait for a review or a fix", () => {
-    expect(SECTION_LABELS.review_waiting).toBe("レビュー・修正待ち");
+  test("names the section of the items that wait for other work or the CI", () => {
+    expect(SECTION_LABELS.waiting).toBe("結果待ち");
   });
 });
 
@@ -56,7 +57,7 @@ describe("groupWorkItems", () => {
       item("awaiting-input", "awaiting_input"),
     ];
 
-    const sections = groupWorkItems(items, NOW);
+    const sections = groupWorkItems(items, NOW, true);
 
     expect(sections.map((section) => section.id)).toEqual([
       "awaiting_input",
@@ -76,7 +77,7 @@ describe("groupWorkItems", () => {
       item("failed", "failed"),
     ];
 
-    const sections = groupWorkItems(items, NOW);
+    const sections = groupWorkItems(items, NOW, true);
 
     expect(sections.map((section) => section.id)).toEqual([
       "failed",
@@ -91,7 +92,7 @@ describe("groupWorkItems", () => {
       item("result-2", "reported"),
     ];
 
-    const sections = groupWorkItems(items, NOW);
+    const sections = groupWorkItems(items, NOW, true);
 
     expect(sections[0]?.items.map(({ id }) => id)).toEqual([
       "result-1",
@@ -103,13 +104,13 @@ describe("groupWorkItems", () => {
   test("leaves out sections without items", () => {
     const items = [item("a", "todo"), item("b", "failed")];
 
-    const sections = groupWorkItems(items, NOW);
+    const sections = groupWorkItems(items, NOW, true);
 
     expect(sections.map((section) => section.id)).toEqual(["failed", "todo"]);
   });
 
   test("returns no sections for no items", () => {
-    expect(groupWorkItems([], NOW)).toEqual([]);
+    expect(groupWorkItems([], NOW, true)).toEqual([]);
   });
 
   test("keeps the list order inside a section", () => {
@@ -120,7 +121,7 @@ describe("groupWorkItems", () => {
       item("b", "todo"),
     ];
 
-    const sections = groupWorkItems(items, NOW);
+    const sections = groupWorkItems(items, NOW, true);
 
     expect(sections[1]?.items.map(({ id }) => id)).toEqual(["c", "a", "b"]);
   });
@@ -130,7 +131,7 @@ describe("groupWorkItems", () => {
     (status) => {
       const items = [item("a", status), item("b", "todo")];
 
-      const sections = groupWorkItems(items, NOW);
+      const sections = groupWorkItems(items, NOW, true);
 
       expect(sections).toEqual([{ id: "todo", items: [item("b", "todo")] }]);
     },
@@ -148,7 +149,7 @@ describe("groupWorkItems for items that wait for their start time", () => {
     const queued = starting("queued", null);
     const soon = starting("soon", SOON);
 
-    expect(groupWorkItems([later, queued, soon], NOW)).toEqual([
+    expect(groupWorkItems([later, queued, soon], NOW, true)).toEqual([
       { id: "todo", items: [queued] },
       { id: "scheduled", items: [soon, later] },
     ]);
@@ -157,7 +158,9 @@ describe("groupWorkItems for items that wait for their start time", () => {
   test("keeps the list order between items with the same start time", () => {
     const items = [starting("b", SOON), starting("a", SOON)];
 
-    expect(groupWorkItems(items, NOW)).toEqual([{ id: "scheduled", items }]);
+    expect(groupWorkItems(items, NOW, true)).toEqual([
+      { id: "scheduled", items },
+    ]);
   });
 
   test("returns an item to its place in the queue at its start time", () => {
@@ -167,7 +170,7 @@ describe("groupWorkItems for items that wait for their start time", () => {
       starting("last", null),
     ];
 
-    expect(groupWorkItems(items, Date.parse(SOON))).toEqual([
+    expect(groupWorkItems(items, Date.parse(SOON), true)).toEqual([
       { id: "todo", items },
     ]);
   });
@@ -175,25 +178,25 @@ describe("groupWorkItems for items that wait for their start time", () => {
   test("keeps an item on hold in the section of the items on hold", () => {
     const held = { ...item("held", "on_hold"), startAfter: LATER };
 
-    expect(groupWorkItems([held], NOW)).toEqual([
+    expect(groupWorkItems([held], NOW, true)).toEqual([
       { id: "on_hold", items: [held] },
     ]);
   });
 });
 
-describe("groupWorkItems for the items that wait for a review or a fix", () => {
-  test("puts a waiting review in its own section, not in the section of the reported items", () => {
+describe("groupWorkItems for the items that wait for other work or the CI", () => {
+  test("puts a waiting review in the section of the waits, not in the section of the reported items", () => {
     const waiting = {
       ...item("waiting", "reported"),
       findingFixWait: "fix_running" as const,
     };
     const settled = { ...item("settled", "reported"), findingFixWait: null };
 
-    const sections = groupWorkItems([waiting, settled], NOW);
+    const sections = groupWorkItems([waiting, settled], NOW, true);
 
     expect(sections).toEqual([
       { id: "in_review", items: [settled] },
-      { id: "review_waiting", items: [waiting] },
+      { id: "waiting", items: [waiting] },
     ]);
   });
 
@@ -208,36 +211,120 @@ describe("groupWorkItems for the items that wait for a review or a fix", () => {
     };
     const running = item("running", "running");
 
-    const sections = groupWorkItems([review, running, pullRequest], NOW);
+    const sections = groupWorkItems([review, running, pullRequest], NOW, true);
 
     expect(sections).toEqual([
       { id: "running", items: [running] },
-      { id: "review_waiting", items: [review, pullRequest] },
+      { id: "waiting", items: [review, pullRequest] },
     ]);
   });
 
-  test("puts the section right below the running one, above the other waits", () => {
-    const items = [
-      { ...item("scheduled", "todo"), startAfter: LATER },
-      item("todo", "todo"),
-      item("children", "awaiting_children"),
-      item("merged", "merge_checking"),
-      {
-        ...item("review", "reported"),
-        findingFixWait: "rereview_pending" as const,
-      },
-      item("running", "running"),
-    ];
+  test("gathers every wait right below the running section, in the list order", () => {
+    const scheduled = { ...item("scheduled", "todo"), startAfter: LATER };
+    const todo = item("todo", "todo");
+    const children = item("children", "awaiting_children");
+    const queued = {
+      ...item("queued", "todo"),
+      startBlocker: "ci_running" as const,
+    };
+    const merged = item("merged", "merge_checking");
+    const review = {
+      ...item("review", "reported"),
+      findingFixWait: "rereview_pending" as const,
+    };
+    const running = item("running", "running");
+    const items = [scheduled, todo, children, queued, merged, review, running];
 
-    expect(groupWorkItems(items, NOW).map((section) => section.id)).toEqual([
-      "running",
-      "review_waiting",
-      "merge_checking",
-      "awaiting_children",
-      "todo",
-      "scheduled",
+    expect(groupWorkItems(items, NOW, true)).toEqual([
+      { id: "running", items: [running] },
+      { id: "waiting", items: [children, queued, merged, review] },
+      { id: "todo", items: [todo] },
+      { id: "scheduled", items: [scheduled] },
     ]);
   });
+
+  test("keeps the items that a person has to decide on under their own headings, above the running one", () => {
+    const failed = {
+      ...item("failed-ci", "merge_checking"),
+      postMergeProblem: "ci_failed" as const,
+    };
+    const stalled = {
+      ...item("stalled", "awaiting_children"),
+      childrenProgress: { done: 1, total: 3, stalled: true, trashed: false },
+    };
+    const running = item("running", "running");
+
+    expect(groupWorkItems([running, stalled, failed], NOW, true)).toEqual([
+      { id: "merge_checking", items: [failed] },
+      { id: "awaiting_children", items: [stalled] },
+      { id: "running", items: [running] },
+    ]);
+  });
+
+  test("returns a queued item to its place in the queue once the wait is over", () => {
+    const first = item("first", "todo");
+    const last = item("last", "todo");
+    const waiting = {
+      ...item("middle", "todo"),
+      startBlocker: "predecessor_unmerged" as const,
+    };
+    const over = { ...waiting, startBlocker: null };
+
+    expect(groupWorkItems([first, waiting, last], NOW, true)).toEqual([
+      { id: "waiting", items: [waiting] },
+      { id: "todo", items: [first, last] },
+    ]);
+    expect(groupWorkItems([first, over, last], NOW, true)).toEqual([
+      { id: "todo", items: [first, over, last] },
+    ]);
+  });
+});
+
+describe("todoSectionOf", () => {
+  const todo = (
+    startBlocker: Parameters<typeof todoSectionOf>[0]["startBlocker"],
+    startAfter: string | null = null,
+  ) => ({ status: "todo", startBlocker, startAfter }) as const;
+
+  test.each([
+    "ci_running",
+    "predecessor_unmerged",
+    "setup_in_progress",
+  ] as const)(
+    "puts an item that waits for %s in the section of the waits",
+    (startBlocker) => {
+      expect(todoSectionOf(todo(startBlocker), NOW, true)).toBe("waiting");
+    },
+  );
+
+  test.each([
+    null,
+    undefined,
+    "repository_busy",
+    "pull_request_busy",
+    "investigation_backlog",
+    "missing_config",
+    "extension_unavailable",
+  ] as const)("keeps an item in the queue (%s)", (startBlocker) => {
+    expect(todoSectionOf(todo(startBlocker), NOW, true)).toBe("todo");
+  });
+
+  test("keeps a waiting item in the queue while auto-run is off", () => {
+    expect(todoSectionOf(todo("ci_running"), NOW, false)).toBe("todo");
+  });
+
+  test("takes auto-run as on while the factory state is unknown", () => {
+    expect(todoSectionOf(todo("ci_running"), NOW, undefined)).toBe("waiting");
+  });
+
+  test.each([true, false, undefined])(
+    "puts the start time before the other waits (auto-run %s)",
+    (autoRun) => {
+      expect(todoSectionOf(todo("ci_running", LATER), NOW, autoRun)).toBe(
+        "scheduled",
+      );
+    },
+  );
 });
 
 describe("sectionOf", () => {
@@ -254,7 +341,7 @@ describe("sectionOf", () => {
   test("puts a reported review that waits for the fix in the section of the waits", () => {
     expect(
       sectionOf({ status: "reported", findingFixWait: "fix_queued" }),
-    ).toBe("review_waiting");
+    ).toBe("waiting");
   });
 
   test("puts a pull request that waits for its review in the section of the waits", () => {
@@ -263,7 +350,7 @@ describe("sectionOf", () => {
         status: "in_review",
         factoryWait: { reason: "reviewing", reviewNumber: 125 },
       }),
-    ).toBe("review_waiting");
+    ).toBe("waiting");
   });
 
   test("puts a pull request that waits for nothing in the section to review", () => {

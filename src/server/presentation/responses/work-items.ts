@@ -2,7 +2,7 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { LeftoverIssueItem } from "@/server/application/list-leftover-issues";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { IssueLeftover } from "@/server/application/read-issue-leftover";
-import type { WorkItemLink } from "@/server/domain/work-item";
+import { keepsRecording, type WorkItemLink } from "@/server/domain/work-item";
 import {
   isReady,
   type WorkItemReadiness,
@@ -142,6 +142,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
     startAfter: toIsoOrNull(item.startAfter ?? null),
+    // 「録画を残す」の入切。一覧には載せない。
+    recording: keepsRecording(item),
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,

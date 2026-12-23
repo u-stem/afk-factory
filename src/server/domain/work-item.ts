@@ -504,7 +504,7 @@ export type NewWorkItem = {
   /**
    * タイトルか説明を最後に変えた時刻。変えたことがなければ null。
    *
-   * `updatedAt` は、種別、プロダクト、リポジトリ、原因の項目、開始日時を変えても進む。文が変わったかは、この値で決める。
+   * `updatedAt` は、種別、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」を変えても進む。文が変わったかは、この値で決める。
    * 省くと、null と同じ(変えていない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly textUpdatedAt?: Date | null;
@@ -515,9 +515,15 @@ export type NewWorkItem = {
    * 省くと、null と同じ(待たない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly startAfter?: Date | null;
+  /**
+   * 「録画を残す」の入切。着手のときに、実行に写す。種別やリポジトリの設定によらず持てる。
+   *
+   * 省くと、偽と同じ(切)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly recording?: boolean;
   readonly createdAt: Date;
   /**
-   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、開始日時)を最後に変えた時刻。
+   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」)を最後に変えた時刻。
    *
    * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
    */
@@ -576,6 +582,7 @@ export type WorkItemSummary = Omit<
   | "patternReason"
   | "patternJudgedAt"
   | "textUpdatedAt"
+  | "recording"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -594,6 +601,8 @@ type WorkItemInput = {
   readonly pattern?: string | null | undefined;
   /** 開始日時。省くか null なら、待たない。 */
   readonly startAfter?: Date | null | undefined;
+  /** 「録画を残す」の入切。省くと、切。 */
+  readonly recording?: boolean | undefined;
 };
 
 /**
@@ -613,6 +622,8 @@ export type ValidWorkItemInput = {
   readonly patternChosenBy: PatternChooser | null;
   /** 開始日時。待たないなら null。 */
   readonly startAfter: Date | null;
+  /** 「録画を残す」の入切。 */
+  readonly recording: boolean;
 };
 
 /**
@@ -785,14 +796,14 @@ function sameStartAfter(
 }
 
 /**
- * 項目の、開始日時が今は変えられないかを答える。
+ * 項目の、着手の前にだけ効く値(開始日時と「録画を残す」)が、今は変えられないかを答える。
  *
- * 変えられるのは、着手待ちと保留の間だけである。着手した後は、待つものがない。
+ * 変えられるのは、着手待ちと保留の間だけである。着手した後は、開始日時を待つものがなく、録画は着手したときの値を実行が使う。
  * やり直しで着手待ちに戻った項目は、また変えられる。
  *
  * @param status 作業項目の状態。
  */
-function locksStartAfter(status: WorkItemStatus): boolean {
+function locksPreStartFields(status: WorkItemStatus): boolean {
   return status !== "todo" && status !== "on_hold";
 }
 
@@ -898,6 +909,7 @@ export function validateWorkItemInput(
       // 人の入口が送った印。null を送ったときも、既定のパターンを選んだことにする。
       patternChosenBy: input.pattern === undefined ? null : "human",
       startAfter: input.startAfter ?? null,
+      recording: input.recording ?? false,
     },
   };
 }
@@ -917,6 +929,8 @@ type WorkItemChangesInput = {
   readonly returnPatternToFactory?: boolean | undefined;
   /** 開始日時。null なら、待たない。 */
   readonly startAfter?: Date | null | undefined;
+  /** 「録画を残す」の入切。 */
+  readonly recording?: boolean | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -943,6 +957,7 @@ export type ValidWorkItemChanges = {
    */
   readonly patternJudgedAt?: null;
   readonly startAfter?: Date | null;
+  readonly recording?: boolean;
 };
 
 /** 変更を確かめるときに見る、今の作業項目。 */
@@ -962,6 +977,7 @@ type EditedWorkItem = Pick<
   | "source"
   | "splitChild"
   | "startAfter"
+  | "recording"
 > & {
   readonly canceledMidRun: boolean;
   /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止した項目を、見分けるのに使う。 */
@@ -988,6 +1004,7 @@ function mcpFactoryItemRefusals(
     "causedBy",
     "pattern",
     "startAfter",
+    "recording",
   ] as const;
   return fields
     .filter((field) => changes[field] !== undefined)
@@ -1190,9 +1207,19 @@ function startAfterChangeErrors(
 ): FieldError[] {
   if (startAfter === undefined) return [];
   if (sameStartAfter(startAfter, item.startAfter)) return [];
-  return locksStartAfter(item.status)
+  return locksPreStartFields(item.status)
     ? locked("startAfter")
     : startAfterErrors(startAfter, now);
+}
+
+// 今と同じ値は、着手した後でも受ける。画面が今の値を一緒に送っても、ほかの欄の変更を妨げないため。
+// 種別やリポジトリの設定では断らない。設定は、後から変わるため。
+function recordingChangeErrors(
+  recording: boolean | undefined,
+  item: EditedWorkItem,
+): FieldError[] {
+  if (recording === undefined || recording === keepsRecording(item)) return [];
+  return locksPreStartFields(item.status) ? locked("recording") : [];
 }
 
 /**
@@ -1220,7 +1247,8 @@ export function validateWorkItemChanges(
   const refusals = mcpFactoryItemRefusals(changes, item);
   if (refusals.length > 0) return { ok: false, errors: refusals };
 
-  const { title, description, productId, repository, startAfter } = changes;
+  const { title, description, productId, repository, startAfter, recording } =
+    changes;
   const nextKind = nextKindOf(changes.kind, item);
   const cause =
     nextKind === undefined
@@ -1235,6 +1263,7 @@ export function validateWorkItemChanges(
     ...patternErrors(changes.pattern, nextKind, item),
     ...returnPatternErrors(changes, item),
     ...startAfterChangeErrors(startAfter, item, now),
+    ...recordingChangeErrors(recording, item),
   ];
   if (nextKind === undefined || errors.length > 0) return { ok: false, errors };
 
@@ -1249,8 +1278,45 @@ export function validateWorkItemChanges(
       ...cause.value,
       ...patternValue(changes, nextKind, item),
       ...(startAfter === undefined ? {} : { startAfter }),
+      ...(recording === undefined ? {} : { recording }),
     },
   };
+}
+
+/**
+ * 「録画を残す」が入かを答える。値を持たない項目と実行は、切とみなす。
+ *
+ * @param source 作業項目か、実行の記録。
+ */
+export function keepsRecording(source: {
+  readonly recording?: boolean | undefined;
+}): boolean {
+  return source.recording ?? false;
+}
+
+// 当てた後の、着手の前にだけ効く値(開始日時と「録画を残す」)。送らなければ、今の値を残す。
+function nextPreStartFields(
+  item: WorkItem,
+  changes: ValidWorkItemChanges,
+): Pick<ChangedWorkItemValues, "startAfter" | "recording"> {
+  return {
+    startAfter:
+      changes.startAfter === undefined
+        ? (item.startAfter ?? null)
+        : changes.startAfter,
+    recording: changes.recording ?? keepsRecording(item),
+  };
+}
+
+// 着手の前にだけ効く値が、どちらも変わらないか。
+function samePreStartFields(
+  next: Pick<ChangedWorkItemValues, "startAfter" | "recording">,
+  item: WorkItem,
+): boolean {
+  return (
+    sameStartAfter(next.startAfter, item.startAfter) &&
+    next.recording === keepsRecording(item)
+  );
 }
 
 // 送らずにプロダクトを変えたら、選んだリポジトリを外す。前のプロダクトのリポジトリは、新しいプロダクトでは選べないため。
@@ -1285,7 +1351,7 @@ function nextPattern(
  * 判断の印を null で持つ変更(ファクトリーに選び直させる変更)は、判断の印も null にする。
  * 選び手を持たない変更は、選び手と理由と判断の印を、今の値のまま残す。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印、開始日時。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン、パターンの選び手と理由と判断の印、開始日時、「録画を残す」。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
@@ -1327,10 +1393,7 @@ export function applyWorkItemChanges(
       changes.patternChosenBy === "human" || changes.patternJudgedAt === null
         ? null
         : currentJudgedAt,
-    startAfter:
-      changes.startAfter === undefined
-        ? (item.startAfter ?? null)
-        : changes.startAfter,
+    ...nextPreStartFields(item, changes),
   };
   const changed =
     next.title !== item.title ||
@@ -1343,7 +1406,7 @@ export function applyWorkItemChanges(
     next.patternChosenBy !== currentChooser ||
     next.patternReason !== (item.patternReason ?? null) ||
     next.patternJudgedAt?.getTime() !== currentJudgedAt?.getTime() ||
-    !sameStartAfter(next.startAfter, item.startAfter);
+    !samePreStartFields(next, item);
   return changed ? next : undefined;
 }
 
@@ -1380,6 +1443,7 @@ export function createWorkItem(
     patternReason: null,
     patternJudgedAt: null,
     startAfter: input.startAfter,
+    recording: input.recording,
     createdAt: now,
     updatedAt: now,
   };

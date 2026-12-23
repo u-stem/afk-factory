@@ -126,6 +126,21 @@ describe("configViolations", () => {
     expect(configViolations({ ...OK, setup: [run] })).toEqual([]);
   });
 
+  test("accepts a recording command that keeps the rules", () => {
+    expect(
+      configViolations({
+        ...OK,
+        recording: { run: "a".repeat(CONFIG_LIMITS.commandLength) },
+      }),
+    ).toEqual([]);
+  });
+
+  test("reports a recording command that has a shell symbol", () => {
+    expect(
+      configViolations({ ...OK, recording: { run: "bun record || true" } }),
+    ).toEqual([{ field: "recording.run", rule: "shell_symbols" }]);
+  });
+
   test("accepts a mutation command that keeps the rules", () => {
     expect(
       configViolations({

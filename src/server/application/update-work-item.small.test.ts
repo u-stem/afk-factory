@@ -349,6 +349,7 @@ describe("createUpdateWorkItem", () => {
           patternReason: null,
           patternJudgedAt: null,
           startAfter: null,
+          recording: false,
           updatedAt: NOW,
           textUpdatedAt: NOW,
         },

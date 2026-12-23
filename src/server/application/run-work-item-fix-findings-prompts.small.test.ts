@@ -8,6 +8,8 @@ import {
 import {
   AFTER_FIX_CHECK,
   LEFTOVER_SPACE_CHECK,
+  SAME_FLAW_ANSWER,
+  SAME_FLAW_CHECK,
 } from "@/server/application/run-work-item-prompts";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
@@ -121,6 +123,15 @@ describe("fixFindingsPrompt", () => {
     );
   });
 
+  test("tells to look for the same flaw elsewhere before the rule about the scope", () => {
+    const text = prompt();
+
+    expect(text).toContain(`\n\n- ${SAME_FLAW_CHECK}\n\n`);
+    expect(text.indexOf(SAME_FLAW_CHECK)).toBeLessThan(
+      text.indexOf("ついでの変更はしないでください"),
+    );
+  });
+
   test("tells to compare a layout that leaves no space", () => {
     expect(prompt()).toContain(`\n\n- ${LEFTOVER_SPACE_CHECK}\n\n`);
   });
@@ -166,6 +177,16 @@ describe("findingAnswersPrompt", () => {
 
     expect(line).toEndWith(
       "空きを残したときは、比べた置き方と残した理由も書いてください。",
+    );
+  });
+
+  test("asks a fix that left the same flaw to tell where it is and what it causes", () => {
+    const line = findingAnswersPrompt(1, false)
+      .split("\n")
+      .find((text) => text.startsWith("- `fixed` は"));
+
+    expect(line).toContain(
+      `${SAME_FLAW_ANSWER}多ければ代表の場所と件数だけ書きます。`,
     );
   });
 

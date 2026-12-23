@@ -79,6 +79,7 @@ function newItem(id: string): NewWorkItem {
     patternReason: null,
     patternJudgedAt: null,
     startAfter: null,
+    recording: false,
     textUpdatedAt: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
@@ -409,6 +410,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: new Date("2026-12-02T08:00:00.000Z"),
     } as const;
 
@@ -420,6 +422,42 @@ describe("createSqliteWorkItemRepository", () => {
       "design_first",
       null,
     ]);
+  });
+
+  test("keeps the choice to keep a recording and changes it", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), recording: true });
+    const added = repository.findById("item-a")?.recording;
+
+    repository.update("item-a", {
+      title: "Title",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      causedBy: null,
+      pattern: null,
+      patternChosenBy: null,
+      patternReason: null,
+      patternJudgedAt: null,
+      startAfter: null,
+      recording: false,
+      updatedAt: new Date("2026-12-02T08:00:00.000Z"),
+    });
+
+    expect([added, repository.findById("item-a")?.recording]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  test("turns the recording off for an item that did not choose it", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    const { recording: _omitted, ...item } = newItem("item-a");
+
+    repository.add(item);
+
+    expect(repository.findById("item-a")?.recording).toBe(false);
   });
 
   test("refuses to read a row whose pattern is not a pattern", () => {
@@ -449,6 +487,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: changedAt,
     });
 
@@ -500,6 +539,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: UPDATED_AT,
     });
 
@@ -523,6 +563,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: UPDATED_AT,
     });
 
@@ -597,6 +638,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -678,6 +720,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: DELETED_AT,
     });
 
@@ -841,6 +884,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: UPDATED_AT,
     });
 
@@ -871,6 +915,7 @@ describe("createSqliteWorkItemRepository", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       updatedAt: UPDATED_AT,
     });
 

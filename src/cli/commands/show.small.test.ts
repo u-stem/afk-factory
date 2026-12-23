@@ -76,6 +76,25 @@ describe("afkctl show", () => {
     );
   });
 
+  test.each([
+    ["on", true, "  録画を残す  入"],
+    ["off", false, undefined],
+  ])(
+    "shows the choice to keep a recording when it is %s",
+    async (_case, recording, line) => {
+      const result = await cli(["show", "16"], {
+        ...ROUTES,
+        [`GET /api/work-items/${ITEM.id}`]: json(
+          detail({ id: ITEM.id, number: 16, recording }),
+        ),
+      });
+
+      expect(
+        result.stdout.split("\n").find((text) => text.includes("録画を残す")),
+      ).toBe(line);
+    },
+  );
+
   test("shows a queued item of an old server that does not know the start time", async () => {
     const result = await cli(["show", "16"], {
       ...ROUTES,

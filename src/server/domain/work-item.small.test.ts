@@ -118,6 +118,7 @@ describe("validateWorkItemInput", () => {
         pattern: null,
         patternChosenBy: null,
         startAfter: null,
+        recording: false,
       },
     });
   });
@@ -319,6 +320,7 @@ describe("createWorkItem", () => {
     pattern: null,
     patternChosenBy: null,
     startAfter: null,
+    recording: false,
   } as const;
 
   const supply = {
@@ -346,6 +348,7 @@ describe("createWorkItem", () => {
       patternReason: null,
       patternJudgedAt: null,
       startAfter: null,
+      recording: false,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
@@ -397,6 +400,7 @@ describe("createWorkItem", () => {
         pattern: null,
         patternChosenBy: null,
         startAfter: null,
+        recording: false,
       },
       supply,
       UI_TODO,
@@ -1421,6 +1425,7 @@ describe("applyWorkItemChanges", () => {
         patternReason: null,
         patternJudgedAt: null,
         startAfter: null,
+        recording: false,
       },
     ],
     [
@@ -1438,6 +1443,7 @@ describe("applyWorkItemChanges", () => {
         patternReason: null,
         patternJudgedAt: null,
         startAfter: null,
+        recording: false,
       },
     ],
     [
@@ -1455,6 +1461,7 @@ describe("applyWorkItemChanges", () => {
         patternReason: null,
         patternJudgedAt: null,
         startAfter: null,
+        recording: false,
       },
     ],
   ] as const)(
@@ -2031,5 +2038,110 @@ describe("the start time of a work item", () => {
     expect(
       restoreWorkItem({ ...workItem(), startAfter: new Date(Number.NaN) }),
     ).toEqual(INVALID);
+  });
+});
+
+describe("the choice to keep a recording", () => {
+  const LOCKED = {
+    ok: false,
+    errors: [{ field: "recording", code: "locked" }],
+  } as const;
+
+  const changed = (
+    recording: boolean,
+    item: Partial<EditableItem> & { readonly entry?: "human" | "mcp" } = {},
+  ) =>
+    validateWorkItemChanges(
+      { recording },
+      { ...workItem(), ...item },
+      repositoriesOf,
+    );
+
+  test.each([
+    ["on", true, true],
+    ["off", false, false],
+    ["left out", undefined, false],
+  ])("is written to the new item when it is %s", (_case, sent, expected) => {
+    const fields = validateWorkItemInput(
+      input({ recording: sent }),
+      repositoriesOf,
+    );
+    if (!fields.ok) throw new Error("The input must be valid");
+
+    const item = createWorkItem(
+      fields.value,
+      { generateId: () => ITEM_ID, now: () => CREATED_AT },
+      { source: "cli", status: "todo" },
+    );
+
+    expect(item.recording).toBe(expected);
+  });
+
+  test("is taken for a kind that changes no screen", () => {
+    expect(
+      validateWorkItemInput(
+        input({ kind: "investigation", recording: true }),
+        repositoriesOf,
+      ).ok,
+    ).toBe(true);
+  });
+
+  test.each(["todo", "on_hold"] as const)("can be changed in %s", (status) => {
+    expect(changed(true, { status })).toEqual({
+      ok: true,
+      value: { recording: true },
+    });
+  });
+
+  const STARTED = WORK_ITEM_STATUSES.filter(
+    (status) => status !== "todo" && status !== "on_hold",
+  );
+
+  test.each(STARTED)("is locked in %s", (status) => {
+    expect([
+      changed(true, { status }),
+      changed(false, { status, recording: true }),
+    ]).toEqual([LOCKED, LOCKED]);
+  });
+
+  test.each(STARTED)("takes the same value in %s", (status) => {
+    expect([
+      changed(false, { status }).ok,
+      changed(true, { status, recording: true }).ok,
+    ]).toEqual([true, true]);
+  });
+
+  test("cannot be changed from MCP on a proposal of the factory", () => {
+    expect(changed(false, { entry: "mcp", source: "improvement" })).toEqual(
+      LOCKED,
+    );
+  });
+
+  test.each([
+    ["turned on", false, true],
+    ["turned off", true, false],
+  ])("is a change of the item when it is %s", (_case, from, to) => {
+    expect(
+      applyWorkItemChanges(
+        { ...workItem(), recording: from },
+        { recording: to },
+      )?.recording,
+    ).toBe(to);
+  });
+
+  test("is kept when another field changes", () => {
+    expect(
+      applyWorkItemChanges({ ...workItem(), recording: true }, { title: "New" })
+        ?.recording,
+    ).toBe(true);
+  });
+
+  test("changes nothing when the same value is sent", () => {
+    expect(
+      applyWorkItemChanges(
+        { ...workItem(), recording: true },
+        { recording: true },
+      ),
+    ).toBeUndefined();
   });
 });

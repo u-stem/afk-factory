@@ -130,6 +130,7 @@ import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
   preImplementationText,
+  RECORDING_ON_TEXT,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -207,6 +208,11 @@ function repositoryText(
     : undefined;
 }
 
+// 「録画を残す」の行。入のときだけ出す。切は既定なので、行を出さない(`--json` は、いつも値を返す)。
+function recordingText(detail: Detail): string | undefined {
+  return detail.recording ? RECORDING_ON_TEXT : undefined;
+}
+
 // 原因の項目と、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
 function linkText(link: NonNullable<Detail["cause"]>): string {
   return `#${link.number} 「${truncate(toOneLine(link.title), LINK_TITLE_WIDTH)}」 ${STATUS_LABELS[link.status]}`;
@@ -243,7 +249,18 @@ function attributes(
   }
   pairs.push([
     { text: LABELS.status, paint: style.dim },
-    markedCell(style, statusMarkOf(detail), STATUS_LABELS[detail.status]),
+    markedCell(
+      style,
+      // 詳細は、マージの後の CI の様子だけを持つので、`list` と同じ印になるよう、問題を決め直して渡す。
+      statusMarkOf({
+        ...detail,
+        postMergeProblem: postMergeProblemOfState(
+          detail.status,
+          detail.postMerge,
+        ),
+      }),
+      STATUS_LABELS[detail.status],
+    ),
   ]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
   // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。
@@ -304,6 +321,7 @@ function attributes(
       },
     ]);
   }
+  add(LABELS.recording, recordingText(detail));
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }

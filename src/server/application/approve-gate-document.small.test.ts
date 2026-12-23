@@ -459,6 +459,7 @@ describe("createApproveGateDocument with a split", () => {
       readonly requirements?: boolean;
       readonly written?: boolean;
       readonly split?: { readonly runId: string; readonly digest: string };
+      readonly parent?: { readonly recording: boolean };
     } = {},
   ) {
     const written: Parameters<
@@ -469,7 +470,7 @@ describe("createApproveGateDocument with a split", () => {
     const started = { count: 0 };
     const use = createApproveGateDocument({
       workItems: {
-        findById: () => ({ ...ITEM, status: "paused" }),
+        findById: () => ({ ...ITEM, status: "paused", ...options.parent }),
         setStatus: () => true,
         approveSplit: (input) => {
           written.push(input);
@@ -526,6 +527,23 @@ describe("createApproveGateDocument with a split", () => {
       use("design", ITEM.id, "run-1", { digest: RECORDED.digest });
     return { approve, written, started };
   }
+
+  test.each([
+    ["on", { parent: { recording: true } }, true],
+    ["off", { parent: { recording: false } }, false],
+    ["never chosen", {}, false],
+  ])(
+    "gives the children the choice to keep a recording of the parent (%s)",
+    async (_case, options, expected) => {
+      const { approve, written } = setUpSplit(options);
+
+      await approve();
+
+      expect(written[0]?.children.map((child) => child.item.recording)).toEqual(
+        [expected],
+      );
+    },
+  );
 
   test("adds the children and lets the parent wait, without the work tree", async () => {
     const { approve, written, started } = setUpSplit();

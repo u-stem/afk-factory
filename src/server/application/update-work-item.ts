@@ -30,6 +30,8 @@ type UpdateWorkItemInput = {
   readonly returnPatternToFactory?: boolean | undefined;
   /** 開始日時。null なら、待たない。 */
   readonly startAfter?: Date | null | undefined;
+  /** 「録画を残す」の入切。 */
+  readonly recording?: boolean | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -60,6 +62,7 @@ export type UpdateWorkItem = (
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
  * 選びを外してファクトリーに選び直させる変更(`returnPatternToFactory`)は、パターンと選んだものと理由と判断の印を空にする。受けるのは、ファクトリーにパターンを選ばせられる項目で、作業を始める前のものだけである(`validateWorkItemChanges`)。
  * 開始日時は、着手待ちと保留の間だけ変えられる。今と違う値にするときだけ、過ぎていないかと、先すぎないかを確かめる(`validateWorkItemChanges`)。
+ * 「録画を残す」の入切も、着手待ちと保留の間だけ変えられる。今と同じ値は、状態によらず受ける(`validateWorkItemChanges`)。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
  * 画面か CLI の入口の更新で、項目が判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
  * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、新しい判断を起こさないように印を書く(`patternMarkAfterUpdate`)。

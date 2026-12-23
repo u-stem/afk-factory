@@ -1,24 +1,29 @@
-import type { Factory, WorkItemStatus } from "@/shared/api-types";
+import type { Factory, StartBlocker, WorkItemStatus } from "@/shared/api-types";
+import {
+  type ChildrenProgressField,
+  childrenStalled,
+} from "@/shared/children-progress-text";
 import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
 import { type IdleStatusSource, updatePendingText } from "@/shared/idle-status";
+import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import { waitsForStart } from "@/shared/start-after-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 /**
  * 要対応、自動、保留のタブの区切り。状態ごとに1つである。
  * 例外は、次の2つである。どちらも、項目の状態は変えない。
- * - `review_waiting`(レビュー・修正待ち): 確認待ちの項目のうち、レビューか修正をファクトリーが進めるのを待つものを分けて並べる(`sectionOf`)
- * - `scheduled`(予約): 着手待ちの項目のうち、開始日時がまだ来ていないものを分けて並べる(`isScheduled`)
+ * - `waiting`(結果待ち): ほかの作業か CI が終わるまで進まない項目を、状態によらずまとめて並べる(`sectionOf` と `todoSectionOf`)
+ * - `scheduled`(予約): 着手待ちの項目のうち、開始日時がまだ来ていないものを分けて並べる(`todoSectionOf`)
  */
 export type SectionId =
   | "awaiting_input"
   | "failed"
   | "in_review"
   | "paused"
-  | "running"
-  | "review_waiting"
   | "merge_checking"
   | "awaiting_children"
+  | "running"
+  | "waiting"
   | "todo"
   | "scheduled"
   | "on_hold";
@@ -31,34 +36,33 @@ export type SectionId =
  * 保留は、人が手を付ける必要もファクトリーが進める予定もないので、いちばん下に置く。
  *
  * 一時停止は、再開するか中止するかを人が決めるまで進まないので、進行中より上に置く。
- * レビュー・修正待ち(`review_waiting`)は、進行中のすぐ下に置く。項目自身の実行は動いていないが、ほかの項目の実行が進めているため。
- * マージ後の CI 待ち(`merge_checking`)は、レビュー・修正待ちの下、着手待ちの上に置く。ファクトリーが CI の結果を待っている間は自動のタブに、CI が失敗したか終わらないときは、人が決めるので要対応のタブに並ぶ(`postMergeProblem`)。どちらのタブでも、この位置である。
- * 子の完了待ち(`awaiting_children`)は、マージ後の CI 待ちの下、着手待ちの上に置く。子が進む間は自動のタブに、失敗か中止の子か、ごみ箱の子があるときは、人が決めるので要対応のタブに並ぶ(`childrenProgress`)。どちらのタブでも、この位置である。
+ * マージ後の CI 待ち(`merge_checking`)と子の完了待ち(`awaiting_children`)の区切りには、人が決める項目だけが並ぶ。CI が失敗したか終わらない項目(`postMergeProblem`)と、失敗か中止の子か、ごみ箱の子がある親(`childrenStalled`)である。人の出番なので、進行中より上に置く。
+ * 結果待ち(`waiting`)は、進行中のすぐ下に置く。項目自身の実行は動いていないが、ほかの作業か CI が進んでいるため。枠が空いても順番では始まらないので、着手待ちとは分ける。
  */
 export const SECTION_ORDER = [
   "awaiting_input",
   "failed",
   "in_review",
   "paused",
-  "running",
-  "review_waiting",
   "merge_checking",
   "awaiting_children",
+  "running",
+  "waiting",
   "todo",
   "scheduled",
   "on_hold",
 ] as const satisfies readonly SectionId[];
 
-/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「レビュー・修正待ち」と「予約」だけは、ここで決める。画面と `afkctl list` が使う。 */
+/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「結果待ち」と「予約」だけは、ここで決める。画面と `afkctl list` が使う。 */
 export const SECTION_LABELS = {
   awaiting_input: STATUS_LABELS.awaiting_input,
   failed: STATUS_LABELS.failed,
   in_review: STATUS_LABELS.in_review,
   paused: STATUS_LABELS.paused,
-  running: STATUS_LABELS.running,
-  review_waiting: "レビュー・修正待ち",
   merge_checking: STATUS_LABELS.merge_checking,
   awaiting_children: STATUS_LABELS.awaiting_children,
+  running: STATUS_LABELS.running,
+  waiting: "結果待ち",
   todo: STATUS_LABELS.todo,
   scheduled: "予約",
   on_hold: STATUS_LABELS.on_hold,
@@ -172,25 +176,43 @@ const SECTION_OF = {
 } as const satisfies Record<WorkItemStatus, SectionId | undefined>;
 
 /**
- * 項目が並ぶ区切りを答える。着手待ちの項目が、開始日時を待って予約に並ぶかは見ない(`groupWorkItems`)。
+ * 項目が並ぶ区切りを答える。着手待ちの項目が、予約か結果待ちに並ぶかは見ない(`todoSectionOf`)。タブは、どれでも自動なので変わらない。
  *
- * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではない。ファクトリーが進めているが、項目自身の実行は動いていないので、進行中と分けて、レビュー・修正待ちに置く。
+ * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではない。ファクトリーが進めているが、項目自身の実行は動いていないので、進行中と分けて、結果待ちに置く。
  * PR の確認待ちの項目が、レビューか修正依頼をファクトリーが進めるのを待っている間も、同じである。
  * 待っているかは、サーバーが決める(`findingFixWait` と `factoryWait`)。「おかえり」の「あなたの番」も、同じ答えで決める。
+ * マージ後の CI 待ちと子の完了待ちの項目も、人に知らせる問題がなければ、結果待ちに置く。
  * ほかの項目は、自分の状態の区切りに置く。
  *
- * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているか。
+ * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているかと、マージの後の問題と、子の進み具合。省いた欄は、ないとする。
  * @returns 区切り。終わった項目(完了と中止)は、区切りに入れないので undefined。
  */
-export function sectionOf(item: {
+export function sectionOf(item: SectionItem): SectionId | undefined {
+  return waitsForResult(item) ? "waiting" : SECTION_OF[item.status];
+}
+
+/** 項目が並ぶ区切りを決める材料。着手待ちの項目の、着手できない理由と開始日時は含めない(`TodoItem`)。 */
+type SectionItem = {
   readonly status: WorkItemStatus;
   readonly findingFixWait?: FindingFixWait | null | undefined;
   readonly factoryWait?: FactoryWait | null | undefined;
-}): SectionId | undefined {
-  const waiting =
-    (item.status === "reported" && item.findingFixWait != null) ||
-    (item.status === "in_review" && item.factoryWait != null);
-  return waiting ? "review_waiting" : SECTION_OF[item.status];
+  readonly postMergeProblem?: PostMergeProblemText | null | undefined;
+} & ChildrenProgressField;
+
+// 着手待ちでない項目が、人の出番ではなく、ほかの作業か CI の終わりを待っているか。
+function waitsForResult(item: SectionItem): boolean {
+  switch (item.status) {
+    case "reported":
+      return item.findingFixWait != null;
+    case "in_review":
+      return item.factoryWait != null;
+    case "merge_checking":
+      return item.postMergeProblem == null;
+    case "awaiting_children":
+      return !childrenStalled(item);
+    default:
+      return false;
+  }
 }
 
 /**
@@ -202,17 +224,39 @@ export function isFinished(status: WorkItemStatus): boolean {
   return SECTION_OF[status] === undefined;
 }
 
+/** 着手待ちの項目の区切りを決める材料。`startAfter` は開始日時(ISO 8601)、`startBlocker` は着手できない理由。 */
+export type TodoItem = Parameters<typeof waitsForStart>[0] & {
+  readonly startBlocker?: StartBlocker | null | undefined;
+};
+
+// 着手できない理由のうち、ほかの作業か CI の終わりを待つもの。
+// 同じリポジトリの作業と、同じ PR の別の作業の待ち(`repository_busy`、`pull_request_busy`)は入れない。枠の空きと一緒に短い間隔で変わり、行が区切りの間を行き来するため。
+const RESULT_WAITS: ReadonlySet<StartBlocker> = new Set<StartBlocker>([
+  "ci_running",
+  "predecessor_unmerged",
+  "setup_in_progress",
+]);
+
 /**
- * 項目が、予約の区切りに並ぶかを答える。着手待ちで、開始日時がまだ来ていない項目である。
+ * 着手待ちの項目が並ぶ区切りを答える。区切り分けと、並べ替えと順位の対象(着手待ちに並ぶものだけ)が、同じ答えを使う。
  *
- * @param item 項目の状態と、開始日時(ISO 8601)。
- * @param now 今の時刻(エポックからのミリ秒)。
+ * 開始日時がまだ来ていない項目は、予約に置く。
+ * 自動進行が切れている間は、待っているものが片づいても始まらないので、着手待ちに残す。
+ *
+ * @param item 着手待ちの項目の、開始日時と、着手できない理由。
+ * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
+ * @param autoRun 自動進行が入っているか。読めていなければ undefined で、入っているとみなす。
  */
-export function isScheduled(
-  item: Parameters<typeof waitsForStart>[0],
+export function todoSectionOf(
+  item: TodoItem,
   now: number,
-): boolean {
-  return item.status === "todo" && waitsForStart(item, now);
+  autoRun: boolean | undefined,
+): "scheduled" | "waiting" | "todo" {
+  if (waitsForStart(item, now)) return "scheduled";
+  if (autoRun === false) return "todo";
+  return item.startBlocker != null && RESULT_WAITS.has(item.startBlocker)
+    ? "waiting"
+    : "todo";
 }
 
 /**
@@ -220,26 +264,24 @@ export function isScheduled(
  *
  * 区切りは人の出番の順に並べる。項目がない区切りは返さない。
  * 終わった項目は、どの区切りにも入れない。
- * 着手待ちの項目のうち、開始日時がまだ来ていないものは、予約に入れる。保留の項目は、開始日時を持っていても、保留に入れる。
+ * 着手待ちの項目は、着手待ち、結果待ち、予約のどれかに入れる(`todoSectionOf`)。保留の項目は、開始日時を持っていても、保留に入れる。
  *
  * @param items 一覧の並び順の項目。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
+ * @param autoRun 自動進行が入っているか。読めていなければ undefined で、入っているとみなす。
  * @returns 区切りと、その中の項目。予約の中は、開始日時の早い順で、同じ日時なら一覧の並び順。ほかの区切りの中は、一覧の並び順のまま。
  */
-export function groupWorkItems<
-  T extends {
-    readonly status: WorkItemStatus;
-    readonly findingFixWait?: FindingFixWait | null | undefined;
-    readonly factoryWait?: FactoryWait | null | undefined;
-    readonly startAfter?: string | null | undefined;
-  },
->(
+export function groupWorkItems<T extends SectionItem & TodoItem>(
   items: readonly T[],
   now: number,
+  autoRun: boolean | undefined,
 ): readonly { readonly id: SectionId; readonly items: readonly T[] }[] {
   return SECTION_ORDER.flatMap((id) => {
     const inSection = items.filter(
-      (item) => (isScheduled(item, now) ? "scheduled" : sectionOf(item)) === id,
+      (item) =>
+        (item.status === "todo"
+          ? todoSectionOf(item, now, autoRun)
+          : sectionOf(item)) === id,
     );
     if (inSection.length === 0) return [];
     return [
@@ -255,7 +297,7 @@ export function groupWorkItems<
 function byStartAfter<
   T extends { readonly startAfter?: string | null | undefined },
 >(items: readonly T[]): readonly T[] {
-  // 予約の項目は、必ず開始日時を持つ(`isScheduled`)。
+  // 予約の項目は、必ず開始日時を持つ(`todoSectionOf`)。
   const at = (item: T) => Date.parse(String(item.startAfter));
   return items.toSorted((a, b) => at(a) - at(b));
 }

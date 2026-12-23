@@ -133,33 +133,38 @@ describe("sectionsOfTab", () => {
         "awaiting_children",
       ],
     ],
-    [
-      "auto",
-      [
-        "running",
-        "review_waiting",
-        "merge_checking",
-        "awaiting_children",
-        "todo",
-        "scheduled",
-      ],
-    ],
+    ["auto", ["running", "waiting", "todo", "scheduled"]],
     ["held", ["on_hold"]],
     ["done", []],
   ] as const)("lists the sections of the %s tab in order", (tab, sections) => {
     expect(sectionsOfTab(tab)).toEqual(sections);
   });
 
-  test("puts each section on the tab that its items belong to, the waits for the CI and the children on both", () => {
-    // 状態でない区切りの、項目の状態。
+  test("puts each section on the tab that its items belong to", () => {
+    // 区切りに並ぶ項目。状態だけでは区切りが決まらないものは、決め手の欄も持つ。
     const itemIn = (section: ReturnType<typeof sectionsOfTab>[number]) => {
       switch (section) {
         case "scheduled":
           return { status: "todo" } as const;
-        case "review_waiting":
+        case "waiting":
           return {
             status: "reported",
             findingFixWait: "fix_running",
+          } as const;
+        case "merge_checking":
+          return {
+            status: "merge_checking",
+            postMergeProblem: "ci_failed",
+          } as const;
+        case "awaiting_children":
+          return {
+            status: "awaiting_children",
+            childrenProgress: {
+              done: 1,
+              total: 3,
+              stalled: true,
+              trashed: false,
+            },
           } as const;
         default:
           return { status: section };
@@ -167,10 +172,7 @@ describe("sectionsOfTab", () => {
     };
     const placed = LIST_TABS.every((tab) =>
       sectionsOfTab(tab).every(
-        (section) =>
-          tabOfItem(tabItem(itemIn(section))) === tab ||
-          ((section === "merge_checking" || section === "awaiting_children") &&
-            tab === "attention"),
+        (section) => tabOfItem(tabItem(itemIn(section))) === tab,
       ),
     );
     expect(placed).toBe(true);
@@ -283,8 +285,8 @@ describe("showsSectionHeadings", () => {
     [["running", "todo"], true],
     [["running", "todo", "on_hold"], true],
     [["scheduled"], true],
-    [["review_waiting"], false],
-    [["running", "review_waiting"], true],
+    [["waiting"], false],
+    [["running", "waiting"], true],
   ] as const)("with the sections %p is %p", (sections, expected) => {
     expect(showsSectionHeadings(sections)).toBe(expected);
   });

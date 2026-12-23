@@ -81,7 +81,7 @@ function findLink(id: string): HTMLElement | null {
 }
 
 /**
- * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りの項目だけである。開始日時を待つ項目は、着手待ちでも除く。
+ * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りの項目だけである。予約と結果待ちの区切りに並ぶ項目は、着手待ちでも除く。
  *
  * 置いたとき(⌥+↑↓ では押すたび)に画面の順を先に替え、動かした操作を1つずつ順に送る。
  * 全部送り終えたら、1回だけ読み直す。
@@ -94,12 +94,14 @@ function findLink(id: string): HTMLElement | null {
  * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時を待つ項目を、並べ替えと順位から除くのに使う。
+ * @param autoRun 自動進行が入っているか。結果待ちの区切りに並ぶ項目を決めるのに使う。読めていなければ undefined。
  * @returns 画面に並べる順の項目と、並べ替えの操作。
  */
 export function useWorkItemOrder(
   items: readonly WorkItemSummary[],
   productId: string | undefined,
   now: number,
+  autoRun: boolean | undefined,
 ): WorkItemOrder {
   const router = useRouter();
   // 画面だけで先に替えた順。undefined の間は、loader の順に従う。
@@ -146,7 +148,7 @@ export function useWorkItemOrder(
   );
   // 全体の順から、並べ替えられる項目(着手待ちで、見えている項目)の ID を取り出す。
   const visibleOf = (order: readonly string[]) =>
-    reorderableIds(order, byId, productId, now);
+    reorderableIds(order, byId, productId, now, autoRun);
   const movableIds = visibleOf(orderIds);
   // 一覧から消えた行と、絞って描かない行と、着手待ちでなくなった行は、影も外へ描かない。
   const raisedIds = new Set(
@@ -263,13 +265,13 @@ export function useWorkItemOrder(
   // 直前の項目は、着手待ちでない項目のこともある。並び順は全体で1本のため。
   function save(id: string, order: readonly string[]): void {
     dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
-    const rank = todoRanks(order, byId, now).get(id);
+    const rank = todoRanks(order, byId, now, autoRun).get(id);
     if (rank !== undefined) announce(rank);
   }
 
   return {
     items: shownItems,
-    ranks: todoRanks(orderIds, byId, now),
+    ranks: todoRanks(orderIds, byId, now, autoRun),
     reorderableIds: movableIds,
     liftedId,
     raisedIds,

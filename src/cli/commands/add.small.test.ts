@@ -7,6 +7,7 @@ import {
   detail,
   fakeIo,
   json,
+  jsonWithoutRecording,
   jsonWithoutStartAfter,
   product,
   type Route,
@@ -918,5 +919,92 @@ describe("afkctl add reading the description", () => {
     expect(result.stderr.split("\n")[0]).toBe(
       "afkctl: 説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
     );
+  });
+});
+
+describe("afkctl add --recording", () => {
+  test("sends the choice and shows it", async () => {
+    const result = await cli(
+      ["add", "t", "--recording"],
+      routes(undefined, { recording: true }),
+    );
+
+    expect([
+      result.code,
+      result.calls.find((call) => call.method === "POST")?.body,
+      result.stdout.split("\n")[1],
+    ]).toEqual([
+      0,
+      expect.objectContaining({ recording: true }),
+      "録画を残す: 入",
+    ]);
+  });
+
+  test("leaves the choice out of the body when it is not given", async () => {
+    const result = await cli(["add", "t"], routes());
+
+    expect([
+      result.calls.find((call) => call.method === "POST")?.body,
+      result.stdout,
+    ]).toEqual([
+      expect.not.objectContaining({ recording: expect.anything() }),
+      expect.not.stringContaining("録画"),
+    ]);
+  });
+
+  test("fails with the remedy when an old server did not record the choice", async () => {
+    const result = await cli(["add", "t", "--recording"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: jsonWithoutRecording(
+        detail({
+          id: NEW_ID,
+          number: 27,
+          title: "ログインを直す",
+          source: "cli",
+        }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: 「録画を残す」を入にするよう頼みましたが、#27 「ログインを直す」に記録されませんでした。",
+        "  すぐ保留にするには: afkctl hold 27",
+        "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("gives the remedy once when neither the start time nor the choice was recorded", async () => {
+    const result = await cli(
+      ["add", "t", "--recording", "--start-after", "12-24 17:00"],
+      routes(),
+    );
+
+    expect(result.stderr.split("afkctl hold 27")).toHaveLength(2);
+  });
+
+  test("adds an item through an old server that does not know the choice", async () => {
+    const result = await cli(["add", "t"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: jsonWithoutRecording(
+        detail({ id: NEW_ID, number: 27, source: "cli" }),
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([0, ""]);
+  });
+
+  test("says that the choice could not be verified when the item cannot be read back", async () => {
+    const result = await cli(["add", "t", "--recording"], {
+      ...routes(),
+      [`GET /api/work-items/${NEW_ID}`]: json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      0,
+      `足した項目を読み戻せなかったので、「録画を残す」が入になったかは確かめていません。afkctl show ${NEW_ID} で確かめてください。\n`,
+    ]);
   });
 });

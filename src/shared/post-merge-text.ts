@@ -23,6 +23,9 @@ const TITLES = {
   ci_pending: "マージの後の CI が終わっていません",
 } as const satisfies Record<PostMergeProblemText, string>;
 
+/** 一覧の行に添える、問題がなく、CI の終わりを待っているだけのときの文。 */
+export const POST_MERGE_WAITING_TEXT = "マージの後の CI を待っています";
+
 // 詳細の知らせの帯の文。起きたことに、人がすることを添える。
 const BAND_TEXTS = {
   ci_failed:

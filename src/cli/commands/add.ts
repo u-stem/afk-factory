@@ -18,9 +18,11 @@ import {
   JSON_OPTION,
   kindOption,
   parsePattern,
+  printRecording,
   printStartAfter,
   readBack,
   readDescription,
+  RECORDING_OPTION,
   remedyFor,
   requireTerminal,
   START_AFTER_OPTION,
@@ -49,12 +51,18 @@ import {
   STATUS_LABELS,
 } from "@/shared/work-item-labels";
 
-// 古いサーバーは、知らない `hold` と `source` と `startAfter` を黙って捨て、着手待ちの項目を作る。
+// 足した後に、サーバーが記録したかを確かめる指定。
+type Requested = {
+  readonly hold: boolean;
+  readonly startAfter: string | undefined;
+  readonly recording: boolean;
+};
+
+// 古いサーバーは、知らない `hold` と `source` と `startAfter` と `recording` を黙って捨て、着手待ちの項目を作る。
 // 頼んだとおりに足せたかを、読み戻した項目で確かめ、食い違いを失敗の文にする。
 function mismatch(
   added: Safe<WorkItemDetail>,
-  holdRequested: boolean,
-  startAfter: string | undefined,
+  { hold: holdRequested, startAfter, recording }: Requested,
   json: boolean,
 ): CliError | undefined {
   const problems: string[] = [];
@@ -68,13 +76,22 @@ function mismatch(
       ...remedyFor(added),
     );
   }
-  // 保留で足せていれば、すぐには始まらないので、止める手は要らない。
+  const unrecorded: string[] = [];
   if (startAfter !== undefined && added.startAfter !== startAfter) {
-    problems.push(
+    unrecorded.push(
       `開始日時を付けるよう頼みましたが、${nameOf(added)}に付きませんでした。`,
     );
-    if (!holdRequested) hints.push(...remedyFor(added));
   }
+  // 古いサーバーの応答には、この欄がない。切と同じに扱う。
+  if (recording && !added.recording) {
+    unrecorded.push(
+      `「${FIELD_LABELS.recording}」を入にするよう頼みましたが、${nameOf(added)}に記録されませんでした。`,
+    );
+  }
+  problems.push(...unrecorded);
+  // 着手した後は、どちらも変えられないので、止める手を添える。
+  // 保留で足せていれば、すぐには始まらないので、止める手は要らない。
+  if (unrecorded.length > 0 && !holdRequested) hints.push(...remedyFor(added));
   if (added.source !== "cli") {
     problems.push(
       `追加元が CLI として記録されませんでした（記録された追加元: ${sourceLabel(added.source) ?? "画面"}）。`,
@@ -99,6 +116,30 @@ function printScreen(context: Context, id: string): void {
   );
 }
 
+// 足した項目を読み戻せなかったときに、確かめられなかった指定を、1行ずつ書く。
+function warnUnverified(
+  context: Context,
+  id: string,
+  { hold, startAfter, recording }: Requested,
+): void {
+  if (hold) {
+    context.io.err(
+      "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
+    );
+  }
+  if (startAfter !== undefined) {
+    context.io.err(
+      "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
+    );
+  }
+  // 一覧には出さない値なので、詳細で確かめてもらう。
+  if (recording) {
+    context.io.err(
+      `足した項目を読み戻せなかったので、「${FIELD_LABELS.recording}」が入になったかは確かめていません。afkctl show ${toSafe(id)} で確かめてください。\n`,
+    );
+  }
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const title = takeOne(addCommand, args.positionals);
   const kind = kindOption(args);
@@ -109,6 +150,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
   const startAfter = startAfterOption(args, context);
+  const recording = flagOption(args, "recording");
+  const requested: Requested = { hold, startAfter, recording };
   const causeText = stringOption(args, "caused-by");
   const patternText = stringOption(args, "pattern");
   const pattern =
@@ -134,6 +177,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(cause === undefined ? {} : { causedBy: cause.id }),
     ...(pattern === undefined ? {} : { pattern }),
     ...(startAfter === undefined ? {} : { startAfter }),
+    // 付けなければ送らず、切はサーバーの既定に任せる。
+    ...(recording ? { recording } : {}),
   };
 
   const result = await context.api.addWorkItem(input, hold);
@@ -153,16 +198,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       );
       printScreen(context, result.id);
     }
-    if (hold) {
-      context.io.err(
-        "保留で足すよう頼みましたが、足した項目を読み戻せなかったので、保留になったかは確かめていません。afkctl list で確かめてください。\n",
-      );
-    }
-    if (startAfter !== undefined) {
-      context.io.err(
-        "足した項目を読み戻せなかったので、開始日時が付いたかは確かめていません。afkctl list で確かめてください。\n",
-      );
-    }
+    warnUnverified(context, result.id, requested);
     return;
   }
   if (!context.json) {
@@ -172,6 +208,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       `${nameOf(added)}を追加しました（${KIND_LABELS[added.kind]}、${STATUS_LABELS[added.status]}）。`,
     );
     printStartAfter(context, added);
+    printRecording(context, added);
     // 判断を待つかは、サーバーの答えで決める。選べない種別と、判断を知らない古いサーバーでは、出さない。
     if (added.patternJudgementPending) {
       printDetail(
@@ -197,7 +234,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     }
     printScreen(context, added.id);
   }
-  const problem = mismatch(added, hold, startAfter, context.json);
+  const problem = mismatch(added, requested, context.json);
   if (problem !== undefined) throw problem;
   // `--json` の標準出力は、終了コード 0 のときだけ書く。頼んだとおりに足せなかったときは、書かずに失敗にする。
   if (context.json) {
@@ -220,6 +257,7 @@ export const addCommand: CommandSpec = {
     "caused-by": CAUSED_BY_OPTION,
     pattern: ADD_PATTERN_OPTION,
     "start-after": START_AFTER_OPTION,
+    recording: RECORDING_OPTION,
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
