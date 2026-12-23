@@ -1,5 +1,6 @@
 /**
  * 状況のタブの操作の録画を、キーボードだけで再生できることと、幅 390 の画面でページを横にはみ出させないことを確かめる。
+ * 読めなかったときに、キーボードで読み直せることも確かめる。
  *
  * 再生の操作はブラウザの部品で、録画は鍵付きの API から読む。どちらも、本物のブラウザでしか確かめられない。
  */
@@ -52,6 +53,33 @@ test("an attempt without a recording tells why in one sentence", async ({
   await expect(
     page.getByText("録画のコマンドが失敗したため録画を残せませんでした。"),
   ).toBeVisible();
+});
+
+test.describe("when the recording cannot be read at first", () => {
+  const RECORDING_API = /\/api\/work-items\/[^/]+\/runs\/[^/]+\/recording$/;
+  test.use({
+    allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: RECORDING_API }] },
+  });
+
+  test("reloading from the keyboard shows the recording and moves the focus to it", async ({
+    page,
+  }) => {
+    await page.route(RECORDING_API, (route) => route.abort(), { times: 1 });
+    await openScreen(
+      page,
+      showcasePath("/items/:recorded/runs"),
+      RECORDED_TITLE,
+    );
+    const failure = page.getByText("録画を読み込めませんでした");
+    await expect(failure).toBeVisible();
+
+    await page.getByRole("button", { name: "再読み込み" }).press("Enter");
+
+    const video = page.getByLabel("2回目の操作の録画");
+    await expect(video).toBeVisible();
+    await expect(video).toBeFocused();
+    await expect(failure).toHaveCount(0);
+  });
 });
 
 test.describe("on a narrow screen", () => {
