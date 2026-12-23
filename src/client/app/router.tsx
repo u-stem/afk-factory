@@ -124,8 +124,8 @@ import { sectionFactory } from "@/shared/work-item-sections";
 // どちらも読めなくても投げず、最後に読めた値を返す(一度も読めていなければ、一覧は `failed`、ファクトリーは null)。
 const loadProducts = createLastGoodLoader(fetchProducts);
 const loadFactory = createLastGoodLoader(fetchFactory);
-// 追加のダイアログが、種別を絞るのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
-// 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も出さない(止めるのは、サーバーの着手の側)。
+// 追加のダイアログが種別を絞り、追加と編集のダイアログが録画の欄を出すかを決めるのに使う、登録したリポジトリごとの状態。案内の材料なので、読めなくても画面は替えない。
+// 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も録画の欄も出さない(止めるのは、サーバーの着手の側)。
 const loadSetups = createLastGoodLoader(fetchRepositorySetups);
 
 // 画面の loader を、読み直しの失敗で画面を替えないように包む(`createReloadSafeLoader`)。
@@ -465,7 +465,8 @@ const workItemRoute = createRoute({
 
 function WorkItemRoute() {
   const { item, runs, ciFiles } = workItemRoute.useLoaderData<typeof router>();
-  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory, setups } =
+    rootRoute.useLoaderData<typeof router>();
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const onRuns =
     useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
@@ -492,6 +493,7 @@ function WorkItemRoute() {
       item={item}
       runs={runs}
       products={loadedItems(products)}
+      setups={setups}
       fixLimit={factory?.fixLimit}
       ciFiles={ciFiles}
       workLog={logMatch?.loaderData ?? null}

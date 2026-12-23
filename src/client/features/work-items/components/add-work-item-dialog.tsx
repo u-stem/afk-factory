@@ -56,8 +56,8 @@ type DialogProps = {
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
  * `pageProductId` は、開いている画面がプロダクトのページなら、そのプロダクトの ID。プロダクトの初期値に使う。
- * `setups` は、登録したリポジトリごとの状態。選んだリポジトリに合う種別だけを選べるようにするのに使う。
- * 一覧そのものが読めていない(null)ときは、種別を絞らない。
+ * `setups` は、登録したリポジトリごとの状態。選んだリポジトリに合う種別だけを選べるようにすることと、録画の欄を出すかを決めることに使う。
+ * 一覧そのものが読めていない(null)ときは、種別を絞らず、録画の欄も出さない。
  * ダイアログは案内で、種別の可否はサーバーが着手のときに決める。
  */
 export function AddWorkItemDialog(props: DialogProps) {
@@ -296,6 +296,8 @@ function AddDialog({
         }
         onCausedByChange={form.setCausedBy}
         onDescriptionChange={form.setDescription}
+        showsRecording={form.showsRecording}
+        onRecordingChange={form.setRecording}
         onStartAfterChange={form.setStartAfter}
         // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。
         previewOf={finishDescription}

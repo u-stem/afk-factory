@@ -12,6 +12,7 @@ export type FormElements = {
   repository: HTMLButtonElement | null;
   causedBy: HTMLButtonElement | null;
   description: HTMLTextAreaElement | null;
+  recording: HTMLButtonElement | null;
   startAfter: HTMLButtonElement | null;
 };
 
@@ -29,6 +30,18 @@ export function focusInput(
   input.setSelectionRange(end, end);
 }
 
+// 要素へそのままフォーカスを移す欄と、その要素。ほかの欄は、`focusField` が移す所を決める。
+const PLAIN_FOCUS = {
+  productId: "product",
+  repository: "repository",
+  causedBy: "causedBy",
+  recording: "recording",
+  startAfter: "startAfter",
+} as const satisfies Record<
+  Exclude<ErrorField, "title" | "kind" | "pattern" | "description">,
+  keyof FormElements
+>;
+
 function focusField(field: ErrorField, elements: FormElements) {
   switch (field) {
     case "title":
@@ -42,21 +55,11 @@ function focusField(field: ErrorField, elements: FormElements) {
     case "pattern":
       focusPatternField(elements.pattern);
       return;
-    case "productId":
-      elements.product?.focus();
-      return;
-    case "repository":
-      elements.repository?.focus();
-      return;
-    case "causedBy":
-      elements.causedBy?.focus();
-      return;
     case "description":
       focusInput(elements.description);
       return;
-    case "startAfter":
-      elements.startAfter?.focus();
-      return;
+    default:
+      elements[PLAIN_FOCUS[field]]?.focus();
   }
 }
 
@@ -65,7 +68,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
  *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ、パターンでは最初のチェックボックスへ(なければ欄の箱へ)移す。
- *   プロダクトとリポジトリと原因の項目では選択欄の引き金へ、開始日時では日時を選ぶボタンへ移す。
+ *   プロダクトとリポジトリと原因の項目では選択欄の引き金へ、録画ではチェックボックスへ、開始日時では日時を選ぶボタンへ移す。
  */
 export function useFormElements() {
   const elements = useRef<FormElements>({
@@ -76,6 +79,7 @@ export function useFormElements() {
     repository: null,
     causedBy: null,
     description: null,
+    recording: null,
     startAfter: null,
   });
   return {

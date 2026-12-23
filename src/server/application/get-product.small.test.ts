@@ -64,6 +64,7 @@ function setupsOf(inProgress: readonly string[]): ListRepositorySetups {
       repository: repository.fullName,
       config: "missing",
       setupInProgress: inProgress.includes(repository.fullName),
+      recording: false,
     }));
 }
 

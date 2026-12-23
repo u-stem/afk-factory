@@ -13,7 +13,7 @@ import { effectiveRepository } from "@/server/domain/work-item-repository-choice
  */
 type ConfigPresence = "unknown" | "missing" | "invalid" | "present";
 
-/** 登録した1つのリポジトリについて、追加のダイアログが種別を絞るのに使う値。 */
+/** 登録した1つのリポジトリについて、追加と編集のダイアログが、種別を絞ることと、録画の欄を出すかを決めることに使う値。 */
 type RepositorySetup = {
   readonly productId: string;
   /** 登録した正式な表記。 */
@@ -21,14 +21,16 @@ type RepositorySetup = {
   readonly config: ConfigPresence;
   /** 同じリポジトリを使う、終わっていない初期設定の項目があるか。 */
   readonly setupInProgress: boolean;
+  /** 最後に読んだ設定に、録画のコマンド(`recording`)があるか。まだ読んでいないか、設定がないか、壊れていれば偽。 */
+  readonly recording: boolean;
 };
 
 export type ListRepositorySetups = () => RepositorySetup[];
 
 /**
- * 登録したリポジトリごとに、設定のファイルの有無と、終わっていない初期設定の項目の有無を返すユースケースを作る。
+ * 登録したリポジトリごとに、設定のファイルの有無と、終わっていない初期設定の項目の有無と、録画のコマンドの有無を返すユースケースを作る。
  *
- * 追加のダイアログが、リポジトリに合う種別だけを選べるようにするための読み取りである。
+ * 追加のダイアログが、リポジトリに合う種別だけを選べるようにすることと、追加と編集のダイアログが「録画を残す」の欄を出すかを決めることのための読み取りである。
  * 絞りは案内で、着手の決まりはサーバーが守る(`start-next-work-item.ts`)。
  * 終わっていない項目は、完了と中止以外のすべてで、失敗も含む。失敗した項目は、やり直せるので、同じリポジトリの足し直しを案内しない。
  * 同じリポジトリかは、着手の確かめと同じ見分け方(`isSameRepository`)で決める。
@@ -70,13 +72,18 @@ export function createListRepositorySetups(deps: {
               ),
             ];
       });
-    return rows.map((row) => ({
-      productId: row.productId,
-      repository: row.fullName,
-      config: deps.configs.last(row.fullName)?.read.kind ?? "unknown",
-      setupInProgress: setupOwners.some((owner) =>
-        isSameRepository(owner, row),
-      ),
-    }));
+    return rows.map((row) => {
+      const read = deps.configs.last(row.fullName)?.read;
+      return {
+        productId: row.productId,
+        repository: row.fullName,
+        config: read?.kind ?? "unknown",
+        setupInProgress: setupOwners.some((owner) =>
+          isSameRepository(owner, row),
+        ),
+        recording:
+          read?.kind === "present" && read.config.recording !== undefined,
+      };
+    });
   };
 }

@@ -1,4 +1,5 @@
 import type {
+  RepositorySetup,
   Run,
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
@@ -19,6 +20,7 @@ import type { Gate } from "@/shared/gate-review";
 export function DetailDialogs({
   item,
   products,
+  setups,
   runs,
   gate,
   requirementsRedoTarget,
@@ -29,6 +31,7 @@ export function DetailDialogs({
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
+  setups: readonly RepositorySetup[] | null;
   runs: readonly Run[];
   /** 要件か設計の確認を待っている実行。 */
   gate: Gate<Run> | undefined;
@@ -47,6 +50,7 @@ export function DetailDialogs({
       <EditWorkItemDialog
         item={item}
         products={products}
+        setups={setups}
         dialog={dialogs.edit}
       />
       <GateRedoDialog

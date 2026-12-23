@@ -14,6 +14,8 @@ type Origin = {
   readonly fullName: string;
   /** `.afk-factory/config.json` の検証のコマンド。null なら、設定のファイルを置かない。 */
   readonly check: string | null;
+  /** 設定に置く、録画のコマンド(`recording`)。省くと、キーを置かない。 */
+  readonly recording?: string;
   /** 偽の claude の動き方(`fake-agent.json` の `mode`)。`sleep` は止められるまで待つ。 */
   readonly mode: "commit" | "sleep";
   /** 最初のコミットに足すファイル。鍵はリポジトリの直下からのパス。 */
@@ -23,7 +25,7 @@ type Origin = {
 /**
  * 「ストア」のリポジトリの origin。
  *
- * - store-web: 検証が通り、PR まで進む
+ * - store-web: 検証が通り、PR まで進む。設定に `recording` があり、追加と編集のダイアログに「録画を残す」の欄が出る
  * - store-api: 検証が通らない。着手した項目は、`checks_failed` で入力待ちになる(`stop-fixtures.ts`)
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがない。リポジトリの行に、設定のファイルがないことの文が出る。初期設定の項目は足さない(追加のダイアログで、初期設定だけを選べる状態を見せる)
@@ -32,7 +34,12 @@ type Origin = {
  * - store-search: 設定のファイルはあるが、形が正しくない(`checks` が空)。着手できない印と、誤りの場所の並びが付く
  */
 export const STORE_ORIGINS: readonly Origin[] = [
-  { fullName: "acme/store-web", check: "true", mode: "commit" },
+  {
+    fullName: "acme/store-web",
+    check: "true",
+    recording: "true",
+    mode: "commit",
+  },
   {
     fullName: "acme/store-api",
     check: "false",
@@ -140,8 +147,12 @@ const FIRST_EXTENSION_ORIGIN: Origin = {
 };
 
 // 形は `src/server/infrastructure/repo-config.ts` の zod に合わせる。
-function configText(check: string): string {
-  return `${JSON.stringify({ checks: [{ name: "test", run: check }] }, null, 2)}\n`;
+function configText(check: string, recording: string | undefined): string {
+  const config = {
+    checks: [{ name: "test", run: check }],
+    ...(recording === undefined ? {} : { recording: { run: recording } }),
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
 }
 
 // origin に書くコミットの日時。作者と中身は決まっているので、日時も決めると、コミットの SHA が起動のたびに変わらない。
@@ -181,7 +192,7 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
     if (origin.check !== null) {
       await Bun.write(
         join(work, ".afk-factory", "config.json"),
-        configText(origin.check),
+        configText(origin.check, origin.recording),
       );
     }
     for (const [path, content] of Object.entries(origin.files ?? {})) {

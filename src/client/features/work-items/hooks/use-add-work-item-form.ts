@@ -30,6 +30,7 @@ import {
   shownWithFactoryChoice,
 } from "@/client/features/work-items/lib/edit-form";
 import {
+  dropRecordingError,
   dropStartAfterError,
   firstErrorField,
   type FormErrors,
@@ -57,6 +58,7 @@ import {
   resolveProductChoice,
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
+import { showsRecordingField } from "@/client/features/work-items/lib/work-item-recording";
 import {
   resolveRepositoryChoice,
   undecideRemovedRepository,
@@ -132,7 +134,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * @param products 生きているプロダクトの一覧。選んでいないときの初期値と、選んだプロダクトがまだあるかを決めるのに使う。
  * @param pageProductId 開いている画面がプロダクトのページなら、そのプロダクトの ID。選んでいないときの初期値に使う。
  *   閉じている間は、開いていた最後の値を使う。閉じる動きの間に画面が移っても、選択を替えないため。
- * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無。選べる種別を絞るのに使う。
+ * @param setups 登録したリポジトリごとの、設定のファイルの有無と、終わっていない初期設定の項目の有無と、録画のコマンドの有無。選べる種別を絞ることと、録画の欄を出すかを決めることに使う。
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
  * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。
@@ -152,12 +154,13 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `kindChoices` は種別の選択欄に並べる4つの種別と、押せないか。`kindNote` は、種別を絞っている理由の文(絞っていなければ undefined)。
  *   リポジトリの選択や状態が替わって、選んだ種別が選べなくなったら、選べる先頭の種別に替える。
  *   初期設定に替わったとき、タイトルが空なら初めの文を入れる(`reconcileKind`)。
+ *   `showsRecording` は、「録画を残す」の欄を出すか(`showsRecordingField`)。出さない間も、入力の値は残し、そのまま送る。
  *   `session` は開いた回数。閉じる動きの途中に開き直したときに、動きで前の状態から戻して見せず、作り直したい部品の `key` に使う。
  *   `emptied` は、「続けて追加」で入力を空に戻した回数。開いたまま次の項目へ移ったときに、作り直したい部品の `key` に使う。
  *   `save` は、引数が `true` なら開いたまま入力を空に戻し、`false` なら閉じる。
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
- *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時のエラーは残す。
+ *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時と録画のエラーは残す。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -388,6 +391,8 @@ export function useAddWorkItemForm(
         // 「ファクトリーに任せる」が入っている間は、送らない。
         ...patternToSend(submitted),
         startAfter: startAfterToSend(submitted.startAfter),
+        // 欄が隠れていても、入力の値のまま送る。
+        recording: submitted.recording,
         // 改善案の行から足すときだけ、案に結ぶ。
         ...(seed?.from === "proposal"
           ? { auditProposal: seed.auditProposal }
@@ -549,6 +554,14 @@ export function useAddWorkItemForm(
     setFactoryChooses: (factoryChooses: boolean) => change({ factoryChooses }),
     // 「ファクトリーに任せる」を出すか。選べるパターンが2つ以上の種別のときだけ出す。
     showsFactoryChoice: showsPatternField(values.kind),
+    showsRecording: showsRecordingField(
+      { kind: values.kind, productId, repository: usedRepositoryName },
+      setups,
+    ),
+    setRecording: (recording: boolean) => {
+      change({ recording });
+      setErrors(dropRecordingError);
+    },
     // 直した後に、前の日時のエラーを残さない。
     setStartAfter: (startAfter: string) => {
       change({ startAfter });

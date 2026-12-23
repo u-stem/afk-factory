@@ -27,6 +27,7 @@ const SAVED = {
   pattern: null,
   factoryChooses: false,
   startAfter: "",
+  recording: false,
 } as const;
 
 const CAUSE = { id: "item-16", number: 16, title: "Login" } as const;
@@ -68,6 +69,7 @@ describe("parseEditDraft", () => {
       pattern: null,
       factoryChooses: false,
       startAfter: "",
+      recording: false,
     });
   });
 
@@ -87,6 +89,7 @@ describe("parseEditDraft", () => {
       pattern: null,
       factoryChooses: false,
       startAfter: "",
+      recording: false,
     });
   });
 
@@ -630,6 +633,7 @@ describe("rebaseEditValues", () => {
     pattern: null,
     factoryChooses: false,
     startAfter: "2026-12-24T17:00",
+    recording: true,
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
@@ -649,6 +653,7 @@ describe("rebaseEditValues", () => {
       pattern: null,
       factoryChooses: false,
       startAfter: "2026-12-25T09:00",
+      recording: true,
     } as const;
     expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
   });
@@ -1303,6 +1308,67 @@ describe("the start time in the edit form", () => {
 
     expect(rebaseEditValues(later, SAVED, STARTS, ALIVE).startAfter).toBe(
       "2026-12-25T09:00",
+    );
+  });
+});
+
+describe("the recording choice in the edit form", () => {
+  const RECORDED = { ...SAVED, recording: true };
+
+  test("is among the changed fields only when it changed", () => {
+    expect(changedFields(RECORDED, SAVED)).toEqual({ recording: true });
+    expect(changedFields(RECORDED, RECORDED)).toBeUndefined();
+  });
+
+  test.each([
+    ["on", RECORDED, SAVED, true],
+    ["off", SAVED, RECORDED, false],
+  ])("sends the choice turned %s", (_case, shown, saved, sent) => {
+    expect(saveRequest(shown, saved, [])).toEqual({ recording: sent });
+  });
+
+  test.each([
+    ["on", RECORDED, SAVED, true],
+    ["off", SAVED, RECORDED, false],
+  ])(
+    "comes back from the draft after it was turned %s",
+    (_case, shown, saved, expected) => {
+      const draft = serializeEditDraft(shown, saved);
+
+      expect(parseEditDraft(draft, saved)?.recording).toBe(expected);
+    },
+  );
+
+  test("is the saved choice in a draft that did not change it", () => {
+    const draft = serializeEditDraft({ ...RECORDED, title: "New" }, RECORDED);
+
+    expect(parseEditDraft(draft, RECORDED)?.recording).toBe(true);
+  });
+
+  // 使うリポジトリが替わると欄は消えうるが、項目の値には触れない。
+  test("is not sent when only the repository that hides the field changed", () => {
+    const saved = {
+      ...RECORDED,
+      productId: BLOG.id,
+      repository: "acme/web",
+    };
+
+    expect(
+      saveRequest({ ...saved, repository: "acme/api" }, saved, [BLOG]),
+    ).toEqual({ repository: "acme/api" });
+  });
+
+  test("follows the reloaded choice when it was not touched", () => {
+    expect(rebaseEditValues(SAVED, SAVED, RECORDED, ALIVE).recording).toBe(
+      true,
+    );
+  });
+
+  test("keeps the choice that the user turned on when the item is reloaded", () => {
+    const reloaded = { ...SAVED, title: "Reloaded" };
+
+    expect(rebaseEditValues(RECORDED, SAVED, reloaded, ALIVE).recording).toBe(
+      true,
     );
   });
 });

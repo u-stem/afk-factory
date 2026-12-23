@@ -133,6 +133,32 @@ export function usedRepository(
 }
 
 /**
+ * 編集で、保存した後の項目が実際に使うリポジトリを決める。
+ *
+ * 選んだリポジトリを外された項目は、プロダクトのリポジトリが1つでも、選び直すまで決まらない(サーバーの `effectiveRepository`)。
+ * 保存した値が未定で、プロダクトを変えていなければ、欄で選んだものだけを使う。ほかは、追加と同じ決め方(`usedRepository`)である。
+ *
+ * @param productId 選んでいるプロダクト。
+ * @param choice 欄で選んだリポジトリ(`resolveRepositoryChoice`)。選んでいなければ null。
+ * @param saved 保存した、プロダクトと、項目が使うリポジトリ。
+ * @param products 生きているプロダクトの一覧。
+ * @returns 使うリポジトリの `owner/name`。決まらなければ null。
+ */
+export function usedRepositoryAfterEdit(
+  productId: string | null,
+  choice: string | null,
+  saved: {
+    readonly productId: string | null;
+    readonly repository: string | null;
+  },
+  products: readonly ProductOption[],
+): string | null {
+  return productId === saved.productId && saved.repository === null
+    ? choice
+    : usedRepository(productId, choice, products);
+}
+
+/**
  * 保存がリポジトリの欄のエラーで失敗した後の入力を返す。送ったリポジトリが外されていたので、「未定」を選んだ入力にする。
  *
  * そのまま保存し直すと、同じエラーになるため。

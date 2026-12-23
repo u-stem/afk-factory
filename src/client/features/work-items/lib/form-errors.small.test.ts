@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
 import {
+  dropRecordingError,
   dropStartAfterError,
   firstErrorField,
   type FormErrors,
@@ -166,7 +167,45 @@ describe("the start time in the errors", () => {
   });
 });
 
+describe("the recording choice in the errors", () => {
+  test("is between the description and the start time", () => {
+    const fields = { startAfter: "a", recording: "b" };
+
+    expect(firstErrorField({ fields, form: undefined })).toBe("recording");
+    expect(
+      firstErrorField({
+        fields: { ...fields, description: "c" },
+        form: undefined,
+      }),
+    ).toBe("description");
+  });
+
+  test("takes the refusal of the server under its field", () => {
+    const error = { field: "recording", code: "locked" } as const;
+
+    expect(toFormErrors([error])).toEqual({
+      fields: { recording: describeFieldError(error) },
+      form: undefined,
+    });
+  });
+
+  test("goes away when the choice changes, and the others stay", () => {
+    expect(
+      dropRecordingError({ fields: { title: "a", recording: "b" }, form: "c" }),
+    ).toEqual({ fields: { title: "a" }, form: "c" });
+  });
+});
+
 describe("keepUncheckedErrors", () => {
+  test("keeps the error of the recording choice, which the check does not see", () => {
+    expect(
+      keepUncheckedErrors({
+        fields: { title: "a", recording: "b" },
+        form: "c",
+      }),
+    ).toEqual({ fields: { recording: "b" }, form: undefined });
+  });
+
   test("keeps only the error of the start time, which the check does not see", () => {
     expect(
       keepUncheckedErrors({

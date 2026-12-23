@@ -11,6 +11,7 @@ import type { FlowPattern } from "@/shared/flow-pattern";
  * 選べない種別(初期設定、調査)にして欄が隠れても、選びは残す。保存には、選べる種別のときだけ送る(`patternOfKind`)。
  * `factoryChooses` は、「ファクトリーに任せる」が入っているか。入っている間、保存は `pattern` を送らない。
  * `startAfter` は、開始日時の値(`startAfterInputOf`)。この端末の時間帯で書き、付けていなければ空の文字列。
+ * `recording` は、「録画を残す」が入っているか。欄を出さない間も、値は残し、そのまま保存に送る。
  */
 export type WorkItemFormValues = {
   readonly title: string;
@@ -20,4 +21,5 @@ export type WorkItemFormValues = {
   readonly pattern: FlowPattern | null;
   readonly factoryChooses: boolean;
   readonly startAfter: string;
+  readonly recording: boolean;
 };

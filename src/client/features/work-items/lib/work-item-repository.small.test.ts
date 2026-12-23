@@ -14,6 +14,7 @@ import {
   showsRepositoryField,
   undecideRemovedRepository,
   usedRepository,
+  usedRepositoryAfterEdit,
 } from "@/client/features/work-items/lib/work-item-repository";
 
 const BLOG = {
@@ -80,6 +81,42 @@ describe("usedRepository", () => {
 
   test("stays undecided for an undecided product", () => {
     expect(usedRepository(null, null, PRODUCTS)).toBeNull();
+  });
+});
+
+describe("usedRepositoryAfterEdit", () => {
+  const LOST = { productId: NOTES.id, repository: null };
+
+  test("stays undecided for an item whose repository was removed, even with one repository left", () => {
+    expect(usedRepositoryAfterEdit(NOTES.id, null, LOST, PRODUCTS)).toBeNull();
+  });
+
+  test("uses the repository chosen again for that item", () => {
+    expect(
+      usedRepositoryAfterEdit(NOTES.id, "acme/notes", LOST, PRODUCTS),
+    ).toBe("acme/notes");
+  });
+
+  test("uses the only repository after the product was changed", () => {
+    expect(
+      usedRepositoryAfterEdit(
+        NOTES.id,
+        null,
+        { productId: null, repository: null },
+        PRODUCTS,
+      ),
+    ).toBe("acme/notes");
+  });
+
+  test("stays undecided after the choice of an item was cleared", () => {
+    expect(
+      usedRepositoryAfterEdit(
+        BLOG.id,
+        null,
+        { productId: BLOG.id, repository: "acme/web" },
+        PRODUCTS,
+      ),
+    ).toBeNull();
   });
 });
 

@@ -7,7 +7,10 @@ import {
   FormAlert,
   SaveButton,
 } from "@/client/components/form-feedback";
-import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import type {
+  RepositorySetup,
+  WorkItemDetail,
+} from "@/client/features/work-items/api/work-items-api";
 import { ReadinessCheckButton } from "@/client/features/work-items/components/readiness-check-button";
 import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
@@ -41,19 +44,28 @@ const EDIT_CHOICES = kindChoices(EDIT_KINDS, EDIT_KINDS);
  *
  * 形と動きは、追加のダイアログと同じにする。保存に成功したら、画面の読み直しを待ってから閉じる。
  * 「不足を確かめる」も同じで、今の入力で、足りないものを確かめる。保存は、確かめに止められない。
+ * `setups` は、登録したリポジトリごとの状態。録画の欄を出すかを決めるのに使う。読めていない(null)ときは、欄を出さない。
  * 成功はトーストで知らせない。閉じると、新しい値が後ろの画面に見えるため。
  */
 export function EditWorkItemDialog({
   item,
   products,
+  setups,
   dialog,
 }: {
   item: WorkItemDetail;
   products: readonly ProductOption[];
+  setups: readonly RepositorySetup[] | null;
   dialog: ReturnType<typeof useScreenDialog>;
 }) {
   const { open, setOpen, restoreFocus, discardFocusReturn } = dialog;
-  const form = useEditWorkItemForm(item, open, () => setOpen(false), products);
+  const form = useEditWorkItemForm(
+    item,
+    open,
+    () => setOpen(false),
+    products,
+    setups,
+  );
   const { values, errors, elements } = form;
   const locked = locksPlacement(item.status, item.canceledMidRun);
   const questionLocked = locksQuestion(item.kind, item.status);
@@ -186,6 +198,8 @@ export function EditWorkItemDialog({
         onCausedByChange={form.setCausedBy}
         causedByOwnerId={item.id}
         onDescriptionChange={form.setDescription}
+        showsRecording={form.showsRecording}
+        onRecordingChange={form.setRecording}
         startAfterLocked={form.startAfterLocked}
         onStartAfterChange={form.setStartAfter}
         afterDescription={

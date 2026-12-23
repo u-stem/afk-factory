@@ -38,10 +38,17 @@ describe("parseDraft", () => {
       pattern: null,
       factoryChooses: true,
       startAfter: "",
+      recording: false,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+
+  test("restores the recording choice that was turned on, even without other input", () => {
+    const values = { ...createEmptyForm(), recording: true };
+
+    expect(parseDraft(serializeDraft(values))?.recording).toBe(true);
   });
 
   test("restores the start time that was set", () => {

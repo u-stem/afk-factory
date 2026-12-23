@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import type {
+  RepositorySetup,
   Run,
   WorkItemDetail,
   WorkLog,
@@ -108,6 +109,7 @@ export function WorkItemDetailPage({
   item,
   runs,
   products,
+  setups,
   fixLimit,
   ciFiles,
   workLog,
@@ -118,6 +120,7 @@ export function WorkItemDetailPage({
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
+  setups: readonly RepositorySetup[] | null;
   fixLimit: number | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
@@ -133,6 +136,7 @@ export function WorkItemDetailPage({
       item={item}
       runs={runs}
       products={products}
+      setups={setups}
       fixLimit={fixLimit}
       ciFiles={ciFiles}
       workLog={workLog}
@@ -147,6 +151,7 @@ function WorkItemDetailView({
   item,
   runs,
   products,
+  setups,
   fixLimit,
   ciFiles,
   workLog,
@@ -157,6 +162,7 @@ function WorkItemDetailView({
   item: WorkItemDetail;
   runs: readonly Run[];
   products: readonly ProductOption[];
+  setups: readonly RepositorySetup[] | null;
   fixLimit: number | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
@@ -385,6 +391,7 @@ function WorkItemDetailView({
       <DetailDialogs
         item={item}
         products={products}
+        setups={setups}
         runs={runs}
         gate={gate}
         requirementsRedoTarget={requirementsRedoTarget}

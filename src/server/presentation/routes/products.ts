@@ -90,7 +90,7 @@ export function productRoutes(useCases: ApiUseCases) {
       ),
     )
     .get("/repository-setups", (c) => {
-      // 追加のダイアログが、リポジトリに合う種別だけを選べるようにする読み取り。
+      // 追加のダイアログが、リポジトリに合う種別だけを選べるようにし、追加と編集のダイアログが、録画の欄を出すかを決める読み取り。
       // 判断はサーバーの着手の決まりが持つので、ここは案内の材料だけを返す。
       return c.json({ items: useCases.listRepositorySetups() }, 200);
     })
