@@ -256,6 +256,8 @@ type Options = {
   reviewStatuses?: Readonly<Record<string, WorkItemStatus>>;
   /** 修正の後の再レビューの判断を待っている、レビューの項目の ID。 */
   pendingRereviews?: readonly string[];
+  /** 再レビューの判断の記録を読むと投げる例外。省くと、投げない。 */
+  rereviewError?: Error;
   /** 「PR のレビュー」と「指摘の自動修正」の設定。省けば、既定の設定のままにする。 */
   reviewSettings?: {
     readonly pullRequestReview: boolean;
@@ -272,6 +274,8 @@ function setUp(options: Options = {}) {
   const itemRunReads: string[] = [];
   // 投稿の待ちの読みに渡した、レビューの実行の並び。
   const postPendingRuns: (readonly Run[])[] = [];
+  // PR の待ちの読みが受けた例外。
+  const waitErrors: unknown[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
@@ -374,15 +378,17 @@ function setUp(options: Options = {}) {
       },
     },
     fixRereviews: {
-      listByWorkItem: (id) =>
-        new Map<string, FixRereviewState>(
+      listByWorkItem: (id) => {
+        if (options.rereviewError !== undefined) throw options.rereviewError;
+        return new Map<string, FixRereviewState>(
           options.pendingRereviews?.includes(id)
             ? [
                 ["review-run-0", { kind: "decided", outcome: "started" }],
                 ["review-run-1", { kind: "pending" }],
               ]
             : [["review-run-0", { kind: "decided", outcome: "started" }]],
-        ),
+        );
+      },
     },
     settings,
     blocks,
@@ -398,6 +404,7 @@ function setUp(options: Options = {}) {
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
     clock: { now: () => clock.now },
+    onError: (error) => waitErrors.push(error),
   });
   const getFactory = createGetFactory({
     version: VERSION,
@@ -528,6 +535,7 @@ function setUp(options: Options = {}) {
     waitOfReads,
     itemRunReads,
     postPendingRuns,
+    waitErrors,
     logs,
   };
 }
@@ -2419,6 +2427,18 @@ describe("the pull requests that a person can check", () => {
       expect((await getFactory()).checkablePullRequests).toEqual([]);
     },
   );
+
+  // 正しくない行はひとりでに直らないので、待つとすると、PR がいつまでも挙がらない。
+  test("lists a pull request whose re-review record cannot be read", async () => {
+    const rereviewError = new Error("Invalid fix re-review row");
+    const { getFactory, waitErrors } = checkable({
+      reviewStatuses: { "item-1": "reported" },
+      rereviewError,
+    });
+
+    expect((await getFactory()).checkablePullRequests).toHaveLength(1);
+    expect(waitErrors).toEqual([rereviewError]);
+  });
 
   // 保留と失敗の間は、再レビューの判断が書かれないので、判断を待たない。
   test.each<WorkItemStatus>(["on_hold", "failed"])(

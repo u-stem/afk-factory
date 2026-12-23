@@ -327,6 +327,7 @@ beforeEach(() => {
     automatedIdle: () => undefined,
     humanIdle: () => undefined,
     clock: systemClock,
+    onError: () => undefined,
   });
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };

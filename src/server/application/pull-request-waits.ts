@@ -99,6 +99,7 @@ function present<T>(values: readonly (T | undefined)[]): readonly T[] {
  * @param deps 記録の保存先と、着手の確かめが使うのと同じ印と判断。
  *   `automatedIdle` は、人が頼んでいない作業を今は始められない理由(`automatedWorkIdle`)。
  *   `humanIdle` は、人が頼んだ作業を今は始められない理由(人が頼んだものとした `usageIdle`)。
+ *   `onError` は、再レビューの判断の記録を読めなかったときの、例外の出し先。
  * @returns PR の待ちと、修正依頼の待ちを返す関数の組。
  */
 export function createPullRequestWaits(deps: {
@@ -121,6 +122,7 @@ export function createPullRequestWaits(deps: {
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly humanIdle: () => ReturnType<typeof usageIdle>;
   readonly clock: Clock;
+  readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
   // レビューの項目に着手できない理由。`blocks` の印で決める。なければ null。
   const blockerOf = (
@@ -191,12 +193,19 @@ export function createPullRequestWaits(deps: {
   // 修正の実行が push した後、再レビューを始めるかの判断を待っているか。
   // 判断の前は、レビューの項目が確認待ちのまま残るが、この後にレビューが並ぶかもしれない。
   // 2つの設定のどちらかが切れている間は、再レビューは始まらないので、待たない(`finding-fix-progress.ts` と同じ)。
+  // 記録の値が正しくなくて読めなければ、待っていないとする。詳細と状態の読み出し全体を、1行の誤りで止めないため。
+  // ほかに待つものがなければ、その PR は、確かめられる PR に挙がる。正しくない行は、ひとりでに直らないので、待つとすると、PR がいつまでも挙がらず、人が気づけないため。
   const awaitsFixRereview = (reviewItemId: string): boolean => {
     const settings = deps.settings.get();
     if (!settings.reviewFindingFix || !settings.pullRequestReview) return false;
-    return [...deps.fixRereviews.listByWorkItem(reviewItemId).values()].some(
-      (state) => state.kind === "pending",
-    );
+    try {
+      return [...deps.fixRereviews.listByWorkItem(reviewItemId).values()].some(
+        (state) => state.kind === "pending",
+      );
+    } catch (error) {
+      deps.onError(error);
+      return false;
+    }
   };
 
   const reviewFactsOf = (
