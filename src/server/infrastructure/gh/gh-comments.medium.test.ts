@@ -990,6 +990,17 @@ function contentAnswer(nodes: unknown[]) {
   return { data: { nodes } };
 }
 
+function issueCommentContent(id: string) {
+  return {
+    __typename: "IssueComment",
+    id,
+    updatedAt: "2026-12-09T01:05:00Z",
+    isMinimized: false,
+    editor: null,
+    body: "Still here.",
+  };
+}
+
 describe("readContents", () => {
   test("reads the body of a conversation comment", async () => {
     const gh = fakeGh([
@@ -1013,23 +1024,26 @@ describe("readContents", () => {
 
     expect(answer).toEqual({
       ok: true,
-      value: [
-        {
-          kind: "issue_comment",
-          id: "IC_1",
-          updatedAt: new Date("2026-12-09T01:05:00Z"),
-          editor: null,
-          isMinimized: false,
-          body: "Looks wrong.",
-          path: null,
-          line: null,
-          originalLine: null,
-          startLine: null,
-          diffHunk: null,
-          commitOid: null,
-          outdated: false,
-        },
-      ],
+      value: {
+        refused: new Set(),
+        contents: [
+          {
+            kind: "issue_comment",
+            id: "IC_1",
+            updatedAt: new Date("2026-12-09T01:05:00Z"),
+            editor: null,
+            isMinimized: false,
+            body: "Looks wrong.",
+            path: null,
+            line: null,
+            originalLine: null,
+            startLine: null,
+            diffHunk: null,
+            commitOid: null,
+            outdated: false,
+          },
+        ],
+      },
     });
   });
 
@@ -1054,7 +1068,9 @@ describe("readContents", () => {
     ]);
 
     expect(answer).toMatchObject({
-      value: [{ kind: "review", id: "PRR_1", body: "Overall." }],
+      value: {
+        contents: [{ kind: "review", id: "PRR_1", body: "Overall." }],
+      },
     });
   });
 
@@ -1068,19 +1084,21 @@ describe("readContents", () => {
     ]);
 
     expect(answer).toMatchObject({
-      value: [
-        {
-          kind: "review_comment",
-          body: "Rename it.",
-          path: "src/a.ts",
-          line: 12,
-          originalLine: 10,
-          startLine: 9,
-          diffHunk: "@@ -1 +1 @@\n-a\n+b",
-          commitOid: "abc123",
-          outdated: false,
-        },
-      ],
+      value: {
+        contents: [
+          {
+            kind: "review_comment",
+            body: "Rename it.",
+            path: "src/a.ts",
+            line: 12,
+            originalLine: 10,
+            startLine: 9,
+            diffHunk: "@@ -1 +1 @@\n-a\n+b",
+            commitOid: "abc123",
+            outdated: false,
+          },
+        ],
+      },
     });
   });
 
@@ -1103,7 +1121,11 @@ describe("readContents", () => {
     ]);
 
     expect(answer).toMatchObject({
-      value: [{ line: null, startLine: null, outdated: true, commitOid: null }],
+      value: {
+        contents: [
+          { line: null, startLine: null, outdated: true, commitOid: null },
+        ],
+      },
     });
   });
 
@@ -1172,12 +1194,14 @@ describe("readContents", () => {
     ]);
 
     expect(answer).toMatchObject({
-      value: [
-        {
-          isMinimized: true,
-          editor: { kind: "user", id: "U_other" },
-        },
-      ],
+      value: {
+        contents: [
+          {
+            isMinimized: true,
+            editor: { kind: "user", id: "U_other" },
+          },
+        ],
+      },
     });
   });
 
@@ -1211,7 +1235,10 @@ describe("readContents", () => {
       { kind: "issue_comment", id: "IC_2" },
     ]);
 
-    expect(answer).toMatchObject({ ok: true, value: [{ id: "IC_2" }] });
+    expect(answer).toMatchObject({
+      ok: true,
+      value: { contents: [{ id: "IC_2" }], refused: new Set() },
+    });
   });
 
   test("skips a node of a kind that was not asked for", async () => {
@@ -1223,7 +1250,10 @@ describe("readContents", () => {
       { kind: "issue_comment", id: "IC_1" },
     ]);
 
-    expect(answer).toEqual({ ok: true, value: [] });
+    expect(answer).toEqual({
+      ok: true,
+      value: { contents: [], refused: new Set() },
+    });
   });
 
   test("skips a node that was not asked for", async () => {
@@ -1235,7 +1265,10 @@ describe("readContents", () => {
       { kind: "review_comment", id: "PRRC_1" },
     ]);
 
-    expect(answer).toEqual({ ok: true, value: [] });
+    expect(answer).toEqual({
+      ok: true,
+      value: { contents: [], refused: new Set() },
+    });
   });
 
   test("skips a node of a type that it does not know", async () => {
@@ -1247,7 +1280,10 @@ describe("readContents", () => {
       { kind: "issue_comment", id: "I_1" },
     ]);
 
-    expect(answer).toEqual({ ok: true, value: [] });
+    expect(answer).toEqual({
+      ok: true,
+      value: { contents: [], refused: new Set() },
+    });
   });
 
   test("reads the IDs in chunks of a hundred", async () => {
@@ -1284,9 +1320,9 @@ describe("readContents", () => {
 
     expect(
       answer.ok && [
-        answer.value[0]?.body.length,
-        answer.value[0]?.diffHunk?.length,
-        answer.value[0]?.diffHunk?.endsWith("TAIL"),
+        answer.value.contents[0]?.body.length,
+        answer.value.contents[0]?.diffHunk?.length,
+        answer.value.contents[0]?.diffHunk?.endsWith("TAIL"),
       ],
     ).toEqual([100_000, 100_000, true]);
   });
@@ -1296,7 +1332,13 @@ describe("readContents", () => {
 
     const answer = await comments(gh).readContents([]);
 
-    expect([answer, calls()]).toEqual([{ ok: true, value: [] }, 0]);
+    expect([answer, calls()]).toEqual([
+      {
+        ok: true,
+        value: { contents: [], refused: new Set() },
+      },
+      0,
+    ]);
   });
 
   test("does not call gh for an ID that is not a GitHub node ID", async () => {
@@ -1312,11 +1354,12 @@ describe("readContents", () => {
     ]);
   });
 
-  test("fails when an organization blocks the token", async () => {
+  // 誤りに場所がないので、どれが断られたか分からない。すべてを断られたものとして返す。
+  test("tells every comment as refused when a refusal does not say where it is", async () => {
     const gh = fakeGh([
       {
         json: {
-          data: { nodes: [null] },
+          data: { nodes: [null, issueCommentContent("IC_2")] },
           errors: [{ type: "FORBIDDEN", message: "SAML enforcement" }],
         },
         exitCode: 1,
@@ -1326,9 +1369,89 @@ describe("readContents", () => {
 
     const answer = await comments(gh).readContents([
       { kind: "issue_comment", id: "IC_1" },
+      { kind: "issue_comment", id: "IC_2" },
     ]);
 
-    expect(answer).toEqual({ ok: false, failure: "gh_unexpected" });
+    expect(answer).toEqual({
+      ok: true,
+      value: { contents: [], refused: new Set(["IC_1", "IC_2"]) },
+    });
+  });
+
+  test("reads the others and tells a refused comment from a deleted one", async () => {
+    const gh = fakeGh([
+      {
+        json: {
+          data: { nodes: [null, issueCommentContent("IC_2"), null] },
+          errors: [
+            { type: "FORBIDDEN", path: ["nodes", 0] },
+            { type: "NOT_FOUND", path: ["nodes", 2] },
+          ],
+        },
+        exitCode: 1,
+      },
+    ]);
+
+    const answer = await comments(gh).readContents([
+      { kind: "issue_comment", id: "IC_1" },
+      { kind: "issue_comment", id: "IC_2" },
+      { kind: "issue_comment", id: "IC_3" },
+    ]);
+
+    expect(answer).toMatchObject({
+      ok: true,
+      value: { contents: [{ id: "IC_2" }], refused: new Set(["IC_1"]) },
+    });
+  });
+
+  // 編集した人を断られると null で返る。そのまま読むと、編集がないことと読み違える。
+  test("leaves out a comment when GitHub refuses one of its fields", async () => {
+    const gh = fakeGh([
+      {
+        json: {
+          data: {
+            nodes: [issueCommentContent("IC_1"), issueCommentContent("IC_2")],
+          },
+          errors: [{ type: "FORBIDDEN", path: ["nodes", 0, "editor"] }],
+        },
+        exitCode: 1,
+      },
+    ]);
+
+    const answer = await comments(gh).readContents([
+      { kind: "issue_comment", id: "IC_1" },
+      { kind: "issue_comment", id: "IC_2" },
+    ]);
+
+    expect(answer).toMatchObject({
+      ok: true,
+      value: { contents: [{ id: "IC_2" }], refused: new Set(["IC_1"]) },
+    });
+  });
+
+  test("finds a refused comment in the second chunk", async () => {
+    const gh = fakeGh([
+      { json: contentAnswer([issueCommentContent("IC_0")]) },
+      {
+        json: {
+          data: { nodes: [null] },
+          errors: [{ type: "FORBIDDEN", path: ["nodes", 0] }],
+        },
+        exitCode: 1,
+      },
+    ]);
+
+    const answer = await comments(gh).readContents(
+      Array.from({ length: 101 }, (_, index) => ({
+        kind: "issue_comment" as const,
+        id: `IC_${index}`,
+      })),
+    );
+
+    expect(answer).toMatchObject({
+      ok: true,
+      value: { contents: [{ id: "IC_0" }], refused: new Set(["IC_100"]) },
+    });
   });
 
   test("fails with the rate limit", async () => {

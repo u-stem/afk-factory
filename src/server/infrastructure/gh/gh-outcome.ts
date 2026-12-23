@@ -161,3 +161,32 @@ export function judgeGraphql(
   if (NETWORK_TEXT.test(result.stderr)) return graphqlFailure("gh_network");
   return graphqlFailure("gh_unexpected");
 }
+
+const refusalSchema = z.object({
+  errors: z
+    .array(
+      z.object({
+        type: z.string().optional(),
+        // 読めない場所は、場所がないものとして扱う。形の違う1件のために、ほかの断りまで見落とさないため。
+        path: z.array(z.unknown()).optional().catch(undefined),
+      }),
+    )
+    .optional(),
+});
+
+/**
+ * ID でまとめて引いた答え(`nodes(ids:)`)の、何番目が断られた(`FORBIDDEN`)かを見分ける関数を作る。
+ *
+ * 誤りの場所(`["nodes", 0, ...]`)で見分ける。一部の欄だけを断られたノードも、断られたものとして答える。
+ * 断られたノードは、消えたノードと同じ null で返る。場所のない誤りは、どれが断られたか分からないので、すべてに当てる。
+ *
+ * @param body `judgeGraphql` が答えとして返した本文。
+ * @returns `nodes` の番号(0から)を渡すと、断られたかを答える関数。
+ */
+export function refusalsOf(body: unknown): (index: number) => boolean {
+  const refusals = (refusalSchema.safeParse(body).data?.errors ?? []).filter(
+    (error) => error.type === "FORBIDDEN",
+  );
+  return (index) =>
+    refusals.some(({ path }) => path === undefined || path[1] === index);
+}
