@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, m } from "motion/react";
-import { useId } from "react";
+import { useEffect, useEffectEvent, useId, useRef } from "react";
 
 import {
   Select,
@@ -13,14 +13,20 @@ import {
 } from "@/client/components/ui/select";
 import { DocOutline } from "@/client/features/docs/components/doc-outline";
 import { DOC_CHAPTERS } from "@/client/features/docs/lib/doc-pages";
+import { scrollTopToShow } from "@/client/features/docs/lib/nav-scroll";
+import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+
+// 追って見せる行の、上下に空ける余白(px)。端に貼り付かず、前後の行も少し見えるようにする。
+const FOLLOW_MARGIN_PX = 24;
 
 /**
  * ページの一覧。章ごとに分けて、左の列に置く。
  *
  * 右の目次の列が出ない幅では、開いているページの下に、そのページの見出しを並べる。目次を、いつも見える所に置くため。
  * 見出しの並びは、高さごと出入りする。ページを移っても作り直されないよう、枠に置く。
+ * 一覧が窓より長いときは、開いているページと、今読んでいる見出しが見えるように、一覧の中だけをスクロールする。
  * 選んだページの地は滑らせない。上の目次が同時に縮むと、滑る地が引かれて、行き先と逆へ動くため。
  *
  * @param current 開いているページの、URL の名前。
@@ -33,8 +39,40 @@ export function DocNav({
   className?: string;
 }) {
   const id = useId();
+  const nav = useRef<HTMLElement>(null);
+  const reduceMotion = usePrefersReducedMotion();
+
+  // 見せる範囲は、開いているページの行と目次の全体。列に収まらないほど長ければ、今読んでいる見出しだけにする。
+  const follow = (behavior: "smooth" | "instant") => {
+    const view = nav.current;
+    const link = view?.querySelector('a[aria-current="page"]');
+    const page = link?.closest("li");
+    if (view === null || page === null || page === undefined) return;
+    const fits =
+      page.getBoundingClientRect().height + FOLLOW_MARGIN_PX * 2 <=
+      view.clientHeight;
+    const shown = fits
+      ? page
+      : (page.querySelector('[aria-current="location"]') ?? page);
+    const { top, height } = shown.getBoundingClientRect();
+    view.scrollTo({
+      top: scrollTopToShow(
+        { scrollTop: view.scrollTop, height: view.clientHeight },
+        {
+          top: top - view.getBoundingClientRect().top + view.scrollTop,
+          height,
+        },
+        FOLLOW_MARGIN_PX,
+      ),
+      behavior,
+    });
+  };
+  const followSmoothly = () => follow(reduceMotion ? "instant" : "smooth");
+  const showOnOpen = useEffectEvent(() => follow("instant"));
+  useEffect(() => showOnOpen(), []);
+
   return (
-    <nav aria-label="ドキュメントのページ" className={className}>
+    <nav ref={nav} aria-label="ドキュメントのページ" className={className}>
       {DOC_CHAPTERS.map((chapter, index) => (
         <div key={chapter.title} className="not-first:mt-6">
           {/* 見出しの要素にはしない。ページの題(h1)より前に、段の低い見出しが並ぶのを避けるため。 */}
@@ -72,6 +110,8 @@ export function DocNav({
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
                         transition={ROW_PRESENCE}
+                        // 高さが決まってから、開いたページを見せる。
+                        onAnimationComplete={followSmoothly}
                         // flow-root は、中の上下の余白を箱に収める。外へ抜けると、出入りの最後に、下の行が余白のぶん跳ねる。
                         className="flow-root overflow-clip [overflow-clip-margin:4px] @5xl:hidden"
                       >
@@ -84,6 +124,7 @@ export function DocNav({
                           <DocOutline
                             headings={page.headings}
                             variant="nested"
+                            onCurrentChange={followSmoothly}
                           />
                         </div>
                       </m.div>
