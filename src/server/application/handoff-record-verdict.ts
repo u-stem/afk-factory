@@ -13,7 +13,12 @@ import {
 /**
  * 指摘を渡す判断を、記録だけから決める(`judgeHandoffFromRecords`)。材料は、読むたびに、保存先と設定から読み直す。
  *
- * 指摘を渡す段と、レビューの項目が渡すのを待っているかを決める読み(`createFindingFixProgress`)が、同じ判断を使う。何も書かない。
+ * 次の4つが、同じ判断を使う。条件を変えると、どれの結果も変わる。何も書かない。
+ *
+ * - 指摘を渡す段(`createHandOffReviewFindings`)
+ * - レビューの項目が、渡すのを待っているかを決める読み(`createFindingFixProgress`)
+ * - 自動の修正に渡らない指摘の読み(`createFindUnhandedFindings`)
+ * - 衝突の自動の解消を待たせるかの判断(`createReviewResolutionHold`)
  *
  * @param deps 作業項目、PR の記録、元の項目を引く関数、実行、時刻。
  * @param candidate 判断していないレビューの実行。
