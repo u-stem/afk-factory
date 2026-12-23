@@ -1655,6 +1655,8 @@
     - 取り込む先があるかは、確かめない
     - コードと HTML のコメントの中、メールアドレス、`@名前` は、数えない
     - 拡張子のない `@組織/名前` は、パッケージやチームの名前とみなして、数えない
+    - フォルダのないファイルは、文書と設定の拡張子のものだけを数える
+      - 例: `@AGENTS.md` は数え、`@schema.sql` は数えない
     - SSOT は、`instruction-imports.ts` の `countInstructionImports` である
 - `.claude/settings.json` のほかのキーは読まない
   - hooks は読まない

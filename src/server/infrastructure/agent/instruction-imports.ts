@@ -20,8 +20,9 @@ const TRAILING_MARKS = /(?<![*_.,;:!?、。])[*_.,;:!?、。]+$/;
 const PATH_START = /^(?:~|\.\.?)\/./;
 
 // フォルダを含み、拡張子で終わるパス。`@sugara/api` のような、パッケージの名前には当てない。
-// `@` を含むものは除く。`@scope/name@next.js` のような、版の付いた名前であるため。
-const FILE_IN_FOLDER = /^[^@/]*\/[^@]*\.[A-Za-z][A-Za-z0-9]*$/;
+// 名前の途中に `@` を含むものは除く。`@scope/name@next.js` のような、版の付いた名前であるため。
+// `/` の直後の `@` は許す。`@node_modules/@acme/rules/CLAUDE.md` のように、フォルダの名前の始まりであるため。
+const FILE_IN_FOLDER = /^[^@/]*\/(?:[^@]|(?<=\/)@)*\.[A-Za-z][A-Za-z0-9]*$/;
 
 // フォルダのないファイルの名前。`@taro.yamada` のような人の名前に当てないよう、文書と設定の拡張子だけにする。
 const DOCUMENT_FILE = /^[^@/]+\.(?:md|mdx|markdown|txt|jsonc?|ya?ml|toml)$/i;
@@ -79,6 +80,7 @@ function countCandidates(text: string): number {
  * コードブロック、インラインコード、HTML のコメントの中は数えない。
  * メールアドレス、`@名前`、拡張子のない `@組織/名前` も数えない。
  * そのため、拡張子のないファイルの取り込みは、`~/`、`./`、`../` で始まるものだけを数える。
+ * フォルダのないファイル(`@AGENTS.md` など)は、文書と設定の拡張子のものだけを数える。
  *
  * @param text 指示のファイルの全文。
  * @returns 取り込みの件数。同じ先でも、書いた回数だけ数える。
