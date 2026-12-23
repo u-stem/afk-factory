@@ -103,7 +103,7 @@ export function AssistantPanel({
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
         <h2 id={titleId} className="mr-auto text-sm font-semibold">
-          AFK アシスタント
+          アシスタント
         </h2>
         {conversation.length > 0 && (
           <Button

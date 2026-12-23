@@ -1,5 +1,5 @@
 /**
- * 右下の AFK アシスタントの、開け閉めと、聞く、止める、根拠で移る、断られる動きを確かめる。
+ * 右下のアシスタントの、開け閉めと、聞く、止める、根拠で移る、断られる動きを確かめる。
  *
  * 質問は1つずつしか受けないので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
  * 答えは、偽の claude の筋書き(`tools/fakes/assistant-fixtures.ts`)である。
@@ -18,7 +18,7 @@ const WAITING_TITLE =
   "パスワードを忘れたときに、メールで届くリンクから新しいパスワードを決められるようにする";
 
 function assistantOf(page: Page) {
-  const panel = page.getByRole("dialog", { name: "AFK アシスタント" });
+  const panel = page.getByRole("dialog", { name: "アシスタント" });
   return {
     button: page.getByRole("button", { name: "アシスタントに聞く" }),
     panel,

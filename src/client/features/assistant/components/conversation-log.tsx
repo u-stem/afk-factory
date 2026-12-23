@@ -20,7 +20,7 @@ function Suggestions({
   return (
     <div className="mt-auto flex flex-col items-start gap-2">
       <p className="mb-1 text-sm text-pretty text-muted-foreground">
-        <Phrases text="afk-factory の使い方と、今の状況を聞けます。" />
+        <Phrases text="AFK Factory の使い方と、今の状況を聞けます。" />
       </p>
       {suggestedQuestions(path).map((question) => (
         <Button

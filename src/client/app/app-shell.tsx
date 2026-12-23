@@ -130,7 +130,7 @@ export function AppShell() {
   const away = useAway(factory, readActivity);
   // 離席中の幕が出ている間は、タブの名前も「離席中」にする。幕の後ろで画面が移っても、変わらない。
   const awayOpen = away.view !== null;
-  // 右下の AFK アシスタントの枠の開閉。サイドバーの外の ⌘K からも開く。
+  // 右下のアシスタントの枠の開閉。サイドバーの外の ⌘K からも開く。
   const assistant = useAssistantPanel();
   const roomBesidePanel = useMediaQuery(ROOM_BESIDE_PANEL_QUERY);
   useEffect(() => {

@@ -9,7 +9,7 @@ import { useConversation } from "@/client/features/assistant/hooks/use-conversat
 import { isDismissKey } from "@/client/features/assistant/lib/keys";
 
 /**
- * 右下のボタンと、AFK アシスタントの枠。アプリの枠に1つだけ置く。
+ * 右下のボタンと、アシスタントの枠。アプリの枠に1つだけ置く。
  *
  * 会話と打ちかけの文は、ここが持つ。画面を移っても、枠を閉じても残り、枠を閉じても答えは止めない。
  * 画面の決まりの SSOT は docs/ui/assistant.md にある。
