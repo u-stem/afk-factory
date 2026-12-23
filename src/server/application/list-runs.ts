@@ -93,7 +93,7 @@ function finishedFixOf(
  * 状況のタブに並べる実行。
  *
  * `prClosed` は、PR がマージされずに閉じられた実行か。
- * `noCommitEnding` は、コミットを足さずに成功で終えた実行の、終わり方。答えだけで終えたもの(`request_answered`)と、直さないと決めたもの(`request_declined`)がある。それ以外は null。
+ * `noCommitEnding` は、依頼のコミットを足さずに成功で終えた実行の、終わり方(頼まれていない衝突の解消だけを push した実行を含む)。答えだけで終えたもの(`request_answered`)と、直さないと決めたもの(`request_declined`)がある。それ以外は null。
  * `changeRequest` は、修正の実行を始めた依頼。PR を作る実行と、依頼を結ばずに足された実行は null。
  * `inputRequest` は、この実行が止まった入力待ちの止まりと、その行き先と、エージェントの最後の文が残っているか(`hasAgentMessage`)。止まらなかった実行は null。
  * 最後の文の本文は返さない。画面が、状況のタブから作業ログの文へのリンクを出すかを決めるためだけに、あるかどうかを添える。

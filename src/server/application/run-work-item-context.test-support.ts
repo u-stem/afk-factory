@@ -654,6 +654,8 @@ export function fakeContext(
       cleanups: { schedule: unused, take: unused },
       control: { begin: unused },
       pullRequestConflicts: { set: unused },
+      // 衝突の解消を載せるテストだけが、差し替える。
+      joinableStatus: async () => undefined,
       ids: { generate: () => "nonce" },
       agentTelemetry: createFakeAgentTelemetry(),
       dirs: { runs: "/data/runs" },

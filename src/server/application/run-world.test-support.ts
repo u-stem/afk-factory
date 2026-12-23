@@ -1,4 +1,5 @@
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
+import { createJoinableStatus } from "@/server/application/join-conflict-resolution";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -297,6 +298,16 @@ export function createRunWorld(db: AppDatabase, options: RunWorldOptions) {
         ? { kind: "present" as const, config: CONFIG }
         : { kind: "missing" as const },
     cleanups: { schedule: () => undefined, take: () => undefined },
+    joinableStatus: createJoinableStatus({
+      runs,
+      changeRequests,
+      settings: { get: () => settings },
+      pullRequests: options.deps?.pullRequests ?? {
+        state: async () => pullRequestStatus(),
+      },
+      pullRequestConflicts: { has: () => false },
+      reviewHold: options.reviewHold ?? (() => false),
+    }),
     ids: { generate: () => `id-${(nextId += 1)}` },
     wait: async () => undefined,
     ...options.deps,

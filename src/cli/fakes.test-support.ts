@@ -453,6 +453,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     closeReason: null,
     prClosed: false,
     noCommitEnding: null,
+    resolvesConflict: false,
     inputRequest: null,
     continuesInputRequest: null,
     requirementsRedo: null,

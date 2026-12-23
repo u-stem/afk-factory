@@ -85,6 +85,7 @@ import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createInFlightWork } from "@/server/application/in-flight-work";
 import { createIntakeRound } from "@/server/application/intake-round";
 import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
+import { createJoinableStatus } from "@/server/application/join-conflict-resolution";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
@@ -1200,6 +1201,19 @@ const reviewLinks = createResolveReviewOrigin({
   issues: issueIntakeStore,
   products: productRepository,
 });
+// 衝突の自動の解消を、PR のレビューの指摘の扱いが決まるまで待たせる。並べるときと、始めるときの確かめと、修正の実行に載せるときと、詳細の「始まるか」が、同じものを使う。
+const reviewResolutionHold = createReviewResolutionHold({
+  settings: settingsRepository,
+  workItems: repository,
+  origins: reviewLinks,
+  runs: runRepository,
+  handoffs: reviewHandoffStore,
+  pullRequests: pullRequestIntakeStore,
+  clock: systemClock,
+  onError: errorNameLogger(
+    "Error in the review wait of the conflict resolution:",
+  ),
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
@@ -1252,6 +1266,15 @@ const runWorkItem = createRunWorkItem({
   cleanups: runCleanupRepository,
   control,
   pullRequestConflicts,
+  // 衝突している PR への修正依頼の実行に、自動の解消を並べてよい条件に当てはまれば、衝突の解消も載せる。
+  joinableStatus: createJoinableStatus({
+    runs: runRepository,
+    changeRequests: changeRequestRepository,
+    settings: settingsRepository,
+    pullRequests,
+    pullRequestConflicts,
+    reviewHold: reviewResolutionHold,
+  }),
   ids: uuidV7IdGenerator,
   // エージェントが、モデルを呼んだ記録を送る先。起動ごとに開き、終わったら閉じる。
   // 入口のポートは、待ち受けを始めた後に決まるので、開くときに読む。
@@ -1370,19 +1393,6 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   logError,
   // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。
   onSettled: startSoon,
-});
-// 衝突の自動の解消を、PR のレビューの指摘の扱いが決まるまで待たせる。並べるときと、始めるときの確かめと、詳細の「始まるか」が、同じものを使う。
-const reviewResolutionHold = createReviewResolutionHold({
-  settings: settingsRepository,
-  workItems: repository,
-  origins: reviewLinks,
-  runs: runRepository,
-  handoffs: reviewHandoffStore,
-  pullRequests: pullRequestIntakeStore,
-  clock: systemClock,
-  onError: errorNameLogger(
-    "Error in the review wait of the conflict resolution:",
-  ),
 });
 const startNextWorkItem = createStartNextWorkItem({
   splits: workItemSplitRepository,

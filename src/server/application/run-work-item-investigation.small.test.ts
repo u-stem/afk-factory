@@ -537,6 +537,7 @@ function setUp(options: Options = {}) {
     },
     control: createRunControl(),
     pullRequestConflicts: { set: () => undefined },
+    joinableStatus: async () => undefined,
     findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),

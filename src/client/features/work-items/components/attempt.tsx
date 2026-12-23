@@ -62,6 +62,7 @@ import {
   type GateDocument,
 } from "@/shared/gate-document-text";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
+import { resolvesConflictLines } from "@/shared/pull-request-conflict-text";
 import { runHandoffLine } from "@/shared/review-handoff-text";
 import {
   type ContinuationHold,
@@ -128,7 +129,10 @@ export function Attempt({
   );
   const postNote = attemptPostNote(run, reportNote);
   const limitNote = attemptRereviewLimitNote(run, newest);
-  const threadLines = attemptThreadResolveLines(run);
+  const factLines = [
+    ...resolvesConflictLines(run),
+    ...attemptThreadResolveLines(run),
+  ];
   const versionLine = attemptVersionLine(runs, run.id);
   const modelLine = attemptModelLine(run);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
@@ -156,7 +160,7 @@ export function Attempt({
             {postNote !== undefined && <AttemptNote text={postNote} />}
             {handoffNote !== null && <AttemptNote text={handoffNote} />}
             {limitNote !== undefined && <AttemptNote text={limitNote} />}
-            {threadLines.map((line) => (
+            {factLines.map((line) => (
               <AttemptNote key={line} text={line} />
             ))}
             {versionLine !== undefined && <AttemptNote text={versionLine} />}

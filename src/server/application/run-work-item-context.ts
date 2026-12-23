@@ -2,6 +2,7 @@ import type { AgentGithubScope } from "@/server/application/agent-github-session
 import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-sessions";
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
+import type { JoinableStatus } from "@/server/application/join-conflict-resolution";
 import type {
   AgentOutcome,
   AgentRunner,
@@ -232,6 +233,8 @@ export type RunWorkItemDeps = {
   readonly control: Pick<RunControl, "begin">;
   /** 衝突の解消を push した後に、PR の衝突の印を外す。GitHub が計算を終えるのを待たずに、確認待ちの項目の知らせを消すため。 */
   readonly pullRequestConflicts: Pick<PullRequestConflicts, "set">;
+  /** 修正の実行の準備が、頼まれていない衝突の解消も載せてよいかを決める。 */
+  readonly joinableStatus: JoinableStatus;
   /** 区切りの名前に付ける、推測できない値と、起動の鍵を作る。 */
   readonly ids: IdGenerator;
   /**

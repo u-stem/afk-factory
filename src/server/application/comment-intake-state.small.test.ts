@@ -37,7 +37,7 @@ function started(
   };
 }
 
-function stateOf(requests: readonly ChangeRequest[]) {
+function stateOf(requests: readonly ChangeRequest[], startingRunId?: string) {
   return commentIntakeOf(
     {
       changeRequests: {
@@ -48,6 +48,7 @@ function stateOf(requests: readonly ChangeRequest[]) {
     "item-1",
     "run-1",
     null,
+    startingRunId,
   );
 }
 
@@ -78,5 +79,27 @@ describe("commentIntakeOf with the requests that the factory queued by itself", 
     ];
 
     expect(stateOf(requests)).toBe("active");
+  });
+
+  describe("just before a run starts", () => {
+    const EARLIER = Array.from({ length: AUTOMATED_REVISION_LIMIT }, (_, i) =>
+      started(`auto-${i}`, "auto_conflict"),
+    );
+
+    test("does not count the request of the run", () => {
+      expect(stateOf(EARLIER, "run-of-auto-0")).toBe("active");
+    });
+
+    test("pauses when the requests before it reached the limit", () => {
+      const requests = [started("now", "auto_conflict"), ...EARLIER];
+
+      expect(stateOf(requests, "run-of-now")).toBe("paused_limit");
+    });
+
+    test("starts the count again for a request that a human asked for", () => {
+      const requests = [started("now", "conflict"), ...EARLIER];
+
+      expect(stateOf(requests, "run-of-now")).toBe("active");
+    });
   });
 });

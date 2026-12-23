@@ -34,6 +34,23 @@ const PULL_REQUEST_CONFLICT_UNSUPPORTED_DETAIL =
  */
 type PullRequestConflictResolution = "available" | "manual";
 
+const RESOLVES_CONFLICT_TEXT =
+  "この回は既定のブランチとの衝突の解消も含みます。";
+
+/**
+ * 衝突の解消も行う実行の回に添える行を返す。画面の回と `afkctl show` が、同じ文を出す。
+ *
+ * 依頼に書いていない解消も、ファクトリーが同じ実行に載せることがあるので、依頼の文とは別に伝える。
+ *
+ * @param run 実行。`resolvesConflict` は、欄を持たない古いサーバーでは undefined で、解消を含まないものとする。
+ * @returns 出す行。解消を含まなければ空。
+ */
+export function resolvesConflictLines(run: {
+  readonly resolvesConflict?: boolean;
+}): readonly string[] {
+  return run.resolvesConflict === true ? [RESOLVES_CONFLICT_TEXT] : [];
+}
+
 /** 詳細に出す、衝突の知らせ。画面と CLI が同じ文を出す。 */
 export type PullRequestConflictNotice = {
   readonly title: string;

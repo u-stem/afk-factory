@@ -703,6 +703,8 @@ export type NewGithubEntry = NewChangeRequestEntry & {
  *
  * - `request_answered`: すべての中身に、質問への答え(`answer`)を返した
  * - `request_declined`: 直さないと決めた中身(`decline`)があり、直した(`fix`)中身はない
+ *
+ * 頼まれていない衝突の解消も載せた実行は、解消を push しても、依頼への答えだけで終えたものとして、同じに決める。
  */
 export type NoCommitEnding = "request_answered" | "request_declined";
 

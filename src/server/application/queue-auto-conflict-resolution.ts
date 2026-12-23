@@ -8,6 +8,7 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type {
   InReviewRun,
+  Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -15,6 +16,7 @@ import type { PullRequestConflicts } from "@/server/application/pull-request-con
 import { queueEntry } from "@/server/application/queue-change-request";
 import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
 import {
+  type AutoResolutionFacts,
   type AutoResolutionRefusal,
   judgeAutoResolution,
 } from "@/server/domain/auto-resolution";
@@ -28,13 +30,65 @@ import { AUTO_CONFLICT_ENTRY_BODY } from "@/server/domain/change-request";
  */
 export type QueueAutoConflictResolution = (
   origin: InReviewRun,
-  pullRequest: {
-    readonly baseRefName: string | null;
-    readonly headSha: string | null;
-    readonly approved: boolean | null;
-    readonly autoMerge: boolean | null;
-  },
+  pullRequest: ResolvablePullRequest,
 ) => void;
+
+/** 衝突を解消してよいかを決めるのに使う、開いている PR の値。GitHub から読めなかった値は null。 */
+export type ResolvablePullRequest = Pick<
+  AutoResolutionFacts,
+  "baseRefName" | "headSha" | "approved" | "autoMerge"
+>;
+
+/** PR ごとの事実(`pullRequestResolutionFacts`)を読む保存先と、レビューを待つかを答える関数。 */
+export type PullRequestResolutionFactsDeps = {
+  readonly runs: Pick<
+    RunRepository,
+    "findById" | "lastPushedSha" | "pushedAfter" | "pushedSince"
+  >;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    "listMarksByPullRequest" | "lastAutomaticAttempt"
+  >;
+  /** PR のレビューのために、解消を待たせるか。着手の確かめと同じものを渡す。 */
+  readonly reviewHold: ReviewResolutionHold;
+};
+
+/**
+ * 衝突を解消してよいかの事実(`AutoResolutionFacts`)のうち、PR ごとに読むものを集める。何も書かない。
+ *
+ * 自動の解消を並べるときと、修正の実行に衝突の解消を載せるとき(`joinableStatus`)が、同じ事実を同じ読み方で使うため、ここに1つだけ置く。
+ *
+ * @param deps 保存先と、レビューを待つかを答える関数。
+ * @param origin PR を作った実行。
+ * @param pullRequest 開いている PR の値。
+ * @param startingRunId 着手の直前の状態として読むときの、今の修正の実行の ID(`commentIntakeOf`)。省くと、今の状態を読む。
+ */
+export function pullRequestResolutionFacts(
+  deps: PullRequestResolutionFactsDeps,
+  origin: Run,
+  pullRequest: ResolvablePullRequest,
+  startingRunId?: string,
+): Omit<AutoResolutionFacts, "conflicting" | "item" | "autoRun" | "queued"> {
+  const attempt = deps.changeRequests.lastAutomaticAttempt(origin.id);
+  return {
+    defaultBranch: origin.defaultBranch,
+    baseRefName: pullRequest.baseRefName,
+    headSha: pullRequest.headSha,
+    approved: pullRequest.approved,
+    autoMerge: pullRequest.autoMerge,
+    pushedSha: deps.runs.lastPushedSha(origin.id),
+    commentIntake: commentIntakeOf(
+      deps,
+      origin.workItemId,
+      origin.id,
+      null,
+      startingRunId,
+    ),
+    lastAttempt:
+      attempt === undefined ? undefined : attemptResult(deps, origin, attempt),
+    reviewUndecided: deps.reviewHold(origin),
+  };
+}
 
 /**
  * 確認待ちの PR が既定のブランチと衝突しているとき、ファクトリーが自分で衝突の解消の依頼(`auto_conflict`)を並べるユースケースを作る。
@@ -52,30 +106,21 @@ export type QueueAutoConflictResolution = (
  * @param deps 作業項目、実行、修正依頼、設定の保存先と、衝突の印の置き場と、時刻と ID の ports、並べた後に着手の確かめを促す関数。
  * @returns PR の取り込みが、衝突の印を付けた直後に呼ぶ関数。
  */
-export function createQueueAutoConflictResolution(deps: {
-  readonly workItems: Pick<WorkItemRepository, "findById">;
-  readonly runs: Pick<
-    RunRepository,
-    "findById" | "lastPushedSha" | "pushedAfter" | "pushedSince"
-  >;
-  readonly changeRequests: Pick<
-    ChangeRequestRepository,
-    | "add"
-    | "appendToQueued"
-    | "findQueued"
-    | "findByRunId"
-    | "listMarksByPullRequest"
-    | "lastAutomaticAttempt"
-  >;
-  readonly settings: Pick<FactorySettingsRepository, "get">;
-  readonly conflicts: Pick<PullRequestConflicts, "has" | "setAwaitsReview">;
-  /** PR のレビューのために、解消を待たせるか。着手の確かめと同じものを渡す。 */
-  readonly reviewHold: ReviewResolutionHold;
-  readonly clock: Clock;
-  readonly idGenerator: IdGenerator;
-  /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
-  readonly onMayStart: () => void;
-}): QueueAutoConflictResolution {
+export function createQueueAutoConflictResolution(
+  deps: PullRequestResolutionFactsDeps & {
+    readonly workItems: Pick<WorkItemRepository, "findById">;
+    readonly changeRequests: Pick<
+      ChangeRequestRepository,
+      "add" | "appendToQueued" | "findQueued" | "findByRunId"
+    >;
+    readonly settings: Pick<FactorySettingsRepository, "get">;
+    readonly conflicts: Pick<PullRequestConflicts, "has" | "setAwaitsReview">;
+    readonly clock: Clock;
+    readonly idGenerator: IdGenerator;
+    /** 新しい依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+    readonly onMayStart: () => void;
+  },
+): QueueAutoConflictResolution {
   // 並べなければ、その理由を返す。並べたときと、項目を引けないときは undefined。
   const queueOrRefuse = (
     ...[origin, pullRequest]: Parameters<QueueAutoConflictResolution>
@@ -90,24 +135,12 @@ export function createQueueAutoConflictResolution(deps: {
     // 削除の印を付けた項目は、引けない。PR は読むが、衝突の解消は並べない。
     const item = deps.workItems.findById(origin.workItemId);
     if (item === undefined) return undefined;
-    const attempt = deps.changeRequests.lastAutomaticAttempt(origin.id);
     const verdict = judgeAutoResolution({
       conflicting,
       item,
       autoRun,
       queued: false,
-      defaultBranch: origin.defaultBranch,
-      baseRefName: pullRequest.baseRefName,
-      headSha: pullRequest.headSha,
-      approved: pullRequest.approved,
-      autoMerge: pullRequest.autoMerge,
-      pushedSha: deps.runs.lastPushedSha(origin.id),
-      commentIntake: commentIntakeOf(deps, item.id, origin.id, null),
-      lastAttempt:
-        attempt === undefined
-          ? undefined
-          : attemptResult(deps, origin, attempt),
-      reviewUndecided: deps.reviewHold(origin),
+      ...pullRequestResolutionFacts(deps, origin, pullRequest),
     });
     if (!verdict.ok) return verdict.reason;
     // 決まりに合うと分かってから、ID を使う。
@@ -141,7 +174,7 @@ function attemptResult(
       "findById" | "pushedAfter" | "pushedSince"
     >;
   },
-  origin: InReviewRun,
+  origin: Pick<Run, "id">,
   attempt: AutomaticAttempt,
 ): { readonly pushedSha: string | null; readonly pushedSince: boolean } {
   if (attempt.runId === null) {
