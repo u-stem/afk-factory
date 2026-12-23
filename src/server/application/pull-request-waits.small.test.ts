@@ -182,6 +182,8 @@ type Options = {
   readonly handoffUndecided?: boolean;
   readonly rereviewUndecided?: boolean;
   readonly postPending?: boolean;
+  /** 投稿の記録を読むと、例外を投げる。 */
+  readonly postUnreadable?: boolean;
   /** PR が既定のブランチと衝突しているか。 */
   readonly conflicting?: boolean;
   /** 衝突の自動の解消が、レビューだけを待っている印。 */
@@ -310,7 +312,12 @@ function setUp(options: Options = {}) {
       },
       handoffUndecided: () => options.handoffUndecided ?? false,
     },
-    cleanReviews: { postPending: () => options.postPending ?? false },
+    cleanReviews: {
+      postPending: () => {
+        if (options.postUnreadable === true) throw new Error("invalid post");
+        return options.postPending ?? false;
+      },
+    },
     automatedIdle: () => (autoRun ? options.usage : "auto_run_off"),
     // 人が頼んだ作業は、使用率では止まらない。
     humanIdle: () =>
@@ -802,6 +809,32 @@ describe("factoryWaitOf", () => {
     ).toBeNull();
   });
 
+  // GitHub のコメントも、人が頼み終えたものである。使用率で待つ間も、下がればひとりでに始まる。
+  test.each<[ChangeRequestEntryKind, Options]>([
+    ["review_comment", {}],
+    ["review", {}],
+    ["issue_comment", {}],
+    ["issue_comment", { usage: "usage_threshold" }],
+    ["issue_comment", { usage: "usage_limited" }],
+  ])(
+    "tells the change request from GitHub in a conflict (%s, %o)",
+    (request, options) => {
+      expect(factoryWaitOf({ conflicting: true, request, ...options })).toEqual(
+        QUEUED,
+      );
+    },
+  );
+
+  test("leaves a conflict to the person when the auto run is off for a request from GitHub", () => {
+    expect(
+      factoryWaitOf({
+        conflicting: true,
+        request: "issue_comment",
+        autoRun: false,
+      }),
+    ).toBeNull();
+  });
+
   test("leaves a conflict to the person when the change request of a person cannot start", () => {
     expect(
       factoryWaitOf({
@@ -876,6 +909,20 @@ describe("factoryWaitOf", () => {
       }),
     ).toBeNull();
     expect(errors).toEqual([new Error("invalid row")]);
+  });
+
+  test("keeps an item whose post cannot be read in the turn of the person, also with a queued change request", () => {
+    const errors: unknown[] = [];
+
+    expect(
+      factoryWaitOf({
+        review: "reported",
+        postUnreadable: true,
+        request: "screen",
+        onError: (error) => errors.push(error),
+      }),
+    ).toBeNull();
+    expect(errors).toEqual([new Error("invalid post")]);
   });
 
   test("keeps an item whose runs cannot be read in the turn of the person", () => {

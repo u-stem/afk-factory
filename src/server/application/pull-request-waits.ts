@@ -363,12 +363,12 @@ export function createPullRequestWaits(deps: {
         const { origin, review, request, wait } = read;
         return factoryWaitOf(wait, {
           reviewNumber: review?.number ?? null,
-          // 人が解かないと始まらない依頼があれば、待ちの動く側が人になり、ここには来ない。残った人の依頼は、ひとりでに始まる。
+          // 人が解かないと始まらない依頼があれば、待ちの動く側が人になり、ここには来ない。残った人の依頼は、GitHub のコメントの依頼も、使用率か利用の上限を待つ依頼も、ひとりでに始まる。
           heldByConflict: () =>
             origin !== undefined &&
             deps.conflicts.has(origin.id) &&
             !conflictAwaitsReview(deps, item.id, origin.id) &&
-            !someEntryAnswers("startsWithoutAutoRun", request?.entries ?? []),
+            !someEntryAnswers("isAskedByPerson", request?.entries ?? []),
         });
       }),
     requestWaitOf,
