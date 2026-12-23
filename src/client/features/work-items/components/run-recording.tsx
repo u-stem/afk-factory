@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
+import { StateSwap } from "@/client/components/state-swap";
 import { Button } from "@/client/components/ui/button";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import { useRecordingVideo } from "@/client/features/work-items/hooks/use-recording-video";
@@ -21,6 +22,22 @@ import { isFocusLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import { shortSha } from "@/shared/review-report-text";
+
+// 読む間の表示。録画は手元のサーバーから読むので、ふつうはすぐ終わる。骨組みが一瞬だけ見えないよう、待ちが続いたときだけ出す。
+// それまでも、録画の場所は空けておく。録画が出たときに、下の内容が跳ばないようにするため。
+function LoadingVideo() {
+  const waitedLong = usePendingDelay(true);
+  return (
+    <div aria-busy="true" className="aspect-video max-h-[70svh] w-full">
+      {waitedLong && (
+        <>
+          <span className="sr-only">読み込んでいます</span>
+          <Skeleton aria-hidden="true" className="size-full" />
+        </>
+      )}
+    </div>
+  );
+}
 
 // 読めなかったときの枠。形は「ワークフローの変更」の読めなかった枠と揃える。
 function FailedVideo({
@@ -62,6 +79,7 @@ function FailedVideo({
 // 録画。幅は、回の中身の幅に収め、縦に長い録画は、画面の高さに収める。自動では再生しない。
 // 「再読み込み」を押して読めたとき(`takesFocus`)は、ボタンが消えて行き場を失ったフォーカスを受ける。
 // 画面を開いた直後も、フォーカスはどこにもない。そのときに奪うと、画面が録画まで流れるので、受けない。
+// 大きさが分かるまでは、読む間の表示と同じ 16:9 で場所を取る。分かったら、録画の比に従う。
 function Video({
   url,
   label,
@@ -85,7 +103,7 @@ function Video({
       playsInline
       preload="metadata"
       aria-label={label}
-      className="block h-auto max-h-[70svh] w-full max-w-full rounded-lg border border-border bg-muted/40 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="block aspect-[auto_16/9] h-auto max-h-[70svh] w-full max-w-full rounded-lg border border-border bg-muted/40 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     />
   );
 }
@@ -108,22 +126,19 @@ function RecordedVideo({
         {RECORDING_LABEL} ·{" "}
         <code className="font-mono">{shortSha(headSha)}</code>
       </p>
-      {video.kind === "loading" && (
-        <div aria-busy="true">
-          <span className="sr-only">読み込んでいます</span>
-          <Skeleton aria-hidden="true" className="aspect-video w-full" />
-        </div>
-      )}
-      {video.kind === "failed" && (
-        <FailedVideo reloading={video.reloading} onReload={reload} />
-      )}
-      {video.kind === "ready" && (
-        <Video
-          url={video.url}
-          label={recordingVideoLabel(attempt)}
-          takesFocus={reloaded}
-        />
-      )}
+      <StateSwap swapKey={video.kind}>
+        {video.kind === "loading" && <LoadingVideo />}
+        {video.kind === "failed" && (
+          <FailedVideo reloading={video.reloading} onReload={reload} />
+        )}
+        {video.kind === "ready" && (
+          <Video
+            url={video.url}
+            label={recordingVideoLabel(attempt)}
+            takesFocus={reloaded}
+          />
+        )}
+      </StateSwap>
     </div>
   );
 }
