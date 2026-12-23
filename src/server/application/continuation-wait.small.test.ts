@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  continuationBlocksOf,
   type ContinuationWait,
   continuationWaitOf,
 } from "@/server/application/continuation-wait";
 import type { FactoryStop } from "@/server/application/factory-stops";
+import { createStartBlocks } from "@/server/application/start-blocks";
 
 type Item = Parameters<typeof continuationWaitOf>[0];
 
@@ -72,4 +74,34 @@ describe("continuationWaitOf", () => {
 
     expect([wait, reads]).toEqual([null, 0]);
   });
+});
+
+describe("continuationBlocksOf", () => {
+  // 重なりの印と、渡した確かめの印を持つ項目の、出す理由。
+  function reasonOf(
+    check: "no_push" | "missing_config" | null,
+    wait: ContinuationWait | null,
+  ) {
+    const blocks = createStartBlocks();
+    if (check !== null) {
+      blocks.set("id-1", { reason: check, repository: "acme/web" });
+    }
+    blocks.setWait("id-1", "repository_busy");
+    return continuationBlocksOf(blocks, wait).reasonOf("id-1");
+  }
+
+  test("tells the repository that a person must fix before the overlap while the factory holds", () => {
+    expect(reasonOf("no_push", "update_pending")).toBe("no_push");
+  });
+
+  test("tells the overlap when the factory does not hold", () => {
+    expect(reasonOf("no_push", null)).toBe("repository_busy");
+  });
+
+  test.each([null, "missing_config"] as const)(
+    "keeps the overlap when no mark stops the continuation (%s)",
+    (check) => {
+      expect(reasonOf(check, "held")).toBe("repository_busy");
+    },
+  );
 });

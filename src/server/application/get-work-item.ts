@@ -2,6 +2,7 @@ import type { CommentIntakeBackoff } from "@/server/application/comment-intake-b
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import {
+  continuationBlocksOf,
   type ContinuationWait,
   continuationWaitOf,
 } from "@/server/application/continuation-wait";
@@ -766,9 +767,18 @@ export function createGetWorkItem(deps: {
       open !== undefined,
       cancelReason === "pr_closed" || cancelReason === "pr_taken",
     );
+    const continuationWait = continuationWaitOf(
+      continuationFactsOf(item, stop, allRuns),
+      deps.factoryStops,
+    );
     return {
       ...item,
-      ...resolveWorkItemStart(item, repositories, deps.blocks, now),
+      ...resolveWorkItemStart(
+        item,
+        repositories,
+        continuationBlocksOf(deps.blocks, continuationWait),
+        now,
+      ),
       canceledMidRun,
       patternJudgementPending: patternJudgementPending({
         ...item,
@@ -861,10 +871,7 @@ export function createGetWorkItem(deps: {
               runId: allRuns[0]?.id ?? null,
             })
           : null,
-      continuationWait: continuationWaitOf(
-        continuationFactsOf(item, stop, allRuns),
-        deps.factoryStops,
-      ),
+      continuationWait,
       doneReason,
       // 元の Issue の扱いは、変更不要で完了にした、元が Issue の項目だけが持つ。予定がなければ、人が閉じないと選んだ。
       issueClose:

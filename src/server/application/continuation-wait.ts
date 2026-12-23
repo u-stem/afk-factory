@@ -1,4 +1,8 @@
 import type { FactoryStop } from "@/server/application/factory-stops";
+import {
+  isAccessBlocked,
+  type StartBlocks,
+} from "@/server/application/start-blocks";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 // ファクトリー全体の理由ごとの、続きを待つ項目に言うもの。言わない理由は null。
@@ -54,4 +58,31 @@ export function continuationWaitOf(
     if (wait !== null) return wait;
   }
   return null;
+}
+
+/**
+ * 続きを待つ項目の、着手できない理由を決めるときに読む印を返す。
+ *
+ * 出す理由は、待ちの印が先なので、ほかの実行との重なりが、リポジトリを使えない印を隠す(`StartBlocks.reasonOf`)。
+ * 画面と CLI は、`continuationWait` があると、重なりの代わりに、いつ始まるかを言う。
+ * 人が直すまで始まらない項目で、そう言わないよう、ファクトリー全体の理由がある間は、リポジトリを使えない印を先に返す。
+ *
+ * @param blocks 着手できない印の置き場。
+ * @param wait 続きを止めているファクトリー全体の理由(`continuationWaitOf`)。
+ * @returns `resolveWorkItemStart` に渡す印の読み。理由がなければ、元の置き場のまま。
+ */
+export function continuationBlocksOf(
+  blocks: Pick<StartBlocks, "get" | "reasonOf">,
+  wait: ContinuationWait | null,
+): Pick<StartBlocks, "get" | "reasonOf"> {
+  if (wait === null) return blocks;
+  return {
+    get: blocks.get,
+    reasonOf: (workItemId) => {
+      const check = blocks.get(workItemId);
+      return isAccessBlocked(check)
+        ? check?.reason
+        : blocks.reasonOf(workItemId);
+    },
+  };
 }

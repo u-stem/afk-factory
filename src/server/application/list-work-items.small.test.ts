@@ -738,6 +738,16 @@ describe("createListWorkItems", () => {
     expect(listWorkItems().items[0]?.inputState).toBe("queued");
   });
 
+  test("tells the denied repository of an item whose continuation the factory holds", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
+      queuedInputItemIds: ["id-1"],
+      factoryStops: ["held"],
+      marks: { "id-1": { reason: "no_push", repository: "acme/web" } },
+    });
+
+    expect(listWorkItems().items[0]?.startBlocker).toBe("no_push");
+  });
+
   test("tells why an answered item does not go on yet", () => {
     const listWorkItems = setUp([{ ...SUMMARY, status: "awaiting_input" }], {
       queuedInputItemIds: ["id-1"],

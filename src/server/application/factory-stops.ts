@@ -13,7 +13,7 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
 // - `usage`: `factoryStopsOf` が決め、着手の確かめが、設定のファイルを読んだ後に見る
 // - `probed`: 外のコマンドを動かして確かめる。読むたびに動かせないので、`factoryStopsOf` は答えない
 // - `work`: 始める作業の側の理由
-// 理由を足すと、ここで分けるまで型検査が通らない。`gate` か `usage` に足すと、止めているものを答える側(`pull-request-waits.ts`)も、扱うまで通らない。
+// 理由を足すと、ここで分けるまで型検査が通らない。`gate` か `usage` に足すと、止めているものを答える側(`pull-request-waits.ts`、`finding-fix-progress.ts`、`continuation-wait.ts`)も、扱うまで通らない。
 const REASON_SCOPES = {
   held: "gate",
   auto_run_off: "gate",
@@ -50,7 +50,7 @@ export type FactoryStop = ReasonIn<"gate" | "usage">;
 /**
  * 新しい作業を始めない、ファクトリー全体の理由を、当たるものすべて並べる。
  *
- * 着手の確かめと、確認待ちの PR を止めているものの答え(`pull-request-waits.ts`)が、この1つの関数を使う。
+ * 着手の確かめと、確認待ちの PR を止めているものの答え(`pull-request-waits.ts`)と、指摘の修正の待ち(`finding-fix-progress.ts`)と、続きの待ち(`continuation-wait.ts`)が、この1つの関数を使う。
  * 着手の確かめは、`gate` と `usage` の理由を別の段で見るので、最初の1つではなく、すべてを返す。
  * ログインと道具の確かめは、読むたびに claude と gh を動かすことになるので、ここでは答えない。読む口を引数に持たず、同期で返すのは、そのためである。
  * `update_pending` は、動いている実行の有無を見ない。なければ、着手の確かめが先に予約して、`held` で終わるため。

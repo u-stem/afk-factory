@@ -1,4 +1,5 @@
 import {
+  continuationBlocksOf,
   type ContinuationWait,
   continuationWaitOf,
 } from "@/server/application/continuation-wait";
@@ -245,15 +246,24 @@ export function createListWorkItems(deps: {
     );
     return {
       items: items.map((item) => {
+        const run = latestRuns.get(item.id) ?? null;
+        const inputState = inputStateOf(
+          item,
+          queuedInputItemIds,
+          unansweredItemIds,
+        );
+        const continuationWait = continuationWaitOf(
+          { status: item.status, inputState, run },
+          deps.factoryStops,
+        );
         const start = resolveWorkItemStart(
           item,
           item.effectiveProductId === null
             ? undefined
             : productRepositories.get(item.effectiveProductId),
-          deps.blocks,
+          continuationBlocksOf(deps.blocks, continuationWait),
           now,
         );
-        const run = latestRuns.get(item.id) ?? null;
         const waiting =
           item.kind === "review"
             ? deps.findingFixes.waitingOf({
@@ -267,11 +277,6 @@ export function createListWorkItems(deps: {
           item.status === "in_review" &&
           run !== null &&
           deps.conflicts.has(pullRequestRunId(run));
-        const inputState = inputStateOf(
-          item,
-          queuedInputItemIds,
-          unansweredItemIds,
-        );
         return {
           ...item,
           run,
@@ -286,10 +291,7 @@ export function createListWorkItems(deps: {
               : null,
           splitParent: splitParents.has(item.id),
           inputState,
-          continuationWait: continuationWaitOf(
-            { status: item.status, inputState, run },
-            deps.factoryStops,
-          ),
+          continuationWait,
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,
           findingFixOrigin: waiting?.origin ?? null,
