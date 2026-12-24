@@ -9,7 +9,7 @@ export type FileChange = {
   readonly path: string;
   /**
    * 消した行の数。数えていないときは省く。バイナリで git が数えなかったときは null。
-   * 既存のテストの変更の印(`test_changed`)だけが読む。省くか null なら、消した行があるものとして扱う。
+   * 既存のテストの変更の印(`test_changed`)と、再レビューを省く判断(`changesOnlyDocsAndTests`)が読む。省くか null なら、消した行があるものとして扱う。
    */
   readonly deleted?: number | null;
 };

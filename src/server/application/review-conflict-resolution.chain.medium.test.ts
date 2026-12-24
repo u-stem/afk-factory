@@ -319,6 +319,10 @@ function setUp(duringReview: () => void = () => undefined) {
         autoMerge: false,
       }),
     },
+    git: {
+      treeDiff: async () => [],
+      readBlob: async () => ({ kind: "text", text: "" }),
+    },
     clock: { now: () => now },
     onMayStart: () => undefined,
     log: () => undefined,

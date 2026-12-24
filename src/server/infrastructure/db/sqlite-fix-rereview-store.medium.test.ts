@@ -249,10 +249,10 @@ describe("listUndecided", () => {
         fixRun: { id: "run-fix", pushedSha: PUSHED, finishedAt: FIX_FINISHED },
         originStatus: "in_review",
         findingCount: 2,
-        nitsFix: {
+        lightFix: {
           report: report(),
           previousFindingCount: 0,
-          entries: [{ findingIndex: 0, fixed: false }],
+          entries: [{ findingIndex: 0, answer: null }],
           resolvedConflict: false,
           relabelKept: false,
         },
@@ -704,7 +704,7 @@ describe("start", () => {
 
 describe("the facts for skipping the re-review", () => {
   function facts() {
-    return undecided()[0]?.nitsFix;
+    return undecided()[0]?.lightFix;
   }
 
   // 渡した指摘に、修正の実行が答えたことにする。
@@ -713,15 +713,15 @@ describe("the facts for skipping the re-review", () => {
   }
 
   test.each([
-    ["fix", true],
-    ["decline", false],
-    ["answer", false],
-  ])("says whether the fix run fixed the finding (%s)", (kind, fixed) => {
+    ["fix", "fixed"],
+    ["decline", "declined"],
+    ["answer", null],
+  ] as const)("tells what the fix run answered (%s)", (kind, answer) => {
     addOrigin();
     handOffAndFix(addReview());
     reply(kind);
 
-    expect(facts()?.entries).toEqual([{ findingIndex: 0, fixed }]);
+    expect(facts()?.entries).toEqual([{ findingIndex: 0, answer }]);
   });
 
   test("does not take a reply that was not written at a limit as a fix", () => {
@@ -731,7 +731,7 @@ describe("the facts for skipping the re-review", () => {
       sql`UPDATE change_request_entries SET reply_kind = 'fix', reply_body = ${limitedReplyBody("budget_exceeded")}`,
     );
 
-    expect(facts()?.entries).toEqual([{ findingIndex: 0, fixed: false }]);
+    expect(facts()?.entries).toEqual([{ findingIndex: 0, answer: null }]);
   });
 
   test("gives no position to what is not a finding of the review", () => {
@@ -744,7 +744,7 @@ describe("the facts for skipping the re-review", () => {
 
     expect(facts()?.entries).toContainEqual({
       findingIndex: null,
-      fixed: true,
+      answer: "fixed",
     });
   });
 

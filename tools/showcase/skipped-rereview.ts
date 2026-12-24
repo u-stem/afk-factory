@@ -1,7 +1,7 @@
 /**
  * 再レビューを省いて完了にしたレビューの見本。
  *
- * ファクトリーが作った PR のレビューが、細かい指摘(`nits`)だけを書き、元の項目の修正の実行が、すべて直して push した後の形で足す。
+ * ファクトリーが作った PR のレビューが、決まりに反する指摘(`nits`)だけを書き、元の項目の修正の実行が、文書とテストだけを変えて、すべて直して push した後の形で足す。
  * 指摘を渡す、修正を始める、省いて完了にする、の3つは、サーバーと同じ保存先を通す。詳細の「もう一度レビューする」が、本物と同じ記録から出るようにするため。
  *
  * 指摘を渡して修正を始めるまでの書き方は、修正を待つレビューの見本(`finding-fix-wait.ts`)も使う。
@@ -50,19 +50,19 @@ const REVIEWED_SEED = "7";
 
 const FINDINGS = [
   {
-    path: "src/orders/order-list.tsx",
+    path: "docs/orders.md",
     line: 24,
     label: "nits",
-    title: "変数の名前が、中身と合っていない",
-    body: "`items` には注文が入る。`orders` にすると、後の行と揃う。",
+    title: "文書が、前の並べ替えの順を言っている",
+    body: "新しい順に変えたので、「古い順に並ぶ」と書いた行が合わない。",
     checked: [],
   },
   {
-    path: "src/orders/order-list.tsx",
+    path: "src/orders/order-list.test.tsx",
     line: 41,
     label: "nits",
-    title: "コメントが、前の並べ替えの順を言っている",
-    body: "新しい順に変えたので、「古い順」と書いたコメントが合わない。",
+    title: "同じ時刻の注文の順を、確かめるテストがない",
+    body: "テストの決まりは、並べ替えに、同じ値の場合のテストを求めている。",
     checked: [],
   },
 ] as const satisfies ReviewReport["findings"];

@@ -14,14 +14,12 @@ import type {
   FixRereviewState,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
-import {
-  isChangeRequestReplyKind,
-  saysFixed,
-} from "@/server/domain/change-request";
+import { isChangeRequestReplyKind } from "@/server/domain/change-request";
 import {
   type FixRereviewOutcome,
   isFixRereviewOutcome,
-  type NitsFixFacts,
+  lightAnswerOf,
+  type LightFixFacts,
 } from "@/server/domain/finding-fix-rereview";
 import type {
   ReviewReport,
@@ -134,7 +132,7 @@ export function createSqliteFixRereviewStore(
   function carriedEntries(
     fixRunId: string,
     reviewRunId: string,
-  ): NitsFixFacts["entries"] {
+  ): LightFixFacts["entries"] {
     return db
       .select({
         reviewRunId: reviewFindingHandoffs.reviewRunId,
@@ -156,11 +154,11 @@ export function createSqliteFixRereviewStore(
       .map((entry) => ({
         findingIndex:
           entry.reviewRunId === reviewRunId ? entry.findingIndex : null,
-        // 上限に達して書けなかった返事は、直したと言っていないので、再レビューを省かせない。
-        fixed:
-          entry.replyKind !== null &&
-          isChangeRequestReplyKind(entry.replyKind) &&
-          saysFixed({ kind: entry.replyKind, body: entry.replyBody ?? "" }),
+        answer: lightAnswerOf(
+          entry.replyKind !== null && isChangeRequestReplyKind(entry.replyKind)
+            ? { kind: entry.replyKind, body: entry.replyBody ?? "" }
+            : null,
+        ),
       }));
   }
 
@@ -261,7 +259,7 @@ export function createSqliteFixRereviewStore(
               },
               originStatus,
               findingCount: report === null ? 0 : report.findings.length,
-              nitsFix: {
+              lightFix: {
                 report,
                 previousFindingCount:
                   report === null ? null : previousFindingCount(report),

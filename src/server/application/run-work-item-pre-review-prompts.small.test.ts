@@ -143,7 +143,7 @@ describe("preReviewReportPrompt", () => {
     const text = preReviewReportPrompt(false);
 
     expect(
-      ["`must`:", "`imo`:", "`nits`:", "`q`:"].map((label) =>
+      ["`must`:", "`nits`:", "`imo`:", "`q`:"].map((label) =>
         text.includes(label),
       ),
     ).toEqual([true, true, true, true]);

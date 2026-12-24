@@ -272,7 +272,7 @@ const METRICS: Metrics = {
     costUsdPerExecutedReview: 2,
     costUsdPerReadOnlyReview: 0.5,
     activeMsPerReview: 120_000,
-    findingCounts: { must: 1, imo: 2, nits: 0, q: 1 },
+    findingCounts: { must: 1, nits: 0, imo: 2, q: 1 },
     findingTotal: 4,
     withoutFindings: { numerator: 1, denominator: 3 },
     withMust: { numerator: 1, denominator: 3 },
@@ -2434,7 +2434,7 @@ describe("tools/call: results", () => {
               outcome: "reviewed",
               reason: null,
               costUsd: 0.75,
-              findingCounts: { must: 2, imo: 0, nits: 1, q: 0 },
+              findingCounts: { must: 2, nits: 1, imo: 0, q: 0 },
             },
             {
               outcome: "skipped",

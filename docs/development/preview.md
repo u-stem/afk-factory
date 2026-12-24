@@ -333,7 +333,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - サーバーが起動のときに、Issue の様子を読み直すためである
     - 閉じている途中の Issue だけは、書かない
       - 書くと、サーバーがすぐに閉じ終えるためである
-- 指摘が NITS だけで、再レビューを省いて完了にしたレビュー（`tools/showcase/skipped-rereview.ts`）
+- 直しが軽かったので、再レビューを省いて完了にしたレビュー（`tools/showcase/skipped-rereview.ts`）
   - 見るのは、`/items/:review-nits-fixed/runs` である
   - 帯の「もう一度レビューする」は、設定の「PR のレビュー」を入れると出る
     - 見本の設定は切である
