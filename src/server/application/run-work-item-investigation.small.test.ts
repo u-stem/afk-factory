@@ -1203,6 +1203,7 @@ describe("an investigation", () => {
               stage: "レビュー",
               target: "ファクトリーの仕組み",
               proposal: { kind: "existing", number: 4 },
+              aspect: null,
             },
           ],
         ]);

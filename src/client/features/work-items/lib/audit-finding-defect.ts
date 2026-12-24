@@ -1,7 +1,7 @@
 /**
  * 監査の指摘から、不具合の項目を足すための読み取りと文。
  *
- * 指摘の本文の先頭の3行(防げた段、直す所、改善案)と、見出しの重さの印は、サーバーの `attributionInstructions`
+ * 指摘の本文の先頭の行(防げた段、直す所、改善案、観点)と、見出しの重さの印は、サーバーの `attributionInstructions`
  * (`src/server/domain/audit-attribution.ts`)が書かせる形である。
  * 層の決まりで、画面はサーバーの domain を import できないので、読み方を写して持つ。
  * 食い違いは、`audit-finding-server-parity.medium.test.ts` が確かめる。
@@ -19,6 +19,7 @@ const SEVERITY_MARKS = ["【重大】", "【中】", "【軽微】"] as const;
 const STAGE_LABEL = "防げた段";
 const TARGET_LABEL = "直す所";
 const PROPOSAL_LABEL = "改善案";
+const ASPECT_LABEL = "観点";
 
 const STAGES: ReadonlySet<string> = new Set([
   "登録の前の確かめ",
@@ -121,7 +122,7 @@ export type ProductFinding = {
   readonly heading: string;
   /** 重さの印の付いた見出し。引用に使う。 */
   readonly marked: string;
-  /** 先頭の3行を除いた本文。見えない文字と、描画されない HTML は除いてある。 */
+  /** 先頭の決まった行を除いた本文。見えない文字と、描画されない HTML は除いてある。 */
   readonly body: string;
   /** 閉じていない HTML の構文のために、本文の末尾まで除いたか。 */
   readonly cut: boolean;
@@ -152,25 +153,31 @@ function readableProposal(value: string): boolean {
   );
 }
 
-// 本文の先頭の空でない3行を読み、直す所にプロダクトのコードを含むなら、3行より後の本文を返す。
+// 本文の先頭の空でない行を読み、直す所にプロダクトのコードを含むなら、その行より後の本文を返す。
+// 先頭の行は、4行の中に「観点」があれば4行で、なければ3行である。観点を頼む前の監査は、3行だけを書いている。
 function bodyAfterHead(body: string): string | undefined {
   const lines = body.split("\n");
-  const head = lines
+  const four = lines
     .map((line, index) => ({ line, index }))
     .filter(({ line }) => line.trim() !== "")
-    .slice(0, 3);
+    .slice(0, 4);
+  const labelOf = (line: string): string =>
+    line.slice(0, Math.max(0, line.search(/[:：]/u))).trim();
+  const length = four.some(({ line }) => labelOf(line) === ASPECT_LABEL)
+    ? 4
+    : 3;
+  const head = four.slice(0, length);
   const valueOf = (label: string): string | undefined => {
     const hits = head.flatMap(({ line }) => {
-      const colon = line.search(/[:：]/u);
-      return colon >= 0 && line.slice(0, colon).trim() === label
-        ? [line.slice(colon + 1).trim()]
+      return labelOf(line) === label
+        ? [line.slice(line.search(/[:：]/u) + 1).trim()]
         : [];
     });
     return hits.length === 1 ? hits[0] : undefined;
   };
   const stage = valueOf(STAGE_LABEL);
   const proposal = valueOf(PROPOSAL_LABEL);
-  const last = head[2];
+  const last = head[length - 1];
   if (
     last === undefined ||
     stage === undefined ||
@@ -187,7 +194,7 @@ function bodyAfterHead(body: string): string | undefined {
 /**
  * 指摘が、直す所にプロダクトのコードを含む、読める指摘かを調べる。
  *
- * 読めないのは、見出しの先頭に重さの印がないか、本文の先頭の3行が決まった形でない指摘である。
+ * 読めないのは、見出しの先頭に重さの印がないか、本文の先頭の行が決まった形でない指摘である。
  *
  * @param finding 報告の調査内容の1件。
  * @returns 不具合の項目に使う指摘。プロダクトのコードの指摘でないか、読めなければ undefined。

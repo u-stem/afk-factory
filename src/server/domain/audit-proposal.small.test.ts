@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  AUDIT_FIXED_PROPOSALS_PROMPT_MAX,
   AUDIT_PROPOSAL_TREATMENTS,
   AUDIT_PROPOSALS_PROMPT_MAX,
+  type AuditProposalLink,
   type AuditSightingRow,
   compareProposals,
   hasRecurred,
   isAuditProposalTreatment,
+  isFixedProposal,
   type KnownAuditProposal,
   selectProposalsForPrompt,
   summarizeAuditProposals,
@@ -23,10 +26,12 @@ function known(
     number: 1,
     title: "Show the diff to the review",
     stage: "レビュー",
+    aspect: null,
     treatment: "open",
     count: 1,
     lastSeenAt: T1,
     createdAt: T1,
+    fixed: false,
     ...overrides,
   };
 }
@@ -129,6 +134,34 @@ describe("compareProposals", () => {
   });
 });
 
+describe("isFixedProposal", () => {
+  const link = (
+    status: "done" | "running",
+    lastSeenAt: Date | null,
+  ): AuditProposalLink => ({
+    proposalNumber: 1,
+    workItem: {
+      id: "fix-1",
+      number: 20,
+      status,
+      finishedAt: status === "done" ? T2 : null,
+    },
+    lastSeenAt,
+  });
+
+  test.each([
+    ["done and not seen since", link("done", T1), true],
+    ["done and seen again", link("done", T3), false],
+    ["still running", link("running", T1), false],
+    ["not linked to an item", undefined, false],
+  ])(
+    "tells whether a proposal is fixed when it is %s",
+    (_case, given, fixed) => {
+      expect(isFixedProposal(given)).toBe(fixed);
+    },
+  );
+});
+
 describe("selectProposalsForPrompt", () => {
   test("limits the proposals to 15", () => {
     expect(AUDIT_PROPOSALS_PROMPT_MAX).toBe(15);
@@ -150,6 +183,32 @@ describe("selectProposalsForPrompt", () => {
     );
 
     expect(selectProposalsForPrompt(proposals).shown[0]?.number).toBe(35);
+  });
+
+  test("keeps the fixed proposals out of the 15, the latest first", () => {
+    const selected = selectProposalsForPrompt([
+      known({ number: 1, fixed: true, lastSeenAt: T1 }),
+      known({ number: 2 }),
+      known({ number: 3, fixed: true, lastSeenAt: T3 }),
+      known({ number: 4, fixed: true, treatment: "dismissed" }),
+      known({ number: 5, fixed: true, lastSeenAt: T1 }),
+    ]);
+
+    expect([
+      selected.shown.map(({ number }) => number),
+      selected.fixed.map(({ number }) => number),
+    ]).toEqual([[2], [3, 1, 5]]);
+  });
+
+  test("counts the fixed proposals over their own limit", () => {
+    const proposals = Array.from({ length: 18 }, (_, index) =>
+      known({ number: index + 1, fixed: true }),
+    );
+
+    expect(selectProposalsForPrompt(proposals)).toMatchObject({
+      omitted: 0,
+      fixedOmitted: 18 - AUDIT_FIXED_PROPOSALS_PROMPT_MAX,
+    });
   });
 
   test("shows 15 of 35", () => {

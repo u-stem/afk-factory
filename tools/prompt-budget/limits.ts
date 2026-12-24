@@ -99,7 +99,9 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   patternRoutingPrompt: 1_300,
   assistantSystemPrompt: 900,
   assistantQuestionPrompt: 200,
-  mergedAuditText: 4_300,
+  // 観点の行と、その語の意味を足したので上げた。書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増える。
+  // 直した案が再発したら、その番号で挙げさせる文を足したので、さらに上げた。書かないと、別の題の新しい案になり、再発と数えられない。直した案があるときだけに足す。
+  mergedAuditText: 4_800,
   auditProposalDraft: 400,
   childDescription: 200,
   improvementProposalText: 700,

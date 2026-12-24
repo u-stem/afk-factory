@@ -107,6 +107,7 @@ function sighting(overrides: Partial<AuditSighting> = {}): AuditSighting {
     stage: "レビュー",
     target: "ファクトリーの仕組み",
     proposal: { kind: "new", title: "Show the diff to the review" },
+    aspect: null,
     ...overrides,
   };
 }
@@ -494,12 +495,60 @@ describe("known", () => {
         number: 1,
         title: "Show the diff to the review",
         stage: "レビュー",
+        aspect: null,
         treatment: "open",
         count: 2,
         lastSeenAt: T3,
         createdAt: T2,
+        fixed: false,
       },
     ]);
+  });
+
+  test("has the aspect that the most audits gave, whatever the order", () => {
+    addAudit("a1");
+    report("a1", [sighting({ aspect: "impact" })], T1);
+    addAudit("a2");
+    report("a2", [sighting({ aspect: "impact" })], T2);
+    addAudit("a3");
+    report("a3", [sighting({ aspect: "ui" })], T3);
+
+    expect(store().known()[0]?.aspect).toBe("impact");
+  });
+
+  test("counts two findings of one audit once when choosing the aspect", () => {
+    addAudit("a1");
+    report(
+      "a1",
+      [
+        sighting({ index: 0, aspect: "impact" }),
+        sighting({ index: 1, aspect: "impact" }),
+      ],
+      T1,
+    );
+    addAudit("a2");
+    report("a2", [sighting({ aspect: "ui" })], T2);
+
+    expect(store().known()[0]?.aspect).toBe("ui");
+  });
+
+  test("leaves out the findings without an aspect when choosing one", () => {
+    addAudit("a1");
+    report("a1", [sighting({ aspect: "security" })], T1);
+    addAudit("a2");
+    report("a2", [sighting()], T2);
+    addAudit("a3");
+    report("a3", [sighting()], T3);
+
+    expect(store().known()[0]?.aspect).toBe("security");
+  });
+
+  test("fails on an aspect that is not one of the ids", () => {
+    addAudit("a1");
+    report("a1", [sighting({ aspect: "ui" })], T1);
+    db.run(sql`UPDATE audit_proposal_sightings SET aspect = 'speed'`);
+
+    expect(() => store().known()).toThrow("aspect invalid_value");
   });
 
   test("counts an audit that raised the proposal twice once", () => {
@@ -965,6 +1014,31 @@ describe("the work item that is linked to a proposal", () => {
       status: "todo",
       finishedAt: null,
     });
+  });
+
+  test("calls a proposal fixed after its item is done, until it is raised again", () => {
+    const fixed = () => store().known()[0]?.fixed;
+    addAudit("a1");
+    report("a1", [sighting()], T1);
+    link("w1", 1, T1);
+    const before = fixed();
+    items().setStatus("w1", "todo", "running", {
+      at: T2,
+      actor: "factory",
+      reason: "start",
+      runId: null,
+    });
+    items().finish("w1", "running", "done", {
+      at: T2,
+      actor: "factory",
+      reason: "pr_merged",
+      runId: null,
+    });
+    const after = fixed();
+    addAudit("a2");
+    report("a2", [sighting()], T3);
+
+    expect([before, after, fixed()]).toEqual([false, true, false]);
   });
 
   test("reads the newest of the linked items", () => {

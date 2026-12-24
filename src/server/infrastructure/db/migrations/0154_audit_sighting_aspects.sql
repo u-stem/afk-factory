@@ -1,0 +1,1 @@
+ALTER TABLE `audit_proposal_sightings` ADD `aspect` text;

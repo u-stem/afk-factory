@@ -19,6 +19,7 @@ import {
   proposalTitleKey,
   readAuditFindings,
 } from "@/server/domain/audit-attribution";
+import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 
 describe("the words of the attribution", () => {
   test("names the stages that could have prevented a problem", () => {
@@ -79,13 +80,14 @@ describe("the words of the attribution", () => {
 describe("attributionInstructions", () => {
   const lines = attributionInstructions();
 
-  test("asks to write the three lines at the head of the body of a finding", () => {
-    expect(lines.slice(0, 5)).toEqual([
-      "指摘の本文の先頭に、次の3行を、この形のまま書いてください。",
+  test("asks to write the four lines at the head of the body of a finding", () => {
+    expect(lines.slice(0, 6)).toEqual([
+      "指摘の本文の先頭に、次の4行を、この形のまま書いてください。",
       "",
       "防げた段: <語を1つ>",
       "直す所: <語を1つ>",
       "改善案: <次の3つの形のどれか>",
+      "観点: <語を1つ>",
     ]);
   });
 
@@ -139,9 +141,17 @@ describe("attributionInstructions", () => {
     expect(lines.some((line) => line.startsWith(`- ${target}: `))).toBe(true);
   });
 
-  test("offers nothing else as a stage or a target", () => {
+  test.each(REVIEW_ASPECTS)("offers the aspect %s", (aspect) => {
+    expect(lines.some((line) => line.startsWith(`- ${aspect}: `))).toBe(true);
+  });
+
+  test("offers nothing else as a stage, a target or an aspect", () => {
+    // 観点には、どれにも当たらないときの「なし」が1つ加わる。
     expect(lines.filter((line) => line.startsWith("- "))).toHaveLength(
-      AUDIT_PREVENTABLE_STAGES.length + AUDIT_FIX_TARGETS.length,
+      AUDIT_PREVENTABLE_STAGES.length +
+        AUDIT_FIX_TARGETS.length +
+        REVIEW_ASPECTS.length +
+        1,
     );
   });
 
@@ -153,7 +163,7 @@ describe("attributionInstructions", () => {
 
   test("says that a conclusion of no problem needs no such lines", () => {
     expect(lines).toContain(
-      "「問題なし」のときは、指摘がないので、この3行は要りません。",
+      "「問題なし」のときは、指摘がないので、この4行は要りません。",
     );
   });
 });
@@ -270,8 +280,47 @@ describe("readAuditFindings", () => {
         stage: "レビュー",
         target: "ファクトリーの仕組み",
         proposal: { kind: "existing", number: 12 },
+        aspect: null,
       },
     ]);
+  });
+
+  test("reads the aspect of the fourth line", () => {
+    expect(
+      read([...LINES, "改善案: #12", "観点: impact"]).sightings[0]?.aspect,
+    ).toBe("impact");
+  });
+
+  test("reads the lines in another order", () => {
+    expect(
+      read(["観点：security", "改善案: #12", ...LINES]).sightings,
+    ).toMatchObject([
+      { aspect: "security", proposal: { kind: "existing", number: 12 } },
+    ]);
+  });
+
+  test.each([
+    ["none", ["観点: なし"]],
+    ["an unknown word", ["観点: speed"]],
+    ["two aspects in one line", ["観点: impact、ui"]],
+    ["no value", ["観点:"]],
+  ])("keeps the finding without an aspect for %s", (_case, lines) => {
+    expect(read([...LINES, "改善案: #12", ...lines])).toMatchObject({
+      sightings: [{ aspect: null, proposal: { number: 12 } }],
+      unreadable: 0,
+    });
+  });
+
+  test("does not take the line of the aspect for a doubtful answer", () => {
+    expect(
+      read([...LINES, "改善案: #12", "観点: impact"]).sightings[0],
+    ).not.toHaveProperty("doubtful");
+  });
+
+  test("still doubts an answer that follows the four lines", () => {
+    expect(
+      read([...LINES, "改善案: #12", "観点: impact", "改善案: #3"]).sightings,
+    ).toMatchObject([{ doubtful: true }]);
   });
 
   test("reads a new proposal and tidies its title", () => {
@@ -298,6 +347,7 @@ describe("readAuditFindings", () => {
       stage: "検証",
       target: "両方",
       proposal: { kind: "new", title: "検証の抜けを塞ぐ" },
+      aspect: null,
     });
   });
 

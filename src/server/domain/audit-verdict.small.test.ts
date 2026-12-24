@@ -169,6 +169,7 @@ describe("isFactoryOnlyAudit", () => {
     stage: "レビュー",
     target: "ファクトリーの仕組み",
     proposal: { kind: "new", title: "Show the diff to the review" },
+    aspect: null,
   };
   const READ = { sightings: [SIGHTING], unreadable: 0 };
 

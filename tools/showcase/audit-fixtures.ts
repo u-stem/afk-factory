@@ -57,10 +57,11 @@ function finding(
     stage,
     target: "ファクトリーの仕組み",
     proposal: { kind: "new", title },
+    aspect: "acceptance",
   };
 }
 
-// 案ごとの、見本の指摘の見出しと本文。報告の指摘に書く。本文の先頭の3行は、サーバーが頼む形と同じである(`attributionInstructions`)。
+// 案ごとの、見本の指摘の見出しと本文。報告の指摘に書く。本文の先頭の4行は、サーバーが頼む形と同じである(`attributionInstructions`)。
 const FINDING_TEXTS: ReadonlyMap<
   string,
   { readonly heading: string; readonly body: string }
@@ -196,6 +197,7 @@ function reportOf(audit: SeededAudit): InvestigationReport {
           `防げた段: ${sighting.stage}`,
           `直す所: ${sighting.target}`,
           `改善案: 新規: ${sighting.proposal.title}`,
+          `観点: ${sighting.aspect ?? "なし"}`,
           "",
           text.body,
         ].join("\n"),

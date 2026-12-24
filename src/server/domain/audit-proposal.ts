@@ -5,6 +5,7 @@ import {
   type AuditSeverity,
 } from "@/server/domain/audit-attribution";
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
 /**
@@ -39,6 +40,9 @@ export function isAuditProposalTreatment(
 /** 監査の頼みの文に載せる、いまある改善案の数の上限。 */
 export const AUDIT_PROPOSALS_PROMPT_MAX = 15;
 
+/** 監査の頼みの文に載せる、直した後に再発していない改善案の数の上限。上の枠とは別に数える。 */
+export const AUDIT_FIXED_PROPOSALS_PROMPT_MAX = 15;
+
 /** 案から作る作業項目の下書きに載せる、案を挙げた指摘の件数の上限。新しい監査から数える。 */
 export const AUDIT_PROPOSAL_DRAFT_FINDINGS_MAX = 3;
 
@@ -64,6 +68,8 @@ export type KnownAuditProposal = {
   readonly title: string;
   /** 案を作った指摘が答えた、防げた段。 */
   readonly stage: AuditPreventableStage;
+  /** 案を挙げた指摘の観点のうち、いちばん多くの監査が答えたもの。同じ数なら、後に挙がったもの。観点の記録がなければ null。 */
+  readonly aspect: ReviewAspect | null;
   readonly treatment: AuditProposalTreatment;
   /** この案を挙げた監査の数。同じ監査の中の2件は、1回と数える。 */
   readonly count: number;
@@ -71,6 +77,8 @@ export type KnownAuditProposal = {
   readonly lastSeenAt: Date | null;
   /** 案を作った時刻。 */
   readonly createdAt: Date;
+  /** 結んだ作業項目が完了して、その後に挙がっていないか(`isFixedProposal`)。 */
+  readonly fixed: boolean;
 };
 
 // 新しさは、最後に挙げられた時刻で決める。1回もなければ、作った時刻を使う。
@@ -108,19 +116,30 @@ export function compareProposals(
  *
  * 扱いが `open` か `accepted` の案だけを、`compareProposals` の順に、`AUDIT_PROPOSALS_PROMPT_MAX` 件まで返す。
  * 見送った案(`dismissed`)は載せない。見送った案を、監査が選び直さないため。
+ * 直した後に再発していない案(`fixed`)は、この枠に入れず、別に返す。直した案が、まだ直していない案を押し出さないため。
+ * 再び挙がれば、`fixed` でなくなるので、枠に戻る。
  *
  * @param proposals 全期間の案。
- * @returns 載せる案と、上限のために省いた案の数。
+ * @returns 載せる案と、上限のために省いた案の数。`fixed` は、直した案のうち新しい順の `AUDIT_FIXED_PROPOSALS_PROMPT_MAX` 件で、`fixedOmitted` は、そこから省いた数。
  */
 export function selectProposalsForPrompt(
   proposals: readonly KnownAuditProposal[],
-): { readonly shown: readonly KnownAuditProposal[]; readonly omitted: number } {
-  const live = proposals
-    .filter((proposal) => proposal.treatment !== "dismissed")
-    .sort(compareProposals);
+): {
+  readonly shown: readonly KnownAuditProposal[];
+  readonly omitted: number;
+  readonly fixed: readonly KnownAuditProposal[];
+  readonly fixedOmitted: number;
+} {
+  const kept = proposals.filter(({ treatment }) => treatment !== "dismissed");
+  const live = kept.filter(({ fixed }) => !fixed).sort(compareProposals);
+  const fixed = kept
+    .filter((proposal) => proposal.fixed)
+    .sort((a, b) => recency(b) - recency(a) || a.number - b.number);
   return {
     shown: live.slice(0, AUDIT_PROPOSALS_PROMPT_MAX),
     omitted: Math.max(0, live.length - AUDIT_PROPOSALS_PROMPT_MAX),
+    fixed: fixed.slice(0, AUDIT_FIXED_PROPOSALS_PROMPT_MAX),
+    fixedOmitted: Math.max(0, fixed.length - AUDIT_FIXED_PROPOSALS_PROMPT_MAX),
   };
 }
 
@@ -246,6 +265,20 @@ export function hasRecurred(
   if (workItem === null || workItem.status !== "done") return false;
   if (workItem.finishedAt === null || lastSeenAt === null) return false;
   return lastSeenAt > workItem.finishedAt;
+}
+
+/**
+ * 案を直した後、再び挙がっていないかを答える。
+ *
+ * 直したとは、案に結んだ、生きている作業項目が完了したことである。結ばずに直した案は、分からないので、直していないとみなす。
+ *
+ * @param link 案の結び。なければ undefined。
+ */
+export function isFixedProposal(link: AuditProposalLink | undefined): boolean {
+  return (
+    link?.workItem.status === "done" &&
+    !hasRecurred(link.workItem, link.lastSeenAt)
+  );
 }
 
 // 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。

@@ -2394,6 +2394,7 @@
 | `proposal_number` | integer | NOT NULL。指摘が当たった案。`audit_proposals.number` への外部キー     |
 | `severity`        | text    | NOT NULL。指摘の重さ。`critical`、`moderate`、`minor`                 |
 | `fix_target`      | text    | NOT NULL。指摘が答えた、直す所の語                                    |
+| `aspect`          | text    | 気づけた観点の ID。NULL なら、記録がない                              |
 | `created_at`      | integer | NOT NULL。報告が確定した時刻。UTC のミリ秒（`timestamp_ms`）          |
 
 - 監査の報告の指摘1件が、改善案に当たった記録を、1件1行で持つ
@@ -2412,6 +2413,9 @@
     - `src/server/domain/audit-attribution.ts` にある
   - CHECK 制約は付けない（「列と制約の決まり」）
   - 読み戻すときに、`isAuditSeverity` と `isAuditFixTarget` で確かめる
+- `aspect` の値も、domain が決める（`ReviewAspect`）
+  - 読み戻すときに、`isReviewAspect` で確かめる
+  - 観点を頼む前の監査と、どれにも当たらない指摘は、NULL である
 - 作業項目の削除の印と、状態は、この表に写さない
   - 読むときに、作業項目の行と結んで読む
   - 削除の印のある監査の行も、読む

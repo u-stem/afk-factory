@@ -13,9 +13,14 @@ import {
   type AuditProposalLink,
   type AuditSightingRow,
   isAuditProposalTreatment,
+  isFixedProposal,
   type KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
 import type { AuditDraftSighting } from "@/server/domain/audit-proposal-draft";
+import {
+  isReviewAspect,
+  type ReviewAspect,
+} from "@/server/domain/review-aspect";
 import { isWorkItemStatus } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { within } from "@/server/infrastructure/db/run-filters";
@@ -111,6 +116,7 @@ export function recordAuditSightings(
               }),
         severity: sighting.severity,
         fixTarget: sighting.target,
+        aspect: sighting.aspect,
         createdAt: input.at,
       })
       .run();
@@ -194,6 +200,38 @@ function sightingTotals(
   );
 }
 
+// 案ごとの観点。いちばん多くの監査が答えたもので、同じ数なら、後に挙がったもの。観点の記録がない案は、入れない。
+function proposalAspects(db: AppDatabase): ReadonlyMap<number, ReviewAspect> {
+  const aspects = new Map<number, ReviewAspect>();
+  const rows = db
+    .select({
+      number: auditProposalSightings.proposalNumber,
+      aspect: auditProposalSightings.aspect,
+    })
+    .from(auditProposalSightings)
+    .where(isNotNull(auditProposalSightings.aspect))
+    .groupBy(
+      auditProposalSightings.proposalNumber,
+      auditProposalSightings.aspect,
+    )
+    .orderBy(
+      sql`count(distinct ${auditProposalSightings.workItemId}) desc`,
+      sql`max(${auditProposalSightings.createdAt}) desc`,
+      asc(auditProposalSightings.aspect),
+    )
+    .all();
+  for (const { number, aspect } of rows) {
+    if (aspects.has(number)) continue;
+    if (aspect === null || !isReviewAspect(aspect)) {
+      throw new Error(
+        `Invalid audit sighting row of proposal ${number}: aspect invalid_value`,
+      );
+    }
+    aspects.set(number, aspect);
+  }
+  return aspects;
+}
+
 // 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
 // 案を最後に挙げた時刻は、期間で絞らず、すべての記録から選ぶ。
 // 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
@@ -257,6 +295,8 @@ export function createSqliteAuditProposalStore(
 
     known() {
       const seen = sightingTotals(db);
+      const aspects = proposalAspects(db);
+      const links = liveLinks(db);
       return db
         .select()
         .from(auditProposals)
@@ -267,9 +307,13 @@ export function createSqliteAuditProposalStore(
             number: row.number,
             title: row.title,
             ...checkedProposal(row),
+            aspect: aspects.get(row.number) ?? null,
             count: seenRow?.count ?? 0,
             lastSeenAt: seenRow?.lastSeenAt ?? null,
             createdAt: row.createdAt,
+            fixed: isFixedProposal(
+              links.find((link) => link.proposalNumber === row.number),
+            ),
           };
         });
     },
