@@ -15,7 +15,9 @@ export type CodeKind = "production" | "test" | "document" | "generated";
 const TEST_SUPPORT_PATTERNS: readonly string[] = [
   "**/*.test-support.*",
   "**/*.e2e.*",
-  "**/*_test.*",
+  "**/*_test.go",
+  "**/*_test.py",
+  "**/*_test.rb",
   "**/test_*.py",
   "**/e2e/**",
   "**/test/**",
@@ -40,7 +42,8 @@ const GENERATED_PATTERNS: readonly string[] = [
 
 const DOCUMENT_PATTERNS: readonly string[] = [
   "**/*.md",
-  "**/*.mdx",
+  // `.mdx` は、部品を読み込めるコードでもある。文書の置き場にあるものだけを、文書とみなす。
+  "**/docs/**/*.mdx",
   "**/*.rst",
   "**/*.adoc",
 ];
@@ -49,8 +52,11 @@ const DOCUMENT_PATTERNS: readonly string[] = [
 const BEHAVIOUR_TEXT_PATTERNS: readonly string[] = [
   "**/CLAUDE.md",
   "**/AGENTS.md",
+  "**/GEMINI.md",
   "**/SKILL.md",
   "**/.claude/**",
+  "**/.agents/**",
+  "**/.github/**",
   "**/.afk-factory/**",
   "**/src/**",
 ];
@@ -61,6 +67,7 @@ const BEHAVIOUR_TEXT_PATTERNS: readonly string[] = [
  * どれにも当たらないものは、本体のコードにする。見分けられない変更を、軽く扱わないためである。
  *
  * @param path リポジトリ直下からのパス。
+ * @returns 種類。複数に当たるときは、テスト、道具が書くファイル、文書の順に、先に当たったもの。
  */
 export function codeKindOf(path: string): CodeKind {
   const matches = (patterns: readonly string[]) =>

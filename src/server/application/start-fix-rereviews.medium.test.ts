@@ -349,6 +349,8 @@ function setUp(
     readonly runs?: Pick<RunRepository, "listConflictResolutions">;
     /** 修正が変えたファイルの読み出し。省くと、文書だけを変えた。 */
     readonly treeDiff?: GitWorkspace["treeDiff"];
+    /** 変わったテストのファイルの中身の読み出し。省くと、空の文を返す。 */
+    readonly readBlob?: GitWorkspace["readBlob"];
   } = {},
 ) {
   const world: World = {
@@ -395,7 +397,8 @@ function setUp(
     },
     git: {
       treeDiff: overrides.treeDiff ?? (async () => [fileChange("docs/a.md")]),
-      readBlob: async () => ({ kind: "text", text: "" }),
+      readBlob:
+        overrides.readBlob ?? (async () => ({ kind: "text", text: "" })),
     },
     clock: { now: () => world.now },
     onMayStart: () => {
@@ -573,6 +576,65 @@ describe("skipping the re-review after a light fix", () => {
     await run();
 
     expect(decision(reviewRunId)).toEqual([["started", fixId]]);
+  });
+
+  test.each([
+    ["adds a test", 'test("a", () => {});', "nits_fixed"],
+    ["skips a test", 'test.skip("a", () => {});', "started"],
+  ])(
+    "reads the changed test files when the fix %s",
+    async (_case, blobText, expected) => {
+      const { reviewRunId, fixId } = seedNits();
+      const { run } = setUp({
+        treeDiff: async () => [
+          {
+            ...fileChange("src/a.small.test.ts"),
+            status: "A",
+            oldOid: null,
+            deleted: 0,
+          },
+        ],
+        readBlob: async () => ({ kind: "text", text: blobText }),
+      });
+
+      await run();
+
+      expect(decision(reviewRunId)).toEqual([[expected, fixId]]);
+    },
+  );
+
+  test("starts the re-review and reports the error when a test file cannot be read", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { world, run } = setUp({
+      treeDiff: async () => [
+        { ...fileChange("src/a.small.test.ts"), deleted: 0 },
+      ],
+      readBlob: async () => {
+        throw new Error("git failed");
+      },
+    });
+
+    await run();
+
+    expect([decision(reviewRunId), world.errors.map(String)]).toEqual([
+      [["started", fixId]],
+      ["Error: git failed"],
+    ]);
+  });
+
+  test("reads no changes when the findings alone require the re-review", async () => {
+    seed();
+    let reads = 0;
+    const { run } = setUp({
+      treeDiff: async () => {
+        reads += 1;
+        return [fileChange("docs/a.md")];
+      },
+    });
+
+    await run();
+
+    expect(reads).toBe(0);
   });
 
   test("starts the re-review and reports the error when the changes cannot be read", async () => {

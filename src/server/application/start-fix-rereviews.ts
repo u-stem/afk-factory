@@ -124,7 +124,10 @@ export function createStartFixRereviews(deps: {
     candidate: FixRereviewCandidate,
   ): Promise<boolean> {
     const { report } = candidate.lightFix;
-    if (report === null) return false;
+    // 差分のほかの条件で省けないと分かれば、差分を読まない。
+    if (report === null || !canSkipFixRereview(candidate.lightFix, true)) {
+      return false;
+    }
     const { repository } = candidate.pullRequest;
     try {
       const changes = await deps.git.treeDiff(

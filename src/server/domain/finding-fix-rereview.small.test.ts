@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { limitedReplyBody } from "@/server/domain/change-request";
+import {
+  FALLBACK_FIX_REPLY_BODY,
+  limitedReplyBody,
+} from "@/server/domain/change-request";
 import {
   ABSENT_MODE,
   SYMLINK_MODE,
@@ -791,6 +794,7 @@ describe("changesOnlyDocsAndTests", () => {
     path,
     oldMode: "100644",
     newMode: "100644",
+    deleted: 0,
     ...overrides,
   });
 
@@ -799,7 +803,12 @@ describe("changesOnlyDocsAndTests", () => {
       changesOnlyDocsAndTests(
         [
           change("docs/a.md"),
-          change("docs/old.md", { status: "D", newMode: ABSENT_MODE }),
+          change("docs/a.md", { deleted: 3 }),
+          change("docs/old.md", {
+            status: "D",
+            newMode: ABSENT_MODE,
+            deleted: 9,
+          }),
           change("src/a.small.test.ts"),
           change("src/b.small.test.ts", { status: "A", oldMode: ABSENT_MODE }),
         ],
@@ -817,8 +826,19 @@ describe("changesOnlyDocsAndTests", () => {
     ["a helper of tests, whose content is not checked", change("e2e/a.ts")],
     [
       "a deleted test",
-      change("src/a.small.test.ts", { status: "D", newMode: ABSENT_MODE }),
+      change("src/a.small.test.ts", {
+        status: "D",
+        newMode: ABSENT_MODE,
+        deleted: 9,
+      }),
     ],
+    ["a test that lost a line", change("src/a.small.test.ts", { deleted: 1 })],
+    [
+      "a test whose lines could not be counted",
+      change("src/a.small.test.ts", { deleted: null }),
+    ],
+    ["a setting named like a test", change("tsconfig.spec.json")],
+    ["a test in a language that is not scanned", change("__tests__/test_a.py")],
     ["a link", change("docs/a.md", { newMode: SYMLINK_MODE })],
   ])("does not hold for %s", (_case, extra) => {
     expect(
@@ -842,6 +862,7 @@ describe("lightAnswerOf", () => {
   test.each([
     ["fix", "Renamed it.", "fixed"],
     ["fix", limitedReplyBody("budget_exceeded"), null],
+    ["fix", FALLBACK_FIX_REPLY_BODY, null],
     ["decline", "It is on purpose.", "declined"],
     ["answer", "Yes.", null],
   ] as const)("reads %s (%s)", (kind, body, expected) => {

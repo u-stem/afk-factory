@@ -50,19 +50,19 @@ const REVIEWED_SEED = "7";
 
 const FINDINGS = [
   {
-    path: "src/orders/order-list.tsx",
+    path: "docs/orders.md",
     line: 24,
     label: "nits",
-    title: "変数の名前が、中身と合っていない",
-    body: "`items` には注文が入る。`orders` にすると、後の行と揃う。",
+    title: "文書が、前の並べ替えの順を言っている",
+    body: "新しい順に変えたので、「古い順に並ぶ」と書いた行が合わない。",
     checked: [],
   },
   {
-    path: "src/orders/order-list.tsx",
+    path: "src/orders/order-list.test.tsx",
     line: 41,
     label: "nits",
-    title: "コメントが、前の並べ替えの順を言っている",
-    body: "新しい順に変えたので、「古い順」と書いたコメントが合わない。",
+    title: "同じ時刻の注文の順を、確かめるテストがない",
+    body: "テストの決まりは、並べ替えに、同じ値の場合のテストを求めている。",
     checked: [],
   },
 ] as const satisfies ReviewReport["findings"];

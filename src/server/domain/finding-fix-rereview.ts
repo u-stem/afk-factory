@@ -1,6 +1,7 @@
 import {
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  FALLBACK_FIX_REPLY_BODY,
   saysFixed,
 } from "@/server/domain/change-request";
 import {
@@ -27,6 +28,7 @@ import {
   SETTLING_VERDICTS,
 } from "@/server/domain/pull-request-review";
 import { isTestFile, type TestScan } from "@/server/domain/review-flags";
+import { canHoldSkipMarker } from "@/server/domain/test-skip-markers";
 import {
   ENDED_ORIGIN_STATUSES,
   type WorkItemStatus,
@@ -268,7 +270,8 @@ const LINK_MODES: ReadonlySet<string> = new Set([SYMLINK_MODE, SUBMODULE_MODE]);
  * 直しが変えたのが、文書とテストだけかを答える。
  *
  * コメントだけの変更も、本体のコードのファイルなら当たらない。パスだけでは、コメントだけかを見分けられないためである。
- * テストは、消したものと、飛ばす書き方を足したか確かめられなかったものを除く。検証を弱めた直しを、見直さずに通さないため。
+ * テストは、行を足しただけのものに限る。1行でも消したものと、飛ばす書き方を足したか確かめられなかったものは除く。検証を弱めた直しを、見直さずに通さないため。
+ * テストの形の名前でも、飛ばす書き方を探せない言語のファイル(`tsconfig.spec.json` など)は、設定かもしれないので除く。
  * リンクとサブモジュールは除く。中身がパスの形と違いうるため。
  *
  * @param changes レビューした先頭から、修正の実行が push したコミットまでに変わったファイル。
@@ -282,11 +285,10 @@ export function changesOnlyDocsAndTests(
   if (scan.skipped.length > 0 || scan.unread.length > 0) return false;
   return (
     changes.length > 0 &&
-    changes.every(({ path, status, oldMode, newMode }) => {
+    changes.every(({ path, deleted, oldMode, newMode }) => {
       if ([oldMode, newMode].some((mode) => LINK_MODES.has(mode))) return false;
-      // 中身を読んで確かめるのは、`isTestFile` の形のファイルだけである。
       return isTestFile(path)
-        ? status !== "D"
+        ? canHoldSkipMarker(path) && deleted === 0
         : codeKindOf(path) === "document";
     })
   );
@@ -351,14 +353,16 @@ function settlesLightly(
  * 修正の実行の答えを、再レビューを省けるかを決める値(`LightFixFacts`)にする。
  *
  * @param reply 保存した答え。答えがないか、種別が正しくなければ null。
- * @returns 直したとも、見送ったとも言っていない答えは null。上限に達して書けなかった答えも、直したと言っていない。
+ * @returns 直したとも、見送ったとも言っていない答えは null。上限に達して書けなかった答えと、答えを読めずにファクトリーが代わりに書いた文も、エージェントが直したと言っていないので null。
  */
 export function lightAnswerOf(
   reply: Pick<ChangeRequestReply, "kind" | "body"> | null,
 ): LightFixFacts["entries"][number]["answer"] {
   if (reply === null) return null;
   if (reply.kind === "decline") return "declined";
-  return saysFixed(reply) ? "fixed" : null;
+  return saysFixed(reply) && reply.body !== FALLBACK_FIX_REPLY_BODY
+    ? "fixed"
+    : null;
 }
 
 /** 省いた再レビューを、人が頼めるかを、記録だけで決める材料。 */
