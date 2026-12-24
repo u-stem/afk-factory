@@ -862,7 +862,7 @@ function setUp(options: Options = {}) {
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
-    splits: { findParentOf: () => undefined },
+    splits: { findParentOf: () => undefined, findByParent: () => undefined },
     products: {
       findRunLimits: () => undefined,
       listIntakeProducts: () => ({

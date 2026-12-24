@@ -54,6 +54,7 @@ import {
 import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import { settleInterruptedMutation } from "@/server/application/run-work-item-mutation";
 import { collectAuditedNameUses } from "@/server/application/run-work-item-name-uses";
+import { parentPlan } from "@/server/application/run-work-item-parent-prompts";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -94,6 +95,7 @@ import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
+import { findSplitParentRecords } from "@/server/application/split-parent-records";
 import { commitSignatureOf } from "@/server/domain/commit-signature";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
@@ -1000,16 +1002,25 @@ function continuationTask(context: RunContext): string {
   );
 }
 
-// 実装の頼みに渡す、要件と設計。パターンが通る順に並べる。要件か設計の段階を持つパターンの実行だけが持つ。
+// 実装の頼みに渡す、要件と設計。パターンが通る順に並べる。
+// 要件か設計の段階を持つパターンの実行は、自分の流れの文書を持つ。設計で分けた子の実行は、その段階を通らないので、親の要件と設計を持つ。
 // 自分で書いた文書は、自分の文書を使う。
 // 書かなかった文書は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。入力待ちから続けた実行と、設計のやり直しの実行が引き継ぐ要件である。
 // やり直しの後は、やり直しの文書である。要件を書き直した後は、古い要件に合わせた設計を使わない(`findCurrentDesignOfFlow`)。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
 function plannedOf(context: RunContext): readonly PlannedDocument[] {
   const { run, item } = context;
   const written = documentsWrittenBy(context);
-  return documentsOf(patternOfRun(run, item.kind)).map((document) =>
-    plannedDocument(context, document, written.includes(document)),
-  );
+  const parent = findSplitParentRecords(context.deps, item.id);
+  const inherited =
+    parent === undefined
+      ? undefined
+      : parentPlan(parent.requirements, parent.design);
+  return [
+    ...(inherited === undefined ? [] : [inherited]),
+    ...documentsOf(patternOfRun(run, item.kind)).map((document) =>
+      plannedDocument(context, document, written.includes(document)),
+    ),
+  ];
 }
 
 // 1つの文書を、実装の頼みに渡す形にする。`written` は、この実行が自分で書いた文書か。
@@ -1093,12 +1104,6 @@ async function patternTask(context: RunContext): Promise<string> {
     case "review":
       return reviewTask(context);
     case "implementation":
-      return implementPrompt(
-        context.item,
-        nextNonce,
-        [],
-        recordingScriptFor(context),
-      );
     case "design_first":
     case "requirements_first":
     case "requirements_design_first":

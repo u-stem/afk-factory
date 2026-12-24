@@ -243,10 +243,10 @@ function splitFieldLines(
     `  - 分けるときは、\`children\` に、子を2件以上、${limits.children}件まで書いてください。\`noSplitReason\` は、空の文字列にします。`,
     `    - \`title\`: 子の題。1行で、${limits.childTitle}文字までです。`,
     `    - \`description\`: 子の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
-    // 理由: 書かないと、設計にだけ書いたことが、子の実装に届かないため。
-    // 消してよい条件: 子の実装に、設計の影響の範囲と節を、ファクトリーが渡すようになったとき。
-    "      - 子の実装のセッションに渡るのは、子の題と説明、受け持つ受け入れ条件、設計の `summary` と `approach`、子の順番、親の題だけです。`impact`、`sections`、`files`、`openQuestions`、要件のほかの欄は渡りません。子に要ることは、影響の範囲と節のうち子が受け持つ分と、決まっていない点で勧めた選択肢も含めて、子の説明に書いてください。勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
-    `      - ファクトリーは、渡すものを、子ごとに1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
+    // 理由: 書かないと、要件と設計の全体を、どの子の説明にも写し、長さの上限に当たるため。
+    // 消してよい条件: この行を外した設計で、子の説明が、その子だけのことで書かれることを確かめたとき。
+    "      - 要件と設計の全体は、どの子の実装にも、ファクトリーが渡します。子の説明には、写さずに、その子が受け持つ範囲と、その子だけのことを書いてください。",
+    `      - ファクトリーは、子の説明に、受け持つ受け入れ条件と、設計の \`summary\` と \`approach\` を足して、1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
     `    - \`criteria\`: 子が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つの子が受け持ちます。`,
     "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
     "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",
@@ -412,7 +412,23 @@ export function designParts(
   ];
 }
 
-// 影響の範囲と、当てはまる節。節は、呼び名を見出しにして、1つの区切りにまとめる。
+/**
+ * 設計の当てはまる節を、呼び名を見出しにして、1つの文にまとめる。
+ *
+ * @param sections 設計の、当てはまる節。
+ */
+export function designSectionsText(
+  sections: DesignDetails["sections"],
+): string {
+  return sections
+    .map(
+      ({ kind, text }) =>
+        `# ${DESIGN_SECTIONS[kind].title}(${kind})\n\n${text}`,
+    )
+    .join("\n\n");
+}
+
+// 影響の範囲と、当てはまる節。節は、1つの区切りにまとめる。
 function detailsParts(details: DesignDetails): UntrustedPart[] {
   const { impact, sections } = details;
   return [
@@ -422,12 +438,7 @@ function detailsParts(details: DesignDetails): UntrustedPart[] {
       : [
           {
             label: DESIGN_FIELD_LABELS.sections,
-            text: sections
-              .map(
-                ({ kind, text }) =>
-                  `# ${DESIGN_SECTIONS[kind].title}(${kind})\n\n${text}`,
-              )
-              .join("\n\n"),
+            text: designSectionsText(sections),
           },
         ]),
   ];

@@ -714,7 +714,7 @@ export function fakeContext(
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },
-      splits: { findParentOf: () => undefined },
+      splits: { findParentOf: () => undefined, findByParent: () => undefined },
       products: {
         findRunLimits: () => undefined,
         findRepository: () => undefined,

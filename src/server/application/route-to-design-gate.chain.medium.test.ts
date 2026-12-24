@@ -216,6 +216,7 @@ function world(setup: Setup = {}) {
     resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
   });
   const launched: AgentRequest["launchLabel"][] = [];
+  const prompts: string[] = [];
   // 1つの設計は、考える起動と、書く起動の2回で書く。
   let designLaunches = 0;
   const writtenDesign = () => {
@@ -244,6 +245,7 @@ function world(setup: Setup = {}) {
     commits: true,
     agent: (request: AgentRequest) => {
       launched.push(request.launchLabel);
+      prompts.push(request.prompt);
       if (request.launchLabel === "defining_requirements") {
         return answer(REQUIREMENTS);
       }
@@ -271,6 +273,7 @@ function world(setup: Setup = {}) {
       runRequirements: requirements,
       runDesigns: designs,
       designRefutations,
+      splits,
       requirementsRedos,
       designRedos,
       requirementsFormat: REQUIREMENTS_FORMAT,
@@ -370,6 +373,30 @@ function world(setup: Setup = {}) {
     });
     await runWorld.runWorkItem(run.id);
   };
+  // 分けた子の、初めの子に着手して流す。
+  const startChild = async () => {
+    const [child] = splits.listChildLinks("item-1");
+    if (child === undefined) throw new Error("no child");
+    runs.add({
+      id: "run-child",
+      workItemId: child.id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-child",
+      startedAt: AT,
+      extensionRepository: null,
+      extensionSha: null,
+      pattern: "implementation",
+    });
+    items.setStatus(child.id, "todo", "running", {
+      at: AT,
+      actor: "factory",
+      reason: "start",
+      runId: "run-child",
+    });
+    prompts.length = 0;
+    await runWorld.runWorkItem("run-child");
+  };
   // 画面が、設計の確認で送る指紋。
   const shown = () => {
     const design = designs.findLatestOfFlow("run-1");
@@ -394,7 +421,9 @@ function world(setup: Setup = {}) {
     design: () => designs.findLatestOfFlow("run-1"),
     splits,
     launched,
+    prompts,
     start,
+    startChild,
     resume,
     approve,
     redo,
@@ -523,6 +552,20 @@ describe("a large item from an Issue that the factory routes", () => {
       approvals(),
       splits.listChildren("item-1").length,
     ]).toEqual(["awaiting_children", { requirements: true, design: true }, 2]);
+  });
+
+  test("hands the impact of the approved design to the implementation of a child", async () => {
+    const { start, startChild, approve, shown, prompts } = world({
+      design: SPLIT,
+    });
+    await start();
+    await approve("design", "item-1", "run-1", shown());
+
+    await startChild();
+
+    expect(prompts[0]).toMatch(
+      /<parent-impact-[^>]+>\nNone\. No other list uses the component\./,
+    );
   });
 
   test("redoes the requirements from the design gate, and stops only after the new design", async () => {

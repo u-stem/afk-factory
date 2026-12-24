@@ -417,6 +417,7 @@ function setUp(options: Options = {}) {
           options.parentIssue === undefined && options.splitChild !== true
             ? undefined
             : "parent",
+        findByParent: () => undefined,
       },
       products: {
         findRunLimits: () => undefined,

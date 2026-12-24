@@ -1055,7 +1055,7 @@ function setUp(options: Options = {}) {
       return options.pushTarget ?? { kind: "clear" };
     },
     issues: { findByWorkItem: () => undefined },
-    splits: { findParentOf: () => undefined },
+    splits: { findParentOf: () => undefined, findByParent: () => undefined },
     products: {
       findRunLimits: (id) =>
         id === "product-1" ? options.productLimits : undefined,

@@ -26,6 +26,7 @@ import {
   investigationPrompt,
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
+import { parentPlan } from "@/server/application/run-work-item-parent-prompts";
 import {
   preReviewPrompt,
   preReviewReportPrompt,
@@ -218,16 +219,25 @@ function designsOf({ word, body }: Sample) {
   );
 }
 
-// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行がある。
+// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行と、分けた子の実行がある。
 function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   const requirements = [
     [],
     ...requirementsOf(sample).map((one) => [requirementsPlan(one)]),
   ];
   const designs = [[], ...designsOf(sample).map((one) => [designPlan(one)])];
-  return requirements.flatMap((first) =>
-    designs.map((second) => [...first, ...second]),
-  );
+  return [
+    ...requirements.flatMap((first) =>
+      designs.map((second) => [...first, ...second]),
+    ),
+    // 分けた子の実行。自分の文書は持たず、親の要件と設計を持つ。
+    ...requirementsOf(sample).flatMap((parent) =>
+      designsOf(sample).flatMap((design) => {
+        const plan = parentPlan(parent, design);
+        return plan === undefined ? [] : [[plan]];
+      }),
+    ),
+  ];
 }
 
 // 人のやり直しの注文。前の注文がないときと、あるとき。

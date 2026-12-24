@@ -869,8 +869,8 @@ describe("designReportPrompt for the split", () => {
     ["the description", "`description`: 子の説明。4000文字までです。"],
     ["the whole description", "まとめた説明は、10000文字までです。"],
     [
-      "an open question without a recommendation",
-      "勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
+      "what the description leaves to the factory",
+      "要件と設計の全体は、どの子の実装にも、ファクトリーが渡します。",
     ],
     ["the reason", "分けない理由を1行で書いてください。300文字までです。"],
     ["the criteria", "1から12まで数えた番号です。"],
