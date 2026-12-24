@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  FALLBACK_FIX_REPLY_BODY,
+  limitedReplyBody,
+} from "@/server/domain/change-request";
+import {
+  ABSENT_MODE,
+  SYMLINK_MODE,
+  type TreeChange,
+} from "@/server/domain/ci-files";
+import {
   canSkipFixRereview,
+  changesOnlyDocsAndTests,
   consentedRevisionPushes,
   FIX_REREVIEW_REFUSALS,
   fixConsentedHead,
@@ -13,7 +23,8 @@ import {
   judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
   judgeSkippedRereview,
-  type NitsFixFacts,
+  lightAnswerOf,
+  type LightFixFacts,
   type RevisionPush,
 } from "@/server/domain/finding-fix-rereview";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
@@ -21,6 +32,7 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
+import { NO_TEST_SCAN } from "@/server/domain/review-flags";
 
 const REVIEWED = "a".repeat(40);
 const PUSHED = "b".repeat(40);
@@ -634,13 +646,13 @@ function nitsReport(
 }
 
 // `nits` 2件を、どちらも直した材料。1つずつ外して、省かないことを確かめる。
-function nitsFix(overrides: Partial<NitsFixFacts> = {}): NitsFixFacts {
+function lightFix(overrides: Partial<LightFixFacts> = {}): LightFixFacts {
   return {
     report: nitsReport(),
     previousFindingCount: 0,
     entries: [
-      { findingIndex: 0, fixed: true },
-      { findingIndex: 1, fixed: true },
+      { findingIndex: 0, answer: "fixed" as const },
+      { findingIndex: 1, answer: "fixed" as const },
     ],
     resolvedConflict: false,
     relabelKept: false,
@@ -650,7 +662,26 @@ function nitsFix(overrides: Partial<NitsFixFacts> = {}): NitsFixFacts {
 
 describe("canSkipFixRereview", () => {
   test("skips it when every finding is a nit and all were fixed", () => {
-    expect(canSkipFixRereview(nitsFix())).toBe(true);
+    expect(canSkipFixRereview(lightFix(), true)).toBe(true);
+  });
+
+  test.each(["fixed", "declined"] as const)(
+    "skips it when an imo was %s",
+    (answer) => {
+      const facts = lightFix({
+        report: nitsReport(["nits", "imo"]),
+        entries: [
+          { findingIndex: 0, answer: "fixed" },
+          { findingIndex: 1, answer },
+        ],
+      });
+
+      expect(canSkipFixRereview(facts, true)).toBe(true);
+    },
+  );
+
+  test("does not skip it when the fix changed more than documents and tests", () => {
+    expect(canSkipFixRereview(lightFix(), false)).toBe(false);
   });
 
   test("skips it when the findings of the review before are all settled", () => {
@@ -662,15 +693,33 @@ describe("canSkipFixRereview", () => {
     });
 
     expect(
-      canSkipFixRereview(nitsFix({ report, previousFindingCount: 1 })),
+      canSkipFixRereview(lightFix({ report, previousFindingCount: 1 }), true),
     ).toBe(true);
   });
 
-  test.each<[string, Partial<NitsFixFacts>]>([
+  test.each<[string, Partial<LightFixFacts>]>([
     ["the report cannot be read", { report: null }],
     ["the review found nothing", { report: nitsReport([]), entries: [] }],
     ["a finding is a must", { report: nitsReport(["nits", "must"]) }],
-    ["a finding is an imo", { report: nitsReport(["nits", "imo"]) }],
+    [
+      "an imo has no answer",
+      {
+        report: nitsReport(["nits", "imo"]),
+        entries: [
+          { findingIndex: 0, answer: "fixed" },
+          { findingIndex: 1, answer: null },
+        ],
+      },
+    ],
+    [
+      "a nit was declined",
+      {
+        entries: [
+          { findingIndex: 0, answer: "fixed" },
+          { findingIndex: 1, answer: "declined" },
+        ],
+      },
+    ],
     ["a finding is a question", { report: nitsReport(["nits", "q"]) }],
     [
       "the review stopped",
@@ -707,32 +756,121 @@ describe("canSkipFixRereview", () => {
     ],
     ["the findings before cannot be counted", { previousFindingCount: null }],
     [
-      "a finding was declined or answered",
+      "a nit was only answered",
       {
         entries: [
-          { findingIndex: 0, fixed: true },
-          { findingIndex: 1, fixed: false },
+          { findingIndex: 0, answer: "fixed" as const },
+          { findingIndex: 1, answer: null },
         ],
       },
     ],
     [
       "a finding was not carried",
-      { entries: [{ findingIndex: 0, fixed: true }] },
+      { entries: [{ findingIndex: 0, answer: "fixed" as const }] },
     ],
     [
       "the fix carried something else",
       {
         entries: [
-          { findingIndex: 0, fixed: true },
-          { findingIndex: 1, fixed: true },
-          { findingIndex: null, fixed: true },
+          { findingIndex: 0, answer: "fixed" as const },
+          { findingIndex: 1, answer: "fixed" as const },
+          { findingIndex: null, answer: "fixed" as const },
         ],
       },
     ],
     ["the fix resolved a conflict", { resolvedConflict: true }],
     ["the label was put on again", { relabelKept: true }],
   ])("does not skip it (%s)", (_case, overrides) => {
-    expect(canSkipFixRereview(nitsFix(overrides))).toBe(false);
+    expect(canSkipFixRereview(lightFix(overrides), true)).toBe(false);
+  });
+});
+
+describe("changesOnlyDocsAndTests", () => {
+  const change = (
+    path: string,
+    overrides: Partial<TreeChange> = {},
+  ): TreeChange => ({
+    status: "M",
+    path,
+    oldMode: "100644",
+    newMode: "100644",
+    deleted: 0,
+    ...overrides,
+  });
+
+  test("holds for documents and tests", () => {
+    expect(
+      changesOnlyDocsAndTests(
+        [
+          change("docs/a.md"),
+          change("docs/a.md", { deleted: 3 }),
+          change("docs/old.md", {
+            status: "D",
+            newMode: ABSENT_MODE,
+            deleted: 9,
+          }),
+          change("src/a.small.test.ts"),
+          change("src/b.small.test.ts", { status: "A", oldMode: ABSENT_MODE }),
+        ],
+        NO_TEST_SCAN,
+      ),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["code", change("src/a.ts")],
+    ["an instruction to the agent", change("CLAUDE.md")],
+    ["a setting", change("tsconfig.json")],
+    ["a CI file", change(".github/workflows/ci.yml")],
+    ["a generated file", change("bun.lock")],
+    ["a helper of tests, whose content is not checked", change("e2e/a.ts")],
+    [
+      "a deleted test",
+      change("src/a.small.test.ts", {
+        status: "D",
+        newMode: ABSENT_MODE,
+        deleted: 9,
+      }),
+    ],
+    ["a test that lost a line", change("src/a.small.test.ts", { deleted: 1 })],
+    [
+      "a test whose lines could not be counted",
+      change("src/a.small.test.ts", { deleted: null }),
+    ],
+    ["a setting named like a test", change("tsconfig.spec.json")],
+    ["a test in a language that is not scanned", change("__tests__/test_a.py")],
+    ["a link", change("docs/a.md", { newMode: SYMLINK_MODE })],
+  ])("does not hold for %s", (_case, extra) => {
+    expect(
+      changesOnlyDocsAndTests([change("docs/a.md"), extra], NO_TEST_SCAN),
+    ).toBe(false);
+  });
+
+  test.each([
+    ["skips a test", { skipped: ["a.test.ts"], unread: [] }],
+    ["could not be read", { skipped: [], unread: ["a.test.ts"] }],
+  ])("does not hold when a test file %s", (_case, scan) => {
+    expect(changesOnlyDocsAndTests([change("a.test.ts")], scan)).toBe(false);
+  });
+
+  test("does not hold when nothing changed", () => {
+    expect(changesOnlyDocsAndTests([], NO_TEST_SCAN)).toBe(false);
+  });
+});
+
+describe("lightAnswerOf", () => {
+  test.each([
+    ["fix", "Renamed it.", "fixed"],
+    ["fix", limitedReplyBody("budget_exceeded"), null],
+    ["fix", FALLBACK_FIX_REPLY_BODY, null],
+    ["decline", "It is on purpose.", "declined"],
+    ["answer", "Yes.", null],
+  ] as const)("reads %s (%s)", (kind, body, expected) => {
+    expect(lightAnswerOf({ kind, body })).toBe(expected);
+  });
+
+  test("gives nothing without a reply", () => {
+    expect(lightAnswerOf(null)).toBeNull();
   });
 });
 

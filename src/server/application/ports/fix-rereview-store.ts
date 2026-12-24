@@ -1,7 +1,7 @@
 import type {
   FixRereviewOutcome,
   FixRereviewRefusal,
-  NitsFixFacts,
+  LightFixFacts,
 } from "@/server/domain/finding-fix-rereview";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 
@@ -43,7 +43,7 @@ export type FixRereviewCandidate = {
   /** 指摘を書いたレビューの報告にあった指摘の件数。 */
   readonly findingCount: number;
   /** 再レビューを省いてよいかを決める材料。 */
-  readonly nitsFix: NitsFixFacts;
+  readonly lightFix: LightFixFacts;
 };
 
 /**

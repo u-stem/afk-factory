@@ -105,7 +105,7 @@ describe("reviewPrompt", () => {
     expect(text).toContain("この PR は、画面のコード");
     expect(text).toContain("画面の決まりの文書です");
     expect(text).toContain("同じ問題を解いている既存の形(先例)です");
-    expect(text).toContain("少なくとも `imo` にしてください");
+    expect(text).toContain("実害がなければ `nits` にしてください");
   });
 
   test("does not ask about the screens when the change keeps them", () => {
@@ -1094,13 +1094,13 @@ describe("reviewReportPrompt", () => {
 
   test("asks for one of the four labels and no other", () => {
     expect(report({})).toContain(
-      "`label`: 指摘の印です。次の4つのどれか1つにしてください。",
+      "`label`: 指摘の印です。次の4つのどれかにしてください。",
     );
   });
 
   test("asks to order the findings from must to q", () => {
     expect(report({})).toContain(
-      "指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
+      "指摘は、`must`、`nits`、`imo`、`q` の順に並べてください。",
     );
   });
 
@@ -1226,7 +1226,7 @@ describe("reviewReportPrompt", () => {
 
   test("asks to write the labels in prose as GitHub shows them", () => {
     expect(report()).toContain(
-      "大文字の `MUST`、`IMO`、`NITS`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
+      "大文字の `MUST`、`NITS`、`IMO`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
     );
   });
 
@@ -1616,7 +1616,7 @@ describe("rereviewPrompt", () => {
   // 修正の後の再レビューが、見る範囲を絞る行。前のレビューの先頭のコミットは、`HEAD_C` である。
   const fixScopeBullets = () => [
     "- この再レビューの役目は、前の指摘が直ったかを確かめることです。主に見るのは、前の指摘と、修正が変えた所です。",
-    "- 修正が変えた所の新しい欠陥は、印を問わず、指摘として書いてください。修正が変えていない所の新しい点は、印が `must` に当たるものだけを書いてください。`imo`、`nits`、`q` に当たる点は、書かないでください。",
+    "- 修正が変えた所の新しい欠陥は、印を問わず、指摘として書いてください。修正が変えていない所の新しい点は、印が `must` に当たるものだけを書いてください。`nits`、`imo`、`q` に当たる点は、書かないでください。",
     `- 修正が変えた所は、前のレビューがレビューした先頭のコミット(${HEAD_C})と、今の先頭の差です。衝突の解消で既定のブランチから入った変更は指摘しないでください。この段階では、git を動かせません。前の指摘の場所と、PR の差分(\`mcp__afk-github__get_pull_request_diff\`)から探してください。`,
   ];
   const FENCE_NOTE =
@@ -1940,7 +1940,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
     "- 前のレビューの指摘が、今の PR の先頭のコミットで、直っているかを確かめてください。直った指摘は、指摘として書かないでください。残っている指摘は、指摘として書いてください。";
   const SCOPE_BULLETS = [
     "- この再レビューの役目は、前の指摘が直ったかを確かめることです。主に見るのは、前の指摘と、修正が変えた所です。",
-    "- 修正が変えた所の新しい欠陥は、印を問わず、指摘として書いてください。修正が変えていない所の新しい点は、印が `must` に当たるものだけを書いてください。`imo`、`nits`、`q` に当たる点は、書かないでください。",
+    "- 修正が変えた所の新しい欠陥は、印を問わず、指摘として書いてください。修正が変えていない所の新しい点は、印が `must` に当たるものだけを書いてください。`nits`、`imo`、`q` に当たる点は、書かないでください。",
   ];
   const DIFF_BULLET = `- 修正が変えた所は、前のレビューがレビューした先頭のコミット(${HEAD_C})と、今の先頭の差です。衝突の解消で既定のブランチから入った変更は指摘しないでください。この段階では、git を動かせません。前の指摘の場所と、PR の差分(\`mcp__afk-github__get_pull_request_diff\`)から探してください。`;
 

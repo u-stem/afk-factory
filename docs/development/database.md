@@ -1925,7 +1925,7 @@
   - 渡した指摘を運んだ修正の実行が push してから、判断を書く
   - 判断の値は `src/server/domain/finding-fix-rereview.ts` の `FixRereviewOutcome` にある
     - 始めたときは `started`、始めなかったときは、その理由である
-    - 再レビューを省いて、レビューの項目を完了にしたときは `nits_fixed` である
+    - 直しが軽くて再レビューを省き、レビューの項目を完了にしたときは `nits_fixed` である
     - 省いた再レビューを人が頼むと、`nits_fixed` を `started` に書き換える
       - 書き換えるのは、このときだけである
     - CHECK 制約は付けない（「列と制約の決まり」）

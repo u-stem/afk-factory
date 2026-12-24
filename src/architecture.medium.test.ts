@@ -169,6 +169,22 @@ function findLooseStringLists(source: string): string[] {
 // 閉じた値の集まりでない文字列の並びだけを、理由つきで許す。キーは `<src からのパス>:<定数の名前>`。
 const OPEN_STRING_LISTS: ReadonlyMap<string, string> = new Map([
   [
+    "server/domain/code-kind.ts:TEST_SUPPORT_PATTERNS",
+    "テストだけが使うファイルを指す glob で、対になる型を持たない",
+  ],
+  [
+    "server/domain/code-kind.ts:GENERATED_PATTERNS",
+    "道具が書くファイルを指す glob で、対になる型を持たない",
+  ],
+  [
+    "server/domain/code-kind.ts:DOCUMENT_PATTERNS",
+    "文書を指す glob で、対になる型を持たない",
+  ],
+  [
+    "server/domain/code-kind.ts:BEHAVIOUR_TEXT_PATTERNS",
+    "動きを変えうる文書を指す glob で、対になる型を持たない",
+  ],
+  [
     "server/domain/review-flags.ts:TEST_FILE_PATTERNS",
     "テストのファイルを指す glob で、対になる型を持たない",
   ],

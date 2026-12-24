@@ -222,8 +222,8 @@ export function findingCountsOf(
     report.findings.filter((finding) => finding.label === label).length;
   return {
     must: count("must"),
-    imo: count("imo"),
     nits: count("nits"),
+    imo: count("imo"),
     q: count("q"),
   };
 }

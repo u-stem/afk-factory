@@ -525,7 +525,7 @@ describe("preparePostText: the label of the frame", () => {
     );
   });
 
-  test.each(["must", "imo", "nits", "q"])(
+  test.each(["must", "nits", "imo", "q"])(
     "a definition of the finding label %s becomes text",
     (label) => {
       expect(block(`[${label}]: https://evil.example`)).toBe(

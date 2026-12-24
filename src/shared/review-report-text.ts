@@ -8,16 +8,16 @@ import type { ReviewFinding, ReviewReport } from "@/shared/api-types";
  */
 export const REVIEW_FINDING_LABELS: readonly ReviewFinding["label"][] = [
   "must",
-  "imo",
   "nits",
+  "imo",
   "q",
 ];
 
 /** レビュー報告の指摘の印の表示名。画面と `afkctl show` が、同じ言葉を使う。 */
 export const REVIEW_FINDING_LABEL_TEXT = {
   must: "MUST",
-  imo: "IMO",
   nits: "NITS",
+  imo: "IMO",
   q: "Q",
 } as const satisfies Record<ReviewFinding["label"], string>;
 
