@@ -1,0 +1,301 @@
+import { and, asc, eq, exists, inArray, isNull, ne } from "drizzle-orm";
+
+import type { Clock } from "@/server/application/ports/clock";
+import type { ScheduledCheckStore } from "@/server/application/ports/scheduled-check-store";
+import { isSameRepository } from "@/server/domain/repository-identity";
+import {
+  restoreSchedule,
+  scheduledCheckHistoryValue,
+  type ScheduledCheckSetting,
+  toScheduleColumns,
+} from "@/server/domain/scheduled-check";
+import type {
+  RepositoryChangeKey,
+  SettingChangeEntry,
+} from "@/server/domain/setting-change";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  products,
+  repositories,
+  scheduledChecks,
+} from "@/server/infrastructure/db/schema";
+import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+
+type Row = typeof scheduledChecks.$inferSelect;
+type Writer = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
+
+/** 履歴に書く、変えた時刻と入口。 */
+type ChangeOrigin = { readonly at: Date; readonly entry: SettingChangeEntry };
+
+function restore(row: Row): ScheduledCheckSetting {
+  const schedule = restoreSchedule(row);
+  if (schedule === undefined) {
+    throw new Error(`Invalid scheduled check row ${row.id}: schedule`);
+  }
+  return {
+    id: row.id,
+    repositoryId: row.repositoryId,
+    name: row.name,
+    enabled: row.enabled,
+    approvedCommand: row.approvedCommand,
+    schedule,
+    passGhLogin: row.passGhLogin,
+  };
+}
+
+function recordChange(
+  tx: Writer,
+  repository: { readonly id: string; readonly fullName: string },
+  before: ScheduledCheckSetting | null,
+  after: ScheduledCheckSetting | null,
+  { at, entry }: ChangeOrigin,
+): void {
+  const key: RepositoryChangeKey = "scheduledCheck";
+  recordSettingChange(tx, {
+    scope: "repository",
+    targetId: repository.id,
+    targetLabel: repository.fullName,
+    key,
+    before: before && scheduledCheckHistoryValue(before),
+    after: after && scheduledCheckHistoryValue(after),
+    changedAt: at,
+    entry,
+  });
+}
+
+/**
+ * リポジトリの行を消す前に、その行の定期の確認の流し方を消し、履歴に足す。
+ *
+ * 外部キーが、流し方の残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
+ *
+ * @param tx トランザクション。
+ * @param repositoryIds 消すリポジトリの行の ID。
+ * @param origin 履歴に書く、変えた時刻と入口。
+ */
+export function removeChecksOfRepositories(
+  tx: Writer,
+  repositoryIds: readonly string[],
+  origin: ChangeOrigin,
+): void {
+  const ofRepositories = inArray(scheduledChecks.repositoryId, [
+    ...repositoryIds,
+  ]);
+  const rows = tx
+    .select({ check: scheduledChecks, fullName: repositories.fullName })
+    .from(scheduledChecks)
+    .innerJoin(repositories, eq(repositories.id, scheduledChecks.repositoryId))
+    .where(ofRepositories)
+    .orderBy(asc(scheduledChecks.id))
+    .all();
+  tx.delete(scheduledChecks).where(ofRepositories).run();
+  for (const { check, fullName } of rows) {
+    const repository = { id: check.repositoryId, fullName };
+    recordChange(tx, repository, restore(check), null, origin);
+  }
+}
+
+/**
+ * プロダクトに削除の印を付けるときに、その定期の確認を切にし、履歴に足す。
+ *
+ * 元に戻しても、人が入れ直すまで流れないようにするため。
+ *
+ * @param tx トランザクション。
+ * @param productId 消すプロダクトの ID。
+ * @param origin 履歴に書く、変えた時刻と入口。
+ */
+export function switchOffChecksOfProduct(
+  tx: Writer,
+  productId: string,
+  origin: ChangeOrigin,
+): void {
+  const running = and(
+    eq(scheduledChecks.productId, productId),
+    eq(scheduledChecks.enabled, true),
+  );
+  const rows = tx
+    .select({ check: scheduledChecks, fullName: repositories.fullName })
+    .from(scheduledChecks)
+    .innerJoin(repositories, eq(repositories.id, scheduledChecks.repositoryId))
+    .where(running)
+    .orderBy(asc(scheduledChecks.id))
+    .all();
+  tx.update(scheduledChecks)
+    .set({ enabled: false, nextDueAt: null })
+    .where(running)
+    .run();
+  for (const { check, fullName } of rows) {
+    const before = restore(check);
+    const repository = { id: check.repositoryId, fullName };
+    const after = { ...before, enabled: false };
+    recordChange(tx, repository, before, after, origin);
+  }
+}
+
+/**
+ * SQLite に保存する `ScheduledCheckStore` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @param options 履歴に書く時刻の時計(`clock`)と、書き込みの入口(`entry`)。
+ * @returns 定期の確認の流し方の保存先。
+ */
+export function createSqliteScheduledCheckStore(
+  db: AppDatabase,
+  options: { readonly clock: Clock; readonly entry: SettingChangeEntry },
+): ScheduledCheckStore {
+  const { clock, entry } = options;
+
+  function aliveRepository(
+    tx: Pick<AppDatabase, "select">,
+    productId: string,
+    repositoryId: string,
+  ) {
+    return tx
+      .select({
+        id: repositories.id,
+        fullName: repositories.fullName,
+        githubId: repositories.githubId,
+      })
+      .from(repositories)
+      .innerJoin(products, eq(products.id, repositories.productId))
+      .where(
+        and(
+          eq(repositories.id, repositoryId),
+          eq(products.id, productId),
+          isNull(products.deletedAt),
+        ),
+      )
+      .get();
+  }
+
+  // 同じ名前の流す設定を持つ、生きているほかの行のリポジトリ。同じリポジトリかは、ID と名前の2通りで見分けるので、DB の制約にしない。
+  function enabledElsewhere(
+    tx: Pick<AppDatabase, "select">,
+    repositoryId: string,
+    name: string,
+  ) {
+    return tx
+      .select({
+        fullName: repositories.fullName,
+        githubId: repositories.githubId,
+      })
+      .from(scheduledChecks)
+      .innerJoin(
+        repositories,
+        eq(repositories.id, scheduledChecks.repositoryId),
+      )
+      .innerJoin(products, eq(products.id, scheduledChecks.productId))
+      .where(
+        and(
+          eq(scheduledChecks.name, name),
+          eq(scheduledChecks.enabled, true),
+          ne(scheduledChecks.repositoryId, repositoryId),
+          isNull(products.deletedAt),
+        ),
+      )
+      .all();
+  }
+
+  return {
+    list(productId) {
+      return db
+        .select()
+        .from(scheduledChecks)
+        .where(
+          and(
+            eq(scheduledChecks.productId, productId),
+            exists(
+              db
+                .select({ id: products.id })
+                .from(products)
+                .where(
+                  and(eq(products.id, productId), isNull(products.deletedAt)),
+                ),
+            ),
+          ),
+        )
+        .orderBy(asc(scheduledChecks.id))
+        .all()
+        .map(restore);
+    },
+
+    save({ productId, nextDueAt, ...write }) {
+      // ほかのプロダクトを確かめてから書くまでの間に、別の書き込みが入らないよう、IMMEDIATE で始める。
+      return db.transaction(
+        (tx): "saved" | "repository_not_found" | "scheduled_elsewhere" => {
+          const repository = aliveRepository(tx, productId, write.repositoryId);
+          if (repository === undefined) return "repository_not_found";
+          if (
+            write.enabled &&
+            enabledElsewhere(tx, repository.id, write.name).some((other) =>
+              isSameRepository(other, repository),
+            )
+          ) {
+            return "scheduled_elsewhere";
+          }
+          const row = tx
+            .select()
+            .from(scheduledChecks)
+            .where(
+              and(
+                eq(scheduledChecks.repositoryId, repository.id),
+                eq(scheduledChecks.name, write.name),
+              ),
+            )
+            .get();
+          const before = row === undefined ? null : restore(row);
+          const after = { ...write, id: before?.id ?? write.id };
+          const values = {
+            enabled: after.enabled,
+            approvedCommand: after.approvedCommand,
+            ...toScheduleColumns(after.schedule),
+            passGhLogin: after.passGhLogin,
+            nextDueAt,
+          };
+          tx.insert(scheduledChecks)
+            .values({
+              id: after.id,
+              productId,
+              repositoryId: repository.id,
+              name: after.name,
+              ...values,
+            })
+            .onConflictDoUpdate({ target: scheduledChecks.id, set: values })
+            .run();
+          if (!Bun.deepEquals(before, after)) {
+            const origin = { at: clock.now(), entry };
+            recordChange(tx, repository, before, after, origin);
+          }
+          return "saved";
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    remove(productId, checkId) {
+      return db.transaction(
+        (tx) => {
+          const row = tx
+            .select()
+            .from(scheduledChecks)
+            .where(
+              and(
+                eq(scheduledChecks.id, checkId),
+                eq(scheduledChecks.productId, productId),
+              ),
+            )
+            .get();
+          if (row === undefined) return false;
+          const repository = aliveRepository(tx, productId, row.repositoryId);
+          if (repository === undefined) return false;
+          tx.delete(scheduledChecks)
+            .where(eq(scheduledChecks.id, checkId))
+            .run();
+          const origin = { at: clock.now(), entry };
+          recordChange(tx, repository, restore(row), null, origin);
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+  };
+}

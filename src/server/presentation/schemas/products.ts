@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { CANDIDATE_PURPOSES } from "@/server/application/list-repository-candidates";
 import { isFullName } from "@/server/domain/repository-name";
+import { CADENCES } from "@/server/domain/scheduled-check";
 import { entityId } from "@/server/presentation/entity-id";
 
 export const repositoryPath = z.object({
@@ -12,6 +13,33 @@ export const repositoryPath = z.object({
 // 外す要求の本文。着手待ち、失敗、マージ後の CI 待ちの項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
 export const removeRepositoryBody = z.object({
   confirmed: z.boolean().default(false),
+});
+
+export const scheduledCheckPath = z.object({ id: entityId, checkId: entityId });
+
+const [daily, weekly, monthly] = CADENCES;
+
+// 定期の確認の流し方を保存する本文。曜日、日、時刻の範囲は domain が見る。
+// `command` は、人が画面で見て認めたコマンドの全文。今の設定のファイルと違えば、保存しない。
+export const saveScheduledCheckBody = z.object({
+  repositoryId: entityId,
+  name: z.string(),
+  command: z.string(),
+  enabled: z.boolean(),
+  schedule: z.discriminatedUnion("cadence", [
+    z.object({ cadence: z.literal(daily), minuteOfDay: z.number() }),
+    z.object({
+      cadence: z.literal(weekly),
+      weekday: z.number(),
+      minuteOfDay: z.number(),
+    }),
+    z.object({
+      cadence: z.literal(monthly),
+      monthDay: z.number(),
+      minuteOfDay: z.number(),
+    }),
+  ]),
+  passGhLogin: z.boolean(),
 });
 
 // 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。

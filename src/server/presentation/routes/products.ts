@@ -10,6 +10,7 @@ import type {
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import {
   type ApiFieldError,
+  conflict,
   type InvalidType,
   NOT_FOUND,
 } from "@/server/presentation/responses/errors";
@@ -17,6 +18,7 @@ import {
   toCandidateListResponse,
   toProductResponse,
   toProductSummaryResponse,
+  toScheduledCheckResponse,
 } from "@/server/presentation/responses/products";
 import {
   jsonBody,
@@ -35,6 +37,8 @@ import {
   repositoryCandidatesQuery,
   repositoryPath,
   restoreRepositoryBody,
+  saveScheduledCheckBody,
+  scheduledCheckPath,
   setExtensionBody,
 } from "@/server/presentation/schemas/products";
 
@@ -364,6 +368,53 @@ export function productRoutes(useCases: ApiUseCases) {
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ(候補の一覧と同じ形)。
         return c.json({ code: result.failure }, 503);
+      },
+    )
+    .get("/products/:id/scheduled-checks", pathParams(idPath), (c) => {
+      const checks = useCases.listScheduledChecks(c.req.valid("param").id);
+      if (checks === undefined) return c.json(NOT_FOUND, 404);
+      return c.json({ items: checks.map(toScheduledCheckResponse) }, 200);
+    })
+    .post(
+      "/products/:id/scheduled-checks/refresh",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      async (c) => {
+        const result = await useCases.refreshScheduledChecks(
+          c.req.valid("param").id,
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // gh で問い合わせられないのは、手元の環境の問題なので、503 にする(リポジトリの「再確認」と同じ形)。
+        return c.json({ code: result.failure }, 503);
+      },
+    )
+    .put(
+      "/products/:id/scheduled-checks",
+      pathParams(idPath),
+      jsonBody(saveScheduledCheckBody),
+      async (c) => {
+        const result = await useCases.saveScheduledCheck(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .delete(
+      "/products/:id/scheduled-checks/:checkId",
+      pathParams(scheduledCheckPath),
+      (c) => {
+        const { id, checkId } = c.req.valid("param");
+        const result = useCases.deleteScheduledCheck(id, checkId);
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
       },
     )
     .get(

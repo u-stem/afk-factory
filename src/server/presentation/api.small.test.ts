@@ -529,6 +529,10 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     clearProductExtension: () => ({ ok: true }),
     recheckProductExtension: async () => ({ ok: true }),
     recheckRepository: async () => ({ ok: true }),
+    listScheduledChecks: () => [],
+    refreshScheduledChecks: async () => ({ ok: true }),
+    saveScheduledCheck: async () => ({ ok: true }),
+    deleteScheduledCheck: () => ({ ok: true }),
     listRepositoryCandidates: async () => ({
       ok: true,
       value: { fetchedAt: CREATED_AT, candidates: [] },
@@ -4779,6 +4783,175 @@ describe("POST /api/products/:id/repositories/restore", () => {
     );
 
     expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+});
+
+describe("/api/products/:id/scheduled-checks", () => {
+  const PATH = `/api/products/${ID}/scheduled-checks`;
+  const INPUT = {
+    repositoryId: REPOSITORY_ID,
+    name: "audit",
+    command: "bun audit",
+    enabled: true,
+    schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 540 },
+    passGhLogin: false,
+  } as const;
+  const put = (body: unknown): Init => ({
+    ...post(JSON.stringify(body)),
+    method: "PUT",
+  });
+
+  test("lists the registrations and what the user decided", async () => {
+    const useCases = fakeUseCases({
+      listScheduledChecks: () => [
+        {
+          repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+          name: "audit",
+          state: "ready",
+          registration: { name: "audit", run: "bun audit", prompt: "Fix it" },
+          setting: {
+            id: ID,
+            repositoryId: REPOSITORY_ID,
+            name: "audit",
+            enabled: true,
+            approvedCommand: "bun audit",
+            schedule: { cadence: "daily", minuteOfDay: 0 },
+            passGhLogin: false,
+          },
+        },
+        {
+          repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+          name: null,
+          state: "config_invalid",
+          registration: null,
+          setting: null,
+        },
+      ],
+    });
+
+    expect(await send(useCases, PATH)).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+            name: "audit",
+            state: "ready",
+            registration: { run: "bun audit", prompt: "Fix it" },
+            setting: {
+              id: ID,
+              enabled: true,
+              approvedCommand: "bun audit",
+              schedule: { cadence: "daily", minuteOfDay: 0 },
+              passGhLogin: false,
+            },
+          },
+          {
+            repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+            name: null,
+            state: "config_invalid",
+            registration: null,
+            setting: null,
+          },
+        ],
+      },
+    });
+  });
+
+  test("returns 404 for the list of an unknown product", async () => {
+    const useCases = fakeUseCases({ listScheduledChecks: () => undefined });
+
+    expect((await send(useCases, PATH)).status).toBe(404);
+  });
+
+  test("returns 204 after reading the files again", async () => {
+    expect(await statusOf(fakeUseCases(), `${PATH}/refresh`, post("{}"))).toBe(
+      204,
+    );
+  });
+
+  test.each([
+    [{ ok: false, reason: "not_found" }, 404, { error: "Not Found" }],
+    [
+      { ok: false, reason: "unavailable", failure: "gh_timeout" },
+      503,
+      { code: "gh_timeout" },
+    ],
+  ] as const)(
+    "answers a refresh that failed (%p)",
+    async (result, status, body) => {
+      const useCases = fakeUseCases({
+        refreshScheduledChecks: async () => result,
+      });
+
+      expect(await send(useCases, `${PATH}/refresh`, post("{}"))).toEqual({
+        status,
+        body,
+      });
+    },
+  );
+
+  test("passes what the user decided to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      saveScheduledCheck: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    expect(await statusOf(useCases, PATH, put(INPUT))).toBe(204);
+    expect(calls).toEqual([[ID, INPUT]]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["command_changed", 409, { error: "Conflict", reason: "command_changed" }],
+  ] as const)("answers a save refused by %s", async (reason, status, body) => {
+    const useCases = fakeUseCases({
+      saveScheduledCheck: async () => ({ ok: false, reason }),
+    });
+
+    expect(await send(useCases, PATH, put(INPUT))).toEqual({ status, body });
+  });
+
+  test("returns 400 with the errors of the schedule", async () => {
+    const errors = [{ field: "weekday", code: "invalid_value" }] as const;
+    const useCases = fakeUseCases({
+      saveScheduledCheck: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors,
+      }),
+    });
+
+    expect(await send(useCases, PATH, put(INPUT))).toEqual({
+      status: 400,
+      body: { errors: [...errors] },
+    });
+  });
+
+  test("refuses a cadence that it does not know", async () => {
+    const schedule = { cadence: "hourly", minuteOfDay: 0 };
+
+    expect(
+      (await send(fakeUseCases(), PATH, put({ ...INPUT, schedule }))).status,
+    ).toBe(400);
+  });
+
+  test("deletes what the user decided", async () => {
+    const remove: Init = { ...post("{}"), method: "DELETE" };
+
+    expect(await statusOf(fakeUseCases(), `${PATH}/${ID}`, remove)).toBe(204);
+    expect(
+      await send(
+        fakeUseCases({
+          deleteScheduledCheck: () => ({ ok: false, reason: "not_found" }),
+        }),
+        `${PATH}/${ID}`,
+        remove,
+      ),
+    ).toEqual({ status: 404, body: { error: "Not Found" } });
   });
 });
 

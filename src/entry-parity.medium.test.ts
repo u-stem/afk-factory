@@ -30,6 +30,8 @@ const REASONS = {
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
   run_limits:
     "The limits of time and money of one run decide how much of the money and the time of the user a run may spend. Like the same limits of the factory settings, no command of the CLI and no MCP entry changes them, so an agent cannot raise its own limits.",
+  scheduled_checks:
+    "Saving how a scheduled check runs is the approval of the user for one command that the factory will run by itself on the Mac of the user, with the login of gh when the user chose so. An agent that could save it would approve a command that it wrote in the repository. The CLI does not have it either, because an agent with a shell can run the CLI.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -234,6 +236,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /github/repositories": screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/repository-check":
     screenOnly("catalog"),
+  "GET /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
+  "POST /products/:id/scheduled-checks/refresh": screenOnly("scheduled_checks"),
+  "PUT /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
+  "DELETE /products/:id/scheduled-checks/:checkId":
+    screenOnly("scheduled_checks"),
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
@@ -313,6 +320,10 @@ const API_USE_CASES: ApiUseCases = {
   clearProductExtension: unused,
   recheckProductExtension: unused,
   recheckRepository: unused,
+  listScheduledChecks: unused,
+  refreshScheduledChecks: unused,
+  saveScheduledCheck: unused,
+  deleteScheduledCheck: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,

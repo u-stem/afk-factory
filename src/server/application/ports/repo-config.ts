@@ -1,4 +1,5 @@
 import type { CheckKind, WorkflowChanges } from "@/server/domain/config-rules";
+import type { ScheduledCheckRegistration } from "@/server/domain/scheduled-check";
 
 /** リポジトリの `.afk-factory/config.json` の中身。ファクトリーは、準備で決めたコミット(PR を作る実行は着手のコミット、修正の実行は PR の基点)の時点から読む。 */
 export type RepoConfig = {
@@ -20,6 +21,8 @@ export type RepoConfig = {
   readonly protectedPaths: readonly string[];
   /** CI のファイルの変更を、push の前に止めるか。省くと `hold`。 */
   readonly workflowChanges: WorkflowChanges;
+  /** 定期の確認の登録。流し方は人が画面で決めるので、ここには持たない。決めていなければ、欄がない(空の並びと同じに扱う)。 */
+  readonly scheduledChecks?: readonly ScheduledCheckRegistration[] | undefined;
 };
 
 /**

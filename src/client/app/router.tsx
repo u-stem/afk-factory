@@ -34,6 +34,7 @@ import { UpdateVersionRow } from "@/client/features/factory/components/update-ve
 import {
   fetchProduct,
   fetchProducts,
+  fetchScheduledChecks,
   type ProductDetail,
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsLink } from "@/client/features/products/components/product-settings-link";
@@ -1164,10 +1165,19 @@ function ProductDoneItemsRoute() {
 // プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
 // プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
 // 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
+// 定期の確認の行は、プロダクトと一緒に読む。片方だけ新しい画面を出さないため。
 const loadProductForSettings = reloadSafe(
-  fetchProduct,
+  async (id: string) => {
+    const [product, scheduledChecks] = await Promise.all([
+      fetchProduct(id),
+      fetchScheduledChecks(id),
+    ]);
+    return product === undefined || scheduledChecks === undefined
+      ? undefined
+      : { product, scheduledChecks };
+  },
   (id) => id,
-  (product) => product === undefined,
+  (settings) => settings === undefined,
 );
 
 // 設定の画面の、URL の問い合わせ。`repository` は、着いたときにフォーカスを受ける行のリポジトリ。
@@ -1184,22 +1194,24 @@ const productSettingsRoute = createRoute({
   path: "/products/$id/settings",
   validateSearch: validateSettingsSearch,
   loader: async ({ params, ...context }) => {
-    const product = await loadProductForSettings(params.id, context);
+    const settings = await loadProductForSettings(params.id, context);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
-    if (product === undefined) throw notFound();
-    return product;
+    if (settings === undefined) throw notFound();
+    return settings;
   },
   component: ProductSettingsRoute,
 });
 
 function ProductSettingsRoute() {
-  const product = productSettingsRoute.useLoaderData<typeof router>();
+  const { product, scheduledChecks } =
+    productSettingsRoute.useLoaderData<typeof router>();
   const { repository } = productSettingsRoute.useSearch();
   // ほかのプロダクトの設定へ移ったときに、入力中の値とダイアログの状態を持ち越さないよう、作り直す。
   return (
     <ProductSettingsPage
       key={product.id}
       product={product}
+      scheduledChecks={scheduledChecks}
       focusRepository={repository}
     />
   );

@@ -628,6 +628,11 @@ beforeEach(() => {
       ...ports,
       onMayStart: () => undefined,
     }),
+    // 定期の確認は、このファイルでは使わない。応答は api.small.test.ts が確かめる。
+    listScheduledChecks: () => undefined,
+    refreshScheduledChecks: () => Promise.reject(new Error("not used here")),
+    saveScheduledCheck: () => Promise.reject(new Error("not used here")),
+    deleteScheduledCheck: () => ({ ok: false, reason: "not_found" }),
     recheckRepository: createRecheckRepository({
       products: productRepository,
       checkRepository: createCheckRepository({

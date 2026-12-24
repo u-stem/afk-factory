@@ -7,6 +7,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { ScheduledCheckRegistration } from "@/server/domain/scheduled-check";
+
 import type { Fakes } from "./fakes";
 
 /** 1つの origin の中身。 */
@@ -16,16 +18,37 @@ type Origin = {
   readonly check: string | null;
   /** 設定に置く、録画のコマンド(`recording`)。省くと、キーを置かない。 */
   readonly recording?: string;
+  /** 設定に置く、定期の確認の登録(`scheduledChecks`)。省くと、キーを置かない。 */
+  readonly scheduledChecks?: readonly ScheduledCheckRegistration[];
   /** 偽の claude の動き方(`fake-agent.json` の `mode`)。`sleep` は止められるまで待つ。 */
   readonly mode: "commit" | "sleep";
   /** 最初のコミットに足すファイル。鍵はリポジトリの直下からのパス。 */
   readonly files?: Readonly<Record<string, string>>;
 };
 
+// 定期の確認の登録。名前は、流し方の見本(`tools/showcase/products.ts` の `SCHEDULED_CHECKS`)と合わせる。
+const STORE_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
+  {
+    name: "依存の脆弱性",
+    run: "bun audit",
+    prompt: "脆弱性のある依存を、直った版へ上げてください。",
+  },
+  {
+    name: "決済の API との契約",
+    run: "bun run contract --provider payments --strict",
+    prompt: "食い違いを直し、偽物の応答も本物に合わせてください。",
+  },
+  {
+    name: "リンク切れ",
+    run: "bun run check:links",
+    prompt: "切れたリンクを、今の URL に直してください。",
+  },
+];
+
 /**
  * 「ストア」のリポジトリの origin。
  *
- * - store-web: 検証が通り、PR まで進む。設定に `recording` があり、追加と編集のダイアログに「録画を残す」の欄が出る
+ * - store-web: 検証が通り、PR まで進む。設定に `recording` があり、追加と編集のダイアログに「録画を残す」の欄が出る。定期の確認の登録も持つ
  * - store-api: 検証が通らない。着手した項目は、`checks_failed` で入力待ちになる(`stop-fixtures.ts`)
  * - store-admin: エージェントが止められるまで動き続ける。一時停止、中止、進行中の画面になる
  * - store-docs: 設定のファイルがない。リポジトリの行に、設定のファイルがないことの文が出る。初期設定の項目は足さない(追加のダイアログで、初期設定だけを選べる状態を見せる)
@@ -38,6 +61,7 @@ export const STORE_ORIGINS: readonly Origin[] = [
     fullName: "acme/store-web",
     check: "true",
     recording: "true",
+    scheduledChecks: STORE_WEB_SCHEDULED_CHECKS,
     mode: "commit",
   },
   {
@@ -147,10 +171,14 @@ const FIRST_EXTENSION_ORIGIN: Origin = {
 };
 
 // 形は `src/server/infrastructure/repo-config.ts` の zod に合わせる。
-function configText(check: string, recording: string | undefined): string {
+function configText(
+  check: string,
+  { recording, scheduledChecks }: Pick<Origin, "recording" | "scheduledChecks">,
+): string {
   const config = {
     checks: [{ name: "test", run: check }],
     ...(recording === undefined ? {} : { recording: { run: recording } }),
+    ...(scheduledChecks === undefined ? {} : { scheduledChecks }),
   };
   return `${JSON.stringify(config, null, 2)}\n`;
 }
@@ -192,7 +220,7 @@ async function createOrigin(fakes: Fakes, origin: Origin): Promise<void> {
     if (origin.check !== null) {
       await Bun.write(
         join(work, ".afk-factory", "config.json"),
-        configText(origin.check, origin.recording),
+        configText(origin.check, origin),
       );
     }
     for (const [path, content] of Object.entries(origin.files ?? {})) {

@@ -52,6 +52,7 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
+import { createDeleteScheduledCheck } from "@/server/application/delete-scheduled-check";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
@@ -93,6 +94,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
+import { createListScheduledChecks } from "@/server/application/list-scheduled-checks";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
@@ -126,6 +128,8 @@ import { createRecheckRepository } from "@/server/application/recheck-repository
 import { createRecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
+import { createRefreshConfig } from "@/server/application/refresh-config";
+import { createRefreshScheduledChecks } from "@/server/application/refresh-scheduled-checks";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -153,6 +157,7 @@ import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { createRunControl, runFlowsIn } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { createSaveScheduledCheck } from "@/server/application/save-scheduled-check";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetFactoryHold } from "@/server/application/set-factory-hold";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -294,6 +299,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
+import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
@@ -360,6 +366,7 @@ import {
   InvalidOpenerPathError,
   resolveOpenerCommand,
 } from "@/server/infrastructure/system-browser-config";
+import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { randomToken, sameToken } from "@/server/infrastructure/tokens";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -1929,6 +1936,18 @@ const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
 const metricsSource = createSqliteMetricsSource(db);
 const getMetrics = createGetMetrics({ source: metricsSource });
 const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
+// 定期の確認の流し方。人だけが、画面で決める。
+const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
+  clock: systemClock,
+  entry: "api",
+});
+// 定期の確認の登録を、着手の確かめと同じ記憶に読み直す。
+const refreshConfig = createRefreshConfig({
+  checkRepository,
+  configs: repositoryConfigs,
+  blocks,
+  gitTurn,
+});
 // 追加のダイアログと、プロダクトの設定の画面の行が、同じ決まりで初期設定の進み具合を読むために、1つを共有する。
 const listRepositorySetups = createListRepositorySetups({
   products: productRepository,
@@ -2200,6 +2219,26 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
     onMayStart: repositoryRegistered,
+  }),
+  listScheduledChecks: createListScheduledChecks({
+    products: productRepository,
+    store: scheduledCheckStore,
+    configs: repositoryConfigs,
+  }),
+  refreshScheduledChecks: createRefreshScheduledChecks({
+    products: productRepository,
+    refreshConfig,
+  }),
+  saveScheduledCheck: createSaveScheduledCheck({
+    products: productRepository,
+    store: scheduledCheckStore,
+    refreshConfig,
+    calendar: systemCalendar,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+  }),
+  deleteScheduledCheck: createDeleteScheduledCheck({
+    store: scheduledCheckStore,
   }),
   recheckRepository: createRecheckRepository({
     products: productRepository,

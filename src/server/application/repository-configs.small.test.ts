@@ -53,6 +53,23 @@ function setUp(
 }
 
 describe("createRepositoryConfigs", () => {
+  test("tells that the last sync failed", async () => {
+    const { configs } = setUp({ synced: false });
+    expect(configs.syncFailed("acme/web")).toBe(false);
+
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    expect(configs.syncFailed("acme/web")).toBe(true);
+  });
+
+  test("does not tell that a sync that worked failed", async () => {
+    const { configs } = setUp({ text: "{}" });
+
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    expect(configs.syncFailed("acme/web")).toBe(false);
+  });
+
   test("reads the config at the synced head", async () => {
     const { configs } = setUp({ text: "{}" });
 

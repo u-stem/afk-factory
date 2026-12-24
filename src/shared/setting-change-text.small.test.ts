@@ -127,6 +127,18 @@ describe("settingValueText", () => {
       { productId: "p", repository: "acme/api" },
       "acme/api",
     ],
+    [
+      "how a scheduled check runs",
+      {
+        name: "audit",
+        command: "bun audit",
+        enabled: "true",
+        cadence: "daily",
+        minuteOfDay: "540",
+        passGhLogin: "false",
+      },
+      "audit: 入、毎日 9:00、gh のログインを渡さない、コマンド bun audit",
+    ],
     ["a pair that it does not know", { other: "x" }, '{"other":"x"}'],
   ])("writes %s", (_case, value, expected) => {
     expect(settingValueText(value)).toBe(expected);

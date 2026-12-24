@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix` と実行の上限の上書きの2列(`time_limit_minutes` と `budget_usd`)、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と戻しにくい変更かと判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_hard_to_undo` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models` と `session_id` と `tool_set`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.commit_signature`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`pre_pr_review_readers` の結果と理由と報告、`pre_pr_review_coordinations` の理由と `dropped` と `merged`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`audit_proposal_sightings.aspect`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで))を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix` と実行の上限の上書きの2列(`time_limit_minutes` と `budget_usd`)、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と戻しにくい変更かと判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_hard_to_undo` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models` と `session_id` と `tool_set`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.commit_signature`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`pre_pr_review_readers` の結果と理由と報告、`pre_pr_review_coordinations` の理由と `dropped` と `merged`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`audit_proposal_sightings.aspect`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで)、`scheduled_checks` の `weekday` と `month_day` と `next_due_at` と流す側の列(`requested_at`、`retry_at`、`running_attempt_id`、`running_since`、`last_finished_at`、`last_outcome`、`last_reason`、`blocked_by`、`blocked_since`))を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -1895,5 +1895,56 @@ export const workItemSplitChildren = sqliteTable(
   },
   (table) => [
     index("work_item_split_children_parent_id_idx").on(table.parentId),
+  ],
+);
+
+// 人が決めた、定期の確認の流し方。登録(リポジトリの設定のファイル)1つにつき、1行である。
+// 登録そのものは持たない。持つのは、名前と、人が認めたコマンドの全文だけである。
+export const scheduledChecks = sqliteTable(
+  "scheduled_checks",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+    repositoryId: text("repository_id")
+      .notNull()
+      .references(() => repositories.id),
+    name: text("name").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull(),
+    approvedCommand: text("approved_command").notNull(),
+    // 間隔の語と、曜日、日、時刻の範囲は domain が決める。CHECK を付けない。
+    cadence: text("cadence").notNull(),
+    // 日曜を 0 とする。毎週でなければ NULL。
+    weekday: integer("weekday"),
+    // 毎月でなければ NULL。
+    monthDay: integer("month_day"),
+    // この Mac の時間帯の、0時からの分。
+    minuteOfDay: integer("minute_of_day").notNull(),
+    passGhLogin: integer("pass_gh_login", { mode: "boolean" }).notNull(),
+    // 次に流す時刻。UTC のミリ秒。流さない(`enabled` が偽)なら NULL。
+    nextDueAt: integer("next_due_at", { mode: "timestamp_ms" }),
+    // ここから下は、流す側だけが使う。流す側を作るまで、どのコードも書かない。
+    requestedAt: integer("requested_at", { mode: "timestamp_ms" }),
+    retryAt: integer("retry_at", { mode: "timestamp_ms" }),
+    networkAttempts: integer("network_attempts").notNull().default(0),
+    runningAttemptId: text("running_attempt_id"),
+    runningSince: integer("running_since", { mode: "timestamp_ms" }),
+    interruptions: integer("interruptions").notNull().default(0),
+    lastFinishedAt: integer("last_finished_at", { mode: "timestamp_ms" }),
+    lastOutcome: text("last_outcome"),
+    lastReason: text("last_reason"),
+    unverifiedRounds: integer("unverified_rounds").notNull().default(0),
+    blockedBy: text("blocked_by"),
+    blockedSince: integer("blocked_since", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 先頭の列なので、外部キーの子の列(`repository_id`)の索引を兼ねる。
+    unique("scheduled_checks_repository_name_unique").on(
+      table.repositoryId,
+      table.name,
+    ),
+    index("scheduled_checks_product_id_idx").on(table.productId),
   ],
 );

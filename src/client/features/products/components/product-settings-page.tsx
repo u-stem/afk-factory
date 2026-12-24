@@ -1,13 +1,17 @@
 import { useCallback, useState } from "react";
 
 import { Page } from "@/client/components/page";
-import type { ProductDetail } from "@/client/features/products/api/products-api";
+import type {
+  ProductDetail,
+  ScheduledCheckRow,
+} from "@/client/features/products/api/products-api";
 import { DeleteProductSection } from "@/client/features/products/components/delete-product-section";
 import { ExtensionSection } from "@/client/features/products/components/extension-section";
 import { IssueLabelSection } from "@/client/features/products/components/issue-label-section";
 import { ProductNameSection } from "@/client/features/products/components/product-name-section";
 import { RepositoriesSection } from "@/client/features/products/components/repositories-section";
 import { RunLimitsSection } from "@/client/features/products/components/run-limits-section";
+import { ScheduledChecksSection } from "@/client/features/products/components/scheduled-checks-section";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import { useSettingsArrival } from "@/client/features/products/hooks/use-settings-arrival";
 import { productSettingsTitle } from "@/client/features/products/lib/product-settings-title";
@@ -17,7 +21,7 @@ import { productSettingsTitle } from "@/client/features/products/lib/product-set
  *
  * 見出しは「<名前>の設定」にする(`productSettingsTitle`)。画面の名前(タブのタイトル、「戻る」に覚える名前)を、アプリの「設定」と見分けるため。
  * 「戻る」は、直前の画面か、上の階層のプロダクトのページへ移る。作った直後に開いたときは、プロダクトのページへ移る(`unlinkNextScreen`)。
- * 本文には、節を縦に並べる。名前は先頭の「名前」の節で変え、Issue のラベルの接頭辞は「Issue と PR のラベル」の節で決め、拡張リポジトリは「拡張リポジトリ」の節で結ぶ。削除は最後の「プロダクトの削除」の節で行う。
+ * 本文には、節を縦に並べる。名前は先頭の「名前」の節で変え、定期の確認の流し方は「定期の確認」の節で決め、Issue のラベルの接頭辞は「Issue と PR のラベル」の節で決め、拡張リポジトリは「拡張リポジトリ」の節で結ぶ。削除は最後の「プロダクトの削除」の節で行う。
  * 上の帯には「戻る」だけを置く。⌘K には、「名前を変更」と削除を置く(`useProductActions`)。
  *
  * `focusRepository` は、着いたときにフォーカスを受ける行のリポジトリ(URL の `repository`)。
@@ -25,9 +29,11 @@ import { productSettingsTitle } from "@/client/features/products/lib/product-set
  */
 export function ProductSettingsPage({
   product,
+  scheduledChecks,
   focusRepository,
 }: {
   product: ProductDetail;
+  scheduledChecks: readonly ScheduledCheckRow[];
   focusRepository: string | undefined;
 }) {
   // 着いたときにフォーカスを受ける欄。作った直後はリポジトリの登録の欄、⌘K の「名前を変更」で移ってきたときは名前の欄。
@@ -56,6 +62,7 @@ export function ProductSettingsPage({
           focusOnArrival={arrival === "repository"}
           focusRepository={focusRepository}
         />
+        <ScheduledChecksSection product={product} rows={scheduledChecks} />
         <IssueLabelSection product={product} />
         <RunLimitsSection product={product} />
         <ExtensionSection product={product} />

@@ -1,4 +1,5 @@
 import type { ProductDetail } from "@/server/application/get-product";
+import type { ListedScheduledCheck } from "@/server/application/list-scheduled-checks";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
@@ -25,6 +26,35 @@ export function toCandidateListResponse(list: CachedCandidates) {
       isPrivate: candidate.isPrivate,
     })),
     fetchedAt: list.fetchedAt.toISOString(),
+  };
+}
+
+/**
+ * 定期の確認の1行を、応答の形にする。
+ *
+ * @param check 定期の確認の1行。
+ * @returns 登録(`registration`)と、人が決めた流し方(`setting`)。流し方に、リポジトリと名前は重ねない。
+ */
+export function toScheduledCheckResponse(check: ListedScheduledCheck) {
+  const { setting } = check;
+  return {
+    repository: check.repository,
+    name: check.name,
+    state: check.state,
+    registration:
+      check.registration === null
+        ? null
+        : { run: check.registration.run, prompt: check.registration.prompt },
+    setting:
+      setting === null
+        ? null
+        : {
+            id: setting.id,
+            enabled: setting.enabled,
+            approvedCommand: setting.approvedCommand,
+            schedule: setting.schedule,
+            passGhLogin: setting.passGhLogin,
+          },
   };
 }
 

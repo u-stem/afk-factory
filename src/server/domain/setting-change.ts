@@ -24,7 +24,7 @@ export type SettingChangeEntry = (typeof SETTING_CHANGE_ENTRIES)[number];
 /**
  * 設定の値。ファクトリー全体の設定の項目は、真偽、数、文字のどれかである。
  * ただし、改善案の作業項目の行き先(`auditItemDestination`)は、文字だけを持つ組で表す。
- * 拡張リポジトリとリポジトリの行も、文字だけを持つ組で表す。
+ * 拡張リポジトリとリポジトリの行と、定期の確認の流し方も、文字だけを持つ組で表す。
  */
 export type SettingValue =
   string | number | boolean | { readonly [name: string]: string };
@@ -45,7 +45,11 @@ export const PRODUCT_CHANGE_KEYS = [
 export type ProductChangeKey = (typeof PRODUCT_CHANGE_KEYS)[number];
 
 /** リポジトリの行の範囲の履歴の `key`。 */
-export const REPOSITORY_CHANGE_KEYS = ["registered", "removed"] as const;
+export const REPOSITORY_CHANGE_KEYS = [
+  "registered",
+  "removed",
+  "scheduledCheck",
+] as const;
 
 export type RepositoryChangeKey = (typeof REPOSITORY_CHANGE_KEYS)[number];
 

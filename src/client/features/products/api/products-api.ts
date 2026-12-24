@@ -781,3 +781,151 @@ export async function createExtensionRepository(
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };
 }
+
+type ScheduledChecksRoute = (typeof products)[":id"]["scheduled-checks"];
+
+/** 定期の確認の行。登録(コマンドと頼み)、人が決めた流し方、2つを突き合わせた状態を持つ。 */
+export type ScheduledCheckRow = InferResponseType<
+  ScheduledChecksRoute["$get"],
+  200
+>["items"][number];
+
+/** 定期の確認を流す間隔と時刻。 */
+export type ScheduledCheckSchedule = NonNullable<
+  ScheduledCheckRow["setting"]
+>["schedule"];
+
+/**
+ * プロダクトのリポジトリの、定期の確認の行を読む。
+ *
+ * サーバーが最後に読んだ設定のファイルから作る。ファイルは読み直さない(`refreshScheduledChecks`)。
+ *
+ * @param id プロダクトの ID。URL から来た値で、UUID の形とは限らない。
+ * @returns 行の並び。ない ID と、消したプロダクトなら undefined。
+ * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchScheduledChecks(
+  id: string,
+): Promise<readonly ScheduledCheckRow[] | undefined> {
+  const response = await sendRequest(() =>
+    products[":id"]["scheduled-checks"].$get({
+      param: { id: encodeURIComponent(id) },
+    }),
+  );
+  // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (response.status === 200) return (await response.json()).items;
+  if (response.status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the scheduled checks: ${status}`);
+}
+
+/**
+ * プロダクトのリポジトリの設定のファイルを、その場で読み直させる。失敗しても例外は投げず、理由を返す。
+ *
+ * 結果は、行を読み直して受け取る。数秒かかることがある。
+ *
+ * @param productId プロダクトの ID。
+ * @returns 成功か、失敗の理由。ファイルを読めないリポジトリがあっても成功で、行がその理由を出す。
+ */
+export async function refreshScheduledChecks(
+  productId: string,
+): Promise<{ readonly ok: true } | RecheckFailure> {
+  const response = await products[":id"]["scheduled-checks"].refresh
+    .$post({ param: { id: encodeURIComponent(productId) }, json: {} })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "gh", code: payload.code };
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+// 流し方の保存が断られうる 409 の理由。409 の型は、すべての操作の理由を持つので、ここで絞る。
+const SAVE_REFUSALS = [
+  "command_changed",
+  "not_in_config",
+  "config_unreadable",
+  "scheduled_elsewhere",
+] as const satisfies readonly InferResponseType<
+  ScheduledChecksRoute["$put"],
+  409
+>["reason"][];
+
+/** 定期の確認の流し方を保存できなかった理由。`invalid` は、値の範囲の誤り。 */
+export type SaveScheduledCheckFailure = {
+  readonly ok: false;
+  readonly reason:
+    | (typeof SAVE_REFUSALS)[number]
+    | "invalid"
+    | "not_found"
+    | "network"
+    | "server";
+};
+
+/** 定期の確認の流し方を保存した結果。 */
+export type SaveScheduledCheckResult =
+  { readonly ok: true } | SaveScheduledCheckFailure;
+
+/**
+ * 定期の確認の流し方を保存する。失敗しても例外は投げず、理由を返す。
+ *
+ * `command` を認めたことになる。今の設定のファイルのコマンドと違えば、`command_changed` で断られる。
+ *
+ * @param productId プロダクトの ID。
+ * @param body 流し方。`command` には、画面が見せたコマンドの全文を渡す。
+ * @returns 成功か、失敗の理由。
+ */
+export async function saveScheduledCheck(
+  productId: string,
+  body: {
+    readonly repositoryId: string;
+    readonly name: string;
+    readonly command: string;
+    readonly enabled: boolean;
+    readonly schedule: ScheduledCheckSchedule;
+    readonly passGhLogin: boolean;
+  },
+): Promise<SaveScheduledCheckResult> {
+  const response = await products[":id"]["scheduled-checks"]
+    .$put({ param: { id: encodeURIComponent(productId) }, json: body })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) return { ok: false, reason: "invalid" };
+  if (response.status === 409) {
+    const payload = await response.json().catch(() => undefined);
+    const reason = SAVE_REFUSALS.find((known) => known === payload?.reason);
+    return { ok: false, reason: reason ?? "server" };
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 定期の確認の流し方を消す。登録は、設定のファイルに残る。失敗しても例外は投げず、理由を返す。
+ *
+ * @param productId プロダクトの ID。
+ * @param checkId 流し方の ID。
+ * @returns 成功か、失敗の理由。
+ */
+export async function deleteScheduledCheck(
+  productId: string,
+  checkId: string,
+): Promise<ActionResult> {
+  const response = await products[":id"]["scheduled-checks"][":checkId"]
+    .$delete({
+      param: {
+        id: encodeURIComponent(productId),
+        checkId: encodeURIComponent(checkId),
+      },
+    })
+    .catch(() => undefined);
+  return toActionResult(response);
+}

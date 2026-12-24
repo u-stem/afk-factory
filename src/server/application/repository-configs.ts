@@ -45,6 +45,8 @@ export type RepositoryConfigs = {
   beginRound(): ConfigRound;
   /** 最後に読んだ結果。まだ読んでいなければ undefined。「ない」も返す。 */
   last(repository: string): LastConfigRead | undefined;
+  /** 最後の取り込みに失敗したか。`last` の結果が、今のファイルと違うかもしれないことを表す。まだ取り込んでいなければ偽。 */
+  syncFailed(repository: string): boolean;
   /** リポジトリの、最後に読んだ結果と、取り込んだ時刻を忘れる。次の確かめは、間隔によらず取り込む。名前の大文字と小文字は区別しない(`StartBlocks.clearConfig` と同じ)。 */
   forget(repository: string): void;
 };
@@ -69,6 +71,7 @@ export function createRepositoryConfigs(deps: {
   readonly onError: (error: unknown) => void;
 }): RepositoryConfigs {
   const syncedAt = new Map<string, number>();
+  // 最後の取り込みに失敗したリポジトリだけが、鍵を持つ。
   const reportedAt = new Map<string, number>();
   const reads = new Map<string, LastConfigRead>();
 
@@ -133,6 +136,7 @@ export function createRepositoryConfigs(deps: {
       };
     },
     last: (repository) => reads.get(repository),
+    syncFailed: (repository) => reportedAt.has(repository),
     forget: (repository) => {
       const name = repository.toLowerCase();
       for (const known of [...reads.keys(), ...syncedAt.keys()]) {

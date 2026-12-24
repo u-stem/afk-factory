@@ -8,7 +8,9 @@
 import { fakeNodeId } from "@tools/fakes/fake-gh";
 import { SEED_PRODUCTS } from "@tools/showcase/seed";
 
+import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 
 import { type ShowcaseContext, stableId } from "./context";
 
@@ -68,6 +70,62 @@ export function seedProducts(context: ShowcaseContext): void {
       products.setRunLimits(id, { timeLimitMinutes: seed.timeLimitMinutes });
     }
   });
+}
+
+// 定期の確認の流し方。登録(`tools/fakes/origins.ts` の store-web)と突き合わせて、行の状態が1つずつ写る。
+// 登録だけがある「リンク切れ」は、まだ設定していない行になる。
+const SCHEDULED_CHECKS: readonly Omit<
+  ScheduledCheckSetting,
+  "id" | "repositoryId"
+>[] = [
+  // 設定してある行。
+  {
+    name: "依存の脆弱性",
+    enabled: true,
+    approvedCommand: "bun audit",
+    schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 9 * 60 },
+    passGhLogin: false,
+  },
+  // 認めた後に、ファイルのコマンドが変わった行。
+  {
+    name: "決済の API との契約",
+    enabled: true,
+    approvedCommand: "bun run contract --provider payments",
+    schedule: { cadence: "monthly", monthDay: 31, minuteOfDay: 7 * 60 + 30 },
+    passGhLogin: true,
+  },
+  // ファイルから消えた行。
+  {
+    name: "古い画像の検査",
+    enabled: true,
+    approvedCommand: "bun run check:images",
+    schedule: { cadence: "daily", minuteOfDay: 6 * 60 },
+    passGhLogin: false,
+  },
+];
+
+/**
+ * 「ストア」の store-web に、定期の確認の流し方を足す。
+ *
+ * まだ何も流れないので、入にしてもコマンドは動かない。
+ *
+ * @param context 見本を書く道具。`seedProducts` の後に呼ぶ。
+ */
+export function seedScheduledChecks(context: ShowcaseContext): void {
+  const store = createSqliteScheduledCheckStore(context.db, {
+    clock: { now: () => context.now },
+    entry: "api",
+  });
+  for (const check of SCHEDULED_CHECKS) {
+    const saved = store.save({
+      ...check,
+      id: stableId("scheduled-check", check.name),
+      productId: stableId("product", "store"),
+      repositoryId: stableId("repository", "store:acme/store-web"),
+      nextDueAt: null,
+    });
+    if (saved !== "saved") throw new Error(`Could not save ${check.name}`);
+  }
 }
 
 /**
