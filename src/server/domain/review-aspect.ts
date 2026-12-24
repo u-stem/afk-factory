@@ -39,6 +39,9 @@ export const REVIEW_ASPECT_STANCES = {
 /** 影響の一覧の行を見分ける。`impact` の頼みの文が、この始まりで書かせる。強調の印は、エージェントが省くことがある。 */
 export const IMPACT_NOTE = /^(\*\*)?影響/;
 
+/** 変更の前からある、重い問題の行を見分ける。指摘にしない代わりに、`REVIEW_SCOPE_LINE` が、この始まりで書かせる。 */
+export const EARLIER_PROBLEM_NOTE = /^(\*\*)?前からある問題/;
+
 /** 値が `ReviewAspect` かを答える。保存した値を読み戻すときに使う。 */
 export function isReviewAspect(value: string): value is ReviewAspect {
   return isOneOf(REVIEW_ASPECTS, value);

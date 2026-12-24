@@ -16,6 +16,7 @@ import {
   prTextPrompt,
   revisionPrompt,
   SAME_FLAW_ANSWER,
+  SMALLEST_FIX_CHECK,
 } from "@/server/application/run-work-item-prompts";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
@@ -1252,13 +1253,39 @@ describe("revisionPrompt", () => {
 
     test("lets the agent decide on an imo finding", () => {
       expect(promptOf()).toContain(
-        "- `imo` は、良くなるときだけ直してください。直さないなら、`decline` にして理由を書いてください。",
+        "- `imo` は、良くなり、小さく済むときだけ直してください。直さないなら、`decline` にして理由を書いてください。",
       );
     });
 
-    test("asks to fix a must and a nits finding unless it is wrong", () => {
+    test("tells to decline a finding that needs a new mechanism", () => {
       expect(promptOf()).toContain(
-        "- `must` と `nits` は、指摘が当たらないときを除いて、直してください。",
+        "直さずに、`decline` にして、理由を「大きい直し: 」で始めて",
+      );
+    });
+
+    test("does not let the agent leave a request of a human because of its size", () => {
+      expect(revisionPrompt(ITEM, REQUEST, START, nonce)).not.toContain(
+        "大きい直し",
+      );
+    });
+
+    test("tells that a request of a human next to a finding is fixed even if it is large", () => {
+      expect(
+        promptOf({}, "Body.", [{ kind: "screen", body: "Rename it." }]),
+      ).toContain("人の修正依頼は、大きくても直してください。");
+    });
+
+    test("asks for the smallest change, for a request of a human too", () => {
+      expect(
+        [promptOf(), revisionPrompt(ITEM, REQUEST, START, nonce)].map((text) =>
+          text.includes(SMALLEST_FIX_CHECK),
+        ),
+      ).toEqual([true, true]);
+    });
+
+    test("asks to fix a must and a nits finding unless it is wrong or the fix is large", () => {
+      expect(promptOf()).toContain(
+        "- `must` と `nits` は、指摘が当たらないときと、直しが大きいとき(下の決まり)を除いて、直してください。",
       );
     });
 

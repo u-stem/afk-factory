@@ -7,6 +7,7 @@ import {
 } from "@/server/application/run-work-item-pre-review-prompts";
 import {
   REVIEW_COPIES_LINE,
+  REVIEW_SCOPE_LINE,
   reviewPrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import type { Survivors } from "@/server/domain/mutation-test";
@@ -86,9 +87,29 @@ describe("preReviewPrompt", () => {
     );
   });
 
+  test("limits the findings to what the change causes, in both reviews", () => {
+    expect(
+      [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
+        text.includes(`\n\n${REVIEW_SCOPE_LINE}\n\n`),
+      ),
+    ).toEqual([true, true]);
+  });
+
+  test("keeps what was asked and is still missing as a finding", () => {
+    expect(REVIEW_SCOPE_LINE).toContain(
+      "頼まれたことか、渡した条件と設計を満たしていないときを除いて、",
+    );
+  });
+
+  test("keeps what the change breaks elsewhere as a finding", () => {
+    expect(REVIEW_SCOPE_LINE).toContain(
+      "変えていない所でも、この変更のせいで壊れるか、合わせて直すべきなのに残っているなら、指摘にしてください。",
+    );
+  });
+
   test("shares the aspects to look at with the review of a pull request", () => {
     const aspects =
-      "どの立場でも、動作の誤り、場合分けの漏れ、足りないテスト、安全でない書き方、読みにくさを見てください。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。";
+      "どの立場でも、動作の誤り、場合分けの漏れ、足りないテスト、安全でない書き方、読みにくさ、頼みに要らない作り込みを見てください。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。";
 
     expect(
       [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
@@ -220,8 +241,20 @@ describe("preReviewPrompt for several readers", () => {
         "その作業項目を満たしているかも見てください",
         "条件ごとに、変更が満たしているかを確かめてください",
         "\n\n- 好みは避け、直す理由を言えるものだけを挙げてください。\n\n",
+        `\n\n${REVIEW_SCOPE_LINE}\n\n`,
       ].map((part) => prompt.includes(part)),
-    ).toEqual([true, true, false, false, false, false, false, false, true]);
+    ).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
   });
 
   test.each([

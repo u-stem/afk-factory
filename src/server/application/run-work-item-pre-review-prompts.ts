@@ -17,6 +17,7 @@ import {
   REVIEW_GENERAL_LINE,
   REVIEW_NO_TASTE_SENTENCE,
   REVIEW_REMEMBER_LINE,
+  REVIEW_SCOPE_LINE,
   REVIEW_TAMPERING_LINE,
   reviewReportFieldLines,
   reviewReportFormatLines,
@@ -235,6 +236,7 @@ function usualReader(nonce: string, input: ReaderInput): ReaderText {
           ]),
     ],
     everyStance: [
+      REVIEW_SCOPE_LINE,
       REVIEW_GENERAL_LINE,
       REVIEW_TAMPERING_LINE,
       REVIEW_COPIES_LINE,
@@ -263,7 +265,7 @@ function extraReader(
             `- 人が承認した受け入れ条件と守る条件が、${tags.join(" と ")} の区切りの中にあります。条件ごとに満たしているかは、別のエージェントが確かめます。`,
           ]),
     ],
-    everyStance: [`- ${REVIEW_NO_TASTE_SENTENCE}`],
+    everyStance: [REVIEW_SCOPE_LINE, `- ${REVIEW_NO_TASTE_SENTENCE}`],
   };
 }
 

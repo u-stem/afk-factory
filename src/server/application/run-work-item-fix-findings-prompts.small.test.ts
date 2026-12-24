@@ -7,9 +7,11 @@ import {
 } from "@/server/application/run-work-item-fix-findings-prompts";
 import {
   AFTER_FIX_CHECK,
+  LARGE_FIX_EXCEPTIONS,
   LEFTOVER_SPACE_CHECK,
   SAME_FLAW_ANSWER,
   SAME_FLAW_CHECK,
+  SMALLEST_FIX_CHECK,
 } from "@/server/application/run-work-item-prompts";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
@@ -105,7 +107,9 @@ describe("fixFindingsPrompt", () => {
   });
 
   test("leaves the choice on a suggestion to the agent", () => {
-    expect(prompt()).toContain("- `imo` は、良くなるときだけ直してください。");
+    expect(prompt()).toContain(
+      "- `imo` は、良くなり、小さく済むときだけ直してください。",
+    );
   });
 
   test.each(["traced", "guessed"] as const)(
@@ -138,12 +142,41 @@ describe("fixFindingsPrompt", () => {
 
   test("tells when it may leave a finding", () => {
     expect(prompt()).toContain(
-      "誤りだと示せるとき、頼まれた範囲を大きく超えるとき",
+      "誤りだと示せるとき、頼まれた範囲を大きく超えるとき、直しが大きいとき(下の決まり)",
     );
   });
 
   test("tells not to change anything outside the finding", () => {
     expect(prompt()).toContain("ついでの変更はしないでください");
+  });
+
+  test("tells to make the smallest change before the checks that widen the fix", () => {
+    const text = prompt();
+
+    expect(text).toContain(`\n\n- ${SMALLEST_FIX_CHECK}\n\n`);
+    expect(text.indexOf(SMALLEST_FIX_CHECK)).toBeLessThan(
+      text.indexOf(AFTER_FIX_CHECK),
+    );
+  });
+
+  test.each([
+    "頼まれたことは保ったまま、その場面だけ変更の前の動きに戻す、今ある仕組みで直す、の順に考えてください。",
+    "戻したために、頼まれたことを満たさない場面が残るなら、後の答えに書いてください。",
+    "再現テストと文書の直しは、省かないでください。",
+  ])("tells how to make the change small: %s", (text) => {
+    expect(prompt()).toContain(text);
+  });
+
+  test("tells to leave a finding that needs a new mechanism, with the word of the answer", () => {
+    expect(prompt()).toContain(
+      "直さずに、後で `declined` と答え、理由を「大きい直し: 」で始めて",
+    );
+  });
+
+  test("tells which harm must be fixed even if the fix is large", () => {
+    expect(prompt()).toContain(
+      `ただし、${LARGE_FIX_EXCEPTIONS}、のどれかに当たる \`must\` は、大きくても直してください。`,
+    );
   });
 
   test("tells to check around the fix before the rule about the scope", () => {
