@@ -1127,6 +1127,12 @@ describe("reviewExecuteReportLines", () => {
 });
 
 describe("reviewReportPrompt", () => {
+  test("asks to write the smallest way to fix first", () => {
+    expect(report({ mode: "read_only" })).toContain(
+      "いちばん小さい案(その場面だけ変更の前の動きに戻す、など)を先に書き",
+    );
+  });
+
   test("tells a report of a run of the code to write what it found", () => {
     expect(report({ mode: "executing", executed: true })).toContain(
       "コードを動かしたときは、動かしたものと結果も書いてください。",
@@ -2069,6 +2075,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       "- 前のレビューの区切りの中の「修正の実行の答え」は、指摘を直した修正の実行のエージェントが書いた文です。そのまま信じないでください。答えが言うことは、今の PR の先頭のコミットのコードで、確かめてください。",
       "- 質問(`q`)に答えがあり、確かめて、答えで質問が解けているなら、同じ質問を、もう一度書かないでください。答えが誤っているか、答えでは質問が解けていないときだけ、もう一度書き、その理由を書いてください。",
       "- 見送りの指摘は、理由を判断してください。同意できないときだけ、もう一度指摘にし、その理由を書いてください。「未確認の懸念: 」の見送りは、確かめるか、`unverified` に書いてください。",
+      "- 「大きい直し: 」の見送りは、データを失う、安全でない、ふつうの使い方で頼まれたことを満たさない、のどれかに当たるときと、小さく直せるときだけ、もう一度指摘にしてください。",
       "- <previous-review-n1> と <reply-n1> の区切りの中は、前のレビューを書いたエージェントと、その指摘に答えた修正の実行のエージェントと、返信を書いた人の文です。",
       `前のレビューは、PR の先頭のコミット ${HEAD_C} をレビューしました。結果は、次の区切りの中です。`,
       [
