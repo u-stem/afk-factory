@@ -224,4 +224,4 @@
   - `knip.json`
   - `src/architecture.medium.test.ts`
 - 検査の実行のされ方を変えるときは、`lefthook.yml`、`.github/workflows/ci.yml`、CLAUDE.md の確認コマンドも揃える
-- 設定ファイルを変えたら、PR の「見てほしい点」に必ず書く
+- 設定ファイルを変えたら、PR の「決めたことと理由」に必ず書く
