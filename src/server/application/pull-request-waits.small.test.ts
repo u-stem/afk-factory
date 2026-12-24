@@ -253,6 +253,7 @@ function setUp(options: Options = {}) {
             originRunId,
             headSha: "a".repeat(40),
             cause: null,
+            rerun: null,
             detectedAt: NOW,
             diagnosedAt: null,
             finishedAt: null,
@@ -1620,6 +1621,12 @@ describe("a failed CI", () => {
       setUp({ ciFailure: FACTORY }).factoryWaitOf(ITEM, () => [ORIGIN_RUN])
         ?.reason,
     ).toBe("ci_repairing");
+  });
+
+  test("is what the factory waits for while the CI is rerun", () => {
+    expect(
+      waitOf({ ciFailure: { state: "rerun", reason: null } }),
+    ).toMatchObject({ reason: "ci_repairing", actor: "factory" });
   });
 
   test("leaves the pull request to the person when it was given up", () => {

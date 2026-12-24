@@ -68,6 +68,24 @@ describe("ciRepairNotice", () => {
       "原因を調べるためのログか差分を読めませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
     ],
     [
+      "a rerun that goes on",
+      { state: "rerun", cause: "unrelated" },
+      "落ちた CI を流し直しています",
+      "この PR の変更とは関わらない失敗です。",
+    ],
+    [
+      "a rerun that failed again",
+      { state: "gave_up", cause: "unrelated", reason: "rerun_failed" },
+      "PR の CI が落ちています",
+      "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    ],
+    [
+      "a rerun that GitHub refused",
+      { state: "gave_up", cause: "unrelated", reason: "rerun_refused" },
+      "PR の CI が落ちています",
+      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    ],
+    [
       "a failure that passed later",
       { state: "recovered", reason: "auto_run_off" },
       "落ちた CI は、その後に通りました",

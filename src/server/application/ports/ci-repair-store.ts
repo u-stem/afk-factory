@@ -4,6 +4,7 @@ import type {
   CiRepairHold,
   CiRepairReason,
   CiRepairState,
+  CiRerun,
 } from "@/server/domain/ci-repair";
 
 /** 確認待ちの PR の、CI の失敗1つ。PR を作った実行と、先頭のコミットの組ごとに1つある。 */
@@ -18,6 +19,8 @@ export type CiRepair = {
   readonly cause: CiFailureCause | null;
   /** 直し始めない理由か、直さないと決めた理由。なければ null。 */
   readonly reason: CiRepairReason | null;
+  /** 失敗したジョブを流し直した記録。流し直していなければ null。同じ先頭が通った後に落ち直しても、残る。 */
+  readonly rerun: CiRerun | null;
   readonly detectedAt: Date;
   readonly diagnosedAt: Date | null;
   readonly finishedAt: Date | null;
@@ -41,6 +44,7 @@ export interface CiRepairStore {
    * CI の失敗を書く。
    *
    * 同じ先頭の行がなければ足す。CI が通った行と、先頭が替わった行は、見つけた所からやり直す。ほかの行は、何も変えない。
+   * 流し直した記録は、消さない。同じ先頭を、2回流し直さないため。
    *
    * @param failure `id` は、行を足すときの ID。`at` は見つけた時刻。
    */
@@ -78,6 +82,22 @@ export interface CiRepairStore {
       readonly at: Date;
     },
   ): boolean;
+
+  /**
+   * 失敗を見つけた行(`detected`)に、失敗したジョブを流し直すことを書く。GitHub に頼む前に呼ぶ。
+   *
+   * @returns 書いたら true。行がほかの状態に移っていたか、もう流し直していたら false。そのときは、頼まない。
+   */
+  startRerun(
+    id: string,
+    rerun: CiRerun & { readonly cause: CiFailureCause },
+  ): boolean;
+
+  /** 流し直した行(`rerun`)に、自動では直さないと決めたことを書く。ほかの状態の行は変えない。 */
+  giveUpRerun(
+    id: string,
+    outcome: { readonly reason: CiRepairGiveUp; readonly at: Date },
+  ): void;
 
   /** PR の失敗を、見つけた時刻の新しい順に返す。 */
   listByOrigin(originRunId: string): readonly CiRepairRead[];

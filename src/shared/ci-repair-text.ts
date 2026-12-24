@@ -13,8 +13,8 @@ type Reason = NonNullable<CiRepair["reason"]>;
 /** 人の出番の題と、詳細の知らせの題。 */
 const CI_FAILED_TITLE = "PR の CI が落ちています";
 
-/** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。 */
-export const CI_REPAIRING_ROW_TEXT = "CI が落ちた原因を調べています";
+/** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。原因を調べる間も、流し直しの結果を待つ間も、同じ文である。 */
+export const CI_REPAIRING_ROW_TEXT = "落ちた CI に対応しています";
 
 /** 一覧の行の、人の番になった CI の失敗を持つ PR の、番号の後ろに添える文(`PR #34 · CI が落ちています`)。原因は、詳細と通知が言う。 */
 export const CI_FAILED_ROW_TEXT = "CI が落ちています";
@@ -71,6 +71,14 @@ const REASON_TEXTS = {
   cause_undecided: null,
   diagnosis_failed: "原因を調べるエージェントが答えを出せませんでした",
   repair_unsupported: null,
+  rerun_failed:
+    "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました",
+  rerun_refused:
+    "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした",
+  rerun_missing:
+    "PR と関わらない失敗とみて CI の流し直しを頼みましたが、始まったことを確かめられませんでした",
+  rerun_unavailable:
+    "PR と関わらない失敗ですが、流し直すジョブを確かめられませんでした",
 } as const satisfies Record<Reason, string | null>;
 
 const LOOKING_TEXT = "原因を調べています";

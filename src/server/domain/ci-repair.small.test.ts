@@ -3,14 +3,18 @@ import { describe, expect, test } from "bun:test";
 import {
   CI_REPAIR_REASONS,
   CI_REPAIR_STATES,
+  CI_RERUN_APPEAR_MS,
   ciRepairActor,
   type CiRepairFacts,
+  ciRerunTargets,
   isCiFailureCause,
   isCiRepairReason,
   isCiRepairState,
   isOpenCiRepair,
   judgeCiRepair,
+  judgeCiRerun,
 } from "@/server/domain/ci-repair";
+import type { CommitCheck } from "@/server/domain/commit-checks";
 
 const SHA = "a".repeat(40);
 
@@ -134,5 +138,75 @@ describe("the values of a CI repair", () => {
     expect(isCiFailureCause("other")).toBe(false);
     expect(CI_REPAIR_REASONS.every(isCiRepairReason)).toBe(true);
     expect(isCiRepairReason(null)).toBe(false);
+  });
+});
+
+function failure(id: number, runId: number | null = 1): CommitCheck {
+  return {
+    name: `job ${id}`,
+    outcome: "failure",
+    job: { id, runId, startedAt: null, completedAt: null },
+  };
+}
+
+const PASSED: CommitCheck = { name: "lint", outcome: "success" };
+const STATUS: CommitCheck = { name: "deploy", outcome: "error" };
+const REFUSED: CommitCheck = {
+  name: "test",
+  outcome: "failure",
+  jobRefused: true,
+};
+
+describe("ciRerunTargets", () => {
+  test("lists the failed jobs and each of their workflow runs once", () => {
+    expect(
+      ciRerunTargets([failure(11), PASSED, failure(12), failure(13, 2)]),
+    ).toEqual({ jobIds: [11, 12, 13], runIds: [1, 2] });
+  });
+
+  test.each<[string, readonly CommitCheck[]]>([
+    ["nothing failed", [PASSED]],
+    ["a failure is not a job", [failure(11), STATUS]],
+    ["the run of a job is unknown", [failure(11), failure(12, null)]],
+  ])("is nothing when %s", (_name, checks) => {
+    expect(ciRerunTargets(checks)).toBeUndefined();
+  });
+});
+
+describe("judgeCiRerun", () => {
+  const AT = new Date("2026-12-20T00:00:00.000Z");
+  const judge = (
+    checks: readonly CommitCheck[],
+    passedMs: number,
+    omitted = 0,
+  ) =>
+    judgeCiRerun(
+      { jobIds: [11, 12], at: AT },
+      { checks, omitted },
+      AT.getTime() + passedMs,
+    );
+
+  test.each<[string, readonly CommitCheck[]]>([
+    ["a new job", [failure(13)]],
+    ["a new job next to one that did not start", [failure(11), failure(13)]],
+    ["a check that is not a job", [STATUS]],
+  ])("tells that it failed again by %s", (_name, checks) => {
+    expect(judge(checks, 0)).toBe("rerun_failed");
+  });
+
+  test.each<[string, readonly CommitCheck[], number]>([
+    ["the old jobs are left", [failure(11), failure(12)], 0],
+    ["the jobs cannot be told", [REFUSED], 0],
+    ["the failure may be out of what was read", [PASSED], 3],
+  ])(
+    "waits ten minutes for a new attempt while %s",
+    (_name, checks, omitted) => {
+      expect(judge(checks, CI_RERUN_APPEAR_MS - 1, omitted)).toBeNull();
+      expect(judge(checks, CI_RERUN_APPEAR_MS, omitted)).toBe("rerun_missing");
+    },
+  );
+
+  test("leaves a pass to the sync however long it took", () => {
+    expect(judge([PASSED], CI_RERUN_APPEAR_MS * 6)).toBeNull();
   });
 });

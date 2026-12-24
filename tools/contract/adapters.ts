@@ -5,6 +5,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { GithubCiJobs } from "@/server/application/ports/github-ci-jobs";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
 import type { GithubReviews } from "@/server/application/ports/github-reviews";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -67,7 +68,7 @@ export function createReadAdapters(options: {
   const replies = createGhReviewReplies(shared);
   const reader = createGhReader(shared);
   const mergeChecks = createGhMergeChecks(shared);
-  const ciJobs = createGhCiJobs(shared);
+  const ciJobs: Pick<GithubCiJobs, "readHeadChecks"> = createGhCiJobs(shared);
   const reviewPullRequests = createGhReviewPullRequests(shared);
   const repositories = createGhRepositories({
     ...shared,

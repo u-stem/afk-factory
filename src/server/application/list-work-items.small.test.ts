@@ -105,6 +105,7 @@ const CI_REPAIR: CiRepair = {
   state: "detected",
   cause: null,
   reason: null,
+  rerun: null,
   detectedAt: STARTED_AT,
   diagnosedAt: null,
   finishedAt: null,

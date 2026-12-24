@@ -17,7 +17,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * - `review_post_pending`: 指摘のないレビューの、GitHub への投稿が片づくのを待っている
  * - `change_request_queued`: 修正依頼が並んでいて、人が何もしなくても始まる
  * - `change_request_blocked`: 修正依頼が並んでいるが、人が解かないと始まらない
- * - `ci_repairing`: CI の失敗を、ファクトリーが扱っている。原因を確かめているか、始められるのを待っている
+ * - `ci_repairing`: CI の失敗を、ファクトリーが扱っている。原因を確かめているか、流し直しの結果か、始められるのを待っている
  * - `ci_failed`: CI が落ちていて、人が動かないと進まない
  */
 type PullRequestWaitReason =

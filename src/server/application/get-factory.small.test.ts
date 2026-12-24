@@ -584,6 +584,7 @@ const FAILED_CI: CiRepair = {
   state: "detected",
   cause: null,
   reason: "auto_run_off",
+  rerun: null,
   detectedAt: new Date("2026-12-02T00:00:00.000Z"),
   diagnosedAt: null,
   finishedAt: null,

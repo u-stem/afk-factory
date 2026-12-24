@@ -19,7 +19,10 @@ import {
   CI_MATERIALS_RETRY_MS,
   type CiDiagnosisAnswer,
 } from "@/server/domain/ci-failure-cause";
-import type { CiRepairFacts } from "@/server/domain/ci-repair";
+import {
+  CI_RERUN_APPEAR_MS,
+  type CiRepairFacts,
+} from "@/server/domain/ci-repair";
 import type { CommitCheck, HeadChecks } from "@/server/domain/commit-checks";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -67,6 +70,7 @@ const REPAIR: CiRepair = {
   state: "detected",
   cause: null,
   reason: null,
+  rerun: null,
   detectedAt: new Date(NOW_MS),
   diagnosedAt: null,
   finishedAt: null,
@@ -83,11 +87,15 @@ const OPEN = {
   ciFailed: true,
 } as const satisfies PullRequestStatus;
 
-function failedJob(name: string, id: number): CommitCheck {
+function failedJob(
+  name: string,
+  id: number,
+  runId: number | null = 1,
+): CommitCheck {
   return {
     name,
     outcome: "failure",
-    job: { id, runId: 1, startedAt: null, completedAt: null },
+    job: { id, runId, startedAt: null, completedAt: null },
   };
 }
 
@@ -115,7 +123,7 @@ function log(text: string): Log {
 type World = {
   runs: readonly InReviewRun[];
   repair: CiRepair | undefined;
-  seen: typeof OPEN | (Omit<typeof OPEN, "headSha"> & { headSha: string });
+  seen: Extract<PullRequestStatus, { state: "open" }>;
   itemGone: boolean;
   autoRun: boolean;
   pushedSha: string | null;
@@ -131,6 +139,10 @@ type World = {
   answers: readonly CiDiagnosisAnswer[] | "timed_out" | "usage_limited";
   status: PullRequestStatus | undefined;
   rateLimited: boolean;
+  /** 流し直しの頼みへの、実行の ID ごとの答え。なければ、受け付ける。 */
+  reruns: Readonly<Record<number, GithubAnswer<boolean>>>;
+  /** 流し直しの記録を書けるか。 */
+  recordsRerun: boolean;
   /** チェックの読み出しが例外を投げるリポジトリ。 */
   failingRepository: string | undefined;
   /** エージェントが動いている間に起きること。 */
@@ -159,6 +171,8 @@ function setUp(change: Partial<World> = {}) {
     answers: [{ number: 1, cause: "pull_request" }],
     status: OPEN,
     rateLimited: false,
+    reruns: {},
+    recordsRerun: true,
     failingRepository: undefined,
     meanwhile: () => {},
     ...change,
@@ -228,6 +242,13 @@ function setUp(change: Partial<World> = {}) {
         writes.push([id, cause, reason]);
         return true;
       },
+      startRerun: (id, { cause, jobIds }) => {
+        writes.push([id, cause, "rerun", jobIds]);
+        return world.recordsRerun;
+      },
+      giveUpRerun: (id, { reason }) => {
+        writes.push([id, reason]);
+      },
     },
     ci,
     conflicts: { has: () => world.conflict !== "none" },
@@ -246,6 +267,10 @@ function setUp(change: Partial<World> = {}) {
         if (repository === world.failingRepository) throw new Error("crashed");
         reads.push(`checks ${repository}#${number}`);
         return world.checks;
+      },
+      rerunFailedJobs: async (repository, runId) => {
+        writes.push(`POST ${repository} ${runId}`);
+        return world.reruns[runId] ?? { ok: true, value: true };
       },
     },
     jobLogs: {
@@ -302,6 +327,10 @@ function setUp(change: Partial<World> = {}) {
     errors,
     backoff,
     round: () => repairFailedCi.round(abort.signal),
+    // PR の取り込みが、PR を読み直した。
+    see: (pullRequest: World["seen"]) => {
+      ci.set("run-1", HEAD, "finished", now, pullRequest);
+    },
     advance: (ms: number) => {
       now += ms;
     },
@@ -310,6 +339,11 @@ function setUp(change: Partial<World> = {}) {
 
 // 始めてよいと分かった後に、理由を消す書き込み。
 const CLEARED = ["repair-1", null];
+// 流し直しの記録と、その後の GitHub への頼み。
+const RERUN = [
+  ["repair-1", "unrelated", "rerun", [11]],
+  "POST acme/web 1",
+] as const;
 
 describe("the cause of a failed CI", () => {
   test("is asked once and handed to a person without changing anything", async () => {
@@ -345,11 +379,7 @@ describe("the cause of a failed CI", () => {
     await round();
 
     expect(prompts).toEqual([]);
-    expect(writes.at(-1)).toEqual([
-      "repair-1",
-      "unrelated",
-      "repair_unsupported",
-    ]);
+    expect(writes).toEqual([CLEARED, ...RERUN]);
   });
 
   test("asks only about the jobs that no rule decides", async () => {
@@ -843,5 +873,320 @@ describe("a round", () => {
 
     expect(errors).toHaveLength(1);
     expect(prompts).toHaveLength(1);
+  });
+});
+
+describe("an unrelated failure", () => {
+  const UNRELATED: Partial<World> = {
+    answers: [{ number: 1, cause: "unrelated" }],
+  };
+  const NETWORK = { ok: false, failure: "gh_network" } as const;
+  const TWO_RUNS: Partial<World> = {
+    ...UNRELATED,
+    checks: {
+      ok: true,
+      value: {
+        ...CHECKS,
+        checks: [failedJob("test", 11), failedJob("e2e", 12, 2)],
+      },
+    },
+    logs: { 11: log(FETCH_FAILURE), 12: log(FETCH_FAILURE) },
+  };
+  const TWO_JOBS = ["repair-1", "unrelated", "rerun", [11, 12]];
+
+  test("is rerun when the agent tells it, after the record", async () => {
+    const { round, writes } = setUp(UNRELATED);
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, ...RERUN]);
+  });
+
+  test("is asked for once per workflow run", async () => {
+    const { round, writes } = setUp(TWO_RUNS);
+
+    await round();
+
+    expect(writes).toEqual([
+      CLEARED,
+      TWO_JOBS,
+      "POST acme/web 1",
+      "POST acme/web 2",
+    ]);
+  });
+
+  test("is not rerun when the record could not be written", async () => {
+    const { round, writes } = setUp({ ...UNRELATED, recordsRerun: false });
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, RERUN[0]]);
+  });
+
+  test("is not rerun again after the same head passed and failed", async () => {
+    const { round, writes } = setUp({
+      ...UNRELATED,
+      repair: { ...REPAIR, rerun: { jobIds: [9], at: new Date(NOW_MS) } },
+    });
+
+    await round();
+
+    expect(writes).toEqual([
+      CLEARED,
+      ["repair-1", "unrelated", "rerun_failed"],
+    ]);
+  });
+
+  test("goes to a person when the workflow run is unknown", async () => {
+    const { round, writes } = setUp({
+      ...UNRELATED,
+      checks: {
+        ok: true,
+        value: { ...CHECKS, checks: [failedJob("test", 11, null)] },
+      },
+    });
+
+    await round();
+
+    expect(writes).toEqual([
+      CLEARED,
+      ["repair-1", "unrelated", "rerun_unavailable"],
+    ]);
+  });
+
+  test.each<[string, GithubAnswer<boolean>, number]>([
+    ["refuses", { ok: true, value: false }, 0],
+    ["is not logged in to", { ok: false, failure: "gh_unauthenticated" }, 0],
+    [
+      "limits the rate",
+      { ok: false, failure: "gh_rate_limited" },
+      NOW_MS + 10 * MINUTE,
+    ],
+  ])(
+    "goes to a person without another try when GitHub %s",
+    async (_name, answer, untilMs) => {
+      const { round, writes, backoff } = setUp({
+        ...TWO_RUNS,
+        reruns: { 1: answer },
+      });
+
+      await round();
+
+      expect(writes).toEqual([
+        CLEARED,
+        TWO_JOBS,
+        "POST acme/web 1",
+        ["repair-1", "rerun_refused"],
+      ]);
+      expect(backoff.untilMs()).toBe(untilMs);
+    },
+  );
+
+  test("waits for the result when the request may have arrived", async () => {
+    const { round, writes } = setUp({ ...TWO_RUNS, reruns: { 1: NETWORK } });
+
+    await round();
+
+    expect(writes).toEqual([
+      CLEARED,
+      TWO_JOBS,
+      "POST acme/web 1",
+      "POST acme/web 2",
+    ]);
+  });
+
+  test("is held when auto run was turned off during the judgement", async () => {
+    const { world, round, writes } = setUp(UNRELATED);
+    world.meanwhile = () => {
+      world.autoRun = false;
+    };
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, ["repair-1", "auto_run_off"]]);
+  });
+
+  test.each<[string, HeadChecks]>([
+    ["failed anew", { ...CHECKS, checks: [failedJob("test", 21)] }],
+    [
+      "failed in one more job",
+      { ...CHECKS, checks: [failedJob("test", 11), failedJob("e2e", 12)] },
+    ],
+    ["ran again", { ...CHECKS, rollupPending: true }],
+  ])(
+    "is looked into again when the CI %s during the judgement",
+    async (_name, checks) => {
+      const { world, round, writes, prompts } = setUp(UNRELATED);
+      world.meanwhile = () => {
+        world.checks = { ok: true, value: checks };
+      };
+      await round();
+      expect(writes).toEqual([CLEARED]);
+      world.meanwhile = () => {};
+      world.checks = { ok: true, value: CHECKS };
+
+      await round();
+
+      expect(prompts).toHaveLength(2);
+      expect(writes).toEqual([CLEARED, CLEARED, ...RERUN]);
+    },
+  );
+
+  test("is confirmed later, without asking again, when the jobs could not be read", async () => {
+    const { world, round, writes, prompts, advance } = setUp(UNRELATED);
+    world.meanwhile = () => {
+      world.checks = NETWORK;
+    };
+    await round();
+    advance(CI_MATERIALS_RETRY_MS - MINUTE);
+    await round();
+    expect(writes).toEqual([CLEARED]);
+    world.checks = { ok: true, value: CHECKS };
+
+    await round();
+
+    expect(prompts).toHaveLength(1);
+    expect(writes).toEqual([CLEARED, ...RERUN]);
+  });
+
+  test("goes to a person when the jobs stay unreadable", async () => {
+    const { world, round, writes, advance } = setUp(UNRELATED);
+    world.meanwhile = () => {
+      world.checks = NETWORK;
+    };
+    await round();
+    advance(CI_MATERIALS_RETRY_MS);
+
+    await round();
+
+    expect(writes).toEqual([
+      CLEARED,
+      ["repair-1", "unrelated", "rerun_unavailable"],
+    ]);
+  });
+
+  test.each<[string, (world: World) => void, number]>([
+    [
+      "the jobs",
+      (world) => {
+        world.checks = { ok: false, failure: "gh_rate_limited" };
+      },
+      2,
+    ],
+    [
+      "the pull request",
+      (world) => {
+        world.rateLimited = true;
+      },
+      1,
+    ],
+  ])(
+    "keeps the cause through the rate limit of %s",
+    async (_name, limit, readsBefore) => {
+      const { world, round, writes, reads, prompts, advance } =
+        setUp(UNRELATED);
+      world.meanwhile = () => {
+        limit(world);
+      };
+      await round();
+      expect(reads).toHaveLength(readsBefore);
+      expect(writes).toEqual([CLEARED]);
+      world.checks = { ok: true, value: CHECKS };
+      world.rateLimited = false;
+      advance(10 * MINUTE);
+
+      await round();
+
+      expect(prompts).toHaveLength(1);
+      expect(writes).toEqual([CLEARED, ...RERUN]);
+    },
+  );
+});
+
+describe("a rerun", () => {
+  const STARTED: Partial<World> = {
+    repair: {
+      ...REPAIR,
+      state: "rerun",
+      cause: "unrelated",
+      rerun: { jobIds: [11], at: new Date(NOW_MS) },
+    },
+  };
+  const { ciFailed: _ciFailed, ...PASSED } = OPEN;
+  const FAILED_AGAIN: GithubAnswer<HeadChecks> = {
+    ok: true,
+    value: { ...CHECKS, checks: [failedJob("test", 21)] },
+  };
+
+  test("goes to a person when it failed again, without another rerun", async () => {
+    const { round, writes, prompts } = setUp({
+      ...STARTED,
+      checks: FAILED_AGAIN,
+    });
+
+    await round();
+
+    expect(writes).toEqual([["repair-1", "rerun_failed"]]);
+    expect(prompts).toEqual([]);
+  });
+
+  test("goes to a person when no new attempt appears in ten minutes", async () => {
+    const { round, writes, advance } = setUp(STARTED);
+    await round();
+    advance(CI_RERUN_APPEAR_MS - 1);
+    await round();
+    expect(writes).toEqual([]);
+    advance(1);
+
+    await round();
+
+    expect(writes).toEqual([["repair-1", "rerun_missing"]]);
+  });
+
+  test("is not read while it runs, and is not given up however long it takes", async () => {
+    const { world, round, writes, reads, see, advance } = setUp({
+      ...STARTED,
+      seen: { ...OPEN, ci: "running" },
+    });
+    advance(CI_RERUN_APPEAR_MS * 6);
+    await round();
+    expect([...writes, ...reads]).toEqual([]);
+    see(OPEN);
+    // 取り込みの後に、また動き出した。
+    world.checks = { ok: true, value: { ...CHECKS, rollupPending: true } };
+    await round();
+    expect(writes).toEqual([]);
+    world.checks = FAILED_AGAIN;
+
+    await round();
+
+    expect(writes).toEqual([["repair-1", "rerun_failed"]]);
+  });
+
+  test.each<[string, Partial<World>]>([
+    ["it passed", { seen: PASSED }],
+    ["the item is gone", { itemGone: true }],
+  ])("reads and writes nothing when %s", async (_name, change) => {
+    const { round, writes, reads } = setUp({ ...STARTED, ...change });
+
+    await round();
+
+    expect([...writes, ...reads]).toEqual([]);
+  });
+
+  test("goes to a person when the checks stay unreadable", async () => {
+    const { round, writes, advance } = setUp({
+      ...STARTED,
+      checks: { ok: false, failure: "gh_network" },
+    });
+    await round();
+    advance(CI_MATERIALS_RETRY_MS - 1);
+    await round();
+    expect(writes).toEqual([]);
+    advance(1);
+
+    await round();
+
+    expect(writes).toEqual([["repair-1", "rerun_missing"]]);
   });
 });

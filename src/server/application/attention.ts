@@ -205,7 +205,7 @@ export type Attention =
        * 確認待ちの項目の PR の CI が落ちていて、ファクトリーが、これ以上進めない。
        * 解くには、GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直す。
        * 鍵は、PR と先頭のコミットと、失敗を見つけた時刻で決める。同じ先頭で落ちている間は、鍵が変わらず、通知し直さない。
-       * 修正依頼の間だけ消えて戻っても、画面は、この種類の印を残すので、通知し直さない(`planNotifications`)。
+       * 修正依頼か CI の流し直しの間だけ消えて戻っても、画面は、この種類の印を残すので、通知し直さない(`planNotifications`)。
        */
       readonly kind: "pull_request_ci_failed";
       readonly workItemId: string;

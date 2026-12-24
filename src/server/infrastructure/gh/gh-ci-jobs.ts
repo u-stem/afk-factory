@@ -15,6 +15,7 @@ import {
   judgeGraphql,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import { judgeRestText } from "@/server/infrastructure/gh/gh-rest-outcome";
 import {
   headChecksFields,
   headChecksNodeSchema,
@@ -52,9 +53,9 @@ const answerSchema = z.object({
 });
 
 /**
- * `gh` で、CI が落ちた PR のチェックを読む `GithubCiJobs` を作る。
+ * `gh` で、CI が落ちた PR のチェックを読み、失敗したジョブを流し直す `GithubCiJobs` を作る。
  *
- * 認証は `gh` に任せる。読むだけで、GitHub には何も書かない。
+ * 認証は `gh` に任せる。流し直しには、Actions への書き込みの権限が要る。
  *
  * @param options `command` は gh の実行ファイル。`timeoutMs` と `maxStdoutBytes` は、1回の問い合わせの上限。`registry` は、止めるときのための子のプロセスの登録先。
  */
@@ -64,6 +65,17 @@ export function createGhCiJobs(options: {
   readonly maxStdoutBytes: number;
   readonly registry?: ProcessRegistry;
 }): GithubCiJobs {
+  const run = (
+    args: readonly string[],
+    env: Readonly<Record<string, string>>,
+  ) =>
+    runCommandResult([options.command, "api", ...args], {
+      cwd: tmpdir(),
+      env,
+      timeoutMs: options.timeoutMs,
+      maxStdoutBytes: options.maxStdoutBytes,
+      registry: options.registry,
+    });
   return {
     async readHeadChecks(repository, number) {
       // 外から来た値は、gh に渡す前に確かめる。
@@ -77,10 +89,8 @@ export function createGhCiJobs(options: {
       const slash = repository.indexOf("/");
       const env = ghQueryEnv(process.env);
       const ask = async (query: string) => {
-        const result = await runCommandResult(
+        const result = await run(
           [
-            options.command,
-            "api",
             "graphql",
             "-f",
             `query=${query}`,
@@ -92,13 +102,7 @@ export function createGhCiJobs(options: {
             "-F",
             `number=${number}`,
           ],
-          {
-            cwd: tmpdir(),
-            env,
-            timeoutMs: options.timeoutMs,
-            maxStdoutBytes: options.maxStdoutBytes,
-            registry: options.registry,
-          },
+          env,
         );
         const answer = judgeGraphql(
           result,
@@ -130,6 +134,31 @@ export function createGhCiJobs(options: {
           ...failuresReadOf(last.commit.statusCheckRollup, first.refused),
         },
       };
+    },
+    async rerunFailedJobs(repository, runId) {
+      // 外から来た値は、gh に渡す前に確かめる。
+      if (
+        !isFullName(repository) ||
+        !Number.isSafeInteger(runId) ||
+        runId <= 0
+      ) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      const env = ghQueryEnv(process.env);
+      const result = await run(
+        [
+          "--method",
+          "POST",
+          `repos/${repository}/actions/runs/${runId}/rerun-failed-jobs`,
+        ],
+        env,
+      );
+      if (result === "too_large")
+        return { ok: false, failure: "gh_unexpected" };
+      const answer = judgeRestText(result, usesEnvToken(env));
+      return answer.kind === "failed"
+        ? { ok: false, failure: answer.failure }
+        : { ok: true, value: answer.kind === "text" };
     },
   };
 }

@@ -1,4 +1,8 @@
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
+import {
+  type HeadChecks,
+  isFailedOutcome,
+} from "@/server/domain/commit-checks";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { isSetupKind, type WorkItemKind } from "@/server/domain/work-item";
 
@@ -6,7 +10,7 @@ import { isSetupKind, type WorkItemKind } from "@/server/domain/work-item";
  * 確認待ちの PR の、CI の失敗1つ(PR を作った実行と、先頭のコミットの組)の状態。
  *
  * - `detected`: 失敗を見つけた。始める前か、待っているか、始めずに人に知らせている
- * - `rerun`: 失敗したジョブを、流し直した
+ * - `rerun`: 失敗したジョブの流し直しを頼み、結果を待っている
  * - `fixing`: 修正の依頼を並べたか、その実行が動いている
  * - `pushed`: 修正を push した
  * - `recovered`: 同じ先頭の CI が、通った
@@ -115,12 +119,20 @@ const FACTORY_HOLDS = [
  * - `cause_undecided`: 原因を決められなかった
  * - `diagnosis_failed`: 原因を分けるエージェントが、答えを出せなかった
  * - `repair_unsupported`: 原因は分かったが、ファクトリーが自分で直す動きを持たない
+ * - `rerun_failed`: PR に関わらない失敗を1回流し直したが、また落ちた
+ * - `rerun_refused`: 流し直しを、GitHub に断られたか、頼めなかった
+ * - `rerun_missing`: 流し直しを頼んだが、新しい試行が始まったことを確かめられない
+ * - `rerun_unavailable`: 流し直すジョブか、それが属するワークフローの実行を、確かめられない
  */
 const GIVE_UPS = [
   "materials_unreadable",
   "cause_undecided",
   "diagnosis_failed",
   "repair_unsupported",
+  "rerun_failed",
+  "rerun_refused",
+  "rerun_missing",
+  "rerun_unavailable",
 ] as const;
 
 /** 直し始めない理由と、直さないと決めた理由。 */
@@ -254,4 +266,76 @@ export function judgeCiRepair(facts: CiRepairFacts): CiRepairHold | null {
       (reason) => reason !== "not_logged_in" && held[reason],
     ) ?? null
   );
+}
+
+/**
+ * 流し直しを頼んでから、新しい試行が現れるのを待つ長さ(ミリ秒)。
+ *
+ * 現れた試行が終わるまでの長さには、掛けない。長い CI を、途中で断念しないため。
+ */
+export const CI_RERUN_APPEAR_MS = 10 * 60 * 1000;
+
+/** 失敗したジョブを流し直した記録。1つの先頭のコミットに、1回だけである。 */
+export type CiRerun = {
+  /** 流し直しを頼んだときに、失敗していたジョブの ID。 */
+  readonly jobIds: readonly number[];
+  /** 頼む直前の時刻。 */
+  readonly at: Date;
+};
+
+/** 流し直すジョブと、それが属するワークフローの実行の ID。 */
+export type CiRerunTargets = {
+  readonly jobIds: readonly number[];
+  /** 重ならない。GitHub には、実行ごとに頼む。 */
+  readonly runIds: readonly number[];
+};
+
+/**
+ * 失敗したチェックから、流し直すジョブを決める。
+ *
+ * @param checks PR の先頭のコミットのチェック。
+ * @returns 流し直すジョブ。失敗がないか、流し直せない失敗(GitHub Actions のジョブでないか、実行の ID が分からない)が1つでもあれば undefined。残りだけを流し直しても、CI は通らないため。
+ */
+export function ciRerunTargets(
+  checks: HeadChecks["checks"],
+): CiRerunTargets | undefined {
+  const failed = checks.filter(({ outcome }) => isFailedOutcome(outcome));
+  const jobs = failed.flatMap(({ job }) =>
+    job === undefined || job.runId === null
+      ? []
+      : [{ id: job.id, runId: job.runId }],
+  );
+  return jobs.length === 0 || jobs.length < failed.length
+    ? undefined
+    : {
+        jobIds: jobs.map(({ id }) => id),
+        runIds: [...new Set(jobs.map(({ runId }) => runId))],
+      };
+}
+
+/**
+ * CI が動いていないときのチェックから、流し直しの結果を決める。通ったことは、PR の取り込みが書く。
+ *
+ * GitHub は、流し直したジョブに新しい ID を付ける。前の ID の失敗だけが見えるうちは、新しい試行がまだ現れていない。
+ *
+ * @param rerun 流し直した記録。
+ * @param read 流し直した後に読んだチェック。
+ * @param nowMs 今の時刻(UTC のミリ秒)。
+ * @returns 断念する理由。まだ待つか、失敗が残っていなければ null。
+ */
+export function judgeCiRerun(
+  rerun: CiRerun,
+  read: Pick<HeadChecks, "checks" | "omitted">,
+  nowMs: number,
+): Extract<CiRepairGiveUp, "rerun_failed" | "rerun_missing"> | null {
+  const failed = read.checks.filter(({ outcome }) => isFailedOutcome(outcome));
+  // ジョブの情報を断られたチェックは、新しい試行かを見分けられないので、数えない。
+  const failedAgain = failed.some(({ job, jobRefused }) =>
+    job === undefined ? jobRefused !== true : !rerun.jobIds.includes(job.id),
+  );
+  if (failedAgain) return "rerun_failed";
+  if (failed.length === 0 && read.omitted === 0) return null;
+  return nowMs - rerun.at.getTime() >= CI_RERUN_APPEAR_MS
+    ? "rerun_missing"
+    : null;
 }
