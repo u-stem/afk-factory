@@ -27,7 +27,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   prTextPrompt: 2_600,
   // 守る条件を探して書かせる文を、2つとも足したので上げた。書かないと、リポジトリを読めば分かる制限が、設計と実装とレビューに伝わらない。
   requirementsPrompt: 1_800,
-  requirementsReportPrompt: 1_600,
+  // 人の注文の制限も書かせ、依頼とぶつかる制限を決まっていない点に回す文を足したので、`requirementsReportPrompt` をさらに上げた。書かないと、注文の制限はレビューに伝わらず、ぶつかる制限は、承認で頼みを打ち消すことになる。
+  requirementsReportPrompt: 1_700,
   // 要件の守る条件の守り方を決めさせる行を足したので上げた。守る条件がある設計だけに足す。
   designPrompt: 3_900,
   designReportPrompt: 2_600,
@@ -39,7 +40,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
   // 生き残った変異の読み方と、指摘にするときの決まりを足したので、さらに上げた。書かないと、変異の一覧をそのまま指摘に写し、意味のないテストを足させることがある。変えた行に生き残りがある実行だけに足す。
   // 要件の守る条件を破っていないかを確かめさせる行を足したので、さらに上げた。守る条件がある実行だけに足す。
-  preReviewPrompt: 2_100,
+  // 確かめられなかった守る条件を書かせる文を足したので、さらに上げた。書かないと、読むだけでは確かめられない制限が、守られていると読める。
+  preReviewPrompt: 2_200,
   preReviewReportPrompt: 3_300,
   // 空きの置き方を比べさせる文を、`revisionPrompt` と同じに足したので上げた。
   fixFindingsPrompt: 1_100,

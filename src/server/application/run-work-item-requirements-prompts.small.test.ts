@@ -354,6 +354,18 @@ describe("requirementsReportPrompt", () => {
     );
   });
 
+  test("sends a limit that clashes with the request to the open points", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "ぶつかる制限は、ここに書かず、どちらを取るかを `openQuestions` に書いてください",
+    );
+  });
+
+  test("asks to keep the limits that a person added in a redo", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "人が注文に書いた制限も、ここに書いてください",
+    );
+  });
+
   test("tells the limits of the criteria", () => {
     expect(requirementsReportPrompt(false)).toContain("20件までです");
   });

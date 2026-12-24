@@ -42,7 +42,7 @@ export const REQUIREMENTS_FIELD_LIMITS = {
  * 人が読んで承認する前の文でもあるので、エージェントが書いた文である。
  */
 export type Requirements = {
-  /** 変更が果たすべきことの要約。1行。 */
+  /** 変更の目的と、果たすべきことの要約。1行。 */
   readonly summary: string;
   /** 受け入れ条件。1件は、観察できる結果を1文で言い切る。1件以上ある。 */
   readonly acceptanceCriteria: readonly string[];

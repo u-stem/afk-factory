@@ -6589,7 +6589,7 @@ describe("GET /api/work-items/:id/runs", () => {
       runId: RUN_ID,
       summary: "Search the posts by keyword",
       acceptanceCriteria: ["A keyword narrows the list."],
-      constraints: [],
+      constraints: ["The list still shows within one second."],
       outOfScope: ["Searching the body"],
       openQuestions: ["Should the search ignore case?"],
       digest: "d".repeat(64),
@@ -6618,7 +6618,7 @@ describe("GET /api/work-items/:id/runs", () => {
               requirements: {
                 summary: "Search the posts by keyword",
                 acceptanceCriteria: ["A keyword narrows the list."],
-                constraints: [],
+                constraints: ["The list still shows within one second."],
                 outOfScope: ["Searching the body"],
                 openQuestions: ["Should the search ignore case?"],
                 digest: "d".repeat(64),

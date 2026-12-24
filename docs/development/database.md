@@ -944,7 +944,7 @@
       - 欄を足す前の行の指紋が、変わらないようにするため
   - 読み戻すときに、厳密な形で確かめる（`parseStoredRequirements`）
   - 読み戻せない行と、指紋が合わない行は、要件がないものとして読む
-- `digest` の元の文は、要件の4つの欄を決まった形に直した文である
+- `digest` の元の文は、要件の欄を決まった形に直した文である
   - 文を作る関数は、`src/server/domain/requirements.ts` の `canonicalRequirementsText` である
 - 承認は、作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
   - 承認が有効なのは、`approved_digest` が、今の要件の指紋と同じときだけである（`documentApproved`）

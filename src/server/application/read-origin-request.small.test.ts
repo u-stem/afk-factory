@@ -146,7 +146,11 @@ describe("the original request of a pull request", () => {
           approvedDigest: null,
         },
       }).request,
-    ).toMatchObject({ acceptanceCriteria: [], outOfScope: [] });
+    ).toMatchObject({
+      acceptanceCriteria: [],
+      constraints: [],
+      outOfScope: [],
+    });
   });
 
   test("has no requirements when the run is gone", () => {

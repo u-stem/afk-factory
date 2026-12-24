@@ -266,6 +266,14 @@ describe("reviewPrompt", () => {
       );
     });
 
+    test("asks for a finding for a condition that the change breaks", () => {
+      expect(
+        withRequest({ constraints: ["Keep the list under one second"] }),
+      ).toMatch(
+        /守る条件は <constraints-n1> .*`must` にして.*確かめていないこと/,
+      );
+    });
+
     test("keeps a description as long as the limit", () => {
       expect(
         withRequest({ description: "あ".repeat(ORIGIN_DESCRIPTION_MAX) }),
