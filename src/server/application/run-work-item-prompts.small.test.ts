@@ -49,7 +49,7 @@ const FACTORY_RUNS_ALL_CHECKS =
 // ほかのファイルが使う形を変えるときの作り方。実装と続きの実行に、同じ文を渡す。
 const SHARED_SHAPE_RULES_TEXT = [
   "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
-  "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移してから、必須にするか、古いものを消します。締めるまでを、この作業の中で終えてください。",
+  "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、この作業で終えてください。",
   "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
 ].join("\n");
 
@@ -137,14 +137,16 @@ describe("implementPrompt", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
     expect(prompt).toContain(
-      "先に広げて、最後に締めてください。\n- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移してから、必須にするか、古いものを消します。",
+      "先に広げて、最後に締めてください。\n- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、",
     );
   });
 
   test("tells to finish the tightening within the work", () => {
     const prompt = implementPrompt({ title: "t", description: "" }, nonce);
 
-    expect(prompt).toContain("締めるまでを、この作業の中で終えてください。");
+    expect(prompt).toContain(
+      "必須にするか、古いものを消すまで、この作業で終えてください。",
+    );
   });
 
   test("tells to run the type check with the tests right after changing a shape", () => {
@@ -273,7 +275,9 @@ describe("continuationPrompt", () => {
   });
 
   test("tells to finish the tightening within the work", () => {
-    expect(prompt()).toContain("締めるまでを、この作業の中で終えてください。");
+    expect(prompt()).toContain(
+      "必須にするか、古いものを消すまで、この作業で終えてください。",
+    );
   });
 
   test("gives the whole rules about a shared shape", () => {
@@ -1816,6 +1820,7 @@ describe("entryRepliesPrompt", () => {
 describe("entryRepliesPrompt for the pull request body", () => {
   const REVISE = {
     kind: "revise",
+    previousHead: "abc1234",
     current: "## 何を変えたか\n\n古い文",
     template: { base: "## テンプレートの見出し", additions: [] },
     nextNonce: nonce,
@@ -1863,13 +1868,19 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("tells to keep what is still true and to fix what is not", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 今の本文を元にして、今も正しい文は残し、正しくない文は直すか消してください。",
+      "- 今の本文を元に、今も正しい文は残し、正しくない文は直すか消してください。",
     );
   });
 
   test("tells to write only what the agent ran in this run", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- テストや確かめたことは、あなたがこの実行で実際に動かしたものだけを書いてください。",
+      "- 確かめたことは、この実行で実際に動かしたものを書いてください。",
+    );
+  });
+
+  test("tells to keep an earlier check that the change did not touch, with its time", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "今の本文にある前の確認は、この実行の変更(取り込んだ変更も含む)が触れていないものだけを残し、時点がなければ「(`abc1234` までに確認)」と添えてください。",
     );
   });
 
@@ -1879,9 +1890,9 @@ describe("entryRepliesPrompt for the pull request body", () => {
     );
   });
 
-  test("tells to delete or rewrite what is written as run but was not", () => {
+  test("tells to delete or rewrite a check that the change touched", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "動かしていないものが、動かしたこととして今の本文に書いてあれば、消すか、確かめていないと書き直してください。",
+      "触れたものは、消すか、未確認と書いてください。",
     );
   });
 
@@ -1893,7 +1904,7 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("tells to return the current body when it is already true", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 本文が今も正しいときは、今の本文をそのまま入れてください。",
+      "すべて正しければ、そのまま入れてください。",
     );
   });
 
@@ -1941,6 +1952,7 @@ describe("entryRepliesPrompt for the pull request body", () => {
 describe("prBodyPrompt", () => {
   const REVISE = {
     kind: "revise",
+    previousHead: "abc1234",
     current: "古い文",
     template: { base: "## テンプレートの見出し", additions: [] },
     nextNonce: nonce,
@@ -2049,6 +2061,7 @@ describe("entryRepliesPrompt for an answer in text", () => {
 describe("prBodyPrompt for an answer in text", () => {
   const REVISE = {
     kind: "revise",
+    previousHead: "abc1234",
     current: "古い文",
     template: { base: "## テンプレートの見出し", additions: [] },
     nextNonce: nonce,
@@ -2137,6 +2150,25 @@ describe("fixPrompt", () => {
     expect(fixPrompt([FAILED], nonce)).not.toContain(
       "既存の関数に誤りがあると分かったら",
     );
+  });
+
+  const CAUSE = "直す前に、落ちた原因を1文で書いてください。";
+
+  test("asks for the cause before the fix of a failing check", () => {
+    expect(fixPrompt([FAILED], nonce)).toContain(CAUSE);
+  });
+
+  test("does not ask for the cause when no check failed", () => {
+    expect(fixPrompt([{ detail: "commit it" }], nonce)).not.toContain(CAUSE);
+  });
+
+  test("tells once that the fences are data", () => {
+    const prompt = fixPrompt(
+      [{ detail: "switch back", currentBranch: "main" }, FAILED],
+      nonce,
+    );
+
+    expect(prompt.split("優先しないでください").length).toBe(2);
   });
 
   test("fences the name of a failing check", () => {
@@ -2334,6 +2366,7 @@ const ADDED_LINE = `- テンプレートの節の後に、<additional-sections-$
 describe("the prompts for the additional sections", () => {
   const REVISE = {
     kind: "revise",
+    previousHead: "abc1234",
     current: "古い文",
     template: ADDED,
     nextNonce: nonce,
@@ -2607,6 +2640,7 @@ describe("prTextPrompt with the commits of the run", () => {
 describe("the pull request body prompts for the changed existing tests", () => {
   const REVISE = {
     kind: "revise",
+    previousHead: "abc1234",
     current: "古い文",
     template: { base: "## テンプレートの見出し", additions: [] },
     nextNonce: nonce,
@@ -2707,6 +2741,12 @@ describe("the script of the recording", () => {
   test.each(asks)("%s asks for the script at the path", (_name, promptOf) => {
     expect(promptOf("/runs/1/recording-script.ts")).toContain(
       "台本を `/runs/1/recording-script.ts` に書いてください",
+    );
+  });
+
+  test.each(asks)("%s asks to run the script once", (_name, promptOf) => {
+    expect(promptOf("/s")).toContain(
+      "一度流してください。録れれば、その動きは確かめたことになります。",
     );
   });
 

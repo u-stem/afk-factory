@@ -4,10 +4,15 @@ import type { AgentOutcome } from "@/server/application/ports/agent-runner";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
 import {
+  type RunContext,
   RunFailure,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
-import { fakeContext } from "@/server/application/run-work-item-context.test-support";
+import {
+  BASE,
+  fakeContext,
+  HEAD,
+} from "@/server/application/run-work-item-context.test-support";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import {
   type ChangeRequest,
@@ -72,7 +77,11 @@ function jsonText(value: unknown): string {
 }
 
 // `answers` は、頼むたびに返す結果。`Error` なら投げる。`keeps` が真なら、キャッシュを読める起動(`answerKeepingCache`)で、囲みの中に入れて返す。
-function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
+function setUp(options: {
+  answers: readonly unknown[];
+  keeps?: boolean;
+  resolution?: RunContext["resolution"];
+}) {
   const asked: Asked[] = [];
   const kept: { prompt: string; label: LaunchLabel | undefined }[] = [];
   const purposes: LaunchPurpose[] = [];
@@ -80,6 +89,7 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
   const parsedWith: [unknown, number][] = [];
   let next = 0;
   const context = fakeContext(NOW, {
+    resolution: options.resolution ?? null,
     session: {
       work: async (): Promise<never> => {
         throw new Error("the reply call does not work");
@@ -132,6 +142,38 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
   });
   return { context, asked, kept, purposes, recorded, parsedWith };
 }
+
+describe("the time of the earlier checks in the body", () => {
+  const BODY = { current: "Old body" };
+
+  test("is the head of the pull request before the run", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true, BODY);
+
+    expect(world.asked[0]?.prompt).toContain(
+      `(\`${BASE.slice(0, 7)}\` までに確認)`,
+    );
+  });
+
+  test("is the head before the merge when the run took in the default branch", async () => {
+    const world = setUp({
+      answers: ["valid"],
+      resolution: {
+        headSha: HEAD,
+        targetSha: "d".repeat(40),
+        conflicts: [],
+        identity: { name: "A", email: "a@example.com" },
+      },
+    });
+
+    await recordEntryReplies(world.context, TWO, true, BODY);
+
+    expect(world.asked[0]?.prompt).toContain(
+      `(\`${HEAD.slice(0, 7)}\` までに確認)`,
+    );
+  });
+});
 
 describe("recordEntryReplies", () => {
   test("asks without any tool, with the schema of the replies", async () => {

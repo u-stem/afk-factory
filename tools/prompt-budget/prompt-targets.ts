@@ -454,6 +454,7 @@ function bodyAsksOf(
       openFindingsOf(sample).flatMap((openFindings) =>
         BOTH.map((merged) => ({
           kind: "revise" as const,
+          previousHead: sample.word,
           current: sample.body,
           template,
           nextNonce: sampleNonce,

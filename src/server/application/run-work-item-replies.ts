@@ -31,6 +31,7 @@ import type {
   NumberedFinding,
 } from "@/server/domain/pre-pr-review-fix";
 import type { RunLimit } from "@/server/domain/run";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
@@ -203,6 +204,11 @@ async function prBodyAsk(
     nextNonce: () => context.deps.ids.generate(),
     changedTests: body.changedTests ?? [],
     openFindings: body.openFindings ?? [],
+    // 取り込みのマージをした実行の起点は、ファクトリーのマージのコミットなので、マージする前の先頭を使う。
+    previousHead: (context.resolution?.headSha ?? context.base).slice(
+      0,
+      SHORT_SHA_LENGTH,
+    ),
     merged: context.resolution !== null,
   };
 }

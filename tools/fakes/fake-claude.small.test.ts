@@ -241,6 +241,7 @@ describe("textAnswer", () => {
   } as const;
   const REVISE = {
     kind: "revise",
+    previousHead: "abc1234",
     current: "Old body",
     template: { base: "## Template", additions: [] },
     nextNonce: () => "nonce",
