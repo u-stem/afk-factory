@@ -22,8 +22,10 @@ const MAX_ISSUE_FILE_LENGTH = 200;
  * - `missing_hooks_file`: `hooks/` のフォルダに `hooks.json` がない
  * - `missing_hook_script`: フックのコマンドが指すスクリプトが、`hooks/` の下の通常のファイルとして、見つからない(指し方が、確かめられない形のときも含む)
  * - `unexpected_entry`: 部品だけを置くフォルダに、部品でないものがある
- * - `not_a_folder`: フォルダのはずの `skills` と `agents` が、ファイルである
+ * - `not_a_folder`: フォルダのはずの `skills`、`agents`、`methods` が、ファイルである
  * - `misspelled_name`: 読む名前と、書き方だけ違う。ファイルとフォルダは、大文字と小文字だけ違う(`Settings.json`、`Skills/` など)。`settings.json` と `mcp.json` の、読むキーの代わりのキー(`settings.json:permission` など)も含む
+ * - `unknown_method`: `methods/` に、差し替えられる手法のファイルの名前でないものがある
+ * - `method_too_long`: 手法のファイルが、長さの上限を超える
  * - `reserved_name`: 本体が予約した名前を使っている
  * - `colliding_name`: 別の部品と、綴りだけが違い、同じフォルダやファイルになる
  */
@@ -40,6 +42,8 @@ export const EXTENSION_PROBLEMS = [
   "unexpected_entry",
   "not_a_folder",
   "misspelled_name",
+  "unknown_method",
+  "method_too_long",
   "reserved_name",
   "colliding_name",
 ] as const;
@@ -107,6 +111,8 @@ const PROBLEM_TEXTS: Readonly<Record<ExtensionProblem, string>> = {
   unexpected_entry: "is not a part the extension reads",
   not_a_folder: "is not a folder",
   misspelled_name: "is spelled differently from the name the extension reads",
+  unknown_method: "is not the name of a method file that can be replaced",
+  method_too_long: "is longer than a method file may be",
   reserved_name: "uses a name reserved by the factory",
   colliding_name:
     "has a name that differs from another part only in case or form",

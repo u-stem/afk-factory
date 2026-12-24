@@ -39,12 +39,12 @@ import {
   type RefutationResult,
   refutationSkipReason,
 } from "@/server/domain/design-refutation";
-import { designMethodsIn } from "@/server/domain/design-sections";
 import { oneLine } from "@/server/domain/report-text";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import { designMethodsIn } from "@/server/domain/stage-methods";
 
 const ROLE: SecondarySessionRole = "design_refutation";
 
@@ -283,7 +283,7 @@ async function askForAnswers(
   await session.read(
     objectionsPrompt(objections, () => deps.ids.generate()),
     purpose,
-    Object.values(designMethodsIn(context.extensionDir)),
+    Object.values(designMethodsIn(context.extensionDir, context.methods)),
   );
   const { answers: format } = deps.designRefutationFormat;
   let refusal: AnswerRefusal | undefined;

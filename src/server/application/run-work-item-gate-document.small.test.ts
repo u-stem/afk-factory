@@ -33,7 +33,6 @@ import {
   type RunDesign,
 } from "@/server/domain/design";
 import type { DesignRefutation } from "@/server/domain/design-refutation";
-import { designMethodsIn } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
@@ -49,6 +48,7 @@ import {
 } from "@/server/domain/requirements";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import { designMethodsIn } from "@/server/domain/stage-methods";
 import type { SplitContext } from "@/server/domain/work-item-split";
 
 const NOW = new Date("2026-12-14T09:00:00.000Z");
@@ -1345,7 +1345,9 @@ describe("the design after the requirements, in the pattern that has both", () =
 describe("the files on how to write the document", () => {
   test("may be read by the design, and are named in its prompt", async () => {
     const world = setUp("design");
-    const paths = Object.values(designMethodsIn("/data/runs/run-1/ext"));
+    const paths = Object.values(
+      designMethodsIn("/data/runs/run-1/ext", fakeContext(NOW).methods),
+    );
 
     await world.run();
 

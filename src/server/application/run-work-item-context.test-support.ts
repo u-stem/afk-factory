@@ -695,6 +695,7 @@ export function fakeContext(
   const { deps: depsOverrides, ...rest } = overrides;
   const context: Omit<RunContext, "runKind"> = {
     extensionDir: "/data/runs/run-1/ext",
+    methods: [{ name: "afk-design-data.md", content: "data" }],
     deps: {
       runs: {
         findById: unused,

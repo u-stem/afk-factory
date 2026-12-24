@@ -26,6 +26,11 @@ describe("extensionIssueText", () => {
       "`x` が呼ぶスクリプトを hooks/ の下のファイルとして見つけられません",
     ],
     ["unexpected_entry", "`x` は skill でもサブエージェントでもありません"],
+    [
+      "unknown_method",
+      "`x` は差し替えられる手法のファイルの名前ではありません",
+    ],
+    ["method_too_long", "`x` は手法のファイルの字数の上限を超えています"],
     ["not_a_folder", "`x` はフォルダではありません"],
     [
       "misspelled_name",

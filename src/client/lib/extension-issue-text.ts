@@ -17,6 +17,8 @@ const PROBLEM_TEXTS = {
   not_a_folder: " はフォルダではありません",
   misspelled_name:
     " は拡張が読む名前と書き方だけ違います（大文字と小文字、ハイフン、アンダースコアなど）",
+  unknown_method: " は差し替えられる手法のファイルの名前ではありません",
+  method_too_long: " は手法のファイルの字数の上限を超えています",
   reserved_name: " の名前はファクトリーが使うので使えません",
   colliding_name: " は大文字と小文字だけ違う部品と、同じ名前になります",
 } as const satisfies Record<ExtensionIssue["problem"], string>;

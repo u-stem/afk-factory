@@ -184,6 +184,12 @@ describe("instructionsOnly", () => {
     ]);
   });
 
+  test("keeps the method files, which are only text", () => {
+    const methods = [{ name: "afk-design-data.md", content: "x" }];
+
+    expect(instructionsOnly(stage({ methods })).methods).toEqual(methods);
+  });
+
   test("drops the skills and the agents", () => {
     expect(instructionsOnly(stage())).toMatchObject({ skills: [], agents: [] });
   });
