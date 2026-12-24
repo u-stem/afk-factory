@@ -60,6 +60,44 @@ export function nameUsesReviewLines(
 }
 
 /**
+ * 修正の実行に、PR が変えた名前の使用箇所を渡す行。
+ *
+ * @param uses 集めた使用箇所。null なら、何も足さない。
+ * @param nonce 区切りの名前に付けた値。
+ */
+// 理由: 書かないと、依頼が指す場所だけを直し、同じ名前を使うほかの場所を壊すか、直し漏らすことがあるため。修正の後は、PR 前のレビューがない。
+// 消してよい条件: この行と一覧を外した修正の後の再レビューが、触れていないファイルへの影響の見落としを指摘しないことを確かめたとき。
+export function nameUsesRevisionLines(
+  uses: NameUses | null,
+  nonce: string,
+): readonly string[] {
+  return uses === null
+    ? []
+    : [
+        `${givenText(uses, nonce)}直す前の PR から集めました。直しで動きが変わる場所と、合わせて直す場所がないかを確かめてください。`,
+      ];
+}
+
+/**
+ * 監査に、見直す PR が変えた名前の使用箇所を渡す行。
+ *
+ * @param uses 集めた使用箇所。null なら、何も足さない。
+ * @param nonce 区切りの名前に付けた値。
+ */
+// 理由: 書かないと、マージされた差分だけを読み、差分の外に残った直し漏れを見つけられないことがあるため。後から見つかった不具合は、影響の見落としがいちばん多かった。
+// 消してよい条件: この行と一覧を外した監査が、差分の外の直し漏れを、同じだけ見つけることを確かめたとき。
+export function nameUsesAuditLines(
+  uses: NameUses | null,
+  nonce: string,
+): readonly string[] {
+  return uses === null
+    ? []
+    : [
+        `${givenText(uses, nonce)}見直す PR のマージのコミットで集めたので、今の行とはずれることがあります。この PR が壊した場所と、合わせて直すべきだったのに残っている場所を探してください。`,
+      ];
+}
+
+/**
  * PR の本文を書く段に、変えた名前の使用箇所を、影響の範囲の材料として渡す行。
  *
  * @param uses 集めた使用箇所。null なら、何も足さない。

@@ -1228,6 +1228,7 @@ const runWorkItem = createRunWorkItem({
   claimChecks: createSqlitePrClaimCheckRepository(db),
   workLog: workLogReader,
   launchRecords: runLaunchRepository,
+  mergedAudits: mergedAuditStore,
   runRequirements: runRequirementsRepository,
   requirementsRedos: requirementsRedoRepository,
   runDesigns: runDesignRepository,

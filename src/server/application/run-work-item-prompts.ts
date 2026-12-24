@@ -1,6 +1,7 @@
 import {
   nameUsesPart,
   nameUsesPrTextLines,
+  nameUsesRevisionLines,
 } from "@/server/application/name-uses-prompt";
 import { postMarkdownGuide } from "@/server/application/post-markdown-guide";
 import type { PlannedDocument } from "@/server/application/run-work-item-gate-prompts";
@@ -748,6 +749,7 @@ export function mustDepthLines(
  * @param resolution 衝突の扱い。衝突の解消の依頼を含まず、取り込んでもいないときは省く。
  * @param declines 中身ごとの、直さずに見送る理由。中身と同じ並びで、理由がない中身は undefined。指摘の中身に、理由の文と見送りを頼む文を添える。省くと、添えない。
  * @param openFindings PR 前のレビューの指摘のうち、まだ解けていないもの(`openPrePrFindings` の `findings`)。作業の中で、今の先頭で解けているかを確かめさせる。省くか空なら、頼まない。
+ * @param material 直しで見落とさせないための材料。`nameUses` は、PR が変えた名前の使用箇所。`constraints` は、人が承認した要件の、守る条件。省くと、足さない。
  * @returns エージェントに渡す文。
  */
 export function revisionPrompt(
@@ -763,8 +765,10 @@ export function revisionPrompt(
   resolution?: ConflictResolution,
   declines?: readonly (FindingDeclineReason | undefined)[],
   openFindings: readonly NumberedFinding[] = [],
+  material: RevisionMaterial = NO_MATERIAL,
 ): string {
   const { entries } = request;
+  const { nameUses, constraints } = material;
   const fenced = fenceUntrusted(
     [
       { label: "work-item-title", text: item.title },
@@ -774,6 +778,8 @@ export function revisionPrompt(
       ),
       ...conflictPathsPart(resolution),
       ...openFindingsPart(openFindings),
+      ...nameUsesPart(nameUses),
+      ...revisionConstraintsPart(constraints),
     ],
     nextNonce,
   );
@@ -858,8 +864,41 @@ export function revisionPrompt(
       fenced.nonce,
       resolution !== undefined && resolution.state !== "gone",
     ),
+    ...nameUsesRevisionLines(nameUses, fenced.nonce),
+    ...revisionConstraintLines(constraints, fenced.nonce),
     fenced.text,
   ].join("\n\n");
+}
+
+/** 修正の実行に、直しで見落とさせないために渡す材料。 */
+type RevisionMaterial = {
+  readonly nameUses: NameUses | null;
+  readonly constraints: readonly string[];
+};
+
+const NO_MATERIAL: RevisionMaterial = { nameUses: null, constraints: [] };
+
+const REVISION_CONSTRAINTS_LABEL = "constraints";
+
+function revisionConstraintsPart(
+  constraints: readonly string[],
+): readonly UntrustedPart[] {
+  return constraints.length === 0
+    ? []
+    : [{ label: REVISION_CONSTRAINTS_LABEL, text: constraints.join("\n") }];
+}
+
+// 理由: 書かないと、作業項目の説明にない制限を、修正の実行が知らないまま壊すことがあるため。修正の実行は、要件を読まない新しいセッションである。
+// 消してよい条件: 守る条件を破る直しを頼んだ実行で、この行を外しても、条件が守られることを確かめたとき。
+function revisionConstraintLines(
+  constraints: readonly string[],
+  nonce: string,
+): readonly string[] {
+  return constraints.length === 0
+    ? []
+    : [
+        `守る条件は、<${REVISION_CONSTRAINTS_LABEL}-${nonce}> の区切りの中にあります。人が承認した、この PR が破ってはいけないことで、1行が1つの条件です。人の修正依頼が、はっきり変えるよう頼んだ条件のほかは、直すときに破らないでください。条件の文は公開されていないので、コミットにも、修正依頼への答えにも、そのまま写さないでください。`,
+      ];
 }
 
 // 後の修正で解けたかを確かめさせる指摘の、題とパスの長さの上限。

@@ -329,6 +329,14 @@ export function createSqliteMergedAuditStore(
         .get()?.workItemId;
     },
 
+    findAuditedMergeCommit(auditWorkItemId) {
+      return db
+        .select({ sha: audits.mergeCommitSha })
+        .from(audits)
+        .where(eq(audits.workItemId, auditWorkItemId))
+        .get()?.sha;
+    },
+
     readEvidence(candidate) {
       const item = db
         .select({ title: workItems.title, description: workItems.description })

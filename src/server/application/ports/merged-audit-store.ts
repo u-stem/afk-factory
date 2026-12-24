@@ -73,6 +73,14 @@ export interface MergedAuditStore {
   findAuditedWorkItem(auditWorkItemId: string): string | undefined;
 
   /**
+   * 監査が見直すマージのコミットを返す。監査の頼みに足す材料を、差分から集めるのに使う。
+   *
+   * @param auditWorkItemId 監査の作業項目の ID。
+   * @returns マージのコミットの SHA。監査の記録がなければ undefined。
+   */
+  findAuditedMergeCommit(auditWorkItemId: string): string | undefined;
+
+  /**
    * 監査の頼みに添える、ファクトリーの記録を返す。
    *
    * レビューの指摘の中身は、この PR を読んだレビューの実行の報告から読む。

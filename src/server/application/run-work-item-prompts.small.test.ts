@@ -486,6 +486,47 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("hands the uses of the changed names and the conditions to keep", () => {
+    const prompt = revisionPrompt(
+      ITEM,
+      REQUEST,
+      START,
+      nonce,
+      undefined,
+      undefined,
+      [],
+      {
+        nameUses: {
+          names: [
+            {
+              name: "isReady",
+              places: [{ path: "src/b.ts", line: 7 }],
+              more: 0,
+            },
+          ],
+          omitted: [],
+        },
+        constraints: ["Keep the list under one second"],
+      },
+    );
+
+    expect([
+      prompt.includes("直しで動きが変わる場所と、合わせて直す場所"),
+      prompt.includes(
+        "はっきり変えるよう頼んだ条件のほかは、直すときに破らないでください。",
+      ),
+      prompt.endsWith(
+        `<name-uses-${NONCE}>\nisReady: src/b.ts:7\n</name-uses-${NONCE}>\n\n<constraints-${NONCE}>\nKeep the list under one second\n</constraints-${NONCE}>`,
+      ),
+    ]).toEqual([true, true, true]);
+  });
+
+  test("does not speak of conditions to keep when there are none", () => {
+    expect(revisionPrompt(ITEM, REQUEST, START, nonce)).not.toContain(
+      "守る条件",
+    );
+  });
+
   test("asks to check the unfixed findings of the review before the pull request", () => {
     const prompt = revisionPrompt(
       ITEM,

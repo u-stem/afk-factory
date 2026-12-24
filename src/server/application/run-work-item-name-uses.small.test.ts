@@ -8,13 +8,20 @@ import {
   HEAD,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
-import { collectNameUses } from "@/server/application/run-work-item-name-uses";
+import {
+  collectAuditedNameUses,
+  collectNameUses,
+} from "@/server/application/run-work-item-name-uses";
 
 const NOW = new Date("2026-12-24T00:00:00Z");
 const DIFF =
   "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const isReady = 0;\n+const isReady = 1;\n";
 
-function setUp(git: Partial<GitWorkspace>, stopped = false) {
+function setUp(
+  git: Partial<GitWorkspace>,
+  stopped = false,
+  auditedMerge?: string,
+) {
   const logged: string[] = [];
   const context = fakeContext(NOW, {
     stop: {
@@ -25,6 +32,7 @@ function setUp(git: Partial<GitWorkspace>, stopped = false) {
     },
     deps: {
       git: { ...NO_GIT, ...git },
+      mergedAudits: { findAuditedMergeCommit: () => auditedMerge },
       logError: (message, error) => {
         logged.push(`${message} ${String(error)}`);
       },
@@ -33,6 +41,7 @@ function setUp(git: Partial<GitWorkspace>, stopped = false) {
   return {
     logged,
     collect: () => collectNameUses(context, { from: BASE, to: HEAD }),
+    collectAudited: () => collectAuditedNameUses(context),
   };
 }
 
@@ -96,5 +105,54 @@ describe("collectNameUses", () => {
     const error = await collect().catch((thrown: unknown) => thrown);
 
     expect([error instanceof RunStopped, logged]).toEqual([true, []]);
+  });
+});
+
+describe("collectAuditedNameUses", () => {
+  test("collects between the first parent of the merge and the merge", async () => {
+    const read: unknown[] = [];
+    const { collectAudited } = setUp(
+      {
+        firstParent: async (_repository, commit) => {
+          read.push(["parent of", commit]);
+          return BASE;
+        },
+        textDiff: async (_repository, from, to) => {
+          read.push([from, to]);
+          return DIFF;
+        },
+        nameUses: async (_repository, commit) => [
+          { name: "isReady", path: `src/${commit}.ts`, line: 7 },
+        ],
+      },
+      false,
+      HEAD,
+    );
+
+    const uses = await collectAudited();
+
+    expect([read, uses?.names[0]?.places]).toEqual([
+      [
+        ["parent of", HEAD],
+        [BASE, HEAD],
+      ],
+      [{ path: `src/${HEAD}.ts`, line: 7 }],
+    ]);
+  });
+
+  test("reads nothing for an investigation that is not an audit", async () => {
+    const { collectAudited, logged } = setUp({});
+
+    expect([await collectAudited(), logged]).toEqual([null, []]);
+  });
+
+  test("gives nothing for a merge without a parent", async () => {
+    const { collectAudited, logged } = setUp(
+      { firstParent: async () => null },
+      false,
+      HEAD,
+    );
+
+    expect([await collectAudited(), logged]).toEqual([null, []]);
   });
 });

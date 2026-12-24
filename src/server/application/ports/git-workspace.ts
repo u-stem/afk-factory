@@ -484,6 +484,14 @@ export interface GitWorkspace {
    */
   textDiff(fullName: string, from: string, to: string): Promise<string>;
   /**
+   * 複製で、コミットの最初の親を返す。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param commit コミットの SHA。複製にあること。
+   * @returns 最初の親の SHA。親のないコミットなら null。SHA の形でないか、複製にないコミットなら、例外を投げる。
+   */
+  firstParent(fullName: string, commit: string): Promise<string | null>;
+  /**
    * 複製から、コミットの木のすべてのシンボリックリンクを返す。リンク先は返さない。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。

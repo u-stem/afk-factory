@@ -30,6 +30,7 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
+import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { MutationReportFile } from "@/server/application/ports/mutation-report";
 import type { MutationTestRepository } from "@/server/application/ports/mutation-test-repository";
 import type { PackageRanges } from "@/server/application/ports/package-ranges";
@@ -261,6 +262,8 @@ export type RunWorkItemDeps = {
   readonly auditProposals: Pick<AuditProposalStore, "numbers">;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
+  /** 監査の項目が、どのマージのコミットを見直すかを読む。 */
+  readonly mergedAudits: Pick<MergedAuditStore, "findAuditedMergeCommit">;
   /** リポジトリの拡張を、`configSha` のコミットの時点から読む。 */
   readonly readRepositoryStage: (
     git: GitWorkspace,

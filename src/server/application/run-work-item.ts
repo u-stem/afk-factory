@@ -53,6 +53,7 @@ import {
 } from "@/server/application/run-work-item-investigation";
 import { investigationPrompt } from "@/server/application/run-work-item-investigation-prompts";
 import { settleInterruptedMutation } from "@/server/application/run-work-item-mutation";
+import { collectAuditedNameUses } from "@/server/application/run-work-item-name-uses";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -1078,13 +1079,17 @@ async function taskPrompt(
 
 // 修正の実行と、入力待ちから続けた実行を除く実行に、最初に頼む仕事の文。パターンで決まる。
 // 文書のやり直しの実行は、入力待ちの続きではなく、自分で書いた文書で実装する。
-function patternTask(context: RunContext): string {
+async function patternTask(context: RunContext): Promise<string> {
   const nextNonce = () => context.deps.ids.generate();
   switch (patternOfRun(context.run, context.item.kind)) {
     case "setup":
       return setupPrompt(context.item, nextNonce);
     case "investigation":
-      return investigationPrompt(context.item, nextNonce);
+      return investigationPrompt(
+        context.item,
+        nextNonce,
+        await collectAuditedNameUses(context),
+      );
     case "review":
       return reviewTask(context);
     case "implementation":

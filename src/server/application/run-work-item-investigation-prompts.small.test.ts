@@ -73,4 +73,26 @@ describe("investigationPrompt", () => {
 
     expect(prompt).not.toContain("すべての検証を流すのは、ファクトリーです");
   });
+
+  test("hands an audit the uses of the names that the pull request changed", () => {
+    const prompt = investigationPrompt(
+      { title: "Audit", description: "Look again." },
+      () => "n1",
+      {
+        names: [
+          {
+            name: "isReady",
+            places: [{ path: "src/b.ts", line: 7 }],
+            more: 0,
+          },
+        ],
+        omitted: [],
+      },
+    );
+
+    expect([
+      prompt.includes("合わせて直すべきだったのに残っている場所"),
+      prompt.endsWith("<name-uses-n1>\nisReady: src/b.ts:7\n</name-uses-n1>"),
+    ]).toEqual([true, true]);
+  });
 });

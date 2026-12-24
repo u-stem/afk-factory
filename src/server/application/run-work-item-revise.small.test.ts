@@ -642,6 +642,11 @@ function setUp(options: Options = {}) {
   const { deps: base } = fakeContext(NOW);
   const git: GitWorkspace = {
     ...NO_GIT,
+    // 宣言を1つ変えた差分。使う場所に、範囲のコミットを入れて、頼みの文から範囲を確かめられるようにする。
+    textDiff: async (_fullName, from) =>
+      `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const from_${from} = 0;\n+const from_${from} = 1;\n`,
+    nameUses: async (_fullName, commit, names) =>
+      names.map((name) => ({ name, path: `src/${commit}.ts`, line: 7 })),
     readBlob: async (_fullName, oid) => {
       const text = options.blobs?.[oid];
       if (text === undefined) throw new Error("git failed");
@@ -9314,5 +9319,52 @@ describe("the claims of the body, in the record of a revision run", () => {
 
       expect(world.sectionScans).toEqual([]);
     });
+  });
+});
+
+describe("the material that a revision run hands to the agent", () => {
+  const APPROVED: RunRequirements = {
+    runId: "run-1",
+    summary: "Search the posts by title",
+    acceptanceCriteria: ["The list narrows to matching titles"],
+    constraints: ["Keep the list under one second"],
+    outOfScope: [],
+    openQuestions: [],
+    digest: "r".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    createdAt: NOW,
+    approvedAt: NOW,
+    approvedDigest: "r".repeat(64),
+  };
+
+  test("has the uses of the names that the pull request changed, at its head", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      `from_${START}: src/${REMOTE_HEAD}.ts:7`,
+    );
+  });
+
+  test("has the conditions of the requirements that a person approved", async () => {
+    const world = setUp({ requirements: [APPROVED] });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "\nKeep the list under one second\n</constraints-",
+    );
+  });
+
+  test("leaves out the conditions that nobody approved", async () => {
+    const world = setUp({
+      requirements: [{ ...APPROVED, approvedAt: null, approvedDigest: null }],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).not.toContain("守る条件");
   });
 });
