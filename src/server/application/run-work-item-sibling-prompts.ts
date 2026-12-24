@@ -97,7 +97,7 @@ export function combinedChangesLines(
       ...(combined.criteria.length === 0
         ? []
         : [
-            `  - 親の受け入れ条件のすべてと、受け持つ子は、<${CRITERIA_LABEL}-${nonce}> の区切りの中にあります。抜けを探すために使ってください。`,
+            `  - 親の受け入れ条件のすべてと、受け持つ子は、<${CRITERIA_LABEL}-${nonce}> の区切りの中にあります。抜けを探すために使ってください。中止した子とごみ箱にある子の分は、人がしないと決めたので、抜けにしないでください。`,
           ]),
       ...(combined.impact === ""
         ? []

@@ -506,6 +506,7 @@ function* revisions(sample: Sample): Iterable<string> {
       {
         nameUses: nameUsesOf(sample).at(-1) ?? null,
         constraints: [word],
+        inherited: true,
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
@@ -837,6 +838,7 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       description: longerThan(sample, ORIGIN_DESCRIPTION_MAX),
       acceptanceCriteria: [word],
       constraints: [word],
+      inherited: true,
       outOfScope: [word],
       requests: times(HUMAN_REQUESTS_MAX + 1, {
         kind: "review_comment",
@@ -1154,6 +1156,7 @@ export const PROMPT_TARGETS = {
                   headSha: sample.word,
                   criteria,
                   constraints: criteria,
+                  inherited: combined !== null,
                   verifiedChecks,
                   survivors,
                   nameUses,

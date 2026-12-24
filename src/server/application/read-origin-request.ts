@@ -66,6 +66,7 @@ export function createReadOriginRequest(
       description: item.description,
       acceptanceCriteria: measure.acceptanceCriteria,
       constraints: measure.constraints,
+      inherited: measure.inherited === true,
       outOfScope: measure.outOfScope,
       requests: humanRequestsOf(
         deps.changeRequests

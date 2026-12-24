@@ -86,7 +86,10 @@ export function findSplitParentRecords(
 export type ApprovedMeasure = Pick<
   Requirements,
   "acceptanceCriteria" | "constraints" | "outOfScope"
->;
+> & {
+  /** 設計で分けた親から引き継いだものがあるか。省くと、ない。 */
+  readonly inherited?: boolean;
+};
 
 /** 承認した要件がないときの物差し。 */
 export const NO_MEASURE: ApprovedMeasure = {
@@ -124,5 +127,6 @@ export function withParentMeasure(
           ),
     constraints: [...requirements.constraints, ...own.constraints],
     outOfScope: [...requirements.outOfScope, ...own.outOfScope],
+    inherited: true,
   };
 }

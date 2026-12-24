@@ -395,6 +395,7 @@ async function review(
         headSha: head,
         criteria,
         constraints,
+        inherited: measure.inherited === true,
         verifiedChecks,
         survivors,
         nameUses,

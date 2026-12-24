@@ -606,6 +606,25 @@ describe("reviewBeforePullRequest with a mutation command", () => {
 });
 
 describe("reviewBeforePullRequest", () => {
+  // 分けていない項目では、承認した条件を、説明が打ち消せないようにする。
+  const OVERRULED =
+    "作業項目の説明が、はっきり変えるか外すと書いた条件は、説明に従ってください。";
+
+  test("does not let the description overrule the requirements of an item that is no child", async () => {
+    const world = setUp({
+      requirements: {
+        acceptanceCriteria: ["The list narrows"],
+        digest: "d1",
+        approvedAt: NOW,
+        approvedDigest: "d1",
+      },
+    });
+
+    await world.run();
+
+    expect(world.prompts[0]).not.toContain(OVERRULED);
+  });
+
   describe("for a child of a split item", () => {
     const SIBLING: SplitSibling = {
       order: 1,
@@ -633,7 +652,8 @@ describe("reviewBeforePullRequest", () => {
         world.prompts[0]?.includes(
           "<constraints-nonce>\nKeep the order of the parent\n</constraints-nonce>",
         ),
-      ]).toEqual([["requirements"], true, true]);
+        world.prompts[0]?.includes(OVERRULED),
+      ]).toEqual([["requirements"], true, true, true]);
     });
 
     test("hands the changes of the others to the child that arrives last", async () => {

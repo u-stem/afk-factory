@@ -156,6 +156,7 @@ describe("withParentMeasure", () => {
       acceptanceCriteria: ["The list narrows"],
       constraints: ["Keep the order of the parent"],
       outOfScope: ["Searching the body of the parent"],
+      inherited: true,
     });
   });
 
@@ -164,6 +165,7 @@ describe("withParentMeasure", () => {
       acceptanceCriteria: ["The box has a label"],
       constraints: ["Keep the order of the parent", "Keep the label short"],
       outOfScope: ["Searching the body of the parent", "Icons"],
+      inherited: true,
     });
   });
 

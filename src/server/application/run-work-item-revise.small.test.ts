@@ -9394,14 +9394,20 @@ describe("the material that a revision run hands to the agent", () => {
     );
   });
 
-  test("has the conditions of the requirements that a person approved", async () => {
+  const OVERRULED =
+    "作業項目の説明が、はっきり変えるか外すと書いた条件は、説明に従ってください。";
+
+  test("has the conditions of the requirements that a person approved, which the description cannot overrule", async () => {
     const world = setUp({ requirements: [APPROVED] });
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toContain(
-      "\nKeep the list under one second\n</constraints-",
-    );
+    expect([
+      world.requests[0]?.prompt.includes(
+        "\nKeep the list under one second\n</constraints-",
+      ),
+      world.requests[0]?.prompt.includes(OVERRULED),
+    ]).toEqual([true, false]);
   });
 
   test("has the conditions of the parent for a child of a split item", async () => {
@@ -9409,9 +9415,12 @@ describe("the material that a revision run hands to the agent", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toContain(
-      "\nKeep the order of the parent\n</constraints-",
-    );
+    expect([
+      world.requests[0]?.prompt.includes(
+        "\nKeep the order of the parent\n</constraints-",
+      ),
+      world.requests[0]?.prompt.includes(OVERRULED),
+    ]).toEqual([true, true]);
   });
 
   test("leaves out the conditions that nobody approved", async () => {

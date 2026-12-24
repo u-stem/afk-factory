@@ -52,6 +52,7 @@ import { collectRevisedNameUses } from "@/server/application/run-work-item-name-
 import {
   type ConflictResolution,
   type PrBodySince,
+  type RevisionMaterial,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
@@ -840,7 +841,7 @@ export async function revisionTask(
     {
       // 直す前の PR が変えた名前から集める。直しで変える名前は、まだ分からない。
       nameUses: await collectRevisedNameUses(context),
-      constraints: approvedConstraintsOf(context),
+      ...approvedConstraintsOf(context),
     },
   );
 }
@@ -850,17 +851,18 @@ function approvedConstraintsOf({
   deps,
   run,
   item,
-}: RunContext): readonly string[] {
+}: RunContext): Pick<RevisionMaterial, "constraints" | "inherited"> {
   const requirements = deps.runRequirements.findLatestOfFlow(
     workTreeOwnerId(run),
   );
-  return withParentMeasure(
+  const { constraints, inherited = false } = withParentMeasure(
     deps,
     item.id,
     requirements !== undefined && documentApproved(requirements)
       ? requirements
       : NO_MEASURE,
-  ).constraints;
+  );
+  return { constraints, inherited };
 }
 
 // 後の修正で解けたかを確かめる範囲の終わり。`head` は、検証した先頭(作業の前は、範囲の起点)である。

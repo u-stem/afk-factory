@@ -169,6 +169,7 @@ describe("the original request of a pull request", () => {
       acceptanceCriteria: ["The list narrows"],
       constraints: ["Keep the order of the parent"],
       outOfScope: ["Searching the body of the parent"],
+      inherited: true,
     });
   });
 
