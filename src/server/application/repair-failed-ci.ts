@@ -212,7 +212,7 @@ function memoryKeyOf({ id, detectedAt }: CiRepair): string {
 }
 
 // 始めない理由を書く。
-// 人が動く理由は、人が動く別の理由にだけ替える。消すと、同じ失敗が人の出番から消えて戻り、もう一度通知されるため。
+// 人が動く理由は、人が動く別の理由にだけ替える。消すと、同じ失敗が、人の出番の一覧から消えて戻るため。
 function hold(deps: Deps, repair: CiRepair, reason: CiRepairHold | null): void {
   const told = ciRepairActor(repair) === "person";
   if (told && ciRepairActor({ state: "detected", reason }) === "factory") {
