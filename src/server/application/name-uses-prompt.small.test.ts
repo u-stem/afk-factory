@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  nameUsesAuditLines,
   nameUsesPart,
   nameUsesPrTextLines,
   nameUsesReviewLines,
+  nameUsesRevisionLines,
 } from "@/server/application/name-uses-prompt";
 import type { NameUses } from "@/server/domain/name-uses";
 
@@ -60,6 +62,16 @@ describe.each([
     "nameUsesPrTextLines",
     nameUsesPrTextLines,
     "影響の範囲には、動きが変わる場所だけを書いてください。",
+  ],
+  [
+    "nameUsesRevisionLines",
+    nameUsesRevisionLines,
+    "直す前の PR から集めました。直しで動きが変わる場所と、合わせて直す場所がないかを確かめてください。",
+  ],
+  [
+    "nameUsesAuditLines",
+    nameUsesAuditLines,
+    "見直す PR のマージのコミットで集めたので、今の行とはずれることがあります。この PR が壊した場所と、合わせて直すべきだったのに残っている場所を探してください。",
   ],
 ])("%s", (_name, lines, asked) => {
   test("tells what the list is and what to do with it", () => {

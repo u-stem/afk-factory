@@ -454,6 +454,11 @@ function* revisions(sample: Sample): Iterable<string> {
       resolution,
       entries.map(({ decline }) => decline),
       openFindings,
+      // 材料の文は、ほかの文によらず同じだけ足すので、いつもあるものとして測る。
+      {
+        nameUses: nameUsesOf(sample).at(-1) ?? null,
+        constraints: [word],
+      },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
     entriesOf(sample, kind),
@@ -978,9 +983,10 @@ export const PROMPT_TARGETS = {
     ]),
   designPrompt: designs,
   designReportPrompt: designReports,
-  investigationPrompt: (sample) => [
-    investigationPrompt(itemOf(sample), sampleNonce),
-  ],
+  investigationPrompt: (sample) =>
+    nameUsesOf(sample).map((uses) =>
+      investigationPrompt(itemOf(sample), sampleNonce, uses),
+    ),
   INVESTIGATION_CONTINUE_PROMPT: () => [INVESTIGATION_CONTINUE_PROMPT],
   reportPrompt: () =>
     BOTH.flatMap((retry) =>

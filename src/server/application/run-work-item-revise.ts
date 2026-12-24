@@ -48,6 +48,7 @@ import {
   pinnedExtension,
   readConfig,
 } from "@/server/application/run-work-item-flow";
+import { collectRevisedNameUses } from "@/server/application/run-work-item-name-uses";
 import {
   type ConflictResolution,
   type PrBodySince,
@@ -110,6 +111,7 @@ import {
   type FindingDeclineReason,
   findingDeclineReason,
 } from "@/server/domain/finding-fix-eligibility";
+import { documentApproved } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
@@ -831,7 +833,22 @@ export async function revisionTask(
     conflictResolutionOf(context, request),
     declines,
     await findingsToCheck(context, originRunId),
+    {
+      // 直す前の PR が変えた名前から集める。直しで変える名前は、まだ分からない。
+      nameUses: await collectRevisedNameUses(context),
+      constraints: approvedConstraintsOf(context),
+    },
   );
+}
+
+// PR を作った流れの、人が承認した要件の、守る条件。要件がないか、承認していなければ空。
+function approvedConstraintsOf({ deps, run }: RunContext): readonly string[] {
+  const requirements = deps.runRequirements.findLatestOfFlow(
+    workTreeOwnerId(run),
+  );
+  return requirements !== undefined && documentApproved(requirements)
+    ? requirements.constraints
+    : [];
 }
 
 // 後の修正で解けたかを確かめる範囲の終わり。`head` は、検証した先頭(作業の前は、範囲の起点)である。

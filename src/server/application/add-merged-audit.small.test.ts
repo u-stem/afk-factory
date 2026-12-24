@@ -89,6 +89,7 @@ function setUp(options: Options = {}) {
     },
     findCandidate: () => ({ kind: "not_merged" }),
     findAuditedWorkItem: () => undefined,
+    findAuditedMergeCommit: () => undefined,
     readEvidence: (candidate) => {
       tried.push(candidate.runId);
       const answer = options.evidenceOf?.[candidate.runId];

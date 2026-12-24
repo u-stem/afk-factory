@@ -267,6 +267,8 @@ type Options = {
   proposalNumbers?: ReadonlySet<number>;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
   settings?: FactorySettings;
+  /** 監査の項目が見直す、マージのコミット。省くと、監査でない調査。 */
+  auditedMerge?: string;
 };
 
 function setUp(options: Options = {}) {
@@ -335,6 +337,7 @@ function setUp(options: Options = {}) {
     claimChecks: createFakeClaimChecks(),
     workLog: { read: async () => ({ lines: [], headCut: false }) },
     launchRecords: { listByWorkItem: () => new Map() },
+    mergedAudits: { findAuditedMergeCommit: () => options.auditedMerge },
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
@@ -410,7 +413,8 @@ function setUp(options: Options = {}) {
         if (options.patchFails === true) throw new Error("disk full");
       },
       treeDiff: async () => [],
-      textDiff: async () => "",
+      textDiff: async () =>
+        "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const isReady = 0;\n+const isReady = 1;\n",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async () => ({ kind: "absent" }),
@@ -420,7 +424,9 @@ function setUp(options: Options = {}) {
         mergeCommit: "0".repeat(40),
       }),
       conflictMarkerPaths: async () => [],
-      nameUses: async () => [],
+      nameUses: async (_fullName, commit, names) =>
+        names.map((name) => ({ name, path: `src/${commit}.ts`, line: 7 })),
+      firstParent: async () => "c".repeat(40),
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
@@ -1496,6 +1502,16 @@ describe("an investigation", () => {
         prompt.includes(`<work-item-title-${NONCE}>`),
         prompt.includes(`<work-item-description-${NONCE}>`),
       ]).toEqual([true, true, true]);
+    });
+
+    test("hands an audit the uses of the names that the merge changed", async () => {
+      const world = setUp({ auditedMerge: "d".repeat(40) });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        `isReady: src/${"d".repeat(40)}.ts:7`,
+      );
     });
 
     test("tells the agent the shape of the report it will be asked for", async () => {

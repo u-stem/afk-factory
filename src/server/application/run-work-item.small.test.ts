@@ -772,6 +772,7 @@ function setUp(options: Options = {}) {
     claimChecks,
     workLog: { read: async () => ({ lines: [], headCut: false }) },
     launchRecords: { listByWorkItem: () => new Map() },
+    mergedAudits: { findAuditedMergeCommit: () => undefined },
     runRequirements:
       options.unreadable === "requirements"
         ? { ...runRequirements, findByRun: () => undefined }
@@ -923,6 +924,7 @@ function setUp(options: Options = {}) {
       }),
       conflictMarkerPaths: async () => [],
       nameUses: async () => [],
+      firstParent: async () => null,
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",

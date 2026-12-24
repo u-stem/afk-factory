@@ -718,3 +718,37 @@ describe("fetchPullRequestHead", () => {
     });
   });
 });
+
+describe("firstParent", () => {
+  test("gives the first of the parents of a merge", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await worktreeAt(sha);
+    const one = commitTree(sha, [sha], "one");
+    const two = commitTree(sha, [sha], "two");
+
+    expect(
+      await workspace().firstParent(
+        FULL_NAME,
+        commitTree(sha, [one, two], "merge"),
+      ),
+    ).toBe(one);
+  });
+
+  test("gives nothing for a commit without a parent", async () => {
+    const sha = commitToOrigin({ "README.md": "hello\n" });
+    await worktreeAt(sha);
+
+    expect(
+      await workspace().firstParent(FULL_NAME, commitTree(sha, [], "root")),
+    ).toBeNull();
+  });
+
+  test("refuses a value that is not a commit", async () => {
+    commitToOrigin({ "README.md": "hello\n" });
+    await synced();
+
+    expect(
+      await rejection(workspace().firstParent(FULL_NAME, "--all")),
+    ).toBeInstanceOf(Error);
+  });
+});

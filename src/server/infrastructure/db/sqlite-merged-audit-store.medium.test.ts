@@ -353,6 +353,18 @@ describe("findAuditedWorkItem", () => {
   });
 });
 
+describe("findAuditedMergeCommit", () => {
+  test("gives the merge commit that the audit reviews, and nothing for another item", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect([
+      store().findAuditedMergeCommit("audit-1"),
+      store().findAuditedMergeCommit("item-run-1"),
+    ]).toEqual([SHA, undefined]);
+  });
+});
+
 describe("findCandidate", () => {
   function find(runId = "run-1") {
     return store().findCandidate(runId);

@@ -621,6 +621,7 @@ function setUp(options: Options = {}) {
         },
     },
     launchRecords: { listByWorkItem: () => new Map() },
+    mergedAudits: { findAuditedMergeCommit: () => undefined },
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
@@ -753,6 +754,7 @@ function setUp(options: Options = {}) {
         mergeCommit: "0".repeat(40),
       }),
       conflictMarkerPaths: async () => [],
+      firstParent: async () => null,
       nameUses: async (_repository, commit, names) =>
         names.map((name) => ({ name, path: `src/${commit}.ts`, line: 7 })),
       sealMerge: async () => "0".repeat(40),

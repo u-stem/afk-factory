@@ -1344,6 +1344,18 @@ export function createGitWorkspace(options: {
         : null;
     },
 
+    async firstParent(fullName, commit) {
+      requireCommitSha(commit);
+      return inView(fullName, async (view) => {
+        const stdout = await must(
+          "log",
+          ["-1", "--no-show-signature", "--format=%P", commit, "--"],
+          { gitDir: view, env: ISOLATED_GIT_ENV },
+        );
+        return stdout.trim().split(" ")[0] || null;
+      });
+    },
+
     async commitsBetween(fullName, base, head, options) {
       requireCommitSha(base, head);
       return inView(fullName, async (view) => {
