@@ -88,7 +88,13 @@ describe("patternRoutingPrompt", () => {
     );
   });
 
-  test("tells the agent to answer neither large nor a defect when unsure", () => {
+  test("asks whether the change is hard to undo, and names what makes it so", () => {
+    expect(patternRoutingPrompt(subject, nextNonce)).toContain(
+      "- hardToUndo: 間違えると戻しにくい変更である。データを失う、権限が変わる、外との互換が崩れる、のどれかに当たるときです。",
+    );
+  });
+
+  test("tells the agent to answer neither large, hard to undo, nor a defect when unsure", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
       "largeChange、hardToUndo、defectReport で迷ったときは、false にしてください。",
     );
@@ -106,9 +112,9 @@ describe("patternRoutingPrompt", () => {
     );
   });
 
-  test("tells the agent not to read files or run commands", () => {
+  test("tells the agent to answer from the title and the description only", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
-      "ファイルを読み書きしないでください。コマンドも流さないでください",
+      "作業項目のタイトルと説明だけを読んで答えてください。",
     );
   });
 

@@ -2973,7 +2973,9 @@ describe("renderDetail", () => {
 
     const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
 
-    expect(lines.join("\n")).toContain("設計の段階で、金額の上限に達しました");
+    expect(lines.join("\n")).toContain(
+      "金額の上限が足りず、設計を書けませんでした",
+    );
   });
 
   test("colors a failed result in red and dims the secondary text", () => {

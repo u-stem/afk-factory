@@ -1244,17 +1244,25 @@ describe("stallReasonText", () => {
   });
 
   test.each([
-    ["designing", "budget_exceeded", "設計の段階で、金額の上限に達しました"],
-    ["designing", "time_exceeded", "設計の段階で、時間の上限に達しました"],
+    [
+      "designing",
+      "budget_exceeded",
+      "金額の上限が足りず、設計を書けませんでした",
+    ],
+    [
+      "designing",
+      "time_exceeded",
+      "時間の上限が足りず、設計を書けませんでした",
+    ],
     [
       "defining_requirements",
       "budget_exceeded",
-      "要件の段階で、金額の上限に達しました",
+      "金額の上限が足りず、要件を書けませんでした",
     ],
     [
       "defining_requirements",
       "time_exceeded",
-      "要件の段階で、時間の上限に達しました",
+      "時間の上限が足りず、要件を書けませんでした",
     ],
   ] as const)(
     "says that the stage of the document (%s) ran out of the limit for a failed item (%s)",
