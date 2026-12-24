@@ -20,10 +20,10 @@
 ## どう進むか
 
 ```mermaid
-flowchart TD
-  write[要件を書く] --> read[あなたが読む]
-  read -->|直してほしい| write
-  read -->|承認する| next[設計か実装へ進む]
+flowchart LR
+  write@{ shape: doc, label: "要件" } --> read{あなたが読む}
+  read -->|承認する| next([設計か実装へ])
+  read -->|やり直す| write
 ```
 
 ファクトリーが要件と設計の両方を選んだ項目は、ここでは止まりません。

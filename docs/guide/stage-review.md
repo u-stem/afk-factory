@@ -44,12 +44,13 @@ PR のレビューは、設定の「PR のレビュー」が入っていると�
 
 ```mermaid
 flowchart TD
-  before[PR 前のレビュー] --> fix[指摘を直す]
-  fix --> pr[PR を作る]
+  subgraph run [PR を作る実行]
+    before[PR 前のレビュー] --> fix[指摘を直す]
+  end
+  fix --> pr([PR])
   pr --> after[PR のレビュー]
-  after -->|直す指摘がある| revise[修正の実行]
-  revise --> after
-  after -->|直す指摘がない| done[あなたが読んで決める]
+  after <-->|直す指摘がある| revise[修正の実行]
+  after -->|直す指摘がない| done([あなたが読んで決める])
 ```
 
 PR 前のレビューの指摘は、直した後に、検証を流し直します。

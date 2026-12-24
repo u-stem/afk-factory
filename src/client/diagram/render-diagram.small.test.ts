@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import mermaid from "mermaid";
+
 import {
   DIAGRAM_PALETTES,
+  diagramConfig,
   renderDiagram,
 } from "@/client/diagram/render-diagram";
 
@@ -147,5 +150,38 @@ describe("renderDiagram", () => {
         () => "rejected",
       ),
     ).toBe("rejected");
+  });
+});
+
+describe("diagramConfig", () => {
+  // 名前を間違えた設定と、Mermaid が消した設定は、誤りにならず、黙って既定の見た目に戻る。
+  test.each(["light", "dark"] as const)(
+    "has only settings that Mermaid knows (%s)",
+    async (theme) => {
+      const { warnings } = await mermaid.render("diagram", FLOW, {
+        config: diagramConfig(theme),
+      });
+
+      expect(warnings).toEqual([]);
+    },
+  );
+});
+
+describe("the look of a box", () => {
+  test("is round for the plain box, which Mermaid draws with sharp corners", async () => {
+    const { light } = await renderDiagram("flowchart LR\n  A[a]", WIDTH);
+
+    expect(light).toContain(
+      ".node>rect:only-of-type:not([rx]):not(.outer-path){rx:8px}",
+    );
+  });
+
+  test("lets the author keep the colour of a line label", async () => {
+    const { light } = await renderDiagram(
+      "flowchart LR\n  A -->|x| B\n  linkStyle 0 color:#ff0000",
+      WIDTH,
+    );
+
+    expect(light).toMatch(/<text[^>]*fill="#ff0000"/);
   });
 });

@@ -31,14 +31,35 @@ describe("the look of a diagram", () => {
   test.each(["light", "dark"] as const)(
     "has the same greys as the page (%s)",
     (theme) => {
-      const { background, text, fill, line } = DIAGRAM_PALETTES[theme];
+      const { background, text, fill, label } = DIAGRAM_PALETTES[theme];
 
-      expect<Record<string, string>>({ background, text, fill, line }).toEqual({
-        background: tokenOf(theme, "background"),
-        text: tokenOf(theme, "foreground"),
-        fill: tokenOf(theme, "muted"),
-        line: tokenOf(theme, "muted-foreground"),
-      });
+      expect<Record<string, string>>({ background, text, fill, label }).toEqual(
+        {
+          background: tokenOf(theme, "background"),
+          text: tokenOf(theme, "foreground"),
+          fill: tokenOf(theme, "card"),
+          label: tokenOf(theme, "muted-foreground"),
+        },
+      );
+    },
+  );
+
+  test.each(["light", "dark"] as const)(
+    "draws lines that can be told from the ground, 3:1 or more (%s)",
+    (theme) => {
+      const luminance = (hex: string) => {
+        const value = Number.parseInt(hex.slice(1, 3), 16) / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      };
+      const { background, line } = DIAGRAM_PALETTES[theme];
+      const [dark = 0, light = 0] = [
+        luminance(background),
+        luminance(line),
+      ].toSorted((a, b) => a - b);
+
+      expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(3);
     },
   );
 

@@ -5,12 +5,11 @@
 ## どう進むか
 
 ```mermaid
-flowchart TD
-  implement[実装する] --> check[検証する]
-  check -->|通った| publish[PR へ進む]
-  check -->|通らない| fix[直す]
-  fix --> check
-  check -->|直しきれない| ask[入力待ちになる]
+flowchart LR
+  implement[実装] --> check{検証}
+  check -->|通った| publish([PR へ])
+  check <-->|通らない| fix[直し]
+  check -->|直しきれない| ask([入力待ち])
 ```
 
 ## 実装では何を頼んでいるか
