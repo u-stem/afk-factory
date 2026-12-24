@@ -827,7 +827,7 @@ describe("GET /api/work-items", () => {
     });
   });
 
-  // CLI の補完は、この欄を読んで、子に分けた親を候補から外す。
+  // CLI の補完は、この欄を読んで、サブ項目に分けた親を候補から外す。
   test("passes through that the item is a split parent", async () => {
     const useCases = fakeUseCases({
       listWorkItems: () => ({

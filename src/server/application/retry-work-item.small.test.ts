@@ -95,7 +95,7 @@ type Options = {
   openStop?: boolean;
   /** 止まりを閉じようとしたときに返す値。既定は true。 */
   closes?: boolean;
-  /** 項目が、設計で子に分けた親か。 */
+  /** 項目が、設計でサブ項目に分けた親か。 */
   split?: boolean;
 };
 

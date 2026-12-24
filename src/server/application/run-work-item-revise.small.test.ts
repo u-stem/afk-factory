@@ -379,7 +379,7 @@ type Options = {
   designs?: readonly RunDesign[];
   /** はじめから持つ、実行ごとの要件。省くと、なし。 */
   requirements?: readonly RunRequirements[];
-  /** 設計で分けた子の項目にする。 */
+  /** 設計で分けたサブ項目にする。 */
   splitChild?: boolean;
   /** 実行の回。文書の新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1回目である。 */
   attempts?: Readonly<Record<string, number>>;

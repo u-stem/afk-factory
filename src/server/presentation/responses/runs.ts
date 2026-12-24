@@ -167,12 +167,12 @@ function toDesignResponse(run: ListedRun) {
             : null,
         // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
         redoable: run.designRedoable,
-        // 設計の分ける案。子(題、説明、受け持つ受け入れ条件の番号、順番、頼る前の子の順番)と、分けない理由。子の題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることと子の数だけを出す。
+        // 設計の分ける案。サブ項目(題、説明、受け持つ受け入れ条件の番号、順番、頼る前のサブ項目の順番)と、分けない理由。サブ項目の題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることとサブ項目の数だけを出す。
         split:
           design.split === undefined
             ? null
             : {
-                // 子は、domain の `DesignChild` の欄だけを持つので、そのまま渡す。
+                // サブ項目は、domain の `DesignChild` の欄だけを持つので、そのまま渡す。
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },

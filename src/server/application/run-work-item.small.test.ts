@@ -568,7 +568,7 @@ type Options = {
     | ((input: LeakTextInput) => LeakScanResult<PrTextLeakFinding>);
   /** push の直前の、向き先の確かめの答え。省くと、push してよい。 */
   pushTarget?: PushTargetOutcome;
-  /** 設計から分けた子の実行にする。親の記録は、消えている。 */
+  /** 設計から分けたサブ項目の実行にする。親の記録は、消えている。 */
   splitChild?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:

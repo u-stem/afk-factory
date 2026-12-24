@@ -132,7 +132,7 @@ function approvedMeasureOf(context: RunContext): ApprovedMeasure {
   return documentApproved(requirements) ? requirements : NO_MEASURE;
 }
 
-// 設計で分けた子なら、親の要件の分を足した物差し。
+// 設計で分けたサブ項目なら、親の要件の分を足した物差し。
 function measureOf(context: RunContext): ApprovedMeasure {
   const { deps, item } = context;
   return withParentMeasure(deps, item.id, approvedMeasureOf(context));
@@ -153,7 +153,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * 要件のパターンの実行で、要件を読み戻せなければ、受け入れ条件なしでレビューせずに、実行を失敗(`no_requirements`)にする。実装の頼みと同じ失敗である(`plannedOf`)。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
  * 実行が検証の直しでコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
- * 設計で分けた子は、レビューに着いたことを、先に記録する。最後に着いた子のレビューには、ほかの子の変更も渡す(`collectCombinedChanges`)。
+ * 設計で分けたサブ項目は、レビューに着いたことを、先に記録する。最後に着いたサブ項目のレビューには、ほかのサブ項目の変更も渡す(`collectCombinedChanges`)。
  * 指摘を直したコミット(直しの記録が、直した後の先頭として持つもの)は、レビューしない。直した後は、もう一度レビューしない(`fixPrePrFindings`)。
  *
  * 次の場合は、レビューせず、理由を付けて見送りを記録する(`prePrReviewSkipReason`)。
@@ -190,7 +190,7 @@ export async function reviewBeforePullRequest(
   verifiedChecks: readonly { readonly name: string }[],
 ): Promise<void> {
   const { deps, run, item } = context;
-  // レビューを見送っても、着いたことは残す。残さないと、ほかの子が、最後の子にならない。
+  // レビューを見送っても、着いたことは残す。残さないと、ほかのサブ項目が、最後のサブ項目にならない。
   const siblings = recordChildArrival(context, head);
   // 指摘を直した先頭は、レビューも直しも済んでいる。一時停止の後に、同じ実行が、直したコミットで入り直しても、レビューをやり直さない。
   if (hasFixedHead(deps.prePrReviews.listFixesByRun(run.id), head)) return;

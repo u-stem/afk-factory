@@ -97,7 +97,7 @@ describe("designLine", () => {
           noSplitReason: "",
         },
       }),
-    ).toBe("設計: 子2件に分ける案、ファイル1件");
+    ).toBe("設計: サブ項目2件に分ける案、ファイル1件");
   });
 
   test("does not name a split that keeps the item whole", () => {

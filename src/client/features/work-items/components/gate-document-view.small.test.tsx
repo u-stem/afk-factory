@@ -28,17 +28,17 @@ type Options = {
   readonly open?: boolean;
   readonly onToggle?: () => void;
   readonly approvedText?: string;
-  /** 説明を開いている、分ける案の子の順番。省くと、どれも閉じている。 */
+  /** 説明を開いている、分ける案のサブ項目の順番。省くと、どれも閉じている。 */
   readonly openChildren?: readonly number[];
   /** 反証の、畳んだ反論を開いているか。省くと、閉じている。 */
   readonly openRefutation?: boolean;
-  /** 子の行か、反証の行を押したときに呼ぶ関数。子の順番か `refutation` を受け取る。 */
+  /** サブ項目の行か、反証の行を押したときに呼ぶ関数。サブ項目の順番か `refutation` を受け取る。 */
   readonly onToggleChild?: (key: number | "refutation") => void;
   /** 設計が前提にした要件の受け入れ条件。省くと、見つからないとき。 */
   readonly acceptanceCriteria?: readonly string[];
 };
 
-// 分ける案の、子ごとの説明の開閉の見本。
+// 分ける案の、サブ項目ごとの説明の開閉の見本。
 function disclosureOf(options: Options): DesignDisclosure {
   return {
     isOpen: (key) =>
@@ -95,7 +95,7 @@ function collect(
   ];
 }
 
-// 分ける案の子の行と、反証の反論を開く行までの部品。フックを使わないので、関数として呼んで、描いた要素を取り出せる。
+// 分ける案のサブ項目の行と、反証の反論を開く行までの部品。フックを使わないので、関数として呼んで、描いた要素を取り出せる。
 const SPLIT_COMPONENTS = [
   "GateDocumentContent",
   "DesignContent",
@@ -316,7 +316,7 @@ describe("GateDocumentRow of a design with a split", () => {
   const SPLIT_DESIGN = { ...DESIGN, split: SPLIT };
 
   test("says the number of the children in the closed row", () => {
-    expect(textOf(html(SPLIT_DESIGN))).toContain("設計: 子2件に分ける案");
+    expect(textOf(html(SPLIT_DESIGN))).toContain("設計: サブ項目2件に分ける案");
   });
 
   test("lists the children in their order, with the criteria and the earlier children", () => {

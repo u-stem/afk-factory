@@ -11,7 +11,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * `extension_unavailable` は、使ってよい拡張リポジトリを取り込めないこと。通信の失敗などの一時的な理由が多い。コミットが1つもないことも含む。
  * `extension_invalid` は、拡張リポジトリの中身が、読めないか形に合わないこと。
  * `investigation_backlog` は調査の項目だけが持つ。確認待ちの調査が上限に達していて、人が結果を確認するまで着手しないこと。
- * `predecessor_unmerged` は設計で分けた子だけが持つ。頼る前の子の PR が、まだすべてはマージされていなくて、着手しないこと。
+ * `predecessor_unmerged` は設計で分けたサブ項目だけが持つ。頼る前のサブ項目の PR が、まだすべてはマージされていなくて、着手しないこと。
  * `ci_running` はレビューの項目だけが持つ。PR の先頭のコミットの CI が終わっていなくて、終わるのを待っていること。
  * `repository_busy` は、同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、減るのを待っていること。同じ worktree の持ち主の実行が動いていて、終わるのを待つときも、この印にする。この場合は、PR を書かない作業も持つ。
  * `pull_request_busy` は、レビューと、PR を書く作業が持つ。同じ PR を、書く作業どうしか、レビューと書く作業が直さないよう、相手が終わるのを待っていること。

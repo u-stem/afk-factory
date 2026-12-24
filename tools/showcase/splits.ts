@@ -1,13 +1,13 @@
 /**
- * 設計で子に分けた項目の見本。
+ * 設計でサブ項目に分けた項目の見本。
  *
  * 次の項目を足す。
  * - 分ける案のある設計の承認を待つ項目(`split-gate`)
- * - 分ける案のある設計を人が承認して、子の完了待ち(`awaiting_children`)になった親と、その子(`awaiting-children`)
- *   - 子は、1つ目が完了し、2つ目が確認待ちで、残りは着手待ちにする
- * - 子に分けた後に、人が中止にした親(`split-canceled`)
- * - ごみ箱の子がある親(`split-trashed`)。一覧の要対応に並び、補足が出る
- * 子に分けるのは、サーバーが承認で通るのと同じ保存先の書き込み(`approveSplit`)で行う。
+ * - 分ける案のある設計を人が承認して、サブ項目の完了待ち(`awaiting_children`)になった親と、そのサブ項目(`awaiting-children`)
+ *   - サブ項目は、1つ目が完了し、2つ目が確認待ちで、残りは着手待ちにする
+ * - サブ項目に分けた後に、人が中止にした親(`split-canceled`)
+ * - ごみ箱のサブ項目がある親(`split-trashed`)。一覧の要対応に並び、補足が出る
+ * サブ項目に分けるのは、サーバーが承認で通るのと同じ保存先の書き込み(`approveSplit`)で行う。
  */
 
 import type { DesignChild } from "@/server/domain/work-item-split";
@@ -198,7 +198,7 @@ function seedSplitGate(context: ShowcaseContext, spec: SplitSpec) {
   return { runId, design, parent };
 }
 
-// 分ける案のある設計を、人が承認して、子を足す。
+// 分ける案のある設計を、人が承認して、サブ項目を足す。
 function approveSplitGate(
   context: ShowcaseContext,
   spec: SplitSpec,
@@ -252,7 +252,7 @@ function approveSplitGate(
 }
 
 /**
- * 分ける案の門と、子に分けた親と、その子を足す。
+ * 分ける案の門と、サブ項目に分けた親と、そのサブ項目を足す。
  *
  * @param context 見本を書く道具。
  */
@@ -269,7 +269,7 @@ export function seedSplits(context: ShowcaseContext): void {
     agoMinutes: 60 * 29,
   };
   approveSplitGate(context, waiting, seedSplitGate(context, waiting));
-  // 1つ目の子は、PR がマージされて完了した。2つ目の子は、PR を作って確認を待つ。
+  // 1つ目のサブ項目は、PR がマージされて完了した。2つ目のサブ項目は、PR を作って確認を待つ。
   addChildPr(context, waiting.key, 1, {
     number: 171,
     seed: "c",
@@ -285,7 +285,7 @@ export function seedSplits(context: ShowcaseContext): void {
     agoMinutes: 60 * 6,
   });
 
-  // 子に分けた後に、人が中止にした親。子も、人が中止にした。
+  // サブ項目に分けた後に、人が中止にした親。サブ項目も、人が中止にした。
   const canceled = {
     key: "split-canceled",
     title: "注文の履歴を、CSV で書き出せるようにする",
@@ -305,7 +305,7 @@ export function seedSplits(context: ShowcaseContext): void {
     agoMinutes: 60 * 40,
   });
 
-  // ごみ箱の子がある親。1つ目の子は完了し、2つ目の子は人がごみ箱へ移した。
+  // ごみ箱のサブ項目がある親。1つ目のサブ項目は完了し、2つ目のサブ項目は人がごみ箱へ移した。
   const trashed = {
     key: "split-trashed",
     title: "商品の写真を、複数枚まで載せられるようにする",
@@ -327,7 +327,7 @@ export function seedSplits(context: ShowcaseContext): void {
   delete context.ids.items[trashedChild];
 }
 
-// 子の実行を足し、PR を作った確認待ちまで移す。
+// サブ項目の実行を足し、PR を作った確認待ちまで移す。
 function addChildPr(
   context: ShowcaseContext,
   parentKey: string,

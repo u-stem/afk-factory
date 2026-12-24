@@ -281,7 +281,7 @@ async function respond(
   }
 }
 
-// 作業項目1件。分割は、承認した時刻と子の番号とごみ箱の子の数だけを、親は番号だけを返す。分割の指紋と、子の題は返さない。
+// 作業項目1件。分割は、承認した時刻とサブ項目の番号とごみ箱のサブ項目の数だけを、親は番号だけを返す。分割の指紋と、サブ項目の題は返さない。
 // ほかの項目は、結果の形(`workItemDetail`)に書いたものだけが残る。
 function toMcpDetail(item: WorkItemDetail) {
   return {
@@ -291,11 +291,11 @@ function toMcpDetail(item: WorkItemDetail) {
         ? null
         : {
             approvedAt: item.split.approvedAt.toISOString(),
-            // ごみ箱の子は外す。番号から項目を引く入口(`get_work_item`)が、削除した項目を引けないため。
+            // ごみ箱のサブ項目は外す。番号から項目を引く入口(`get_work_item`)が、削除した項目を引けないため。
             childNumbers: item.children
               .filter((child) => !child.deleted)
               .map((child) => child.number),
-            // 引けないごみ箱の子は、数だけを返す。子の本当の数と、自動では完了にしない理由を読めるようにするため。
+            // 引けないごみ箱のサブ項目は、数だけを返す。サブ項目の本当の数と、自動では完了にしない理由を読めるようにするため。
             trashedChildCount: item.children.filter((child) => child.deleted)
               .length,
           },
@@ -365,7 +365,7 @@ function toRunResult(run: ListedRun) {
             costUsd: run.design.costUsd,
             activeMs: run.design.activeMs,
             approved: documentApproved(run.design),
-            // 分ける案があることと、子の数だけ。子の題と説明と、分けない理由は、エージェントが書いた文なので返さない。
+            // 分ける案があることと、サブ項目の数だけ。サブ項目の題と説明と、分けない理由は、エージェントが書いた文なので返さない。
             split:
               run.design.split === undefined
                 ? null

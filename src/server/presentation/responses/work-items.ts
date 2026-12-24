@@ -61,9 +61,9 @@ export function toSummaryResponse(item: ListedWorkItem) {
     issueChanged: item.issueChanged,
     // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMergeProblem: item.postMergeProblem,
-    // 子の完了待ちの親の、子の進み具合(完了の数、子の数、失敗か中止の子があるか、ごみ箱の子があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
+    // サブ項目の完了待ちの親の、サブ項目の進み具合(完了の数、サブ項目の数、失敗か中止のサブ項目があるか、ごみ箱のサブ項目があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
     childrenProgress: item.childrenProgress,
-    // 設計で子に分けた親か。中止にした親も含む。CLI の補完が、やり直せない親を候補から外すのに使う。MCP の入口には出さない(やり直しが理由付きで断る)。
+    // 設計でサブ項目に分けた親か。中止にした親も含む。CLI の補完が、やり直せない親を候補から外すのに使う。MCP の入口には出さない(やり直しが理由付きで断る)。
     splitParent: item.splitParent,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
@@ -149,7 +149,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     canceledMidRun: item.canceledMidRun,
     // まだ始まっておらず、ファクトリーによるパターンの判断を待っているか。判断を試みて選べなかった項目は偽になる。画面が、ファクトリーに任せる欄を入れて開くかを決める。MCP の入口には出さない。
     patternJudgementPending: item.patternJudgementPending,
-    // 設計から分けた子か。画面が、ファクトリーに任せる欄を出さないのに使う。親を削除した子は `parent` を持たないので、別に返す。MCP の入口には出さない。
+    // 設計から分けたサブ項目か。画面が、ファクトリーに任せる欄を出さないのに使う。親を削除したサブ項目は `parent` を持たないので、別に返す。MCP の入口には出さない。
     splitChild: item.splitChild === true,
     // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
     pattern: item.pattern ?? null,
@@ -184,9 +184,9 @@ export function toDetailResponse(item: WorkItemDetail) {
     commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
     // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
     confirmRunId: item.confirmRunId,
-    // 設計で子に分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
+    // 設計でサブ項目に分けた親か。画面が、「やり直す」を置かないのに使う。MCP の入口には出さない。
     splitParent: item.splitParent,
-    // 設計で子に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときの設計の指紋。画面と CLI が、承認したことを出す。分けていなければ null。MCP の入口には、時刻と子の番号だけを出す。
+    // 設計でサブ項目に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときの設計の指紋。画面と CLI が、承認したことを出す。分けていなければ null。MCP の入口には、時刻とサブ項目の番号だけを出す。
     split:
       item.split === null
         ? null
@@ -195,7 +195,7 @@ export function toDetailResponse(item: WorkItemDetail) {
             approvedAt: item.split.approvedAt.toISOString(),
             approvedDigest: item.split.approvedDigest,
           },
-    // 設計で分けた子の、親へのリンクと、この子の順番と、頼る前の子の順番。画面と CLI が、親へたどるのに使う。分けた子でなければ null。MCP の入口には、親の番号だけを出す。
+    // 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番と、頼る前のサブ項目の順番。画面と CLI が、親へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には、親の番号だけを出す。
     parent:
       item.parent === null
         ? null
@@ -204,14 +204,14 @@ export function toDetailResponse(item: WorkItemDetail) {
             order: item.parent.order,
             dependsOn: item.parent.dependsOn,
           },
-    // 設計で子に分けた親の子。順番の順で、ごみ箱の子も含む(`deleted`)。画面と CLI が、子の状態と順番を出し、子へたどるのに使う。分けていなければ空。
+    // 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。画面と CLI が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。分けていなければ空。
     children: item.children.map((child) => ({
       ...toLinkResponse(child),
       order: child.order,
       dependsOn: child.dependsOn,
       deleted: child.deleted,
     })),
-    // 設計で子に分けた親の、子の進み具合。ごみ箱の子は、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
+    // 設計でサブ項目に分けた親の、サブ項目の進み具合。ごみ箱のサブ項目は、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
     childrenProgress: item.childrenProgress,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,

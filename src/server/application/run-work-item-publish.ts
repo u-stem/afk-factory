@@ -232,7 +232,7 @@ export async function publish(
     const fixed = await fixPrePrFindings(context, verified);
     if (fixed !== undefined) {
       verified = fixed;
-      // 分けた子なら、後で着く子に、直した後の変更を見せる。
+      // 分けたサブ項目なら、後で着くサブ項目に、直した後の変更を見せる。
       recordChildArrival(context, verified.head);
       plan = await planPush(
         context,
@@ -530,7 +530,7 @@ export async function ensureVerifiedBranch(
 }
 
 // 本文の後に足す、Issue を閉じる行。Issue から足した項目でなければ、足さない。
-// 設計で分けた子は、親の Issue を参照する行だけを足す(`closingTarget`)。親が Issue から来ていなければ、足さない。
+// 設計で分けたサブ項目は、親の Issue を参照する行だけを足す(`closingTarget`)。親が Issue から来ていなければ、足さない。
 // 本文は、足す前に閉じる語を包んである(`newTarget`)ので、この行が、閉じる参照のただ1つになる。
 // `closes` が false なら、閉じずに参照する行にする(`closingSections`)。省くと、閉じる行にする。
 export function factoryClosingLines(
@@ -1768,7 +1768,7 @@ export async function prePrFixRecord(
 // 新しく PR を作る実行は、自分の実行の、検証した先頭の記録を読む。
 // 修正の実行は PR 前のレビューをせず、先頭も進んでいるので、`prePrFixOf` と同じく、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、行を消さないため。
 // そのときは、今の先頭のことと読まれないよう、PR を作ったときのことだと書く。
-// 分けた子のうち最後の子なら、ほかの子の変更と合わせた確かめを、どの子でも行っていないことも書く。差分が空の見送りでも書く。
+// 分けたサブ項目のうち最後のサブ項目なら、ほかのサブ項目の変更と合わせた確かめを、どのサブ項目でも行っていないことも書く。差分が空の見送りでも書く。
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const { deps, run, runKind } = context;
   const revising = runKind.kind === "revision";

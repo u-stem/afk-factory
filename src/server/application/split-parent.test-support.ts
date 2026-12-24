@@ -22,7 +22,7 @@ const recordAt = (at: Date) => ({
   createdAt: at,
 });
 
-// 親の要件。子は、2番目の受け入れ条件だけを受け持つ。
+// 親の要件。サブ項目は、2番目の受け入れ条件だけを受け持つ。
 const parentRequirements = (at: Date): RunRequirements => ({
   ...recordAt(at),
   summary: "Readers can search the posts",
@@ -52,11 +52,11 @@ const parentDesign = (at: Date): RunDesign => ({
 });
 
 /**
- * 設計で分けた2番目の子の、分割と親の記録の偽の保存先。
+ * 設計で分けた2番目のサブ項目の、分割と親の記録の偽の保存先。
  *
- * どの項目の ID を渡しても、その項目を子として答える。
+ * どの項目の ID を渡しても、その項目をサブ項目として答える。
  *
- * @param own `run` は子の実行、`requirements` は子が自分の流れで持つ要件、`siblings` は、着いたことを書いたときに返す、ほかの子。`impactGone` は、影響の範囲を書く前の設計にするか。
+ * @param own `run` はサブ項目の実行、`requirements` はサブ項目が自分の流れで持つ要件、`siblings` は、着いたことを書いたときに返す、ほかのサブ項目。`impactGone` は、影響の範囲を書く前の設計にするか。
  */
 export function createFakeSplitChild(own: {
   readonly run: Run;

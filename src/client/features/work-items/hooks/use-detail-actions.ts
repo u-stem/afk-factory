@@ -150,7 +150,7 @@ export function useDetailActions(
   );
   const resumeHidden = hidesResume(run);
   const request = requestAvailabilityOf(item);
-  // 子に分けた親は、やり直せないので、「やり直す」を置かない。
+  // サブ項目に分けた親は、やり直せないので、「やり直す」を置かない。
   const actions = useMemo(
     () =>
       withoutSplitRetry(

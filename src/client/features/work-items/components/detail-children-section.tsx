@@ -11,10 +11,10 @@ import {
 } from "@/shared/children-progress-text";
 import { ATTRIBUTE_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 
-// ごみ箱の子に添える文字。ごみ箱の子は、詳細を開けないので、リンクにしない。
+// ごみ箱のサブ項目に添える文字。ごみ箱のサブ項目は、詳細を開けないので、リンクにしない。
 const TRASHED_TEXT = "ごみ箱";
 
-// 子の1行の中身。状態の印、題、番号、頼る前の子の順に並べる。状態の文字は、印の読み上げの名前にする。
+// サブ項目の1行の中身。状態の印、題、番号、頼る前のサブ項目の順に並べる。状態の文字は、印の読み上げの名前にする。
 function ChildRowContent({
   child,
   depends,
@@ -56,15 +56,15 @@ const ROW =
   "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none";
 
 /**
- * 子に分けた親の、説明のタブの「子の作業項目」のまとまり。説明の下に置く。
+ * サブ項目に分けた親の、説明のタブの「サブ項目」のまとまり。説明の下に置く。
  *
- * 見出しの横に、子の進み具合を「2 / 4 完了」の形で出す。ごみ箱の子は、分母に入れ、分子に入れない(`childrenProgress`)。
- * 子の行は、順番の順に並べ、行ごとに、状態の印、題、番号を出す。前の子に頼る子は、「#21 の後」を淡く添える(`childDependsText`)。
- * 行の全体が、子の説明のタブへのリンクである。ごみ箱の子は、開けないので、リンクにせず、「ごみ箱」を添える。
- * 子から戻ったときは、その子の行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
- * 属性の欄には、子を並べない。8件まで並ぶと、欄が長くなりすぎるためである。
+ * 見出しの横に、サブ項目の進み具合を「2 / 4 完了」の形で出す。ごみ箱のサブ項目は、分母に入れ、分子に入れない(`childrenProgress`)。
+ * サブ項目の行は、順番の順に並べ、行ごとに、状態の印、題、番号を出す。前のサブ項目に頼るサブ項目は、「#21 の後」を淡く添える(`childDependsText`)。
+ * 行の全体が、サブ項目の説明のタブへのリンクである。ごみ箱のサブ項目は、開けないので、リンクにせず、「ごみ箱」を添える。
+ * サブ項目から戻ったときは、そのサブ項目の行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+ * 属性の欄には、サブ項目を並べない。8件まで並ぶと、欄が長くなりすぎるためである。
  *
- * @param props `items` は子。`progress` は子の進み具合。
+ * @param props `items` はサブ項目。`progress` はサブ項目の進み具合。
  */
 export function ChildrenSection({
   items,

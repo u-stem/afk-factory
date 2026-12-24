@@ -27,7 +27,7 @@ export function showsPatternField(kind: WorkItemKind): boolean {
 /**
  * 項目のパターンが、今の状態では変えられないかを答える。
  *
- * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、子の完了待ち、完了、続きのある中止)は変えられない。
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、マージ後の CI 待ち、サブ項目の完了待ち、完了、続きのある中止)は変えられない。
  * 分け方は、サーバーの `locksPattern`(src/server/domain/work-item.ts)と揃える。
  *
  * @param status 作業項目の状態。
@@ -60,10 +60,10 @@ export const ROUTED_SOURCES: readonly WorkItemSource[] = [
 /**
  * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
  *
- * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が選べるパターンを持ち(実装の流れ)、設計から分けた子ではない。
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が選べるパターンを持ち(実装の流れ)、設計から分けたサブ項目ではない。
  * 分け方は、サーバーの `routesPattern`(src/server/domain/work-item.ts)と揃える。
  *
- * @param item 項目の入口と種別と、設計から分けた子か。
+ * @param item 項目の入口と種別と、設計から分けたサブ項目か。
  */
 export function routesPattern(item: {
   readonly source: WorkItemSource;
@@ -82,7 +82,7 @@ export function routesPattern(item: {
  *
  * ファクトリーにパターンを選ばせられて(`routesPattern`)、パターンを変えられる(`locksPattern` でない)項目だけに出す。
  *
- * @param item 項目の入口、設計から分けた子か、種別、状態と、進行中か一時停止から中止したか。
+ * @param item 項目の入口、設計から分けたサブ項目か、種別、状態と、進行中か一時停止から中止したか。
  */
 export function showsFactoryChoice(item: {
   readonly source: WorkItemSource;
@@ -102,7 +102,7 @@ export function showsFactoryChoice(item: {
  * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)も、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
  * 欄を出さない項目は、いつも false である。
  *
- * @param item 項目の入口、設計から分けた子か、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
+ * @param item 項目の入口、設計から分けたサブ項目か、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
  */
 export function factoryChoosesPattern(item: {
   readonly source: WorkItemSource;

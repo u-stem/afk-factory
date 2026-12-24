@@ -133,7 +133,7 @@ const CASES = {
   }
 >;
 
-// 1件目の子の説明が、欄の上限の内側でも、方針を足すと、作業項目の説明の上限を超える設計。
+// 1件目のサブ項目の説明が、欄の上限の内側でも、方針を足すと、作業項目の説明の上限を超える設計。
 const DESIGN_WITH_LONG_CHILD: Design = {
   ...CASES.design.content,
   approach: "a".repeat(DESIGN_FIELD_LIMITS.approach),
@@ -1140,7 +1140,9 @@ describe("the design after the requirements, in the pattern that has both", () =
 
     await world.run();
 
-    expect(world.prompts[1]).toContain("この作業項目は、子に分けられません。");
+    expect(world.prompts[1]).toContain(
+      "この作業項目は、サブ項目に分けられません。",
+    );
   });
 
   test("asks once more, and tells why, when the reason not to split is empty", async () => {

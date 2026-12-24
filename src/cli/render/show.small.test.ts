@@ -1494,7 +1494,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  親        #16 「ログインを直す」 子の完了待ち",
+        "  親        #16 「ログインを直す」 サブ項目の完了待ち",
       );
     });
 
@@ -1503,7 +1503,7 @@ describe("renderDetail", () => {
         ...LINK,
         id: `child-${number}`,
         number,
-        title: `子 ${order}`,
+        title: `サブ項目 ${order}`,
         status: "todo" as const,
         order,
         dependsOn,
@@ -1532,12 +1532,12 @@ describe("renderDetail", () => {
         [],
         PLAIN,
       );
-      const start = lines.findIndex((line) => line.includes("子の作業項目"));
+      const start = lines.findIndex((line) => /^ {2}サブ項目 /.test(line));
 
       expect(lines.slice(start, start + 3).map((line) => line.trim())).toEqual([
-        expect.stringMatching(/^子の作業項目 +1 \/ 2 完了 · .+ に承認$/),
-        "1. #21 「子 1」 完了",
-        "2. #22 「子 2」 着手待ち · ごみ箱 · #21 の後",
+        expect.stringMatching(/^サブ項目 +1 \/ 2 完了 · .+ に承認$/),
+        "1. #21 「サブ項目 1」 完了",
+        "2. #22 「サブ項目 2」 着手待ち · ごみ箱 · #21 の後",
       ]);
     });
 
@@ -1578,17 +1578,15 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(
-        lines.find((line) => line.includes("子の作業項目"))?.trim(),
-      ).toMatch(/^子の作業項目 +.+ に承認$/);
+      expect(lines.find((line) => /^ {2}サブ項目 /.test(line))).toMatch(
+        / に承認$/,
+      );
     });
 
     test("does not show the rows of a split for an item that was not split", () => {
       const lines = show(detail(), [], [], PLAIN);
 
-      expect(lines.some((line) => /子の作業項目|^ {2}親 /.test(line))).toBe(
-        false,
-      );
+      expect(lines.some((line) => /サブ項目|^ {2}親 /.test(line))).toBe(false);
     });
 
     test("does not show a cause row for a bug that has no cause", () => {

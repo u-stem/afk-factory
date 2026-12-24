@@ -1440,7 +1440,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
     - 入口が、パターンをファクトリーが選ぶ入口である
       - 画面、CLI、MCP、Issue の4つである
     - 種別が、実装の流れである
-    - 設計から分けた子ではない
+    - 設計から分けたサブ項目ではない
     - 着手した後ではない（`locksPattern`）
   - 分け方の SSOT は、サーバーの `routesPattern` と `locksPattern` である
     - 画面の写しは `work-items/lib/work-item-pattern.ts` の `showsFactoryChoice` にある
@@ -1509,7 +1509,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 - 種別を替えて、選んだパターンが選べなくなったら、既定に戻す
 - 着手した後の項目の編集では、欄を出さない
   - 変えられない状態は、プロダクトとリポジトリと同じである
-  - 状態は、マージ後の CI 待ち、子の完了待ち、完了も含む
+  - 状態は、マージ後の CI 待ち、サブ項目の完了待ち、完了も含む
   - 決まりは、[pipeline.md](../factory/pipeline.md) の「パターン」にある
   - 判断の SSOT は、サーバーの `locksPattern` である
     - 画面の写しは `work-items/lib/work-item-pattern.ts` にあり、テストで合わせる

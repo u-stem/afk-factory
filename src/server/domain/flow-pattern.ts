@@ -241,7 +241,7 @@ export function combinesGates(
 
 /** 門をまとめたパターンで、設計の後に、人に見せる必要があるかを決めること。 */
 export type GateReviewNeeds = {
-  /** 設計が、子に分ける案を持つ。 */
+  /** 設計が、サブ項目に分ける案を持つ。 */
   readonly splits: boolean;
   /** 要件か設計に、決まっていない点がある。 */
   readonly openQuestions: boolean;

@@ -226,7 +226,7 @@ export type RunWorkItemDeps = {
   readonly checkPushTarget: CheckPushTarget;
   /** Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
-  /** 設計で分けた子の、親と兄弟を読む。レビューに着いたことも書く。 */
+  /** 設計で分けたサブ項目の、親と兄弟を読む。レビューに着いたことも書く。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
     "findParentOf" | "findByParent" | "listChildren" | "recordArrival"

@@ -471,7 +471,7 @@ describe("retry of an item split into children", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
       "",
-      "afkctl: 子に分けた項目はやり直せません。\n  子をやり直すか、新しい項目を足してください。\n",
+      "afkctl: サブ項目に分けた項目はやり直せません。\n  サブ項目をやり直すか、新しい項目を足してください。\n",
     ]);
   });
 
@@ -483,7 +483,7 @@ describe("retry of an item split into children", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: #16 「ログインを直す」: 子に分けた項目はやり直せません。（子をやり直すか、新しい項目を足してください。）",
+      "afkctl: #16 「ログインを直す」: サブ項目に分けた項目はやり直せません。（サブ項目をやり直すか、新しい項目を足してください。）",
     );
   });
 });

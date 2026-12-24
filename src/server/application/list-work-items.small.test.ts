@@ -189,7 +189,7 @@ function setUp(
     /** 印の置き場。確かめの印と待ちの印を、両方付けるときに渡す。省くと、`marks` から作る。 */
     readonly blocks?: StartBlocks;
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
-    /** 設計で分けた子。 */
+    /** 設計で分けたサブ項目。 */
     readonly splitChildren?: readonly (SplitChild & ChildState)[];
     /** 実行を始めていない修正依頼がある作業項目の ID。 */
     readonly queuedItemIds?: readonly string[];

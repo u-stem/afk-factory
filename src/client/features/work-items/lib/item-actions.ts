@@ -122,14 +122,14 @@ export function hidesResume(
 }
 
 /**
- * 今できる操作から、「やり直す」を外す。設計で子に分けた親(`splitParent`)のときだけ外す。
+ * 今できる操作から、「やり直す」を外す。設計でサブ項目に分けた親(`splitParent`)のときだけ外す。
  *
- * 子に分けた親は、中止にした後も、どの入口からもやり直せない(サーバーが `split_not_retryable` で断る)。
+ * サブ項目に分けた親は、中止にした後も、どの入口からもやり直せない(サーバーが `split_not_retryable` で断る)。
  * 押せない操作は、理由を見せて残さずに、隠す。人の判断を待つ一時停止の「再開」(`hidesResume`)と同じ見せ方である。
- * 人は、子をやり直すか、新しい項目を足す。
+ * 人は、サブ項目をやり直すか、新しい項目を足す。
  *
  * @param actions 今の状態でできる操作(`itemActionsOf`)。
- * @param splitParent 項目が、設計で子に分けた親か。
+ * @param splitParent 項目が、設計でサブ項目に分けた親か。
  * @returns 外した後の操作。並びは変えない。
  */
 export function withoutSplitRetry(
@@ -184,7 +184,7 @@ const IN_REVIEW_ACTIONS = {
  * 初期設定の項目は、やり直すと中止を置く。確認待ちの「中止」と「やり直す」は、どちらも PR を閉じる。「中止」は閉じてから中止にし、「やり直す」は閉じてから、やり直す。
  * 調査とレビューの結果の確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
  * 結果の確認待ちは、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
- * 子の完了待ちは、中止だけを置く。
+ * サブ項目の完了待ちは、中止だけを置く。
  * マージ後の CI 待ちは、CI が失敗したか終わらないとき(`confirmable`)だけ、完了にするを置く。中止もやり直すも置かない。変更は、もうマージされているため。待っている間は、人がすることがないので、何も置かない。
  *
  * @param status 作業項目の状態。
@@ -219,7 +219,7 @@ export function itemActionsOf(
       return confirmable ? ["confirm", "retry"] : ["retry"];
     case "merge_checking":
       return confirmable ? ["confirm"] : [];
-    // 子の完了待ちは、中止だけを置く。子が終われば、ファクトリーが完了にする。
+    // サブ項目の完了待ちは、中止だけを置く。サブ項目が終われば、ファクトリーが完了にする。
     case "awaiting_children":
       return ["cancel"];
     case "done":
@@ -325,7 +325,7 @@ export function acceptsActionClick(
  * 操作に失敗したときの扱いを決める。今の状態ではできなかったときの文は、`afkctl` と同じ文である(`shared/action-conflict-text`)。
  *
  * 項目がないときと、今の状態ではできないときは、もう一度押しても同じ理由で断られる。
- * 子に分けた親のやり直しを断られたときは、`afkctl` と同じく、子に分けた項目はやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
+ * サブ項目に分けた親のやり直しを断られたときは、`afkctl` と同じく、サブ項目に分けた項目はやり直せないと言う(`SPLIT_NOT_RETRYABLE_TEXTS`)。
  * そのため、読み直して今の状態を出してから知らせる。
  *
  * @param action 操作。
@@ -409,7 +409,7 @@ export function uncancelFailureOf(reason: ItemActionFailure): {
         retry: false,
         message: "この項目は見つかりません。",
       };
-    // 中止を戻す操作は、子に分けたことでは断られない。型が漏れなく分けるよう、今の状態ではできないときと同じに扱う。
+    // 中止を戻す操作は、サブ項目に分けたことでは断られない。型が漏れなく分けるよう、今の状態ではできないときと同じに扱う。
     case "conflict":
     case "split_not_retryable":
       return {

@@ -191,7 +191,7 @@ describe("itemActionFailureOf", () => {
   test("tells, as afkctl does, that an item split into children cannot be retried", () => {
     expect(itemActionFailureOf("retry", "split_not_retryable")).toEqual({
       reload: true,
-      message: "子に分けた項目はやり直せません。",
+      message: "サブ項目に分けた項目はやり直せません。",
     });
   });
 

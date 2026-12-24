@@ -65,7 +65,7 @@ describe("issueClosingNoticeText", () => {
     expect(text).toEqual([
       FACTORY_POST_MARKER,
       "AFK Factory がこの Issue の作業項目 7 を完了にしました。",
-      "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
+      "作業項目を分けたサブ項目が、すべて完了したためです。この Issue を閉じました。",
     ]);
   });
 

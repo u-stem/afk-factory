@@ -512,7 +512,7 @@ describe("overlongChildItems", () => {
     parent: { title: "Search the posts" },
   };
   const design = { ...DRAFT, split: SPLIT };
-  // 2件目の子の、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
+  // 2件目のサブ項目の、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
   const longSecond = {
     ...SECOND_CHILD,
     description: "👨‍👩‍👧".repeat(500),

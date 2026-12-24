@@ -52,13 +52,13 @@ import {
  * 設計は、実装の前の計画である。実装はさせない。
  * タイトルと説明は、データである。頼む文でも、そう伝える。
  * 作業項目の番号は渡さない(`implementPrompt` と同じ理由)。
- * 子に分けられる項目(`split`)では、分けるかを考える目安と、割り振りの決まりも伝える。リポジトリを読みながら考えさせるため、答えの形を頼む前に伝える。
+ * サブ項目に分けられる項目(`split`)では、分けるかを考える目安と、割り振りの決まりも伝える。リポジトリを読みながら考えさせるため、答えの形を頼む前に伝える。
  *
  * @param item 作業項目のタイトルと説明。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param redo 設計のやり直しの材料。やり直しでなければ省く。
  * @param requirements 設計が前提にする要件(`requirementsForDesign`)。要件の段階を通らないパターンは省く。設計は、この要件を満たす方法を決める。
- * @param split 子に分けられるかと、受け入れ条件の件数。省くと、分けられない項目とみなし、分けることに触れない。
+ * @param split サブ項目に分けられるかと、受け入れ条件の件数。省くと、分けられない項目とみなし、分けることに触れない。
  * @param methods 節の書き方のファイルの場所(`designMethodsIn`)。省くと、どの節でも、読むよう頼まない。
  * @param objections 前の設計への反論と、その答え(`objectionsDocument`)。なければ省く。やり直しのときだけ渡す。
  * @returns エージェントに渡す文。
@@ -108,7 +108,7 @@ export function designPrompt(
       ? []
       : redoLines(
           "設計",
-          `これは、設計のやり直しです。前のセッションが書いた設計を、人が読んで、書き直すよう頼みました。前の設計は、${tag(DESIGN_FIELD_LABELS.summary)} の区切りに要約が、${tag(DESIGN_FIELD_LABELS.approach)} の区切りに方針があります。${redo.previous.details === undefined ? "" : detailsPlaceText(redo.previous.details, tag)}${redo.previous.split === undefined ? "" : `子に分ける案は、${tag(PREVIOUS_SPLIT_LABEL)} の区切りに JSON であります。\`children\` が空なら、分けない案です。`}`,
+          `これは、設計のやり直しです。前のセッションが書いた設計を、人が読んで、書き直すよう頼みました。前の設計は、${tag(DESIGN_FIELD_LABELS.summary)} の区切りに要約が、${tag(DESIGN_FIELD_LABELS.approach)} の区切りに方針があります。${redo.previous.details === undefined ? "" : detailsPlaceText(redo.previous.details, tag)}${redo.previous.split === undefined ? "" : `サブ項目に分ける案は、${tag(PREVIOUS_SPLIT_LABEL)} の区切りに JSON であります。\`children\` が空なら、分けない案です。`}`,
           redo.notes,
           fenced.nonce,
         )),
@@ -159,7 +159,7 @@ export function detailsPlaceText(
 // 分けるかを考える目安と、割り振りの決まり。欄ごとの書き方と上限は、答えの形を頼む文(`splitFieldLines`)で伝える。
 function splitGuideText(criteriaCount: number): string {
   return [
-    "この作業項目は、子の作業項目に分けられます。1つの PR で実装するか、子に分けて、子ごとに1つの PR にするかを、リポジトリを読みながら考えてください。大きい PR は、レビューと修正の往復が増えるためです。",
+    "この作業項目は、サブ項目に分けられます。1つの PR で実装するか、サブ項目に分けて、サブ項目ごとに1つの PR にするかを、リポジトリを読みながら考えてください。大きい PR は、レビューと修正の往復が増えるためです。",
     "- 次のどれかに当たるときは、分けることを考えてください。",
     // 理由: テストと文書と生成したファイルも数えると、変更の行の大半を占めるので、本体の変更が小さくても分けることになるため。
     // 消してよい条件: この目安を外した設計で、分ける案と分けない案の、後から見つかる不具合に差がないことを確かめたとき。
@@ -167,9 +167,9 @@ function splitGuideText(criteriaCount: number): string {
     `  - 受け入れ条件が、${SPLIT_GUIDE.criteria}件以上ある(この作業項目は、${criteriaCount}件です)`,
     `  - 変える層が、${SPLIT_GUIDE.layers}つ以上ある`,
     "- これは、考えるための目安で、守らせる決まりではありません。当たっても、分けないほうがよければ、分けないでください。分けないときは、理由を書いてください。",
-    "- 分けるときは、受け入れ条件のすべてを、漏れも重なりもなく、子に割り振ってください。1つの受け入れ条件を受け持つ子は、1つだけです。",
-    "- 子が頼れるのは、前の子だけです。独立した子を先に、前の子に頼る子を後に置いてください。頼る子は、前の子の PR がマージされてから着手します。どの子の PR も、既定のブランチから切ります。",
-    "- 書くのは、分ける案だけです。子の作業項目は、人が設計を承認した後に、ファクトリーが足します。",
+    "- 分けるときは、受け入れ条件のすべてを、漏れも重なりもなく、サブ項目に割り振ってください。1つの受け入れ条件を受け持つサブ項目は、1つだけです。",
+    "- サブ項目が頼れるのは、前のサブ項目だけです。独立したサブ項目を先に、前のサブ項目に頼るサブ項目を後に置いてください。頼るサブ項目は、前のサブ項目の PR がマージされてから着手します。どのサブ項目の PR も、既定のブランチから切ります。",
+    "- 書くのは、分ける案だけです。サブ項目は、人が設計を承認した後に、ファクトリーが足します。",
   ].join("\n");
 }
 
@@ -181,14 +181,14 @@ function splitGuideText(criteriaCount: number): string {
  * 長さと件数の上限は、JSON Schema には書かないので、ここで伝える。上限を超えた答えは、切らずに、受け取らない。
  * 頼み直すときに、前の答えが超えた上限を伝える。超えた欄を、どれだけ短くするかが分かるように、欄と上限を書く。
  *
- * 分ける案は、子に分けられない項目にも頼む。子を空にして、分けない理由を書かせる。
+ * 分ける案は、サブ項目に分けられない項目にも頼む。サブ項目を空にして、分けない理由を書かせる。
  *
- * @param split 子に分けられるかと、受け入れ条件の件数。
+ * @param split サブ項目に分けられるかと、受け入れ条件の件数。
  * @param retry 前の答えが、決まった形でなかったために頼み直すか。
  * @param exceeded 前の答えが超えた上限。上限を超えたためでなければ、空か省く。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @param problem 前の答えが、形も長さも合うのに、決まりに合わなかった理由。ほかの理由で受け取らなかったときは省く。
- * @param childItemLimit 子ごとにまとめた説明の上限(`childItemDescriptionLimit`)。省くと、作業項目の説明の上限。
+ * @param childItemLimit サブ項目ごとにまとめた説明の上限(`childItemDescriptionLimit`)。省くと、作業項目の説明の上限。
  * @param kinds 決まりに合わなかった理由に当たる、節の種類。省くか空なら、種類を伝えない。
  * @returns エージェントに渡す文。
  */
@@ -224,7 +224,7 @@ export function designReportPrompt(
   ].join("\n");
 }
 
-// 分ける案の欄の書き方と上限。分けられない項目には、子を空にして理由を書くことだけを頼む。
+// 分ける案の欄の書き方と上限。分けられない項目には、サブ項目を空にして理由を書くことだけを頼む。
 function splitFieldLines(
   split: SplitContext,
   childItemLimit: number,
@@ -234,28 +234,28 @@ function splitFieldLines(
   const criteriaCount = criteriaToShare(split);
   if (criteriaCount === undefined) {
     return [
-      `- \`split\`: 子の作業項目に分ける案。この作業項目は、子に分けられません。\`children\` は空にして、${reason}`,
+      `- \`split\`: サブ項目に分ける案。この作業項目は、サブ項目に分けられません。\`children\` は空にして、${reason}`,
     ];
   }
   return [
-    "- `split`: 子の作業項目に分ける案。",
+    "- `split`: サブ項目に分ける案。",
     `  - 分けないときは、\`children\` を空にして、必ず ${reason}`,
-    `  - 分けるときは、\`children\` に、子を2件以上、${limits.children}件まで書いてください。\`noSplitReason\` は、空の文字列にします。`,
-    `    - \`title\`: 子の題。1行で、${limits.childTitle}文字までです。`,
-    `    - \`description\`: 子の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
-    // 理由: 書かないと、要件と設計の全体を、どの子の説明にも写し、長さの上限に当たるため。
-    // 消してよい条件: この行を外した設計で、子の説明が、その子だけのことで書かれることを確かめたとき。
-    "      - 要件の守る条件、対象外、決まっていない点と、設計の影響の範囲、当てはまる節、決まっていない点は、子の実装に、ファクトリーが渡します。子の説明には、写さずに、その子が受け持つ範囲と、その子だけのことを書いてください。",
-    // 理由: 変えるファイルの一覧は、どの子の分かが分からないので、子の実装に渡さないため。
-    // 消してよい条件: 子ごとの変えるファイルを、別の欄で受け取るようになったとき。
-    "      - `files` は渡さないので、その子が変えるファイルを、子の説明に書いてください。",
-    `      - ファクトリーは、子の説明に、受け持つ受け入れ条件と、設計の \`summary\` と \`approach\` を足して、1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
-    `    - \`criteria\`: 子が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つの子が受け持ちます。`,
-    "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
-    "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",
-    // 理由: 書かないと、どの子の実装にも、すべての節が渡り、関わらない節が頼みを長くするため。
-    // 消してよい条件: 子の実装に、設計の節を渡すのをやめたとき。
-    "    - `sections`: 子に当てはまる節の `kind` の並び。設計の `sections` に書いた種類だけを書けます。子の実装には、ここに書いた節だけを、全文で渡します。どの節も、1つ以上の子に当てはめてください。2つ以上の子に当てはめてもかまいません。当てはまる節がなければ、空にしてください。",
+    `  - 分けるときは、\`children\` に、サブ項目を2件以上、${limits.children}件まで書いてください。\`noSplitReason\` は、空の文字列にします。`,
+    `    - \`title\`: サブ項目の題。1行で、${limits.childTitle}文字までです。`,
+    `    - \`description\`: サブ項目の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
+    // 理由: 書かないと、要件と設計の全体を、どのサブ項目の説明にも写し、長さの上限に当たるため。
+    // 消してよい条件: この行を外した設計で、サブ項目の説明が、そのサブ項目だけのことで書かれることを確かめたとき。
+    "      - 要件の守る条件、対象外、決まっていない点と、設計の影響の範囲、当てはまる節、決まっていない点は、サブ項目の実装に、ファクトリーが渡します。サブ項目の説明には、写さずに、そのサブ項目が受け持つ範囲と、そのサブ項目だけのことを書いてください。",
+    // 理由: 変えるファイルの一覧は、どのサブ項目の分かが分からないので、サブ項目の実装に渡さないため。
+    // 消してよい条件: サブ項目ごとの変えるファイルを、別の欄で受け取るようになったとき。
+    "      - `files` は渡さないので、そのサブ項目が変えるファイルを、サブ項目の説明に書いてください。",
+    `      - ファクトリーは、サブ項目の説明に、受け持つ受け入れ条件と、設計の \`summary\` と \`approach\` を足して、1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どのサブ項目の説明にも全文が入ります。\`approach\` とサブ項目の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
+    `    - \`criteria\`: サブ項目が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つのサブ項目が受け持ちます。`,
+    "    - `order`: サブ項目の順番。1からサブ項目の件数まで、1つずつ付けます。",
+    "    - `dependsOn`: サブ項目が頼る、前のサブ項目の `order` の並び。自分より小さい番号だけを書けます。頼るサブ項目がなければ、空にしてください。",
+    // 理由: 書かないと、どのサブ項目の実装にも、すべての節が渡り、関わらない節が頼みを長くするため。
+    // 消してよい条件: サブ項目の実装に、設計の節を渡すのをやめたとき。
+    "    - `sections`: サブ項目に当てはまる節の `kind` の並び。設計の `sections` に書いた種類だけを書けます。サブ項目の実装には、ここに書いた節だけを、全文で渡します。どの節も、1つ以上のサブ項目に当てはめてください。2つ以上のサブ項目に当てはめてもかまいません。当てはまる節がなければ、空にしてください。",
   ];
 }
 
@@ -300,19 +300,23 @@ const PROBLEM_TEXTS: Record<DesignProblem, string> = {
   repeated_section: "同じ種類の節を、2回以上答えていました。",
   missing_section:
     "`sections` にも `notApplicable` にもない種類がありました。8つの種類のすべてを、どちらかに入れてください。",
-  no_reason: "子がないのに、分けない理由が空でした。",
-  not_splittable: "子に分けられない作業項目なのに、子がありました。",
+  no_reason: "サブ項目がないのに、分けない理由が空でした。",
+  not_splittable:
+    "サブ項目に分けられない作業項目なのに、サブ項目がありました。",
   single_child:
-    "子が1件だけでした。2件以上に分けるか、分けない案にしてください。",
-  blank_child: "題か説明が空の子か、受け持つ受け入れ条件のない子がありました。",
-  out_of_range: "受け入れ条件にない番号を受け持つ子がありました。",
+    "サブ項目が1件だけでした。2件以上に分けるか、分けない案にしてください。",
+  blank_child:
+    "題か説明が空のサブ項目か、受け持つ受け入れ条件のないサブ項目がありました。",
+  out_of_range: "受け入れ条件にない番号を受け持つサブ項目がありました。",
   overlap: "同じ受け入れ条件を、2回以上割り振っていました。",
-  gap: "どの子も受け持たない受け入れ条件がありました。",
-  order: "子の順番が、1から子の件数までの番号になっていませんでした。",
-  forward_dependency: "自分か、自分より後ろの子に頼る子がありました。",
+  gap: "どのサブ項目も受け持たない受け入れ条件がありました。",
+  order:
+    "サブ項目の順番が、1からサブ項目の件数までの番号になっていませんでした。",
+  forward_dependency:
+    "自分か、自分より後ろのサブ項目に頼るサブ項目がありました。",
   foreign_section:
-    "設計の `sections` に書いていない節を、当てはまるとした子がありました。",
-  unassigned_section: "どの子にも当てはめていない節がありました。",
+    "設計の `sections` に書いていない節を、当てはまるとしたサブ項目がありました。",
+  unassigned_section: "どのサブ項目にも当てはめていない節がありました。",
 };
 
 // 設計を、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/design-format.ts` である。
@@ -321,7 +325,7 @@ const TEXT_FORMAT_LINES = [
   "  - 囲みの中は、`summary`、`approach`、`impact`、`sections`、`notApplicable`、`files`、`openQuestions`、`split` を持つ、JSON の値1つです。",
   "  - `summary`、`approach`、`impact` は文字列、`notApplicable`、`files`、`openQuestions` は文字列の並びです。",
   `  - \`sections\` は、\`kind\` と \`text\`(どちらも文字列)を持つ値の並びです。\`kind\` と、\`notApplicable\` の値は、${DESIGN_SECTION_KINDS.map((kind) => `\`${kind}\``).join("、")} のどれかです。`,
-  "  - `split` は、`children` と `noSplitReason` を持つ値1つです。`noSplitReason` は文字列、`children` は子の並びです。子は、`title` と `description`(文字列)、`criteria` と `dependsOn`(整数の並び)、`order`(整数)、`sections`(`kind` の値の並び)を持ちます。",
+  "  - `split` は、`children` と `noSplitReason` を持つ値1つです。`noSplitReason` は文字列、`children` はサブ項目の並びです。サブ項目は、`title` と `description`(文字列)、`criteria` と `dependsOn`(整数の並び)、`order`(整数)、`sections`(`kind` の値の並び)を持ちます。",
   JSON_LINE_BREAK_LINE,
   NO_TOOL_CALLS_LINE,
 ];
@@ -336,10 +340,10 @@ const FIELD_NAMES: Record<DesignField, string> = {
   files: "変える見込みのファイル",
   openQuestion: "決まっていない点",
   openQuestions: "決まっていない点",
-  children: "分ける案の子",
-  childTitle: "分ける案の子の題",
-  childDescription: "分ける案の子の説明",
-  childItemDescription: "分ける案の子の、まとめた説明",
+  children: "分ける案のサブ項目",
+  childTitle: "分ける案のサブ項目の題",
+  childDescription: "分ける案のサブ項目の説明",
+  childItemDescription: "分ける案のサブ項目の、まとめた説明",
   noSplitReason: "分けない理由",
 };
 const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
@@ -348,7 +352,7 @@ const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
   "children",
 ]);
 
-// 子の1件の欄。何件目かは、欄ではなく、子に付ける(「分ける案の2件目の子の題」)。
+// サブ項目の1件の欄。何件目かは、欄ではなく、サブ項目に付ける(「分ける案の2件目のサブ項目の題」)。
 const CHILD_FIELDS: Partial<Record<DesignField, string>> = {
   childTitle: "題",
   childDescription: "説明",
@@ -359,7 +363,7 @@ const CHILD_FIELDS: Partial<Record<DesignField, string>> = {
 function exceededText(exceeded: ExceededDesignLimit): string {
   const childField = CHILD_FIELDS[exceeded.field];
   if (childField !== undefined && exceeded.position !== undefined) {
-    return `分ける案の${exceeded.position}件目の子の${childField}が${exceeded.limit}文字を超えていました。`;
+    return `分ける案の${exceeded.position}件目のサブ項目の${childField}が${exceeded.limit}文字を超えていました。`;
   }
   const name = FIELD_NAMES[exceeded.field];
   if (LIST_FIELDS.has(exceeded.field)) {

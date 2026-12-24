@@ -99,7 +99,7 @@ export type ItemAction =
 /**
  * 項目を指す操作の結果。`conflict` は、今の状態ではできないこと。
  *
- * `reason` は、子に分けた項目のやり直しを断ったときだけ持つ(`split_not_retryable`)。
+ * `reason` は、サブ項目に分けた項目のやり直しを断ったときだけ持つ(`split_not_retryable`)。
  */
 type ActionResult =
   | { readonly kind: "ok" }
@@ -787,7 +787,7 @@ export function createClient(
       );
       return resultOf(response, {
         ...ACTION_RULES,
-        // 子に分けた項目のやり直しは、理由を添えて断られる。ほかの 409 は、理由を読まない。
+        // サブ項目に分けた項目のやり直しは、理由を添えて断られる。ほかの 409 は、理由を読まない。
         409: tolerant((body) =>
           isSplitNotRetryable(body)
             ? ({ kind: "conflict", reason: "split_not_retryable" } as const)

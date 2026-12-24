@@ -97,9 +97,9 @@ type Options = {
   readonly blobs?: Readonly<Record<string, string>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
   readonly issue?: IssueLocation;
-  /** 項目が設計で分けた子なら、親の元の Issue。 */
+  /** 項目が設計で分けたサブ項目なら、親の元の Issue。 */
   readonly parentIssue?: IssueLocation;
-  /** true なら、項目は設計で分けた子である。`parentIssue` を渡したときも、子である。 */
+  /** true なら、項目は設計で分けたサブ項目である。`parentIssue` を渡したときも、サブ項目である。 */
   readonly splitChild?: boolean;
   /** true なら、作業項目はプロダクトを持たない(プロダクトの行を引けない)。 */
   readonly noProduct?: boolean;

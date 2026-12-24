@@ -225,7 +225,7 @@ function designsOf({ word, body }: Sample) {
   );
 }
 
-// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行と、分けた子の実行がある。
+// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行と、分けたサブ項目の実行がある。
 function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   const requirements = [
     [],
@@ -237,10 +237,10 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
       designs.map((second) => [...first, ...second]),
     ),
     [UNREADABLE_PARENT_PLAN],
-    // 分けた子の実行。自分の文書は持たず、親の要件と設計を持つ。
+    // 分けたサブ項目の実行。自分の文書は持たず、親の要件と設計を持つ。
     ...requirementsOf(sample).flatMap((parent) =>
       designsOf(sample).flatMap((design) => {
-        // すべての節が当てはまる子と、どの節も当てはまらない子。
+        // すべての節が当てはまるサブ項目と、どの節も当てはまらないサブ項目。
         return [DESIGN_SECTION_KINDS, []].flatMap((sections) => {
           const [plan] = parentPlan(parent, design, { sections });
           return plan === undefined ? [] : [[plan]];
@@ -250,7 +250,7 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   ];
 }
 
-// 最後に着いた子に渡す、ほかの子の変更。最後に着いた子でない実行と、影響の範囲と使用箇所があるときと、ないとき。
+// 最後に着いたサブ項目に渡す、ほかのサブ項目の変更。最後に着いたサブ項目でない実行と、影響の範囲と使用箇所があるときと、ないとき。
 const combinedChangesOf = (sample: Sample): (CombinedChanges | null)[] => {
   const { word, number, body } = sample;
   const siblings: CombinedChanges["siblings"] = [
@@ -623,7 +623,7 @@ function exceededDesign({ number }: Sample): ExceededDesignLimit[] {
   } satisfies Record<ExceededDesignLimit["field"], ExceededDesignLimit>);
 }
 
-// 子に分けられない項目と、分けられる項目。
+// サブ項目に分けられない項目と、分けられる項目。
 const splitsOf = ({ number }: Sample) => [
   { criteriaCount: undefined, splittable: false },
   { criteriaCount: number, splittable: true },

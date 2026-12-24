@@ -35,7 +35,7 @@ const DESIGN: Design = {
 
 const nonce = () => "n1";
 
-// 子に分けられない項目と、受け入れ条件が12件で、子に分けられる項目。
+// サブ項目に分けられない項目と、受け入れ条件が12件で、サブ項目に分けられる項目。
 const UNSPLITTABLE = { criteriaCount: undefined, splittable: false };
 const SPLITTABLE = { criteriaCount: 12, splittable: true };
 
@@ -616,22 +616,22 @@ describe("designReportPrompt", () => {
     [
       "too many children",
       { field: "children", limit: 8 },
-      "分ける案の子が8件を超えていました。",
+      "分ける案のサブ項目が8件を超えていました。",
     ],
     [
       "a title of a child that is too long",
       { field: "childTitle", limit: 200, position: 2 },
-      "分ける案の2件目の子の題が200文字を超えていました。",
+      "分ける案の2件目のサブ項目の題が200文字を超えていました。",
     ],
     [
       "a description of a child that is too long",
       { field: "childDescription", limit: 4000, position: 1 },
-      "分ける案の1件目の子の説明が4000文字を超えていました。",
+      "分ける案の1件目のサブ項目の説明が4000文字を超えていました。",
     ],
     [
       "a whole description of a child that is too long",
       { field: "childItemDescription", limit: 10_000, position: 2 },
-      "分ける案の2件目の子の、`summary` と `approach` と受け入れ条件も入れてまとめた説明が10000文字を超えていました。",
+      "分ける案の2件目のサブ項目の、`summary` と `approach` と受け入れ条件も入れてまとめた説明が10000文字を超えていました。",
     ],
     [
       "a reason not to split that is too long",
@@ -804,7 +804,7 @@ describe("designPrompt for an item that may split", () => {
 
   test.each([
     ["every criterion goes to one child", "漏れも重なりもなく"],
-    ["a child relies on the children before it only", "前の子だけです。"],
+    ["a child relies on the children before it only", "前のサブ項目だけです。"],
     ["no split needs a reason", "分けないときは、理由を書いてください。"],
     ["a person approves first", "人が設計を承認した後に、ファクトリーが足し"],
   ])("tells that %s", (_case, text) => {
@@ -837,7 +837,7 @@ describe("designPrompt for a redo of a design with a split", () => {
       prompt.includes(
         `<design-split-n1>\n${JSON.stringify(split, null, 2)}\n</design-split-n1>`,
       ),
-      prompt.includes("子に分ける案は、<design-split-n1> の区切りに"),
+      prompt.includes("サブ項目に分ける案は、<design-split-n1> の区切りに"),
     ]).toEqual([true, true]);
   });
 
@@ -853,7 +853,7 @@ describe("designPrompt for a redo of a design with a split", () => {
 describe("designReportPrompt for the split", () => {
   test("asks for no children and a reason when the item may not split", () => {
     expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
-      "この作業項目は、子に分けられません。`children` は空にして、`noSplitReason` に、分けない理由を1行で書いてください。300文字までです。",
+      "この作業項目は、サブ項目に分けられません。`children` は空にして、`noSplitReason` に、分けない理由を1行で書いてください。300文字までです。",
     );
   });
 
@@ -864,21 +864,21 @@ describe("designReportPrompt for the split", () => {
   });
 
   test.each([
-    ["the count of the children", "子を2件以上、8件まで"],
-    ["the title", "`title`: 子の題。1行で、200文字までです。"],
-    ["the description", "`description`: 子の説明。4000文字までです。"],
+    ["the count of the children", "サブ項目を2件以上、8件まで"],
+    ["the title", "`title`: サブ項目の題。1行で、200文字までです。"],
+    ["the description", "`description`: サブ項目の説明。4000文字までです。"],
     ["the whole description", "まとめた説明は、10000文字までです。"],
     [
       "what the description leaves to the factory",
-      "当てはまる節、決まっていない点は、子の実装に、ファクトリーが渡します。",
+      "当てはまる節、決まっていない点は、サブ項目の実装に、ファクトリーが渡します。",
     ],
     [
       "the files of a child",
-      "その子が変えるファイルを、子の説明に書いてください。",
+      "そのサブ項目が変えるファイルを、サブ項目の説明に書いてください。",
     ],
     ["the reason", "分けない理由を1行で書いてください。300文字までです。"],
     ["the criteria", "1から12まで数えた番号です。"],
-    ["the order", "`order`: 子の順番。"],
+    ["the order", "`order`: サブ項目の順番。"],
     ["the dependencies", "自分より小さい番号だけを書けます。"],
   ])("states the rule of %s when the item may split", (_case, text) => {
     expect(designReportPrompt(SPLITTABLE, false)).toContain(text);
@@ -897,15 +897,24 @@ describe("designReportPrompt for the split", () => {
   });
 
   test.each<[SplitProblem, string]>([
-    ["no_reason", "子がないのに、分けない理由が空でした。"],
-    ["not_splittable", "子に分けられない作業項目なのに、子がありました。"],
-    ["single_child", "子が1件だけでした。"],
-    ["blank_child", "受け持つ受け入れ条件のない子がありました。"],
-    ["out_of_range", "受け入れ条件にない番号を受け持つ子がありました。"],
+    ["no_reason", "サブ項目がないのに、分けない理由が空でした。"],
+    [
+      "not_splittable",
+      "サブ項目に分けられない作業項目なのに、サブ項目がありました。",
+    ],
+    ["single_child", "サブ項目が1件だけでした。"],
+    ["blank_child", "受け持つ受け入れ条件のないサブ項目がありました。"],
+    ["out_of_range", "受け入れ条件にない番号を受け持つサブ項目がありました。"],
     ["overlap", "同じ受け入れ条件を、2回以上割り振っていました。"],
-    ["gap", "どの子も受け持たない受け入れ条件がありました。"],
-    ["order", "子の順番が、1から子の件数までの番号になっていませんでした。"],
-    ["forward_dependency", "自分か、自分より後ろの子に頼る子がありました。"],
+    ["gap", "どのサブ項目も受け持たない受け入れ条件がありました。"],
+    [
+      "order",
+      "サブ項目の順番が、1からサブ項目の件数までの番号になっていませんでした。",
+    ],
+    [
+      "forward_dependency",
+      "自分か、自分より後ろのサブ項目に頼るサブ項目がありました。",
+    ],
   ])(
     "tells why the split was refused when it asks again (%s)",
     (problem, text) => {

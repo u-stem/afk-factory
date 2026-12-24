@@ -373,7 +373,7 @@ function world(setup: Setup = {}) {
     });
     await runWorld.runWorkItem(run.id);
   };
-  // 分けた子の、初めの子に着手して流す。
+  // 分けたサブ項目の、初めのサブ項目に着手して流す。
   const startChild = async () => {
     const [child] = splits.listChildLinks("item-1");
     if (child === undefined) throw new Error("no child");

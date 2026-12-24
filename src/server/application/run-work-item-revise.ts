@@ -846,7 +846,7 @@ export async function revisionTask(
   );
 }
 
-// PR を作った流れの、人が承認した要件の、守る条件。設計で分けた子なら、親の守る条件も足す。要件がないか、承認していなければ空。
+// PR を作った流れの、人が承認した要件の、守る条件。設計で分けたサブ項目なら、親の守る条件も足す。要件がないか、承認していなければ空。
 function approvedConstraintsOf({
   deps,
   run,

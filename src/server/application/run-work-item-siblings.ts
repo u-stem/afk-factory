@@ -14,45 +14,45 @@ import {
 } from "@/server/domain/work-item-split";
 
 /**
- * ほかの子の変更を、パッチにできなかった理由。
+ * ほかのサブ項目の変更を、パッチにできなかった理由。
  *
  * - `deleted`: ごみ箱にある
  * - `canceled`: 中止した
- * - `unrecorded`: レビューに着いた記録がない(記録を足す前に進んだ子)
+ * - `unrecorded`: レビューに着いた記録がない(記録を足す前に進んだサブ項目)
  * - `unreadable`: 差分を読めなかった
  */
 export type MissingChangeReason =
   "deleted" | "canceled" | "unrecorded" | "unreadable";
 
-/** ほかの子の1件の、レビューに渡す変更。`file` は、パッチのファイルの絶対パス。`lines` は、パッチの行数。 */
+/** ほかのサブ項目の1件の、レビューに渡す変更。`file` は、パッチのファイルの絶対パス。`lines` は、パッチの行数。 */
 export type SiblingChange = Pick<SplitSibling, "order" | "title"> &
   (
     | { readonly file: string; readonly lines: number }
     | { readonly missing: MissingChangeReason }
   );
 
-/** 最後の子のレビューに渡す、ほかの子の変更と、親の全体の影響の範囲。 */
+/** 最後のサブ項目のレビューに渡す、ほかのサブ項目の変更と、親の全体の影響の範囲。 */
 export type CombinedChanges = {
   readonly siblings: readonly SiblingChange[];
-  /** 親の受け入れ条件のすべてと、受け持つ子の順番。親の記録を読めなければ空。 */
+  /** 親の受け入れ条件のすべてと、受け持つサブ項目の順番。親の記録を読めなければ空。 */
   readonly criteria: readonly {
     readonly text: string;
     readonly order: number;
   }[];
   /** 設計が調べた、親の全体の影響の範囲。読めないか、書いていなければ空。 */
   readonly impact: string;
-  /** ほかの子が変えた名前を、その変更が触れていないファイルで使う場所。 */
+  /** ほかのサブ項目が変えた名前を、その変更が触れていないファイルで使う場所。 */
   readonly nameUses: NameUses | null;
 };
 
 /**
- * 設計で分けた子が、PR 前のレビューに着いたことを記録し、ほかの子を読む。
+ * 設計で分けたサブ項目が、PR 前のレビューに着いたことを記録し、ほかのサブ項目を読む。
  *
  * レビューの指摘を直した後にも呼び、先頭を書き換える。
  *
  * @param context 検証を通った実行。
  * @param head 検証した先頭のコミット。
- * @returns ほかの子。分けた子でなければ空。
+ * @returns ほかのサブ項目。分けたサブ項目でなければ空。
  */
 export function recordChildArrival(
   context: RunContext,
@@ -64,15 +64,15 @@ export function recordChildArrival(
 }
 
 /**
- * 最後に着いた子のレビューに渡す、ほかの子の変更を集める。
+ * 最後に着いたサブ項目のレビューに渡す、ほかのサブ項目の変更を集める。
  *
- * ほかの子ごとに、変更をパッチのファイルに書く。長い変更も切らない。読む所はレビューに選ばせ、読まなかった子を報告に書かせる。
- * 読めない変更があっても、レビューは止めない。どの子の変更がないかを、理由と一緒に伝える。
+ * ほかのサブ項目ごとに、変更をパッチのファイルに書く。長い変更も切らない。読む所はレビューに選ばせ、読まなかったサブ項目を報告に書かせる。
+ * 読めない変更があっても、レビューは止めない。どのサブ項目の変更がないかを、理由と一緒に伝える。
  *
- * @param context 最後に着いた子の実行。
- * @param siblings 着いたときに読んだ、ほかの子(`recordChildArrival`)。
+ * @param context 最後に着いたサブ項目の実行。
+ * @param siblings 着いたときに読んだ、ほかのサブ項目(`recordChildArrival`)。
  * @param head レビューする先頭のコミット。
- * @returns 最後に着いた子でなければ null。分けた子でない実行も null。
+ * @returns 最後に着いたサブ項目でなければ null。分けたサブ項目でない実行も null。
  */
 export async function collectCombinedChanges(
   context: RunContext,
@@ -111,7 +111,7 @@ export async function collectCombinedChanges(
   };
 }
 
-// 受け入れ条件は、分ける案の確かめ(`checkSplit`)が、どれも1つの子に割り振らせている。
+// 受け入れ条件は、分ける案の確かめ(`checkSplit`)が、どれも1つのサブ項目に割り振らせている。
 function sharedCriteria(
   { acceptanceCriteria }: Pick<Requirements, "acceptanceCriteria">,
   children: readonly DesignChild[],
@@ -124,9 +124,9 @@ function sharedCriteria(
 }
 
 /**
- * レビューに読ませる、ほかの子のパッチのファイル。
+ * レビューに読ませる、ほかのサブ項目のパッチのファイル。
  *
- * @param combined ほかの子の変更。最後に着いた子でなければ null。
+ * @param combined ほかのサブ項目の変更。最後に着いたサブ項目でなければ null。
  * @returns パッチの絶対パス。渡せる変更がなければ空。
  */
 export function patchFilesOf(
@@ -137,7 +137,7 @@ export function patchFilesOf(
   );
 }
 
-// ほかの子の変更を、実行のフォルダのパッチに書く。書けなければ、理由を返す。
+// ほかのサブ項目の変更を、実行のフォルダのパッチに書く。書けなければ、理由を返す。
 async function writeChange(
   { deps, run, stop }: RunContext,
   { order, deleted, status, arrival }: SplitSibling,

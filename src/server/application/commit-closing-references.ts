@@ -10,7 +10,7 @@ import {
 } from "@/server/domain/closing-reference";
 import type { RepositoryOwner } from "@/server/domain/repository-identity";
 
-/** 閉じる語を調べるのに使う、元の Issue を読む保存先と、分けた子の親を読む保存先と、リポジトリの行を読む保存先と、git。 */
+/** 閉じる語を調べるのに使う、元の Issue を読む保存先と、分けたサブ項目の親を読む保存先と、リポジトリの行を読む保存先と、git。 */
 export type ClosingDeps = {
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
   readonly splits: Pick<WorkItemSplitRepository, "findParentOf">;
@@ -22,13 +22,13 @@ export type ClosingDeps = {
  * 作業項目の元の Issue と、PR を作るリポジトリを読む。
  *
  * PR のリポジトリの ID は、プロダクトに登録した行から読む。ID を持たない行は、名前で見分ける(`factoryClosedIssue`)。
- * 項目に元の Issue がなく、設計で分けた子なら、親の元の Issue を、閉じない(`closes` が false)で返す。
- * 子の PR は、親の Issue を参照するだけで閉じない。親の Issue は、子がすべて完了したときに、ファクトリーが閉じる。
+ * 項目に元の Issue がなく、設計で分けたサブ項目なら、親の元の Issue を、閉じない(`closes` が false)で返す。
+ * サブ項目の PR は、親の Issue を参照するだけで閉じない。親の Issue は、サブ項目がすべて完了したときに、ファクトリーが閉じる。
  *
- * @param deps 元の Issue と、分けた子の親と、リポジトリの行を読む保存先。
+ * @param deps 元の Issue と、分けたサブ項目の親と、リポジトリの行を読む保存先。
  * @param run 作業項目の ID と、PR を作るリポジトリの名前。
  * @param productId 作業項目が今使うプロダクトの ID。決まっていなければ null。
- * @returns Issue から足した項目か、Issue から足した親の子なら、その Issue と PR のリポジトリと、閉じるか。そうでなければ undefined。
+ * @returns Issue から足した項目か、Issue から足した親のサブ項目なら、その Issue と PR のリポジトリと、閉じるか。そうでなければ undefined。
  */
 export function closingTarget(
   deps: Pick<ClosingDeps, "issues" | "splits" | "products">,
@@ -114,7 +114,7 @@ export async function readCommitClosingReadings(
   return {
     closing: commitClosingReferences(
       commits,
-      // 子の PR は、親の Issue を閉じないので、閉じる語で親を指すコミットも、人の確認が要る印に数える。
+      // サブ項目の PR は、親の Issue を閉じないので、閉じる語で親を指すコミットも、人の確認が要る印に数える。
       target === undefined || !target.closes
         ? undefined
         : factoryClosedIssue(target.issue, target.pullRequest),

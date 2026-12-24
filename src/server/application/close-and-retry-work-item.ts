@@ -66,7 +66,7 @@ export function createCloseAndRetryWorkItem(deps: {
     try {
       const retried = await deps.retry(id, "human");
       if (retried.ok) return { ok: true } as const;
-      // 確認待ちの項目は、子に分けた親でないので、この断りは来ない。来ても、やり直せなかったことにする。
+      // 確認待ちの項目は、サブ項目に分けた親でないので、この断りは来ない。来ても、やり直せなかったことにする。
       return retried.reason === "split_not_retryable"
         ? NOT_RETRYABLE
         : ({ ok: false, reason: retried.reason } as const);

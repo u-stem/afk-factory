@@ -123,7 +123,7 @@ describe("refutationPrompt", () => {
     });
 
     expect([
-      prompt.includes("子の作業項目に分ける案は、<design-split-n1>"),
+      prompt.includes("サブ項目に分ける案は、<design-split-n1>"),
       prompt.includes("影響の範囲は、<design-impact-n1>"),
     ]).toEqual([true, true]);
   });

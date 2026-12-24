@@ -132,8 +132,8 @@ const ALIVE_PRODUCT = and(
   isNull(products.deletedAt),
 );
 
-// 設計から分けた子か。子の表に行があるかで決める。
-// 親を完全に消すと子の行も消えるので(`purgeDeletedBefore`)、残った子は偽になり、ふつうの項目として扱う。
+// 設計から分けたサブ項目か。サブ項目の表に行があるかで決める。
+// 親を完全に消すとサブ項目の行も消えるので(`purgeDeletedBefore`)、残ったサブ項目は偽になり、ふつうの項目として扱う。
 const IS_SPLIT_CHILD =
   sql`EXISTS (SELECT 1 FROM ${workItemSplitChildren} WHERE ${workItemSplitChildren.childId} = ${workItems.id})`.mapWith(
     Boolean,
@@ -420,8 +420,8 @@ export function recordStatusChange(
   if (to === "done") finishParentIfChildrenDone(tx, id, change.at);
 }
 
-// 分けた子が完了へ移ったときに、親を確かめる。
-// 子の状態は、呼ぶ側が書いた後なので、今の子の状態が完了として読める。子は、孫に分けない(`isSplittable`)ので、確かめは1段で足りる。
+// 分けたサブ項目が完了へ移ったときに、親を確かめる。
+// サブ項目の状態は、呼ぶ側が書いた後なので、今のサブ項目の状態が完了として読める。サブ項目は、孫に分けない(`isSplittable`)ので、確かめは1段で足りる。
 function finishParentIfChildrenDone(
   tx: Transaction,
   childId: string,
@@ -435,9 +435,9 @@ function finishParentIfChildrenDone(
   if (link !== undefined) finishParentWhenChildrenDone(tx, link.parentId, at);
 }
 
-// まだ完全には消せない親。終わっていない子の実行が、親の要件と設計を読むため(`findSplitParentRecords`)。
-// ごみ箱の子も、この回で消えないなら数える。人が戻せるためである。
-// 失敗の子は、やり直せるので数える。中止の子は数えない。数えると、中止の子を消すまで、親を消せないためである。
+// まだ完全には消せない親。終わっていないサブ項目の実行が、親の要件と設計を読むため(`findSplitParentRecords`)。
+// ごみ箱のサブ項目も、この回で消えないなら数える。人が戻せるためである。
+// 失敗のサブ項目は、やり直せるので数える。中止のサブ項目は数えない。数えると、中止のサブ項目を消すまで、親を消せないためである。
 function parentsStillNeeded(tx: Transaction, threshold: Date) {
   const child = alias(workItems, "child");
   return tx
@@ -452,24 +452,24 @@ function parentsStillNeeded(tx: Transaction, threshold: Date) {
     );
 }
 
-// 親が子の完了待ちで、子がすべて完了なら、同じトランザクションで親を完了にする。子の項目でも、分けていない項目でも、何もしない。
+// 親がサブ項目の完了待ちで、サブ項目がすべて完了なら、同じトランザクションで親を完了にする。サブ項目でも、分けていない項目でも、何もしない。
 // 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
-// 中止か失敗の子か、ごみ箱の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
-// 子が完了へ移るときのほかに、親か子をごみ箱から戻すときと、子を完全に消したときにも呼ぶ。
-// どれも、子はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
+// 中止か失敗のサブ項目か、ごみ箱のサブ項目が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
+// サブ項目が完了へ移るときのほかに、親かサブ項目をごみ箱から戻すときと、サブ項目を完全に消したときにも呼ぶ。
+// どれも、サブ項目はもう完了へ移らないので、ここで確かめないと、親を完了にする機会が来ないため。
 function finishParentWhenChildrenDone(
   tx: Transaction,
   parentId: string,
   at: Date,
 ): void {
-  // ごみ箱の子も読む。ごみ箱の子は、完了していても、完了とみなさない(`allChildrenDone`)。
+  // ごみ箱のサブ項目も読む。ごみ箱のサブ項目は、完了していても、完了とみなさない(`allChildrenDone`)。
   const rows = tx
     .select({ status: workItems.status, deletedAt: workItems.deletedAt })
     .from(workItemSplitChildren)
     .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
     .where(eq(workItemSplitChildren.parentId, parentId))
     .all();
-  // 読めない状態の子は、完了とみなさない。黙って数から外すと、残りの子だけで親を完了にしてしまうため。
+  // 読めない状態のサブ項目は、完了とみなさない。黙って数から外すと、残りのサブ項目だけで親を完了にしてしまうため。
   const children = rows.flatMap((row) =>
     isWorkItemStatus(row.status)
       ? [{ status: row.status, deleted: row.deletedAt !== null }]
@@ -820,9 +820,9 @@ export function createSqliteWorkItemRepository(
             .returning({ id: workItems.id })
             .all();
           if (found.length === 0) return false;
-          // ごみ箱にある間に子がすべて完了した親は、ここで完了にする。
+          // ごみ箱にある間にサブ項目がすべて完了した親は、ここで完了にする。
           finishParentWhenChildrenDone(tx, id, restoredAt);
-          // 完了の子を戻して、残りの子もすべて完了なら、その親を完了にする。ごみ箱の子は、完了とみなさないため。
+          // 完了のサブ項目を戻して、残りのサブ項目もすべて完了なら、その親を完了にする。ごみ箱のサブ項目は、完了とみなさないため。
           finishParentIfChildrenDone(tx, id, restoredAt);
           return true;
         },
@@ -880,10 +880,10 @@ export function createSqliteWorkItemRepository(
           tx.delete(inputRequests)
             .where(inArray(inputRequests.workItemId, expiredIds))
             .run();
-          // 分割の子の行は、子と親の分割を指すので、分割より先に消す。消す項目が子でも親でも消す。
-          // 親だけを消すと、残った子は親への結びを失う。子は、ふつうの項目として残る。
+          // 分割のサブ項目の行は、サブ項目と親の分割を指すので、分割より先に消す。消す項目がサブ項目でも親でも消す。
+          // 親だけを消すと、残ったサブ項目は親への結びを失う。サブ項目は、ふつうの項目として残る。
           // 分割の行は、親と、設計を書いた実行を指すので、実行より先に消す。
-          // 消える子の親のうち、消えずに残る親は、子の行を消した後に確かめ直す。残りの子がすべて完了なら、親を完了にするため。
+          // 消えるサブ項目の親のうち、消えずに残る親は、サブ項目の行を消した後に確かめ直す。残りのサブ項目がすべて完了なら、親を完了にするため。
           const waitingParents = tx
             .selectDistinct({ id: workItemSplitChildren.parentId })
             .from(workItemSplitChildren)
@@ -1172,7 +1172,7 @@ export function createSqliteWorkItemRepository(
             .returning({ id: workItems.id })
             .all();
           if (changed.length === 0) return false;
-          // 着手待ちに戻した子は、変更を作り直す。着いた記録を残すと、捨てた変更を、ほかの子のレビューに見せるため。
+          // 着手待ちに戻したサブ項目は、変更を作り直す。着いた記録を残すと、捨てた変更を、ほかのサブ項目のレビューに見せるため。
           if (to === "todo") {
             tx.update(workItemSplitChildren)
               .set({ arrivedBaseSha: null, arrivedHeadSha: null })

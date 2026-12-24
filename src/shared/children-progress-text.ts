@@ -1,10 +1,10 @@
 /**
- * 子の完了待ちの親の、子の進み具合。サーバーの `ChildrenProgress`(src/server/domain/work-item-split.ts)と同じ形である。
+ * サブ項目の完了待ちの親の、サブ項目の進み具合。サーバーの `ChildrenProgress`(src/server/domain/work-item-split.ts)と同じ形である。
  *
- * - `done`: 完了の子の数。ごみ箱の子は数えない
- * - `total`: 子の数。ごみ箱の子も数える
- * - `stalled`: ごみ箱にない、失敗か中止の子があるか
- * - `trashed`: ごみ箱の子があるか
+ * - `done`: 完了のサブ項目の数。ごみ箱のサブ項目は数えない
+ * - `total`: サブ項目の数。ごみ箱のサブ項目も数える
+ * - `stalled`: ごみ箱にない、失敗か中止のサブ項目があるか
+ * - `trashed`: ごみ箱のサブ項目があるか
  */
 export type ChildrenProgressText = {
   readonly done: number;
@@ -13,23 +13,23 @@ export type ChildrenProgressText = {
   readonly trashed: boolean;
 };
 
-/** 子の進み具合を持つ項目。子の完了待ちの親だけが持つ。ほかの項目と、持たない場所では null か undefined。 */
+/** サブ項目の進み具合を持つ項目。サブ項目の完了待ちの親だけが持つ。ほかの項目と、持たない場所では null か undefined。 */
 export type ChildrenProgressField = {
   readonly childrenProgress?: ChildrenProgressText | null | undefined;
 };
 
 // 自動では親を完了にしない理由ごとの、補足の文。人が決めることを言う。
 const HOLD_TEXTS = {
-  stalled: "失敗か中止の子があるため、自動では完了にしません",
-  trashed: "ごみ箱の子があるため、自動では完了にしません",
-  both: "失敗か中止の子と、ごみ箱の子があるため、自動では完了にしません",
+  stalled: "失敗か中止のサブ項目があるため、自動では完了にしません",
+  trashed: "ごみ箱のサブ項目があるため、自動では完了にしません",
+  both: "失敗か中止のサブ項目と、ごみ箱のサブ項目があるため、自動では完了にしません",
 } as const;
 
 /**
- * 自動では親を完了にしない理由の文。失敗か中止の子か、ごみ箱の子があるときに出す。
+ * 自動では親を完了にしない理由の文。失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに出す。
  *
- * @param progress 子の進み具合。
- * @returns 1文。どちらの子もなければ undefined。
+ * @param progress サブ項目の進み具合。
+ * @returns 1文。どちらのサブ項目もなければ undefined。
  */
 export function childrenHoldText(
   progress: ChildrenProgressText,
@@ -41,25 +41,25 @@ export function childrenHoldText(
 }
 
 /**
- * 子の完了待ちの親の行の補足に出す、子の進み具合の文。
+ * サブ項目の完了待ちの親の行の補足に出す、サブ項目の進み具合の文。
  *
- * 失敗か中止の子か、ごみ箱の子があれば、そのことを続ける(`childrenHoldText`)。
+ * 失敗か中止のサブ項目か、ごみ箱のサブ項目があれば、そのことを続ける(`childrenHoldText`)。
  *
- * @param progress 子の進み具合。
- * @returns 「子 2 / 4 完了」の形の文。
+ * @param progress サブ項目の進み具合。
+ * @returns 「サブ項目 2 / 4 完了」の形の文。
  */
 export function childrenProgressText(progress: ChildrenProgressText): string {
-  const counted = `子 ${childrenCountText(progress)}`;
+  const counted = `サブ項目 ${childrenCountText(progress)}`;
   const hold = childrenHoldText(progress);
   return hold === undefined ? counted : `${counted}。${hold}`;
 }
 
 /**
- * 子の完了待ちの親が、人に知らせる問題(失敗か中止の子か、ごみ箱の子)を持つかを答える。
+ * サブ項目の完了待ちの親が、人に知らせる問題(失敗か中止のサブ項目か、ごみ箱のサブ項目)を持つかを答える。
  *
  * 持つ親だけが、一覧の要対応のタブに並ぶ。
  *
- * @param item 項目の状態と、子の進み具合。
+ * @param item 項目の状態と、サブ項目の進み具合。
  */
 export function childrenStalled(
   item: { readonly status: string } & ChildrenProgressField,
@@ -72,9 +72,9 @@ export function childrenStalled(
 }
 
 /**
- * 子の完了の数と、子の数の文。親の詳細の「子の作業項目」の見出しの横と、一覧の行の補足が使う。
+ * サブ項目の完了の数と、サブ項目の数の文。親の詳細の「サブ項目」の見出しの横と、一覧の行の補足が使う。
  *
- * @param progress 子の進み具合。
+ * @param progress サブ項目の進み具合。
  * @returns 「2 / 4 完了」の形の文。
  */
 export function childrenCountText(
@@ -83,7 +83,7 @@ export function childrenCountText(
   return `${progress.done} / ${progress.total} 完了`;
 }
 
-/** 子に分けた親の子の1件の、順番と、頼る前の子の順番と、項目の番号。 */
+/** サブ項目に分けた親のサブ項目の1件の、順番と、頼る前のサブ項目の順番と、項目の番号。 */
 export type ChildOrderLink = {
   readonly number: number;
   readonly order: number;
@@ -91,13 +91,13 @@ export type ChildOrderLink = {
 };
 
 /**
- * 子が頼る前の子の文。前の子は、項目の番号で言う。
+ * サブ項目が頼る前のサブ項目の文。前のサブ項目は、項目の番号で言う。
  *
- * 兄弟に見つからない順番は、完全に消した子なので、言わない(着手でも待たない。`predecessorsMerged`)。
+ * 兄弟に見つからない順番は、完全に消したサブ項目なので、言わない(着手でも待たない。`predecessorsMerged`)。
  *
- * @param child 子の、頼る前の子の順番。
- * @param siblings 同じ親の子。
- * @returns 「#21、#22 の後」の形の文。頼る子がないか、どれも見つからなければ undefined。
+ * @param child サブ項目の、頼る前のサブ項目の順番。
+ * @param siblings 同じ親のサブ項目。
+ * @returns 「#21、#22 の後」の形の文。頼るサブ項目がないか、どれも見つからなければ undefined。
  */
 export function childDependsText(
   child: Pick<ChildOrderLink, "dependsOn">,

@@ -50,7 +50,7 @@ function mergedItem(
   };
 }
 
-// 同じ子から、一覧と詳細が受け取る親を作る。一覧は、子の完了待ちの親だけが、進み具合を持つ。
+// 同じサブ項目から、一覧と詳細が受け取る親を作る。一覧は、サブ項目の完了待ちの親だけが、進み具合を持つ。
 function parentItem(
   status: WorkItemStatus,
   children: readonly ChildState[],

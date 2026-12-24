@@ -45,7 +45,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["reported", "done"],
   ["reported", "todo"],
   ["merge_checking", "done"],
-  // 分ける案のある設計の承認と、子の完了と、人の中止。
+  // 分ける案のある設計の承認と、サブ項目の完了と、人の中止。
   ["paused", "awaiting_children"],
   ["awaiting_children", "done"],
   ["awaiting_children", "canceled"],

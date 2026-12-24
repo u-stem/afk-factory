@@ -41,7 +41,7 @@ export function issueCloseStateOf(
  * 元の Issue を閉じた理由。
  *
  * - `no_change_needed`: 人が、変更不要で完了にして、「元の Issue も閉じる」を選んだ
- * - `children_done`: 作業項目を子に分け、子がすべて完了したので、ファクトリーが親を完了にした
+ * - `children_done`: 作業項目をサブ項目に分け、サブ項目がすべて完了したので、ファクトリーが親を完了にした
  * - `left_open_after_merge`: PR のマージで完了した後に、元の Issue が開いたまま残っていたので、人が閉じると選んだ。状態の履歴の理由ではない
  */
 export type IssueClosureReason = (typeof ISSUE_CLOSURE_REASONS)[number];
@@ -91,7 +91,7 @@ export function issueClosingNoticeText(
       return [
         FACTORY_POST_MARKER,
         `AFK Factory がこの Issue の作業項目 ${workItemNumber} を完了にしました。`,
-        "作業項目を分けた子の作業項目が、すべて完了したためです。この Issue を閉じました。",
+        "作業項目を分けたサブ項目が、すべて完了したためです。この Issue を閉じました。",
       ].join("\n");
     case "left_open_after_merge":
       return [
