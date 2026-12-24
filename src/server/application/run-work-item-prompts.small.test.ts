@@ -1891,9 +1891,23 @@ describe("entryRepliesPrompt for the pull request body", () => {
     );
   });
 
-  test("tells how many of the changed files it left out", () => {
+  test("lists as many changed files as the limit", () => {
     const paths = Array.from(
-      { length: MAX_FILES_SINCE_BODY_IN_PROMPT + 3 },
+      { length: MAX_FILES_SINCE_BODY_IN_PROMPT },
+      (_, index) => `src/${index}.ts`,
+    );
+
+    expect(
+      entryRepliesPrompt(1, false, {
+        ...REVISE,
+        since: { head: "abc1234", paths },
+      }),
+    ).toContain(paths.join("\n"));
+  });
+
+  test("keeps no earlier check when more files changed than it can list", () => {
+    const paths = Array.from(
+      { length: MAX_FILES_SINCE_BODY_IN_PROMPT + 1 },
       (_, index) => `src/${index}.ts`,
     );
     const prompt = entryRepliesPrompt(1, false, {
@@ -1901,8 +1915,10 @@ describe("entryRepliesPrompt for the pull request body", () => {
       since: { head: "abc1234", paths },
     });
 
-    expect(prompt).toContain("、ほか3件は省略)");
-    expect(prompt).not.toContain(paths.at(-1) ?? "none");
+    expect(prompt).toContain(
+      "今の本文にある前の確認は、消すか、未確認と書いてください。",
+    );
+    expect(prompt).not.toContain("changed-since-body");
   });
 
   test("keeps no earlier check when the time of the body is unknown", () => {

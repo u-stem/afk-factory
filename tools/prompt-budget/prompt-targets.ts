@@ -457,7 +457,7 @@ function bodyAsksOf(
           kind: "revise" as const,
           since: {
             head: sample.word,
-            paths: times(MAX_FILES_SINCE_BODY_IN_PROMPT + 1, sample.word),
+            paths: times(MAX_FILES_SINCE_BODY_IN_PROMPT, sample.word),
           },
           current: sample.body,
           template,

@@ -151,8 +151,8 @@ function recordingRules(script: string | undefined): readonly string[] {
     [
       "この作業項目は、画面の操作の録画を残します。PR を作る直前に、ファクトリーが、リポジトリの録画のコマンドで台本を流して録ります。",
       `- 画面のコードを変えたときだけ、変えた動きを見せる台本を \`${script}\` に書いてください。`,
-      // 理由: 書かないと、録れない台本のまま終えることと、録れた動きを、もう一度手で確かめることがあるため。
-      // 消してよい条件: この指示を外した実行で、台本を流して録れることを確かめ、同じ動きを確かめ直さないことを確かめたとき。
+      // 理由: 書かないと、録れない台本のまま終えることと、録れた動きを、もう一度手で確かめることがあるため。結果を待たせないと、押しても何も起きない画面でも、録れたことになるため。
+      // 消してよい条件: この指示を外した実行で、台本が変えた結果を待ち、流して録れることを確かめ、同じ動きを確かめ直さないことを確かめたとき。
       "- 台本は、このリポジトリの文書に沿い、変えた結果が出るのを待つように書いてください。流し方があれば一度流し、録れれば、その動きは確認済みです。",
       "- 台本の写しは、コミットしないでください。",
     ].join("\n"),
@@ -163,7 +163,7 @@ function recordingRules(script: string | undefined): readonly string[] {
  * 直した後に、直しと食い違う所と、反対の場合を確かめさせる文。
  *
  * 修正の実行の頼み(`revisionPrompt`)と、PR 前のレビューの指摘を直す頼み(`fixFindingsPrompt`)が使う。
- * この文で広げてよいのは、直しで食い違った所までである。同じ誤りの扱いは、`SAME_FLAW_CHECK` が決める。ついでの変更をしない決まりと食い違わないように、範囲に含むことも書く。
+ * この文で広げてよいのは、直しで食い違った所までである。同じ誤りの扱いは、`SAME_FLAW_CHECK` が決める。範囲に含むことは、本体の指示(`instructions-work.md`)が書く。
  */
 // 理由: 書かないと、直した所だけを見て終わり、古いままの文書や、条件から外れたときの誤りを残すことがあるため。
 // 消してよい条件: この指示を外した修正と指摘の直しの実行で、直しが残した食い違いを、後のレビューが指摘しないことを確かめたとき。
@@ -1117,7 +1117,7 @@ export type PrBodySince = {
   readonly paths: readonly string[];
 };
 
-/** 本文を書いた後に変わったファイルのうち、頼みに載せる数の上限。超えた分は、数だけを伝える。 */
+/** 本文を書いた後に変わったファイルを、頼みに載せる数の上限。超えたら、どれも載せず、前の確認を残させない。載せなかったファイルに関わる確認を、残してしまうため。 */
 export const MAX_FILES_SINCE_BODY_IN_PROMPT = 200;
 
 // 本文を書いた後に変わったファイルのパスを、区切りに入れる文にする。
@@ -1130,7 +1130,6 @@ function filesSinceBodyPart(
         {
           label: "changed-since-body",
           text: since.paths
-            .slice(0, MAX_FILES_SINCE_BODY_IN_PROMPT)
             .map((path) => toSingleLine(path, CHANGED_TEST_PATH_MAX_LENGTH))
             .join("\n"),
         },
@@ -1147,8 +1146,7 @@ function earlierChecksText(
   if (since === undefined) {
     return "今の本文にある前の確認は、消すか、未確認と書いてください。";
   }
-  const omitted = since.paths.length - MAX_FILES_SINCE_BODY_IN_PROMPT;
-  return `今の本文にある前の確認は、本文を書いた後に変わったファイル(<changed-since-body-${nonce}> の区切りの中${omitted > 0 ? `、ほか${omitted}件は省略` : ""})に関わらないものだけを残し、時点がなければ「(\`${since.head}\` までに確認)」と添えてください。ほかは、消すか、未確認と書いてください。`;
+  return `今の本文にある前の確認は、本文を書いた後に変わったファイル(<changed-since-body-${nonce}> の区切りの中)に関わらないものだけを残し、時点がなければ「(\`${since.head}\` までに確認)」と添えてください。ほかは、消すか、未確認と書いてください。`;
 }
 
 /**
@@ -1186,13 +1184,18 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
       "本文が今のコードと合っていないという依頼や指摘は、`decline` にして、書き換えない理由を書いてください。",
     ];
   }
+  const since =
+    ask.since !== undefined &&
+    ask.since.paths.length <= MAX_FILES_SINCE_BODY_IN_PROMPT
+      ? ask.since
+      : undefined;
   const fenced = fenceUntrusted(
     [
       { label: "current-pr-body", text: ask.current },
       ...prTemplateParts(ask.template),
       ...changedTestsPart(ask.changedTests ?? []),
       ...openFindingsPart(ask.openFindings ?? []),
-      ...filesSinceBodyPart(ask.since),
+      ...filesSinceBodyPart(since),
     ],
     ask.nextNonce,
   );
@@ -1204,7 +1207,7 @@ function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
     "- 本文は、今の本文と、この作業でしたことから書いてください。ファイルもコマンドも使えません。",
     "- 修正の履歴は足さず、今の PR がどうなっているかだけを書いてください。",
     "- 今の本文を元に、今も正しい文は残し、正しくない文は直すか消してください。すべて正しければ、そのまま入れてください。",
-    `- 確かめたことは、この実行で実際に動かしたものを書いてください。${earlierChecksText(ask.since, fenced.nonce)}件数や範囲は、今の値に直してください。`,
+    `- 確かめたことは、この実行で実際に動かしたものを書いてください。${earlierChecksText(since, fenced.nonce)}件数や範囲は、今の値に直してください。`,
     UNVERIFIED_RULE,
     ...(withReplies
       ? [
