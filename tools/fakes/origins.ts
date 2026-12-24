@@ -33,6 +33,12 @@ const STORE_WEB_SCHEDULED_CHECKS: readonly ScheduledCheckRegistration[] = [
     run: "bun audit",
     prompt: "脆弱性のある依存を、直った版へ上げてください。",
   },
+  // ネットワークを使わずに、すぐ成功する。「すぐに流す」を確かめるテストが流す。
+  {
+    name: "行末の空白",
+    run: "git diff --check HEAD",
+    prompt: "行末の空白を消してください。",
+  },
   {
     name: "決済の API との契約",
     run: "bun run contract --provider payments --strict",

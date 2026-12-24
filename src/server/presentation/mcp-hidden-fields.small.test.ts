@@ -263,6 +263,7 @@ const FACTORY = toFactoryResponse({
   away: null,
   checkablePullRequests: [],
   hasLastAway: false,
+  scheduledChecks: "none",
 });
 
 const PRODUCT = toProductSummaryResponse({
@@ -523,6 +524,8 @@ const CASES: readonly Case[] = [
       away: "The away curtain is a screen state; going away turns the auto-run on, which no MCP entry does (docs/development/entries.md).",
       hasLastAway:
         "Tells the screen whether a summary of the last away can be opened again; no use for the caller.",
+      scheduledChecks:
+        "A hint for the screen to keep refreshing while a scheduled check is on or runs; the MCP entry has no operation for the scheduled checks (docs/development/entries.md).",
       checkablePullRequests:
         "Pull requests that a person can check now, for afkctl wait on the Mac; the caller reads inReviewCount and the items in review instead.",
       githubIntake:

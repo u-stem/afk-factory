@@ -1,10 +1,13 @@
 import type {
+  RunScheduledCheckFailure,
   SaveScheduledCheckFailure,
   ScheduledCheckRow,
   ScheduledCheckSchedule,
 } from "@/client/features/products/api/products-api";
 import { PRODUCT_NOT_FOUND_MESSAGE } from "@/client/features/products/lib/product-errors";
 import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
+import { connectionFailureMessage } from "@/client/lib/form-errors";
+import { formatDateTime, formatReleaseTime } from "@/shared/date-format";
 import { scheduleText } from "@/shared/scheduled-check-text";
 
 /** 間隔の選択肢。 */
@@ -124,6 +127,31 @@ export function saveScheduledCheckFailureMessage(
   }
 }
 
+// すぐに流す頼みを断られた理由の文。
+const RUN_REFUSED_MESSAGES = {
+  not_found: "この定期の確認の設定は、もうありません。",
+  not_scheduled: "この確認は切になっています。入にすると流せます。",
+  command_changed:
+    "設定のファイルのコマンドが変わっています。新しいコマンドを認めると流せます。",
+  not_in_config: REFUSED_MESSAGES.not_in_config,
+  config_unreadable:
+    "設定のファイルを読めないので、流せません。リポジトリの状態を確かめてください。",
+} as const;
+
+/**
+ * 定期の確認を、すぐに流せなかった理由の文。
+ *
+ * @param reason 断られた理由。
+ * @returns トーストに出す日本語の文。
+ */
+export function runScheduledCheckFailureMessage(
+  reason: RunScheduledCheckFailure["reason"],
+): string {
+  return reason === "network" || reason === "server"
+    ? connectionFailureMessage(reason)
+    : RUN_REFUSED_MESSAGES[reason];
+}
+
 /**
  * 流し方の保存の失敗を、同じ値のままやり直せるか。
  *
@@ -176,6 +204,77 @@ export function scheduledCheckSettingText(
     ...(passGhLogin ? ["gh のログインを渡します"] : []),
   ];
   return parts.join("、");
+}
+
+// 1回の結果の語。
+const OUTCOME_TEXTS = {
+  passed: "問題なし",
+  failed: "失敗",
+  interrupted: "途切れた",
+} as const satisfies Record<
+  NonNullable<NonNullable<ScheduledCheckRow["progress"]>["last"]>["outcome"],
+  string
+>;
+
+// 予定の時刻が来ても、流さないと分かっている状態。
+const STOPPED_STATES: readonly ScheduledCheckRow["state"][] = [
+  "command_changed",
+  "not_in_config",
+  "config_invalid",
+];
+
+/**
+ * 定期の確認の、最後に流した結果と、次に流す時刻の文。
+ *
+ * @param row 行の状態、流し方、流した様子。
+ * @param now 今の時刻。
+ * @returns 出す文。出すことがないものは null。止まっている行と切の行は、次の時刻を出さない。
+ */
+export function scheduledCheckProgressTexts(
+  row: Pick<ScheduledCheckRow, "state" | "setting" | "progress">,
+  now: Date,
+): { readonly last: string | null; readonly next: string | null } {
+  const last = row.progress?.last ?? null;
+  return {
+    last:
+      last === null
+        ? null
+        : `${formatDateTime(new Date(last.finishedAt), now)}、${OUTCOME_TEXTS[last.outcome]}`,
+    next: nextText(row, now),
+  };
+}
+
+function nextText(
+  {
+    state,
+    setting,
+    progress,
+  }: Parameters<typeof scheduledCheckProgressTexts>[0],
+  now: Date,
+): string | null {
+  if (progress === null) return null;
+  if (progress.activity === "running") return "流しています";
+  if (setting?.enabled !== true || STOPPED_STATES.includes(state)) return null;
+  if (progress.activity === "requested") return "まもなく流します";
+  if (progress.nextDueAt === null) return null;
+  const at = new Date(progress.nextDueAt);
+  // 時刻が来ても、見張りの間隔とほかの確認の分だけ、始まるのを待つ。
+  return at <= now ? "まもなく流します" : formatReleaseTime(at, now);
+}
+
+/**
+ * 「すぐに流す」を出すか。流しているか、もう頼んである間は、押しても変わらないので出さない。
+ *
+ * @param row 行の状態、流し方、流した様子。
+ */
+export function canRunScheduledCheck(
+  row: Pick<ScheduledCheckRow, "state" | "setting" | "progress">,
+): boolean {
+  return (
+    row.state === "ready" &&
+    row.setting?.enabled === true &&
+    row.progress?.activity == null
+  );
 }
 
 /** 認めたコマンドと、今のコマンドが違うときの、帯の見出し。 */

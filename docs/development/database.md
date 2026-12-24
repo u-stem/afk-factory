@@ -253,7 +253,7 @@
 
 ### scheduled_checks
 
-人が決めた、定期の確認の流し方である。
+人が決めた、定期の確認の流し方と、流した様子である。
 登録（コマンドと頼み）は、リポジトリの設定のファイルにあり、ここには写さない。
 
 | 列                   | 型      | 意味                                                               |
@@ -273,9 +273,9 @@
 | `requested_at`       | integer | 流す側の列。すぐに流すよう頼まれた時刻                             |
 | `retry_at`           | integer | 流す側の列。流し直す時刻                                           |
 | `network_attempts`   | integer | 流す側の列。通信の失敗で流し直した回数。NOT NULL。既定は 0         |
-| `running_attempt_id` | text    | 流す側の列。動いている回の ID                                      |
+| `running_attempt_id` | text    | 流す側の列。動いているか、片付けていない回の ID                    |
 | `running_since`      | integer | 流す側の列。動いている回を始めた時刻                               |
-| `interruptions`      | integer | 流す側の列。途中で切れた回数。NOT NULL。既定は 0                   |
+| `interruptions`      | integer | 流す側の列。続けて途切れた回数。NOT NULL。既定は 0                 |
 | `last_finished_at`   | integer | 流す側の列。最後に終えた時刻                                       |
 | `last_outcome`       | text    | 流す側の列。最後の結果                                             |
 | `last_reason`        | text    | 流す側の列。最後の結果の理由                                       |
@@ -283,7 +283,22 @@
 | `blocked_by`         | text    | 流す側の列。流せない理由                                           |
 | `blocked_since`      | integer | 流す側の列。流せなくなった時刻                                     |
 
-- 流す側の列は、まだどのコードも書かない
+- 流す側の列は、流した様子の保存先が書く
+  - 次の3つの列は、まだどのコードも書かない
+    - `network_attempts`
+    - `last_reason`
+    - `unverified_rounds`
+  - 設定の変更の履歴には、足さない
+    - 人が決めたことではないため
+- `running_since` が NULL で `running_attempt_id` があれば、フォルダの片付けだけが残っている
+  - 片付け終えるまで、次の回を始めない
+- 切にするときは、次の列を消す
+  - 時刻の列: `next_due_at`、`requested_at`、`retry_at`
+  - 途切れた回数: `interruptions`
+  - 流せない理由: `blocked_by`、`blocked_since`
+  - 入れ直したときに、前の頼みや流し直しで、すぐに流れないようにするため
+  - 動いている回の列は、片付けに使うので残す
+- 語（`last_outcome` と `blocked_by`）の SSOT は、domain の `scheduled-check-round.ts` である
 - `(repository_id, name)` は一意にする
   - 登録1つに、流し方を1つだけ持つため
   - 先頭の列の索引が、リポジトリを消すときの確かめにも使われる
@@ -304,7 +319,9 @@
   - 人が設定を消したとき
   - リポジトリの行を消すとき（「プロダクトとリポジトリ」）
   - プロダクトを完全に消すとき（「プロダクトとリポジトリ」）
-- 保存先は `src/server/infrastructure/db/sqlite-scheduled-check-store.ts` である
+- 保存先は、次の2つである
+  - 流し方: `src/server/infrastructure/db/sqlite-scheduled-check-store.ts`
+  - 流した様子: `src/server/infrastructure/db/sqlite-scheduled-check-round-store.ts`
 
 ### repository_candidate_cache
 

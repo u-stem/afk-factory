@@ -3,6 +3,7 @@ import type { ContinuationWait } from "@/server/application/continuation-wait";
 import type { StartIdleReason } from "@/server/application/start-state";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
+import type { ScheduledCheckBlock } from "@/server/domain/scheduled-check-round";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -164,12 +165,18 @@ const POST_MERGE_WORDS: Readonly<Record<PostMergeProblem, string>> = {
   ci_pending: "マージの後の CI が終わっていません",
 };
 
+const SCHEDULED_CHECK_WORDS: Readonly<Record<ScheduledCheckBlock, string>> = {
+  command_changed: "定期の確認のコマンドが変わったので、認めるまで流れません",
+  config_invalid: "設定のファイルの形が正しくないので、定期の確認が流れません",
+};
+
 /** 中身によって文が変わる、人の出番の種類。 */
 type VaryingAttention =
   | "start_blocked"
   | "decision_needed"
   | "repeated_failure"
-  | "post_merge_problem";
+  | "post_merge_problem"
+  | "scheduled_check_stopped";
 
 // 種類だけで文が決まる、人の出番の文。
 const ATTENTION_WORDS: Readonly<
@@ -210,6 +217,8 @@ export function attentionWords(entry: Attention): string {
         : "直近2回の実行が同じ理由で失敗しました";
     case "post_merge_problem":
       return POST_MERGE_WORDS[entry.problem];
+    case "scheduled_check_stopped":
+      return SCHEDULED_CHECK_WORDS[entry.reason];
     default:
       return ATTENTION_WORDS[entry.kind];
   }

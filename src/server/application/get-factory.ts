@@ -42,6 +42,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { ScheduledCheckRoundStore } from "@/server/application/ports/scheduled-check-round-store";
 import type { ServerVersion } from "@/server/application/ports/server-version";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ProductExtensionChecks } from "@/server/application/product-extension-checks";
@@ -156,6 +157,11 @@ type Factory = {
   readonly away: AwayView | null;
   /** 終えた離席があるか。最後の要約を開き直せるかを、画面が決めるのに使う。MCP の入口には出さない。 */
   readonly hasLastAway: boolean;
+  /**
+   * 入にした定期の確認があるか、流している最中か。
+   * 画面が、流れないことの知らせと、流した結果を出すために、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
+   */
+  readonly scheduledChecks: "none" | "waiting" | "running";
 };
 
 /**
@@ -288,6 +294,11 @@ export function createGetFactory(deps: {
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
   /** マージのコミットの CI を待つ項目。CI の失敗と、終わらないまま長さが過ぎたものを、人の出番にするために読む。 */
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
+  /** 入になっている定期の確認と、流している回。 */
+  readonly scheduledChecks: Pick<
+    ScheduledCheckRoundStore,
+    "listActive" | "listAttempts"
+  >;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** 新しい作業の開始を止めている期限を読む。 */
@@ -490,6 +501,17 @@ export function createGetFactory(deps: {
     );
   }
 
+  // 頼まれて、見張りが始めるのを待つ間も、すぐ変わるので、流している最中に数える。
+  function scheduledCheckState(
+    active: ReturnType<ScheduledCheckRoundStore["listActive"]>,
+  ): Factory["scheduledChecks"] {
+    const running =
+      deps.scheduledChecks.listAttempts().some((attempt) => attempt.running) ||
+      active.some(({ requestedAt }) => requestedAt !== null);
+    if (running) return "running";
+    return active.length > 0 ? "waiting" : "none";
+  }
+
   const activity = createFactoryActivity(deps);
   // 画面の行と同じ決まりで、自分では再開しなかった実行を知らせる。
   const stopResumes = createStopResumes(deps);
@@ -523,6 +545,7 @@ export function createGetFactory(deps: {
     const running = activity.running();
     const inFlight = activity.inFlight();
     const holdUntilMs = deps.hold.untilMs();
+    const scheduledChecks = deps.scheduledChecks.listActive();
     return {
       settings,
       login,
@@ -591,6 +614,7 @@ export function createGetFactory(deps: {
           deps.postMerge.listChecking(),
           deps.clock.now(),
         ),
+        scheduledChecks,
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
@@ -600,6 +624,7 @@ export function createGetFactory(deps: {
       githubIntake: deps.githubIntake.view(),
       away: deps.away.current(),
       hasLastAway: deps.away.hasLast(),
+      scheduledChecks: scheduledCheckState(scheduledChecks),
     };
   };
 }

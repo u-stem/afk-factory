@@ -60,6 +60,7 @@ import type { RequestConflictResolution } from "@/server/application/request-con
 import type { RequestMergedAudit } from "@/server/application/request-merged-audit";
 import type { RequestRereview } from "@/server/application/request-rereview";
 import type { RequestReviewPost } from "@/server/application/request-review-post";
+import type { RequestScheduledCheck } from "@/server/application/request-scheduled-check";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -119,6 +120,7 @@ export type ApiUseCases = {
   readonly refreshScheduledChecks: RefreshScheduledChecks;
   readonly saveScheduledCheck: SaveScheduledCheck;
   readonly deleteScheduledCheck: DeleteScheduledCheck;
+  readonly requestScheduledCheck: RequestScheduledCheck;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
   readonly getMetricsSeries: GetMetricsSeries;

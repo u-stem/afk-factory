@@ -770,6 +770,16 @@
     - `mutation`: [pipeline.md](./pipeline.md) の「ミューテーションテスト」
     - `recording`: [pipeline.md](./pipeline.md) の「操作の録画」
 
+- 定期の確認のコマンドと、その前の `setup` も、同じ環境で動かす
+  - どちらにも、`AFK_SCHEDULED_CHECK=1` を足す
+    - 定期の確認の中かを、コマンドが見分けられるようにするため
+  - 利用者の gh のログインは、人が渡すと決めた確認のコマンドにだけ渡す
+    - 空の設定フォルダを渡さず、ログインの変数を足す
+    - `setup` には、渡すと決めても渡さない
+      - 人が認めたのは、確認のコマンドの文だけであるため
+    - 作業項目の実行のコマンドには、渡さない
+  - 組み立ては、`src/server/infrastructure/scheduled-command-runner.ts` にある
+
 ## push と gh
 
 - push と PR の作成は、ファクトリーが行う
@@ -2666,7 +2676,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 
 ## 子のプロセスの止め方
 
-- エージェントと、`setup`、`checks`、`mutation`、`recording` のコマンドは、それぞれ自分のプロセスグループの長として起動する
+- エージェントと、設定のコマンドは、それぞれ自分のプロセスグループの長として起動する
+  - 設定のコマンドは、`setup`、`checks`、`mutation`、`recording`、定期の確認である
 - 時間切れのときは、プロセスグループごと止める
 - 自分で終わったときも、残った子孫（背景で起動したサーバーなど）を止める
   - `setup`、`checks`、`mutation`、`recording` のコマンドの終わりは、出力を読み終えたことで決める
@@ -2681,7 +2692,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 ## 安全の境界
 
 - 隔離の仕組みはない
-  - エージェント、`setup`、`checks`、`mutation`、`recording` は、どれもホストでそのまま動く
+  - エージェント、`setup`、`checks`、`mutation`、`recording`、定期の確認は、どれもホストでそのまま動く
   - 作業のフォルダの外のファイルも読める
   - 外へ通信もできる
 - 利用者の認証をエージェントから隠すのは、環境変数と権限の規則だけである

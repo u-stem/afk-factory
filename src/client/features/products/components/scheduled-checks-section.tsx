@@ -1,6 +1,7 @@
 import {
   CalendarClockIcon,
   CircleOffIcon,
+  PlayIcon,
   RotateCwIcon,
   Settings2Icon,
   ShieldAlertIcon,
@@ -29,8 +30,10 @@ import { useScheduledCheckActions } from "@/client/features/products/hooks/use-s
 import { REPOSITORY_RECHECK_TEXT } from "@/client/features/products/lib/repository-blocker-text";
 import { focusScheduledCheckIfLost } from "@/client/features/products/lib/scheduled-check-focus";
 import {
+  canRunScheduledCheck,
   COMMAND_CHANGED_TITLE,
   scheduledCheckKey,
+  scheduledCheckProgressTexts,
   scheduledCheckSettingText,
   scheduledCheckStateText,
   scheduledCheckSubject,
@@ -47,7 +50,15 @@ function RowTexts({ row }: { row: ScheduledCheckRow }) {
     row.state === "command_changed"
       ? undefined
       : (row.registration?.run ?? row.setting?.approvedCommand);
-  if (command === undefined && row.registration === null) return null;
+  const { last, next } = scheduledCheckProgressTexts(row, new Date());
+  if (
+    command === undefined &&
+    row.registration === null &&
+    last === null &&
+    next === null
+  ) {
+    return null;
+  }
   return (
     <dl className="grid gap-2 pr-4 pb-2 pl-11">
       {command !== undefined && (
@@ -59,7 +70,19 @@ function RowTexts({ row }: { row: ScheduledCheckRow }) {
           text={row.registration.prompt}
         />
       )}
+      {last !== null && <ProgressText label="前に流した結果" text={last} />}
+      {next !== null && <ProgressText label="次に流す時刻" text={next} />}
     </dl>
+  );
+}
+
+// 流した様子の1行。短い文だけなので、箱の中を流さない。
+function ProgressText({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="flex flex-wrap gap-x-2 text-[13px] leading-5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>{text}</dd>
+    </div>
   );
 }
 
@@ -106,8 +129,23 @@ function RowActions({
     );
   }
   const text = row.setting === null ? "設定" : "変更";
+  const requesting = actions.saving === "run";
   return (
     <>
+      {canRunScheduledCheck(row) && (
+        <RowActionButton
+          key="run"
+          size="xs"
+          icon={PlayIcon}
+          pending={requesting && actions.pending}
+          pendingText="頼んでいます"
+          aria-busy={requesting || undefined}
+          aria-label={`${subject} をすぐに流す`}
+          onClick={actions.run}
+        >
+          すぐに流す
+        </RowActionButton>
+      )}
       <RowActionButton
         key="edit"
         size="xs"
@@ -295,7 +333,7 @@ function ScheduledCheckRowItem({
  * 登録(名前、コマンド、頼み)は、リポジトリの設定のファイルにあり、ここでは読むだけで出す。人が決めるのは、流し方だけである。
  * 登録と、人が決めた流し方を、1つの行にまとめる。登録がファイルから消えた行と、ファイルを読めない行も出す。
  * 節を開いたときに、設定のファイルを読み直す(`useRefreshScheduledChecks`)。
- * まだ何も流れないので、そのことを1行で出す。
+ * 流した結果と次の時刻は、ファクトリーの状態の読み直しに合わせて新しくなる(`livePollingInterval`)。
  */
 export function ScheduledChecksSection({
   product,
@@ -326,9 +364,6 @@ export function ScheduledChecksSection({
       <div className="border-t border-border pt-6">
         <p className="text-sm text-pretty text-muted-foreground">
           <Phrases text="リポジトリの設定のファイルに登録した確認を、決めた間隔で流すための設定です。" />
-        </p>
-        <p className="mt-1 text-sm text-pretty text-muted-foreground">
-          <Phrases text="まだ流れません。今は、設定だけができます。" />
         </p>
         <BelowFieldReveal show={empty}>
           <p className="pt-3 text-sm text-pretty text-muted-foreground">

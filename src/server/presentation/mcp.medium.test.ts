@@ -401,6 +401,7 @@ beforeEach(async () => {
       grouping: { byCheck: false },
     }),
     getFactory: createGetFactory({
+      scheduledChecks: { listActive: () => [], listAttempts: () => [] },
       ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },

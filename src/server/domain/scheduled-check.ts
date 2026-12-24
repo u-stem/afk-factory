@@ -277,6 +277,26 @@ const UNREAD_STATES = {
 >;
 
 /**
+ * 設定のファイルの今の登録が、人の認めたコマンドと同じかを決める。
+ *
+ * 画面の行、保存、すぐに流す頼み、流す直前の確かめが、同じ決めを使う。`ready` のほかは、流さない。
+ *
+ * @param read 設定のファイルから読んだ登録。
+ * @param approved 登録の名前と、人が認めたコマンドの全文。
+ */
+export function matchRegistration(
+  read: RegistrationsRead,
+  approved: { readonly name: string; readonly command: string },
+): Exclude<ScheduledCheckState, "unset"> {
+  if (read.kind !== "present") return UNREAD_STATES[read.kind];
+  const registration = read.registrations.find(
+    ({ name }) => name === approved.name,
+  );
+  if (registration === undefined) return "not_in_config";
+  return registration.run === approved.command ? "ready" : "command_changed";
+}
+
+/**
  * 1つのリポジトリの、登録と流し方を突き合わせて、行にする。
  *
  * 登録を、ファイルの順に並べ、ファイルから消えた登録の流し方を、後に続ける。
@@ -290,38 +310,34 @@ export function scheduledCheckRows(
   read: RegistrationsRead,
   settings: readonly ScheduledCheckSetting[],
 ): readonly ScheduledCheckRow[] {
-  if (read.kind !== "present") {
+  if (read.kind !== "present" && settings.length === 0) {
     const state = UNREAD_STATES[read.kind];
-    if (settings.length === 0) {
-      return [{ state, name: null, registration: null, setting: null }];
-    }
-    return settings.map((setting) => ({
-      state,
-      name: setting.name,
-      registration: null,
-      setting,
-    }));
+    return [{ state, name: null, registration: null, setting: null }];
   }
-  const { registrations } = read;
+  const registrations = read.kind === "present" ? read.registrations : [];
   const registered = registrations.map((registration): ScheduledCheckRow => {
     const { name } = registration;
     const setting = settings.find((candidate) => candidate.name === name);
     if (setting === undefined) {
       return { state: "unset", name, registration, setting: null };
     }
-    const state =
-      setting.approvedCommand === registration.run
-        ? "ready"
-        : "command_changed";
+    const state = matchRegistration(read, {
+      name,
+      command: setting.approvedCommand,
+    });
     return { state, name, registration, setting };
   });
-  const gone = settings
+  // ファイルから消えた登録か、ファイルを読めないときの流し方。
+  const unregistered = settings
     .filter(({ name }) => !registrations.some((known) => known.name === name))
     .map((setting): ScheduledCheckRow => ({
-      state: "not_in_config",
+      state: matchRegistration(read, {
+        name: setting.name,
+        command: setting.approvedCommand,
+      }),
       name: setting.name,
       registration: null,
       setting,
     }));
-  return [...registered, ...gone];
+  return [...registered, ...unregistered];
 }

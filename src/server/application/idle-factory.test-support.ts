@@ -36,4 +36,5 @@ export const IDLE_FACTORY: Awaited<ReturnType<GetFactory>> = {
   githubIntake: { issues: NOT_READ, pullRequests: NOT_READ },
   away: null,
   hasLastAway: false,
+  scheduledChecks: "none",
 };

@@ -533,6 +533,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     refreshScheduledChecks: async () => ({ ok: true }),
     saveScheduledCheck: async () => ({ ok: true }),
     deleteScheduledCheck: () => ({ ok: true }),
+    requestScheduledCheck: () => ({ ok: true }),
     listRepositoryCandidates: async () => ({
       ok: true,
       value: { fetchedAt: CREATED_AT, candidates: [] },
@@ -579,6 +580,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       away: null,
       checkablePullRequests: [],
       hasLastAway: false,
+      scheduledChecks: "none",
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -4860,6 +4862,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             schedule: { cadence: "daily", minuteOfDay: 0 },
             passGhLogin: false,
           },
+          progress: { nextDueAt: null, activity: "running", last: null },
         },
         {
           repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4867,6 +4870,7 @@ describe("/api/products/:id/scheduled-checks", () => {
           state: "config_invalid",
           registration: null,
           setting: null,
+          progress: null,
         },
       ],
     });
@@ -4887,6 +4891,7 @@ describe("/api/products/:id/scheduled-checks", () => {
               schedule: { cadence: "daily", minuteOfDay: 0 },
               passGhLogin: false,
             },
+            progress: { nextDueAt: null, activity: "running", last: null },
           },
           {
             repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4894,9 +4899,71 @@ describe("/api/products/:id/scheduled-checks", () => {
             state: "config_invalid",
             registration: null,
             setting: null,
+            progress: null,
           },
         ],
       },
+    });
+  });
+
+  test("lists when a check ran last and when it runs next", async () => {
+    const at = new Date("2026-12-23T09:00:00.000Z");
+    const useCases = fakeUseCases({
+      listScheduledChecks: () => [
+        {
+          repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+          name: "audit",
+          state: "not_in_config",
+          registration: null,
+          setting: null,
+          progress: {
+            nextDueAt: at,
+            activity: null,
+            last: { finishedAt: at, outcome: "failed" },
+          },
+        },
+      ],
+    });
+
+    expect(await send(useCases, PATH)).toMatchObject({
+      body: {
+        items: [
+          {
+            progress: {
+              nextDueAt: at.toISOString(),
+              activity: null,
+              last: { finishedAt: at.toISOString(), outcome: "failed" },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  test("asks for a run without waiting for it", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      requestScheduledCheck: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    expect(await statusOf(useCases, `${PATH}/${ID}/run`, post("{}"))).toBe(204);
+    expect(calls).toEqual([[ID, ID]]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["not_scheduled", 409, { error: "Conflict", reason: "not_scheduled" }],
+  ] as const)("answers a run refused by %s", async (reason, status, body) => {
+    const useCases = fakeUseCases({
+      requestScheduledCheck: () => ({ ok: false, reason }),
+    });
+
+    expect(await send(useCases, `${PATH}/${ID}/run`, post("{}"))).toEqual({
+      status,
+      body,
     });
   });
 
@@ -5827,6 +5894,7 @@ describe("GET /api/factory", () => {
         away: null,
         checkablePullRequests: [],
         hasLastAway: false,
+        scheduledChecks: "none",
       }),
     });
 
@@ -5937,6 +6005,7 @@ describe("GET /api/factory", () => {
         away: null,
         checkablePullRequests: [],
         hasLastAway: false,
+        scheduledChecks: "none",
       },
     });
   });
@@ -5991,6 +6060,7 @@ describe("GET /api/factory", () => {
         away: null,
         checkablePullRequests: [],
         hasLastAway: false,
+        scheduledChecks: "none",
       }),
     });
 

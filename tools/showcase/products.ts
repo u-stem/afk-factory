@@ -8,9 +8,13 @@
 import { fakeNodeId } from "@tools/fakes/fake-gh";
 import { SEED_PRODUCTS } from "@tools/showcase/seed";
 
+import { nextDueAt } from "@/server/application/scheduled-check-time";
 import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
+import type { ScheduledCheckOutcome } from "@/server/domain/scheduled-check-round";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
+import { systemCalendar } from "@/server/infrastructure/system-calendar";
 
 import { type ShowcaseContext, stableId } from "./context";
 
@@ -74,10 +78,16 @@ export function seedProducts(context: ShowcaseContext): void {
 
 // 定期の確認の流し方。登録(`tools/fakes/origins.ts` の store-web)と突き合わせて、行の状態が1つずつ写る。
 // 登録だけがある「リンク切れ」は、まだ設定していない行になる。
-const SCHEDULED_CHECKS: readonly Omit<
+const SCHEDULED_CHECKS: readonly (Omit<
   ScheduledCheckSetting,
   "id" | "repositoryId"
->[] = [
+> & {
+  /** 最後に流した結果。省くと、まだ流していない。 */
+  readonly last?: {
+    readonly outcome: ScheduledCheckOutcome;
+    readonly hoursAgo: number;
+  };
+})[] = [
   // 設定してある行。
   {
     name: "依存の脆弱性",
@@ -85,6 +95,16 @@ const SCHEDULED_CHECKS: readonly Omit<
     approvedCommand: "bun audit",
     schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 9 * 60 },
     passGhLogin: false,
+    last: { outcome: "passed", hoursAgo: 50 },
+  },
+  // 前の回が失敗した行。コマンドは、見本でもすぐに成功する。
+  {
+    name: "行末の空白",
+    enabled: true,
+    approvedCommand: "git diff --check HEAD",
+    schedule: { cadence: "daily", minuteOfDay: 8 * 60 },
+    passGhLogin: false,
+    last: { outcome: "failed", hoursAgo: 20 },
   },
   // 認めた後に、ファイルのコマンドが変わった行。
   {
@@ -107,7 +127,8 @@ const SCHEDULED_CHECKS: readonly Omit<
 /**
  * 「ストア」の store-web に、定期の確認の流し方を足す。
  *
- * まだ何も流れないので、入にしてもコマンドは動かない。
+ * 次に流す時刻は、結果のある行だけに置く。見本を開いている間に来れば、サーバーが本当に流す。
+ * ほかの行は、時刻を持たないので、「すぐに流す」を押すまで流れない。
  *
  * @param context 見本を書く道具。`seedProducts` の後に呼ぶ。
  */
@@ -116,15 +137,38 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
     clock: { now: () => context.now },
     entry: "api",
   });
-  for (const check of SCHEDULED_CHECKS) {
+  const rounds = createSqliteScheduledCheckRoundStore(context.db);
+  const timing = {
+    calendar: systemCalendar,
+    clock: { now: () => context.now },
+  };
+  for (const { last, ...check } of SCHEDULED_CHECKS) {
+    const id = stableId("scheduled-check", check.name);
     const saved = store.save({
       ...check,
-      id: stableId("scheduled-check", check.name),
+      id,
       productId: stableId("product", "store"),
       repositoryId: stableId("repository", "store:acme/store-web"),
       nextDueAt: null,
     });
     if (saved !== "saved") throw new Error(`Could not save ${check.name}`);
+    if (last === undefined) continue;
+    const finishedAt = new Date(
+      context.now.getTime() - last.hoursAgo * 60 * 60 * 1000,
+    );
+    const attemptId = stableId("scheduled-check-round", check.name);
+    rounds.begin(id, {
+      id: attemptId,
+      at: finishedAt,
+      nextDueAt: nextDueAt(timing, check.schedule),
+    });
+    rounds.settle(attemptId, {
+      outcome: last.outcome,
+      finishedAt,
+      retryAt: null,
+      interruptions: 0,
+    });
+    rounds.release(attemptId);
   }
 }
 

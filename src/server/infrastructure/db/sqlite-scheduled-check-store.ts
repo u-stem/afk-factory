@@ -27,7 +27,13 @@ type Writer = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
 /** 履歴に書く、変えた時刻と入口。 */
 type ChangeOrigin = { readonly at: Date; readonly entry: SettingChangeEntry };
 
-function restore(row: Row): ScheduledCheckSetting {
+/**
+ * 保存した行から、人が決めた流し方を読み戻す。
+ *
+ * @param row `scheduled_checks` の行。
+ * @returns 流し方。間隔と時刻が正しくなければ、行の ID を付けた例外を投げる。
+ */
+export function restoreScheduledCheck(row: Row): ScheduledCheckSetting {
   const schedule = restoreSchedule(row);
   if (schedule === undefined) {
     throw new Error(`Invalid scheduled check row ${row.id}: schedule`);
@@ -42,6 +48,16 @@ function restore(row: Row): ScheduledCheckSetting {
     passGhLogin: row.passGhLogin,
   };
 }
+
+// 切にするときに、流す側の列から消すもの。残すと、入れ直したとたんに、前の頼みと流し直しで流れるため。
+const SWITCHED_OFF = {
+  nextDueAt: null,
+  requestedAt: null,
+  retryAt: null,
+  interruptions: 0,
+  blockedBy: null,
+  blockedSince: null,
+} as const;
 
 function recordChange(
   tx: Writer,
@@ -90,7 +106,7 @@ export function removeChecksOfRepositories(
   tx.delete(scheduledChecks).where(ofRepositories).run();
   for (const { check, fullName } of rows) {
     const repository = { id: check.repositoryId, fullName };
-    recordChange(tx, repository, restore(check), null, origin);
+    recordChange(tx, repository, restoreScheduledCheck(check), null, origin);
   }
 }
 
@@ -120,11 +136,11 @@ export function switchOffChecksOfProduct(
     .orderBy(asc(scheduledChecks.id))
     .all();
   tx.update(scheduledChecks)
-    .set({ enabled: false, nextDueAt: null })
+    .set({ enabled: false, ...SWITCHED_OFF })
     .where(running)
     .run();
   for (const { check, fullName } of rows) {
-    const before = restore(check);
+    const before = restoreScheduledCheck(check);
     const repository = { id: check.repositoryId, fullName };
     const after = { ...before, enabled: false };
     recordChange(tx, repository, before, after, origin);
@@ -215,7 +231,7 @@ export function createSqliteScheduledCheckStore(
         )
         .orderBy(asc(scheduledChecks.id))
         .all()
-        .map(restore);
+        .map(restoreScheduledCheck);
     },
 
     save({ productId, nextDueAt, ...write }) {
@@ -242,14 +258,17 @@ export function createSqliteScheduledCheckStore(
               ),
             )
             .get();
-          const before = row === undefined ? null : restore(row);
+          const before = row === undefined ? null : restoreScheduledCheck(row);
           const after = { ...write, id: before?.id ?? write.id };
           const values = {
             enabled: after.enabled,
             approvedCommand: after.approvedCommand,
             ...toScheduleColumns(after.schedule),
             passGhLogin: after.passGhLogin,
-            nextDueAt,
+            // 流す設定は、保存の前に、今のファイルのコマンドと同じだと確かめてある。
+            ...(after.enabled
+              ? { nextDueAt, blockedBy: null, blockedSince: null }
+              : { ...SWITCHED_OFF, nextDueAt }),
           };
           tx.insert(scheduledChecks)
             .values({
@@ -291,7 +310,13 @@ export function createSqliteScheduledCheckStore(
             .where(eq(scheduledChecks.id, checkId))
             .run();
           const origin = { at: clock.now(), entry };
-          recordChange(tx, repository, restore(row), null, origin);
+          recordChange(
+            tx,
+            repository,
+            restoreScheduledCheck(row),
+            null,
+            origin,
+          );
           return true;
         },
         { behavior: "immediate" },

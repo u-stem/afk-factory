@@ -350,6 +350,32 @@ describe("attentionText", () => {
       "マージの後の CI が失敗しました",
       "検索を足す",
     ],
+    [
+      "a scheduled check whose command changed",
+      {
+        key: "a",
+        kind: "scheduled_check_stopped",
+        reason: "command_changed",
+        productId: "p",
+        repository: "acme/web",
+        name: "依存の脆弱性",
+      },
+      "定期の確認のコマンドが変わったので、認めるまで流れません",
+      "依存の脆弱性（acme/web）",
+    ],
+    [
+      "a scheduled check whose config file is wrong",
+      {
+        key: "a",
+        kind: "scheduled_check_stopped",
+        reason: "config_invalid",
+        productId: "p",
+        repository: "acme/web",
+        name: "依存の脆弱性",
+      },
+      "設定のファイルの形が正しくないので、定期の確認が流れません",
+      "依存の脆弱性（acme/web）",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -396,6 +422,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "pull_request_ci_failed",
       "investigation_reported",
       "review_reported",
+      "scheduled_check_stopped",
       "post_merge_problem",
       "issue_changed",
     ]);
