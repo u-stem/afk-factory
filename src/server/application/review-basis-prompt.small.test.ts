@@ -92,6 +92,12 @@ describe("basisLines", () => {
     },
   );
 
+  test("does not call the own design of a sub-item the one of the parent", () => {
+    expect(basisLines({ ...ALL, inherited: true }, "n1").join("\n")).toContain(
+      "- 要件の要約と、決まっていない点には、親の全体のもの",
+    );
+  });
+
   test("names the sections of the design that the sub-item takes", () => {
     expect(
       basisLines(
