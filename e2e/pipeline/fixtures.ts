@@ -53,6 +53,12 @@ export function pipelineTest(options: IsolatedServerOptions) {
     storageState: async ({ factory }, use) => {
       await use(signedInState(factory.url, factory.accessKey));
     },
+    // 確かめ終えた後も、`page.route` で差し替える途中の応答が残ることがある。
+    // 外さずにページを閉じると、応答を読めずに、通ったテストが失敗になる。
+    page: async ({ page }, use) => {
+      await use(page);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    },
   });
 }
 
