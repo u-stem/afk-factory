@@ -33,7 +33,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
   prTextPrompt: 2_600,
   // 守る条件を探して書かせる文を、2つとも足したので上げた。書かないと、リポジトリを読めば分かる制限が、設計と実装とレビューに伝わらない。
-  requirementsPrompt: 1_800,
+  // 漏れを探す見方のファイルを入れたので、さらに上げた。書かないと、途中でやめた場合や、前からある値の扱いが、受け入れ条件から抜ける。
+  requirementsPrompt: 2_400,
   // 人の注文の制限も書かせ、依頼とぶつかる制限を決まっていない点に回す文を足したので、`requirementsReportPrompt` をさらに上げた。書かないと、注文の制限はレビューに伝わらず、ぶつかる制限は、承認で頼みを打ち消すことになる。
   requirementsReportPrompt: 1_700,
   // 要件の守る条件の守り方を決めさせる行を足したので上げた。守る条件がある設計だけに足す。
@@ -132,6 +133,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-design-security.md": 300,
   "methods/afk-design.md": 300,
   "methods/afk-implement.md": 400,
+  "methods/afk-requirements.md": 500,
   "methods/afk-review-acceptance.md": 100,
   "methods/afk-review-design.md": 100,
   "methods/afk-review-interface.md": 100,

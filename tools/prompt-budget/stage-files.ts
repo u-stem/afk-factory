@@ -18,6 +18,7 @@ export const STAGE_FILES = [
   "methods/afk-design-security.md",
   "methods/afk-design.md",
   "methods/afk-implement.md",
+  "methods/afk-requirements.md",
   "methods/afk-review-acceptance.md",
   "methods/afk-review-design.md",
   "methods/afk-review-interface.md",

@@ -16,6 +16,7 @@ describe("METHOD_NAMES", () => {
   test("has a file for every stage, section of a design and aspect of a review", () => {
     expect(METHOD_NAMES.join(" ")).toBe(
       [
+        "afk-requirements.md",
         "afk-design.md",
         ...DESIGN_SECTION_KINDS.map((kind) => `afk-design-${kind}.md`),
         "afk-implement.md",

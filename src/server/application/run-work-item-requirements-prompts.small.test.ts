@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { WORK_METHODS } from "@/server/application/bundled-methods.test-support";
 import {
   continuationPrompt,
   implementPrompt,
@@ -12,7 +13,12 @@ import {
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
+import {
+  DESIGN_SECTION_KINDS,
+  DESIGN_SECTIONS,
+} from "@/server/domain/design-sections";
 import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
+import type { MethodFile } from "@/server/domain/stage-methods";
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
 
@@ -278,6 +284,35 @@ describe("requirementsPrompt", () => {
 
   test("says nothing of a redo for a first writing", () => {
     expect(prompt).not.toContain("やり直し");
+  });
+});
+
+describe("requirementsPrompt with a method", () => {
+  const promptWith = (methods: readonly MethodFile[]) =>
+    requirementsPrompt(ITEM, nonce, undefined, methods);
+
+  test("looks from the view of every section of a design, in their order", () => {
+    expect(
+      promptWith(WORK_METHODS)
+        .split("\n")
+        .flatMap((line) => /^- ([^:。]+): /.exec(line)?.[1] ?? []),
+    ).toEqual(DESIGN_SECTION_KINDS.map((kind) => DESIGN_SECTIONS[kind].title));
+  });
+
+  test("tells not to fill a view for its own sake", () => {
+    expect(promptWith(WORK_METHODS)).toContain(
+      "見方を埋めるためだけの条件は、書かないでください。",
+    );
+  });
+
+  test("keeps asking for the points that a person must decide when the method is replaced", () => {
+    const prompt = promptWith([
+      { name: "afk-requirements.md", content: "Ask who is on call." },
+    ]);
+
+    expect(prompt).toMatch(
+      /決まっていない点として残してください[\s\S]*<method>\nAsk who is on call\.\n<\/method>/,
+    );
   });
 });
 

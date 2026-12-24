@@ -39,6 +39,7 @@ export type MethodFile = {
 
 /** 差し替えられる手法のファイルの名前。 */
 export type MethodName =
+  | "afk-requirements.md"
   | "afk-design.md"
   | `afk-design-${DesignSectionKind}.md`
   | "afk-implement.md"
@@ -59,6 +60,7 @@ const REVIEW_METHOD_NAMES: readonly ReviewMethodName[] =
 
 /** 差し替えられる手法のファイルの名前。この一覧にない名前は、どの段でも読まない。 */
 export const METHOD_NAMES: readonly MethodName[] = [
+  "afk-requirements.md",
   "afk-design.md",
   ...DESIGN_SECTION_KINDS.map(designMethodName),
   "afk-implement.md",

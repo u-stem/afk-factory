@@ -192,6 +192,7 @@ git -C my-product-extension push -u origin HEAD
 
 | ファイル                   | 使うとき                                         | 同梱 |
 | -------------------------- | ------------------------------------------------ | ---- |
+| `afk-requirements.md`      | 要件を書くとき                                   | あり |
 | `afk-design.md`            | 設計を書くとき                                   | あり |
 | `afk-design-screen.md`     | 設計の「画面と出力」の節を書く前                 | なし |
 | `afk-design-data.md`       | 設計の「データ」の節を書く前                     | あり |
