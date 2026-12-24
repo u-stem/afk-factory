@@ -3,6 +3,7 @@ import { Loader2Icon } from "lucide-react";
 import { memo } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
+import { DiagramPause } from "@/client/components/diagram-slot";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -77,7 +78,9 @@ export const ExchangeView = memo(function ExchangeView({
       </p>
       <div className="mt-3">
         {answer !== "" && (
-          <AgentMarkdown source={answer} headingBase={3} size="chat" />
+          <DiagramPause paused={outcome.kind === "answering"}>
+            <AgentMarkdown source={answer} headingBase={3} size="chat" />
+          </DiagramPause>
         )}
         {outcome.kind === "answering" && answer === "" && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">

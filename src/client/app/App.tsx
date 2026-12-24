@@ -5,6 +5,8 @@ import { FramedPage } from "@/client/app/framed-page";
 import { router } from "@/client/app/router";
 import { SignInGate } from "@/client/app/sign-in-gate";
 import { startSignIn } from "@/client/app/start-sign-in";
+import { Diagram } from "@/client/components/diagram";
+import { DiagramProvider } from "@/client/components/diagram-slot";
 import { NavigationProgress } from "@/client/components/navigation-progress";
 
 // ほかのページの `<iframe>` に埋め込まれているか。
@@ -27,7 +29,9 @@ export function App() {
     <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">
         <SignInGate>
-          <RouterProvider router={router} />
+          <DiagramProvider value={Diagram}>
+            <RouterProvider router={router} />
+          </DiagramProvider>
           {/* 最初の読み込みでは、ルーターが何も描かない。その間も出せるよう、ルーターの外に置く。 */}
           <NavigationProgress router={router} />
         </SignInGate>

@@ -3,6 +3,8 @@ import type { Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
+import { DiagramSlot } from "@/client/components/diagram-slot";
+import { diagramSourceOf } from "@/client/lib/diagram-source";
 import { watchTableOverflow } from "@/client/lib/table-overflow";
 import { cn } from "@/client/lib/utils";
 
@@ -165,7 +167,7 @@ function TaskMark({ checked }: { checked: boolean }) {
 }
 
 /**
- * 説明とエージェントの文に共通の、表とチェックリストの描き方。リンクは持たない。
+ * 説明とエージェントの文に共通の、表と図とチェックリストの描き方。リンクは持たない。
  * リンクの描き方は、呼ぶ側が決める。
  */
 export const SHARED_COMPONENTS: Components = {
@@ -181,6 +183,16 @@ export const SHARED_COMPONENTS: Components = {
       <table {...props} />
     </div>
   ),
+  // `mermaid` の囲みコードは、図にする。描けなければ、書かれた文字のまま、ほかの囲みコードと同じに出す。
+  pre: ({ node, ...props }) => {
+    const code = <pre {...props} />;
+    const source = diagramSourceOf(node);
+    return source === undefined ? (
+      code
+    ) : (
+      <DiagramSlot source={source} fallback={code} />
+    );
+  },
   // 説明の中の input は、GFM のチェックリストの印だけである(生の HTML は解釈しない)。
   input: ({ checked }) => <TaskMark checked={checked === true} />,
 };

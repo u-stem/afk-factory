@@ -103,3 +103,25 @@
 - 大きさの変わる箱には、`layout` を付けない
   - 高さは `height: "auto"` の動きで変える
   - 大きさの違う2つを入れ替えるときは、不透明度で入れ替える
+
+## 図
+
+Markdown の `mermaid` の囲みコードを、図にする作りである。
+見た目の決まりは [principles.md](../ui/principles.md) の「Markdown の表示」にある。
+
+- 描く道具（Mermaid）は、画面のファイルに入れない
+  - 理由: Bun の HTML の取り込みは、動的な import を別のファイルに分けないため
+    - 入れると、図のない画面でも、約2.7MB を読み込む
+  - 見直す時期: Bun の HTML の取り込みが、動的な import を分けるようになったとき
+  - 確認方法: 動的な import を持つ HTML を `Bun.serve` で配り、別のファイルになるかを見る
+- 描くのは、Web Worker の中である
+  - 重い図や壊れた図で、画面を止めないため
+  - 1枚の上限の時間を過ぎたら、スレッドごと止めて、元の文字を出す
+- 少しずつ届く本文は、`DiagramPause` で包み、届き終えるまで図にしない
+- 部品は、次のとおりである
+  - `src/client/diagram/`: Web Worker の入口と、描く処理と、図の色と間
+  - `src/server/presentation/diagram-routes.ts`: 上のファイルを包んで配る
+    - 開発モードでは、頼まれるたびに包み直す
+  - `src/client/lib/diagram-drawer.ts`: スレッドを起こし、1枚ずつ頼み、描いた図を覚える
+  - `src/client/components/diagram.tsx`: 図の部品
+    - アプリの根（`App.tsx`）が、`DiagramProvider` で本文に渡す

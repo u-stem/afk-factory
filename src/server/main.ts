@@ -374,6 +374,7 @@ import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createAssistantMcp } from "@/server/presentation/assistant-mcp";
+import { createDiagramRoutes } from "@/server/presentation/diagram-routes";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
@@ -2688,6 +2689,13 @@ function serveOrExit() {
       routes: {
         // サービスワーカー、manifest、アイコン。`"/*"` より前に置く。
         ...createPwaRoutes(new URL("../client/pwa/", import.meta.url)),
+        // 図を描く Web Worker。これも `"/*"` より前に置く。
+        ...createDiagramRoutes(
+          Bun.fileURLToPath(
+            new URL("../client/diagram/worker.ts", import.meta.url),
+          ),
+          development,
+        ),
         // MCP のクライアントが OAuth を始めようとする要求。SPA の HTML に流さない。
         ...OAUTH_REFUSAL_ROUTES,
         // 未知の API のパスも Hono が JSON を返す。SPA の HTML に流さない。
