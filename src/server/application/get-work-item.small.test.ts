@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import type { FactoryStop } from "@/server/application/factory-stops";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
@@ -215,6 +216,8 @@ function setUp(
     prNumber?: number | null;
     /** 最新の実行が持つ調査報告。 */
     report?: InvestigationReport;
+    /** PR を作った実行の ID ごとの、CI の失敗。 */
+    ciRepairs?: Readonly<Record<string, readonly CiRepair[]>>;
     /** GitHub への問い合わせを控える時刻(ミリ秒)。 */
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
@@ -341,6 +344,7 @@ function setUp(
     reasonOf: () => mark?.reason,
   };
   return createGetWorkItem({
+    ciRepairsOf: (originRunId) => intake.ciRepairs?.[originRunId] ?? [],
     repository,
     splits: {
       findByParent: (parentId) =>
@@ -457,6 +461,7 @@ function setUp(
       waitOf: () => intake.findingFixWait ?? null,
     },
     pullRequestWaits: {
+      reviewWaitOf: () => null,
       factoryWaitOf: intake.factoryWait ?? (() => null),
       waitOf: (item, runs) =>
         intake.pullRequestWait === undefined
@@ -547,6 +552,7 @@ describe("createGetWorkItem", () => {
       childrenProgress: null,
       changeRequest: null,
       pullRequestConflicting: false,
+      ciRepairs: [],
       openPointCount: 0,
       issue: null,
       pullRequest: null,
@@ -1221,10 +1227,42 @@ describe("createGetWorkItem", () => {
     expect(asked).toEqual([[item, [RUN]]]);
   });
 
+  test.each([
+    ["in_review", 1],
+    ["done", 0],
+  ] as const)(
+    "tells the failed CI of the pull request only in review: %s",
+    (status, count) => {
+      const failure: CiRepair = {
+        id: "repair-1",
+        workItemId: "id-1",
+        originRunId: RUN.id,
+        headSha: "a".repeat(40),
+        state: "gave_up",
+        cause: "undecided",
+        reason: "cause_undecided",
+        detectedAt: RUN.startedAt,
+        diagnosedAt: null,
+        finishedAt: null,
+      };
+      const getWorkItem = setUp(
+        { ...ITEM, status },
+        undefined,
+        null,
+        undefined,
+        [RUN],
+        { ciRepairs: { [RUN.id]: [failure] } },
+      );
+
+      expect(getWorkItem("id-1")?.ciRepairs).toHaveLength(count);
+    },
+  );
+
   test("answers the detail when the re-review record of the review cannot be read", () => {
     const rereviewError = new Error("Invalid fix re-review row");
     const errors: unknown[] = [];
     const waits = createPullRequestWaits({
+      ciRepair: () => undefined,
       workItems: { findById: () => undefined },
       products: { findById: () => undefined },
       runs: {

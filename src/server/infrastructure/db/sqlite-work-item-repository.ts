@@ -62,6 +62,7 @@ import {
   audits,
   changeRequestEntries,
   changeRequests,
+  ciRepairs,
   counters,
   designRedos,
   githubComments,
@@ -956,6 +957,10 @@ export function createSqliteWorkItemRepository(
                   .where(inArray(changeRequests.workItemId, expiredIds)),
               ),
             )
+            .run();
+          // CI の失敗の記録は、修正依頼を指すので、それより先に消す。
+          tx.delete(ciRepairs)
+            .where(inArray(ciRepairs.workItemId, expiredIds))
             .run();
           tx.delete(changeRequests)
             .where(inArray(changeRequests.workItemId, expiredIds))

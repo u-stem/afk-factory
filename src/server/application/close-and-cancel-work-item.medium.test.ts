@@ -10,6 +10,7 @@ import type { PullRequestStatus } from "@/server/application/ports/pull-request-
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -154,6 +155,8 @@ function build(setup: Setup = {}) {
   });
   // 取り込みは、PR が閉じたと答える。
   const sync = createSyncPullRequests({
+    recordCi: () => {},
+    backoff: createQueryBackoff(),
     finishReviews: () => undefined,
     runs,
     control: createRunControl(),

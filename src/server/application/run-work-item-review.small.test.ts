@@ -1825,6 +1825,24 @@ describe("the preparation of a review", () => {
   });
 });
 
+// 読むだけのレビューが受け取る拡張は、文だけである。手法のファイルは、その文に含む。
+test("reads a pull request with the method files of the repository", async () => {
+  const world = setUp({
+    snapshots: [{ ok: true, value: OTHER }],
+    repositoryStage: {
+      methods: [
+        { name: "afk-review-acceptance.md", content: "Look at our orders." },
+      ],
+    },
+  });
+
+  await world.start();
+
+  expect(world.requests[0]?.prompt).toContain(
+    "受け入れる人です。\n    Look at our orders.",
+  );
+});
+
 describe("the result of the CI that the preparation hands to the prompts", () => {
   const readOnly = { snapshots: [{ ok: true, value: OTHER }] } as const;
   const FAILED: HeadChecks = {

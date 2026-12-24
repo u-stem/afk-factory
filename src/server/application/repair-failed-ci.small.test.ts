@@ -1,0 +1,847 @@
+import { describe, expect, test } from "bun:test";
+
+import type { FactoryStop } from "@/server/application/factory-stops";
+import type {
+  AgentOutcome,
+  AgentRequest,
+} from "@/server/application/ports/agent-runner";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { GithubJobLog } from "@/server/application/ports/github-review-pull-requests";
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import type { InReviewRun } from "@/server/application/ports/run-repository";
+import { createPullRequestCi } from "@/server/application/pull-request-ci";
+import { createQueryBackoff } from "@/server/application/query-backoff";
+import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
+import { createRunFixture } from "@/server/application/run-fixture.test-support";
+import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
+import {
+  CI_MATERIALS_RETRY_MS,
+  type CiDiagnosisAnswer,
+} from "@/server/domain/ci-failure-cause";
+import type { CiRepairFacts } from "@/server/domain/ci-repair";
+import type { CommitCheck, HeadChecks } from "@/server/domain/commit-checks";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { WorkItem } from "@/server/domain/work-item";
+import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
+
+const HEAD = "a".repeat(40);
+const MAIN = "b".repeat(40);
+const BASE = "c".repeat(40);
+const NOW_MS = Date.parse("2026-12-20T00:00:00.000Z");
+const MINUTE = 60_000;
+
+const ORIGIN: InReviewRun = {
+  ...createRunFixture(new Date(NOW_MS))({
+    id: "run-1",
+    workItemId: "item-1",
+    result: "succeeded",
+    repository: "acme/web",
+    defaultBranch: "main",
+    prNumber: 7,
+  }),
+  workItemKind: "feature",
+};
+
+const ITEM: WorkItem = {
+  id: "item-1",
+  source: "ui",
+  number: 1,
+  title: "Add numbers",
+  kind: "feature",
+  description: "",
+  productId: "product-1",
+  effectiveProductId: "product-1",
+  repository: null,
+  status: "in_review",
+  position: 0,
+  createdAt: new Date(NOW_MS),
+  updatedAt: new Date(NOW_MS),
+};
+
+const REPAIR: CiRepair = {
+  id: "repair-1",
+  workItemId: "item-1",
+  originRunId: "run-1",
+  headSha: HEAD,
+  state: "detected",
+  cause: null,
+  reason: null,
+  detectedAt: new Date(NOW_MS),
+  diagnosedAt: null,
+  finishedAt: null,
+};
+
+const OPEN = {
+  state: "open",
+  mergeable: "mergeable",
+  baseRefName: "main",
+  headSha: HEAD,
+  approved: false,
+  autoMerge: false,
+  ci: "finished",
+  ciFailed: true,
+} as const satisfies PullRequestStatus;
+
+function failedJob(name: string, id: number): CommitCheck {
+  return {
+    name,
+    outcome: "failure",
+    job: { id, runId: 1, startedAt: null, completedAt: null },
+  };
+}
+
+// CI を読めなかった PR。
+function withoutCi({ ci: _ci, ...rest }: typeof OPEN): PullRequestStatus {
+  return rest;
+}
+
+const CHECKS: HeadChecks = {
+  state: "open",
+  headSha: HEAD,
+  checks: [failedJob("test", 11)],
+  omitted: 0,
+  rollupPending: false,
+};
+
+const FETCH_FAILURE = "error: GET https://registry.npmjs.org/zod - 503";
+
+type Log = GithubAnswer<GithubJobLog | null>;
+
+function log(text: string): Log {
+  return { ok: true, value: { steps: [], text } };
+}
+
+type World = {
+  runs: readonly InReviewRun[];
+  repair: CiRepair | undefined;
+  seen: typeof OPEN | (Omit<typeof OPEN, "headSha"> & { headSha: string });
+  itemGone: boolean;
+  autoRun: boolean;
+  pushedSha: string | null;
+  review: CiRepairFacts["review"] | "throw";
+  conflict: "none" | "resolving" | "person";
+  stops: readonly FactoryStop[];
+  loggedIn: boolean;
+  held: boolean;
+  checks: GithubAnswer<HeadChecks | null>;
+  logs: Readonly<Record<number, Log>>;
+  sync: "ok" | "failed" | "throw";
+  mergeBase: string | undefined;
+  answers: readonly CiDiagnosisAnswer[] | "timed_out" | "usage_limited";
+  status: PullRequestStatus | undefined;
+  rateLimited: boolean;
+  /** チェックの読み出しが例外を投げるリポジトリ。 */
+  failingRepository: string | undefined;
+  /** エージェントが動いている間に起きること。 */
+  meanwhile: () => void;
+};
+
+// 1つの確認待ちの PR が落ちている世界。`world` は、途中で書き換えられる。
+function setUp(change: Partial<World> = {}) {
+  let now = NOW_MS;
+  const world: World = {
+    runs: [ORIGIN],
+    repair: REPAIR,
+    seen: OPEN,
+    itemGone: false,
+    autoRun: true,
+    pushedSha: HEAD,
+    review: "settled",
+    conflict: "none",
+    stops: [],
+    loggedIn: true,
+    held: false,
+    checks: { ok: true, value: CHECKS },
+    logs: { 11: log("(fail) adds two numbers") },
+    sync: "ok",
+    mergeBase: BASE,
+    answers: [{ number: 1, cause: "pull_request" }],
+    status: OPEN,
+    rateLimited: false,
+    failingRepository: undefined,
+    meanwhile: () => {},
+    ...change,
+  };
+  const prompts: string[] = [];
+  const requests: AgentRequest[] = [];
+  const writes: unknown[] = [];
+  const reads: string[] = [];
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const backoff = createQueryBackoff();
+  const ci = createPullRequestCi(() => now);
+  for (const id of ["run-1", "run-2"]) {
+    ci.set(id, HEAD, "finished", now, world.seen);
+  }
+  const outcome = (): AgentOutcome => {
+    const common = { sessionId: "session", durationMs: 1, rateLimit: null };
+    return typeof world.answers === "string"
+      ? { ...common, kind: world.answers, totalCostUsd: null, detail: "slow" }
+      : {
+          ...common,
+          kind: "completed",
+          totalCostUsd: 0.01,
+          resultText: "",
+          structuredOutput: { jobs: world.answers },
+        };
+  };
+  let ids = 0;
+  const repairFailedCi = createRepairFailedCi({
+    ...createToollessDepsForTest({
+      status: {
+        login: async () => ({ loggedIn: world.loggedIn, expiresAt: null }),
+        lastRateLimit: () => null,
+        recordRateLimit: () => {},
+      },
+      workItems: {
+        findById: (id) => (world.itemGone ? undefined : { ...ITEM, id }),
+      },
+      settings: {
+        get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun: world.autoRun }),
+      },
+      clock: { now: () => new Date(now) },
+      hold: { active: () => world.held },
+      agent: {
+        run: async (request) => {
+          requests.push(request);
+          prompts.push(request.prompt);
+          world.meanwhile();
+          return outcome();
+        },
+      },
+      logError: (message) => {
+        errors.push(message);
+      },
+    }),
+    runs: {
+      listInReview: () => world.runs,
+      listPaused: () => [],
+      lastPushedSha: () => world.pushedSha,
+    },
+    currentRepair: () => world.repair,
+    ciRepairs: {
+      hold: (id, reason) => {
+        writes.push([id, reason]);
+      },
+      giveUp: (id, { cause, reason }) => {
+        writes.push([id, cause, reason]);
+        return true;
+      },
+    },
+    ci,
+    conflicts: { has: () => world.conflict !== "none" },
+    conflictNeedsPerson: () => world.conflict === "person",
+    changeRequests: {
+      findQueued: () => undefined,
+      listMarksByPullRequest: () => [],
+    },
+    reviewHold: () => {
+      if (world.review === "throw") throw new Error("broken row");
+      return world.review;
+    },
+    factoryStops: () => world.stops,
+    ciJobs: {
+      readHeadChecks: async (repository, number) => {
+        if (repository === world.failingRepository) throw new Error("crashed");
+        reads.push(`checks ${repository}#${number}`);
+        return world.checks;
+      },
+    },
+    jobLogs: {
+      readJobLog: async (_repository, id) =>
+        world.logs[id] ?? { ok: true, value: null },
+    },
+    pullRequests: {
+      states: async () => ({
+        states: new Map(
+          world.status === undefined ? [] : [[7, world.status] as const],
+        ),
+        rateLimited: world.rateLimited,
+      }),
+    },
+    git: {
+      sync: async () => {
+        if (world.sync === "throw") throw new Error("git crashed");
+        return world.sync === "ok"
+          ? { ok: true, defaultBranch: "main", sha: MAIN }
+          : { ok: false, detail: "offline" };
+      },
+      mergeBase: async () => world.mergeBase,
+      treeDiff: async (_repository, _from, to) => [
+        {
+          path: to === HEAD ? "src/changed.ts" : "src/on-main.ts",
+          status: "M",
+          oldMode: "100644",
+          newMode: "100644",
+          oldOid: BASE,
+          newOid: HEAD,
+          added: 1,
+          deleted: 1,
+        },
+      ],
+      textDiff: async () => "+ const added = 1;",
+    },
+    gitTurn: (task) => task(),
+    backoff,
+    format: CI_DIAGNOSIS_FORMAT,
+    ids: { generate: () => `nonce-${++ids}` },
+    log: (message) => {
+      logs.push(message);
+    },
+  });
+  const abort = new AbortController();
+  return {
+    world,
+    abort,
+    writes,
+    reads,
+    prompts,
+    requests,
+    logs,
+    errors,
+    backoff,
+    round: () => repairFailedCi.round(abort.signal),
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+// 始めてよいと分かった後に、理由を消す書き込み。
+const CLEARED = ["repair-1", null];
+
+describe("the cause of a failed CI", () => {
+  test("is asked once and handed to a person without changing anything", async () => {
+    const { round, writes, prompts, logs } = setUp();
+
+    await round();
+
+    expect(writes).toEqual([
+      CLEARED,
+      ["repair-1", "pull_request", "repair_unsupported"],
+    ]);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("(fail) adds two numbers");
+    expect(prompts[0]).toContain("src/changed.ts");
+    expect(prompts[0]).toContain("src/on-main.ts");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toStartWith("CI diagnosis");
+  });
+
+  test("gives the agent no tools", async () => {
+    const { round, requests } = setUp();
+
+    await round();
+
+    expect(requests[0]?.expected.tools).toEqual([]);
+  });
+
+  test("does not ask about a failed fetch of the dependencies", async () => {
+    const { round, writes, prompts } = setUp({
+      logs: { 11: log(FETCH_FAILURE) },
+    });
+
+    await round();
+
+    expect(prompts).toEqual([]);
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "unrelated",
+      "repair_unsupported",
+    ]);
+  });
+
+  test("asks only about the jobs that no rule decides", async () => {
+    const { round, writes, prompts } = setUp({
+      checks: {
+        ok: true,
+        value: {
+          ...CHECKS,
+          checks: [failedJob("install", 10), failedJob("test", 11)],
+        },
+      },
+      logs: { 10: log(FETCH_FAILURE), 11: log("(fail) adds") },
+    });
+
+    await round();
+
+    expect(prompts[0]).not.toContain(FETCH_FAILURE);
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "pull_request",
+      "repair_unsupported",
+    ]);
+  });
+
+  test("is not the combination when the base did not advance", async () => {
+    const { round, writes, prompts } = setUp({
+      mergeBase: MAIN,
+      answers: [{ number: 1, cause: "base_combination" }],
+    });
+
+    await round();
+
+    expect(prompts[0]).not.toContain("src/on-main.ts");
+    expect(writes.at(-1)).toEqual(["repair-1", "undecided", "cause_undecided"]);
+  });
+
+  test("is undecided when the agent gives no answer", async () => {
+    const { round, writes } = setUp({ answers: "timed_out" });
+
+    await round();
+
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "undecided",
+      "diagnosis_failed",
+    ]);
+  });
+
+  test("is undecided when GitHub has no log", async () => {
+    const { round, writes, prompts } = setUp({ logs: {} });
+
+    await round();
+
+    expect(prompts).toEqual([]);
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "undecided",
+      "materials_unreadable",
+    ]);
+  });
+
+  test("is undecided when one of the logs is missing and the rest is unrelated", async () => {
+    const { round, writes } = setUp({
+      checks: {
+        ok: true,
+        value: {
+          ...CHECKS,
+          checks: [failedJob("lost", 12), failedJob("test", 11)],
+        },
+      },
+      answers: [{ number: 1, cause: "unrelated" }],
+    });
+
+    await round();
+
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "undecided",
+      "materials_unreadable",
+    ]);
+  });
+
+  test("is undecided when the failed check is beyond the ones that were read", async () => {
+    const { round, writes } = setUp({
+      checks: { ok: true, value: { ...CHECKS, checks: [], omitted: 3 } },
+    });
+
+    await round();
+
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "undecided",
+      "materials_unreadable",
+    ]);
+  });
+});
+
+describe("a failed CI that is not looked into", () => {
+  test.each<[string, Partial<World>, string]>([
+    ["auto run is off", { autoRun: false }, "auto_run_off"],
+    [
+      "a person pushed the head",
+      { pushedSha: "d".repeat(40) },
+      "head_unverified",
+    ],
+    ["the review goes on", { review: "pending" }, "review_pending"],
+    ["a review is not sent", { review: "unsent" }, "review_unsent"],
+    ["the factory resolves", { conflict: "resolving" }, "conflicting"],
+    [
+      "a person resolves the conflict",
+      { conflict: "person" },
+      "conflict_needs_person",
+    ],
+    ["the findings stay", { review: "not_fixed" }, "findings_not_fixed"],
+    ["the records are broken", { review: "throw" }, "state_unreadable"],
+    [
+      "the usage is high",
+      { stops: ["busy", "auto_run_off", "usage_threshold"] },
+      "usage_threshold",
+    ],
+    ["nobody is logged in", { loggedIn: false }, "not_logged_in"],
+  ])("is told with the reason when %s", async (_name, change, reason) => {
+    const { round, writes, reads, prompts } = setUp(change);
+
+    await round();
+
+    expect(writes).toEqual([["repair-1", reason]]);
+    expect([...reads, ...prompts]).toEqual([]);
+  });
+
+  test("starts while every slot is used, because it uses none", async () => {
+    const { round, prompts } = setUp({ stops: ["busy"] });
+
+    await round();
+
+    expect(prompts).toHaveLength(1);
+  });
+
+  test.each<[string, Partial<World>]>([
+    ["the item is gone", { itemGone: true }],
+    ["no pull request in review failed", { repair: undefined }],
+    ["it was given up", { repair: { ...REPAIR, state: "gave_up" } }],
+    ["it has no pull request", { runs: [{ ...ORIGIN, prNumber: null }] }],
+    ["the head changed", { seen: { ...OPEN, headSha: MAIN } }],
+    // 人が作った PR は、確認待ちの項目の実行に入らない。
+    ["the factory made no pull request", { runs: [] }],
+  ])("writes and reads nothing when %s", async (_name, change) => {
+    const { round, writes, reads } = setUp(change);
+
+    await round();
+
+    expect([...writes, ...reads]).toEqual([]);
+  });
+
+  test("looks only at the latest pull request of an item", async () => {
+    const { round, reads } = setUp({
+      runs: [ORIGIN, { ...ORIGIN, id: "run-0", prNumber: 3 }],
+    });
+
+    await round();
+
+    expect(reads).toEqual(["checks acme/web#7"]);
+  });
+
+  test("waits when the factory stops new work before the agent starts", async () => {
+    const { round, writes } = setUp({ held: true });
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, ["repair-1", "held"]]);
+  });
+});
+
+test("waits for the usage when the limit is reached in the judgement", async () => {
+  const { round, writes } = setUp({ answers: "usage_limited" });
+
+  await round();
+
+  expect(writes).toEqual([CLEARED, ["repair-1", "usage_limited"]]);
+});
+
+describe("a failed CI that changed", () => {
+  test.each<[string, HeadChecks]>([
+    ["closed", { ...CHECKS, state: "closed" }],
+    ["pushed", { ...CHECKS, headSha: MAIN }],
+    ["running again", { ...CHECKS, rollupPending: true }],
+    ["passed", { ...CHECKS, checks: [] }],
+  ])("is left to the sync when it was %s", async (_name, checks) => {
+    const { round, writes, prompts } = setUp({
+      checks: { ok: true, value: checks },
+    });
+
+    await round();
+
+    expect(writes).toEqual([CLEARED]);
+    expect(prompts).toEqual([]);
+  });
+
+  test.each<[string, PullRequestStatus | undefined]>([
+    ["cannot be read", undefined],
+    ["was merged", { state: "merged" }],
+    ["has another head", { ...OPEN, headSha: MAIN }],
+    ["runs its CI again", { ...OPEN, ci: "running" }],
+  ])(
+    "keeps no cause when the pull request %s after the judgement",
+    async (_name, status) => {
+      const { round, writes, prompts } = setUp({ status });
+
+      await round();
+
+      expect(prompts).toHaveLength(1);
+      expect(writes).toEqual([CLEARED]);
+    },
+  );
+
+  test("writes the reason instead when auto run was turned off during the judgement", async () => {
+    const { world, round, writes } = setUp();
+    world.meanwhile = () => {
+      world.autoRun = false;
+    };
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, ["repair-1", "auto_run_off"]]);
+  });
+
+  test("writes the cause while a required status is never reported", async () => {
+    const { round, writes, prompts } = setUp({
+      status: { ...OPEN, ci: "none" },
+    });
+
+    await round();
+    await round();
+
+    expect(prompts).toHaveLength(2);
+    expect(writes.slice(0, 2)).toEqual([
+      CLEARED,
+      ["repair-1", "pull_request", "repair_unsupported"],
+    ]);
+  });
+
+  test.each<[string, PullRequestStatus | undefined]>([
+    ["the pull request", undefined],
+    ["its head", { ...OPEN, headSha: null }],
+    ["its CI", withoutCi(OPEN)],
+  ])(
+    "asks once and writes the cause later when %s could not be read",
+    async (_name, status) => {
+      const { world, round, writes, prompts } = setUp({ status });
+      await round();
+      await round();
+      expect(writes).toEqual([CLEARED]);
+      world.status = OPEN;
+
+      await round();
+
+      expect(prompts).toHaveLength(1);
+      expect(writes).toEqual([
+        CLEARED,
+        ["repair-1", "pull_request", "repair_unsupported"],
+      ]);
+    },
+  );
+
+  test.each<[string, (world: World) => void]>([
+    [
+      "the CI ran again",
+      (world) => {
+        world.status = { ...OPEN, ci: "running" };
+      },
+    ],
+    [
+      "something held it",
+      (world) => {
+        world.review = "pending";
+      },
+    ],
+    [
+      "the same head failed anew",
+      (world) => {
+        world.repair = { ...REPAIR, detectedAt: new Date(NOW_MS + MINUTE) };
+      },
+    ],
+  ])(
+    "asks again when %s before the cause was written",
+    async (_name, change) => {
+      const { world, round, prompts } = setUp({ status: undefined });
+      await round();
+      change(world);
+      await round();
+      world.status = OPEN;
+      world.review = "settled";
+
+      await round();
+
+      expect(prompts).toHaveLength(2);
+    },
+  );
+
+  test("writes nothing when the item was deleted during the judgement", async () => {
+    const { world, round, writes } = setUp();
+    world.meanwhile = () => {
+      world.itemGone = true;
+    };
+
+    await round();
+
+    expect(writes).toEqual([CLEARED]);
+  });
+
+  test("writes nothing when the server stops during the judgement", async () => {
+    const { world, abort, round, writes } = setUp({ answers: "timed_out" });
+    world.meanwhile = () => {
+      abort.abort();
+    };
+
+    await round();
+    await round();
+
+    expect(writes).toEqual([CLEARED]);
+  });
+});
+
+describe("the reads of a failed CI", () => {
+  const NETWORK = { ok: false, failure: "gh_network" } as const;
+
+  test.each<[string, Partial<World>]>([
+    ["the checks", { checks: NETWORK }],
+    ["the pull request", { checks: { ok: true, value: null } }],
+    ["a log", { logs: { 11: NETWORK } }],
+    ["the clone", { sync: "failed" }],
+    ["the merge base", { mergeBase: undefined }],
+    ["the diff", { sync: "throw" }],
+  ])("are tried again for a while when %s fails", async (_name, change) => {
+    const { round, writes, prompts, advance } = setUp(change);
+
+    await round();
+    advance(CI_MATERIALS_RETRY_MS - MINUTE);
+    await round();
+    expect(writes).toEqual([CLEARED, CLEARED]);
+
+    advance(MINUTE);
+    await round();
+
+    expect(prompts).toEqual([]);
+    expect(writes.at(-1)).toEqual([
+      "repair-1",
+      "undecided",
+      "materials_unreadable",
+    ]);
+  });
+
+  test("count the time again after the failure was gone", async () => {
+    const { world, round, writes, advance } = setUp({ checks: NETWORK });
+    await round();
+    world.repair = undefined;
+    await round();
+    world.repair = REPAIR;
+    advance(CI_MATERIALS_RETRY_MS);
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, CLEARED]);
+  });
+
+  test.each<[string, Partial<World>, Partial<World>]>([
+    ["a hold", { stops: ["usage_threshold"] }, { stops: [] }],
+    ["a lost login", { loggedIn: false }, { loggedIn: true }],
+    [
+      "a successful read",
+      { checks: { ok: true, value: CHECKS }, status: undefined },
+      { checks: NETWORK },
+    ],
+    [
+      "a read of a running CI",
+      { checks: { ok: true, value: { ...CHECKS, rollupPending: true } } },
+      { checks: NETWORK },
+    ],
+  ])("count the time again after %s", async (_name, during, after) => {
+    const { world, round, writes, advance } = setUp({ checks: NETWORK });
+    await round();
+    Object.assign(world, during);
+    advance(CI_MATERIALS_RETRY_MS);
+    await round();
+    // 覚えた原因を使わず、読み直させる。
+    world.repair = { ...REPAIR, reason: null };
+    Object.assign(world, after);
+
+    await round();
+
+    expect(JSON.stringify(writes)).not.toContain("materials_unreadable");
+  });
+
+  test("count the time again after the reads were held back", async () => {
+    const { round, writes, backoff, advance } = setUp({ checks: NETWORK });
+    await round();
+    backoff.set(NOW_MS + CI_MATERIALS_RETRY_MS);
+    advance(MINUTE);
+    await round();
+    advance(CI_MATERIALS_RETRY_MS);
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, CLEARED]);
+  });
+
+  test.each<[string, Partial<World>]>([
+    ["checks", { checks: { ok: false, failure: "gh_rate_limited" } }],
+    ["logs", { logs: { 11: { ok: false, failure: "gh_rate_limited" } } }],
+    ["pull request", { status: undefined, rateLimited: true }],
+  ])(
+    "are held back for ten minutes at the rate limit (%s)",
+    async (_name, change) => {
+      const { round, writes, reads, backoff, advance } = setUp(change);
+
+      await round();
+      expect(backoff.untilMs()).toBe(NOW_MS + 10 * MINUTE);
+      advance(9 * MINUTE);
+      await round();
+
+      expect(reads).toHaveLength(1);
+      expect(writes).toEqual([CLEARED]);
+    },
+  );
+});
+
+describe("a failed CI that a person was told of", () => {
+  const TOLD: Partial<World> = {
+    repair: { ...REPAIR, reason: "auto_run_off" },
+  };
+
+  test("keeps the reason until the cause is written", async () => {
+    const { round, writes } = setUp(TOLD);
+
+    await round();
+
+    expect(writes).toEqual([
+      ["repair-1", "pull_request", "repair_unsupported"],
+    ]);
+  });
+
+  test.each<[string, Partial<World>]>([
+    ["the review", { review: "pending" }],
+    ["the usage", { stops: ["usage_threshold"] }],
+    ["an update found by the judgement", { held: true }],
+  ])(
+    "keeps the reason while the factory waits for %s",
+    async (_name, change) => {
+      const { round, writes } = setUp({ ...TOLD, ...change });
+
+      await round();
+
+      expect(writes).toEqual([]);
+    },
+  );
+
+  test.each<[string, Partial<World>, string]>([
+    ["a pushed head", { pushedSha: MAIN }, "head_unverified"],
+    ["a lost login", { loggedIn: false }, "not_logged_in"],
+  ])(
+    "tells the newer reason of a person: %s",
+    async (_name, change, reason) => {
+      const { round, writes } = setUp({ ...TOLD, ...change });
+
+      await round();
+
+      expect(writes).toEqual([["repair-1", reason]]);
+    },
+  );
+});
+
+describe("a round", () => {
+  test("does not start while another one runs", async () => {
+    const { round, prompts } = setUp();
+
+    await Promise.all([round(), round()]);
+
+    expect(prompts).toHaveLength(1);
+  });
+
+  test("goes on to the next failure after an error", async () => {
+    const { world, round, errors, prompts } = setUp({
+      runs: [
+        { ...ORIGIN, id: "run-2", workItemId: "item-2", repository: "acme/x" },
+        ORIGIN,
+      ],
+    });
+    world.failingRepository = "acme/x";
+
+    await round();
+
+    expect(errors).toHaveLength(1);
+    expect(prompts).toHaveLength(1);
+  });
+});

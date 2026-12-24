@@ -9,6 +9,7 @@ import type { GithubIssues } from "@/server/application/ports/github-issues";
 import type { GithubReviews } from "@/server/application/ports/github-reviews";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+import { createGhCiJobs } from "@/server/infrastructure/gh/gh-ci-jobs";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
@@ -66,6 +67,7 @@ export function createReadAdapters(options: {
   const replies = createGhReviewReplies(shared);
   const reader = createGhReader(shared);
   const mergeChecks = createGhMergeChecks(shared);
+  const ciJobs = createGhCiJobs(shared);
   const reviewPullRequests = createGhReviewPullRequests(shared);
   const repositories = createGhRepositories({
     ...shared,
@@ -106,6 +108,7 @@ export function createReadAdapters(options: {
     reader,
     comments,
     mergeChecks,
+    ciJobs,
     reviewPullRequests,
     issues,
     reviews,

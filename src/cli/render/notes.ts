@@ -79,6 +79,8 @@ export function rowNote(
       readonly factoryWait?: WorkItemSummary["factoryWait"];
       /** PR の確認待ちの項目の、今の PR の危険度の段階。高ければ、人の番の行の PR の番号の後ろに添える。 */
       readonly riskTier?: WorkItemSummary["riskTier"];
+      /** PR の確認待ちの項目の PR の CI が落ちていて、人が動く番か。真なら、PR の番号の後ろに、落ちていることを添える。 */
+      readonly pullRequestCiFailed?: WorkItemSummary["pullRequestCiFailed"];
       /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
       readonly issueChanged?: WorkItemSummary["issueChanged"];
       /** マージのコミットの CI を待つ項目の、人に知らせる問題。あれば、PR の番号の後ろに、問題を添える。 */

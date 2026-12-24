@@ -8,6 +8,7 @@ import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRunControl } from "@/server/application/run-control";
 import { TRAILER } from "@/server/application/run-work-item-context.test-support";
@@ -255,6 +256,8 @@ function setUp(options: Options = {}) {
   // GitHub の PR の状態を取り込み、衝突していれば、自動の解消を並べる。
   const sync = () =>
     createSyncPullRequests({
+      recordCi: () => {},
+      backoff: createQueryBackoff(),
       finishReviews: () => undefined,
       runs,
       control: createRunControl(),

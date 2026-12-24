@@ -6,6 +6,7 @@ import type { FoundRepository } from "@/server/application/ports/github-reposito
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
@@ -227,6 +228,8 @@ function build(settings: { autoRun: boolean }) {
     },
   });
   const sync = createSyncPullRequests({
+    recordCi: () => {},
+    backoff: createQueryBackoff(),
     finishReviews: () => undefined,
     runs,
     control: createRunControl(),

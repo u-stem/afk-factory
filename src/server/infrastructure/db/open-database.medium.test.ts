@@ -327,6 +327,7 @@ describe("openDatabase", () => {
       ["away_periods"],
       ["change_request_entries"],
       ["change_requests"],
+      ["ci_repairs"],
       ["comment_intake"],
       ["counters"],
       ["design_redos"],

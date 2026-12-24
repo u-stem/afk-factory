@@ -5,7 +5,6 @@ import {
   REACTION_PAUSE_MS,
 } from "@/server/application/add-eyes-reactions";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
-import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import type {
   CommentIntakeStore,
@@ -20,6 +19,7 @@ import type {
   InReviewRun,
   Run,
 } from "@/server/application/ports/run-repository";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import type {
@@ -311,7 +311,7 @@ function setUp(options: Options = {}) {
   };
 
   const holds = createCommentIntakeHolds();
-  const backoff = createCommentIntakeBackoff();
+  const backoff = createQueryBackoff();
   const ids = Array.from({ length: 100 }, (_, index) => `id-${index + 1}`);
   const receive = createReceiveGithubComments({
     runs: {

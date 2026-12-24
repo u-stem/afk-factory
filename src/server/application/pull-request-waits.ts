@@ -1,5 +1,6 @@
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import type { CurrentCiRepair } from "@/server/application/current-ci-repair";
 import type { FactoryStop } from "@/server/application/factory-stops";
 import {
   type FindingHold,
@@ -40,6 +41,7 @@ import {
   isFindingOnly,
   someEntryAnswers,
 } from "@/server/domain/change-request";
+import { ciRepairActor } from "@/server/domain/ci-repair";
 import { inputState } from "@/server/domain/input-request";
 import {
   type FactoryWait,
@@ -71,7 +73,7 @@ type InvalidRereview = "skip" | "throw";
 /** 確認待ちの PR と、並んでいる修正依頼が、待っているものを読む関数の組。 */
 export type PullRequestWaits = {
   /**
-   * 確認待ちの項目の PR が、レビューと修正依頼の何を待っているかを返す。
+   * 確認待ちの項目の PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているかを返す。
    *
    * 再レビューの判断の記録を読めなければ、その判断は待っていないとし、例外は `onError` に渡す。ほかの待ちは、そのまま返す。
    *
@@ -96,6 +98,19 @@ export type PullRequestWaits = {
     item: PullRequestItem,
     runs: () => readonly Run[],
   ) => FactoryWait | null;
+  /**
+   * 確認待ちの項目の PR の、レビューの側の待ちだけを返す。
+   *
+   * CI の失敗を直し始めてよいかの確かめ(`createCiReviewHold`)が使う。修正依頼と CI の失敗は見ない。
+   * 記録の値が正しくないときの例外は、受けない。読めないのに、待つものがないと答えないためである。
+   *
+   * @param item PR の項目。
+   * @param origin PR を作った実行。
+   */
+  readonly reviewWaitOf: (
+    item: PullRequestItem,
+    origin: Run,
+  ) => PullRequestWait | null;
   /**
    * 並んでいる修正依頼を止めているものと、それを解く側を返す。
    *
@@ -192,6 +207,8 @@ export function createPullRequestWaits(deps: {
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
   readonly overlapOf: (origin: Run) => OccupancyWait | undefined;
+  /** PR の、まだ片づいていない CI の失敗を読む。 */
+  readonly ciRepair: CurrentCiRepair;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): PullRequestWaits {
@@ -433,6 +450,24 @@ export function createPullRequestWaits(deps: {
       ]),
     );
 
+  // PR のいちばん新しいレビューの項目。なければ undefined。
+  const latestReviewOf = (
+    item: PullRequestItem,
+    origin: Run | undefined,
+  ): WorkItem | undefined =>
+    origin === undefined || origin.prNumber === null
+      ? undefined
+      : deps.reviewLinks.reviewItemsOf(item, {
+          repository: origin.repository,
+          repositoryId: origin.repositoryId,
+          prNumber: origin.prNumber,
+        }).items[0];
+
+  const ciFailureOf = (origin: Run | undefined) => {
+    const repair = origin === undefined ? undefined : deps.ciRepair(origin.id);
+    return repair === undefined ? null : ciRepairActor(repair);
+  };
+
   // PR の項目が待っているものと、それを決めた材料。待ちを決めない項目(確認待ちでない、PR を作る流れでない)は null。
   const readOf = (
     item: PullRequestItem,
@@ -444,19 +479,13 @@ export function createPullRequestWaits(deps: {
     }
     const origin = latestImplementationRun(readRuns());
     const request = deps.changeRequests.findQueued(item.id);
-    const review =
-      origin === undefined || origin.prNumber === null
-        ? undefined
-        : deps.reviewLinks.reviewItemsOf(item, {
-            repository: origin.repository,
-            repositoryId: origin.repositoryId,
-            prNumber: origin.prNumber,
-          }).items[0];
+    const review = latestReviewOf(item, origin);
     const wait = judgePullRequestWait({
       review:
         review === undefined ? null : reviewFactsOf(review, invalidRereview),
       changeRequest:
         request === undefined ? null : { stop: requestWaitOf(request, origin) },
+      ciFailure: ciFailureOf(origin),
     });
     return { origin, review, request, wait };
   };
@@ -490,6 +519,14 @@ export function createPullRequestWaits(deps: {
             !someEntryAnswers("isAskedByPerson", request?.entries ?? []),
         });
       }),
+    reviewWaitOf: (item, origin) => {
+      const review = latestReviewOf(item, origin);
+      return judgePullRequestWait({
+        review: review === undefined ? null : reviewFactsOf(review, "throw"),
+        changeRequest: null,
+        ciFailure: null,
+      });
+    },
     requestWaitOf,
     askedWaitOf,
   };

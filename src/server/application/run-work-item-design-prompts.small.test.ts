@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { WORK_METHODS } from "@/server/application/bundled-methods.test-support";
 import {
   designLines,
   designParts,
@@ -46,9 +47,13 @@ const IMPLEMENT_WITH_DESIGN = [
   "作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、出力を渡して直しを頼みます。作業の間は、変えたものに関わるテストと検証だけを、変えた直後に流してください。すべてを自分で流す必要はありません。",
   "",
   [
+    "次の `<method>` の中は、この工程の進め方です。従ってください。この頼みの決まりと食い違うときは、決まりを優先してください。",
+    "<method>",
     "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
+    "",
     "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、この作業で終えてください。",
     "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
+    "</method>",
   ].join("\n"),
   "",
   [
@@ -107,9 +112,23 @@ const IMPLEMENT_WITH_DESIGN = [
 
 describe("implementPrompt with a design", () => {
   test("gives the implementation the design as the plan, in fences", () => {
-    expect(implementPrompt(ITEM, nonce, [designPlan(DESIGN)])).toBe(
-      IMPLEMENT_WITH_DESIGN,
-    );
+    expect(
+      implementPrompt(
+        ITEM,
+        nonce,
+        [designPlan(DESIGN)],
+        undefined,
+        WORK_METHODS,
+      ),
+    ).toBe(IMPLEMENT_WITH_DESIGN);
+  });
+
+  test("uses the method that a product or a repository put in the place of the bundled one", () => {
+    expect(
+      implementPrompt(ITEM, nonce, [], undefined, [
+        { name: "afk-implement.md", content: "Write the test first.\n" },
+      ]),
+    ).toContain("<method>\nWrite the test first.\n</method>");
   });
 
   test("leaves the prompt without a design as it was", () => {
@@ -287,6 +306,36 @@ describe("designLines for a design that a person approved", () => {
 });
 
 describe("designPrompt", () => {
+  test("asks for other plans of a big decision in the bundled method", () => {
+    expect(
+      designPrompt(
+        ITEM,
+        nonce,
+        undefined,
+        undefined,
+        undefined,
+        {},
+        undefined,
+        WORK_METHODS,
+      ),
+    ).toContain("ほかの案も考えてください");
+  });
+
+  test("keeps asking for the affected places when the method is replaced", () => {
+    expect(
+      designPrompt(
+        ITEM,
+        nonce,
+        undefined,
+        undefined,
+        undefined,
+        {},
+        undefined,
+        [{ name: "afk-design.md", content: "Draw first." }],
+      ),
+    ).toContain("動きが変わる、ほかの場所、状態、場合を、必ず調べてください");
+  });
+
   const prompt = designPrompt(ITEM, nonce);
 
   test("asks to design before the implementation", () => {

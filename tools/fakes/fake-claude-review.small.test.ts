@@ -66,6 +66,7 @@ describe("isReviewPrompt", () => {
         isReviewPrompt(
           preReviewPrompt(
             {
+              methods: [],
               item: { title: "Show the stock", description: "Details" },
               patchPath: "/work/change.patch",
               aspects: ["acceptance", "impact"],

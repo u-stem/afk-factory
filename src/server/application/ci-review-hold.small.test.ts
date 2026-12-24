@@ -1,0 +1,197 @@
+import { expect, test } from "bun:test";
+
+import { createCiReviewHold } from "@/server/application/ci-review-hold";
+import type { Run } from "@/server/application/ports/run-repository";
+import { createRunFixture } from "@/server/application/run-fixture.test-support";
+import { CI_REVIEW_GRACE_MS } from "@/server/domain/ci-failure-cause";
+import type { CiRepairFacts } from "@/server/domain/ci-repair";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { ReviewFinding } from "@/server/domain/pull-request-review";
+import type { WorkItem } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-20T00:00:00.000Z");
+const HEAD = "a".repeat(40);
+const ITEM: WorkItem = {
+  id: "item-1",
+  source: "ui",
+  number: 1,
+  title: "Add a wait",
+  kind: "feature",
+  description: "",
+  productId: "product-1",
+  effectiveProductId: "product-1",
+  repository: null,
+  status: "in_review",
+  position: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+const runOf = createRunFixture(NOW);
+const ORIGIN = runOf({
+  id: "run-1",
+  workItemId: "item-1",
+  prNumber: 7,
+  autoReviewReasons: ["many_lines"],
+  finishedAt: NOW,
+});
+
+type Options = {
+  readonly origin?: Partial<Run>;
+  readonly waiting?: boolean;
+  readonly held?: boolean;
+  /** ファクトリーが、指摘を渡すかを決めるのを待つ、レビューの実行の ID。 */
+  readonly undecided?: string;
+  readonly reviewStatus?: WorkItem["status"];
+  readonly reviewOn?: boolean;
+  /** レビューの項目ごとの、実行。省くと、レビューの項目がない。 */
+  readonly reviews?: readonly (readonly Run[])[];
+  readonly elapsedMs?: number;
+  readonly unreadable?: boolean;
+};
+
+function holdOf(options: Options = {}) {
+  const errors: unknown[] = [];
+  const reviews = options.reviews ?? [];
+  const hold = createCiReviewHold({
+    waits: {
+      reviewWaitOf: () => {
+        if (options.unreadable === true) throw new Error("invalid row");
+        return options.waiting === true
+          ? { reason: "review_queued", cause: null, actor: "factory" }
+          : null;
+      },
+    },
+    reviewHold: () => options.held ?? false,
+    findingFixes: {
+      handoffUndecided: (id) => id === options.undecided,
+    },
+    reviewLinks: {
+      reviewItemsOf: () => ({
+        items: reviews.map((_, index) => ({
+          ...ITEM,
+          id: `review-${index}`,
+          kind: "review" as const,
+          status: options.reviewStatus ?? "reported",
+        })),
+        verified: true,
+      }),
+    },
+    runs: {
+      listByWorkItem: (id) => reviews[Number(id.replace("review-", ""))] ?? [],
+    },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: options.reviewOn ?? true,
+      }),
+    },
+    clock: { now: () => new Date(NOW.getTime() + (options.elapsedMs ?? 0)) },
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+  return {
+    answer: hold(ITEM, { ...ORIGIN, ...options.origin }, HEAD),
+    errors,
+  };
+}
+
+const FINDING: ReviewFinding = {
+  path: null,
+  line: null,
+  label: "must",
+  depth: null,
+  aspect: null,
+  title: "The test fails",
+  body: "Fix it.",
+  checked: [],
+};
+
+// 指摘の数だけが違う報告。
+function reported(headSha: string, findings: number): Run {
+  return runOf({
+    reviewReport: {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "",
+      findings: Array.from({ length: findings }, () => FINDING),
+      unverified: [],
+      checked: [],
+      ciFailed: true,
+      aspects: null,
+      headSha,
+      mode: "read_only",
+      executed: false,
+      ranPrCode: null,
+      previous: null,
+      unstructured: false,
+      truncated: false,
+    },
+  });
+}
+
+test.each<[string, Options, CiRepairFacts["review"]]>([
+  ["the review waits", { waiting: true }, "pending"],
+  [
+    "the factory decides on the findings",
+    {
+      held: true,
+      undecided: "older",
+      reviews: [[reported(HEAD, 0)], [runOf({ id: "older" })]],
+    },
+    "pending",
+  ],
+  [
+    "an older review runs",
+    { held: true, reviewStatus: "running", reviews: [[runOf()]] },
+    "pending",
+  ],
+  [
+    "a person has to send the review",
+    { held: true, reviews: [[reported(HEAD, 1)], []] },
+    "unsent",
+  ],
+  ["the asked review has no item yet", {}, "pending"],
+  ["no review came in time", { elapsedMs: CI_REVIEW_GRACE_MS }, "settled"],
+  ["no review was asked", { origin: { autoReviewReasons: [] } }, "settled"],
+  [
+    "the review was not judged",
+    { origin: { autoReviewReasons: null } },
+    "settled",
+  ],
+  ["the reviews are off", { reviewOn: false }, "settled"],
+  ["the run has no pull request", { origin: { prNumber: null } }, "settled"],
+  ["the review found nothing", { reviews: [[reported(HEAD, 0)]] }, "settled"],
+  ["the review has no report", { reviews: [[runOf()]] }, "settled"],
+  [
+    "the review read an older head",
+    { reviews: [[reported("b".repeat(40), 1)]] },
+    "settled",
+  ],
+  [
+    "a review of this head left a finding",
+    { reviews: [[reported(HEAD, 0)], [reported(HEAD, 1)]] },
+    "not_fixed",
+  ],
+  [
+    "a newer report has no finding",
+    { reviews: [[reported(HEAD, 0), reported(HEAD, 1)]] },
+    "settled",
+  ],
+  [
+    "a report cannot be read",
+    {
+      reviews: [[reported(HEAD, 1)], [runOf({ reviewReportUnreadable: true })]],
+    },
+    "unreadable",
+  ],
+])("answers when %s", (_name, options, expected) => {
+  expect(holdOf(options)).toEqual({ answer: expected, errors: [] });
+});
+
+test("does not take a broken record for a settled review", () => {
+  const { answer, errors } = holdOf({ unreadable: true });
+
+  expect(answer).toBe("unreadable");
+  expect(errors).toHaveLength(1);
+});

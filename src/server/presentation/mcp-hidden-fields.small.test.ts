@@ -125,6 +125,7 @@ const LISTED: ListedWorkItem = {
   startBlocker: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  pullRequestCiFailed: false,
   issueChanged: false,
   postMergeProblem: null,
   childrenProgress: null,
@@ -164,6 +165,7 @@ const DETAIL: WorkItemDetail = {
   children: [],
   childrenProgress: null,
   pullRequestConflicting: false,
+  ciRepairs: [],
   openPointCount: 0,
   issue: null,
   pullRequest: null,
@@ -315,6 +317,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      pullRequestCiFailed:
+        "A hint for the row on the screen; the caller reads pull_request_ci_failed in the attention of the factory instead.",
       issueChanged:
         "A hint for the row on the screen; the caller reads issue_changed in the attention of the factory instead.",
       postMergeProblem:
@@ -372,6 +376,8 @@ const CASES: readonly Case[] = [
         "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item and the trashed ones in split.trashedChildCount, which also tells why the parent does not complete by itself.",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      ciRepairs:
+        "A hint for the notice on the screen; the caller reads pull_request_ci_failed in the attention of the factory instead.",
       openPointCount:
         "A hint for the screen beside the link of the pull request; the points are in the text of the pull request, which the MCP entry does not carry (docs/development/entries.md).",
       patternJudgementPending:

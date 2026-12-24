@@ -891,6 +891,51 @@ export const changeRequests = sqliteTable(
   ],
 );
 
+// 確認待ちの PR の、CI の失敗と、ファクトリーがしたことの記録。PR を作った実行(`origin_run_id`)と、先頭のコミットの組ごとに1行。
+// CI のログの文は持たない。リポジトリのコードが書く文字列を、残さないため。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const ciRepairs = sqliteTable(
+  "ci_repairs",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    originRunId: text("origin_run_id")
+      .notNull()
+      .references(() => runs.id),
+    // 失敗を見つけた、PR の先頭のコミット。
+    headSha: text("head_sha").notNull(),
+    // 値は domain が決め(`CiRepairState`、`CiFailureCause`、`CiRepairReason`)、CHECK を付けない。
+    state: text("state").notNull(),
+    // 原因を分ける前は NULL。
+    cause: text("cause"),
+    // 直し始めない理由か、直さないと決めた理由。なければ NULL。
+    reason: text("reason"),
+    // 流し直したジョブの ID(GitHub の整数)の JSON の配列。流し直していなければ NULL。
+    rerunJobIds: text("rerun_job_ids"),
+    rerunAt: integer("rerun_at", { mode: "timestamp_ms" }),
+    // 直すために並べた修正依頼。なければ NULL。
+    changeRequestId: text("change_request_id").references(
+      () => changeRequests.id,
+    ),
+    // 次の時刻は、どれも UTC のミリ秒。まだなら NULL。
+    detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
+    diagnosedAt: integer("diagnosed_at", { mode: "timestamp_ms" }),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。PR を作った実行の列は、次の一意の索引の先頭にある。
+    index("ci_repairs_work_item_id_idx").on(table.workItemId),
+    index("ci_repairs_change_request_id_idx").on(table.changeRequestId),
+    uniqueIndex("ci_repairs_origin_run_id_head_sha_unique").on(
+      table.originRunId,
+      table.headSha,
+    ),
+  ],
+);
+
 // 修正依頼の中身。人が頼んだことを、1件1行で持つ。依頼(`change_requests`)は、1つ以上の行を持つ。
 // 画面と CLI で打った依頼は `screen` の1行になる。GitHub のコメントから受け取った依頼は、コメントごとに1行になる。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

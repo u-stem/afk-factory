@@ -32,6 +32,7 @@ import {
   permissionsSettingsSchema,
   safeServers,
 } from "@/server/infrastructure/agent/extension-files";
+import { dropInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 
 const INSTRUCTIONS_PATH = "instructions.md";
 const MCP_PATH = "mcp.json";
@@ -286,7 +287,7 @@ async function readMethods(reading: Reading): Promise<MethodFile[]> {
     }
     const content = await reading.text(path);
     if (content === undefined) continue;
-    const file = { name, content };
+    const file = { name, content: dropInstructionNotes(content) };
     const problem = methodProblem(file);
     if (problem !== undefined) reading.fail(path, problem);
     else if (isBlankMethod(file)) reading.skipped.push(blankMethodNote(path));

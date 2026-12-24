@@ -14,8 +14,10 @@ import { z } from "zod";
 import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import { requirementsPrompt } from "@/server/application/run-work-item-requirements-prompts";
+import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
+import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
 import { FINDING_ANSWERS_FORMAT } from "@/server/infrastructure/agent/finding-answers";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
@@ -34,6 +36,9 @@ import {
 } from "@/server/infrastructure/review-report";
 
 import { type Fakes, writeFakes } from "./fakes";
+
+// 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
+const METHODS = FACTORY_STAGE.methods ?? [];
 
 // サーバーがエージェントに渡す、答えの形のすべてに、偽の claude がどう答えるかを確かめる。
 // 答える形は、サーバーの読み方が受ける答えを返す。答えない形は、2 で終わる。
@@ -163,6 +168,12 @@ const ANSWERED = [
       PATTERN_ROUTING_FORMAT.parse(value) !== undefined,
   },
   {
+    name: "causes of a failed CI",
+    jsonSchema: CI_DIAGNOSIS_FORMAT.jsonSchema,
+    prompt: "次のログは、番号1のジョブのものです。",
+    accepts: (value: unknown) => CI_DIAGNOSIS_FORMAT.parse(value)?.length === 1,
+  },
+  {
     name: "claims of the pull request body",
     jsonSchema: CLAIM_JUDGE_FORMAT.jsonSchema,
     prompt: "Check the claims of the body.",
@@ -274,6 +285,7 @@ describe("the read of the change before a pull request", () => {
     writeFileSync(join(root, "fake-agent.json"), '{"mode":"commit"}\n');
     const prompt = preReviewPrompt(
       {
+        methods: METHODS,
         item: { title: "Show the stock", description: "Details" },
         patchPath: "/work/change.patch",
         aspects: ["acceptance", "impact"],

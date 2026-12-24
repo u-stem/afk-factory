@@ -1007,6 +1007,7 @@ function continuationTask(context: RunContext): string {
     () => deps.ids.generate(),
     plannedOf(context),
     recordingScriptFor(context),
+    context.methods,
   );
 }
 
@@ -1137,6 +1138,7 @@ async function patternTask(context: RunContext): Promise<string> {
         nextNonce,
         plannedOf(context),
         recordingScriptFor(context),
+        context.methods,
       );
   }
 }
@@ -1152,6 +1154,7 @@ function reviewTask(context: RunContext): string {
       mode: target.mode,
       ci: target.ci,
       aspects: target.aspects,
+      methods: context.methods,
       ...target.facts,
     },
     () => context.deps.ids.generate(),

@@ -127,6 +127,19 @@ describe("rowNote", () => {
       "PR #12 · 衝突しています",
     ],
     [
+      "that the CI of the pull request failed after the pull request",
+      summary({
+        status: "in_review",
+        pullRequestCiFailed: true,
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12 · CI が落ちています",
+    ],
+    [
       "the high risk right after the pull request",
       summary({
         status: "in_review",

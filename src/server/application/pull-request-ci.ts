@@ -1,13 +1,21 @@
+import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import {
   CI_REGISTER_GRACE_MS,
   type CiProgress,
 } from "@/server/domain/commit-checks";
 
+/** 取り込みが読んだ、開いている PR の値。 */
+export type SeenPullRequest = Extract<
+  PullRequestStatus,
+  { readonly state: "open" }
+>;
+
 /**
  * GitHub を読んで決めた、確認待ちの PR の先頭のコミットと、その CI の進み具合を、メモリに持つ。
  *
  * 鍵は、PR を作った実行の ID である(`PullRequestConflicts` と同じ)。閉じた PR の記録が、やり直した後の PR に掛からないようにするため。
- * PR の取り込みが、GitHub を読むたびに書き、ファクトリーの状態の `checkablePullRequests` が読む。
+ * PR の取り込みが、GitHub を読むたびに書き、ファクトリーの状態の `checkablePullRequests` と、CI の失敗の記録(`createRecordCiResult`)が読む。
+ * CI の失敗の見張り(`createRepairFailedCi`)が、GitHub に問い合わせ直さずに直し始めてよいかを確かめるために、PR の値も持つ。
  * サーバーを起こし直すと消える。次の回に読み直すので、持ち越さなくてよい。
  */
 export type PullRequestCi = {
@@ -21,13 +29,17 @@ export type PullRequestCi = {
    * @param headSha PR の先頭のコミット。
    * @param ci 先頭のコミットの CI の進み具合。読めなかったときは undefined。
    * @param listedAtMs 読む PR を決めた時刻(UTC のミリ秒)。省けば今の時刻。読む間に修正の実行が始まっても、その前に読んだものとするため。
+   * @param pullRequest 読んだ PR の値。
    */
   set(
     originRunId: string,
     headSha: string,
     ci: CiProgress | undefined,
     listedAtMs?: number,
+    pullRequest?: SeenPullRequest,
   ): void;
+  /** 最後に読んだ PR の値を返す。読んでいなければ undefined。 */
+  seen(originRunId: string): SeenPullRequest | undefined;
   /**
    * PR の CI が終わった先頭のコミットを返す。
    *
@@ -55,6 +67,7 @@ type Entry = {
   readonly sinceMs: number;
   /** 最後に書いた時刻(ミリ秒)。読む PR を決めた時刻である。 */
   readonly readAtMs: number;
+  readonly pullRequest: SeenPullRequest | undefined;
 };
 
 /**
@@ -65,7 +78,7 @@ type Entry = {
 export function createPullRequestCi(clock: () => number): PullRequestCi {
   const entries = new Map<string, Entry>();
   return {
-    set(originRunId, headSha, ci, listedAtMs) {
+    set(originRunId, headSha, ci, listedAtMs, pullRequest) {
       const entry = entries.get(originRunId);
       const sameHead = entry?.headSha === headSha;
       entries.set(originRunId, {
@@ -73,8 +86,10 @@ export function createPullRequestCi(clock: () => number): PullRequestCi {
         ci: ci ?? (sameHead ? entry.ci : "running"),
         sinceMs: sameHead ? entry.sinceMs : clock(),
         readAtMs: listedAtMs ?? clock(),
+        pullRequest,
       });
     },
+    seen: (originRunId) => entries.get(originRunId)?.pullRequest,
     finishedHead(originRunId, notReadBeforeMs) {
       const entry = entries.get(originRunId);
       if (entry === undefined) return undefined;

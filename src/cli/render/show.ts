@@ -18,6 +18,7 @@ import {
   childDependsText,
   childrenCountText,
 } from "@/shared/children-progress-text";
+import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
@@ -587,6 +588,20 @@ function pullRequestConflictLines(
   );
   if (notice === undefined) return [];
   return [env.style.bold(notice.title), ...dimSentence(notice.detail, env), ""];
+}
+
+// PR の CI が落ちたときの節。文は、画面の詳細の知らせと同じである。前の先頭の失敗は、短い SHA を付けて並べる。
+function ciRepairLines(detail: Detail, env: RenderEnv): string[] {
+  const notice = ciRepairNotice(detail);
+  if (notice === undefined) return [];
+  return [
+    env.style.bold(notice.title),
+    ...dimSentence(notice.detail, env),
+    ...notice.earlier.flatMap(({ head, text }) =>
+      dimSentence(`${head} ${text}`, env),
+    ),
+    "",
+  ];
 }
 
 // PR の本文に、人が決める点が残っているときの節。数の文は、画面の右の欄と同じである。
@@ -1919,6 +1934,7 @@ export function renderDetail(
     "",
     ...commentIntakeLines(detail, env),
     ...pullRequestConflictLines(detail, runs, env),
+    ...ciRepairLines(detail, env),
     ...openPointsLines(detail, env),
     ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),

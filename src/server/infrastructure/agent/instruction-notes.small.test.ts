@@ -1,10 +1,26 @@
 import { describe, expect, test } from "bun:test";
 
-import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
+import {
+  dropInstructionNotes,
+  removeInstructionNotes,
+} from "@/server/infrastructure/agent/instruction-notes";
 
 function remove(text: string): string {
   return removeInstructionNotes(text, "rules.md");
 }
+
+describe("dropInstructionNotes", () => {
+  test.each([
+    ["takes out a reason", "<!-- 理由: x -->\n\na\n", "a\n"],
+    [
+      "keeps a reason that is not closed",
+      "<!-- 理由: x\na\n",
+      "<!-- 理由: x\na\n",
+    ],
+  ])("%s", (_name, text, passed) => {
+    expect(dropInstructionNotes(text)).toBe(passed);
+  });
+});
 
 describe("removeInstructionNotes", () => {
   test.each([

@@ -12,7 +12,6 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
-import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
@@ -41,6 +40,7 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
@@ -154,6 +154,7 @@ beforeEach(async () => {
   const blocks = createStartBlocks();
   const pullRequestConflicts = createPullRequestConflicts();
   const pullRequestWaits = createPullRequestWaits({
+    ciRepair: () => undefined,
     workItems: repository,
     products: productRepository,
     runs: runRepository,
@@ -230,6 +231,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
+      ciRepair: () => undefined,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),
       factoryStops: () => [],
@@ -240,6 +242,7 @@ beforeEach(async () => {
       splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
+      ciRepairsOf: () => [],
       pullRequestWaits,
       fixRereviews: createSqliteFixRereviewStore(db),
       splits: createSqliteWorkItemSplitRepository(db),
@@ -258,7 +261,7 @@ beforeEach(async () => {
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
-      backoff: createCommentIntakeBackoff(),
+      backoff: createQueryBackoff(),
       automatedIdle: () => undefined,
       factoryStops: () => [],
       findingHolds: { labelOf: () => undefined },
@@ -398,6 +401,7 @@ beforeEach(async () => {
       grouping: { byCheck: false },
     }),
     getFactory: createGetFactory({
+      ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },

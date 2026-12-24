@@ -1,4 +1,5 @@
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
+import { createGhCiJobs } from "@/server/infrastructure/gh/gh-ci-jobs";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
@@ -126,6 +127,13 @@ export function createGhAdapters(
       pageCap: limits.issues.pageCap,
       maxStdoutBytes: limits.issues.maxStdoutBytes,
       log,
+    }),
+    // 見張りの中で、CI が落ちた PR のチェックを読む。Issue と同じ上限を使う。
+    ciJobs: createGhCiJobs({
+      command: GH_COMMAND,
+      registry,
+      timeoutMs: limits.issues.timeoutMs,
+      maxStdoutBytes: limits.issues.maxStdoutBytes,
     }),
     // API の要求の中で、PR を1つ読む。時間だけは、`timeoutMs` に縮める。
     reviewPullRequestsForRequest: createGhReviewPullRequests({

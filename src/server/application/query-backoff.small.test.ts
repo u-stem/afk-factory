@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 
-describe("createCommentIntakeBackoff", () => {
+describe("createQueryBackoff", () => {
   test("holds no back-off at first", () => {
-    expect(createCommentIntakeBackoff().untilMs()).toBe(0);
+    expect(createQueryBackoff().untilMs()).toBe(0);
   });
 
   test("holds the time that was given", () => {
-    const backoff = createCommentIntakeBackoff();
+    const backoff = createQueryBackoff();
 
     backoff.set(1_000);
 
@@ -16,7 +16,7 @@ describe("createCommentIntakeBackoff", () => {
   });
 
   test("replaces the time that was given before", () => {
-    const backoff = createCommentIntakeBackoff();
+    const backoff = createQueryBackoff();
     backoff.set(1_000);
 
     backoff.set(2_000);

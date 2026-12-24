@@ -12,6 +12,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import {
+  REVIEW_METHODS,
+  WORK_METHODS,
+} from "@/server/application/bundled-methods.test-support";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { existingInstructionPath } from "@/server/domain/claude-md";
@@ -40,6 +44,9 @@ import {
 } from "@/server/infrastructure/agent/extension-files";
 import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
+
+// 設計の節の書き方のファイル。頼みの文に入れずに、エージェントに読ませる。
+const SECTION_METHOD = /^afk-design-/;
 
 const FULL_NAME = "acme/blog";
 
@@ -254,6 +261,19 @@ describe("loadFactoryFiles", () => {
     );
   });
 
+  // 頼みの文のテストは、この見本を使う。食い違うと、エージェントに渡らない文を確かめることになる。
+  test("bundles the methods that the tests of the prompts use", () => {
+    expect(
+      FACTORY_STAGE.methods
+        ?.filter(({ name }) => !SECTION_METHOD.test(name))
+        .map(({ name, content }) => ({ name, content: content.trim() })),
+    ).toEqual(
+      [...WORK_METHODS, ...REVIEW_METHODS].toSorted((x, y) =>
+        x.name < y.name ? -1 : 1,
+      ),
+    );
+  });
+
   test("starts even when the system left a hidden file among the methods", async () => {
     const files = await loadFactoryFiles(
       await stageWith("methods/.DS_Store", "x"),
@@ -347,6 +367,20 @@ describe("readRepositoryStage", () => {
           `${DIR}/afk-design-flow.md: ignored because it is longer than a method file may be`,
           `${DIR}/afk-design-screen.md: ignored because it is a symbolic link`,
           `${DIR}/drafts/afk-design-data.md: ignored because it is not the name of a method file that can be replaced`,
+        ],
+      });
+    });
+
+    test("leaves out the reason that a copy of a bundled file carries", async () => {
+      expect(
+        await readMethods({
+          [`${DIR}/afk-review-ui.md`]: `<!--\n理由: ${"x".repeat(1500)}\n-->\n\nour way`,
+          [`${DIR}/afk-review-security.md`]: "<!-- 理由: x -->\n",
+        }),
+      ).toEqual({
+        methods: [{ name: "afk-review-ui.md", content: "our way" }],
+        skipped: [
+          `${DIR}/afk-review-security.md: ignored because it is blank, so the method is not replaced`,
         ],
       });
     });
@@ -1739,13 +1773,14 @@ describe("createExtensionStore", () => {
       ).toEqual([true, true, true, true]);
     });
 
-    test("are all of the files that the factory bundles", async () => {
+    test("are all of the files on a design that the factory bundles", async () => {
       const { merged, sha } = await mergedWith({ "README.md": "x" });
 
       await writeExtensions(merged, sha);
 
       expect(
         readdirSync(join(runDir, "ext", "methods"))
+          .filter((name) => name.startsWith("afk-design-"))
           .map((name) => `ext/methods/${name}`)
           .toSorted(),
       ).toEqual(paths.toSorted());

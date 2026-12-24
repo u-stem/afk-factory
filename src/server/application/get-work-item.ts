@@ -1,4 +1,3 @@
-import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import {
@@ -6,6 +5,7 @@ import {
   type ContinuationWait,
   continuationWaitOf,
 } from "@/server/application/continuation-wait";
+import type { CiRepairsOf } from "@/server/application/current-ci-repair";
 import type { FactoryStop } from "@/server/application/factory-stops";
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
@@ -13,6 +13,7 @@ import type { FindingFixProgress } from "@/server/application/finding-fix-progre
 import { judgeAuditRequest } from "@/server/application/judge-audit-request";
 import { pendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
@@ -44,6 +45,7 @@ import type {
 } from "@/server/application/ports/work-item-split-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
+import type { QueryBackoff } from "@/server/application/query-backoff";
 import {
   type IssueLeftover,
   type IssueLeftoverDeps,
@@ -226,6 +228,15 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
    */
   readonly pullRequestConflicting: boolean;
+  /**
+   * 確認待ちの項目の、今の PR の CI の失敗。先頭のコミットごとに1つで、新しい順。ほかの状態では空。
+   * 値だけで、CI のログの文も、エージェントの文も持たない。
+   * 画面と CLI が、原因と、ファクトリーがしたことを出すのに使う。MCP の入口には出さない(人の出番の `pull_request_ci_failed` で知らせる)。
+   */
+  readonly ciRepairs: readonly Pick<
+    CiRepair,
+    "headSha" | "state" | "cause" | "reason"
+  >[];
   /**
    * PR の確認待ちの項目の PR の本文に、人が決める点(「見てほしい点」)が並んでいる数(`openPointCount`)。ほかの状態と、点がないときは 0。
    * ファクトリーが書いた本文の控えから数える。人が GitHub で書き換えた分は、数えない。
@@ -647,7 +658,7 @@ type Deps = {
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 問い合わせの回数の上限に当たったために、問い合わせを控えている時刻。 */
-  readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
+  readonly backoff: Pick<QueryBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
   /** 新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。 */
@@ -660,6 +671,8 @@ type Deps = {
   readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
   /** 確認待ちの PR と、並んでいる修正依頼が待っているものの読み。一覧と、確かめられる PR の一覧と、同じものを渡す。 */
   readonly pullRequestWaits: PullRequestWaits;
+  /** PR の、CI の失敗を読む。 */
+  readonly ciRepairsOf: CiRepairsOf;
   /** 省いて完了にした再レビューを読む保存先。 */
   readonly fixRereviews: Pick<FixRereviewStore, "findSkipped">;
   readonly clock: Clock;
@@ -1019,6 +1032,10 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
         latestRun,
         deps.conflicts,
       ),
+      ciRepairs:
+        item.status !== "in_review" || latestRun === undefined
+          ? []
+          : deps.ciRepairsOf(latestRun.id),
       openPointCount: openPointCountOf(item, latestRun, deps.runs),
       // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
       factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => runs),

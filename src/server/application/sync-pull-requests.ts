@@ -20,8 +20,10 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { PullRequestCi } from "@/server/application/pull-request-ci";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { QueryBackoff } from "@/server/application/query-backoff";
 import type { QueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
+import type { RecordCiResult } from "@/server/application/record-ci-result";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
@@ -59,6 +61,10 @@ type SyncPullRequestsDeps = {
   readonly ci: Pick<PullRequestCi, "set" | "retain">;
   /** 衝突の印を付けた確認待ちの項目に、衝突の解消の依頼を、ファクトリーが並べる。印を付けた直後に、同じ回の中で呼ぶ。 */
   readonly autoResolution: QueueAutoConflictResolution;
+  /** 確認待ちの PR の先頭のコミットの、CI の失敗か、通ったことを記録する。進み具合を書いた直後に、同じ回の中で呼ぶ。 */
+  readonly recordCi: RecordCiResult;
+  /** 回数の上限に当たったときに、問い合わせを控える時刻。CI の失敗の見張りと同じものを渡す。 */
+  readonly backoff: QueryBackoff;
   readonly git: Pick<GitWorkspace, "pullRequestCommits" | "removeWorktree">;
   /** 複製に触る git を、ほかの git(着手の確かめ、片付け)と1つずつ流す錠。 */
   readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
@@ -110,9 +116,10 @@ type SyncPullRequestsDeps = {
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
  * 確認待ちの項目の開いている PR の、先頭のコミットと、その CI の進み具合も書く(`ci`)。CI を読めなかったときは、同じ先頭なら前の値のままにし、先頭が替わっていれば終わっていないものとする。捨てるのは、衝突の印と同じ回の終わりである。修正の実行が動いている項目の記録も捨てる。修正が push した後に、前の先頭の CI で、確かめられるとしないため。記録には、読む PR を決めた時刻を書く。控える間と、取り込みの間隔の間に修正が終わったときは、ファクトリーの状態が、この時刻と修正の実行の開始を比べて、記録を使わない。
+ * CI が終わっていれば、その先頭の失敗か、通ったことも記録する(`recordCi`)。
  * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
  * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
- * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。
+ * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。控える時刻は、CI の失敗の見張りと共有する(`backoff`)。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
  * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
@@ -120,13 +127,11 @@ type SyncPullRequestsDeps = {
 export function createSyncPullRequests(
   deps: SyncPullRequestsDeps,
 ): SyncPullRequests {
-  // 回数の上限に当たった後に、問い合わせを控える時刻(UTC のミリ秒)。サーバーを起こし直すと消える。
-  let backoffUntilMs = 0;
   return async () => {
     // 読む PR を決めた時刻。CI の記録に、読んだ時刻として書く。読む間に始まった修正の実行より前に読んだものとするため。
     const listedAtMs = deps.clock.now().getTime();
     // 控えている間は、回ごと飛ばす。PR の状態は、すべて「この回は分からない」ものとして、何も変えず、印も外さない。
-    if (listedAtMs < backoffUntilMs) return;
+    if (listedAtMs < deps.backoff.untilMs()) return;
     // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
     const retained = new Set<string>();
     // CI の記録を残す、PR を作った実行。修正の最中の実行は含めない。修正が push すると先頭が変わるので、前の先頭の記録で、確かめられる PR に挙げないため。
@@ -143,7 +148,7 @@ export function createSyncPullRequests(
         states = answer.states;
         if (answer.rateLimited) {
           limited = true;
-          backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
+          deps.backoff.set(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
           deps.log(
             `GitHub rate limit reached while reading pull requests of ${repository}; skip the sync of pull requests for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
           );
@@ -256,7 +261,8 @@ async function syncRun(
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);
     if (status.headSha !== null) {
-      deps.ci.set(run.id, status.headSha, status.ci, listedAtMs);
+      deps.ci.set(run.id, status.headSha, status.ci, listedAtMs, status);
+      deps.recordCi(run, status.headSha, status);
     }
     deps.autoResolution(run, status);
   }

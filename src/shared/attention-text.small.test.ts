@@ -258,6 +258,20 @@ describe("attentionText", () => {
       "ログインを直す",
     ],
     [
+      "a pull request whose CI failed",
+      {
+        key: "a",
+        kind: "pull_request_ci_failed",
+        workItemId: "w",
+        workItemNumber: 1,
+        title: "ログインを直す",
+        cause: "pull_request",
+        reason: "repair_unsupported",
+      },
+      "PR の CI が落ちています。この PR の変更が原因です",
+      "ログインを直す",
+    ],
+    [
       "an investigation that waits for the result to be confirmed",
       {
         key: "a",
@@ -379,6 +393,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "comment_intake_paused",
       "reply_held",
       "pull_request_conflicting",
+      "pull_request_ci_failed",
       "investigation_reported",
       "review_reported",
       "post_merge_problem",

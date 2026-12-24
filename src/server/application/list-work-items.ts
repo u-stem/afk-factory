@@ -3,6 +3,7 @@ import {
   type ContinuationWait,
   continuationWaitOf,
 } from "@/server/application/continuation-wait";
+import type { CurrentCiRepair } from "@/server/application/current-ci-repair";
 import type { FactoryStop } from "@/server/application/factory-stops";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import type { StopResumes } from "@/server/application/paused-runs";
@@ -23,6 +24,7 @@ import type { PullRequestConflicts } from "@/server/application/pull-request-con
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import {
   type PostMergeProblem,
@@ -50,6 +52,11 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly changeRequestQueued: boolean;
   /** PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、常に偽。一覧の行が、PR の番号の後ろに「衝突しています」を出すのに使う。 */
   readonly pullRequestConflicting: boolean;
+  /**
+   * PR の確認待ちの項目の PR の CI が落ちていて、人が動かないと進まないか(`ciRepairActor`)。ファクトリーが扱っている間と、ほかの状態の項目は偽。
+   * 一覧の行が、PR の番号の後ろに「CI が落ちています」を出すのに使う。修正依頼が並んでいるかは見ない。どの文を先に出すかは、行の文の決まり(`rowNoteOf`)が決めるため。
+   */
+  readonly pullRequestCiFailed: boolean;
   /**
    * 元の Issue に、確認済みにしていない変化(本文の編集か、新しいコメント)があるか。Issue から足した項目だけが真になる。
    * 詳細の `issue.changes` と同じ決めである(`pendingIssueChanges`)。一覧の行が、項目を開かなくても気づける印を出すのに使う。
@@ -122,6 +129,28 @@ function inputStateOf(
   return unanswered.has(item.id) ? "unanswered" : null;
 }
 
+// PR の確認待ちの項目の、PR のマージを止める事実。
+// 衝突の印と CI の失敗は、PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
+function mergeBlocksOf(
+  deps: {
+    readonly conflicts: Pick<PullRequestConflicts, "has">;
+    readonly ciRepair: CurrentCiRepair;
+  },
+  { status }: Pick<WorkItemSummary, "status">,
+  run: RunSummary | null,
+): Pick<ListedWorkItem, "pullRequestConflicting" | "pullRequestCiFailed"> {
+  if (status !== "in_review" || run === null) {
+    return { pullRequestConflicting: false, pullRequestCiFailed: false };
+  }
+  const originRunId = pullRequestRunId(run);
+  const repair = deps.ciRepair(originRunId);
+  return {
+    pullRequestConflicting: deps.conflicts.has(originRunId),
+    pullRequestCiFailed:
+      repair !== undefined && ciRepairActor(repair) === "person",
+  };
+}
+
 /** 終わっていない項目の一覧と、終わった項目の数。 */
 type WorkItemList = {
   /** 終わっていない項目。並び順の順。 */
@@ -147,10 +176,11 @@ export type ListWorkItems = () => WorkItemList;
  *   入力待ちの止まりは、入力待ちの項目の行に、答えたかを足すのに使う。
  *   指摘の修正の読みは、確認待ちのレビューの項目が、修正を待っているかを足すのに使う。
  *   PR の待ちの読みは、PR の確認待ちの項目が、ファクトリーが進めるのを待っているかを足すのに使う。
+ *   CI の失敗の読みは、PR の確認待ちの項目の PR の CI が落ちていて、人が動く番かを足すのに使う。衝突の印と同じく、PR を作った実行で引く。
  *   元の Issue の変化は、確認済みにしていない変化がある項目を、1回の読みで決めるのに使う。
  *   マージの後の問題は、CI を待つ項目から、知らせる問題がある項目を、1回の読みで決めるのに使う。
  *   止まった後の再開は、ファクトリーが自分で再開する実行を、1回の読みで決めるのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、CI が落ちていて人の番かと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  *   PR の確認待ちの項目には、ファクトリーが進めるのを待っているかと、今の PR の危険度の段階も足す。
  */
 export function createListWorkItems(deps: {
@@ -176,6 +206,8 @@ export function createListWorkItems(deps: {
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
+  /** PR の、まだ片づいていない CI の失敗を読む。人の出番と PR の待ちと同じものを渡す。 */
+  readonly ciRepair: CurrentCiRepair;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
   readonly findingFixes: Pick<FindingFixProgress, "waitingOf">;
   /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているかを決める読み。詳細と同じものを渡す。 */
@@ -272,11 +304,6 @@ export function createListWorkItems(deps: {
                 runId: run?.id ?? null,
               })
             : null;
-        // 印は PR を作った実行に付く。最後の実行が修正の実行なら、その元の実行である。
-        const pullRequestConflicting =
-          item.status === "in_review" &&
-          run !== null &&
-          deps.conflicts.has(pullRequestRunId(run));
         return {
           ...item,
           run,
@@ -295,7 +322,7 @@ export function createListWorkItems(deps: {
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,
           findingFixOrigin: waiting?.origin ?? null,
-          pullRequestConflicting,
+          ...mergeBlocksOf(deps, item, run),
           riskTier: riskTiers.get(item.id) ?? null,
           factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () =>
             deps.runs.listByWorkItem(item.id),

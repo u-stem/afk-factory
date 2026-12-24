@@ -17,6 +17,8 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
  * - `review_post_pending`: 指摘のないレビューの、GitHub への投稿が片づくのを待っている
  * - `change_request_queued`: 修正依頼が並んでいて、人が何もしなくても始まる
  * - `change_request_blocked`: 修正依頼が並んでいるが、人が解かないと始まらない
+ * - `ci_repairing`: CI の失敗を、ファクトリーが扱っている。原因を確かめているか、始められるのを待っている
+ * - `ci_failed`: CI が落ちていて、人が動かないと進まない
  */
 type PullRequestWaitReason =
   | ReviewResultStage
@@ -27,7 +29,9 @@ type PullRequestWaitReason =
   | "handoff_undecided"
   | "review_post_pending"
   | "change_request_queued"
-  | "change_request_blocked";
+  | "change_request_blocked"
+  | "ci_repairing"
+  | "ci_failed";
 
 /** 次に動くはずの側。 */
 type WaitActor = "person" | "factory";
@@ -129,20 +133,26 @@ export type PullRequestWait = {
   readonly actor: WaitActor;
 };
 
-/** 修正依頼の待ちを除いた、レビューの側の待ちの理由。 */
+/** 修正依頼と CI の待ちを除いた、レビューの側の待ちの理由。 */
 type ReviewSideReason = Exclude<
   PullRequestWaitReason,
-  "change_request_queued" | "change_request_blocked"
+  | "change_request_queued"
+  | "change_request_blocked"
+  | "ci_repairing"
+  | "ci_failed"
 >;
 
 /**
  * 確認待ちの PR が、人が何もしなくてもファクトリーが進めるので、人の出番でないときの、待っているもの。
  *
- * `reviewNumber` は、待っているレビューの項目の番号。修正依頼を待つときは null。
+ * `reviewNumber` は、待っているレビューの項目の番号。修正依頼か、CI の失敗の扱いを待つときは null。
  */
 export type FactoryWait =
   | { readonly reason: ReviewSideReason; readonly reviewNumber: number }
-  | { readonly reason: "change_request_queued"; readonly reviewNumber: null };
+  | {
+      readonly reason: "change_request_queued" | "ci_repairing";
+      readonly reviewNumber: null;
+    };
 
 // 理由ごとの、止めているものがないときの動く側。
 const REASON_ACTORS = {
@@ -166,6 +176,8 @@ const REASON_ACTORS = {
   review_post_pending: "factory",
   change_request_queued: "factory",
   change_request_blocked: "person",
+  ci_repairing: "factory",
+  ci_failed: "person",
 } as const satisfies Record<PullRequestWaitReason, WaitActor>;
 
 // 指摘の修正の待ちのうち、ファクトリー全体の理由で止まっているもの。
@@ -221,6 +233,8 @@ type PullRequestWaitFacts = {
    * `stop` は、止めているもの(`waitStopOf`)。枠を待つだけなら null。
    */
   readonly changeRequest: { readonly stop: PullRequestWaitStop | null } | null;
+  /** まだ片づいていない CI の失敗について、次に動く側(`ciRepairActor`)。失敗がなければ null。 */
+  readonly ciFailure: WaitActor | null;
 };
 
 /**
@@ -307,7 +321,7 @@ function changeRequestWait({
 }
 
 /**
- * 確認待ちの PR が、レビューと修正依頼の何を待ち、何が止めていて、誰が動けば進むかを決める。
+ * 確認待ちの PR が、レビューと修正依頼と CI の失敗の扱いの何を待ち、何が止めていて、誰が動けば進むかを決める。
  *
  * 次の2つの読みが、この1つの判定を使う。
  * - PR の待ち(`PullRequestWaits.waitOf`): 項目の詳細の `pullRequestWait` と、人が確かめられる PR の一覧(`get-factory.ts` の `checkablePullRequests`)。一覧は、待つものがあれば、理由と動く側によらず挙げない
@@ -315,7 +329,9 @@ function changeRequestWait({
  *
  * いくつも待っているときは、人が動くものを先に言う。ファクトリーの待ちを先に言うと、人が動くまで進まないことが隠れるため。
  * 同じ側どうしなら、レビューの待ちを、修正依頼の待ちより先に言う。ただし、着手待ちのレビューが開始日時を待つときは、先に起きる修正依頼の待ちを言う。確認待ちのレビューでは、いちばん新しい実行の待ちを先に言う。
- * CI は見ない。待ちの読みが、CI の材料を持たないためである。
+ * CI は、落ちたことの記録だけを見る。動いている CI の終わりは、待つものに数えない。
+ * 人が動かないと進まない CI の失敗は、ファクトリーが進めるレビューの待ちより先に言う。ただし、ひとりでに始まる修正依頼が並んでいれば、言わない。修正が先頭を替え、CI が動き直すためである。
+ * ファクトリーが扱っている CI の失敗は、ほかに待つものがないときだけ言う。扱いが、ほかの待ちの後に始まるためである。
  *
  * @param facts 記録から読んだ材料。
  * @returns 待っているもの。待つものがなければ null。
@@ -323,6 +339,18 @@ function changeRequestWait({
 export function judgePullRequestWait(
   facts: PullRequestWaitFacts,
 ): PullRequestWait | null {
+  const wait = workWait(facts);
+  const { changeRequest, ciFailure } = facts;
+  const fixComes =
+    changeRequest !== null && changeRequest.stop?.actor !== "person";
+  if (ciFailure === null || wait?.actor === "person" || fixComes) return wait;
+  return ciFailure === "person"
+    ? waitFor("ci_failed")
+    : (wait ?? waitFor("ci_repairing"));
+}
+
+// レビューと修正依頼の待ちのうち、言うもの。
+function workWait(facts: PullRequestWaitFacts): PullRequestWait | null {
   const review = facts.review === null ? null : reviewWait(facts.review);
   const request =
     facts.changeRequest === null
@@ -342,7 +370,7 @@ export function judgePullRequestWait(
  * 次のときは、ファクトリーが動く待ちでも、人の出番に残す。
  * - 着手待ちのレビューが、開始日時を待つ。1年近く先のこともあり、その間 PR が隠れるため
  * - PR に、人が動かす衝突がある。ただし、人が頼んだ修正依頼がひとりでに始まるときは、人はもう頼み終えているので外す
- * CI だけを待つ PR は、待つものがない(`judgePullRequestWait`)ので、人の出番に残る。
+ * CI の終わりだけを待つ PR は、待つものがない(`judgePullRequestWait`)ので、人の出番に残る。
  *
  * @param wait `judgePullRequestWait` の答え。
  * @param facts `reviewNumber` は、待ちを決めたレビューの項目の番号。レビューがなければ null。
@@ -359,9 +387,13 @@ export function factoryWaitOf(
   if (wait === null || wait.actor === "person") return null;
   if (wait.cause === "scheduled" || facts.heldByConflict()) return null;
   const { reason } = wait;
-  if (reason === "change_request_queued") return { reason, reviewNumber: null };
+  if (reason === "change_request_queued" || reason === "ci_repairing") {
+    return { reason, reviewNumber: null };
+  }
   // 人が解く依頼の待ちと、レビューのないレビューの待ちは起きない。型を絞るためだけに見る。
-  return reason === "change_request_blocked" || facts.reviewNumber === null
+  return reason === "change_request_blocked" ||
+    reason === "ci_failed" ||
+    facts.reviewNumber === null
     ? null
     : { reason, reviewNumber: facts.reviewNumber };
 }

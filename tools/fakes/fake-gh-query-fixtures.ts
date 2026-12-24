@@ -6,6 +6,7 @@
  */
 
 import * as ciExposure from "@/server/infrastructure/gh/gh-ci-exposure";
+import * as ciJobs from "@/server/infrastructure/gh/gh-ci-jobs";
 import * as comments from "@/server/infrastructure/gh/gh-comments";
 import * as issues from "@/server/infrastructure/gh/gh-issues";
 import * as mergeChecks from "@/server/infrastructure/gh/gh-merge-checks";
@@ -60,6 +61,12 @@ export const SERVED_BY_ROUTE: readonly (readonly [string, string, string])[] = [
     "gh-review-pull-requests HEAD_CHECKS_WITHOUT_JOBS_QUERY",
     reviewPullRequests.HEAD_CHECKS_WITHOUT_JOBS_QUERY,
     "isPullRequestHeadChecksQuery",
+  ],
+  ["gh-ci-jobs CI_CHECKS_QUERY", ciJobs.CI_CHECKS_QUERY, "isCiChecksQuery"],
+  [
+    "gh-ci-jobs CI_CHECKS_WITHOUT_JOBS_QUERY",
+    ciJobs.CI_CHECKS_WITHOUT_JOBS_QUERY,
+    "isCiChecksQuery",
   ],
   [
     "gh-review-pull-requests QUERY",

@@ -1,0 +1,84 @@
+import type {
+  CiFailureCause,
+  CiRepairGiveUp,
+  CiRepairHold,
+  CiRepairReason,
+  CiRepairState,
+} from "@/server/domain/ci-repair";
+
+/** 確認待ちの PR の、CI の失敗1つ。PR を作った実行と、先頭のコミットの組ごとに1つある。 */
+export type CiRepair = {
+  readonly id: string;
+  readonly workItemId: string;
+  /** PR を作った実行の ID。 */
+  readonly originRunId: string;
+  readonly headSha: string;
+  readonly state: CiRepairState;
+  /** 原因を分ける前は null。 */
+  readonly cause: CiFailureCause | null;
+  /** 直し始めない理由か、直さないと決めた理由。なければ null。 */
+  readonly reason: CiRepairReason | null;
+  readonly detectedAt: Date;
+  readonly diagnosedAt: Date | null;
+  readonly finishedAt: Date | null;
+};
+
+/** CI の失敗を読んだ結果の1行。値が正しくない行は、ほかの行を止めないよう、`invalid` にして返す。 */
+export type CiRepairRead =
+  | { readonly kind: "repair"; readonly repair: CiRepair }
+  | { readonly kind: "invalid"; readonly error: Error };
+
+/** 失敗を見分ける、PR を作った実行と先頭のコミット。 */
+type CiRepairKey = Pick<CiRepair, "originRunId" | "headSha">;
+
+/**
+ * 確認待ちの PR の、CI の失敗と、ファクトリーがしたことの保存先。
+ *
+ * ログの文は持たない。
+ */
+export interface CiRepairStore {
+  /**
+   * CI の失敗を書く。
+   *
+   * 同じ先頭の行がなければ足す。CI が通った行と、先頭が替わった行は、見つけた所からやり直す。ほかの行は、何も変えない。
+   *
+   * @param failure `id` は、行を足すときの ID。`at` は見つけた時刻。
+   */
+  recordFailed(
+    failure: CiRepairKey & {
+      readonly id: string;
+      readonly workItemId: string;
+      readonly at: Date;
+    },
+  ): void;
+
+  /** 同じ先頭の CI が通ったことを、片づいていない行に書く。行がなければ、何もしない。 */
+  recordRecovered(key: CiRepairKey & { readonly at: Date }): void;
+
+  /**
+   * PR の先頭が `headSha` に替わったことを、同じ PR のほかの先頭の、片づいていない行に書く。
+   *
+   * 修正の途中(`fixing`)の行は変えない。修正の結果は、修正の実行から決めるため。
+   */
+  supersedeOthers(key: CiRepairKey & { readonly at: Date }): void;
+
+  /** 失敗を見つけた行(`detected`)に、直し始めない理由を書く。ほかの状態の行は変えない。 */
+  hold(id: string, reason: CiRepairHold | null): void;
+
+  /**
+   * 失敗を見つけた行(`detected`)に、自動では直さないと決めたことを書く。
+   *
+   * @returns 書いたら true。行がほかの状態に移っていたら false。
+   */
+  giveUp(
+    id: string,
+    outcome: {
+      readonly cause: CiFailureCause;
+      readonly reason: CiRepairGiveUp;
+      readonly at: Date;
+    },
+  ): boolean;
+
+  /** PR の失敗を、見つけた時刻の新しい順に返す。 */
+  listByOrigin(originRunId: string): readonly CiRepairRead[];
+}

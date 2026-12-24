@@ -14,6 +14,7 @@ import {
   queuedRequestWillStart,
 } from "@/server/application/start-conditions";
 import {
+  asksToResolveConflict,
   isAutoConflictOnly,
   isFindingOnly,
 } from "@/server/domain/change-request";
@@ -65,5 +66,39 @@ export function conflictAwaitsReview(
       automatedIdle: deps.automatedIdle(),
       accessBlocked: isAccessBlocked(deps.blocks.get(workItemId)),
     })
+  );
+}
+
+/**
+ * PR が衝突していて、人が動かないと解消されないかを答える。
+ *
+ * 人の出番(`pull_request_conflicting`)と、CI の失敗の見張りが、同じ答えを使う。衝突の解消を待つと言う間に、何も進まないことをなくすため。
+ * 衝突の解消の依頼がこの PR に並んでいて、始まるとき(`queuedRequestWillStart`)と、`conflictAwaitsReview` が真のときは、偽にする。
+ * 詳細の衝突の知らせは、並んだ依頼が、レビューの指摘の扱いを待つ間も始まらないと言うが、ここでは始まるものとして数える。扱いが決まれば、ひとりでに始まるか、指摘に差し替わるため。
+ * 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、人が頼んでいない依頼は、いつ始まるか分からないので、真にする。
+ *
+ * @param deps `conflictAwaitsReview` と同じ。
+ * @param workItemId PR の作業項目の ID。
+ * @param originRunId PR を作った実行の ID。
+ */
+export function conflictNeedsPerson(
+  deps: Parameters<typeof conflictAwaitsReview>[0] & {
+    readonly conflicts: Pick<PullRequestConflicts, "has">;
+  },
+  workItemId: string,
+  originRunId: string,
+): boolean {
+  if (!deps.conflicts.has(originRunId)) return false;
+  const queued = deps.changeRequests.findQueued(workItemId);
+  const resolutionStarts =
+    queued?.originRunId === originRunId &&
+    asksToResolveConflict(queued.entries) &&
+    queuedRequestWillStart({
+      entries: queued.entries,
+      automatedIdle: deps.automatedIdle(),
+      accessBlocked: isAccessBlocked(deps.blocks.get(workItemId)),
+    });
+  return (
+    !resolutionStarts && !conflictAwaitsReview(deps, workItemId, originRunId)
   );
 }

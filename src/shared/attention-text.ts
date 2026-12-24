@@ -1,4 +1,5 @@
 import type { Factory } from "@/shared/api-types";
+import { ciFailedAttentionTitle } from "@/shared/ci-repair-text";
 import { issueChangeTitle } from "@/shared/issue-change-text";
 import { postMergeTitle } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
@@ -48,6 +49,8 @@ export const ATTENTION_CONDITIONS = {
     "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
   reply_held: "GitHub への返信を止めたとき",
   pull_request_conflicting: "確認待ちの PR が既定のブランチと衝突しているとき",
+  pull_request_ci_failed:
+    "確認待ちの PR の CI が落ちて、ファクトリーが先に進めないとき",
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
   post_merge_problem:
@@ -70,16 +73,27 @@ const REPEATED_FAILURE_TITLE = "直近2回の実行が同じ理由で失敗し�
 // 比べた2回が、どちらも入力待ちで止まった実行のときの題。止まりを、失敗とは呼ばない(`isStopRun`)。
 const REPEATED_STOP_TITLE = "直近2回の実行が同じ理由で止まりました";
 
-const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
+// 題が種類だけで決まり、本文が項目の名前になる人の出番の題。
+const FIXED_TITLES = {
+  input_needed: INPUT_NEEDED_TITLE,
+  change_request_failed: "修正依頼に対応できませんでした",
+  change_request_answered: "修正依頼に答えました",
+  change_request_declined: "修正依頼を見送りました",
+  comment_intake_paused: "コメントの受け取りと衝突の自動の解消を止めました",
+  reply_held: "GitHub への返信を止めました",
+  pull_request_conflicting: PULL_REQUEST_CONFLICT_TITLE,
+  investigation_reported: INVESTIGATION_REPORTED_TEXT,
+  review_reported: REVIEW_REPORTED_TEXT,
+} as const satisfies Partial<Record<AttentionEntry["kind"], string>>;
 
-const CHANGE_REQUEST_ANSWERED_TITLE = "修正依頼に答えました";
-
-const CHANGE_REQUEST_DECLINED_TITLE = "修正依頼を見送りました";
-
-const COMMENT_INTAKE_PAUSED_TITLE =
-  "コメントの受け取りと衝突の自動の解消を止めました";
-
-const REPLY_HELD_TITLE = "GitHub への返信を止めました";
+function hasFixedTitle(
+  entry: AttentionEntry,
+): entry is Extract<
+  AttentionEntry,
+  { readonly kind: keyof typeof FIXED_TITLES }
+> {
+  return Object.hasOwn(FIXED_TITLES, entry.kind);
+}
 
 /**
  * 人の出番の1件を、題と本文の文にする。ブラウザの通知と、`afkctl status` が使う。
@@ -92,6 +106,7 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
  * コメントの受け取りと衝突の自動の解消を止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
  * GitHub への返信を止めたときの本文も、項目の名前にする。返信が、その項目の PR へのものであるため。
  * PR が衝突しているときの本文も、項目の名前にする。衝突しているのが、その項目の PR であるため。題は、詳細の知らせと同じ文にする。
+ * PR の CI が落ちているときの本文も、項目の名前にする。題には、自動では直さない理由を足す(`ciFailedAttentionTitle`)。CI のログの文は、通知に出さない。
  * 調査の結果が出たときの本文も、項目の名前にする。結果の文は、エージェントが書いたものなので、通知に出さない。
  * 元の Issue が変わったときの本文も、項目の名前にする。題は、詳細の知らせと同じ文にする(`issueChangeTitle`)。変わった中身は、通知に出さない。
  * マージの後の問題の本文も、項目の名前にする。題は、起きた問題を言う(`postMergeTitle`)。コミットのメッセージは、通知に出さない。
@@ -100,6 +115,9 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
  * @returns 題と本文。
  */
 export function attentionText(entry: AttentionEntry): AttentionText {
+  if (hasFixedTitle(entry)) {
+    return { title: FIXED_TITLES[entry.kind], body: entry.title };
+  }
   switch (entry.kind) {
     case "start_blocked":
       return {
@@ -127,29 +145,13 @@ export function attentionText(entry: AttentionEntry): AttentionText {
             : DECISION_PAUSE_TEXTS[entry.reason],
         body: entry.title,
       };
-    case "input_needed":
-      return { title: INPUT_NEEDED_TITLE, body: entry.title };
     case "repeated_failure":
       return {
         title: entry.stopped ? REPEATED_STOP_TITLE : REPEATED_FAILURE_TITLE,
         body: FAILURE_TEXTS[entry.failureKind],
       };
-    case "change_request_failed":
-      return { title: CHANGE_REQUEST_FAILED_TITLE, body: entry.title };
-    case "change_request_answered":
-      return { title: CHANGE_REQUEST_ANSWERED_TITLE, body: entry.title };
-    case "change_request_declined":
-      return { title: CHANGE_REQUEST_DECLINED_TITLE, body: entry.title };
-    case "comment_intake_paused":
-      return { title: COMMENT_INTAKE_PAUSED_TITLE, body: entry.title };
-    case "reply_held":
-      return { title: REPLY_HELD_TITLE, body: entry.title };
-    case "pull_request_conflicting":
-      return { title: PULL_REQUEST_CONFLICT_TITLE, body: entry.title };
-    case "investigation_reported":
-      return { title: INVESTIGATION_REPORTED_TEXT, body: entry.title };
-    case "review_reported":
-      return { title: REVIEW_REPORTED_TEXT, body: entry.title };
+    case "pull_request_ci_failed":
+      return { title: ciFailedAttentionTitle(entry), body: entry.title };
     case "issue_changed":
       return { title: issueChangeTitle(entry), body: entry.title };
     case "post_merge_problem":

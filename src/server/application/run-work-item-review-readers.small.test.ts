@@ -129,6 +129,7 @@ function setUp(
     };
   };
   const context = fakeContext(NOW, {
+    methods: [{ name: "afk-review-security.md", content: "Look at our keys." }],
     usage: {
       ...fakeContext(NOW).usage,
       budgetLeft: () => options.budgetLeft ?? 100,
@@ -749,6 +750,17 @@ describe("what readChange hands to each reader", () => {
     expect(world.prompts[0]).toContain(
       "「設計した人」「攻撃する人」の立場は、別のエージェントが読みます。",
     );
+  });
+
+  test("hands the method files of the run to the reader of the aspect", async () => {
+    const world = setUp([{}, {}, {}]);
+    await world.read();
+
+    expect(
+      world.prompts.some((prompt) =>
+        prompt.includes("攻撃する人です。\n    Look at our keys."),
+      ),
+    ).toBe(true);
   });
 
   test("lets every session read the patch", async () => {

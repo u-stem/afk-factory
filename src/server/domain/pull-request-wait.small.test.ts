@@ -32,6 +32,8 @@ type Records = {
   readonly postPending: boolean;
   /** 並んでいる修正依頼を止めているもの。枠を待つだけなら `slot`、並んでいなければ null。 */
   readonly request: PullRequestWaitCause | "slot" | null;
+  /** 片づいていない CI の失敗について、次に動く側。失敗がなければ null。 */
+  readonly ciFailure: "person" | "factory" | null;
 };
 
 const QUIET: Records = {
@@ -44,6 +46,7 @@ const QUIET: Records = {
   handoffUndecided: false,
   postPending: false,
   request: null,
+  ciFailure: null,
 };
 
 // すべての材料を読んだとき。
@@ -73,6 +76,7 @@ function everyFact(records: Records): Facts {
             stop:
               records.request === "slot" ? null : waitStopOf([records.request]),
           },
+    ciFailure: records.ciFailure,
   };
 }
 
@@ -103,6 +107,7 @@ function allRecords(): readonly Records[] {
                     rereviewUndecided,
                     handoffUndecided,
                     postPending,
+                    ciFailure: null,
                   })),
                 ),
               ),
@@ -287,6 +292,58 @@ describe("judgePullRequestWait", () => {
       cause: "repository_unavailable",
       actor: "person",
     });
+  });
+});
+
+describe("judgePullRequestWait for a failed CI", () => {
+  const FAILED = { reason: "ci_failed", cause: null, actor: "person" };
+
+  test("tells who moves the failure when nothing else waits", () => {
+    expect<unknown>(judge({ ciFailure: "person" })).toEqual(FAILED);
+    expect<unknown>(judge({ ciFailure: "factory" })).toEqual({
+      reason: "ci_repairing",
+      cause: null,
+      actor: "factory",
+    });
+  });
+
+  test("tells a person before a review that the factory moves", () => {
+    expect<unknown>(judge({ status: "running", ciFailure: "person" })).toEqual(
+      FAILED,
+    );
+    expect(judge({ status: "running", ciFailure: "factory" })?.reason).toBe(
+      "reviewing",
+    );
+  });
+
+  test("tells the review first when a person has to move it", () => {
+    expect(
+      judge({
+        status: "paused",
+        cause: "paused_by_person",
+        ciFailure: "person",
+      })?.reason,
+    ).toBe("review_paused");
+  });
+
+  test("tells the change request that starts by itself, which moves the head", () => {
+    expect(judge({ request: "slot", ciFailure: "person" })?.reason).toBe(
+      "change_request_queued",
+    );
+    expect(
+      judge({ status: "running", request: "slot", ciFailure: "person" })
+        ?.reason,
+    ).toBe("reviewing");
+  });
+
+  test("leaves the item to the factory only while the factory moves it", () => {
+    const facts = { reviewNumber: null, heldByConflict: () => false };
+
+    expect(factoryWaitOf(judge({ ciFailure: "factory" }), facts)).toEqual({
+      reason: "ci_repairing",
+      reviewNumber: null,
+    });
+    expect(factoryWaitOf(judge({ ciFailure: "person" }), facts)).toBeNull();
   });
 });
 

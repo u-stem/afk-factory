@@ -2,6 +2,7 @@ import {
   assistantQuestionPrompt,
   assistantSystemPrompt,
 } from "@/server/application/assistant-prompts";
+import { ciDiagnosisPrompt } from "@/server/application/ci-repair-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewBasis } from "@/server/application/review-basis-prompt";
 import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
@@ -129,9 +130,13 @@ import {
 import { FAILURE_KINDS } from "@/server/domain/run";
 import { designMethodsIn, METHOD_NAMES } from "@/server/domain/stage-methods";
 import { WORK_ITEM_KINDS } from "@/server/domain/work-item";
+import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
 
 import { longestOf, sampleNonce } from "./measure";
 import { longerThan, type Sample, times } from "./sample";
+
+// 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
+const METHODS = FACTORY_STAGE.methods ?? [];
 
 /** 見本から、条件の組み合わせごとの頼みの文を作る関数。最も長いものが、対象の長さになる。 */
 export type PromptSamples = (sample: Sample) => Iterable<string>;
@@ -405,6 +410,7 @@ function* continuations(sample: Sample): Iterable<string> {
                 sampleNonce,
                 documents,
                 script,
+                METHODS,
               );
             }
           }
@@ -670,6 +676,7 @@ function* designs(sample: Sample): Iterable<string> {
           redo === undefined
             ? undefined
             : objectionsDocument(objectionsOf(sample)),
+          METHODS,
         );
       }
     }
@@ -700,6 +707,7 @@ function extraReaderPrompts(sample: Sample): string[] {
     noneOrOne(sample.word).map((constraints) =>
       preReviewPrompt(
         {
+          methods: METHODS,
           item: itemOf(sample),
           patchPath: sample.word,
           headSha: sample.word,
@@ -1119,7 +1127,13 @@ export const PROMPT_TARGETS = {
   *implementPrompt(sample) {
     for (const plans of plansOf(sample)) {
       for (const script of [undefined, sample.word]) {
-        yield implementPrompt(itemOf(sample), sampleNonce, plans, script);
+        yield implementPrompt(
+          itemOf(sample),
+          sampleNonce,
+          plans,
+          script,
+          METHODS,
+        );
       }
     }
   },
@@ -1168,10 +1182,15 @@ export const PROMPT_TARGETS = {
     }
   },
   requirementsPrompt: (sample) => [
-    requirementsPrompt(itemOf(sample), sampleNonce),
+    requirementsPrompt(itemOf(sample), sampleNonce, undefined, METHODS),
     ...requirementsOf(sample).flatMap((previous: Requirements) =>
       redoNotesOf(sample).map((notes) =>
-        requirementsPrompt(itemOf(sample), sampleNonce, { previous, notes }),
+        requirementsPrompt(
+          itemOf(sample),
+          sampleNonce,
+          { previous, notes },
+          METHODS,
+        ),
       ),
     ),
   ],
@@ -1239,6 +1258,7 @@ export const PROMPT_TARGETS = {
             combinedChangesOf(sample).map((combined) =>
               preReviewPrompt(
                 {
+                  methods: METHODS,
                   item: itemOf(sample),
                   patchPath: sample.word,
                   headSha: sample.word,
@@ -1303,6 +1323,7 @@ export const PROMPT_TARGETS = {
               nameUsesOf(sample).map((nameUses) =>
                 reviewPrompt(
                   {
+                    methods: METHODS,
                     pullRequestNumber: sample.number,
                     headSha: sample.word,
                     mode,
@@ -1340,6 +1361,26 @@ export const PROMPT_TARGETS = {
     ),
   patternRoutingPrompt: (sample) => [
     patternRoutingPrompt(itemOf(sample), sampleNonce),
+  ],
+  ciDiagnosisPrompt: (sample) => [
+    ciDiagnosisPrompt(
+      {
+        logs: [
+          {
+            kind: "read",
+            name: sample.body,
+            steps: [sample.body],
+            text: sample.body,
+            cut: true,
+            clipped: true,
+          },
+        ],
+        changedPaths: [sample.body],
+        diff: sample.body,
+        basePaths: [sample.body],
+      },
+      sampleNonce,
+    ),
   ],
   // 使い方のページは、文書であって指示ではないので、長さに入れない。
   assistantSystemPrompt: () => [assistantSystemPrompt([])],

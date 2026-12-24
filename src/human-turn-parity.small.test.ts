@@ -40,6 +40,7 @@ const FACTORY_WAITS: Readonly<Record<FactoryWait["reason"], FactoryWait>> = {
     reason: "change_request_queued",
     reviewNumber: null,
   },
+  ci_repairing: { reason: "ci_repairing", reviewNumber: null },
 };
 
 // 決める材料の、すべての組み合わせ。
@@ -179,6 +180,7 @@ const CASES: Record<ItemAttentionKind, AttentionCase> = {
   review_reported: item({ status: "reported" }),
   reply_held: IN_REVIEW,
   pull_request_conflicting: IN_REVIEW,
+  pull_request_ci_failed: IN_REVIEW,
   issue_changed: {
     exception:
       "何も止まっていない知らせで、終わっていない項目のどの状態でも出る。人の番とは別である",

@@ -34,6 +34,7 @@ describe("createGhAdapters", () => {
   test("builds every gh port the server uses", () => {
     expect(Object.keys(adapters()).sort()).toEqual([
       "ciExposure",
+      "ciJobs",
       "comments",
       "issues",
       "login",

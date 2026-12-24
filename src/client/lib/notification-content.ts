@@ -47,30 +47,17 @@ export function notificationContent(
 
 // 通知を押したときに開く、このアプリの中のパス。
 function urlOf(entry: AttentionEntry): string {
-  switch (entry.kind) {
-    case "start_blocked":
-      return entry.reason === "not_logged_in" ||
-        entry.reason === "login_expired"
-        ? "/settings/agent"
-        : "/";
-    case "review_backlog":
-      return tabPath("attention");
-    case "decision_needed":
-    case "input_needed":
-    case "repeated_failure":
-    case "change_request_failed":
-    case "change_request_answered":
-    case "change_request_declined":
-    case "comment_intake_paused":
-    case "reply_held":
-    case "pull_request_conflicting":
-    case "issue_changed":
-    case "post_merge_problem":
-      return itemRunsPath(entry.workItemId);
-    case "investigation_reported":
-    case "review_reported":
-      return itemResultPath(entry.workItemId);
+  if (entry.kind === "start_blocked") {
+    return entry.reason === "not_logged_in" || entry.reason === "login_expired"
+      ? "/settings/agent"
+      : "/";
   }
+  if (entry.kind === "review_backlog") return tabPath("attention");
+  // 残りの種類は、どれも1つの項目を指す。結果が出た知らせだけは、結果のタブを開く。
+  return entry.kind === "investigation_reported" ||
+    entry.kind === "review_reported"
+    ? itemResultPath(entry.workItemId)
+    : itemRunsPath(entry.workItemId);
 }
 
 /**

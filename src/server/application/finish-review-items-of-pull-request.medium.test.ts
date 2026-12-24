@@ -14,6 +14,7 @@ import type { PullRequestLocation } from "@/server/application/ports/pull-reques
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
@@ -676,6 +677,8 @@ describe("the paths that learn the end of the pull request", () => {
   function sync(state: "closed" | "merged") {
     const { finishReviews } = build();
     return createSyncPullRequests({
+      recordCi: () => {},
+      backoff: createQueryBackoff(),
       runs: createSqliteRunRepository(db),
       control: createRunControl(),
       workItems: createSqliteWorkItemRepository(db),
@@ -860,6 +863,8 @@ describe("the paths that learn the end of the pull request", () => {
     const items = createSqliteWorkItemRepository(db);
     const { finishReviews } = build({ failFinish: () => true });
     const failing = createSyncPullRequests({
+      recordCi: () => {},
+      backoff: createQueryBackoff(),
       runs: createSqliteRunRepository(db),
       control: createRunControl(),
       workItems: items,

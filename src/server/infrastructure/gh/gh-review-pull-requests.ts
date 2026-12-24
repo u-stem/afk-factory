@@ -102,8 +102,17 @@ export const STATE_QUERY =
  */
 export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
+/**
+ * PR の状態と、先頭のコミットのチェックを読む欄を作る。答えは `headChecksNodeSchema` で読む。
+ *
+ * @param contextsFields チェックを1つずつ読む欄(`CHECK_CONTEXTS_FIELDS` か `CHECK_CONTEXTS_WITH_JOBS_FIELDS`)。
+ */
+export function headChecksFields(contextsFields: string): string {
+  return `id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${contextsFields} } } } }`;
+}
+
 function headChecksQuery(contextsFields: string): string {
-  return `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { id state commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${contextsFields} } } } } } } }`;
+  return `query($id: ID!) { node(id: $id) { __typename ... on PullRequest { ${headChecksFields(contextsFields)} } } }`;
 }
 
 /**
@@ -166,8 +175,8 @@ const headChecksAnswerSchema = z.object({
   data: z.object({ node: z.unknown() }),
 });
 
-// PR の最後のコミットと、そのチェック。PR でないノードと、形の違うノードは、読めない(null)として扱う。
-const headChecksNodeSchema = z.object({
+/** PR の最後のコミットと、そのチェック。PR でないノードと、形の違うノードは、読めない(null)として扱う。 */
+export const headChecksNodeSchema = z.object({
   __typename: z.literal("PullRequest"),
   id: z.string().regex(NODE_ID),
   state: stateSchema,

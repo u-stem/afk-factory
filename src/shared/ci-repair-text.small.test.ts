@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test";
+
+import type { CiRepair } from "@/shared/api-types";
+import {
+  ciFailedAttentionTitle,
+  ciRepairNotice,
+} from "@/shared/ci-repair-text";
+
+const REPAIR: CiRepair = {
+  headSha: "abcdef0123456789",
+  state: "detected",
+  cause: null,
+  reason: null,
+};
+
+function noticeOf(change: Partial<CiRepair>) {
+  return ciRepairNotice({ ciRepairs: [{ ...REPAIR, ...change }] });
+}
+
+describe("ciRepairNotice", () => {
+  test("shows nothing without a failure", () => {
+    expect(ciRepairNotice({ ciRepairs: [] })).toBeUndefined();
+  });
+
+  test.each<[string, Partial<CiRepair>, string, string]>([
+    [
+      "a failure that is looked into",
+      {},
+      "PR の CI が落ちています",
+      "原因を調べています。",
+    ],
+    [
+      "a failure that waits",
+      { reason: "review_pending" },
+      "PR の CI が落ちています",
+      "PR のレビューの指摘の扱いが決まったら、原因を調べます。",
+    ],
+    [
+      "a review that a person has to send",
+      { reason: "review_unsent" },
+      "PR の CI が落ちています",
+      "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません。",
+    ],
+    [
+      "a conflict that a person has to resolve",
+      { reason: "conflict_needs_person" },
+      "PR の CI が落ちています",
+      "自動では解消されない PR の衝突があったので、まだ原因を調べていません。",
+    ],
+    [
+      "a cause that the factory does not fix",
+      {
+        state: "gave_up",
+        cause: "pull_request",
+        reason: "repair_unsupported",
+      },
+      "PR の CI が落ちています",
+      "この PR の変更が原因です。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    ],
+    [
+      "a cause that could not be decided",
+      {
+        state: "gave_up",
+        cause: "undecided",
+        reason: "materials_unreadable",
+      },
+      "PR の CI が落ちています",
+      "原因を調べるためのログか差分を読めませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    ],
+    [
+      "a failure that passed later",
+      { state: "recovered", reason: "auto_run_off" },
+      "落ちた CI は、その後に通りました",
+      "原因は調べていません。",
+    ],
+    [
+      "a head that changed",
+      { state: "superseded", cause: "unrelated" },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "この PR の変更とは関わらない失敗です。",
+    ],
+  ])("tells %s", (_name, change, title, detail) => {
+    expect(noticeOf(change)).toEqual({
+      title,
+      detail: `先頭のコミットは abcdef0 です。${detail}`,
+      earlier: [],
+    });
+  });
+
+  test("lists the failures of the earlier heads in order", () => {
+    const notice = ciRepairNotice({
+      ciRepairs: [
+        REPAIR,
+        { ...REPAIR, headSha: "1111111222", state: "superseded" },
+      ],
+    });
+
+    expect(notice?.earlier).toEqual([
+      {
+        head: "1111111",
+        text: "CI が落ちた後に、PR の先頭が替わりました。原因は調べていません。",
+      },
+    ]);
+  });
+
+  test("tells only what to do for a failure given up without a known reason", () => {
+    expect(noticeOf({ state: "gave_up" })?.detail).toBe(
+      "先頭のコミットは abcdef0 です。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    );
+  });
+});
+
+describe("ciFailedAttentionTitle", () => {
+  test("tells the reason after the failure", () => {
+    expect(
+      ciFailedAttentionTitle({ cause: null, reason: "auto_run_off" }),
+    ).toBe(
+      "PR の CI が落ちています。自動進行が切れていたので、まだ原因を調べていません",
+    );
+  });
+
+  test("tells only the failure without a reason", () => {
+    expect(ciFailedAttentionTitle({ cause: null, reason: null })).toBe(
+      "PR の CI が落ちています",
+    );
+  });
+});

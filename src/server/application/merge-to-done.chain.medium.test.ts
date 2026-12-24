@@ -5,6 +5,7 @@ import type { GithubMergeChecks } from "@/server/application/ports/github-merge-
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
@@ -99,6 +100,8 @@ function inReview() {
 // マージされた PR を、マージのコミットの SHA 付きで答える GitHub で、PR の取り込みを組み立てる。
 function buildSync(world: ReturnType<typeof inReview>) {
   return createSyncPullRequests({
+    recordCi: () => {},
+    backoff: createQueryBackoff(),
     finishReviews: () => undefined,
     runs: world.runs,
     control: createRunControl(),

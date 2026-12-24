@@ -73,7 +73,10 @@ import {
   type PartKind,
 } from "@/server/infrastructure/agent/frontmatter-normalise";
 import { countInstructionImports } from "@/server/infrastructure/agent/instruction-imports";
-import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
+import {
+  dropInstructionNotes,
+  removeInstructionNotes,
+} from "@/server/infrastructure/agent/instruction-notes";
 import { gitBlobId } from "@/server/infrastructure/git/blob-id";
 import { shellWord } from "@/server/infrastructure/process/shell-word";
 
@@ -642,7 +645,7 @@ async function readRepositoryMethods(
       };
     }
     const name = entry.path.slice(REPOSITORY_METHODS_DIR.length + 1);
-    const file = { name, content };
+    const file = { name, content: dropInstructionNotes(content) };
     const problem = methodProblem(file);
     if (problem !== undefined) {
       return {

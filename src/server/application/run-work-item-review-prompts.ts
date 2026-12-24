@@ -1,3 +1,7 @@
+import {
+  CI_CHECK_NAME_MAX,
+  ciLogLines,
+} from "@/server/application/ci-job-log-prompt";
 import { inheritedMeasureLines } from "@/server/application/inherited-measure-prompt";
 import {
   nameUsesPart,
@@ -20,11 +24,7 @@ import {
   basisLines,
   basisParts,
 } from "@/server/application/review-basis-prompt";
-import {
-  type FailedCheckLog,
-  hasFailedCheck,
-  type ReviewCi,
-} from "@/server/application/review-ci";
+import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
 import type { ReviewFacts } from "@/server/application/review-facts";
 import {
   type AnswerForm,
@@ -65,6 +65,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import { LOGIN_SHAPE } from "@/server/domain/review-reply";
+import type { MethodFile } from "@/server/domain/stage-methods";
 import {
   fenceUntrusted,
   stripHiddenHtml,
@@ -141,10 +142,9 @@ const FIX_ANSWER_MAX = 1500;
 // 返信の場所(パス)の長さの上限(コードポイント)。区切りの中の1行に書くので、短く切る。
 const REPLY_PATH_MAX = 200;
 
-// 頼みに写す CI のチェックの件数と、名前の長さの上限(コードポイント)。
+// 頼みに写す CI のチェックの件数の上限。
 // チェックの名前は、リポジトリのワークフローが決める。ジョブの多いリポジトリでも、頼みが膨らまないための上限である。
 const CI_CHECKS_MAX = 50;
-const CI_CHECK_NAME_MAX = 100;
 
 // 区切りの中に並べる順。失敗を先に、続けて取り消し、動いているもの、終わった残りの順にする。
 function ciRank(outcome: CheckOutcome): number {
@@ -153,100 +153,10 @@ function ciRank(outcome: CheckOutcome): number {
   return isRunningOutcome(outcome) ? 2 : 3;
 }
 
-// ログを渡せなかった理由の、頼みでの言い方。
-const UNREAD_LOG_REASONS: Readonly<
-  Record<Extract<FailedCheckLog, { kind: "unread" }>["reason"], string>
-> = {
-  not_actions: "GitHub Actions のジョブではない",
-  refused: "GitHub に断られた。権限がない、期限切れ、ログがないなど",
-  failed: "読み出しに失敗したか、大きすぎる",
-  empty: "ログに文がない",
-  limit: "件数か長さの上限を超えた",
-};
-
-const CUT_LOG_NOTE =
-  "次のログは、失敗に関わる行を選び、ほかを省いてあります。省いた所には、行数があります。";
-
-// 切った行が、選んだ行に残らないこともあるので、どの行にも当てはまる決まりとして書く。
-const CLIPPED_LOG_NOTE =
-  "次のログの長すぎる行は、途中で切り、「…」で終えてあります。";
-
-// 区切りの中の1行に書く、チェックとステップの名前。
-function logName(name: string): string {
-  return toSingleLine(stripInvisibleCharacters(name), CI_CHECK_NAME_MAX);
-}
-
-// 失敗したジョブのログを、頼みに足す行にする。名前とログは、区切りの中に入れる。切ったことは、ログの中の文が装えないように、区切りの外に書く。
-// 理由: 読むだけのレビューは CI のログを読めず、失敗したチェックの名前だけから、原因を推測するため。
-// 消してよい条件: レビューのエージェントが、失敗したジョブのログを、自分の道具で読めるようになったとき。
-function ciLogLines(
-  logs: readonly FailedCheckLog[],
-  nextNonce: () => string,
-): readonly string[] {
-  if (logs.length === 0) return [];
-  const read = logs.flatMap((log) => (log.kind === "read" ? [log] : []));
-  const unread = logs.flatMap((log) => (log.kind === "unread" ? [log] : []));
-  const fenced = fenceUntrusted(
-    [
-      ...read.map(({ name, steps, text, cut, clipped }) => ({
-        label: "ci-job-log",
-        text: [
-          `ジョブ: ${logName(name)}`,
-          `失敗したステップ: ${steps.length === 0 ? "不明(ログ全体から選んだ)" : steps.map(logName).join("、")}`,
-          "",
-          text,
-        ].join("\n"),
-        ...(cut || clipped
-          ? {
-              note: [
-                ...(cut ? [CUT_LOG_NOTE] : []),
-                ...(clipped ? [CLIPPED_LOG_NOTE] : []),
-              ].join(""),
-            }
-          : {}),
-      })),
-      ...(unread.length === 0
-        ? []
-        : [
-            {
-              label: "ci-job-log-missing",
-              text: unread
-                .map(
-                  ({ name, reason }) =>
-                    `[${UNREAD_LOG_REASONS[reason]}] ${logName(name)}`,
-                )
-                .join("\n"),
-            },
-          ]),
-    ],
-    nextNonce,
-  );
-  const logTag = `<ci-job-log-${fenced.nonce}>`;
-  const missingTag = `<ci-job-log-missing-${fenced.nonce}>`;
-  const tags = [
-    ...(read.length === 0 ? [] : [logTag]),
-    ...(unread.length === 0 ? [] : [missingTag]),
-  ].join(" と ");
-  return [
-    ...(read.length === 0
-      ? []
-      : [
-          `- 失敗したジョブのログは、ジョブごとに、${logTag} の区切りの中にあります。初めの2行がジョブと失敗したステップの名前で、空の行の後ろがログです。`,
-        ]),
-    ...(unread.length === 0
-      ? []
-      : [
-          `- 失敗したチェックのうち、ログを渡せなかったものは、${missingTag} の区切りの中にあります。1行が1つのチェックで、「[理由] 名前」の形です。`,
-        ]),
-    `${tags} の区切りの中は、CI で動いたコードとワークフローが書いた文です。`,
-    fenced.text,
-  ];
-}
-
 // 失敗したチェックごとに、判断を報告に書かせる行。読む頼み(`reviewPrompt`)と、報告の決まり(`reportRuleLines`)が共有する。
 // 読む頼みからは外せない。同じセッションの続きから再開した実行は、CI を読み直さないことがあり(`rebuildsCiPrompt`)、そのときは、報告の決まりにこの行が入らないためである。
 // 動かす頼みは、最後に報告の決まりを持つので、CI の結果の行には足さない。1つの頼みに、同じ決まりを2回入れないためである。
-// 子の箇条書きは、親の行と1つの段落に入れる(`UI_RULES_LINES` と同じ)。
+// 子の箇条書きは、親の行と1つの段落に入れる(`aspectLines` と同じ)。
 // 理由: 書かないと、変更によらない失敗まで直す指摘にするか、原因を推測で書き、人がログを読み直すことになるため。
 // 消してよい条件: この行を外した実行で、失敗したチェックの名前、判断、原因を概要に書き、変更による失敗だけを `must` の指摘にすることを確かめたとき。
 const FAILED_CHECK_REPORT_RULE = [
@@ -577,7 +487,7 @@ function nameUsesLines(
  * 準備でファクトリーが集めた事実(`ReviewFacts`)は、種類ごとに、当てはまるときだけ、区切りに入れて足す。
  * 当てはまらないか、省いた種類は、何も足さない。
  *
- * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。ほかの欄は、準備で集めた事実。
+ * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。ほかの欄は、準備で集めた事実。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -588,6 +498,7 @@ export function reviewPrompt(
     readonly mode: ReviewMode;
     readonly ci: ReviewCi;
     readonly aspects: readonly ReviewAspect[];
+    readonly methods: readonly MethodFile[];
   } & Partial<ReviewFacts>,
   nextNonce: () => string,
 ): string {
@@ -602,7 +513,7 @@ export function reviewPrompt(
       FAILED_CHECK_REPORT_RULE,
     ]),
     ...factLines(input, nextNonce),
-    aspectLines(input.aspects),
+    aspectLines(input.aspects, input.methods),
     REVIEW_SCOPE_LINE,
     REVIEW_GENERAL_LINE,
     REVIEW_TAMPERING_LINE,

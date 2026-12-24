@@ -13,10 +13,12 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 要件の守る条件を破らせない行を足したので、さらに上げた。書かないと、説明にない制限を壊すことがある。守る条件がある実行だけに足す。
   // 設計の影響の範囲と節が、どの区切りにあるかを伝える文を足したので、さらに上げた。書かないと、何のデータかが分からない。設計がある実行だけに足す。
   // 公開していない要件の文を、公開の場所に写させない行を足したので、さらに上げた。書かないと、PR の本文やコードに、そのまま載ることがある。要件がある実行だけに足す。
-  implementPrompt: 4_100,
+  // 進め方のファイルを印で囲み、決まりを優先させる文を足したので、さらに上げた。書かないと、差し替えた文が、必ず守る決まりまで変えうる。
+  implementPrompt: 4_200,
   CONTINUE_PROMPT: 100,
   // `implementPrompt` と同じ4つの決まりを足したので上げた。
-  continuationPrompt: 4_900,
+  // 進め方のファイルを、`implementPrompt` と同じに印で囲んだので、さらに上げた。
+  continuationPrompt: 5_000,
   // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
   // PR が変えた名前の使用箇所と、要件の守る条件を渡す行を足したので、さらに上げた。書かないと、依頼が指す場所だけを直し、ほかの場所の影響か、説明にない制限を見落とすことがある。どちらも、あるときだけ足す。
   // 分けたサブ項目の説明が変えた条件は、説明に従わせる行を、`preReviewPrompt` と同じに足したので、さらに上げた。設計で分けたサブ項目だけに足す。
@@ -31,7 +33,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
   prTextPrompt: 2_600,
   // 守る条件を探して書かせる文を、2つとも足したので上げた。書かないと、リポジトリを読めば分かる制限が、設計と実装とレビューに伝わらない。
-  requirementsPrompt: 1_800,
+  // 漏れを探す見方のファイルを入れたので、さらに上げた。書かないと、途中でやめた場合や、前からある値の扱いが、受け入れ条件から抜ける。
+  requirementsPrompt: 2_400,
   // 人の注文の制限も書かせ、依頼とぶつかる制限を決まっていない点に回す文を足したので、`requirementsReportPrompt` をさらに上げた。書かないと、注文の制限はレビューに伝わらず、ぶつかる制限は、承認で頼みを打ち消すことになる。
   requirementsReportPrompt: 1_700,
   // 要件の守る条件の守り方を決めさせる行を足したので上げた。守る条件がある設計だけに足す。
@@ -39,7 +42,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 前の設計で直さなかった反論の場所を伝える行を足したので、さらに上げた。書かないと、人の注文が反論を指したときに、何のことか分からない。やり直しで、反論が残ったときだけに足す。
   // 書き方のファイルを、8つの節のどれにも置けるようにしたので、さらに上げた。上限は、すべての節に置いたときの長さである。同梱のものだけなら、前とほぼ同じである。
   // 差し替えたファイルが頼みと食い違うときに、頼みを優先させる文も足した。書かないと、必ず守る決まりまで、差し替えた文が変えうる。
-  designPrompt: 5_300,
+  // 先例の探し方と図の書き方と、既存の形に合わせない理由を書かせる文を足し、進め方のファイルを印で囲んだので、さらに上げた。書かないと、合わせた先例が設計に残らず、承認する人が確かめられない。
+  designPrompt: 5_600,
   // 影響の範囲と、当てはまる節と、当てはまらない節の欄を足したので上げた。書かないと、考えた上で書かなかった節と、書き忘れを見分けられない。
   // 文で答えさせるときの、節の種類の一覧と、頼み直しに書く種類も足した。書かないと、形の外の答えの直し方が伝わらず、2回目で設計が失敗する。
   // サブ項目に当てはまる節の欄を足したので、さらに上げた。書かないと、どのサブ項目の実装にも、関わらない節まで渡る。サブ項目に分けられる項目だけに足す。
@@ -109,6 +113,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 不具合の報告かの問いを足したので、さらに上げた。ラベルのない不具合の Issue を、原因の項目に結べるようにするのに要る。
   // 大きさの目安に、テストと文書を数えないことを足したので、さらに上げた。書かないと、本体のコードが少ない変更も、大きいと読むことがある。
   patternRoutingPrompt: 1_300,
+  // 原因の語4つの意味と、区切りごとの説明を持つ。どちらも、語の取り違えと、ログの中の指示に従うことを防ぐのに要る。
+  ciDiagnosisPrompt: 1_500,
   assistantSystemPrompt: 900,
   assistantQuestionPrompt: 200,
   // 観点の行と、その語の意味を足したので上げた。書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増える。
@@ -127,6 +133,16 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-design-flow.md": 300,
   "methods/afk-design-migration.md": 300,
   "methods/afk-design-security.md": 300,
+  "methods/afk-design.md": 300,
+  "methods/afk-implement.md": 400,
+  "methods/afk-requirements.md": 500,
+  "methods/afk-review-acceptance.md": 100,
+  "methods/afk-review-design.md": 100,
+  "methods/afk-review-interface.md": 100,
+  "methods/afk-review-migration.md": 100,
+  "methods/afk-review-operation.md": 100,
+  "methods/afk-review-security.md": 100,
+  "methods/afk-review-ui.md": 300,
   "pr-template.md": 800,
   "skills/initial-setup/SKILL.md": 6_600,
 };

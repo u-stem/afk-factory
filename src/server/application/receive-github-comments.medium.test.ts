@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import type {
   GithubCommentContent,
@@ -169,7 +169,7 @@ function setUp(
     },
     pause: async () => undefined,
     holds: createCommentIntakeHolds(),
-    backoff: createCommentIntakeBackoff(),
+    backoff: createQueryBackoff(),
     clock: { now: () => now },
     idGenerator: { generate: () => `id-${(counter += 1)}` },
     onMayStart: () => {

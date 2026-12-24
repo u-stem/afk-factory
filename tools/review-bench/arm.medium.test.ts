@@ -7,6 +7,7 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
+import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 
 import {
@@ -16,6 +17,9 @@ import {
   readFindings,
 } from "./arm";
 import type { PreparedProblem } from "./prepare";
+
+// 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
+const METHODS = FACTORY_STAGE.methods ?? [];
 
 const TIMEOUT_MS = 20_000;
 const ROOT = resolve(import.meta.dir, "../..");
@@ -57,6 +61,7 @@ describe("buildPrompts", () => {
         reviews: [
           preReviewPrompt(
             {
+              methods: METHODS,
               item: { title: "TITLE", description: "DESCRIPTION" },
               patchPath: "/work.patch",
               aspects: ["acceptance", "impact"],

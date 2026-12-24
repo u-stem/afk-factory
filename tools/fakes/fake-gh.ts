@@ -60,6 +60,10 @@ import {
 import { reviewMarker } from "@/server/domain/review-post";
 import { PROTECTION_RULES_QUERY } from "@/server/infrastructure/gh/gh-ci-exposure";
 import {
+  CI_CHECKS_QUERY,
+  CI_CHECKS_WITHOUT_JOBS_QUERY,
+} from "@/server/infrastructure/gh/gh-ci-jobs";
+import {
   CONTENT_QUERY,
   HEAD_QUERY,
   META_QUERY,
@@ -1654,6 +1658,11 @@ export function isPullRequestHeadChecksQuery(query: string): boolean {
   );
 }
 
+// PR の先頭のコミットのチェックを、番号で読む問い合わせか。`gh-ci-jobs.ts` の2つの問い合わせと、完全に同じものを指す。
+function isCiChecksQuery(query: string): boolean {
+  return query === CI_CHECKS_QUERY || query === CI_CHECKS_WITHOUT_JOBS_QUERY;
+}
+
 /** 置き場から読んだ、PR の見分けと姿。 */
 export type FakePullRequestEntry = {
   readonly id: string;
@@ -1887,63 +1896,88 @@ export function pullRequestHeadChecksAnswer(
   withJobs = true,
 ): Answer {
   const hit = entries.find((entry) => entry.id === id);
-  if (hit === undefined) return json({ data: { node: null } });
-  const scenario =
-    hit.checks === "none" ? undefined : FAKE_CHECK_RUNS[hit.checks];
+  return json({
+    data: { node: hit === undefined ? null : headChecksNode(hit, withJobs) },
+  });
+}
+
+// PR の先頭のコミットのチェックを、番号で読む問い合わせの答え。中身は、ID で読むときと同じである。
+function ciChecksAnswer(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+  entries: readonly FakePullRequestEntry[],
+): Answer {
+  const { owner, name, number } = call.variables;
+  const hit = entries.find(
+    (entry) =>
+      entry.repository === `${owner}/${name}` &&
+      entry.number === Number(number),
+  );
   return json({
     data: {
-      node: {
-        __typename: "PullRequest",
-        id: hit.id,
-        state: hit.state,
-        commits: {
-          nodes: [
-            {
-              commit: {
-                oid: hit.headSha,
-                statusCheckRollup:
-                  scenario === undefined
-                    ? null
-                    : {
-                        state: scenario.rollup,
-                        contexts: {
-                          totalCount: scenario.runs.length,
-                          nodes: scenario.runs.map(
-                            ([name, status, conclusion], index) => ({
-                              __typename: "CheckRun",
-                              ...(withJobs
-                                ? {
-                                    databaseId: jobIdOf(hit.number, index),
-                                    startedAt: FAKE_JOB_STARTED_AT,
-                                    completedAt:
-                                      conclusion === null
-                                        ? null
-                                        : FAKE_JOB_COMPLETED_AT,
-                                  }
-                                : {}),
-                              name,
-                              status,
-                              conclusion,
-                              checkSuite: {
-                                ...(withJobs
-                                  ? {
-                                      app: { slug: "github-actions" },
-                                      workflowRun: { databaseId: hit.number },
-                                    }
-                                  : {}),
-                                conclusion,
-                              },
-                            }),
-                          ),
-                        },
-                      },
-              },
-            },
-          ],
-        },
+      repository: {
+        pullRequest:
+          hit === undefined
+            ? null
+            : headChecksNode(hit, call.query === CI_CHECKS_QUERY),
       },
     },
   });
+}
+
+// PR の先頭のコミットのチェックの、GraphQL の形。
+function headChecksNode(hit: FakePullRequestEntry, withJobs: boolean) {
+  const scenario =
+    hit.checks === "none" ? undefined : FAKE_CHECK_RUNS[hit.checks];
+  return {
+    __typename: "PullRequest",
+    id: hit.id,
+    state: hit.state,
+    commits: {
+      nodes: [
+        {
+          commit: {
+            oid: hit.headSha,
+            statusCheckRollup:
+              scenario === undefined
+                ? null
+                : {
+                    state: scenario.rollup,
+                    contexts: {
+                      totalCount: scenario.runs.length,
+                      nodes: scenario.runs.map(
+                        ([name, status, conclusion], index) => ({
+                          __typename: "CheckRun",
+                          ...(withJobs
+                            ? {
+                                databaseId: jobIdOf(hit.number, index),
+                                startedAt: FAKE_JOB_STARTED_AT,
+                                completedAt:
+                                  conclusion === null
+                                    ? null
+                                    : FAKE_JOB_COMPLETED_AT,
+                              }
+                            : {}),
+                          name,
+                          status,
+                          conclusion,
+                          checkSuite: {
+                            ...(withJobs
+                              ? {
+                                  app: { slug: "github-actions" },
+                                  workflowRun: { databaseId: hit.number },
+                                }
+                              : {}),
+                            conclusion,
+                          },
+                        }),
+                      ),
+                    },
+                  },
+          },
+        },
+      ],
+    },
+  };
 }
 
 // 置き場の `reviews.jsonl` の1行の形。
@@ -3386,6 +3420,12 @@ export const GRAPHQL_ROUTES: readonly {
         await readPullRequestEntries(stateDir),
         call.query === HEAD_CHECKS_QUERY,
       ),
+  },
+  {
+    name: "isCiChecksQuery",
+    matches: isCiChecksQuery,
+    answer: async (call, { stateDir }) =>
+      ciChecksAnswer(call, await readPullRequestEntries(stateDir)),
   },
   {
     name: "isPullRequestsQuery",

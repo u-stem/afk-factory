@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { REVIEW_METHODS } from "@/server/application/bundled-methods.test-support";
 import type {
   PreviousReview,
   ReviewReply,
@@ -43,6 +44,7 @@ function task(
 ) {
   return reviewPrompt(
     {
+      methods: REVIEW_METHODS,
       pullRequestNumber: 31,
       aspects: ["acceptance", "impact"],
       headSha: HEAD,
@@ -2745,6 +2747,7 @@ describe("reviewPrompt and the result of the CI", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -2796,6 +2799,7 @@ describe("reviewPrompt and the result of the CI", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -2977,6 +2981,7 @@ describe("the prompts and the logs of the failed jobs", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,

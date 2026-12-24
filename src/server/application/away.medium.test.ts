@@ -84,6 +84,7 @@ function listed(): ListedWorkItem[] {
       startBlocker: null,
       changeRequestQueued: false,
       pullRequestConflicting: false,
+      pullRequestCiFailed: false,
       issueChanged: false,
       postMergeProblem: null,
       childrenProgress: null,
