@@ -34,7 +34,7 @@ export const PRE_PR_REVIEW_SKIP_REASONS = [
  * - `extension_mismatch`: 書いた拡張のファイルが、書いた後に変わっていた(起動の前の確かめ)。主のセッションの次の起動も、同じ確かめをする
  * - `agent_error`: エージェントの起動が、上限のほかの理由で終わらなかった
  * - `no_report`: 決まった形の報告を、2回頼んでも得られなかった
- * - `unreadable_record`: 保存した報告を読み戻せなかった(読み戻すときだけ付ける。書き込みでは使わない)
+ * - `unreadable_record`: 保存した報告を読み戻せなかった。書き込むのは、一時停止の後に、終えたはずのいつもの読み手の記録を読み戻せなかったときだけである
  */
 export const PRE_PR_REVIEW_FAILURE_REASONS = [
   "diff_unreadable",

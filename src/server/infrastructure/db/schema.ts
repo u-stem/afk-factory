@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix` と実行の上限の上書きの2列(`time_limit_minutes` と `budget_usd`)、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と戻しにくい変更かと判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_hard_to_undo` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models` と `session_id` と `tool_set`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.commit_signature`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`audit_proposal_sightings.aspect`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで))を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix` と実行の上限の上書きの2列(`time_limit_minutes` と `budget_usd`)、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と戻しにくい変更かと判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_hard_to_undo` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models` と `session_id` と `tool_set`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.commit_signature`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`pre_pr_review_readers` の結果と理由と報告、`pre_pr_review_coordinations` の理由と `dropped` と `merged`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`audit_proposal_sightings.aspect`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで))を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -489,6 +489,69 @@ export const prePrReviews = sqliteTable(
   },
   (table) => [
     // 実行ごとに、検証済みのコミットごとに1つ。外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.headSha] }),
+  ],
+);
+
+// PR 前のレビューの読み手。当てはまる観点が増えたときは、いくつもの読み手が、別々のセッションで読む。
+// 1人目を起こす前に、割り振りの行をすべて足し、終えるたびに結果を書く。一時停止の後に、終えた読み手の結果を使って、残りから続けるためである。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const prePrReviewReaders = sqliteTable(
+  "pre_pr_review_readers",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // レビューする、検証済みのコミット。
+    headSha: text("head_sha").notNull(),
+    // 起こす順。0 は、いつもの観点を見る読み手である。
+    index: integer("reader_index").notNull(),
+    // 見させる観点の ID。空白で区切る。値は domain が決める(`REVIEW_ASPECTS`)。
+    aspects: text("aspects").notNull(),
+    // 結果。`finished`、`failed`、`not_started`。まだ終えていなければ NULL。値は domain が決め、CHECK を付けない(同上)。
+    outcome: text("outcome"),
+    // 終えられなかった理由。値は domain が決める(`PRE_PR_REVIEW_FAILURE_REASONS`)。ほかの行は NULL。
+    reason: text("reason"),
+    // まとめる前の報告の JSON 文字列。終えた行だけが持つ。形は `pre_pr_reviews.report` と同じである。
+    report: text("report"),
+    // この読み手が使った金額(米ドル)と時間(ミリ秒)。途中で止まった分も含む。まだ終えていない行は 0。
+    costUsd: real("cost_usd").notNull(),
+    activeMs: integer("active_ms").notNull(),
+    // 割り振りを決めた時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.headSha, table.index] }),
+  ],
+);
+
+// PR 前のレビューの、いくつもの読み手の指摘をまとめた結果。まとめ役を起こすか、残りが足りずに起こさなかったときに、1行書く。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const prePrReviewCoordinations = sqliteTable(
+  "pre_pr_review_coordinations",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // レビューした、検証済みのコミット。
+    headSha: text("head_sha").notNull(),
+    // 結果。`finished`、`failed`、`not_started`。値は domain が決め、CHECK を付けない(同上)。
+    outcome: text("outcome").notNull(),
+    // 終えられなかった理由。値は domain が決める。ほかの行は NULL。
+    reason: text("reason"),
+    // 落とした指摘と、その理由と、起きないことを示すコードの場所の JSON 文字列。終えた行だけが持つ。形は domain の `DroppedFinding` である。
+    dropped: text("dropped"),
+    // 1つにまとめた指摘の組の JSON 文字列。終えた行だけが持つ。形は domain の `MergedFindings` である。
+    merged: text("merged"),
+    // まとめ役が使った金額(米ドル)と時間(ミリ秒)。途中で止まった分も含む。
+    costUsd: real("cost_usd").notNull(),
+    activeMs: integer("active_ms").notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列(run_id)が先頭なので、完全に消すときの確かめが、表を総なめにしない。
     primaryKey({ columns: [table.runId, table.headSha] }),
   ],
 );

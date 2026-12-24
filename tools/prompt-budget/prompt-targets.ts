@@ -12,6 +12,10 @@ import {
   claimJudgePrompt,
 } from "@/server/application/run-work-item-claim-prompts";
 import {
+  coordinationPrompt,
+  coordinationReportPrompt,
+} from "@/server/application/run-work-item-coordination-prompts";
+import {
   designPlan,
   designPrompt,
   designRefusalText,
@@ -689,6 +693,31 @@ function objectionsOf({ word, body, number }: Sample): DecidedObjection[] {
   ];
 }
 
+// 足した読み手の頼み。守る条件だけを持つ変更も含める。
+function extraReaderPrompts(sample: Sample): string[] {
+  return noneOrOne(sample.word).flatMap((criteria) =>
+    noneOrOne(sample.word).map((constraints) =>
+      preReviewPrompt(
+        {
+          item: itemOf(sample),
+          patchPath: sample.word,
+          headSha: sample.word,
+          criteria,
+          constraints,
+          inherited: false,
+          basis: basisOf(sample, false),
+          aspects: ["design"],
+          verifiedChecks: [],
+          survivors: undefined,
+          nameUses: null,
+          extra: true,
+        },
+        sampleNonce,
+      ),
+    ),
+  );
+}
+
 function* refutations(sample: Sample): Iterable<string> {
   const { word } = sample;
   const child = {
@@ -1177,8 +1206,32 @@ export const PROMPT_TARGETS = {
         ),
       ),
     ),
-  preReviewPrompt: (sample) =>
-    noneOrOne(sample.word).flatMap((criteria) =>
+  coordinationPrompt: (sample) =>
+    noneOrOne(sample.word).map((criteria) =>
+      coordinationPrompt(
+        {
+          item: itemOf(sample),
+          patchPath: sample.word,
+          headSha: sample.word,
+          criteria,
+          constraints: criteria,
+          reports: [],
+          findings: findingsOf(sample),
+        },
+        sampleNonce,
+      ),
+    ),
+  coordinationReportPrompt: () =>
+    BOTH.flatMap((retry) =>
+      BOTH.flatMap((withCriteria) =>
+        ANSWER_FORMS.map((answer) =>
+          coordinationReportPrompt(retry, withCriteria, answer),
+        ),
+      ),
+    ),
+  preReviewPrompt: (sample) => [
+    ...extraReaderPrompts(sample),
+    ...noneOrOne(sample.word).flatMap((criteria) =>
       [[], [{ name: sample.word }]].flatMap((verifiedChecks) =>
         [undefined, survivorsOf(sample)].flatMap((survivors) =>
           nameUsesOf(sample).flatMap((nameUses) =>
@@ -1196,6 +1249,11 @@ export const PROMPT_TARGETS = {
                     combined === null
                       ? ["acceptance", "impact"]
                       : REVIEW_ASPECTS,
+                  // 1人で全部を読む頼みと、足した読み手に分ける頼みを測る。
+                  others:
+                    combined === null
+                      ? ["design", "ui", "security", "interface"]
+                      : [],
                   verifiedChecks,
                   survivors,
                   nameUses,
@@ -1208,6 +1266,7 @@ export const PROMPT_TARGETS = {
         ),
       ),
     ),
+  ],
   preReviewReportPrompt: () =>
     BOTH.flatMap((retry) =>
       BOTH.flatMap((withCriteria) =>

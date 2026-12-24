@@ -44,6 +44,7 @@ import {
   prTextPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { recordScreen } from "@/server/application/run-work-item-recording";
+import { partialReviewLines } from "@/server/application/run-work-item-review-readers";
 import { recordChildArrival } from "@/server/application/run-work-item-siblings";
 import {
   committedShas,
@@ -1762,7 +1763,9 @@ export async function prePrFixRecord(
 }
 
 // 記録の行。PR 前のレビューを行うはずだったのに、残りが足りずに行わなかったか、終えられなかったこと。
-// どちらかは、そのコミットに残した記録で決める(`reviewBeforePullRequest`)。レビューを終えた実行と、レビューの対象でない実行は、書かない。
+// どちらかは、そのコミットに残した記録で決める(`reviewBeforePullRequest`)。レビューの対象でない実行は、書かない。
+// レビューを終えた実行は、読めなかった立場と、まとめられなかったことだけを書く(`partialReviewLines`)。
+// 指摘を直して先頭が替わっていれば、直す前の先頭の記録を読む。直した後には、レビューし直さないため。
 // 差分が空のときの見送りは、レビューするものがないので、書かない。
 // 読む人が、検証した変更を、レビューなしで読むと分かるようにする。理由は決まった文だけで、エラーの文と、エージェントの文は入れない。
 // 新しく PR を作る実行は、自分の実行の、検証した先頭の記録を読む。
@@ -1772,13 +1775,20 @@ export async function prePrFixRecord(
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const { deps, run, runKind } = context;
   const revising = runKind.kind === "revision";
-  const reviews = deps.prePrReviews.listByRun(
-    revising ? runKind.originRunId : run.id,
-  );
+  const runId = revising ? runKind.originRunId : run.id;
+  const reviews = deps.prePrReviews.listByRun(runId);
+  const heads = approvedHeadsOf(context, head);
   const review = revising
     ? reviews.at(-1)
-    : reviews.find((one) => one.headSha === head);
-  if (review === undefined || review.outcome === "reviewed") return [];
+    : reviews.find((one) => heads.includes(one.headSha));
+  if (review === undefined) return [];
+  if (review.outcome === "reviewed") {
+    return partialReviewLines(
+      deps.reviewReaders,
+      { runId, headSha: review.headSha },
+      revising,
+    );
+  }
   const combined =
     review.lastChild === true
       ? [

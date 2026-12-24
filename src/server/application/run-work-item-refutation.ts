@@ -1,3 +1,4 @@
+import { countLinesAt } from "@/server/application/code-lines";
 import type { RefutationAnswers } from "@/server/application/ports/design-refutation-format";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
@@ -227,7 +228,11 @@ async function askForObjections(
     if (drafts === undefined) return undefined;
     const objections = readObjections(drafts);
     return checkObjections(objections, {
-      lines: await linesOf(context, evidencePaths(objections)),
+      lines: await countLinesAt(
+        context,
+        context.configSha,
+        evidencePaths(objections),
+      ),
       criteria: requirements?.acceptanceCriteria.length ?? 0,
       constraints: requirements?.constraints.length ?? 0,
     });
@@ -249,25 +254,6 @@ async function askForObjections(
   return receiveObjections(
     retried === undefined ? first : joinRetried(first, retried),
   );
-}
-
-// 着手のコミットにあるファイルの、行の数。ないパスと、読めないパスは、持たない。
-async function linesOf(
-  { deps, run, configSha, stop }: RunContext,
-  paths: readonly string[],
-): Promise<ReadonlyMap<string, number>> {
-  const lines = new Map<string, number>();
-  for (const path of paths) {
-    // パスは、エージェントが書いた文なので、git が受け取らない形のことがある。その反論だけを、証拠がないものにする。
-    const text = await deps.git
-      .readFile(run.repository, configSha, path)
-      .catch(() => undefined);
-    stop.check();
-    if (text !== undefined) {
-      lines.set(path, text.replace(/\n$/, "").split("\n").length);
-    }
-  }
-  return lines;
 }
 
 // 設計を書いたセッションの続きで、反論を確かめさせ、答えと、直した設計を書かせる。

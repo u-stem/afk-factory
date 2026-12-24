@@ -41,6 +41,7 @@ import {
   createFakeGateRedos,
   createFakeMutationTests,
   createFakePrePrReviews,
+  createFakeReviewReaders,
   createFakeRunDesigns,
   createFakeRunLaunches,
   createFakeRunRecordings,
@@ -619,6 +620,7 @@ function setUp(options: Options = {}) {
     runSessions: createFakeRunSessions(),
     runLaunches,
     prePrReviews: createFakePrePrReviews(),
+    reviewReaders: createFakeReviewReaders(),
     mutationReport: {
       clear: async () => {},
       read: async () => ({ kind: "missing" }),
@@ -1001,6 +1003,7 @@ function setUp(options: Options = {}) {
     designFormat: { jsonSchema: "{}", parse: () => ({ kind: "invalid" }) },
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,
+    reviewCoordination: { jsonSchema: "{}", parse: () => undefined },
     reviewTriage: REVIEW_TRIAGE_FORMAT,
     pullRequestIntake: {
       adoptKeptRelabel: (workItemId, startedAt) => {

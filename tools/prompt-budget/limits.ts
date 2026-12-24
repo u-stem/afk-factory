@@ -63,6 +63,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   preReviewPrompt: 5_400,
   // 指摘に、気づいた観点を付けさせる行を足したので上げた。書かないと、どの観点が不具合を見つけているかを数えられない。
   preReviewReportPrompt: 3_500,
+  coordinationPrompt: 1_200,
+  coordinationReportPrompt: 1_300,
   // 空きの置き方を比べさせる文を、`revisionPrompt` と同じに足したので上げた。
   fixFindingsPrompt: 1_100,
   findingAnswersPrompt: 800,

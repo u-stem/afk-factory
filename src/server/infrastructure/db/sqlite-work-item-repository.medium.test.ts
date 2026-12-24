@@ -33,6 +33,7 @@ import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/s
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteReviewReaderRepository } from "@/server/infrastructure/db/sqlite-review-reader-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
@@ -1402,6 +1403,37 @@ describe("number", () => {
     expect(db.values(sql`SELECT run_id FROM pre_pr_reviews`)).toEqual([
       ["run-of-alive"],
     ]);
+  });
+
+  test("purges the readers and the coordinations of the pre-PR reviews of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    const readers = createSqliteReviewReaderRepository(db);
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      const at = { runId: `run-of-${id}`, headSha: "a".repeat(40) };
+      readers.plan(at, [["acceptance", "impact"]], CREATED_AT);
+      readers.saveCoordination(at, {
+        coordination: { outcome: "not_started" },
+        costUsd: 0,
+        activeMs: 0,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect([
+      db.values(sql`SELECT run_id FROM pre_pr_review_readers`),
+      db.values(sql`SELECT run_id FROM pre_pr_review_coordinations`),
+    ]).toEqual([[["run-of-alive"]], [["run-of-alive"]]]);
   });
 
   test("purges the fixes of the pre-PR review findings of the purged runs and keeps the others", () => {

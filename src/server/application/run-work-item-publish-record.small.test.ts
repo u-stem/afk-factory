@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import type { ReviewReaderRepository } from "@/server/application/ports/review-reader-repository";
 import {
   createFakeMutationTests,
   createFakePrePrReviews,
+  createFakeReviewReaders,
   fakeContext,
   HEAD,
 } from "@/server/application/run-work-item-context.test-support";
@@ -320,6 +322,10 @@ describe("factoryRecord with a review that did not finish", () => {
       readonly head?: string;
       readonly revision?: boolean;
       readonly lastChild?: boolean;
+      /** 指摘を直した記録。省くと、ない。 */
+      readonly fixes?: readonly FinishedPrePrReviewFix[];
+      /** 読み手の記録。省くと、ない。 */
+      readonly readers?: ReviewReaderRepository;
     } = {},
   ): string {
     const revising = options.revision === true;
@@ -339,7 +345,12 @@ describe("factoryRecord with a review that did not finish", () => {
       ...(revising
         ? { runKind: { kind: "revision", originRunId: "run-0" } }
         : {}),
-      deps: { prePrReviews: createFakePrePrReviews(reviews, []) },
+      deps: {
+        prePrReviews: createFakePrePrReviews(reviews, options.fixes ?? []),
+        ...(options.readers === undefined
+          ? {}
+          : { reviewReaders: options.readers }),
+      },
     });
     return factoryRecord(
       context,
@@ -364,6 +375,42 @@ describe("factoryRecord with a review that did not finish", () => {
     expect(recordWith({ outcome: "failed", reason }).split("\n")).toContain(
       `PR 前のレビュー: 終えられませんでした（${why}）`,
     );
+  });
+
+  test("says nothing about a finished review that read every aspect", () => {
+    expect(recordWith([REVIEWED])).not.toContain("PR 前のレビュー");
+  });
+
+  test("names the stances that a finished review did not read, also after a fix moved the head", () => {
+    const readers = createFakeReviewReaders();
+    readers.plan(
+      { runId: "run-1", headSha: HEAD },
+      [["acceptance", "impact"], ["security"]],
+      NOW,
+    );
+    const moved = "e".repeat(40);
+    const fix: FinishedPrePrReviewFix = {
+      runId: "run-1",
+      headSha: HEAD,
+      createdAt: NOW,
+      state: "finished",
+      outcome: "fixed",
+      reason: null,
+      fixedHeadSha: moved,
+      findings: [],
+      costUsd: 0,
+      activeMs: 0,
+    };
+    const line =
+      "PR 前のレビュー: 次の立場では読めませんでした（受け入れる人、今ある機能を守る人、攻撃する人）";
+
+    expect(
+      [HEAD, moved].map((head) =>
+        recordWith([REVIEWED], { head, readers, fixes: [fix] })
+          .split("\n")
+          .includes(line),
+      ),
+    ).toEqual([true, true]);
   });
 
   test("says nothing about a review of another head", () => {

@@ -47,6 +47,7 @@ import {
   createFakeGateRedos,
   createFakeMutationTests,
   createFakePrePrReviews,
+  createFakeReviewReaders,
   createFakeRunDesigns,
   createFakeRunLaunches,
   createFakeRunRecordings,
@@ -683,6 +684,7 @@ function setUp(options: Options = {}) {
     updates.push(totals);
   });
   const runLaunches = createFakeRunLaunches();
+  const reviewReaders = createFakeReviewReaders();
   const prePrReviews = createFakePrePrReviews(
     options.prePrReviews,
     options.prePrFixes,
@@ -764,6 +766,7 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
+    reviewReaders,
     mutationReport: {
       clear: async () => {},
       read: async () =>
@@ -1247,6 +1250,7 @@ function setUp(options: Options = {}) {
             }
           : undefined,
     },
+    reviewCoordination: { jsonSchema: "{}", parse: () => undefined },
     reviewTriage: { jsonSchema: "{}", parse: () => undefined },
     pullRequestIntake: {
       findByWorkItem: () => undefined,

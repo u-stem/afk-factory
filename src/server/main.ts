@@ -284,6 +284,7 @@ import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteReviewReaderRepository } from "@/server/infrastructure/db/sqlite-review-reader-repository";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db/sqlite-review-thread-resolve-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -342,6 +343,7 @@ import { createProcessRegistry } from "@/server/infrastructure/process/process-r
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import {
   REVIEW_REPORT_FORMAT,
   REVIEW_TRIAGE_FORMAT,
@@ -1227,6 +1229,7 @@ const runWorkItem = createRunWorkItem({
   runSessions: createSqliteRunSessionRepository(db),
   runLaunches: runLaunchRepository,
   prePrReviews: prePrReviewRepository,
+  reviewReaders: createSqliteReviewReaderRepository(db),
   // PR の本文に書いたコマンドを、記録と照らした結果。
   claimChecks: createSqlitePrClaimCheckRepository(db),
   workLog: workLogReader,
@@ -1341,6 +1344,7 @@ const runWorkItem = createRunWorkItem({
   designRefutationFormat: DESIGN_REFUTATION_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
+  reviewCoordination: REVIEW_COORDINATION_FORMAT,
   reviewTriage: REVIEW_TRIAGE_FORMAT,
   // レビューの項目の、元の PR と、準備で読み直す PR の姿と、実行ごとの記録。
   pullRequestIntake: pullRequestIntakeStore,

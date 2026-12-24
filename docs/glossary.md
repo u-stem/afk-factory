@@ -233,6 +233,18 @@
 - 定義: [pipeline.md](./factory/pipeline.md) の「PR 前のレビュー」
 - 使い方: [pull-request-reviews.md](./reference/pull-request-reviews.md) の「PR 前のレビュー」
 
+### 読み手
+
+- 意味: PR 前のレビューで、受け持った立場から変更を読むエージェント
+- 違い: 「まとめ役」は、変更を初めから読まず、読み手の指摘を確かめる
+- 定義: [pipeline.md](./factory/pipeline.md) の「読み手とまとめ役」
+
+### まとめ役
+
+- 意味: 読み手の指摘を確かめ、重なりをまとめ、起きないものを落とすエージェント
+- 違い: 「読み手」と違い、新しい指摘を足せない
+- 定義: [pipeline.md](./factory/pipeline.md) の「読み手とまとめ役」
+
 ### ミューテーションテスト
 
 - 意味: コードを少しずつ変えて、テストが失敗するかを見る検査
