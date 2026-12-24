@@ -384,6 +384,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - PR の前のレビュー
     - 変更を読むだけで、コミットしない
     - 指摘のない報告を答える
+    - まとめ役としては、読み手の指摘をすべて残す
   - 要件と設計の文書
     - 決まった内容を答える
     - 読むだけで、コミットしない

@@ -2824,6 +2824,50 @@
   - 画面と API には、出さない
 - 画面と `afkctl` が、実行ごとに、記録した順（`created_at`、同じ時刻なら足した順）に読む
 
+### pre_pr_review_readers
+
+| 列             | 型      | 意味                                                                 |
+| -------------- | ------- | -------------------------------------------------------------------- |
+| `run_id`       | text    | NOT NULL。レビューした実行。`runs.id` への外部キー。主キーの1つ目    |
+| `head_sha`     | text    | NOT NULL。レビューする、検証済みのコミット。主キーの2つ目            |
+| `reader_index` | integer | NOT NULL。起こす順。0 は、いつもの読み手。主キーの3つ目              |
+| `aspects`      | text    | NOT NULL。見させる観点の ID。空白で区切る                            |
+| `outcome`      | text    | 結果。`finished`、`failed`、`not_started`。まだ終えていなければ NULL |
+| `reason`       | text    | 終えられなかった理由。`failed` の行だけが持つ                        |
+| `report`       | text    | まとめる前の報告の JSON 文字列。`finished` の行だけが持つ            |
+| `cost_usd`     | real    | NOT NULL。この読み手が使った金額（米ドル）。終えていない行は 0       |
+| `active_ms`    | integer | NOT NULL。この読み手が使った時間（ミリ秒）。終えていない行は 0       |
+| `created_at`   | integer | NOT NULL。割り振りを決めた時刻。UTC のミリ秒                         |
+
+- PR 前のレビューの読み手（[pipeline.md](../factory/pipeline.md) の「読み手とまとめ役」）を持つ
+  - 読み手が1人のレビューも、1行を持つ
+  - 見送ったレビューは、行を持たない
+- 1人目を起こす前に、割り振りの行をすべて足し、終えるたびに結果を書く
+  - 一時停止の後に再開した実行が、同じ割り振りで、残りから続けるため
+- 主キーは `(run_id, head_sha, reader_index)` である
+  - 先頭の `run_id` が外部キーの子の列を兼ねる
+- `outcome`、`reason`、`report` の読み戻し方は、`pre_pr_reviews` と同じである
+
+### pre_pr_review_coordinations
+
+| 列          | 型      | 意味                                                              |
+| ----------- | ------- | ----------------------------------------------------------------- |
+| `run_id`    | text    | NOT NULL。レビューした実行。`runs.id` への外部キー。主キーの1つ目 |
+| `head_sha`  | text    | NOT NULL。レビューした、検証済みのコミット。主キーの2つ目         |
+| `outcome`   | text    | NOT NULL。結果。`finished`、`failed`、`not_started`               |
+| `reason`    | text    | 終えられなかった理由。`failed` の行だけが持つ                     |
+| `dropped`   | text    | 落とした指摘の JSON 文字列。`finished` の行だけが持つ             |
+| `cost_usd`  | real    | NOT NULL。まとめ役が使った金額（米ドル）。起こさなかった行は 0    |
+| `active_ms` | integer | NOT NULL。まとめ役が使った時間（ミリ秒）。起こさなかった行は 0    |
+
+- PR 前のレビューのまとめ役（[pipeline.md](../factory/pipeline.md) の「読み手とまとめ役」）の結果を持つ
+  - 起こす必要がなかったレビューは、行を持たない
+- 主キーは `(run_id, head_sha)` である
+  - 先頭の `run_id` が外部キーの子の列を兼ねる
+- `dropped` は、指摘と、落とした理由と、起きないことを示すコードの場所を持つ
+  - 形は、domain の `DroppedFinding` である
+  - 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の記録として読む
+
 ### pre_pr_review_fixes
 
 | 列               | 型      | 意味                                                                            |
@@ -3050,6 +3094,8 @@
     - モデルを呼んだ記録（`run_api_calls`）
     - 後の修正で解けた PR 前の指摘の記録（`pre_pr_later_resolutions`）
     - PR 前のレビューの指摘を直した記録（`pre_pr_review_fixes`）
+    - PR 前のレビューの読み手の記録（`pre_pr_review_readers`）
+    - PR 前のレビューのまとめ役の記録（`pre_pr_review_coordinations`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
     - ミューテーションテストの記録（`run_mutation_tests`）
     - 操作の録画の記録（`run_recordings`）
@@ -3097,6 +3143,7 @@
     - モデルを呼んだ記録が、実行を指す
     - 後の修正で解けた PR 前の指摘の記録が、実行を指す
     - PR 前のレビューの指摘を直した記録が、実行を指す
+    - PR 前のレビューの読み手とまとめ役の記録が、実行を指す
     - PR 前のレビューの記録が、実行を指す
     - ミューテーションテストの記録が、実行を指す
     - 操作の録画の記録が、実行を指す
