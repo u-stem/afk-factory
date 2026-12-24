@@ -319,6 +319,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 直さなかった MUST の反論は、`/items/:combined-gate/runs` にある
     - 直した反論だけの反証は、`/items/:design-gate/runs` にある
     - 終えられなかった反証は、`/items/:design-redone/runs` にある
+  - 設計に添えた、画面の見本（`tools/showcase/mockup.html`）
+    - 描けた見本は、`/items/:design-redone/runs` にある
+    - 作れなかった理由は、`/items/:design-gate/runs` にある
   - PR の前のレビュー
   - 修正の依頼と、その答え
   - 入力待ちの止まり

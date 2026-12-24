@@ -83,6 +83,7 @@ import {
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadDesignMockup } from "@/server/application/read-design-mockup";
 import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -115,6 +116,7 @@ import { createUpdateFactorySettings } from "@/server/application/update-factory
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import type { MockupResult } from "@/server/domain/design-mockup";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { issueClosingNoticeText } from "@/server/domain/issue-closure";
 import type { GithubRepository } from "@/server/domain/repository-access";
@@ -128,6 +130,7 @@ import {
 import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/sqlite-audit-proposal-link-store";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -917,6 +920,11 @@ beforeEach(() => {
       runs: runRepository,
       heldCiChanges: createHeldCiChanges(HELD_GIT, runRepository),
       git: HELD_GIT,
+    }),
+    readDesignMockup: createReadDesignMockup({
+      workItems: repository,
+      runs: runRepository,
+      designMockups: createSqliteDesignMockupRepository(db),
     }),
     readRecording: createReadRecording({
       workItems: repository,
@@ -6007,6 +6015,72 @@ describe("assembled recording API", () => {
 
     expect(await response.json()).toEqual({
       errors: [{ field: "recording", code: "invalid_type" }],
+    });
+  });
+});
+
+describe("assembled design mockup API", () => {
+  const RUN = "0190d1c2-aaaa-7bbb-8ccc-00000000000b";
+  const AT = new Date("2026-12-25T09:00:00.000Z");
+
+  // 設計と見本の記録を持つ実行のある項目を足す。
+  async function addDesigned(result: MockupResult): Promise<string> {
+    const id = await addItem();
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: RUN,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: AT,
+    });
+    const base = { runId: RUN, costUsd: 0.4, activeMs: 1000, createdAt: AT };
+    createSqliteRunDesignRepository(db).record({
+      ...base,
+      summary: "S",
+      approach: "A",
+      files: [],
+      openQuestions: [],
+    });
+    createSqliteDesignMockupRepository(db).record({ ...base, ...result });
+    return id;
+  }
+
+  const DRAWN: MockupResult = {
+    outcome: "drawn",
+    reason: null,
+    html: "<p>Hi</p>",
+    openPoints: [],
+  };
+
+  const read = (id: string) =>
+    api.request(`/api/work-items/${id}/runs/${RUN}/mockup`, {
+      headers: HEADERS,
+    });
+
+  test("returns the HTML inside JSON, never as a page", async () => {
+    const response = await read(await addDesigned(DRAWN));
+
+    expect([
+      response.status,
+      response.headers.get("content-type"),
+      await response.json(),
+    ]).toEqual([200, "application/json", { html: "<p>Hi</p>" }]);
+  });
+
+  test("answers 404 for a mockup that could not be made", async () => {
+    const id = await addDesigned({ outcome: "failed", reason: "no_mockup" });
+
+    expect((await read(id)).status).toBe(404);
+  });
+
+  test("lists the outcome with the design of the run", async () => {
+    const id = await addDesigned(DRAWN);
+
+    expect(await get(`/api/work-items/${id}/runs`)).toMatchObject({
+      items: [{ design: { mockup: { outcome: "drawn", reason: null } } }],
     });
   });
 });

@@ -656,6 +656,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
     readRecording: async () => undefined,
+    readDesignMockup: () => undefined,
     approvePush: async () => ({ ok: true }),
     approveGateDocument: async () => ({ ok: true }),
     redoGateDocument: async () => ({ ok: true }),

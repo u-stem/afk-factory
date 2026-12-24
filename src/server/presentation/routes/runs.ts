@@ -34,7 +34,7 @@ const VIDEO_HEADERS = {
 const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 
 /**
- * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、push と要件と設計の承認ややり直し。
+ * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、操作の録画、画面の見本、push と要件と設計の承認ややり直し。
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
@@ -111,6 +111,13 @@ export function runRoutes(useCases: ApiUseCases) {
         return c.body(video, 200, VIDEO_HEADERS);
       },
     )
+    .get("/work-items/:id/runs/:runId/mockup", pathParams(runPath), (c) => {
+      const { id, runId } = c.req.valid("param");
+      const mockup = useCases.readDesignMockup(id, runId);
+      if (mockup === undefined) return c.json(NOT_FOUND, 404);
+      // HTML は、JSON の中の文字列としてだけ返す。`text/html` で返すと、URL を開いたときに、画面と同じオリジンで動くため。
+      return c.json(mockup, 200);
+    })
     .post(
       "/work-items/:id/runs/:runId/push-approval",
       pathParams(runPath),

@@ -493,6 +493,7 @@ describe("renderDetail", () => {
               approach: "A",
               files: [],
               openQuestions: [],
+              mockup: null,
               details: null,
               digest: "d".repeat(64),
               costUsd: 0.1,
@@ -521,6 +522,7 @@ describe("renderDetail", () => {
       approach: "Filter the posts by title.\n\nKeep the list sorted.",
       files: ["src/list.ts", "src/list.test.ts"],
       openQuestions: ["Should the search ignore case?"],
+      mockup: null,
       details: null,
       digest: "d".repeat(64),
       costUsd: 0.5,
@@ -564,6 +566,40 @@ describe("renderDetail", () => {
         "",
         "  反証: 記録なし",
       ]);
+    });
+
+    test("prints the mockup in one line before the files, with the reason why there is none", () => {
+      const lines = designOf({
+        ...DESIGN,
+        mockup: { outcome: "not_needed", reason: "Only the wording changes." },
+      });
+
+      expect(
+        lines.slice(
+          lines.indexOf("  │ Keep the list sorted."),
+          lines.indexOf("  変える見込みのファイル"),
+        ),
+      ).toEqual([
+        "  │ Keep the list sorted.",
+        "",
+        "  画面の見本: Only the wording changes.",
+        "",
+      ]);
+    });
+
+    test("prints no text of the agent about the mockup outside a terminal", () => {
+      const lines = designOf(
+        {
+          ...DESIGN,
+          mockup: {
+            outcome: "not_needed",
+            reason: "Only the wording changes.",
+          },
+        },
+        false,
+      );
+
+      expect(lines).toContain("  画面の見本: なし");
     });
 
     test("prints the refutation after the design, with every objection in full", () => {
@@ -653,6 +689,7 @@ describe("renderDetail", () => {
     test("prints the impact and the sections after the approach, with the sections that do not apply", () => {
       const lines = designOf({
         ...DESIGN,
+        mockup: null,
         details: {
           impact: "The drafts use the same list.",
           sections: [{ kind: "test", text: "Narrow the list by a word." }],
@@ -679,6 +716,7 @@ describe("renderDetail", () => {
     test("prints no line of the sections left out when every section applies", () => {
       const lines = designOf({
         ...DESIGN,
+        mockup: null,
         details: {
           impact: "None.",
           sections: DESIGN_SECTION_KINDS.map((kind) => ({
