@@ -954,8 +954,8 @@ function changedTestLines(
     "- 既存のテストの行を書き換えたか消しています。本文に、そのテストごとに、何を、なぜ変えたかを書いてください。テンプレートに、そのための欄があれば、そこに書き、なければ、節を足してください。",
     `- 書き換えたか消した行のある既存のテストのファイルは、<changed-tests-${nonce}> の区切りの中のパスです。ファクトリーが差分から決めました。${omitted > 0 ? `ほか${omitted}件は、パスを省いています。` : ""}`,
     keepCurrent
-      ? "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書き、テンプレートに「見てほしい点」の欄があれば、そこにも書いてください。"
-      : "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書き、テンプレートに「見てほしい点」の欄があれば、そこにも書いてください。",
+      ? "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「見てほしい点」の欄があれば、このままでよいかも聞いてください。"
+      : "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「見てほしい点」の欄があれば、このままでよいかも聞いてください。",
     ...(keepCurrent
       ? ["- この実行で変えていないテストは、今の本文の説明を残してください。"]
       : []),
@@ -1120,8 +1120,9 @@ export function prTemplateLines(template: PrTemplate, nonce: string): string[] {
 // 確かめていないことを、動かしたと書かせず、確認したことの欄に、未確認として書かせる決まり。
 // 見てほしい点に書かせないのは、答えの要らない点が並ぶと、人が決める点が埋もれるためである。
 // 本文に書いたコマンドを、ファクトリーが記録と照らす(`checkBodyClaims`)ので、動かしていないコマンドを動かしたと書くと、記録に出る。
+// 消してよい条件: この文を外した PR で、動かしていないコマンドが動かしたと書かれず、未確認のことが「確認したこと」に書かれることを確かめたとき。
 const UNVERIFIED_RULE =
-  "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。テンプレートに「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。";
+  "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。";
 
 const CLOSING_WORD_RULE =
   "- 本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。";
@@ -1525,6 +1526,13 @@ const OMITTED_RULE = [
   "  - `agent` の部分が1つでもあると、この PR は Issue を閉じず、参照だけをします。",
 ].join("\n");
 
+// 確かめ切れなかった `must` を、人に決めさせる点として、本文に書かせる頼み。
+// 理由: 書かないと、実害の有無が分からない指摘が、末尾の記録に載るだけで、読まれないままマージされることがあるため。
+// 何件でも1点にさせるのは、3つまでの点を、使い切らせないためである。
+// 消してよい条件: この文を外した PR で、確かめ切れなかった `must` が「見てほしい点」に書かれることを確かめたとき。
+const UNCONFIRMED_POINT_RULE =
+  "- `unconfirmed` と答えた指摘は、「見てほしい点」の欄があれば、まとめて1点で、入れてよいかを聞いてください。";
+
 /**
  * PR のタイトルと本文を書くよう頼む文を作る。
  *
@@ -1544,6 +1552,7 @@ const OMITTED_RULE = [
  * @param answer 答えの渡し方。`structured` は、`--json-schema` で形を渡す起動で、形は頼まない。省くと `structured`。
  * @param commitMessages この作業のコミットのメッセージ。古い順。題を、その件名と同じ形と言語で書かせる(`commitTitleLines`)。省くか空なら、題の形は頼まない。
  * @param nameUses 変えた名前を、変更が触れていないファイルで使っている場所。影響の範囲を書く材料にさせる。省くか null なら、何も足さない。
+ * @param hasUnconfirmed PR 前のレビューの指摘に、確かめ切れなかった `must` があるか。あるときだけ、人に聞く点として書かせる。
  * @returns エージェントに渡す文。
  */
 export function prTextPrompt(
@@ -1553,6 +1562,7 @@ export function prTextPrompt(
   answer: AnswerForm = "structured",
   commitMessages: readonly string[] = [],
   nameUses: NameUses | null = null,
+  hasUnconfirmed = false,
 ): string {
   const subjects = commitSubjects(commitMessages);
   const fenced = fenceUntrusted(
@@ -1575,6 +1585,7 @@ export function prTextPrompt(
     OMITTED_RULE,
     ...changedTestLines(changedTests, fenced.nonce, false),
     ...nameUsesPrTextLines(nameUses, fenced.nonce),
+    ...(hasUnconfirmed ? [UNCONFIRMED_POINT_RULE] : []),
     CHECKS_RECORD_RULE,
     "- ファイルの編集も、コミットもしないでください。作業は検証を通ったまま、ファクトリーが push します。",
     "- 題にも本文にも、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。Issue を閉じる行は、必要なときだけ、ファクトリーが足します。",

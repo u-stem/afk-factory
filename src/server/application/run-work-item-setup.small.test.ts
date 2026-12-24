@@ -1763,7 +1763,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "#### 判断が要る点\n\n- e2e の検証を入れるか",
+        "#### 見てほしい点\n\n- e2e の検証を入れるか",
       );
     });
 
@@ -1958,7 +1958,7 @@ describe("a setup item", () => {
         expect(factoryPart(world.created[0]?.body)).toBe(
           [
             setupPrNotice(false),
-            "#### 判断が要る点\n\n- e2e の検証を入れるか",
+            "#### 見てほしい点\n\n- e2e の検証を入れるか",
             "#### 入れなかったコマンド\n\n- `bun e2e`: secrets が要る",
             ciSection([]),
           ].join("\n\n"),
@@ -1969,7 +1969,7 @@ describe("a setup item", () => {
         const world = setUp({
           prText: {
             ...PR_OUTPUT,
-            body: "#### 判断が要る点\n\n- 何もありません",
+            body: "#### 見てほしい点\n\n- 何もありません",
           },
         });
 
@@ -1985,14 +1985,14 @@ describe("a setup item", () => {
         const world = setUp({
           prText: {
             ...PR_OUTPUT,
-            body: "#### 判断が要る点\n\n- 何もありません",
+            body: "#### 見てほしい点\n\n- 何もありません",
           },
         });
 
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "\n\n---\n\n#### 判断が要る点\n\n- 何もありません",
+          "\n\n---\n\n#### 見てほしい点\n\n- 何もありません",
         );
       });
     });
@@ -2054,7 +2054,7 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
+          "#### 見てほしい点\n\n- エージェントは決まった形で返しませんでした",
         );
       });
 
@@ -2118,7 +2118,7 @@ describe("a setup item", () => {
         await world.start();
 
         expect(world.created[0]?.body).toContain(
-          "#### 判断が要る点\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません\n\n#### 入れなかったコマンド\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
+          "#### 見てほしい点\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません\n\n#### 入れなかったコマンド\n\n- PR の文を書く段が実行の上限に達したため、エージェントは書いていません",
         );
       });
 
@@ -2238,7 +2238,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
+        "#### 見てほしい点\n\n- エージェントは決まった形で返しませんでした",
       );
     });
 

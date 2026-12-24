@@ -10264,6 +10264,33 @@ describe("createRunWorkItem with a product extension", () => {
       ).not.toContain("既存のテスト");
     });
 
+    test.each([
+      { status: "unconfirmed" as const, asked: true },
+      { status: "declined" as const, asked: false },
+    ])(
+      "asks for a point about a $status finding: $asked",
+      async ({ status, asked }) => {
+        const prompt = await templateOf({
+          prePrFixes: [
+            {
+              runId: "run-1",
+              headSha: SIGNED_COMMIT.sha,
+              createdAt: NOW,
+              state: "finished",
+              outcome: "not_fixed",
+              reason: null,
+              fixedHeadSha: null,
+              findings: [{ status, reply: "r" }],
+              costUsd: 0,
+              activeMs: 0,
+            },
+          ],
+        });
+
+        expect(prompt.includes("`unconfirmed` と答えた指摘は")).toBe(asked);
+      },
+    );
+
     test("adds the sections of the product extension after the factory template", async () => {
       expect(
         await templateOf({

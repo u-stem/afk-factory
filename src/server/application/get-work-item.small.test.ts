@@ -219,7 +219,8 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
-    prBody?: string | undefined;
+    /** PR の本文の控え。新しい順。 */
+    prBody?: string | readonly string[] | undefined;
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
     /** 記録が持つ、元の Issue の変化。省くと、ない。 */
@@ -390,9 +391,12 @@ function setUp(
     },
     leftovers: { findTarget: () => intake.leftover },
     runs: {
-      prBodies: () =>
+      // 控えは、PR を作った実行の ID で引く。ほかの ID では、何もない。
+      prBodies: (originRunId) =>
         "prBody" in intake
-          ? [intake.prBody ?? []].flat()
+          ? originRunId === RUN.id
+            ? [intake.prBody ?? []].flat()
+            : []
           : [omissionsSection([])],
       listByWorkItem: () => [
         ...newer,
@@ -2373,7 +2377,7 @@ describe("openPointCount", () => {
 
   const countOf = (
     status: WorkItem["status"],
-    prBody: string | undefined,
+    prBody: string | readonly string[] | undefined,
     result: "succeeded" | null = "succeeded",
   ) =>
     setUp({ ...ITEM, status }, undefined, result, undefined, [], { prBody })(
@@ -2381,7 +2385,9 @@ describe("openPointCount", () => {
     )?.openPointCount;
 
   test("counts the points in the newest body of the pull request", () => {
-    expect(countOf("in_review", BODY)).toBe(2);
+    const older = "## 見てほしい点\n\n- a か\n- b か\n- c か";
+
+    expect(countOf("in_review", [BODY, older])).toBe(2);
   });
 
   test("is 0 after the pull request left the review", () => {

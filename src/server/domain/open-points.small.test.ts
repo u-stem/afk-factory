@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { openPointCount } from "@/server/domain/open-points";
+import { setupPrBody } from "@/server/domain/setup-pr";
 
 const section = (...lines: readonly string[]) =>
   [
@@ -49,11 +50,48 @@ describe("openPointCount", () => {
       ],
       0,
     ],
+    [
+      "a point whose default is not indented",
+      ["1. a か", "- 答えがなければ: 出す"],
+      1,
+    ],
+    ["nothing with a reason", ["なし（すべて確かめた）"], 0],
+    ["nothing in other words", ["決めることはありません。"], 0],
+    ["nothing with a line under it", ["なし", "", "---", "<br>"], 0],
     ["a comment", ["<!--", "- 3つまで書く", "-->", "なし"], 0],
     ["a list inside a code block", ["```", "- a", "```", "- b か"], 1],
     ["a smaller heading inside", ["### 名前", "- a か"], 1],
   ])("counts %s", (_case, lines, count) => {
     expect(openPointCount(section(...lines))).toBe(count);
+  });
+
+  test.each([
+    ["an open comment mark in code", "`<!--` を消した"],
+    ["code of one line in three marks", "```bun test``` を通した"],
+  ])("reads on after %s", (_case, line) => {
+    expect(openPointCount(`${line}\n\n## 見てほしい点\n\n- a か`)).toBe(1);
+  });
+
+  test.each(["見てほしい点（2つ）", "⚠️ 見てほしい点"])(
+    "reads the heading %s",
+    (heading) => {
+      expect(openPointCount(`## ${heading}\n\n- a か`)).toBe(1);
+    },
+  );
+
+  test("does not read another heading that only starts alike", () => {
+    expect(openPointCount("## 見てほしい点への答え\n\n- a")).toBe(0);
+  });
+
+  test("counts the points of a setup pull request", () => {
+    const body = setupPrBody(
+      { reviewPoints: ["e2e を入れるか", "型検査を入れるか"], excluded: [] },
+      "本文",
+      "#### CI",
+      false,
+    );
+
+    expect(openPointCount(body)).toBe(2);
   });
 
   test("counts nothing in a body without the section", () => {

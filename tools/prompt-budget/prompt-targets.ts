@@ -905,6 +905,7 @@ export const PROMPT_TARGETS = {
                 answer,
                 commits,
                 nameUses,
+                true,
               );
             }
           }

@@ -1742,6 +1742,12 @@ describe("entryRepliesPrompt", () => {
     );
   });
 
+  test("takes a plain answer to an open point as an answer", () => {
+    expect(entryRepliesPrompt(1, false)).toContain(
+      "- `answer` は、質問に答えたときです。「見てほしい点」への答えで、直しを求めていない依頼も同じです。直す必要がなく、コミットしていません。",
+    );
+  });
+
   test("does not forbid Markdown", () => {
     const prompt = entryRepliesPrompt(1, false);
 
@@ -1936,7 +1942,7 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("tells to write what the agent did not check, and where", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。テンプレートに「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
     );
   });
 
@@ -2048,7 +2054,7 @@ describe("prBodyPrompt", () => {
 
   test("tells to write what the agent did not check, and where", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。テンプレートに「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
     );
   });
 });
@@ -2500,7 +2506,7 @@ describe("prTextPrompt", () => {
 
   test("tells the agent to write what it did not check, and where", () => {
     expect(prTextPrompt(BARE, nonce)).toContain(
-      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。テンプレートに「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
+      "- 動かしていないコマンドと、確かめていないことは、動かしたと書かないでください。「確認したこと」の欄があれば、そこに、未確認と理由を書いてください。",
     );
   });
 
@@ -2508,6 +2514,21 @@ describe("prTextPrompt", () => {
     expect(prTextPrompt(BARE, nonce)).toContain(
       "- 題にも本文にも、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
     );
+  });
+});
+
+describe("prTextPrompt after a review before the pull request", () => {
+  const promptOf = (hasUnconfirmed?: boolean) =>
+    prTextPrompt(BASE, nonce, [], "structured", [], null, hasUnconfirmed);
+
+  test("asks for one point about the findings that could not be confirmed", () => {
+    expect(promptOf(true)).toContain(
+      "- `unconfirmed` と答えた指摘は、「見てほしい点」の欄があれば、まとめて1点で、入れてよいかを聞いてください。",
+    );
+  });
+
+  test("does not speak of such findings when there is none", () => {
+    expect(promptOf()).not.toContain("unconfirmed");
   });
 });
 
@@ -2590,7 +2611,7 @@ describe("prTextPrompt for the changed existing tests", () => {
 
   test("tells to write the tests changed only to pass as they are", () => {
     expect(prTextPrompt(BARE, nonce, TESTS)).toContain(
-      "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書き、テンプレートに「見てほしい点」の欄があれば、そこにも書いてください。",
+      "- 理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「見てほしい点」の欄があれば、このままでよいかも聞いてください。",
     );
   });
 
@@ -2733,7 +2754,7 @@ describe("the pull request body prompts for the changed existing tests", () => {
 
   test("tells to write the reasons of this run only for the tests that it changed", () => {
     expect(prBodyPrompt(REVISE)).toContain(
-      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書き、テンプレートに「見てほしい点」の欄があれば、そこにも書いてください。",
+      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストは、そのとおりに書き、「見てほしい点」の欄があれば、このままでよいかも聞いてください。",
     );
   });
 
