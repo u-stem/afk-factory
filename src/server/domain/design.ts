@@ -1,4 +1,12 @@
 import {
+  checkSections,
+  type DesignDetails,
+  type DesignSection,
+  type DesignSectionKind,
+  type DesignSectionProblem,
+  orderedSections,
+} from "@/server/domain/design-sections";
+import {
   checkLines,
   clip,
   type ExceededField,
@@ -39,6 +47,8 @@ export const DESIGN_LIMITS = {
 export const DESIGN_FIELD_LIMITS = {
   summary: 300,
   approach: 8000,
+  impact: 2000,
+  section: 2000,
   files: 30,
   file: 200,
   openQuestions: 10,
@@ -69,6 +79,12 @@ export type Design = {
    * 案のない設計を、欄を足す前と同じに読み、同じ指紋にするため(`canonicalDesignText`)。
    */
   readonly split?: DesignSplit;
+  /**
+   * 影響の範囲と、当てはまる節。欄を足す前に保存した設計だけが、欄を持たない。
+   *
+   * 案(`split`)と同じ理由で、欄のない設計を、欄を足す前と同じに読む。
+   */
+  readonly details?: DesignDetails;
 };
 
 /**
@@ -80,12 +96,18 @@ export type DesignDraft = {
   readonly files: readonly string[];
   readonly openQuestions: readonly string[];
   readonly split: DesignSplit;
+  readonly impact: string;
+  readonly sections: readonly DesignSection[];
+  /** 当てはまらない節の種類。書き忘れと見分けるために答えさせ、設計には残さない。書いた節から分かるため。 */
+  readonly notApplicable: readonly DesignSectionKind[];
 };
 
 /** 上限を超えた欄の名前。 */
 export type DesignField =
   | "summary"
   | "approach"
+  | "impact"
+  | "section"
   | "file"
   | "files"
   | "openQuestion"
@@ -100,6 +122,9 @@ export type DesignField =
 /** 上限を超えた欄。 */
 export type ExceededDesignLimit = ExceededField<DesignField>;
 
+/** 形も長さも合う設計を、受け取らない理由。分ける案のものと、影響の範囲と節のものがある。 */
+export type DesignProblem = DesignSectionProblem | SplitProblem;
+
 /**
  * エージェントの設計の読み取り結果。
  *
@@ -110,8 +135,8 @@ export type DesignReading =
   | { readonly kind: "read"; readonly design: Design }
   | {
       readonly kind: "invalid";
-      /** 分ける案を受け取らなかったときの理由。形が合わないか、要約か方針が空のときは持たない。 */
-      readonly split?: SplitProblem;
+      /** 決まりに合わない理由。形が合わないか、要約か方針が空のときは持たない。 */
+      readonly problem?: DesignProblem;
     }
   | {
       readonly kind: "over_limit";
@@ -125,7 +150,8 @@ export type DesignReading =
  * 要約は、1行にする。改行と続く空白は、空白1つにする。ファイルと決まっていない点は、1行ずつにそろえ、空の行は落とす。
  * 要約か方針が空なら、設計にならない(`invalid`)。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
  * 分ける案は、子の題と分けない理由を1行にそろえ、分けない理由があるかと、子どうしの組み立てを確かめる(`checkSplit`)。
- * 組み立てが合わなければ、理由を持たせて、設計にしない(`invalid`)。
+ * 影響の範囲があるかと、すべての節を考えたかを確かめる(`checkSections`)。節は、決まった順に並べる。
+ * どちらかが合わなければ、理由を持たせて、設計にしない(`invalid`)。両方なら、影響の範囲と節の理由にする。
  *
  * @param draft 形を確かめた、エージェントの欄。長さと件数はまだ見ていない。
  * @param context 分ける案を確かめる文脈。分けてよいかと、受け入れ条件の件数。
@@ -147,6 +173,7 @@ export function readDesign(
   if (approachTally.truncated) {
     exceeded.push({ field: "approach", limit: limits.approach });
   }
+  const details = readDetails(draft, exceeded);
   const files = checkLines(
     draft.files,
     { count: limits.files, max: limits.file },
@@ -162,12 +189,41 @@ export function readDesign(
   const split = readSplit(draft.split, exceeded);
   if (exceeded.length > 0) return { kind: "over_limit", exceeded };
   if (summary === "" || approach === "") return { kind: "invalid" };
-  const problem = checkSplit(split, context);
-  if (problem !== undefined) return { kind: "invalid", split: problem };
+  const problem =
+    checkSections({ ...details, notApplicable: draft.notApplicable }) ??
+    checkSplit(split, context);
+  if (problem !== undefined) return { kind: "invalid", problem };
   return {
     kind: "read",
-    design: { summary, approach, files, openQuestions, split },
+    design: { summary, approach, files, openQuestions, split, details },
   };
+}
+
+// 影響の範囲と節を、上限と照らして、そろえる。超えた欄は `exceeded` に足す。切らない。
+// 節の位置は、エージェントが書いた並びで数える。頼み直す文で、直す節が分かるようにするため。
+function readDetails(
+  draft: Pick<DesignDraft, "impact" | "sections">,
+  exceeded: ExceededDesignLimit[],
+): DesignDetails {
+  const limits = DESIGN_FIELD_LIMITS;
+  const impactTally: Tally = { truncated: false };
+  const impact = clip(draft.impact, limits.impact, impactTally);
+  if (impactTally.truncated) {
+    exceeded.push({ field: "impact", limit: limits.impact });
+  }
+  const sections = draft.sections.map((section, index): DesignSection => {
+    const tally: Tally = { truncated: false };
+    const text = clip(section.text, limits.section, tally);
+    if (tally.truncated) {
+      exceeded.push({
+        field: "section",
+        limit: limits.section,
+        position: index + 1,
+      });
+    }
+    return { kind: section.kind, text };
+  });
+  return { impact, sections: orderedSections(sections) };
 }
 
 // 分ける案の欄を、上限と照らして、そろえる。超えた欄は `exceeded` に足す。切らない。
@@ -243,7 +299,8 @@ export function overlongChildItems(
  *
  * 欄の順を固定した JSON にする。欄を足したときは、ここに足す。足さないと、その欄の違いが指紋に表れない。
  * 分ける案のない設計は、案の欄を足す前と同じ文字列にする。保存した設計の指紋(`run_designs.digest`)を、読み戻すときに計算し直して照らすため。
- * 子の欄も、順を固定した並びにする。
+ * 影響の範囲と節のない設計も、同じ理由で、その欄を足す前と同じ文字列にする。
+ * 子の欄も、節も、順を固定した並びにする。
  *
  * @param design 設計。
  */
@@ -254,21 +311,32 @@ export function canonicalDesignText(design: Design): string {
     design.files,
     design.openQuestions,
   ];
-  const { split } = design;
-  if (split === undefined) return JSON.stringify(base);
-  return JSON.stringify([
+  const { split, details } = design;
+  if (split === undefined && details === undefined) {
+    return JSON.stringify(base);
+  }
+  const withSplit = [
     ...base,
-    [
-      split.children.map((child) => [
-        child.title,
-        child.description,
-        child.criteria,
-        child.order,
-        child.dependsOn,
-      ]),
-      split.noSplitReason,
-    ],
+    split === undefined ? null : canonicalSplit(split),
+  ];
+  if (details === undefined) return JSON.stringify(withSplit);
+  return JSON.stringify([
+    ...withSplit,
+    [details.impact, details.sections.map(({ kind, text }) => [kind, text])],
   ]);
+}
+
+function canonicalSplit(split: DesignSplit): readonly unknown[] {
+  return [
+    split.children.map((child) => [
+      child.title,
+      child.description,
+      child.criteria,
+      child.order,
+      child.dependsOn,
+    ]),
+    split.noSplitReason,
+  ];
 }
 
 /** 実行ごとに記録した設計。設計のセッションが使った金額と時間と、内容の指紋を持つ。 */

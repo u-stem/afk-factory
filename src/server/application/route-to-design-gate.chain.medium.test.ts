@@ -6,7 +6,8 @@ import { createRedoGateDocument } from "@/server/application/redo-gate-document"
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
-import type { Design } from "@/server/domain/design";
+import type { DesignDraft } from "@/server/domain/design";
+import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { patternOf } from "@/server/domain/flow-pattern";
 import type { PatternFindings } from "@/server/domain/pattern-routing";
@@ -47,15 +48,19 @@ const REQUIREMENTS: Requirements = {
   openQuestions: [],
 };
 
-const DESIGN: Design = {
+// エージェントの答え。
+const DESIGN: DesignDraft = {
   summary: "Add a search box",
   approach: "Filter the list.",
   files: ["src/list.ts"],
   openQuestions: [],
   split: { children: [], noSplitReason: "The change is small." },
+  impact: "None. No other list uses the component.",
+  sections: [],
+  notApplicable: DESIGN_SECTION_KINDS,
 };
 
-const SPLIT: Design = {
+const SPLIT: DesignDraft = {
   ...DESIGN,
   split: {
     children: [1, 2].map((order) => ({
@@ -81,9 +86,9 @@ afterEach(() => {
 
 type Setup = {
   /** エージェントが書く設計。省くと、分けず、決まっていない点のない設計。 */
-  readonly design?: Design;
+  readonly design?: DesignDraft;
   /** 2回目から後に書く設計。省くと、`design` と同じ。 */
-  readonly redoneDesign?: Design;
+  readonly redoneDesign?: DesignDraft;
   /** 人がパターンを選んだ項目にする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
   /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
@@ -379,6 +384,22 @@ describe("a large item from an Issue that the factory routes", () => {
 
   test("stops after the design of a change that is hard to undo, even with nothing else to look at", async () => {
     const { start, state } = world({ findings: { hardToUndo: true } });
+
+    await start();
+
+    expect(state()).toEqual({ status: "paused", pause: "design_review" });
+  });
+
+  test("stops after a design that tells how to move and go back, even when the judgement missed it", async () => {
+    const { start, state } = world({
+      design: {
+        ...DESIGN,
+        sections: [{ kind: "migration", text: "Copy, then switch." }],
+        notApplicable: DESIGN_SECTION_KINDS.filter(
+          (kind) => kind !== "migration",
+        ),
+      },
+    });
 
     await start();
 

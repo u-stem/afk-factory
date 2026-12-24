@@ -151,6 +151,10 @@ export const DESIGN_TEXT: Readonly<
     kind: "withheld",
     why: "The approach of the design of a run, written by the agent from the repository.",
   },
+  details: {
+    kind: "withheld",
+    why: "The impact and the sections of the design of a run, written by the agent from the repository.",
+  },
   files: {
     kind: "withheld",
     why: "The paths that the design of a run expects to change, written by the agent from the repository.",
@@ -261,6 +265,7 @@ function withoutReviewTextOfRun(run: Run): Run {
             approach: "",
             files: [],
             openQuestions: [],
+            details: null,
             // 分ける案は、子の題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、頼る前の子)は残す。
             split:
               run.design.split === null

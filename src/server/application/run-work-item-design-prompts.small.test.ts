@@ -16,6 +16,12 @@ import {
   requirementsPlan,
 } from "@/server/application/run-work-item-requirements-prompts";
 import type { Design, ExceededDesignLimit } from "@/server/domain/design";
+import {
+  DESIGN_SECTION_KINDS,
+  DESIGN_SECTIONS,
+  designMethodsIn,
+  type DesignSectionProblem,
+} from "@/server/domain/design-sections";
 import type { SplitProblem } from "@/server/domain/work-item-split";
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
@@ -904,4 +910,121 @@ describe("designReportPrompt for the split", () => {
       ).toContain(text);
     },
   );
+});
+
+describe("the impact and the sections of a design", () => {
+  const DETAILED: Design = {
+    ...DESIGN,
+    details: {
+      impact: "The drafts use the same list.",
+      sections: [{ kind: "data", text: "Old rows have no title." }],
+    },
+  };
+
+  test("asks to look for the places that the change affects", () => {
+    expect(designPrompt(ITEM, nonce)).toContain(
+      "変える関数や値を使っている場所、同じ決まりの写し、隣にある同じ役割のものを、Grep で探して読みます。",
+    );
+  });
+
+  test("lists every section with the changes that it applies to", () => {
+    const prompt = designPrompt(ITEM, nonce);
+
+    expect(
+      DESIGN_SECTION_KINDS.filter(
+        (kind) =>
+          !prompt.includes(
+            `- \`${kind}\`(${DESIGN_SECTIONS[kind].title}): ${DESIGN_SECTIONS[kind].applies}`,
+          ),
+      ),
+    ).toEqual([]);
+  });
+
+  test("tells to read the file on how to write a section, only for the sections that have one", () => {
+    const lines = designPrompt(
+      ITEM,
+      nonce,
+      undefined,
+      undefined,
+      undefined,
+      designMethodsIn("/runs/1/ext"),
+    ).split("\n");
+
+    expect([
+      lines
+        .find((line) => line.startsWith("- `data`"))
+        ?.split("。")
+        .at(-1),
+      lines.find((line) => line.startsWith("- `screen`")),
+    ]).toEqual([
+      "当てはまるなら、書く前に `/runs/1/ext/methods/afk-design-data.md` を Read で読んでください",
+      "- `screen`(画面と出力): 見た目、操作、出力の形を変える",
+    ]);
+  });
+
+  test("hands them to the implementation in fences, under the names of the sections", () => {
+    const prompt = implementPrompt(ITEM, nonce, [designPlan(DETAILED)]);
+
+    expect(prompt).toContain(
+      [
+        "<design-impact-n1>",
+        "The drafts use the same list.",
+        "</design-impact-n1>",
+        "",
+        "<design-sections-n1>",
+        "# データ(data)",
+        "",
+        "Old rows have no title.",
+        "</design-sections-n1>",
+      ].join("\n"),
+    );
+  });
+
+  test("tells the implementation where they are", () => {
+    expect(designLines(DETAILED, "x")[0]).toEndWith(
+      "影響の範囲は、<design-impact-x> の区切りにあります。当てはまる節は、<design-sections-x> の区切りにあります。",
+    );
+  });
+
+  test("names no fence of sections when none applies", () => {
+    const design = { ...DETAILED, details: { impact: "None", sections: [] } };
+
+    expect([
+      designParts(design).some(({ label }) => label === "design-sections"),
+      designLines(design, "x")[0]?.includes("design-sections"),
+    ]).toEqual([false, false]);
+  });
+
+  test("tells a redo where the impact of the previous design is", () => {
+    expect(
+      designPrompt(ITEM, nonce, { previous: DETAILED, notes: ["Keep it."] }),
+    ).toContain("影響の範囲は、<design-impact-n1> の区切りにあります。");
+  });
+
+  test.each<[DesignSectionProblem, string]>([
+    ["no_impact", "影響の範囲が空でした。"],
+    ["blank_section", "中身が空の節がありました。"],
+    ["repeated_section", "同じ種類の節を、2回以上答えていました。"],
+    [
+      "missing_section",
+      "`sections` にも `notApplicable` にもない種類がありました。",
+    ],
+  ])("tells why the previous answer was refused for %s", (problem, text) => {
+    expect(
+      designReportPrompt(UNSPLITTABLE, true, [], "structured", problem),
+    ).toContain(text);
+  });
+
+  test.each<[ExceededDesignLimit, string]>([
+    [
+      { field: "impact", limit: 2000 },
+      "影響の範囲が2000文字を超えていました。",
+    ],
+    [
+      { field: "section", limit: 2000, position: 2 },
+      "当てはまる節の2件目が2000文字を超えていました。",
+    ],
+  ])("names a field over its limit: %o", (exceeded, text) => {
+    expect(designReportPrompt(UNSPLITTABLE, true, [exceeded])).toContain(text);
+  });
 });

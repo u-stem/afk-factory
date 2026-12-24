@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  DESIGN_SECTION_KINDS,
+  DESIGN_SECTIONS,
+} from "@/server/domain/design-sections";
 import { GATE_DOCUMENT_NAMES as SERVER_NAMES } from "@/server/domain/gate-document";
 import { childDescription } from "@/server/domain/work-item-split";
 import {
@@ -7,11 +11,13 @@ import {
   approveLabelOf,
   byDocument,
   DESIGN_SECTION_LABELS,
+  DESIGN_SECTION_TITLES,
   DESIGN_SPLIT_TEXTS,
   designLine,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
   gateWithheldText,
+  notApplicableSectionsText,
   orderedSplitChildren,
   proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
@@ -261,10 +267,11 @@ describe("the words of the documents", () => {
     ]);
   });
 
-  test("names the four sections of the design", () => {
+  test("names the fixed sections of the design", () => {
     expect(Object.values(DESIGN_SECTION_LABELS)).toEqual([
       "要約",
       "方針",
+      "影響の範囲",
       "変える見込みのファイル",
       "決まっていない点",
     ]);
@@ -284,5 +291,31 @@ describe("the words of the documents", () => {
 
   test("names the documents as the server does", () => {
     expect(GATE_DOCUMENT_NAMES).toEqual(SERVER_NAMES);
+  });
+});
+
+describe("notApplicableSectionsText", () => {
+  test("names the sections that a design left out, in the fixed order", () => {
+    expect(
+      notApplicableSectionsText([
+        { kind: "test" },
+        { kind: "screen" },
+        { kind: "flow" },
+        { kind: "security" },
+        { kind: "operation" },
+      ]),
+    ).toBe("当てはまらない節: データ、外部とのつなぎ目、移行と戻し方");
+  });
+
+  test("says nothing when every section applies", () => {
+    expect(
+      notApplicableSectionsText(DESIGN_SECTION_KINDS.map((kind) => ({ kind }))),
+    ).toBeUndefined();
+  });
+
+  test("uses the names and the order of the server", () => {
+    expect(Object.entries(DESIGN_SECTION_TITLES)).toEqual(
+      DESIGN_SECTION_KINDS.map((kind) => [kind, DESIGN_SECTIONS[kind].title]),
+    );
   });
 });

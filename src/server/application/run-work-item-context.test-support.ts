@@ -594,6 +594,7 @@ export function fakeContext(
 ): RunContext {
   const { deps: depsOverrides, ...rest } = overrides;
   const context: Omit<RunContext, "runKind"> = {
+    extensionDir: "/data/runs/run-1/ext",
     deps: {
       runs: {
         findById: unused,

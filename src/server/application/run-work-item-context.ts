@@ -797,6 +797,8 @@ export type RunContext = {
   readonly review: ReviewContext | null;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
+  /** この実行のために書いた拡張のフォルダ(`ext/`)の絶対パス。手法のファイルの場所を、頼みの文に書くために使う。 */
+  readonly extensionDir: string;
   readonly usage: RunUsage;
   /** 主のセッション。実行の最初の起動から、続きの起動まで、同じセッションを続ける。 */
   readonly session: AgentSession;

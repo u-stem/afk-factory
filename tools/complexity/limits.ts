@@ -100,7 +100,6 @@ export const RECORDED: RecordedComplexity = {
   "src/server/infrastructure/gh/gh-review-pull-requests.ts": [16],
   "src/server/infrastructure/gh/gh-review-replies.ts": [27],
   "src/server/infrastructure/markdown/rendered-html.ts": [16],
-  "src/server/presentation/responses/runs.ts": [18],
   "src/server/presentation/responses/work-items.ts": [17],
   "src/shared/attention-text.ts": [18],
   "src/shared/idle-status.ts": [23],

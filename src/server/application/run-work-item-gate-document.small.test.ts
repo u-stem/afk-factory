@@ -31,6 +31,7 @@ import {
   DESIGN_LIMITS,
   type RunDesign,
 } from "@/server/domain/design";
+import { designMethodsIn } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
@@ -225,6 +226,7 @@ function setUp(document: GateDocument, options: Options = {}) {
   );
   const calls: string[] = [];
   const purposes: LaunchPurpose[] = [];
+  const readable: (readonly string[] | undefined)[] = [];
   const opened: {
     role: SecondarySessionRole;
     options: SecondarySessionOptions | undefined;
@@ -254,7 +256,8 @@ function setUp(document: GateDocument, options: Options = {}) {
     },
     read: async (prompt, purpose, readableFiles) => {
       purposes.push(purpose);
-      calls.push(readableFiles === undefined ? "read" : "read with files");
+      calls.push("read");
+      readable.push(readableFiles);
       prompts.push(prompt);
       opened.at(-1)?.options?.onReadAudit?.(
         options.outside === undefined
@@ -427,7 +430,7 @@ function setUp(document: GateDocument, options: Options = {}) {
                     exceeded: [{ field: "files", limit: 30 }],
                   }
                 : noReason(value)
-                  ? { kind: "invalid", split: "no_reason" }
+                  ? { kind: "invalid", problem: "no_reason" }
                   : longChild(value)
                     ? { kind: "read", design: DESIGN_WITH_LONG_CHILD }
                     : { kind: "invalid" };
@@ -444,6 +447,7 @@ function setUp(document: GateDocument, options: Options = {}) {
     rows: () => (document === "design" ? designs.rows() : requirements.rows()),
     sessions,
     calls,
+    readable,
     purposes,
     opened,
     prompts,
@@ -1131,7 +1135,7 @@ describe("the design after the requirements, in the pattern that has both", () =
     expect(failure).toEqual(
       new RunFailure(
         "no_design",
-        "the agent wrote no valid design: the split is not valid: no_reason",
+        "the agent wrote no valid design: it breaks a rule: no_reason",
       ),
     );
   });
@@ -1273,6 +1277,28 @@ describe("the design after the requirements, in the pattern that has both", () =
     await world.run();
 
     expect(world.opened[0]?.options?.cap?.budgetUsd).toBe(1);
+  });
+});
+
+describe("the files on how to write the document", () => {
+  test("may be read by the design, and are named in its prompt", async () => {
+    const world = setUp("design");
+    const paths = Object.values(designMethodsIn("/data/runs/run-1/ext"));
+
+    await world.run();
+
+    expect([
+      world.readable,
+      paths.every((path) => world.prompts[0]?.includes(path)),
+    ]).toEqual([[paths], true]);
+  });
+
+  test("are not there for the requirements", async () => {
+    const world = setUp("requirements");
+
+    await world.run();
+
+    expect(world.readable).toEqual([undefined]);
   });
 });
 

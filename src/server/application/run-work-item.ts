@@ -732,6 +732,7 @@ async function openSession(
     resolution: prepared.resolution,
     review: prepared.review,
     record: extensions.record,
+    extensionDir: extensions.dir,
     usage: prepared.usage,
     lastMessage: flow.lastMessage,
     ...createAgentSessions(deps, {

@@ -42,7 +42,21 @@ const DESIGN = {
     "src/client/product/review-list.tsx",
   ],
   openQuestions: [],
-};
+  details: {
+    impact:
+      "商品の詳細の画面は、読み込む問い合わせが1つ増える。商品を消すと、レビューも消す。",
+    sections: [
+      {
+        kind: "data",
+        text: "レビューの表を足す。1人が1つの商品に書けるのは、1件だけにする。",
+      },
+      {
+        kind: "security",
+        text: "書けるのは、その商品を買ったお客さんだけにする。文は、文字のまま出す。",
+      },
+    ],
+  },
+} as const;
 
 const CHILDREN: readonly DesignChild[] = [
   {
@@ -161,7 +175,6 @@ function seedSplitGate(context: ShowcaseContext, spec: SplitSpec) {
   designs.record({
     runId,
     ...DESIGN,
-    files: [...DESIGN.files],
     split: { children: CHILDREN, noSplitReason: "" },
     costUsd: 0.5,
     activeMs: 4 * 60 * 1000,

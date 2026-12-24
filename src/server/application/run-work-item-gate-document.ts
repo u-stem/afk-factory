@@ -28,8 +28,10 @@ import {
 import {
   type Design,
   type DesignField,
+  type DesignProblem,
   overlongChildItems,
 } from "@/server/domain/design";
+import { designMethodsIn } from "@/server/domain/design-sections";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
   documentsOf,
@@ -66,7 +68,6 @@ import {
 import {
   isSplittable,
   type SplitContext,
-  type SplitProblem,
 } from "@/server/domain/work-item-split";
 
 // 文書を書くセッションの役割。文書の名前と同じである。
@@ -164,12 +165,12 @@ export function documentsWrittenBy(
   }
 }
 
-// 受け取らなかった答えについて、頼み直す文と失敗の詳細に使うこと。形が合わないだけなら、`exceeded` は空で、`split` は持たない。
+// 受け取らなかった答えについて、頼み直す文と失敗の詳細に使うこと。形が合わないだけなら、`exceeded` は空で、`problem` は持たない。
 type Refusal<F extends string> = {
   /** 上限を超えた欄。 */
   readonly exceeded: readonly ExceededField<F>[];
-  /** 設計の分ける案を受け取らなかった理由。 */
-  readonly split?: SplitProblem | undefined;
+  /** 設計が、決まりに合わなかった理由。 */
+  readonly problem?: DesignProblem | undefined;
 };
 
 /**
@@ -204,6 +205,8 @@ type DocumentKit<D, F extends string> = {
     redo: RedoMaterial<D> | undefined,
     context: RunContext,
   ) => string;
+  /** 考えるときに読ませる、作業のフォルダの外のファイル。中を読んだものとみなす。省くと、ない。 */
+  readonly readableFiles?: (context: RunContext) => readonly string[];
   /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えを受け取らなかった理由を渡す。`answer` は答えの渡し方。 */
   readonly reportPrompt: (
     context: RunContext,
@@ -254,14 +257,17 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       redo,
       requirementsToDesignFrom(context),
       splitContextOf(context),
+      designMethodsIn(context.extensionDir),
     ),
-  reportPrompt: (context, retry, { exceeded, split }, answer) =>
+  readableFiles: ({ extensionDir }) =>
+    Object.values(designMethodsIn(extensionDir)),
+  reportPrompt: (context, retry, { exceeded, problem }, answer) =>
     designReportPrompt(
       splitContextOf(context),
       retry,
       exceeded,
       answer,
-      split,
+      problem,
       childItemDescriptionLimit(context.item.title),
     ),
   format: (context) => ({
@@ -275,7 +281,7 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
         return {
           content: undefined,
           exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
-          split: reading.kind === "invalid" ? reading.split : undefined,
+          problem: reading.kind === "invalid" ? reading.problem : undefined,
         };
       }
       const exceeded = overlongChildItems(
@@ -393,7 +399,7 @@ function requirementsToDesignFrom(
  * - エージェントの起動が失敗した: その種類の失敗
  * - 形に沿った文書を、2回頼んでも得られなかった: `no_requirements` か `no_design`
  *   上限を超えたための失敗は、詳細に、最後の答えが超えた欄と上限を残す
- *   分ける案が決まりに合わないための失敗は、詳細に、その理由の語(`SplitProblem`)を残す
+ *   決まりに合わないための失敗は、詳細に、その理由の語(`DesignProblem`)を残す
  * 文書の段階の失敗は、入力待ちにしない(`isParkableStop`)。一時停止と中止、利用の上限は、通常どおり通す。
  *
  * @param context 準備を終えた実行。
@@ -453,6 +459,7 @@ async function writeWith<D, F extends string>(
   await session.read(
     kit.prompt(item, () => deps.ids.generate(), redo, context),
     purpose,
+    kit.readableFiles?.(context),
   );
   let refusal: Refusal<F> = { exceeded: [] };
   for (const retry of [false, true]) {
@@ -477,7 +484,7 @@ async function writeWith<D, F extends string>(
       return;
     }
   }
-  // 上限を超えたか、分ける案が決まりに合わないための失敗は、形が合わないための失敗と見分けられるよう、最後の答えの理由を詳細に残す。
+  // 上限を超えたか、決まりに合わないための失敗は、形が合わないための失敗と見分けられるよう、最後の答えの理由を詳細に残す。
   throw new RunFailure(
     GATE_DOCUMENTS[document].failureKind,
     `the agent wrote no valid ${NOUNS[document]}${refusalDetail(refusal)}`,
@@ -489,9 +496,9 @@ function refusalDetail(refusal: Refusal<string>): string {
   if (refusal.exceeded.length > 0) {
     return `: over the limit: ${refusal.exceeded.map(exceededDetail).join(", ")}`;
   }
-  return refusal.split === undefined
+  return refusal.problem === undefined
     ? ""
-    : `: the split is not valid: ${refusal.split}`;
+    : `: it breaks a rule: ${refusal.problem}`;
 }
 
 // 超えた欄を、ログと失敗の詳細に残す1つの句にする(`acceptanceCriterion #2 (limit 300)`)。欄の名前と上限と位置は、ファクトリーが決めた値で、エージェントの文は入らない。
@@ -516,7 +523,11 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
     openQuestions: [requirements, design].some(
       (written) => (written?.openQuestions.length ?? 0) > 0,
     ),
-    hardToUndo: item.patternHardToUndo === true,
+    // 判断が見落としても、設計が移行と戻し方を書いたなら、人に見せる。
+    hardToUndo:
+      item.patternHardToUndo === true ||
+      (design?.details?.sections.some(({ kind }) => kind === "migration") ??
+        false),
     redone: [deps.requirementsRedos, deps.designRedos].some(
       (redos) => redos.listInFlow(owner).length > 0,
     ),

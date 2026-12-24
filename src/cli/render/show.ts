@@ -31,12 +31,14 @@ import {
   approvalHintOf,
   byDocument,
   DESIGN_SECTION_LABELS,
+  DESIGN_SECTION_TITLES,
   DESIGN_SPLIT_TEXTS,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
   GATE_REDO_NOTE_LABEL,
   type GateDocument,
   gateWithheldText,
+  notApplicableSectionsText,
   orderedSplitChildren,
   REQUIREMENTS_SECTION_LABELS,
   splitCriteriaText,
@@ -857,6 +859,8 @@ function designBody(
     "",
     `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,
     ...bordered(design.approach, "", env),
+    // 欄を持たない古いサーバーの応答では undefined である。
+    ...designDetailsLines(design.details ?? null, env),
     ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files, env),
     ...listLines(
       style.bold(DESIGN_SECTION_LABELS.openQuestions),
@@ -865,6 +869,31 @@ function designBody(
     ),
     ...splitLines(design.split, env, true),
   ];
+}
+
+// 影響の範囲と、当てはまる節と、当てはまらない節の名前。欄を足す前に保存した設計は、何も出さない。
+function designDetailsLines(
+  details: NonNullable<Run["design"]>["details"],
+  env: RenderEnv,
+): string[] {
+  if (details === null) return [];
+  const { style } = env;
+  const notApplicable = notApplicableSectionsText(details.sections);
+  return [
+    { title: DESIGN_SECTION_LABELS.impact, text: details.impact },
+    ...details.sections.map(({ kind, text }) => ({
+      title: DESIGN_SECTION_TITLES[kind],
+      text,
+    })),
+  ]
+    .flatMap(({ title, text }) => [
+      "",
+      `  ${style.bold(title)}`,
+      ...bordered(text, "", env),
+    ])
+    .concat(
+      notApplicable === undefined ? [] : ["", `  ${style.dim(notApplicable)}`],
+    );
 }
 
 // 分ける案の子の、番号の1行。受け持つ受け入れ条件の番号と、頼る前の子の順番。ファクトリーが確かめた番号だけで、文は入れない。

@@ -2598,6 +2598,10 @@ describe("tools/call: results", () => {
       approach: "SECRET approach",
       files: ["SECRET/path.ts"],
       openQuestions: ["SECRET question"],
+      details: {
+        impact: "SECRET impact",
+        sections: [{ kind: "data" as const, text: "SECRET section" }],
+      },
       digest: "d".repeat(64),
       costUsd: 0.5,
       activeMs: 4000,

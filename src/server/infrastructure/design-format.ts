@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { DesignFormat } from "@/server/application/ports/design-format";
 import { type Design, readDesign } from "@/server/domain/design";
+import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
 // 分ける案の形。頼む形(`designAsked`)と、保存した形(`storedSchema`)が使う。
@@ -18,12 +19,20 @@ const splitSchema = z.object({
   noSplitReason: z.string(),
 });
 
+const sectionSchema = z.object({
+  kind: z.enum(DESIGN_SECTION_KINDS),
+  text: z.string(),
+});
+
 // エージェントに頼む答えの形。`--json-schema` は、この形から作る。
 // 長さと件数の上限は、ここに書かない。上限は、頼む文(`designReportPrompt`)で伝える。
 // 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readDesign`)。
 const designAsked = z.object({
   summary: z.string(),
   approach: z.string(),
+  impact: z.string(),
+  sections: z.array(sectionSchema),
+  notApplicable: z.array(z.enum(DESIGN_SECTION_KINDS)),
   files: z.array(z.string()),
   openQuestions: z.array(z.string()),
   split: splitSchema,
@@ -31,9 +40,13 @@ const designAsked = z.object({
 
 // エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
+// 影響の範囲と節が省かれたら、空とみなす。domain の `readDesign` が、足りないものを理由に断る。
 // 分ける案か、分けない理由が省かれたら、空とみなす。子もなければ、domain の `readDesign` が、分けない理由がないことを理由に断る。
 // 形が合わないとだけ断ると、頼み直す文で、直す点を伝えられないため。
 const draftSchema = designAsked.extend({
+  impact: designAsked.shape.impact.default(""),
+  sections: designAsked.shape.sections.default([]),
+  notApplicable: designAsked.shape.notApplicable.default([]),
   files: designAsked.shape.files.default([]),
   openQuestions: designAsked.shape.openQuestions.default([]),
   split: splitSchema
@@ -57,13 +70,16 @@ export const DESIGN_FORMAT: DesignFormat = {
 };
 
 // 保存した設計の形。上限は見ない。後で上限を変えても、古い設計を読めるようにするため。
-// 分ける案は、任意である。案の欄を足す前に保存した行は、案のない設計として読む。
+// 分ける案と、影響の範囲と節は、任意である。欄を足す前に保存した行は、欄のない設計として読む。
 const storedSchema = z.object({
   summary: z.string(),
   approach: z.string(),
   files: z.array(z.string()),
   openQuestions: z.array(z.string()),
   split: splitSchema.exactOptional(),
+  details: z
+    .object({ impact: z.string(), sections: z.array(sectionSchema) })
+    .exactOptional(),
 });
 
 /**
@@ -104,6 +120,17 @@ export function stringifyDesign(design: Design): string {
               dependsOn: child.dependsOn,
             })),
             noSplitReason: design.split.noSplitReason,
+          },
+        }),
+    ...(design.details === undefined
+      ? {}
+      : {
+          details: {
+            impact: design.details.impact,
+            sections: design.details.sections.map(({ kind, text }) => ({
+              kind,
+              text,
+            })),
           },
         }),
   });

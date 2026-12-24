@@ -124,6 +124,41 @@ export function toRiskResponse(risk: RiskAssessment | null) {
       };
 }
 
+// 実行の設計を、設計の確認で頼めるやり直しと合わせて返す。
+function toDesignResponse(run: ListedRun) {
+  const { design } = run;
+  return design === null
+    ? null
+    : {
+        summary: design.summary,
+        approach: design.approach,
+        files: design.files,
+        openQuestions: design.openQuestions,
+        // 影響の範囲と節を記録する前の設計は、null である。
+        details: design.details ?? null,
+        digest: design.digest,
+        costUsd: design.costUsd,
+        activeMs: design.activeMs,
+        createdAt: design.createdAt.toISOString(),
+        // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
+        approvedAt:
+          documentApproved(design) && design.approvedAt !== null
+            ? design.approvedAt.toISOString()
+            : null,
+        // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
+        redoable: run.designRedoable,
+        // 設計の分ける案。子(題、説明、受け持つ受け入れ条件の番号、順番、頼る前の子の順番)と、分けない理由。子の題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることと子の数だけを出す。
+        split:
+          design.split === undefined
+            ? null
+            : {
+                // 子は、domain の `DesignChild` の5つの欄だけを持つので、そのまま渡す。
+                children: design.split.children,
+                noSplitReason: design.split.noSplitReason,
+              },
+      };
+}
+
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
 // 作業項目の ID は、パスで指したものなので返さない。
 export function toRunResponse(run: ListedRun) {
@@ -268,35 +303,7 @@ export function toRunResponse(run: ListedRun) {
     // 設計の確認で、人が要件のやり直しを頼めるときの、承認した要件の指紋。頼めなければ null。画面が、設計の確認に、要件からやり直す操作を出すかを決め、頼むときに送る。MCP の入口には出さない。
     requirementsRedoDigestAtDesign: run.requirementsRedoDigestAtDesign,
     // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
-    design:
-      run.design === null
-        ? null
-        : {
-            summary: run.design.summary,
-            approach: run.design.approach,
-            files: run.design.files,
-            openQuestions: run.design.openQuestions,
-            digest: run.design.digest,
-            costUsd: run.design.costUsd,
-            activeMs: run.design.activeMs,
-            createdAt: run.design.createdAt.toISOString(),
-            // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
-            approvedAt:
-              documentApproved(run.design) && run.design.approvedAt !== null
-                ? run.design.approvedAt.toISOString()
-                : null,
-            // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
-            redoable: run.designRedoable,
-            // 設計の分ける案。子(題、説明、受け持つ受け入れ条件の番号、順番、頼る前の子の順番)と、分けない理由。子の題と説明と、分けない理由は、エージェントが書いた文。案の欄のない設計は null。MCP の入口には、案があることと子の数だけを出す。
-            split:
-              run.design.split === undefined
-                ? null
-                : {
-                    // 子は、domain の `DesignChild` の5つの欄だけを持つので、そのまま渡す。
-                    children: run.design.split.children,
-                    noSplitReason: run.design.split.noSplitReason,
-                  },
-          },
+    design: toDesignResponse(run),
     // 設計のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
     designRedo: run.designRedo,
     // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。

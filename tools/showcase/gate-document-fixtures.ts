@@ -138,9 +138,35 @@ const DESIGN_OUTPUT = {
     "// 1件を1行にする。コンマと改行を含む値は、引用符で囲む。",
     "const row = [order.number, formatDate(order.at), formatMoney(order.total), order.state];",
     "```",
-    "",
-    "テストは、行の書き方(引用符、空の期間)を、純粋な関数として確かめる。入口は、1件の期間で確かめる。",
   ].join("\n"),
+  impact: [
+    "- 履歴の画面を開くだけの動きは、変わらない",
+    "- `formatMoney()` は、領収書のメールも使う。書式は変えず、呼ぶだけにする",
+    "- 取り消した注文も、一覧と同じく書き出す。状態の列で見分けられる",
+  ].join("\n"),
+  sections: [
+    {
+      kind: "screen",
+      text: "書き出している間は、ボタンに「書き出し中」と出し、もう一度押せないようにする。0件の期間でも、見出しの行だけのファイルを渡す。",
+    },
+    {
+      kind: "interface",
+      text: "期間は、店の時刻の日付で受け取る。終わりの日も含める。形が違う日付には、400 を返す。",
+    },
+    {
+      kind: "security",
+      text: [
+        "入口は、履歴の画面と同じ確かめを通し、自分の店の注文だけを返す。",
+        "",
+        "`=` や `+` で始まる名前は、表計算ソフトが式として動かすので、先頭に `'` を足す。",
+      ].join("\n"),
+    },
+    {
+      kind: "test",
+      text: "行の書き方(引用符、式になる名前、空の期間)を、純粋な関数として確かめる。入口は、1件の期間と、ほかの店の注文が混ざらないことを確かめる。",
+    },
+  ],
+  notApplicable: ["data", "flow", "migration", "operation"],
   files: [
     "src/orders/export-csv.ts",
     "src/orders/export-csv.test.ts",
@@ -181,9 +207,27 @@ const REDONE_DESIGN_OUTPUT = {
     "// 入力の文字を含む名前の注文だけを残す。",
     "const shown = orders.filter((order) => order.name.toLowerCase().includes(query));",
     "```",
-    "",
-    "テストは、絞り込みの関数を、空の入力、一致なし、大文字と小文字の違いで確かめる。",
   ].join("\n"),
+  impact:
+    "なし。絞り込みは、履歴の画面の中だけで行う。同じ一覧の部品を使うほかの画面を探したが、なかった。",
+  sections: [
+    {
+      kind: "screen",
+      text: "一致する注文がないときは、「見つかりません」と出し、入力欄は残す。",
+    },
+    {
+      kind: "test",
+      text: "絞り込みの関数を、空の入力、一致なし、大文字と小文字の違いで確かめる。",
+    },
+  ],
+  notApplicable: [
+    "data",
+    "interface",
+    "flow",
+    "security",
+    "migration",
+    "operation",
+  ],
   files: ["src/pages/order-history.tsx", "src/orders/filter-by-name.ts"],
   openQuestions: [],
   split: {
@@ -232,6 +276,23 @@ const STOCK_NOTICE_DESIGN = {
     "- 注文の確定の処理の後で、下回った商品を選んで、メールを送る",
     "- 在庫が戻ったら、知らせた時刻を消す",
   ].join("\n"),
+  impact:
+    "在庫を減らすのは、注文の確定だけではない。店の人が手で直す画面も、同じ関数を通す。手で直したときも、同じ決まりで知らせる。",
+  sections: [
+    {
+      kind: "data",
+      text: "知らせる数の列は、空でもよい。空は「知らせない」で、0は「なくなったときに知らせる」である。今ある商品は、空のままにする。",
+    },
+    {
+      kind: "flow",
+      text: "メールを送れなくても、注文の確定は取り消さない。知らせた時刻は、送れた後に書くので、次の確定でもう一度送る。",
+    },
+    {
+      kind: "test",
+      text: "ちょうどの数、下回った数、空、送れなかったときを確かめる。",
+    },
+  ],
+  notApplicable: ["screen", "interface", "security", "migration", "operation"],
   files: [
     "src/products/schema.ts",
     "src/orders/confirm.ts",

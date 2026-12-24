@@ -181,9 +181,48 @@ export const REQUIREMENTS_SECTION_LABELS = {
 export const DESIGN_SECTION_LABELS = {
   summary: "要約",
   approach: "方針",
+  impact: "影響の範囲",
   files: "変える見込みのファイル",
   openQuestions: "決まっていない点",
 } as const;
+
+type DesignSectionView = NonNullable<DesignView["details"]>["sections"][number];
+
+/**
+ * 設計の、当てはまる節の見出し。並びは、画面と `afkctl show` に出す順である。
+ *
+ * サーバーの `DESIGN_SECTIONS`(src/server/domain/design-sections.ts)と同じ並びと呼び名である。層の向きで import できないので、同じ値かを、テストで確かめる。
+ */
+export const DESIGN_SECTION_TITLES: Readonly<
+  Record<DesignSectionView["kind"], string>
+> = {
+  screen: "画面と出力",
+  data: "データ",
+  interface: "外部とのつなぎ目",
+  flow: "処理の流れ",
+  security: "セキュリティ",
+  migration: "移行と戻し方",
+  operation: "性能と運用",
+  test: "テスト",
+};
+
+/**
+ * 設計が、当てはまらないとした節を、1行にする。考えた上で書かなかったことを、人に見せるための行である。
+ *
+ * @param sections 設計に書かれた、当てはまる節。
+ * @returns 「当てはまらない節: 画面と出力、データ」の形の文。すべての節が当てはまれば undefined。
+ */
+export function notApplicableSectionsText(
+  sections: readonly Pick<DesignSectionView, "kind">[],
+): string | undefined {
+  const written = new Set<string>(sections.map(({ kind }) => kind));
+  const titles = Object.entries(DESIGN_SECTION_TITLES).flatMap(
+    ([kind, title]) => (written.has(kind) ? [] : [title]),
+  );
+  return titles.length === 0
+    ? undefined
+    : `当てはまらない節: ${titles.join("、")}`;
+}
 
 /**
  * 設計の分ける案の言葉。画面の「設計の確認」と実行の回の設計の行と、`afkctl show` が、同じ言葉を使う。
@@ -361,7 +400,7 @@ export function requirementsLine(
 /**
  * 設計を、名前を付けた1行にする。
  *
- * 言うのは、ファクトリーが数えた件数だけである。要約と方針と、ファイルの名前と、分ける案の文は、エージェントが書いた文なので、ここに入れない。
+ * 言うのは、ファクトリーが数えた件数だけである。要約と方針と影響の範囲と節と、ファイルの名前と、分ける案の文は、エージェントが書いた文なので、ここに入れない。
  * 子に分ける案があれば、子の件数を先に言う。
  * 子に分ける案も、ファイルも、決まっていない点もなければ、設計を記録したことだけを言う。
  *

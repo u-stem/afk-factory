@@ -273,6 +273,7 @@ describe("isAttemptExpandable", () => {
             approach: "Filter the posts.",
             files: [],
             openQuestions: [],
+            details: null,
             digest: "d".repeat(64),
             costUsd: 0.5,
             activeMs: 4000,

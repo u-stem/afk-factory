@@ -11,10 +11,11 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 流用した関数の誤りを、全ての呼び出し元で確かめさせる決まりを足したので上げた。書かないと、気づいた所だけを見て、ほかの呼び出し元の見落としを残すことがある。
   // 録画の操作の台本を書かせる決まりを足したので、さらに上げた。書かないと、録画のコマンドが流す台本がない。録画を残す実行だけに足す。
   // 要件の守る条件を破らせない行を足したので、さらに上げた。書かないと、説明にない制限を壊すことがある。守る条件がある実行だけに足す。
-  implementPrompt: 3_900,
+  // 設計の影響の範囲と節が、どの区切りにあるかを伝える文を足したので、さらに上げた。書かないと、何のデータかが分からない。設計がある実行だけに足す。
+  implementPrompt: 4_000,
   CONTINUE_PROMPT: 100,
-  // `implementPrompt` と同じ3つの決まりを足したので上げた。
-  continuationPrompt: 4_700,
+  // `implementPrompt` と同じ4つの決まりを足したので上げた。
+  continuationPrompt: 4_900,
   // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
   revisionPrompt: 4_600,
   // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。
@@ -30,8 +31,10 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 人の注文の制限も書かせ、依頼とぶつかる制限を決まっていない点に回す文を足したので、`requirementsReportPrompt` をさらに上げた。書かないと、注文の制限はレビューに伝わらず、ぶつかる制限は、承認で頼みを打ち消すことになる。
   requirementsReportPrompt: 1_700,
   // 要件の守る条件の守り方を決めさせる行を足したので上げた。守る条件がある設計だけに足す。
-  designPrompt: 3_900,
-  designReportPrompt: 2_600,
+  // 影響の範囲の調べ方、8つの節の当てはまる変更と書き方のファイル、ほかの案の書き方を足したので、さらに上げた。書かないと、後から見つかる不具合でいちばん多い、影響の見落としが残る。
+  designPrompt: 4_800,
+  // 影響の範囲と、当てはまる節と、当てはまらない節の欄を足したので上げた。書かないと、考えた上で書かなかった節と、書き忘れを見分けられない。
+  designReportPrompt: 3_100,
   investigationPrompt: 900,
   INVESTIGATION_CONTINUE_PROMPT: 100,
   reportPrompt: 2_000,
@@ -84,6 +87,11 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "instructions.md": 500,
   "instructions-github.md": 700,
   "instructions-work.md": 1_500,
+  // 設計の節の書き方。当てはまる節を書くときだけ、エージェントが読む。
+  "methods/afk-design-data.md": 300,
+  "methods/afk-design-flow.md": 300,
+  "methods/afk-design-migration.md": 300,
+  "methods/afk-design-security.md": 300,
   "pr-template.md": 800,
   "skills/initial-setup/SKILL.md": 6_600,
 };
