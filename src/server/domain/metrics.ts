@@ -436,6 +436,8 @@ export type MetricsInput = {
   readonly sendBacks: SendBackInput;
   /** 期間の中に報告が確定した監査ごとの、すべての指摘の観点。 */
   readonly auditAspects: AspectInput["audits"];
+  /** 期間の中に記録した PR 前のレビューで、まとめ役が落とした指摘の観点。 */
+  readonly droppedAspects: AspectInput["dropped"];
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -1195,6 +1197,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
         aspectReading === null ? [] : [aspectReading],
       ),
       audits: input.auditAspects,
+      dropped: input.droppedAspects,
     }),
   };
 }

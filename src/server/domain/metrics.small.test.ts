@@ -38,6 +38,7 @@ const EMPTY: MetricsInput = {
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
+  droppedAspects: [],
 };
 
 function merged(
@@ -1512,6 +1513,7 @@ describe("computeMetrics by the aspect", () => {
         ],
       },
       auditAspects: [["impact", null], []],
+      droppedAspects: [["impact"]],
     });
 
     const counts = { reviews: 1, findings: 1, must: 1 };
@@ -1520,7 +1522,17 @@ describe("computeMetrics by the aspect", () => {
       byAspect.prePrReviews.impact,
       byAspect.audits.findings.impact,
       byAspect.audits.findings.unrecorded,
-    ]).toEqual([counts, counts, 1, 1]);
+      byAspect.dropped,
+    ]).toEqual([
+      counts,
+      counts,
+      1,
+      1,
+      expect.objectContaining({
+        count: 1,
+        findings: expect.objectContaining({ impact: 1, ui: 0 }),
+      }),
+    ]);
   });
 });
 

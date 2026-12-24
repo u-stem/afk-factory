@@ -449,6 +449,37 @@ export const ASPECT_TEXT = {
   note: "「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
 } as const;
 
+// 内訳の1行に並べる観点の数。3桁の数でも、80桁に収まる。
+const DROPPED_PER_LINE = 3;
+
+/**
+ * まとめ役が落とした指摘の文と、観点ごとの内訳。
+ *
+ * @param dropped まとめ役が指摘を確かめ終えた、PR 前のレビューの数と、観点ごとの落とした数。
+ * @returns 1行目が合計の文で、続く行が、落とした観点だけの内訳である。どの行も、字下げを足して80桁に収まる。
+ */
+export function aspectDroppedLines({
+  count,
+  findings,
+}: Metrics["byAspect"]["dropped"]): string[] {
+  const total = Object.values(findings).reduce((sum, one) => sum + one, 0);
+  const parts = ASPECT_ROWS.flatMap(({ key }) =>
+    key === "none" || findings[key] === 0
+      ? []
+      : [`${key === "unrecorded" ? "記録なし" : key}が${findings[key]}件`],
+  );
+  return [
+    `まとめ役が確かめたレビューは${count}件で、落とした指摘は${total}件です。`,
+    ...Array.from(
+      { length: Math.ceil(parts.length / DROPPED_PER_LINE) },
+      (_, line) =>
+        `- ${parts
+          .slice(line * DROPPED_PER_LINE, (line + 1) * DROPPED_PER_LINE)
+          .join("、")}`,
+    ),
+  ];
+}
+
 /**
  * 観点の表に数えた、監査の数の文。
  *

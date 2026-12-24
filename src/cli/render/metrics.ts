@@ -11,6 +11,7 @@ import {
   ASPECT_ROWS,
   ASPECT_TEXT,
   aspectAuditCountText,
+  aspectDroppedLines,
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
@@ -461,11 +462,11 @@ function prePrResultTable(
   );
 }
 
-// レビューと監査の指摘を、観点で分けた表。「PR 前」と「PR 後」の列は、その観点を見させたレビューの数で、右の2列が、その指摘と `must` の数である。見出しの対応は、docs/reference/metrics.md の「観点ごとの数字」にある。
+// レビューと監査の指摘を、観点で分けた表。「PR 前」と「PR 後」の列は、その観点を見させたレビューの数で、右の2列が、その指摘と `must` の数である。まとめ役が落とした数は、列にせず、表の前の文で出す。80桁に収めるためである。見出しの対応は、docs/reference/metrics.md の「観点ごとの数字」にある。
 // 見させた回数が違う観点を、指摘の数だけで比べないように、レビューの数を並べる。
 // 「どれにも当たらない」は監査だけの答えなので、レビューの列は空にする。
 function aspectLines(
-  { prePrReviews, reviews, audits }: Metrics["byAspect"],
+  { prePrReviews, dropped, reviews, audits }: Metrics["byAspect"],
   env: RenderEnv,
 ): string[] {
   const cells = (
@@ -496,9 +497,11 @@ function aspectLines(
     env,
   );
   return [
-    ...[ASPECT_TEXT.note, aspectAuditCountText(audits.count)].map(
-      (text) => `${INDENT}${env.style.dim(text)}`,
-    ),
+    ...[
+      ASPECT_TEXT.note,
+      ...aspectDroppedLines(dropped),
+      aspectAuditCountText(audits.count),
+    ].map((text) => `${INDENT}${env.style.dim(text)}`),
     ...table,
   ];
 }

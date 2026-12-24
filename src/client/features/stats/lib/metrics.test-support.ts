@@ -172,6 +172,20 @@ const NO_ASPECT_COUNTS = {
 
 const NO_ASPECTS: Metrics["byAspect"] = {
   prePrReviews: NO_ASPECT_COUNTS,
+  dropped: {
+    count: 0,
+    findings: {
+      acceptance: 0,
+      impact: 0,
+      design: 0,
+      ui: 0,
+      security: 0,
+      migration: 0,
+      interface: 0,
+      operation: 0,
+      unrecorded: 0,
+    },
+  },
   reviews: NO_ASPECT_COUNTS,
   audits: {
     count: 0,

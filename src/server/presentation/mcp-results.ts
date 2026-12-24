@@ -562,6 +562,7 @@ const aspectReviewCounts = z.record(
 const aspectMetrics = z.object({
   prePrReviews: aspectReviewCounts,
   reviews: aspectReviewCounts,
+  dropped: z.object({ count, findings: z.record(z.enum(ASPECT_KEYS), count) }),
   audits: z.object({
     count,
     findings: z.record(z.enum(AUDIT_ASPECT_KEYS), count),

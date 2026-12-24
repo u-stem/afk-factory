@@ -344,6 +344,7 @@ const METRICS: Metrics = {
     },
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
+    droppedAspects: [],
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -361,6 +362,7 @@ const METRICS: Metrics = {
     },
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
+    droppedAspects: [],
   }).prePrReviews,
   modelCalls: {
     launches: 5,
@@ -375,6 +377,7 @@ const METRICS: Metrics = {
   byAspect: computeAspectMetrics({
     reviews: [],
     prePrReviews: [],
+    dropped: [],
     audits: [],
   }),
   sendBacks: computeSendBacks({
