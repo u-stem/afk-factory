@@ -14,7 +14,7 @@ export type SeenPullRequest = Extract<
  * GitHub を読んで決めた、確認待ちの PR の先頭のコミットと、その CI の進み具合を、メモリに持つ。
  *
  * 鍵は、PR を作った実行の ID である(`PullRequestConflicts` と同じ)。閉じた PR の記録が、やり直した後の PR に掛からないようにするため。
- * PR の取り込みが、GitHub を読むたびに書き、ファクトリーの状態の `checkablePullRequests` と、CI の失敗の記録(`createRecordCiResult`)が読む。
+ * PR の取り込みが、GitHub を読むたびに書き、ファクトリーの状態の `checkablePullRequests` と、CI の失敗の記録(`createRecordCiResult`)と、片づいていない失敗の読み(`createCurrentCiRepair`)が読む。
  * CI の失敗の見張り(`createRepairFailedCi`)が、GitHub に問い合わせ直さずに直し始めてよいかを確かめるために、PR の値も持つ。
  * サーバーを起こし直すと消える。次の回に読み直すので、持ち越さなくてよい。
  */
@@ -56,6 +56,12 @@ export type PullRequestCi = {
     originRunId: string,
     notReadBeforeMs?: number,
   ): string | undefined;
+  /**
+   * PR の先頭が `headSha` で、その CI が動いているか。読んでいなければ false。
+   *
+   * CI を読めなかった回は、前の回の進み具合で答える(`set`)。
+   */
+  isRunning(originRunId: string, headSha: string): boolean;
   /** `originRunIds` にない実行の記録を、すべて捨てる。確認待ちでなくなった項目と、PR が替わった項目の記録を残さないため。 */
   retain(originRunIds: ReadonlySet<string>): void;
 };
@@ -101,6 +107,10 @@ export function createPullRequestCi(clock: () => number): PullRequestCi {
         (entry.ci === "none" &&
           clock() - entry.sinceMs >= CI_REGISTER_GRACE_MS);
       return finished ? entry.headSha : undefined;
+    },
+    isRunning(originRunId, headSha) {
+      const entry = entries.get(originRunId);
+      return entry?.headSha === headSha && entry.ci === "running";
     },
     retain(originRunIds) {
       for (const originRunId of entries.keys()) {

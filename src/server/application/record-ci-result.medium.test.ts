@@ -77,6 +77,7 @@ function setup() {
   const current = createCurrentCiRepair({
     ciRepairsOf: createCiRepairsOf({ ciRepairs: store, onError }),
     runs: createSqliteRunRepository(db),
+    ci,
   });
   return {
     errors,
@@ -181,6 +182,21 @@ describe("createRecordCiResult", () => {
 });
 
 describe("createCurrentCiRepair", () => {
+  test("tells whether the CI of the failed head runs", () => {
+    const { sync, current } = setup();
+    sync(HEAD, "finished", true);
+    expect(current()?.ciRunning).toBe(false);
+
+    sync(HEAD, "running", true);
+    expect(current()?.ciRunning).toBe(true);
+    // 読めなかった回は、前の回のままにする。
+    sync(HEAD);
+    expect(current()?.ciRunning).toBe(true);
+    sync(HEAD, "finished", true);
+
+    expect(current()?.ciRunning).toBe(false);
+  });
+
   test("leaves out a failure that a later run pushed over", () => {
     const { sync, current, now } = setup();
     sync(HEAD, "finished", true);

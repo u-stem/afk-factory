@@ -56,6 +56,18 @@ describe("createPullRequestCi", () => {
     expect(ci.finishedHead("run-1")).toBeUndefined();
   });
 
+  test("tells whether the CI of the head runs", () => {
+    const { ci } = setup();
+    expect(ci.isRunning("run-1", SHA)).toBe(false);
+
+    ci.set("run-1", SHA, "running");
+    expect(ci.isRunning("run-1", SHA)).toBe(true);
+    expect(ci.isRunning("run-1", OTHER_SHA)).toBe(false);
+    ci.set("run-1", SHA, "finished");
+
+    expect(ci.isRunning("run-1", SHA)).toBe(false);
+  });
+
   test("waits a short while for checks on a head without checks", () => {
     const { ci, advance } = setup();
     ci.set("run-1", SHA, "none");

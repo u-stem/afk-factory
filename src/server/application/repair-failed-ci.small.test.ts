@@ -233,7 +233,7 @@ function setUp(change: Partial<World> = {}) {
       listPaused: () => [],
       lastPushedSha: () => world.pushedSha,
     },
-    currentRepair: () => world.repair,
+    currentRepair: () => world.repair && { ...world.repair, ciRunning: false },
     ciRepairs: {
       hold: (id, reason) => {
         writes.push([id, reason]);
@@ -730,6 +730,20 @@ describe("the reads of a failed CI", () => {
       "undecided",
       "materials_unreadable",
     ]);
+  });
+
+  test("count the time again after a person reran the CI that was given up", async () => {
+    const { round, writes, advance } = setUp({ checks: NETWORK });
+    await round();
+    advance(CI_MATERIALS_RETRY_MS);
+    await round();
+    const givenUp = ["repair-1", "undecided", "materials_unreadable"];
+    expect(writes).toEqual([CLEARED, CLEARED, givenUp]);
+
+    // 次の回の前に、また落ちて、同じ時刻に見つけた失敗のまま戻った。
+    await round();
+
+    expect(writes).toEqual([CLEARED, CLEARED, givenUp, CLEARED]);
   });
 
   test("count the time again after the failure was gone", async () => {

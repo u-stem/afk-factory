@@ -43,16 +43,19 @@ export interface CiRepairStore {
   /**
    * CI の失敗を書く。
    *
-   * 同じ先頭の行がなければ足す。CI が通った行と、先頭が替わった行は、見つけた所からやり直す。ほかの行は、何も変えない。
+   * 同じ先頭の行がなければ足す。CI が通った行と、先頭が替わった行は、見つけた所からやり直す。
+   * 人に渡した行(`gave_up`)は、渡した後にチェックが落ちたときだけ、原因を分ける前に戻す。CI が流し直されて、また落ちたためである。見つけた時刻は変えない。同じ失敗の知らせを、繰り返さないため。
+   * ほかの行は、何も変えない。
    * 流し直した記録は、消さない。同じ先頭を、2回流し直さないため。
    *
-   * @param failure `id` は、行を足すときの ID。`at` は見つけた時刻。
+   * @param failure `id` は、行を足すときの ID。`at` は見つけた時刻。`failedAt` は、いちばん新しい失敗に、GitHub が結果を付けた時刻。分からなければ省く。
    */
   recordFailed(
     failure: CiRepairKey & {
       readonly id: string;
       readonly workItemId: string;
       readonly at: Date;
+      readonly failedAt?: Date | undefined;
     },
   ): void;
 

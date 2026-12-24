@@ -90,6 +90,16 @@ describe("judgeCiRepair", () => {
 });
 
 describe("ciRepairActor", () => {
+  test("is the factory for a failure given up while the CI runs again", () => {
+    expect(
+      ciRepairActor({
+        state: "gave_up",
+        reason: "cause_undecided",
+        ciRunning: true,
+      }),
+    ).toBe("factory");
+  });
+
   test("is the factory before a reason is written", () => {
     expect(ciRepairActor({ state: "detected", reason: null })).toBe("factory");
   });

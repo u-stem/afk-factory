@@ -1225,6 +1225,10 @@
 - `state` と `cause` と `reason` の値の SSOT は、`src/server/domain/ci-repair.ts` である
 - 一意の索引を、`origin_run_id` と `head_sha` の組に置く
   - 同じ失敗を読み直しても、行が増えない
+- 人に渡した行（`gave_up`）は、`finished_at` より後にチェックが落ちたら、`detected` に戻す
+  - `cause` と `reason` と `diagnosed_at` と `finished_at` は、NULL に戻す
+  - `detected_at` は変えない
+    - 通知の鍵に使うので、変えると、同じ失敗をもう一度知らせるためである
 - `rerun_job_ids` と `rerun_at` は、GitHub に流し直しを頼む前に、一緒に書く
   - 一度書いたら、消さない
     - 同じコミットの CI が通った後に落ち直しても、2回目を流し直さないためである

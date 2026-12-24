@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import type { CurrentCiFailure } from "@/server/application/current-ci-repair";
 import type { FactoryStop } from "@/server/application/factory-stops";
 import { createListWorkItems } from "@/server/application/list-work-items";
-import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -97,7 +97,7 @@ function product(id: string, repositories: readonly string[]): ProductListItem {
 }
 
 // CI の失敗。状態と理由のほかは、一覧の行に使わない。
-const CI_REPAIR: CiRepair = {
+const CI_REPAIR: CurrentCiFailure = {
   id: "repair-1",
   workItemId: "id-1",
   originRunId: "run-1",
@@ -109,6 +109,7 @@ const CI_REPAIR: CiRepair = {
   detectedAt: STARTED_AT,
   diagnosedAt: null,
   finishedAt: null,
+  ciRunning: false,
 };
 
 // 開いた止まり。中身は、一覧の行に使わない。
@@ -214,7 +215,11 @@ function setUp(
     readonly conflictingRunIds?: readonly string[];
     /** まだ片づいていない CI の失敗を持つ、PR を作った実行の ID と、その失敗の状態と理由。 */
     readonly ciRepairs?: Readonly<
-      Record<string, Pick<CiRepair, "state" | "reason">>
+      Record<
+        string,
+        Pick<CurrentCiFailure, "state" | "reason"> &
+          Partial<Pick<CurrentCiFailure, "ciRunning">>
+      >
     >;
     /** 人の答えを待っている、開いた止まりの作業項目の ID。 */
     readonly unansweredItemIds?: readonly string[];
@@ -1109,18 +1114,25 @@ describe("createListWorkItems", () => {
   });
 
   test.each([
-    ["a hold that a person solves", "detected", "auto_run_off", true],
-    ["a failure given up", "gave_up", "cause_undecided", true],
-    ["a hold that the factory solves", "detected", "review_pending", false],
-    ["a failure just found", "detected", null, false],
+    ["a hold that a person solves", "detected", "auto_run_off", false, true],
+    ["a failure given up", "gave_up", "cause_undecided", false, true],
+    ["a CI that runs again", "gave_up", "cause_undecided", true, false],
+    [
+      "a hold that the factory solves",
+      "detected",
+      "review_pending",
+      false,
+      false,
+    ],
+    ["a failure just found", "detected", null, false, false],
   ] as const)(
     "tells whether a person has to move the failed CI (%s)",
-    (_case, state, reason, expected) => {
+    (_case, state, reason, ciRunning, expected) => {
       const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
         runs: new Map([
           ["id-1", { ...RUN, id: "run-2", originRunId: "run-1" }],
         ]),
-        ciRepairs: { "run-1": { state, reason } },
+        ciRepairs: { "run-1": { state, reason, ciRunning } },
       });
 
       expect(listWorkItems().items[0]?.pullRequestCiFailed).toBe(expected);

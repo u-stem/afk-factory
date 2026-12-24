@@ -13,6 +13,7 @@ import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const FIRST = new Date("2026-12-02T00:00:00.000Z");
 const LATER = new Date("2026-12-03T00:00:00.000Z");
+const AFTER = new Date("2026-12-04T00:00:00.000Z");
 const HEAD = "a".repeat(40);
 const NEXT = "b".repeat(40);
 
@@ -54,13 +55,20 @@ afterEach(() => {
 
 function setup() {
   const store = createSqliteCiRepairStore(db);
-  const fail = (id: string, headSha: string, at = FIRST, item = "item-a") => {
+  const fail = (
+    id: string,
+    headSha: string,
+    at = FIRST,
+    item = "item-a",
+    failedAt?: Date,
+  ) => {
     store.recordFailed({
       id,
       workItemId: item,
       originRunId: `run-of-${item}`,
       headSha,
       at,
+      failedAt,
     });
   };
   return { store, fail };
@@ -117,6 +125,66 @@ describe("recordFailed", () => {
 
     expect(rowsOf(store.listByOrigin("run-of-item-a"))).toEqual([
       ["one", "gave_up", "cause_undecided"],
+    ]);
+  });
+
+  test("divides a failure given up again when a check failed after that", () => {
+    const { store, fail } = setup();
+    fail("one", HEAD);
+    fail("other", NEXT);
+    fail("another", HEAD, FIRST, "item-b");
+    for (const id of ["one", "other", "another"]) {
+      store.giveUp(id, {
+        cause: "undecided",
+        reason: "cause_undecided",
+        at: LATER,
+      });
+    }
+
+    fail("two", HEAD, AFTER, "item-a", LATER);
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toContainEqual([
+      "one",
+      "gave_up",
+      "cause_undecided",
+    ]);
+    fail("two", HEAD, AFTER, "item-a", AFTER);
+
+    expect(store.listByOrigin("run-of-item-a")).toContainEqual({
+      kind: "repair",
+      repair: {
+        id: "one",
+        workItemId: "item-a",
+        originRunId: "run-of-item-a",
+        headSha: HEAD,
+        state: "detected",
+        cause: null,
+        reason: null,
+        rerun: null,
+        // 通知の鍵に使うので、変えない。
+        detectedAt: FIRST,
+        diagnosedAt: null,
+        finishedAt: null,
+      },
+    });
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toContainEqual([
+      "other",
+      "gave_up",
+      "cause_undecided",
+    ]);
+    expect(rowsOf(store.listByOrigin("run-of-item-b"))).toEqual([
+      ["another", "gave_up", "cause_undecided"],
+    ]);
+  });
+
+  test("leaves a rerun of the factory when a check failed after it", () => {
+    const { store, fail } = setup();
+    fail("one", HEAD);
+    store.startRerun("one", { cause: "unrelated", jobIds: [11], at: FIRST });
+
+    fail("two", HEAD, AFTER, "item-a", AFTER);
+
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toEqual([
+      ["one", "rerun", null],
     ]);
   });
 

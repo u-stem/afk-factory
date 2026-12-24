@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import type {
@@ -23,6 +23,13 @@ const GAVE_UP: CiRepairState = "gave_up";
 const RERUN: CiRepairState = "rerun";
 // 同じ先頭の CI が通るか、先頭が替われば、終わる状態。`fixing` は、修正の実行の結果から決めるので、入れない。
 const ENDED_BY_HEAD: readonly CiRepairState[] = [DETECTED, RERUN, GAVE_UP];
+// 原因を分ける前の値。流し直した記録は、含めない。
+const UNDIVIDED = {
+  cause: null,
+  reason: null,
+  diagnosedAt: null,
+  finishedAt: null,
+} as const;
 
 function invalidRow(id: string, field: string): CiRepairRead {
   return {
@@ -101,7 +108,7 @@ export function createSqliteCiRepairStore(db: AppDatabase): CiRepairStore {
       .run();
   };
   return {
-    recordFailed({ id, workItemId, originRunId, headSha, at }) {
+    recordFailed({ id, workItemId, originRunId, headSha, at, failedAt }) {
       db.insert(ciRepairs)
         .values({
           id,
@@ -114,15 +121,24 @@ export function createSqliteCiRepairStore(db: AppDatabase): CiRepairStore {
         .onConflictDoUpdate({
           target: [ciRepairs.originRunId, ciRepairs.headSha],
           set: {
+            ...UNDIVIDED,
             state: DETECTED,
-            cause: null,
-            reason: null,
             detectedAt: at,
-            diagnosedAt: null,
-            finishedAt: null,
           },
           setWhere: inArray(ciRepairs.state, [RECOVERED, SUPERSEDED]),
         })
+        .run();
+      if (failedAt === undefined) return;
+      db.update(ciRepairs)
+        .set({ ...UNDIVIDED, state: DETECTED })
+        .where(
+          and(
+            eq(ciRepairs.originRunId, originRunId),
+            eq(ciRepairs.headSha, headSha),
+            eq(ciRepairs.state, GAVE_UP),
+            lt(ciRepairs.finishedAt, failedAt),
+          ),
+        )
         .run();
     },
     recordRecovered({ originRunId, headSha, at }) {

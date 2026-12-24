@@ -192,6 +192,8 @@ const MAYBE_SENT: readonly GhFailure[] = [
  * - 通ったことは、PR の取り込みが書く。見張りは、取り込みが失敗と答えたときだけジョブを読み、また落ちたか(`judgeCiRerun`)を決める
  * - 断られたか、また落ちたか、新しい試行が現れなければ、人に渡す
  *
+ * 人に渡した失敗も、人が CI を流し直して、また落ちれば、PR の取り込みが `detected` に戻す(`CiRepairStore.recordFailed`)。原因を、初めから分け直す。
+ *
  * ほかの原因の失敗は、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
  * コードは変えない。GitHub に書くのは、流し直しの頼みだけである。
  * 読み出しの一時的な失敗は、`CI_MATERIALS_RETRY_MS` の間、次の回に読み直す。過ぎれば、原因を決められないものとして人に渡す。
@@ -359,7 +361,10 @@ function readAgainOr(
   const now = deps.clock.now().getTime();
   const since = unreadSince.get(key) ?? now;
   unreadSince.set(key, since);
-  if (now - since >= CI_MATERIALS_RETRY_MS) onTimeout();
+  if (now - since < CI_MATERIALS_RETRY_MS) return;
+  // 人が流し直して、また落ちた失敗は、同じ鍵で戻る。前の時間を引き継がない。
+  unreadSince.delete(key);
+  onTimeout();
 }
 
 // 流し直した失敗の、結果を確かめる。

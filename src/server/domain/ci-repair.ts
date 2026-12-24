@@ -181,14 +181,18 @@ export function isOpenCiRepair(state: CiRepairState): boolean {
  * まだ片づいていない CI の失敗について、次に動く側を決める。
  *
  * 理由を書く前の失敗と、流し直しか修正の途中の失敗は、ファクトリーが進める。
+ * 人に渡した失敗も、CI が動いている間は、ファクトリーが進める。通れば扱いを終え、また落ちれば原因を分け直すため。
  *
- * @param repair 片づいていない失敗の、状態と理由。
+ * @param repair 片づいていない失敗の、状態と理由。`ciRunning` は、その先頭の CI が動いているか。省けば、動いていないとする。
  */
 export function ciRepairActor(repair: {
   readonly state: CiRepairState;
   readonly reason: CiRepairReason | null;
+  readonly ciRunning?: boolean;
 }): "person" | "factory" {
-  if (repair.state === "gave_up") return "person";
+  if (repair.state === "gave_up") {
+    return repair.ciRunning === true ? "factory" : "person";
+  }
   return repair.state === "detected" && isOneOf(PERSON_HOLDS, repair.reason)
     ? "person"
     : "factory";

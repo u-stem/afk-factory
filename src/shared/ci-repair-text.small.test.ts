@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { CiRepair } from "@/shared/api-types";
+import type { CiRepair, PullRequestWait } from "@/shared/api-types";
 import {
   ciFailedAttentionTitle,
   ciRepairNotice,
@@ -165,6 +165,24 @@ describe("ciRepairNotice", () => {
       detail: `先頭のコミットは abcdef0 です。${detail}`,
       earlier: [],
     });
+  });
+
+  test("does not ask to rerun the CI while it runs again", () => {
+    const ciRepairs = [
+      {
+        ...REPAIR,
+        state: "gave_up",
+        cause: "pull_request",
+        reason: "repair_unsupported",
+      },
+    ] as const;
+    const detailWith = (reason: PullRequestWait["reason"]) =>
+      ciRepairNotice({ ciRepairs, pullRequestWait: { reason } })?.detail;
+
+    expect(detailWith("ci_repairing")).toBe(
+      "先頭のコミットは abcdef0 です。この PR の変更が原因です。CI が動き直したので、結果を待っています。",
+    );
+    expect(detailWith("ci_failed")).toEndWith("CI を流し直してください。");
   });
 
   test("lists the failures of the earlier heads in order", () => {

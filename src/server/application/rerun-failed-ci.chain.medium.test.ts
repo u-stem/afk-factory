@@ -15,7 +15,7 @@ import { createRecordCiResult } from "@/server/application/record-ci-result";
 import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
-import { CI_RERUN_APPEAR_MS } from "@/server/domain/ci-repair";
+import { CI_RERUN_APPEAR_MS, ciRepairActor } from "@/server/domain/ci-repair";
 import type { HeadChecks } from "@/server/domain/commit-checks";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
@@ -67,6 +67,9 @@ const NPM_FORBIDDEN: GithubJobLog = {
   ].join("\n"),
 };
 
+// 決まりでは原因を決められず、エージェントに聞くジョブのログ。
+const TEST_FAILED: GithubJobLog = { steps: [], text: "(fail) adds" };
+
 let db: AppDatabase;
 
 beforeEach(() => {
@@ -104,6 +107,8 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
   let now = START_MS;
   let jobId = 11;
   let ci: "failed" | "running" | "passed" = "failed";
+  let failedAt = new Date(START_MS);
+  let log = NPM_FORBIDDEN;
   const reruns: number[] = [];
   const agentRuns: string[] = [];
   const errors: unknown[] = [];
@@ -122,7 +127,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
     approved: false,
     autoMerge: false,
     ci: ci === "running" ? "running" : "finished",
-    ...(ci === "failed" ? { ciFailed: true } : {}),
+    ...(ci === "failed" ? { ciFailed: true, ciFailedAt: failedAt } : {}),
   });
   const checks = (): HeadChecks => ({
     state: "open",
@@ -146,6 +151,11 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
   // サーバーを起こすこと。メモリの記録は、起こすたびに空になる。
   const start = () => {
     const pullRequestCi = createPullRequestCi(() => now);
+    const currentRepair = createCurrentCiRepair({
+      ciRepairsOf: createCiRepairsOf({ ciRepairs: store, onError }),
+      runs: createSqliteRunRepository(db),
+      ci: pullRequestCi,
+    });
     const record = createRecordCiResult({
       ciRepairs: store,
       workItems,
@@ -164,7 +174,17 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
         agent: {
           run: async ({ prompt }) => {
             agentRuns.push(prompt);
-            throw new Error("no agent in this test");
+            return {
+              kind: "completed",
+              sessionId: "session",
+              durationMs: 1,
+              rateLimit: null,
+              totalCostUsd: 0.01,
+              resultText: "",
+              structuredOutput: {
+                jobs: [{ number: 1, cause: "pull_request" }],
+              },
+            };
           },
         },
         logError: (_message, error) => {
@@ -176,10 +196,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
         listPaused: () => [],
         lastPushedSha: () => HEAD,
       },
-      currentRepair: createCurrentCiRepair({
-        ciRepairsOf: createCiRepairsOf({ ciRepairs: store, onError }),
-        runs: createSqliteRunRepository(db),
-      }),
+      currentRepair,
       ciRepairs: store,
       ci: pullRequestCi,
       conflicts: { has: () => false },
@@ -201,7 +218,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
         },
       },
       jobLogs: {
-        readJobLog: async () => ({ ok: true, value: NPM_FORBIDDEN }),
+        readJobLog: async () => ({ ok: true, value: log }),
       },
       pullRequests: {
         states: async () => ({
@@ -221,28 +238,51 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
       ids: { generate: () => "nonce" },
       log: () => {},
     });
-    return async () => {
+    const sync = () => {
       const pullRequest = seen();
       pullRequestCi.set("run-1", HEAD, pullRequest.ci, now, pullRequest);
       record(ORIGIN, HEAD, pullRequest);
-      await watcher.round(new AbortController().signal);
+    };
+    return {
+      sync,
+      tick: async () => {
+        sync();
+        await watcher.round(new AbortController().signal);
+      },
+      actor: () => {
+        const current = currentRepair("run-1");
+        return current === undefined ? undefined : ciRepairActor(current);
+      },
     };
   };
-  let tick = start();
+  let server = start();
 
   return {
     reruns,
     agentRuns,
     errors,
     restart: () => {
-      tick = start();
+      server = start();
     },
     // 取り込みと見張りを、1分ごとに、決めた長さだけ流す。
     pass: async (minutes: number) => {
       for (let minute = 0; minute < minutes; minute += 1) {
         now += MINUTE;
-        await tick();
+        await server.tick();
       }
+    },
+    // 見張りの回を挟まずに、取り込みだけを流す。
+    sync: () => {
+      now += MINUTE;
+      server.sync();
+    },
+    actor: () => server.actor(),
+    detectedAt: () => {
+      const [read] = store.listByOrigin("run-1");
+      return read?.kind === "repair" ? read.repair.detectedAt : undefined;
+    },
+    fetches: (fails: boolean) => {
+      log = fails ? NPM_FORBIDDEN : TEST_FAILED;
     },
     // 流し直したジョブが動き出す。GitHub は、新しい ID を付ける。
     begin: () => {
@@ -251,6 +291,8 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
     },
     end: (result: "failed" | "passed") => {
       ci = result;
+      // 次の取り込みまでの間に終わる。
+      failedAt = new Date(now + MINUTE / 2);
     },
     repair: () => {
       const [read] = store.listByOrigin("run-1");
@@ -323,5 +365,51 @@ test("hands it to a person when the rerun never appears", async () => {
   await world.pass(1 + CI_RERUN_APPEAR_MS / MINUTE);
 
   expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_missing"]);
+  expect(world.reruns).toEqual([RUN_ID]);
+});
+
+test("divides the cause again when the CI that a person reran fails", async () => {
+  const world = setUp();
+  world.fetches(false);
+  await world.pass(1);
+  expect(world.repair()).toEqual([
+    "gave_up",
+    "pull_request",
+    "repair_unsupported",
+  ]);
+  expect(world.actor()).toBe("person");
+  const detectedAt = world.detectedAt();
+
+  // 流し直していなければ、読み直すたびに分け直さない。
+  await world.pass(3);
+  expect(world.agentRuns).toHaveLength(1);
+
+  world.begin();
+  await world.pass(2);
+  expect(world.actor()).toBe("factory");
+  world.end("failed");
+  world.fetches(true);
+  world.sync();
+  expect(world.repair()).toEqual(["detected", null, null]);
+  expect(world.actor()).toBe("factory");
+
+  await world.pass(1);
+  expect(world.repair()).toEqual(["rerun", "unrelated", null]);
+  expect(world.reruns).toEqual([RUN_ID]);
+  // 通知の鍵が変わらないよう、見つけた時刻は残す。
+  expect(world.detectedAt()).toEqual(detectedAt);
+});
+
+test("does not rerun again when the CI that a person reran fails the same way", async () => {
+  const world = setUp({ accepts: false });
+  await world.pass(1);
+  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_refused"]);
+
+  world.begin();
+  // 取り込みが、動いている CI を一度も読まないうちに、また落ちた。
+  world.end("failed");
+  await world.pass(3);
+
+  expect(world.repair()).toEqual(["gave_up", "unrelated", "rerun_failed"]);
   expect(world.reruns).toEqual([RUN_ID]);
 });

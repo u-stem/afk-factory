@@ -895,6 +895,7 @@ const ciRepairsOf = createCiRepairsOf({
 const currentCiRepair = createCurrentCiRepair({
   ciRepairsOf,
   runs: runRepository,
+  ci: pullRequestCi,
 });
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createQueryBackoff();
