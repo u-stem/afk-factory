@@ -48,7 +48,7 @@ import {
   pinnedExtension,
   readConfig,
 } from "@/server/application/run-work-item-flow";
-import { collectNameUses } from "@/server/application/run-work-item-name-uses";
+import { collectRevisedNameUses } from "@/server/application/run-work-item-name-uses";
 import {
   type ConflictResolution,
   type PrBodySince,
@@ -835,10 +835,7 @@ export async function revisionTask(
     await findingsToCheck(context, originRunId),
     {
       // 直す前の PR が変えた名前から集める。直しで変える名前は、まだ分からない。
-      nameUses: await collectNameUses(context, {
-        from: changesBaseOf(context),
-        to: context.base,
-      }),
+      nameUses: await collectRevisedNameUses(context),
       constraints: approvedConstraintsOf(context),
     },
   );

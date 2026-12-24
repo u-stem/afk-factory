@@ -868,10 +868,13 @@ function setUp(options: Options = {}) {
     },
     runs: {
       findById: (id: string) =>
-        // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
+        // 実物の保存先と同じく、実行に書いた段階と、既定のブランチの先頭を、読み直した行に映す。
         id === run.id
           ? {
               ...run,
+              targetSha:
+                updates.findLast((changes) => changes.targetSha !== undefined)
+                  ?.targetSha ?? run.targetSha,
               phase:
                 updates.findLast((changes) => changes.phase !== undefined)
                   ?.phase ?? run.phase,
@@ -4306,7 +4309,11 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.mergeBases).toEqual([[TARGET, REMOTE_HEAD]]);
+      // 1回目は PR の基点を、2回目は変えた名前を集める範囲を決めるため。
+      expect(world.mergeBases).toEqual([
+        [TARGET, REMOTE_HEAD],
+        [TARGET, REMOTE_HEAD],
+      ]);
     });
 
     test("reads the config of the repository from the merge base", async () => {
@@ -9345,6 +9352,37 @@ describe("the material that a revision run hands to the agent", () => {
 
     expect(world.requests[0]?.prompt).toContain(
       `from_${START}: src/${REMOTE_HEAD}.ts:7`,
+    );
+  });
+
+  test("counts from the common ancestor, not from the start, after a person updated the branch", async () => {
+    const ancestor = "9".repeat(40);
+    // 記録していない先頭を取り込んだ PR では、基点は着手のコミットのままである。
+    const world = setUp({ mergeBase: ancestor, recordedTips: [] });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(`from_${ancestor}: src/`);
+  });
+
+  test("counts from the head that the factory took in, not from the base of the settings", async () => {
+    const world = setUp({ ...MERGED_ON_TARGET, mergeBase: START });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(`from_${TARGET}: src/`);
+  });
+
+  test("has the conditions of the first run of the flow when a continuation made the pull request", async () => {
+    const world = setUp({
+      run: { ...REVISION, originRunId: "run-9", continuesRunId: "run-1" },
+      requirements: [APPROVED],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "\nKeep the list under one second\n</constraints-",
     );
   });
 

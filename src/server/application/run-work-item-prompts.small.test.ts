@@ -515,10 +515,13 @@ describe("revisionPrompt", () => {
       prompt.includes(
         "はっきり変えるよう頼んだ条件のほかは、直すときに破らないでください。",
       ),
+      prompt.includes(
+        "コミットメッセージ、コード、コメント、PR の本文、修正依頼への答えに、そのまま写さないでください。",
+      ),
       prompt.endsWith(
         `<name-uses-${NONCE}>\nisReady: src/b.ts:7\n</name-uses-${NONCE}>\n\n<constraints-${NONCE}>\nKeep the list under one second\n</constraints-${NONCE}>`,
       ),
-    ]).toEqual([true, true, true]);
+    ]).toEqual([true, true, true, true]);
   });
 
   test("does not speak of conditions to keep when there are none", () => {
