@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
+import { workTreePath } from "@/server/application/run-paths";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -14,6 +15,7 @@ import {
   commitToOrigin,
   folder,
   FULL_NAME,
+  gitOk,
   testGitEnv,
   useScratch,
   workspace,
@@ -52,8 +54,8 @@ function originFiles(version: string): Record<string, string> {
   };
 }
 
-test("every round runs in a clean folder of the newest commit, and leaves neither the folder nor the branch", async () => {
-  commitToOrigin(originFiles("one"));
+// 流し方を1つ保存し、本物の git とコマンドで流すユースケースを作る。`ids` は、始める回に順に付ける ID。
+function setUp(ids: string[]) {
   const options = { clock: { now: () => NOW }, entry: "api" } as const;
   const products = createSqliteProductRepository(db, options);
   products.add({ id: "p1", name: "store", createdAt: NOW, updatedAt: NOW });
@@ -79,7 +81,6 @@ test("every round runs in a clean folder of the newest commit, and leaves neithe
   const git = workspace();
   const runs = join(folder, "runs");
   const seen = join(folder, "seen");
-  const ids = [FIRST, SECOND];
   const throws = (error: unknown) => {
     throw error;
   };
@@ -118,10 +119,19 @@ test("every round runs in a clean folder of the newest commit, and leaves neithe
     log: () => {},
     onError: throws,
   });
-  const once = async () => {
-    rounds.request("c1", NOW);
+  const round = async () => {
     await run(new AbortController().signal);
     return rounds.listProgress("p1").get("c1")?.last?.outcome;
+  };
+  return { rounds, git, runs, seen, round };
+}
+
+test("every round runs in a clean folder of the newest commit, and leaves neither the folder nor the branch", async () => {
+  commitToOrigin(originFiles("one"));
+  const { rounds, runs, seen, round } = setUp([FIRST, SECOND]);
+  const once = () => {
+    rounds.request("c1", NOW);
+    return round();
   };
 
   expect(await once()).toBe("passed");
@@ -135,4 +145,22 @@ test("every round runs in a clean folder of the newest commit, and leaves neithe
     expect(existsSync(join(runs, id))).toBe(false);
     expect(branchExists(`afk-check/${id}`)).toBe(false);
   }
+});
+
+// `git worktree add` の途中でサーバーごと止められると、`initializing` のロックが残る。
+test("a round that left its folder locked is cleaned up, and the check runs again", async () => {
+  const sha = commitToOrigin(originFiles("one"));
+  const { rounds, git, runs, seen, round } = setUp([SECOND]);
+  rounds.begin("c1", { id: FIRST, at: NOW, nextDueAt: NOW });
+  await git.sync(FULL_NAME);
+  const left = workTreePath({ runs }, FIRST);
+  await git.createWorktree(FULL_NAME, left, `afk-check/${FIRST}`, sha);
+  gitOk(["worktree", "lock", "--reason", "initializing", left], left);
+
+  expect(await round()).toBe("passed");
+
+  expect(readFileSync(seen, "utf8")).toBe("made-by-setup version one\n");
+  expect(existsSync(join(runs, FIRST))).toBe(false);
+  expect(branchExists(`afk-check/${FIRST}`)).toBe(false);
+  expect(rounds.listAttempts()).toEqual([]);
 });
