@@ -31,6 +31,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { COORDINATION_OPENING } from "@/server/application/run-work-item-coordination-prompts";
 import { PRE_REVIEW_OPENING } from "@/server/application/run-work-item-pre-review-prompts";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 import {
@@ -632,6 +633,17 @@ const OBJECTIONS_ASKED = /反論を、決まった形の JSON で書いてくだ
 /** 偽の claude が書く、設計への反論。いつも反論なしなので、設計のエージェントは、反論への答えを頼まれない。 */
 const FAKE_OBJECTIONS = { objections: [] } as const;
 
+// PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。
+const COORDINATION_ASKED =
+  /確かめ終えたら、結果を、決まった形の JSON で書いてください/;
+
+/** 偽の claude が書く、まとめ役の結果。いつも、読み手の指摘をすべて残す。形は `infrastructure/review-coordination.ts` に合わせる。 */
+export const FAKE_COORDINATION = {
+  summary: "偽の claude が、読み手の指摘をまとめました。",
+  merged: [],
+  dropped: [],
+} as const;
+
 /** 偽の claude が書く要件。形は `infrastructure/requirements-format.ts` に合わせる。 */
 export const FAKE_REQUIREMENTS = {
   summary: "偽の claude が書いた要件です。",
@@ -709,6 +721,7 @@ function jsonBlock(value: unknown): string {
  * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
  * - 要件と設計: `json` の囲みに、`FAKE_REQUIREMENTS` と `FAKE_DESIGN` を入れる
  * - 設計への反論: `json` の囲みに、反論なし(`FAKE_OBJECTIONS`)を入れる
+ * - PR 前のレビューのまとめ役の結果: `json` の囲みに、`FAKE_COORDINATION` を入れる
  * - コードを動かしてよいかの判断と、レビューの報告: `json` の囲みに、形を渡された呼び出しと同じ答えを入れる
  * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
  * - ほかは、PR の文: `prTextAnswer`
@@ -731,6 +744,9 @@ export function textAnswer(
   }
   if (OBJECTIONS_ASKED.test(prompt)) {
     return jsonBlock(FAKE_OBJECTIONS);
+  }
+  if (COORDINATION_ASKED.test(prompt)) {
+    return jsonBlock(FAKE_COORDINATION);
   }
   if (TRIAGE_ASKED.test(prompt)) {
     return jsonBlock(reviewTriageFor(session.title));
@@ -979,7 +995,7 @@ export function reviewTitleOf(prompt: string): string | null {
 }
 
 /**
- * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめるか、PR を作る前に変更を読む頼みかを答える。どれも、コードを変えない。
+ * 渡されたプロンプトが、レビューで読むか、コードを動かして確かめるか、PR を作る前に変更を読むか、その指摘をまとめる頼みかを答える。どれも、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
@@ -987,7 +1003,8 @@ export function isReviewPrompt(prompt: string): boolean {
   return (
     REVIEW_PROMPT.test(prompt) ||
     prompt.startsWith(REVIEW_EXECUTE_START) ||
-    prompt.startsWith(PRE_REVIEW_OPENING)
+    prompt.startsWith(PRE_REVIEW_OPENING) ||
+    prompt.startsWith(COORDINATION_OPENING)
   );
 }
 
@@ -1225,6 +1242,9 @@ function structuredAnswer(
   }
   if (hasProperty(schema, "objections")) {
     return { value: FAKE_OBJECTIONS, viaTool: false };
+  }
+  if (hasProperty(schema, "dropped")) {
+    return { value: FAKE_COORDINATION, viaTool: false };
   }
   if (hasProperty(schema, "largeChange")) {
     return { value: patternRoutingOutput(call.prompt), viaTool: false };

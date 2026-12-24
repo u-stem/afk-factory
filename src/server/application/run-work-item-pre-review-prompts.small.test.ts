@@ -192,6 +192,66 @@ describe("preReviewReportPrompt", () => {
   });
 });
 
+describe("preReviewPrompt for several readers", () => {
+  const promptOf = (over: Partial<Parameters<typeof preReviewPrompt>[0]>) =>
+    preReviewPrompt(
+      {
+        item: { title: "Add search", description: "Make it fast." },
+        patchPath: PATCH,
+        headSha: HEAD,
+        aspects: ["security"],
+        extra: true,
+        ...over,
+      },
+      () => "n1",
+    );
+
+  test("asks an added reader for its own stance only", () => {
+    const prompt = promptOf({ criteria: ["Sorted"], constraints: ["Fast"] });
+
+    expect(
+      [
+        "あなたは、下の立場だけを受け持ちます。",
+        "- `security`: ",
+        "- `acceptance`: ",
+        "どの立場でも、",
+        "課題を解いていない変更も探してください",
+        REVIEW_COPIES_LINE,
+        "その作業項目を満たしているかも見てください",
+        "条件ごとに、変更が満たしているかを確かめてください",
+      ].map((part) => prompt.includes(part)),
+    ).toEqual([true, true, false, false, false, false, false, false]);
+  });
+
+  test.each([
+    [
+      { criteria: ["Sorted"], constraints: ["Fast"] },
+      "<acceptance-criteria-n1> と <constraints-n1> の区切りの中",
+    ],
+    [{ criteria: ["Sorted"] }, "が、<acceptance-criteria-n1> の区切りの中"],
+    [{ constraints: ["Fast"] }, "が、<constraints-n1> の区切りの中"],
+  ])("tells an added reader where the conditions are: %j", (over, text) => {
+    expect(promptOf(over)).toContain(text);
+  });
+
+  test("does not mention conditions to an added reader without any", () => {
+    expect(promptOf({})).not.toContain("条件ごとに満たしているか");
+  });
+
+  test("names the stances of the others only when there are others", () => {
+    const usual = { extra: false, aspects: ALWAYS };
+
+    expect(
+      [promptOf(usual), promptOf({ ...usual, others: ["design", "ui"] })].map(
+        (prompt) =>
+          prompt.includes(
+            "「設計した人」「使う人」の立場は、別のエージェントが読みます。",
+          ),
+      ),
+    ).toEqual([false, true]);
+  });
+});
+
 describe("preReviewPrompt with criteria", () => {
   const ITEM = { title: "Add search", description: "Make it fast." };
   const CRITERIA = ["Typing narrows the list", "Clearing shows every post"];

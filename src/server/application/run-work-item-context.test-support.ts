@@ -7,6 +7,11 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { MutationTestRepository } from "@/server/application/ports/mutation-test-repository";
 import type { PrClaimCheckRepository } from "@/server/application/ports/pr-claim-check-repository";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
+import type {
+  CoordinationRecord,
+  ReviewedHead,
+  ReviewReaderRepository,
+} from "@/server/application/ports/review-reader-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
@@ -36,6 +41,10 @@ import type {
   NewRunRequirements,
   RunRequirements,
 } from "@/server/domain/requirements";
+import type {
+  PlannedReader,
+  ReviewReader,
+} from "@/server/domain/review-readers";
 import type { LaunchSession, RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
@@ -299,6 +308,43 @@ export function createFakePrePrReviews(
         .toSorted((a, b) => a.finding - b.finding),
     rows: () => stored,
     fixRows: () => fixes,
+  };
+}
+
+/**
+ * メモリに持つ、PR 前のレビューの読み手とまとめ役の記録の保存先。
+ *
+ * @returns 保存先。`coordinations` は、書いた順のまとめ役の記録を返す。
+ */
+export function createFakeReviewReaders(): ReviewReaderRepository & {
+  coordinations(): readonly CoordinationRecord[];
+} {
+  const readers = new Map<string, (PlannedReader | ReviewReader)[]>();
+  const coordinations = new Map<string, CoordinationRecord>();
+  const keyOf = ({ runId, headSha }: ReviewedHead) => `${runId}/${headSha}`;
+  return {
+    plan: (at, planned) => {
+      if (readers.has(keyOf(at))) throw new Error("already planned");
+      readers.set(
+        keyOf(at),
+        planned.map((aspects, index) => ({
+          index,
+          aspects,
+          outcome: "planned",
+        })),
+      );
+    },
+    finish: (at, reader) => {
+      const rows = readers.get(keyOf(at)) ?? [];
+      if (rows[reader.index] === undefined) throw new Error("not planned");
+      rows[reader.index] = reader;
+    },
+    list: (at) => [...(readers.get(keyOf(at)) ?? [])],
+    saveCoordination: (at, record) => {
+      coordinations.set(keyOf(at), record);
+    },
+    findCoordination: (at) => coordinations.get(keyOf(at)),
+    coordinations: () => [...coordinations.values()],
   };
 }
 
@@ -664,6 +710,7 @@ export function fakeContext(
       runSessions: createFakeRunSessions(),
       runLaunches: createFakeRunLaunches(),
       prePrReviews: createFakePrePrReviews(),
+      reviewReaders: createFakeReviewReaders(),
       claimChecks: createFakeClaimChecks(),
       workLog: { read: unused },
       launchRecords: { listByWorkItem: () => new Map() },
@@ -766,6 +813,7 @@ export function fakeContext(
       designRefutationFormat: NO_OBJECTIONS_FORMAT,
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
+      reviewCoordination: { jsonSchema: "{}", parse: unused },
       reviewTriage: { jsonSchema: "{}", parse: unused },
       pullRequestIntake: {
         findByWorkItem: () => undefined,

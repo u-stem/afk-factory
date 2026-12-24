@@ -24,6 +24,18 @@ export const REVIEW_ASPECTS = [
 /** レビューの観点。 */
 export type ReviewAspect = (typeof REVIEW_ASPECTS)[number];
 
+/** 観点の立場の名前。頼みの文と、PR のファクトリーの記録が使う。 */
+export const REVIEW_ASPECT_STANCES = {
+  acceptance: "受け入れる人",
+  impact: "今ある機能を守る人",
+  design: "設計した人",
+  ui: "使う人",
+  security: "攻撃する人",
+  migration: "切り替え作業をする人",
+  interface: "つなぐ相手側の開発者",
+  operation: "運用する人",
+} as const satisfies Record<ReviewAspect, string>;
+
 /** 値が `ReviewAspect` かを答える。保存した値を読み戻すときに使う。 */
 export function isReviewAspect(value: string): value is ReviewAspect {
   return isOneOf(REVIEW_ASPECTS, value);

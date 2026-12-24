@@ -29,6 +29,7 @@ import {
   createFakeGateRedos,
   createFakeMutationTests,
   createFakePrePrReviews,
+  createFakeReviewReaders,
   createFakeRunDesigns,
   createFakeRunLaunches,
   createFakeRunRecordings,
@@ -327,6 +328,7 @@ function setUp(options: Options = {}) {
     runSessions: createFakeRunSessions(),
     runLaunches: createFakeRunLaunches(),
     prePrReviews: createFakePrePrReviews(),
+    reviewReaders: createFakeReviewReaders(),
     mutationReport: {
       clear: async () => {},
       read: async () => ({ kind: "missing" }),
@@ -622,6 +624,7 @@ function setUp(options: Options = {}) {
     },
     // この項目の流れは、レビューを使わない。
     reviewReport: { jsonSchema: "{}", parse: () => undefined },
+    reviewCoordination: { jsonSchema: "{}", parse: () => undefined },
     reviewTriage: { jsonSchema: "{}", parse: () => undefined },
     pullRequestIntake: {
       findByWorkItem: () => undefined,

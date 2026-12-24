@@ -127,30 +127,31 @@ export const REVIEW_TRIAGE_FORMAT: ReviewTriageFormat = {
   },
 };
 
+/** 保存した指摘1件の形。まとめ役が落とした指摘の記録(`review-coordination.ts`)も、同じ形で持つ。 */
+export const storedFindingSchema = z.object({
+  // 空のパスは、前の版が、パスを決められない指摘に書いた値である。PR 全体への指摘(null)として読む。
+  path: z
+    .string()
+    .nullable()
+    .transform((path) => (path === "" ? null : path)),
+  line: z.number().int().min(1).nullable(),
+  label: labelSchema,
+  // この欄を持たない古い報告は、深さの記録がないもの(null)として読む。
+  depth: depthSchema.default(null),
+  // この欄を持たない古い報告は、観点の記録がないもの(null)として読む。
+  aspect: aspectSchema.nullable().default(null),
+  title: z.string(),
+  body: z.string(),
+  // この欄を持たない古い報告は、空として読む。
+  checked: z.array(z.string()).default([]),
+});
+
 // 保存した報告の形。上限は見ない。後で上限を変えても、古い報告を読めるようにするため。
 const storedSchema = z.object({
   outcome: z.enum(REVIEW_OUTCOMES),
   stopReason: z.string().nullable(),
   summary: z.string(),
-  findings: z.array(
-    z.object({
-      // 空のパスは、前の版が、パスを決められない指摘に書いた値である。PR 全体への指摘(null)として読む。
-      path: z
-        .string()
-        .nullable()
-        .transform((path) => (path === "" ? null : path)),
-      line: z.number().int().min(1).nullable(),
-      label: labelSchema,
-      // この欄を持たない古い報告は、深さの記録がないもの(null)として読む。
-      depth: depthSchema.default(null),
-      // この欄を持たない古い報告は、観点の記録がないもの(null)として読む。
-      aspect: aspectSchema.nullable().default(null),
-      title: z.string(),
-      body: z.string(),
-      // この欄を持たない古い報告は、空として読む。
-      checked: z.array(z.string()).default([]),
-    }),
-  ),
+  findings: z.array(storedFindingSchema),
   unverified: z.array(z.string()),
   // 次の2つの欄を持たない古い報告は、確かめたことが空で、CI の失敗を知らない報告として読む。
   checked: z.array(z.string()).default([]),

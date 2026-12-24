@@ -673,7 +673,7 @@ describe("reviewBeforePullRequest", () => {
           "Filter the list.",
           "- `design`: ",
           "別のセッションが書いた設計は",
-        ].filter((part) => world.prompts[0]?.includes(part) !== true),
+        ].filter((part) => world.prompts[2]?.includes(part) !== true),
       ).toEqual([]);
     });
 
@@ -1129,18 +1129,12 @@ describe("reviewBeforePullRequest", () => {
 
       await world.run(HEAD, [{ ...ENTRY, path: "src/routes/login.tsx" }]);
 
-      expect([
-        world.parsed,
-        world.prompts[0]?.includes("- `security`: "),
-        world.prompts[1]?.includes("`security`、`interface` のどれか"),
-      ]).toEqual([
-        [
-          expect.objectContaining({
-            aspects: ["acceptance", "impact", "ui", "security", "interface"],
-          }),
-        ],
-        true,
-        true,
+      expect(world.reviews.rows()[0]?.report?.aspects).toEqual([
+        "acceptance",
+        "impact",
+        "ui",
+        "security",
+        "interface",
       ]);
     });
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { userInfo } from "node:os";
 
 import { claimJudgePrompt } from "@/server/application/run-work-item-claim-prompts";
+import { coordinationReportPrompt } from "@/server/application/run-work-item-coordination-prompts";
 import {
   designPrompt,
   designReportPrompt,
@@ -42,6 +43,7 @@ import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import { REVIEW_TRIAGE_FORMAT } from "@/server/infrastructure/review-report";
 
 import { agentRequest } from "./agent-request-fixtures";
@@ -347,6 +349,17 @@ describe("textAnswer", () => {
     expect(
       DESIGN_REFUTATION_FORMAT.objections.parse(parseJsonAnswer(text)),
     ).toEqual([]);
+  });
+
+  test("keeps every finding as a coordinator in a json block that its reader accepts", () => {
+    const text = textAnswer(
+      coordinationReportPrompt(false, false, "text"),
+      SESSION,
+    );
+
+    expect(
+      REVIEW_COORDINATION_FORMAT.parse(parseJsonAnswer(text)),
+    ).toMatchObject({ merged: [], dropped: [] });
   });
 
   test("answers the pull request text in the marked lines for any other prompt", () => {

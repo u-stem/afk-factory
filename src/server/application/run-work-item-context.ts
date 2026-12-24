@@ -54,6 +54,8 @@ import type {
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
 import type { RequirementsFormat } from "@/server/application/ports/requirements-format";
+import type { ReviewCoordinationFormat } from "@/server/application/ports/review-coordination-format";
+import type { ReviewReaderRepository } from "@/server/application/ports/review-reader-repository";
 import type {
   ReviewReportFormat,
   ReviewTriageFormat,
@@ -137,6 +139,8 @@ export type RunWorkItemDeps = {
     | "saveLaterResolutions"
     | "listLaterResolutions"
   >;
+  /** PR 前のレビューの、読み手の割り振りと結果を書き、一時停止の後に再開した実行と、PR の記録の行が読む。 */
+  readonly reviewReaders: ReviewReaderRepository;
   /** PR の本文に書いたコマンドを、記録と照らした結果を、実行ごとに書き、再開した実行と修正の実行が読む。 */
   readonly claimChecks: Pick<
     PrClaimCheckRepository,
@@ -321,6 +325,8 @@ export type RunWorkItemDeps = {
   readonly investigationReport: InvestigationReportFormat;
   /** レビューの項目の報告を、エージェントに書かせる形。 */
   readonly reviewReport: ReviewReportFormat;
+  /** PR 前のレビューのまとめ役の答えを、エージェントに書かせる形。 */
+  readonly reviewCoordination: ReviewCoordinationFormat;
   /** レビューの項目で、コードを動かしてよいかを、エージェントに答えさせる形。 */
   readonly reviewTriage: ReviewTriageFormat;
   /** レビューの項目の、元の PR を読む。 */

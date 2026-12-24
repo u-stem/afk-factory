@@ -73,7 +73,9 @@ import {
   inputRequests,
   prClaimChecks,
   prePrLaterResolutions,
+  prePrReviewCoordinations,
   prePrReviewFixes,
+  prePrReviewReaders,
   prePrReviews,
   products,
   pullRequestReviewComments,
@@ -1033,7 +1035,7 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
-          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、モデルを呼んだ記録と、PR 前のレビューの記録と、その指摘を直した記録と、後の修正で解けた指摘の記録と、ミューテーションテストの記録と、PR の本文の確かめの結果は、実行を指すので、実行より先に消す。
+          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、モデルを呼んだ記録と、PR 前のレビューと、その読み手とまとめ役の記録と、その指摘を直した記録と、後の修正で解けた指摘の記録と、ミューテーションテストの記録と、PR の本文の確かめの結果は、実行を指すので、実行より先に消す。
           tx.delete(runSessions)
             .where(inArray(runSessions.runId, purgedRunIds))
             .run();
@@ -1048,6 +1050,12 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(prePrReviewFixes)
             .where(inArray(prePrReviewFixes.runId, purgedRunIds))
+            .run();
+          tx.delete(prePrReviewReaders)
+            .where(inArray(prePrReviewReaders.runId, purgedRunIds))
+            .run();
+          tx.delete(prePrReviewCoordinations)
+            .where(inArray(prePrReviewCoordinations.runId, purgedRunIds))
             .run();
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))

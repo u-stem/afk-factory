@@ -27,6 +27,7 @@ import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
+import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import {
   REVIEW_REPORT_FORMAT,
   REVIEW_TRIAGE_FORMAT,
@@ -146,6 +147,13 @@ const ANSWERED = [
     prompt: "Refute the design.",
     accepts: (value: unknown) =>
       DESIGN_REFUTATION_FORMAT.objections.parse(value) !== undefined,
+  },
+  {
+    name: "coordination of a pre-PR review",
+    jsonSchema: REVIEW_COORDINATION_FORMAT.jsonSchema,
+    prompt: "Coordinate the findings.",
+    accepts: (value: unknown) =>
+      REVIEW_COORDINATION_FORMAT.parse(value) !== undefined,
   },
   {
     name: "pattern judgement",

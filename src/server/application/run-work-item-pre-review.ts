@@ -1,13 +1,11 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import { reviewDesignOf } from "@/server/application/review-design";
-import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   changesBaseOf,
   leftOf,
   roleUsageOf,
   type RunContext,
   RunFailure,
-  SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
   recordReviewNotRun,
@@ -15,12 +13,11 @@ import {
 } from "@/server/application/run-work-item-mutation";
 import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 import {
-  preReviewPrompt,
-  preReviewReportPrompt,
-} from "@/server/application/run-work-item-pre-review-prompts";
+  readChange,
+  type ReadingTarget,
+} from "@/server/application/run-work-item-review-readers";
 import {
   collectCombinedChanges,
-  patchFilesOf,
   recordChildArrival,
 } from "@/server/application/run-work-item-siblings";
 import {
@@ -30,10 +27,7 @@ import {
 } from "@/server/application/split-parent-records";
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
-import type { Survivors } from "@/server/domain/mutation-test";
-import type { ReviewDesign } from "@/server/domain/origin-request";
 import {
-  PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
   type PrePrReviewFailureReason,
   type PrePrReviewForcedReason,
@@ -42,13 +36,10 @@ import {
 } from "@/server/domain/pre-pr-review";
 import { hasFixedHead } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import { aspectsOf, type ReviewAspect } from "@/server/domain/review-aspect";
+import { aspectsOf } from "@/server/domain/review-aspect";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
-import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
-import {
-  launchPurposeOfRole,
-  type SecondarySessionRole,
-} from "@/server/domain/run-session";
+import { workTreeOwnerId } from "@/server/domain/run";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
 import {
   lastToArrive,
   type SplitSibling,
@@ -279,101 +270,42 @@ export async function reviewBeforePullRequest(
       activeMs: after.activeMs - recorded.activeMs,
     });
   };
-  // レビューの失敗として受けないよう、`try` の外で流す。作業のフォルダを戻せない失敗は、実行の失敗にするため。
   const survivors = await runMutationTest(context, head);
-  try {
-    finish(
-      await review(
-        context,
-        {
-          head,
-          recorded,
-          measure,
-          design,
-          aspects,
-          verifiedChecks,
-          survivors,
-          siblings,
-        },
-        (count) => {
-          outsideReads += count;
-        },
-      ),
-    );
-  } catch (error) {
-    const failed = failureOf(error);
-    if (failed === undefined) throw error;
-    deps.logError(
-      `The pre-PR review of run ${run.id} did not finish:`,
-      failed.log,
-    );
-    finish({ outcome: "failed", reason: failed.reason });
-  }
+  finish(
+    await review(
+      context,
+      {
+        head,
+        recorded,
+        measure,
+        design,
+        aspects,
+        verifiedChecks,
+        survivors,
+        siblings,
+      },
+      (count) => {
+        outsideReads += count;
+      },
+    ),
+  );
 }
 
 function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-// 起動の例外のうち、記録して進めるもの。実行の上限か、レビューの上限か、エージェントの誤り。
-// 一時停止、中止、利用の上限などは、undefined を返し、呼ぶ側が、そのまま通す。
-// `log` は、ログに残す文。理由と、実行の失敗の種類だけである。エージェントの文は含めない。
-// 種類が `extension_mismatch` のときだけ、食い違いの内容を足す。ファクトリーが自分で書いた文だからである。
-function failureOf(
-  error: unknown,
-):
-  | { readonly reason: PrePrReviewFailureReason; readonly log: string }
-  | undefined {
-  if (error instanceof SessionCapReached) {
-    const reason = error.limit === "budget" ? "budget_cap" : "time_cap";
-    return { reason, log: `reason=${reason}` };
-  }
-  if (error instanceof RunFailure) {
-    const reason = reasonOf(error.kind);
-    const log = `reason=${reason} kind=${error.kind}`;
-    return {
-      reason,
-      log:
-        error.kind === "extension_mismatch"
-          ? `${log} detail=${error.message}`
-          : log,
-    };
-  }
-  return undefined;
-}
-
-function reasonOf(kind: FailureKind): PrePrReviewFailureReason {
-  switch (kind) {
-    case "budget_exceeded":
-    case "time_exceeded":
-      return "run_limit";
-    case "extension_mismatch":
-      return "extension_mismatch";
-    default:
-      return "agent_error";
-  }
-}
-
-// 差分のパッチを書き、新しいセッションで読ませて、報告を書かせる。
-// パッチを書けなければ、`diff_unreadable`。形に沿った報告を、2回頼んでも得られなければ、`no_report`。
+// 差分のパッチと、ほかの読む材料を集めて、読み手に読ませる。
+// パッチを書けなければ、`diff_unreadable`。
 async function review(
   context: RunContext,
-  target: {
-    readonly head: string;
-    readonly recorded: { readonly costUsd: number; readonly activeMs: number };
-    readonly measure: ApprovedMeasure;
-    readonly design: ReviewDesign | null;
-    readonly aspects: readonly ReviewAspect[];
-    readonly verifiedChecks: readonly { readonly name: string }[];
-    readonly survivors: Survivors | undefined;
+  target: Omit<ReadingTarget, "patchPath" | "nameUses" | "combined"> & {
     readonly siblings: readonly SplitSibling[];
   },
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
-  const { head, recorded, measure, design, aspects } = target;
-  const { verifiedChecks, survivors, siblings } = target;
-  const { acceptanceCriteria: criteria, constraints } = measure;
-  const { deps, run, item } = context;
+  const { siblings, ...rest } = target;
+  const { deps, run } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
   try {
     // 空かどうかを測った差分(`treeDiff`)と同じ起点(`configSha`)から書く。別の起点だと、見送りの判断と、レビューが読む変更が、食い違う。
@@ -390,69 +322,12 @@ async function review(
   context.stop.check();
   const nameUses = await collectNameUses(context, {
     from: changesBaseOf(context),
-    to: head,
+    to: target.head,
   });
-  const combined = await collectCombinedChanges(context, siblings, head);
-  // 上限は、役割の合計に掛かる。記録した前のレビューの分の上に、このレビューの分を足す。
-  // 記録のない中断した入口の分は足さないので、入口をやり直しても、上限は1回分である。
-  const session = context.secondarySession(ROLE, {
-    cap: {
-      budgetUsd: recorded.costUsd + PRE_PR_REVIEW_LIMITS.capUsd,
-      timeMs: recorded.activeMs + PRE_PR_REVIEW_LIMITS.capMs,
-    },
-    fresh: true,
-    onReadAudit: (audit) => onOutsideReads(audit?.outside ?? 0),
-  });
-  // 読む起動も、報告を書く起動も、役割の目的で動く。
-  const purpose = launchPurposeOfRole(ROLE);
-  // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
-  await session.read(
-    preReviewPrompt(
-      {
-        item,
-        patchPath,
-        headSha: head,
-        criteria,
-        constraints,
-        inherited: measure.inherited === true,
-        basis: { ...measure, design },
-        aspects,
-        verifiedChecks,
-        survivors,
-        nameUses,
-        combined,
-      },
-      () => deps.ids.generate(),
-    ),
-    purpose,
-    [patchPath, ...patchFilesOf(combined)],
+  const combined = await collectCombinedChanges(context, siblings, target.head);
+  return readChange(
+    context,
+    { ...rest, patchPath, nameUses, combined },
+    onOutsideReads,
   );
-  // 方式は、読むだけ。コードは動かしていない。
-  const facts = {
-    headSha: head,
-    mode: "read_only",
-    executed: false,
-    ranCommand: false,
-    stopReason: null,
-    // CI は、PR ができてから動く。
-    ciFailed: false,
-    aspects,
-  } as const;
-  for (const retry of [false, true]) {
-    const answered = await askInForm(session, {
-      prompt: async (form) =>
-        preReviewReportPrompt(
-          retry,
-          criteria.length > 0,
-          verifiedChecks.length > 0,
-          form,
-          aspects,
-        ),
-      jsonSchema: deps.reviewReport.jsonSchema,
-      purpose,
-    });
-    const report = deps.reviewReport.parse(answered.value, facts);
-    if (report !== undefined) return { outcome: "reviewed", report };
-  }
-  return { outcome: "failed", reason: "no_report" };
 }

@@ -23,7 +23,9 @@ import {
   inputRequests,
   prClaimChecks,
   prePrLaterResolutions,
+  prePrReviewCoordinations,
   prePrReviewFixes,
+  prePrReviewReaders,
   prePrReviews,
   products,
   pullRequestReviewComments,
@@ -246,6 +248,21 @@ describe("schema", () => {
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "head_sha"]]);
   });
+
+  test.each([
+    ["readers", prePrReviewReaders, ["run_id", "head_sha", "reader_index"]],
+    ["coordinations", prePrReviewCoordinations, ["run_id", "head_sha"]],
+  ] as const)(
+    "refers to the runs from the %s of the pre-PR reviews, and keys them by the run first",
+    (_name, table, columns) => {
+      const { foreignKeys, primaryKeys } = getTableConfig(table);
+
+      expect([
+        foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+        primaryKeys.map((key) => key.columns.map((column) => column.name)),
+      ]).toEqual([["runs"], [[...columns]]]);
+    },
+  );
 
   test("refers to the runs from the later resolutions of the pre-PR review findings", () => {
     const { foreignKeys } = getTableConfig(prePrLaterResolutions);
