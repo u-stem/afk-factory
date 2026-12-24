@@ -230,8 +230,8 @@ describe("requirementsPrompt", () => {
     );
   });
 
-  test("tells that the agent cannot write anything", () => {
-    expect(prompt).toContain("ファイルを書き換えないでください");
+  test("tells that the agent only reads", () => {
+    expect(prompt).toContain("- 読むだけです。");
   });
 
   test("tells to write the requirements and not a solution", () => {

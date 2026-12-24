@@ -84,7 +84,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/domain/registry-config.ts": [19],
   "src/server/domain/review-handoff.ts": [29],
   "src/server/domain/start-blocker.ts": [21],
-  "src/server/domain/work-item.ts": [33, 25],
+  "src/server/domain/work-item.ts": [31, 24],
   "src/server/domain/work-log.ts": [18],
   "src/server/infrastructure/agent/stream-json.ts": [19],
   "src/server/infrastructure/betterleaks/betterleaks-scanner.ts": [22],

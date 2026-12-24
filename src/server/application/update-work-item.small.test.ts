@@ -347,6 +347,7 @@ describe("createUpdateWorkItem", () => {
           pattern: null,
           patternChosenBy: null,
           patternReason: null,
+          patternHardToUndo: null,
           patternJudgedAt: null,
           startAfter: null,
           recording: false,
@@ -404,6 +405,7 @@ describe("createUpdateWorkItem", () => {
       pattern: "requirements_first",
       patternChosenBy: "factory",
       patternReason: "The done condition is unclear.",
+      patternHardToUndo: null,
     });
 
     updateWorkItem("item-a", { title: "New title" });
@@ -1115,6 +1117,7 @@ describe("createUpdateWorkItem and the mark of the pattern judgement", () => {
     pattern: "requirements_first",
     patternChosenBy: "factory",
     patternReason: "Open decisions.",
+    patternHardToUndo: null,
     patternJudgedAt: CREATED_AT,
     startAfter: null,
   };
@@ -1303,6 +1306,7 @@ describe("createUpdateWorkItem and returning the pattern to the factory", () => 
     pattern: "requirements_first",
     patternChosenBy: "factory",
     patternReason: "Open decisions.",
+    patternHardToUndo: null,
     patternJudgedAt: CREATED_AT,
     startAfter: null,
   };

@@ -8,6 +8,7 @@ const ANSWER = {
   openDecisions: true,
   unclearDoneCondition: false,
   largeChange: true,
+  hardToUndo: true,
   defectReport: true,
   reason: "決めることが残っている",
 };
@@ -18,7 +19,14 @@ describe("PATTERN_ROUTING_FORMAT.parse", () => {
       openDecisions: true,
       unclearDoneCondition: false,
       largeChange: true,
+      hardToUndo: true,
     });
+  });
+
+  test("refuses an answer that does not say whether the change is hard to undo", () => {
+    const { hardToUndo: _hardToUndo, ...rest } = ANSWER;
+
+    expect(PATTERN_ROUTING_FORMAT.parse(rest)).toBeUndefined();
   });
 
   test("refuses an answer that does not say whether the change is large", () => {
@@ -120,6 +128,7 @@ describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
         openDecisions: { type: "boolean" },
         unclearDoneCondition: { type: "boolean" },
         largeChange: { type: "boolean" },
+        hardToUndo: { type: "boolean" },
         defectReport: { type: "boolean" },
       },
     });
@@ -139,6 +148,7 @@ describe("PATTERN_ROUTING_FORMAT.jsonSchema", () => {
         "openDecisions",
         "unclearDoneCondition",
         "largeChange",
+        "hardToUndo",
         "defectReport",
         "reason",
       ],

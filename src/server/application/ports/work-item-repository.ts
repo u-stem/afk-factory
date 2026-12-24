@@ -244,7 +244,7 @@ export interface WorkItemRepository {
    *
    * @param id 項目の ID。
    * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
-   * @param choice 判断の後の種別(`judgedKindOf`)と、選んだパターンと、選んだ理由の文。理由がなければ null。
+   * @param choice 判断の後の種別(`judgedKindOf`)と、選んだパターンと、選んだ理由の文と、間違えると戻しにくい変更か。理由がなければ null。戻しにくいかを判断していなければ null。
    */
   chooseRoutedPattern(
     id: string,
@@ -253,6 +253,7 @@ export interface WorkItemRepository {
       readonly kind: WorkItemKind;
       readonly pattern: RoutedPattern;
       readonly reason: string | null;
+      readonly hardToUndo: boolean | null;
     },
   ): boolean;
 

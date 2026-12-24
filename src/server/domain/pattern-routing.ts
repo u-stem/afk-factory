@@ -17,13 +17,14 @@ import {
 export const ROUTED_PATTERNS = [
   "implementation",
   "requirements_first",
+  "design_first",
   "requirements_design_first",
 ] as const satisfies readonly FlowPattern[];
 
 export type RoutedPattern = (typeof ROUTED_PATTERNS)[number];
 
 /**
- * 項目の文について、エージェントが答える3つの所見。
+ * 項目の文について、エージェントが答える4つの所見。
  *
  * `openDecisions` と `unclearDoneCondition` は、登録の前の確かめの基準(`READINESS_CRITERIA`)と同じ文で答える。同じ文について、2つの判断が食い違わないため。
  */
@@ -34,6 +35,8 @@ export type PatternFindings = {
   readonly unclearDoneCondition: boolean;
   /** 文だけから、1つの PR では大きくなりすぎると読める。 */
   readonly largeChange: boolean;
+  /** 間違えると戻しにくい変更である。データを失う、権限が変わる、外との互換が崩れる、のどれかに当たる。 */
+  readonly hardToUndo: boolean;
 };
 
 /**
@@ -61,7 +64,9 @@ function affordsBothDocuments(limits: {
  *
  * 大きくなりそうなら、ほかの所見によらず、要件と設計を書くパターンを選ぶ。子に分ける案を出せるのは、この流れだけのため。
  * ただし、項目の実行の上限が、要件と設計の予備を払えないときは、大きくないものとして選ぶ。
- * 大きくないときは、どちらかの所見があれば、人が要件を承認してから実装するパターンを選ぶ。
+ * 戻しにくい変更は、小さくても、必ず設計を通す。決まっていない点か、終わりの不明もあれば、要件も書く。両方を払えなければ、設計だけにする。決まっていない点は、設計にも残り、人が承認のときに見るため。
+ * 設計だけも払えない上限でも、設計を通すパターンを選ぶ。実行は上限の失敗になるが、人が見ないまま実装に進むより、止まるほうがよいため。
+ * どちらでもないときは、ほかの所見があれば、人が要件を承認してから実装するパターンを選ぶ。
  * どれもなければ、実装から始める既定のパターンを選ぶ。
  *
  * @param findings エージェントの所見。
@@ -75,12 +80,13 @@ export function routeOf(
     readonly timeLimitMinutes: number;
   },
 ): RoutedPattern {
-  if (findings.largeChange && affordsBothDocuments(limits)) {
+  const unsettled = findings.openDecisions || findings.unclearDoneCondition;
+  const needsBoth = findings.largeChange || (findings.hardToUndo && unsettled);
+  if (needsBoth && affordsBothDocuments(limits)) {
     return "requirements_design_first";
   }
-  return findings.openDecisions || findings.unclearDoneCondition
-    ? "requirements_first"
-    : "implementation";
+  if (findings.hardToUndo) return "design_first";
+  return unsettled ? "requirements_first" : "implementation";
 }
 
 /**

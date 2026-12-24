@@ -316,7 +316,14 @@ describe("gateAfter", () => {
 // 見るべきことの、すべての組み合わせ。
 const NEEDS: readonly GateReviewNeeds[] = [false, true].flatMap((splits) =>
   [false, true].flatMap((openQuestions) =>
-    [false, true].map((redone) => ({ splits, openQuestions, redone })),
+    [false, true].flatMap((hardToUndo) =>
+      [false, true].map((redone) => ({
+        splits,
+        openQuestions,
+        hardToUndo,
+        redone,
+      })),
+    ),
   ),
 );
 const CHOOSERS: readonly (PatternChooser | null)[] = ["human", "factory", null];
@@ -378,9 +385,11 @@ describe("holdsAtGate", () => {
   )(
     "holds after the design of the combined gate only with a need ($needs)",
     (input) => {
-      const { splits, openQuestions, redone } = input.needs;
+      const { splits, openQuestions, hardToUndo, redone } = input.needs;
 
-      expect(holdsAtGate(input)).toBe(splits || openQuestions || redone);
+      expect(holdsAtGate(input)).toBe(
+        splits || openQuestions || hardToUndo || redone,
+      );
     },
   );
 });

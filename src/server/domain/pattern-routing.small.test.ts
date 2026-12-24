@@ -195,14 +195,17 @@ const ROOMY = { budgetUsd: 10, timeLimitMinutes: 60 };
 
 const BOOLEANS = [false, true];
 
-// 3つの所見の、すべての組み合わせ。
+// 4つの所見の、すべての組み合わせ。
 const FINDINGS: readonly PatternFindings[] = BOOLEANS.flatMap((openDecisions) =>
   BOOLEANS.flatMap((unclearDoneCondition) =>
-    BOOLEANS.map((largeChange) => ({
-      openDecisions,
-      unclearDoneCondition,
-      largeChange,
-    })),
+    BOOLEANS.flatMap((largeChange) =>
+      BOOLEANS.map((hardToUndo) => ({
+        openDecisions,
+        unclearDoneCondition,
+        largeChange,
+        hardToUndo,
+      })),
+    ),
   ),
 );
 
@@ -214,20 +217,39 @@ describe("routeOf", () => {
     },
   );
 
-  test.each<[boolean, boolean, RoutedPattern]>([
-    [false, false, "implementation"],
-    [true, false, "requirements_first"],
-    [false, true, "requirements_first"],
-    [true, true, "requirements_first"],
+  test.each<[boolean, boolean, boolean, RoutedPattern]>([
+    [false, false, false, "implementation"],
+    [true, false, false, "requirements_first"],
+    [false, true, false, "requirements_first"],
+    [true, true, false, "requirements_first"],
+    [false, false, true, "design_first"],
+    [true, false, true, "requirements_design_first"],
+    [false, true, true, "requirements_design_first"],
+    [true, true, true, "requirements_design_first"],
   ])(
-    "routes a change that is not large (openDecisions %p, unclearDoneCondition %p) to %s",
-    (openDecisions, unclearDoneCondition, pattern) => {
+    "routes a change that is not large (openDecisions %p, unclearDoneCondition %p, hardToUndo %p) to %s",
+    (openDecisions, unclearDoneCondition, hardToUndo, pattern) => {
       expect(
         routeOf(
-          { openDecisions, unclearDoneCondition, largeChange: false },
+          {
+            openDecisions,
+            unclearDoneCondition,
+            largeChange: false,
+            hardToUndo,
+          },
           ROOMY,
         ),
       ).toBe(pattern);
+    },
+  );
+
+  // 設計の予備も払えない上限でも、人が見ないまま実装へ進ませない。
+  test.each(FINDINGS.filter((findings) => findings.hardToUndo))(
+    "never skips the design of a change that is hard to undo, even when the limits cannot pay for both documents (%j)",
+    (findings) => {
+      expect(routeOf(findings, { budgetUsd: 1, timeLimitMinutes: 60 })).toBe(
+        "design_first",
+      );
     },
   );
 
@@ -246,6 +268,7 @@ describe("routeOf", () => {
             openDecisions: false,
             unclearDoneCondition: false,
             largeChange: true,
+            hardToUndo: false,
           },
           { budgetUsd, timeLimitMinutes },
         ),
@@ -260,6 +283,7 @@ describe("routeOf", () => {
           openDecisions: true,
           unclearDoneCondition: false,
           largeChange: true,
+          hardToUndo: false,
         },
         { budgetUsd: 1, timeLimitMinutes: 60 },
       ),

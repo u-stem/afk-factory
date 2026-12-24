@@ -90,7 +90,7 @@ describe("patternRoutingPrompt", () => {
 
   test("tells the agent to answer neither large nor a defect when unsure", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
-      "largeChange と defectReport で迷ったときは、false にしてください。",
+      "largeChange、hardToUndo、defectReport で迷ったときは、false にしてください。",
     );
   });
 
