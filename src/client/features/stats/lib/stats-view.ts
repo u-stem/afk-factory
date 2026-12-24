@@ -42,7 +42,10 @@ import {
   prePrReviewWithMustLabel,
   REVIEW_METRIC_LABELS,
 } from "@/shared/metrics-text";
-import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
+import {
+  mustDepthRows,
+  REVIEW_FINDING_LABELS,
+} from "@/shared/review-report-text";
 
 /** 画面の上に大きく並べる数字1つ。選ぶと、その数の推移が下のグラフに出る。 */
 export type StatTile = {
@@ -257,6 +260,24 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
   ];
 }
 
+// `must` の件数の内訳の行。推測のままの指摘を、再現した指摘と同じ1件に見せないために、確かめた深さごとに分ける。
+// 0件の深さも出し、まとまりの高さを一定にする。棒は、印ごとの行と同じく、指摘の件数に対する割合である。
+function mustDepthStatRows(
+  key: string,
+  prefix: string,
+  counts: Metrics["reviews"]["mustDepthCounts"],
+  total: number,
+): DetailRow[] {
+  return mustDepthRows(counts).map((depth) =>
+    row(
+      `${key}.must.${depth.key}`,
+      `${prefix}${depth.label}の指摘`,
+      String(depth.count),
+      shareBar(depth.count, total),
+    ),
+  );
+}
+
 // 指摘の件数の行。印ごとの行は、0件でも4つとも出し、まとまりの高さを一定にする。
 // 先頭の「指摘を数えたレビュー」は、大きな数字の2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
 // 2つの割合は、大きな数字に出すので、ここには置かない。
@@ -273,14 +294,22 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
       REVIEW_METRIC_LABELS.findingTotal,
       String(reviews.findingTotal),
     ),
-    ...REVIEW_FINDING_LABELS.map((label) =>
+    ...REVIEW_FINDING_LABELS.flatMap((label) => [
       row(
         `finding.${label}`,
         reviewFindingRowLabel(label),
         String(reviews.findingCounts[label]),
         shareBar(reviews.findingCounts[label], reviews.findingTotal),
       ),
-    ),
+      ...(label === "must"
+        ? mustDepthStatRows(
+            "finding",
+            "",
+            reviews.mustDepthCounts,
+            reviews.findingTotal,
+          )
+        : []),
+    ]),
   ];
 }
 
@@ -378,14 +407,22 @@ function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
       prePrReviewWithMustLabel(),
       ratioRowText(prePr.withMust),
     ),
-    ...REVIEW_FINDING_LABELS.map((label) =>
+    ...REVIEW_FINDING_LABELS.flatMap((label) => [
       row(
         `prePr.finding.${label}`,
         prePrReviewFindingLabel(label),
         String(prePr.findingCounts[label]),
         shareBar(prePr.findingCounts[label], prePr.findingTotal),
       ),
-    ),
+      ...(label === "must"
+        ? mustDepthStatRows(
+            "prePr.finding",
+            "PR 前の ",
+            prePr.mustDepthCounts,
+            prePr.findingTotal,
+          )
+        : []),
+    ]),
   ];
 }
 

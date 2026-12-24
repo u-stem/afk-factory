@@ -38,6 +38,7 @@ import {
 } from "@/shared/metrics-text";
 import { PRE_PR_REVIEW_LABEL } from "@/shared/pre-pr-review-text";
 import {
+  mustDepthRows,
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_FINDING_LABELS,
 } from "@/shared/review-report-text";
@@ -119,6 +120,16 @@ function periodText(period: {
   return `${period.since ?? "最初"} 〜 ${period.until ?? "今"}（JST）`;
 }
 
+// `must` の件数の内訳の行。確かめた深さごとに並べる。
+function mustDepthParts(
+  counts: Metrics["reviews"]["mustDepthCounts"],
+  nameOf: (label: string) => string,
+): Row[] {
+  return mustDepthRows(counts).map(({ label, count }) =>
+    part(nameOf(label), countValue(count)),
+  );
+}
+
 // レビューの数字の行。指摘の印の見出しは、画面と `afkctl show` と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
 function reviewRows(reviews: Metrics["reviews"]): Row[] {
   return [
@@ -136,12 +147,15 @@ function reviewRows(reviews: Metrics["reviews"]): Row[] {
       minutesValue(reviews.activeMsPerReview),
     ),
     row(REVIEW_METRIC_LABELS.findingTotal, countValue(reviews.findingTotal)),
-    ...REVIEW_FINDING_LABELS.map((label) =>
+    ...REVIEW_FINDING_LABELS.flatMap((label) => [
       part(
         REVIEW_FINDING_LABEL_TEXT[label],
         countValue(reviews.findingCounts[label]),
       ),
-    ),
+      ...(label === "must"
+        ? mustDepthParts(reviews.mustDepthCounts, (name) => name)
+        : []),
+    ]),
     row(
       REVIEW_METRIC_LABELS.withoutFindings,
       ratioValue(reviews.withoutFindings),
@@ -415,12 +429,18 @@ function prePrReviewRows(prePr: Metrics["prePrReviews"]): Row[] {
       PRE_PR_REVIEW_METRIC_LABELS.findingTotal,
       countValue(prePr.findingTotal),
     ),
-    ...REVIEW_FINDING_LABELS.map((label) =>
+    ...REVIEW_FINDING_LABELS.flatMap((label) => [
       part(
         prePrReviewFindingLabel(label),
         countValue(prePr.findingCounts[label]),
       ),
-    ),
+      ...(label === "must"
+        ? mustDepthParts(
+            prePr.mustDepthCounts,
+            (name) => `PR 前の ${name}の指摘`,
+          )
+        : []),
+    ]),
     row(
       PRE_PR_REVIEW_METRIC_LABELS.withoutFindings,
       ratioValue(prePr.withoutFindings),

@@ -245,6 +245,12 @@ afkctl metrics --since 2026-11-01 --by week
     - 次の数字も同じです
       - 渡した指摘のその後の、印ごとの数字
       - PR 前のレビューの、印ごとの数字と、PR 後のレビューとの突き合わせ
+- `mustDepthCounts` は、`must` の指摘を、確かめた深さで分けた件数です
+  - `reproduced`（再現した）、`traced`（道筋を示した）、`guessed`（推測）の3段階です
+    - 意味は、[pull-request-reviews.md](./pull-request-reviews.md) の「結果」にあります
+  - `unrecorded` は、深さの記録がない指摘です
+    - 深さを記録する前の古い指摘が、ここに入ります
+  - 4つの合計は、`findingCounts` の `must` と一致します
 - `withoutFindings` は、指摘が1件もなかったレビューの割合です
 - `withMust` は、`must` の指摘が1件以上あったレビューの割合です
 - 指摘の件数と2つの割合から、次のレビューを外します
@@ -520,7 +526,8 @@ afkctl metrics --since 2026-11-01 --by week
   - 終えられなかった回の費用は、この数字にも、ほかのどの数字にも入りません
     - 使った金額が、どこにも出ない回があることに、気をつけてください
   - レビューした回がなければ、`null` です
-- `findingCounts`、`findingTotal`、`withoutFindings`、`withMust` は、レビューした回の指摘の数字です
+- 次の5つは、レビューした回の指摘の数字です
+  - `findingCounts`、`mustDepthCounts`、`findingTotal`、`withoutFindings`、`withMust` です
   - 数え方と、外すレビューは、上の「レビュー」と同じです
   - 指摘について何も言えない報告は、2つの割合の分母から外します
 

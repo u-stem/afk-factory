@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FindingAnswersFormat } from "@/server/application/ports/finding-answers";
 import {
+  answerFits,
   PRE_PR_FINDING_ANSWERS,
   PRE_PR_FIX_REPLIES_TOTAL_MAX_LENGTH,
   PRE_PR_FIX_REPLY_MAX_LENGTH,
@@ -35,11 +36,11 @@ const answersSchema = answersAsked.extend({
 /**
  * PR 前のレビューの指摘ごとの答えの形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  *
- * 質問(`q`)でない指摘への `answered` は、形に沿わない答えとして断る。質問への答えは、`q` の指摘だけが持つ。
+ * 指摘の印と深さに合わない答え(質問でない指摘への `answered` など)は、形に沿わない答えとして断る(`answerFits`)。
  */
 export const FINDING_ANSWERS_FORMAT: FindingAnswersFormat = {
   jsonSchema: toAgentJsonSchema(answersAsked),
-  parse(value, labels) {
+  parse(value, findings) {
     const parsed = answersSchema.safeParse(value);
     if (!parsed.success) return undefined;
     const sorted = parsed.data.answers.toSorted(
@@ -47,15 +48,17 @@ export const FINDING_ANSWERS_FORMAT: FindingAnswersFormat = {
     );
     // 番号が 1 から数えて、1つも欠けず、重ならなければ、並べた番号は 1..n と同じになる。
     const exact =
-      sorted.length === labels.length &&
+      sorted.length === findings.length &&
       sorted.every((answer, index) => answer.finding === index + 1);
     if (!exact) return undefined;
     // 指摘が多いと、1件ずつは上限に収まっても、全体が大きくなる。合計にも上限を置く。
     const total = sorted.reduce((sum, answer) => sum + answer.reply.length, 0);
     if (total > PRE_PR_FIX_REPLIES_TOTAL_MAX_LENGTH) return undefined;
-    const misplaced = sorted.some(
-      (answer, index) => answer.status === "answered" && labels[index] !== "q",
+    const fits = findings.every((finding, index) =>
+      sorted
+        .slice(index, index + 1)
+        .every((answer) => answerFits(finding, answer.status)),
     );
-    return misplaced ? undefined : sorted;
+    return fits ? sorted : undefined;
   },
 };

@@ -148,6 +148,7 @@ const SAMPLE_REPORT = {
       path: "sample.ts",
       line: 1,
       label: "must",
+      depth: null,
       title: "Sample",
       body: "Sample",
       checked: ["Sample"],

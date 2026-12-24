@@ -147,6 +147,7 @@ function findingEntry(id: string, reviewedHeadSha: string): ChangeRequestEntry {
       index: 0,
       reviewedHeadSha,
       label: "imo",
+      depth: null,
       path: "src/a.ts",
       line: 3,
       title: "Reads twice",

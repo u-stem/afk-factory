@@ -7,10 +7,14 @@ export type PrePrReviewView = Run["prePrReviews"][number];
 /** 直せなかった(`unfixed`)指摘の状態の表示名。指摘の直し方の状態(`FINDING_FIX_LABELS`)にない、PR 前のレビューだけの状態である。 */
 export const PRE_PR_UNFIXED_LABEL = "未修正";
 
-/** 直した指摘と、直せなかった指摘の下に出す、文の見出し。見送りと回答の見出しは、`FINDING_REPLY_LABELS` にある。 */
+/** 確かめられずに残した、推測の指摘の表示名。PR の本文の「未確認の懸念」と同じ言葉である。 */
+export const PRE_PR_UNCONFIRMED_LABEL = "未確認の懸念";
+
+/** 直した指摘と、直せなかった指摘と、確かめられなかった指摘の下に出す、文の見出し。見送りと回答の見出しは、`FINDING_REPLY_LABELS` にある。 */
 export const PRE_PR_FINDING_REPLY_LABELS = {
   fixed: "直した内容",
   unfixed: "直せなかった理由",
+  unconfirmed: "確かめられなかった理由",
 } as const;
 
 /** PR 前のレビューの指摘を直した結果。記録に、直しの記録がなければ null。 */
@@ -120,7 +124,7 @@ export function prePrFindingFixes(
  * 直した結果を、画面と `afkctl show` が書く、件数の句にする。
  *
  * 直した件数、直していない件数、答えた件数を、0件でないものだけ言う。
- * 見送った指摘と、直せなかった指摘は、直していない件数に数える。
+ * 見送った指摘と、確かめられなかった指摘と、直せなかった指摘は、直していない件数に数える。
  * 直しは、指摘が1件以上あるときだけ行うので、指摘ごとの扱いがあれば、どれかは0件でない。
  *
  * @param fix 指摘を直した結果。
@@ -132,7 +136,7 @@ export function prePrFixCountText(fix: PrePrFixInput): string | null {
     fix.findings.filter((finding) => statuses.includes(finding.status)).length;
   const parts = [
     ["直した", count(["fixed"])],
-    ["直していない", count(["declined", "unfixed"])],
+    ["直していない", count(["declined", "unconfirmed", "unfixed"])],
     ["答えた", count(["answered"])],
   ] as const;
   const said = parts

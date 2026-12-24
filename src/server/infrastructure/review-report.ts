@@ -5,6 +5,7 @@ import type {
   ReviewTriageFormat,
 } from "@/server/application/ports/review-report";
 import {
+  FINDING_DEPTHS,
   FINDING_LABELS,
   FINDING_VERDICTS,
   REVIEW_MODES,
@@ -18,6 +19,9 @@ import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 // 指摘の印。値は domain が決める(`FINDING_LABELS`)。
 const labelSchema = z.enum(FINDING_LABELS);
 
+// `must` の指摘の、確かめた深さ。値は domain が決める(`FINDING_DEPTHS`)。
+const depthSchema = z.enum(FINDING_DEPTHS).nullable();
+
 // 前の指摘への結果1件の頼む形。
 const verdictAsked = z.object({
   index: z.int(),
@@ -29,6 +33,7 @@ const findingAsked = z.object({
   path: z.string().nullable(),
   line: z.int().nullable(),
   label: labelSchema,
+  depth: depthSchema,
   title: z.string(),
   body: z.string(),
   checked: z.array(z.string()),
@@ -73,6 +78,8 @@ const draftSchema = reportAsked.extend({
       findingAsked.extend({
         path: z.string().nullish(),
         line: z.number().nullish(),
+        // 省いたか、決まった語でない深さは、記録なしとして読む。指摘を、この欄のために断らない。
+        depth: depthSchema.catch(null),
         checked: findingAsked.shape.checked.default([]),
       }),
     )
@@ -128,6 +135,8 @@ const storedSchema = z.object({
         .transform((path) => (path === "" ? null : path)),
       line: z.number().int().min(1).nullable(),
       label: labelSchema,
+      // この欄を持たない古い報告は、深さの記録がないもの(null)として読む。
+      depth: depthSchema.default(null),
       title: z.string(),
       body: z.string(),
       // この欄を持たない古い報告は、空として読む。

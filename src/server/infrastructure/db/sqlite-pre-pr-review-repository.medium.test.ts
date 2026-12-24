@@ -24,6 +24,7 @@ const REPORT: ReviewReport = {
       path: "src/a.ts",
       line: 3,
       label: "must",
+      depth: null,
       title: "A title",
       body: "A body",
       checked: [],

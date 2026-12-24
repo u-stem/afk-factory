@@ -146,6 +146,7 @@ function reportReview() {
           path: null,
           line: null,
           label: "must",
+          depth: null,
           title: "Reads twice",
           body: "The second read can be stale.",
           checked: [],

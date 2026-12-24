@@ -132,6 +132,7 @@ function finding(title: string): ReviewReport["findings"][number] {
     path: "src/a.ts",
     line: 1,
     label: "imo",
+    depth: null,
     title,
     body: "Body.",
     checked: [],

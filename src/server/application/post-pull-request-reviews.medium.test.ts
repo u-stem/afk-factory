@@ -95,6 +95,7 @@ const FINDING: ReviewFinding = {
   path: "src/cache.ts",
   line: 12,
   label: "imo",
+  depth: null,
   title: "Reads twice",
   body: "The second read can be stale.",
   checked: [],
@@ -107,6 +108,7 @@ function commentAt(nodeId: string, index = 0): ReadBackComment {
     path: FINDING.path ?? "",
     body: composeFindingComment({
       label: FINDING.label,
+      depth: null,
       title: FINDING.title,
       body: FINDING.body,
       checked: [],

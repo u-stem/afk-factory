@@ -1094,13 +1094,19 @@ describe("reviewReportPrompt", () => {
 
   test("asks for one of the four labels and no other", () => {
     expect(report({})).toContain(
-      "`label`: 指摘の印です。次の4つのどれかにしてください。",
+      "`label`(印): 次の4つのどれかにしてください。",
     );
   });
 
-  test("asks to order the findings from must to q", () => {
+  test("asks how far a must was checked, and for nothing on the others", () => {
     expect(report({})).toContain(
-      "指摘は、`must`、`nits`、`imo`、`q` の順に並べてください。",
+      "`depth`: `must` を確かめた深さです。ほかは `null` です。",
+    );
+  });
+
+  test("takes a failure in the logs of the CI as reproduced", () => {
+    expect(report({})).toContain(
+      "`reproduced`: 動かして見たか、CI のログで、この変更による失敗と分かりました。",
     );
   });
 
@@ -1136,9 +1142,9 @@ describe("reviewReportPrompt", () => {
     );
   });
 
-  test("forbids the summary to count the findings, which the factory does", () => {
+  test("forbids the summary to restate what is shown apart from it", () => {
     expect(report()).toContain(
-      "指摘の件数、題、要点は、書かないでください。件数はファクトリーが書き、",
+      "指摘の件数、題、要点と、確かめたこと、確かめていないことは、書かないでください。どれも別に出ます。",
     );
   });
 
@@ -1152,21 +1158,9 @@ describe("reviewReportPrompt", () => {
     );
   });
 
-  test("forbids the summary to restate the titles and the gist of the findings", () => {
-    expect(report()).toContain(
-      "題、要点は、書かないでください。件数はファクトリーが書き、指摘は1件ずつ別に出ます。",
-    );
-  });
-
   test("asks the summary for real line breaks instead of escaped ones", () => {
     expect(report()).toContain(
       "段落は、本物の改行で区切ってください。`\\n` のような、改行の綴りは書かないでください。",
-    );
-  });
-
-  test("forbids the summary to hold what is not verified", () => {
-    expect(report()).toContain(
-      "確かめていないことは `unverified` に書き、概要には書かないでください。",
     );
   });
 
@@ -1220,7 +1214,7 @@ describe("reviewReportPrompt", () => {
 
   test("forbids unverified to list the details of the procedure of the reviewer", () => {
     expect(report()).toContain(
-      "自分の進め方の細かい点(終了コードを見ていない、出力の末尾だけを見た、など)は、書かないでください。",
+      "自分の進め方の細かい点(出力の末尾だけを見た、など)は、書かないでください。",
     );
   });
 
@@ -1340,6 +1334,7 @@ describe("rereviewPrompt", () => {
           path: "src/cache.ts",
           line: 12,
           label: "imo",
+          depth: null,
           title: "Reads the cache twice",
           body: "Read it once.",
           checked: [],
@@ -1348,6 +1343,7 @@ describe("rereviewPrompt", () => {
           path: "README.md",
           line: null,
           label: "nits",
+          depth: null,
           title: "",
           body: "",
           checked: [],
@@ -1445,6 +1441,7 @@ describe("rereviewPrompt", () => {
                 path: null,
                 line: null,
                 label: "imo",
+                depth: null,
                 title: "Split it",
                 body: "",
                 checked: [],
@@ -1860,6 +1857,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       path: "src/cache.ts",
       line: 12,
       label: "must",
+      depth: null,
       title: "Reads the cache twice",
       body: "Read it once.",
       checked: [],
@@ -1868,6 +1866,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       path: "src/ttl.ts",
       line: 3,
       label: "q",
+      depth: null,
       title: "Is the TTL 5 s?",
       body: "Why 5 s?",
       checked: [],
@@ -1876,6 +1875,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       path: "README.md",
       line: null,
       label: "nits",
+      depth: null,
       title: "Typo",
       body: "",
       checked: [],
@@ -1884,6 +1884,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       path: "src/api.ts",
       line: 40,
       label: "imo",
+      depth: null,
       title: "Name it",
       body: "Rename it.",
       checked: [],
@@ -2174,6 +2175,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       path: "src/a.ts",
       line: index + 1,
       label: "imo" as const,
+      depth: null,
       title: `Finding ${index}`,
       body: "b".repeat(2400),
       checked: [],
@@ -2234,6 +2236,7 @@ describe("the previous result that a re-review carries", () => {
       path: "src/a.ts",
       line: index + 1,
       label: "imo" as const,
+      depth: null,
       title: `Finding ${index}`,
       body: "b".repeat(2400),
       checked: [],

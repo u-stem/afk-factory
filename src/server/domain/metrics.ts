@@ -25,6 +25,7 @@ import {
   type PrePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
 import {
+  FINDING_DEPTHS,
   FINDING_LABELS,
   type FindingLabel,
   type ReviewReport,
@@ -102,6 +103,12 @@ export type StartedRun = {
 /** 実行の費用(米ドル)と、動いていた時間(ミリ秒)。 */
 type RunCost = { readonly costUsd: number; readonly activeMs: number };
 
+/** `must` の指摘を、確かめた深さで分ける鍵。`unrecorded` は、深さの記録がない指摘である。並びは、画面と `afkctl metrics` が出す順である。 */
+export const MUST_DEPTH_KEYS = [...FINDING_DEPTHS, "unrecorded"] as const;
+
+/** `must` の指摘を、確かめた深さで分ける鍵の1つ。 */
+type MustDepthKey = (typeof MUST_DEPTH_KEYS)[number];
+
 /** 期間の中に始めた、報告を残したレビューの実行。 */
 export type ReviewOutcome = {
   /**
@@ -113,6 +120,8 @@ export type ReviewOutcome = {
   readonly activeMs: number;
   /** 報告の指摘の印。報告が指摘について何も言えないとき(決まった形の報告が得られなかったか、動かさずに終えたか、省いて指摘が残らなかった)は null。 */
   readonly findingLabels: readonly FindingLabel[] | null;
+  /** 報告の `must` の指摘の、確かめた深さ(`mustDepthsOf`)。 */
+  readonly mustDepths: readonly MustDepthKey[];
   /** レビューした PR の差分の要約。記録がなければ(既定のブランチ以外が向き先の PR、この記録を足す前のレビュー)null。 */
   readonly changeSummary: ChangeSummary | null;
 };
@@ -139,6 +148,19 @@ export function findingLabelsOf(
 }
 
 /**
+ * レビューの報告から、`must` の指摘の、確かめた深さの並びを作る。
+ *
+ * @param report 保存したレビュー報告。
+ * @returns `must` の指摘ごとの深さ。記録がない指摘は `unrecorded`。指摘について何も言えない報告(`findingLabelsOf`)は、空。
+ */
+export function mustDepthsOf(report: ReviewReport): readonly MustDepthKey[] {
+  if (findingLabelsOf(report) === null) return [];
+  return report.findings
+    .filter((finding) => finding.label === "must")
+    .map((finding) => finding.depth ?? "unrecorded");
+}
+
+/**
  * レビューの報告から、数える1件を作る。
  *
  * 指摘の印は、`findingLabelsOf` の決まりで決める。
@@ -159,6 +181,7 @@ export function reviewOutcomeOf(
     costUsd,
     activeMs,
     findingLabels: findingLabelsOf(report),
+    mustDepths: mustDepthsOf(report),
     changeSummary,
   };
 }
@@ -206,6 +229,7 @@ export type PrePrReviewRecord =
       readonly outcome: "reviewed";
       readonly costUsd: number;
       readonly findingLabels: readonly FindingLabel[] | null;
+      readonly mustDepths: readonly MustDepthKey[];
     }
   | {
       readonly outcome: "failed";
@@ -227,6 +251,7 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
       outcome: "reviewed",
       costUsd: review.costUsd,
       findingLabels: findingLabelsOf(review.report),
+      mustDepths: mustDepthsOf(review.report),
     };
   }
   return review.outcome === "failed"
@@ -415,6 +440,8 @@ type ReviewMetrics = {
   readonly activeMsPerReview: number | null;
   /** 指摘の印ごとの件数の合計。指摘について何も言えないレビュー(`findingLabels` が null)は入らない。上限で省いたレビューの分は、省いた指摘を含まないので、実際より小さいことがある。 */
   readonly findingCounts: Readonly<Record<FindingLabel, number>>;
+  /** `findingCounts` の `must` を、確かめた深さで分けた件数。推測のままの `must` を、再現した `must` と同じ1件に見せないため。 */
+  readonly mustDepthCounts: Readonly<Record<MustDepthKey, number>>;
   /** `findingCounts` の合計。 */
   readonly findingTotal: number;
   /** 指摘が1件もなかったレビューの割合。分母は、指摘について何か言えるレビュー。 */
@@ -530,6 +557,8 @@ type PrePrReviewMetrics = {
   readonly costUsdPerReview: number | null;
   /** 指摘の印ごとの件数の合計。PR のレビュー(`ReviewMetrics`)と同じ決まりで数える。 */
   readonly findingCounts: Readonly<Record<FindingLabel, number>>;
+  /** `findingCounts` の `must` を、確かめた深さで分けた件数。 */
+  readonly mustDepthCounts: Readonly<Record<MustDepthKey, number>>;
   /** `findingCounts` の合計。 */
   readonly findingTotal: number;
   /** 指摘が1件もなかったレビューの割合。分母は、指摘について何か言えるレビュー。 */
@@ -767,6 +796,20 @@ function findingTally(labelLists: readonly (readonly FindingLabel[])[]) {
   };
 }
 
+// `must` の指摘を、確かめた深さごとに数える。
+function countMustDepths(
+  depths: readonly MustDepthKey[],
+): Record<MustDepthKey, number> {
+  const count = (key: MustDepthKey) =>
+    depths.filter((depth) => depth === key).length;
+  return {
+    reproduced: count("reproduced"),
+    traced: count("traced"),
+    guessed: count("guessed"),
+    unrecorded: count("unrecorded"),
+  };
+}
+
 function reviewGroupMetrics(
   reviews: readonly ReviewOutcome[],
 ): ReviewGroupMetrics {
@@ -800,6 +843,9 @@ function computeReviewMetrics(
     costUsdPerReadOnlyReview: costOf(readOnly),
     activeMsPerReview: average(reviews.map((review) => review.activeMs)),
     ...tally,
+    mustDepthCounts: countMustDepths(
+      reviews.flatMap((review) => review.mustDepths),
+    ),
     findingOutcomes: computeFindingOutcomes(handedOffFindings),
   };
 }
@@ -948,6 +994,9 @@ function computePrePrReviewMetrics(
     skipReasonCounts,
     costUsdPerReview: average(reviewed.map((record) => record.costUsd)),
     ...findingTally(labelLists),
+    mustDepthCounts: countMustDepths(
+      reviewed.flatMap((record) => record.mustDepths),
+    ),
     byResult: {
       with_must: groupOf("with_must"),
       without_must: groupOf("without_must"),

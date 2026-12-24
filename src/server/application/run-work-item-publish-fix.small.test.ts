@@ -19,6 +19,7 @@ import {
   START,
   TRAILER,
 } from "@/server/application/run-work-item-context.test-support";
+import { FIX_FINDINGS_OPENING } from "@/server/application/run-work-item-fix-findings-prompts";
 import { publish } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import type { TreeChange } from "@/server/domain/ci-files";
@@ -114,6 +115,7 @@ function reportOf(labels: readonly FindingLabel[], head: string): ReviewReport {
       path: "src/a.ts",
       line: index + 1,
       label,
+      depth: null,
       title: `Finding ${index + 1}`,
       body: "",
       checked: [],
@@ -151,7 +153,7 @@ function setUp(options: Options = {}) {
   let ask = 0;
   const main: AgentSession = {
     work: async (prompt) => {
-      events.push(prompt.startsWith("別の目で") ? "fix" : "reverify");
+      events.push(prompt.startsWith(FIX_FINDINGS_OPENING) ? "fix" : "reverify");
       if (options.stopDuringFix === true) throw new RunStopped();
       if (options.fixTip !== undefined) git.tip = options.fixTip;
       return COMPLETED;

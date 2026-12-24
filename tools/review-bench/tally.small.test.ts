@@ -7,6 +7,7 @@ const FINDING = {
   path: "a.ts",
   line: 1,
   label: "must",
+  depth: null,
   title: "",
   body: "",
   checked: [],

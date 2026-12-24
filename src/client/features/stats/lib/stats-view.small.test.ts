@@ -119,6 +119,7 @@ function reviews(overrides: Partial<Reviews> = {}): Reviews {
     costUsdPerReadOnlyReview: 0.3,
     activeMsPerReview: 6 * 60_000,
     findingCounts: { must: 5, nits: 5, imo: 0, q: 5 },
+    mustDepthCounts: { reproduced: 1, traced: 2, guessed: 1, unrecorded: 1 },
     findingTotal: 15,
     withoutFindings: { numerator: 7, denominator: 12 },
     withMust: { numerator: 5, denominator: 12 },
@@ -374,6 +375,10 @@ describe("reviewDetails", () => {
       ["指摘を数えたレビュー", "12"],
       ["指摘の件数", "15"],
       ["MUST の指摘", "5"],
+      ["MUST（再現した）の指摘", "1"],
+      ["MUST（道筋を示した）の指摘", "2"],
+      ["MUST（推測）の指摘", "1"],
+      ["MUST（深さの記録なし）の指摘", "1"],
       ["NITS の指摘", "5"],
       ["IMO の指摘", "0"],
       ["Q の指摘", "5"],
@@ -398,6 +403,10 @@ describe("reviewDetails", () => {
   test("keeps every row of the findings when there is none", () => {
     const rows = reviewDetails(metrics())[1]?.[0]?.rows;
     expect(rows?.map((row) => row.value)).toEqual([
+      "0",
+      "0",
+      "0",
+      "0",
       "0",
       "0",
       "0",
@@ -549,6 +558,7 @@ function prePr(overrides: Partial<PrePr> = {}): PrePr {
     skipReasonCounts: { empty_diff: 1, budget_short: 0, time_short: 0 },
     costUsdPerReview: 0.75,
     findingCounts: { must: 2, nits: 4, imo: 3, q: 1 },
+    mustDepthCounts: { reproduced: 0, traced: 1, guessed: 1, unrecorded: 0 },
     findingTotal: 10,
     withoutFindings: { numerator: 1, denominator: 4 },
     withMust: { numerator: 2, denominator: 4 },
@@ -604,6 +614,10 @@ describe("reviewDetails of the pre-PR reviews", () => {
       ["PR 前の指摘のないレビュー", "1 / 4"],
       ["PR 前の MUST のあるレビュー", "2 / 4"],
       ["PR 前の MUST の指摘", "2"],
+      ["PR 前の MUST（再現した）の指摘", "0"],
+      ["PR 前の MUST（道筋を示した）の指摘", "1"],
+      ["PR 前の MUST（推測）の指摘", "1"],
+      ["PR 前の MUST（深さの記録なし）の指摘", "0"],
       ["PR 前の NITS の指摘", "4"],
       ["PR 前の IMO の指摘", "3"],
       ["PR 前の Q の指摘", "1"],
@@ -663,7 +677,7 @@ describe("reviewDetails of the pre-PR reviews", () => {
       ["prePrFindings", "prePrAgreement"].map(
         (id) => prePrGroup(id, metrics())?.rows.length,
       ),
-    ).toEqual([7, 5]);
+    ).toEqual([11, 5]);
   });
 
   test("gives every row its own id", () => {
@@ -852,10 +866,18 @@ describe("the share bars of the review details", () => {
       "findingOutcome.failed",
       "findingOutcome.fixing",
       "finding.must",
+      "finding.must.reproduced",
+      "finding.must.traced",
+      "finding.must.guessed",
+      "finding.must.unrecorded",
       "finding.nits",
       "finding.imo",
       "finding.q",
       "prePr.finding.must",
+      "prePr.finding.must.reproduced",
+      "prePr.finding.must.traced",
+      "prePr.finding.must.guessed",
+      "prePr.finding.must.unrecorded",
       "prePr.finding.nits",
       "prePr.finding.imo",
       "prePr.finding.q",

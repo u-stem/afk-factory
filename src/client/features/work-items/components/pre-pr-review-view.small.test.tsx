@@ -21,6 +21,7 @@ const REVIEWED: PrePrReviewView = {
         path: "src/cache.ts",
         line: 12,
         label: "must",
+        depth: null,
         title: "Reads the cache twice",
         body: "The second read can see a stale value.",
         checked: [],
@@ -29,6 +30,7 @@ const REVIEWED: PrePrReviewView = {
         path: null,
         line: null,
         label: "nits",
+        depth: null,
         title: "A small thing",
         body: "",
         checked: [],
@@ -389,6 +391,30 @@ describe("PrePrReviewRow of a review that was fixed", () => {
     expect(
       textOf(html(NOT_FIXED, { open: true, openFindings: new Set([1]) })),
     ).toContain("It is on purpose");
+  });
+
+  test("says how far a must was checked, and that a guess stays unconfirmed", () => {
+    const guessed: PrePrReviewView = {
+      ...REVIEWED,
+      report: REVIEWED.report && {
+        ...REVIEWED.report,
+        findings: REVIEWED.report.findings.map((one) => ({
+          ...one,
+          label: "must",
+          depth: "guessed",
+        })),
+      },
+      fix: NOT_FIXED.fix && {
+        ...NOT_FIXED.fix,
+        findings: [{ status: "unconfirmed", reply: "Could not start it" }],
+      },
+    };
+
+    expect(
+      textOf(html(guessed, { open: true, openFindings: new Set([0]) })),
+    ).toMatch(
+      /MUST[^]*推測[^]*未確認の懸念[^]*確かめられなかった理由[^]*Could not start it/,
+    );
   });
 
   test("says answered for a question that the agent answered", () => {

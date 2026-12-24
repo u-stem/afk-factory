@@ -1684,6 +1684,7 @@ describe("review findings", () => {
         index: 0,
         reviewedHeadSha: "a".repeat(40),
         label: "imo",
+        depth: null,
         path: "src/a.ts",
         line: 12,
         title: `Title of ${id}`,
@@ -1701,6 +1702,7 @@ describe("review findings", () => {
       index: 0,
       reviewedHeadSha: "a".repeat(40),
       label: "imo",
+      depth: null,
       path: "src/a.ts",
       line: 12,
       title: "Title of f1",
@@ -1804,6 +1806,31 @@ describe("review findings", () => {
 
     expect(() => requests.findQueued("item-a")).toThrow(
       "Invalid change request entry row f1: label invalid_value",
+    );
+  });
+
+  test("throws when the depth of a finding is not known", () => {
+    const requests = repository();
+    requests.add(request("req", { entries: [findingEntry("f1")] }));
+    db.run(
+      sql`UPDATE review_finding_handoffs SET depth = 'certain' WHERE entry_id = 'f1'`,
+    );
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row f1: depth invalid_value",
+    );
+  });
+
+  test("keeps the depth of a finding", () => {
+    const requests = repository();
+    requests.add(
+      request("req", {
+        entries: [findingEntry("f1", { label: "must", depth: "guessed" })],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries[0]?.finding?.depth).toBe(
+      "guessed",
     );
   });
 

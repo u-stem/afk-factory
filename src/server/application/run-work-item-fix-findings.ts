@@ -165,16 +165,18 @@ async function askAnswers(
   findings: readonly ReviewFinding[],
 ): Promise<readonly PrePrFindingDraft[] | undefined> {
   const { deps } = context;
-  const labels = findings.map((finding) => finding.label);
+  const asksUnconfirmed = findings.some(
+    (finding) => finding.depth === "guessed",
+  );
   for (let ask = 0; ask < MAX_ASKS; ask += 1) {
     const answered = await askInForm(session, {
       prompt: async (form) =>
-        findingAnswersPrompt(findings.length, ask > 0, form),
+        findingAnswersPrompt(findings.length, ask > 0, form, asksUnconfirmed),
       jsonSchema: deps.findingAnswers.jsonSchema,
       purpose: "text",
       label: FIXING_FINDINGS_LAUNCH,
     });
-    const drafts = deps.findingAnswers.parse(answered.value, labels);
+    const drafts = deps.findingAnswers.parse(answered.value, findings);
     if (drafts !== undefined) return drafts;
   }
   return undefined;

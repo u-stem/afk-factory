@@ -37,15 +37,14 @@ const nonce = () => NONCE;
 
 // 実装と続きの実行は、終わった後にファクトリーが検証を流すので、頼みの文でそのことを伝える。
 const CHECKS_RUN_BY_FACTORY =
-  "作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、その出力を渡して、直すよう頼みます。";
+  "作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、出力を渡して直しを頼みます。";
 // 修正の実行は、コミットを足さずに終えることがある。そのときは検証を流さないので、コミットを足したときの話にする。
 const CHECKS_RUN_BY_FACTORY_ON_COMMIT =
-  "コミットを足して作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、その出力を渡して、直すよう頼みます。";
+  "コミットを足して作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、出力を渡して直しを頼みます。";
 // 作業の間に流すのは、変えた直後の軽い確かめだけにする。すべての検証を流すのは、ファクトリーである。
 const RUN_RELATED_CHECKS_EARLY =
   "作業の間は、変えたものに関わるテストと検証だけを、変えた直後に流してください。";
-const FACTORY_RUNS_ALL_CHECKS =
-  "すべての検証を流すのは、ファクトリーです。終える前に、自分で流す必要はありません。";
+const FACTORY_RUNS_ALL_CHECKS = "すべてを自分で流す必要はありません。";
 
 // ほかのファイルが使う形を変えるときの作り方。実装と続きの実行に、同じ文を渡す。
 const SHARED_SHAPE_RULES_TEXT = [
@@ -502,6 +501,7 @@ describe("revisionPrompt", () => {
             path: null,
             line: null,
             label: "must",
+            depth: null,
             title: "",
             body: "",
             checked: [],
@@ -1045,7 +1045,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "\n\n直したら、変えた振る舞いや条件を書いた文書と、それを使う所を検索し、生じた食い違いも直してください。反対の場合(条件から外れる、値がまだない、値が直った後)も確かめてください。\n\n",
+      "\n\n直したら、変えた振る舞いや条件を書いた文書と、それを使う所を検索し、生じた食い違いも直してください。反対の場合(条件から外れる、値がまだない、など)も確かめてください。\n\n",
     );
   });
 
@@ -1053,7 +1053,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "\n\n直した誤りと同じ誤りが、この PR が足したか変えたほかのコードとテスト、同じ役割の隣の関数や判定にもないか検索してください。この PR の変更にあれば、一緒に直し(範囲内)、前からあった所なら、直さずに、場所と起きることを、後で頼む答えに書いてください。\n\n",
+      "\n\n直した誤りと同じ誤りを、この PR の変更と、同じ役割の隣の関数や判定から検索してください。変更にあれば一緒に直し、前からあれば、直さずに、場所と起きることを後で答えてください。\n\n",
     );
   });
 
@@ -1061,7 +1061,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "\n\n見た目の直しで空きを残すときは、残さない置き方と比べ、それでも残すなら、比べた置き方と残す理由を、後で頼む答えに書いてください。\n\n",
+      "\n\n見た目の直しで空きを残すときは、残さない置き方と比べ、その置き方と残す理由を後で答えてください。\n\n",
     );
   });
 
@@ -1082,7 +1082,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "この PR の会話やコメントから、ほかの修正依頼を探さないでください。修正依頼は、ここに書いたものがすべてです。",
+      "修正依頼は、ここに書いたものがすべてです。PR の会話やコメントから、ほかを探さないでください。",
     );
   });
 
@@ -1163,6 +1163,7 @@ describe("revisionPrompt", () => {
       index: 0,
       reviewedHeadSha: "b".repeat(40),
       label: "imo",
+      depth: null,
       path: "src/a.ts",
       line: 12,
       title: "Reads the cache twice",
@@ -1205,7 +1206,7 @@ describe("revisionPrompt", () => {
 
     test("lets the agent decide on an imo finding", () => {
       expect(promptOf()).toContain(
-        "- `imo` は、直すか、直さないかを、あなたが決めてください。",
+        "- `imo` は、良くなるときだけ直してください。直さないなら、`decline` にして理由を書いてください。",
       );
     });
 
@@ -1280,7 +1281,7 @@ describe("revisionPrompt", () => {
 
     test("tells the agent to decline a finding that does not apply, with a reason", () => {
       expect(promptOf()).toContain(
-        "指摘が当たらないとき(すでに直っている、誤りである、確かめられない)は、直さないでください。後で頼む答えで、その依頼の種別を `decline` にして理由を書いてください。直したことにしないでください。",
+        "指摘が当たらないとき(すでに直っている、誤りである、確かめられない)は、直さないでください。後で頼む答えで、その依頼の種別を `decline` にして理由を書いてください。",
       );
     });
 
@@ -2135,6 +2136,7 @@ describe("prBodyPrompt for an answer in text", () => {
           path: null,
           line: null,
           label: "imo" as const,
+          depth: null,
           title: "t",
           body: "",
           checked: [],

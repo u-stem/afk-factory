@@ -26,6 +26,7 @@ function finding(
     round: 1,
     index: 0,
     label: "must",
+    depth: null,
     path: "src/a.ts",
     line: 12,
     title: "Missing null check",
@@ -332,6 +333,7 @@ describe("excerptReviewFindings", () => {
     const shortNits = finding({
       index: 9,
       label: "nits",
+      depth: null,
       title: "short nit",
       body: "n",
       path: null,
@@ -400,6 +402,7 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
       rounds: 1,
       index: 0,
       label: "must",
+      depth: null,
       path: "src/a.ts",
       line: 12,
       title: "Missing null check",
@@ -443,6 +446,20 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
     expect(
       textOf([prePr({ handling: { kind: "declined", reply: "r" } })]),
     ).toContain("扱い: PR を作る前に、直さないと決めた\n");
+  });
+
+  test("says that a guess was left as a concern before the pull request, with the reason", () => {
+    const text = textOf([
+      prePr({
+        label: "must",
+        depth: "guessed",
+        handling: { kind: "unconfirmed", reply: "Could not start it" },
+      }),
+    ]);
+
+    expect(text).toMatch(
+      /\] must\(推測\) [^]*未確認の懸念として残した[^]*Could not start it/,
+    );
   });
 
   test("says that a finding was answered before the pull request", () => {
@@ -582,6 +599,7 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
         ),
         prePr({
           label: "nits",
+          depth: null,
           title: "left alone",
           handling: { kind: "declined", reply: "r" },
         }),

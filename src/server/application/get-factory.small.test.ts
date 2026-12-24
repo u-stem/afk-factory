@@ -2685,6 +2685,7 @@ describe("the pull requests that a person can check, read from the hand-off reco
         path: null,
         line: null,
         label: "must",
+        depth: null,
         title: "T",
         body: "B",
         checked: [],

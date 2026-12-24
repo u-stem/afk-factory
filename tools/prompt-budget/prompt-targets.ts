@@ -198,19 +198,24 @@ const redoNotesOf = ({ body }: Sample) => [[body], [body, body]];
 function findingOf(
   { word, body, number }: Sample,
   label: ReviewFinding["label"],
+  depth: ReviewFinding["depth"] = null,
 ): ReviewFinding {
   return {
     path: word,
     line: number,
     label,
+    depth,
     title: word,
     body,
     checked: [word],
   };
 }
 
+// 確かめた深さで足す行が入るように、`must` は推測にする。
 const findingsOf = (sample: Sample): readonly ReviewFinding[] =>
-  FINDING_LABELS.map((label) => findingOf(sample, label));
+  FINDING_LABELS.map((label) =>
+    findingOf(sample, label, label === "must" ? "guessed" : null),
+  );
 
 // PR 前のレビューの、直していない指摘。ないときと、あるとき。
 const openFindingsOf = (
@@ -352,6 +357,8 @@ function entriesOf(
               index: 0,
               reviewedHeadSha: word,
               label: "must" as const,
+              // 確かめた深さで足す行が入るように、推測にする。
+              depth: "guessed" as const,
               path,
               line: null,
               title: word,
@@ -975,7 +982,7 @@ export const PROMPT_TARGETS = {
   findingAnswersPrompt: (sample) =>
     BOTH.flatMap((retry) =>
       ANSWER_FORMS.map((answer) =>
-        findingAnswersPrompt(sample.number, retry, answer),
+        findingAnswersPrompt(sample.number, retry, answer, true),
       ),
     ),
   claimJudgePrompt: claimJudgements,

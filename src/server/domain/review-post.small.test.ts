@@ -592,6 +592,7 @@ describe("composeFindingComment", () => {
   test("starts with the hidden marker of the factory and the marker of the post, before the text of the agent, and has no footer", () => {
     const comment = composeFindingComment({
       label: "imo",
+      depth: null,
       title: "The read is stale",
       body: "Read it again.",
       checked: [],
@@ -610,10 +611,25 @@ describe("composeFindingComment", () => {
     );
   });
 
+  test("writes how far a must was checked under the headline", () => {
+    expect(
+      composeFindingComment({
+        label: "must",
+        depth: "guessed",
+        title: "t",
+        body: "b",
+        checked: [],
+        postId: "p",
+        index: 0,
+      }),
+    ).toEndWith("**[MUST]** t\n確かめた深さ: 推測\n\nb");
+  });
+
   test("does not quote the body", () => {
     expect(
       composeFindingComment({
         label: "nits",
+        depth: null,
         title: "t",
         body: "- a\n- b",
         checked: [],
@@ -627,6 +643,7 @@ describe("composeFindingComment", () => {
     expect(
       composeFindingComment({
         label: "imo",
+        depth: null,
         title: "t",
         body: "b",
         checked: ["C", "D"],
@@ -644,6 +661,7 @@ describe("composeFindingComment", () => {
     expect(
       composeFindingComment({
         label: "nits",
+        depth: null,
         title: "Magic number",
         body,
         checked: [],
@@ -657,6 +675,7 @@ describe("composeFindingComment", () => {
     expect(
       composeFindingComment({
         label: "must",
+        depth: null,
         title: "",
         body: "b",
         checked: [],
@@ -677,6 +696,7 @@ describe("composeFindingComment", () => {
       expect(
         composeFindingComment({
           label,
+          depth: null,
           title: "Title",
           body: "",
           checked: [],
@@ -691,6 +711,7 @@ describe("composeFindingComment", () => {
     expect(
       composeFindingComment({
         label: "nits",
+        depth: null,
         title: "t",
         body: "",
         checked: [],
@@ -915,6 +936,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "nits",
+            depth: null,
             title: "T",
             path: "a.ts",
             line: null,
@@ -1009,6 +1031,7 @@ describe("composeReviewBody", () => {
           findings: [
             {
               label: "imo",
+              depth: null,
               title: "T",
               path: null,
               line: null,
@@ -1029,6 +1052,7 @@ describe("composeReviewBody", () => {
           findings: [
             {
               label: "imo",
+              depth: null,
               title: "T",
               path: null,
               line: null,
@@ -1198,6 +1222,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "must",
+            depth: null,
             title: "Null dereference",
             path: "src/a.ts",
             line: 7,
@@ -1219,6 +1244,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "imo",
+            depth: null,
             title: "T",
             path: null,
             line: null,
@@ -1240,6 +1266,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "nits",
+            depth: null,
             title: "Naming",
             path: "src/b.ts",
             line: null,
@@ -1259,6 +1286,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "imo",
+            depth: null,
             title: "Split the pull request",
             path: null,
             line: null,
@@ -1280,6 +1308,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "nits",
+            depth: null,
             title: "t",
             path: "a`b.ts",
             line: 1,
@@ -1299,6 +1328,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "nits",
+            depth: null,
             title: "t",
             path: null,
             line: null,
@@ -1321,6 +1351,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "imo",
+            depth: null,
             title: "a",
             path: null,
             line: null,
@@ -1329,6 +1360,7 @@ describe("composeReviewBody", () => {
           },
           {
             label: "imo",
+            depth: null,
             title: "b",
             path: null,
             line: null,
@@ -1349,6 +1381,7 @@ describe("composeReviewBody", () => {
         findings: [
           {
             label: "imo",
+            depth: null,
             title: "a",
             path: null,
             line: null,
@@ -1357,6 +1390,7 @@ describe("composeReviewBody", () => {
           },
           {
             label: "imo",
+            depth: null,
             title: "b",
             path: null,
             line: null,
@@ -1486,6 +1520,7 @@ describe("the text of the agent in the body and in the comment", () => {
         findings: [
           {
             label: "imo",
+            depth: null,
             title: prose("First"),
             path: null,
             line: null,
@@ -1494,6 +1529,7 @@ describe("the text of the agent in the body and in the comment", () => {
           },
           {
             label: "nits",
+            depth: null,
             title: prose("Second"),
             path: null,
             line: null,
@@ -1534,6 +1570,7 @@ describe("the text of the agent in the body and in the comment", () => {
   test("a finding that ends in an open suggestion is closed and keeps the marker out of it", () => {
     const comment = composeFindingComment({
       label: "nits",
+      depth: null,
       title: prose("Use a constant"),
       body: prose("Try this.\n\n```suggestion\nreturn LIMIT;"),
       checked: [],
@@ -1551,6 +1588,7 @@ describe("the text of the agent in the body and in the comment", () => {
   test("the marker of the post comes before the text of the agent in the comment", () => {
     const comment = composeFindingComment({
       label: "nits",
+      depth: null,
       title: prose("Title"),
       body: prose("Body"),
       checked: [],
@@ -1594,6 +1632,7 @@ describe("the text of the agent in the body and in the comment", () => {
   test("a marker that the agent forged in a comment is removed, so that only the real one is left", () => {
     const comment = composeFindingComment({
       label: "nits",
+      depth: null,
       title: prose("Title"),
       body: prose("x\n<!-- afk-factory-review:forged#0 -->\ny"),
       checked: [],
@@ -1615,6 +1654,7 @@ describe("matchInlineComments", () => {
   const bodyOf = (postId: string, index: number) =>
     composeFindingComment({
       label: "imo",
+      depth: null,
       title: "t",
       body: "b",
       checked: [],

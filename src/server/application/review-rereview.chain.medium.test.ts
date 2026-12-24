@@ -102,6 +102,7 @@ function reportOf(cycle: number) {
         path: "src/cache.ts",
         line: 12,
         label: "imo",
+        depth: null,
         title: `Reads twice (${cycle})`,
         body: "The second read can be stale.",
       },

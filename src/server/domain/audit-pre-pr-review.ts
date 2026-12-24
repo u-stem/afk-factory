@@ -17,14 +17,17 @@ import {
 /**
  * PR 前のレビューの指摘の扱い。直しの記録から分かる範囲だけを持つ。
  *
- * - `fixed`、`declined`、`answered`: エージェントが答えた扱いと、その理由。理由は、エージェントが書いた文である
+ * - `fixed`、`declined`、`answered`、`unconfirmed`: エージェントが答えた扱いと、その理由。理由は、エージェントが書いた文である
  * - `unfixed`: 直せなかった。理由は、直し全体がコミットを残さなかった理由で、記録がなければ null
  * - `no_fix_record`: その検証済みのコミットの、直しの記録がない
  * - `fix_unfinished`: 直しを始めた記録だけがあり、終えた記録がない
  * - `fix_unreadable`: 直しの記録を読み戻せず、この指摘の扱いを読めない。扱いが決まったようには見せない
  */
 export type PrePrFindingHandling =
-  | { readonly kind: "fixed" | "declined" | "answered"; readonly reply: string }
+  | {
+      readonly kind: "fixed" | "declined" | "answered" | "unconfirmed";
+      readonly reply: string;
+    }
   | { readonly kind: "unfixed"; readonly reason: PrePrFixStopReason | null }
   | { readonly kind: "no_fix_record" }
   | { readonly kind: "fix_unfinished" }
@@ -137,7 +140,7 @@ function handlingCountText(handlings: readonly PrePrFindingHandling[]): string {
     handlings.filter((one) => kinds.includes(one.kind)).length;
   const decided = fixCountText({
     fixed: count(["fixed"]),
-    unfixed: count(["declined", "unfixed"]),
+    unfixed: count(["declined", "unconfirmed", "unfixed"]),
     answered: count(["answered"]),
   });
   const gaps = [

@@ -1483,11 +1483,20 @@ describe("the reviews", () => {
         path: null,
         line: null,
         label: "must",
+        depth: null,
         title: "t",
         body: "b",
         checked: [],
       },
-      { path: "a.ts", line: 1, label: "q", title: "t", body: "b", checked: [] },
+      {
+        path: "a.ts",
+        line: 1,
+        label: "q",
+        depth: null,
+        title: "t",
+        body: "b",
+        checked: [],
+      },
     ],
     unverified: [],
     checked: [],
@@ -1554,6 +1563,7 @@ describe("the reviews", () => {
         costUsd: 1.25,
         activeMs: 300,
         findingLabels: ["must", "q"],
+        mustDepths: ["unrecorded"],
         changeSummary: null,
       },
     ]);
@@ -1640,11 +1650,20 @@ describe("the handed off findings", () => {
         path: null,
         line: null,
         label: "must",
+        depth: null,
         title: "t",
         body: "b",
         checked: [],
       },
-      { path: "a.ts", line: 1, label: "q", title: "t", body: "b", checked: [] },
+      {
+        path: "a.ts",
+        line: 1,
+        label: "q",
+        depth: null,
+        title: "t",
+        body: "b",
+        checked: [],
+      },
     ],
     unverified: [],
     checked: [],
@@ -1713,6 +1732,7 @@ describe("the handed off findings", () => {
         findingIndex: index,
         reviewedHeadSha: "a".repeat(40),
         label: columns.label ?? "must",
+        depth: null,
         title: "t",
       })
       .run();
@@ -1850,6 +1870,7 @@ describe("the pre-PR reviews", () => {
         path: null,
         line: null,
         label,
+        depth: null,
         title: "t",
         body: "b",
         checked: [],
@@ -1924,7 +1945,12 @@ describe("the pre-PR reviews", () => {
       addPrePr("run-a");
 
       expect(read().prePrReviews.records).toEqual([
-        { outcome: "reviewed", costUsd: 0.5, findingLabels: ["must"] },
+        {
+          outcome: "reviewed",
+          costUsd: 0.5,
+          findingLabels: ["must"],
+          mustDepths: ["unrecorded"],
+        },
       ]);
     });
 
@@ -1991,6 +2017,7 @@ describe("the pre-PR reviews", () => {
             outcome: "reviewed",
             costUsd: 0.5,
             findingLabels: ["must"],
+            mustDepths: ["unrecorded"],
           },
         },
       ]);
@@ -2008,6 +2035,7 @@ describe("the pre-PR reviews", () => {
             outcome: "reviewed",
             costUsd: 0.5,
             findingLabels: ["must"],
+            mustDepths: ["unrecorded"],
           },
         },
       ]);
@@ -2025,8 +2053,18 @@ describe("the pre-PR reviews", () => {
       expect(
         read().prePrReviews.atPullRequests.map((one) => one.record),
       ).toEqual([
-        { outcome: "reviewed", costUsd: 0.5, findingLabels: ["imo"] },
-        { outcome: "reviewed", costUsd: 0.5, findingLabels: ["must"] },
+        {
+          outcome: "reviewed",
+          costUsd: 0.5,
+          findingLabels: ["imo"],
+          mustDepths: [],
+        },
+        {
+          outcome: "reviewed",
+          costUsd: 0.5,
+          findingLabels: ["must"],
+          mustDepths: ["unrecorded"],
+        },
       ]);
     });
 

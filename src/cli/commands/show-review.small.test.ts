@@ -20,6 +20,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       path: "src/search.ts",
       line: 12,
       label: "imo",
+      depth: null,
       title: "空の語で全件を返す",
       body: "空の語を断っていません。\n\n直してください。",
       checked: [],
@@ -28,6 +29,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       path: "docs/search.md",
       line: null,
       label: "nits",
+      depth: null,
       title: "",
       body: "",
       checked: [],
@@ -270,6 +272,7 @@ describe("afkctl show of a review", () => {
                 path: null,
                 line: null,
                 label: "imo",
+                depth: null,
                 title: "PR を分ける",
                 body: "",
                 checked: [],
@@ -281,6 +284,27 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain("  1. IMO · PR 全体\n     PR を分ける\n");
+  });
+
+  test("prints how far a must was checked after its label", async () => {
+    const [first] = REPORT.findings;
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: {
+            ...REPORT,
+            findings:
+              first === undefined
+                ? []
+                : [{ ...first, label: "must", depth: "guessed" }],
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain("  1. MUST · 推測 · src/search.ts:12\n");
   });
 
   test("tells that there is no finding", async () => {

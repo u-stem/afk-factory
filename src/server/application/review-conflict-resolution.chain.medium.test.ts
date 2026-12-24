@@ -93,6 +93,7 @@ const REPORT = {
       path: "src/cache.ts",
       line: 12,
       label: "must",
+      depth: null,
       title: "Reads twice",
       body: "The second read can be stale.",
     },

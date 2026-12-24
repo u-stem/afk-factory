@@ -34,6 +34,7 @@ describe("judgePrompt", () => {
         path: "a.ts",
         line: 3,
         label: "must",
+        depth: null,
         title: "TITLE",
         body: "BODY",
         checked: [],

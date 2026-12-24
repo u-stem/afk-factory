@@ -8,6 +8,7 @@ import {
   type HandedOffFinding,
   inReviewMs,
   type MetricsInput,
+  mustDepthsOf,
   type PullRequestOutcome,
   type ReviewOutcome,
   reviewOutcomeOf,
@@ -615,10 +616,49 @@ function reviewed(
     costUsd: 0,
     activeMs: 0,
     findingLabels,
+    mustDepths: (findingLabels ?? []).flatMap((label) =>
+      label === "must" ? ["unrecorded"] : [],
+    ),
     changeSummary: null,
     ...overrides,
   };
 }
+
+describe("mustDepthsOf", () => {
+  const report = (overrides: Partial<ReviewReport>): ReviewReport => ({
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "s",
+    findings: (["traced", null] as const).map((depth) => ({
+      path: null,
+      line: null,
+      label: "must",
+      depth,
+      title: "t",
+      body: "",
+      checked: [],
+    })),
+    unverified: [],
+    checked: [],
+    ciFailed: false,
+    headSha: "a".repeat(40),
+    mode: "read_only",
+    executed: false,
+    ranPrCode: null,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+    ...overrides,
+  });
+
+  test("tells the depth of each must, and unrecorded without one", () => {
+    expect(mustDepthsOf(report({}))).toEqual(["traced", "unrecorded"]);
+  });
+
+  test("is empty for a report that cannot tell the findings", () => {
+    expect(mustDepthsOf(report({ outcome: "stopped" }))).toEqual([]);
+  });
+});
 
 describe("computeMetrics of the reviews", () => {
   test("has no numbers of the reviews without reviews", () => {
@@ -633,6 +673,7 @@ describe("computeMetrics of the reviews", () => {
       costUsdPerReadOnlyReview: null,
       activeMsPerReview: null,
       findingCounts: { must: 0, nits: 0, imo: 0, q: 0 },
+      mustDepthCounts: { reproduced: 0, traced: 0, guessed: 0, unrecorded: 0 },
       findingTotal: 0,
       withoutFindings: { numerator: 0, denominator: 0 },
       withMust: { numerator: 0, denominator: 0 },
@@ -734,6 +775,24 @@ describe("computeMetrics of the reviews", () => {
       expect(reviews.findingCounts).toEqual({ must: 2, nits: 2, imo: 0, q: 1 });
     });
 
+    test("splits the must findings by how far they were checked", () => {
+      const { reviews } = computeMetrics({
+        ...EMPTY,
+        reviews: [
+          reviewed(["must", "must"], { mustDepths: ["reproduced", "guessed"] }),
+          reviewed(["must", "q"], { mustDepths: ["guessed"] }),
+          reviewed(["must"]),
+        ],
+      });
+
+      expect(reviews.mustDepthCounts).toEqual({
+        reproduced: 1,
+        traced: 0,
+        guessed: 2,
+        unrecorded: 1,
+      });
+    });
+
     test("totals the findings", () => {
       const { reviews } = computeMetrics({ ...EMPTY, reviews: FINDINGS });
 
@@ -789,6 +848,7 @@ describe("reviewOutcomeOf", () => {
         path: null,
         line: null,
         label: "imo",
+        depth: null,
         title: "t",
         body: "b",
         checked: [],
@@ -797,6 +857,7 @@ describe("reviewOutcomeOf", () => {
         path: "a.ts",
         line: 3,
         label: "must",
+        depth: null,
         title: "t",
         body: "b",
         checked: [],
@@ -820,6 +881,7 @@ describe("reviewOutcomeOf", () => {
       costUsd: 1.5,
       activeMs: 200,
       findingLabels: ["imo", "must"],
+      mustDepths: ["unrecorded"],
       changeSummary: null,
     });
   });

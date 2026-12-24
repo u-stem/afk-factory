@@ -24,6 +24,7 @@ function finding(label: FindingLabel = "imo"): ReviewFinding {
     path: "src/cache.ts",
     line: 12,
     label,
+    depth: null,
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
     checked: [],

@@ -39,6 +39,7 @@ export const findingSchema = z.object({
   path: z.string().nullable(),
   line: z.number().nullable(),
   label: z.enum(FINDING_LABELS),
+  depth: null,
   title: z.string(),
   body: z.string(),
   checked: z.array(z.string()),
