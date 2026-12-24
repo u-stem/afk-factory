@@ -2,35 +2,43 @@ import {
   REVIEW_ASPECT_STANCES,
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
+import { type MethodFile, reviewMethodOf } from "@/server/domain/stage-methods";
 
-// 観点ごとの、探すこと。立場の名前(`REVIEW_ASPECT_STANCES`)の後に続ける。
-// 理由: 書かないと、どの変更も同じ目で読み、影響の見落としと、場合分けの漏れが残るため。後から不具合が見つかった15件の PR では、この2つが14件だった。
-// 消してよい条件: 観点ごとの指摘と、監査の指摘の数を比べて、その観点の文を外しても、見落としが増えないことを確かめたとき。
-const LOOK_FOR = {
-  acceptance:
-    "頼まれたことと、渡した条件を、空、境界、失敗、途中でやめた場合まで満たすかを見ます。",
+// 観点ごとの、差し替えさせない決まり。見方のファイル(`afk-review-<観点>.md`)の後に続ける。
+// 理由: 影響の一覧は、人が PR で読み、設計どおりの欠陥を見逃さない決まりは、プロダクトの好みではないため。見方のファイルに置くと、差し替えで消える。
+// 消してよい条件: 影響の一覧を PR に出すのをやめたとき。設計の行は、設計どおりの欠陥を、ほかの観点がいつも挙げると確かめたとき。
+const FIXED_RULES: Partial<Record<ReviewAspect, string>> = {
   impact:
     "この変更で動きが変わる、ほかの場所、状態、場合をすべて挙げ、1つずつ、壊れないかを見ます。挙げた場所は、問題がなくても、見た結果を添えて、報告の `checked` に「**影響**: 」で始めて書いてください。1件に収まらなければ、3件までに分けてください。",
-  design:
-    "渡した設計と違う所、設計の前提が成り立っていない所、設計にあって作られていない所を見ます。設計どおりでも、壊れる所は指摘にしてください。",
-  ui: "見た目、操作、出力の文で、迷う所、読めない所、できなくなる操作を見ます。",
-  security:
-    "外からの入力、権限のない人の操作、秘密の値と個人情報の出る先を、悪用できないかを見ます。",
-  migration:
-    "今あるデータと、動いている前の版に当てたときに失敗しないか、途中で止まったときに続けられるか、戻せるかを見ます。",
-  interface:
-    "入力、出力、既定、エラーの形が変わって、今の使い方が壊れないか、文書と合うかを見ます。",
-  operation:
-    "量や頻度が増えたときに持つか、止まったときに気づけるか、設定と既定で安全に動くかを見ます。",
-} as const satisfies Record<ReviewAspect, string>;
+  design: "設計どおりでも、壊れる所は指摘にしてください。",
+};
 
-// 使う人の立場で、画面の決まりと先例に照らさせる行。
-// どのプロダクトのリポジトリにも効くように、決まりの文書の名前は書かず、リポジトリの指示から探させる。
-const UI_RULES_LINES = [
-  "    - リポジトリの指示(CLAUDE.md など)が指す、画面の決まりの文書に照らしてください。変えた部品や形の名前で検索して、関わる節を読みます。",
-  "    - 同じ画面と、リポジトリのほかの画面が、同じ問題を解いている既存の形(先例)とも比べてください。部品の選び方と、値の表し方(既定の値に従うか、上書きするかなど)です。",
-  "    - 食い違いは、決まりの文書の場所(ファイルと節)か、先例のファイルを本文に添えて、指摘にしてください。決まりの文書に反するものは、実害がなければ `nits` にしてください。再レビューで、書く指摘の範囲や印を絞るよう頼んだときは、その決まりに従ってください。",
-] as const;
+// 使う人の立場で、食い違いの書き方と印を決める行。
+// 理由: 差し替えで消えると、好みの違いまで重い印が付き、再レビューで、書く指摘を絞る決まりが守られないことがあるため。
+// 消してよい条件: 報告の `label` の欄の決まり(`reviewReportFieldLines`)だけで、画面の指摘の印が揃うと確かめたとき。
+const UI_FINDING_LINE =
+  "    - 食い違いは、決まりの文書の場所(ファイルと節)か、先例のファイルを本文に添えて、指摘にしてください。決まりの文書に反するものは、実害がなければ `nits` にしてください。再レビューで、書く指摘の範囲や印を絞るよう頼んだときは、その決まりに従ってください。";
+
+// 見方のファイルの1行目を、立場の名前の後に続けられるか。見出し、箇条書き、番号で始まる行は、続けると読めない。
+const OPENING_SENTENCE = /^[^\s\d#*>|`-].*。$/;
+
+// 1つの観点の行。見方のファイルが、いくつもの行を持つときは、続きを子の行にする。
+// 空の行は除く。段落を分けると、子が親から離れて読めるためである。
+function linesOfAspect(
+  aspect: ReviewAspect,
+  methods: readonly MethodFile[],
+): string[] {
+  const lines = (reviewMethodOf(aspect, methods) ?? "")
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "");
+  const [first = ""] = lines;
+  const opening = OPENING_SENTENCE.test(first) ? first : "";
+  return [
+    `  - \`${aspect}\`: ${REVIEW_ASPECT_STANCES[aspect]}です。${opening}${FIXED_RULES[aspect] ?? ""}`,
+    ...(opening === "" ? lines : lines.slice(1)).map((line) => `    ${line}`),
+    ...(aspect === "ui" ? [UI_FINDING_LINE] : []),
+  ];
+}
 
 /**
  * 当てはまる観点の立場に、1つずつ立って読ませる行。PR のレビューと、PR 前のレビューが共有する。
@@ -38,15 +46,19 @@ const UI_RULES_LINES = [
  * 子の箇条書きは、親の行と1つの段落に入れる。段落を分けると、子が親から離れて読める。
  *
  * @param aspects 変更に当てはまる観点(`aspectsOf`)。読ませる順。
+ * @param methods この実行に渡した手法のファイル。観点の見方(`afk-review-<観点>.md`)を使う。
  * @returns 頼みに足す行。
  */
-export function aspectLines(aspects: readonly ReviewAspect[]): string {
+export function aspectLines(
+  aspects: readonly ReviewAspect[],
+  methods: readonly MethodFile[],
+): string {
   return [
     "- 次の立場(観点)に、上から1つずつ立って読んでください。立場ごとに、「この変更なら、何が起きると困るか」を先に挙げ、それが起きる入力、状態、場所を探して、変更を崩しにかかってください。",
-    ...aspects.flatMap((aspect) => [
-      `  - \`${aspect}\`: ${REVIEW_ASPECT_STANCES[aspect]}です。${LOOK_FOR[aspect]}`,
-      ...(aspect === "ui" ? UI_RULES_LINES : []),
-    ]),
+    ...aspects.flatMap((aspect) => linesOfAspect(aspect, methods)),
+    // 理由: 見方は、プロダクトとリポジトリが差し替えられるので、書かないと、印や書く場所の決まりまで、差し替えた文が変えうるため。
+    // 消してよい条件: 見方のファイルを、差し替えられなくしたとき。
+    "  - 立場ごとの見方が、この頼みのほかの行と食い違うときは、ほかの行を優先してください。",
     "  - 指摘には、壊れる具体的な場面(入力、状態、場所)を書いてください。見つからない立場は、指摘なしでかまいません。何を探したかを、報告の `checked` に、すべての立場をまとめて1件で書いてください。",
   ].join("\n");
 }

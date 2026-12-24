@@ -1152,6 +1152,7 @@ function reviewTask(context: RunContext): string {
       mode: target.mode,
       ci: target.ci,
       aspects: target.aspects,
+      methods: context.methods,
       ...target.facts,
     },
     () => context.deps.ids.generate(),

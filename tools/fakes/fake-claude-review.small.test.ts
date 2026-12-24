@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { reviewExecutePrompt } from "@/server/application/run-work-item-review-prompts";
+import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -18,6 +19,9 @@ import {
   reviewOutputFor,
   reviewTriageFor,
 } from "./review-fixtures";
+
+// 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
+const METHODS = FACTORY_STAGE.methods ?? [];
 
 describe("isReviewPrompt", () => {
   test("takes the prompt that asks to read a pull request", () => {
@@ -66,6 +70,7 @@ describe("isReviewPrompt", () => {
         isReviewPrompt(
           preReviewPrompt(
             {
+              methods: METHODS,
               item: { title: "Show the stock", description: "Details" },
               patchPath: "/work/change.patch",
               aspects: ["acceptance", "impact"],

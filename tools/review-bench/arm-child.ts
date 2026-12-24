@@ -13,6 +13,7 @@ import type {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
+import type { MethodFile } from "@/server/domain/stage-methods";
 import type { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
 import { armRequestSchema } from "./arm-messages";
@@ -30,8 +31,22 @@ const reportModule = z.object({
   }),
 });
 
+// 手法のファイルを持たないコミットの頼みは、渡しても使わない。
+const stageModule = z.object({
+  FACTORY_STAGE: z.object({
+    methods: z.array(z.custom<MethodFile>()).default([]),
+  }),
+});
+
 const [tree = ""] = Bun.argv.slice(2);
 const request = armRequestSchema.parse(await Bun.stdin.json());
+
+// 本体のファイルを読むコードがない木では、手法のファイルもない。
+async function methodsOfTree(): Promise<readonly MethodFile[]> {
+  const path = join(tree, "src/server/infrastructure/agent/extension-files.ts");
+  if (!(await Bun.file(path).exists())) return [];
+  return stageModule.parse(await import(path)).FACTORY_STAGE.methods;
+}
 
 async function answer(): Promise<unknown> {
   if (request.kind === "report") {
@@ -55,6 +70,7 @@ async function answer(): Promise<unknown> {
       join(tree, "src/server/application/run-work-item-pre-review-prompts.ts")
     ),
   );
+  const methods = await methodsOfTree();
   const { verifiedChecks, nonce } = request;
   return {
     reviews: request.reviews.map(
@@ -69,6 +85,7 @@ async function answer(): Promise<unknown> {
             verifiedChecks,
             // 変えたファイルを知らないので、いつも見る観点だけで比べる。
             aspects: ["acceptance", "impact"],
+            methods,
           },
           () => `${nonce}-${count++}`,
         );

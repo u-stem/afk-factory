@@ -1739,13 +1739,14 @@ describe("createExtensionStore", () => {
       ).toEqual([true, true, true, true]);
     });
 
-    test("are all of the files that the factory bundles", async () => {
+    test("are all of the files on a design that the factory bundles", async () => {
       const { merged, sha } = await mergedWith({ "README.md": "x" });
 
       await writeExtensions(merged, sha);
 
       expect(
         readdirSync(join(runDir, "ext", "methods"))
+          .filter((name) => name.startsWith("afk-design-"))
           .map((name) => `ext/methods/${name}`)
           .toSorted(),
       ).toEqual(paths.toSorted());

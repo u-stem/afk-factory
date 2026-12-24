@@ -1,18 +1,24 @@
 import { describe, expect, test } from "bun:test";
 
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
+import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 import {
   designMethodsIn,
   isBlankMethod,
   METHOD_MAX_LENGTH,
   METHOD_NAMES,
   methodProblem,
+  REVIEW_METHOD_MAX_LENGTH,
+  reviewMethodOf,
 } from "@/server/domain/stage-methods";
 
 describe("METHOD_NAMES", () => {
-  test("has a file for every section of a design", () => {
+  test("has a file for every section of a design and every aspect of a review", () => {
     expect(METHOD_NAMES.join(" ")).toBe(
-      DESIGN_SECTION_KINDS.map((kind) => `afk-design-${kind}.md`).join(" "),
+      [
+        ...DESIGN_SECTION_KINDS.map((kind) => `afk-design-${kind}.md`),
+        ...REVIEW_ASPECTS.map((aspect) => `afk-review-${aspect}.md`),
+      ].join(" "),
     );
   });
 });
@@ -46,6 +52,21 @@ describe("methodProblem", () => {
   });
 
   test.each([
+    [REVIEW_METHOD_MAX_LENGTH, undefined],
+    [REVIEW_METHOD_MAX_LENGTH + 1, "method_too_long" as const],
+  ])(
+    "holds the method of a review to a shorter limit (%i)",
+    (length, problem) => {
+      expect(
+        methodProblem({
+          name: "afk-review-security.md",
+          content: "x".repeat(length),
+        }),
+      ).toBe(problem);
+    },
+  );
+
+  test.each([
     "afk-design.md.bak",
     "afk-design-datas.md",
     "AFK-design-data.md",
@@ -77,5 +98,19 @@ describe("designMethodsIn", () => {
       screen: "/runs/1/ext/methods/afk-design-screen.md",
       data: "/runs/1/ext/methods/afk-design-data.md",
     });
+  });
+});
+
+describe("reviewMethodOf", () => {
+  const methods = [
+    { name: "afk-review-security.md", content: "Look at keys." },
+  ];
+
+  test("gives the text of the aspect", () => {
+    expect(reviewMethodOf("security", methods)).toBe("Look at keys.");
+  });
+
+  test("gives nothing for an aspect without a file", () => {
+    expect(reviewMethodOf("impact", methods)).toBeUndefined();
   });
 });
