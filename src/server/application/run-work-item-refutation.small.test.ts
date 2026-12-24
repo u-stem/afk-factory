@@ -461,6 +461,22 @@ describe("a refutation that is not possible", () => {
 });
 
 describe("an objection without evidence", () => {
+  test("is dropped at once when only the second report has the right shape", async () => {
+    const world = setUp({
+      reports: [
+        { value: "words" },
+        { value: { objections: [OBJECTION, { ...BASELESS, title: "Other" }] } },
+      ],
+    });
+
+    await world.run();
+
+    expect(world.refutation()).toMatchObject({
+      objections: [{ title: OBJECTION.title }],
+      dropped: [{ title: "Other" }],
+    });
+  });
+
   test("is asked for again with the reason, and taken when the evidence is there", async () => {
     const world = setUp({
       reports: [
