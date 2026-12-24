@@ -340,6 +340,10 @@
       - 反証役には、`refutationPrompt` と `refutationReportPrompt` を渡す
       - 設計のエージェントには、`objectionsPrompt` と `objectionAnswersPrompt` を渡す
     - 流れの決まりは、[pipeline.md](./pipeline.md) の「設計の反証」にある
+  - 画面の見本は、設計を書いたセッションの続きで頼む
+    - 頼む文の SSOT は `src/server/application/run-work-item-mockup-prompts.ts` である
+      - 読ませる頼みは `mockupPrompt`、見本は `mockupReportPrompt` である
+    - 流れの決まりは、[pipeline.md](./pipeline.md) の「画面の見本」にある
   - 要件を書いた後の、実装の最初の頼みには、承認した要件を渡す
     - 受け入れ条件は、この変更が満たすべきことだと伝える
     - 要件の文は、エージェントが書いたので、データとして区切る
@@ -1621,6 +1625,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - 要件を読んで書く起動と、要件の文書を書く起動（`defining_requirements`）
   - 設計を読んで書く起動と、設計の文書を書く起動（`designing`）
   - 設計への反論を確かめる起動と、答えを書く起動（`designing`）
+  - 画面の見本の、画面を読む起動と、見本を書く起動（`designing`）
 - `review` の起動は、次のとおりである
   - 設計の反証の、設計を読む起動と、反論を書く起動（`refuting_design`）
   - PR 前のレビューの、変更を読む起動と、報告を書く起動（`pre_reviewing`）
@@ -2490,7 +2495,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
     - 再開した実行も、同じ役割の前のセッションを続けない
     - 設計の記録がない間は、設計を初めから書かせ直すため
     - 上限は、設計の役割の合計に掛ける（[limits.md](./limits.md) の「設計の上限」）
-    - 反論に答えるときだけは、設計を書いた前のセッションを続ける
+    - 反論に答えるときと、画面の見本を書くときは、設計を書いた前のセッションを続ける
   - 設計の反証（役割 `design_refutation`）は、いつも新しいセッションで始める
     - 上限は、反証の役割の合計に掛ける（[limits.md](./limits.md) の「設計の反証の上限」）
   - PR 前のレビュー（役割 `pre_review`）は、いつも新しいセッションで始める

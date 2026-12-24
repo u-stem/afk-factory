@@ -11,7 +11,10 @@ import {
   type MockupSummary,
 } from "@/server/domain/design-mockup";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runDesignMockups } from "@/server/infrastructure/db/schema";
+import {
+  runDesignMockups,
+  runDesigns,
+} from "@/server/infrastructure/db/schema";
 
 type Row = typeof runDesignMockups.$inferSelect;
 
@@ -85,6 +88,14 @@ export function createSqliteDesignMockupRepository(
   return {
     record(mockup) {
       const { runId, outcome, reason, costUsd, activeMs, createdAt } = mockup;
+      const design = db
+        .select({ approvedAt: runDesigns.approvedAt })
+        .from(runDesigns)
+        .where(eq(runDesigns.runId, runId))
+        .get();
+      if (design !== undefined && design.approvedAt !== null) {
+        throw new Error(`The design of the run ${runId} is already approved`);
+      }
       const added = db
         .insert(runDesignMockups)
         .values({

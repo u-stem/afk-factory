@@ -5,7 +5,10 @@ import { eq } from "drizzle-orm";
 import type { NewRunDesign } from "@/server/domain/design";
 import type { MockupResult } from "@/server/domain/design-mockup";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runDesignMockups } from "@/server/infrastructure/db/schema";
+import {
+  runDesignMockups,
+  runDesigns,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import {
   createSqliteRunDesignRepository,
@@ -106,6 +109,15 @@ describe("createSqliteDesignMockupRepository", () => {
 
     expect(() => mockups().record({ ...BASE, ...DRAWN })).toThrow(
       "The run run-1 already has a mockup",
+    );
+  });
+
+  test("refuses a mockup for a design that a person approved", () => {
+    designs().record(DESIGN);
+    db.update(runDesigns).set({ approvedAt: AT, approvedDigest: "d" }).run();
+
+    expect(() => mockups().record({ ...BASE, ...DRAWN })).toThrow(
+      "The design of the run run-1 is already approved",
     );
   });
 

@@ -33,6 +33,10 @@ import {
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
 import {
+  mockupPrompt,
+  mockupReportPrompt,
+} from "@/server/application/run-work-item-mockup-prompts";
+import {
   parentPlan,
   UNREADABLE_PARENT_PLAN,
 } from "@/server/application/run-work-item-parent-prompts";
@@ -1208,6 +1212,16 @@ export const PROMPT_TARGETS = {
     objectionsPrompt(objectionsOf(sample), sampleNonce),
   ],
   objectionAnswersPrompt: objectionAnswers,
+  mockupPrompt: () => [
+    mockupPrompt("/runs/run-1/ext/methods/afk-design-screen.md"),
+    mockupPrompt(undefined),
+  ],
+  mockupReportPrompt: () =>
+    ANSWER_FORMS.flatMap((form) =>
+      ([undefined, "shape", "too_long", "nothing"] as const).map((refusal) =>
+        mockupReportPrompt(form, refusal),
+      ),
+    ),
   investigationPrompt: (sample) =>
     nameUsesOf(sample).map((uses) =>
       investigationPrompt(itemOf(sample), sampleNonce, uses),

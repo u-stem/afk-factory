@@ -1,5 +1,7 @@
 import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-sessions";
 import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
+import type { DesignMockupFormat } from "@/server/application/ports/design-mockup-format";
+import type { DesignMockupRepository } from "@/server/application/ports/design-mockup-repository";
 import type { DesignRefutationFormat } from "@/server/application/ports/design-refutation-format";
 import type { DesignRefutationRepository } from "@/server/application/ports/design-refutation-repository";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
@@ -28,6 +30,7 @@ import type {
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
+import type { DesignMockup } from "@/server/domain/design-mockup";
 import type { DesignRefutation } from "@/server/domain/design-refutation";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -512,6 +515,30 @@ export function createFakeDesignRefutations(
   };
 }
 
+/**
+ * メモリに持つ、画面の見本の保存先。
+ *
+ * @returns 保存先と、足した記録を並べる `rows`。
+ */
+export function createFakeDesignMockups(): Pick<
+  DesignMockupRepository,
+  "record"
+> & { rows(): readonly DesignMockup[] } {
+  const stored: DesignMockup[] = [];
+  return {
+    record: (mockup) => {
+      stored.push(mockup);
+    },
+    rows: () => stored,
+  };
+}
+
+/** エージェントが、いつも画面のない変更だと答える、結果の形。画面の見本を確かめないテストが使う。 */
+export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
+  jsonSchema: '{"title":"mockup"}',
+  parse: () => ({ html: null, reason: "No screen.", openPoints: [] }),
+};
+
 /** 反証役が、いつも反論なしと答える、結果の形。反証を確かめないテストが使う。 */
 export const NO_OBJECTIONS_FORMAT: DesignRefutationFormat = {
   objections: { jsonSchema: '{"title":"objections"}', parse: () => [] },
@@ -812,6 +839,8 @@ export function fakeContext(
       requirementsFormat: { jsonSchema: "{}", parse: unused },
       designFormat: { jsonSchema: "{}", parse: unused },
       designRefutationFormat: NO_OBJECTIONS_FORMAT,
+      designMockups: createFakeDesignMockups(),
+      designMockupFormat: NO_MOCKUP_FORMAT,
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
       reviewCoordination: { jsonSchema: "{}", parse: unused },

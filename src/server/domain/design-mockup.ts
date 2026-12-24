@@ -3,6 +3,7 @@ import {
   REFUTATION_SKIP_REASONS,
 } from "@/server/domain/design-refutation";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { clip, oneLine, type Tally } from "@/server/domain/report-text";
 
 /** 見本を作らなかった理由の値。実行の金額か時間の残りが足りない。反証を見送る理由と、同じ値を使う。 */
 const MOCKUP_SKIP_REASONS = REFUTATION_SKIP_REASONS;
@@ -17,6 +18,91 @@ const MOCKUP_FAILURE_REASONS = [
   "no_mockup",
   "unreadable_record",
 ] as const;
+
+/**
+ * 見本の、金額と時間と大きさの上限。設定にはしない。設計のセッションの上限(`DESIGN_LIMITS`)とは、別に持つ。
+ *
+ * - `capUsd` と `capMs`: 見本を頼み始めてから、書き終えるまでに掛ける。3枚を測った値(0.71〜1.29米ドル、81〜129秒)に、頼み直し1回の分を足しても収まるように決めた
+ * - `reserveUsd` と `reserveMs`: 見本の後に、実装を始める分として、実行の残りに取っておく
+ * - `html`、`reason`、`openPoint`: 長さ(コードポイントの数)。`openPoints` は件数
+ */
+export const MOCKUP_LIMITS = {
+  capUsd: 2,
+  capMs: 10 * 60_000,
+  reserveUsd: 0.5,
+  reserveMs: 5 * 60_000,
+  html: 40_000,
+  reason: 200,
+  openPoints: 3,
+  openPoint: 300,
+} as const;
+
+/**
+ * 見本を頼まない理由を決める。書けた設計の実装を、見本のために失わないためである。
+ *
+ * 理由が両方に当たるときは、金額を先に返す。
+ *
+ * @param left 実行の金額と時間の残り。
+ * @returns 頼まない理由。頼むなら undefined。
+ */
+export function mockupSkipReason(left: {
+  readonly budgetUsd: number;
+  readonly timeMs: number;
+}): (typeof MOCKUP_SKIP_REASONS)[number] | undefined {
+  const { capUsd, capMs, reserveUsd, reserveMs } = MOCKUP_LIMITS;
+  if (left.budgetUsd < capUsd + reserveUsd) return "budget_short";
+  if (left.timeMs < capMs + reserveMs) return "time_short";
+  return undefined;
+}
+
+/** エージェントが答えた見本。形は確かめてあり、長さと中身は、まだ見ていない。 */
+export type MockupDraft = {
+  /** 見本の HTML。画面がない変更では null。 */
+  readonly html: string | null;
+  /** 見本を作らない理由。見本があれば null。 */
+  readonly reason: string | null;
+  readonly openPoints: readonly string[];
+};
+
+/** 見本の答えを受け取らない理由。頼み直す文で伝える。 */
+export type MockupRefusal = "shape" | "too_long" | "nothing";
+
+/**
+ * エージェントの答えを、見本か、作らない理由として読む。
+ *
+ * 長すぎる HTML は、切ると崩れるので、受け取らない。決まっていない点と理由は、長さと件数をそろえる。
+ *
+ * @param draft 形を確かめた答え。形が合わなければ undefined。
+ * @returns 見本か、作らない理由。受け取らなければ、その理由。
+ */
+export function readMockup(draft: MockupDraft | undefined):
+  | {
+      readonly refusal?: undefined;
+      readonly result: Extract<
+        MockupResult,
+        { outcome: "drawn" | "not_needed" }
+      >;
+    }
+  | { readonly refusal: MockupRefusal } {
+  if (draft === undefined) return { refusal: "shape" };
+  const tally: Tally = { truncated: false };
+  const html = clip(draft.html ?? "", MOCKUP_LIMITS.html, tally);
+  if (html === "") {
+    const reason = lineOf(draft.reason ?? "", MOCKUP_LIMITS.reason);
+    return reason === ""
+      ? { refusal: "nothing" }
+      : { result: { outcome: "not_needed", reason } };
+  }
+  if (tally.truncated) return { refusal: "too_long" };
+  const openPoints = draft.openPoints
+    .map((point) => lineOf(point, MOCKUP_LIMITS.openPoint))
+    .filter((point) => point !== "")
+    .slice(0, MOCKUP_LIMITS.openPoints);
+  return { result: { outcome: "drawn", reason: null, html, openPoints } };
+}
+
+const lineOf = (text: string, limit: number) =>
+  oneLine(text, limit, { truncated: false });
 
 /** 値が、見本を作らなかった理由かを答える。 */
 export function isMockupSkipReason(

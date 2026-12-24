@@ -8,6 +8,10 @@ import {
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
 import { reportPrompt } from "@/server/application/run-work-item-investigation-prompts";
+import {
+  mockupPrompt,
+  mockupReportPrompt,
+} from "@/server/application/run-work-item-mockup-prompts";
 import { preReviewReportPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import {
   entryRepliesPrompt,
@@ -41,6 +45,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
@@ -57,6 +62,7 @@ import {
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
+  FAKE_MOCKUP,
   initEvent,
   isClaimJudgeSchema,
   isDocumentReadPrompt,
@@ -351,6 +357,15 @@ describe("textAnswer", () => {
     ).toEqual([]);
   });
 
+  test("draws a mockup in a json block that its reader accepts", () => {
+    const text = textAnswer(mockupReportPrompt("text"), SESSION);
+
+    expect(DESIGN_MOCKUP_FORMAT.parse(parseJsonAnswer(text))).toEqual({
+      ...FAKE_MOCKUP,
+      openPoints: [],
+    });
+  });
+
   test("keeps every finding as a coordinator in a json block that its reader accepts", () => {
     const text = textAnswer(
       coordinationReportPrompt(false, false, "text"),
@@ -422,6 +437,10 @@ describe("isDocumentReadPrompt", () => {
     );
 
     expect(isDocumentReadPrompt(prompt)).toBe(true);
+  });
+
+  test("is true for the prompt that asks to read for a mockup", () => {
+    expect(isDocumentReadPrompt(mockupPrompt(undefined))).toBe(true);
   });
 
   test("is false for the prompt that asks to implement", () => {
