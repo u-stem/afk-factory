@@ -25,6 +25,10 @@ import {
   MUST_DEPTH_KEYS,
   PRE_PR_RESULT_KEYS,
 } from "@/server/domain/metrics";
+import {
+  ASPECT_KEYS,
+  AUDIT_ASPECT_KEYS,
+} from "@/server/domain/metrics-aspects";
 import { GATE_REDO_ROUTES } from "@/server/domain/metrics-send-backs";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
@@ -549,6 +553,21 @@ const sendBackMetrics = z.object({
   }),
 });
 
+// 観点ごとの、レビューと監査の数字。鍵は domain の一覧から作る。観点を足したときに、この定義を直し忘れて、結果から落とさないため。
+// 数だけを返す。指摘の文は、エージェントが書いた文なので、持たない。
+const aspectReviewCounts = z.record(
+  z.enum(ASPECT_KEYS),
+  z.object({ reviews: count, findings: count, must: count }),
+);
+const aspectMetrics = z.object({
+  prePrReviews: aspectReviewCounts,
+  reviews: aspectReviewCounts,
+  audits: z.object({
+    count,
+    findings: z.record(z.enum(AUDIT_ASPECT_KEYS), count),
+  }),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -607,18 +626,21 @@ export const metrics = z.object({
   modelCalls: modelCallMetrics,
   // 差し戻しと修正依頼。区切りごとの数字には入らない(`seriesMetrics`)。
   sendBacks: sendBackMetrics,
+  // 観点ごとの、レビューと監査の数字。区切りごとの数字には入らない(`seriesMetrics`)。
+  byAspect: aspectMetrics,
 });
 
-/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
 const seriesMetrics = metrics.omit({
   byChange: true,
   prePrReviews: true,
   modelCalls: true,
   sendBacks: true,
+  byAspect: true,
 });
 
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いた形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いた形である。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({

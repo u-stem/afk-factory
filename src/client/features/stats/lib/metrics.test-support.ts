@@ -157,6 +157,39 @@ export function modelCallMetrics(
   return { ...NO_MODEL_CALLS, ...overrides };
 }
 
+// 観点ごとに何も数えていない形。
+const NO_ASPECT_COUNTS = {
+  acceptance: { reviews: 0, findings: 0, must: 0 },
+  impact: { reviews: 0, findings: 0, must: 0 },
+  design: { reviews: 0, findings: 0, must: 0 },
+  ui: { reviews: 0, findings: 0, must: 0 },
+  security: { reviews: 0, findings: 0, must: 0 },
+  migration: { reviews: 0, findings: 0, must: 0 },
+  interface: { reviews: 0, findings: 0, must: 0 },
+  operation: { reviews: 0, findings: 0, must: 0 },
+  unrecorded: { reviews: 0, findings: 0, must: 0 },
+} as const satisfies Metrics["byAspect"]["reviews"];
+
+const NO_ASPECTS: Metrics["byAspect"] = {
+  prePrReviews: NO_ASPECT_COUNTS,
+  reviews: NO_ASPECT_COUNTS,
+  audits: {
+    count: 0,
+    findings: {
+      acceptance: 0,
+      impact: 0,
+      design: 0,
+      ui: 0,
+      security: 0,
+      migration: 0,
+      interface: 0,
+      operation: 0,
+      none: 0,
+      unrecorded: 0,
+    },
+  },
+};
+
 // 差し戻しを数えていない形。画面は差し戻しを出さないので、形だけをそろえる。
 const NO_SEND_BACKS: Metrics["sendBacks"] = {
   gateRedos: {
@@ -284,6 +317,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     prePrReviews: NO_PRE_PR_REVIEWS,
     modelCalls: SOME_MODEL_CALLS,
     sendBacks: NO_SEND_BACKS,
+    byAspect: NO_ASPECTS,
     ...overrides,
   };
 }
@@ -317,7 +351,7 @@ export function emptyMetrics(): Metrics {
   });
 }
 
-// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を持たない。
+// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を持たない。
 function withoutBreakdown(
   full: Metrics,
 ): MetricsSeries["buckets"][number]["metrics"] {
@@ -326,6 +360,7 @@ function withoutBreakdown(
     prePrReviews: _prePrReviews,
     modelCalls: _modelCalls,
     sendBacks: _sendBacks,
+    byAspect: _byAspect,
     ...series
   } = full;
   return series;

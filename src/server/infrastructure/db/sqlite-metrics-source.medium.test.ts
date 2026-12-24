@@ -11,6 +11,7 @@ import {
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  audits,
   changeRequestEntries,
   changeRequests,
   designRedos,
@@ -1568,6 +1569,13 @@ describe("the reviews", () => {
         activeMs: 300,
         findingLabels: ["must", "q"],
         mustDepths: ["unrecorded"],
+        aspectReading: {
+          aspects: null,
+          findings: [
+            { aspect: null, label: "must" },
+            { aspect: null, label: "q" },
+          ],
+        },
         changeSummary: null,
       },
     ]);
@@ -1959,6 +1967,10 @@ describe("the pre-PR reviews", () => {
           costUsd: 0.5,
           findingLabels: ["must"],
           mustDepths: ["unrecorded"],
+          aspectReading: {
+            aspects: null,
+            findings: [{ aspect: null, label: "must" }],
+          },
         },
       ]);
     });
@@ -2027,6 +2039,10 @@ describe("the pre-PR reviews", () => {
             costUsd: 0.5,
             findingLabels: ["must"],
             mustDepths: ["unrecorded"],
+            aspectReading: {
+              aspects: null,
+              findings: [{ aspect: null, label: "must" }],
+            },
           },
         },
       ]);
@@ -2045,6 +2061,10 @@ describe("the pre-PR reviews", () => {
             costUsd: 0.5,
             findingLabels: ["must"],
             mustDepths: ["unrecorded"],
+            aspectReading: {
+              aspects: null,
+              findings: [{ aspect: null, label: "must" }],
+            },
           },
         },
       ]);
@@ -2067,12 +2087,20 @@ describe("the pre-PR reviews", () => {
           costUsd: 0.5,
           findingLabels: ["imo"],
           mustDepths: [],
+          aspectReading: {
+            aspects: null,
+            findings: [{ aspect: null, label: "imo" }],
+          },
         },
         {
           outcome: "reviewed",
           costUsd: 0.5,
           findingLabels: ["must"],
           mustDepths: ["unrecorded"],
+          aspectReading: {
+            aspects: null,
+            findings: [{ aspect: null, label: "must" }],
+          },
         },
       ]);
     });
@@ -3023,5 +3051,116 @@ describe("the series scope", () => {
         .read(PERIOD, "series")
         .reviews.map((review) => review.changeSummary),
     ).toEqual([null]);
+  });
+});
+
+describe("the aspects of the findings of the audits", () => {
+  function addAudit(id: string) {
+    addItem(id, "investigation");
+    db.insert(audits)
+      .values({
+        workItemId: id,
+        runId: `origin-${id}`,
+        mergeCommitSha: "a".repeat(40),
+        createdAt: CREATED_AT,
+      })
+      .run();
+  }
+
+  function addReport(
+    workItemId: string,
+    id: string,
+    startedAt: Date,
+    aspects: readonly string[],
+    finishedAt = startedAt,
+  ) {
+    addRun(id, workItemId, startedAt, {
+      finishedAt,
+      result: "succeeded",
+      report: {
+        overview: null,
+        conclusion: "指摘あり",
+        confidence: null,
+        confidenceReason: null,
+        findings: aspects.map((aspect) => ({
+          title: "【中】A",
+          body: `防げた段: 実装\n直す所: プロダクトのコード\n改善案: なし\n観点: ${aspect}`,
+          references: [],
+        })),
+        scope: [],
+        unverified: [],
+        nextSteps: [],
+        unstructured: false,
+        truncated: false,
+      },
+    });
+  }
+
+  const read = (scope?: "series") =>
+    createSqliteMetricsSource(db).read(PERIOD, scope).auditAspects;
+
+  test("are read from every finding, also from those that chose no proposal", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact", "なし", "speed"]);
+
+    expect(read()).toEqual([["impact", "none", null]]);
+  });
+
+  test("are put in the period by the time the report was finished", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", CREATED_AT, ["impact"], INSIDE);
+    addAudit("audit-2");
+    addReport("audit-2", "run-2", INSIDE, ["ui"], OUTSIDE);
+
+    expect(read()).toEqual([["impact"]]);
+  });
+
+  test("are read from the newest report of an audit only", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+    addReport("audit-1", "run-2", LATER, ["ui"]);
+
+    expect(read()).toEqual([["ui"]]);
+  });
+
+  test("are read from the last report when a later run ended without one", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+    addRun("run-2", "audit-1", LATER, { finishedAt: LATER, result: "failed" });
+
+    expect(read()).toEqual([["impact"]]);
+  });
+
+  test("are read from the later attempt when both started at the same time", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+    addReport("audit-1", "run-2", INSIDE, ["ui"]);
+    db.update(runs).set({ attempt: 2 }).where(eq(runs.id, "run-2")).run();
+
+    expect(read()).toEqual([["ui"]]);
+  });
+
+  test("count an audit without findings as an empty list", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, []);
+
+    expect(read()).toEqual([[]]);
+  });
+
+  test("leave out the reports of other investigations and those that cannot be read", () => {
+    addItem("item-1", "investigation");
+    addReport("item-1", "run-1", INSIDE, ["impact"]);
+    addAudit("audit-1");
+    addReport("audit-1", "run-2", INSIDE, ["ui"]);
+    db.update(runs).set({ report: "{" }).where(eq(runs.id, "run-2")).run();
+
+    expect(read()).toEqual([]);
+  });
+
+  test("are not read for the series", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+
+    expect(read("series")).toEqual([]);
   });
 });

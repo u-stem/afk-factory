@@ -23,6 +23,7 @@ const EMPTY: Metrics = computeMetrics({
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
+  auditAspects: [],
 });
 
 // 2026-12-06 の昼(JST)。

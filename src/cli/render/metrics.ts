@@ -8,6 +8,9 @@ import {
   FINDING_OUTCOMES,
 } from "@/shared/finding-fix-text";
 import {
+  ASPECT_ROWS,
+  ASPECT_TEXT,
+  aspectAuditCountText,
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
@@ -458,6 +461,48 @@ function prePrResultTable(
   );
 }
 
+// レビューと監査の指摘を、観点で分けた表。「PR 前」と「PR 後」の列は、その観点を見させたレビューの数で、右の2列が、その指摘と `must` の数である。見出しの対応は、docs/reference/metrics.md の「観点ごとの数字」にある。
+// 見させた回数が違う観点を、指摘の数だけで比べないように、レビューの数を並べる。
+// 「どれにも当たらない」は監査だけの答えなので、レビューの列は空にする。
+function aspectLines(
+  { prePrReviews, reviews, audits }: Metrics["byAspect"],
+  env: RenderEnv,
+): string[] {
+  const cells = (
+    counts: Metrics["byAspect"]["reviews"],
+    key: (typeof ASPECT_ROWS)[number]["key"],
+  ): string[] => {
+    if (key === "none") return ["", "", ""];
+    const { reviews: read, findings, must } = counts[key];
+    return [read, findings, must].map(String);
+  };
+  const table = groupTable(
+    [
+      ASPECT_TEXT.title,
+      "PR 前",
+      "指摘",
+      REVIEW_FINDING_LABEL_TEXT.must,
+      "PR 後",
+      "指摘",
+      REVIEW_FINDING_LABEL_TEXT.must,
+      "監査の指摘",
+    ],
+    ASPECT_ROWS.map(({ key, label }) => [
+      label,
+      ...cells(prePrReviews, key),
+      ...cells(reviews, key),
+      String(audits.findings[key]),
+    ]),
+    env,
+  );
+  return [
+    ...[ASPECT_TEXT.note, aspectAuditCountText(audits.count)].map(
+      (text) => `${INDENT}${env.style.dim(text)}`,
+    ),
+    ...table,
+  ];
+}
+
 // PR 前と PR 後のレビューが、`must` を見たかの、2×2の表。最後の行と最後の列は、合計である。
 // 行が PR 前、列が PR 後。左下の「PR 前は見なかったが、PR 後は見た」が、PR 前のレビューの見逃しである。
 function prePrAgreementTable(
@@ -763,6 +808,9 @@ export function renderMetrics(
     ...section(PRE_PR_REVIEW_LABEL, prePrBlock),
     "",
     ...prePrAgreementTable(metrics.prePrReviews.agreement, env),
+    "",
+    style.bold(ASPECT_TEXT.title),
+    ...aspectLines(metrics.byAspect, env),
     "",
     style.bold(SEND_BACK_TEXT.title),
     ...sendBackLines(metrics.sendBacks, env),

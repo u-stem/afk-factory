@@ -9,6 +9,7 @@ import {
   isNull,
   ne,
   not,
+  notExists,
   notInArray,
   or,
   type SQL,
@@ -17,6 +18,7 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
+import { auditFindingAspectOf } from "@/server/domain/audit-attribution";
 import {
   entryKindsAnswering,
   FINDING_ENTRY_KINDS,
@@ -55,6 +57,7 @@ import {
   within,
 } from "@/server/infrastructure/db/run-filters";
 import {
+  audits,
   changeRequestEntries,
   changeRequests,
   designRedos,
@@ -76,6 +79,7 @@ import {
   findingEntryQuery,
 } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { readPrePrReview } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
+import { parseStoredReport } from "@/server/infrastructure/investigation-report";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
@@ -824,6 +828,47 @@ function readModelCalls(
   };
 }
 
+// 監査ごとの、すべての指摘の観点。指摘のない監査も、空の並びで返す。報告が確定した時刻(実行を終えた時刻)で期間に入れる。
+// 改善案に当たった記録(`audit_proposal_sightings`)からは数えない。改善案が「なし」の指摘と、読めなかった指摘が、記録にないためである。
+// やり直しで報告が書き直された監査は、最新の報告だけを読む。同じ指摘を、二重に数えないためである。
+// 報告を読み戻せない監査は、入れない。ほかの数字を読めなくしないよう、投げない。
+function readAuditAspects(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): MetricsInput["auditAspects"] {
+  const later = alias(runs, "later_runs");
+  return db
+    .select({ report: runs.report })
+    .from(audits)
+    .innerJoin(runs, eq(runs.workItemId, audits.workItemId))
+    .where(
+      and(
+        within(runs.finishedAt, period),
+        isNotNull(runs.report),
+        notExists(
+          db
+            .select({ id: later.id })
+            .from(later)
+            .where(
+              and(
+                eq(later.workItemId, runs.workItemId),
+                isNotNull(later.report),
+                sql`(${later.startedAt}, ${later.attempt}) > (${runs.startedAt}, ${runs.attempt})`,
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(runs.startedAt), asc(runs.id))
+    .all()
+    .flatMap((row) => {
+      const stored = parseStoredReport(row.report);
+      return stored.kind === "report"
+        ? [stored.report.findings.map(({ body }) => auditFindingAspectOf(body))]
+        : [];
+    });
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -904,6 +949,8 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
           scope === "series"
             ? EMPTY_SEND_BACK_INPUT
             : readSendBacks(db, period),
+        // 区切りごとの数字(`series`)は、観点ごとの数字を使わないので、読まない。
+        auditAspects: scope === "series" ? [] : readAuditAspects(db, period),
       };
     },
   };

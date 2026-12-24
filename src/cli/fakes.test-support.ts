@@ -761,6 +761,49 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
   };
 }
 
+// 観点ごとの数字の見本。観点を記録する前のレビューと監査も含む。
+function byAspect(): Metrics["byAspect"] {
+  return {
+    prePrReviews: {
+      acceptance: { reviews: 4, findings: 3, must: 1 },
+      impact: { reviews: 4, findings: 2, must: 1 },
+      design: { reviews: 0, findings: 0, must: 0 },
+      ui: { reviews: 1, findings: 1, must: 0 },
+      security: { reviews: 0, findings: 0, must: 0 },
+      migration: { reviews: 0, findings: 0, must: 0 },
+      interface: { reviews: 0, findings: 0, must: 0 },
+      operation: { reviews: 0, findings: 0, must: 0 },
+      unrecorded: { reviews: 2, findings: 5, must: 2 },
+    },
+    reviews: {
+      acceptance: { reviews: 3, findings: 2, must: 0 },
+      impact: { reviews: 3, findings: 1, must: 1 },
+      design: { reviews: 0, findings: 0, must: 0 },
+      ui: { reviews: 0, findings: 0, must: 0 },
+      security: { reviews: 0, findings: 0, must: 0 },
+      migration: { reviews: 0, findings: 0, must: 0 },
+      interface: { reviews: 0, findings: 0, must: 0 },
+      operation: { reviews: 0, findings: 0, must: 0 },
+      unrecorded: { reviews: 1, findings: 10, must: 0 },
+    },
+    audits: {
+      count: 9,
+      findings: {
+        acceptance: 1,
+        impact: 3,
+        design: 0,
+        ui: 0,
+        security: 0,
+        migration: 0,
+        interface: 0,
+        operation: 0,
+        none: 2,
+        unrecorded: 7,
+      },
+    },
+  };
+}
+
 // 差し戻しの見本。戻り方と理由の区分は、どれも1件以上か、0件のものを混ぜる。
 function sendBacks(): Metrics["sendBacks"] {
   return {
@@ -954,11 +997,12 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     prePrReviews: prePrReviews(),
     modelCalls: modelCalls(),
     sendBacks: sendBacks(),
+    byAspect: byAspect(),
     ...overrides,
   };
 }
 
-// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を持たない。
+// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を持たない。
 function seriesMetrics(
   overrides: Partial<Metrics> = {},
 ): MetricsSeries["buckets"][number]["metrics"] {
@@ -967,6 +1011,7 @@ function seriesMetrics(
     prePrReviews: _prePrReviews,
     modelCalls: _modelCalls,
     sendBacks: _sendBacks,
+    byAspect: _byAspect,
     ...series
   } = metrics(overrides);
   return series;

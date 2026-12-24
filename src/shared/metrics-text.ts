@@ -419,3 +419,41 @@ export function modelCallEmptyText(launches: number): string {
 export function modelCallOthersLabel(models: number): string {
   return `そのほか${models}件`;
 }
+
+/** 観点ごとの数字の、行の鍵。監査だけが使う `none`(どの観点にも当たらない)も含む。 */
+type AspectRowKey = keyof Metrics["byAspect"]["audits"]["findings"];
+
+/**
+ * 観点ごとの数字の行。`afkctl metrics` が、この順に並べる。
+ *
+ * 順は、サーバーの `AUDIT_ASPECT_KEYS`(`src/server/domain/metrics-aspects.ts`)と同じである。テストが突き合わせる。
+ * 観点の ID は、レビューの頼みと監査の指摘に書かせる値なので、名前と一緒に出す。
+ */
+export const ASPECT_ROWS = [
+  { key: "acceptance", label: "acceptance（受け入れる人）" },
+  { key: "impact", label: "impact（今ある機能を守る人）" },
+  { key: "design", label: "design（設計した人）" },
+  { key: "ui", label: "ui（使う人）" },
+  { key: "security", label: "security（攻撃する人）" },
+  { key: "migration", label: "migration（切り替える人）" },
+  { key: "interface", label: "interface（つなぐ相手）" },
+  { key: "operation", label: "operation（運用する人）" },
+  { key: "none", label: "どれにも当たらない" },
+  { key: "unrecorded", label: "記録なし" },
+] as const satisfies readonly { key: AspectRowKey; label: string }[];
+
+/** 観点ごとの数字の節の、見出しと説明。`afkctl metrics` だけが出す。 */
+export const ASPECT_TEXT = {
+  title: "観点",
+  /** 表の列の読み方。「PR 前」と「PR 後」は、指摘の数ではない。 */
+  note: "「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
+} as const;
+
+/**
+ * 観点の表に数えた、監査の数の文。
+ *
+ * @param count 監査の数。指摘のない監査も含む。
+ */
+export function aspectAuditCountText(count: number): string {
+  return `数えた監査は${count}件です。`;
+}

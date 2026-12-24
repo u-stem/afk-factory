@@ -12,6 +12,8 @@ import {
   AUDIT_SEVERITIES,
   AUDIT_STAGE_LINE_LABEL,
   AUDIT_TARGET_LINE_LABEL,
+  type AuditFindingAspect,
+  auditFindingAspectOf,
   isAuditFixTarget,
   isAuditPreventableStage,
   isAuditSeverity,
@@ -673,5 +675,32 @@ describe("proposalTitleKey", () => {
 
   test("keeps a title that differs by a letter apart", () => {
     expect(proposalTitleKey("a")).not.toBe(proposalTitleKey("b"));
+  });
+});
+
+describe("auditFindingAspectOf", () => {
+  const HEAD = "防げた段: 実装\n直す所: プロダクトのコード\n改善案: なし";
+
+  test.each<[string, string, AuditFindingAspect | null]>([
+    ["an id", "観点: impact", "impact"],
+    ["a full-width colon", "観点：ui", "ui"],
+    ["full-width letters", "観点: ｕｉ", "ui"],
+    ["none", "観点: なし", "none"],
+    ["none with a reason", "観点: なし(PR の本文の誤り)", "none"],
+    ["another word", "観点: なしではない", null],
+    ["an unknown word", "観点: speed", null],
+  ])(
+    "reads %s, though the finding chose no proposal",
+    (_case, line, aspect) => {
+      expect(auditFindingAspectOf(`${HEAD}\n${line}\n\n本文`)).toBe(aspect);
+    },
+  );
+
+  test("has no record for a finding from before the aspects", () => {
+    expect(auditFindingAspectOf(`${HEAD}\n\n本文\n観点: impact`)).toBeNull();
+  });
+
+  test("reads the aspect of a finding whose other lines cannot be read", () => {
+    expect(auditFindingAspectOf("観点: impact\n\n本文")).toBe("impact");
   });
 });

@@ -5,6 +5,7 @@ import {
   CHANGE_SIZE_KEYS as SERVER_SIZES,
 } from "@/server/domain/change-size";
 import { PRE_PR_RESULT_KEYS as SERVER_PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
+import { AUDIT_ASPECT_KEYS } from "@/server/domain/metrics-aspects";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS as SERVER_FAILURE_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS as SERVER_SKIP_REASONS,
@@ -12,6 +13,7 @@ import {
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { RISK_GROUP_KEYS as SERVER_RISK_GROUPS } from "@/server/domain/risk-tier";
 import {
+  ASPECT_ROWS,
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
@@ -257,5 +259,11 @@ describe("modelCallEmptyText", () => {
 describe("modelCallOthersLabel", () => {
   test("says how many models were folded into the row", () => {
     expect(modelCallOthersLabel(12)).toBe("そのほか12件");
+  });
+});
+
+describe("ASPECT_ROWS", () => {
+  test("has the keys of the server in the same order", () => {
+    expect(ASPECT_ROWS.map(({ key }) => key)).toEqual([...AUDIT_ASPECT_KEYS]);
   });
 });
