@@ -16,6 +16,13 @@ export const STAGE_FILES = [
   "methods/afk-design-flow.md",
   "methods/afk-design-migration.md",
   "methods/afk-design-security.md",
+  "methods/afk-review-acceptance.md",
+  "methods/afk-review-design.md",
+  "methods/afk-review-interface.md",
+  "methods/afk-review-migration.md",
+  "methods/afk-review-operation.md",
+  "methods/afk-review-security.md",
+  "methods/afk-review-ui.md",
   "pr-template.md",
   "skills/initial-setup/SKILL.md",
 ] as const;

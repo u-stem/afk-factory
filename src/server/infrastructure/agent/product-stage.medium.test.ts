@@ -172,6 +172,16 @@ describe("readProductStage", () => {
       ]);
     });
 
+    test("leaves out the reason that a copy of a bundled file carries", async () => {
+      const { stage } = await readStage({
+        "methods/afk-design-data.md": "<!-- 理由: x -->\n\nour way",
+      });
+
+      expect(stage.methods).toEqual([
+        { name: "afk-design-data.md", content: "our way" },
+      ]);
+    });
+
     test("leaves out a blank file and tells that it replaces nothing", async () => {
       const { stage } = await readStage({ "methods/afk-design-data.md": "\n" });
 

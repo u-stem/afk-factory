@@ -3,6 +3,10 @@ import {
   type DesignSectionKind,
 } from "@/server/domain/design-sections";
 import { isOneOf } from "@/server/domain/is-one-of";
+import {
+  REVIEW_ASPECTS,
+  type ReviewAspect,
+} from "@/server/domain/review-aspect";
 import { countGraphemes } from "@/server/domain/validation";
 
 /** 手法のファイルを置くフォルダの名前。本体、プロダクトの拡張、実行のために書いた `ext/` で、同じ名前を使う。 */
@@ -19,6 +23,13 @@ export const REPOSITORY_METHODS_DIR = `.afk-factory/${METHODS_DIR}`;
 /** 手法のファイル1つの長さの上限(見た目の文字の数)。頼みと一緒に読ませるので、長い手順書を置かせない。 */
 export const METHOD_MAX_LENGTH = 4000;
 
+/**
+ * レビューの観点の手法のファイル1つの長さの上限(見た目の文字の数)。
+ *
+ * PR のレビューは、1人がすべての観点を読み、当てはまる観点の分を1つの頼みに入れるので、ほかの手法より短くする。
+ */
+export const REVIEW_METHOD_MAX_LENGTH = 1500;
+
 /** 工程の手法のファイル1つ。後の段の同じ名前のものが、まるごと置き換える。 */
 export type MethodFile = {
   /** ファイルの名前(`afk-design-data.md` など)。 */
@@ -27,15 +38,27 @@ export type MethodFile = {
 };
 
 /** 差し替えられる手法のファイルの名前。 */
-export type MethodName = `afk-design-${DesignSectionKind}.md`;
+export type MethodName =
+  `afk-design-${DesignSectionKind}.md` | ReviewMethodName;
+
+// レビューの観点の、見方のファイルの名前。
+type ReviewMethodName = `afk-review-${ReviewAspect}.md`;
 
 // 設計の節の、書き方のファイルの名前。
 const designMethodName = (kind: DesignSectionKind): MethodName =>
   `afk-design-${kind}.md`;
 
+const reviewMethodName = (aspect: ReviewAspect): ReviewMethodName =>
+  `afk-review-${aspect}.md`;
+
+const REVIEW_METHOD_NAMES: readonly ReviewMethodName[] =
+  REVIEW_ASPECTS.map(reviewMethodName);
+
 /** 差し替えられる手法のファイルの名前。この一覧にない名前は、どの段でも読まない。 */
-export const METHOD_NAMES: readonly MethodName[] =
-  DESIGN_SECTION_KINDS.map(designMethodName);
+export const METHOD_NAMES: readonly MethodName[] = [
+  ...DESIGN_SECTION_KINDS.map(designMethodName),
+  ...REVIEW_METHOD_NAMES,
+];
 
 /**
  * 手法のファイルを読めない理由。
@@ -53,9 +76,10 @@ export type MethodProblem = "unknown_method" | "method_too_long";
  */
 export function methodProblem(file: MethodFile): MethodProblem | undefined {
   if (!isOneOf(METHOD_NAMES, file.name)) return "unknown_method";
-  return countGraphemes(file.content) > METHOD_MAX_LENGTH
-    ? "method_too_long"
-    : undefined;
+  const limit = isOneOf(REVIEW_METHOD_NAMES, file.name)
+    ? REVIEW_METHOD_MAX_LENGTH
+    : METHOD_MAX_LENGTH;
+  return countGraphemes(file.content) > limit ? "method_too_long" : undefined;
 }
 
 /**
@@ -93,4 +117,21 @@ export function designMethodsIn(
         : [];
     }),
   );
+}
+
+/**
+ * レビューの観点の、見方の文を答える。
+ *
+ * 当てはまる観点の分だけを、頼みの文に入れる。読む道具の呼び出しを、観点の数だけ増やさないためである。
+ *
+ * @param aspect 観点。
+ * @param methods この実行に渡した手法のファイル。
+ * @returns 見方の文。ファイルがなければ undefined。
+ */
+export function reviewMethodOf(
+  aspect: ReviewAspect,
+  methods: readonly MethodFile[],
+): string | undefined {
+  return methods.find((method) => method.name === reviewMethodName(aspect))
+    ?.content;
 }

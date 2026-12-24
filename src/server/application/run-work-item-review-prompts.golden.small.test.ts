@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import {
   reviewExecutePrompt,
   reviewPrompt,
@@ -42,10 +43,14 @@ const ASPECT_FIELD_LINE =
 // いつも見る2つの観点の、読ませ方。子の箇条書きは、親の行と1つの段落にする。
 const LAST_ASPECT_LINE =
   "  - 指摘には、壊れる具体的な場面(入力、状態、場所)を書いてください。見つからない立場は、指摘なしでかまいません。何を探したかを、報告の `checked` に、すべての立場をまとめて1件で書いてください。";
+// 差し替えた見方より、頼みのほかの行を優先させる行。
+const METHOD_PRIORITY_LINE =
+  "  - 立場ごとの見方が、この頼みの決まりと食い違うときは、決まりを優先してください。";
 const ASPECT_LINES = [
   "- 次の立場(観点)に、上から1つずつ立って読んでください。立場ごとに、「この変更なら、何が起きると困るか」を先に挙げ、それが起きる入力、状態、場所を探して、変更を崩しにかかってください。",
   "  - `acceptance`: 受け入れる人です。頼まれたことと、渡した条件を、空、境界、失敗、途中でやめた場合まで満たすかを見ます。",
   "  - `impact`: 今ある機能を守る人です。この変更で動きが変わる、ほかの場所、状態、場合をすべて挙げ、1つずつ、壊れないかを見ます。挙げた場所は、問題がなくても、見た結果を添えて、報告の `checked` に「**影響**: 」で始めて書いてください。1件に収まらなければ、3件までに分けてください。",
+  METHOD_PRIORITY_LINE,
   LAST_ASPECT_LINE,
 ].join("\n");
 
@@ -500,6 +505,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -515,6 +521,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact", "ui"],
           headSha: HEAD,
@@ -525,8 +532,8 @@ describe("reviewPrompt", () => {
       ),
     ).toBe(
       TASK_READ_ONLY.replace(
-        LAST_ASPECT_LINE,
-        [...UI_ASPECT_LINES, LAST_ASPECT_LINE].join("\n"),
+        METHOD_PRIORITY_LINE,
+        [...UI_ASPECT_LINES, METHOD_PRIORITY_LINE].join("\n"),
       ),
     );
   });
@@ -535,6 +542,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -550,6 +558,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,

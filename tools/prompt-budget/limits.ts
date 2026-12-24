@@ -127,6 +127,13 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-design-flow.md": 300,
   "methods/afk-design-migration.md": 300,
   "methods/afk-design-security.md": 300,
+  "methods/afk-review-acceptance.md": 100,
+  "methods/afk-review-design.md": 100,
+  "methods/afk-review-interface.md": 100,
+  "methods/afk-review-migration.md": 100,
+  "methods/afk-review-operation.md": 100,
+  "methods/afk-review-security.md": 100,
+  "methods/afk-review-ui.md": 300,
   "pr-template.md": 800,
   "skills/initial-setup/SKILL.md": 6_600,
 };

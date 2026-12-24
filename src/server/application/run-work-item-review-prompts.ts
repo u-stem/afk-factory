@@ -65,6 +65,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import { LOGIN_SHAPE } from "@/server/domain/review-reply";
+import type { MethodFile } from "@/server/domain/stage-methods";
 import {
   fenceUntrusted,
   stripHiddenHtml,
@@ -246,7 +247,7 @@ function ciLogLines(
 // 失敗したチェックごとに、判断を報告に書かせる行。読む頼み(`reviewPrompt`)と、報告の決まり(`reportRuleLines`)が共有する。
 // 読む頼みからは外せない。同じセッションの続きから再開した実行は、CI を読み直さないことがあり(`rebuildsCiPrompt`)、そのときは、報告の決まりにこの行が入らないためである。
 // 動かす頼みは、最後に報告の決まりを持つので、CI の結果の行には足さない。1つの頼みに、同じ決まりを2回入れないためである。
-// 子の箇条書きは、親の行と1つの段落に入れる(`UI_RULES_LINES` と同じ)。
+// 子の箇条書きは、親の行と1つの段落に入れる(`aspectLines` と同じ)。
 // 理由: 書かないと、変更によらない失敗まで直す指摘にするか、原因を推測で書き、人がログを読み直すことになるため。
 // 消してよい条件: この行を外した実行で、失敗したチェックの名前、判断、原因を概要に書き、変更による失敗だけを `must` の指摘にすることを確かめたとき。
 const FAILED_CHECK_REPORT_RULE = [
@@ -577,7 +578,7 @@ function nameUsesLines(
  * 準備でファクトリーが集めた事実(`ReviewFacts`)は、種類ごとに、当てはまるときだけ、区切りに入れて足す。
  * 当てはまらないか、省いた種類は、何も足さない。
  *
- * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。ほかの欄は、準備で集めた事実。
+ * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`methods` は、この実行に渡した手法のファイル。ほかの欄は、準備で集めた事実。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -588,6 +589,7 @@ export function reviewPrompt(
     readonly mode: ReviewMode;
     readonly ci: ReviewCi;
     readonly aspects: readonly ReviewAspect[];
+    readonly methods: readonly MethodFile[];
   } & Partial<ReviewFacts>,
   nextNonce: () => string,
 ): string {
@@ -602,7 +604,7 @@ export function reviewPrompt(
       FAILED_CHECK_REPORT_RULE,
     ]),
     ...factLines(input, nextNonce),
-    aspectLines(input.aspects),
+    aspectLines(input.aspects, input.methods),
     REVIEW_SCOPE_LINE,
     REVIEW_GENERAL_LINE,
     REVIEW_TAMPERING_LINE,

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import {
   PRE_REVIEW_OPENING,
   preReviewPrompt,
@@ -20,7 +21,13 @@ const PATCH = "/data/runs/run-1/pre-pr-review.patch";
 
 function task(item = { title: "Add search", description: "Make it fast." }) {
   return preReviewPrompt(
-    { item, patchPath: PATCH, headSha: HEAD, aspects: ALWAYS },
+    {
+      methods: REVIEW_METHODS,
+      item,
+      patchPath: PATCH,
+      headSha: HEAD,
+      aspects: ALWAYS,
+    },
     () => "n1",
   );
 }
@@ -130,6 +137,7 @@ describe("preReviewPrompt", () => {
 function reviewInput() {
   return {
     pullRequestNumber: 1,
+    methods: REVIEW_METHODS,
     aspects: ALWAYS,
     headSha: HEAD,
     mode: "read_only" as const,
@@ -217,6 +225,7 @@ describe("preReviewPrompt for several readers", () => {
   const promptOf = (over: Partial<Parameters<typeof preReviewPrompt>[0]>) =>
     preReviewPrompt(
       {
+        methods: REVIEW_METHODS,
         item: { title: "Add search", description: "Make it fast." },
         patchPath: PATCH,
         headSha: HEAD,
@@ -292,6 +301,7 @@ describe("preReviewPrompt with criteria", () => {
   const withCriteria = () =>
     preReviewPrompt(
       {
+        methods: REVIEW_METHODS,
         item: ITEM,
         patchPath: PATCH,
         headSha: HEAD,
@@ -333,6 +343,7 @@ describe("preReviewPrompt with criteria", () => {
     expect(
       preReviewPrompt(
         {
+          methods: REVIEW_METHODS,
           item: ITEM,
           patchPath: PATCH,
           headSha: HEAD,
@@ -347,6 +358,7 @@ describe("preReviewPrompt with criteria", () => {
   test("hands the conditions to keep in a fence, and makes a broken one a must", () => {
     const prompt = preReviewPrompt(
       {
+        methods: REVIEW_METHODS,
         item: ITEM,
         patchPath: PATCH,
         aspects: ALWAYS,
@@ -370,6 +382,7 @@ describe("preReviewPrompt with criteria", () => {
     const names: string[] = [];
     const prompt = preReviewPrompt(
       {
+        methods: REVIEW_METHODS,
         item: ITEM,
         patchPath: PATCH,
         aspects: ALWAYS,
@@ -433,6 +446,7 @@ describe("preReviewPrompt and the checks that the run passed", () => {
   const input = (verifiedChecks?: readonly { name: string }[]) => ({
     item: { title: "T", description: "D" },
     patchPath: "/tmp/p.patch",
+    methods: REVIEW_METHODS,
     aspects: ALWAYS,
     headSha: HEAD,
     ...(verifiedChecks === undefined ? {} : { verifiedChecks }),
@@ -495,6 +509,7 @@ describe("preReviewPrompt with the uses of the changed names", () => {
   const withUses = (nameUses: NameUses | null) =>
     preReviewPrompt(
       {
+        methods: REVIEW_METHODS,
         item: { title: "Add search", description: "Make it fast." },
         patchPath: PATCH,
         aspects: ALWAYS,
@@ -535,6 +550,7 @@ describe("preReviewPrompt with the surviving mutants", () => {
   const withSurvivors = (survivors: Survivors | undefined) =>
     preReviewPrompt(
       {
+        methods: REVIEW_METHODS,
         item: { title: "Add search", description: "Make it fast." },
         patchPath: PATCH,
         aspects: ALWAYS,

@@ -310,6 +310,7 @@ async function askReader(
           design: aspects.includes("design") ? target.design : null,
         },
         aspects,
+        methods: context.methods,
         verifiedChecks,
         survivors: extra ? undefined : target.survivors,
         nameUses: target.nameUses,
