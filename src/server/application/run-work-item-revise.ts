@@ -52,6 +52,7 @@ import { collectRevisedNameUses } from "@/server/application/run-work-item-name-
 import {
   type ConflictResolution,
   type PrBodySince,
+  type RevisionMaterial,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
@@ -90,6 +91,10 @@ import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
+import {
+  NO_MEASURE,
+  withParentMeasure,
+} from "@/server/application/split-parent-records";
 import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
@@ -836,19 +841,28 @@ export async function revisionTask(
     {
       // 直す前の PR が変えた名前から集める。直しで変える名前は、まだ分からない。
       nameUses: await collectRevisedNameUses(context),
-      constraints: approvedConstraintsOf(context),
+      ...approvedConstraintsOf(context),
     },
   );
 }
 
-// PR を作った流れの、人が承認した要件の、守る条件。要件がないか、承認していなければ空。
-function approvedConstraintsOf({ deps, run }: RunContext): readonly string[] {
+// PR を作った流れの、人が承認した要件の、守る条件。設計で分けた子なら、親の守る条件も足す。要件がないか、承認していなければ空。
+function approvedConstraintsOf({
+  deps,
+  run,
+  item,
+}: RunContext): Pick<RevisionMaterial, "constraints" | "inherited"> {
   const requirements = deps.runRequirements.findLatestOfFlow(
     workTreeOwnerId(run),
   );
-  return requirements !== undefined && documentApproved(requirements)
-    ? requirements.constraints
-    : [];
+  const { constraints, inherited = false } = withParentMeasure(
+    deps,
+    item.id,
+    requirements !== undefined && documentApproved(requirements)
+      ? requirements
+      : NO_MEASURE,
+  );
+  return { constraints, inherited };
 }
 
 // 後の修正で解けたかを確かめる範囲の終わり。`head` は、検証した先頭(作業の前は、範囲の起点)である。

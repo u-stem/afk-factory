@@ -179,3 +179,46 @@ export function pickNameUses(
     ? null
     : { names: picked, omitted };
 }
+
+/**
+ * 別々の変更ごとに選んだ使用箇所を、1つにまとめる。
+ *
+ * 同じ名前を2つ以上の変更が変えたときは、先の変更の場所に、まだない場所だけを足す。
+ * 場所を渡す名前は、`NAME_USE_LIMITS.names` 個までで、超えた名前は、名前だけを残す。
+ *
+ * @param found 変更ごとの使用箇所(`pickNameUses`)。
+ * @returns まとめた使用箇所。どの変更にもなければ null。
+ */
+export function joinNameUses(
+  found: readonly (NameUses | null)[],
+): NameUses | null {
+  const names = new Map<string, NameUses["names"][number]>();
+  const omitted = new Set<string>();
+  for (const uses of found) {
+    for (const name of uses?.omitted ?? []) omitted.add(name);
+    for (const one of uses?.names ?? []) {
+      const before = names.get(one.name);
+      const known = before?.places ?? [];
+      names.set(one.name, {
+        ...one,
+        places: [
+          ...known,
+          ...one.places.filter(
+            ({ path }) => !known.some((place) => place.path === path),
+          ),
+        ],
+        more: Math.max(before?.more ?? 0, one.more),
+      });
+    }
+  }
+  if (names.size === 0 && omitted.size === 0) return null;
+  const all = [...names.values()];
+  for (const { name } of all.slice(NAME_USE_LIMITS.names)) omitted.add(name);
+  const kept = all.slice(0, NAME_USE_LIMITS.names);
+  return {
+    names: kept,
+    omitted: [...omitted].filter(
+      (name) => !kept.some((one) => one.name === name),
+    ),
+  };
+}

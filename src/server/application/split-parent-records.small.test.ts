@@ -5,7 +5,12 @@ import {
   createFakeRunRequirements,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
-import { findSplitParentRecords } from "@/server/application/split-parent-records";
+import {
+  findSplitParentRecords,
+  NO_MEASURE,
+  withParentMeasure,
+} from "@/server/application/split-parent-records";
+import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
 import type { RunDesign } from "@/server/domain/design";
 import type { RunRequirements } from "@/server/domain/requirements";
 
@@ -40,6 +45,7 @@ const DESIGN: RunDesign = {
     noSplitReason: "",
   },
 };
+const { split: _split, ...UNSPLIT } = DESIGN;
 const REQUIREMENTS: RunRequirements = {
   ...RECORD,
   runId: "run-1",
@@ -59,6 +65,7 @@ type Options = {
   readonly approvedDigest?: string;
   /** 子の行の順番。省くと、2番目の子。 */
   readonly order?: number;
+  readonly unsplit?: boolean;
 };
 
 function find(options: Options = {}) {
@@ -93,7 +100,11 @@ function find(options: Options = {}) {
             ? undefined
             : { ...run, id, continuesRunId: "run-1" },
       },
-      runDesigns: createFakeRunDesigns(options.design === null ? [] : [DESIGN]),
+      runDesigns: createFakeRunDesigns(
+        options.design === null
+          ? []
+          : [options.unsplit === true ? UNSPLIT : DESIGN],
+      ),
       runRequirements: createFakeRunRequirements(
         options.requirements === null ? [] : [REQUIREMENTS],
         () => "run-1",
@@ -109,6 +120,7 @@ describe("findSplitParentRecords", () => {
       state: "found",
       requirements: expect.objectContaining(REQUIREMENTS),
       design: DESIGN,
+      children: DESIGN.split?.children ?? [],
       child: expect.objectContaining({ title: "Child 2" }),
     });
   });
@@ -120,11 +132,46 @@ describe("findSplitParentRecords", () => {
     ["requirements that cannot be read", { requirements: null }],
     ["a design that is not the approved one", { approvedDigest: "other" }],
     ["a child that the split does not have", { order: 3 }],
+    ["a design that does not split", { unsplit: true }],
   ])("tells that the records cannot be read for %s", (_name, options) => {
     expect(find(options)).toEqual({ state: "unreadable" });
   });
 
   test("finds no parent for an item that is no child", () => {
     expect(find({ parentId: null })).toEqual({ state: "none" });
+  });
+});
+
+describe("withParentMeasure", () => {
+  const { run, item } = fakeContext(NOW);
+  const { deps } = createFakeSplitChild({ run });
+  const OWN = {
+    acceptanceCriteria: ["The box has a label"],
+    constraints: ["Keep the label short"],
+    outOfScope: ["Icons"],
+  };
+
+  test("has the criteria that the child takes, and all the constraints of the parent", () => {
+    expect(withParentMeasure(deps, item.id, NO_MEASURE)).toEqual({
+      acceptanceCriteria: ["The list narrows"],
+      constraints: ["Keep the order of the parent"],
+      outOfScope: ["Searching the body of the parent"],
+      inherited: true,
+    });
+  });
+
+  test("keeps the criteria of a child that has its own requirements", () => {
+    expect(withParentMeasure(deps, item.id, OWN)).toEqual({
+      acceptanceCriteria: ["The box has a label"],
+      constraints: ["Keep the order of the parent", "Keep the label short"],
+      outOfScope: ["Searching the body of the parent", "Icons"],
+      inherited: true,
+    });
+  });
+
+  test("changes nothing for an item that is no child", () => {
+    const splits = { ...deps.splits, findParentOf: () => undefined };
+
+    expect(withParentMeasure({ ...deps, splits }, item.id, OWN)).toEqual(OWN);
   });
 });

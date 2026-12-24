@@ -182,6 +182,12 @@ type PrePrReviewBase = {
    * 見送ったときと、終えられなかったときも、対象にしたなら理由を持つ。
    */
   readonly forcedReason: PrePrReviewForcedReason | null;
+  /**
+   * 設計で分けた子のうち、最後にレビューに着いた子か。省くと、違う。
+   *
+   * ほかの子の変更と合わせて見るのは、この子のレビューだけである。終えていなければ、合わせた確かめは、どの子でも行っていない。
+   */
+  readonly lastChild?: boolean;
   readonly createdAt: Date;
 };
 

@@ -482,6 +482,8 @@ export const prePrReviews = sqliteTable(
     outsideReadCount: integer("outside_read_count").notNull(),
     // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)か `requirements`(人が承認した要件の受け入れ条件がある)。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
     forcedReason: text("forced_reason"),
+    // 設計で分けた子のうち、最後にレビューに着いた子か。ほかの実行と、この列を足す前の行は NULL。
+    lastChild: integer("last_child", { mode: "boolean" }),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -1822,6 +1824,9 @@ export const workItemSplitChildren = sqliteTable(
     dependsOn: text("depends_on").notNull(),
     // 子が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
     criteria: text("criteria").notNull(),
+    // 子が PR 前のレビューに着いたときの、変更の起点と先頭のコミット。2つは一緒に書く。着いていなければ、どちらも NULL。
+    arrivedBaseSha: text("arrived_base_sha"),
+    arrivedHeadSha: text("arrived_head_sha"),
   },
   (table) => [
     index("work_item_split_children_parent_id_idx").on(table.parentId),

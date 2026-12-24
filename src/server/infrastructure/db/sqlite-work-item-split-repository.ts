@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
@@ -172,6 +172,57 @@ export function createSqliteWorkItemSplitRepository(
             deleted: deletedAt !== null,
           };
         });
+    },
+
+    recordArrival(childId, { baseSha, headSha }) {
+      // IMMEDIATE で始めるのは、読んでから書くまでの間に、ほかの子の着いた記録を入れさせないため。
+      return db.transaction(
+        (tx) => {
+          const [own] = tx
+            .update(workItemSplitChildren)
+            .set({ arrivedBaseSha: baseSha, arrivedHeadSha: headSha })
+            .where(eq(workItemSplitChildren.childId, childId))
+            .returning({ parentId: workItemSplitChildren.parentId })
+            .all();
+          if (own === undefined) return undefined;
+          return tx
+            .select({
+              order: workItemSplitChildren.order,
+              title: workItems.title,
+              status: workItems.status,
+              deletedAt: workItems.deletedAt,
+              arrivedBaseSha: workItemSplitChildren.arrivedBaseSha,
+              arrivedHeadSha: workItemSplitChildren.arrivedHeadSha,
+            })
+            .from(workItemSplitChildren)
+            .innerJoin(
+              workItems,
+              eq(workItems.id, workItemSplitChildren.childId),
+            )
+            .where(
+              and(
+                eq(workItemSplitChildren.parentId, own.parentId),
+                ne(workItemSplitChildren.childId, childId),
+              ),
+            )
+            .orderBy(asc(workItemSplitChildren.order))
+            .all()
+            .map((row) => ({
+              order: row.order,
+              title: row.title,
+              status: statusOf(row.status),
+              deleted: row.deletedAt !== null,
+              arrival:
+                row.arrivedBaseSha === null || row.arrivedHeadSha === null
+                  ? null
+                  : {
+                      baseSha: row.arrivedBaseSha,
+                      headSha: row.arrivedHeadSha,
+                    },
+            }));
+        },
+        { behavior: "immediate" },
+      );
     },
   };
 }

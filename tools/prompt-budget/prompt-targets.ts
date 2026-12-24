@@ -83,6 +83,7 @@ import {
   setupPrompt,
   setupPrTextPrompt,
 } from "@/server/application/run-work-item-setup-prompts";
+import type { CombinedChanges } from "@/server/application/run-work-item-siblings";
 import { patternRoutingPrompt } from "@/server/application/work-item-pattern-routing-prompts";
 import { readinessPrompt } from "@/server/application/work-item-readiness-prompts";
 import {
@@ -248,6 +249,24 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
     ),
   ];
 }
+
+// 最後に着いた子に渡す、ほかの子の変更。最後に着いた子でない実行と、影響の範囲と使用箇所があるときと、ないとき。
+const combinedChangesOf = (sample: Sample): (CombinedChanges | null)[] => {
+  const { word, number, body } = sample;
+  const siblings: CombinedChanges["siblings"] = [
+    { order: number, title: word, file: word, lines: number },
+    { order: number, title: word, missing: "unreadable" },
+  ];
+  return [
+    null,
+    ...nameUsesOf(sample).map((nameUses) => ({
+      siblings,
+      criteria: nameUses === null ? [] : [{ text: body, order: number }],
+      impact: nameUses === null ? "" : body,
+      nameUses,
+    })),
+  ];
+};
 
 // 人のやり直しの注文。前の注文がないときと、あるとき。
 const redoNotesOf = ({ body }: Sample) => [[body], [body, body]];
@@ -487,6 +506,7 @@ function* revisions(sample: Sample): Iterable<string> {
       {
         nameUses: nameUsesOf(sample).at(-1) ?? null,
         constraints: [word],
+        inherited: true,
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
@@ -818,6 +838,7 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       description: longerThan(sample, ORIGIN_DESCRIPTION_MAX),
       acceptanceCriteria: [word],
       constraints: [word],
+      inherited: true,
       outOfScope: [word],
       requests: times(HUMAN_REQUESTS_MAX + 1, {
         kind: "review_comment",
@@ -1126,19 +1147,23 @@ export const PROMPT_TARGETS = {
     noneOrOne(sample.word).flatMap((criteria) =>
       [[], [{ name: sample.word }]].flatMap((verifiedChecks) =>
         [undefined, survivorsOf(sample)].flatMap((survivors) =>
-          nameUsesOf(sample).map((nameUses) =>
-            preReviewPrompt(
-              {
-                item: itemOf(sample),
-                patchPath: sample.word,
-                headSha: sample.word,
-                criteria,
-                constraints: criteria,
-                verifiedChecks,
-                survivors,
-                nameUses,
-              },
-              sampleNonce,
+          nameUsesOf(sample).flatMap((nameUses) =>
+            combinedChangesOf(sample).map((combined) =>
+              preReviewPrompt(
+                {
+                  item: itemOf(sample),
+                  patchPath: sample.word,
+                  headSha: sample.word,
+                  criteria,
+                  constraints: criteria,
+                  inherited: combined !== null,
+                  verifiedChecks,
+                  survivors,
+                  nameUses,
+                  combined,
+                },
+                sampleNonce,
+              ),
             ),
           ),
         ),

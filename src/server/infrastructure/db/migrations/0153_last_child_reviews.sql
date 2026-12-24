@@ -1,0 +1,1 @@
+ALTER TABLE `pre_pr_reviews` ADD `last_child` integer;

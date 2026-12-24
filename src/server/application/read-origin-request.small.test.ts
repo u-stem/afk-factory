@@ -5,6 +5,7 @@ import type { Run } from "@/server/application/ports/run-repository";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import { fakeContext } from "@/server/application/run-work-item-context.test-support";
+import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { RunRequirements } from "@/server/domain/requirements";
 
@@ -58,9 +59,16 @@ function read(
     origin?: ReturnType<ReviewOriginResolver["originForHandoff"]>;
     run?: Run | null;
     requirements?: RunRequirements;
+    splitChild?: boolean;
   } = {},
 ) {
   const owners: string[] = [];
+  // PR を作った実行は、入力待ちから続けた実行である。要件は、流れの最初の実行のものを読む。
+  const { splits, runs, runDesigns, runRequirements } = createFakeSplitChild({
+    run: { ...RUN, id: "run-1", continuesRunId: "run-0" },
+    requirements:
+      options.requirements === undefined ? [] : [options.requirements],
+  }).deps;
   const request = createReadOriginRequest({
     origins: {
       originForHandoff: () =>
@@ -73,19 +81,16 @@ function read(
             }
           : options.origin,
     },
-    // PR を作った実行は、入力待ちから続けた実行である。要件は、流れの最初の実行のものを読む。
-    runs: {
-      findById: () =>
-        options.run === null
-          ? undefined
-          : { ...RUN, id: "run-1", continuesRunId: "run-0" },
-    },
-    requirements: {
+    splits:
+      options.splitChild === true
+        ? splits
+        : { ...splits, findParentOf: () => undefined },
+    runs: options.run === null ? { findById: () => undefined } : runs,
+    runDesigns,
+    runRequirements: {
       findLatestOfFlow: (ownerRunId) => {
         owners.push(ownerRunId);
-        return options.requirements === undefined
-          ? undefined
-          : { ...options.requirements, attempt: 1 };
+        return runRequirements.findLatestOfFlow(ownerRunId);
       },
     },
     changeRequests: {
@@ -157,6 +162,15 @@ describe("the original request of a pull request", () => {
     expect(
       read({ run: null, requirements: REQUIREMENTS }).request,
     ).toMatchObject({ acceptanceCriteria: [], outOfScope: [] });
+  });
+
+  test("has the share of the parent for a child of a split item", () => {
+    expect(read({ splitChild: true }).request).toMatchObject({
+      acceptanceCriteria: ["The list narrows"],
+      constraints: ["Keep the order of the parent"],
+      outOfScope: ["Searching the body of the parent"],
+      inherited: true,
+    });
   });
 
   test("has only the change requests for this pull request", () => {

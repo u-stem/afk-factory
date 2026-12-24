@@ -419,6 +419,7 @@ function setUp(options: Options = {}) {
             : "parent",
         findByParent: () => undefined,
         listChildren: () => [],
+        recordArrival: () => undefined,
       },
       products: {
         findRunLimits: () => undefined,

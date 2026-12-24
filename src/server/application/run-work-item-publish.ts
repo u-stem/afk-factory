@@ -44,6 +44,7 @@ import {
   prTextPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { recordScreen } from "@/server/application/run-work-item-recording";
+import { recordChildArrival } from "@/server/application/run-work-item-siblings";
 import {
   committedShas,
   leftBranch,
@@ -231,6 +232,8 @@ export async function publish(
     const fixed = await fixPrePrFindings(context, verified);
     if (fixed !== undefined) {
       verified = fixed;
+      // 分けた子なら、後で着く子に、直した後の変更を見せる。
+      recordChildArrival(context, verified.head);
       plan = await planPush(
         context,
         verified,
@@ -1765,6 +1768,7 @@ export async function prePrFixRecord(
 // 新しく PR を作る実行は、自分の実行の、検証した先頭の記録を読む。
 // 修正の実行は PR 前のレビューをせず、先頭も進んでいるので、`prePrFixOf` と同じく、PR を作った実行の、いちばん新しい記録を読む。PR の記録から、行を消さないため。
 // そのときは、今の先頭のことと読まれないよう、PR を作ったときのことだと書く。
+// 分けた子のうち最後の子なら、ほかの子の変更と合わせた確かめを、どの子でも行っていないことも書く。差分が空の見送りでも書く。
 function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const { deps, run, runKind } = context;
   const revising = runKind.kind === "revision";
@@ -1775,13 +1779,20 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
     ? reviews.at(-1)
     : reviews.find((one) => one.headSha === head);
   if (review === undefined || review.outcome === "reviewed") return [];
+  const combined =
+    review.lastChild === true
+      ? [
+          `ほかのサブ項目の変更と合わせた確かめは、${revising ? "PR を作ったとき、行いませんでした" : "行っていません"}`,
+        ]
+      : [];
   if (review.outcome === "skipped") {
-    if (review.reason === "empty_diff") return [];
+    if (review.reason === "empty_diff") return combined;
     const skipped = revising
       ? "PR を作ったとき、行いませんでした"
       : "行っていません";
     return [
       `PR 前のレビュー: ${skipped}（${prePrReviewReasonText(review.reason)}）`,
+      ...combined,
     ];
   }
   // 読み戻せない記録は、値を知らない失敗のほかに、報告を読めない、終えたレビューも、値を知らない見送りも含みうる(`readPrePrReview`)。
@@ -1793,7 +1804,7 @@ function prePrReviewMissingLines(context: RunContext, head: string): string[] {
   const failed = revising
     ? "PR を作ったとき、終えられませんでした"
     : "終えられませんでした";
-  return [`PR 前のレビュー: ${failed}（${why}）`];
+  return [`PR 前のレビュー: ${failed}（${why}）`, ...combined];
 }
 
 // 記録の行。ミューテーションテストの結果か、結果がない理由(`mutationTestLine`)。記録がなければ、書かない。

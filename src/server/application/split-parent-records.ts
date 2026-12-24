@@ -3,7 +3,10 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { RunDesign } from "@/server/domain/design";
-import type { RunRequirements } from "@/server/domain/requirements";
+import type {
+  Requirements,
+  RunRequirements,
+} from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type { DesignChild } from "@/server/domain/work-item-split";
 
@@ -12,7 +15,7 @@ import type { DesignChild } from "@/server/domain/work-item-split";
  *
  * - `none`: 分けた子ではない
  * - `unreadable`: 分けた子だが、親の記録が消えたか、読み戻せないか、承認した設計と違う
- * - `found`: 人が承認した要件と設計と、その分ける案のうちの、この子
+ * - `found`: 人が承認した要件と設計と、その分ける案の子のすべてと、そのうちの、この子
  */
 type SplitParentRecords =
   | { readonly state: "none" }
@@ -21,8 +24,20 @@ type SplitParentRecords =
       readonly state: "found";
       readonly requirements: RunRequirements;
       readonly design: RunDesign;
+      readonly children: readonly DesignChild[];
       readonly child: DesignChild;
     };
+
+/** 親の記録を読む、分割、実行、要件、設計の保存先。 */
+export type SplitParentDeps = {
+  readonly splits: Pick<
+    WorkItemSplitRepository,
+    "findParentOf" | "findByParent" | "listChildren"
+  >;
+  readonly runs: Pick<RunRepository, "findById">;
+  readonly runRequirements: Pick<RunRequirementsRepository, "findLatestOfFlow">;
+  readonly runDesigns: Pick<RunDesignRepository, "findByRun">;
+};
 
 const UNREADABLE = { state: "unreadable" } as const;
 
@@ -37,18 +52,7 @@ const UNREADABLE = { state: "unreadable" } as const;
  * @returns 親の記録。分けた子でないときと、読めないときは、そうと分かる状態。
  */
 export function findSplitParentRecords(
-  deps: {
-    readonly splits: Pick<
-      WorkItemSplitRepository,
-      "findParentOf" | "findByParent" | "listChildren"
-    >;
-    readonly runs: Pick<RunRepository, "findById">;
-    readonly runRequirements: Pick<
-      RunRequirementsRepository,
-      "findLatestOfFlow"
-    >;
-    readonly runDesigns: Pick<RunDesignRepository, "findByRun">;
-  },
+  deps: SplitParentDeps,
   childId: string,
 ): SplitParentRecords {
   const parentId = deps.splits.findParentOf(childId);
@@ -71,8 +75,58 @@ export function findSplitParentRecords(
   const order = deps.splits
     .listChildren(parentId)
     .find((one) => one.childId === childId)?.order;
-  const child = design.split?.children.find((one) => one.order === order);
+  const children = design.split?.children ?? [];
+  const child = children.find((one) => one.order === order);
   return child === undefined
     ? UNREADABLE
-    : { state: "found", requirements, design, child };
+    : { state: "found", requirements, design, children, child };
+}
+
+/** 変更を照らす物差し。人が承認した要件の、受け入れ条件と、守る条件と、対象外。 */
+export type ApprovedMeasure = Pick<
+  Requirements,
+  "acceptanceCriteria" | "constraints" | "outOfScope"
+> & {
+  /** 設計で分けた親から引き継いだものがあるか。省くと、ない。 */
+  readonly inherited?: boolean;
+};
+
+/** 承認した要件がないときの物差し。 */
+export const NO_MEASURE: ApprovedMeasure = {
+  acceptanceCriteria: [],
+  constraints: [],
+  outOfScope: [],
+};
+
+/**
+ * 項目が自分の流れで持つ物差しに、分けた子なら、親の要件の分を足す。
+ *
+ * 守る条件と対象外は、親の全体のものを足す。受け入れ条件は、この子が受け持つものだけである。
+ * 人が子のパターンを変えて、子が自分の受け入れ条件を持つときは、子のものだけを使う。子の要件は、受け持つ分を書き直したものだからである。
+ * 親の記録を読めないときは、足さない。読めなかったことは、実装の頼みを作るときに、ログと頼みの文に残している。
+ *
+ * @param deps 分割、実行、要件、設計の保存先。
+ * @param itemId 作業項目の ID。
+ * @param own 項目が自分の流れで持つ物差し。
+ * @returns 親の分を足した物差し。分けた子でなければ、渡した物差しのまま。
+ */
+export function withParentMeasure(
+  deps: SplitParentDeps,
+  itemId: string,
+  own: ApprovedMeasure,
+): ApprovedMeasure {
+  const parent = findSplitParentRecords(deps, itemId);
+  if (parent.state !== "found") return own;
+  const { requirements, child } = parent;
+  return {
+    acceptanceCriteria:
+      own.acceptanceCriteria.length > 0
+        ? own.acceptanceCriteria
+        : requirements.acceptanceCriteria.filter((_text, index) =>
+            child.criteria.includes(index + 1),
+          ),
+    constraints: [...requirements.constraints, ...own.constraints],
+    outOfScope: [...requirements.outOfScope, ...own.outOfScope],
+    inherited: true,
+  };
 }

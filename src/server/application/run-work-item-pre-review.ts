@@ -17,6 +17,16 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
+import {
+  collectCombinedChanges,
+  patchFilesOf,
+  recordChildArrival,
+} from "@/server/application/run-work-item-siblings";
+import {
+  type ApprovedMeasure,
+  NO_MEASURE,
+  withParentMeasure,
+} from "@/server/application/split-parent-records";
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
 import type { Survivors } from "@/server/domain/mutation-test";
@@ -30,13 +40,16 @@ import {
 } from "@/server/domain/pre-pr-review";
 import { hasFixedHead } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import type { Requirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import {
+  lastToArrive,
+  type SplitSibling,
+} from "@/server/domain/work-item-split";
 
 // PR 前のレビューのセッションの役割。
 const ROLE: SecondarySessionRole = "pre_review";
@@ -57,6 +70,7 @@ function recordOf(
     | "activeMs"
     | "outsideReadCount"
     | "forcedReason"
+    | "lastChild"
     | "createdAt"
   >,
   result: Outcome,
@@ -98,11 +112,6 @@ function forcedReasonOf(input: {
   return input.hasCriteria ? "requirements" : null;
 }
 
-// レビューの物差しにする、人が承認した要件の、受け入れ条件と守る条件。
-type ApprovedMeasure = Pick<Requirements, "acceptanceCriteria" | "constraints">;
-
-const NO_MEASURE: ApprovedMeasure = { acceptanceCriteria: [], constraints: [] };
-
 // レビューの物差しにする、人が承認した要件。要件のパターンの実行だけが持つ。
 // 要件のパターンなのに、要件を読み戻せないときは、物差しのないレビューにせず、実装の頼みと同じ失敗にする。
 // 承認のない要件(門を持たなかった前の記録)は、渡さない。
@@ -123,6 +132,12 @@ function approvedMeasureOf(context: RunContext): ApprovedMeasure {
   return documentApproved(requirements) ? requirements : NO_MEASURE;
 }
 
+// 設計で分けた子なら、親の要件の分を足した物差し。
+function measureOf(context: RunContext): ApprovedMeasure {
+  const { deps, item } = context;
+  return withParentMeasure(deps, item.id, approvedMeasureOf(context));
+}
+
 // 差分のパッチを置く、実行のフォルダの中のファイル。作業のフォルダの外なので、検証したブランチの作業ツリーを汚さない。
 const PATCH_FILE = "pre-pr-review.patch";
 
@@ -138,6 +153,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * 要件のパターンの実行で、要件を読み戻せなければ、受け入れ条件なしでレビューせずに、実行を失敗(`no_requirements`)にする。実装の頼みと同じ失敗である(`plannedOf`)。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
  * 実行が検証の直しでコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
+ * 設計で分けた子は、レビューに着いたことを、先に記録する。最後に着いた子のレビューには、ほかの子の変更も渡す(`collectCombinedChanges`)。
  * 指摘を直したコミット(直しの記録が、直した後の先頭として持つもの)は、レビューしない。直した後は、もう一度レビューしない(`fixPrePrFindings`)。
  *
  * 次の場合は、レビューせず、理由を付けて見送りを記録する(`prePrReviewSkipReason`)。
@@ -174,6 +190,8 @@ export async function reviewBeforePullRequest(
   verifiedChecks: readonly { readonly name: string }[],
 ): Promise<void> {
   const { deps, run, item } = context;
+  // レビューを見送っても、着いたことは残す。残さないと、ほかの子が、最後の子にならない。
+  const siblings = recordChildArrival(context, head);
   // 指摘を直した先頭は、レビューも直しも済んでいる。一時停止の後に、同じ実行が、直したコミットで入り直しても、レビューをやり直さない。
   if (hasFixedHead(deps.prePrReviews.listFixesByRun(run.id), head)) return;
   const enabled = deps.settings.get().prePrReview;
@@ -183,7 +201,7 @@ export async function reviewBeforePullRequest(
     recordReviewNotRun(context, head);
     return;
   }
-  const measure = approvedMeasureOf(context);
+  const measure = measureOf(context);
   // 設定の判断より先に確かめる。レビューの後に設定を切って再開したとき、ミューテーションテストの結果を、流さなかった記録で置き換えないため。
   const recordedReviews = deps.prePrReviews.listByRun(run.id);
   if (recordedReviews.some((one) => one.headSha === head)) {
@@ -212,6 +230,7 @@ export async function reviewBeforePullRequest(
           ...spent,
           outsideReadCount: outsideReads,
           forcedReason,
+          ...(lastToArrive(siblings) ? { lastChild: true } : {}),
           createdAt: deps.clock.now(),
         },
         result,
@@ -258,7 +277,7 @@ export async function reviewBeforePullRequest(
     finish(
       await review(
         context,
-        { head, recorded, measure, verifiedChecks, survivors },
+        { head, recorded, measure, verifiedChecks, survivors, siblings },
         (count) => {
           outsideReads += count;
         },
@@ -328,10 +347,12 @@ async function review(
     readonly measure: ApprovedMeasure;
     readonly verifiedChecks: readonly { readonly name: string }[];
     readonly survivors: Survivors | undefined;
+    readonly siblings: readonly SplitSibling[];
   },
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
-  const { head, recorded, measure, verifiedChecks, survivors } = target;
+  const { head, recorded, measure, verifiedChecks, survivors, siblings } =
+    target;
   const { acceptanceCriteria: criteria, constraints } = measure;
   const { deps, run, item } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
@@ -352,6 +373,7 @@ async function review(
     from: changesBaseOf(context),
     to: head,
   });
+  const combined = await collectCombinedChanges(context, siblings, head);
   // 上限は、役割の合計に掛かる。記録した前のレビューの分の上に、このレビューの分を足す。
   // 記録のない中断した入口の分は足さないので、入口をやり直しても、上限は1回分である。
   const session = context.secondarySession(ROLE, {
@@ -373,14 +395,16 @@ async function review(
         headSha: head,
         criteria,
         constraints,
+        inherited: measure.inherited === true,
         verifiedChecks,
         survivors,
         nameUses,
+        combined,
       },
       () => deps.ids.generate(),
     ),
     purpose,
-    [patchPath],
+    [patchPath, ...patchFilesOf(combined)],
   );
   // 方式は、読むだけ。コードは動かしていない。
   const facts = {

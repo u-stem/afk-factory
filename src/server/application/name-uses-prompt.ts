@@ -9,6 +9,7 @@ const NAME_MAX = 100;
 const PATH_MAX = 300;
 
 const LABEL = "name-uses";
+const SIBLING_LABEL = "sibling-name-uses";
 
 /**
  * 変えた名前の使用箇所を、区切りに入れる文にする。1つの名前を1行にする。
@@ -18,6 +19,25 @@ const LABEL = "name-uses";
  * @param uses 集めた使用箇所。null なら、区切りを作らない。
  */
 export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
+  return partOf(LABEL, uses);
+}
+
+/**
+ * 分けた子のうち、ほかの子が変えた名前の使用箇所を、区切りに入れる文にする。形は `nameUsesPart` と同じである。
+ *
+ * @param uses 集めた使用箇所。null なら、区切りを作らない。
+ * @returns 頼みに足す区切り。
+ */
+export function siblingNameUsesPart(
+  uses: NameUses | null,
+): readonly UntrustedPart[] {
+  return partOf(SIBLING_LABEL, uses);
+}
+
+function partOf(
+  label: string,
+  uses: NameUses | null,
+): readonly UntrustedPart[] {
   if (uses === null) return [];
   const lines = uses.names.map(({ name, places, more }) => {
     const listed = places
@@ -30,7 +50,7 @@ export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
     const omitted = uses.omitted.map((name) => toSingleLine(name, NAME_MAX));
     lines.push(`場所を省いた名前: ${omitted.join(", ")}`);
   }
-  return [{ label: LABEL, text: lines.join("\n") }];
+  return [{ label, text: lines.join("\n") }];
 }
 
 // 何を渡したかと、一覧の限りを伝える文。
@@ -113,5 +133,25 @@ export function nameUsesPrTextLines(
     ? []
     : [
         `${givenText(uses, nonce)}影響の範囲には、動きが変わる場所だけを書いてください。`,
+      ];
+}
+
+/**
+ * 最後に着いた子のレビューに、ほかの子が変えた名前の使用箇所を渡す行。
+ *
+ * @param uses 集めた使用箇所。null なら、何も足さない。
+ * @param nonce 区切りの名前に付けた値。
+ * @returns 頼みに足す行。
+ */
+// 理由: 書かないと、ほかの子が変えたものを、この変更や、どの子も触れていないファイルが前の形のまま使う場所を見落とすことがあるため。
+// 消してよい条件: この行と一覧を外したレビューが見た最後の子で、合わさって壊れる場所の見落としを、後の監査が指摘しないことを確かめたとき。
+export function siblingNameUsesLines(
+  uses: NameUses | null,
+  nonce: string,
+): readonly string[] {
+  return uses === null
+    ? []
+    : [
+        `  - <${SIBLING_LABEL}-${nonce}> の区切りの中は、ほかの子が変えた名前を、その子の変更が触れていないファイルで使う場所です。作業のフォルダの、今の中身から集めました。綴りだけで集めたので、漏れも無関係な場所もあります。`,
       ];
 }

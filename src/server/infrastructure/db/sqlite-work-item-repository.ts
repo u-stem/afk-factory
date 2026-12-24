@@ -1172,6 +1172,13 @@ export function createSqliteWorkItemRepository(
             .returning({ id: workItems.id })
             .all();
           if (changed.length === 0) return false;
+          // 着手待ちに戻した子は、変更を作り直す。着いた記録を残すと、捨てた変更を、ほかの子のレビューに見せるため。
+          if (to === "todo") {
+            tx.update(workItemSplitChildren)
+              .set({ arrivedBaseSha: null, arrivedHeadSha: null })
+              .where(eq(workItemSplitChildren.childId, id))
+              .run();
+          }
           recordStatusChange(tx, id, from, to, change);
           return true;
         },

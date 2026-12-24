@@ -1,3 +1,4 @@
+import { inheritedMeasureLines } from "@/server/application/inherited-measure-prompt";
 import {
   nameUsesPart,
   nameUsesReviewLines,
@@ -480,6 +481,7 @@ function originRequestLines(
       ? []
       : acceptanceCriteriaLines(nonce, "paraphrase")),
     ...constraintLines(nonce, constraints),
+    ...inheritedMeasureLines(request.inherited === true),
     ...(outOfScope.length === 0
       ? []
       : [

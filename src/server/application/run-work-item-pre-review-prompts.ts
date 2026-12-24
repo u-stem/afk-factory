@@ -1,3 +1,4 @@
+import { inheritedMeasureLines } from "@/server/application/inherited-measure-prompt";
 import {
   nameUsesPart,
   nameUsesReviewLines,
@@ -15,6 +16,11 @@ import {
   reviewReportTotalLine,
   workItemRequestParts,
 } from "@/server/application/run-work-item-review-prompts";
+import {
+  combinedChangesLines,
+  combinedChangesParts,
+} from "@/server/application/run-work-item-sibling-prompts";
+import type { CombinedChanges } from "@/server/application/run-work-item-siblings";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import type { SurvivingMutant, Survivors } from "@/server/domain/mutation-test";
 import type { NameUses } from "@/server/domain/name-uses";
@@ -82,7 +88,7 @@ function survivorsText(tag: string, omitted: number): string {
  * 変えた行に、テストが見つけなかった変異(`survivors`)があるときは、区切りに入れて、1件1行の JSON で渡す。
  * コードは、リポジトリのコマンドが書いた報告と、リポジトリの中身なので、データとして区切りに入れる。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。
+ * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。`inherited` は、どちらかに、設計で分けた親から引き継いだものがあるか。省くと、ない。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。`combined` は、設計で分けた子のうち、最後に着いた子に渡す、ほかの子の変更。最後に着いた子でなければ省くか、null にする。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -93,9 +99,11 @@ export function preReviewPrompt(
     readonly headSha: string;
     readonly criteria?: readonly string[];
     readonly constraints?: readonly string[];
+    readonly inherited?: boolean;
     readonly verifiedChecks?: readonly { readonly name: string }[];
     readonly survivors?: Survivors | undefined;
     readonly nameUses?: NameUses | null;
+    readonly combined?: CombinedChanges | null;
   },
   nextNonce: () => string,
 ): string {
@@ -108,6 +116,7 @@ export function preReviewPrompt(
   const survivors =
     input.survivors?.mutants.length === 0 ? undefined : input.survivors;
   const nameUses = input.nameUses ?? null;
+  const combined = input.combined ?? null;
   const fenced = fenceUntrusted(
     [
       ...workItemRequestParts(input.item, criteria, constraints),
@@ -123,6 +132,7 @@ export function preReviewPrompt(
             },
           ]),
       ...nameUsesPart(nameUses),
+      ...combinedChangesParts(combined),
     ],
     nextNonce,
   );
@@ -140,6 +150,7 @@ export function preReviewPrompt(
       ? []
       : acceptanceCriteriaLines(fenced.nonce, "quote")),
     ...constraintLines(fenced.nonce, constraints),
+    ...inheritedMeasureLines(input.inherited === true),
     ...(verified.length === 0
       ? []
       : [
@@ -149,6 +160,7 @@ export function preReviewPrompt(
       ? []
       : [survivorsText(survivorsTag, survivors.omitted)]),
     ...nameUsesReviewLines(nameUses, fenced.nonce),
+    ...combinedChangesLines(combined, fenced.nonce),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,
     REVIEW_COPIES_LINE,

@@ -378,6 +378,47 @@ export function predecessorsMerged(
 }
 
 /**
+ * PR 前のレビューに着いた子の、変更の範囲。
+ *
+ * レビューの指摘を直したときは、直した後の先頭に書き換える。PR を作った後の直しは、入らない。
+ */
+export type ChildArrival = {
+  /** 変更の起点のコミット。 */
+  readonly baseSha: string;
+  /** 変更の先頭のコミット。 */
+  readonly headSha: string;
+};
+
+/** レビューに着いた子から見た、ほかの子の1件。 */
+export type SplitSibling = Pick<SplitChild, "order"> &
+  ChildState & {
+    readonly title: string;
+    /** 着いていなければ null。この記録を足す前に進んだ子も、null である。 */
+    readonly arrival: ChildArrival | null;
+  };
+
+/**
+ * レビューに着いた子が、最後の子かを答える。最後の子のレビューだけが、ほかの子の変更を合わせて見る。
+ *
+ * ほかの子のどれもが、着いているか、もう着くことがなければ、最後の子である。
+ * 中止の子とごみ箱の子を待たないのは、待つと、合わせて見るレビューが来なくなるためである。後で戻した子は、その子が最後の子になる。
+ *
+ * @param siblings ほかの子のすべて。
+ */
+export function lastToArrive(siblings: readonly SplitSibling[]): boolean {
+  return (
+    siblings.length > 0 &&
+    siblings.every(
+      ({ arrival, deleted, status }) =>
+        arrival !== null ||
+        deleted ||
+        status === "canceled" ||
+        MERGED_STATUSES.some((merged) => merged === status),
+    )
+  );
+}
+
+/**
  * 子の進み具合。一覧の行と、親の完了の判断に使う。
  *
  * - `done`: 完了の子の数。ごみ箱の子は、完了していても数えない

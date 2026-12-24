@@ -274,6 +274,18 @@ describe("reviewPrompt", () => {
       );
     });
 
+    test.each([
+      ["lets the description of a child overrule", true],
+      ["does not let the description of another item overrule", undefined],
+    ])("%s the conditions", (_case, inherited) => {
+      expect(
+        withRequest({
+          constraints: ["Keep the list under one second"],
+          ...(inherited === undefined ? {} : { inherited }),
+        }).includes("と書いた条件は、説明に従ってください。"),
+      ).toBe(inherited === true);
+    });
+
     test("keeps a description as long as the limit", () => {
       expect(
         withRequest({ description: "あ".repeat(ORIGIN_DESCRIPTION_MAX) }),

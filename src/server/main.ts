@@ -1348,7 +1348,9 @@ const runWorkItem = createRunWorkItem({
   readOriginRequest: createReadOriginRequest({
     origins: reviewLinks,
     runs: runRepository,
-    requirements: runRequirementsRepository,
+    runRequirements: runRequirementsRepository,
+    runDesigns: runDesignRepository,
+    splits: workItemSplitRepository,
     changeRequests: changeRequestRepository,
   }),
   reviews: pullRequestReviewStore,

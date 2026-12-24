@@ -141,6 +141,14 @@ describe("createSqlitePrePrReviewRepository", () => {
     expect(repository.listByRun("run-1")).toEqual([forced]);
   });
 
+  test("reads back that the review is of the last child of a split item", () => {
+    const repository = createSqlitePrePrReviewRepository(db);
+    const last: PrePrReview = { ...REVIEWED, lastChild: true };
+    repository.record(last);
+
+    expect(repository.listByRun("run-1")).toEqual([last]);
+  });
+
   test("reads back that the requirements made the change a target", () => {
     const repository = createSqlitePrePrReviewRepository(db);
     const forced: PrePrReview = { ...REVIEWED, forcedReason: "requirements" };

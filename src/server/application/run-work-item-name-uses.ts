@@ -5,6 +5,7 @@ import {
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import {
   changedNames,
+  joinNameUses,
   type NameUses,
   pickNameUses,
 } from "@/server/domain/name-uses";
@@ -76,15 +77,46 @@ export async function collectRevisedNameUses(
   });
 }
 
+/**
+ * 分けた子のうち、ほかの子が変えた名前の使用箇所を、最後の子の先頭で集める。
+ *
+ * 子ごとに探し、除くのは、その名前を変えた子が触れたファイルだけである。最後の子や別の子が触れたファイルは、合わさって壊れやすい所なので残す。
+ *
+ * @param flow 最後の子の実行の流れ。
+ * @param diffs ほかの子の差分の文。
+ * @param to 最後の子の、レビューする先頭のコミット。
+ * @returns 選んだ名前と場所。渡すものがないときと、集められなかったときは null。
+ */
+export async function collectSiblingNameUses(
+  flow: Pick<RunFlow, "deps" | "run" | "stop">,
+  diffs: readonly string[],
+  to: string,
+): Promise<NameUses | null> {
+  return collectOrNull(flow, async () => {
+    const found: (NameUses | null)[] = [];
+    for (const diff of diffs) found.push(await usesOf(flow, diff, to));
+    return joinNameUses(found);
+  });
+}
+
 async function usesBetween(
-  { deps, run, stop }: Pick<RunFlow, "deps" | "run" | "stop">,
+  flow: Pick<RunFlow, "deps" | "run" | "stop">,
   from: string,
   to: string,
 ): Promise<NameUses | null> {
-  const changed = changedNames(
-    await deps.git.textDiff(run.repository, from, to),
-  );
+  const { deps, run, stop } = flow;
+  const diff = await deps.git.textDiff(run.repository, from, to);
   stop.check();
+  return usesOf(flow, diff, to);
+}
+
+// 差分が変えた名前を、コミットの木から探す。
+async function usesOf(
+  { deps, run, stop }: Pick<RunFlow, "deps" | "run" | "stop">,
+  diff: string,
+  to: string,
+): Promise<NameUses | null> {
+  const changed = changedNames(diff);
   const uses = await deps.git.nameUses(run.repository, to, changed.names);
   stop.check();
   return pickNameUses(changed, uses);

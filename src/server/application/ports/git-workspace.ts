@@ -484,6 +484,21 @@ export interface GitWorkspace {
    */
   textDiff(fullName: string, from: string, to: string): Promise<string>;
   /**
+   * 複製で、2つのコミットの差分を、`textDiff` と同じ文でファイルに書く。作業のフォルダは使わない。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param from 比べる元のコミット。
+   * @param to 比べる先のコミット。
+   * @param file 書くファイルの絶対パス。フォルダがなければ作る。
+   * @returns 書いた文。
+   */
+  writeTextDiff(
+    fullName: string,
+    from: string,
+    to: string,
+    file: string,
+  ): Promise<string>;
+  /**
    * 複製で、コミットの最初の親を返す。
    *
    * @param fullName GitHub の `owner/name`。先に `sync` してあること。

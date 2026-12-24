@@ -315,7 +315,11 @@ describe("factoryRecord with a review that did not finish", () => {
   // 修正の実行では、記録は PR を作った実行(`run-0`)のもので、検証した先頭は、どの記録の先頭とも違う。
   function recordWith(
     results: Missing | readonly (Missing | Finished)[],
-    options: { readonly head?: string; readonly revision?: boolean } = {},
+    options: {
+      readonly head?: string;
+      readonly revision?: boolean;
+      readonly lastChild?: boolean;
+    } = {},
   ): string {
     const revising = options.revision === true;
     const reviews = [results].flat().map((result, index): PrePrReview => ({
@@ -327,6 +331,7 @@ describe("factoryRecord with a review that did not finish", () => {
       activeMs: 1000,
       outsideReadCount: 0,
       forcedReason: null,
+      ...(options.lastChild === true ? { lastChild: true } : {}),
       createdAt: NOW,
     }));
     const context = fakeContext(NOW, {
@@ -411,6 +416,31 @@ describe("factoryRecord with a review that did not finish", () => {
         { revision: true },
       ),
     ).not.toContain("PR 前のレビュー");
+  });
+
+  test.each([
+    { outcome: "failed", reason: "budget_cap" },
+    { outcome: "skipped", reason: "budget_short" },
+    { outcome: "skipped", reason: "empty_diff" },
+  ] as const)(
+    "says that nobody checked the last child together with the others: %j",
+    (missing) => {
+      const lineOf = (revision: boolean) =>
+        recordWith(missing, { revision, lastChild: true })
+          .split("\n")
+          .find((line) => line.startsWith("ほかのサブ項目"));
+
+      expect([lineOf(false), lineOf(true)]).toEqual([
+        "ほかのサブ項目の変更と合わせた確かめは、行っていません",
+        "ほかのサブ項目の変更と合わせた確かめは、PR を作ったとき、行いませんでした",
+      ]);
+    },
+  );
+
+  test("says nothing about the others when the review of the last child finished", () => {
+    expect(recordWith([REVIEWED], { lastChild: true })).not.toContain(
+      "ほかのサブ項目",
+    );
   });
 
   test("says nothing in a revision when the run that created the pull request has no review", () => {
