@@ -68,6 +68,7 @@ const SUMMARY: ListedWorkItem = {
   effectiveRepository: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  pullRequestCiFailed: false,
   issueChanged: false,
   postMergeProblem: null,
   childrenProgress: null,

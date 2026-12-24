@@ -779,6 +779,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -819,6 +820,7 @@ describe("GET /api/work-items", () => {
             startAfter: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -859,6 +861,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -919,6 +922,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -974,6 +978,7 @@ describe("GET /api/work-items", () => {
             startAfter: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -1018,6 +1023,7 @@ describe("GET /api/work-items", () => {
             startBlocker: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -1065,6 +1071,7 @@ describe("GET /api/work-items", () => {
             effectiveRepository: "acme/blog",
             changeRequestQueued: true,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -1113,6 +1120,7 @@ describe("GET /api/work-items", () => {
             effectiveRepository: "acme/blog",
             changeRequestQueued: false,
             pullRequestConflicting: true,
+            pullRequestCiFailed: true,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -1134,7 +1142,9 @@ describe("GET /api/work-items", () => {
     const result = await send(useCases, "/api/work-items");
 
     expect(result).toMatchObject({
-      body: { items: [{ pullRequestConflicting: true }] },
+      body: {
+        items: [{ pullRequestConflicting: true, pullRequestCiFailed: true }],
+      },
     });
   });
 
@@ -1158,6 +1168,7 @@ describe("GET /api/work-items", () => {
             startBlocker: "no_product",
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
@@ -1229,6 +1240,7 @@ describe("GET /api/work-items/done", () => {
               startBlocker: null,
               changeRequestQueued: false,
               pullRequestConflicting: false,
+              pullRequestCiFailed: false,
               issueChanged: false,
               postMergeProblem: null,
               childrenProgress: null,
@@ -1273,6 +1285,7 @@ describe("GET /api/work-items/done", () => {
             startAfter: null,
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            pullRequestCiFailed: false,
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,

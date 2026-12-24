@@ -231,6 +231,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
+      ciRepair: () => undefined,
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),
       factoryStops: () => [],

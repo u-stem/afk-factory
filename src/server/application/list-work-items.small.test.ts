@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { FactoryStop } from "@/server/application/factory-stops";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
@@ -94,6 +95,20 @@ const RUN: Run = {
 function product(id: string, repositories: readonly string[]): ProductListItem {
   return { id, name: `Name of ${id}`, repositories };
 }
+
+// CI の失敗。状態と理由のほかは、一覧の行に使わない。
+const CI_REPAIR: CiRepair = {
+  id: "repair-1",
+  workItemId: "id-1",
+  originRunId: "run-1",
+  headSha: "a".repeat(40),
+  state: "detected",
+  cause: null,
+  reason: null,
+  detectedAt: STARTED_AT,
+  diagnosedAt: null,
+  finishedAt: null,
+};
 
 // 開いた止まり。中身は、一覧の行に使わない。
 function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
@@ -196,6 +211,10 @@ function setUp(
     readonly queuedItemIds?: readonly string[];
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     readonly conflictingRunIds?: readonly string[];
+    /** まだ片づいていない CI の失敗を持つ、PR を作った実行の ID と、その失敗の状態と理由。 */
+    readonly ciRepairs?: Readonly<
+      Record<string, Pick<CiRepair, "state" | "reason">>
+    >;
     /** 人の答えを待っている、開いた止まりの作業項目の ID。 */
     readonly unansweredItemIds?: readonly string[];
     /** 人が答えて、続きの実行を待っている止まりの作業項目の ID。 */
@@ -312,6 +331,10 @@ function setUp(
     blocks,
     conflicts: {
       has: (id) => options.conflictingRunIds?.includes(id) ?? false,
+    },
+    ciRepair: (originRunId) => {
+      const repair = options.ciRepairs?.[originRunId];
+      return repair === undefined ? undefined : { ...CI_REPAIR, ...repair };
     },
     findingFixes: {
       waitingOf: ({ id, status }) => {
@@ -471,6 +494,7 @@ describe("createListWorkItems", () => {
         startBlocker: null,
         changeRequestQueued: false,
         pullRequestConflicting: false,
+        pullRequestCiFailed: false,
         issueChanged: false,
         postMergeProblem: null,
         childrenProgress: null,
@@ -635,6 +659,7 @@ describe("createListWorkItems", () => {
       inputRequests: { listUnanswered: () => [], listAnswered: () => [] },
       blocks: { get: () => undefined, reasonOf: () => undefined },
       conflicts: { has: () => false },
+      ciRepair: () => undefined,
       findingFixes: {
         waitingOf: ({ runId }) => {
           asked.push(runId);
@@ -1080,5 +1105,41 @@ describe("createListWorkItems", () => {
     expect(
       listWorkItems().items.map((item) => item.pullRequestConflicting),
     ).toEqual([false]);
+  });
+
+  test.each([
+    ["a hold that a person solves", "detected", "auto_run_off", true],
+    ["a failure given up", "gave_up", "cause_undecided", true],
+    ["a hold that the factory solves", "detected", "review_pending", false],
+    ["a failure just found", "detected", null, false],
+  ] as const)(
+    "tells whether a person has to move the failed CI (%s)",
+    (_case, state, reason, expected) => {
+      const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+        runs: new Map([
+          ["id-1", { ...RUN, id: "run-2", originRunId: "run-1" }],
+        ]),
+        ciRepairs: { "run-1": { state, reason } },
+      });
+
+      expect(listWorkItems().items[0]?.pullRequestCiFailed).toBe(expected);
+    },
+  );
+
+  test("tells no failed CI of an item without one", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      runs: new Map([["id-1", RUN]]),
+    });
+
+    expect(listWorkItems().items[0]?.pullRequestCiFailed).toBe(false);
+  });
+
+  test("tells no failed CI of an item that left review", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "running" }], {
+      runs: new Map([["id-1", RUN]]),
+      ciRepairs: { "run-1": { state: "gave_up", reason: "cause_undecided" } },
+    });
+
+    expect(listWorkItems().items[0]?.pullRequestCiFailed).toBe(false);
   });
 });

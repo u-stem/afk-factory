@@ -1207,6 +1207,8 @@
   - `afkctl show` も、同じ文を出す
 - 通知は、人の出番（`pull_request_ci_failed`）として出す
   - 通知の決まりは、[principles.md](./principles.md) の「通知」にある
+  - 一覧の行は、「PR #34 · CI が落ちています」と出し、原因は言わない
+    - 一覧の行の決まりは、[list.md](./list.md) の「行の状態の表示」にある
 
 ## ワークフローの変更
 

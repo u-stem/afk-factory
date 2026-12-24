@@ -16,7 +16,10 @@ import {
   type ChildrenProgressField,
   childrenProgressText,
 } from "@/shared/children-progress-text";
-import { CI_REPAIRING_ROW_TEXT } from "@/shared/ci-repair-text";
+import {
+  CI_FAILED_ROW_TEXT,
+  CI_REPAIRING_ROW_TEXT,
+} from "@/shared/ci-repair-text";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
@@ -1381,6 +1384,7 @@ export type RowNote = (
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
  *   `factoryWait` は、PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。
  *   `riskTier` は、PR の確認待ちの項目の、今の PR の危険度の段階。省くか null なら、記録がない。
+ *   `pullRequestCiFailed` は、PR の確認待ちの項目の PR の CI が落ちていて、人が動く番か。省くと、偽とする。
  *   `startAfter` は、開始日時(ISO 8601)。省くか null なら、待たない。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
@@ -1407,6 +1411,7 @@ export function rowNoteOf(
         { readonly number: number } | null | undefined;
       readonly factoryWait?: FactoryWait | null | undefined;
       readonly riskTier?: RiskTierKey | null | undefined;
+      readonly pullRequestCiFailed?: boolean | undefined;
       readonly issueChanged?: boolean | undefined;
       readonly startAfter?: string | null | undefined;
     },
@@ -1465,6 +1470,7 @@ function stateRowNoteOf(
         { readonly number: number } | null | undefined;
       readonly factoryWait?: FactoryWait | null | undefined;
       readonly riskTier?: RiskTierKey | null | undefined;
+      readonly pullRequestCiFailed?: boolean | undefined;
     },
   fixLimit: number | undefined,
   now: number,
@@ -1485,7 +1491,7 @@ function stateRowNoteOf(
   const { run } = item;
   // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
   // 完了と中止の行には付けない。終了のタブの行は1行になる。
-  // 修正依頼に関わる状態と、PR の衝突は、PR の番号の後ろに添える(`rowAfterTextOf`)。PR の番号は、これまでどおりリンクのままにする。
+  // 修正依頼に関わる状態と、PR の衝突と、CI の失敗は、PR の番号の後ろに添える(`rowAfterTextOf`)。PR の番号は、これまでどおりリンクのままにする。
   if (item.status === "in_review") {
     if (run === null || run.prNumber === null || run.prUrl === null) {
       return undefined;
@@ -1556,7 +1562,8 @@ const HIGH_RISK_ROW_TEXT = `${RISK_LABEL} ${RISK_TIER_LABELS.high}`;
 // 待っていないときの優先は、次の順である。
 // 1. 修正待ち。並んでいる依頼は、これから起きることで、PR の先頭を動かす。衝突は、その後に決まり直す
 // 2. 衝突している。マージを止める事実なので、前の修正の失敗より先に出す
-// 3. 修正できませんでした
+// 3. CI が落ちている。これもマージを止める事実である。衝突している間は、直しても先頭がまた動くので、衝突の後に置く
+// 4. 修正できませんでした
 // 中止した修正の実行は、何も添えない(`revisionStateOf`)。
 function rowAfterTextOf(
   item: Pick<
@@ -1564,6 +1571,7 @@ function rowAfterTextOf(
     "status" | "changeRequestQueued" | "pullRequestConflicting"
   > & {
     readonly factoryWait?: FactoryWait | null | undefined;
+    readonly pullRequestCiFailed?: boolean | undefined;
   },
   run: Pick<WorkItemRunSummary, "originRunId" | "result">,
 ): string | undefined {
@@ -1589,8 +1597,20 @@ function rowAfterTextOf(
   ) {
     return REVISION_ROW_TEXTS[state];
   }
+  return (
+    mergeBlockRowTextOf(item) ??
+    (state === undefined ? undefined : REVISION_ROW_TEXTS[state])
+  );
+}
+
+// マージを止める事実の文。なければ undefined。
+function mergeBlockRowTextOf(
+  item: Pick<WorkItemSummary, "pullRequestConflicting"> & {
+    readonly pullRequestCiFailed?: boolean | undefined;
+  },
+): string | undefined {
   if (item.pullRequestConflicting) return PULL_REQUEST_CONFLICT_ROW_TEXT;
-  return state === undefined ? undefined : REVISION_ROW_TEXTS[state];
+  return item.pullRequestCiFailed === true ? CI_FAILED_ROW_TEXT : undefined;
 }
 
 // 利用者が止めた一時停止の行に付け足す、止まった段階と、それまでに動いていた時間(`実装 · 8分`)。

@@ -2043,6 +2043,7 @@ const listWorkItems = createListWorkItems({
   inputRequests: inputRequestRepository,
   blocks,
   conflicts: pullRequestConflicts,
+  ciRepair: currentCiRepair,
   findingFixes: findingFixProgress,
   pullRequestWaits,
   issues: issueIntakeStore,

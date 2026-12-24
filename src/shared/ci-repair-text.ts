@@ -16,6 +16,9 @@ const CI_FAILED_TITLE = "PR の CI が落ちています";
 /** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。 */
 export const CI_REPAIRING_ROW_TEXT = "CI が落ちた原因を調べています";
 
+/** 一覧の行の、人の番になった CI の失敗を持つ PR の、番号の後ろに添える文(`PR #34 · CI が落ちています`)。原因は、詳細と通知が言う。 */
+export const CI_FAILED_ROW_TEXT = "CI が落ちています";
+
 // 知らせの題と、履歴の行の頭に書く、失敗の今の様子。値を足したときの漏れは、型が断る。
 const STATE_TEXTS = {
   detected: CI_FAILED_TITLE,

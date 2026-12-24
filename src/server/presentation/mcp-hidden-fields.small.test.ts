@@ -125,6 +125,7 @@ const LISTED: ListedWorkItem = {
   startBlocker: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  pullRequestCiFailed: false,
   issueChanged: false,
   postMergeProblem: null,
   childrenProgress: null,
@@ -316,6 +317,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the MCP entry does not carry change requests (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      pullRequestCiFailed:
+        "A hint for the row on the screen; the caller reads pull_request_ci_failed in the attention of the factory instead.",
       issueChanged:
         "A hint for the row on the screen; the caller reads issue_changed in the attention of the factory instead.",
       postMergeProblem:
