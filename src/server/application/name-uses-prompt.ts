@@ -18,7 +18,7 @@ const LABEL = "name-uses";
  * @param uses 集めた使用箇所。null か、どの名前も省いたときは、区切りを作らない。
  */
 export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
-  if (uses === null || uses.names.length === 0) return [];
+  if (uses === null) return [];
   const lines = uses.names.map(({ name, places, more }) => {
     const listed = places
       .map(({ path, line }) => `${toSingleLine(path, PATH_MAX)}:${line}`)
@@ -26,18 +26,18 @@ export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
     const rest = more === 0 ? "" : ` (同じファイルに、ほか${more}か所)`;
     return `${toSingleLine(name, NAME_MAX)}: ${listed}${rest}`;
   });
+  if (uses.omitted.length > 0) {
+    const omitted = uses.omitted.map((name) => toSingleLine(name, NAME_MAX));
+    lines.push(`場所を省いた名前: ${omitted.join(", ")}`);
+  }
   return [{ label: LABEL, text: lines.join("\n") }];
 }
 
 // 何を渡したかと、一覧の限りを伝える文。
 // 理由: 一覧は綴りの一致だけで作るので、書かないと、載っていない場所には影響がないと読み、自分で探さなくなることがあるため。
 // 消してよい条件: 一覧を渡すのをやめたとき。
-// どの名前も使う場所が多すぎて省いたときも、そのことは伝える。影響の広い変更ほど、何も渡らないことになるため。
-function givenText({ names, omitted }: NameUses, nonce: string): string {
-  if (names.length === 0) {
-    return `- 変えた名前のうち${omitted}個は、変更が触れていない、多くのファイルで使っています。使う場所は、自分で検索してください。`;
-  }
-  return `- <${LABEL}-${nonce}> の区切りの中は、変えた名前を、変更が触れていないファイルで使う場所です${omitted === 0 ? "" : `(ほか${omitted}個の名前は省略)`}。綴りだけで集めたので、漏れも無関係な場所もあります。`;
+function givenText({ omitted }: NameUses, nonce: string): string {
+  return `- <${LABEL}-${nonce}> の区切りの中は、変えた名前を、変更が触れていないファイルで使う場所です${omitted.length === 0 ? "" : `(ほか${omitted.length}個は名前だけ)`}。綴りだけで集めたので、漏れも無関係な場所もあります。`;
 }
 
 /**

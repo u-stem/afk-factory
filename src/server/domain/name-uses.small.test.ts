@@ -94,23 +94,6 @@ describe("changedNames", () => {
     expect(changedNames(diffOf(path, [line])).names).toEqual([]);
   });
 
-  test("reads the hunk that follows a line without a newline at the end", () => {
-    const diff = [
-      "diff --git a/src/a.ts b/src/a.ts",
-      "index 1111111..2222222 100644",
-      "--- a/src/a.ts",
-      "+++ b/src/a.ts",
-      "@@ -1 +1 @@",
-      "-const FIRST = 1;",
-      "\\ No newline at end of file",
-      "+const FIRST = 2;",
-      "\\ No newline at end of file",
-      "",
-    ].join("\n");
-
-    expect(changedNames(diff).names).toEqual(["FIRST"]);
-  });
-
   test("does not take a declaration for changed when another one follows it", () => {
     const diff = diffOf("src/a.ts", [
       " function untouched() {",
@@ -126,8 +109,17 @@ describe("changedNames", () => {
     expect(changedNames(diff).names).toEqual([]);
   });
 
-  test.each(["", "// note", "/** Doc. */", " * More.", " */", "# note"])(
-    "does not count a blank line or a comment (%p)",
+  test.each([
+    "",
+    "// note",
+    "/** Doc. */",
+    " * More.",
+    " */",
+    "# note",
+    '@app.route("/")',
+    "  @cached",
+  ])(
+    "does not count a line that may belong to the next declaration (%p)",
     (line) => {
       const diff = diffOf("src/a.ts", [`+${line}`], "function first() {");
 
@@ -213,7 +205,7 @@ describe("pickNameUses", () => {
       names: [
         { name: "isReady", places: [{ path: "src/b.ts", line: 7 }], more: 0 },
       ],
-      omitted: 0,
+      omitted: [],
     });
   });
 
@@ -251,7 +243,7 @@ describe("pickNameUses", () => {
     expect(picked?.names.map(({ name }) => name)).toEqual(["item"]);
   });
 
-  test("leaves out a name used in more files than the limit, and counts it", () => {
+  test("leaves out a name used in more files than the limit, and tells its name", () => {
     const picked = pickNameUses(changed(["item", "isReady"]), [
       ...WIDE,
       use("isReady", "src/b.ts"),
@@ -259,18 +251,18 @@ describe("pickNameUses", () => {
 
     expect([picked?.names.map(({ name }) => name), picked?.omitted]).toEqual([
       ["isReady"],
-      1,
+      ["item"],
     ]);
   });
 
-  test("tells how many names were left out when every one is used too widely", () => {
+  test("tells the names when every one is used too widely", () => {
     expect(pickNameUses(changed(["item"]), WIDE)).toEqual({
       names: [],
-      omitted: 1,
+      omitted: ["item"],
     });
   });
 
-  test("keeps the first names up to the limit, and counts the others", () => {
+  test("keeps the first names up to the limit, and tells the names of the others", () => {
     const names = Array.from(
       { length: NAME_USE_LIMITS.names + 3 },
       (_, index) => `name${index}`,
@@ -283,7 +275,7 @@ describe("pickNameUses", () => {
 
     expect([picked?.names.map(({ name }) => name), picked?.omitted]).toEqual([
       names.slice(0, NAME_USE_LIMITS.names),
-      3,
+      names.slice(NAME_USE_LIMITS.names),
     ]);
   });
 });

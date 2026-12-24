@@ -247,7 +247,7 @@ function survivorsOf({ word, body, number }: Sample): Survivors {
   };
 }
 
-// 変えた名前の使用箇所。ないときと、省いた名前の数を添えた、いちばん長い形。
+// 変えた名前の使用箇所。ないときと、場所を省いた名前もある、いちばん長い形。
 function nameUsesOf({ word, number }: Sample): readonly (NameUses | null)[] {
   return [
     null,
@@ -255,7 +255,7 @@ function nameUsesOf({ word, number }: Sample): readonly (NameUses | null)[] {
       names: [
         { name: word, places: [{ path: word, line: number }], more: number },
       ],
-      omitted: number,
+      omitted: [word],
     },
   ];
 }

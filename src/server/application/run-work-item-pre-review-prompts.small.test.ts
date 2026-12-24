@@ -372,7 +372,7 @@ describe("preReviewPrompt with the uses of the changed names", () => {
       names: [
         { name: "isReady", places: [{ path: "src/b.ts", line: 7 }], more: 0 },
       ],
-      omitted: 0,
+      omitted: [],
     });
 
     expect(text).toContain(

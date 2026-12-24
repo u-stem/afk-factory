@@ -19,7 +19,7 @@ const USES: NameUses = {
     },
     { name: "LIMITS", places: [{ path: "src/d.ts", line: 3 }], more: 0 },
   ],
-  omitted: 0,
+  omitted: [],
 };
 
 describe("nameUsesPart", () => {
@@ -37,15 +37,17 @@ describe("nameUsesPart", () => {
       names: [
         { name: "isReady", places: [{ path: "a\nb.ts", line: 1 }], more: 0 },
       ],
-      omitted: 0,
+      omitted: [],
     });
 
     expect(part?.text).toBe("isReady: a?b.ts:1");
   });
 });
 
-test("nameUsesPart makes no fence when every name was left out", () => {
-  expect(nameUsesPart({ names: [], omitted: 2 })).toEqual([]);
+test("nameUsesPart ends with the names whose places were left out", () => {
+  expect(nameUsesPart({ names: [], omitted: ["item", "path"] })).toEqual([
+    { label: "name-uses", text: "場所を省いた名前: item, path" },
+  ]);
 });
 
 describe.each([
@@ -66,16 +68,10 @@ describe.each([
     ]);
   });
 
-  test("tells how many names were left out", () => {
-    expect(lines({ ...USES, omitted: 3 }, "n1")[0]).toContain(
-      "使う場所です(ほか3個の名前は省略)。",
+  test("tells how many names have no place", () => {
+    expect(lines({ ...USES, omitted: ["item", "path"] }, "n1")[0]).toContain(
+      "使う場所です(ほか2個は名前だけ)。",
     );
-  });
-
-  test("tells only the number when every name was left out", () => {
-    expect(lines({ names: [], omitted: 2 }, "n1")).toEqual([
-      `- 変えた名前のうち2個は、変更が触れていない、多くのファイルで使っています。使う場所は、自分で検索してください。${asked}`,
-    ]);
   });
 
   test("adds nothing when there is no list", () => {

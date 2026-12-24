@@ -5,7 +5,7 @@ import { isTestFile } from "@/server/domain/review-flags";
  * 変えた名前の使用箇所を渡すときの上限。
  *
  * - `names`: 渡す名前の数
- * - `files`: 1つの名前を使うファイルの数。超える名前は、渡さずに数だけを伝える
+ * - `files`: 1つの名前を使うファイルの数。超える名前は、場所を渡さず、名前だけを伝える
  * - `searched`: 使用箇所を探す名前の数。`git grep` は、名前を200個並べると、100個の約5倍の時間がかかる
  * - `minLength`: 探す名前の、いちばん短い長さ
  *
@@ -43,8 +43,8 @@ export type NameUses = {
     /** 同じファイルの、2か所目より後の数。 */
     readonly more: number;
   }[];
-  /** 使う場所が多すぎるか、上限を超えて、渡さなかった名前の数。 */
-  readonly omitted: number;
+  /** 使う場所が多すぎるか、上限を超えて、場所を渡さない名前。 */
+  readonly omitted: readonly string[];
 };
 
 // 宣言の前に付く語。
@@ -59,8 +59,9 @@ const NESTED = new RegExp(
   `^\\s+${MODIFIERS}(?:function\\*?|def|func|fn)\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_$][\\w$]*)`,
 );
 
-// 空行と、コメントだけの行。
-const BLANK_OR_COMMENT = /^\s*(?:$|\/\/|\/\*|\*(?:\s|\/|$)|#\s)/;
+// 空行と、コメントかデコレーターだけの行。
+const BEFORE_DECLARATION =
+  /^\s*(?:$|\/\/|\/\*|\*(?:\s|\/|$)|#\s|@[\w.]+(?:\(|\s*$))/;
 
 // 行の頭の閉じる括弧だけの行。宣言の終わりである。`): string {` のように、宣言の途中の行は当たらない。
 const END_OF_DECLARATION = /^[}\])]+(?: as const)?;?\s*$/;
@@ -126,8 +127,8 @@ function namesIn({ heading, lines }: DiffHunk): {
   const existing = current === undefined ? [] : [current];
   for (const text of lines) {
     const code = text.slice(1);
-    // 空行とコメントは、次の宣言のものが多く、どの宣言の行かを決められないので、数えない。
-    if (BLANK_OR_COMMENT.test(code)) continue;
+    // 次の宣言のものが多く、どの宣言の行かを決められないので、数えない。
+    if (BEFORE_DECLARATION.test(code)) continue;
     const declared = declaredName(code);
     current = declared ?? current;
     if (declared !== undefined && !text.startsWith("+"))
@@ -146,7 +147,7 @@ function namesIn({ heading, lines }: DiffHunk): {
  *
  * @param changed 変えた名前と、触れたファイル(`changedNames`)。名前は、この順に選ぶ。
  * @param uses 名前を使っている場所。ファイルと行の順。
- * @returns 選んだ名前と場所。どの名前も省いたときは、`names` が空になる。触れていないファイルで使う名前が1つもなければ null。
+ * @returns 選んだ名前と場所。触れていないファイルで使う名前が1つもなければ null。
  */
 export function pickNameUses(
   { names, paths }: ChangedNames,
@@ -172,6 +173,9 @@ export function pickNameUses(
       more: found.length - files,
     });
   }
-  const used = names.filter((name) => byName.has(name)).length;
-  return used === 0 ? null : { names: picked, omitted: used - picked.length };
+  const given = new Set(picked.map(({ name }) => name));
+  const omitted = names.filter((name) => byName.has(name) && !given.has(name));
+  return picked.length + omitted.length === 0
+    ? null
+    : { names: picked, omitted };
 }

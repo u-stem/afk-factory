@@ -126,7 +126,7 @@ describe("reviewPrompt", () => {
         names: [
           { name: "isReady", places: [{ path: "src/b.ts", line: 7 }], more: 0 },
         ],
-        omitted: 0,
+        omitted: [],
       },
     });
 
@@ -134,13 +134,6 @@ describe("reviewPrompt", () => {
       /<name-uses-(\S+)>\nisReady: src\/b\.ts:7\n<\/name-uses-\1>/,
     );
     expect(text).toContain("壊れる場所と、合わせて直す場所を探してください。");
-  });
-
-  test("tells of the changed names without a fence when all are used widely", () => {
-    const text = task({ nameUses: { names: [], omitted: 2 } });
-
-    expect(text).toContain("- 変えた名前のうち2個は、");
-    expect(text).not.toContain("name-uses");
   });
 
   test("adds nothing when no other file uses the changed names", () => {
