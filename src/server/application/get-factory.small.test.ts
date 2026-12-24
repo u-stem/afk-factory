@@ -13,6 +13,7 @@ import {
   toPausedRuns,
 } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
@@ -204,6 +205,8 @@ type Options = {
   /** 返信を止めた依頼。 */
   heldReplies?: readonly HeldRequest[];
   /** PR が衝突している印を持つ作業項目の ID。 */
+  /** PR を作った実行の ID ごとの、片づいていない CI の失敗。 */
+  ciRepairs?: Readonly<Record<string, CiRepair>>;
   conflicting?: readonly string[];
   /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
   awaitingReview?: readonly string[];
@@ -367,6 +370,7 @@ function setUp(options: Options = {}) {
   };
   // 投稿を待つ PR は、項目の ID で決める。止めているものは、挙げるかを変えないので、どれも止めない。
   const pullRequestWaits = createPullRequestWaits({
+    ciRepair: (runId) => options.ciRepairs?.[runId],
     workItems,
     products: { findById: () => undefined },
     runs: {
@@ -433,6 +437,7 @@ function setUp(options: Options = {}) {
     onError: (error) => waitErrors.push(error),
   });
   const getFactory = createGetFactory({
+    ciRepair: (runId) => options.ciRepairs?.[runId],
     version: VERSION,
     updates: {
       view: async () => options.update ?? { kind: "checking" },
@@ -570,6 +575,19 @@ function setUp(options: Options = {}) {
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+const FAILED_CI: CiRepair = {
+  id: "repair-1",
+  workItemId: "item-1",
+  originRunId: "run-0",
+  headSha: "a".repeat(40),
+  state: "detected",
+  cause: null,
+  reason: "auto_run_off",
+  detectedAt: new Date("2026-12-02T00:00:00.000Z"),
+  diagnosedAt: null,
+  finishedAt: null,
+};
 
 describe("createGetFactory", () => {
   test("returns the state of the factory", async () => {
@@ -1424,6 +1442,37 @@ describe("createGetFactory", () => {
       workItemKind: "feature",
     };
 
+    test.each(["feature", "setup"] as const)(
+      "lists a failed CI that only a person can move (%s)",
+      async (workItemKind) => {
+        const { getFactory } = setUp({
+          inReviewRuns: [{ ...IN_REVIEW, workItemKind }, IN_REVIEW],
+          ciRepairs: { "run-0": FAILED_CI },
+        });
+
+        expect((await getFactory()).attention).toEqual([
+          {
+            key: `pull_request_ci_failed:run-0:${FAILED_CI.headSha}`,
+            kind: "pull_request_ci_failed",
+            workItemId: "item-1",
+            title: "Title of item-1",
+            workItemNumber: 12,
+            cause: null,
+            reason: "auto_run_off",
+          },
+        ]);
+      },
+    );
+
+    test("lists nothing for a failed CI that the factory moves", async () => {
+      const { getFactory } = setUp({
+        inReviewRuns: [IN_REVIEW],
+        ciRepairs: { "run-0": { ...FAILED_CI, reason: "review_pending" } },
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
     test("lists an item in review whose pull request conflicts", async () => {
       const { getFactory } = setUp({
         inReviewRuns: [IN_REVIEW],
@@ -1608,6 +1657,27 @@ describe("createGetFactory", () => {
 
         expect((await getFactory()).attention).toEqual([]);
       });
+
+      test.each([
+        ["starts by itself", [], false],
+        ["waits for the repository", ["item-1"], true],
+      ] as const)(
+        "lists a failed CI only when a person must move the request: it %s",
+        async (_case, accessBlocked, listed) => {
+          const { getFactory } = setUp({
+            inReviewRuns: [IN_REVIEW],
+            ciRepairs: { "run-0": FAILED_CI },
+            queued: queuedWith("screen"),
+            accessBlocked: [...accessBlocked],
+          });
+
+          expect(
+            kinds((await getFactory()).attention).includes(
+              "pull_request_ci_failed",
+            ),
+          ).toBe(listed);
+        },
+      );
 
       test("lists nothing for a request of a human while auto run is on", async () => {
         const { getFactory } = setUp({

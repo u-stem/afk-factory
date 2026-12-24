@@ -18,6 +18,7 @@ import type {
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import type { CiProgress } from "@/server/domain/commit-checks";
@@ -189,13 +190,19 @@ function setUp(options: Options = {}) {
   const config: string[] = [];
   const stopped: string[] = [];
   const conflicts = createPullRequestConflicts();
+  const backoff = createQueryBackoff();
   const ci = createPullRequestCi(() => now.getTime());
   for (const runId of options.marked ?? []) {
     conflicts.set(runId, true);
   }
+  const recordedCi: unknown[] = [];
   const autoResolutions: [string, string | null, string | null, boolean][] = [];
   const reviewed: [string, string][] = [];
   const sync = createSyncPullRequests({
+    recordCi: (origin, headSha, { ci: progress, ciFailed }) => {
+      recordedCi.push([origin.id, headSha, progress, ciFailed]);
+    },
+    backoff,
     // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
     finishReviews: (origin, state) => {
       reviewed.push([origin.workItemId, state]);
@@ -343,6 +350,8 @@ function setUp(options: Options = {}) {
     conflicts,
     ci,
     autoResolutions,
+    recordedCi,
+    backoff,
     reviewed,
   };
 }
@@ -826,6 +835,35 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(errors).toEqual([new Error(message)]);
+  });
+
+  describe("the result of the CI of an item in review", () => {
+    test("is handed over with the head that was read", async () => {
+      const { sync, recordedCi } = setUp({
+        states: { 7: "open" },
+        heads: { 7: "f".repeat(40) },
+        cis: { 7: "finished" },
+      });
+
+      await sync();
+
+      expect(recordedCi).toEqual([
+        ["run-1", "f".repeat(40), "finished", undefined],
+      ]);
+    });
+
+    test("is not read while the watch of the failed CI holds the queries back", async () => {
+      const { sync, recordedCi, queries, backoff } = setUp({
+        states: { 7: "open" },
+        heads: { 7: "f".repeat(40) },
+      });
+      backoff.set(SYNCED_AT.getTime() + 1);
+
+      await sync();
+
+      expect(queries).toEqual([]);
+      expect(recordedCi).toEqual([]);
+    });
   });
 
   describe("the automatic resolution of an item in review", () => {

@@ -3994,6 +3994,39 @@ describe("renderDetail", () => {
     });
   });
 
+  describe("a pull request whose CI failed", () => {
+    test("tells the cause, what to do, and the failures of the earlier heads", () => {
+      const lines = show(
+        detail({
+          status: "in_review",
+          ciRepairs: [
+            {
+              headSha: "abcdef0".padEnd(40, "0"),
+              state: "gave_up",
+              cause: "undecided",
+              reason: "cause_undecided",
+            },
+            {
+              headSha: "1111111".padEnd(40, "0"),
+              state: "superseded",
+              cause: null,
+              reason: null,
+            },
+          ],
+        }),
+        [run()],
+        [],
+        PLAIN,
+      );
+      const start = lines.indexOf("PR の CI が落ちています");
+
+      expect(start).toBeGreaterThan(-1);
+      expect(lines[start + 1]).toStartWith("  先頭のコミットは abcdef0 です。");
+      expect(lines[start + 2]).toStartWith("  1111111 ");
+      expect(lines[start + 3]).toBe("");
+    });
+  });
+
   describe("a pull request that conflicts with the default branch", () => {
     test("titles the conflict", () => {
       const lines = show(

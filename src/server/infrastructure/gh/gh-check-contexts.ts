@@ -162,11 +162,31 @@ function readChecks(contexts: z.infer<typeof contextsSchema>): ReadCheck[] {
 export function checksWithCancelledRuns(
   contexts: z.infer<typeof contextsSchema>,
 ): CommitCheck[] {
-  return readChecks(contexts).map(({ check, suiteCancelled }) =>
-    suiteCancelled && isFailedOutcome(check.outcome)
-      ? { ...check, outcome: "cancelled" }
-      : check,
-  );
+  return readChecks(contexts).map(settledCheck);
+}
+
+// 取り消された実行の中の失敗を、取り消しにしたチェック。
+function settledCheck({
+  check,
+  suiteCancelled,
+}: ReturnType<typeof readChecks>[number]): CommitCheck {
+  return suiteCancelled && isFailedOutcome(check.outcome)
+    ? { ...check, outcome: "cancelled" }
+    : check;
+}
+
+/**
+ * チェックの集まりから、失敗を見つけるための読み出しを作る。
+ *
+ * `checksReadOf` と同じ読み出しで、取り消された実行の中の失敗だけを、取り消しにする(`checksWithCancelledRuns`)。
+ *
+ * @param rollup チェックの集まり。チェックが1つもないコミットは、GitHub が null で返す。
+ * @param jobsRefused ジョブを引くための欄を GitHub に断られ、欄なしで読んだか。
+ */
+export function failuresReadOf(
+  ...[rollup, jobsRefused = false]: Parameters<typeof checksReadOf>
+): ReturnType<typeof checksReadOf> {
+  return readOf(rollup, jobsRefused, settledCheck);
 }
 
 /**
@@ -186,11 +206,20 @@ export function checksReadOf(
   } | null,
   jobsRefused = false,
 ): Pick<HeadChecks, "checks" | "omitted" | "rollupPending"> {
+  return readOf(rollup, jobsRefused, ({ check }) => check);
+}
+
+// 読めたチェックを1つずつ `checkOf` に通して、読み出しを作る。
+function readOf(
+  rollup: Parameters<typeof checksReadOf>[0],
+  jobsRefused: boolean,
+  checkOf: (read: ReturnType<typeof readChecks>[number]) => CommitCheck,
+): ReturnType<typeof checksReadOf> {
   if (rollup === null) return { checks: [], omitted: 0, rollupPending: false };
-  const checks = readChecks(rollup.contexts).map(
-    ({ check, isRun }): CommitCheck =>
-      jobsRefused && isRun ? { ...check, jobRefused: true } : check,
-  );
+  const checks = readChecks(rollup.contexts).map((read): CommitCheck => ({
+    ...checkOf(read),
+    ...(jobsRefused && read.isRun ? { jobRefused: true } : {}),
+  }));
   return {
     checks,
     omitted: Math.max(0, rollup.contexts.totalCount - checks.length),

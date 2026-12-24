@@ -11,6 +11,7 @@ import {
   awayPeriods,
   changeRequestEntries,
   changeRequests,
+  ciRepairs,
   designRedos,
   githubComments,
   githubIssueClosures,
@@ -67,6 +68,14 @@ describe("schema", () => {
           index.config.where !== undefined,
         ]),
     ).toEqual([[true, true]]);
+  });
+
+  test("refers to the item, the run and the change request from a failed CI", () => {
+    const { foreignKeys } = getTableConfig(ciRepairs);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items", "runs", "change_requests"]);
   });
 
   test("refers to the products from the repositories", () => {

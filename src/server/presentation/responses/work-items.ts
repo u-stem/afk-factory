@@ -215,6 +215,13 @@ export function toDetailResponse(item: WorkItemDetail) {
     childrenProgress: item.childrenProgress,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 確認待ちの項目の PR の、CI の失敗。先頭のコミットごとに1つで、新しい順。値だけで、CI のログの文を持たない。画面と CLI が、原因とファクトリーがしたことを出す。MCP の入口には出さない。
+    ciRepairs: item.ciRepairs.map(({ headSha, state, cause, reason }) => ({
+      headSha,
+      state,
+      cause,
+      reason,
+    })),
     // 確認待ちの項目の PR の本文に並ぶ、人が決める点の数。画面と CLI が、マージの前に答えを決めるよう伝える。MCP の入口には出さない。
     openPointCount: item.openPointCount,
     // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。

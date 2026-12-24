@@ -322,6 +322,7 @@ export function detail(
     children: [],
     childrenProgress: null,
     pullRequestConflicting: false,
+    ciRepairs: [],
     openPointCount: 0,
     issue: null,
     pullRequest: null,

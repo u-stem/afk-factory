@@ -11,6 +11,10 @@ import {
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
 import {
+  CI_FAILURE_CAUSES,
+  CI_REPAIR_REASONS,
+} from "@/server/domain/ci-repair";
+import {
   REFUTATION_ANSWER_STOPS,
   REFUTATION_OUTCOMES,
   REFUTATION_REASONS,
@@ -360,6 +364,15 @@ const attention = z.discriminatedUnion("kind", [
     workItemId: z.string(),
     title: z.string(),
     workItemNumber: count,
+  }),
+  z.object({
+    key: z.string(),
+    kind: z.literal("pull_request_ci_failed"),
+    workItemId: z.string(),
+    title: z.string(),
+    workItemNumber: count,
+    cause: z.enum(CI_FAILURE_CAUSES).nullable(),
+    reason: z.enum(CI_REPAIR_REASONS).nullable(),
   }),
   z.object({
     key: z.string(),

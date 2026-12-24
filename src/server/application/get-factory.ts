@@ -5,6 +5,7 @@ import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import type { CurrentCiRepair } from "@/server/application/current-ci-repair";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import { createFailureNotes } from "@/server/application/failure-notes";
@@ -66,6 +67,7 @@ import {
   asksToResolveConflict,
   everyEntryAnswers,
 } from "@/server/domain/change-request";
+import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
 import type { UpdateView } from "@/server/domain/update-run";
@@ -145,7 +147,7 @@ type Factory = {
   readonly attention: readonly Attention[];
   /**
    * 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
-   * 確かめられるのは、PR の先頭のコミットの CI が終わり(`PullRequestCi`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
+   * 確かめられるのは、PR の先頭のコミットの CI が終わって落ちておらず(`PullRequestCi`、`CurrentCiRepair`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
    * 修正の実行が動いている項目は、確認待ちでないので含まれない。
    */
   readonly checkablePullRequests: readonly CheckablePullRequest[];
@@ -255,12 +257,14 @@ export function createGetFactory(deps: {
   readonly posts: Pick<ReplyPostStore, "listHeld">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
   readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
+  /** PR の、まだ片づいていない CI の失敗を読む。 */
+  readonly ciRepair: CurrentCiRepair;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。衝突が、指摘の修正を待つだけかを決めるのに使う。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
   readonly ci: Pick<PullRequestCi, "finishedHead">;
   /** 確認待ちの PR が、レビューと修正依頼の何を待っているかの読み。待つ間は、PR を確かめられるとしない。項目の詳細と同じものを渡す。 */
-  readonly pullRequestWaits: Pick<PullRequestWaits, "waitOf">;
+  readonly pullRequestWaits: Pick<PullRequestWaits, "waitOf" | "requestWaitOf">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -464,6 +468,25 @@ export function createGetFactory(deps: {
     });
   }
 
+  // 人が動かないと進まない、CI の失敗を持つ、確認待ちの項目の PR。
+  // 修正依頼が並んでいて、ひとりでに始まるときは含めない。修正が先頭を替え、CI が動き直すため。PR の待ち(`judgePullRequestWait`)と同じ決まりである。
+  // 初期設定の項目も含める。
+  function failedCis() {
+    const seen = new Set<string>();
+    return deps.runs.listInReview().flatMap((run) => {
+      // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+      if (seen.has(run.workItemId)) return [];
+      seen.add(run.workItemId);
+      const repair = deps.ciRepair(run.id);
+      if (repair === undefined || ciRepairActor(repair) !== "person") return [];
+      const queued = deps.changeRequests.findQueued(run.workItemId);
+      const fixComes =
+        queued !== undefined &&
+        deps.pullRequestWaits.requestWaitOf(queued, run)?.actor !== "person";
+      return fixComes ? [] : [repair];
+    });
+  }
+
   // 確認待ちの項目の PR のうち、人が確かめられるようになったもの(`Factory["checkablePullRequests"]`)。
   // CI の終わりを先に確かめ、終わっていない PR では、項目とレビューを引かない。
   function checkablePullRequests(
@@ -482,7 +505,7 @@ export function createGetFactory(deps: {
           runs[0]?.startedAt.getTime(),
         );
         if (headSha === undefined) return [];
-        // レビューか修正依頼を待つ間は、理由と、動くのが誰かによらず、確かめられるとしない。
+        // レビューか修正依頼を待つ間と、CI が落ちたままの間は、理由と、動くのが誰かによらず、確かめられるとしない。
         // 渡さないと決まるか、人が解かないと進まない指摘のときは、待たない。
         if (deps.pullRequestWaits.waitOf(item, runs) !== null) return [];
         return [
@@ -583,6 +606,7 @@ export function createGetFactory(deps: {
               runId: run.id,
             }) === null,
         ),
+        failedCis: failedCis(),
         conflictingPullRequests: conflictingPullRequests(
           automatedWorkIdle({
             rateLimit: deps.status.lastRateLimit(),

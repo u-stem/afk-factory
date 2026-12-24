@@ -583,7 +583,8 @@ describe("rowNoteOf", () => {
     }),
     changeRequestQueued: overrides.changeRequestQueued ?? false,
     factoryWait:
-      overrides.stage === "change_request_queued"
+      overrides.stage === "change_request_queued" ||
+      overrides.stage === "ci_repairing"
         ? { reason: overrides.stage, reviewNumber: null }
         : { reason: overrides.stage, reviewNumber: 125 },
   });
@@ -606,6 +607,7 @@ describe("rowNoteOf", () => {
     ["review_awaiting_input", "#125 のレビューの続きを待っています"],
     ["review_post_pending", "#125 のレビューの投稿を待っています"],
     ["change_request_queued", "修正待ち"],
+    ["ci_repairing", "CI が落ちた原因を調べています"],
   ] as const)(
     "tells what a pull request waits for after its number (%s)",
     (stage, after) => {

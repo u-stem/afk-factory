@@ -10,6 +10,12 @@ import {
 type Cause = PullRequestWait["cause"];
 
 describe("pullRequestWaitText", () => {
+  test("tells that a failed CI waits for a person", () => {
+    expect(pullRequestWaitText({ reason: "ci_failed", cause: null })).toBe(
+      "CI: 落ちています。人が動かすまで進みません",
+    );
+  });
+
   test.each<[PullRequestWait["reason"], Cause, string]>([
     [
       "review_blocked",

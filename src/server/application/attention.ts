@@ -1,6 +1,7 @@
 import { isAbortedRun } from "@/server/application/aborted-runs";
 import type { StopResumes } from "@/server/application/paused-runs";
 import type { PendingIssueChanges } from "@/server/application/pending-issue-changes";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
@@ -12,6 +13,7 @@ import {
   classifyIdleReason,
   type StartIdleReason,
 } from "@/server/application/start-state";
+import type { CiFailureCause, CiRepairReason } from "@/server/domain/ci-repair";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import {
@@ -200,6 +202,23 @@ export type Attention =
   | {
       readonly key: string;
       /**
+       * 確認待ちの項目の PR の CI が落ちていて、ファクトリーが、これ以上進めない。
+       * 解くには、GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直す。
+       * 鍵は、PR と先頭のコミットで決める。同じ先頭で落ちている間は、鍵が変わらず、通知し直さない。
+       */
+      readonly kind: "pull_request_ci_failed";
+      readonly workItemId: string;
+      readonly title: string;
+      /** 項目の番号。`pull_request_conflicting` と同じ。 */
+      readonly workItemNumber: number;
+      /** 原因。分ける前は null。値だけで、CI のログの文も、エージェントの文も持たない。 */
+      readonly cause: CiFailureCause | null;
+      /** 直し始めない理由か、直さないと決めた理由。 */
+      readonly reason: CiRepairReason | null;
+    }
+  | {
+      readonly key: string;
+      /**
        * 終わっていない項目の、元の Issue が、足した後に変わった。本文が編集されたか、新しいコメントが付いた。
        * 何も止まっていないので、知らせるだけである。作業項目の説明は、自動では変わらない。
        * 鍵は、項目と、見張りの起点(確認済みにした時刻。なければ作業項目にした時刻)で決める。
@@ -301,7 +320,7 @@ function isAcceptedStop(
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の15種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
+ * 人の出番は、次の16種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
@@ -322,6 +341,8 @@ function isAcceptedStop(
  *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる。
  * - 確認待ちの項目の PR が、既定のブランチと衝突している(`pull_request_conflicting`)。
  *   GitHub が衝突を解消し終えたと答えるか、項目が確認待ちを離れると、現れなくなる
+ * - 確認待ちの項目の PR の CI が落ちていて、人が動かないと進まない(`pull_request_ci_failed`)。
+ *   CI が通るか、PR の先頭が替わるか、項目が確認待ちを離れると、現れなくなる
  *
  * - 調査の項目が、確認待ちである(`investigation_reported`)。
  * - レビューの項目が、確認待ちである(`review_reported`)。
@@ -349,12 +370,13 @@ function isAcceptedStop(
  *   `pausedIntakes` は、GitHub のコメントの受け取りを、上限のために止めている、確認待ちの項目の PR。
  *   `heldReplies` は、返信の投稿を止めた依頼(`ReplyPostStore.listHeld`)。
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
+ *   `failedCis` は、人が動かないと進まない CI の失敗を持つ、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
  *   `issueChanges` は、知らせる元の Issue の変化を持つ、終わっていない項目(`listPendingChangeItems`)。
  *   `mergeProblems` は、マージのコミットの CI を待つ項目の、人に知らせる問題。CI の失敗か、終わらないまま長さが過ぎたこと(`postMergeProblemOf`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果、マージの後の問題、元の Issue の変化の順。
+ * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、マージの後の問題、元の Issue の変化の順。
  *   マージの後の問題と元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
  */
 export function listAttention(input: {
@@ -371,6 +393,10 @@ export function listAttention(input: {
   readonly pausedIntakes: readonly PausedCommentIntake[];
   readonly heldReplies: readonly HeldRequest[];
   readonly conflictingPullRequests: readonly ConflictingPullRequest[];
+  readonly failedCis: readonly Pick<
+    CiRepair,
+    "originRunId" | "workItemId" | "headSha" | "cause" | "reason"
+  >[];
   readonly reportedRuns: readonly Run[];
   readonly issueChanges: readonly {
     readonly workItemId: string;
@@ -537,6 +563,24 @@ export function listAttention(input: {
     },
   );
 
+  const failedCis = input.failedCis.flatMap(
+    ({ originRunId, workItemId, headSha, cause, reason }): Attention[] => {
+      const owner = input.workItems.findById(workItemId);
+      if (owner === undefined) return [];
+      return [
+        {
+          key: `pull_request_ci_failed:${originRunId}:${headSha}`,
+          kind: "pull_request_ci_failed",
+          workItemId,
+          title: owner.title,
+          workItemNumber: owner.number,
+          cause,
+          reason,
+        },
+      ];
+    },
+  );
+
   // 確認待ちの項目は、調査かレビューである。結果を読む画面も、文も違うので、種別で分ける。
   const reported = input.reportedRuns.flatMap((run): Attention[] => {
     const owner = input.workItems.findById(run.workItemId);
@@ -610,6 +654,7 @@ export function listAttention(input: {
     ...pausedReceipts,
     ...heldReplies,
     ...conflicts,
+    ...failedCis,
     ...reported,
     ...mergeProblems,
     ...issueChanged,

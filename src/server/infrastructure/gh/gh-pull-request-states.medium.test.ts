@@ -278,6 +278,40 @@ describe("states", () => {
     expect(read?.state === "open" ? read.ci : "closed").toBe(expected);
   });
 
+  test.each<[string, unknown, true | undefined]>([
+    ["a failure", rollupOf("FAILURE", [RUN_FAILURE, RUN_SUCCESS]), true],
+    ["a success", rollupOf("SUCCESS", [RUN_SUCCESS]), undefined],
+    ["no checks", null, undefined],
+    [
+      "a failure in a canceled run",
+      rollupOf("FAILURE", [
+        { ...RUN_FAILURE, checkSuite: { conclusion: "CANCELLED" } },
+      ]),
+      undefined,
+    ],
+    [
+      "a failure among the checks that were left out",
+      rollupOf("FAILURE", [RUN_SUCCESS], 101),
+      true,
+    ],
+    [
+      "an error among the checks that were left out",
+      rollupOf("ERROR", [RUN_SUCCESS], 101),
+      true,
+    ],
+    [
+      "a success with checks left out",
+      rollupOf("SUCCESS", [RUN_SUCCESS], 101),
+      undefined,
+    ],
+  ])("tells whether the CI failed for %s", async (_, rollup, expected) => {
+    const command = fakeGh([pulls(withHeadRollup(rollup))]);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+
+    expect(read?.state === "open" ? read.ciFailed : "closed").toBe(expected);
+  });
+
   // `afkctl wait` が読む「確かめられる PR」は、`PullRequestCi` の `finishedHead` で決まる。
   test("does not make a pull request checkable while another check runs after one failed", async () => {
     const command = fakeGh([

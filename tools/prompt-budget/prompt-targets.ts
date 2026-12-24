@@ -2,6 +2,7 @@ import {
   assistantQuestionPrompt,
   assistantSystemPrompt,
 } from "@/server/application/assistant-prompts";
+import { ciDiagnosisPrompt } from "@/server/application/ci-repair-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewBasis } from "@/server/application/review-basis-prompt";
 import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
@@ -1339,6 +1340,26 @@ export const PROMPT_TARGETS = {
     ),
   patternRoutingPrompt: (sample) => [
     patternRoutingPrompt(itemOf(sample), sampleNonce),
+  ],
+  ciDiagnosisPrompt: (sample) => [
+    ciDiagnosisPrompt(
+      {
+        logs: [
+          {
+            kind: "read",
+            name: sample.body,
+            steps: [sample.body],
+            text: sample.body,
+            cut: true,
+            clipped: true,
+          },
+        ],
+        changedPaths: [sample.body],
+        diff: sample.body,
+        basePaths: [sample.body],
+      },
+      sampleNonce,
+    ),
   ],
   // 使い方のページは、文書であって指示ではないので、長さに入れない。
   assistantSystemPrompt: () => [assistantSystemPrompt([])],

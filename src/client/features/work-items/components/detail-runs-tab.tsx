@@ -6,6 +6,7 @@ import type {
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
+import { CiRepairNotice } from "@/client/features/work-items/components/ci-repair-notice";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
 import { GateReviewSection } from "@/client/features/work-items/components/gate-review-section";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
@@ -34,6 +35,7 @@ import {
   omittedConfigIssuesText,
 } from "@/client/lib/config-issue-text";
 import { extensionIssueText } from "@/client/lib/extension-issue-text";
+import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { type Gate, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
@@ -178,6 +180,8 @@ export function DetailRunsTab({
           `「${PULL_REQUEST_CONFLICT_ASK_LABEL}」を押す`,
         )}
       />
+      {/* PR の CI が落ちたときの知らせ。原因か、調べ始めない理由と、次にすることを出し、前の先頭の失敗を並べる。帯には出さない。 */}
+      <CiRepairNotice notice={ciRepairNotice(item)} />
       {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
       {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
       <AnimatePresence initial={false}>

@@ -107,6 +107,7 @@ const DETAIL: WorkItemDetail = {
   children: [],
   childrenProgress: null,
   pullRequestConflicting: false,
+  ciRepairs: [],
   openPointCount: 0,
   issue: null,
   pullRequest: null,
@@ -470,6 +471,15 @@ const FACTORY: Factory = {
       workItemId: ID,
       title: "Add a work item",
       workItemNumber: 7,
+    },
+    {
+      key: "pull_request_ci_failed:run-5:head",
+      kind: "pull_request_ci_failed",
+      workItemId: ID,
+      title: "Add a work item",
+      workItemNumber: 7,
+      cause: null,
+      reason: "auto_run_off",
     },
     {
       key: `issue_changed:${ID}`,

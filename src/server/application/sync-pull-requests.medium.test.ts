@@ -6,6 +6,7 @@ import type { PullRequestStatus } from "@/server/application/ports/pull-request-
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
@@ -132,6 +133,8 @@ function buildSync(
 ) {
   const removed: string[] = [];
   const sync = createSyncPullRequests({
+    recordCi: () => {},
+    backoff: createQueryBackoff(),
     finishReviews: () => undefined,
     runs: createSqliteRunRepository(db),
     control,
@@ -313,6 +316,8 @@ describe("the automatic resolution in one round of the sync", () => {
   function buildAutoSync(head: string | null) {
     const conflicts = createPullRequestConflicts();
     const sync = createSyncPullRequests({
+      recordCi: () => {},
+      backoff: createQueryBackoff(),
       finishReviews: () => undefined,
       runs: createSqliteRunRepository(db),
       control: createRunControl(),

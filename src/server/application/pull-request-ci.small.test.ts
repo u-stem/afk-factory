@@ -31,6 +31,23 @@ describe("createPullRequestCi", () => {
     expect(ci.finishedHead("run-1")).toBe(SHA);
   });
 
+  test("tells the pull request it was given", () => {
+    const { ci } = setup();
+    const pullRequest = {
+      state: "open",
+      mergeable: "mergeable",
+      baseRefName: "main",
+      headSha: SHA,
+      approved: false,
+      autoMerge: false,
+    } as const;
+    expect(ci.seen("run-1")).toBeUndefined();
+
+    ci.set("run-1", SHA, "finished", 0, pullRequest);
+
+    expect(ci.seen("run-1")).toEqual(pullRequest);
+  });
+
   test("does not tell a head whose CI still runs", () => {
     const { ci } = setup();
 

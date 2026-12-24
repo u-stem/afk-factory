@@ -6,12 +6,17 @@ import type {
   PullRequestHost,
   PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
-import { type CiProgress, ciProgress } from "@/server/domain/commit-checks";
+import {
+  type CiProgress,
+  ciProgress,
+  isFailedOutcome,
+} from "@/server/domain/commit-checks";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   CHECK_CONTEXTS_FIELDS,
   checksReadOf,
   contextsSchema,
+  failuresReadOf,
 } from "@/server/infrastructure/gh/gh-check-contexts";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import {
@@ -71,14 +76,29 @@ function ciOf(value: unknown): CiProgress | undefined {
   return progress === "finished" && awaitsRequired ? "none" : progress;
 }
 
-// 開いている PR の状態に、先頭のコミットの CI の進み具合を添える。読めなければ、添えない。
+// 先頭のコミットのチェックに、失敗したものがあるか。`ciOf` が読めた答えにだけ使う。
+// 件数の上限で読まなかったチェックがあれば、集まりの状態も見る。読まなかった分の失敗を、通ったと読まないため。
+function hasFailure(value: unknown): boolean {
+  const rollup =
+    commitsSchema.safeParse(value).data?.commits.nodes[0].commit
+      .statusCheckRollup ?? null;
+  const read = failuresReadOf(rollup);
+  return (
+    read.checks.some((check) => isFailedOutcome(check.outcome)) ||
+    (read.omitted > 0 &&
+      (rollup?.state === "FAILURE" || rollup?.state === "ERROR"))
+  );
+}
+
+// 開いている PR の状態に、先頭のコミットの CI の進み具合と、失敗があることを添える。読めなければ、添えない。
 function withCi(
   status: PullRequestStatus | undefined,
   value: unknown,
 ): PullRequestStatus | undefined {
   if (status?.state !== "open") return status;
   const ci = ciOf(value);
-  return ci === undefined ? status : { ...status, ci };
+  if (ci === undefined) return status;
+  return { ...status, ci, ...(hasFailure(value) ? { ciFailed: true } : {}) };
 }
 
 // PR の別名。`p<添字>` で、変数は `n<添字>` にする。

@@ -92,7 +92,10 @@ export type LeftoverIssue = InferResponseType<
   200
 >["items"][number];
 
-/** 確認待ちの項目の PR が、レビューと修正依頼の何を待っているか。理由、止めているもの、次に動く側を持つ。 */
+/** 確認待ちの項目の PR の、CI の失敗1つ。先頭のコミットごとに1つある。 */
+export type CiRepair = WorkItemDetail["ciRepairs"][number];
+
+/** 確認待ちの項目の PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているか。理由、止めているもの、次に動く側を持つ。 */
 export type PullRequestWait = NonNullable<WorkItemDetail["pullRequestWait"]>;
 
 /** 並んでいる修正依頼を止めているものと、それを解く側。 */

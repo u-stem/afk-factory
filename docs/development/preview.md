@@ -349,6 +349,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 修正の実行は、利用者が一時停止した形である
     - 進行中の実行は、書けないためである
     - 一時停止でも、サーバーは、直していると見る
+- CI が落ちたまま、自動では直さないと決めた PR（`tools/showcase/failed-ci.ts`）
+  - 見るのは、`/items/:ci-failed/runs` の知らせである
+  - 先頭が替わった前の失敗も1つ持ち、知らせに履歴が並ぶ
 - 終えた離席を1つ（`tools/showcase/away.ts`）
   - 離れていた長さは、2時間41分である
   - 「あなたの番」は4件である
@@ -402,6 +405,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 判断は、自動進行が入っているときだけ動くので、見本では起きない
   - 題が決まった値の項目だけを、大きいと答える
     - 決まった題は、`tools/fakes/fake-claude.ts` の `LARGE_CHANGE_TITLE` である
+- CI の失敗の原因の判断には、どのジョブも決められないと答える
 
 ## 偽の claude が答えないもの
 

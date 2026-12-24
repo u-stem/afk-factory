@@ -133,6 +133,7 @@ const INVALID_CONFIG: Mark = {
 // 本物の読み。どの項目の PR にも、渡した状態のレビューの項目が1つあるとする。
 function waitsOf(reviewStatus: WorkItemStatus | undefined) {
   return createPullRequestWaits({
+    ciRepair: () => undefined,
     workItems: { findById: () => undefined },
     products: { findById: () => undefined },
     runs: {

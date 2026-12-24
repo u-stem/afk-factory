@@ -3,6 +3,7 @@
 
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GithubJobLog } from "@/server/application/ports/github-review-pull-requests";
+import { CI_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-ci-jobs";
 import { COMMENT_BODY_QUERY } from "@/server/infrastructure/gh/gh-issues";
 import { HEAD_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-review-pull-requests";
 
@@ -233,6 +234,29 @@ export async function runPlan(
       exitedWell,
     );
   }
+  await read(
+    "ciJobs.readHeadChecks",
+    () => gh.ciJobs.readHeadChecks(repository, pullRequest),
+    answered,
+  );
+  // 上と同じく、ジョブの欄を断られたときだけ送るので、直に流す。
+  await read(
+    "CI_CHECKS_WITHOUT_JOBS_QUERY (no schema: sent directly)",
+    () =>
+      gh.direct([
+        "api",
+        "graphql",
+        "-f",
+        `query=${CI_CHECKS_WITHOUT_JOBS_QUERY}`,
+        "-f",
+        `owner=${repository.split("/", 1)[0] ?? ""}`,
+        "-f",
+        `name=${repository.slice(repository.indexOf("/") + 1)}`,
+        "-F",
+        `number=${pullRequest}`,
+      ]),
+    exitedWell,
+  );
   await read(
     "reviewPullRequests.readJobLog",
     () => gh.reviewPullRequests.readJobLog(repository, picks.job),

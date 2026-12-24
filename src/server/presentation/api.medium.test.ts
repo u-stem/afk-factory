@@ -27,7 +27,6 @@ import { createClearProductExtension } from "@/server/application/clear-product-
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCloseIssues } from "@/server/application/close-issues";
-import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
@@ -82,6 +81,7 @@ import {
   type PullRequestConflicts,
 } from "@/server/application/pull-request-conflicts";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkLog } from "@/server/application/read-work-log";
@@ -337,6 +337,7 @@ beforeEach(() => {
   });
   const blocks = createStartBlocks();
   const pullRequestWaits = createPullRequestWaits({
+    ciRepair: () => undefined,
     workItems: repository,
     products: productRepository,
     runs: runRepository,
@@ -494,6 +495,7 @@ beforeEach(() => {
       products: productRepository,
     }),
     getWorkItem: createGetWorkItem({
+      ciRepairsOf: () => [],
       pullRequestWaits,
       fixRereviews: createSqliteFixRereviewStore(db),
       splits: createSqliteWorkItemSplitRepository(db),
@@ -512,7 +514,7 @@ beforeEach(() => {
       blocks,
       holds: createCommentIntakeHolds(),
       conflicts: pullRequestConflicts,
-      backoff: createCommentIntakeBackoff(),
+      backoff: createQueryBackoff(),
       automatedIdle: () => undefined,
       factoryStops: () => [],
       findingHolds: { labelOf: () => undefined },
@@ -652,6 +654,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },
       updates: { view: async () => ({ kind: "not-service" }) },
@@ -1185,6 +1188,7 @@ describe("assembled API", () => {
         issueClose: null,
         issueLeftover: null,
         pullRequestConflicting: false,
+        ciRepairs: [],
         openPointCount: 0,
         changeRequest: null,
         createdAt: expect.any(String),

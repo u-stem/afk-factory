@@ -16,6 +16,7 @@ import {
   type ChildrenProgressField,
   childrenProgressText,
 } from "@/shared/children-progress-text";
+import { CI_REPAIRING_ROW_TEXT } from "@/shared/ci-repair-text";
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
@@ -994,7 +995,7 @@ function rereviewWaitText(review: number): string {
 }
 
 // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、PR の番号の後ろに添える文。
-// 修正依頼を待つときの文は、並んでいる依頼の文(`REVISION_ROW_TEXTS`)である(`factoryWaitRowText`)。
+// 修正依頼を待つときの文は、並んでいる依頼の文(`REVISION_ROW_TEXTS`)で、CI の失敗の扱いを待つときの文は `CI_REPAIRING_ROW_TEXT` である(`factoryWaitRowText`)。
 // レビューの項目の行と言い回しをそろえ、番号は、レビューの項目のものを言う。
 // 指摘の修正の段階は、この項目自身の修正なので、番号を言わない。
 const REVIEW_WAIT_ROW_TEXTS = {
@@ -1016,11 +1017,12 @@ const REVIEW_WAIT_ROW_TEXTS = {
     `#${review} のレビューの続きを待っています`,
   review_post_pending: (review) => `#${review} のレビューの投稿を待っています`,
 } as const satisfies Record<
-  Exclude<FactoryWait["reason"], "change_request_queued">,
+  Exclude<FactoryWait["reason"], "change_request_queued" | "ci_repairing">,
   (review: number) => string
 >;
 
 function factoryWaitRowText(wait: FactoryWait): string {
+  if (wait.reason === "ci_repairing") return CI_REPAIRING_ROW_TEXT;
   return wait.reviewNumber === null
     ? REVISION_ROW_TEXTS.queued
     : REVIEW_WAIT_ROW_TEXTS[wait.reason](wait.reviewNumber);
