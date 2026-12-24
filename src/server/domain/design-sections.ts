@@ -131,36 +131,3 @@ export function orderedSections(
     sections.filter((section) => section.kind === kind),
   );
 }
-
-/** `ext/` の、手法のファイルを置くフォルダ。本体が同梱したフォルダの写しである。 */
-export const METHODS_DIR = "methods";
-
-/**
- * 節の書き方のファイル。見落としやすい点だけを書いてある。
- *
- * いつもは要らないので、頼みの文に入れず、当てはまる節を書く前に、エージェントに読ませる。
- * 書くことがない節には、ファイルを置かない。
- */
-const DESIGN_METHOD_FILES = {
-  data: "afk-design-data.md",
-  flow: "afk-design-flow.md",
-  security: "afk-design-security.md",
-  migration: "afk-design-migration.md",
-} as const satisfies Partial<Record<DesignSectionKind, string>>;
-
-/** 節と、その書き方のファイルの絶対パス。 */
-export type DesignMethods = Partial<Record<DesignSectionKind, string>>;
-
-/**
- * 節ごとの、書き方のファイルの場所を答える。
- *
- * @param extensionDir 実行のために書いた拡張のフォルダ(`ext/`)の絶対パス。
- */
-export function designMethodsIn(extensionDir: string): DesignMethods {
-  return Object.fromEntries(
-    Object.entries(DESIGN_METHOD_FILES).map(([kind, file]) => [
-      kind,
-      `${extensionDir}/${METHODS_DIR}/${file}`,
-    ]),
-  );
-}

@@ -669,11 +669,15 @@ async function layerStages(
     () =>
       deps.readRepositoryStage(deps.git, run.repository, prepared.configSha),
   );
-  // 読むだけのレビューは、プロダクトの拡張とリポジトリの拡張から、指示の文だけを受け取る。
+  // 読むだけのレビューは、プロダクトの拡張とリポジトリの拡張から、指示の文と手法のファイルだけを受け取る。
   // skill、サブエージェント、MCP サーバー、フック、許可の規則を、読むだけの起動に渡さないため。
-  // 読み出しは、ふつうと同じに行い、壊れていれば失敗にする。渡すときに、指示の文だけにする。
+  // 読み出しは、ふつうと同じに行い、壊れていれば失敗にする。渡すときに、文だけにする。
   const narrow = (stage: StageExtensions): StageExtensions =>
     prepared.review?.mode === "read_only" ? instructionsOnly(stage) : stage;
+  // 監査には、差し替えた手法を渡さない。監査を、作る側の設定から独立させるためである。プロダクトの拡張は、着手のときから渡さない。
+  if (item.source === "audit") {
+    return [factory, narrow({ ...repository, methods: [] })];
+  }
   if (prepared.extension === null) return [factory, narrow(repository)];
   const { extension } = prepared;
   const product = await readStage(
@@ -739,6 +743,7 @@ async function openSession(
     review: prepared.review,
     record: extensions.record,
     extensionDir: extensions.dir,
+    methods: merged.value.methods,
     usage: prepared.usage,
     lastMessage: flow.lastMessage,
     ...createAgentSessions(deps, {

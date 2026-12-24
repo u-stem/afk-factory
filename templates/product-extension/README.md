@@ -18,6 +18,7 @@ AFK Factory のプロダクトに結ぶ、拡張リポジトリです。
 | `settings.json`          | `permissions.allow` と `permissions.deny` の規則 |
 | `pr-template.md`         | PR の本文に足す欄                                |
 | `hooks/hooks.json`       | フックの定義。`hooks/` をフォルダごと渡します    |
+| `methods/<名前>.md`      | 工程の手法。同梱のものと入れ替えます             |
 
 このリポジトリには、まだ `settings.json` しかありません。
 必要になったものを、1つずつ足してください。

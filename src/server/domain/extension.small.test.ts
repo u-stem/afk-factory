@@ -571,6 +571,58 @@ describe("mergeExtensions", () => {
     ]);
   });
 
+  describe("methods", () => {
+    const method = (content: string, name = "afk-design-data.md") => ({
+      name,
+      content,
+    });
+
+    test("uses the file of the narrowest stage as a whole", () => {
+      const bundled = factoryStage({
+        methods: [method("factory"), method("flow", "afk-design-flow.md")],
+      });
+      const product = productStage({ methods: [method("product")] });
+      const repository = repositoryStage({ methods: [method("repository")] });
+
+      expect(
+        [
+          [bundled, product],
+          [bundled, product, repository],
+        ].map((stages) => mergedOk(stages).methods),
+      ).toEqual([
+        [method("product"), method("flow", "afk-design-flow.md")],
+        [method("repository"), method("flow", "afk-design-flow.md")],
+      ]);
+    });
+
+    test("adds a file that the factory does not bundle", () => {
+      const merged = mergedOk([
+        factoryStage(),
+        repositoryStage({ methods: [method("x", "afk-design-screen.md")] }),
+      ]);
+
+      expect(merged.methods).toEqual([method("x", "afk-design-screen.md")]);
+    });
+
+    test("records only what replaces the factory, with its stage and commit", () => {
+      const merged = mergedOk([
+        factoryStage({
+          methods: [method("factory"), method("flow", "afk-design-flow.md")],
+        }),
+        productStage({ methods: [method("product")] }),
+      ]);
+
+      expect(merged.record.filter(({ kind }) => kind === "method")).toEqual([
+        {
+          kind: "method",
+          name: "afk-design-data.md",
+          stage: "product",
+          sha: "def456",
+        },
+      ]);
+    });
+  });
+
   describe("hooks", () => {
     test("delivers the hooks of the product stage", () => {
       const merged = mergedOk([

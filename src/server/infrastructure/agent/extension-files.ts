@@ -32,7 +32,6 @@ import {
   DOT_CLAUDE_MD_PATH,
 } from "@/server/domain/claude-md";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
-import { METHODS_DIR } from "@/server/domain/design-sections";
 import {
   AGENT_PLUGIN_NAME,
   collidingNames,
@@ -60,6 +59,14 @@ import {
   READ_GUARD_SCRIPT_FILE,
   SETTINGS_READ_GUARD_FILE,
 } from "@/server/domain/read-guard";
+import {
+  isBlankMethod,
+  type MethodFile,
+  type MethodProblem,
+  methodProblem,
+  METHODS_DIR,
+  REPOSITORY_METHODS_DIR,
+} from "@/server/domain/stage-methods";
 import {
   describeDroppedKeys,
   normaliseFrontmatter,
@@ -220,6 +227,25 @@ async function readBundledMarkdown(file: string): Promise<string> {
   return removeInstructionNotes(await Bun.file(file).text(), file);
 }
 
+// 本体の手法のファイルを読む。拡張と同じ決まりに合わなければ、例外にして、起動のときに気づく。
+async function readBundledMethods(dir: string): Promise<MethodFile[]> {
+  return Promise.all(
+    readdirSync(dir)
+      .toSorted()
+      .map(async (name) => {
+        const file = {
+          name,
+          content: await readBundledMarkdown(join(dir, name)),
+        };
+        const problem = methodProblem(file);
+        if (problem !== undefined) {
+          throw new Error(`The bundled method ${name} is invalid: ${problem}`);
+        }
+        return file;
+      }),
+  );
+}
+
 /**
  * 本体のファイルを読む。
  *
@@ -236,7 +262,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
     name: SETUP_SKILL_NAME,
     source: join(stageDir, "skills", SETUP_SKILL_NAME),
   };
-  const [instructions, prTemplate, settingsText] = await Promise.all([
+  const [instructions, prTemplate, settingsText, methods] = await Promise.all([
     Promise.all(
       FACTORY_INSTRUCTION_FILES.map(async (file) => ({
         ...file,
@@ -245,6 +271,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
     ),
     readBundledMarkdown(join(stageDir, "pr-template.md")),
     Bun.file(join(stageDir, "settings.json")).text(),
+    readBundledMethods(join(stageDir, METHODS_DIR)),
     // 書き出すときは、フォルダを写す。ここでは、読めることだけを確かめる。
     Bun.file(join(setupSkill.source, "SKILL.md")).text(),
   ]);
@@ -263,6 +290,7 @@ export async function loadFactoryFiles(stageDir: string): Promise<{
     mcpServers: {},
     allow: settings.permissions.allow,
     deny: settings.permissions.deny,
+    methods,
     // GitHub を読む MCP サーバーは、実行ごとに中身が決まるので、ここでは名前だけを予約する。
     // 後の段が同じ名前のサーバーを持って、本体のサーバーを置き換えないようにするため。
     reserved: [AGENT_GITHUB_SERVER_NAME],
@@ -307,19 +335,6 @@ const FACTORY_SHELL_ENV: string = await Bun.file(
 const FACTORY_READ_GUARD: string = await Bun.file(
   join(FACTORY_STAGE_DIR, READ_GUARD_SCRIPT_FILE),
 ).text();
-
-// 本体の手法のファイル。実行ごとに `ext/` へ写す。指示の隣に書いた理由は、除いてから渡す。
-const FACTORY_METHODS: readonly {
-  readonly name: string;
-  readonly content: string;
-}[] = await Promise.all(
-  readdirSync(join(FACTORY_STAGE_DIR, METHODS_DIR)).map(async (name) => ({
-    name,
-    content: await readBundledMarkdown(
-      join(FACTORY_STAGE_DIR, METHODS_DIR, name),
-    ),
-  })),
-);
 
 // 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
 function ignoredNote(path: string): string {
@@ -575,10 +590,68 @@ async function readInstructionFiles(
   };
 }
 
+// 渡せない手法のファイルの、記録に残す理由。
+const METHOD_PROBLEM_NOTES: Readonly<Record<MethodProblem, string>> = {
+  unknown_method: "it is not the name of a method file that can be replaced",
+  method_too_long: "it is longer than a method file may be",
+};
+
+/**
+ * 空白だけの手法のファイルを、渡さなかった理由の文を作る。プロダクトの拡張も、同じ文を使う。
+ *
+ * @param path 拡張のリポジトリの直下からのパス。
+ * @returns 記録の `skipped` に残す文。
+ */
+export function blankMethodNote(path: string): string {
+  return `${path}: ignored because it is blank, so the method is not replaced`;
+}
+
+// リポジトリの手法のファイルを読む。渡せないものは捨てて、理由を残す。前の段のものが、そのまま使われる。
+async function readRepositoryMethods(
+  git: GitWorkspace,
+  fullName: string,
+  sha: string,
+): Promise<{
+  readonly files: readonly MethodFile[];
+  readonly skipped: readonly string[];
+}> {
+  const read = async (
+    entry: TreeEntry,
+  ): Promise<{ readonly file: MethodFile } | { readonly note: string }> => {
+    if (entry.kind !== "file") return { note: notFileNote(entry) };
+    const content = await git.readFile(fullName, sha, entry.path);
+    if (content === undefined) {
+      return {
+        note: `${entry.path}: ignored because its content could not be read`,
+      };
+    }
+    const name = entry.path.slice(REPOSITORY_METHODS_DIR.length + 1);
+    const file = { name, content };
+    const problem = methodProblem(file);
+    if (problem !== undefined) {
+      return {
+        note: `${entry.path}: ignored because ${METHOD_PROBLEM_NOTES[problem]}`,
+      };
+    }
+    return isBlankMethod(file)
+      ? { note: blankMethodNote(entry.path) }
+      : { file };
+  };
+  const results = await Promise.all(
+    (await git.listFiles(fullName, sha, REPOSITORY_METHODS_DIR)).map(read),
+  );
+  return {
+    files: results.flatMap((result) => ("file" in result ? [result.file] : [])),
+    skipped: results.flatMap((result) =>
+      "note" in result ? [result.note] : [],
+    ),
+  };
+}
+
 /**
  * リポジトリの拡張を、着手のコミットの時点から読む。
  *
- * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny` だけ。
+ * 読むのは、指示のファイル、`.claude/skills/<name>/`、`.claude/agents/<name>.md`、`.mcp.json` の `mcpServers`、`.claude/settings.json` の `permissions.allow` と `permissions.deny`、`.afk-factory/methods/<name>.md` だけ。
  * 指示のファイルは、ルートの `CLAUDE.md` と `.claude/CLAUDE.md`(あれば両方)で、どちらも読めないときだけルートの `AGENTS.md`(`readInstructionFiles`)。
  * 名前は大文字と小文字を区別せずに探し、指す先がリポジトリの中の通常のファイルであるシンボリックリンクは、1段だけたどる。たどれないものは読まず、警告を残す。
  * 入れ子の指示のファイル、指示の `@path` の取り込み、`settings.json` のほかのキーは読まない。取り込みは、読まなかった件数を警告に残す。
@@ -604,7 +677,7 @@ export async function readRepositoryStage(
   factoryPorts: readonly number[],
 ): Promise<StageExtensions> {
   const skipped: string[] = [];
-  const [instructionRead, skillFiles, agentFiles, mcp, settings] =
+  const [instructionRead, skillFiles, agentFiles, mcp, settings, methodRead] =
     await Promise.all([
       readInstructionFiles(git, fullName, sha),
       git.listFiles(fullName, sha, SKILLS_DIR),
@@ -618,8 +691,9 @@ export async function readRepositoryStage(
         permissionsSettingsSchema,
         skipped,
       ),
+      readRepositoryMethods(git, fullName, sha),
     ]);
-  skipped.push(...instructionRead.skipped);
+  skipped.push(...instructionRead.skipped, ...methodRead.skipped);
   noteSkillLinks(skillFiles, skipped);
   const skills = await passableParts(
     git,
@@ -659,6 +733,7 @@ export async function readRepositoryStage(
     ),
     allow: validRules(settings?.permissions.allow ?? [], "allow", skipped),
     deny: validRules(settings?.permissions.deny ?? [], "deny", skipped),
+    methods: methodRead.files,
     reserved: [],
     skipped,
   };
@@ -1214,7 +1289,7 @@ async function writeBase(
   }
   await Bun.write(join(dir, SHELL_ENV_FILE), FACTORY_SHELL_ENV);
   await Bun.write(join(dir, READ_GUARD_SCRIPT_FILE), FACTORY_READ_GUARD);
-  for (const { name, content } of FACTORY_METHODS) {
+  for (const { name, content } of merged.methods) {
     await Bun.write(join(dir, METHODS_DIR, name), content);
   }
   await writeSettings(dir, merged, signature);

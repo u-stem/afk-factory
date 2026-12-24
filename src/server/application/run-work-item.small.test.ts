@@ -75,7 +75,6 @@ import {
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 import type { RunDesign } from "@/server/domain/design";
-import { designMethodsIn } from "@/server/domain/design-sections";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -109,6 +108,7 @@ import type {
 import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { FailureKind } from "@/server/domain/run";
+import { designMethodsIn } from "@/server/domain/stage-methods";
 import type {
   WorkItem,
   WorkItemKind,
@@ -229,6 +229,7 @@ const FACTORY_STAGE: StageExtensions = {
   mcpServers: {},
   allow: [],
   deny: [],
+  methods: [{ name: "afk-design-data.md", content: "factory method" }],
   reserved: ["afk-review"],
   skipped: [],
 };
@@ -246,6 +247,7 @@ const EXTENSION_SHA = "e".repeat(40);
 
 const PRODUCT_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
+  methods: [],
   stage: "product",
   sha: EXTENSION_SHA,
   instructions: [{ name: "instructions.md", content: "product rules" }],
@@ -255,6 +257,7 @@ const PRODUCT_STAGE: StageExtensions = {
 
 const REPOSITORY_STAGE: StageExtensions = {
   ...FACTORY_STAGE,
+  methods: [],
   stage: "repository",
   sha: SHA,
   instructions: [],
@@ -297,7 +300,10 @@ const SPLIT_CONTEXT = {
 };
 
 // 設計の頼みに渡す、節の書き方のファイル。この実行のために書いた拡張のフォルダにある。
-const METHODS = designMethodsIn("/data/runs/run-1/ext");
+const METHODS = designMethodsIn(
+  "/data/runs/run-1/ext",
+  FACTORY_STAGE.methods ?? [],
+);
 
 // 実行 `run-1` の、記録済みの要件。
 const RECORDED_REQUIREMENTS: RunRequirements = {
@@ -1568,6 +1574,22 @@ describe("createRunWorkItem", () => {
 
       expect(world.latest().extensions).toContain(
         '{"kind":"skill","name":"initial-setup","stage":"repository"',
+      );
+    });
+
+    test("names the file of the repository on a section that the factory has none for", async () => {
+      const world = setUp({
+        run: { ...RUN, pattern: "design_first" },
+        repositoryStage: {
+          ...REPOSITORY_STAGE,
+          methods: [{ name: "afk-design-screen.md", content: "our way" }],
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "当てはまるなら、書く前に `/data/runs/run-1/ext/methods/afk-design-screen.md` を Read で読んでください",
       );
     });
 

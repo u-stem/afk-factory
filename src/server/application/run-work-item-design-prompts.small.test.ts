@@ -19,9 +19,9 @@ import type { Design, ExceededDesignLimit } from "@/server/domain/design";
 import {
   DESIGN_SECTION_KINDS,
   DESIGN_SECTIONS,
-  designMethodsIn,
   type DesignSectionProblem,
 } from "@/server/domain/design-sections";
+import { designMethodsIn } from "@/server/domain/stage-methods";
 import type { SplitProblem } from "@/server/domain/work-item-split";
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
@@ -960,7 +960,9 @@ describe("the impact and the sections of a design", () => {
       undefined,
       undefined,
       undefined,
-      designMethodsIn("/runs/1/ext"),
+      designMethodsIn("/runs/1/ext", [
+        { name: "afk-design-data.md", content: "x" },
+      ]),
     ).split("\n");
 
     expect([
@@ -973,6 +975,12 @@ describe("the impact and the sections of a design", () => {
       "当てはまるなら、書く前に `/runs/1/ext/methods/afk-design-data.md` を Read で読んでください",
       "- `screen`(画面と出力): 見た目、操作、出力の形を変える",
     ]);
+  });
+
+  test("puts the rules of the prompt above the files, which can be replaced", () => {
+    expect(designPrompt(ITEM, nonce)).toContain(
+      "書き方のファイルが、この頼みと食い違うときは、この頼みを優先してください。",
+    );
   });
 
   test("hands them to the implementation in fences, under the names of the sections", () => {

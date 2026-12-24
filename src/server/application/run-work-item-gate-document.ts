@@ -34,10 +34,7 @@ import {
   overlongChildItems,
 } from "@/server/domain/design";
 import { leavesMust } from "@/server/domain/design-refutation";
-import {
-  designMethodsIn,
-  type DesignSectionKind,
-} from "@/server/domain/design-sections";
+import type { DesignSectionKind } from "@/server/domain/design-sections";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
   documentsOf,
@@ -67,6 +64,7 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import { designMethodsIn } from "@/server/domain/stage-methods";
 import {
   childItemDescriptionLimit,
   flowOf,
@@ -275,13 +273,13 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       redo,
       requirementsToDesignFrom(context),
       splitContextOf(context),
-      designMethodsIn(context.extensionDir),
+      designMethodsIn(context.extensionDir, context.methods),
       redo === undefined
         ? undefined
         : objectionsBeforeRedo(context, redo.previous.runId),
     ),
-  readableFiles: ({ extensionDir }) =>
-    Object.values(designMethodsIn(extensionDir)),
+  readableFiles: ({ extensionDir, methods }) =>
+    Object.values(designMethodsIn(extensionDir, methods)),
   reportPrompt: (context, retry, { exceeded, problem, kinds }, answer) =>
     designReportPrompt(
       splitContextOf(context),

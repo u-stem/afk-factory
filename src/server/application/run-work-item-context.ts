@@ -96,6 +96,7 @@ import type { ReviewAspect } from "@/server/domain/review-aspect";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { RunKind } from "@/server/domain/run-kind";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { MethodFile } from "@/server/domain/stage-methods";
 import type { WorkItem } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { LaunchLabel } from "@/server/domain/work-log";
@@ -820,6 +821,8 @@ export type RunContext = {
   readonly record: MergedExtensions["record"];
   /** この実行のために書いた拡張のフォルダ(`ext/`)の絶対パス。手法のファイルの場所を、頼みの文に書くために使う。 */
   readonly extensionDir: string;
+  /** この実行に渡した手法のファイル。差し替えたものは、差し替えた後の中身である。 */
+  readonly methods: readonly MethodFile[];
   readonly usage: RunUsage;
   /** 主のセッション。実行の最初の起動から、続きの起動まで、同じセッションを続ける。 */
   readonly session: AgentSession;

@@ -1,4 +1,5 @@
 import { AGENT_GITHUB_SERVER_NAME } from "@/server/domain/agent-github";
+import type { MethodFile } from "@/server/domain/stage-methods";
 import type { Result } from "@/server/domain/validation";
 
 /** 本体と拡張の段の一覧。広い順に並べる。 */
@@ -14,6 +15,7 @@ export const EXTENSION_RECORD_KINDS = [
   "agent",
   "mcp",
   "hooks",
+  "method",
   "skipped",
 ] as const;
 
@@ -131,6 +133,8 @@ export type StageExtensions = {
   readonly mcpServers: Readonly<Record<string, unknown>>;
   readonly allow: readonly string[];
   readonly deny: readonly string[];
+  /** 工程の手法のファイル。読めて、渡してよいものだけを入れる(`methodProblem`)。省くと、ない。 */
+  readonly methods?: readonly MethodFile[];
   /** 本体だけが持つ。本体の skill の名前を、より後の段(プロダクトの拡張とリポジトリの拡張)が使うとエラーにする。置き換えを許さず、実行を止める。 */
   readonly reserved: readonly string[];
   /** 捨てた部品や規則と、読まなかったもの(frontmatter のキー、指示の取り込み)の、短い英語の理由。パスを含む。実行は止めず、記録にだけ残す。プロダクトの拡張は、読めない部品を捨てずに壊れたものとして扱うので、ここに入るのは安全のために外した部品だけ。 */
@@ -151,6 +155,12 @@ export type ProductStageExtensions = StageExtensions & {
 
 /** 重ねた後の部品。名前が同じなら、より後の段のものだけが残っている。 */
 type MergedItem = NamedItem & { readonly stage: ExtensionStage };
+
+/** 重ねた後の手法のファイル。どの段のものかを添える。 */
+type MergedMethod = MethodFile & {
+  readonly stage: ExtensionStage;
+  readonly sha: string | null;
+};
 
 /** どの段のどの部品を渡したかの記録。 */
 type ExtensionRecord = {
@@ -174,7 +184,9 @@ export type MergedExtensions = {
   readonly allow: readonly string[];
   /** 和。重複なし。 */
   readonly deny: readonly string[];
-  /** 指示のファイルは、渡す届け先によらず、すべてを書く。 */
+  /** 名前ごとに、いちばん狭い段のもの1つ。つなげずに、まるごと置き換える。 */
+  readonly methods: readonly MethodFile[];
+  /** 指示のファイルは、渡す届け先によらず、すべてを書く。手法のファイルは、本体のものを差し替えたときだけを書く。 */
   readonly record: readonly ExtensionRecord[];
 };
 
@@ -242,6 +254,7 @@ function instructionsFor(
  * 指示は、届け先(`InstructionAudience`)ごとに、段ごとに見出しを付けて広い順に連結する。1つの段に複数のファイルがあれば、空行でつなぐ。
  * 指示の優先は、部品の置き換えと違い、本体がいつも先で、その次がリポジトリの拡張、最後がプロダクトの拡張である。
  * allow と deny は、すべての段の和を取る。
+ * 手法のファイルは、名前ごとに、より後の段のものがまるごと置き換える。本体のものは、いつも同じなので、記録には書かない。
  *
  * @param stages 広い順に並べた段。先頭が最も広い段。
  * @returns 重ねた結果。より後の段が、前の段の `reserved` にある名前を使っていたら(大文字小文字と全角半角の違いも同じ名前とみなす)、予約した名前を、使った段ごとにすべて返す。綴りだけが違う skill どうしか、サブエージェントどうしがあれば、その組と、それぞれを残した段を返す。
@@ -305,6 +318,9 @@ export function mergeExtensions(
     });
   }
 
+  const methods = mergeMethods(stages);
+  record.push(...methodRecords(methods));
+
   for (const stage of stages) {
     for (const reason of stage.skipped) {
       record.push({
@@ -332,9 +348,26 @@ export function mergeExtensions(
       hooks: hooksStage !== undefined,
       allow: [...allow],
       deny: [...deny],
+      methods: methods.map(({ name, content }) => ({ name, content })),
       record,
     },
   };
+}
+
+// 手法のファイルを、名前ごとに、後の段のもので置き換えながら集める。
+function mergeMethods(stages: readonly StageExtensions[]): MergedMethod[] {
+  const methods = new Map<string, MergedMethod>();
+  for (const { stage, sha, methods: files = [] } of stages) {
+    for (const file of files) methods.set(file.name, { ...file, stage, sha });
+  }
+  return [...methods.values()];
+}
+
+// 差し替えた手法のファイルの記録。本体のものまで並べると、PR の本文の記録が読みにくくなるので、書かない。
+function methodRecords(methods: readonly MergedMethod[]): ExtensionRecord[] {
+  return methods
+    .filter(({ stage }) => stage !== "factory")
+    .map(({ name, stage, sha }) => ({ kind: "method", name, stage, sha }));
 }
 
 // フックを渡す段か。`stage` が `product` で、`hooks` が真のものだけ。ほかの段が `hooks` を持っていても、数えない。
@@ -563,9 +596,9 @@ export function projectExtensionNames(
 }
 
 /**
- * 段の拡張を、指示の文だけにする。
+ * 段の拡張を、指示の文と手法のファイルだけにする。
  *
- * skill、サブエージェント、MCP サーバー、フック、許可の規則、禁止の規則を捨て、指示のファイルと、捨てた理由の記録だけを残す。
+ * skill、サブエージェント、MCP サーバー、フック、許可の規則、禁止の規則を捨て、指示のファイル、手法のファイル、捨てた理由の記録だけを残す。
  * 渡された段の値を写さず、項目を1つずつ選ぶ。プロダクトの拡張の段が持つフックの印(`ProductStageExtensions`)を、持ち越さないため。
  * 読むだけのレビューが、プロダクトの拡張とリポジトリの拡張から、道具や動かすものを受け取らないために使う。
  * 本体は、この関数に通さない。本体の MCP サーバーと禁止の規則を残すため。
@@ -582,6 +615,7 @@ export function instructionsOnly(stage: StageExtensions): StageExtensions {
     mcpServers: {},
     allow: [],
     deny: [],
+    methods: stage.methods ?? [],
     reserved: stage.reserved,
     skipped: stage.skipped,
   };

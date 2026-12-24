@@ -159,6 +159,66 @@ describe("readProductStage", () => {
     ]);
   });
 
+  describe("methods", () => {
+    test("reads the files that replace a method", async () => {
+      const { stage } = await readStage({
+        "methods/afk-design-data.md": "data",
+        "methods/afk-design-screen.md": "screen",
+      });
+
+      expect(stage.methods).toEqual([
+        { name: "afk-design-data.md", content: "data" },
+        { name: "afk-design-screen.md", content: "screen" },
+      ]);
+    });
+
+    test("leaves out a blank file and tells that it replaces nothing", async () => {
+      const { stage } = await readStage({ "methods/afk-design-data.md": "\n" });
+
+      expect([stage.methods, stage.skipped]).toEqual([
+        [],
+        [
+          "methods/afk-design-data.md: ignored because it is blank, so the method is not replaced",
+        ],
+      ]);
+    });
+
+    test("is invalid with a name that replaces nothing, a folder or a file that is too long", async () => {
+      expect(
+        await readIssues({
+          "methods/afk-design-datas.md": "x",
+          "methods/afk-design-flow.md": "x".repeat(4001),
+          "methods/drafts/afk-design-data.md": "x",
+        }),
+      ).toEqual([
+        { file: "methods/afk-design-datas.md", problem: "unknown_method" },
+        { file: "methods/afk-design-flow.md", problem: "method_too_long" },
+        { file: "methods/drafts", problem: "unknown_method" },
+      ]);
+    });
+
+    test("is invalid with a symbolic link", async () => {
+      expect(
+        await readIssues(
+          {},
+          { links: { "methods/afk-design-data.md": "../README.md" } },
+        ),
+      ).toEqual([{ file: "methods/afk-design-data.md", problem: "symlink" }]);
+    });
+
+    test("is invalid when the folder is a file", async () => {
+      expect(await readIssues({ methods: "x" })).toEqual([
+        { file: "methods", problem: "not_a_folder" },
+      ]);
+    });
+
+    test("is invalid when the folder is spelled in another case", async () => {
+      expect(await readIssues({ "Methods/afk-design-data.md": "x" })).toEqual([
+        { file: "Methods", problem: "misspelled_name" },
+      ]);
+    });
+  });
+
   test("reads the servers of mcp.json", async () => {
     const { stage } = await readStage({
       "mcp.json": JSON.stringify({

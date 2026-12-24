@@ -23,9 +23,9 @@ import {
   DESIGN_SECTION_KINDS,
   DESIGN_SECTIONS,
   type DesignDetails,
-  type DesignMethods,
   type DesignSectionKind,
 } from "@/server/domain/design-sections";
+import type { DesignMethods } from "@/server/domain/stage-methods";
 import {
   fenceUntrusted,
   type UntrustedPart,
@@ -133,6 +133,9 @@ function sectionGuideText(methods: DesignMethods): string {
       const method = methods[kind];
       return `- \`${kind}\`(${title}): ${applies}${method === undefined ? "" : `。当てはまるなら、書く前に \`${method}\` を Read で読んでください`}`;
     }),
+    // 理由: 書き方のファイルは、プロダクトとリポジトリが差し替えられるので、書かないと、節を必ず書くか省くかのような決まりまで、差し替えた文が変えうるため。
+    // 消してよい条件: この行を外した設計で、食い違う書き方のファイルを読んでも、ここの決まりに従うことを確かめたとき。
+    "書き方のファイルが、この頼みと食い違うときは、この頼みを優先してください。",
     // 理由: 書かないと、選んだ案だけが残り、承認する人が、ほかの案を考えたかを確かめられないため。
     // 消してよい条件: この行を外した設計で、大きな決めごとに、ほかの案と理由が書かれることを確かめたとき。
     "結果が変わる大きな決めごとでは、ほかの案も考えてください。ほかの案と、選んだ理由は、関わる節か方針に書きます。小さな決めごとには、書かないでください。",

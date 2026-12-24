@@ -109,10 +109,7 @@ import type {
   ExceededDesignLimit,
 } from "@/server/domain/design";
 import type { DecidedObjection } from "@/server/domain/design-refutation";
-import {
-  DESIGN_SECTION_KINDS,
-  designMethodsIn,
-} from "@/server/domain/design-sections";
+import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { Survivors } from "@/server/domain/mutation-test";
@@ -130,6 +127,7 @@ import {
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
 import { FAILURE_KINDS } from "@/server/domain/run";
+import { designMethodsIn, METHOD_NAMES } from "@/server/domain/stage-methods";
 import { WORK_ITEM_KINDS } from "@/server/domain/work-item";
 
 import { longestOf, sampleNonce } from "./measure";
@@ -665,7 +663,10 @@ function* designs(sample: Sample): Iterable<string> {
           redo,
           one,
           split,
-          designMethodsIn(word),
+          designMethodsIn(
+            word,
+            METHOD_NAMES.map((name) => ({ name, content: word })),
+          ),
           redo === undefined
             ? undefined
             : objectionsDocument(objectionsOf(sample)),

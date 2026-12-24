@@ -16,13 +16,13 @@ import { ExtensionWriteError } from "@/server/application/ports/extension-store"
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { existingInstructionPath } from "@/server/domain/claude-md";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
-import { designMethodsIn } from "@/server/domain/design-sections";
 import {
   type MergedExtensions,
   mergeExtensions,
   type ProductStageExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
+import { designMethodsIn } from "@/server/domain/stage-methods";
 import {
   commitToClone,
   folder,
@@ -246,11 +246,20 @@ describe("loadFactoryFiles", () => {
     expect(files.prTemplate).toBe(FACTORY_PR_TEMPLATE);
   });
 
+  test("fails when a bundled method file replaces nothing", async () => {
+    const dir = await stageWith("methods/afk-design-datas.md", "x");
+
+    expect(await failureMessage(loadFactoryFiles(dir))).toBe(
+      "The bundled method afk-design-datas.md is invalid: unknown_method",
+    );
+  });
+
   test.each([
     ["instructions.md"],
     ["instructions-github.md"],
     ["instructions-work.md"],
     ["pr-template.md"],
+    ["methods/afk-design-data.md"],
     ["skills/initial-setup/SKILL.md"],
     ["skills/initial-setup/references/more.md"],
   ])("fails when a reason in %s is not closed", async (path) => {
@@ -277,8 +286,96 @@ describe("readRepositoryStage", () => {
       mcpServers: {},
       allow: [],
       deny: [],
+      methods: [],
       reserved: [],
       skipped: [],
+    });
+  });
+
+  describe("methods", () => {
+    const DIR = ".afk-factory/methods";
+    const readMethods = async (
+      files: Readonly<Record<string, string>>,
+      extra?: Parameters<typeof commitToClone>[1],
+    ) => {
+      const sha = await commitToClone(files, extra);
+      const { methods, skipped } = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+      return { methods, skipped };
+    };
+
+    test("reads the files that replace a method", async () => {
+      expect(
+        await readMethods({
+          [`${DIR}/afk-design-data.md`]: "data",
+          ".afk-factory/config.json": "{}",
+        }),
+      ).toEqual({
+        methods: [{ name: "afk-design-data.md", content: "data" }],
+        skipped: [],
+      });
+    });
+
+    test("leaves out what it cannot pass, with the reason", async () => {
+      expect(
+        await readMethods(
+          {
+            [`${DIR}/afk-design-data.md`]: " \n",
+            [`${DIR}/afk-design-flow.md`]: "x".repeat(4001),
+            [`${DIR}/drafts/afk-design-data.md`]: "x",
+            [`${DIR}/README.md`]: "x",
+          },
+          { links: { [`${DIR}/afk-design-screen.md`]: "../../CLAUDE.md" } },
+        ),
+      ).toEqual({
+        methods: [],
+        skipped: [
+          `${DIR}/README.md: ignored because it is not the name of a method file that can be replaced`,
+          `${DIR}/afk-design-data.md: ignored because it is blank, so the method is not replaced`,
+          `${DIR}/afk-design-flow.md: ignored because it is longer than a method file may be`,
+          `${DIR}/afk-design-screen.md: ignored because it is a symbolic link`,
+          `${DIR}/drafts/afk-design-data.md: ignored because it is not the name of a method file that can be replaced`,
+        ],
+      });
+    });
+
+    test("leaves out a file whose content cannot be read", async () => {
+      const sha = await commitToClone({ [`${DIR}/afk-design-data.md`]: "x" });
+
+      const { methods, skipped } = await readRepositoryStage(
+        { ...git, readFile: async () => undefined },
+        FULL_NAME,
+        sha,
+        FACTORY_PORTS,
+      );
+
+      expect([methods, skipped]).toEqual([
+        [],
+        [
+          `${DIR}/afk-design-data.md: ignored because its content could not be read`,
+        ],
+      ]);
+    });
+
+    test("reads the commit that the run started from, not a later one", async () => {
+      const path = `${DIR}/afk-design-data.md`;
+      const start = await commitToClone({ [path]: "before" });
+      await commitToClone({ [path]: "after" });
+
+      const { methods } = await readRepositoryStage(
+        git,
+        FULL_NAME,
+        start,
+        FACTORY_PORTS,
+      );
+
+      expect(methods).toEqual([
+        { name: "afk-design-data.md", content: "before" },
+      ]);
     });
   });
 
@@ -1586,7 +1683,9 @@ describe("createExtensionStore", () => {
   });
 
   describe("the files on how to write a design", () => {
-    const paths = Object.values(designMethodsIn("ext"));
+    const paths = Object.values(
+      designMethodsIn("ext", FACTORY_STAGE.methods ?? []),
+    );
 
     test("are where the prompt points, without the notes on their reason", async () => {
       const { merged, sha } = await mergedWith({ "README.md": "x" });
@@ -1612,6 +1711,16 @@ describe("createExtensionStore", () => {
           .map((name) => `ext/methods/${name}`)
           .toSorted(),
       ).toEqual(paths.toSorted());
+    });
+
+    test("are replaced by the file of the repository", async () => {
+      const { merged, sha } = await mergedWith({
+        ".afk-factory/methods/afk-design-data.md": "our way",
+      });
+
+      await writeExtensions(merged, sha);
+
+      expect(await readText("methods", "afk-design-data.md")).toBe("our way");
     });
 
     test("are covered by findChange", async () => {
@@ -2937,6 +3046,7 @@ describe("createExtensionStore", () => {
         hooks: false,
         allow: [],
         deny: [],
+        methods: [],
         record: [],
       };
 
@@ -2959,6 +3069,7 @@ describe("createExtensionStore", () => {
         hooks: false,
         allow: [],
         deny: [],
+        methods: [],
         record: [],
       };
 

@@ -21,6 +21,13 @@ import {
   hookScriptIssues,
 } from "@/server/domain/hooks-config";
 import {
+  isBlankMethod,
+  type MethodFile,
+  methodProblem,
+  METHODS_DIR,
+} from "@/server/domain/stage-methods";
+import {
+  blankMethodNote,
   mcpConfigSchema,
   permissionsSettingsSchema,
   safeServers,
@@ -42,6 +49,7 @@ const KNOWN_ROOT_NAMES = [
   SKILLS_DIR,
   AGENTS_DIR,
   HOOKS_DIR,
+  METHODS_DIR,
 ];
 
 type Entry = { readonly path: string; readonly kind: string };
@@ -264,6 +272,29 @@ async function readAgents(reading: Reading): Promise<NamedItem[]> {
   return agents;
 }
 
+// `methods/` の項目を確かめる。差し替えられる名前の、通常のファイルだけが、手法のファイルである。
+// 空白だけのファイルは、渡さずに、理由を `skipped` に足す。
+async function readMethods(reading: Reading): Promise<MethodFile[]> {
+  checkFolder(reading, METHODS_DIR);
+  const methods: MethodFile[] = [];
+  for (const name of reading.children(METHODS_DIR).keys()) {
+    const path = `${METHODS_DIR}/${name}`;
+    // フォルダの中の項目は、ファイルごとでなく、フォルダを1か所として報告する。フォルダは、ファイルとしては見つからない。
+    if (reading.entry(path) === undefined) {
+      reading.fail(path, "unknown_method");
+      continue;
+    }
+    const content = await reading.text(path);
+    if (content === undefined) continue;
+    const file = { name, content };
+    const problem = methodProblem(file);
+    if (problem !== undefined) reading.fail(path, problem);
+    else if (isBlankMethod(file)) reading.skipped.push(blankMethodNote(path));
+    else methods.push(file);
+  }
+  return methods;
+}
+
 // `hooks/` を確かめる。あれば、渡すものとして true を返す。
 // フックの定義(`hooks/hooks.json`)は、形と、呼ぶスクリプトがあることを確かめる。ほかのファイルは、フックのコマンドが使う道具なので、中身を見ない。
 // フォルダごと渡すので、どの深さのシンボリックリンクとサブモジュールも、誤りにする。
@@ -326,12 +357,13 @@ function isRule(rule: unknown): rule is string {
  * - `mcp.json`: `mcpServers`
  * - `settings.json`: `permissions.allow` と `permissions.deny`だけ
  * - `hooks/hooks.json`: フックの定義。形を確かめる(`hooksConfigIssues`)。`hooks/` は、中のファイルごと渡す
+ * - `methods/<名前>.md`: 工程の手法のファイル。本体の同じ名前のものを置き換える
  * - `pr-template.md`: PR の本文に足す欄。ここでは読めることだけを確かめる(`findTemplate` が読む)
  * ほかのファイルは読まない。`CLAUDE.md` と `.claude/` は、拡張リポジトリ自身で作業するときの設定なので、渡さない。
  *
  * リポジトリの拡張と違い、読めない部品や、形の合わない部品を捨てて進めない。壊れているものとして、誤りの場所を返す。
  * シンボリックリンク、サブモジュール、コミットにあるのに読めないファイル、JSON でないか形の合わないファイル、
- * 形の合わない権限の規則、`SKILL.md` のない skill のフォルダ、`skills/` と `agents/` の中の部品でない項目が、誤りになる。
+ * 形の合わない権限の規則、`SKILL.md` のない skill のフォルダ、`skills/` と `agents/` の中の部品でない項目、`methods/` の中の、差し替えられない名前と長すぎるファイルが、誤りになる。
  * 安全のために外すのは、危ない名前の MCP サーバーと、このファクトリー自身を指す MCP サーバーだけで、理由を `skipped` に残す。
  *
  * @param git 複製を読む `GitWorkspace`。先に `sync` してあること。
@@ -385,6 +417,7 @@ export async function readProductStage(
     reading.fail(SETTINGS_PATH, "invalid_rule");
   }
   const hooks = await readHooks(reading);
+  const methods = await readMethods(reading);
   // PR の本文に足す欄は、本文を作るときに読む。ここでは、読めることだけを確かめる。
   await reading.text(PR_TEMPLATE_PATH);
   checkRootSpelling(reading);
@@ -403,6 +436,7 @@ export async function readProductStage(
       mcpServers: safeServers(servers, reading.skipped, factoryPorts, MCP_PATH),
       allow: allow.filter(isRule),
       deny: deny.filter(isRule),
+      methods,
       reserved: [],
       skipped: reading.skipped,
       hooks,

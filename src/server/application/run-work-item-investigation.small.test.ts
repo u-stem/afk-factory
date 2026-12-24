@@ -266,6 +266,7 @@ type Options = {
   repositoryStageError?: Error;
   /** リポジトリの拡張の指示。省くと、なし。 */
   repositoryInstructions?: StageExtensions["instructions"];
+  repositoryMethods?: StageExtensions["methods"];
   /** いまある改善案の番号。省くと、なし。 */
   proposalNumbers?: ReadonlySet<number>;
   /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
@@ -587,6 +588,7 @@ function setUp(options: Options = {}) {
         stage: "repository",
         sha: SHA,
         instructions: options.repositoryInstructions ?? [],
+        methods: options.repositoryMethods ?? [],
       };
     },
     factoryStage: FACTORY_STAGE,
@@ -837,6 +839,24 @@ describe("an investigation", () => {
         report: REPORT,
         failureDetail: "work item moved before the report was written",
       });
+    });
+  });
+
+  describe("the methods of the repository", () => {
+    const REPLACED = [{ name: "afk-design-data.md", content: "our way" }];
+
+    test.each([
+      ["leaves them out of an audit, which stays apart from", "audit", []],
+      ["hands them to an ordinary investigation with", "ui", REPLACED],
+    ] as const)("%s the settings of the maker", async (_c, source, methods) => {
+      const world = setUp({
+        item: { ...ITEM, source },
+        repositoryMethods: REPLACED,
+      });
+
+      await world.start();
+
+      expect(world.written[0]?.methods).toEqual([...methods]);
     });
   });
 
