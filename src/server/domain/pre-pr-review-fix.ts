@@ -18,7 +18,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
  * - `fixed`: 直して、検証を通ったコミットを残した
  * - `declined`: エージェントが、直さないと決めた
  * - `answered`: エージェントが、質問に答えた
- * - `unconfirmed`: エージェントが、推測の `must` を確かめようとして、起きるとも起きないとも確かめられなかった。直さずに、未確認の懸念として PR に書く
+ * - `unconfirmed`: エージェントが、再現していない `must` を確かめようとして、起きるとも起きないとも確かめられなかった。直さずに、未確認の懸念として PR に書く
  * - `unfixed`: 直せなかった。直したと答えた指摘が、コミットを残せなかったときと、直しを始められなかったときである。理由は、直し全体の理由(`PrePrReviewFix.reason`)が言う
  */
 const PRE_PR_FINDING_STATUSES = [
@@ -35,7 +35,7 @@ type PrePrFindingStatus = (typeof PRE_PR_FINDING_STATUSES)[number];
 /**
  * エージェントが、指摘1件に答えた扱いの値。`unfixed` はファクトリーが決めるので、エージェントは答えない。
  *
- * `answered` は、印が `q` の指摘にだけ、`unconfirmed` は、確かめた深さが推測の指摘にだけ答えられる(`answerFits`)。
+ * `answered` は、印が `q` の指摘にだけ、`unconfirmed` は、再現していない `must` にだけ答えられる(`answerFits`)。
  */
 export const PRE_PR_FINDING_ANSWERS = [
   "fixed",
@@ -58,7 +58,11 @@ export function answerFits(
   answer: PrePrFindingAnswer,
 ): boolean {
   if (answer === "answered") return finding.label === "q";
-  return answer !== "unconfirmed" || finding.depth === "guessed";
+  return (
+    answer !== "unconfirmed" ||
+    finding.depth === "traced" ||
+    finding.depth === "guessed"
+  );
 }
 
 /** 理由の1〜2文の長さの上限(コードポイントの数)。 */
@@ -237,7 +241,7 @@ export function hasFixedHead(
  *
  * 止めた理由がなければ、答えのとおりにする。
  * 止めた理由があれば、コミットを残さないので、直したと答えた指摘は、直せなかった(`unfixed`)ことにする。
- * 直さないと決めた指摘と、質問への答えは、コミットによらないので、答えのまま残す。
+ * 直さないと決めた指摘と、確かめられなかった指摘と、質問への答えは、コミットによらないので、答えのまま残す。
  * 答えがなければ(直しを始めなかったか、答えを得られなかった)、すべて直せなかったことにする。
  *
  * @param count 報告の指摘の件数。
@@ -439,7 +443,7 @@ const SECTION_REASON_MAX = 200;
 const HIDDEN_TEXT = "表示できない文";
 const HIDDEN_PATH = "表示できないパス";
 
-// 指摘の扱いを言う語。推測の `must` を確かめられなかったものは、誤りと示して見送ったものと、見分けられるようにする。
+// 指摘の扱いを言う語。起きるかを確かめられなかった `must` は、誤りと示して見送ったものと、見分けられるようにする。
 function stateText(
   decision: PrePrFindingDecision,
   resolvedBy: string | undefined,

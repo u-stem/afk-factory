@@ -68,10 +68,13 @@ describe("FINDING_ANSWERS_FORMAT.parse", () => {
     ).toEqual(["declined", "fixed"]);
   });
 
-  test("accepts an unconfirmed answer to a guess", () => {
+  test.each([
+    ["traced", MUST],
+    ["guessed", GUESS],
+  ])("accepts an unconfirmed answer to a %s finding", (_depth, finding) => {
     const value = { answers: [answer(1, { status: "unconfirmed" })] };
 
-    expect(FINDING_ANSWERS_FORMAT.parse(value, [GUESS])?.[0]?.status).toBe(
+    expect(FINDING_ANSWERS_FORMAT.parse(value, [finding])?.[0]?.status).toBe(
       "unconfirmed",
     );
   });
@@ -115,9 +118,9 @@ describe("FINDING_ANSWERS_FORMAT.parse", () => {
       [MUST],
     ],
     [
-      "an unconfirmed answer to a finding that is not a guess",
+      "an unconfirmed answer to a finding that was reproduced",
       { answers: [answer(1, { status: "unconfirmed" })] },
-      [MUST],
+      [{ label: "must", depth: "reproduced" }],
     ],
   ] satisfies [string, unknown, readonly Asked[]][])(
     "returns nothing for %s",

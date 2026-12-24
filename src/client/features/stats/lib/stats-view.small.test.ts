@@ -614,7 +614,6 @@ describe("reviewDetails of the pre-PR reviews", () => {
       ["PR 前の指摘のないレビュー", "1 / 4"],
       ["PR 前の MUST のあるレビュー", "2 / 4"],
       ["PR 前の MUST の指摘", "2"],
-      ["PR 前の MUST（再現した）の指摘", "0"],
       ["PR 前の MUST（道筋を示した）の指摘", "1"],
       ["PR 前の MUST（推測）の指摘", "1"],
       ["PR 前の MUST（深さの記録なし）の指摘", "0"],
@@ -677,7 +676,7 @@ describe("reviewDetails of the pre-PR reviews", () => {
       ["prePrFindings", "prePrAgreement"].map(
         (id) => prePrGroup(id, metrics())?.rows.length,
       ),
-    ).toEqual([11, 5]);
+    ).toEqual([10, 5]);
   });
 
   test("gives every row its own id", () => {
@@ -874,7 +873,6 @@ describe("the share bars of the review details", () => {
       "finding.imo",
       "finding.q",
       "prePr.finding.must",
-      "prePr.finding.must.reproduced",
       "prePr.finding.must.traced",
       "prePr.finding.must.guessed",
       "prePr.finding.must.unrecorded",
@@ -890,6 +888,12 @@ describe("the share bars of the review details", () => {
 
   test("draws the share of a kind of finding in the total of the findings", () => {
     expect(barOf(reviewDetails(full), "finding.must")).toEqual(shareBar(5, 15));
+  });
+
+  test("draws the share of a depth in the must findings", () => {
+    expect(barOf(reviewDetails(full), "finding.must.traced")).toEqual(
+      shareBar(2, 5),
+    );
   });
 
   test("draws a bar without fill for a kind of finding that is 0", () => {

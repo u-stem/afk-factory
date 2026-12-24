@@ -1045,7 +1045,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "\n\n直したら、変えた振る舞いや条件を書いた文書と、それを使う所を検索し、生じた食い違いも直してください。反対の場合(条件から外れる、値がまだない、など)も確かめてください。\n\n",
+      "\n\n直したら、変えた振る舞いや条件を書いた文書と、それを使う所を検索し、生じた食い違いも直してください。反対の場合(条件から外れる、値がまだない、値が直った後)も確かめてください。\n\n",
     );
   });
 
@@ -1053,7 +1053,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "\n\n直した誤りと同じ誤りを、この PR の変更と、同じ役割の隣の関数や判定から検索してください。変更にあれば一緒に直し、前からあれば、直さずに、場所と起きることを後で答えてください。\n\n",
+      "\n\n直した誤りと同じ誤りを、この PR の変更と、同じ役割の隣の関数や判定から検索してください。変更にあれば範囲内として直し、前からあれば、直さずに、場所と起きることを後で答えてください。\n\n",
     );
   });
 
@@ -1098,7 +1098,7 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).toContain(
-      "依頼に質問が含まれているときは、その依頼のコードを直した場合でも、答えの文で質問に答えてください。",
+      "依頼に質問があれば、コードを直した場合でも、答えの文で答えてください。",
     );
   });
 
@@ -1200,7 +1200,7 @@ describe("revisionPrompt", () => {
 
     test("tells what to do with each label of a finding", () => {
       expect(promptOf()).toContain(
-        "- `q` は質問です。答えの種別は `answer` にして、答えを書いてください。",
+        "- `q` は質問です。種別は `answer` にして、答えを書いてください。",
       );
     });
 
@@ -1281,7 +1281,7 @@ describe("revisionPrompt", () => {
 
     test("tells the agent to decline a finding that does not apply, with a reason", () => {
       expect(promptOf()).toContain(
-        "指摘が当たらないとき(すでに直っている、誤りである、確かめられない)は、直さないでください。後で頼む答えで、その依頼の種別を `decline` にして理由を書いてください。",
+        "指摘が当たらないとき(すでに直っている、誤りである、確かめられない)は、直さないでください。後で頼む答えで、種別を `decline` にして理由を書いてください。直したことにしないでください。",
       );
     });
 

@@ -7,7 +7,7 @@ export type PrePrReviewView = Run["prePrReviews"][number];
 /** 直せなかった(`unfixed`)指摘の状態の表示名。指摘の直し方の状態(`FINDING_FIX_LABELS`)にない、PR 前のレビューだけの状態である。 */
 export const PRE_PR_UNFIXED_LABEL = "未修正";
 
-/** 確かめられずに残した、推測の指摘の表示名。PR の本文の「未確認の懸念」と同じ言葉である。 */
+/** 起きるかを確かめられずに残した指摘の表示名。PR の本文の「未確認の懸念」と同じ言葉である。 */
 export const PRE_PR_UNCONFIRMED_LABEL = "未確認の懸念";
 
 /** 直した指摘と、直せなかった指摘と、確かめられなかった指摘の下に出す、文の見出し。見送りと回答の見出しは、`FINDING_REPLY_LABELS` にある。 */

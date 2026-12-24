@@ -166,7 +166,7 @@ async function askAnswers(
 ): Promise<readonly PrePrFindingDraft[] | undefined> {
   const { deps } = context;
   const asksUnconfirmed = findings.some(
-    (finding) => finding.depth === "guessed",
+    (finding) => finding.depth === "traced" || finding.depth === "guessed",
   );
   for (let ask = 0; ask < MAX_ASKS; ask += 1) {
     const answered = await askInForm(session, {

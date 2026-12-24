@@ -111,14 +111,14 @@ describe("fixFindingsPrompt", () => {
     "tells to confirm a %s finding before the fix",
     (depth) => {
       expect(prompt([finding({ depth })])).toContain(
-        "- 「道筋を示した」と「推測」の `must` は、直す前に、落ちるテスト(書けなければコードの道筋)で確かめてください。",
+        "- ただし、「道筋を示した」と「推測」の `must` は、直す前に、落ちるテスト(書けなければコードの道筋)で確かめてください。",
       );
     },
   );
 
   test("tells to leave a guess that could not be confirmed as a concern", () => {
     expect(prompt([finding({ depth: "guessed" })])).toContain(
-      "推測を確かめられなければ、直さずに後で `unconfirmed` と答えます。",
+      "確かめ切れなければ直さず、後で `unconfirmed` と答えます。",
     );
   });
 
@@ -168,7 +168,9 @@ describe("fixFindingsPrompt", () => {
   });
 
   test("tells to run the checks that concern the change before the commit", () => {
-    expect(prompt()).toContain("関わるテストと検証だけを流し");
+    expect(prompt()).toContain(
+      "関わるテストと検証だけを流し、新しいコミットで足して",
+    );
   });
 
   test("tells not to rewrite the history or switch the branch", () => {
@@ -203,7 +205,7 @@ describe("findingAnswersPrompt", () => {
 
   test("tells when a guess is unconfirmed", () => {
     expect(findingAnswersPrompt(1, false, "structured", true)).toContain(
-      "- `unconfirmed` は、推測の `must` を確かめられなかったときです。",
+      "- `unconfirmed` は、再現していない `must` を、確かめ切れなかったときです。",
     );
   });
 

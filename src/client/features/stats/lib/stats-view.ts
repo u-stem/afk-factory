@@ -260,20 +260,24 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
   ];
 }
 
+type MustDepthSource = Pick<
+  Metrics["reviews"],
+  "mustDepthCounts" | "findingCounts"
+>;
+
 // `must` の件数の内訳の行。推測のままの指摘を、再現した指摘と同じ1件に見せないために、確かめた深さごとに分ける。
-// 0件の深さも出し、まとまりの高さを一定にする。棒は、印ごとの行と同じく、指摘の件数に対する割合である。
+// 0件の深さも出し、まとまりの高さを一定にする。棒は、`must` の件数に対する割合である。
 function mustDepthStatRows(
   key: string,
   prefix: string,
-  counts: Metrics["reviews"]["mustDepthCounts"],
-  total: number,
+  { mustDepthCounts, findingCounts }: MustDepthSource,
 ): DetailRow[] {
-  return mustDepthRows(counts).map((depth) =>
+  return mustDepthRows(mustDepthCounts, prefix !== "").map((depth) =>
     row(
       `${key}.must.${depth.key}`,
       `${prefix}${depth.label}の指摘`,
       String(depth.count),
-      shareBar(depth.count, total),
+      shareBar(depth.count, findingCounts.must),
     ),
   );
 }
@@ -301,14 +305,7 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
         String(reviews.findingCounts[label]),
         shareBar(reviews.findingCounts[label], reviews.findingTotal),
       ),
-      ...(label === "must"
-        ? mustDepthStatRows(
-            "finding",
-            "",
-            reviews.mustDepthCounts,
-            reviews.findingTotal,
-          )
-        : []),
+      ...(label === "must" ? mustDepthStatRows("finding", "", reviews) : []),
     ]),
   ];
 }
@@ -415,12 +412,7 @@ function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
         shareBar(prePr.findingCounts[label], prePr.findingTotal),
       ),
       ...(label === "must"
-        ? mustDepthStatRows(
-            "prePr.finding",
-            "PR 前の ",
-            prePr.mustDepthCounts,
-            prePr.findingTotal,
-          )
+        ? mustDepthStatRows("prePr.finding", "PR 前の ", prePr)
         : []),
     ]),
   ];

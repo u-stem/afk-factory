@@ -125,6 +125,14 @@ describe("mustDepthRows", () => {
     ]);
   });
 
+  test("leaves out the reproduced ones of the reviews before the pull request", () => {
+    expect(mustDepthRows(COUNTS, true).map(({ key }) => key)).toEqual([
+      "traced",
+      "guessed",
+      "unrecorded",
+    ]);
+  });
+
   test("names every depth with its count", () => {
     expect(
       mustDepthRows(COUNTS).map(({ label, count }) => [label, count]),

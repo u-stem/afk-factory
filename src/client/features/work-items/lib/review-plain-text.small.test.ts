@@ -54,6 +54,24 @@ describe("reviewPlainText", () => {
     expect(reviewPlainText(report({ findings }))).toContain("T\nB\n- C");
   });
 
+  test("writes how far a must was checked after its label", () => {
+    const findings: ReviewReport["findings"] = [
+      {
+        path: "src/a.ts",
+        line: 3,
+        label: "must",
+        depth: "guessed",
+        title: "T",
+        body: "",
+        checked: [],
+      },
+    ];
+
+    expect(reviewPlainText(report({ findings }))).toContain(
+      "src/a.ts:3 MUST 推測\nT",
+    );
+  });
+
   test("writes a finding with its place, weight, title and body", () => {
     expect(
       reviewPlainText(

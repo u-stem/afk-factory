@@ -2,6 +2,7 @@ import type { ReviewReport } from "@/shared/api-types";
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
+  REVIEW_FINDING_DEPTH_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_REPORT_HEADINGS,
   reviewStopReasonLabel,
@@ -18,7 +19,13 @@ import {
 export function reviewPlainText(report: ReviewReport): string {
   const findings = report.findings.map((finding) =>
     [
-      `${findingLocationText(finding)} ${REVIEW_FINDING_LABEL_TEXT[finding.label]}`,
+      [
+        findingLocationText(finding),
+        REVIEW_FINDING_LABEL_TEXT[finding.label],
+        ...(finding.depth === null
+          ? []
+          : [REVIEW_FINDING_DEPTH_TEXT[finding.depth]]),
+      ].join(" "),
       finding.title,
       finding.body.trim(),
       ...finding.checked.map((item) => `- ${item}`),

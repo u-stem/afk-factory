@@ -46,13 +46,19 @@ const MUST_DEPTH_ROWS = [
 /**
  * `must` の指摘を、確かめた深さで分けた件数の行を作る。
  *
+ * PR 前のレビューはコードを動かさないので、再現した指摘がない。その行は作らない。
+ *
  * @param counts 期間の数字の、深さごとの件数。
+ * @param prePr PR 前のレビューの件数か。省くと偽。
  * @returns 深さごとの、鍵、行の名前(「MUST（推測）」)、件数。0件の深さも含む。
  */
 export function mustDepthRows(
   counts: Readonly<Record<MustDepthKey, number>>,
+  prePr = false,
 ): readonly { key: MustDepthKey; label: string; count: number }[] {
-  return MUST_DEPTH_ROWS.map(({ key, name }) => ({
+  return MUST_DEPTH_ROWS.filter(
+    ({ key }) => !prePr || key !== "reproduced",
+  ).map(({ key, name }) => ({
     key,
     label: `${REVIEW_FINDING_LABEL_TEXT.must}（${name}）`,
     count: counts[key],

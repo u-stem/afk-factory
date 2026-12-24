@@ -123,10 +123,10 @@ function periodText(period: {
 // `must` の件数の内訳の行。確かめた深さごとに並べる。
 function mustDepthParts(
   counts: Metrics["reviews"]["mustDepthCounts"],
-  nameOf: (label: string) => string,
+  prePr: boolean,
 ): Row[] {
-  return mustDepthRows(counts).map(({ label, count }) =>
-    part(nameOf(label), countValue(count)),
+  return mustDepthRows(counts, prePr).map(({ label, count }) =>
+    part(prePr ? `PR 前の ${label}の指摘` : label, countValue(count)),
   );
 }
 
@@ -153,7 +153,7 @@ function reviewRows(reviews: Metrics["reviews"]): Row[] {
         countValue(reviews.findingCounts[label]),
       ),
       ...(label === "must"
-        ? mustDepthParts(reviews.mustDepthCounts, (name) => name)
+        ? mustDepthParts(reviews.mustDepthCounts, false)
         : []),
     ]),
     row(
@@ -434,12 +434,7 @@ function prePrReviewRows(prePr: Metrics["prePrReviews"]): Row[] {
         prePrReviewFindingLabel(label),
         countValue(prePr.findingCounts[label]),
       ),
-      ...(label === "must"
-        ? mustDepthParts(
-            prePr.mustDepthCounts,
-            (name) => `PR 前の ${name}の指摘`,
-          )
-        : []),
+      ...(label === "must" ? mustDepthParts(prePr.mustDepthCounts, true) : []),
     ]),
     row(
       PRE_PR_REVIEW_METRIC_LABELS.withoutFindings,
