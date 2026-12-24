@@ -1094,18 +1094,24 @@
 
 ### work_item_split_children
 
-| 列           | 型      | 意味                                                     |
-| ------------ | ------- | -------------------------------------------------------- |
-| `child_id`   | text    | 主キー。足した子の作業項目。`work_items.id` への外部キー |
-| `parent_id`  | text    | NOT NULL。親。`work_item_splits.parent_id` への外部キー  |
-| `order`      | integer | NOT NULL。子の順番。親の中で1から n まで                 |
-| `depends_on` | text    | NOT NULL。頼る前の子の順番の JSON の配列                 |
-| `criteria`   | text    | NOT NULL。受け持つ受け入れ条件の番号の JSON の配列       |
+| 列                 | 型      | 意味                                                     |
+| ------------------ | ------- | -------------------------------------------------------- |
+| `child_id`         | text    | 主キー。足した子の作業項目。`work_items.id` への外部キー |
+| `parent_id`        | text    | NOT NULL。親。`work_item_splits.parent_id` への外部キー  |
+| `order`            | integer | NOT NULL。子の順番。親の中で1から n まで                 |
+| `depends_on`       | text    | NOT NULL。頼る前の子の順番の JSON の配列                 |
+| `criteria`         | text    | NOT NULL。受け持つ受け入れ条件の番号の JSON の配列       |
+| `arrived_base_sha` | text    | レビューに着いたときの、変更の起点のコミット             |
+| `arrived_head_sha` | text    | レビューに着いたときの、変更の先頭のコミット             |
 
 - 分割の子ごとに1行を持つ
   - 子は1つの親にだけ属するので、主キーは `child_id` である
 - `parent_id` に索引を置く
 - JSON の列は、読み戻すときに infrastructure で形を確かめる
+- `arrived_` で始まる2列は、一緒に書く（`recordArrival`）
+  - どちらかが NULL なら、着いた記録がないものとして読む
+  - 既存の行は NULL のままにして、埋め戻さない
+  - 使い方は、[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」にある
 - 消す項目が子でも親でも、作業項目を完全に消すときは、先にこの表の行を消す
 
 ### design_redos

@@ -135,6 +135,7 @@ function reportOf(labels: readonly FindingLabel[], head: string): ReviewReport {
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
 function setUp(options: Options = {}) {
+  const arrivals: string[] = [];
   const git = { tip: options.head ?? HEAD };
   const pushed: string[] = [];
   const created: { title: string; body: string; sha: string }[] = [];
@@ -219,6 +220,13 @@ function setUp(options: Options = {}) {
         ...fakeContext(NOW).deps.runs,
         listByWorkItem: () => [],
         findById: () => ({ ...fakeContext(NOW).run, costUsd: 0, activeMs: 0 }),
+      },
+      splits: {
+        ...fakeContext(NOW).deps.splits,
+        recordArrival: (_childId, { headSha }) => {
+          arrivals.push(headSha);
+          return [];
+        },
       },
       claimJudge: { jsonSchema: "{}", parse: () => [] },
       reviewReport: {
@@ -402,6 +410,7 @@ function setUp(options: Options = {}) {
     textHeads,
     events,
     finished,
+    arrivals,
   };
 }
 
@@ -623,6 +632,15 @@ describe("publish with the fix of the review findings", () => {
       expect(world.created[0]?.body).toContain(
         "<summary>ファクトリーの記録（直していない指摘（must）あり）</summary>",
       );
+    });
+
+    // 後で着く子に、直した後の変更を見せるため。
+    test("records the arrival of a split child again with the new head", async () => {
+      const world = setUp({ findings: MUST, fixTip: FIXED });
+
+      await world.run();
+
+      expect(world.arrivals).toEqual([HEAD, FIXED]);
     });
 
     test("records the fix with the new head", async () => {

@@ -491,6 +491,52 @@ describe("the reads", () => {
   );
 });
 
+describe("recordArrival", () => {
+  const FIRST = { baseSha: "a".repeat(40), headSha: "b".repeat(40) };
+  const FIXED = { baseSha: "a".repeat(40), headSha: "c".repeat(40) };
+
+  test("shows the first child as arrived to the child that comes after it", () => {
+    approve();
+    const seen = splits.recordArrival("child-1", FIRST);
+    items.markDeleted("child-1", NOW);
+
+    expect([seen, splits.recordArrival("child-2", FIRST)]).toEqual([
+      [
+        {
+          order: 2,
+          title: "Title child-2",
+          status: "todo",
+          deleted: false,
+          arrival: null,
+        },
+      ],
+      [
+        {
+          order: 1,
+          title: "Title child-1",
+          status: "todo",
+          deleted: true,
+          arrival: FIRST,
+        },
+      ],
+    ]);
+  });
+
+  test("replaces the range when the child arrives again", () => {
+    approve();
+    splits.recordArrival("child-1", FIRST);
+    splits.recordArrival("child-1", FIXED);
+
+    expect(splits.recordArrival("child-2", FIRST)?.[0]?.arrival).toEqual(FIXED);
+  });
+
+  test("writes nothing for an item that is no child", () => {
+    approve();
+
+    expect(splits.recordArrival("parent", FIRST)).toBeUndefined();
+  });
+});
+
 describe("purgeDeletedBefore", () => {
   test("drops the split of a purged parent and the rows of a purged child", () => {
     approve();

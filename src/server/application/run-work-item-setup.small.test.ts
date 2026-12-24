@@ -406,6 +406,7 @@ function setUp(options: Options = {}) {
       writePatch: async () => {},
       treeDiff: async () => [],
       textDiff: async () => "",
+      writeTextDiff: async () => "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async () => ({ kind: "absent" }),
@@ -515,6 +516,7 @@ function setUp(options: Options = {}) {
       findParentOf: () => undefined,
       findByParent: () => undefined,
       listChildren: () => [],
+      recordArrival: () => undefined,
     },
     products: {
       findRunLimits: () => undefined,

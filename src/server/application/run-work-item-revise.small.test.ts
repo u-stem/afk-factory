@@ -48,6 +48,7 @@ import {
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
+import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   type ChangeRequest,
@@ -378,6 +379,8 @@ type Options = {
   designs?: readonly RunDesign[];
   /** はじめから持つ、実行ごとの要件。省くと、なし。 */
   requirements?: readonly RunRequirements[];
+  /** 設計で分けた子の項目にする。 */
+  splitChild?: boolean;
   /** 実行の回。文書の新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1回目である。 */
   attempts?: Readonly<Record<string, number>>;
   /** PR を作った実行の流れで、頼んだ設計のやり直しの数。省くと、0。 */
@@ -805,6 +808,10 @@ function setUp(options: Options = {}) {
     },
   };
   const attemptOf = (runId: string) => options.attempts?.[runId] ?? 1;
+  const child =
+    options.splitChild === true
+      ? createFakeSplitChild({ run }).deps
+      : undefined;
   const claimChecks = createFakeClaimChecks();
   for (const [runId, row] of Object.entries(options.claimRows ?? {})) {
     claimChecks.save(runId, row, NOW);
@@ -836,12 +843,13 @@ function setUp(options: Options = {}) {
       },
     },
     // 文書は、すべて PR を作った実行 `run-1` の流れにある。
-    runDesigns: createFakeRunDesigns(options.designs, () => "run-1", attemptOf),
-    runRequirements: createFakeRunRequirements(
-      options.requirements,
-      () => "run-1",
-      attemptOf,
-    ),
+    runDesigns:
+      child?.runDesigns ??
+      createFakeRunDesigns(options.designs, () => "run-1", attemptOf),
+    splits: child?.splits ?? base.splits,
+    runRequirements:
+      child?.runRequirements ??
+      createFakeRunRequirements(options.requirements, () => "run-1", attemptOf),
     designRedos: {
       findByRun: () => undefined,
       listInFlow: () => [],
@@ -879,7 +887,7 @@ function setUp(options: Options = {}) {
                 updates.findLast((changes) => changes.phase !== undefined)
                   ?.phase ?? run.phase,
             }
-          : undefined,
+          : child?.runs.findById(id),
       update: (_id: string, changes: RunChanges) => {
         updates.push(changes);
         if (typeof changes.prBody === "string") publishOrder.push("keep copy");
@@ -9393,6 +9401,16 @@ describe("the material that a revision run hands to the agent", () => {
 
     expect(world.requests[0]?.prompt).toContain(
       "\nKeep the list under one second\n</constraints-",
+    );
+  });
+
+  test("has the conditions of the parent for a child of a split item", async () => {
+    const world = setUp({ splitChild: true });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      "\nKeep the order of the parent\n</constraints-",
     );
   });
 

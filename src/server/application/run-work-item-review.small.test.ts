@@ -744,6 +744,7 @@ function setUp(options: Options = {}) {
         if (options.range?.diffFails === true) throw new Error("git failed");
         return options.range?.diff ?? [];
       },
+      writeTextDiff: async () => "",
       textDiff: async (_repository, from, to) =>
         options.textDiff?.(from, to) ?? "",
       listSymlinks: async () => [],
@@ -866,6 +867,7 @@ function setUp(options: Options = {}) {
       findParentOf: () => undefined,
       findByParent: () => undefined,
       listChildren: () => [],
+      recordArrival: () => undefined,
     },
     products: {
       findRunLimits: () => undefined,

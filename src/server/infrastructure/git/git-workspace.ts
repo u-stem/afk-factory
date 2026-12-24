@@ -1582,6 +1582,12 @@ export function createGitWorkspace(options: {
     treeDiff,
     textDiff,
 
+    async writeTextDiff(fullName, from, to, file) {
+      const text = await textDiff(fullName, from, to);
+      await Bun.write(file, text);
+      return text;
+    },
+
     mergeForResolution,
 
     sealMerge,

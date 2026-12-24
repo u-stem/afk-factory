@@ -44,6 +44,7 @@ import {
   prTextPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { recordScreen } from "@/server/application/run-work-item-recording";
+import { recordChildArrival } from "@/server/application/run-work-item-siblings";
 import {
   committedShas,
   leftBranch,
@@ -231,6 +232,8 @@ export async function publish(
     const fixed = await fixPrePrFindings(context, verified);
     if (fixed !== undefined) {
       verified = fixed;
+      // 分けた子なら、後で着く子に、直した後の変更を見せる。
+      recordChildArrival(context, verified.head);
       plan = await planPush(
         context,
         verified,

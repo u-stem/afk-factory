@@ -1,5 +1,10 @@
 import type { WorkItemLink } from "@/server/domain/work-item";
-import type { ChildState, SplitChild } from "@/server/domain/work-item-split";
+import type {
+  ChildArrival,
+  ChildState,
+  SplitChild,
+  SplitSibling,
+} from "@/server/domain/work-item-split";
 
 /**
  * 分けた子の1件の、項目へのリンクと、順番と、頼る前の子と、ごみ箱にあるか。
@@ -21,7 +26,7 @@ type WorkItemSplit = {
 };
 
 /**
- * 作業項目の分割の保存先。読むだけである。
+ * 作業項目の分割の保存先。書くのは、子がレビューに着いたことだけである。
  *
  * 分割は、設計の承認と同じトランザクションで、作業項目の保存先が書く(`WorkItemRepository.approveSplit`)。
  */
@@ -61,4 +66,17 @@ export interface WorkItemSplitRepository {
    * 状態が読めない子は、`listChildStates` と同じく、着手待ちとして返す。
    */
   listChildLinks(parentId: string): readonly SplitChildLink[];
+  /**
+   * 子が PR 前のレビューに着いたことを書き、ほかの子を、順番(`order`)の順に読む。もう着いていれば、範囲を書き換える。
+   *
+   * 書くのと読むのを、1つのトランザクションにする。同時に着いた2つの子が、どちらも自分を最後でないと読まないためである。
+   *
+   * @param childId 着いた子の作業項目の ID。
+   * @param arrival 子の変更の範囲。
+   * @returns ほかの子。ごみ箱の子も含める。分けた子でなければ undefined。
+   */
+  recordArrival(
+    childId: string,
+    arrival: ChildArrival,
+  ): readonly SplitSibling[] | undefined;
 }

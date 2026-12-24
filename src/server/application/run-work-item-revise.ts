@@ -91,6 +91,10 @@ import {
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
 import {
+  NO_MEASURE,
+  withParentMeasure,
+} from "@/server/application/split-parent-records";
+import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
@@ -841,14 +845,22 @@ export async function revisionTask(
   );
 }
 
-// PR を作った流れの、人が承認した要件の、守る条件。要件がないか、承認していなければ空。
-function approvedConstraintsOf({ deps, run }: RunContext): readonly string[] {
+// PR を作った流れの、人が承認した要件の、守る条件。設計で分けた子なら、親の守る条件も足す。要件がないか、承認していなければ空。
+function approvedConstraintsOf({
+  deps,
+  run,
+  item,
+}: RunContext): readonly string[] {
   const requirements = deps.runRequirements.findLatestOfFlow(
     workTreeOwnerId(run),
   );
-  return requirements !== undefined && documentApproved(requirements)
-    ? requirements.constraints
-    : [];
+  return withParentMeasure(
+    deps,
+    item.id,
+    requirements !== undefined && documentApproved(requirements)
+      ? requirements
+      : NO_MEASURE,
+  ).constraints;
 }
 
 // 後の修正で解けたかを確かめる範囲の終わり。`head` は、検証した先頭(作業の前は、範囲の起点)である。

@@ -16,7 +16,9 @@ import {
   type DesignChild,
   type DesignSplit,
   isSplittable,
+  lastToArrive,
   predecessorsMerged,
+  type SplitSibling,
 } from "@/server/domain/work-item-split";
 
 const SPLITTABLE = { criteriaCount: 3, splittable: true };
@@ -311,6 +313,32 @@ describe("predecessorsMerged", () => {
 const alive = (status: WorkItemStatus): ChildState => ({
   status,
   deleted: false,
+});
+
+describe("lastToArrive", () => {
+  const ARRIVED: SplitSibling = {
+    order: 1,
+    title: "Child 1",
+    status: "running",
+    deleted: false,
+    arrival: { baseSha: "a", headSha: "b" },
+  };
+  const WAITING: SplitSibling = { ...ARRIVED, arrival: null };
+
+  test.each<[string, readonly SplitSibling[], boolean]>([
+    ["has arrived", [ARRIVED, { ...ARRIVED, order: 2 }], true],
+    ["is canceled", [ARRIVED, { ...WAITING, status: "canceled" }], true],
+    ["is in the trash", [{ ...WAITING, deleted: true }], true],
+    ["was merged without a record", [{ ...WAITING, status: "done" }], true],
+    ["still runs", [ARRIVED, WAITING], false],
+    ["failed before the review", [{ ...WAITING, status: "failed" }], false],
+  ])("answers when the other child %s", (_case, siblings, last) => {
+    expect(lastToArrive(siblings)).toBe(last);
+  });
+
+  test("has no last child without another child", () => {
+    expect(lastToArrive([])).toBe(false);
+  });
 });
 
 describe("childrenProgressOf", () => {

@@ -918,6 +918,7 @@ function setUp(options: Options = {}) {
         return options.diff ?? [];
       },
       textDiff: async () => "",
+      writeTextDiff: async () => "",
       listSymlinks: async (fullName, sha) => {
         symlinkReads.push([fullName, sha]);
         stopAt("listSymlinks");
@@ -1062,6 +1063,7 @@ function setUp(options: Options = {}) {
       findParentOf: () => (options.splitChild === true ? "parent" : undefined),
       findByParent: () => undefined,
       listChildren: () => [],
+      recordArrival: () => undefined,
     },
     products: {
       findRunLimits: (id) =>

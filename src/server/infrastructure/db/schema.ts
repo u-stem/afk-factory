@@ -1822,6 +1822,9 @@ export const workItemSplitChildren = sqliteTable(
     dependsOn: text("depends_on").notNull(),
     // 子が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
     criteria: text("criteria").notNull(),
+    // 子が PR 前のレビューに着いたときの、変更の起点と先頭のコミット。2つは一緒に書く。着いていなければ、どちらも NULL。
+    arrivedBaseSha: text("arrived_base_sha"),
+    arrivedHeadSha: text("arrived_head_sha"),
   },
   (table) => [
     index("work_item_split_children_parent_id_idx").on(table.parentId),

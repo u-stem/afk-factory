@@ -881,6 +881,19 @@ describe("textDiff", () => {
   );
 });
 
+describe("writeTextDiff", () => {
+  test("writes the same text as textDiff into a folder that it makes, and returns it", async () => {
+    const { from, to } = commitTreeChanges();
+    await synced();
+    const file = join(folder, "patches", "sibling-1.patch");
+
+    const returned = await workspace().writeTextDiff(FULL_NAME, from, to, file);
+
+    const text = await workspace().textDiff(FULL_NAME, from, to);
+    expect([returned, readFileSync(file, "utf8")]).toEqual([text, text]);
+  });
+});
+
 describe("nameUses", () => {
   test("finds the lines that use a name as a whole word", async () => {
     const commit = commitToOrigin({

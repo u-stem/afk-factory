@@ -24,6 +24,7 @@ import {
   START,
 } from "@/server/application/run-work-item-context.test-support";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
+import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
@@ -37,6 +38,7 @@ import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItemKind } from "@/server/domain/work-item";
+import type { SplitSibling } from "@/server/domain/work-item-split";
 
 // 取り込んだ、既定のブランチの先頭。
 const TAKEN_IN = "d".repeat(40);
@@ -125,6 +127,8 @@ type Options = {
     RunRequirements,
     "acceptanceCriteria" | "approvedAt" | "approvedDigest" | "digest"
   >;
+  /** 設計で分けた子の実行にする。値は、着いたときに読む、ほかの子。 */
+  readonly siblings?: readonly SplitSibling[];
 };
 
 function setUp(options: Options = {}) {
@@ -144,6 +148,13 @@ function setUp(options: Options = {}) {
   const patches: { path: string; sha: string; file: string }[] = [];
   const logged: string[] = [];
   const parsed: unknown[] = [];
+  const child =
+    options.siblings === undefined
+      ? undefined
+      : createFakeSplitChild({
+          run: fakeContext(NOW).run,
+          siblings: options.siblings,
+        });
   let ask = 0;
   // 実行の途中で、起動ごとの足す分と中断を変えられるように、変えられる入れ物に持つ。
   const plan = {
@@ -319,9 +330,11 @@ function setUp(options: Options = {}) {
               },
             ],
       ),
+      ...child?.deps,
       runSessions: sessions,
       git: {
         ...NO_GIT,
+        writeTextDiff: async () => "",
         // 使用箇所を集める範囲と、変えた行を読む範囲を見分けるため、起点によって、宣言を変えた差分を返す。
         textDiff: async (_repository, from) =>
           `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -${from === TAKEN_IN ? 1 : "0,0"} +1 @@\n+${from === TAKEN_IN ? "const isReady = 1;\n-const isReady = 0;" : "x"}\n`,
@@ -389,6 +402,7 @@ function setUp(options: Options = {}) {
     patches,
     logged,
     parsed,
+    arrivals: child?.arrivals,
   };
 }
 
@@ -592,6 +606,73 @@ describe("reviewBeforePullRequest with a mutation command", () => {
 });
 
 describe("reviewBeforePullRequest", () => {
+  describe("for a child of a split item", () => {
+    const SIBLING: SplitSibling = {
+      order: 1,
+      title: "Add the box",
+      status: "in_review",
+      deleted: false,
+      arrival: { baseSha: START, headSha: OTHER_HEAD },
+    };
+    const RUNNING: SplitSibling = {
+      ...SIBLING,
+      status: "running",
+      arrival: null,
+    };
+
+    test("measures the change against its share of the parent, though the setting is off", async () => {
+      const world = setUp({ on: false, siblings: [RUNNING] });
+
+      await world.run();
+
+      expect([
+        world.reviews.rows().map((one) => one.forcedReason),
+        world.prompts[0]?.includes(
+          "<acceptance-criteria-nonce>\nThe list narrows\n</acceptance-criteria-nonce>",
+        ),
+        world.prompts[0]?.includes(
+          "<constraints-nonce>\nKeep the order of the parent\n</constraints-nonce>",
+        ),
+      ]).toEqual([["requirements"], true, true]);
+    });
+
+    test("hands the changes of the others to the child that arrives last", async () => {
+      const world = setUp({ siblings: [SIBLING] });
+
+      await world.run();
+
+      expect([
+        world.prompts[0]?.includes("レビューに着いた最後の子です。"),
+        world.readable[0],
+      ]).toEqual([
+        true,
+        [
+          "/data/runs/run-1/pre-pr-review.patch",
+          "/data/runs/run-1/sibling-1.patch",
+        ],
+      ]);
+    });
+
+    test("hands only its own change while another child is on its way", async () => {
+      const world = setUp({ siblings: [RUNNING] });
+
+      await world.run();
+
+      expect([
+        world.prompts[0]?.includes("レビューに着いた最後の子です。"),
+        world.readable[0],
+      ]).toEqual([false, ["/data/runs/run-1/pre-pr-review.patch"]]);
+    });
+
+    test("records the arrival, though the review is skipped", async () => {
+      const world = setUp({ siblings: [RUNNING] });
+
+      await world.run(HEAD, []);
+
+      expect(world.arrivals).toEqual([{ baseSha: START, headSha: HEAD }]);
+    });
+  });
+
   describe("with the requirements that a person approved", () => {
     const APPROVED = {
       acceptanceCriteria: [

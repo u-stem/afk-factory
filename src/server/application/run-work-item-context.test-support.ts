@@ -79,6 +79,7 @@ export const NO_GIT: GitWorkspace = {
   writePatch: unused,
   treeDiff: unused,
   textDiff: unused,
+  writeTextDiff: unused,
   listSymlinks: unused,
   readBlob: unused,
   readTreeFile: unused,
@@ -718,6 +719,7 @@ export function fakeContext(
         findParentOf: () => undefined,
         findByParent: () => undefined,
         listChildren: () => [],
+        recordArrival: () => undefined,
       },
       products: {
         findRunLimits: () => undefined,
