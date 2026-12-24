@@ -247,6 +247,8 @@ export type GateReviewNeeds = {
   readonly openQuestions: boolean;
   /** ファクトリーが、間違えると戻しにくい変更と判断したか、設計に「移行と戻し方」の節がある。 */
   readonly hardToUndo: boolean;
+  /** 設計への MUST の反論が、直されずに残った(`leavesMust`)。 */
+  readonly leftObjections: boolean;
   /** この流れで、人が要件か設計をやり直させた。注文を付けた結果を、人に見せる。 */
   readonly redone: boolean;
 };
@@ -271,8 +273,7 @@ export function holdsAtGate(input: {
   if (!combinesGates(pattern, chooser)) return true;
   const gates: readonly Gate[] = FLOW_PATTERNS[pattern].gates;
   return (
-    gates.at(-1)?.document === document &&
-    (needs.splits || needs.openQuestions || needs.hardToUndo || needs.redone)
+    gates.at(-1)?.document === document && Object.values(needs).some(Boolean)
   );
 }
 

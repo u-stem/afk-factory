@@ -34,10 +34,15 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   requirementsReportPrompt: 1_700,
   // 要件の守る条件の守り方を決めさせる行を足したので上げた。守る条件がある設計だけに足す。
   // 影響の範囲の調べ方、8つの節の当てはまる変更と書き方のファイル、ほかの案の書き方を足したので、さらに上げた。書かないと、後から見つかる不具合でいちばん多い、影響の見落としが残る。
-  designPrompt: 4_800,
+  // 前の設計で直さなかった反論の場所を伝える行を足したので、さらに上げた。書かないと、人の注文が反論を指したときに、何のことか分からない。やり直しで、反論が残ったときだけに足す。
+  designPrompt: 5_000,
   // 影響の範囲と、当てはまる節と、当てはまらない節の欄を足したので上げた。書かないと、考えた上で書かなかった節と、書き忘れを見分けられない。
   // 文で答えさせるときの、節の種類の一覧と、頼み直しに書く種類も足した。書かないと、形の外の答えの直し方が伝わらず、2回目で設計が失敗する。
   designReportPrompt: 3_200,
+  refutationPrompt: 1_900,
+  refutationReportPrompt: 1_300,
+  objectionsPrompt: 500,
+  objectionAnswersPrompt: 1_100,
   // 見直す PR が変えた名前の使用箇所を渡す行を足したので上げた。書かないと、監査が差分の外の直し漏れを探さないことがある。監査だけに足す。
   investigationPrompt: 1_100,
   INVESTIGATION_CONTINUE_PROMPT: 100,

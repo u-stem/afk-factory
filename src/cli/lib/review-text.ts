@@ -238,6 +238,25 @@ function withoutFindingText(entry: Entry): Entry {
   };
 }
 
+function withoutObjectionText(refutation: Design["refutation"]) {
+  return refutation === null
+    ? null
+    : {
+        ...refutation,
+        objections: refutation.objections.map((objection) => ({
+          ...objection,
+          title: "",
+          body: "",
+          evidence: [],
+          answer:
+            objection.answer === null
+              ? null
+              : { ...objection.answer, reason: "" },
+        })),
+        dropped: refutation.dropped.map((one) => ({ ...one, title: "" })),
+      };
+}
+
 function withoutReviewTextOfRun(run: Run): Run {
   return {
     ...run,
@@ -278,6 +297,9 @@ function withoutReviewTextOfRun(run: Run): Run {
                     })),
                     noSplitReason: "",
                   },
+            // 反証は、反論と答えの文と、証拠と、受け取らなかった反論の見出しを空にする。件数と、印と、答えの語と、理由の語は残す。
+            // 欄を持たない古いサーバーの応答では undefined である。
+            refutation: withoutObjectionText(run.design.refutation ?? null),
           },
     prePrReviews: run.prePrReviews.map((review) => ({
       ...review,
@@ -347,7 +369,7 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 /**
  * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
  *
- * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文(設計の分ける案の文を含む)、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由、PR に入れなかった部分と理由である。
+ * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文(設計の分ける案の文と、反証の反論と答えの文を含む)、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由、PR に入れなかった部分と理由である。
  * 文は、報告とパターンを選んだ理由は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
  *
  * @param value 項目と、その実行の記録。

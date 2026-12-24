@@ -615,15 +615,22 @@ const TRIAGE_ASKED =
 const REVIEW_REPORT_ASKED =
   /次に、レビューの報告を、決まった形の JSON で書いてください/;
 
-// サーバーの要件と設計を考える頼みの文(`requirementsPrompt`、`designPrompt`)の、最初の文。
+// サーバーの要件と設計を考える頼みの文(`requirementsPrompt`、`designPrompt`)と、設計を反証させる頼みの文(`refutationPrompt`)の、最初の文。
 const DOCUMENT_READ_STARTS = [
   "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。",
   "次の作業項目を実装する前に、何をどう変えるかを設計してください。",
+  "別のエージェントが、次の作業項目の設計を書きました。",
 ] as const;
 
 // サーバーの要件と設計を書かせる頼みの文(`requirementsReportPrompt`、`designReportPrompt`)の一文。
 const REQUIREMENTS_ASKED = /要件を、決まった形の JSON で書いてください/;
 const DESIGN_ASKED = /設計を、決まった形の JSON で書いてください/;
+
+// 設計への反論を書かせる頼みの文(`refutationReportPrompt`)の一文。
+const OBJECTIONS_ASKED = /反論を、決まった形の JSON で書いてください/;
+
+/** 偽の claude が書く、設計への反論。いつも反論なしなので、設計のエージェントは、反論への答えを頼まれない。 */
+const FAKE_OBJECTIONS = { objections: [] } as const;
 
 /** 偽の claude が書く要件。形は `infrastructure/requirements-format.ts` に合わせる。 */
 export const FAKE_REQUIREMENTS = {
@@ -682,7 +689,7 @@ export function patternRoutingOutput(prompt: string): unknown {
 }
 
 /**
- * 渡されたプロンプトが、要件か設計を考える頼みかを答える。読むだけなので、コードを変えない。
+ * 渡されたプロンプトが、要件か設計を考えるか、設計を反証する頼みかを答える。読むだけなので、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
@@ -701,6 +708,7 @@ function jsonBlock(value: unknown): string {
  * - 修正依頼の答え(中身の数を書く文): `json` の囲みに、`entryReplies` と同じ答えを入れる
  * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
  * - 要件と設計: `json` の囲みに、`FAKE_REQUIREMENTS` と `FAKE_DESIGN` を入れる
+ * - 設計への反論: `json` の囲みに、反論なし(`FAKE_OBJECTIONS`)を入れる
  * - コードを動かしてよいかの判断と、レビューの報告: `json` の囲みに、形を渡された呼び出しと同じ答えを入れる
  * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
  * - ほかは、PR の文: `prTextAnswer`
@@ -720,6 +728,9 @@ export function textAnswer(
   }
   if (DESIGN_ASKED.test(prompt)) {
     return jsonBlock(FAKE_DESIGN);
+  }
+  if (OBJECTIONS_ASKED.test(prompt)) {
+    return jsonBlock(FAKE_OBJECTIONS);
   }
   if (TRIAGE_ASKED.test(prompt)) {
     return jsonBlock(reviewTriageFor(session.title));
@@ -1211,6 +1222,9 @@ function structuredAnswer(
   }
   if (hasProperty(schema, "approach")) {
     return { value: FAKE_DESIGN, viaTool: false };
+  }
+  if (hasProperty(schema, "objections")) {
+    return { value: FAKE_OBJECTIONS, viaTool: false };
   }
   if (hasProperty(schema, "largeChange")) {
     return { value: patternRoutingOutput(call.prompt), viaTool: false };

@@ -4,7 +4,8 @@ import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { GateDocumentRow } from "@/client/features/work-items/components/gate-document-view";
-import type { SplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
+import type { DesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
+import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import type { DesignView, RequirementsView } from "@/shared/gate-document-text";
 
 const DESIGN: DesignView = {
@@ -20,6 +21,7 @@ const DESIGN: DesignView = {
   approvedAt: null,
   redoable: false,
   split: null,
+  refutation: null,
 };
 
 type Options = {
@@ -28,18 +30,23 @@ type Options = {
   readonly approvedText?: string;
   /** 説明を開いている、分ける案の子の順番。省くと、どれも閉じている。 */
   readonly openChildren?: readonly number[];
-  /** 子の行を押したときに呼ぶ関数。順番を受け取る。 */
-  readonly onToggleChild?: (order: number) => void;
+  /** 反証の、畳んだ反論を開いているか。省くと、閉じている。 */
+  readonly openRefutation?: boolean;
+  /** 子の行か、反証の行を押したときに呼ぶ関数。子の順番か `refutation` を受け取る。 */
+  readonly onToggleChild?: (key: number | "refutation") => void;
   /** 設計が前提にした要件の受け入れ条件。省くと、見つからないとき。 */
   readonly acceptanceCriteria?: readonly string[];
 };
 
 // 分ける案の、子ごとの説明の開閉の見本。
-function disclosureOf(options: Options): SplitDisclosure {
+function disclosureOf(options: Options): DesignDisclosure {
   return {
-    isOpen: (order) => options.openChildren?.includes(order) ?? false,
-    toggleOf: (order) => () => options.onToggleChild?.(order),
-    bodyIdOf: (order) => `split-${order}`,
+    isOpen: (key) =>
+      key === "refutation"
+        ? (options.openRefutation ?? false)
+        : (options.openChildren?.includes(key) ?? false),
+    toggleOf: (key) => () => options.onToggleChild?.(key),
+    bodyIdOf: (key) => `split-${key}`,
   };
 }
 
@@ -88,15 +95,17 @@ function collect(
   ];
 }
 
-// 分ける案の子の行までの部品。フックを使わないので、関数として呼んで、描いた要素を取り出せる。
+// 分ける案の子の行と、反証の反論を開く行までの部品。フックを使わないので、関数として呼んで、描いた要素を取り出せる。
 const SPLIT_COMPONENTS = [
   "GateDocumentContent",
   "DesignContent",
   "SplitContent",
   "SplitChildRow",
+  "DesignRefutationContent",
+  "Fold",
 ];
 
-// 分ける案の部品を描いた要素に置き換えながら、押せる要素の `onClick` を、`aria-controls` の値ごとに集める。
+// 部品を描いた要素に置き換えながら、押せる要素の `onClick` を、`aria-controls` の値ごとに集める。
 function pressesOf(node: unknown): Map<unknown, () => unknown> {
   if (Array.isArray(node)) {
     return new Map(node.flatMap((child) => [...pressesOf(child)]));
@@ -337,7 +346,7 @@ describe("GateDocumentRow of a design with a split", () => {
   });
 
   test("asks to open the child whose row is pressed", () => {
-    const toggled: number[] = [];
+    const toggled: (number | "refutation")[] = [];
     const presses = pressesOf(
       view(SPLIT_DESIGN, {
         open: true,
@@ -512,6 +521,26 @@ describe("GateDocumentRow of requirements", () => {
         { open: true },
       ),
     ).not.toContain("<a ");
+  });
+});
+
+describe("the refutation of a design", () => {
+  const REFUTED: DesignView = { ...DESIGN, refutation: REFUTATION_SAMPLE };
+
+  test("comes after the rest of the design", () => {
+    expect(textOf(html(REFUTED, { open: true }))).toMatch(
+      /方針.*決まっていない点.*反証.*MARK-must-title/s,
+    );
+  });
+
+  test("asks to open the other objections when their row is pressed", () => {
+    const toggled: (number | "refutation")[] = [];
+    const presses = pressesOf(
+      view(REFUTED, { open: true, onToggleChild: (key) => toggled.push(key) }),
+    );
+    presses.get("split-refutation")?.();
+
+    expect(toggled).toEqual(["refutation"]);
   });
 });
 

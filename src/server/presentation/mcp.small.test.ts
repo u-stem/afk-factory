@@ -18,6 +18,7 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { failedQuery } from "@/server/application/loggable-error.test-support";
+import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   computeMetrics,
@@ -211,6 +212,7 @@ const FAILED_RUN: ListedRun = {
   modelMismatch: false,
   requirements: null,
   design: null,
+  designRefutation: null,
   changeRequest: null,
 };
 
@@ -2610,10 +2612,34 @@ describe("tools/call: results", () => {
       approvedDigest: null,
     };
 
-    const designed = () =>
+    const designed = (designRefutation: ListedRun["designRefutation"] = null) =>
       fakeUseCases({
-        listRuns: () => [{ ...FAILED_RUN, design: DESIGN }],
+        listRuns: () => [{ ...FAILED_RUN, design: DESIGN, designRefutation }],
       }).useCases;
+
+    const REFUTATION: FinishedDesignRefutation = {
+      state: "finished",
+      runId: "run-1",
+      createdAt: STARTED_AT,
+      costUsd: 0.9,
+      activeMs: 2000,
+      outcome: "refuted",
+      reason: null,
+      objections: [
+        {
+          label: "must",
+          about: "approach",
+          title: "SECRET title",
+          body: "SECRET body",
+          evidence: [{ kind: "code", path: "SECRET/a.ts", line: 1 }],
+          answer: { status: "declined", reason: "SECRET reason" },
+        },
+      ],
+      dropped: [
+        { label: "imo", title: "SECRET dropped", reason: "no_evidence" },
+      ],
+      answerStop: null,
+    };
 
     test("returns that a design exists, with its cost and time", async () => {
       const result = await callTool(designed(), "get_work_item", { id: ID });
@@ -2683,6 +2709,67 @@ describe("tools/call: results", () => {
       const result = await callTool(designed(), "get_work_item", { id: ID });
 
       expect(JSON.stringify(result)).not.toContain("d".repeat(64));
+    });
+
+    test("returns no refutation for a design without a record of it", async () => {
+      const result = await callTool(designed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { refutation: null } },
+      ]);
+    });
+
+    test("returns the counts of the refutation, without the text of the agents", async () => {
+      const result = await callTool(designed(REFUTATION), "get_work_item", {
+        id: ID,
+      });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        {
+          design: {
+            refutation: {
+              outcome: "refuted",
+              reason: null,
+              objectionCounts: { must: 1, nits: 0, imo: 0 },
+              answerCounts: { fixed: 0, declined: 1, unanswered: 0 },
+              answerStop: null,
+              droppedCount: 1,
+              costUsd: 0.9,
+              activeMs: 2000,
+            },
+          },
+        },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    });
+
+    test("returns the reason and no counts for a refutation that did not finish", async () => {
+      const result = await callTool(
+        designed({
+          state: "finished",
+          runId: "run-1",
+          createdAt: STARTED_AT,
+          costUsd: 0.2,
+          activeMs: 100,
+          outcome: "failed",
+          reason: "no_report",
+        }),
+        "get_work_item",
+        { id: ID },
+      );
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        {
+          design: {
+            refutation: {
+              outcome: "failed",
+              reason: "no_report",
+              objectionCounts: { must: 0, nits: 0, imo: 0 },
+              droppedCount: 0,
+            },
+          },
+        },
+      ]);
     });
 
     test("returns no split for a design without the field of the split", async () => {

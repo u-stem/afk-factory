@@ -13,6 +13,7 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
+  createFakeDesignRefutations,
   createFakeGateRedos,
   createFakeRunDesigns,
   createFakeRunRequirements,
@@ -31,10 +32,12 @@ import {
   DESIGN_LIMITS,
   type RunDesign,
 } from "@/server/domain/design";
+import type { DesignRefutation } from "@/server/domain/design-refutation";
 import { designMethodsIn } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
+  type DocumentLimits,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
   type GateDocument,
@@ -60,6 +63,19 @@ const COMPLETED = {
   durationMs: 0,
   rateLimit: null,
 } as const;
+
+// 反論を書かない反証役。反証は、`run-work-item-refutation.small.test.ts` が確かめる。ここでは、設計を書く起動だけを数える。
+const SILENT_REFUTER: AgentSession = {
+  work: () => {
+    throw new Error("the refutation must not call work");
+  },
+  read: async () => COMPLETED,
+  answer: async () => ({ ...COMPLETED, structuredOutput: {} }),
+  answerKeepingCache: () => {
+    throw new Error("the refutation asks in the shape");
+  },
+  keepsCache: () => false,
+};
 
 // 文書ごとの、見本と期待。手順は同じで、違いは、記録先と、役割と、段階と、失敗の種類と、上限と、頼む文である。
 const CASES = {
@@ -105,7 +121,7 @@ const CASES = {
   {
     readonly pattern: FlowPattern;
     readonly role: SecondarySessionRole;
-    readonly limits: typeof DESIGN_LIMITS;
+    readonly limits: DocumentLimits;
     readonly summary: string;
     readonly noun: string;
     readonly exceededText: string;
@@ -178,6 +194,8 @@ type Options = {
   readonly requirementsNotes?: readonly string[];
   /** 保存先にはじめからある設計。やり直しの前の設計を置く。 */
   readonly designRows?: readonly RunDesign[];
+  /** 保存先にはじめからある反証の記録。やり直しの前の設計の反証か、この実行が途中まで進めた反証を置く。 */
+  readonly refutations?: readonly DesignRefutation[];
 };
 
 function setUp(document: GateDocument, options: Options = {}) {
@@ -379,6 +397,7 @@ function setUp(document: GateDocument, options: Options = {}) {
       timeLeft: () => options.timeLeft ?? 100 * 60_000,
     },
     secondarySession: (role, sessionOptions) => {
+      if (role === "design_refutation") return SILENT_REFUTER;
       opened.push({ role, options: sessionOptions });
       return session;
     },
@@ -394,6 +413,10 @@ function setUp(document: GateDocument, options: Options = {}) {
       runSessions: sessions,
       runRequirements: requirements,
       runDesigns: designs,
+      designRefutations: createFakeDesignRefutations(
+        designs,
+        options.refutations,
+      ),
       ...redos,
       requirementsFormat: {
         jsonSchema: '{"type":"object"}',
@@ -1464,5 +1487,84 @@ describe("documentsWrittenBy", () => {
 
   test("writes nothing for a revision run", () => {
     expect(documentsWrittenBy(contextOf(BOTH, { revision: true }))).toEqual([]);
+  });
+});
+
+describe("the refutation around the design", () => {
+  const DRAFT = {
+    runId: "run-1",
+    draft: CASES.design.content,
+    draftCostUsd: 1,
+    draftActiveMs: 1000,
+    createdAt: NOW,
+  };
+  const PREVIOUS: RunDesign = {
+    ...CASES.design.content,
+    runId: "run-0",
+    digest: "digest",
+    costUsd: 1,
+    activeMs: 1000,
+    approvedAt: null,
+    approvedDigest: null,
+    createdAt: NOW,
+  };
+  const LEFT: DesignRefutation = {
+    state: "finished",
+    runId: "run-0",
+    createdAt: NOW,
+    costUsd: 0.9,
+    activeMs: 1000,
+    outcome: "refuted",
+    reason: null,
+    objections: [
+      {
+        label: "must",
+        about: "approach",
+        title: "The filter drops the tags",
+        body: "A tag never matches.",
+        evidence: [{ kind: "criterion", number: 1 }],
+        answer: { status: "declined", reason: "Tags are out of scope." },
+      },
+    ],
+    dropped: [],
+    answerStop: null,
+  };
+  const redone = (refutations?: readonly DesignRefutation[]) =>
+    setUp("design", {
+      redo: { of: "design", note: "Fix the second objection." },
+      designRows: [PREVIOUS],
+      ...(refutations === undefined ? {} : { refutations }),
+    });
+
+  test("does not write the design again when the run stopped after the draft", async () => {
+    const world = setUp("design", {
+      refutations: [{ state: "drafted", ...DRAFT }],
+    });
+
+    await world.run();
+
+    expect([world.calls, world.phases, world.rows().has("run-1")]).toEqual([
+      [],
+      ["designing"],
+      true,
+    ]);
+  });
+
+  test("hands the objections that were left to the redo of the design", async () => {
+    const world = redone([LEFT]);
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain(
+      "[1] must 方針: The filter drops the tags",
+    );
+  });
+
+  test("hands no objection when the design before has no record of a refutation", async () => {
+    const world = redone();
+
+    await world.run();
+
+    expect(world.prompts[0]).not.toContain("design-objections");
   });
 });

@@ -136,6 +136,18 @@ export const COMBINED_GATE_TEXTS = {
 } as const;
 
 /**
+ * 設計を承認する前に、人に確かめてほしいことの文。承認のボタンの上の1行の、先頭に置く。
+ *
+ * - `leftMust`: 直されずに残った MUST の反論がある。引数は件数である
+ * - `hardToUndo`: 設計が「移行と戻し方」の節を持つ
+ */
+export const GATE_WARNING_TEXTS = {
+  leftMust: (count: number): string =>
+    `直していない MUST の反論が${count}件あります。`,
+  hardToUndo: "戻しにくい変更を含みます。",
+} as const;
+
+/**
  * 文書のやり直しで、人が注文を書く欄の名前。注文を出す回の見出しも、同じ言葉を使う。
  * 人が、文書の直してほしい点を書くので、この名前にする。要件と設計で同じである。
  */

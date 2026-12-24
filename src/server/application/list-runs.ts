@@ -7,6 +7,7 @@ import { redoableGateOf } from "@/server/application/gate-document-records";
 import type { StopResumes } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { DesignRefutationRepository } from "@/server/application/ports/design-refutation-repository";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
   FixRereviewState,
@@ -40,6 +41,7 @@ import type {
   NoCommitEnding,
 } from "@/server/domain/change-request";
 import type { RunDesign } from "@/server/domain/design";
+import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
@@ -188,6 +190,8 @@ export type ListedRun = Run & {
   readonly requirementsRedoDigestAtDesign: string | null;
   /** 設計の段階の設計。設計の段階を通らない実行と、設計を記録していない実行は null。 */
   readonly design: RunDesign | null;
+  /** 設計の反証の記録。設計を記録していない実行と、反証より前に設計を書いた実行は null。 */
+  readonly designRefutation: FinishedDesignRefutation | null;
   /** 設計のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
   readonly designRedo: { readonly note: string } | null;
   /** 人が設計のやり直しを頼んで、終えた実行か。 */
@@ -230,6 +234,11 @@ function listedFixRereview(
     : state;
 }
 
+// 実行ごとの記録。記録のない実行は null。
+function valueOf<T>(records: ReadonlyMap<string, T>, runId: string): T | null {
+  return records.get(runId) ?? null;
+}
+
 // 1つの文書(要件か設計)の、実行ごとの見え方。文書と、やり直しの注文と、やり直された印である。
 function gateViewOf<D>(
   run: Run,
@@ -239,7 +248,7 @@ function gateViewOf<D>(
 ) {
   const redo = redos.get(run.id);
   return {
-    document: documents.get(run.id) ?? null,
+    document: valueOf(documents, run.id),
     redo: redo === undefined ? null : { note: redo.note },
     redone: redoneRunIds.has(run.id),
   };
@@ -263,6 +272,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 起動が使った claude の版(`claudeCodeVersions`)は、実行ごとに添える。画面と `afkctl` が、実行の回に出し、版が変わったことに気づけるようにするため。
  * 動いたモデル(`models`)と、頼んだモデルとの食い違い(`modelMismatch`)も、同じ理由で、実行ごとに添える。
  * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
+ * 設計の反証の記録(`designRefutation`)も添える。画面と `afkctl` が、設計の後に、反論と答えを出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、要件の指紋(`requirementsRedoDigestAtDesign`)も添える。門をまとめた流れの要件は、承認がない。画面が、設計の確認に、要件からやり直す操作を出すため。
@@ -305,6 +315,10 @@ export function createListRuns(deps: {
     RunDesignRepository,
     "listByWorkItem" | "findByRun" | "findLatestOfFlow"
   >;
+  readonly designRefutations: Pick<
+    DesignRefutationRepository,
+    "listByWorkItem"
+  >;
   readonly designRedos: Pick<
     GateRedoRepository,
     "listByWorkItem" | "listInFlow"
@@ -345,6 +359,7 @@ export function createListRuns(deps: {
       [...requirementsRedos.values()].map((redo) => redo.previousRunId),
     );
     const designs = deps.runDesigns.listByWorkItem(workItemId);
+    const refutations = deps.designRefutations.listByWorkItem(workItemId);
     const designRedos = deps.designRedos.listByWorkItem(workItemId);
     const designRedone = new Set(
       [...designRedos.values()].map((redo) => redo.previousRunId),
@@ -425,7 +440,7 @@ export function createListRuns(deps: {
                   reviewed.requested &&
                   (reviewed.post !== null || item.status === "reported"),
               },
-        handoff: handoffs.get(run.id) ?? null,
+        handoff: valueOf(handoffs, run.id),
         prePrReviews: (prePrReviews.get(run.id) ?? []).map((review) => ({
           ...review,
           fix: finishedFixOf(prePrFixes.get(run.id) ?? [], review.headSha),
@@ -445,6 +460,7 @@ export function createListRuns(deps: {
             ? requirementsRedoGate.digest
             : null,
         design: designGate.document,
+        designRefutation: valueOf(refutations, run.id),
         designRedo: designGate.redo,
         designRedone: designGate.redone,
         designRedoable: designRedoGate !== undefined,
@@ -458,7 +474,7 @@ export function createListRuns(deps: {
           pullRequestReview,
           deps.fixRereviewWaits.reasonOf(run.id),
         ),
-        noCommitEnding: endings.get(run.id) ?? null,
+        noCommitEnding: valueOf(endings, run.id),
         inputRequest:
           stopped === undefined
             ? null

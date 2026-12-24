@@ -21,6 +21,7 @@ import type {
   Run,
   WorkItemDetail,
 } from "@/shared/api-types";
+import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 
 type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
 
@@ -131,6 +132,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   approvedAt: null,
   redoable: false,
   split: null,
+  refutation: REFUTATION_SAMPLE,
 };
 
 const REQUESTED_AT = "2026-12-04T00:45:00.000Z";
@@ -205,14 +207,67 @@ describe("withoutReviewText", () => {
   });
 
   test("empties the text of the design and keeps its digest, cost and time", () => {
-    expect(runOf(withheld()).design).toEqual({
+    expect({ ...runOf(withheld()).design, refutation: null }).toEqual({
       ...DESIGN,
+      refutation: null,
       summary: "",
       approach: "",
       files: [],
       openQuestions: [],
       details: null,
     });
+  });
+
+  test("empties the text of the refutation of the design and keeps its words and counts", () => {
+    const { objections } = REFUTATION_SAMPLE;
+
+    expect(runOf(withheld()).design?.refutation).toEqual({
+      ...REFUTATION_SAMPLE,
+      objections: objections.map((objection, index) => ({
+        ...objection,
+        title: "",
+        body: "",
+        evidence: [],
+        answer: { status: index === 0 ? "declined" : "fixed", reason: "" },
+      })),
+      dropped: [{ label: "imo", title: "", reason: "evidence_not_found" }],
+    });
+  });
+
+  test("keeps an objection without an answer without one", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [
+        run({
+          design: {
+            ...DESIGN,
+            refutation: {
+              ...REFUTATION_SAMPLE,
+              objections: REFUTATION_SAMPLE.objections.map((objection) => ({
+                ...objection,
+                answer: null,
+              })),
+            },
+          },
+        }),
+      ],
+    });
+
+    expect(
+      runOf(result).design?.refutation?.objections.map(({ answer }) => answer),
+    ).toEqual([null, null]);
+  });
+
+  test("takes a design of an old server, which does not know the refutation, as one without a record", () => {
+    const old = { ...DESIGN };
+    Reflect.deleteProperty(old, "refutation");
+
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ design: old })],
+    });
+
+    expect(runOf(result).design?.refutation).toBeNull();
   });
 
   test("empties the text of the split of the design and keeps its numbers", () => {

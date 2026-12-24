@@ -315,6 +315,10 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 調査とレビューの報告
   - 要件と設計の文書と、その承認
     - 要件と設計をまとめて確かめる項目は、`/items/:combined-gate/runs` である
+  - 設計の反証
+    - 直さなかった MUST の反論は、`/items/:combined-gate/runs` にある
+    - 直した反論だけの反証は、`/items/:design-gate/runs` にある
+    - 終えられなかった反証は、`/items/:design-redone/runs` にある
   - PR の前のレビュー
   - 修正の依頼と、その答え
   - 入力待ちの止まり
@@ -384,6 +388,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 決まった内容を答える
     - 読むだけで、コミットしない
     - 設計は、決まっていない点を1つ持ち、子に分けない
+    - 設計の反証には、いつも反論なしと答える
   - PR の題と本文
   - PR の本文の主張の確かめ
     - 主張を1つも挙げない
@@ -403,6 +408,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 調査の報告
   - 初期設定の PR の文
   - PR 前のレビューの指摘への答え
+  - 設計への反論の答え
 - 答えない呼び出しは、2 で終わる
   - 実行は、失敗になる
   - ただし、指摘への答えは、失敗にならない

@@ -15,6 +15,10 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
+  refutationPrompt,
+  refutationReportPrompt,
+} from "@/server/application/run-work-item-refutation-prompts";
+import {
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
@@ -36,6 +40,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_TRIAGE_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -335,6 +340,14 @@ describe("textAnswer", () => {
     ).toBe("read");
   });
 
+  test("answers no objection to a design in a json block that its reader accepts", () => {
+    const text = textAnswer(refutationReportPrompt("text"), SESSION);
+
+    expect(
+      DESIGN_REFUTATION_FORMAT.objections.parse(parseJsonAnswer(text)),
+    ).toEqual([]);
+  });
+
   test("answers the pull request text in the marked lines for any other prompt", () => {
     expect(textAnswer("Write the pull request text.", SESSION)).toBe(
       prTextAnswer("Add a cart"),
@@ -377,6 +390,20 @@ describe("isDocumentReadPrompt", () => {
   test("is true for the prompt that asks to think about the design", () => {
     const prompt = designPrompt(
       { title: "Show the stock", description: "Details" },
+      () => "n1",
+    );
+
+    expect(isDocumentReadPrompt(prompt)).toBe(true);
+  });
+
+  test("is true for the prompt that asks to refute the design", () => {
+    const prompt = refutationPrompt(
+      {
+        item: { title: "Show the stock", description: "Details" },
+        design: { summary: "S", approach: "A", files: [], openQuestions: [] },
+        requirements: undefined,
+        notes: [],
+      },
       () => "n1",
     );
 

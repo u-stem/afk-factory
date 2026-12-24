@@ -20,13 +20,16 @@ export const PRE_REVIEWING_LAUNCH = "pre_reviewing";
 /** PR の本文の主張を、新しいセッションで記録と照らさせる起動(`claim_check` の役割のセッション)の、起動の名前。実行の段階ではない。 */
 export const CLAIM_CHECKING_LAUNCH = "claim_checking";
 
+/** 設計を、新しいセッションで反証させる起動(`design_refutation` の役割のセッション)の、起動の名前。実行の段階ではない。段階は設計のままで、設計を書かせる起動と見分けるために持つ。 */
+export const REFUTING_DESIGN_LAUNCH = "refuting_design";
+
 /** PR 前のレビューの指摘を直させる起動(主のセッションの続き)の、起動の名前。実行の段階ではない。段階は PR のままで、PR の文を書かせる起動と見分けるために持つ。 */
 export const FIXING_FINDINGS_LAUNCH = "fixing_findings";
 
 /**
  * 起動の名前。作業ログの区切りの見出しになる。
  *
- * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`、`PRE_REVIEWING_LAUNCH`、`CLAIM_CHECKING_LAUNCH`、`FIXING_FINDINGS_LAUNCH`)である。
+ * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`、`PRE_REVIEWING_LAUNCH`、`CLAIM_CHECKING_LAUNCH`、`REFUTING_DESIGN_LAUNCH`、`FIXING_FINDINGS_LAUNCH`)である。
  * 要件と設計の起動(`requirements` と `design` の役割のセッション)は、実行の段階が要件(`defining_requirements`)と設計(`designing`)なので、その段階の名前を使う。
  * 実行の段階の並び(`RUN_PHASES`)は、状況のタブと `afkctl show` の段階の行の元である。
  * 何のための起動かを、段階が言えないときだけ、段階でない名前を足す。
@@ -36,6 +39,7 @@ export type LaunchLabel =
   | typeof REPLYING_LAUNCH
   | typeof PRE_REVIEWING_LAUNCH
   | typeof CLAIM_CHECKING_LAUNCH
+  | typeof REFUTING_DESIGN_LAUNCH
   | typeof FIXING_FINDINGS_LAUNCH;
 
 /**
@@ -48,6 +52,7 @@ export function isLaunchLabel(value: string): value is LaunchLabel {
     value === REPLYING_LAUNCH ||
     value === PRE_REVIEWING_LAUNCH ||
     value === CLAIM_CHECKING_LAUNCH ||
+    value === REFUTING_DESIGN_LAUNCH ||
     value === FIXING_FINDINGS_LAUNCH ||
     isRunPhase(value)
   );

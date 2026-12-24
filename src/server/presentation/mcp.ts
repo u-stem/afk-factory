@@ -15,6 +15,10 @@ import type { ListedRun } from "@/server/application/list-runs";
 import { loggableError } from "@/server/application/loggable-error";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
+import {
+  type FinishedDesignRefutation,
+  objectionCountsOf,
+} from "@/server/domain/design-refutation";
 import { documentApproved } from "@/server/domain/gate-document";
 import type { Metrics } from "@/server/domain/metrics";
 import {
@@ -369,6 +373,7 @@ function toRunResult(run: ListedRun) {
                     proposed: run.design.split.children.length > 0,
                     childCount: run.design.split.children.length,
                   },
+            refutation: toRefutationResult(run.designRefutation),
           },
     // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、直した件数と直していない件数と答えた件数、費用だけ。指摘と概要と、直した理由の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
@@ -380,6 +385,24 @@ function toRunResult(run: ListedRun) {
         review.report === null ? null : findingCountsOf(review.report),
       fixCounts: review.fix === null ? null : fixCountsOf(review.fix.findings),
     })),
+  };
+}
+
+// 設計の反証の、結果と理由の語、反論の件数、費用と時間だけ。反論と答えの文は、エージェントが書いた文なので返さない。
+function toRefutationResult(refutation: FinishedDesignRefutation | null) {
+  if (refutation === null) return null;
+  const { outcome, reason, costUsd, activeMs } = refutation;
+  const refuted = outcome === "refuted" ? refutation : undefined;
+  const { labels, answers } = objectionCountsOf(refuted?.objections ?? []);
+  return {
+    outcome,
+    reason,
+    objectionCounts: labels,
+    answerCounts: answers,
+    answerStop: refuted?.answerStop ?? null,
+    droppedCount: refuted?.dropped.length ?? 0,
+    costUsd,
+    activeMs,
   };
 }
 

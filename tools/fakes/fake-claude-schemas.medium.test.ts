@@ -24,6 +24,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import {
@@ -139,6 +140,13 @@ const ANSWERED = [
         .kind === "read",
   },
   {
+    name: "objections to a design",
+    jsonSchema: DESIGN_REFUTATION_FORMAT.objections.jsonSchema,
+    prompt: "Refute the design.",
+    accepts: (value: unknown) =>
+      DESIGN_REFUTATION_FORMAT.objections.parse(value) !== undefined,
+  },
+  {
     name: "pattern judgement",
     jsonSchema: PATTERN_ROUTING_FORMAT.jsonSchema,
     prompt: "Judge the pattern.",
@@ -160,6 +168,10 @@ const UNANSWERED = [
   {
     label: "PR 前のレビューの指摘への答え",
     jsonSchema: FINDING_ANSWERS_FORMAT.jsonSchema,
+  },
+  {
+    label: "設計への反論の答え",
+    jsonSchema: DESIGN_REFUTATION_FORMAT.answers.jsonSchema,
   },
 ];
 

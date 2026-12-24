@@ -7,6 +7,10 @@ import { createRouteWorkItemPatterns } from "@/server/application/route-work-ite
 import { createRunWorld } from "@/server/application/run-world.test-support";
 import { createToollessDepsForTest } from "@/server/application/toolless-judgement.test-support";
 import type { DesignDraft } from "@/server/domain/design";
+import type {
+  ObjectionAnswer,
+  ObjectionDraft,
+} from "@/server/domain/design-refutation";
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { patternOf } from "@/server/domain/flow-pattern";
@@ -16,6 +20,7 @@ import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-ro
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
+import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
@@ -25,6 +30,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { systemClock } from "@/server/infrastructure/system-clock";
 
@@ -74,6 +80,15 @@ const SPLIT: DesignDraft = {
   },
 };
 
+// 要件の番号を証拠にした反論。番号は、本物のファイルがなくても確かめられる。
+const objection = (label: ObjectionDraft["label"]): ObjectionDraft => ({
+  label,
+  about: "approach",
+  title: "The filter drops the tags",
+  body: "A tag that is no title never matches.",
+  evidence: ["受け入れ条件 2"],
+});
+
 let db: AppDatabase;
 
 beforeEach(() => {
@@ -89,6 +104,10 @@ type Setup = {
   readonly design?: DesignDraft;
   /** 2回目から後に書く設計。省くと、`design` と同じ。 */
   readonly redoneDesign?: DesignDraft;
+  /** 反証役が書く反論。省くと、反論なし。 */
+  readonly objections?: readonly ObjectionDraft[];
+  /** 反論のすべてへの答え。直したと答えると、要約だけを変えた設計を返す。省くと、答えの形に合わない。 */
+  readonly answered?: ObjectionAnswer["status"];
   /** 人がパターンを選んだ項目にする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
   /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
@@ -100,6 +119,7 @@ function world(setup: Setup = {}) {
   const runs = createSqliteRunRepository(db);
   const requirements = createSqliteRunRequirementsRepository(db);
   const designs = createSqliteRunDesignRepository(db);
+  const designRefutations = createSqliteDesignRefutationRepository(db);
   const requirementsRedos = createSqliteRequirementsRedoRepository(db);
   const designRedos = createSqliteDesignRedoRepository(db);
   const splits = createSqliteWorkItemSplitRepository(db);
@@ -203,6 +223,18 @@ function world(setup: Setup = {}) {
     const first = setup.design ?? DESIGN;
     return designLaunches > 2 ? (setup.redoneDesign ?? first) : first;
   };
+  const { objections = [], answered } = setup;
+  const answers = {
+    answers: objections.map((_one, index) => ({
+      number: index + 1,
+      status: answered,
+      reason: "Read the filter again.",
+    })),
+    design:
+      answered === "fixed"
+        ? { ...(setup.design ?? DESIGN), summary: "Search titles and tags" }
+        : null,
+  };
   const runWorld = createRunWorld(db, {
     now: () => AT,
     originHead: "a".repeat(40),
@@ -215,8 +247,13 @@ function world(setup: Setup = {}) {
       if (request.launchLabel === "defining_requirements") {
         return answer(REQUIREMENTS);
       }
+      if (request.launchLabel === "refuting_design") {
+        return answer({ objections });
+      }
       if (request.launchLabel === "designing") {
-        return answer(writtenDesign());
+        const refuted =
+          designRefutations.findByRun(latest().id)?.state === "objected";
+        return answer(refuted ? answers : writtenDesign());
       }
       if (request.jsonSchema === PR_TEXT_FORMAT.jsonSchema) {
         return answer({
@@ -233,10 +270,12 @@ function world(setup: Setup = {}) {
     deps: {
       runRequirements: requirements,
       runDesigns: designs,
+      designRefutations,
       requirementsRedos,
       designRedos,
       requirementsFormat: REQUIREMENTS_FORMAT,
       designFormat: DESIGN_FORMAT,
+      designRefutationFormat: DESIGN_REFUTATION_FORMAT,
       prText: PR_TEXT_FORMAT,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
@@ -352,6 +391,7 @@ function world(setup: Setup = {}) {
 
   return {
     items,
+    design: () => designs.findLatestOfFlow("run-1"),
     splits,
     launched,
     start,
@@ -406,6 +446,51 @@ describe("a large item from an Issue that the factory routes", () => {
     expect(state()).toEqual({ status: "paused", pause: "design_review" });
   });
 
+  test.each([
+    ["a MUST objection that the design agent declined", "must", "declined"],
+    ["a MUST objection that got no answer", "must", undefined],
+  ] as const)(
+    "stops after the design that leaves %s",
+    async (_name, label, answered) => {
+      const { start, state } = world({
+        objections: [objection(label)],
+        ...(answered === undefined ? {} : { answered }),
+      });
+
+      await start();
+
+      expect(state()).toEqual({ status: "paused", pause: "design_review" });
+    },
+  );
+
+  test.each([
+    ["the MUST objection was fixed", "must", "fixed"],
+    ["only a NITS objection is left", "nits", "declined"],
+  ] as const)(
+    "reaches the pull request when %s",
+    async (_name, label, answered) => {
+      const { start, state } = world({
+        objections: [objection(label)],
+        answered,
+      });
+
+      await start();
+
+      expect(state().status).toBe("in_review");
+    },
+  );
+
+  test("takes the design that the agent fixed after the objections as the design of the run", async () => {
+    const { start, design } = world({
+      objections: [objection("must")],
+      answered: "fixed",
+    });
+
+    await start();
+
+    expect(design()?.summary).toBe("Search titles and tags");
+  });
+
   test("stops once after the design with a point open, and one approval takes both documents to the pull request", async () => {
     const { start, resume, approve, shown, state, approvals } = world({
       design: { ...DESIGN, openQuestions: ["Which component?"] },
@@ -458,7 +543,7 @@ describe("a large item from an Issue that the factory routes", () => {
         { ok: true },
         { status: "paused", pause: "design_review" },
         2,
-        ["defining_requirements", "designing"],
+        ["defining_requirements", "designing", "refuting_design"],
       ],
     );
   });

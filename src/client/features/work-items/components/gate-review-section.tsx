@@ -4,8 +4,8 @@ import { useId } from "react";
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
+import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
-import { useSplitDisclosure } from "@/client/features/work-items/hooks/use-split-disclosure";
 import { approvalEffectOf } from "@/client/features/work-items/lib/gate-review";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
@@ -57,7 +57,7 @@ export function GateReviewSection({
   const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
   const effect = approvalEffectOf(gate, requirements);
-  const disclosure = useSplitDisclosure();
+  const disclosure = useDesignDisclosure();
   const approval = useGateApproval(
     itemId,
     gate.run.id,

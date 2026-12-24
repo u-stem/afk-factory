@@ -94,7 +94,7 @@ function FindingFixLabel({ status }: { status: ShownFixStatus }) {
 }
 
 // 場所の行の項目。前の項目との区切りの点を、後ろの項目と1つにして、折り返しても、点だけが行の端に残らないようにする。
-function MetaItem({ children }: { children: ReactNode }) {
+export function MetaItem({ children }: { children: ReactNode }) {
   return (
     <span className="whitespace-nowrap">
       <span aria-hidden="true" className="px-1.5">
@@ -136,7 +136,13 @@ function Section({
 
 // 見送った指摘と答えた指摘の下に出す、修正の実行が書いた文。見出しは、見送りの理由か、回答。エージェントの文なので、Markdown として出し、リンクは押せる形にしない。
 // 指摘の本文と見分けるため、左に細い線を引く。色では分けない(依頼の答えと同じ字組み)。
-function FixReply({ caption, reply }: { caption: string; reply: string }) {
+export function FixReply({
+  caption,
+  reply,
+}: {
+  caption: string;
+  reply: string;
+}) {
   return (
     <div className="mt-3 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
       <p className="text-xs text-muted-foreground">{caption}</p>

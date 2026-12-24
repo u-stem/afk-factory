@@ -27,9 +27,15 @@ import {
   preReviewNotFixedOutput,
   preReviewOutput,
 } from "@tools/showcase/pre-review-fixtures";
+import {
+  COMBINED_GATE_REFUTATION,
+  DESIGN_GATE_REFUTATION,
+  REDONE_REFUTATION,
+} from "@tools/showcase/refutation-fixtures";
 import { STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
-import type { Design } from "@/server/domain/design";
+import type { Design, NewRunDesign } from "@/server/domain/design";
+import type { RefutationResult } from "@/server/domain/design-refutation";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import { decisionsOf } from "@/server/domain/pre-pr-review-fix";
 import {
@@ -38,6 +44,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import type { Requirements } from "@/server/domain/requirements";
 import { designRedos } from "@/server/infrastructure/db/schema";
+import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
@@ -121,6 +128,27 @@ function addGateRun(
       activeMs: 6 * 60 * 1000,
     },
   });
+}
+
+// 設計と、その反証の記録を足す。サーバーと同じく、反証を終えるときに、設計を書く。
+function recordRefuted(
+  { db }: ShowcaseContext,
+  design: NewRunDesign,
+  result: RefutationResult,
+): void {
+  const refutations = createSqliteDesignRefutationRepository(db);
+  const { runId, costUsd, activeMs, createdAt, ...draft } = design;
+  refutations.start({
+    runId,
+    draft,
+    draftCostUsd: costUsd,
+    draftActiveMs: activeMs,
+    createdAt,
+  });
+  refutations.finish(
+    { runId, costUsd: 0.9, activeMs: 2 * 60 * 1000, ...result },
+    design,
+  );
 }
 
 /**
@@ -292,18 +320,22 @@ export function seedGates(context: ShowcaseContext): void {
     approval: { document: "requirements", digest: gateRequirements.digest },
   });
   // 分けない設計は、分けない理由を書く。門の画面に、理由の段落が出る。
-  designs.record({
-    runId: context.runId("design-gate-1"),
-    ...designOf(designOutput()),
-    split: {
-      children: [],
-      noSplitReason:
-        "変えるのは検索の画面と API の1つずつで、本体のコードが400行に届かないので、分けずに1つの PR にする。",
+  recordRefuted(
+    context,
+    {
+      runId: context.runId("design-gate-1"),
+      ...designOf(designOutput()),
+      split: {
+        children: [],
+        noSplitReason:
+          "変えるのは検索の画面と API の1つずつで、本体のコードが400行に届かないので、分けずに1つの PR にする。",
+      },
+      costUsd: 0.5,
+      activeMs: 5 * 60 * 1000,
+      createdAt: ago(60 * 3 - 25),
     },
-    costUsd: 0.5,
-    activeMs: 5 * 60 * 1000,
-    createdAt: ago(60 * 3 - 25),
-  });
+    DESIGN_GATE_REFUTATION,
+  );
   move("design-gate", "paused", "paused", {
     reason: "design_written",
     agoMinutes: 60 * 3 - 25,
@@ -383,13 +415,17 @@ export function seedGates(context: ShowcaseContext): void {
       createdAt: ago(60 * 2 - 30),
     })
     .run();
-  designs.record({
-    runId: context.runId("design-redone-2"),
-    ...designOf(redoneDesignOutput()),
-    costUsd: 0.4,
-    activeMs: 4 * 60 * 1000,
-    createdAt: ago(60 * 2 - 36),
-  });
+  recordRefuted(
+    context,
+    {
+      runId: context.runId("design-redone-2"),
+      ...designOf(redoneDesignOutput()),
+      costUsd: 0.4,
+      activeMs: 4 * 60 * 1000,
+      createdAt: ago(60 * 2 - 36),
+    },
+    REDONE_REFUTATION,
+  );
 
   // PR の前に、変更をレビューされた項目。レビューの記録は、サーバーが書くのと同じ保存先に足す。
   addGateItem(context, {
@@ -532,14 +568,18 @@ function seedCombinedGate(context: ShowcaseContext): void {
     createdAt: ago(85),
   });
   const design = combinedDesignOutput();
-  createSqliteRunDesignRepository(db).record({
-    runId: context.runId(runKey),
-    ...designOf(design),
-    split: { children: [], noSplitReason: design.split.noSplitReason },
-    costUsd: 0.5,
-    activeMs: 5 * 60 * 1000,
-    createdAt: ago(78),
-  });
+  recordRefuted(
+    context,
+    {
+      runId: context.runId(runKey),
+      ...designOf(design),
+      split: { children: [], noSplitReason: design.split.noSplitReason },
+      costUsd: 0.5,
+      activeMs: 5 * 60 * 1000,
+      createdAt: ago(78),
+    },
+    COMBINED_GATE_REFUTATION,
+  );
   move(key, "todo", "running", { reason: "start", agoMinutes: 90, runKey });
   move(key, "running", "paused", {
     reason: "design_written",

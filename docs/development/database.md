@@ -1042,6 +1042,41 @@
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
 
+### run_design_refutations
+
+| 列                | 型      | 意味                                                                     |
+| ----------------- | ------- | ------------------------------------------------------------------------ |
+| `run_id`          | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                         |
+| `state`           | text    | NOT NULL。`drafted`、`objected`、`finished` のどれか                     |
+| `draft`           | text    | NOT NULL。反証の前の設計の JSON 文字列。形は `run_designs.design` と同じ |
+| `draft_cost_usd`  | real    | NOT NULL。反証の前の設計が使った金額（米ドル）                           |
+| `draft_active_ms` | integer | NOT NULL。反証の前の設計が使った時間（ミリ秒）                           |
+| `objections`      | text    | 受け取った反論と、その答えの JSON 文字列                                 |
+| `dropped`         | text    | 受け取らなかった反論の、印と見出しと理由の JSON 文字列                   |
+| `outcome`         | text    | 結果。`refuted`、`failed`、`skipped` のどれか                            |
+| `reason`          | text    | 終えられなかった理由か、見送った理由                                     |
+| `answer_stop`     | text    | 反論があるのに、答えを得られなかった理由                                 |
+| `cost_usd`        | real    | NOT NULL。反証役が使った金額（米ドル）                                   |
+| `active_ms`       | integer | NOT NULL。反証役が使った時間（ミリ秒）                                   |
+| `created_at`      | integer | NOT NULL。反証の前の設計を書いた時刻。UTC のミリ秒                       |
+
+- 設計の反証（[pipeline.md](../factory/pipeline.md) の「設計の反証」）の記録を持つ
+- 主キーは `run_id` で、実行ごとに1行を持つ
+- 行は、設計を書けたときに足し、段を終えるたびに書き換える
+  - 止まった後に、設計を書き直さずに続けるため
+- `finished` にする書き込みは、`run_designs` の行を足す書き込みと、同じトランザクションである
+  - 設計だけがあって反証が途中の実行と、その逆を、残さないため
+- この表を足す前に設計を書いた実行は、行を持たない
+  - 記録がないことと、反論がなかったことは、別に見せる
+- `finished` の行を読み戻せなければ、終えられなかった記録（`unreadable_record`）として読む
+  - `must` の反論が残ったかを言えないので、門は止まる
+- 途中の行を読み戻せなければ、記録がないものとして読む
+  - 実行は、設計から書き直す
+- `cost_usd` と `active_ms` は、反証役のセッションの値である
+  - `run_sessions` の `design_refutation` の行である
+- 画面と API が、終えた行だけを、実行ごとに読む
+  - MCP の入口には、件数と理由の語だけを出す
+
 ### work_item_splits
 
 | 列                | 型      | 意味                                                         |
@@ -3000,6 +3035,7 @@
     - 操作の録画の記録（`run_recordings`）
     - PR の本文の確かめの結果（`pr_claim_checks`）
     - 設計のやり直しの記録（`design_redos`）
+    - 設計の反証の記録（`run_design_refutations`）
     - 設計の記録（`run_designs`）
     - 要件のやり直しの記録（`requirements_redos`）
     - 要件の記録（`run_requirements`）
@@ -3046,6 +3082,7 @@
     - 操作の録画の記録が、実行を指す
     - PR の本文の確かめの結果が、実行を指す
     - 設計のやり直しの記録が、実行を指す
+    - 設計の反証の記録が、実行を指す
     - 設計の記録が、実行を指す
     - 要件のやり直しの記録が、実行を指す
     - 要件の記録が、実行を指す

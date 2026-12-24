@@ -104,6 +104,7 @@ const RUN: ListedRun = {
   modelMismatch: false,
   requirements: null,
   design: null,
+  designRefutation: null,
   changeRequest: null,
 };
 

@@ -1,5 +1,7 @@
 import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-sessions";
 import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
+import type { DesignRefutationFormat } from "@/server/application/ports/design-refutation-format";
+import type { DesignRefutationRepository } from "@/server/application/ports/design-refutation-repository";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { MutationTestRepository } from "@/server/application/ports/mutation-test-repository";
@@ -21,6 +23,7 @@ import type {
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
+import type { DesignRefutation } from "@/server/domain/design-refutation";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GateRedo, InFlow } from "@/server/domain/gate-document";
@@ -420,6 +423,55 @@ export function createFakeRunDesigns(
 }
 
 /**
+ * メモリに持つ、設計の反証の記録の保存先。
+ *
+ * 実際の保存先と同じに、終えると、実行の設計も記録する。
+ *
+ * @param designs 設計の保存先。終えた設計を書く。
+ * @param initial はじめから持つ記録。
+ * @returns 保存先。`rows` は、実行の ID ごとの記録を返す。
+ */
+export function createFakeDesignRefutations(
+  designs: Pick<RunDesignRepository, "record">,
+  initial: readonly DesignRefutation[] = [],
+): Pick<
+  DesignRefutationRepository,
+  "findByRun" | "start" | "recordObjections" | "finish"
+> & {
+  rows(): ReadonlyMap<string, DesignRefutation>;
+} {
+  const stored = new Map(initial.map((one) => [one.runId, one]));
+  return {
+    findByRun: (runId) => stored.get(runId),
+    start: (draft) => {
+      stored.set(draft.runId, { ...draft, state: "drafted" });
+    },
+    recordObjections: (runId, received) => {
+      const row = stored.get(runId);
+      if (row?.state !== "drafted") {
+        throw new Error(`The run ${runId} has no draft to refute`);
+      }
+      stored.set(runId, { ...row, ...received, state: "objected" });
+    },
+    finish: (refutation, design) => {
+      designs.record(design);
+      stored.set(refutation.runId, {
+        ...refutation,
+        state: "finished",
+        createdAt: design.createdAt,
+      });
+    },
+    rows: () => stored,
+  };
+}
+
+/** 反証役が、いつも反論なしと答える、結果の形。反証を確かめないテストが使う。 */
+export const NO_OBJECTIONS_FORMAT: DesignRefutationFormat = {
+  objections: { jsonSchema: '{"title":"objections"}', parse: () => [] },
+  answers: { jsonSchema: '{"title":"answers"}', parse: () => undefined },
+};
+
+/**
  * メモリに持つ、実行ごとの要件の保存先。
  *
  * 指紋は、要件の要約を使った見本の値にする。本物の指紋は、保存先のテストが確かめる。
@@ -618,6 +670,7 @@ export function fakeContext(
       runRequirements: createFakeRunRequirements(),
       requirementsRedos: createFakeGateRedos(),
       runDesigns: createFakeRunDesigns(),
+      designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
       designRedos: createFakeGateRedos(),
       workItems: {
         findById: unused,
@@ -704,6 +757,7 @@ export function fakeContext(
       setupPrText: { jsonSchema: "{}", parse: unused, parseText: unused },
       requirementsFormat: { jsonSchema: "{}", parse: unused },
       designFormat: { jsonSchema: "{}", parse: unused },
+      designRefutationFormat: NO_OBJECTIONS_FORMAT,
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
       reviewTriage: { jsonSchema: "{}", parse: unused },

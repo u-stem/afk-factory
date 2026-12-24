@@ -19,6 +19,7 @@ import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
+  createFakeDesignRefutations,
   createFakeGateRedos,
   createFakeMutationTests,
   createFakePrePrReviews,
@@ -27,6 +28,7 @@ import {
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -341,6 +343,8 @@ function setUp(options: Options = {}) {
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
+    designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
+    designRefutationFormat: NO_OBJECTIONS_FORMAT,
     designRedos: createFakeGateRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,

@@ -72,7 +72,7 @@ src/client/features/work-items/hooks/use-item-action.ts
 src/client/features/work-items/hooks/use-push-approval.ts
 src/client/features/work-items/hooks/use-readiness-check.ts
 src/client/features/work-items/hooks/use-recording-video.ts
-src/client/features/work-items/hooks/use-split-disclosure.ts
+src/client/features/work-items/hooks/use-design-disclosure.ts
 src/client/features/work-items/hooks/use-work-item-dialog-lifecycle.ts
 src/client/features/work-items/hooks/use-work-item-order.ts
 src/client/features/work-items/lib/row-presence.ts

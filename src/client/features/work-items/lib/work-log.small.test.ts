@@ -792,6 +792,13 @@ describe("launchLabelOf", () => {
     },
   );
 
+  test.each<WorkItemKind>(["feature", "bug"])(
+    "names the launch that refutes the design 設計の反証 for a %s",
+    (kind) => {
+      expect(launchLabelOf("refuting_design", kind)).toBe("設計の反証");
+    },
+  );
+
   test.each<WorkItemKind>(["feature", "investigation", "review"])(
     "names the launch that checks the claims of the body 本文の確かめ for a %s",
     (kind) => {

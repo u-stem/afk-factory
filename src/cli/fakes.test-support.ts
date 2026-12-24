@@ -423,6 +423,7 @@ export const DESIGN_SAMPLE: NonNullable<Run["design"]> = {
   approvedAt: null,
   redoable: false,
   split: null,
+  refutation: null,
 };
 
 /** 実行1回の見本。 */
