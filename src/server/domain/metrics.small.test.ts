@@ -1454,8 +1454,8 @@ describe("computeMetrics by the aspect", () => {
     const { byAspect } = computeMetrics({
       ...EMPTY,
       reviews: [
-        review({ aspectReading: READING }),
-        review({ aspectReading: null }),
+        reviewed({ aspectReading: READING }),
+        reviewed({ aspectReading: null }),
       ],
       prePrReviews: {
         ...EMPTY.prePrReviews,
