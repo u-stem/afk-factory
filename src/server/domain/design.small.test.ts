@@ -8,7 +8,10 @@ import {
   overlongChildItems,
   readDesign,
 } from "@/server/domain/design";
-import type { DesignSectionProblem } from "@/server/domain/design-sections";
+import type {
+  DesignSectionKind,
+  DesignSectionProblem,
+} from "@/server/domain/design-sections";
 import {
   childDescription,
   type DesignSplit,
@@ -222,6 +225,14 @@ describe("canonicalDesignText of a design with an impact", () => {
     );
   });
 
+  test("keeps the text of a design with an impact", () => {
+    expect(
+      canonicalDesignText({ ...WITHOUT_SPLIT, split: DRAFT.split, details }),
+    ).toBe(
+      '["Add a search box","Filter the posts by title in the list component.",["src/list.ts"],["Should the search ignore case?"],[[],"One small change"],["The list of the drafts uses the same component.",[["screen","A box above the list."],["test","Narrow the list by a word."]]]]',
+    );
+  });
+
   test("takes a design with an impact and no split", () => {
     expect(canonicalDesignText({ ...WITHOUT_SPLIT, details })).toContain(
       ',null,["The list of the drafts',
@@ -239,8 +250,15 @@ describe("readDesign with an impact and sections", () => {
     ).toEqual(READ(DRAFT));
   });
 
-  test.each<[string, Partial<DesignDraft>, DesignSectionProblem]>([
-    ["a blank impact", { impact: " \n" }, "no_impact"],
+  test.each<
+    [
+      string,
+      Partial<DesignDraft>,
+      DesignSectionProblem,
+      readonly DesignSectionKind[],
+    ]
+  >([
+    ["a blank impact", { impact: " \n" }, "no_impact", []],
     [
       "a blank section",
       {
@@ -250,6 +268,7 @@ describe("readDesign with an impact and sections", () => {
         ],
       },
       "blank_section",
+      ["screen"],
     ],
     [
       "a section written twice",
@@ -260,23 +279,30 @@ describe("readDesign with an impact and sections", () => {
         ],
       },
       "repeated_section",
+      ["screen"],
     ],
     [
       "a section that is written and does not apply",
       { notApplicable: [...DRAFT.notApplicable, "screen"] },
       "repeated_section",
+      ["screen"],
     ],
     [
       "a section that was left out",
       { notApplicable: DRAFT.notApplicable.slice(1) },
       "missing_section",
+      ["data"],
     ],
-  ])("reads nothing from %s, and says why", (_case, change, problem) => {
-    expect(readDesign({ ...DRAFT, ...change }, UNSPLITTABLE)).toEqual({
-      kind: "invalid",
-      problem,
-    });
-  });
+  ])(
+    "reads nothing from %s, and says why and where",
+    (_case, change, problem, kinds) => {
+      expect(readDesign({ ...DRAFT, ...change }, UNSPLITTABLE)).toEqual({
+        kind: "invalid",
+        problem,
+        kinds,
+      });
+    },
+  );
 
   test("does not cut an impact over its limit, and names the limit", () => {
     expect(

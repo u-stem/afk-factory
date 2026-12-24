@@ -137,6 +137,8 @@ export type DesignReading =
       readonly kind: "invalid";
       /** 決まりに合わない理由。形が合わないか、要約か方針が空のときは持たない。 */
       readonly problem?: DesignProblem;
+      /** 理由に当たる節の種類。節の理由だけが持つ。 */
+      readonly kinds?: readonly DesignSectionKind[];
     }
   | {
       readonly kind: "over_limit";
@@ -189,9 +191,12 @@ export function readDesign(
   const split = readSplit(draft.split, exceeded);
   if (exceeded.length > 0) return { kind: "over_limit", exceeded };
   if (summary === "" || approach === "") return { kind: "invalid" };
-  const problem =
-    checkSections({ ...details, notApplicable: draft.notApplicable }) ??
-    checkSplit(split, context);
+  const refusal = checkSections({
+    ...details,
+    notApplicable: draft.notApplicable,
+  });
+  if (refusal !== undefined) return { kind: "invalid", ...refusal };
+  const problem = checkSplit(split, context);
   if (problem !== undefined) return { kind: "invalid", problem };
   return {
     kind: "read",

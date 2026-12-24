@@ -325,6 +325,11 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "noReason" in value &&
     value.noReason === true;
+  const missingSection = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "missingSection" in value &&
+    value.missingSection === true;
   const longChild = (value: unknown) =>
     value !== null &&
     typeof value === "object" &&
@@ -431,9 +436,15 @@ function setUp(document: GateDocument, options: Options = {}) {
                   }
                 : noReason(value)
                   ? { kind: "invalid", problem: "no_reason" }
-                  : longChild(value)
-                    ? { kind: "read", design: DESIGN_WITH_LONG_CHILD }
-                    : { kind: "invalid" };
+                  : missingSection(value)
+                    ? {
+                        kind: "invalid",
+                        problem: "missing_section",
+                        kinds: ["data", "flow"],
+                      }
+                    : longChild(value)
+                      ? { kind: "read", design: DESIGN_WITH_LONG_CHILD }
+                      : { kind: "invalid" };
         },
       },
       logError: (message, error) => {
@@ -1138,6 +1149,28 @@ describe("the design after the requirements, in the pattern that has both", () =
         "the agent wrote no valid design: it breaks a rule: no_reason",
       ),
     );
+  });
+
+  test("names the sections that were left out, in the second request and in the failure", async () => {
+    const world = design({
+      answers: [
+        { structured: { missingSection: true } },
+        { structured: { missingSection: true } },
+      ],
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect([
+      world.prompts[2]?.includes("当てはまるのは、`data`、`flow` です。"),
+      failure,
+    ]).toEqual([
+      true,
+      new RunFailure(
+        "no_design",
+        "the agent wrote no valid design: it breaks a rule: missing_section (data, flow)",
+      ),
+    ]);
   });
 
   test("asks once more, and tells why, when the whole description of a child is over the limit of an item", async () => {

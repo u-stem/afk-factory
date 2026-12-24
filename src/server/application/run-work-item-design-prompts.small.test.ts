@@ -1015,6 +1015,26 @@ describe("the impact and the sections of a design", () => {
     ).toContain(text);
   });
 
+  test("names the kinds of sections when it asks in the text", () => {
+    expect(designReportPrompt(UNSPLITTABLE, false, [], "text")).toContain(
+      "`notApplicable` の値は、`screen`、`data`、",
+    );
+  });
+
+  test("names the sections that the previous answer left out", () => {
+    expect(
+      designReportPrompt(
+        UNSPLITTABLE,
+        true,
+        [],
+        "structured",
+        "missing_section",
+        undefined,
+        ["data", "flow"],
+      ),
+    ).toContain("当てはまるのは、`data`、`flow` です。直して");
+  });
+
   test.each<[ExceededDesignLimit, string]>([
     [
       { field: "impact", limit: 2000 },

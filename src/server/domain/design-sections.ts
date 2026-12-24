@@ -81,28 +81,42 @@ const DESIGN_SECTION_PROBLEMS = [
 /** 影響の範囲と節を受け取らない理由。 */
 export type DesignSectionProblem = (typeof DESIGN_SECTION_PROBLEMS)[number];
 
+/** 影響の範囲と節を受け取らなかったこと。`kinds` は、理由に当たる節の種類で、頼み直しで直す所を伝えるために持つ。影響の範囲の理由では空である。 */
+type DesignSectionRefusal = {
+  readonly problem: DesignSectionProblem;
+  readonly kinds: readonly DesignSectionKind[];
+};
+
 /**
  * 影響の範囲と節が、決まりに合うかを確かめる。長さの上限は見ない(`readDesign` が見る)。
  *
  * 当てはまらない節も答えさせて照らすのは、書き忘れと、考えた上で当てはまらないことを、見分けるためである。
  *
  * @param answer 影響の範囲と、書いた節と、当てはまらない節の種類。前後の空白は除いてある。
- * @returns 受け取らない理由。複数あるときは、一覧(`DESIGN_SECTION_PROBLEMS`)の順で最初のもの。受け取れるなら undefined。
+ * @returns 受け取らない理由と、それに当たる節の種類。理由が複数あるときは、一覧(`DESIGN_SECTION_PROBLEMS`)の順で最初のもの。受け取れるなら undefined。
  */
 export function checkSections(
   answer: DesignDetails & {
     readonly notApplicable: readonly DesignSectionKind[];
   },
-): DesignSectionProblem | undefined {
+): DesignSectionRefusal | undefined {
   const { impact, sections, notApplicable } = answer;
-  if (impact === "") return "no_impact";
-  if (sections.some(({ text }) => text === "")) return "blank_section";
+  if (impact === "") return { problem: "no_impact", kinds: [] };
+  const blank = sections.filter(({ text }) => text === "");
+  if (blank.length > 0) {
+    return { problem: "blank_section", kinds: blank.map(({ kind }) => kind) };
+  }
   const answered = [...sections.map(({ kind }) => kind), ...notApplicable];
-  const kinds = new Set(answered);
-  if (kinds.size !== answered.length) return "repeated_section";
-  return kinds.size === DESIGN_SECTION_KINDS.length
+  const timesOf = (kind: DesignSectionKind) =>
+    answered.filter((one) => one === kind).length;
+  const repeated = DESIGN_SECTION_KINDS.filter((kind) => timesOf(kind) > 1);
+  if (repeated.length > 0) {
+    return { problem: "repeated_section", kinds: repeated };
+  }
+  const missing = DESIGN_SECTION_KINDS.filter((kind) => timesOf(kind) === 0);
+  return missing.length === 0
     ? undefined
-    : "missing_section";
+    : { problem: "missing_section", kinds: missing };
 }
 
 /**

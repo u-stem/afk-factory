@@ -146,7 +146,7 @@ describe("DESIGN_FORMAT.parse", () => {
   ])("refuses an answer that left out `%s`, and says why", (field, problem) => {
     expect(
       DESIGN_FORMAT.parse({ ...ANSWER, [field]: undefined }, UNSPLITTABLE),
-    ).toEqual({ kind: "invalid", problem });
+    ).toMatchObject({ kind: "invalid", problem });
   });
 
   test("reads nothing from a kind of section that does not exist", () => {

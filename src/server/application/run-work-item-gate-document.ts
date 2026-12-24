@@ -31,7 +31,10 @@ import {
   type DesignProblem,
   overlongChildItems,
 } from "@/server/domain/design";
-import { designMethodsIn } from "@/server/domain/design-sections";
+import {
+  designMethodsIn,
+  type DesignSectionKind,
+} from "@/server/domain/design-sections";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
   documentsOf,
@@ -171,6 +174,8 @@ type Refusal<F extends string> = {
   readonly exceeded: readonly ExceededField<F>[];
   /** 設計が、決まりに合わなかった理由。 */
   readonly problem?: DesignProblem | undefined;
+  /** その理由に当たる、設計の節の種類。 */
+  readonly kinds?: readonly DesignSectionKind[] | undefined;
 };
 
 /**
@@ -261,7 +266,7 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
     ),
   readableFiles: ({ extensionDir }) =>
     Object.values(designMethodsIn(extensionDir)),
-  reportPrompt: (context, retry, { exceeded, problem }, answer) =>
+  reportPrompt: (context, retry, { exceeded, problem, kinds }, answer) =>
     designReportPrompt(
       splitContextOf(context),
       retry,
@@ -269,6 +274,7 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       answer,
       problem,
       childItemDescriptionLimit(context.item.title),
+      kinds,
     ),
   format: (context) => ({
     jsonSchema: context.deps.designFormat.jsonSchema,
@@ -278,11 +284,14 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
         splitContextOf(context),
       );
       if (reading.kind !== "read") {
-        return {
-          content: undefined,
-          exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
-          problem: reading.kind === "invalid" ? reading.problem : undefined,
-        };
+        return reading.kind === "over_limit"
+          ? { content: undefined, exceeded: reading.exceeded }
+          : {
+              content: undefined,
+              exceeded: [],
+              problem: reading.problem,
+              kinds: reading.kinds,
+            };
       }
       const exceeded = overlongChildItems(
         reading.design,
@@ -496,9 +505,10 @@ function refusalDetail(refusal: Refusal<string>): string {
   if (refusal.exceeded.length > 0) {
     return `: over the limit: ${refusal.exceeded.map(exceededDetail).join(", ")}`;
   }
-  return refusal.problem === undefined
-    ? ""
-    : `: it breaks a rule: ${refusal.problem}`;
+  if (refusal.problem === undefined) return "";
+  const { problem, kinds = [] } = refusal;
+  const named = kinds.length === 0 ? "" : ` (${kinds.join(", ")})`;
+  return `: it breaks a rule: ${problem}${named}`;
 }
 
 // 超えた欄を、ログと失敗の詳細に残す1つの句にする(`acceptanceCriterion #2 (limit 300)`)。欄の名前と上限と位置は、ファクトリーが決めた値で、エージェントの文は入らない。

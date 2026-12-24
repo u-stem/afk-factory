@@ -34,7 +34,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 影響の範囲の調べ方、8つの節の当てはまる変更と書き方のファイル、ほかの案の書き方を足したので、さらに上げた。書かないと、後から見つかる不具合でいちばん多い、影響の見落としが残る。
   designPrompt: 4_800,
   // 影響の範囲と、当てはまる節と、当てはまらない節の欄を足したので上げた。書かないと、考えた上で書かなかった節と、書き忘れを見分けられない。
-  designReportPrompt: 3_100,
+  // 文で答えさせるときの、節の種類の一覧と、頼み直しに書く種類も足した。書かないと、形の外の答えの直し方が伝わらず、2回目で設計が失敗する。
+  designReportPrompt: 3_200,
   investigationPrompt: 900,
   INVESTIGATION_CONTINUE_PROMPT: 100,
   reportPrompt: 2_000,

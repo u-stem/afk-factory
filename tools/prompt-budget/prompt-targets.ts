@@ -613,7 +613,15 @@ function* designReports(sample: Sample): Iterable<string> {
       yield designReportPrompt(split, false, [], answer);
       yield designReportPrompt(split, true, exceededDesign(sample), answer);
       for (const problem of [undefined, ...DESIGN_PROBLEMS]) {
-        yield designReportPrompt(split, true, [], answer, problem);
+        yield designReportPrompt(
+          split,
+          true,
+          [],
+          answer,
+          problem,
+          undefined,
+          DESIGN_SECTION_KINDS,
+        );
       }
     }
   }

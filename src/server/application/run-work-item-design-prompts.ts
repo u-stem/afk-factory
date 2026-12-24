@@ -24,6 +24,7 @@ import {
   DESIGN_SECTIONS,
   type DesignDetails,
   type DesignMethods,
+  type DesignSectionKind,
 } from "@/server/domain/design-sections";
 import {
   fenceUntrusted,
@@ -120,6 +121,8 @@ function sectionGuideText(methods: DesignMethods): string {
     "この変更で動きが変わる、ほかの場所、状態、場合を、必ず調べてください。変える関数や値を使っている場所、同じ決まりの写し、隣にある同じ役割のものを、Grep で探して読みます。",
     // 理由: 書かないと、考えなかった節と、当てはまらない節を、人が見分けられないため。
     // 消してよい条件: この一覧を外した設計で、当てはまる節が抜けないことを確かめたとき。
+    // 書き方のファイルを読ませる理由: 見落としやすい点を、当てはまる設計だけに伝えるため。いつも頼みの文に入れると、関わらない設計の頼みまで長くなる。
+    // 消してよい条件(読ませる文): 書き方のファイルを、すべて消したとき。
     "設計には、次の節のうち、当てはまるものだけを書きます。8つの節のすべてについて、当てはまるかを考えてください。埋めるためだけに書かないでください。",
     ...DESIGN_SECTION_KINDS.map((kind) => {
       const { title, applies } = DESIGN_SECTIONS[kind];
@@ -177,6 +180,7 @@ function splitGuideText(criteriaCount: number): string {
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @param problem 前の答えが、形も長さも合うのに、決まりに合わなかった理由。ほかの理由で受け取らなかったときは省く。
  * @param childItemLimit 子ごとにまとめた説明の上限(`childItemDescriptionLimit`)。省くと、作業項目の説明の上限。
+ * @param kinds 決まりに合わなかった理由に当たる、節の種類。省くか空なら、種類を伝えない。
  * @returns エージェントに渡す文。
  */
 export function designReportPrompt(
@@ -186,6 +190,7 @@ export function designReportPrompt(
   answer: AnswerForm = "structured",
   problem?: DesignProblem,
   childItemLimit: number = DESCRIPTION_MAX_LENGTH,
+  kinds: readonly DesignSectionKind[] = [],
 ): string {
   const limits = DESIGN_FIELD_LIMITS;
   return [
@@ -194,7 +199,7 @@ export function designReportPrompt(
           exceeded.length === 0
             ? problem === undefined
               ? "前の答えは、決まった形ではありませんでした。"
-              : `前の答えは、決まりに合っていなかったので、受け取りませんでした。${PROBLEM_TEXTS[problem]}直して、設計の全体を書き直してください。`
+              : `前の答えは、決まりに合っていなかったので、受け取りませんでした。${PROBLEM_TEXTS[problem]}${kindsText(kinds)}直して、設計の全体を書き直してください。`
             : `前の答えは、上限を超えていたので、受け取りませんでした。${exceeded.map(exceededText).join("")}上限の内側に収めて、書き直してください。切らずに、短く言い直してください。ファイルや決まっていない点を減らすときは、人が確かめる大事なものを残してください。`,
         ]
       : []),
@@ -202,7 +207,9 @@ export function designReportPrompt(
     ...(answer === "text" ? TEXT_FORMAT_LINES : []),
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     `- \`summary\`: 設計の要約。1行で、${limits.summary}文字までです。`,
-    `- \`approach\`: 何をどう変えるか。${limits.approach}文字までです。全体の方針、変える場所、変え方、順序を書いてください。節に書くことは、ここに書かないでください。実装のセッションには、\`impact\` と \`sections\` も渡ります。`,
+    `- \`approach\`: 何をどう変えるか。${limits.approach}文字までです。全体の方針、変える場所、変え方、順序を書いてください。節に書くことは、ここに書かないでください。`,
+    // 欄の説明(`impact`、`sections`、`notApplicable`)の理由: 書かないと、影響がないのか調べていないのかと、節を書き忘れたのか当てはまらないのかを、承認する人が見分けられないため。
+    // 消してよい条件: JSON Schema の欄の名前だけで、探したものを添えた影響の範囲と、8つの種類のそろった答えが返ることを確かめたとき。
     `- \`impact\`: 影響の範囲。この変更で動きが変わる、ほかの場所、状態、場合と、それぞれをどう扱うか。${limits.impact}文字までです。調べた結果、なければ「なし」と書き、何を探したかを添えてください。`,
     `- \`sections\`: 当てはまる節の並び。\`kind\` に節の種類、\`text\` に中身を書きます。同じ種類は1つだけです。1つの節は、${limits.section}文字までです。確かめ方は、\`test\` の節に書いてください。`,
     "- `notApplicable`: 当てはまらない節の種類の並び。8つの種類のすべてが、`sections` と `notApplicable` のどちらかに、ちょうど1回ずつ入るようにしてください。",
@@ -235,12 +242,21 @@ function splitFieldLines(
     `  - 分けるときは、\`children\` に、子を2件以上、${limits.children}件まで書いてください。\`noSplitReason\` は、空の文字列にします。`,
     `    - \`title\`: 子の題。1行で、${limits.childTitle}文字までです。`,
     `    - \`description\`: 子の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
+    // 理由: 書かないと、設計にだけ書いたことが、子の実装に届かないため。
+    // 消してよい条件: 子の実装に、設計の影響の範囲と節を、ファクトリーが渡すようになったとき。
     "      - 子の実装のセッションに渡るのは、子の題と説明、受け持つ受け入れ条件、設計の `summary` と `approach`、子の順番、親の題だけです。`impact`、`sections`、`files`、`openQuestions`、要件のほかの欄は渡りません。子に要ることは、影響の範囲と節のうち子が受け持つ分と、決まっていない点で勧めた選択肢も含めて、子の説明に書いてください。勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
     `      - ファクトリーは、渡すものを、子ごとに1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
     `    - \`criteria\`: 子が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つの子が受け持ちます。`,
     "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
     "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",
   ];
+}
+
+// 理由に当たる節の種類を、頼み直す文の1文にする。
+function kindsText(kinds: readonly DesignSectionKind[]): string {
+  return kinds.length === 0
+    ? ""
+    : `当てはまるのは、${kinds.map((kind) => `\`${kind}\``).join("、")} です。`;
 }
 
 // 決まりに合わない理由を、頼み直す文の1文にする。
@@ -269,7 +285,7 @@ const TEXT_FORMAT_LINES = [
   JSON_BLOCK_ONLY_LINE,
   "  - 囲みの中は、`summary`、`approach`、`impact`、`sections`、`notApplicable`、`files`、`openQuestions`、`split` を持つ、JSON の値1つです。",
   "  - `summary`、`approach`、`impact` は文字列、`notApplicable`、`files`、`openQuestions` は文字列の並びです。",
-  "  - `sections` は、`kind` と `text`(どちらも文字列)を持つ値の並びです。",
+  `  - \`sections\` は、\`kind\` と \`text\`(どちらも文字列)を持つ値の並びです。\`kind\` と、\`notApplicable\` の値は、${DESIGN_SECTION_KINDS.map((kind) => `\`${kind}\``).join("、")} のどれかです。`,
   "  - `split` は、`children` と `noSplitReason` を持つ値1つです。`noSplitReason` は文字列、`children` は子の並びです。子は、`title` と `description`(文字列)、`criteria` と `dependsOn`(整数の並び)、`order`(整数)を持ちます。",
   JSON_LINE_BREAK_LINE,
   NO_TOOL_CALLS_LINE,
