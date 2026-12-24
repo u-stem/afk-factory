@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
+import type { NameUse } from "@/server/domain/name-uses";
 import type { FileChange } from "@/server/domain/review-flags";
 
 /** `git diff --raw` の1件。オブジェクトの ID は、ない側が 0 だけの並びになる。 */
@@ -65,6 +66,31 @@ const BLOB_SIZE_FIELDS = z.tuple([
  */
 export function splitNul(stdout: string): string[] {
   return stdout.split("\0").filter((part) => part !== "");
+}
+
+// `git grep -n -z -o` の出力の1件。`<コミット>:<パス>`、行、当たった文が、NUL で分かれる。パスは、改行を含むことがある。
+const GREP_MATCH = /([^\0]*)\0(\d+)\0([^\0\n]*)\n/g;
+const GREP_PARTS = z.tuple([z.string(), z.coerce.number(), z.string()]);
+
+/**
+ * `git grep -n -z -o <コミット>` の出力を、名前を使っている場所の並びにする。
+ *
+ * 同じ行で同じ名前を2回使っても、1か所と数える。
+ *
+ * @param stdout git の出力。
+ * @param commit 探したコミットの SHA。パスの前に付いている。
+ * @returns 使っている場所。出力の順。
+ */
+export function parseNameUses(
+  stdout: string,
+  commit: string,
+): readonly NameUse[] {
+  const uses = new Map<string, NameUse>();
+  for (const match of stdout.matchAll(GREP_MATCH)) {
+    const [place, line, name] = GREP_PARTS.parse(match.slice(1));
+    uses.set(match[0], { name, path: place.slice(commit.length + 1), line });
+  }
+  return [...uses.values()];
 }
 
 /**

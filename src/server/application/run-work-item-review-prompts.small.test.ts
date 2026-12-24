@@ -120,6 +120,26 @@ describe("reviewPrompt", () => {
     expect(task({ dependencyUpdates: null })).toBe(task());
   });
 
+  test("hands the uses of the changed names in a fence", () => {
+    const text = task({
+      nameUses: {
+        names: [
+          { name: "isReady", places: [{ path: "src/b.ts", line: 7 }], more: 0 },
+        ],
+        omitted: [],
+      },
+    });
+
+    expect(text).toMatch(
+      /<name-uses-(\S+)>\nisReady: src\/b\.ts:7\n<\/name-uses-\1>/,
+    );
+    expect(text).toContain("壊れる場所と、合わせて直す場所を探してください。");
+  });
+
+  test("adds nothing when no other file uses the changed names", () => {
+    expect(task({ nameUses: null })).toBe(task());
+  });
+
   describe("with dependencies that changed their version", () => {
     const UPDATE = {
       name: "hono",
@@ -364,7 +384,7 @@ describe("reviewPrompt", () => {
 
       expect(text).toContain("Request 4");
       expect(text).not.toContain("Request 5");
-      expect(text).toContain("古い2件は、渡していません");
+      expect(text).toContain("古い2件は省略");
     });
 
     test("tells how to weigh what the body of the pull request explains", () => {
@@ -382,12 +402,12 @@ describe("reviewPrompt", () => {
 
   test("tells that the closing line in the body is added by the factory", () => {
     expect(task()).toContain(
-      "ファクトリーが足した行です。指摘しないでください",
+      "ファクトリーが足した行なので、指摘しないでください",
     );
   });
 
   test("tells that the rule on writing closing keywords is not a review criterion", () => {
-    expect(task()).toContain("書くときの決まりで、レビューの基準にしません");
+    expect(task()).toContain("書くときのもので、レビューの基準ではありません");
   });
 
   test("tells a read-only review that the code is not run", () => {

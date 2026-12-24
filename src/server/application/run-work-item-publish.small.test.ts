@@ -267,6 +267,8 @@ function setUp(options: Options = {}) {
       },
       git: {
         ...NO_GIT,
+        textDiff: async () => "",
+        nameUses: async () => [],
         writePatch: async () => {
           order.push("patch");
         },
@@ -3090,13 +3092,15 @@ describe("writePrText", () => {
   };
 
   // 形に沿った結果で答えさせる起動に、`answer` を返させて、PR の文を書かせる。`RunFailure` なら、起動が投げる。
+  const prompts: string[] = [];
   async function written(answer: unknown) {
     const base = fakeContext(NOW);
     const context = fakeContext(NOW, {
       session: {
         ...base.session,
         keepsCache: () => false,
-        answer: async () => {
+        answer: async (prompt) => {
+          prompts.push(prompt);
           if (answer instanceof RunFailure) throw answer;
           return {
             ...COMPLETED,
@@ -3109,7 +3113,14 @@ describe("writePrText", () => {
       deps: {
         factoryPrTemplate: "## 何を変えたか",
         ids: { generate: () => "nonce" },
-        git: { ...NO_GIT, commitsBetween: async () => [] },
+        git: {
+          ...NO_GIT,
+          commitsBetween: async () => [],
+          textDiff: async (_repository, from, to) =>
+            `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const from_${from}_to_${to} = 0;\n+const from_${from}_to_${to} = 1;\n`,
+          nameUses: async (_repository, _commit, names) =>
+            names.map((name) => ({ name, path: "src/b.ts", line: 7 })),
+        },
         prText: {
           jsonSchema: "{}",
           parse: (value) =>
@@ -3131,6 +3142,12 @@ describe("writePrText", () => {
     });
     return writePrText(context, [], HEAD);
   }
+
+  test("hands the uses of the names that the whole pull request changed", async () => {
+    await written({ title: "t" });
+
+    expect(prompts.at(-1)).toContain(`from_${START}_to_${HEAD}: src/b.ts:7`);
+  });
 
   test("puts the section of the left out parts after the body", async () => {
     const text = await written({ title: "t", omitted: [BY_HUMAN, BY_AGENT] });

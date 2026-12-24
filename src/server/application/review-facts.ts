@@ -1,4 +1,5 @@
 import type { DependencyUpdateCheck } from "@/server/domain/dependency-update-facts";
+import type { NameUses } from "@/server/domain/name-uses";
 import type { OriginRequest } from "@/server/domain/origin-request";
 
 /**
@@ -21,4 +22,10 @@ export type ReviewFacts = {
    * ファクトリーの記録で、PR を作った作業項目が決まらないときは null である。
    */
   readonly originRequest: OriginRequest | null;
+  /**
+   * PR が変えた宣言の名前を、PR が触れていないファイルで使っている場所。
+   *
+   * 使っている場所がないときと、変更の範囲を決められなかったときは null である。
+   */
+  readonly nameUses: NameUses | null;
 };

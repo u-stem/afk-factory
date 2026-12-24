@@ -10,6 +10,7 @@ import {
   reviewPrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import type { Survivors } from "@/server/domain/mutation-test";
+import type { NameUses } from "@/server/domain/name-uses";
 
 const HEAD = "a".repeat(40);
 const PATCH = "/data/runs/run-1/pre-pr-review.patch";
@@ -50,8 +51,10 @@ describe("preReviewPrompt", () => {
     );
   });
 
-  test("tells that the agent cannot write anything", () => {
-    expect(task()).toContain("ファイルを書き換えないでください");
+  test("tells the agent not to write anything", () => {
+    expect(task()).toContain(
+      "読むだけです。ファイルの書き換え、コミット、push、ブランチの切り替えは、しないでください。",
+    );
   });
 
   test("does not name a pull request", () => {
@@ -212,7 +215,7 @@ describe("preReviewPrompt with criteria", () => {
 
   test("tells to remember a criterion that could not be checked as not checked", () => {
     expect(withCriteria()).toContain(
-      "確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。",
+      "確かめられなかった条件は、そうと分かるように覚えておいてください。",
     );
   });
 
@@ -305,9 +308,9 @@ describe("preReviewPrompt and the checks that the run passed", () => {
     );
   });
 
-  test("tells that the checks passed, cannot be run here and need not be run again", () => {
+  test("tells that the checks passed and cannot be run here", () => {
     expect(preReviewPrompt(input([{ name: "lint" }]), () => "n1")).toContain(
-      "- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は <verified-checks-n1> の区切りの中にあります。この起動では、コマンドを動かせません。検証をもう一度動かす必要はありません。検証が通ったことは、確かめ済みとして扱ってください。検証が見ていない点を、探してください。",
+      "- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は <verified-checks-n1> の区切りの中にあります。この起動では、コマンドを動かせません。通ったことは確かめ済みとして、検証が見ていない点を探してください。",
     );
   });
 
@@ -349,6 +352,37 @@ describe("preReviewReportPrompt and the checks that the run passed", () => {
     expect(preReviewReportPrompt(false, false, false)).not.toContain(
       "渡した検証が通ったこと",
     );
+  });
+});
+
+describe("preReviewPrompt with the uses of the changed names", () => {
+  const withUses = (nameUses: NameUses | null) =>
+    preReviewPrompt(
+      {
+        item: { title: "Add search", description: "Make it fast." },
+        patchPath: PATCH,
+        headSha: HEAD,
+        nameUses,
+      },
+      () => "n1",
+    );
+
+  test("hands them in a fence and asks to look for the places to fix", () => {
+    const text = withUses({
+      names: [
+        { name: "isReady", places: [{ path: "src/b.ts", line: 7 }], more: 0 },
+      ],
+      omitted: [],
+    });
+
+    expect(text).toContain(
+      "<name-uses-n1>\nisReady: src/b.ts:7\n</name-uses-n1>",
+    );
+    expect(text).toContain("壊れる場所と、合わせて直す場所を探してください。");
+  });
+
+  test("adds nothing when there is none", () => {
+    expect(withUses(null)).toBe(task());
   });
 });
 
@@ -400,7 +434,7 @@ describe("preReviewPrompt with the surviving mutants", () => {
   });
 
   test.each([
-    ["生き残りは、欠陥とは限りません。"],
+    ["欠陥とは限りません。"],
     [
       "動きが変わらない変異と、テストで守る価値のない変異は、指摘にしないでください。",
     ],
@@ -414,13 +448,13 @@ describe("preReviewPrompt with the surviving mutants", () => {
 
   test("tells how many mutants were left out", () => {
     expect(withSurvivors({ mutants: [MUTANT], omitted: 12 })).toContain(
-      "このほかに12件ありますが、省きました。",
+      "ほか12件は省きました。",
     );
   });
 
   test("does not tell of mutants that were left out when all are there", () => {
     expect(withSurvivors({ mutants: [MUTANT], omitted: 0 })).not.toContain(
-      "このほかに",
+      "件は省きました",
     );
   });
 

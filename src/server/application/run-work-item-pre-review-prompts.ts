@@ -1,3 +1,7 @@
+import {
+  nameUsesPart,
+  nameUsesReviewLines,
+} from "@/server/application/name-uses-prompt";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import {
   acceptanceCriteriaLines,
@@ -12,6 +16,7 @@ import {
 } from "@/server/application/run-work-item-review-prompts";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import type { SurvivingMutant, Survivors } from "@/server/domain/mutation-test";
+import type { NameUses } from "@/server/domain/name-uses";
 import { fenceUntrusted, toSingleLine } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -46,11 +51,9 @@ function survivorLine(mutant: SurvivingMutant): string {
 // 消してよい条件: 変異を渡すのをやめたとき。1つずつ消すなら、消した頼みで、上の偏りが出ないことを、実際のレビューの報告で確かめたとき。
 function survivorsText(tag: string, omitted: number): string {
   return [
-    `- コードを少し変えても(変異)、どのテストも失敗しなかった所が、変えた行にありました。${tag} の区切りの中に、1行に1件の JSON で並べてあります。\`start\` と \`end\` は \`行:列\`(\`end\` は含みません)、\`mutator\` は変異の種類、\`original\` は元のコード、\`replacement\` は置き換えた文です。長い文は \`…\` で切り、得られなかった文は \`null\` です。`,
-    ...(omitted === 0
-      ? []
-      : [`  - このほかに${omitted}件ありますが、省きました。`]),
-    "  - 生き残りは、欠陥とは限りません。コードを読んで、テストが足りないのかを判断してください。",
+    `- ${tag} の区切りの中は、変えた行を少し変えても(変異)、どのテストも失敗しなかった所です。1行が1件の JSON です。\`start\` と \`end\` は \`行:列\`(\`end\` は含みません)、\`mutator\` は変異の種類、\`original\` は元のコード、\`replacement\` は置き換えた文です。長い文は \`…\` で切り、得られなかった文は \`null\` です。`,
+    ...(omitted === 0 ? [] : [`  - ほか${omitted}件は省きました。`]),
+    "  - 欠陥とは限りません。コードを読んで、テストが足りないのかを判断してください。",
     "  - 動きが変わらない変異と、テストで守る価値のない変異は、指摘にしないでください。",
     "  - 同じテストの穴から生き残った変異は、1つの指摘にまとめてください。",
     "  - 指摘には、どの動きを確かめるテストが足りないかを書いてください。",
@@ -76,7 +79,7 @@ function survivorsText(tag: string, omitted: number): string {
  * 変えた行に、テストが見つけなかった変異(`survivors`)があるときは、区切りに入れて、1件1行の JSON で渡す。
  * コードは、リポジトリのコマンドが書いた報告と、リポジトリの中身なので、データとして区切りに入れる。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。
+ * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -88,6 +91,7 @@ export function preReviewPrompt(
     readonly criteria?: readonly string[];
     readonly verifiedChecks?: readonly { readonly name: string }[];
     readonly survivors?: Survivors | undefined;
+    readonly nameUses?: NameUses | null;
   },
   nextNonce: () => string,
 ): string {
@@ -98,6 +102,7 @@ export function preReviewPrompt(
   // 1件もなければ、渡さないのと同じにする。
   const survivors =
     input.survivors?.mutants.length === 0 ? undefined : input.survivors;
+  const nameUses = input.nameUses ?? null;
   const fenced = fenceUntrusted(
     [
       ...workItemRequestParts(input.item, criteria),
@@ -112,6 +117,7 @@ export function preReviewPrompt(
               text: survivors.mutants.map(survivorLine).join("\n"),
             },
           ]),
+      ...nameUsesPart(nameUses),
     ],
     nextNonce,
   );
@@ -121,9 +127,9 @@ export function preReviewPrompt(
   const description = `<work-item-description-${fenced.nonce}>`;
   return [
     PRE_REVIEW_OPENING,
-    "- 読むだけです。ファイルを書き換えないでください。コミットしないでください。push も、ブランチの切り替えもしないでください。あなたは、何も書けません。結果は、ファクトリーが記録します。",
-    `- 変更は、パッチのファイル(${input.patchPath})にあります。Read で読んでください。大きいときは、offset と limit で分けて読んでください。`,
-    `- 作業のフォルダは、変更を適用した後の、コミット ${input.headSha} を取り出したものです。ファイルは、Read、Grep、Glob で読めます。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
+    "- 読むだけです。ファイルの書き換え、コミット、push、ブランチの切り替えは、しないでください。結果は、ファクトリーが記録します。",
+    `- 変更は、パッチのファイル(${input.patchPath})にあります。大きいときは、Read の offset と limit で分けて読んでください。`,
+    `- 作業のフォルダは、変更を適用した後のコミット ${input.headSha} を取り出したものです。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダを Read、Grep、Glob で読んでください。`,
     `- 作業項目のタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。変更が、その作業項目を満たしているかも見てください。`,
     ...(criteria.length === 0
       ? []
@@ -131,11 +137,12 @@ export function preReviewPrompt(
     ...(verified.length === 0
       ? []
       : [
-          `- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は ${verifiedTag} の区切りの中にあります。この起動では、コマンドを動かせません。検証をもう一度動かす必要はありません。検証が通ったことは、確かめ済みとして扱ってください。検証が見ていない点を、探してください。`,
+          `- 実装の実行は、このコミットで、リポジトリの検証をすべて通しました。検証の名前は ${verifiedTag} の区切りの中にあります。この起動では、コマンドを動かせません。通ったことは確かめ済みとして、検証が見ていない点を探してください。`,
         ]),
     ...(survivors === undefined
       ? []
       : [survivorsText(survivorsTag, survivors.omitted)]),
+    ...nameUsesReviewLines(nameUses, fenced.nonce),
     REVIEW_ASPECTS_LINE,
     REVIEW_TAMPERING_LINE,
     REVIEW_COPIES_LINE,

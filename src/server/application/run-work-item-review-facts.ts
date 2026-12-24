@@ -2,6 +2,7 @@ import { checkDependencyUpdates } from "@/server/application/check-dependency-up
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { ReviewFacts } from "@/server/application/review-facts";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
+import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 import type { DependencyUpdateCheck } from "@/server/domain/dependency-update-facts";
 import type { OriginRequest } from "@/server/domain/origin-request";
 import type { ReviewChanges } from "@/server/domain/pull-request-review";
@@ -33,6 +34,13 @@ export async function collectReviewFacts(
   return {
     dependencyUpdates: await dependencyUpdatesOf(flow, source),
     originRequest: originRequestOf(flow, source),
+    nameUses:
+      source.changes === null
+        ? null
+        : await collectNameUses(flow, {
+            from: source.changes.base,
+            to: source.headSha,
+          }),
   };
 }
 

@@ -27,6 +27,7 @@ import {
   parseGitIdentity,
 } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
+import type { NameUse } from "@/server/domain/name-uses";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   cloneDir,
@@ -35,6 +36,7 @@ import {
 import {
   batchCheckInput,
   parseBlobSizes,
+  parseNameUses,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -156,6 +158,8 @@ type GitCall = {
   readonly timeoutMs?: number;
   // 転送が止まったとみなすまでの秒。省くと、`createGitWorkspace` の `stallSeconds`。
   readonly stallSeconds?: number;
+  // 標準出力の大きさの上限(バイト)。超えたら止めて、動かせなかったものとして扱う。省くと、上限を置かない。
+  readonly maxStdoutBytes?: number;
 };
 
 // 信頼しない木を扱う git に渡す環境変数。
@@ -219,6 +223,10 @@ const RESOLUTION_BASE_ENV: Readonly<Record<string, string>> = {
   GIT_AUTHOR_DATE: "@0 +0000",
   GIT_COMMITTER_DATE: "@0 +0000",
 };
+
+// `git grep` で名前を探すときの、標準出力の上限(バイト)。
+// よくある語ばかりを探しても、このリポジトリでは20 MB に届かない。1行に詰めた大きいファイルなどで、メモリと、読み解く時間が膨らむのを防ぐ。
+const NAME_USES_MAX_BYTES = 32 * 1024 * 1024;
 
 function failureDetail(
   subcommand: string,
@@ -404,6 +412,7 @@ export function createGitWorkspace(options: {
           ...call.env,
         }),
         timeoutMs: call.timeoutMs ?? options.timeoutMs,
+        maxStdoutBytes: call.maxStdoutBytes,
         registry: options.registry,
         ...(call.stdin === undefined ? {} : { stdin: call.stdin }),
       },
@@ -998,6 +1007,43 @@ export function createGitWorkspace(options: {
     });
   }
 
+  // 木の全体から、名前を使っている行を探す。名前は、正規表現として読ませない(`-F`)。
+  async function nameUses(
+    fullName: string,
+    commit: string,
+    names: readonly string[],
+  ): Promise<readonly NameUse[]> {
+    requireCommitSha(commit);
+    if (names.length === 0) return [];
+    return inView(fullName, async (view) => {
+      // `-w` で、名前の一部に当たる語を除く。`-I` で、バイナリのファイルを除く。`-o` で、行の中身を書かせず、当たった名前だけを書かせる。
+      const outcome = await finished(
+        "grep",
+        [
+          "-n",
+          "-z",
+          "-I",
+          "-w",
+          "-o",
+          "-F",
+          ...names.flatMap((name) => ["-e", name]),
+          commit,
+          "--",
+        ],
+        {
+          gitDir: view,
+          env: ISOLATED_GIT_ENV,
+          maxStdoutBytes: NAME_USES_MAX_BYTES,
+        },
+      );
+      if (outcome.exitCode === 1) return [];
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("grep", outcome));
+      }
+      return parseNameUses(outcome.stdout, commit);
+    });
+  }
+
   // コミットの生のオブジェクトを、参照のない一時のリポジトリから、SHA だけで読む。
   async function readCommitObject(
     fullName: string,
@@ -1531,6 +1577,7 @@ export function createGitWorkspace(options: {
     readCommitObject,
 
     conflictMarkerPaths,
+    nameUses,
 
     async supportsMergeResolution() {
       return isAtLeast(await version(), MERGE_TREE_WRITE_TREE_VERSION);

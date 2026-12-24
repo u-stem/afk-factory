@@ -28,6 +28,7 @@ import {
   savedClaimCheck,
 } from "@/server/application/run-work-item-claim-check";
 import {
+  changesBaseOf,
   finishInReview,
   type RunContext,
   RunFailure,
@@ -35,6 +36,7 @@ import {
   setPhase,
 } from "@/server/application/run-work-item-context";
 import { fixPrePrFindings } from "@/server/application/run-work-item-fix-findings";
+import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import {
   type AnswerForm,
@@ -833,6 +835,10 @@ export async function writePrText(
         changedTestFiles(changes),
         answer,
         await commitMessagesOf(context, head),
+        await collectNameUses(context, {
+          from: changesBaseOf(context),
+          to: head,
+        }),
       ),
     context.deps.prText,
   );

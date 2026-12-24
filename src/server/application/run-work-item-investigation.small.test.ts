@@ -419,6 +419,7 @@ function setUp(options: Options = {}) {
         mergeCommit: "0".repeat(40),
       }),
       conflictMarkerPaths: async () => [],
+      nameUses: async () => [],
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
