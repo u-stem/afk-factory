@@ -2,6 +2,9 @@ import DOMPurify from "dompurify";
 
 const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
 
+// 見本の中の場所(アイコンの使い回し)と、埋め込んだ画像。どちらも、外へつながない。
+const INSIDE = /^(?:#|data:image\/)/;
+
 /**
  * 画面の見本の HTML から、外とつながりうるものを取り除く。
  *
@@ -20,14 +23,25 @@ const LINKS: ReadonlySet<string> = new Set(["a", "area"]);
 export function sanitizeMockup(html: string): string {
   // 決まりを足すので、ほかの使い手と分けて、呼ぶたびに作る。
   const purifier = DOMPurify(window);
+  // DOMPurify は、中に `<` と英字が続く `<style>` を、丸ごと消す。コメントや埋め込んだ SVG に当たるので、同じ意味の CSS の書き方に替えておく。
+  purifier.addHook("uponSanitizeElement", (node) => {
+    if (node.nodeName.toLowerCase() === "style") {
+      node.textContent = (node.textContent ?? "").replaceAll("<", "\\3C ");
+    }
+  });
   purifier.addHook("afterSanitizeAttributes", (element) => {
     for (const name of ["href", "xlink:href"]) {
       const target = element.getAttribute(name);
       if (target === null) continue;
-      if (LINKS.has(element.localName) || !target.startsWith("#")) {
+      if (LINKS.has(element.localName) || !INSIDE.test(target)) {
         element.removeAttribute(name);
       }
     }
   });
-  return purifier.sanitize(html, { WHOLE_DOCUMENT: true, ADD_TAGS: ["use"] });
+  return purifier.sanitize(html, {
+    WHOLE_DOCUMENT: true,
+    ADD_TAGS: ["use"],
+    // 既定では、`close` や `title` などの `id` を、ページのスクリプトを守るために消す。枠の中ではスクリプトが動かず、アイコンの参照が切れるだけなので、残す。
+    SANITIZE_DOM: false,
+  });
 }

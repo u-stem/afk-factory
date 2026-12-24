@@ -2,6 +2,10 @@
 const MOCKUP_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 
+// リンクの見た目。`sanitizeMockup` が行き先を消すので、ブラウザの既定の見た目が付かない。見本の CSS が、いつも勝つ書き方にする。
+const LINK_STYLE =
+  ":where(a){color:LinkText;text-decoration:underline;cursor:pointer}";
+
 /**
  * 画面の見本の HTML を、隔離した枠(`iframe` の `srcdoc`)に渡す文書にする。
  *
@@ -19,5 +23,5 @@ const MOCKUP_CSP =
  * @returns `srcdoc` に渡す文書。
  */
 export function mockupDocument(html: string): string {
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${MOCKUP_CSP}">${html}`;
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${MOCKUP_CSP}"><style>${LINK_STYLE}</style>${html}`;
 }

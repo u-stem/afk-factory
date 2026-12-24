@@ -76,6 +76,22 @@ test.describe("a mockup that tries to reach the network", () => {
   });
 });
 
+test("a mockup keeps its styles, its icons and its embedded images", async ({
+  page,
+}) => {
+  const html = `<style>/* <table> */ b { color: rgb(1, 2, 3); background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>") }</style>
+<svg><symbol id="close"><path d="M0 0h9v9z"/></symbol><use href="#close"/><image href="data:image/png;base64,AA=="/></svg><b>太い字</b>`;
+  await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
+  await openMockup(page);
+  const mockup = page.frameLocator('iframe[title="画面の見本"]');
+
+  await expect(mockup.locator("b")).toHaveCSS("color", "rgb(1, 2, 3)");
+  await expect(mockup.locator("b")).toHaveCSS("background-image", /<svg/);
+  await expect(
+    mockup.locator('#close, use[href="#close"], image[href^="data:"]'),
+  ).toHaveCount(3);
+});
+
 test("the mockup opens large from the keyboard, and Escape gives the focus back", async ({
   page,
 }) => {

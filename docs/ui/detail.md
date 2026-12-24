@@ -1559,7 +1559,7 @@
     - アプリの `src/client/index.html` に、`frame-src 'none'` の CSP を付ける
   - それぞれが何を止めるかの SSOT は、次にある
     - `src/client/features/work-items/lib/mockup-document.ts`
-    - `e2e/interactions/design-mockup.e2e.ts` が、外への要求が0件であることを確かめる
+  - `e2e/interactions/design-mockup.e2e.ts` が、外への要求が0件であることを確かめる
 - 枠の高さは、画面の高さの6割に決める
   - 中の高さは、スクリプトを止めているので測れないため
   - 読む間も、同じ高さを空けておく
