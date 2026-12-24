@@ -36,7 +36,7 @@ import {
  * 実行の残りから予備を引いた分が、上限に足りないときは、その分まで上限を狭める(`documentCap`)。
  */
 export const DESIGN_LIMITS = {
-  capUsd: 3,
+  capUsd: 5,
   capMs: 15 * 60_000,
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
