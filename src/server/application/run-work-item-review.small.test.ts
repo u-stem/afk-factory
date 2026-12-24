@@ -218,6 +218,16 @@ const ORIGIN_REQUEST: OriginRequest = {
   requests: [],
 };
 
+// 運用の節だけを持つ設計がある依頼。
+const WITH_OPERATION: OriginRequest = {
+  ...ORIGIN_REQUEST,
+  design: {
+    design: { summary: "S", approach: "A", files: [], openQuestions: [] },
+    sections: ["operation"],
+    shared: false,
+  },
+};
+
 // 準備を終えて、読む途中で止まった実行。
 function pausedAt(phase: Run["phase"], sessionId: string | null): Run {
   return {
@@ -4551,6 +4561,34 @@ describe("the original request of the pull request", () => {
     expect(asked).toEqual([["PR_1", "item-1"]]);
     expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
   });
+
+  test.each<[string, Parameters<typeof setUp>[0]]>([
+    ["only reads", { snapshots: [{ ok: true, value: OTHER }] }],
+    ["may run the code", {}],
+  ])(
+    "gives the aspects of the design to every step of a review that %s",
+    async (_case, options) => {
+      const world = setUp({
+        ...options,
+        readOriginRequest: () => WITH_OPERATION,
+      });
+
+      await world.start();
+
+      const asked = world.requests.filter(({ prompt }) =>
+        prompt.includes("`aspect`(観点)"),
+      );
+      expect([
+        world.requests[0]?.prompt.includes("- `operation`: "),
+        asked.map(({ prompt }) => prompt.includes("`operation` のどれか")),
+        world.latest().reviewReport?.aspects,
+      ]).toEqual([
+        true,
+        [true],
+        ["acceptance", "impact", "design", "operation"],
+      ]);
+    },
+  );
 
   test("is handed to a re-review, which has a new session", async () => {
     const world = setUp({

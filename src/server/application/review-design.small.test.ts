@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import { reviewDesignOf } from "@/server/application/review-design";
 import {
   createFakeRunDesigns,
+  createFakeRunRequirements,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
 import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
@@ -54,10 +56,18 @@ function parentDesign(sections?: readonly DesignSectionKind[]): RunDesign {
   });
 }
 
-function read(designs: readonly RunDesign[], child = true) {
+function read(
+  designs: readonly RunDesign[],
+  child = true,
+  runRequirements: Pick<
+    RunRequirementsRepository,
+    "findLatestOfFlow" | "findByRun"
+  > = deps.runRequirements,
+) {
   return reviewDesignOf(
     {
       ...deps,
+      runRequirements,
       splits: child
         ? deps.splits
         : { ...deps.splits, findParentOf: () => undefined },
@@ -79,6 +89,31 @@ describe("reviewDesignOf", () => {
       sections: ["security"],
       shared: false,
     });
+  });
+
+  test("leaves out a design that is older than the requirements of its flow", () => {
+    const rewritten = createFakeRunRequirements(
+      [
+        {
+          runId: run.id,
+          digest: "digest",
+          costUsd: 1,
+          activeMs: 1000,
+          approvedAt: NOW,
+          approvedDigest: "digest",
+          createdAt: NOW,
+          summary: "Rewritten",
+          acceptanceCriteria: [],
+          constraints: [],
+          outOfScope: [],
+          openQuestions: [],
+        },
+      ],
+      undefined,
+      () => 2,
+    );
+
+    expect(read([designOf()], false, rewritten)).toBeNull();
   });
 
   test("has no sections for a design that was written before the sections", () => {

@@ -158,9 +158,7 @@ export function preReviewPrompt(
     `- 変更は、パッチのファイル(${input.patchPath})にあります。大きいときは、Read の offset と limit で分けて読んでください。`,
     `- 作業のフォルダは、変更を適用した後のコミット ${input.headSha} を取り出したものです。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダを Read、Grep、Glob で読んでください。`,
     `- 作業項目のタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。変更が、その作業項目を満たしているかも見てください。`,
-    ...(criteria.length === 0
-      ? []
-      : acceptanceCriteriaLines(fenced.nonce, "quote")),
+    ...(criteria.length === 0 ? [] : acceptanceCriteriaLines(fenced.nonce)),
     ...constraintLines(fenced.nonce, constraints),
     ...inheritedMeasureLines(input.inherited === true),
     ...(input.basis === undefined ? [] : basisLines(input.basis, fenced.nonce)),

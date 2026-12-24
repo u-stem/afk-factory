@@ -143,6 +143,19 @@ describe("the original request of a pull request", () => {
     });
   });
 
+  test("has the rest of the approved requirements, and the design of the parent of a sub-item", () => {
+    const { request } = read({
+      requirements: { ...REQUIREMENTS, openQuestions: ["Which label?"] },
+      splitChild: true,
+    });
+
+    expect(request).toMatchObject({
+      summary: "Search the posts",
+      openQuestions: ["Which label?"],
+      design: { design: { approach: "Filter the list." }, shared: true },
+    });
+  });
+
   test("leaves out requirements that no one approved", () => {
     expect(
       read({

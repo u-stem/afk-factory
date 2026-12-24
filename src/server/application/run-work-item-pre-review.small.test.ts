@@ -672,6 +672,7 @@ describe("reviewBeforePullRequest", () => {
           "<out-of-scope-nonce>\nSearching the body of the parent\n",
           "Filter the list.",
           "- `design`: ",
+          "別のセッションが書いた設計は",
         ].filter((part) => world.prompts[0]?.includes(part) !== true),
       ).toEqual([]);
     });
@@ -1131,12 +1132,14 @@ describe("reviewBeforePullRequest", () => {
       expect([
         world.parsed,
         world.prompts[0]?.includes("- `security`: "),
+        world.prompts[1]?.includes("`security`、`interface` のどれか"),
       ]).toEqual([
         [
           expect.objectContaining({
             aspects: ["acceptance", "impact", "ui", "security", "interface"],
           }),
         ],
+        true,
         true,
       ]);
     });

@@ -1,4 +1,5 @@
 import { designParts } from "@/server/application/run-work-item-design-prompts";
+import { DESIGN_SECTIONS } from "@/server/domain/design-sections";
 import type { ReviewDesign } from "@/server/domain/origin-request";
 import type { UntrustedPart } from "@/server/domain/untrusted-text";
 
@@ -12,6 +13,8 @@ export type ReviewBasis = {
   readonly openQuestions: readonly string[];
   /** 変更の前に書いた設計。なければ null。 */
   readonly design: ReviewDesign | null;
+  /** 要件に、設計で分けた親から引き継いだものがあるか。省くと、ない。 */
+  readonly inherited?: boolean;
 };
 
 const SUMMARY = "requirements-summary";
@@ -33,6 +36,13 @@ export function basisParts(basis: ReviewBasis): readonly UntrustedPart[] {
   ].filter(({ text }) => text !== "");
 }
 
+// 親の設計のうち、このサブ項目が受け持つ節の名前。自分の設計なら、すべてが当てはまるので、書かない。
+function ownSectionsText({ sections, shared }: ReviewDesign): string {
+  if (!shared || sections.length === 0) return "";
+  const titles = sections.map((kind) => `「${DESIGN_SECTIONS[kind].title}」`);
+  return `節のうち、このサブ項目が受け持つのは${titles.join("")}です。`;
+}
+
 /**
  * 要件の残りの欄と設計の、読み方の行。
  *
@@ -41,7 +51,7 @@ export function basisParts(basis: ReviewBasis): readonly UntrustedPart[] {
  * @returns 頼みに足す行。渡す欄がなければ空。
  */
 export function basisLines(
-  { summary, outOfScope, openQuestions, design }: ReviewBasis,
+  { summary, outOfScope, openQuestions, design, inherited }: ReviewBasis,
   nonce: string,
 ): readonly string[] {
   const lines = [
@@ -65,8 +75,15 @@ export function basisLines(
     ...(design === null
       ? []
       : [
-          `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${design.shared ? "親の全体の設計なので、このサブ項目が受け持たない分は、抜けにしないでください。" : ""}`,
+          `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${ownSectionsText(design)}`,
         ]),
+    ...(inherited === true || design?.shared === true
+      ? [
+          // 理由: 書かないと、要約や設計にあって、ほかのサブ項目が受け持つ分を、作られていない抜けとして指摘するため。
+          // 消してよい条件: サブ項目のレビューに、親の要件と設計を渡すのをやめたとき。
+          "- 要件の要約、決まっていない点、設計には、親の全体のものが入っています。このサブ項目が受け持たない分は、抜けにしないでください。",
+        ]
+      : []),
   ];
   return lines.length === 0
     ? []

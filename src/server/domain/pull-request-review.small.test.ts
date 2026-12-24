@@ -664,6 +664,26 @@ describe("toReviewReport", () => {
   });
 });
 
+describe("toReviewReport, the aspect of a finding", () => {
+  const aspectOf = (aspect: ReviewFinding["aspect"]) =>
+    toReviewReport(draft({ findings: [finding({ aspect })] }), {
+      ...FACTS,
+      aspects: ["acceptance", "impact", "ui"],
+    })?.findings[0]?.aspect;
+
+  test("keeps an aspect that the review read for", () => {
+    expect(aspectOf("ui")).toBe("ui");
+  });
+
+  test("drops an aspect that the review did not read for", () => {
+    expect(aspectOf("security")).toBeNull();
+  });
+
+  test("has none when the review wrote none", () => {
+    expect(aspectOf(null)).toBeNull();
+  });
+});
+
 describe("toReviewReport, the depth of a finding", () => {
   const depthOf = (
     written: Partial<ReviewFinding>,
@@ -679,9 +699,7 @@ describe("toReviewReport, the depth of a finding", () => {
   });
 
   test("has none for a finding that is not a must", () => {
-    expect(
-      depthOf({ label: "nits", depth: "traced", aspect: null }),
-    ).toBeNull();
+    expect(depthOf({ label: "nits", depth: "traced" })).toBeNull();
   });
 
   test("has none when the review wrote none", () => {
@@ -698,9 +716,7 @@ describe("toReviewReport, the depth of a finding", () => {
     ["only started to run", { executed: true }, "traced"],
     ["only read the code", {}, "traced"],
   ] as const)("reads reproduced of a review that %s", (_case, facts, depth) => {
-    expect(
-      depthOf({ label: "must", depth: "reproduced", aspect: null }, facts),
-    ).toBe(depth);
+    expect(depthOf({ label: "must", depth: "reproduced" }, facts)).toBe(depth);
   });
 });
 

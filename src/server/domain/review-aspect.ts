@@ -1,3 +1,4 @@
+import { isCiPath } from "@/server/domain/ci-files";
 import type { DesignSectionKind } from "@/server/domain/design-sections";
 import { matchesGlob } from "@/server/domain/glob";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -51,7 +52,8 @@ const INTERFACE_PATTERNS: readonly string[] = [
   "**/*.graphql",
 ];
 
-// パスに含むと、認証か権限のコードと見なす語。`session` と `token` は、認証のほかの意味で使うリポジトリが多いので、含めない。
+// パスに含むと、認証か権限のコードと見なす語。`sign-in` のように分けて書く語は、つないだ形で挙げる。
+// `session` と `token` は、認証のほかの意味で使うリポジトリが多いので、含めない。
 const SECURITY_WORDS: ReadonlySet<string> = new Set([
   "auth",
   "authentication",
@@ -67,15 +69,24 @@ const SECURITY_WORDS: ReadonlySet<string> = new Set([
   "cors",
   "credential",
   "credentials",
+  "accesskey",
+  "apikey",
   "sanitize",
 ]);
 
-// パスを、区切りと大文字の境で分けた語。
+// パスのフォルダとファイルの名前ごとに、区切りと大文字の境で分けた語と、隣り合う2語をつないだ語。末尾の数字は除く。
 const wordsOf = (path: string): readonly string[] =>
-  path
-    .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/);
+  path.split("/").flatMap((name) => {
+    const words = name
+      .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .map((word) => word.replace(/\d+$/, ""));
+    return words.flatMap((word, index) => [
+      word,
+      `${word}${words[index + 1] ?? ""}`,
+    ]);
+  });
 
 // 変えたファイルから足す観点。目安であり、当たらない変更も、当たりすぎる変更もある。
 function aspectsOfFiles(files: readonly string[]): readonly ReviewAspect[] {
@@ -94,7 +105,9 @@ function aspectsOfFiles(files: readonly string[]): readonly ReviewAspect[] {
         INTERFACE_PATTERNS.some((pattern) => matchesGlob(pattern, path)),
       "interface",
     ),
-    ...(flags.has("deploy_config") || flags.has("infra_config")
+    ...(flags.has("deploy_config") ||
+    flags.has("infra_config") ||
+    files.some((path) => isCiPath(path.toLowerCase()))
       ? (["operation"] as const)
       : []),
   ];

@@ -379,7 +379,8 @@ export const REVIEW_REPORT_LIMITS = {
   findingPath: 300,
   unverified: 8,
   unverifiedItem: 300,
-  checked: 8,
+  // 影響の場所(3件まで)と、立場ごとに探したこと(1件)を書いても、動かした検証などを書ける数にする。
+  checked: 12,
   checkedItem: 400,
   findingChecked: 5,
   total: 30_000,
@@ -734,6 +735,15 @@ function depthOf(
     : finding.depth;
 }
 
+// 指摘に気づいた観点。見させていない観点は、記録にしない。観点ごとの指摘の数が、見させた回数と合わなくなるため。
+function aspectOf(
+  finding: ReviewReportDraft["findings"][number],
+  facts: ReviewReportFacts,
+): ReviewAspect | null {
+  const { aspect } = finding;
+  return aspect != null && facts.aspects.includes(aspect) ? aspect : null;
+}
+
 /**
  * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
  *
@@ -798,7 +808,7 @@ export function toReviewReport(
               finding,
               facts.ciFailed || (facts.executed && facts.ranCommand),
             ),
-            aspect: finding.aspect ?? null,
+            aspect: aspectOf(finding, facts),
             title: oneLine(finding.title, limits.findingTitle, tally),
             // 本文も段落を持つ欄なので、概要と同じに直す(`unescapeLineBreaks`)。
             body: clip(

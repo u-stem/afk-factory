@@ -19,11 +19,17 @@ describe("aspectsOf", () => {
     ["ui", "src/list.tsx"],
     ["security", "src/server/checkPermission.ts"],
     ["security", "src/auth/callback.ts"],
+    ["security", "app/sign-in/page.ts"],
+    ["security", "src/signIn.ts"],
+    ["security", "src/auth0.ts"],
+    ["security", "src/access-key.ts"],
     ["migration", "db/migrations/0001_init.sql"],
     ["interface", "src/api/posts.ts"],
     ["interface", "docs/openapi.yaml"],
     ["operation", "Dockerfile"],
     ["operation", "deploy/main.tf"],
+    ["operation", ".github/workflows/ci.yml"],
+    ["operation", ".github/actions/setup/action.yml"],
   ] as const)("adds %s for %s", (aspect, file) => {
     expect(aspectsOf({ files: [file], sections: null })).toEqual([
       ...ALWAYS,
@@ -34,6 +40,7 @@ describe("aspectsOf", () => {
   test.each([
     "src/author.ts",
     "src/run-session.ts",
+    "src/sign/in.ts",
     "tests/list.test.tsx",
     "docs/ui/list.md",
   ])("adds nothing for %s", (file) => {

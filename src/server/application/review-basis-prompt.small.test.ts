@@ -77,17 +77,39 @@ describe("basisLines", () => {
     ).toEqual([]);
   });
 
-  test("tells that the design is the whole of the parent when a sub-item shares it", () => {
+  test.each<[string, Partial<ReviewBasis>]>([
+    [
+      "the design of the parent",
+      { design: { design: DESIGN, sections: [], shared: true } },
+    ],
+    ["the requirements of the parent", { summary: "All", inherited: true }],
+  ])(
+    "tells not to miss the share of other sub-items with %s",
+    (_case, over) => {
+      expect(basisLines({ ...NONE, ...over }, "n1").join("\n")).toContain(
+        SHARED,
+      );
+    },
+  );
+
+  test("names the sections of the design that the sub-item takes", () => {
     expect(
       basisLines(
-        { ...NONE, design: { design: DESIGN, sections: [], shared: true } },
+        {
+          ...NONE,
+          design: {
+            design: DESIGN,
+            sections: ["data", "migration"],
+            shared: true,
+          },
+        },
         "n1",
       ).join("\n"),
-    ).toContain(SHARED);
+    ).toContain("受け持つのは「データ」「移行と戻し方」です");
   });
 
   test("does not speak of a parent for the own design", () => {
-    expect(basisLines(ALL, "n1").join("\n")).not.toContain(SHARED);
+    expect(basisLines(ALL, "n1").join("\n")).not.toContain("サブ項目");
   });
 
   test("adds nothing without requirements and a design", () => {

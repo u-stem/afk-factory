@@ -88,7 +88,7 @@ describe("preReviewPrompt", () => {
 
   test("shares the aspects to look at with the review of a pull request", () => {
     const aspects =
-      "どの立場でも、場合分けの漏れ、足りないテスト、読みにくさを見てください。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。";
+      "どの立場でも、動作の誤り、場合分けの漏れ、足りないテスト、安全でない書き方、読みにくさを見てください。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。";
 
     expect(
       [task(), reviewPrompt(reviewInput(), () => "n1")].map((text) =>
@@ -221,7 +221,7 @@ describe("preReviewPrompt with criteria", () => {
 
   test("tells to put a criterion that is not met in a must finding", () => {
     expect(withCriteria()).toContain(
-      "満たしていない条件は、指摘の印を `must` にして、どの条件かを本文に引いて書いてください。",
+      "満たしていない条件は、指摘の印を `must` にして、どの条件かを本文に短く言い換えて書いてください。",
     );
   });
 

@@ -120,6 +120,33 @@ describe("reviewPrompt", () => {
     expect(text).toBe(task());
   });
 
+  test("tells how to read the design that the change followed", () => {
+    expect(
+      task({
+        originRequest: {
+          title: "Add search",
+          description: "",
+          acceptanceCriteria: [],
+          constraints: [],
+          outOfScope: [],
+          summary: "",
+          openQuestions: [],
+          requests: [],
+          design: {
+            design: {
+              summary: "Add a box",
+              approach: "Filter the list.",
+              files: [],
+              openQuestions: [],
+            },
+            sections: [],
+            shared: false,
+          },
+        },
+      }),
+    ).toContain("別のセッションが書いた設計は");
+  });
+
   test("adds nothing when no dependency changed its version", () => {
     expect(task({ dependencyUpdates: null })).toBe(task());
   });
@@ -1256,7 +1283,7 @@ describe("reviewReportPrompt", () => {
 
   test("tells the limits of what was checked", () => {
     expect(report()).toContain(
-      "`checked`(確かめたこと): 8件までの、1件1行です(400文字まで)。",
+      "`checked`(確かめたこと): 12件までの、1件1行です(400文字まで)。",
     );
   });
 
