@@ -120,6 +120,19 @@ export function saveScheduledCheckFailureMessage(
     : REFUSED_MESSAGES[reason];
 }
 
+/**
+ * 流し方の保存の失敗を、同じ値のままやり直せるか。
+ *
+ * 断られたときは、ファイルかほかの設定が変わっているので、やり直しても通らない。今の行を読み直して見せる。
+ *
+ * @param reason 失敗の理由。
+ */
+export function canRetryScheduledCheckSave(
+  reason: SaveScheduledCheckFailure["reason"],
+): boolean {
+  return reason === "network" || reason === "server";
+}
+
 // 流し方を使えない状態の文。設定が使えるときと、認め直しを待つときは、別の表示にする。
 const STATE_TEXTS = {
   unset: "まだ設定していません",

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ScheduledCheckRow } from "@/client/features/products/api/products-api";
 import {
+  canRetryScheduledCheckSave,
   COMMAND_CHANGED_TITLE,
   saveScheduledCheckFailureMessage,
   scheduledCheckDraftOf,
@@ -76,6 +77,18 @@ describe("saveScheduledCheckFailureMessage", () => {
         reason: "command_changed",
       }),
     ).toContain("今のコマンドを確かめてから");
+  });
+});
+
+describe("canRetryScheduledCheckSave", () => {
+  test.each([
+    ["network", true],
+    ["server", true],
+    ["command_changed", false],
+    ["scheduled_elsewhere", false],
+    ["not_found", false],
+  ] as const)("answers for %s with %p", (reason, expected) => {
+    expect(canRetryScheduledCheckSave(reason)).toBe(expected);
   });
 });
 

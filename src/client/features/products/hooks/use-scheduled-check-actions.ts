@@ -17,6 +17,7 @@ import {
   scheduledCheckSelector,
 } from "@/client/features/products/lib/scheduled-check-focus";
 import {
+  canRetryScheduledCheckSave,
   saveScheduledCheckFailureMessage,
   scheduledCheckKey,
   scheduledCheckSubject,
@@ -37,12 +38,6 @@ const DELETE_FAILED_MESSAGE = "定期の確認の設定を削除できません�
 
 function deletedMessage(row: ScheduledCheckRow): string {
   return `「${scheduledCheckSubject(row)}」の設定を削除しました。`;
-}
-
-function isConnectionFailure(
-  reason: SaveScheduledCheckFailure["reason"],
-): boolean {
-  return reason === "network" || reason === "server";
 }
 
 const deleteWithUndo = createUndoableRemoval<
@@ -68,9 +63,9 @@ const deleteWithUndo = createUndoableRemoval<
   removedMessage: ({ row }) => deletedMessage(row),
   removeFailedMessage: DELETE_FAILED_MESSAGE,
   restoreFailedMessage: saveScheduledCheckFailureMessage,
-  canRetryRestore: isConnectionFailure,
+  canRetryRestore: canRetryScheduledCheckSave,
   // 断られたときは、ファイルかほかの設定が変わっているので、今の行を出す。
-  reloadsOnRestoreFailure: (reason) => !isConnectionFailure(reason),
+  reloadsOnRestoreFailure: (reason) => !canRetryScheduledCheckSave(reason),
 });
 
 /**
@@ -111,7 +106,7 @@ export function useScheduledCheckActions(
       await router.invalidate().catch(() => undefined);
       if (!result.ok) {
         const message = saveScheduledCheckFailureMessage(result);
-        if (isConnectionFailure(result.reason)) {
+        if (canRetryScheduledCheckSave(result.reason)) {
           notifyRetryableError(message, approve);
         } else {
           notifyError(message);

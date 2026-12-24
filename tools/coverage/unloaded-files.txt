@@ -29,13 +29,17 @@ src/client/features/products/hooks/use-create-extension-form.ts
 src/client/features/products/hooks/use-delete-product.ts
 src/client/features/products/hooks/use-extension-check.ts
 src/client/features/products/hooks/use-product-name-form.ts
+src/client/features/products/hooks/use-refresh-scheduled-checks.ts
 src/client/features/products/hooks/use-remove-repository.ts
 src/client/features/products/hooks/use-repository-candidates.ts
 src/client/features/products/hooks/use-repository-check.ts
 src/client/features/products/hooks/use-retitle-product-screens.ts
+src/client/features/products/hooks/use-scheduled-check-actions.ts
+src/client/features/products/hooks/use-scheduled-check-form.ts
 src/client/features/products/hooks/use-set-extension-form.ts
 src/client/features/products/hooks/use-settings-arrival.ts
 src/client/features/products/lib/row-focus.ts
+src/client/features/products/lib/scheduled-check-focus.ts
 src/client/features/proposals/hooks/use-add-from-proposal.ts
 src/client/features/proposals/hooks/use-audit-focus.ts
 src/client/features/proposals/hooks/use-audit-treatment.ts
