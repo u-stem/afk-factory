@@ -226,7 +226,7 @@ export function isPatternChooser(value: string): value is PatternChooser {
 /**
  * パターンの門を、設計の後の1つにまとめるかを答える。
  *
- * ファクトリーが、門を2つ持つパターンを選んだときだけ、まとめる。大きい項目のたびに、人の承認が2回要らないようにするため。
+ * ファクトリーが、門を2つ持つパターンを選んだときだけ、まとめる。ファクトリーが選んだだけの項目に、人の承認が2回要らないようにするため。
  * 人が選んだパターン(と、誰も選んでいないパターン)は、まとめない。人が、自分で文書ごとに確かめたいと選んだため。
  *
  * @param pattern 実行のパターン(`patternOfRun`)。
@@ -245,6 +245,8 @@ export type GateReviewNeeds = {
   readonly splits: boolean;
   /** 要件か設計に、決まっていない点がある。 */
   readonly openQuestions: boolean;
+  /** ファクトリーが、間違えると戻しにくい変更と判断した。 */
+  readonly hardToUndo: boolean;
   /** この流れで、人が要件か設計をやり直させた。注文を付けた結果を、人に見せる。 */
   readonly redone: boolean;
 };
@@ -270,7 +272,7 @@ export function holdsAtGate(input: {
   const gates: readonly Gate[] = FLOW_PATTERNS[pattern].gates;
   return (
     gates.at(-1)?.document === document &&
-    (needs.splits || needs.openQuestions || needs.redone)
+    (needs.splits || needs.openQuestions || needs.hardToUndo || needs.redone)
   );
 }
 

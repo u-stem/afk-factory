@@ -81,8 +81,8 @@ type CleanupChange =
  * - `auditUnreadable`: `auditSightings` と対にして渡す。改善案を読めなかった指摘の数を、項目の監査の行(`audits`)に書き直す
  *   - 渡さなければ、書き直さない
  * - `resetPatternJudgement`: 真なら、状態と同じトランザクションで、ファクトリーがパターンを選び直せるようにする
- *   - 判断の印(`patternJudgedAt`)を null に戻す。ファクトリーが選んだパターンが、既定のパターン(`implementation`)なら、選び手と理由も null に戻す
- *   - ファクトリーが選んだ `requirements_first` と `requirements_design_first` は残す。やり直しても、要件や大きさの見立ては変わらないため。人が選んだパターンには触れない
+ *   - 判断の印(`patternJudgedAt`)を null に戻す。ファクトリーが選んだパターンが、既定のパターン(`implementation`)なら、選び手と理由と、戻しにくい変更かの答えも null に戻す
+ *   - ファクトリーが選んだ、既定でないパターンは残す。やり直しても、文からの見立ては変わらないため。人が選んだパターンには触れない
  *   - 更新日時は変えない。失敗か中止から着手待ちへやり直すときに渡す
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
@@ -244,7 +244,7 @@ export interface WorkItemRepository {
    *
    * @param id 項目の ID。
    * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
-   * @param choice 判断の後の種別(`judgedKindOf`)と、選んだパターンと、選んだ理由の文。理由がなければ null。
+   * @param choice 判断の後の種別(`judgedKindOf`)と、選んだパターンと、選んだ理由の文と、間違えると戻しにくい変更か。理由がなければ null。戻しにくいかを判断していなければ null。
    */
   chooseRoutedPattern(
     id: string,
@@ -253,6 +253,7 @@ export interface WorkItemRepository {
       readonly kind: WorkItemKind;
       readonly pattern: RoutedPattern;
       readonly reason: string | null;
+      readonly hardToUndo: boolean | null;
     },
   ): boolean;
 

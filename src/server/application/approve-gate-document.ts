@@ -210,6 +210,7 @@ export function createApproveGateDocument(deps: {
           pattern: "implementation",
           patternChosenBy: "factory",
           patternReason: SPLIT_PATTERN_REASON,
+          patternHardToUndo: null,
           patternJudgedAt: now,
           createdAt: now,
           updatedAt: now,

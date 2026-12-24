@@ -152,6 +152,7 @@ const ITEM_COLUMNS = {
   pattern: workItems.pattern,
   patternChosenBy: workItems.patternChosenBy,
   patternReason: workItems.patternReason,
+  patternHardToUndo: workItems.patternHardToUndo,
   patternJudgedAt: workItems.patternJudgedAt,
   textUpdatedAt: workItems.textUpdatedAt,
   startAfter: workItems.startAfter,
@@ -360,7 +361,11 @@ export function recordStatusChange(
       .where(eq(workItems.id, id))
       .run();
     tx.update(workItems)
-      .set({ patternChosenBy: null, patternReason: null })
+      .set({
+        patternChosenBy: null,
+        patternReason: null,
+        patternHardToUndo: null,
+      })
       .where(
         and(
           eq(workItems.id, id),
@@ -523,6 +528,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): number {
       pattern: item.pattern ?? null,
       patternChosenBy: item.patternChosenBy ?? null,
       patternReason: item.patternReason ?? null,
+      patternHardToUndo: item.patternHardToUndo ?? null,
       patternJudgedAt: item.patternJudgedAt ?? null,
       textUpdatedAt: item.textUpdatedAt ?? null,
       startAfter: item.startAfter ?? null,
@@ -676,6 +682,7 @@ export function createSqliteWorkItemRepository(
           pattern: values.pattern,
           patternChosenBy: values.patternChosenBy,
           patternReason: values.patternReason,
+          patternHardToUndo: values.patternHardToUndo,
           patternJudgedAt: values.patternJudgedAt,
           // 省くと、今の値を残す(文を変えない更新)。
           ...(values.textUpdatedAt === undefined
@@ -726,7 +733,11 @@ export function createSqliteWorkItemRepository(
       return cleared.length > 0;
     },
 
-    chooseRoutedPattern(id, readUpdatedAt, { kind, pattern, reason }) {
+    chooseRoutedPattern(
+      id,
+      readUpdatedAt,
+      { kind, pattern, reason, hardToUndo },
+    ) {
       // 種別を読んでから書くまでの間に、他の書き込みが入らないよう、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
         (tx) => {
@@ -756,6 +767,7 @@ export function createSqliteWorkItemRepository(
                 pattern: stored,
                 patternChosenBy: "factory",
                 patternReason: reason,
+                patternHardToUndo: hardToUndo,
               })
               .where(unchanged)
               .returning({ id: workItems.id })

@@ -504,10 +504,10 @@ function exceededDetail(exceeded: {
   return `${exceeded.field}${at} (limit ${exceeded.limit})`;
 }
 
-// 門をまとめたパターンで、設計の後に人に見せる必要があるかを、記録から読む(`holdsAtGate`)。
+// 門をまとめたパターンで、設計の後に人に見せる必要があるかを、項目と記録から読む(`holdsAtGate`)。
 // 要件は、流れのいちばん新しい要件である。設計のやり直しの実行は、前の実行の要件を引き継ぐため。
 function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
-  const { deps, run } = context;
+  const { deps, run, item } = context;
   const owner = workTreeOwnerId(run);
   const requirements = deps.runRequirements.findLatestOfFlow(owner);
   const design = deps.runDesigns.findByRun(run.id);
@@ -516,6 +516,7 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
     openQuestions: [requirements, design].some(
       (written) => (written?.openQuestions.length ?? 0) > 0,
     ),
+    hardToUndo: item.patternHardToUndo === true,
     redone: [deps.requirementsRedos, deps.designRedos].some(
       (redos) => redos.listInFlow(owner).length > 0,
     ),

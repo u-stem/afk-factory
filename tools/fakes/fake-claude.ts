@@ -661,6 +661,7 @@ export function patternRoutingOutput(prompt: string): unknown {
     openDecisions: false,
     unclearDoneCondition: false,
     largeChange: workItemTitle(prompt) === LARGE_CHANGE_TITLE,
+    hardToUndo: false,
     defectReport: false,
     reason: "偽の claude の判断です。",
   };

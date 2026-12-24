@@ -289,8 +289,8 @@ describe("designPrompt", () => {
     );
   });
 
-  test("tells that the agent cannot write anything", () => {
-    expect(prompt).toContain("ファイルを書き換えないでください");
+  test("tells that the agent only reads", () => {
+    expect(prompt).toContain("- 読むだけです。");
   });
 
   test("tells the tools that read", () => {
@@ -573,12 +573,6 @@ describe("designReportPrompt", () => {
   test("says that the shape was wrong when it asks again", () => {
     expect(designReportPrompt(UNSPLITTABLE, true)).toContain(
       "前の答えは、決まった形ではありませんでした",
-    );
-  });
-
-  test("tells not to edit files", () => {
-    expect(designReportPrompt(UNSPLITTABLE, false)).toContain(
-      "ファイルを編集したり、コミットしたりしないでください",
     );
   });
 

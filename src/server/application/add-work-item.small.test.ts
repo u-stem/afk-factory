@@ -184,6 +184,7 @@ describe("createAddWorkItem", () => {
         pattern: null,
         patternChosenBy: null,
         patternReason: null,
+        patternHardToUndo: null,
         patternJudgedAt: null,
         startAfter: null,
         recording: false,

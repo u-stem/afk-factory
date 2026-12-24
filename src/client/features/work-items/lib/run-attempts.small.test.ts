@@ -618,8 +618,8 @@ describe("attemptFailureOf", () => {
   });
 
   test.each([
-    ["budget_exceeded", "設計の段階で、金額の上限に達しました"],
-    ["time_exceeded", "設計の段階で、時間の上限に達しました"],
+    ["budget_exceeded", "金額の上限が足りず、設計を書けませんでした"],
+    ["time_exceeded", "時間の上限が足りず、設計を書けませんでした"],
   ] as const)(
     "says that the design ran out of the limit (%s)",
     (failureKind, text) => {

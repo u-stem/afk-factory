@@ -56,7 +56,7 @@ export function byDocument<Requirements, Design>(
  * - `redoWaitingText`: やり直しの新しい実行が、始まるのを待つ一時停止の文
  * - `staleMessage`: 見せた文書が、読み直した文書と違うときの、エラーのトーストの文
  * - `redoStale`、`redoWorktreeMissing`、`redoUnaffordable`: やり直しのダイアログに出すエラーの文
- * - `limitText`: 文書の段階で上限に達した実行の、失敗の理由の文
+ * - `limitText`: 文書の段階で上限に達した実行の、失敗の理由の文。書き始められない上限のときも同じなので、上げれば進むと分かるように、足りないと言う
  * - `noDocumentText`: 文書が書かれなかった実行の、失敗の理由の文
  */
 export const GATE_DOCUMENT_TEXTS = {
@@ -80,8 +80,8 @@ export const GATE_DOCUMENT_TEXTS = {
     redoUnaffordable:
       "設定の金額か時間の上限が低く、要件を書き直せません。この要件で進めるか、上限（プロダクトが上書きしていれば、プロダクトの設定の上限）を上げてください。",
     limitText: {
-      budget_exceeded: "要件の段階で、金額の上限に達しました",
-      time_exceeded: "要件の段階で、時間の上限に達しました",
+      budget_exceeded: "金額の上限が足りず、要件を書けませんでした",
+      time_exceeded: "時間の上限が足りず、要件を書けませんでした",
     },
     noDocumentText: "要件をエージェントが書きませんでした",
   },
@@ -105,8 +105,8 @@ export const GATE_DOCUMENT_TEXTS = {
     redoUnaffordable:
       "設定の金額か時間の上限が低く、設計を書き直せません。この設計で進めるか、上限（プロダクトが上書きしていれば、プロダクトの設定の上限）を上げてください。",
     limitText: {
-      budget_exceeded: "設計の段階で、金額の上限に達しました",
-      time_exceeded: "設計の段階で、時間の上限に達しました",
+      budget_exceeded: "金額の上限が足りず、設計を書けませんでした",
+      time_exceeded: "時間の上限が足りず、設計を書けませんでした",
     },
     noDocumentText: "設計をエージェントが書きませんでした",
   },

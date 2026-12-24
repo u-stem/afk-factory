@@ -31,6 +31,7 @@
 | `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                |
 | `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                               |
 | `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                              |
+| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                              |
 | `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                |
 | `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                              |
 | `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                  |
@@ -64,8 +65,8 @@
     - 原因の項目は、項目自身の値として扱うため
   - 索引を置く
     - 外部キーの子の列で、原因の項目を完全に消すときの確かめと、原因の項目から不具合の項目を引く読み出しが、表を総なめにしないため
-- `pattern_chosen_by`、`pattern_reason`、`pattern_judged_at` は、NULL を許す
-  - `pattern_chosen_by` と `pattern_reason` は、既存の行を埋め戻さない
+- パターンの選びと判断を書く、`pattern_` で始まる4列は、NULL を許す
+  - `pattern_judged_at` のほかの3列は、既存の行を埋め戻さない
   - `pattern_judged_at` は、画面、CLI、MCP の入口の既存の行だけ、埋め戻した
     - マイグレーションは `0139_mark_items_added_before_routing` である
     - 理由は、[pipeline.md](../factory/pipeline.md) の「着手の前のパターンの判断」にある
@@ -75,8 +76,10 @@
   - CHECK を付けず、読み戻すときに domain で弾く（「列と制約の決まり」）
   - `pattern_judged_at` は、`updated_at` と食い違えば、文が変わったか、試みていないことを表す
     - 判断の対象かは、domain が決める（`needsPatternJudgement`）
+  - `pattern_hard_to_undo` は、`pattern_reason` と一緒に書き、一緒に NULL に戻す
+    - 使うのは、設計の後で止めるかの判断である（[pipeline.md](../factory/pipeline.md) の「まとめた門」）
   - 人が `pattern` を選ぶと、`pattern_reason` と `pattern_judged_at` を NULL に戻す
-  - この3列の書き込みは、`updated_at` を変えない
+  - この4列の書き込みは、`updated_at` を変えない
     - ファクトリーの進み具合であって、項目自身の値ではないため
     - ただし、人の入口が書くときと、タイトルか説明の変更に伴って消すときは、項目自身の値の変更なので進める
   - ファクトリーが書く条件は、保存先が持つ
@@ -84,7 +87,7 @@
     - 印を書くのは、状態が着手待ちの行だけである
     - 選びを書くのと、印を消すのは、状態が着手待ちか保留の行である
   - やり直しで着手待ちへ戻すときは、状態と同じトランザクションで、`pattern_judged_at` を NULL に戻す
-    - ファクトリーが選んだ既定のパターンは、`pattern_chosen_by` と `pattern_reason` も NULL に戻す
+    - ファクトリーが選んだ既定のパターンは、`pattern_` で始まる4列をすべて NULL に戻す
 - `text_updated_at` は、タイトルか説明を変えたときだけ、`updated_at` と同じ時刻を書く
   - `updated_at` は、種別、プロダクト、リポジトリ、原因の項目、開始日時、「録画を残す」を変えても進む
   - 文が変わったかを、正確に決めるために持つ

@@ -26,7 +26,7 @@ describe("overLimitMessages", () => {
 
   test("tells the name, the length, the limit and the way to fix", () => {
     expect(overLimitMessages([budget(101, 100)])).toEqual([
-      "implementPrompt: 今の長さは101文字で、上限の100文字を超えています。ほかの指示を消すか書き直してください。できなければ、tools/prompt-budget/limits.ts の値の隣のコメントに理由を書いて、上限を上げてください。",
+      "implementPrompt: 今の長さは101文字で、上限の100文字を超えています。要らない指示を、丸ごと消せないかを考えてください。言い回しは縮めないでください。要る指示だけで超えるなら、tools/prompt-budget/limits.ts の値の隣のコメントに理由を書いて、上限を上げてください。",
     ]);
   });
 });

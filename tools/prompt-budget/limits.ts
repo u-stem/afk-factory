@@ -4,8 +4,8 @@ import type { TargetName } from "./targets";
  * エージェントに渡る指示の、対象ごとの上限(文字数)。ファクトリーが書いた分だけを数える。
  *
  * 最初の値は、測った長さを100文字単位で切り上げたものである。
- * 上限を上げる前に、ほかの指示を消すか書き直せないかを考える。
- * 上げるときは、その値の隣のコメントに、理由を書く。
+ * 上限は、増えたことに気づくための印である。収めるために、言い回しを縮めない。縮めたときに、指示が落ちたことがあるため。
+ * 上げる前に、要らない指示を丸ごと消せないかを考える。要る指示だけで超えるなら、その値の隣のコメントに理由を書いて、上げる。
  */
 export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 流用した関数の誤りを、全ての呼び出し元で確かめさせる決まりを足したので上げた。書かないと、気づいた所だけを見て、ほかの呼び出し元の見落としを残すことがある。
@@ -24,9 +24,9 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   fixPrompt: 800,
   // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
   prTextPrompt: 2_600,
-  requirementsPrompt: 1_800,
+  requirementsPrompt: 1_700,
   requirementsReportPrompt: 1_400,
-  designPrompt: 3_800,
+  designPrompt: 3_700,
   designReportPrompt: 2_600,
   investigationPrompt: 900,
   INVESTIGATION_CONTINUE_PROMPT: 100,

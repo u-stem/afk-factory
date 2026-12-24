@@ -59,6 +59,7 @@ function columnsOf(id: string) {
       pattern: workItems.pattern,
       chosenBy: workItems.patternChosenBy,
       reason: workItems.patternReason,
+      hardToUndo: workItems.patternHardToUndo,
       judgedAt: workItems.patternJudgedAt,
       updatedAt: workItems.updatedAt,
     })
@@ -101,6 +102,7 @@ describe("storing who chose the pattern", () => {
       pattern: "requirements_first",
       patternChosenBy: "factory",
       patternReason: "The done condition is unclear.",
+      patternHardToUndo: true,
       patternJudgedAt: JUDGED_AT,
       startAfter: null,
       recording: false,
@@ -111,6 +113,7 @@ describe("storing who chose the pattern", () => {
         pattern: "requirements_first",
         patternChosenBy: "factory",
         patternReason: "The done condition is unclear.",
+        patternHardToUndo: true,
         patternJudgedAt: JUDGED_AT,
         startAfter: null,
         recording: false,
@@ -122,6 +125,7 @@ describe("storing who chose the pattern", () => {
     const repository = withItem({
       patternChosenBy: "factory",
       patternReason: "Reason",
+      patternHardToUndo: true,
       patternJudgedAt: JUDGED_AT,
       startAfter: null,
       recording: false,
@@ -137,6 +141,7 @@ describe("storing who chose the pattern", () => {
       pattern: "design_first",
       patternChosenBy: "human",
       patternReason: null,
+      patternHardToUndo: null,
       patternJudgedAt: null,
       startAfter: null,
       recording: false,
@@ -147,6 +152,7 @@ describe("storing who chose the pattern", () => {
       pattern: "design_first",
       chosenBy: "human",
       reason: null,
+      hardToUndo: null,
       judgedAt: null,
     });
   });
@@ -276,6 +282,7 @@ describe("the time that the text changed", () => {
     pattern: null,
     patternChosenBy: null,
     patternReason: null,
+    patternHardToUndo: null,
     patternJudgedAt: null,
     startAfter: null,
     recording: false,
@@ -368,6 +375,7 @@ describe("clearPatternJudged", () => {
       kind: "feature",
       pattern: "requirements_first",
       reason: null,
+      hardToUndo: null,
     });
 
     expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
@@ -418,6 +426,7 @@ describe("markPatternJudged and chooseRoutedPattern together", () => {
     kind: "feature",
     pattern: "requirements_first",
     reason: null,
+    hardToUndo: null,
   } as const;
 
   test("the mark is refused after the choice, because the factory chose", () => {
@@ -453,7 +462,19 @@ describe("chooseRoutedPattern", () => {
     kind: "feature",
     pattern: "requirements_first",
     reason: "The done condition is unclear.",
+    hardToUndo: null,
   } as const;
+
+  test("writes whether the change is hard to undo", () => {
+    const repository = withItem();
+
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      ...requirements,
+      hardToUndo: true,
+    });
+
+    expect(columnsOf("item-a")?.hardToUndo).toBe(true);
+  });
 
   test("writes the pattern, the factory as the chooser, and the reason", () => {
     const repository = withItem();
@@ -504,6 +525,7 @@ describe("chooseRoutedPattern", () => {
       kind: "feature",
       pattern: "implementation",
       reason: "Nothing is open.",
+      hardToUndo: null,
     });
 
     expect(columnsOf("item-a")).toMatchObject({
@@ -520,6 +542,7 @@ describe("chooseRoutedPattern", () => {
       kind: "feature",
       pattern: "requirements_first",
       reason: null,
+      hardToUndo: null,
     });
 
     expect(columnsOf("item-a")?.reason).toBeNull();
@@ -658,10 +681,23 @@ describe("resetting the judgement at a retry", () => {
     expect(columnsOf("item-a")?.judgedAt).toEqual(JUDGED_AT);
   });
 
+  test("clears whether the change is hard to undo when the factory chose the default pattern", () => {
+    const repository = failedItem({
+      patternChosenBy: "factory",
+      patternReason: null,
+      patternHardToUndo: false,
+    });
+
+    repository.setStatus("item-a", "failed", "todo", retry());
+
+    expect(columnsOf("item-a")?.hardToUndo).toBeNull();
+  });
+
   test("clears the chooser when the factory chose the default pattern", () => {
     const repository = failedItem({
       patternChosenBy: "factory",
       patternReason: "Nothing is open.",
+      patternHardToUndo: null,
     });
 
     repository.setStatus("item-a", "failed", "todo", retry());
@@ -673,6 +709,7 @@ describe("resetting the judgement at a retry", () => {
     const repository = failedItem({
       patternChosenBy: "factory",
       patternReason: "Nothing is open.",
+      patternHardToUndo: null,
     });
 
     repository.setStatus("item-a", "failed", "todo", retry());
@@ -685,6 +722,7 @@ describe("resetting the judgement at a retry", () => {
       pattern: "requirements_first",
       patternChosenBy: "factory",
       patternReason: "The done condition is unclear.",
+      patternHardToUndo: null,
     });
 
     repository.setStatus("item-a", "failed", "todo", retry());

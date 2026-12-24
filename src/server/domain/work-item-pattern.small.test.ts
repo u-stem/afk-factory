@@ -667,6 +667,24 @@ describe("applyWorkItemChanges and who chose the pattern", () => {
     ).toBe("human");
   });
 
+  test("clears the judgement that the change is hard to undo when a human chooses", () => {
+    expect(
+      applyWorkItemChanges(
+        { ...factoryItem(), patternHardToUndo: true },
+        { pattern: "design_first", patternChosenBy: "human" },
+      )?.patternHardToUndo,
+    ).toBeNull();
+  });
+
+  test("keeps the judgement that the change is hard to undo when only the title changes", () => {
+    expect(
+      applyWorkItemChanges(
+        { ...factoryItem(), patternHardToUndo: true },
+        { title: "New" },
+      )?.patternHardToUndo,
+    ).toBe(true);
+  });
+
   test("clears the reason of the factory when a human chooses", () => {
     expect(
       applyWorkItemChanges(factoryItem(), {

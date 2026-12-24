@@ -36,7 +36,7 @@ export function overLimitMessages(budgets: readonly Budget[]): string[] {
     .filter(({ length, limit }) => length > limit)
     .map(
       ({ name, length, limit }) =>
-        `${name}: 今の長さは${length}文字で、上限の${limit}文字を超えています。ほかの指示を消すか書き直してください。できなければ、tools/prompt-budget/limits.ts の値の隣のコメントに理由を書いて、上限を上げてください。`,
+        `${name}: 今の長さは${length}文字で、上限の${limit}文字を超えています。要らない指示を、丸ごと消せないかを考えてください。言い回しは縮めないでください。要る指示だけで超えるなら、tools/prompt-budget/limits.ts の値の隣のコメントに理由を書いて、上限を上げてください。`,
     );
 }
 

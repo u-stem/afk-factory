@@ -70,21 +70,25 @@ const OPEN: PatternFindings = {
   openDecisions: true,
   unclearDoneCondition: false,
   largeChange: false,
+  hardToUndo: false,
 };
 const UNCLEAR: PatternFindings = {
   openDecisions: false,
   unclearDoneCondition: true,
   largeChange: false,
+  hardToUndo: false,
 };
 const CLEAR: PatternFindings = {
   openDecisions: false,
   unclearDoneCondition: false,
   largeChange: false,
+  hardToUndo: false,
 };
 const LARGE: PatternFindings = {
   openDecisions: false,
   unclearDoneCondition: false,
   largeChange: true,
+  hardToUndo: false,
 };
 
 const REASON = "決めることが残っている";
@@ -332,6 +336,7 @@ function editText(repository: WorkItemRepository, id: string) {
     pattern: null,
     patternChosenBy: null,
     patternReason: null,
+    patternHardToUndo: null,
     patternJudgedAt: item.patternJudgedAt ?? null,
     startAfter: null,
     recording: false,
@@ -353,6 +358,7 @@ function chooseByHuman(repository: WorkItemRepository, id: string) {
     pattern: "design_first",
     patternChosenBy: "human",
     patternReason: null,
+    patternHardToUndo: null,
     patternJudgedAt: null,
     startAfter: null,
     recording: false,
@@ -711,6 +717,11 @@ describe("the verdict", () => {
     ["an open decision", OPEN, "requirements_first"],
     ["an unclear done condition", UNCLEAR, "requirements_first"],
     ["neither finding", CLEAR, null],
+    [
+      "a change that is hard to undo",
+      { ...CLEAR, hardToUndo: true },
+      "design_first",
+    ],
     ["a large change", LARGE, "requirements_design_first"],
     [
       "a large change that also leaves a decision open",
@@ -725,6 +736,20 @@ describe("the verdict", () => {
 
     expect(judgementOf(repository, "item-a").pattern).toBe(pattern);
   });
+
+  test.each([true, false])(
+    "records whether the change is hard to undo (%p)",
+    async (hardToUndo) => {
+      const { repository, round } = world({
+        outcomes: [completed({ ...CLEAR, hardToUndo })],
+      });
+      addItem(repository, "item-a");
+
+      await round();
+
+      expect(repository.findById("item-a")?.patternHardToUndo).toBe(hardToUndo);
+    },
+  );
 
   // 予備(1米ドル、10分)を払えない上限の項目には、要件と設計の流れを選ばない。
   test.each<[string, ProductRunLimits]>([

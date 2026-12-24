@@ -494,6 +494,14 @@ export type NewWorkItem = {
    */
   readonly patternReason?: string | null;
   /**
+   * ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。判断していなければ null。
+   *
+   * 真なら、門をまとめた流れでも、設計の後で、いつも人の承認を待つ(`holdsAtGate`)。
+   * 理由の文(`patternReason`)と一緒に書き、一緒に消える。
+   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly patternHardToUndo?: boolean | null;
+  /**
    * ファクトリーが、今の文について、パターンの判断を試みた印。試みたときの `updatedAt` と同じ値を持つ。
    *
    * 判断の結果ではなく、試みたことの印である。文が変わると `updatedAt` が進み、この値と食い違って、また判断の対象になる(`needsPatternJudgement`)。
@@ -580,6 +588,7 @@ export type WorkItemSummary = Omit<
   | "pattern"
   | "patternChosenBy"
   | "patternReason"
+  | "patternHardToUndo"
   | "patternJudgedAt"
   | "textUpdatedAt"
   | "recording"
@@ -629,10 +638,11 @@ export type ValidWorkItemInput = {
 /**
  * 変更を当てた後の、項目自身の値。書き換える値になる。
  *
- * パターンの理由と判断の印は、変更の入力にはなく、今の値から引き継ぐか、選び手が変わるときに消える。
+ * パターンの理由と、戻しにくい変更かと、判断の印は、変更の入力にはなく、今の値から引き継ぐか、選び手が変わるときに消える。
  */
 export type ChangedWorkItemValues = ValidWorkItemInput & {
   readonly patternReason: string | null;
+  readonly patternHardToUndo: boolean | null;
   readonly patternJudgedAt: Date | null;
 };
 
@@ -1308,6 +1318,33 @@ function nextPreStartFields(
   };
 }
 
+// ファクトリーがパターンを選んだときの判断。選び手が変われば、2つとも消える。
+type PatternVerdict = Pick<
+  ChangedWorkItemValues,
+  "patternReason" | "patternHardToUndo"
+>;
+
+const NO_VERDICT: PatternVerdict = {
+  patternReason: null,
+  patternHardToUndo: null,
+};
+
+function patternVerdictOf(
+  item: Pick<WorkItem, "patternReason" | "patternHardToUndo">,
+): PatternVerdict {
+  return {
+    patternReason: item.patternReason ?? null,
+    patternHardToUndo: item.patternHardToUndo ?? null,
+  };
+}
+
+function samePatternVerdict(a: PatternVerdict, b: PatternVerdict): boolean {
+  return (
+    a.patternReason === b.patternReason &&
+    a.patternHardToUndo === b.patternHardToUndo
+  );
+}
+
 // 着手の前にだけ効く値が、どちらも変わらないか。
 function samePreStartFields(
   next: Pick<ChangedWorkItemValues, "startAfter" | "recording">,
@@ -1388,7 +1425,7 @@ export function applyWorkItemChanges(
           ? null
           : currentChooser
         : changes.patternChosenBy,
-    patternReason: chooserChanged ? null : (item.patternReason ?? null),
+    ...(chooserChanged ? NO_VERDICT : patternVerdictOf(item)),
     patternJudgedAt:
       changes.patternChosenBy === "human" || changes.patternJudgedAt === null
         ? null
@@ -1404,7 +1441,7 @@ export function applyWorkItemChanges(
     next.causedBy !== current ||
     next.pattern !== currentPattern ||
     next.patternChosenBy !== currentChooser ||
-    next.patternReason !== (item.patternReason ?? null) ||
+    !samePatternVerdict(next, patternVerdictOf(item)) ||
     next.patternJudgedAt?.getTime() !== currentJudgedAt?.getTime() ||
     !samePreStartFields(next, item);
   return changed ? next : undefined;
@@ -1440,7 +1477,7 @@ export function createWorkItem(
     causedBy: input.causedBy,
     pattern: input.pattern,
     patternChosenBy: input.patternChosenBy,
-    patternReason: null,
+    ...NO_VERDICT,
     patternJudgedAt: null,
     startAfter: input.startAfter,
     recording: input.recording,
@@ -1538,7 +1575,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       ...restored.value,
       pattern,
       patternChosenBy,
-      patternReason: stored.patternReason ?? null,
+      ...patternVerdictOf(stored),
       patternJudgedAt,
       textUpdatedAt,
     },

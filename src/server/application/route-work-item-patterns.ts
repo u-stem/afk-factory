@@ -239,6 +239,7 @@ async function routeOne(
       kind: item.kind,
       pattern: "requirements_first",
       reason: null,
+      hardToUndo: null,
     });
     deps.log(
       diagnosis(
@@ -304,6 +305,7 @@ async function routeOne(
           readRunSettings(deps, judged.effectiveProductId),
         ),
         reason: result.answer.reason,
+        hardToUndo: result.answer.findings.hardToUndo,
       });
     }
     return "settled";

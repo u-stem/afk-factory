@@ -36,6 +36,7 @@ const LARGE: PatternFindings = {
   openDecisions: false,
   unclearDoneCondition: false,
   largeChange: true,
+  hardToUndo: false,
 };
 
 const REQUIREMENTS: Requirements = {
@@ -84,6 +85,8 @@ type Setup = {
   readonly redoneDesign?: Design;
   /** 人がパターンを選んだ項目にする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
+  /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
+  readonly findings?: Partial<PatternFindings>;
 };
 
 function world(setup: Setup = {}) {
@@ -141,7 +144,12 @@ function world(setup: Setup = {}) {
           sessionId: "s1",
           totalCostUsd: 0.05,
           resultText: "Done.",
-          structuredOutput: { ...LARGE, defectReport: false, reason: "large" },
+          structuredOutput: {
+            ...LARGE,
+            ...setup.findings,
+            defectReport: false,
+            reason: "large",
+          },
           durationMs: 10,
           rateLimit: null,
         }),
@@ -366,6 +374,14 @@ describe("a large item from an Issue that the factory routes", () => {
       "in_review",
       { requirements: false, design: false },
     ]);
+  });
+
+  test("stops after the design of a change that is hard to undo, even with nothing else to look at", async () => {
+    const { start, state } = world({ findings: { hardToUndo: true } });
+
+    await start();
+
+    expect(state()).toEqual({ status: "paused", pause: "design_review" });
   });
 
   test("stops once after the design with a point open, and one approval takes both documents to the pull request", async () => {
