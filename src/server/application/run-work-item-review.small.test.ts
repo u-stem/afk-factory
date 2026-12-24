@@ -592,6 +592,7 @@ function setUp(options: Options = {}) {
         return options.revisionPushes ?? [];
       },
       prBodies: () => [],
+      prBodyHead: () => null,
       listByWorkItem: () => [run, ...(options.otherRuns ?? [])],
       targetShas: () => [],
     },

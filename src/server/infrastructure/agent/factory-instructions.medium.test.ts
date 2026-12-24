@@ -26,7 +26,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to end with a short summary only when there is nothing else to write", () => {
     expect(instructions).toContain(
-      "- 変更をコミットして頼まれたとおりに作業を終え、ここの決まりで書くことが何もないときは、最後のメッセージを、見出しも箇条書きもない 1〜2文の要約だけにしてください。",
+      "- 変更をコミットして頼まれたとおりに作業を終え、ここの決まりで書くことが何もないときは、最後のメッセージを、見出しも箇条書きもない1〜2文の要約だけにしてください。",
     );
   });
 
@@ -44,7 +44,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to fix what the change breaks, and only to report other problems", () => {
     expect(instructions).toContain(
-      "- 頼まれた変更のせいで食い違う所は、範囲に含めて直してください。前からあった別の問題は、直さずに、最後のメッセージに書いてください。",
+      "- 頼まれた変更のせいで食い違う所は、範囲に含めて直してください。前からあった別の問題は、直さずに報告してください。",
     );
   });
 
@@ -84,15 +84,15 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
-  test("tell the agent to rewrite a test that the asked change breaks, without stopping", () => {
+  test("tell the agent that it may rewrite a test when the asked behaviour changed, without stopping", () => {
     expect(instructions).toContain(
-      "- 頼まれた変更で、既存のテストが明らかに通らなくなるときは、止まらずに書き換えてください。",
+      "- 頼まれた振る舞いが変わったときは、既存のテストを書き換えてかまいません。明らかに通らなくなるときも、止まらないでください。",
     );
   });
 
   test("put the permission to rewrite a test before the ban and the rule to stop", () => {
     const positions = [
-      "頼まれた変更で、既存のテストが明らかに",
+      "頼まれた振る舞いが変わったときは",
       "検証を通すためだけに、既存のテストの期待値",
       "頼まれたことと既存のテストが食い違い",
     ].map((part) => instructions.indexOf(part));
@@ -102,13 +102,13 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to name the changed tests and the reason in the last message", () => {
     expect(instructions).toContain(
-      "- 既存のテストの中身を書き換えたり、消したり、飛ばしたりしたときは、最後のメッセージに、どのテストを、なぜ変えたかを書いてください。",
+      "- 既存のテストを書き換えたり、消したり、飛ばしたりしたときは、最後のメッセージに、どのテストを、なぜ変えたかを書いてください。",
     );
   });
 
   test("tell the agent to run commands in the foreground, not to end the turn to wait for one, and to lengthen the timeout of a long one", () => {
     expect(instructions).toContain(
-      "- Bash のコマンドは、前面で動かしてください。裏では動かせないので、終わりを待つと書いて、作業を終えないでください。長くかかるコマンドは、`timeout` を長くしてください。",
+      "- Bash のコマンドは、前面で動かしてください。裏では動かせません。終わりを待つと書いて終えないでください。長くかかるコマンドは、`timeout` を長くしてください。",
     );
   });
 

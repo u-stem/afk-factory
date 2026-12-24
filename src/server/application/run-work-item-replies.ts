@@ -13,6 +13,7 @@ import {
   entryRepliesPrompt,
   type PrBodyAsk,
   prBodyPrompt,
+  type PrBodySince,
 } from "@/server/application/run-work-item-prompts";
 import { findTemplate } from "@/server/application/run-work-item-publish";
 import {
@@ -31,7 +32,6 @@ import type {
   NumberedFinding,
 } from "@/server/domain/pre-pr-review-fix";
 import type { RunLimit } from "@/server/domain/run";
-import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
@@ -186,6 +186,8 @@ type PrBodyRequest = {
   readonly current: string | null;
   /** PR ぜんたいで変えた既存のテストのファイル。あれば、本文にテストの節を頼む。省くと、頼まない。 */
   readonly changedTests?: readonly string[];
+  /** 今の本文を書いた時点と、その後に変わったファイル。省くと、前の実行の確認を、本文に残させない。 */
+  readonly since?: PrBodySince | undefined;
   /** PR 前のレビューの指摘のうち、まだ解けていないもの。あれば、本文と並べて、後の修正で解けたかを頼む。省くと、頼まない。 */
   readonly openFindings?: readonly NumberedFinding[];
 };
@@ -204,11 +206,7 @@ async function prBodyAsk(
     nextNonce: () => context.deps.ids.generate(),
     changedTests: body.changedTests ?? [],
     openFindings: body.openFindings ?? [],
-    // 取り込みのマージをした実行の起点は、ファクトリーのマージのコミットなので、マージする前の先頭を使う。
-    previousHead: (context.resolution?.headSha ?? context.base).slice(
-      0,
-      SHORT_SHA_LENGTH,
-    ),
+    since: body.since,
     merged: context.resolution !== null,
   };
 }

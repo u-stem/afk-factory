@@ -433,6 +433,14 @@ export interface RunRepository {
   prBodies(originRunId: string): readonly string[];
 
   /**
+   * `prBodies` の先頭の文を書いた実行が、push したコミットを返す。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @returns コミット。文を書いた実行がないか、その実行が push を記録していなければ null。
+   */
+  prBodyHead(originRunId: string): string | null;
+
+  /**
    * `runId` の実行より後に、同じ PR への実行が push したかを答える。
    *
    * 後かどうかは、始めた時刻と、同じなら実行の番号(`attempt`)で決める(`lastPushedSha` と同じ並び)。

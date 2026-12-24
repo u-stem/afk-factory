@@ -50,6 +50,7 @@ import {
 } from "@/server/application/run-work-item-flow";
 import {
   type ConflictResolution,
+  type PrBodySince,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
@@ -116,6 +117,7 @@ import { carriedOver } from "@/server/domain/pr-claim-check";
 import type { LaterResolution } from "@/server/domain/pre-pr-review-fix";
 import { changedTestFiles } from "@/server/domain/review-flags";
 import { type RunLimit, workTreeOwnerId } from "@/server/domain/run";
+import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
 
@@ -961,6 +963,7 @@ export async function reviseWork(
   const read = await tryReadRangeChanges(context, verified.head);
   const replied = await recordEntryReplies(context, requestOf(context), true, {
     current: copies[0] ?? null,
+    since: await changedSinceBody(context, originRunId, verified.head),
     openFindings: open?.findings ?? [],
     changedTests:
       read === undefined
@@ -1156,6 +1159,31 @@ async function readRangeChanges(
     head,
   );
   return { changes, counted: await readChangeDiff(context, head) };
+}
+
+// 今の本文を書いた実行が push したコミットから、この実行の先頭までに変わったファイルを読む。取り込んだ変更と、間に入った人のコミットも入る。
+// 時点が分からないか、差分を読めないときは undefined にする。答えは公開の前に保存するので、ここで失敗にして、答えを失わないため。
+async function changedSinceBody(
+  context: RunContext,
+  originRunId: string,
+  head: string,
+): Promise<PrBodySince | undefined> {
+  const { deps, run } = context;
+  const written = deps.runs.prBodyHead(originRunId);
+  if (written === null) return undefined;
+  try {
+    const changes = await deps.git.treeDiff(run.repository, written, head);
+    return {
+      head: written.slice(0, SHORT_SHA_LENGTH),
+      paths: changes.map((change) => change.path),
+    };
+  } catch (error) {
+    deps.logError(
+      `Failed to read the changes since the body of run ${run.id}:`,
+      error,
+    );
+    return undefined;
+  }
 }
 
 // `readRangeChanges` の、失敗しない版。読めなければ、ログに残して undefined を返す。

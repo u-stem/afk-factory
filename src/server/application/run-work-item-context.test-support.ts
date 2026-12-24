@@ -602,6 +602,7 @@ export function fakeContext(
         listConflictResolutions: unused,
         listRevisionPushes: unused,
         prBodies: unused,
+        prBodyHead: unused,
         targetShas: unused,
         listByWorkItem: unused,
       },

@@ -104,6 +104,7 @@ export type RunWorkItemDeps = {
     | "listConflictResolutions"
     | "listRevisionPushes"
     | "prBodies"
+    | "prBodyHead"
     | "targetShas"
     | "listByWorkItem"
   >;

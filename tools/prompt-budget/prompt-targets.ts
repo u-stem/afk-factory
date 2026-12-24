@@ -40,6 +40,7 @@ import {
   implementPrompt,
   MAX_CHANGED_TESTS_IN_PROMPT,
   MAX_COMMIT_SUBJECTS_IN_PROMPT,
+  MAX_FILES_SINCE_BODY_IN_PROMPT,
   type PrBodyAsk,
   prBodyPrompt,
   type PrTemplate,
@@ -454,7 +455,10 @@ function bodyAsksOf(
       openFindingsOf(sample).flatMap((openFindings) =>
         BOTH.map((merged) => ({
           kind: "revise" as const,
-          previousHead: sample.word,
+          since: {
+            head: sample.word,
+            paths: times(MAX_FILES_SINCE_BODY_IN_PROMPT + 1, sample.word),
+          },
           current: sample.body,
           template,
           nextNonce: sampleNonce,
