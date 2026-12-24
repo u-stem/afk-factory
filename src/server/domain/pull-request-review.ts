@@ -347,12 +347,12 @@ export function unconfinedReads(
  * レビュー報告の指摘の印。レビューコメントの慣習の前置きの語である。
  *
  * 並びは、直す必要の強い順である。レビューの頼み、GitHub への投稿、画面の並びが、この順を使う。
- * - `must`: マージの前に、直さなければならない。壊れる、安全でない、データを失う、決まりに反する、マージしたくない本物の欠陥
- * - `imo`: レビューした側が、変更か別の案を勧める。決めるのは、書いた側
- * - `nits`: 小さな点。名前、綴り、書き方。マージを止めない
+ * - `must`: 実害がある。壊れる、安全でない、データを失う、頼まれたことを満たさない。直す
+ * - `nits`: 実害はないが、決まりか事実に反すると示せる。規約、誤字、古い文書。直す
+ * - `imo`: どちらでもない提案。直すかは、書いた側が決める。直さないなら、理由を書く
  * - `q`: 質問。答えが出るまで、直しは求めない
  */
-export const FINDING_LABELS = ["must", "imo", "nits", "q"] as const;
+export const FINDING_LABELS = ["must", "nits", "imo", "q"] as const;
 
 /** レビュー報告の指摘の印。 */
 export type FindingLabel = (typeof FINDING_LABELS)[number];

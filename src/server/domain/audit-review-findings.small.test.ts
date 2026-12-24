@@ -264,7 +264,7 @@ describe("excerptReviewFindings", () => {
         .split("\n")
         .filter((line) => line.startsWith("["))
         .map((line) => line.split(" ")[1]),
-    ).toEqual(["must", "imo", "nits", "q"]);
+    ).toEqual(["must", "nits", "imo", "q"]);
   });
 
   test("puts the newer review first among the same label", () => {

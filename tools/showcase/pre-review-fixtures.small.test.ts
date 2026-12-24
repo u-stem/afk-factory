@@ -25,8 +25,8 @@ describe("preReviewOutput", () => {
 
     expect(report?.findings.map((finding) => finding.label)).toEqual([
       "must",
-      "imo",
       "nits",
+      "imo",
       "q",
     ]);
   });
@@ -46,8 +46,8 @@ describe("preReviewFixAnswers", () => {
   test("fixes two, declines one and answers the question", () => {
     expect(preReviewFixAnswers().map((answer) => answer.status)).toEqual([
       "fixed",
-      "declined",
       "fixed",
+      "declined",
       "answered",
     ]);
   });

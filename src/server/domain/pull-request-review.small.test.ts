@@ -565,10 +565,10 @@ describe("toReviewReport", () => {
     expect(report?.findings.map((kept) => kept.title)).toEqual([
       "M1",
       "M2",
-      "I1",
-      "I2",
       "N1",
       "N2",
+      "I1",
+      "I2",
       "Q1",
     ]);
   });
@@ -758,7 +758,7 @@ describe("toReviewReport, the verdicts on the previous findings", () => {
 
 describe("FINDING_LABELS", () => {
   test("names the four labels of a finding, which the agent is asked to pick from", () => {
-    expect([...FINDING_LABELS]).toEqual(["must", "imo", "nits", "q"]);
+    expect([...FINDING_LABELS]).toEqual(["must", "nits", "imo", "q"]);
   });
 });
 
@@ -1413,7 +1413,7 @@ describe("settledPreviousFindings", () => {
 });
 
 describe("isFindingLabel", () => {
-  test.each(["must", "imo", "nits", "q"])("accepts %s", (value) => {
+  test.each(["must", "nits", "imo", "q"])("accepts %s", (value) => {
     expect(isFindingLabel(value)).toBe(true);
   });
 

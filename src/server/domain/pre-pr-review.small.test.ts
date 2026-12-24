@@ -117,14 +117,14 @@ describe("findingCountsOf", () => {
           finding("q"),
         ],
       }),
-    ).toEqual({ must: 2, imo: 0, nits: 1, q: 1 });
+    ).toEqual({ must: 2, nits: 1, imo: 0, q: 1 });
   });
 
   test("counts nothing for a report without findings", () => {
     expect(findingCountsOf({ findings: [] })).toEqual({
       must: 0,
-      imo: 0,
       nits: 0,
+      imo: 0,
       q: 0,
     });
   });

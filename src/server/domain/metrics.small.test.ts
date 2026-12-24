@@ -632,7 +632,7 @@ describe("computeMetrics of the reviews", () => {
       costUsdPerExecutedReview: null,
       costUsdPerReadOnlyReview: null,
       activeMsPerReview: null,
-      findingCounts: { must: 0, imo: 0, nits: 0, q: 0 },
+      findingCounts: { must: 0, nits: 0, imo: 0, q: 0 },
       findingTotal: 0,
       withoutFindings: { numerator: 0, denominator: 0 },
       withMust: { numerator: 0, denominator: 0 },
@@ -641,8 +641,8 @@ describe("computeMetrics of the reviews", () => {
         counts: NO_OUTCOMES,
         countsByLabel: {
           must: NO_OUTCOMES,
-          imo: NO_OUTCOMES,
           nits: NO_OUTCOMES,
+          imo: NO_OUTCOMES,
           q: NO_OUTCOMES,
         },
       },
@@ -731,7 +731,7 @@ describe("computeMetrics of the reviews", () => {
     test("counts the findings by label", () => {
       const { reviews } = computeMetrics({ ...EMPTY, reviews: FINDINGS });
 
-      expect(reviews.findingCounts).toEqual({ must: 2, imo: 0, nits: 2, q: 1 });
+      expect(reviews.findingCounts).toEqual({ must: 2, nits: 2, imo: 0, q: 1 });
     });
 
     test("totals the findings", () => {
@@ -1056,8 +1056,8 @@ describe("computeMetrics of the finding outcomes", () => {
 
     expect(reviews.findingOutcomes.countsByLabel).toEqual({
       must: { ...NO_OUTCOMES, fixed: 1 },
-      imo: NO_OUTCOMES,
       nits: { ...NO_OUTCOMES, declined: 2 },
+      imo: NO_OUTCOMES,
       q: NO_OUTCOMES,
     });
   });

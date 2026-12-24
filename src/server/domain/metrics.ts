@@ -714,8 +714,8 @@ function computeFindingOutcomes(
   const counts = emptyOutcomeCounts();
   const countsByLabel: Record<FindingLabel, Record<FindingOutcome, number>> = {
     must: emptyOutcomeCounts(),
-    imo: emptyOutcomeCounts(),
     nits: emptyOutcomeCounts(),
+    imo: emptyOutcomeCounts(),
     q: emptyOutcomeCounts(),
   };
   for (const finding of findings) {
@@ -742,8 +742,8 @@ function labelListsOf(
 function findingTally(labelLists: readonly (readonly FindingLabel[])[]) {
   const findingCounts: Record<FindingLabel, number> = {
     must: 0,
-    imo: 0,
     nits: 0,
+    imo: 0,
     q: 0,
   };
   for (const label of FINDING_LABELS) {

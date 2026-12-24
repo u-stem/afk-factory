@@ -16,7 +16,7 @@ import { expect, test } from "./fixtures";
 const TEXTS = [
   "古いサーバーの応答に `startAfter` がないと、`afkctl` が `RangeError` で終わる",
   "`GH_TOKEN` か `GITHUB_TOKEN` があれば、そのトークンだけを使う",
-  "指摘を直した後の最初の再レビューでは、IMO と NITS だけでも1回は自動で修正に渡す",
+  "指摘を直した後の最初の再レビューでは、NITS と IMO だけでも1回は自動で修正に渡す",
 ];
 
 // `Phrases` が付ける class のうち、改行に効くものだけを写す。

@@ -663,8 +663,8 @@ export function matchInlineComments(
 // 指摘の印の、ファクトリーが決める見出し。レビューコメントの慣習の前置きで、大文字を角括弧で囲む。
 const LABEL_HEADINGS = {
   must: "[MUST]",
-  imo: "[IMO]",
   nits: "[NITS]",
+  imo: "[IMO]",
   q: "[Q]",
 } as const satisfies Record<ReviewFinding["label"], string>;
 

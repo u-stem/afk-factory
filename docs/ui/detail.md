@@ -2445,7 +2445,7 @@
       - リンクは押せる形にせず、画像は出さない
   - 指摘の一覧は、レビュー結果のタブの縮めた一覧と同じ部品である（`CompactFinding`）
     - 指摘は、1件1行で、場所、印、題を出す
-      - 印は、文字（MUST、IMO、NITS、Q）で伝える
+      - 印は、文字（MUST、NITS、IMO、Q）で伝える
     - 行を押すと、本文が、その場で開く
     - 本文は、レビュー結果のタブと同じ安全な Markdown の経路で出す
       - リンクは押せる形にせず、画像は出さない
@@ -3507,7 +3507,7 @@
        - 行がなければ、パスだけを出す
        - パスがない指摘（PR 全体への指摘）は、コードの字体にせず、「PR 全体」と出す
          - 文の SSOT は `src/shared/review-report-text.ts` の `REVIEW_PR_LEVEL_TEXT` である
-     - 印は、「MUST」「IMO」「NITS」「Q」の英大文字で出す
+     - 印は、「MUST」「NITS」「IMO」「Q」の英大文字で出す
        - 文の SSOT は `src/shared/review-report-text.ts` の `REVIEW_FINDING_LABEL_TEXT` である
        - 色では分けない（[principles.md](./principles.md) の「色」）
      - 題が空の件は、題の見出しを付けない

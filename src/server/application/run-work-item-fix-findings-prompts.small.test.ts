@@ -98,15 +98,19 @@ describe("fixFindingsPrompt", () => {
     );
   });
 
-  test("tells to fix a correct finding even when it is light", () => {
+  test("tells to fix the harm and what breaks a rule", () => {
+    expect(prompt()).toContain("- `must` と `nits` は、直してください。");
+  });
+
+  test("leaves the choice on a suggestion to the agent", () => {
     expect(prompt()).toContain(
-      "指摘が正しければ、軽いものでも、直してください",
+      "- `imo` は提案です。良くなるときだけ直してください。",
     );
   });
 
   test("tells when it may leave a finding", () => {
     expect(prompt()).toContain(
-      "指摘が誤っているとき、頼まれた範囲を大きく超えるとき",
+      "誤りだと示せるとき、頼まれた範囲を大きく超えるとき",
     );
   });
 
@@ -141,9 +145,7 @@ describe("fixFindingsPrompt", () => {
   });
 
   test("tells not to rewrite the history or switch the branch", () => {
-    expect(prompt()).toContain(
-      "amend、rebase、reset、ブランチの切り替えは、しないでください",
-    );
+    expect(prompt()).toContain("amend、rebase、reset、ブランチの切り替えと、");
   });
 
   test("tells not to change the CI files", () => {
@@ -151,13 +153,13 @@ describe("fixFindingsPrompt", () => {
   });
 
   test("tells that a question needs an answer, not a fix", () => {
-    expect(prompt([finding({ label: "q" })])).toContain(
-      "印が `q` の指摘は、質問です",
-    );
+    expect(prompt([finding({ label: "q" })])).toContain("- `q` は質問です");
   });
 
   test("tells that nothing needs a commit when no finding needs a fix", () => {
-    expect(prompt()).toContain("何もコミットしないで構いません");
+    expect(prompt()).toContain(
+      "直すものがなければ、コミットしないで構いません",
+    );
   });
 });
 

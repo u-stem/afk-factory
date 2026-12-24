@@ -204,7 +204,7 @@ export const runRecord = z.object({
       costUsd: z.number(),
       // レビューした記録だけが持つ。それ以外は null。
       findingCounts: z
-        .object({ must: count, imo: count, nits: count, q: count })
+        .object({ must: count, nits: count, imo: count, q: count })
         .nullable(),
       // 指摘を直した結果の、件数だけ。直していない件数は、見送った指摘と、直せなかった指摘の合計。理由の文は返さない。直しの記録がなければ null。
       fixCounts: z
