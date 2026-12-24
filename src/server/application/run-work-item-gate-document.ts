@@ -239,7 +239,8 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
   findLatest: (deps, owner) => deps.runRequirements.findLatestOfFlow(owner),
   record: (deps, run, content) =>
     deps.runRequirements.record({ ...content, ...run }),
-  prompt: requirementsPrompt,
+  prompt: (item, nextNonce, redo, { methods }) =>
+    requirementsPrompt(item, nextNonce, redo, methods),
   reportPrompt: (_context, retry, { exceeded }, answer) =>
     requirementsReportPrompt(retry, exceeded, answer),
   format: ({ deps }) => ({

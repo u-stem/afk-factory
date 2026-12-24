@@ -1596,6 +1596,7 @@ describe("createRunWorkItem", () => {
     test.each([
       ["implementation", "afk-implement.md"],
       ["design_first", "afk-design.md"],
+      ["requirements_first", "afk-requirements.md"],
     ] as const)(
       "puts the method of the repository in the first prompt of %s",
       async (pattern, name) => {

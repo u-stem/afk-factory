@@ -1181,10 +1181,15 @@ export const PROMPT_TARGETS = {
     }
   },
   requirementsPrompt: (sample) => [
-    requirementsPrompt(itemOf(sample), sampleNonce),
+    requirementsPrompt(itemOf(sample), sampleNonce, undefined, METHODS),
     ...requirementsOf(sample).flatMap((previous: Requirements) =>
       redoNotesOf(sample).map((notes) =>
-        requirementsPrompt(itemOf(sample), sampleNonce, { previous, notes }),
+        requirementsPrompt(
+          itemOf(sample),
+          sampleNonce,
+          { previous, notes },
+          METHODS,
+        ),
       ),
     ),
   ],

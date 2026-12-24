@@ -25,15 +25,15 @@
 
 次のファイルを、リポジトリの既定のブランチに入れます。
 
-| したいこと                           | 書く所                                     |
-| ------------------------------------ | ------------------------------------------ |
-| 書き方や決まりを守らせる             | `CLAUDE.md`（なければ `AGENTS.md`）        |
-| 必ず通す検証を決める                 | `.afk-factory/config.json` の `checks`     |
-| 作業の前にコマンドを流す             | `.afk-factory/config.json` の `setup`      |
-| PR の本文に欄を足す                  | `.afk-factory/config.json` の `prTemplate` |
-| 作業の手順を教える                   | `.claude/skills/`                          |
-| 使わせない道具やコマンドを決める     | `.claude/settings.json` の `permissions`   |
-| 設計、実装、レビューの進め方を変える | `.afk-factory/methods/`                    |
+| したいこと                                 | 書く所                                     |
+| ------------------------------------------ | ------------------------------------------ |
+| 書き方や決まりを守らせる                   | `CLAUDE.md`（なければ `AGENTS.md`）        |
+| 必ず通す検証を決める                       | `.afk-factory/config.json` の `checks`     |
+| 作業の前にコマンドを流す                   | `.afk-factory/config.json` の `setup`      |
+| PR の本文に欄を足す                        | `.afk-factory/config.json` の `prTemplate` |
+| 作業の手順を教える                         | `.claude/skills/`                          |
+| 使わせない道具やコマンドを決める           | `.claude/settings.json` の `permissions`   |
+| 要件、設計、実装、レビューの進め方を変える | `.afk-factory/methods/`                    |
 
 - サブフォルダにある `CLAUDE.md` は、読みません
   - `@` で取り込んだファイルも、読みません
@@ -55,7 +55,7 @@
 - 「新しく作る」を押すと、ひな形の入ったリポジトリを作れます
 - 指示は、直下の `instructions.md` に書きます
 - skill、MCP サーバー、フックも置けます
-- 設計、実装、レビューの進め方は、`methods/` に置きます
+- 要件、設計、実装、レビューの進め方は、`methods/` に置きます
 
 1回の実行に使える時間と金額も、プロダクトの設定で変えられます。
 
