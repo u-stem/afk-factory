@@ -113,6 +113,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 不具合の報告かの問いを足したので、さらに上げた。ラベルのない不具合の Issue を、原因の項目に結べるようにするのに要る。
   // 大きさの目安に、テストと文書を数えないことを足したので、さらに上げた。書かないと、本体のコードが少ない変更も、大きいと読むことがある。
   patternRoutingPrompt: 1_300,
+  // 原因の語4つの意味と、区切りごとの説明を持つ。どちらも、語の取り違えと、ログの中の指示に従うことを防ぐのに要る。
+  ciDiagnosisPrompt: 1_500,
   assistantSystemPrompt: 900,
   assistantQuestionPrompt: 200,
   // 観点の行と、その語の意味を足したので上げた。書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増える。

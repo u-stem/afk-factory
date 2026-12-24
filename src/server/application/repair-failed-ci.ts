@@ -1,0 +1,559 @@
+import { agentUnavailable } from "@/server/application/agent-availability";
+import {
+  ciDiagnosisPrompt,
+  type CiDiagnosisSubject,
+} from "@/server/application/ci-repair-prompts";
+import type { CiReviewHold } from "@/server/application/ci-review-hold";
+import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import type { CurrentCiRepair } from "@/server/application/current-ci-repair";
+import type { FactoryStop } from "@/server/application/factory-stops";
+import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { CiDiagnosisFormat } from "@/server/application/ports/ci-diagnosis-format";
+import type {
+  CiRepair,
+  CiRepairStore,
+} from "@/server/application/ports/ci-repair-store";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubCiJobs } from "@/server/application/ports/github-ci-jobs";
+import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
+import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type {
+  InReviewRun,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import type {
+  PullRequestCi,
+  SeenPullRequest,
+} from "@/server/application/pull-request-ci";
+import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { QueryBackoff } from "@/server/application/query-backoff";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
+import {
+  type FailedCheckLog,
+  reviewCiOf,
+} from "@/server/application/review-ci";
+import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
+import {
+  diagnosis,
+  judgeWithoutTools,
+  type ToollessJudgementDeps,
+} from "@/server/application/toolless-judgement";
+import {
+  answeredCause,
+  CI_DIAGNOSIS_LIMITS,
+  CI_MATERIALS_RETRY_MS,
+  type CiDiagnosisAnswer,
+  combinedCause,
+  isFetchFailureOnly,
+} from "@/server/domain/ci-failure-cause";
+import {
+  type CiFailureCause,
+  ciRepairActor,
+  type CiRepairGiveUp,
+  type CiRepairHold,
+  judgeCiRepair,
+} from "@/server/domain/ci-repair";
+import { ciProgress } from "@/server/domain/commit-checks";
+
+/** 見張りが使う、保存先とポート。 */
+type Deps = ToollessJudgementDeps & {
+  readonly runs: Pick<
+    RunRepository,
+    "listInReview" | "listPaused" | "lastPushedSha"
+  >;
+  readonly currentRepair: CurrentCiRepair;
+  readonly ciRepairs: Pick<CiRepairStore, "hold" | "giveUp">;
+  /** 取り込みが読んだ PR の値。始めてよいかを、GitHub に問い合わせ直さずに確かめるため。 */
+  readonly ci: Pick<PullRequestCi, "seen">;
+  readonly conflicts: Pick<PullRequestConflicts, "has">;
+  /** PR の衝突が、人が動かないと解消されないか。人の出番と同じ判断(`conflictNeedsPerson`)を渡す。 */
+  readonly conflictNeedsPerson: (
+    workItemId: string,
+    originRunId: string,
+  ) => boolean;
+  readonly changeRequests: Pick<
+    ChangeRequestRepository,
+    "findQueued" | "listMarksByPullRequest"
+  >;
+  readonly reviewHold: CiReviewHold;
+  /** 新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。 */
+  readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
+  readonly ciJobs: GithubCiJobs;
+  readonly jobLogs: Pick<GithubReviewPullRequests, "readJobLog">;
+  readonly pullRequests: Pick<PullRequestHost, "states">;
+  readonly git: Pick<
+    GitWorkspace,
+    "sync" | "mergeBase" | "treeDiff" | "textDiff"
+  >;
+  /** 複製に触る git を、ほかの git と1つずつ流す錠。 */
+  readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
+  /** 回数の上限に当たったときに、問い合わせを控える時刻。PR の取り込みと同じものを渡す。 */
+  readonly backoff: QueryBackoff;
+  readonly format: CiDiagnosisFormat;
+  /** 区切りの名前に付ける、推測できない値を作る。 */
+  readonly ids: IdGenerator;
+  /** 判断ごとの診断の1行などを、ログに残す。CI のログの文も、エージェントの文も渡さない。 */
+  readonly log: (message: string) => void;
+};
+
+/** CI の失敗の見張りの1回分。 */
+export type RepairFailedCi = {
+  /**
+   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分ける。
+   *
+   * @param signal 止める合図。出たら、次の失敗に進まず、動いているエージェントを止める。
+   */
+  round(signal: AbortSignal): Promise<void>;
+};
+
+// 判断の名前。ログの文に入る。
+const LABEL = "CI diagnosis";
+
+type PullRequestRun = InReviewRun & { readonly prNumber: number };
+
+// 扱う失敗1つ。
+type Target = { readonly run: PullRequestRun; readonly repair: CiRepair };
+
+// 原因を分けた答え。
+type Verdict = {
+  readonly cause: CiFailureCause;
+  readonly reason: CiRepairGiveUp;
+};
+
+/**
+ * 原因を分けた終わり方。
+ *
+ * - `verdict`: 原因を決めたか、決められないと分かった
+ * - `hold`: 始めない理由に当たった
+ * - `retry`: 材料を読めなかった。次の回に読み直す
+ * - `later`: 失敗が今の先頭のものでなくなったか、問い合わせを控えるか、止める合図が出た。何も書かない
+ */
+type Outcome =
+  | ({ readonly kind: "verdict" } & Verdict)
+  | { readonly kind: "hold"; readonly reason: CiRepairHold }
+  | { readonly kind: "retry" }
+  | { readonly kind: "later" };
+
+/**
+ * 失敗ごとに、回をまたいで覚えること。鍵は `memoryKeyOf`。サーバーを起こし直すと消える。
+ */
+type Memory = {
+  /** 材料を、続けて読めなくなった時刻(UTC のミリ秒)。 */
+  readonly unreadSince: Map<string, number>;
+  /** 分けたが、PR を読み直せずに、まだ書いていない原因。判断を、回ごとにやり直さないため。 */
+  readonly verdicts: Map<string, Verdict>;
+};
+
+const LATER: Outcome = { kind: "later" };
+const RETRY: Outcome = { kind: "retry" };
+const UNREADABLE: Verdict = {
+  cause: "undecided",
+  reason: "materials_unreadable",
+};
+
+/**
+ * 確認待ちの PR の、CI の失敗の原因を分けるユースケースを作る。
+ *
+ * PR の取り込みが記録した失敗(`detected`)のうち、確認待ちの項目の、ファクトリーが作った PR のものだけを扱う。
+ * 失敗ごとの流れは、次のとおり。
+ * 1. 始めてよいかを確かめる(`judgeCiRepair`)。始めなければ、理由を書く。理由は、項目の画面と、人の出番に出る
+ * 2. 失敗したチェックとログを、GitHub から読む
+ * 3. 依存の取得の失敗だけのジョブを、決まった形の行から見分ける(`isFetchFailureOnly`)
+ * 4. 残りのジョブの原因を、道具を渡さないエージェントに、1回だけ答えさせる(`judgeWithoutTools`)
+ * 5. ジョブごとの原因を1つにまとめ(`combinedCause`)、PR と記録を読み直してから、書く
+ *
+ * 原因が分かった失敗も、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
+ * コードも GitHub も変えない。
+ * 読み出しの一時的な失敗は、`CI_MATERIALS_RETRY_MS` の間、次の回に読み直す。過ぎれば、原因を決められないものとして人に渡す。
+ * 時間は、読めない回が続く間だけ数える。始めない理由か、問い合わせの控えを挟めば、数え直す。
+ * 原因を分けた後に PR を読み直せなければ、原因を覚え、次の回は読み直すだけにする。
+ * 人に知らせた失敗は、原因を書くまで、その理由を残す(`hold`)。
+ * 回数の上限に当たったら、結論を書かず、PR の取り込みと一緒に、問い合わせを控える。
+ * 利用の上限と更新の準備で判断を断られたときは、結論を書かず、次の回に始め直す。
+ * 判断は、サーバーで1つずつ流す。1つの失敗の例外は、記録して、次の失敗へ進む。
+ *
+ * @param deps 失敗と実行と修正依頼の保存先、PR の値の置き場、gh と git、エージェント、ログ。
+ */
+export function createRepairFailedCi(deps: Deps): RepairFailedCi {
+  let running = false;
+  const memory: Memory = { unreadSince: new Map(), verdicts: new Map() };
+  return {
+    async round(signal) {
+      // 流す回は1つだけ。判定から立てるまでに await を挟まない。
+      if (running) return;
+      running = true;
+      try {
+        const targets = targetsOf(deps);
+        const keys = new Set(targets.map(({ repair }) => memoryKeyOf(repair)));
+        for (const entries of [memory.unreadSince, memory.verdicts]) {
+          for (const key of entries.keys()) {
+            if (!keys.has(key)) entries.delete(key);
+          }
+        }
+        for (const target of targets) {
+          if (signal.aborted) return;
+          if (backsOff(deps)) {
+            memory.unreadSince.clear();
+            return;
+          }
+          await handleSafely(deps, target, memory, signal);
+        }
+      } finally {
+        running = false;
+      }
+    },
+  };
+}
+
+// 同じ先頭の失敗は、通った後に落ち直しても ID が同じなので、見つけた時刻も合わせる。
+function memoryKeyOf({ id, detectedAt }: CiRepair): string {
+  return `${id}:${detectedAt.getTime()}`;
+}
+
+// 始めない理由を書く。
+// 人が動く理由は、人が動く別の理由にだけ替える。消すと、同じ失敗が、人の出番の一覧から消えて戻るため。
+function hold(deps: Deps, repair: CiRepair, reason: CiRepairHold | null): void {
+  const told = ciRepairActor(repair) === "person";
+  if (told && ciRepairActor({ state: "detected", reason }) === "factory") {
+    return;
+  }
+  deps.ciRepairs.hold(repair.id, reason);
+}
+
+function backsOff(deps: Deps): boolean {
+  return deps.clock.now().getTime() < deps.backoff.untilMs();
+}
+
+// 回数の上限に当たったことを書く。次の回から、取り込みも見張りも、問い合わせを控える。
+function backOff(deps: Deps, { repository }: PullRequestRun): Outcome {
+  deps.backoff.set(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
+  deps.log(
+    `GitHub rate limit reached while reading the CI of ${repository}; skip the reads for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
+  );
+  return LATER;
+}
+
+// 確認待ちの項目ごとの、今の PR の、見つけたままの失敗。初期設定の項目の PR も含める。始めない理由を書くため。
+function targetsOf(deps: Deps): readonly Target[] {
+  const seen = new Set<string>();
+  return deps.runs.listInReview().flatMap((run) => {
+    // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+    if (seen.has(run.workItemId)) return [];
+    seen.add(run.workItemId);
+    const { prNumber } = run;
+    const repair = deps.currentRepair(run.id);
+    return prNumber === null || repair?.state !== "detected"
+      ? []
+      : [{ run: { ...run, prNumber }, repair }];
+  });
+}
+
+async function handleSafely(
+  deps: Deps,
+  target: Target,
+  memory: Memory,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    await handle(deps, target, memory, signal);
+  } catch (error) {
+    deps.logError("Failed to look into a failed CI", error);
+  }
+}
+
+async function handle(
+  deps: Deps,
+  target: Target,
+  memory: Memory,
+  signal: AbortSignal,
+): Promise<void> {
+  const { run, repair } = target;
+  const key = memoryKeyOf(repair);
+  // サーバーを起こした後に、まだ読んでいない PR と、先頭が替わった PR は、取り込みを待つ。
+  const pullRequest = deps.ci.seen(run.id);
+  if (pullRequest === undefined || pullRequest.headSha !== repair.headSha) {
+    return;
+  }
+  const held = holdOf(deps, target, pullRequest);
+  if (held !== null) {
+    memory.unreadSince.delete(key);
+    // 待つ間に CI が流し直されうるので、覚えた原因も使わない。
+    memory.verdicts.delete(key);
+    if (held !== "item_gone") hold(deps, repair, held);
+    return;
+  }
+  const known = memory.verdicts.get(key);
+  if (known !== undefined) {
+    await settle(deps, target, known, memory);
+    return;
+  }
+  const unavailable = await agentUnavailable(deps);
+  hold(deps, repair, unavailable?.reason ?? null);
+  if (unavailable !== undefined) {
+    memory.unreadSince.delete(key);
+    return;
+  }
+
+  const outcome = await diagnose(deps, target, signal);
+  if (outcome.kind !== "retry") memory.unreadSince.delete(key);
+  switch (outcome.kind) {
+    case "later":
+      return;
+    case "hold":
+      hold(deps, repair, outcome.reason);
+      return;
+    case "retry":
+      readAgainOrGiveUp(deps, repair, memory);
+      return;
+    case "verdict":
+      memory.verdicts.set(key, outcome);
+      await settle(deps, target, outcome, memory);
+  }
+}
+
+// 材料を読めなかった回の後始末。読めない回が長く続いたら、人に渡す。
+function readAgainOrGiveUp(
+  deps: Deps,
+  repair: CiRepair,
+  { unreadSince }: Memory,
+): void {
+  const key = memoryKeyOf(repair);
+  const now = deps.clock.now().getTime();
+  const since = unreadSince.get(key) ?? now;
+  unreadSince.set(key, since);
+  if (now - since >= CI_MATERIALS_RETRY_MS) giveUp(deps, repair, UNREADABLE);
+}
+
+// 始めない理由。始めてよければ null。項目が削除されていれば `item_gone`。
+// 確かめに使う記録を読めなければ、始めない。
+function holdOf(
+  deps: Deps,
+  { run, repair }: Target,
+  pullRequest: SeenPullRequest,
+): CiRepairHold | "item_gone" | null {
+  try {
+    const item = deps.workItems.findById(run.workItemId);
+    if (item === undefined) return "item_gone";
+    return judgeCiRepair({
+      kind: run.workItemKind,
+      autoRun: deps.settings.get().autoRun,
+      defaultBranch: run.defaultBranch,
+      baseRefName: pullRequest.baseRefName,
+      headSha: repair.headSha,
+      pushedSha: deps.runs.lastPushedSha(run.id),
+      approved: pullRequest.approved,
+      autoMerge: pullRequest.autoMerge,
+      commentIntake: commentIntakeOf(deps, run.workItemId, run.id, null),
+      review: deps.reviewHold(item, run, repair.headSha),
+      queued: deps.changeRequests.findQueued(run.workItemId) !== undefined,
+      conflicting: deps.conflicts.has(run.id),
+      conflictNeedsPerson: deps.conflictNeedsPerson(run.workItemId, run.id),
+      // 枠は、原因を分けるのに使わない。自動進行の切れは、`autoRun` が言う。
+      factoryHolds: deps
+        .factoryStops(false)
+        .flatMap((stop) =>
+          stop === "busy" || stop === "auto_run_off" ? [] : [stop],
+        ),
+    });
+  } catch (error) {
+    deps.logError("Failed to read the records of a failed CI", error);
+    return "state_unreadable";
+  }
+}
+
+// 失敗したチェックとログを読み、原因を分ける。
+async function diagnose(
+  deps: Deps,
+  { run, repair }: Target,
+  signal: AbortSignal,
+): Promise<Outcome> {
+  const read = await deps.ciJobs.readHeadChecks(run.repository, run.prNumber);
+  if (!read.ok) {
+    return read.failure === "gh_rate_limited" ? backOff(deps, run) : RETRY;
+  }
+  const checks = read.value;
+  if (checks === null) return RETRY;
+  // 先頭が替わったか、チェックが動き直していれば、取り込みが結果を書くのを待つ。
+  if (
+    checks.state !== "open" ||
+    checks.headSha !== repair.headSha ||
+    ciProgress(checks) === "running"
+  ) {
+    return LATER;
+  }
+  const logs = await readLogs(deps, run, reviewCiOf(checks, repair.headSha));
+  if (logs === undefined) {
+    // 件数の上限で読まなかった分に失敗があるときは、読めないものとする。なければ、流し直して通ったので、取り込みに任せる。
+    return checks.omitted > 0 ? { kind: "verdict", ...UNREADABLE } : LATER;
+  }
+  if (logs === "rate_limited") return backOff(deps, run);
+  if (logs === "failed") return RETRY;
+  return divide(deps, run, repair, logs, signal);
+}
+
+// 失敗したジョブのログを読む。通信などの失敗は、ログがないことと分け、`failed` にする。次の回に読み直すため。失敗したチェックがなければ、何も読まず、undefined を返す。
+async function readLogs(
+  deps: Deps,
+  run: PullRequestRun,
+  ci: ReturnType<typeof reviewCiOf>,
+): Promise<readonly FailedCheckLog[] | "rate_limited" | "failed" | undefined> {
+  const failures: string[] = [];
+  const read = await collectFailedJobLogs(
+    {
+      readJobLog: async (repository, jobId) => {
+        const answer = await deps.jobLogs.readJobLog(repository, jobId);
+        if (!answer.ok) failures.push(answer.failure);
+        return answer;
+      },
+    },
+    run.repository,
+    ci,
+  );
+  if (failures.includes("gh_rate_limited")) return "rate_limited";
+  if (failures.length > 0) return "failed";
+  return "logs" in read ? read.logs : undefined;
+}
+
+// ログのあるジョブの原因を、決まりとエージェントで分け、1つにまとめる。
+async function divide(
+  deps: Deps,
+  run: PullRequestRun,
+  repair: CiRepair,
+  logs: readonly FailedCheckLog[],
+  signal: AbortSignal,
+): Promise<Outcome> {
+  const read = logs.flatMap((log) => (log.kind === "read" ? [log] : []));
+  if (read.length === 0) return { kind: "verdict", ...UNREADABLE };
+  const materials = await readMaterials(deps, run, repair.headSha);
+  if (materials === undefined) return RETRY;
+  const asked = read.filter((log) => !isFetchFailureOnly(log));
+  let answers: readonly CiDiagnosisAnswer[] | undefined = [];
+  if (asked.length > 0) {
+    const judged = await ask(deps, { ...materials, logs: asked }, signal);
+    if (judged.kind !== "answers") return judged;
+    ({ answers } = judged);
+  }
+  const unread = read.length < logs.length;
+  const cause = combinedCause(
+    [
+      ...(unread ? (["undecided"] as const) : []),
+      ...(asked.length < read.length ? (["unrelated"] as const) : []),
+      ...asked.map((_log, index) => answeredCause(answers ?? [], index + 1)),
+    ],
+    materials.basePaths.length > 0,
+  );
+  if (cause !== "undecided") {
+    return { kind: "verdict", cause, reason: "repair_unsupported" };
+  }
+  if (answers === undefined) {
+    return { kind: "verdict", cause, reason: "diagnosis_failed" };
+  }
+  return {
+    kind: "verdict",
+    cause,
+    reason: unread ? "materials_unreadable" : "cause_undecided",
+  };
+}
+
+// PR の差分と、取り込み先で変わったパスを、複製から読む。読めなければ undefined。
+function readMaterials(
+  deps: Deps,
+  { repository }: PullRequestRun,
+  headSha: string,
+): Promise<Omit<CiDiagnosisSubject, "logs"> | undefined> {
+  return deps.gitTurn(async () => {
+    try {
+      const synced = await deps.git.sync(repository);
+      if (!synced.ok) return undefined;
+      const base = await deps.git.mergeBase(repository, synced.sha, headSha);
+      if (base === undefined) return undefined;
+      const pathsOf = async (to: string) =>
+        (await deps.git.treeDiff(repository, base, to)).map(({ path }) => path);
+      return {
+        changedPaths: await pathsOf(headSha),
+        diff: await deps.git.textDiff(repository, base, headSha),
+        basePaths: base === synced.sha ? [] : await pathsOf(synced.sha),
+      };
+    } catch (error) {
+      deps.logError("Failed to read the changes of a failed CI", error);
+      return undefined;
+    }
+  });
+}
+
+// エージェントに、ジョブごとの原因を1回だけ答えさせる。答えを使えなければ、`answers` は undefined。
+async function ask(
+  deps: Deps,
+  subject: CiDiagnosisSubject,
+  signal: AbortSignal,
+): Promise<
+  | Outcome
+  | {
+      readonly kind: "answers";
+      readonly answers: readonly CiDiagnosisAnswer[] | undefined;
+    }
+> {
+  const startedAt = deps.clock.now().getTime();
+  const { result, trace } = await judgeWithoutTools(
+    deps,
+    {
+      label: LABEL,
+      // モデルと effort は、登録の前の確かめと同じ設定で選ぶ。判断を足したが、設定は足さない。
+      purpose: "readiness",
+      prompt: () => ciDiagnosisPrompt(subject, () => deps.ids.generate()),
+      format: deps.format,
+      limits: CI_DIAGNOSIS_LIMITS,
+    },
+    signal,
+  );
+  deps.log(diagnosis(LABEL, trace, deps.clock.now().getTime() - startedAt));
+  if (result.kind === "judged") {
+    return { kind: "answers", answers: result.answer };
+  }
+  if (result.kind === "timed_out" || result.kind === "failed") {
+    return signal.aborted ? LATER : { kind: "answers", answers: undefined };
+  }
+  return { kind: "hold", reason: result.kind };
+}
+
+// PR と記録を読み直し、失敗が今のものなら、原因を書く。判断の間に、人が push したり、流し直したりするため。
+// PR か先頭か CI を読めなければ、覚えた原因を残し、次の回に読み直す。読めれば、書いても書かなくても、覚えた原因を捨てる。
+// 必須のステータスが報告されないままの PR は、CI の進み具合が `none` のままなので、動いていないことだけを確かめる。
+async function settle(
+  deps: Deps,
+  target: Target,
+  verdict: Verdict,
+  memory: Memory,
+): Promise<void> {
+  const { run, repair } = target;
+  const { states, rateLimited } = await deps.pullRequests.states(
+    run.repository,
+    [run.prNumber],
+  );
+  if (rateLimited) backOff(deps, run);
+  const status = states.get(run.prNumber);
+  if (
+    status === undefined ||
+    (status.state === "open" &&
+      (status.headSha === null || status.ci === undefined))
+  ) {
+    return;
+  }
+  memory.verdicts.delete(memoryKeyOf(repair));
+  if (
+    status.state !== "open" ||
+    status.headSha !== repair.headSha ||
+    status.ci === "running" ||
+    status.ciFailed !== true
+  ) {
+    return;
+  }
+  const held = holdOf(deps, target, status);
+  if (held === null) giveUp(deps, repair, verdict);
+  else if (held !== "item_gone") hold(deps, repair, held);
+}
+
+function giveUp(deps: Deps, { id }: CiRepair, verdict: Verdict): void {
+  deps.ciRepairs.giveUp(id, { ...verdict, at: deps.clock.now() });
+}

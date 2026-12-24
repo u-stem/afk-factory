@@ -89,6 +89,26 @@ describe("notificationContent", () => {
     });
   });
 
+  test("tells a failed CI with the reason and the title of the item", () => {
+    const entry: AttentionEntry = {
+      key: "pull_request_ci_failed:run-1:abc",
+      kind: "pull_request_ci_failed",
+      workItemId: "item-1",
+      workItemNumber: 1,
+      title: "ログインを直す",
+      cause: null,
+      reason: "auto_run_off",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title:
+        "PR の CI が落ちています。自動進行が切れていたので、まだ原因を調べていません",
+      body: "ログインを直す",
+      tag: "pull_request_ci_failed:run-1:abc",
+      url: "/items/item-1/runs",
+    });
+  });
+
   test("tells a paused item that waits for the workflow changes to be checked", () => {
     const entry: AttentionEntry = {
       key: "paused:run-1",

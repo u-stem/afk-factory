@@ -486,6 +486,52 @@ describe("rowNoteOf", () => {
         after: "衝突しています",
       });
     });
+
+    test("adds that the CI of the pull request failed after the pull request", () => {
+      const failedCi = {
+        ...item("in_review", { run: REVIEWED }),
+        pullRequestCiFailed: true,
+      };
+
+      expect(rowNoteOf(failedCi, 2, NOW_MS)).toEqual({
+        kind: "pull_request",
+        text: "PR #34",
+        url: "https://github.com/example/repo/pull/34",
+        after: "CI が落ちています",
+      });
+    });
+
+    test.each([
+      [
+        "a queued request",
+        { changeRequestQueued: true, pullRequestConflicting: true },
+        "修正待ち",
+      ],
+      ["a conflict", { pullRequestConflicting: true }, "衝突しています"],
+    ] as const)(
+      "says %s before that the CI failed",
+      (_case, overrides, after) => {
+        const failedCi = {
+          ...item("in_review", { run: REVIEWED, ...overrides }),
+          pullRequestCiFailed: true,
+        };
+
+        expect(rowNoteOf(failedCi, 2, NOW_MS)).toMatchObject({ after });
+      },
+    );
+
+    test("says that the CI failed before that the latest revision failed", () => {
+      const failedCi = {
+        ...item("in_review", {
+          run: { ...REVIEWED, result: "failed", originRunId: "run-0" },
+        }),
+        pullRequestCiFailed: true,
+      };
+
+      expect(rowNoteOf(failedCi, 2, NOW_MS)).toMatchObject({
+        after: "CI が落ちています",
+      });
+    });
   });
 
   test("says that the result of a reported investigation is out", () => {
@@ -583,7 +629,8 @@ describe("rowNoteOf", () => {
     }),
     changeRequestQueued: overrides.changeRequestQueued ?? false,
     factoryWait:
-      overrides.stage === "change_request_queued"
+      overrides.stage === "change_request_queued" ||
+      overrides.stage === "ci_repairing"
         ? { reason: overrides.stage, reviewNumber: null }
         : { reason: overrides.stage, reviewNumber: 125 },
   });
@@ -606,6 +653,7 @@ describe("rowNoteOf", () => {
     ["review_awaiting_input", "#125 のレビューの続きを待っています"],
     ["review_post_pending", "#125 のレビューの投稿を待っています"],
     ["change_request_queued", "修正待ち"],
+    ["ci_repairing", "CI が落ちた原因を調べています"],
   ] as const)(
     "tells what a pull request waits for after its number (%s)",
     (stage, after) => {

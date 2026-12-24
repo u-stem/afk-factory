@@ -5,6 +5,7 @@ import {
   type PausedRunFixture,
   toPausedRuns,
 } from "@/server/application/paused-run.test-support";
+import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
@@ -211,6 +212,8 @@ type Options = {
   readonly unreadable?: boolean;
   /** いちばん新しい実行の再レビューの行が、正しくないときの例外。指摘の修正の待ちの読みも、これに当たる。 */
   readonly latestRereviewError?: Error;
+  /** 片づいていない CI の失敗。省くと、CI は落ちていない。 */
+  readonly ciFailure?: Pick<CiRepair, "state" | "reason">;
   /** 実行の並びを読んだ項目の ID を、書き足す先。 */
   readonly runReads?: string[];
 };
@@ -242,6 +245,20 @@ function setUp(options: Options = {}) {
   const autoRun = options.autoRun ?? true;
   const label = options.label ?? "present";
   return createPullRequestWaits({
+    ciRepair: (originRunId) =>
+      originRunId === ORIGIN_RUN.id && options.ciFailure !== undefined
+        ? {
+            id: "repair-1",
+            workItemId: "item-1",
+            originRunId,
+            headSha: "a".repeat(40),
+            cause: null,
+            detectedAt: NOW,
+            diagnosedAt: null,
+            finishedAt: null,
+            ...options.ciFailure,
+          }
+        : undefined,
     workItems: {
       findById: (id) =>
         id === "review-1" && status !== undefined && options.reviewGone !== true
@@ -1586,5 +1603,49 @@ describe("askedWaitOf", () => {
     ],
   ])("tells that %s", (_case, options, cause, actor) => {
     expect<unknown>(askedWaitOf(options)).toEqual({ cause, actor });
+  });
+});
+
+describe("a failed CI", () => {
+  const PERSON = { state: "gave_up", reason: "cause_undecided" } as const;
+  const FACTORY = { state: "detected", reason: null } as const;
+
+  test("is what the person looks at when the factory gave it up", () => {
+    expect(waitOf({ ciFailure: PERSON })?.reason).toBe("ci_failed");
+  });
+
+  test("is what the factory looks into before it is given up", () => {
+    expect(waitOf({ ciFailure: FACTORY })?.reason).toBe("ci_repairing");
+    expect(
+      setUp({ ciFailure: FACTORY }).factoryWaitOf(ITEM, () => [ORIGIN_RUN])
+        ?.reason,
+    ).toBe("ci_repairing");
+  });
+
+  test("leaves the pull request to the person when it was given up", () => {
+    expect(
+      setUp({ ciFailure: PERSON }).factoryWaitOf(ITEM, () => [ORIGIN_RUN]),
+    ).toBeNull();
+  });
+});
+
+describe("reviewWaitOf", () => {
+  test("tells only the review, not the change request or the failed CI", () => {
+    const options = {
+      request: "screen",
+      ciFailure: { state: "detected", reason: null },
+    } as const satisfies Options;
+
+    expect(setUp(options).reviewWaitOf(ITEM, ORIGIN_RUN)).toBeNull();
+    expect(
+      setUp({ ...options, review: "todo" }).reviewWaitOf(ITEM, ORIGIN_RUN)
+        ?.reason,
+    ).toBe("review_queued");
+  });
+
+  test("throws when a row cannot be read, so that nobody takes it for settled", () => {
+    const waits = setUp({ review: "reported", unreadable: true });
+
+    expect(() => waits.reviewWaitOf(ITEM, ORIGIN_RUN)).toThrow("invalid row");
   });
 });

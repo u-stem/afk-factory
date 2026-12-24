@@ -182,6 +182,12 @@ const ENTRIES: readonly Attention[] = [
   { ...ITEM, kind: "review_reported" },
   { ...ITEM, kind: "reply_held" },
   { ...ITEM, kind: "pull_request_conflicting" },
+  {
+    ...ITEM,
+    kind: "pull_request_ci_failed",
+    cause: null,
+    reason: null,
+  },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_failed" },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_pending" },
 ];

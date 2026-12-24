@@ -16,6 +16,10 @@ type Cause = NonNullable<PullRequestWait["cause"]>;
 
 const REVIEW = "PR のレビュー";
 const CHANGE_REQUEST = "修正依頼";
+const CI = "CI";
+
+// 落ちた CI の文。理由は、人の出番と、詳細の「CI の失敗」が言う。
+const CI_FAILED_TEXT = "落ちています。人が動かすまで進みません";
 
 // 待っているものの呼び名。理由を足したときの漏れは、型が断る。
 const SUBJECTS = {
@@ -37,6 +41,8 @@ const SUBJECTS = {
   review_post_pending: REVIEW,
   change_request_queued: CHANGE_REQUEST,
   change_request_blocked: CHANGE_REQUEST,
+  ci_repairing: CI,
+  ci_failed: CI,
 } as const satisfies Record<Reason, string>;
 
 // レビューを止めているものの文。着手できない理由の文は `START_BLOCKER_LABELS` にある。
@@ -91,6 +97,7 @@ export function pullRequestWaitText({
 }: Pick<PullRequestWait, "reason" | "cause">): string {
   if (!Object.hasOwn(SUBJECTS, reason)) return UNKNOWN_CAUSE_TEXT;
   const subject = SUBJECTS[reason];
+  if (subject === CI) return `${subject}: ${CI_FAILED_TEXT}`;
   const textOf =
     subject === CHANGE_REQUEST ? requestCauseText : reviewCauseText;
   const text = cause === null ? null : textOf(cause);

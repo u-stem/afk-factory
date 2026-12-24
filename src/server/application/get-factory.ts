@@ -4,7 +4,8 @@ import type { AwayView } from "@/server/application/away-summary";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
-import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import { conflictNeedsPerson } from "@/server/application/conflict-review-wait";
+import type { CurrentCiRepair } from "@/server/application/current-ci-repair";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
 import { createFailureNotes } from "@/server/application/failure-notes";
@@ -50,22 +51,14 @@ import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
-import {
-  isAccessBlocked,
-  type StartBlocks,
-} from "@/server/application/start-blocks";
-import {
-  automatedWorkIdle,
-  queuedRequestWillStart,
-} from "@/server/application/start-conditions";
+import type { StartBlocks } from "@/server/application/start-blocks";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import type {
   StartIdleReason,
   StartState,
 } from "@/server/application/start-state";
-import {
-  asksToResolveConflict,
-  everyEntryAnswers,
-} from "@/server/domain/change-request";
+import { everyEntryAnswers } from "@/server/domain/change-request";
+import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
 import type { UpdateView } from "@/server/domain/update-run";
@@ -145,7 +138,7 @@ type Factory = {
   readonly attention: readonly Attention[];
   /**
    * 確認待ちの項目の PR のうち、人が確かめられるようになったもの。`afkctl wait` が、項目を指さずに待つときと、`--for checkable` で待つときに読む。画面と MCP の入口には出さない。
-   * 確かめられるのは、PR の先頭のコミットの CI が終わり(`PullRequestCi`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
+   * 確かめられるのは、PR の先頭のコミットの CI が終わって落ちておらず(`PullRequestCi`、`CurrentCiRepair`)、PR 後のレビューが動いておらず並んでもおらず、指摘のないレビューの投稿も片づいていて、修正依頼が並んでいないときである。
    * 修正の実行が動いている項目は、確認待ちでないので含まれない。
    */
   readonly checkablePullRequests: readonly CheckablePullRequest[];
@@ -255,12 +248,14 @@ export function createGetFactory(deps: {
   readonly posts: Pick<ReplyPostStore, "listHeld">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。PR の取り込みが付け外しするもの(`createPullRequestConflicts`)を渡す。 */
   readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;
+  /** PR の、まだ片づいていない CI の失敗を読む。 */
+  readonly ciRepair: CurrentCiRepair;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。衝突が、指摘の修正を待つだけかを決めるのに使う。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確認待ちの PR の先頭のコミットの CI の進み具合。PR の取り込みが書くもの(`createPullRequestCi`)を渡す。 */
   readonly ci: Pick<PullRequestCi, "finishedHead">;
   /** 確認待ちの PR が、レビューと修正依頼の何を待っているかの読み。待つ間は、PR を確かめられるとしない。項目の詳細と同じものを渡す。 */
-  readonly pullRequestWaits: Pick<PullRequestWaits, "waitOf">;
+  readonly pullRequestWaits: Pick<PullRequestWaits, "waitOf" | "requestWaitOf">;
   readonly control: Pick<RunControl, "hasActive">;
   /** 直近に終わった実行。実行が終わるまで読み直さないもの(`createRecentFinishedRuns`)を渡す。 */
   readonly finishedRuns: { readonly recent: () => readonly Run[] };
@@ -402,28 +397,6 @@ export function createGetFactory(deps: {
       .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));
   }
 
-  // 衝突の解消の依頼が、この PR に並んでいて、始まるか。始まる依頼は、解消を待てばよいので、人の出番にしない。
-  // 始まるかは、詳細の衝突の知らせと同じ関数(`queuedRequestWillStart`)で決める。詳細は、レビューの指摘の扱いを待つ間も始まらないと言うが、ここでは始まるものとして数える。扱いが決まれば、ひとりでに始まるか、指摘に差し替わるため。
-  // 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、人が頼んでいない依頼は、いつ始まるか分からない。
-  function resolutionWillStart(
-    workItemId: string,
-    originRunId: string,
-    automatedIdle: ReturnType<typeof automatedWorkIdle>,
-  ): boolean {
-    const queued = deps.changeRequests.findQueued(workItemId);
-    if (
-      queued?.originRunId !== originRunId ||
-      !asksToResolveConflict(queued.entries)
-    ) {
-      return false;
-    }
-    return queuedRequestWillStart({
-      entries: queued.entries,
-      automatedIdle,
-      accessBlocked: isAccessBlocked(deps.blocks.get(workItemId)),
-    });
-  }
-
   // 答えだけで終えた修正の実行のうち、人の出番にするもの。
   // ファクトリーが並べた衝突の解消の依頼だけの実行が、取り込まずに終えたとき(衝突がもうないか、GitHub の判断を確かめられなかった)は、知らせない。人が頼んでいないので、読む答えがないため。
   // 直さないと決めた終わり(`request_declined`)は、頼んだ人がいないときでも、知らせる。
@@ -441,7 +414,7 @@ export function createGetFactory(deps: {
 
   // 既定のブランチと衝突している、確認待ちの項目の PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
-  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突と、渡した指摘の修正が始まるのを待つ衝突も、含めない(`conflictAwaitsReview`)。
+  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突と、渡した指摘の修正が始まるのを待つ衝突も、含めない。決めは `conflictNeedsPerson` にある。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
   // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
   function conflictingPullRequests(
@@ -452,15 +425,32 @@ export function createGetFactory(deps: {
       // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
-      return deps.conflicts.has(run.id) &&
-        !resolutionWillStart(run.workItemId, run.id, automatedIdle) &&
-        !conflictAwaitsReview(
-          { ...deps, automatedIdle: () => automatedIdle },
-          run.workItemId,
-          run.id,
-        )
+      return conflictNeedsPerson(
+        { ...deps, automatedIdle: () => automatedIdle },
+        run.workItemId,
+        run.id,
+      )
         ? [{ originRunId: run.id, workItemId: run.workItemId }]
         : [];
+    });
+  }
+
+  // 人が動かないと進まない、CI の失敗を持つ、確認待ちの項目の PR。
+  // 修正依頼が並んでいて、ひとりでに始まるときは含めない。修正が先頭を替え、CI が動き直すため。PR の待ち(`judgePullRequestWait`)と同じ決まりである。
+  // 初期設定の項目も含める。
+  function failedCis() {
+    const seen = new Set<string>();
+    return deps.runs.listInReview().flatMap((run) => {
+      // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
+      if (seen.has(run.workItemId)) return [];
+      seen.add(run.workItemId);
+      const repair = deps.ciRepair(run.id);
+      if (repair === undefined || ciRepairActor(repair) !== "person") return [];
+      const queued = deps.changeRequests.findQueued(run.workItemId);
+      const fixComes =
+        queued !== undefined &&
+        deps.pullRequestWaits.requestWaitOf(queued, run)?.actor !== "person";
+      return fixComes ? [] : [repair];
     });
   }
 
@@ -482,7 +472,7 @@ export function createGetFactory(deps: {
           runs[0]?.startedAt.getTime(),
         );
         if (headSha === undefined) return [];
-        // レビューか修正依頼を待つ間は、理由と、動くのが誰かによらず、確かめられるとしない。
+        // レビューか修正依頼を待つ間と、CI が落ちたままの間は、理由と、動くのが誰かによらず、確かめられるとしない。
         // 渡さないと決まるか、人が解かないと進まない指摘のときは、待たない。
         if (deps.pullRequestWaits.waitOf(item, runs) !== null) return [];
         return [
@@ -583,6 +573,7 @@ export function createGetFactory(deps: {
               runId: run.id,
             }) === null,
         ),
+        failedCis: failedCis(),
         conflictingPullRequests: conflictingPullRequests(
           automatedWorkIdle({
             rateLimit: deps.status.lastRateLimit(),

@@ -151,6 +151,7 @@ function attentionOf(
     pausedIntakes: input.pausedIntakes ?? [],
     heldReplies: input.heldReplies ?? [],
     conflictingPullRequests: input.conflictingPullRequests ?? [],
+    failedCis: input.failedCis ?? [],
     issueChanges: input.issueChanges ?? [],
     mergeProblems: input.mergeProblems ?? [],
     stops: {
@@ -493,6 +494,44 @@ describe("listAttention", () => {
           heldReplies: [{ runId: "run-revision", workItemId: "item-1" }],
         }).map((attention) => attention.kind),
       ).toEqual(["reply_held", "pull_request_conflicting"]);
+    });
+  });
+
+  describe("a pull request whose CI failed", () => {
+    const FAILED = {
+      originRunId: "run-0",
+      workItemId: "item-1",
+      headSha: "a".repeat(40),
+      cause: "undecided",
+      reason: "cause_undecided",
+      detectedAt: new Date(1_000),
+    } as const;
+
+    test("lists the item with the codes of the cause and the reason", () => {
+      expect(attentionOf({ failedCis: [FAILED] })).toEqual([
+        {
+          key: `pull_request_ci_failed:run-0:${"a".repeat(40)}:1000`,
+          kind: "pull_request_ci_failed",
+          workItemId: "item-1",
+          title: "Title of item-1",
+          workItemNumber: 1,
+          cause: "undecided",
+          reason: "cause_undecided",
+        },
+      ]);
+    });
+
+    test("keeps the key while the same head stays failed", () => {
+      const keys = [
+        { ...FAILED, cause: null, reason: "auto_run_off" } as const,
+        FAILED,
+      ].map((failure) => attentionOf({ failedCis: [failure] })[0]?.key);
+
+      expect(keys[0]).toBe(keys[1]);
+    });
+
+    test("skips an item that is gone", () => {
+      expect(attentionOf({ failedCis: [FAILED], items: [] })).toEqual([]);
     });
   });
 

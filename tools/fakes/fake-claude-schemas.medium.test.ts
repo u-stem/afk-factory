@@ -14,6 +14,7 @@ import { z } from "zod";
 import { preReviewPrompt } from "@/server/application/run-work-item-pre-review-prompts";
 import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
 import { requirementsPrompt } from "@/server/application/run-work-item-requirements-prompts";
+import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
@@ -165,6 +166,12 @@ const ANSWERED = [
     prompt: "Judge the pattern.",
     accepts: (value: unknown) =>
       PATTERN_ROUTING_FORMAT.parse(value) !== undefined,
+  },
+  {
+    name: "causes of a failed CI",
+    jsonSchema: CI_DIAGNOSIS_FORMAT.jsonSchema,
+    prompt: "次のログは、番号1のジョブのものです。",
+    accepts: (value: unknown) => CI_DIAGNOSIS_FORMAT.parse(value)?.length === 1,
   },
   {
     name: "claims of the pull request body",

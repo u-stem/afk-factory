@@ -10,6 +10,7 @@ import type { PullRequestStatus } from "@/server/application/ports/pull-request-
 import { createPullRequestCi } from "@/server/application/pull-request-ci";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { answerAllWith } from "@/server/application/pull-request-states.test-support";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
@@ -177,6 +178,8 @@ function build(setup: Setup = {}) {
   });
   const syncWith: SyncWith = (syncState, beforeAnswer) =>
     createSyncPullRequests({
+      recordCi: () => {},
+      backoff: createQueryBackoff(),
       finishReviews: () => undefined,
       runs,
       control,

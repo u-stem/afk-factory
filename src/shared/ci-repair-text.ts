@@ -1,0 +1,153 @@
+/**
+ * 確認待ちの PR の、CI の失敗の文。画面、`afkctl show`、人の出番の通知が、同じ文を使う。
+ *
+ * 文は、保存したコードから選ぶ決まった文だけである。CI のログの文も、エージェントの文も、チェックの名前も入れない。
+ */
+
+import type { CiRepair } from "@/shared/api-types";
+
+type State = CiRepair["state"];
+type Cause = NonNullable<CiRepair["cause"]>;
+type Reason = NonNullable<CiRepair["reason"]>;
+
+/** 人の出番の題と、詳細の知らせの題。 */
+const CI_FAILED_TITLE = "PR の CI が落ちています";
+
+/** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。 */
+export const CI_REPAIRING_ROW_TEXT = "CI が落ちた原因を調べています";
+
+/** 一覧の行の、人の番になった CI の失敗を持つ PR の、番号の後ろに添える文(`PR #34 · CI が落ちています`)。原因は、詳細と通知が言う。 */
+export const CI_FAILED_ROW_TEXT = "CI が落ちています";
+
+// 知らせの題と、履歴の行の頭に書く、失敗の今の様子。値を足したときの漏れは、型が断る。
+const STATE_TEXTS = {
+  detected: CI_FAILED_TITLE,
+  rerun: "落ちた CI を流し直しています",
+  fixing: "CI の失敗を直しています",
+  pushed: "CI の失敗を直して push しました",
+  recovered: "落ちた CI は、その後に通りました",
+  gave_up: CI_FAILED_TITLE,
+  superseded: "CI が落ちた後に、PR の先頭が替わりました",
+} as const satisfies Record<State, string>;
+
+const CAUSE_TEXTS = {
+  pull_request: "この PR の変更が原因です",
+  base_combination: "既定のブランチの新しい変更との組み合わせが原因です",
+  unrelated: "この PR の変更とは関わらない失敗です",
+  undecided: "原因を決められませんでした",
+} as const satisfies Record<Cause, string>;
+
+// 直し始めない理由と、直さないと決めた理由。文末の句点は付けない。
+// 原因を言えば足りる理由は null にする。
+// 後で解けうる人の番の理由は、過去のこととして書く。解けた後も、原因を書くまで残るため。
+const REASON_TEXTS = {
+  setup_item: "初期設定の PR なので、ファクトリーは原因を調べません",
+  auto_run_off: "自動進行が切れていたので、まだ原因を調べていません",
+  base_not_default:
+    "取り込み先が既定のブランチだと確かめられないので、原因を調べません",
+  head_unverified:
+    "先頭がファクトリーの push したコミットだと確かめられないので、原因を調べません",
+  review_state_unsafe:
+    "承認済みか自動マージの PR か、どちらかを確かめられないので、原因を調べません",
+  limit_reached: "人の依頼を挟まない修正が上限まで続いたので、原因を調べません",
+  findings_not_fixed:
+    "レビューの指摘が直されないまま残っているので、原因を調べません",
+  review_unsent:
+    "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません",
+  conflict_needs_person:
+    "自動では解消されない PR の衝突があったので、まだ原因を調べていません",
+  state_unreadable:
+    "確かめるための記録を読めなかったので、まだ原因を調べていません",
+  not_logged_in:
+    "エージェントにログインできなかったので、まだ原因を調べていません",
+  review_pending: "PR のレビューの指摘の扱いが決まったら、原因を調べます",
+  request_queued: "並んでいる修正依頼が終わるのを待っています",
+  conflicting: "PR の衝突が解消されたら、原因を調べます",
+  usage_limited: "利用の上限が解除されたら、原因を調べます",
+  usage_threshold: "使用率が下がったら、原因を調べます",
+  held: "ファクトリーの更新が終わったら、原因を調べます",
+  update_pending: "ファクトリーの更新が終わったら、原因を調べます",
+  materials_unreadable: "原因を調べるためのログか差分を読めませんでした",
+  cause_undecided: null,
+  diagnosis_failed: "原因を調べるエージェントが答えを出せませんでした",
+  repair_unsupported: null,
+} as const satisfies Record<Reason, string | null>;
+
+const LOOKING_TEXT = "原因を調べています";
+const ADVICE_TEXT =
+  "GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください";
+
+// 原因と理由から、文を1つ選ぶ。理由の文があれば、それを先に使う。知らない値(新しいサーバーなど)では、どちらも言わない。
+function whyText({
+  cause,
+  reason,
+}: Pick<CiRepair, "cause" | "reason">): string | null {
+  const byReason =
+    reason !== null && Object.hasOwn(REASON_TEXTS, reason)
+      ? REASON_TEXTS[reason]
+      : null;
+  if (byReason !== null) return byReason;
+  return cause !== null && Object.hasOwn(CAUSE_TEXTS, cause)
+    ? CAUSE_TEXTS[cause]
+    : null;
+}
+
+/**
+ * 人の出番(`pull_request_ci_failed`)の題を決める。
+ *
+ * @param failure 失敗の原因と理由。
+ */
+export function ciFailedAttentionTitle(
+  failure: Pick<CiRepair, "cause" | "reason">,
+): string {
+  const why = whyText(failure);
+  return why === null ? CI_FAILED_TITLE : `${CI_FAILED_TITLE}。${why}`;
+}
+
+/** 詳細の、CI の失敗の知らせ。 */
+export type CiRepairNotice = {
+  readonly title: string;
+  readonly detail: string;
+  /** 今の先頭より前の失敗。新しい順。`head` は先頭のコミットの短い SHA。 */
+  readonly earlier: readonly { readonly head: string; readonly text: string }[];
+};
+
+// 失敗1つの、原因と、したことと、次にすること。
+function detailOf(repair: CiRepair): string {
+  const why = whyText(repair);
+  if (repair.state === "detected") return `${why ?? LOOKING_TEXT}。`;
+  if (repair.state === "gave_up") {
+    return `${why === null ? "" : `${why}。`}${ADVICE_TEXT}。`;
+  }
+  return causeSentence(repair);
+}
+
+// 終わった失敗と、直している失敗は、原因だけを言う。始めなかった理由は、もう当てはまらないため。
+function causeSentence({ cause }: CiRepair): string {
+  return cause === null ? "原因は調べていません。" : `${CAUSE_TEXTS[cause]}。`;
+}
+
+/**
+ * 詳細の、CI の失敗の知らせを決める。画面と `afkctl show` が使う。
+ *
+ * @param item 詳細の項目。`ciRepairs` は、PR の失敗の新しい順。
+ * @returns いちばん新しい失敗の知らせと、前の失敗の履歴。失敗がなければ undefined。
+ */
+export function ciRepairNotice(item: {
+  readonly ciRepairs: readonly CiRepair[];
+}): CiRepairNotice | undefined {
+  const [latest, ...earlier] = item.ciRepairs;
+  if (latest === undefined) return undefined;
+  return {
+    title: STATE_TEXTS[latest.state],
+    detail: `先頭のコミットは ${shortSha(latest)} です。${detailOf(latest)}`,
+    earlier: earlier.map((repair) => ({
+      head: shortSha(repair),
+      text: `${STATE_TEXTS[repair.state]}。${detailOf(repair)}`,
+    })),
+  };
+}
+
+function shortSha({ headSha }: CiRepair): string {
+  return headSha.slice(0, 7);
+}

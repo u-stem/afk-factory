@@ -57,6 +57,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     changeRequestQueued: item.changeRequestQueued,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 確認待ちの項目の PR の CI が落ちていて、人が動く番か。原因は、詳細と人の出番が言う。MCP の入口には出さない(人の出番の `pull_request_ci_failed` で知らせる)。
+    pullRequestCiFailed: item.pullRequestCiFailed,
     // 元の Issue に、確認済みにしていない変化があるか。変化の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `issue_changed` で知らせる)。
     issueChanged: item.issueChanged,
     // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
@@ -215,6 +217,13 @@ export function toDetailResponse(item: WorkItemDetail) {
     childrenProgress: item.childrenProgress,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
     pullRequestConflicting: item.pullRequestConflicting,
+    // 確認待ちの項目の PR の、CI の失敗。先頭のコミットごとに1つで、新しい順。値だけで、CI のログの文を持たない。画面と CLI が、原因とファクトリーがしたことを出す。MCP の入口には出さない。
+    ciRepairs: item.ciRepairs.map(({ headSha, state, cause, reason }) => ({
+      headSha,
+      state,
+      cause,
+      reason,
+    })),
     // 確認待ちの項目の PR の本文に並ぶ、人が決める点の数。画面と CLI が、マージの前に答えを決めるよう伝える。MCP の入口には出さない。
     openPointCount: item.openPointCount,
     // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。

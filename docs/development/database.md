@@ -1202,6 +1202,32 @@
   - `origin_run_id` の索引は、PR を作った実行ごとの数え上げにも使う
 - 作業項目を完全に消すときは、その項目の `change_requests` も消す（消す順は「削除」を参照）
 
+### ci_repairs
+
+ファクトリーが作った PR の CI の失敗を、先頭のコミットごとに1行で持つ。
+
+| 列                  | 型      | 意味                                                                 |
+| ------------------- | ------- | -------------------------------------------------------------------- |
+| `id`                | text    | 主キー。UUIDv7                                                       |
+| `work_item_id`      | text    | PR の項目。NOT NULL。`work_items.id` への外部キー                    |
+| `origin_run_id`     | text    | PR を作った実行。NOT NULL。`runs.id` への外部キー                    |
+| `head_sha`          | text    | 失敗を見つけた、PR の先頭のコミット。NOT NULL                        |
+| `state`             | text    | 扱いの状態。NOT NULL                                                 |
+| `cause`             | text    | 分けた原因。まだ分けていなければ NULL                                |
+| `reason`            | text    | 始めない理由か、自動では直さない理由。なければ NULL                  |
+| `rerun_job_ids`     | text    | 流し直したジョブ。今は書かず、いつも NULL                            |
+| `rerun_at`          | integer | 流し直した時刻。今は書かず、いつも NULL。UTC のミリ秒                |
+| `change_request_id` | text    | 直す依頼。今は書かず、いつも NULL。`change_requests.id` への外部キー |
+| `detected_at`       | integer | 失敗を見つけた時刻。NOT NULL。UTC のミリ秒                           |
+| `diagnosed_at`      | integer | 原因を分けた時刻。分けていなければ NULL。UTC のミリ秒                |
+| `finished_at`       | integer | 扱いが終わった時刻。終わっていなければ NULL。UTC のミリ秒            |
+
+- `state` と `cause` と `reason` の値の SSOT は、`src/server/domain/ci-repair.ts` である
+- 一意の索引を、`origin_run_id` と `head_sha` の組に置く
+  - 同じ失敗を読み直しても、行が増えない
+- CI のログの文と、エージェントの文は、持たない
+- 作業項目を完全に消すときは、その項目の行も消す（消す順は「削除」を参照）
+
 ### input_requests
 
 | 列                        | 型      | 意味                                                                        |
@@ -3085,6 +3111,7 @@
     - 返信の投稿の記録（`github_posts`）
     - レビューの指摘の出どころ（`review_finding_handoffs`）のうち、消す中身に結んだもの
     - 修正依頼の中身（`change_request_entries`）
+    - CI の失敗（`ci_repairs`）
     - 修正依頼（`change_requests`）
     - 受け取り記録（`github_comments`）
     - レビューの行のコメントの記録（`pull_request_review_comments`）

@@ -19,6 +19,7 @@
  * 要件と設計を考える頼み(`requirementsPrompt` と `designPrompt`)も、読むだけなので、コミットしない。
  * 要件の形(`acceptanceCriteria` を持つ形)と設計の形(`approach` を持つ形)と、その文の答えには、決まった要件と設計を返す。
  * パターンの判断の形(`largeChange` を持つ形)は、題が `LARGE_CHANGE_TITLE` の項目だけを、大きいと答える。
+ * CI の失敗の原因を分ける形(`jobs` を持つ形)には、頼みの文にある番号のジョブを、どれも決められないと答える(`ciDiagnosisOutput`)。
  * PR の文の形(`title` と `body` を持ち、`reviewPoints` を持たない形)なら、PR の題と本文を返す。
  * 上のどれでもない形は、答えを作らず 2 で終わる。
  * `--system-prompt-file` を渡された呼び出しは、アシスタントへの質問として、書きかけの文字と道具の呼び出しを、間を空けて出す(`assistant-fixtures.ts`)。作業もコミットもしない。
@@ -891,6 +892,15 @@ export function isClaimJudgeSchema(jsonSchema: string): boolean {
   return hasProperty(jsonSchema, "claims");
 }
 
+// CI の失敗の原因の答え。番号は、サーバーの頼みの文(`ci-job-log-prompt.ts` の `ciLogLines`)が、ログの区切りの外に書く。
+function ciDiagnosisOutput(prompt: string): unknown {
+  return {
+    jobs: [...prompt.matchAll(/次のログは、番号(\d+)のジョブ/gu)].map(
+      ([, number]) => ({ number: Number(number), cause: "undecided" }),
+    ),
+  };
+}
+
 /**
  * PR の本文の主張の判定の答えを作る。形は `infrastructure/agent/claim-judge.ts` の JSON Schema に合わせる。
  *
@@ -1248,6 +1258,9 @@ function structuredAnswer(
   }
   if (hasProperty(schema, "largeChange")) {
     return { value: patternRoutingOutput(call.prompt), viaTool: false };
+  }
+  if (hasProperty(schema, "jobs")) {
+    return { value: ciDiagnosisOutput(call.prompt), viaTool: false };
   }
   if (isReadinessSchema(schema)) {
     return { value: readinessOutput(call.prompt), viaTool: false };

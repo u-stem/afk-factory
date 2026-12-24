@@ -36,19 +36,24 @@ import { createCheckRegisteredConfigs } from "@/server/application/check-registe
 import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
+import { createCiReviewHold } from "@/server/application/ci-review-hold";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
 import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCloseIssues } from "@/server/application/close-issues";
-import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { conflictNeedsPerson } from "@/server/application/conflict-review-wait";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import {
+  createCiRepairsOf,
+  createCurrentCiRepair,
+} from "@/server/application/current-ci-repair";
 import { createDecideLeftoverIssue } from "@/server/application/decide-leftover-issue";
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
@@ -113,6 +118,7 @@ import { createPullRequestConflicts } from "@/server/application/pull-request-co
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { createPurgeDeletedProducts } from "@/server/application/purge-deleted-products";
 import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-work-items";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
@@ -124,12 +130,14 @@ import { createRecentFinishedRuns } from "@/server/application/recent-finished-r
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
+import { createRecordCiResult } from "@/server/application/record-ci-result";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
+import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
@@ -203,6 +211,7 @@ import { releaseWatchEnv } from "@/server/infrastructure/afkctl/release-watch-en
 import { createUpdateRecordFile } from "@/server/infrastructure/afkctl/update-record-file";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createAssistantRunner } from "@/server/infrastructure/agent/assistant-runner";
+import { CI_DIAGNOSIS_FORMAT } from "@/server/infrastructure/agent/ci-diagnosis";
 import { CLAIM_JUDGE_FORMAT } from "@/server/infrastructure/agent/claim-judge";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -257,6 +266,7 @@ import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlit
 import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
 import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sqlite-away-period-repository";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
@@ -874,8 +884,20 @@ const commentIntakeHolds = createCommentIntakeHolds();
 const pullRequestConflicts = createPullRequestConflicts();
 // 確認待ちの PR の先頭のコミットと、その CI の進み具合。PR の取り込みが書き、ファクトリーの状態が読む。
 const pullRequestCi = createPullRequestCi(() => systemClock.now().getTime());
+// PR の状態と CI を読む問い合わせを控える時刻。PR の取り込みと、CI の失敗の見張りが、どちらも書いて読む。
+const pullRequestBackoff = createQueryBackoff();
+// 確認待ちの PR の、CI の失敗。PR の取り込みが記録し、見張り(`repairFailedCi`)が原因を書く。
+const ciRepairStore = createSqliteCiRepairStore(db);
+const ciRepairsOf = createCiRepairsOf({
+  ciRepairs: ciRepairStore,
+  onError: errorNameLogger("Error in the record of a failed CI:"),
+});
+const currentCiRepair = createCurrentCiRepair({
+  ciRepairsOf,
+  runs: runRepository,
+});
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
-const commentIntakeBackoff = createCommentIntakeBackoff();
+const commentIntakeBackoff = createQueryBackoff();
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 // 起動した子のプロセスグループは、データの置き場に記録する。強制終了で終わった後の起動が、残った子を止めるため。
 const processLedger = createProcessLedger({ dir: dirs.children });
@@ -901,6 +923,8 @@ const {
   // ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
   issues: githubIssues,
   mergeChecks: githubMergeChecks,
+  // CI が落ちた、ファクトリーの PR のチェックを読む。GitHub には何も書かない。
+  ciJobs: githubCiJobs,
   reviews: githubReviews,
   repositoryCreator: githubRepositoryCreator,
   reader: githubReader,
@@ -1477,6 +1501,15 @@ const syncPullRequests = createSyncPullRequests({
   pullRequests,
   conflicts: pullRequestConflicts,
   ci: pullRequestCi,
+  recordCi: createRecordCiResult({
+    ciRepairs: ciRepairStore,
+    workItems: repository,
+    ci: pullRequestCi,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    onError: errorNameLogger("Error in recording the CI of a pull request:"),
+  }),
+  backoff: pullRequestBackoff,
   // 衝突の印を付けた確認待ちの項目に、自動進行が入っていれば、衝突の解消の依頼を並べる。
   autoResolution: createQueueAutoConflictResolution({
     workItems: repository,
@@ -1795,7 +1828,7 @@ const cleanReviews = createCleanReviewCompletion({
     "Error in finishing a review item that found nothing:",
   ),
 });
-// 確認待ちの PR が、レビューと修正依頼の何を待っているか。確かめられる PR の一覧と、項目の一覧と、項目の詳細が、同じ読みを使う。
+// 確認待ちの PR が、レビューと修正依頼と CI の失敗の扱いの何を待っているか。確かめられる PR の一覧と、項目の一覧と、項目の詳細が、同じ読みを使う。
 const pullRequestWaits = createPullRequestWaits({
   workItems: repository,
   products: productRepository,
@@ -1826,7 +1859,64 @@ const pullRequestWaits = createPullRequestWaits({
       settingsRepository.get().parallelWrites,
     ),
   clock: systemClock,
+  ciRepair: currentCiRepair,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
+});
+// 確認待ちの PR の、CI の失敗の原因を分ける。見張り(`watchFailedCi`)が流す。コードも GitHub も変えない。
+const repairFailedCi = createRepairFailedCi({
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  settings: settingsRepository,
+  clock: systemClock,
+  hold: factoryHold,
+  inFlight: inFlightWork,
+  agent: agentRunner,
+  extensions: extensionStore,
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  factoryStage: FACTORY_STAGE,
+  currentRepair: currentCiRepair,
+  ciRepairs: ciRepairStore,
+  ci: pullRequestCi,
+  conflicts: pullRequestConflicts,
+  conflictNeedsPerson: (workItemId, originRunId) =>
+    conflictNeedsPerson(
+      {
+        conflicts: pullRequestConflicts,
+        changeRequests: changeRequestRepository,
+        settings: settingsRepository,
+        findingHolds: findingFixHolds,
+        blocks,
+        automatedIdle,
+      },
+      workItemId,
+      originRunId,
+    ),
+  changeRequests: changeRequestRepository,
+  reviewHold: createCiReviewHold({
+    waits: pullRequestWaits,
+    reviewHold: reviewResolutionHold,
+    findingFixes: findingFixProgress,
+    reviewLinks,
+    runs: runRepository,
+    settings: settingsRepository,
+    clock: systemClock,
+    onError: errorNameLogger("Error in the reviews of a failed CI:"),
+  }),
+  factoryStops,
+  ciJobs: githubCiJobs,
+  jobLogs: githubReviewPullRequests,
+  pullRequests,
+  git,
+  gitTurn,
+  backoff: pullRequestBackoff,
+  format: CI_DIAGNOSIS_FORMAT,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  logError,
 });
 // 再レビューが片づいたと判断した、前の指摘のスレッドを、解決する。レビューの投稿の回の中で流す。
 const resolveSettledReviewThreads = createResolveSettledReviewThreads({
@@ -1953,6 +2043,7 @@ const listWorkItems = createListWorkItems({
   inputRequests: inputRequestRepository,
   blocks,
   conflicts: pullRequestConflicts,
+  ciRepair: currentCiRepair,
   findingFixes: findingFixProgress,
   pullRequestWaits,
   issues: issueIntakeStore,
@@ -1982,6 +2073,7 @@ const awayReader = createAwayReader({
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
 // 画面、CLI、MCP の入口と、アシスタントが、同じ読みを使う。
 const getWorkItem = createGetWorkItem({
+  ciRepairsOf,
   splits: workItemSplitRepository,
   repository,
   products: productRepository,
@@ -2010,6 +2102,7 @@ const getWorkItem = createGetWorkItem({
   clock: systemClock,
 });
 const getFactory = createGetFactory({
+  ciRepair: currentCiRepair,
   version: serverVersion,
   updates: updateRun,
   githubIntake: githubIntakeStatus,
@@ -2951,6 +3044,17 @@ const routePatternsWatcher = createRequestableWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// CI の失敗の見張り。PR の取り込みと同じ間隔で流す。取り込みとは別の見張りにする。エージェントの待ちで、ほかの PR の取り込みを止めないため。
+// 止める合図は、見張りを止めるときに出す。動いているエージェントを止め、次の失敗に進まない。
+const failedCiAbort = new AbortController();
+const watchFailedCi = createWatcher(
+  "look into the failed CI",
+  () =>
+    stopped ? Promise.resolve() : repairFailedCi.round(failedCiAbort.signal),
+  logError,
+  WATCH_UNLESS_HELD,
+);
+
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
 // 先に、閉じられた PR の項目の中止と、結果が出た項目の完了を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
@@ -3099,6 +3203,7 @@ const runnerWatchers = [
   { run: watchStart.tick, everyMs: START_INTERVAL_MS },
   { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
+  { run: watchFailedCi, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
   { run: watchReplies, everyMs: REPLY_POST_INTERVAL_MS },
   { run: issueIntakeWatcher.tick, everyMs: ISSUE_INTAKE_INTERVAL_MS },
@@ -3120,6 +3225,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   stopRunnerTimers();
   routePatternsAbort.abort();
+  failedCiAbort.abort();
   control.stopAll();
   registry.stopAll();
 });

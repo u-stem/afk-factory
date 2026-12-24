@@ -4,7 +4,6 @@ import {
   type ReactionRound,
 } from "@/server/application/add-eyes-reactions";
 import { carriedEntries } from "@/server/application/carried-entries";
-import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
@@ -23,6 +22,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { QueryBackoff } from "@/server/application/query-backoff";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createRefusedReads } from "@/server/application/refused-reads";
 import type { NewGithubEntry } from "@/server/domain/change-request";
@@ -92,7 +92,7 @@ export function createReceiveGithubComments(deps: {
   readonly reactions: GithubReactions;
   readonly holds: CommentIntakeHolds;
   /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。項目の詳細が、受け取りを再開する時刻を出すのに読む。 */
-  readonly backoff: CommentIntakeBackoff;
+  readonly backoff: QueryBackoff;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
   /** 新しい依頼を作った後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */

@@ -37,6 +37,7 @@ function serverAttention(reason: StartIdleReason) {
     pausedIntakes: [],
     heldReplies: [],
     conflictingPullRequests: [],
+    failedCis: [],
     reportedRuns: [],
     issueChanges: [],
     mergeProblems: [],
