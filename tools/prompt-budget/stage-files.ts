@@ -12,6 +12,10 @@ export const STAGE_FILES = [
   "instructions.md",
   "instructions-github.md",
   "instructions-work.md",
+  "methods/afk-design-data.md",
+  "methods/afk-design-flow.md",
+  "methods/afk-design-migration.md",
+  "methods/afk-design-security.md",
   "pr-template.md",
   "skills/initial-setup/SKILL.md",
 ] as const;

@@ -4,9 +4,14 @@ import {
   canonicalDesignText,
   type Design,
   DESIGN_FIELD_LIMITS,
+  type DesignDraft,
   overlongChildItems,
   readDesign,
 } from "@/server/domain/design";
+import type {
+  DesignSectionKind,
+  DesignSectionProblem,
+} from "@/server/domain/design-sections";
 import {
   childDescription,
   type DesignSplit,
@@ -20,15 +25,38 @@ const WITHOUT_SPLIT = {
   openQuestions: ["Should the search ignore case?"],
 };
 
-const DRAFT = {
+const DRAFT: DesignDraft = {
   ...WITHOUT_SPLIT,
   split: { children: [], noSplitReason: "One small change" },
+  impact: "The list of the drafts uses the same component.",
+  sections: [
+    { kind: "screen", text: "A box above the list." },
+    { kind: "test", text: "Narrow the list by a word." },
+  ],
+  notApplicable: [
+    "data",
+    "interface",
+    "flow",
+    "security",
+    "migration",
+    "operation",
+  ],
 };
 
 // 分ける案を確かめない文脈。要件を書かないパターンの設計と同じである。
 const UNSPLITTABLE = { criteriaCount: undefined, splittable: false };
 
-const READ = (design: Design) => ({ kind: "read", design }) as const;
+// 書いた欄から作る、読めた設計。当てはまらない節は、設計に残らない。
+const READ = ({
+  impact,
+  sections,
+  notApplicable: _notApplicable,
+  ...rest
+}: DesignDraft) =>
+  ({
+    kind: "read",
+    design: { ...rest, details: { impact, sections } },
+  }) as const;
 
 describe("readDesign", () => {
   test("reads a design that fits the limits as it is", () => {
@@ -177,6 +205,141 @@ const SECOND_CHILD = {
 };
 const SPLIT = { children: [CHILD, SECOND_CHILD], noSplitReason: "" };
 
+describe("canonicalDesignText of a design with an impact", () => {
+  const details = { impact: DRAFT.impact, sections: DRAFT.sections };
+
+  test("keeps the text of a design stored before the impact", () => {
+    expect(canonicalDesignText({ ...WITHOUT_SPLIT, split: DRAFT.split })).toBe(
+      '["Add a search box","Filter the posts by title in the list component.",["src/list.ts"],["Should the search ignore case?"],[[],"One small change"]]',
+    );
+  });
+
+  test.each([
+    ["the impact", { ...details, impact: "None" }],
+    ["a section", { ...details, sections: DRAFT.sections.slice(1) }],
+  ])("tells designs apart by %s", (_case, changed) => {
+    const design = { ...WITHOUT_SPLIT, split: DRAFT.split };
+
+    expect(canonicalDesignText({ ...design, details: changed })).not.toBe(
+      canonicalDesignText({ ...design, details }),
+    );
+  });
+
+  test("keeps the text of a design with an impact", () => {
+    expect(
+      canonicalDesignText({ ...WITHOUT_SPLIT, split: DRAFT.split, details }),
+    ).toBe(
+      '["Add a search box","Filter the posts by title in the list component.",["src/list.ts"],["Should the search ignore case?"],[[],"One small change"],["The list of the drafts uses the same component.",[["screen","A box above the list."],["test","Narrow the list by a word."]]]]',
+    );
+  });
+
+  test("takes a design with an impact and no split", () => {
+    expect(canonicalDesignText({ ...WITHOUT_SPLIT, details })).toContain(
+      ',null,["The list of the drafts',
+    );
+  });
+});
+
+describe("readDesign with an impact and sections", () => {
+  test("puts the sections in the fixed order", () => {
+    expect(
+      readDesign(
+        { ...DRAFT, sections: DRAFT.sections.toReversed() },
+        UNSPLITTABLE,
+      ),
+    ).toEqual(READ(DRAFT));
+  });
+
+  test.each<
+    [
+      string,
+      Partial<DesignDraft>,
+      DesignSectionProblem,
+      readonly DesignSectionKind[],
+    ]
+  >([
+    ["a blank impact", { impact: " \n" }, "no_impact", []],
+    [
+      "a blank section",
+      {
+        sections: [
+          { kind: "screen", text: " " },
+          { kind: "test", text: "Narrow the list." },
+        ],
+      },
+      "blank_section",
+      ["screen"],
+    ],
+    [
+      "a section written twice",
+      {
+        sections: [
+          { kind: "screen", text: "A box." },
+          { kind: "screen", text: "Another box." },
+        ],
+      },
+      "repeated_section",
+      ["screen"],
+    ],
+    [
+      "a section that is written and does not apply",
+      { notApplicable: [...DRAFT.notApplicable, "screen"] },
+      "repeated_section",
+      ["screen"],
+    ],
+    [
+      "a section that was left out",
+      { notApplicable: DRAFT.notApplicable.slice(1) },
+      "missing_section",
+      ["data"],
+    ],
+  ])(
+    "reads nothing from %s, and says why and where",
+    (_case, change, problem, kinds) => {
+      expect(readDesign({ ...DRAFT, ...change }, UNSPLITTABLE)).toEqual({
+        kind: "invalid",
+        problem,
+        kinds,
+      });
+    },
+  );
+
+  test("does not cut an impact over its limit, and names the limit", () => {
+    expect(
+      readDesign(
+        { ...DRAFT, impact: "a".repeat(DESIGN_FIELD_LIMITS.impact + 1) },
+        UNSPLITTABLE,
+      ),
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [{ field: "impact", limit: DESIGN_FIELD_LIMITS.impact }],
+    });
+  });
+
+  test("names the place of a section over its limit", () => {
+    expect(
+      readDesign(
+        {
+          ...DRAFT,
+          sections: [
+            { kind: "test", text: "Narrow the list." },
+            {
+              kind: "screen",
+              text: "a".repeat(DESIGN_FIELD_LIMITS.section + 1),
+            },
+          ],
+        },
+        UNSPLITTABLE,
+      ),
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [
+        { field: "section", limit: DESIGN_FIELD_LIMITS.section, position: 2 },
+      ],
+    });
+  });
+});
+
 describe("readDesign with a split", () => {
   test("reads a split that shares out the criteria", () => {
     expect(readDesign({ ...DRAFT, split: SPLIT }, SPLITTABLE)).toEqual(
@@ -195,7 +358,7 @@ describe("readDesign with a split", () => {
           { ...DRAFT, split: { children: [], noSplitReason: " \n" } },
           context,
         ),
-      ).toEqual({ kind: "invalid", split: "no_reason" });
+      ).toEqual({ kind: "invalid", problem: "no_reason" });
     },
   );
 
@@ -235,14 +398,14 @@ describe("readDesign with a split", () => {
 
     expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
       kind: "invalid",
-      split: "gap",
+      problem: "gap",
     });
   });
 
   test("reads nothing from children of an item that may not split", () => {
     expect(readDesign({ ...DRAFT, split: SPLIT }, UNSPLITTABLE)).toEqual({
       kind: "invalid",
-      split: "not_splittable",
+      problem: "not_splittable",
     });
   });
 

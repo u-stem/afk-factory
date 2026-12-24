@@ -120,6 +120,10 @@ const DESIGN: NonNullable<Run["design"]> = {
   approach: "MARK-design-approach",
   files: ["MARK-design-file"],
   openQuestions: ["MARK-design-question"],
+  details: {
+    impact: "MARK-design-impact",
+    sections: [{ kind: "data", text: "MARK-design-section" }],
+  },
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,
@@ -207,6 +211,7 @@ describe("withoutReviewText", () => {
       approach: "",
       files: [],
       openQuestions: [],
+      details: null,
     });
   });
 

@@ -10,9 +10,11 @@ import type { SplitDisclosure } from "@/client/features/work-items/hooks/use-spl
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import {
   DESIGN_SECTION_LABELS,
+  DESIGN_SECTION_TITLES,
   DESIGN_SPLIT_TEXTS,
   designLine,
   type DesignView,
+  notApplicableSectionsText,
   orderedSplitChildren,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
@@ -115,11 +117,50 @@ function RequirementsContent({
   );
 }
 
+// 見出しを付けた、Markdown の節。
+function ProseSection({ label, source }: { label: string; source: string }) {
+  return (
+    <div>
+      <Caption>{label}</Caption>
+      <div className="mt-0.5">
+        <Prose source={source} />
+      </div>
+    </div>
+  );
+}
+
+// 設計の影響の範囲と、当てはまる節。最後に、当てはまらない節の名前を1行で出す。
+// 欄を足す前に保存した設計は、何も出さない。
+function DesignDetailsContent({ details }: { details: DesignView["details"] }) {
+  if (details === null) return null;
+  const notApplicable = notApplicableSectionsText(details.sections);
+  return (
+    <>
+      <ProseSection
+        label={DESIGN_SECTION_LABELS.impact}
+        source={details.impact}
+      />
+      {details.sections.map(({ kind, text }) => (
+        <ProseSection
+          key={kind}
+          label={DESIGN_SECTION_TITLES[kind]}
+          source={text}
+        />
+      ))}
+      {notApplicable !== undefined && (
+        <Caption>
+          <Phrases text={notApplicable} />
+        </Caption>
+      )}
+    </>
+  );
+}
+
 /**
- * 設計の中身。要約、方針、変える見込みのファイル、決まっていない点、分ける案の順に出す。
+ * 設計の中身。要約、方針、影響の範囲、当てはまる節、変える見込みのファイル、決まっていない点、分ける案の順に出す。
  *
  * ファイルと決まっていない点がなければ、その節は出さない。
- * 要約と方針と決まっていない点は、Markdown として出す。PR 前のレビューの概要と同じ安全な経路で、リンクは押せる形にせず、画像は出さない。
+ * 要約と方針と影響の範囲と節と決まっていない点は、Markdown として出す。PR 前のレビューの概要と同じ安全な経路で、リンクは押せる形にせず、画像は出さない。
  * ファイルは、書かれたとおりの文字で、等幅で出す。
  * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
  *
@@ -136,18 +177,15 @@ function DesignContent({
 }) {
   return (
     <div className="space-y-3 pt-1 pb-2">
-      <div>
-        <Caption>{DESIGN_SECTION_LABELS.summary}</Caption>
-        <div className="mt-0.5">
-          <Prose source={design.summary} />
-        </div>
-      </div>
-      <div>
-        <Caption>{DESIGN_SECTION_LABELS.approach}</Caption>
-        <div className="mt-0.5">
-          <Prose source={design.approach} />
-        </div>
-      </div>
+      <ProseSection
+        label={DESIGN_SECTION_LABELS.summary}
+        source={design.summary}
+      />
+      <ProseSection
+        label={DESIGN_SECTION_LABELS.approach}
+        source={design.approach}
+      />
+      <DesignDetailsContent details={design.details} />
       {design.files.length > 0 && (
         <div>
           <Caption>{DESIGN_SECTION_LABELS.files}</Caption>

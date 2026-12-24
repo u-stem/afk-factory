@@ -70,6 +70,7 @@ function designOf(
     approach: output.approach,
     files: [...output.files],
     openQuestions: [...output.openQuestions],
+    details: { impact: output.impact, sections: [...output.sections] },
   };
 }
 

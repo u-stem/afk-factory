@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { DESIGN_FIELD_LIMITS } from "@/server/domain/design";
+import type { DesignSectionProblem } from "@/server/domain/design-sections";
 import type {
   SplitContext,
   SplitProblem,
@@ -24,7 +25,29 @@ const WITHOUT_SPLIT = {
 };
 
 const NO_SPLIT = { children: [], noSplitReason: "One small change" };
-const VALID = { ...WITHOUT_SPLIT, split: NO_SPLIT };
+const IMPACT = "The list of the drafts uses the same component.";
+const SECTIONS = [{ kind: "test", text: "Narrow the list." } as const];
+const WITHOUT_DETAILS = { ...WITHOUT_SPLIT, split: NO_SPLIT };
+const VALID = {
+  ...WITHOUT_DETAILS,
+  details: { impact: IMPACT, sections: SECTIONS },
+};
+
+// エージェントの答え。影響の範囲と節は、設計と違い、まとめない。
+const ANSWER = {
+  ...WITHOUT_DETAILS,
+  impact: IMPACT,
+  sections: SECTIONS,
+  notApplicable: [
+    "screen",
+    "data",
+    "interface",
+    "flow",
+    "security",
+    "migration",
+    "operation",
+  ],
+};
 
 const CHILD = {
   title: "Add the box",
@@ -47,6 +70,9 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
     expect(JSON.parse(DESIGN_FORMAT.jsonSchema).required).toEqual([
       "summary",
       "approach",
+      "impact",
+      "sections",
+      "notApplicable",
       "files",
       "openQuestions",
       "split",
@@ -60,8 +86,8 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
   });
 
   test.each([
-    ["does not split", VALID],
-    ["splits", { ...WITHOUT_SPLIT, split: SPLIT }],
+    ["does not split", ANSWER],
+    ["splits", { ...ANSWER, split: SPLIT }],
   ])(
     "is satisfied by the answer that the reader reads, when it %s",
     (_case, answer) => {
@@ -81,7 +107,7 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
 
 describe("DESIGN_FORMAT.parse", () => {
   test("reads an answer of the shape", () => {
-    expect(DESIGN_FORMAT.parse(VALID, UNSPLITTABLE)).toEqual({
+    expect(DESIGN_FORMAT.parse(ANSWER, UNSPLITTABLE)).toEqual({
       kind: "read",
       design: VALID,
     });
@@ -90,7 +116,14 @@ describe("DESIGN_FORMAT.parse", () => {
   test("takes the lists that were left out as empty", () => {
     expect(
       DESIGN_FORMAT.parse(
-        { summary: "S", approach: "A", split: NO_SPLIT },
+        {
+          summary: "S",
+          approach: "A",
+          split: NO_SPLIT,
+          impact: IMPACT,
+          sections: SECTIONS,
+          notApplicable: ANSWER.notApplicable,
+        },
         UNSPLITTABLE,
       ),
     ).toEqual({
@@ -101,15 +134,35 @@ describe("DESIGN_FORMAT.parse", () => {
         files: [],
         openQuestions: [],
         split: NO_SPLIT,
+        details: { impact: IMPACT, sections: SECTIONS },
       },
     });
+  });
+
+  test.each<[string, DesignSectionProblem]>([
+    ["impact", "no_impact"],
+    ["sections", "missing_section"],
+    ["notApplicable", "missing_section"],
+  ])("refuses an answer that left out `%s`, and says why", (field, problem) => {
+    expect(
+      DESIGN_FORMAT.parse({ ...ANSWER, [field]: undefined }, UNSPLITTABLE),
+    ).toMatchObject({ kind: "invalid", problem });
+  });
+
+  test("reads nothing from a kind of section that does not exist", () => {
+    expect(
+      DESIGN_FORMAT.parse(
+        { ...ANSWER, sections: [{ kind: "other", text: "Text" }] },
+        UNSPLITTABLE,
+      ),
+    ).toEqual({ kind: "invalid" });
   });
 
   test("does not cut a field over the limit, and says which one", () => {
     expect(
       DESIGN_FORMAT.parse(
         {
-          ...VALID,
+          ...ANSWER,
           summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 10),
         },
         UNSPLITTABLE,
@@ -123,10 +176,10 @@ describe("DESIGN_FORMAT.parse", () => {
   test.each([
     ["not an object", "text"],
     ["null", null],
-    ["a summary that is not text", { ...VALID, summary: 1 }],
-    ["files that are not a list", { ...VALID, files: "src/list.ts" }],
-    ["an empty summary", { ...VALID, summary: "" }],
-    ["an empty approach", { ...VALID, approach: " " }],
+    ["a summary that is not text", { ...ANSWER, summary: 1 }],
+    ["files that are not a list", { ...ANSWER, files: "src/list.ts" }],
+    ["an empty summary", { ...ANSWER, summary: "" }],
+    ["an empty approach", { ...ANSWER, approach: " " }],
   ])("reads nothing from %s", (_case, value) => {
     expect(DESIGN_FORMAT.parse(value, UNSPLITTABLE)).toEqual({
       kind: "invalid",
@@ -139,14 +192,14 @@ describe("DESIGN_FORMAT.parse with a split", () => {
 
   test("reads a split of the right shape", () => {
     expect(
-      DESIGN_FORMAT.parse({ ...VALID, split: SPLIT }, TWO_CRITERIA),
+      DESIGN_FORMAT.parse({ ...ANSWER, split: SPLIT }, TWO_CRITERIA),
     ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
   });
 
   test("takes the reason that was left out next to children as empty", () => {
     expect(
       DESIGN_FORMAT.parse(
-        { ...VALID, split: { children: [CHILD, SECOND_CHILD] } },
+        { ...ANSWER, split: { children: [CHILD, SECOND_CHILD] } },
         TWO_CRITERIA,
       ),
     ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
@@ -155,7 +208,7 @@ describe("DESIGN_FORMAT.parse with a split", () => {
   test("takes the children that were left out next to a reason as empty", () => {
     expect(
       DESIGN_FORMAT.parse(
-        { ...VALID, split: { noSplitReason: "One small change" } },
+        { ...ANSWER, split: { noSplitReason: "One small change" } },
         TWO_CRITERIA,
       ),
     ).toEqual({ kind: "read", design: VALID });
@@ -183,9 +236,9 @@ describe("DESIGN_FORMAT.parse with a split", () => {
       "gap",
     ],
   ])("refuses %s, and says why", (_case, split, context, problem) => {
-    expect(DESIGN_FORMAT.parse({ ...VALID, split }, context)).toEqual({
+    expect(DESIGN_FORMAT.parse({ ...ANSWER, split }, context)).toEqual({
       kind: "invalid",
-      split: problem,
+      problem,
     });
   });
 
@@ -197,7 +250,7 @@ describe("DESIGN_FORMAT.parse with a split", () => {
 
     expect(
       DESIGN_FORMAT.parse(
-        { ...VALID, split: { children, noSplitReason: "" } },
+        { ...ANSWER, split: { children, noSplitReason: "" } },
         { criteriaCount: children.length, splittable: true },
       ),
     ).toEqual({
@@ -214,7 +267,7 @@ describe("DESIGN_FORMAT.parse with a split", () => {
       { children: [{ ...CHILD, criteria: ["1"] }], noSplitReason: "" },
     ],
   ])("reads nothing from %s", (_case, split) => {
-    expect(DESIGN_FORMAT.parse({ ...VALID, split }, TWO_CRITERIA)).toEqual({
+    expect(DESIGN_FORMAT.parse({ ...ANSWER, split }, TWO_CRITERIA)).toEqual({
       kind: "invalid",
     });
   });
@@ -234,6 +287,12 @@ describe("parseStoredDesign", () => {
   test("reads a row stored before the split as a design without one", () => {
     expect(parseStoredDesign(JSON.stringify(WITHOUT_SPLIT))).toEqual(
       WITHOUT_SPLIT,
+    );
+  });
+
+  test("reads a row stored before the impact as a design without one", () => {
+    expect(parseStoredDesign(JSON.stringify(WITHOUT_DETAILS))).toEqual(
+      WITHOUT_DETAILS,
     );
   });
 
@@ -265,9 +324,23 @@ describe("stringifyDesign", () => {
     );
 
     expect([Object.keys(stored), stored.split]).toEqual([
-      ["summary", "approach", "files", "openQuestions", "split"],
+      ["summary", "approach", "files", "openQuestions", "split", "details"],
       SPLIT,
     ]);
+  });
+
+  test("writes the impact and the sections with their fields only", () => {
+    const stored = JSON.parse(
+      stringifyDesign({
+        ...VALID,
+        details: {
+          impact: IMPACT,
+          sections: SECTIONS.map((section) => ({ ...section, extra: 1 })),
+        },
+      }),
+    );
+
+    expect(stored.details).toEqual({ impact: IMPACT, sections: SECTIONS });
   });
 
   test("writes the four fields only for a design without a split", () => {

@@ -4,6 +4,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -15,6 +16,7 @@ import { ExtensionWriteError } from "@/server/application/ports/extension-store"
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import { existingInstructionPath } from "@/server/domain/claude-md";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import { designMethodsIn } from "@/server/domain/design-sections";
 import {
   type MergedExtensions,
   mergeExtensions,
@@ -1580,6 +1582,45 @@ describe("createExtensionStore", () => {
         "attribution",
         "disableSkillShellExecution",
       ]);
+    });
+  });
+
+  describe("the files on how to write a design", () => {
+    const paths = Object.values(designMethodsIn("ext"));
+
+    test("are where the prompt points, without the notes on their reason", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        await Promise.all(
+          paths.map(async (path) =>
+            (await Bun.file(join(runDir, path)).text()).startsWith("# "),
+          ),
+        ),
+      ).toEqual([true, true, true, true]);
+    });
+
+    test("are all of the files that the factory bundles", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+
+      await writeExtensions(merged, sha);
+
+      expect(
+        readdirSync(join(runDir, "ext", "methods"))
+          .map((name) => `ext/methods/${name}`)
+          .toSorted(),
+      ).toEqual(paths.toSorted());
+    });
+
+    test("are covered by findChange", async () => {
+      const { merged, sha } = await mergedWith({ "README.md": "x" });
+      const written = await writeExtensions(merged, sha);
+
+      writeFileSync(join(written.dir, "methods", "afk-design-data.md"), "x");
+
+      expect(await written.findChange()).toBe("methods/afk-design-data.md");
     });
   });
 

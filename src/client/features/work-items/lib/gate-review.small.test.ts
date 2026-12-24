@@ -19,6 +19,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   approach: "Filter the posts by title.",
   files: ["src/list.ts"],
   openQuestions: [],
+  details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,

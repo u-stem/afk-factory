@@ -642,6 +642,19 @@ export const FAKE_REQUIREMENTS = {
 export const FAKE_DESIGN = {
   summary: "偽の claude が書いた設計です。",
   approach: "一覧の行に、在庫の数を足す。",
+  impact: "なし。一覧の行を使う、ほかの画面を探した。",
+  sections: [
+    { kind: "screen", text: "行の右端に、在庫の数を出す。" },
+    { kind: "test", text: "在庫が0の行と、1以上の行を確かめる。" },
+  ],
+  notApplicable: [
+    "data",
+    "interface",
+    "flow",
+    "security",
+    "migration",
+    "operation",
+  ],
   files: ["src/search/filter-products.ts"],
   openQuestions: ["在庫が0のときは、行を隠すか(隠さないことを勧める)。"],
   split: { children: [], noSplitReason: "1つの PR に収まる変更です。" },

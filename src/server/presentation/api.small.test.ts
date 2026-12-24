@@ -6511,6 +6511,21 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
+    test("returns the impact and the sections of a design, and null for one stored before them", async () => {
+      const details = {
+        impact: "The drafts use the same list.",
+        sections: [{ kind: "test" as const, text: "Narrow the list." }],
+      };
+
+      expect([
+        await designOf({ ...DESIGN, details }),
+        await designOf(DESIGN),
+      ]).toMatchObject([
+        { body: { items: [{ design: { details } }] } },
+        { body: { items: [{ design: { details: null } }] } },
+      ]);
+    });
+
     test("returns the split of a design with its children and the reason", async () => {
       const split = {
         children: [

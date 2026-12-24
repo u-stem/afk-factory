@@ -20,6 +20,7 @@ import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
+import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import type {
   ChangeRequestStop,
   IssueLeftover,
@@ -491,6 +492,7 @@ describe("renderDetail", () => {
               approach: "A",
               files: [],
               openQuestions: [],
+              details: null,
               digest: "d".repeat(64),
               costUsd: 0.1,
               activeMs: 1,
@@ -517,6 +519,7 @@ describe("renderDetail", () => {
       approach: "Filter the posts by title.\n\nKeep the list sorted.",
       files: ["src/list.ts", "src/list.test.ts"],
       openQuestions: ["Should the search ignore case?"],
+      details: null,
       digest: "d".repeat(64),
       costUsd: 0.5,
       activeMs: 4000,
@@ -556,6 +559,59 @@ describe("renderDetail", () => {
         "  決まっていない点",
         "    - Should the search ignore case?",
       ]);
+    });
+
+    test("prints the impact and the sections after the approach, with the sections that do not apply", () => {
+      const lines = designOf({
+        ...DESIGN,
+        details: {
+          impact: "The drafts use the same list.",
+          sections: [{ kind: "test", text: "Narrow the list by a word." }],
+        },
+      });
+
+      expect(
+        lines.slice(
+          lines.indexOf("  影響の範囲"),
+          lines.indexOf("  変える見込みのファイル"),
+        ),
+      ).toEqual([
+        "  影響の範囲",
+        "  │ The drafts use the same list.",
+        "",
+        "  テスト",
+        "  │ Narrow the list by a word.",
+        "",
+        "  当てはまらない節: 画面と出力、データ、外部とのつなぎ目、処理の流れ、セキュリティ、移行と戻し方、性能と運用",
+        "",
+      ]);
+    });
+
+    test("prints no line of the sections left out when every section applies", () => {
+      const lines = designOf({
+        ...DESIGN,
+        details: {
+          impact: "None.",
+          sections: DESIGN_SECTION_KINDS.map((kind) => ({
+            kind,
+            text: "Text.",
+          })),
+        },
+      });
+
+      expect(lines.join("\n")).not.toContain("当てはまらない節");
+    });
+
+    test("prints the design of an old server that does not know the impact", () => {
+      const old = { ...DESIGN };
+      Reflect.deleteProperty(old, "details");
+
+      const lines = designOf(old);
+
+      expect([
+        lines.includes("  影響の範囲"),
+        lines.includes("  変える見込みのファイル"),
+      ]).toEqual([false, true]);
     });
 
     test("leaves out the lists that are empty", () => {

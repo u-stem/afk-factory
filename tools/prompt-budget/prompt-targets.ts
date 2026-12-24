@@ -84,7 +84,15 @@ import {
   DEPENDENCY_FACTS_MAX_CHARS,
   type DependencyUpdateCheck,
 } from "@/server/domain/dependency-update-facts";
-import type { Design, ExceededDesignLimit } from "@/server/domain/design";
+import type {
+  Design,
+  DesignProblem,
+  ExceededDesignLimit,
+} from "@/server/domain/design";
+import {
+  DESIGN_SECTION_KINDS,
+  designMethodsIn,
+} from "@/server/domain/design-sections";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { Survivors } from "@/server/domain/mutation-test";
@@ -99,7 +107,6 @@ import {
 import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
 import { FAILURE_KINDS } from "@/server/domain/run";
 import { WORK_ITEM_KINDS } from "@/server/domain/work-item";
-import type { SplitProblem } from "@/server/domain/work-item-split";
 
 import { longestOf, sampleNonce } from "./measure";
 import { longerThan, type Sample, times } from "./sample";
@@ -125,7 +132,11 @@ const DECLINE_REASONS = allOf<FindingDeclineReason>({
   auto_merge: "auto_merge",
 });
 
-const SPLIT_PROBLEMS = allOf<SplitProblem>({
+const DESIGN_PROBLEMS = allOf<DesignProblem>({
+  no_impact: "no_impact",
+  blank_section: "blank_section",
+  repeated_section: "repeated_section",
+  missing_section: "missing_section",
   no_reason: "no_reason",
   not_splittable: "not_splittable",
   single_child: "single_child",
@@ -165,19 +176,33 @@ function requirementsOf({ word, body }: Sample) {
   );
 }
 
-// 設計。空の欄と、承認と、人の注文の、すべての組み合わせ。
+// 設計の、影響の範囲と節。欄のない設計と、すべての節がある設計。
+const detailsOf = ({ word, body }: Pick<Sample, "word" | "body">) => [
+  {},
+  {
+    details: {
+      impact: body,
+      sections: DESIGN_SECTION_KINDS.map((kind) => ({ kind, text: word })),
+    },
+  },
+];
+
+// 設計。空の欄と、影響の範囲と節と、承認と、人の注文の、すべての組み合わせ。
 function designsOf({ word, body }: Sample) {
   return noneOrOne(word).flatMap((files) =>
     noneOrOne(word).flatMap((openQuestions) =>
       noneOrOne(body).flatMap((notes) =>
-        BOTH.map((approved) => ({
-          summary: word,
-          approach: body,
-          files,
-          openQuestions,
-          notes,
-          approved,
-        })),
+        detailsOf({ word, body }).flatMap((details) =>
+          BOTH.map((approved) => ({
+            summary: word,
+            approach: body,
+            files,
+            openQuestions,
+            notes,
+            approved,
+            ...details,
+          })),
+        ),
       ),
     ),
   );
@@ -530,6 +555,8 @@ function exceededDesign({ number }: Sample): ExceededDesignLimit[] {
   return Object.values({
     summary: { field: "summary", ...one },
     approach: { field: "approach", ...one },
+    impact: { field: "impact", ...one },
+    section: { field: "section", ...item },
     file: { field: "file", ...item },
     files: { field: "files", ...one },
     openQuestion: { field: "openQuestion", ...item },
@@ -567,7 +594,14 @@ function* designs(sample: Sample): Iterable<string> {
   for (const one of requirements) {
     for (const redo of redos) {
       for (const split of splitsOf(sample)) {
-        yield designPrompt(itemOf(sample), sampleNonce, redo, one, split);
+        yield designPrompt(
+          itemOf(sample),
+          sampleNonce,
+          redo,
+          one,
+          split,
+          designMethodsIn(word),
+        );
       }
     }
   }
@@ -578,8 +612,16 @@ function* designReports(sample: Sample): Iterable<string> {
     for (const answer of ANSWER_FORMS) {
       yield designReportPrompt(split, false, [], answer);
       yield designReportPrompt(split, true, exceededDesign(sample), answer);
-      for (const problem of [undefined, ...SPLIT_PROBLEMS]) {
-        yield designReportPrompt(split, true, [], answer, problem);
+      for (const problem of [undefined, ...DESIGN_PROBLEMS]) {
+        yield designReportPrompt(
+          split,
+          true,
+          [],
+          answer,
+          problem,
+          undefined,
+          DESIGN_SECTION_KINDS,
+        );
       }
     }
   }

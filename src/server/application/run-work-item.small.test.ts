@@ -71,6 +71,7 @@ import {
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 import type { RunDesign } from "@/server/domain/design";
+import { designMethodsIn } from "@/server/domain/design-sections";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -290,6 +291,9 @@ const SPLIT_CONTEXT = {
   criteriaCount: REQUIREMENTS.acceptanceCriteria.length,
   splittable: true,
 };
+
+// 設計の頼みに渡す、節の書き方のファイル。この実行のために書いた拡張のフォルダにある。
+const METHODS = designMethodsIn("/data/runs/run-1/ext");
 
 // 実行 `run-1` の、記録済みの要件。
 const RECORDED_REQUIREMENTS: RunRequirements = {
@@ -7912,10 +7916,14 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          designPrompt(ITEM, () => NONCE, {
-            previous: PREVIOUS,
-            notes: ["Keep the API as it is."],
-          }),
+          designPrompt(
+            ITEM,
+            () => NONCE,
+            { previous: PREVIOUS, notes: ["Keep the API as it is."] },
+            undefined,
+            undefined,
+            METHODS,
+          ),
         );
       });
 
@@ -7988,10 +7996,17 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          designPrompt(ITEM, () => NONCE, {
-            previous: middle,
-            notes: ["Do not touch the server.", "Keep the API as it is."],
-          }),
+          designPrompt(
+            ITEM,
+            () => NONCE,
+            {
+              previous: middle,
+              notes: ["Do not touch the server.", "Keep the API as it is."],
+            },
+            undefined,
+            undefined,
+            METHODS,
+          ),
         );
       });
 
@@ -8329,6 +8344,7 @@ describe("createRunWorkItem", () => {
           undefined,
           requirementsForDesign({ ...REQUIREMENTS, approved: true }),
           SPLIT_CONTEXT,
+          METHODS,
         ),
       );
     });
@@ -8678,6 +8694,7 @@ describe("createRunWorkItem", () => {
               notes: ["Include the empty state."],
             }),
             SPLIT_CONTEXT,
+            METHODS,
           ),
         );
       });
@@ -8906,6 +8923,7 @@ describe("createRunWorkItem", () => {
             { previous: PREVIOUS, notes: ["Keep the API as it is."] },
             requirementsForDesign({ ...REQUIREMENTS, approved: true }),
             SPLIT_CONTEXT,
+            METHODS,
           ),
         );
       });

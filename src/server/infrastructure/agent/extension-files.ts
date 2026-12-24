@@ -32,6 +32,7 @@ import {
   DOT_CLAUDE_MD_PATH,
 } from "@/server/domain/claude-md";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import { METHODS_DIR } from "@/server/domain/design-sections";
 import {
   AGENT_PLUGIN_NAME,
   collidingNames,
@@ -306,6 +307,19 @@ const FACTORY_SHELL_ENV: string = await Bun.file(
 const FACTORY_READ_GUARD: string = await Bun.file(
   join(FACTORY_STAGE_DIR, READ_GUARD_SCRIPT_FILE),
 ).text();
+
+// 本体の手法のファイル。実行ごとに `ext/` へ写す。指示の隣に書いた理由は、除いてから渡す。
+const FACTORY_METHODS: readonly {
+  readonly name: string;
+  readonly content: string;
+}[] = await Promise.all(
+  readdirSync(join(FACTORY_STAGE_DIR, METHODS_DIR)).map(async (name) => ({
+    name,
+    content: await readBundledMarkdown(
+      join(FACTORY_STAGE_DIR, METHODS_DIR, name),
+    ),
+  })),
+);
 
 // 読めずに捨てた部品の理由。`path` は、リポジトリ直下からのパス。
 function ignoredNote(path: string): string {
@@ -1183,7 +1197,7 @@ async function writeBaseWithPlugin(
   return { dir, pluginDir };
 }
 
-// 空にした `ext/` に、指示、シェルのファイル、読む道具だけを通すフックのスクリプト、設定、MCP の設定を書き、そのフォルダを返す。
+// 空にした `ext/` に、指示、シェルのファイル、読む道具だけを通すフックのスクリプト、手法のファイル、設定、MCP の設定を書き、そのフォルダを返す。
 // 前の書き込みの skill とサブエージェントが残ると、`system/init` に現れて食い違いになるため、先に空にする。
 async function writeBase(
   runDir: string,
@@ -1200,6 +1214,9 @@ async function writeBase(
   }
   await Bun.write(join(dir, SHELL_ENV_FILE), FACTORY_SHELL_ENV);
   await Bun.write(join(dir, READ_GUARD_SCRIPT_FILE), FACTORY_READ_GUARD);
+  for (const { name, content } of FACTORY_METHODS) {
+    await Bun.write(join(dir, METHODS_DIR, name), content);
+  }
   await writeSettings(dir, merged, signature);
   await Bun.write(
     join(dir, "mcp.json"),

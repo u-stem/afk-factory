@@ -245,7 +245,7 @@ export type GateReviewNeeds = {
   readonly splits: boolean;
   /** 要件か設計に、決まっていない点がある。 */
   readonly openQuestions: boolean;
-  /** ファクトリーが、間違えると戻しにくい変更と判断した。 */
+  /** ファクトリーが、間違えると戻しにくい変更と判断したか、設計に「移行と戻し方」の節がある。 */
   readonly hardToUndo: boolean;
   /** この流れで、人が要件か設計をやり直させた。注文を付けた結果を、人に見せる。 */
   readonly redone: boolean;

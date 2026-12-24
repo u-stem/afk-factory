@@ -12,6 +12,7 @@ const DESIGN: DesignView = {
   approach: "Filter the posts by **title**.\n\n```ts\nfilter();\n```",
   files: ["src/list.ts", "src/list.test.ts"],
   openQuestions: ["Should the search ignore case?"],
+  details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
   activeMs: 4000,
@@ -511,5 +512,30 @@ describe("GateDocumentRow of requirements", () => {
         { open: true },
       ),
     ).not.toContain("<a ");
+  });
+});
+
+describe("the impact and the sections of a design", () => {
+  const DETAILED: DesignView = {
+    ...DESIGN,
+    details: {
+      impact: "The drafts use the **same** list.",
+      sections: [
+        { kind: "screen", text: "A box above the list." },
+        { kind: "test", text: "Narrow the list by a word." },
+      ],
+    },
+  };
+
+  test("shows them after the approach, with the sections that do not apply", () => {
+    expect(textOf(html(DETAILED, { open: true }))).toMatch(
+      /方針.*影響の範囲.*The drafts use the same list\..*画面と出力.*A box above the list\..*テスト.*Narrow the list by a word\..*当てはまらない節: データ.*変える見込みのファイル/s,
+    );
+  });
+
+  test("shows no line of sections for a design stored before them", () => {
+    expect(textOf(html(DESIGN, { open: true }))).not.toContain(
+      "当てはまらない節",
+    );
   });
 });
