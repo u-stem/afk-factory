@@ -24,10 +24,20 @@ const test = pipelineTest({ showcase: true });
 const PRODUCT_ID = stableId("product", "store");
 const ADDED_ID = "0192ce07-0000-7000-8000-0000000000aa";
 const CHECKS_API = `/api/products/${PRODUCT_ID}/scheduled-checks`;
+// 設定のファイルの読み直しは、リポジトリごとの取り込みを待つので、遅い環境では、アサーションの既定の5秒を超える。
+const CONFIG_READ_MS = 60_000;
 
-// 行は、開いた後の読み直しが終わると出る。
+// 開いたときと、保存したときに読み直す。
+test.describe.configure({ timeout: CONFIG_READ_MS * 2 });
+
+// 行の登録は、開いた後の読み直しが終わると出る。
 async function openRow(page: Page, url: string, name: string) {
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === `${CHECKS_API}/refresh`,
+    { timeout: CONFIG_READ_MS },
+  );
   await openScreen(page, `${url}/products/${PRODUCT_ID}/settings`, /ストア/);
+  await refreshed;
   return page
     .getByRole("region", { name: "定期の確認" })
     .getByRole("group", { name: `${name}（acme/store-web）`, exact: true });
@@ -97,7 +107,7 @@ test("deciding how a check runs saves the schedule and approves the command", as
   await dialog.getByLabel("時刻").fill("07:30");
   await dialog.getByRole("button", { name: "保存" }).click();
 
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: CONFIG_READ_MS });
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
   await page.reload();
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
@@ -124,6 +134,7 @@ test("a command that changed waits until the user approves the new one", async (
 
   await expect(row).toHaveAccessibleDescription(
     "入（毎月31日 7:30）、gh のログインを渡します",
+    { timeout: CONFIG_READ_MS },
   );
   await expect(
     row.getByText("bun run contract --provider payments", { exact: true }),
