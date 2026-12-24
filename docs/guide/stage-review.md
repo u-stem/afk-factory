@@ -44,7 +44,7 @@ PR のレビューは、設定の「PR のレビュー」が入っていると�
 
 ```mermaid
 flowchart TD
-  subgraph run [PR を作る実行]
+  subgraph run [PR を出す前]
     before[PR 前のレビュー] --> fix[指摘を直す]
   end
   fix --> pr([PR])

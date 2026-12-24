@@ -23,7 +23,7 @@
 flowchart LR
   write@{ shape: doc, label: "設計" } --> read{あなたが読む}
   read -->|承認する| next([実装へ])
-  read -->|分けて進める| split@{ shape: st-rect, label: "子の項目" }
+  read -->|分ける案を承認する| split@{ shape: st-rect, label: "子の項目" }
   read -->|やり直す| write
 ```
 
@@ -64,7 +64,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  parent[親を分ける] --> first
+  parent[親を分ける] --> children
   subgraph children [子の項目]
     first[子1の PR] -->|マージする| second[子2の PR]
   end
