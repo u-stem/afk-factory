@@ -80,6 +80,7 @@ const REVIEW_FACTS = {
   ranCommand: false,
   stopReason: null,
   ciFailed: false,
+  aspects: ["acceptance", "impact"],
 } as const;
 
 // 答える形。`accepts` は、サーバーの読み方が、答えを受けるか。
@@ -267,6 +268,7 @@ describe("the read of the change before a pull request", () => {
       {
         item: { title: "Show the stock", description: "Details" },
         patchPath: "/work/change.patch",
+        aspects: ["acceptance", "impact"],
         headSha: "a".repeat(40),
       },
       () => "n1",

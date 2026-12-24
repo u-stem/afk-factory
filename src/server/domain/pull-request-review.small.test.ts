@@ -47,6 +47,7 @@ const FACTS: ReviewReportFacts = {
   ranCommand: false,
   stopReason: null,
   ciFailed: false,
+  aspects: ["acceptance", "impact"],
 };
 
 function draft(overrides: Partial<ReviewReportDraft> = {}): ReviewReportDraft {
@@ -65,6 +66,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
     line: 12,
     label: "imo",
     depth: null,
+    aspect: null,
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
     checked: [],
@@ -297,6 +299,7 @@ describe("toReviewReport", () => {
       unverified: ["The tests were not run"],
       checked: [],
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
@@ -377,10 +380,12 @@ describe("toReviewReport", () => {
       ranCommand: false,
       stopReason: null,
       ciFailed: true,
+      aspects: ["acceptance", "impact"],
     });
 
     expect(report).toMatchObject({
       ciFailed: true,
+      aspects: ["acceptance", "impact"],
       headSha: "b".repeat(40),
       mode: "executing",
       executed: true,
@@ -597,6 +602,7 @@ describe("toReviewReport", () => {
         finding({
           label: "nits",
           depth: null,
+          aspect: null,
           title: `Nit ${index}`,
           body: big,
           checked: [],
@@ -644,6 +650,7 @@ describe("toReviewReport", () => {
           {
             label: "imo",
             depth: null,
+            aspect: null,
             title: "Reads twice",
             body: String.raw`First.\n\nSecond.`,
             checked: [],
@@ -654,6 +661,26 @@ describe("toReviewReport", () => {
     );
 
     expect(report?.findings[0]?.body).toBe("First.\n\nSecond.");
+  });
+});
+
+describe("toReviewReport, the aspect of a finding", () => {
+  const aspectOf = (aspect: ReviewFinding["aspect"]) =>
+    toReviewReport(draft({ findings: [finding({ aspect })] }), {
+      ...FACTS,
+      aspects: ["acceptance", "impact", "ui"],
+    })?.findings[0]?.aspect;
+
+  test("keeps an aspect that the review read for", () => {
+    expect(aspectOf("ui")).toBe("ui");
+  });
+
+  test("drops an aspect that the review did not read for", () => {
+    expect(aspectOf("security")).toBeNull();
+  });
+
+  test("has none when the review wrote none", () => {
+    expect(aspectOf(null)).toBeNull();
   });
 });
 
@@ -681,7 +708,11 @@ describe("toReviewReport, the depth of a finding", () => {
 
   test.each([
     ["ran a command", { executed: true, ranCommand: true }, "reproduced"],
-    ["read a failed CI", { ciFailed: true }, "reproduced"],
+    [
+      "read a failed CI",
+      { ciFailed: true, aspects: ["acceptance", "impact"] },
+      "reproduced",
+    ],
     ["only started to run", { executed: true }, "traced"],
     ["only read the code", {}, "traced"],
   ] as const)("reads reproduced of a review that %s", (_case, facts, depth) => {
@@ -843,6 +874,7 @@ describe("unstructuredReviewReport", () => {
       unverified: [],
       checked: [],
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
@@ -1107,6 +1139,7 @@ describe("completedFindingCount", () => {
     line: 1,
     label: "imo",
     depth: null,
+    aspect: null,
     title: "One",
     body: "Body.",
     checked: [],
@@ -1119,6 +1152,7 @@ describe("completedFindingCount", () => {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: ["acceptance", "impact"],
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
@@ -1166,6 +1200,7 @@ describe("hasNoFindings", () => {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: ["acceptance", "impact"],
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
@@ -1193,6 +1228,7 @@ describe("hasNoFindings", () => {
             line: null,
             label: "q",
             depth: null,
+            aspect: null,
             title: "One",
             body: "Body.",
             checked: [],
@@ -1226,6 +1262,7 @@ describe("hasNoFindingsAndNoUnverified", () => {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: ["acceptance", "impact"],
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
@@ -1249,6 +1286,7 @@ describe("hasNoFindingsAndNoUnverified", () => {
             line: null,
             label: "q",
             depth: null,
+            aspect: null,
             title: "One",
             body: "Body.",
             checked: [],
@@ -1410,6 +1448,7 @@ describe("settledPreviousFindings", () => {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: ["acceptance", "impact"],
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,

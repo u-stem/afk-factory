@@ -44,6 +44,7 @@ function task(
   return reviewPrompt(
     {
       pullRequestNumber: 31,
+      aspects: ["acceptance", "impact"],
       headSha: HEAD,
       mode: "read_only",
       ci: { kind: "none" },
@@ -65,6 +66,7 @@ function report(
       stopReason: null,
       previousFindings: null,
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
       ...overrides,
     },
     () => nonce,
@@ -100,20 +102,49 @@ describe("reviewPrompt", () => {
   });
 
   test("asks to check a change of the screens against the rules and the precedents", () => {
-    const text = task({ touchesUi: true });
+    const text = task({ aspects: ["acceptance", "impact", "ui"] });
 
-    expect(text).toContain("この PR は、画面のコード");
-    expect(text).toContain("画面の決まりの文書です");
-    expect(text).toContain("同じ問題を解いている既存の形(先例)です");
+    expect(text).toContain("- `ui`: 使う人です");
+    expect(text).toContain("画面の決まりの文書に照らしてください");
+    expect(text).toContain(
+      "同じ問題を解いている既存の形(先例)とも比べてください",
+    );
     expect(text).toContain("実害がなければ `nits` にしてください");
   });
 
   test("does not ask about the screens when the change keeps them", () => {
-    const text = task({ touchesUi: false });
+    const text = task({ aspects: ["acceptance", "impact"] });
 
     expect(text).not.toContain("画面の決まり");
     expect(text).not.toContain("先例");
     expect(text).toBe(task());
+  });
+
+  test("tells how to read the design that the change followed", () => {
+    expect(
+      task({
+        originRequest: {
+          title: "Add search",
+          description: "",
+          acceptanceCriteria: [],
+          constraints: [],
+          outOfScope: [],
+          summary: "",
+          openQuestions: [],
+          requests: [],
+          design: {
+            design: {
+              summary: "Add a box",
+              approach: "Filter the list.",
+              files: [],
+              openQuestions: [],
+            },
+            sections: [],
+            shared: false,
+          },
+        },
+      }),
+    ).toContain("別のセッションが書いた設計は");
   });
 
   test("adds nothing when no dependency changed its version", () => {
@@ -210,6 +241,9 @@ describe("reviewPrompt", () => {
       acceptanceCriteria: [],
       constraints: [],
       outOfScope: [],
+      summary: "",
+      openQuestions: [],
+      design: null,
       requests: [],
     };
     const ASKED = {
@@ -626,7 +660,7 @@ function executePrompt(
       previousHeadSha: null,
       checks: [],
       ci: { kind: "none" },
-      report: { previousFindings: null },
+      report: { previousFindings: null, aspects: ["acceptance", "impact"] },
       ...overrides,
     },
     () => nonce,
@@ -634,7 +668,7 @@ function executePrompt(
 }
 
 // 動かす頼みの最後に付く、区切りの扱い方の行と、報告の頼み(`executePrompt` の既定の値のとき)。
-const EXECUTE_REPORT_BLOCK = `\n\n${DATA_LINE}\n\n${reviewExecuteReportLines({ previousFindings: null, ciFailed: false }).join("\n")}`;
+const EXECUTE_REPORT_BLOCK = `\n\n${DATA_LINE}\n\n${reviewExecuteReportLines({ previousFindings: null, ciFailed: false, aspects: ["acceptance", "impact"] }).join("\n")}`;
 
 // 動かす頼みから、最後に付く報告の頼みを除いた文。報告の頼みの前の並びを比べるために使う。
 function withoutReport(prompt: string): string {
@@ -706,12 +740,14 @@ describe("reviewExecutePrompt", () => {
     expect(
       executePrompt({
         checks: [KNIP_CHECK],
-        report: { previousFindings: 2 },
+        report: { previousFindings: 2, aspects: ["acceptance", "impact"] },
       }),
     ).toEndWith(
-      reviewExecuteReportLines({ previousFindings: 2, ciFailed: false }).join(
-        "\n",
-      ),
+      reviewExecuteReportLines({
+        previousFindings: 2,
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      }).join("\n"),
     );
   });
 
@@ -731,9 +767,11 @@ describe("reviewExecutePrompt", () => {
           },
         }),
       ).toEndWith(
-        reviewExecuteReportLines({ previousFindings: null, ciFailed }).join(
-          "\n",
-        ),
+        reviewExecuteReportLines({
+          previousFindings: null,
+          ciFailed,
+          aspects: ["acceptance", "impact"],
+        }).join("\n"),
       );
     },
   );
@@ -989,7 +1027,7 @@ describe("reviewExecutePrompt", () => {
           previousHeadSha: null,
           checks: [{ name: "knip", run: "echo n1" }],
           ci: { kind: "none" },
-          report: { previousFindings: null },
+          report: { previousFindings: null, aspects: ["acceptance", "impact"] },
         },
         () => nonces.shift() ?? "n3",
       ),
@@ -998,31 +1036,47 @@ describe("reviewExecutePrompt", () => {
 });
 
 describe("reviewExecuteReportLines", () => {
-  const lines = (input: {
-    previousFindings: number | null;
-    ciFailed: boolean;
-  }) => reviewExecuteReportLines(input).join("\n");
+  const lines = (input: Parameters<typeof reviewExecuteReportLines>[0]) =>
+    reviewExecuteReportLines(input).join("\n");
 
   test("asks for the report in one `json` fence", () => {
-    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
-      JSON_BLOCK_ONLY_LINE,
-    );
+    expect(
+      lines({
+        previousFindings: null,
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      }),
+    ).toContain(JSON_BLOCK_ONLY_LINE);
   });
 
   test("says that the report is the summary of the last message", () => {
-    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
+    expect(
+      lines({
+        previousFindings: null,
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      }),
+    ).toContain(
       "この起動では、このレビューの報告が、最後のメッセージに書く、したことの要約です。要約を別に書かず、報告だけを書いてください。",
     );
   });
 
   test("does not say that the tools are refused, because the run of the code uses them", () => {
-    expect(lines({ previousFindings: null, ciFailed: false })).not.toContain(
-      NO_TOOL_CALLS_LINE,
-    );
+    expect(
+      lines({
+        previousFindings: null,
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      }),
+    ).not.toContain(NO_TOOL_CALLS_LINE);
   });
 
   test("does not say that the code was run, and asks whether it was", () => {
-    const text = lines({ previousFindings: null, ciFailed: false });
+    const text = lines({
+      previousFindings: null,
+      ciFailed: false,
+      aspects: ["acceptance", "impact"],
+    });
 
     expect([
       text.includes("コードは、動かして確かめました"),
@@ -1039,7 +1093,11 @@ describe("reviewExecuteReportLines", () => {
     "asks for the results of the previous findings only when some were shown (%p)",
     (previousFindings, asked) => {
       expect(
-        lines({ previousFindings, ciFailed: false }).includes("`previous`"),
+        lines({
+          previousFindings,
+          ciFailed: false,
+          aspects: ["acceptance", "impact"],
+        }).includes("`previous`"),
       ).toBe(asked);
     },
   );
@@ -1048,17 +1106,23 @@ describe("reviewExecuteReportLines", () => {
     "asks to write the failed check of the CI only when there was one (%p)",
     (ciFailed) => {
       expect(
-        lines({ previousFindings: null, ciFailed }).includes(
-          "先頭のコミットの CI に、失敗したチェックがありました。",
-        ),
+        lines({
+          previousFindings: null,
+          ciFailed,
+          aspects: ["acceptance", "impact"],
+        }).includes("先頭のコミットの CI に、失敗したチェックがありました。"),
       ).toBe(ciFailed);
     },
   );
 
   test("shares the rules of the fields with the prompt of the report", () => {
-    expect(lines({ previousFindings: null, ciFailed: false })).toContain(
-      reviewReportTotalLine(),
-    );
+    expect(
+      lines({
+        previousFindings: null,
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      }),
+    ).toContain(reviewReportTotalLine());
   });
 });
 
@@ -1190,7 +1254,9 @@ describe("reviewReportPrompt", () => {
   });
 
   test("keeps the results of the previous findings out of the summary of a re-review", () => {
-    expect(report({ previousFindings: 1 })).toContain(
+    expect(
+      report({ previousFindings: 1, aspects: ["acceptance", "impact"] }),
+    ).toContain(
       "  - 前の指摘が直ったかは、書かないでください。`previous` から数えて、ファクトリーが書きます。",
     );
   });
@@ -1217,7 +1283,7 @@ describe("reviewReportPrompt", () => {
 
   test("tells the limits of what was checked", () => {
     expect(report()).toContain(
-      "`checked`(確かめたこと): 8件までの、1件1行です(400文字まで)。",
+      "`checked`(確かめたこと): 12件までの、1件1行です(400文字まで)。",
     );
   });
 
@@ -1295,29 +1361,44 @@ describe("reviewReportPrompt", () => {
       "  - 前の指摘が直ったかは、書かないでください。`previous` から数えて、ファクトリーが書きます。";
 
     test("asks for a verdict on each previous finding that was shown, word for word", () => {
-      expect(report({ previousFindings: 3 }).split("\n")).toEqual(
-        expect.arrayContaining(FIELD_LINES),
-      );
+      expect(
+        report({
+          previousFindings: 3,
+          aspects: ["acceptance", "impact"],
+        }).split("\n"),
+      ).toEqual(expect.arrayContaining(FIELD_LINES));
     });
 
     test("puts the field right after the lines of the checked field", () => {
-      const lines = report({ previousFindings: 3 }).split("\n");
+      const lines = report({
+        previousFindings: 3,
+        aspects: ["acceptance", "impact"],
+      }).split("\n");
       const first = lines.indexOf(FIELD_LINES[0] ?? "");
 
       expect(lines[first - 1]).toContain("読んだだけのファイルや節");
     });
 
     test("does not ask for the field when the previous result was not shown", () => {
-      expect(report({ previousFindings: null })).not.toContain("`previous`");
+      expect(
+        report({ previousFindings: null, aspects: ["acceptance", "impact"] }),
+      ).not.toContain("`previous`");
     });
 
     test("does not ask for the field when no previous finding was shown", () => {
-      expect(report({ previousFindings: 0 })).not.toContain("`previous`");
+      expect(
+        report({ previousFindings: 0, aspects: ["acceptance", "impact"] }),
+      ).not.toContain("`previous`");
     });
 
     test("gives the same prompt as before the field when the previous result was not shown", () => {
-      expect(report({ previousFindings: null }).split("\n")).toEqual(
-        report({ previousFindings: 3 })
+      expect(
+        report({
+          previousFindings: null,
+          aspects: ["acceptance", "impact"],
+        }).split("\n"),
+      ).toEqual(
+        report({ previousFindings: 3, aspects: ["acceptance", "impact"] })
           .split("\n")
           .filter((line) => ![...FIELD_LINES, SUMMARY_LINE].includes(line)),
       );
@@ -1360,6 +1441,7 @@ describe("rereviewPrompt", () => {
           line: 12,
           label: "imo",
           depth: null,
+          aspect: null,
           title: "Reads the cache twice",
           body: "Read it once.",
           checked: [],
@@ -1369,6 +1451,7 @@ describe("rereviewPrompt", () => {
           line: null,
           label: "nits",
           depth: null,
+          aspect: null,
           title: "",
           body: "",
           checked: [],
@@ -1377,6 +1460,7 @@ describe("rereviewPrompt", () => {
       unverified: [],
       checked: [],
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,
@@ -1467,6 +1551,7 @@ describe("rereviewPrompt", () => {
                 line: null,
                 label: "imo",
                 depth: null,
+                aspect: null,
                 title: "Split it",
                 body: "",
                 checked: [],
@@ -1883,6 +1968,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       line: 12,
       label: "must",
       depth: null,
+      aspect: null,
       title: "Reads the cache twice",
       body: "Read it once.",
       checked: [],
@@ -1892,6 +1978,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       line: 3,
       label: "q",
       depth: null,
+      aspect: null,
       title: "Is the TTL 5 s?",
       body: "Why 5 s?",
       checked: [],
@@ -1901,6 +1988,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       line: null,
       label: "nits",
       depth: null,
+      aspect: null,
       title: "Typo",
       body: "",
       checked: [],
@@ -1910,6 +1998,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       line: 40,
       label: "imo",
       depth: null,
+      aspect: null,
       title: "Name it",
       body: "Rename it.",
       checked: [],
@@ -1935,6 +2024,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       unverified: [],
       checked: [],
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
       headSha: HEAD_C,
       mode: "read_only",
       executed: false,
@@ -2201,6 +2291,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       line: index + 1,
       label: "imo" as const,
       depth: null,
+      aspect: null,
       title: `Finding ${index}`,
       body: "b".repeat(2400),
       checked: [],
@@ -2262,6 +2353,7 @@ describe("the previous result that a re-review carries", () => {
       line: index + 1,
       label: "imo" as const,
       depth: null,
+      aspect: null,
       title: `Finding ${index}`,
       body: "b".repeat(2400),
       checked: [],
@@ -2269,6 +2361,7 @@ describe("the previous result that a re-review carries", () => {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: ["acceptance", "impact"],
     headSha: "c".repeat(40),
     mode: "read_only",
     executed: false,
@@ -2646,6 +2739,7 @@ describe("reviewPrompt and the result of the CI", () => {
       reviewPrompt(
         {
           pullRequestNumber: 31,
+          aspects: ["acceptance", "impact"],
           headSha: HEAD,
           mode: "read_only",
           ci: {
@@ -2696,6 +2790,7 @@ describe("reviewPrompt and the result of the CI", () => {
       reviewPrompt(
         {
           pullRequestNumber: 31,
+          aspects: ["acceptance", "impact"],
           headSha: HEAD,
           mode: "read_only",
           ci: {
@@ -2876,6 +2971,7 @@ describe("the prompts and the logs of the failed jobs", () => {
       reviewPrompt(
         {
           pullRequestNumber: 31,
+          aspects: ["acceptance", "impact"],
           headSha: HEAD,
           mode: "read_only",
           ci: {
@@ -2897,21 +2993,24 @@ describe("the prompts and the logs of the failed jobs", () => {
 
 describe("reviewReportPrompt and a failed check of the CI", () => {
   test("tells that a check failed", () => {
-    expect(report({ ciFailed: true })).toContain(
-      "- 先頭のコミットの CI に、失敗したチェックがありました。",
-    );
+    expect(
+      report({ ciFailed: true, aspects: ["acceptance", "impact"] }),
+    ).toContain("- 先頭のコミットの CI に、失敗したチェックがありました。");
   });
 
   test.each(FAILED_CHECK_RULES)(
     "tells how to judge a failed check: %s",
     (_case, rule) => {
-      expect(report({ ciFailed: true })).toContain(rule);
+      expect(
+        report({ ciFailed: true, aspects: ["acceptance", "impact"] }),
+      ).toContain(rule);
     },
   );
 
   test("gives the checks that no other prompt held, and the rule of the judgement only once", () => {
     const text = report({
       ciFailed: true,
+      aspects: ["acceptance", "impact"],
       unseenCi: {
         kind: "reported",
         running: false,
@@ -2928,8 +3027,8 @@ describe("reviewReportPrompt and a failed check of the CI", () => {
   });
 
   test("does not say so when no check failed", () => {
-    expect(report({ ciFailed: false })).not.toContain(
-      "CI に、失敗したチェックがありました",
-    );
+    expect(
+      report({ ciFailed: false, aspects: ["acceptance", "impact"] }),
+    ).not.toContain("CI に、失敗したチェックがありました");
   });
 });

@@ -546,6 +546,7 @@ describe("revisionPrompt", () => {
             line: null,
             label: "must",
             depth: null,
+            aspect: null,
             title: "",
             body: "",
             checked: [],
@@ -1208,6 +1209,7 @@ describe("revisionPrompt", () => {
       reviewedHeadSha: "b".repeat(40),
       label: "imo",
       depth: null,
+
       path: "src/a.ts",
       line: 12,
       title: "Reads the cache twice",
@@ -2187,6 +2189,7 @@ describe("prBodyPrompt for an answer in text", () => {
           line: null,
           label: "imo" as const,
           depth: null,
+          aspect: null,
           title: "t",
           body: "",
           checked: [],

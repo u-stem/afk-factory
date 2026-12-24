@@ -204,6 +204,13 @@
 - 定義: [pipeline.md](./factory/pipeline.md) の「レビューの実行」
 - 使い方: [pull-request-reviews.md](./reference/pull-request-reviews.md)
 
+### レビューの観点
+
+- 意味: レビューが、変更をだれの立場で読むか
+  - 受け入れる人、今ある機能を守る人、設計した人など、8つある
+- 違い: 指摘の印（MUST など）は、指摘の重さであり、観点とは別に付く
+- 定義: [pipeline.md](./factory/pipeline.md) の「レビューの観点」
+
 ### レビュー結果
 
 - 意味: レビューの実行が残す報告

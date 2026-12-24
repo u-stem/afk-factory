@@ -1,4 +1,5 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
+import { reviewDesignOf } from "@/server/application/review-design";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   changesBaseOf,
@@ -30,6 +31,7 @@ import {
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
 import type { Survivors } from "@/server/domain/mutation-test";
+import type { ReviewDesign } from "@/server/domain/origin-request";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -40,6 +42,7 @@ import {
 } from "@/server/domain/pre-pr-review";
 import { hasFixedHead } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import { aspectsOf, type ReviewAspect } from "@/server/domain/review-aspect";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
 import {
@@ -202,6 +205,11 @@ export async function reviewBeforePullRequest(
     return;
   }
   const measure = measureOf(context);
+  const design = reviewDesignOf(deps, run, item.id);
+  const aspects = aspectsOf({
+    files: (diff ?? []).map(({ path }) => path),
+    sections: design?.sections ?? null,
+  });
   // 設定の判断より先に確かめる。レビューの後に設定を切って再開したとき、ミューテーションテストの結果を、流さなかった記録で置き換えないため。
   const recordedReviews = deps.prePrReviews.listByRun(run.id);
   if (recordedReviews.some((one) => one.headSha === head)) {
@@ -277,7 +285,16 @@ export async function reviewBeforePullRequest(
     finish(
       await review(
         context,
-        { head, recorded, measure, verifiedChecks, survivors, siblings },
+        {
+          head,
+          recorded,
+          measure,
+          design,
+          aspects,
+          verifiedChecks,
+          survivors,
+          siblings,
+        },
         (count) => {
           outsideReads += count;
         },
@@ -345,14 +362,16 @@ async function review(
     readonly head: string;
     readonly recorded: { readonly costUsd: number; readonly activeMs: number };
     readonly measure: ApprovedMeasure;
+    readonly design: ReviewDesign | null;
+    readonly aspects: readonly ReviewAspect[];
     readonly verifiedChecks: readonly { readonly name: string }[];
     readonly survivors: Survivors | undefined;
     readonly siblings: readonly SplitSibling[];
   },
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
-  const { head, recorded, measure, verifiedChecks, survivors, siblings } =
-    target;
+  const { head, recorded, measure, design, aspects } = target;
+  const { verifiedChecks, survivors, siblings } = target;
   const { acceptanceCriteria: criteria, constraints } = measure;
   const { deps, run, item } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
@@ -396,6 +415,8 @@ async function review(
         criteria,
         constraints,
         inherited: measure.inherited === true,
+        basis: { ...measure, design },
+        aspects,
         verifiedChecks,
         survivors,
         nameUses,
@@ -415,6 +436,7 @@ async function review(
     stopReason: null,
     // CI は、PR ができてから動く。
     ciFailed: false,
+    aspects,
   } as const;
   for (const retry of [false, true]) {
     const answered = await askInForm(session, {
@@ -424,6 +446,7 @@ async function review(
           criteria.length > 0,
           verifiedChecks.length > 0,
           form,
+          aspects,
         ),
       jsonSchema: deps.reviewReport.jsonSchema,
       purpose,

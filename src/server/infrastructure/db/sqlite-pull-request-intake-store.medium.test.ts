@@ -25,6 +25,7 @@ const REPORT: ReviewReport = {
   unverified: [],
   checked: [],
   ciFailed: false,
+  aspects: null,
   headSha: "a".repeat(40),
   mode: "read_only",
   executed: false,

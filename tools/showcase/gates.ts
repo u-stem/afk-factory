@@ -628,6 +628,7 @@ function recordPreReview(
       ranCommand: false,
       stopReason: null,
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
     },
   );
   if (report === undefined) throw new Error("No pre-PR review report");

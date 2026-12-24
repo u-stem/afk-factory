@@ -90,6 +90,7 @@ import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import type { LocalNames } from "@/server/domain/local-names";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { RunKind } from "@/server/domain/run-kind";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
@@ -754,12 +755,12 @@ export type ReviewContext = {
    */
   readonly changedFiles: readonly string[] | null;
   /**
-   * PR の変更の範囲に、画面のコードがあるか(`touchesUiCode`)。頼みに、画面の決まりと先例に照らす観点を足すかを決める。
+   * 変更に当てはまる観点(`aspectsOf`)。頼みの読み方と、指摘に付けさせる観点と、報告の記録に使う。
    *
    * 準備のときに、変更の範囲から決める。再開した実行は、記録の範囲から決める。
-   * 範囲を決められなかったときは false にする。決められなかったことは、画面の観点を足す理由にしない。
+   * 範囲を決められなかったときは、いつも見る観点と、元の依頼の設計から決めた観点だけにする。
    */
-  readonly touchesUi: boolean;
+  readonly aspects: readonly ReviewAspect[];
   /**
    * レビューする先頭のコミットの CI の結果。頼みに写す。
    *

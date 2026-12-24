@@ -119,7 +119,7 @@ const EXECUTE_PROMPT = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
-    report: { previousFindings: null },
+    report: { previousFindings: null, aspects: ["acceptance", "impact"] },
   },
   () => NONCE,
 );
@@ -130,7 +130,7 @@ const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
     previousHeadSha: null,
     checks: [],
     ci: CI,
-    report: { previousFindings: null },
+    report: { previousFindings: null, aspects: ["acceptance", "impact"] },
   },
   () => NONCE,
 );
@@ -142,7 +142,7 @@ const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
     previousHeadSha: null,
     checks: CHECKS,
     ci: CI,
-    report: { previousFindings: null },
+    report: { previousFindings: null, aspects: ["acceptance", "impact"] },
   },
   () => NONCE,
 );
@@ -212,7 +212,20 @@ const ORIGIN_REQUEST: OriginRequest = {
   acceptanceCriteria: [],
   constraints: [],
   outOfScope: [],
+  summary: "",
+  openQuestions: [],
+  design: null,
   requests: [],
+};
+
+// 運用の節だけを持つ設計がある依頼。
+const WITH_OPERATION: OriginRequest = {
+  ...ORIGIN_REQUEST,
+  design: {
+    design: { summary: "S", approach: "A", files: [], openQuestions: [] },
+    sections: ["operation"],
+    shared: false,
+  },
 };
 
 // 準備を終えて、読む途中で止まった実行。
@@ -356,6 +369,7 @@ const ANSWER: ReviewReportDraft = {
       line: 12,
       label: "imo",
       depth: null,
+      aspect: null,
       title: "Reads twice",
       body: "The second read can be stale.",
       checked: [],
@@ -370,6 +384,7 @@ const EXPECTED_FINDING: ReviewFinding = {
   line: 12,
   label: "imo",
   depth: null,
+  aspect: null,
   title: "Reads twice",
   body: "The second read can be stale.",
   checked: [],
@@ -1616,6 +1631,7 @@ describe("the preparation of a review", () => {
         unverified: [],
         checked: [],
         ciFailed: false,
+        aspects: null,
         headSha: SHA,
         mode: "read_only",
         executed: false,
@@ -2368,6 +2384,7 @@ describe("a review that only reads", () => {
       unverified: ANSWER.unverified,
       checked: ["The cache tests"],
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
       headSha: HEAD,
       mode: "read_only",
       executed: false,
@@ -2753,6 +2770,7 @@ describe("a review that may run the code", () => {
         reviewExecuteReportLines({
           previousFindings: null,
           ciFailed: true,
+          aspects: ["acceptance", "impact"],
         }).join("\n"),
       );
     });
@@ -3405,7 +3423,7 @@ describe("a review that may run the code", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).toContain("この PR は、画面のコード");
+      expect(world.requests[0]?.prompt).toContain("- `ui`: 使う人です");
     });
 
     test("does not ask to check the screens when the range keeps them", async () => {
@@ -3416,7 +3434,7 @@ describe("a review that may run the code", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.prompt).not.toContain("画面のコード");
+      expect(world.requests[0]?.prompt).not.toContain("- `ui`");
     });
 
     test("is written for a pull request from a fork in the same way", async () => {
@@ -4180,7 +4198,7 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toContain("この PR は、画面のコード");
+    expect(world.requests[0]?.prompt).toContain("- `ui`: 使う人です");
   });
 
   test("hands the facts of the dependencies again without asking the registry", async () => {
@@ -4290,9 +4308,11 @@ describe("a review that resumes", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).toEndWith(
-      reviewExecuteReportLines({ previousFindings: 2, ciFailed: false }).join(
-        "\n",
-      ),
+      reviewExecuteReportLines({
+        previousFindings: 2,
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      }).join("\n"),
     );
   });
 
@@ -4542,6 +4562,43 @@ describe("the original request of the pull request", () => {
     expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
   });
 
+  test.each<[string, Parameters<typeof setUp>[0]]>([
+    ["only reads", { snapshots: [{ ok: true, value: OTHER }] }],
+    [
+      "runs the code",
+      {
+        outcomes: [
+          READ,
+          completed(SAFE),
+          inText(completed({ ...ANSWER, ranPrCode: true })),
+        ],
+      },
+    ],
+  ])(
+    "gives the aspects of the design to every step of a review that %s",
+    async (_case, options) => {
+      const world = setUp({
+        ...options,
+        readOriginRequest: () => WITH_OPERATION,
+      });
+
+      await world.start();
+
+      const asked = world.requests.filter(({ prompt }) =>
+        prompt.includes("`aspect`(観点)"),
+      );
+      expect([
+        world.requests[0]?.prompt.includes("- `operation`: "),
+        asked.map(({ prompt }) => prompt.includes("`operation` のどれか")),
+        world.latest().reviewReport?.aspects,
+      ]).toEqual([
+        true,
+        [true],
+        ["acceptance", "impact", "design", "operation"],
+      ]);
+    },
+  );
+
   test("is handed to a re-review, which has a new session", async () => {
     const world = setUp({
       rereview: { trigger: "relabel", replies: [], previous: null },
@@ -4612,7 +4669,7 @@ describe("reviewTargetOf", () => {
       executed: false,
       stopReason: null,
       changedFiles: null,
-      touchesUi: false,
+      aspects: ["acceptance", "impact"],
       ci: { kind: "none" },
       facts: { dependencyUpdates: null, originRequest: null, nameUses: null },
     } as const;
@@ -4661,6 +4718,7 @@ describe("the preparation of a re-review", () => {
           line: 12,
           label: "imo",
           depth: null,
+          aspect: null,
           title: "Reads the cache twice",
           body: "Read it once.",
           checked: [],
@@ -4669,6 +4727,7 @@ describe("the preparation of a re-review", () => {
       unverified: [],
       checked: [],
       ciFailed: false,
+      aspects: null,
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,

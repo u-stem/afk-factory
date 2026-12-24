@@ -47,7 +47,10 @@ describe("isReviewPrompt", () => {
               previousHeadSha: null,
               checks,
               ci: { kind: "none" },
-              report: { previousFindings: null },
+              report: {
+                previousFindings: null,
+                aspects: ["acceptance", "impact"],
+              },
             },
             () => "n1",
           ),
@@ -65,6 +68,7 @@ describe("isReviewPrompt", () => {
             {
               item: { title: "Show the stock", description: "Details" },
               patchPath: "/work/change.patch",
+              aspects: ["acceptance", "impact"],
               headSha: "a".repeat(40),
               criteria,
             },
@@ -157,6 +161,7 @@ describe("reviewOutputFor", () => {
         ranCommand: false,
         stopReason: null,
         ciFailed: false,
+        aspects: ["acceptance", "impact"],
         previous: { reviewId: "review-1", shown: 3 },
       },
     );

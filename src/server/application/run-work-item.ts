@@ -1146,7 +1146,7 @@ function reviewTask(context: RunContext): string {
       headSha: target.headSha,
       mode: target.mode,
       ci: target.ci,
-      touchesUi: target.touchesUi,
+      aspects: target.aspects,
       ...target.facts,
     },
     () => context.deps.ids.generate(),

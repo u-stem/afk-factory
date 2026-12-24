@@ -47,6 +47,7 @@ const REPORT: ReviewReport = {
   unverified: [],
   checked: [],
   ciFailed: false,
+  aspects: null,
   headSha: HEAD,
   mode: "read_only",
   executed: false,

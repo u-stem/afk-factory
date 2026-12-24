@@ -39,8 +39,14 @@ const ACTION_NAMES: ReadonlySet<string> = new Set([
   "action.yaml",
 ]);
 
-// 小文字にしたパスが、CI のパスかを答える。ワークフローのフォルダ自身も含める。リンクにされうるため。
-function isCiPath(lowerPath: string): boolean {
+/**
+ * パスの形だけから、CI のパスかを答える。ワークフローのフォルダ自身も含める。リンクにされうるため。
+ *
+ * push を止めるかは、リンクも見る `isCiFile` で決める。
+ *
+ * @param lowerPath 小文字にしたパス。
+ */
+export function isCiPath(lowerPath: string): boolean {
   const name = lowerPath.slice(lowerPath.lastIndexOf("/") + 1);
   return (
     lowerPath === WORKFLOW_DIR ||

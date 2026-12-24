@@ -27,6 +27,7 @@ function finding(
     index: 0,
     label: "must",
     depth: null,
+
     path: "src/a.ts",
     line: 12,
     title: "Missing null check",
@@ -334,6 +335,7 @@ describe("excerptReviewFindings", () => {
       index: 9,
       label: "nits",
       depth: null,
+
       title: "short nit",
       body: "n",
       path: null,
@@ -403,6 +405,7 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
       index: 0,
       label: "must",
       depth: null,
+      aspect: null,
       path: "src/a.ts",
       line: 12,
       title: "Missing null check",
@@ -453,6 +456,7 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
       prePr({
         label: "must",
         depth: "guessed",
+        aspect: null,
         handling: { kind: "unconfirmed", reply: "Could not start it" },
       }),
     ]);
@@ -600,6 +604,7 @@ describe("excerptReviewFindings: the findings of the review before the pull requ
         prePr({
           label: "nits",
           depth: null,
+          aspect: null,
           title: "left alone",
           handling: { kind: "declined", reply: "r" },
         }),

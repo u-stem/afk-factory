@@ -3,6 +3,7 @@ import {
   assistantSystemPrompt,
 } from "@/server/application/assistant-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
+import type { ReviewBasis } from "@/server/application/review-basis-prompt";
 import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
 import {
   CLAIM_BODY_MAX,
@@ -120,6 +121,10 @@ import {
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
+import {
+  REVIEW_ASPECTS,
+  type ReviewAspect,
+} from "@/server/domain/review-aspect";
 import { FAILURE_KINDS } from "@/server/domain/run";
 import { WORK_ITEM_KINDS } from "@/server/domain/work-item";
 
@@ -281,6 +286,7 @@ function findingOf(
     line: number,
     label,
     depth,
+    aspect: null,
     title: word,
     body,
     checked: [word],
@@ -435,6 +441,7 @@ function entriesOf(
               label: "must" as const,
               // 確かめた深さで足す行が入るように、推測にする。
               depth: "guessed" as const,
+              aspect: null,
               path,
               line: null,
               title: word,
@@ -821,6 +828,26 @@ function dependencyUpdatesOf(
   ];
 }
 
+// いつも見る観点だけのときと、すべての観点が当てはまるとき。
+const ASPECT_SETS: readonly (readonly ReviewAspect[])[] = [
+  ["acceptance", "impact"],
+  REVIEW_ASPECTS,
+];
+
+// 要件の残りの欄と、設計。どれもないときと、すべてあるとき。
+const basisOf = (sample: Sample, given: boolean): ReviewBasis => {
+  const { word } = sample;
+  const design = designsOf(sample).at(-1);
+  return given && design !== undefined
+    ? {
+        summary: word,
+        outOfScope: [word],
+        openQuestions: [word],
+        design: { design, sections: DESIGN_SECTION_KINDS, shared: true },
+      }
+    : { summary: "", outOfScope: [], openQuestions: [], design: null };
+};
+
 // PR を作った作業項目の、元の依頼。ないとき、いちばん短いとき、要件と修正依頼を持ち、上限で切ったとき。
 function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
   const { word, date } = sample;
@@ -830,7 +857,7 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       ...itemOf(sample),
       acceptanceCriteria: [],
       constraints: [],
-      outOfScope: [],
+      ...basisOf(sample, false),
       requests: [],
     },
     {
@@ -839,7 +866,7 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       acceptanceCriteria: [word],
       constraints: [word],
       inherited: true,
-      outOfScope: [word],
+      ...basisOf(sample, true),
       requests: times(HUMAN_REQUESTS_MAX + 1, {
         kind: "review_comment",
         body: longerThan(sample, HUMAN_REQUEST_BODY_MAX),
@@ -871,7 +898,7 @@ function* executions(sample: Sample): Iterable<string> {
                 previousHeadSha,
                 checks,
                 ci,
-                report: { previousFindings },
+                report: { previousFindings, aspects: REVIEW_ASPECTS },
               },
               sampleNonce,
             );
@@ -890,7 +917,13 @@ function* reviewReports(sample: Sample): Iterable<string> {
     for (const retry of BOTH) {
       for (const ciFailed of BOTH) {
         for (const previousFindings of [null, number]) {
-          const common = { answer, retry, ciFailed, previousFindings };
+          const common = {
+            answer,
+            retry,
+            ciFailed,
+            previousFindings,
+            aspects: REVIEW_ASPECTS,
+          };
           for (const state of [
             { mode: "read_only", executed: false, stopReason: null },
             { mode: "executing", executed: false, stopReason: word },
@@ -922,6 +955,7 @@ function* rereviews(sample: Sample): Iterable<string> {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: word,
     mode: "executing",
     executed: true,
@@ -1157,6 +1191,11 @@ export const PROMPT_TARGETS = {
                   criteria,
                   constraints: criteria,
                   inherited: combined !== null,
+                  basis: basisOf(sample, combined !== null),
+                  aspects:
+                    combined === null
+                      ? ["acceptance", "impact"]
+                      : REVIEW_ASPECTS,
                   verifiedChecks,
                   survivors,
                   nameUses,
@@ -1174,7 +1213,13 @@ export const PROMPT_TARGETS = {
       BOTH.flatMap((withCriteria) =>
         BOTH.flatMap((withVerified) =>
           ANSWER_FORMS.map((answer) =>
-            preReviewReportPrompt(retry, withCriteria, withVerified, answer),
+            preReviewReportPrompt(
+              retry,
+              withCriteria,
+              withVerified,
+              answer,
+              REVIEW_ASPECTS,
+            ),
           ),
         ),
       ),
@@ -1191,7 +1236,7 @@ export const PROMPT_TARGETS = {
   claimJudgePrompt: claimJudgements,
   reviewPrompt: (sample) =>
     REVIEW_MODES.flatMap((mode) =>
-      BOTH.flatMap((touchesUi) =>
+      ASPECT_SETS.flatMap((aspects) =>
         ciOf(sample).flatMap((ci) =>
           dependencyUpdatesOf(sample).flatMap((dependencyUpdates) =>
             originRequestsOf(sample).flatMap((originRequest) =>
@@ -1202,7 +1247,7 @@ export const PROMPT_TARGETS = {
                     headSha: sample.word,
                     mode,
                     ci,
-                    touchesUi,
+                    aspects,
                     dependencyUpdates,
                     originRequest,
                     nameUses,

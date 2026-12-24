@@ -64,6 +64,7 @@ const REPORT: ReviewReport = {
   unverified: [],
   checked: [],
   ciFailed: false,
+  aspects: null,
   headSha: HEAD,
   mode: "read_only",
   executed: false,
@@ -382,11 +383,15 @@ function setUp(options: Options = {}) {
       }
     : base;
   return {
-    run: (head = HEAD, diff: readonly TreeDiffEntry[] | undefined = [ENTRY]) =>
+    // 差分を渡さなければ、1件の差分にする。undefined を渡すと、差分を読めなかった実行になる。
+    run: (
+      head = HEAD,
+      ...given: readonly (readonly TreeDiffEntry[] | undefined)[]
+    ) =>
       reviewBeforePullRequest(
         context,
         head,
-        diff,
+        given.length === 0 ? [ENTRY] : given[0],
         options.risk,
         options.verifiedChecks ?? [],
       ),
@@ -654,6 +659,22 @@ describe("reviewBeforePullRequest", () => {
         ),
         world.prompts[0]?.includes(OVERRULED),
       ]).toEqual([["requirements"], true, true, true]);
+    });
+
+    test("hands the design of the parent and the rest of its requirements", async () => {
+      const world = setUp({ siblings: [RUNNING] });
+
+      await world.run();
+
+      expect(
+        [
+          "<requirements-summary-nonce>\nReaders can search the posts\n",
+          "<out-of-scope-nonce>\nSearching the body of the parent\n",
+          "Filter the list.",
+          "- `design`: ",
+          "別のセッションが書いた設計は",
+        ].filter((part) => world.prompts[0]?.includes(part) !== true),
+      ).toEqual([]);
     });
 
     test("hands the changes of the others to the child that arrives last", async () => {
@@ -1103,6 +1124,36 @@ describe("reviewBeforePullRequest", () => {
       ).toEqual([[1.5, 61_000]]);
     });
 
+    test("reads for the aspects that the changed files call for", async () => {
+      const world = setUp();
+
+      await world.run(HEAD, [{ ...ENTRY, path: "src/routes/login.tsx" }]);
+
+      expect([
+        world.parsed,
+        world.prompts[0]?.includes("- `security`: "),
+        world.prompts[1]?.includes("`security`、`interface` のどれか"),
+      ]).toEqual([
+        [
+          expect.objectContaining({
+            aspects: ["acceptance", "impact", "ui", "security", "interface"],
+          }),
+        ],
+        true,
+        true,
+      ]);
+    });
+
+    test("reads for the two aspects of every change when the diff is unknown", async () => {
+      const world = setUp();
+
+      await world.run(HEAD, undefined);
+
+      expect(world.parsed).toEqual([
+        expect.objectContaining({ aspects: ["acceptance", "impact"] }),
+      ]);
+    });
+
     test("parses the report as the one of a read-only review that did not run the code", async () => {
       const world = setUp();
 
@@ -1116,6 +1167,7 @@ describe("reviewBeforePullRequest", () => {
           ranCommand: false,
           stopReason: null,
           ciFailed: false,
+          aspects: ["acceptance", "impact"],
         },
       ]);
     });

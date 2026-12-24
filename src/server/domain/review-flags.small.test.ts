@@ -7,6 +7,7 @@ import {
   type ReviewFlagKind,
   reviewFlagReason,
   reviewFlags as reviewFlagsOf,
+  touchedFlagKinds,
 } from "@/server/domain/review-flags";
 
 const NO_CLOSING = { references: [], unread: [] };
@@ -589,5 +590,21 @@ describe("changedTestFiles", () => {
         (flag) => flag.kind === "test_changed",
       )?.paths,
     ).toEqual(changedTestFiles(changes));
+  });
+});
+
+describe("touchedFlagKinds", () => {
+  test("names the kinds that the place of a file decides", () => {
+    expect([...touchedFlagKinds(["drizzle/0001_add.sql"])]).toContain(
+      "migrations",
+    );
+  });
+
+  test("leaves out the kinds that need more than the path", () => {
+    expect([...touchedFlagKinds(["src/a.test.ts"])]).toEqual([]);
+  });
+
+  test("names nothing for a file in no special place", () => {
+    expect([...touchedFlagKinds(["src/app.ts"])]).toEqual([]);
   });
 });

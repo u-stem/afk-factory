@@ -149,6 +149,8 @@ describe("withParentMeasure", () => {
     acceptanceCriteria: ["The box has a label"],
     constraints: ["Keep the label short"],
     outOfScope: ["Icons"],
+    summary: "The box has a label",
+    openQuestions: ["Which label?"],
   };
 
   test("has the criteria that the child takes, and all the constraints of the parent", () => {
@@ -156,6 +158,8 @@ describe("withParentMeasure", () => {
       acceptanceCriteria: ["The list narrows"],
       constraints: ["Keep the order of the parent"],
       outOfScope: ["Searching the body of the parent"],
+      summary: "Readers can search the posts",
+      openQuestions: [],
       inherited: true,
     });
   });
@@ -165,6 +169,8 @@ describe("withParentMeasure", () => {
       acceptanceCriteria: ["The box has a label"],
       constraints: ["Keep the order of the parent", "Keep the label short"],
       outOfScope: ["Searching the body of the parent", "Icons"],
+      summary: "The box has a label",
+      openQuestions: ["Which label?"],
       inherited: true,
     });
   });

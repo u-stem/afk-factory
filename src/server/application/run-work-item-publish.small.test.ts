@@ -256,6 +256,7 @@ function setUp(options: Options = {}) {
           unverified: [],
           checked: [],
           ciFailed: false,
+          aspects: null,
           headSha: facts.headSha,
           mode: facts.mode,
           executed: facts.executed,

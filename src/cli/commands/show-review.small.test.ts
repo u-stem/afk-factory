@@ -21,6 +21,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       line: 12,
       label: "imo",
       depth: null,
+      aspect: null,
       title: "空の語で全件を返す",
       body: "空の語を断っていません。\n\n直してください。",
       checked: [],
@@ -30,6 +31,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       line: null,
       label: "nits",
       depth: null,
+      aspect: null,
       title: "",
       body: "",
       checked: [],
@@ -38,6 +40,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
   unverified: ["テストは流していません"],
   checked: ["**リンク**: 足したリンクの先がある"],
   ciFailed: false,
+  aspects: null,
   headSha: "0123456789abcdef0123456789abcdef01234567",
   mode: "read_only",
   executed: false,
@@ -273,6 +276,7 @@ describe("afkctl show of a review", () => {
                 line: null,
                 label: "imo",
                 depth: null,
+                aspect: null,
                 title: "PR を分ける",
                 body: "",
                 checked: [],
@@ -298,7 +302,7 @@ describe("afkctl show of a review", () => {
             findings:
               first === undefined
                 ? []
-                : [{ ...first, label: "must", depth: "guessed" }],
+                : [{ ...first, label: "must", depth: "guessed", aspect: null }],
           },
         },
       ),

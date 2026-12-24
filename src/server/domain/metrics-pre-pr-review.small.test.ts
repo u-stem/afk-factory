@@ -485,6 +485,7 @@ function report(overrides: Partial<ReviewReport>): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: "head",
     mode: "read_only",
     executed: false,
@@ -517,6 +518,7 @@ describe("prePrReviewRecordOf", () => {
           {
             label: "must",
             depth: null,
+            aspect: null,
             title: "t",
             body: "b",
             checked: [],

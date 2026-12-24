@@ -1,0 +1,96 @@
+import { designParts } from "@/server/application/run-work-item-design-prompts";
+import { DESIGN_SECTIONS } from "@/server/domain/design-sections";
+import type { ReviewDesign } from "@/server/domain/origin-request";
+import type { UntrustedPart } from "@/server/domain/untrusted-text";
+
+/** レビューが変更を照らす、要件の受け入れ条件と守る条件のほかの欄と、設計。 */
+export type ReviewBasis = {
+  /** 人が承認した要件の要約。要件がなければ空。 */
+  readonly summary: string;
+  /** 人が承認した要件の、対象外。 */
+  readonly outOfScope: readonly string[];
+  /** 人が承認した要件の、決まっていない点。 */
+  readonly openQuestions: readonly string[];
+  /** 変更の前に書いた設計。なければ null。 */
+  readonly design: ReviewDesign | null;
+  /** 要件に、設計で分けた親から引き継いだものがあるか。省くと、ない。 */
+  readonly inherited?: boolean;
+};
+
+const SUMMARY = "requirements-summary";
+const OUT_OF_SCOPE = "out-of-scope";
+const OPEN_QUESTIONS = "requirements-open-questions";
+
+/**
+ * 要件の残りの欄と設計を、信頼しない文の区切りにする。
+ *
+ * @param basis 照らす相手。
+ * @returns 空でない欄の区切り。
+ */
+export function basisParts(basis: ReviewBasis): readonly UntrustedPart[] {
+  return [
+    { label: SUMMARY, text: basis.summary },
+    { label: OUT_OF_SCOPE, text: basis.outOfScope.join("\n") },
+    { label: OPEN_QUESTIONS, text: basis.openQuestions.join("\n") },
+    ...(basis.design === null ? [] : designParts(basis.design.design)),
+  ].filter(({ text }) => text !== "");
+}
+
+// 親の設計のうち、このサブ項目が受け持つ節の名前。自分の設計なら、すべてが当てはまるので、書かない。
+function ownSectionsText({ sections, shared }: ReviewDesign): string {
+  if (!shared || sections.length === 0) return "";
+  const titles = sections.map((kind) => `「${DESIGN_SECTIONS[kind].title}」`);
+  return `節のうち、このサブ項目が受け持つのは${titles.join("")}です。`;
+}
+
+/**
+ * 要件の残りの欄と設計の、読み方の行。
+ *
+ * @param basis 照らす相手。
+ * @param nonce 区切りの名前に付けた値。
+ * @returns 頼みに足す行。渡す欄がなければ空。
+ */
+export function basisLines(
+  { summary, outOfScope, openQuestions, design, inherited }: ReviewBasis,
+  nonce: string,
+): readonly string[] {
+  const lines = [
+    ...(summary === ""
+      ? []
+      : [
+          `- 人が承認した要件の要約は <${SUMMARY}-${nonce}> の区切りの中にあります。`,
+        ]),
+    ...(outOfScope.length === 0
+      ? []
+      : [
+          `- 今回はしないことは <${OUT_OF_SCOPE}-${nonce}> の区切りの中にあります。1行が1件です。していないことを、指摘にしないでください。`,
+        ]),
+    ...(openQuestions.length === 0
+      ? []
+      : [
+          // 理由: 書かないと、人が受け入れた勧めに従った変更を、要件にない判断として指摘するため。
+          // 消してよい条件: 要件の決まっていない点を、レビューに渡すのをやめたとき。
+          `- 要件を書いたときに決まっていなかった点は <${OPEN_QUESTIONS}-${nonce}> の区切りの中にあります。選択肢を勧めている点は、人がその勧めを受け入れています。`,
+        ]),
+    ...(design === null
+      ? []
+      : [
+          `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${ownSectionsText(design)}`,
+        ]),
+    ...(inherited === true || design?.shared === true
+      ? [
+          // 理由: 書かないと、要約や設計にあって、ほかのサブ項目が受け持つ分を、作られていない抜けとして指摘するため。
+          // 消してよい条件: サブ項目のレビューに、親の要件と設計を渡すのをやめたとき。
+          `- ${[...(inherited === true ? ["要件の要約と、決まっていない点"] : []), ...(design?.shared === true ? ["設計"] : [])].join("と、")}には、親の全体のものが入っています。このサブ項目が受け持たない分は、抜けにしないでください。`,
+        ]
+      : []),
+  ];
+  return lines.length === 0
+    ? []
+    : [
+        ...lines,
+        // 理由: 書かないと、公開していない要件と設計の文が、指摘を通して、公開の PR に載ることがあるため。
+        // 消してよい条件: レビューの指摘を、GitHub に書くのをやめたとき。
+        "- 要件と設計の文は公開されていないので、報告にそのまま写さず、短く言い換えてください。",
+      ];
+}

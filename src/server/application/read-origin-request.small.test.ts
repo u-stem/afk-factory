@@ -134,11 +134,25 @@ describe("the original request of a pull request", () => {
   test("has the approved requirements of the flow", () => {
     const { request, owners } = read({ requirements: REQUIREMENTS });
 
-    expect(owners).toEqual(["run-0"]);
+    // 要件と設計を、同じ流れから探す。
+    expect(owners).toEqual(["run-0", "run-0"]);
     expect(request).toMatchObject({
       acceptanceCriteria: ["The list narrows"],
       constraints: ["Keep the list under one second"],
       outOfScope: ["Searching the body"],
+    });
+  });
+
+  test("has the rest of the approved requirements, and the design of the parent of a sub-item", () => {
+    const { request } = read({
+      requirements: { ...REQUIREMENTS, openQuestions: ["Which label?"] },
+      splitChild: true,
+    });
+
+    expect(request).toMatchObject({
+      summary: "Search the posts",
+      openQuestions: ["Which label?"],
+      design: { design: { approach: "Filter the list." }, shared: true },
     });
   });
 

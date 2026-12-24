@@ -59,6 +59,7 @@ describe("buildPrompts", () => {
             {
               item: { title: "TITLE", description: "DESCRIPTION" },
               patchPath: "/work.patch",
+              aspects: ["acceptance", "impact"],
               headSha: "a".repeat(40),
               verifiedChecks: [
                 "format",
