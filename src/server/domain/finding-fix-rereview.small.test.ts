@@ -628,6 +628,7 @@ function nitsReport(
       line: 1,
       label,
       depth: null,
+      aspect: null,
       title: "Name",
       body: "The name is vague.",
       checked: [],
@@ -635,6 +636,7 @@ function nitsReport(
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: REVIEWED,
     mode: "executing",
     executed: true,
@@ -732,7 +734,7 @@ describe("canSkipFixRereview", () => {
     ],
     [
       "the CI had failed when the review started",
-      { report: nitsReport(undefined, { ciFailed: true }) },
+      { report: nitsReport(undefined, { ciFailed: true, aspects: null }) },
     ],
     [
       "a finding of the review before remains",

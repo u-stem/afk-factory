@@ -484,6 +484,7 @@ function report(summary: string): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

@@ -14,6 +14,7 @@ import {
   toReviewReport,
   toReviewTriage,
 } from "@/server/domain/pull-request-review";
+import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
 // 指摘の印。値は domain が決める(`FINDING_LABELS`)。
@@ -21,6 +22,9 @@ const labelSchema = z.enum(FINDING_LABELS);
 
 // `must` の指摘の、確かめた深さ。値は domain が決める(`FINDING_DEPTHS`)。
 const depthSchema = z.enum(FINDING_DEPTHS).nullable();
+
+// 指摘に気づいた観点。値は domain が決める(`REVIEW_ASPECTS`)。
+const aspectSchema = z.enum(REVIEW_ASPECTS);
 
 // 前の指摘への結果1件の頼む形。
 const verdictAsked = z.object({
@@ -34,6 +38,7 @@ const findingAsked = z.object({
   line: z.int().nullable(),
   label: labelSchema,
   depth: depthSchema,
+  aspect: aspectSchema,
   title: z.string(),
   body: z.string(),
   checked: z.array(z.string()),
@@ -80,6 +85,7 @@ const draftSchema = reportAsked.extend({
         line: z.number().nullish(),
         // 省いたか、決まった語でない深さは、記録なしとして読む。指摘を、この欄のために断らない。
         depth: depthSchema.catch(null),
+        aspect: aspectSchema.nullable().catch(null),
         checked: findingAsked.shape.checked.default([]),
       }),
     )
@@ -137,6 +143,8 @@ const storedSchema = z.object({
       label: labelSchema,
       // この欄を持たない古い報告は、深さの記録がないもの(null)として読む。
       depth: depthSchema.default(null),
+      // この欄を持たない古い報告は、観点の記録がないもの(null)として読む。
+      aspect: aspectSchema.nullable().default(null),
       title: z.string(),
       body: z.string(),
       // この欄を持たない古い報告は、空として読む。
@@ -147,6 +155,8 @@ const storedSchema = z.object({
   // 次の2つの欄を持たない古い報告は、確かめたことが空で、CI の失敗を知らない報告として読む。
   checked: z.array(z.string()).default([]),
   ciFailed: z.boolean().default(false),
+  // この欄を持たない古い報告は、見た観点を知らない報告(null)として読む。
+  aspects: z.array(aspectSchema).nullable().default(null),
   headSha: z.string(),
   mode: z.enum(REVIEW_MODES),
   executed: z.boolean(),

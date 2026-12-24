@@ -54,6 +54,7 @@ function rereviewReport(overrides: Partial<ReviewReport> = {}): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: HEAD,
     mode: "read_only",
     executed: false,

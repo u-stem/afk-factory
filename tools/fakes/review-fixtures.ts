@@ -222,6 +222,7 @@ type ReviewOutput = {
     readonly path: string | null;
     readonly line: number | null;
     readonly label: "must" | "imo" | "nits" | "q";
+    readonly aspect: "acceptance" | "impact" | "ui";
     readonly title: string;
     readonly body: string;
     readonly checked: readonly string[];
@@ -248,6 +249,7 @@ const FINDINGS_OUTPUT: ReviewOutput = {
       path: "src/search/filter-products.ts",
       line: 24,
       label: "must",
+      aspect: "acceptance",
       title: "空の語で、全件を返してしまう",
       body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。\n\n**直し方の案**\n\n空白だけの語は、検索なしとして扱い、URL から q を外す。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
       checked: [
@@ -259,6 +261,7 @@ const FINDINGS_OUTPUT: ReviewOutput = {
       path: "src/search/search-box.tsx",
       line: 41,
       label: "nits",
+      aspect: "ui",
       title: "入力欄の名前が、画面の決まりと違う",
       body: "読み上げの名前が「検索」だけで、ほかの一覧の「商品を検索」と揃っていない。画面の決まり「同じ働きの欄は同じ名前にする」に反する。\n\n**直し方の案**\n\n名前を「商品を検索」にする。",
       checked: [],
@@ -267,6 +270,7 @@ const FINDINGS_OUTPUT: ReviewOutput = {
       path: null,
       line: null,
       label: "q",
+      aspect: "acceptance",
       title: "空の語の扱いは、仕様として決まっているか",
       body: "空白だけの語を、検索なしとして扱うのか、エラーにするのかが、PR の説明からは読み取れなかった。どちらに決まっているか？",
       checked: [],

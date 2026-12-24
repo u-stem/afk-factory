@@ -96,6 +96,7 @@ const FINDING: ReviewFinding = {
   line: 12,
   label: "imo",
   depth: null,
+  aspect: null,
   title: "Reads twice",
   body: "The second read can be stale.",
   checked: [],
@@ -109,6 +110,7 @@ function commentAt(nodeId: string, index = 0): ReadBackComment {
     body: composeFindingComment({
       label: FINDING.label,
       depth: null,
+
       title: FINDING.title,
       body: FINDING.body,
       checked: [],
@@ -127,6 +129,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: HEAD,
     mode: "read_only",
     executed: false,
@@ -1264,7 +1267,7 @@ describe("the review of a run that executed the code", () => {
   });
 
   test("tells a failed CI in the headline", async () => {
-    addReview("1", { report: report({ ciFailed: true }) });
+    addReview("1", { report: report({ ciFailed: true, aspects: null }) });
     const { world, run } = setUp();
 
     await run();

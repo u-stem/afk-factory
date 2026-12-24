@@ -48,6 +48,7 @@ export function seedFindingFixWait(context: ShowcaseContext): void {
           line: 12,
           label: "must",
           depth: "reproduced",
+          aspect: null,
           title: "支払い方法がない注文で、列が壊れる",
           body: "下書きの注文は、支払い方法が null である。空の欄を出す。",
           checked: [],

@@ -82,10 +82,14 @@ export function findSplitParentRecords(
     : { state: "found", requirements, design, children, child };
 }
 
-/** 変更を照らす物差し。人が承認した要件の、受け入れ条件と、守る条件と、対象外。 */
+/** 変更を照らす物差し。人が承認した要件の、すべての欄。 */
 export type ApprovedMeasure = Pick<
   Requirements,
-  "acceptanceCriteria" | "constraints" | "outOfScope"
+  | "summary"
+  | "acceptanceCriteria"
+  | "constraints"
+  | "outOfScope"
+  | "openQuestions"
 > & {
   /** 設計で分けた親から引き継いだものがあるか。省くと、ない。 */
   readonly inherited?: boolean;
@@ -93,15 +97,17 @@ export type ApprovedMeasure = Pick<
 
 /** 承認した要件がないときの物差し。 */
 export const NO_MEASURE: ApprovedMeasure = {
+  summary: "",
   acceptanceCriteria: [],
   constraints: [],
   outOfScope: [],
+  openQuestions: [],
 };
 
 /**
  * 項目が自分の流れで持つ物差しに、分けたサブ項目なら、親の要件の分を足す。
  *
- * 守る条件と対象外は、親の全体のものを足す。受け入れ条件は、このサブ項目が受け持つものだけである。
+ * 守る条件と対象外と決まっていない点は、親の全体のものを足す。要約は、サブ項目に自分のものがなければ、親のものにする。受け入れ条件は、このサブ項目が受け持つものだけである。
  * 人がサブ項目のパターンを変えて、サブ項目が自分の受け入れ条件を持つときは、サブ項目のものだけを使う。サブ項目の要件は、受け持つ分を書き直したものだからである。
  * 親の記録を読めないときは、足さない。読めなかったことは、実装の頼みを作るときに、ログと頼みの文に残している。
  *
@@ -119,6 +125,7 @@ export function withParentMeasure(
   if (parent.state !== "found") return own;
   const { requirements, child } = parent;
   return {
+    summary: own.summary === "" ? requirements.summary : own.summary,
     acceptanceCriteria:
       own.acceptanceCriteria.length > 0
         ? own.acceptanceCriteria
@@ -127,6 +134,7 @@ export function withParentMeasure(
           ),
     constraints: [...requirements.constraints, ...own.constraints],
     outOfScope: [...requirements.outOfScope, ...own.outOfScope],
+    openQuestions: [...requirements.openQuestions, ...own.openQuestions],
     inherited: true,
   };
 }

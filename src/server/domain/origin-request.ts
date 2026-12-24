@@ -5,6 +5,8 @@ import {
   type ChangeRequestReply,
   entryLocation,
 } from "@/server/domain/change-request";
+import type { Design } from "@/server/domain/design";
+import type { DesignSectionKind } from "@/server/domain/design-sections";
 
 /** 人が出した修正依頼の1件。 */
 export type HumanRequest = {
@@ -23,6 +25,15 @@ export type HumanRequest = {
   readonly answer: Pick<ChangeRequestReply, "kind" | "body"> | null;
 };
 
+/** レビューが変更を照らす設計。 */
+export type ReviewDesign = {
+  readonly design: Design;
+  /** 変更に当てはまる、設計の節の種類。 */
+  readonly sections: readonly DesignSectionKind[];
+  /** 設計で分けた親の、全体の設計か。 */
+  readonly shared: boolean;
+};
+
 /** ファクトリーが作った PR の、元の依頼。どの文も、信頼しないデータである。 */
 export type OriginRequest = {
   readonly title: string;
@@ -35,6 +46,12 @@ export type OriginRequest = {
   readonly inherited?: boolean;
   /** 人が承認した要件の、対象外。なければ空。 */
   readonly outOfScope: readonly string[];
+  /** 人が承認した要件の、要約。なければ空。 */
+  readonly summary: string;
+  /** 人が承認した要件の、決まっていない点。なければ空。 */
+  readonly openQuestions: readonly string[];
+  /** PR の前に書いた設計。なければ null。 */
+  readonly design: ReviewDesign | null;
   /** 人が出した修正依頼。新しい順。 */
   readonly requests: readonly HumanRequest[];
 };

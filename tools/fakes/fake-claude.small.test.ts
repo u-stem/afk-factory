@@ -300,6 +300,7 @@ describe("textAnswer", () => {
           executed: false,
           stopReason: null,
           previousFindings: null,
+          aspects: ["acceptance", "impact"],
           ciFailed: false,
           answer: "text",
         },

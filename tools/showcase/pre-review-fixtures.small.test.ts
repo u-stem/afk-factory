@@ -17,6 +17,7 @@ const FACTS = {
   ranCommand: false,
   stopReason: null,
   ciFailed: false,
+  aspects: ["acceptance", "impact"],
 } as const;
 
 describe("preReviewOutput", () => {

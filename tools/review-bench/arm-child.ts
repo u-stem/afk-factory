@@ -46,6 +46,7 @@ async function answer(): Promise<unknown> {
       ranCommand: false,
       stopReason: null,
       ciFailed: false,
+      aspects: ["acceptance", "impact"],
     });
     return { findings: report?.findings ?? null };
   }
@@ -61,7 +62,14 @@ async function answer(): Promise<unknown> {
         // 区切りの値は、呼ぶたびに違う値を返す決まりなので、数を付ける。
         let count = 0;
         return prompts.preReviewPrompt(
-          { item: { title, description }, patchPath, headSha, verifiedChecks },
+          {
+            item: { title, description },
+            patchPath,
+            headSha,
+            verifiedChecks,
+            // 変えたファイルを知らないので、いつも見る観点だけで比べる。
+            aspects: ["acceptance", "impact"],
+          },
           () => `${nonce}-${count++}`,
         );
       },

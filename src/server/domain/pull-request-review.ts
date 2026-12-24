@@ -13,6 +13,7 @@ import {
   type Tally,
   unescapeLineBreaks,
 } from "@/server/domain/report-text";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
 
 /**
  * PR から足した、終わっていないレビューの項目の数の上限。
@@ -471,6 +472,8 @@ export type ReviewFinding = {
   readonly label: FindingLabel;
   /** 確かめた深さ。`must` だけが持つ。ほかの印と、この欄を持たない古い報告と、レビューが書かなかった指摘は null。 */
   readonly depth: FindingDepth | null;
+  /** 気づいた観点。この欄を持たない古い報告と、レビューが決まった語で書かなかった指摘は null。 */
+  readonly aspect: ReviewAspect | null;
   /** 短い見出し。 */
   readonly title: string;
   /** 本文。何が起きるかと、直し方。 */
@@ -521,6 +524,8 @@ export type ReviewReport = {
   readonly checked: readonly string[];
   /** レビューを始めたときの、先頭のコミットの CI に、失敗したチェックがあったか。この欄を持たない古い報告と、CI の結果を渡さなかったレビューは、偽である。 */
   readonly ciFailed: boolean;
+  /** レビューに見させた観点。読む順である。この欄を持たない古い報告は null。 */
+  readonly aspects: readonly ReviewAspect[] | null;
   /** レビューした PR の先頭のコミット。 */
   readonly headSha: string;
   readonly mode: ReviewMode;
@@ -655,6 +660,7 @@ export type ReviewReportDraft = {
     readonly line?: number | null | undefined;
     readonly label: FindingLabel;
     readonly depth?: FindingDepth | null | undefined;
+    readonly aspect?: ReviewAspect | null | undefined;
     readonly title: string;
     readonly body: string;
     readonly checked: readonly string[];
@@ -690,6 +696,8 @@ export type ReviewReportFacts = {
   readonly stopReason: string | null;
   /** レビューを始めたときの CI に、失敗したチェックがあったか。CI の結果を渡さなかったときは偽。 */
   readonly ciFailed: boolean;
+  /** レビューに見させた観点。 */
+  readonly aspects: readonly ReviewAspect[];
   /**
    * 前のレビューの結果を、エージェントに渡したときの、前のレビューの ID と、渡した指摘の数。
    * 渡していなければ null か省く。
@@ -790,6 +798,7 @@ export function toReviewReport(
               finding,
               facts.ciFailed || (facts.executed && facts.ranCommand),
             ),
+            aspect: finding.aspect ?? null,
             title: oneLine(finding.title, limits.findingTitle, tally),
             // 本文も段落を持つ欄なので、概要と同じに直す(`unescapeLineBreaks`)。
             body: clip(
@@ -836,6 +845,7 @@ export function toReviewReport(
     unverified,
     checked,
     ciFailed: facts.ciFailed,
+    aspects: facts.aspects,
     headSha: facts.headSha,
     mode: facts.mode,
     executed: facts.executed,
@@ -920,6 +930,7 @@ export function unstructuredReviewReport(
         unverified: [],
         checked: [],
         ciFailed: facts.ciFailed,
+        aspects: facts.aspects,
         headSha: facts.headSha,
         mode: facts.mode,
         executed: facts.executed,

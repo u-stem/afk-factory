@@ -309,6 +309,28 @@ export function changedTestFiles(
 }
 
 /**
+ * 変えたファイルのパスだけから、置き場で決まる印の種類を選ぶ。レビューの観点を選ぶのに使う。
+ *
+ * 変わり方か中身で決まる印(テストの削除と書き換えなど)は、パスだけでは決められないので、含めない。
+ *
+ * @param paths 変えたファイルのパス。
+ * @returns 当たる印の種類。
+ */
+export function touchedFlagKinds(
+  paths: readonly string[],
+): ReadonlySet<ReviewFlagKind> {
+  return new Set(
+    RULES.filter(
+      ({ patterns }) =>
+        patterns !== TEST_FILE_PATTERNS &&
+        paths.some((path) =>
+          patterns.some((pattern) => matchesGlob(pattern, path)),
+        ),
+    ).map(({ kind }) => kind),
+  );
+}
+
+/**
  * エージェントの変更のうち、人の確認が要るものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。

@@ -21,6 +21,7 @@ const FACTS = {
   ranCommand: false,
   stopReason: null,
   ciFailed: false,
+  aspects: ["acceptance", "impact"],
 } as const;
 
 // 報告に写らない事実を除いたもの。
@@ -35,6 +36,7 @@ const REPORT: ReviewReport = {
       line: 12,
       label: "imo",
       depth: null,
+      aspect: "impact",
       title: "Reads twice",
       body: "The second read can be stale.",
       checked: [],
@@ -111,7 +113,12 @@ describe("REVIEW_REPORT_FORMAT", () => {
 
     expect(parseStoredReviewReport(JSON.stringify(old))).toEqual({
       kind: "report",
-      report: { ...REPORT, checked: [], ciFailed: false },
+      report: {
+        ...REPORT,
+        checked: [],
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+      },
     });
   });
 
@@ -140,8 +147,34 @@ describe("REVIEW_REPORT_FORMAT", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.findings.items
         .required,
-    ).toEqual(["path", "line", "label", "depth", "title", "body", "checked"]);
+    ).toEqual([
+      "path",
+      "line",
+      "label",
+      "depth",
+      "aspect",
+      "title",
+      "body",
+      "checked",
+    ]);
   });
+
+  test.each([
+    ["is left out", undefined],
+    ["is not a known aspect", "speed"],
+  ])(
+    "reads a finding whose aspect %s as one without a record",
+    (_case, aspect) => {
+      const [first] = ANSWER.findings;
+
+      expect(
+        REVIEW_REPORT_FORMAT.parse(
+          { ...ANSWER, findings: [{ ...first, aspect }] },
+          FACTS,
+        )?.findings[0]?.aspect,
+      ).toBeNull();
+    },
+  );
 
   test.each([
     ["is left out", undefined],
@@ -446,6 +479,18 @@ describe("parseStoredReviewReport", () => {
       });
     },
   );
+
+  test("reads a report that was stored before the aspects as one without a record of them", () => {
+    const { aspects: _aspects, findings, ...rest } = REPORT;
+    const old = {
+      ...rest,
+      findings: findings.map(({ aspect: _aspect, ...finding }) => finding),
+    };
+
+    expect(parseStoredReviewReport(JSON.stringify(old))).toMatchObject({
+      report: { aspects: null, findings: [{ aspect: null }] },
+    });
+  });
 
   test("reads a report that was stored before the answer on whether the code was run as one without the answer", () => {
     const { ranPrCode: _ranPrCode, ...old } = REPORT;

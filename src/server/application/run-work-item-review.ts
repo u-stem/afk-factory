@@ -9,6 +9,7 @@ import {
   type ReviewCi,
   reviewCiOf,
 } from "@/server/application/review-ci";
+import type { ReviewFacts } from "@/server/application/review-facts";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import { workTreePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
@@ -64,8 +65,8 @@ import {
   unstructuredReviewReport,
 } from "@/server/domain/pull-request-review";
 import { isSameRepository } from "@/server/domain/repository-identity";
+import { aspectsOf, type ReviewAspect } from "@/server/domain/review-aspect";
 import type { FailureKind } from "@/server/domain/run";
-import { touchesUiCode } from "@/server/domain/ui-code";
 
 // 動かしてよいかの判断を読めなかったときに、動かさなかった理由として報告に書く文。画面に出る。
 const TRIAGE_UNREADABLE_REASON =
@@ -260,7 +261,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       executed: false,
       stopReason: null,
       changedFiles,
-      touchesUi: touchesUiOf(changes),
+      aspects: reviewAspectsOf(changes, facts),
       ci,
       facts,
     },
@@ -297,9 +298,15 @@ function rebuildsCiPrompt(
   return phase === "verifying" && (sessionId === null || !executed);
 }
 
-// 変更の範囲に、画面のコードがあるか。範囲を決められなかったときは false。
-function touchesUiOf(changes: ReviewChanges | null): boolean {
-  return changes !== null && touchesUiCode(changes.files);
+// 変更に当てはまる観点。範囲を決められなかったときは、設計だけで決める。
+function reviewAspectsOf(
+  changes: ReviewChanges | null,
+  { originRequest }: Pick<ReviewFacts, "originRequest">,
+): readonly ReviewAspect[] {
+  return aspectsOf({
+    files: changes?.files ?? [],
+    sections: originRequest?.design?.sections ?? null,
+  });
 }
 
 // 同意を延ばしてよい、ファクトリーの push の記録。先頭を取り込んだ後に読む。レビューを始めた後に終わった実行も、拾うためである。
@@ -434,6 +441,13 @@ export async function reopenReview(flow: RunFlow): Promise<{
       "the review run has no record of its preparation",
     );
   }
+  const facts = await collectReviewFacts(flow, {
+    location,
+    changes: record.changes,
+    headSha: record.headSha,
+    configSha: record.configSha,
+    online: false,
+  });
   return {
     review: {
       mode: record.mode,
@@ -444,18 +458,12 @@ export async function reopenReview(flow: RunFlow): Promise<{
       executed: record.executed,
       stopReason: record.stopReason,
       changedFiles: null,
-      touchesUi: touchesUiOf(record.changes),
+      aspects: reviewAspectsOf(record.changes, facts),
       // 準備のときに読んだ CI の結果は、記録に持たない。使う頼みを作り直すときだけ、読み直す。
       ci: rebuildsCiPrompt(run, record)
         ? await readReviewCi(flow, location, record.headSha)
         : { kind: "unavailable" },
-      facts: await collectReviewFacts(flow, {
-        location,
-        changes: record.changes,
-        headSha: record.headSha,
-        configSha: record.configSha,
-        online: false,
-      }),
+      facts,
     },
     base: record.headSha,
   };
@@ -709,7 +717,10 @@ async function execute(
             previousHeadSha: previousHeadOfFix(context),
             checks: context.config?.checks ?? [],
             ci: reviewTargetOf(context).ci,
-            report: { previousFindings: previousOf(context)?.shown ?? null },
+            report: {
+              previousFindings: previousOf(context)?.shown ?? null,
+              aspects: reviewTargetOf(context).aspects,
+            },
           },
           () => context.deps.ids.generate(),
         ),
@@ -787,6 +798,7 @@ async function writeReport(
     ranCommand: await ranCommandOf(context, execution),
     stopReason: execution.stopReason,
     ciFailed: hasFailedCheck(target.ci),
+    aspects: target.aspects,
     previous,
   };
   if (executedText !== null) {
@@ -814,6 +826,7 @@ async function writeReport(
             stopReason: execution.stopReason,
             previousFindings: previous?.shown ?? null,
             ciFailed: facts.ciFailed,
+            aspects: facts.aspects,
             answer: form,
             // 頼み直しは同じセッションの続きで、1回目の頼みの結果とログが見えているので、繰り返さない。
             unseenCi: retry ? null : unseenCi,

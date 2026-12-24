@@ -362,6 +362,7 @@ describe("recordEntryReplies for the pull request body", () => {
             line: null,
             label: "imo",
             depth: null,
+            aspect: null,
             title: "Slow loop",
             body: "",
             checked: [],

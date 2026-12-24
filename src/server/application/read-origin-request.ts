@@ -1,6 +1,8 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
+import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
+import { reviewDesignOf } from "@/server/application/review-design";
 import {
   NO_MEASURE,
   type SplitParentDeps,
@@ -31,13 +33,17 @@ export type ReadOriginRequest = (
  * どの作業項目が作った PR かは、保存した記録だけで決める(`originForHandoff`)。PR の題と本文は見ない。
  * リポジトリの GitHub の ID で確かめられない結びは、使わない。作り直したリポジトリの、無関係な項目の依頼を、物差しにしないためである。
  * 受け入れ条件と守る条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
- * 設計で分けたサブ項目なら、親の要件の分を足す(`withParentMeasure`)。
+ * 設計で分けたサブ項目なら、親の要件の分を足す(`withParentMeasure`)。設計も渡す(`reviewDesignOf`)。
  *
  * @param deps PR を作った項目を引く関数と、分割、実行、要件、設計、修正依頼の保存先。
  * @returns 元の依頼を読む関数。
  */
 export function createReadOriginRequest(
   deps: SplitParentDeps & {
+    readonly runDesigns: Pick<
+      RunDesignRepository,
+      "findByRun" | "findLatestOfFlow"
+    >;
     readonly origins: Pick<ReviewOriginResolver, "originForHandoff">;
     readonly changeRequests: Pick<
       ChangeRequestRepository,
@@ -68,6 +74,9 @@ export function createReadOriginRequest(
       constraints: measure.constraints,
       inherited: measure.inherited === true,
       outOfScope: measure.outOfScope,
+      summary: measure.summary,
+      openQuestions: measure.openQuestions,
+      design: run === undefined ? null : reviewDesignOf(deps, run, item.id),
       requests: humanRequestsOf(
         deps.changeRequests
           .listStartedByWorkItem(item.id)

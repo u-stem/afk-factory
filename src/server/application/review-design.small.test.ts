@@ -1,0 +1,105 @@
+import { describe, expect, test } from "bun:test";
+
+import { reviewDesignOf } from "@/server/application/review-design";
+import {
+  createFakeRunDesigns,
+  fakeContext,
+} from "@/server/application/run-work-item-context.test-support";
+import { createFakeSplitChild } from "@/server/application/split-parent.test-support";
+import type { RunDesign } from "@/server/domain/design";
+import type { DesignSectionKind } from "@/server/domain/design-sections";
+
+const NOW = new Date("2026-12-24T09:00:00.000Z");
+const { run, item } = fakeContext(NOW);
+const { deps } = createFakeSplitChild({ run });
+
+const sectionsOf = (kinds: readonly DesignSectionKind[]) =>
+  kinds.map((kind) => ({ kind, text: `About ${kind}` }));
+
+const designOf = (over: Partial<RunDesign> = {}): RunDesign => ({
+  runId: run.id,
+  digest: "digest",
+  costUsd: 1,
+  activeMs: 1000,
+  approvedAt: null,
+  approvedDigest: null,
+  createdAt: NOW,
+  summary: "Own design",
+  approach: "Do it.",
+  files: [],
+  openQuestions: [],
+  ...over,
+});
+
+// 親の設計。2番目のサブ項目の、節の割り当てだけを変える。
+function parentDesign(sections?: readonly DesignSectionKind[]): RunDesign {
+  return designOf({
+    runId: "parent-run",
+    digest: "parent-digest",
+    approvedDigest: "parent-digest",
+    approvedAt: NOW,
+    summary: "Design of the parent",
+    details: { impact: "The feed.", sections: sectionsOf(["data", "screen"]) },
+    split: {
+      children: [1, 2].map((order) => ({
+        title: `Child ${order}`,
+        description: `Part ${order}.`,
+        criteria: [order],
+        order,
+        dependsOn: [],
+        ...(sections === undefined ? {} : { sections }),
+      })),
+      noSplitReason: "",
+    },
+  });
+}
+
+function read(designs: readonly RunDesign[], child = true) {
+  return reviewDesignOf(
+    {
+      ...deps,
+      splits: child
+        ? deps.splits
+        : { ...deps.splits, findParentOf: () => undefined },
+      runDesigns: createFakeRunDesigns(designs),
+    },
+    run,
+    item.id,
+  );
+}
+
+describe("reviewDesignOf", () => {
+  test("reads the design of its own flow, though no one approved it", () => {
+    const own = designOf({
+      details: { impact: "None.", sections: sectionsOf(["security"]) },
+    });
+
+    expect(read([own, parentDesign()])).toEqual({
+      design: expect.objectContaining(own),
+      sections: ["security"],
+      shared: false,
+    });
+  });
+
+  test("has no sections for a design that was written before the sections", () => {
+    expect(read([designOf()])?.sections).toEqual([]);
+  });
+
+  test("reads the design of the parent with the sections of this sub-item", () => {
+    const parent = parentDesign(["data"]);
+
+    expect(read([parent])).toEqual({
+      design: parent,
+      sections: ["data"],
+      shared: true,
+    });
+  });
+
+  test("takes all the sections of the parent when none is assigned", () => {
+    expect(read([parentDesign()])?.sections).toEqual(["data", "screen"]);
+  });
+
+  test("is null for an item without a design that is no sub-item", () => {
+    expect(read([], false)).toBeNull();
+  });
+});

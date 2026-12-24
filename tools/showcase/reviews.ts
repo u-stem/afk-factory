@@ -235,6 +235,7 @@ export function seedReviews(context: ShowcaseContext): void {
           ranCommand: executing,
           stopReason,
           ciFailed: false,
+          aspects: ["acceptance", "impact"],
         },
       );
       if (report === undefined) throw new Error(`No review report for ${key}`);

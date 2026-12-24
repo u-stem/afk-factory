@@ -36,6 +36,7 @@ function finding(
     line: 12,
     label,
     depth: null,
+    aspect: null,
     title: "Missing check",
     body: "",
     checked: [],
@@ -52,6 +53,7 @@ function reportOf(findings: readonly ReviewFinding[]): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: HEAD,
     mode: "read_only",
     executed: false,
@@ -284,7 +286,7 @@ describe("fixSection", () => {
   test("tells a guess that could not be confirmed from one that was declined", () => {
     expect(
       fixSection(
-        reportOf([finding("must", { depth: "guessed" })]),
+        reportOf([finding("must", { depth: "guessed", aspect: null })]),
         finished([{ status: "unconfirmed", reply: "Could not start it." }]),
       ).slice(1),
     ).toEqual([

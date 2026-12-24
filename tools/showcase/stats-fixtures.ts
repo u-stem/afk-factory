@@ -242,6 +242,7 @@ function reportOf(review: SeededReview): ReviewReport {
       label,
       depth:
         label !== "must" ? null : review.executed ? "reproduced" : "guessed",
+      aspect: null,
       title: "見本の指摘",
       body: "見本の指摘の本文",
       checked: [],
@@ -249,6 +250,7 @@ function reportOf(review: SeededReview): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: "c".repeat(40),
     mode: review.executed ? "executing" : "read_only",
     executed: review.executed,

@@ -13,6 +13,14 @@ import {
   SUGGESTION_GUIDE,
 } from "@/server/application/post-markdown-guide";
 import {
+  aspectFieldLine,
+  aspectLines,
+} from "@/server/application/review-aspect-prompt";
+import {
+  basisLines,
+  basisParts,
+} from "@/server/application/review-basis-prompt";
+import {
   type FailedCheckLog,
   hasFailedCheck,
   type ReviewCi,
@@ -53,6 +61,7 @@ import {
   type ReviewReport,
   type ReviewTrigger,
 } from "@/server/domain/pull-request-review";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
 import { LOGIN_SHAPE } from "@/server/domain/review-reply";
 import {
   fenceUntrusted,
@@ -64,13 +73,13 @@ import {
 } from "@/server/domain/untrusted-text";
 import { DESCRIPTION_MAX_LENGTH } from "@/server/domain/work-item";
 
-/** レビューで見る点と、挙げる指摘の基準の行。PR のレビューと、PR 前のレビューが、同じ基準で読むために共有する。 */
-export const REVIEW_ASPECTS_LINE =
+/** どの観点でも見る点と、挙げる指摘の基準の行。PR のレビューと、PR 前のレビューが、同じ基準で読むために共有する。観点ごとの読み方は、`aspectLines` が持つ。 */
+export const REVIEW_GENERAL_LINE =
   // テストが守る処理を外すと落ちるかを、見させる文について:
   // 理由: 書かないと、守るはずの処理を外しても落ちないテスト(名前が言う場合を準備の値が作らない、名前が言う操作をしない、実際に使う経路を通らないなど)を、見落とすことがあるため。
   // 読むだけの段階にも渡すので、テストのコードから判断させる。実際に外して流すことは、コードを動かす頼み(`NARROW_RUN_SENTENCE`)が伝える。
   // 消してよい条件: この文を外した実行で、守る処理を外しても落ちないテストを、レビューが自分で見つけることを確かめたとき。
-  "- 見るのは、動作の誤り、場合分けの漏れ、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。好みは避け、直す理由を言えるものだけを挙げてください。";
+  "- どの立場でも、場合分けの漏れ、足りないテスト、読みにくさを見てください。足したか変えたテストは、守る処理を外すか壊すと落ちるかを準備、操作、経路、期待の値から見てください。好みは避け、直す理由を言えるものだけを挙げてください。";
 
 /** 検証を通すだけで、課題を解いていない変更を探させる行。PR のレビューと、PR 前のレビューが共有する。 */
 export const REVIEW_TAMPERING_LINE =
@@ -444,7 +453,7 @@ function originRequestLines(
   nextNonce: () => string,
 ): readonly string[] {
   if (request === null) return [];
-  const { title, acceptanceCriteria, constraints, outOfScope } = request;
+  const { title, acceptanceCriteria, constraints } = request;
   const description = truncateText(
     request.description,
     ORIGIN_DESCRIPTION_MAX,
@@ -460,9 +469,7 @@ function originRequestLines(
         acceptanceCriteria,
         constraints,
       ),
-      ...(outOfScope.length === 0
-        ? []
-        : [{ label: "out-of-scope", text: outOfScope.join("\n") }]),
+      ...basisParts(request),
       ...requests.flatMap((request, index) => [
         ...requestParts.slice(index, index + 1),
         ...humanRequestAnswerParts(request),
@@ -482,11 +489,7 @@ function originRequestLines(
       : acceptanceCriteriaLines(nonce, "paraphrase")),
     ...constraintLines(nonce, constraints),
     ...inheritedMeasureLines(request.inherited === true),
-    ...(outOfScope.length === 0
-      ? []
-      : [
-          `- 今回はしないことは <out-of-scope-${nonce}> の区切りの中にあります。1行が1件です。していないことを、指摘にしないでください。`,
-        ]),
+    ...basisLines(request, nonce),
     ...(requests.length === 0
       ? []
       : [
@@ -545,18 +548,6 @@ function nameUsesLines(
   return [...nameUsesReviewLines(uses, nonce), text];
 }
 
-// 画面のコードを変える PR を、画面の決まりと先例に照らして確かめさせる行。
-// どのプロダクトのリポジトリにも効くように、決まりの文書の名前は書かず、リポジトリの指示から探させる。
-// 子の箇条書きは、親の行と1つの段落に入れる。段落を分けると、子が親から離れて読める。
-const UI_RULES_LINES = [
-  [
-    "- この PR は、画面のコード(コンポーネント、スタイル、マークアップなど)を変えています。次の2つに照らして確かめてください。",
-    "  - リポジトリの指示(CLAUDE.md など)が指す、画面の決まりの文書です。変えた部品や形の名前で検索して、関わる節を読んでください。",
-    "  - 同じ画面と、リポジトリのほかの画面が、同じ問題を解いている既存の形(先例)です。部品の選び方と、値の表し方(既定の値に従うか、上書きするかなど)を、変更と比べてください。",
-  ].join("\n"),
-  "- 食い違いは、決まりの文書の場所(ファイルと節)か、先例のファイルを本文に添えて、指摘にしてください。決まりの文書に反するものは、実害がなければ `nits` にしてください。再レビューで、書く指摘の範囲や印を絞るよう頼んだときは、その決まりに従ってください。",
-] as const;
-
 /**
  * PR を読んで、レビューするよう頼む文を作る。
  *
@@ -570,14 +561,13 @@ const UI_RULES_LINES = [
  * 失敗したジョブのログ(`ci` の `logs`)があれば、選んだ行と、ログを渡せなかったチェックの理由も、同じように渡す。
  * CI がすでに動かした検証は、レビューが動かし直さずに、この結果を読む。失敗したチェックがあれば、変更によるものかをログから判断させ、報告の最初に書かせる。
  *
- * 変更が画面のコードを変えるとき(`touchesUi`)は、リポジトリの画面の決まりと、同じ問題を解いている既存の画面の形に照らして、確かめさせる。
- * 変えないときと、変更の範囲を決められなかったときは、この観点を足さない。
+ * 変更に当てはまる観点(`aspects`)の立場に、1つずつ立って読ませる(`aspectLines`)。画面の決まりと先例に照らすのは、使う人の立場である。
  *
  * 元の依頼(`originRequest`)は、コードを動かす方式にも渡す。ほかの人が書いた文を渡さない決まりの、例外である。理由は、`docs/reference/safety.md` の「PR のレビューについて」にある。
  * 準備でファクトリーが集めた事実(`ReviewFacts`)は、種類ごとに、当てはまるときだけ、区切りに入れて足す。
  * 当てはまらないか、省いた種類は、何も足さない。
  *
- * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`touchesUi` は、変更の範囲に画面のコードがあるか。省けば、画面のコードを変えないものとして扱う。ほかの欄は、準備で集めた事実。
+ * @param input `pullRequestNumber` は PR の番号。`headSha` は、作業のフォルダに取り出した PR の先頭のコミット。`mode` はレビューの方式。`ci` は、先頭のコミットの CI の結果。`aspects` は、変更に当てはまる観点(`aspectsOf`)。ほかの欄は、準備で集めた事実。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -587,7 +577,7 @@ export function reviewPrompt(
     readonly headSha: string;
     readonly mode: ReviewMode;
     readonly ci: ReviewCi;
-    readonly touchesUi?: boolean | undefined;
+    readonly aspects: readonly ReviewAspect[];
   } & Partial<ReviewFacts>,
   nextNonce: () => string,
 ): string {
@@ -602,10 +592,10 @@ export function reviewPrompt(
       FAILED_CHECK_REPORT_RULE,
     ]),
     ...factLines(input, nextNonce),
-    REVIEW_ASPECTS_LINE,
+    aspectLines(input.aspects),
+    REVIEW_GENERAL_LINE,
     REVIEW_TAMPERING_LINE,
     REVIEW_COPIES_LINE,
-    ...(input.touchesUi === true ? UI_RULES_LINES : []),
     REVIEW_REMEMBER_LINE,
     "- PR の本文の、`Closes #12` のような Issue を閉じる行は、ファクトリーが足した行なので、指摘しないでください。閉じる語を書かない決まりは、あなたが文を書くときのもので、レビューの基準ではありません。",
     ...(input.mode === "executing"
@@ -803,7 +793,7 @@ export function reviewExecutePrompt(
     readonly previousHeadSha: string | null;
     readonly checks: readonly ExecuteCheck[];
     readonly ci: ReviewCi;
-    readonly report: Pick<ExecuteReportInput, "previousFindings">;
+    readonly report: Pick<ExecuteReportInput, "previousFindings" | "aspects">;
   },
   nextNonce: () => string,
 ): string {
@@ -820,7 +810,7 @@ export function reviewExecutePrompt(
     ...repositoryChecksLines(checks, ciRan, nextNonce),
     REVIEW_DATA_LINE,
     reviewExecuteReportLines({
-      previousFindings: input.report.previousFindings,
+      ...input.report,
       ciFailed: hasFailedCheck(ci),
     }).join("\n"),
   ].join("\n\n");
@@ -832,6 +822,8 @@ type ExecuteReportInput = {
   readonly previousFindings: number | null;
   /** 先頭のコミットの CI に、失敗したチェックがあったか。 */
   readonly ciFailed: boolean;
+  /** レビューに見させた観点。 */
+  readonly aspects: readonly ReviewAspect[];
 };
 
 /**
@@ -842,7 +834,7 @@ type ExecuteReportInput = {
  * どの起動にも渡る決まりの文は、最後のメッセージに要約を書かせる。報告だけを書かせるため、この起動では報告が要約だと伝える。
  * 動かす段階を終えたことを前提に書く。何かを動かしたとは決めつけず、動かしたか(`ranPrCode`)を答えさせる。止めたときと、動かさなかったときは、この頼みを使わない。
  *
- * @param input 前のレビューの結果を見せた件数と、CI の失敗の有無。
+ * @param input 前のレビューの結果を見せた件数と、CI の失敗の有無と、見させた観点。
  * @returns 行の並び。
  */
 export function reviewExecuteReportLines(
@@ -863,6 +855,7 @@ export function reviewExecuteReportLines(
         executed: true,
         stopReason: null,
         ciFailed: input.ciFailed,
+        aspects: input.aspects,
       },
       "",
       "text",
@@ -941,7 +934,7 @@ export function reviewReportFormatLines(
   return [
     JSON_BLOCK_ONLY_LINE,
     `  - 囲みの中は、\`summary\`、\`findings\`、\`unverified\`、\`checked\`${withPrevious ? "、`previous`" : ""}${asksRan ? "、`ranPrCode`" : ""} を持つ、JSON の値1つです。`,
-    "  - `summary` は文字列、`unverified` と `checked` は文字列の並びです。`findings` は、`path`(文字列か null)、`line`(整数か null)、`label`、`depth`(文字列か null)、`title`、`body`(どれも文字列)、`checked`(文字列の並び)を持つ値の並びです。",
+    "  - `summary` は文字列、`unverified` と `checked` は文字列の並びです。`findings` は、`path`(文字列か null)、`line`(整数か null)、`label`、`depth`(文字列か null)、`aspect`、`title`、`body`(どれも文字列)、`checked`(文字列の並び)を持つ値の並びです。",
     ...(withPrevious
       ? [
           "  - `previous` は、`index`(整数)と `verdict`(文字列)を持つ値の並びです。",
@@ -978,6 +971,7 @@ export const FINDING_LABEL_MEANINGS = [
  * @param summaryExtra 概要の決まりの下に足す行。概要に、決まりの例外を求める頼みが、ここに入る。なければ空にする。
  * @param previousLines 確かめたことの決まりの下に足す行。前の指摘ごとの結果の欄(`previous`)を求める頼みが、ここに入る。なければ空にする。
  * @param answer 答えの渡し方。`text` では、改行は JSON の書き方で書かせるので、改行の綴りを断る行を、その書き方に合わせる。
+ * @param aspects レビューに見させた観点。指摘ごとに、この中から1つを付けさせる。
  * @returns 行の並び。
  */
 export function reviewReportFieldLines(
@@ -985,6 +979,7 @@ export function reviewReportFieldLines(
   summaryExtra: readonly string[],
   previousLines: readonly string[],
   answer: AnswerForm,
+  aspects: readonly ReviewAspect[],
 ): readonly string[] {
   const limits = REVIEW_REPORT_LIMITS;
   return [
@@ -995,7 +990,7 @@ export function reviewReportFieldLines(
       ? "  - 段落は、改行で区切ってください。改行を、`\\\\n` のように重ねて書かないでください。"
       : "  - 段落は、本物の改行で区切ってください。`\\n` のような、改行の綴りは書かないでください。",
     ...summaryExtra,
-    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings}件までの \`path\`、\`line\`、\`label\`、\`depth\`、\`title\`、\`body\`、\`checked\` で書いてください。なければ空にしてください。`,
+    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings}件までの \`path\`、\`line\`、\`label\`、\`depth\`、\`aspect\`、\`title\`、\`body\`、\`checked\` で書いてください。なければ空にしてください。`,
     `  - \`path\`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、${scope.whole}への指摘(${scope.examples})は、\`null\` にしてください。パスを作らないでください。`,
     `  - \`line\`: 指摘する行です。${scope.lines}で、1 以上の整数にしてください。ファイル全体への指摘と、\`path\` が \`null\` の指摘は、\`null\` にしてください。`,
     "  - `label`(印): 次の4つのどれかにしてください。",
@@ -1007,6 +1002,7 @@ export function reviewReportFieldLines(
     "    - `reproduced`: 動かして見たか、CI のログで、この変更による失敗と分かりました。",
     "    - `traced`: どの入力で、どこを通り、何が壊れるかを、コードの場所で `body` に示しました。",
     "    - `guessed`: 途中を確かめていません。確かめていない所を `body` に書いてください。",
+    aspectFieldLine(aspects),
     `  - \`title\`(${limits.findingTitle}文字まで)は1行の短い見出し、\`body\`(${limits.findingBody}文字まで)は、何が起きるかと、直し方です。`,
     "  - `body` は、何が起きるかを先に書いてください。直し方は、空行を挟んで、「**直し方の案**」だけの行の後に書いてください。案がいくつかあるときは、番号を付けて並べてください。`suggestion` の囲みも、この行の後に置いてください。質問には、直し方は要りません。",
     `  - 指摘の \`checked\` は、その指摘について確かめたことです。${limits.findingChecked}件までの、1件1行で書いてください(${limits.checkedItem}文字まで)。先頭に短い名前を太字で書き、コロンで続けてください。例は「**壊して確かめた**: 条件を外しても、テストが通った」です。その指摘だけに関わる細かい点で、確かめていないことも、「**未確認**: 」で始めて、ここに書いてください。マージの判断に関わることは、\`unverified\` に書いてください。`,
@@ -1054,7 +1050,7 @@ const REASON_WRITTEN_SENTENCE =
  * 先頭のコミットの CI に失敗したチェックがあったとき(`ciFailed`)は、概要の最初(結論の直後)に、チェックの名前、変更によるものかの判断、原因を書かせる。名前とログは、前の段階で区切りに入れて渡したときは、ここでは繰り返さない。
  * 再開で読み直した結果を、どの頼みにも入れないまま報告へ進んだとき(`unseenCi`)は、この頼みに入れる。入れないと、名前もログも知らないまま、判断を書かせることになるため。頼み直すときは、同じセッションで1回目の頼みが見えているので、渡さない。
  *
- * @param input `retry` は、前の答えが決まった形でなかったために頼み直すか。`mode` は方式。`executed` はコードを動かして確かめ始めたか。`stopReason` はコードを動かさなかった理由で、動かさなかったことがなければ null。`ciFailed` は、先頭のコミットの CI に失敗したチェックがあったか。`answer` は答えの渡し方(`AnswerForm`)で、`text` のときは、答えの形も頼む。省くと `structured`。`unseenCi` は、失敗があるのに、まだどの頼みにも入れていない CI の結果。なければ null で、省くと null。
+ * @param input `retry` は、前の答えが決まった形でなかったために頼み直すか。`mode` は方式。`executed` はコードを動かして確かめ始めたか。`stopReason` はコードを動かさなかった理由で、動かさなかったことがなければ null。`ciFailed` は、先頭のコミットの CI に失敗したチェックがあったか。`aspects` は、レビューに見させた観点。`answer` は答えの渡し方(`AnswerForm`)で、`text` のときは、答えの形も頼む。省くと `structured`。`unseenCi` は、失敗があるのに、まだどの頼みにも入れていない CI の結果。なければ null で、省くと null。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -1066,6 +1062,7 @@ export function reviewReportPrompt(
     readonly stopReason: string | null;
     readonly previousFindings: number | null;
     readonly ciFailed: boolean;
+    readonly aspects: readonly ReviewAspect[];
     readonly answer?: AnswerForm;
     readonly unseenCi?: ReviewCi | null;
   },
@@ -1120,6 +1117,7 @@ function reportRuleLines(
     readonly executed: boolean;
     readonly stopReason: string | null;
     readonly ciFailed: boolean;
+    readonly aspects: readonly ReviewAspect[];
   },
   reason: string,
   answer: AnswerForm,
@@ -1157,6 +1155,7 @@ function reportRuleLines(
       withPrevious ? [PREVIOUS_SUMMARY_LINE] : [],
       withPrevious ? PREVIOUS_VERDICT_LINES : [],
       answer,
+      input.aspects,
     ),
     // 理由: 書かないと、指摘を1つずつ直した人が、直した後で初めて、別の指摘に困ることがあるため。
     // 消してよい条件: この行を外した実行で、直すと別の指摘が効いてくる組を、直し方の案に書くことを確かめたとき。

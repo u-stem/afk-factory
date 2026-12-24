@@ -18,10 +18,12 @@ const REPORT: ReviewReport = {
   unverified: [],
   checked: [],
   ciFailed: false,
+  aspects: null,
   findings: [
     {
       label: "imo",
       depth: null,
+      aspect: null,
       title: "Reads twice",
       path: "src/a.ts",
       line: 3,

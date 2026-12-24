@@ -3,12 +3,18 @@ import {
   nameUsesPart,
   nameUsesReviewLines,
 } from "@/server/application/name-uses-prompt";
+import { aspectLines } from "@/server/application/review-aspect-prompt";
+import {
+  basisLines,
+  basisParts,
+  type ReviewBasis,
+} from "@/server/application/review-basis-prompt";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import {
   acceptanceCriteriaLines,
   constraintLines,
-  REVIEW_ASPECTS_LINE,
   REVIEW_COPIES_LINE,
+  REVIEW_GENERAL_LINE,
   REVIEW_REMEMBER_LINE,
   REVIEW_TAMPERING_LINE,
   reviewReportFieldLines,
@@ -24,6 +30,7 @@ import type { CombinedChanges } from "@/server/application/run-work-item-sibling
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import type { SurvivingMutant, Survivors } from "@/server/domain/mutation-test";
 import type { NameUses } from "@/server/domain/name-uses";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
 import { fenceUntrusted, toSingleLine } from "@/server/domain/untrusted-text";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -88,7 +95,7 @@ function survivorsText(tag: string, omitted: number): string {
  * 変えた行に、テストが見つけなかった変異(`survivors`)があるときは、区切りに入れて、1件1行の JSON で渡す。
  * コードは、リポジトリのコマンドが書いた報告と、リポジトリの中身なので、データとして区切りに入れる。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。`inherited` は、どちらかに、設計で分けた親から引き継いだものがあるか。省くと、ない。要件の段階を通らない実行は省く。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。`combined` は、設計で分けたサブ項目のうち、最後に着いたサブ項目に渡す、ほかのサブ項目の変更。最後に着いたサブ項目でなければ省くか、null にする。
+ * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件、`constraints` は、同じ要件の守る条件。`inherited` は、どちらかに、設計で分けた親から引き継いだものがあるか。省くと、ない。要件の段階を通らない実行は、どれも省く。`basis` は、要件の残りの欄と設計。省くと、どれもない。`aspects` は、変更に当てはまる観点(`aspectsOf`)。`verifiedChecks` は、実装の実行が、このコミットで通した検証。設定に検証がなければ省くか、空にする。`survivors` は、生き残った変異。流していないか、結果がなければ省く。`nameUses` は、変えた名前を、変更が触れていないファイルで使っている場所。なければ省くか、null にする。`combined` は、設計で分けたサブ項目のうち、最後に着いたサブ項目に渡す、ほかのサブ項目の変更。最後に着いたサブ項目でなければ省くか、null にする。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -100,6 +107,10 @@ export function preReviewPrompt(
     readonly criteria?: readonly string[];
     readonly constraints?: readonly string[];
     readonly inherited?: boolean;
+    /** 要件の残りの欄と、設計。省くと、どれもない。 */
+    readonly basis?: ReviewBasis;
+    /** 変更に当てはまる観点。 */
+    readonly aspects: readonly ReviewAspect[];
     readonly verifiedChecks?: readonly { readonly name: string }[];
     readonly survivors?: Survivors | undefined;
     readonly nameUses?: NameUses | null;
@@ -120,6 +131,7 @@ export function preReviewPrompt(
   const fenced = fenceUntrusted(
     [
       ...workItemRequestParts(input.item, criteria, constraints),
+      ...(input.basis === undefined ? [] : basisParts(input.basis)),
       ...(verified.length === 0
         ? []
         : [{ label: "verified-checks", text: verified.join("\n") }]),
@@ -151,6 +163,7 @@ export function preReviewPrompt(
       : acceptanceCriteriaLines(fenced.nonce, "quote")),
     ...constraintLines(fenced.nonce, constraints),
     ...inheritedMeasureLines(input.inherited === true),
+    ...(input.basis === undefined ? [] : basisLines(input.basis, fenced.nonce)),
     ...(verified.length === 0
       ? []
       : [
@@ -161,7 +174,8 @@ export function preReviewPrompt(
       : [survivorsText(survivorsTag, survivors.omitted)]),
     ...nameUsesReviewLines(nameUses, fenced.nonce),
     ...combinedChangesLines(combined, fenced.nonce),
-    REVIEW_ASPECTS_LINE,
+    aspectLines(input.aspects),
+    REVIEW_GENERAL_LINE,
     REVIEW_TAMPERING_LINE,
     REVIEW_COPIES_LINE,
     REVIEW_REMEMBER_LINE,
@@ -191,6 +205,7 @@ const CRITERIA_SUMMARY_LINE =
  * @param withCriteria レビューの頼みに、受け入れ条件を渡したか。
  * @param withVerified レビューの頼みに、通った検証の名前を渡したか。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
+ * @param aspects レビューに見させた観点。省くと、いつも見る2つ。
  * @returns エージェントに渡す文。
  */
 export function preReviewReportPrompt(
@@ -198,6 +213,7 @@ export function preReviewReportPrompt(
   withCriteria = false,
   withVerified = false,
   answer: AnswerForm = "structured",
+  aspects: readonly ReviewAspect[] = ["acceptance", "impact"],
 ): string {
   return [
     ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
@@ -225,6 +241,7 @@ export function preReviewReportPrompt(
       // PR 前のレビューには、前のレビューがない。
       [],
       answer,
+      aspects,
     ),
     "- `summary`、`body`、`unverified`、`checked` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
     reviewReportTotalLine(),

@@ -19,6 +19,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
     line: 12,
     label: "must",
     depth: null,
+    aspect: null,
     title: "Missing check",
     body: "The value can be null.",
     checked: [],
@@ -117,7 +118,7 @@ describe("fixFindingsPrompt", () => {
   );
 
   test("tells to leave a guess that could not be confirmed as a concern", () => {
-    expect(prompt([finding({ depth: "guessed" })])).toContain(
+    expect(prompt([finding({ depth: "guessed", aspect: null })])).toContain(
       "確かめ切れなければ直さず、後で `unconfirmed` と答えます。",
     );
   });
@@ -130,7 +131,7 @@ describe("fixFindingsPrompt", () => {
   );
 
   test("writes the depth of a finding beside its label", () => {
-    expect(prompt([finding({ depth: "guessed" })])).toContain(
+    expect(prompt([finding({ depth: "guessed", aspect: null })])).toContain(
       "指摘 1(印: must(推測))",
     );
   });

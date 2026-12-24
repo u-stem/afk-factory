@@ -706,6 +706,7 @@ describe("mergedAuditText: the review findings", () => {
       index: 0,
       label: "must",
       depth: null,
+
       path: "src/a.ts",
       line: 12,
       title: "Missing null check",
@@ -909,6 +910,7 @@ describe("mergedAuditText: the review before the pull request", () => {
       index: 0,
       label: "must",
       depth: null,
+      aspect: null,
       path: "src/b.ts",
       line: 3,
       title: "Unfixed finding",
@@ -939,6 +941,7 @@ describe("mergedAuditText: the review before the pull request", () => {
       index: 0,
       label: "must",
       depth: null,
+
       path: "src/a.ts",
       line: 12,
       title: "Missing null check",
@@ -1283,6 +1286,7 @@ describe("mergedAuditText: the proposals that exist", () => {
           index: 0,
           label: "must",
           depth: null,
+
           path: null,
           line: null,
           title: "t",
@@ -1314,6 +1318,7 @@ describe("mergedAuditText: the proposals that exist", () => {
             index: 0,
             label: "must",
             depth: null,
+
             path: null,
             line: null,
             title: "t",
@@ -1453,6 +1458,7 @@ describe("mergedAuditText: the proposals that exist", () => {
             index,
             label: "must",
             depth: null,
+            aspect: null,
             path: filler.repeat(300),
             line: 1,
             title: filler.repeat(300),
@@ -1480,6 +1486,7 @@ describe("mergedAuditText: the proposals that exist", () => {
       index,
       label: "must" as const,
       depth: null,
+      aspect: null,
       path: null,
       line: null,
       title: "t".repeat(20),
@@ -1664,6 +1671,7 @@ describe("mergedAuditText: the proposals that exist", () => {
           index: 0,
           label: "must",
           depth: null,
+
           path: null,
           line: null,
           title: "A finding",

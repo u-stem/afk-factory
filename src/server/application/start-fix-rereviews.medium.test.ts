@@ -80,6 +80,7 @@ function report(): ReviewReport {
         line: 12,
         label: "imo",
         depth: null,
+        aspect: null,
         title: "Reads twice",
         body: "The second read can be stale.",
         checked: [],
@@ -88,6 +89,7 @@ function report(): ReviewReport {
     unverified: [],
     checked: [],
     ciFailed: false,
+    aspects: null,
     headSha: HEAD,
     mode: "executing",
     executed: true,
@@ -206,6 +208,7 @@ function seed(
           reviewedHeadSha: reviewedHead,
           label: "imo",
           depth: null,
+
           path: "src/cache.ts",
           line: 12,
           title: "Reads twice",

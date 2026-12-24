@@ -108,6 +108,7 @@ function finding(label: ReviewFinding["label"]): ReviewFinding {
     line: null,
     label,
     depth: null,
+    aspect: null,
     title: "t",
     body: "b",
     checked: [],
