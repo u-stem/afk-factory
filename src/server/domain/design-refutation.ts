@@ -120,12 +120,12 @@ export const DESIGN_REFUTATION_LIMITS = {
 } as const;
 
 /** 反証をしなかった理由の値。実行の金額か時間の残りが、反証と答えの上限と予備の合計に足りない。 */
-const REFUTATION_SKIP_REASONS = ["budget_short", "time_short"] as const;
+export const REFUTATION_SKIP_REASONS = ["budget_short", "time_short"] as const;
 
 export type RefutationSkipReason = (typeof REFUTATION_SKIP_REASONS)[number];
 
-// 起動を終えられなかった理由の値。反証役の起動と、答えの起動が、同じ値を使う。
-const LAUNCH_STOP_REASONS = [
+/** 起動を終えられなかった理由の値。反証役の起動と、答えの起動と、画面の見本の起動が、同じ値を使う。 */
+export const LAUNCH_STOP_REASONS = [
   "budget_cap",
   "time_cap",
   "run_limit",

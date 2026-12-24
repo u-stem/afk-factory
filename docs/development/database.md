@@ -1099,6 +1099,41 @@
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
 
+### run_design_mockups
+
+| 列            | 型      | 意味                                                                     |
+| ------------- | ------- | ------------------------------------------------------------------------ |
+| `run_id`      | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                         |
+| `outcome`     | text    | NOT NULL。`drawn`、`not_needed`、`failed`、`skipped` のどれか            |
+| `reason`      | text    | 作らなかったか、作れなかった理由。`drawn` の行は NULL                    |
+| `html`        | text    | 見本の HTML。`drawn` の行だけが持つ                                      |
+| `open_points` | text    | 見本を書いて見つかった決まっていない点の JSON 文字列。`drawn` だけが持つ |
+| `digest`      | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ                 |
+| `cost_usd`    | real    | NOT NULL。見本の起動が使った金額（米ドル）                               |
+| `active_ms`   | integer | NOT NULL。見本の起動に使った時間（ミリ秒）                               |
+| `created_at`  | integer | NOT NULL。記録した時刻。UTC のミリ秒                                     |
+
+- 設計に添える、画面の見本の記録を持つ
+  - 見せ方は、[detail.md](../ui/detail.md) の「画面の見本」にある
+- 主キーは `run_id` で、実行ごとに1行を持つ
+- 行は、足すだけで、書き換えない
+  - 同じ実行の見本を、もう一度書こうとすると、実行の ID を添えて例外を投げる
+  - 人が承認した見本と、後で読む見本を、ずらさないため
+- 設計の JSON（`run_designs.design`）には入れない
+  - 実行の一覧を読むたびに、数万文字の HTML を運ばないため
+  - HTML は、実行ごとの入口（`/mockup`）だけが読む
+- `not_needed` の `reason` は、エージェントが書いた文である
+  - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
+- `drawn` の行があれば、設計を読むときに、次の2つを合わせる（`RunDesign`）
+  - 決まっていない点は、設計の並びに、`open_points` を続ける
+  - 設計の指紋は、`run_designs.digest` と、この表の `digest` をつないだ文の SHA-256 にする
+    - 見本が違えば、前の承認が効かないようにするため
+  - 見本のない設計の指紋は、`run_designs.digest` のままである
+- 読み戻せない行は、作れなかった記録（`unreadable_record`）として読む
+  - 設計まで読めなくしないため
+  - `html` を読むときは、`digest` が、内容から計算し直した値と合うことも確かめる
+- この表の行を持たない設計は、見本の記録がないものとして読む
+
 ### run_design_refutations
 
 | 列                | 型      | 意味                                                                     |
@@ -3193,6 +3228,7 @@
     - 操作の録画の記録（`run_recordings`）
     - PR の本文の確かめの結果（`pr_claim_checks`）
     - 設計のやり直しの記録（`design_redos`）
+    - 画面の見本の記録（`run_design_mockups`）
     - 設計の反証の記録（`run_design_refutations`）
     - 設計の記録（`run_designs`）
     - 要件のやり直しの記録（`requirements_redos`）
@@ -3241,6 +3277,7 @@
     - 操作の録画の記録が、実行を指す
     - PR の本文の確かめの結果が、実行を指す
     - 設計のやり直しの記録が、実行を指す
+    - 画面の見本の記録が、実行を指す
     - 設計の反証の記録が、実行を指す
     - 設計の記録が、実行を指す
     - 要件のやり直しの記録が、実行を指す

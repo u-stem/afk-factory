@@ -45,6 +45,7 @@ import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
+import type { ReadDesignMockup } from "@/server/application/read-design-mockup";
 import type { ReadRecording } from "@/server/application/read-recording";
 import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -161,6 +162,7 @@ export type ApiUseCases = {
   readonly readWorkLog: ReadWorkLog;
   /** 操作の録画を返す。画面だけが読む。CLI と MCP の入口には出さない(docs/development/entries.md)。 */
   readonly readRecording: ReadRecording;
+  readonly readDesignMockup: ReadDesignMockup;
   readonly approvePush: ApprovePush;
   readonly approveGateDocument: ApproveGateDocument;
   readonly redoGateDocument: RedoGateDocument;

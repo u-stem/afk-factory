@@ -176,6 +176,9 @@ function toDesignResponse(run: ListedRun) {
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },
+        // 画面の見本を作った結果と、作らなかった理由。HTML は、別の入口(`/mockup`)で返す。画面を変えない設計は null。
+        // 理由は、`not_needed` のときだけ、エージェントが書いた文。MCP の入口には出さない。
+        mockup: design.mockup ?? null,
         // 反証より前に書いた設計は、記録がないので null。反論がなかったこととは違う。
         refutation: toRefutationResponse(run.designRefutation),
       };

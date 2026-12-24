@@ -1,3 +1,4 @@
+import type { MockupSummary } from "@/server/domain/design-mockup";
 import {
   checkSections,
   DESIGN_SECTION_KINDS,
@@ -363,7 +364,14 @@ function canonicalSplit(split: DesignSplit): readonly unknown[] {
 export type RunDesign = Design & {
   readonly runId: string;
   /**
+   * 画面の見本を作った結果。画面を変えない設計と、見本の仕組みより前の設計は、欄を持たない。
+   *
+   * 見本を書いて見つかった決まっていない点は、`openQuestions` の後ろに足してある。人への見せ方と、門で止める判断と、実装への渡し方を、設計が書いた点と揃えるためである。
+   */
+  readonly mockup?: MockupSummary;
+  /**
    * 設計の内容の指紋。設計の文字列(`canonicalDesignText`)の SHA-256 を、16進で書いた64文字。
+   * 画面の見本があれば、設計の指紋と見本の指紋をつないだ文から取り直す。見て承認した見本と、実装に渡す見本を、同じにするためである。
    * 人の承認を、承認した内容に結ぶための値である。同じ設計なら同じ値になり、1文字でも変われば別の値になる。
    */
   readonly digest: string;
@@ -381,5 +389,5 @@ export type RunDesign = Design & {
 /** 記録する設計。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */
 export type NewRunDesign = Omit<
   RunDesign,
-  "digest" | "approvedAt" | "approvedDigest"
+  "mockup" | "digest" | "approvedAt" | "approvedDigest"
 >;

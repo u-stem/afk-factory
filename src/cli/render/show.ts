@@ -22,6 +22,7 @@ import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
+import { mockupLine } from "@/shared/design-mockup-text";
 import {
   type DesignRefutationView,
   dropReasonText,
@@ -881,6 +882,7 @@ function designBody(
     ...bordered(design.approach, "", env),
     // 欄を持たない古いサーバーの応答では undefined である。
     ...designDetailsLines(design.details ?? null, env),
+    ...mockupLines(design, env, true),
     ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files, env),
     ...listLines(
       style.bold(DESIGN_SECTION_LABELS.openQuestions),
@@ -890,6 +892,17 @@ function designBody(
     ...splitLines(design.split, env, true),
     ...refutationLines(refutationOf(design), env, true),
   ];
+}
+
+// 画面の見本の1行。見本は端末で描けないので、画面で見るよう伝える。欄を持たない古いサーバーの応答では undefined なので、何も出さない。
+function mockupLines(
+  { mockup }: NonNullable<Run["design"]>,
+  env: RenderEnv,
+  showText: boolean,
+): string[] {
+  return mockup == null
+    ? []
+    : ["", ...dimSentence(mockupLine(mockup, showText), env)];
 }
 
 // 反証の記録。欄を持たない古いサーバーの応答では undefined なので、記録がないものとして扱う。
@@ -1093,6 +1106,7 @@ function gateDocumentLines(
           ...(document !== "design" || design === null
             ? []
             : [
+                ...mockupLines(design, env, false),
                 ...splitLines(design.split, env, false),
                 ...refutationLines(refutationOf(design), env, false),
               ]),

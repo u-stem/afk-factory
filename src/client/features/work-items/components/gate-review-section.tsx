@@ -3,6 +3,7 @@ import { useId } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
+import { DesignMockup } from "@/client/features/work-items/components/design-mockup-view";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
 import { useGateApproval } from "@/client/features/work-items/hooks/use-gate-approval";
@@ -108,6 +109,9 @@ export function GateReviewSection({
         )}
         <GateDocumentContent
           {...gate}
+          mockup={
+            <DesignMockup gate={gate} itemId={itemId} runId={gate.run.id} />
+          }
           acceptanceCriteria={acceptanceCriteria}
           disclosure={disclosure}
         />

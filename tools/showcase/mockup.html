@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <title>注文の履歴の見本</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font:
+          14px/1.6 system-ui,
+          sans-serif;
+        color: #1c1917;
+        background: #fafaf9;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      h2 {
+        margin: 28px 0 8px;
+        font-size: 14px;
+      }
+      p {
+        margin: 0 0 8px;
+        color: #57534e;
+      }
+      .screen {
+        padding: 16px;
+        border: 1px solid #e7e5e4;
+        border-radius: 12px;
+        background: #fff;
+      }
+      .narrow {
+        width: 375px;
+        box-sizing: border-box;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid #f0efed;
+      }
+      .row span:first-child {
+        width: 56px;
+        color: #78716c;
+      }
+      .row span:nth-child(2) {
+        flex: 1;
+      }
+      .title {
+        margin-bottom: 8px;
+        font-weight: 600;
+      }
+      .field {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 320px;
+        margin-bottom: 8px;
+        padding: 6px 10px;
+        border: 1px solid #d6d3d1;
+        border-radius: 8px;
+        font: inherit;
+      }
+      .new {
+        outline: 2px dashed #2563eb;
+        outline-offset: 3px;
+      }
+      .empty {
+        padding: 20px 0;
+        text-align: center;
+        color: #78716c;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>注文の履歴を、名前で絞り込む</h1>
+    <p>
+      青い点線は、変わる所の印です。実物には出ません。名前と金額は作り物です。
+    </p>
+
+    <h2>変更の前（広い幅）</h2>
+    <div class="screen">
+      <div class="title">注文の履歴</div>
+      <div class="row">
+        <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+      </div>
+      <div class="row">
+        <span>#1041</span><span>みなと食堂</span><span>¥12,800</span>
+      </div>
+      <div class="row">
+        <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+      </div>
+    </div>
+
+    <h2>変更の後（広い幅）</h2>
+    <div class="screen">
+      <div class="title">注文の履歴</div>
+      <input class="field new" value="山" aria-label="名前で絞り込む" />
+      <div class="row">
+        <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+      </div>
+      <div class="row">
+        <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+      </div>
+    </div>
+
+    <h2>変更の後（狭い幅、375px）</h2>
+    <div class="screen narrow">
+      <div class="title">注文の履歴</div>
+      <input class="field new" value="山" aria-label="名前で絞り込む" />
+      <div class="row">
+        <span>#1042</span><span>山田商店</span><span>¥3,200</span>
+      </div>
+      <div class="row">
+        <span>#1040</span><span>山の上カフェ</span><span>¥5,400</span>
+      </div>
+    </div>
+
+    <h2>一致する注文がないとき</h2>
+    <div class="screen">
+      <div class="title">注文の履歴</div>
+      <input class="field" value="海" aria-label="名前で絞り込む" />
+      <div class="empty new">見つかりません</div>
+    </div>
+  </body>
+</html>

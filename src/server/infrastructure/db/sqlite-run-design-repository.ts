@@ -1,4 +1,4 @@
-import { desc, eq, or } from "drizzle-orm";
+import { desc, eq, getTableColumns, or } from "drizzle-orm";
 
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import {
@@ -7,13 +7,24 @@ import {
   type RunDesign,
 } from "@/server/domain/design";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runDesigns, runs } from "@/server/infrastructure/db/schema";
+import {
+  runDesignMockups,
+  runDesigns,
+  runs,
+} from "@/server/infrastructure/db/schema";
+import {
+  type MockupHead,
+  readMockupHead,
+} from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import {
   parseStoredDesign,
   stringifyDesign,
 } from "@/server/infrastructure/design-format";
 
 type Row = typeof runDesigns.$inferSelect;
+
+// 設計と一緒に読む、見本の行の列。HTML は読まない。
+const { html: _html, ...MOCKUP_HEAD } = getTableColumns(runDesignMockups);
 
 /**
  * 設計の内容の指紋を取る。
@@ -27,6 +38,15 @@ export function digestOfDesign(
   return new Bun.CryptoHasher("sha256")
     .update(canonicalDesignText(design))
     .digest("hex");
+}
+
+// 見本のある設計の指紋。見本の指紋もつなぐので、どちらが変わっても、別の値になる。見本がなければ、設計の指紋のままである。
+function digestWithMockup(digest: string, mockupDigest: string | null): string {
+  return mockupDigest === null
+    ? digest
+    : new Bun.CryptoHasher("sha256")
+        .update(`${digest}\n${mockupDigest}`)
+        .digest("hex");
 }
 
 /**
@@ -72,7 +92,10 @@ export function createSqliteRunDesignRepository(
   // 読み戻せない行は、実行の ID を覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
   const logged = new Set<string>();
 
-  function toDesign(row: Row): RunDesign | undefined {
+  function toDesign(
+    row: Row,
+    mockupRow: MockupHead | null,
+  ): RunDesign | undefined {
     const design = parseStoredDesign(row.design);
     // 人に見せる指紋は、見せる文の指紋でなければならない。文から計算し直した値と違う行は、読み戻せない行として扱う。
     if (design === undefined || digestOfDesign(design) !== row.digest) {
@@ -83,10 +106,17 @@ export function createSqliteRunDesignRepository(
       }
       return undefined;
     }
+    const mockup = mockupRow === null ? undefined : readMockupHead(mockupRow);
     return {
       ...design,
+      ...(mockup === undefined
+        ? {}
+        : {
+            openQuestions: [...design.openQuestions, ...mockup.openPoints],
+            mockup: mockup.summary,
+          }),
       runId: row.runId,
-      digest: row.digest,
+      digest: digestWithMockup(row.digest, mockup?.digest ?? null),
       costUsd: row.costUsd,
       activeMs: row.activeMs,
       createdAt: row.createdAt,
@@ -102,11 +132,15 @@ export function createSqliteRunDesignRepository(
 
     findByRun(runId) {
       const row = db
-        .select()
+        .select({ design: runDesigns, mockup: MOCKUP_HEAD })
         .from(runDesigns)
+        .leftJoin(
+          runDesignMockups,
+          eq(runDesignMockups.runId, runDesigns.runId),
+        )
         .where(eq(runDesigns.runId, runId))
         .get();
-      return row === undefined ? undefined : toDesign(row);
+      return row === undefined ? undefined : toDesign(row.design, row.mockup);
     },
 
     findLatestOfFlow(ownerRunId) {
@@ -116,14 +150,23 @@ export function createSqliteRunDesignRepository(
       // 実行の回は、同じ作業項目の中で重ならない前提で読む。一意の索引はない。
       // 実行を足す側が、実行の数に1を足した値で、待たずに足す(`countByWorkItem` から足すまでに `await` を挟まない)。足すのは、1つのプロセスだけである。
       const row = db
-        .select({ design: runDesigns, attempt: runs.attempt })
+        .select({
+          design: runDesigns,
+          mockup: MOCKUP_HEAD,
+          attempt: runs.attempt,
+        })
         .from(runDesigns)
         .innerJoin(runs, eq(runs.id, runDesigns.runId))
+        .leftJoin(
+          runDesignMockups,
+          eq(runDesignMockups.runId, runDesigns.runId),
+        )
         .where(or(eq(runs.id, ownerRunId), eq(runs.continuesRunId, ownerRunId)))
         .orderBy(desc(runs.attempt), desc(runDesigns.runId))
         .limit(1)
         .get();
-      const design = row === undefined ? undefined : toDesign(row.design);
+      const design =
+        row === undefined ? undefined : toDesign(row.design, row.mockup);
       return row === undefined || design === undefined
         ? undefined
         : { ...design, attempt: row.attempt };
@@ -132,13 +175,17 @@ export function createSqliteRunDesignRepository(
     listByWorkItem(workItemId) {
       const found = new Map<string, RunDesign>();
       const rows = db
-        .select({ design: runDesigns })
+        .select({ design: runDesigns, mockup: MOCKUP_HEAD })
         .from(runDesigns)
         .innerJoin(runs, eq(runs.id, runDesigns.runId))
+        .leftJoin(
+          runDesignMockups,
+          eq(runDesignMockups.runId, runDesigns.runId),
+        )
         .where(eq(runs.workItemId, workItemId))
         .all();
-      for (const { design: row } of rows) {
-        const design = toDesign(row);
+      for (const { design: row, mockup } of rows) {
+        const design = toDesign(row, mockup);
         if (design !== undefined) found.set(row.runId, design);
       }
       return found;
