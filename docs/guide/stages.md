@@ -5,11 +5,17 @@
 ## どの工程を通るか
 
 機能、不具合、改善は、次の工程を準備から順に通ります。
-破線の工程は、要るときだけ通ります。
-左右の列は、[誰が受け持つか](#誰がどの工程を受け持つか) を表します。
+破線の所は、要るときだけ通ります。
+列は、[誰が受け持つか](#誰がどの工程を受け持つか) を表します。
+色の付いた所は、[あなたが読んで決める所](#どこで止まってあなたを待つか) です。
 
 ```mermaid
 swimlane TB
+  subgraph orchestrator [オーケストレーター]
+    prepare[準備]
+    check[検証]
+    publish([PR])
+  end
   subgraph agent [エージェント]
     requirements[要件]
     design[設計]
@@ -17,16 +23,16 @@ swimlane TB
     fix[直し]
     review[PR 前のレビュー]
   end
-  subgraph orchestrator [オーケストレーター]
-    prepare[準備]
-    check[検証]
-    publish([PR])
+  subgraph you [あなた]
+    readRequirements[要件を読む]:::waiting
+    readDesign[設計を読む]:::waiting
+    decide([PR を読んで決める]):::waiting
   end
-  prepare --> requirements --> design --> implement --> check
+  prepare --> requirements --> readRequirements --> design --> readDesign --> implement --> check
   check <-->|通らない| fix
-  check -->|通った| review --> publish
+  check -->|通った| review --> publish --> decide
   classDef optional stroke-dasharray:4 4
-  class requirements,design,review optional
+  class requirements,readRequirements,design,readDesign,review optional
 ```
 
 | 工程            | すること                                           |
@@ -75,6 +81,7 @@ swimlane TB
 - ファクトリーが要件だけを選んだときも、要件の後で止まります
 - ファクトリーが要件と設計を選んだときは、設計の後の1回にまとめます
   - 決まっていない点も、子に分ける案もなければ、止まらずに進みます
+- PR ができた後は、あなたが読んで、マージするか修正を頼みます
 - 検証が通らないなど、行き詰まったときも止まります
 
 ほかの待つ所は、[仕組みのページ](./architecture.md#どこで人を待つか) にあります。

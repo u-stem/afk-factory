@@ -157,15 +157,17 @@ describe("diagramConfig", () => {
   // 名前を間違えた設定と、Mermaid が消した設定は、誤りにならず、黙って既定の見た目に戻る。
   // 色と形の変数(`themeVariables`)の名前の間違いには、Mermaid が警告を出さないので、ここでは見つからない。
   test.each([
-    ["light", true],
-    ["light", false],
-    ["dark", true],
-    ["dark", false],
+    ["light", "flowchart-v2"],
+    ["light", "er"],
+    ["light", "pie"],
+    ["dark", "flowchart-v2"],
+    ["dark", "er"],
+    ["dark", "pie"],
   ] as const)(
-    "has only settings that Mermaid knows (%s, refined: %s)",
-    async (theme, refined) => {
+    "has only settings that Mermaid knows (%s, %s)",
+    async (theme, type) => {
       const { warnings } = await mermaid.render("diagram", FLOW, {
-        config: diagramConfig(theme, refined),
+        config: diagramConfig(theme, type),
       });
 
       expect(warnings).toEqual([]);
@@ -252,6 +254,123 @@ describe("the kinds that take the greys of the page", () => {
       );
     },
   );
+});
+
+describe("the hues that tell the boxes apart", () => {
+  const huesIn = (svg: string, theme: "light" | "dark") =>
+    DIAGRAM_PALETTES[theme].hues.filter(
+      ({ outline, fill }) => svg.includes(outline) && svg.includes(fill),
+    ).length;
+
+  test.each([
+    ["er", "light", "erDiagram\n  A ||--o{ B : x"],
+    ["er", "dark", "erDiagram\n  A ||--o{ B : x"],
+    ["sequence", "light", "sequenceDiagram\n  A->>B: x"],
+    ["sequence", "dark", "sequenceDiagram\n  A->>B: x"],
+  ] as const)(
+    "give each box its own hue (%s, %s)",
+    async (_case, theme, source) => {
+      const drawing = await renderDiagram(source, WIDTH);
+
+      expect(huesIn(drawing[theme], theme)).toBe(2);
+    },
+  );
+
+  test.each([
+    ["flowchart", "flowchart LR\n  A --> B"],
+    ["state", "stateDiagram-v2\n  a --> b"],
+    ["class", "classDiagram\n  A --> B"],
+    ["block", 'block-beta\n  a["A"] b["B"]'],
+    // 色の一覧を渡すと、色を使わないテーマでも、レーンの地に色が付く。
+    [
+      "swimlane",
+      "swimlane TB\n  subgraph a [A]\n    x[x]\n  end\n  subgraph b [B]\n    y[y]\n  end\n  x --> y",
+    ],
+  ])("leave the other kinds grey (%s)", async (_case, source) => {
+    const { light, dark } = await renderDiagram(source, WIDTH);
+
+    expect([huesIn(light, "light"), huesIn(dark, "dark")]).toEqual([0, 0]);
+  });
+});
+
+// 待つ所の規則が、実際に色を付ける要素と、その色を集める。
+// Bun の HTMLRewriter は `:is()` を読めないので、形ごとの規則に分けて当てる。
+function paintedAsWaiting(svg: string): string[] {
+  const painted: string[] = [];
+  const rewriter = new HTMLRewriter();
+  for (const [, shapes = "", condition, paint] of svg.matchAll(
+    /\.node\.waiting>:is\(([^)]*)\)([^{]*)\{([^}]*)\}/g,
+  )) {
+    for (const shape of shapes.split(",")) {
+      rewriter.on(`.node.waiting>${shape}${condition}`, {
+        element: ({ tagName }) => {
+          painted.push(`${tagName} ${paint}`);
+        },
+      });
+    }
+  }
+  rewriter.transform(svg);
+  return painted.toSorted();
+}
+
+describe("the places that wait for a person", () => {
+  test.each([
+    ["flowchart", "light", "flowchart LR\n  A[a]:::waiting --> B[b]"],
+    ["flowchart", "dark", "flowchart LR\n  A[a]:::waiting --> B[b]"],
+    ["block", "light", 'block-beta\n  a["A"] b["B"]\n  class a waiting'],
+  ] as const)(
+    "colour only the shape of the box (%s, %s)",
+    async (_case, theme, source) => {
+      const drawing = await renderDiagram(source, WIDTH);
+
+      const { fill, outline } = DIAGRAM_PALETTES[theme].waiting;
+      expect(paintedAsWaiting(drawing[theme])).toEqual([
+        `rect fill:${fill}`,
+        `rect stroke:${outline}`,
+      ]);
+    },
+  );
+
+  // 表の行は、まとまり(`g`)の中にある。まとまりに色を付けると、行の文字まで同じ色になり、消える。
+  test.each([
+    ["a table", "erDiagram\n  A:::waiting {\n    int id\n  }"],
+    [
+      "a box with its own colours",
+      "flowchart LR\n  A[a]:::waiting --> B[b]\n  classDef waiting fill:#ff0000,stroke:#00ff00",
+    ],
+  ])("leave the colours that are already there (%s)", async (_case, source) => {
+    const { light } = await renderDiagram(source, WIDTH);
+
+    expect([
+      light.includes('class="node default waiting"'),
+      paintedAsWaiting(light),
+    ]).toEqual([true, []]);
+  });
+});
+
+describe("the marks at the ends of an er line", () => {
+  // 線の上の名前の枠が、「0件か多数」の丸に重なると、件数を読み取れない。
+  test("stay clear of the name on the line", async () => {
+    const { light } = await renderDiagram("erDiagram\n  A }o--o{ B : x", WIDTH);
+
+    const numbers = (pattern: RegExp) =>
+      Array.from(light.matchAll(pattern), (match) =>
+        match.slice(1).map(Number),
+      );
+    const labels = numbers(
+      /class="edgeLabel"[^>]*><rect[^>]* y="([\d.]+)"[^>]* height="([\d.]+)"/g,
+    );
+    const [[top = 0, height = 0] = []] = labels;
+    const gaps = numbers(/<circle[^>]* cy="([\d.]+)" r="([\d.]+)"/g).map(
+      ([centre = 0, radius = 0]) =>
+        Math.max(top - (centre + radius), centre - radius - (top + height)),
+    );
+    expect([labels.length, ...gaps.map((gap) => gap > 0)]).toEqual([
+      1,
+      true,
+      true,
+    ]);
+  });
 });
 
 describe("the look of a box-and-line diagram", () => {
