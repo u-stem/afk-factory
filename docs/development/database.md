@@ -3422,7 +3422,10 @@
     - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
     - 消す行の、定期の確認の流し方も、先に消す
   - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
-  - `runs.repository` と `run_cleanups.repository` は、動いたときの名前のまま残す
+  - 次の列は、書いたときの名前のまま残す
+    - `runs.repository`
+    - `run_cleanups.repository`
+    - `scheduled_check_cleanups.repository`
   - 古い名前の複製（bare）は消さない
     - 一時停止した実行の作業のフォルダが、指しているため
 - 削除から保持期間を過ぎたプロダクトは、サーバーが完全に消す

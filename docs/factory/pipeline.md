@@ -3119,7 +3119,7 @@ PR の確認待ちの項目は、ファクトリーが PR を進めるのを待�
   - `checks` が通ったことは、push するコミットが通ることを保証しない
 - 検証のコマンドは、エージェントと同じ環境で、作業のフォルダの中で流す
 - 設定のコマンドが背景に残したプロセスの止め方は、[agent.md](./agent.md) の「子のプロセスの止め方」にある
-  - `setup`、`checks`、`mutation`、`recording` に、同じく掛ける
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認に、同じく掛ける
 - 検証のコマンドが作るファイルと、検証に要るサーバーについて、利用者がすることは、次にある
   - [docs/reference/repositories.md](../reference/repositories.md) の「リポジトリの設定」
 - 通らなかった検証の名前は、実行に記録する

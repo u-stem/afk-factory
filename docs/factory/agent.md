@@ -690,7 +690,7 @@
   - トークン、API キー、SSH のエージェントは写さない
   - 足す変数の SSOT は `src/server/infrastructure/agent/agent-env.ts` である
 - モデルを呼んだ記録を送らせる環境変数は、実行の起動の claude にだけ渡す
-  - `setup`、`checks`、`mutation`、`recording` のコマンドには渡さない
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドには渡さない
   - 登録の前の確かめにも渡さない
   - 詳しくは、下の「モデルの呼び出しの記録」にある
 - gh の設定フォルダには、空のフォルダを渡す
@@ -699,12 +699,12 @@
   - エージェントから push できないようにするため
 - エージェントの git には、フックの場所（`core.hooksPath`）を `/dev/null` にして渡す
   - setup が入れたリポジトリのフック（lefthook など）を、エージェントのコミットで動かさないため
-  - setup、checks、mutation、recording のコマンドには渡さない
+  - setup、checks、mutation、recording、定期の確認のコマンドには渡さない
     - setup が git のフックを入れるコマンドを動かすとき、`core.hooksPath` があると失敗しうるため
       - 例: `lefthook install` など
     - 残るコミットを作るのは、エージェントだけである
       - setup と checks のコマンドは、コミットしない前提である
-      - mutation と recording のコマンドが残したコミットは、流した後に消す
+      - mutation、recording、定期の確認のコマンドが残したコミットは、流した後に消す
         - コミットすると、リポジトリのフックは動きうる
         - フックが残した変更も、一緒に消す
 - エージェントの git には、自動の gc と保守も止めて渡す
@@ -724,7 +724,8 @@
     - 残った子孫の扱いは、「子のプロセスの止め方」にある
   - 長いコマンドは、前面で終わらせるしかない
     - 前面の Bash の時間の長さは、[limits.md](./limits.md) の「時間の上限」にある
-  - `setup`、`checks`、`mutation`、`recording` のコマンドにも渡す（同じ環境に揃えるため）
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドにも渡す
+    - 同じ環境に揃えるため
 - 頼む文の中の `@パス` を、ファイルの中身に展開させない
   - 環境変数 `CLAUDE_CODE_DISABLE_FILE_MENTIONS` を渡す
   - 頼む文は、Issue の本文など、ほかの人が書いた文を含むため
@@ -752,7 +753,7 @@
   - ファイルは、実行の場所の `ext/` に写して渡す
     - エージェントが書き換えたら、`findChange` が見つける
   - これらの変数は、claude の起動にだけ渡す
-    - `setup`、`checks`、`mutation`、`recording` のコマンドには、渡さない
+    - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドには、渡さない
     - 道具を渡さない起動にも渡すが、使われない
   - 切り離せないものもある
     - `~/.zshrc` は、Claude Code が読む
@@ -2582,7 +2583,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - プロンプトと道具の中身をログに足す変数は、渡さない
   - サーバーの環境の `OTEL_*` は、写さない
     - 子の環境変数は、許したものだけで組み立てるため（上の「渡さないもの」）
-  - `setup`、`checks`、`mutation`、`recording` のコマンドには、渡さない
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドには、渡さない
   - 登録の前の確かめにも、渡さない
     - 実行の外の起動で、記録を結ぶ実行がないため
   - エージェント自身が動かすコマンドは、claude の子である
