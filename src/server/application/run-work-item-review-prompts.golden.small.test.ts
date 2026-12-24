@@ -1,14 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import {
   reviewExecutePrompt,
   reviewPrompt,
   reviewReportPrompt,
 } from "@/server/application/run-work-item-review-prompts";
-import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
-
-// 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
-const METHODS = FACTORY_STAGE.methods ?? [];
 
 // PR 前のレビューが、PR のレビューの頼む文の部品を共有する。部品を足したり直したりしても、
 // PR のレビューが受け取る文は、1文字も変わらないことを、ここで固定する。
@@ -48,7 +45,7 @@ const LAST_ASPECT_LINE =
   "  - 指摘には、壊れる具体的な場面(入力、状態、場所)を書いてください。見つからない立場は、指摘なしでかまいません。何を探したかを、報告の `checked` に、すべての立場をまとめて1件で書いてください。";
 // 差し替えた見方より、頼みのほかの行を優先させる行。
 const METHOD_PRIORITY_LINE =
-  "  - 立場ごとの見方が、この頼みのほかの行と食い違うときは、ほかの行を優先してください。";
+  "  - 立場ごとの見方が、この頼みの決まりと食い違うときは、決まりを優先してください。";
 const ASPECT_LINES = [
   "- 次の立場(観点)に、上から1つずつ立って読んでください。立場ごとに、「この変更なら、何が起きると困るか」を先に挙げ、それが起きる入力、状態、場所を探して、変更を崩しにかかってください。",
   "  - `acceptance`: 受け入れる人です。頼まれたことと、渡した条件を、空、境界、失敗、途中でやめた場合まで満たすかを見ます。",
@@ -508,7 +505,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -524,7 +521,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact", "ui"],
           headSha: HEAD,
@@ -545,7 +542,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -561,7 +558,7 @@ describe("reviewPrompt", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,

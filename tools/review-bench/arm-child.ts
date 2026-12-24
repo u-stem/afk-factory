@@ -34,7 +34,9 @@ const reportModule = z.object({
 // 手法のファイルを持たないコミットの頼みは、渡しても使わない。
 const stageModule = z.object({
   FACTORY_STAGE: z.object({
-    methods: z.array(z.custom<MethodFile>()).default([]),
+    methods: z
+      .array(z.object({ name: z.string(), content: z.string() }))
+      .default([]),
   }),
 });
 

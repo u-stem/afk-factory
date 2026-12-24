@@ -4,10 +4,8 @@ import {
   aspectFieldLine,
   aspectLines,
 } from "@/server/application/review-aspect-prompt";
+import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
-import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
-
-const BUNDLED = FACTORY_STAGE.methods ?? [];
 
 // 頼みのうち、観点ごとの行だけを取り出す。
 const linesOf = (text: string) => text.split("\n").slice(1, -2);
@@ -20,7 +18,7 @@ const security = (content: string) =>
 describe("aspectLines", () => {
   test("has one line for each aspect that applies, in the given order", () => {
     expect(
-      aspectLines(["acceptance", "impact", "migration"], BUNDLED)
+      aspectLines(["acceptance", "impact", "migration"], REVIEW_METHODS)
         .split("\n")
         .flatMap((line) => /^ {2}- `(\w+)`: /.exec(line)?.[1] ?? []),
     ).toEqual(["acceptance", "impact", "migration"]);
@@ -28,7 +26,7 @@ describe("aspectLines", () => {
 
   // 見方をファイルに移しても、差し替えのない実行が受け取る文は変わらない。
   test("keeps the text of every aspect when nothing is replaced", () => {
-    expect(linesOf(aspectLines(REVIEW_ASPECTS, BUNDLED))).toEqual([
+    expect(linesOf(aspectLines(REVIEW_ASPECTS, REVIEW_METHODS))).toEqual([
       "  - `acceptance`: 受け入れる人です。頼まれたことと、渡した条件を、空、境界、失敗、途中でやめた場合まで満たすかを見ます。",
       "  - `impact`: 今ある機能を守る人です。この変更で動きが変わる、ほかの場所、状態、場合をすべて挙げ、1つずつ、壊れないかを見ます。挙げた場所は、問題がなくても、見た結果を添えて、報告の `checked` に「**影響**: 」で始めて書いてください。1件に収まらなければ、3件までに分けてください。",
       "  - `design`: 設計した人です。渡した設計と違う所、設計の前提が成り立っていない所、設計にあって作られていない所を見ます。設計どおりでも、壊れる所は指摘にしてください。",
@@ -51,12 +49,15 @@ describe("aspectLines", () => {
     ]);
   });
 
-  test("puts a replaced method under the stance when it starts with a list", () => {
-    expect(security("- 鍵の出る先を見る。")).toEqual([
-      "  - `security`: 攻撃する人です。",
-      "    - 鍵の出る先を見る。",
-    ]);
-  });
+  test.each(["-", "*", "+", "・", "1."])(
+    "puts a replaced method under the stance when it starts with a list (%s)",
+    (mark) => {
+      expect(security(`${mark} 鍵の出る先を見る。`)).toEqual([
+        "  - `security`: 攻撃する人です。",
+        `    ${mark} 鍵の出る先を見る。`,
+      ]);
+    },
+  );
 
   test("continues the stance with the first sentence of a replaced method", () => {
     expect(security("鍵の出る先を見ます。\n- ログも見る。")).toEqual([
@@ -83,14 +84,14 @@ describe("aspectLines", () => {
     ).toContain("実害がなければ `nits`");
   });
 
-  test("puts the other lines of the prompt above a replaced method", () => {
-    expect(aspectLines(["security"], BUNDLED)).toContain(
-      "ほかの行と食い違うときは、ほかの行を優先してください。",
+  test("puts the rules of the prompt above a replaced method", () => {
+    expect(aspectLines(["security"], REVIEW_METHODS)).toContain(
+      "決まりと食い違うときは、決まりを優先してください。",
     );
   });
 
   test("does not ask about the rules of the screens without that aspect", () => {
-    expect(aspectLines(["acceptance", "impact"], BUNDLED)).not.toContain(
+    expect(aspectLines(["acceptance", "impact"], REVIEW_METHODS)).not.toContain(
       "画面の決まり",
     );
   });

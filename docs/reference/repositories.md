@@ -212,7 +212,7 @@ git -C my-product-extension push -u origin HEAD
 - 同梱のものは、AFK Factory のリポジトリにあります
   - 場所は `src/server/infrastructure/agent/factory-stage/methods/` です
   - 写してから直すと、書き方が分かります
-    - 先頭のコメントは、AFK Factory の開発のためのものなので、写しません
+    - 先頭の「理由:」のコメントは、残しても、エージェントに渡らず、字数にも数えません
   - 同梱のないファイルも、置けば読ませます
 - 同じ名前のファイルが両方にあれば、作業するリポジトリのものを使います
 - つなげずに、まるごと入れ替えます

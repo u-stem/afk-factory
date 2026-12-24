@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import { existingInstructionPath } from "@/server/domain/claude-md";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
@@ -254,6 +255,15 @@ describe("loadFactoryFiles", () => {
     );
   });
 
+  // 見方をファイルに移す前と、頼みの文が変わらないことは、この見本を使う `review-aspect-prompt.small.test.ts` が確かめる。
+  test("bundles what each aspect of a review looks for", () => {
+    expect(
+      FACTORY_STAGE.methods
+        ?.filter(({ name }) => name.startsWith("afk-review-"))
+        .map(({ name, content }) => ({ name, content: content.trim() })),
+    ).toEqual(REVIEW_METHODS.toSorted((a, b) => (a.name < b.name ? -1 : 1)));
+  });
+
   test("starts even when the system left a hidden file among the methods", async () => {
     const files = await loadFactoryFiles(
       await stageWith("methods/.DS_Store", "x"),
@@ -347,6 +357,20 @@ describe("readRepositoryStage", () => {
           `${DIR}/afk-design-flow.md: ignored because it is longer than a method file may be`,
           `${DIR}/afk-design-screen.md: ignored because it is a symbolic link`,
           `${DIR}/drafts/afk-design-data.md: ignored because it is not the name of a method file that can be replaced`,
+        ],
+      });
+    });
+
+    test("leaves out the reason that a copy of a bundled file carries", async () => {
+      expect(
+        await readMethods({
+          [`${DIR}/afk-review-ui.md`]: `<!--\n理由: ${"x".repeat(1500)}\n-->\n\nour way`,
+          [`${DIR}/afk-review-security.md`]: "<!-- 理由: x -->\n",
+        }),
+      ).toEqual({
+        methods: [{ name: "afk-review-ui.md", content: "our way" }],
+        skipped: [
+          `${DIR}/afk-review-security.md: ignored because it is blank, so the method is not replaced`,
         ],
       });
     });

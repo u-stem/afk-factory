@@ -28,6 +28,19 @@ const UNCLOSED_NOTE = new RegExp(NOTE_START);
 const MISWRITTEN_NOTE = /<!--\s*(?:理由\s*[:：]|消してよい条件)/;
 
 /**
+ * 拡張の手法のファイルから、`理由:` で始まる HTML コメントを除く。
+ *
+ * 同梱のものを写して直すと、理由のコメントも写るためである。本体の事情を書いた文なので、エージェントに渡さず、長さにも数えない。
+ * 書き方を誤ったコメントは、本体と違い、そのまま残す。人のリポジトリの文なので、止める理由にしないためである。
+ *
+ * @param text Markdown の全文。
+ * @returns 除いた文。
+ */
+export function dropInstructionNotes(text: string): string {
+  return text.replaceAll(NOTES, "");
+}
+
+/**
  * 本体の指示の Markdown から、`理由:` で始まる HTML コメントを除く。
  *
  * コメントの前後がどちらも空行なら、後の空行も1つ除く。
@@ -40,7 +53,7 @@ const MISWRITTEN_NOTE = /<!--\s*(?:理由\s*[:：]|消してよい条件)/;
  * @throws 閉じていない理由のコメントか、除かれない書き方の理由のコメントがあるとき。
  */
 export function removeInstructionNotes(text: string, file: string): string {
-  const passed = text.replaceAll(NOTES, "");
+  const passed = dropInstructionNotes(text);
   if (UNCLOSED_NOTE.test(passed)) {
     throw new Error(
       `${file}: a comment that starts with "理由:" is not closed`,

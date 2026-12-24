@@ -6,6 +6,7 @@ import type {
   PreviousReview,
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
+import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import {
   JSON_BLOCK_ONLY_LINE,
   NO_TOOL_CALLS_LINE,
@@ -29,11 +30,7 @@ import {
 } from "@/server/application/run-work-item-review-prompts";
 import { limitedReplyBody } from "@/server/domain/change-request";
 import type { OriginRequest } from "@/server/domain/origin-request";
-import { FACTORY_STAGE } from "@/server/infrastructure/agent/extension-files";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
-
-// 同梱の手法のファイル。差し替えがない実行と同じものを渡す。
-const METHODS = FACTORY_STAGE.methods ?? [];
 
 const HEAD = "a".repeat(40);
 
@@ -47,7 +44,7 @@ function task(
 ) {
   return reviewPrompt(
     {
-      methods: METHODS,
+      methods: REVIEW_METHODS,
       pullRequestNumber: 31,
       aspects: ["acceptance", "impact"],
       headSha: HEAD,
@@ -2750,7 +2747,7 @@ describe("reviewPrompt and the result of the CI", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -2802,7 +2799,7 @@ describe("reviewPrompt and the result of the CI", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
@@ -2984,7 +2981,7 @@ describe("the prompts and the logs of the failed jobs", () => {
     expect(
       reviewPrompt(
         {
-          methods: METHODS,
+          methods: REVIEW_METHODS,
           pullRequestNumber: 31,
           aspects: ["acceptance", "impact"],
           headSha: HEAD,
