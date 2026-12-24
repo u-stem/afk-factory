@@ -36,6 +36,7 @@ import {
   reviewFindingHandoffs,
   reviewHandoffs,
   runApiCalls,
+  runDesignRefutations,
   runDesigns,
   runLaunches,
   runMutationTests,
@@ -407,6 +408,14 @@ describe("schema", () => {
 
   test("refers to the runs from the designs", () => {
     const { foreignKeys } = getTableConfig(runDesigns);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs from the refutations of a design", () => {
+    const { foreignKeys } = getTableConfig(runDesignRefutations);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),

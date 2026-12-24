@@ -196,6 +196,8 @@ type Options = {
   readonly designRows?: readonly RunDesign[];
   /** 保存先にはじめからある反証の記録。やり直しの前の設計の反証か、この実行が途中まで進めた反証を置く。 */
   readonly refutations?: readonly DesignRefutation[];
+  /** 反証の前の設計を、書いた後に読み戻せないか。 */
+  readonly unreadableDraft?: true;
 };
 
 function setUp(document: GateDocument, options: Options = {}) {
@@ -413,10 +415,12 @@ function setUp(document: GateDocument, options: Options = {}) {
       runSessions: sessions,
       runRequirements: requirements,
       runDesigns: designs,
-      designRefutations: createFakeDesignRefutations(
-        designs,
-        options.refutations,
-      ),
+      designRefutations: {
+        ...createFakeDesignRefutations(designs, options.refutations),
+        ...(options.unreadableDraft === true
+          ? { findByRun: () => undefined }
+          : {}),
+      },
       ...redos,
       requirementsFormat: {
         jsonSchema: '{"type":"object"}',
@@ -1548,6 +1552,12 @@ describe("the refutation around the design", () => {
       ["designing"],
       true,
     ]);
+  });
+
+  test("fails the run when the draft cannot be read back", async () => {
+    const world = setUp("design", { unreadableDraft: true });
+
+    await expect(world.run()).rejects.toMatchObject({ kind: "no_design" });
   });
 
   test("hands the objections and their answers to the redo of the design", async () => {

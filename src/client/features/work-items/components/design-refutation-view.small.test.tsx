@@ -72,6 +72,21 @@ describe("DesignRefutationContent", () => {
     ]).toEqual(["反証反論1件（直した1件）", true]);
   });
 
+  test.each<[string, Partial<DesignRefutationView>, boolean, boolean]>([
+    ["only objections", { objections: [NITS] }, true, false],
+    ["only refused ones", { dropped: REFUTATION_SAMPLE.dropped }, false, true],
+  ])(
+    "shows no empty list when it opens %s",
+    (_name, part, objections, dropped) => {
+      const text = textOf(html({ ...EMPTY, ...part }, true));
+
+      expect([
+        text.includes("MARK-nits-title"),
+        text.includes("MARK-dropped-title"),
+      ]).toEqual([objections, dropped]);
+    },
+  );
+
   test("opens nothing when the MUST that are left are all", () => {
     expect(html({ ...EMPTY, objections: [MUST] })).not.toContain("<button");
   });

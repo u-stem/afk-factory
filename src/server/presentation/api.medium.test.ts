@@ -1152,6 +1152,7 @@ describe("assembled API", () => {
         pattern: null,
         patternChosenBy: null,
         patternReason: null,
+        patternHardToUndo: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,

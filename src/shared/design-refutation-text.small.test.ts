@@ -90,6 +90,12 @@ describe("refutationResultText", () => {
     ).toBe("見送りました（実行の金額の残りが足りなかったため）");
   });
 
+  test("says only that it did not finish when the response has no reason", () => {
+    expect(
+      refutationResultText({ ...REFUTED, outcome: "failed", reason: null }),
+    ).toBe("行えませんでした");
+  });
+
   test("has a text for every reason of the server", () => {
     const texts = REFUTATION_REASONS.map((reason) =>
       refutationResultText({ ...REFUTED, outcome: "failed", reason }),
