@@ -6,7 +6,7 @@ import type { WorkItemSplitRepository } from "@/server/application/ports/work-it
  * MCP の入口が、項目を消さなかったこと。
  *
  * - `not_deletable`: 確認待ちの調査か、入力待ちの項目である
- * - `split_not_deletable`: 設計で分けた子か、子の完了待ちの親である
+ * - `split_not_deletable`: 設計で分けたサブ項目か、サブ項目の完了待ちの親である
  */
 type NotDeletable = {
   readonly ok: false;
@@ -23,13 +23,13 @@ export type DeleteMcpWorkItem = (
  * 確認待ち(`reported`)の調査と、入力待ち(`awaiting_input`)の項目は、消さずに `not_deletable` を返す。
  * まだ読まれていない結果や止まりを、呼んだ Claude が消し、人が読まないまま、確認待ちの調査の上限(5件)と、
  * 入力待ちを数える PR の確認待ちの上限を空けないため。
- * 設計で分けた子と、子の完了待ち(`awaiting_children`)の親は、消さずに `split_not_deletable` を返す。
+ * 設計で分けたサブ項目と、サブ項目の完了待ち(`awaiting_children`)の親は、消さずに `split_not_deletable` を返す。
  * 人が見ていないところで、呼んだ Claude が、分けたつながりを壊さないため。
- * ごみ箱の子は、自動では親を完了にしないので、人が子を戻すか親を中止するかを選ぶ場面になる。
+ * ごみ箱のサブ項目は、自動では親を完了にしないので、人がサブ項目を戻すか親を中止するかを選ぶ場面になる。
  * 画面と CLI の入口は、この断りを受けない。
  * 状態を見てから消すまでの間に await を挟まない。保存先の `bun:sqlite` は同期で、間に状態は変わらない。
  *
- * @param deps 消すユースケースと、項目と、設計で分けた子の保存先。
+ * @param deps 消すユースケースと、項目と、設計で分けたサブ項目の保存先。
  * @returns 消したら成功を、断ったらその理由を、項目がないか消してあれば `not_found` を返す関数。
  */
 export function createDeleteMcpWorkItem(deps: {

@@ -735,7 +735,7 @@ export async function uncancelWorkItem(id: string): Promise<ItemActionResult> {
 /**
  * 失敗か中止の作業項目を、着手待ちに戻す。並び順は変えない。
  *
- * 失敗しても例外は投げず、理由を返す。子に分けた親を断られたときは `split_not_retryable` を返す。
+ * 失敗しても例外は投げず、理由を返す。サブ項目に分けた親を断られたときは `split_not_retryable` を返す。
  *
  * @param id 作業項目の ID。
  * @returns 成功か、失敗の理由。
@@ -748,7 +748,7 @@ export async function retryWorkItem(id: string): Promise<ItemActionResult> {
     }),
     {
       ...BODY_SENT_RULES,
-      // 子に分けた親は、どの状態でもやり直せない。古い画面のまま押したときに、理由を伝える。本文が読めなければ、ほかの 409 と同じに扱う。
+      // サブ項目に分けた親は、どの状態でもやり直せない。古い画面のまま押したときに、理由を伝える。本文が読めなければ、ほかの 409 と同じに扱う。
       409: tolerant(
         (payload: unknown) =>
           ({

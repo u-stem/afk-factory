@@ -13,19 +13,19 @@ const PROGRESS = { done: 1, total: 4, stalled: false, trashed: false };
 describe("childrenProgressText", () => {
   test("counts the children that are done", () => {
     expect(childrenProgressText({ ...PROGRESS, done: 2 })).toBe(
-      "子 2 / 4 完了",
+      "サブ項目 2 / 4 完了",
     );
   });
 
   test("says that a child failed or was canceled", () => {
     expect(childrenProgressText({ ...PROGRESS, stalled: true })).toBe(
-      "子 1 / 4 完了。失敗か中止の子があるため、自動では完了にしません",
+      "サブ項目 1 / 4 完了。失敗か中止のサブ項目があるため、自動では完了にしません",
     );
   });
 
   test("says that a child is in the trash", () => {
     expect(childrenProgressText({ ...PROGRESS, trashed: true })).toBe(
-      "子 1 / 4 完了。ごみ箱の子があるため、自動では完了にしません",
+      "サブ項目 1 / 4 完了。ごみ箱のサブ項目があるため、自動では完了にしません",
     );
   });
 });
@@ -33,12 +33,12 @@ describe("childrenProgressText", () => {
 describe("childrenHoldText", () => {
   test.each([
     [false, false, undefined],
-    [true, false, "失敗か中止の子があるため、自動では完了にしません"],
-    [false, true, "ごみ箱の子があるため、自動では完了にしません"],
+    [true, false, "失敗か中止のサブ項目があるため、自動では完了にしません"],
+    [false, true, "ごみ箱のサブ項目があるため、自動では完了にしません"],
     [
       true,
       true,
-      "失敗か中止の子と、ごみ箱の子があるため、自動では完了にしません",
+      "失敗か中止のサブ項目と、ごみ箱のサブ項目があるため、自動では完了にしません",
     ],
   ] as const)(
     "answers for a stalled child %p and a child in the trash %p",

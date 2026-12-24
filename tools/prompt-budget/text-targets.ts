@@ -295,7 +295,7 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
   }
 }
 
-// 分けた子の説明。前の子に頼らないときと、頼るとき。
+// 分けたサブ項目の説明。前のサブ項目に頼らないときと、頼るとき。
 function* childItems({ word }: Sample): Iterable<string> {
   const first: DesignChild = {
     title: word,

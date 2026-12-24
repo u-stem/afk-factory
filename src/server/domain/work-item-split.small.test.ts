@@ -259,8 +259,8 @@ describe("childDescription", () => {
         "## 親の設計",
         "",
         "- この設計は、親の全体のものである",
-        "- この子で実装するのは、上の受け持つ受け入れ条件の分だけである",
-        "- ほかの子が受け持つ分は、実装しない",
+        "- このサブ項目で実装するのは、上の受け持つ受け入れ条件の分だけである",
+        "- ほかのサブ項目が受け持つ分は、実装しない",
         "",
         "Split the item",
         "",
@@ -269,7 +269,7 @@ describe("childDescription", () => {
         "## 順番",
         "",
         "- 2件のうち2番目である",
-        "- 下に並べた前の子の PR がマージされてから着手する",
+        "- 下に並べた前のサブ項目の PR がマージされてから着手する",
         "- 1番目: Add the tables",
         "- 5番目",
         "",
@@ -283,7 +283,7 @@ describe("childDescription", () => {
 
   test("says that a child without a predecessor relies on none", () => {
     expect(childDescription({ ...input, child: first })).toContain(
-      "- 頼る子はない",
+      "- 頼るサブ項目はない",
     );
   });
 });
@@ -309,7 +309,7 @@ describe("predecessorsMerged", () => {
   });
 });
 
-// 子の状態を、ごみ箱にない子の状態にする。
+// サブ項目の状態を、ごみ箱にないサブ項目の状態にする。
 const alive = (status: WorkItemStatus): ChildState => ({
   status,
   deleted: false,

@@ -8,7 +8,7 @@ import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/d
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
-// 画面が分ける案の子に出す条件の本文と、承認でサーバーが子の説明に書く条件の本文が、同じ要件から来ることを確かめる。
+// 画面が分ける案のサブ項目に出す条件の本文と、承認でサーバーがサブ項目の説明に書く条件の本文が、同じ要件から来ることを確かめる。
 
 const AT = new Date("2026-12-01T00:00:00.000Z");
 

@@ -34,7 +34,7 @@ describe("combinedChangesParts", () => {
         label: "sibling-changes",
         text: "1番目「Add the box」: /runs/1.patch (12行)\n3番目「Hide it」: 中止したので、変更は渡しません",
       },
-      { label: "parent-criteria", text: "3番目の子: The list narrows" },
+      { label: "parent-criteria", text: "3番目のサブ項目: The list narrows" },
       { label: "parent-impact", text: "The feed uses the same list." },
       { label: "sibling-name-uses", text: "isReady: src/b.ts:7" },
     ]);
@@ -57,7 +57,7 @@ describe("combinedChangesLines", () => {
     ["<parent-criteria-n1>"],
     ["<parent-impact-n1>"],
     ["<sibling-name-uses-n1>"],
-    ["確かめていないこととして、何番目の子かを書いてください。"],
+    ["確かめていないこととして、何番目のサブ項目かを書いてください。"],
   ])("tells the review about %s", (text) => {
     expect(combinedChangesLines(COMBINED, "n1").join("")).toContain(text);
   });

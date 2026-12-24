@@ -192,12 +192,12 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly confirmRunId: string | null;
   /**
-   * 設計で子に分けた親(分割の行を持つ親)か。中止にした親も真である。
-   * 画面が、「やり直す」を置かないのに使う。子に分けた親は、どの入口からもやり直せない(`createRetryWorkItem`)。MCP の入口には出さない。
+   * 設計でサブ項目に分けた親(分割の行を持つ親)か。中止にした親も真である。
+   * 画面が、「やり直す」を置かないのに使う。サブ項目に分けた親は、どの入口からもやり直せない(`createRetryWorkItem`)。MCP の入口には出さない。
    */
   readonly splitParent: boolean;
   /**
-   * 設計で子に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときに見ていた設計の指紋。分けていなければ null。
+   * 設計でサブ項目に分けた親の、分割の記録。分ける案を書いた設計の実行と、人が承認した時刻と、そのときに見ていた設計の指紋。分けていなければ null。
    * 画面と `afkctl show` と MCP の入口が、承認したことを出すのに使う。MCP の入口には、時刻だけを出す。
    */
   readonly split: {
@@ -206,19 +206,19 @@ export type WorkItemDetail = WorkItem & {
     readonly approvedDigest: string;
   } | null;
   /**
-   * 設計で分けた子の、親へのリンクと、この子の順番と、頼る前の子の順番。分けた子でないときと、親を削除したとき(ごみ箱を含む)は null。
+   * 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番と、頼る前のサブ項目の順番。分けたサブ項目でないときと、親を削除したとき(ごみ箱を含む)は null。
    * 画面と `afkctl show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
    */
   readonly parent:
     (WorkItemLink & Pick<SplitChildLink, "order" | "dependsOn">) | null;
   /**
-   * 設計で子に分けた親の子。順番の順で、ごみ箱の子も含む(`deleted`)。分けていなければ空。
-   * 画面と `afkctl show` と MCP の入口が、子の状態と順番を出し、子へたどるのに使う。MCP の入口には、子の番号だけを出す。
+   * 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。分けていなければ空。
+   * 画面と `afkctl show` と MCP の入口が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。MCP の入口には、サブ項目の番号だけを出す。
    */
   readonly children: readonly SplitChildLink[];
   /**
-   * 設計で子に分けた親の、子の進み具合(`childrenProgressOf`)。ごみ箱の子は、分母に入れ、分子に入れない。分けていなければ null。
-   * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(ごみ箱にない子は番号を引けば読め、ごみ箱の子は数 `trashedChildCount` で読める)。
+   * 設計でサブ項目に分けた親の、サブ項目の進み具合(`childrenProgressOf`)。ごみ箱のサブ項目は、分母に入れ、分子に入れない。分けていなければ null。
+   * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(ごみ箱にないサブ項目は番号を引けば読め、ごみ箱のサブ項目は数 `trashedChildCount` で読める)。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
@@ -486,7 +486,7 @@ function isRereviewRequestable(
   );
 }
 
-// 分けた子の、親へのリンクと、この子の順番と頼る前の子。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
+// 分けたサブ項目の、親へのリンクと、このサブ項目の順番と頼る前のサブ項目。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
 function parentOf(
   id: string,
   deps: {
@@ -605,7 +605,7 @@ type Deps = {
     "findById" | "listRegisteredRepositories" | "findRepository"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
-  /** 項目が、設計で子に分けた親か、分けた子かを見て、親と子へのリンクを読む。 */
+  /** 項目が、設計でサブ項目に分けた親か、分けたサブ項目かを見て、親とサブ項目へのリンクを読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
     "findByParent" | "findParentOf" | "listChildren" | "listChildLinks"
@@ -815,7 +815,7 @@ function commentIntakeFieldsOf(
   return { commentIntake, commentIntakeResumesAtMs: waits ? untilMs : null };
 }
 
-// 設計で子に分けた親の記録と子と、分けた子の親。
+// 設計でサブ項目に分けた親の記録とサブ項目と、分けたサブ項目の親。
 function splitFieldsOf(
   id: string,
   deps: Pick<Deps, "splits" | "repository">,

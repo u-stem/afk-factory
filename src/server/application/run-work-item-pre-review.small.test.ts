@@ -127,7 +127,7 @@ type Options = {
     RunRequirements,
     "acceptanceCriteria" | "approvedAt" | "approvedDigest" | "digest"
   >;
-  /** 設計で分けた子の実行にする。値は、着いたときに読む、ほかの子。 */
+  /** 設計で分けたサブ項目の実行にする。値は、着いたときに読む、ほかのサブ項目。 */
   readonly siblings?: readonly SplitSibling[];
 };
 
@@ -662,7 +662,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect([
-        world.prompts[0]?.includes("レビューに着いた最後の子です。"),
+        world.prompts[0]?.includes("レビューに着いた最後のサブ項目です。"),
         world.readable[0],
       ]).toEqual([
         true,
@@ -679,7 +679,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect([
-        world.prompts[0]?.includes("レビューに着いた最後の子です。"),
+        world.prompts[0]?.includes("レビューに着いた最後のサブ項目です。"),
         world.readable[0],
       ]).toEqual([false, ["/data/runs/run-1/pre-pr-review.patch"]]);
     });

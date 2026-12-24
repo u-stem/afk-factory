@@ -225,7 +225,7 @@ function DesignContent({
 
 type SplitChildView = NonNullable<DesignView["split"]>["children"][number];
 
-// 分ける案の子の1件。順番と題を太く、受け持つ受け入れ条件と頼る前の子と当てはまる節を淡く出し、押すと、説明と、受け持つ受け入れ条件の本文を開く。
+// 分ける案のサブ項目の1件。順番と題を太く、受け持つ受け入れ条件と頼る前のサブ項目と当てはまる節を淡く出し、押すと、説明と、受け持つ受け入れ条件の本文を開く。
 // 題は、書かれたとおりの文字で出す。説明は、要約と同じ安全な経路の Markdown で出す。
 // 条件の本文は、要件の受け入れ条件と同じく、書かれたとおりの文として出す。字の大きさは、上の説明(`Prose`)に揃える。並びの印は、要件の番号にする。本文が見つからなければ、見出しごと出さない。
 // 開閉は、実行の回の文書の行と同じ部品と動きである(`GateDocumentRow`)。門の画面が長くなりすぎないよう、初めは閉じておく。
@@ -318,7 +318,7 @@ function SplitChildRow({
 /**
  * 設計の分ける案。設計の文書の後に出す。
  *
- * 子に分ける案は、子を順番の順の番号付きの並びにする(`SplitChildRow`)。
+ * サブ項目に分ける案は、サブ項目を順番の順の番号付きの並びにする(`SplitChildRow`)。
  * 分けない案は、分けない理由を1つの段落で出す。理由がなければ、何も出さない。
  * 案の欄のない設計(今までに保存した設計)は、何も出さない。
  */
@@ -366,7 +366,7 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案の子を開いたときに出す。`disclosure` は、設計の分ける案の子の説明と、反証の反論の開閉(`useDesignDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブ項目を開いたときに出す。`disclosure` は、設計の分ける案のサブ項目の説明と、反証の反論の開閉(`useDesignDisclosure`)。
  */
 export function GateDocumentContent({
   acceptanceCriteria,

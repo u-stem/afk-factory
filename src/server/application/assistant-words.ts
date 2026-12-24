@@ -30,7 +30,7 @@ export const STATUS_WORDS: Readonly<Record<WorkItemStatus, string>> = {
   in_review: "確認待ち",
   reported: "確認待ち",
   merge_checking: "マージ後の CI 待ち",
-  awaiting_children: "子の完了待ち",
+  awaiting_children: "サブ項目の完了待ち",
   done: "完了",
   canceled: "中止",
   failed: "失敗",
@@ -51,7 +51,7 @@ export const START_BLOCKER_WORDS: Readonly<Record<StartBlocker, string>> = {
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
-  predecessor_unmerged: "前の子の PR がマージされるのを待っています",
+  predecessor_unmerged: "前のサブ項目の PR がマージされるのを待っています",
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",

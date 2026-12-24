@@ -161,7 +161,7 @@ type StartNextDeps = {
     | "add"
     | "update"
   >;
-  /** 分けた子の親と、兄弟の子を読む。前の子のマージを待つかを決める(`predecessorsMerged`)。 */
+  /** 分けたサブ項目の親と、兄弟のサブ項目を読む。前のサブ項目のマージを待つかを決める(`predecessorsMerged`)。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
     "findParentOf" | "listChildStates"
@@ -336,7 +336,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
  * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
  * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
- * 設計で分けた子は、頼る前の子がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前の子も、マージされていないとみなす。完全に消した前の子は、待たない。
+ * 設計で分けたサブ項目は、頼る前のサブ項目がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブ項目も、マージされていないとみなす。完全に消した前のサブ項目は、待たない。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
  * gh のログインと betterleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
@@ -376,7 +376,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 枠が空いていても、同じリポジトリで PR を書く実行が上限(`parallelWrites`)に達しているときは、PR を書く実行を始めない(`repository_busy`)。
  * 同じ PR を、書く実行が別の実行(書く実行か、レビュー)と取り合うときも、始めない(`pull_request_busy`)。同じ worktree の持ち主の実行が動いているときも、始めない(`placementBlock`)。
  * 重なりで始められない作業は、飛ばして残りから選び、項目に待ちの印(`repository_busy`、`pull_request_busy`)を付ける。重なりは、GitHub に問い合わせる前に決める。
- * ただし、着手待ちの項目が、前の子のマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
+ * ただし、着手待ちの項目が、前のサブ項目のマージ、CI、先に進んでいる初期設定のどれかも待つときは、重なりではなく、そちらの印を付ける(`resultWaitOf`)。そのため、レビューの CI は、重なっていても読む。
  * この3つの印は、回の終わりに、着手待ちのすべての項目で今の待ちに揃える(`syncResultWaits`)。候補を選ばない回と、上の項目を始めて、下の項目を確かめなかった回のためである。
  * 人が頼んだ作業が、重なりで始められないときは、人が頼んだ作業に数えない。着手待ちの項目を止めないため。
  * レビューは、同じ PR を直す作業が、重なりのせいで待っている間も、始めない。
@@ -718,7 +718,7 @@ async function startFromCandidates(
       deps.blocks.setWait(candidate.id, "investigation_backlog");
       continue;
     }
-    // 前の子のマージか CI を待つ間は、重なりがあっても、そちらを理由にする。
+    // 前のサブ項目のマージか CI を待つ間は、重なりがあっても、そちらを理由にする。
     // 重なりは、枠の空きと一緒に短い間隔で変わる。重なりを先に言うと、項目が一覧の「結果待ち」と「着手待ち」の間を行き来するため。
     const resultWait = await resultWaitOf(deps, candidate);
     if (resultWait !== undefined) {
@@ -795,7 +795,7 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
 }
 
 // 着手待ちの項目が、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
-// 分けた子は、頼る前の子の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
+// 分けたサブ項目は、頼る前のサブ項目の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
 // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。
 async function resultWaitOf(
   deps: StartNextDeps,
@@ -808,7 +808,7 @@ async function resultWaitOf(
     : undefined;
 }
 
-// 前の子のマージ、CI、先に進んでいる初期設定を待つ印を、着手待ちのすべての項目で、今の待ちに揃える。待っていれば付け、片づいていれば外す。
+// 前のサブ項目のマージ、CI、先に進んでいる初期設定を待つ印を、着手待ちのすべての項目で、今の待ちに揃える。待っていれば付け、片づいていれば外す。
 // 候補を選ぶ段(`startFromCandidates`)は、枠が埋まっている間は流れず、流れても、始めた項目より下を確かめない。それだけに任せると、待つ項目が、着手の順を待っているように見えるため。
 // 自動進行が切れている間は、待っているものが片づいても始まらないので、揃えない。
 async function syncResultWaits(deps: StartNextDeps): Promise<void> {
@@ -830,7 +830,7 @@ async function syncResultWaits(deps: StartNextDeps): Promise<void> {
   );
   // 読んでいる間に、止める頼みが来たか、自動進行が切られたら、印に触れない。
   if (inactive()) return;
-  // 読んでいる間に、項目や前の子の状態が変わりうるので、候補を読み直してから決める。
+  // 読んでいる間に、項目や前のサブ項目の状態が変わりうるので、候補を読み直してから決める。
   const candidates = readyCandidates(deps);
   for (const candidate of candidates) {
     if (candidate.status === "todo") {
@@ -877,11 +877,11 @@ function markSetupInProgress(
   });
 }
 
-// 設計で分けた子の候補が、頼る前の子の PR のマージを済ませたかを答える。分けた子でない候補は、待たない。
+// 設計で分けたサブ項目の候補が、頼る前のサブ項目の PR のマージを済ませたかを答える。分けたサブ項目でない候補は、待たない。
 function predecessorsMergedOf(deps: StartNextDeps, id: string): boolean {
   const parentId = deps.splits.findParentOf(id);
   if (parentId === undefined) return true;
-  // ごみ箱の兄弟も読む。ごみ箱の前の子は、マージされていない子として、後ろの子を待たせる。
+  // ごみ箱の兄弟も読む。ごみ箱の前のサブ項目は、マージされていないサブ項目として、後ろのサブ項目を待たせる。
   const siblings = deps.splits.listChildStates(parentId);
   const child = siblings.find((sibling) => sibling.childId === id);
   if (child === undefined) return true;

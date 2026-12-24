@@ -11,11 +11,11 @@ import { workTreeOwnerId } from "@/server/domain/run";
 import type { DesignChild } from "@/server/domain/work-item-split";
 
 /**
- * 分けた子の、親の記録。
+ * 分けたサブ項目の、親の記録。
  *
- * - `none`: 分けた子ではない
- * - `unreadable`: 分けた子だが、親の記録が消えたか、読み戻せないか、承認した設計と違う
- * - `found`: 人が承認した要件と設計と、その分ける案の子のすべてと、そのうちの、この子
+ * - `none`: 分けたサブ項目ではない
+ * - `unreadable`: 分けたサブ項目だが、親の記録が消えたか、読み戻せないか、承認した設計と違う
+ * - `found`: 人が承認した要件と設計と、その分ける案のサブ項目のすべてと、そのうちの、このサブ項目
  */
 type SplitParentRecords =
   | { readonly state: "none" }
@@ -42,14 +42,14 @@ export type SplitParentDeps = {
 const UNREADABLE = { state: "unreadable" } as const;
 
 /**
- * 分けた子の、親の要件と設計を読む。
+ * 分けたサブ項目の、親の要件と設計を読む。
  *
- * 読むのは、人が承認して子に分けた設計と、その設計が前提にした要件である。分割の行が、設計の実行と、承認した指紋を持つ。
+ * 読むのは、人が承認してサブ項目に分けた設計と、その設計が前提にした要件である。分割の行が、設計の実行と、承認した指紋を持つ。
  * 分けた後の親は、やり直せないので、後から別の版に替わらない。
  *
  * @param deps 分割、実行、要件、設計の保存先。
  * @param childId 作業項目の ID。
- * @returns 親の記録。分けた子でないときと、読めないときは、そうと分かる状態。
+ * @returns 親の記録。分けたサブ項目でないときと、読めないときは、そうと分かる状態。
  */
 export function findSplitParentRecords(
   deps: SplitParentDeps,
@@ -71,7 +71,7 @@ export function findSplitParentRecords(
   ) {
     return UNREADABLE;
   }
-  // 子は、分ける案の順番(`order`)で結ぶ。順番は、親の中で重ならない。
+  // サブ項目は、分ける案の順番(`order`)で結ぶ。順番は、親の中で重ならない。
   const order = deps.splits
     .listChildren(parentId)
     .find((one) => one.childId === childId)?.order;
@@ -99,16 +99,16 @@ export const NO_MEASURE: ApprovedMeasure = {
 };
 
 /**
- * 項目が自分の流れで持つ物差しに、分けた子なら、親の要件の分を足す。
+ * 項目が自分の流れで持つ物差しに、分けたサブ項目なら、親の要件の分を足す。
  *
- * 守る条件と対象外は、親の全体のものを足す。受け入れ条件は、この子が受け持つものだけである。
- * 人が子のパターンを変えて、子が自分の受け入れ条件を持つときは、子のものだけを使う。子の要件は、受け持つ分を書き直したものだからである。
+ * 守る条件と対象外は、親の全体のものを足す。受け入れ条件は、このサブ項目が受け持つものだけである。
+ * 人がサブ項目のパターンを変えて、サブ項目が自分の受け入れ条件を持つときは、サブ項目のものだけを使う。サブ項目の要件は、受け持つ分を書き直したものだからである。
  * 親の記録を読めないときは、足さない。読めなかったことは、実装の頼みを作るときに、ログと頼みの文に残している。
  *
  * @param deps 分割、実行、要件、設計の保存先。
  * @param itemId 作業項目の ID。
  * @param own 項目が自分の流れで持つ物差し。
- * @returns 親の分を足した物差し。分けた子でなければ、渡した物差しのまま。
+ * @returns 親の分を足した物差し。分けたサブ項目でなければ、渡した物差しのまま。
  */
 export function withParentMeasure(
   deps: SplitParentDeps,

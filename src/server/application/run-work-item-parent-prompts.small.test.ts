@@ -110,7 +110,9 @@ describe("parentPlan", () => {
 
       expect([
         text,
-        lines.includes("この子に当てはめていない節もあります。データ です。"),
+        lines.includes(
+          "このサブ項目に当てはめていない節もあります。データ です。",
+        ),
       ]).toEqual(["# テスト(test)\n\nNarrow the list.", true]);
     });
 

@@ -12,7 +12,7 @@ import {
 /**
  * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
  *
- * - `attention`: 次に動くのは人(入力待ち、失敗、確認待ち、一時停止、人が決めるマージ後の CI 待ちと子の完了待ち)
+ * - `attention`: 次に動くのは人(入力待ち、失敗、確認待ち、一時停止、人が決めるマージ後の CI 待ちとサブ項目の完了待ち)
  * - `auto`: 次に動くのはファクトリー(進行中、結果待ち、着手待ち、予約)
  * - `held`: 人が戻すまで、誰も動かない(保留)
  * - `done`: 終わった(完了、中止)
@@ -41,7 +41,7 @@ const TAB_OF_SECTION = {
   failed: "attention",
   in_review: "attention",
   paused: "attention",
-  // マージ後の CI 待ちと子の完了待ちの区切りには、人が決める項目だけが入る(`sectionOf`)。ほかは、結果待ちに並ぶ。
+  // マージ後の CI 待ちとサブ項目の完了待ちの区切りには、人が決める項目だけが入る(`sectionOf`)。ほかは、結果待ちに並ぶ。
   merge_checking: "attention",
   awaiting_children: "attention",
   running: "auto",
@@ -64,7 +64,7 @@ export type TabItem = {
   readonly findingFixWait: FindingFixWait | null;
   /** PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。 */
   readonly factoryWait: FactoryWait | null;
-  /** 子の完了待ちの親の、子の進み具合。子に分けていない項目では null。 */
+  /** サブ項目の完了待ちの親の、サブ項目の進み具合。サブ項目に分けていない項目では null。 */
   readonly childrenProgress: ChildrenProgressText | null;
 };
 
@@ -74,7 +74,7 @@ export type TabItem = {
  * 項目が並ぶ区切り(`sectionOf`)のタブに並べる。区切りのない、終わった項目は、終了に並べる。
  * 着手待ちの項目は、着手待ち、結果待ち、予約のどの区切りに並んでも、自動である。
  *
- * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているかと、マージの後の問題と、子の進み具合。
+ * @param item 項目の状態と、指摘の修正か、ファクトリーが PR を進めるのを待っているかと、マージの後の問題と、サブ項目の進み具合。
  */
 export function tabOfItem(item: TabItem): ListTab {
   const section = sectionOf(item);

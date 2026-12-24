@@ -110,7 +110,7 @@ function approve(requirements?: {
   });
 }
 
-// 子を、確認待ちを通さずに、完了か中止にする。
+// サブ項目を、確認待ちを通さずに、完了か中止にする。
 function finishChild(id: string, to: "done" | "canceled") {
   db.run(sql`UPDATE work_items SET status = 'in_review' WHERE id = ${id}`);
   return items.finish(id, "in_review", to, {
@@ -122,7 +122,7 @@ function finishChild(id: string, to: "done" | "canceled") {
 }
 
 describe("the pattern judgement of a split child", () => {
-  // 人が子の文を直すと、ファクトリーの選びが消え、子は、誰も選んでいない画面の項目と同じ形になる。
+  // 人がサブ項目の文を直すと、ファクトリーの選びが消え、サブ項目は、誰も選んでいない画面の項目と同じ形になる。
   test("never awaits the judgement, although nobody chose its pattern", () => {
     approve();
 
@@ -593,7 +593,7 @@ describe("purgeDeletedBefore", () => {
     expect(items.purgeDeletedBefore(LATER.getTime(), LATER.getTime())).toBe(0);
   });
 
-  // 今は、子を孫に分けない(`isSplittable`)。前に分けた項目が残っていることがある。
+  // 今は、サブ項目をさらに分けない(`isSplittable`)。前に分けた項目が残っていることがある。
   test("keeps a grandparent whose child is finished by the same purge", () => {
     approve();
     finishChild("child-1", "done");
@@ -655,7 +655,7 @@ describe("purgeDeletedBefore", () => {
     });
   });
 
-  // 前の子を待つかは、着手の回が、兄弟の状態から決める(`predecessorsMerged`)。
+  // 前のサブ項目を待つかは、着手の回が、兄弟の状態から決める(`predecessorsMerged`)。
   const laterChildWaits = () => {
     const siblings = splits.listChildStates("parent");
     const later = siblings.find((child) => child.childId === "child-2");

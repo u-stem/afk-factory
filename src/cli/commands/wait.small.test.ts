@@ -879,7 +879,7 @@ describe("afkctl wait --for checkable", () => {
       { status: "in_review", kind: "setup" },
     ],
     [
-      "子の項目に分けたので、この項目は PR を作りません",
+      "サブ項目に分けたので、この項目は PR を作りません",
       { status: "awaiting_children" },
     ],
     [

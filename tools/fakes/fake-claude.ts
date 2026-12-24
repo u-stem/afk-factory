@@ -644,7 +644,7 @@ export const FAKE_REQUIREMENTS = {
 /**
  * 偽の claude が書く設計。形は `infrastructure/design-format.ts` に合わせる。
  *
- * 決まっていない点を1つ持つので、要件と設計の門をまとめた流れも、設計の後で止まる。子には分けない。
+ * 決まっていない点を1つ持つので、要件と設計の門をまとめた流れも、設計の後で止まる。サブ項目には分けない。
  */
 export const FAKE_DESIGN = {
   summary: "偽の claude が書いた設計です。",

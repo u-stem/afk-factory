@@ -183,9 +183,9 @@ type PrePrReviewBase = {
    */
   readonly forcedReason: PrePrReviewForcedReason | null;
   /**
-   * 設計で分けた子のうち、最後にレビューに着いた子か。省くと、違う。
+   * 設計で分けたサブ項目のうち、最後にレビューに着いたサブ項目か。省くと、違う。
    *
-   * ほかの子の変更と合わせて見るのは、この子のレビューだけである。終えていなければ、合わせた確かめは、どの子でも行っていない。
+   * ほかのサブ項目の変更と合わせて見るのは、このサブ項目のレビューだけである。終えていなければ、合わせた確かめは、どのサブ項目でも行っていない。
    */
   readonly lastChild?: boolean;
   readonly createdAt: Date;

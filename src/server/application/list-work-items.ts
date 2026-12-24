@@ -61,12 +61,12 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly postMergeProblem: PostMergeProblem | null;
   /**
-   * 子の完了待ちの親の、子の進み具合。ほかの項目は null。
-   * 一覧が、行の文と、失敗か中止の子か、ごみ箱の子があるときに要対応のタブへ置くのに使う。
+   * サブ項目の完了待ちの親の、サブ項目の進み具合。ほかの項目は null。
+   * 一覧が、行の文と、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応のタブへ置くのに使う。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
-   * 設計で子に分けた親(分割の行を持つ項目)か。中止にした親も含む。
+   * 設計でサブ項目に分けた親(分割の行を持つ項目)か。中止にした親も含む。
    * 詳細の `splitParent` と同じ決めである。CLI の補完が、やり直せない親を候補から外すのに使う。
    */
   readonly splitParent: boolean;
@@ -158,7 +158,7 @@ export function createListWorkItems(deps: {
     WorkItemRepository,
     "listUnfinished" | "countFinished"
   >;
-  /** 設計で分けた子。子の完了待ちの親の、子の進み具合を数える。ごみ箱の子も数える(`childrenProgressOf`)。子に分けた親かも読む。 */
+  /** 設計で分けたサブ項目。サブ項目の完了待ちの親の、サブ項目の進み具合を数える。ごみ箱のサブ項目も数える(`childrenProgressOf`)。サブ項目に分けた親かも読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
     "listChildStatesAmong" | "listParentsAmong"
@@ -238,7 +238,7 @@ export function createListWorkItems(deps: {
     const splitParents = deps.splits.listParentsAmong(
       items.map((item) => item.id),
     );
-    // 子の完了待ちの親の子を、項目ごとに読まず、まとめて1回で読む。
+    // サブ項目の完了待ちの親のサブ項目を、項目ごとに読まず、まとめて1回で読む。
     const childStates = deps.splits.listChildStatesAmong(
       items
         .filter((item) => item.status === "awaiting_children")

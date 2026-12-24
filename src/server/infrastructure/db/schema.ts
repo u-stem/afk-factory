@@ -482,7 +482,7 @@ export const prePrReviews = sqliteTable(
     outsideReadCount: integer("outside_read_count").notNull(),
     // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)か `requirements`(人が承認した要件の受け入れ条件がある)。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
     forcedReason: text("forced_reason"),
-    // 設計で分けた子のうち、最後にレビューに着いた子か。ほかの実行と、この列を足す前の行は NULL。
+    // 設計で分けたサブ項目のうち、最後にレビューに着いたサブ項目か。ほかの実行と、この列を足す前の行は NULL。
     lastChild: integer("last_child", { mode: "boolean" }),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -1411,7 +1411,7 @@ export const githubIssueNotices = sqliteTable(
   (table) => [primaryKey({ columns: [table.githubNodeId, table.reason] })],
 );
 
-// 元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときと、子がすべて完了したときに、完了と同じトランザクションで足す。
+// 元の Issue を閉じる予定。Issue 1つにつき1行で、人が「元の Issue も閉じる」を選んだときと、サブ項目がすべて完了したときに、完了と同じトランザクションで足す。
 // PR のマージで完了した後に残った Issue を、人が閉じると選んだときも足す。あきらめた予定があれば、同じ行を入れ直す。
 // 人が閉じないと選んだときは、足さない。Issue の行は消さないので、この表の行も消さない。
 export const githubIssueClosures = sqliteTable("github_issue_closures", {
@@ -1783,9 +1783,9 @@ export const awayPeriods = sqliteTable(
   ],
 );
 
-// 作業項目の分割。人が、分ける案のある設計を承認して、作業項目を子に分けたことを残す。
-// 親ごとに1行である。親は子がすべて完了するのを待つ(`awaiting_children`)。
-// 作業項目を完全に消すときは、先にこの表と子の表の行を消す(docs/development/database.md の「削除」)。
+// 作業項目の分割。人が、分ける案のある設計を承認して、作業項目をサブ項目に分けたことを残す。
+// 親ごとに1行である。親はサブ項目がすべて完了するのを待つ(`awaiting_children`)。
+// 作業項目を完全に消すときは、先にこの表とサブ項目の表の行を消す(docs/development/database.md の「削除」)。
 export const workItemSplits = sqliteTable(
   "work_item_splits",
   {
@@ -1806,7 +1806,7 @@ export const workItemSplits = sqliteTable(
   (table) => [index("work_item_splits_run_id_idx").on(table.runId)],
 );
 
-// 分割の子。分けたときに足した子の作業項目ごとに1行である。
+// 分割のサブ項目。分けたときに足したサブ項目ごとに1行である。
 export const workItemSplitChildren = sqliteTable(
   "work_item_split_children",
   {
@@ -1818,13 +1818,13 @@ export const workItemSplitChildren = sqliteTable(
     parentId: text("parent_id")
       .notNull()
       .references(() => workItemSplits.parentId),
-    // 子の順番。分ける案の `order` で、親の中で1から n まで1つずつ持つ。
+    // サブ項目の順番。分ける案の `order` で、親の中で1から n まで1つずつ持つ。
     order: integer("order").notNull(),
-    // 子が頼る、前の子の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
+    // サブ項目が頼る、前のサブ項目の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
     dependsOn: text("depends_on").notNull(),
-    // 子が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
+    // サブ項目が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
     criteria: text("criteria").notNull(),
-    // 子が PR 前のレビューに着いたときの、変更の起点と先頭のコミット。2つは一緒に書く。着いていなければ、どちらも NULL。
+    // サブ項目が PR 前のレビューに着いたときの、変更の起点と先頭のコミット。2つは一緒に書く。着いていなければ、どちらも NULL。
     arrivedBaseSha: text("arrived_base_sha"),
     arrivedHeadSha: text("arrived_head_sha"),
   },

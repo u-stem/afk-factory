@@ -150,7 +150,7 @@ export const START_BLOCKER_LABELS = {
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
     "確認待ちの調査が上限に達しています。結果を確認すると着手します",
-  predecessor_unmerged: "前の子の PR がマージされるのを待っています",
+  predecessor_unmerged: "前のサブ項目の PR がマージされるのを待っています",
   ci_running: "CI を待っています（最長30分）",
   repository_busy: "同じリポジトリの作業が終わるのを待っています",
   pull_request_busy: "この PR の別の作業が終わるのを待っています",
@@ -1222,7 +1222,7 @@ export function stallReasonText(
       return item.postMergeProblem == null
         ? undefined
         : postMergeBandText(item.postMergeProblem, item.postMergeUnwatched);
-    // 失敗か中止の子か、ごみ箱の子があるときは、人が決める。子が進んでいる間は、進まない理由ではない。
+    // 失敗か中止のサブ項目か、ごみ箱のサブ項目があるときは、人が決める。サブ項目が進んでいる間は、進まない理由ではない。
     case "awaiting_children":
       return item.childrenProgress == null
         ? undefined
@@ -1370,7 +1370,7 @@ export type RowNote = (
  * 確認待ちの PR の項目は、人の番(`factoryWait` がない)で、危険度(`riskTier`)が高いときだけ、PR の番号のすぐ後ろに「危険度 高」を添える。
  * これも状態とは別の事実なので、ほかの文と並べて出す。低と中と記録なしは、いつもの状態なので言わない。
  * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文か、なければ CI を待っていることの文を添える。
- * 子の完了待ちの親は、子の進み具合(`childrenProgress`)を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
+ * サブ項目の完了待ちの親は、サブ項目の進み具合(`childrenProgress`)を出す。失敗か中止のサブ項目か、ごみ箱のサブ項目があれば、そのことも言う。
  * 着手待ちと保留の項目は、これから来る開始日時(`startAfterText`)を出す。日時を待つだけの項目(`scheduled`)には、待っていることの文を重ねない。
  *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
@@ -1468,7 +1468,7 @@ function stateRowNoteOf(
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
-  // 子の完了待ちの親の行には、子の進み具合を出す。失敗か中止の子か、ごみ箱の子があれば、そのことも言う。
+  // サブ項目の完了待ちの親の行には、サブ項目の進み具合を出す。失敗か中止のサブ項目か、ごみ箱のサブ項目があれば、そのことも言う。
   if (item.status === "awaiting_children") {
     return item.childrenProgress == null
       ? undefined

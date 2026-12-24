@@ -155,7 +155,7 @@ function actionCommand(
           if (result.kind === "not_found") {
             return { kind: "rejected", label, error: itemNotFound(named) };
           }
-          // 子に分けた項目は、やり直せない。子をやり直すか、新しい項目を足すことを伝える。
+          // サブ項目に分けた項目は、やり直せない。サブ項目をやり直すか、新しい項目を足すことを伝える。
           if (
             result.kind === "conflict" &&
             result.reason === "split_not_retryable"

@@ -634,7 +634,7 @@ describe("publish with the fix of the review findings", () => {
       );
     });
 
-    // 後で着く子に、直した後の変更を見せるため。
+    // 後で着くサブ項目に、直した後の変更を見せるため。
     test("records the arrival of a split child again with the new head", async () => {
       const world = setUp({ findings: MUST, fixTip: FIXED });
 

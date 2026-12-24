@@ -248,9 +248,9 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
 
 type Options = {
   settings?: Partial<FactorySettings>;
-  /** 設計で分けた子。既定は、分けた子がない。 */
+  /** 設計で分けたサブ項目。既定は、分けたサブ項目がない。 */
   splitChildren?: readonly SplitChild[];
-  /** 親を答えるのに、子の行が親の子に見つからない項目の、親の ID。既定は、ない。 */
+  /** 親を答えるのに、サブ項目の行が親のサブ項目に見つからない項目の、親の ID。既定は、ない。 */
   orphanedChildren?: Readonly<Record<string, string>>;
   /** 指摘だけの依頼の、ラベルの確かめの結果。`unchecked` は、まだ確かめていない。既定は、ラベルが付いている。 */
   findingLabel?: "present" | "gone" | "unchecked";
@@ -587,7 +587,7 @@ function setUp(options: Options = {}) {
       findParentOf: (id) =>
         options.orphanedChildren?.[id] ??
         splitChildren.find((child) => child.childId === id)?.parentId,
-      // ごみ箱の子は、削除したとする項目(`deleted`)である。状態は、候補を決めたときの値と `items` から読む。
+      // ごみ箱のサブ項目は、削除したとする項目(`deleted`)である。状態は、候補を決めたときの値と `items` から読む。
       listChildStates: (parentId) =>
         splitChildren
           .filter((child) => child.parentId === parentId)
@@ -6470,7 +6470,7 @@ describe("investigation items", () => {
     });
 
     test("starts the item once the earlier child is purged", async () => {
-      // 完全に消した子は、分割の子の行も消えるので、兄弟に出てこない。
+      // 完全に消したサブ項目は、分割のサブ項目の行も消えるので、兄弟に出てこない。
       const world = setUp({
         candidates: [ITEM_A],
         splitChildren: children.filter((child) => child.childId === "item-a"),
@@ -9012,7 +9012,7 @@ describe("running several runs at once", () => {
       expect(world.blocks.reasonOf("item-s")).toBe("config_present");
     });
 
-    // 3つの項目が、CI、前の子のマージ、先に進んでいる初期設定を、それぞれ待っている。印は、まだない。
+    // 3つの項目が、CI、前のサブ項目のマージ、先に進んでいる初期設定を、それぞれ待っている。印は、まだない。
     const WAITING: Options = {
       ...FULL,
       candidates: [
@@ -9155,7 +9155,7 @@ describe("running several runs at once", () => {
     test("are not added for an earlier child that is merged while the CI is read", async () => {
       const options: Options = {
         ...WAITING,
-        // CI を読んでいる間に、前の子の PR がマージされる。
+        // CI を読んでいる間に、前のサブ項目の PR がマージされる。
         get waitsForCi() {
           options.items = { "item-0": { status: "done" } };
           return ["item-r"];

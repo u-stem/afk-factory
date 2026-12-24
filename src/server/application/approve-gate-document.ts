@@ -61,9 +61,9 @@ function approvalOf<D extends GateDocument>(
   };
 }
 
-// 分けた子のパターンを選んだ理由。ファクトリーが決めた固定の文である。
+// 分けたサブ項目のパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =
-  "設計で分けた子は、親で承認した要件と設計を引き継ぐので、実装から始めます。";
+  "設計で分けたサブ項目は、親で承認した要件と設計を引き継ぐので、実装から始めます。";
 
 /**
  * 人が、要件か設計の門で止めた実行の「この要件で進める」「この設計で進める」を押すユースケースを作る。
@@ -82,12 +82,12 @@ const SPLIT_PATTERN_REASON =
  * 要件は、設計を書き直した実行では、前の実行の行にある。
  * 書いた後に、着手を確かめさせる(`onMayStart`)。
  *
- * 設計の分ける案に子があれば、実装へ進まずに、子に分ける(`approveSplit`)。
- * 承認、子の作業項目、分割の行、親の実行の成功での終わり、親の子の完了待ちへの移りを、1つのトランザクションで書く。PR は作らない。
- * 作業のフォルダは使わないので、確かめず、すぐ片付ける予定にする。子の説明は、承認した要件と設計から作る(`childDescription`)。
- * 子に分けた後に同じ設計をもう一度押したときは、何もせずに成功にする(2回押しても同じ)。
- * 流れに承認した要件がなければ、子の受け持つ条件を書けないので、`conflict` にする。
- * 子の一部だけを承認する入口はない。案ごとに承認するか、やり直すか、中止する。
+ * 設計の分ける案にサブ項目があれば、実装へ進まずに、サブ項目に分ける(`approveSplit`)。
+ * 承認、サブ項目、分割の行、親の実行の成功での終わり、親のサブ項目の完了待ちへの移りを、1つのトランザクションで書く。PR は作らない。
+ * 作業のフォルダは使わないので、確かめず、すぐ片付ける予定にする。サブ項目の説明は、承認した要件と設計から作る(`childDescription`)。
+ * サブ項目に分けた後に同じ設計をもう一度押したときは、何もせずに成功にする(2回押しても同じ)。
+ * 流れに承認した要件がなければ、サブ項目の受け持つ条件を書けないので、`conflict` にする。
+ * サブ項目の一部だけを承認する入口はない。案ごとに承認するか、やり直すか、中止する。
  *
  * @param deps 作業項目、実行、要件と設計と分割の保存先、git の ports、実行の場所の置き場、ID と時刻の ports、着手を確かめさせる関数。
  * @returns 文書、作業項目と実行の ID、見せた文書の指紋(と、まとめた門の要件の指紋)を受け取り、成功か理由を返す関数。
@@ -168,7 +168,7 @@ export function createApproveGateDocument(deps: {
       : CONFLICT;
   }
 
-  // 分ける案のある設計を承認して、子に分ける。読んでから書くまで await を挟まない。
+  // 分ける案のある設計を承認して、サブ項目に分ける。読んでから書くまで await を挟まない。
   function approveSplit(
     item: WorkItem,
     run: Run,
@@ -199,14 +199,14 @@ export function createApproveGateDocument(deps: {
           }),
           productId: item.productId,
           repository: item.repository,
-          // 子は、画面で人が承認して足すので、追加元は画面にする。元の Issue は、親だけが持つ。
+          // サブ項目は、画面で人が承認して足すので、追加元は画面にする。元の Issue は、親だけが持つ。
           source: "ui",
           status: "todo",
           causedBy: null,
           startAfter: null,
-          // 画面を変えるのは子なので、親で選んだ値を引き継ぐ。
+          // 画面を変えるのはサブ項目なので、親で選んだ値を引き継ぐ。
           recording: keepsRecording(item),
-          // 子は、親で承認した要件と設計を引き継ぐので、実装から始める。判断の印も書き、判断し直させない。
+          // サブ項目は、親で承認した要件と設計を引き継ぐので、実装から始める。判断の印も書き、判断し直させない。
           pattern: "implementation",
           patternChosenBy: "factory",
           patternReason: SPLIT_PATTERN_REASON,
@@ -251,7 +251,7 @@ export function createApproveGateDocument(deps: {
     return OK;
   }
 
-  // 子に分けた後に、同じ設計を、同じ指紋でもう一度押したか。
+  // サブ項目に分けた後に、同じ設計を、同じ指紋でもう一度押したか。
   function alreadySplit(workItemId: string, runId: string, digest: string) {
     const split = deps.splits.findByParent(workItemId);
     return (
