@@ -62,6 +62,15 @@ const NOT_REPORTED = "エージェントは決まった形で返しませんで�
 const NOT_ASKED_AT_LIMIT =
   "PR の文を書く段が実行の上限に達したため、エージェントは書いていません";
 
+/**
+ * 初期設定の PR で、点の代わりに入れた文かを見分ける。人が決める点ではないので、点の数に入れない(`openPointCount`)。
+ *
+ * @param text 「見てほしい点」の1項目の文。
+ */
+export function isMissingSetupNote(text: string): boolean {
+  return text === NOT_REPORTED || text === NOT_ASKED_AT_LIMIT;
+}
+
 /** エージェントが挙げた、人に判断してほしい点と、入れなかったコマンド。 */
 type SetupPrNotes = {
   readonly reviewPoints: readonly string[];

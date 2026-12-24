@@ -1,6 +1,8 @@
 // PR の本文の「見てほしい点」の節から、人が決める点の数を数える。
 // エージェントに数を答えさせず、本文から数えるのは、本文に書いた点と数が食い違わないようにするためである。
 
+import { isMissingSetupNote } from "@/server/domain/setup-pr";
+
 // 節の見出し。同梱のテンプレート(`pr-template.md`)と、初期設定の PR(`setupPrSections`)の見出しと同じである。
 // 前に絵文字が、後ろに括弧書きが付いても、この節とみなす。
 const SECTION = /^[^\p{L}\p{N}]*見てほしい点(?:\s*[(（].*)?$/u;
@@ -19,6 +21,9 @@ const CODE_OR_COMMENT = /`[^`\n]*`|<!--[\s\S]*?(?:-->|$)/g;
 // いちばん外側の項目。子の項目(答えがなければどう扱うか)は、字下げがあるので当たらない。
 const TOP_ITEM = /^ ?(?:[-*+]|\d+[.)])[ \t]+(.*)$/;
 
+// 区切り線。印が箇条書きと同じなので、項目を読む前に除く。
+const RULE = /^ {0,3}(?:[-*_][ \t]*){3,}$/;
+
 const NOT_POINTS: readonly RegExp[] = [
   // 空の行と、空の番号
   /^(?:[-*+]|\d+[.)])?$/,
@@ -26,37 +31,49 @@ const NOT_POINTS: readonly RegExp[] = [
   /^\[![A-Z]+\]$/,
   /^答えが出るまで、マージしないでください。?$/,
   // 点がないことを言う文。後ろに、括弧書きの理由が付くことがある
-  /^(?:(?:特に|該当|見てほしい点|(?:人が)?決め(?:る|てほしい)(?:こと|点))[はが]?、?)?(?:なし|ありません)。?(?:[(（].*[)）]。?)?$/,
+  /^(?:(?:特に|該当|見てほしい点|(?:人が)?決め(?:る|てほしい)(?:こと|点))[はが]?、?)?(?:なし|ありません)。?(?:[(（][^()（）]*[)）]。?)?$/,
   // 字下げせずに書かれた、子の項目
   /^\**答えがなければ/,
-  // 区切り線と、空の行の代わりのタグ
-  /^(?:[-*_] ?){3,}$/,
+  // 空の行の代わりのタグ
   /^<br ?\/?>$/,
 ];
 
 function isPoint(text: string): boolean {
   const trimmed = text.trim();
-  return !NOT_POINTS.some((pattern) => pattern.test(trimmed));
+  return (
+    !isMissingSetupNote(trimmed) &&
+    !NOT_POINTS.some((pattern) => pattern.test(trimmed))
+  );
 }
 
-// 節の中の行。見出しの次から、同じか上の段の見出しの前までで、コメントとコードの囲みを除き、引用の印を外す。
+// 引用の印と、コードの囲みと、コメントを除いた行。
+// 囲みを先に除くのは、囲みの中の `<!--` を、コメントの始まりと取り違えないためである。
+function visibleLines(body: string): readonly string[] {
+  let fenced = false;
+  const outside = body.split("\n").flatMap((line) => {
+    const text = line.replace(QUOTE, "").trimEnd();
+    if (!FENCE.test(text)) return fenced ? [] : [text];
+    fenced = !fenced;
+    return [];
+  });
+  return outside
+    .join("\n")
+    .replaceAll(CODE_OR_COMMENT, (found) =>
+      found.startsWith("`") ? found : "",
+    )
+    .split("\n");
+}
+
+// 節の中の行。見出しの次から、同じか上の段の見出しの前までである。
 function sectionLines(body: string): readonly string[] {
   const lines: string[] = [];
   let level: number | undefined;
-  let fenced = false;
-  const visible = body.replaceAll(CODE_OR_COMMENT, (found) =>
-    found.startsWith("`") ? found : "",
-  );
-  for (const line of visible.split("\n")) {
-    const text = line.replace(QUOTE, "").trimEnd();
-    if (FENCE.test(text)) fenced = !fenced;
-    else if (!fenced) {
-      const [, marks, title = ""] = HEADING.exec(text) ?? [];
-      if (marks !== undefined) {
-        if (level !== undefined && marks.length <= level) return lines;
-        if (level === undefined && SECTION.test(title)) level = marks.length;
-      } else if (level !== undefined) lines.push(text);
-    }
+  for (const text of visibleLines(body)) {
+    const [, marks, title = ""] = HEADING.exec(text) ?? [];
+    if (marks !== undefined) {
+      if (level !== undefined && marks.length <= level) return lines;
+      if (level === undefined && SECTION.test(title)) level = marks.length;
+    } else if (level !== undefined && !RULE.test(text)) lines.push(text);
   }
   return lines;
 }

@@ -58,6 +58,12 @@ describe("openPointCount", () => {
     ["nothing with a reason", ["なし（すべて確かめた）"], 0],
     ["nothing in other words", ["決めることはありません。"], 0],
     ["nothing with a line under it", ["なし", "", "---", "<br>"], 0],
+    ["a line of marks with spaces", ["- a か", "", "- - -"], 1],
+    [
+      "a point that starts with the word for nothing",
+      ["- なし（null）を既定にしてよいか（答えがなければ: する）"],
+      1,
+    ],
     ["a comment", ["<!--", "- 3つまで書く", "-->", "なし"], 0],
     ["a list inside a code block", ["```", "- a", "```", "- b か"], 1],
     ["a smaller heading inside", ["### 名前", "- a か"], 1],
@@ -68,6 +74,7 @@ describe("openPointCount", () => {
   test.each([
     ["an open comment mark in code", "`<!--` を消した"],
     ["code of one line in three marks", "```bun test``` を通した"],
+    ["an open comment mark in a code block", "```html\n<!-- 閉じない\n```"],
   ])("reads on after %s", (_case, line) => {
     expect(openPointCount(`${line}\n\n## 見てほしい点\n\n- a か`)).toBe(1);
   });
@@ -93,6 +100,21 @@ describe("openPointCount", () => {
 
     expect(openPointCount(body)).toBe(2);
   });
+
+  test.each([false, true])(
+    "counts nothing when the agent gave no points for a setup (limit reached: %s)",
+    (limitReached) => {
+      const body = setupPrBody(
+        undefined,
+        "本文",
+        "#### CI",
+        false,
+        limitReached,
+      );
+
+      expect(openPointCount(body)).toBe(0);
+    },
+  );
 
   test("counts nothing in a body without the section", () => {
     expect(openPointCount("## 確認したこと\n\n- 動かした")).toBe(0);
