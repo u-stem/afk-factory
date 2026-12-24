@@ -761,7 +761,7 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
   };
 }
 
-// 差し戻しの見本。戻り方と理由の区分は、どれも1件以上か、0件のものを混ぜる。
+// 観点ごとの数字の見本。観点を記録する前のレビューと監査も含む。
 function byAspect(): Metrics["byAspect"] {
   return {
     prePrReviews: {
@@ -786,21 +786,25 @@ function byAspect(): Metrics["byAspect"] {
       operation: { reviews: 0, findings: 0, must: 0 },
       unrecorded: { reviews: 1, findings: 10, must: 0 },
     },
-    auditFindings: {
-      acceptance: 1,
-      impact: 3,
-      design: 0,
-      ui: 0,
-      security: 0,
-      migration: 0,
-      interface: 0,
-      operation: 0,
-      none: 2,
-      unrecorded: 7,
+    audits: {
+      count: 9,
+      findings: {
+        acceptance: 1,
+        impact: 3,
+        design: 0,
+        ui: 0,
+        security: 0,
+        migration: 0,
+        interface: 0,
+        operation: 0,
+        none: 2,
+        unrecorded: 7,
+      },
     },
   };
 }
 
+// 差し戻しの見本。戻り方と理由の区分は、どれも1件以上か、0件のものを混ぜる。
 function sendBacks(): Metrics["sendBacks"] {
   return {
     gateRedos: {

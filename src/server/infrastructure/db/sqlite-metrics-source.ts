@@ -828,14 +828,14 @@ function readModelCalls(
   };
 }
 
-// 監査の、すべての指摘の観点。報告が確定した時刻(実行を終えた時刻)で期間に入れる。
+// 監査ごとの、すべての指摘の観点。指摘のない監査も、空の並びで返す。報告が確定した時刻(実行を終えた時刻)で期間に入れる。
 // 改善案に当たった記録(`audit_proposal_sightings`)からは数えない。改善案が「なし」の指摘と、読めなかった指摘が、記録にないためである。
 // やり直しで報告が書き直された監査は、最新の報告だけを読む。同じ指摘を、二重に数えないためである。
 // 報告を読み戻せない監査は、入れない。ほかの数字を読めなくしないよう、投げない。
-function readAuditFindingAspects(
+function readAuditAspects(
   db: AppDatabase,
   period: MetricsPeriod,
-): MetricsInput["auditFindingAspects"] {
+): MetricsInput["auditAspects"] {
   const later = alias(runs, "later_runs");
   return db
     .select({ report: runs.report })
@@ -864,7 +864,7 @@ function readAuditFindingAspects(
     .flatMap((row) => {
       const stored = parseStoredReport(row.report);
       return stored.kind === "report"
-        ? stored.report.findings.map(({ body }) => auditFindingAspectOf(body))
+        ? [stored.report.findings.map(({ body }) => auditFindingAspectOf(body))]
         : [];
     });
 }
@@ -950,8 +950,7 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
             ? EMPTY_SEND_BACK_INPUT
             : readSendBacks(db, period),
         // 区切りごとの数字(`series`)は、観点ごとの数字を使わないので、読まない。
-        auditFindingAspects:
-          scope === "series" ? [] : readAuditFindingAspects(db, period),
+        auditAspects: scope === "series" ? [] : readAuditAspects(db, period),
       };
     },
   };

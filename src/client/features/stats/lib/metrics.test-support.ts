@@ -157,7 +157,7 @@ export function modelCallMetrics(
   return { ...NO_MODEL_CALLS, ...overrides };
 }
 
-// 差し戻しを数えていない形。画面は差し戻しを出さないので、形だけをそろえる。
+// 観点ごとに何も数えていない形。
 const NO_ASPECT_COUNTS = {
   acceptance: { reviews: 0, findings: 0, must: 0 },
   impact: { reviews: 0, findings: 0, must: 0 },
@@ -173,20 +173,24 @@ const NO_ASPECT_COUNTS = {
 const NO_ASPECTS: Metrics["byAspect"] = {
   prePrReviews: NO_ASPECT_COUNTS,
   reviews: NO_ASPECT_COUNTS,
-  auditFindings: {
-    acceptance: 0,
-    impact: 0,
-    design: 0,
-    ui: 0,
-    security: 0,
-    migration: 0,
-    interface: 0,
-    operation: 0,
-    none: 0,
-    unrecorded: 0,
+  audits: {
+    count: 0,
+    findings: {
+      acceptance: 0,
+      impact: 0,
+      design: 0,
+      ui: 0,
+      security: 0,
+      migration: 0,
+      interface: 0,
+      operation: 0,
+      none: 0,
+      unrecorded: 0,
+    },
   },
 };
 
+// 差し戻しを数えていない形。画面は差し戻しを出さないので、形だけをそろえる。
 const NO_SEND_BACKS: Metrics["sendBacks"] = {
   gateRedos: {
     requirements_gate_to_requirements: { count: 0, gateArrivals: 0 },

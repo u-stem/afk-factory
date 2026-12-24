@@ -84,6 +84,7 @@ describe("renderMetrics", () => {
       "レビュー",
       "変更",
       "PR 前のレビュー",
+      "観点",
       "差し戻し",
       "モデルごとの呼び出し",
     ]);
@@ -1160,17 +1161,17 @@ describe("renderMetrics of the send-backs", () => {
 
 describe("renderMetrics by the aspect", () => {
   const tableOf = (byAspect?: Metrics["byAspect"]) =>
-    blockOf(
+    sectionOf(
       renderMetrics(
         metrics(byAspect === undefined ? {} : { byAspect }),
         PERIOD,
         PLAIN,
       ),
-      "観点 ",
+      "観点",
     );
 
   test("lays out the reviews, the findings and the audits by the aspect as a table", () => {
-    expect(tableOf().map(cells)).toEqual([
+    expect(tableOf().slice(2).map(cells)).toEqual([
       ["観点", "PR 前", "指摘", "MUST", "PR 後", "指摘", "MUST", "監査の指摘"],
       ["acceptance（受け入れる人）", "4", "3", "1", "3", "2", "0", "1"],
       ["impact（今ある機能を守る人）", "4", "2", "1", "3", "1", "1", "3"],
@@ -1182,6 +1183,13 @@ describe("renderMetrics by the aspect", () => {
       ["operation（運用する人）", "0", "0", "0", "0", "0", "0", "0"],
       ["どれにも当たらない", "2"],
       ["記録なし", "2", "5", "2", "1", "10", "0", "7"],
+    ]);
+  });
+
+  test("tells what the columns are and how many audits were counted", () => {
+    expect(tableOf().slice(0, 2)).toEqual([
+      "  「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
+      "  数えた監査は9件です。",
     ]);
   });
 

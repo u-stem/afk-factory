@@ -25,7 +25,7 @@ const EMPTY: MetricsInput = {
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
-  auditFindingAspects: [],
+  auditAspects: [],
 };
 
 function row(overrides: Partial<ModelCallRow> = {}): ModelCallRow {

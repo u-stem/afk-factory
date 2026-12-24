@@ -3097,13 +3097,13 @@ describe("the aspects of the findings of the audits", () => {
   }
 
   const read = (scope?: "series") =>
-    createSqliteMetricsSource(db).read(PERIOD, scope).auditFindingAspects;
+    createSqliteMetricsSource(db).read(PERIOD, scope).auditAspects;
 
   test("are read from every finding, also from those that chose no proposal", () => {
     addAudit("audit-1");
     addReport("audit-1", "run-1", INSIDE, ["impact", "なし", "speed"]);
 
-    expect(read()).toEqual(["impact", "none", null]);
+    expect(read()).toEqual([["impact", "none", null]]);
   });
 
   test("are put in the period by the time the report was finished", () => {
@@ -3112,7 +3112,7 @@ describe("the aspects of the findings of the audits", () => {
     addAudit("audit-2");
     addReport("audit-2", "run-2", INSIDE, ["ui"], OUTSIDE);
 
-    expect(read()).toEqual(["impact"]);
+    expect(read()).toEqual([["impact"]]);
   });
 
   test("are read from the newest report of an audit only", () => {
@@ -3120,7 +3120,31 @@ describe("the aspects of the findings of the audits", () => {
     addReport("audit-1", "run-1", INSIDE, ["impact"]);
     addReport("audit-1", "run-2", LATER, ["ui"]);
 
-    expect(read()).toEqual(["ui"]);
+    expect(read()).toEqual([["ui"]]);
+  });
+
+  test("are read from the last report when a later run ended without one", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+    addRun("run-2", "audit-1", LATER, { finishedAt: LATER, result: "failed" });
+
+    expect(read()).toEqual([["impact"]]);
+  });
+
+  test("are read from the later attempt when both started at the same time", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, ["impact"]);
+    addReport("audit-1", "run-2", INSIDE, ["ui"]);
+    db.update(runs).set({ attempt: 2 }).where(eq(runs.id, "run-2")).run();
+
+    expect(read()).toEqual([["ui"]]);
+  });
+
+  test("count an audit without findings as an empty list", () => {
+    addAudit("audit-1");
+    addReport("audit-1", "run-1", INSIDE, []);
+
+    expect(read()).toEqual([[]]);
   });
 
   test("leave out the reports of other investigations and those that cannot be read", () => {
@@ -3129,7 +3153,6 @@ describe("the aspects of the findings of the audits", () => {
     addAudit("audit-1");
     addReport("audit-1", "run-2", INSIDE, ["ui"]);
     db.update(runs).set({ report: "{" }).where(eq(runs.id, "run-2")).run();
-    spyOn(console, "error").mockImplementation(() => {});
 
     expect(read()).toEqual([]);
   });

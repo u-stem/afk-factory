@@ -562,7 +562,10 @@ const aspectReviewCounts = z.record(
 const aspectMetrics = z.object({
   prePrReviews: aspectReviewCounts,
   reviews: aspectReviewCounts,
-  auditFindings: z.record(z.enum(AUDIT_ASPECT_KEYS), count),
+  audits: z.object({
+    count,
+    findings: z.record(z.enum(AUDIT_ASPECT_KEYS), count),
+  }),
 });
 
 /** 期間の数字。出せない数字は null。 */

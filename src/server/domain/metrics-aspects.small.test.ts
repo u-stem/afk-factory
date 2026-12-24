@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type AspectInput,
   type AspectReading,
   computeAspectMetrics,
-  EMPTY_ASPECT_INPUT,
 } from "@/server/domain/metrics-aspects";
+
+const NOTHING: AspectInput = { reviews: [], prePrReviews: [], audits: [] };
 
 const READING: AspectReading = {
   aspects: ["acceptance", "impact", "ui"],
@@ -24,7 +26,7 @@ const OLD: AspectReading = {
 describe("computeAspectMetrics", () => {
   test("counts the reviews that read for an aspect, its findings and its musts", () => {
     const { reviews } = computeAspectMetrics({
-      ...EMPTY_ASPECT_INPUT,
+      ...NOTHING,
       reviews: [READING, READING, OLD],
     });
 
@@ -37,14 +39,14 @@ describe("computeAspectMetrics", () => {
 
   test("puts the old reviews and the findings without an aspect under unrecorded", () => {
     expect(
-      computeAspectMetrics({ ...EMPTY_ASPECT_INPUT, reviews: [READING, OLD] })
-        .reviews.unrecorded,
+      computeAspectMetrics({ ...NOTHING, reviews: [READING, OLD] }).reviews
+        .unrecorded,
     ).toEqual({ reviews: 1, findings: 2, must: 1 });
   });
 
   test("keeps the reviews before the pull request apart from those after it", () => {
     const counted = computeAspectMetrics({
-      ...EMPTY_ASPECT_INPUT,
+      ...NOTHING,
       prePrReviews: [READING],
     });
 
@@ -54,12 +56,15 @@ describe("computeAspectMetrics", () => {
     ]).toEqual([2, 0]);
   });
 
-  test("counts the findings of the audits, telling none from no record", () => {
-    expect(
-      computeAspectMetrics({
-        ...EMPTY_ASPECT_INPUT,
-        auditFindings: ["impact", "none", null, "impact", null, null],
-      }).auditFindings,
-    ).toMatchObject({ impact: 2, none: 1, unrecorded: 3, ui: 0 });
+  test("counts the audits with and without findings, telling none from no record", () => {
+    const { audits } = computeAspectMetrics({
+      ...NOTHING,
+      audits: [["impact", "none", null], [], ["impact", null, null]],
+    });
+
+    expect(audits).toMatchObject({
+      count: 3,
+      findings: { impact: 2, none: 1, unrecorded: 3, ui: 0 },
+    });
   });
 });

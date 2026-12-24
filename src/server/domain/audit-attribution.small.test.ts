@@ -684,6 +684,7 @@ describe("auditFindingAspectOf", () => {
   test.each<[string, string, AuditFindingAspect | null]>([
     ["an id", "観点: impact", "impact"],
     ["a full-width colon", "観点：ui", "ui"],
+    ["full-width letters", "観点: ｕｉ", "ui"],
     ["none", "観点: なし", "none"],
     ["none with a reason", "観点: なし(PR の本文の誤り)", "none"],
     ["another word", "観点: なしではない", null],

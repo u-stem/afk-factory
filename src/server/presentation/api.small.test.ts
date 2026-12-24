@@ -40,10 +40,7 @@ import {
   type MetricsPeriod,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
-import {
-  computeAspectMetrics,
-  EMPTY_ASPECT_INPUT,
-} from "@/server/domain/metrics-aspects";
+import { computeAspectMetrics } from "@/server/domain/metrics-aspects";
 import {
   computeSendBacks,
   EMPTY_SEND_BACK_INPUT,
@@ -318,7 +315,7 @@ const METRICS: Metrics = {
       totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
     },
     sendBacks: EMPTY_SEND_BACK_INPUT,
-    auditFindingAspects: [],
+    auditAspects: [],
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -335,7 +332,7 @@ const METRICS: Metrics = {
       totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
     },
     sendBacks: EMPTY_SEND_BACK_INPUT,
-    auditFindingAspects: [],
+    auditAspects: [],
   }).prePrReviews,
   modelCalls: {
     launches: 5,
@@ -347,7 +344,11 @@ const METRICS: Metrics = {
     ],
     others: { models: 12, requests: 20, failures: 1, costUsd: 0.5 },
   },
-  byAspect: computeAspectMetrics(EMPTY_ASPECT_INPUT),
+  byAspect: computeAspectMetrics({
+    reviews: [],
+    prePrReviews: [],
+    audits: [],
+  }),
   sendBacks: computeSendBacks({
     ...EMPTY_SEND_BACK_INPUT,
     gateRedos: ["design_gate_to_requirements"],

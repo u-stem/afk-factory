@@ -33,15 +33,8 @@ export type AspectInput = {
   readonly reviews: readonly AspectReading[];
   /** 期間の中に記録した、PR 前のレビュー。指摘について何も言えないレビューは、入れない。 */
   readonly prePrReviews: readonly AspectReading[];
-  /** 期間の中に報告が確定した監査の、すべての指摘の観点。null は、観点の行がないか、読めない指摘。 */
-  readonly auditFindings: readonly (AuditFindingAspect | null)[];
-};
-
-/** 区切りごとの数字のように、観点ごとの数字を使わないときの入力。 */
-export const EMPTY_ASPECT_INPUT: AspectInput = {
-  reviews: [],
-  prePrReviews: [],
-  auditFindings: [],
+  /** 期間の中に報告が確定した監査ごとの、すべての指摘の観点。指摘のない監査は空。null は、観点の行がないか、読めない指摘。 */
+  readonly audits: readonly (readonly (AuditFindingAspect | null)[])[];
 };
 
 /** 1つの観点の、レビューの数字。 */
@@ -58,8 +51,12 @@ type AspectReviewCounts = {
 export type AspectMetrics = {
   readonly prePrReviews: Readonly<Record<AspectKey, AspectReviewCounts>>;
   readonly reviews: Readonly<Record<AspectKey, AspectReviewCounts>>;
-  /** 監査が、マージの後に見つけた指摘の数。合計は、監査の指摘の数と一致する。 */
-  readonly auditFindings: Readonly<Record<AuditAspectKey, number>>;
+  readonly audits: {
+    /** 数えた監査の数。指摘のない監査も入る。監査の数が違う期間を、指摘の数だけで比べないため。 */
+    readonly count: number;
+    /** 監査が、マージの後に見つけた指摘の数。合計は、数えた監査の指摘の数と一致する。 */
+    readonly findings: Readonly<Record<AuditAspectKey, number>>;
+  };
 };
 
 function countReviews(
@@ -90,7 +87,7 @@ function countReviews(
 }
 
 function countAuditFindings(
-  aspects: AspectInput["auditFindings"],
+  aspects: AspectInput["audits"][number],
 ): Record<AuditAspectKey, number> {
   const count = (key: AuditFindingAspect | null) =>
     aspects.filter((aspect) => aspect === key).length;
@@ -120,6 +117,9 @@ export function computeAspectMetrics(input: AspectInput): AspectMetrics {
   return {
     prePrReviews: countReviews(input.prePrReviews),
     reviews: countReviews(input.reviews),
-    auditFindings: countAuditFindings(input.auditFindings),
+    audits: {
+      count: input.audits.length,
+      findings: countAuditFindings(input.audits.flat()),
+    },
   };
 }

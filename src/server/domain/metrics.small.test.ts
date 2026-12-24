@@ -37,7 +37,7 @@ const EMPTY: MetricsInput = {
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
-  auditFindingAspects: [],
+  auditAspects: [],
 };
 
 function merged(
@@ -882,6 +882,40 @@ describe("reviewOutcomeOf", () => {
     truncated: false,
   };
 
+  test("takes the aspects that the review read for and those of its findings", () => {
+    const report: ReviewReport = {
+      ...BASE,
+      aspects: ["acceptance", "impact"],
+      findings: BASE.findings.map((finding) => ({
+        ...finding,
+        aspect: "impact",
+      })),
+    };
+
+    expect(reviewOutcomeOf(report, 0, 0, null).aspectReading).toEqual({
+      aspects: ["acceptance", "impact"],
+      findings: [
+        { aspect: "impact", label: "imo" },
+        { aspect: "impact", label: "must" },
+      ],
+    });
+  });
+
+  test.each<[string, Partial<ReviewReport>]>([
+    ["has no set form", { unstructured: true }],
+    ["was stopped", { outcome: "stopped", stopReason: "s" }],
+    ["was cut until no finding was left", { truncated: true, findings: [] }],
+  ])("has no aspects to count for a report that %s", (_case, overrides) => {
+    expect(
+      reviewOutcomeOf(
+        { ...BASE, aspects: ["acceptance"], ...overrides },
+        0,
+        0,
+        null,
+      ).aspectReading,
+    ).toBeNull();
+  });
+
   test("takes the labels of the findings of a report in the form", () => {
     expect(reviewOutcomeOf(BASE, 1.5, 200, null)).toEqual({
       executed: true,
@@ -1477,15 +1511,15 @@ describe("computeMetrics by the aspect", () => {
           { outcome: "skipped", reason: "budget_short" },
         ],
       },
-      auditFindingAspects: ["impact", null],
+      auditAspects: [["impact", null], []],
     });
 
     const counts = { reviews: 1, findings: 1, must: 1 };
     expect([
       byAspect.reviews.impact,
       byAspect.prePrReviews.impact,
-      byAspect.auditFindings.impact,
-      byAspect.auditFindings.unrecorded,
+      byAspect.audits.findings.impact,
+      byAspect.audits.findings.unrecorded,
     ]).toEqual([counts, counts, 1, 1]);
   });
 });

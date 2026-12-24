@@ -434,8 +434,8 @@ export type MetricsInput = {
   readonly modelCalls: ModelCallsInput;
   /** 差し戻しと修正依頼。 */
   readonly sendBacks: SendBackInput;
-  /** 期間の中に報告が確定した監査の、すべての指摘の観点。 */
-  readonly auditFindingAspects: AspectInput["auditFindings"];
+  /** 期間の中に報告が確定した監査ごとの、すべての指摘の観点。 */
+  readonly auditAspects: AspectInput["audits"];
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -1194,7 +1194,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
       reviews: input.reviews.flatMap(({ aspectReading }) =>
         aspectReading === null ? [] : [aspectReading],
       ),
-      auditFindings: input.auditFindingAspects,
+      audits: input.auditAspects,
     }),
   };
 }
