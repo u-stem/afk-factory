@@ -22,16 +22,9 @@ import {
 
 describe("productDeletedMessage", () => {
   test("quotes the name and keeps the verb apart", () => {
-    const message = productDeletedMessage("ブログ", false);
+    const message = productDeletedMessage("ブログ");
 
     expect(message).toEqual({ quoted: "ブログ", after: "を削除しました" });
-  });
-
-  test("tells that the scheduled checks were switched off", () => {
-    expect(productDeletedMessage("ブログ", true)).toEqual({
-      quoted: "ブログ",
-      after: "を削除しました。定期の確認は切になりました。",
-    });
   });
 });
 
@@ -94,15 +87,9 @@ describe("repositoryAddedMessage", () => {
 
 describe("repositoryRemovedMessage", () => {
   test("names the repository", () => {
-    const message = repositoryRemovedMessage("acme/blog-web", false);
+    const message = repositoryRemovedMessage("acme/blog-web");
 
     expect(message).toBe("acme/blog-web を外しました。");
-  });
-
-  test("tells that the settings of the scheduled checks are gone", () => {
-    expect(repositoryRemovedMessage("acme/blog-web", true)).toBe(
-      "acme/blog-web を外しました。定期の確認の設定も消えました。",
-    );
   });
 });
 

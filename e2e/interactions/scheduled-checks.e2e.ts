@@ -2,13 +2,14 @@
  * プロダクトの設定の画面の「定期の確認」で、流し方を決めることと、変わったコマンドを認め直すことを確かめる。
  *
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
+ * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
  * 設定のファイルの登録と、流し方の行は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
  * 設定をサーバーに書くので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
  * 決まりの SSOT は docs/ui/products.md の「定期の確認」にある。
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { stableId } from "@tools/showcase/context";
 
 import type {
@@ -30,6 +31,43 @@ async function openRow(page: Page, url: string, name: string) {
   return page
     .getByRole("region", { name: "定期の確認" })
     .getByRole("group", { name: `${name}（acme/store-web）`, exact: true });
+}
+
+// トーストの中で、箱からはみ出して見えない部分のある文字。toBeVisible は、箱に隠れた文字も見えると数えるため。
+// 読み上げだけの文と、幅を測るための写しは除く。
+function cutTexts(toast: Locator): Promise<string[]> {
+  return toast.evaluate((root) => {
+    const cut: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.parentElement?.closest(".sr-only, .invisible")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const text = range.getBoundingClientRect();
+      for (
+        let box = node.parentElement;
+        box !== null && box !== root;
+        box = box.parentElement
+      ) {
+        if (getComputedStyle(box).overflow !== "hidden") continue;
+        const { right, bottom } = box.getBoundingClientRect();
+        // 行の高さより字の箱が高い分は、数えない。
+        if (text.right > right + 1 || text.bottom > bottom + 4) {
+          cut.push(node.textContent ?? "");
+          break;
+        }
+      }
+    }
+    return cut;
+  });
+}
+
+function toastWith(page: Page, text: string): Locator {
+  return page
+    .getByRole("region", { name: "通知" })
+    .getByRole("listitem")
+    .filter({ hasText: text });
 }
 
 test("deciding how a check runs saves the schedule and approves the command", async ({
@@ -206,4 +244,85 @@ test("a repository that appears during a refresh is read after it", async ({
 
   first.resolve();
   await expect.poll(() => refreshes).toBe(2);
+});
+
+test("deleting a product tells its name and that its checks were switched off", async ({
+  factory,
+  page,
+}) => {
+  await openRow(page, factory.url, "依存の脆弱性");
+  await page.getByRole("button", { name: "削除", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "「ストア」を削除しますか？" })
+    .getByRole("button", { name: "削除" })
+    .click();
+
+  const toast = toastWith(page, "定期の確認は切になりました。");
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText("「ストア」を削除しました");
+  expect(await cutTexts(toast)).toEqual([]);
+});
+
+test("a long name does not hide what happened to a check", async ({
+  factory,
+  page,
+}) => {
+  const fullName = `acme-online-store/${"storefront-web-application-".repeat(3)}main`;
+  const name = "依存の脆弱性".repeat(8);
+  await page.route(
+    (url) => url.pathname === `/api/products/${PRODUCT_ID}`,
+    async (route) => {
+      const response = await route.fetch();
+      const product: ProductDetail = await response.json();
+      const repositories = product.repositories.map((repository) =>
+        repository.fullName === "acme/store-web"
+          ? { ...repository, fullName }
+          : repository,
+      );
+      await route.fulfill({ response, json: { ...product, repositories } });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === CHECKS_API,
+    async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      const response = await route.fetch();
+      const { items }: { items: ScheduledCheckRow[] } = await response.json();
+      const [known] = items.filter((item) => item.name === "依存の脆弱性");
+      if (known === undefined) throw new Error("No check in the showcase");
+      const repository = { ...known.repository, fullName };
+      const row = { ...known, name, repository, registration: null };
+      await route.fulfill({
+        response,
+        json: { items: [{ ...row, state: "config_unreadable" }] },
+      });
+    },
+  );
+  await page.route(
+    (url) =>
+      url.pathname.startsWith(`/api/products/${PRODUCT_ID}/repositories/`),
+    (route) => route.fulfill({ status: 204 }),
+  );
+  await openScreen(
+    page,
+    `${factory.url}/products/${PRODUCT_ID}/settings`,
+    /ストア/,
+  );
+  const row = page.getByRole("group", { name: `${name}（${fullName}）` });
+
+  await row.getByRole("button", { name: "切にする" }).click();
+  const switchedOff = toastWith(page, "切にしました");
+  await expect(switchedOff).toBeVisible();
+  expect(await cutTexts(switchedOff)).toEqual([]);
+
+  await page.getByRole("button", { name: `${fullName} の操作` }).click();
+  await page.getByRole("menuitem", { name: /外す/ }).click();
+  const note = "定期の確認の設定も消えました。";
+  const removed = toastWith(page, note);
+  await expect(removed).toBeVisible();
+  // 名前は2行で切ってよいが、設定が消えたことは隠さない。
+  expect((await cutTexts(removed)).join("")).not.toMatch(/設定|消えました/);
 });

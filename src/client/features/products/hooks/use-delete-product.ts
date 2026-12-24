@@ -9,6 +9,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import {
   canRetryProductRestore,
+  CHECKS_SWITCHED_OFF_NOTE,
   PRODUCT_DELETE_FAILED_MESSAGE,
   productDeletedMessage,
   productRestoreFailureMessage,
@@ -85,9 +86,13 @@ async function removeById(
   await router.invalidate().catch(() => undefined);
   const checksSwitchedOff =
     checks?.some(({ setting }) => setting?.enabled === true) ?? false;
-  notifyUndoable(productDeletedMessage(name, checksSwitchedOff), () => {
-    void restoreById(router, id);
-  });
+  notifyUndoable(
+    productDeletedMessage(name),
+    () => {
+      void restoreById(router, id);
+    },
+    checksSwitchedOff ? CHECKS_SWITCHED_OFF_NOTE : undefined,
+  );
 }
 
 /**

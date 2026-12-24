@@ -23,6 +23,7 @@ import {
   scheduledCheckSubject,
 } from "@/client/features/products/lib/scheduled-check-form";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 import { createSingleFlight } from "@/client/lib/single-flight";
 import { createUndoableRemoval } from "@/client/lib/undoable-removal";
 
@@ -39,8 +40,11 @@ type RemovalRequest = {
 
 const DELETE_FAILED_MESSAGE = "定期の確認の設定を削除できませんでした。";
 
-function deletedMessage(row: ScheduledCheckRow): string {
-  return `「${scheduledCheckSubject(row)}」の設定を削除しました。`;
+function deletedMessage(row: ScheduledCheckRow): QuotedMessage {
+  return {
+    quoted: scheduledCheckSubject(row),
+    after: "の設定を削除しました。",
+  };
 }
 
 const deleteWithUndo = createUndoableRemoval<
@@ -120,7 +124,10 @@ export function useScheduledCheckActions(
           }
         } else if (kind === "switch_off") {
           // ファイルを読めない行は、切にしても文が変わらないので、トーストで伝える。
-          notifyDone(`「${scheduledCheckSubject(row)}」を切にしました。`);
+          notifyDone({
+            quoted: scheduledCheckSubject(row),
+            after: "を切にしました。",
+          });
         }
         setSaving(null);
         focusScheduledCheckIfLost(key);

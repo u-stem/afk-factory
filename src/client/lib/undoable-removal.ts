@@ -3,6 +3,7 @@ import type { useRouter } from "@tanstack/react-router";
 import { notifyError, notifyUndoable } from "@/client/components/toaster";
 import type { ActionResult } from "@/client/lib/api-result";
 import { isOnScreen } from "@/client/lib/arrival-focus";
+import type { QuotedMessage } from "@/client/lib/quoted-message";
 import { createKeyedSingleFlight } from "@/client/lib/single-flight";
 import { focusLeftByUndo, focusRestoredElement } from "@/client/lib/undo-focus";
 
@@ -39,7 +40,9 @@ export type UndoableRemovalSpec<
   /** 戻した行の、フォーカスを移す要素を探すセレクタ。 */
   readonly restoredSelector: (item: Item) => string;
   /** 外したときのトーストの文。 */
-  readonly removedMessage: (item: Item) => string;
+  readonly removedMessage: (item: Item) => string | QuotedMessage;
+  /** 外したときのトーストの、2行目に出す補足。「元に戻す」でも戻らないものを伝える。省くか `undefined` なら、出さない。 */
+  readonly removedNote?: (item: Item) => string | undefined;
   /** 外すのに失敗したとき(404 を除く)のトーストの文。 */
   readonly removeFailedMessage: string;
   /** 戻すのに失敗したときのトーストの文。 */
@@ -118,8 +121,12 @@ export function createUndoableRemoval<
       // 見つからないとき(別のタブで外したなど)は、トーストを出さずに読み直す。
       await router.invalidate().catch(() => undefined);
       if (!result.ok) return;
-      notifyUndoable(spec.removedMessage(item), () => {
-        void restoreAgain(router, item, focusLeftByUndo());
-      });
+      notifyUndoable(
+        spec.removedMessage(item),
+        () => {
+          void restoreAgain(router, item, focusLeftByUndo());
+        },
+        spec.removedNote?.(item),
+      );
     });
 }

@@ -11,6 +11,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import {
   canRetryRepositoryRestore,
+  CHECKS_REMOVED_NOTE,
   REPOSITORY_IN_USE_MESSAGE,
   REPOSITORY_REMOVE_FAILED_MESSAGE,
   repositoryRemovedMessage,
@@ -68,8 +69,10 @@ const removeWithUndo = createUndoableRemoval<
   // 行の目印は、repositories-section.tsx の `data-repository-link`。
   restoredSelector: ({ repository }) =>
     `[data-repository-link="${CSS.escape(repository.fullName)}"]`,
-  removedMessage: ({ repository, hasScheduledChecks }) =>
-    repositoryRemovedMessage(repository.fullName, hasScheduledChecks),
+  removedMessage: ({ repository }) =>
+    repositoryRemovedMessage(repository.fullName),
+  removedNote: ({ hasScheduledChecks }) =>
+    hasScheduledChecks ? CHECKS_REMOVED_NOTE : undefined,
   removeFailedMessage: REPOSITORY_REMOVE_FAILED_MESSAGE,
   restoreFailedMessage: repositoryRestoreFailureMessage,
   // 断られたこと(400)と、プロダクトがもうないことは、やり直しても戻らない。
