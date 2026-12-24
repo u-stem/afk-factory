@@ -77,6 +77,7 @@ const LOCKED_KEYS = [
 // 種類を足すときは、明るい配色と暗い配色で描いて、目で見る。
 const REFINED_TYPES: ReadonlySet<string> = new Set([
   "flowchart-v2",
+  "flowchart-elk",
   "swimlane",
   "sequence",
   "er",
@@ -222,7 +223,7 @@ export function diagramConfig(
         }
       : {
           theme: theme === "light" ? "default" : "dark",
-          themeVariables: { fontFamily: FONT_FAMILY },
+          themeVariables: { fontFamily: FONT_FAMILY, fontSize: FONT_SIZE },
         }),
     fontFamily: FONT_FAMILY,
     groupTitlePosition: "auto",

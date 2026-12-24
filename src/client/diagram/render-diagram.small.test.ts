@@ -234,6 +234,26 @@ describe("the kinds that keep the colours of Mermaid", () => {
   );
 });
 
+describe("the kinds that take the greys of the page", () => {
+  test.each([
+    ["flowchart", "flowchart LR\n  A --> B"],
+    ["flowchart with another engine", "flowchart-elk LR\n  A --> B"],
+    ["swimlane", "swimlane TB\n  subgraph a [A]\n    x[x]\n  end"],
+    ["sequence", "sequenceDiagram\n  A->>B: x"],
+    ["er", "erDiagram\n  A ||--o{ B : x"],
+    ["state", "stateDiagram-v2\n  [*] --> a"],
+    ["class", "classDiagram\n  A --> B"],
+    ["block", 'block-beta\n  a["A"]'],
+  ])(
+    "draw their boxes with the outline of the palette (%s)",
+    async (_case, source) => {
+      expect((await renderDiagram(source, WIDTH)).dark).toContain(
+        DIAGRAM_PALETTES.dark.outline,
+      );
+    },
+  );
+});
+
 describe("the look of a box-and-line diagram", () => {
   const css = async (source: string) =>
     /<style>([^<]*)<\/style>/.exec(
