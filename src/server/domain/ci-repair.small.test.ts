@@ -17,6 +17,7 @@ import {
 import type { CommitCheck } from "@/server/domain/commit-checks";
 
 const SHA = "a".repeat(40);
+const MINUTE = 60 * 1000;
 
 const READY: CiRepairFacts = {
   kind: "feature",
@@ -203,6 +204,40 @@ describe("judgeCiRerun", () => {
     (_name, checks, omitted) => {
       expect(judge(checks, CI_RERUN_APPEAR_MS - 1, omitted)).toBeNull();
       expect(judge(checks, CI_RERUN_APPEAR_MS, omitted)).toBe("rerun_missing");
+    },
+  );
+
+  // 前の試行のジョブ12の失敗が残ったまま、流し直したジョブ21が動いて、`startedAt` から `completedAt` まで掛かった。
+  const moved = (startedMs: number | null, completedMs: number | null) => {
+    const at = (ms: number | null) =>
+      ms === null ? null : new Date(AT.getTime() + ms);
+    const job = {
+      id: 21,
+      runId: 1,
+      startedAt: at(startedMs),
+      completedAt: at(completedMs),
+    };
+    return [{ ...PASSED, job }, failure(12)];
+  };
+
+  test.each<[string, readonly CommitCheck[], number]>([
+    [
+      "the end of a job of the new attempt",
+      moved(MINUTE, 12 * MINUTE),
+      12 * MINUTE,
+    ],
+    [
+      "the start of a job whose end is unknown",
+      moved(3 * MINUTE, null),
+      3 * MINUTE,
+    ],
+    ["the rerun when the jobs ran before it", moved(-9, -5), 0],
+    ["the rerun when the times are unknown", moved(null, null), 0],
+  ])(
+    "waits for the jobs that follow ten minutes after %s",
+    (_name, checks, fromMs) => {
+      expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS - 1)).toBeNull();
+      expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS)).toBe("rerun_missing");
     },
   );
 

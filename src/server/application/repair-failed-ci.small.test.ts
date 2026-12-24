@@ -1189,4 +1189,38 @@ describe("a rerun", () => {
 
     expect(writes).toEqual([["repair-1", "rerun_missing"]]);
   });
+
+  test.each<
+    [string, (world: World, see: (seen: World["seen"]) => void) => void]
+  >([
+    [
+      "the checks were read and still ran",
+      (world) => {
+        world.checks = { ok: true, value: { ...CHECKS, rollupPending: true } };
+      },
+    ],
+    [
+      "the sync saw the CI running",
+      (_world, see) => {
+        see({ ...OPEN, ci: "running" });
+      },
+    ],
+  ])("counts the unreadable time anew after %s", async (_name, between) => {
+    const unreadable = { ok: false, failure: "gh_network" } as const;
+    const { world, round, writes, see, advance } = setUp({
+      ...STARTED,
+      checks: unreadable,
+    });
+    await round();
+    advance(MINUTE);
+    between(world, see);
+    await round();
+    advance(CI_MATERIALS_RETRY_MS);
+    world.checks = unreadable;
+    see(OPEN);
+
+    await round();
+
+    expect(writes).toEqual([]);
+  });
 });

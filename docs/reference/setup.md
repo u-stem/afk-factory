@@ -103,6 +103,7 @@ mise trust <リポジトリ>/mise.toml
 - `gh auth login` でブラウザからログインしたときは、そのまま使えます
 - `GH_TOKEN` などで fine-grained のトークンを使うときは、Actions の「Read and write」を付けます
 - 権限がなければ、流し直さずに、CI が落ちたことを通知します
+  - 項目の画面と `afkctl show` は、権限を確かめるよう案内します
 
 GitHub の認証は `gh` に任せ、ファクトリーは GitHub の認証情報を持ちません。
 

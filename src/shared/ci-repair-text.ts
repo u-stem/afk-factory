@@ -84,6 +84,17 @@ const REASON_TEXTS = {
 const LOOKING_TEXT = "原因を調べています";
 const ADVICE_TEXT =
   "GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください";
+// 流し直しを断られたときに、`ADVICE_TEXT` の後に続ける文。断られた理由は記録しないので、権限の不足とは言い切らない。
+const REFUSED_ADVICE_TEXT =
+  "gh のログインに、Actions への書き込みの権限があるかも確かめてください";
+const RERUN_TEXT = "ファクトリーが CI を一度流し直しました";
+
+// 流し直しの結果を言う理由。終わった失敗でも、流し直したことの代わりに、この理由の文を出す。
+const RERUN_RESULTS: readonly (Reason | null)[] = [
+  "rerun_failed",
+  "rerun_refused",
+  "rerun_missing",
+];
 
 // 原因と理由から、文を1つ選ぶ。理由の文があれば、それを先に使う。知らない値(新しいサーバーなど)では、どちらも言わない。
 function whyText({
@@ -125,12 +136,18 @@ function detailOf(repair: CiRepair): string {
   const why = whyText(repair);
   if (repair.state === "detected") return `${why ?? LOOKING_TEXT}。`;
   if (repair.state === "gave_up") {
-    return `${why === null ? "" : `${why}。`}${ADVICE_TEXT}。`;
+    const advice = `${why === null ? "" : `${why}。`}${ADVICE_TEXT}。`;
+    return repair.reason === "rerun_refused"
+      ? `${advice}${REFUSED_ADVICE_TEXT}。`
+      : advice;
   }
-  return causeSentence(repair);
+  // 流し直している間は、題が、流し直していることを言う。
+  if (!repair.rerun || repair.state === "rerun") return causeSentence(repair);
+  const result = RERUN_RESULTS.includes(repair.reason) ? why : null;
+  return `${result ?? `${causeSentence(repair)}${RERUN_TEXT}`}。`;
 }
 
-// 終わった失敗と、直している失敗は、原因だけを言う。始めなかった理由は、もう当てはまらないため。
+// 終わった失敗と、直している失敗の、原因の文。始めなかった理由は、もう当てはまらないので、言わない。
 function causeSentence({ cause }: CiRepair): string {
   return cause === null ? "原因は調べていません。" : `${CAUSE_TEXTS[cause]}。`;
 }

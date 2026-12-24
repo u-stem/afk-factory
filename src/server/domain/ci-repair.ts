@@ -272,6 +272,7 @@ export function judgeCiRepair(facts: CiRepairFacts): CiRepairHold | null {
  * 流し直しを頼んでから、新しい試行が現れるのを待つ長さ(ミリ秒)。
  *
  * 現れた試行が終わるまでの長さには、掛けない。長い CI を、途中で断念しないため。
+ * 新しい試行のジョブが動いた後は、その動きから数え直す。続くジョブ(`needs`)の新しい ID は、前のジョブが終わるまで現れないため。
  */
 export const CI_RERUN_APPEAR_MS = 10 * 60 * 1000;
 
@@ -313,10 +314,22 @@ export function ciRerunTargets(
       };
 }
 
+// 流し直しを頼んだ時刻と、その後にジョブが始まったか終わった時刻のうち、いちばん新しいもの(UTC のミリ秒)。
+function lastMoveMs({ at }: CiRerun, checks: HeadChecks["checks"]): number {
+  return Math.max(
+    at.getTime(),
+    ...checks.flatMap(({ job }) =>
+      [job?.startedAt, job?.completedAt].flatMap((time) =>
+        time == null ? [] : [time.getTime()],
+      ),
+    ),
+  );
+}
+
 /**
  * CI が動いていないときのチェックから、流し直しの結果を決める。通ったことは、PR の取り込みが書く。
  *
- * GitHub は、流し直したジョブに新しい ID を付ける。前の ID の失敗だけが見えるうちは、新しい試行がまだ現れていない。
+ * GitHub は、流し直したジョブに新しい ID を付ける。前の ID の失敗だけが見えるうちは、そのジョブの新しい試行がまだ現れていない。
  *
  * @param rerun 流し直した記録。
  * @param read 流し直した後に読んだチェック。
@@ -335,7 +348,7 @@ export function judgeCiRerun(
   );
   if (failedAgain) return "rerun_failed";
   if (failed.length === 0 && read.omitted === 0) return null;
-  return nowMs - rerun.at.getTime() >= CI_RERUN_APPEAR_MS
+  return nowMs - lastMoveMs(rerun, read.checks) >= CI_RERUN_APPEAR_MS
     ? "rerun_missing"
     : null;
 }

@@ -1,5 +1,5 @@
 /**
- * CI が落ちた PR の見本。自動では直さないと決めた形と、流し直している形の2つを足す。
+ * CI が落ちた PR の見本。自動では直さないと決めた形、流し直している形、流し直して通った形の3つを足す。
  *
  * 記録は、サーバーと同じ保存先を通して書く。
  * 偽の gh がこれらの PR の様子を持たないので、サーバーの取り込みと見張りは、記録を書き換えない。
@@ -13,6 +13,7 @@ const REPOSITORY = "acme/store-web";
 const OLD_HEAD = "e".repeat(40);
 const HEAD = "f".repeat(40);
 const RERUN_HEAD = "9".repeat(40);
+const RECOVERED_HEAD = "8".repeat(40);
 
 /**
  * CI が落ちた、確認待ちの項目を足す。
@@ -48,6 +49,24 @@ export function seedFailedCi(context: ShowcaseContext): void {
     cause: "unrelated",
     jobIds: [1],
     at: ago(4),
+  });
+
+  const recovered = seedPullRequest(context, {
+    key: "ci-recovered",
+    title: "在庫が少ない商品に、残りの数を出す",
+    description: "売り切れるまで、在庫が少ないことに気づけない。",
+    prNumber: 131,
+    head: RECOVERED_HEAD,
+  });
+  repairs.startRerun(recovered.fail(RECOVERED_HEAD, 60), {
+    cause: "unrelated",
+    jobIds: [2],
+    at: ago(58),
+  });
+  repairs.recordRecovered({
+    originRunId: context.runId("ci-recovered-1"),
+    headSha: RECOVERED_HEAD,
+    at: ago(45),
   });
 }
 

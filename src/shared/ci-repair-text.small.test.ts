@@ -11,6 +11,7 @@ const REPAIR: CiRepair = {
   state: "detected",
   cause: null,
   reason: null,
+  rerun: false,
 };
 
 function noticeOf(change: Partial<CiRepair>) {
@@ -69,21 +70,82 @@ describe("ciRepairNotice", () => {
     ],
     [
       "a rerun that goes on",
-      { state: "rerun", cause: "unrelated" },
+      { state: "rerun", cause: "unrelated", rerun: true },
       "落ちた CI を流し直しています",
       "この PR の変更とは関わらない失敗です。",
     ],
     [
       "a rerun that failed again",
-      { state: "gave_up", cause: "unrelated", reason: "rerun_failed" },
+      {
+        state: "gave_up",
+        cause: "unrelated",
+        reason: "rerun_failed",
+        rerun: true,
+      },
       "PR の CI が落ちています",
       "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
     ],
     [
       "a rerun that GitHub refused",
-      { state: "gave_up", cause: "unrelated", reason: "rerun_refused" },
+      {
+        state: "gave_up",
+        cause: "unrelated",
+        reason: "rerun_refused",
+        rerun: true,
+      },
       "PR の CI が落ちています",
-      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。gh のログインに、Actions への書き込みの権限があるかも確かめてください。",
+    ],
+    [
+      "a failure that passed after the rerun",
+      { state: "recovered", cause: "unrelated", rerun: true },
+      "落ちた CI は、その後に通りました",
+      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度流し直しました。",
+    ],
+    [
+      "a failure that passed after the rerun failed again",
+      {
+        state: "recovered",
+        cause: "unrelated",
+        reason: "rerun_failed",
+        rerun: true,
+      },
+      "落ちた CI は、その後に通りました",
+      "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。",
+    ],
+    [
+      "a failure that passed after GitHub refused the rerun",
+      {
+        state: "recovered",
+        cause: "unrelated",
+        reason: "rerun_refused",
+        rerun: true,
+      },
+      "落ちた CI は、その後に通りました",
+      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。",
+    ],
+    [
+      "a head that changed after the rerun did not appear",
+      {
+        state: "superseded",
+        cause: "unrelated",
+        reason: "rerun_missing",
+        rerun: true,
+      },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "PR と関わらない失敗とみて CI の流し直しを頼みましたが、始まったことを確かめられませんでした。",
+    ],
+    [
+      "a head that changed after the rerun",
+      { state: "superseded", cause: "unrelated", rerun: true },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度流し直しました。",
+    ],
+    [
+      "a head that failed again after the rerun passed, and changed",
+      { state: "superseded", reason: "review_pending", rerun: true },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "原因は調べていません。ファクトリーが CI を一度流し直しました。",
     ],
     [
       "a failure that passed later",
