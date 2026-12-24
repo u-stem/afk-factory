@@ -20,9 +20,8 @@ import {
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
   type RequirementsView,
+  splitChildFactsText,
   splitCriteriaItems,
-  splitCriteriaText,
-  splitDependsText,
 } from "@/shared/gate-document-text";
 import type { GateContent } from "@/shared/gate-review";
 
@@ -226,7 +225,7 @@ function DesignContent({
 
 type SplitChildView = NonNullable<DesignView["split"]>["children"][number];
 
-// 分ける案の子の1件。順番と題を太く、受け持つ受け入れ条件と頼る前の子を淡く出し、押すと、説明と、受け持つ受け入れ条件の本文を開く。
+// 分ける案の子の1件。順番と題を太く、受け持つ受け入れ条件と頼る前の子と当てはまる節を淡く出し、押すと、説明と、受け持つ受け入れ条件の本文を開く。
 // 題は、書かれたとおりの文字で出す。説明は、要約と同じ安全な経路の Markdown で出す。
 // 条件の本文は、要件の受け入れ条件と同じく、書かれたとおりの文として出す。字の大きさは、上の説明(`Prose`)に揃える。並びの印は、要件の番号にする。本文が見つからなければ、見出しごと出さない。
 // 開閉は、実行の回の文書の行と同じ部品と動きである(`GateDocumentRow`)。門の画面が長くなりすぎないよう、初めは閉じておく。
@@ -244,11 +243,6 @@ function SplitChildRow({
   onToggle: () => void;
   bodyId: string;
 }) {
-  const depends = splitDependsText(child.dependsOn);
-  const numbers = [
-    splitCriteriaText(child.criteria),
-    ...(depends === undefined ? [] : [depends]),
-  ].join(" · ");
   const criteria = splitCriteriaItems(child.criteria, acceptanceCriteria);
   return (
     <li>
@@ -268,7 +262,7 @@ function SplitChildRow({
               {child.title}
             </span>
             <span className="block text-xs/5 text-muted-foreground">
-              <Phrases text={numbers} />
+              <Phrases text={splitChildFactsText(child)} />
             </span>
           </span>
           <m.span

@@ -277,6 +277,7 @@ export interface WorkItemRepository {
    *
    * 消す実行ごとに、worktree、ブランチ、実行のフォルダを片付ける予定(時刻は `nowMs`)を、同じトランザクションで足す。
    * 一時停止のままの実行も、ほかの実行と同じく片付ける。
+   * 子に分けた親は、終わっていない子があり、その子がこの回で消えないなら、消さない。子の実行が、親の要件と設計を読むため。
    * 消した子の親が残り、子の完了待ちで、残りの子がすべて完了なら、同じトランザクションで親を完了にする(時刻は `nowMs`)。
    */
   purgeDeletedBefore(thresholdMs: number, nowMs: number): number;

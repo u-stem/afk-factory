@@ -27,6 +27,10 @@ import {
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
 import {
+  parentPlan,
+  UNREADABLE_PARENT_PLAN,
+} from "@/server/application/run-work-item-parent-prompts";
+import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
@@ -156,6 +160,8 @@ const DESIGN_PROBLEMS = allOf<DesignProblem>({
   gap: "gap",
   order: "order",
   forward_dependency: "forward_dependency",
+  foreign_section: "foreign_section",
+  unassigned_section: "unassigned_section",
 });
 
 const itemOf = ({ word, body }: Sample) => ({ title: word, description: body });
@@ -218,16 +224,29 @@ function designsOf({ word, body }: Sample) {
   );
 }
 
-// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行がある。
+// 実装の頼みに渡す文書の、すべての組み合わせ。どちらも通らない実行、片方だけの実行、両方の実行と、分けた子の実行がある。
 function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   const requirements = [
     [],
     ...requirementsOf(sample).map((one) => [requirementsPlan(one)]),
   ];
   const designs = [[], ...designsOf(sample).map((one) => [designPlan(one)])];
-  return requirements.flatMap((first) =>
-    designs.map((second) => [...first, ...second]),
-  );
+  return [
+    ...requirements.flatMap((first) =>
+      designs.map((second) => [...first, ...second]),
+    ),
+    [UNREADABLE_PARENT_PLAN],
+    // 分けた子の実行。自分の文書は持たず、親の要件と設計を持つ。
+    ...requirementsOf(sample).flatMap((parent) =>
+      designsOf(sample).flatMap((design) => {
+        // すべての節が当てはまる子と、どの節も当てはまらない子。
+        return [DESIGN_SECTION_KINDS, []].flatMap((sections) => {
+          const [plan] = parentPlan(parent, design, { sections });
+          return plan === undefined ? [] : [[plan]];
+        });
+      }),
+    ),
+  ];
 }
 
 // 人のやり直しの注文。前の注文がないときと、あるとき。

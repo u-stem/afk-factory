@@ -243,13 +243,19 @@ function splitFieldLines(
     `  - 分けるときは、\`children\` に、子を2件以上、${limits.children}件まで書いてください。\`noSplitReason\` は、空の文字列にします。`,
     `    - \`title\`: 子の題。1行で、${limits.childTitle}文字までです。`,
     `    - \`description\`: 子の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
-    // 理由: 書かないと、設計にだけ書いたことが、子の実装に届かないため。
-    // 消してよい条件: 子の実装に、設計の影響の範囲と節を、ファクトリーが渡すようになったとき。
-    "      - 子の実装のセッションに渡るのは、子の題と説明、受け持つ受け入れ条件、設計の `summary` と `approach`、子の順番、親の題だけです。`impact`、`sections`、`files`、`openQuestions`、要件のほかの欄は渡りません。子に要ることは、影響の範囲と節のうち子が受け持つ分と、決まっていない点で勧めた選択肢も含めて、子の説明に書いてください。勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
-    `      - ファクトリーは、渡すものを、子ごとに1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
+    // 理由: 書かないと、要件と設計の全体を、どの子の説明にも写し、長さの上限に当たるため。
+    // 消してよい条件: この行を外した設計で、子の説明が、その子だけのことで書かれることを確かめたとき。
+    "      - 要件の守る条件、対象外、決まっていない点と、設計の影響の範囲、当てはまる節、決まっていない点は、子の実装に、ファクトリーが渡します。子の説明には、写さずに、その子が受け持つ範囲と、その子だけのことを書いてください。",
+    // 理由: 変えるファイルの一覧は、どの子の分かが分からないので、子の実装に渡さないため。
+    // 消してよい条件: 子ごとの変えるファイルを、別の欄で受け取るようになったとき。
+    "      - `files` は渡さないので、その子が変えるファイルを、子の説明に書いてください。",
+    `      - ファクトリーは、子の説明に、受け持つ受け入れ条件と、設計の \`summary\` と \`approach\` を足して、1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どの子の説明にも全文が入ります。\`approach\` と子の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
     `    - \`criteria\`: 子が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つの子が受け持ちます。`,
     "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
     "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",
+    // 理由: 書かないと、どの子の実装にも、すべての節が渡り、関わらない節が頼みを長くするため。
+    // 消してよい条件: 子の実装に、設計の節を渡すのをやめたとき。
+    "    - `sections`: 子に当てはまる節の `kind` の並び。設計の `sections` に書いた種類だけを書けます。子の実装には、ここに書いた節だけを、全文で渡します。どの節も、1つ以上の子に当てはめてください。2つ以上の子に当てはめてもかまいません。当てはまる節がなければ、空にしてください。",
   ];
 }
 
@@ -282,7 +288,7 @@ export function designRefusalText({
 function kindsText(kinds: readonly DesignSectionKind[]): string {
   return kinds.length === 0
     ? ""
-    : `当てはまるのは、${kinds.map((kind) => `\`${kind}\``).join("、")} です。`;
+    : `その種類は、${kinds.map((kind) => `\`${kind}\``).join("、")} です。`;
 }
 
 // 決まりに合わない理由を、頼み直す文の1文にする。
@@ -304,6 +310,9 @@ const PROBLEM_TEXTS: Record<DesignProblem, string> = {
   gap: "どの子も受け持たない受け入れ条件がありました。",
   order: "子の順番が、1から子の件数までの番号になっていませんでした。",
   forward_dependency: "自分か、自分より後ろの子に頼る子がありました。",
+  foreign_section:
+    "設計の `sections` に書いていない節を、当てはまるとした子がありました。",
+  unassigned_section: "どの子にも当てはめていない節がありました。",
 };
 
 // 設計を、`json` の囲み1つで答えさせる頼み。形の SSOT は `src/server/infrastructure/design-format.ts` である。
@@ -312,7 +321,7 @@ const TEXT_FORMAT_LINES = [
   "  - 囲みの中は、`summary`、`approach`、`impact`、`sections`、`notApplicable`、`files`、`openQuestions`、`split` を持つ、JSON の値1つです。",
   "  - `summary`、`approach`、`impact` は文字列、`notApplicable`、`files`、`openQuestions` は文字列の並びです。",
   `  - \`sections\` は、\`kind\` と \`text\`(どちらも文字列)を持つ値の並びです。\`kind\` と、\`notApplicable\` の値は、${DESIGN_SECTION_KINDS.map((kind) => `\`${kind}\``).join("、")} のどれかです。`,
-  "  - `split` は、`children` と `noSplitReason` を持つ値1つです。`noSplitReason` は文字列、`children` は子の並びです。子は、`title` と `description`(文字列)、`criteria` と `dependsOn`(整数の並び)、`order`(整数)を持ちます。",
+  "  - `split` は、`children` と `noSplitReason` を持つ値1つです。`noSplitReason` は文字列、`children` は子の並びです。子は、`title` と `description`(文字列)、`criteria` と `dependsOn`(整数の並び)、`order`(整数)、`sections`(`kind` の値の並び)を持ちます。",
   JSON_LINE_BREAK_LINE,
   NO_TOOL_CALLS_LINE,
 ];
@@ -412,7 +421,24 @@ export function designParts(
   ];
 }
 
-// 影響の範囲と、当てはまる節。節は、呼び名を見出しにして、1つの区切りにまとめる。
+/**
+ * 設計の当てはまる節を、呼び名を見出しにして、1つの文にまとめる。
+ *
+ * @param sections 設計の、当てはまる節。
+ * @returns 節ごとに見出しを付けた文。節がなければ空。
+ */
+export function designSectionsText(
+  sections: DesignDetails["sections"],
+): string {
+  return sections
+    .map(
+      ({ kind, text }) =>
+        `# ${DESIGN_SECTIONS[kind].title}(${kind})\n\n${text}`,
+    )
+    .join("\n\n");
+}
+
+// 影響の範囲と、当てはまる節。節は、1つの区切りにまとめる。
 function detailsParts(details: DesignDetails): UntrustedPart[] {
   const { impact, sections } = details;
   return [
@@ -422,12 +448,7 @@ function detailsParts(details: DesignDetails): UntrustedPart[] {
       : [
           {
             label: DESIGN_FIELD_LABELS.sections,
-            text: sections
-              .map(
-                ({ kind, text }) =>
-                  `# ${DESIGN_SECTIONS[kind].title}(${kind})\n\n${text}`,
-              )
-              .join("\n\n"),
+            text: designSectionsText(sections),
           },
         ]),
   ];

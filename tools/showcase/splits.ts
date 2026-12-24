@@ -65,6 +65,7 @@ const CHILDREN: readonly DesignChild[] = [
     criteria: [1],
     order: 1,
     dependsOn: [],
+    sections: ["data"],
   },
   {
     title: "商品の詳細に、レビューの一覧を出す",
@@ -72,6 +73,7 @@ const CHILDREN: readonly DesignChild[] = [
     criteria: [2],
     order: 2,
     dependsOn: [1],
+    sections: [],
   },
   {
     title: "買った商品に、レビューを書けるようにする",
@@ -79,6 +81,7 @@ const CHILDREN: readonly DesignChild[] = [
     criteria: [3],
     order: 3,
     dependsOn: [1],
+    sections: ["data", "security"],
   },
   {
     title: "管理画面で、レビューを非表示にできるようにする",
@@ -86,6 +89,7 @@ const CHILDREN: readonly DesignChild[] = [
     criteria: [4],
     order: 4,
     dependsOn: [2, 3],
+    sections: [],
   },
 ];
 

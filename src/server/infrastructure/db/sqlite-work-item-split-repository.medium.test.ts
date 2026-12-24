@@ -494,6 +494,7 @@ describe("the reads", () => {
 describe("purgeDeletedBefore", () => {
   test("drops the split of a purged parent and the rows of a purged child", () => {
     approve();
+    finishChild("child-2", "done");
     items.markDeleted("parent", NOW);
     items.markDeleted("child-1", NOW);
 
@@ -503,7 +504,72 @@ describe("purgeDeletedBefore", () => {
       splits.findByParent("parent"),
       splits.findParentOf("child-2"),
       items.findById("child-2")?.status,
-    ]).toEqual([undefined, undefined, "todo"]);
+    ]).toEqual([undefined, undefined, "done"]);
+  });
+
+  test.each<[string, () => void]>([
+    ["is not finished", () => {}],
+    [
+      "went to the trash later and can still be restored",
+      () => items.markDeleted("child-2", new Date("2026-12-21T11:00:00.000Z")),
+    ],
+  ])("keeps the parent while a child %s", (_case, arrange) => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("parent", NOW);
+    arrange();
+
+    const purged = items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect([purged, splits.findParentOf("child-2")]).toEqual([0, "parent"]);
+  });
+
+  test("keeps the parent while a failed child can still be retried", () => {
+    approve();
+    finishChild("child-1", "done");
+    db.run(sql`UPDATE work_items SET status = 'failed' WHERE id = 'child-2'`);
+    items.markDeleted("parent", NOW);
+
+    expect(items.purgeDeletedBefore(LATER.getTime(), LATER.getTime())).toBe(0);
+  });
+
+  // 今は、子を孫に分けない(`isSplittable`)。前に分けた項目が残っていることがある。
+  test("keeps a grandparent whose child is finished by the same purge", () => {
+    approve();
+    finishChild("child-1", "done");
+    for (const id of ["grandchild-1", "grandchild-2"])
+      items.add(newItem(id, "ui"));
+    db.run(
+      sql`UPDATE work_items SET status = 'awaiting_children' WHERE id = 'child-2'`,
+    );
+    db.run(
+      sql`UPDATE work_items SET status = 'done' WHERE id = 'grandchild-1'`,
+    );
+    db.run(
+      sql`INSERT INTO work_item_splits (parent_id, run_id, approved_digest, created_at) VALUES ('child-2', 'run-1', 'digest-1', ${NOW.getTime()})`,
+    );
+    db.run(
+      sql`INSERT INTO work_item_split_children (child_id, parent_id, "order", depends_on, criteria) VALUES ('grandchild-1', 'child-2', 1, '[]', '[1]'), ('grandchild-2', 'child-2', 2, '[]', '[2]')`,
+    );
+    items.markDeleted("parent", NOW);
+    items.markDeleted("grandchild-2", NOW);
+
+    const purged = items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect([
+      purged,
+      items.findById("child-2")?.status,
+      splits.findParentOf("child-2"),
+    ]).toEqual([1, "done", "parent"]);
+  });
+
+  test("purges the parent once its children are finished", () => {
+    approve();
+    finishChild("child-1", "done");
+    finishChild("child-2", "canceled");
+    items.markDeleted("parent", NOW);
+
+    expect(items.purgeDeletedBefore(LATER.getTime(), LATER.getTime())).toBe(1);
   });
 
   test("finishes the parent when the children left are all done", () => {

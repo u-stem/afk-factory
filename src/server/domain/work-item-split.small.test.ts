@@ -8,11 +8,13 @@ import {
 } from "@/server/domain/work-item";
 import {
   allChildrenDone,
+  checkChildSections,
   checkSplit,
   childDescription,
   childrenProgressOf,
   type ChildState,
   type DesignChild,
+  type DesignSplit,
   isSplittable,
   predecessorsMerged,
 } from "@/server/domain/work-item-split";
@@ -162,6 +164,41 @@ describe("checkSplit", () => {
   });
 });
 
+describe("checkChildSections", () => {
+  const assigning = (...sections: DesignChild["sections"][]): DesignSplit => ({
+    children: sections.map((kinds, index) => ({
+      title: `Child ${index + 1}`,
+      description: "",
+      criteria: [index + 1],
+      order: index + 1,
+      dependsOn: [],
+      ...(kinds === undefined ? {} : { sections: kinds }),
+    })),
+    noSplitReason: "",
+  });
+
+  test.each<[string, DesignSplit, ReturnType<typeof checkChildSections>]>([
+    [
+      "the children share every section",
+      assigning(["data", "test"], ["test"]),
+      undefined,
+    ],
+    ["nothing is split", assigning(), undefined],
+    [
+      "a child names a section that the design does not have",
+      assigning(["data", "test"], ["screen"]),
+      { problem: "foreign_section", kinds: ["screen"] },
+    ],
+    [
+      "no child has one of the sections",
+      assigning(["data"], undefined),
+      { problem: "unassigned_section", kinds: ["test"] },
+    ],
+  ])("answers when %s", (_case, given, expected) => {
+    expect(checkChildSections(given, ["data", "test"])).toEqual(expected);
+  });
+});
+
 describe("isSplittable", () => {
   const SPLITTABLE_KINDS = ["feature", "bug", "chore"];
 
@@ -170,13 +207,19 @@ describe("isSplittable", () => {
     (kind) => {
       expect(
         FLOW_PATTERN_NAMES.filter((pattern) =>
-          isSplittable(pattern, flowOf(kind)),
+          isSplittable(pattern, flowOf(kind), false),
         ),
       ).toEqual(
         SPLITTABLE_KINDS.includes(kind) ? ["requirements_design_first"] : [],
       );
     },
   );
+
+  test("does not split a child again", () => {
+    expect(
+      isSplittable("requirements_design_first", "implementation", true),
+    ).toBe(false);
+  });
 });
 
 describe("childDescription", () => {

@@ -14,6 +14,7 @@ import type {
 } from "@/server/domain/design-sections";
 import {
   childDescription,
+  type DesignChild,
   type DesignSplit,
 } from "@/server/domain/work-item-split";
 
@@ -195,14 +196,16 @@ const CHILD = {
   criteria: [1, 2],
   order: 1,
   dependsOn: [],
-};
+  sections: ["screen", "test"],
+} as const satisfies DesignChild;
 const SECOND_CHILD = {
   title: "Filter the list",
   description: "Narrow the list.",
   criteria: [3],
   order: 2,
   dependsOn: [1],
-};
+  sections: ["test"],
+} as const satisfies DesignChild;
 const SPLIT = { children: [CHILD, SECOND_CHILD], noSplitReason: "" };
 
 describe("canonicalDesignText of a design with an impact", () => {
@@ -399,6 +402,33 @@ describe("readDesign with a split", () => {
     expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
       kind: "invalid",
       problem: "gap",
+    });
+  });
+
+  test("puts the sections of a child in order, and drops the repeats", () => {
+    const split = {
+      children: [
+        { ...CHILD, sections: ["test", "screen", "test"] as const },
+        SECOND_CHILD,
+      ],
+      noSplitReason: "",
+    };
+
+    expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual(
+      READ({ ...DRAFT, split: SPLIT }),
+    );
+  });
+
+  test("reads nothing when a section belongs to no child, and names it", () => {
+    const split = {
+      children: [{ ...CHILD, sections: ["test"] as const }, SECOND_CHILD],
+      noSplitReason: "",
+    };
+
+    expect(readDesign({ ...DRAFT, split }, SPLITTABLE)).toEqual({
+      kind: "invalid",
+      problem: "unassigned_section",
+      kinds: ["screen"],
     });
   });
 

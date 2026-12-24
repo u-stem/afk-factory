@@ -1,3 +1,4 @@
+import type { DesignSectionKind } from "@/server/domain/design-sections";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { WorkItemFlow, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -19,6 +20,13 @@ export type DesignChild = {
    * 同じ子を2回書いても、断らない。頼る先の集まりの意味は変わらないため。
    */
   readonly dependsOn: readonly number[];
+  /**
+   * 子に当てはまる、設計の節の種類。設計が書いた節だけを指す。子の実装に、この節だけを全文で渡す。
+   *
+   * 1つの節が、2つ以上の子に当てはまってよい。当てはまる節がなければ空。
+   * この欄を足す前に保存した案は、持たない。
+   */
+  readonly sections?: readonly DesignSectionKind[];
 };
 
 /**
@@ -93,6 +101,7 @@ export type SplitProblem = (typeof SPLIT_PROBLEMS)[number];
  *
  * 要件を書いた後に設計を書くパターン(`requirements_design_first`)で、実装の流れの項目だけが分けられる。
  * 子が受け持つ受け入れ条件は、人が承認した要件のものなので、要件のないパターンでは分けない。
+ * 設計で分けた子は、分けない。孫の実行は、直の親の要件しか読まず、上の親の守る条件が渡らないためである。
  * 調査、レビュー、初期設定の流れは、結果の文か設定のファイルを書くだけで、分ける実装がない。
  *
  * 種別の一覧でなく流れで分けるのは、新しい流れの種別が、分けてよい側へ黙って入らないためである。
@@ -100,12 +109,18 @@ export type SplitProblem = (typeof SPLIT_PROBLEMS)[number];
  *
  * @param pattern 実行の流れのパターン。
  * @param flow 項目の種別の流れ(`flowOf`)。
+ * @param splitChild 設計で分けた子か。
  */
 export function isSplittable(
   pattern: FlowPattern,
   flow: WorkItemFlow,
+  splitChild: boolean,
 ): boolean {
-  return pattern === "requirements_design_first" && flow === "implementation";
+  return (
+    !splitChild &&
+    pattern === "requirements_design_first" &&
+    flow === "implementation"
+  );
 }
 
 /**
@@ -185,6 +200,44 @@ export function checkSplit(
     return "forward_dependency";
   }
   return undefined;
+}
+
+/**
+ * 子に当てはまる節を、設計の節と合わせられない理由。
+ *
+ * - `foreign_section`: 設計にない節を、当てはまるとした子がある
+ * - `unassigned_section`: どの子にも当てはまらない節がある
+ */
+export type ChildSectionProblem = "foreign_section" | "unassigned_section";
+
+/**
+ * 子に当てはまる節が、設計の節と合うかを確かめる。
+ *
+ * どの節も、1つ以上の子に当てはめさせる。当てはめ漏れた節は、どの子の実装にも全文が渡らないためである。
+ *
+ * @param split 分ける案。分けない案なら、いつも合う。
+ * @param written 設計が書いた節の種類。
+ * @returns 合わない理由と、理由に当たる節の種類。合えば undefined。
+ */
+export function checkChildSections(
+  split: DesignSplit,
+  written: readonly DesignSectionKind[],
+):
+  | {
+      readonly problem: ChildSectionProblem;
+      readonly kinds: readonly DesignSectionKind[];
+    }
+  | undefined {
+  if (split.children.length === 0) return undefined;
+  const assigned = new Set(
+    split.children.flatMap(({ sections = [] }) => sections),
+  );
+  const foreign = [...assigned].filter((kind) => !written.includes(kind));
+  if (foreign.length > 0) return { problem: "foreign_section", kinds: foreign };
+  const left = written.filter((kind) => !assigned.has(kind));
+  return left.length > 0
+    ? { problem: "unassigned_section", kinds: left }
+    : undefined;
 }
 
 /**

@@ -1,5 +1,6 @@
 import {
   checkSections,
+  DESIGN_SECTION_KINDS,
   type DesignDetails,
   type DesignSection,
   type DesignSectionKind,
@@ -15,9 +16,11 @@ import {
 } from "@/server/domain/report-text";
 import { countGraphemes } from "@/server/domain/validation";
 import {
+  checkChildSections,
   checkSplit,
   childDescription,
   type ChildDescriptionInput,
+  type ChildSectionProblem,
   type DesignChild,
   type DesignSplit,
   type SplitContext,
@@ -123,7 +126,8 @@ export type DesignField =
 export type ExceededDesignLimit = ExceededField<DesignField>;
 
 /** 形も長さも合う設計を、受け取らない理由。分ける案のものと、影響の範囲と節のものがある。 */
-export type DesignProblem = DesignSectionProblem | SplitProblem;
+export type DesignProblem =
+  DesignSectionProblem | SplitProblem | ChildSectionProblem;
 
 /**
  * エージェントの設計の読み取り結果。
@@ -153,7 +157,8 @@ export type DesignReading =
  * 要約か方針が空なら、設計にならない(`invalid`)。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
  * 分ける案は、子の題と分けない理由を1行にそろえ、分けない理由があるかと、子どうしの組み立てを確かめる(`checkSplit`)。
  * 影響の範囲があるかと、すべての節を考えたかを確かめる(`checkSections`)。節は、決まった順に並べる。
- * どちらかが合わなければ、理由を持たせて、設計にしない(`invalid`)。両方なら、影響の範囲と節の理由にする。
+ * 子に当てはまる節が、設計の節と合うかも確かめる(`checkChildSections`)。
+ * どれかが合わなければ、理由を持たせて、設計にしない(`invalid`)。両方なら、影響の範囲と節の理由にする。
  *
  * @param draft 形を確かめた、エージェントの欄。長さと件数はまだ見ていない。
  * @param context 分ける案を確かめる文脈。分けてよいかと、受け入れ条件の件数。
@@ -198,6 +203,11 @@ export function readDesign(
   if (refusal !== undefined) return { kind: "invalid", ...refusal };
   const problem = checkSplit(split, context);
   if (problem !== undefined) return { kind: "invalid", problem };
+  const unmatched = checkChildSections(
+    split,
+    details.sections.map(({ kind }) => kind),
+  );
+  if (unmatched !== undefined) return { kind: "invalid", ...unmatched };
   return {
     kind: "read",
     design: { summary, approach, files, openQuestions, split, details },
@@ -264,7 +274,11 @@ function readSplit(
         position: index + 1,
       });
     }
-    return { ...child, title, description };
+    // 並びと重なりを、そろえる。同じ割り当てなら、同じ指紋にするため。
+    const sections = DESIGN_SECTION_KINDS.filter((kind) =>
+      child.sections?.includes(kind),
+    );
+    return { ...child, title, description, sections };
   });
   const reasonTally: Tally = { truncated: false };
   const reason = oneLine(noSplitReason, limits.noSplitReason, reasonTally);
@@ -304,7 +318,7 @@ export function overlongChildItems(
  *
  * 欄の順を固定した JSON にする。欄を足したときは、ここに足す。足さないと、その欄の違いが指紋に表れない。
  * 分ける案のない設計は、案の欄を足す前と同じ文字列にする。保存した設計の指紋(`run_designs.digest`)を、読み戻すときに計算し直して照らすため。
- * 影響の範囲と節のない設計も、同じ理由で、その欄を足す前と同じ文字列にする。
+ * 影響の範囲と節のない設計も、当てはまる節の欄のない子も、同じ理由で、その欄を足す前と同じ文字列にする。
  * 子の欄も、節も、順を固定した並びにする。
  *
  * @param design 設計。
@@ -339,6 +353,7 @@ function canonicalSplit(split: DesignSplit): readonly unknown[] {
       child.criteria,
       child.order,
       child.dependsOn,
+      ...(child.sections === undefined ? [] : [child.sections]),
     ]),
     split.noSplitReason,
   ];

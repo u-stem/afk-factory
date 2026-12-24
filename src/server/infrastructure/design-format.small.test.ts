@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { DESIGN_FIELD_LIMITS } from "@/server/domain/design";
 import type { DesignSectionProblem } from "@/server/domain/design-sections";
 import type {
+  DesignChild,
   SplitContext,
   SplitProblem,
 } from "@/server/domain/work-item-split";
@@ -55,14 +56,16 @@ const CHILD = {
   criteria: [1],
   order: 1,
   dependsOn: [],
-};
+  sections: ["test"],
+} satisfies DesignChild;
 const SECOND_CHILD = {
   title: "Filter the list",
   description: "Narrow the list.",
   criteria: [2],
   order: 2,
   dependsOn: [1],
-};
+  sections: [],
+} satisfies DesignChild;
 const SPLIT = { children: [CHILD, SECOND_CHILD], noSplitReason: "" };
 
 describe("DESIGN_FORMAT.jsonSchema", () => {
@@ -203,6 +206,24 @@ describe("DESIGN_FORMAT.parse with a split", () => {
         TWO_CRITERIA,
       ),
     ).toEqual({ kind: "read", design: { ...VALID, split: SPLIT } });
+  });
+
+  test("takes the sections that a child left out as none, and says what belongs to no child", () => {
+    const bare = ({ sections: _sections, ...child }: typeof CHILD) => child;
+
+    expect(
+      DESIGN_FORMAT.parse(
+        {
+          ...ANSWER,
+          split: { children: [bare(CHILD), SECOND_CHILD], noSplitReason: "" },
+        },
+        TWO_CRITERIA,
+      ),
+    ).toEqual({
+      kind: "invalid",
+      problem: "unassigned_section",
+      kinds: ["test"],
+    });
   });
 
   test("takes the children that were left out next to a reason as empty", () => {

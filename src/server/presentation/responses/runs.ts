@@ -172,7 +172,7 @@ function toDesignResponse(run: ListedRun) {
           design.split === undefined
             ? null
             : {
-                // 子は、domain の `DesignChild` の5つの欄だけを持つので、そのまま渡す。
+                // 子は、domain の `DesignChild` の欄だけを持つので、そのまま渡す。
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },

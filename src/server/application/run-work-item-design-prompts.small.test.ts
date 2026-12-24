@@ -869,8 +869,12 @@ describe("designReportPrompt for the split", () => {
     ["the description", "`description`: 子の説明。4000文字までです。"],
     ["the whole description", "まとめた説明は、10000文字までです。"],
     [
-      "an open question without a recommendation",
-      "勧めのない、決まっていない点は、関わる子の説明に、まだ決まっていないと分かるように書いてください。",
+      "what the description leaves to the factory",
+      "当てはまる節、決まっていない点は、子の実装に、ファクトリーが渡します。",
+    ],
+    [
+      "the files of a child",
+      "その子が変えるファイルを、子の説明に書いてください。",
     ],
     ["the reason", "分けない理由を1行で書いてください。300文字までです。"],
     ["the criteria", "1から12まで数えた番号です。"],
@@ -1032,7 +1036,7 @@ describe("the impact and the sections of a design", () => {
         undefined,
         ["data", "flow"],
       ),
-    ).toContain("当てはまるのは、`data`、`flow` です。直して");
+    ).toContain("その種類は、`data`、`flow` です。直して");
   });
 
   test.each<[ExceededDesignLimit, string]>([
