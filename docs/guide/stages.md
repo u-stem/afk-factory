@@ -4,19 +4,27 @@
 
 ## どの工程を通るか
 
-機能、不具合、改善は、次の工程を上から順に通ります。
+機能、不具合、改善は、次の工程を準備から順に通ります。
 破線の工程は、要るときだけ通ります。
+左右の列は、[誰が受け持つか](#誰がどの工程を受け持つか) を表します。
 
 ```mermaid
-flowchart TD
-  prepare[準備] --> requirements[要件]
-  requirements --> design[設計]
-  design --> implement[実装]
-  implement --> check[検証]
-  check -->|通らない| fix[直し]
-  fix --> check
-  check -->|通った| review[PR 前のレビュー]
-  review --> publish[PR]
+swimlane TB
+  subgraph agent [エージェント]
+    requirements[要件]
+    design[設計]
+    implement[実装]
+    fix[直し]
+    review[PR 前のレビュー]
+  end
+  subgraph orchestrator [オーケストレーター]
+    prepare[準備]
+    check[検証]
+    publish([PR])
+  end
+  prepare --> requirements --> design --> implement --> check
+  check <-->|通らない| fix
+  check -->|通った| review --> publish
   classDef optional stroke-dasharray:4 4
   class requirements,design,review optional
 ```

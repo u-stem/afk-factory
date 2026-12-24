@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import mermaid from "mermaid";
+
 import {
   DIAGRAM_PALETTES,
+  diagramConfig,
   renderDiagram,
 } from "@/client/diagram/render-diagram";
 
@@ -147,5 +150,132 @@ describe("renderDiagram", () => {
         () => "rejected",
       ),
     ).toBe("rejected");
+  });
+});
+
+describe("diagramConfig", () => {
+  // 名前を間違えた設定と、Mermaid が消した設定は、誤りにならず、黙って既定の見た目に戻る。
+  // 色と形の変数(`themeVariables`)の名前の間違いには、Mermaid が警告を出さないので、ここでは見つからない。
+  test.each([
+    ["light", true],
+    ["light", false],
+    ["dark", true],
+    ["dark", false],
+  ] as const)(
+    "has only settings that Mermaid knows (%s, refined: %s)",
+    async (theme, refined) => {
+      const { warnings } = await mermaid.render("diagram", FLOW, {
+        config: diagramConfig(theme, refined),
+      });
+
+      expect(warnings).toEqual([]);
+    },
+  );
+});
+
+// 描いた SVG の、文字の色を集める。`var(--_x)` は、根の style が決める値まで、たどる。
+function textColours(svg: string): string[] {
+  const root = /<svg[^>]*style="([^"]*)"/.exec(svg)?.[1] ?? "";
+  const own = new Map(
+    Array.from(root.matchAll(/(--_\w+):([^;]+)/g), ([, name, value]) => [
+      name,
+      value ?? "",
+    ]),
+  );
+  const resolve = (value: string): string => {
+    const name = /var\((--_\w+)\)/.exec(value)?.[1];
+    if (name !== undefined) return resolve(own.get(name) ?? "");
+    return /#[0-9a-f]{6}/i.exec(value)?.[0] ?? value;
+  };
+  return Array.from(svg.matchAll(/<text[^>]*\sfill="([^"]+)"/g), ([, fill]) =>
+    resolve(fill ?? ""),
+  );
+}
+
+describe("the kinds that keep the colours of Mermaid", () => {
+  // 枠線の色を文字に使う種類がある。整える色を渡すと、文字が地に溶ける。
+  test.each([
+    ["mindmap", "mindmap\n  root((中心))\n    左"],
+    ["timeline", "timeline\n  2024 : 始める"],
+    ["git graph", "gitGraph\n  commit\n  branch dev\n  commit"],
+  ])(
+    "never write a text in the colour of an outline (%s)",
+    async (_case, source) => {
+      const { light, dark } = await renderDiagram(source, WIDTH);
+
+      expect([
+        textColours(light).includes(DIAGRAM_PALETTES.light.outline),
+        textColours(dark).includes(DIAGRAM_PALETTES.dark.outline),
+        light.includes(DIAGRAM_PALETTES.light.outline),
+      ]).toEqual([false, false, false]);
+    },
+  );
+
+  // 色で項目を見分ける図。整える色を渡すと、どれも灰色に近くなり、見分けがつかない。
+  test.each(["light", "dark"] as const)(
+    "tell the parts of a pie by hues, not by greys (%s)",
+    async (theme) => {
+      const drawing = await renderDiagram(
+        'pie\n  "A" : 40\n  "B" : 35\n  "C" : 25',
+        WIDTH,
+      );
+
+      const vivid = Array.from(
+        drawing[theme].matchAll(/#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/gi),
+        ([hex, ...channels]) => {
+          const values = channels.map((channel) =>
+            Number.parseInt(channel, 16),
+          );
+          return Math.max(...values) - Math.min(...values) > 60 ? hex : null;
+        },
+      ).filter((hex) => hex !== null);
+      expect(new Set(vivid).size).toBeGreaterThanOrEqual(3);
+    },
+  );
+});
+
+describe("the kinds that take the greys of the page", () => {
+  test.each([
+    ["flowchart", "flowchart LR\n  A --> B"],
+    ["flowchart with another engine", "flowchart-elk LR\n  A --> B"],
+    ["swimlane", "swimlane TB\n  subgraph a [A]\n    x[x]\n  end"],
+    ["sequence", "sequenceDiagram\n  A->>B: x"],
+    ["er", "erDiagram\n  A ||--o{ B : x"],
+    ["state", "stateDiagram-v2\n  [*] --> a"],
+    ["class", "classDiagram\n  A --> B"],
+    ["block", 'block-beta\n  a["A"]'],
+  ])(
+    "draw their boxes with the outline of the palette (%s)",
+    async (_case, source) => {
+      expect((await renderDiagram(source, WIDTH)).dark).toContain(
+        DIAGRAM_PALETTES.dark.outline,
+      );
+    },
+  );
+});
+
+describe("the look of a box-and-line diagram", () => {
+  const css = async (source: string) =>
+    /<style>([^<]*)<\/style>/.exec(
+      (await renderDiagram(source, WIDTH)).light,
+    )?.[1];
+
+  test("rounds the plain box, which Mermaid draws with sharp corners", async () => {
+    expect(await css("flowchart LR\n  A[a]")).toContain(
+      ".node>rect:only-of-type:not([rx]):not(.outer-path):not(.fork-join){rx:8px}",
+    );
+  });
+
+  // 書いた人の色は、属性に値のまま入る。変数の色だけを弱め、値の色には触らない。
+  test("weakens the label of a line only when the author gave it no colour", async () => {
+    const source = "flowchart LR\n  A -->|x| B\n  linkStyle 0 color:#ff0000";
+    const { light } = await renderDiagram(source, WIDTH);
+
+    const { label, outline } = DIAGRAM_PALETTES.light;
+    expect([
+      /<text[^>]*fill="#ff0000"/.test(light),
+      light.includes(`.edgeLabel>text[fill^="var("]{fill:${label}}`),
+      light.includes(`.edgeLabel>rect[stroke^="var("]{stroke:${outline}}`),
+    ]).toEqual([true, true, true]);
   });
 });

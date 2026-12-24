@@ -1,4 +1,4 @@
-import mermaid from "mermaid";
+import mermaid, { type MermaidConfig } from "mermaid";
 
 import type { DiagramDrawing } from "@/client/lib/diagram-message";
 
@@ -11,39 +11,47 @@ const FONT_SIZE = "13px";
 type Palette = {
   /** 図の地と、線の上の文字の地。`--background` と同じ。 */
   readonly background: string;
-  /** 文字。`--foreground` と同じ。 */
+  /** 箱の中の文字。`--foreground` と同じ。 */
   readonly text: string;
-  /** 箱の地。`--muted` と同じ。 */
+  /** 線の上の文字。箱より控えめにする。`--muted-foreground` と同じ。 */
+  readonly label: string;
+  /** 箱の地。`--card` と同じ。 */
   readonly fill: string;
-  /** 箱をまとめる枠の地。箱と地の間の濃さにして、中の箱が見えるようにする。 */
+  /** 箱をまとめる枠と、レーンの地。箱と地の間の濃さにして、中の箱が見えるようにする。 */
   readonly group: string;
-  /** 箱の輪郭。`--border` は、図の線としては薄すぎるので、濃くする。 */
+  /** 箱と枠の輪郭。`--border` は、図の線としては薄すぎるので、濃くする。 */
   readonly outline: string;
-  /** 矢印と、つなぐ線。`--muted-foreground` と同じ。 */
+  /** 矢印と、つなぐ線。地との比が 3:1 を超える、いちばん控えめな濃さにする。 */
   readonly line: string;
+  /** 箱の影。地と箱が同じ白になる、明るい配色だけに付ける。 */
+  readonly shadow: string;
 };
 
 /**
  * 明るい配色と暗い配色の、図の色。
  *
- * トークンと同じ色であることは、`render-diagram.medium.test.ts` が確かめる。
+ * トークンと同じ色であることと、線の濃さは、`render-diagram.medium.test.ts` が確かめる。
  */
 export const DIAGRAM_PALETTES = {
   light: {
     background: "#ffffff",
     text: "#0a0a0a",
-    fill: "#f5f5f5",
+    label: "#6f6f6f",
+    fill: "#ffffff",
     group: "#fafafa",
-    outline: "#a3a3a3",
-    line: "#6f6f6f",
+    outline: "#d4d4d4",
+    line: "#8f8f8f",
+    shadow: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.07))",
   },
   dark: {
     background: "#0a0a0a",
     text: "#fafafa",
-    fill: "#262626",
-    group: "#171717",
-    outline: "#6f6f6f",
-    line: "#a1a1a1",
+    label: "#a1a1a1",
+    fill: "#171717",
+    group: "#101010",
+    outline: "#404040",
+    line: "#737373",
+    shadow: "none",
   },
 } as const satisfies Record<"light" | "dark", Palette>;
 
@@ -63,38 +71,77 @@ const LOCKED_KEYS = [
   "look",
 ];
 
-// Mermaid の色の名前に、図の色を割り当てる。名前を挙げない色は、Mermaid が、ここの色から決める。
-function themeVariables(palette: Palette) {
-  const { background, text, fill, group, outline, line } = palette;
+// 見た目を整える図の種類(`mermaid.detectType` の名前)。箱と線でできた図だけである。
+// ほかの種類(マインドマップ、年表、円グラフなど)は、枠線の色を文字に使うなど、同じ変数を別の所に使う。
+// 同じ値を渡すと、文字が読めなくなる。色で項目を見分ける図も多いので、Mermaid の既定のテーマの色を、そのまま使う。
+// 種類を足すときは、明るい配色と暗い配色で描いて、目で見る。
+const REFINED_TYPES: ReadonlySet<string> = new Set([
+  "flowchart-v2",
+  "flowchart-elk",
+  "swimlane",
+  "sequence",
+  "er",
+  "stateDiagram",
+  "classDiagram",
+  "block",
+]);
+
+// 整える種類の図の、色と形。Mermaid のテーマ(`redux`)に重ねる。名前を挙げない値は、テーマのものになる。
+// 形は、矢じりを小さく、線を細くして、箱の中の文字を目立たせる。
+function refinedVariables(palette: Palette) {
+  const { background, text, label, fill, group, outline, line, shadow } =
+    palette;
   return {
     background,
     fontFamily: FONT_FAMILY,
     fontSize: FONT_SIZE,
+    fontWeight: 500,
+    strokeWidth: 1,
+    clusterStrokeWidth: 1,
+    radius: 8,
+    diamondRadius: 4,
+    dropShadow: shadow,
+    arrowheadGap: 3,
+    arrowheadLength: 6,
+    arrowheadWidth: 6.5,
+    nodePaddingX: 16,
+    nodePaddingY: 8,
+    stadiumPaddingX: 32,
+    stadiumPaddingY: 16,
     mainBkg: fill,
-    primaryColor: fill,
-    primaryBorderColor: outline,
-    primaryTextColor: text,
-    secondaryColor: group,
-    tertiaryColor: group,
     nodeBorder: outline,
     nodeTextColor: text,
     textColor: text,
-    titleColor: text,
+    titleColor: label,
     lineColor: line,
-    signalColor: line,
+    arrowheadColor: line,
+    edgeLabelBackground: background,
     clusterBkg: group,
     clusterBorder: outline,
-    edgeLabelBackground: background,
-    noteBkgColor: background,
+    frameBorder: outline,
+    noteBkgColor: group,
     noteBorderColor: outline,
     noteTextColor: text,
-    rowOdd: background,
+    rowOdd: fill,
     rowEven: group,
-    dropShadow: "none",
+    actorTextColor: text,
+    actorLineColor: outline,
+    actorGlyphBand: 0,
+    actorFooterPadding: 0,
+    signalColor: line,
+    signalTextColor: text,
+    sequenceNumberColor: background,
+    labelBoxBorderColor: outline,
+    labelTextColor: label,
+    loopTextColor: label,
+    activationBkgColor: group,
+    activationBorderColor: outline,
   };
 }
 
 // 図の種類ごとの、箱と線の間。Mermaid の既定は広く、箱が3つの図でも、詳細の画面の本文(幅504px)からあふれるので、詰める。
+// 短い言葉の箱は、幅を揃える(`minNodeWidth`)。縦に並ぶ箱の端が揃い、流れを追いやすくなるため。
+// まとめる枠の題は、線と重ならない場所を、Mermaid に選ばせる(`groupTitlePosition`)。
 // シーケンス図の下の端の、同じ名前の繰り返し(`mirrorActors`)は、長い図のためのものなので出さない。
 const SPACING = {
   sequence: {
@@ -107,29 +154,37 @@ const SPACING = {
     mirrorActors: false,
   },
   flowchart: {
-    nodeSpacing: 28,
+    nodeSpacing: 32,
     rankSpacing: 32,
-    padding: 10,
     diagramPadding: 4,
-    minNodeWidth: 0,
+    minNodeWidth: 56,
+    wrappingWidth: 240,
   },
-  state: { nodeSpacing: 28, rankSpacing: 32, padding: 10, minNodeWidth: 0 },
+  state: { nodeSpacing: 32, rankSpacing: 32, minNodeWidth: 56 },
   er: {
     nodeSpacing: 40,
     rankSpacing: 48,
     entityPadding: 10,
     diagramPadding: 4,
   },
-  class: { nodeSpacing: 28, rankSpacing: 36, padding: 10 },
+  class: { nodeSpacing: 32, rankSpacing: 36, padding: 10 },
 } as const;
 
-// 画面の本文と同じ字の滑らかさにする(src/client/index.css の `antialiased`)。画像の中には、ページの指定が届かないため。
-// Mermaid の設定(`themeCSS`)では、この指定が落ちるので、描いた SVG の根の直後に足す。
-const SMOOTHING = "<style>svg{-webkit-font-smoothing:antialiased}</style>";
-
-function smoothed(svg: string): string {
-  return svg.replace(">", () => `>${SMOOTHING}`);
+// Mermaid の変数では変えられない見た目。13 は、`themeCSS` を受け付けないので、描いた SVG の根の直後に足す。
+// - `[ ]` の箱とまとめる枠は、どのテーマでも角ばるので、丸める
+// - 線の上の文字と枠は、線と同じ濃さで目立ちすぎるので、弱める。図の文が決めた色(変数でない値)は、そのまま残す
+function finishingStyle({ label, outline }: Palette): string {
+  return [
+    ".node>rect:only-of-type:not([rx]):not(.outer-path):not(.fork-join){rx:8px}",
+    ".cluster>rect:only-of-type,.note{rx:8px}",
+    `.edgeLabel>rect[stroke^="var("]{stroke:${outline}}`,
+    `.edgeLabel>text[fill^="var("]{fill:${label}}`,
+    ".actor-line,.messageLine0,.messageLine1,.loopLine{stroke-width:1px}",
+  ].join("");
 }
+
+// 画面の本文と同じ字の滑らかさ(src/client/index.css の `antialiased`)。画像の中には、ページの指定が届かないため、図の種類によらず足す。
+const SMOOTHING = "svg{-webkit-font-smoothing:antialiased}";
 
 // 図の文が、自分で色を決めているか。シーケンス図の `rect` と `box`、`style` と `classDef` と `linkStyle` の色、C4 の図の `UpdateElementStyle` と `UpdateRelStyle`、四象限の図の点の `color` である。
 // Mermaid は、これらの語の大文字と小文字を区別しない。
@@ -137,31 +192,57 @@ function smoothed(svg: string): string {
 const OWN_COLOURS =
   /(?:^|[;\n])[ \t]*(?:rect|box)\s|\b(?:style|classDef|linkStyle)\s[^;\n]*(?:fill|stroke|color)\s*:|\bUpdate(?:Element|Rel)Style[ \t]*\(|\][^;\n\]]*\bcolor\s*:/i;
 
+// SVG の根の直後に、CSS を足す。
+function styled(svg: string, css: string): string {
+  return svg.replace(">", () => `><style>${css}</style>`);
+}
+
 // 明るい配色の図に、明るい地を敷く。
 function onLightGround(svg: string): string {
-  return svg.replace(
-    ">",
-    () =>
-      `><style>svg{background:${DIAGRAM_PALETTES.light.background}}</style>`,
-  );
+  return styled(svg, `svg{background:${DIAGRAM_PALETTES.light.background}}`);
+}
+
+/**
+ * 図を描く設定を作る。
+ *
+ * @param theme 画面の配色。
+ * @param refined 見た目を整える種類の図か(`REFINED_TYPES`)。
+ * @returns Mermaid に渡す設定。
+ */
+export function diagramConfig(
+  theme: "light" | "dark",
+  refined: boolean,
+): MermaidConfig {
+  return {
+    securityLevel: "strict",
+    secure: LOCKED_KEYS,
+    ...(refined
+      ? {
+          theme: theme === "light" ? "redux" : "redux-dark",
+          themeVariables: refinedVariables(DIAGRAM_PALETTES[theme]),
+        }
+      : {
+          theme: theme === "light" ? "default" : "dark",
+          themeVariables: { fontFamily: FONT_FAMILY, fontSize: FONT_SIZE },
+        }),
+    fontFamily: FONT_FAMILY,
+    groupTitlePosition: "auto",
+    ...SPACING,
+  };
 }
 
 async function drawIn(
-  palette: Palette,
+  theme: "light" | "dark",
   source: string,
   availableWidth: number,
 ) {
-  return mermaid.render("diagram", source, {
+  const refined = REFINED_TYPES.has(mermaid.detectType(source));
+  const drawn = await mermaid.render("diagram", source, {
     availableWidth,
-    config: {
-      securityLevel: "strict",
-      secure: LOCKED_KEYS,
-      theme: "base",
-      themeVariables: themeVariables(palette),
-      fontFamily: FONT_FAMILY,
-      ...SPACING,
-    },
+    config: diagramConfig(theme, refined),
   });
+  const finishing = refined ? finishingStyle(DIAGRAM_PALETTES[theme]) : "";
+  return { ...drawn, svg: styled(drawn.svg, `${SMOOTHING}${finishing}`) };
 }
 
 /**
@@ -182,13 +263,13 @@ export async function renderDiagram(
   source: string,
   availableWidth: number,
 ): Promise<DiagramDrawing> {
-  const light = await drawIn(DIAGRAM_PALETTES.light, source, availableWidth);
+  const light = await drawIn("light", source, availableWidth);
   const dark = OWN_COLOURS.test(source)
     ? onLightGround(light.svg)
-    : (await drawIn(DIAGRAM_PALETTES.dark, source, availableWidth)).svg;
+    : (await drawIn("dark", source, availableWidth)).svg;
   return {
-    light: smoothed(light.svg),
-    dark: smoothed(dark),
+    light: light.svg,
+    dark,
     width: Math.ceil(light.width),
     height: Math.ceil(light.height),
   };

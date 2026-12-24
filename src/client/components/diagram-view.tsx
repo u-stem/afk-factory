@@ -46,9 +46,10 @@ export function DiagramView({
         </div>
       ) : (
         <>
+          {/* 端の影は、あふれている間(`role` が付く)だけ描く。いつも描くと、端に薄い線が漏れて見える。 */}
           <div
             ref={watchDiagramOverflow}
-            className="scroll-shadow-x overflow-x-auto outline-none focus-visible:rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="overflow-x-auto outline-none [&[role=region]]:scroll-shadow-x focus-visible:rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {(["light", "dark"] as const).map((theme) => (
               <img
@@ -61,7 +62,7 @@ export function DiagramView({
                   maxWidth: `max(100%, ${Math.ceil(drawing.width * MIN_SCALE)}px)`,
                 }}
                 className={cn(
-                  "h-auto",
+                  "mx-auto h-auto",
                   theme === "light" ? "dark:hidden" : "hidden dark:block",
                 )}
               />

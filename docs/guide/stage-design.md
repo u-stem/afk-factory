@@ -20,11 +20,11 @@
 ## どう進むか
 
 ```mermaid
-flowchart TD
-  write[設計を書く] --> read[あなたが読む]
-  read -->|直してほしい| write
-  read -->|承認する| implement[実装へ進む]
-  read -->|分ける案を承認する| split[子の項目に分ける]
+flowchart LR
+  write@{ shape: doc, label: "設計" } --> read{あなたが読む}
+  read -->|承認する| next([実装へ])
+  read -->|分ける案を承認する| split@{ shape: st-rect, label: "子の項目" }
+  read -->|やり直す| write
 ```
 
 ファクトリーが要件と設計の両方を選んだ項目は、止まらずに実装へ進むことがあります。
@@ -63,10 +63,12 @@ flowchart TD
 次の図は、子2が子1に頼るときの例です。
 
 ```mermaid
-flowchart TD
-  parent[親を分ける] --> first[子1の PR]
-  first -->|マージする| second[子2の PR]
-  second -->|マージする| done[親が完了になる]
+flowchart LR
+  parent[親を分ける] --> children
+  subgraph children [子の項目]
+    first[子1の PR] -->|マージする| second[子2の PR]
+  end
+  second -->|マージする| done([親が完了になる])
 ```
 
 - 子は、それぞれ1つの PR になります

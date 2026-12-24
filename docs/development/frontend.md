@@ -120,6 +120,12 @@ Markdown の `mermaid` の囲みコードを、図にする作りである。
 - 少しずつ届く本文は、`DiagramPause` で包み、届き終えるまで図にしない
 - 部品は、次のとおりである
   - `src/client/diagram/`: Web Worker の入口と、描く処理と、図の色と間
+    - 箱と線でできた図は、Mermaid のテーマ（`redux`）と、その変数で整える
+    - ほかの種類の図は、Mermaid の既定のテーマ（`default` と `dark`）のまま描く
+      - 同じ変数を文字の色などに使うので、整える値を渡すと、読めなくなるため
+      - 円グラフのように、色で項目を見分ける図が多いため
+    - 変数で変えられない所だけ、描いた SVG に CSS を足す
+      - Mermaid 13 は、`themeCSS` を受け付けないため
   - `src/server/presentation/diagram-routes.ts`: 上のファイルを包んで配る
     - 開発モードでは、頼まれるたびに包み直す
   - `src/client/lib/diagram-drawer.ts`: スレッドを起こし、1枚ずつ頼み、描いた図を覚える

@@ -50,6 +50,13 @@ describe("DiagramView", () => {
     expect(render(DRAWING)).toContain("max-width:max(100%, 340px)");
   });
 
+  // いつも付けると、あふれていないときも、端に薄い線が漏れて見える。
+  test("shows the shadow of the edges only while the box overflows", () => {
+    expect(render(DRAWING)).toMatch(
+      /class="[^"]*(?<!\S)\[&amp;\[role=region\]\]:scroll-shadow-x/,
+    );
+  });
+
   test("tells the text of the diagram to a screen reader", () => {
     expect(render(DRAWING)).toContain('<pre class="sr-only">A --&gt; B</pre>');
   });
