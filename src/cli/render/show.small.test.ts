@@ -3797,6 +3797,28 @@ describe("renderDetail", () => {
     });
   });
 
+  describe("a pull request with points that a person decides", () => {
+    test("tells how many there are and to decide before the merge", () => {
+      const lines = show(
+        detail({ status: "in_review", openPointCount: 2 }),
+        [run()],
+        [],
+        PLAIN,
+      );
+      const at = lines.indexOf("PR の本文に見てほしい点が2つあります");
+
+      expect(lines[at + 1]).toBe(
+        "  PR で読み、答えを決めてからマージしてください。",
+      );
+    });
+
+    test("tells nothing without a point", () => {
+      const lines = show(detail({ status: "in_review" }), [run()], [], PLAIN);
+
+      expect(lines.join("\n")).not.toContain("見てほしい点");
+    });
+  });
+
   describe("a pull request that conflicts with the default branch", () => {
     test("titles the conflict", () => {
       const lines = show(

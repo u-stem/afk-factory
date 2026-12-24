@@ -163,6 +163,7 @@ const DETAIL: WorkItemDetail = {
   children: [],
   childrenProgress: null,
   pullRequestConflicting: false,
+  openPointCount: 0,
   issue: null,
   pullRequest: null,
   cancelReason: null,
@@ -370,6 +371,8 @@ const CASES: readonly Case[] = [
         "The progress of the children of a parent, for the heading on the screen; the caller counts the children it reads with get_work_item and the trashed ones in split.trashedChildCount, which also tells why the parent does not complete by itself.",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      openPointCount:
+        "A hint for the screen beside the link of the pull request; the points are in the text of the pull request, which the MCP entry does not carry (docs/development/entries.md).",
       patternJudgementPending:
         "A hint for the edit dialog of the screen: whether the factory still has to judge the pattern. The MCP entry cannot hand the choice back to the factory, so it has no use for it (docs/development/entries.md).",
       patternReason:

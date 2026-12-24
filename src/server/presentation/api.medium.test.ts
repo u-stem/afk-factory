@@ -1182,6 +1182,7 @@ describe("assembled API", () => {
         issueClose: null,
         issueLeftover: null,
         pullRequestConflicting: false,
+        openPointCount: 0,
         changeRequest: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),

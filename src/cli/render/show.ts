@@ -56,6 +56,7 @@ import {
 } from "@/shared/issue-leftover-text";
 import { modelsText } from "@/shared/model-text";
 import { nextStepText } from "@/shared/next-step-text";
+import { OPEN_POINTS_ADVICE, openPointsText } from "@/shared/open-points-text";
 import {
   postMergeBandText,
   postMergeProblemOfState,
@@ -579,6 +580,17 @@ function pullRequestConflictLines(
   );
   if (notice === undefined) return [];
   return [env.style.bold(notice.title), ...dimSentence(notice.detail, env), ""];
+}
+
+// PR の本文に、人が決める点が残っているときの節。数の文は、画面の右の欄と同じである。
+function openPointsLines(detail: Detail, env: RenderEnv): string[] {
+  const text = openPointsText(detail);
+  if (text === undefined) return [];
+  return [
+    env.style.bold(`PR の${text}`),
+    ...dimSentence(OPEN_POINTS_ADVICE, env),
+    "",
+  ];
 }
 
 // 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
@@ -1797,6 +1809,7 @@ export function renderDetail(
     "",
     ...commentIntakeLines(detail, env),
     ...pullRequestConflictLines(detail, runs, env),
+    ...openPointsLines(detail, env),
     ...inputRequestLines(detail, env),
     ...changeRequestLines(detail, env),
     ...issueLeftoverLines(detail, env, showReview),

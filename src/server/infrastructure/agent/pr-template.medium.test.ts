@@ -4,7 +4,7 @@ import { verifiedCommands } from "@/server/domain/body-commands";
 import { FACTORY_PR_TEMPLATE } from "@/server/infrastructure/agent/extension-files";
 
 describe("the bundled pull request template", () => {
-  // 頼む文と、本文の主張の確かめが、この2つの欄を名前で指す。
+  // 頼む文と、本文の主張の確かめが、この欄を名前で指す。
   test.each(["## 見てほしい点", "## 確認したこと"])(
     "has the section %s that the prompts and the checks name",
     (heading) => {
@@ -24,6 +24,22 @@ describe("the bundled pull request template", () => {
     const [, scope = ""] = FACTORY_PR_TEMPLATE.split("## 影響の範囲");
 
     expect(scope.split("\n## ")[0]).toContain("なければ「なし」と書く");
+  });
+
+  test("tells the reader not to merge before the points are answered", () => {
+    const [, points = ""] = FACTORY_PR_TEMPLATE.split("## 見てほしい点");
+
+    expect(points.split("\n## ")[0]).toContain(
+      "> 答えが出るまで、マージしないでください。",
+    );
+  });
+
+  test("asks for at most three points, each with what happens without an answer", () => {
+    const [, points = ""] = FACTORY_PR_TEMPLATE.split("## 見てほしい点");
+
+    expect(points.split("\n## ")[0]).toMatch(
+      /3つまで[^]*「答えがなければ: こう扱う」/,
+    );
   });
 
   test("does not hold a command that would be read as something that was run", () => {

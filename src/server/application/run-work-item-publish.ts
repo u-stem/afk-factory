@@ -394,6 +394,17 @@ function headsBeforeFix(context: RunContext, head: string): string[] {
     );
 }
 
+// この実行のレビューの指摘に、確かめ切れなかった `must` があるか。PR の本文で、人に聞かせる。
+function hasUnconfirmedFinding(context: RunContext): boolean {
+  return context.deps.prePrReviews
+    .listFixesByRun(context.run.id)
+    .some(
+      (fix) =>
+        fix.state === "finished" &&
+        fix.findings.some(({ status }) => status === "unconfirmed"),
+    );
+}
+
 // PR を作る手順のうち、走査から、印と変更の要約と危険度を決めるまで。検証した先頭ごとに行う。
 // PR 前のレビューの指摘を直したときは、直したコミットで、もう一度行う。
 type PushPlan = {
@@ -839,6 +850,7 @@ export async function writePrText(
           from: changesBaseOf(context),
           to: head,
         }),
+        hasUnconfirmedFinding(context),
       ),
     context.deps.prText,
   );

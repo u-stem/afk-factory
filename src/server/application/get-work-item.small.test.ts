@@ -219,6 +219,8 @@ function setUp(
     backoffUntilMs?: number;
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
     conflictingRunIds?: readonly string[];
+    /** PR の本文の控え。新しい順。 */
+    prBody?: string | readonly string[] | undefined;
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
     /** 記録が持つ、元の Issue の変化。省くと、ない。 */
@@ -389,7 +391,13 @@ function setUp(
     },
     leftovers: { findTarget: () => intake.leftover },
     runs: {
-      prBodies: () => [omissionsSection([])],
+      // 控えは、PR を作った実行の ID で引く。ほかの ID では、何もない。
+      prBodies: (originRunId) =>
+        "prBody" in intake
+          ? originRunId === RUN.id
+            ? [intake.prBody ?? []].flat()
+            : []
+          : [omissionsSection([])],
       listByWorkItem: () => [
         ...newer,
         ...(latestRunResult === null
@@ -539,6 +547,7 @@ describe("createGetWorkItem", () => {
       childrenProgress: null,
       changeRequest: null,
       pullRequestConflicting: false,
+      openPointCount: 0,
       issue: null,
       pullRequest: null,
       cancelReason: null,
@@ -2363,6 +2372,37 @@ describe("an investigation", () => {
   });
 });
 
+describe("openPointCount", () => {
+  const BODY = "## 見てほしい点\n\n- a か\n- b か";
+
+  const countOf = (
+    status: WorkItem["status"],
+    prBody: string | readonly string[] | undefined,
+    result: "succeeded" | null = "succeeded",
+  ) =>
+    setUp({ ...ITEM, status }, undefined, result, undefined, [], { prBody })(
+      "id-1",
+    )?.openPointCount;
+
+  test("counts the points in the newest body of the pull request", () => {
+    const older = "## 見てほしい点\n\n- a か\n- b か\n- c か";
+
+    expect(countOf("in_review", [BODY, older])).toBe(2);
+  });
+
+  test("is 0 after the pull request left the review", () => {
+    expect(countOf("done", BODY)).toBe(0);
+  });
+
+  test("is 0 for an item without a run", () => {
+    expect(countOf("in_review", BODY, null)).toBe(0);
+  });
+
+  test("is 0 when the factory kept no body", () => {
+    expect(countOf("in_review", undefined)).toBe(0);
+  });
+});
+
 describe("pullRequestConflicting", () => {
   test("is true for an item in review whose pull request conflicts", () => {
     const getWorkItem = setUp(
@@ -2515,6 +2555,7 @@ describe("the links between an item and the review of its pull request", () => {
 
     expect(getWorkItem("id-1")).toMatchObject({
       pullRequestConflicting: true,
+      openPointCount: 0,
       factoryWait: { reason: "reviewing", reviewNumber: 2 },
     });
   });
