@@ -118,6 +118,7 @@ describe("changedNames", () => {
     "# note",
     '@app.route("/")',
     "  @cached",
+    "@Component({",
   ])(
     "does not count a line that may belong to the next declaration (%p)",
     (line) => {
@@ -126,6 +127,16 @@ describe("changedNames", () => {
       expect(changedNames(diff).names).toEqual([]);
     },
   );
+
+  test("counts a field that follows a decorator in the same line", () => {
+    const diff = diffOf(
+      "src/a.ts",
+      ["-  @Column() email: string;", "+  @Column() email: number;"],
+      "export class User {",
+    );
+
+    expect(changedNames(diff).names).toEqual(["User"]);
+  });
 
   test("keeps the declaration over a signature that spans lines", () => {
     const diff = diffOf("src/a.ts", [

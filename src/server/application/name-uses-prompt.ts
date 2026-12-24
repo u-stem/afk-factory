@@ -15,7 +15,7 @@ const LABEL = "name-uses";
  *
  * 名前もパスも、リポジトリの中身が決めるので、信頼しないデータとして渡す。
  *
- * @param uses 集めた使用箇所。null か、どの名前も省いたときは、区切りを作らない。
+ * @param uses 集めた使用箇所。null なら、区切りを作らない。
  */
 export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
   if (uses === null) return [];
