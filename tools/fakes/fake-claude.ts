@@ -742,6 +742,8 @@ export function prText(title: string | null): { title: string; body: string } {
     body: [
       "## 何を変えたか",
       `${name}。`,
+      "## 影響の範囲",
+      "なし",
       "## 見てほしい点",
       "なし",
       "## 確認したこと",

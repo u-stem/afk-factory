@@ -12,6 +12,20 @@ describe("the bundled pull request template", () => {
     },
   );
 
+  test("asks for what else the change affects right after what it changes", () => {
+    const headings = FACTORY_PR_TEMPLATE.split("\n").filter((line) =>
+      line.startsWith("## "),
+    );
+
+    expect(headings.slice(0, 2)).toEqual(["## 何を変えたか", "## 影響の範囲"]);
+  });
+
+  test("asks to say so when the change affects nothing else", () => {
+    const [, scope = ""] = FACTORY_PR_TEMPLATE.split("## 影響の範囲");
+
+    expect(scope.split("\n## ")[0]).toContain("なければ「なし」と書く");
+  });
+
   test("does not hold a command that would be read as something that was run", () => {
     expect(verifiedCommands(FACTORY_PR_TEMPLATE)).toEqual([]);
   });
