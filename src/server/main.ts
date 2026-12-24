@@ -2608,12 +2608,13 @@ const apiUseCases: ApiUseCases = {
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
-  // 実行の操作の録画を返す。画面だけが読む。
+  // 設計に添えた画面の見本を返す。画面だけが読む。
   readDesignMockup: createReadDesignMockup({
     workItems: repository,
     runs: runRepository,
     designMockups: createSqliteDesignMockupRepository(db),
   }),
+  // 実行の操作の録画を返す。画面だけが読む。
   readRecording: createReadRecording({
     workItems: repository,
     runs: runRepository,

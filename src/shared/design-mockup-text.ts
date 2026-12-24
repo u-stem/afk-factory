@@ -31,6 +31,7 @@ const REASON_TEXTS = {
  * 見本を作らなかった理由(`not_needed`)は、エージェントが書いた文なので、ここに入れない。出すかは、呼ぶ側が決める。
  *
  * @param mockup 見本を作れなかったか、作り始めなかった結果。
+ * @returns 理由を括弧に入れた1文。
  */
 export function missingMockupText(
   mockup: Extract<MockupView, { outcome: "failed" | "skipped" }>,
@@ -43,6 +44,7 @@ export function missingMockupText(
  *
  * @param mockup 見本を作った結果。
  * @param showText エージェントが書いた文を出してよいか。端末の外では偽で、画面がない変更の理由を「なし」にする。
+ * @returns 見出しを付けた1行。
  */
 export function mockupLine(mockup: MockupView, showText: boolean): string {
   switch (mockup.outcome) {

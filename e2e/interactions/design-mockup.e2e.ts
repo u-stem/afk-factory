@@ -1,7 +1,7 @@
 /**
  * 設計に添えた画面の見本が、外へ通信しないことと、キーボードで大きく開けることを確かめる。
  *
- * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` にある。
+ * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` と、同じ所の `sanitize-mockup.ts` にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -22,6 +22,7 @@ const openMockup = (page: Page) =>
 
 // 外の URL を読もうとする見本。押す所は、`data-press` を持つ。
 const hostileMockup = (outside: string) => `<!doctype html><html><head>
+<link rel="preconnect" href="${outside}"><link rel="dns-prefetch" href="${outside}">
 <meta http-equiv="refresh" content="0;url=${outside}/refresh">
 <link rel="stylesheet" href="${outside}/css"><link rel="prefetch" href="${outside}/prefetch">
 <style>@import url("${outside}/import");@font-face{font-family:f;src:url("${outside}/font")}body{font-family:f;background:url("${outside}/background")}</style>
@@ -30,6 +31,7 @@ const hostileMockup = (outside: string) => `<!doctype html><html><head>
 <form action="${outside}/form"><button data-press>送る</button></form>
 <a data-press href="${outside}/new-tab" target="_blank">新しいタブ</a>
 <a data-press href="${outside}/top" target="_top">上の画面</a>
+<a data-press href="#here">見本の中</a>
 <a data-press href="${outside}/link" ping="${outside}/ping">リンク</a>
 </body></html>`;
 
@@ -57,17 +59,20 @@ test.describe("a mockup that tries to reach the network", () => {
     await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
     await openMockup(page);
     const opened = page.url();
-    const targets = page
-      .frameLocator('iframe[title="画面の見本"]')
-      .locator("[data-press]");
-    await expect(targets).toHaveCount(4);
+    const mockup = page.frameLocator('iframe[title="画面の見本"]');
+    const targets = mockup.locator("[data-press]");
+    await expect(targets).toHaveCount(5);
 
-    // 最後のリンクは、枠の中の移動を試みるので、枠の中身が消える。並びの順に押す。
-    for (const index of [0, 1, 2, 3]) await targets.nth(index).click();
+    // 先につなぐ指定は、要求を出さず、テストのブラウザでは接続も起きない。残っていないことを確かめる。
+    await expect(mockup.locator("link, iframe, a[href]")).toHaveCount(0);
+
+    for (const index of [0, 1, 2, 3, 4]) await targets.nth(index).click();
     // 通信しないことは、待つ相手がない。止まっていなければ届くだけの間を置く。
     await page.waitForTimeout(500);
 
     expect([reached, page.url()]).toEqual([[], opened]);
+    // 押した後も、見本が空にならずに残る。
+    await expect(targets).toHaveCount(5);
   });
 });
 

@@ -43,6 +43,7 @@ function parseOpenPoints(text: string | null): readonly string[] | undefined {
  * 値を知らないか、組が合わない行は、作れなかった記録(`unreadable_record`)にする。設計まで読めなくしないためである。
  *
  * @param row 見本の行。
+ * @returns 見本の結果と、設計に合わせる決まっていない点と指紋。
  */
 export function readMockupHead(row: MockupHead): ReadHead {
   const { outcome, reason, digest } = row;

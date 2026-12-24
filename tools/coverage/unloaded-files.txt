@@ -83,6 +83,7 @@ src/client/features/work-items/hooks/use-work-item-dialog-lifecycle.ts
 src/client/features/work-items/hooks/use-work-item-order.ts
 src/client/features/work-items/lib/row-presence.ts
 src/client/features/work-items/lib/row-target.ts
+src/client/features/work-items/lib/sanitize-mockup.ts
 src/client/hooks/use-accent.ts
 src/client/hooks/use-back-target.ts
 src/client/hooks/use-brief-confirmation.ts

@@ -79,6 +79,7 @@ export type DesignMockup = {
  * 見本の内容の指紋を取るための文。人が見るもの(HTML と、決まっていない点)のすべてを含む。
  *
  * @param mockup 作った見本。
+ * @returns 同じ内容なら、同じになる文。
  */
 export function canonicalMockupText({ html, openPoints }: DrawnMockup): string {
   return JSON.stringify([html, openPoints]);

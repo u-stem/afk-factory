@@ -1552,14 +1552,14 @@
 - 見本は、隔離した枠（`iframe`）の中に描く
   - 見本は、エージェントが書いた、信頼しない HTML だからである
   - スクリプトと、外への通信と、枠の外への移動を止める
-  - 次の3つを重ねる
+  - 次の4つを重ねる
+    - 渡す前に、DOMPurify で、先につなぐ指定（`<link>`）と、リンクの行き先を取り除く
     - 枠の `sandbox` を空にする
     - 枠の中の文書に、CSP を付ける
     - アプリの `src/client/index.html` に、`frame-src 'none'` の CSP を付ける
-  - どれか1つを外すと、通信が漏れる
-    - 理由の SSOT は、次にある
-      - `src/client/features/work-items/lib/mockup-document.ts`
-    - `e2e/interactions/design-mockup.e2e.ts` が、通信が0件であることを確かめる
+  - それぞれが何を止めるかの SSOT は、次にある
+    - `src/client/features/work-items/lib/mockup-document.ts`
+    - `e2e/interactions/design-mockup.e2e.ts` が、外への要求が0件であることを確かめる
 - 枠の高さは、画面の高さの6割に決める
   - 中の高さは、スクリプトを止めているので測れないため
   - 読む間も、同じ高さを空けておく

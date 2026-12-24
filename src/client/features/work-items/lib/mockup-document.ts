@@ -5,8 +5,9 @@ const MOCKUP_CSP =
 /**
  * 画面の見本の HTML を、隔離した枠(`iframe` の `srcdoc`)に渡す文書にする。
  *
- * 見本は、エージェントが書いた信頼しない HTML である。次の3つを重ねて、外へ通信させない。どれか1つを外すと、通信が漏れる。
+ * 見本は、エージェントが書いた信頼しない HTML である。次の4つを重ねて、外へ通信させない。
  *
+ * - 渡す前の `sanitizeMockup`: 先につなぐ指定と、リンクの行き先を取り除く
  * - 枠の `sandbox=""`: スクリプト、フォームの送信、新しいタブ、親のページの移動を止める
  * - この文書の CSP: 画像、CSS、フォント、入れ子の枠などの読み込みを止める
  * - アプリの `index.html` の `frame-src 'none'`: 枠の中のリンクを押したときの移動を止める
@@ -14,7 +15,7 @@ const MOCKUP_CSP =
  * CSP は、見本の文より先に置く。見本が `<!doctype html>` や `<head>` から始まっても、`<head>` の先頭に入り、最初から効く。
  * 後から来る `<!doctype html>` は、読み飛ばされる。先頭に自分の `<!doctype html>` を置くのは、古い互換の形で描かせないためである。
  *
- * @param html 見本の HTML。
+ * @param html `sanitizeMockup` を通した見本の HTML。
  * @returns `srcdoc` に渡す文書。
  */
 export function mockupDocument(html: string): string {

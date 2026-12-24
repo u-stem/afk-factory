@@ -13,7 +13,6 @@ import {
 } from "@/client/components/ui/dialog";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { useDesignMockup } from "@/client/features/work-items/hooks/use-design-mockup";
-import { mockupDocument } from "@/client/features/work-items/lib/mockup-document";
 import { isFocusLost } from "@/client/lib/main-content";
 import { EASE_OUT } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -24,16 +23,22 @@ import {
 } from "@/shared/design-mockup-text";
 import type { GateContent } from "@/shared/gate-review";
 
-// 見本を描く、隔離した枠。隔離の決まりは `mockupDocument` にある。
+// 見本を描く、隔離した枠。隔離の決まりは `mockupDocument` にある。`srcDoc` には、`useDesignMockup` が作った文書だけを渡す。
 // 見本は明るい配色で書かれるので、画面が暗い配色でも、枠の地を白にし、明るい配色で描く。
 // `sandbox` は空にする。値を足すと、見本のスクリプトや移動が動く。
-function MockupFrame({ html, className }: { html: string; className: string }) {
+function MockupFrame({
+  srcDoc,
+  className,
+}: {
+  srcDoc: string;
+  className: string;
+}) {
   return (
     <iframe
       title={MOCKUP_LABEL}
       sandbox=""
       referrerPolicy="no-referrer"
-      srcDoc={mockupDocument(html)}
+      srcDoc={srcDoc}
       style={{ colorScheme: "light" }}
       className={cn("block w-full bg-white", className)}
     />
@@ -43,10 +48,10 @@ function MockupFrame({ html, className }: { html: string; className: string }) {
 // 見本を画面いっぱいに出すダイアログと、それを開くボタン。開閉の動きは、入力のダイアログ(`FormDialog`)と揃える。
 // 「再読み込み」を押して読めたとき(`takesFocus`)は、ボタンが消えて行き場を失ったフォーカスを、開くボタンが受ける。
 function EnlargeDialog({
-  html,
+  srcDoc,
   takesFocus,
 }: {
-  html: string;
+  srcDoc: string;
   takesFocus: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -121,7 +126,7 @@ function EnlargeDialog({
                     </Button>
                   </DialogClose>
                 </div>
-                <MockupFrame html={html} className="min-h-0 flex-1" />
+                <MockupFrame srcDoc={srcDoc} className="min-h-0 flex-1" />
               </m.div>
             </DialogPrimitive.Content>
           </DialogPrimitive.Portal>
@@ -138,7 +143,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">{MOCKUP_LABEL}</p>
         {mockup.kind === "ready" && (
-          <EnlargeDialog html={mockup.html} takesFocus={reloaded} />
+          <EnlargeDialog srcDoc={mockup.document} takesFocus={reloaded} />
         )}
       </div>
       <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">
@@ -159,7 +164,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
           className="mt-2 h-[60svh] overflow-hidden rounded-lg border border-border bg-white"
         >
           {mockup.kind === "ready" && (
-            <MockupFrame html={mockup.html} className="h-full" />
+            <MockupFrame srcDoc={mockup.document} className="h-full" />
           )}
         </div>
       )}
@@ -189,7 +194,8 @@ export function DesignMockup({
   const mockup = gate.document === "design" ? gate.content.mockup : null;
   if (mockup === null) return null;
   if (mockup.outcome === "drawn") {
-    return <DrawnMockup itemId={itemId} runId={runId} />;
+    // 実行が替わったら、前の実行の見本を残さず、読むところから始める。承認のボタンの上に、違う見本を出さないため。
+    return <DrawnMockup key={runId} itemId={itemId} runId={runId} />;
   }
   return (
     <div>
