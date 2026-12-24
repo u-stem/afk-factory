@@ -12,9 +12,12 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import {
+  REVIEW_METHODS,
+  WORK_METHODS,
+} from "@/server/application/bundled-methods.test-support";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
-import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import { existingInstructionPath } from "@/server/domain/claude-md";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import {
@@ -41,6 +44,9 @@ import {
 } from "@/server/infrastructure/agent/extension-files";
 import { removeInstructionNotes } from "@/server/infrastructure/agent/instruction-notes";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
+
+// 設計の節の書き方のファイル。頼みの文に入れずに、エージェントに読ませる。
+const SECTION_METHOD = /^afk-design-/;
 
 const FULL_NAME = "acme/blog";
 
@@ -255,13 +261,17 @@ describe("loadFactoryFiles", () => {
     );
   });
 
-  // 見方をファイルに移す前と、頼みの文が変わらないことは、この見本を使う `review-aspect-prompt.small.test.ts` が確かめる。
-  test("bundles what each aspect of a review looks for", () => {
+  // 頼みの文のテストは、この見本を使う。食い違うと、エージェントに渡らない文を確かめることになる。
+  test("bundles the methods that the tests of the prompts use", () => {
     expect(
       FACTORY_STAGE.methods
-        ?.filter(({ name }) => name.startsWith("afk-review-"))
+        ?.filter(({ name }) => !SECTION_METHOD.test(name))
         .map(({ name, content }) => ({ name, content: content.trim() })),
-    ).toEqual(REVIEW_METHODS.toSorted((a, b) => (a.name < b.name ? -1 : 1)));
+    ).toEqual(
+      [...WORK_METHODS, ...REVIEW_METHODS].toSorted((x, y) =>
+        x.name < y.name ? -1 : 1,
+      ),
+    );
   });
 
   test("starts even when the system left a hidden file among the methods", async () => {

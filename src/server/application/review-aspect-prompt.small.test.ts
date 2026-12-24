@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { REVIEW_METHODS } from "@/server/application/bundled-methods.test-support";
 import {
   aspectFieldLine,
   aspectLines,
 } from "@/server/application/review-aspect-prompt";
-import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 
 // 頼みのうち、観点ごとの行だけを取り出す。

@@ -277,6 +277,7 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       redo === undefined
         ? undefined
         : objectionsBeforeRedo(context, redo.previous.runId),
+      context.methods,
     ),
   readableFiles: ({ extensionDir, methods }) =>
     Object.values(designMethodsIn(extensionDir, methods)),

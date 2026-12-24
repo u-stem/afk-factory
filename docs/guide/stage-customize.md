@@ -25,16 +25,15 @@
 
 次のファイルを、リポジトリの既定のブランチに入れます。
 
-| したいこと                       | 書く所                                     |
-| -------------------------------- | ------------------------------------------ |
-| 書き方や決まりを守らせる         | `CLAUDE.md`（なければ `AGENTS.md`）        |
-| 必ず通す検証を決める             | `.afk-factory/config.json` の `checks`     |
-| 作業の前にコマンドを流す         | `.afk-factory/config.json` の `setup`      |
-| PR の本文に欄を足す              | `.afk-factory/config.json` の `prTemplate` |
-| 作業の手順を教える               | `.claude/skills/`                          |
-| 使わせない道具やコマンドを決める | `.claude/settings.json` の `permissions`   |
-| 設計の節の書き方を変える         | `.afk-factory/methods/`                    |
-| レビューで見ることを変える       | `.afk-factory/methods/`                    |
+| したいこと                           | 書く所                                     |
+| ------------------------------------ | ------------------------------------------ |
+| 書き方や決まりを守らせる             | `CLAUDE.md`（なければ `AGENTS.md`）        |
+| 必ず通す検証を決める                 | `.afk-factory/config.json` の `checks`     |
+| 作業の前にコマンドを流す             | `.afk-factory/config.json` の `setup`      |
+| PR の本文に欄を足す                  | `.afk-factory/config.json` の `prTemplate` |
+| 作業の手順を教える                   | `.claude/skills/`                          |
+| 使わせない道具やコマンドを決める     | `.claude/settings.json` の `permissions`   |
+| 設計、実装、レビューの進め方を変える | `.afk-factory/methods/`                    |
 
 - サブフォルダにある `CLAUDE.md` は、読みません
   - `@` で取り込んだファイルも、読みません
@@ -42,7 +41,9 @@
   - 要件、設計、PR 前のレビューで守らせたいことは、指示のファイルに書きます
 - リポジトリのフックは、動かしません
 - `.afk-factory/methods/` に同じ名前のファイルを置くと、同梱のものと入れ替わります
-  - 例: `afk-design-data.md` は、データの節の書き方です
+  - 例: `afk-implement.md` は、実装の進め方です
+    - 直しには渡さないので、直しでも守らせる決まりは、指示のファイルに書きます
+  - 例: `afk-design-data.md` は、設計の、データの節の書き方です
   - 例: `afk-review-security.md` は、攻撃する人の立場で見ることです
   - 置ける名前は、AFK Factory の `docs/reference/repositories.md` にあります
 
@@ -54,7 +55,7 @@
 - 「新しく作る」を押すと、ひな形の入ったリポジトリを作れます
 - 指示は、直下の `instructions.md` に書きます
 - skill、MCP サーバー、フックも置けます
-- 設計の節の書き方と、レビューで見ることは、`methods/` に置きます
+- 設計、実装、レビューの進め方は、`methods/` に置きます
 
 1回の実行に使える時間と金額も、プロダクトの設定で変えられます。
 
