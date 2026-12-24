@@ -59,6 +59,7 @@ export function ProductSettingsPage({
         {/* 後から、検証やエージェントへの指示などの節を、この下に足す。削除の節は、いつも最後に置く。 */}
         <RepositoriesSection
           product={product}
+          scheduledChecks={scheduledChecks}
           focusOnArrival={arrival === "repository"}
           focusRepository={focusRepository}
         />

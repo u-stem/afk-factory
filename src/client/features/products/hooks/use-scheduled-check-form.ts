@@ -31,7 +31,7 @@ type Shown = NonNullable<ScheduledCheckRow["registration"]>;
  *
  * @param open ダイアログが開いているか。
  * @param productId プロダクトの ID。
- * @param row 流し方を決める行。`registration` と `name` を持つ行だけを渡す。
+ * @param row 流し方を決める行の、開いたときの姿。`registration` と `name` を持つ行だけを渡す。
  * @param close ダイアログを閉じる関数。
  * @param restoreFocus 閉じる動きが終わったときに、フォーカスを戻す関数。
  * @param discardFocusReturn 画面を移ったせいで閉じ終えたときに、`restoreFocus` の代わりに呼ぶ関数。

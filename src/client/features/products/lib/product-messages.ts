@@ -19,10 +19,19 @@ const RESTORE_FAILED_MESSAGE = "元に戻せませんでした。もう一度お
  * 名前と後ろの文を分けて返す。長い名前でも、トーストが名前だけを切り、「削除しました」を残せるようにするため。
  *
  * @param name 消したプロダクトの名前。
+ * @param checksSwitchedOff 入にしていた定期の確認を、一緒に切にしたか。「元に戻す」でも入に戻らないので、伝える。
  * @returns 括弧に入れる名前と、括弧の後ろの文。
  */
-export function productDeletedMessage(name: string): QuotedMessage {
-  return { quoted: name, after: "を削除しました" };
+export function productDeletedMessage(
+  name: string,
+  checksSwitchedOff: boolean,
+): QuotedMessage {
+  return {
+    quoted: name,
+    after: checksSwitchedOff
+      ? "を削除しました。定期の確認は切になりました。"
+      : "を削除しました",
+  };
 }
 
 /**
@@ -90,10 +99,15 @@ export function repositoryAddedMessage(fullName: string): string {
  * リポジトリを外したことを知らせる文。
  *
  * @param fullName 外したリポジトリの `owner/name`。
+ * @param checksRemoved 定期の確認の流し方も、一緒に消えたか。「元に戻す」でも戻らないので、伝える。
  * @returns トーストの文。
  */
-export function repositoryRemovedMessage(fullName: string): string {
-  return `${fullName} を外しました。`;
+export function repositoryRemovedMessage(
+  fullName: string,
+  checksRemoved: boolean,
+): string {
+  const removed = `${fullName} を外しました。`;
+  return checksRemoved ? `${removed}定期の確認の設定も消えました。` : removed;
 }
 
 /** リポジトリを外すのに失敗したときの文。見つからない(404)ときは、文を出さずに読み直す。 */

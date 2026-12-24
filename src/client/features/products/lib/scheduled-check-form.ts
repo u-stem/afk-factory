@@ -4,7 +4,7 @@ import type {
   ScheduledCheckSchedule,
 } from "@/client/features/products/api/products-api";
 import { PRODUCT_NOT_FOUND_MESSAGE } from "@/client/features/products/lib/product-errors";
-import { connectionFailureMessage } from "@/client/lib/form-errors";
+import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import { scheduleText } from "@/shared/scheduled-check-text";
 
 /** 間隔の選択肢。 */
@@ -114,15 +114,20 @@ const REFUSED_MESSAGES = {
 export function saveScheduledCheckFailureMessage(
   failure: SaveScheduledCheckFailure,
 ): string {
-  const { reason } = failure;
-  return reason === "network" || reason === "server"
-    ? connectionFailureMessage(reason)
-    : REFUSED_MESSAGES[reason];
+  switch (failure.reason) {
+    case "gh":
+    case "network":
+    case "server":
+      return recheckFailureMessage(failure);
+    default:
+      return REFUSED_MESSAGES[failure.reason];
+  }
 }
 
 /**
  * 流し方の保存の失敗を、同じ値のままやり直せるか。
  *
+ * gh で問い合わせられなかったときは、やり直せば通ることがある。
  * 断られたときは、ファイルかほかの設定が変わっているので、やり直しても通らない。今の行を読み直して見せる。
  *
  * @param reason 失敗の理由。
@@ -130,7 +135,7 @@ export function saveScheduledCheckFailureMessage(
 export function canRetryScheduledCheckSave(
   reason: SaveScheduledCheckFailure["reason"],
 ): boolean {
-  return reason === "network" || reason === "server";
+  return reason === "gh" || reason === "network" || reason === "server";
 }
 
 // 流し方を使えない状態の文。設定が使えるときと、認め直しを待つときは、別の表示にする。
@@ -153,7 +158,19 @@ export function scheduledCheckStateText(
   if (row.state === "command_changed") return COMMAND_CHANGED_TITLE;
   if (row.state !== "ready") return STATE_TEXTS[row.state];
   if (row.setting === null) return STATE_TEXTS.unset;
-  const { enabled, schedule, passGhLogin } = row.setting;
+  return scheduledCheckSettingText(row.setting);
+}
+
+/**
+ * 人が決めた流し方の文。
+ *
+ * @param setting 流し方。
+ * @returns 「入（毎月31日 7:30）、gh のログインを渡します」など。gh のログインを渡さないときは、言わない。
+ */
+export function scheduledCheckSettingText(
+  setting: NonNullable<ScheduledCheckRow["setting"]>,
+): string {
+  const { enabled, schedule, passGhLogin } = setting;
   const parts = [
     `${enabled ? "入" : "切"}（${scheduleText(schedule)}）`,
     ...(passGhLogin ? ["gh のログインを渡します"] : []),

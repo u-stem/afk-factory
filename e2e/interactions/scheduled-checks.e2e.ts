@@ -1,6 +1,7 @@
 /**
  * プロダクトの設定の画面の「定期の確認」で、流し方を決めることと、変わったコマンドを認め直すことを確かめる。
  *
+ * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
  * 設定のファイルの登録と、流し方の行は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
  * 設定をサーバーに書くので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
  * 決まりの SSOT は docs/ui/products.md の「定期の確認」にある。
@@ -10,14 +11,22 @@ import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
 import type { Page } from "@playwright/test";
 import { stableId } from "@tools/showcase/context";
 
+import type {
+  ProductDetail,
+  ScheduledCheckRow,
+} from "@/client/features/products/api/products-api";
+
 import { openScreen } from "./screen";
 
 const test = pipelineTest({ showcase: true });
 
+const PRODUCT_ID = stableId("product", "store");
+const ADDED_ID = "0192ce07-0000-7000-8000-0000000000aa";
+const CHECKS_API = `/api/products/${PRODUCT_ID}/scheduled-checks`;
+
 // 行は、開いた後の読み直しが終わると出る。
 async function openRow(page: Page, url: string, name: string) {
-  const id = stableId("product", "store");
-  await openScreen(page, `${url}/products/${id}/settings`, /ストア/);
+  await openScreen(page, `${url}/products/${PRODUCT_ID}/settings`, /ストア/);
   return page
     .getByRole("region", { name: "定期の確認" })
     .getByRole("group", { name: `${name}（acme/store-web）`, exact: true });
@@ -68,6 +77,11 @@ test("a command that changed waits until the user approves the new one", async (
     row.getByText("bun run contract --provider payments --strict"),
   ).toBeVisible();
 
+  // 認めると掛かる流し方を、押す前に見せる。
+  await expect(
+    row.getByRole("definition").filter({ hasText: "gh のログインを渡します" }),
+  ).toHaveText("入（毎月31日 7:30）、gh のログインを渡します");
+
   await row.getByRole("button", { name: "新しいコマンドを認める" }).click();
 
   await expect(row).toHaveAccessibleDescription(
@@ -76,4 +90,120 @@ test("a command that changed waits until the user approves the new one", async (
   await expect(
     row.getByText("bun run contract --provider payments", { exact: true }),
   ).toBeHidden();
+});
+
+test("a refused save keeps the dialog and what was typed, and tells why", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "依存の脆弱性");
+  await row.getByRole("button", { name: "流し方を変更" }).click();
+  const dialog = page.getByRole("dialog", { name: "定期の確認の設定" });
+  await dialog.getByLabel("時刻").fill("07:30");
+
+  // 設定のファイルが読めなくなり、行は登録を失う。
+  let saves = 0;
+  await page.route(
+    (url) => url.pathname === CHECKS_API,
+    async (route) => {
+      if (route.request().method() === "PUT") {
+        saves += 1;
+        // 断るのは、ダイアログの保存だけ。
+        if (saves > 1) {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          status: 409,
+          json: { error: "Conflict", reason: "config_unreadable" },
+        });
+        return;
+      }
+      const response = await route.fetch();
+      const { items }: { items: ScheduledCheckRow[] } = await response.json();
+      const unreadable = items
+        .filter(({ setting }) => setting !== null)
+        .map((item) => ({
+          ...item,
+          state: "config_unreadable",
+          registration: null,
+        }));
+      await route.fulfill({ response, json: { items: unreadable } });
+    },
+  );
+  await dialog.getByRole("button", { name: "保存" }).click();
+
+  await expect(
+    page.getByText("設定のファイルがないか、読めません").first(),
+  ).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "設定のファイルを読めないので、保存できません。",
+  );
+  await expect(dialog.getByLabel("時刻")).toHaveValue("07:30");
+  await expect(dialog.getByText("bun audit")).toBeVisible();
+
+  // 開いたボタンがもうないので、フォーカスは行の名前へ移る。
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(row.getByText("依存の脆弱性acme/store-web")).toBeFocused();
+
+  // ファイルを読めない間も、流すのをやめられる。
+  await row.getByRole("button", { name: "切にする" }).press("Enter");
+  await expect(
+    page.getByText("「依存の脆弱性（acme/store-web）」を切にしました。"),
+  ).toBeVisible();
+});
+
+test("deleting a check that left the file moves the focus to the heading", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "古い画像の検査");
+  await row.getByRole("button", { name: "設定を削除" }).press("Enter");
+
+  await expect(row).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "定期の確認", exact: true }),
+  ).toBeFocused();
+});
+
+test("a repository that appears during a refresh is read after it", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "古い画像の検査");
+  let refreshes = 0;
+  const first = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === `${CHECKS_API}/refresh`,
+    async (route) => {
+      refreshes += 1;
+      if (refreshes === 1) await first.promise;
+      await route.fulfill({ status: 204 });
+    },
+  );
+  await page.reload();
+  await expect.poll(() => refreshes).toBe(1);
+
+  // 読み直しの途中で、リポジトリが1つ増える。設定を削除すると、画面のデータが読み直される。
+  await page.route(
+    (url) => url.pathname === `/api/products/${PRODUCT_ID}`,
+    async (route) => {
+      const response = await route.fetch();
+      const product: ProductDetail = await response.json();
+      const [known] = product.repositories;
+      if (known === undefined) throw new Error("No repository in the showcase");
+      const added = { ...known, id: ADDED_ID, fullName: "acme/added" };
+      const repositories = [...product.repositories, added];
+      await route.fulfill({ response, json: { ...product, repositories } });
+    },
+  );
+  await row.getByRole("button", { name: "設定を削除" }).click();
+  await expect(
+    page.getByRole("group", { name: "acme/added", exact: true }),
+  ).toBeVisible();
+  expect(refreshes).toBe(1);
+
+  first.resolve();
+  await expect.poll(() => refreshes).toBe(2);
 });

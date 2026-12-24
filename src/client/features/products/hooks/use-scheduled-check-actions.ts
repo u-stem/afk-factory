@@ -27,6 +27,9 @@ import { createSingleFlight } from "@/client/lib/single-flight";
 import { createUndoableRemoval } from "@/client/lib/undoable-removal";
 
 type Setting = NonNullable<ScheduledCheckRow["setting"]>;
+/** ダイアログを開かずに保存する操作。`approve` は今のコマンドを認める。`switch_off` は、認めたコマンドを変えずに切にする。 */
+type QuickSave = "approve" | "switch_off";
+
 type RemovalRequest = {
   readonly productId: string;
   readonly row: ScheduledCheckRow;
@@ -69,53 +72,62 @@ const deleteWithUndo = createUndoableRemoval<
 });
 
 /**
- * 定期の確認の行の、ダイアログを開かない操作(新しいコマンドを認める、設定を削除)を返す。
+ * 定期の確認の行の、ダイアログを開かない操作(新しいコマンドを認める、切にする、設定を削除)を返す。
  *
+ * 切にするときは、認めてあるコマンドのまま送る。サーバーは設定のファイルを読まずに受けるので、ファイルを読めない間も止められる。
  * 設定の削除は、登録がファイルにあれば「元に戻す」で戻せる。ファイルから消えた行は、認めるコマンドがもうないので、戻せない。
  * どちらも、終えたら行を読み直す。押したボタンが消えたら、フォーカスを行の名前へ移す。
  *
  * @param productId プロダクトの ID。
  * @param row 行。
- * @returns 新しいコマンドを認める `approve`、認めている間か `approving`、それが少し続いたか `pending`、設定を削除する `remove`。
+ * @returns 新しいコマンドを認める `approve`、切にする `switchOff`、保存している操作 `saving`(なければ null)、保存が少し続いたか `pending`、設定を削除する `remove`。
  */
 export function useScheduledCheckActions(
   productId: string,
   row: ScheduledCheckRow,
 ) {
   const router = useRouter();
-  const [approving, setApproving] = useState(false);
-  const pending = usePendingDelay(approving);
+  const [saving, setSaving] = useState<QuickSave | null>(null);
+  const pending = usePendingDelay(saving !== null);
   const [flight] = useState(() => createSingleFlight<void>());
   const key = scheduledCheckKey(row);
 
-  const approve = useCallback((): void => {
-    const { setting, registration, name } = row;
-    if (setting === null || registration === null || name === null) return;
-    void flight(async () => {
-      setApproving(true);
-      const result = await saveScheduledCheck(productId, {
-        repositoryId: row.repository.id,
-        name,
-        // 押した人が見ていたコマンド。
-        command: registration.run,
-        enabled: setting.enabled,
-        schedule: setting.schedule,
-        passGhLogin: setting.passGhLogin,
-      });
-      // 断られたときも、今のコマンドを出すために読み直す。
-      await router.invalidate().catch(() => undefined);
-      if (!result.ok) {
-        const message = saveScheduledCheckFailureMessage(result);
-        if (canRetryScheduledCheckSave(result.reason)) {
-          notifyRetryableError(message, approve);
-        } else {
-          notifyError(message);
+  const save = useCallback(
+    (kind: QuickSave): void => {
+      const { setting, registration, name } = row;
+      // 認めるときは、押した人が見ていたコマンド。
+      const command =
+        kind === "approve" ? registration?.run : setting?.approvedCommand;
+      if (setting === null || command === undefined || name === null) return;
+      void flight(async () => {
+        setSaving(kind);
+        const result = await saveScheduledCheck(productId, {
+          repositoryId: row.repository.id,
+          name,
+          command,
+          enabled: kind === "approve" && setting.enabled,
+          schedule: setting.schedule,
+          passGhLogin: setting.passGhLogin,
+        });
+        // 断られたときも、今のコマンドを出すために読み直す。
+        await router.invalidate().catch(() => undefined);
+        if (!result.ok) {
+          const message = saveScheduledCheckFailureMessage(result);
+          if (canRetryScheduledCheckSave(result.reason)) {
+            notifyRetryableError(message, () => save(kind));
+          } else {
+            notifyError(message);
+          }
+        } else if (kind === "switch_off") {
+          // ファイルを読めない行は、切にしても文が変わらないので、トーストで伝える。
+          notifyDone(`「${scheduledCheckSubject(row)}」を切にしました。`);
         }
-      }
-      setApproving(false);
-      focusScheduledCheckIfLost(key);
-    });
-  }, [flight, key, productId, router, row]);
+        setSaving(null);
+        focusScheduledCheckIfLost(key);
+      });
+    },
+    [flight, key, productId, router, row],
+  );
 
   const remove = useCallback(async (): Promise<void> => {
     const { setting, name } = row;
@@ -136,5 +148,11 @@ export function useScheduledCheckActions(
     });
   }, [flight, key, productId, router, row]);
 
-  return { approve, approving, pending, remove };
+  return {
+    approve: () => save("approve"),
+    switchOff: () => save("switch_off"),
+    saving,
+    pending,
+    remove,
+  };
 }

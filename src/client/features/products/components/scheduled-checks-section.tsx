@@ -1,11 +1,12 @@
 import {
   CalendarClockIcon,
+  CircleOffIcon,
   RotateCwIcon,
   Settings2Icon,
   ShieldAlertIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import {
   BelowFieldReveal,
@@ -22,6 +23,7 @@ import { RowNotice } from "@/client/features/products/components/row-notice";
 import { RowStatusLine } from "@/client/features/products/components/row-status-line";
 import { ScheduledCheckText } from "@/client/features/products/components/scheduled-check-command";
 import { ScheduledCheckDialog } from "@/client/features/products/components/scheduled-check-dialog";
+import { useLeavingScheduledCheck } from "@/client/features/products/hooks/use-leaving-scheduled-check";
 import { useRefreshScheduledChecks } from "@/client/features/products/hooks/use-refresh-scheduled-checks";
 import { useScheduledCheckActions } from "@/client/features/products/hooks/use-scheduled-check-actions";
 import { REPOSITORY_RECHECK_TEXT } from "@/client/features/products/lib/repository-blocker-text";
@@ -29,12 +31,14 @@ import { focusScheduledCheckIfLost } from "@/client/features/products/lib/schedu
 import {
   COMMAND_CHANGED_TITLE,
   scheduledCheckKey,
+  scheduledCheckSettingText,
   scheduledCheckStateText,
   scheduledCheckSubject,
 } from "@/client/features/products/lib/scheduled-check-form";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 type Refresh = ReturnType<typeof useRefreshScheduledChecks>;
+type Actions = ReturnType<typeof useScheduledCheckActions>;
 
 // 行の中の、読むだけの文。登録がなければ、認めたコマンドだけを出す。
 function RowTexts({ row }: { row: ScheduledCheckRow }) {
@@ -64,39 +68,48 @@ function RowActions({
   row,
   refresh,
   onEdit,
-  onRemove,
+  actions,
 }: {
   row: ScheduledCheckRow;
   refresh: Refresh;
   onEdit: () => void;
-  onRemove: () => void;
+  actions: Actions;
 }) {
   const subject = scheduledCheckSubject(row);
+  const onRemove = () => {
+    void actions.remove();
+  };
   if (row.state !== "ready" && row.state !== "unset") {
     return row.state === "not_in_config" ? (
       <DeleteButton subject={subject} onRemove={onRemove} />
     ) : (
-      <RowActionButton
-        size="xs"
-        icon={RotateCwIcon}
-        pending={refresh.pending}
-        pendingText="確かめ中"
-        aria-busy={refresh.refreshing || undefined}
-        aria-label={`${subject} の定期の確認を再確認`}
-        onClick={() => {
-          void refresh
-            .refresh()
-            .then(() => focusScheduledCheckIfLost(scheduledCheckKey(row)));
-        }}
-      >
-        {REPOSITORY_RECHECK_TEXT}
-      </RowActionButton>
+      <>
+        <RowActionButton
+          // 状態が替わったときに、別の操作のボタンを使い回して、フォーカスを残さない。
+          key="recheck"
+          size="xs"
+          icon={RotateCwIcon}
+          pending={refresh.pending}
+          pendingText="確かめ中"
+          aria-busy={refresh.refreshing || undefined}
+          aria-label={`${subject} の定期の確認を再確認`}
+          onClick={() => {
+            void refresh
+              .refresh()
+              .then(() => focusScheduledCheckIfLost(scheduledCheckKey(row)));
+          }}
+        >
+          {REPOSITORY_RECHECK_TEXT}
+        </RowActionButton>
+        <SwitchOffButton size="xs" row={row} actions={actions} />
+      </>
     );
   }
   const text = row.setting === null ? "設定" : "変更";
   return (
     <>
       <RowActionButton
+        key="edit"
         size="xs"
         icon={Settings2Icon}
         aria-label={`${subject} の流し方を${text}`}
@@ -130,18 +143,44 @@ function DeleteButton({
   );
 }
 
+// 入の流し方を、認め直しや読み直しを待たずに切にするボタン。
+// 切にしないと、ファイルのコマンドが認めたものに戻ったときに、また流れる対象になるため。
+function SwitchOffButton({
+  size,
+  row,
+  actions,
+}: {
+  size: "sm" | "xs";
+  row: ScheduledCheckRow;
+  actions: Actions;
+}) {
+  if (row.setting?.enabled !== true) return null;
+  const saving = actions.saving === "switch_off";
+  return (
+    <RowActionButton
+      size={size}
+      icon={CircleOffIcon}
+      pending={saving && actions.pending}
+      pendingText="保存中"
+      aria-busy={saving || undefined}
+      aria-label={`${scheduledCheckSubject(row)} を切にする`}
+      onClick={actions.switchOff}
+    >
+      切にする
+    </RowActionButton>
+  );
+}
+
 // コマンドが変わった行の帯。前に認めたものと、今のものを並べ、人の承認を求める。
+// 認めると、流し方はそのまま新しいコマンドに掛かるので、押す前に見せる。
 function CommandChangedNotice({
   row,
-  approve,
-  approving,
-  pending,
+  actions,
 }: {
   row: ScheduledCheckRow;
-  approve: () => void;
-  approving: boolean;
-  pending: boolean;
+  actions: Actions;
 }) {
+  const approving = actions.saving === "approve";
   const subject = scheduledCheckSubject(row);
   return (
     <RowNotice
@@ -149,16 +188,19 @@ function CommandChangedNotice({
       subject={subject}
       title={COMMAND_CHANGED_TITLE}
       actions={
-        <RowActionButton
-          size="sm"
-          pending={pending}
-          pendingText="保存中"
-          aria-busy={approving || undefined}
-          aria-label={`${subject} の新しいコマンドを認める`}
-          onClick={approve}
-        >
-          新しいコマンドを認める
-        </RowActionButton>
+        <>
+          <RowActionButton
+            size="sm"
+            pending={approving && actions.pending}
+            pendingText="保存中"
+            aria-busy={approving || undefined}
+            aria-label={`${subject} の新しいコマンドを認める`}
+            onClick={actions.approve}
+          >
+            新しいコマンドを認める
+          </RowActionButton>
+          <SwitchOffButton size="sm" row={row} actions={actions} />
+        </>
       }
     >
       <dl className="grid gap-2">
@@ -172,6 +214,12 @@ function CommandChangedNotice({
           text={row.registration?.run ?? ""}
           mono
         />
+        {row.setting !== null && (
+          <ScheduledCheckText
+            label="認めた後の流し方"
+            text={scheduledCheckSettingText(row.setting)}
+          />
+        )}
       </dl>
     </RowNotice>
   );
@@ -181,14 +229,15 @@ function ScheduledCheckRowItem({
   productId,
   row,
   refresh,
+  onEdit,
 }: {
   productId: string;
   row: ScheduledCheckRow;
   refresh: Refresh;
+  onEdit: () => void;
 }) {
-  const dialog = useScreenDialog();
+  const { nameRef, present } = useLeavingScheduledCheck();
   const actions = useScheduledCheckActions(productId, row);
-  const key = scheduledCheckKey(row);
   const { fullName } = row.repository;
   return (
     <RowListItem
@@ -201,7 +250,7 @@ function ScheduledCheckRowItem({
         <>
           <RowTexts row={row} />
           {row.state === "command_changed" ? (
-            <CommandChangedNotice row={row} {...actions} />
+            <CommandChangedNotice row={row} actions={actions} />
           ) : (
             <RowStatusLine
               text={scheduledCheckStateText(row)}
@@ -209,20 +258,10 @@ function ScheduledCheckRowItem({
                 <RowActions
                   row={row}
                   refresh={refresh}
-                  onEdit={() => dialog.setOpen(true)}
-                  onRemove={() => {
-                    void actions.remove();
-                  }}
+                  onEdit={onEdit}
+                  actions={actions}
                 />
               }
-            />
-          )}
-          {row.registration !== null && (
-            <ScheduledCheckDialog
-              productId={productId}
-              row={row}
-              dialog={dialog}
-              onFocusLost={() => focusScheduledCheckIfLost(key)}
             />
           )}
         </>
@@ -232,9 +271,10 @@ function ScheduledCheckRowItem({
         aria-hidden="true"
         className="size-4 shrink-0 text-muted-foreground"
       />
-      {/* 押したボタンが消えたときに、フォーカスを受ける目印(scheduled-check-focus.ts)。 */}
+      {/* 押したボタンが消えたときに、フォーカスを受ける目印(scheduled-check-focus.ts)。出ていく行は、受けない。 */}
       <p
-        data-scheduled-check={key}
+        ref={nameRef}
+        data-scheduled-check={present ? scheduledCheckKey(row) : undefined}
         tabIndex={-1}
         className="min-w-0 wrap-anywhere outline-none"
       >
@@ -267,13 +307,19 @@ export function ScheduledChecksSection({
   const headingId = useId();
   const errorId = useId();
   const refresh = useRefreshScheduledChecks(product);
+  const dialog = useScreenDialog();
+  // ダイアログで流し方を決める行の、開いたときの姿。閉じた後も、次に開くまで残す。閉じる動きの間も中身を描くため。
+  const [editing, setEditing] = useState<ScheduledCheckRow | null>(null);
   const empty = rows.length === 0;
   return (
     <section aria-labelledby={headingId} className="mt-9">
       {/* 節の見出しは、控えめな名前と区切り線にする。 */}
       <h2
         id={headingId}
-        className="mb-1 text-[13px] font-semibold text-muted-foreground"
+        // 行がなくなったときに、フォーカスを受ける目印(scheduled-check-focus.ts)。
+        data-scheduled-checks-heading=""
+        tabIndex={-1}
+        className="mb-1 text-[13px] font-semibold text-muted-foreground outline-none"
       >
         定期の確認
       </h2>
@@ -301,11 +347,27 @@ export function ScheduledChecksSection({
               productId={product.id}
               row={row}
               refresh={refresh}
+              onEdit={() => {
+                setEditing(row);
+                dialog.setOpen(true);
+              }}
             />
           ))}
         </RowList>
         <FieldError id={errorId} message={refresh.failure} />
       </div>
+      {editing !== null && (
+        <ScheduledCheckDialog
+          // 前の行の保存が続いていても、別の行を決められるよう、行ごとに作り直す。
+          key={scheduledCheckKey(editing)}
+          productId={product.id}
+          row={editing}
+          dialog={dialog}
+          onFocusLost={() =>
+            focusScheduledCheckIfLost(scheduledCheckKey(editing))
+          }
+        />
+      )}
     </section>
   );
 }

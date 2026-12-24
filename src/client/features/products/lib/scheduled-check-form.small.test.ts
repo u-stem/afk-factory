@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ScheduledCheckRow } from "@/client/features/products/api/products-api";
+import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import {
   canRetryScheduledCheckSave,
   COMMAND_CHANGED_TITLE,
@@ -70,6 +71,18 @@ describe("saveScheduledCheckFailureMessage", () => {
     ).toBe(connectionFailureMessage("network"));
   });
 
+  test("tells why GitHub could not be asked", () => {
+    const failure = {
+      ok: false,
+      reason: "gh",
+      code: "gh_unauthenticated",
+    } as const;
+
+    expect(saveScheduledCheckFailureMessage(failure)).toBe(
+      recheckFailureMessage(failure),
+    );
+  });
+
   test("asks to look at the command that changed", () => {
     expect(
       saveScheduledCheckFailureMessage({
@@ -84,6 +97,7 @@ describe("canRetryScheduledCheckSave", () => {
   test.each([
     ["network", true],
     ["server", true],
+    ["gh", true],
     ["command_changed", false],
     ["scheduled_elsewhere", false],
     ["not_found", false],

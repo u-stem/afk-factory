@@ -131,6 +131,7 @@ function FieldBox({
  * コマンドと頼みは、設定のファイルにあるので、読むだけで出す。保存すると、見せているコマンドを認めたことになる。
  * 流すか、間隔、曜日か日、時刻、gh のログインを渡すかを決める。流すことと、渡すことは、初めは切である。
  * ⌘ + Enter(Apple 以外は Ctrl + Enter)で保存する。
+ * 行の中ではなく、節に1つ置く。開いている間に行が替わるか消えても、入力と、断られた理由を残すため。
  */
 export function ScheduledCheckDialog({
   productId,
@@ -139,6 +140,7 @@ export function ScheduledCheckDialog({
   onFocusLost,
 }: {
   productId: string;
+  /** 開いたときの行。 */
   row: ScheduledCheckRow;
   dialog: ReturnType<typeof useScreenDialog>;
   /** 閉じたときに、開いたボタンがもうなければ、フォーカスを移す。 */

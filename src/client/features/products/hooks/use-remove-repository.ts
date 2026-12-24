@@ -7,6 +7,7 @@ import {
   type RepositoryRestoreFailure,
   type RepositorySummary,
   restoreRepository,
+  type ScheduledCheckRow,
 } from "@/client/features/products/api/products-api";
 import {
   canRetryRepositoryRestore,
@@ -24,6 +25,8 @@ import {
 type RemovalRequest = {
   readonly productId: string;
   readonly repository: RepositorySummary;
+  /** 定期の確認の流し方を持つか。外すと一緒に消え、「元に戻す」でも戻らない。 */
+  readonly hasScheduledChecks: boolean;
   /** 着手待ちか失敗の項目が使うことを、利用者が確かめたか。 */
   readonly confirmed: boolean;
   /** サーバーが確かめを求めたときに、使う項目の数で呼ぶ。 */
@@ -65,8 +68,8 @@ const removeWithUndo = createUndoableRemoval<
   // 行の目印は、repositories-section.tsx の `data-repository-link`。
   restoredSelector: ({ repository }) =>
     `[data-repository-link="${CSS.escape(repository.fullName)}"]`,
-  removedMessage: ({ repository }) =>
-    repositoryRemovedMessage(repository.fullName),
+  removedMessage: ({ repository, hasScheduledChecks }) =>
+    repositoryRemovedMessage(repository.fullName, hasScheduledChecks),
   removeFailedMessage: REPOSITORY_REMOVE_FAILED_MESSAGE,
   restoreFailedMessage: repositoryRestoreFailureMessage,
   // 断られたこと(400)と、プロダクトがもうないことは、やり直しても戻らない。
@@ -85,11 +88,15 @@ const removeWithUndo = createUndoableRemoval<
  * 戻したら、戻した行のリンクへフォーカスを移す。
  *
  * @param productId リポジトリが属するプロダクトの ID。
+ * @param scheduledChecks プロダクトの定期の確認の行。流し方も消えたことを、トーストで伝えるのに使う。
  * @returns 外す `remove`、ダイアログの開閉 `dialog`、
  *   開いているダイアログが確かめるリポジトリの名前と使う項目の数 `confirmation`(まだ求められていなければ null)、
  *   ダイアログの「外す」で呼ぶ `confirm`。
  */
-export function useRemoveRepository(productId: string) {
+export function useRemoveRepository(
+  productId: string,
+  scheduledChecks: readonly ScheduledCheckRow[],
+) {
   const router = useRouter();
   const dialog = useScreenDialog();
   const { setOpen } = dialog;
@@ -103,6 +110,9 @@ export function useRemoveRepository(productId: string) {
       void removeWithUndo(router, {
         productId,
         repository,
+        hasScheduledChecks: scheduledChecks.some(
+          (row) => row.repository.id === repository.id && row.setting !== null,
+        ),
         confirmed,
         onConfirmRequired: (workItemCount) => {
           setPending({ repository, workItemCount });
@@ -110,7 +120,7 @@ export function useRemoveRepository(productId: string) {
         },
       });
     },
-    [router, productId, setOpen],
+    [router, productId, scheduledChecks, setOpen],
   );
 
   return {

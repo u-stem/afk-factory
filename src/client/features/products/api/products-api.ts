@@ -857,16 +857,13 @@ const SAVE_REFUSALS = [
   409
 >["reason"][];
 
-/** 定期の確認の流し方を保存できなかった理由。`invalid` は、値の範囲の誤り。 */
-export type SaveScheduledCheckFailure = {
-  readonly ok: false;
-  readonly reason:
-    | (typeof SAVE_REFUSALS)[number]
-    | "invalid"
-    | "not_found"
-    | "network"
-    | "server";
-};
+/** 定期の確認の流し方を保存できなかった理由。`invalid` は、値の範囲の誤り。`gh` は、設定のファイルを確かめる前に、gh で問い合わせられなかったこと。 */
+export type SaveScheduledCheckFailure =
+  | {
+      readonly ok: false;
+      readonly reason: (typeof SAVE_REFUSALS)[number] | "invalid";
+    }
+  | RecheckFailure;
 
 /** 定期の確認の流し方を保存した結果。 */
 export type SaveScheduledCheckResult =
@@ -903,6 +900,12 @@ export async function saveScheduledCheck(
     const payload = await response.json().catch(() => undefined);
     const reason = SAVE_REFUSALS.find((known) => known === payload?.reason);
     return { ok: false, reason: reason ?? "server" };
+  }
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    return payload === undefined
+      ? { ok: false, reason: "server" }
+      : { ok: false, reason: "gh", code: payload.code };
   }
   // RPC の型にない状態(500、403、415 など)も届きうる。
   return { ok: false, reason: "server" };

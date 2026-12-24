@@ -28,6 +28,7 @@ src/client/features/products/hooks/use-clear-extension.ts
 src/client/features/products/hooks/use-create-extension-form.ts
 src/client/features/products/hooks/use-delete-product.ts
 src/client/features/products/hooks/use-extension-check.ts
+src/client/features/products/hooks/use-leaving-scheduled-check.ts
 src/client/features/products/hooks/use-product-name-form.ts
 src/client/features/products/hooks/use-refresh-scheduled-checks.ts
 src/client/features/products/hooks/use-remove-repository.ts
