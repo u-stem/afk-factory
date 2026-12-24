@@ -45,7 +45,7 @@ export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 5000;
  * いまある改善案は、この枠を残した後の余りに載せ、入らない分は後ろから落とす(`mergedAuditText`)。
  * 案の一覧が、レビューの指摘を押し出して、監査がレビューの指摘の扱いを見直せなくなることを防ぐため。
  * 元の項目の説明などが、枠より前の文を長くしても、案を載せなければ、この枠を割らない。
- * 値は、いちばん長い指摘(`AUDIT_REVIEW_FINDING_MAX_LENGTH`)が3件入り、上限いっぱいの改善案も、観点の見出しと一緒に載る大きさである。
+ * 値は、いちばん長い指摘(`AUDIT_REVIEW_FINDING_MAX_LENGTH`)が2件入る大きさである。上げると、元の項目の説明が長い監査で、載る改善案が減る。
  */
 export const AUDIT_REVIEW_FINDINGS_FLOOR = 1800;
 

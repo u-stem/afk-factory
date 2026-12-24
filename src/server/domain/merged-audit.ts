@@ -441,7 +441,7 @@ export function proposalsSection(
     shown,
     ({ number, stage }, title) => `#${number} [${stage}] ${title}`,
   );
-  const live = fittedSection(entries, {
+  const listed = fittedSection(entries, {
     label: "audit-proposals",
     nextNonce,
     room,
@@ -459,20 +459,22 @@ export function proposalsSection(
         ? []
         : [`ほか${omitted + dropped}件は、上限のために省いています。`]),
     ],
-  }) ?? [
+  });
+  // 一覧を出せないときの節。直した案があるときは、その番号も選べると書く。書かないと、後ろの一覧の頼みと食い違う。
+  const missing = (choices: string): string[] => [
     heading,
     "",
-    entries.length === 0
-      ? "いまある改善案は、ありません。「改善案」の行は、「新規」か「なし」で書いてください。"
-      : "いまある改善案は、大きさの上限のために載せられませんでした。「改善案」の行は、「新規」か「なし」で書いてください。",
+    `いまある改善案は、${entries.length === 0 ? "ありません" : "大きさの上限のために載せられませんでした"}。「改善案」の行は、${choices}で書いてください。`,
   ];
+  const beforeFixed =
+    listed ?? missing("直した案の番号か、「新規」か、「なし」");
   const repaired = fittedSection(
     proposalLines(fixed, ({ number }, title) => `#${number} ${title}`),
     {
       label: "audit-fixed-proposals",
       nextNonce,
       // 前の節との間の、空の行と改行の分を引く。
-      room: room - live.join("\n").length - 2,
+      room: room - beforeFixed.join("\n").length - 2,
       textOf: (lines) => lines.map(({ line }) => line).join("\n"),
       introOf: (tag, dropped) => [
         // 理由: 書かないと、直した案が再発しても、別の題の新しい案になり、再発と数えられないため。
@@ -486,7 +488,9 @@ export function proposalsSection(
       ],
     },
   );
-  return repaired === undefined ? live : [...live, "", ...repaired];
+  return repaired === undefined
+    ? (listed ?? missing("「新規」か「なし」"))
+    : [...beforeFixed, "", ...repaired];
 }
 
 // 背景の最後の節。レビューの指摘の中身を、区切りに入れて渡す。指摘がなければ、区切りを出さず、その旨を1行で書く。

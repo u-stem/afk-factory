@@ -173,7 +173,7 @@ const LINKED_ITEMS: readonly {
 ];
 
 // 監査の報告。指摘は、報告の並びの位置が、記録(`finding_index`)と同じになるように並べる。
-// 指摘の見出しは、重さの印(`【中】` など)で始める。本文は、先頭の3行を、サーバーが頼む形で書く。
+// 指摘の見出しは、重さの印(`【中】` など)で始める。本文は、先頭の4行を、サーバーが頼む形で書く。
 function reportOf(audit: SeededAudit): InvestigationReport {
   const marks = { critical: "【重大】", moderate: "【中】", minor: "【軽微】" };
   const last = Math.max(...audit.sightings.map((sighting) => sighting.index));

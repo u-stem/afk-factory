@@ -163,7 +163,7 @@ export function attributionInstructions(): string[] {
     "",
     // 理由: 書かないと、どの観点の見落としが残っているかを数えられず、似た案が別の題で増えるため。
     // 消してよい条件: 観点ごとの数を出すのと、改善案を観点ごとに並べるのを、どちらもやめたとき。
-    `「${AUDIT_ASPECT_LINE_LABEL}」は、問題の種類です。次の語から1つ選んでください。2つ以上に当たるときは、害が起きる側です。`,
+    `「${AUDIT_ASPECT_LINE_LABEL}」は、どの立場で読むレビューなら、この問題に気づけたかです。次の語から1つ選んでください。2つ以上に当たるときは、害が起きる側です。`,
     "",
     ...REVIEW_ASPECTS.map(
       (aspect) => `- ${aspect}: ${ASPECT_PROBLEMS[aspect]}`,
@@ -241,14 +241,14 @@ export type AuditSighting = {
   /** 気づけた観点。行がないか、「なし」か、決まった語でなければ null。 */
   readonly aspect: ReviewAspect | null;
   /**
-   * 3行の読み方に、疑わしい所があるとき true。ないときは、キーを持たない。
+   * 先頭の行の読み方に、疑わしい所があるとき true。ないときは、キーを持たない。
    * 先頭の行より後に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続く。
    * 台帳への記録は変えない。人に回すかを決める判定(`isFactoryOnlyAudit`)だけが使う。
    */
   readonly doubtful?: true;
 };
 
-// 先頭の3行の見出しと、その値。見出しは、全角と半角のコロンのどちらでも受ける。
+// 先頭の行の見出しと、その値。見出しは、全角と半角のコロンのどちらでも受ける。
 function splitLabeled(
   line: string,
 ): { readonly label: string; readonly value: string } | undefined {

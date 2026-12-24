@@ -1625,6 +1625,32 @@ describe("mergedAuditText: the proposals that exist", () => {
         ).toContain("また起きていたら、新規にせず、この番号で挙げてください。");
       });
 
+      test("are offered as a choice when there is no other proposal", () => {
+        const text = proposalsSection(FIXED, counter(), 100_000).join("\n");
+
+        expect(text).toContain(
+          "いまある改善案は、ありません。「改善案」の行は、直した案の番号か、「新規」か、「なし」で書いてください。",
+        );
+      });
+
+      test("are not offered as a choice when they do not fit", () => {
+        const none = proposalsSection([], counter(), 100_000);
+
+        expect(
+          proposalsSection(FIXED, counter(), none.join("\n").length + 50),
+        ).toEqual(none);
+      });
+
+      test("over their limit are counted as left out", () => {
+        const many = Array.from({ length: 18 }, (_, index) =>
+          proposal({ number: index + 1, fixed: true }),
+        );
+
+        expect(proposalsSection(many, counter(), 100_000).join("\n")).toContain(
+          "直した案のほか3件は、上限のために省いています。",
+        );
+      });
+
       test("are not mentioned when there is none", () => {
         expect(
           proposalsSection([proposal()], counter(), 100_000).join("\n"),

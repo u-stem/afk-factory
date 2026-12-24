@@ -299,6 +299,12 @@ describe("readAuditFindings", () => {
     ]);
   });
 
+  test("does not doubt the proposal of the fourth line when the aspect comes first", () => {
+    expect(
+      read(["観点: security", ...LINES, "改善案: #12"]).sightings[0],
+    ).not.toHaveProperty("doubtful");
+  });
+
   test.each([
     ["none", ["観点: なし"]],
     ["an unknown word", ["観点: speed"]],
