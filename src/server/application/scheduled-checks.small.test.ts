@@ -81,10 +81,11 @@ describe("createListScheduledChecks", () => {
       },
       store: { list: () => [SETTING] },
       configs: {
-        last: (name) =>
-          name === "acme/web" && read !== undefined
-            ? { sha: "a", read }
-            : undefined,
+        // もう1つのリポジトリは、読めていて、登録がない。
+        last: (name) => {
+          const last = name === "acme/web" ? read : present(undefined);
+          return last && { sha: "a", read: last };
+        },
         syncFailed: (name) =>
           name === "acme/web" && options.syncFailed === true,
       },
@@ -99,6 +100,30 @@ describe("createListScheduledChecks", () => {
     });
 
     expect(list("product-2")).toBeUndefined();
+  });
+
+  test("has a row for a repository that was not read yet and has no setting", () => {
+    const list = createListScheduledChecks({
+      products: { ...products, listRepositoryChecks: () => new Map() },
+      store: { list: () => [] },
+      configs: {
+        last: (name) =>
+          name === "acme/web"
+            ? { sha: "a", read: present(undefined) }
+            : undefined,
+        syncFailed: () => false,
+      },
+    });
+
+    expect(list("product-1")).toEqual([
+      {
+        state: "config_unread",
+        name: null,
+        registration: null,
+        setting: null,
+        repository: { id: "r2", fullName: "acme/api" },
+      },
+    ]);
   });
 
   test("joins the setting of the repository with its registration", () => {
@@ -334,6 +359,29 @@ describe("createSaveScheduledCheck", () => {
     ]);
   });
 
+  test("compares the command with the registration of the same name", async () => {
+    const other = { ...AUDIT, name: "contract", run: "true" };
+    const { save, writes } = setUp({
+      outcome: checkedAs(present([other, AUDIT])),
+    });
+
+    expect(await save("product-1", INPUT)).toEqual({ ok: true });
+    expect(writes).toMatchObject([{ name: "audit" }]);
+  });
+
+  test("tells why GitHub could not be asked", async () => {
+    const { save, writes } = setUp({
+      outcome: { kind: "failed", failure: "gh_timeout" },
+    });
+
+    expect(await save("product-1", INPUT)).toEqual({
+      ok: false,
+      reason: "unavailable",
+      failure: "gh_timeout",
+    });
+    expect(writes).toEqual([]);
+  });
+
   test("goes to the next time when the time of today is now or over", async () => {
     const { save, writes } = setUp();
 
@@ -354,6 +402,11 @@ describe("createSaveScheduledCheck", () => {
       "command_changed",
     ],
     ["the file has no such name", checkedAs(present([])), "not_in_config"],
+    [
+      "the file has the command only under another name",
+      checkedAs(present([{ ...AUDIT, name: "contract" }])),
+      "not_in_config",
+    ],
     ["the file has no list", checkedAs(present(undefined)), "not_in_config"],
     [
       "the file is missing",

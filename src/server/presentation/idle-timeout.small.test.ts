@@ -26,6 +26,16 @@ describe("needsNoIdleTimeout", () => {
       "/api/products/product-a/extension/check",
     ],
     [
+      "reading the scheduled checks again",
+      "POST",
+      "/api/products/product-a/scheduled-checks/refresh",
+    ],
+    [
+      "saving a scheduled check",
+      "PUT",
+      "/api/products/product-a/scheduled-checks",
+    ],
+    [
       "closing a pull request and starting over",
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-retry`,
@@ -107,6 +117,21 @@ describe("needsNoIdleTimeout", () => {
       "closing and starting over without an item",
       "POST",
       "/api/work-items//close-and-retry",
+    ],
+    [
+      "listing the scheduled checks",
+      "GET",
+      "/api/products/product-a/scheduled-checks",
+    ],
+    [
+      "deleting a scheduled check",
+      "DELETE",
+      "/api/products/product-a/scheduled-checks/check-a",
+    ],
+    [
+      "reading the scheduled checks again without a product",
+      "POST",
+      "/api/products//scheduled-checks/refresh",
     ],
     ["plain retry", "POST", `/api/work-items/${ITEM_ID}/retry`],
     [

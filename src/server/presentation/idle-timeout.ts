@@ -4,6 +4,7 @@ import { entityId } from "@/server/presentation/entity-id";
 // 登録の候補の一覧は、gh で数百件を読むと10秒を超えることがある。
 // リポジトリの「再確認」は、GitHub に確かめ直した後に、設定のファイルを取り込み直す。
 // 拡張リポジトリの「再確認」も、gh と git を何度も待つ。
+// 定期の確認の読み直しと保存も、gh に確かめた後に、設定のファイルを取り込み直す。読み直しは、プロダクトのすべてのリポジトリを順に回る。
 // 「PR を閉じてやり直す」は、gh で PR の状態を読んで閉じた後に、git で作業のフォルダを消す。
 // 「もう一度レビューする」は、gh で PR の姿を読んだ後に、承認と自動マージを読む。
 // 拡張リポジトリを新しく作る操作は、gh で作り、git でひな形を push し、gh で引いてから結ぶ。
@@ -30,6 +31,14 @@ const LONG_REQUESTS: readonly {
   {
     methods: ["POST"],
     pathname: /^\/api\/products\/[^/]+\/extension\/check$/,
+  },
+  {
+    methods: ["POST"],
+    pathname: /^\/api\/products\/[^/]+\/scheduled-checks\/refresh$/,
+  },
+  {
+    methods: ["PUT"],
+    pathname: /^\/api\/products\/[^/]+\/scheduled-checks$/,
   },
   {
     methods: ["POST"],

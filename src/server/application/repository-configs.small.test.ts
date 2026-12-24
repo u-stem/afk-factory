@@ -70,6 +70,18 @@ describe("createRepositoryConfigs", () => {
     expect(configs.syncFailed("acme/web")).toBe(false);
   });
 
+  test("forgets that the last sync failed, without reporting it again", async () => {
+    const { configs, errors } = setUp({ synced: false });
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    configs.forget("Acme/Web");
+
+    expect(configs.syncFailed("acme/web")).toBe(false);
+    await configs.beginRound().check("acme/web", { throttle: false });
+    expect(configs.syncFailed("acme/web")).toBe(true);
+    expect(errors).toHaveLength(1);
+  });
+
   test("reads the config at the synced head", async () => {
     const { configs } = setUp({ text: "{}" });
 

@@ -404,6 +404,9 @@ export function productRoutes(useCases: ApiUseCases) {
           const errors: readonly ApiFieldError[] = result.errors;
           return c.json({ errors }, 400);
         }
+        if (result.reason === "unavailable") {
+          return c.json({ code: result.failure }, 503);
+        }
         return c.json(conflict(result.reason), 409);
       },
     )

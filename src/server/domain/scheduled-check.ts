@@ -281,7 +281,7 @@ const UNREAD_STATES = {
  *
  * 登録を、ファイルの順に並べ、ファイルから消えた登録の流し方を、後に続ける。
  * 登録を読めないときは、流し方の行だけを並べる。流し方もなければ、リポジトリの行を1つ返す。
- * ただし、まだ読んでいないだけなら、何も返さない。
+ * まだ読んでいないだけのときも、同じ行を返す。何も返さないと、画面が、読んでいないことと登録がないことを見分けられないため。
  *
  * @param read 設定のファイルから読んだ登録。
  * @param settings そのリポジトリの流し方。
@@ -292,7 +292,7 @@ export function scheduledCheckRows(
 ): readonly ScheduledCheckRow[] {
   if (read.kind !== "present") {
     const state = UNREAD_STATES[read.kind];
-    if (settings.length === 0 && read.kind !== "unread") {
+    if (settings.length === 0) {
       return [{ state, name: null, registration: null, setting: null }];
     }
     return settings.map((setting) => ({

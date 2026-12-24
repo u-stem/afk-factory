@@ -4915,6 +4915,21 @@ describe("/api/products/:id/scheduled-checks", () => {
     expect(await send(useCases, PATH, put(INPUT))).toEqual({ status, body });
   });
 
+  test("returns 503 with the kind when GitHub cannot be asked for a save", async () => {
+    const useCases = fakeUseCases({
+      saveScheduledCheck: async () => ({
+        ok: false,
+        reason: "unavailable",
+        failure: "gh_timeout",
+      }),
+    });
+
+    expect(await send(useCases, PATH, put(INPUT))).toEqual({
+      status: 503,
+      body: { code: "gh_timeout" },
+    });
+  });
+
   test("returns 400 with the errors of the schedule", async () => {
     const errors = [{ field: "weekday", code: "invalid_value" }] as const;
     const useCases = fakeUseCases({

@@ -187,6 +187,7 @@ describe("scheduledCheckRows", () => {
   );
 
   test.each([
+    ["unread", "config_unread"],
     ["unreadable", "config_unreadable"],
     ["invalid", "config_invalid"],
   ] as const)(
@@ -197,8 +198,4 @@ describe("scheduledCheckRows", () => {
       ]);
     },
   );
-
-  test("has no row for a file that was not read yet when nothing is set", () => {
-    expect(scheduledCheckRows({ kind: "unread" }, [])).toEqual([]);
-  });
 });

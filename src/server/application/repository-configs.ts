@@ -47,7 +47,7 @@ export type RepositoryConfigs = {
   last(repository: string): LastConfigRead | undefined;
   /** 最後の取り込みに失敗したか。`last` の結果が、今のファイルと違うかもしれないことを表す。まだ取り込んでいなければ偽。 */
   syncFailed(repository: string): boolean;
-  /** リポジトリの、最後に読んだ結果と、取り込んだ時刻を忘れる。次の確かめは、間隔によらず取り込む。名前の大文字と小文字は区別しない(`StartBlocks.clearConfig` と同じ)。 */
+  /** リポジトリの、最後に読んだ結果と、取り込んだ時刻と、取り込みに失敗したことを忘れる。次の確かめは、間隔によらず取り込む。名前の大文字と小文字は区別しない(`StartBlocks.clearConfig` と同じ)。 */
   forget(repository: string): void;
 };
 
@@ -71,7 +71,9 @@ export function createRepositoryConfigs(deps: {
   readonly onError: (error: unknown) => void;
 }): RepositoryConfigs {
   const syncedAt = new Map<string, number>();
-  // 最後の取り込みに失敗したリポジトリだけが、鍵を持つ。
+  // 最後の取り込みに失敗したリポジトリ。
+  const failed = new Set<string>();
+  // 取り込みの失敗を知らせた時刻。`forget` でも消さない。忘れた直後の失敗を、もう一度知らせないため。
   const reportedAt = new Map<string, number>();
   const reads = new Map<string, LastConfigRead>();
 
@@ -79,9 +81,11 @@ export function createRepositoryConfigs(deps: {
     const now = deps.clock.now().getTime();
     syncedAt.set(repository, now);
     if (synced.ok) {
+      failed.delete(repository);
       reportedAt.delete(repository);
       return;
     }
+    failed.add(repository);
     const reported = reportedAt.get(repository);
     if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
       reportedAt.set(repository, now);
@@ -136,13 +140,14 @@ export function createRepositoryConfigs(deps: {
       };
     },
     last: (repository) => reads.get(repository),
-    syncFailed: (repository) => reportedAt.has(repository),
+    syncFailed: (repository) => failed.has(repository),
     forget: (repository) => {
       const name = repository.toLowerCase();
       for (const known of [...reads.keys(), ...syncedAt.keys()]) {
         if (known.toLowerCase() === name) {
           reads.delete(known);
           syncedAt.delete(known);
+          failed.delete(known);
         }
       }
     },

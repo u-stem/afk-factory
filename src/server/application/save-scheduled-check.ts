@@ -4,6 +4,7 @@ import type { LocalCalendar } from "@/server/application/ports/local-calendar";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ScheduledCheckStore } from "@/server/application/ports/scheduled-check-store";
 import type { RefreshConfig } from "@/server/application/refresh-config";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import {
   nextDays,
   type Schedule,
@@ -35,6 +36,15 @@ type SaveConflict =
   | "command_changed"
   | "scheduled_elsewhere";
 
+/** 保存できなかったこと。`unavailable` は、gh で問い合わせられず、設定のファイルを確かめられなかったこと。 */
+type SaveRefusal =
+  | { readonly ok: false; readonly reason: "not_found" | SaveConflict }
+  | {
+      readonly ok: false;
+      readonly reason: "unavailable";
+      readonly failure: GhFailure;
+    };
+
 export type SaveScheduledCheck = (
   productId: string,
   input: SaveScheduledCheckInput,
@@ -45,7 +55,7 @@ export type SaveScheduledCheck = (
       readonly reason: "invalid";
       readonly errors: readonly FieldError[];
     }
-  | { readonly ok: false; readonly reason: "not_found" | SaveConflict }
+  | SaveRefusal
 >;
 
 type Deps = {
@@ -71,21 +81,26 @@ function nextDueAt(
 }
 
 // 人が見たコマンドを、今の設定のファイルと比べる。同じなら undefined。
-async function commandConflict(
+async function commandRefusal(
   deps: Pick<Deps, "refreshConfig">,
   productId: string,
   fullName: string,
   input: SaveScheduledCheckInput,
-): Promise<SaveConflict | undefined> {
+): Promise<SaveRefusal | undefined> {
   const outcome = await deps.refreshConfig(productId, fullName);
+  if (outcome.kind === "failed") {
+    return { ok: false, reason: "unavailable", failure: outcome.failure };
+  }
   if (outcome.kind !== "checked" || outcome.read.kind !== "present") {
-    return "config_unreadable";
+    return { ok: false, reason: "config_unreadable" };
   }
   const registration = outcome.read.config.scheduledChecks?.find(
     ({ name }) => name === input.name,
   );
-  if (registration === undefined) return "not_in_config";
-  return registration.run === input.command ? undefined : "command_changed";
+  if (registration === undefined) return { ok: false, reason: "not_in_config" };
+  return registration.run === input.command
+    ? undefined
+    : { ok: false, reason: "command_changed" };
 }
 
 /**
@@ -95,7 +110,7 @@ async function commandConflict(
  * ただし、もう認めたコマンドのまま切にするときは、読み直さない。リポジトリを読めない間も、流すのを止められるようにするため。
  *
  * @param deps プロダクトと流し方の保存先、設定のファイルを読み直すもの、この Mac の暦、時刻、ID。
- * @returns 流し方を受け取り、保存するか、断った理由を返す関数。プロダクトかリポジトリがなければ `not_found`。
+ * @returns 流し方を受け取り、保存するか、断った理由を返す関数。プロダクトかリポジトリがなければ `not_found`、gh で問い合わせられなければ `unavailable`。
  */
 export function createSaveScheduledCheck(deps: Deps): SaveScheduledCheck {
   return async (productId, input) => {
@@ -115,13 +130,13 @@ export function createSaveScheduledCheck(deps: Deps): SaveScheduledCheck {
           setting.approvedCommand === command,
       );
     if (enabled || !approved) {
-      const conflict = await commandConflict(
+      const refusal = await commandRefusal(
         deps,
         productId,
         repository.fullName,
         input,
       );
-      if (conflict !== undefined) return { ok: false, reason: conflict };
+      if (refusal !== undefined) return refusal;
     }
     const saved = deps.store.save({
       id: deps.idGenerator.generate(),
