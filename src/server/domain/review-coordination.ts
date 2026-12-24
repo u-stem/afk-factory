@@ -230,14 +230,13 @@ export function withUnread(
 
 // まとめ役の概要がないときの概要。いつもの読み手の概要に、ほかの読み手の結論を続ける。
 function joinedSummary(reports: readonly ReviewReport[]): string {
-  const [base, ...others] = reports;
-  return [
-    base?.summary ?? "",
-    ...others.map(
-      ({ aspects, summary }) =>
-        `${(aspects ?? []).map((aspect) => `\`${aspect}\``).join("、")}: ${summary}`,
-    ),
-  ].join("\n\n");
+  return reports
+    .map(({ aspects, summary }, index) =>
+      index === 0
+        ? summary
+        : `${(aspects ?? []).map((aspect) => `\`${aspect}\``).join("、")}: ${summary}`,
+    )
+    .join("\n\n");
 }
 
 /**
