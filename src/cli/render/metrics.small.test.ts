@@ -1171,7 +1171,7 @@ describe("renderMetrics by the aspect", () => {
     );
 
   test("lays out the reviews, the findings and the audits by the aspect as a table", () => {
-    expect(tableOf().slice(3).map(cells)).toEqual([
+    expect(tableOf().slice(4).map(cells)).toEqual([
       ["観点", "PR 前", "指摘", "MUST", "PR 後", "指摘", "MUST", "監査の指摘"],
       ["acceptance（受け入れる人）", "4", "3", "1", "3", "2", "0", "1"],
       ["impact（今ある機能を守る人）", "4", "2", "1", "3", "1", "1", "3"],
@@ -1187,11 +1187,51 @@ describe("renderMetrics by the aspect", () => {
   });
 
   test("tells what the columns are, what was dropped and how many audits were counted", () => {
-    expect(tableOf().slice(0, 3)).toEqual([
+    expect(tableOf().slice(0, 4)).toEqual([
       "  「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
-      "  まとめ役が確かめたレビューは3件で、落とした指摘はimpactが1件、uiが2件です。",
+      "  まとめ役が確かめたレビューは3件で、落とした指摘は3件です。",
+      "  - impactが1件、uiが2件",
       "  数えた監査は9件です。",
     ]);
+  });
+
+  // すべての観点で、同じ数を落とした数字。
+  const droppedOf = (each: number): Metrics["byAspect"]["dropped"] => ({
+    count: 999,
+    findings: {
+      acceptance: each,
+      impact: each,
+      design: each,
+      ui: each,
+      security: each,
+      migration: each,
+      interface: each,
+      operation: each,
+      unrecorded: each,
+    },
+  });
+
+  test("has no breakdown when nothing was dropped", () => {
+    const { byAspect } = metrics();
+
+    expect(tableOf({ ...byAspect, dropped: droppedOf(0) }).slice(1, 3)).toEqual(
+      [
+        "  まとめ役が確かめたレビューは999件で、落とした指摘は0件です。",
+        "  数えた監査は9件です。",
+      ],
+    );
+  });
+
+  test("breaks down what was dropped over several lines, naming no record in words", () => {
+    const { byAspect } = metrics();
+
+    expect(tableOf({ ...byAspect, dropped: droppedOf(1) }).slice(2, 5)).toEqual(
+      [
+        "  - acceptanceが1件、impactが1件、designが1件",
+        "  - uiが1件、securityが1件、migrationが1件",
+        "  - interfaceが1件、operationが1件、記録なしが1件",
+      ],
+    );
   });
 
   test("stays in 80 columns with three-digit counts", () => {
@@ -1201,6 +1241,7 @@ describe("renderMetrics by the aspect", () => {
       ...tableOf({
         ...byAspect,
         prePrReviews: { ...byAspect.prePrReviews, impact: counts },
+        dropped: droppedOf(999),
         reviews: { ...byAspect.reviews, impact: counts },
       }).map((line) => displayWidth(line)),
     );

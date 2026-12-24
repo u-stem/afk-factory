@@ -3060,7 +3060,7 @@ describe("the series scope", () => {
 describe("the aspects of the findings that the coordinators dropped", () => {
   const HEAD = "a".repeat(40);
 
-  // PR 前のレビューの記録と、そのまとめ役の結果を足す。
+  // 項目と実行と、PR 前のレビューの記録と、そのまとめ役の結果を足す。
   function addCoordination(
     runId: string,
     createdAt: Date,
@@ -3069,10 +3069,19 @@ describe("the aspects of the findings that the coordinators dropped", () => {
   ) {
     addItem(`item-${runId}`, kind);
     addRun(runId, `item-${runId}`, INSIDE);
+    addReviewOf(runId, HEAD, createdAt, coordination);
+  }
+
+  function addReviewOf(
+    runId: string,
+    headSha: string,
+    createdAt: Date,
+    coordination: Coordination,
+  ) {
     db.insert(prePrReviews)
       .values({
         runId,
-        headSha: HEAD,
+        headSha,
         outcome: "failed",
         reason: "time_cap",
         costUsd: 0,
@@ -3082,7 +3091,7 @@ describe("the aspects of the findings that the coordinators dropped", () => {
       })
       .run();
     createSqliteReviewReaderRepository(db).saveCoordination(
-      { runId, headSha: HEAD },
+      { runId, headSha },
       { coordination, costUsd: 0, activeMs: 0 },
     );
   }
@@ -3118,6 +3127,13 @@ describe("the aspects of the findings that the coordinators dropped", () => {
     addCoordination("run-3", LATER, { outcome: "not_started" });
 
     expect(read()).toEqual([["ui", null], []]);
+  });
+
+  test("are counted once for each head that a run reviewed", () => {
+    addCoordination("run-1", INSIDE, dropping("ui"));
+    addReviewOf("run-1", "b".repeat(40), LATER, dropping("design"));
+
+    expect(read()).toEqual([["ui"], ["design"]]);
   });
 
   test("are put in the period by the time of the review, without the setups", () => {

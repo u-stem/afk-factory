@@ -11,7 +11,7 @@ import {
   ASPECT_ROWS,
   ASPECT_TEXT,
   aspectAuditCountText,
-  aspectDroppedText,
+  aspectDroppedLines,
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
@@ -499,7 +499,7 @@ function aspectLines(
   return [
     ...[
       ASPECT_TEXT.note,
-      aspectDroppedText(dropped),
+      ...aspectDroppedLines(dropped),
       aspectAuditCountText(audits.count),
     ].map((text) => `${INDENT}${env.style.dim(text)}`),
     ...table,
