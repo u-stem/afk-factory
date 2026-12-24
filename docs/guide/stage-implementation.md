@@ -9,7 +9,7 @@ flowchart LR
   implement[実装] --> check{検証}
   check -->|通った| publish([PR へ])
   check <-->|通らない| fix[直し]
-  check -->|直しきれない| ask([入力待ち])
+  check -->|直しきれない| ask([入力待ち]):::waiting
 ```
 
 ## 実装では何を頼んでいるか

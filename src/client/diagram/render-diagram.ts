@@ -7,7 +7,10 @@ import type { DiagramDrawing } from "@/client/lib/diagram-message";
 const FONT_FAMILY = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans", "Yu Gothic UI", Meiryo, Arial, sans-serif`;
 const FONT_SIZE = "13px";
 
-/** 図の色。どれも、画面のトークンと同じ見え方の、不透明な灰色である。 */
+/** 枠の色と、その中に敷く淡い地の色の組。 */
+type Tint = { readonly outline: string; readonly fill: string };
+
+/** 図の色。`waiting` と `hues` のほかは、画面のトークンと同じ見え方の、不透明な灰色である。 */
 type Palette = {
   /** 図の地と、線の上の文字の地。`--background` と同じ。 */
   readonly background: string;
@@ -25,6 +28,10 @@ type Palette = {
   readonly line: string;
   /** 箱の影。地と箱が同じ白になる、明るい配色だけに付ける。 */
   readonly shadow: string;
+  /** 人を待つ所(`WAITING_CLASS`)の箱。 */
+  readonly waiting: Tint;
+  /** 表と登場人物を見分ける色(`HUED_TYPES`)。並び順に使い、足りなければ先頭に戻る。隣どうしの色相を離す。 */
+  readonly hues: readonly Tint[];
 };
 
 /**
@@ -42,6 +49,15 @@ export const DIAGRAM_PALETTES = {
     outline: "#d4d4d4",
     line: "#8f8f8f",
     shadow: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.07))",
+    waiting: { outline: "#e0a94a", fill: "#fff8ea" },
+    hues: [
+      { outline: "#8fb0e8", fill: "#f5f8fe" },
+      { outline: "#e3b273", fill: "#fef9f2" },
+      { outline: "#7cc4b4", fill: "#f3fbf9" },
+      { outline: "#b9a2e6", fill: "#f9f7fe" },
+      { outline: "#e59fb0", fill: "#fef6f8" },
+      { outline: "#a3c37c", fill: "#f8fbf3" },
+    ],
   },
   dark: {
     background: "#0a0a0a",
@@ -52,6 +68,15 @@ export const DIAGRAM_PALETTES = {
     outline: "#404040",
     line: "#737373",
     shadow: "none",
+    waiting: { outline: "#a87a2c", fill: "#2a2112" },
+    hues: [
+      { outline: "#47659b", fill: "#151b26" },
+      { outline: "#8a6536", fill: "#231c13" },
+      { outline: "#38796b", fill: "#13211e" },
+      { outline: "#6d589c", fill: "#1d1928" },
+      { outline: "#8f5162", fill: "#25171b" },
+      { outline: "#5f7a3d", fill: "#1a2013" },
+    ],
   },
 } as const satisfies Record<"light" | "dark", Palette>;
 
@@ -85,6 +110,16 @@ const REFINED_TYPES: ReadonlySet<string> = new Set([
   "classDiagram",
   "block",
 ]);
+
+// 整える種類のうち、表と登場人物を色で見分ける図。名前は箱の中に書いてあるので、色が見えなくても読める。
+const HUED_TYPES: ReadonlySet<string> = new Set(["er", "sequence"]);
+
+// 人を待つ所の箱に付けるクラスの名前。図の文が `:::waiting` と書く。
+// 色を図の文(`classDef`)に書くと、暗い配色でも明るい図になる(`OWN_COLOURS`)ので、名前だけを書かせて、色はここで決める。
+const WAITING_CLASS = "waiting";
+
+// 箱の形を描く要素。まとまり(`g`)は含めない。中の文字が、色を継いで読めなくなるため。
+const SHAPES = ":is(rect,circle,ellipse,polygon,path)";
 
 // 整える種類の図の、色と形。Mermaid のテーマ(`redux`)に重ねる。名前を挙げない値は、テーマのものになる。
 // 形は、矢じりを小さく、線を細くして、箱の中の文字を目立たせる。
@@ -122,8 +157,6 @@ function refinedVariables(palette: Palette) {
     noteBkgColor: group,
     noteBorderColor: outline,
     noteTextColor: text,
-    rowOdd: fill,
-    rowEven: group,
     actorTextColor: text,
     actorLineColor: outline,
     actorGlyphBand: 0,
@@ -134,8 +167,6 @@ function refinedVariables(palette: Palette) {
     labelBoxBorderColor: outline,
     labelTextColor: label,
     loopTextColor: label,
-    activationBkgColor: group,
-    activationBorderColor: outline,
   };
 }
 
@@ -161,9 +192,10 @@ const SPACING = {
     wrappingWidth: 240,
   },
   state: { nodeSpacing: 32, rankSpacing: 32, minNodeWidth: 56 },
+  // 縦の間は、両端の印(「0件か多数」は箱から34px)と、線の上の名前(高さ約24px)が重ならない広さにする。
   er: {
     nodeSpacing: 40,
-    rankSpacing: 48,
+    rankSpacing: 72,
     entityPadding: 10,
     diagramPadding: 4,
   },
@@ -172,13 +204,18 @@ const SPACING = {
 
 // Mermaid の変数では変えられない見た目。13 は、`themeCSS` を受け付けないので、描いた SVG の根の直後に足す。
 // - `[ ]` の箱とまとめる枠は、どのテーマでも角ばるので、丸める
-// - 線の上の文字と枠は、線と同じ濃さで目立ちすぎるので、弱める。図の文が決めた色(変数でない値)は、そのまま残す
-function finishingStyle({ label, outline }: Palette): string {
+// - 線の上の文字と枠は、線と同じ濃さで目立ちすぎるので、弱める
+// - 人を待つ所の箱は、色を付ける
+//
+// 図の文が決めた色(変数でない値)は、どれもそのまま残す。
+function finishingStyle({ label, outline, waiting }: Palette): string {
   return [
     ".node>rect:only-of-type:not([rx]):not(.outer-path):not(.fork-join){rx:8px}",
     ".cluster>rect:only-of-type,.note{rx:8px}",
     `.edgeLabel>rect[stroke^="var("]{stroke:${outline}}`,
     `.edgeLabel>text[fill^="var("]{fill:${label}}`,
+    `.node.${WAITING_CLASS}>${SHAPES}[fill^="var("]{fill:${waiting.fill}}`,
+    `.node.${WAITING_CLASS}>${SHAPES}[stroke^="var("]{stroke:${waiting.outline}}`,
     ".actor-line,.messageLine0,.messageLine1,.loopLine{stroke-width:1px}",
   ].join("");
 }
@@ -202,25 +239,46 @@ function onLightGround(svg: string): string {
   return styled(svg, `svg{background:${DIAGRAM_PALETTES.light.background}}`);
 }
 
+// 整える種類の図の、テーマと変数。色で見分ける種類だけ、色を順に使うテーマ(`-color`)にして、色の一覧を渡す。
+// 一覧は、色を使わないテーマでも、レーンの地に付く。ほかの種類には渡さない。
+function refinedLook(
+  theme: "light" | "dark",
+  type: string,
+): Pick<MermaidConfig, "theme" | "themeVariables"> {
+  const palette = DIAGRAM_PALETTES[theme];
+  const variables = refinedVariables(palette);
+  if (!HUED_TYPES.has(type)) {
+    return {
+      theme: theme === "light" ? "redux" : "redux-dark",
+      themeVariables: variables,
+    };
+  }
+  return {
+    theme: theme === "light" ? "redux-color" : "redux-dark-color",
+    themeVariables: {
+      ...variables,
+      borderColorArray: palette.hues.map((hue) => hue.outline),
+      bkgColorArray: palette.hues.map((hue) => hue.fill),
+    },
+  };
+}
+
 /**
  * 図を描く設定を作る。
  *
  * @param theme 画面の配色。
- * @param refined 見た目を整える種類の図か(`REFINED_TYPES`)。
+ * @param type 図の種類(`mermaid.detectType` の名前)。
  * @returns Mermaid に渡す設定。
  */
 export function diagramConfig(
   theme: "light" | "dark",
-  refined: boolean,
+  type: string,
 ): MermaidConfig {
   return {
     securityLevel: "strict",
     secure: LOCKED_KEYS,
-    ...(refined
-      ? {
-          theme: theme === "light" ? "redux" : "redux-dark",
-          themeVariables: refinedVariables(DIAGRAM_PALETTES[theme]),
-        }
+    ...(REFINED_TYPES.has(type)
+      ? refinedLook(theme, type)
       : {
           theme: theme === "light" ? "default" : "dark",
           themeVariables: { fontFamily: FONT_FAMILY, fontSize: FONT_SIZE },
@@ -236,12 +294,14 @@ async function drawIn(
   source: string,
   availableWidth: number,
 ) {
-  const refined = REFINED_TYPES.has(mermaid.detectType(source));
+  const type = mermaid.detectType(source);
   const drawn = await mermaid.render("diagram", source, {
     availableWidth,
-    config: diagramConfig(theme, refined),
+    config: diagramConfig(theme, type),
   });
-  const finishing = refined ? finishingStyle(DIAGRAM_PALETTES[theme]) : "";
+  const finishing = REFINED_TYPES.has(type)
+    ? finishingStyle(DIAGRAM_PALETTES[theme])
+    : "";
   return { ...drawn, svg: styled(drawn.svg, `${SMOOTHING}${finishing}`) };
 }
 

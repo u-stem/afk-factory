@@ -27,6 +27,21 @@ function tokenOf(theme: "light" | "dark", name: string): string {
   return `#${hex.repeat(3)}`;
 }
 
+function luminance(hex: string): number {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
+    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrast(one: string, other: string): number {
+  const [dark = 0, light = 0] = [luminance(one), luminance(other)].toSorted(
+    (a, b) => a - b,
+  );
+  return (light + 0.05) / (dark + 0.05);
+}
+
 describe("the look of a diagram", () => {
   test.each(["light", "dark"] as const)(
     "has the same greys as the page (%s)",
@@ -47,19 +62,20 @@ describe("the look of a diagram", () => {
   test.each(["light", "dark"] as const)(
     "draws lines that can be told from the ground, 3:1 or more (%s)",
     (theme) => {
-      const luminance = (hex: string) => {
-        const value = Number.parseInt(hex.slice(1, 3), 16) / 255;
-        return value <= 0.04045
-          ? value / 12.92
-          : ((value + 0.055) / 1.055) ** 2.4;
-      };
       const { background, line } = DIAGRAM_PALETTES[theme];
-      const [dark = 0, light = 0] = [
-        luminance(background),
-        luminance(line),
-      ].toSorted((a, b) => a - b);
 
-      expect((light + 0.05) / (dark + 0.05)).toBeGreaterThanOrEqual(3);
+      expect(contrast(background, line)).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  test.each(["light", "dark"] as const)(
+    "keeps the text readable on every tint, 7:1 or more (%s)",
+    (theme) => {
+      const { text, waiting, hues } = DIAGRAM_PALETTES[theme];
+
+      expect(
+        [waiting, ...hues].filter(({ fill }) => contrast(text, fill) < 7),
+      ).toEqual([]);
     },
   );
 

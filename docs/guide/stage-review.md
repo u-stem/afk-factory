@@ -54,7 +54,7 @@ flowchart TD
   fix --> pr([PR])
   pr --> after[PR のレビュー]
   after <-->|直す指摘がある| revise[修正の実行]
-  after -->|直す指摘がない| done([あなたが読んで決める])
+  after -->|直す指摘がない| done([あなたが読んで決める]):::waiting
 ```
 
 PR 前のレビューの指摘は、直した後に、検証を流し直します。

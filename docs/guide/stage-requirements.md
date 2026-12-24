@@ -21,7 +21,7 @@
 
 ```mermaid
 flowchart LR
-  write@{ shape: doc, label: "要件" } --> read{あなたが読む}
+  write@{ shape: doc, label: "要件" } --> read{あなたが読む}:::waiting
   read -->|承認する| next([設計か実装へ])
   read -->|やり直す| write
 ```
