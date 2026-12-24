@@ -48,7 +48,7 @@ export function DiagramView({
         <>
           <div
             ref={watchDiagramOverflow}
-            className="scroll-shadow-x overflow-x-auto rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="scroll-shadow-x overflow-x-auto outline-none focus-visible:rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {(["light", "dark"] as const).map((theme) => (
               <img

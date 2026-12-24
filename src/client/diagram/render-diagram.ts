@@ -135,7 +135,7 @@ function smoothed(svg: string): string {
 // Mermaid は、これらの語の大文字と小文字を区別しない。
 // 広めに見分ける。色のない `box` や、箱の文字を取り違えても、暗い配色で明るい図が出るだけで、読めなくはならない。
 const OWN_COLOURS =
-  /(?:^|[;\n])[ \t]*(?:rect|box)\s|\b(?:style|classDef|linkStyle)\s[^;\n]*(?:fill|stroke|color)\s*:|\bUpdate(?:Element|Rel)Style[ \t]*\(|\][^;\n]*\bcolor\s*:/i;
+  /(?:^|[;\n])[ \t]*(?:rect|box)\s|\b(?:style|classDef|linkStyle)\s[^;\n]*(?:fill|stroke|color)\s*:|\bUpdate(?:Element|Rel)Style[ \t]*\(|\][^;\n\]]*\bcolor\s*:/i;
 
 // 明るい配色の図に、明るい地を敷く。
 function onLightGround(svg: string): string {

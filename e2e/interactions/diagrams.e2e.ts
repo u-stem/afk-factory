@@ -45,3 +45,11 @@ test("a screen without a diagram does not load the tool that draws it", async ({
 
   expect(loaded).not.toContain(WORKER_PATH);
 });
+
+test("a page of the documents shows its diagram", async ({ page }) => {
+  await openScreen(page, "/docs/stages", "工程の全体");
+
+  await expect(
+    page.getByRole("img", { name: "図", exact: true }),
+  ).toBeVisible();
+});

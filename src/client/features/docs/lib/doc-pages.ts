@@ -12,6 +12,12 @@ import pullRequests from "@guide/pull-requests.md" with { type: "text" };
 import repositories from "@guide/repositories.md" with { type: "text" };
 import safety from "@guide/safety.md" with { type: "text" };
 import setup from "@guide/setup.md" with { type: "text" };
+import stageCustomize from "@guide/stage-customize.md" with { type: "text" };
+import stageDesign from "@guide/stage-design.md" with { type: "text" };
+import stageImplementation from "@guide/stage-implementation.md" with { type: "text" };
+import stageRequirements from "@guide/stage-requirements.md" with { type: "text" };
+import stageReview from "@guide/stage-review.md" with { type: "text" };
+import stages from "@guide/stages.md" with { type: "text" };
 import troubleshooting from "@guide/troubleshooting.md" with { type: "text" };
 import upgrading from "@guide/upgrading.md" with { type: "text" };
 import workItems from "@guide/work-items.md" with { type: "text" };
@@ -58,6 +64,17 @@ const SOURCES: readonly {
       ["issues", issues],
       ["notifications", notifications],
       ["assistant", assistant],
+    ],
+  },
+  {
+    title: "工程",
+    pages: [
+      ["stages", stages],
+      ["stage-requirements", stageRequirements],
+      ["stage-design", stageDesign],
+      ["stage-implementation", stageImplementation],
+      ["stage-review", stageReview],
+      ["stage-customize", stageCustomize],
     ],
   },
   {
