@@ -6,7 +6,12 @@ import {
   computeAspectMetrics,
 } from "@/server/domain/metrics-aspects";
 
-const NOTHING: AspectInput = { reviews: [], prePrReviews: [], audits: [] };
+const NOTHING: AspectInput = {
+  reviews: [],
+  prePrReviews: [],
+  dropped: [],
+  audits: [],
+};
 
 const READING: AspectReading = {
   aspects: ["acceptance", "impact", "ui"],
@@ -54,6 +59,18 @@ describe("computeAspectMetrics", () => {
       counted.prePrReviews.impact.findings,
       counted.reviews.impact.findings,
     ]).toEqual([2, 0]);
+  });
+
+  test("counts the findings that the coordinators dropped, and the reviews they finished", () => {
+    const { dropped } = computeAspectMetrics({
+      ...NOTHING,
+      dropped: [["ui", "ui", null], []],
+    });
+
+    expect(dropped).toMatchObject({
+      count: 2,
+      findings: { ui: 2, unrecorded: 1, impact: 0 },
+    });
   });
 
   test("counts the audits with and without findings, telling none from no record", () => {

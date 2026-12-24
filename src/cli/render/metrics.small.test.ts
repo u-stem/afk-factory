@@ -1171,7 +1171,7 @@ describe("renderMetrics by the aspect", () => {
     );
 
   test("lays out the reviews, the findings and the audits by the aspect as a table", () => {
-    expect(tableOf().slice(2).map(cells)).toEqual([
+    expect(tableOf().slice(3).map(cells)).toEqual([
       ["観点", "PR 前", "指摘", "MUST", "PR 後", "指摘", "MUST", "監査の指摘"],
       ["acceptance（受け入れる人）", "4", "3", "1", "3", "2", "0", "1"],
       ["impact（今ある機能を守る人）", "4", "2", "1", "3", "1", "1", "3"],
@@ -1186,9 +1186,10 @@ describe("renderMetrics by the aspect", () => {
     ]);
   });
 
-  test("tells what the columns are and how many audits were counted", () => {
-    expect(tableOf().slice(0, 2)).toEqual([
+  test("tells what the columns are, what was dropped and how many audits were counted", () => {
+    expect(tableOf().slice(0, 3)).toEqual([
       "  「PR 前」と「PR 後」は、その観点を見させたレビューの数です。",
+      "  まとめ役が確かめたレビューは3件で、落とした指摘はimpactが1件、uiが2件です。",
       "  数えた監査は9件です。",
     ]);
   });

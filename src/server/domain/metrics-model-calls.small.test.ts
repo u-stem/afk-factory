@@ -26,6 +26,7 @@ const EMPTY: MetricsInput = {
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
+  droppedAspects: [],
 };
 
 function row(overrides: Partial<ModelCallRow> = {}): ModelCallRow {

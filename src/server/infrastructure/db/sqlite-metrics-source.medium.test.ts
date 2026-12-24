@@ -9,6 +9,8 @@ import {
   MODEL_CALL_GROUPS_READ,
 } from "@/server/domain/metrics";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { ReviewAspect } from "@/server/domain/review-aspect";
+import type { Coordination } from "@/server/domain/review-coordination";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   audits,
@@ -28,6 +30,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqliteReviewReaderRepository } from "@/server/infrastructure/db/sqlite-review-reader-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -3051,6 +3054,83 @@ describe("the series scope", () => {
         .read(PERIOD, "series")
         .reviews.map((review) => review.changeSummary),
     ).toEqual([null]);
+  });
+});
+
+describe("the aspects of the findings that the coordinators dropped", () => {
+  const HEAD = "a".repeat(40);
+
+  // PR 前のレビューの記録と、そのまとめ役の結果を足す。
+  function addCoordination(
+    runId: string,
+    createdAt: Date,
+    coordination: Coordination,
+    kind: "feature" | "setup" = "feature",
+  ) {
+    addItem(`item-${runId}`, kind);
+    addRun(runId, `item-${runId}`, INSIDE);
+    db.insert(prePrReviews)
+      .values({
+        runId,
+        headSha: HEAD,
+        outcome: "failed",
+        reason: "time_cap",
+        costUsd: 0,
+        activeMs: 0,
+        outsideReadCount: 0,
+        createdAt,
+      })
+      .run();
+    createSqliteReviewReaderRepository(db).saveCoordination(
+      { runId, headSha: HEAD },
+      { coordination, costUsd: 0, activeMs: 0 },
+    );
+  }
+
+  const dropping = (
+    ...aspects: readonly (ReviewAspect | null)[]
+  ): Coordination => ({
+    outcome: "finished",
+    merged: [],
+    dropped: aspects.map((aspect) => ({
+      finding: {
+        path: null,
+        line: null,
+        label: "nits",
+        depth: null,
+        aspect,
+        title: "A",
+        body: "",
+        checked: [],
+      },
+      reason: "Guarded.",
+      path: "src/a.ts",
+      line: 1,
+    })),
+  });
+
+  const read = (scope?: "series") =>
+    createSqliteMetricsSource(db).read(PERIOD, scope).droppedAspects;
+
+  test("are read from every coordinator that finished, also from those that dropped nothing", () => {
+    addCoordination("run-1", INSIDE, dropping("ui", null));
+    addCoordination("run-2", LATER, dropping());
+    addCoordination("run-3", LATER, { outcome: "not_started" });
+
+    expect(read()).toEqual([["ui", null], []]);
+  });
+
+  test("are put in the period by the time of the review, without the setups", () => {
+    addCoordination("run-1", OUTSIDE, dropping("ui"));
+    addCoordination("run-2", INSIDE, dropping("design"), "setup");
+
+    expect(read()).toEqual([]);
+  });
+
+  test("are not read for the numbers of each part of a period", () => {
+    addCoordination("run-1", INSIDE, dropping("ui"));
+
+    expect(read("series")).toEqual([]);
   });
 });
 

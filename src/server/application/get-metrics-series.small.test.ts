@@ -24,6 +24,7 @@ const EMPTY: Metrics = computeMetrics({
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
+  droppedAspects: [],
 });
 
 // 2026-12-06 の昼(JST)。

@@ -450,6 +450,24 @@ export const ASPECT_TEXT = {
 } as const;
 
 /**
+ * まとめ役が落とした指摘の文。
+ *
+ * @param dropped まとめ役が指摘を確かめ終えた、PR 前のレビューの数と、観点ごとの落とした数。
+ * @returns 落とした観点だけの内訳を添えた文。
+ */
+export function aspectDroppedText({
+  count,
+  findings,
+}: Metrics["byAspect"]["dropped"]): string {
+  const parts = ASPECT_ROWS.flatMap(({ key }) =>
+    key === "none" || findings[key] === 0
+      ? []
+      : [`${key === "unrecorded" ? "記録なし" : key}が${findings[key]}件`],
+  );
+  return `まとめ役が確かめたレビューは${count}件で、落とした指摘は${parts.length === 0 ? "0件" : parts.join("、")}です。`;
+}
+
+/**
  * 観点の表に数えた、監査の数の文。
  *
  * @param count 監査の数。指摘のない監査も含む。

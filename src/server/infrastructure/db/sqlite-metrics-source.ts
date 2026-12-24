@@ -63,6 +63,7 @@ import {
   designRedos,
   githubPullRequests,
   inputRequests,
+  prePrReviewCoordinations,
   prePrReviews,
   pullRequestReviews,
   requirementsRedos,
@@ -80,6 +81,7 @@ import {
 } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { readPrePrReview } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { parseStoredReport } from "@/server/infrastructure/investigation-report";
+import { parseStoredDroppedFindings } from "@/server/infrastructure/review-coordination";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
@@ -869,6 +871,35 @@ function readAuditAspects(
     });
 }
 
+// PR 前のレビューのまとめ役ごとの、落とした指摘の観点。レビューを記録した時刻で期間に入れる。
+// 終えていないまとめ役と、読み戻せない記録は、入れない。ほかの数字を読めなくしないよう、投げない。
+function readDroppedAspects(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): MetricsInput["droppedAspects"] {
+  return db
+    .select({ dropped: prePrReviewCoordinations.dropped })
+    .from(prePrReviewCoordinations)
+    .innerJoin(
+      prePrReviews,
+      and(
+        eq(prePrReviews.runId, prePrReviewCoordinations.runId),
+        eq(prePrReviews.headSha, prePrReviewCoordinations.headSha),
+      ),
+    )
+    .innerJoin(runs, eq(runs.id, prePrReviews.runId))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(and(within(prePrReviews.createdAt, period), IMPLEMENTATION_ONLY))
+    .orderBy(asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`)
+    .all()
+    .flatMap((row) => {
+      const dropped = parseStoredDroppedFindings(row.dropped);
+      return dropped === undefined
+        ? []
+        : [dropped.map(({ finding }) => finding.aspect)];
+    });
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -951,6 +982,8 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
             : readSendBacks(db, period),
         // 区切りごとの数字(`series`)は、観点ごとの数字を使わないので、読まない。
         auditAspects: scope === "series" ? [] : readAuditAspects(db, period),
+        droppedAspects:
+          scope === "series" ? [] : readDroppedAspects(db, period),
       };
     },
   };

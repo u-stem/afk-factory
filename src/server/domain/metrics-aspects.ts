@@ -33,6 +33,8 @@ export type AspectInput = {
   readonly reviews: readonly AspectReading[];
   /** 期間の中に記録した、PR 前のレビュー。指摘について何も言えないレビューは、入れない。 */
   readonly prePrReviews: readonly AspectReading[];
+  /** 期間の中に記録した PR 前のレビューのうち、まとめ役が終えたものごとの、落とした指摘の観点。落とさなかったレビューは空。null は、観点の記録がない指摘。 */
+  readonly dropped: readonly (readonly (ReviewAspect | null)[])[];
   /** 期間の中に報告が確定した監査ごとの、すべての指摘の観点。指摘のない監査は空。null は、観点の行がないか、読めない指摘。 */
   readonly audits: readonly (readonly (AuditFindingAspect | null)[])[];
 };
@@ -51,6 +53,12 @@ type AspectReviewCounts = {
 export type AspectMetrics = {
   readonly prePrReviews: Readonly<Record<AspectKey, AspectReviewCounts>>;
   readonly reviews: Readonly<Record<AspectKey, AspectReviewCounts>>;
+  readonly dropped: {
+    /** まとめ役が指摘を確かめ終えた、PR 前のレビューの数。落とさなかったレビューも入る。 */
+    readonly count: number;
+    /** まとめ役が、起きないと確かめて落とした指摘の数。`prePrReviews` の指摘の数には入らない。 */
+    readonly findings: Readonly<Record<AspectKey, number>>;
+  };
   readonly audits: {
     /** 数えた監査の数。指摘のない監査も入る。監査の数が違う期間を、指摘の数だけで比べないため。 */
     readonly count: number;
@@ -59,11 +67,28 @@ export type AspectMetrics = {
   };
 };
 
+// 観点の鍵ごとに、数を数えて組にする。
+function byAspectKey<T>(
+  countOf: (aspect: ReviewAspect | null) => T,
+): Record<AspectKey, T> {
+  return {
+    acceptance: countOf("acceptance"),
+    impact: countOf("impact"),
+    design: countOf("design"),
+    ui: countOf("ui"),
+    security: countOf("security"),
+    migration: countOf("migration"),
+    interface: countOf("interface"),
+    operation: countOf("operation"),
+    unrecorded: countOf(null),
+  };
+}
+
 function countReviews(
   readings: readonly AspectReading[],
 ): Record<AspectKey, AspectReviewCounts> {
   const findings = readings.flatMap((reading) => reading.findings);
-  const countsOf = (aspect: ReviewAspect | null): AspectReviewCounts => {
+  return byAspectKey((aspect) => {
     const found = findings.filter((finding) => finding.aspect === aspect);
     return {
       reviews: readings.filter(({ aspects }) =>
@@ -72,18 +97,7 @@ function countReviews(
       findings: found.length,
       must: found.filter(({ label }) => label === "must").length,
     };
-  };
-  return {
-    acceptance: countsOf("acceptance"),
-    impact: countsOf("impact"),
-    design: countsOf("design"),
-    ui: countsOf("ui"),
-    security: countsOf("security"),
-    migration: countsOf("migration"),
-    interface: countsOf("interface"),
-    operation: countsOf("operation"),
-    unrecorded: countsOf(null),
-  };
+  });
 }
 
 function countAuditFindings(
@@ -91,18 +105,7 @@ function countAuditFindings(
 ): Record<AuditAspectKey, number> {
   const count = (key: AuditFindingAspect | null) =>
     aspects.filter((aspect) => aspect === key).length;
-  return {
-    acceptance: count("acceptance"),
-    impact: count("impact"),
-    design: count("design"),
-    ui: count("ui"),
-    security: count("security"),
-    migration: count("migration"),
-    interface: count("interface"),
-    operation: count("operation"),
-    none: count("none"),
-    unrecorded: count(null),
-  };
+  return { ...byAspectKey(count), none: count("none") };
 }
 
 /**
@@ -117,6 +120,12 @@ export function computeAspectMetrics(input: AspectInput): AspectMetrics {
   return {
     prePrReviews: countReviews(input.prePrReviews),
     reviews: countReviews(input.reviews),
+    dropped: {
+      count: input.dropped.length,
+      findings: byAspectKey(
+        (key) => input.dropped.flat().filter((aspect) => aspect === key).length,
+      ),
+    },
     audits: {
       count: input.audits.length,
       findings: countAuditFindings(input.audits.flat()),

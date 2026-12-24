@@ -775,6 +775,20 @@ function byAspect(): Metrics["byAspect"] {
       operation: { reviews: 0, findings: 0, must: 0 },
       unrecorded: { reviews: 2, findings: 5, must: 2 },
     },
+    dropped: {
+      count: 3,
+      findings: {
+        acceptance: 0,
+        impact: 1,
+        design: 0,
+        ui: 2,
+        security: 0,
+        migration: 0,
+        interface: 0,
+        operation: 0,
+        unrecorded: 0,
+      },
+    },
     reviews: {
       acceptance: { reviews: 3, findings: 2, must: 0 },
       impact: { reviews: 3, findings: 1, must: 1 },
