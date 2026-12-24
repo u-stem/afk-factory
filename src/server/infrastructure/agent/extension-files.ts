@@ -231,6 +231,8 @@ async function readBundledMarkdown(file: string): Promise<string> {
 async function readBundledMethods(dir: string): Promise<MethodFile[]> {
   return Promise.all(
     readdirSync(dir)
+      // macOS が置く `.DS_Store` で、起動が止まらないようにする。
+      .filter((name) => !name.startsWith("."))
       .toSorted()
       .map(async (name) => {
         const file = {
@@ -606,6 +608,20 @@ export function blankMethodNote(path: string): string {
   return `${path}: ignored because it is blank, so the method is not replaced`;
 }
 
+// 手法のフォルダとして読めない項目の、理由の文を作る。関わりのない項目と、読める手法のファイルには、undefined を返す。
+// 名前の大文字と小文字の違いと、フォルダそのもののリンクは、黙って効かないので、捨てたことを残す。
+function methodsFolderNote(entry: TreeEntry): string | undefined {
+  const folder = entry.path.split("/").slice(0, 2).join("/");
+  if (foldName(folder) !== foldName(REPOSITORY_METHODS_DIR)) return undefined;
+  if (folder !== REPOSITORY_METHODS_DIR) {
+    return `${folder}: ignored because the folder must be named ${REPOSITORY_METHODS_DIR}`;
+  }
+  if (entry.path !== folder) return undefined;
+  return entry.kind === "file"
+    ? `${folder}: ignored because it is a file, not a folder`
+    : notFileNote(entry);
+}
+
 // リポジトリの手法のファイルを読む。渡せないものは捨てて、理由を残す。前の段のものが、そのまま使われる。
 async function readRepositoryMethods(
   git: GitWorkspace,
@@ -637,14 +653,25 @@ async function readRepositoryMethods(
       ? { note: blankMethodNote(entry.path) }
       : { file };
   };
+  const entries = await git.listFiles(
+    fullName,
+    sha,
+    posix.dirname(REPOSITORY_METHODS_DIR),
+  );
   const results = await Promise.all(
-    (await git.listFiles(fullName, sha, REPOSITORY_METHODS_DIR)).map(read),
+    entries
+      .filter((entry) => entry.path.startsWith(`${REPOSITORY_METHODS_DIR}/`))
+      .map(read),
+  );
+  const folderNotes = new Set(
+    entries.flatMap((entry) => methodsFolderNote(entry) ?? []),
   );
   return {
     files: results.flatMap((result) => ("file" in result ? [result.file] : [])),
-    skipped: results.flatMap((result) =>
-      "note" in result ? [result.note] : [],
-    ),
+    skipped: [
+      ...folderNotes,
+      ...results.flatMap((result) => ("note" in result ? [result.note] : [])),
+    ],
   };
 }
 

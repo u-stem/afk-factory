@@ -254,6 +254,14 @@ describe("loadFactoryFiles", () => {
     );
   });
 
+  test("starts even when the system left a hidden file among the methods", async () => {
+    const files = await loadFactoryFiles(
+      await stageWith("methods/.DS_Store", "x"),
+    );
+
+    expect(files.ordinary.methods).toEqual(FACTORY_STAGE.methods);
+  });
+
   test.each([
     ["instructions.md"],
     ["instructions-github.md"],
@@ -340,6 +348,36 @@ describe("readRepositoryStage", () => {
           `${DIR}/afk-design-screen.md: ignored because it is a symbolic link`,
           `${DIR}/drafts/afk-design-data.md: ignored because it is not the name of a method file that can be replaced`,
         ],
+      });
+    });
+
+    test("notes once a folder whose name differs only in case", async () => {
+      expect(
+        await readMethods({
+          ".afk-factory/Methods/afk-design-data.md": "x",
+          ".afk-factory/Methods/afk-design-flow.md": "x",
+        }),
+      ).toEqual({
+        methods: [],
+        skipped: [
+          `.afk-factory/Methods: ignored because the folder must be named ${DIR}`,
+        ],
+      });
+    });
+
+    test("notes a folder that is a symbolic link", async () => {
+      expect(
+        await readMethods({ "x.md": "x" }, { links: { [DIR]: "../shared" } }),
+      ).toEqual({
+        methods: [],
+        skipped: [`${DIR}: ignored because it is a symbolic link`],
+      });
+    });
+
+    test("notes a file in the place of the folder", async () => {
+      expect(await readMethods({ [DIR]: "x" })).toEqual({
+        methods: [],
+        skipped: [`${DIR}: ignored because it is a file, not a folder`],
       });
     });
 

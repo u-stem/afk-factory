@@ -6351,7 +6351,8 @@ PR を作らず、何も push しない。
   - 許可のモードは、ふつうの起動と同じである
     - Read は、作業のフォルダの外のファイルも読める
     - 絞れないことは、[safety.md](../reference/safety.md) の「PR のレビューについて」にある
-  - 方式が「読むだけ」のときは、プロダクトの拡張とリポジトリの拡張から、指示の文だけを受け取る（`instructionsOnly`）
+  - 方式が「読むだけ」のときは、拡張から、指示の文と手法のファイルだけを受け取る（`instructionsOnly`）
+    - プロダクトの拡張も、リポジトリの拡張も、同じである
     - skill、サブエージェント、MCP サーバー、フック、許可と禁止の規則は、渡さない
   - 頼みの SSOT は、次のファイルの `reviewPrompt` である
     - `src/server/application/run-work-item-review-prompts.ts`
