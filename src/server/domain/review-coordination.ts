@@ -8,6 +8,7 @@ import {
   toReviewReport,
 } from "@/server/domain/pull-request-review";
 import {
+  EARLIER_PROBLEM_NOTE,
   IMPACT_NOTE,
   REVIEW_ASPECT_STANCES,
   REVIEW_ASPECTS,
@@ -195,13 +196,15 @@ export function findingsOf(
   return interleaved(reports.map(({ findings }) => findings));
 }
 
-// 確かめたことの並び。同じ文は1つにし、影響の一覧を先に置く。
+// 確かめたことの並び。同じ文は1つにし、影響の一覧、前からある問題、ほかの順に置く。
 // 影響の一覧は、問題がなくても残すと決めた成果物なので、件数の上限で落とさない。
+// 前からある問題は、指摘にしないので、ここで落ちると、人が知る機会がなくなる。
 function checkedOf(reports: readonly ReviewReport[]): readonly string[] {
   const all = [...new Set(interleaved(reports.map(({ checked }) => checked)))];
+  const first = [IMPACT_NOTE, EARLIER_PROBLEM_NOTE];
   return [
-    ...all.filter((text) => IMPACT_NOTE.test(text)),
-    ...all.filter((text) => !IMPACT_NOTE.test(text)),
+    ...first.flatMap((note) => all.filter((text) => note.test(text))),
+    ...all.filter((text) => !first.some((note) => note.test(text))),
   ];
 }
 

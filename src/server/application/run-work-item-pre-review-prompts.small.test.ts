@@ -95,6 +95,12 @@ describe("preReviewPrompt", () => {
     ).toEqual([true, true]);
   });
 
+  test("keeps what was asked and is still missing as a finding", () => {
+    expect(REVIEW_SCOPE_LINE).toContain(
+      "頼まれたことか、渡した条件と設計を満たしていないときを除いて、",
+    );
+  });
+
   test("keeps what the change breaks elsewhere as a finding", () => {
     expect(REVIEW_SCOPE_LINE).toContain(
       "変えていない所でも、この変更のせいで壊れるか、合わせて直すべきなのに残っているなら、指摘にしてください。",

@@ -1269,6 +1269,12 @@ describe("revisionPrompt", () => {
       );
     });
 
+    test("tells that a request of a human next to a finding is fixed even if it is large", () => {
+      expect(
+        promptOf({}, "Body.", [{ kind: "screen", body: "Rename it." }]),
+      ).toContain("人の修正依頼は、大きくても直してください。");
+    });
+
     test("asks for the smallest change, for a request of a human too", () => {
       expect(
         [promptOf(), revisionPrompt(ITEM, REQUEST, START, nonce)].map((text) =>

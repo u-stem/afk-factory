@@ -296,6 +296,21 @@ describe("combineReports", () => {
     expect(combined?.checked.slice(0, 3)).toEqual(impact);
   });
 
+  test("keeps the problems from before the change right after the impact lines", () => {
+    const earlier = ["**前からある問題**: a", "前からある問題: b"];
+    const { checked } = REVIEW_REPORT_LIMITS;
+    const combined = combineReports(
+      [
+        report({ checked: many("b", checked) }),
+        report({ checked: [...many("d", checked), ...earlier, "**影響**: c"] }),
+      ],
+      null,
+      FACTS,
+    );
+
+    expect(combined?.checked.slice(0, 3)).toEqual(["**影響**: c", ...earlier]);
+  });
+
   test("marks the report as cut when something unverified does not fit", () => {
     const { unverified } = REVIEW_REPORT_LIMITS;
     const lists = [many("b", unverified), many("d", unverified)];

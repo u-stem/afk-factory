@@ -142,7 +142,7 @@ describe("fixFindingsPrompt", () => {
 
   test("tells when it may leave a finding", () => {
     expect(prompt()).toContain(
-      "誤りだと示せるとき、直しが頼まれた範囲を超えるか大きいとき(下の決まり)",
+      "誤りだと示せるとき、頼まれた範囲を大きく超えるとき、直しが大きいとき(下の決まり)",
     );
   });
 
@@ -157,6 +157,14 @@ describe("fixFindingsPrompt", () => {
     expect(text.indexOf(SMALLEST_FIX_CHECK)).toBeLessThan(
       text.indexOf(AFTER_FIX_CHECK),
     );
+  });
+
+  test.each([
+    "頼まれたことは保ったまま、その場面だけ変更の前の動きに戻す、今ある仕組みで直す、の順に考えてください。",
+    "戻したために、頼まれたことを満たさない場面が残るなら、後の答えに書いてください。",
+    "再現テストと文書の直しは、省かないでください。",
+  ])("tells how to make the change small: %s", (text) => {
+    expect(prompt()).toContain(text);
   });
 
   test("tells to leave a finding that needs a new mechanism, with the word of the answer", () => {
