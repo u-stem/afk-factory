@@ -5265,6 +5265,7 @@ function raiseProposal() {
         stage: "検証",
         target: "両方",
         proposal: { kind: "new", title: "Run the tests in the check" },
+        aspect: null,
       },
     ],
   });

@@ -208,10 +208,12 @@ describe("createAddMergedAudit", () => {
           number: 4,
           title: "Show the diff to the review",
           stage: "レビュー",
+          aspect: null,
           treatment: "open",
           count: 2,
           lastSeenAt: null,
           createdAt: NOW,
+          fixed: false,
         },
       ],
     });
@@ -219,7 +221,7 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(added[0]?.item.description).toContain(
-      "<audit-proposals-id-3>\n#4 [レビュー] Show the diff to the review\n</audit-proposals-id-3>",
+      "<audit-proposals-id-3>\n観点: 記録なし\n#4 [レビュー] Show the diff to the review\n</audit-proposals-id-3>",
     );
   });
 

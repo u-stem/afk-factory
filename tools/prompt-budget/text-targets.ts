@@ -118,25 +118,30 @@ function auditFindingsOf(
   ];
 }
 
-// いまある改善案。ないとき、あるとき、件数の上限で省くとき。
+// いまある改善案。ないとき、あるとき、直した案だけのとき、件数の上限で省くとき。
+// 直した案の一覧は、残りの枠に入るときだけ載る。ほかの案と並べると、載るかどうかが見本の文の長さで変わるので、分けて測る。
 function proposalsOf({
   word,
   date,
 }: Sample): readonly (readonly KnownAuditProposal[])[] {
-  return AUDIT_PREVENTABLE_STAGES.slice(0, 1).flatMap((stage) =>
+  const proposal: KnownAuditProposal = {
+    number: 1,
+    title: word,
+    stage: AUDIT_PREVENTABLE_STAGES[0],
+    aspect: null,
+    treatment: "open",
+    count: 1,
+    lastSeenAt: null,
+    createdAt: date,
+    fixed: false,
+  };
+  return [
+    [],
+    [proposal],
+    [{ ...proposal, fixed: true }],
     // 省いた件数が、いつも2桁になる数にする。
-    [0, 1, AUDIT_PROPOSALS_PROMPT_MAX + 10].map((count) =>
-      times(count, {
-        number: 1,
-        title: word,
-        stage,
-        treatment: "open" as const,
-        count: 1,
-        lastSeenAt: null,
-        createdAt: date,
-      }),
-    ),
-  );
+    times(AUDIT_PROPOSALS_PROMPT_MAX + 10, proposal),
+  ];
 }
 
 function* audits(sample: Sample): Iterable<string> {

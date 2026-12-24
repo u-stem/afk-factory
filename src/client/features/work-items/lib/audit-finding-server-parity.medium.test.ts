@@ -11,6 +11,7 @@ import {
   readAuditFindings,
 } from "@/server/domain/audit-attribution";
 import { AUDIT_SEVERITY_MARKS } from "@/server/domain/audit-verdict";
+import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
 import { stripHiddenHtml } from "@/server/domain/untrusted-text";
 import { TITLE_MAX_LENGTH } from "@/server/domain/work-item";
 
@@ -23,6 +24,7 @@ function finding(
     stage?: string;
     target?: string;
     proposal?: string;
+    aspect?: string;
   } = {},
 ) {
   return {
@@ -31,6 +33,7 @@ function finding(
       `防げた段: ${options.stage ?? "レビュー"}`,
       `直す所: ${options.target ?? PRODUCT}`,
       `改善案: ${options.proposal ?? "なし"}`,
+      ...(options.aspect === undefined ? [] : [`観点: ${options.aspect}`]),
       "",
       "本文",
     ].join("\n"),
@@ -51,6 +54,30 @@ describe("productFindingOf and the words of the server", () => {
 
   test.each(AUDIT_PREVENTABLE_STAGES)("reads the stage %s", (stage) => {
     expect(productFindingOf(finding({ stage }))).toBeDefined();
+  });
+
+  test.each([...REVIEW_ASPECTS, "なし", "speed", ""])(
+    "takes the line of the aspect %s out of the body",
+    (aspect) => {
+      expect(productFindingOf(finding({ aspect }))?.body).toBe("本文");
+    },
+  );
+
+  test("reads a finding from before the aspects", () => {
+    expect(productFindingOf(finding())?.body).toBe("本文");
+  });
+
+  test("reads the lines in another order as the server does", () => {
+    const sample = {
+      title: "【中】境界が抜けている",
+      body: `観点: impact\n改善案: なし\n直す所: ${PRODUCT}\n防げた段: レビュー\n\n本文`,
+      references: [],
+    };
+
+    expect([
+      productFindingOf(sample)?.body,
+      unreadableByServer(sample),
+    ]).toEqual(["本文", false]);
   });
 
   test.each(AUDIT_FIX_TARGETS)(

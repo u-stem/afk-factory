@@ -43,7 +43,7 @@ export type SetAuditProposalTreatment = (
  *
  * 変えるのは、案の扱いだけである。題と、数えた記録は、変えない。
  * 見送った案(`dismissed`)は、監査の頼みの文の一覧に載らず、同じ題が挙がっても、回数だけが増える。
- * 対応する案(`accepted`)は、一覧の先頭に載る。どちらも、頼みの文を作るときに決まる(`selectProposalsForPrompt`)。
+ * 対応する案(`accepted`)は、一覧に優先して載り、観点の見出しの中で先頭に並ぶ。どちらも、頼みの文を作るときに決まる(`selectProposalsForPrompt`)。
  * 今の扱いと同じ扱いを選んでも、成功する。
  * 人が選ぶ操作で、MCP の入口には渡さない(docs/development/entries.md)。
  *

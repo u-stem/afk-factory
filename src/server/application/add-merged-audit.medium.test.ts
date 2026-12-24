@@ -434,6 +434,7 @@ describe("a round of the audit", () => {
           stage: "レビュー",
           target: "ファクトリーの仕組み",
           proposal: { kind: "new", title: "Show the diff to the review" },
+          aspect: null,
         },
       ],
     });

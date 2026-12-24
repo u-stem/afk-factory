@@ -178,6 +178,7 @@ const AUDIT_SEEDS: readonly AuditSeed[] = [
         stage: "レビュー",
         target: "ファクトリーの仕組み",
         proposal: { kind: "new", title: TEST_EXPECTATION },
+        aspect: "acceptance",
       },
       {
         index: 1,
@@ -185,6 +186,7 @@ const AUDIT_SEEDS: readonly AuditSeed[] = [
         stage: "実装",
         target: "両方",
         proposal: { kind: "new", title: UNASKED_FORMATTING },
+        aspect: null,
       },
     ],
     agoMinutes: 60 * 3,
@@ -209,6 +211,7 @@ const AUDIT_SEEDS: readonly AuditSeed[] = [
         stage: "実装",
         target: "ファクトリーの仕組み",
         proposal: { kind: "new", title: UNASKED_FORMATTING },
+        aspect: null,
       },
     ],
     agoMinutes: 60 * 2,
