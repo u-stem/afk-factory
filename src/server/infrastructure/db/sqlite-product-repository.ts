@@ -61,6 +61,10 @@ import {
   workItems,
 } from "@/server/infrastructure/db/schema";
 import {
+  removeChecksOfRepositories,
+  switchOffChecksOfProduct,
+} from "@/server/infrastructure/db/sqlite-scheduled-check-store";
+import {
   type NewSettingChange,
   recordSettingChange,
 } from "@/server/infrastructure/db/sqlite-setting-change-repository";
@@ -326,7 +330,8 @@ function readLabeledRows(db: AppDatabase) {
  *
  * 範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。
  * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`、`setRunLimits`)は、組み立てが渡した入口(`options.entry`)で足す。
- * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、呼ぶ側が入口を渡す。`recordRepositoryCheck` は、何も足さない。
+ * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、呼ぶ側が入口を渡す。
+ * `recordRepositoryCheck` は、重なった行と一緒に消えた定期の確認の流し方だけを、ファクトリーの書き込みとして足す。
  * 時刻は、書き込みが時刻の引数を持つもの(`add`、`rename`、`markDeleted`、`addRepository`)ではその時刻で、ほかは `options.clock` で決める。
  *
  * @param db `openDatabase` で開いた接続。
@@ -536,6 +541,7 @@ export function createSqliteProductRepository(
             productChange(current, "deleted", null, null),
             deletedAt,
           );
+          switchOffChecksOfProduct(tx, id, { at: deletedAt, entry });
           return true;
         },
         { behavior: "immediate" },
@@ -577,7 +583,7 @@ export function createSqliteProductRepository(
 
     purgeDeletedBefore(thresholdMs, by) {
       // 外部キーが、作業項目とリポジトリの残るプロダクトの削除を止める。
-      // 作業項目を未定にし、リポジトリ、プロダクトの順に消す。
+      // 作業項目を未定にし、定期の確認の流し方、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       // 印のない行は、NULL との比べが偽になるので消えない。
@@ -598,6 +604,16 @@ export function createSqliteProductRepository(
             .set({ productId: null })
             .where(inArray(workItems.productId, expiredIds()))
             .run();
+          const doomedRepositories = tx
+            .select({ id: repositories.id })
+            .from(repositories)
+            .where(inArray(repositories.productId, expiredIds()))
+            .all()
+            .map((row) => row.id);
+          removeChecksOfRepositories(tx, doomedRepositories, {
+            at: clock.now(),
+            entry: by,
+          });
           tx.delete(repositories)
             .where(inArray(repositories.productId, expiredIds()))
             .run();
@@ -701,6 +717,10 @@ export function createSqliteProductRepository(
               workItemCount: decision.workItemCount,
             };
           }
+          removeChecksOfRepositories(tx, [repositoryId], {
+            at: clock.now(),
+            entry,
+          });
           tx.delete(repositories)
             .where(eq(repositories.id, repositoryId))
             .run();
@@ -962,6 +982,11 @@ export function createSqliteProductRepository(
             // 消す行を先に消す。残す行を新しい名前に変えるとき、一意の制約に当たらないため。
             if (plan.removals.length > 0) {
               // 消す行は、同じリポジトリの重なりで、同じリポジトリは残る。範囲は変わらないので、履歴には書かない。
+              // その行の定期の確認の流し方は、残る行に移さない。認め直しを求めるほうが、別の行の設定を上書きするより安全なため。
+              removeChecksOfRepositories(tx, plan.removals, {
+                at: check.checkedAt,
+                entry: "factory",
+              });
               tx.delete(repositories)
                 .where(inArray(repositories.id, [...plan.removals]))
                 .run();

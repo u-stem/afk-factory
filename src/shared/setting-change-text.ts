@@ -1,4 +1,5 @@
 import type { SettingChange } from "@/shared/api-types";
+import { scheduledCheckHistoryText } from "@/shared/scheduled-check-text";
 
 // 値がないことの印。
 const NONE = "—";
@@ -55,6 +56,7 @@ export const PRODUCT_CHANGE_LABELS: Readonly<Record<string, string>> = {
 export const REPOSITORY_CHANGE_LABELS: Readonly<Record<string, string>> = {
   registered: "登録",
   removed: "外す",
+  scheduledCheck: "定期の確認",
 };
 
 /** 変えたものの範囲の呼び名。 */
@@ -137,6 +139,7 @@ const NAME_FIELDS = ["fullName", "productName", "repository"];
  * 設定の値を、書く文字列にする。
  *
  * 真偽は「入」と「切」にする。拡張リポジトリは名前、リポジトリの行は属するプロダクトの名前、改善案の作業項目の行き先は「プロダクトの名前 / リポジトリの名前」を書く(名前がない古い行はリポジトリの名前だけ)。
+ * 定期の確認の流し方は、認めたコマンドまでを1行に書く。
  *
  * @param value 変える前か後の値。ないときは null。
  */
@@ -144,6 +147,8 @@ export function settingValueText(value: SettingChange["before"]): string {
   if (value === null) return NONE;
   if (typeof value === "boolean") return value ? "入" : "切";
   if (typeof value === "object") {
+    const scheduledCheck = scheduledCheckHistoryText(value);
+    if (scheduledCheck !== undefined) return scheduledCheck;
     // 改善案の作業項目の行き先は、プロダクトの名前を添えて書く。同じリポジトリを登録したプロダクトが複数あっても、読み分けるため。
     // 名前を添える前に書いた行(`productName` がない)は、リポジトリの名前だけを書く。
     const { productName, repository } = value;

@@ -24,7 +24,7 @@ import { seedGates } from "./gates";
 import { seedImplementation } from "./implementation";
 import { seedIntake } from "./issues";
 import { type ShowcasePath, showcasePaths } from "./paths";
-import { seedProducts, seedSettings } from "./products";
+import { seedProducts, seedScheduledChecks, seedSettings } from "./products";
 import { seedRecordings } from "./recordings";
 import { seedResults } from "./results";
 import { seedReviews } from "./reviews";
@@ -90,6 +90,7 @@ export async function buildShowcase(
       runsDir: join(places.dataDir, "runs"),
     });
     seedProducts(context);
+    seedScheduledChecks(context);
     seedSettings(context);
     await seedImplementation(context);
     await seedStops(context);

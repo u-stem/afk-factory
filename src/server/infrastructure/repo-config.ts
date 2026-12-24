@@ -7,9 +7,33 @@ import type {
 } from "@/server/application/ports/repo-config";
 import { CHECK_KINDS, WORKFLOW_CHANGES } from "@/server/domain/config-rules";
 import { MAX_REPORTED_ISSUES } from "@/server/domain/reported-issues";
+import { SCHEDULED_CHECK_LIMITS } from "@/server/domain/scheduled-check";
 
 // 空のコマンドは流しても意味がないので、すべて1文字以上にする。
 const command = z.string().min(1);
+
+// 流し方は名前で登録と結ぶので、重なりを断る。誤りの場所は、後に出たほうにする。
+const scheduledChecks = z
+  .array(
+    z.object({
+      name: command.max(SCHEDULED_CHECK_LIMITS.name),
+      run: command.max(SCHEDULED_CHECK_LIMITS.run),
+      prompt: command.max(SCHEDULED_CHECK_LIMITS.prompt),
+    }),
+  )
+  .superRefine((checks, context) => {
+    const names = new Set<string>();
+    for (const [index, { name }] of checks.entries()) {
+      if (names.has(name)) {
+        context.addIssue({
+          code: "custom",
+          path: [index, "name"],
+          message: "duplicate name",
+        });
+      }
+      names.add(name);
+    }
+  });
 
 /** `.afk-factory/config.json` の形。設定のファイルの読み方の SSOT。 */
 const repoConfigSchema = z.object({
@@ -31,6 +55,8 @@ const repoConfigSchema = z.object({
   // 空の glob はどのパスにも合わないので、書き間違いとして断る。
   protectedPaths: z.array(z.string().min(1)).default([]),
   workflowChanges: z.enum(WORKFLOW_CHANGES).default("hold"),
+  // `mutation` と同じく、省略だけを許す。
+  scheduledChecks: scheduledChecks.optional(),
 });
 
 // 読んだ JSON の中で、場所をたどって値があるかを見る。zod の `input` は、既定では付かないので頼らない。

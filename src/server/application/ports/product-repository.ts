@@ -48,6 +48,9 @@ export type RepositoryRemoval =
  * 人の操作の入口は、保存先を作るときに、組み立てが決める。プロダクトとリポジトリの管理の入口は、画面の API だけである。
  * ファクトリー自身の書き込み(`purgeDeletedBefore` と `renameExtension`)は、入口を、呼ぶ側が引数で渡す。
  * 確かめの結果(`recordRepositoryCheck`)は、足さない。GitHub の ID と名前を書き戻し、重なった行を消すだけで、範囲は変わらないため。
+ * ただし、重なった行と一緒に消えた定期の確認の流し方は、ファクトリー自身の書き込みとして足す。
+ *
+ * リポジトリの行を消す書き込みは、同じトランザクションで、その行の定期の確認の流し方も消す。登録し直しても戻らない。
  */
 export interface ProductRepository {
   /** プロダクトを追加する。生きているプロダクトと名前がぶつかれば、書かずに `name_taken` を返す。 */
@@ -66,7 +69,7 @@ export interface ProductRepository {
     updatedAt: Date,
   ): "renamed" | "not_found" | "name_taken";
 
-  /** 生きているプロダクトに、削除の印を付ける。付けたら true、ないか印が付いていれば false を返す。 */
+  /** 生きているプロダクトに、削除の印を付け、定期の確認を切にする。付けたら true、ないか印が付いていれば false を返す。元に戻しても、定期の確認は切のままである。 */
   markDeleted(id: string, deletedAt: Date): boolean;
 
   /**
