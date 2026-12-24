@@ -22,12 +22,14 @@ export const REQUIREMENTS_LIMITS = {
  * 要件の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
  *
  * 上限を超えた答えは、切らずに、受け取らない(`readRequirements`)。書き直させる。
+ * 件数は、大きな項目が上限に合わせて条件を落とすか、1件に詰めることのない数にする。
+ * 受け入れ条件をさらに増やすときは、PR 前のレビューの概要(`REVIEW_REPORT_LIMITS.summary`)に、条件ごとの1行が収まるかを確かめる。
  */
 export const REQUIREMENTS_FIELD_LIMITS = {
   summary: 300,
-  acceptanceCriteria: 20,
+  acceptanceCriteria: 30,
   acceptanceCriterion: 300,
-  constraints: 10,
+  constraints: 15,
   constraint: 300,
   outOfScope: 10,
   outOfScopeItem: 300,

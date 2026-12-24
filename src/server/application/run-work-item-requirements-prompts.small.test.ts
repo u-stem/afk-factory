@@ -402,7 +402,7 @@ describe("requirementsReportPrompt", () => {
   });
 
   test("tells the limits of the criteria", () => {
-    expect(requirementsReportPrompt(false)).toContain("20件までです");
+    expect(requirementsReportPrompt(false)).toContain("30件までです");
   });
 
   test("asks for one checkable sentence for each criterion", () => {
