@@ -47,7 +47,7 @@ export type ScheduledCheckResult = {
  * 定期の確認を流した様子の保存先。人が決めた流し方(`ScheduledCheckStore`)と、同じ行に書く。
  *
  * 書き込みは、設定の履歴に足さない。人が決めたことではないため。
- * 回の ID を受け取る書き込みは、その回がもう行になければ(設定を消したなど)、何もしない。
+ * 回の ID を受け取る書き込みは、その回がもう行になければ(設定を消したなど)、何もしない。`release` だけは、引き継いだ片付けも終える。
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。
  */
 export interface ScheduledCheckRoundStore {
@@ -57,7 +57,11 @@ export interface ScheduledCheckRoundStore {
   /** 入になっている、生きているプロダクトの定期の確認を、決めた順に返す。 */
   listActive(): readonly ActiveScheduledCheck[];
 
-  /** 流している回と、フォルダを消し終えていない回を返す。切にした行と、消したプロダクトの行も含む。 */
+  /**
+   * 流している回と、フォルダを消し終えていない回を返す。切にした行と、消したプロダクトの行も含む。
+   *
+   * 設定を消したか、リポジトリを外して、行が消えた回も含む。結果を書く先がないので、`running` は偽になる。
+   */
   listAttempts(): readonly ScheduledCheckAttempt[];
 
   /** すぐに流すよう頼まれたことを書く。切の行と、流している最中の行には書かない。 */
@@ -66,7 +70,7 @@ export interface ScheduledCheckRoundStore {
   /**
    * 回を始める。次の予定を先へ進め、頼みと流し直しの時刻を消す。
    *
-   * @returns 始めたか。行が切か、前の回が残っていれば、書かずに false を返す。
+   * 行が切か、前の回が残っていれば、何もしない。
    */
   begin(
     checkId: string,
@@ -75,7 +79,7 @@ export interface ScheduledCheckRoundStore {
       readonly at: Date;
       readonly nextDueAt: Date;
     },
-  ): boolean;
+  ): void;
 
   /** 回の流し方を、今の行から読み直す。流す間に、設定を消したか切にしたかプロダクトを消していれば undefined。 */
   findAttemptSetting(attemptId: string): ScheduledCheckSetting | undefined;

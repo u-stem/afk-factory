@@ -69,7 +69,7 @@ describe("a round", () => {
     const { rounds, begin, active, progress } = setUp();
     rounds.request("c1", AT);
 
-    expect(begin("a1")).toBe(true);
+    begin("a1");
 
     expect(active()).toEqual({
       id: "c1",
@@ -91,13 +91,15 @@ describe("a round", () => {
   });
 
   test("does not begin before the folder of the one before is gone", () => {
-    const { rounds, begin } = setUp();
+    const { rounds, begin, active } = setUp();
     begin("a1");
     rounds.settle("a1", RETRIED);
 
-    expect(begin("a2")).toBe(false);
+    begin("a2");
+    expect(active()?.attemptId).toBe("a1");
     rounds.release("a1");
-    expect(begin("a2")).toBe(true);
+    begin("a2");
+    expect(active()?.attemptId).toBe("a2");
   });
 
   test("does not begin and takes no request while the check is off", () => {
@@ -105,7 +107,8 @@ describe("a round", () => {
     save({ enabled: false });
     rounds.request("c1", AT);
 
-    expect(begin("a1")).toBe(false);
+    begin("a1");
+    expect(rounds.listAttempts()).toEqual([]);
     expect(progress()?.activity).toBeNull();
   });
 
@@ -159,13 +162,34 @@ describe("a round", () => {
     expect(active()?.interruptions).toBe(0);
   });
 
-  test("ends quietly when its setting was removed", () => {
-    const { settings, rounds, begin } = setUp();
+  test.each<[string, (setup: ReturnType<typeof setUp>) => void]>([
+    ["its setting", ({ settings }) => void settings.remove("p1", "c1")],
+    [
+      "its repository",
+      ({ products }) => void products.removeRepository("p1", "r1", true),
+    ],
+  ])("still waits to be cleaned up after %s was removed", (_case, remove) => {
+    const context = setUp();
+    const { rounds, begin } = context;
     begin("a1");
-    settings.remove("p1", "c1");
+    remove(context);
 
     rounds.settle("a1", RETRIED);
+    expect(rounds.listAttempts()).toEqual([
+      { id: "a1", repository: "acme/web", running: false, interruptions: 0 },
+    ]);
+
     rounds.release("a1");
+    expect(rounds.listAttempts()).toEqual([]);
+  });
+
+  test("leaves nothing to clean up when the setting is removed after the folder is gone", () => {
+    const { settings, rounds, begin } = setUp();
+    begin("a1");
+    rounds.settle("a1", RETRIED);
+    rounds.release("a1");
+
+    settings.remove("p1", "c1");
 
     expect(rounds.listAttempts()).toEqual([]);
   });

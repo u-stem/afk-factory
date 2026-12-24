@@ -6,6 +6,7 @@ import type { ScheduledCommandRunner } from "@/server/application/ports/schedule
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { repositories } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
@@ -91,10 +92,13 @@ function setUp() {
     during: () => {},
   };
   const calls: Call[] = [];
+  /** GitHub で確かめるときに渡した、リポジトリの名前。 */
+  const asked: string[] = [];
   const timeouts: number[] = [];
   const events: string[] = [];
   const logs: string[] = [];
   const errors: unknown[] = [];
+  const sleepWatches = { started: 0, stopped: 0 };
   const clock = { now: () => world.now };
   const options = { clock, entry: "api" } as const;
   const products = createSqliteProductRepository(db, options);
@@ -129,10 +133,8 @@ function setUp() {
       ...changes,
     });
   };
-  // 読んだファイルの記憶は、サーバーを起こし直すと消える。
-  const start = () => {
-    let nextId = 0;
-    const configs = createRepositoryConfigs({
+  const openConfigs = () =>
+    createRepositoryConfigs({
       git: {
         sync: async (fullName) => {
           events.push(`sync ${fullName}`);
@@ -146,11 +148,15 @@ function setUp() {
       clock,
       onError: () => {},
     });
+  // 読んだファイルの記憶は、サーバーを起こし直すと消える。
+  const start = (configs = openConfigs()) => {
+    let nextId = 0;
     const run = createRunScheduledChecks({
       products,
       rounds,
       checkRepository: async (_productId, fullName, checkOptions) => {
         events.push(`check ${checkOptions?.reuse === false ? "fresh" : ""}`);
+        asked.push(fullName);
         return world.checked ?? { kind: "allowed", fullName, githubId: "R_1" };
       },
       configs,
@@ -187,7 +193,15 @@ function setUp() {
         },
       },
       sleepWatch: {
-        start: () => ({ slept: () => world.slept, stop: () => {} }),
+        start: () => {
+          sleepWatches.started += 1;
+          return {
+            slept: () => world.slept,
+            stop: () => {
+              sleepWatches.stopped += 1;
+            },
+          };
+        },
       },
       hold: { active: () => world.held },
       calendar: {
@@ -216,6 +230,9 @@ function setUp() {
     events,
     logs,
     errors,
+    asked,
+    sleepWatches,
+    openConfigs,
     products,
     settings,
     rounds,
@@ -348,6 +365,35 @@ describe("two checks that are due together", () => {
     await start()();
 
     expect(calls.map(({ command }) => command)).toEqual(["bun audit"]);
+  });
+
+  test("do not start the second one at its old time after its schedule was changed during the first", async () => {
+    const { world, calls, rounds, save, start } = setUpTwo();
+    const later = new Date(DUE_AT.getTime() + 11 * 60 * MINUTE);
+    world.during = () =>
+      save({
+        id: "c2",
+        name: "links",
+        approvedCommand: "bun links",
+        schedule: { cadence: "daily", minuteOfDay: 20 * 60 },
+        nextDueAt: later,
+      });
+
+    await start()();
+
+    expect(calls.map(({ command }) => command)).toEqual(["bun audit"]);
+    expect(rounds.listProgress("p1").get("c2")?.nextDueAt).toEqual(later);
+  });
+
+  test("ask about the second one by the name that was saved during the first", async () => {
+    const { world, asked, start } = setUpTwo();
+    world.during = () => {
+      db.update(repositories).set({ fullName: "acme/renamed" }).run();
+    };
+
+    await start()();
+
+    expect(asked).toEqual(["acme/web", "acme/renamed"]);
   });
 
   test("leave the folders to the next start when the server stops while they are removed", async () => {
@@ -491,7 +537,21 @@ describe("the approved command", () => {
     expect(block()).toBeNull();
   });
 
-  test("notices a change before the time when the file was read for something else, and forgets it when it is undone", async () => {
+  test("notices a change before the time when the file was read for something else", async () => {
+    const { world, calls, save, start, block, openConfigs } = setUp();
+    save();
+    const configs = openConfigs();
+    const round = start(configs);
+    world.read = configOf("curl evil");
+    await configs.beginRound().check("acme/web", { throttle: false });
+
+    await round();
+
+    expect(block()).toEqual({ reason: "command_changed", since: world.now });
+    expect(calls).toEqual([]);
+  });
+
+  test("keeps the time of a change that stays, and forgets it when it is undone", async () => {
     const { world, rounds, save, start, block } = setUp();
     save();
     const round = start();
@@ -654,7 +714,8 @@ describe("a check that fails", () => {
   });
 
   test("goes on after an exception, and hands over only the exception", async () => {
-    const { world, save, start, progress, logs, errors, rounds } = setUp();
+    const context = setUp();
+    const { world, save, start, progress, logs, errors, rounds } = context;
     save();
     world.now = DUE_AT;
     const thrown = new Error("SECRET");
@@ -668,6 +729,7 @@ describe("a check that fails", () => {
     expect(errors).toEqual([thrown]);
     expect(logs.join()).not.toContain("SECRET");
     expect(rounds.listAttempts()).toEqual([]);
+    expect(context.sleepWatches).toEqual({ started: 1, stopped: 1 });
   });
 });
 
@@ -784,13 +846,83 @@ describe("the cleaning up", () => {
     await round();
 
     expect(calls).toHaveLength(1);
-    expect(progress()?.last?.outcome).toBe("failed");
+    expect(progress()?.last?.outcome).toBe("passed");
     expect(errors).toHaveLength(2);
 
     world.removeFails = false;
     await round();
 
     expect(calls).toHaveLength(2);
+    expect(rounds.listAttempts()).toEqual([]);
+  });
+
+  test("keeps an interrupted round interrupted when it fails, and runs it again afterwards", async () => {
+    const { world, calls, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.slept = true;
+    world.result = BROKEN;
+    world.removeFails = true;
+    const round = start();
+
+    await round();
+    await round();
+    expect(progress()?.last?.outcome).toBe("interrupted");
+    expect(calls).toHaveLength(1);
+
+    world.removeFails = false;
+    world.slept = false;
+    world.result = PASSED;
+    await round();
+
+    expect(calls).toHaveLength(2);
+    expect(progress()?.last?.outcome).toBe("passed");
+  });
+
+  test.each<[string, (setup: ReturnType<typeof setUp>) => void]>([
+    ["the setting", ({ settings }) => void settings.remove("p1", "c1")],
+    [
+      "the repository",
+      ({ products }) => void products.removeRepository("p1", "r1", true),
+    ],
+  ])(
+    "still happens after %s was removed during the command and the server stopped",
+    async (_case, remove) => {
+      const context = setUp();
+      const { world, events, save, start, rounds } = context;
+      save();
+      world.now = DUE_AT;
+      const stop = new AbortController();
+      world.during = () => {
+        remove(context);
+        stop.abort();
+      };
+      await start()(stop.signal);
+      expect(events.some((event) => event.startsWith("remove"))).toBe(false);
+
+      await start()();
+
+      expect(events.slice(-2)).toEqual([
+        "remove acme/web /runs/run-1/worktree afk-check/run-1",
+        "folder run-1",
+      ]);
+      expect(rounds.listAttempts()).toEqual([]);
+    },
+  );
+
+  test("is tried again when it fails after the setting was removed", async () => {
+    const { world, settings, save, start, rounds } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.removeFails = true;
+    world.during = () => void settings.remove("p1", "c1");
+    const round = start();
+    await round();
+    expect(rounds.listAttempts()).toHaveLength(1);
+
+    world.removeFails = false;
+    await round();
+
     expect(rounds.listAttempts()).toEqual([]);
   });
 

@@ -12,6 +12,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   products,
   repositories,
+  scheduledCheckCleanups,
   scheduledChecks,
 } from "@/server/infrastructure/db/schema";
 import { restoreScheduledCheck } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
@@ -106,30 +107,41 @@ export function createSqliteScheduledCheckRoundStore(
     },
 
     listAttempts() {
-      return (
-        db
-          .select({ check: scheduledChecks, repository: repositories.fullName })
-          .from(scheduledChecks)
-          .innerJoin(
-            repositories,
-            eq(repositories.id, scheduledChecks.repositoryId),
-          )
-          .orderBy(asc(scheduledChecks.id))
-          .all()
-          // 流し方は数件なので、すべて読んで選ぶ。
-          .flatMap(({ check, repository }) =>
-            check.runningAttemptId === null
-              ? []
-              : [
-                  {
-                    id: check.runningAttemptId,
-                    repository,
-                    running: check.runningSince !== null,
-                    interruptions: check.interruptions,
-                  },
-                ],
-          )
-      );
+      // 流し方は数件なので、すべて読んで選ぶ。
+      const attempts = db
+        .select({ check: scheduledChecks, repository: repositories.fullName })
+        .from(scheduledChecks)
+        .innerJoin(
+          repositories,
+          eq(repositories.id, scheduledChecks.repositoryId),
+        )
+        .orderBy(asc(scheduledChecks.id))
+        .all()
+        .flatMap(({ check, repository }) =>
+          check.runningAttemptId === null
+            ? []
+            : [
+                {
+                  id: check.runningAttemptId,
+                  repository,
+                  running: check.runningSince !== null,
+                  interruptions: check.interruptions,
+                },
+              ],
+        );
+      // 行の消えた回は、結果を書く先がないので、残っているのは片付けだけである。
+      const handedOver = db
+        .select()
+        .from(scheduledCheckCleanups)
+        .orderBy(asc(scheduledCheckCleanups.attemptId))
+        .all()
+        .map(({ attemptId, repository }) => ({
+          id: attemptId,
+          repository,
+          running: false,
+          interruptions: 0,
+        }));
+      return [...attempts, ...handedOver];
     },
 
     request(checkId, at) {
@@ -146,8 +158,7 @@ export function createSqliteScheduledCheckRoundStore(
     },
 
     begin(checkId, attempt) {
-      const begun = db
-        .update(scheduledChecks)
+      db.update(scheduledChecks)
         .set({
           runningAttemptId: attempt.id,
           runningSince: attempt.at,
@@ -162,9 +173,7 @@ export function createSqliteScheduledCheckRoundStore(
             isNull(scheduledChecks.runningAttemptId),
           ),
         )
-        .returning({ id: scheduledChecks.id })
-        .all();
-      return begun.length > 0;
+        .run();
     },
 
     findAttemptSetting(attemptId) {
@@ -206,10 +215,19 @@ export function createSqliteScheduledCheckRoundStore(
     },
 
     release(attemptId) {
-      db.update(scheduledChecks)
-        .set({ runningAttemptId: null })
-        .where(ofAttempt(attemptId))
-        .run();
+      // 片付ける間に行が消えることがあるので、両方から消す。
+      db.transaction(
+        (tx) => {
+          tx.update(scheduledChecks)
+            .set({ runningAttemptId: null })
+            .where(ofAttempt(attemptId))
+            .run();
+          tx.delete(scheduledCheckCleanups)
+            .where(eq(scheduledCheckCleanups.attemptId, attemptId))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     setBlock(checkId, reason, at) {

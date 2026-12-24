@@ -160,7 +160,8 @@ export function createRunScheduledChecks(
   }
 
   // 作業のフォルダとブランチを消す。消せなければ、回の ID を残し、次の回にまた消す。
-  // 消し終えるまで、この確認は流れない。フォルダを増やし続けず、止まったことを結果で伝えるため、失敗にする。
+  // 消し終えるまで、フォルダを増やし続けないよう、この確認は流れない。片付けは確認の結果ではないので、書いた結果と流し直しの予定は変えない。
+  // フォルダを作る途中で git が止められると、git のロックが残る。回が終わっているので、ロックがあっても消す。
   async function cleanUp(
     attemptId: string,
     repository: string,
@@ -173,14 +174,13 @@ export function createRunScheduledChecks(
           repository,
           workTreePath(deps.dirs, attemptId),
           branchOf(attemptId),
+          { evenIfLocked: true },
         );
         await deps.folders.remove(attemptId);
       });
       if (!signal.aborted) rounds.release(attemptId);
     } catch (error) {
-      if (signal.aborted) return;
-      deps.onError(error);
-      rounds.settle(attemptId, finished("failed"));
+      if (!signal.aborted) deps.onError(error);
     }
   }
 
@@ -312,26 +312,32 @@ export function createRunScheduledChecks(
       : finished(outcome);
   }
 
+  function listDue(): readonly ActiveScheduledCheck[] {
+    const now = clock.now();
+    return rounds
+      .listActive()
+      .filter(
+        (check) => check.attemptId === null && isScheduledCheckDue(check, now),
+      );
+  }
+
   return async (signal) => {
     if (signal.aborted) return;
     noticeChangedFiles();
     await cleanUpLeftovers(signal);
     if (signal.aborted) return;
-    const now = clock.now();
-    const due = rounds
-      .listActive()
-      .filter(
-        (check) => check.attemptId === null && isScheduledCheckDue(check, now),
-      );
-    for (const check of due) {
+    for (const { id: checkId } of listDue()) {
       if (signal.aborted || deps.hold.active()) return;
+      // 前の確認を待つ間に、人が流し方を変えたか、リポジトリの名前が変わったことがあるので、始める直前の行を使う。
+      const check = listDue().find((candidate) => candidate.id === checkId);
+      if (check === undefined) continue;
       const id = deps.ids.generate();
-      const begun = rounds.begin(check.id, {
+      rounds.begin(check.id, {
         id,
         at: clock.now(),
         nextDueAt: nextDueAt(deps, check.schedule),
       });
-      if (begun) await runAttempt({ id, check, signal });
+      await runAttempt({ id, check, signal });
     }
   };
 }

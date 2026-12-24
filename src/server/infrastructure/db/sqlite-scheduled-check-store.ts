@@ -17,6 +17,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   products,
   repositories,
+  scheduledCheckCleanups,
   scheduledChecks,
 } from "@/server/infrastructure/db/schema";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
@@ -79,6 +80,14 @@ function recordChange(
   });
 }
 
+// 消す行の回が、フォルダを残していれば、片付けを引き継ぐ。回の ID は、消す行だけが持つため。
+function handOverCleanup(tx: Writer, row: Row, repository: string): void {
+  if (row.runningAttemptId === null) return;
+  tx.insert(scheduledCheckCleanups)
+    .values({ attemptId: row.runningAttemptId, repository })
+    .run();
+}
+
 /**
  * リポジトリの行を消す前に、その行の定期の確認の流し方を消し、履歴に足す。
  *
@@ -106,6 +115,7 @@ export function removeChecksOfRepositories(
   tx.delete(scheduledChecks).where(ofRepositories).run();
   for (const { check, fullName } of rows) {
     const repository = { id: check.repositoryId, fullName };
+    handOverCleanup(tx, check, fullName);
     recordChange(tx, repository, restoreScheduledCheck(check), null, origin);
   }
 }
@@ -309,6 +319,7 @@ export function createSqliteScheduledCheckStore(
           tx.delete(scheduledChecks)
             .where(eq(scheduledChecks.id, checkId))
             .run();
+          handOverCleanup(tx, row, repository.fullName);
           const origin = { at: clock.now(), entry };
           recordChange(
             tx,

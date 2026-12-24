@@ -319,9 +319,26 @@
   - 人が設定を消したとき
   - リポジトリの行を消すとき（「プロダクトとリポジトリ」）
   - プロダクトを完全に消すとき（「プロダクトとリポジトリ」）
+- `running_attempt_id` のある行を消すときは、片付けを `scheduled_check_cleanups` に引き継ぐ
 - 保存先は、次の2つである
   - 流し方: `src/server/infrastructure/db/sqlite-scheduled-check-store.ts`
   - 流した様子: `src/server/infrastructure/db/sqlite-scheduled-check-round-store.ts`
+
+### scheduled_check_cleanups
+
+| 列           | 型   | 意味                                                                 |
+| ------------ | ---- | -------------------------------------------------------------------- |
+| `attempt_id` | text | 主キー。NOT NULL。片付ける、定期の確認の回の ID                      |
+| `repository` | text | 流し方の行を消したときの、リポジトリの表記（`owner/name`）。NOT NULL |
+
+- 流し方の行が消えた回の、作業のフォルダとブランチの片付けを持つ
+  - 回の ID は `scheduled_checks` の行だけが持つので、行と一緒に消えると、フォルダを見つけられないため
+- 足すのは、流し方の行を消すのと同じトランザクションである
+- 片付け終えたら、行を消す
+  - 片付けるのは、定期の確認の見張りである
+    - 流している回と重ならないので、流している最中のフォルダは消さない
+- 外部キーを付けない
+  - リポジトリの行が消えた後も残すため
 
 ### repository_candidate_cache
 

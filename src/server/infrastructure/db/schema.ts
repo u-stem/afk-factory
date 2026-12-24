@@ -1995,3 +1995,11 @@ export const scheduledChecks = sqliteTable(
     index("scheduled_checks_product_id_idx").on(table.productId),
   ],
 );
+
+// 流している間か、フォルダを消し終える前に、流し方の行が消えた回。フォルダとブランチを消し終えたら、行を消す。
+// リポジトリの行が消えた後も残すので、外部キーを付けない。
+export const scheduledCheckCleanups = sqliteTable("scheduled_check_cleanups", {
+  attemptId: text("attempt_id").primaryKey(),
+  // 流し方の行を消したときの、リポジトリの正式な表記(owner/name)。
+  repository: text("repository").notNull(),
+});
