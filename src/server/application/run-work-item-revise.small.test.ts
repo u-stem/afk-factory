@@ -436,6 +436,8 @@ type Options = {
   cache?: boolean;
   /** 並んでいる依頼のラベルの確かめの結果。省くと、付いている。`"unchecked"` は、確かめていない。 */
   findingLabel?: "present" | "gone" | "unchecked";
+  /** 今の本文を書いた実行が push したコミット。省くと、分からない。 */
+  prBodyHead?: string;
   /**
    * PR の状態を読むたびに返す値。尽きたら最後の値を返し続ける。undefined は、読めない。
    * 準備と push の前で、答えを変えたいときに使う。`prStatus` より先に使う。
@@ -884,6 +886,7 @@ function setUp(options: Options = {}) {
         copyReads.push(originRunId);
         return options.prCopies ?? [PR_PROSE];
       },
+      prBodyHead: () => options.prBodyHead ?? null,
       targetShas: (originRunId: string) => {
         tipReads.push(originRunId);
         return options.recordedTips ?? [MERGED];
@@ -2052,6 +2055,40 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.requests[1]?.prompt).not.toContain("既存のテスト");
+    });
+
+    describe("the files that changed since the body was written", () => {
+      const WRITTEN = "8".repeat(40);
+
+      test("are read up to the verified commit and handed over", async () => {
+        const world = setUp({
+          prBodyHead: WRITTEN,
+          treeDiff: [countedChange("src/merged.ts", 3, 1)],
+        });
+
+        await world.start();
+
+        expect(world.diffReads).toContainEqual([WRITTEN, NEW_COMMIT]);
+        expect(world.requests[1]?.prompt).toContain(
+          "<changed-since-body-nonce>\nsrc/merged.ts\n</changed-since-body-nonce>",
+        );
+      });
+
+      test.each([
+        ["no run recorded the commit", {}],
+        [
+          "the diff cannot be read",
+          { prBodyHead: WRITTEN, treeDiff: new Error("git failed") },
+        ],
+      ])("are left out when %s", async (_case, options) => {
+        const world = setUp(options);
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).toContain(
+          "今の本文にある前の確認は、消すか、未確認と書いてください。",
+        );
+      });
     });
 
     test("asks for the section when the test file lost a line", async () => {

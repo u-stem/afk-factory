@@ -1525,6 +1525,32 @@ describe("lastPushedSha", () => {
   });
 });
 
+describe("prBodyHead", () => {
+  test("returns the commit that the run with the newest body pushed", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { prBody: "first body", pushedSha: "a" });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { prBody: "second body", pushedSha: "b" });
+    addRevisionRun("run-3", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 2000),
+    });
+    repository.update("run-3", { pushedSha: "c" });
+
+    expect(repository.prBodyHead("run-1")).toBe("b");
+  });
+
+  test("returns nothing when no run wrote a body", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+
+    expect(createSqliteRunRepository(db).prBodyHead("run-1")).toBeNull();
+  });
+});
+
 describe("prBodies", () => {
   test("returns the body that the run which created the pull request wrote", () => {
     addWorkItem("item-a");

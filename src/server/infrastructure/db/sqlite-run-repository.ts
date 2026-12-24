@@ -411,6 +411,19 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
   // 読み戻せなかった報告の実行の ID。1つの保存先につき、実行ごとに1回だけ記録する。
   const logged = new Set<string>();
   const toRun = (row: RunRow): Run => readRun(row, logged);
+  // PR の本文の控えを持つ実行を、新しい順に返す。PR を作った実行と、その PR への修正の実行である。
+  const bodyRows = (originRunId: string) =>
+    db
+      .select({ prBody: runs.prBody, pushedSha: runs.pushedSha })
+      .from(runs)
+      .where(
+        and(
+          or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+          isNotNull(runs.prBody),
+        ),
+      )
+      .orderBy(desc(runs.startedAt), desc(runs.attempt))
+      .all();
   return {
     add(run) {
       db.insert(runs).values(newRunRow(run)).run();
@@ -629,19 +642,13 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     lastPushedSha: (originRunId) => readLastPushedSha(db, originRunId),
 
     prBodies(originRunId) {
-      return db
-        .select({ prBody: runs.prBody })
-        .from(runs)
-        .where(
-          and(
-            or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
-            isNotNull(runs.prBody),
-          ),
-        )
-        .orderBy(desc(runs.startedAt), desc(runs.attempt))
-        .all()
+      return bodyRows(originRunId)
         .map((row) => row.prBody)
         .filter((body): body is string => body !== null);
+    },
+
+    prBodyHead(originRunId) {
+      return bodyRows(originRunId)[0]?.pushedSha ?? null;
     },
 
     pushedAfter(originRunId, runId) {

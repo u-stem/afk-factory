@@ -21,7 +21,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 頼まれていない衝突の解消を載せた実行で、解消のコミットを答えの種別に数えさせない文を足したので、`entryRepliesPrompt` をさらに上げた。書かないと、質問への答えが `fix` になることがある。載せた実行だけに足す。
   entryRepliesPrompt: 4_400,
   prBodyPrompt: 3_100,
-  fixPrompt: 1_000,
+  fixPrompt: 800,
   // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
   prTextPrompt: 2_600,
   requirementsPrompt: 1_800,

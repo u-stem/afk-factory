@@ -133,6 +133,17 @@ function setUp(options: { answers: readonly unknown[]; keeps?: boolean }) {
   return { context, asked, kept, purposes, recorded, parsedWith };
 }
 
+test("the body is asked with the files that changed since it was written", async () => {
+  const world = setUp({ answers: ["valid"] });
+
+  await recordEntryReplies(world.context, TWO, true, {
+    current: "Old body",
+    since: { head: "abc1234", paths: ["src/a.ts"] },
+  });
+
+  expect(world.asked[0]?.prompt).toContain("(`abc1234` までに確認)");
+});
+
 describe("recordEntryReplies", () => {
   test("asks without any tool, with the schema of the replies", async () => {
     const world = setUp({ answers: ["valid"] });

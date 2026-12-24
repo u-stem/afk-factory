@@ -746,6 +746,7 @@ function setUp(options: Options = {}) {
       listConflictResolutions: () => [],
       listRevisionPushes: () => [],
       prBodies: () => [],
+      prBodyHead: () => null,
       listByWorkItem: () => [],
       targetShas: () => [],
     },

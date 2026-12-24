@@ -13,6 +13,7 @@ import {
   entryRepliesPrompt,
   type PrBodyAsk,
   prBodyPrompt,
+  type PrBodySince,
 } from "@/server/application/run-work-item-prompts";
 import { findTemplate } from "@/server/application/run-work-item-publish";
 import {
@@ -185,6 +186,8 @@ type PrBodyRequest = {
   readonly current: string | null;
   /** PR ぜんたいで変えた既存のテストのファイル。あれば、本文にテストの節を頼む。省くと、頼まない。 */
   readonly changedTests?: readonly string[];
+  /** 今の本文を書いた時点と、その後に変わったファイル。省くと、前の実行の確認を、本文に残させない。 */
+  readonly since?: PrBodySince | undefined;
   /** PR 前のレビューの指摘のうち、まだ解けていないもの。あれば、本文と並べて、後の修正で解けたかを頼む。省くと、頼まない。 */
   readonly openFindings?: readonly NumberedFinding[];
 };
@@ -203,6 +206,7 @@ async function prBodyAsk(
     nextNonce: () => context.deps.ids.generate(),
     changedTests: body.changedTests ?? [],
     openFindings: body.openFindings ?? [],
+    since: body.since,
     merged: context.resolution !== null,
   };
 }
