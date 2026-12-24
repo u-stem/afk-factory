@@ -407,7 +407,7 @@ const attention = z.discriminatedUnion("kind", [
     workItemNumber: count,
     problem: z.enum(POST_MERGE_PROBLEMS),
   }),
-  // 流れない定期の確認は、種類だけを返す。登録の名前は、リポジトリが書いた文である。
+  // 流れない定期の確認は、登録の名前を返さない。リポジトリが書いた文であるため。流れない理由の語は、`key` に入る。
   z.object({
     key: z.string(),
     kind: z.literal("scheduled_check_stopped"),
