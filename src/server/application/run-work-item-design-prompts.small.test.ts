@@ -318,7 +318,7 @@ describe("designPrompt", () => {
         undefined,
         WORK_METHODS,
       ),
-    ).toContain("<method>\n- 先例は、");
+    ).toContain("ほかの案も考えてください");
   });
 
   test("keeps asking for the affected places when the method is replaced", () => {
