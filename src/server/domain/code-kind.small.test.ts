@@ -28,6 +28,10 @@ describe("codeKindOf", () => {
     ["bun.lock", "generated"],
     ["web/package-lock.json", "generated"],
     ["src/api.generated.ts", "generated"],
+    ["src/db/migrations/meta/0001_snapshot.json", "generated"],
+    ["drizzle/meta/_journal.json", "generated"],
+    ["src/db/migrations/0001_add_a.sql", "production"],
+    ["src/meta/a.json", "production"],
   ] as const)("%s is %s", (path, kind) => {
     expect(codeKindOf(path)).toBe(kind);
   });

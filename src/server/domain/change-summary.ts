@@ -38,6 +38,7 @@ export type ChangeSummary = {
    * 本体のコードの、足した行と消した行の合計。テスト、文書、道具が書くファイルを除く(`codeKindOf`)。
    *
    * PR を分ける目安(`SPLIT_GUIDE.lines`)が効いたかを、後から確かめるためにある。行を数えなかったファイルは含めない。
+   * ファイルの移動は、消した側と足した側の両方を数える。差分が、名前の変更を追わないため。
    * この欄を足す前の要約では null。0 と見分ける。
    */
   readonly productionLines: number | null;

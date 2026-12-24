@@ -78,7 +78,7 @@ describe("patternRoutingPrompt", () => {
 
   test("asks whether the change is large with the numbers of the split guide", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
-      `${SPLIT_GUIDE.lines}行以上の見込みである。受け入れ条件が${SPLIT_GUIDE.criteria}件以上になる。変える層が${SPLIT_GUIDE.layers}つ以上ある。`,
+      `テスト、文書、生成したファイルを除いて${SPLIT_GUIDE.lines}行以上の見込みである。受け入れ条件が${SPLIT_GUIDE.criteria}件以上になる。変える層が${SPLIT_GUIDE.layers}つ以上ある。`,
     );
   });
 
