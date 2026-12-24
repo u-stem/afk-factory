@@ -105,6 +105,7 @@ const DETAIL: WorkItemDetail = {
   children: [],
   childrenProgress: null,
   pullRequestConflicting: false,
+  openPointCount: 0,
   issue: null,
   pullRequest: null,
   cancelReason: null,

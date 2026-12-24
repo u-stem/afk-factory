@@ -39,6 +39,7 @@ import {
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { formatDateTime } from "@/shared/date-format";
+import { openPointsText } from "@/shared/open-points-text";
 import { postMergeValue } from "@/shared/post-merge-text";
 import {
   autoReviewLine,
@@ -107,18 +108,29 @@ function StartAfterProperty({
 }
 
 // 項目の今の PR。PR ができたときと、着手待ちに戻したときは、行が高さごと出入りする。
+// 本文に、人が決める点があるときは、数を下に添える(`openPointsText`)。どのタブでも、PR を開いてマージする前に目に入る場所だからである。
 function PullRequestProperty({
   pullRequest,
+  openPoints,
 }: {
   pullRequest: CurrentPullRequest | undefined;
+  openPoints: string | undefined;
 }) {
   return (
     <AnimatePresence initial={false}>
       {pullRequest !== undefined && (
-        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest}>
-          <ExternalLink href={pullRequest.url}>
-            <span className="tabular-nums">#{pullRequest.number}</span>
-          </ExternalLink>
+        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest} stacked>
+          {/* 数が下に入っても、PR の番号がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+          <span className="flex min-h-7 items-center">
+            <ExternalLink href={pullRequest.url}>
+              <span className="tabular-nums">#{pullRequest.number}</span>
+            </ExternalLink>
+          </span>
+          <BelowFieldReveal show={openPoints !== undefined}>
+            <p className="pb-1 text-pretty">
+              {openPoints !== undefined && <Phrases text={openPoints} />}
+            </p>
+          </BelowFieldReveal>
         </RevealedProperty>
       )}
     </AnimatePresence>
@@ -262,7 +274,10 @@ export function DetailProperties({
         </BelowFieldReveal>
       </Property>
       <StartAfterProperty startAfter={item.startAfter} written={written} />
-      <PullRequestProperty pullRequest={pullRequest} />
+      <PullRequestProperty
+        pullRequest={pullRequest}
+        openPoints={openPointsText(item)}
+      />
       <RiskProperty risk={risk} autoReview={autoReview} />
       <PostMergeProperty postMerge={item.postMerge} />
       <ReviewProperty review={item.review} />

@@ -190,6 +190,7 @@ export const DETAIL_TEXT: Readonly<
     why: "Links to the child work items: ids, numbers, titles, states and orders. MCP returns the titles of work items in the lists.",
   },
   pullRequestConflicting: { kind: "shown", why: FACTORY },
+  openPointCount: { kind: "shown", why: FACTORY },
   inputRequest: {
     kind: "shown",
     why: `The stop that waits for input, with the last message of the agent. ${SHOWN_BY_DESIGN}`,

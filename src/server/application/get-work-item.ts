@@ -87,6 +87,7 @@ import {
   type IssueCloseState,
   issueCloseStateOf,
 } from "@/server/domain/issue-closure";
+import { openPointCount } from "@/server/domain/open-points";
 import { patternJudgementPending } from "@/server/domain/pattern-routing";
 import {
   type PostMergeDetailState,
@@ -225,6 +226,12 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、マージできないことと、直し方を出すのに使う。MCP の入口には出さない(人の出番の `pull_request_conflicting` で知らせる)。
    */
   readonly pullRequestConflicting: boolean;
+  /**
+   * PR の確認待ちの項目の PR の本文に、人が決める点(「見てほしい点」)が並んでいる数(`openPointCount`)。ほかの状態と、点がないときは 0。
+   * ファクトリーが書いた本文の控えから数える。人が GitHub で書き換えた分は、数えない。
+   * 画面と CLI が、マージの前に答えを決めるよう伝えるのに使う。MCP の入口には出さない。
+   */
+  readonly openPointCount: number;
   /**
    * 作業項目の元になった GitHub の Issue。追加元が `github_issue` で、記録が結ばれているときだけ持つ。ほかは null。
    * 作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
@@ -941,6 +948,15 @@ function postMergeOf(
   );
 }
 
+function openPointCountOf(
+  item: WorkItem,
+  latestRun: Run | undefined,
+  runs: Pick<RunRepository, "prBodies">,
+): number {
+  if (item.status !== "in_review" || latestRun === undefined) return 0;
+  return openPointCount(runs.prBodies(latestRun.id)[0] ?? "");
+}
+
 export type GetWorkItem = (id: string) => WorkItemDetail | undefined;
 
 /**
@@ -1003,6 +1019,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
         latestRun,
         deps.conflicts,
       ),
+      openPointCount: openPointCountOf(item, latestRun, deps.runs),
       // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
       factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => runs),
       pullRequestWait: deps.pullRequestWaits.waitOf(item, runs),
