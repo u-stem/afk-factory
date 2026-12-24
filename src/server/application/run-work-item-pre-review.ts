@@ -1,6 +1,7 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
+  changesBaseOf,
   leftOf,
   roleUsageOf,
   type RunContext,
@@ -11,6 +12,7 @@ import {
   recordReviewNotRun,
   runMutationTest,
 } from "@/server/application/run-work-item-mutation";
+import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 import {
   preReviewPrompt,
   preReviewReportPrompt,
@@ -339,6 +341,10 @@ async function review(
     return { outcome: "failed", reason: "diff_unreadable" };
   }
   context.stop.check();
+  const nameUses = await collectNameUses(context, {
+    from: changesBaseOf(context),
+    to: head,
+  });
   // 上限は、役割の合計に掛かる。記録した前のレビューの分の上に、このレビューの分を足す。
   // 記録のない中断した入口の分は足さないので、入口をやり直しても、上限は1回分である。
   const session = context.secondarySession(ROLE, {
@@ -354,7 +360,15 @@ async function review(
   // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
     preReviewPrompt(
-      { item, patchPath, headSha: head, criteria, verifiedChecks, survivors },
+      {
+        item,
+        patchPath,
+        headSha: head,
+        criteria,
+        verifiedChecks,
+        survivors,
+        nameUses,
+      },
       () => deps.ids.generate(),
     ),
     purpose,

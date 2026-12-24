@@ -87,6 +87,7 @@ import type { Design, ExceededDesignLimit } from "@/server/domain/design";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { Survivors } from "@/server/domain/mutation-test";
+import type { NameUses } from "@/server/domain/name-uses";
 import type { OriginRequest } from "@/server/domain/origin-request";
 import type { NumberedFinding } from "@/server/domain/pre-pr-review-fix";
 import {
@@ -244,6 +245,19 @@ function survivorsOf({ word, body, number }: Sample): Survivors {
     ],
     omitted: number,
   };
+}
+
+// 変えた名前の使用箇所。ないときと、省いた名前の数を添えた、いちばん長い形。
+function nameUsesOf({ word, number }: Sample): readonly (NameUses | null)[] {
+  return [
+    null,
+    {
+      names: [
+        { name: word, places: [{ path: word, line: number }], more: number },
+      ],
+      omitted: number,
+    },
+  ];
 }
 
 function* continuations(sample: Sample): Iterable<string> {
@@ -871,13 +885,16 @@ export const PROMPT_TARGETS = {
       for (const changedTests of changedTestsOf(sample)) {
         for (const answer of ANSWER_FORMS) {
           for (const commits of commitsOf(sample)) {
-            yield prTextPrompt(
-              template,
-              sampleNonce,
-              changedTests,
-              answer,
-              commits,
-            );
+            for (const nameUses of nameUsesOf(sample)) {
+              yield prTextPrompt(
+                template,
+                sampleNonce,
+                changedTests,
+                answer,
+                commits,
+                nameUses,
+              );
+            }
           }
         }
       }
@@ -919,17 +936,20 @@ export const PROMPT_TARGETS = {
   preReviewPrompt: (sample) =>
     noneOrOne(sample.word).flatMap((criteria) =>
       [[], [{ name: sample.word }]].flatMap((verifiedChecks) =>
-        [undefined, survivorsOf(sample)].map((survivors) =>
-          preReviewPrompt(
-            {
-              item: itemOf(sample),
-              patchPath: sample.word,
-              headSha: sample.word,
-              criteria,
-              verifiedChecks,
-              survivors,
-            },
-            sampleNonce,
+        [undefined, survivorsOf(sample)].flatMap((survivors) =>
+          nameUsesOf(sample).map((nameUses) =>
+            preReviewPrompt(
+              {
+                item: itemOf(sample),
+                patchPath: sample.word,
+                headSha: sample.word,
+                criteria,
+                verifiedChecks,
+                survivors,
+                nameUses,
+              },
+              sampleNonce,
+            ),
           ),
         ),
       ),
@@ -959,18 +979,21 @@ export const PROMPT_TARGETS = {
       BOTH.flatMap((touchesUi) =>
         ciOf(sample).flatMap((ci) =>
           dependencyUpdatesOf(sample).flatMap((dependencyUpdates) =>
-            originRequestsOf(sample).map((originRequest) =>
-              reviewPrompt(
-                {
-                  pullRequestNumber: sample.number,
-                  headSha: sample.word,
-                  mode,
-                  ci,
-                  touchesUi,
-                  dependencyUpdates,
-                  originRequest,
-                },
-                sampleNonce,
+            originRequestsOf(sample).flatMap((originRequest) =>
+              nameUsesOf(sample).map((nameUses) =>
+                reviewPrompt(
+                  {
+                    pullRequestNumber: sample.number,
+                    headSha: sample.word,
+                    mode,
+                    ci,
+                    touchesUi,
+                    dependencyUpdates,
+                    originRequest,
+                    nameUses,
+                  },
+                  sampleNonce,
+                ),
               ),
             ),
           ),

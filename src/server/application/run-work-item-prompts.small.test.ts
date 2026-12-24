@@ -2369,13 +2369,13 @@ describe("the prompts for the additional sections", () => {
 describe("prTextPrompt", () => {
   test("asks for the parts that were asked for but left out", () => {
     expect(prTextPrompt(BASE, nonce)).toContain(
-      "- `omitted` に、作業項目で頼まれたが、この PR で入れなかった部分を、1件ずつ挙げてください。",
+      "- `omitted` に、作業項目で頼まれたが、この PR で入れなかった部分を、1件ずつ、すべて挙げてください。",
     );
   });
 
   test("tells the agent to take a part as its own decision unless a person left it out", () => {
     expect(prTextPrompt(BASE, nonce)).toContain(
-      "どちらか迷うときも、`agent` にします。",
+      "それ以外の部分と、迷うときは、`agent` にします。",
     );
   });
 

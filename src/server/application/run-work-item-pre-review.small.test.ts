@@ -38,6 +38,8 @@ import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
+// 取り込んだ、既定のブランチの先頭。
+const TAKEN_IN = "d".repeat(40);
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const OTHER_HEAD = "d".repeat(40);
 
@@ -112,6 +114,8 @@ type Options = {
   readonly stopBeforePatch?: boolean;
   /** 設定が、ミューテーションテストのコマンドを持つ。`no report` は、報告を書かない。`stuck` は、作業のフォルダを戻せない。 */
   readonly mutation?: true | "no report" | "stuck";
+  /** 既定のブランチを取り込んだ実行にする。 */
+  readonly takenIn?: boolean;
   /** はじめから持つ、ミューテーションテストの記録。省くと、ない。 */
   readonly initialMutations?: readonly MutationTest[];
   /** 実行のパターン。省くと、`requirements` があれば要件から始めるパターン、なければ種別の既定。 */
@@ -220,6 +224,16 @@ function setUp(options: Options = {}) {
   };
   const base = fakeContext(NOW, {
     item: { ...fakeContext(NOW).item, kind: options.kind ?? "feature" },
+    ...(options.takenIn === true
+      ? {
+          resolution: {
+            headSha: START,
+            targetSha: TAKEN_IN,
+            conflicts: [],
+            identity: { name: "A", email: "a@example.com" },
+          },
+        }
+      : {}),
     run: {
       ...fakeContext(NOW).run,
       pattern:
@@ -307,8 +321,11 @@ function setUp(options: Options = {}) {
       runSessions: sessions,
       git: {
         ...NO_GIT,
-        textDiff: async () =>
-          "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+x\n",
+        // 使用箇所を集める範囲と、変えた行を読む範囲を見分けるため、起点によって、宣言を変えた差分を返す。
+        textDiff: async (_repository, from) =>
+          `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+${from === TAKEN_IN ? "const isReady = 1;" : "x"}\n`,
+        nameUses: async (_repository, commit, names) =>
+          names.map((name) => ({ name, path: `src/${commit}.ts`, line: 7 })),
         currentBranch: async () => BRANCH,
         branchHead: async () => HEAD,
         isClean: async () => options.mutation !== "stuck",
@@ -412,6 +429,24 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
     (error: unknown) => error,
   );
 }
+
+describe("reviewBeforePullRequest and the uses of the changed names", () => {
+  test("hands the uses of the names that changed since the commit that was taken in", async () => {
+    const world = setUp({ takenIn: true });
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain(`isReady: src/${HEAD}.ts:7`);
+  });
+
+  test("hands nothing when no declaration changed", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.prompts[0]).not.toContain("<name-uses-");
+  });
+});
 
 describe("reviewBeforePullRequest with a mutation command", () => {
   // レビューの直前に、コマンドを流す文脈。`calls` は、コマンドと、レビューの起動の順である。

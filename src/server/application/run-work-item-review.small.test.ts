@@ -460,6 +460,7 @@ type Options = {
   stopsWhileReading?: boolean;
   /** PR を作った作業項目の、元の依頼の読み出し。省くと、記録で決まらない PR。 */
   readOriginRequest?: RunWorkItemDeps["readOriginRequest"];
+  textDiff?: (from: string, to: string) => string;
   /** 実行の作業ログの読み出し。省くと、空のログ。 */
   readWorkLog?: (stopRun: () => void) => Promise<WorkLogSource>;
   /** 変更の要約を実行に書けないか。 */
@@ -734,7 +735,8 @@ function setUp(options: Options = {}) {
         if (options.range?.diffFails === true) throw new Error("git failed");
         return options.range?.diff ?? [];
       },
-      textDiff: async () => "",
+      textDiff: async (_repository, from, to) =>
+        options.textDiff?.(from, to) ?? "",
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       readTreeFile: async (_repository, sha, path) => {
@@ -747,6 +749,8 @@ function setUp(options: Options = {}) {
         mergeCommit: "0".repeat(40),
       }),
       conflictMarkerPaths: async () => [],
+      nameUses: async (_repository, commit, names) =>
+        names.map((name) => ({ name, path: `src/${commit}.ts`, line: 7 })),
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
@@ -4549,6 +4553,37 @@ describe("the original request of the pull request", () => {
   });
 });
 
+describe("the uses of the names that the pull request changed", () => {
+  test("are searched in the head of the pull request and handed to the read", async () => {
+    const world = setUp({
+      snapshots: [{ ok: true, value: { ...OWN, baseRefName: "trunk" } }],
+      range: {
+        mergeBase: MERGE_BASE,
+        diff: [
+          {
+            status: "M",
+            path: "src/a.ts",
+            oldMode: "100644",
+            newMode: "100644",
+            oldOid: null,
+            newOid: null,
+            added: 1,
+            deleted: 0,
+          },
+        ],
+      },
+      textDiff: (from) =>
+        `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+const from_${from} = 1;\n`,
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      `from_${MERGE_BASE}: src/${HEAD}.ts:7`,
+    );
+  });
+});
+
 describe("reviewTargetOf", () => {
   test("returns the values that the preparation decided", () => {
     const review = {
@@ -4562,7 +4597,7 @@ describe("reviewTargetOf", () => {
       changedFiles: null,
       touchesUi: false,
       ci: { kind: "none" },
-      facts: { dependencyUpdates: null, originRequest: null },
+      facts: { dependencyUpdates: null, originRequest: null, nameUses: null },
     } as const;
 
     expect(reviewTargetOf({ review })).toBe(review);

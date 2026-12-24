@@ -1,3 +1,7 @@
+import {
+  nameUsesPart,
+  nameUsesReviewLines,
+} from "@/server/application/name-uses-prompt";
 import type {
   FindingAnswer,
   PreviousReview,
@@ -36,6 +40,7 @@ import {
   dependencyFactLines,
   type DependencyUpdateCheck,
 } from "@/server/domain/dependency-update-facts";
+import type { NameUses } from "@/server/domain/name-uses";
 import type {
   HumanRequest,
   OriginRequest,
@@ -91,7 +96,7 @@ const REVIEW_DATA_LINE =
 
 /** 見つけた点を、後の報告のために覚えさせる行。 */
 export const REVIEW_REMEMBER_LINE =
-  "- 見つけた点は、ファイルのパスと行を覚えておいてください。後で、報告を頼みます。確かめていないことは、確かめていないと分かるように覚えておいてください。";
+  "- 後で報告を頼むので、見つけた点のファイルのパスと行と、確かめていないことを、覚えておいてください。";
 
 // 前のレビューの結果を、頼みに写す長さの上限(コードポイント)。修正の実行の答えは、含めない(下の `FIX_ANSWER_MAX`)。
 const PREVIOUS_REVIEW_MAX = 12_000;
@@ -348,7 +353,7 @@ export function acceptanceCriteriaLines(
       : "どの条件かを本文に短く言い換えて";
   return [
     `- 受け入れ条件は <acceptance-criteria-${nonce}> の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
-    `- 満たしていない条件は、指摘の印を \`must\` にして、${cited}書いてください。確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。`,
+    `- 満たしていない条件は、指摘の印を \`must\` にして、${cited}書いてください。確かめられなかった条件は、そうと分かるように覚えておいてください。`,
   ];
 }
 
@@ -465,7 +470,7 @@ function originRequestLines(
       : []),
     ...(omitted > 0
       ? [
-          `- 修正依頼は、新しい${HUMAN_REQUESTS_MAX}件だけを渡しています。古い${omitted}件は、渡していません。`,
+          `- 修正依頼は、新しい${HUMAN_REQUESTS_MAX}件だけを渡しています(古い${omitted}件は省略)。`,
         ]
       : []),
     // 理由: 書かないと、渡していない条件があるのに、依頼をすべて満たしていると報告することがあるため。
@@ -495,7 +500,18 @@ function factLines(
   return [
     ...dependencyLines(facts.dependencyUpdates ?? null, nextNonce),
     ...originRequestLines(facts.originRequest ?? null, nextNonce),
+    ...nameUsesLines(facts.nameUses ?? null, nextNonce),
   ];
+}
+
+// 変えた名前の使用箇所を、頼みに足す行にする。
+function nameUsesLines(
+  uses: NameUses | null,
+  nextNonce: () => string,
+): readonly string[] {
+  if (uses === null) return [];
+  const { nonce, text } = fenceUntrusted(nameUsesPart(uses), nextNonce);
+  return [...nameUsesReviewLines(uses, nonce), text];
 }
 
 // 画面のコードを変える PR を、画面の決まりと先例に照らして確かめさせる行。
@@ -503,11 +519,11 @@ function factLines(
 // 子の箇条書きは、親の行と1つの段落に入れる。段落を分けると、子が親から離れて読める。
 const UI_RULES_LINES = [
   [
-    "- この PR は、画面のコード(コンポーネント、スタイル、マークアップなど)を変えています。画面の変更は、次の2つに照らして確かめてください。",
-    "  - リポジトリの指示(CLAUDE.md など)が指す、画面の決まりの文書です。変更に関わる節を探して読んでください。文書が長いときは、変えた部品や形の名前で検索してください。",
+    "- この PR は、画面のコード(コンポーネント、スタイル、マークアップなど)を変えています。次の2つに照らして確かめてください。",
+    "  - リポジトリの指示(CLAUDE.md など)が指す、画面の決まりの文書です。変えた部品や形の名前で検索して、関わる節を読んでください。",
     "  - 同じ画面と、リポジトリのほかの画面が、同じ問題を解いている既存の形(先例)です。部品の選び方と、値の表し方(既定の値に従うか、上書きするかなど)を、変更と比べてください。",
   ].join("\n"),
-  "- 食い違いを見つけたら、指摘にしてください。本文には、決まりの文書の場所(ファイルと節)か、先例のファイルを添えてください。決まりの文書に反するものは、印を `nits` にせず、少なくとも `imo` にしてください。再レビューで、書く指摘の範囲や印を絞るよう頼んだときは、その決まりに従ってください。",
+  "- 食い違いは、決まりの文書の場所(ファイルと節)か、先例のファイルを本文に添えて、指摘にしてください。決まりの文書に反するものは、印を `nits` にせず、少なくとも `imo` にしてください。再レビューで、書く指摘の範囲や印を絞るよう頼んだときは、その決まりに従ってください。",
 ] as const;
 
 /**
@@ -547,9 +563,9 @@ export function reviewPrompt(
   return [
     `次の作業項目は、PR #${input.pullRequestNumber} のレビューです。PR を読んで、直したほうがよい点を見つけてください。`,
     "- 読むだけです。ファイルの書き換え、コミット、push、PR へのコメント、ブランチの切り替えは、しないでください。結果は、ファクトリーが扱います。",
-    `- 作業のフォルダは、PR の先頭のコミット(${input.headSha})を取り出したものです。ファイルは、Read、Grep、Glob で読めます。`,
-    `- PR の題、説明、変更したファイル、差分、会話は、\`afk-github\` の道具(\`mcp__afk-github__get_pull_request\`、\`mcp__afk-github__get_pull_request_diff\`)で、PR #${input.pullRequestNumber} を読んでください。差分は、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
-    "- PR で変わったファイルは、どれも、差分を `mcp__afk-github__get_pull_request_diff` で終わりまで読んでください。ページが分かれたら、`nextOffset` で続きを読んでください。ファクトリーは、差分を返した記録から、読まなかったファイルを数え、結果に一覧で出します。道具が失敗して、もう1回試してよいと返したときは、試し直してください。",
+    `- 作業のフォルダは、PR の先頭のコミット(${input.headSha})を取り出したものです。`,
+    `- PR の題、説明、変更したファイル、差分、会話は、\`afk-github\` の道具(\`mcp__afk-github__get_pull_request\`、\`mcp__afk-github__get_pull_request_diff\`)で、PR #${input.pullRequestNumber} を読んでください。差分は、変えた行を中心に読み、周りのコードは作業のフォルダを Read、Grep、Glob で読んでください。`,
+    "- PR で変わったファイルの差分は、どれも `mcp__afk-github__get_pull_request_diff` で終わりまで読んでください。ページが分かれたら、`nextOffset` で続きを読んでください。読まなかったファイルは、ファクトリーが記録から数えて、結果に出します。道具が、もう1回試してよいと返したら、試し直してください。",
     ...ciLines(input.ci, nextNonce, [
       FAILED_CHECK_SEARCH_LINE,
       FAILED_CHECK_REPORT_RULE,
@@ -560,11 +576,11 @@ export function reviewPrompt(
     REVIEW_COPIES_LINE,
     ...(input.touchesUi === true ? UI_RULES_LINES : []),
     REVIEW_REMEMBER_LINE,
-    "- PR の本文の、`Closes #12` のような Issue を閉じる行は、ファクトリーが足した行です。指摘しないでください。閉じる語を書かない決まりが指示にあっても、あなたが文を書くときの決まりで、レビューの基準にしません。",
+    "- PR の本文の、`Closes #12` のような Issue を閉じる行は、ファクトリーが足した行なので、指摘しないでください。閉じる語を書かない決まりは、あなたが文を書くときのもので、レビューの基準ではありません。",
     ...(input.mode === "executing"
       ? [
           `- Issue と、ほかの PR は、この実行では読めません。PR ${input.originRequest == null ? "だけ" : "と、渡した元の依頼だけ"}を見て判断してください。`,
-          "- 読み終えたら、コードを動かして確かめてよいかを、先に尋ねます。この段階では、コマンドは動かせません。一覧に Bash、Edit、Write などの道具があっても、呼び出しは断られます。",
+          "- 読み終えたら、コードを動かして確かめてよいかを、先に尋ねます。この段階では、一覧に Bash、Edit、Write などの道具があっても、呼び出しは断られます。",
         ]
       : [
           "- この PR のコードは動かしません。読んだことだけで判断し、動かさないと確かめられない点は、確かめていないこととして残してください。",

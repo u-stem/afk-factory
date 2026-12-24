@@ -82,6 +82,7 @@ export const NO_GIT: GitWorkspace = {
   blobSizes: unused,
   mergeForResolution: unused,
   conflictMarkerPaths: unused,
+  nameUses: unused,
   sealMerge: unused,
   readIdentity: unused,
   readCommitObject: unused,

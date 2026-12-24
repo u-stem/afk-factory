@@ -916,6 +916,7 @@ function setUp(options: Options = {}) {
         mergeCommit: "0".repeat(40),
       }),
       conflictMarkerPaths: async () => [],
+      nameUses: async () => [],
       sealMerge: async () => "0".repeat(40),
       readIdentity: async () => ({ name: "A", email: "a@example.com" }),
       readCommitObject: async () => "",
@@ -3571,7 +3572,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[1]?.prompt).toContain(
-        "ファイルを編集したり、コミットしたりしないでください。",
+        "ファイルの編集も、コミットもしないでください。",
       );
     });
 

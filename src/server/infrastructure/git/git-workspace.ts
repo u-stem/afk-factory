@@ -27,6 +27,7 @@ import {
   parseGitIdentity,
 } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
+import type { NameUse } from "@/server/domain/name-uses";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   cloneDir,
@@ -35,6 +36,7 @@ import {
 import {
   batchCheckInput,
   parseBlobSizes,
+  parseNameUses,
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
@@ -998,6 +1000,39 @@ export function createGitWorkspace(options: {
     });
   }
 
+  // 木の全体から、名前を使っている行を探す。名前は、正規表現として読ませない(`-F`)。
+  async function nameUses(
+    fullName: string,
+    commit: string,
+    names: readonly string[],
+  ): Promise<readonly NameUse[]> {
+    requireCommitSha(commit);
+    if (names.length === 0) return [];
+    return inView(fullName, async (view) => {
+      // `-w` で、名前の一部に当たる語を除く。`-I` で、バイナリのファイルを除く。`-o` で、行の中身を書かせず、当たった名前だけを書かせる。
+      const outcome = await finished(
+        "grep",
+        [
+          "-n",
+          "-z",
+          "-I",
+          "-w",
+          "-o",
+          "-F",
+          ...names.flatMap((name) => ["-e", name]),
+          commit,
+          "--",
+        ],
+        { gitDir: view, env: ISOLATED_GIT_ENV },
+      );
+      if (outcome.exitCode === 1) return [];
+      if (outcome.exitCode !== 0) {
+        throw new Error(failureDetail("grep", outcome));
+      }
+      return parseNameUses(outcome.stdout, commit);
+    });
+  }
+
   // コミットの生のオブジェクトを、参照のない一時のリポジトリから、SHA だけで読む。
   async function readCommitObject(
     fullName: string,
@@ -1531,6 +1566,7 @@ export function createGitWorkspace(options: {
     readCommitObject,
 
     conflictMarkerPaths,
+    nameUses,
 
     async supportsMergeResolution() {
       return isAtLeast(await version(), MERGE_TREE_WRITE_TREE_VERSION);

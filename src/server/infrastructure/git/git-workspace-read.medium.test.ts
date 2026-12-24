@@ -881,6 +881,74 @@ describe("textDiff", () => {
   );
 });
 
+describe("nameUses", () => {
+  test("finds the lines that use a name as a whole word", async () => {
+    const commit = commitToOrigin({
+      "src/a.ts":
+        "isReady();\nisReadyNow();\nconst a = isReady() || isReady();\n",
+      "src/my file.ts": "x\nLIMITS\n",
+    });
+    await synced();
+
+    expect(
+      await workspace().nameUses(FULL_NAME, commit, ["isReady", "LIMITS"]),
+    ).toEqual([
+      { name: "isReady", path: "src/a.ts", line: 1 },
+      { name: "isReady", path: "src/a.ts", line: 3 },
+      { name: "LIMITS", path: "src/my file.ts", line: 2 },
+    ]);
+  });
+
+  test("reads a name as it is, not as a pattern", async () => {
+    const commit = commitToOrigin({ "a.ts": "xaay\n$store\n" });
+    await synced();
+
+    expect(
+      await workspace().nameUses(FULL_NAME, commit, ["x.*y", "$store"]),
+    ).toEqual([{ name: "$store", path: "a.ts", line: 2 }]);
+  });
+
+  test("reads the commit, not the newest state", async () => {
+    const first = commitToOrigin({ "a.ts": "isReady\n" });
+    commitToOrigin({ "a.ts": "gone\n" });
+    await synced();
+
+    expect(
+      await workspace().nameUses(FULL_NAME, first, ["isReady"]),
+    ).toHaveLength(1);
+  });
+
+  test.each([
+    ["a name that nothing uses", ["missing"]],
+    ["no name", []],
+  ])("finds nothing for %s", async (_case, names) => {
+    const commit = commitToOrigin({ "a.ts": "isReady\n" });
+    await synced();
+
+    expect(await workspace().nameUses(FULL_NAME, commit, names)).toEqual([]);
+  });
+
+  test("fails for a commit that the clone does not have", async () => {
+    commitToOrigin({ "a.ts": "isReady\n" });
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().nameUses(FULL_NAME, "1".repeat(40), ["isReady"]),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+
+  test("refuses a commit that is not a sha", async () => {
+    commitToOrigin({ "a.ts": "isReady\n" });
+    await synced();
+
+    expect(
+      await rejection(workspace().nameUses(FULL_NAME, "--all", ["isReady"])),
+    ).toMatchObject({ message: "invalid commit sha: --all" });
+  });
+});
+
 describe("listSymlinks", () => {
   test("lists the symbolic links of the commit, also at a nested path", async () => {
     const { to } = commitTreeChanges();

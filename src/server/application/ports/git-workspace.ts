@@ -1,6 +1,7 @@
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
+import type { NameUse } from "@/server/domain/name-uses";
 
 /**
  * 複製を最新にした結果。失敗なら、その理由を人が読める文で持つ。
@@ -619,6 +620,23 @@ export interface GitWorkspace {
     ours: string,
     theirs: string,
   ): Promise<readonly string[]>;
+  /**
+   * 複製で、コミットの木の全体から、名前を使っている行を探す。作業のフォルダは使わない。
+   *
+   * 名前と同じ綴りの語を探すだけで、同じものを指しているかは見ない。宣言の行も、コメントの中も入る。
+   * バイナリのファイルと、サブモジュールの中は見ない。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param commit 探すコミットの SHA。複製にあること。
+   * @param names 探す名前。空なら、探さずに空を返す。
+   * @returns 使っている場所。git が並べる、パスと行の順。同じ行の同じ名前は1つにする。なければ空。
+   *   SHA の形でない引数、複製にないコミット、git が 0 と 1 以外で終わったときは、例外を投げる。
+   */
+  nameUses(
+    fullName: string,
+    commit: string,
+    names: readonly string[],
+  ): Promise<readonly NameUse[]>;
   /**
    * 衝突の解消に使う `git merge-tree --write-tree` が、サーバーの git で使えるか(2.38 以上か)を答える。
    *

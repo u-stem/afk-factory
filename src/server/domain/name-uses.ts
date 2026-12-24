@@ -1,0 +1,156 @@
+import { type DiffHunk, diffHunks } from "@/server/domain/diff-hunks";
+import { isTestFile } from "@/server/domain/review-flags";
+
+/**
+ * 変えた名前の使用箇所を渡すときの上限。
+ *
+ * - `names`: 渡す名前の数
+ * - `files`: 1つの名前を使うファイルの数。超える名前は、渡さずに数だけを伝える
+ * - `searched`: 使用箇所を探す名前の数。`git grep` は、名前を200個並べると、100個の約5倍の時間がかかる
+ * - `minLength`: 探す名前の、いちばん短い長さ
+ *
+ * `files` は、後から不具合が見つかった17組の PR で決めた。5を超える名前を除いても、後で直したファイルが一覧に入る組の数(12組のうち7組)は変わらず、一覧の長さは、中央値で80ファイルから17ファイルに減った。
+ */
+export const NAME_USE_LIMITS = {
+  names: 20,
+  files: 5,
+  searched: 100,
+  minLength: 4,
+} as const;
+
+/** 名前を使っている1か所。 */
+export type NameUse = {
+  readonly name: string;
+  /** リポジトリ直下からのパス。 */
+  readonly path: string;
+  readonly line: number;
+};
+
+/** 差分から読んだ、変えた宣言の名前と、触れたファイル。 */
+export type ChangedNames = {
+  /** 変えた宣言の名前。変えた行の多い順で、`NAME_USE_LIMITS.searched` 個まで。 */
+  readonly names: readonly string[];
+  /** 中身の行が変わったファイルのパス。 */
+  readonly paths: ReadonlySet<string>;
+};
+
+/** 変えた名前と、変更が触れていないファイルでの使用箇所。 */
+export type NameUses = {
+  readonly names: readonly {
+    readonly name: string;
+    /** 使う場所。ファイルごとに、最初の1か所。 */
+    readonly places: readonly Omit<NameUse, "name">[];
+    /** 同じファイルの、2か所目より後の数。 */
+    readonly more: number;
+  }[];
+  /** 使う場所が多すぎるか、上限を超えて、渡さなかった名前の数。 */
+  readonly omitted: number;
+};
+
+// 宣言の前に付く語。
+const MODIFIERS =
+  "(?:(?:export|default|declare|public|private|protected|internal|static|abstract|async|final|override|pub(?:\\([^)]*\\))?)\\s+)*";
+
+// 宣言の行。行の頭の宣言は、どの種類も数える。字下げした宣言は、関数だけを数える。字下げした変数や型は、関数の中だけで使うものが多いため。
+const TOP_LEVEL = new RegExp(
+  `^${MODIFIERS}(?:function\\*?|const|let|var|class|interface|type|enum|def|func|fn|struct|trait|record|object|module)\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_$][\\w$]*)`,
+);
+const NESTED = new RegExp(
+  `^\\s+${MODIFIERS}(?:function\\*?|def|func|fn)\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_$][\\w$]*)`,
+);
+
+// 宣言の名前を読まないファイル。文書とデータである。
+const NOT_CODE = /\.(?:md|mdx|txt|json|jsonc|lock|ya?ml|toml|csv|svg|html)$/i;
+
+function declaredName(line: string): string | undefined {
+  // 1行に詰めたファイルで、時間がかからないようにする。宣言の名前は、行の頭の近くにある。
+  const head = line.slice(0, 300);
+  return (TOP_LEVEL.exec(head) ?? NESTED.exec(head))?.[1];
+}
+
+function readsNames(path: string): boolean {
+  return !NOT_CODE.test(path) && !isTestFile(path);
+}
+
+/**
+ * 差分から、変えた宣言(関数、型、定数など)の名前を読む。
+ *
+ * 変えた行ごとに、その行が入る宣言を探す。hunk の見出しに git が付ける直前の宣言から始めて、hunk の中で次の宣言に当たるたびに替える。
+ * 言語の文法は読まず、行の形だけで見分ける。どのプロダクトのリポジトリにも使うためである。そのため、見つけられない書き方がある(オブジェクトの中のメソッドなど)。
+ * テスト、文書、データのファイルは読まない。
+ *
+ * @param diff git の unified diff の全文(`GitWorkspace.textDiff`)。
+ * @returns 変えた宣言の名前と、触れたファイル。
+ */
+export function changedNames(diff: string): ChangedNames {
+  const paths = new Set<string>();
+  const changed = new Map<string, number>();
+  for (const hunk of diffHunks(diff)) {
+    // 消したファイルは、前のパスだけを持つ。
+    const path = hunk.newPath ?? hunk.oldPath;
+    if (path === null) continue;
+    paths.add(path);
+    if (!readsNames(path)) continue;
+    for (const name of namesOfChangedLines(hunk)) {
+      changed.set(name, (changed.get(name) ?? 0) + 1);
+    }
+  }
+  const names = [...changed]
+    .filter(([name]) => name.length >= NAME_USE_LIMITS.minLength)
+    .toSorted(([, a], [, b]) => b - a)
+    .slice(0, NAME_USE_LIMITS.searched)
+    .map(([name]) => name);
+  return { names, paths };
+}
+
+// 変えた行ごとに、その行が入る宣言の名前を返す。宣言の外の行は返さない。
+function namesOfChangedLines({ heading, lines }: DiffHunk): readonly string[] {
+  const names: string[] = [];
+  let current = declaredName(heading);
+  for (const text of lines) {
+    current = declaredName(text.slice(1)) ?? current;
+    const isChange = text.startsWith("+") || text.startsWith("-");
+    if (isChange && current !== undefined) names.push(current);
+  }
+  return names;
+}
+
+/**
+ * 使用箇所から、レビューと PR の本文に渡すものを選ぶ。
+ *
+ * 残すのは、変更が触れていないファイルだけである。触れたファイルは、差分と一緒に読まれるため。
+ * テストは、検証が流すので除く。文書は、名前を指すだけの行が多いので除く。
+ *
+ * @param changed 変えた名前と、触れたファイル(`changedNames`)。名前は、この順に選ぶ。
+ * @param uses 名前を使っている場所。ファイルと行の順。
+ * @returns 選んだ名前と場所。渡す名前が1つもなければ null。
+ */
+export function pickNameUses(
+  { names, paths }: ChangedNames,
+  uses: readonly NameUse[],
+): NameUses | null {
+  const byName = Map.groupBy(
+    uses.filter(({ path }) => !paths.has(path) && readsNames(path)),
+    ({ name }) => name,
+  );
+  const picked: NameUses["names"][number][] = [];
+  for (const name of names) {
+    const found = byName.get(name) ?? [];
+    const firstLines = new Map<string, number>();
+    for (const { path, line } of found) {
+      if (!firstLines.has(path)) firstLines.set(path, line);
+    }
+    const files = firstLines.size;
+    if (files === 0 || files > NAME_USE_LIMITS.files) continue;
+    if (picked.length === NAME_USE_LIMITS.names) break;
+    picked.push({
+      name,
+      places: [...firstLines].map(([path, line]) => ({ path, line })),
+      more: found.length - files,
+    });
+  }
+  const used = names.filter((name) => byName.has(name)).length;
+  return picked.length === 0
+    ? null
+    : { names: picked, omitted: used - picked.length };
+}
