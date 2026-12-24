@@ -961,6 +961,7 @@ describe("renderDetail", () => {
       addedLines: 340,
       deletedLines: 45,
       binaryFileCount: 0,
+      productionLines: null,
       flags: [
         {
           kind: "dependencies",

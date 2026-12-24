@@ -52,11 +52,13 @@ export type SplitContext = {
  *
  * 守らせる決まりではない。当たるかを、ファクトリーは確かめない。
  *
- * - `lines`: 変える見込みの行数。生成したファイルを除く
+ * - `lines`: 変える見込みの、本体のコードの行数。テスト、文書、生成したファイルを除く
+ *   - 400 にしたのは、後から不具合が見つかった PR の多くが、これ以上だったため(調べた15件のうち12件。全体では41%)。監査は大きい PR に偏るので、確かな境目ではない
+ *   - 効いたかは、変更の要約の `productionLines` で確かめる
  * - `criteria`: 受け入れ条件の件数
  * - `layers`: 変える層の数
  */
-export const SPLIT_GUIDE = { lines: 500, criteria: 10, layers: 3 } as const;
+export const SPLIT_GUIDE = { lines: 400, criteria: 10, layers: 3 } as const;
 
 /**
  * 分ける案を受け取らない理由の一覧。

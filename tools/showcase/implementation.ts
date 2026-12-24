@@ -25,6 +25,7 @@ const SMALL_CHANGE: ChangeSummary = {
   addedLines: 48,
   deletedLines: 6,
   binaryFileCount: 0,
+  productionLines: 30,
   flags: [],
 };
 const LARGE_CHANGE: ChangeSummary = {
@@ -32,6 +33,7 @@ const LARGE_CHANGE: ChangeSummary = {
   addedLines: 520,
   deletedLines: 134,
   binaryFileCount: 1,
+  productionLines: 360,
   flags: [
     { kind: "migrations", count: 1 },
     { kind: "dependencies", count: 1 },

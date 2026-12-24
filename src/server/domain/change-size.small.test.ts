@@ -18,6 +18,7 @@ function summary(overrides: Partial<ChangeSummary> = {}): ChangeSummary {
     addedLines: 0,
     deletedLines: 0,
     binaryFileCount: 0,
+    productionLines: null,
     flags: [],
     ...overrides,
   };

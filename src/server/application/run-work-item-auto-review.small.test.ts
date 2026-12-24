@@ -18,6 +18,7 @@ function summary(lines: number): ChangeSummary {
     addedLines: lines,
     deletedLines: 0,
     binaryFileCount: 0,
+    productionLines: null,
     flags: [],
   };
 }

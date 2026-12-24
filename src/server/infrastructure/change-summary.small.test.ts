@@ -11,6 +11,7 @@ const SUMMARY: ChangeSummary = {
   addedLines: 20,
   deletedLines: 4,
   binaryFileCount: 1,
+  productionLines: 9,
   flags: [{ kind: "dependencies", count: 2 }],
 };
 
@@ -23,6 +24,15 @@ describe("parseStoredChangeSummary", () => {
     expect(parseStoredChangeSummary(stringifyChangeSummary(SUMMARY))).toEqual({
       kind: "summary",
       summary: SUMMARY,
+    });
+  });
+
+  test("reads a summary of before the lines of production code were counted", () => {
+    const { productionLines: _productionLines, ...before } = SUMMARY;
+
+    expect(parseStoredChangeSummary(JSON.stringify(before))).toEqual({
+      kind: "summary",
+      summary: { ...before, productionLines: null },
     });
   });
 

@@ -779,7 +779,10 @@ describe("designPrompt for an item that may split", () => {
   );
 
   test.each([
-    ["the lines", "生成したファイルを除いて、500行以上になる見込みである"],
+    [
+      "the lines",
+      "テスト、文書、生成したファイルを除いて、400行以上になる見込みである",
+    ],
     ["the criteria", "10件以上ある(この作業項目は、12件です)"],
     ["the layers", "変える層が、3つ以上ある"],
   ])("gives the guide on %s", (_case, text) => {

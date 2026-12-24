@@ -3297,6 +3297,7 @@ describe("a review that may run the code", () => {
       addedLines: 12,
       deletedLines: 1,
       binaryFileCount: 0,
+      productionLines: 13,
       flags: [{ kind: "dependencies", count: 1 }],
     };
 

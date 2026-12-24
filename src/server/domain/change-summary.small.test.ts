@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { toChangeSummary } from "@/server/domain/change-summary";
 import type { ReviewFlag } from "@/server/domain/review-flags";
 
-function counted(added: number, deleted: number) {
-  return { added, deleted };
+function counted(added: number, deleted: number, path = "src/a.ts") {
+  return { path, added, deleted };
 }
 
-const BINARY = { added: null, deleted: null };
+const BINARY = { path: "logo.png", added: null, deleted: null };
 
 describe("toChangeSummary", () => {
   test("counts the files of the diff", () => {
@@ -36,12 +36,25 @@ describe("toChangeSummary", () => {
       addedLines: 10,
       deletedLines: 1,
       binaryFileCount: 2,
+      productionLines: 11,
       flags: [],
     });
   });
 
+  test("counts the lines of production code apart from tests, documents and generated files", () => {
+    const diff = [
+      counted(10, 1),
+      counted(100, 0, "src/a.small.test.ts"),
+      counted(200, 0, "docs/a.md"),
+      counted(300, 0, "bun.lock"),
+      BINARY,
+    ];
+
+    expect(toChangeSummary(diff, []).productionLines).toBe(11);
+  });
+
   test("treats a file with only one unknown count as unknown", () => {
-    const diff = [{ added: 4, deleted: null }];
+    const diff = [{ path: "src/a.ts", added: 4, deleted: null }];
 
     expect(toChangeSummary(diff, []).binaryFileCount).toBe(1);
   });
@@ -72,6 +85,7 @@ describe("toChangeSummary", () => {
       addedLines: 0,
       deletedLines: 0,
       binaryFileCount: 0,
+      productionLines: 0,
       flags: [],
     });
   });

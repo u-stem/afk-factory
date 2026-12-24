@@ -121,6 +121,7 @@ describe("awayRowOf", () => {
           addedLines: 2,
           deletedLines: 3,
           binaryFileCount: 0,
+          productionLines: null,
           flags: [],
         },
         risk: {

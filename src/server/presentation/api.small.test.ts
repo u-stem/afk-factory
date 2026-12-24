@@ -446,6 +446,7 @@ const AWAY_SUMMARY: AwaySummary = {
         addedLines: 412,
         deletedLines: 96,
         binaryFileCount: 0,
+        productionLines: null,
         flags: [],
       },
       risk: { tier: "high", reasons: ["migrations"] },
@@ -6936,6 +6937,7 @@ describe("GET /api/work-items/:id/runs", () => {
             addedLines: 40,
             deletedLines: 5,
             binaryFileCount: 1,
+            productionLines: null,
             flags: [{ kind: "dependencies", count: 2 }],
           },
         },
@@ -6952,6 +6954,7 @@ describe("GET /api/work-items/:id/runs", () => {
             addedLines: 40,
             deletedLines: 5,
             binaryFileCount: 1,
+            productionLines: null,
             flags: [
               {
                 kind: "dependencies",
@@ -11017,6 +11020,7 @@ describe("POST /api/away/return", () => {
               addedLines: 412,
               deletedLines: 96,
               binaryFileCount: 0,
+              productionLines: null,
               flags: [],
             },
             risk: {

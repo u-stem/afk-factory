@@ -688,6 +688,7 @@ const SUMMARY_JSON = JSON.stringify({
   addedLines: 30,
   deletedLines: 4,
   binaryFileCount: 0,
+  productionLines: null,
   flags: [],
 });
 

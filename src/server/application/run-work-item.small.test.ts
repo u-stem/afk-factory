@@ -1390,6 +1390,7 @@ describe("createRunWorkItem", () => {
           addedLines: 0,
           deletedLines: 0,
           binaryFileCount: 0,
+          productionLines: 0,
           flags: [],
         },
         risk: { tier: "low", reasons: [] },

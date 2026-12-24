@@ -230,13 +230,14 @@ export const runRecord = z.object({
       split: z.object({ proposed: z.boolean(), childCount: count }).nullable(),
     })
     .nullable(),
-  // push した変更の大きさと、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
+  // push した変更の大きさと、本体のコードの行数と、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
   changeSummary: z
     .object({
       fileCount: count,
       addedLines: count,
       deletedLines: count,
       binaryFileCount: count,
+      productionLines: count.nullable(),
       flags: z.array(z.object({ kind: z.enum(REVIEW_FLAG_KINDS), count })),
     })
     .nullable(),
