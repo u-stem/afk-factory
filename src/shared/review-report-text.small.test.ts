@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import { MUST_DEPTH_KEYS } from "@/server/domain/metrics";
+import {
+  FINDING_DEPTH_TEXTS,
+  FINDING_LABELS,
+} from "@/server/domain/pull-request-review";
 import { REVIEW_NOT_RUN_TEXT } from "@/server/domain/review-post";
 import {
   findingLocationText,
+  mustDepthRows,
+  REVIEW_FINDING_DEPTH_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_FINDING_LABELS,
   REVIEW_REPORT_HEADINGS,
@@ -101,6 +107,41 @@ describe("REVIEW_FINDING_LABELS", () => {
     const labels: readonly string[] = REVIEW_FINDING_LABELS;
 
     expect(labels).toEqual(Object.keys(REVIEW_FINDING_LABEL_TEXT));
+  });
+});
+
+describe("REVIEW_FINDING_DEPTH_TEXT", () => {
+  test("says the same words as the server", () => {
+    expect(REVIEW_FINDING_DEPTH_TEXT).toEqual(FINDING_DEPTH_TEXTS);
+  });
+});
+
+describe("mustDepthRows", () => {
+  const COUNTS = { reproduced: 1, traced: 2, guessed: 0, unrecorded: 3 };
+
+  test("holds the keys of the server in the same order", () => {
+    expect(mustDepthRows(COUNTS).map(({ key }) => key)).toEqual([
+      ...MUST_DEPTH_KEYS,
+    ]);
+  });
+
+  test("leaves out the reproduced ones of the reviews before the pull request", () => {
+    expect(mustDepthRows(COUNTS, true).map(({ key }) => key)).toEqual([
+      "traced",
+      "guessed",
+      "unrecorded",
+    ]);
+  });
+
+  test("names every depth with its count", () => {
+    expect(
+      mustDepthRows(COUNTS).map(({ label, count }) => [label, count]),
+    ).toEqual([
+      ["MUST（再現した）", 1],
+      ["MUST（道筋を示した）", 2],
+      ["MUST（推測）", 0],
+      ["MUST（深さの記録なし）", 3],
+    ]);
   });
 });
 

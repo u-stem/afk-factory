@@ -854,6 +854,8 @@ export const reviewFindingHandoffs = sqliteTable(
     reviewedHeadSha: text("reviewed_head_sha").notNull(),
     // 指摘の印(must、nits、imo、q)。値は domain が決め(`FindingLabel`)、CHECK を付けない。
     label: text("label").notNull(),
+    // `must` の指摘の、確かめた深さ(reproduced、traced、guessed)。値は domain が決め(`FindingDepth`)、CHECK を付けない。記録がなければ NULL。
+    depth: text("depth"),
     // 指摘するファイルのパスと行。PR 全体への指摘は NULL。
     path: text("path"),
     line: integer("line"),

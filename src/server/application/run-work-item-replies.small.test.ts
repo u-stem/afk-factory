@@ -361,6 +361,7 @@ describe("recordEntryReplies for the pull request body", () => {
             path: "src/a.ts",
             line: null,
             label: "imo",
+            depth: null,
             title: "Slow loop",
             body: "",
             checked: [],

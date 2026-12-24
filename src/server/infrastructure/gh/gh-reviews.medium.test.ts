@@ -940,6 +940,7 @@ describe("readReviewComments", () => {
     const comment = (index: number) =>
       composeFindingComment({
         label: "must",
+        depth: null,
         title: `Finding ${index}`,
         body: "",
         checked: [],

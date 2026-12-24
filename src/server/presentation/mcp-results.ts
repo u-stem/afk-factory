@@ -15,7 +15,11 @@ import {
   FLOW_PATTERN_NAMES,
   PATTERN_CHOOSERS,
 } from "@/server/domain/flow-pattern";
-import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
+import {
+  FINDING_OUTCOMES,
+  MUST_DEPTH_KEYS,
+  PRE_PR_RESULT_KEYS,
+} from "@/server/domain/metrics";
 import { GATE_REDO_ROUTES } from "@/server/domain/metrics-send-backs";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
@@ -459,6 +463,7 @@ const prePrReviewMetrics = z.object({
   skipReasonCounts: z.record(z.enum(PRE_PR_REVIEW_SKIP_REASONS), count),
   costUsdPerReview: z.number().nullable(),
   findingCounts: z.record(z.enum(FINDING_LABELS), count),
+  mustDepthCounts: z.record(z.enum(MUST_DEPTH_KEYS), count),
   findingTotal: count,
   withoutFindings: ratio,
   withMust: ratio,
@@ -559,6 +564,7 @@ export const metrics = z.object({
     activeMsPerReview: z.number().nullable(),
     // 印の鍵は domain の一覧から作る(`FINDING_LABELS`)。印を足したときに、この定義を直し忘れて、結果から落とさないため。
     findingCounts: z.record(z.enum(FINDING_LABELS), count),
+    mustDepthCounts: z.record(z.enum(MUST_DEPTH_KEYS), count),
     findingTotal: count,
     withoutFindings: ratio,
     withMust: ratio,

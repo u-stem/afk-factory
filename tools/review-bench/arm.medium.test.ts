@@ -153,6 +153,7 @@ describe("readFindings", () => {
     path: "a.ts",
     line: 3,
     label: "must",
+    depth: null,
     title: "Title",
     body: "Body",
     checked: ["read it"],

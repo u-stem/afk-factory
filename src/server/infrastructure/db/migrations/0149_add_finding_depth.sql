@@ -1,0 +1,1 @@
+ALTER TABLE `review_finding_handoffs` ADD `depth` text;

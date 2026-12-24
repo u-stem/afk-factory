@@ -34,6 +34,7 @@ const REPORT: ReviewReport = {
       path: "src/cache.ts",
       line: 12,
       label: "imo",
+      depth: null,
       title: "Reads twice",
       body: "The second read can be stale.",
       checked: [],
@@ -139,8 +140,25 @@ describe("REVIEW_REPORT_FORMAT", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.findings.items
         .required,
-    ).toEqual(["path", "line", "label", "title", "body", "checked"]);
+    ).toEqual(["path", "line", "label", "depth", "title", "body", "checked"]);
   });
+
+  test.each([
+    ["is left out", undefined],
+    ["is not a known word", "certain"],
+  ])(
+    "reads a finding whose depth %s as one without a record",
+    (_case, depth) => {
+      const [first] = ANSWER.findings;
+
+      expect(
+        REVIEW_REPORT_FORMAT.parse(
+          { ...ANSWER, findings: [{ ...first, label: "must", depth }] },
+          FACTS,
+        )?.findings[0]?.depth,
+      ).toBeNull();
+    },
+  );
 
   test("does not put a limit of the length or of the count in the schema", () => {
     expect(REVIEW_REPORT_FORMAT.jsonSchema).not.toMatch(

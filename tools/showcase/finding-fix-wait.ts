@@ -47,6 +47,7 @@ export function seedFindingFixWait(context: ShowcaseContext): void {
           path: "src/orders/payment-cell.tsx",
           line: 12,
           label: "must",
+          depth: "reproduced",
           title: "支払い方法がない注文で、列が壊れる",
           body: "下書きの注文は、支払い方法が null である。空の欄を出す。",
           checked: [],

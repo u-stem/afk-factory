@@ -35,6 +35,7 @@ function finding(
     path: "src/a.ts",
     line: 12,
     label,
+    depth: null,
     title: "Missing check",
     body: "",
     checked: [],
@@ -278,6 +279,18 @@ describe("fixSection", () => {
         ]),
       )[1],
     ).toBe("直した1件、直していない2件");
+  });
+
+  test("tells a guess that could not be confirmed from one that was declined", () => {
+    expect(
+      fixSection(
+        reportOf([finding("must", { depth: "guessed" })]),
+        finished([{ status: "unconfirmed", reply: "Could not start it." }]),
+      ).slice(1),
+    ).toEqual([
+      "直していない1件",
+      "- 直していない（未確認の懸念） `must`（推測） `src/a.ts:12` `Missing check` — `Could not start it.`",
+    ]);
   });
 
   test("adds the count of the answered questions", () => {

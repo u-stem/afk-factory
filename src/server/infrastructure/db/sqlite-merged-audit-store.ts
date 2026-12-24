@@ -211,6 +211,7 @@ export function createSqliteMergedAuditStore(
           round,
           index,
           label: finding.label,
+          depth: finding.depth,
           path: finding.path,
           line: finding.line,
           title: finding.title,

@@ -1,4 +1,4 @@
-import type { ReviewFinding, ReviewReport } from "@/shared/api-types";
+import type { Metrics, ReviewFinding, ReviewReport } from "@/shared/api-types";
 
 /**
  * レビュー報告の指摘の印の並び。直す必要の強い順で、`afkctl metrics` の表が、この順に並べる。
@@ -20,6 +20,50 @@ export const REVIEW_FINDING_LABEL_TEXT = {
   imo: "IMO",
   q: "Q",
 } as const satisfies Record<ReviewFinding["label"], string>;
+
+/** `must` の指摘を、どこまで確かめたかの表示名。画面と `afkctl show` が、GitHub に書く文(`src/server/domain/pull-request-review.ts` の `FINDING_DEPTH_TEXTS`)と同じ言葉を使う。テストが突き合わせる。 */
+export const REVIEW_FINDING_DEPTH_TEXT = {
+  reproduced: "再現した",
+  traced: "道筋を示した",
+  guessed: "推測",
+} as const satisfies Record<NonNullable<ReviewFinding["depth"]>, string>;
+
+/** 期間の数字が、`must` の指摘を分ける、確かめた深さの鍵。API の `reviews.mustDepthCounts` の鍵である。 */
+type MustDepthKey = keyof Metrics["reviews"]["mustDepthCounts"];
+
+/**
+ * `must` の指摘を、確かめた深さで分けた件数の行の名前。`afkctl metrics` と画面の「統計」が、この順に並べる。
+ *
+ * 順は、サーバーの `MUST_DEPTH_KEYS`(`src/server/domain/metrics.ts`)と同じである。テストが突き合わせる。
+ */
+const MUST_DEPTH_ROWS = [
+  { key: "reproduced", name: REVIEW_FINDING_DEPTH_TEXT.reproduced },
+  { key: "traced", name: REVIEW_FINDING_DEPTH_TEXT.traced },
+  { key: "guessed", name: REVIEW_FINDING_DEPTH_TEXT.guessed },
+  { key: "unrecorded", name: "深さの記録なし" },
+] as const satisfies readonly { key: MustDepthKey; name: string }[];
+
+/**
+ * `must` の指摘を、確かめた深さで分けた件数の行を作る。
+ *
+ * PR 前のレビューはコードを動かさないので、再現した指摘がない。その行は作らない。
+ *
+ * @param counts 期間の数字の、深さごとの件数。
+ * @param prePr PR 前のレビューの件数か。省くと偽。
+ * @returns 深さごとの、鍵、行の名前(「MUST（推測）」)、件数。0件の深さも含む。
+ */
+export function mustDepthRows(
+  counts: Readonly<Record<MustDepthKey, number>>,
+  prePr = false,
+): readonly { key: MustDepthKey; label: string; count: number }[] {
+  return MUST_DEPTH_ROWS.filter(
+    ({ key }) => !prePr || key !== "reproduced",
+  ).map(({ key, name }) => ({
+    key,
+    label: `${REVIEW_FINDING_LABEL_TEXT.must}（${name}）`,
+    count: counts[key],
+  }));
+}
 
 /** レビューの項目の、結果のタブの名前。 */
 export const REVIEW_RESULT_LABEL = "レビュー結果";

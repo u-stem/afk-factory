@@ -212,6 +212,7 @@ function lineCommentsOf(
           line: place.line,
           body: composeFindingComment({
             label: finding.label,
+            depth: finding.depth,
             title: finding.title,
             body: finding.body,
             checked: finding.checked,

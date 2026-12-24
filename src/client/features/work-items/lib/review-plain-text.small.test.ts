@@ -44,6 +44,7 @@ describe("reviewPlainText", () => {
         path: null,
         line: null,
         label: "imo",
+        depth: null,
         title: "T",
         body: "B",
         checked: ["C"],
@@ -51,6 +52,24 @@ describe("reviewPlainText", () => {
     ];
 
     expect(reviewPlainText(report({ findings }))).toContain("T\nB\n- C");
+  });
+
+  test("writes how far a must was checked after its label", () => {
+    const findings: ReviewReport["findings"] = [
+      {
+        path: "src/a.ts",
+        line: 3,
+        label: "must",
+        depth: "guessed",
+        title: "T",
+        body: "",
+        checked: [],
+      },
+    ];
+
+    expect(reviewPlainText(report({ findings }))).toContain(
+      "src/a.ts:3 MUST 推測\nT",
+    );
   });
 
   test("writes a finding with its place, weight, title and body", () => {
@@ -62,6 +81,7 @@ describe("reviewPlainText", () => {
               path: "src/a.ts",
               line: 3,
               label: "imo",
+              depth: null,
               title: "Title",
               body: "  Body with `code`.  ",
               checked: [],
@@ -81,6 +101,7 @@ describe("reviewPlainText", () => {
               path: null,
               line: null,
               label: "nits",
+              depth: null,
               title: "",
               body: "",
               checked: [],

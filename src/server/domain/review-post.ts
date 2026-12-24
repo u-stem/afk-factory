@@ -11,7 +11,9 @@ import {
   NOT_WRITTEN_REASONS,
 } from "@/server/domain/post-attempt";
 import {
+  FINDING_DEPTH_TEXTS,
   FINDING_LABELS,
+  type FindingDepth,
   type FindingLabel,
   type FindingVerdict,
   type ReviewCompletion,
@@ -685,20 +687,26 @@ export function findingHeadline(
     : `**${LABEL_HEADINGS[label]}** ${title}`;
 }
 
+// 確かめた深さの行。`must` の指摘だけが持つ。推測の指摘を、再現した指摘と同じ確かさに見せないため。
+function depthLine(depth: FindingDepth | null): readonly string[] {
+  return depth === null ? [] : [`確かめた深さ: ${FINDING_DEPTH_TEXTS[depth]}`];
+}
+
 /**
  * 行のコメントの全文を作る。1行目は、いつも `FACTORY_POST_MARKER` である。
  *
  * 行のコメントには、自動のレビューであることを伝える末尾の行(`reviewFooter`)を付けない。指摘のたびに出ると、うるさいため。レビューの本文が、その1行を持つ。
  * 印の見出しと投稿の印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
  * 2行目は、投稿と指摘の位置の印(`findingMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
- * 3行目は、印の見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
+ * 3行目は、印の見出しと題である。`must` の指摘には、次の行に、確かめた深さを書く。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
  * 最後に、確かめたことを、折りたたんで置く。直すかを決めるのに要るのは、起きることと直し方だからである。
  * 本文に、`suggestion` の囲みを書いてよい。コメントを付けた行を、囲みの中身に置き換える提案になる。囲みの中に、印は入らない。
  *
- * @param input `label` は指摘の印。`title` は題で、1行。`body` は本文。`checked` は、確かめたこと。`postId` は、投稿の記録の ID。`index` は、指摘の、報告の中での位置。
+ * @param input `label` は指摘の印。`depth` は確かめた深さ。`title` は題で、1行。`body` は本文。`checked` は、確かめたこと。`postId` は、投稿の記録の ID。`index` は、指摘の、報告の中での位置。
  */
 export function composeFindingComment(input: {
   readonly label: ReviewFinding["label"];
+  readonly depth: ReviewFinding["depth"];
   readonly title: string;
   readonly body: string;
   readonly checked: readonly string[];
@@ -709,6 +717,7 @@ export function composeFindingComment(input: {
     FACTORY_POST_MARKER,
     findingMarker(input.postId, input.index),
     findingHeadline(input.label, input.title),
+    ...depthLine(input.depth),
     ...(input.body === "" ? [] : ["", input.body]),
     ...foldedChecked(input.checked).flatMap((part) => ["", part]),
   ].join("\n");
@@ -736,6 +745,7 @@ function foldedChecked(
  */
 type TextFinding = {
   readonly label: ReviewFinding["label"];
+  readonly depth: ReviewFinding["depth"];
   readonly title: string;
   /** 指摘するファイルのパス。PR 全体への指摘は null。 */
   readonly path: string | null;
@@ -1108,6 +1118,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
       [
         findingHeadline(finding.label, finding.title),
         ...findingPlace(finding),
+        ...depthLine(finding.depth),
         ...(finding.body === "" ? [] : ["", finding.body]),
         ...foldedChecked(finding.checked).flatMap((part) => ["", part]),
       ].join("\n"),

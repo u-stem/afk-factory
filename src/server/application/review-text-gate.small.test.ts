@@ -21,6 +21,7 @@ const REPORT: ReviewReport = {
   findings: [
     {
       label: "imo",
+      depth: null,
       title: "Reads twice",
       path: "src/a.ts",
       line: 3,

@@ -50,6 +50,7 @@ const REPORT: ReviewReport = {
       path: null,
       line: null,
       label: "must",
+      depth: null,
       title: "T",
       body: "B",
       checked: [],

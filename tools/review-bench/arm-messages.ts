@@ -2,7 +2,10 @@
 
 import { z } from "zod";
 
-import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import {
+  FINDING_DEPTHS,
+  FINDING_LABELS,
+} from "@/server/domain/pull-request-review";
 
 export const armRequestSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -39,6 +42,8 @@ export const findingSchema = z.object({
   path: z.string().nullable(),
   line: z.number().nullable(),
   label: z.enum(FINDING_LABELS),
+  // 深さを持たない前のコミットのコードとも比べられるように、なければ null とする。
+  depth: z.enum(FINDING_DEPTHS).nullable().default(null),
   title: z.string(),
   body: z.string(),
   checked: z.array(z.string()),

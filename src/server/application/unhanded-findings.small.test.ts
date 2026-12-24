@@ -51,6 +51,7 @@ const CANDIDATE: HandoffCandidate = {
         path: null,
         line: null,
         label: "nits",
+        depth: null,
         title: "T",
         body: "B",
         checked: [],

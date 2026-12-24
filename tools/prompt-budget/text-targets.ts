@@ -102,6 +102,7 @@ function auditFindingsOf(
     path: text,
     line: null,
     label: "must",
+    depth: null,
     title: text,
     body: text,
     handling: { kind: "handed_off", reply: { kind: "decline", body: text } },

@@ -103,7 +103,15 @@ describe("the reason guards", () => {
 });
 
 function finding(label: ReviewFinding["label"]): ReviewFinding {
-  return { path: null, line: null, label, title: "t", body: "b", checked: [] };
+  return {
+    path: null,
+    line: null,
+    label,
+    depth: null,
+    title: "t",
+    body: "b",
+    checked: [],
+  };
 }
 
 describe("findingCountsOf", () => {

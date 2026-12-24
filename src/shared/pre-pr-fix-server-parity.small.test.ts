@@ -62,6 +62,7 @@ function reportOf(count: number): ReviewReport {
       path: "src/a.ts",
       line: 1,
       label: "imo" as const,
+      depth: null,
       title: "t",
       body: "",
       checked: [],

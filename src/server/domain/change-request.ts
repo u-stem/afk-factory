@@ -1,4 +1,5 @@
 import { isOneOf } from "@/server/domain/is-one-of";
+import { type FindingDepth } from "@/server/domain/pull-request-review";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import {
   RUN_LIMIT_LABELS,
@@ -647,6 +648,8 @@ export type FindingEntryOrigin = {
   /** レビューした PR の先頭のコミット。修正の実行の準備が、先頭と照らす。 */
   readonly reviewedHeadSha: string;
   readonly label: FindingLabel;
+  /** `must` の指摘の、確かめた深さ。記録がなければ null。 */
+  readonly depth: FindingDepth | null;
   /** 指摘するファイルのパス。PR 全体への指摘は null。 */
   readonly path: string | null;
   /** 指摘する行。ファイル全体と PR 全体への指摘は null。 */

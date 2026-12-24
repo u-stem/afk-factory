@@ -240,6 +240,8 @@ function reportOf(review: SeededReview): ReviewReport {
       path: null,
       line: null,
       label,
+      depth:
+        label !== "must" ? null : review.executed ? "reproduced" : "guessed",
       title: "見本の指摘",
       body: "見本の指摘の本文",
       checked: [],
@@ -494,6 +496,7 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
         findingIndex: handoff.finding,
         reviewedHeadSha: "c".repeat(40),
         label,
+        depth: null,
         title: "見本の指摘",
       })
       .run();

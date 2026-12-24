@@ -11,6 +11,7 @@ import {
 import { stopReasonText } from "@/server/domain/pre-pr-review-fix";
 import {
   FINDING_LABELS,
+  findingMark,
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
 import {
@@ -150,6 +151,8 @@ function prePrHandlingText(handling: PrePrFindingHandling): string {
       return "PR を作る前に、直さないと決めた";
     case "answered":
       return "PR を作る前に、質問に答えた";
+    case "unconfirmed":
+      return "PR を作る前に、確かめられず、未確認の懸念として残した";
     case "unfixed":
       return handling.reason === null
         ? "直していない（理由は、記録にない）"
@@ -178,7 +181,8 @@ function agentTextOf(
     const { handling } = finding;
     return handling.kind === "fixed" ||
       handling.kind === "declined" ||
-      handling.kind === "answered"
+      handling.kind === "answered" ||
+      handling.kind === "unconfirmed"
       ? { label: "エージェントの理由:", body: handling.reply }
       : null;
   }
@@ -220,7 +224,7 @@ function entryText(
   const cut =
     title.cutToEnd || body.cutToEnd || (replyBlock?.cutToEnd ?? false);
   const text = [
-    `[${position}] ${finding.label} ${locationText(finding)} — ${reviewText(finding)}`,
+    `[${position}] ${findingMark(finding)} ${locationText(finding)} — ${reviewText(finding)}`,
     `扱い: ${findingHandlingText(finding)}`,
     // 見送りと直しが妥当かを見る材料なので、長い本文に押し出されて切れないよう、本文より前に置く。
     ...(agentText === null || replyBlock === null

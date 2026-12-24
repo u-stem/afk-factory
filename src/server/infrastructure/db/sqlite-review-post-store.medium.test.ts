@@ -124,6 +124,7 @@ function commentAt(
     path,
     body: composeFindingComment({
       label: "imo",
+      depth: null,
       title: "t",
       body: "b",
       checked: [],
@@ -231,6 +232,7 @@ describe("listPostable", () => {
       path: null,
       line: null,
       label: "imo",
+      depth: null,
       title: "t",
       body: "b",
       checked: [],
@@ -1566,6 +1568,7 @@ describe("hasNewerFindings", () => {
         path: "src/cache.ts",
         line: 12,
         label: "imo",
+        depth: null,
         title: "Reads twice",
         body: "The second read can be stale.",
         checked: [],

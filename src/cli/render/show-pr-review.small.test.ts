@@ -32,6 +32,7 @@ function finding(label: Finding["label"]): Finding {
     path: "src/a.ts",
     line: 1,
     label,
+    depth: null,
     title: "題",
     body: "本文",
     checked: [],

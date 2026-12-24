@@ -33,6 +33,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
       path: "src/a.ts",
       line: 1,
       label: "imo",
+      depth: null,
       title: "MARK-title",
       body: "MARK-body",
       checked: [],

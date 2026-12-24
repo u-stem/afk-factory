@@ -2,6 +2,7 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  CircleQuestionMarkIcon,
   CircleSlashIcon,
   type LucideIcon,
   MessageSquareReplyIcon,
@@ -30,6 +31,7 @@ import {
 } from "@/shared/finding-fix-text";
 import {
   PRE_PR_FINDING_REPLY_LABELS,
+  PRE_PR_UNCONFIRMED_LABEL,
   PRE_PR_UNFIXED_LABEL,
   type PrePrFindingFix,
 } from "@/shared/pre-pr-review-text";
@@ -42,6 +44,7 @@ import {
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
+  REVIEW_FINDING_DEPTH_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_REPORT_HEADINGS,
 } from "@/shared/review-report-text";
@@ -59,12 +62,14 @@ const FINDING_FIX_ICONS = {
   answered: MessageSquareReplyIcon,
   failed: CircleAlertIcon,
   unfixed: CircleAlertIcon,
+  unconfirmed: CircleQuestionMarkIcon,
 } as const satisfies Record<ShownFixStatus, LucideIcon>;
 
 // 指摘の直し方の状態の表示名。
 const SHOWN_FIX_LABELS = {
   ...FINDING_FIX_LABELS,
   unfixed: PRE_PR_UNFIXED_LABEL,
+  unconfirmed: PRE_PR_UNCONFIRMED_LABEL,
 } as const satisfies Record<ShownFixStatus, string>;
 
 // 指摘の下に出す、修正の実行か実装のセッションが書いた文の見出し。文を持つ状態の見出しを、すべて持つ。
@@ -177,6 +182,13 @@ function FindingMeta({
           {REVIEW_FINDING_LABEL_TEXT[finding.label]}
         </span>
       </MetaItem>
+      {finding.depth !== null && (
+        <MetaItem>
+          <span className="font-sans">
+            {REVIEW_FINDING_DEPTH_TEXT[finding.depth]}
+          </span>
+        </MetaItem>
+      )}
       {fix !== undefined && (
         <MetaItem>
           <FindingFixLabel status={fix.status} />

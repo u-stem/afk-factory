@@ -627,6 +627,7 @@ function nitsReport(
       path: "src/cache.ts",
       line: 1,
       label,
+      depth: null,
       title: "Name",
       body: "The name is vague.",
       checked: [],

@@ -1950,6 +1950,7 @@
 | `finding_index`     | integer | レビュー報告の中での指摘の位置。NOT NULL。0 から数える                                    |
 | `reviewed_head_sha` | text    | レビューした PR の先頭のコミット。NOT NULL                                                |
 | `label`             | text    | 指摘の印。NOT NULL。値は domain が決める（`FindingLabel`）                                |
+| `depth`             | text    | `must` を確かめた深さ（`FindingDepth`）。NULL なら、記録がない                            |
 | `path`              | text    | 指摘するファイルのパス。NULL なら、PR 全体への指摘                                        |
 | `line`              | integer | 指摘する行。NULL を許す                                                                   |
 | `title`             | text    | 指摘の見出し。NOT NULL                                                                    |
@@ -2798,7 +2799,7 @@
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
 - `findings` の形は、domain の `PrePrFindingDecision` の並びである
   - 1件は、`status` と、あれば `reply` を持つ
-  - `status` は、`fixed`、`declined`、`answered`、`unfixed` である
+  - `status` は、`fixed`、`declined`、`answered`、`unconfirmed`、`unfixed` である
   - `reply` は、エージェントが書いた理由で、`unfixed` は持たない
   - 読み戻せない行は、`not_fixed` で、`reason` が `unreadable_record`、`findings` が空の記録として読む
     - ほかの記録と一覧を、読めなくしないため
@@ -2831,6 +2832,8 @@
     - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
   - `pre_pr_review_fixes` の同じ組の行が、指摘ごとの扱いを持つ
     - 2つの表の間に、外部キーは付けない
+- 指摘の印と、確かめた深さは持たない
+  - 番号で、`pre_pr_reviews` の報告の指摘を引く
 - 解いたコミットが PR から消えても、行は消さない
   - 今の PR にあるかは、読むたびに確かめる
 

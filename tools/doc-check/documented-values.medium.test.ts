@@ -123,6 +123,7 @@ function longestPrevious(): PreviousReview {
       path: "src/a.ts",
       line: index + 1,
       label: "imo" as const,
+      depth: null,
       title: `Finding ${index}`,
       body: "b".repeat(REVIEW_REPORT_LIMITS.findingBody),
       checked: [],

@@ -329,6 +329,7 @@ function findingEntries(
       index,
       reviewedHeadSha: report.headSha,
       label: finding.label,
+      depth: finding.depth,
       path: finding.path,
       line: finding.line,
       title: finding.title,

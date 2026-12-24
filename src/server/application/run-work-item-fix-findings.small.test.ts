@@ -61,6 +61,7 @@ function reportOf(labels: readonly FindingLabel[]): ReviewReport {
       path: "src/a.ts",
       line: index + 1,
       label,
+      depth: null,
       title: `Finding ${index + 1}`,
       body: `Body ${index + 1}`,
       checked: [],

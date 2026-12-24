@@ -22,6 +22,7 @@ const REPORT: ReviewReport = {
       path: "src/cache.ts",
       line: 12,
       label: "imo",
+      depth: null,
       title: "Reads twice",
       body: "The second read can be stale.",
       checked: [],

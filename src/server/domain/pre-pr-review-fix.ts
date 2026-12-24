@@ -5,7 +5,10 @@ import type {
   ReviewFinding,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
-import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import {
+  FINDING_DEPTH_TEXTS,
+  FINDING_LABELS,
+} from "@/server/domain/pull-request-review";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
@@ -15,12 +18,14 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
  * - `fixed`: 直して、検証を通ったコミットを残した
  * - `declined`: エージェントが、直さないと決めた
  * - `answered`: エージェントが、質問に答えた
+ * - `unconfirmed`: エージェントが、再現していない `must` を確かめようとして、起きるとも起きないとも確かめられなかった。直さずに、未確認の懸念として PR に書く
  * - `unfixed`: 直せなかった。直したと答えた指摘が、コミットを残せなかったときと、直しを始められなかったときである。理由は、直し全体の理由(`PrePrReviewFix.reason`)が言う
  */
 const PRE_PR_FINDING_STATUSES = [
   "fixed",
   "declined",
   "answered",
+  "unconfirmed",
   "unfixed",
 ] as const;
 
@@ -30,16 +35,35 @@ type PrePrFindingStatus = (typeof PRE_PR_FINDING_STATUSES)[number];
 /**
  * エージェントが、指摘1件に答えた扱いの値。`unfixed` はファクトリーが決めるので、エージェントは答えない。
  *
- * `answered` は、印が `q` の指摘にだけ答えられる。
+ * `answered` は、印が `q` の指摘にだけ、`unconfirmed` は、再現していない `must` にだけ答えられる(`answerFits`)。
  */
 export const PRE_PR_FINDING_ANSWERS = [
   "fixed",
   "declined",
   "answered",
+  "unconfirmed",
 ] as const;
 
 /** エージェントが答えた、指摘1件の扱い。 */
 type PrePrFindingAnswer = (typeof PRE_PR_FINDING_ANSWERS)[number];
+
+/**
+ * 扱いの答えが、指摘の印と確かめた深さに合うかを答える。
+ *
+ * @param finding 指摘の、印と深さ。
+ * @param answer エージェントが答えた扱い。
+ */
+export function answerFits(
+  finding: Pick<ReviewFinding, "label" | "depth">,
+  answer: PrePrFindingAnswer,
+): boolean {
+  if (answer === "answered") return finding.label === "q";
+  return (
+    answer !== "unconfirmed" ||
+    finding.depth === "traced" ||
+    finding.depth === "guessed"
+  );
+}
 
 /** 理由の1〜2文の長さの上限(コードポイントの数)。 */
 export const PRE_PR_FIX_REPLY_MAX_LENGTH = 400;
@@ -217,7 +241,7 @@ export function hasFixedHead(
  *
  * 止めた理由がなければ、答えのとおりにする。
  * 止めた理由があれば、コミットを残さないので、直したと答えた指摘は、直せなかった(`unfixed`)ことにする。
- * 直さないと決めた指摘と、質問への答えは、コミットによらないので、答えのまま残す。
+ * 直さないと決めた指摘と、確かめられなかった指摘と、質問への答えは、コミットによらないので、答えのまま残す。
  * 答えがなければ(直しを始めなかったか、答えを得られなかった)、すべて直せなかったことにする。
  *
  * @param count 報告の指摘の件数。
@@ -240,7 +264,18 @@ export function decisionsOf(
   });
 }
 
-/** 扱いごとの件数。`unfixed` は、見送った(`declined`)指摘と、直せなかった(`unfixed`)指摘の合計である。 */
+// 直していない扱い。後の修正で解けたかを確かめる対象でもある。
+const OPEN_STATUSES: readonly PrePrFindingStatus[] = [
+  "declined",
+  "unconfirmed",
+  "unfixed",
+];
+
+function isOpen(decision: PrePrFindingDecision | undefined): boolean {
+  return decision !== undefined && OPEN_STATUSES.includes(decision.status);
+}
+
+/** 扱いごとの件数。`unfixed` は、見送った(`declined`)指摘と、確かめられなかった(`unconfirmed`)指摘と、直せなかった(`unfixed`)指摘の合計である。 */
 export type FixCounts = {
   readonly fixed: number;
   readonly unfixed: number;
@@ -259,7 +294,7 @@ export function fixCountsOf(
     findings.filter((finding) => statuses.includes(finding.status)).length;
   return {
     fixed: count(["fixed"]),
-    unfixed: count(["declined", "unfixed"]),
+    unfixed: count(OPEN_STATUSES),
     answered: count(["answered"]),
   };
 }
@@ -285,7 +320,7 @@ export type NumberedFinding = {
 /**
  * 直していない指摘を、番号を添えて返す。
  *
- * 見送った(`declined`)指摘と、直せなかった(`unfixed`)指摘が当たる。後の修正で解けたかを、修正の実行に確かめさせる対象である。
+ * 見送った(`declined`)指摘と、確かめられなかった(`unconfirmed`)指摘と、直せなかった(`unfixed`)指摘が当たる。後の修正で解けたかを、修正の実行に確かめさせる対象である。
  *
  * @param report レビューの報告。
  * @param fix 終えた直しの記録。
@@ -295,12 +330,9 @@ export function openFindingsOf(
   report: ReviewReport,
   fix: FinishedPrePrReviewFix,
 ): readonly NumberedFinding[] {
-  return report.findings.flatMap((finding, index) => {
-    const status = fix.findings[index]?.status;
-    return status === "declined" || status === "unfixed"
-      ? [{ number: index + 1, finding }]
-      : [];
-  });
+  return report.findings.flatMap((finding, index) =>
+    isOpen(fix.findings[index]) ? [{ number: index + 1, finding }] : [],
+  );
 }
 
 // 後の修正で解けた指摘を、報告の位置(0 から)から引く表にする。直していない指摘のものだけを残す。
@@ -310,10 +342,7 @@ function resolvedByIndex(
 ): ReadonlyMap<number, string> {
   const map = new Map<number, string>();
   for (const { finding, commit } of resolutions) {
-    const status = fix.findings[finding - 1]?.status;
-    if (status === "declined" || status === "unfixed") {
-      map.set(finding - 1, commit);
-    }
+    if (isOpen(fix.findings[finding - 1])) map.set(finding - 1, commit);
   }
   return map;
 }
@@ -414,7 +443,19 @@ const SECTION_REASON_MAX = 200;
 const HIDDEN_TEXT = "表示できない文";
 const HIDDEN_PATH = "表示できないパス";
 
-// 指摘の行。印、場所、題、理由の順。エージェントとリポジトリから来た文は、コードの範囲にする。
+// 指摘の扱いを言う語。起きるかを確かめられなかった `must` は、誤りと示して見送ったものと、見分けられるようにする。
+function stateText(
+  decision: PrePrFindingDecision,
+  resolvedBy: string | undefined,
+): string {
+  if (resolvedBy !== undefined) return "後の修正で解けた";
+  if (decision.status === "answered") return "答えた";
+  return decision.status === "unconfirmed"
+    ? "直していない（未確認の懸念）"
+    : "直していない";
+}
+
+// 指摘の行。印、確かめた深さ、場所、題、理由の順。エージェントとリポジトリから来た文は、コードの範囲にする。
 // 後の修正で解けた指摘は、見送った理由の代わりに、解いたコミットを書く。
 function findingLine(
   finding: ReviewFinding,
@@ -428,18 +469,14 @@ function findingLine(
       : decision.status === "unfixed"
         ? stopReasonText(fix.reason ?? "unreadable_record")
         : spanOf(decision.reply, HIDDEN_TEXT, SECTION_REASON_MAX);
-  const state =
-    resolvedBy !== undefined
-      ? "後の修正で解けた"
-      : decision.status === "answered"
-        ? "答えた"
-        : "直していない";
+  const depth =
+    finding.depth === null ? "" : `（${FINDING_DEPTH_TEXTS[finding.depth]}）`;
   const location = safeSpan(locationOf(finding), HIDDEN_PATH, 300);
   const title =
     finding.title === ""
       ? ""
       : ` ${spanOf(finding.title, HIDDEN_TEXT, SECTION_TITLE_MAX)}`;
-  return `${state} \`${finding.label}\` ${location}${title} — ${reason}`;
+  return `${stateText(decision, resolvedBy)} \`${finding.label}\`${depth} ${location}${title} — ${reason}`;
 }
 
 // 節に並べる指摘。直していない指摘(後の修正で解けたものを含む)と、答えた質問だけ。印の強い順に、同じ印の中は報告の順に並べる。
@@ -467,7 +504,7 @@ function listedFindings(
 /**
  * 直していない `must` の指摘があるかを答える。
  *
- * 見送った(`declined`)指摘と、直せなかった(`unfixed`)指摘が当たる。質問の `q` と、直した指摘と、後の修正で解けた指摘は当たらない。
+ * 見送った(`declined`)指摘と、確かめられなかった(`unconfirmed`)指摘と、直せなかった(`unfixed`)指摘が当たる。質問の `q` と、直した指摘と、後の修正で解けた指摘は当たらない。
  * 記録の折りたたみの見出しに、印を出すかを決める。
  *
  * @param report レビューの報告。

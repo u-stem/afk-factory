@@ -563,7 +563,7 @@ function recordPreReview(
     readonly head: string;
     readonly output: ReviewReportDraft;
     readonly answers: readonly {
-      readonly status: "fixed" | "declined" | "answered";
+      readonly status: "fixed" | "declined" | "answered" | "unconfirmed";
       readonly reply: string;
     }[];
     readonly fixedHead: string | null;

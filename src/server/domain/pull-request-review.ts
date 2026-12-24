@@ -422,6 +422,46 @@ type PreviousVerdicts = {
   }[];
 };
 
+/**
+ * `must` の指摘を、どこまで確かめたかの段階。強い順に並べる。
+ *
+ * 数値の確度は使わない。AI の答える確度は高い値に偏り、根拠も見えないためである。
+ *
+ * - `reproduced`: 動かして、起きることを見た。CI のログで、この変更による失敗と分かったものも含む
+ * - `traced`: どの入力で、どこを通り、何が壊れるかを、コードの場所で示した
+ * - `guessed`: 途中を確かめていない
+ */
+export const FINDING_DEPTHS = ["reproduced", "traced", "guessed"] as const;
+
+/** `must` の指摘を、どこまで確かめたか。 */
+export type FindingDepth = (typeof FINDING_DEPTHS)[number];
+
+/** 値が `FindingDepth` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
+export function isFindingDepth(value: string): value is FindingDepth {
+  return isOneOf(FINDING_DEPTHS, value);
+}
+
+/** 確かめた深さの表示名。頼み、GitHub に書く文、監査が使う。画面と CLI は、同じ言葉の写しを持つ(`src/shared/review-report-text.ts`)。 */
+export const FINDING_DEPTH_TEXTS = {
+  reproduced: "再現した",
+  traced: "道筋を示した",
+  guessed: "推測",
+} as const satisfies Record<FindingDepth, string>;
+
+/**
+ * 指摘の印を、確かめた深さを添えた1語にする。例は `must(推測)` である。
+ *
+ * @param finding 指摘の、印と深さ。
+ * @returns 深さの記録がなければ、印だけ。
+ */
+export function findingMark(
+  finding: Pick<ReviewFinding, "label" | "depth">,
+): string {
+  return finding.depth === null
+    ? finding.label
+    : `${finding.label}(${FINDING_DEPTH_TEXTS[finding.depth]})`;
+}
+
 /** レビュー報告の指摘1件。 */
 export type ReviewFinding = {
   /** 指摘するファイルのパス。リポジトリ直下から。PR 全体への指摘(特定のファイルに結ばない指摘)は null。 */
@@ -429,6 +469,8 @@ export type ReviewFinding = {
   /** 指摘する行。1 以上の整数。ファイル全体への指摘と、PR 全体への指摘は null。 */
   readonly line: number | null;
   readonly label: FindingLabel;
+  /** 確かめた深さ。`must` だけが持つ。ほかの印と、この欄を持たない古い報告と、レビューが書かなかった指摘は null。 */
+  readonly depth: FindingDepth | null;
   /** 短い見出し。 */
   readonly title: string;
   /** 本文。何が起きるかと、直し方。 */
@@ -612,6 +654,7 @@ export type ReviewReportDraft = {
     readonly path?: string | null | undefined;
     readonly line?: number | null | undefined;
     readonly label: FindingLabel;
+    readonly depth?: FindingDepth | null | undefined;
     readonly title: string;
     readonly body: string;
     readonly checked: readonly string[];
@@ -671,6 +714,18 @@ function ranPrCodeOf(
   return facts.ranCommand && answer === true;
 }
 
+// 指摘の確かめた深さ。`must` だけが持つ。
+// 何も動かしていないレビューの「再現した」は、CI の失敗がなければ、見る方法がないので、「道筋を示した」に下げる。
+function depthOf(
+  finding: ReviewReportDraft["findings"][number],
+  couldReproduce: boolean,
+): FindingDepth | null {
+  if (finding.label !== "must" || finding.depth == null) return null;
+  return finding.depth === "reproduced" && !couldReproduce
+    ? "traced"
+    : finding.depth;
+}
+
 /**
  * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
  *
@@ -678,6 +733,7 @@ function ranPrCodeOf(
  * 概要と指摘の本文は、本物の改行が1つもなければ、文字としての改行の綴り(`\n`)を、切る前に本物の改行にする(`unescapeLineBreaks`)。
  * 指摘は、印の強い順(`FINDING_LABELS`)に並べ直してから、上限で落とす。同じ印の中は、書かれた順のままである。
  * 指摘のパスが、null か、空か、空白だけなら、PR 全体への指摘にする。PR 全体への指摘は、行も null にする。
+ * 確かめた深さは、`must` の指摘だけに残す。コマンドを動かした記録も CI の失敗もなければ、「再現した」を「道筋を示した」に下げる。
  * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
  * 全部の欄を合わせた上限(`total`)は、概要、止めた理由、確かめていないことを先に取り、残りを指摘に使う。収まらなくなった指摘から後ろは、まるごと落とす。
  * 切ったか、落としたものがあれば、`truncated` を立てる。確かめたことだけは、切っても立てない。補足の欄なので、切れても、指摘がないと言えなくなることはないため。
@@ -730,6 +786,10 @@ export function toReviewReport(
             path,
             line: path === null ? null : lineOf(finding.line),
             label: finding.label,
+            depth: depthOf(
+              finding,
+              facts.ciFailed || (facts.executed && facts.ranCommand),
+            ),
             title: oneLine(finding.title, limits.findingTitle, tally),
             // 本文も段落を持つ欄なので、概要と同じに直す(`unescapeLineBreaks`)。
             body: clip(

@@ -13,7 +13,15 @@ import {
 type Finding = NonNullable<PrePrReviewView["report"]>["findings"][number];
 
 function finding(label: Finding["label"]): Finding {
-  return { path: null, line: null, label, title: "t", body: "b", checked: [] };
+  return {
+    path: null,
+    line: null,
+    label,
+    depth: null,
+    title: "t",
+    body: "b",
+    checked: [],
+  };
 }
 
 function reviewed(

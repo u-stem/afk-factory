@@ -3,14 +3,17 @@ import { describe, expect, test } from "bun:test";
 import {
   completedFindingCount,
   consentedHead,
+  FINDING_DEPTHS,
   FINDING_FIX_LIMIT,
   FINDING_LABELS,
   FINDING_VERDICTS,
   findingBodyWithChecked,
   findingFixRounds,
   findingFixRoundsBefore,
+  findingMark,
   hasNoFindings,
   hasNoFindingsAndNoUnverified,
+  isFindingDepth,
   isFindingLabel,
   isReviewMode,
   isReviewTrigger,
@@ -61,6 +64,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
     path: "src/cache.ts",
     line: 12,
     label: "imo",
+    depth: null,
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
     checked: [],
@@ -592,6 +596,7 @@ describe("toReviewReport", () => {
       ...Array.from({ length: LIMITS.findings - 1 }, (_, index) =>
         finding({
           label: "nits",
+          depth: null,
           title: `Nit ${index}`,
           body: big,
           checked: [],
@@ -638,6 +643,7 @@ describe("toReviewReport", () => {
         findings: [
           {
             label: "imo",
+            depth: null,
             title: "Reads twice",
             body: String.raw`First.\n\nSecond.`,
             checked: [],
@@ -648,6 +654,58 @@ describe("toReviewReport", () => {
     );
 
     expect(report?.findings[0]?.body).toBe("First.\n\nSecond.");
+  });
+});
+
+describe("toReviewReport, the depth of a finding", () => {
+  const depthOf = (
+    written: Partial<ReviewFinding>,
+    facts: Partial<ReviewReportFacts> = {},
+  ) =>
+    toReviewReport(draft({ findings: [finding(written)] }), {
+      ...FACTS,
+      ...facts,
+    })?.findings[0]?.depth;
+
+  test.each(["traced", "guessed"] as const)("keeps %s of a must", (depth) => {
+    expect(depthOf({ label: "must", depth })).toBe(depth);
+  });
+
+  test("has none for a finding that is not a must", () => {
+    expect(depthOf({ label: "nits", depth: "traced" })).toBeNull();
+  });
+
+  test("has none when the review wrote none", () => {
+    expect(depthOf({ label: "must" })).toBeNull();
+  });
+
+  test.each([
+    ["ran a command", { executed: true, ranCommand: true }, "reproduced"],
+    ["read a failed CI", { ciFailed: true }, "reproduced"],
+    ["only started to run", { executed: true }, "traced"],
+    ["only read the code", {}, "traced"],
+  ] as const)("reads reproduced of a review that %s", (_case, facts, depth) => {
+    expect(depthOf({ label: "must", depth: "reproduced" }, facts)).toBe(depth);
+  });
+});
+
+describe("findingMark", () => {
+  test("writes the depth beside the label", () => {
+    expect(findingMark({ label: "must", depth: "guessed" })).toBe("must(推測)");
+  });
+
+  test("writes only the label without a depth", () => {
+    expect(findingMark({ label: "imo", depth: null })).toBe("imo");
+  });
+});
+
+describe("isFindingDepth", () => {
+  test.each(FINDING_DEPTHS)("accepts %s", (depth) => {
+    expect(isFindingDepth(depth)).toBe(true);
+  });
+
+  test("rejects an unknown value", () => {
+    expect(isFindingDepth("certain")).toBe(false);
   });
 });
 
@@ -1048,6 +1106,7 @@ describe("completedFindingCount", () => {
     path: "src/a.ts",
     line: 1,
     label: "imo",
+    depth: null,
     title: "One",
     body: "Body.",
     checked: [],
@@ -1133,6 +1192,7 @@ describe("hasNoFindings", () => {
             path: null,
             line: null,
             label: "q",
+            depth: null,
             title: "One",
             body: "Body.",
             checked: [],
@@ -1188,6 +1248,7 @@ describe("hasNoFindingsAndNoUnverified", () => {
             path: null,
             line: null,
             label: "q",
+            depth: null,
             title: "One",
             body: "Body.",
             checked: [],

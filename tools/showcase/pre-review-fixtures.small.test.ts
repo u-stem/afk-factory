@@ -67,7 +67,7 @@ describe("preReviewNotFixedOutput", () => {
   test("is a report that the server reads", () => {
     expect(
       REVIEW_REPORT_FORMAT.parse(preReviewNotFixedOutput(), FACTS)?.findings,
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   test("turns the claimed fix into a finding that could not be fixed", () => {
@@ -80,6 +80,6 @@ describe("preReviewNotFixedOutput", () => {
         })),
         "verification_failed",
       ).map((decision) => decision.status),
-    ).toEqual(["unfixed", "declined", "answered"]);
+    ).toEqual(["unfixed", "unconfirmed", "declined", "answered"]);
   });
 });

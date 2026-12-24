@@ -35,7 +35,10 @@ import {
   isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
-import { isFindingLabel } from "@/server/domain/pull-request-review";
+import {
+  isFindingDepth,
+  isFindingLabel,
+} from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -200,6 +203,7 @@ function insertFindingOrigins(
         findingIndex: finding.index,
         reviewedHeadSha: finding.reviewedHeadSha,
         label: finding.label,
+        depth: finding.depth,
         path: finding.path,
         line: finding.line,
         title: finding.title,
@@ -362,11 +366,17 @@ function toFindingOrigin(
       `Invalid change request entry row ${entryId}: label invalid_value`,
     );
   }
+  if (row.depth !== null && !isFindingDepth(row.depth)) {
+    throw new Error(
+      `Invalid change request entry row ${entryId}: depth invalid_value`,
+    );
+  }
   return {
     reviewRunId: row.reviewRunId,
     index: row.findingIndex,
     reviewedHeadSha: row.reviewedHeadSha,
     label: row.label,
+    depth: row.depth,
     path: row.path,
     line: row.line,
     title: row.title,

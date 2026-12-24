@@ -36,7 +36,14 @@ function reviewedRecord(
   >["findingLabels"],
   costUsd = 0,
 ): PrePrReviewRecord {
-  return { outcome: "reviewed", costUsd, findingLabels };
+  return {
+    outcome: "reviewed",
+    costUsd,
+    findingLabels,
+    mustDepths: (findingLabels ?? []).flatMap((label) =>
+      label === "must" ? ["unrecorded"] : [],
+    ),
+  };
 }
 
 function pullRequest(
@@ -89,6 +96,7 @@ describe("computeMetrics of the pre-PR reviews", () => {
       skipReasonCounts: { empty_diff: 0, budget_short: 0, time_short: 0 },
       costUsdPerReview: null,
       findingCounts: { must: 0, nits: 0, imo: 0, q: 0 },
+      mustDepthCounts: { reproduced: 0, traced: 0, guessed: 0, unrecorded: 0 },
       findingTotal: 0,
       withoutFindings: { numerator: 0, denominator: 0 },
       withMust: { numerator: 0, denominator: 0 },
@@ -508,6 +516,7 @@ describe("prePrReviewRecordOf", () => {
         findings: [
           {
             label: "must",
+            depth: null,
             title: "t",
             body: "b",
             checked: [],
@@ -522,6 +531,7 @@ describe("prePrReviewRecordOf", () => {
       outcome: "reviewed",
       costUsd: 0.4,
       findingLabels: ["must"],
+      mustDepths: ["unrecorded"],
     });
   });
 

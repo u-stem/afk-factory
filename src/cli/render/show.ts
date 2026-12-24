@@ -98,6 +98,7 @@ import {
   findingLocationText,
   NO_FINDINGS_TEXT,
   REVIEW_EMPTY_TEXT,
+  REVIEW_FINDING_DEPTH_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_FINDING_LABELS,
   REVIEW_REPORT_HEADINGS,
@@ -1313,7 +1314,13 @@ function reviewLines(
   const { style } = env;
   const findings = report.findings.flatMap((finding, index) => {
     const fix = fixes.find((entry) => entry.index === index);
-    const place = `${REVIEW_FINDING_LABEL_TEXT[finding.label]} · ${toOneLine(findingLocationText(finding))}`;
+    const mark = [
+      REVIEW_FINDING_LABEL_TEXT[finding.label],
+      ...(finding.depth === null
+        ? []
+        : [REVIEW_FINDING_DEPTH_TEXT[finding.depth]]),
+    ].join(" · ");
+    const place = `${mark} · ${toOneLine(findingLocationText(finding))}`;
     return [
       ...(index === 0 ? [] : [""]),
       ...dimSentence(
