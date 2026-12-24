@@ -60,6 +60,7 @@ src/client/features/work-items/hooks/use-close-pull-request-form.ts
 src/client/features/work-items/hooks/use-close-reason.ts
 src/client/features/work-items/hooks/use-delete-work-item.ts
 src/client/features/work-items/hooks/use-description-tabs.ts
+src/client/features/work-items/hooks/use-design-mockup.ts
 src/client/features/work-items/hooks/use-detail-actions.ts
 src/client/features/work-items/hooks/use-detail-toggles.ts
 src/client/features/work-items/hooks/use-done-show-more.ts

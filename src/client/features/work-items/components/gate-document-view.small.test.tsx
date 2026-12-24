@@ -13,6 +13,7 @@ const DESIGN: DesignView = {
   approach: "Filter the posts by **title**.\n\n```ts\nfilter();\n```",
   files: ["src/list.ts", "src/list.test.ts"],
   openQuestions: ["Should the search ignore case?"],
+  mockup: null,
   details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
@@ -559,6 +560,26 @@ describe("the impact and the sections of a design", () => {
   test("shows them after the approach, with the sections that do not apply", () => {
     expect(textOf(html(DETAILED, { open: true }))).toMatch(
       /方針.*影響の範囲.*The drafts use the same list\..*画面と出力.*A box above the list\..*テスト.*Narrow the list by a word\..*当てはまらない節: データ.*変える見込みのファイル/s,
+    );
+  });
+
+  test("shows the mockup right under the section of the screens", () => {
+    const markup = renderToStaticMarkup(
+      GateDocumentRow({
+        document: "design",
+        content: DETAILED,
+        approvedText: undefined,
+        bodyId: "body-1",
+        open: true,
+        onToggle: () => {},
+        mockup: "The mockup",
+        acceptanceCriteria: [],
+        disclosure: disclosureOf({}),
+      }),
+    );
+
+    expect(textOf(markup)).toMatch(
+      /A box above the list\.\s*The mockup\s*テスト/,
     );
   });
 

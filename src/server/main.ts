@@ -124,6 +124,7 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadDesignMockup } from "@/server/application/read-design-mockup";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkLog } from "@/server/application/read-work-log";
@@ -273,6 +274,7 @@ import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sql
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
+import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -2607,6 +2609,11 @@ const apiUseCases: ApiUseCases = {
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
   // 実行の操作の録画を返す。画面だけが読む。
+  readDesignMockup: createReadDesignMockup({
+    workItems: repository,
+    runs: runRepository,
+    designMockups: createSqliteDesignMockupRepository(db),
+  }),
   readRecording: createReadRecording({
     workItems: repository,
     runs: runRepository,

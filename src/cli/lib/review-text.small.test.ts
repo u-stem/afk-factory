@@ -123,6 +123,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   approach: "MARK-design-approach",
   files: ["MARK-design-file"],
   openQuestions: ["MARK-design-question"],
+  mockup: { outcome: "not_needed", reason: "MARK-design-mockup" },
   details: {
     impact: "MARK-design-impact",
     sections: [{ kind: "data", text: "MARK-design-section" }],
@@ -216,8 +217,19 @@ describe("withoutReviewText", () => {
       approach: "",
       files: [],
       openQuestions: [],
+      mockup: { outcome: "not_needed", reason: "" },
       details: null,
     });
+  });
+
+  test("keeps the outcome of a mockup, which holds no text of the agent", () => {
+    const mockup = { outcome: "failed", reason: "budget_cap" } as const;
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ design: { ...DESIGN, mockup } })],
+    });
+
+    expect(runOf(result).design?.mockup).toEqual(mockup);
   });
 
   test("empties the text of the refutation of the design and keeps its words and counts", () => {

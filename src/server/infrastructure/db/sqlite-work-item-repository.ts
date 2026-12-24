@@ -89,6 +89,7 @@ import {
   reviewHandoffs,
   runApiCalls,
   runCleanups,
+  runDesignMockups,
   runDesignRefutations,
   runDesigns,
   runLaunches,
@@ -1077,6 +1078,9 @@ export function createSqliteWorkItemRepository(
           // 要件と設計のやり直しは、実行を指す(新しい実行と前の実行の両方)ので、実行より先に消す。要件と設計も、実行を指すので、同じ。
           tx.delete(designRedos)
             .where(inArray(designRedos.runId, purgedRunIds))
+            .run();
+          tx.delete(runDesignMockups)
+            .where(inArray(runDesignMockups.runId, purgedRunIds))
             .run();
           tx.delete(runDesignRefutations)
             .where(inArray(runDesignRefutations.runId, purgedRunIds))

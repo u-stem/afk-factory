@@ -114,6 +114,15 @@ describe("index.html", () => {
 
     expect(html).toContain('link.href = "/manifest.webmanifest";');
   });
+
+  // 画面の見本の枠が、リンクで外へ移るのを止める(`mockupDocument`)。
+  test("lets no frame of the page go anywhere", async () => {
+    const html = await Bun.file(INDEX_HTML).text();
+
+    expect(html).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />`,
+    );
+  });
 });
 
 // 配るサービスワーカーを、偽の global で動かす。

@@ -1,0 +1,110 @@
+/**
+ * 設計に添えた画面の見本が、外へ通信しないことと、キーボードで大きく開けることを確かめる。
+ *
+ * 見本は、エージェントが書いた信頼しない HTML である。隔離の決まりは、`src/client/features/work-items/lib/mockup-document.ts` にある。
+ */
+
+import { expect, test } from "@e2e/fixtures";
+import { showcasePath } from "@e2e/server-handoff";
+import type { Page } from "@playwright/test";
+import { DESIGN_REDONE_TITLE } from "@tools/showcase/gate-document-fixtures";
+
+import { openScreen } from "./screen";
+
+const MOCKUP_API = /\/api\/work-items\/[^/]+\/runs\/[^/]+\/mockup$/;
+
+const openMockup = (page: Page) =>
+  openScreen(
+    page,
+    showcasePath("/items/:design-redone/runs"),
+    DESIGN_REDONE_TITLE,
+  );
+
+// 外の URL を読もうとする見本。押す所は、`data-press` を持つ。
+const hostileMockup = (outside: string) => `<!doctype html><html><head>
+<meta http-equiv="refresh" content="0;url=${outside}/refresh">
+<link rel="stylesheet" href="${outside}/css"><link rel="prefetch" href="${outside}/prefetch">
+<style>@import url("${outside}/import");@font-face{font-family:f;src:url("${outside}/font")}body{font-family:f;background:url("${outside}/background")}</style>
+</head><body><script>fetch("${outside}/script")</script>
+<img src="${outside}/image" alt=""><iframe src="${outside}/frame"></iframe><object data="${outside}/object"></object>
+<form action="${outside}/form"><button data-press>送る</button></form>
+<a data-press href="${outside}/new-tab" target="_blank">新しいタブ</a>
+<a data-press href="${outside}/top" target="_top">上の画面</a>
+<a data-press href="${outside}/link" ping="${outside}/ping">リンク</a>
+</body></html>`;
+
+test.describe("a mockup that tries to reach the network", () => {
+  // 止めたことを、ブラウザが `console.error` に出す。
+  test.use({
+    allowedErrors: {
+      patterns: [{ text: /Content Security Policy|sandboxed/, url: /^/ }],
+    },
+  });
+
+  test("sends nothing, neither when it opens nor when it is clicked", async ({
+    page,
+  }) => {
+    const reached: string[] = [];
+    using outside = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) => {
+        reached.push(new URL(request.url).pathname);
+        return new Response("");
+      },
+    });
+    const html = hostileMockup(`http://127.0.0.1:${outside.port}`);
+    await page.route(MOCKUP_API, (route) => route.fulfill({ json: { html } }));
+    await openMockup(page);
+    const opened = page.url();
+    const targets = page
+      .frameLocator('iframe[title="画面の見本"]')
+      .locator("[data-press]");
+    await expect(targets).toHaveCount(4);
+
+    // 最後のリンクは、枠の中の移動を試みるので、枠の中身が消える。並びの順に押す。
+    for (const index of [0, 1, 2, 3]) await targets.nth(index).click();
+    // 通信しないことは、待つ相手がない。止まっていなければ届くだけの間を置く。
+    await page.waitForTimeout(500);
+
+    expect([reached, page.url()]).toEqual([[], opened]);
+  });
+});
+
+test("the mockup opens large from the keyboard, and Escape gives the focus back", async ({
+  page,
+}) => {
+  await openMockup(page);
+  const enlarge = page.getByRole("button", { name: "大きく開く" });
+
+  await enlarge.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "画面の見本" });
+  await expect(
+    dialog
+      .frameLocator("iframe")
+      .getByRole("heading", { name: "注文の履歴を、名前で絞り込む" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(dialog).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
+});
+
+test.describe("when the mockup cannot be read at first", () => {
+  test.use({
+    allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: MOCKUP_API }] },
+  });
+
+  test("reloading from the keyboard shows it and moves the focus to its button", async ({
+    page,
+  }) => {
+    await page.route(MOCKUP_API, (route) => route.abort(), { times: 1 });
+    await openMockup(page);
+
+    await page.getByRole("button", { name: "再読み込み" }).press("Enter");
+
+    await expect(
+      page.getByRole("button", { name: "大きく開く" }),
+    ).toBeFocused();
+  });
+});
