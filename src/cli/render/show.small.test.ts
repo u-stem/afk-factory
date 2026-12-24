@@ -426,6 +426,18 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("prints the requirements of an old server that does not know the conditions to keep", () => {
+      const old = { ...REQUIREMENTS };
+      Reflect.deleteProperty(old, "constraints");
+
+      const lines = requirementsOf(old);
+
+      expect([
+        lines.includes("  守る条件"),
+        lines.includes("  対象外"),
+      ]).toEqual([false, true]);
+    });
+
     test("gives no section for runs without requirements", () => {
       expect(requirementsOf(null)).not.toContain("要件");
     });
