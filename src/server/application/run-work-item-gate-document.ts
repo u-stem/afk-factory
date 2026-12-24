@@ -182,6 +182,9 @@ type Refusal<F extends string> = {
   readonly kinds?: readonly DesignSectionKind[] | undefined;
 };
 
+// 記録した文書。書いた実行の ID を持つ。
+type Recorded<D> = D & { readonly runId: string };
+
 /**
  * 文書を書くセッションの、文書ごとの違い。書く手順(`writeWith`)は、文書によらず同じである。
  *
@@ -195,7 +198,7 @@ type DocumentKit<D, F extends string> = {
   readonly findLatest: (
     deps: RunContext["deps"],
     ownerRunId: string,
-  ) => D | undefined;
+  ) => Recorded<D> | undefined;
   /** 書けた文書を、実行ごとに1件記録する。費用と時間は、役割の合計である。 */
   readonly record: (
     deps: RunContext["deps"],
@@ -211,7 +214,7 @@ type DocumentKit<D, F extends string> = {
   readonly prompt: (
     item: Pick<WorkItem, "title" | "description">,
     nextNonce: () => string,
-    redo: RedoMaterial<D> | undefined,
+    redo: RedoMaterial<Recorded<D>> | undefined,
     context: RunContext,
   ) => string;
   /** 考えるときに読ませる、作業のフォルダの外のファイル。中を読んだものとみなす。省くと、ない。 */
@@ -273,7 +276,9 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       requirementsToDesignFrom(context),
       splitContextOf(context),
       designMethodsIn(context.extensionDir),
-      redo === undefined ? undefined : objectionsBeforeRedo(context),
+      redo === undefined
+        ? undefined
+        : objectionsBeforeRedo(context, redo.previous.runId),
     ),
   readableFiles: ({ extensionDir }) =>
     Object.values(designMethodsIn(extensionDir)),
@@ -336,16 +341,11 @@ function requirementsOf(context: RunContext): RunRequirements | undefined {
 }
 
 // 書き直す前の設計への反論と、その答え。人は、これも読んで注文を書く。
-// 設計を書く前に呼ぶので、流れのいちばん新しい設計は、書き直す前の設計である。
-function objectionsBeforeRedo({
-  deps,
-  run,
-}: RunContext): PlannedDocument | undefined {
-  const previous = deps.runDesigns.findLatestOfFlow(workTreeOwnerId(run));
-  const refutation =
-    previous === undefined
-      ? undefined
-      : deps.designRefutations.findByRun(previous.runId);
+function objectionsBeforeRedo(
+  { deps }: RunContext,
+  previousRunId: string,
+): PlannedDocument | undefined {
+  const refutation = deps.designRefutations.findByRun(previousRunId);
   return refutation?.state === "finished" && refutation.outcome === "refuted"
     ? objectionsDocument(refutation.objections)
     : undefined;
@@ -368,7 +368,7 @@ function splitContextOf(context: RunContext): SplitContext {
 function redoMaterialOf<D, F extends string>(
   context: RunContext,
   kit: DocumentKit<D, F>,
-): RedoMaterial<D> | undefined {
+): RedoMaterial<Recorded<D>> | undefined {
   const { deps, run, runKind, item } = context;
   if (runKind.kind !== "gate_redo" || runKind.document !== kit.document) {
     return undefined;
