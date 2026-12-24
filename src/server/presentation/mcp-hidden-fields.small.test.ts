@@ -376,6 +376,8 @@ const CASES: readonly Case[] = [
         "A hint for the screen beside the link of the pull request; the points are in the text of the pull request, which the MCP entry does not carry (docs/development/entries.md).",
       patternJudgementPending:
         "A hint for the edit dialog of the screen: whether the factory still has to judge the pattern. The MCP entry cannot hand the choice back to the factory, so it has no use for it (docs/development/entries.md).",
+      patternHardToUndo:
+        "Whether the factory judged the change hard to undo. The screen tells with it why the run stopped at the gate of the design, which only a person passes there (docs/development/entries.md).",
       patternReason:
         "The reason that the factory gave for choosing the pattern. The agent of the factory wrote it, so the MCP entry carries only who chose (patternChosenBy), not the text (docs/development/entries.md).",
       inputRequest:

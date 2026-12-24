@@ -17,6 +17,7 @@ import {
   objectionsPrompt,
   refutationPrompt,
   refutationReportPrompt,
+  type RequirementsToRefute,
 } from "@/server/application/run-work-item-refutation-prompts";
 import { canonicalDesignText, type Design } from "@/server/domain/design";
 import {
@@ -26,6 +27,7 @@ import {
   DESIGN_REFUTATION_LIMITS,
   type DesignRefutation,
   evidencePaths,
+  joinRetried,
   type Objection,
   OBJECTION_LIMITS,
   type ObjectionAnswer,
@@ -38,7 +40,6 @@ import {
 } from "@/server/domain/design-refutation";
 import { designMethodsIn } from "@/server/domain/design-sections";
 import { oneLine } from "@/server/domain/report-text";
-import type { Requirements } from "@/server/domain/requirements";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
@@ -51,7 +52,7 @@ type RefutationInput = {
   /** 終えていない反証の記録。反証の前の設計を持つ。 */
   readonly record: Exclude<DesignRefutation, { readonly state: "finished" }>;
   /** 設計が前提にした要件。要件を書かない流れでは undefined。 */
-  readonly requirements: Requirements | undefined;
+  readonly requirements: RequirementsToRefute | undefined;
   /** 設計のやり直しに、人が添えた注文。古い順。やり直しでなければ空。 */
   readonly notes: readonly string[];
   /** 書き直した設計を読む。設計を初めに書いたときと、同じ決まりで確かめる。 */
@@ -190,7 +191,7 @@ function readAuditLogger({ deps, run }: RunContext, what: string) {
 }
 
 // 新しいセッションの反証役に、設計を読ませ、反論を書かせる。
-// 証拠のない反論があれば、理由を伝えて1回だけ頼み直す。2回目も証拠がない反論だけを、除く。
+// 証拠のない反論があれば、理由を伝えて、その反論だけを1回頼み直す。2回目も証拠がない反論と、書き直されなかった反論を、除く。
 // 決まった形の反論を、1回も得られなければ undefined。
 async function askForObjections(
   context: RunContext,
@@ -213,25 +214,41 @@ async function askForObjections(
     purpose,
   );
   const { objections: format } = deps.designRefutationFormat;
-  let checked: readonly CheckedObjection[] | undefined;
-  for (const retry of [false, true]) {
-    const previous = retry ? (checked ?? []) : undefined;
+  const report = async (
+    previous?: readonly CheckedObjection[],
+  ): Promise<readonly CheckedObjection[] | undefined> => {
     const answered = await askInForm(session, {
-      prompt: async (form) => refutationReportPrompt(form, previous),
+      prompt: async (form) =>
+        refutationReportPrompt(form, requirements, previous),
       jsonSchema: format.jsonSchema,
       purpose,
     });
     const drafts = format.parse(answered.value);
-    if (drafts === undefined) continue;
+    if (drafts === undefined) return undefined;
     const objections = readObjections(drafts);
-    checked = checkObjections(objections, {
+    return checkObjections(objections, {
       lines: await linesOf(context, evidencePaths(objections)),
       criteria: requirements?.acceptanceCriteria.length ?? 0,
       constraints: requirements?.constraints.length ?? 0,
     });
-    if (checked.every(({ reason }) => reason === undefined)) break;
+  };
+  const first = await report();
+  if (first === undefined) {
+    const second = await report([]);
+    return second === undefined ? undefined : receiveObjections(second);
   }
-  return checked === undefined ? undefined : receiveObjections(checked);
+  if (first.every(({ reason }) => reason === undefined)) {
+    return receiveObjections(first);
+  }
+  // 頼み直しが上限か誤りで終わっても、初めに受け取れた反論は捨てない。MUST の反論が、黙って消えないようにするため。
+  const { value: retried } = await untilStop(
+    context,
+    "second report of the refutation",
+    () => report(first),
+  );
+  return receiveObjections(
+    retried === undefined ? first : joinRetried(first, retried),
+  );
 }
 
 // 着手のコミットにあるファイルの、行の数。ないパスと、読めないパスは、持たない。

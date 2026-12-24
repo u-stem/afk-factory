@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type CheckedObjection,
   checkObjections,
   type DecidedObjection,
   DESIGN_REFUTATION_LIMITS,
@@ -9,8 +10,8 @@ import {
   isRefutationAnswerStop,
   isRefutationFailureReason,
   isRefutationSkipReason,
+  joinRetried,
   leavesMust,
-  leftObjections,
   type Objection,
   OBJECTION_LIMITS,
   objectionCountsOf,
@@ -250,19 +251,64 @@ describe("receiveObjections", () => {
   });
 });
 
-describe("leftObjections", () => {
-  test("lists the declined and the unanswered, and not the fixed", () => {
-    const left = [decided("must", "declined"), decided("imo", null)];
+describe("joinRetried", () => {
+  const checked = (
+    title: string,
+    reason: CheckedObjection["reason"],
+    body = "first",
+  ): CheckedObjection => ({ objection: { ...OBJECTION, title, body }, reason });
+  const resultOf = (joined: readonly CheckedObjection[]) =>
+    joined.map(({ objection, reason }) => [
+      objection.title,
+      objection.body,
+      reason,
+    ]);
 
+  test("keeps what was accepted and what was not written again", () => {
     expect(
-      leftObjections(refuted([decided("must", "fixed"), ...left])),
-    ).toEqual(left);
+      resultOf(
+        joinRetried(
+          [checked("a", undefined), checked("b", "evidence_not_found")],
+          [],
+        ),
+      ),
+    ).toEqual([
+      ["a", "first", undefined],
+      ["b", "first", "evidence_not_found"],
+    ]);
   });
 
-  test("lists nothing for a refutation that did not finish", () => {
-    expect(leftObjections({ outcome: "failed", reason: "time_cap" })).toEqual(
-      [],
-    );
+  test("takes the new form of an objection that was refused", () => {
+    expect(
+      resultOf(
+        joinRetried(
+          [checked("b", "evidence_not_found")],
+          [checked("b", undefined, "second")],
+        ),
+      ),
+    ).toEqual([["b", "second", undefined]]);
+  });
+
+  test("does not take an accepted objection twice", () => {
+    expect(
+      resultOf(
+        joinRetried(
+          [checked("a", undefined)],
+          [checked("a", undefined, "second")],
+        ),
+      ),
+    ).toEqual([["a", "first", undefined]]);
+  });
+
+  test("keeps an objection that is refused again once", () => {
+    expect(
+      resultOf(
+        joinRetried(
+          [checked("b", "no_evidence")],
+          [checked("b", "evidence_not_found", "second")],
+        ),
+      ),
+    ).toEqual([["b", "second", "evidence_not_found"]]);
   });
 });
 

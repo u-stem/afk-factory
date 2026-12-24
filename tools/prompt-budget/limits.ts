@@ -40,7 +40,7 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 文で答えさせるときの、節の種類の一覧と、頼み直しに書く種類も足した。書かないと、形の外の答えの直し方が伝わらず、2回目で設計が失敗する。
   designReportPrompt: 3_200,
   refutationPrompt: 1_900,
-  refutationReportPrompt: 1_300,
+  refutationReportPrompt: 1_500,
   objectionsPrompt: 500,
   objectionAnswersPrompt: 1_100,
   // 見直す PR が変えた名前の使用箇所を渡す行を足したので上げた。書かないと、監査が差分の外の直し漏れを探さないことがある。監査だけに足す。

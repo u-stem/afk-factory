@@ -195,6 +195,7 @@ export function DetailRunsTab({
               itemId={item.id}
               gate={gate}
               requirements={requirements}
+              judgedHardToUndo={item.patternHardToUndo}
               acceptanceCriteria={criteriaOfDesign(runs, gate.run.id)}
               onRedo={onRedo}
               onRedoFromRequirements={onRedoFromRequirements}

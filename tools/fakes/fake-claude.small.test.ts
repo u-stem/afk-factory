@@ -341,7 +341,7 @@ describe("textAnswer", () => {
   });
 
   test("answers no objection to a design in a json block that its reader accepts", () => {
-    const text = textAnswer(refutationReportPrompt("text"), SESSION);
+    const text = textAnswer(refutationReportPrompt("text", undefined), SESSION);
 
     expect(
       DESIGN_REFUTATION_FORMAT.objections.parse(parseJsonAnswer(text)),

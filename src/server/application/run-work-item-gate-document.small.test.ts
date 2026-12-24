@@ -1550,7 +1550,7 @@ describe("the refutation around the design", () => {
     ]);
   });
 
-  test("hands the objections that were left to the redo of the design", async () => {
+  test("hands the objections and their answers to the redo of the design", async () => {
     const world = redone([LEFT]);
 
     await world.run();
@@ -1558,6 +1558,24 @@ describe("the refutation around the design", () => {
     expect(world.prompts[0]).toContain(
       "[1] must 方針: The filter drops the tags",
     );
+  });
+
+  test("hands no objection when the refutation of the design before did not finish", async () => {
+    const world = redone([
+      {
+        state: "finished",
+        runId: "run-0",
+        createdAt: NOW,
+        costUsd: 0,
+        activeMs: 0,
+        outcome: "failed",
+        reason: "agent_error",
+      },
+    ]);
+
+    await world.run();
+
+    expect(world.prompts[0]).not.toContain("design-objections");
   });
 
   test("hands no objection when the design before has no record of a refutation", async () => {

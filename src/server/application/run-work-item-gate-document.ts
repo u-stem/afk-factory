@@ -21,7 +21,7 @@ import type {
 } from "@/server/application/run-work-item-gate-prompts";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import { refuteDesign } from "@/server/application/run-work-item-refutation";
-import { leftObjectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
+import { objectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
 import {
   requirementsForDesign,
   requirementsPrompt,
@@ -33,7 +33,7 @@ import {
   type DesignProblem,
   overlongChildItems,
 } from "@/server/domain/design";
-import { leavesMust, leftObjections } from "@/server/domain/design-refutation";
+import { leavesMust } from "@/server/domain/design-refutation";
 import {
   designMethodsIn,
   type DesignSectionKind,
@@ -60,6 +60,7 @@ import type { ExceededField } from "@/server/domain/report-text";
 import type {
   Requirements,
   RequirementsField,
+  RunRequirements,
 } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
 import {
@@ -327,14 +328,14 @@ function acceptanceCriteriaOf(
 }
 
 // 流れのいちばん新しい要件。要件を書かないパターンでは undefined。
-function requirementsOf(context: RunContext): Requirements | undefined {
+function requirementsOf(context: RunContext): RunRequirements | undefined {
   const { deps, run, item } = context;
   return patternHasStage(patternOfRun(run, item.kind), "requirements")
     ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
     : undefined;
 }
 
-// 設計のやり直しの前に、直さなかった反論。人は、これも読んで注文を書く。
+// 書き直す前の設計への反論と、その答え。人は、これも読んで注文を書く。
 // 設計を書く前に呼ぶので、流れのいちばん新しい設計は、書き直す前の設計である。
 function objectionsBeforeRedo({
   deps,
@@ -345,8 +346,8 @@ function objectionsBeforeRedo({
     previous === undefined
       ? undefined
       : deps.designRefutations.findByRun(previous.runId);
-  return refutation?.state === "finished"
-    ? leftObjectionsDocument(leftObjections(refutation))
+  return refutation?.state === "finished" && refutation.outcome === "refuted"
+    ? objectionsDocument(refutation.objections)
     : undefined;
 }
 
@@ -478,9 +479,13 @@ async function writeRefutedDesign(context: RunContext): Promise<void> {
     );
   }
   context.stop.check();
+  const requirements = requirementsOf(context);
   await refuteDesign(context, {
     record,
-    requirements: requirementsOf(context),
+    requirements:
+      requirements === undefined
+        ? undefined
+        : { ...requirements, approved: documentApproved(requirements) },
     notes: redoMaterialOf(context, DESIGN_KIT)?.notes ?? [],
     readDesign: DESIGN_KIT.format(context).parse,
   });

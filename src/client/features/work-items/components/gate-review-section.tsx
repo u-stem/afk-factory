@@ -35,12 +35,13 @@ import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
  * 文書を退けるときは、作業項目を中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
+ * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`requirements` は、設計と一緒に承認する要件(`unapprovedRequirementsOf`)で、なければ undefined。`judgedHardToUndo` は、着手の前の判断が戻しにくい変更としたか。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
  */
 export function GateReviewSection({
   itemId,
   gate,
   requirements,
+  judgedHardToUndo,
   acceptanceCriteria,
   onRedo,
   onRedoFromRequirements,
@@ -48,6 +49,7 @@ export function GateReviewSection({
   itemId: string;
   gate: Gate<{ readonly id: string }>;
   requirements: UnapprovedRequirements | undefined;
+  judgedHardToUndo: boolean;
   acceptanceCriteria: readonly string[];
   onRedo: () => void;
   onRedoFromRequirements: (() => void) | undefined;
@@ -56,7 +58,7 @@ export function GateReviewSection({
   const present = useIsPresent();
   const reduceMotion = usePrefersReducedMotion();
   const texts = GATE_DOCUMENT_TEXTS[gate.document];
-  const effect = approvalEffectOf(gate, requirements);
+  const effect = approvalEffectOf(gate, requirements, judgedHardToUndo);
   const disclosure = useDesignDisclosure();
   const approval = useGateApproval(
     itemId,

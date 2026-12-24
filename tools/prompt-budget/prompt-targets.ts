@@ -50,8 +50,8 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import {
   type AnswerRefusal,
-  leftObjectionsDocument,
   objectionAnswersPrompt,
+  objectionsDocument,
   objectionsPrompt,
   refutationPrompt,
   refutationReportPrompt,
@@ -618,7 +618,7 @@ function* designs(sample: Sample): Iterable<string> {
           designMethodsIn(word),
           redo === undefined
             ? undefined
-            : leftObjectionsDocument(objectionsOf(sample)),
+            : objectionsDocument(objectionsOf(sample)),
         );
       }
     }
@@ -674,8 +674,10 @@ function refutationReports(sample: Sample): string[] {
     { objection, reason: "evidence_not_found" as const },
   ]);
   return ANSWER_FORMS.flatMap((form) =>
-    [undefined, [], refused].map((previous) =>
-      refutationReportPrompt(form, previous),
+    [undefined, ...requirementsOf(sample)].flatMap((requirements) =>
+      [undefined, [], refused].map((previous) =>
+        refutationReportPrompt(form, requirements, previous),
+      ),
     ),
   );
 }

@@ -31,6 +31,12 @@ import type { WorkItem } from "@/server/domain/work-item";
 
 const code = (word: string) => `\`${word}\``;
 
+/** 反証役に渡す要件。設計が前提にしたものである。 */
+export type RequirementsToRefute = Requirements & {
+  /** 人が承認したか。要件と設計の門をまとめた流れでは、まだ承認していない。 */
+  readonly approved: boolean;
+};
+
 /**
  * 反証役に、設計を崩すところを探すよう頼む文を作る。
  *
@@ -44,7 +50,7 @@ export function refutationPrompt(
   input: {
     readonly item: Pick<WorkItem, "title" | "description">;
     readonly design: Design;
-    readonly requirements: Requirements | undefined;
+    readonly requirements: RequirementsToRefute | undefined;
     readonly notes: readonly string[];
   },
   nextNonce: () => string,
@@ -79,7 +85,7 @@ export function refutationPrompt(
       "- 壊れる場面を探してください。入力、状態、順番、途中で止まった後のうち、設計のとおりでは誤る組み合わせです。",
       // 理由: 書かないと、読んだだけの印象を反論にし、証拠を後から作ることがあるため。
       // 消してよい条件: この行を外した反証の報告で、証拠の場所が、反論の中身と合うことを確かめたとき。
-      "- 反論には、コードの場所か、要件の条件の番号を、証拠として添えます。読みながら、パスと行を覚えておいてください。",
+      `- 反論には、コードの場所${requirements === undefined ? "" : "か、要件の条件の番号"}を、証拠として添えます。読みながら、パスと行を覚えておいてください。`,
       // 理由: 反論を求められたエージェントは、ない欠陥を作りやすく、設計が無駄に書き直されるため。
       // 消してよい条件: 直すところのない設計で、この行を外しても、反論なしと答えることを確かめたとき。
       "- 壊れるところが見つからなければ、反論なしで終えてください。数を埋めるために、反論を作らないでください。",
@@ -88,7 +94,7 @@ export function refutationPrompt(
     ...(requirements === undefined
       ? []
       : [
-          `設計が前提にした要件は、名前が requirements- で始まる区切りの中にあります。受け入れ条件は ${tag("requirements-acceptance-criteria")} の区切りで、上から1行ずつ、1から数えます。${requirements.constraints.length === 0 ? "" : `守る条件は ${tag("requirements-constraints")} の区切りで、同じように数えます。`}`,
+          `設計が前提にした要件は、名前が requirements- で始まる区切りの中にあります。${requirements.approved ? "人が、この要件を読んで、承認しました。" : "人は、この要件をまだ承認していません。設計は、要件が勧める選択肢を前提にしています。"}受け入れ条件は ${tag("requirements-acceptance-criteria")} の区切りで、上から1行ずつ、1から数えます。${requirements.constraints.length === 0 ? "" : `守る条件は ${tag("requirements-constraints")} の区切りで、同じように数えます。`}`,
         ]),
     ...(notes.length === 0
       ? []
@@ -117,14 +123,23 @@ const subjectText = (about: Objection["about"]): string =>
  * 反論を決まった形で書くよう頼む文を作る。反証役の続きのセッションで頼む。
  *
  * @param answer 答えの渡し方。`text` のときは、答えの形も頼む。
+ * @param requirements 設計が前提にした要件。証拠にできる条件を決める。要件を書かない流れでは undefined。
  * @param previous 頼み直しのときの、前の答えを確かめた結果(`checkObjections`)。形が合わなかったときは空。初めの頼みでは undefined。
  */
 export function refutationReportPrompt(
   answer: AnswerForm,
+  requirements:
+    Pick<Requirements, "acceptanceCriteria" | "constraints"> | undefined,
   previous?: readonly CheckedObjection[],
 ): string {
   const limits = OBJECTION_LIMITS;
   const { criterion, constraint } = CONDITION_EVIDENCE_WORDS;
+  const conditions = [
+    ...(requirements === undefined ? [] : [`\`${criterion} 1\``]),
+    ...((requirements?.constraints.length ?? 0) === 0
+      ? []
+      : [`\`${constraint} 1\``]),
+  ];
   return [
     ...(previous === undefined ? [] : [retryText(previous)]),
     "読み終えたら、反論を、決まった形の JSON で書いてください。",
@@ -143,9 +158,16 @@ export function refutationReportPrompt(
     `  - \`about\`: 設計のどこへの反論か。${OBJECTION_SUBJECTS.map((about) => `${code(about)}(${subjectText(about)})`).join("、")} のどれかです。`,
     `  - \`title\`: 1行の見出し。${limits.title}文字までです。`,
     `  - \`body\`: どの入力や順番で、どこを通り、何が壊れるか。${limits.body}文字までです。設計の直し方は、書かなくてかまいません。`,
-    `  - \`evidence\`: 証拠の並び。1件以上、${limits.evidence}件までです。どれかの形で書いてください。`,
+    `  - \`evidence\`: 証拠の並び。1件以上、${limits.evidence}件までです。次の形で書いてください。`,
     "    - コードの場所: `src/foo/bar.ts:42`。作業のフォルダからの相対パスと、行の番号です。設計が新しく作るファイルは、まだないので、証拠になりません。",
-    `    - 要件の条件: \`${criterion} 3\` か \`${constraint} 2\``,
+    // 理由: ないファイルや関数そのものを証拠にすると、場所が見つからず、当たっている反論まで受け取れないため。
+    // 消してよい条件: この行を外した報告でも、ないことへの反論に、実在する場所が添えられることを確かめたとき。
+    "      - 設計が「ある」と書いたものがないことを指すときは、それを使う側か、あるはずの場所の隣にある、実在するファイルの行を書いてください。",
+    ...(conditions.length === 0
+      ? []
+      : [
+          `    - 要件の条件: ${conditions.join(" か ")} のように、条件の番号を書きます。`,
+        ]),
     "- 場所と番号が本当にあるかは、ファクトリーが確かめます。証拠が1つもない反論は、受け取りません。",
   ].join("\n");
 }
@@ -160,7 +182,7 @@ function retryText(previous: readonly CheckedObjection[]): string {
   );
   return refused.length === 0
     ? "前の答えは、決まった形ではありませんでした。"
-    : `前の答えには、受け取れない反論がありました。${refused.join("")}証拠を直すか、証拠のない反論を除いて、すべての反論を書き直してください。`;
+    : `前の答えには、受け取れない反論がありました。${refused.join("")}この${refused.length}件だけを、証拠を直して、もう一度書いてください。見出しは変えないでください。証拠が見つからない反論は、書かないでください。ほかの反論は受け取ったので、書かないでください。`;
 }
 
 /**
@@ -179,9 +201,15 @@ function evidenceText(evidence: ObjectionEvidence): string {
 
 const OBJECTIONS_LABEL = "design-objections";
 
+function answerText(answer: DecidedObjection["answer"]): string {
+  if (answer === null) return "答え: なし";
+  return `答え: ${answer.status === "fixed" ? "直した" : "直さなかった"}。${answer.reason}`;
+}
+
 // 反論を、区切りに入れる文にする。番号は、答えに書かせる番号である。
 function objectionsPart(
-  objections: readonly (Objection & Partial<DecidedObjection>)[],
+  objections: readonly (Objection &
+    Partial<Pick<DecidedObjection, "answer">>)[],
 ): UntrustedPart {
   return {
     label: OBJECTIONS_LABEL,
@@ -191,7 +219,7 @@ function objectionsPart(
           `[${index + 1}] ${label} ${subjectText(about)}: ${title}`,
           body,
           `証拠: ${evidence.map(evidenceText).join("、")}`,
-          ...(answer == null ? [] : [`直さなかった理由: ${answer.reason}`]),
+          ...(answer === undefined ? [] : [answerText(answer)]),
         ].join("\n"),
       )
       .join("\n\n"),
@@ -290,22 +318,24 @@ export function objectionAnswersPrompt(
 }
 
 /**
- * 設計のやり直しに渡す、前の設計で直さなかった反論。人の注文が、反論を指すことがあるので渡す。
+ * 設計のやり直しに渡す、前の設計への反論と、その答え。
  *
- * @param left 前の設計の反証で、直さなかった反論(`leftObjections`)。
+ * 直した反論も渡す。番号を、画面と `afkctl show` で人が見た番号と同じにするためである。
+ *
+ * @param objections 前の設計の反証の、すべての反論。記録の並びのまま渡す。
  * @returns 頼みの文に足す区切りと行。反論がなければ undefined。
  */
-export function leftObjectionsDocument(
-  left: readonly DecidedObjection[],
+export function objectionsDocument(
+  objections: readonly DecidedObjection[],
 ): PlannedDocument | undefined {
-  return left.length === 0
+  return objections.length === 0
     ? undefined
     : {
-        parts: [objectionsPart(left)],
+        parts: [objectionsPart(objections)],
         // 理由: 書かないと、人の注文が「2つ目の反論を直して」と指したときに、何のことか分からないため。
-        // 消してよい条件: 設計のやり直しの画面に、直さなかった反論を出さなくなったとき。
+        // 消してよい条件: 設計のやり直しの画面に、反論を出さなくなったとき。
         lines: (nonce) => [
-          `前の設計に、別のエージェントが書いた反論のうち、直さなかったものは、<${OBJECTIONS_LABEL}-${nonce}> の区切りの中にあります。人は、これも読んで注文を書きました。注文が触れていない反論は、直さなくてかまいません。`,
+          `前の設計に、別のエージェントが書いた反論と、その答えは、<${OBJECTIONS_LABEL}-${nonce}> の区切りの中にあります。番号は、人が画面で見た番号と同じです。人は、これも読んで注文を書きました。注文が触れていない反論は、直さなくてかまいません。`,
         ],
       };
 }

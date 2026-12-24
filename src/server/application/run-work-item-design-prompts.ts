@@ -60,7 +60,7 @@ import {
  * @param requirements 設計が前提にする要件(`requirementsForDesign`)。要件の段階を通らないパターンは省く。設計は、この要件を満たす方法を決める。
  * @param split 子に分けられるかと、受け入れ条件の件数。省くと、分けられない項目とみなし、分けることに触れない。
  * @param methods 節の書き方のファイルの場所(`designMethodsIn`)。省くと、どの節でも、読むよう頼まない。
- * @param objections 前の設計で直さなかった反論(`leftObjectionsDocument`)。なければ省く。やり直しのときだけ渡す。
+ * @param objections 前の設計への反論と、その答え(`objectionsDocument`)。なければ省く。やり直しのときだけ渡す。
  * @returns エージェントに渡す文。
  */
 export function designPrompt(

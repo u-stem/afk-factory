@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  leftObjectionsDocument,
   objectionAnswersPrompt,
+  objectionsDocument,
   objectionsPrompt,
   refutationPrompt,
   refutationReportPrompt,
+  type RequirementsToRefute,
 } from "@/server/application/run-work-item-refutation-prompts";
 import type { Design } from "@/server/domain/design";
 import {
@@ -13,7 +14,6 @@ import {
   type Objection,
   OBJECTION_SUBJECTS,
 } from "@/server/domain/design-refutation";
-import type { Requirements } from "@/server/domain/requirements";
 
 const ITEM = { title: "Add search", description: "Search the posts." };
 
@@ -24,12 +24,13 @@ const DESIGN: Design = {
   openQuestions: [],
 };
 
-const REQUIREMENTS: Requirements = {
+const REQUIREMENTS: RequirementsToRefute = {
   summary: "Readers can search the posts",
   acceptanceCriteria: ["The list narrows by title"],
   constraints: ["Keep the order"],
   outOfScope: [],
   openQuestions: [],
+  approved: true,
 };
 
 const OBJECTION: Objection = {
@@ -76,6 +77,18 @@ describe("refutationPrompt", () => {
       "守る条件は <requirements-constraints-n1> の区切りで、同じように数えます。",
     );
   });
+
+  test.each([
+    [true, "人が、この要件を読んで、承認しました。"],
+    [false, "人は、この要件をまだ承認していません。"],
+  ])(
+    "tells whether a person approved the requirements (%p)",
+    (approved, text) => {
+      expect(
+        promptOf({ requirements: { ...REQUIREMENTS, approved } }),
+      ).toContain(text);
+    },
+  );
 
   test("does not speak of constraints when there are none", () => {
     expect(
@@ -125,8 +138,24 @@ describe("refutationPrompt", () => {
 });
 
 describe("refutationReportPrompt", () => {
+  test.each([
+    ["no requirements", undefined, [false, false]],
+    ["no constraints", { ...REQUIREMENTS, constraints: [] }, [true, false]],
+    ["both", REQUIREMENTS, [true, true]],
+  ])(
+    "offers only the conditions that there are as evidence (%s)",
+    (_name, requirements, offered) => {
+      const prompt = refutationReportPrompt("structured", requirements);
+
+      expect([
+        prompt.includes("`受け入れ条件 1`"),
+        prompt.includes("`守る条件 1`"),
+      ]).toEqual(offered);
+    },
+  );
+
   test("names every subject of an objection", () => {
-    const prompt = refutationReportPrompt("structured");
+    const prompt = refutationReportPrompt("structured", undefined);
 
     expect(
       OBJECTION_SUBJECTS.filter((about) => !prompt.includes(`\`${about}\``)),
@@ -135,14 +164,18 @@ describe("refutationReportPrompt", () => {
 
   test("tells the shape only when the answer is a text", () => {
     expect([
-      refutationReportPrompt("text").includes("`objections` だけを持つ"),
-      refutationReportPrompt("structured").includes("`objections` だけを持つ"),
+      refutationReportPrompt("text", undefined).includes(
+        "`objections` だけを持つ",
+      ),
+      refutationReportPrompt("structured", undefined).includes(
+        "`objections` だけを持つ",
+      ),
     ]).toEqual([true, false]);
   });
 
   test("names the objections that were refused, by their number", () => {
     expect(
-      refutationReportPrompt("structured", [
+      refutationReportPrompt("structured", undefined, [
         { objection: OBJECTION, reason: undefined },
         { objection: OBJECTION, reason: "no_evidence" },
         { objection: OBJECTION, reason: "evidence_not_found" },
@@ -153,7 +186,7 @@ describe("refutationReportPrompt", () => {
   });
 
   test("says that the shape was wrong when there is nothing to name", () => {
-    expect(refutationReportPrompt("structured", [])).toStartWith(
+    expect(refutationReportPrompt("structured", undefined, [])).toStartWith(
       "前の答えは、決まった形ではありませんでした。",
     );
   });
@@ -206,31 +239,35 @@ describe("objectionAnswersPrompt", () => {
   });
 });
 
-describe("leftObjectionsDocument", () => {
-  const LEFT: DecidedObjection = {
-    ...OBJECTION,
-    answer: { status: "declined", reason: "Tags are out of scope." },
-  };
+describe("objectionsDocument", () => {
+  const answered = (
+    title: string,
+    answer: DecidedObjection["answer"],
+  ): DecidedObjection => ({ ...OBJECTION, title, answer });
+  const textOf = (objections: readonly DecidedObjection[]) =>
+    objectionsDocument(objections)?.parts[0]?.text;
 
-  test("hands the objections with the reasons why they were left", () => {
-    expect(leftObjectionsDocument([LEFT])?.parts[0]?.text).toContain(
-      "直さなかった理由: Tags are out of scope.",
+  test("keeps the numbers that the person saw, with every answer", () => {
+    const text = textOf([
+      answered("First", { status: "fixed", reason: "Match the tags." }),
+      answered("Second", { status: "declined", reason: "Out of scope." }),
+      answered("Third", null),
+    ]);
+
+    expect(text).toMatch(
+      /\[1\] must 方針: First\n.*答え: 直した。Match the tags\..*\[2\] must 方針: Second\n.*答え: 直さなかった。Out of scope\..*\[3\] must 方針: Third\n.*答え: なし$/s,
     );
-  });
-
-  test("writes no reason for an objection without an answer", () => {
-    expect(
-      leftObjectionsDocument([{ ...LEFT, answer: null }])?.parts[0]?.text,
-    ).not.toContain("直さなかった理由");
   });
 
   test("names the fence of the objections", () => {
-    expect(leftObjectionsDocument([LEFT])?.lines("n1").join("")).toContain(
-      "<design-objections-n1>",
-    );
+    expect(
+      objectionsDocument([answered("First", null)])
+        ?.lines("n1")
+        .join(""),
+    ).toContain("<design-objections-n1>");
   });
 
-  test("hands nothing when no objection is left", () => {
-    expect(leftObjectionsDocument([])).toBeUndefined();
+  test("hands nothing when there was no objection", () => {
+    expect(objectionsDocument([])).toBeUndefined();
   });
 });

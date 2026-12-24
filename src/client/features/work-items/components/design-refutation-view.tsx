@@ -25,9 +25,15 @@ import {
 } from "@/shared/design-refutation-text";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 
-// 反論1件。印と指す所と答え、題、本文、証拠、答えの理由の順に、開いたまま出す。
+// 反論と、その番号。番号は、`afkctl show` と、設計をやり直す頼みの番号と同じである。人が注文で反論を指せるように出す。
+type NumberedObjection = {
+  readonly number: number;
+  readonly objection: ObjectionView;
+};
+
+// 反論1件。印と指す所と答え、番号と題、本文、証拠、答えの理由の順に、開いたまま出す。
 // 字組みは、レビューの指摘(`CompactFinding`)に揃える。文はエージェントが書いたので、本文と理由は、安全な経路の Markdown で出す。
-function ObjectionItem({ objection }: { objection: ObjectionView }) {
+function ObjectionItem({ number, objection }: NumberedObjection) {
   const { label, about, title, body, evidence, answer } = objection;
   return (
     <li>
@@ -45,6 +51,7 @@ function ObjectionItem({ objection }: { objection: ObjectionView }) {
         </MetaItem>
       </p>
       <p className="mt-0.5 text-sm/6 font-medium text-pretty wrap-anywhere">
+        <span className="text-muted-foreground tabular-nums">{number}. </span>
         {title}
       </p>
       <div className="mt-1">
@@ -88,15 +95,12 @@ function ObjectionItem({ objection }: { objection: ObjectionView }) {
 function ObjectionList({
   objections,
 }: {
-  objections: readonly ObjectionView[];
+  objections: readonly NumberedObjection[];
 }) {
   return objections.length === 0 ? null : (
     <ul className="space-y-5">
-      {objections.map((objection, index) => (
-        <ObjectionItem
-          key={`${index}-${objection.title}`}
-          objection={objection}
-        />
+      {objections.map(({ number, objection }) => (
+        <ObjectionItem key={number} number={number} objection={objection} />
       ))}
     </ul>
   );
@@ -144,9 +148,14 @@ export function DesignRefutationContent({
   refutation: DesignRefutationView | null;
   disclosure: DesignDisclosure;
 }) {
-  const left = leftMustObjections(refutation);
-  const others = (refutation?.objections ?? []).filter(
-    (objection) => !left.includes(objection),
+  const leftMust = leftMustObjections(refutation);
+  const numbered = (refutation?.objections ?? []).map((objection, index) => ({
+    number: index + 1,
+    objection,
+  }));
+  const left = numbered.filter(({ objection }) => leftMust.includes(objection));
+  const others = numbered.filter(
+    ({ objection }) => !leftMust.includes(objection),
   );
   const dropped = refutation?.dropped ?? [];
   const result = refutationResultText(refutation);

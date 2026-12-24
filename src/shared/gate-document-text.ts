@@ -139,12 +139,18 @@ export const COMBINED_GATE_TEXTS = {
  * 設計を承認する前に、人に確かめてほしいことの文。承認のボタンの上の1行の、先頭に置く。
  *
  * - `leftMust`: 直されずに残った MUST の反論がある。引数は件数である
+ * - `unreadableRefutation`: 反証の記録を読み戻せないので、残った反論があるかを言えない
  * - `hardToUndo`: 設計が「移行と戻し方」の節を持つ
+ * - `judgedHardToUndo`: 着手の前の判断だけが、戻しにくいとした。設計とは見方が割れているので、節がないことも言う
  */
 export const GATE_WARNING_TEXTS = {
   leftMust: (count: number): string =>
     `直していない MUST の反論が${count}件あります。`,
+  unreadableRefutation:
+    "反証の記録を読み込めず、反論が残っているかを確かめられません。",
   hardToUndo: "戻しにくい変更を含みます。",
+  judgedHardToUndo:
+    "着手の前に、戻しにくい変更と判断しました。設計に「移行と戻し方」の節はありません。",
 } as const;
 
 /**

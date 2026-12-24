@@ -223,7 +223,10 @@ function setUp(options: Options = {}) {
     run: () =>
       refuteDesign(context, {
         record,
-        requirements: options.requirements,
+        requirements:
+          options.requirements === undefined
+            ? undefined
+            : { ...options.requirements, approved: true },
         notes: [],
         readDesign: (value) =>
           Bun.deepEquals(value, DESIGN) || Bun.deepEquals(value, FIXED)
@@ -495,7 +498,9 @@ describe("an objection without evidence", () => {
   test("keeps the first report when the second is in another shape", async () => {
     const world = setUp({
       reports: [
-        { value: { objections: [OBJECTION, BASELESS] } },
+        {
+          value: { objections: [OBJECTION, { ...BASELESS, title: "Other" }] },
+        },
         { value: "words" },
       ],
     });
@@ -504,8 +509,57 @@ describe("an objection without evidence", () => {
 
     expect(world.refutation()).toMatchObject({
       objections: [{ title: OBJECTION.title }],
-      dropped: [{ title: BASELESS.title }],
+      dropped: [{ title: "Other" }],
     });
+  });
+
+  test("does not take the accepted objection away when the second report leaves it out", async () => {
+    const world = setUp({
+      reports: [
+        {
+          value: { objections: [OBJECTION, { ...BASELESS, title: "Other" }] },
+        },
+        { value: { objections: [] } },
+      ],
+    });
+
+    await world.run();
+
+    expect(world.refutation()).toMatchObject({
+      objections: [{ title: OBJECTION.title }],
+      dropped: [{ label: "must", title: "Other" }],
+    });
+  });
+
+  test("goes on with the first report when the second reaches a limit", async () => {
+    const world = setUp({
+      reports: [
+        {
+          value: { objections: [OBJECTION, { ...BASELESS, title: "Other" }] },
+        },
+        {
+          throws: new SessionCapReached("design_refutation", "budget", "over"),
+        },
+      ],
+    });
+
+    await world.run();
+
+    expect(world.refutation()).toMatchObject({
+      outcome: "refuted",
+      objections: [{ title: OBJECTION.title }],
+      dropped: [{ title: "Other" }],
+    });
+  });
+
+  test("stops without a record when a pause stops the second report", async () => {
+    const paused = new RunPaused("user");
+    const world = setUp({
+      reports: [{ value: { objections: [BASELESS] } }, { throws: paused }],
+    });
+
+    await expect(world.run()).rejects.toBe(paused);
+    expect(world.refutation()?.state).toBe("drafted");
   });
 
   test("counts a path that git refuses as not there", async () => {

@@ -236,6 +236,60 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
     ).toBe("承認すると、要件と設計の両方を承認します。");
   });
 
+  test("tells that the judgement and the design disagree on whether the change is hard to undo", () => {
+    expect(
+      approvalEffectOf(
+        { document: "design", content: DESIGN },
+        together([]),
+        true,
+      ),
+    ).toBe(
+      "着手の前に、戻しにくい変更と判断しました。設計に「移行と戻し方」の節はありません。承認すると、要件と設計の両方を承認します。",
+    );
+  });
+
+  test("tells once that the change is hard to undo when both say so", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: {
+            ...DESIGN,
+            details: {
+              impact: "None.",
+              sections: [{ kind: "migration", text: "Copy, then switch." }],
+            },
+          },
+        },
+        together([]),
+        true,
+      ),
+    ).toBe(
+      "戻しにくい変更を含みます。承認すると、要件と設計の両方を承認します。",
+    );
+  });
+
+  test("tells that a record of the refutation cannot be read", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: {
+            ...DESIGN,
+            refutation: {
+              ...REFUTATION_SAMPLE,
+              outcome: "failed",
+              reason: "unreadable_record",
+              objections: [],
+              dropped: [],
+            },
+          },
+        },
+        together([]),
+      ),
+    ).toStartWith("反証の記録を読み込めず、");
+  });
+
   test("counts the MUST objections that are left first", () => {
     expect(
       approvalEffectOf(

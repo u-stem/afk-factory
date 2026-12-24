@@ -382,6 +382,36 @@ export function checkObjections(
 }
 
 /**
+ * 頼み直しの答えを、初めの答えに足し合わせる。
+ *
+ * 頼み直すのは、受け取れなかった反論だけなので、初めに受け取れた反論は、頼み直しの答えになくても残す。
+ * 頼み直しの答えにない、受け取れなかった反論も、除いた記録に残るよう、受け取らない理由を付けたまま返す。
+ * 同じ反論かは、見出しで見分ける。頼みの文が、見出しを変えないよう伝える。
+ *
+ * @param first 初めの答えを確かめた結果(`checkObjections`)。
+ * @param retried 頼み直しの答えを確かめた結果。
+ */
+export function joinRetried(
+  first: readonly CheckedObjection[],
+  retried: readonly CheckedObjection[],
+): readonly CheckedObjection[] {
+  const accepted = first.filter(({ reason }) => reason === undefined);
+  const titlesOf = (checked: readonly CheckedObjection[]) =>
+    new Set(checked.map(({ objection }) => objection.title));
+  const known = titlesOf(accepted);
+  const added = retried.filter(({ objection }) => !known.has(objection.title));
+  const again = titlesOf(added);
+  return [
+    ...accepted,
+    ...added,
+    ...first.filter(
+      ({ objection, reason }) =>
+        reason !== undefined && !again.has(objection.title),
+    ),
+  ];
+}
+
+/**
  * 確かめた反論を、受け取るものと、除くものに分ける。受け取るものは、印の強い順に並べ、件数の上限で切る。
  *
  * @param checked 確かめた反論(`checkObjections`)。
@@ -410,19 +440,6 @@ export function receiveObjections(
         .map((objection) => drop(objection, "over_count")),
     ],
   };
-}
-
-/**
- * 直さなかった反論。直さないと決めたものと、答えを得られなかったものである。
- *
- * @param refutation 終えた反証の記録。
- */
-export function leftObjections(
-  refutation: RefutationResult,
-): readonly DecidedObjection[] {
-  return refutation.outcome === "refuted"
-    ? refutation.objections.filter(({ answer }) => answer?.status !== "fixed")
-    : [];
 }
 
 /** 反論の、印ごとの件数と、答えごとの件数。 */
@@ -462,7 +479,7 @@ export function objectionCountsOf(
 /**
  * 人に見せずに進んではいけない反論が残ったか。
  *
- * MUST の反論が、直されずに残ったときである。
+ * MUST の反論が、直されずに残ったときである。直さないと決めたものと、答えを得られなかったものがある。
  * 記録を読み戻せないときも、残ったかを言えないので、残ったものとして扱う。
  *
  * @param refutation 終えた反証の記録。
@@ -470,7 +487,10 @@ export function objectionCountsOf(
 export function leavesMust(refutation: RefutationResult): boolean {
   return (
     refutation.reason === "unreadable_record" ||
-    leftObjections(refutation).some(({ label }) => label === "must")
+    (refutation.outcome === "refuted" &&
+      refutation.objections.some(
+        ({ label, answer }) => label === "must" && answer?.status !== "fixed",
+      ))
   );
 }
 

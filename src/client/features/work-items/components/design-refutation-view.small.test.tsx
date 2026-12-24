@@ -53,13 +53,13 @@ describe("DesignRefutationContent", () => {
 
   test("shows the MUST that is left in full while the others are closed", () => {
     expect(textOf(html(REFUTATION_SAMPLE))).toMatch(
-      /反論2件（直した1件、直さなかった1件）.*MUST.*方針.*直さないと回答.*MARK-must-title.*MARK-must-body.*証拠.*src\/MARK-list\.ts:12、受け入れ条件 3.*直さない理由.*MARK-must-reason.*ほかの反論1件、受け取らなかった反論1件$/s,
+      /反論2件（直した1件、直さなかった1件）.*MUST.*方針.*直さないと回答.*1\. MARK-must-title.*MARK-must-body.*証拠.*src\/MARK-list\.ts:12、受け入れ条件 3.*直さない理由.*MARK-must-reason.*ほかの反論1件、受け取らなかった反論1件$/s,
     );
   });
 
   test("shows the others and the refused ones when they are open", () => {
     expect(textOf(html(REFUTATION_SAMPLE, true))).toMatch(
-      /ほかの反論1件.*NITS.*テスト.*直したと回答.*MARK-nits-title.*守る条件 2.*直した内容.*MARK-nits-reason.*受け取らなかった反論.*IMO MARK-dropped-title（証拠の場所か番号が見つからないため）/s,
+      /ほかの反論1件.*NITS.*テスト.*直したと回答.*2\. MARK-nits-title.*守る条件 2.*直した内容.*MARK-nits-reason.*受け取らなかった反論.*IMO MARK-dropped-title（証拠の場所か番号が見つからないため）/s,
     );
   });
 
