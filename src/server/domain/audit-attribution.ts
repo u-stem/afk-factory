@@ -75,6 +75,9 @@ export type AuditSeverity = (typeof AUDIT_SEVERITIES)[number];
 /** 監査の指摘が答える、「防げた段」の語。 */
 export type AuditPreventableStage = (typeof AUDIT_PREVENTABLE_STAGES)[number];
 
+/** 監査の指摘が答える、「観点」の値。`none` は、どの観点にも当たらないという答えである。 */
+export type AuditFindingAspect = ReviewAspect | "none";
+
 /** 監査の指摘が答える、「直す所」の語。 */
 export type AuditFixTarget = (typeof AUDIT_FIX_TARGETS)[number];
 
@@ -310,6 +313,44 @@ function readProposalValue(
     : { proposal: { kind: "new", title }, trailing: false };
 }
 
+// 指摘の本文の、空でない行と、そのうち先頭の決まった行の数と、先頭の行から見出しの値を読む関数。見出しが重なるか、なければ undefined を返す。
+function headOf(body: string) {
+  const all = stripInvisibleCharacters(body)
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  const four = all.slice(0, 4).map(splitLabeled);
+  const length = four.some((line) => line?.label === AUDIT_ASPECT_LINE_LABEL)
+    ? 4
+    : 3;
+  const find = (label: string): string | undefined => {
+    const hits = four.slice(0, length).filter((line) => line?.label === label);
+    return hits.length === 1 ? hits[0]?.value : undefined;
+  };
+  return { all, length, find };
+}
+
+// 「観点」の行の値を読む。`none` は「なし」で、行がないか、決まった語でなければ null。
+function aspectOfValue(value = ""): AuditFindingAspect | null {
+  const folded = value.normalize("NFKC");
+  if (isReviewAspect(folded)) return folded;
+  return folded.startsWith(AUDIT_PROPOSAL_NONE_WORD) &&
+    AFTER_WORD.test(folded.slice(AUDIT_PROPOSAL_NONE_WORD.length))
+    ? "none"
+    : null;
+}
+
+/**
+ * 監査の指摘の本文から、「観点」の行だけを読む。
+ *
+ * 改善案が「なし」の指摘と、ほかの行を読めない指摘も含めて、すべての指摘の観点を数えるために使う。改善案に当たった記録は、案を持つ指摘しか持たない。
+ *
+ * @param body 指摘の本文。
+ * @returns 観点の ID。どれにも当たらないと答えた(「なし」)なら `none`。行がないか、読めなければ null。
+ */
+export function auditFindingAspectOf(body: string): AuditFindingAspect | null {
+  return aspectOfValue(headOf(body).find(AUDIT_ASPECT_LINE_LABEL));
+}
+
 // 先頭の空でない行から、見出しの値を読む。順は問わない。必ず要る3つの見出しが重なるか、足りなければ undefined。
 // 先頭の行は、4行の中に「観点」があれば4行で、なければ3行である。観点を頼む前の監査は、3行だけを書いている。
 // 観点の行が読めなくても、指摘は読む。案の数え方を、観点の書き損じで減らさないため。
@@ -323,18 +364,7 @@ function readHeadLines(body: string):
       readonly laterLabeled: boolean;
     }
   | undefined {
-  const all = stripInvisibleCharacters(body)
-    .split("\n")
-    .filter((line) => line.trim() !== "");
-  const four = all.slice(0, 4).map(splitLabeled);
-  const length = four.some((line) => line?.label === AUDIT_ASPECT_LINE_LABEL)
-    ? 4
-    : 3;
-  const lines = four.slice(0, length);
-  const find = (label: string): string | undefined => {
-    const hits = lines.filter((line) => line?.label === label);
-    return hits.length === 1 ? hits[0]?.value : undefined;
-  };
+  const { all, length, find } = headOf(body);
   const stage = find(AUDIT_STAGE_LINE_LABEL);
   const target = find(AUDIT_TARGET_LINE_LABEL);
   const proposal = find(AUDIT_PROPOSAL_LINE_LABEL);
@@ -346,12 +376,12 @@ function readHeadLines(body: string):
     .some((line) =>
       HEAD_LABELS.some((label) => line.trimStart().startsWith(label)),
     );
-  const aspect = find(AUDIT_ASPECT_LINE_LABEL) ?? "";
+  const aspect = aspectOfValue(find(AUDIT_ASPECT_LINE_LABEL));
   return {
     stage,
     target,
     proposal,
-    aspect: isReviewAspect(aspect) ? aspect : null,
+    aspect: aspect === "none" ? null : aspect,
     laterLabeled,
   };
 }

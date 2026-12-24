@@ -37,6 +37,7 @@ const EMPTY: MetricsInput = {
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
+  auditFindingAspects: [],
 };
 
 function merged(
@@ -619,6 +620,7 @@ function reviewed(
     mustDepths: (findingLabels ?? []).flatMap((label) =>
       label === "must" ? ["unrecorded"] : [],
     ),
+    aspectReading: null,
     changeSummary: null,
     ...overrides,
   };
@@ -887,6 +889,13 @@ describe("reviewOutcomeOf", () => {
       activeMs: 200,
       findingLabels: ["imo", "must"],
       mustDepths: ["unrecorded"],
+      aspectReading: {
+        aspects: null,
+        findings: [
+          { aspect: null, label: "imo" },
+          { aspect: null, label: "must" },
+        ],
+      },
       changeSummary: null,
     });
   });
@@ -1435,8 +1444,54 @@ describe("computeMetrics of the reviews by the size of the change", () => {
   });
 });
 
+describe("computeMetrics by the aspect", () => {
+  const READING = {
+    aspects: ["acceptance", "impact"],
+    findings: [{ aspect: "impact", label: "must" }],
+  } as const;
+
+  test("counts the reviews that can tell their findings, and the audits", () => {
+    const { byAspect } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        review({ aspectReading: READING }),
+        review({ aspectReading: null }),
+      ],
+      prePrReviews: {
+        ...EMPTY.prePrReviews,
+        records: [
+          {
+            outcome: "reviewed",
+            costUsd: 1,
+            findingLabels: ["must"],
+            mustDepths: ["unrecorded"],
+            aspectReading: READING,
+          },
+          {
+            outcome: "reviewed",
+            costUsd: 1,
+            findingLabels: null,
+            mustDepths: [],
+            aspectReading: null,
+          },
+          { outcome: "skipped", reason: "budget_short" },
+        ],
+      },
+      auditFindingAspects: ["impact", null],
+    });
+
+    const counts = { reviews: 1, findings: 1, must: 1 };
+    expect([
+      byAspect.reviews.impact,
+      byAspect.prePrReviews.impact,
+      byAspect.auditFindings.impact,
+      byAspect.auditFindings.unrecorded,
+    ]).toEqual([counts, counts, 1, 1]);
+  });
+});
+
 describe("toSeriesMetrics", () => {
-  test("drops the breakdown by the change, the pre-PR reviews, the model calls and the send-backs and keeps the other numbers", () => {
+  test("drops the breakdown by the change, the pre-PR reviews, the model calls, the send-backs and the numbers by aspect and keeps the others", () => {
     const metrics = computeMetrics(EMPTY);
 
     expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
@@ -1445,7 +1500,8 @@ describe("toSeriesMetrics", () => {
           key !== "byChange" &&
           key !== "prePrReviews" &&
           key !== "modelCalls" &&
-          key !== "sendBacks",
+          key !== "sendBacks" &&
+          key !== "byAspect",
       ),
     );
   });

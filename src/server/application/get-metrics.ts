@@ -9,7 +9,7 @@ import {
 
 export type GetMetrics = (period: MetricsPeriod) => Metrics;
 
-/** 区切り1つの数字を返す。期間の数字から、`byChange` と `prePrReviews` と `modelCalls` と `sendBacks` を除いたものと同じである。 */
+/** 区切り1つの数字を返す。期間の数字から、`byChange` と `prePrReviews` と `modelCalls` と `sendBacks` と `byAspect` を除いたものと同じである。 */
 export type GetSeriesMetrics = (period: MetricsPeriod) => SeriesMetrics;
 
 /**

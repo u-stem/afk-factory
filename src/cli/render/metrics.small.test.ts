@@ -1157,3 +1157,45 @@ describe("renderMetrics of the send-backs", () => {
     ).toBe(true);
   });
 });
+
+describe("renderMetrics by the aspect", () => {
+  const tableOf = (byAspect?: Metrics["byAspect"]) =>
+    blockOf(
+      renderMetrics(
+        metrics(byAspect === undefined ? {} : { byAspect }),
+        PERIOD,
+        PLAIN,
+      ),
+      "観点 ",
+    );
+
+  test("lays out the reviews, the findings and the audits by the aspect as a table", () => {
+    expect(tableOf().map(cells)).toEqual([
+      ["観点", "PR 前", "指摘", "MUST", "PR 後", "指摘", "MUST", "監査の指摘"],
+      ["acceptance（受け入れる人）", "4", "3", "1", "3", "2", "0", "1"],
+      ["impact（今ある機能を守る人）", "4", "2", "1", "3", "1", "1", "3"],
+      ["design（設計した人）", "0", "0", "0", "0", "0", "0", "0"],
+      ["ui（使う人）", "1", "1", "0", "0", "0", "0", "0"],
+      ["security（攻撃する人）", "0", "0", "0", "0", "0", "0", "0"],
+      ["migration（切り替える人）", "0", "0", "0", "0", "0", "0", "0"],
+      ["interface（つなぐ相手）", "0", "0", "0", "0", "0", "0", "0"],
+      ["operation（運用する人）", "0", "0", "0", "0", "0", "0", "0"],
+      ["どれにも当たらない", "2"],
+      ["記録なし", "2", "5", "2", "1", "10", "0", "7"],
+    ]);
+  });
+
+  test("stays in 80 columns with three-digit counts", () => {
+    const { byAspect } = metrics();
+    const counts = { reviews: 999, findings: 999, must: 999 };
+    const widest = Math.max(
+      ...tableOf({
+        ...byAspect,
+        prePrReviews: { ...byAspect.prePrReviews, impact: counts },
+        reviews: { ...byAspect.reviews, impact: counts },
+      }).map((line) => displayWidth(line)),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+});

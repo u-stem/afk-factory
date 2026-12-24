@@ -14,6 +14,12 @@ import {
   judgeFindingFixOfOrigin,
 } from "@/server/domain/finding-fix-status";
 import {
+  type AspectInput,
+  type AspectMetrics,
+  type AspectReading,
+  computeAspectMetrics,
+} from "@/server/domain/metrics-aspects";
+import {
   computeSendBacks,
   type SendBackInput,
   type SendBackMetrics,
@@ -122,6 +128,8 @@ export type ReviewOutcome = {
   readonly findingLabels: readonly FindingLabel[] | null;
   /** 報告の `must` の指摘の、確かめた深さ(`mustDepthsOf`)。 */
   readonly mustDepths: readonly MustDepthKey[];
+  /** 観点ごとの数字に使う、見させた観点と指摘の観点。指摘について何も言えないときは null。 */
+  readonly aspectReading: AspectReading | null;
   /** レビューした PR の差分の要約。記録がなければ(既定のブランチ以外が向き先の PR、この記録を足す前のレビュー)null。 */
   readonly changeSummary: ChangeSummary | null;
 };
@@ -160,6 +168,19 @@ export function mustDepthsOf(report: ReviewReport): readonly MustDepthKey[] {
     .map((finding) => finding.depth ?? "unrecorded");
 }
 
+// レビューの報告から、観点ごとの数字に使う分を取り出す。指摘について何も言えない報告(`findingLabelsOf`)は null。
+function aspectReadingOf(report: ReviewReport): AspectReading | null {
+  return findingLabelsOf(report) === null
+    ? null
+    : {
+        aspects: report.aspects,
+        findings: report.findings.map(({ aspect, label }) => ({
+          aspect,
+          label,
+        })),
+      };
+}
+
 /**
  * レビューの報告から、数える1件を作る。
  *
@@ -182,6 +203,7 @@ export function reviewOutcomeOf(
     activeMs,
     findingLabels: findingLabelsOf(report),
     mustDepths: mustDepthsOf(report),
+    aspectReading: aspectReadingOf(report),
     changeSummary,
   };
 }
@@ -230,6 +252,7 @@ export type PrePrReviewRecord =
       readonly costUsd: number;
       readonly findingLabels: readonly FindingLabel[] | null;
       readonly mustDepths: readonly MustDepthKey[];
+      readonly aspectReading: AspectReading | null;
     }
   | {
       readonly outcome: "failed";
@@ -252,6 +275,7 @@ export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
       costUsd: review.costUsd,
       findingLabels: findingLabelsOf(review.report),
       mustDepths: mustDepthsOf(review.report),
+      aspectReading: aspectReadingOf(review.report),
     };
   }
   return review.outcome === "failed"
@@ -410,6 +434,8 @@ export type MetricsInput = {
   readonly modelCalls: ModelCallsInput;
   /** 差し戻しと修正依頼。 */
   readonly sendBacks: SendBackInput;
+  /** 期間の中に報告が確定した監査の、すべての指摘の観点。 */
+  readonly auditFindingAspects: AspectInput["auditFindings"];
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -601,10 +627,10 @@ type ModelCallMetrics = {
   } | null;
 };
 
-/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いたもの。 */
+/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いたもの。 */
 export type SeriesMetrics = Omit<
   Metrics,
-  "byChange" | "prePrReviews" | "modelCalls" | "sendBacks"
+  "byChange" | "prePrReviews" | "modelCalls" | "sendBacks" | "byAspect"
 >;
 
 /** 期間の数字。出せない数字は null。 */
@@ -649,6 +675,8 @@ export type Metrics = {
   readonly modelCalls: ModelCallMetrics;
   /** 差し戻しと修正依頼の、戻り方ごとの件数。 */
   readonly sendBacks: SendBackMetrics;
+  /** 観点ごとの、レビューと監査の数字。 */
+  readonly byAspect: AspectMetrics;
 };
 
 function sum(values: readonly number[]): number {
@@ -1022,7 +1050,7 @@ function computePrePrReviewMetrics(
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
- * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)は、ここでは数えない(`computeMetrics`)。
+ * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)は、ここでは数えない(`computeMetrics`)。
  *
  * @param input 記録から読んだもの。`series` の範囲で読んだものでよい。
  * @returns 区切りごとの数字に入る数字。
@@ -1137,7 +1165,7 @@ function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
 /**
  * 期間の数字を計算する。
  *
- * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を足す。
+ * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を足す。
  * 変更の要約の区分は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
  * PR 前のレビューの件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
  * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
@@ -1157,6 +1185,17 @@ export function computeMetrics(input: MetricsInput): Metrics {
     ),
     modelCalls: computeModelCalls(input.modelCalls),
     sendBacks: computeSendBacks(input.sendBacks),
+    byAspect: computeAspectMetrics({
+      prePrReviews: input.prePrReviews.records.flatMap((record) =>
+        record.outcome === "reviewed" && record.aspectReading !== null
+          ? [record.aspectReading]
+          : [],
+      ),
+      reviews: input.reviews.flatMap(({ aspectReading }) =>
+        aspectReading === null ? [] : [aspectReading],
+      ),
+      auditFindings: input.auditFindingAspects,
+    }),
   };
 }
 
@@ -1164,7 +1203,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
  * 期間の数字から、区切りごとの数字に入れる分だけを取り出す。
  *
  * @param metrics 期間の数字。
- * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)を除いた数字。
+ * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いた数字。
  */
 export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
   const {
@@ -1172,6 +1211,7 @@ export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
     prePrReviews: _prePrReviews,
     modelCalls: _modelCalls,
     sendBacks: _sendBacks,
+    byAspect: _byAspect,
     ...series
   } = metrics;
   return series;

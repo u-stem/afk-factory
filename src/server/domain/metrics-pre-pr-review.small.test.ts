@@ -27,6 +27,7 @@ const EMPTY: MetricsInput = {
     totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
+  auditFindingAspects: [],
 };
 
 function reviewedRecord(
@@ -43,6 +44,7 @@ function reviewedRecord(
     mustDepths: (findingLabels ?? []).flatMap((label) =>
       label === "must" ? ["unrecorded"] : [],
     ),
+    aspectReading: null,
   };
 }
 
@@ -534,6 +536,10 @@ describe("prePrReviewRecordOf", () => {
       costUsd: 0.4,
       findingLabels: ["must"],
       mustDepths: ["unrecorded"],
+      aspectReading: {
+        aspects: null,
+        findings: [{ aspect: null, label: "must" }],
+      },
     });
   });
 
