@@ -208,6 +208,7 @@ const ORIGIN_REQUEST: OriginRequest = {
   title: "Add search",
   description: "Find posts by title",
   acceptanceCriteria: [],
+  constraints: [],
   outOfScope: [],
   requests: [],
 };

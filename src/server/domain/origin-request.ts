@@ -29,6 +29,8 @@ export type OriginRequest = {
   readonly description: string;
   /** 人が承認した要件の、受け入れ条件。承認した要件がなければ空。 */
   readonly acceptanceCriteria: readonly string[];
+  /** 人が承認した要件の、守る条件。なければ空。 */
+  readonly constraints: readonly string[];
   /** 人が承認した要件の、対象外。なければ空。 */
   readonly outOfScope: readonly string[];
   /** 人が出した修正依頼。新しい順。 */

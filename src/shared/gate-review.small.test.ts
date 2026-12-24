@@ -20,6 +20,7 @@ const DESIGN: NonNullable<Run["design"]> = {
 const REQUIREMENTS: NonNullable<Run["requirements"]> = {
   summary: "Readers can search the posts by title",
   acceptanceCriteria: ["Typing narrows the list to matching titles"],
+  constraints: [],
   outOfScope: [],
   openQuestions: [],
   digest: "f".repeat(64),

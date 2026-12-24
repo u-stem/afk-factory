@@ -187,6 +187,7 @@ function setUp(initial: Options = {}) {
               runId: "run-1",
               summary: "S",
               acceptanceCriteria: ["C"],
+              constraints: [],
               outOfScope: [],
               openQuestions: [],
               digest: "d".repeat(64),

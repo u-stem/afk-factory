@@ -102,6 +102,7 @@ function asRequirements(recorded: Recorded): RunRequirements {
     runId: "run-1",
     summary: "Search the posts by title",
     acceptanceCriteria: ["The list narrows to matching titles"],
+    constraints: [],
     outOfScope: [],
     openQuestions: [],
     costUsd: 0.5,

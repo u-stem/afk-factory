@@ -117,6 +117,7 @@ test.each<[string, readonly Seed[]]>([
         runId: seed.id,
         summary: "Summary",
         acceptanceCriteria: [seed.criterion],
+        constraints: [],
         outOfScope: [],
         openQuestions: [],
         costUsd: 0,
@@ -138,6 +139,7 @@ test.each<[string, readonly Seed[]]>([
           : {
               summary: own.summary,
               acceptanceCriteria: [...own.acceptanceCriteria],
+              constraints: [],
               outOfScope: [],
               openQuestions: [],
               digest: own.digest,

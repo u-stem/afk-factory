@@ -51,9 +51,9 @@ describe("preReviewPrompt", () => {
     );
   });
 
-  test("tells the agent not to write anything", () => {
+  test("tells that the agent only reads", () => {
     expect(task()).toContain(
-      "読むだけです。ファイルの書き換え、コミット、push、ブランチの切り替えは、しないでください。",
+      "- 読むだけです。結果は、ファクトリーが記録します。",
     );
   });
 
@@ -230,6 +230,27 @@ describe("preReviewPrompt with criteria", () => {
         () => "n1",
       ),
     ).not.toContain("acceptance-criteria");
+  });
+
+  test("hands the conditions to keep in a fence, and makes a broken one a must", () => {
+    const prompt = preReviewPrompt(
+      {
+        item: ITEM,
+        patchPath: PATCH,
+        headSha: HEAD,
+        constraints: ["Keep the list under one second"],
+      },
+      () => "n1",
+    );
+
+    expect(prompt).toContain(
+      "<constraints-n1>\nKeep the list under one second\n</constraints-n1>",
+    );
+    expect(prompt).toMatch(/守る条件は <constraints-n1> .*`must` にして/);
+  });
+
+  test("does not speak of conditions to keep when there is none", () => {
+    expect(task()).not.toContain("守る条件");
   });
 
   test("keeps a fence that a criterion tries to close inside the data", () => {

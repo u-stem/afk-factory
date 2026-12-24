@@ -398,6 +398,7 @@ export function inputRequest(
 export const REQUIREMENTS_SAMPLE: NonNullable<Run["requirements"]> = {
   summary: "Readers can search the posts by title",
   acceptanceCriteria: ["Typing in the box narrows the list"],
+  constraints: [],
   outOfScope: [],
   openQuestions: [],
   digest: "f".repeat(64),

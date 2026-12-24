@@ -27,6 +27,8 @@ export const REQUIREMENTS_FIELD_LIMITS = {
   summary: 300,
   acceptanceCriteria: 20,
   acceptanceCriterion: 300,
+  constraints: 10,
+  constraint: 300,
   outOfScope: 10,
   outOfScopeItem: 300,
   openQuestions: 10,
@@ -44,6 +46,12 @@ export type Requirements = {
   readonly summary: string;
   /** 受け入れ条件。1件は、観察できる結果を1文で言い切る。1件以上ある。 */
   readonly acceptanceCriteria: readonly string[];
+  /**
+   * 守る条件。この変更で壊してはいけないことと、量、速さ、扱う情報、使えるものの制限のうち、作業項目の説明に書かれていないもの。空でもよい。
+   *
+   * 説明に書かれたものは、後の工程のすべてに説明ごと渡るので、写さない。
+   */
+  readonly constraints: readonly string[];
   /** 今回はしないこと。空でもよい。 */
   readonly outOfScope: readonly string[];
   /** 実装の前に決まっていない点。空でもよい。 */
@@ -55,6 +63,8 @@ export type RequirementsField =
   | "summary"
   | "acceptanceCriterion"
   | "acceptanceCriteria"
+  | "constraint"
+  | "constraints"
   | "outOfScopeItem"
   | "outOfScope"
   | "openQuestion"
@@ -101,6 +111,12 @@ export function readRequirements(draft: Requirements): RequirementsReading {
     { list: "acceptanceCriteria", item: "acceptanceCriterion" },
     exceeded,
   );
+  const constraints = checkLines(
+    draft.constraints,
+    { count: limits.constraints, max: limits.constraint },
+    { list: "constraints", item: "constraint" },
+    exceeded,
+  );
   const outOfScope = checkLines(
     draft.outOfScope,
     { count: limits.outOfScope, max: limits.outOfScopeItem },
@@ -119,7 +135,13 @@ export function readRequirements(draft: Requirements): RequirementsReading {
   }
   return {
     kind: "read",
-    requirements: { summary, acceptanceCriteria, outOfScope, openQuestions },
+    requirements: {
+      summary,
+      acceptanceCriteria,
+      constraints,
+      outOfScope,
+      openQuestions,
+    },
   };
 }
 
@@ -127,6 +149,7 @@ export function readRequirements(draft: Requirements): RequirementsReading {
  * 要件を、同じ要件なら同じ文字列になる形にする。内容の指紋(digest)を取る前の文字列である。
  *
  * 欄の順を固定した JSON にする。欄を足したときは、ここに足す。足さないと、その欄の違いが指紋に表れない。
+ * 守る条件のない要件は、欄を足す前と同じ文字列にする。保存した要件の指紋(`run_requirements.digest`)を、読み戻すときに計算し直して照らすため。
  *
  * @param requirements 要件。
  */
@@ -136,6 +159,9 @@ export function canonicalRequirementsText(requirements: Requirements): string {
     requirements.acceptanceCriteria,
     requirements.outOfScope,
     requirements.openQuestions,
+    ...(requirements.constraints.length === 0
+      ? []
+      : [requirements.constraints]),
   ]);
 }
 

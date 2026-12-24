@@ -309,6 +309,7 @@ function setUp(options: Options = {}) {
               {
                 runId: "run-1",
                 summary: "Readers can search the posts by title",
+                constraints: ["Keep the list under one second"],
                 outOfScope: [],
                 openQuestions: [],
                 costUsd: 0,
@@ -612,6 +613,16 @@ describe("reviewBeforePullRequest", () => {
       );
     });
 
+    test("gives the conditions to keep to the review", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "<constraints-nonce>\nKeep the list under one second\n</constraints-nonce>",
+      );
+    });
+
     test("asks to check every criterion", async () => {
       const world = setUp({ requirements: APPROVED });
 
@@ -690,6 +701,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect(world.prompts[0]).not.toContain("acceptance-criteria");
+      expect(world.prompts[0]).not.toContain("<constraints-");
     });
 
     test("gives no criteria to a run that did not write requirements", async () => {

@@ -665,6 +665,7 @@ describe("designReportPrompt", () => {
 const REQUIREMENTS = {
   summary: "Readers can search the posts by title",
   acceptanceCriteria: ["Typing in the box narrows the list to matching titles"],
+  constraints: [],
   outOfScope: [],
   openQuestions: [],
 };

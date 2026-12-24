@@ -829,6 +829,12 @@ function requirementsBody(
       env,
     ),
     ...listLines(
+      style.bold(REQUIREMENTS_SECTION_LABELS.constraints),
+      // 欄を持たない古いサーバーの応答では undefined である。
+      requirements.constraints ?? [],
+      env,
+    ),
+    ...listLines(
       style.bold(REQUIREMENTS_SECTION_LABELS.outOfScope),
       requirements.outOfScope,
       env,

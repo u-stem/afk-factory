@@ -18,6 +18,7 @@ function requirementsOf(attempt: number, createdAt = EARLIER) {
     runId: "run-1",
     summary: "Search the posts by title",
     acceptanceCriteria: ["The list narrows to matching titles"],
+    constraints: [],
     outOfScope: [],
     openQuestions: [],
     digest: "r".repeat(64),

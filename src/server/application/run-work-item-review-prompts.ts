@@ -316,15 +316,17 @@ function dependencyLines(
 }
 
 /**
- * 作業項目の依頼(タイトル、説明、受け入れ条件)を、区切りに入れる文に分ける。PR のレビューと、PR 前のレビューが共有する。
+ * 作業項目の依頼(タイトル、説明、受け入れ条件、守る条件)を、区切りに入れる文に分ける。PR のレビューと、PR 前のレビューが共有する。
  *
  * @param item 作業項目のタイトルと説明。
  * @param criteria 人が承認した受け入れ条件。空なら、区切りを足さない。
+ * @param constraints 人が承認した要件の、守る条件。空なら、区切りを足さない。
  * @returns 区切りに入れる文。
  */
 export function workItemRequestParts(
   item: { readonly title: string; readonly description: string },
   criteria: readonly string[],
+  constraints: readonly string[],
 ): readonly UntrustedPart[] {
   return [
     { label: "work-item-title", text: item.title },
@@ -332,6 +334,9 @@ export function workItemRequestParts(
     ...(criteria.length === 0
       ? []
       : [{ label: "acceptance-criteria", text: criteria.join("\n") }]),
+    ...(constraints.length === 0
+      ? []
+      : [{ label: "constraints", text: constraints.join("\n") }]),
   ];
 }
 
@@ -356,6 +361,26 @@ export function acceptanceCriteriaLines(
     `- 受け入れ条件は <acceptance-criteria-${nonce}> の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
     `- 満たしていない条件は、指摘の印を \`must\` にして、${cited}書いてください。確かめられなかった条件は、そうと分かるように覚えておいてください。`,
   ];
+}
+
+/**
+ * 守る条件を破っていないかを確かめさせる行を作る。PR のレビューと、PR 前のレビューが共有する。
+ *
+ * @param nonce 守る条件の区切りの名前に付けた値。
+ * @param constraints 人が承認した要件の、守る条件。空なら、行を足さない。
+ * @returns 頼みに足す行。
+ */
+export function constraintLines(
+  nonce: string,
+  constraints: readonly string[],
+): readonly string[] {
+  return constraints.length === 0
+    ? []
+    : [
+        // 理由: 書かないと、作業項目の説明にない制限を破っても、レビューが気づかないため。条件の文は公開されていないので、写させない。
+        // 消してよい条件: この行を外した実行で、説明にない制限を破った変更を、レビューが自分で見つけることを確かめたとき。
+        `- 守る条件は <constraints-${nonce}> の区切りの中にあります。人が承認した、この変更が破ってはいけないことで、1行が1つの条件です。破っている条件は、指摘の印を \`must\` にして、どの条件かを本文に短く言い換えて書いてください。`,
+      ];
 }
 
 /**
@@ -417,7 +442,7 @@ function originRequestLines(
   nextNonce: () => string,
 ): readonly string[] {
   if (request === null) return [];
-  const { title, acceptanceCriteria, outOfScope } = request;
+  const { title, acceptanceCriteria, constraints, outOfScope } = request;
   const description = truncateText(
     request.description,
     ORIGIN_DESCRIPTION_MAX,
@@ -431,6 +456,7 @@ function originRequestLines(
       ...workItemRequestParts(
         { title, description: description.text },
         acceptanceCriteria,
+        constraints,
       ),
       ...(outOfScope.length === 0
         ? []
@@ -452,6 +478,7 @@ function originRequestLines(
     ...(acceptanceCriteria.length === 0
       ? []
       : acceptanceCriteriaLines(nonce, "paraphrase")),
+    ...constraintLines(nonce, constraints),
     ...(outOfScope.length === 0
       ? []
       : [

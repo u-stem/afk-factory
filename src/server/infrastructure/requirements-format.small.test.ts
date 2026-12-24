@@ -11,15 +11,17 @@ import {
 const VALID = {
   summary: "Search the posts by keyword",
   acceptanceCriteria: ["A keyword narrows the list to matching titles."],
+  constraints: [],
   outOfScope: ["Searching the body of a post"],
   openQuestions: ["Should the search ignore case?"],
 };
 
 describe("REQUIREMENTS_FORMAT.jsonSchema", () => {
-  test("names the four fields as required", () => {
+  test("names the five fields as required", () => {
     expect(JSON.parse(REQUIREMENTS_FORMAT.jsonSchema).required).toEqual([
       "summary",
       "acceptanceCriteria",
+      "constraints",
       "outOfScope",
       "openQuestions",
     ]);
@@ -63,6 +65,7 @@ describe("REQUIREMENTS_FORMAT.parse", () => {
       requirements: {
         summary: "S",
         acceptanceCriteria: ["C"],
+        constraints: [],
         outOfScope: [],
         openQuestions: [],
       },
@@ -125,12 +128,22 @@ describe("parseStoredRequirements", () => {
 });
 
 describe("stringifyRequirements", () => {
-  test("writes the four fields only", () => {
+  test("reads back requirements of before they had conditions to keep", () => {
+    const { constraints: _constraints, ...before } = VALID;
+
+    expect(parseStoredRequirements(JSON.stringify(before))).toEqual({
+      ...VALID,
+      constraints: [],
+    });
+  });
+
+  test("writes the five fields only", () => {
     const withExtra = { ...VALID, extra: 1 };
 
     expect(Object.keys(JSON.parse(stringifyRequirements(withExtra)))).toEqual([
       "summary",
       "acceptanceCriteria",
+      "constraints",
       "outOfScope",
       "openQuestions",
     ]);

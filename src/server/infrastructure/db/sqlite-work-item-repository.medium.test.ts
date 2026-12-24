@@ -1561,6 +1561,7 @@ describe("number", () => {
         runId: `run-of-${id}`,
         summary: "Summary",
         acceptanceCriteria: ["Criterion"],
+        constraints: [],
         outOfScope: [],
         openQuestions: [],
         costUsd: 0.5,

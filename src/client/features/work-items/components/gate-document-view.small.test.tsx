@@ -254,6 +254,7 @@ const REQUIREMENTS: RequirementsView = {
     "Typing in the box narrows the list to matching titles",
     "Clearing the box shows every post again",
   ],
+  constraints: ["Keep the list under one second"],
   outOfScope: ["Searching the body of a post"],
   openQuestions: ["Should the search ignore case?"],
   digest: "f".repeat(64),
@@ -440,7 +441,12 @@ describe("GateDocumentRow of requirements", () => {
   test("lists the criteria when it is open", () => {
     expect(
       requirementsHtml(
-        { ...REQUIREMENTS, outOfScope: [], openQuestions: [] },
+        {
+          ...REQUIREMENTS,
+          constraints: [],
+          outOfScope: [],
+          openQuestions: [],
+        },
         { open: true },
       ).match(/<li /g)?.length,
     ).toBe(2);
@@ -458,14 +464,25 @@ describe("GateDocumentRow of requirements", () => {
     );
   });
 
-  test("names the four sections when it is open", () => {
+  test("names the five sections when it is open", () => {
     const text = textOf(requirementsHtml(REQUIREMENTS, { open: true }));
+    const names = [
+      "要約",
+      "受け入れ条件",
+      "守る条件",
+      "対象外",
+      "決まっていない点",
+    ];
 
+    expect(names.filter((name) => text.includes(name))).toEqual(names);
+  });
+
+  test("leaves out the section of the conditions to keep when there is none", () => {
     expect(
-      ["要約", "受け入れ条件", "対象外", "決まっていない点"].filter((name) =>
-        text.includes(name),
+      textOf(
+        requirementsHtml({ ...REQUIREMENTS, constraints: [] }, { open: true }),
       ),
-    ).toEqual(["要約", "受け入れ条件", "対象外", "決まっていない点"]);
+    ).not.toContain("守る条件");
   });
 
   test("leaves out the section of what is left out when there is none", () => {

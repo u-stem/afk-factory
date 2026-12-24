@@ -75,6 +75,7 @@ const CASES = {
     content: {
       summary: "Search the posts by title",
       acceptanceCriteria: ["The list narrows to matching titles"],
+      constraints: [],
       outOfScope: [],
       openQuestions: [],
     },

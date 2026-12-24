@@ -969,6 +969,7 @@ describe("isAttemptExpandable for requirements", () => {
           requirements: {
             summary: "S",
             acceptanceCriteria: ["C"],
+            constraints: [],
             outOfScope: [],
             openQuestions: [],
             digest: "d".repeat(64),

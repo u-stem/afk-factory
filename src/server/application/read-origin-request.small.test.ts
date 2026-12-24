@@ -28,6 +28,7 @@ const REQUIREMENTS: RunRequirements = {
   runId: "run-0",
   summary: "Search the posts",
   acceptanceCriteria: ["The list narrows"],
+  constraints: ["Keep the list under one second"],
   outOfScope: ["Searching the body"],
   openQuestions: [],
   digest: DIGEST,
@@ -103,6 +104,7 @@ describe("the original request of a pull request", () => {
       title: "Add search",
       description: "Find posts",
       acceptanceCriteria: [],
+      constraints: [],
       outOfScope: [],
     });
   });
@@ -130,6 +132,7 @@ describe("the original request of a pull request", () => {
     expect(owners).toEqual(["run-0"]);
     expect(request).toMatchObject({
       acceptanceCriteria: ["The list narrows"],
+      constraints: ["Keep the list under one second"],
       outOfScope: ["Searching the body"],
     });
   });

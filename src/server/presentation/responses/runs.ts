@@ -238,13 +238,14 @@ export function toRunResponse(run: ListedRun) {
               activeMs: review.fix.activeMs,
             },
     })),
-    // 要件の段階の要件。`summary` と `acceptanceCriteria` と `outOfScope` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。要件の段階を通らない実行と、要件を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
+    // 要件の段階の要件。`summary` と `acceptanceCriteria` と `constraints` と `outOfScope` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。要件の段階を通らない実行と、要件を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
     requirements:
       run.requirements === null
         ? null
         : {
             summary: run.requirements.summary,
             acceptanceCriteria: run.requirements.acceptanceCriteria,
+            constraints: run.requirements.constraints,
             outOfScope: run.requirements.outOfScope,
             openQuestions: run.requirements.openQuestions,
             digest: run.requirements.digest,

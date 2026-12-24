@@ -280,6 +280,7 @@ const REQUIREMENTS_OUTPUT = { summary: "Search the posts by title" };
 const REQUIREMENTS = {
   summary: "Search the posts by title",
   acceptanceCriteria: ["Typing in the box narrows the list to matching titles"],
+  constraints: [],
   outOfScope: ["Searching the body of a post"],
   openQuestions: [],
 };
