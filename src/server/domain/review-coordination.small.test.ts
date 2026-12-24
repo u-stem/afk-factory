@@ -10,6 +10,7 @@ import {
   combineReports,
   type CoordinationAnswer,
   DROP_REASON_MAX,
+  withUnread,
 } from "@/server/domain/review-coordination";
 
 const finding = (
@@ -39,8 +40,8 @@ const drop = (
 ): CoordinationAnswer["dropped"][number] => ({
   number,
   reason: "It cannot happen.",
-  path: null,
-  line: null,
+  path: "src/guard.ts",
+  line: 3,
   ...over,
 });
 
@@ -52,50 +53,40 @@ const titles = (findings: readonly ReviewFinding[]) =>
 
 describe("applyCoordination", () => {
   test("keeps every finding that the answer does not mention", () => {
-    expect(apply({})).toEqual({ findings: FINDINGS, dropped: [] });
-  });
-
-  test("drops a small finding for a reason alone", () => {
-    expect(apply({ dropped: [drop(2)] })).toEqual({
-      findings: [ONE, THREE],
-      dropped: [
-        { finding: TWO, reason: "It cannot happen.", path: null, line: null },
-      ],
+    expect(apply({})).toEqual({
+      findings: FINDINGS,
+      dropped: [],
+      merged: [],
     });
   });
 
-  test("drops a must finding with a place that exists", () => {
-    expect(
-      apply({ dropped: [drop(1, { path: "src/guard.ts", line: 3 })] }).dropped,
-    ).toEqual([
-      {
-        finding: ONE,
-        reason: "It cannot happen.",
-        path: "src/guard.ts",
-        line: 3,
-      },
-    ]);
+  test("drops a finding with a reason and a place that exists", () => {
+    expect(apply({ dropped: [drop(1)] })).toEqual({
+      findings: [TWO, THREE],
+      dropped: [
+        {
+          finding: ONE,
+          reason: "It cannot happen.",
+          path: "src/guard.ts",
+          line: 3,
+        },
+      ],
+      merged: [],
+    });
   });
 
   test.each([
-    ["no place", {}],
-    ["no line", { path: "src/guard.ts" }],
+    ["no place", { path: null, line: null }],
+    ["no file", { path: null }],
+    ["no line", { line: null }],
     ["a file that does not exist", { path: "src/gone.ts", line: 1 }],
     ["a line past the end", { path: "src/guard.ts", line: 4 }],
     ["line 0", { path: "src/guard.ts", line: 0 }],
     ["half a line", { path: "src/guard.ts", line: 1.5 }],
-  ])("keeps a must finding for %s", (_name, place) => {
-    expect(titles(apply({ dropped: [drop(1, place)] }).findings)).toEqual([
-      "One",
-      "Two",
-      "Three",
-    ]);
-  });
-
-  test("records no place that does not exist for a small finding", () => {
+  ])("keeps a finding of any label for %s", (_name, place) => {
     expect(
-      apply({ dropped: [drop(2, { path: "src/gone.ts", line: 1 })] }).dropped,
-    ).toMatchObject([{ path: null, line: null }]);
+      apply({ dropped: [drop(1, place), drop(3, place)] }).findings,
+    ).toEqual(FINDINGS);
   });
 
   test("keeps a finding without a reason to drop it", () => {
@@ -130,6 +121,13 @@ describe("applyCoordination", () => {
           .findings,
       ),
     ).toEqual(["One"]);
+  });
+
+  test("records what was merged into what, as the readers wrote it", () => {
+    expect(
+      apply({ merged: [{ keep: 3, duplicates: [1, 2], aspect: "design" }] })
+        .merged,
+    ).toEqual([{ kept: ONE, duplicates: [THREE, TWO] }]);
   });
 
   test("keeps the named finding among those with the same label", () => {
@@ -262,15 +260,15 @@ describe("combineReports", () => {
     ).toBe("Base.\n\n: Design.");
   });
 
+  const many = (name: string, length: number) =>
+    Array.from({ length }, (_, index) => `${name}${index}`);
+
   test("takes what was checked from each report in turn, once each, up to the limit", () => {
-    const many = Array.from(
-      { length: REVIEW_REPORT_LIMITS.checked },
-      (_, index) => `b${index}`,
-    );
+    const { checked } = REVIEW_REPORT_LIMITS;
     const combined = combineReports(
       [
-        report({ checked: many }),
-        report({ checked: ["d0", "b0"], unverified: ["u"] }),
+        report({ checked: many("b", checked) }),
+        report({ checked: ["d0", "b0"] }),
       ],
       null,
       FACTS,
@@ -279,14 +277,60 @@ describe("combineReports", () => {
     expect([
       combined?.checked.slice(0, 4),
       combined?.checked.length,
-      combined?.unverified,
       combined?.truncated,
-    ]).toEqual([
-      ["b0", "d0", "b1", "b2"],
-      REVIEW_REPORT_LIMITS.checked,
-      ["u"],
-      false,
+    ]).toEqual([["b0", "d0", "b1", "b2"], checked, false]);
+  });
+
+  test("keeps every line of the impact, wherever a reader wrote it", () => {
+    const impact = ["**影響**: a", "影響: b", "**影響**: c"];
+    const { checked } = REVIEW_REPORT_LIMITS;
+    const combined = combineReports(
+      [
+        report({ checked: [...many("b", checked), ...impact] }),
+        report({ checked: many("d", checked) }),
+      ],
+      null,
+      FACTS,
+    );
+
+    expect(combined?.checked.slice(0, 3)).toEqual(impact);
+  });
+
+  test("marks the report as cut when something unverified does not fit", () => {
+    const { unverified } = REVIEW_REPORT_LIMITS;
+    const lists = [many("b", unverified), many("d", unverified)];
+
+    expect(
+      [lists.slice(0, 1), lists].map((each) => {
+        const combined = combineReports(
+          each.map((one) => report({ unverified: one })),
+          null,
+          FACTS,
+        );
+        return [combined?.unverified.slice(0, 2), combined?.truncated];
+      }),
+    ).toEqual([
+      [["b0", "b1"], false],
+      [["b0", "d0"], true],
     ]);
+  });
+
+  test("does not lose all the findings of one reader to the limit", () => {
+    const { findings } = REVIEW_REPORT_LIMITS;
+    const combined = combineReports(
+      ["B", "D"].map((name) =>
+        report({
+          findings: many(name, findings).map((title) => finding(title)),
+        }),
+      ),
+      null,
+      FACTS,
+    );
+
+    expect([
+      combined?.findings.filter(({ title }) => title.startsWith("D")).length,
+      combined?.truncated,
+    ]).toEqual([findings / 2, true]);
   });
 
   test("stays marked as cut when a report was cut", () => {
@@ -300,5 +344,50 @@ describe("combineReports", () => {
     expect(
       combineReports([BASE], { summary: "", findings: [] }, FACTS),
     ).toBeUndefined();
+  });
+});
+
+describe("withUnread", () => {
+  const REPORT = combineReports(
+    [
+      {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "Base.",
+        findings: [],
+        unverified: ["u"],
+        checked: [],
+        ciFailed: false,
+        aspects: ["acceptance", "impact"],
+        headSha: "a".repeat(40),
+        mode: "read_only",
+        executed: false,
+        ranPrCode: null,
+        previous: null,
+        unstructured: false,
+        truncated: false,
+      },
+    ],
+    null,
+    {
+      headSha: "a".repeat(40),
+      mode: "read_only",
+      executed: false,
+      ranCommand: false,
+      stopReason: null,
+      ciFailed: false,
+      aspects: ["acceptance", "impact"],
+    },
+  );
+
+  test("says first which stances were not read, and nothing when all were", () => {
+    expect(
+      ([[], ["design", "security"]] as const).map(
+        (unread) => REPORT && withUnread(REPORT, unread).unverified,
+      ),
+    ).toEqual([
+      ["u"],
+      ["次の立場では、読み終えられませんでした: 設計した人、攻撃する人", "u"],
+    ]);
   });
 });

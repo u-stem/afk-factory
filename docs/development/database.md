@@ -2842,6 +2842,7 @@
 - PR 前のレビューの読み手（[pipeline.md](../factory/pipeline.md) の「読み手とまとめ役」）を持つ
   - 読み手が1人のレビューも、1行を持つ
   - 見送ったレビューは、行を持たない
+    - 例外は、1人目の途中で止まり、再開で見送ったレビューである
 - 1人目を起こす前に、割り振りの行をすべて足し、終えるたびに結果を書く
   - 一時停止の後に再開した実行が、同じ割り振りで、残りから続けるため
 - 主キーは `(run_id, head_sha, reader_index)` である
@@ -2857,8 +2858,9 @@
 | `outcome`   | text    | NOT NULL。結果。`finished`、`failed`、`not_started`               |
 | `reason`    | text    | 終えられなかった理由。`failed` の行だけが持つ                     |
 | `dropped`   | text    | 落とした指摘の JSON 文字列。`finished` の行だけが持つ             |
-| `cost_usd`  | real    | NOT NULL。まとめ役が使った金額（米ドル）。起こさなかった行は 0    |
-| `active_ms` | integer | NOT NULL。まとめ役が使った時間（ミリ秒）。起こさなかった行は 0    |
+| `merged`    | text    | 1つにまとめた指摘の組の JSON 文字列。`finished` の行だけが持つ    |
+| `cost_usd`  | real    | NOT NULL。まとめ役が使った金額（米ドル）                          |
+| `active_ms` | integer | NOT NULL。まとめ役が使った時間（ミリ秒）                          |
 
 - PR 前のレビューのまとめ役（[pipeline.md](../factory/pipeline.md) の「読み手とまとめ役」）の結果を持つ
   - 起こす必要がなかったレビューは、行を持たない
@@ -2866,7 +2868,9 @@
   - 先頭の `run_id` が外部キーの子の列を兼ねる
 - `dropped` は、指摘と、落とした理由と、起きないことを示すコードの場所を持つ
   - 形は、domain の `DroppedFinding` である
-  - 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の記録として読む
+- `merged` は、残した指摘と、同じことを言うとして除いた指摘を持つ
+  - 形は、domain の `MergedFindings` である
+- 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の記録として読む
 
 ### pre_pr_review_fixes
 

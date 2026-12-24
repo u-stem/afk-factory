@@ -15,6 +15,7 @@ import {
   constraintLines,
   REVIEW_COPIES_LINE,
   REVIEW_GENERAL_LINE,
+  REVIEW_NO_TASTE_SENTENCE,
   REVIEW_REMEMBER_LINE,
   REVIEW_TAMPERING_LINE,
   reviewReportFieldLines,
@@ -262,7 +263,7 @@ function extraReader(
             `- 人が承認した受け入れ条件と守る条件が、${tags.join(" と ")} の区切りの中にあります。条件ごとに満たしているかは、別のエージェントが確かめます。`,
           ]),
     ],
-    everyStance: [],
+    everyStance: [`- ${REVIEW_NO_TASTE_SENTENCE}`],
   };
 }
 

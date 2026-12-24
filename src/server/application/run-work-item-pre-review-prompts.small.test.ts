@@ -219,8 +219,9 @@ describe("preReviewPrompt for several readers", () => {
         REVIEW_COPIES_LINE,
         "その作業項目を満たしているかも見てください",
         "条件ごとに、変更が満たしているかを確かめてください",
+        "\n\n- 好みは避け、直す理由を言えるものだけを挙げてください。\n\n",
       ].map((part) => prompt.includes(part)),
-    ).toEqual([true, true, false, false, false, false, false, false]);
+    ).toEqual([true, true, false, false, false, false, false, false, true]);
   });
 
   test.each([

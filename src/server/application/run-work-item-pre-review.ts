@@ -243,11 +243,17 @@ export async function reviewBeforePullRequest(
       );
     }
   };
-  const skipped = prePrReviewSkipReason({
-    empty: diff?.length === 0,
-    budgetLeftUsd: leftOf(() => context.usage.budgetLeft()),
-    timeLeftMs: leftOf(() => context.usage.timeLeft()),
-  });
+  // 終えた読み手がいれば、残りが足りなくても見送らない。止まる前に見つけた指摘を、捨てないため。残りの読み手を起こせるかは、読み手ごとに決める。
+  const started = deps.reviewReaders
+    .list({ runId: run.id, headSha: head })
+    .some(({ outcome }) => outcome === "finished");
+  const skipped = started
+    ? undefined
+    : prePrReviewSkipReason({
+        empty: diff?.length === 0,
+        budgetLeftUsd: leftOf(() => context.usage.budgetLeft()),
+        timeLeftMs: leftOf(() => context.usage.timeLeft()),
+      });
   if (skipped !== undefined) {
     // 見送りの記録より先に書く。見送りの記録があるコミットは、次の入口が何もしないので、後だと、間で止まったときに抜ける。
     recordReviewNotRun(context, head);

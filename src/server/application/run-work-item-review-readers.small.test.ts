@@ -19,6 +19,7 @@ import {
   readChange,
   type ReadingTarget,
 } from "@/server/application/run-work-item-review-readers";
+import type { CombinedChanges } from "@/server/application/run-work-item-siblings";
 import { NO_MEASURE } from "@/server/application/split-parent-records";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
@@ -26,7 +27,6 @@ import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
 const NOW = new Date("2026-12-24T09:00:00.000Z");
 const AT = { runId: "run-1", headSha: HEAD };
-const NOTHING = { costUsd: 0, activeMs: 0 };
 const PATCH = "/data/runs/run-1/pre-pr-review.patch";
 
 const COMPLETED = {
@@ -42,6 +42,7 @@ const COMPLETED = {
 // 読み手とまとめ役が、起こした順に行うこと。省いた欄は、何も使わず、指摘のない報告を返す。
 type Act = {
   readonly costUsd?: number;
+  readonly activeMs?: number;
   readonly throws?: Error;
   readonly answers?: readonly unknown[];
 };
@@ -67,11 +68,24 @@ function setUp(
   options: {
     readonly aspects?: readonly ReviewAspect[];
     readonly budgetLeft?: number;
+    readonly timeLeft?: number;
+    /** この先頭より前のレビューが使った金額。 */
+    readonly recordedUsd?: number;
     readonly target?: Partial<ReadingTarget>;
   } = {},
 ) {
   const readers = createFakeReviewReaders();
-  const sessions = createFakeRunSessions([]);
+  const recordedUsd = options.recordedUsd ?? 0;
+  const sessions = createFakeRunSessions([
+    {
+      runId: "run-1",
+      role: "pre_review",
+      sessionId: "old",
+      settledCostUsd: 0,
+      costUsd: recordedUsd,
+      activeMs: 0,
+    },
+  ]);
   const opened: (SecondarySessionOptions | undefined)[] = [];
   const prompts: string[] = [];
   const readable: (readonly string[] | undefined)[] = [];
@@ -96,7 +110,7 @@ function setUp(
           sessionId: "s",
           settledCostUsd: 0,
           costUsd: (row?.costUsd ?? 0) + (act.costUsd ?? 0),
-          activeMs: (row?.activeMs ?? 0) + 1000,
+          activeMs: (row?.activeMs ?? 0) + (act.activeMs ?? 1000),
         });
         if (act.throws !== undefined) throw act.throws;
         return COMPLETED;
@@ -118,7 +132,7 @@ function setUp(
     usage: {
       ...fakeContext(NOW).usage,
       budgetLeft: () => options.budgetLeft ?? 100,
-      timeLeft: () => 100 * 60_000,
+      timeLeft: () => options.timeLeft ?? 100 * 60_000,
     },
     secondarySession: (_role, sessionOptions) => open(sessionOptions),
     deps: {
@@ -128,8 +142,9 @@ function setUp(
       reviewCoordination: REVIEW_COORDINATION_FORMAT,
       git: {
         ...NO_GIT,
-        readFile: async (_repository, _sha, path) =>
-          path === "src/guard.ts" ? "a\nb\nc\n" : undefined,
+        // 変更を適用した後のコミットにだけあるファイル。
+        readFile: async (_repository, sha, path) =>
+          sha === HEAD && path === "src/guard.ts" ? "a\nb\nc\n" : undefined,
       },
       logError: (message, error) => {
         logged.push(`${message} ${String(error)}`);
@@ -138,7 +153,7 @@ function setUp(
   });
   const target: ReadingTarget = {
     head: HEAD,
-    recorded: NOTHING,
+    recorded: { costUsd: recordedUsd, activeMs: 0 },
     measure: {
       ...NO_MEASURE,
       acceptanceCriteria: ["The list is sorted"],
@@ -193,6 +208,16 @@ const coordinated = (over: object = {}): Act => ({
   costUsd: 0.2,
   answers: [{ summary: "All in all.", merged: [], dropped: [], ...over }],
 });
+
+// 最後に着いたサブ項目に渡す、ほかのサブ項目の変更。
+const COMBINED: CombinedChanges = {
+  siblings: [
+    { order: 2, title: "List", file: "/data/sibling.patch", lines: 3 },
+  ],
+  criteria: [],
+  impact: "",
+  nameUses: null,
+};
 
 describe("readChange with the usual aspects only", () => {
   const usual = { aspects: ["acceptance", "impact"] } as const;
@@ -319,6 +344,7 @@ describe("readChange with more aspects", () => {
             line: 2,
           },
         ],
+        merged: [],
       },
     ]);
   });
@@ -362,11 +388,13 @@ describe("readChange with more aspects", () => {
     expect([
       titlesOf(result),
       result.outcome === "reviewed" && result.report.aspects,
+      result.outcome === "reviewed" && result.report.unverified,
       world.outcomes(),
       world.logged,
     ]).toEqual([
       ["One", "Three"],
       ["acceptance", "impact", "security"],
+      ["次の立場では、読み終えられませんでした: 設計した人"],
       ["acceptance+impact: finished", "design: failed", "security: finished"],
       [
         "The design reader of the pre-PR review of run run-1 did not finish: reason=budget_cap",
@@ -374,13 +402,21 @@ describe("readChange with more aspects", () => {
     ]);
   });
 
-  test("returns the report of the only reader that finished as it is", async () => {
+  test("returns the report of the only reader that finished, with what was not read", async () => {
     const failure = () => ({ throws: new RunFailure("agent_error", "x") });
     const world = setUp([THREE[0] ?? {}, failure(), failure()]);
 
     const result = await world.read();
 
-    expect([titlesOf(result), world.opened.length]).toEqual([["One"], 3]);
+    expect([
+      titlesOf(result),
+      world.opened.length,
+      result.outcome === "reviewed" && result.report.unverified,
+    ]).toEqual([
+      ["One"],
+      3,
+      ["次の立場では、読み終えられませんでした: 設計した人、攻撃する人"],
+    ]);
   });
 
   test("fails when the reader of the usual aspects fails, without the others", async () => {
@@ -416,7 +452,7 @@ describe("readChange with more aspects", () => {
   test("uses the findings as they are when too little is left for the coordinator", async () => {
     const world = setUp([
       { ...THREE[0], costUsd: 2 },
-      { ...THREE[1], costUsd: 2.5 },
+      { ...THREE[1], costUsd: 2.6 },
     ]);
 
     const result = await world.read();
@@ -428,12 +464,59 @@ describe("readChange with more aspects", () => {
   });
 
   test("plans fewer readers when the run has little left", async () => {
-    // PR の文を書かせる分を除くと、いつもの読み手と、まとめ役と、足した1人の分だけが残る。
-    const world = setUp([], { budgetLeft: 4 });
+    // 指摘の直しと PR の文の分(2ドルと20分)を除くと、いつもの読み手と、まとめ役と、足した1人の分だけが残る。
+    const planned = [
+      { budgetLeft: 2 + 1 + 0.9 * 2 },
+      { timeLeft: (20 + 3 + 1.4 * 2) * 60_000 },
+    ].map(async (left) => {
+      const world = setUp([], left);
+      await world.read();
+      return world.readers.list(AT).map(({ aspects }) => aspects.join("+"));
+    });
+
+    expect(await Promise.all(planned)).toEqual([
+      ["acceptance+impact+security", "design"],
+      ["acceptance+impact+security", "design"],
+    ]);
+  });
+
+  test("caps an added reader at what is left after the coordinator", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2 },
+      { ...THREE[1], costUsd: 0.8 },
+      { ...THREE[2] },
+      coordinated(),
+    ]);
 
     await world.read();
 
-    expect(world.readers.list(AT)[0]?.aspects).toContain("security");
+    // 5 - 2.8 - 1 = 1.2 が、3人目の残りである。
+    expect(world.opened[2]?.cap?.budgetUsd?.toFixed(2)).toBe("4.00");
+  });
+
+  test("does not count what the reviews of the heads before this one spent", async () => {
+    const world = setUp([...THREE, coordinated()], { recordedUsd: 4 });
+
+    await world.read();
+
+    expect([
+      world.outcomes().every((one) => one.endsWith("finished")),
+      world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
+    ]).toEqual([true, ["6.00", "6.00", "6.60", "6.80"]]);
+  });
+
+  test("opens the coordinator with what is left when a reader went a little over", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2 },
+      { ...THREE[1], costUsd: 2.2 },
+      coordinated(),
+    ]);
+
+    await world.read();
+
+    expect(
+      world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
+    ).toEqual(["2.00", "3.50", "5.00"]);
   });
 
   test("uses the findings as they are when the coordinator fails", async () => {
@@ -509,7 +592,143 @@ describe("readChange with more aspects", () => {
   });
 });
 
+describe("readChange after a pause", () => {
+  const stop = (costUsd: number): Act => ({
+    costUsd,
+    throws: new RunStopped(),
+  });
+
+  test("does not take what the stopped reader spent off its cap twice", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2 },
+      { ...THREE[1], costUsd: 0.5 },
+      stop(0.4),
+    ]);
+    await thrown(world.read());
+    world.next([THREE[2] ?? {}, coordinated()]);
+
+    await world.read();
+
+    // 前の2人の2.5に、3人目の上限1.5を足した値で、止まる前と同じである。
+    expect(
+      world.opened.slice(2, 4).map((one) => one?.cap?.budgetUsd?.toFixed(2)),
+    ).toEqual(["4.00", "4.00"]);
+  });
+
+  test("puts down what a reader spent before the pause when it is not opened again", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2 },
+      { ...THREE[1], costUsd: 0.8 },
+      stop(0.3),
+    ]);
+    await thrown(world.read());
+    world.next([coordinated()]);
+
+    await world.read();
+
+    const last = world.readers.list(AT)[2];
+    expect([
+      last?.outcome,
+      last?.outcome !== "planned" && last?.costUsd.toFixed(2),
+      world.opened.at(-1)?.cap?.budgetUsd?.toFixed(2),
+    ]).toEqual(["not_started", "0.30", "4.10"]);
+  });
+
+  test("goes on with the coordinator under the cap it had before the pause", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2 },
+      { ...THREE[1], costUsd: 1.5 },
+      stop(0.4),
+    ]);
+    await thrown(world.read());
+    world.next([coordinated()]);
+
+    await world.read();
+
+    expect([
+      world.opened.slice(2).map((one) => one?.cap?.budgetUsd?.toFixed(2)),
+      world.readers.findCoordination(AT)?.costUsd.toFixed(2),
+    ]).toEqual([["4.50", "4.50"], "0.60"]);
+  });
+
+  test("puts down what the coordinator spent before the pause when it is not opened again", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2 },
+      { ...THREE[1], costUsd: 1.5 },
+      stop(1.2),
+    ]);
+    await thrown(world.read());
+
+    await world.read();
+
+    expect(world.readers.findCoordination(AT)).toEqual({
+      coordination: { outcome: "not_started" },
+      costUsd: expect.closeTo(1.2),
+      activeMs: 1000,
+    });
+  });
+});
+
 describe("what readChange hands to each reader", () => {
+  test("hands the design, the mutants and the other changes to one reader each", async () => {
+    const world = setUp([{}, {}, {}], {
+      target: {
+        design: {
+          design: {
+            summary: "Add a search box",
+            approach: "Filter the list.",
+            files: [],
+            openQuestions: [],
+          },
+          sections: [],
+          shared: false,
+        },
+        survivors: {
+          mutants: [
+            {
+              path: "src/a.ts",
+              start: { line: 1, column: 1 },
+              end: { line: 1, column: 2 },
+              mutator: "M",
+              original: "x",
+              replacement: "y",
+            },
+          ],
+          omitted: 0,
+        },
+        combined: COMBINED,
+      },
+    });
+
+    await world.read();
+
+    expect(
+      [
+        "Filter the list.",
+        "<surviving-mutants-",
+        "レビューに着いた最後のサブ項目です。",
+      ].map((part) =>
+        [0, 2, 4].map((index) => world.prompts[index]?.includes(part)),
+      ),
+    ).toEqual([
+      [false, true, false],
+      [true, false, false],
+      [true, false, false],
+    ]);
+  });
+
+  test("asks only the reader of the usual aspects for a line on each criterion", async () => {
+    const world = setUp([{}, {}, {}]);
+
+    await world.read();
+
+    expect(
+      [1, 3, 5].map((index) =>
+        world.prompts[index]?.includes("条件ごとに1行ずつ"),
+      ),
+    ).toEqual([true, false, false]);
+  });
+
   test("asks only the reader of the usual aspects to check the criteria", async () => {
     const world = setUp([{}, {}, {}]);
 
@@ -552,7 +771,7 @@ describe("partialReviewLines", () => {
   test("names the stances that were not read, and the coordinator that did not finish", async () => {
     const world = setUp([
       { ...THREE[0], costUsd: 2 },
-      { ...THREE[1], costUsd: 2.5 },
+      { ...THREE[1], costUsd: 2.6 },
     ]);
     await world.read();
 

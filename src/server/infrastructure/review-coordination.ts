@@ -2,7 +2,10 @@ import { z } from "zod";
 
 import type { ReviewCoordinationFormat } from "@/server/application/ports/review-coordination-format";
 import { REVIEW_ASPECTS } from "@/server/domain/review-aspect";
-import type { DroppedFinding } from "@/server/domain/review-coordination";
+import type {
+  DroppedFinding,
+  MergedFindings,
+} from "@/server/domain/review-coordination";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 import { storedFindingSchema } from "@/server/infrastructure/review-report";
 
@@ -60,10 +63,29 @@ const storedDropped = z.array(
   z.object({
     finding: storedFindingSchema,
     reason: z.string(),
-    path: z.string().nullable(),
-    line: z.number().nullable(),
+    path: z.string(),
+    line: z.number(),
   }),
 );
+
+const storedMerged = z.array(
+  z.object({
+    kept: storedFindingSchema,
+    duplicates: z.array(storedFindingSchema),
+  }),
+);
+
+function parseStored<T>(
+  schema: z.ZodType<T>,
+  text: string | null,
+): T | undefined {
+  if (text === null) return undefined;
+  try {
+    return schema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * 保存した、まとめ役が落とした指摘を読み戻す。
@@ -74,10 +96,17 @@ const storedDropped = z.array(
 export function parseStoredDroppedFindings(
   text: string | null,
 ): readonly DroppedFinding[] | undefined {
-  if (text === null) return undefined;
-  try {
-    return storedDropped.safeParse(JSON.parse(text)).data;
-  } catch {
-    return undefined;
-  }
+  return parseStored(storedDropped, text);
+}
+
+/**
+ * 保存した、まとめ役がまとめた組を読み戻す。
+ *
+ * @param text `pre_pr_review_coordinations.merged` の値。
+ * @returns まとめた組。値がないか、形が合わなければ undefined。
+ */
+export function parseStoredMergedFindings(
+  text: string | null,
+): readonly MergedFindings[] | undefined {
+  return parseStored(storedMerged, text);
 }

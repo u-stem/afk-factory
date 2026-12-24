@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
+import type { ReviewReaderRepository } from "@/server/application/ports/review-reader-repository";
 import type { RunSession } from "@/server/application/ports/run-session-repository";
 import { RunStopped } from "@/server/application/run-control";
 import {
@@ -16,6 +17,7 @@ import {
   BRANCH,
   createFakeMutationTests,
   createFakePrePrReviews,
+  createFakeReviewReaders,
   createFakeRunRequirements,
   createFakeRunSessions,
   fakeContext,
@@ -128,6 +130,8 @@ type Options = {
     RunRequirements,
     "acceptanceCriteria" | "approvedAt" | "approvedDigest" | "digest"
   >;
+  /** 読み手の記録。省くと、空である。 */
+  readonly readers?: ReviewReaderRepository;
   /** 設計で分けたサブ項目の実行にする。値は、着いたときに読む、ほかのサブ項目。 */
   readonly siblings?: readonly SplitSibling[];
 };
@@ -291,6 +295,9 @@ function setUp(options: Options = {}) {
         }),
       },
       prePrReviews: reviews,
+      ...(options.readers === undefined
+        ? {}
+        : { reviewReaders: options.readers }),
       mutationTests,
       mutationReport: {
         clear: async () => {},
@@ -449,6 +456,44 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
     (error: unknown) => error,
   );
 }
+
+describe("reviewBeforePullRequest after a pause with little left", () => {
+  const AT = { runId: "run-1", headSha: HEAD };
+
+  // 1人目が終えた後か、終える前に止まり、実行の残りが、レビューの上限に足りなくなった実行。
+  async function resumed(finished: boolean) {
+    const readers = createFakeReviewReaders();
+    readers.plan(AT, [["acceptance", "impact"], ["design"]], NOW);
+    if (finished) {
+      readers.finish(AT, {
+        index: 0,
+        aspects: ["acceptance", "impact"],
+        costUsd: 0.5,
+        activeMs: 1000,
+        outcome: "finished",
+        reason: null,
+        report: { ...REPORT, summary: "Found before the pause." },
+      });
+    }
+    const world = setUp({ budgetLeft: 1, readers });
+    await world.run();
+    return world.reviews.rows()[0];
+  }
+
+  test("keeps what a reader found before the pause", async () => {
+    expect(await resumed(true)).toMatchObject({
+      outcome: "reviewed",
+      report: { summary: "Found before the pause." },
+    });
+  });
+
+  test("skips when no reader has finished", async () => {
+    expect(await resumed(false)).toMatchObject({
+      outcome: "skipped",
+      reason: "budget_short",
+    });
+  });
+});
 
 describe("reviewBeforePullRequest and the uses of the changed names", () => {
   test("hands the uses of the names that changed since the commit that was taken in", async () => {

@@ -4,6 +4,7 @@ CREATE TABLE `pre_pr_review_coordinations` (
 	`outcome` text NOT NULL,
 	`reason` text,
 	`dropped` text,
+	`merged` text,
 	`cost_usd` real NOT NULL,
 	`active_ms` integer NOT NULL,
 	PRIMARY KEY(`run_id`, `head_sha`),

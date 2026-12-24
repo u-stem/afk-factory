@@ -1,7 +1,6 @@
 import type { PrePrReviewFailureReason } from "@/server/domain/pre-pr-review";
 import {
   FINDING_LABELS,
-  REVIEW_REPORT_LIMITS,
   type ReviewFinding,
   type ReviewReport,
   type ReviewReportDraft,
@@ -9,6 +8,8 @@ import {
   toReviewReport,
 } from "@/server/domain/pull-request-review";
 import {
+  IMPACT_NOTE,
+  REVIEW_ASPECT_STANCES,
   REVIEW_ASPECTS,
   type ReviewAspect,
 } from "@/server/domain/review-aspect";
@@ -48,9 +49,17 @@ export type CoordinationAnswer = {
 export type DroppedFinding = {
   readonly finding: ReviewFinding;
   readonly reason: string;
-  /** 起きないことを示すコードの場所。`must` の指摘は、必ず持つ。 */
-  readonly path: string | null;
-  readonly line: number | null;
+  /** 起きないことを示すコードの場所。 */
+  readonly path: string;
+  readonly line: number;
+};
+
+/** まとめ役が1つにまとめた指摘の組。 */
+export type MergedFindings = {
+  /** 残した指摘。 */
+  readonly kept: ReviewFinding;
+  /** 同じことを言うとして、除いた指摘。 */
+  readonly duplicates: readonly ReviewFinding[];
 };
 
 /**
@@ -62,6 +71,7 @@ export type Coordination =
   | {
       readonly outcome: "finished";
       readonly dropped: readonly DroppedFinding[];
+      readonly merged: readonly MergedFindings[];
     }
   | { readonly outcome: "failed"; readonly reason: PrePrReviewFailureReason }
   // 残りが足りずに、起こさなかった。
@@ -98,14 +108,14 @@ function aspectOfGroup(
  * まとめ役の答えを、読み手の指摘に当てる。
  *
  * まとめ役の答えは、エージェントが書いたものなので、次の決まりに合う分だけを使う。合わない分の指摘は、そのまま残す。
- * - 落とす指摘は、理由を持つ。`must` は、起きないことを示すコードの、本当にあるファイルと行も持つ
+ * - 落とす指摘は、理由と、起きないことを示すコードの、本当にあるファイルと行を持つ
  * - 1つの指摘は、1回だけ使う。落とした指摘は、組に入れない
  * - 組は、残す指摘より重い印の指摘があれば、いちばん重い指摘を残す。まとめて、印を軽くしないためである
  *
  * @param findings 読み手の指摘。番号は、並びの 1 から数えた位置である。
  * @param answer まとめ役の答え。
  * @param lines 答えが挙げた場所のファイルの、行の数。ないファイルは持たない。
- * @returns 残す指摘と、落とした指摘。落とした指摘の場所は、本当にあるものだけを残す。
+ * @returns 残す指摘と、落とした指摘と、まとめた組。
  */
 export function applyCoordination(
   findings: readonly ReviewFinding[],
@@ -114,6 +124,7 @@ export function applyCoordination(
 ): {
   readonly findings: readonly ReviewFinding[];
   readonly dropped: readonly DroppedFinding[];
+  readonly merged: readonly MergedFindings[];
 } {
   // 残っている指摘。使った番号を除いていく。
   const left = new Map(findings.map((finding, index) => [index + 1, finding]));
@@ -122,18 +133,12 @@ export function applyCoordination(
     const reason = toSingleLine(one.reason, DROP_REASON_MAX);
     if (finding === undefined || one.reason.trim() === "") return [];
     const place = existingPlace(one, lines);
-    if (finding.label === "must" && place === undefined) return [];
+    if (place === undefined) return [];
     left.delete(one.number);
-    return [
-      {
-        finding,
-        reason,
-        path: place?.path ?? null,
-        line: place?.line ?? null,
-      },
-    ];
+    return [{ finding, reason, ...place }];
   });
   const used = new Set<number>();
+  const merged: MergedFindings[] = [];
   for (const { keep, duplicates, aspect } of answer.merged) {
     const members = [...new Set([keep, ...duplicates])].flatMap((number) => {
       const finding = left.get(number);
@@ -152,6 +157,12 @@ export function applyCoordination(
       if (number !== kept.number) left.delete(number);
       used.add(number);
     }
+    merged.push({
+      kept: kept.finding,
+      duplicates: members
+        .filter(({ number }) => number !== kept.number)
+        .map(({ finding }) => finding),
+    });
     left.set(kept.number, {
       ...kept.finding,
       aspect: aspectOfGroup(
@@ -160,19 +171,61 @@ export function applyCoordination(
       ),
     });
   }
-  return { findings: [...left.values()], dropped };
+  return { findings: [...left.values()], dropped, merged };
 }
 
-// 読み手ごとの並びから、先頭から1件ずつ順に取る。読み手は、大事なものから並べているためである。同じ文は、1回だけ取る。
-function interleaved(
-  lists: readonly (readonly string[])[],
-  most: number,
-): readonly string[] {
+// 読み手ごとの並びから、先頭から1件ずつ順に取る。読み手は、大事なものから並べているためである。
+// 上限で落とすのは後ろなので、つなげるだけだと、後の読み手の分が、まるごと落ちる。
+function interleaved<T>(lists: readonly (readonly T[])[]): readonly T[] {
   const longest = Math.max(0, ...lists.map((list) => list.length));
   const turns = Array.from({ length: longest }, (_, turn) =>
     lists.flatMap((list) => list.slice(turn, turn + 1)),
   );
-  return [...new Set(turns.flat())].slice(0, most);
+  return turns.flat();
+}
+
+/**
+ * 読み手の指摘を、読み手ごとに1件ずつ交互に並べる。まとめ役に渡す番号も、この並びで付ける。
+ *
+ * @param reports 終えた読み手の報告。
+ */
+export function findingsOf(
+  reports: readonly ReviewReport[],
+): readonly ReviewFinding[] {
+  return interleaved(reports.map(({ findings }) => findings));
+}
+
+// 確かめたことの並び。同じ文は1つにし、影響の一覧を先に置く。
+// 影響の一覧は、問題がなくても残すと決めた成果物なので、件数の上限で落とさない。
+function checkedOf(reports: readonly ReviewReport[]): readonly string[] {
+  const all = [...new Set(interleaved(reports.map(({ checked }) => checked)))];
+  return [
+    ...all.filter((text) => IMPACT_NOTE.test(text)),
+    ...all.filter((text) => !IMPACT_NOTE.test(text)),
+  ];
+}
+
+/**
+ * 読めなかった立場を、確かめていないことの先頭に足す。
+ *
+ * 報告だけを読む人が、すべての立場で読んだと思わないようにする。
+ *
+ * @param report 報告。
+ * @param unread 読めなかった観点(`unreadAspects`)。空なら、報告をそのまま返す。
+ */
+export function withUnread(
+  report: ReviewReport,
+  unread: readonly ReviewAspect[],
+): ReviewReport {
+  if (unread.length === 0) return report;
+  const stances = unread.map((aspect) => REVIEW_ASPECT_STANCES[aspect]);
+  return {
+    ...report,
+    unverified: [
+      `次の立場では、読み終えられませんでした: ${stances.join("、")}`,
+      ...report.unverified,
+    ],
+  };
 }
 
 // まとめ役の概要がないときの概要。いつもの読み手の概要に、ほかの読み手の結論を続ける。
@@ -191,7 +244,7 @@ function joinedSummary(reports: readonly ReviewReport[]): string {
  * 読み手の報告を、1つの報告にする。
  *
  * 件数と長さの上限は、1人の報告と同じである(`toReviewReport`)。
- * 確かめていないことと、確かめたことは、読み手ごとに大事なものから取る。上限を超えた分は、省いた印(`truncated`)を付けずに落とす。どれも、1人の上限には収まっているためである。
+ * どの欄も、読み手ごとに1件ずつ交互に取る。確かめたことは、影響の一覧を先に取る。
  *
  * @param reports 終えた読み手の報告。1件以上で、先頭は、いつもの読み手のものである。
  * @param coordinated まとめ役が残した指摘と、書いた概要。まとめ役がいないか、終えられなかったときは null で、すべての指摘をそのまま使う。
@@ -206,19 +259,13 @@ export function combineReports(
   } | null,
   facts: ReviewReportFacts,
 ): ReviewReport | undefined {
-  const { unverified, checked } = REVIEW_REPORT_LIMITS;
   const draft: ReviewReportDraft = {
     summary: coordinated?.summary ?? joinedSummary(reports),
-    findings:
-      coordinated?.findings ?? reports.flatMap(({ findings }) => findings),
-    unverified: interleaved(
-      reports.map((report) => report.unverified),
-      unverified,
-    ),
-    checked: interleaved(
-      reports.map((report) => report.checked),
-      checked,
-    ),
+    findings: coordinated?.findings ?? findingsOf(reports),
+    unverified: [
+      ...new Set(interleaved(reports.map(({ unverified }) => unverified))),
+    ],
+    checked: checkedOf(reports),
   };
   const combined = toReviewReport(draft, facts);
   return combined === undefined

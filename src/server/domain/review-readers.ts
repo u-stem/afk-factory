@@ -20,6 +20,7 @@ const MINUTE_MS = 60_000;
  * - `base`: いつもの観点を見る読み手の上限。1人だけのときと同じである。この読み手が終えられないと、レビュー全体が失敗になるので、下げない
  * - `extra`: 足した読み手1人の上限
  * - `coordinator`: まとめ役の上限。足した読み手が使い切らないように、先に取り置く
+ * - `coordinatorLeast`: 残りがこれに足りなければ、まとめ役を起こさない。読み手が上限を少し超えて終わり、取り置きに食い込んでも起こせるように、上限より下げる
  * - `least`: 残りがこれに足りなければ、読み手を起こさない
  * - `usual`: 読み手1人の、実績の平均。始める前に、起こせる人数を見積もるのに使う。上限で見積もると、足せる人数が減りすぎるためである
  * - `readers`: 読み手の人数の上限。まとめ役は数えない
@@ -32,6 +33,7 @@ export const REVIEW_READER_LIMITS = {
   },
   extra: { costUsd: 1.5, activeMs: 5 * MINUTE_MS },
   coordinator: { costUsd: 1, activeMs: 3 * MINUTE_MS },
+  coordinatorLeast: { costUsd: 0.5, activeMs: 1.5 * MINUTE_MS },
   least: { costUsd: 1, activeMs: 3 * MINUTE_MS },
   // 2026-12-24 までに終えた153件の平均(0.9ドル、1.4分)。
   usual: { costUsd: 0.9, activeMs: 1.4 * MINUTE_MS },

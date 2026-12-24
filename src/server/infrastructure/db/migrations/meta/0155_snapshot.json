@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4c88219d-c07c-4322-86b6-26751bd63ad0",
+  "id": "4d7c25c8-6c6d-453a-9118-e0348a8dbc34",
   "prevId": "43eeefb9-5a5f-441e-a395-bbf3a05c2d7f",
   "tables": {
     "audit_proposal_sightings": {
@@ -2169,6 +2169,13 @@
         },
         "dropped": {
           "name": "dropped",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merged": {
+          "name": "merged",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

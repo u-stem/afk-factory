@@ -28,10 +28,8 @@ import type { ApprovedMeasure } from "@/server/application/split-parent-records"
 import type { Survivors } from "@/server/domain/mutation-test";
 import type { NameUses } from "@/server/domain/name-uses";
 import type { ReviewDesign } from "@/server/domain/origin-request";
-import {
-  PRE_PR_REVIEW_LIMITS,
-  type PrePrReviewFailureReason,
-} from "@/server/domain/pre-pr-review";
+import type { PrePrReviewFailureReason } from "@/server/domain/pre-pr-review";
+import { PRE_PR_FIX_LIMITS } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   REVIEW_ASPECT_STANCES,
@@ -42,6 +40,8 @@ import {
   applyCoordination,
   combineReports,
   type Coordination,
+  findingsOf,
+  withUnread,
 } from "@/server/domain/review-coordination";
 import {
   covers,
@@ -132,9 +132,10 @@ export async function readChange(
     }
   }
   const reports = finished.map(({ report }) => report);
+  const unread = unreadAspects(deps.reviewReaders.list(at));
   const [only, ...others] = reports;
   if (only !== undefined && others.length === 0) {
-    return { outcome: "reviewed", report: only };
+    return { outcome: "reviewed", report: withUnread(only, unread) };
   }
   const coordinated = await coordinate(
     context,
@@ -153,7 +154,7 @@ export async function readChange(
   );
   return report === undefined
     ? { outcome: "failed", reason: "no_report" }
-    : { outcome: "reviewed", report };
+    : { outcome: "reviewed", report: withUnread(report, unread) };
 }
 
 const plus = (a: Spend, b: Spend): Spend => ({
@@ -161,13 +162,14 @@ const plus = (a: Spend, b: Spend): Spend => ({
   activeMs: a.activeMs + b.activeMs,
 });
 
-// レビューに使ってよい残り。レビュー全体の上限から使った分を引いた残りと、実行の残りから PR の文を書かせる予備を引いたものの、小さいほう。
+// いつもの読み手のほかに使ってよい残り。レビュー全体の上限から使った分を引いた残りと、実行の残りから、後の段の分を引いたものの、小さいほう。
+// 後の段は、指摘の直しと、PR の文である。読み手を足したために、見つけた指摘を直せなくなることを防ぐ。
 function leftForReview(context: RunContext, recorded: Spend): Spend {
-  const { reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
+  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
   const used = minus(roleUsageOf(context, ROLE), recorded);
   return least(minus(REVIEW_READER_LIMITS.total, used), {
-    costUsd: leftOf(() => context.usage.budgetLeft()) - reserveUsd,
-    activeMs: leftOf(() => context.usage.timeLeft()) - reserveMs,
+    costUsd: leftOf(() => context.usage.budgetLeft()) - capUsd - reserveUsd,
+    activeMs: leftOf(() => context.usage.timeLeft()) - capMs - reserveMs,
   });
 }
 
@@ -237,12 +239,13 @@ async function readAs(
   const isExtra = index > 0;
   // まとめ役の分は、先に取り置く。
   const spare = minus(leftForReview(context, target.recorded), coordinator);
+  // この読み手が、一時停止の前に使った分。`spare` からは、もう引いてある。
+  const spentBefore = minus(roleUsageOf(context, ROLE), before);
   if (isExtra && !covers(spare, needed)) {
     return {
       index,
       aspects,
-      costUsd: 0,
-      activeMs: 0,
+      ...spentBefore,
       outcome: "not_started",
       reason: null,
       report: null,
@@ -251,7 +254,8 @@ async function readAs(
   const session = openSession(
     context,
     before,
-    isExtra ? least(extra, spare) : base,
+    // 上限は、止まる前の分も含めて掛かる。
+    isExtra ? least(extra, plus(spare, spentBefore)) : base,
     onOutsideReads,
   );
   const part = isExtra ? `${aspects.join(" and ")} reader of the ` : "";
@@ -365,7 +369,7 @@ async function coordinate(
   onOutsideReads: (count: number) => void,
 ) {
   const { deps, run } = context;
-  const findings = reports.flatMap((report) => report.findings);
+  const findings = findingsOf(reports);
   if (findings.length === 0) return undefined;
   const save = (coordination: Coordination, spent: Spend) => {
     deps.reviewReaders.saveCoordination(
@@ -373,12 +377,20 @@ async function coordinate(
       { coordination, ...spent },
     );
   };
-  const cap = REVIEW_READER_LIMITS.coordinator;
-  if (!covers(leftForReview(context, target.recorded), cap)) {
-    save({ outcome: "not_started" }, { costUsd: 0, activeMs: 0 });
+  const { coordinator, coordinatorLeast } = REVIEW_READER_LIMITS;
+  const left = leftForReview(context, target.recorded);
+  // 一時停止の前に、まとめ役が使った分。
+  const spentBefore = minus(roleUsageOf(context, ROLE), before);
+  if (!covers(left, coordinatorLeast)) {
+    save({ outcome: "not_started" }, spentBefore);
     return undefined;
   }
-  const session = openSession(context, before, cap, onOutsideReads);
+  const session = openSession(
+    context,
+    before,
+    least(coordinator, plus(left, spentBefore)),
+    onOutsideReads,
+  );
   const asked = await untilFailure(context, "coordinator of the ", () =>
     askCoordinator(context, session, target, reports),
   );
@@ -394,7 +406,10 @@ async function coordinate(
     answer.dropped.flatMap(({ path }) => (path === null ? [] : [path])),
   );
   const applied = applyCoordination(findings, answer, lines);
-  save({ outcome: "finished", dropped: applied.dropped }, spent);
+  save(
+    { outcome: "finished", dropped: applied.dropped, merged: applied.merged },
+    spent,
+  );
   return { summary: answer.summary, findings: applied.findings };
 }
 
@@ -417,7 +432,7 @@ async function askCoordinator(
         criteria,
         constraints,
         reports,
-        findings: reports.flatMap((report) => report.findings),
+        findings: findingsOf(reports),
       },
       () => deps.ids.generate(),
     ),

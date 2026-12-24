@@ -181,8 +181,8 @@ describe("the coordination of a pre-PR review", () => {
       outcome: "finished",
       dropped: [
         { finding: FINDING, reason: "Guarded.", path: "src/b.ts", line: 2 },
-        { finding: FINDING, reason: "Guarded.", path: null, line: null },
       ],
+      merged: [{ kept: FINDING, duplicates: [FINDING] }],
     },
     ...SPENT,
   };
@@ -228,6 +228,10 @@ describe("the coordination of a pre-PR review", () => {
     [
       "no dropped findings",
       sql`UPDATE pre_pr_review_coordinations SET dropped = NULL`,
+    ],
+    [
+      "no merged findings",
+      sql`UPDATE pre_pr_review_coordinations SET merged = NULL`,
     ],
     [
       "an unknown outcome",

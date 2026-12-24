@@ -20,7 +20,10 @@ import {
   prePrReviewCoordinations,
   prePrReviewReaders,
 } from "@/server/infrastructure/db/schema";
-import { parseStoredDroppedFindings } from "@/server/infrastructure/review-coordination";
+import {
+  parseStoredDroppedFindings,
+  parseStoredMergedFindings,
+} from "@/server/infrastructure/review-coordination";
 import {
   parseStoredReviewReport,
   stringifyReviewReport,
@@ -56,8 +59,9 @@ function readCoordination(row: CoordinationRow): Coordination | undefined {
     return { outcome, reason };
   }
   const dropped = parseStoredDroppedFindings(row.dropped);
-  return outcome === "finished" && dropped !== undefined
-    ? { outcome, dropped }
+  const merged = parseStoredMergedFindings(row.merged);
+  return outcome === "finished" && dropped !== undefined && merged !== undefined
+    ? { outcome, dropped, merged }
     : undefined;
 }
 
@@ -157,6 +161,10 @@ export function createSqliteReviewReaderRepository(
         dropped:
           coordination.outcome === "finished"
             ? JSON.stringify(coordination.dropped)
+            : null,
+        merged:
+          coordination.outcome === "finished"
+            ? JSON.stringify(coordination.merged)
             : null,
         costUsd,
         activeMs,
