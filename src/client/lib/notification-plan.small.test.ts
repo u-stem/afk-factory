@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { planNotifications } from "@/client/lib/notification-plan";
+import {
+  KEPT_CI_FAILURES,
+  planNotifications,
+} from "@/client/lib/notification-plan";
 
 type Entry = { readonly key: string };
 
@@ -59,6 +62,43 @@ describe("planNotifications", () => {
     const gone = plan({ entries: [], handled: ["a"] });
 
     expect(plan({ entries: [A], handled: gone.handled }).show).toEqual([A]);
+  });
+
+  test("does not show a failed CI again after a request ended without a push", () => {
+    const failed: Entry = { key: "pull_request_ci_failed:run-1:abc:1" };
+    const told = plan({ entries: [failed] });
+    const gone = plan({
+      entries: [],
+      handled: told.handled,
+      shown: [failed.key],
+    });
+
+    expect(told.show).toEqual([failed]);
+    expect(gone.close).toEqual([failed.key]);
+    expect(plan({ entries: [failed], handled: gone.handled }).show).toEqual([]);
+  });
+
+  test("shows a failed CI that was found anew", () => {
+    const again: Entry = { key: "pull_request_ci_failed:run-1:abc:2" };
+
+    expect(
+      plan({
+        entries: [again],
+        handled: ["pull_request_ci_failed:run-1:abc:1"],
+      }).show,
+    ).toEqual([again]);
+  });
+
+  test("forgets the oldest failed CIs beyond the limit", () => {
+    const keys = Array.from(
+      { length: KEPT_CI_FAILURES + 1 },
+      (_, index) => `pull_request_ci_failed:run-${index}:abc:1`,
+    );
+
+    expect(plan({ entries: [A], handled: ["a", ...keys] }).handled).toEqual([
+      "a",
+      ...keys.slice(1),
+    ]);
   });
 
   test("closes a shown notification whose entry is gone", () => {

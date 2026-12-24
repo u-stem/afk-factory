@@ -39,13 +39,13 @@ describe("ciRepairNotice", () => {
       "a review that a person has to send",
       { reason: "review_unsent" },
       "PR の CI が落ちています",
-      "GitHub に送っていないレビューが残っているので、原因を調べていません。",
+      "GitHub に送っていないレビューが残っていたので、まだ原因を調べていません。",
     ],
     [
       "a conflict that a person has to resolve",
       { reason: "conflict_needs_person" },
       "PR の CI が落ちています",
-      "PR の衝突が自動では解消されないので、原因を調べていません。",
+      "自動では解消されない PR の衝突があったので、まだ原因を調べていません。",
     ],
     [
       "a cause that the factory does not fix",
@@ -115,7 +115,7 @@ describe("ciFailedAttentionTitle", () => {
     expect(
       ciFailedAttentionTitle({ cause: null, reason: "auto_run_off" }),
     ).toBe(
-      "PR の CI が落ちています。自動進行が切れているので、原因を調べていません",
+      "PR の CI が落ちています。自動進行が切れていたので、まだ原因を調べていません",
     );
   });
 

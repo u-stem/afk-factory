@@ -723,6 +723,11 @@ describe("the reads of a failed CI", () => {
       { checks: { ok: true, value: CHECKS }, status: undefined },
       { checks: NETWORK },
     ],
+    [
+      "a read of a running CI",
+      { checks: { ok: true, value: { ...CHECKS, rollupPending: true } } },
+      { checks: NETWORK },
+    ],
   ])("count the time again after %s", async (_name, during, after) => {
     const { world, round, writes, advance } = setUp({ checks: NETWORK });
     await round();

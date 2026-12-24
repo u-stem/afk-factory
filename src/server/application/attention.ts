@@ -204,7 +204,8 @@ export type Attention =
       /**
        * 確認待ちの項目の PR の CI が落ちていて、ファクトリーが、これ以上進めない。
        * 解くには、GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直す。
-       * 鍵は、PR と先頭のコミットで決める。同じ先頭で落ちている間は、鍵が変わらず、通知し直さない。
+       * 鍵は、PR と先頭のコミットと、失敗を見つけた時刻で決める。同じ先頭で落ちている間は、鍵が変わらず、通知し直さない。
+       * 修正依頼の間だけ消えて戻っても、画面は、この種類の印を残すので、通知し直さない(`planNotifications`)。
        */
       readonly kind: "pull_request_ci_failed";
       readonly workItemId: string;
@@ -395,7 +396,7 @@ export function listAttention(input: {
   readonly conflictingPullRequests: readonly ConflictingPullRequest[];
   readonly failedCis: readonly Pick<
     CiRepair,
-    "originRunId" | "workItemId" | "headSha" | "cause" | "reason"
+    "originRunId" | "workItemId" | "headSha" | "detectedAt" | "cause" | "reason"
   >[];
   readonly reportedRuns: readonly Run[];
   readonly issueChanges: readonly {
@@ -564,12 +565,19 @@ export function listAttention(input: {
   );
 
   const failedCis = input.failedCis.flatMap(
-    ({ originRunId, workItemId, headSha, cause, reason }): Attention[] => {
+    ({
+      originRunId,
+      workItemId,
+      headSha,
+      detectedAt,
+      cause,
+      reason,
+    }): Attention[] => {
       const owner = input.workItems.findById(workItemId);
       if (owner === undefined) return [];
       return [
         {
-          key: `pull_request_ci_failed:${originRunId}:${headSha}`,
+          key: `pull_request_ci_failed:${originRunId}:${headSha}:${detectedAt.getTime()}`,
           kind: "pull_request_ci_failed",
           workItemId,
           title: owner.title,

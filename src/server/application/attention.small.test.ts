@@ -504,12 +504,13 @@ describe("listAttention", () => {
       headSha: "a".repeat(40),
       cause: "undecided",
       reason: "cause_undecided",
+      detectedAt: new Date(1_000),
     } as const;
 
     test("lists the item with the codes of the cause and the reason", () => {
       expect(attentionOf({ failedCis: [FAILED] })).toEqual([
         {
-          key: `pull_request_ci_failed:run-0:${"a".repeat(40)}`,
+          key: `pull_request_ci_failed:run-0:${"a".repeat(40)}:1000`,
           kind: "pull_request_ci_failed",
           workItemId: "item-1",
           title: "Title of item-1",

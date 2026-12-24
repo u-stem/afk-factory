@@ -1452,7 +1452,7 @@ describe("createGetFactory", () => {
 
         expect((await getFactory()).attention).toEqual([
           {
-            key: `pull_request_ci_failed:run-0:${FAILED_CI.headSha}`,
+            key: `pull_request_ci_failed:run-0:${FAILED_CI.headSha}:${FAILED_CI.detectedAt.getTime()}`,
             kind: "pull_request_ci_failed",
             workItemId: "item-1",
             title: "Title of item-1",

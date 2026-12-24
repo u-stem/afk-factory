@@ -102,7 +102,7 @@ describe("notificationContent", () => {
 
     expect(notificationContent(entry)).toEqual({
       title:
-        "PR の CI が落ちています。自動進行が切れているので、原因を調べていません",
+        "PR の CI が落ちています。自動進行が切れていたので、まだ原因を調べていません",
       body: "ログインを直す",
       tag: "pull_request_ci_failed:run-1:abc",
       url: "/items/item-1/runs",

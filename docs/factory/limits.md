@@ -3152,27 +3152,28 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
 - 項目には、条件ごとに変わらない `key` が付く
   - 条件が続く間は、同じ `key` を返す
   - 条件が消えて戻れば、同じ `key` で現れる
+    - 画面は、CI の失敗（`pull_request_ci_failed`）を除いて、もう一度通知する
 
 ### 人の出番になるもの
 
-| 種類                       | 当たるとき                                                                                           | `key`                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `start_blocked`            | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった                  | `idle:<理由>`                                         |
-| `review_backlog`           | PR の確認待ちと入力待ちと、要件と設計の確認待ちが合わせて上限に達して、着手を控えている              | `idle:review_backlog`                                 |
-| `decision_needed`          | 一時停止した項目が、人の承認か、再開か中止の判断を待っている                                         | `paused:<実行の ID>`                                  |
-| `input_needed`             | 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている                                     | `input:<止まりの ID>`                                 |
-| `repeated_failure`         | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                            | `failures:<新しい実行の ID>`                          |
-| `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                        | `change_request:<実行の ID>`                          |
-| `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である                | `change_request:<実行の ID>`                          |
-| `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である    | `change_request:<実行の ID>`                          |
-| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと衝突の自動の解消を、上限のために止めている                | `comment_intake:<実行の ID>`                          |
-| `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                   | `reply_held:<実行の ID>`                              |
-| `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                            | `pull_request_conflicting:<実行の ID>`                |
-| `pull_request_ci_failed`   | PR の確認待ちの項目の PR の CI が落ちていて、人が動かないと進まない                                  | `pull_request_ci_failed:<実行の ID>:<先頭のコミット>` |
-| `investigation_reported`   | 調査の項目が、確認待ちである                                                                         | `investigation_reported:<実行の ID>`                  |
-| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）       | `review_reported:<実行の ID>`                         |
-| `post_merge_problem`       | マージした PR の項目が、マージのコミットの CI の失敗か、終わらないことのために、人の判断を待っている | `post_merge:<実行の ID>:<問題>`                       |
-| `issue_changed`            | マージ後の CI 待ちでない、終わっていない項目の、元の Issue の変化を、確認済みにしていない            | `issue_changed:<項目の ID>:<起点>`                    |
+| 種類                       | 当たるとき                                                                                           | `key`                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `start_blocked`            | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった                  | `idle:<理由>`                                                        |
+| `review_backlog`           | PR の確認待ちと入力待ちと、要件と設計の確認待ちが合わせて上限に達して、着手を控えている              | `idle:review_backlog`                                                |
+| `decision_needed`          | 一時停止した項目が、人の承認か、再開か中止の判断を待っている                                         | `paused:<実行の ID>`                                                 |
+| `input_needed`             | 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている                                     | `input:<止まりの ID>`                                                |
+| `repeated_failure`         | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                            | `failures:<新しい実行の ID>`                                         |
+| `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                        | `change_request:<実行の ID>`                                         |
+| `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である                | `change_request:<実行の ID>`                                         |
+| `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である    | `change_request:<実行の ID>`                                         |
+| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと衝突の自動の解消を、上限のために止めている                | `comment_intake:<実行の ID>`                                         |
+| `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                   | `reply_held:<実行の ID>`                                             |
+| `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                            | `pull_request_conflicting:<実行の ID>`                               |
+| `pull_request_ci_failed`   | PR の確認待ちの項目の PR の CI が落ちていて、人が動かないと進まない                                  | `pull_request_ci_failed:<実行の ID>:<先頭のコミット>:<見つけた時刻>` |
+| `investigation_reported`   | 調査の項目が、確認待ちである                                                                         | `investigation_reported:<実行の ID>`                                 |
+| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）       | `review_reported:<実行の ID>`                                        |
+| `post_merge_problem`       | マージした PR の項目が、マージのコミットの CI の失敗か、終わらないことのために、人の判断を待っている | `post_merge:<実行の ID>:<問題>`                                      |
+| `issue_changed`            | マージ後の CI 待ちでない、終わっていない項目の、元の Issue の変化を、確認済みにしていない            | `issue_changed:<項目の ID>:<起点>`                                   |
 
 - 項目を指す人の出番は、項目の ID と名前のほかに、番号（`workItemNumber`）を持つ
   - `start_blocked` と `review_backlog` は、項目を指さないので、持たない
@@ -3383,8 +3384,10 @@ PR の本文の主張の判定（[pipeline.md](./pipeline.md) の「本文の主
   - 条件は、「CI の失敗の見張りの条件と上限」にある
   - 原因（`cause`）と理由（`reason`）は、決まった値だけを添える
     - CI のログの文と、エージェントの文は、載せない
-  - `key` は、同じ先頭のコミットの間は、変わらない
+  - `key` は、同じ失敗が続く間は、変わらない
     - 原因と理由が変わっても、通知は1回だけである
+    - 修正依頼が push せずに終わり、同じ `key` で戻っても、通知し直さない
+    - CI が通った後に、同じコミットで落ち直すと、`key` が替わる
   - 次のときに、現れなくなる
     - CI が通ったとき
     - PR の先頭が替わったとき
