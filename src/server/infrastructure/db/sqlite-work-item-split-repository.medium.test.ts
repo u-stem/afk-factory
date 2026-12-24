@@ -593,7 +593,7 @@ describe("purgeDeletedBefore", () => {
     expect(items.purgeDeletedBefore(LATER.getTime(), LATER.getTime())).toBe(0);
   });
 
-  // 今は、サブ項目を孫に分けない(`isSplittable`)。前に分けた項目が残っていることがある。
+  // 今は、サブ項目をさらに分けない(`isSplittable`)。前に分けた項目が残っていることがある。
   test("keeps a grandparent whose child is finished by the same purge", () => {
     approve();
     finishChild("child-1", "done");

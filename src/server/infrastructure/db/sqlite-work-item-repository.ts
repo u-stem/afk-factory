@@ -421,7 +421,7 @@ export function recordStatusChange(
 }
 
 // 分けたサブ項目が完了へ移ったときに、親を確かめる。
-// サブ項目の状態は、呼ぶ側が書いた後なので、今のサブ項目の状態が完了として読める。サブ項目は、孫に分けない(`isSplittable`)ので、確かめは1段で足りる。
+// サブ項目の状態は、呼ぶ側が書いた後なので、今のサブ項目の状態が完了として読める。サブ項目は、さらに分けない(`isSplittable`)ので、確かめは1段で足りる。
 function finishParentIfChildrenDone(
   tx: Transaction,
   childId: string,

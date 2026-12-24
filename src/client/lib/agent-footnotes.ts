@@ -23,7 +23,7 @@ function textBelow(root: MdastNode): string {
   const pending: MdastNode[] = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (node.value !== undefined) parts.push(node.value);
-    // 後ろから積み、前のサブ項目から取り出す。
+    // 後ろから積み、前の子から取り出す。
     for (const child of (node.children ?? []).toReversed()) pending.push(child);
   }
   return parts.join("");

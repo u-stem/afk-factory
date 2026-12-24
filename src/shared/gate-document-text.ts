@@ -260,7 +260,7 @@ export const DESIGN_SPLIT_TEXTS = {
   approveLabel: "分けて進める",
   approvalHint: "承認は、画面の「分けて進める」で行います",
   splitEffect: (count: number): string =>
-    `サブ項目を${count}件足し、この項目はサブ項目がすべて完了するのを待ちます。`,
+    `サブ項目を${count}件足し、この項目はすべての完了を待ちます。`,
   approvalEffect: (count: number): string =>
     `承認すると、${DESIGN_SPLIT_TEXTS.splitEffect(count)}`,
 } as const;
