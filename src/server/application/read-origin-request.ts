@@ -27,7 +27,7 @@ export type ReadOriginRequest = (
  *
  * どの作業項目が作った PR かは、保存した記録だけで決める(`originForHandoff`)。PR の題と本文は見ない。
  * リポジトリの GitHub の ID で確かめられない結びは、使わない。作り直したリポジトリの、無関係な項目の依頼を、物差しにしないためである。
- * 受け入れ条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
+ * 受け入れ条件と守る条件と対象外は、人が承認した要件だけから取る。PR 前のレビューと同じである。
  *
  * @param deps PR を作った項目を引く関数と、実行、要件、修正依頼の保存先。
  * @returns 元の依頼を読む関数。
@@ -58,6 +58,7 @@ export function createReadOriginRequest(deps: {
       title: item.title,
       description: item.description,
       acceptanceCriteria: approved?.acceptanceCriteria ?? [],
+      constraints: approved?.constraints ?? [],
       outOfScope: approved?.outOfScope ?? [],
       requests: humanRequestsOf(
         deps.changeRequests

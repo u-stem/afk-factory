@@ -53,6 +53,7 @@ function requirementsOf(title: string): Requirements {
   return {
     summary: output.summary,
     acceptanceCriteria: [...output.acceptanceCriteria],
+    constraints: [...output.constraints],
     outOfScope: [...output.outOfScope],
     openQuestions: [...output.openQuestions],
   };
@@ -522,6 +523,7 @@ function seedCombinedGate(context: ShowcaseContext): void {
     runId: context.runId(runKey),
     summary: requirements.summary,
     acceptanceCriteria: [...requirements.acceptanceCriteria],
+    constraints: [...requirements.constraints],
     outOfScope: [...requirements.outOfScope],
     openQuestions: [...requirements.openQuestions],
     costUsd: 0.5,

@@ -378,6 +378,7 @@ describe("renderDetail", () => {
         "Typing in the box narrows the list to matching titles",
         "Clearing the box shows every post again",
       ],
+      constraints: ["Keep the list under one second"],
       outOfScope: ["Searching the body of a post"],
       openQuestions: ["Should the search ignore case?"],
       digest: "f".repeat(64),
@@ -414,12 +415,27 @@ describe("renderDetail", () => {
         "    - Typing in the box narrows the list to matching titles",
         "    - Clearing the box shows every post again",
         "",
+        "  守る条件",
+        "    - Keep the list under one second",
+        "",
         "  対象外",
         "    - Searching the body of a post",
         "",
         "  決まっていない点",
         "    - Should the search ignore case?",
       ]);
+    });
+
+    test("prints the requirements of an old server that does not know the conditions to keep", () => {
+      const old = { ...REQUIREMENTS };
+      Reflect.deleteProperty(old, "constraints");
+
+      const lines = requirementsOf(old);
+
+      expect([
+        lines.includes("  守る条件"),
+        lines.includes("  対象外"),
+      ]).toEqual([false, true]);
     });
 
     test("gives no section for runs without requirements", () => {

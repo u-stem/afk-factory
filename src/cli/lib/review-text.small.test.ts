@@ -104,6 +104,7 @@ const PRE: Run["prePrReviews"][number] = {
 const REQUIREMENTS: NonNullable<Run["requirements"]> = {
   summary: "MARK-requirements-summary",
   acceptanceCriteria: ["MARK-requirements-criterion"],
+  constraints: ["MARK-requirements-constraint"],
   outOfScope: ["MARK-requirements-scope"],
   openQuestions: ["MARK-requirements-question"],
   digest: "f".repeat(64),
@@ -252,6 +253,7 @@ describe("withoutReviewText", () => {
       ...REQUIREMENTS,
       summary: "",
       acceptanceCriteria: [],
+      constraints: [],
       outOfScope: [],
       openQuestions: [],
     });

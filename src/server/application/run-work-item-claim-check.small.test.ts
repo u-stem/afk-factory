@@ -287,6 +287,7 @@ function setUp(options: Setup = {}) {
               {
                 runId: "run-1",
                 summary: "s",
+                constraints: [],
                 outOfScope: [],
                 openQuestions: [],
                 costUsd: 0,

@@ -629,6 +629,7 @@ const DESIGN_ASKED = /設計を、決まった形の JSON で書いてくださ�
 export const FAKE_REQUIREMENTS = {
   summary: "偽の claude が書いた要件です。",
   acceptanceCriteria: ["画面を開くと、足した項目が一覧に出る"],
+  constraints: [],
   outOfScope: [],
   openQuestions: [],
 } as const;

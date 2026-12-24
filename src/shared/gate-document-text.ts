@@ -172,6 +172,7 @@ export const REDO_FROM_REQUIREMENTS_TEXTS = {
 export const REQUIREMENTS_SECTION_LABELS = {
   summary: "要約",
   acceptanceCriteria: "受け入れ条件",
+  constraints: "守る条件",
   outOfScope: "対象外",
   openQuestions: "決まっていない点",
 } as const;
@@ -340,7 +341,7 @@ export function gateWithheldText(
 /**
  * 要件を、名前を付けた1行にする。
  *
- * 言うのは、ファクトリーが数えた件数だけである。要約と受け入れ条件と対象外は、エージェントが書いた文なので、ここに入れない。
+ * 言うのは、ファクトリーが数えた件数だけである。要約と受け入れ条件と守る条件と対象外は、エージェントが書いた文なので、ここに入れない。
  * 決まっていない点がなければ、受け入れ条件の件数だけを言う。
  *
  * @param requirements 要件の、受け入れ条件と決まっていない点。

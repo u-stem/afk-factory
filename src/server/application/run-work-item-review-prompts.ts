@@ -316,15 +316,17 @@ function dependencyLines(
 }
 
 /**
- * 作業項目の依頼(タイトル、説明、受け入れ条件)を、区切りに入れる文に分ける。PR のレビューと、PR 前のレビューが共有する。
+ * 作業項目の依頼(タイトル、説明、受け入れ条件、守る条件)を、区切りに入れる文に分ける。PR のレビューと、PR 前のレビューが共有する。
  *
  * @param item 作業項目のタイトルと説明。
  * @param criteria 人が承認した受け入れ条件。空なら、区切りを足さない。
+ * @param constraints 人が承認した要件の、守る条件。空なら、区切りを足さない。
  * @returns 区切りに入れる文。
  */
 export function workItemRequestParts(
   item: { readonly title: string; readonly description: string },
   criteria: readonly string[],
+  constraints: readonly string[],
 ): readonly UntrustedPart[] {
   return [
     { label: "work-item-title", text: item.title },
@@ -332,6 +334,9 @@ export function workItemRequestParts(
     ...(criteria.length === 0
       ? []
       : [{ label: "acceptance-criteria", text: criteria.join("\n") }]),
+    ...(constraints.length === 0
+      ? []
+      : [{ label: "constraints", text: constraints.join("\n") }]),
   ];
 }
 
@@ -356,6 +361,27 @@ export function acceptanceCriteriaLines(
     `- 受け入れ条件は <acceptance-criteria-${nonce}> の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
     `- 満たしていない条件は、指摘の印を \`must\` にして、${cited}書いてください。確かめられなかった条件は、そうと分かるように覚えておいてください。`,
   ];
+}
+
+/**
+ * 守る条件を破っていないかを確かめさせる行を作る。PR のレビューと、PR 前のレビューが共有する。
+ *
+ * @param nonce 守る条件の区切りの名前に付けた値。
+ * @param constraints 人が承認した要件の、守る条件。空なら、行を足さない。
+ * @returns 頼みに足す行。
+ */
+export function constraintLines(
+  nonce: string,
+  constraints: readonly string[],
+): readonly string[] {
+  return constraints.length === 0
+    ? []
+    : [
+        // 理由: 書かないと、作業項目の説明にない制限を破っても、レビューが気づかないため。条件の文は公開されていないので、写させない。
+        // 確かめられなかった条件を書かせる理由: 速さなどの制限は、読むだけでは確かめにくく、書かないと、守っていると読めるため。
+        // 消してよい条件: この行を外した実行で、説明にない制限を破った変更を、レビューが自分で見つけることを確かめたとき。
+        `- 守る条件は <constraints-${nonce}> の区切りの中にあります。人が承認した、この変更が破ってはいけないことで、1行が1つの条件です。破っている条件は、指摘の印を \`must\` にして、どの条件かを本文に短く言い換えて書いてください。確かめられなかった条件は、後の報告に、確かめていないこととして、短く言い換えて書いてください。`,
+      ];
 }
 
 /**
@@ -417,7 +443,7 @@ function originRequestLines(
   nextNonce: () => string,
 ): readonly string[] {
   if (request === null) return [];
-  const { title, acceptanceCriteria, outOfScope } = request;
+  const { title, acceptanceCriteria, constraints, outOfScope } = request;
   const description = truncateText(
     request.description,
     ORIGIN_DESCRIPTION_MAX,
@@ -431,6 +457,7 @@ function originRequestLines(
       ...workItemRequestParts(
         { title, description: description.text },
         acceptanceCriteria,
+        constraints,
       ),
       ...(outOfScope.length === 0
         ? []
@@ -452,6 +479,7 @@ function originRequestLines(
     ...(acceptanceCriteria.length === 0
       ? []
       : acceptanceCriteriaLines(nonce, "paraphrase")),
+    ...constraintLines(nonce, constraints),
     ...(outOfScope.length === 0
       ? []
       : [
@@ -484,7 +512,7 @@ function originRequestLines(
     "- 依頼にある条件を満たしていなければ、どの条件かが分かるように本文に書いて、指摘にしてください。確かめられなかった条件は、後の報告に、確かめていないこととして書いてください。",
     // 理由: 書かないと、ファクトリーの中にだけある依頼の文が、レビューの投稿で、公開の PR にそのまま載ることがあるため。修正の実行の頼み(`revisionPrompt`)と、同じ決まりにする。
     // 消してよい条件: この行を外した実行で、画面から打った依頼の文を、報告にそのまま写さないことを確かめたとき。
-    "- 元の依頼と答えの文は、公開されていないことがあり、後の報告は、公開の PR に載ることがあります。報告には、受け入れ条件も含めて、そのまま写さず、どの条件かが分かる短い言い換えで書いてください。出どころが「GitHub の」で始まる修正依頼だけは、引いてかまいません。",
+    "- 元の依頼と答えの文は、公開されていないことがあり、後の報告は、公開の PR に載ることがあります。報告には、受け入れ条件と守る条件も含めて、そのまま写さず、どの条件かが分かる短い言い換えで書いてください。出どころが「GitHub の」で始まる修正依頼だけは、引いてかまいません。",
     // 理由: 書かないと、理由を書いて見送った条件や、要るために足した変更まで、指摘にすることがあるため。
     // 消してよい条件: この行を外した実行で、PR の本文が理由を書いた違いを、それだけで指摘にしないことを確かめたとき。
     "- 依頼の一部を入れなかった理由が、PR の本文にあれば、それを踏まえて判断してください。依頼の外の変更は、理由が PR に書いてあれば、依頼の外であることだけでは、指摘にしないでください。",

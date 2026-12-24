@@ -251,10 +251,11 @@ describe("the words of the documents", () => {
     ]).toEqual(["要件", "設計"]);
   });
 
-  test("names the four sections of the requirements", () => {
+  test("names the five sections of the requirements", () => {
     expect(Object.values(REQUIREMENTS_SECTION_LABELS)).toEqual([
       "要約",
       "受け入れ条件",
+      "守る条件",
       "対象外",
       "決まっていない点",
     ]);

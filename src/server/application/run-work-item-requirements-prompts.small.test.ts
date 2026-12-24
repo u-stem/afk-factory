@@ -22,6 +22,7 @@ const REQUIREMENTS: Requirements = {
     "Typing in the box narrows the list to matching titles",
     "Clearing the box shows every post again",
   ],
+  constraints: ["Keep the list under one second"],
   outOfScope: ["Searching the body of a post"],
   openQuestions: ["Should the search ignore case?"],
 };
@@ -38,6 +39,7 @@ describe("implementPrompt with requirements", () => {
       [
         "<requirements-summary-n1>\nReaders can search the posts by title\n</requirements-summary-n1>",
         "<requirements-acceptance-criteria-n1>\nTyping in the box narrows the list to matching titles\nClearing the box shows every post again\n</requirements-acceptance-criteria-n1>",
+        "<requirements-constraints-n1>\nKeep the list under one second\n</requirements-constraints-n1>",
         "<requirements-out-of-scope-n1>\nSearching the body of a post\n</requirements-out-of-scope-n1>",
         "<requirements-open-questions-n1>\nShould the search ignore case?\n</requirements-open-questions-n1>",
       ].every((fence) => prompt.includes(fence)),
@@ -123,6 +125,18 @@ describe("requirementsLines", () => {
     );
   });
 
+  test("tells the implementation not to break the conditions to keep", () => {
+    expect(requirementsLines(REQUIREMENTS, "x").join("\n")).toContain(
+      "守る条件は、<requirements-constraints-x> の区切りにあります。この変更で、破らないでください。",
+    );
+  });
+
+  test("leaves out the line of the conditions to keep when there is none", () => {
+    expect(
+      requirementsLines({ ...REQUIREMENTS, constraints: [] }, "x").join("\n"),
+    ).not.toContain("守る条件は、");
+  });
+
   test("leaves out the lines of the fields that are empty", () => {
     expect(
       requirementsLines(
@@ -148,6 +162,7 @@ describe("requirementsLines", () => {
     expect(
       requirementsParts({
         ...REQUIREMENTS,
+        constraints: [],
         outOfScope: [],
         openQuestions: [],
       }).map((part) => part.label),
@@ -158,6 +173,7 @@ describe("requirementsLines", () => {
     expect(requirementsParts(REQUIREMENTS).map((part) => part.label)).toEqual([
       "requirements-summary",
       "requirements-acceptance-criteria",
+      "requirements-constraints",
       "requirements-out-of-scope",
       "requirements-open-questions",
     ]);
@@ -318,17 +334,36 @@ describe("requirementsReportPrompt", () => {
     );
   });
 
-  test("names the four fields of the requirements", () => {
+  test("names the five fields of the requirements", () => {
     const prompt = requirementsReportPrompt(false);
 
     expect(
       [
         "`summary`",
         "`acceptanceCriteria`",
+        "`constraints`",
         "`outOfScope`",
         "`openQuestions`",
       ].every((name) => prompt.includes(name)),
     ).toBe(true);
+  });
+
+  test("asks only for the conditions to keep that the description does not hold", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "作業項目の説明に書かれておらず、リポジトリを読んで分かったものだけを",
+    );
+  });
+
+  test("sends a limit that clashes with the request to the open points", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "ぶつかる制限は、ここに書かず、どちらを取るかを `openQuestions` に書いてください",
+    );
+  });
+
+  test("asks to keep the limits that a person added in a redo", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "人が注文に書いた制限も、ここに書いてください",
+    );
   });
 
   test("tells the limits of the criteria", () => {
@@ -418,6 +453,16 @@ describe("requirementsReportPrompt", () => {
       "受け入れ条件が20件を超えていました。",
     ],
     [
+      "a condition to keep that is too long",
+      { field: "constraint", limit: 300, position: 2 },
+      "守る条件の2件目が300文字を超えていました。",
+    ],
+    [
+      "too many conditions to keep",
+      { field: "constraints", limit: 10 },
+      "守る条件が10件を超えていました。",
+    ],
+    [
       "an out-of-scope item that is too long",
       { field: "outOfScopeItem", limit: 300, position: 1 },
       "対象外の1件目が300文字を超えていました。",
@@ -495,6 +540,18 @@ describe("requirementsForDesign", () => {
   test("tells not to rewrite or widen the requirements", () => {
     expect(lines(REQUIREMENTS)).toContain(
       "要件を書き直したり、広げたりしないでください。",
+    );
+  });
+
+  test("tells the design to decide how to keep the conditions", () => {
+    expect(lines(REQUIREMENTS)).toContain(
+      "守る条件は、<requirements-constraints-x> の区切りにあります。要件は、何を守るかを書いたものです。設計は、どう守るかを決めてください。",
+    );
+  });
+
+  test("leaves out the line of the conditions to keep when the requirements have none", () => {
+    expect(lines({ ...REQUIREMENTS, constraints: [] })).not.toContain(
+      "守る条件は、",
     );
   });
 

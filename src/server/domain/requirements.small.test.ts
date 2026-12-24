@@ -11,6 +11,7 @@ import {
 const DRAFT = {
   summary: "Search the posts by title",
   acceptanceCriteria: ["Typing in the box narrows the list to matching titles"],
+  constraints: ["Keep the list under one second"],
   outOfScope: ["Searching the body of a post"],
   openQuestions: ["Should the search ignore case?"],
 };
@@ -102,6 +103,23 @@ describe("readRequirements", () => {
 
   test.each<[string, Partial<Requirements>, RequirementsField]>([
     [
+      "a condition to keep that is too long",
+      {
+        constraints: ["x".repeat(REQUIREMENTS_FIELD_LIMITS.constraint + 1)],
+      },
+      "constraint",
+    ],
+    [
+      "too many conditions to keep",
+      {
+        constraints: Array.from(
+          { length: REQUIREMENTS_FIELD_LIMITS.constraints + 1 },
+          (_, index) => `Condition ${index}`,
+        ),
+      },
+      "constraints",
+    ],
+    [
       "an out-of-scope item that is too long",
       {
         outOfScope: ["x".repeat(REQUIREMENTS_FIELD_LIMITS.outOfScopeItem + 1)],
@@ -163,10 +181,13 @@ describe("readRequirements", () => {
     expect(
       readRequirements({
         ...DRAFT,
+        constraints: [" "],
         outOfScope: ["", " "],
         openQuestions: [""],
       }),
-    ).toEqual(READ({ ...DRAFT, outOfScope: [], openQuestions: [] }));
+    ).toEqual(
+      READ({ ...DRAFT, constraints: [], outOfScope: [], openQuestions: [] }),
+    );
   });
 
   test("does not count an empty line against the count limit", () => {
@@ -206,6 +227,7 @@ describe("canonicalRequirementsText", () => {
   test.each<[string, Partial<Requirements>]>([
     ["summary", { summary: "Other" }],
     ["criteria", { acceptanceCriteria: ["Other"] }],
+    ["conditions to keep", { constraints: ["Other"] }],
     ["out of scope", { outOfScope: [] }],
     ["open questions", { openQuestions: [] }],
   ])("gives another text when the %s differs", (_field, changed) => {
@@ -214,16 +236,32 @@ describe("canonicalRequirementsText", () => {
     );
   });
 
+  // 保存した要件の指紋を、読み戻すときに計算し直して照らすため、欄を足す前の要件の文字列は変えられない。
+  test("gives the text of before the conditions to keep when there is none", () => {
+    expect(
+      canonicalRequirementsText({ ...requirements, constraints: [] }),
+    ).toBe(
+      JSON.stringify([
+        requirements.summary,
+        requirements.acceptanceCriteria,
+        requirements.outOfScope,
+        requirements.openQuestions,
+      ]),
+    );
+  });
+
   test("does not mix an out-of-scope item into the open questions", () => {
     expect(
       canonicalRequirementsText({
         ...requirements,
+        constraints: [],
         outOfScope: ["a"],
         openQuestions: [],
       }),
     ).not.toBe(
       canonicalRequirementsText({
         ...requirements,
+        constraints: [],
         outOfScope: [],
         openQuestions: ["a"],
       }),

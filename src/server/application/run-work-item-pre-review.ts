@@ -30,6 +30,7 @@ import {
 } from "@/server/domain/pre-pr-review";
 import { hasFixedHead } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { Requirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
 import {
@@ -97,13 +98,18 @@ function forcedReasonOf(input: {
   return input.hasCriteria ? "requirements" : null;
 }
 
-// レビューの物差しにする、人が承認した受け入れ条件。要件のパターンの実行だけが持つ。
+// レビューの物差しにする、人が承認した要件の、受け入れ条件と守る条件。
+type ApprovedMeasure = Pick<Requirements, "acceptanceCriteria" | "constraints">;
+
+const NO_MEASURE: ApprovedMeasure = { acceptanceCriteria: [], constraints: [] };
+
+// レビューの物差しにする、人が承認した要件。要件のパターンの実行だけが持つ。
 // 要件のパターンなのに、要件を読み戻せないときは、物差しのないレビューにせず、実装の頼みと同じ失敗にする。
 // 承認のない要件(門を持たなかった前の記録)は、渡さない。
-function approvedCriteriaOf(context: RunContext): readonly string[] {
+function approvedMeasureOf(context: RunContext): ApprovedMeasure {
   const { deps, run, item } = context;
   if (!patternHasStage(patternOfRun(run, item.kind), "requirements")) {
-    return [];
+    return NO_MEASURE;
   }
   const requirements = deps.runRequirements.findLatestOfFlow(
     workTreeOwnerId(run),
@@ -114,7 +120,7 @@ function approvedCriteriaOf(context: RunContext): readonly string[] {
       "the run has no requirements to review against",
     );
   }
-  return documentApproved(requirements) ? requirements.acceptanceCriteria : [];
+  return documentApproved(requirements) ? requirements : NO_MEASURE;
 }
 
 // 差分のパッチを置く、実行のフォルダの中のファイル。作業のフォルダの外なので、検証したブランチの作業ツリーを汚さない。
@@ -177,7 +183,7 @@ export async function reviewBeforePullRequest(
     recordReviewNotRun(context, head);
     return;
   }
-  const criteria = approvedCriteriaOf(context);
+  const measure = approvedMeasureOf(context);
   // 設定の判断より先に確かめる。レビューの後に設定を切って再開したとき、ミューテーションテストの結果を、流さなかった記録で置き換えないため。
   const recordedReviews = deps.prePrReviews.listByRun(run.id);
   if (recordedReviews.some((one) => one.headSha === head)) {
@@ -186,7 +192,7 @@ export async function reviewBeforePullRequest(
   const forcedReason = forcedReasonOf({
     enabled,
     highRisk,
-    hasCriteria: criteria.length > 0,
+    hasCriteria: measure.acceptanceCriteria.length > 0,
   });
   if (!enabled && forcedReason === null) {
     recordReviewNotRun(context, head);
@@ -252,7 +258,7 @@ export async function reviewBeforePullRequest(
     finish(
       await review(
         context,
-        { head, recorded, criteria, verifiedChecks, survivors },
+        { head, recorded, measure, verifiedChecks, survivors },
         (count) => {
           outsideReads += count;
         },
@@ -319,13 +325,14 @@ async function review(
   target: {
     readonly head: string;
     readonly recorded: { readonly costUsd: number; readonly activeMs: number };
-    readonly criteria: readonly string[];
+    readonly measure: ApprovedMeasure;
     readonly verifiedChecks: readonly { readonly name: string }[];
     readonly survivors: Survivors | undefined;
   },
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
-  const { head, recorded, criteria, verifiedChecks, survivors } = target;
+  const { head, recorded, measure, verifiedChecks, survivors } = target;
+  const { acceptanceCriteria: criteria, constraints } = measure;
   const { deps, run, item } = context;
   const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
   try {
@@ -365,6 +372,7 @@ async function review(
         patchPath,
         headSha: head,
         criteria,
+        constraints,
         verifiedChecks,
         survivors,
         nameUses,

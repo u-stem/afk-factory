@@ -208,6 +208,7 @@ describe("reviewPrompt", () => {
       title: "Add search",
       description: "Find posts by title",
       acceptanceCriteria: [],
+      constraints: [],
       outOfScope: [],
       requests: [],
     };
@@ -247,9 +248,10 @@ describe("reviewPrompt", () => {
       expect(text).not.toContain("説明は長いので");
     });
 
-    test("hands the acceptance criteria and what is out of scope", () => {
+    test("hands the acceptance criteria, the conditions to keep, and what is out of scope", () => {
       const text = withRequest({
         acceptanceCriteria: ["The list narrows", "The box clears"],
+        constraints: ["Keep the list under one second"],
         outOfScope: ["Searching the body"],
       });
 
@@ -258,6 +260,17 @@ describe("reviewPrompt", () => {
       );
       expect(text).toContain(
         "<out-of-scope-n1>\nSearching the body\n</out-of-scope-n1>",
+      );
+      expect(text).toContain(
+        "<constraints-n1>\nKeep the list under one second\n</constraints-n1>",
+      );
+    });
+
+    test("asks for a finding for a condition that the change breaks", () => {
+      expect(
+        withRequest({ constraints: ["Keep the list under one second"] }),
+      ).toMatch(
+        /守る条件は <constraints-n1> .*`must` にして.*確かめていないこと/,
       );
     });
 

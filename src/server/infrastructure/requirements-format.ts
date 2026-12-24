@@ -13,6 +13,7 @@ import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 const requirementsAsked = z.object({
   summary: z.string(),
   acceptanceCriteria: z.array(z.string()),
+  constraints: z.array(z.string()),
   outOfScope: z.array(z.string()),
   openQuestions: z.array(z.string()),
 });
@@ -21,6 +22,7 @@ const requirementsAsked = z.object({
 // 並びの欄は、省かれたら空とみなす。要約は、なくてはならない。受け入れ条件が空かは、domain が見る。
 const draftSchema = requirementsAsked.extend({
   acceptanceCriteria: requirementsAsked.shape.acceptanceCriteria.default([]),
+  constraints: requirementsAsked.shape.constraints.default([]),
   outOfScope: requirementsAsked.shape.outOfScope.default([]),
   openQuestions: requirementsAsked.shape.openQuestions.default([]),
 });
@@ -37,9 +39,11 @@ export const REQUIREMENTS_FORMAT: RequirementsFormat = {
 };
 
 // 保存した要件の形。上限は見ない。後で上限を変えても、古い要件を読めるようにするため。
+// 守る条件は、欄を足す前の要件にないので、なければ空とする。
 const storedSchema = z.object({
   summary: z.string(),
   acceptanceCriteria: z.array(z.string()),
+  constraints: z.array(z.string()).default([]),
   outOfScope: z.array(z.string()),
   openQuestions: z.array(z.string()),
 });
@@ -70,6 +74,7 @@ export function stringifyRequirements(requirements: Requirements): string {
   return JSON.stringify({
     summary: requirements.summary,
     acceptanceCriteria: requirements.acceptanceCriteria,
+    constraints: requirements.constraints,
     outOfScope: requirements.outOfScope,
     openQuestions: requirements.openQuestions,
   });

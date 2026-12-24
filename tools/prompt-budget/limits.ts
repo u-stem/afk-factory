@@ -10,10 +10,11 @@ import type { TargetName } from "./targets";
 export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 流用した関数の誤りを、全ての呼び出し元で確かめさせる決まりを足したので上げた。書かないと、気づいた所だけを見て、ほかの呼び出し元の見落としを残すことがある。
   // 録画の操作の台本を書かせる決まりを足したので、さらに上げた。書かないと、録画のコマンドが流す台本がない。録画を残す実行だけに足す。
-  implementPrompt: 3_800,
+  // 要件の守る条件を破らせない行を足したので、さらに上げた。書かないと、説明にない制限を壊すことがある。守る条件がある実行だけに足す。
+  implementPrompt: 3_900,
   CONTINUE_PROMPT: 100,
-  // `implementPrompt` と同じ2つの決まりを足したので上げた。
-  continuationPrompt: 4_600,
+  // `implementPrompt` と同じ3つの決まりを足したので上げた。
+  continuationPrompt: 4_700,
   // 見た目の直しで残す空きを、残さない置き方と比べさせる文を足したので上げた。書かないと、置き方を変えればなくせる空きを残すことがある。
   revisionPrompt: 4_600,
   // 入れなかった部分の節を残し、修正依頼で変わった頼みを足させる決まりを足したので、2つとも上げた。書かないと、テンプレートにない節が、書き直しで消えるため。
@@ -24,9 +25,12 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   fixPrompt: 800,
   // 頼みと違う形にした部分と、選ばなかった決めごとも挙げさせる行を足したので上げた。書かないと、一覧から漏れたまま、Issue を閉じるため。
   prTextPrompt: 2_600,
-  requirementsPrompt: 1_700,
-  requirementsReportPrompt: 1_400,
-  designPrompt: 3_700,
+  // 守る条件を探して書かせる文を、2つとも足したので上げた。書かないと、リポジトリを読めば分かる制限が、設計と実装とレビューに伝わらない。
+  requirementsPrompt: 1_800,
+  // 人の注文の制限も書かせ、依頼とぶつかる制限を決まっていない点に回す文を足したので、`requirementsReportPrompt` をさらに上げた。書かないと、注文の制限はレビューに伝わらず、ぶつかる制限は、承認で頼みを打ち消すことになる。
+  requirementsReportPrompt: 1_700,
+  // 要件の守る条件の守り方を決めさせる行を足したので上げた。守る条件がある設計だけに足す。
+  designPrompt: 3_900,
   designReportPrompt: 2_600,
   investigationPrompt: 900,
   INVESTIGATION_CONTINUE_PROMPT: 100,
@@ -35,7 +39,9 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   setupPrTextPrompt: 2_000,
   // 写しを照らす行に、場合や値を足すとき、件数や値の並び、コメントと文書の別の節を足したので上げた。書かないと、並びを書いた古い文を見落とすことがある。
   // 生き残った変異の読み方と、指摘にするときの決まりを足したので、さらに上げた。書かないと、変異の一覧をそのまま指摘に写し、意味のないテストを足させることがある。変えた行に生き残りがある実行だけに足す。
-  preReviewPrompt: 2_000,
+  // 要件の守る条件を破っていないかを確かめさせる行を足したので、さらに上げた。守る条件がある実行だけに足す。
+  // 確かめられなかった守る条件を書かせる文を足したので、さらに上げた。書かないと、読むだけでは確かめられない制限が、守られていると読める。
+  preReviewPrompt: 2_200,
   preReviewReportPrompt: 3_300,
   // 空きの置き方を比べさせる文を、`revisionPrompt` と同じに足したので上げた。
   fixFindingsPrompt: 1_100,
@@ -48,7 +54,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   // 写しを照らす行に、`preReviewPrompt` と同じ観点を足したので、さらに上げた。
   // 失敗した CI のジョブのログの読み方と、渡せなかったログの読み方を足したので、さらに上げた。書かないと、ログの中の文を指示と取り違えることがある。失敗したチェックがある PR だけに足す。
   // 失敗したチェックごとに、変更によるものかをログから判断させ、変更によらないものを指摘にさせず、決められないと書かせる決まりを足したので、さらに上げた。書かないと、揺れるテストなどの失敗まで直す指摘にするか、推測の原因を書くことがある。失敗したチェックがある PR だけに足す。
-  reviewPrompt: 5_900,
+  // 要件の守る条件を破っていないかを確かめさせる行を、`preReviewPrompt` と同じに足したので、さらに上げた。
+  reviewPrompt: 6_100,
   REVIEW_CONTINUE_PROMPT: 100,
   rereviewPrompt: 1_200,
   triagePrompt: 800,

@@ -2744,6 +2744,7 @@ describe("tools/call: results", () => {
       runId: "run-1",
       summary: "SECRET summary",
       acceptanceCriteria: ["SECRET criterion"],
+      constraints: ["SECRET constraint"],
       outOfScope: ["SECRET scope"],
       openQuestions: ["SECRET question"],
       digest: "f".repeat(64),

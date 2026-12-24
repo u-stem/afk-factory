@@ -121,6 +121,10 @@ export const REQUIREMENTS_TEXT: Readonly<
     kind: "withheld",
     why: "The acceptance criteria of a run, written by the agent from the repository.",
   },
+  constraints: {
+    kind: "withheld",
+    why: "The conditions that the change of a run must keep, written by the agent from the repository.",
+  },
   outOfScope: {
     kind: "withheld",
     why: "The things that the requirements of a run leave out, written by the agent from the repository.",
@@ -244,6 +248,7 @@ function withoutReviewTextOfRun(run: Run): Run {
             ...run.requirements,
             summary: "",
             acceptanceCriteria: [],
+            constraints: [],
             outOfScope: [],
             openQuestions: [],
           },

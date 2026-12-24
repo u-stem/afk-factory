@@ -44,11 +44,35 @@ function Prose({ source }: { source: string }) {
   );
 }
 
+// 書かれたとおりの文を並べる節。1件もなければ、見出しも出さない。
+function PlainListSection({
+  label,
+  items,
+}: {
+  label: string;
+  items: readonly string[];
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <Caption>{label}</Caption>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
+        {items.map((item, index) => (
+          // 同じ要件からは、いつも同じ並びになるので、位置を key にしてよい。
+          <li key={`${index}-${item}`} className="wrap-anywhere">
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /**
- * 要件の中身。要約、受け入れ条件、対象外、決まっていない点の順に出す。
+ * 要件の中身。要約、受け入れ条件、守る条件、対象外、決まっていない点の順に出す。
  *
- * 受け入れ条件は、1件を1つの項目として並べる。対象外と決まっていない点がなければ、その節は出さない。
- * 要約と受け入れ条件と対象外は、書かれたとおりの文として出す。Markdown としては読まない。エージェントがリポジトリを読んで書いた文なので、記法を効かせない。
+ * 受け入れ条件は、1件を1つの項目として並べる。守る条件と対象外と決まっていない点がなければ、その節は出さない。
+ * 要約と受け入れ条件と守る条件と対象外は、書かれたとおりの文として出す。Markdown としては読まない。エージェントがリポジトリを読んで書いた文なので、記法を効かせない。
  * 決まっていない点は、設計と同じ一覧(`UnverifiedList`)で出す。
  * 実行の回の要件の行を開いたときと、「要件の確認」の節が、同じ中身を使う。
  *
@@ -67,29 +91,18 @@ function RequirementsContent({
           {requirements.summary}
         </p>
       </div>
-      <div>
-        <Caption>{REQUIREMENTS_SECTION_LABELS.acceptanceCriteria}</Caption>
-        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
-          {requirements.acceptanceCriteria.map((criterion, index) => (
-            // 同じ要件からは、いつも同じ並びになるので、位置を key にしてよい。
-            <li key={`${index}-${criterion}`} className="wrap-anywhere">
-              {criterion}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {requirements.outOfScope.length > 0 && (
-        <div>
-          <Caption>{REQUIREMENTS_SECTION_LABELS.outOfScope}</Caption>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
-            {requirements.outOfScope.map((item, index) => (
-              <li key={`${index}-${item}`} className="wrap-anywhere">
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <PlainListSection
+        label={REQUIREMENTS_SECTION_LABELS.acceptanceCriteria}
+        items={requirements.acceptanceCriteria}
+      />
+      <PlainListSection
+        label={REQUIREMENTS_SECTION_LABELS.constraints}
+        items={requirements.constraints}
+      />
+      <PlainListSection
+        label={REQUIREMENTS_SECTION_LABELS.outOfScope}
+        items={requirements.outOfScope}
+      />
       {requirements.openQuestions.length > 0 && (
         <div>
           <Caption>{REQUIREMENTS_SECTION_LABELS.openQuestions}</Caption>

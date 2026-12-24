@@ -42,6 +42,7 @@ const LARGE: PatternFindings = {
 const REQUIREMENTS: Requirements = {
   summary: "Readers can search the posts",
   acceptanceCriteria: ["The list narrows by title", "The list narrows by tag"],
+  constraints: [],
   outOfScope: [],
   openQuestions: [],
 };

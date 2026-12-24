@@ -122,6 +122,7 @@ function seedSplitGate(context: ShowcaseContext, spec: SplitSpec) {
     runId,
     summary: "商品のページで、お客さんのレビューを読み書きできるようにする。",
     acceptanceCriteria: [...ACCEPTANCE_CRITERIA],
+    constraints: [],
     outOfScope: ["レビューへの返信"],
     openQuestions: [],
     costUsd: 0.4,

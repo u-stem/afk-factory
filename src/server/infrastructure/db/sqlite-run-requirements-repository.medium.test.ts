@@ -21,6 +21,7 @@ const REQUIREMENTS: NewRunRequirements = {
     "Typing in the box narrows the list to matching titles",
     "Clearing the box shows every post again",
   ],
+  constraints: [],
   outOfScope: ["Searching the body of a post"],
   openQuestions: ["Should the search ignore case?"],
   costUsd: 0.75,

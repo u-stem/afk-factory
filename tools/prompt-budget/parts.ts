@@ -46,6 +46,7 @@ export const PROMPT_PARTS: Readonly<Record<string, string>> = {
   commitSubjects: MATERIAL,
   commitSubjectsPart: FENCED,
   commitTitleLines: COUNTED,
+  constraintLines: COUNTED,
   designLines: COUNTED,
   designParts: FENCED,
   designPlan: COUNTED,

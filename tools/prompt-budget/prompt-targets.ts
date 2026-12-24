@@ -146,17 +146,20 @@ const noneOrOne = (value: string): readonly (readonly string[])[] => [
 
 // 要件。空の欄と、承認と、人の注文の、すべての組み合わせ。
 function requirementsOf({ word, body }: Sample) {
-  return noneOrOne(word).flatMap((outOfScope) =>
-    noneOrOne(word).flatMap((openQuestions) =>
-      noneOrOne(body).flatMap((notes) =>
-        BOTH.map((approved) => ({
-          summary: word,
-          acceptanceCriteria: [word],
-          outOfScope,
-          openQuestions,
-          notes,
-          approved,
-        })),
+  return noneOrOne(word).flatMap((constraints) =>
+    noneOrOne(word).flatMap((outOfScope) =>
+      noneOrOne(word).flatMap((openQuestions) =>
+        noneOrOne(body).flatMap((notes) =>
+          BOTH.map((approved) => ({
+            summary: word,
+            acceptanceCriteria: [word],
+            constraints,
+            outOfScope,
+            openQuestions,
+            notes,
+            approved,
+          })),
+        ),
       ),
     ),
   );
@@ -511,6 +514,8 @@ function exceededRequirements({ number }: Sample): ExceededLimit[] {
     summary: { field: "summary", ...one },
     acceptanceCriterion: { field: "acceptanceCriterion", ...item },
     acceptanceCriteria: { field: "acceptanceCriteria", ...one },
+    constraint: { field: "constraint", ...item },
+    constraints: { field: "constraints", ...one },
     outOfScopeItem: { field: "outOfScopeItem", ...item },
     outOfScope: { field: "outOfScope", ...one },
     openQuestion: { field: "openQuestion", ...item },
@@ -642,6 +647,7 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
     {
       ...itemOf(sample),
       acceptanceCriteria: [],
+      constraints: [],
       outOfScope: [],
       requests: [],
     },
@@ -649,6 +655,7 @@ function originRequestsOf(sample: Sample): readonly (OriginRequest | null)[] {
       title: word,
       description: longerThan(sample, ORIGIN_DESCRIPTION_MAX),
       acceptanceCriteria: [word],
+      constraints: [word],
       outOfScope: [word],
       requests: times(HUMAN_REQUESTS_MAX + 1, {
         kind: "review_comment",
@@ -957,6 +964,7 @@ export const PROMPT_TARGETS = {
                 patchPath: sample.word,
                 headSha: sample.word,
                 criteria,
+                constraints: criteria,
                 verifiedChecks,
                 survivors,
                 nameUses,
