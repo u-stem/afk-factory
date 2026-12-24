@@ -261,6 +261,7 @@ const combinedChangesOf = (sample: Sample): (CombinedChanges | null)[] => {
     null,
     ...nameUsesOf(sample).map((nameUses) => ({
       siblings,
+      criteria: nameUses === null ? [] : [{ text: body, order: number }],
       impact: nameUses === null ? "" : body,
       nameUses,
     })),

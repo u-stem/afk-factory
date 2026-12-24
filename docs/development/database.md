@@ -1111,6 +1111,7 @@
 - `arrived_` で始まる2列は、一緒に書く（`recordArrival`）
   - どちらかが NULL なら、着いた記録がないものとして読む
   - 既存の行は NULL のままにして、埋め戻さない
+  - 子を着手待ちに戻すと、同じトランザクションで NULL に戻す
   - 使い方は、[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」にある
 - 消す項目が子でも親でも、作業項目を完全に消すときは、先にこの表の行を消す
 
@@ -2769,6 +2770,7 @@
 | `active_ms`          | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
 | `outside_read_count` | integer | NOT NULL。作業のフォルダの外を読んだ数。数えなかった行は 0                                      |
 | `forced_reason`      | text    | 設定が切れていたのに、対象にした理由。`risk` か `requirements`。設定が理由なら NULL             |
+| `last_child`         | integer | 分けた子のうち、最後にレビューに着いた子なら 1。ほかの実行は NULL                               |
 | `created_at`         | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
 
 - PR 前のレビュー（[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」）の記録を持つ

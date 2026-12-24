@@ -46,7 +46,10 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
-import type { SplitSibling } from "@/server/domain/work-item-split";
+import {
+  lastToArrive,
+  type SplitSibling,
+} from "@/server/domain/work-item-split";
 
 // PR 前のレビューのセッションの役割。
 const ROLE: SecondarySessionRole = "pre_review";
@@ -67,6 +70,7 @@ function recordOf(
     | "activeMs"
     | "outsideReadCount"
     | "forcedReason"
+    | "lastChild"
     | "createdAt"
   >,
   result: Outcome,
@@ -226,6 +230,7 @@ export async function reviewBeforePullRequest(
           ...spent,
           outsideReadCount: outsideReads,
           forcedReason,
+          ...(lastToArrive(siblings) ? { lastChild: true } : {}),
           createdAt: deps.clock.now(),
         },
         result,

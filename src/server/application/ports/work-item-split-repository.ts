@@ -68,6 +68,7 @@ export interface WorkItemSplitRepository {
   listChildLinks(parentId: string): readonly SplitChildLink[];
   /**
    * 子が PR 前のレビューに着いたことを書き、ほかの子を、順番(`order`)の順に読む。もう着いていれば、範囲を書き換える。
+   * 子を着手待ちに戻すと、保存先が記録を消す(`WorkItemRepository.setStatus`)。
    *
    * 書くのと読むのを、1つのトランザクションにする。同時に着いた2つの子が、どちらも自分を最後でないと読まないためである。
    *

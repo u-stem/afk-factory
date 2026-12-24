@@ -26,6 +26,7 @@ export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
  * 分けた子のうち、ほかの子が変えた名前の使用箇所を、区切りに入れる文にする。形は `nameUsesPart` と同じである。
  *
  * @param uses 集めた使用箇所。null なら、区切りを作らない。
+ * @returns 頼みに足す区切り。
  */
 export function siblingNameUsesPart(
   uses: NameUses | null,
@@ -140,6 +141,7 @@ export function nameUsesPrTextLines(
  *
  * @param uses 集めた使用箇所。null なら、何も足さない。
  * @param nonce 区切りの名前に付けた値。
+ * @returns 頼みに足す行。
  */
 // 理由: 書かないと、ほかの子が変えたものを、この変更や、どの子も触れていないファイルが前の形のまま使う場所を見落とすことがあるため。
 // 消してよい条件: この行と一覧を外したレビューが見た最後の子で、合わさって壊れる場所の見落としを、後の監査が指摘しないことを確かめたとき。

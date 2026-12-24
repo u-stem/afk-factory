@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   changedNames,
+  joinNameUses,
   NAME_USE_LIMITS,
   type NameUse,
   pickNameUses,
@@ -288,5 +289,67 @@ describe("pickNameUses", () => {
       names.slice(0, NAME_USE_LIMITS.names),
       names.slice(NAME_USE_LIMITS.names),
     ]);
+  });
+});
+
+describe("joinNameUses", () => {
+  const found = (name: string, ...paths: readonly string[]) =>
+    pickNameUses(
+      changed([name]),
+      paths.map((path) => use(name, path)),
+    );
+
+  test("joins the names of every change, and the files of a name that two changed", () => {
+    expect(
+      joinNameUses([
+        found("isReady", "src/a.ts", "src/b.ts"),
+        null,
+        found("isReady", "src/b.ts", "src/c.ts"),
+        found("item", "src/d.ts"),
+      ]),
+    ).toEqual({
+      names: [
+        {
+          name: "isReady",
+          places: ["src/a.ts", "src/b.ts", "src/c.ts"].map((path) => ({
+            path,
+            line: 1,
+          })),
+          more: 0,
+        },
+        { name: "item", places: [{ path: "src/d.ts", line: 1 }], more: 0 },
+      ],
+      omitted: [],
+    });
+  });
+
+  test("tells only the names over the limit, and those left out before", () => {
+    const names = Array.from(
+      { length: NAME_USE_LIMITS.names + 1 },
+      (_, index) => `name${index}`,
+    );
+
+    const joined = joinNameUses([
+      pickNameUses(changed(["item"]), WIDE),
+      ...names.map((name) => found(name, "src/b.ts")),
+    ]);
+
+    expect([joined?.names.length, joined?.omitted]).toEqual([
+      NAME_USE_LIMITS.names,
+      ["item", `name${NAME_USE_LIMITS.names}`],
+    ]);
+  });
+
+  test("does not call a name left out when another change hands its places", () => {
+    expect(
+      joinNameUses([
+        pickNameUses(changed(["item"]), WIDE),
+        found("item", "src/b.ts"),
+      ])?.omitted,
+    ).toEqual([]);
+  });
+
+  test("has nothing when no change has a use", () => {
+    expect(joinNameUses([null])).toBeNull();
   });
 });

@@ -482,6 +482,8 @@ export const prePrReviews = sqliteTable(
     outsideReadCount: integer("outside_read_count").notNull(),
     // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)か `requirements`(人が承認した要件の受け入れ条件がある)。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
     forcedReason: text("forced_reason"),
+    // 設計で分けた子のうち、最後にレビューに着いた子か。ほかの実行と、この列を足す前の行は NULL。
+    lastChild: integer("last_child", { mode: "boolean" }),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },

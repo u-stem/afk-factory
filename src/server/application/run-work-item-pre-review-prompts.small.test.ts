@@ -246,7 +246,9 @@ describe("preReviewPrompt with criteria", () => {
     expect(prompt).toContain(
       "<constraints-n1>\nKeep the list under one second\n</constraints-n1>",
     );
-    expect(prompt).toMatch(/守る条件は <constraints-n1> .*`must` にして/);
+    expect(prompt).toMatch(
+      /守る条件は <constraints-n1> .*条件は、説明に従ってください。.*`must` にして/,
+    );
   });
 
   test("does not speak of conditions to keep when there is none", () => {

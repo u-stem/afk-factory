@@ -5,8 +5,10 @@ import {
 import { collectSiblingNameUses } from "@/server/application/run-work-item-name-uses";
 import { findSplitParentRecords } from "@/server/application/split-parent-records";
 import type { NameUses } from "@/server/domain/name-uses";
+import type { Requirements } from "@/server/domain/requirements";
 import {
   type ChildArrival,
+  type DesignChild,
   lastToArrive,
   type SplitSibling,
 } from "@/server/domain/work-item-split";
@@ -32,6 +34,11 @@ export type SiblingChange = Pick<SplitSibling, "order" | "title"> &
 /** 最後の子のレビューに渡す、ほかの子の変更と、親の全体の影響の範囲。 */
 export type CombinedChanges = {
   readonly siblings: readonly SiblingChange[];
+  /** 親の受け入れ条件のすべてと、受け持つ子の順番。親の記録を読めなければ空。 */
+  readonly criteria: readonly {
+    readonly text: string;
+    readonly order: number;
+  }[];
   /** 設計が調べた、親の全体の影響の範囲。読めないか、書いていなければ空。 */
   readonly impact: string;
   /** ほかの子が変えた名前を、その変更が触れていないファイルで使う場所。 */
@@ -88,22 +95,39 @@ export async function collectCombinedChanges(
       order,
       title,
       file: written.file,
-      lines: written.diff.split("\n").length,
+      lines: written.diff.split("\n").length - 1,
     });
   }
   const parent = findSplitParentRecords(deps, item.id);
   return {
     siblings: changes,
-    impact:
-      parent.state === "found" ? (parent.design.details?.impact ?? "") : "",
+    ...(parent.state === "found"
+      ? {
+          criteria: sharedCriteria(parent.requirements, parent.children),
+          impact: parent.design.details?.impact ?? "",
+        }
+      : { criteria: [], impact: "" }),
     nameUses: await collectSiblingNameUses(context, diffs, head),
   };
+}
+
+// 受け入れ条件は、分ける案の確かめ(`checkSplit`)が、どれも1つの子に割り振らせている。
+function sharedCriteria(
+  { acceptanceCriteria }: Pick<Requirements, "acceptanceCriteria">,
+  children: readonly DesignChild[],
+): CombinedChanges["criteria"] {
+  return children.flatMap(({ criteria, order }) =>
+    acceptanceCriteria
+      .filter((_text, index) => criteria.includes(index + 1))
+      .map((text) => ({ text, order })),
+  );
 }
 
 /**
  * レビューに読ませる、ほかの子のパッチのファイル。
  *
  * @param combined ほかの子の変更。最後に着いた子でなければ null。
+ * @returns パッチの絶対パス。渡せる変更がなければ空。
  */
 export function patchFilesOf(
   combined: CombinedChanges | null,

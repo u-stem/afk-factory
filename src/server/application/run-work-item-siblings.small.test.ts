@@ -105,7 +105,7 @@ describe("collectCombinedChanges", () => {
 
     const file = "/data/runs/run-1/sibling-1.patch";
     expect([combined?.siblings, written, patchFilesOf(combined)]).toEqual([
-      [{ order: 1, title: "Add the box", file, lines: 6 }],
+      [{ order: 1, title: "Add the box", file, lines: 5 }],
       [["b".repeat(40), "c".repeat(40), file]],
       [file],
     ]);
@@ -123,6 +123,13 @@ describe("collectCombinedChanges", () => {
           more: 0,
         },
       ],
+    ]);
+  });
+
+  test("has every criterion of the parent with the child that takes it", async () => {
+    expect((await setUp().collect())?.criteria).toEqual([
+      { text: "The box is above the list", order: 1 },
+      { text: "The list narrows", order: 2 },
     ]);
   });
 

@@ -5,6 +5,7 @@ import {
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import {
   changedNames,
+  joinNameUses,
   type NameUses,
   pickNameUses,
 } from "@/server/domain/name-uses";
@@ -79,7 +80,7 @@ export async function collectRevisedNameUses(
 /**
  * 分けた子のうち、ほかの子が変えた名前の使用箇所を、最後の子の先頭で集める。
  *
- * 除くのは、ほかの子の変更が触れたファイルだけである。最後の子が触れたファイルは、合わさって壊れやすい所なので残す。
+ * 子ごとに探し、除くのは、その名前を変えた子が触れたファイルだけである。最後の子や別の子が触れたファイルは、合わさって壊れやすい所なので残す。
  *
  * @param flow 最後の子の実行の流れ。
  * @param diffs ほかの子の差分の文。
@@ -91,7 +92,11 @@ export async function collectSiblingNameUses(
   diffs: readonly string[],
   to: string,
 ): Promise<NameUses | null> {
-  return collectOrNull(flow, () => usesOf(flow, diffs.join("\n"), to));
+  return collectOrNull(flow, async () => {
+    const found: (NameUses | null)[] = [];
+    for (const diff of diffs) found.push(await usesOf(flow, diff, to));
+    return joinNameUses(found);
+  });
 }
 
 async function usesBetween(

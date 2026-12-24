@@ -149,6 +149,7 @@ export function readPrePrReview(
     activeMs: row.activeMs,
     outsideReadCount: row.outsideReadCount,
     forcedReason: forcedReason ?? null,
+    ...(row.lastChild === true ? { lastChild: true } : {}),
     createdAt: row.createdAt,
   };
   const unreadable = (): PrePrReview => {

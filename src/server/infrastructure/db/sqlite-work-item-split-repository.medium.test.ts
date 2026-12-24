@@ -530,6 +530,20 @@ describe("recordArrival", () => {
     expect(splits.recordArrival("child-2", FIRST)?.[0]?.arrival).toEqual(FIXED);
   });
 
+  test("forgets the arrival of a child that goes back to the queue", () => {
+    approve();
+    splits.recordArrival("child-1", FIRST);
+    db.run(sql`UPDATE work_items SET status = 'failed' WHERE id = 'child-1'`);
+    items.setStatus("child-1", "failed", "todo", {
+      at: LATER,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+
+    expect(splits.recordArrival("child-2", FIRST)?.[0]?.arrival).toBeNull();
+  });
+
   test("writes nothing for an item that is no child", () => {
     approve();
 

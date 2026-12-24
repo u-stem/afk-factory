@@ -45,6 +45,7 @@ const DESIGN: RunDesign = {
     noSplitReason: "",
   },
 };
+const { split: _split, ...UNSPLIT } = DESIGN;
 const REQUIREMENTS: RunRequirements = {
   ...RECORD,
   runId: "run-1",
@@ -64,6 +65,7 @@ type Options = {
   readonly approvedDigest?: string;
   /** 子の行の順番。省くと、2番目の子。 */
   readonly order?: number;
+  readonly unsplit?: boolean;
 };
 
 function find(options: Options = {}) {
@@ -98,7 +100,11 @@ function find(options: Options = {}) {
             ? undefined
             : { ...run, id, continuesRunId: "run-1" },
       },
-      runDesigns: createFakeRunDesigns(options.design === null ? [] : [DESIGN]),
+      runDesigns: createFakeRunDesigns(
+        options.design === null
+          ? []
+          : [options.unsplit === true ? UNSPLIT : DESIGN],
+      ),
       runRequirements: createFakeRunRequirements(
         options.requirements === null ? [] : [REQUIREMENTS],
         () => "run-1",
@@ -114,6 +120,7 @@ describe("findSplitParentRecords", () => {
       state: "found",
       requirements: expect.objectContaining(REQUIREMENTS),
       design: DESIGN,
+      children: DESIGN.split?.children ?? [],
       child: expect.objectContaining({ title: "Child 2" }),
     });
   });
@@ -125,6 +132,7 @@ describe("findSplitParentRecords", () => {
     ["requirements that cannot be read", { requirements: null }],
     ["a design that is not the approved one", { approvedDigest: "other" }],
     ["a child that the split does not have", { order: 3 }],
+    ["a design that does not split", { unsplit: true }],
   ])("tells that the records cannot be read for %s", (_name, options) => {
     expect(find(options)).toEqual({ state: "unreadable" });
   });

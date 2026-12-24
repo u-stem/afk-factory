@@ -15,7 +15,7 @@ import type { DesignChild } from "@/server/domain/work-item-split";
  *
  * - `none`: 分けた子ではない
  * - `unreadable`: 分けた子だが、親の記録が消えたか、読み戻せないか、承認した設計と違う
- * - `found`: 人が承認した要件と設計と、その分ける案のうちの、この子
+ * - `found`: 人が承認した要件と設計と、その分ける案の子のすべてと、そのうちの、この子
  */
 type SplitParentRecords =
   | { readonly state: "none" }
@@ -24,6 +24,7 @@ type SplitParentRecords =
       readonly state: "found";
       readonly requirements: RunRequirements;
       readonly design: RunDesign;
+      readonly children: readonly DesignChild[];
       readonly child: DesignChild;
     };
 
@@ -74,10 +75,11 @@ export function findSplitParentRecords(
   const order = deps.splits
     .listChildren(parentId)
     .find((one) => one.childId === childId)?.order;
-  const child = design.split?.children.find((one) => one.order === order);
+  const children = design.split?.children ?? [];
+  const child = children.find((one) => one.order === order);
   return child === undefined
     ? UNREADABLE
-    : { state: "found", requirements, design, child };
+    : { state: "found", requirements, design, children, child };
 }
 
 /** 変更を照らす物差し。人が承認した要件の、受け入れ条件と、守る条件と、対象外。 */
@@ -103,6 +105,7 @@ export const NO_MEASURE: ApprovedMeasure = {
  * @param deps 分割、実行、要件、設計の保存先。
  * @param itemId 作業項目の ID。
  * @param own 項目が自分の流れで持つ物差し。
+ * @returns 親の分を足した物差し。分けた子でなければ、渡した物差しのまま。
  */
 export function withParentMeasure(
   deps: SplitParentDeps,

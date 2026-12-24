@@ -664,6 +664,17 @@ describe("reviewBeforePullRequest", () => {
       ]).toEqual([false, ["/data/runs/run-1/pre-pr-review.patch"]]);
     });
 
+    test.each<[string, readonly SplitSibling[], boolean | undefined]>([
+      ["the last child", [SIBLING], true],
+      ["a child before the last", [RUNNING], undefined],
+    ])("records whether the review is of %s", async (_case, siblings, last) => {
+      const world = setUp({ siblings });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.lastChild)).toEqual([last]);
+    });
+
     test("records the arrival, though the review is skipped", async () => {
       const world = setUp({ siblings: [RUNNING] });
 
