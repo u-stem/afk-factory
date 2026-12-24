@@ -1,4 +1,14 @@
-import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
+import {
+  type ChangeRequestEntryKind,
+  type ChangeRequestReply,
+  saysFixed,
+} from "@/server/domain/change-request";
+import {
+  SUBMODULE_MODE,
+  SYMLINK_MODE,
+  type TreeChange,
+} from "@/server/domain/ci-files";
+import { codeKindOf } from "@/server/domain/code-kind";
 import {
   type ConsentedPush,
   isLinkedByPushes,
@@ -11,10 +21,12 @@ import { isOneOf } from "@/server/domain/is-one-of";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import {
   completedFindingCount,
+  type FindingLabel,
   type ReviewMode,
   type ReviewReport,
   SETTLING_VERDICTS,
 } from "@/server/domain/pull-request-review";
+import { isTestFile, type TestScan } from "@/server/domain/review-flags";
 import {
   ENDED_ORIGIN_STATUSES,
   type WorkItemStatus,
@@ -76,6 +88,8 @@ export type FixRereviewWait = "wait" | `wait_${FixRereviewWaitReason}`;
 
 /**
  * 修正の後の再レビューの判断。始めたとき(`started`)、始めなかった理由、再レビューを省いてレビューの項目を完了にしたとき(`nits_fixed`)。
+ *
+ * `nits_fixed` という名前は、指摘が `nits` だけのときに省いていた頃のものである。今は、直しが軽いときに書く(`canSkipFixRereview`)。保存した値なので、名前を変えない。
  *
  * `nits_fixed` は、始められたのに省いたことなので、始めなかった理由(`FixRereviewRefusal`)とは分ける。項目が人の確認に残らないためである。
  */
@@ -228,7 +242,7 @@ export function judgeFixRereviewFromPullRequest(input: {
 }
 
 /** 修正の後の再レビューを省いてよいかを決める材料。保存した記録から読む。 */
-export type NitsFixFacts = {
+export type LightFixFacts = {
   /** 指摘を書いたレビューの報告。読み戻せなければ null。 */
   readonly report: ReviewReport | null;
   /** 前のレビューの指摘の件数。前のレビューの結果を渡していないレビューは 0。数えられなければ null。 */
@@ -236,11 +250,11 @@ export type NitsFixFacts = {
   /**
    * 修正の実行が運んだ中身のすべて。
    * `findingIndex` は、このレビューの報告の中での指摘の位置。ほかの中身(人の依頼、コメント、別のレビューの指摘)は null。
-   * `fixed` は、修正の実行が、直したと答えたか。
+   * `answer` は、修正の実行の答え。直した(`fixed`)か、理由を書いて見送った(`declined`)。ほかの答えと、上限に達して書けなかった答えは null。
    */
   readonly entries: readonly {
     readonly findingIndex: number | null;
-    readonly fixed: boolean;
+    readonly answer: "fixed" | "declined" | null;
   }[];
   /** 修正の実行が、衝突の解消も行ったか、修正の push の後に、解消だけの実行が PR の先頭を進めたか。 */
   readonly resolvedConflict: boolean;
@@ -248,29 +262,65 @@ export type NitsFixFacts = {
   readonly relabelKept: boolean;
 };
 
+const LINK_MODES: ReadonlySet<string> = new Set([SYMLINK_MODE, SUBMODULE_MODE]);
+
 /**
- * 指摘が `nits` だけで、すべて直したので、修正の後の再レビューを省いてよいかを答える。
+ * 直しが変えたのが、文書とテストだけかを答える。
  *
- * 省くのは、もう一度レビューしても新しい指摘が出たことがない、いちばん軽い場合だけである。
- * 次をすべて満たすときに真を返す。1つでも外れるか、読めなければ、今までどおり再レビューする。
- * - レビューが最後まで終えた決まった形の報告で、省いたものがなく、指摘が1件以上あり、すべて `nits` である
+ * コメントだけの変更も、本体のコードのファイルなら当たらない。パスだけでは、コメントだけかを見分けられないためである。
+ * テストは、消したものと、飛ばす書き方を足したか確かめられなかったものを除く。検証を弱めた直しを、見直さずに通さないため。
+ * リンクとサブモジュールは除く。中身がパスの形と違いうるため。
+ *
+ * @param changes レビューした先頭から、修正の実行が push したコミットまでに変わったファイル。
+ * @param scan 変わったテストのファイルの中身を読んで確かめた結果。
+ * @returns 変わったファイルが1つもないときは偽。何を直したのかが分からないため。
+ */
+export function changesOnlyDocsAndTests(
+  changes: readonly TreeChange[],
+  scan: TestScan,
+): boolean {
+  if (scan.skipped.length > 0 || scan.unread.length > 0) return false;
+  return (
+    changes.length > 0 &&
+    changes.every(({ path, status, oldMode, newMode }) => {
+      if ([oldMode, newMode].some((mode) => LINK_MODES.has(mode))) return false;
+      // 中身を読んで確かめるのは、`isTestFile` の形のファイルだけである。
+      return isTestFile(path)
+        ? status !== "D"
+        : codeKindOf(path) === "document";
+    })
+  );
+}
+
+/**
+ * 直しが軽いので、修正の後の再レビューを省いてよいかを答える。
+ *
+ * 次をすべて満たすときに真を返す。1つでも外れるか、読めなければ、再レビューする。
+ * - レビューが最後まで終えた決まった形の報告で、省いたものがなく、指摘が1件以上ある
+ * - 指摘に `must` も `q` もない。`must` の直しは、直ったかをもう一度確かめ、質問の答えは、もう一度判断させるため
+ * - 直しが変えたのが、文書とテストだけである(`changesOnlyDocsAndTests`)
+ * - 修正の実行が、すべての指摘を運び、`nits` はすべて直し、`imo` は直したか、理由を書いて見送った
  * - レビューを始めたときの CI に、失敗がない。失敗が指摘になっていないことがあり、直ったかを確かめるため
  * - 前のレビューの指摘が、すべて片づいている。片づいていない指摘は、直ったかを、もう一度確かめるため
- * - 修正の実行が、そのすべての指摘を運び、すべてに直したと答えた。見送りと回答は、もう一度判断させるため
- * - 修正の実行が、ほかの中身も、衝突の解消も運んでいない。修正の push の後に、解消の実行も挟まっていない。`nits` より大きい変更が混ざるため
+ * - 修正の実行が、ほかの中身も、衝突の解消も運んでいない。修正の push の後に、解消の実行も挟まっていない。ほかの変更が混ざるため
  * - ラベルの付け直しが残っていない。人が、もう一度レビューすることを頼んでいるため
  *
+ * 根拠は、2026年12月12日から23日の再レビュー120件である。`must` がなく、本体に触れない直しの後の34件は、どれも `must` が出なかった。本体に触れた直しの後は、`must` がなくても、実害のありそうな指摘が3件出た。
+ *
  * @param facts 保存した記録から読んだ材料。
+ * @param onlyDocsAndTests 直しが変えたのが、文書とテストだけか。差分を読めなければ偽にする。
  */
-export function canSkipFixRereview(facts: NitsFixFacts): boolean {
+export function canSkipFixRereview(
+  facts: LightFixFacts,
+  onlyDocsAndTests: boolean,
+): boolean {
   const { report, previousFindingCount, entries } = facts;
   if (report === null || facts.resolvedConflict || facts.relabelKept) {
     return false;
   }
+  if (!onlyDocsAndTests || report.ciFailed) return false;
   const count = completedFindingCount(report);
   if (count === null || count === 0) return false;
-  if (report.ciFailed) return false;
-  if (report.findings.some((finding) => finding.label !== "nits")) return false;
   if (previousFindingCount === null) return false;
   const settled = new Set(
     report.previous?.verdicts
@@ -278,12 +328,37 @@ export function canSkipFixRereview(facts: NitsFixFacts): boolean {
       .map(({ index }) => index),
   );
   if (settled.size < previousFindingCount) return false;
-  if (entries.some((entry) => entry.findingIndex === null || !entry.fixed)) {
-    return false;
-  }
-  return report.findings.every((_, index) =>
-    entries.some((entry) => entry.findingIndex === index),
-  );
+  if (entries.some((entry) => entry.findingIndex === null)) return false;
+  return report.findings.every(({ label }, index) => {
+    const answers = entries.filter((entry) => entry.findingIndex === index);
+    return (
+      answers.length > 0 &&
+      answers.every(({ answer }) => settlesLightly(label, answer))
+    );
+  });
+}
+
+// 見直さなくてよい形で、指摘が片づいたか。
+function settlesLightly(
+  label: FindingLabel,
+  answer: LightFixFacts["entries"][number]["answer"],
+): boolean {
+  if (label === "nits") return answer === "fixed";
+  return label === "imo" && answer !== null;
+}
+
+/**
+ * 修正の実行の答えを、再レビューを省けるかを決める値(`LightFixFacts`)にする。
+ *
+ * @param reply 保存した答え。答えがないか、種別が正しくなければ null。
+ * @returns 直したとも、見送ったとも言っていない答えは null。上限に達して書けなかった答えも、直したと言っていない。
+ */
+export function lightAnswerOf(
+  reply: Pick<ChangeRequestReply, "kind" | "body"> | null,
+): LightFixFacts["entries"][number]["answer"] {
+  if (reply === null) return null;
+  if (reply.kind === "decline") return "declined";
+  return saysFixed(reply) ? "fixed" : null;
 }
 
 /** 省いた再レビューを、人が頼めるかを、記録だけで決める材料。 */

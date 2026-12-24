@@ -147,7 +147,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "nits_fixed", reviewOff: false, waiting: null },
       }),
     ).toBe(
-      `指摘2件を #${ORIGIN.number} の修正に渡しました。NITS の指摘だけだったので修正の後の再レビューは省きました`,
+      `指摘2件を #${ORIGIN.number} の修正に渡しました。軽い直しだけだったので修正の後の再レビューは省きました`,
     );
   });
 

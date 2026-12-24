@@ -254,7 +254,7 @@ describe("excerptReviewFindings", () => {
     ).toBe("[1] must src/a.ts:12 — PR のレビュー（1回目）");
   });
 
-  test("puts the findings in the order must, imo, nits and q", () => {
+  test("puts the findings in the order must, nits, imo and q", () => {
     expect(
       textOf(
         (["q", "nits", "imo", "must"] as const).map((label, index) =>

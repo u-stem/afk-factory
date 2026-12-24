@@ -1906,6 +1906,7 @@ const startFixRereviews = createStartFixRereviews({
   products: productRepository,
   github: githubReviewPullRequests,
   pullRequests,
+  git,
   clock: systemClock,
   onMayStart: startSoon,
   log: logLine,

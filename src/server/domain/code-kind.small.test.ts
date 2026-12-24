@@ -1,0 +1,29 @@
+import { describe, expect, test } from "bun:test";
+
+import { codeKindOf } from "@/server/domain/code-kind";
+
+describe("codeKindOf", () => {
+  test.each([
+    ["src/a.ts", "production"],
+    ["package.json", "production"],
+    [".github/workflows/ci.yml", "production"],
+    ["CLAUDE.md", "production"],
+    ["apps/web/AGENTS.md", "production"],
+    [".claude/skills/release/SKILL.md", "production"],
+    [".afk-factory/pr-template.md", "production"],
+    ["src/agent/instructions.md", "production"],
+    ["Makefile", "production"],
+    ["src/a.small.test.ts", "test"],
+    ["src/a.test-support.ts", "test"],
+    ["e2e/login.ts", "test"],
+    ["pkg/store_test.go", "test"],
+    ["tests/data.json", "test"],
+    ["README.md", "document"],
+    ["docs/guide/setup.mdx", "document"],
+    ["bun.lock", "generated"],
+    ["web/package-lock.json", "generated"],
+    ["src/api.generated.ts", "generated"],
+  ] as const)("%s is %s", (path, kind) => {
+    expect(codeKindOf(path)).toBe(kind);
+  });
+});

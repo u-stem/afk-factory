@@ -6,13 +6,16 @@ import type {
   FixRereviewCandidate,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { scanTestFiles } from "@/server/application/scan-test-files";
 import {
   canSkipFixRereview,
+  changesOnlyDocsAndTests,
   type FixRereviewRefusal,
   type FixRereviewWait,
   type FixRereviewWaitReason,
@@ -57,7 +60,7 @@ function isWait(
  * 3. PR の承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す。PR の先頭は、2 で読み直した PR の姿から取る
  * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す。ラベルを確かめられないときと、承認と自動マージを読めないときは、待っている理由をメモリに書く(`FixRereviewWaits`)
  * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
- * 6. 指摘が `nits` だけで、すべて直していれば(`canSkipFixRereview`)、再レビューを省き、レビューの項目を完了にして、判断(`nits_fixed`)を書く。履歴の理由は `review_nits_fixed` である。確認待ちに残すと、読む人の手間だけが増えるため
+ * 6. 直しが軽ければ(`canSkipFixRereview`)、再レビューを省き、レビューの項目を完了にして、判断(`nits_fixed`)を書く。履歴の理由は `review_nits_fixed` である。確認待ちに残すと、読む人の手間だけが増えるため
  * 7. ほかは、レビューの項目を着手待ちに戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
  * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットと、そこからファクトリーの衝突の解消だけで進んだ先頭に、同意を延ばして、方式を決める(`fixConsentedHead`、`judgeReviewMode`)。
  * 待つ場合は、何も書かない。期間(`POST_WINDOW_MS`)を過ぎれば、理由(`window_expired`)を書いて終える。
@@ -75,6 +78,8 @@ export function createStartFixRereviews(deps: {
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
   readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
   readonly pullRequests: Pick<PullRequestHost, "state">;
+  /** 直しが変えたファイルを、複製から読む。 */
+  readonly git: Pick<GitWorkspace, "readBlob" | "treeDiff">;
   /** 待っている理由の書き先。画面が、状況の行に理由を出すために読む。 */
   readonly waits: Pick<FixRereviewWaits, "record" | "retain">;
   readonly clock: Clock;
@@ -113,6 +118,32 @@ export function createStartFixRereviews(deps: {
     }
   }
 
+  // 直しが変えたのが、文書とテストだけか。レビューした先頭から、修正の実行が push したコミットまでを見る。
+  // 読めなければ偽にして、再レビューさせる。
+  async function changedOnlyDocsAndTests(
+    candidate: FixRereviewCandidate,
+  ): Promise<boolean> {
+    const { report } = candidate.lightFix;
+    if (report === null) return false;
+    const { repository } = candidate.pullRequest;
+    try {
+      const changes = await deps.git.treeDiff(
+        repository,
+        report.headSha,
+        candidate.fixRun.pushedSha,
+      );
+      const scan = await scanTestFiles(
+        { git: deps.git, logError: (_message, error) => deps.onError(error) },
+        repository,
+        changes,
+      );
+      return changesOnlyDocsAndTests(changes, scan);
+    } catch (error) {
+      deps.onError(error);
+      return false;
+    }
+  }
+
   // 1つの指摘を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの指摘を読まない。
   async function handle(candidate: FixRereviewCandidate): Promise<Handled> {
     const { pullRequest } = candidate;
@@ -147,6 +178,7 @@ export function createStartFixRereviews(deps: {
       return { stop: false };
     }
 
+    const light = await changedOnlyDocsAndTests(candidate);
     // ここから書き込みまで、await を挟まない。待っている間に、項目や設定が動いたかもしれない。
     const fresh = deps.store.findUndecided(candidate.reviewRunId);
     if (fresh === undefined) return { stop: false };
@@ -156,7 +188,9 @@ export function createStartFixRereviews(deps: {
       return { stop: false };
     }
     if (again.kind === "wait") return { stop: false };
-    if (canSkipFixRereview(fresh.nitsFix)) {
+    // 差分を読んだ修正の実行と、今の候補の実行が違えば、差分は当てはまらない。
+    const sameFix = fresh.fixRun.pushedSha === candidate.fixRun.pushedSha;
+    if (canSkipFixRereview(fresh.lightFix, light && sameFix)) {
       const finished = deps.store.finishWithoutRereview({
         reviewRunId: fresh.reviewRunId,
         fixRunId: fresh.fixRun.id,
@@ -165,7 +199,7 @@ export function createStartFixRereviews(deps: {
       });
       if (finished === "finished") {
         deps.log(
-          `Finished the review of the pull request ${where} without a re-review: the fix settled ${fresh.findingCount} finding(s), all nits`,
+          `Finished the review of the pull request ${where} without a re-review: the fix of ${fresh.findingCount} finding(s) changed only documents and tests`,
         );
       }
       return { stop: false };

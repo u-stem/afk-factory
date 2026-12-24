@@ -5,6 +5,10 @@ import { sql } from "drizzle-orm";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
+import type {
+  GitWorkspace,
+  TreeDiffEntry,
+} from "@/server/application/ports/git-workspace";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
@@ -323,6 +327,19 @@ type World = {
 };
 
 // 保存先は、本物の SQLite を使う。GitHub と設定と時計だけを、偽物にする。
+function fileChange(path: string): TreeDiffEntry {
+  return {
+    status: "M",
+    path,
+    oldMode: "100644",
+    newMode: "100644",
+    oldOid: "1".repeat(40),
+    newOid: "2".repeat(40),
+    added: 1,
+    deleted: 1,
+  };
+}
+
 function setUp(
   overrides: {
     readonly store?: Partial<FixRereviewStore>;
@@ -330,6 +347,8 @@ function setUp(
     readonly workItems?: { readonly findById: () => undefined };
     /** 衝突の解消の記録の読み出しを、偽物にする。 */
     readonly runs?: Pick<RunRepository, "listConflictResolutions">;
+    /** 修正が変えたファイルの読み出し。省くと、文書だけを変えた。 */
+    readonly treeDiff?: GitWorkspace["treeDiff"];
   } = {},
 ) {
   const world: World = {
@@ -373,6 +392,10 @@ function setUp(
         world.statusReads += 1;
         return world.status();
       },
+    },
+    git: {
+      treeDiff: overrides.treeDiff ?? (async () => [fileChange("docs/a.md")]),
+      readBlob: async () => ({ kind: "text", text: "" }),
     },
     clock: { now: () => world.now },
     onMayStart: () => {
@@ -499,7 +522,7 @@ describe("starting a re-review after a fix", () => {
   });
 });
 
-describe("skipping the re-review after a fix of nits", () => {
+describe("skipping the re-review after a light fix", () => {
   // 指摘を `nits` だけにし、修正の実行が直したと答えたことにする。
   function seedNits() {
     const seeded = seed();
@@ -528,6 +551,60 @@ describe("skipping the re-review after a fix of nits", () => {
     }).toEqual({ status: [["done"]], decision: [["nits_fixed", fixId]] });
   });
 
+  test("reads the changes from the reviewed head to the pushed commit", async () => {
+    seedNits();
+    const reads: unknown[] = [];
+    const { run } = setUp({
+      treeDiff: async (...args) => {
+        reads.push(args);
+        return [fileChange("docs/a.md")];
+      },
+    });
+
+    await run();
+
+    expect(reads).toEqual([["acme/blog", report().headSha, PUSHED]]);
+  });
+
+  test("starts the re-review when the fix changed code", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { run } = setUp({ treeDiff: async () => [fileChange("src/a.ts")] });
+
+    await run();
+
+    expect(decision(reviewRunId)).toEqual([["started", fixId]]);
+  });
+
+  test("starts the re-review and reports the error when the changes cannot be read", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { world, run } = setUp({
+      treeDiff: async () => {
+        throw new Error("git failed");
+      },
+    });
+
+    await run();
+
+    expect([decision(reviewRunId), world.errors.map(String)]).toEqual([
+      [["started", fixId]],
+      ["Error: git failed"],
+    ]);
+  });
+
+  test("starts the re-review when another fix pushed while the changes were read", async () => {
+    const { reviewRunId, fixId } = seedNits();
+    const { run } = setUp({
+      treeDiff: async () => {
+        db.run(sql`UPDATE runs SET pushed_sha = ${MOVED} WHERE id = ${fixId}`);
+        return [fileChange("docs/a.md")];
+      },
+    });
+
+    await run();
+
+    expect(decision(reviewRunId)).toEqual([["started", fixId]]);
+  });
+
   test("prompts no check to start and says so in the log", async () => {
     seedNits();
     const { world, run } = setUp();
@@ -537,7 +614,7 @@ describe("skipping the re-review after a fix of nits", () => {
     expect({ mayStart: world.mayStart, logs: world.logs }).toEqual({
       mayStart: 0,
       logs: [
-        "Finished the review of the pull request acme/blog#1 without a re-review: the fix settled 1 finding(s), all nits",
+        "Finished the review of the pull request acme/blog#1 without a re-review: the fix of 1 finding(s) changed only documents and tests",
       ],
     });
   });

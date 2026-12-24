@@ -104,7 +104,7 @@ describe("fixFindingsPrompt", () => {
 
   test("leaves the choice on a suggestion to the agent", () => {
     expect(prompt()).toContain(
-      "- `imo` は提案です。良くなるときだけ直してください。",
+      "- `imo` は提案です。直すかは、良くなるかで選んでください。",
     );
   });
 
@@ -145,7 +145,9 @@ describe("fixFindingsPrompt", () => {
   });
 
   test("tells not to rewrite the history or switch the branch", () => {
-    expect(prompt()).toContain("amend、rebase、reset、ブランチの切り替えと、");
+    expect(prompt()).toContain(
+      "- push、amend、rebase、reset、ブランチの切り替えと、CI のファイル(`.github/workflows` など)の変更は、しないでください。",
+    );
   });
 
   test("tells not to change the CI files", () => {

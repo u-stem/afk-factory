@@ -38,7 +38,7 @@ const PRE_REVIEW_OUTPUT = {
       line: null,
       label: "nits",
       title: "並べ替えの選択肢の名前が、一覧の見出しとそろっていない",
-      body: "選択肢は「安い順」と「高い順」だが、見出しは「価格」と書かれている。見出しを「価格（安い順）」のように、選んだ順が分かる名前にすると、読み違えない。",
+      body: "選択肢は「安い順」と「高い順」だが、見出しは「価格」と書かれている。画面の決まり「同じものは同じ名前で呼ぶ」に反する。見出しを「価格（安い順）」のように、選んだ順が分かる名前にする。",
       checked: [],
     },
     {
@@ -156,7 +156,7 @@ export function preReviewFixAnswers() {
 /**
  * 直しを残さなかった見本の報告。
  *
- * @returns 直す点が1件、勧める点が1件、質問が1件の報告。
+ * @returns 実害のある点が1件、提案が1件、質問が1件の報告。
  */
 export function preReviewNotFixedOutput() {
   return PRE_REVIEW_NOT_FIXED_OUTPUT;

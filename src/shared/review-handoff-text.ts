@@ -107,7 +107,7 @@ function fixRereviewSentence(
     case "started":
       return "修正の後にもう一度レビューを始めました";
     case "nits_fixed":
-      return "NITS の指摘だけだったので修正の後の再レビューは省きました";
+      return "軽い直しだけだったので修正の後の再レビューは省きました";
     case "pending":
       if (fixRereview.reviewOff) {
         return "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません";
