@@ -21,6 +21,16 @@ import {
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
+import {
+  type DesignRefutationView,
+  dropReasonText,
+  objectionEvidenceText,
+  objectionSubjectText,
+  type ObjectionView,
+  REFUTATION_TEXTS,
+  refutationLine,
+  refutationResultText,
+} from "@/shared/design-refutation-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
   FINDING_FIX_LABELS,
@@ -868,6 +878,82 @@ function designBody(
       env,
     ),
     ...splitLines(design.split, env, true),
+    ...refutationLines(refutationOf(design), env, true),
+  ];
+}
+
+// 反証の記録。欄を持たない古いサーバーの応答では undefined なので、記録がないものとして扱う。
+function refutationOf(
+  design: NonNullable<Run["design"]>,
+): DesignRefutationView | null {
+  return design.refutation ?? null;
+}
+
+/**
+ * 設計の反証の行。結果の1行の後に、反論ごとの、印、指す所、答え、題、本文、証拠、答えの理由と、受け取らなかった反論を並べる。
+ *
+ * 結果の1行は、ファクトリーが数えた件数と、決めた理由だけなので、端末の外(`showText` が偽)でも出す。
+ * 反論と答えは、エージェントが書いた文なので、端末の外では出さない。
+ */
+function refutationLines(
+  refutation: DesignRefutationView | null,
+  env: RenderEnv,
+  showText: boolean,
+): string[] {
+  const { style } = env;
+  const cost =
+    refutation === null || refutation.outcome === "skipped"
+      ? ""
+      : ` · ${formatUsd(refutation.costUsd)}`;
+  const result = `${refutationLine(refutation)}${cost}`;
+  if (refutation === null || !showText) {
+    return ["", ...dimSentence(result, env)];
+  }
+  return [
+    "",
+    `  ${style.bold(REFUTATION_TEXTS.label)}`,
+    ...dimSentence(`${refutationResultText(refutation)}${cost}`, env),
+    ...refutation.objections.flatMap((objection, index) =>
+      objectionLines(objection, index, env),
+    ),
+    ...listLines(
+      style.bold(REFUTATION_TEXTS.dropped),
+      refutation.dropped.map(
+        ({ label, title, reason }) =>
+          `${REVIEW_FINDING_LABEL_TEXT[label]} ${title}（${dropReasonText(reason)}）`,
+      ),
+      env,
+    ),
+  ];
+}
+
+function objectionLines(
+  { label, about, title, body, evidence, answer }: ObjectionView,
+  index: number,
+  env: RenderEnv,
+): string[] {
+  const facts = [
+    REVIEW_FINDING_LABEL_TEXT[label],
+    objectionSubjectText(about),
+    answer === null
+      ? REFUTATION_TEXTS.unanswered
+      : REFUTATION_TEXTS.answers[answer.status],
+  ].join(" · ");
+  return [
+    "",
+    ...sentence(toOneLine(title), env, `  ${index + 1}. `),
+    ...dimSentence(facts, env),
+    ...bordered(body, "", env),
+    ...dimSentence(
+      `${REFUTATION_TEXTS.evidence}: ${evidence.map(objectionEvidenceText).join("、")}`,
+      env,
+    ),
+    ...(answer === null
+      ? []
+      : [
+          ...dimSentence(REFUTATION_TEXTS.reasons[answer.status], env),
+          ...bordered(answer.reason, "", env),
+        ]),
   ];
 }
 
@@ -1005,7 +1091,10 @@ function gateDocumentLines(
           // 要件の節には出さない。要件と設計の両方を持つ回で、2回出ないようにするため。
           ...(document !== "design" || design === null
             ? []
-            : splitLines(design.split, env, false)),
+            : [
+                ...splitLines(design.split, env, false),
+                ...refutationLines(refutationOf(design), env, false),
+              ]),
         ],
       ];
     }

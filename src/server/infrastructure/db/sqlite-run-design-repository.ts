@@ -1,7 +1,11 @@
 import { desc, eq, or } from "drizzle-orm";
 
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
-import { canonicalDesignText, type RunDesign } from "@/server/domain/design";
+import {
+  canonicalDesignText,
+  type NewRunDesign,
+  type RunDesign,
+} from "@/server/domain/design";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runDesigns, runs } from "@/server/infrastructure/db/schema";
 import {
@@ -23,6 +27,37 @@ export function digestOfDesign(
   return new Bun.CryptoHasher("sha256")
     .update(canonicalDesignText(design))
     .digest("hex");
+}
+
+/**
+ * 設計を記録する。決まりは `RunDesignRepository.record` にある。反証の記録と同じトランザクションでも書けるよう、分けてある。
+ *
+ * @param db 接続か、トランザクション。
+ * @param design 記録する設計。
+ */
+export function insertRunDesign(
+  db: Pick<AppDatabase, "select" | "insert">,
+  design: NewRunDesign,
+): void {
+  // 設計は、実行ごとに1件で、書き換えない。人が確かめた設計と、実装が読んだ設計が、ずれないようにするため。
+  const existing = db
+    .select({ runId: runDesigns.runId })
+    .from(runDesigns)
+    .where(eq(runDesigns.runId, design.runId))
+    .get();
+  if (existing !== undefined) {
+    throw new Error(`The run ${design.runId} already has a design`);
+  }
+  db.insert(runDesigns)
+    .values({
+      runId: design.runId,
+      design: stringifyDesign(design),
+      digest: digestOfDesign(design),
+      costUsd: design.costUsd,
+      activeMs: design.activeMs,
+      createdAt: design.createdAt,
+    })
+    .run();
 }
 
 /**
@@ -62,25 +97,7 @@ export function createSqliteRunDesignRepository(
 
   return {
     record(design) {
-      // 設計は、実行ごとに1件で、書き換えない。人が確かめた設計と、実装が読んだ設計が、ずれないようにするため。
-      const existing = db
-        .select({ runId: runDesigns.runId })
-        .from(runDesigns)
-        .where(eq(runDesigns.runId, design.runId))
-        .get();
-      if (existing !== undefined) {
-        throw new Error(`The run ${design.runId} already has a design`);
-      }
-      db.insert(runDesigns)
-        .values({
-          runId: design.runId,
-          design: stringifyDesign(design),
-          digest: digestOfDesign(design),
-          costUsd: design.costUsd,
-          activeMs: design.activeMs,
-          createdAt: design.createdAt,
-        })
-        .run();
+      insertRunDesign(db, design);
     },
 
     findByRun(runId) {

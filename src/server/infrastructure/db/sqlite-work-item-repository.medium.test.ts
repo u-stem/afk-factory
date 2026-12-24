@@ -27,6 +27,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
+import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
@@ -1336,6 +1337,35 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT run_id FROM run_api_calls`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the refutations of the designs of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteDesignRefutationRepository(db).start({
+        runId: `run-of-${id}`,
+        draft: { summary: "S", approach: "A", files: [], openQuestions: [] },
+        draftCostUsd: 1,
+        draftActiveMs: 1000,
+        createdAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM run_design_refutations`)).toEqual([
       ["run-of-alive"],
     ]);
   });

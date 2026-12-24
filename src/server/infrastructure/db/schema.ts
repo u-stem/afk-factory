@@ -701,6 +701,41 @@ export const runDesigns = sqliteTable("run_designs", {
   approvedDigest: text("approved_digest"),
 });
 
+// 設計の反証。設計を書いた後に、別のエージェントが反論し、設計のエージェントが答えたことを残す。
+// 実行ごとに1行である。反証の前の設計を書いた時点で足し(`drafted`)、反論を受け取ったとき(`objected`)と、終えたとき(`finished`)に書き換える。
+// 止まった後に、設計を書き直さずに続けるため。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runDesignRefutations = sqliteTable("run_design_refutations", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 状態。`drafted`、`objected`、`finished` のどれか。値は domain が決め、CHECK を付けない(同上)。
+  state: text("state").notNull(),
+  // 反証の前の設計の JSON 文字列。形は `run_designs.design` と同じ。終えた後も、反証で何が変わったかを確かめるために残す。
+  draft: text("draft").notNull(),
+  // 反証の前の設計を書くのに使った金額(米ドル)。答えの上限を、ここから数える。
+  draftCostUsd: real("draft_cost_usd").notNull(),
+  // 反証の前の設計を書くのに使った時間(ミリ秒)。
+  draftActiveMs: integer("draft_active_ms").notNull(),
+  // 反論と答えの JSON 文字列。形は domain の `DecidedObjection` の並びで、読み戻すときに infrastructure で確かめる。反論を受け取っていない行は NULL。
+  objections: text("objections"),
+  // 除いた反論の JSON 文字列。形は domain の `DroppedObjection` の並び。反論を受け取っていない行は NULL。
+  dropped: text("dropped"),
+  // 結果。`refuted`、`failed`、`skipped` のどれか。途中の行は NULL。値は domain が決める。
+  outcome: text("outcome"),
+  // 終えられなかったか、しなかった理由。`refuted` の行と途中の行は NULL。値は domain が決める。
+  reason: text("reason"),
+  // 反論への答えを得られなかった理由。得たか、反論がない行は NULL。値は domain が決める。
+  answerStop: text("answer_stop"),
+  // 反証役のセッションが使った金額(米ドル)。答えの分は、`run_designs.cost_usd` に入る。途中の行は 0。
+  costUsd: real("cost_usd").notNull(),
+  // 反証役のセッションの起動に使った時間(ミリ秒)。途中の行は 0。
+  activeMs: integer("active_ms").notNull(),
+  // 反証の前の設計を書いた時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // 設計のやり直し。人が、設計の確認で、注文を添えて設計を書き直させたことを残す。
 // 設計は実行ごとに1件で書き換えないので、やり直しは新しい実行を足す。この表の行は、その新しい実行を指す。
 // 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

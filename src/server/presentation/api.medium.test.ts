@@ -129,6 +129,7 @@ import { createSqliteAuditProposalLinkStore } from "@/server/infrastructure/db/s
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
+import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
@@ -797,6 +798,7 @@ beforeEach(() => {
       runRequirements: createSqliteRunRequirementsRepository(db),
       requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
+      designRefutations: createSqliteDesignRefutationRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       threadResolves: createSqliteReviewThreadResolveStore(db),
@@ -1150,6 +1152,7 @@ describe("assembled API", () => {
         pattern: null,
         patternChosenBy: null,
         patternReason: null,
+        patternHardToUndo: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,

@@ -20,6 +20,8 @@ import type {
   RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
+import { refuteDesign } from "@/server/application/run-work-item-refutation";
+import { objectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
 import {
   requirementsForDesign,
   requirementsPrompt,
@@ -31,6 +33,7 @@ import {
   type DesignProblem,
   overlongChildItems,
 } from "@/server/domain/design";
+import { leavesMust } from "@/server/domain/design-refutation";
 import {
   designMethodsIn,
   type DesignSectionKind,
@@ -57,6 +60,7 @@ import type { ExceededField } from "@/server/domain/report-text";
 import type {
   Requirements,
   RequirementsField,
+  RunRequirements,
 } from "@/server/domain/requirements";
 import { workTreeOwnerId } from "@/server/domain/run";
 import {
@@ -178,6 +182,9 @@ type Refusal<F extends string> = {
   readonly kinds?: readonly DesignSectionKind[] | undefined;
 };
 
+// 記録した文書。書いた実行の ID を持つ。
+type Recorded<D> = D & { readonly runId: string };
+
 /**
  * 文書を書くセッションの、文書ごとの違い。書く手順(`writeWith`)は、文書によらず同じである。
  *
@@ -191,7 +198,7 @@ type DocumentKit<D, F extends string> = {
   readonly findLatest: (
     deps: RunContext["deps"],
     ownerRunId: string,
-  ) => D | undefined;
+  ) => Recorded<D> | undefined;
   /** 書けた文書を、実行ごとに1件記録する。費用と時間は、役割の合計である。 */
   readonly record: (
     deps: RunContext["deps"],
@@ -207,7 +214,7 @@ type DocumentKit<D, F extends string> = {
   readonly prompt: (
     item: Pick<WorkItem, "title" | "description">,
     nextNonce: () => string,
-    redo: RedoMaterial<D> | undefined,
+    redo: RedoMaterial<Recorded<D>> | undefined,
     context: RunContext,
   ) => string;
   /** 考えるときに読ませる、作業のフォルダの外のファイル。中を読んだものとみなす。省くと、ない。 */
@@ -253,8 +260,14 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   document: "design",
   find: (deps, runId) => deps.runDesigns.findByRun(runId),
   findLatest: (deps, owner) => deps.runDesigns.findLatestOfFlow(owner),
-  record: (deps, run, content) =>
-    deps.runDesigns.record({ ...content, ...run }),
+  // 反証を終えるまでは、実行の設計にしない。止まった後に、設計を書き直さずに、反証から続けるために残す。
+  record: (deps, { costUsd, activeMs, ...run }, content) =>
+    deps.designRefutations.start({
+      ...run,
+      draft: content,
+      draftCostUsd: costUsd,
+      draftActiveMs: activeMs,
+    }),
   prompt: (item, nextNonce, redo, context) =>
     designPrompt(
       item,
@@ -263,6 +276,9 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       requirementsToDesignFrom(context),
       splitContextOf(context),
       designMethodsIn(context.extensionDir),
+      redo === undefined
+        ? undefined
+        : objectionsBeforeRedo(context, redo.previous.runId),
     ),
   readableFiles: ({ extensionDir }) =>
     Object.values(designMethodsIn(extensionDir)),
@@ -313,10 +329,25 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
 function acceptanceCriteriaOf(
   context: RunContext,
 ): readonly string[] | undefined {
+  return requirementsOf(context)?.acceptanceCriteria;
+}
+
+// 流れのいちばん新しい要件。要件を書かないパターンでは undefined。
+function requirementsOf(context: RunContext): RunRequirements | undefined {
   const { deps, run, item } = context;
   return patternHasStage(patternOfRun(run, item.kind), "requirements")
     ? deps.runRequirements.findLatestOfFlow(workTreeOwnerId(run))
-        ?.acceptanceCriteria
+    : undefined;
+}
+
+// 書き直す前の設計への反論と、その答え。人は、これも読んで注文を書く。
+function objectionsBeforeRedo(
+  { deps }: RunContext,
+  previousRunId: string,
+): PlannedDocument | undefined {
+  const refutation = deps.designRefutations.findByRun(previousRunId);
+  return refutation?.state === "finished" && refutation.outcome === "refuted"
+    ? objectionsDocument(refutation.objections)
     : undefined;
 }
 
@@ -337,7 +368,7 @@ function splitContextOf(context: RunContext): SplitContext {
 function redoMaterialOf<D, F extends string>(
   context: RunContext,
   kit: DocumentKit<D, F>,
-): RedoMaterial<D> | undefined {
+): RedoMaterial<Recorded<D>> | undefined {
   const { deps, run, runKind, item } = context;
   if (runKind.kind !== "gate_redo" || runKind.document !== kit.document) {
     return undefined;
@@ -420,7 +451,43 @@ export function writeDocumentBeforeImplementing(
 ): Promise<void> {
   return byDocument(document, {
     requirements: () => writeWith(context, REQUIREMENTS_KIT),
-    design: () => writeWith(context, DESIGN_KIT),
+    design: () => writeRefutedDesign(context),
+  });
+}
+
+// 設計を書かせ、反証させてから、実行の設計として記録する。
+// 設計を書き終えた後に止まった実行は、書き直さずに、反証から続ける。
+async function writeRefutedDesign(context: RunContext): Promise<void> {
+  const { deps, run } = context;
+  if (DESIGN_KIT.find(deps, run.id) !== undefined) return;
+  const unfinished = () => {
+    const found = deps.designRefutations.findByRun(run.id);
+    return found === undefined || found.state === "finished"
+      ? undefined
+      : found;
+  };
+  if (unfinished() === undefined) {
+    await writeWith(context, DESIGN_KIT);
+  } else {
+    setPhase(context, GATE_DOCUMENTS.design.phase);
+  }
+  const record = unfinished();
+  if (record === undefined) {
+    throw new RunFailure(
+      GATE_DOCUMENTS.design.failureKind,
+      "the design cannot be read back, so there is nothing to refute",
+    );
+  }
+  context.stop.check();
+  const requirements = requirementsOf(context);
+  await refuteDesign(context, {
+    record,
+    requirements:
+      requirements === undefined
+        ? undefined
+        : { ...requirements, approved: documentApproved(requirements) },
+    notes: redoMaterialOf(context, DESIGN_KIT)?.notes ?? [],
+    readDesign: DESIGN_KIT.format(context).parse,
   });
 }
 
@@ -528,6 +595,7 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
   const owner = workTreeOwnerId(run);
   const requirements = deps.runRequirements.findLatestOfFlow(owner);
   const design = deps.runDesigns.findByRun(run.id);
+  const refutation = deps.designRefutations.findByRun(run.id);
   return {
     splits: (design?.split?.children.length ?? 0) > 0,
     openQuestions: [requirements, design].some(
@@ -538,6 +606,7 @@ function gateReviewNeedsOf(context: RunContext): GateReviewNeeds {
       item.patternHardToUndo === true ||
       (design?.details?.sections.some(({ kind }) => kind === "migration") ??
         false),
+    leftObjections: refutation?.state === "finished" && leavesMust(refutation),
     redone: [deps.requirementsRedos, deps.designRedos].some(
       (redos) => redos.listInFlow(owner).length > 0,
     ),

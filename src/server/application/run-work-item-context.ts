@@ -17,6 +17,8 @@ import type { ClaimJudgeFormat } from "@/server/application/ports/claim-judge-fo
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { DesignFormat } from "@/server/application/ports/design-format";
+import type { DesignRefutationFormat } from "@/server/application/ports/design-refutation-format";
+import type { DesignRefutationRepository } from "@/server/application/ports/design-refutation-repository";
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -160,6 +162,10 @@ export type RunWorkItemDeps = {
    * 実行ごとの設計を、設計の段階が書き、再開と実装の頼みが読む。
    * 続きの実行と PR の記録は、流れのいちばん新しい設計(`findLatestOfFlow`)を読む。設計のやり直しの後は、やり直しの設計である。
    */
+  readonly designRefutations: Pick<
+    DesignRefutationRepository,
+    "findByRun" | "start" | "recordObjections" | "finish"
+  >;
   readonly runDesigns: Pick<
     RunDesignRepository,
     "findByRun" | "findLatestOfFlow" | "record"
@@ -305,6 +311,8 @@ export type RunWorkItemDeps = {
   readonly requirementsFormat: RequirementsFormat;
   /** 設計の段階の設計を、エージェントに書かせる形。 */
   readonly designFormat: DesignFormat;
+  /** 設計への反論と、その答えを、エージェントに書かせる形。 */
+  readonly designRefutationFormat: DesignRefutationFormat;
   /** 調査の項目の報告を、エージェントに書かせる形。 */
   readonly investigationReport: InvestigationReportFormat;
   /** レビューの項目の報告を、エージェントに書かせる形。 */

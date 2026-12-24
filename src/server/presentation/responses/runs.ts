@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ListedRun } from "@/server/application/list-runs";
 import { autoReviewReasonLabel } from "@/server/domain/auto-review";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -124,7 +125,26 @@ export function toRiskResponse(risk: RiskAssessment | null) {
       };
 }
 
-// 実行の設計を、設計の確認で頼めるやり直しと合わせて返す。
+// 設計の反証の記録。反論と答えは、反証を終えた記録だけが持つ。ほかの記録では空にする。
+// 反論と答えの文は、エージェントが書いた文。MCP の入口には、件数だけを出す。
+function toRefutationResponse(refutation: FinishedDesignRefutation | null) {
+  if (refutation === null) return null;
+  const { outcome, reason, costUsd, activeMs } = refutation;
+  const refuted = outcome === "refuted" ? refutation : undefined;
+  return {
+    outcome,
+    reason,
+    objections: refuted?.objections ?? [],
+    // 受け取らなかった反論の、印と見出しと理由。
+    dropped: refuted?.dropped ?? [],
+    // 反論があるのに、答えを得られなかった理由。
+    answerStop: refuted?.answerStop ?? null,
+    costUsd,
+    activeMs,
+  };
+}
+
+// 実行の設計を、設計の確認で頼めるやり直しと、反証の記録と合わせて返す。
 function toDesignResponse(run: ListedRun) {
   const { design } = run;
   return design === null
@@ -156,6 +176,8 @@ function toDesignResponse(run: ListedRun) {
                 children: design.split.children,
                 noSplitReason: design.split.noSplitReason,
               },
+        // 反証より前に書いた設計は、記録がないので null。反論がなかったこととは違う。
+        refutation: toRefutationResponse(run.designRefutation),
       };
 }
 

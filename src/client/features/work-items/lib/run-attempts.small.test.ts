@@ -281,6 +281,7 @@ describe("isAttemptExpandable", () => {
             approvedAt: null,
             redoable: false,
             split: null,
+            refutation: null,
           },
         },
         "feature",

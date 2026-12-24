@@ -1,11 +1,13 @@
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { CI_FILES_WORKTREE_MISSING_MESSAGE } from "@/client/features/work-items/lib/ci-file-text";
 import { formatDateTime } from "@/shared/date-format";
+import { leftMustObjections } from "@/shared/design-refutation-text";
 import {
   COMBINED_GATE_TEXTS,
   DESIGN_SPLIT_TEXTS,
   type DesignView,
   GATE_DOCUMENT_TEXTS,
+  GATE_WARNING_TEXTS,
   type GateDocument,
   proposesSplit,
   type RequirementsView,
@@ -180,10 +182,34 @@ export function gateConflictMessage(
     : CI_FILES_WORKTREE_MISSING_MESSAGE;
 }
 
+// 設計を承認する前に、人に知らせること。残った MUST の反論(読み戻せない記録を含む)と、戻しにくい変更である。
+// どれも、門をまとめた流れを止める理由になる(サーバーの `holdsAtGate`)。
+function designWarningsOf(
+  gate: GateContent,
+  judgedHardToUndo: boolean,
+): readonly string[] {
+  if (gate.document !== "design") return [];
+  const { refutation, details } = gate.content;
+  const left = leftMustObjections(refutation).length;
+  const migrates = details?.sections.some(({ kind }) => kind === "migration");
+  return [
+    ...(left === 0 ? [] : [GATE_WARNING_TEXTS.leftMust(left)]),
+    ...(refutation?.reason === "unreadable_record"
+      ? [GATE_WARNING_TEXTS.unreadableRefutation]
+      : []),
+    ...(migrates === true
+      ? [GATE_WARNING_TEXTS.hardToUndo]
+      : judgedHardToUndo
+        ? [GATE_WARNING_TEXTS.judgedHardToUndo]
+        : []),
+  ];
+}
+
 /**
  * 承認のボタンの近くに添える、承認の効き目の1行。
  *
- * 子に分ける案のある設計と、決まっていない点があるときだけ出す。
+ * 子に分ける案のある設計と、決まっていない点と、直さなかった MUST の反論と、戻しにくい変更(設計の「移行と戻し方」の節か、着手の前の判断)があるときだけ出す。
+ * 反論と戻しにくい変更は、承認の前に確かめてほしいことなので、先に言う。
  * 分ける案は、承認で子を足し、項目が子を待つことを言う。決まっていない点は、承認が、文書の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
  * 両方あるときは、分ける案の文を先に、1つの段落にする。
  *
@@ -191,11 +217,13 @@ export function gateConflictMessage(
  *
  * @param gate 確認を待っている実行と文書(`gateOf`)。
  * @param requirements 設計と一緒に承認する要件(`unapprovedRequirementsOf`)。なければ undefined。
+ * @param judgedHardToUndo 着手の前のパターンの判断が、間違えると戻しにくい変更としたか(API の `patternHardToUndo`)。
  * @returns 1行の文。出すことがなければ undefined。
  */
 export function approvalEffectOf(
   gate: GateContent,
   requirements?: UnapprovedRequirements,
+  judgedHardToUndo = false,
 ): string | undefined {
   const children =
     gate.document === "design" &&
@@ -205,8 +233,10 @@ export function approvalEffectOf(
       ? gate.content.split.children.length
       : undefined;
   const open = gate.content.openQuestions.length;
+  const warnings = designWarningsOf(gate, judgedHardToUndo);
   if (requirements === undefined) {
     const parts = [
+      ...warnings,
       ...(children === undefined
         ? []
         : [DESIGN_SPLIT_TEXTS.approvalEffect(children)]),
@@ -218,6 +248,7 @@ export function approvalEffectOf(
   }
   const required = requirements.content.openQuestions.length;
   return [
+    ...warnings,
     COMBINED_GATE_TEXTS.approvalEffect,
     ...(children === undefined
       ? []

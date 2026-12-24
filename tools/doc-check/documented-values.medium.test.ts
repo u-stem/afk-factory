@@ -27,6 +27,7 @@ import {
 } from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import { DESIGN_LIMITS } from "@/server/domain/design";
+import { DESIGN_REFUTATION_LIMITS } from "@/server/domain/design-refutation";
 import {
   DEFAULT_FACTORY_SETTINGS,
   PARALLEL_RUNS,
@@ -368,14 +369,26 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/guide/stage-design.md",
     `頼めるのは${GATE_REDO_LIMITS.limit}回までです`,
   ],
-  // 設計のページは、要件のページの時間と金額を指すので、2つの上限が同じことも確かめる。
-  ...[REQUIREMENTS_LIMITS, DESIGN_LIMITS].map(
-    ({ capMs, capUsd }) =>
+  ...(
+    [
+      ["docs/guide/stage-requirements.md", REQUIREMENTS_LIMITS],
+      ["docs/guide/stage-design.md", DESIGN_LIMITS],
+    ] as const
+  ).map(
+    ([page, { capMs, capUsd }]) =>
       [
-        "docs/guide/stage-requirements.md",
+        page,
         `使えるのは、${capMs / MS_PER_MINUTE}分と${capUsd}米ドルまでです`,
       ] as const,
   ),
+  [
+    "docs/guide/stage-design.md",
+    `反証には、別に${DESIGN_REFUTATION_LIMITS.capMs / MS_PER_MINUTE}分と${DESIGN_REFUTATION_LIMITS.capUsd}米ドルまで使えます`,
+  ],
+  [
+    "docs/guide/stage-design.md",
+    `反論への答えには、別に${DESIGN_REFUTATION_LIMITS.answerMs / MS_PER_MINUTE}分と${DESIGN_REFUTATION_LIMITS.answerUsd}米ドルまで使えます`,
+  ],
   [
     "docs/guide/pull-requests.md",
     `レビューが終わってから${POST_WINDOW_MS / MS_PER_DAY}日を過ぎて送ると`,

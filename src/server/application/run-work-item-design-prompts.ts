@@ -60,6 +60,7 @@ import {
  * @param requirements 設計が前提にする要件(`requirementsForDesign`)。要件の段階を通らないパターンは省く。設計は、この要件を満たす方法を決める。
  * @param split 子に分けられるかと、受け入れ条件の件数。省くと、分けられない項目とみなし、分けることに触れない。
  * @param methods 節の書き方のファイルの場所(`designMethodsIn`)。省くと、どの節でも、読むよう頼まない。
+ * @param objections 前の設計への反論と、その答え(`objectionsDocument`)。なければ省く。やり直しのときだけ渡す。
  * @returns エージェントに渡す文。
  */
 export function designPrompt(
@@ -69,6 +70,7 @@ export function designPrompt(
   requirements?: PlannedDocument,
   split?: SplitContext,
   methods: DesignMethods = {},
+  objections?: PlannedDocument,
 ): string {
   const criteriaCount =
     split === undefined ? undefined : criteriaToShare(split);
@@ -82,6 +84,7 @@ export function designPrompt(
         : [
             ...designParts(redo.previous),
             ...previousSplitParts(redo.previous.split),
+            ...(objections?.parts ?? []),
             ...redoNoteParts(redo.notes),
           ]),
     ],
@@ -109,6 +112,7 @@ export function designPrompt(
           redo.notes,
           fenced.nonce,
         )),
+    ...(objections?.lines(fenced.nonce) ?? []),
     fenced.text,
   ].join("\n\n");
 }
@@ -135,8 +139,13 @@ function sectionGuideText(methods: DesignMethods): string {
   ].join("\n");
 }
 
-// 影響の範囲と節が、どの区切りにあるかを伝える文。
-function detailsPlaceText(
+/**
+ * 影響の範囲と節が、どの区切りにあるかを伝える文。実装の頼み、設計のやり直し、反証の頼みが使う。
+ *
+ * @param details 設計の、影響の範囲と節。
+ * @param tag 区切りの名前から、印を作る関数。
+ */
+export function detailsPlaceText(
   details: DesignDetails,
   tag: (label: string) => string,
 ): string {
@@ -194,15 +203,7 @@ export function designReportPrompt(
 ): string {
   const limits = DESIGN_FIELD_LIMITS;
   return [
-    ...(retry
-      ? [
-          exceeded.length === 0
-            ? problem === undefined
-              ? "前の答えは、決まった形ではありませんでした。"
-              : `前の答えは、決まりに合っていなかったので、受け取りませんでした。${PROBLEM_TEXTS[problem]}${kindsText(kinds)}直して、設計の全体を書き直してください。`
-            : `前の答えは、上限を超えていたので、受け取りませんでした。${exceeded.map(exceededText).join("")}上限の内側に収めて、書き直してください。切らずに、短く言い直してください。ファイルや決まっていない点を減らすときは、人が確かめる大事なものを残してください。`,
-        ]
-      : []),
+    ...(retry ? [designRefusalText({ exceeded, problem, kinds })] : []),
     "読み終えたら、設計を、決まった形の JSON で書いてください。",
     ...(answer === "text" ? TEXT_FORMAT_LINES : []),
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
@@ -250,6 +251,31 @@ function splitFieldLines(
     "    - `order`: 子の順番。1から子の件数まで、1つずつ付けます。",
     "    - `dependsOn`: 子が頼る、前の子の `order` の並び。自分より小さい番号だけを書けます。頼る子がなければ、空にしてください。",
   ];
+}
+
+/** 設計を受け取らなかった理由。形が合わないだけなら、`exceeded` は空で、`problem` は持たない。 */
+export type DesignRefusal = {
+  readonly exceeded: readonly ExceededDesignLimit[];
+  readonly problem?: DesignProblem | undefined;
+  readonly kinds?: readonly DesignSectionKind[] | undefined;
+};
+
+/**
+ * 設計を受け取らなかった理由を、頼み直す文にする。設計の頼み直しと、反論への答えの頼み直しが使う。
+ *
+ * @param refusal 受け取らなかった理由。
+ */
+export function designRefusalText({
+  exceeded,
+  problem,
+  kinds = [],
+}: DesignRefusal): string {
+  if (exceeded.length > 0) {
+    return `前の答えは、上限を超えていたので、受け取りませんでした。${exceeded.map(exceededText).join("")}上限の内側に収めて、書き直してください。切らずに、短く言い直してください。ファイルや決まっていない点を減らすときは、人が確かめる大事なものを残してください。`;
+  }
+  return problem === undefined
+    ? "前の答えは、決まった形ではありませんでした。"
+    : `前の答えは、決まりに合っていなかったので、受け取りませんでした。${PROBLEM_TEXTS[problem]}${kindsText(kinds)}直して、設計の全体を書き直してください。`;
 }
 
 // 理由に当たる節の種類を、頼み直す文の1文にする。

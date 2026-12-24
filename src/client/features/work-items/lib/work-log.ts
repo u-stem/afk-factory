@@ -27,6 +27,7 @@ export const WORK_LOG_TEXTS = {
   launch: "起動",
   preReviewing: "PR 前のレビュー",
   claimChecking: "本文の確かめ",
+  refutingDesign: "設計の反証",
   fixingFindings: "指摘の直し",
   sectionRunning: "実行中",
   sectionHasError: "エラーあり",
@@ -151,6 +152,7 @@ export function logBlocksOf(entries: readonly WorkLogEntry[]): LogBlocks {
  * 依頼の中身への答えを書く起動は、段階ではなく「回答」と書く。答えの種類の「回答」(`REPLY_KIND_LABELS`)と同じ言葉である。
  * PR を作る前に、新しいセッションでレビューさせる起動は、「PR 前のレビュー」と書く。主のセッションの起動と見分けるため。
  * PR の本文の主張を、新しいセッションで記録と照らさせる起動は、「本文の確かめ」と書く。同じ理由である。
+ * 設計を、新しいセッションで反証させる起動は、「設計の反証」と書く。段階は設計のままで、設計を書かせる起動と見分けるためである。
  * PR 前のレビューの指摘を、主のセッションの続きで直させる起動は、「指摘の直し」と書く。段階は PR のままで、PR の文を書かせる起動と見分けるためである。
  * 段階の名前では、何のための起動かが伝わらず、同じ名前の区切りが並んでしまうため。
  *
@@ -166,6 +168,7 @@ export function launchLabelOf(
   if (label === "replying") return REPLY_KIND_LABELS.answer;
   if (label === "pre_reviewing") return WORK_LOG_TEXTS.preReviewing;
   if (label === "claim_checking") return WORK_LOG_TEXTS.claimChecking;
+  if (label === "refuting_design") return WORK_LOG_TEXTS.refutingDesign;
   if (label === "fixing_findings") return WORK_LOG_TEXTS.fixingFindings;
   return label === "fixing"
     ? PHASE_LABELS.fixing

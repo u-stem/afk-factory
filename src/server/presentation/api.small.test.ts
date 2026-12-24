@@ -24,6 +24,7 @@ import { failedQuery } from "@/server/application/loggable-error.test-support";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
+import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -137,6 +138,7 @@ const LISTED_RUN: ListedRun = {
   modelMismatch: false,
   requirements: null,
   design: null,
+  designRefutation: null,
   changeRequest: null,
 };
 
@@ -1373,6 +1375,7 @@ describe("GET /api/work-items/:id", () => {
         pattern: "design_first",
         patternChosenBy: "factory",
         patternReason: "The done condition is unclear.",
+        patternHardToUndo: true,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -1437,6 +1440,7 @@ describe("GET /api/work-items/:id", () => {
         pattern: "design_first",
         patternChosenBy: "factory",
         patternReason: "The done condition is unclear.",
+        patternHardToUndo: true,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
@@ -6471,9 +6475,42 @@ describe("GET /api/work-items/:id/runs", () => {
       approvedDigest: null,
     };
 
-    function designOf(design: ListedRun["design"]) {
+    const REFUTED = {
+      objections: [
+        {
+          label: "must",
+          about: "approach",
+          title: "SECRET title",
+          body: "SECRET body",
+          evidence: [{ kind: "code", path: "SECRET/a.ts", line: 1 }],
+          answer: { status: "declined", reason: "SECRET reason" },
+        },
+      ],
+      dropped: [
+        { label: "imo", title: "SECRET dropped", reason: "no_evidence" },
+      ],
+    } satisfies Pick<
+      Extract<FinishedDesignRefutation, { outcome: "refuted" }>,
+      "objections" | "dropped"
+    >;
+    const REFUTATION: FinishedDesignRefutation = {
+      ...REFUTED,
+      state: "finished",
+      runId: RUN_ID,
+      createdAt: CREATED,
+      costUsd: 0.9,
+      activeMs: 2000,
+      outcome: "refuted",
+      reason: null,
+      answerStop: null,
+    };
+
+    function designOf(
+      design: ListedRun["design"],
+      designRefutation: ListedRun["designRefutation"] = null,
+    ) {
       const useCases = fakeUseCases({
-        listRuns: () => [{ ...LISTED_RUN, design }],
+        listRuns: () => [{ ...LISTED_RUN, design, designRefutation }],
       });
       return send(useCases, `/api/work-items/${ID}/runs`);
     }
@@ -6524,6 +6561,66 @@ describe("GET /api/work-items/:id/runs", () => {
         { body: { items: [{ design: { details } }] } },
         { body: { items: [{ design: { details: null } }] } },
       ]);
+    });
+
+    test("returns no refutation for a design without a record of it", async () => {
+      expect(await designOf(DESIGN)).toMatchObject({
+        body: { items: [{ design: { refutation: null } }] },
+      });
+    });
+
+    test("returns the refutation of a design with its objections and answers", async () => {
+      const { objections, dropped } = REFUTED;
+
+      expect(await designOf(DESIGN, REFUTATION)).toMatchObject({
+        body: {
+          items: [
+            {
+              design: {
+                refutation: {
+                  outcome: "refuted",
+                  reason: null,
+                  objections,
+                  dropped,
+                  answerStop: null,
+                  costUsd: 0.9,
+                  activeMs: 2000,
+                },
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    test("returns empty lists for a refutation that did not finish", async () => {
+      const result = await designOf(DESIGN, {
+        state: "finished",
+        runId: RUN_ID,
+        createdAt: CREATED,
+        costUsd: 0.2,
+        activeMs: 100,
+        outcome: "failed",
+        reason: "time_cap",
+      });
+
+      expect(result).toMatchObject({
+        body: {
+          items: [
+            {
+              design: {
+                refutation: {
+                  outcome: "failed",
+                  reason: "time_cap",
+                  objections: [],
+                  dropped: [],
+                  answerStop: null,
+                },
+              },
+            },
+          ],
+        },
+      });
     });
 
     test("returns the split of a design with its children and the reason", async () => {

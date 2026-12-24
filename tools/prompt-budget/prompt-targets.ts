@@ -13,6 +13,7 @@ import {
 import {
   designPlan,
   designPrompt,
+  designRefusalText,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
 import {
@@ -47,6 +48,14 @@ import {
   prTextPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
+import {
+  type AnswerRefusal,
+  objectionAnswersPrompt,
+  objectionsDocument,
+  objectionsPrompt,
+  refutationPrompt,
+  refutationReportPrompt,
+} from "@/server/application/run-work-item-refutation-prompts";
 import {
   requirementsForDesign,
   requirementsPlan,
@@ -89,6 +98,7 @@ import type {
   DesignProblem,
   ExceededDesignLimit,
 } from "@/server/domain/design";
+import type { DecidedObjection } from "@/server/domain/design-refutation";
 import {
   DESIGN_SECTION_KINDS,
   designMethodsIn,
@@ -606,10 +616,96 @@ function* designs(sample: Sample): Iterable<string> {
           one,
           split,
           designMethodsIn(word),
+          redo === undefined
+            ? undefined
+            : objectionsDocument(objectionsOf(sample)),
         );
       }
     }
   }
+}
+
+// 反論。証拠の書き方を、すべて持つ。
+function objectionsOf({ word, body, number }: Sample): DecidedObjection[] {
+  return [
+    {
+      label: "must",
+      about: "approach",
+      title: word,
+      body,
+      evidence: [
+        { kind: "code", path: word, line: number },
+        { kind: "criterion", number },
+        { kind: "constraint", number },
+      ],
+      answer: { status: "declined", reason: word },
+    },
+  ];
+}
+
+function* refutations(sample: Sample): Iterable<string> {
+  const { word } = sample;
+  const child = {
+    title: word,
+    description: word,
+    criteria: [1],
+    order: 1,
+    dependsOn: [],
+  };
+  const written: readonly Design[] = designsOf(sample).flatMap((design) => [
+    design,
+    { ...design, split: { children: [child], noSplitReason: "" } },
+  ]);
+  for (const requirements of [undefined, ...requirementsOf(sample)]) {
+    for (const design of written) {
+      for (const notes of [[], ...redoNotesOf(sample)]) {
+        yield refutationPrompt(
+          { item: itemOf(sample), design, requirements, notes },
+          sampleNonce,
+        );
+      }
+    }
+  }
+}
+
+function refutationReports(sample: Sample): string[] {
+  const refused = objectionsOf(sample).flatMap((objection) => [
+    { objection, reason: "no_evidence" as const },
+    { objection, reason: "evidence_not_found" as const },
+  ]);
+  return ANSWER_FORMS.flatMap((form) =>
+    [undefined, ...requirementsOf(sample)].flatMap((requirements) =>
+      [undefined, [], refused].map((previous) =>
+        refutationReportPrompt(form, requirements, previous),
+      ),
+    ),
+  );
+}
+
+function objectionAnswers(sample: Sample): string[] {
+  const refusals: readonly (AnswerRefusal | undefined)[] = [
+    undefined,
+    { kind: "shape" },
+    { kind: "numbers" },
+    { kind: "unchanged" },
+    ...DESIGN_PROBLEMS.map((problem) => ({
+      kind: "design" as const,
+      text: designRefusalText({
+        exceeded: [],
+        problem,
+        kinds: DESIGN_SECTION_KINDS,
+      }),
+    })),
+    {
+      kind: "design",
+      text: designRefusalText({ exceeded: exceededDesign(sample) }),
+    },
+  ];
+  return ANSWER_FORMS.flatMap((form) =>
+    refusals.map((refusal) =>
+      objectionAnswersPrompt(sample.number, form, refusal),
+    ),
+  );
 }
 
 function* designReports(sample: Sample): Iterable<string> {
@@ -983,6 +1079,12 @@ export const PROMPT_TARGETS = {
     ]),
   designPrompt: designs,
   designReportPrompt: designReports,
+  refutationPrompt: refutations,
+  refutationReportPrompt: refutationReports,
+  objectionsPrompt: (sample) => [
+    objectionsPrompt(objectionsOf(sample), sampleNonce),
+  ],
+  objectionAnswersPrompt: objectionAnswers,
   investigationPrompt: (sample) =>
     nameUsesOf(sample).map((uses) =>
       investigationPrompt(itemOf(sample), sampleNonce, uses),

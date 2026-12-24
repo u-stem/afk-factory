@@ -259,6 +259,7 @@ import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sql
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
+import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
@@ -298,6 +299,7 @@ import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-upda
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { createDocumentLibrary } from "@/server/infrastructure/document-library";
 import {
   errorLogger,
@@ -1168,6 +1170,7 @@ const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 // 実行のエージェントの出力を読む。実行が本文の確かめに、画面が作業ログに使う。
 const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
+const designRefutationRepository = createSqliteDesignRefutationRepository(db);
 const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
@@ -1232,6 +1235,7 @@ const runWorkItem = createRunWorkItem({
   runRequirements: runRequirementsRepository,
   requirementsRedos: requirementsRedoRepository,
   runDesigns: runDesignRepository,
+  designRefutations: designRefutationRepository,
   designRedos: designRedoRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1334,6 +1338,7 @@ const runWorkItem = createRunWorkItem({
   setupPrText: SETUP_PR_TEXT_FORMAT,
   requirementsFormat: REQUIREMENTS_FORMAT,
   designFormat: DESIGN_FORMAT,
+  designRefutationFormat: DESIGN_REFUTATION_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
   reviewTriage: REVIEW_TRIAGE_FORMAT,
@@ -2301,6 +2306,7 @@ const apiUseCases: ApiUseCases = {
     runRequirements: runRequirementsRepository,
     requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
+    designRefutations: designRefutationRepository,
     designRedos: designRedoRepository,
     fixRereviews: fixRereviewStore,
     findingFixes: findingFixProgress,

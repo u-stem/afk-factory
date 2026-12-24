@@ -13,6 +13,7 @@ import type {
   NoCommitEnding,
 } from "@/server/domain/change-request";
 import type { RunDesign } from "@/server/domain/design";
+import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -97,6 +98,7 @@ const NO_REQUIREMENTS = {
   findLatestOfFlow: () => undefined,
 };
 
+const NO_REFUTATIONS = { listByWorkItem: () => new Map() };
 const NO_DESIGNS = {
   listByWorkItem: () => new Map(),
   findByRun: () => undefined,
@@ -208,6 +210,7 @@ function listRuns(
     runRequirements: NO_REQUIREMENTS,
     requirementsRedos: NO_REDOS,
     runDesigns: NO_DESIGNS,
+    designRefutations: NO_REFUTATIONS,
     designRedos: NO_REDOS,
     fixRereviews: { listByWorkItem: () => fixRereviews },
     threadResolves: { listByWorkItem: () => threadResolves },
@@ -250,6 +253,7 @@ describe("createListRuns and the findings that were handed off", () => {
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
+      designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
@@ -449,6 +453,7 @@ describe("createListRuns and the requirements", () => {
             : [],
       },
       runDesigns: NO_DESIGNS,
+      designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
@@ -543,6 +548,7 @@ describe("createListRuns", () => {
         requirementsRedoable: false,
         requirementsRedoDigestAtDesign: null,
         design: null,
+        designRefutation: null,
         designRedo: null,
         designRedone: false,
         designRedoable: false,
@@ -627,6 +633,7 @@ describe("createListRuns", () => {
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
+      designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
@@ -1360,6 +1367,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
+      designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
@@ -1492,6 +1500,7 @@ describe("createListRuns and the launches of the agent", () => {
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
+      designRefutations: NO_REFUTATIONS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       threadResolves: { listByWorkItem: () => new Map() },
@@ -1586,7 +1595,10 @@ describe("createListRuns and the design", () => {
     createdAt: NOW,
   };
 
-  function designsOf(designs: ReadonlyMap<string, RunDesign>) {
+  function designsOf(
+    designs: ReadonlyMap<string, RunDesign>,
+    refutations: ReadonlyMap<string, FinishedDesignRefutation> = new Map(),
+  ) {
     return createListRuns({
       runs: {
         listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
@@ -1608,6 +1620,7 @@ describe("createListRuns and the design", () => {
       runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
+      designRefutations: { listByWorkItem: () => refutations },
       runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
@@ -1626,6 +1639,25 @@ describe("createListRuns and the design", () => {
     expect(
       designsOf(new Map([["run-1", DESIGN]]))?.map((run) => run.design),
     ).toEqual([DESIGN, null]);
+  });
+
+  test("adds the refutation of the design to its run and leaves the others without one", () => {
+    const refutation: FinishedDesignRefutation = {
+      state: "finished",
+      runId: "run-1",
+      createdAt: NOW,
+      costUsd: 0.9,
+      activeMs: 2000,
+      outcome: "failed",
+      reason: "no_report",
+    };
+
+    expect(
+      designsOf(
+        new Map([["run-1", DESIGN]]),
+        new Map([["run-1", refutation]]),
+      )?.map((run) => run.designRefutation),
+    ).toEqual([refutation, null]);
   });
 });
 
@@ -1709,6 +1741,7 @@ describe("createListRuns and the redo of the design", () => {
       runRecordings: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
+      designRefutations: NO_REFUTATIONS,
       runDesigns: {
         ...NO_DESIGNS,
         listByWorkItem: () => recordedOf(),
@@ -1874,6 +1907,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
             redo(2),
           ),
       },
+      designRefutations: NO_REFUTATIONS,
       runDesigns: {
         ...NO_DESIGNS,
         listByWorkItem: () => new Map([["run-2", DESIGN]]),

@@ -43,6 +43,7 @@ import {
 import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
+  createFakeDesignRefutations,
   createFakeGateRedos,
   createFakeMutationTests,
   createFakePrePrReviews,
@@ -51,6 +52,7 @@ import {
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
 import {
   designPlan,
@@ -692,6 +694,7 @@ function setUp(options: Options = {}) {
   const flowOf = (runId: string) => options.flows?.[runId] ?? runId;
   const attemptOf = (runId: string) => options.attempts?.[runId] ?? 1;
   const runDesigns = createFakeRunDesigns(options.designs, flowOf, attemptOf);
+  const designRefutations = createFakeDesignRefutations(runDesigns);
   const designRedos = createFakeGateRedos(
     options.designRedos,
     flowOf,
@@ -782,6 +785,8 @@ function setUp(options: Options = {}) {
       options.unreadable === "design"
         ? { ...runDesigns, findByRun: () => undefined }
         : runDesigns,
+    designRefutations,
+    designRefutationFormat: NO_OBJECTIONS_FORMAT,
     designRedos,
     inputRequests: {
       findByContinuationRunId: (id) =>
@@ -7299,7 +7304,7 @@ describe("createRunWorkItem", () => {
       );
     });
 
-    test("asks the agent for the design, and for nothing else, before the approval", async () => {
+    test("asks the agent for the design and its refutation, and for nothing else, before the approval", async () => {
       const world = setUp(FIRST);
 
       await world.start();
@@ -7313,6 +7318,8 @@ describe("createRunWorkItem", () => {
       ).toEqual([
         ["designing", true, "text"],
         ["designing", true, "text"],
+        ["refuting_design", true, "text"],
+        ["refuting_design", true, "text"],
       ]);
     });
 
@@ -7456,24 +7463,27 @@ describe("createRunWorkItem", () => {
       expect(world.latest().sessionId).toBe("session-1");
     });
 
-    test("keeps the session id of the design in its own row", async () => {
+    test("keeps the sessions of the design and of its refutation in their own rows", async () => {
       const world = setUp(FIRST);
 
       await world.start();
 
       expect(
         world.runSessions.rows().map((row) => [row.role, row.sessionId]),
-      ).toEqual([["design", "session-design"]]);
+      ).toEqual([
+        ["design", "session-design"],
+        ["design_refutation", "session-design"],
+      ]);
     });
 
-    test("adds the cost and the time of the design to the run", async () => {
+    test("adds the cost and the time of the design and its refutation to the run", async () => {
       const world = setUp(FIRST);
 
       await world.start();
 
       expect([world.latest().costUsd, world.latest().activeMs]).toEqual([
-        0.5,
-        8000 + 2000,
+        1,
+        8000 + 2000 + 2 * 2000,
       ]);
     });
 
@@ -7808,6 +7818,8 @@ describe("createRunWorkItem", () => {
         ).toEqual([
           ["designing", null],
           ["designing", "session-design"],
+          ["refuting_design", null],
+          ["refuting_design", "session-design"],
         ]);
       });
 
@@ -8371,7 +8383,7 @@ describe("createRunWorkItem", () => {
       ]);
     });
 
-    test("writes only the design when the run stopped in the design stage and resumes", async () => {
+    test("writes and refutes only the design when the run stopped in the design stage and resumes", async () => {
       const world = setUp({ ...AFTER_REQUIREMENTS, run: DESIGNING });
 
       await world.start();
@@ -8379,6 +8391,8 @@ describe("createRunWorkItem", () => {
       expect(world.requests.map((request) => request.launchLabel)).toEqual([
         "designing",
         "designing",
+        "refuting_design",
+        "refuting_design",
       ]);
     });
 
@@ -8949,14 +8963,14 @@ describe("createRunWorkItem", () => {
         ]).toEqual(["Add a search box", "design_review"]);
       });
 
-      test("asks only the design session before the gate", async () => {
+      test("asks only for the design and its refutation before the gate", async () => {
         const world = setUp(REDOING);
 
         await world.start();
 
         expect(
           new Set(world.requests.map((request) => request.launchLabel)),
-        ).toEqual(new Set(["designing"]));
+        ).toEqual(new Set(["designing", "refuting_design"]));
       });
 
       test("hands the requirements of the flow and the new design to the implementation", async () => {

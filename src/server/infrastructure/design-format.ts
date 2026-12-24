@@ -5,7 +5,7 @@ import { type Design, readDesign } from "@/server/domain/design";
 import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
-// 分ける案の形。頼む形(`designAsked`)と、保存した形(`storedSchema`)が使う。
+// 分ける案の形。頼む形(`DESIGN_ASKED`)と、保存した形(`storedSchema`)が使う。
 // 長さと件数の上限と、子どうしの組み立ては、ここに書かない(domain の `readDesign`)。
 const childSchema = z.object({
   title: z.string(),
@@ -24,10 +24,13 @@ const sectionSchema = z.object({
   text: z.string(),
 });
 
-// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
-// 長さと件数の上限は、ここに書かない。上限は、頼む文(`designReportPrompt`)で伝える。
-// 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readDesign`)。
-const designAsked = z.object({
+/**
+ * エージェントに頼む答えの形。`--json-schema` は、この形から作る。反論への答えの形も、設計の欄に使う。
+ *
+ * 長さと件数の上限は、ここに書かない。上限は、頼む文(`designReportPrompt`)で伝える。
+ * 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readDesign`)。
+ */
+export const DESIGN_ASKED = z.object({
   summary: z.string(),
   approach: z.string(),
   impact: z.string(),
@@ -38,17 +41,17 @@ const designAsked = z.object({
   split: splitSchema,
 });
 
-// エージェントの出力を読む形。頼む形(`designAsked`)より、意図して緩い。
+// エージェントの出力を読む形。頼む形(`DESIGN_ASKED`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
 // 影響の範囲と節が省かれたら、空とみなす。domain の `readDesign` が、足りないものを理由に断る。
 // 分ける案か、分けない理由が省かれたら、空とみなす。子もなければ、domain の `readDesign` が、分けない理由がないことを理由に断る。
 // 形が合わないとだけ断ると、頼み直す文で、直す点を伝えられないため。
-const draftSchema = designAsked.extend({
-  impact: designAsked.shape.impact.default(""),
-  sections: designAsked.shape.sections.default([]),
-  notApplicable: designAsked.shape.notApplicable.default([]),
-  files: designAsked.shape.files.default([]),
-  openQuestions: designAsked.shape.openQuestions.default([]),
+const draftSchema = DESIGN_ASKED.extend({
+  impact: DESIGN_ASKED.shape.impact.default(""),
+  sections: DESIGN_ASKED.shape.sections.default([]),
+  notApplicable: DESIGN_ASKED.shape.notApplicable.default([]),
+  files: DESIGN_ASKED.shape.files.default([]),
+  openQuestions: DESIGN_ASKED.shape.openQuestions.default([]),
   split: splitSchema
     .extend({
       children: splitSchema.shape.children.default([]),
@@ -61,7 +64,7 @@ const draftSchema = designAsked.extend({
  * 設計の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  */
 export const DESIGN_FORMAT: DesignFormat = {
-  jsonSchema: toAgentJsonSchema(designAsked),
+  jsonSchema: toAgentJsonSchema(DESIGN_ASKED),
   parse(value, context) {
     const parsed = draftSchema.safeParse(value);
     if (!parsed.success) return { kind: "invalid" };

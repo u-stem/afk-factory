@@ -10,6 +10,11 @@ import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
+import {
+  REFUTATION_ANSWER_STOPS,
+  REFUTATION_OUTCOMES,
+  REFUTATION_REASONS,
+} from "@/server/domain/design-refutation";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import {
   FLOW_PATTERN_NAMES,
@@ -228,6 +233,24 @@ export const runRecord = z.object({
       activeMs: count,
       approved: z.boolean(),
       split: z.object({ proposed: z.boolean(), childCount: count }).nullable(),
+      // 設計の反証。結果の語と、理由の語と、反論の件数と、費用と時間だけを返す。反論と答えと、受け取らなかった反論の見出しは、エージェントが書いた文なので、返さない。反証より前に書いた設計は null。
+      refutation: z
+        .object({
+          outcome: z.enum(REFUTATION_OUTCOMES),
+          reason: z.enum(REFUTATION_REASONS).nullable(),
+          objectionCounts: z.object({ must: count, nits: count, imo: count }),
+          answerCounts: z.object({
+            fixed: count,
+            declined: count,
+            unanswered: count,
+          }),
+          // 反論があるのに、答えを得られなかった理由。
+          answerStop: z.enum(REFUTATION_ANSWER_STOPS).nullable(),
+          droppedCount: count,
+          costUsd: z.number(),
+          activeMs: count,
+        })
+        .nullable(),
     })
     .nullable(),
   // push した変更の大きさと、本体のコードの行数と、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。

@@ -16,6 +16,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   approvedAt: null,
   redoable: false,
   split: null,
+  refutation: null,
 };
 
 const REQUIREMENTS: NonNullable<Run["requirements"]> = {

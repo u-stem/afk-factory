@@ -157,6 +157,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     patternChosenBy: item.patternChosenBy ?? null,
     // ファクトリーがパターンを選んだ理由の文。エージェントが書いた文なので、画面と CLI は平文で出す。MCP の入口には出さない。
     patternReason: item.patternReason ?? null,
+    // ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。画面が、設計の確認で止まった理由を伝えるのに使う。MCP の入口には出さない。
+    patternHardToUndo: item.patternHardToUndo === true,
     // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
     // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
     inputRequest:

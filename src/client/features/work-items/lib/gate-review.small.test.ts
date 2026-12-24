@@ -11,6 +11,7 @@ import {
   redoTargetOf,
   requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
+import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import { gateOf } from "@/shared/gate-review";
 
@@ -27,6 +28,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   approvedAt: null,
   redoable: false,
   split: null,
+  refutation: null,
 };
 
 const REQUIREMENTS: NonNullable<Run["requirements"]> = {
@@ -234,6 +236,74 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
     ).toBe("承認すると、要件と設計の両方を承認します。");
   });
 
+  test("tells that the judgement and the design disagree on whether the change is hard to undo", () => {
+    expect(
+      approvalEffectOf(
+        { document: "design", content: DESIGN },
+        together([]),
+        true,
+      ),
+    ).toBe(
+      "着手の前に、戻しにくい変更と判断しました。設計に「移行と戻し方」の節はありません。承認すると、要件と設計の両方を承認します。",
+    );
+  });
+
+  test("tells once that the change is hard to undo when both say so", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: {
+            ...DESIGN,
+            details: {
+              impact: "None.",
+              sections: [{ kind: "migration", text: "Copy, then switch." }],
+            },
+          },
+        },
+        together([]),
+        true,
+      ),
+    ).toBe(
+      "戻しにくい変更を含みます。承認すると、要件と設計の両方を承認します。",
+    );
+  });
+
+  test("tells that a record of the refutation cannot be read", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: {
+            ...DESIGN,
+            refutation: {
+              ...REFUTATION_SAMPLE,
+              outcome: "failed",
+              reason: "unreadable_record",
+              objections: [],
+              dropped: [],
+            },
+          },
+        },
+        together([]),
+      ),
+    ).toStartWith("反証の記録を読み込めず、");
+  });
+
+  test("counts the MUST objections that are left first", () => {
+    expect(
+      approvalEffectOf(
+        {
+          document: "design",
+          content: { ...DESIGN, refutation: REFUTATION_SAMPLE },
+        },
+        together([]),
+      ),
+    ).toBe(
+      "直していない MUST の反論が1件あります。承認すると、要件と設計の両方を承認します。",
+    );
+  });
+
   test("counts the open questions of both documents", () => {
     expect(
       approvalEffectOf(
@@ -361,6 +431,36 @@ describe("approvalEffectOf", () => {
         content: { ...REQUIREMENTS, openQuestions: ["Which limit?"] },
       }),
     ).toBe("承認すると、勧めのある点はその選択肢で進めます。");
+  });
+
+  test("counts the MUST objections that are left, before the effect of the approval", () => {
+    expect(
+      approvalEffectOf({
+        document: "design",
+        content: {
+          ...DESIGN,
+          openQuestions: ["Which limit?"],
+          refutation: REFUTATION_SAMPLE,
+        },
+      }),
+    ).toBe(
+      "直していない MUST の反論が1件あります。承認すると、勧めのある点はその選択肢で進めます。",
+    );
+  });
+
+  test("tells that a design that writes how to move is hard to undo", () => {
+    expect(
+      approvalEffectOf({
+        document: "design",
+        content: {
+          ...DESIGN,
+          details: {
+            impact: "None.",
+            sections: [{ kind: "migration", text: "Copy, then switch." }],
+          },
+        },
+      }),
+    ).toBe("戻しにくい変更を含みます。");
   });
 
   test("says nothing without open questions", () => {

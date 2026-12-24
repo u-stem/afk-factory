@@ -26,6 +26,7 @@ import type {
   IssueLeftover,
   ReplyPost,
 } from "@/shared/api-types";
+import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   incompleteReportText,
@@ -500,6 +501,7 @@ describe("renderDetail", () => {
               approvedAt: null,
               redoable: false,
               split: null,
+              refutation: null,
             },
           }),
         ]),
@@ -527,6 +529,7 @@ describe("renderDetail", () => {
       approvedAt: null,
       redoable: false,
       split: null,
+      refutation: null,
     };
 
     const designOf = (design: Run["design"], showReview = true) =>
@@ -558,7 +561,93 @@ describe("renderDetail", () => {
         "",
         "  決まっていない点",
         "    - Should the search ignore case?",
+        "",
+        "  反証: 記録なし",
       ]);
+    });
+
+    test("prints the refutation after the design, with every objection in full", () => {
+      const lines = designOf({ ...DESIGN, refutation: REFUTATION_SAMPLE });
+
+      expect(lines.slice(lines.indexOf("  反証"))).toEqual([
+        "  反証",
+        "  反論2件（直した1件、直さなかった1件） · $0.90",
+        "",
+        "  1. MARK-must-title",
+        "  MUST · 方針 · 直さないと回答",
+        "  │ MARK-must-body",
+        "  証拠: src/MARK-list.ts:12、受け入れ条件 3",
+        "  直さない理由",
+        "  │ MARK-must-reason",
+        "",
+        "  2. MARK-nits-title",
+        "  NITS · テスト · 直したと回答",
+        "  │ MARK-nits-body",
+        "  証拠: 守る条件 2",
+        "  直した内容",
+        "  │ MARK-nits-reason",
+        "",
+        "  受け取らなかった反論",
+        "    - IMO MARK-dropped-title（証拠の場所か番号が見つからないため）",
+      ]);
+    });
+
+    test("prints an objection that got no answer without a reason", () => {
+      const lines = designOf({
+        ...DESIGN,
+        refutation: {
+          ...REFUTATION_SAMPLE,
+          objections: REFUTATION_SAMPLE.objections
+            .slice(0, 1)
+            .map((objection) => ({ ...objection, answer: null })),
+          dropped: [],
+          answerStop: "no_answer",
+        },
+      });
+
+      expect(lines.slice(-4)).toEqual([
+        "  1. MARK-must-title",
+        "  MUST · 方針 · 答えなし",
+        "  │ MARK-must-body",
+        "  証拠: src/MARK-list.ts:12、受け入れ条件 3",
+      ]);
+    });
+
+    test("prints only the counts of the refutation outside a terminal", () => {
+      const text = designOf(
+        { ...DESIGN, refutation: REFUTATION_SAMPLE },
+        false,
+      ).join("\n");
+
+      expect([
+        text.includes("  反証: 反論2件（直した1件、直さなかった1件） · $0.90"),
+        text.includes("MARK-"),
+      ]).toEqual([true, false]);
+    });
+
+    test("prints no cost for a refutation that was skipped", () => {
+      const lines = designOf({
+        ...DESIGN,
+        refutation: {
+          ...REFUTATION_SAMPLE,
+          outcome: "skipped",
+          reason: "time_short",
+          objections: [],
+          dropped: [],
+          costUsd: 0,
+        },
+      });
+
+      expect(lines.at(-1)).toBe(
+        "  見送りました（実行の時間の残りが足りなかったため）",
+      );
+    });
+
+    test("prints the design of an old server that does not know the refutation", () => {
+      const old = { ...DESIGN };
+      Reflect.deleteProperty(old, "refutation");
+
+      expect(designOf(old).at(-1)).toBe("  反証: 記録なし");
     });
 
     test("prints the impact and the sections after the approach, with the sections that do not apply", () => {
@@ -656,6 +745,8 @@ describe("renderDetail", () => {
         "  2. Show the results",
         "  要件 2、3 · 1番目の後",
         "  │ List the posts that match.",
+        "",
+        "  反証: 記録なし",
       ]);
     });
 
@@ -670,6 +761,8 @@ describe("renderDetail", () => {
         "  分ける案",
         "  1. 要件 1",
         "  2. 要件 2、3 · 1番目の後",
+        "",
+        "  反証: 記録なし",
       ]);
     });
 
@@ -698,7 +791,7 @@ describe("renderDetail", () => {
       const split = { children: [], noSplitReason: "The change is small." };
 
       expect([
-        designOf({ ...PLAIN_DESIGN, split }).slice(-2),
+        designOf({ ...PLAIN_DESIGN, split }).slice(-4, -2),
         designOf({ ...PLAIN_DESIGN, split }, false).join("\n"),
       ]).toEqual([
         ["  分けない理由", "  │ The change is small."],
@@ -722,6 +815,8 @@ describe("renderDetail", () => {
         "設計",
         "  1回目 · $0.50",
         "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "",
+        "  反証: 記録なし",
       ]);
     });
 
@@ -773,6 +868,8 @@ describe("renderDetail", () => {
         "  │ Keep the API as it is.",
         "",
         "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+        "",
+        "  反証: 記録なし",
       ]);
     });
 
