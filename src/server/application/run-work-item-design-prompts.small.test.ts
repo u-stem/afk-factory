@@ -870,7 +870,11 @@ describe("designReportPrompt for the split", () => {
     ["the whole description", "まとめた説明は、10000文字までです。"],
     [
       "what the description leaves to the factory",
-      "要件と設計の全体は、どの子の実装にも、ファクトリーが渡します。",
+      "当てはまる節、決まっていない点は、子の実装に、ファクトリーが渡します。",
+    ],
+    [
+      "the files of a child",
+      "その子が変えるファイルを、子の説明に書いてください。",
     ],
     ["the reason", "分けない理由を1行で書いてください。300文字までです。"],
     ["the criteria", "1から12まで数えた番号です。"],

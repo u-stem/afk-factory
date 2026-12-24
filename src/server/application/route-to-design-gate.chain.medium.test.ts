@@ -49,7 +49,7 @@ const LARGE: PatternFindings = {
 const REQUIREMENTS: Requirements = {
   summary: "Readers can search the posts",
   acceptanceCriteria: ["The list narrows by title", "The list narrows by tag"],
-  constraints: [],
+  constraints: ["Keep the order of the list."],
   outOfScope: [],
   openQuestions: [],
 };
@@ -554,7 +554,7 @@ describe("a large item from an Issue that the factory routes", () => {
     ]).toEqual(["awaiting_children", { requirements: true, design: true }, 2]);
   });
 
-  test("hands the impact of the approved design to the implementation of a child", async () => {
+  test("hands the constraints and the impact that a person approved to the implementation of a child", async () => {
     const { start, startChild, approve, shown, prompts } = world({
       design: SPLIT,
     });
@@ -563,9 +563,13 @@ describe("a large item from an Issue that the factory routes", () => {
 
     await startChild();
 
-    expect(prompts[0]).toMatch(
-      /<parent-impact-[^>]+>\nNone\. No other list uses the component\./,
-    );
+    expect([
+      prompts[0]?.match(/<parent-constraints-[^>]+>\n(.+)/)?.[1],
+      prompts[0]?.match(/<parent-impact-[^>]+>\n(.+)/)?.[1],
+    ]).toEqual([
+      "Keep the order of the list.",
+      "None. No other list uses the component.",
+    ]);
   });
 
   test("redoes the requirements from the design gate, and stops only after the new design", async () => {

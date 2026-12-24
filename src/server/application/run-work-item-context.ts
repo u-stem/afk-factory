@@ -229,7 +229,7 @@ export type RunWorkItemDeps = {
   /** 設計で分けた子の PR の本文に、親の Issue を参照する行を足すために、子の親を読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
-    "findParentOf" | "findByParent"
+    "findParentOf" | "findByParent" | "listChildren"
   >;
   /** 同じ PR に使うリポジトリの、登録した GitHub の ID を読む。元の Issue と同じリポジトリかを、名前ではなく ID で見分けるため。実行を始めるときに、プロダクトの上限の上書きも読む。 */
   readonly products: Pick<

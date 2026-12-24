@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   exists,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -15,6 +16,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type {
   MoveResult,
@@ -37,6 +39,7 @@ import {
   restoreWorkItem,
   restoreWorkItemSummary,
   storedPatternOf,
+  UNFINISHED_WORK_ITEM_STATUSES,
   WORK_ITEM_SOURCES,
   type WorkItemKind,
   type WorkItemSource,
@@ -432,6 +435,23 @@ function finishParentIfChildrenDone(
   if (link !== undefined) finishParentWhenChildrenDone(tx, link.parentId, at);
 }
 
+// まだ完全には消せない親。終わっていない子の実装とレビューが、親の要件と設計を読むため(`findSplitParentRecords`)。
+// ごみ箱の子も、この回で消えないなら数える。人が戻せるためである。
+// 失敗の子は、やり直せるので数える。中止の子は数えない。数えると、中止の子を消すまで、親を消せないためである。
+function parentsStillNeeded(tx: Pick<AppDatabase, "select">, threshold: Date) {
+  const child = alias(workItems, "child");
+  return tx
+    .select({ id: workItemSplitChildren.parentId })
+    .from(workItemSplitChildren)
+    .innerJoin(child, eq(child.id, workItemSplitChildren.childId))
+    .where(
+      and(
+        inArray(child.status, UNFINISHED_WORK_ITEM_STATUSES),
+        or(isNull(child.deletedAt), gt(child.deletedAt, threshold)),
+      ),
+    );
+}
+
 // 親が子の完了待ちで、子がすべて完了なら、同じトランザクションで親を完了にする。子の項目でも、分けていない項目でも、何もしない。
 // 親の元の Issue を閉じる予定も足す。閉じるのは、背景の回(`close-issues.ts`)である。
 // 中止か失敗の子か、ごみ箱の子が1つでもあれば、親は待ったままにする。人が決めるまで、自動では完了にしない。
@@ -814,7 +834,10 @@ export function createSqliteWorkItemRepository(
       // 印のない行は、NULL との比べが偽になるので消えない。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       const threshold = new Date(thresholdMs);
-      const expired = lte(workItems.deletedAt, threshold);
+      const expired = and(
+        lte(workItems.deletedAt, threshold),
+        notInArray(workItems.id, parentsStillNeeded(db, threshold)),
+      );
       // 外部キーが項目の削除を止めるので、先にその項目の履歴と修正依頼と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
       // 実行の片付けの予定も、同じトランザクションで足す。実行の行だけが消え、worktree が残ったままにならないため。
       // IMMEDIATE で始める理由は `move` と同じ。

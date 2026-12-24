@@ -63,7 +63,7 @@ function approvalOf<D extends GateDocument>(
 
 // 分けた子のパターンを選んだ理由。ファクトリーが決めた固定の文である。
 const SPLIT_PATTERN_REASON =
-  "設計で分けた子は、親で承認した要件と設計を説明に持つので、実装から始めます。";
+  "設計で分けた子は、親で承認した要件と設計を引き継ぐので、実装から始めます。";
 
 /**
  * 人が、要件か設計の門で止めた実行の「この要件で進める」「この設計で進める」を押すユースケースを作る。
@@ -206,7 +206,7 @@ export function createApproveGateDocument(deps: {
           startAfter: null,
           // 画面を変えるのは子なので、親で選んだ値を引き継ぐ。
           recording: keepsRecording(item),
-          // 子は、親で承認した要件と設計を説明に持つので、実装から始める。判断の印も書き、判断し直させない。
+          // 子は、親で承認した要件と設計を引き継ぐので、実装から始める。判断の印も書き、判断し直させない。
           pattern: "implementation",
           patternChosenBy: "factory",
           patternReason: SPLIT_PATTERN_REASON,

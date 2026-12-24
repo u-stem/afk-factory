@@ -370,6 +370,33 @@ export function splitDependsText(
     : `${orders.map((order) => `${order}番目`).join("、")}の後`;
 }
 
+type SplitChildFacts = Pick<
+  NonNullable<DesignView["split"]>["children"][number],
+  "criteria" | "dependsOn" | "sections"
+>;
+
+/**
+ * 分ける案の子の、題の下の1行。受け持つ受け入れ条件の番号、頼る前の子の順番、当てはまる節の名前である。
+ *
+ * どれも、ファクトリーが確かめた値で、エージェントの文は入らない。
+ *
+ * @param child 分ける案の子。当てはまる節の欄を足す前の案は、節を言わない。
+ * @returns 「要件 2、3 · 1番目の後 · 節 データ、テスト」の形の文。
+ */
+export function splitChildFactsText(child: SplitChildFacts): string {
+  const depends = splitDependsText(child.dependsOn);
+  const sections = child.sections ?? [];
+  return [
+    splitCriteriaText(child.criteria),
+    ...(depends === undefined ? [] : [depends]),
+    ...(sections.length === 0
+      ? []
+      : [
+          `節 ${sections.map((kind) => DESIGN_SECTION_TITLES[kind]).join("、")}`,
+        ]),
+  ].join(" · ");
+}
+
 /**
  * 分ける案の子を、順番の順に並べる。案の並びが順番どおりでなくても、画面と `afkctl show` は順番の順に出す。
  *

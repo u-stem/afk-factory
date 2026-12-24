@@ -28,6 +28,17 @@ const DESIGN: RunDesign = {
   approach: "Filter the list.",
   files: [],
   openQuestions: [],
+  split: {
+    children: [1, 2].map((order) => ({
+      title: `Child ${order}`,
+      description: `Part ${order}.`,
+      criteria: [order],
+      order,
+      dependsOn: [],
+      sections: [],
+    })),
+    noSplitReason: "",
+  },
 };
 const REQUIREMENTS: RunRequirements = {
   ...RECORD,
@@ -46,6 +57,8 @@ type Options = {
   readonly design?: RunDesign | null;
   readonly requirements?: null;
   readonly approvedDigest?: string;
+  /** 子の行の順番。省くと、2番目の子。 */
+  readonly order?: number;
 };
 
 function find(options: Options = {}) {
@@ -64,6 +77,15 @@ function find(options: Options = {}) {
                 approvedDigest: options.approvedDigest ?? "digest",
                 createdAt: NOW,
               },
+        listChildren: () => [
+          {
+            childId: "child-1",
+            parentId: "parent-1",
+            order: options.order ?? 2,
+            dependsOn: [],
+            criteria: [2],
+          },
+        ],
       },
       runs: {
         findById: (id) =>
@@ -82,21 +104,27 @@ function find(options: Options = {}) {
 }
 
 describe("findSplitParentRecords", () => {
-  test("finds the approved design, and the requirements of its flow", () => {
+  test("finds the approved design, the requirements of its flow, and the child in the split", () => {
     expect(find()).toEqual({
+      state: "found",
       requirements: expect.objectContaining(REQUIREMENTS),
       design: DESIGN,
+      child: expect.objectContaining({ title: "Child 2" }),
     });
   });
 
   test.each<[string, Options]>([
-    ["an item that is no child", { parentId: null }],
     ["a child whose split is gone", { split: null }],
     ["a child whose parent run is gone", { run: null }],
     ["a design that cannot be read", { design: null }],
     ["requirements that cannot be read", { requirements: null }],
     ["a design that is not the approved one", { approvedDigest: "other" }],
-  ])("finds nothing for %s", (_name, options) => {
-    expect(find(options)).toBeUndefined();
+    ["a child that the split does not have", { order: 3 }],
+  ])("tells that the records cannot be read for %s", (_name, options) => {
+    expect(find(options)).toEqual({ state: "unreadable" });
+  });
+
+  test("finds no parent for an item that is no child", () => {
+    expect(find({ parentId: null })).toEqual({ state: "none" });
   });
 });

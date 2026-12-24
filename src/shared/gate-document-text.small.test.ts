@@ -22,6 +22,7 @@ import {
   proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
+  splitChildFactsText,
   splitCriteriaItems,
   splitCriteriaText,
   splitDependsText,
@@ -209,6 +210,30 @@ describe("the split of a design", () => {
       "1番目、2番目の後",
       undefined,
     ]);
+  });
+
+  test.each([
+    [
+      "with everything",
+      {
+        criteria: [2, 3],
+        dependsOn: [1],
+        sections: ["data", "test"] as const,
+      },
+      "要件 2、3 · 1番目の後 · 節 データ、テスト",
+    ],
+    [
+      "without a dependency or a section",
+      { criteria: [1], dependsOn: [], sections: [] },
+      "要件 1",
+    ],
+    [
+      "of a split stored before the sections",
+      { criteria: [1], dependsOn: [] },
+      "要件 1",
+    ],
+  ])("tells the facts of a child %s", (_case, child, text) => {
+    expect(splitChildFactsText(child)).toBe(text);
   });
 
   test("orders the children by their order", () => {

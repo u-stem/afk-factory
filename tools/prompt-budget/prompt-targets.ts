@@ -26,7 +26,10 @@ import {
   investigationPrompt,
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
-import { parentPlan } from "@/server/application/run-work-item-parent-prompts";
+import {
+  parentPlan,
+  UNREADABLE_PARENT_PLAN,
+} from "@/server/application/run-work-item-parent-prompts";
 import {
   preReviewPrompt,
   preReviewReportPrompt,
@@ -157,6 +160,8 @@ const DESIGN_PROBLEMS = allOf<DesignProblem>({
   gap: "gap",
   order: "order",
   forward_dependency: "forward_dependency",
+  foreign_section: "foreign_section",
+  unassigned_section: "unassigned_section",
 });
 
 const itemOf = ({ word, body }: Sample) => ({ title: word, description: body });
@@ -230,11 +235,15 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
     ...requirements.flatMap((first) =>
       designs.map((second) => [...first, ...second]),
     ),
+    [UNREADABLE_PARENT_PLAN],
     // 分けた子の実行。自分の文書は持たず、親の要件と設計を持つ。
     ...requirementsOf(sample).flatMap((parent) =>
       designsOf(sample).flatMap((design) => {
-        const plan = parentPlan(parent, design);
-        return plan === undefined ? [] : [[plan]];
+        // すべての節が当てはまる子と、どの節も当てはまらない子。
+        return [DESIGN_SECTION_KINDS, []].flatMap((sections) => {
+          const [plan] = parentPlan(parent, design, { sections });
+          return plan === undefined ? [] : [[plan]];
+        });
       }),
     ),
   ];

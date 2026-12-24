@@ -13,6 +13,7 @@ const childSchema = z.object({
   criteria: z.array(z.number()),
   order: z.number(),
   dependsOn: z.array(z.number()),
+  sections: z.array(z.enum(DESIGN_SECTION_KINDS)),
 });
 const splitSchema = z.object({
   children: z.array(childSchema),
@@ -44,7 +45,7 @@ export const DESIGN_ASKED = z.object({
 // エージェントの出力を読む形。頼む形(`DESIGN_ASKED`)より、意図して緩い。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
 // 影響の範囲と節が省かれたら、空とみなす。domain の `readDesign` が、足りないものを理由に断る。
-// 分ける案か、分けない理由が省かれたら、空とみなす。子もなければ、domain の `readDesign` が、分けない理由がないことを理由に断る。
+// 分ける案か、分けない理由か、子に当てはまる節が省かれたら、空とみなす。子もなければ、domain の `readDesign` が、分けない理由がないことを理由に断る。
 // 形が合わないとだけ断ると、頼み直す文で、直す点を伝えられないため。
 const draftSchema = DESIGN_ASKED.extend({
   impact: DESIGN_ASKED.shape.impact.default(""),
@@ -54,7 +55,13 @@ const draftSchema = DESIGN_ASKED.extend({
   openQuestions: DESIGN_ASKED.shape.openQuestions.default([]),
   split: splitSchema
     .extend({
-      children: splitSchema.shape.children.default([]),
+      children: z
+        .array(
+          childSchema.extend({
+            sections: childSchema.shape.sections.default([]),
+          }),
+        )
+        .default([]),
       noSplitReason: splitSchema.shape.noSplitReason.default(""),
     })
     .default({ children: [], noSplitReason: "" }),
@@ -73,13 +80,21 @@ export const DESIGN_FORMAT: DesignFormat = {
 };
 
 // 保存した設計の形。上限は見ない。後で上限を変えても、古い設計を読めるようにするため。
-// 分ける案と、影響の範囲と節は、任意である。欄を足す前に保存した行は、欄のない設計として読む。
+// 分ける案と、影響の範囲と節と、子に当てはまる節は、任意である。欄を足す前に保存した行は、欄のない設計として読む。
 const storedSchema = z.object({
   summary: z.string(),
   approach: z.string(),
   files: z.array(z.string()),
   openQuestions: z.array(z.string()),
-  split: splitSchema.exactOptional(),
+  split: splitSchema
+    .extend({
+      children: z.array(
+        childSchema.extend({
+          sections: childSchema.shape.sections.exactOptional(),
+        }),
+      ),
+    })
+    .exactOptional(),
   details: z
     .object({ impact: z.string(), sections: z.array(sectionSchema) })
     .exactOptional(),
@@ -121,6 +136,9 @@ export function stringifyDesign(design: Design): string {
               criteria: child.criteria,
               order: child.order,
               dependsOn: child.dependsOn,
+              ...(child.sections === undefined
+                ? {}
+                : { sections: child.sections }),
             })),
             noSplitReason: design.split.noSplitReason,
           },

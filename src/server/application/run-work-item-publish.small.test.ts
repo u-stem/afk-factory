@@ -418,6 +418,7 @@ function setUp(options: Options = {}) {
             ? undefined
             : "parent",
         findByParent: () => undefined,
+        listChildren: () => [],
       },
       products: {
         findRunLimits: () => undefined,

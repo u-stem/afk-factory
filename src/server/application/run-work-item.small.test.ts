@@ -58,6 +58,7 @@ import {
   designPlan,
   designPrompt,
 } from "@/server/application/run-work-item-design-prompts";
+import { UNREADABLE_PARENT_PLAN } from "@/server/application/run-work-item-parent-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
   continuationPrompt,
@@ -567,6 +568,8 @@ type Options = {
     | ((input: LeakTextInput) => LeakScanResult<PrTextLeakFinding>);
   /** push の直前の、向き先の確かめの答え。省くと、push してよい。 */
   pushTarget?: PushTargetOutcome;
+  /** 設計から分けた子の実行にする。親の記録は、消えている。 */
+  splitChild?: boolean;
   /** この手順の途中で、利用者が止めたことにする。 */
   stopDuring?:
     | "sync"
@@ -1055,7 +1058,11 @@ function setUp(options: Options = {}) {
       return options.pushTarget ?? { kind: "clear" };
     },
     issues: { findByWorkItem: () => undefined },
-    splits: { findParentOf: () => undefined, findByParent: () => undefined },
+    splits: {
+      findParentOf: () => (options.splitChild === true ? "parent" : undefined),
+      findByParent: () => undefined,
+      listChildren: () => [],
+    },
     products: {
       findRunLimits: (id) =>
         id === "product-1" ? options.productLimits : undefined,
@@ -9511,6 +9518,17 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    // 親の記録を読めたときの頼みは、`route-to-design-gate.chain.medium.test.ts` が確かめる。
+    test("tells a child that goes on after a stop about its parent", async () => {
+      const world = setUp({ ...WITH_STOP, splitChild: true });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        UNREADABLE_PARENT_PLAN.lines("").join("\n"),
+      );
+    });
+
     test("asks to continue with the note, the failed check and the facts of the stop", async () => {
       const world = setUp(WITH_STOP);
 
@@ -9861,6 +9879,29 @@ const RESUMED_WITH_EXTENSION: Run = {
   extensionRepository: EXTENSION,
   extensionSha: EXTENSION_SHA,
 };
+
+describe("createRunWorkItem for a child whose parent cannot be read", () => {
+  test("implements the child, and asks to tell it in the pull request", async () => {
+    const world = setUp({ splitChild: true });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toContain(
+      UNREADABLE_PARENT_PLAN.lines("").join("\n"),
+    );
+  });
+
+  test("logs that the documents of the parent could not be read", async () => {
+    const world = setUp({ splitChild: true });
+
+    await world.start();
+
+    expect(world.logged).toContainEqual([
+      "The requirements and the design of the parent cannot be read for run run-1:",
+      "item=item-1",
+    ]);
+  });
+});
 
 describe("createRunWorkItem with a product extension", () => {
   test("does not sync the extension repository, because the check pinned its commit at the start", async () => {

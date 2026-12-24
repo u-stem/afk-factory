@@ -40,6 +40,7 @@ export const PROMPT_PARTS: Readonly<Record<string, string>> = {
   REVIEW_TAMPERING_LINE: COUNTED,
   SAME_FLAW_ANSWER: COUNTED,
   SAME_FLAW_CHECK: COUNTED,
+  UNREADABLE_PARENT_PLAN: COUNTED,
   acceptanceCriteriaLines: COUNTED,
   approvedNoteLines: COUNTED,
   approvedNoteParts: COUNTED,

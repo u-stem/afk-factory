@@ -51,8 +51,7 @@ import {
   notApplicableSectionsText,
   orderedSplitChildren,
   REQUIREMENTS_SECTION_LABELS,
-  splitCriteriaText,
-  splitDependsText,
+  splitChildFactsText,
 } from "@/shared/gate-document-text";
 import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import {
@@ -154,10 +153,6 @@ import {
 
 // 属性の見出し。画面の詳細の右の欄と同じ言葉と順である(`shared/work-item-labels`)。「画面」の行は、`afkctl show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
-
-type DesignSplitChild = NonNullable<
-  NonNullable<Run["design"]>["split"]
->["children"][number];
 
 // ごみ箱の子に添える文字。子の進み具合では、完了していない子として数える。
 const TRASHED_CHILD_TEXT = "ごみ箱";
@@ -982,15 +977,6 @@ function designDetailsLines(
     );
 }
 
-// 分ける案の子の、番号の1行。受け持つ受け入れ条件の番号と、頼る前の子の順番。ファクトリーが確かめた番号だけで、文は入れない。
-function splitChildNumbers(child: DesignSplitChild): string {
-  const depends = splitDependsText(child.dependsOn);
-  return [
-    splitCriteriaText(child.criteria),
-    ...(depends === undefined ? [] : [depends]),
-  ].join(" · ");
-}
-
 /**
  * 設計の分ける案の行。子ごとに、順番、題、受け持つ受け入れ条件、頼る前の子、説明を、順番の順に並べる。
  *
@@ -1021,10 +1007,10 @@ function splitLines(
       showText
         ? [
             `  ${style.bold(`${child.order}. ${toOneLine(child.title)}`)}`,
-            `  ${style.dim(splitChildNumbers(child))}`,
+            `  ${style.dim(splitChildFactsText(child))}`,
             ...bordered(child.description, "", env),
           ]
-        : [`  ${child.order}. ${style.dim(splitChildNumbers(child))}`],
+        : [`  ${child.order}. ${style.dim(splitChildFactsText(child))}`],
     ),
   ];
 }

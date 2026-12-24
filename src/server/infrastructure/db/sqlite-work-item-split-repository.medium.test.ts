@@ -494,6 +494,7 @@ describe("the reads", () => {
 describe("purgeDeletedBefore", () => {
   test("drops the split of a purged parent and the rows of a purged child", () => {
     approve();
+    finishChild("child-2", "done");
     items.markDeleted("parent", NOW);
     items.markDeleted("child-1", NOW);
 
@@ -503,7 +504,33 @@ describe("purgeDeletedBefore", () => {
       splits.findByParent("parent"),
       splits.findParentOf("child-2"),
       items.findById("child-2")?.status,
-    ]).toEqual([undefined, undefined, "todo"]);
+    ]).toEqual([undefined, undefined, "done"]);
+  });
+
+  test.each<[string, () => void]>([
+    ["is not finished", () => {}],
+    [
+      "went to the trash later and can still be restored",
+      () => items.markDeleted("child-2", new Date("2026-12-21T11:00:00.000Z")),
+    ],
+  ])("keeps the parent while a child %s", (_case, arrange) => {
+    approve();
+    finishChild("child-1", "done");
+    items.markDeleted("parent", NOW);
+    arrange();
+
+    const purged = items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect([purged, splits.findParentOf("child-2")]).toEqual([0, "parent"]);
+  });
+
+  test("purges the parent once its children are finished", () => {
+    approve();
+    finishChild("child-1", "done");
+    finishChild("child-2", "canceled");
+    items.markDeleted("parent", NOW);
+
+    expect(items.purgeDeletedBefore(LATER.getTime(), LATER.getTime())).toBe(1);
   });
 
   test("finishes the parent when the children left are all done", () => {

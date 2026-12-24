@@ -38,7 +38,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   designPrompt: 5_000,
   // 影響の範囲と、当てはまる節と、当てはまらない節の欄を足したので上げた。書かないと、考えた上で書かなかった節と、書き忘れを見分けられない。
   // 文で答えさせるときの、節の種類の一覧と、頼み直しに書く種類も足した。書かないと、形の外の答えの直し方が伝わらず、2回目で設計が失敗する。
-  designReportPrompt: 3_200,
+  // 子に当てはまる節の欄を足したので、さらに上げた。書かないと、どの子の実装にも、関わらない節まで渡る。子に分けられる項目だけに足す。
+  designReportPrompt: 3_300,
   refutationPrompt: 1_900,
   refutationReportPrompt: 1_500,
   objectionsPrompt: 500,
