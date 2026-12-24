@@ -12,9 +12,13 @@ import { TOOLTIP_FAILURE_LIMIT } from "@/client/features/factory/lib/github-sync
 import { ACTIVITY_WINDOW_MS } from "@/client/lib/notification-activity";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
-import { changeSizeFloorText } from "@/server/domain/change-size";
+import {
+  changeSizeFloorText,
+  changeSizeRangeText,
+} from "@/server/domain/change-size";
 import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
 import {
   CI_RECHECK_MS,
@@ -22,11 +26,14 @@ import {
   CI_WAIT_CAP_MS,
 } from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
+import { DESIGN_LIMITS } from "@/server/domain/design";
 import {
   DEFAULT_FACTORY_SETTINGS,
   PARALLEL_RUNS,
   PARALLEL_WRITES,
 } from "@/server/domain/factory-settings";
+import { FIX_LIMITS } from "@/server/domain/fix-limits";
+import { GATE_REDO_LIMITS } from "@/server/domain/gate-document";
 import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
@@ -44,6 +51,7 @@ import {
   REVIEW_REPORT_LIMITS,
 } from "@/server/domain/pull-request-review";
 import { RECORDING_LIMITS } from "@/server/domain/recording";
+import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import { canceledCleanupDueMs } from "@/server/domain/retention";
 import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
 import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
@@ -335,6 +343,38 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `レビューの項目が${REVIEW_OPEN_ITEM_LIMIT}件あると`,
   ],
   ["docs/guide/pull-requests.md", `続けて${FINDING_FIX_LIMIT}回まで直します`],
+  [
+    "docs/guide/stage-review.md",
+    `続けて直すのは、${FINDING_FIX_LIMIT}回までです`,
+  ],
+  [
+    "docs/guide/stage-review.md",
+    `${changeSizeRangeText("500_or_more")}を変えた`,
+  ],
+  [
+    "docs/guide/stage-implementation.md",
+    `直させるのは、${MAX_FIXES}回までです`,
+  ],
+  [
+    "docs/guide/stage-implementation.md",
+    `整形だけの直しは、${FIX_LIMITS.formatRounds}回まで`,
+  ],
+  [
+    "docs/guide/stage-requirements.md",
+    `頼めるのは、${GATE_REDO_LIMITS.limit}回までです`,
+  ],
+  [
+    "docs/guide/stage-design.md",
+    `頼めるのは${GATE_REDO_LIMITS.limit}回までです`,
+  ],
+  // 設計のページは、要件のページの時間と金額を指すので、2つの上限が同じことも確かめる。
+  ...[REQUIREMENTS_LIMITS, DESIGN_LIMITS].map(
+    ({ capMs, capUsd }) =>
+      [
+        "docs/guide/stage-requirements.md",
+        `使えるのは、${capMs / MS_PER_MINUTE}分と${capUsd}米ドルまでです`,
+      ] as const,
+  ),
   [
     "docs/guide/pull-requests.md",
     `レビューが終わってから${POST_WINDOW_MS / MS_PER_DAY}日を過ぎて送ると`,
