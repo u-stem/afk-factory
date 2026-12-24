@@ -4564,7 +4564,16 @@ describe("the original request of the pull request", () => {
 
   test.each<[string, Parameters<typeof setUp>[0]]>([
     ["only reads", { snapshots: [{ ok: true, value: OTHER }] }],
-    ["may run the code", {}],
+    [
+      "runs the code",
+      {
+        outcomes: [
+          READ,
+          completed(SAFE),
+          inText(completed({ ...ANSWER, ranPrCode: true })),
+        ],
+      },
+    ],
   ])(
     "gives the aspects of the design to every step of a review that %s",
     async (_case, options) => {
