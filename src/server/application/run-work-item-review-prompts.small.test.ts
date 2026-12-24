@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { REVIEW_METHODS } from "@/server/application/bundled-methods.test-support";
 import type {
   PreviousReview,
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
-import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
 import {
   JSON_BLOCK_ONLY_LINE,
   NO_TOOL_CALLS_LINE,

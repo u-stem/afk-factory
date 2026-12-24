@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { REVIEW_METHODS } from "@/server/application/review-methods.test-support";
+import { REVIEW_METHODS } from "@/server/application/bundled-methods.test-support";
 import {
   PRE_REVIEW_OPENING,
   preReviewPrompt,

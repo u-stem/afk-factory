@@ -1,4 +1,5 @@
 import { inheritedMeasureLines } from "@/server/application/inherited-measure-prompt";
+import { methodLines } from "@/server/application/method-prompt";
 import {
   nameUsesPart,
   nameUsesPrTextLines,
@@ -42,6 +43,7 @@ import {
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
 import type { FailureKind } from "@/server/domain/run";
+import type { MethodFile } from "@/server/domain/stage-methods";
 import {
   fenceUntrusted,
   toSingleLine,
@@ -110,17 +112,6 @@ const CHECKS_NOTICE_BODY =
   "ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、出力を渡して直しを頼みます。作業の間は、変えたものに関わるテストと検証だけを、変えた直後に流してください。すべてを自分で流す必要はありません。";
 const CHECKS_NOTICE = `作業が終わると、${CHECKS_NOTICE_BODY}`;
 const CHECKS_NOTICE_ON_COMMIT = `コミットを足して作業が終わると、${CHECKS_NOTICE_BODY}`;
-
-// 実装と続きの実行に、頼みの文で伝える作り方。ほかのファイルが使う形を変えるとき、波及を先に調べ、広げてから締める。
-// 必須の欄を1つ足すだけで、使う側の型が大量に壊れる。実装の終わりまで確かめないと、検証の直しの上限までに直しきれない。
-// 検証のコマンドは、リポジトリごとに違うので、名前を挙げず、置き場所(`.afk-factory/config.json` の `checks` か、リポジトリの案内)だけを伝える。
-// 修正の実行と直しの実行には、伝えない。修正の実行は、頼まれた直しと、それで生じた食い違いと、この PR にある同じ誤りの直しだけを足し、直しの実行は、通らなかった出力を直すため。
-// 消してよい条件: この指示を外した実装の実行で、使う側の型が壊れたまま、検証の直しの上限に達しないことを確かめたとき。
-const SHARED_SHAPE_RULES = [
-  "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
-  "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、この作業で終えてください。",
-  "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
-].join("\n");
 
 // 実装と続きの実行に、頼みの文で伝える、既存の判定や決まりを写すときの作り方。写しをなくせるかを先に考えさせ、残る写しは、探して、件数や値の並び、境界、文言を揃えさせる。
 // 写しを揃えるより先に、なくすことを書く。1つにまとめ、足し忘れが型検査で落ちれば、探し漏れが起きないため。
@@ -256,6 +247,7 @@ export const LEFTOVER_SPACE_ANSWER =
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param plans 実行の要件と設計。その段階を通らない実行は省くか空。
  * @param recordingScript 録画の操作の台本を書かせるファイルの絶対パス。録画を残さない実行は省く。
+ * @param methods この実行に渡した手法のファイル。実装の進め方(`afk-implement.md`)を使う。
  * @returns エージェントに渡す文。
  */
 export function implementPrompt(
@@ -263,6 +255,7 @@ export function implementPrompt(
   nextNonce: () => string,
   plans: readonly PlannedDocument[] = [],
   recordingScript?: string,
+  methods?: readonly MethodFile[],
 ): string {
   const fenced = fenceUntrusted(
     [
@@ -277,7 +270,7 @@ export function implementPrompt(
   return [
     "次の作業項目を実装し、作業ブランチにコミットまで行ってください。",
     CHECKS_NOTICE,
-    SHARED_SHAPE_RULES,
+    ...methodLines("afk-implement.md", methods),
     COPIED_RULES,
     KNOWN_FLAW_RULES,
     ...recordingRules(recordingScript),
@@ -350,6 +343,7 @@ function factLines(facts: InputRequestFacts): string[] {
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param plans 流れの要件と設計。その段階を通らない実行は省くか空。
  * @param recordingScript 録画の操作の台本を書かせるファイルの絶対パス。録画を残さない実行は省く。
+ * @param methods この実行に渡した手法のファイル。実装の進め方(`afk-implement.md`)を使う。
  * @returns エージェントに渡す文。
  */
 export function continuationPrompt(
@@ -358,6 +352,7 @@ export function continuationPrompt(
   nextNonce: () => string,
   plans: readonly PlannedDocument[] = [],
   recordingScript?: string,
+  methods?: readonly MethodFile[],
 ): string {
   const { note, failedCheck, facts } = stop;
   const committed = facts?.changes?.paths ?? [];
@@ -406,7 +401,7 @@ export function continuationPrompt(
       : "人が補足を渡しました。補足を踏まえて、止まったところから続けて、作業ブランチにコミットまで行ってください。",
     "作業のフォルダには、前の実行の作業が、コミットも、コミットしていない変更も、残っています。まず今の状態を確かめてから、続きを行ってください。",
     CHECKS_NOTICE,
-    SHARED_SHAPE_RULES,
+    ...methodLines("afk-implement.md", methods),
     COPIED_RULES,
     KNOWN_FLAW_RULES,
     ...recordingRules(recordingScript),

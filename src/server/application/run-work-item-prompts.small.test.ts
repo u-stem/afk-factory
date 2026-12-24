@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { WORK_METHODS } from "@/server/application/bundled-methods.test-support";
 import {
   CONFLICT_LIST_MAX,
   continuationPrompt,
@@ -50,6 +51,7 @@ const FACTORY_RUNS_ALL_CHECKS = "すべてを自分で流す必要はありま�
 // ほかのファイルが使う形を変えるときの作り方。実装と続きの実行に、同じ文を渡す。
 const SHARED_SHAPE_RULES_TEXT = [
   "型、必須の欄、関数の引数、interface のように、ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、先に広げて、最後に締めてください。",
+  "",
   "- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、この作業で終えてください。",
   "- 変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、壊れたまま次に移らないでください。コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
 ].join("\n");
@@ -127,7 +129,13 @@ describe("implementPrompt", () => {
   });
 
   test("tells to look for the users of a shared shape and to split the work when there are many", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain(
       "ほかのファイルが使うものを変えるときは、使う側を検索し、多ければ小さな段に分け、",
@@ -135,15 +143,27 @@ describe("implementPrompt", () => {
   });
 
   test("tells to widen first and tighten last", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain(
-      "先に広げて、最後に締めてください。\n- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、",
+      "先に広げて、最後に締めてください。\n\n- 新しい欄は任意で、新しいメソッドは古いものと並べて足し、使う側を移します。必須にするか、古いものを消すまで、",
     );
   });
 
   test("tells to finish the tightening within the work", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain(
       "必須にするか、古いものを消すまで、この作業で終えてください。",
@@ -151,7 +171,13 @@ describe("implementPrompt", () => {
   });
 
   test("tells to run the type check with the tests right after changing a shape", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain(
       "変えた直後に、テストのコードも含めて、型の検査かコンパイルを流し、",
@@ -159,13 +185,25 @@ describe("implementPrompt", () => {
   });
 
   test("tells not to move on to the next change while broken", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain("壊れたまま次に移らないでください。");
   });
 
   test("tells where the commands of the checks are", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain(
       "コマンドは、`.afk-factory/config.json` の `checks` か、リポジトリの案内にあります。",
@@ -173,13 +211,25 @@ describe("implementPrompt", () => {
   });
 
   test("gives the whole rules about a shared shape", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(prompt).toContain(SHARED_SHAPE_RULES_TEXT);
   });
 
   test("puts the rules about a shared shape after the notice of the checks", () => {
-    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+    const prompt = implementPrompt(
+      { title: "t", description: "" },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
     expect(
       prompt.indexOf("ほかのファイルが使うものを変えるとき"),
@@ -247,7 +297,14 @@ describe("continuationPrompt", () => {
     facts: FACTS,
   };
   const prompt = (overrides: Partial<ContinuationStop> = {}) =>
-    continuationPrompt(ITEM, { ...STOP, ...overrides }, nonce);
+    continuationPrompt(
+      ITEM,
+      { ...STOP, ...overrides },
+      nonce,
+      [],
+      undefined,
+      WORK_METHODS,
+    );
 
   test("leaves the rule not to commit a guess to the instructions of the factory", () => {
     expect(prompt()).not.toContain("推測でコミット");

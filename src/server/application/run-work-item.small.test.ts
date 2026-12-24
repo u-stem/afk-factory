@@ -1593,6 +1593,28 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test.each([
+      ["implementation", "afk-implement.md"],
+      ["design_first", "afk-design.md"],
+    ] as const)(
+      "puts the method of the repository in the first prompt of %s",
+      async (pattern, name) => {
+        const world = setUp({
+          run: { ...RUN, pattern },
+          repositoryStage: {
+            ...REPOSITORY_STAGE,
+            methods: [{ name, content: "our way" }],
+          },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(
+          "<method>\nour way\n</method>",
+        );
+      },
+    );
+
     test("records the extensions as the writer reports them", async () => {
       const world = setUp({ writtenRecord: [WRITTEN_SKIP] });
 
@@ -8146,6 +8168,23 @@ describe("createRunWorkItem", () => {
         stoppedRun: STOPPED,
         pattern: "design_first",
       } satisfies Options;
+
+      test("hands the method of the implementation to the continuation", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          repositoryStage: {
+            ...REPOSITORY_STAGE,
+            methods: [{ name: "afk-implement.md", content: "our way" }],
+          },
+          designs: [{ ...RECORDED_DESIGN, runId: "run-0" }],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toContain(
+          "<method>\nour way\n</method>",
+        );
+      });
 
       test("hands the design of the first run of the chain to the continuation", async () => {
         const world = setUp({

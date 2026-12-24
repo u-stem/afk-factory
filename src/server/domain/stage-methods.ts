@@ -39,7 +39,10 @@ export type MethodFile = {
 
 /** 差し替えられる手法のファイルの名前。 */
 export type MethodName =
-  `afk-design-${DesignSectionKind}.md` | ReviewMethodName;
+  | "afk-design.md"
+  | `afk-design-${DesignSectionKind}.md`
+  | "afk-implement.md"
+  | ReviewMethodName;
 
 // レビューの観点の、見方のファイルの名前。
 type ReviewMethodName = `afk-review-${ReviewAspect}.md`;
@@ -56,7 +59,9 @@ const REVIEW_METHOD_NAMES: readonly ReviewMethodName[] =
 
 /** 差し替えられる手法のファイルの名前。この一覧にない名前は、どの段でも読まない。 */
 export const METHOD_NAMES: readonly MethodName[] = [
+  "afk-design.md",
   ...DESIGN_SECTION_KINDS.map(designMethodName),
+  "afk-implement.md",
   ...REVIEW_METHOD_NAMES,
 ];
 
@@ -120,6 +125,20 @@ export function designMethodsIn(
 }
 
 /**
+ * 手法のファイルの中身を答える。
+ *
+ * @param name ファイルの名前。
+ * @param methods この実行に渡した手法のファイル。
+ * @returns 中身。ファイルがなければ undefined。
+ */
+export function methodTextOf(
+  name: MethodName,
+  methods: readonly MethodFile[],
+): string | undefined {
+  return methods.find((method) => method.name === name)?.content;
+}
+
+/**
  * レビューの観点の、見方の文を答える。
  *
  * 当てはまる観点の分だけを、頼みの文に入れる。読む道具の呼び出しを、観点の数だけ増やさないためである。
@@ -132,6 +151,5 @@ export function reviewMethodOf(
   aspect: ReviewAspect,
   methods: readonly MethodFile[],
 ): string | undefined {
-  return methods.find((method) => method.name === reviewMethodName(aspect))
-    ?.content;
+  return methodTextOf(reviewMethodName(aspect), methods);
 }

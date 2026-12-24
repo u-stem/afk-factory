@@ -409,6 +409,7 @@ function* continuations(sample: Sample): Iterable<string> {
                 sampleNonce,
                 documents,
                 script,
+                METHODS,
               );
             }
           }
@@ -674,6 +675,7 @@ function* designs(sample: Sample): Iterable<string> {
           redo === undefined
             ? undefined
             : objectionsDocument(objectionsOf(sample)),
+          METHODS,
         );
       }
     }
@@ -1124,7 +1126,13 @@ export const PROMPT_TARGETS = {
   *implementPrompt(sample) {
     for (const plans of plansOf(sample)) {
       for (const script of [undefined, sample.word]) {
-        yield implementPrompt(itemOf(sample), sampleNonce, plans, script);
+        yield implementPrompt(
+          itemOf(sample),
+          sampleNonce,
+          plans,
+          script,
+          METHODS,
+        );
       }
     }
   },
