@@ -44,6 +44,10 @@ describe("nameUsesPart", () => {
   });
 });
 
+test("nameUsesPart makes no fence when every name was left out", () => {
+  expect(nameUsesPart({ names: [], omitted: 2 })).toEqual([]);
+});
+
 describe.each([
   [
     "nameUsesReviewLines",
@@ -66,6 +70,12 @@ describe.each([
     expect(lines({ ...USES, omitted: 3 }, "n1")[0]).toContain(
       "使う場所です(ほか3個の名前は省略)。",
     );
+  });
+
+  test("tells only the number when every name was left out", () => {
+    expect(lines({ names: [], omitted: 2 }, "n1")).toEqual([
+      `- 変えた名前のうち2個は、変更が触れていない、多くのファイルで使っています。使う場所は、自分で検索してください。${asked}`,
+    ]);
   });
 
   test("adds nothing when there is no list", () => {

@@ -15,10 +15,10 @@ const LABEL = "name-uses";
  *
  * 名前もパスも、リポジトリの中身が決めるので、信頼しないデータとして渡す。
  *
- * @param uses 集めた使用箇所。null なら、区切りを作らない。
+ * @param uses 集めた使用箇所。null か、どの名前も省いたときは、区切りを作らない。
  */
 export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
-  if (uses === null) return [];
+  if (uses === null || uses.names.length === 0) return [];
   const lines = uses.names.map(({ name, places, more }) => {
     const listed = places
       .map(({ path, line }) => `${toSingleLine(path, PATH_MAX)}:${line}`)
@@ -32,7 +32,11 @@ export function nameUsesPart(uses: NameUses | null): readonly UntrustedPart[] {
 // 何を渡したかと、一覧の限りを伝える文。
 // 理由: 一覧は綴りの一致だけで作るので、書かないと、載っていない場所には影響がないと読み、自分で探さなくなることがあるため。
 // 消してよい条件: 一覧を渡すのをやめたとき。
-function givenText({ omitted }: NameUses, nonce: string): string {
+// どの名前も使う場所が多すぎて省いたときも、そのことは伝える。影響の広い変更ほど、何も渡らないことになるため。
+function givenText({ names, omitted }: NameUses, nonce: string): string {
+  if (names.length === 0) {
+    return `- 変えた名前のうち${omitted}個は、変更が触れていない、多くのファイルで使っています。使う場所は、自分で検索してください。`;
+  }
   return `- <${LABEL}-${nonce}> の区切りの中は、変えた名前を、変更が触れていないファイルで使う場所です${omitted === 0 ? "" : `(ほか${omitted}個の名前は省略)`}。綴りだけで集めたので、漏れも無関係な場所もあります。`;
 }
 

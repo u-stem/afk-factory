@@ -3117,7 +3117,7 @@ describe("writePrText", () => {
           ...NO_GIT,
           commitsBetween: async () => [],
           textDiff: async (_repository, from, to) =>
-            `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+const from_${from}_to_${to} = 1;\n`,
+            `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const from_${from}_to_${to} = 0;\n+const from_${from}_to_${to} = 1;\n`,
           nameUses: async (_repository, _commit, names) =>
             names.map((name) => ({ name, path: "src/b.ts", line: 7 })),
         },

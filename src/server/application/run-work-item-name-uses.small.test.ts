@@ -12,7 +12,7 @@ import { collectNameUses } from "@/server/application/run-work-item-name-uses";
 
 const NOW = new Date("2026-12-24T00:00:00Z");
 const DIFF =
-  "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+const isReady = 1;\n";
+  "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const isReady = 0;\n+const isReady = 1;\n";
 
 function setUp(git: Partial<GitWorkspace>, stopped = false) {
   const logged: string[] = [];

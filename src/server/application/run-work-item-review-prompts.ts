@@ -510,8 +510,12 @@ function nameUsesLines(
   nextNonce: () => string,
 ): readonly string[] {
   if (uses === null) return [];
-  const { nonce, text } = fenceUntrusted(nameUsesPart(uses), nextNonce);
-  return [...nameUsesReviewLines(uses, nonce), text];
+  const part = nameUsesPart(uses);
+  const { nonce, text } = fenceUntrusted(part, nextNonce);
+  return [
+    ...nameUsesReviewLines(uses, nonce),
+    ...(part.length === 0 ? [] : [text]),
+  ];
 }
 
 // 画面のコードを変える PR を、画面の決まりと先例に照らして確かめさせる行。

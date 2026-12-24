@@ -928,6 +928,15 @@ describe("nameUses", () => {
     expect(await workspace().nameUses(FULL_NAME, commit, names)).toEqual([]);
   });
 
+  test("gives up when far too many lines use the names", async () => {
+    const commit = commitToOrigin({ "a.ts": "isReady\n".repeat(600_000) });
+    await synced();
+
+    expect(
+      await rejection(workspace().nameUses(FULL_NAME, commit, ["isReady"])),
+    ).toMatchObject({ message: "git grep could not run or did not finish" });
+  });
+
   test("fails for a commit that the clone does not have", async () => {
     commitToOrigin({ "a.ts": "isReady\n" });
     await synced();

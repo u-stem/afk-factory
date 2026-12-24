@@ -34,9 +34,10 @@ describe("changedNames", () => {
     ["public static final class Store {", "Store"],
     ["    def read_all(self):", "read_all"],
   ])("reads the name of a changed declaration (%s)", (line, name) => {
-    expect(changedNames(diffOf("src/a.ts", [`+${line}`])).names).toEqual([
-      name,
-    ]);
+    expect(
+      changedNames(diffOf("src/a.ts", [`-${line}`, `+${line} // changed`]))
+        .names,
+    ).toEqual([name]);
   });
 
   test("names the declaration that a changed line belongs to", () => {
@@ -83,12 +84,12 @@ describe("changedNames", () => {
   });
 
   test.each([
-    ["a local variable", "src/a.ts", "+  const total = 1;"],
+    ["a local variable", "src/a.ts", "-  const total = 1;"],
     ["a line outside any declaration", "src/a.ts", '+import a from "a";'],
-    ["a name too short to search for", "src/a.ts", "+const id = 1;"],
-    ["a test", "src/a.small.test.ts", "+const FIXTURE = 1;"],
-    ["a document", "docs/a.md", "+const SAMPLE = 1;"],
-    ["data", "data.json", "+const SAMPLE = 1;"],
+    ["a name too short to search for", "src/a.ts", "-const id = 1;"],
+    ["a test", "src/a.small.test.ts", "-const FIXTURE = 1;"],
+    ["a document", "docs/a.md", "-const SAMPLE = 1;"],
+    ["data", "data.json", "-const SAMPLE = 1;"],
   ])("leaves out %s", (_case, path, line) => {
     expect(changedNames(diffOf(path, [line])).names).toEqual([]);
   });
@@ -102,16 +103,70 @@ describe("changedNames", () => {
       "@@ -1 +1 @@",
       "-const FIRST = 1;",
       "\\ No newline at end of file",
-      "+const SECOND = 1;",
+      "+const FIRST = 2;",
       "\\ No newline at end of file",
       "",
     ].join("\n");
 
-    expect(changedNames(diff).names).toEqual(["FIRST", "SECOND"]);
+    expect(changedNames(diff).names).toEqual(["FIRST"]);
+  });
+
+  test("does not take a declaration for changed when another one follows it", () => {
+    const diff = diffOf("src/a.ts", [
+      " function untouched() {",
+      "   return 1;",
+      " }",
+      "+",
+      "+/** A new one. */",
+      "+function added() {",
+      "+  return 2;",
+      "+}",
+    ]);
+
+    expect(changedNames(diff).names).toEqual([]);
+  });
+
+  test.each(["", "// note", "/** Doc. */", " * More.", " */", "# note"])(
+    "does not count a blank line or a comment (%p)",
+    (line) => {
+      const diff = diffOf("src/a.ts", [`+${line}`], "function first() {");
+
+      expect(changedNames(diff).names).toEqual([]);
+    },
+  );
+
+  test("keeps the declaration over a signature that spans lines", () => {
+    const diff = diffOf("src/a.ts", [
+      " function first(",
+      "   a: string,",
+      " ): string {",
+      "+  log(a);",
+    ]);
+
+    expect(changedNames(diff).names).toEqual(["first"]);
+  });
+
+  test("leaves out a line after the end of the declaration", () => {
+    const diff = diffOf("src/a.ts", [" };", "+run();"], "const LIMITS = {");
+
+    expect(changedNames(diff).names).toEqual([]);
+  });
+
+  test("takes at most as many names as are searched", () => {
+    const lines = Array.from(
+      { length: NAME_USE_LIMITS.searched + 1 },
+      (_, index) => `-const NAME_${index} = 1;`,
+    );
+
+    expect(changedNames(diffOf("src/a.ts", lines)).names).toHaveLength(
+      NAME_USE_LIMITS.searched,
+    );
   });
 
   test("leaves out a hunk that names no file", () => {
-    expect(changedNames("@@ -1 +1 @@\n+const FIRST = 1;\n").names).toEqual([]);
+    expect(
+      changedNames("@@ -1 +1 @@\n-const FIRST = 1;\n+const FIRST = 2;\n").names,
+    ).toEqual([]);
   });
 
   test("gives the paths of every file whose lines changed", () => {
@@ -125,9 +180,9 @@ describe("changedNames", () => {
 
   test("does not take a changed line that looks like a header for a file", () => {
     const diff = diffOf("src/a.ts", [
-      "+const FIRST = 1;",
+      " const FIRST = 1;",
       "+++ b/docs/a.md",
-      "+const SECOND = 1;",
+      "-const SECOND = 1;",
     ]);
 
     expect(changedNames(diff).names).toEqual(["FIRST", "SECOND"]);
@@ -208,8 +263,11 @@ describe("pickNameUses", () => {
     ]);
   });
 
-  test("gives nothing when every name is used too widely", () => {
-    expect(pickNameUses(changed(["item"]), WIDE)).toBeNull();
+  test("tells how many names were left out when every one is used too widely", () => {
+    expect(pickNameUses(changed(["item"]), WIDE)).toEqual({
+      names: [],
+      omitted: 1,
+    });
   });
 
   test("keeps the first names up to the limit, and counts the others", () => {

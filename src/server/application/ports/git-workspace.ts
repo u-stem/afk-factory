@@ -630,7 +630,7 @@ export interface GitWorkspace {
    * @param commit 探すコミットの SHA。複製にあること。
    * @param names 探す名前。空なら、探さずに空を返す。
    * @returns 使っている場所。git が並べる、パスと行の順。同じ行の同じ名前は1つにする。なければ空。
-   *   SHA の形でない引数、複製にないコミット、git が 0 と 1 以外で終わったときは、例外を投げる。
+   *   SHA の形でない引数、複製にないコミット、git が 0 と 1 以外で終わったとき、一致が多すぎて出力が上限を超えたときは、例外を投げる。
    */
   nameUses(
     fullName: string,

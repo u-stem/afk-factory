@@ -114,7 +114,7 @@ type Options = {
   readonly stopBeforePatch?: boolean;
   /** 設定が、ミューテーションテストのコマンドを持つ。`no report` は、報告を書かない。`stuck` は、作業のフォルダを戻せない。 */
   readonly mutation?: true | "no report" | "stuck";
-  /** 既定のブランチを取り込んだ実行にする。 */
+  /** 既定のブランチを取り込んだ実行にする。今は修正の実行だけが取り込み、PR 前のレビューを行わないので、範囲の起点を確かめるためだけに使う。 */
   readonly takenIn?: boolean;
   /** はじめから持つ、ミューテーションテストの記録。省くと、ない。 */
   readonly initialMutations?: readonly MutationTest[];
@@ -323,7 +323,7 @@ function setUp(options: Options = {}) {
         ...NO_GIT,
         // 使用箇所を集める範囲と、変えた行を読む範囲を見分けるため、起点によって、宣言を変えた差分を返す。
         textDiff: async (_repository, from) =>
-          `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+${from === TAKEN_IN ? "const isReady = 1;" : "x"}\n`,
+          `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -${from === TAKEN_IN ? 1 : "0,0"} +1 @@\n+${from === TAKEN_IN ? "const isReady = 1;\n-const isReady = 0;" : "x"}\n`,
         nameUses: async (_repository, commit, names) =>
           names.map((name) => ({ name, path: `src/${commit}.ts`, line: 7 })),
         currentBranch: async () => BRANCH,

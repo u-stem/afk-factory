@@ -4573,7 +4573,7 @@ describe("the uses of the names that the pull request changed", () => {
         ],
       },
       textDiff: (from) =>
-        `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+const from_${from} = 1;\n`,
+        `--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-const from_${from} = 0;\n+const from_${from} = 1;\n`,
     });
 
     await world.start();

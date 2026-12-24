@@ -9,11 +9,11 @@ import { isTestFile } from "@/server/domain/review-flags";
  * - `searched`: 使用箇所を探す名前の数。`git grep` は、名前を200個並べると、100個の約5倍の時間がかかる
  * - `minLength`: 探す名前の、いちばん短い長さ
  *
- * `files` は、後から不具合が見つかった17組の PR で決めた。5を超える名前を除いても、後で直したファイルが一覧に入る組の数(12組のうち7組)は変わらず、一覧の長さは、中央値で80ファイルから17ファイルに減った。
+ * `files` は、後から不具合が見つかった17組の PR で決めた。後の直しが別のファイルを触ったのは12組で、直したファイルが一覧に入るのは、上限なしで8組、10で7組、5で6組だった。一覧の長さは、中央値で、上限なしの68ファイルから10ファイルに減る。
  */
 export const NAME_USE_LIMITS = {
   names: 20,
-  files: 5,
+  files: 10,
   searched: 100,
   minLength: 4,
 } as const;
@@ -28,7 +28,7 @@ export type NameUse = {
 
 /** 差分から読んだ、変えた宣言の名前と、触れたファイル。 */
 export type ChangedNames = {
-  /** 変えた宣言の名前。変えた行の多い順で、`NAME_USE_LIMITS.searched` 個まで。 */
+  /** 変更の前からある、変えた宣言の名前。変えた行の多い順で、`NAME_USE_LIMITS.searched` 個まで。 */
   readonly names: readonly string[];
   /** 中身の行が変わったファイルのパス。 */
   readonly paths: ReadonlySet<string>;
@@ -59,6 +59,12 @@ const NESTED = new RegExp(
   `^\\s+${MODIFIERS}(?:function\\*?|def|func|fn)\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_$][\\w$]*)`,
 );
 
+// 空行と、コメントだけの行。
+const BLANK_OR_COMMENT = /^\s*(?:$|\/\/|\/\*|\*(?:\s|\/|$)|#\s)/;
+
+// 行の頭の閉じる括弧だけの行。宣言の終わりである。`): string {` のように、宣言の途中の行は当たらない。
+const END_OF_DECLARATION = /^[}\])]+(?: as const)?;?\s*$/;
+
 // 宣言の名前を読まないファイル。文書とデータである。
 const NOT_CODE = /\.(?:md|mdx|txt|json|jsonc|lock|ya?ml|toml|csv|svg|html)$/i;
 
@@ -77,6 +83,7 @@ function readsNames(path: string): boolean {
  *
  * 変えた行ごとに、その行が入る宣言を探す。hunk の見出しに git が付ける直前の宣言から始めて、hunk の中で次の宣言に当たるたびに替える。
  * 言語の文法は読まず、行の形だけで見分ける。どのプロダクトのリポジトリにも使うためである。そのため、見つけられない書き方がある(オブジェクトの中のメソッドなど)。
+ * 変更で足した名前は除く。触れていないファイルが、前から使っていることはなく、当たるのは無関係な同じ綴りだけであるため。
  * テスト、文書、データのファイルは読まない。
  *
  * @param diff git の unified diff の全文(`GitWorkspace.textDiff`)。
@@ -85,34 +92,50 @@ function readsNames(path: string): boolean {
 export function changedNames(diff: string): ChangedNames {
   const paths = new Set<string>();
   const changed = new Map<string, number>();
+  const existing = new Set<string>();
   for (const hunk of diffHunks(diff)) {
     // 消したファイルは、前のパスだけを持つ。
     const path = hunk.newPath ?? hunk.oldPath;
     if (path === null) continue;
     paths.add(path);
     if (!readsNames(path)) continue;
-    for (const name of namesOfChangedLines(hunk)) {
+    const names = namesIn(hunk);
+    for (const name of names.existing) existing.add(name);
+    for (const name of names.changed) {
       changed.set(name, (changed.get(name) ?? 0) + 1);
     }
   }
   const names = [...changed]
-    .filter(([name]) => name.length >= NAME_USE_LIMITS.minLength)
+    .filter(
+      ([name]) =>
+        existing.has(name) && name.length >= NAME_USE_LIMITS.minLength,
+    )
     .toSorted(([, a], [, b]) => b - a)
     .slice(0, NAME_USE_LIMITS.searched)
     .map(([name]) => name);
   return { names, paths };
 }
 
-// 変えた行ごとに、その行が入る宣言の名前を返す。宣言の外の行は返さない。
-function namesOfChangedLines({ heading, lines }: DiffHunk): readonly string[] {
-  const names: string[] = [];
+// hunk の中の宣言の名前。`changed` は、変えた行ごとの、その行が入る宣言で、同じ名前が続くことがある。`existing` は、変更の前からある宣言である。
+function namesIn({ heading, lines }: DiffHunk): {
+  readonly changed: readonly string[];
+  readonly existing: readonly string[];
+} {
+  const changed: string[] = [];
   let current = declaredName(heading);
+  const existing = current === undefined ? [] : [current];
   for (const text of lines) {
-    current = declaredName(text.slice(1)) ?? current;
-    const isChange = text.startsWith("+") || text.startsWith("-");
-    if (isChange && current !== undefined) names.push(current);
+    const code = text.slice(1);
+    // 空行とコメントは、次の宣言のものが多く、どの宣言の行かを決められないので、数えない。
+    if (BLANK_OR_COMMENT.test(code)) continue;
+    const declared = declaredName(code);
+    current = declared ?? current;
+    if (declared !== undefined && !text.startsWith("+"))
+      existing.push(declared);
+    if (!text.startsWith(" ") && current !== undefined) changed.push(current);
+    if (END_OF_DECLARATION.test(code)) current = undefined;
   }
-  return names;
+  return { changed, existing };
 }
 
 /**
@@ -123,7 +146,7 @@ function namesOfChangedLines({ heading, lines }: DiffHunk): readonly string[] {
  *
  * @param changed 変えた名前と、触れたファイル(`changedNames`)。名前は、この順に選ぶ。
  * @param uses 名前を使っている場所。ファイルと行の順。
- * @returns 選んだ名前と場所。渡す名前が1つもなければ null。
+ * @returns 選んだ名前と場所。どの名前も省いたときは、`names` が空になる。触れていないファイルで使う名前が1つもなければ null。
  */
 export function pickNameUses(
   { names, paths }: ChangedNames,
@@ -150,7 +173,5 @@ export function pickNameUses(
     });
   }
   const used = names.filter((name) => byName.has(name)).length;
-  return picked.length === 0
-    ? null
-    : { names: picked, omitted: used - picked.length };
+  return used === 0 ? null : { names: picked, omitted: used - picked.length };
 }
