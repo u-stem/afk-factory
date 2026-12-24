@@ -252,7 +252,7 @@ export type LightFixFacts = {
   /**
    * 修正の実行が運んだ中身のすべて。
    * `findingIndex` は、このレビューの報告の中での指摘の位置。ほかの中身(人の依頼、コメント、別のレビューの指摘)は null。
-   * `answer` は、修正の実行の答え。直した(`fixed`)か、理由を書いて見送った(`declined`)。ほかの答えと、上限に達して書けなかった答えは null。
+   * `answer` は、修正の実行の答え。直した(`fixed`)か、理由を書いて見送った(`declined`)。ほかの答えは null(`lightAnswerOf`)。
    */
   readonly entries: readonly {
     readonly findingIndex: number | null;
