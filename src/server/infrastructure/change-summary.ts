@@ -6,11 +6,13 @@ import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 const count = z.int().nonnegative();
 
 // 保存した要約の形。余分なキーも、足りないキーも、読めない値として断る。
+// 本体のコードの行数だけは、欄を足す前の要約にないので、なければ null とする。
 const storedSchema = z.strictObject({
   fileCount: count,
   addedLines: count,
   deletedLines: count,
   binaryFileCount: count,
+  productionLines: count.nullable().default(null),
   flags: z.array(
     z.strictObject({ kind: z.enum(REVIEW_FLAG_KINDS), count: count }),
   ),

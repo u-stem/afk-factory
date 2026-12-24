@@ -923,6 +923,7 @@ describe("the summary of the changes", () => {
       addedLines: 3,
       deletedLines: 1,
       binaryFileCount: 1,
+      productionLines: 4,
       flags: [{ kind: "dependencies", count: 1 }],
     });
   });

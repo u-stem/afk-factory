@@ -64,7 +64,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   readinessPrompt: 1_300,
   // 大きくなりそうかの問いと目安を足したので上げた。ファクトリーが選んだ項目を、子に分ける流れへ回すのに要る。
   // 不具合の報告かの問いを足したので、さらに上げた。ラベルのない不具合の Issue を、原因の項目に結べるようにするのに要る。
-  patternRoutingPrompt: 1_200,
+  // 大きさの目安に、テストと文書を数えないことを足したので、さらに上げた。書かないと、本体のコードが少ない変更も、大きいと読むことがある。
+  patternRoutingPrompt: 1_300,
   assistantSystemPrompt: 900,
   assistantQuestionPrompt: 200,
   mergedAuditText: 4_300,

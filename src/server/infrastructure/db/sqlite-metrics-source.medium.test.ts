@@ -528,6 +528,7 @@ function summary(addedLines: number): ChangeSummary {
     addedLines,
     deletedLines: 0,
     binaryFileCount: 0,
+    productionLines: null,
     flags: [{ kind: "ci_files", count: 1 }],
   };
 }

@@ -532,6 +532,8 @@
   - 書く場面と差分の範囲は、[pipeline.md](../factory/pipeline.md) の「変更の要約の記録」にある
   - 値の形は、domain の `ChangeSummary` である（`src/server/domain/change-summary.ts`）
     - ファイルの数、足した行と消した行の数、行を数えられなかったファイルの数を持つ
+    - 本体のコードの、足した行と消した行の合計を持つ
+      - この欄を足す前の要約は持たず、読み戻すと null になる
     - 当たった種類と、種類ごとの数を持つ
     - パスは持たない
   - 種類の鍵は、`src/server/domain/review-flags.ts` の `REVIEW_FLAG_KINDS` である

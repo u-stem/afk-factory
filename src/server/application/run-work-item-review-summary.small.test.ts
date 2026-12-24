@@ -132,6 +132,7 @@ describe("the change summary of a reviewed pull request", () => {
       addedLines: 14,
       deletedLines: 33,
       binaryFileCount: 1,
+      productionLines: 14,
       flags: [
         { kind: "test_deleted", count: 1 },
         { kind: "dependencies", count: 1 },
@@ -236,6 +237,7 @@ describe("the change summary of a reviewed pull request", () => {
       addedLines: 0,
       deletedLines: 0,
       binaryFileCount: 0,
+      productionLines: 0,
       flags: [],
     });
   });
@@ -331,6 +333,7 @@ describe("writing the change summary of a review", () => {
     addedLines: 1,
     deletedLines: 0,
     binaryFileCount: 0,
+    productionLines: null,
     flags: [],
   };
 

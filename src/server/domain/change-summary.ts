@@ -1,7 +1,10 @@
+import { codeKindOf } from "@/server/domain/code-kind";
 import type { ReviewFlag, ReviewFlagKind } from "@/server/domain/review-flags";
 
 /** 差分の1ファイルの、足した行と消した行の数。バイナリのファイルなど、git が数えなかった側は null。 */
 export type LineCountedChange = {
+  /** リポジトリ直下からのパス。 */
+  readonly path: string;
   readonly added: number | null;
   readonly deleted: number | null;
 };
@@ -31,6 +34,14 @@ export type ChangeSummary = {
   readonly deletedLines: number;
   /** 行を数えなかったファイル(バイナリなど)の数。その行は、2つの合計に入らない。 */
   readonly binaryFileCount: number;
+  /**
+   * 本体のコードの、足した行と消した行の合計。テスト、文書、道具が書くファイルを除く(`codeKindOf`)。
+   *
+   * PR を分ける目安(`SPLIT_GUIDE.lines`)が効いたかを、後から確かめるためにある。行を数えなかったファイルは含めない。
+   * ファイルの移動は、消した側と足した側の両方を数える。差分が、名前の変更を追わないため。
+   * この欄を足す前の要約では null。0 と見分ける。
+   */
+  readonly productionLines: number | null;
   /** 当たった種類。`reviewFlags` と同じ並び。 */
   readonly flags: readonly ChangeSummaryFlag[];
 };
@@ -40,7 +51,7 @@ export type ChangeSummary = {
  *
  * 足した行と消した行のどちらかが数えられなかったファイルは、行を数えなかったファイルとして、2つの合計に入れない。
  *
- * @param diff PR ぜんたいの差分。ファイルごとの、足した行と消した行の数。
+ * @param diff PR ぜんたいの差分。ファイルごとの、パスと、足した行と消した行の数。
  * @param flags 同じ差分から決めた、人の確認が要る変更の印(`reviewFlags`)。
  * @returns 変更の要約。
  */
@@ -48,14 +59,17 @@ export function toChangeSummary(
   diff: readonly LineCountedChange[],
   flags: readonly ReviewFlag[],
 ): ChangeSummary {
-  const lines = diff.flatMap(({ added, deleted }) =>
-    added === null || deleted === null ? [] : [{ added, deleted }],
+  const lines = diff.flatMap(({ path, added, deleted }) =>
+    added === null || deleted === null ? [] : [{ path, added, deleted }],
   );
   return {
     fileCount: diff.length,
     addedLines: lines.reduce((sum, line) => sum + line.added, 0),
     deletedLines: lines.reduce((sum, line) => sum + line.deleted, 0),
     binaryFileCount: diff.length - lines.length,
+    productionLines: lines
+      .filter(({ path }) => codeKindOf(path) === "production")
+      .reduce((sum, line) => sum + line.added + line.deleted, 0),
     flags: flags.map((flag) => ({
       kind: flag.kind,
       count: flag.paths.length,

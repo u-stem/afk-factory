@@ -321,6 +321,7 @@ const EMPTY_SUMMARY = {
   addedLines: 0,
   deletedLines: 0,
   binaryFileCount: 0,
+  productionLines: 0,
   flags: [],
 };
 
@@ -1352,6 +1353,7 @@ describe("a revision run", () => {
           addedLines: 10,
           deletedLines: 2,
           binaryFileCount: 1,
+          productionLines: 12,
           flags: [{ kind: "agent_instructions", count: 1 }],
         });
       });
@@ -6944,6 +6946,7 @@ describe("publishing a conflict resolution", () => {
       addedLines: 10,
       deletedLines: 2,
       binaryFileCount: 0,
+      productionLines: 12,
       flags: [{ kind: "agent_instructions", count: 1 }],
     });
   });

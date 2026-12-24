@@ -296,7 +296,7 @@ export function seedGates(context: ShowcaseContext): void {
     split: {
       children: [],
       noSplitReason:
-        "変えるのは検索の画面と API の1つずつで、500行に届かないので、分けずに1つの PR にする。",
+        "変えるのは検索の画面と API の1つずつで、本体のコードが400行に届かないので、分けずに1つの PR にする。",
     },
     costUsd: 0.5,
     activeMs: 5 * 60 * 1000,

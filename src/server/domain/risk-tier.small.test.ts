@@ -25,6 +25,7 @@ function summary(
     addedLines: lines,
     deletedLines: 0,
     binaryFileCount: 0,
+    productionLines: null,
     flags: flags.map((kind) => ({ kind, count: 1 })),
   };
 }

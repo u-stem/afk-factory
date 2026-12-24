@@ -38,6 +38,9 @@ const GENERATED_PATTERNS: readonly string[] = [
   "**/__generated__/**",
   "**/generated/**",
   "**/dist/**",
+  // drizzle-kit が、マイグレーションごとに書き出す表の写しと一覧。隣の SQL は、人が中身を確かめるので、本体のコードのままにする。
+  "**/meta/*_snapshot.json",
+  "**/meta/_journal.json",
 ];
 
 const DOCUMENT_PATTERNS: readonly string[] = [

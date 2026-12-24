@@ -18,6 +18,7 @@ const SUMMARY: ChangeSummary = {
   addedLines: 120,
   deletedLines: 7,
   binaryFileCount: 1,
+  productionLines: null,
   flags: [{ kind: "dependencies", count: 2 }],
 };
 
