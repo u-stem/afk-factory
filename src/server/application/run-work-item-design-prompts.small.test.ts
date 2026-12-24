@@ -1036,7 +1036,7 @@ describe("the impact and the sections of a design", () => {
         undefined,
         ["data", "flow"],
       ),
-    ).toContain("当てはまるのは、`data`、`flow` です。直して");
+    ).toContain("その種類は、`data`、`flow` です。直して");
   });
 
   test.each<[ExceededDesignLimit, string]>([

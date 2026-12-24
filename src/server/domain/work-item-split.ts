@@ -101,6 +101,7 @@ export type SplitProblem = (typeof SPLIT_PROBLEMS)[number];
  *
  * 要件を書いた後に設計を書くパターン(`requirements_design_first`)で、実装の流れの項目だけが分けられる。
  * 子が受け持つ受け入れ条件は、人が承認した要件のものなので、要件のないパターンでは分けない。
+ * 設計で分けた子は、分けない。孫の実行は、直の親の要件しか読まず、上の親の守る条件が渡らないためである。
  * 調査、レビュー、初期設定の流れは、結果の文か設定のファイルを書くだけで、分ける実装がない。
  *
  * 種別の一覧でなく流れで分けるのは、新しい流れの種別が、分けてよい側へ黙って入らないためである。
@@ -108,12 +109,18 @@ export type SplitProblem = (typeof SPLIT_PROBLEMS)[number];
  *
  * @param pattern 実行の流れのパターン。
  * @param flow 項目の種別の流れ(`flowOf`)。
+ * @param splitChild 設計で分けた子か。
  */
 export function isSplittable(
   pattern: FlowPattern,
   flow: WorkItemFlow,
+  splitChild: boolean,
 ): boolean {
-  return pattern === "requirements_design_first" && flow === "implementation";
+  return (
+    !splitChild &&
+    pattern === "requirements_design_first" &&
+    flow === "implementation"
+  );
 }
 
 /**

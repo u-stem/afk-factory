@@ -1189,7 +1189,7 @@ describe("the design after the requirements, in the pattern that has both", () =
     const failure = await world.run().catch((error: unknown) => error);
 
     expect([
-      world.prompts[2]?.includes("当てはまるのは、`data`、`flow` です。"),
+      world.prompts[2]?.includes("その種類は、`data`、`flow` です。"),
       failure,
     ]).toEqual([
       true,

@@ -207,13 +207,19 @@ describe("isSplittable", () => {
     (kind) => {
       expect(
         FLOW_PATTERN_NAMES.filter((pattern) =>
-          isSplittable(pattern, flowOf(kind)),
+          isSplittable(pattern, flowOf(kind), false),
         ),
       ).toEqual(
         SPLITTABLE_KINDS.includes(kind) ? ["requirements_design_first"] : [],
       );
     },
   );
+
+  test("does not split a child again", () => {
+    expect(
+      isSplittable("requirements_design_first", "implementation", true),
+    ).toBe(false);
+  });
 });
 
 describe("childDescription", () => {

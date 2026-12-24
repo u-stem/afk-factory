@@ -524,6 +524,45 @@ describe("purgeDeletedBefore", () => {
     expect([purged, splits.findParentOf("child-2")]).toEqual([0, "parent"]);
   });
 
+  test("keeps the parent while a failed child can still be retried", () => {
+    approve();
+    finishChild("child-1", "done");
+    db.run(sql`UPDATE work_items SET status = 'failed' WHERE id = 'child-2'`);
+    items.markDeleted("parent", NOW);
+
+    expect(items.purgeDeletedBefore(LATER.getTime(), LATER.getTime())).toBe(0);
+  });
+
+  // 今は、子を孫に分けない(`isSplittable`)。前に分けた項目が残っていることがある。
+  test("keeps a grandparent whose child is finished by the same purge", () => {
+    approve();
+    finishChild("child-1", "done");
+    for (const id of ["grandchild-1", "grandchild-2"])
+      items.add(newItem(id, "ui"));
+    db.run(
+      sql`UPDATE work_items SET status = 'awaiting_children' WHERE id = 'child-2'`,
+    );
+    db.run(
+      sql`UPDATE work_items SET status = 'done' WHERE id = 'grandchild-1'`,
+    );
+    db.run(
+      sql`INSERT INTO work_item_splits (parent_id, run_id, approved_digest, created_at) VALUES ('child-2', 'run-1', 'digest-1', ${NOW.getTime()})`,
+    );
+    db.run(
+      sql`INSERT INTO work_item_split_children (child_id, parent_id, "order", depends_on, criteria) VALUES ('grandchild-1', 'child-2', 1, '[]', '[1]'), ('grandchild-2', 'child-2', 2, '[]', '[2]')`,
+    );
+    items.markDeleted("parent", NOW);
+    items.markDeleted("grandchild-2", NOW);
+
+    const purged = items.purgeDeletedBefore(LATER.getTime(), LATER.getTime());
+
+    expect([
+      purged,
+      items.findById("child-2")?.status,
+      splits.findParentOf("child-2"),
+    ]).toEqual([1, "done", "parent"]);
+  });
+
   test("purges the parent once its children are finished", () => {
     approve();
     finishChild("child-1", "done");

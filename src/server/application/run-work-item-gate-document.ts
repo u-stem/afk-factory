@@ -357,7 +357,11 @@ function splitContextOf(context: RunContext): SplitContext {
   const { run, item } = context;
   return {
     criteriaCount: acceptanceCriteriaOf(context)?.length,
-    splittable: isSplittable(patternOfRun(run, item.kind), flowOf(item.kind)),
+    splittable: isSplittable(
+      patternOfRun(run, item.kind),
+      flowOf(item.kind),
+      item.splitChild === true,
+    ),
   };
 }
 

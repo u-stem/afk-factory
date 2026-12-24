@@ -288,7 +288,7 @@ export function designRefusalText({
 function kindsText(kinds: readonly DesignSectionKind[]): string {
   return kinds.length === 0
     ? ""
-    : `当てはまるのは、${kinds.map((kind) => `\`${kind}\``).join("、")} です。`;
+    : `その種類は、${kinds.map((kind) => `\`${kind}\``).join("、")} です。`;
 }
 
 // 決まりに合わない理由を、頼み直す文の1文にする。
@@ -425,6 +425,7 @@ export function designParts(
  * 設計の当てはまる節を、呼び名を見出しにして、1つの文にまとめる。
  *
  * @param sections 設計の、当てはまる節。
+ * @returns 節ごとに見出しを付けた文。節がなければ空。
  */
 export function designSectionsText(
   sections: DesignDetails["sections"],

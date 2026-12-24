@@ -34,6 +34,7 @@ const UNREADABLE = { state: "unreadable" } as const;
  *
  * @param deps 分割、実行、要件、設計の保存先。
  * @param childId 作業項目の ID。
+ * @returns 親の記録。分けた子でないときと、読めないときは、そうと分かる状態。
  */
 export function findSplitParentRecords(
   deps: {

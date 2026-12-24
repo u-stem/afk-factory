@@ -421,7 +421,7 @@ export function recordStatusChange(
 }
 
 // 分けた子が完了へ移ったときに、親を確かめる。
-// 子の状態は、呼ぶ側が書いた後なので、今の子の状態が完了として読める。親は子でない(孫に分けない)ので、呼び直しは1段で止まる。
+// 子の状態は、呼ぶ側が書いた後なので、今の子の状態が完了として読める。子は、孫に分けない(`isSplittable`)ので、確かめは1段で足りる。
 function finishParentIfChildrenDone(
   tx: Transaction,
   childId: string,
@@ -435,10 +435,10 @@ function finishParentIfChildrenDone(
   if (link !== undefined) finishParentWhenChildrenDone(tx, link.parentId, at);
 }
 
-// まだ完全には消せない親。終わっていない子の実装とレビューが、親の要件と設計を読むため(`findSplitParentRecords`)。
+// まだ完全には消せない親。終わっていない子の実行が、親の要件と設計を読むため(`findSplitParentRecords`)。
 // ごみ箱の子も、この回で消えないなら数える。人が戻せるためである。
 // 失敗の子は、やり直せるので数える。中止の子は数えない。数えると、中止の子を消すまで、親を消せないためである。
-function parentsStillNeeded(tx: Pick<AppDatabase, "select">, threshold: Date) {
+function parentsStillNeeded(tx: Transaction, threshold: Date) {
   const child = alias(workItems, "child");
   return tx
     .select({ id: workItemSplitChildren.parentId })
@@ -834,19 +834,24 @@ export function createSqliteWorkItemRepository(
       // 印のない行は、NULL との比べが偽になるので消えない。
       // Date は、domain と application が Date の global を使わないので、ここで作る。
       const threshold = new Date(thresholdMs);
-      const expired = and(
-        lte(workItems.deletedAt, threshold),
-        notInArray(workItems.id, parentsStillNeeded(db, threshold)),
-      );
       // 外部キーが項目の削除を止めるので、先にその項目の履歴と修正依頼と実行を消す。同じトランザクションで消し、履歴や実行だけが消えた状態を残さない。
       // 実行の片付けの予定も、同じトランザクションで足す。実行の行だけが消え、worktree が残ったままにならないため。
       // IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(
         (tx) => {
+          // 消す項目は、初めに1回だけ決める。下で親を完了にすると、残すと決めた親の条件が変わり、途中から消す側に入るため。
           const expiredIds = tx
             .select({ id: workItems.id })
             .from(workItems)
-            .where(expired);
+            .where(
+              and(
+                lte(workItems.deletedAt, threshold),
+                notInArray(workItems.id, parentsStillNeeded(tx, threshold)),
+              ),
+            )
+            .all()
+            .map(({ id }) => id);
+          if (expiredIds.length === 0) return 0;
           // 実行の行は消えるので、片付けに要る値をここで予定に写す。
           // 一時停止のままの実行の worktree とブランチも、ここで片付ける予定にする。
           const purgedRuns = tx
@@ -1104,7 +1109,7 @@ export function createSqliteWorkItemRepository(
             .run();
           return tx
             .delete(workItems)
-            .where(expired)
+            .where(inArray(workItems.id, expiredIds))
             .returning({ id: workItems.id })
             .all().length;
         },
