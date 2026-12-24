@@ -20,6 +20,7 @@ import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
+import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import type {
   ChangeRequestStop,
   IssueLeftover,
@@ -584,6 +585,21 @@ describe("renderDetail", () => {
         "  当てはまらない節: 画面と出力、データ、外部とのつなぎ目、処理の流れ、セキュリティ、移行と戻し方、性能と運用",
         "",
       ]);
+    });
+
+    test("prints no line of the sections left out when every section applies", () => {
+      const lines = designOf({
+        ...DESIGN,
+        details: {
+          impact: "None.",
+          sections: DESIGN_SECTION_KINDS.map((kind) => ({
+            kind,
+            text: "Text.",
+          })),
+        },
+      });
+
+      expect(lines.join("\n")).not.toContain("当てはまらない節");
     });
 
     test("prints the design of an old server that does not know the impact", () => {
