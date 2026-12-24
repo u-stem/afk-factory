@@ -39,6 +39,9 @@ type Options = {
   readonly origin?: Partial<Run>;
   readonly waiting?: boolean;
   readonly held?: boolean;
+  /** ファクトリーが、指摘を渡すかを決めるのを待つ、レビューの実行の ID。 */
+  readonly undecided?: string;
+  readonly reviewStatus?: WorkItem["status"];
   readonly reviewOn?: boolean;
   /** レビューの項目ごとの、実行。省くと、レビューの項目がない。 */
   readonly reviews?: readonly (readonly Run[])[];
@@ -59,12 +62,16 @@ function holdOf(options: Options = {}) {
       },
     },
     reviewHold: () => options.held ?? false,
+    findingFixes: {
+      handoffUndecided: (id) => id === options.undecided,
+    },
     reviewLinks: {
       reviewItemsOf: () => ({
         items: reviews.map((_, index) => ({
           ...ITEM,
           id: `review-${index}`,
           kind: "review" as const,
+          status: options.reviewStatus ?? "reported",
         })),
         verified: true,
       }),
@@ -125,7 +132,25 @@ function reported(headSha: string, findings: number): Run {
 
 test.each<[string, Options, CiRepairFacts["review"]]>([
   ["the review waits", { waiting: true }, "pending"],
-  ["the findings are not handled", { held: true }, "pending"],
+  [
+    "the factory decides on the findings",
+    {
+      held: true,
+      undecided: "older",
+      reviews: [[reported(HEAD, 0)], [runOf({ id: "older" })]],
+    },
+    "pending",
+  ],
+  [
+    "an older review runs",
+    { held: true, reviewStatus: "running", reviews: [[runOf()]] },
+    "pending",
+  ],
+  [
+    "a person has to send the review",
+    { held: true, reviews: [[reported(HEAD, 1)], []] },
+    "unsent",
+  ],
   ["the asked review has no item yet", {}, "pending"],
   ["no review came in time", { elapsedMs: CI_REVIEW_GRACE_MS }, "settled"],
   ["no review was asked", { origin: { autoReviewReasons: [] } }, "settled"],

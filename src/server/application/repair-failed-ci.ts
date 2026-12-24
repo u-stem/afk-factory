@@ -49,6 +49,7 @@ import {
 } from "@/server/domain/ci-failure-cause";
 import {
   type CiFailureCause,
+  ciRepairActor,
   type CiRepairGiveUp,
   type CiRepairHold,
   judgeCiRepair,
@@ -66,6 +67,11 @@ type Deps = ToollessJudgementDeps & {
   /** 取り込みが読んだ PR の値。始めてよいかを、GitHub に問い合わせ直さずに確かめるため。 */
   readonly ci: Pick<PullRequestCi, "seen">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
+  /** PR の衝突が、人が動かないと解消されないか。人の出番と同じ判断(`conflictNeedsPerson`)を渡す。 */
+  readonly conflictNeedsPerson: (
+    workItemId: string,
+    originRunId: string,
+  ) => boolean;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "findQueued" | "listMarksByPullRequest"
@@ -129,6 +135,16 @@ type Outcome =
   | { readonly kind: "retry" }
   | { readonly kind: "later" };
 
+/**
+ * 失敗ごとに、回をまたいで覚えること。鍵は `memoryKeyOf`。サーバーを起こし直すと消える。
+ */
+type Memory = {
+  /** 材料を、続けて読めなくなった時刻(UTC のミリ秒)。 */
+  readonly unreadSince: Map<string, number>;
+  /** 分けたが、PR を読み直せずに、まだ書いていない原因。判断を、回ごとにやり直さないため。 */
+  readonly verdicts: Map<string, Verdict>;
+};
+
 const LATER: Outcome = { kind: "later" };
 const RETRY: Outcome = { kind: "retry" };
 const UNREADABLE: Verdict = {
@@ -150,6 +166,9 @@ const UNREADABLE: Verdict = {
  * 原因が分かった失敗も、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
  * コードも GitHub も変えない。
  * 読み出しの一時的な失敗は、`CI_MATERIALS_RETRY_MS` の間、次の回に読み直す。過ぎれば、原因を決められないものとして人に渡す。
+ * 時間は、読めない回が続く間だけ数える。始めない理由か、問い合わせの控えを挟めば、数え直す。
+ * 原因を分けた後に PR を読み直せなければ、原因を覚え、次の回は読み直すだけにする。
+ * 人に知らせた失敗は、原因を書くまで、その理由を残す(`hold`)。
  * 回数の上限に当たったら、結論を書かず、PR の取り込みと一緒に、問い合わせを控える。
  * 利用の上限と更新の準備で判断を断られたときは、結論を書かず、次の回に始め直す。
  * 判断は、サーバーで1つずつ流す。1つの失敗の例外は、記録して、次の失敗へ進む。
@@ -158,8 +177,7 @@ const UNREADABLE: Verdict = {
  */
 export function createRepairFailedCi(deps: Deps): RepairFailedCi {
   let running = false;
-  // 材料を初めて読めなかった時刻(UTC のミリ秒)。鍵は失敗の ID。サーバーを起こし直すと消え、数え直す。
-  const unreadSince = new Map<string, number>();
+  const memory: Memory = { unreadSince: new Map(), verdicts: new Map() };
   return {
     async round(signal) {
       // 流す回は1つだけ。判定から立てるまでに await を挟まない。
@@ -167,19 +185,40 @@ export function createRepairFailedCi(deps: Deps): RepairFailedCi {
       running = true;
       try {
         const targets = targetsOf(deps);
-        const ids = new Set(targets.map(({ repair }) => repair.id));
-        for (const id of unreadSince.keys()) {
-          if (!ids.has(id)) unreadSince.delete(id);
+        const keys = new Set(targets.map(({ repair }) => memoryKeyOf(repair)));
+        for (const entries of [memory.unreadSince, memory.verdicts]) {
+          for (const key of entries.keys()) {
+            if (!keys.has(key)) entries.delete(key);
+          }
         }
         for (const target of targets) {
-          if (signal.aborted || backsOff(deps)) return;
-          await handleSafely(deps, target, unreadSince, signal);
+          if (signal.aborted) return;
+          if (backsOff(deps)) {
+            memory.unreadSince.clear();
+            return;
+          }
+          await handleSafely(deps, target, memory, signal);
         }
       } finally {
         running = false;
       }
     },
   };
+}
+
+// 同じ先頭の失敗は、通った後に落ち直しても ID が同じなので、見つけた時刻も合わせる。
+function memoryKeyOf({ id, detectedAt }: CiRepair): string {
+  return `${id}:${detectedAt.getTime()}`;
+}
+
+// 始めない理由を書く。
+// 人が動く理由は、人が動く別の理由にだけ替える。消すと、同じ失敗が人の出番から消えて戻り、もう一度通知されるため。
+function hold(deps: Deps, repair: CiRepair, reason: CiRepairHold | null): void {
+  const told = ciRepairActor(repair) === "person";
+  if (told && ciRepairActor({ state: "detected", reason }) === "factory") {
+    return;
+  }
+  deps.ciRepairs.hold(repair.id, reason);
 }
 
 function backsOff(deps: Deps): boolean {
@@ -213,11 +252,11 @@ function targetsOf(deps: Deps): readonly Target[] {
 async function handleSafely(
   deps: Deps,
   target: Target,
-  unreadSince: Map<string, number>,
+  memory: Memory,
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    await handle(deps, target, unreadSince, signal);
+    await handle(deps, target, memory, signal);
   } catch (error) {
     deps.logError("Failed to look into a failed CI", error);
   }
@@ -226,10 +265,11 @@ async function handleSafely(
 async function handle(
   deps: Deps,
   target: Target,
-  unreadSince: Map<string, number>,
+  memory: Memory,
   signal: AbortSignal,
 ): Promise<void> {
   const { run, repair } = target;
+  const key = memoryKeyOf(repair);
   // サーバーを起こした後に、まだ読んでいない PR と、先頭が替わった PR は、取り込みを待つ。
   const pullRequest = deps.ci.seen(run.id);
   if (pullRequest === undefined || pullRequest.headSha !== repair.headSha) {
@@ -237,32 +277,52 @@ async function handle(
   }
   const held = holdOf(deps, target, pullRequest);
   if (held !== null) {
-    if (held !== "item_gone") deps.ciRepairs.hold(repair.id, held);
+    memory.unreadSince.delete(key);
+    // 待つ間に CI が流し直されうるので、覚えた原因も使わない。
+    memory.verdicts.delete(key);
+    if (held !== "item_gone") hold(deps, repair, held);
+    return;
+  }
+  const known = memory.verdicts.get(key);
+  if (known !== undefined) {
+    await settle(deps, target, known, memory);
     return;
   }
   const unavailable = await agentUnavailable(deps);
-  deps.ciRepairs.hold(repair.id, unavailable?.reason ?? null);
-  if (unavailable !== undefined) return;
+  hold(deps, repair, unavailable?.reason ?? null);
+  if (unavailable !== undefined) {
+    memory.unreadSince.delete(key);
+    return;
+  }
 
   const outcome = await diagnose(deps, target, signal);
+  if (outcome.kind !== "retry") memory.unreadSince.delete(key);
   switch (outcome.kind) {
     case "later":
       return;
     case "hold":
-      deps.ciRepairs.hold(repair.id, outcome.reason);
+      hold(deps, repair, outcome.reason);
       return;
-    case "retry": {
-      const now = deps.clock.now().getTime();
-      const since = unreadSince.get(repair.id) ?? now;
-      unreadSince.set(repair.id, since);
-      if (now - since >= CI_MATERIALS_RETRY_MS) {
-        giveUp(deps, repair, UNREADABLE);
-      }
+    case "retry":
+      readAgainOrGiveUp(deps, repair, memory);
       return;
-    }
     case "verdict":
-      await settle(deps, target, outcome);
+      memory.verdicts.set(key, outcome);
+      await settle(deps, target, outcome, memory);
   }
+}
+
+// 材料を読めなかった回の後始末。読めない回が長く続いたら、人に渡す。
+function readAgainOrGiveUp(
+  deps: Deps,
+  repair: CiRepair,
+  { unreadSince }: Memory,
+): void {
+  const key = memoryKeyOf(repair);
+  const now = deps.clock.now().getTime();
+  const since = unreadSince.get(key) ?? now;
+  unreadSince.set(key, since);
+  if (now - since >= CI_MATERIALS_RETRY_MS) giveUp(deps, repair, UNREADABLE);
 }
 
 // 始めない理由。始めてよければ null。項目が削除されていれば `item_gone`。
@@ -288,6 +348,7 @@ function holdOf(
       review: deps.reviewHold(item, run, repair.headSha),
       queued: deps.changeRequests.findQueued(run.workItemId) !== undefined,
       conflicting: deps.conflicts.has(run.id),
+      conflictNeedsPerson: deps.conflictNeedsPerson(run.workItemId, run.id),
       // 枠は、原因を分けるのに使わない。自動進行の切れは、`autoRun` が言う。
       factoryHolds: deps
         .factoryStops(false)
@@ -457,10 +518,13 @@ async function ask(
 }
 
 // PR と記録を読み直し、失敗が今のものなら、原因を書く。判断の間に、人が push したり、流し直したりするため。
+// PR か先頭か CI を読めなければ、覚えた原因を残し、次の回に読み直す。読めれば、書いても書かなくても、覚えた原因を捨てる。
+// 必須のステータスが報告されないままの PR は、CI の進み具合が `none` のままなので、動いていないことだけを確かめる。
 async function settle(
   deps: Deps,
   target: Target,
   verdict: Verdict,
+  memory: Memory,
 ): Promise<void> {
   const { run, repair } = target;
   const { states, rateLimited } = await deps.pullRequests.states(
@@ -470,16 +534,24 @@ async function settle(
   if (rateLimited) backOff(deps, run);
   const status = states.get(run.prNumber);
   if (
-    status?.state !== "open" ||
+    status === undefined ||
+    (status.state === "open" &&
+      (status.headSha === null || status.ci === undefined))
+  ) {
+    return;
+  }
+  memory.verdicts.delete(memoryKeyOf(repair));
+  if (
+    status.state !== "open" ||
     status.headSha !== repair.headSha ||
-    status.ci !== "finished" ||
+    status.ci === "running" ||
     status.ciFailed !== true
   ) {
     return;
   }
   const held = holdOf(deps, target, status);
   if (held === null) giveUp(deps, repair, verdict);
-  else if (held !== "item_gone") deps.ciRepairs.hold(repair.id, held);
+  else if (held !== "item_gone") hold(deps, repair, held);
 }
 
 function giveUp(deps: Deps, { id }: CiRepair, verdict: Verdict): void {

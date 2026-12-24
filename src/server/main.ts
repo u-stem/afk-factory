@@ -47,6 +47,7 @@ import { createCommentIntakeHolds } from "@/server/application/comment-intake-ho
 import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import { conflictNeedsPerson } from "@/server/application/conflict-review-wait";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import {
@@ -1881,10 +1882,24 @@ const repairFailedCi = createRepairFailedCi({
   ciRepairs: ciRepairStore,
   ci: pullRequestCi,
   conflicts: pullRequestConflicts,
+  conflictNeedsPerson: (workItemId, originRunId) =>
+    conflictNeedsPerson(
+      {
+        conflicts: pullRequestConflicts,
+        changeRequests: changeRequestRepository,
+        settings: settingsRepository,
+        findingHolds: findingFixHolds,
+        blocks,
+        automatedIdle,
+      },
+      workItemId,
+      originRunId,
+    ),
   changeRequests: changeRequestRepository,
   reviewHold: createCiReviewHold({
     waits: pullRequestWaits,
     reviewHold: reviewResolutionHold,
+    findingFixes: findingFixProgress,
     reviewLinks,
     runs: runRepository,
     settings: settingsRepository,

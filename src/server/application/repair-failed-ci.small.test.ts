@@ -91,6 +91,11 @@ function failedJob(name: string, id: number): CommitCheck {
   };
 }
 
+// CI を読めなかった PR。
+function withoutCi({ ci: _ci, ...rest }: typeof OPEN): PullRequestStatus {
+  return rest;
+}
+
 const CHECKS: HeadChecks = {
   state: "open",
   headSha: HEAD,
@@ -115,6 +120,7 @@ type World = {
   autoRun: boolean;
   pushedSha: string | null;
   review: CiRepairFacts["review"] | "throw";
+  conflict: "none" | "resolving" | "person";
   stops: readonly FactoryStop[];
   loggedIn: boolean;
   held: boolean;
@@ -142,6 +148,7 @@ function setUp(change: Partial<World> = {}) {
     autoRun: true,
     pushedSha: HEAD,
     review: "settled",
+    conflict: "none",
     stops: [],
     loggedIn: true,
     held: false,
@@ -223,7 +230,8 @@ function setUp(change: Partial<World> = {}) {
       },
     },
     ci,
-    conflicts: { has: () => false },
+    conflicts: { has: () => world.conflict !== "none" },
+    conflictNeedsPerson: () => world.conflict === "person",
     changeRequests: {
       findQueued: () => undefined,
       listMarksByPullRequest: () => [],
@@ -448,6 +456,13 @@ describe("a failed CI that is not looked into", () => {
       "head_unverified",
     ],
     ["the review goes on", { review: "pending" }, "review_pending"],
+    ["a review is not sent", { review: "unsent" }, "review_unsent"],
+    ["the factory resolves", { conflict: "resolving" }, "conflicting"],
+    [
+      "a person resolves the conflict",
+      { conflict: "person" },
+      "conflict_needs_person",
+    ],
     ["the findings stay", { review: "not_fixed" }, "findings_not_fixed"],
     ["the records are broken", { review: "throw" }, "state_unreadable"],
     [
@@ -561,6 +576,79 @@ describe("a failed CI that changed", () => {
     expect(writes).toEqual([CLEARED, ["repair-1", "auto_run_off"]]);
   });
 
+  test("writes the cause while a required status is never reported", async () => {
+    const { round, writes, prompts } = setUp({
+      status: { ...OPEN, ci: "none" },
+    });
+
+    await round();
+    await round();
+
+    expect(prompts).toHaveLength(2);
+    expect(writes.slice(0, 2)).toEqual([
+      CLEARED,
+      ["repair-1", "pull_request", "repair_unsupported"],
+    ]);
+  });
+
+  test.each<[string, PullRequestStatus | undefined]>([
+    ["the pull request", undefined],
+    ["its head", { ...OPEN, headSha: null }],
+    ["its CI", withoutCi(OPEN)],
+  ])(
+    "asks once and writes the cause later when %s could not be read",
+    async (_name, status) => {
+      const { world, round, writes, prompts } = setUp({ status });
+      await round();
+      await round();
+      expect(writes).toEqual([CLEARED]);
+      world.status = OPEN;
+
+      await round();
+
+      expect(prompts).toHaveLength(1);
+      expect(writes).toEqual([
+        CLEARED,
+        ["repair-1", "pull_request", "repair_unsupported"],
+      ]);
+    },
+  );
+
+  test.each<[string, (world: World) => void]>([
+    [
+      "the CI ran again",
+      (world) => {
+        world.status = { ...OPEN, ci: "running" };
+      },
+    ],
+    [
+      "something held it",
+      (world) => {
+        world.review = "pending";
+      },
+    ],
+    [
+      "the same head failed anew",
+      (world) => {
+        world.repair = { ...REPAIR, detectedAt: new Date(NOW_MS + MINUTE) };
+      },
+    ],
+  ])(
+    "asks again when %s before the cause was written",
+    async (_name, change) => {
+      const { world, round, prompts } = setUp({ status: undefined });
+      await round();
+      change(world);
+      await round();
+      world.status = OPEN;
+      world.review = "settled";
+
+      await round();
+
+      expect(prompts).toHaveLength(2);
+    },
+  );
+
   test("writes nothing when the item was deleted during the judgement", async () => {
     const { world, round, writes } = setUp();
     world.meanwhile = () => {
@@ -627,6 +715,42 @@ describe("the reads of a failed CI", () => {
     expect(writes).toEqual([CLEARED, CLEARED]);
   });
 
+  test.each<[string, Partial<World>, Partial<World>]>([
+    ["a hold", { stops: ["usage_threshold"] }, { stops: [] }],
+    ["a lost login", { loggedIn: false }, { loggedIn: true }],
+    [
+      "a successful read",
+      { checks: { ok: true, value: CHECKS }, status: undefined },
+      { checks: NETWORK },
+    ],
+  ])("count the time again after %s", async (_name, during, after) => {
+    const { world, round, writes, advance } = setUp({ checks: NETWORK });
+    await round();
+    Object.assign(world, during);
+    advance(CI_MATERIALS_RETRY_MS);
+    await round();
+    // 覚えた原因を使わず、読み直させる。
+    world.repair = { ...REPAIR, reason: null };
+    Object.assign(world, after);
+
+    await round();
+
+    expect(JSON.stringify(writes)).not.toContain("materials_unreadable");
+  });
+
+  test("count the time again after the reads were held back", async () => {
+    const { round, writes, backoff, advance } = setUp({ checks: NETWORK });
+    await round();
+    backoff.set(NOW_MS + CI_MATERIALS_RETRY_MS);
+    advance(MINUTE);
+    await round();
+    advance(CI_MATERIALS_RETRY_MS);
+
+    await round();
+
+    expect(writes).toEqual([CLEARED, CLEARED]);
+  });
+
   test.each<[string, Partial<World>]>([
     ["checks", { checks: { ok: false, failure: "gh_rate_limited" } }],
     ["logs", { logs: { 11: { ok: false, failure: "gh_rate_limited" } } }],
@@ -643,6 +767,51 @@ describe("the reads of a failed CI", () => {
 
       expect(reads).toHaveLength(1);
       expect(writes).toEqual([CLEARED]);
+    },
+  );
+});
+
+describe("a failed CI that a person was told of", () => {
+  const TOLD: Partial<World> = {
+    repair: { ...REPAIR, reason: "auto_run_off" },
+  };
+
+  test("keeps the reason until the cause is written", async () => {
+    const { round, writes } = setUp(TOLD);
+
+    await round();
+
+    expect(writes).toEqual([
+      ["repair-1", "pull_request", "repair_unsupported"],
+    ]);
+  });
+
+  test.each<[string, Partial<World>]>([
+    ["the review", { review: "pending" }],
+    ["the usage", { stops: ["usage_threshold"] }],
+    ["an update found by the judgement", { held: true }],
+  ])(
+    "keeps the reason while the factory waits for %s",
+    async (_name, change) => {
+      const { round, writes } = setUp({ ...TOLD, ...change });
+
+      await round();
+
+      expect(writes).toEqual([]);
+    },
+  );
+
+  test.each<[string, Partial<World>, string]>([
+    ["a pushed head", { pushedSha: MAIN }, "head_unverified"],
+    ["a lost login", { loggedIn: false }, "not_logged_in"],
+  ])(
+    "tells the newer reason of a person: %s",
+    async (_name, change, reason) => {
+      const { round, writes } = setUp({ ...TOLD, ...change });
+
+      await round();
+
+      expect(writes).toEqual([["repair-1", reason]]);
     },
   );
 });

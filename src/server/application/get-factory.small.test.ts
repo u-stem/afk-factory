@@ -204,9 +204,9 @@ type Options = {
   pausedRuns?: readonly Run[];
   /** 返信を止めた依頼。 */
   heldReplies?: readonly HeldRequest[];
-  /** PR が衝突している印を持つ作業項目の ID。 */
   /** PR を作った実行の ID ごとの、片づいていない CI の失敗。 */
   ciRepairs?: Readonly<Record<string, CiRepair>>;
+  /** PR が衝突している印を持つ作業項目の ID。 */
   conflicting?: readonly string[];
   /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
   awaitingReview?: readonly string[];

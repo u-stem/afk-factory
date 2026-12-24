@@ -27,6 +27,7 @@ const READY: CiRepairFacts = {
   review: "settled",
   queued: false,
   conflicting: false,
+  conflictNeedsPerson: false,
   factoryHolds: [],
 };
 
@@ -54,8 +55,14 @@ describe("judgeCiRepair", () => {
     ["findings left", { review: "not_fixed" }, "findings_not_fixed"],
     ["unreadable records", { review: "unreadable" }, "state_unreadable"],
     ["a pending review", { review: "pending" }, "review_pending"],
+    ["a review that is not sent", { review: "unsent" }, "review_unsent"],
     ["a queued request", { queued: true }, "request_queued"],
     ["a conflict", { conflicting: true }, "conflicting"],
+    [
+      "a conflict that a person resolves",
+      { conflicting: true, conflictNeedsPerson: true },
+      "conflict_needs_person",
+    ],
     ["a usage limit", { factoryHolds: ["usage_limited"] }, "usage_limited"],
     ["the usage", { factoryHolds: ["usage_threshold"] }, "usage_threshold"],
     ["an update", { factoryHolds: ["held"] }, "held"],
@@ -92,6 +99,12 @@ describe("ciRepairActor", () => {
     expect(ciRepairActor({ state: "detected", reason: "auto_run_off" })).toBe(
       "person",
     );
+    expect(ciRepairActor({ state: "detected", reason: "review_unsent" })).toBe(
+      "person",
+    );
+    expect(
+      ciRepairActor({ state: "detected", reason: "conflict_needs_person" }),
+    ).toBe("person");
     expect(ciRepairActor({ state: "gave_up", reason: "cause_undecided" })).toBe(
       "person",
     );

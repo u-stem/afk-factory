@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import {
+  conflictAwaitsReview,
+  conflictNeedsPerson,
+} from "@/server/application/conflict-review-wait";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type {
   ChangeRequest,
@@ -9,6 +12,7 @@ import type {
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 type Facts = {
+  readonly conflicting?: boolean;
   readonly marked?: boolean;
   readonly idle?: "auto_run_off" | "usage_limited" | "usage_threshold";
   readonly block?: ReturnType<StartBlocks["get"]>;
@@ -38,17 +42,24 @@ function queuedWith(...kinds: ChangeRequestEntryKind[]): ChangeRequest {
   };
 }
 
-function awaits({
-  marked = true,
-  idle,
-  block,
-  queued,
-  settings,
-  label = "present",
-}: Facts) {
-  return conflictAwaitsReview(
+function answerOf<T>(
+  ask: (...args: Parameters<typeof conflictNeedsPerson>) => T,
+  {
+    conflicting = true,
+    marked = true,
+    idle,
+    block,
+    queued,
+    settings,
+    label = "present",
+  }: Facts,
+): T {
+  return ask(
     {
-      conflicts: { awaitsReview: (id) => marked && id === "run-1" },
+      conflicts: {
+        has: (id) => conflicting && id === "run-1",
+        awaitsReview: (id) => marked && id === "run-1",
+      },
       changeRequests: {
         findQueued: (id) => (id === "item-1" ? queued : undefined),
       },
@@ -69,6 +80,14 @@ function awaits({
     "item-1",
     "run-1",
   );
+}
+
+function awaits(facts: Facts): boolean {
+  return answerOf(conflictAwaitsReview, facts);
+}
+
+function needsPerson(facts: Facts): boolean {
+  return answerOf(conflictNeedsPerson, facts);
 }
 
 const STOPS: [string, Facts][] = [
@@ -159,4 +178,35 @@ describe("conflictAwaitsReview", () => {
       ).toBe(false);
     });
   });
+});
+
+describe("conflictNeedsPerson", () => {
+  test("is true when no resolution comes", () => {
+    expect(needsPerson({ marked: false })).toBe(true);
+  });
+
+  test.each<[string, Facts]>([
+    ["the pull request does not conflict", { conflicting: false }],
+    ["the resolution waits for the review", { marked: true }],
+    ["a resolution starts", { queued: queuedWith("conflict") }],
+    [
+      "the resolution that a person asked for ignores the usage",
+      { queued: queuedWith("conflict"), idle: "usage_threshold" },
+    ],
+  ])("is false when %s", (_case, facts) => {
+    expect(needsPerson({ marked: false, ...facts })).toBe(false);
+  });
+
+  test.each<[string, Facts]>(STOPS)(
+    "is true for a queued automatic resolution when %s",
+    (_case, facts) => {
+      expect(
+        needsPerson({
+          ...facts,
+          marked: false,
+          queued: queuedWith("auto_conflict"),
+        }),
+      ).toBe(true);
+    },
+  );
 });

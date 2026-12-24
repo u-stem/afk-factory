@@ -48,6 +48,10 @@ const REASON_TEXTS = {
   limit_reached: "人の依頼を挟まない修正が上限まで続いたので、原因を調べません",
   findings_not_fixed:
     "レビューの指摘が直されないまま残っているので、原因を調べません",
+  review_unsent:
+    "GitHub に送っていないレビューが残っているので、原因を調べていません",
+  conflict_needs_person:
+    "PR の衝突が自動では解消されないので、原因を調べていません",
   state_unreadable: "確かめるための記録を読めないので、原因を調べていません",
   not_logged_in: "エージェントにログインできないので、原因を調べていません",
   review_pending: "PR のレビューの指摘の扱いが決まったら、原因を調べます",

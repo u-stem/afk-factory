@@ -36,6 +36,18 @@ describe("ciRepairNotice", () => {
       "PR のレビューの指摘の扱いが決まったら、原因を調べます。",
     ],
     [
+      "a review that a person has to send",
+      { reason: "review_unsent" },
+      "PR の CI が落ちています",
+      "GitHub に送っていないレビューが残っているので、原因を調べていません。",
+    ],
+    [
+      "a conflict that a person has to resolve",
+      { reason: "conflict_needs_person" },
+      "PR の CI が落ちています",
+      "PR の衝突が自動では解消されないので、原因を調べていません。",
+    ],
+    [
       "a cause that the factory does not fix",
       {
         state: "gave_up",

@@ -4,7 +4,7 @@ import type { AwayView } from "@/server/application/away-summary";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
 import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
-import { conflictAwaitsReview } from "@/server/application/conflict-review-wait";
+import { conflictNeedsPerson } from "@/server/application/conflict-review-wait";
 import type { CurrentCiRepair } from "@/server/application/current-ci-repair";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import type { FactoryHold } from "@/server/application/factory-hold";
@@ -51,22 +51,13 @@ import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
-import {
-  isAccessBlocked,
-  type StartBlocks,
-} from "@/server/application/start-blocks";
-import {
-  automatedWorkIdle,
-  queuedRequestWillStart,
-} from "@/server/application/start-conditions";
+import type { StartBlocks } from "@/server/application/start-blocks";
+import { automatedWorkIdle } from "@/server/application/start-conditions";
 import type {
   StartIdleReason,
   StartState,
 } from "@/server/application/start-state";
-import {
-  asksToResolveConflict,
-  everyEntryAnswers,
-} from "@/server/domain/change-request";
+import { everyEntryAnswers } from "@/server/domain/change-request";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
@@ -406,28 +397,6 @@ export function createGetFactory(deps: {
       .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));
   }
 
-  // 衝突の解消の依頼が、この PR に並んでいて、始まるか。始まる依頼は、解消を待てばよいので、人の出番にしない。
-  // 始まるかは、詳細の衝突の知らせと同じ関数(`queuedRequestWillStart`)で決める。詳細は、レビューの指摘の扱いを待つ間も始まらないと言うが、ここでは始まるものとして数える。扱いが決まれば、ひとりでに始まるか、指摘に差し替わるため。
-  // 自動進行が切れているか、使用率が高いか、利用の上限か、リポジトリを使えない印があれば、人が頼んでいない依頼は、いつ始まるか分からない。
-  function resolutionWillStart(
-    workItemId: string,
-    originRunId: string,
-    automatedIdle: ReturnType<typeof automatedWorkIdle>,
-  ): boolean {
-    const queued = deps.changeRequests.findQueued(workItemId);
-    if (
-      queued?.originRunId !== originRunId ||
-      !asksToResolveConflict(queued.entries)
-    ) {
-      return false;
-    }
-    return queuedRequestWillStart({
-      entries: queued.entries,
-      automatedIdle,
-      accessBlocked: isAccessBlocked(deps.blocks.get(workItemId)),
-    });
-  }
-
   // 答えだけで終えた修正の実行のうち、人の出番にするもの。
   // ファクトリーが並べた衝突の解消の依頼だけの実行が、取り込まずに終えたとき(衝突がもうないか、GitHub の判断を確かめられなかった)は、知らせない。人が頼んでいないので、読む答えがないため。
   // 直さないと決めた終わり(`request_declined`)は、頼んだ人がいないときでも、知らせる。
@@ -445,7 +414,7 @@ export function createGetFactory(deps: {
 
   // 既定のブランチと衝突している、確認待ちの項目の PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
-  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突と、渡した指摘の修正が始まるのを待つ衝突も、含めない(`conflictAwaitsReview`)。
+  // レビューの指摘の扱いが決まれば自動の解消が始まる衝突と、渡した指摘の修正が始まるのを待つ衝突も、含めない。決めは `conflictNeedsPerson` にある。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
   // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
   function conflictingPullRequests(
@@ -456,13 +425,11 @@ export function createGetFactory(deps: {
       // 新しい順に並ぶので、項目ごとに最新の実行を、今の PR を作った実行とする。
       if (seen.has(run.workItemId)) return [];
       seen.add(run.workItemId);
-      return deps.conflicts.has(run.id) &&
-        !resolutionWillStart(run.workItemId, run.id, automatedIdle) &&
-        !conflictAwaitsReview(
-          { ...deps, automatedIdle: () => automatedIdle },
-          run.workItemId,
-          run.id,
-        )
+      return conflictNeedsPerson(
+        { ...deps, automatedIdle: () => automatedIdle },
+        run.workItemId,
+        run.id,
+      )
         ? [{ originRunId: run.id, workItemId: run.workItemId }]
         : [];
     });
