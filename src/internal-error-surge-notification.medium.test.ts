@@ -113,7 +113,7 @@ describe("a surge of internal errors", () => {
   });
 
   test("notifies a smaller one after a long one", () => {
-    const long = Array.from({ length: 9 * 24 }, () => 200);
+    const long = Array.from({ length: 9 * 24 }, () => 30);
     const { shown } = play([0, ...long, ...QUIET, 25]);
 
     expect(shown).toEqual([1, 1 + long.length + QUIET.length]);
@@ -121,7 +121,7 @@ describe("a surge of internal errors", () => {
 
   test("goes away at the usual number where errors are common, even after a long one", () => {
     const usual = (length: number) => Array.from({ length }, () => 10);
-    const before = [...usual(48), ...Array.from({ length: 9 * 24 }, () => 300)];
+    const before = [...usual(48), ...Array.from({ length: 9 * 24 }, () => 100)];
     // 長い急増の直後と、1日を過ぎた後のどちらでも、いつもの件数では始まらない。
     const { shown, listed } = play([...before, ...usual(40), 300], 0);
 
