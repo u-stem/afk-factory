@@ -584,6 +584,14 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `初めは${FINDING_FIX_LIMIT}回で、設定の「指摘の自動修正を続ける回数」`,
   ],
   [
+    "docs/reference/change-requests.md",
+    `初めは${CI_FIX_LIMIT}回で、設定の「CI の失敗の修正の回数」`,
+  ],
+  [
+    "docs/reference/notifications.md",
+    `初めは${CI_FIX_LIMIT}回で、設定の「CI の失敗の修正の回数」`,
+  ],
+  [
     "docs/reference/investigation.md",
     `初めは${INVESTIGATION_REPORTED_LIMIT}件で、設定の「確認待ちの調査の上限」`,
   ],
