@@ -880,6 +880,7 @@ function SettingsGeneralRoute() {
           update={factory.update}
           running={factory.running}
           autoUpdate={factory.settings.autoUpdate}
+          autoUpdateIntervalHours={factory.settings.autoUpdateIntervalHours}
         />
       )}
     </GeneralSettings>

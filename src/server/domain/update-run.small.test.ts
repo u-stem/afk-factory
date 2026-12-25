@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  automaticUpdateWaitEndMs,
   resolveUpdateView,
   UPDATE_RECORD_WAIT_MS,
   UPDATE_STALL_MS,
@@ -21,6 +22,27 @@ const AVAILABLE: UpdateStatus = {
   tag: "v0.22.0",
   blocker: null,
 };
+
+describe("automaticUpdateWaitEndMs", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  test.each<[string, number, number | null, number | null]>([
+    ["there is no interval", 0, NOW, null],
+    ["the time of the last update is unknown", 3, null, null],
+    ["the last update is later than now", 24, NOW + 1, null],
+    ["the last update just ended", 3, NOW, NOW + 3 * HOUR],
+    ["one millisecond is left", 3, NOW - 3 * HOUR + 1, NOW + 1],
+    ["the interval is just over", 3, NOW - 3 * HOUR, null],
+    ["the interval is long over", 1, NOW - 24 * HOUR, null],
+  ])(
+    "answers when the wait ends when %s",
+    (_case, intervalHours, lastEndedAtMs, expected) => {
+      expect(
+        automaticUpdateWaitEndMs({ intervalHours, lastEndedAtMs, nowMs: NOW }),
+      ).toBe(expected);
+    },
+  );
+});
 
 function record(overrides: Partial<UpdateRecord> = {}): UpdateRecord {
   return {

@@ -164,6 +164,8 @@ function gitScript(realGit: string, fakes: Fakes): string {
 // データのフォルダは、サーバーが運ぶ `XDG_DATA_HOME` の隣の `data` である(`serverEnv`)。`XDG_DATA_HOME` 自身は、まだなくてもよい。
 // サーバーが作るフォルダ(`repos`)を持たなければ、何も書かない。ほかの場所に、記録を置かないため。
 // 記録の時刻は、ミリ秒を 999 にする。サーバーが更新を始めると決めた時刻より、前に見えないためである。
+// 止める段階に進むシナリオ(`rolled-back`、`unconfirmed`)では、本物と同じく、更新が終わった時刻(`last-update.json`)も書く。
+// こちらのミリ秒は 000 にする。今より後の時刻は、サーバーが間隔を待たないためである。
 function afkctlScript(fakes: Fakes): string {
   const from =
     '{"tag":"v0.2.0","commit":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}';
@@ -184,7 +186,8 @@ function afkctlScript(fakes: Fakes): string {
     "  exit 2",
     "}",
     `scenario=$(cat ${shellQuote(fakes.afkctlUpdate)})`,
-    "now=$(date -u +%Y-%m-%dT%H:%M:%S.999Z)",
+    "second=$(date -u +%Y-%m-%dT%H:%M:%S)",
+    'now="$second.999Z"',
     'case "$scenario" in',
     "  updating) phase=tools; outcome=null; message=null ;;",
     `  rolled-back) phase=rollback; outcome='"rolled-back"'; message='"更新に失敗しました: 新しいサーバーが答えませんでした。"' ;;`,
@@ -197,6 +200,11 @@ function afkctlScript(fakes: Fakes): string {
     `from='${from}'`,
     `to='${to}'`,
     `printf '{"format":1,"pid":%s,"from":%s,"to":%s,"phase":"%s","outcome":%s,"message":%s,"startedAt":"%s","updatedAt":"%s"}\\n' "$$" "$from" "$to" "$phase" "$outcome" "$message" "$now" "$now" > "$data/update.json.tmp"`,
+    'case "$scenario" in',
+    "  rolled-back | unconfirmed)",
+    `    printf '{"format":1,"at":"%s.000Z"}\\n' "$second" > "$data/last-update.json.tmp"`,
+    '    mv "$data/last-update.json.tmp" "$data/last-update.json" ;;',
+    "esac",
     'mv "$data/update.json.tmp" "$data/update.json"',
     "",
   ].join("\n");

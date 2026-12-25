@@ -21,6 +21,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       prePrReview: false,
       mergedAudit: false,
       autoUpdate: false,
+      autoUpdateIntervalHours: 3,
       timeLimitMinutes: 60,
       budgetUsd: 10,
       usageThresholdPercent: 80,
@@ -104,6 +105,12 @@ describe("validateFactorySettingsChanges", () => {
     ["three parallel runs", { parallelRuns: 3 }],
     ["one parallel write", { parallelWrites: 1 }],
     ["two parallel writes", { parallelWrites: 2 }],
+    ["no update interval", { autoUpdateIntervalHours: 0 }],
+    ["an update interval of 1 hour", { autoUpdateIntervalHours: 1 }],
+    ["an update interval of 3 hours", { autoUpdateIntervalHours: 3 }],
+    ["an update interval of 6 hours", { autoUpdateIntervalHours: 6 }],
+    ["an update interval of 12 hours", { autoUpdateIntervalHours: 12 }],
+    ["an update interval of 24 hours", { autoUpdateIntervalHours: 24 }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
     [
       "audit item destination",
@@ -264,6 +271,11 @@ describe("validateFactorySettingsChanges", () => {
     ["parallelWrites", "three", { parallelWrites: 3 }],
     ["parallelWrites", "a string", { parallelWrites: "2" }],
     ["parallelWrites", "null", { parallelWrites: null }],
+    ["autoUpdateIntervalHours", "two", { autoUpdateIntervalHours: 2 }],
+    ["autoUpdateIntervalHours", "negative", { autoUpdateIntervalHours: -1 }],
+    ["autoUpdateIntervalHours", "over a day", { autoUpdateIntervalHours: 48 }],
+    ["autoUpdateIntervalHours", "a string", { autoUpdateIntervalHours: "3" }],
+    ["autoUpdateIntervalHours", "null", { autoUpdateIntervalHours: null }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(
       validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),

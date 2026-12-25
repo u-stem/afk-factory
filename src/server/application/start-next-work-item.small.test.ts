@@ -7636,6 +7636,8 @@ describe("the automatic update with the real update run", () => {
       hold,
       busy: () => false,
       autoUpdate: () => true,
+      autoUpdateIntervalHours: () => 0,
+      lastUpdate: { endedAtMs: () => null },
       starts: {
         lastTag: () => remembered,
         remember: (tag) => {
@@ -8651,6 +8653,91 @@ describe("running several runs at once", () => {
       });
 
       expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+  });
+
+  describe("while a new release waits for the interval of the automatic update", () => {
+    const HOUR = 60 * 60 * 1000;
+
+    // 更新の本物。新しい版があり、前の更新が `endedAgoMs` 前に終わり、3時間空ける。
+    function waitingUpdate(endedAgoMs: number) {
+      const clock = { now: () => NOW };
+      return createUpdateRun({
+        updates: {
+          status: () => ({ kind: "available", tag: "v0.22.0", blocker: null }),
+          recheck: () => {},
+        },
+        records: { read: async () => undefined },
+        starter: { start: async () => ({ ok: true }) },
+        hold: createFactoryHold({ clock }),
+        busy: () => false,
+        autoUpdate: () => true,
+        autoUpdateIntervalHours: () => 3,
+        lastUpdate: { endedAtMs: () => NOW.getTime() - endedAgoMs },
+        starts: { lastTag: () => null, remember: () => {} },
+        onError: () => {},
+        log: () => {},
+        clock,
+        server: { commit: null, startedAtMs: 0 },
+        onMayStart: () => {},
+        isStopped: () => false,
+      });
+    }
+
+    const WORKS: readonly [string, Options][] = [
+      ["a work item", { candidates: [WEB_TODO] }],
+      ["a review", { candidates: [REVIEW] }],
+      ["a resume", { ...WITH_PAUSED, paused: [REQUESTED_PAUSE] }],
+      ["a continuation", WITH_ANSWER],
+      ["a revision", WITH_REQUEST],
+    ];
+
+    test.each(WORKS)("starts %s beside a running run", async (_name, work) => {
+      const world = setUp({
+        ...work,
+        settings: TWO,
+        running: API_WRITER,
+        updateRun: waitingUpdate(HOUR),
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toHaveProperty("started");
+    });
+
+    test.each(WORKS)(
+      "starts %s when no run is running",
+      async (_name, work) => {
+        const world = setUp({
+          ...work,
+          updateRun: waitingUpdate(HOUR),
+          githubIds: IDS,
+        });
+
+        expect(await world.startNext()).toHaveProperty("started");
+      },
+    );
+
+    test("says busy, not that the update is pending, when the slots are full", async () => {
+      const world = setUp({
+        running: API_WRITER,
+        candidates: [WEB_TODO],
+        updateRun: waitingUpdate(HOUR),
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "busy" });
+    });
+
+    test("holds new work once the interval is over", async () => {
+      const world = setUp({
+        settings: TWO,
+        running: API_WRITER,
+        candidates: [WEB_TODO],
+        updateRun: waitingUpdate(3 * HOUR),
+        githubIds: IDS,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "update_pending" });
     });
   });
 

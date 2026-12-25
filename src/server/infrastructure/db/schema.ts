@@ -1804,6 +1804,11 @@ export const factorySettings = sqliteTable("factory_settings", {
   autoUpdate: integer("auto_update", { mode: "boolean" })
     .notNull()
     .default(false),
+  // 自動の更新の間に空ける時間。値は domain が決め(`AUTO_UPDATE_INTERVAL_HOURS`)、CHECK を付けない。
+  // 既定値 3 を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  autoUpdateIntervalHours: integer("auto_update_interval_hours")
+    .notNull()
+    .default(3),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

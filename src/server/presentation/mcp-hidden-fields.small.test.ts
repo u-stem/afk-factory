@@ -563,6 +563,8 @@ const CASES: readonly Case[] = [
         "Turning it on makes the factory start an investigation of a merged pull request every day and spend money on it, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       autoUpdate:
         "Turning it on lets the server replace its own code with a new release without a person pressing update, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
+      autoUpdateIntervalHours:
+        "It decides how long the automatic update waits, so a caller that could change it would hurry or delay the update silently, and the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,

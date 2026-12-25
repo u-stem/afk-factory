@@ -57,6 +57,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       prePrReview: settings.prePrReview,
       mergedAudit: settings.mergedAudit,
       autoUpdate: settings.autoUpdate,
+      autoUpdateIntervalHours: settings.autoUpdateIntervalHours,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,

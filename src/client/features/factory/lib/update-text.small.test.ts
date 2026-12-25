@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
 import {
+  autoUpdateIntervalUnavailableReason,
   autoUpdateUnavailableReason,
   describeUpdate,
   OUTAGE_LOST_TEXT,
@@ -377,6 +378,38 @@ describe("updateTagOf", () => {
   ])("for %s is %p", (_name, update, tag) => {
     expect(updateTagOf(update)).toBe(tag);
   });
+});
+
+describe("autoUpdateIntervalUnavailableReason", () => {
+  const AVAILABLE_NOW: Factory["update"] = {
+    kind: "available",
+    tag: "v0.22.0",
+    blocker: null,
+  };
+
+  test("lets the interval be chosen while the automatic update is on", () => {
+    expect(
+      autoUpdateIntervalUnavailableReason(AVAILABLE_NOW, true),
+    ).toBeUndefined();
+  });
+
+  test("says how to make it choosable while the automatic update is off", () => {
+    expect(autoUpdateIntervalUnavailableReason(AVAILABLE_NOW, false)).toBe(
+      "「自動で更新する」を入れると選べます。",
+    );
+  });
+
+  test.each([true, false])(
+    "says that the server is not the service first (automatic update %p)",
+    (autoUpdate) => {
+      expect(
+        autoUpdateIntervalUnavailableReason(
+          { kind: "not-service" },
+          autoUpdate,
+        ),
+      ).toBe("サービスとして動かしていないため、更新を始められません。");
+    },
+  );
 });
 
 describe("autoUpdateUnavailableReason", () => {

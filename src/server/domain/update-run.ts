@@ -129,6 +129,25 @@ export const AUTO_REFUSED_RETRY_MS = 10 * 60 * 1000;
 /** 自動で始めた更新が断られた後に、同じ版をもう一度試す回数の上限。サーバーを起こし直すまで数える。 */
 export const AUTO_REFUSED_RETRY_LIMIT = 2;
 
+/**
+ * 自動の更新が、前の更新からの間隔を待つなら、待ち終わる時刻を返す。
+ *
+ * 前の更新の時刻が今より後のとき(時計が戻った)は、待たない。選んだ間隔より長く、待たせ続けないため。
+ *
+ * @param input `intervalHours` は空ける時間(0 なら空けない)。`lastEndedAtMs` は前の更新が終わった時刻(分からなければ null)。`nowMs` は今の時刻。
+ * @returns 待ち終わる時刻(UTC のミリ秒)。今より後である。待たないときは null。
+ */
+export function automaticUpdateWaitEndMs(input: {
+  readonly intervalHours: number;
+  readonly lastEndedAtMs: number | null;
+  readonly nowMs: number;
+}): number | null {
+  const { intervalHours, lastEndedAtMs, nowMs } = input;
+  if (lastEndedAtMs === null || lastEndedAtMs > nowMs) return null;
+  const endMs = lastEndedAtMs + intervalHours * 60 * 60 * 1000;
+  return endMs > nowMs ? endMs : null;
+}
+
 /** 記録が更新されないまま、更新が途中で消えたとみなすまでの長さ(ミリ秒)。 */
 export const UPDATE_STALL_MS = 10 * 60 * 1000;
 
