@@ -27,6 +27,7 @@ import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
 import type { GetProduct } from "@/server/application/get-product";
+import type { GetRecentEfforts } from "@/server/application/get-recent-efforts";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { GetWorkspaceUsage } from "@/server/application/get-workspace-usage";
@@ -142,6 +143,7 @@ export type ApiUseCases = {
   readonly getLastAway: GetLastAway;
   readonly getDataLocation: GetDataLocation;
   readonly getWorkspaceUsage: GetWorkspaceUsage;
+  readonly getRecentEfforts: GetRecentEfforts;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;

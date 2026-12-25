@@ -990,6 +990,10 @@
   - 進行中の実行では、`call_totals` が NULL の起動を外す
   - `call_totals` を持つ起動が1つもない実行は、内訳を持たない
   - 決まりの SSOT は、`src/server/domain/run-cost.ts` の `costBreakdownOf` である
+- 設定に添える、最近使われた effort は、`call_totals` から読む
+  - 読むのは、`requested_effort` が NULL で、`call_totals` を持つ行である
+  - すべての実行から、`id` の新しい順に、上限の数まで読む（`listRecentTotalsWithoutEffort`）
+  - 上限の数と、値の選び方の SSOT は、`src/server/application/get-recent-efforts.ts` である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）

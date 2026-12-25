@@ -13,9 +13,11 @@ import {
   MODEL_CHOICES,
   MODEL_ROWS,
   modelOptions,
+  recentEffortsNote,
   selectName,
   selectValue,
   shownRows,
+  showsStaleEfforts,
   UNSET_VALUE,
 } from "@/client/features/factory/lib/launch-choice";
 import {
@@ -263,6 +265,51 @@ describe("choiceChanges", () => {
 
   test("is undefined for a word that is not an effort", () => {
     expect(choiceChanges("agentEffort", "opus")).toBeUndefined();
+  });
+});
+
+describe("recentEffortsNote", () => {
+  const RECENT = [
+    { model: "claude-opus-5-6", effort: "medium" },
+    { model: "claude-sonnet-5-6", effort: "high" },
+  ];
+
+  test("lists the effort of each model while no effort is chosen", () => {
+    expect(recentEffortsNote(NOTHING, RECENT)).toBe(
+      "最近の実行で使われた effort: claude-opus-5-6 は medium、claude-sonnet-5-6 は high",
+    );
+  });
+
+  test("is not shown while an effort is chosen", () => {
+    expect(
+      recentEffortsNote({ ...NOTHING, agentEffort: "high" }, RECENT),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    ["there is no record", []],
+    ["the efforts could not be read", null],
+  ])("is not shown when %s", (_case, recent) => {
+    expect(recentEffortsNote(NOTHING, recent)).toBeUndefined();
+  });
+});
+
+describe("showsStaleEfforts", () => {
+  const RECENT = [{ model: "claude-opus-5-6", effort: "medium" }];
+
+  test("is true when the last efforts stand in for a failed read", () => {
+    expect(showsStaleEfforts({ value: RECENT, stale: true })).toBe(true);
+  });
+
+  test("is false once the efforts are read again", () => {
+    expect(showsStaleEfforts({ value: RECENT, stale: false })).toBe(false);
+  });
+
+  test.each([
+    ["the last read had no record", { value: [], stale: true }],
+    ["nothing has been read yet", { value: null, stale: false }],
+  ])("is false when %s", (_case, loaded) => {
+    expect(showsStaleEfforts(loaded)).toBe(false);
   });
 });
 

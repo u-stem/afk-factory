@@ -1,9 +1,11 @@
 import { AnimatePresence } from "motion/react";
 import { useId } from "react";
 
+import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { HeightReveal } from "@/client/components/height-reveal";
 import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
+import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
   BASE_NOTE,
@@ -12,6 +14,7 @@ import {
   type LaunchChoices,
   modelOptions,
   type ModelRow,
+  recentEffortsNote,
   selectValue,
   shownRows,
 } from "@/client/features/factory/lib/launch-choice";
@@ -136,14 +139,20 @@ function ModelSettingRow({ choices, onChoose }: Props) {
  * 「effort」の行。選択欄は1つで、すべての起動に使う。作業ごとには選べない。
  *
  * 「モデル」の行と同じ、名前と選択欄の1行にする。名前は「すべての作業」で、effort がどの作業にも効くことを言う。
+ * 「指定しない」の間だけ、最近の実行で使われた値を、選択欄の下に添える。モデルと effort の名前は、記録の送り手が書くので、文字としてだけ出す。
  */
-function EffortSettingRow({ choices, onChoose }: Props) {
+function EffortSettingRow({
+  choices,
+  onChoose,
+  recentEfforts,
+}: Props & { recentEfforts: RecentEfforts | null }) {
   const titleId = useId();
+  const note = recentEffortsNote(choices, recentEfforts);
   return (
     <SettingRow
       labelId={titleId}
       title="effort"
-      description="effort は、モデルが考える深さです。指定しないときは、ログインしているアカウントの既定を使います。"
+      description="effort は、モデルが考える深さです。指定しないときは、手元の Claude Code の設定は使わず、Claude Code の既定で動きます。"
     >
       <div className="min-w-0">
         <LineList
@@ -151,6 +160,11 @@ function EffortSettingRow({ choices, onChoose }: Props) {
           choices={choices}
           onChoose={onChoose}
         />
+        <BelowFieldReveal show={note !== undefined}>
+          <p className="pt-3 text-[13px] text-pretty text-muted-foreground">
+            {note !== undefined && <Phrases text={note} />}
+          </p>
+        </BelowFieldReveal>
       </div>
     </SettingRow>
   );
@@ -161,12 +175,21 @@ function EffortSettingRow({ choices, onChoose }: Props) {
  *
  * 「モデル」の行は、基本を選ぶと、作業ごと(要件と設計、レビュー、PR の本文と回答、不足を確かめる)の選択欄が、基本の下に現れる。
  * 「effort」の行は、選択欄が1つで、「モデル」の行と同じ形の1行である。
+ * `recentEfforts` は、effort を指定していない最近の実行で使われた値。一度も読めていなければ null。
  */
-export function LaunchChoiceRows({ choices, onChoose }: Props) {
+export function LaunchChoiceRows({
+  choices,
+  onChoose,
+  recentEfforts,
+}: Props & { recentEfforts: RecentEfforts | null }) {
   return (
     <>
       <ModelSettingRow choices={choices} onChoose={onChoose} />
-      <EffortSettingRow choices={choices} onChoose={onChoose} />
+      <EffortSettingRow
+        choices={choices}
+        onChoose={onChoose}
+        recentEfforts={recentEfforts}
+      />
     </>
   );
 }
