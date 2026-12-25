@@ -54,7 +54,7 @@ export const ATTENTION_CONDITIONS = {
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
   scheduled_check_stopped:
-    "定期の確認が、コマンドが変わったか設定のファイルの形が正しくないために流れないときと、動かせないか、確かめられない回が続いたとき",
+    "定期の確認が、コマンドが変わったか設定のファイルの形が正しくないために流れないときと、動かせなかったときと、確かめられない回が続いたとき",
   post_merge_problem:
     "マージした PR で、マージの後の CI が失敗したか、3時間たっても終わらないとき",
   issue_changed:

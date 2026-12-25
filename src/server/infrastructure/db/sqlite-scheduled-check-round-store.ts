@@ -10,6 +10,7 @@ import {
   SCHEDULED_CHECK_OUTCOMES,
   type ScheduledCheckBlock,
   type ScheduledCheckProgress,
+  type ScheduledCheckSettlement,
   type ScheduledCheckStreaks,
 } from "@/server/domain/scheduled-check-round";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -67,6 +68,18 @@ function restoreBlock(
 function activityOf(row: Row): ScheduledCheckProgress["activity"] {
   if (row.runningSince !== null) return "running";
   return row.requestedAt === null ? null : "requested";
+}
+
+// 設定のファイルの理由は、流した結果の理由で上書きしない。見張りがまた書き戻し、同じことを通知し直すため。
+function keepsBlock(
+  now: string | null,
+  next: ScheduledCheckSettlement["block"],
+): boolean {
+  return (
+    next === "keep" ||
+    next === now ||
+    (next !== null && isOneOf(SCHEDULED_CHECK_CONFIG_BLOCKS, now))
+  );
 }
 
 /**
@@ -238,8 +251,7 @@ export function createSqliteScheduledCheckRoundStore(
                     : new Date(at.getTime() + retryInMs),
               }),
               ...(row.enabled &&
-                block !== "keep" &&
-                block !== row.blockedBy && {
+                !keepsBlock(row.blockedBy, block) && {
                   blockedBy: block,
                   blockedSince: block === null ? null : at,
                 }),

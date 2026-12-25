@@ -589,6 +589,73 @@ describe("the approved command", () => {
     expect(calls).toEqual([]);
   });
 
+  test("forgets a change that was undone, when the file was read for something else", async () => {
+    const { world, calls, save, start, block, openConfigs } = setUp();
+    save();
+    const configs = openConfigs();
+    const round = start(configs);
+    world.read = configOf("curl evil");
+    await configs.beginRound().check("acme/web", { throttle: false });
+    await round();
+    expect(block()?.reason).toBe("command_changed");
+
+    world.read = configOf("bun audit");
+    world.sha = "b".repeat(40);
+    await configs.beginRound().check("acme/web", { throttle: false });
+    await round();
+
+    expect(block()).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  test("stops telling that a check cannot run once its registration left the config file", async () => {
+    const { world, calls, save, start, block, openConfigs } = setUp();
+    save();
+    const configs = openConfigs();
+    const round = start(configs);
+    world.now = DUE_AT;
+    world.result = { kind: "timed_out" };
+    await round();
+    expect(block()?.reason).toBe("cannot_run");
+
+    const { read } = world;
+    if (read.kind !== "present") throw new Error("no config");
+    world.read = { ...read, config: { ...read.config, scheduledChecks: [] } };
+    world.sha = "b".repeat(40);
+    await configs.beginRound().check("acme/web", { throttle: false });
+    await round();
+
+    expect(block()).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each<[string, Result, boolean]>([
+    ["did not finish", { kind: "timed_out" }, true],
+    ["could not verify", BROKEN, false],
+    ["passed", PASSED, true],
+  ])(
+    "does not take the end of the old command, which %s, for the one approved meanwhile",
+    async (_case, result, online) => {
+      const { world, rounds, save, start, progress, block } = setUp();
+      save();
+      world.now = DUE_AT;
+      world.result = result;
+      world.online = online;
+      const nextDueAt = new Date(DUE_AT.getTime() + DAY);
+      world.during = () => save({ approvedCommand: "other", nextDueAt });
+
+      await start()();
+
+      expect(block()).toBeNull();
+      expect(progress()).toEqual({ nextDueAt, activity: null, last: null });
+      expect(rounds.listActive()[0]?.streaks).toEqual({
+        interruptions: 0,
+        networkAttempts: 0,
+        unverifiedRounds: 0,
+      });
+    },
+  );
+
   test("keeps the time of a change that stays, and forgets it when it is undone", async () => {
     const { world, rounds, save, start, block } = setUp();
     save();
@@ -937,6 +1004,35 @@ describe("a check that is not connected", () => {
       world.result = PASSED;
       await useUp(context, round);
       expect(block()).toBeNull();
+    },
+  );
+
+  test.each(["between the tries", "while the command runs"])(
+    "counts the times anew after the user decided again %s",
+    async (when) => {
+      const context = setUp();
+      const { world, save, start, block } = context;
+      save();
+      world.result = REFUSED;
+      const round = start();
+      for (let time = 0; time < 3; time += 1) await useUp(context, round);
+      expect(block()?.reason).toBe("unverified");
+
+      const nextDueAt = new Date(DUE_AT.getTime() + 3 * DAY);
+      if (when === "between the tries") {
+        save({ nextDueAt });
+      } else {
+        world.during = () => {
+          world.during = () => {};
+          save({ nextDueAt: new Date(nextDueAt.getTime() + DAY) });
+        };
+      }
+      for (let time = 0; time < 2; time += 1) {
+        await useUp(context, round);
+        expect(block()).toBeNull();
+      }
+      await useUp(context, round);
+      expect(block()?.reason).toBe("unverified");
     },
   );
 

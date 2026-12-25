@@ -276,6 +276,21 @@ describe("the reason to tell the user", () => {
     expect(active()?.block).toBeNull();
   });
 
+  test.each(["cannot_run", "unverified"] as const)(
+    "stays with the config file until it is settled, when a round ends with %s",
+    (block) => {
+      const { rounds, begin, active } = setUp();
+      begin("a1");
+      rounds.setConfigBlock("c1", "command_changed", AT);
+
+      rounds.settle("a1", { ...RETRIED, block }, DUE);
+      expect(active()?.block).toEqual({ reason: "command_changed", since: AT });
+
+      rounds.settle("a1", { ...RETRIED, block: null }, DUE);
+      expect(active()?.block).toBeNull();
+    },
+  );
+
   test("stays when only the config file was read, if it came from a round", () => {
     const { rounds, begin, active } = setUp();
     begin("a1");

@@ -153,7 +153,7 @@ describe("how a check went", () => {
     [
       "cannot_run",
       "timed_out",
-      "12月6日 9:05、動かせない（時間の上限を超えた）",
+      "12月6日 9:05、動かせない（setup かコマンドが、時間の上限を超えた）",
     ],
     [
       "cannot_run",

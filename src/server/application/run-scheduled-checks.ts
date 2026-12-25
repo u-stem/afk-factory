@@ -367,15 +367,23 @@ export function createRunScheduledChecks(
 
   async function runAttempt(attempt: Attempt): Promise<void> {
     const { id, check, signal } = attempt;
-    const { end, repository } = await runTrials(attempt);
+    const trials = await runTrials(attempt);
     if (signal.aborted) return;
+    // 流す間に、人が決め直したことがある。別のコマンドを認めていれば、前のコマンドの終わり方を、その結果にしない。
+    // 切にしたか消した回は、見つからない。続いた回数は書かれないので、始めたときの行を使う。
+    const current =
+      rounds.listActive().find(({ attemptId }) => attemptId === id) ?? check;
+    const end: ScheduledCheckEnd =
+      current.approvedCommand === check.approvedCommand
+        ? trials.end
+        : { kind: "skipped" };
     rounds.settle(
       id,
-      settleRound(end, check.streaks, check.schedule.cadence),
+      settleRound(end, current.streaks, current.schedule.cadence),
       clock.now(),
     );
     deps.log(`Scheduled check ${check.id} finished: ${end.kind}`);
-    await cleanUp(id, repository, signal);
+    await cleanUp(id, trials.repository, signal);
   }
 
   function listDue(): readonly ActiveScheduledCheck[] {

@@ -225,7 +225,7 @@ const REASON_TEXTS = {
   repository_denied: "リポジトリを使えない",
   folder_failed: "作業のフォルダを作れなかった",
   setup_failed: "setup が失敗した",
-  timed_out: "時間の上限を超えた",
+  timed_out: "setup かコマンドが、時間の上限を超えた",
   not_started: "コマンドを起動できなかった",
   internal_error: "ファクトリーで誤りが起きた",
 } as const satisfies Record<NonNullable<LastResult["reason"]>, string>;

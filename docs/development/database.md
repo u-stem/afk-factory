@@ -295,6 +295,7 @@
   - 人に知らせる理由: `blocked_by`、`blocked_since`
   - 入れ直したときに、前の頼みや流し直しで、すぐに流れないようにするため
   - 動いている回の列は、片付けに使うので残す
+- 入で保存するときは、続いた回数と、人に知らせる理由を消す
 - `last_outcome` と `blocked_by` の語の SSOT は、domain の `scheduled-check-round.ts` である
 - `last_reason` の語の SSOT は、domain の `scheduled-check-failure.ts` である
 - 3つの列の語は、足すだけで消さない

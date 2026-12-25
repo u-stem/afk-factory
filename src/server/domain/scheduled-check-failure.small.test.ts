@@ -85,6 +85,19 @@ describe("judgeCommand", () => {
     });
   });
 
+  test.each([
+    "ModuleNotFoundError: No module named 'x'",
+    "FileNotFoundError: [Errno 2] No such file or directory: 'x'",
+    "WriteTimedOut",
+  ])(
+    "does not take a part of another word for a lost network (%s)",
+    (stderr) => {
+      expect(judgeCommand("command", exited(1, `${stderr}\n`))).toEqual({
+        kind: "failed",
+      });
+    },
+  );
+
   test("looks only at the last 20 lines", () => {
     const judge = (after: number) =>
       judgeCommand("command", exited(1, `ECONNRESET\n${lines(after)}\n`)).kind;
