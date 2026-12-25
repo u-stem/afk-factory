@@ -8,6 +8,14 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
+const TOTAL = {
+  model: "claude-opus-5-6",
+  effort: "high",
+  requests: 2,
+  failures: 1,
+  costMicros: null,
+};
+
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
 // 起動のセッションと道具の組。読み戻す起動の記録には、含まれない。
@@ -24,6 +32,7 @@ function launch(overrides: Partial<RunLaunch> = {}): RunLaunch {
     requestedEffort: null,
     model: null,
     usedModels: null,
+    callTotals: null,
     ...overrides,
   };
 }
@@ -305,5 +314,95 @@ describe("listByWorkItem", () => {
     expect(() =>
       createSqliteRunLaunchRepository(db).listByWorkItem("item-1"),
     ).toThrow("unknown label of an agent launch: unknown");
+  });
+});
+
+describe("recordCallTotals", () => {
+  test("writes the totals into the row that was added", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    const id = repository.add(launch(), SESSION);
+    repository.add(launch(), SESSION);
+    repository.recordCallTotals(id, [TOTAL]);
+
+    expect(
+      launchesOf(repository, "run-1").map((row) => row.callTotals),
+    ).toEqual([[TOTAL], null]);
+  });
+
+  test("tells a launch without records from one that is not totaled", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.recordCallTotals(repository.add(launch(), SESSION), []);
+
+    expect(launchesOf(repository, "run-1")[0]?.callTotals).toEqual([]);
+  });
+
+  test("does not rewrite the totals of a row that has them", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    const id = repository.add(launch({ callTotals: [TOTAL] }), SESSION);
+    repository.recordCallTotals(id, []);
+
+    expect(launchesOf(repository, "run-1")[0]?.callTotals).toEqual([TOTAL]);
+  });
+
+  test.each([
+    ["not JSON", "claude-opus-5-6"],
+    ["not a list", '{"model":null}'],
+    ["a list of something else", '[{"model":"claude-opus-5-6"}]'],
+    [
+      "a list with a negative cost",
+      '[{"model":null,"effort":null,"requests":1,"failures":0,"costMicros":-1}]',
+    ],
+  ])(
+    "reads the totals as unknown when the stored text is %s",
+    (_case, text) => {
+      const repository = createSqliteRunLaunchRepository(db);
+      repository.add(launch(), SESSION);
+      db.update(runLaunches).set({ callTotals: text }).run();
+
+      expect(launchesOf(repository, "run-1")).toEqual([launch()]);
+    },
+  );
+});
+
+describe("the launches without call totals", () => {
+  function addAll() {
+    const repository = createSqliteRunLaunchRepository(db);
+    const ids = [
+      launch({ telemetryKey: "launch-a" }),
+      launch({ telemetryKey: "launch-b", callTotals: [] }),
+      launch({ telemetryKey: null }),
+      launch({ telemetryKey: "launch-c", runId: "run-3" }),
+      launch({ telemetryKey: "launch-d" }),
+    ].map((one) => repository.add(one, SESSION));
+    return { repository, ids };
+  }
+
+  test("lists those of one run that have a key, in the order they ran", () => {
+    const { repository, ids } = addAll();
+
+    expect(repository.listUntotaledOfRun("run-1")).toEqual([
+      { id: ids[0] ?? 0, runId: "run-1", telemetryKey: "launch-a" },
+      { id: ids[4] ?? 0, runId: "run-1", telemetryKey: "launch-d" },
+    ]);
+  });
+
+  test("lists those of all runs up to the limit", () => {
+    const { repository } = addAll();
+
+    expect(
+      repository
+        .listUntotaled({ afterId: 0, limit: 2 })
+        .map((row) => row.telemetryKey),
+    ).toEqual(["launch-a", "launch-c"]);
+  });
+
+  test("goes on after the launch that was seen last", () => {
+    const { repository, ids } = addAll();
+
+    expect(
+      repository
+        .listUntotaled({ afterId: ids[3] ?? 0, limit: 2 })
+        .map((row) => row.telemetryKey),
+    ).toEqual(["launch-d"]);
   });
 });

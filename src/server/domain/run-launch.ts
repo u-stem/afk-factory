@@ -1,5 +1,6 @@
 import { isAgentModelAlias, isModelOfAlias } from "@/server/domain/agent-model";
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { CallTotal } from "@/server/domain/run-cost";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
 /**
@@ -31,6 +32,12 @@ export type RunLaunch = {
    * `result` を受ける前に終わった起動と、`modelUsage` から読めなかった起動(古い claude)は null で、分からないことを表す。
    */
   readonly usedModels: readonly string[] | null;
+  /**
+   * この起動の、モデルと effort の組ごとの費用(`callTotalsOf`)。起動が終わったときに書く。
+   * null は、終わっていないか、まだ書けていないか、集計が後からも埋まらないこと。埋まらないのは、起動の鍵(`telemetryKey`)がなく記録と結べない起動と、保存した値の形が違う起動である。
+   * 空の配列は、終わったが、呼び出しの記録が届かなかったこと。
+   */
+  readonly callTotals: readonly CallTotal[] | null;
 };
 
 /**

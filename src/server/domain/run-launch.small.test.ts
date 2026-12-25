@@ -25,6 +25,7 @@ function launch(claudeCodeVersion: string | null) {
     requestedEffort: null,
     model: null,
     usedModels: null,
+    callTotals: null,
   } as const;
 }
 

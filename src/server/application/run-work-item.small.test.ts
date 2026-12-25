@@ -40,6 +40,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   outputTail,
+  type RunWorkItemDeps,
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
@@ -112,6 +113,7 @@ import type {
 import type { RunRecording } from "@/server/domain/recording";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { FailureKind } from "@/server/domain/run";
+import type { RunLaunch } from "@/server/domain/run-launch";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 import type {
   WorkItem,
@@ -454,6 +456,10 @@ function sequence<T>(values: readonly T[], fallback: T): () => T {
 }
 
 type Options = {
+  /** 起動の、モデルを呼んだ記録を読む。省くと、記録はない。 */
+  listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];
+  /** エージェントを起動するたびに、動かす前に呼ぶ。 */
+  beforeAgent?: () => void;
   run?: Run | null;
   /** null なら、作業項目は消してある。 */
   itemStatus?: WorkItemStatus | null;
@@ -775,6 +781,7 @@ function setUp(options: Options = {}) {
     },
     runSessions,
     runLaunches,
+    apiCalls: { listByLaunch: options.listCalls ?? (() => []) },
     prePrReviews,
     reviewReaders,
     mutationReport: {
@@ -978,6 +985,7 @@ function setUp(options: Options = {}) {
     agentVersion: { read: async () => null },
     agent: {
       run: async (request) => {
+        options.beforeAgent?.();
         // PR の本文の主張の判定は、ほかの起動の答えの並びを使わず、`requests` にも数えない。主張は1つも挙げない。
         if (request.launchLabel === "claim_checking") {
           claimRequests.push(request);
@@ -1386,6 +1394,78 @@ const OPEN_BODY =
   "人が書いた本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
 
 describe("createRunWorkItem", () => {
+  describe("the call totals of the launches", () => {
+    // 前の流れが、集計を書けずに残した起動。
+    const LEFT_BEHIND: RunLaunch = {
+      runId: RUN.id,
+      label: "implementing",
+      claudeCodeVersion: null,
+      initializedAt: NOW,
+      telemetryKey: "left-behind",
+      requestedModel: null,
+      requestedEffort: null,
+      model: null,
+      usedModels: null,
+      callTotals: null,
+    };
+
+    test("are filled for a launch that was left behind, before the first launch", async () => {
+      const seen: unknown[] = [];
+      const world = setUp({
+        beforeAgent: () => {
+          seen.push(world.runLaunches.rows()[0]?.callTotals);
+        },
+      });
+      world.runLaunches.add(LEFT_BEHIND, {
+        sessionId: "session-0",
+        toolSet: "work",
+      });
+
+      await world.start();
+
+      expect(seen[0]).toEqual([]);
+    });
+
+    test("are filled at the end of the flow when a launch could not write them", async () => {
+      let reads = 0;
+      const world = setUp({
+        listCalls: () => {
+          reads += 1;
+          if (reads === 1) throw new Error("database is locked");
+          return [];
+        },
+      });
+
+      await world.start();
+
+      expect(world.runLaunches.rows().map((row) => row.callTotals)).toEqual(
+        world.runLaunches.rows().map(() => []),
+      );
+    });
+
+    test("are filled at the end of a flow that failed", async () => {
+      const world = setUp({
+        sync: { ok: false, detail: "offline" },
+        listCalls: () => {
+          reads += 1;
+          if (reads === 1) throw new Error("database is locked");
+          return [];
+        },
+      });
+      let reads = 0;
+      world.runLaunches.add(LEFT_BEHIND, {
+        sessionId: "session-0",
+        toolSet: "work",
+      });
+
+      await world.start();
+
+      expect(world.runLaunches.rows().map((row) => row.callTotals)).toEqual([
+        [],
+      ]);
+    });
+  });
+
   describe("status changes", () => {
     test("records the pull request as a factory change", async () => {
       const world = setUp();

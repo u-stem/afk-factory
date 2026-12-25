@@ -92,6 +92,7 @@ const LAUNCH: RunLaunch = {
   requestedEffort: null,
   model: null,
   usedModels: null,
+  callTotals: null,
 };
 
 const COMPLETED = {

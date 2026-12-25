@@ -1,6 +1,21 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { z } from "zod";
 
-import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
+import type {
+  RunLaunchRepository,
+  UntotaledLaunch,
+} from "@/server/application/ports/run-launch-repository";
+import type { CallTotal } from "@/server/domain/run-cost";
 import { isLaunchToolSet, type RunLaunch } from "@/server/domain/run-launch";
 import { isLaunchLabel } from "@/server/domain/work-log";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -30,6 +45,29 @@ function isStringArray(value: unknown): value is readonly string[] {
   );
 }
 
+const countSchema = z.int().nonnegative();
+
+const callTotalsSchema = z.array(
+  z.object({
+    model: z.string().nullable(),
+    effort: z.string().nullable(),
+    requests: countSchema,
+    failures: countSchema,
+    costMicros: countSchema.nullable(),
+  }),
+);
+
+// 集計の JSON(`run_launches.call_totals`)を読み戻す。NULL か、形が違えば、集計がないものとして null。
+// 読むための内訳なので、壊れていても投げない。投げると、実行の一覧が読めなくなる。
+function storedCallTotalsOf(text: string | null): readonly CallTotal[] | null {
+  if (text === null) return null;
+  try {
+    return callTotalsSchema.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
   const { label } = row;
   if (!isLaunchLabel(label)) {
@@ -45,6 +83,7 @@ function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
     requestedEffort: row.requestedEffort,
     model: row.model,
     usedModels: storedUsedModelsOf(row.usedModels),
+    callTotals: storedCallTotalsOf(row.callTotals),
   };
 }
 
@@ -57,6 +96,26 @@ function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
 export function createSqliteRunLaunchRepository(
   db: AppDatabase,
 ): RunLaunchRepository {
+  // 集計をまだ書いていない起動を、起動した順に読む。鍵のない起動は、記録と結べないので、外す。
+  const untotaled = (where: SQL, limit: number): readonly UntotaledLaunch[] =>
+    db
+      .select({
+        id: runLaunches.id,
+        runId: runLaunches.runId,
+        // 下の条件で NULL を外すので、値は必ずある。
+        telemetryKey: sql<string>`${runLaunches.telemetryKey}`,
+      })
+      .from(runLaunches)
+      .where(
+        and(
+          where,
+          isNull(runLaunches.callTotals),
+          isNotNull(runLaunches.telemetryKey),
+        ),
+      )
+      .orderBy(asc(runLaunches.id))
+      .limit(limit)
+      .all();
   return {
     add(launch, session) {
       const row = db
@@ -74,6 +133,10 @@ export function createSqliteRunLaunchRepository(
             launch.usedModels === null
               ? null
               : JSON.stringify(launch.usedModels),
+          callTotals:
+            launch.callTotals === null
+              ? null
+              : JSON.stringify(launch.callTotals),
           sessionId: session.sessionId,
           toolSet: session.toolSet,
         })
@@ -88,6 +151,19 @@ export function createSqliteRunLaunchRepository(
         .where(eq(runLaunches.id, id))
         .run();
     },
+
+    recordCallTotals(id, totals) {
+      db.update(runLaunches)
+        .set({ callTotals: JSON.stringify(totals) })
+        .where(and(eq(runLaunches.id, id), isNull(runLaunches.callTotals)))
+        .run();
+    },
+
+    // SQLite の LIMIT は、負の値で上限なしになる。
+    listUntotaledOfRun: (runId) => untotaled(eq(runLaunches.runId, runId), -1),
+
+    listUntotaled: ({ afterId, limit }) =>
+      untotaled(gt(runLaunches.id, afterId), limit),
 
     findLastOfSession(runId, sessionId) {
       const row = db

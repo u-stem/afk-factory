@@ -54,6 +54,7 @@ function addLaunch(models: Partial<RunLaunch>) {
       requestedEffort: null,
       model: MODEL,
       usedModels: [MODEL],
+      callTotals: null,
       ...models,
     },
     { sessionId: "session-1", toolSet: "work" },

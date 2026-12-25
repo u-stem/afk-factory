@@ -67,6 +67,7 @@ async function draw(options: Options = {}) {
   const base = fakeContext(NOW);
   const mockups = createFakeDesignMockups();
   const prompts: string[] = [];
+  const labels: (string | undefined)[] = [];
   const opened: (SecondarySessionOptions | undefined)[] = [];
   const designs = createFakeRunDesigns();
   const answers = options.answers ?? [DRAWN];
@@ -91,13 +92,15 @@ async function draw(options: Options = {}) {
         answerKeepingCache: () => {
           throw new Error("the cache is not kept");
         },
-        read: async (prompt) => {
+        read: async (prompt, _purpose, _files, label) => {
           prompts.push(prompt);
+          labels.push(label);
           if (options.readThrows !== undefined) throw options.readThrows;
           return COMPLETED;
         },
-        answer: async (prompt) => {
+        answer: async (prompt, _schema, _purpose, label) => {
           prompts.push(prompt);
+          labels.push(label);
           const value = answers[ask];
           ask += 1;
           return { ...COMPLETED, structuredOutput: value };
@@ -130,7 +133,7 @@ async function draw(options: Options = {}) {
     () => undefined,
     (error: unknown) => error,
   );
-  return { rows: mockups.rows(), prompts, opened, thrown };
+  return { rows: mockups.rows(), prompts, labels, opened, thrown };
 }
 
 describe("drawMockup", () => {
@@ -147,6 +150,10 @@ describe("drawMockup", () => {
         openPoints: ["Which?"],
       },
     ]);
+  });
+
+  test("names both of its launches after the mockup", async () => {
+    expect((await draw()).labels).toEqual(["drawing_mockup", "drawing_mockup"]);
   });
 
   test("counts its cap from the end of the design", async () => {

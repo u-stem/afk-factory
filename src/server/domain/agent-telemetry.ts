@@ -47,6 +47,7 @@ export const AGENT_TELEMETRY_ATTRIBUTE_KEYS = [
   "canonical_model",
   "model",
   "query_source",
+  "effort",
   "agent_id",
   "cost_usd_micros",
   "input_tokens",
@@ -130,6 +131,11 @@ export type AgentApiCall = {
   readonly model: string | null;
   /** 呼んだ理由。`sdk`、`compact`、サブエージェントの名前など。 */
   readonly querySource: string | null;
+  /**
+   * 呼び出しに実際に使われた effort。頼まなかった起動でも、claude が決めた値が入る。知らされないか、名前の形でなければ null。
+   * 値は、ファクトリーが頼める一覧(`AGENT_EFFORTS`)では絞らない。claude が足した新しい値も残すため。
+   */
+  readonly effort: string | null;
   /** サブエージェントの印。主のセッションの呼び出しは null。 */
   readonly agentId: string | null;
   /** 費用(100万分の1米ドル)。 */
@@ -146,7 +152,7 @@ export type AgentApiCall = {
   readonly errorType: AgentErrorType | null;
 };
 
-// 名前に受ける形。モデルとサブエージェントの名前は、素直な文字だけを受ける。
+// 名前に受ける形。モデルとサブエージェントと effort の名前は、素直な文字だけを受ける。
 // 端末の制御文字や長い文を運べるため、DB と画面に出してよい形に絞る(`CLAUDE_CODE_VERSION_PATTERN` と同じ考え方)。
 // `/` は受けない。URL を運ばせないため。`:` は、提供元のモデルの ID が使う。
 // 空白を受けないので、文にはならないが、100文字の語句は運べる。指示としては読ませず、データとして出す(docs/reference/mcp.md の「返さないもの」)。
@@ -268,6 +274,7 @@ export function normalizeAgentTelemetryEvent(
     occurredAt: occurredAtOf(attributes["event.timestamp"], receivedAt),
     model: nameOf(attributes["canonical_model"]) ?? nameOf(attributes["model"]),
     querySource: nameOf(attributes["query_source"]),
+    effort: nameOf(attributes["effort"]),
     agentId: nameOf(attributes["agent_id"]),
     costUsdMicros: boundedInt(attributes["cost_usd_micros"], COST_MICROS_MAX),
     inputTokens: boundedInt(attributes["input_tokens"], TOKENS_MAX),

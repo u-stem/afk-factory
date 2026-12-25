@@ -1476,6 +1476,7 @@ describe("createListRuns and the launches of the agent", () => {
     requestedEffort: null,
     model: null,
     usedModels: null,
+    callTotals: null,
   } as const;
 
   function runsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
@@ -1532,6 +1533,7 @@ describe("createListRuns and the launches of the agent", () => {
     requestedModel: "haiku",
     model: "claude-haiku-5-5",
     usedModels: ["claude-haiku-5-5"],
+    callTotals: null,
   };
 
   test("adds the models that the launches of a run called to that run", () => {

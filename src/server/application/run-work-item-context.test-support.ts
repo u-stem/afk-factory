@@ -152,7 +152,11 @@ export function createFakeRunSessions(
  */
 export function createFakeRunLaunches(): Pick<
   RunLaunchRepository,
-  "add" | "recordUsedModels" | "findLastOfSession"
+  | "add"
+  | "recordUsedModels"
+  | "recordCallTotals"
+  | "listUntotaledOfRun"
+  | "findLastOfSession"
 > & {
   rows(): readonly RunLaunch[];
 } {
@@ -169,6 +173,18 @@ export function createFakeRunLaunches(): Pick<
       const launch = stored[id];
       if (launch !== undefined) stored[id] = { ...launch, usedModels };
     },
+    recordCallTotals: (id, callTotals) => {
+      const launch = stored[id];
+      if (launch?.callTotals === null) stored[id] = { ...launch, callTotals };
+    },
+    listUntotaledOfRun: (runId) =>
+      stored.flatMap((launch, id) =>
+        launch.runId === runId &&
+        launch.callTotals === null &&
+        launch.telemetryKey !== null
+          ? [{ id, runId, telemetryKey: launch.telemetryKey }]
+          : [],
+      ),
     findLastOfSession: (runId, sessionId) => {
       const last = sessions.findLastIndex(
         (session, index) =>
@@ -738,6 +754,7 @@ export function fakeContext(
       },
       runSessions: createFakeRunSessions(),
       runLaunches: createFakeRunLaunches(),
+      apiCalls: { listByLaunch: () => [] },
       prePrReviews: createFakePrePrReviews(),
       reviewReaders: createFakeReviewReaders(),
       claimChecks: createFakeClaimChecks(),

@@ -1,4 +1,4 @@
-import { asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, type SQL } from "drizzle-orm";
 
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import {
@@ -10,6 +10,30 @@ import {
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runApiCalls } from "@/server/infrastructure/db/schema";
 
+// 行を記録に戻す。CHECK を付けないので、読み戻すときに、決めた値かを確かめる(`docs/development/database.md`)。違えば null。
+function toCall(row: typeof runApiCalls.$inferSelect): AgentApiCall | null {
+  if (!isAgentApiCallKind(row.kind)) return null;
+  if (row.errorType !== null && !isAgentErrorType(row.errorType)) return null;
+  return {
+    kind: row.kind,
+    sequence: row.sequence,
+    occurredAt: row.occurredAt.getTime(),
+    model: row.model,
+    querySource: row.querySource,
+    effort: row.effort,
+    agentId: row.agentId,
+    costUsdMicros: row.costUsdMicros,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    cacheReadTokens: row.cacheReadTokens,
+    cacheCreationTokens: row.cacheCreationTokens,
+    contextWindowSize: row.contextWindowSize,
+    durationMs: row.durationMs,
+    statusCode: row.statusCode,
+    errorType: row.errorType,
+  };
+}
+
 /**
  * SQLite に保存する `AgentApiCallRepository` を作る。
  *
@@ -19,6 +43,18 @@ import { runApiCalls } from "@/server/infrastructure/db/schema";
 export function createSqliteAgentApiCallRepository(
   db: AppDatabase,
 ): AgentApiCallRepository {
+  // 条件に合う記録を、起動の鍵と一緒に、通し番号の順に読む。
+  const callsWhere = (where: SQL | undefined) =>
+    db
+      .select()
+      .from(runApiCalls)
+      .where(where)
+      .orderBy(asc(runApiCalls.sequence), asc(runApiCalls.id))
+      .all()
+      .flatMap((row) => {
+        const call = toCall(row);
+        return call === null ? [] : [{ launchKey: row.launchKey, call }];
+      });
   return {
     addAll(runId, launchKey, records) {
       if (records.length === 0) return;
@@ -51,40 +87,18 @@ export function createSqliteAgentApiCallRepository(
     },
     listByRun(runId) {
       const byLaunch = new Map<string, AgentApiCall[]>();
-      const rows = db
-        .select()
-        .from(runApiCalls)
-        .where(eq(runApiCalls.runId, runId))
-        .orderBy(asc(runApiCalls.sequence), asc(runApiCalls.id))
-        .all();
-      for (const row of rows) {
-        // CHECK を付けないので、読み戻すときに、決めた値かを確かめる(`docs/development/database.md`)。
-        if (!isAgentApiCallKind(row.kind)) continue;
-        if (row.errorType !== null && !isAgentErrorType(row.errorType)) {
-          continue;
-        }
-        const call: AgentApiCall = {
-          kind: row.kind,
-          sequence: row.sequence,
-          occurredAt: row.occurredAt.getTime(),
-          model: row.model,
-          querySource: row.querySource,
-          agentId: row.agentId,
-          costUsdMicros: row.costUsdMicros,
-          inputTokens: row.inputTokens,
-          outputTokens: row.outputTokens,
-          cacheReadTokens: row.cacheReadTokens,
-          cacheCreationTokens: row.cacheCreationTokens,
-          contextWindowSize: row.contextWindowSize,
-          durationMs: row.durationMs,
-          statusCode: row.statusCode,
-          errorType: row.errorType,
-        };
-        const calls = byLaunch.get(row.launchKey);
-        if (calls === undefined) byLaunch.set(row.launchKey, [call]);
+      for (const { launchKey, call } of callsWhere(
+        eq(runApiCalls.runId, runId),
+      )) {
+        const calls = byLaunch.get(launchKey);
+        if (calls === undefined) byLaunch.set(launchKey, [call]);
         else calls.push(call);
       }
       return byLaunch;
     },
+    listByLaunch: (runId, launchKey) =>
+      callsWhere(
+        and(eq(runApiCalls.runId, runId), eq(runApiCalls.launchKey, launchKey)),
+      ).map(({ call }) => call),
   };
 }

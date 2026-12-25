@@ -3,6 +3,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { JoinableStatus } from "@/server/application/join-conflict-resolution";
+import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type {
   AgentOutcome,
   AgentRunner,
@@ -127,8 +128,14 @@ export type RunWorkItemDeps = {
   /** エージェントを起動して `system/init` を受けるたびに、起動の記録(claude の版を含む)を足す。 */
   readonly runLaunches: Pick<
     RunLaunchRepository,
-    "add" | "recordUsedModels" | "findLastOfSession"
+    | "add"
+    | "recordUsedModels"
+    | "recordCallTotals"
+    | "listUntotaledOfRun"
+    | "findLastOfSession"
   >;
+  /** 起動が終わるたびに、その起動のモデルを呼んだ記録を読み、起動の記録に集計を書く。 */
+  readonly apiCalls: Pick<AgentApiCallRepository, "listByLaunch">;
   /**
    * PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。
    * 指摘を直した記録も、同じコミットごとに、1回だけ直すために読み、書く。
@@ -510,11 +517,13 @@ export type AgentSession = {
    * @param prompt 頼む文。
    * @param purpose 起動の目的。
    * @param readableFiles 作業のフォルダの外にあっても、読んだ場所の確かめが、中とみなすファイル(`AgentRequest.readableFiles`)。省くと、作業のフォルダの中だけが中である。
+   * @param label 起動の名前。`work` と同じ。
    */
   read(
     prompt: string,
     purpose: RunLaunchPurpose,
     readableFiles?: readonly string[],
+    label?: LaunchLabel,
   ): Promise<CompletedOutcome>;
   /**
    * 道具を1つも渡さずに、前のセッションを続けて、形の決まった答えを書かせる。
@@ -855,7 +864,7 @@ export type RunContext = {
    * 前のセッションを続けず、空のセッションで始め直すときは、`options.fresh` を渡す。役割の費用と時間は、残る。
    * 費用と時間は、実行の合計に入り、実行の上限が効く。主のセッションの ID(`usage.sessionId()`)は変えない。
    * 最後の文は、入力待ちの止まりに残さず、上限に達した PR の本文にも使わない(`onWorkCompleted`)。読んだ場所の確かめも、書かない。
-   * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)である。`answer` に名前を渡せば、それを使う。
+   * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)である。起動に名前(`label`)を渡せば、それを使う。
    *
    * 主のセッションと、同じ作業のフォルダと、同じ拡張(本体、プロダクト、リポジトリの重ね)を使う。
    * `work` は、道具を絞らず、作業のフォルダに書ける。差分を読むだけの役割(レビュー)は、`read` か `answer` だけを使い、`work` を使わない。
