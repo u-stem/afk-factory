@@ -15,6 +15,10 @@ export type StatsTableColumn = {
 export type StatsTableCell = {
   readonly id: string;
   readonly text: string;
+  /** 控えめに出すか。行は記録を持つが、この値だけ記録がないとき(effort)に使う。 */
+  readonly muted?: boolean;
+  /** 列の幅より長いとき、「…」で切るか。長さが決まっていない値(effort)だけが持つ。 */
+  readonly clip?: boolean;
 };
 
 /** 統計の表の行。 */

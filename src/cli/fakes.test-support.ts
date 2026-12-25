@@ -861,7 +861,7 @@ function sendBacks(): Metrics["sendBacks"] {
   };
 }
 
-// モデルごとの呼び出しの見本。名前のない行と、費用のない行と、失敗のある行を持つ。
+// モデルごとの呼び出しの見本。名前のない行と、費用のない行と、失敗のある行と、effort の記録がない行を持つ。
 function modelCalls(): Metrics["modelCalls"] {
   return {
     launches: 5,
@@ -872,6 +872,33 @@ function modelCalls(): Metrics["modelCalls"] {
       { model: null, requests: 2, failures: 0, costUsd: 0 },
     ],
     others: null,
+    byEffort: {
+      rows: [
+        {
+          model: "claude-opus-4-8",
+          effort: "high",
+          requests: 8,
+          failures: 0,
+          costUsd: 2.5,
+        },
+        {
+          model: "claude-opus-4-8",
+          effort: null,
+          requests: 4,
+          failures: 1,
+          costUsd: 1,
+        },
+        {
+          model: "claude-haiku-4-5",
+          effort: "medium",
+          requests: 30,
+          failures: 0,
+          costUsd: null,
+        },
+        { model: null, effort: null, requests: 2, failures: 0, costUsd: 0 },
+      ],
+      others: null,
+    },
   };
 }
 

@@ -720,12 +720,12 @@ function readPrePrPairs(
   });
 }
 
-// 期間の中に始めた起動の数と、そのうち記録を持つ起動の数と、モデル名ごとの記録の合計と、全体の合計。
+// 期間の中に始めた起動の数と、そのうち記録を持つ起動の数と、モデル名ごとの記録の合計と、モデルと effort の組ごとの記録の合計と、全体の合計。
 // 起動を始めた時刻(`system/init` を受けた時刻。ファクトリーの時計)で期間に入れる。送り手が書いた時刻は使わない。
 // 起動の記録と、記録の結びは、鍵と実行が同じであること。起動の記録を持たない記録は数えない。
 // 初期設定の項目は、ほかの数字と同じく数えない。実装、レビュー、調査、監査の起動は、どれも数える。
 // 数える記録の種類は、`request` と `error` だけである。ほかの種類の行は、読み戻せないものとして数えない。
-// 行は、SQL で集計して受け取る。モデル名は、送り手が決めるので、数千の名前がありうる。
+// 行は、SQL で集計して受け取る。モデル名と effort は、送り手が決めるので、数千の名前がありうる。
 // そのため、行は、並びの先頭から `MODEL_CALL_GROUPS_READ` までしか読まない。全体の合計は、別の集計で数える。
 
 // 呼び出しの記録の行を、起動の記録に結ぶ条件。
@@ -791,10 +791,37 @@ function readModelCalls(
     )
     .limit(MODEL_CALL_GROUPS_READ)
     .all();
-  // 全体の合計。名前の数は、名前のない行も1つに数える。集計は常に1行を返す。
+  // 並びは、上のモデルごとの並びに、effort の名前の順を足す。effort のない行は、同じモデルの中で後ろに置く。
+  // effort のない呼び出し(記録する前の版の記録と、effort を知らせない失敗)も、1つの組として残す。落とすと、合計が合わなくなる。
+  const byEffort = db
+    .select({
+      model: runApiCalls.model,
+      effort: runApiCalls.effort,
+      requests: REQUESTS,
+      failures: FAILURES,
+      costUsdMicros: COST_MICROS,
+    })
+    .from(runApiCalls)
+    .innerJoin(runLaunches, callBelongsToLaunch())
+    .innerJoin(runs, eq(runs.id, runLaunches.runId))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(and(inPeriod, counted))
+    .groupBy(runApiCalls.model, runApiCalls.effort)
+    .orderBy(
+      sql`${runApiCalls.model} is null`,
+      sql`coalesce(${COST_MICROS}, 0) desc`,
+      sql`${REQUESTS} desc`,
+      asc(runApiCalls.model),
+      sql`${runApiCalls.effort} is null`,
+      asc(runApiCalls.effort),
+    )
+    .limit(MODEL_CALL_GROUPS_READ)
+    .all();
+  // 全体の合計。名前の数は、名前のない行も1つに数える。組の数は、null と文字を取り違えない形(JSON の配列)で数える。集計は常に1行を返す。
   const totals = db
     .select({
       models: sql<number>`count(distinct ${runApiCalls.model}) + coalesce(max(${runApiCalls.model} is null), 0)`,
+      groups: sql<number>`count(distinct json_array(${runApiCalls.model}, ${runApiCalls.effort}))`,
       requests: REQUESTS,
       failures: FAILURES,
       costUsdMicros: COST_MICROS,
@@ -808,6 +835,7 @@ function readModelCalls(
     .reduce<MetricsInput["modelCalls"]["totals"]>(
       (total, row) => ({
         models: total.models + row.models,
+        groups: total.groups + row.groups,
         requests: total.requests + row.requests,
         failures: total.failures + row.failures,
         costUsdMicros:
@@ -817,6 +845,7 @@ function readModelCalls(
       }),
       {
         models: 0,
+        groups: 0,
         requests: 0,
         failures: 0,
         costUsdMicros: null,
@@ -826,6 +855,7 @@ function readModelCalls(
     launches: launchCounts.launches,
     launchesWithRecords: launchCounts.withRecords,
     models,
+    byEffort,
     totals,
   };
 }
@@ -967,8 +997,10 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 launches: 0,
                 launchesWithRecords: 0,
                 models: [],
+                byEffort: [],
                 totals: {
                   models: 0,
+                  groups: 0,
                   requests: 0,
                   failures: 0,
                   costUsdMicros: null,

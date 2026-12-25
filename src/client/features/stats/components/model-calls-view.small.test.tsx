@@ -40,12 +40,13 @@ describe("ModelCalls with records", () => {
     expect(render()).toContain(">モデルごとの呼び出し</caption>");
   });
 
-  test("makes a row for each model", () => {
-    expect(render().match(/<th scope="row"/g)?.length).toBe(4);
+  test("makes a row for each pair of a model and an effort", () => {
+    expect(render().match(/<th scope="row"/g)?.length).toBe(6);
   });
 
   test("names the columns", () => {
     expect(render().match(/<th scope="col"[^>]*>([^<]+)<\/th>/g)).toEqual([
+      expect.stringContaining(">effort<"),
       expect.stringContaining(">呼び出し<"),
       expect.stringContaining(">失敗<"),
       expect.stringContaining(">費用<"),
@@ -65,7 +66,7 @@ describe("ModelCalls with records", () => {
   });
 
   test("writes the cost of a model", () => {
-    expect(render()).toContain(">$18.40</td>");
+    expect(render()).toContain(">$12.50</td>");
   });
 
   test("writes a dash in the muted colour for a cost that was not given", () => {
@@ -80,39 +81,59 @@ describe("ModelCalls with records", () => {
     );
   });
 
-  test("escapes a model name that looks like markup", () => {
+  test("escapes a model name and an effort that look like markup", () => {
     const calls = modelCallMetrics({
       launches: 1,
       launchesWithRecords: 1,
-      models: [{ model: "<b>x</b>", requests: 1, failures: 0, costUsd: null }],
+      byEffort: {
+        rows: [
+          {
+            model: "<b>x</b>",
+            effort: "<i>y</i>",
+            requests: 1,
+            failures: 0,
+            costUsd: null,
+          },
+        ],
+        others: null,
+      },
     });
 
     expect(render(calls)).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(render(calls)).toContain("&lt;i&gt;y&lt;/i&gt;");
   });
 
-  test("writes the models beyond the cap as the last row, in the muted colour", () => {
+  test("writes the pairs beyond the cap as the last row, in the muted colour", () => {
     const calls = modelCallMetrics({
       launches: 2,
       launchesWithRecords: 2,
-      models: [{ model: "a", requests: 1, failures: 0, costUsd: 1 }],
-      others: { models: 12, requests: 40, failures: 2, costUsd: 0.5 },
+      byEffort: {
+        rows: [
+          { model: "a", effort: null, requests: 1, failures: 0, costUsd: 1 },
+        ],
+        others: { groups: 12, requests: 40, failures: 2, costUsd: 0.5 },
+      },
     });
 
     expect(render(calls)).toMatch(
-      /<th scope="row"[^>]*><span class="block truncate">そのほか12件<\/span><span aria-hidden="true"[^>]*>.*?<\/span><\/span><\/th><td [^>]*text-muted-foreground align-top">40<\/td>/,
+      /<th scope="row"[^>]*><span class="block truncate">そのほか12件<\/span><span aria-hidden="true"[^>]*>.*?<\/span><\/span><\/th><td [^>]*text-muted-foreground align-top">—<\/td>/,
     );
   });
 
   test("draws a bar under the name of each row", () => {
-    expect(render().match(/aria-hidden="true"/g)?.length).toBe(4);
+    expect(render().match(/aria-hidden="true"/g)?.length).toBe(6);
   });
 
-  test("draws the bar of the models beyond the cap in grey", () => {
+  test("draws the bar of the pairs beyond the cap in grey", () => {
     const calls = modelCallMetrics({
       launches: 2,
       launchesWithRecords: 2,
-      models: [{ model: "a", requests: 1, failures: 0, costUsd: 1 }],
-      others: { models: 12, requests: 40, failures: 2, costUsd: 0.5 },
+      byEffort: {
+        rows: [
+          { model: "a", effort: null, requests: 1, failures: 0, costUsd: 1 },
+        ],
+        others: { groups: 12, requests: 40, failures: 2, costUsd: 0.5 },
+      },
     });
 
     expect(render(calls).match(/bg-muted-foreground\/80 /g)?.length).toBe(1);

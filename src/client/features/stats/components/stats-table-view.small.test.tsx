@@ -4,7 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { StatsTableView } from "@/client/features/stats/components/stats-table-view";
 import type { ShareBar } from "@/client/features/stats/lib/share-bar";
-import type { StatsTable } from "@/client/features/stats/lib/stats-table";
+import type {
+  StatsTable,
+  StatsTableCell,
+} from "@/client/features/stats/lib/stats-table";
 
 const TABLE: StatsTable = {
   id: "sample",
@@ -51,6 +54,31 @@ describe("StatsTableView", () => {
     expect(render({ ...TABLE, clipLabels: true })).not.toMatch(
       /<th scope="row" class="[^"]*truncate/,
     );
+  });
+});
+
+function withCell(cell: StatsTableCell): StatsTable {
+  return {
+    ...TABLE,
+    rows: [{ id: "a", label: "Row A", unrecorded: false, cells: [cell] }],
+  };
+}
+
+describe("StatsTableView with a value that is a name", () => {
+  test("clips the value in a box of its own when the cell asks", () => {
+    expect(
+      render(withCell({ id: "count", text: "high", clip: true })),
+    ).toContain('<span class="block truncate">high</span></td>');
+  });
+
+  test("mutes only the value when the cell asks", () => {
+    expect(
+      render(withCell({ id: "count", text: "none", muted: true })),
+    ).toMatch(/<td class="[^"]*text-muted-foreground[^"]*">none<\/td>/);
+  });
+
+  test("does not mute a value by default", () => {
+    expect(render()).not.toMatch(/<td class="[^"]*text-muted-foreground/);
   });
 });
 

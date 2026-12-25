@@ -211,22 +211,23 @@ type PullRequestGroup =
   Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
 type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
 
-// 数が全部 0 か、出せない行か。区分が見えるよう、消さずに薄くする。空のセルは、数のない列なので見ない。
-function isEmptyRow(cells: readonly string[]): boolean {
+// 数が全部 0 か、出せない行か。区分が見えるよう、消さずに薄くする。先頭の、名前の列(`nameColumns` 個)と、空のセルは、数のない列なので見ない。
+function isEmptyRow(cells: readonly string[], nameColumns: number): boolean {
   return cells
-    .slice(1)
+    .slice(nameColumns)
     .every(
       (text) =>
         text === "" || text === "0" || text === "0 / 0" || text === NONE,
     );
 }
 
-// 区分の表を作る。見出しの行は薄くし、数字の列は右に寄せる。数が全部 0 の行は、薄くする。
+// 区分の表を作る。見出しの行は薄くし、先頭の名前の列(`nameColumns` 個)は左に、数字の列は右に寄せる。数が全部 0 の行は、薄くする。
 // 幅は、日本語の見出しを含めても、80桁に収まる。端末に合わせて切らない。
 function groupTable(
   header: readonly string[],
   rows: readonly (readonly string[])[],
   env: RenderEnv,
+  nameColumns = 1,
 ): string[] {
   return formatTable(
     [
@@ -234,12 +235,14 @@ function groupTable(
       ...rows.map((cells) => ({
         cells: cells.map((text) => ({
           text,
-          paint: isEmptyRow(cells) ? env.style.dim : undefined,
+          paint: isEmptyRow(cells, nameColumns) ? env.style.dim : undefined,
         })),
       })),
     ],
     {
-      align: header.map((_, column) => (column === 0 ? "left" : "right")),
+      align: header.map((_, column) =>
+        column < nameColumns ? "left" : "right",
+      ),
       flex: 0,
       indent: INDENT,
       width: undefined,
@@ -538,47 +541,65 @@ function prePrAgreementTable(
 }
 
 // モデルの名前の幅の上限。これを超える名前は、「…」で切る。表の幅を、80桁に収めるため。
-const MODEL_NAME_WIDTH = 40;
+const MODEL_NAME_WIDTH = 35;
 
-// モデルごとの呼び出しの節。表の代わりに出す文は、表に出す行がないときだけである。上限を超えたモデルは、最後の1行にまとめて出す。
-// 名前は、送り手が書いた値なので、1行にして切る。数字の列は右に寄せる。
+// effort の幅の上限。理由は、モデルの名前と同じである。
+const EFFORT_WIDTH = 10;
+
+// 組ごとの行を返さない古いサーバーのときに、モデルごとの呼び出しの表の代わりに出す文。
+const MODEL_CALLS_OLD_SERVER_TEXT =
+  "サーバーが古い版のため、出せません。サーバーを再起動してください。";
+
+// モデルごとの呼び出しの節。行は、モデルと effort の組ごとである。表の代わりに出す文は、表に出す行がないときと、古いサーバーのときだけである。上限を超えた組は、最後の1行にまとめて出す。
+// モデルと effort の名前は、送り手が書いた値なので、1行にして切る。数字の列は右に寄せる。
 function modelCallLines(
   calls: Metrics["modelCalls"],
   env: RenderEnv,
 ): string[] {
-  if (calls.models.length === 0) {
+  // 欄を持たない古いサーバーの応答では undefined である。
+  const byEffort = calls.byEffort ?? null;
+  if (byEffort === null) return [`${INDENT}${MODEL_CALLS_OLD_SERVER_TEXT}`];
+  const { rows, others } = byEffort;
+  if (rows.length === 0) {
     return [`${INDENT}${modelCallEmptyText(calls.launches)}`];
   }
   return [
     ...groupTable(
       [
         MODEL_CALL_TEXT.model,
+        MODEL_CALL_TEXT.effort,
         MODEL_CALL_TEXT.requests,
         MODEL_CALL_TEXT.failures,
         MODEL_CALL_TEXT.costUsd,
       ],
       [
-        ...calls.models.map((model) => [
-          model.model === null
+        ...rows.map((row) => [
+          row.model === null
             ? MODEL_CALL_TEXT.unnamed
-            : excerpt(model.model, MODEL_NAME_WIDTH),
-          String(model.requests),
-          String(model.failures),
-          usdText(model.costUsd),
+            : excerpt(row.model, MODEL_NAME_WIDTH),
+          row.effort === null
+            ? MODEL_CALL_TEXT.effortUnrecorded
+            : excerpt(row.effort, EFFORT_WIDTH),
+          String(row.requests),
+          String(row.failures),
+          usdText(row.costUsd),
         ]),
-        // 上限を超えたモデルは、最後の1行にまとめてある。
-        ...(calls.others === null
+        // 上限を超えた組は、最後の1行にまとめてある。effort は1つに決まらないので、出さない。
+        ...(others === null
           ? []
           : [
               [
-                modelCallOthersLabel(calls.others.models),
-                String(calls.others.requests),
-                String(calls.others.failures),
-                usdText(calls.others.costUsd),
+                modelCallOthersLabel(others.groups),
+                NONE,
+                String(others.requests),
+                String(others.failures),
+                usdText(others.costUsd),
               ],
             ]),
       ],
       env,
+      // モデルと effort の2列が、名前である。
+      2,
     ),
     `${INDENT}${modelCallCoverageText(calls.launches, calls.launchesWithRecords)}`,
   ];
@@ -706,7 +727,7 @@ function sendBackLines(
  * - 変更: PR を、変更の大きさ、人の確認が要る変更の印、危険度、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
  * - PR 前のレビュー: 数字と、PR 前と PR 後のレビューの突き合わせ
  * - 差し戻し: 文書のやり直しの表と、PR の確認待ちからの戻りの表。画面の統計にはない節である
- * - モデルごとの呼び出し: モデルごとの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
+ * - モデルごとの呼び出し: モデルと effort の組ごとの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
  *
  * 数は右に寄せ、単位(`%`、`分`)を数の後ろにそろえるので、桁が縦に並ぶ。割合の「（分子 / 分母）」は薄くする。
  * 出せない数字は「—」にして、薄くする。閉じた理由と、PR 前のレビューの理由は、1件以上ある理由だけを出す。0件の理由は、`--json` が返す。

@@ -973,37 +973,54 @@ describe("renderMetrics of the pre-PR reviews", () => {
 
 describe("renderMetrics of the model calls", () => {
   // 出力の最後のまとまり(見出しの次の行から、記録が届いた起動の行まで)。字下げは除く。
-  function modelBlock(overrides: Partial<Metrics["modelCalls"]> = {}) {
-    const calls = { ...metrics().modelCalls, ...overrides };
+  function modelBlock({
+    rows,
+    others,
+    ...counts
+  }: Partial<
+    Pick<Metrics["modelCalls"], "launches" | "launchesWithRecords"> &
+      Metrics["modelCalls"]["byEffort"]
+  > = {}) {
+    const base = metrics().modelCalls;
+    const calls = {
+      ...base,
+      ...counts,
+      byEffort: {
+        rows: rows ?? base.byEffort.rows,
+        others: others ?? null,
+      },
+    };
     const lines = renderMetrics(metrics({ modelCalls: calls }), PERIOD, PLAIN);
     return lines
       .slice(lines.indexOf("モデルごとの呼び出し"))
       .map((line) => line.trimStart());
   }
 
-  test("gives the table the name of the calls and the four columns", () => {
+  test("gives the table the name of the calls and the five columns", () => {
     expect(modelBlock().slice(0, 2)).toEqual([
       "モデルごとの呼び出し",
-      "モデル            呼び出し  失敗   費用",
+      "モデル            effort    呼び出し  失敗   費用",
     ]);
   });
 
-  test("lists a row for each model in the order given", () => {
-    expect(modelBlock().slice(2, 5)).toEqual([
-      "claude-opus-4-8         12     1  $3.50",
-      "claude-haiku-4-5        30     0      —",
-      "モデル名なし             2     0  $0.00",
+  test("lists a row for each pair of a model and an effort in the order given", () => {
+    expect(modelBlock().slice(2, 6)).toEqual([
+      "claude-opus-4-8   high             8     0  $2.50",
+      "claude-opus-4-8   記録なし         4     1  $1.00",
+      "claude-haiku-4-5  medium          30     0      —",
+      "モデル名なし      記録なし         2     0  $0.00",
     ]);
   });
 
-  test("puts the models beyond the cap in one last row", () => {
-    const others = { models: 12, requests: 40, failures: 2, costUsd: 0.5 };
+  test("puts the pairs beyond the cap in one last row", () => {
+    const others = { groups: 12, requests: 40, failures: 2, costUsd: 0.5 };
 
-    expect(modelBlock({ others }).slice(2, 6)).toEqual([
-      "claude-opus-4-8         12     1  $3.50",
-      "claude-haiku-4-5        30     0      —",
-      "モデル名なし             2     0  $0.00",
-      "そのほか12件            40     2  $0.50",
+    expect(modelBlock({ others }).slice(2, 7)).toEqual([
+      "claude-opus-4-8   high             8     0  $2.50",
+      "claude-opus-4-8   記録なし         4     1  $1.00",
+      "claude-haiku-4-5  medium          30     0      —",
+      "モデル名なし      記録なし         2     0  $0.00",
+      "そのほか12件      —               40     2  $0.50",
     ]);
   });
 
@@ -1012,43 +1029,107 @@ describe("renderMetrics of the model calls", () => {
   });
 
   test("writes a dash for the cost of the others without a cost", () => {
-    const others = { models: 3, requests: 3, failures: 0, costUsd: null };
+    const others = { groups: 3, requests: 3, failures: 0, costUsd: null };
 
-    expect(modelBlock({ others })[5]).toContain("—");
+    expect(modelBlock({ others })[6]).toMatch(/3     0      —$/);
+  });
+
+  // `byEffort` の欄を持たない古いサーバーの応答。
+  test("asks for a restart in place of the table for the answer of a server without the pairs", () => {
+    const old = metrics();
+    Reflect.deleteProperty(old.modelCalls, "byEffort");
+
+    const lines = renderMetrics(old, PERIOD, PLAIN);
+    const title = lines.indexOf("モデルごとの呼び出し");
+
+    expect(lines.slice(title + 1)).toEqual([
+      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
+    ]);
+    // ほかの節は、今のサーバーの応答と同じに出る。
+    expect(lines.slice(0, title)).toEqual(
+      renderMetrics(metrics(), PERIOD, PLAIN).slice(0, title),
+    );
   });
 
   test("ends with how many launches delivered records", () => {
     expect(modelBlock().at(-1)).toBe("記録が届いた起動 4 / 5");
   });
 
-  test("cuts a long model name at 40 columns with an ellipsis", () => {
-    const models = [
-      { model: "m".repeat(60), requests: 1, failures: 0, costUsd: 1 },
+  test("cuts a long model name at 35 columns with an ellipsis", () => {
+    const rows = [
+      {
+        model: "m".repeat(60),
+        effort: "high",
+        requests: 1,
+        failures: 0,
+        costUsd: 1,
+      },
     ];
 
-    expect(modelBlock({ models })[2]).toContain(`${"m".repeat(39)}…`);
+    expect(modelBlock({ rows })[2]).toContain(`${"m".repeat(34)}…`);
+  });
+
+  test("cuts a long effort at 10 columns with an ellipsis", () => {
+    const rows = [
+      {
+        model: "a",
+        effort: "e".repeat(60),
+        requests: 1,
+        failures: 0,
+        costUsd: 1,
+      },
+    ];
+
+    expect(modelBlock({ rows })[2]).toContain(` ${"e".repeat(9)}… `);
+  });
+
+  test("does not let a control character in an effort break the row", () => {
+    const rows = [
+      {
+        model: "a",
+        effort: "b\nc\u001b[31m",
+        requests: 1,
+        failures: 0,
+        costUsd: 1,
+      },
+    ];
+
+    expect(modelBlock({ rows })[2]).toContain("b c[31m");
   });
 
   test("keeps a long model name on one row", () => {
-    const models = [
-      { model: "m".repeat(60), requests: 1, failures: 0, costUsd: 1 },
+    const rows = [
+      {
+        model: "m".repeat(60),
+        effort: "high",
+        requests: 1,
+        failures: 0,
+        costUsd: 1,
+      },
     ];
 
-    expect(modelBlock({ models })).toHaveLength(4);
+    expect(modelBlock({ rows })).toHaveLength(4);
   });
 
   test("does not let a control character in a model name break the row", () => {
-    const models = [
-      { model: "a\nb\u001b[31m", requests: 1, failures: 0, costUsd: 1 },
+    const rows = [
+      {
+        model: "a\nb\u001b[31m",
+        effort: "high",
+        requests: 1,
+        failures: 0,
+        costUsd: 1,
+      },
     ];
 
-    expect(modelBlock({ models })[2]).toContain("a b[31m");
+    expect(modelBlock({ rows })[2]).toContain("a b[31m");
   });
 
   test("keeps the table in 80 columns with a long name and big numbers", () => {
-    const models = [
+    const rows = [
       {
         model: "m".repeat(60),
+        effort: "e".repeat(60),
         requests: 9_999_999,
         failures: 9_999_999,
         costUsd: 99_999.99,
@@ -1056,7 +1137,10 @@ describe("renderMetrics of the model calls", () => {
     ];
     const lines = renderMetrics(
       metrics({
-        modelCalls: { ...metrics().modelCalls, models },
+        modelCalls: {
+          ...metrics().modelCalls,
+          byEffort: { rows, others: null },
+        },
       }),
       PERIOD,
       PLAIN,
@@ -1072,13 +1156,13 @@ describe("renderMetrics of the model calls", () => {
 
   test("says there were no launches instead of a table", () => {
     expect(
-      modelBlock({ launches: 0, launchesWithRecords: 0, models: [] }),
+      modelBlock({ launches: 0, launchesWithRecords: 0, rows: [] }),
     ).toEqual(["モデルごとの呼び出し", "この期間に、起動はありません。"]);
   });
 
   test("says no records arrived instead of a table", () => {
     expect(
-      modelBlock({ launches: 7, launchesWithRecords: 0, models: [] }),
+      modelBlock({ launches: 7, launchesWithRecords: 0, rows: [] }),
     ).toEqual([
       "モデルごとの呼び出し",
       "この期間の起動7件に、記録は届いていません。",
@@ -1087,10 +1171,23 @@ describe("renderMetrics of the model calls", () => {
 
   test("dims a model row whose numbers are all zero", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
-    const models = [{ model: "idle", requests: 0, failures: 0, costUsd: null }];
+    const rows = [
+      {
+        model: "idle",
+        effort: "high",
+        requests: 0,
+        failures: 0,
+        costUsd: null,
+      },
+    ];
 
     const lines = renderMetrics(
-      metrics({ modelCalls: { ...metrics().modelCalls, models } }),
+      metrics({
+        modelCalls: {
+          ...metrics().modelCalls,
+          byEffort: { rows, others: null },
+        },
+      }),
       PERIOD,
       colored,
     );

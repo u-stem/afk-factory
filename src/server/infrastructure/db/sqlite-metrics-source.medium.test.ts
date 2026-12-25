@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
+  computeMetrics,
   type MetricsPeriod,
   MODEL_CALL_GROUPS_READ,
 } from "@/server/domain/metrics";
@@ -2538,6 +2539,7 @@ describe("the model calls", () => {
     call: {
       readonly kind?: string;
       readonly model?: string | null;
+      readonly effort?: string | null;
       readonly costUsdMicros?: number | null;
       readonly occurredAt?: Date;
     } = {},
@@ -2550,6 +2552,7 @@ describe("the model calls", () => {
         kind: call.kind ?? "request",
         occurredAt: call.occurredAt ?? OUTSIDE,
         model: call.model === undefined ? "claude-opus" : call.model,
+        effort: call.effort ?? null,
         costUsdMicros: call.costUsdMicros ?? null,
       })
       .run();
@@ -2571,7 +2574,14 @@ describe("the model calls", () => {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
-      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+      byEffort: [],
+      totals: {
+        models: 0,
+        groups: 0,
+        requests: 0,
+        failures: 0,
+        costUsdMicros: null,
+      },
     });
   });
 
@@ -2638,13 +2648,13 @@ describe("the model calls", () => {
     const key = addLaunch("run-1", OUTSIDE);
     addCall("run-1", key, { occurredAt: INSIDE });
 
-    expect(modelCalls().models).toEqual([]);
+    expect(modelCalls()).toMatchObject({ models: [], byEffort: [] });
   });
 
   test("leaves out the calls without a launch row", () => {
     addCall("run-1", "unknown-key", { occurredAt: INSIDE });
 
-    expect(modelCalls().models).toEqual([]);
+    expect(modelCalls()).toMatchObject({ models: [], byEffort: [] });
   });
 
   test("sums the requests, the failures and the cost by model", () => {
@@ -2707,7 +2717,7 @@ describe("the model calls", () => {
       kind: "other",
     });
 
-    expect(modelCalls().models).toEqual([]);
+    expect(modelCalls()).toMatchObject({ models: [], byEffort: [] });
   });
 
   test("does not count a launch whose only rows are of a kind that is not known", () => {
@@ -2728,7 +2738,14 @@ describe("the model calls", () => {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
-      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+      byEffort: [],
+      totals: {
+        models: 0,
+        groups: 0,
+        requests: 0,
+        failures: 0,
+        costUsdMicros: null,
+      },
     });
   });
 
@@ -2776,7 +2793,11 @@ describe("the model calls", () => {
   }
 
   test.each([
-    ["the sums by model", 'group by "run_api_calls"."model"'],
+    ["the sums by model", 'group by "run_api_calls"."model" order by'],
+    [
+      "the sums by model and effort",
+      'group by "run_api_calls"."model", "run_api_calls"."effort"',
+    ],
     ["the totals", "count(distinct"],
     ["the count of the launches", "count(case when exists"],
   ])(
@@ -2870,6 +2891,7 @@ describe("the model calls", () => {
 
     expect(modelCalls().totals).toEqual({
       models: 2,
+      groups: 2,
       requests: 2,
       failures: 1,
       costUsdMicros: 10,
@@ -2881,10 +2903,114 @@ describe("the model calls", () => {
 
     expect(modelCalls().totals).toEqual({
       models: 0,
+      groups: 0,
       requests: 0,
       failures: 0,
       costUsdMicros: null,
     });
+  });
+
+  test("sums the calls by model and effort, the missing effort as its own row", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: "a", effort: "high", costUsdMicros: 5 });
+    addCall("run-1", key, { model: "a", effort: "high", costUsdMicros: 6 });
+    addCall("run-1", key, { model: "a", effort: "medium", costUsdMicros: 7 });
+    addCall("run-1", key, { model: "a", costUsdMicros: 20 });
+    addCall("run-1", key, { model: "a", kind: "error" });
+
+    expect(modelCalls().byEffort).toEqual([
+      {
+        model: "a",
+        effort: null,
+        requests: 1,
+        failures: 1,
+        costUsdMicros: 20,
+      },
+      {
+        model: "a",
+        effort: "high",
+        requests: 2,
+        failures: 0,
+        costUsdMicros: 11,
+      },
+      {
+        model: "a",
+        effort: "medium",
+        requests: 1,
+        failures: 0,
+        costUsdMicros: 7,
+      },
+    ]);
+  });
+
+  test("orders equal pairs by the effort, the missing one last, and the unnamed model at the end", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: null, effort: "high", costUsdMicros: 99 });
+    addCall("run-1", key, { model: "a" });
+    addCall("run-1", key, { model: "a", effort: "medium" });
+    addCall("run-1", key, { model: "a", effort: "high" });
+
+    expect(
+      modelCalls().byEffort.map(({ model, effort }) => [model, effort]),
+    ).toEqual([
+      ["a", "high"],
+      ["a", "medium"],
+      ["a", null],
+      [null, "high"],
+    ]);
+  });
+
+  test("does not mix the effort of another run with the same launch key", () => {
+    addRun("run-2", "item-a", INSIDE);
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { effort: "high" });
+    addCall("run-2", key, { effort: "low" });
+
+    expect(modelCalls().byEffort.map((row) => row.effort)).toEqual(["high"]);
+  });
+
+  test("counts the pairs, telling a missing name from the text null", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: "a", effort: "high" });
+    addCall("run-1", key, { model: "a", effort: "null" });
+    addCall("run-1", key, { model: "a" });
+    addCall("run-1", key, { model: null });
+    addCall("run-1", key, { model: null });
+
+    expect(modelCalls().totals).toMatchObject({ models: 2, groups: 4 });
+  });
+
+  test("gives the same sums by pair as by model beyond the cap of the rows", () => {
+    const key = addLaunch("run-1", INSIDE);
+    for (let index = 0; index < 60; index++) {
+      addCall("run-1", key, {
+        model: `m-${index % 25}`,
+        effort: index % 3 === 0 ? null : `e-${index}`,
+        kind: index % 7 === 0 ? "error" : "request",
+        costUsdMicros: index * 1_000_000,
+      });
+    }
+    const { models, others, byEffort } = computeMetrics(read()).modelCalls;
+    const sumOf = (
+      rows: readonly {
+        readonly requests: number;
+        readonly failures: number;
+        readonly costUsd: number | null;
+      }[],
+    ) =>
+      rows.reduce<[number, number, number]>(
+        ([requests, failures, cost], row) => [
+          requests + row.requests,
+          failures + row.failures,
+          cost + (row.costUsd ?? 0),
+        ],
+        [0, 0, 0],
+      );
+
+    expect([
+      byEffort.others === null,
+      sumOf([...byEffort.rows, ...(byEffort.others ? [byEffort.others] : [])]),
+    ]).toEqual([false, sumOf([...models, ...(others ? [others] : [])])]);
   });
 
   describe("with thousands of model names", () => {
@@ -2906,6 +3032,19 @@ describe("the model calls", () => {
 
     test("reads no more rows than the limit", () => {
       expect(modelCalls().models).toHaveLength(MODEL_CALL_GROUPS_READ);
+    });
+
+    test("reads no more pairs than the limit, the dearest first", () => {
+      const { byEffort } = modelCalls();
+
+      expect([byEffort.length, byEffort[0]?.model]).toEqual([
+        MODEL_CALL_GROUPS_READ,
+        "zz-dear",
+      ]);
+    });
+
+    test("counts all the pairs in the totals", () => {
+      expect(modelCalls().totals.groups).toBe(NAMES + 1);
     });
 
     test("keeps the dearest rows", () => {
@@ -3021,7 +3160,14 @@ describe("the series scope", () => {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
-      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+      byEffort: [],
+      totals: {
+        models: 0,
+        groups: 0,
+        requests: 0,
+        failures: 0,
+        costUsdMicros: null,
+      },
     });
   });
 
