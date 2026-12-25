@@ -13,6 +13,7 @@ import {
   PRE_PR_FIX_STOP_REASONS,
   type PrePrFindingDecision,
   type PrePrFindingDraft,
+  prePrFixBudget,
   prePrFixSkipReason,
   type PrePrReviewFix,
   stopReasonText,
@@ -89,21 +90,21 @@ const draft = (
 ): PrePrFindingDraft => ({ finding: index, status, reply });
 
 describe("prePrFixSkipReason", () => {
-  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
+  const { leastUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
 
-  test("starts when the budget and the time cover the cap and the reserve", () => {
+  test("starts when the budget and the time cover the least and the reserve", () => {
     expect(
       prePrFixSkipReason({
-        budgetLeftUsd: capUsd + reserveUsd,
+        budgetLeftUsd: leastUsd + reserveUsd,
         timeLeftMs: capMs + reserveMs,
       }),
     ).toBeUndefined();
   });
 
-  test("skips when the budget is short of the cap and the reserve", () => {
+  test("skips when the budget is short of the least and the reserve", () => {
     expect(
       prePrFixSkipReason({
-        budgetLeftUsd: capUsd + reserveUsd - 0.01,
+        budgetLeftUsd: leastUsd + reserveUsd - 0.01,
         timeLeftMs: capMs + reserveMs,
       }),
     ).toBe("budget_short");
@@ -112,7 +113,7 @@ describe("prePrFixSkipReason", () => {
   test("skips when the time is short of the cap and the reserve", () => {
     expect(
       prePrFixSkipReason({
-        budgetLeftUsd: capUsd + reserveUsd,
+        budgetLeftUsd: leastUsd + reserveUsd,
         timeLeftMs: capMs + reserveMs - 1,
       }),
     ).toBe("time_short");
@@ -122,6 +123,18 @@ describe("prePrFixSkipReason", () => {
     expect(prePrFixSkipReason({ budgetLeftUsd: 0, timeLeftMs: 0 })).toBe(
       "budget_short",
     );
+  });
+});
+
+describe("prePrFixBudget", () => {
+  const { capUsd, leastUsd, reserveUsd } = PRE_PR_FIX_LIMITS;
+
+  test("gives the cap when the run has plenty left", () => {
+    expect(prePrFixBudget(100)).toBe(capUsd);
+  });
+
+  test("keeps the reserve when the run cannot pay the cap", () => {
+    expect(prePrFixBudget(leastUsd + reserveUsd + 0.5)).toBe(leastUsd + 0.5);
   });
 });
 

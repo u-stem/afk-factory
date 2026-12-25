@@ -166,11 +166,12 @@ const plus = (a: Spend, b: Spend): Spend => ({
 
 // いつもの読み手のほかに使ってよい残り。レビュー全体の上限から使った分を引いた残りと、実行の残りから、後の段の分を引いたものの、小さいほう。
 // 後の段は、指摘の直しと、PR の文である。読み手を足したために、見つけた指摘を直せなくなることを防ぐ。
+// 直しの分は、上限でなく、始めるのに要る額(`leastUsd`)にする。上限まで取っておくと、読み手が減り、見つける力が落ちるためである。
 function leftForReview(context: RunContext, recorded: Spend): Spend {
-  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
+  const { leastUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
   const used = minus(roleUsageOf(context, ROLE), recorded);
   return least(minus(REVIEW_READER_LIMITS.total, used), {
-    costUsd: leftOf(() => context.usage.budgetLeft()) - capUsd - reserveUsd,
+    costUsd: leftOf(() => context.usage.budgetLeft()) - leastUsd - reserveUsd,
     activeMs: leftOf(() => context.usage.timeLeft()) - capMs - reserveMs,
   });
 }
