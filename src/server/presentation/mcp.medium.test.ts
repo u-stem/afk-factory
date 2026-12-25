@@ -403,6 +403,7 @@ beforeEach(async () => {
     getFactory: createGetFactory({
       onFailure: () => {},
       scheduledChecks: { listActive: () => [], listAttempts: () => [] },
+      surges: { open: () => null },
       ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },

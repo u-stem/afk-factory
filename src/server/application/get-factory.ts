@@ -34,6 +34,7 @@ import type {
   LoginStatus,
 } from "@/server/application/ports/factory-status";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { InternalErrorSurgeStore } from "@/server/application/ports/internal-error-surge-store";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -302,6 +303,8 @@ export function createGetFactory(deps: {
     ScheduledCheckRoundStore,
     "listActive" | "listAttempts"
   >;
+  /** 続いている内部エラーの急増。人の出番にするために読む。 */
+  readonly surges: Pick<InternalErrorSurgeStore, "open">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** 新しい作業の開始を止めている期限を読む。 */
@@ -634,6 +637,7 @@ export function createGetFactory(deps: {
           deps.clock.now(),
         ),
         scheduledChecks,
+        surge: deps.surges.open(),
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),

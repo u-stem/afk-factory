@@ -456,6 +456,88 @@ describe("factoryStatusLine", () => {
     });
   });
 
+  describe("when internal errors surge", () => {
+    const SURGE: AttentionEntry = {
+      key: "internal_error_surge:1",
+      kind: "internal_error_surge",
+      startedAt: LATER_TODAY,
+    };
+    const LINE: StatusLine = {
+      text: "内部エラーが急に増えています",
+      link: { kind: "stats_failures" },
+      tone: "notice",
+    };
+
+    test("leads to the failures of the stats, even while auto run is off", () => {
+      expect(
+        factoryStatusLine(idleFactory({ attention: [SURGE] }), NOW),
+      ).toEqual(LINE);
+    });
+
+    test.each([
+      "gh_not_logged_in",
+      "leak_scanner_missing",
+      "gh_missing",
+      "gh_unexpected",
+      "gh_token_rejected",
+    ] as const)(
+      "comes after %s, which a person has to repair",
+      (idleReason) => {
+        const factory = autoRunning({ idleReason });
+
+        expect(
+          factoryStatusLine({ ...factory, attention: [SURGE] }, NOW),
+        ).toEqual(factoryStatusLine(factory, NOW));
+      },
+    );
+
+    test.each([
+      "review_backlog",
+      "usage_limited",
+      "usage_threshold",
+      "update_pending",
+      "gh_timeout",
+      "gh_network",
+      "gh_rate_limited",
+      "busy",
+      null,
+    ] as const)("comes before the idle reason %s", (idleReason) => {
+      expect(
+        factoryStatusLine(autoRunning({ idleReason, attention: [SURGE] }), NOW),
+      ).toEqual(LINE);
+    });
+
+    test("comes after the hold of new work", () => {
+      const factory = idleFactory({
+        hold: { until: LATER_TODAY },
+        attention: [SURGE],
+      });
+
+      expect(factoryStatusLine(factory, NOW)?.text).toBe(
+        "更新の準備のため、新しい作業の開始を止めています",
+      );
+    });
+
+    test("comes before a repeated failure", () => {
+      const factory = idleFactory({
+        attention: [
+          {
+            key: "failures:r2",
+            kind: "repeated_failure",
+            failureKind: "checks_failed",
+            stopped: false,
+            workItemId: "item-2",
+            workItemNumber: 1,
+            title: "ログインを直す",
+          },
+          SURGE,
+        ],
+      });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual(LINE);
+    });
+  });
+
   test("shows nothing for attention that already has a place on screen", () => {
     const factory = idleFactory({
       attention: [

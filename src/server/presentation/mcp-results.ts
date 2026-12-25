@@ -422,6 +422,12 @@ const attention = z.discriminatedUnion("kind", [
     key: z.string(),
     kind: z.literal("scheduled_check_stopped"),
   }),
+  // 内部エラーの急増は、始まった時刻だけを返す。場所と種類は、期間の数字(`internalErrorGroups`)で読む。
+  z.object({
+    key: z.string(),
+    kind: z.literal("internal_error_surge"),
+    startedAt: isoTime,
+  }),
 ]);
 
 /** ファクトリーの今の状態。 */

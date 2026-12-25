@@ -51,6 +51,7 @@ export const INTERNAL_ERROR_SOURCES = [
   "agent_github",
   "assistant",
   "factory_status",
+  "internal_error_surge",
   "work_log",
   "away",
 ] as const;

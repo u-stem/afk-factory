@@ -5,7 +5,10 @@ import {
   updateTagOf,
   updatingText,
 } from "@/client/features/factory/lib/update-text";
-import { attentionText } from "@/shared/attention-text";
+import {
+  attentionText,
+  INTERNAL_ERROR_SURGE_TITLE,
+} from "@/shared/attention-text";
 import { formatDate } from "@/shared/date-format";
 import { HOLD_TEXT, idleStatus, type StatusTone } from "@/shared/idle-status";
 import { loginState } from "@/shared/login";
@@ -16,12 +19,14 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
  *
  * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
  * - `general_settings`: 設定の「全般」のページ。更新を待っていることが指す。取り消しが、そこにある
+ * - `stats_failures`: 統計の「失敗」のタブ。内部エラーの急増が、内訳を指す
  * - `item_runs`: 作業項目の詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗の項目を指す。
  *   `label` は、リンクの名前。2回とも止まりなら「止まりを開く」、そうでなければ「失敗を開く」
  */
 export type StatusLink =
   | { readonly kind: "agent_settings" }
   | { readonly kind: "general_settings" }
+  | { readonly kind: "stats_failures" }
   | {
       readonly kind: "item_runs";
       readonly workItemId: string;
@@ -43,15 +48,37 @@ const TO_GENERAL_SETTINGS = { kind: "general_settings" } as const;
 const STALE_DATA_TEXT =
   "最新の内容を読めません。前に読めた内容を出しています。";
 
+// 着手しない理由と、内部エラーの急増の、先に出すほうの行。
+function idleOrSurgeLine(factory: Factory, now: Date): StatusLine | null {
+  const idle = idleStatus(factory, now);
+  const surging = factory.attention.some(
+    (entry) => entry.kind === "internal_error_surge",
+  );
+  // PR の確認待ちの上限は、重さは `action` だが、壊れているものを直す理由ではない。
+  const needsRepair =
+    idle?.tone === "action" && factory.idleReason !== "review_backlog";
+  if (surging && !needsRepair) {
+    return {
+      text: INTERNAL_ERROR_SURGE_TITLE,
+      link: { kind: "stats_failures" },
+      tone: "notice",
+    };
+  }
+  return idle === null ? null : { ...idle, link: null };
+}
+
 /**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
- * 優先の順: 更新でサーバーが止まっていること、ログインなし、ログインの期限切れ、更新しているとき、新しい作業の開始を止めていること、着手しない理由(自動進行が入っているときだけ)、失敗の繰り返し、ログインの期限が近い。
+ * 優先の順: 更新でサーバーが止まっていること、ログインなし、ログインの期限切れ、更新しているとき、新しい作業の開始を止めていること、人が直す着手しない理由、内部エラーの急増、ほかの着手しない理由、失敗の繰り返し、ログインの期限が近い。
+ * 着手しない理由は、自動進行が入っているときだけ出す。更新を待つ理由だけは、切れていても出す(`idleStatus`)。
  * 新しい作業の開始を止めていること(`hold`)は、人の手が要るログインの問題の次に置く。
  * 止めているのは、更新する人が、短い間だけ決めたことで、期限が来れば解ける。ログインの問題は、止めている間も人を待っているので、先に出す。
  * 止めている間は、ほかの着手しない理由を確かめない(`startNext`)ので、理由より先に置く。自動進行が切れていても、人が頼んだ作業まで止めるので、出す。
  * 人の出番(`attention`)のうち、画面に置き場のないものだけを足す。
  * 着手を止める理由と PR の確認待ちの上限は、着手しない理由が、ワークフローの変更の承認待ちは、一覧の行と詳細の知らせの帯が出すため。
+ * 内部エラーの急増は、時間が経てば解ける待ち(利用の上限や通信断など)と、PR の確認待ちの上限より先に出す。待ちの間に隠れると、気づけないため。
+ * 人がこの Mac で直す理由は、着手が止まっているので、急増より先に出す。その間も、急増は統計の「失敗」のタブで分かる。
  * 失敗の繰り返しは、いま起きていることなので、着手しない理由の次に置く。
  * 進行中の項目は出さない。自動進行を止めても進行中の項目は最後まで進み、進んでいることは一覧の進行中の区切りで見えるため。
  *
@@ -117,8 +144,8 @@ export function factoryStatusLine(
       tone: "waiting",
     };
   }
-  const idle = idleStatus(factory, now);
-  if (idle !== null) return { ...idle, link: null };
+  const ongoing = idleOrSurgeLine(factory, now);
+  if (ongoing !== null) return ongoing;
   const repeated = factory.attention.find(
     (entry) => entry.kind === "repeated_failure",
   );

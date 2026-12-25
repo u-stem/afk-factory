@@ -155,6 +155,7 @@ function attentionOf(
     issueChanges: input.issueChanges ?? [],
     mergeProblems: input.mergeProblems ?? [],
     scheduledChecks: input.scheduledChecks ?? [],
+    surge: input.surge ?? null,
     stops: {
       findByRunId: (runId) =>
         input.stoppedRunIds?.includes(runId) === true
@@ -1277,6 +1278,38 @@ describe("a problem after the merge of a pull request", () => {
       "investigation_reported",
       "post_merge_problem",
       "issue_changed",
+    ]);
+  });
+});
+
+describe("a surge of internal errors", () => {
+  test("changes the key with the surge, so that the next one notifies again", () => {
+    const next = new Date(NOW.getTime() + 1);
+
+    expect(
+      [NOW, NOW, next].map(
+        (startedAt) => attentionOf({ surge: { startedAt } })[0]?.key,
+      ),
+    ).toEqual([
+      `internal_error_surge:${NOW.getTime()}`,
+      `internal_error_surge:${NOW.getTime()}`,
+      `internal_error_surge:${next.getTime()}`,
+    ]);
+  });
+
+  test("comes after what stopped and before the problems after a merge", () => {
+    const kinds = attentionOf({
+      reportedRuns: [{ ...RUN, id: "run-reported", result: "succeeded" }],
+      surge: { startedAt: NOW },
+      mergeProblems: [
+        { runId: "run-1", workItemId: "item-1", problem: "ci_failed" },
+      ],
+    }).map((entry) => entry.kind);
+
+    expect(kinds).toEqual([
+      "investigation_reported",
+      "internal_error_surge",
+      "post_merge_problem",
     ]);
   });
 });

@@ -449,6 +449,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "investigation_reported",
       "review_reported",
       "scheduled_check_stopped",
+      "internal_error_surge",
       "post_merge_problem",
       "issue_changed",
     ]);

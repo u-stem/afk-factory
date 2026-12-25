@@ -1,0 +1,120 @@
+// 内部エラーの件数から、通知までを通しで確かめる。
+// 見張りと保存先と人の出番はサーバーに、通知の計画は画面にあり、どちらの層のテストからも、もう一方を読めないので、ここに置く。
+
+import { describe, expect, test } from "bun:test";
+
+import { planNotifications } from "@/client/lib/notification-plan";
+import { listAttention } from "@/server/application/attention";
+import { createWatchInternalErrorSurge } from "@/server/application/watch-internal-error-surge";
+import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
+import { createSqliteInternalErrorSurgeStore } from "@/server/infrastructure/db/sqlite-internal-error-surge-store";
+import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+
+const HOUR_MS = 60 * 60 * 1000;
+const START = Date.parse("2026-12-20T00:00:00.000Z");
+
+/**
+ * 1時間ごとの件数を順に起こし、見張りと画面の読み直しを、20分ごとに流す。
+ *
+ * @param counts 1時間ごとの件数。
+ * @returns `shown` は、通知を出した時(始まりからの時間)。`listed` は、時ごとの、その時の終わりに人の出番があったか。
+ */
+function play(counts: readonly number[]) {
+  const db = openTestDatabase();
+  const errors = createSqliteInternalErrorStore(db);
+  const surges = createSqliteInternalErrorSurgeStore(db);
+  const clock = { at: START };
+  const now = () => new Date(clock.at);
+  errors.beginRecording(new Date(START));
+  const watch = createWatchInternalErrorSurge({
+    errors,
+    surges,
+    clock: { now },
+  });
+  const shown: number[] = [];
+  const listed: boolean[] = [];
+  let handled: readonly string[] = [];
+  for (const [hour, count] of counts.entries()) {
+    for (const third of [0, 1, 2]) {
+      clock.at = START + (hour + third / 3) * HOUR_MS;
+      // 3回に分けて起こす。端数は、最初の回に足す。
+      const part = Math.floor(count / 3) + (third === 0 ? count % 3 : 0);
+      for (let turn = 0; turn < part; turn++) {
+        errors.add({ at: now(), source: "github", kind: "gh_network" });
+      }
+      watch();
+      const entries = listAttention({
+        idleReason: null,
+        inReviewCount: 0,
+        awaitingInputCount: 0,
+        gateReviewCount: 0,
+        inputRequests: [],
+        pausedRuns: [],
+        stopResumes: new Map(),
+        recentlyFinished: [],
+        failedRevisions: [],
+        answeredRevisions: [],
+        pausedIntakes: [],
+        heldReplies: [],
+        conflictingPullRequests: [],
+        failedCis: [],
+        reportedRuns: [],
+        issueChanges: [],
+        scheduledChecks: [],
+        mergeProblems: [],
+        surge: surges.open(),
+        stops: { findByRunId: () => undefined },
+        workItems: {
+          findById: () => undefined,
+          lastStatusChange: () => undefined,
+        },
+      });
+      const plan = planNotifications({
+        entries,
+        handled,
+        shown: [],
+        looking: false,
+      });
+      handled = plan.handled;
+      shown.push(...plan.show.map(() => hour));
+      if (third === 2) listed.push(entries.length > 0);
+    }
+  }
+  db.$client.close();
+  return { shown, listed };
+}
+
+const QUIET = Array.from({ length: 10 }, () => 0);
+
+describe("a surge of internal errors", () => {
+  test("notifies once, and stays among what needs a person", () => {
+    const { shown, listed } = play([0, 0, 60, 60, 60]);
+
+    expect([shown, listed]).toEqual([[2], [false, false, true, true, true]]);
+  });
+
+  test("does not notify again while the number goes back and forth over the limit", () => {
+    const { shown } = play([0, 30, 3, 9, 25, 2, 8, 19, 4, 21, 6, 30]);
+
+    expect(shown).toEqual([1]);
+  });
+
+  test("does not notify a small number that goes up and down", () => {
+    const { shown } = play([0, 5, 9, 1, 8, 9, 0, 9, 9, 3, 7, 0, 9]);
+
+    expect(shown).toEqual([]);
+  });
+
+  test("goes away when it calms down, and notifies the next one", () => {
+    const { shown, listed } = play([0, 40, ...QUIET, 40]);
+
+    expect([shown, listed[8], listed.at(-1)]).toEqual([[1, 12], false, true]);
+  });
+
+  test("notifies a smaller one after a long one", () => {
+    const long = Array.from({ length: 9 * 24 }, () => 200);
+    const { shown } = play([0, ...long, ...QUIET, 25]);
+
+    expect(shown).toEqual([1, 1 + long.length + QUIET.length]);
+  });
+});
