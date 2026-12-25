@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 
-import { ExternalLink } from "@/client/components/external-link";
-import { Phrases } from "@/client/components/phrases";
 import {
   DisclosureBody,
   DisclosureButton,
-} from "@/client/features/proposals/components/audit-disclosure";
+} from "@/client/components/disclosure";
+import { ExternalLink } from "@/client/components/external-link";
+import { Phrases } from "@/client/components/phrases";
 import { AuditProposalWorkItem } from "@/client/features/proposals/components/audit-proposal-work-item";
 import { AuditTreatmentSelect } from "@/client/features/proposals/components/audit-treatment-select";
 import { ROW_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
