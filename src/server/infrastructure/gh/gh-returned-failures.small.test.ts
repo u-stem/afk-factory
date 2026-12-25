@@ -96,6 +96,11 @@ describe("the failures of the pull request host", () => {
       "gh_network",
     ],
     [
+      "gh pr edit failed: read tcp 192.0.2.1:50000->192.0.2.2:443: read: operation timed out",
+      false,
+      "gh_network",
+    ],
+    [
       "gh pr edit failed: HTTP 401: Bad credentials",
       false,
       "gh_unauthenticated",
