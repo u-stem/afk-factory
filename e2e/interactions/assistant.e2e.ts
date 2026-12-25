@@ -15,6 +15,7 @@ const test = pipelineTest({});
 
 // 偽の claude を起こしてから答えが届くまで、混んだ CI では、既定の5秒を超えることがある。
 const expect = baseExpect.configure({ timeout: 20_000 });
+test.describe.configure({ timeout: 60_000 });
 
 // 見本(`tools/showcase/`)の、着手待ちの項目の題。
 const WAITING_TITLE =

@@ -292,6 +292,22 @@ describe("a question that is refused", () => {
     expect((await waiting).filter(({ ok }) => ok)).toHaveLength(1);
   });
 
+  test("waits again when a question that waited was stopped too", async () => {
+    const gate = Promise.withResolvers<AssistantOutcome>();
+    const first = new AbortController();
+    const second = new AbortController();
+    const { ask } = setup({ outcome: gate.promise });
+    await ask(QUESTION, first.signal);
+    first.abort();
+    const waiting = ask(QUESTION, second.signal);
+    second.abort();
+    const third = ask();
+    gate.resolve({ ...COMPLETED, kind: "stopped" });
+    await waiting;
+
+    expect((await third).ok).toBe(true);
+  });
+
   test("is not refused after the other question ended", async () => {
     const { answered } = setup();
     await answered();
