@@ -46,7 +46,7 @@ export const ATTENTION_CONDITIONS = {
   change_request_answered: "修正依頼にコミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
   comment_intake_paused:
-    "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
+    "人の依頼を挟まない実行が続いて、コメントの受け取りと、衝突と落ちた CI の自動の修正を止めたとき",
   reply_held: "GitHub への返信を止めたとき",
   pull_request_conflicting: "確認待ちの PR が既定のブランチと衝突しているとき",
   pull_request_ci_failed:
@@ -89,7 +89,8 @@ const FIXED_TITLES = {
   change_request_failed: "修正依頼に対応できませんでした",
   change_request_answered: "修正依頼に答えました",
   change_request_declined: "修正依頼を見送りました",
-  comment_intake_paused: "コメントの受け取りと衝突の自動の解消を止めました",
+  comment_intake_paused:
+    "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
   reply_held: "GitHub への返信を止めました",
   pull_request_conflicting: PULL_REQUEST_CONFLICT_TITLE,
   investigation_reported: INVESTIGATION_REPORTED_TEXT,
@@ -113,7 +114,7 @@ function hasFixedTitle(
  * 失敗の繰り返しの題は、比べた2回がどちらも入力待ちで止まった実行(`stopped`)なら「止まりました」、そうでなければ「失敗しました」にする。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
  * 修正依頼に対応できなかったときと、答えたときと、見送ったときの本文は、項目の名前にする。その実行が、その項目のものであるため。
- * コメントの受け取りと衝突の自動の解消を止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
+ * コメントの受け取りと、衝突と落ちた CI の自動の修正を止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
  * GitHub への返信を止めたときの本文も、項目の名前にする。返信が、その項目の PR へのものであるため。
  * PR が衝突しているときの本文も、項目の名前にする。衝突しているのが、その項目の PR であるため。題は、詳細の知らせと同じ文にする。
  * PR の CI が落ちているときの本文も、項目の名前にする。題には、自動では直さない理由を足す(`ciFailedAttentionTitle`)。CI のログの文は、通知に出さない。

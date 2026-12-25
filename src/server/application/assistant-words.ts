@@ -187,7 +187,8 @@ const ATTENTION_WORDS: Readonly<
   change_request_failed: "修正依頼に対応できませんでした",
   change_request_answered: "修正依頼に答えました",
   change_request_declined: "修正依頼を見送りました",
-  comment_intake_paused: "コメントの受け取りと衝突の自動の解消を止めました",
+  comment_intake_paused:
+    "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
   investigation_reported: "調査の結果が出ました",
   review_reported: "レビューの結果が出ました",
   reply_held: "GitHub への返信を止めました",

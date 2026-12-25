@@ -230,7 +230,7 @@ describe("attentionText", () => {
         workItemNumber: 1,
         title: "ログインを直す",
       },
-      "コメントの受け取りと衝突の自動の解消を止めました",
+      "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
       "ログインを直す",
     ],
     [
@@ -384,7 +384,7 @@ describe("attentionText", () => {
 describe("ATTENTION_CONDITIONS", () => {
   test("tells that the pause stops the receipt of comments and the automatic resolution", () => {
     expect(ATTENTION_CONDITIONS.comment_intake_paused).toBe(
-      "人の依頼を挟まない実行が続いて、コメントの受け取りと衝突の自動の解消を止めたとき",
+      "人の依頼を挟まない実行が続いて、コメントの受け取りと、衝突と落ちた CI の自動の修正を止めたとき",
     );
   });
 
