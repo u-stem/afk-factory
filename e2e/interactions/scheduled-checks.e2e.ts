@@ -2,6 +2,7 @@
  * 定期の確認の画面で、流し方を決めること、すぐに流すこと、変わったコマンドを認め直すことを確かめる。
  *
  * サイドバーと ⌘K からの行き方と、通知が指す行への着き方も確かめる。
+ * 開いた行の最近の結果から、足した作業項目へ移れること、項目を削除すると結果だけが残ることも確かめる。
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
  * まとまりの最後の行が移ったときと、行の理由の文が消えたときに、下の一覧が飛ばないことも確かめる。
  * プロダクトの設定の画面を開くと、設定のファイルを読み直すことも確かめる。
@@ -12,7 +13,7 @@
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
-import { listItems } from "@e2e/pipeline/support";
+import { deleteItem, listItems } from "@e2e/pipeline/support";
 import type { Locator, Page } from "@playwright/test";
 import { stableId } from "@tools/showcase/context";
 
@@ -238,6 +239,30 @@ test("a check whose item is not finished tells why it does not run at once", asy
   ).toBeVisible();
   await expect(last).toContainText("作業項目を足した");
   expect(await listItems(factory.url)).toHaveLength(before.length);
+});
+
+test("the results of an open row lead to the item that a round added, until the item is deleted", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "依存の脆弱性");
+  const results = row.getByRole("listitem");
+  await expect(results).toHaveText([
+    /作業項目を足した #\d+$/,
+    /問題なし$/,
+    /動かせない（setup が失敗した）$/,
+    /問題なし$/,
+  ]);
+
+  await results.getByRole("link", { name: /^作業項目 #\d+$/ }).press("Enter");
+
+  await expect(page).toHaveURL(/\/items\/[^/]+$/);
+  const id = new URL(page.url()).pathname.replace("/items/", "");
+  await deleteItem(factory.url, id);
+
+  await openRow(page, factory.url, "依存の脆弱性");
+  await expect(results.first()).toHaveText(/作業項目を足した$/);
+  await expect(results.getByRole("link")).toHaveCount(0);
 });
 
 test("a command that changed waits until the user approves the new one", async ({

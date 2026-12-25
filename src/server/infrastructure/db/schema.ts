@@ -2009,20 +2009,19 @@ export const scheduledChecks = sqliteTable(
     // 次に流す時刻。UTC のミリ秒。流さない(`enabled` が偽)なら NULL。
     nextDueAt: integer("next_due_at", { mode: "timestamp_ms" }),
     // ここから下は、流す側が書く。切にするときは、流し方の側が消す。
-    // 語(`last_outcome`、`blocked_by`)は domain の一覧(`scheduled-check-round.ts`)が決める。CHECK を付けない。
-    // `last_reason` の語は、`scheduled-check-failure.ts` が決める。
+    // `blocked_by` の語は domain の一覧(`scheduled-check-round.ts`)が決める。CHECK を付けない。
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }),
     retryAt: integer("retry_at", { mode: "timestamp_ms" }),
     networkAttempts: integer("network_attempts").notNull().default(0),
     runningAttemptId: text("running_attempt_id"),
     runningSince: integer("running_since", { mode: "timestamp_ms" }),
     interruptions: integer("interruptions").notNull().default(0),
-    lastFinishedAt: integer("last_finished_at", { mode: "timestamp_ms" }),
-    lastOutcome: text("last_outcome"),
-    lastReason: text("last_reason"),
     unverifiedRounds: integer("unverified_rounds").notNull().default(0),
     blockedBy: text("blocked_by"),
     blockedSince: integer("blocked_since", { mode: "timestamp_ms" }),
+    // まだ終わっていない予定の、結果の行(`scheduled_check_results.id`)。流し直しは、この行を書き換える。NULL なら、次の結果は新しい行にする。
+    // 外部キーを付けない。指す行がなければ、新しい行を足す。
+    openResultId: integer("open_result_id"),
   },
   (table) => [
     // 先頭の列なので、外部キーの子の列(`repository_id`)の索引を兼ねる。
@@ -2068,6 +2067,37 @@ export const scheduledCheckProblems = sqliteTable(
       table.name,
     ),
     index("scheduled_check_problems_work_item_id_idx").on(table.workItemId),
+  ],
+);
+
+// 定期の確認の結果の履歴。1つの予定につき1行で、流し直しは同じ行を書き換える。古い行は、新しい結果を書くときに消す。
+// 流し方の行ではなく、登録(リポジトリと名前)に結ぶ。流し方を消して「元に戻す」と、流し方の ID が変わるため。
+// コマンドの出力は持たない。
+export const scheduledCheckResults = sqliteTable(
+  "scheduled_check_results",
+  {
+    // 新しい順の鍵。消した番号を使い直さないので、`open_result_id` が、別の行を指すことはない。
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    repositoryId: text("repository_id")
+      .notNull()
+      .references(() => repositories.id),
+    // 登録の名前。
+    name: text("name").notNull(),
+    // 語は domain の一覧(`scheduled-check-round.ts`)が決める。CHECK を付けない。
+    outcome: text("outcome").notNull(),
+    // 動かせなかった訳。ほかの結果では NULL。語は `scheduled-check-failure.ts` が決める。
+    reason: text("reason"),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
+    // 足した作業項目。足していないか、項目を完全に消した後は NULL。
+    workItemId: text("work_item_id").references(() => workItems.id),
+  },
+  (table) => [
+    index("scheduled_check_results_repository_name_idx").on(
+      table.repositoryId,
+      table.name,
+    ),
+    index("scheduled_check_results_work_item_id_idx").on(table.workItemId),
   ],
 );
 

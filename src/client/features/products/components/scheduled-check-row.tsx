@@ -20,6 +20,7 @@ import type { ProductScheduledCheckRow } from "@/client/features/products/api/pr
 import { RowActionButton } from "@/client/features/products/components/row-action-button";
 import { RowNotice } from "@/client/features/products/components/row-notice";
 import { ScheduledCheckText } from "@/client/features/products/components/scheduled-check-command";
+import { ScheduledCheckResults } from "@/client/features/products/components/scheduled-check-results";
 import { useLeavingScheduledCheck } from "@/client/features/products/hooks/use-leaving-scheduled-check";
 import { useScheduledCheckActions } from "@/client/features/products/hooks/use-scheduled-check-actions";
 import { REPOSITORY_RECHECK_TEXT } from "@/client/features/products/lib/repository-blocker-text";
@@ -115,6 +116,7 @@ function RowTexts({ row }: { row: ProductScheduledCheckRow }) {
             : scheduledCheckSettingText(row.setting)}
         </dd>
       </div>
+      <ScheduledCheckResults results={row.results} />
     </dl>
   );
 }
@@ -312,7 +314,7 @@ function CommandChangedNotice({
  * 定期の確認の画面の、確認1つの行。
  *
  * 閉じたままで、名前、プロダクト、リポジトリ、流すか、前の結果、次の時刻、人の手が要る理由が分かる。「すぐに流す」も、閉じたまま押せる。
- * 名前のボタンで開くと、コマンドと頼みの全文、流し方、状態ごとの操作が出る。
+ * 名前のボタンで開くと、コマンドと頼みの全文、流し方、最近の結果、状態ごとの操作が出る。
  * コマンドが変わった行の承認は、開いた中の帯だけに置く。新しいコマンドを見ないまま、認められないようにするため。
  */
 export function ScheduledCheckRow({

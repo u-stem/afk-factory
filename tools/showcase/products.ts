@@ -82,6 +82,22 @@ export function seedProducts(context: ShowcaseContext): void {
   });
 }
 
+type SeededItem = {
+  readonly prompt: string;
+  readonly exitCode: number;
+  readonly output: string;
+  /** 人が中止したか。偽なら、着手待ちのまま残る。 */
+  readonly canceled: boolean;
+};
+
+/** 見本の1回分の結果。作業項目を足した回は `item`、ほかの回は `end` を持つ。 */
+type SeededRound = { readonly hoursAgo: number } & (
+  | { readonly item: SeededItem }
+  | { readonly end: Exclude<ScheduledCheckEnd, { kind: "item_added" }> }
+);
+
+const WEEK_HOURS = 7 * 24;
+
 // 定期の確認の流し方。登録(`tools/fakes/origins.ts` の store-web と blog-web)と突き合わせて、行の状態が1つずつ写る。
 // 登録だけがある、「ストア」の「リンク切れ」は、まだ設定していない行になる。
 const SCHEDULED_CHECKS: readonly (Omit<
@@ -90,19 +106,8 @@ const SCHEDULED_CHECKS: readonly (Omit<
 > & {
   /** プロダクトの鍵(`PRODUCT_KEYS`)。省くと、store-web を持つ「ストア」。`blog` は、blog-web の確認になる。 */
   readonly product?: "blog";
-  /** 最後に流した結果。省くと、まだ流していない。 */
-  readonly last?: {
-    readonly end: ScheduledCheckEnd;
-    readonly hoursAgo: number;
-    /** 足した作業項目。結果が `item_added` の行だけが持つ。 */
-    readonly item?: {
-      readonly prompt: string;
-      readonly exitCode: number;
-      readonly output: string;
-      /** 人が中止したか。偽なら、着手待ちのまま残る。 */
-      readonly canceled: boolean;
-    };
-  };
+  /** 流した結果。古い順。省くと、まだ流していない。 */
+  readonly rounds?: readonly SeededRound[];
 })[] = [
   // 前の回で作業項目を足し、その項目が終わっていない行。「すぐに流す」は断られる。
   {
@@ -111,17 +116,25 @@ const SCHEDULED_CHECKS: readonly (Omit<
     approvedCommand: "bun audit",
     schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 9 * 60 },
     passGhLogin: false,
-    last: {
-      end: { kind: "item_added" },
-      hoursAgo: 50,
-      item: {
-        prompt: "脆弱性のある依存を、直った版へ上げてください。",
-        exitCode: 1,
-        output:
-          "hono  <4.9.7\n  high: Body limit middleware bypass\n\n1 vulnerability (1 high)",
-        canceled: false,
+    // 結果が、いくつも並ぶ。
+    rounds: [
+      { end: { kind: "passed" }, hoursAgo: 50 + WEEK_HOURS * 3 },
+      {
+        end: { kind: "cannot_run", reason: "setup_failed" },
+        hoursAgo: 50 + WEEK_HOURS * 2,
       },
-    },
+      { end: { kind: "passed" }, hoursAgo: 50 + WEEK_HOURS },
+      {
+        hoursAgo: 50,
+        item: {
+          prompt: "脆弱性のある依存を、直った版へ上げてください。",
+          exitCode: 1,
+          output:
+            "hono  <4.9.7\n  high: Body limit middleware bypass\n\n1 vulnerability (1 high)",
+          canceled: false,
+        },
+      },
+    ],
   },
   // 前の回で足した作業項目を、人が中止した行。コマンドは、見本でもすぐに成功する。
   {
@@ -130,16 +143,17 @@ const SCHEDULED_CHECKS: readonly (Omit<
     approvedCommand: "git diff --check HEAD",
     schedule: { cadence: "daily", minuteOfDay: 8 * 60 },
     passGhLogin: false,
-    last: {
-      end: { kind: "item_added" },
-      hoursAgo: 20,
-      item: {
-        prompt: "行末の空白を消してください。",
-        exitCode: 2,
-        output: "docs/setup.md:12: trailing whitespace.",
-        canceled: true,
+    rounds: [
+      {
+        hoursAgo: 20,
+        item: {
+          prompt: "行末の空白を消してください。",
+          exitCode: 2,
+          output: "docs/setup.md:12: trailing whitespace.",
+          canceled: true,
+        },
       },
-    },
+    ],
   },
   // 認めた後に、ファイルのコマンドが変わった行。
   {
@@ -156,10 +170,9 @@ const SCHEDULED_CHECKS: readonly (Omit<
     approvedCommand: "bun run check:images",
     schedule: { cadence: "daily", minuteOfDay: 6 * 60 },
     passGhLogin: false,
-    last: {
-      end: { kind: "cannot_run", reason: "setup_failed" },
-      hoursAgo: 30,
-    },
+    rounds: [
+      { end: { kind: "cannot_run", reason: "setup_failed" }, hoursAgo: 30 },
+    ],
   },
   // ほかのプロダクトの、「ストア」の確認と同じ名前の行。動かせなかったので、人の手が要る。
   {
@@ -169,24 +182,19 @@ const SCHEDULED_CHECKS: readonly (Omit<
     approvedCommand: "bun run check:links",
     schedule: { cadence: "weekly", weekday: 3, minuteOfDay: 10 * 60 },
     passGhLogin: false,
-    last: {
-      end: { kind: "cannot_run", reason: "not_started" },
-      hoursAgo: 26,
-    },
+    rounds: [
+      { end: { kind: "cannot_run", reason: "not_started" }, hoursAgo: 26 },
+    ],
   },
 ];
 
-type SeededItem = NonNullable<
-  NonNullable<(typeof SCHEDULED_CHECKS)[number]["last"]>["item"]
->;
-
-// 動いている回が見つけた問題を、流すユースケースと同じ保存先で、作業項目として足す。
+// 動いている回が見つけた問題を、流すユースケースと同じ保存先で、作業項目として足し、その ID を返す。
 function seedFoundProblem(
   context: ShowcaseContext,
   check: { readonly name: string; readonly approvedCommand: string },
   round: { readonly attemptId: string; readonly hoursAgo: number },
   { prompt, exitCode, output, canceled }: SeededItem,
-): void {
+): string {
   const key = `scheduled-check:${check.name}`;
   const item = context.newItem(key, {
     ...scheduledCheckItemText(
@@ -217,6 +225,7 @@ function seedFoundProblem(
       agoMinutes: round.hoursAgo * 60 - 30,
     });
   }
+  return item.id;
 }
 
 /**
@@ -237,7 +246,11 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
     calendar: systemCalendar,
     clock: { now: () => context.now },
   };
-  for (const { last, product = "store", ...check } of SCHEDULED_CHECKS) {
+  for (const {
+    rounds: seeded = [],
+    product = "store",
+    ...check
+  } of SCHEDULED_CHECKS) {
     // 同じ名前の確認があるので、「ストア」のほかは、プロダクトの鍵を添える。
     const key = product === "store" ? check.name : `${product}:${check.name}`;
     const id = stableId("scheduled-check", key);
@@ -249,27 +262,36 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
       nextDueAt: null,
     });
     if (saved !== "saved") throw new Error(`Could not save ${check.name}`);
-    if (last === undefined) continue;
-    const finishedAt = new Date(
-      context.now.getTime() - last.hoursAgo * 60 * 60 * 1000,
-    );
-    const attemptId = stableId("scheduled-check-round", key);
-    rounds.begin(id, {
-      id: attemptId,
-      at: finishedAt,
-      nextDueAt: nextDueAt(timing, check.schedule),
-    });
-    if (last.item !== undefined) {
-      const round = { attemptId, hoursAgo: last.hoursAgo };
-      seedFoundProblem(context, check, round, last.item);
+    for (const round of seeded) {
+      const { hoursAgo } = round;
+      const finishedAt = new Date(
+        context.now.getTime() - hoursAgo * 60 * 60 * 1000,
+      );
+      const attemptId = stableId("scheduled-check-round", `${key}:${hoursAgo}`);
+      rounds.begin(id, {
+        id: attemptId,
+        at: finishedAt,
+        nextDueAt: nextDueAt(timing, check.schedule),
+      });
+      const end: ScheduledCheckEnd =
+        "end" in round
+          ? round.end
+          : {
+              kind: "item_added",
+              workItemId: seedFoundProblem(
+                context,
+                check,
+                { attemptId, hoursAgo },
+                round.item,
+              ),
+            };
+      rounds.settle(
+        attemptId,
+        settleRound(end, NO_STREAKS, check.schedule.cadence),
+        finishedAt,
+      );
+      rounds.release(attemptId);
     }
-    const { cadence } = check.schedule;
-    rounds.settle(
-      attemptId,
-      settleRound(last.end, NO_STREAKS, cadence),
-      finishedAt,
-    );
-    rounds.release(attemptId);
   }
 }
 

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 
 import type { ScheduledCheckRoundStore } from "@/server/application/ports/scheduled-check-round-store";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -8,8 +8,10 @@ import {
   SCHEDULED_CHECK_BLOCKS,
   SCHEDULED_CHECK_CONFIG_BLOCKS,
   SCHEDULED_CHECK_OUTCOMES,
+  SCHEDULED_CHECK_RESULTS_KEPT,
   type ScheduledCheckBlock,
   type ScheduledCheckProgress,
+  type ScheduledCheckResult,
   type ScheduledCheckSettlement,
   type ScheduledCheckStreaks,
 } from "@/server/domain/scheduled-check-round";
@@ -18,28 +20,30 @@ import {
   products,
   repositories,
   scheduledCheckCleanups,
+  scheduledCheckResults,
   scheduledChecks,
+  workItems,
 } from "@/server/infrastructure/db/schema";
+import { pruneResults } from "@/server/infrastructure/db/sqlite-scheduled-check-results";
 import { restoreScheduledCheck } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
+import { ALIVE } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 type Row = typeof scheduledChecks.$inferSelect;
 
-function restoreLast(row: Row): ScheduledCheckProgress["last"] {
-  if (row.lastFinishedAt === null) return null;
-  if (!isOneOf(SCHEDULED_CHECK_OUTCOMES, row.lastOutcome)) {
-    throw new Error(`Invalid scheduled check row ${row.id}: last_outcome`);
+type ResultRow = typeof scheduledCheckResults.$inferSelect;
+
+function restoreResult(
+  row: ResultRow,
+  workItem: ScheduledCheckResult["workItem"],
+): ScheduledCheckResult {
+  const { id, finishedAt, outcome, reason } = row;
+  if (!isOneOf(SCHEDULED_CHECK_OUTCOMES, outcome)) {
+    throw new Error(`Invalid scheduled check result row ${id}: outcome`);
   }
-  if (
-    row.lastReason !== null &&
-    !isOneOf(SCHEDULED_CHECK_REASONS, row.lastReason)
-  ) {
-    throw new Error(`Invalid scheduled check row ${row.id}: last_reason`);
+  if (reason !== null && !isOneOf(SCHEDULED_CHECK_REASONS, reason)) {
+    throw new Error(`Invalid scheduled check result row ${id}: reason`);
   }
-  return {
-    finishedAt: row.lastFinishedAt,
-    outcome: row.lastOutcome,
-    reason: row.lastReason,
-  };
+  return { id, finishedAt, outcome, reason, workItem };
 }
 
 function streaksOf(row: Row): ScheduledCheckStreaks {
@@ -82,6 +86,36 @@ function keepsBlock(
   );
 }
 
+type Writer = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
+
+// 終えた回の結果を書き、書いた行の ID を返す。まだ終わっていない予定の行があれば、それを書き換える。
+function writeResult(
+  tx: Writer,
+  check: Pick<Row, "repositoryId" | "name" | "openResultId">,
+  result: NonNullable<ScheduledCheckSettlement["last"]>,
+  finishedAt: Date,
+): number {
+  const { repositoryId, name, openResultId } = check;
+  const values = { ...result, finishedAt };
+  const rewritten =
+    openResultId === null
+      ? undefined
+      : tx
+          .update(scheduledCheckResults)
+          .set(values)
+          .where(eq(scheduledCheckResults.id, openResultId))
+          .returning({ id: scheduledCheckResults.id })
+          .get();
+  return (
+    rewritten ??
+    tx
+      .insert(scheduledCheckResults)
+      .values({ repositoryId, name, ...values })
+      .returning({ id: scheduledCheckResults.id })
+      .get()
+  ).id;
+}
+
 /**
  * SQLite に保存する `ScheduledCheckRoundStore` を作る。
  *
@@ -95,8 +129,55 @@ export function createSqliteScheduledCheckRoundStore(
   const ofAttempt = (attemptId: string) =>
     eq(scheduledChecks.runningAttemptId, attemptId);
 
+  // 1つの登録の結果は数件なので、プロダクトの分をまとめて1回で読む。離席の間だけは、残す件数を超えて残っている。
+  function listResults(
+    productId: string,
+  ): ReadonlyMap<string, readonly ScheduledCheckResult[]> {
+    const rows = db
+      .select({
+        checkId: scheduledChecks.id,
+        result: scheduledCheckResults,
+        workItem: { id: workItems.id, number: workItems.number },
+      })
+      .from(scheduledCheckResults)
+      .innerJoin(
+        scheduledChecks,
+        and(
+          eq(scheduledChecks.repositoryId, scheduledCheckResults.repositoryId),
+          eq(scheduledChecks.name, scheduledCheckResults.name),
+        ),
+      )
+      .leftJoin(
+        workItems,
+        and(eq(workItems.id, scheduledCheckResults.workItemId), ALIVE),
+      )
+      .where(eq(scheduledChecks.productId, productId))
+      .orderBy(desc(scheduledCheckResults.id))
+      .all();
+    const byCheck = new Map<string, ScheduledCheckResult[]>();
+    for (const { checkId, result, workItem } of rows) {
+      const results = byCheck.get(checkId) ?? [];
+      if (results.length === SCHEDULED_CHECK_RESULTS_KEPT) continue;
+      results.push(restoreResult(result, workItem));
+      byCheck.set(checkId, results);
+    }
+    return byCheck;
+  }
+
+  function lastOf(
+    results: readonly ScheduledCheckResult[] | undefined,
+  ): ScheduledCheckProgress["last"] {
+    const latest = results?.[0];
+    if (latest === undefined) return null;
+    const { finishedAt, outcome, reason } = latest;
+    return { finishedAt, outcome, reason };
+  }
+
   return {
+    listResults,
+
     listProgress(productId) {
+      const results = listResults(productId);
       const rows = db
         .select()
         .from(scheduledChecks)
@@ -108,7 +189,7 @@ export function createSqliteScheduledCheckRoundStore(
           {
             nextDueAt: earlier(row.nextDueAt, row.retryAt),
             activity: activityOf(row),
-            last: restoreLast(row),
+            last: lastOf(results.get(row.id)),
             block: restoreBlock(row)?.reason ?? null,
           },
         ]),
@@ -231,19 +312,22 @@ export function createSqliteScheduledCheckRoundStore(
             .select({
               enabled: scheduledChecks.enabled,
               blockedBy: scheduledChecks.blockedBy,
+              repositoryId: scheduledChecks.repositoryId,
+              name: scheduledChecks.name,
+              openResultId: scheduledChecks.openResultId,
             })
             .from(scheduledChecks)
             .where(ofAttempt(attemptId))
             .get();
           if (row === undefined) return;
+          const resultId =
+            last === null ? row.openResultId : writeResult(tx, row, last, at);
+          // 切の行は流し直さないので、予定はこの回で終わる。
+          const triesAgain = row.enabled && retryInMs !== null;
           tx.update(scheduledChecks)
             .set({
               runningSince: null,
-              ...(last !== null && {
-                lastFinishedAt: at,
-                lastOutcome: last.outcome,
-                lastReason: last.reason,
-              }),
+              openResultId: triesAgain ? resultId : null,
               ...(row.enabled && {
                 ...streaks,
                 retryAt:
@@ -259,6 +343,7 @@ export function createSqliteScheduledCheckRoundStore(
             })
             .where(ofAttempt(attemptId))
             .run();
+          pruneResults(tx);
         },
         { behavior: "immediate" },
       );

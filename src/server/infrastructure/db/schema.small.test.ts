@@ -50,6 +50,7 @@ import {
   runs,
   runSessions,
   scheduledCheckProblems,
+  scheduledCheckResults,
   scheduledChecks,
   settingChanges,
   workItems,
@@ -75,19 +76,25 @@ describe("schema", () => {
     ]);
   });
 
-  test("stops the delete of a repository or a work item that has a problem of a scheduled check", () => {
-    const { foreignKeys } = getTableConfig(scheduledCheckProblems);
+  test.each([
+    ["a problem", scheduledCheckProblems],
+    ["a result", scheduledCheckResults],
+  ])(
+    "stops the delete of a repository or a work item that has %s of a scheduled check",
+    (_case, table) => {
+      const { foreignKeys } = getTableConfig(table);
 
-    expect(
-      foreignKeys.map((key) => [
-        getTableName(key.reference().foreignTable),
-        key.onDelete,
-      ]),
-    ).toEqual([
-      ["repositories", undefined],
-      ["work_items", undefined],
-    ]);
-  });
+      expect(
+        foreignKeys.map((key) => [
+          getTableName(key.reference().foreignTable),
+          key.onDelete,
+        ]),
+      ).toEqual([
+        ["repositories", undefined],
+        ["work_items", undefined],
+      ]);
+    },
+  );
 
   test("allows one open away through a unique index on the open rows", () => {
     const { indexes } = getTableConfig(awayPeriods);

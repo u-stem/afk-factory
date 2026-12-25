@@ -1156,6 +1156,27 @@
       "when": 1798177906739,
       "tag": "0164_server_starts",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "6",
+      "when": 1798186006224,
+      "tag": "0165_scheduled_check_results",
+      "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "6",
+      "when": 1798186006465,
+      "tag": "0166_copy_scheduled_check_results",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "6",
+      "when": 1798186017908,
+      "tag": "0167_drop_last_scheduled_check_result",
+      "breakpoints": true
     }
   ]
 }

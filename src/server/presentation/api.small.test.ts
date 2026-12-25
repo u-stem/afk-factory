@@ -4939,6 +4939,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             last: null,
             block: "command_changed",
           },
+          results: [],
         },
         {
           repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4947,6 +4948,7 @@ describe("/api/products/:id/scheduled-checks", () => {
           registration: null,
           setting: null,
           progress: null,
+          results: [],
         },
       ],
     });
@@ -4973,6 +4975,7 @@ describe("/api/products/:id/scheduled-checks", () => {
               last: null,
               block: "command_changed",
             },
+            results: [],
           },
           {
             repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4981,6 +4984,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             registration: null,
             setting: null,
             progress: null,
+            results: [],
           },
         ],
       },
@@ -5007,6 +5011,22 @@ describe("/api/products/:id/scheduled-checks", () => {
             },
             block: "cannot_run",
           },
+          results: [
+            {
+              id: 2,
+              finishedAt: at,
+              outcome: "cannot_run",
+              reason: "timed_out",
+              workItem: null,
+            },
+            {
+              id: 1,
+              finishedAt: at,
+              outcome: "item_added",
+              reason: null,
+              workItem: { id: ID, number: 7 },
+            },
+          ],
         },
       ],
     });
@@ -5024,6 +5044,22 @@ describe("/api/products/:id/scheduled-checks", () => {
                 reason: "timed_out",
               },
             },
+            results: [
+              {
+                id: 2,
+                finishedAt: at.toISOString(),
+                outcome: "cannot_run",
+                reason: "timed_out",
+                workItem: null,
+              },
+              {
+                id: 1,
+                finishedAt: at.toISOString(),
+                outcome: "item_added",
+                reason: null,
+                workItem: { id: ID, number: 7 },
+              },
+            ],
           },
         ],
       },
@@ -5041,6 +5077,7 @@ describe("/api/products/:id/scheduled-checks", () => {
           registration: null,
           setting: null,
           progress: null,
+          results: [],
         },
       ],
     });
@@ -5057,6 +5094,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             registration: null,
             setting: null,
             progress: null,
+            results: [],
           },
         ],
       },

@@ -34,7 +34,7 @@ export function toCandidateListResponse(list: CachedCandidates) {
  * 定期の確認の1行を、応答の形にする。
  *
  * @param check 定期の確認の1行。
- * @returns 登録(`registration`)と、人が決めた流し方(`setting`)と、流した様子(`progress`)。流し方に、リポジトリと名前は重ねない。
+ * @returns 登録(`registration`)と、人が決めた流し方(`setting`)と、流した様子(`progress`)と、最近の結果(`results`、新しい順)。流し方に、リポジトリと名前は重ねない。
  */
 export function toScheduledCheckResponse(check: ListedScheduledCheck) {
   const { setting, progress } = check;
@@ -72,6 +72,16 @@ export function toScheduledCheckResponse(check: ListedScheduledCheck) {
                   },
             block: progress.block,
           },
+    results: check.results.map((result) => ({
+      id: result.id,
+      finishedAt: result.finishedAt.toISOString(),
+      outcome: result.outcome,
+      reason: result.reason,
+      workItem:
+        result.workItem === null
+          ? null
+          : { id: result.workItem.id, number: result.workItem.number },
+    })),
   };
 }
 

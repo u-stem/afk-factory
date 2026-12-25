@@ -302,9 +302,7 @@ export function scheduledCheckSettingText(
   return parts.join("、");
 }
 
-type LastResult = NonNullable<
-  NonNullable<ScheduledCheckRow["progress"]>["last"]
->;
+type Result = Pick<ScheduledCheckRow["results"][number], "outcome" | "reason">;
 
 // 1回の結果の語。`problem` と `failed` は、作業項目を足さなかった前の版が残した結果である。
 const OUTCOME_TEXTS = {
@@ -317,7 +315,7 @@ const OUTCOME_TEXTS = {
   cannot_run: "動かせない",
   interrupted: "途切れた",
   failed: "失敗",
-} as const satisfies Record<LastResult["outcome"], string>;
+} as const satisfies Record<Result["outcome"], string>;
 
 // 動かせなかった訳。結果の語の後ろに、括弧で添える。
 const REASON_TEXTS = {
@@ -327,11 +325,35 @@ const REASON_TEXTS = {
   timed_out: "setup かコマンドが、時間の上限を超えた",
   not_started: "コマンドを起動できなかった",
   internal_error: "ファクトリーで誤りが起きた",
-} as const satisfies Record<NonNullable<LastResult["reason"]>, string>;
+} as const satisfies Record<NonNullable<Result["reason"]>, string>;
 
-function resultText({ outcome, reason }: LastResult): string {
+function resultText({ outcome, reason }: Result): string {
   const word = OUTCOME_TEXTS[outcome];
   return reason === null ? word : `${word}（${REASON_TEXTS[reason]}）`;
+}
+
+/**
+ * 定期の確認の、最近の結果の文。
+ *
+ * @param results 最近の結果。新しい順。
+ * @param now 今の時刻。
+ * @returns 渡した順の、時刻と結果の文。`workItem` は、足した作業項目へのリンクに使う ID と番号の文で、項目がなければ null。
+ */
+export function scheduledCheckResultTexts(
+  results: ScheduledCheckRow["results"],
+  now: Date,
+): readonly {
+  readonly id: number;
+  readonly at: string;
+  readonly text: string;
+  readonly workItem: { readonly id: string; readonly text: string } | null;
+}[] {
+  return results.map(({ id, finishedAt, outcome, reason, workItem }) => ({
+    id,
+    at: formatDateTime(new Date(finishedAt), now),
+    text: resultText({ outcome, reason }),
+    workItem: workItem && { id: workItem.id, text: `#${workItem.number}` },
+  }));
 }
 
 // 予定の時刻が来ても、流さないと分かっている状態。
