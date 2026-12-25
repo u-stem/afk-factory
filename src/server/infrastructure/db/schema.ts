@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// 「ない」に意味がある列のほかは、NOT NULL にする。NULL が何を表すかは、docs/development/database.md のそれぞれの表にある。
+// 「ない」に意味がある列のほかは、NOT NULL にする。NULL が何を表すかは、列のコメントか、docs/development/database.md のそれぞれの表にある。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
