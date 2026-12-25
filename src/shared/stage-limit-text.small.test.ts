@@ -248,13 +248,13 @@ describe("reviewTotalText", () => {
 describe("stageTotalText", () => {
   test("tells both when both are over", () => {
     expect(stageTotalText(DEFAULTS, RUN)).toBe(
-      "工程の上限の合計は88分と21.5米ドルで、1回の実行の上限の60分と10米ドルを超えます。",
+      "工程の上限の合計は88分と24米ドルで、1回の実行の上限の60分と10米ドルを超えます。",
     );
   });
 
   test("tells only the money when only the money is over", () => {
     expect(stageTotalText(DEFAULTS, { ...RUN, timeLimitMinutes: 88 })).toBe(
-      "工程の上限の合計は21.5米ドルで、1回の実行の上限の10米ドルを超えます。",
+      "工程の上限の合計は24米ドルで、1回の実行の上限の10米ドルを超えます。",
     );
   });
 
@@ -271,7 +271,7 @@ describe("stageTotalText", () => {
 
   test("is undefined when neither is over", () => {
     expect(
-      stageTotalText(DEFAULTS, { timeLimitMinutes: 88, budgetUsd: 21.5 }),
+      stageTotalText(DEFAULTS, { timeLimitMinutes: 88, budgetUsd: 24 }),
     ).toBeUndefined();
   });
 });

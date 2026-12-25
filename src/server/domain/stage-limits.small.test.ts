@@ -37,7 +37,7 @@ describe("stageLimitsOf", () => {
       refutationAnswer: { capUsd: 1, capMs: 300_000 },
       mockup: { capUsd: 2, capMs: 600_000 },
       prePrReview: { capUsd: 2, capMs: 600_000 },
-      prePrReviewTotal: { capUsd: 5, capMs: 1_200_000 },
+      prePrReviewTotal: { capUsd: 7.5, capMs: 1_200_000 },
       prePrFix: { capUsd: 4, capMs: 900_000 },
       claimCheck: { capUsd: 0.5, capMs: 180_000 },
     });

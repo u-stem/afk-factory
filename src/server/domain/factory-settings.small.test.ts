@@ -51,7 +51,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       mockupTimeMinutes: 10,
       prePrReviewBudgetUsd: 2,
       prePrReviewTimeMinutes: 10,
-      prePrReviewTotalBudgetUsd: 5,
+      prePrReviewTotalBudgetUsd: 7.5,
       prePrReviewTotalTimeMinutes: 20,
       prePrFixBudgetUsd: 4,
       prePrFixTimeMinutes: 15,

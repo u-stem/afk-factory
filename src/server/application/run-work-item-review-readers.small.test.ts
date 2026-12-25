@@ -31,6 +31,9 @@ const NOW = new Date("2026-12-24T09:00:00.000Z");
 const AT = { runId: "run-1", headSha: HEAD };
 const PATCH = "/data/runs/run-1/pre-pr-review.patch";
 
+// 残りが足りないときの動きを確かめるために、全員が上限まで使うと足りない額にする。既定を変えても、確かめる中身を変えないため、既定は使わない。
+const TIGHT_TOTAL = { capUsd: 5, capMs: 20 * 60_000 };
+
 const COMPLETED = {
   kind: "completed",
   sessionId: "session-x",
@@ -152,7 +155,11 @@ function setUp(
   };
   const context = fakeContext(NOW, {
     methods: [{ name: "afk-review-security.md", content: "Look at our keys." }],
-    stageLimits: { ...fakeContext(NOW).stageLimits, ...options.limits },
+    stageLimits: {
+      ...fakeContext(NOW).stageLimits,
+      prePrReviewTotal: TIGHT_TOTAL,
+      ...options.limits,
+    },
     usage: {
       ...fakeContext(NOW).usage,
       budgetLeft: () => afterFirst()?.budgetUsd ?? options.budgetLeft ?? 100,
@@ -517,6 +524,29 @@ describe("readChange with more aspects", () => {
     expect(world.readers.list(AT)).toHaveLength(3);
   });
 
+  test("has enough by default for four readers and the coordinator at their caps", async () => {
+    const { prePrReviewTotal } = fakeContext(NOW).stageLimits;
+    const world = setUp(
+      [
+        { ...THREE[0], costUsd: 2 },
+        { ...THREE[1], costUsd: 1.5 },
+        { ...THREE[2], costUsd: 1.5 },
+        { costUsd: 1.5 },
+        coordinated(),
+      ],
+      {
+        aspects: ["acceptance", "impact", "design", "ui", "security"],
+        limits: { prePrReviewTotal },
+      },
+    );
+
+    await world.read();
+
+    expect(
+      world.opened.map((options) => options?.cap?.budgetUsd?.toFixed(2)),
+    ).toEqual(["2.00", "3.50", "5.00", "6.50", "7.50"]);
+  });
+
   test("shares the total that was set among the readers", async () => {
     const world = setUp(
       [
@@ -534,7 +564,7 @@ describe("readChange with more aspects", () => {
 
     await world.read();
 
-    // 4 - 2.3 - 1 = 0.7 では、3人目を起こさない。既定の5米ドルなら、起こす。
+    // 4 - 2.3 - 1 = 0.7 では、3人目を起こさない。ほかのテストの5米ドルなら、起こす。
     expect([
       world.outcomes().at(-1),
       world.opened[0]?.cap?.budgetUsd,
