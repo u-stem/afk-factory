@@ -9,6 +9,7 @@ import { readIssueLeftover } from "@/server/application/read-issue-leftover";
 import { progressOf } from "@/server/domain/away";
 import { judgeFindingFix } from "@/server/domain/finding-fix-status";
 import { resumeOrder } from "@/server/domain/next-work-item";
+import { costBreakdownOf } from "@/server/domain/run-cost";
 import {
   effortsOfLaunches,
   hasModelMismatch,
@@ -41,6 +42,7 @@ import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { modelAndEffortText } from "@/shared/effort-text";
+import { costBreakdownRows } from "@/shared/run-cost-text";
 
 import { FIX_WAITING_REVIEW_KEY } from "./finding-fix-wait";
 import { buildShowcase, type Showcase } from "./showcase";
@@ -463,6 +465,35 @@ describe("the showcase of the launches", () => {
         efforts: effortsOfLaunches(launches, false),
       }),
     ).toBe(text);
+  });
+
+  test("has a succeeded run whose breakdown has a mixed step, a step without a record and a cost that is not recorded", () => {
+    const runId = showcase.ids.runs["review-1"] ?? "";
+    const launches =
+      createSqliteRunLaunchRepository(db)
+        .listByWorkItem(showcase.ids.items["review"] ?? "")
+        .get(runId) ?? [];
+    const breakdown = costBreakdownOf(launches, {
+      costUsd: createSqliteRunRepository(db).findById(runId)?.costUsd ?? 0,
+      running: false,
+    });
+
+    expect(
+      breakdown === null
+        ? []
+        : costBreakdownRows(breakdown, "feature").map(({ step, cost }) => [
+            step,
+            cost,
+          ]),
+    ).toEqual([
+      ["実装", "$2.60"],
+      ["実装", "$2.30"],
+      ["実装", "$0.30"],
+      ["直し", "$0.35"],
+      ["PR 前のレビュー", "$0.25"],
+      ["本文の確かめ", "記録なし"],
+      ["内訳の記録なし", "$0.22"],
+    ]);
   });
 });
 

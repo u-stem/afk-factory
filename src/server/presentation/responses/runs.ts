@@ -227,6 +227,8 @@ export function toRunResponse(run: ListedRun) {
     modelMismatch: run.modelMismatch,
     // 頼んだ effort(`requested`)と、実際に使われた effort(`actual`)の組。起動した順(1つの起動の中では、費用の高い順)で、重ねない。`pending` は、起動の終わりを待っていて、実際の値が後で分かりうるか。実際の値は、エージェントの実行が送った記録から読み、名前の形を確かめた値である。画面と CLI が、モデルの隣に出す。MCP の入口には出さない。
     efforts: run.efforts,
+    // 実行の費用の、工程ごとの内訳。`steps` は最初に起動した順の工程で、`label` は起動の名前(工程名は `launchLabelOf` が決める)、`parts` はモデルと effort の組ごとの費用。`unrecordedUsd` は、内訳に記録のない分。金額の null は、記録がないこと。モデルと effort の名前は、エージェントの実行が送った記録から読み、形を確かめた値である。集計を持つ起動がなければ null。画面と CLI が、回の中と実行の行の下に出す。MCP の入口には出さない。
+    costBreakdown: run.costBreakdown,
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,

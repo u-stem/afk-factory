@@ -138,6 +138,7 @@ const LISTED_RUN: ListedRun = {
   models: [],
   modelMismatch: false,
   efforts: [],
+  costBreakdown: null,
   requirements: null,
   design: null,
   designRefutation: null,
@@ -6479,6 +6480,7 @@ describe("GET /api/work-items/:id/runs", () => {
             models: [],
             modelMismatch: false,
             efforts: [],
+            costBreakdown: null,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -6559,6 +6561,30 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(result).toMatchObject({
       status: 200,
       body: { items: [{ efforts }] },
+    });
+  });
+
+  test("returns the cost of each step of a run", async () => {
+    const costBreakdown = {
+      steps: [
+        {
+          label: "drawing_mockup" as const,
+          costUsd: 0.35,
+          parts: [{ model: "claude-opus-5-6", effort: null, costUsd: 0.35 }],
+        },
+        { label: "claim_checking" as const, costUsd: null, parts: [] },
+      ],
+      unrecordedUsd: 0.2,
+    };
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, costBreakdown }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: { items: [{ costBreakdown }] },
     });
   });
 

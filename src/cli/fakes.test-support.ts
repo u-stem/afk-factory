@@ -490,6 +490,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     models: [],
     modelMismatch: false,
     efforts: [],
+    costBreakdown: null,
     changeRequest: null,
     ...overrides,
   };

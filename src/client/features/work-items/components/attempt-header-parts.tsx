@@ -86,7 +86,7 @@ export function AttemptReportNote({
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
 // - 既定のブランチを取り込んだ実行であること(`resolvesConflictLines`)
 // - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
-// - 起動に使った claude の版と、前の回からの変更(`attemptVersionLine`)。見出しの数字には足さない。成功した回は開けないので、本文ではなく、見出しの下に置く
+// - 起動に使った claude の版と、前の回からの変更(`attemptVersionLine`)。見出しの数字には足さない。開けない回と、閉じた回でも読めるように、本文ではなく、見出しの下に置く
 // - 動いたモデルと、実際に使われた effort(`modelAndEffortText`)。起動の記録がある回すべてに出し、置き場は版の行と同じ
 export function AttemptNote({ text }: { text: string }) {
   return (

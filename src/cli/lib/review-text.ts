@@ -49,6 +49,11 @@ export const RUN_TEXT: Readonly<
     kind: "shown",
     why: "The effort that the factory asked for, and the name of the one that was used, limited to 100 characters without spaces.",
   },
+  // モデルと effort の名前は、`efforts` の実際の値と同じ形に絞ってある。
+  costBreakdown: {
+    kind: "shown",
+    why: "The cost of each step, with the names of the model and the effort that were used, limited to 100 characters without spaces.",
+  },
   noCommitEnding: { kind: "shown", why: FACTORY },
   resolvesConflict: { kind: "shown", why: FACTORY },
   report: {

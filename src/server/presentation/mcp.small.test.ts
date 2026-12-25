@@ -214,6 +214,7 @@ const FAILED_RUN: ListedRun = {
   models: [],
   modelMismatch: false,
   efforts: [],
+  costBreakdown: null,
   requirements: null,
   design: null,
   designRefutation: null,

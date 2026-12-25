@@ -1,5 +1,5 @@
 /**
- * エージェントの起動の記録の見本。回の見出しの下に出る、動いたモデルと、実際に使われた effort の行に写る。
+ * エージェントの起動の記録の見本。回の見出しの下に出る、動いたモデルと、実際に使われた effort の行と、回の中の費用の内訳に写る。
  *
  * 行が書き分ける状態のうち、終わった実行で起きるものを、1つずつ足す。起動中の状態は、進行中の実行を書けないので、見せられない。
  * 記録のない実行も残す。行が出ないことを見せるため。
@@ -33,7 +33,7 @@ type Launch = Pick<
 
 // 実行の鍵ごとの起動。費用の合計は、実行の費用(`implementation.ts`)を超えない。
 const LAUNCHES: Readonly<Record<string, readonly Launch[]>> = {
-  // 指定なし。補助の呼び出しは、effort を持たない。
+  // 指定なし。補助の呼び出しは、effort を持たない。費用の内訳には、混ざった工程と、記録のない工程と、内訳の記録のない分が出る。
   "review-1": [
     {
       label: "implementing",
@@ -50,7 +50,21 @@ const LAUNCHES: Readonly<Record<string, readonly Launch[]>> = {
       requestedModel: null,
       requestedEffort: null,
       model: OPUS,
-      calls: [[OPUS, "medium", 0.6]],
+      calls: [[OPUS, "medium", 0.35]],
+    },
+    {
+      label: "pre_reviewing",
+      requestedModel: null,
+      requestedEffort: null,
+      model: OPUS,
+      calls: [[OPUS, "medium", 0.25]],
+    },
+    {
+      label: "claim_checking",
+      requestedModel: null,
+      requestedEffort: null,
+      model: OPUS,
+      calls: [],
     },
   ],
   // 指定したが、直しだけが違う effort で動いた。
