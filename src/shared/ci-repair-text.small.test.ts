@@ -148,6 +148,56 @@ describe("ciRepairNotice", () => {
       "原因は調べていません。ファクトリーが CI を一度流し直しました。",
     ],
     [
+      "a fix that goes on",
+      { state: "fixing", cause: "pull_request" },
+      "CI の失敗を直しています",
+      "この PR の変更が原因です。",
+    ],
+    [
+      "a fix that merges the default branch",
+      { state: "fixing", cause: "base_combination" },
+      "CI の失敗を直しています",
+      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが既定のブランチを取り込んで直しています。",
+    ],
+    [
+      "a pushed fix that merged the default branch, after a rerun",
+      { state: "pushed", cause: "base_combination", rerun: true },
+      "CI の失敗を直して push しました",
+      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが CI を一度流し直しました。ファクトリーが既定のブランチを取り込んで直しました。",
+    ],
+    [
+      "a fix that pushed nothing",
+      {
+        state: "gave_up",
+        cause: "base_combination",
+        reason: "fix_not_pushed",
+      },
+      "PR の CI が落ちています",
+      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが CI の修正を始めましたが、何も push せずに終わりました。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    ],
+    [
+      "a failure that passed after the fix was withdrawn",
+      { state: "recovered", cause: "pull_request", reason: "fix_withdrawn" },
+      "落ちた CI は、その後に通りました",
+      "この PR の変更が原因です。CI の修正の依頼が、始まる前に取り消されました。",
+    ],
+    [
+      "a run that declined only the fix",
+      { state: "superseded", cause: "pull_request" },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "この PR の変更が原因です。ファクトリーは CI の修正を見送り、一緒に頼まれたほかの変更だけを push しました。",
+    ],
+    [
+      "a cause that an earlier version did not fix",
+      {
+        state: "superseded",
+        cause: "base_combination",
+        reason: "repair_unsupported",
+      },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "既定のブランチの新しい変更との組み合わせが原因です。",
+    ],
+    [
       "a failure that passed later",
       { state: "recovered", reason: "auto_run_off" },
       "落ちた CI は、その後に通りました",

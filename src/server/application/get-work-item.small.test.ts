@@ -1228,17 +1228,22 @@ describe("createGetWorkItem", () => {
   });
 
   test.each([
-    ["in_review", 1],
-    ["done", 0],
+    ["in_review", "gave_up", 1],
+    ["in_review", "fixing", 1],
+    ["running", "fixing", 1],
+    ["paused", "fixing", 1],
+    ["running", "gave_up", 0],
+    ["paused", "pushed", 0],
+    ["done", "gave_up", 0],
   ] as const)(
-    "tells the failed CI of the pull request only in review: %s",
-    (status, count) => {
+    "tells the failed CI of the pull request in review and while it is fixed: %s, %s",
+    (status, state, count) => {
       const failure: CiRepair = {
         id: "repair-1",
         workItemId: "id-1",
         originRunId: RUN.id,
         headSha: "a".repeat(40),
-        state: "gave_up",
+        state,
         cause: "undecided",
         reason: "cause_undecided",
         rerun: null,
@@ -1258,6 +1263,18 @@ describe("createGetWorkItem", () => {
       expect(getWorkItem("id-1")?.ciRepairs).toHaveLength(count);
     },
   );
+
+  test("tells no failed CI while the first run makes the pull request", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "running" },
+      undefined,
+      null,
+      undefined,
+      [RUN],
+    );
+
+    expect(getWorkItem("id-1")?.ciRepairs).toEqual([]);
+  });
 
   test("answers the detail when the re-review record of the review cannot be read", () => {
     const rereviewError = new Error("Invalid fix re-review row");

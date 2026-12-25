@@ -80,7 +80,7 @@ import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { QueryBackoff } from "@/server/application/query-backoff";
 import type { ReadOriginRequest } from "@/server/application/read-origin-request";
-import type { ReviewCi } from "@/server/application/review-ci";
+import type { FailedCheckLog, ReviewCi } from "@/server/application/review-ci";
 import type { ReviewFacts } from "@/server/application/review-facts";
 import type { RunControl, RunStop } from "@/server/application/run-control";
 import type {
@@ -723,7 +723,7 @@ export type ConflictResolutionContext = {
   readonly headSha: string;
   /** マージした、既定のブランチの先頭(`target_sha`)。きれいなマージのコミットの第2の親になる。 */
   readonly targetSha: string;
-  /** 自動のマージが、衝突と判定したもの。空なら、衝突なしに取り込めたが、GitHub が衝突と判断し続けた実行である(`mergedCleanly`)。 */
+  /** 自動のマージが、衝突と判定したもの。空なら、衝突なしに取り込めた実行である(`mergedCleanly`)。 */
   readonly conflicts: readonly MergeConflict[];
   /**
    * きれいなマージのコミットの作者にする、利用者の git の名前とメールアドレス。
@@ -735,7 +735,7 @@ export type ConflictResolutionContext = {
 /**
  * 衝突なしに取り込めた既定のブランチを、push するための実行かを答える。
  *
- * 手元では衝突がなく、GitHub が衝突していると判断し続けた PR の実行である。エージェントに解消させるものがない。
+ * 手元では衝突がなく、GitHub が衝突していると判断し続けた PR の実行か、落ちた CI の修正のために取り込んだ実行である。エージェントに解消させるものがない。
  *
  * @param context 準備を終えた実行の、マージの材料。
  */
@@ -839,6 +839,12 @@ export type RunContext = {
   readonly resolution: ConflictResolutionContext | null;
   /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。ほかは null。 */
   readonly review: ReviewContext | null;
+  /**
+   * 既定のブランチを取り込む前に読んだ、落ちた CI の、失敗したチェックごとのログ。
+   *
+   * 組み合わせが原因の CI の修正は、ログを読めないときに取り込まないよう、準備で先に読む。ほかの実行と、再開した実行は持たず、最初の頼みの直前に読む。
+   */
+  readonly ciLogs?: readonly FailedCheckLog[] | undefined;
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
   /** この実行のために書いた拡張のフォルダ(`ext/`)の絶対パス。手法のファイルの場所を、頼みの文に書くために使う。 */

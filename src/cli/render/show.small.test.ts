@@ -3090,7 +3090,8 @@ describe("renderDetail", () => {
   });
 
   describe("the line of a run that also resolves the conflict", () => {
-    const LINE = "    この回は既定のブランチとの衝突の解消も含みます。";
+    const LINE =
+      "    この回は既定のブランチの取り込みと、衝突があればその解消も含みます。";
 
     test("follows the row of the run", () => {
       const revision = run({

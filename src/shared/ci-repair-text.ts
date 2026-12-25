@@ -96,7 +96,20 @@ const REFUSED_ADVICE_TEXT =
   "gh のログインに、Actions への書き込みの権限があるかも確かめてください";
 const RERUN_TEXT = "ファクトリーが CI を一度流し直しました";
 
-// 流し直しの結果を言う理由。終わった失敗でも、流し直したことの代わりに、この理由の文を出す。
+// 組み合わせが原因の失敗を、直している間と、直した後に、原因に続ける文。
+const MERGING_TEXT = "ファクトリーが既定のブランチを取り込んで直しています";
+const MERGED_TEXT = "ファクトリーが既定のブランチを取り込んで直しました";
+// ほかの依頼と一緒の実行が、CI の修正だけを見送って push したときの文。
+const FIX_DECLINED_TEXT =
+  "ファクトリーは CI の修正を見送り、一緒に頼まれたほかの変更だけを push しました";
+
+// 修正の結果を言う理由。理由の文が原因を言わないので、原因に続けて出す。終わった失敗でも出す。
+const FIX_RESULTS: readonly (Reason | null)[] = [
+  "fix_withdrawn",
+  "fix_not_pushed",
+];
+
+// 流し直しの結果を言う理由。理由の文が原因も言う。終わった失敗でも、流し直したことの代わりに、この理由の文を出す。
 const RERUN_RESULTS: readonly (Reason | null)[] = [
   "rerun_failed",
   "rerun_refused",
@@ -142,17 +155,43 @@ export type CiRepairNotice = {
 function detailOf(repair: CiRepair, runsAgain = false): string {
   const why = whyText(repair);
   if (repair.state === "detected") return `${why ?? LOOKING_TEXT}。`;
-  if (repair.state === "gave_up") {
-    if (runsAgain) return `${causeSentence(repair)}${RUNNING_AGAIN_TEXT}。`;
-    const advice = `${why === null ? "" : `${why}。`}${ADVICE_TEXT}。`;
-    return repair.reason === "rerun_refused"
-      ? `${advice}${REFUSED_ADVICE_TEXT}。`
-      : advice;
-  }
+  if (repair.state !== "gave_up") return doneSentences(repair);
+  if (runsAgain) return `${doneSentences(repair)}${RUNNING_AGAIN_TEXT}。`;
+  const told = FIX_RESULTS.includes(repair.reason)
+    ? doneSentences(repair)
+    : why === null
+      ? ""
+      : `${why}。`;
+  return `${told}${ADVICE_TEXT}。${
+    repair.reason === "rerun_refused" ? `${REFUSED_ADVICE_TEXT}。` : ""
+  }`;
+}
+
+// 原因と、ファクトリーがしたことと、その結果。
+function doneSentences(repair: CiRepair): string {
+  if (RERUN_RESULTS.includes(repair.reason)) return `${whyText(repair)}。`;
   // 流し直している間は、題が、流し直していることを言う。
-  if (!repair.rerun || repair.state === "rerun") return causeSentence(repair);
-  const result = RERUN_RESULTS.includes(repair.reason) ? why : null;
-  return `${result ?? `${causeSentence(repair)}${RERUN_TEXT}`}。`;
+  const rerun = repair.rerun && repair.state !== "rerun" ? RERUN_TEXT : null;
+  return [
+    causeSentence(repair),
+    ...[rerun, fixText(repair)].flatMap((text) =>
+      text === null ? [] : [`${text}。`],
+    ),
+  ].join("");
+}
+
+// 修正について、題が言わないこと。なければ null。
+function fixText(repair: CiRepair): string | null {
+  const { state, cause, reason } = repair;
+  if (FIX_RESULTS.includes(reason)) return whyText(repair);
+  const fixable = cause === "pull_request" || cause === "base_combination";
+  // 直すと決めた失敗が、理由なしに先頭の替わりで終わるのは、修正の実行が、CI の修正だけを見送って push したときだけである(`judgeCiFix`)。
+  if (state === "superseded" && fixable && reason === null) {
+    return FIX_DECLINED_TEXT;
+  }
+  if (cause !== "base_combination") return null;
+  if (state === "fixing") return MERGING_TEXT;
+  return state === "pushed" ? MERGED_TEXT : null;
 }
 
 // 終わった失敗と、直している失敗の、原因の文。始めなかった理由は、もう当てはまらないので、言わない。

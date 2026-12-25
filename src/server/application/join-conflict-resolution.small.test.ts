@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createJoinableStatus,
   isJoinedResolution,
+  mergedForCi,
   type OpenPullRequestStatus,
 } from "@/server/application/join-conflict-resolution";
 import type { ChangeRequestMark } from "@/server/application/ports/change-request-repository";
@@ -186,27 +187,81 @@ describe("createJoinableStatus", () => {
   });
 });
 
-describe("isJoinedResolution", () => {
-  const entry = (kind: ChangeRequestEntry["kind"]): ChangeRequestEntry => ({
-    id: "entry-1",
-    kind,
-    github: null,
-    body: "",
-    reply: null,
-  });
+const MERGED = { headSha: "head" };
 
+const entryOf = (
+  kind: ChangeRequestEntry["kind"],
+  ci?: ChangeRequestEntry["ci"],
+): ChangeRequestEntry => ({
+  id: "entry-1",
+  kind,
+  github: null,
+  body: "",
+  reply: null,
+  ...(ci === undefined ? {} : { ci }),
+});
+
+describe("isJoinedResolution", () => {
   test.each([
     [null, "screen", false],
-    [{}, "screen", true],
-    [{}, "review_finding", true],
-    [{}, "conflict", false],
-    [{}, "auto_conflict", false],
+    [MERGED, "screen", true],
+    [MERGED, "review_finding", true],
+    [MERGED, "conflict", false],
+    [MERGED, "auto_conflict", false],
   ] as const)(
     "for the resolution %p and a %s entry, it is %p",
     (resolution, kind, joined) => {
-      expect(isJoinedResolution(resolution, { entries: [entry(kind)] })).toBe(
+      expect(isJoinedResolution(resolution, { entries: [entryOf(kind)] })).toBe(
         joined,
       );
     },
   );
+});
+
+describe("mergedForCi", () => {
+  const combination = { headSha: "head", baseCombination: true };
+
+  test.each<
+    [
+      string,
+      typeof MERGED | null,
+      ChangeRequestEntry["ci"],
+      { forCi: boolean; joined: boolean },
+    ]
+  >([
+    [
+      "a combination with the default branch",
+      MERGED,
+      combination,
+      { forCi: true, joined: false },
+    ],
+    [
+      "a run without a merge",
+      null,
+      combination,
+      { forCi: false, joined: false },
+    ],
+    [
+      "a cause in the pull request",
+      MERGED,
+      { headSha: "head", baseCombination: false },
+      { forCi: false, joined: true },
+    ],
+    [
+      "a failure of an earlier head",
+      MERGED,
+      { headSha: "old", baseCombination: true },
+      { forCi: false, joined: true },
+    ],
+    ["a missing record", MERGED, null, { forCi: false, joined: true }],
+  ])("tells the merge for %s", (_name, resolution, ci, expected) => {
+    const request = {
+      entries: [entryOf("screen"), entryOf("auto_ci", ci)],
+    };
+
+    expect({
+      forCi: mergedForCi(resolution, request),
+      joined: isJoinedResolution(resolution, request),
+    }).toEqual(expected);
+  });
 });

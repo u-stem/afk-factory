@@ -14,6 +14,7 @@ import { judgeAutoResolution } from "@/server/domain/auto-resolution";
 import {
   asksToResolveConflict,
   type ChangeRequest,
+  needsBaseForCi,
 } from "@/server/domain/change-request";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
@@ -99,14 +100,36 @@ export function createJoinableStatus(
  * 修正の実行が、頼まれていない衝突の解消を載せているかを答える。
  *
  * 衝突の解消の中身を持つ依頼は、解消を頼まれているので、当たらない。
+ * 落ちた CI の修正のために取り込んだ実行(`mergedForCi`)も、当たらない。取り込みが、直しの一部だからである。
  * 載せた解消は、依頼の中身に足さない。人の依頼の数え方、GitHub への返信、通知を変えないためである。
  *
  * @param resolution 準備で決まった、マージの材料。取り込んでいなければ null。
  * @param request 実行を始めた修正依頼。
  */
 export function isJoinedResolution(
-  resolution: object | null,
+  resolution: { readonly headSha: string } | null,
   request: Pick<ChangeRequest, "entries">,
 ): boolean {
-  return resolution !== null && !asksToResolveConflict(request.entries);
+  return (
+    resolution !== null &&
+    !asksToResolveConflict(request.entries) &&
+    !mergedForCi(resolution, request)
+  );
+}
+
+/**
+ * 修正の実行が、落ちた CI の修正のために、既定のブランチを取り込んだかを答える。
+ *
+ * 衝突の解消も頼まれた依頼でも、CI の修正が取り込みを要るなら、真である。
+ *
+ * @param resolution 準備で決まった、マージの材料。取り込んでいなければ null。
+ * @param request 実行を始めた修正依頼。
+ */
+export function mergedForCi(
+  resolution: { readonly headSha: string } | null,
+  request: Pick<ChangeRequest, "entries">,
+): boolean {
+  return (
+    resolution !== null && needsBaseForCi(request.entries, resolution.headSha)
+  );
 }

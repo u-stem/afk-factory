@@ -1,4 +1,7 @@
-import { isJoinedResolution } from "@/server/application/join-conflict-resolution";
+import {
+  isJoinedResolution,
+  mergedForCi,
+} from "@/server/application/join-conflict-resolution";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import {
   askInForm,
@@ -20,6 +23,7 @@ import {
   type ChangeRequest,
   type ChangeRequestEntry,
   type ChangeRequestReplyKind,
+  CLEAN_MERGE_FOR_CI_REPLY_BODY,
   CLEAN_MERGE_REPLY_BODY,
   CONFLICT_GONE_REPLY_BODY,
   CONFLICT_UNCONFIRMED_REPLY_BODY,
@@ -131,6 +135,7 @@ function replyOf(
  * 衝突なしに取り込めたマージのコミットを push した後に、衝突の解消の依頼の答えを、決まった文で保存する。
  *
  * push の前に保存すると、push しなかった実行にも「push しました」が残るためである。ほかの実行では、何もしない。
+ * 落ちた CI の修正のために取り込んだ実行は、GitHub の判断を確かめていないので、それに触れない文にする。
  *
  * @param context push を終えた、修正の実行。
  * @param request 実行を始めた修正依頼。
@@ -139,12 +144,15 @@ export function recordPushedMergeReplies(
   context: RunContext,
   request: ChangeRequest,
 ): void {
+  const body = mergedForCi(context.resolution, request)
+    ? CLEAN_MERGE_FOR_CI_REPLY_BODY
+    : CLEAN_MERGE_REPLY_BODY;
   const replies = request.entries
     .filter((entry) => awaitsPush(context, entry))
     .map((entry) => ({
       entryId: entry.id,
       kind: "fix" as const,
-      body: CLEAN_MERGE_REPLY_BODY,
+      body,
     }));
   if (replies.length === 0) return;
   const { changeRequests, clock } = context.deps;
@@ -301,6 +309,7 @@ export async function recordEntryReplies(
             bodyAsk,
             form,
             isJoinedResolution(context.resolution, request),
+            mergedCleanly(context) && mergedForCi(context.resolution, request),
           ),
         jsonSchema: deps.entryReplies.jsonSchema,
         purpose: "text",

@@ -523,6 +523,14 @@ export const CONFLICT_UNCONFIRMED_REPLY_BODY =
 export const CLEAN_MERGE_REPLY_BODY =
   "既定のブランチを取り込み、マージのコミットを PR に push しました。手元では衝突なしに取り込めましたが、GitHub は衝突していると判断していました。";
 
+/**
+ * 衝突の解消の依頼の中身に、落ちた CI の修正のために取り込んだ既定のブランチを push した後に返す答えの文。
+ *
+ * CI の修正のための取り込みは、GitHub の判断を確かめずに行うので、`CLEAN_MERGE_REPLY_BODY` と違い、GitHub の判断には触れない。push が通る前には書かない。
+ */
+export const CLEAN_MERGE_FOR_CI_REPLY_BODY =
+  "既定のブランチを取り込み、マージのコミットを PR に push しました。手元では、衝突なしに取り込めました。";
+
 export const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
 
 /**
@@ -726,7 +734,29 @@ export function findingLocation(
 export type CiEntryOrigin = {
   /** CI が落ちた、PR の先頭のコミット。修正の実行の準備が、先頭と照らす。 */
   readonly headSha: string;
+  /** 原因が、取り込み先の新しい変更との組み合わせか(`ci-repair.ts` の `base_combination`)。真なら、修正の実行が、既定のブランチを取り込んでから直す。 */
+  readonly baseCombination: boolean;
 };
+
+/**
+ * 既定のブランチを取り込んでから直す、落ちた CI の修正が、依頼の中身にあるかを答える。
+ *
+ * CI が落ちたコミットから先頭が動いていれば、その修正は見送らせるので、当たらない。
+ *
+ * @param entries 依頼の中身。
+ * @param head 取り込む前の、PR のブランチの先頭。
+ */
+export function needsBaseForCi(
+  entries: readonly Pick<ChangeRequestEntry, "kind" | "ci">[],
+  head: string,
+): boolean {
+  return entries.some(
+    ({ kind, ci }) =>
+      isCiEntryKind(kind) &&
+      ci?.baseCombination === true &&
+      ci.headSha === head,
+  );
+}
 
 /** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
 export type ChangeRequestEntry = {

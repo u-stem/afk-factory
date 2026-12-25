@@ -414,7 +414,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
 // 準備が書いた `conflict_head_sha`(PR のブランチの先頭)と `target_sha`(既定のブランチの先頭)から、同じマージを、複製のオブジェクトだけで求め直す。
 // マージは決まった入力から同じ結果になるので、コミットは準備のときの範囲の起点(`base_sha`)と同じになる。違えば、止める。
 // 既定のブランチを取り込み直さない。マージし直すこともしない(値が変わるのを防ぐ)。
-// 衝突なしに取り込めた実行(`mergedCleanly`)は、衝突を0件として返す。準備で GitHub に確かめたので、聞き直さない。
+// 衝突なしに取り込めた実行(`mergedCleanly`)は、衝突を0件として返す。準備で GitHub に確かめたか、確かめが要らない取り込みなので、聞かない。
 async function resumedResolution(
   flow: RunFlow,
 ): Promise<ConflictResolutionContext | null> {
@@ -744,6 +744,7 @@ async function openSession(
     extension: prepared.extension,
     resolution: prepared.resolution,
     review: prepared.review,
+    ciLogs: prepared.ciLogs,
     record: extensions.record,
     extensionDir: extensions.dir,
     methods: merged.value.methods,
