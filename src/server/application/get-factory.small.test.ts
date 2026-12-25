@@ -989,6 +989,49 @@ describe("createGetFactory", () => {
       expect((await getFactory()).attention).toEqual([]);
     });
 
+    // 落ちた CI の修正の結果は、CI の失敗の人の出番が知らせる。二重に知らせない。
+    test.each(["request_answered", "request_declined"] as const)(
+      "lists nothing when a run fixed only the failed CI (%s)",
+      async (reason) => {
+        const { getFactory } = setUp({
+          answeredRevisions: [{ run: answered, reason }],
+          started: [startedWith("auto_ci")],
+        });
+
+        expect((await getFactory()).attention).toEqual([]);
+      },
+    );
+
+    test("lists nothing when a run that fixed only the failed CI failed", async () => {
+      const failed: Run = {
+        ...answered,
+        result: "failed",
+        failureKind: "branch_diverged",
+      };
+      const { getFactory } = setUp({
+        failedRevisions: [failed],
+        started: [startedWith("auto_ci")],
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test("still lists a failed run that a person also asked for", async () => {
+      const failed: Run = {
+        ...answered,
+        result: "failed",
+        failureKind: "branch_diverged",
+      };
+      const { getFactory } = setUp({
+        failedRevisions: [failed],
+        started: [startedWith("auto_ci", "screen")],
+      });
+
+      expect(kindsOf((await getFactory()).attention)).toEqual([
+        "change_request_failed",
+      ]);
+    });
+
     test("lists nothing when every entry was a finding of a review", async () => {
       const { getFactory } = setUp({
         answeredRevisions: [{ run: answered, reason: "request_answered" }],
@@ -1004,6 +1047,7 @@ describe("createGetFactory", () => {
         "an automatic request next to a typed entry",
         ["auto_conflict", "screen"],
       ],
+      ["a fix of the failed CI next to a typed entry", ["auto_ci", "screen"]],
       ["a typed entry", ["screen"]],
     ])("still lists %s", async (_case, entryKinds) => {
       const { getFactory } = setUp({

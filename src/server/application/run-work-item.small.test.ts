@@ -34,6 +34,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
@@ -1132,6 +1133,9 @@ function setUp(options: Options = {}) {
     pullRequestConflicts: { set: () => undefined },
     joinableStatus: async () => undefined,
     findingHolds: { labelOf: () => undefined },
+    ciJobs: { readHeadChecks: async () => ({ ok: true, value: null }) },
+    jobLogs: { readJobLog: async () => ({ ok: true, value: null }) },
+    githubBackoff: createQueryBackoff(),
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: RUNS_DIR },

@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CI_FIX_LIMIT,
   CI_REPAIR_REASONS,
   CI_REPAIR_STATES,
   CI_RERUN_APPEAR_MS,
+  ciDeclineReason,
+  type CiFixOutcome,
+  type CiFixProgress,
+  ciFixStreak,
   ciRepairActor,
   type CiRepairFacts,
   ciRerunTargets,
@@ -11,6 +16,7 @@ import {
   isCiRepairReason,
   isCiRepairState,
   isOpenCiRepair,
+  judgeCiFix,
   judgeCiRepair,
   judgeCiRerun,
 } from "@/server/domain/ci-repair";
@@ -29,6 +35,7 @@ const READY: CiRepairFacts = {
   approved: false,
   autoMerge: false,
   commentIntake: "active",
+  ciFixes: 0,
   review: "settled",
   queued: false,
   conflicting: false,
@@ -57,6 +64,7 @@ describe("judgeCiRepair", () => {
     ["auto merge", { autoMerge: true }, "review_state_unsafe"],
     ["an unreadable auto merge", { autoMerge: null }, "review_state_unsafe"],
     ["the limit", { commentIntake: "paused_limit" }, "limit_reached"],
+    ["the limit of the fixes", { ciFixes: CI_FIX_LIMIT }, "ci_fix_limit"],
     ["findings left", { review: "not_fixed" }, "findings_not_fixed"],
     ["unreadable records", { review: "unreadable" }, "state_unreadable"],
     ["a pending review", { review: "pending" }, "review_pending"],
@@ -86,6 +94,93 @@ describe("judgeCiRepair", () => {
     expect(judgeCiRepair({ ...READY, review: "pending", approved: true })).toBe(
       "review_state_unsafe",
     );
+  });
+});
+
+describe("ciFixStreak", () => {
+  const FIX = {
+    runId: "run",
+    withdrawn: false,
+    hasHumanEntry: false,
+    hasCiEntry: true,
+  };
+  const COMMENT = { ...FIX, hasCiEntry: false };
+  const HUMAN = { ...COMMENT, hasHumanEntry: true };
+  const QUEUED = { runId: null };
+
+  test.each<[string, Parameters<typeof ciFixStreak>[0], number]>([
+    ["no request", [], 0],
+    ["fixes with a comment between them", [FIX, COMMENT, FIX], 2],
+    ["fixes before a request of a person", [FIX, HUMAN, FIX, FIX], 1],
+    ["a person who added to a fix", [{ ...FIX, hasHumanEntry: true }, FIX], 0],
+    ["a queued fix", [{ ...FIX, ...QUEUED }, FIX], 1],
+    ["a queued request of a person", [{ ...HUMAN, ...QUEUED }, FIX, FIX], 0],
+    [
+      "requests withdrawn before they started",
+      [
+        { ...FIX, ...QUEUED, withdrawn: true },
+        { ...HUMAN, ...QUEUED, withdrawn: true },
+        FIX,
+      ],
+      1,
+    ],
+  ])("counts %s", (_name, marks, expected) => {
+    expect(ciFixStreak(marks)).toBe(expected);
+  });
+});
+
+describe("judgeCiFix", () => {
+  const RUN = { ended: true, pushed: true };
+
+  test.each<[string, Partial<CiFixProgress>, CiFixOutcome | null]>([
+    ["a queued fix", {}, null],
+    ["a running fix", { run: { ended: false, pushed: true } }, null],
+    ["a pushed fix", { run: RUN }, { state: "pushed" }],
+    [
+      "a push of other requests",
+      { run: RUN, declined: true },
+      { state: "superseded" },
+    ],
+    [
+      "a fix without a push",
+      { run: { ended: true, pushed: false } },
+      { state: "gave_up", reason: "fix_not_pushed" },
+    ],
+    [
+      "a withdrawn fix",
+      { withdrawn: true },
+      { state: "gave_up", reason: "fix_withdrawn" },
+    ],
+  ])("settles %s", (_name, change, expected) => {
+    expect(
+      judgeCiFix({ withdrawn: false, run: null, declined: false, ...change }),
+    ).toEqual(expected);
+  });
+});
+
+describe("ciDeclineReason", () => {
+  const FIXABLE = {
+    autoRun: true,
+    failedHeadSha: SHA,
+    head: SHA,
+    approved: false,
+    autoMerge: false,
+  };
+
+  test.each<[string, Partial<typeof FIXABLE> | object, string | undefined]>([
+    ["a head that did not move", {}, undefined],
+    ["auto run off", { autoRun: false }, "auto_run_off"],
+    ["a moved head", { head: "b".repeat(40) }, "head_moved"],
+    ["a failure without a record", { failedHeadSha: undefined }, "head_moved"],
+    ["an approval", { approved: true }, "approved"],
+    ["auto merge", { autoMerge: null }, "auto_merge"],
+  ])("answers for %s", (_name, change, expected) => {
+    const reason: string | undefined = ciDeclineReason({
+      ...FIXABLE,
+      ...change,
+    });
+
+    expect(reason).toBe(expected);
   });
 });
 

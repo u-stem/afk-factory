@@ -15,8 +15,8 @@ import {
 } from "@/server/application/start-conditions";
 import {
   asksToResolveConflict,
-  isAutoConflictOnly,
   isFindingOnly,
+  yieldsToReview,
 } from "@/server/domain/change-request";
 
 /**
@@ -24,7 +24,7 @@ import {
  *
  * 真の間は、人の出番として知らせない。人の出番、一覧、詳細が、同じ答えを使う。
  * 指摘だけの依頼がこの PR に並んでいれば、その依頼が始まるかで決める。先頭は修正で動き、衝突が残れば、その後の PR の取り込みが、解消を並べるか人の出番にするかを決め直すため。設定かラベルのために始まらない依頼(`findingHoldOf`)のときは偽にする。
- * ファクトリーが並べた衝突の解消だけの依頼がこの PR に並んでいれば、待つものとする。並んだ後は、PR の取り込みがレビューを待っている印(`awaitsReview`)を付けないので、印では決められないため。
+ * ファクトリーが並べた衝突の解消か、落ちた CI の修正だけの依頼がこの PR に並んでいれば、待つものとする。CI の修正の実行も、衝突の解消を載せて始まる。並んだ後は、PR の取り込みがレビューを待っている印(`awaitsReview`)を付けないので、印では決められないため。
  * ほかのときは、レビューを待っている印で決める。
  * 印か、並べた衝突の解消の依頼があっても、ファクトリーが並べた依頼が始まらない間(自動進行が切れている、使用率が高い、利用の上限、リポジトリを使えない)は偽にする。
  * 決め方は、並んでいる依頼が始まるか(`queuedRequestWillStart`)と同じである。
@@ -53,7 +53,7 @@ export function conflictAwaitsReview(
       : undefined;
   const waits =
     fix === undefined
-      ? isAutoConflictOnly(request?.entries ?? []) ||
+      ? yieldsToReview(request?.entries ?? []) ||
         deps.conflicts.awaitsReview(originRunId)
       : findingHoldOf(fix, {
           settings: deps.settings.get(),

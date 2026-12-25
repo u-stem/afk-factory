@@ -41,10 +41,10 @@ describe("FAILURE_TEXTS", () => {
     ["conflict_unresolved", "衝突を解消できませんでした"],
     [
       "review_state_unsafe",
-      "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた衝突の解消を進めませんでした",
+      "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた修正を進めませんでした",
     ],
   ] as const)(
-    "names the failure of a conflict resolution (%s)",
+    "names the failure of a conflict resolution or an automatic fix (%s)",
     (kind, text) => {
       expect(FAILURE_TEXTS[kind]).toBe(text);
     },

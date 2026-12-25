@@ -152,7 +152,7 @@ describe("notificationContent", () => {
     ["change_request_declined", "修正依頼を見送りました"],
     [
       "comment_intake_paused",
-      "コメントの受け取りと衝突の自動の解消を止めました",
+      "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
     ],
     ["reply_held", "GitHub への返信を止めました"],
     ["pull_request_conflicting", "PR が既定のブランチと衝突しています"],

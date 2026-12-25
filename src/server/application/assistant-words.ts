@@ -81,14 +81,14 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   branch_diverged:
     "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:
-    "PR にファクトリーの知らないコミットがあるため、コメントからの修正を始めませんでした",
+    "PR にファクトリーの知らないコミットがあるため、自動の修正を始めませんでした",
   no_result: "調査かレビューの結果をエージェントが書きませんでした",
   no_requirements: "要件をエージェントが書きませんでした",
   no_design: "設計をエージェントが書きませんでした",
   conflict_unsupported: "ファクトリーでは解消できない衝突です",
   conflict_unresolved: "衝突を解消できませんでした",
   review_state_unsafe:
-    "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた衝突の解消を進めませんでした",
+    "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた修正を進めませんでした",
 };
 
 /** 実行の段階の呼び名。 */
@@ -189,7 +189,8 @@ const ATTENTION_WORDS: Readonly<
   change_request_failed: "修正依頼に対応できませんでした",
   change_request_answered: "修正依頼に答えました",
   change_request_declined: "修正依頼を見送りました",
-  comment_intake_paused: "コメントの受け取りと衝突の自動の解消を止めました",
+  comment_intake_paused:
+    "コメントの受け取りと、衝突と落ちた CI の自動の修正を止めました",
   investigation_reported: "調査の結果が出ました",
   review_reported: "レビューの結果が出ました",
   reply_held: "GitHub への返信を止めました",

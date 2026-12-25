@@ -359,6 +359,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - CI が落ちたまま、自動では直さないと決めた PR（`tools/showcase/failed-ci.ts`）
   - 見るのは、`/items/:ci-failed/runs` の知らせである
   - 先頭が替わった前の失敗も1つ持ち、知らせに履歴が並ぶ
+- 落ちた CI を2回直しても、まだ落ちている PR（`tools/showcase/failed-ci.ts`）
+  - 見るのは、`/items/:ci-fix-limit/runs` の知らせと、回の並びである
 - 落ちた CI を流し直している PR（`tools/showcase/failed-ci.ts`）
   - 見るのは、`/items/:ci-rerun/runs` の知らせと、`/auto` の行である
 - 落ちた CI が、流し直して通った PR（`tools/showcase/failed-ci.ts`）

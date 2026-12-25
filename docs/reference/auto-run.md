@@ -22,6 +22,9 @@
   - 衝突している PR の、衝突の解消
     - 並べる条件は、[change-requests.md](./change-requests.md) の「PR が既定のブランチと衝突したとき」にあります
     - PR のブランチに、マージのコミットを push します
+  - PR の変更が原因で落ちた、確認待ちの PR の CI の修正
+    - 条件は、[change-requests.md](./change-requests.md) の「PR の CI が落ちたとき」にあります
+    - PR のブランチに、直したコミットを push します
 - 改善の提案を保留の項目として足すのは、切っていても動きます
   - 足すだけで、何も始めないためです
   - 提案については、[repeated-failures.md](./repeated-failures.md) の「改善の提案」にあります

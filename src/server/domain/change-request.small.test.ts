@@ -18,9 +18,10 @@ import {
   findingLocation,
   type FindingPlacement,
   findingPlacementOf,
-  isAutoConflictOnly,
+  isAutoCiOnly,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  isCiEntryKind,
   isConflictEntryKind,
   isFactoryEntryKind,
   isFindingEntryKind,
@@ -34,6 +35,7 @@ import {
   saysFixed,
   someEntryAnswers,
   validateChangeRequestContent,
+  yieldsToReview,
 } from "@/server/domain/change-request";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -104,6 +106,7 @@ describe("isChangeRequestEntryKind", () => {
     ["screen", true],
     ["conflict", true],
     ["auto_conflict", true],
+    ["auto_ci", true],
     ["review_comment", true],
     ["review", true],
     ["issue_comment", true],
@@ -120,6 +123,7 @@ describe("isGithubEntryKind", () => {
     ["screen", false],
     ["conflict", false],
     ["auto_conflict", false],
+    ["auto_ci", false],
     ["review_comment", true],
     ["review", true],
     ["issue_comment", true],
@@ -134,6 +138,7 @@ describe("isFactoryEntryKind", () => {
     ["screen", false],
     ["conflict", false],
     ["auto_conflict", true],
+    ["auto_ci", false],
     ["review_comment", false],
     ["review", false],
     ["issue_comment", false],
@@ -143,16 +148,35 @@ describe("isFactoryEntryKind", () => {
   });
 });
 
-describe("isAutoConflictOnly", () => {
+describe("isCiEntryKind", () => {
+  test.each(CHANGE_REQUEST_ENTRY_KINDS)("answers for %s", (kind) => {
+    expect(isCiEntryKind(kind)).toBe(kind === "auto_ci");
+  });
+});
+
+describe("isAutoCiOnly", () => {
+  test.each<[string, readonly ChangeRequestEntryKind[], boolean]>([
+    ["no entry", [], false],
+    ["a fix of the failed CI", ["auto_ci"], true],
+    ["a typed entry next to it", ["auto_ci", "screen"], false],
+    ["an automatic resolution", ["auto_conflict"], false],
+  ])("answers for %s", (_case, kinds, expected) => {
+    expect(isAutoCiOnly(kinds.map((kind) => ({ kind })))).toBe(expected);
+  });
+});
+
+describe("yieldsToReview", () => {
   test.each<[string, readonly ChangeRequestEntryKind[], boolean]>([
     ["no entry", [], false],
     ["an automatic resolution", ["auto_conflict"], true],
+    ["a fix of the failed CI", ["auto_ci"], true],
+    ["a comment next to the fix", ["auto_ci", "issue_comment"], false],
     ["a resolution that a human asked for", ["conflict"], false],
     ["both resolutions", ["auto_conflict", "conflict"], false],
     ["a comment next to it", ["auto_conflict", "issue_comment"], false],
     ["findings", ["review_finding"], false],
   ])("answers for %s", (_case, kinds, expected) => {
-    expect(isAutoConflictOnly(kinds.map((kind) => ({ kind })))).toBe(expected);
+    expect(yieldsToReview(kinds.map((kind) => ({ kind })))).toBe(expected);
   });
 });
 
@@ -161,6 +185,7 @@ describe("findingPlacementOf", () => {
     screen: "wait",
     conflict: "wait",
     auto_conflict: "replace",
+    auto_ci: "replace",
     review_comment: "wait",
     review: "wait",
     issue_comment: "wait",
@@ -197,6 +222,7 @@ describe("isFindingEntryKind", () => {
     ["screen", false],
     ["conflict", false],
     ["auto_conflict", false],
+    ["auto_ci", false],
     ["review_comment", false],
     ["review", false],
     ["issue_comment", false],
@@ -208,12 +234,13 @@ describe("isFindingEntryKind", () => {
 
 describe("entryOriginOf", () => {
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
-    "puts %s in exactly one of the four origins",
+    "puts %s in exactly one of the five origins",
     (kind) => {
       const classes = [
         entryOriginOf(kind) === "human",
         isGithubEntryKind(kind),
         isFactoryEntryKind(kind),
+        isCiEntryKind(kind),
         isFindingEntryKind(kind),
       ].filter(Boolean);
 
@@ -232,6 +259,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: true,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: false,
       review: false,
       issue_comment: false,
@@ -241,6 +269,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: false,
       conflict: false,
       auto_conflict: true,
+      auto_ci: true,
       review_comment: false,
       review: false,
       issue_comment: false,
@@ -250,6 +279,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: true,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: false,
       review: false,
       issue_comment: false,
@@ -259,6 +289,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: true,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: false,
       review: false,
       issue_comment: false,
@@ -268,6 +299,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: true,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: false,
       review: false,
       issue_comment: false,
@@ -277,6 +309,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: false,
       conflict: false,
       auto_conflict: true,
+      auto_ci: true,
       review_comment: true,
       review: true,
       issue_comment: true,
@@ -286,6 +319,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: true,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: true,
       review: true,
       issue_comment: true,
@@ -295,6 +329,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: false,
       conflict: false,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: true,
       review: true,
       issue_comment: true,
@@ -304,6 +339,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: false,
       conflict: false,
       auto_conflict: true,
+      auto_ci: true,
       review_comment: false,
       review: false,
       issue_comment: false,
@@ -313,6 +349,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: false,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: true,
       review: true,
       issue_comment: true,
@@ -322,9 +359,20 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       screen: true,
       conflict: true,
       auto_conflict: false,
+      auto_ci: false,
       review_comment: true,
       review: true,
       issue_comment: true,
+      review_finding: false,
+    },
+    yieldsToFindings: {
+      screen: false,
+      conflict: false,
+      auto_conflict: true,
+      auto_ci: true,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
       review_finding: false,
     },
   };
@@ -341,6 +389,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
     "isSkippedForCarryOver",
     "isHandedToReview",
     "isAskedByPerson",
+    "yieldsToFindings",
   ];
 
   const CASES = QUESTIONS.flatMap((question) =>
@@ -386,6 +435,7 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
   test("lists the kinds that answer yes", () => {
     expect(entryKindsAnswering("isQueuedByFactory")).toEqual([
       "auto_conflict",
+      "auto_ci",
       "review_finding",
     ]);
   });
@@ -682,6 +732,7 @@ describe("isFindingOnly", () => {
     screen: false,
     conflict: false,
     auto_conflict: false,
+    auto_ci: false,
     review_comment: false,
     review: false,
     issue_comment: false,

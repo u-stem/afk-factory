@@ -162,7 +162,7 @@ function hasEntryOfKind(kinds: readonly string[]): SQL {
 }
 
 // 依頼が、人が直しを求めた中身(`isCountedAsHumanRequest`)を1件も持たないかを問う条件。
-// ファクトリーが並べた中身(`auto_conflict`)と、レビューの指摘(`review_finding`)だけでできた依頼が当たる。
+// ファクトリーが並べた中身(`auto_conflict` と `auto_ci`)と、レビューの指摘(`review_finding`)だけでできた依頼が当たる。
 // 中身がない行は、正しくない行だが、ここでは数える側(当たらない側)に倒す。
 function withoutHumanRequestEntries(): SQL {
   return sql`(exists (select 1 from ${changeRequestEntries} where ${changeRequestEntries.changeRequestId} = ${changeRequests.id}) and not ${hasEntryOfKind(entryKindsAnswering("isCountedAsHumanRequest"))})`;
@@ -176,7 +176,7 @@ function hasStatusChange(reason: string): SQL {
 // PR を作った実行ごとに、人が頼んだ修正依頼の数。実行を始めた依頼のうち、次の3つを除く。
 // - 質問に答えただけで終えた実行(履歴の理由 `request_answered`)。人が直しを求めたのではない
 // - PR がマージされるか閉じられて、中止になった実行。人の「中止」は、履歴に理由 `cancel` の行を残すが、PR の終わりによる中止は、実行の行を残さない
-// - ファクトリーが自分で並べた中身(`auto_conflict`)と、レビューの指摘(`review_finding`)だけでできた依頼。人が頼んだのではない。ほかの中身と並んだ依頼は、人の中身があるので数える
+// - ファクトリーが自分で並べた中身(`auto_conflict` と `auto_ci`)と、レビューの指摘(`review_finding`)だけでできた依頼。人が頼んだのではない。ほかの中身と並んだ依頼は、人の中身があるので数える
 //   レビューの指摘の依頼は、別に数える(`findingRevisionCounts`)
 // 実行を始めていない依頼(待っているものと、始める前に取り下げたもの)は、人の手が入ったとは数えない。
 // 取り下げた時刻は見ない。実行を始めた後に取り下げても、その実行は動いたため。

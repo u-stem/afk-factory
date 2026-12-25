@@ -15,6 +15,7 @@ import {
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -764,6 +765,41 @@ describe("handOff", () => {
         { kind: "replaced" },
         ["entry-0", "entry-1"],
       ]);
+    });
+
+    test("takes the place of a fix of the failed CI, which goes back to waiting", () => {
+      const runId = setUpRun();
+      const repairs = createSqliteCiRepairStore(db);
+      repairs.recordFailed({
+        id: "repair-1",
+        workItemId: "origin",
+        originRunId: "run-origin",
+        headSha: HEAD,
+        at: NOW,
+      });
+      repairs.startFix("repair-1", {
+        cause: "pull_request",
+        at: NOW,
+        request: {
+          id: "request-0",
+          workItemId: "origin",
+          originRunId: "run-origin",
+          requestedAt: NOW,
+          entries: [{ ...CONFLICT, id: "ci", kind: "auto_ci" }],
+        },
+      });
+
+      expect([store.handOff(handOff(runId)), queuedEntryIds()]).toEqual([
+        { kind: "replaced" },
+        ["entry-0", "entry-1"],
+      ]);
+      expect(repairs.listByOrigin("run-origin")).toEqual([
+        {
+          kind: "repair",
+          repair: expect.objectContaining({ state: "detected", cause: null }),
+        },
+      ]);
+      expect(repairs.listFixes()).toEqual([]);
     });
 
     test("puts the carried entries in front when it takes the place of a conflict resolution", () => {

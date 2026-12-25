@@ -14,6 +14,11 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { pullRequestBase } from "@/server/application/pull-request-base";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
+import {
+  type FailedCheckLog,
+  reviewCiOf,
+} from "@/server/application/review-ci";
 import { workTreePath } from "@/server/application/run-paths";
 import {
   readChangeDiff,
@@ -51,6 +56,7 @@ import {
 import { collectRevisedNameUses } from "@/server/application/run-work-item-name-uses";
 import {
   type ConflictResolution,
+  type EntryDecline,
   type PrBodySince,
   type RevisionMaterial,
   revisionPrompt,
@@ -86,6 +92,7 @@ import {
   recordPushedMergeReplies,
   unmergedReplyOf,
 } from "@/server/application/run-work-item-replies";
+import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import {
   type Verified,
@@ -99,6 +106,8 @@ import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
+  isAutoCiOnly,
+  isCiEntryKind,
   isConflictEntryKind,
   isFindingOnly,
   judgeNoCommitEnding,
@@ -107,15 +116,13 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
+import { ciDeclineReason } from "@/server/domain/ci-repair";
 import {
   type CommitClosingRead,
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { commitSignatureOf } from "@/server/domain/commit-signature";
-import {
-  type FindingDeclineReason,
-  findingDeclineReason,
-} from "@/server/domain/finding-fix-eligibility";
+import { findingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import { documentApproved } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
@@ -145,6 +152,7 @@ function pullRequestOf(run: Run): {
 // 先頭を確かめずに進む中身(`skipsHeadCheck`)を持たない依頼は、人が今頼んだものではなく、GitHub のコメントか、ファクトリーが並べた中身(衝突の解消、レビューの指摘)から始まる。
 // その実行は、ファクトリーが最後に push したコミットの上でだけ始める。受け取りの後に、ほかの人が push したコードの上で、動かさないため。
 // レビューの指摘の中身は、確かめを飛ばさない。さらに、レビューした版と同じかも確かめる(`rejectMovedFindingHead`)。
+// 落ちた CI の修正だけの依頼は、CI が落ちた先頭と同じかも確かめる。ほかの中身と並んでいれば、断らずに、CI の修正だけを見送らせる(`revisionAskOf`)。
 // 記録がないとき(null)は、食い違いとして断る。依頼を探せないときも、打った中身がないものとして確かめる。
 function rejectUntrustedHead(
   flow: RunFlow,
@@ -176,14 +184,26 @@ function rejectUntrustedHead(
       `the head of the branch ${run.branch} on origin (${head}) is not the commit the review looked at (${moved.finding.reviewedHeadSha})`,
     );
   }
+  if (request === undefined || !isAutoCiOnly(request.entries)) return;
+  const failed = request.entries[0]?.ci?.headSha;
+  if (failed !== head) {
+    throw new RunFailure(
+      "head_changed",
+      `the head of the branch ${run.branch} on origin (${head}) is not the commit whose CI failed (${failed ?? "unknown"})`,
+    );
+  }
 }
 
 // ファクトリーが並べた中身(衝突の解消 `auto_conflict` とレビューの指摘 `review_finding`)を持ち、人が今頼んだ中身を持たない依頼か。
 // 人が確認していない変更を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
+// 落ちた CI の修正(`auto_ci`)は、それだけの依頼のときだけ数える。並んだ GitHub のコメントの依頼が、始まらなくなるのを防ぐため。CI の修正は、代わりに見送らせる(`revisionAskOf`)。
 function isAutomaticRequest(request: ChangeRequest): boolean {
+  if (isAutoCiOnly(request.entries)) return true;
   return (
-    someEntryAnswers("isQueuedByFactory", request.entries) &&
-    !someEntryAnswers("isHumanAsk", request.entries)
+    someEntryAnswers(
+      "isQueuedByFactory",
+      request.entries.filter(({ kind }) => !isCiEntryKind(kind)),
+    ) && !someEntryAnswers("isHumanAsk", request.entries)
   );
 }
 
@@ -463,7 +483,7 @@ async function mergeForRevision(
       ? mergeOrKeepHead(flow, { ...start, request })
       : undefined;
   }
-  // ファクトリーが並べた依頼(レビューの指摘)は、PR の状態を先に確かめる。衝突の解消を含む依頼は、マージの準備が、同じ確かめをする。
+  // ファクトリーが並べた依頼(レビューの指摘と、落ちた CI の修正)は、PR の状態を先に確かめる。衝突の解消を含む依頼は、マージの準備が、同じ確かめをする。
   const known = isAutomaticRequest(request)
     ? await rejectUnsafeBeforeFix(flow)
     : undefined;
@@ -770,26 +790,112 @@ export function finishConflictGone(context: RunContext): void {
   finishAnswered(context, "request_answered");
 }
 
+/** 修正の実行の最初の頼みに、始めるときの PR の状態から足すもの。 */
+export type RevisionAsk = {
+  /** 中身と同じ並びの、直さずに見送る理由。見送らせる必要のない中身は undefined。空なら、どれも見送らせない。 */
+  readonly declines: readonly (EntryDecline | undefined)[];
+  /** 落ちた CI の、失敗したチェックごとのログ。CI の修正を頼まないか、見送らせるなら空。 */
+  readonly ciLogs: readonly FailedCheckLog[];
+};
+
 /**
- * 人の中身などと並んだレビューの指摘に、直さずに見送らせる理由を決める。
+ * 人の中身などと並んだ、レビューの指摘と落ちた CI の修正に、直さずに見送らせる理由を決め、直させる CI のログを読む。
  *
  * 指摘だけの依頼は、始める前と push の前の確かめが、断る(`rejectUntrustedHead`、`rejectUnsafeBeforeFix`、着手の確かめ)。
  * push の前の確かめだけは、例外がある。指摘をすべて見送り、頼まれていない衝突の解消だけが残ったときは、断らず、push せずに答えだけで終える(`endsBeforePush`)。
  * ほかの中身と並んだ依頼は、断らずに始める。人の中身は、人が頼んだ作業だからである。
  * 代わりに、指摘ごとに、直してよいかを決め(`findingDeclineReason`)、いけないものは、エージェントへの指示で見送らせる。
  * 決めるのは、設定、ラベル、先頭、PR の承認と自動マージである。着手の確かめと、同じ決めを使う。
- * 指摘を持たない依頼と、指摘だけの依頼は、PR の状態を読まずに、理由なしで返す。
+ * 落ちた CI の修正も、同じに決める(`ciDeclineReason`)。それだけの依頼は、準備の確かめが断るので、ログだけを読む。
+ * 見送らせるものを持たない依頼と、指摘だけか CI の修正だけの依頼は、PR の状態を読まずに、理由なしで返す。
+ *
+ * ログは、始めるときに読み直す。原因を分けたときのログは、保存していないため。
+ * 読めるログが1つもなければ、CI の修正だけの依頼は、エージェントを起こさずに失敗にする。ほかの中身と並んでいれば、CI の修正だけを見送らせる。
  *
  * @param context 準備を終えた、修正の実行。
- * @returns 中身と同じ並びの理由。見送らせる必要のない中身は undefined。
+ * @returns 見送らせる理由と、渡すログ。
  */
-export async function findingDeclinesOf(
+export async function revisionAskOf(context: RunContext): Promise<RevisionAsk> {
+  const { entries } = requestOf(context);
+  const declines = await entryDeclinesOf(context);
+  const ciEntry = entries.findIndex(({ kind }) => isCiEntryKind(kind));
+  if (ciEntry < 0 || declines[ciEntry] !== undefined) {
+    return { declines, ciLogs: [] };
+  }
+  const ciLogs = await readFailedCiLogs(context);
+  if (ciLogs !== undefined) return { declines, ciLogs };
+  if (isAutoCiOnly(entries)) {
+    throw new RunFailure(
+      "setup_failed",
+      "could not read any log of the failed CI jobs that the run was asked to fix",
+    );
+  }
+  return {
+    declines: entries.map((_entry, index) =>
+      index === ciEntry
+        ? { kind: "ci", reason: "log_unreadable" }
+        : declines[index],
+    ),
+    ciLogs: [],
+  };
+}
+
+const NOTHING_READ: RevisionAsk = { declines: [], ciLogs: [] };
+
+// PR のブランチの先頭。マージした実行の `base` はマージのコミットなので、衝突の解消の記録から読む。
+function branchHeadOf(context: RunContext): string {
+  return context.resolution?.headSha ?? context.base;
+}
+
+// 先頭のコミットの、失敗したジョブのログを読む。読めたログが1つもなければ undefined。
+// GitHub への問い合わせを控えている間は、読まない。回数の上限に当たったら、控える時刻を書く。
+async function readFailedCiLogs(
   context: RunContext,
-): Promise<readonly (FindingDeclineReason | undefined)[]> {
+): Promise<readonly FailedCheckLog[] | undefined> {
+  const { deps, run } = context;
+  if (deps.clock.now().getTime() < deps.githubBackoff.untilMs()) {
+    return undefined;
+  }
+  const { prNumber } = pullRequestOf(run);
+  const backOffIfLimited = <T extends { readonly ok: boolean }>(
+    answer: T & { readonly failure?: string },
+  ): T => {
+    if (answer.failure === "gh_rate_limited") {
+      deps.githubBackoff.set(
+        deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS,
+      );
+    }
+    return answer;
+  };
+  const checks = backOffIfLimited(
+    await deps.ciJobs.readHeadChecks(run.repository, prNumber),
+  );
+  context.stop.check();
+  if (!checks.ok) return undefined;
+  const ci = await collectFailedJobLogs(
+    {
+      readJobLog: async (repository, jobId) =>
+        backOffIfLimited(await deps.jobLogs.readJobLog(repository, jobId)),
+    },
+    run.repository,
+    reviewCiOf(checks.value ?? undefined, branchHeadOf(context)),
+  );
+  context.stop.check();
+  const logs = "logs" in ci ? ci.logs : undefined;
+  return logs?.some(({ kind }) => kind === "read") === true ? logs : undefined;
+}
+
+// 中身ごとの、直さずに見送る理由。
+async function entryDeclinesOf(
+  context: RunContext,
+): Promise<readonly (EntryDecline | undefined)[]> {
   const request = requestOf(context);
   if (
     isFindingOnly(request.entries) ||
-    !request.entries.some((entry) => entry.finding != null)
+    isAutoCiOnly(request.entries) ||
+    !request.entries.some(
+      (entry) => entry.finding != null || isCiEntryKind(entry.kind),
+    )
   ) {
     return [];
   }
@@ -797,23 +903,32 @@ export async function findingDeclinesOf(
   const { prNumber } = pullRequestOf(run);
   const status = await deps.pullRequests.state(run.repository, prNumber);
   context.stop.check();
-  const { reviewFindingFix, pullRequestReview } = deps.settings.get();
-  // マージした実行の `base` はマージのコミットなので、PR のブランチの先頭は、衝突の解消の記録から読む。
-  const head = context.resolution?.headSha ?? context.base;
+  const { reviewFindingFix, pullRequestReview, autoRun } = deps.settings.get();
+  const state = {
+    head: branchHeadOf(context),
+    approved: status?.state === "open" ? status.approved : null,
+    autoMerge: status?.state === "open" ? status.autoMerge : null,
+  };
   const labelPresent = deps.findingHolds.labelOf(request.id) === "present";
-  return request.entries.map((entry) =>
-    entry.finding == null
-      ? undefined
-      : findingDeclineReason({
-          findingFixOn: reviewFindingFix,
-          reviewOn: pullRequestReview,
-          labelPresent,
-          reviewedHeadSha: entry.finding.reviewedHeadSha,
-          head,
-          approved: status?.state === "open" ? status.approved : null,
-          autoMerge: status?.state === "open" ? status.autoMerge : null,
-        }),
-  );
+  return request.entries.map((entry): EntryDecline | undefined => {
+    if (isCiEntryKind(entry.kind)) {
+      const reason = ciDeclineReason({
+        ...state,
+        autoRun,
+        failedHeadSha: entry.ci?.headSha,
+      });
+      return reason && { kind: "ci", reason };
+    }
+    if (entry.finding == null) return undefined;
+    const reason = findingDeclineReason({
+      ...state,
+      findingFixOn: reviewFindingFix,
+      reviewOn: pullRequestReview,
+      labelPresent,
+      reviewedHeadSha: entry.finding.reviewedHeadSha,
+    });
+    return reason && { kind: "finding", reason };
+  });
 }
 
 /**
@@ -821,13 +936,13 @@ export async function findingDeclinesOf(
  *
  * @param context 準備を終えた、修正の実行。
  * @param originRunId PR を作った実行の ID。本文の控えがあるかを見て、PR 前の指摘を確かめさせるかを決める。
- * @param declines 中身ごとの、直さずに見送る理由(`findingDeclinesOf`)。省くと、見送らせない。
+ * @param ask 直さずに見送る理由と、落ちた CI のログ(`revisionAskOf`)。省くと、見送らせず、ログも渡さない。
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
 export async function revisionTask(
   context: RunContext,
   originRunId: string,
-  declines?: readonly (FindingDeclineReason | undefined)[],
+  ask: RevisionAsk = NOTHING_READ,
 ): Promise<string> {
   const request = requestOf(context);
   return revisionPrompt(
@@ -836,11 +951,12 @@ export async function revisionTask(
     context.configSha,
     () => context.deps.ids.generate(),
     conflictResolutionOf(context, request),
-    declines,
+    ask.declines,
     await findingsToCheck(context, originRunId),
     {
       // 直す前の PR が変えた名前から集める。直しで変える名前は、まだ分からない。
       nameUses: await collectRevisedNameUses(context),
+      ciLogs: ask.ciLogs,
       ...approvedConstraintsOf(context),
     },
   );

@@ -836,6 +836,7 @@ function sendBacks(): Metrics["sendBacks"] {
         screen: 2,
         conflict: 0,
         auto_conflict: 1,
+        auto_ci: 0,
         review_comment: 1,
         review: 0,
         issue_comment: 0,

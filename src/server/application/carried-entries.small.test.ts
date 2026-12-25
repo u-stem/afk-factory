@@ -347,6 +347,7 @@ describe("carriedEntries", () => {
                 runId: "run-r1",
                 withdrawn: false,
                 hasHumanEntry: false,
+                hasCiEntry: false,
                 countsTowardStreak: true,
                 skippedForCarryOver: false,
               },

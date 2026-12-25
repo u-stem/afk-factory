@@ -24,14 +24,14 @@ export const FAILURE_TEXTS = {
   branch_diverged:
     "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
   head_changed:
-    "PR にファクトリーの知らないコミットがあるため、コメントからの修正を始めませんでした",
+    "PR にファクトリーの知らないコミットがあるため、自動の修正を始めませんでした",
   no_result: "調査かレビューの結果をエージェントが書きませんでした",
   no_requirements: GATE_DOCUMENT_TEXTS.requirements.noDocumentText,
   no_design: GATE_DOCUMENT_TEXTS.design.noDocumentText,
   conflict_unsupported: "ファクトリーでは解消できない衝突です",
   conflict_unresolved: "衝突を解消できませんでした",
   review_state_unsafe:
-    "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた衝突の解消を進めませんでした",
+    "承認か自動マージがあるか、読めなかったため、ファクトリーが並べた修正を進めませんでした",
 } as const;
 
 /**

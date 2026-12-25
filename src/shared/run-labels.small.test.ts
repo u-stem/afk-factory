@@ -820,7 +820,7 @@ describe("rowNoteOf", () => {
     ],
     [
       "head_changed",
-      "PR にファクトリーの知らないコミットがあるため、コメントからの修正を始めませんでした",
+      "PR にファクトリーの知らないコミットがあるため、自動の修正を始めませんでした",
     ],
     ["no_result", "調査かレビューの結果をエージェントが書きませんでした"],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
@@ -1796,6 +1796,7 @@ describe("changeRequestWaitText", () => {
   test.each([
     ["auto_run", "waiting_auto_run"],
     ["resolution", "waiting_resolution"],
+    ["review", "waiting_review"],
     ["finding_off", "waiting_finding_off"],
     ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],

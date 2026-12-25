@@ -36,7 +36,11 @@ import { createCheckRegisteredConfigs } from "@/server/application/check-registe
 import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
-import { createCiReviewHold } from "@/server/application/ci-review-hold";
+import {
+  createCiReviewHold,
+  createQueuedReviewHold,
+  createQueuedStartHold,
+} from "@/server/application/ci-review-hold";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
@@ -1285,6 +1289,14 @@ const reviewResolutionHold = createReviewResolutionHold({
     "Error in the review wait of the conflict resolution:",
   ),
 });
+// 並んでいる依頼を、PR のレビューのために待たせるか。着手の確かめと、待ちの理由と、詳細の「始まるか」が、同じものを使う。
+const queuedReviewHold = createQueuedReviewHold({
+  reviewHold: reviewResolutionHold,
+  // 待ちの読み出しの後に作るので、呼ぶときに引く。
+  ciReviewHold: (item, origin, headSha) => ciReviewHold(item, origin, headSha),
+  workItems: repository,
+  runs: runRepository,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
@@ -1307,6 +1319,9 @@ const runWorkItem = createRunWorkItem({
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
   git,
+  ciJobs: githubCiJobs,
+  jobLogs: githubReviewPullRequests,
+  githubBackoff: pullRequestBackoff,
   findingHolds: findingFixHolds,
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
@@ -1481,7 +1496,11 @@ const startNextWorkItem = createStartNextWorkItem({
   patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
-  reviewHold: reviewResolutionHold,
+  reviewHold: createQueuedStartHold({
+    reviewHold: queuedReviewHold,
+    backoff: pullRequestBackoff,
+    clock: systemClock,
+  }),
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1879,7 +1898,7 @@ const pullRequestWaits = createPullRequestWaits({
   settings: settingsRepository,
   blocks,
   findingHolds: findingFixHolds,
-  reviewHold: reviewResolutionHold,
+  reviewHold: queuedReviewHold,
   reviewLinks,
   pullRequests: pullRequestIntakeStore,
   conflicts: pullRequestConflicts,
@@ -1902,7 +1921,18 @@ const pullRequestWaits = createPullRequestWaits({
   ciRepair: currentCiRepair,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
 });
-// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直す。見張り(`watchFailedCi`)が流す。コードは変えない。
+// CI の失敗を直し始める前に、PR のレビューが片づいているか。見張りと、並べた修正の着手の確かめが、同じものを使う。
+const ciReviewHold = createCiReviewHold({
+  waits: pullRequestWaits,
+  reviewHold: reviewResolutionHold,
+  findingFixes: findingFixProgress,
+  reviewLinks,
+  runs: runRepository,
+  settings: settingsRepository,
+  clock: systemClock,
+  onError: errorNameLogger("Error in the reviews of a failed CI:"),
+});
+// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更が原因の失敗に、修正の依頼を並べる。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
   status: factoryStatus,
   runs: runRepository,
@@ -1936,16 +1966,8 @@ const repairFailedCi = createRepairFailedCi({
       originRunId,
     ),
   changeRequests: changeRequestRepository,
-  reviewHold: createCiReviewHold({
-    waits: pullRequestWaits,
-    reviewHold: reviewResolutionHold,
-    findingFixes: findingFixProgress,
-    reviewLinks,
-    runs: runRepository,
-    settings: settingsRepository,
-    clock: systemClock,
-    onError: errorNameLogger("Error in the reviews of a failed CI:"),
-  }),
+  reviewHold: ciReviewHold,
+  onMayStart: startSoon,
   factoryStops,
   ciJobs: githubCiJobs,
   jobLogs: githubReviewPullRequests,
@@ -2155,7 +2177,7 @@ const getWorkItem = createGetWorkItem({
   automatedIdle,
   factoryStops,
   findingHolds: findingFixHolds,
-  reviewHold: reviewResolutionHold,
+  reviewHold: queuedReviewHold,
   reviewLinks,
   settings: settingsRepository,
   findingFixes: findingFixProgress,
