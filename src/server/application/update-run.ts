@@ -111,7 +111,7 @@ export type UpdateRun = {
  *   `starter` は更新を始める口で、更新を始められないサーバー(見張りがないもの)では undefined。
  *   `hold` は止める印の置き場。`busy` は、動いている作業があるか(自分と、見張りの確かめは数えない)。
  *   `server` は、動いているサーバーの版のコミットと、起動した時刻(ミリ秒)。
- *   `autoUpdate` は、自動の更新が入っているか。`starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`log` は、記憶が読めるようになったことの出し先。
+ *   `autoUpdate` は、自動の更新が入っているか。`starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`countError` は、続く失敗を、書かずに数える先。`log` は、記憶が読めるようになったことの出し先。
  *   `onMayStart` は、止めを置いた後と解いた後に呼ぶ。着手の確かめを急がせる。`isStopped` はサーバーを止めているか。
  */
 export function createUpdateRun(deps: {
@@ -123,6 +123,7 @@ export function createUpdateRun(deps: {
   readonly autoUpdate: () => boolean;
   readonly starts: UpdateStarts;
   readonly onError: (error: unknown) => void;
+  readonly countError: (error: unknown) => void;
   readonly log: (message: string) => void;
   readonly clock: Clock;
   readonly server: {
@@ -191,7 +192,8 @@ export function createUpdateRun(deps: {
     try {
       last = deps.starts.lastTag();
     } catch (error) {
-      if (!markerFailing) deps.onError(error);
+      if (markerFailing) deps.countError(error);
+      else deps.onError(error);
       markerFailing = true;
       return "unreadable";
     }

@@ -829,6 +829,22 @@ describe("a failure of the use case", () => {
     expect(detail).not.toContain("SECRET");
   });
 
+  test("hands the failure to the log that is given", async () => {
+    const logged: unknown[][] = [];
+
+    await post(
+      createAgentTelemetry(failing(), (...args) => logged.push(args)),
+      "{}",
+    );
+
+    expect(logged).toEqual([
+      [
+        "Unexpected error in the agent telemetry entry:",
+        new Error("database is locked at /secret/path"),
+      ],
+    ]);
+  });
+
   test("logs the failure", async () => {
     const log = spyOn(console, "error").mockImplementation(() => {});
 

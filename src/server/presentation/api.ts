@@ -4,12 +4,15 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import type { InFlightWork } from "@/server/application/in-flight-work";
-import { loggableError } from "@/server/application/loggable-error";
 import {
   accessKeyGuard,
   type Authorize,
 } from "@/server/presentation/access-key-guard";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import {
+  type LogEntryError,
+  writeEntryError,
+} from "@/server/presentation/entry-error";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { requestGuard } from "@/server/presentation/request-guard";
 import {
@@ -58,6 +61,8 @@ type ApiOptions = {
    * 読むだけの要求は数えない。ファクトリーの状態を読み直す要求が、自分を数えないため。
    */
   readonly inFlight?: Pick<InFlightWork, "begin">;
+  /** 想定外の例外を書く口。省くと、標準エラーに書くだけで、内部エラーの件数に入れない。 */
+  readonly logError?: LogEntryError;
 };
 
 // 読むだけの要求の方法。数えない。
@@ -75,6 +80,7 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * @returns `Bun.serve` の `/api` と `/api/*` から `fetch` を呼ぶアプリ。
  */
 export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
+  const logError = options.logError ?? writeEntryError;
   const base = new Hono().basePath("/api");
   base.use(requestGuard);
   // サインインのルートは、鍵の確かめより前に足す。先に答えるルートには、後の middleware が掛からない。
@@ -119,7 +125,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       const message = STATUS_CODES[error.status] ?? FALLBACK_MESSAGE;
       return c.json({ error: message }, error.status);
     }
-    console.error("Unexpected error in the API:", loggableError(error));
+    logError("Unexpected error in the API:", error);
     return c.json(INTERNAL_SERVER_ERROR, 500);
   });
 

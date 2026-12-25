@@ -18,6 +18,7 @@ import {
 import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
+import { CountedFailure } from "@/server/application/loggable-error";
 import {
   applyOccupancyMarks,
   blockedPullRequests,
@@ -1655,7 +1656,9 @@ function recordCheck(
   if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
     memory.checkReportedAt.set(repository, now);
     deps.onError(
-      new Error(`could not check ${repository} on GitHub: ${checked.failure}`),
+      new CountedFailure(
+        `could not check ${repository} on GitHub: ${checked.failure}`,
+      ),
     );
   }
 }

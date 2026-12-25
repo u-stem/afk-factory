@@ -232,6 +232,7 @@ function setUp() {
   store.enabledAt(T0);
   let posted = 0;
   const post = createPostGithubReplies({
+    onFailure: () => {},
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,

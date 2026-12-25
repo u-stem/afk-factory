@@ -69,6 +69,7 @@ function world(
   // 更新を始めた版の記憶。サーバーを起こし直しても残るので、`restart` でも消さない。
   let lastTag: string | null = options.lastTag ?? null;
   const errors: unknown[] = [];
+  const counted: unknown[] = [];
   const logs: string[] = [];
   let readFails = options.readFails ?? false;
   const calls = { start: 0, mayStart: 0, recheck: 0, reads: 0 };
@@ -78,6 +79,9 @@ function world(
   let release: (() => void) | undefined;
   let blockStart = false;
   const run = createUpdateRun({
+    countError: (error) => {
+      counted.push(error);
+    },
     updates: {
       status: () => status,
       recheck: () => {
@@ -139,6 +143,7 @@ function world(
   return {
     run,
     errors,
+    counted,
     logs,
     setReadFails: (next: boolean) => {
       readFails = next;
@@ -1437,6 +1442,16 @@ describe("telling that the memory of the update cannot be read", () => {
     await w.run.view();
 
     expect(w.errors.length).toBe(1);
+  });
+
+  test("counts the failures that it does not tell", async () => {
+    const w = world({ autoUpdate: true, readFails: true });
+
+    w.run.reserveAutomatic();
+    w.run.reserveAutomatic();
+    w.run.reserveAutomatic();
+
+    expect([w.errors.length, w.counted.length]).toEqual([1, 2]);
   });
 
   test("tells once when it can be read again, and not before", async () => {

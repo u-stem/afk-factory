@@ -410,6 +410,7 @@ beforeEach(() => {
   const factoryHold = createFactoryHold({ clock: systemClock });
   // 更新を始める口を持たないサーバーと同じ。予約は断る。
   const updateRun = createUpdateRun({
+    countError: () => {},
     updates: { status: () => ({ kind: "not-service" }), recheck: () => {} },
     records: { read: async () => undefined },
     starter: undefined,
@@ -582,6 +583,7 @@ beforeEach(() => {
     removeRepository: createRemoveRepository({ repository: productRepository }),
     setProductExtension,
     createExtensionRepository: createCreateExtensionRepository({
+      logError: () => {},
       products: productRepository,
       hold: { active: () => false },
       creator: {
@@ -664,6 +666,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      onFailure: () => {},
       scheduledChecks: { listActive: () => [], listAttempts: () => [] },
       ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },

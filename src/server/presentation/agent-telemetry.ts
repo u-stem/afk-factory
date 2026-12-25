@@ -1,7 +1,6 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 
-import { loggableError } from "@/server/application/loggable-error";
 import type { RecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import {
   AGENT_TELEMETRY_ATTRIBUTE_KEYS,
@@ -10,6 +9,10 @@ import {
   type AgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
 import { bearerToken } from "@/server/presentation/bearer-token";
+import {
+  type LogEntryError,
+  writeEntryError,
+} from "@/server/presentation/entry-error";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 // OTLP/HTTP の JSON(`ExportLogsServiceRequest`)のうち、読む部分だけの形。
@@ -140,17 +143,18 @@ function unauthorized(c: Context) {
  * 受けた分は、残した数によらず、`200` と空の JSON を返す。送り手は、残さなかった理由を知らなくてよい。
  *
  * @param telemetry 受けたイベントを、起動の記録にするユースケース。
+ * @param logError 想定外の例外を書く口。省くと、標準エラーに書くだけで、内部エラーの件数に入れない。
  * @returns `Bun.serve` の `AGENT_TELEMETRY_PATH` から `fetch` を呼ぶアプリ。
  */
-export function createAgentTelemetry(telemetry: RecordAgentTelemetry) {
+export function createAgentTelemetry(
+  telemetry: RecordAgentTelemetry,
+  logError: LogEntryError = writeEntryError,
+) {
   const app = new Hono();
   app.use(requestGuard);
   app.onError((error, c) => {
     // 本文と、例外のメッセージは、返さない。ログには、例外だけを出す。
-    console.error(
-      "Unexpected error in the agent telemetry entry:",
-      loggableError(error),
-    );
+    logError("Unexpected error in the agent telemetry entry:", error);
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post(AGENT_TELEMETRY_PATH, async (c) => {

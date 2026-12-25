@@ -43,13 +43,16 @@ export type FailureNotes = {
  * 毎回の回で繰り返す失敗が、ログを埋めないように記録する道具を作る。覚えるのはメモリだけで、サーバーを起こし直すと忘れる。
  *
  * @param log 英語の1行を渡す記録の出し先。
+ * @param onFailure 失敗のたびに、投げられた値を渡す先。ログに書き直さない失敗でも呼ぶ。内部エラーの件数に使う。
  * @returns 失敗の記録。
  */
 export function createFailureNotes(
   log: (message: string) => void,
+  onFailure: (error: unknown) => void,
 ): FailureNotes {
   const noted = new Map<string, string>();
   const failed: FailureNotes["failed"] = (key, message, error) => {
+    onFailure(error);
     const line = `${message} (${errorLabel(error)})`;
     if (noted.get(key) === line) return;
     noted.set(key, line);

@@ -8838,6 +8838,25 @@ describe("createApi", () => {
       });
     });
 
+    test("hands an unexpected error to the log that is given", async () => {
+      const logged: unknown[][] = [];
+      const app = createApi(throwing, {
+        logError: (...args) => logged.push(args),
+      });
+
+      await app.request("/api/work-items", { headers: HOST });
+
+      expect([logged, errorLog.mock.calls]).toEqual([
+        [
+          [
+            "Unexpected error in the API:",
+            new Error("SELECT secret FROM work_items"),
+          ],
+        ],
+        [],
+      ]);
+    });
+
     test("logs an unexpected error once", async () => {
       await send(throwing, "/api/work-items");
 

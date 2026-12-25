@@ -84,11 +84,13 @@ function argsOf(call: number): string[] {
 function rawReader(
   command: string,
   timeoutMs = TIMEOUT_MS,
+  onUnread?: (failure: string) => void,
 ): PullRequestHost["states"] {
   return createGhPullRequestStates({
     command,
     env: { PATH: process.env.PATH ?? "" },
     timeoutMs,
+    onUnread,
   });
 }
 
@@ -696,6 +698,38 @@ describe("states", () => {
 
     expect((await rawReader(command)("acme/web", [7])).rateLimited).toBe(false);
   });
+
+  test.each<[string, Answer, string[]]>([
+    [
+      "every question fails",
+      { exitCode: 1, stderr: "boom" },
+      ["gh_unexpected"],
+    ],
+    ["every answer has another form", { json: { data: 3 } }, ["gh_unexpected"]],
+    [
+      "GitHub limits the rate",
+      {
+        exitCode: 1,
+        stderr: "API rate limit exceeded",
+      },
+      ["gh_rate_limited"],
+    ],
+    ["every question is answered", pulls(), []],
+  ])(
+    "tells at most one failure for a call of two questions when %s",
+    async (_case, answer, failures) => {
+      const numbers = Array.from({ length: 51 }, (_, index) => index + 1);
+      const unread: string[] = [];
+      const command = fakeGh([answer, answer]);
+
+      await rawReader(command, TIMEOUT_MS, (failure) => unread.push(failure))(
+        "acme/web",
+        numbers,
+      );
+
+      expect(unread).toEqual(failures);
+    },
+  );
 
   test("reads nothing when gh cannot run", async () => {
     const command = join(folder, "missing-gh");

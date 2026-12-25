@@ -1,3 +1,4 @@
+import { CountedFailure } from "@/server/application/loggable-error";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
@@ -89,7 +90,9 @@ export function createRepositoryConfigs(deps: {
     const reported = reportedAt.get(repository);
     if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
       reportedAt.set(repository, now);
-      deps.onError(new Error(`could not sync ${repository}: ${synced.detail}`));
+      deps.onError(
+        new CountedFailure(`could not sync ${repository}: ${synced.detail}`),
+      );
     }
   }
 

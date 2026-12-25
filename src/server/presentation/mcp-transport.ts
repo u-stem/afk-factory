@@ -5,7 +5,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { loggableError } from "@/server/application/loggable-error";
+import type { LogEntryError } from "@/server/presentation/entry-error";
 
 /** `serveStatelessMcp` の選択。 */
 export type StatelessMcpOptions = {
@@ -16,6 +16,8 @@ export type StatelessMcpOptions = {
    * 本文を読む間は、通常の idleTimeout が掛かったままなので、本文を少しずつ送って、接続を握り続けることはできない。
    */
   readonly liftIdleTimeout?: ((request: Request) => void) | undefined;
+  /** 想定外の例外を書く口。 */
+  readonly logError: LogEntryError;
 };
 
 // 時間の上限を超えた誤りの番号。仕様の番号ではなく、SDK の定数にもないので、ここに持つ。
@@ -81,11 +83,14 @@ async function readJsonRpcBody(
 }
 
 // 閉じるのに失敗しても、作った応答は変えない。ログにだけ出す。
-async function closeQuietly(server: McpServer): Promise<void> {
+async function closeQuietly(
+  server: McpServer,
+  logError: LogEntryError,
+): Promise<void> {
   try {
     await server.close();
   } catch (error) {
-    console.error("Failed to close the MCP server:", loggableError(error));
+    logError("Failed to close the MCP server:", error);
   }
 }
 
@@ -102,7 +107,7 @@ async function closeQuietly(server: McpServer): Promise<void> {
  *
  * @param request リクエストの検査を通った POST。
  * @param createServer ツールを登録したサーバーを、要求ごとに作る関数。要求の合図を受ける。
- * @param options 時間の上限と、idleTimeout を外す関数。
+ * @param options 時間の上限と、idleTimeout を外す関数と、想定外の例外を書く口。
  * @returns JSON で返す応答。
  */
 export async function serveStatelessMcp(
@@ -145,6 +150,6 @@ export async function serveStatelessMcp(
     ]);
   } finally {
     clearTimeout(timer);
-    await closeQuietly(server);
+    await closeQuietly(server, options.logError);
   }
 }

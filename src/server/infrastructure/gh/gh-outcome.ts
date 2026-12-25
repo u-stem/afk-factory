@@ -84,6 +84,22 @@ const graphqlErrorsSchema = z.object({
   errors: z.array(z.object({ type: z.string().optional() })).optional(),
 });
 
+/**
+ * gh の標準エラーの文から、失敗の種類を見分ける。トークン、回数の上限、ネットワークの順に見る。
+ *
+ * @param stderr 失敗した gh の標準エラー。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 失敗の種類。見分けられなければ `gh_unexpected`。
+ */
+export function ghFailureOfText(stderr: string, envToken: boolean): GhFailure {
+  if (stderr.includes(HTTP_UNAUTHORIZED)) {
+    return envToken ? "gh_token_rejected" : "gh_unauthenticated";
+  }
+  if (RATE_LIMIT_TEXT.test(stderr)) return "gh_rate_limited";
+  if (NETWORK_TEXT.test(stderr)) return "gh_network";
+  return "gh_unexpected";
+}
+
 function graphqlFailure(failure: GhFailure): GraphqlAnswer {
   return { ok: false, failure };
 }
@@ -150,16 +166,7 @@ export function judgeGraphql(
   if (types.length > 0 && types.every((type) => answerTypes.has(type))) {
     return { ok: true, body };
   }
-  if (result.stderr.includes(HTTP_UNAUTHORIZED)) {
-    return graphqlFailure(
-      envToken ? "gh_token_rejected" : "gh_unauthenticated",
-    );
-  }
-  if (RATE_LIMIT_TEXT.test(result.stderr)) {
-    return graphqlFailure("gh_rate_limited");
-  }
-  if (NETWORK_TEXT.test(result.stderr)) return graphqlFailure("gh_network");
-  return graphqlFailure("gh_unexpected");
+  return graphqlFailure(ghFailureOfText(result.stderr, envToken));
 }
 
 // GitHub が、権限で断ったことを表す種類。`INSUFFICIENT_SCOPES` は、トークンの範囲が足りないこと。

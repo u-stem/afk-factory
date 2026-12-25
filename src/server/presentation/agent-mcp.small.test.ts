@@ -1473,6 +1473,29 @@ describe("tools/call: unexpected failures", () => {
     ]);
   });
 
+  test("hands the exception to the log that is given", async () => {
+    const errors: unknown[][] = [];
+    const { github } = fakeGithub({ getIssue: throwing });
+
+    await appOf(github, {
+      logError: (...args) => errors.push(args),
+    }).request(URL_OF_AGENT_MCP, {
+      method: "POST",
+      headers: JSON_RPC,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "get_issue", arguments: { number: 3 } },
+      }),
+    });
+
+    expect([errors, logged.mock.calls]).toEqual([
+      [["Unexpected error in the agent MCP entry:", BOOM]],
+      [],
+    ]);
+  });
+
   test("logs the exception", async () => {
     const { github } = fakeGithub({ getIssue: throwing });
 

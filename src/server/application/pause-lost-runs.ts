@@ -35,6 +35,8 @@ export function createPauseLostRuns(
     readonly clock: Clock;
     readonly log: (message: string) => void;
     readonly logError: (message: string, error: unknown) => void;
+    /** 投げられた値を、書かずに数える先。同じ失敗のログを抑えた回でも渡す。 */
+    readonly countError: (error: unknown) => void;
   },
 ): PauseLostRuns {
   // 前の回で書けなかった実行の ID と、その例外の名前。
@@ -50,6 +52,7 @@ export function createPauseLostRuns(
       unreadable = undefined;
       return lost;
     } catch (error) {
+      deps.countError(error);
       const name = errorName(error);
       if (unreadable !== name) {
         deps.logError("Failed to look for runs without a running flow:", name);
@@ -66,6 +69,7 @@ export function createPauseLostRuns(
         const outcome = pauseRunningRun(deps, run, deps.clock.now());
         deps.log(`Run ${run.id} had no running flow, so it is now ${outcome}`);
       } catch (error) {
+        deps.countError(error);
         const name = errorName(error);
         if (reported.get(run.id) !== name) {
           deps.logError(

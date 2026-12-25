@@ -34,7 +34,11 @@ function world(
   const logs: string[] = [];
   const errors: [string, unknown][] = [];
   const failure: { write?: Error; list?: Error; only?: string } = {};
+  const counted: unknown[] = [];
   const pauseLost = createPauseLostRuns({
+    countError: (error) => {
+      counted.push(error);
+    },
     runs: {
       listRunning: () => {
         if (failure.list !== undefined) throw failure.list;
@@ -65,7 +69,7 @@ function world(
       errors.push([message, error]);
     },
   });
-  return { pauseLost, control, paused, logs, errors, failure };
+  return { pauseLost, control, paused, logs, errors, counted, failure };
 }
 
 describe("which running runs are taken as lost", () => {
@@ -163,6 +167,7 @@ describe("when the recovery cannot be written", () => {
   test("logs a value that is not an error as unknown", () => {
     const errors: unknown[] = [];
     const pauseLost = createPauseLostRuns({
+      countError: () => {},
       runs: { listRunning: () => [run()], update: () => true },
       workItems: {
         setStatus: () => {
@@ -192,6 +197,16 @@ describe("when the recovery cannot be written", () => {
     pauseLost();
 
     expect(errors).toHaveLength(1);
+  });
+
+  test("counts the same failure in every round", () => {
+    const { pauseLost, failure, counted } = world();
+    failure.write = named("SQLiteError");
+
+    pauseLost();
+    pauseLost();
+
+    expect(counted).toEqual([failure.write, failure.write]);
   });
 
   test("logs again when the failure changes", () => {
@@ -251,6 +266,16 @@ describe("when the running runs cannot be read", () => {
     failure.list = named("SQLiteError");
 
     expect(pauseLost).not.toThrow();
+  });
+
+  test("counts the same failure in every round", () => {
+    const { pauseLost, failure, counted } = world();
+    failure.list = named("SQLiteError");
+
+    pauseLost();
+    pauseLost();
+
+    expect(counted).toEqual([failure.list, failure.list]);
   });
 
   test("logs the same failure once over several rounds", () => {

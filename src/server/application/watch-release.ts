@@ -36,9 +36,11 @@ export function createReleaseWatch(deps: {
   readonly serverCommit: string | null;
   readonly isStopped: () => boolean;
   readonly log: (message: string) => void;
+  /** 投げられた失敗のたびに、投げられた値を渡す先。同じ失敗のログを抑えた回でも渡す(`createFailureNotes`)。 */
+  readonly onFailure: (error: unknown) => void;
 }): ReleaseWatch {
   // 確かめが投げたことの記録。`check` は、確かめられないときは undefined を返すので、投げるのは想定外である。
-  const failures = createFailureNotes(deps.log);
+  const failures = createFailureNotes(deps.log, deps.onFailure);
   let status: UpdateStatus =
     deps.updater === undefined ? { kind: "not-service" } : { kind: "checking" };
   // 次に確かめる時刻(ミリ秒)と、続けて確かめられなかった回数。

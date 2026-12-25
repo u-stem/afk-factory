@@ -76,6 +76,7 @@ function setUp(options: Options = {}) {
   const sinceRead: number[] = [];
   const logs: string[] = [];
   const errors: unknown[] = [];
+  const counted: unknown[] = [];
   const tried: string[] = [];
   let counter = 0;
   let stopped = options.stopped === true;
@@ -110,6 +111,9 @@ function setUp(options: Options = {}) {
     },
   };
   const run = createAddMergedAudit({
+    countError: (error) => {
+      counted.push(error);
+    },
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -149,7 +153,16 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { run, added, sinceRead, logs, errors, tried, reads: () => reads };
+  return {
+    run,
+    added,
+    sinceRead,
+    logs,
+    errors,
+    counted,
+    tried,
+    reads: () => reads,
+  };
 }
 
 describe("createAddMergedAudit", () => {
@@ -554,6 +567,17 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(errors).toHaveLength(1);
+  });
+
+  test("counts the errors of the same candidate that the handler does not get", async () => {
+    const { run, errors, counted } = setUp({
+      candidates: candidates("a"),
+      evidenceOf: { a: "throw" },
+    });
+
+    for (let round = 0; round < 3; round += 1) await run();
+
+    expect([errors.length, counted.length]).toEqual([1, 2]);
   });
 
   test("still logs a different candidate that cannot be read", async () => {

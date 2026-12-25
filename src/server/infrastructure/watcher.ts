@@ -1,5 +1,3 @@
-import { logError as logFailure } from "@/server/infrastructure/error-log";
-
 /**
  * 見張りの1回を、サーバー全体の決まりに合わせる口。どちらも省ける。
  *
@@ -37,7 +35,7 @@ export type WatcherGate = {
  *
  * @param label 失敗の記録に入れる、仕事の名前。動詞から始める英語の句。
  * @param task 1回分の仕事。
- * @param logError 失敗の記録の出し先。省くと `error-log.ts` の `logError`。テストが差し替える。
+ * @param logError 失敗を書いて数える口(`error-log.ts`)。どの見張りの失敗かを数え落とさないよう、省けない。
  * @param gate 回を始めるかと、回を数えるかの口。省くと、いつも始め、数えない。
  * @returns タイマーから呼ぶ `tick` と、頼みを受ける `request` と、覚えた頼みを流す `flush`。どれも仕事の終わりを待たずに返る。
  *   `flush` は、覚えた頼みがあり、口が飛ばさず、流していなければ、1回だけ流す。何度呼んでも、それ以上は流さない。
@@ -45,7 +43,7 @@ export type WatcherGate = {
 export function createRequestableWatcher(
   label: string,
   task: () => Promise<void>,
-  logError: (message: string, error: unknown) => void = logFailure,
+  logError: (message: string, error: unknown) => void,
   gate: WatcherGate = {},
 ): {
   readonly tick: () => void;
@@ -100,14 +98,14 @@ export function createRequestableWatcher(
  *
  * @param label 失敗の記録に入れる、仕事の名前。動詞から始める英語の句。
  * @param task 1回分の仕事。
- * @param logError 失敗の記録の出し先。省くと `error-log.ts` の `logError`。テストが差し替える。
+ * @param logError 失敗を書いて数える口(`error-log.ts`)。どの見張りの失敗かを数え落とさないよう、省けない。
  * @param gate 回を始めるかと、回を数えるかの口(`createRequestableWatcher` と同じ)。
  * @returns タイマーから呼ぶ関数。仕事の終わりを待たずに返る。
  */
 export function createWatcher(
   label: string,
   task: () => Promise<void>,
-  logError: (message: string, error: unknown) => void = logFailure,
+  logError: (message: string, error: unknown) => void,
   gate: WatcherGate = {},
 ): () => void {
   return createRequestableWatcher(label, task, logError, gate).tick;

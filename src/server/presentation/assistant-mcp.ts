@@ -6,7 +6,7 @@ import {
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { errorLabel } from "@/server/application/loggable-error";
+import { NameOnly } from "@/server/application/loggable-error";
 import type {
   AssistantToolAnswer,
   AssistantToolFailure,
@@ -20,6 +20,10 @@ import {
 import { DOC_LIMITS } from "@/server/domain/doc-sections";
 import { bearerToken } from "@/server/presentation/bearer-token";
 import {
+  type LogEntryError,
+  writeEntryError,
+} from "@/server/presentation/entry-error";
+import {
   jsonRpcError,
   serveStatelessMcp,
 } from "@/server/presentation/mcp-transport";
@@ -29,6 +33,8 @@ import { requestGuard } from "@/server/presentation/request-guard";
 type AssistantMcpOptions = {
   /** `initialize` の答えに載せるサーバーの版。既定は `unknown`。 */
   readonly version?: string;
+  /** 想定外の例外を書く口。省くと、標準エラーに書くだけで、内部エラーの件数に入れない。 */
+  readonly logError?: LogEntryError;
 };
 
 // 1つの要求を処理する時間の上限(ミリ秒)。どの道具も、メモリと DB を読むだけで、すぐ終わる。
@@ -55,15 +61,13 @@ const INTERNAL_ERROR: CallToolResult = {
 };
 
 // 例外の文は、質問や項目の文を含みうるので、呼び方だけをログに出す。
-function logUnexpected(error: unknown): void {
-  console.error(
-    "Unexpected error in the assistant MCP entry:",
-    errorLabel(error),
-  );
+function logUnexpected(logError: LogEntryError, error: unknown): void {
+  logError("Unexpected error in the assistant MCP entry:", new NameOnly(error));
 }
 
 // ユースケースを呼び、答えを文にする。SDK は、投げた例外の文をそのまま結果に載せるので、ここで必ず受ける。
 async function respond<T>(
+  logError: LogEntryError,
   run: () => AssistantToolAnswer<T> | Promise<AssistantToolAnswer<T>>,
 ): Promise<CallToolResult> {
   try {
@@ -80,7 +84,7 @@ async function respond<T>(
     const text = typeof value === "string" ? value : JSON.stringify(value);
     return { content: [{ type: "text", text }] };
   } catch (error) {
-    logUnexpected(error);
+    logUnexpected(logError, error);
     return INTERNAL_ERROR;
   }
 }
@@ -90,6 +94,7 @@ function registerTools(
   server: McpServer,
   tools: UseAssistantTools,
   token: string,
+  logError: LogEntryError,
 ): void {
   server.registerTool(
     "search_docs" satisfies AssistantTool,
@@ -101,7 +106,7 @@ function registerTools(
       }),
       annotations: READ_ONLY,
     },
-    ({ query }) => respond(() => tools.searchDocs(token, query)),
+    ({ query }) => respond(logError, () => tools.searchDocs(token, query)),
   );
   server.registerTool(
     "read_doc" satisfies AssistantTool,
@@ -113,7 +118,7 @@ function registerTools(
       }),
       annotations: READ_ONLY,
     },
-    ({ id }) => respond(() => tools.readDoc(token, id)),
+    ({ id }) => respond(logError, () => tools.readDoc(token, id)),
   );
   server.registerTool(
     "read_work_item" satisfies AssistantTool,
@@ -126,7 +131,7 @@ function registerTools(
       }),
       annotations: READ_ONLY,
     },
-    ({ number }) => respond(() => tools.readWorkItem(token, number)),
+    ({ number }) => respond(logError, () => tools.readWorkItem(token, number)),
   );
 }
 
@@ -145,11 +150,12 @@ export function createAssistantMcp(
   tools: UseAssistantTools,
   options: AssistantMcpOptions = {},
 ) {
+  const logError = options.logError ?? writeEntryError;
   const version = options.version ?? "unknown";
   const app = new Hono();
   app.use(requestGuard);
   app.onError((error, c) => {
-    logUnexpected(error);
+    logUnexpected(logError, error);
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post(ASSISTANT_MCP_PATH, (c) => {
@@ -170,10 +176,10 @@ export function createAssistantMcp(
           { name: ASSISTANT_SERVER_NAME, version },
           { instructions: INSTRUCTIONS },
         );
-        registerTools(server, tools, token);
+        registerTools(server, tools, token, logError);
         return server;
       },
-      { deadlineMs: REQUEST_DEADLINE_MS },
+      { deadlineMs: REQUEST_DEADLINE_MS, logError },
     );
   });
   app.all(ASSISTANT_MCP_PATH, (c) =>

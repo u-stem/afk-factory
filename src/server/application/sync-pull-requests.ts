@@ -1,4 +1,5 @@
 import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
+import { CountedFailure } from "@/server/application/loggable-error";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
@@ -404,7 +405,7 @@ async function countOnPullRequest(
     );
     if (!read.ok) {
       deps.onError(
-        new Error(
+        new CountedFailure(
           `Failed to read pull request #${prNumber} of run ${run.id}: ${read.detail}`,
         ),
       );

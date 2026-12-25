@@ -543,6 +543,7 @@ function setUp(options: Options = {}) {
       : { fullName, githubId: idOf(productId) };
   };
   const extensionChecks = createProductExtensionChecks({
+    countError: () => {},
     github: {
       findById: async (githubId) => {
         extensionLookups.push(githubId);
@@ -7622,6 +7623,7 @@ describe("the automatic update with the real update run", () => {
     let remembered: string | null = null;
     const starts = { count: 0 };
     const updateRun = createUpdateRun({
+      countError: () => {},
       updates: {
         status: () => ({ kind: "available", tag: "v0.22.0", blocker: null }),
         recheck: () => {},

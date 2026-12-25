@@ -44,6 +44,7 @@ function watchOf(
     },
   };
   return createReleaseWatch({
+    onFailure: () => {},
     updater,
     clock: everyDay,
     serverCommit:
@@ -147,6 +148,7 @@ describe("createReleaseWatch", () => {
 
   test("is not the service, and checks nothing, without an updater", async () => {
     const watch = createReleaseWatch({
+      onFailure: () => {},
       updater: undefined,
       clock: { now: () => new Date(0) },
       serverCommit: null,
@@ -171,6 +173,7 @@ function timedWatch(answers: readonly (UpdateObservation | undefined)[]) {
     },
   };
   const watch = createReleaseWatch({
+    onFailure: () => {},
     updater,
     clock: { now: () => new Date(nowMs) },
     serverCommit: COMMIT,

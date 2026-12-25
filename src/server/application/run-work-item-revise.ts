@@ -442,8 +442,9 @@ async function joinResolution(
     return await mergeForPreparation(flow, start, status);
   } catch (error) {
     if (!(error instanceof RunFailure)) throw error;
-    deps.log(
-      `Run ${run.id} goes on without resolving the conflict of the pull request: ${error.message}`,
+    deps.logError(
+      `Run ${run.id} goes on without resolving the conflict of the pull request:`,
+      error,
     );
     return undefined;
   }
@@ -596,8 +597,9 @@ export async function prepareRevision<Opened>(
     return await prepareOn(merge);
   } catch (error) {
     if (!failsOnlyJoined(error, request, merge)) throw error;
-    deps.log(
-      `Run ${run.id} goes back to the head of the pull request, because the preparation failed on the merge of the default branch: ${error.message}`,
+    deps.logError(
+      `Run ${run.id} goes back to the head of the pull request, because the preparation failed on the merge of the default branch:`,
+      error,
     );
     return prepareOn(undefined);
   }

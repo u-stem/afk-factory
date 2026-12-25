@@ -2031,3 +2031,27 @@ export const scheduledCheckCleanups = sqliteTable("scheduled_check_cleanups", {
   // 流し方の行を消したときの、リポジトリの正式な表記(owner/name)。
   repository: text("repository").notNull(),
 });
+
+// 内部エラーの件数。1時間ごとに、起きた場所と種類の組につき1行である。同じ組は、`count` に足す。
+// 場所と種類の名前は domain の一覧と形(`internal-error.ts`)が決め、読み戻すときに確かめる。CHECK を付けない。例外の文は持たない。
+export const internalErrorCounts = sqliteTable(
+  "internal_error_counts",
+  {
+    // 区切りの始まり(正時)。UTC のミリ秒。
+    bucketStart: integer("bucket_start", { mode: "timestamp_ms" }).notNull(),
+    source: text("source").notNull(),
+    kind: text("kind").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [
+    // 期間は、主キーの先頭の列の範囲で引く。
+    primaryKey({ columns: [table.bucketStart, table.source, table.kind] }),
+  ],
+);
+
+// 失敗の記録が、いつから揃っているか。記録の種類ごとに1行である。
+export const failureRecording = sqliteTable("failure_recording", {
+  // 記録の種類。今あるのは `internal_errors` だけである。CHECK を付けない。
+  subject: text("subject").primaryKey(),
+  since: integer("since", { mode: "timestamp_ms" }).notNull(),
+});

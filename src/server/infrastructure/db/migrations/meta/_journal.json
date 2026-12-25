@@ -1121,6 +1121,13 @@
       "when": 1798156103131,
       "tag": "0159_scheduled_check_cleanups",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "6",
+      "when": 1798163066780,
+      "tag": "0160_internal_error_counts",
+      "breakpoints": true
     }
   ]
 }

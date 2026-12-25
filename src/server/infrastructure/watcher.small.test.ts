@@ -85,40 +85,6 @@ describe("createWatcher", () => {
 
     expect(calls).toBe(2);
   });
-
-  test("leaves out the message of a storage error by default", async () => {
-    const original = console.error;
-    const calls: unknown[][] = [];
-    console.error = (...args: unknown[]) => {
-      calls.push(args);
-    };
-    const failure = new Error("SECRET value");
-    failure.name = "SQLiteError";
-    try {
-      createWatcher("do work", () => Promise.reject(failure))();
-      await flush();
-    } finally {
-      console.error = original;
-    }
-
-    expect(String(calls[0]?.[1])).not.toContain("SECRET");
-  });
-
-  test("records the failure with console.error by default", async () => {
-    const original = console.error;
-    const calls: unknown[][] = [];
-    console.error = (...args: unknown[]) => {
-      calls.push(args);
-    };
-    try {
-      createWatcher("do work", () => Promise.reject(new Error("failed")))();
-      await flush();
-    } finally {
-      console.error = original;
-    }
-
-    expect(calls).toEqual([["Failed to do work:", new Error("failed")]]);
-  });
 });
 
 describe("createRequestableWatcher", () => {
@@ -336,24 +302,6 @@ describe("createRequestableWatcher", () => {
     }
 
     expect(unhandled).toEqual([]);
-  });
-
-  test("records the failure with console.error by default", async () => {
-    const original = console.error;
-    const calls: unknown[][] = [];
-    console.error = (...args: unknown[]) => {
-      calls.push(args);
-    };
-    try {
-      createRequestableWatcher("do work", () =>
-        Promise.reject(new Error("failed")),
-      ).request();
-      await flush();
-    } finally {
-      console.error = original;
-    }
-
-    expect(calls).toEqual([["Failed to do work:", new Error("failed")]]);
   });
 
   test("records the failure of a run with its label", async () => {
