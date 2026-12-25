@@ -89,6 +89,11 @@ function setUp() {
   let approved = false;
   let readable = true;
   let offline = false;
+  let limited = false;
+  let autoMerge = false;
+  // ログのない、2つ目の失敗したジョブがあるか。
+  let unreadJob = false;
+  const backoff = createQueryBackoff();
   // GitHub が答える、先頭のチェック。null は、PR がないこと。undefined は、落ちたジョブが1つあること。
   let answered: HeadChecks | null | undefined;
   let logText = `(fail) adds\n${INJECTION}`;
@@ -113,7 +118,7 @@ function setUp() {
     baseRefName: "main",
     headSha: head,
     approved,
-    autoMerge: false,
+    autoMerge,
     ci: "finished",
     ciFailed: true,
     ciFailedAt: new Date(now),
@@ -127,6 +132,15 @@ function setUp() {
         outcome: "failure",
         job: { id: 11, runId: 5, startedAt: null, completedAt: null },
       },
+      ...(unreadJob
+        ? [
+            {
+              name: "e2e",
+              outcome: "failure" as const,
+              job: { id: 12, runId: 5, startedAt: null, completedAt: null },
+            },
+          ]
+        : []),
     ],
     omitted: 0,
     rollupPending: false,
@@ -145,10 +159,14 @@ function setUp() {
     },
   };
   const jobLogs = {
-    readJobLog: async () => ({
-      ok: true as const,
-      value: readable ? { steps: [], text: logText } : null,
-    }),
+    readJobLog: async (_repository: string, jobId: number) =>
+      limited
+        ? { ok: false as const, failure: "gh_rate_limited" as const }
+        : {
+            ok: true as const,
+            value:
+              readable && jobId === 11 ? { steps: [], text: logText } : null,
+          },
   };
   const commit = () => String(commits).repeat(40).slice(0, 40);
 
@@ -187,6 +205,7 @@ function setUp() {
     deps: {
       ciJobs,
       jobLogs,
+      githubBackoff: backoff,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
         // 強制しない push は、ほかの人のコミットが先頭にあると、断られる。
@@ -271,7 +290,7 @@ function setUp() {
         textDiff: async () => "",
       },
       gitTurn: (task) => task(),
-      backoff: createQueryBackoff(),
+      backoff,
       format: CI_DIAGNOSIS_FORMAT,
       ids: { generate: () => crypto.randomUUID() },
       log: () => {},
@@ -350,6 +369,25 @@ function setUp() {
     approve: () => {
       approved = true;
     },
+    setAutoMerge: () => {
+      autoMerge = true;
+    },
+    // GitHub が、ログの読み出しを、回数の上限で断る。
+    limitReads: () => {
+      limited = true;
+    },
+    holdReads: () => {
+      backoff.set(now + MINUTE);
+    },
+    heldForMs: () => backoff.untilMs() - now,
+    addUnreadJob: () => {
+      unreadJob = true;
+    },
+    // GitHub のコメントと、別の先頭のレビューの指摘を、並んでいる依頼に足す。
+    addComment: () =>
+      changeRequests.appendToQueued("item-1", [COMMENT_ENTRY], 50),
+    addFinding: () =>
+      changeRequests.appendToQueued("item-1", [FINDING_ENTRY], 50),
     // ログを、GitHub が返さなくなる。
     expireLogs: () => {
       readable = false;
@@ -492,6 +530,107 @@ test("leaves the commit of a person who pushed during the fix", async () => {
   expect(world.actor()).toBe("person");
 });
 
+const COMMENT_ENTRY = {
+  id: "entry-comment",
+  kind: "issue_comment",
+  body: "Rename it, please",
+  github: {
+    nodeId: "IC_1",
+    databaseId: 1,
+    threadNodeId: null,
+    path: null,
+    line: null,
+    originalLine: null,
+    startLine: null,
+    diffHunk: null,
+    commitOid: null,
+    outdated: false,
+    inForeignThread: false,
+    commentedAt: new Date(START_MS),
+  },
+} as const;
+const FINDING_ENTRY = {
+  id: "entry-finding",
+  kind: "review_finding",
+  body: "Reads the cache twice",
+  github: null,
+  finding: {
+    reviewRunId: "run-1",
+    index: 0,
+    reviewedHeadSha: "9".repeat(40),
+    label: "must",
+    depth: null,
+    path: null,
+    line: null,
+    title: "The cache",
+  },
+} as const;
+const LOG_UNREADABLE =
+  "失敗したジョブのログを読めないので直さずに `decline` にする";
+
+test.each<[string, (world: ReturnType<typeof setUp>) => void]>([
+  ["approved", (world) => world.approve()],
+  ["set to merge automatically", (world) => world.setAutoMerge()],
+])(
+  "does not start the fix of a pull request that is %s",
+  async (_name, happens) => {
+    const world = setUp();
+    await world.watch();
+    happens(world);
+
+    await world.start();
+
+    expect(world.results()).toEqual([["failed", "review_state_unsafe"]]);
+    expect(world.tasks).toEqual([]);
+  },
+);
+
+test("does not push the fix when a person approved during it", async () => {
+  const world = setUp();
+  await world.watch();
+  world.during(() => world.approve());
+
+  await world.start();
+
+  expect(world.results()).toEqual([["failed", "review_state_unsafe"]]);
+  expect(world.tasks).toHaveLength(1);
+  expect(world.pushes).toEqual([]);
+});
+
+test("holds back the reads of GitHub when its limit is reached", async () => {
+  const world = setUp();
+  await world.watch();
+  world.limitReads();
+
+  await world.start();
+
+  expect(world.results()).toEqual([["failed", "setup_failed"]]);
+  expect(world.heldForMs()).toBe(10 * MINUTE);
+});
+
+test("reads no logs while the reads of GitHub are held back", async () => {
+  const world = setUp();
+  await world.watch();
+  world.ask("Rename it");
+  world.holdReads();
+
+  await world.start();
+
+  expect(world.tasks[0]).toContain(LOG_UNREADABLE);
+  expect(world.heldForMs()).toBe(MINUTE);
+});
+
+test("fixes with the logs that it could read", async () => {
+  const world = setUp();
+  await world.watch();
+  world.addUnreadJob();
+
+  await world.start();
+
+  expect(world.results()).toEqual([["succeeded", null]]);
+  expect(world.tasks[0]).toContain("(fail) adds");
+});
+
 test("does not queue a withdrawn fix again", async () => {
   const world = setUp();
   await world.watch();
@@ -536,6 +675,31 @@ test.each<[string, (world: ReturnType<typeof setUp>) => void]>([
 });
 
 describe("a request of a person next to the fix", () => {
+  test("is done without the fix for a comment, also when the pull request was approved", async () => {
+    const world = setUp();
+    await world.watch();
+    world.addComment();
+    world.approve();
+
+    await world.start();
+
+    expect(world.results()).toEqual([["succeeded", null]]);
+    expect(world.tasks[0]).toContain("Rename it, please");
+    expect(world.tasks[0]).toContain("PR が承認済みか承認を読めないので");
+  });
+
+  test("declines only the fix for the logs that cannot be read", async () => {
+    const world = setUp();
+    await world.watch();
+    world.ask("Rename it");
+    world.addFinding();
+    world.expireLogs();
+
+    await world.start();
+
+    expect(world.tasks[0]?.split(LOG_UNREADABLE)).toHaveLength(2);
+  });
+
   test("is done together with the fix", async () => {
     const world = setUp();
     await world.watch();

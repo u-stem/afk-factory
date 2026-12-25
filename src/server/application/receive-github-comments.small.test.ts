@@ -2451,6 +2451,21 @@ describe("carrying over the comments of a run that did not finish", () => {
     expect(world.calls.received[0]?.carried).toHaveLength(2);
   });
 
+  // 並べた後に足すコメントは、衝突の解消の依頼には持ち越さない。CI の修正の依頼とは違う。
+  test("copies nothing into a queued request that holds only a conflict resolution of the factory", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      queued: request("req-0", [{ ...entry("e-0"), kind: "auto_conflict" }]),
+      started: [failedRequest],
+      findRun: () => failedRun("failed"),
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.carried).toEqual([]);
+  });
+
   test("copies nothing into a queued request", async () => {
     const world = setUp({
       ...received("IC_1"),

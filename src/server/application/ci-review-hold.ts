@@ -7,6 +7,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
+import type { QueryBackoff } from "@/server/application/query-backoff";
 import type { PullRequestReviewItems } from "@/server/application/resolve-review-origin";
 import type {
   QueuedReviewHold,
@@ -139,4 +140,23 @@ export function createQueuedReviewHold(deps: {
       deps.ciReviewHold(item, origin, headSha) !== "settled"
     );
   };
+}
+
+/**
+ * 着手の確かめに渡す、並んでいる依頼を待たせるかの答えを作る。何も書かない。
+ *
+ * `reviewHold` の答えに加えて、GitHub への問い合わせを控えている間も、落ちた CI の修正だけの依頼を待たせる。
+ * 修正の実行は、始めるときにログを読む。控えている間に始めると、読めずに失敗し、直した回数を使うため。
+ * 待ちの理由の文には、レビューを待つと書かせないので、`reviewHold` とは分ける。
+ *
+ * @param deps レビューのために待たせるかの答え、PR の取り込みと同じ、問い合わせを控える時刻、時計。
+ */
+export function createQueuedStartHold(deps: {
+  readonly reviewHold: QueuedReviewHold;
+  readonly backoff: Pick<QueryBackoff, "untilMs">;
+  readonly clock: Clock;
+}): QueuedReviewHold {
+  return (origin, forCi) =>
+    (forCi && deps.clock.now().getTime() < deps.backoff.untilMs()) ||
+    deps.reviewHold(origin, forCi);
 }

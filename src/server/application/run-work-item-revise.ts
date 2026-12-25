@@ -14,6 +14,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { pullRequestBase } from "@/server/application/pull-request-base";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import {
   type FailedCheckLog,
   reviewCiOf,
@@ -847,16 +848,35 @@ function branchHeadOf(context: RunContext): string {
 }
 
 // 先頭のコミットの、失敗したジョブのログを読む。読めたログが1つもなければ undefined。
+// GitHub への問い合わせを控えている間は、読まない。回数の上限に当たったら、控える時刻を書く。
 async function readFailedCiLogs(
   context: RunContext,
 ): Promise<readonly FailedCheckLog[] | undefined> {
   const { deps, run } = context;
+  if (deps.clock.now().getTime() < deps.githubBackoff.untilMs()) {
+    return undefined;
+  }
   const { prNumber } = pullRequestOf(run);
-  const checks = await deps.ciJobs.readHeadChecks(run.repository, prNumber);
+  const backOffIfLimited = <T extends { readonly ok: boolean }>(
+    answer: T & { readonly failure?: string },
+  ): T => {
+    if (answer.failure === "gh_rate_limited") {
+      deps.githubBackoff.set(
+        deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS,
+      );
+    }
+    return answer;
+  };
+  const checks = backOffIfLimited(
+    await deps.ciJobs.readHeadChecks(run.repository, prNumber),
+  );
   context.stop.check();
   if (!checks.ok) return undefined;
   const ci = await collectFailedJobLogs(
-    deps.jobLogs,
+    {
+      readJobLog: async (repository, jobId) =>
+        backOffIfLimited(await deps.jobLogs.readJobLog(repository, jobId)),
+    },
     run.repository,
     reviewCiOf(checks.value ?? undefined, branchHeadOf(context)),
   );

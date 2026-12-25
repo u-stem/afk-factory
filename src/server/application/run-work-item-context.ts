@@ -78,6 +78,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type { QueryBackoff } from "@/server/application/query-backoff";
 import type { ReadOriginRequest } from "@/server/application/read-origin-request";
 import type { ReviewCi } from "@/server/application/review-ci";
 import type { ReviewFacts } from "@/server/application/review-facts";
@@ -205,6 +206,8 @@ export type RunWorkItemDeps = {
   readonly ciJobs: Pick<GithubCiJobs, "readHeadChecks">;
   /** その失敗したジョブのログを読む。 */
   readonly jobLogs: Pick<GithubReviewPullRequests, "readJobLog">;
+  /** その読み出しが回数の上限に当たったときに、問い合わせを控える時刻。PR の取り込みと同じものを渡す。 */
+  readonly githubBackoff: QueryBackoff;
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   /** ミューテーションテストのコマンドが書く報告を、消して読む。 */

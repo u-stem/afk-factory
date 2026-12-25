@@ -577,10 +577,13 @@ describe("a fix", () => {
     ]);
   });
 
-  test("takes only the answer to the CI, in whatever order the entries are", () => {
+  test.each<[string, Entries]>([
+    ["last", [TYPED, CI]],
+    ["first", [CI, TYPED]],
+  ])("takes only the answer to the CI when it is %s", (_name, entries) => {
     const { store, fail } = setup();
     fail("one", HEAD);
-    store.startFix("one", fixOf(requestOf([TYPED, CI])));
+    store.startFix("one", fixOf(requestOf(entries)));
     const answer = (id: string, replyKind: string) =>
       db
         .update(changeRequestEntries)

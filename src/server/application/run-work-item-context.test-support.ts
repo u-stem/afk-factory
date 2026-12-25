@@ -779,6 +779,7 @@ export function fakeContext(
       },
       ciJobs: { readHeadChecks: unused },
       jobLogs: { readJobLog: unused },
+      githubBackoff: { untilMs: unused, set: unused },
       changeRequests: {
         findByRunId: unused,
         recordReplies: unused,

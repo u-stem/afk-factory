@@ -1951,6 +1951,9 @@ PR の変更が原因の失敗は、修正の依頼（`auto_ci`）を並べて�
   - 始めない理由か、問い合わせの控えを挟んだら、時間を数え直す
 - GitHub の回数の上限に当たったら、問い合わせを10分控える
   - 控える時刻は、PR の取り込みと同じものを使う
+  - 控えている間は、CI の修正だけの依頼を始めない
+  - 修正の実行がログを読むときに当たっても、同じ時刻を書く
+    - CI の修正だけの実行は、失敗で終わり、直した回数に数える
 - CI の失敗の修正は、人の依頼を挟まずに、2回までである
   - 数えるのは、同じ PR の、実行を始めた CI の修正の依頼である
     - push せずに終わった実行も数える
@@ -3259,7 +3262,7 @@ PR の変更が原因の失敗は、修正の依頼（`auto_ci`）を並べて�
 | `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                        | `change_request:<実行の ID>`                                         |
 | `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である                | `change_request:<実行の ID>`                                         |
 | `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である    | `change_request:<実行の ID>`                                         |
-| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと衝突の自動の解消を、上限のために止めている                | `comment_intake:<実行の ID>`                                         |
+| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと、衝突と落ちた CI の自動の修正を、上限のために止めている  | `comment_intake:<実行の ID>`                                         |
 | `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                   | `reply_held:<実行の ID>`                                             |
 | `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                            | `pull_request_conflicting:<実行の ID>`                               |
 | `pull_request_ci_failed`   | PR の確認待ちの項目の PR の CI が落ちていて、人が動かないと進まない                                  | `pull_request_ci_failed:<実行の ID>:<先頭のコミット>:<見つけた時刻>` |

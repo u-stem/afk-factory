@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import {
   createCiReviewHold,
   createQueuedReviewHold,
+  createQueuedStartHold,
 } from "@/server/application/ci-review-hold";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
@@ -252,4 +253,25 @@ test("does not hold a fix of an item that is gone", () => {
   expect(
     queuedHold({ forCi: true, itemGone: true, review: "pending" }),
   ).toEqual({ held: false, heads: [] });
+});
+
+test.each<[string, boolean, number, boolean, boolean]>([
+  ["a fix of the CI while the reads are held back", true, 1, false, true],
+  ["a fix of the CI once the reads go on", true, 0, false, false],
+  ["a fix of the CI that waits for a review", true, 0, true, true],
+  [
+    "a conflict resolution while the reads are held back",
+    false,
+    1,
+    false,
+    false,
+  ],
+])("answers for %s", (_name, forCi, laterMs, reviewHold, held) => {
+  const hold = createQueuedStartHold({
+    reviewHold: () => reviewHold,
+    backoff: { untilMs: () => NOW.getTime() + laterMs },
+    clock: { now: () => NOW },
+  });
+
+  expect(hold(ORIGIN, forCi)).toBe(held);
 });

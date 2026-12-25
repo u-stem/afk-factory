@@ -39,6 +39,7 @@ import { createCheckWorkItemReadiness } from "@/server/application/check-work-it
 import {
   createCiReviewHold,
   createQueuedReviewHold,
+  createQueuedStartHold,
 } from "@/server/application/ci-review-hold";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
@@ -1311,6 +1312,7 @@ const runWorkItem = createRunWorkItem({
   git,
   ciJobs: githubCiJobs,
   jobLogs: githubReviewPullRequests,
+  githubBackoff: pullRequestBackoff,
   findingHolds: findingFixHolds,
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
@@ -1485,7 +1487,11 @@ const startNextWorkItem = createStartNextWorkItem({
   patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
-  reviewHold: queuedReviewHold,
+  reviewHold: createQueuedStartHold({
+    reviewHold: queuedReviewHold,
+    backoff: pullRequestBackoff,
+    clock: systemClock,
+  }),
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
