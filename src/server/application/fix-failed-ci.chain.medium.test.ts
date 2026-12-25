@@ -115,6 +115,8 @@ function setUp() {
   let away = false;
   // PR の状態を読めない回。1 から数える。
   let unreadableRead = 0;
+  // PR の状態を、この回に読む直前に起きること。
+  let beforeRead: { read: number; happens: () => void } | undefined;
   let reads = 0;
   // 答えの頼みの文。
   const replyPrompts: string[] = [];
@@ -316,6 +318,7 @@ function setUp() {
         },
         state: async () => {
           reads += 1;
+          if (reads === beforeRead?.read) beforeRead.happens();
           return reads === unreadableRead ? undefined : seen();
         },
       },
@@ -441,6 +444,9 @@ function setUp() {
     },
     failRead: (read: number) => {
       unreadableRead = read;
+    },
+    beforeRead: (read: number, happens: () => void) => {
+      beforeRead = { read, happens };
     },
     endReason: () => workItems.lastStatusChange("item-1")?.reason,
     conflict: () => {
@@ -1023,6 +1029,24 @@ describe("a failure that the combination with the default branch caused", () => 
     "auto-merge is set",
     (world) => world.setAutoMerge(),
   ];
+
+  test.each<[string, (world: ReturnType<typeof setUp>) => void, string]>([
+    [...APPROVED, "PR が承認済みか承認を読めないので"],
+    [...AUTO_MERGED, "PR に自動マージが設定されているか読めないので"],
+  ])(
+    "asks not to fix it when %s after the merge",
+    async (_name, happens, note) => {
+      const world = combined();
+      await world.watch();
+      world.ask("Rename it");
+      world.beforeRead(2, () => happens(world));
+
+      await world.start();
+
+      expect(world.merges).toEqual(["a+e"]);
+      expect(world.tasks[0]).toContain(note);
+    },
+  );
 
   describe.each([APPROVED, AUTO_MERGED])(
     "when %s while the agent works",
