@@ -115,7 +115,7 @@ function sentence(
  * @param options `running` は実行が進行中か。`outage` は、サーバーが答えない間の見せ方。
  *   `autoUpdate` は、自動の更新が入っているか。`now` は今の時刻。
  *   `timeZone` は、時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
- * @returns 文と、理由と、操作と、操作の置き場の高さ。
+ * @returns 文と、理由と、自動で始める次の版の文と、操作と、操作の置き場の高さ。
  */
 export function describeUpdate(
   update: Factory["update"],
