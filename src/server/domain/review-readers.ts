@@ -15,7 +15,7 @@ const MINUTE_MS = 60_000;
  *
  * いつもの観点を見る読み手の上限は、ここに持たない。1人だけのときと同じ上限(`PRE_PR_REVIEW_LIMITS` か、その設定)である。
  *
- * - `total`: レビュー全体の上限の既定。設定で変えられる(`stage-limits.ts`)
+ * - `total`: レビュー全体の上限の既定。設定で変えられる(`stage-limits.ts`)。金額は、読み手4人とまとめ役が、それぞれの上限まで使っても足りる額にする。足りないと、4人目の上限が狭まるか、始められない
  * - `extra`: 足した読み手1人の上限
  * - `coordinator`: まとめ役の上限。足した読み手が使い切らないように、先に取り置く
  * - `coordinatorLeast`: 残りがこれに足りなければ、まとめ役を起こさない。読み手が上限を少し超えて終わり、取り置きに食い込んでも起こせるように、上限より下げる
@@ -24,7 +24,7 @@ const MINUTE_MS = 60_000;
  * - `readers`: 読み手の人数の上限。まとめ役は数えない
  */
 export const REVIEW_READER_LIMITS = {
-  total: { costUsd: 5, activeMs: 20 * MINUTE_MS },
+  total: { costUsd: 7.5, activeMs: 20 * MINUTE_MS },
   extra: { costUsd: 1.5, activeMs: 5 * MINUTE_MS },
   coordinator: { costUsd: 1, activeMs: 3 * MINUTE_MS },
   coordinatorLeast: { costUsd: 0.5, activeMs: 1.5 * MINUTE_MS },
