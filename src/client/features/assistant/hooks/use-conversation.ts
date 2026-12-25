@@ -13,7 +13,7 @@ import {
  */
 export function useConversation() {
   const [session] = useState<AssistantSession>(() =>
-    createAssistantSession(askAssistant),
+    createAssistantSession(askAssistant, crypto.randomUUID()),
   );
   // 部品ごと外れたら(サインインの画面に替わるなど)、答えを止める。
   useEffect(() => () => session.stop(), [session]);

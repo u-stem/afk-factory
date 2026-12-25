@@ -198,6 +198,7 @@ function ask(origin: string, signal?: AbortSignal): Promise<Response> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      conversation: "0196f0a0-0000-7000-8000-000000000001",
       question: "今どう？",
       view: { path: "/" },
       turns: [],

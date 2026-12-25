@@ -11,6 +11,7 @@ const turnText = z.string().max(ASSISTANT_TURN_TEXT_MAX_LENGTH);
 
 /** アシスタントへの質問の本文。 */
 export const assistantQuestionBody = z.object({
+  conversation: z.uuid(),
   // 空白だけの質問は受けない。
   question: z.string().max(ASSISTANT_QUESTION_MAX_LENGTH).regex(/\S/),
   view: z.object({ path: z.string().max(ASSISTANT_VIEW_PATH_MAX_LENGTH) }),

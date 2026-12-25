@@ -7,7 +7,12 @@ afterEach(() => {
   mock.restore();
 });
 
-const BODY = { question: "q", view: { path: "/" }, turns: [] } as const;
+const BODY = {
+  conversation: "0196f0a0-0000-7000-8000-000000000001",
+  question: "q",
+  view: { path: "/" },
+  turns: [],
+} as const;
 
 function respondWith(response: () => Response | Promise<Response>) {
   // `preconnect` は使わないが、`typeof fetch` を満たすために要る。
@@ -31,11 +36,9 @@ describe("askAssistant", () => {
 
     await askOnce();
 
-    expect(await new Response(fetch.mock.calls[0]?.[1]?.body).json()).toEqual({
-      question: "q",
-      view: { path: "/" },
-      turns: [],
-    });
+    expect(await new Response(fetch.mock.calls[0]?.[1]?.body).json()).toEqual(
+      BODY,
+    );
   });
 
   // 渡さないと、画面だけが止まり、サーバーのエージェントが動き続ける。

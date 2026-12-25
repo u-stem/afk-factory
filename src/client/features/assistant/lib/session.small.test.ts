@@ -29,6 +29,7 @@ function setUp() {
           fail: reject,
         });
       }),
+    "conversation-1",
   );
   return { session, calls };
 }
@@ -43,7 +44,12 @@ describe("createAssistantSession", () => {
     session.ask("  なぜ？  ", "/stats");
 
     expect(calls.map((call) => call.body)).toEqual([
-      { question: "なぜ？", view: { path: "/stats" }, turns: [] },
+      {
+        conversation: "conversation-1",
+        question: "なぜ？",
+        view: { path: "/stats" },
+        turns: [],
+      },
     ]);
   });
 
@@ -198,6 +204,7 @@ describe("createAssistantSession", () => {
     session.retry("/stats");
 
     expect(calls[2]?.body).toEqual({
+      conversation: "conversation-1",
       question: "後",
       view: { path: "/stats" },
       turns: [{ question: "前", answer: "前の答え" }],

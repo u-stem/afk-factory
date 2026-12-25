@@ -10,6 +10,7 @@ import type { AssistantEvent } from "@/server/domain/assistant";
 import { assistantRoutes } from "@/server/presentation/routes/assistant";
 
 const BODY: AssistantQuestion = {
+  conversation: "0196f0a0-0000-7000-8000-000000000001",
   question: "今どう？",
   view: { path: "/" },
   turns: [],
@@ -75,6 +76,7 @@ describe("POST /assistant/questions", () => {
   test("passes the question on", async () => {
     const asked: AssistantQuestion[] = [];
     const question = {
+      conversation: BODY.conversation,
       question: "それで？",
       view: { path: "/items/a" },
       turns: [{ question: "Q", answer: "A" }],
@@ -108,7 +110,9 @@ describe("POST /assistant/questions", () => {
     ["an empty question", { ...BODY, question: "" }],
     ["a question of spaces", { ...BODY, question: " 　\n" }],
     ["a question that is too long", { ...BODY, question: "x".repeat(2001) }],
-    ["no screen", { question: "a", turns: [] }],
+    ["no screen", { ...BODY, view: undefined }],
+    ["no conversation", { ...BODY, conversation: undefined }],
+    ["a conversation that is no ID", { ...BODY, conversation: "a" }],
     [
       "too many turns",
       {
