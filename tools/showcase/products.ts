@@ -82,12 +82,14 @@ export function seedProducts(context: ShowcaseContext): void {
   });
 }
 
-// 定期の確認の流し方。登録(`tools/fakes/origins.ts` の store-web)と突き合わせて、行の状態が1つずつ写る。
-// 登録だけがある「リンク切れ」は、まだ設定していない行になる。
+// 定期の確認の流し方。登録(`tools/fakes/origins.ts` の store-web と blog-web)と突き合わせて、行の状態が1つずつ写る。
+// 登録だけがある、「ストア」の「リンク切れ」は、まだ設定していない行になる。
 const SCHEDULED_CHECKS: readonly (Omit<
   ScheduledCheckSetting,
   "id" | "repositoryId"
 > & {
+  /** プロダクトの鍵(`PRODUCT_KEYS`)。省くと、store-web を持つ「ストア」。`blog` は、blog-web の確認になる。 */
+  readonly product?: "blog";
   /** 最後に流した結果。省くと、まだ流していない。 */
   readonly last?: {
     readonly end: ScheduledCheckEnd;
@@ -159,6 +161,19 @@ const SCHEDULED_CHECKS: readonly (Omit<
       hoursAgo: 30,
     },
   },
+  // ほかのプロダクトの、「ストア」の確認と同じ名前の行。動かせなかったので、人の手が要る。
+  {
+    product: "blog",
+    name: "リンク切れ",
+    enabled: true,
+    approvedCommand: "bun run check:links",
+    schedule: { cadence: "weekly", weekday: 3, minuteOfDay: 10 * 60 },
+    passGhLogin: false,
+    last: {
+      end: { kind: "cannot_run", reason: "not_started" },
+      hoursAgo: 26,
+    },
+  },
 ];
 
 type SeededItem = NonNullable<
@@ -205,7 +220,7 @@ function seedFoundProblem(
 }
 
 /**
- * 「ストア」の store-web に、定期の確認の流し方と、見つけた問題の作業項目を足す。
+ * 「ストア」の store-web と「ブログ」の blog-web に、定期の確認の流し方と、見つけた問題の作業項目を足す。
  *
  * 次に流す時刻は、結果のある行だけに置く。見本を開いている間に来れば、サーバーが本当に流す。
  * ほかの行は、時刻を持たないので、「すぐに流す」を押すまで流れない。
@@ -222,13 +237,15 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
     calendar: systemCalendar,
     clock: { now: () => context.now },
   };
-  for (const { last, ...check } of SCHEDULED_CHECKS) {
-    const id = stableId("scheduled-check", check.name);
+  for (const { last, product = "store", ...check } of SCHEDULED_CHECKS) {
+    // 同じ名前の確認があるので、「ストア」のほかは、プロダクトの鍵を添える。
+    const key = product === "store" ? check.name : `${product}:${check.name}`;
+    const id = stableId("scheduled-check", key);
     const saved = store.save({
       ...check,
       id,
-      productId: stableId("product", "store"),
-      repositoryId: stableId("repository", "store:acme/store-web"),
+      productId: stableId("product", product),
+      repositoryId: stableId("repository", `${product}:acme/${product}-web`),
       nextDueAt: null,
     });
     if (saved !== "saved") throw new Error(`Could not save ${check.name}`);
@@ -236,7 +253,7 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
     const finishedAt = new Date(
       context.now.getTime() - last.hoursAgo * 60 * 60 * 1000,
     );
-    const attemptId = stableId("scheduled-check-round", check.name);
+    const attemptId = stableId("scheduled-check-round", key);
     rounds.begin(id, {
       id: attemptId,
       at: finishedAt,

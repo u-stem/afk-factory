@@ -13,6 +13,7 @@
   - 設定の画面: [settings.md](./settings.md)
   - 統計の画面: [stats.md](./stats.md)
   - 改善案の画面: [proposals.md](./proposals.md)
+  - 定期の確認の画面: [scheduled-checks.md](./scheduled-checks.md)
   - ドキュメントの画面: [docs.md](./docs.md)
   - 右下のアシスタント: [assistant.md](./assistant.md)
 - 「書かないもの」は、画面ごとの文書にも当てはまる
@@ -657,7 +658,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
     - 失敗の繰り返し（「直近2回の実行が同じ理由で失敗しました」）は、置き場がないので、ここに出す
       - 2回とも入力待ちで止まった実行なら、「失敗しました」でなく「止まりました」と呼ぶ
     - 定期の確認が止まったこと（`scheduled_check_stopped`）も、ここに出さない
-      - プロダクトの設定の画面の行が、置き場である
+      - 定期の確認の画面の行が、置き場である
       - 通知と、`afkctl status` で知らせる
     - 項目の状態に関わる次の9つは、ここに出さない
       - 対応できなかったこと（`change_request_failed`）

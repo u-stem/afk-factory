@@ -282,7 +282,7 @@
   - 画面で人が決める間隔や入切を「流し方」と呼ぶ
 - 違い: 「検証」（設定の `checks`）は、作業項目の実行の中で流す
   - 定期の確認は、作業項目とは別に、時刻で流し、問題があれば作業項目を足す
-- 定義: [products.md](./ui/products.md) の「定期の確認」
+- 定義: [scheduled-checks.md](./ui/scheduled-checks.md)
 - 使い方: [scheduled-checks.md](./reference/scheduled-checks.md)
 
 ### 本文の主張の確かめ

@@ -1,66 +1,63 @@
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import {
-  type ProductDetail,
-  refreshScheduledChecks,
-} from "@/client/features/products/api/products-api";
+import { refreshScheduledChecks } from "@/client/features/products/api/products-api";
+import { createRefreshQueue } from "@/client/features/products/lib/refresh-queue";
 import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
-import { usePendingDelay } from "@/client/hooks/use-pending-delay";
-import { createSingleFlight } from "@/client/lib/single-flight";
+
+const NOTHING_BUSY: ReadonlySet<string> = new Set();
+const NO_FAILURES: ReadonlyMap<string, string> = new Map();
 
 /**
- * 設定のファイルを読み直して、定期の確認の行を新しくする関数と、その状態を返す。
+ * 設定のファイルを読み直して、画面のデータを新しくする関数と、その状態を返す。
  *
- * 節を開いたときと、リポジトリを足したか外したときは、自分で読み直す。人は「再確認」でも読み直せる。
- * 読み直しは GitHub に問い合わせるので、数秒かかることがある。その間も、前に読めた行を出しておく。
- * 続けて頼まれても、読み直しは1回だけ動かす。
- * ただし、読み直しの途中でリポジトリの並びが変わったら、終わった後にもう1回読み直す。途中の読み直しは、始めたときの並びだけを回るため。
+ * 画面を開いたときと、プロダクトかリポジトリが増えたか減ったときは、自分で読み直す。人は「再確認」でも読み直せる。
+ * 読み直しは GitHub に問い合わせるので、数秒かかることがある。1つずつ読み、終わるごとに画面を新しくする(`createRefreshQueue`)。
+ * 1つのプロダクトで失敗しても次へ進み、理由をプロダクトごとに覚える。
+ * 画面を離れたら、読んでいるものだけを終えて止まる。
  *
- * @param product 節のプロダクト。
- * @returns 読み直す `refresh`、読み直している間か `refreshing`、それが少し続いたか `pending`、読み直せなかった理由の文 `failure`(なければ undefined)。
+ * @param products 読み直すプロダクト。`repositories` は、リポジトリの `owner/name`。並びが変わらない間は、読み直さない。
+ * @returns 1つのプロダクトを読み直す `refresh`、読んでいるか頼まれて待っているプロダクトの ID `busy`、読み直せなかった理由の文をプロダクトの ID ごとに持つ `failures`。
  */
-export function useRefreshScheduledChecks(product: ProductDetail) {
+export function useRefreshScheduledChecks(
+  products: readonly {
+    readonly id: string;
+    readonly repositories: readonly string[];
+  }[],
+) {
   const router = useRouter();
-  const [refreshing, setRefreshing] = useState(false);
-  const [failure, setFailure] = useState<string | undefined>(undefined);
-  const pending = usePendingDelay(refreshing);
-  const [flight] = useState(() => createSingleFlight<void>());
-  const { id } = product;
-  const repositories = product.repositories.map((row) => row.id).join(" ");
-
-  // 最後に始めた読み直しの、リポジトリの並び。
-  const startedWith = useRef("");
-
-  const refresh = useCallback(
-    () =>
-      flight(async () => {
-        startedWith.current = repositories;
-        setRefreshing(true);
+  const [busy, setBusy] = useState(NOTHING_BUSY);
+  const [failures, setFailures] = useState(NO_FAILURES);
+  const [queue] = useState(() =>
+    createRefreshQueue({
+      read: async (id) => {
         const result = await refreshScheduledChecks(id);
         // 確かめられなくても、確かめられた分の行は新しくなっているので、いつも読み直す。
         await router.invalidate().catch(() => undefined);
-        setFailure(
-          result.ok || result.reason === "not_found"
-            ? undefined
-            : recheckFailureMessage(result),
-        );
-        setRefreshing(false);
-      }),
-    [flight, id, repositories, router],
+        setFailures((known) => {
+          const rest = [...known].filter(([other]) => other !== id);
+          return new Map(
+            result.ok || result.reason === "not_found"
+              ? rest
+              : [...rest, [id, recheckFailureMessage(result)]],
+          );
+        });
+      },
+      onBusyChange: setBusy,
+    }),
   );
 
   useEffect(() => {
-    if (repositories === "") return;
-    let current = true;
-    void refresh().then(() => {
-      // 前の並びの読み直しが動いていて、始められなかった。
-      if (current && startedWith.current !== repositories) void refresh();
-    });
-    return () => {
-      current = false;
-    };
-  }, [refresh, repositories]);
+    queue.sync(
+      products
+        .filter(({ repositories }) => repositories.length > 0)
+        .map(({ id, repositories }) => ({
+          id,
+          version: repositories.join(" "),
+        })),
+    );
+    return () => queue.sync([]);
+  }, [queue, products]);
 
-  return { refresh, refreshing, pending, failure };
+  return { refresh: queue.again, busy, failures };
 }

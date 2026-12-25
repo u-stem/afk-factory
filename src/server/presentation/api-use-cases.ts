@@ -32,6 +32,7 @@ import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { GetWorkspaceUsage } from "@/server/application/get-workspace-usage";
 import type { ReadGithubNow } from "@/server/application/github-intake-status";
 import type { HoldWorkItem } from "@/server/application/hold-work-item";
+import type { ListAllScheduledChecks } from "@/server/application/list-all-scheduled-checks";
 import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListLeftoverIssues } from "@/server/application/list-leftover-issues";
@@ -117,6 +118,7 @@ export type ApiUseCases = {
   readonly recheckProductExtension: RecheckProductExtension;
   readonly recheckRepository: RecheckRepository;
   readonly listRepositoryCandidates: ListRepositoryCandidates;
+  readonly listAllScheduledChecks: ListAllScheduledChecks;
   readonly listScheduledChecks: ListScheduledChecks;
   readonly refreshScheduledChecks: RefreshScheduledChecks;
   readonly saveScheduledCheck: SaveScheduledCheck;

@@ -8,10 +8,10 @@ import {
 } from "@/client/components/toaster";
 import {
   deleteScheduledCheck,
+  type ProductScheduledCheckRow,
   runScheduledCheck,
   saveScheduledCheck,
   type SaveScheduledCheckFailure,
-  type ScheduledCheckRow,
 } from "@/client/features/products/api/products-api";
 import {
   focusScheduledCheckIfLost,
@@ -26,25 +26,25 @@ import {
 } from "@/client/features/products/lib/scheduled-check-form";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
+import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { createSingleFlight } from "@/client/lib/single-flight";
 import { createUndoableRemoval } from "@/client/lib/undoable-removal";
 
-type Setting = NonNullable<ScheduledCheckRow["setting"]>;
+type Setting = NonNullable<ProductScheduledCheckRow["setting"]>;
 /** ダイアログを開かずに保存する操作。`approve` は今のコマンドを認める。`switch_off` は、認めたコマンドを変えずに切にする。 */
 type QuickSave = "approve" | "switch_off";
 /** 応答を待っている操作。`run` は、すぐに流す頼み。 */
 type PendingAction = QuickSave | "run";
 
 type RemovalRequest = {
-  readonly productId: string;
-  readonly row: ScheduledCheckRow;
+  readonly row: ProductScheduledCheckRow;
   readonly name: string;
   readonly setting: Setting;
 };
 
 const DELETE_FAILED_MESSAGE = "定期の確認の設定を削除できませんでした。";
 
-function deletedMessage(row: ScheduledCheckRow): QuotedMessage {
+function deletedMessage(row: ProductScheduledCheckRow): QuotedMessage {
   return {
     quoted: scheduledCheckSubject(row),
     after: "の設定を削除しました。",
@@ -55,11 +55,11 @@ const deleteWithUndo = createUndoableRemoval<
   RemovalRequest,
   SaveScheduledCheckFailure
 >({
-  remove: ({ productId, setting }) =>
-    deleteScheduledCheck(productId, setting.id),
+  remove: ({ row, setting }) =>
+    deleteScheduledCheck(row.product.id, setting.id),
   // 消す前に認めていたコマンドで戻す。その間にファイルのコマンドが変わっていれば、サーバーが断る。
-  restore: ({ productId, row, name, setting }) =>
-    saveScheduledCheck(productId, {
+  restore: ({ row, name, setting }) =>
+    saveScheduledCheck(row.product.id, {
       repositoryId: row.repository.id,
       name,
       command: setting.approvedCommand,
@@ -69,7 +69,7 @@ const deleteWithUndo = createUndoableRemoval<
     }),
   removingKey: ({ setting }) => setting.id,
   restoringKey: ({ setting }) => setting.id,
-  listPath: ({ productId }) => `/products/${productId}/settings`,
+  listPath: () => SCHEDULED_CHECKS_PATH,
   restoredSelector: ({ row }) => scheduledCheckSelector(scheduledCheckKey(row)),
   removedMessage: ({ row }) => deletedMessage(row),
   removeFailedMessage: DELETE_FAILED_MESSAGE,
@@ -87,19 +87,16 @@ const deleteWithUndo = createUndoableRemoval<
  * すぐに流す頼みは、流し終わるのを待たない。結果は、画面の読み直しで行に出る。
  * どれも、終えたら行を読み直す。押したボタンが消えたら、フォーカスを行の名前へ移す。
  *
- * @param productId プロダクトの ID。
  * @param row 行。
  * @returns 新しいコマンドを認める `approve`、切にする `switchOff`、すぐに流す `run`、応答を待っている操作 `saving`(なければ null)、それが少し続いたか `pending`、設定を削除する `remove`。
  */
-export function useScheduledCheckActions(
-  productId: string,
-  row: ScheduledCheckRow,
-) {
+export function useScheduledCheckActions(row: ProductScheduledCheckRow) {
   const router = useRouter();
   const [saving, setSaving] = useState<PendingAction | null>(null);
   const pending = usePendingDelay(saving !== null);
   const [flight] = useState(() => createSingleFlight<void>());
   const key = scheduledCheckKey(row);
+  const productId = row.product.id;
 
   const save = useCallback(
     (kind: QuickSave): void => {
@@ -166,7 +163,7 @@ export function useScheduledCheckActions(
     const { setting, name } = row;
     if (setting === null || name === null) return;
     if (row.registration !== null) {
-      await deleteWithUndo(router, { productId, row, name, setting });
+      await deleteWithUndo(router, { row, name, setting });
       focusScheduledCheckIfLost(key);
       return;
     }

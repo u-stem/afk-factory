@@ -1,4 +1,5 @@
 import type { ProductDetail } from "@/server/application/get-product";
+import type { ProductScheduledCheck } from "@/server/application/list-all-scheduled-checks";
 import type { ListedScheduledCheck } from "@/server/application/list-scheduled-checks";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
@@ -69,7 +70,21 @@ export function toScheduledCheckResponse(check: ListedScheduledCheck) {
                     outcome: progress.last.outcome,
                     reason: progress.last.reason,
                   },
+            block: progress.block,
           },
+  };
+}
+
+/**
+ * すべてのプロダクトの一覧の、定期の確認の1行を、応答の形にする。
+ *
+ * @param check 定期の確認の1行と、そのプロダクト。
+ * @returns 1つのプロダクトの一覧と同じ形に、プロダクト(`product`)を添えたもの。
+ */
+export function toProductScheduledCheckResponse(check: ProductScheduledCheck) {
+  return {
+    product: { id: check.product.id, name: check.product.name },
+    ...toScheduledCheckResponse(check),
   };
 }
 

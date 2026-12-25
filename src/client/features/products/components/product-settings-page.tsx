@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Page } from "@/client/components/page";
 import type {
@@ -11,8 +11,8 @@ import { IssueLabelSection } from "@/client/features/products/components/issue-l
 import { ProductNameSection } from "@/client/features/products/components/product-name-section";
 import { RepositoriesSection } from "@/client/features/products/components/repositories-section";
 import { RunLimitsSection } from "@/client/features/products/components/run-limits-section";
-import { ScheduledChecksSection } from "@/client/features/products/components/scheduled-checks-section";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
+import { useRefreshScheduledChecks } from "@/client/features/products/hooks/use-refresh-scheduled-checks";
 import { useSettingsArrival } from "@/client/features/products/hooks/use-settings-arrival";
 import { productSettingsTitle } from "@/client/features/products/lib/product-settings-title";
 
@@ -21,11 +21,14 @@ import { productSettingsTitle } from "@/client/features/products/lib/product-set
  *
  * 見出しは「<名前>の設定」にする(`productSettingsTitle`)。画面の名前(タブのタイトル、「戻る」に覚える名前)を、アプリの「設定」と見分けるため。
  * 「戻る」は、直前の画面か、上の階層のプロダクトのページへ移る。作った直後に開いたときは、プロダクトのページへ移る(`unlinkNextScreen`)。
- * 本文には、節を縦に並べる。名前は先頭の「名前」の節で変え、定期の確認の流し方は「定期の確認」の節で決め、Issue のラベルの接頭辞は「Issue と PR のラベル」の節で決め、拡張リポジトリは「拡張リポジトリ」の節で結ぶ。削除は最後の「プロダクトの削除」の節で行う。
+ * 本文には、節を縦に並べる。名前は先頭の「名前」の節で変え、Issue のラベルの接頭辞は「Issue と PR のラベル」の節で決め、拡張リポジトリは「拡張リポジトリ」の節で結ぶ。削除は最後の「プロダクトの削除」の節で行う。
  * 上の帯には「戻る」だけを置く。⌘K には、「名前を変更」と削除を置く(`useProductActions`)。
  *
+ * 開いたときに、定期の確認の登録を読み直す。リポジトリを外すと消える流し方と、定期の確認の画面の一覧を、新しくしておくため。
+ * 読み直しの様子と失敗は、ここには出さない。流し方は、定期の確認の画面で決める。
+ *
  * `focusRepository` は、着いたときにフォーカスを受ける行のリポジトリ(URL の `repository`)。
- * 着手できない理由の文のリンク、ファクトリーの知らせ、通知が、解く行を指すために渡す。
+ * 着手できない理由の文のリンク、ファクトリーの知らせが、解く行を指すために渡す。
  */
 export function ProductSettingsPage({
   product,
@@ -44,6 +47,16 @@ export function ProductSettingsPage({
     setNameFocusRequests((count) => count + 1);
   }, []);
   const actions = useProductActions(product, requestNameFocus);
+  const refreshed = useMemo(
+    () => [
+      {
+        id: product.id,
+        repositories: product.repositories.map(({ fullName }) => fullName),
+      },
+    ],
+    [product],
+  );
+  useRefreshScheduledChecks(refreshed);
   return (
     <>
       <Page
@@ -63,7 +76,6 @@ export function ProductSettingsPage({
           focusOnArrival={arrival === "repository"}
           focusRepository={focusRepository}
         />
-        <ScheduledChecksSection product={product} rows={scheduledChecks} />
         <IssueLabelSection product={product} />
         <RunLimitsSection product={product} />
         <ExtensionSection product={product} />

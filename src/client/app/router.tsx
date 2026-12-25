@@ -32,6 +32,7 @@ import { GitHubSettings } from "@/client/features/factory/components/github-sett
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import {
+  fetchAllScheduledChecks,
   fetchProduct,
   fetchProducts,
   fetchScheduledChecks,
@@ -39,6 +40,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsLink } from "@/client/features/products/components/product-settings-link";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
+import { ScheduledChecksPage } from "@/client/features/products/components/scheduled-checks-page";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
   loadedItems,
@@ -116,6 +118,11 @@ import {
   tabCounts,
 } from "@/client/lib/list-tabs";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
+import {
+  parseScheduledChecksSearch,
+  SCHEDULED_CHECKS_PATH,
+  scheduledCheckTargetOf,
+} from "@/client/lib/scheduled-checks-path";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
 import { sectionFactory } from "@/shared/work-item-sections";
 
@@ -754,6 +761,33 @@ function ProposalsRoute() {
   );
 }
 
+// 定期の確認の画面。すべてのプロダクトの行を1回で読む。
+// 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
+const loadScheduledChecks = reloadSafe(() => fetchAllScheduledChecks());
+
+const scheduledChecksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: SCHEDULED_CHECKS_PATH,
+  // 通知が、着く行を指すために付ける。行へ着いたら、画面が消す。
+  validateSearch: parseScheduledChecksSearch,
+  loader: (context) => loadScheduledChecks(undefined, context),
+  component: ScheduledChecksRoute,
+});
+
+function ScheduledChecksRoute() {
+  const navigate = scheduledChecksRoute.useNavigate();
+  return (
+    <ScheduledChecksPage
+      rows={scheduledChecksRoute.useLoaderData<typeof router>()}
+      products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
+      target={scheduledCheckTargetOf(scheduledChecksRoute.useSearch())}
+      onArrived={() => {
+        void navigate({ ...IN_PLACE_NAVIGATION, search: {} });
+      }}
+    />
+  );
+}
+
 // ドキュメントの画面の枠。ページの一覧を持ち、開いているページを `Outlet` に描く。
 // ページを子のルートにして、ページを移っても枠を作り直さない。
 // 文書は、画面のバンドルに入っているので、サーバーからは読まない。
@@ -1167,7 +1201,7 @@ function ProductDoneItemsRoute() {
 // プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
 // プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
 // 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
-// 定期の確認の行は、プロダクトと一緒に読む。片方だけ新しい画面を出さないため。
+// 定期の確認の行は、リポジトリを外したときに消える流し方を伝えるために、プロダクトと一緒に読む。
 const loadProductForSettings = reloadSafe(
   async (id: string) => {
     const [product, scheduledChecks] = await Promise.all([
@@ -1183,7 +1217,7 @@ const loadProductForSettings = reloadSafe(
 );
 
 // 設定の画面の、URL の問い合わせ。`repository` は、着いたときにフォーカスを受ける行のリポジトリ。
-// 着手できない理由の文のリンク、ファクトリーの知らせ、通知が、解く行を指すために付ける。
+// 着手できない理由の文のリンク、ファクトリーの知らせが、解く行を指すために付ける。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
 function validateSettingsSearch(search: Record<string, unknown>): {
   repository?: string | undefined;
@@ -1242,6 +1276,7 @@ const routeTree = rootRoute.addChildren([
     statsAuditsRoute,
   ]),
   proposalsRoute,
+  scheduledChecksRoute,
   welcomeBackRoute,
   docsRoute.addChildren([docsIndexRoute, docsPageRoute]),
   settingsRoute.addChildren([

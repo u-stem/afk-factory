@@ -338,6 +338,10 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査、定期の確認
   - 定期の確認が足した項目は2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
+- 定期の確認（`tools/showcase/products.ts`）
+  - 見るのは、`/scheduled-checks` である
+  - 「ストア」の行は、状態を1つずつ見せる
+  - 「ブログ」の「リンク切れ」は、「ストア」と同じ名前で、動かせずに要対応になっている
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
   - 開いたまま、閉じている途中、閉じられなかった
   - PR と違うリポジトリの Issue、入れなかった部分の一覧を読めなかったもの

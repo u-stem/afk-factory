@@ -109,6 +109,7 @@
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
   - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
   - 改善案の画面: [docs/ui/proposals.md](./ui/proposals.md)
+  - 定期の確認の画面: [docs/ui/scheduled-checks.md](./ui/scheduled-checks.md)
   - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)

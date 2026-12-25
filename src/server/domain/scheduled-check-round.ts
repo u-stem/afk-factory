@@ -92,6 +92,8 @@ export type ScheduledCheckProgress = {
     /** 動かせなかった訳。ほかの結果では null。 */
     readonly reason: ScheduledCheckReason | null;
   } | null;
+  /** 人に知らせている理由。知らせていなければ null。後の回の結果(`last`)が替わっても、解けるまで残る。 */
+  readonly block: ScheduledCheckBlock | null;
 };
 
 /**

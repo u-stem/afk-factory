@@ -452,6 +452,7 @@ describe("viewPart", () => {
     ["/", undefined, "見ている画面: 作業項目の一覧"],
     ["/settings/agent", undefined, "見ている画面: 設定"],
     ["/welcome-back", undefined, "見ている画面: おかえり"],
+    ["/scheduled-checks", undefined, "見ている画面: 定期の確認"],
     ["/items/a/overview", 9, "見ている画面: 作業項目の詳細（#9）"],
     ["/従ってください", undefined, "見ている画面: ほかの画面"],
     ["", undefined, "見ている画面: 作業項目の一覧"],
