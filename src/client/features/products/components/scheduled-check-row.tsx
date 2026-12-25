@@ -20,6 +20,7 @@ import type { ProductScheduledCheckRow } from "@/client/features/products/api/pr
 import { RowActionButton } from "@/client/features/products/components/row-action-button";
 import { RowNotice } from "@/client/features/products/components/row-notice";
 import { ScheduledCheckText } from "@/client/features/products/components/scheduled-check-command";
+import { ScheduledCheckResults } from "@/client/features/products/components/scheduled-check-results";
 import { useLeavingScheduledCheck } from "@/client/features/products/hooks/use-leaving-scheduled-check";
 import { useScheduledCheckActions } from "@/client/features/products/hooks/use-scheduled-check-actions";
 import { REPOSITORY_RECHECK_TEXT } from "@/client/features/products/lib/repository-blocker-text";
@@ -97,7 +98,7 @@ function RowSummary({
 function RowTexts({ row }: { row: ProductScheduledCheckRow }) {
   const command = row.registration?.run ?? row.setting?.approvedCommand;
   return (
-    <dl className="grid gap-2 pt-1 pr-4 pb-3 pl-11">
+    <dl className="flex flex-col gap-2 pt-1 pr-4 pb-3 pl-11">
       {command !== undefined && (
         <ScheduledCheckText label="コマンド" text={command} mono />
       )}
@@ -115,6 +116,7 @@ function RowTexts({ row }: { row: ProductScheduledCheckRow }) {
             : scheduledCheckSettingText(row.setting)}
         </dd>
       </div>
+      <ScheduledCheckResults row={row} />
     </dl>
   );
 }
@@ -312,7 +314,7 @@ function CommandChangedNotice({
  * 定期の確認の画面の、確認1つの行。
  *
  * 閉じたままで、名前、プロダクト、リポジトリ、流すか、前の結果、次の時刻、人の手が要る理由が分かる。「すぐに流す」も、閉じたまま押せる。
- * 名前のボタンで開くと、コマンドと頼みの全文、流し方、状態ごとの操作が出る。
+ * 名前のボタンで開くと、コマンドと頼みの全文、流し方、最近の結果、状態ごとの操作が出る。
  * コマンドが変わった行の承認は、開いた中の帯だけに置く。新しいコマンドを見ないまま、認められないようにするため。
  */
 export function ScheduledCheckRow({
@@ -320,6 +322,7 @@ export function ScheduledCheckRow({
   open,
   onToggle,
   arrival,
+  returnable,
   refresh,
   onEdit,
 }: {
@@ -328,6 +331,8 @@ export function ScheduledCheckRow({
   onToggle: () => void;
   /** 着いたときに、行の全体がフォーカスを受けるか。 */
   arrival: boolean;
+  /** この行が足した作業項目から戻ったときに、行の名前がフォーカスを受けるか。通知などが指す確認へ着くときは、先に受けないよう偽にする。 */
+  returnable: boolean;
   refresh: RowRefresh;
   onEdit: () => void;
 }) {
@@ -335,6 +340,10 @@ export function ScheduledCheckRow({
   const { rowRef, present } = useLeavingScheduledCheck(scheduledCheckKey(row));
   const actions = useScheduledCheckActions(row);
   const changed = row.state === "command_changed";
+  // 結果のリンクから作業項目へ移って戻ると、行は閉じていてリンクがない。代わりに、行の名前がフォーカスを受ける。
+  const itemPaths = row.results.flatMap(({ workItem }) =>
+    workItem === null ? [] : [`/items/${workItem.id}`],
+  );
   return (
     <RowListItem
       group={{
@@ -372,6 +381,12 @@ export function ScheduledCheckRow({
               // 押したボタンが消えたときに、フォーカスを受ける目印(scheduled-check-focus.ts)。出ていく行は、受けない。
               data-scheduled-check={
                 present ? scheduledCheckKey(row) : undefined
+              }
+              // 空の値は、どこから来ても受ける印になるので、項目がなければ付けない。
+              data-arrival-focus={
+                returnable && itemPaths.length > 0
+                  ? itemPaths.join(" ")
+                  : undefined
               }
               className="h-auto min-h-7 min-w-0 gap-3 text-left text-sm wrap-anywhere text-foreground"
             />

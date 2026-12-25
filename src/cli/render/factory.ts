@@ -117,11 +117,12 @@ function bodyLines(
 // 同じ組の中に、同じ本文の行が2つ並ぶときは、1つだけ書く(項目を指さない本文は、題と同じく、同じ文になる)。
 function attentionGroups(
   attention: Safe<Factory>["attention"],
+  env: RenderEnv,
   room: number | undefined,
 ): { readonly title: string; readonly bodies: readonly string[][] }[] {
   const groups = new Map<string, Map<string, string[]>>();
   for (const entry of attention) {
-    const { title, body } = attentionText(entry);
+    const { title, body } = attentionText(entry, env.now, env.timeZone);
     const key = toOneLine(title);
     const lines = bodyLines(numberPrefix(entry), toOneLine(body), room);
     const bodies = groups.get(key) ?? new Map<string, string[]>();
@@ -143,7 +144,7 @@ function attentionLines(factory: Safe<Factory>, env: RenderEnv): string[] {
   const lines = [
     `${INDENT}${withMark(style, "attention", style.bold(heading))}`,
   ];
-  for (const group of attentionGroups(factory.attention, room)) {
+  for (const group of attentionGroups(factory.attention, env, room)) {
     lines.push(
       "",
       ...wrapped(group.title, room).map((line) => `${BODY_INDENT}${line}`),

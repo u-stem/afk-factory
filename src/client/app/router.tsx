@@ -58,6 +58,7 @@ import { fetchAuditCounts } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { AuditTab } from "@/client/features/stats/components/audit-tab";
 import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
+import { FailureSurgeNotice } from "@/client/features/stats/components/failure-surge-notice";
 import { ModelCalls } from "@/client/features/stats/components/model-calls-view";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
@@ -743,11 +744,20 @@ const statsAuditsRoute = createRoute({
 });
 
 function StatsFailuresRoute() {
+  const { factory } = rootRoute.useLoaderData<typeof router>();
+  const surge = factory?.attention.find(
+    (entry) => entry.kind === "internal_error_surge",
+  );
   return (
-    <StatsBody
-      tab="failures"
-      stats={statsRoute.useLoaderData<typeof router>()}
-    />
+    <>
+      {surge !== undefined && (
+        <FailureSurgeNotice startedAt={surge.startedAt} now={new Date()} />
+      )}
+      <StatsBody
+        tab="failures"
+        stats={statsRoute.useLoaderData<typeof router>()}
+      />
+    </>
   );
 }
 

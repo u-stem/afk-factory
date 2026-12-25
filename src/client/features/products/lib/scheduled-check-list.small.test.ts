@@ -23,6 +23,7 @@ function row(
       passGhLogin: false,
     },
     progress: null,
+    results: [],
     ...over,
   };
 }

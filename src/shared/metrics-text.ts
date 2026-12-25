@@ -715,6 +715,7 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
   agent_github: "エージェント向けの GitHub の読み取り",
   assistant: "アシスタント",
   factory_status: "ファクトリーの状態",
+  internal_error_surge: "内部エラーの急増の見張り",
   work_log: "作業ログ",
   away: "離席",
   other: "そのほかの場所",

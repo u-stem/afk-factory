@@ -23,6 +23,7 @@ import {
   improvementProposals,
   inputRequests,
   internalErrorCounts,
+  internalErrorSurges,
   prClaimChecks,
   prePrLaterResolutions,
   prePrReviewCoordinations,
@@ -50,6 +51,7 @@ import {
   runs,
   runSessions,
   scheduledCheckProblems,
+  scheduledCheckResults,
   scheduledChecks,
   settingChanges,
   workItems,
@@ -75,19 +77,25 @@ describe("schema", () => {
     ]);
   });
 
-  test("stops the delete of a repository or a work item that has a problem of a scheduled check", () => {
-    const { foreignKeys } = getTableConfig(scheduledCheckProblems);
+  test.each([
+    ["a problem", scheduledCheckProblems],
+    ["a result", scheduledCheckResults],
+  ])(
+    "stops the delete of a repository or a work item that has %s of a scheduled check",
+    (_case, table) => {
+      const { foreignKeys } = getTableConfig(table);
 
-    expect(
-      foreignKeys.map((key) => [
-        getTableName(key.reference().foreignTable),
-        key.onDelete,
-      ]),
-    ).toEqual([
-      ["repositories", undefined],
-      ["work_items", undefined],
-    ]);
-  });
+      expect(
+        foreignKeys.map((key) => [
+          getTableName(key.reference().foreignTable),
+          key.onDelete,
+        ]),
+      ).toEqual([
+        ["repositories", undefined],
+        ["work_items", undefined],
+      ]);
+    },
+  );
 
   test("allows one open away through a unique index on the open rows", () => {
     const { indexes } = getTableConfig(awayPeriods);
@@ -100,6 +108,18 @@ describe("schema", () => {
           index.config.where !== undefined,
         ]),
     ).toEqual([[true, true]]);
+  });
+
+  test("allows one open surge of internal errors through a unique index on the open rows", () => {
+    const { indexes } = getTableConfig(internalErrorSurges);
+
+    expect(
+      indexes.map((index) => [
+        index.config.name,
+        index.config.unique,
+        index.config.where !== undefined,
+      ]),
+    ).toEqual([["internal_error_surges_open_unique", true, true]]);
   });
 
   test("refers to the item, the run and the change request from a failed CI", () => {

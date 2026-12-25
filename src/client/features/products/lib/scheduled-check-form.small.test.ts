@@ -14,6 +14,7 @@ import {
   scheduledCheckKey,
   scheduledCheckNoteText,
   scheduledCheckProgressTexts,
+  scheduledCheckResultTexts,
   scheduledCheckStateText,
   scheduledCheckSubject,
   scheduledCheckSwitchText,
@@ -184,6 +185,41 @@ describe("how a check went", () => {
         NOW,
       ).last,
     ).toBe(expected);
+  });
+
+  test("lists the recent results, with the item that a round added", () => {
+    const base = { finishedAt: EARLIER, reason: null, workItem: null };
+
+    expect(
+      scheduledCheckResultTexts(
+        [
+          {
+            ...base,
+            id: 3,
+            outcome: "item_added",
+            workItem: { id: "w1", number: 128 },
+          },
+          // 項目は、もう消えている。
+          { ...base, id: 2, outcome: "item_added" },
+          { ...base, id: 1, outcome: "cannot_run", reason: "setup_failed" },
+        ],
+        NOW,
+      ),
+    ).toEqual([
+      {
+        id: 3,
+        at: "12月6日 9:05",
+        text: "作業項目を足した",
+        workItem: { id: "w1", text: "#128" },
+      },
+      { id: 2, at: "12月6日 9:05", text: "作業項目を足した", workItem: null },
+      {
+        id: 1,
+        at: "12月6日 9:05",
+        text: "動かせない（setup が失敗した）",
+        workItem: null,
+      },
+    ]);
   });
 
   test.each([

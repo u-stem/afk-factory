@@ -38,6 +38,7 @@ import type {
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { InternalErrorSurge } from "@/server/domain/internal-error-surge";
 import type { IssueChanges } from "@/server/domain/issue-change";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { StoredRepository } from "@/server/domain/repository-identity";
@@ -259,6 +260,8 @@ type Options = {
   hasLastAway?: boolean;
   scheduledChecks?: readonly ActiveScheduledCheck[];
   scheduledAttempts?: readonly ScheduledCheckAttempt[];
+  /** 続いている内部エラーの急増。 */
+  surge?: InternalErrorSurge;
   /** PR を作った実行ごとの、CI が終わった先頭のコミット。省いた実行は、CI が終わっていない。 */
   ciFinished?: Readonly<Record<string, string>>;
   /** CI の記録を最後に読んだ時刻。省けば `NOW`。 */
@@ -560,6 +563,7 @@ function setUp(options: Options = {}) {
       listActive: () => options.scheduledChecks ?? [],
       listAttempts: () => options.scheduledAttempts ?? [],
     },
+    surges: { open: () => options.surge ?? null },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     hold: { untilMs: () => options.holdUntilMs ?? null },
@@ -3043,5 +3047,21 @@ describe("the pull requests that a person can check, read from the hand-off reco
     expect(
       (await getFactory()).checkablePullRequests.map((entry) => entry.key),
     ).toEqual([`checkable:run-0:${HEAD}`]);
+  });
+});
+
+describe("a surge of internal errors", () => {
+  test("is what needs a person until it ends", async () => {
+    const { getFactory } = setUp({
+      surge: { startedAt: NOW, threshold: 20, endedAt: null },
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: `internal_error_surge:${NOW.getTime()}`,
+        kind: "internal_error_surge",
+        startedAt: NOW.toISOString(),
+      },
+    ]);
   });
 });

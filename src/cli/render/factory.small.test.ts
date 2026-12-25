@@ -339,6 +339,25 @@ describe("renderStatus: what needs the user", () => {
     ]);
   });
 
+  test("tells a surge of internal errors with its start in the time zone of the terminal", () => {
+    const state = factory({
+      attention: [
+        {
+          key: "internal_error_surge:1",
+          kind: "internal_error_surge",
+          startedAt: "2026-12-04T06:04:00.000Z",
+        },
+      ],
+    });
+
+    expect(render(state).slice(3, 7)).toEqual([
+      "  あなたの出番が1件あります",
+      "",
+      "    内部エラーが急に増えています",
+      "    12月4日 15:04 から増えています。統計の「失敗」で内訳を見られます。",
+    ]);
+  });
+
   test("does not list anything when nobody is needed", () => {
     const lines = render(withAutoRun({ running: true }));
 

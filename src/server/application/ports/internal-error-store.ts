@@ -2,6 +2,7 @@ import type {
   InternalErrorCount,
   InternalErrorSource,
 } from "@/server/domain/internal-error";
+import type { InternalErrorHour } from "@/server/domain/internal-error-surge";
 
 /**
  * 内部エラーの件数の保存先。1時間ごとに、場所と種類でまとめて持つ。
@@ -46,6 +47,13 @@ export interface InternalErrorStore {
     readonly since: Date | null;
     readonly until: Date | null;
   }): readonly InternalErrorCount[];
+  /**
+   * ある時刻から後の件数を、1時間の区切りごとに読む。
+   *
+   * @param since 始まりの時刻(UTC のミリ秒)。これより前に始まった区切りは入れない。
+   * @returns 件数のある区切り。並びは決めない。
+   */
+  countByHour(since: number): readonly InternalErrorHour[];
   /**
    * 境より前の件数を消し、同じトランザクションで、記録が揃っている始まりを境まで進める。
    *

@@ -128,6 +128,20 @@ export async function readItem(url: string, id: string) {
 }
 
 /**
+ * 作業項目を削除する。
+ *
+ * @param url サーバーの URL。
+ * @param id 作業項目の ID。
+ */
+export async function deleteItem(url: string, id: string): Promise<void> {
+  await expectStatus(
+    apiOf(url)["work-items"][":id"].$delete({ param: { id } }),
+    204,
+    `DELETE work-items/${id}`,
+  );
+}
+
+/**
  * 作業項目の実行を、新しい順に読む。
  *
  * @param url サーバーの URL。

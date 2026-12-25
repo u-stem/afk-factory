@@ -1,6 +1,8 @@
 import type { Factory } from "@/shared/api-types";
 import { ciFailedAttentionTitle } from "@/shared/ci-repair-text";
+import { formatDateTime } from "@/shared/date-format";
 import { issueChangeTitle } from "@/shared/issue-change-text";
+import { FAILURE_TEXT } from "@/shared/metrics-text";
 import { postMergeTitle } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
 import {
@@ -31,7 +33,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、止まった定期の確認、マージの後の問題、元の Issue の変化)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、止まった定期の確認、内部エラーの急増、マージの後の問題、元の Issue の変化)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -55,13 +57,15 @@ export const ATTENTION_CONDITIONS = {
   review_reported: "レビューの結果が出て確認待ちになったとき",
   scheduled_check_stopped:
     "定期の確認が、コマンドが変わったか設定のファイルの形が正しくないために流れないときと、動かせなかったときと、確かめられない回が続いたとき",
+  internal_error_surge:
+    "ファクトリーの中で起きたエラーが、ふだんより急に増えたとき",
   post_merge_problem:
     "マージした PR で、マージの後の CI が失敗したか、3時間たっても終わらないとき",
   issue_changed:
     "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
-/** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
+/** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているか、どの項目か、いつから起きているかを出す。 */
 export type AttentionText = {
   readonly title: string;
   readonly body: string;
@@ -69,6 +73,25 @@ export type AttentionText = {
 
 /** 入力待ちの人の出番の題。離席の要約の、答え待ちの行が、同じ文を使う。 */
 export const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
+
+/** 内部エラーの急増の題。統計の「失敗」のタブの知らせも、同じ文を使う。 */
+export const INTERNAL_ERROR_SURGE_TITLE = "内部エラーが急に増えています";
+
+/**
+ * 内部エラーの急増が、いつ始まったかの文を作る。通知の本文と、統計の「失敗」のタブの知らせが、同じ文を使う。
+ *
+ * @param startedAt 急増と決めた時刻(ISO 8601)。
+ * @param now 今の時刻。今年かを決めるのに使う。
+ * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
+ * @returns 文。
+ */
+export function internalErrorSurgeSinceText(
+  startedAt: string,
+  now: Date,
+  timeZone?: string,
+): string {
+  return `${formatDateTime(new Date(startedAt), now, timeZone)} から増えています。`;
+}
 
 const REPEATED_FAILURE_TITLE = "直近2回の実行が同じ理由で失敗しました";
 
@@ -125,10 +148,18 @@ function hasFixedTitle(
  * マージの後の問題の本文も、項目の名前にする。題は、起きた問題を言う(`postMergeTitle`)。コミットのメッセージは、通知に出さない。
  * 定期の確認が流れないか、結果が出ないときの本文は、登録の名前とリポジトリにする。コマンドと頼みは、通知に出さない。
  *
+ * 内部エラーの急増の本文は、始まった時刻と、内訳を見る場所だけにする。件数と、場所と種類は、通知に出さない。
+ *
  * @param entry 人の出番の1件。
+ * @param now 今の時刻。本文に書く日時が、今年かを決めるのに使う。省くと、呼んだときの時刻。
+ * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @returns 題と本文。
  */
-export function attentionText(entry: AttentionEntry): AttentionText {
+export function attentionText(
+  entry: AttentionEntry,
+  now: Date = new Date(),
+  timeZone?: string,
+): AttentionText {
   if (hasFixedTitle(entry)) {
     return { title: FIXED_TITLES[entry.kind], body: entry.title };
   }
@@ -174,6 +205,11 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return {
         title: SCHEDULED_CHECK_STOPPED_TITLES[entry.reason],
         body: `${entry.name}（${entry.repository}）`,
+      };
+    case "internal_error_surge":
+      return {
+        title: INTERNAL_ERROR_SURGE_TITLE,
+        body: `${internalErrorSurgeSinceText(entry.startedAt, now, timeZone)}統計の「${FAILURE_TEXT.title}」で内訳を見られます。`,
       };
   }
 }

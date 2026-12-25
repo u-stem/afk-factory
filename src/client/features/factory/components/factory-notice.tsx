@@ -71,6 +71,15 @@ function NoticeLink({ link }: { link: StatusLink }) {
           </Link>
         </>
       ) : null;
+    case "stats_failures":
+      return matchRoute({ to: "/stats/failures" }) === false ? (
+        <>
+          {" "}
+          <Link to="/stats/failures" className={LINK_CLASS_NAME}>
+            内訳を開く
+          </Link>
+        </>
+      ) : null;
     case "item_runs":
       return matchRoute({
         to: "/items/$id/runs",

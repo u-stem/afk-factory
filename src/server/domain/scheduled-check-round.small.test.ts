@@ -35,7 +35,7 @@ describe("settleInterrupted", () => {
       interruptions: 1,
       networkAttempts: 2,
       unverifiedRounds: 1,
-      last: { outcome: "interrupted", reason: null },
+      last: { outcome: "interrupted", reason: null, workItemId: null },
       retryInMs: 0,
       block: "keep",
     });
@@ -57,23 +57,32 @@ describe("settleRound", () => {
   const settle = (end: ScheduledCheckEnd, streaks = BEFORE) =>
     settleRound(end, streaks, "daily");
 
-  test.each(["passed", "item_added", "same_as_declined"] as const)(
+  test.each(["passed", "same_as_declined"] as const)(
     "forgets everything that went on after a result (%s)",
     (kind) => {
       expect(settle({ kind })).toEqual({
         ...NO_STREAKS,
-        last: { outcome: kind, reason: null },
+        last: { outcome: kind, reason: null, workItemId: null },
         retryInMs: null,
         block: null,
       });
     },
   );
 
+  test("remembers the item that it added", () => {
+    expect(settle({ kind: "item_added", workItemId: "w1" })).toEqual({
+      ...NO_STREAKS,
+      last: { outcome: "item_added", reason: null, workItemId: "w1" },
+      retryInMs: null,
+      block: null,
+    });
+  });
+
   test("keeps what it knew while the item of an earlier round is open", () => {
     expect(settle({ kind: "previous_open" })).toEqual({
       ...NO_STREAKS,
       unverifiedRounds: 1,
-      last: { outcome: "previous_open", reason: null },
+      last: { outcome: "previous_open", reason: null, workItemId: null },
       retryInMs: null,
       block: "keep",
     });
@@ -82,7 +91,7 @@ describe("settleRound", () => {
   test("tells the user at once that it cannot run", () => {
     expect(settle({ kind: "cannot_run", reason: "timed_out" })).toEqual({
       ...NO_STREAKS,
-      last: { outcome: "cannot_run", reason: "timed_out" },
+      last: { outcome: "cannot_run", reason: "timed_out", workItemId: null },
       retryInMs: null,
       block: "cannot_run",
     });
@@ -101,7 +110,7 @@ describe("settleRound", () => {
         interruptions: 0,
         networkAttempts: networkAttempts + 1,
         unverifiedRounds: 1,
-        last: { outcome: "unverified", reason: null },
+        last: { outcome: "unverified", reason: null, workItemId: null },
         retryInMs: minutes * MINUTE,
         block: "keep",
       });
@@ -126,7 +135,7 @@ describe("settleRound", () => {
         interruptions: 0,
         networkAttempts: 0,
         unverifiedRounds: told,
-        last: { outcome: "unverified", reason: null },
+        last: { outcome: "unverified", reason: null, workItemId: null },
         retryInMs: null,
         block: "unverified",
       });

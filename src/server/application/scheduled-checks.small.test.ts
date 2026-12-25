@@ -15,7 +15,10 @@ import { createSaveScheduledCheck } from "@/server/application/save-scheduled-ch
 import type { RepositoryCheck } from "@/server/domain/github-cache";
 import type { Product } from "@/server/domain/product";
 import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
-import type { ScheduledCheckProgress } from "@/server/domain/scheduled-check-round";
+import type {
+  ScheduledCheckProgress,
+  ScheduledCheckResult,
+} from "@/server/domain/scheduled-check-round";
 
 // 一覧、読み直し、保存のユースケースは、同じ設定のファイルの読み方を分け合うので、まとめて確かめる。
 
@@ -45,10 +48,11 @@ const SETTING: ScheduledCheckSetting = {
   schedule: { cadence: "daily", minuteOfDay: 540 },
   passGhLogin: false,
 };
+const LAST = { finishedAt: NOW, outcome: "passed", reason: null } as const;
 const PROGRESS: ScheduledCheckProgress = {
   nextDueAt: NOW,
   activity: null,
-  last: { finishedAt: NOW, outcome: "passed", reason: null },
+  last: LAST,
   block: null,
 };
 const AUDIT = { name: "audit", run: "bun audit", prompt: "Fix it" };
@@ -81,6 +85,7 @@ describe("createListAllScheduledChecks", () => {
     setting: null,
     repository: { id, fullName: "acme/web" },
     progress: null,
+    results: [],
   });
 
   test("puts the rows of every product in the order of the products, with the product", () => {
@@ -115,6 +120,7 @@ describe("createListScheduledChecks", () => {
     readonly check?: RepositoryCheck["result"];
     readonly syncFailed?: boolean;
     readonly progress?: ReadonlyMap<string, ScheduledCheckProgress>;
+    readonly results?: ReadonlyMap<string, readonly ScheduledCheckResult[]>;
   }) {
     const { read } = options;
     return createListScheduledChecks({
@@ -131,6 +137,7 @@ describe("createListScheduledChecks", () => {
       rounds: {
         listProgress: () =>
           options.progress ?? new Map([[SETTING.id, PROGRESS]]),
+        listResults: () => options.results ?? new Map(),
       },
       configs: {
         // もう1つのリポジトリは、読めていて、登録がない。
@@ -148,7 +155,7 @@ describe("createListScheduledChecks", () => {
     const list = createListScheduledChecks({
       products: { ...products, listRepositoryChecks: () => new Map() },
       store: { list: () => [] },
-      rounds: { listProgress: () => new Map() },
+      rounds: { listProgress: () => new Map(), listResults: () => new Map() },
       configs: { last: () => undefined, syncFailed: () => false },
     });
 
@@ -159,7 +166,7 @@ describe("createListScheduledChecks", () => {
     const list = createListScheduledChecks({
       products: { ...products, listRepositoryChecks: () => new Map() },
       store: { list: () => [] },
-      rounds: { listProgress: () => new Map() },
+      rounds: { listProgress: () => new Map(), listResults: () => new Map() },
       configs: {
         last: (name) =>
           name === "acme/web"
@@ -177,6 +184,7 @@ describe("createListScheduledChecks", () => {
         setting: null,
         repository: { id: "r2", fullName: "acme/api" },
         progress: null,
+        results: [],
       },
     ]);
   });
@@ -188,8 +196,15 @@ describe("createListScheduledChecks", () => {
     expect(row?.progress).toBeNull();
   });
 
-  test("joins the setting of the repository with its registration", () => {
-    expect(listWith({ read: present([AUDIT]), check: "ok" })).toEqual([
+  test("joins the setting of the repository with its registration and its results", () => {
+    const results = [{ ...LAST, id: 1, workItem: null }];
+    const list = listWith({
+      read: present([AUDIT]),
+      check: "ok",
+      results: new Map([[SETTING.id, results]]),
+    });
+
+    expect(list).toEqual([
       {
         state: "ready",
         name: "audit",
@@ -197,6 +212,7 @@ describe("createListScheduledChecks", () => {
         setting: SETTING,
         repository: { id: "r1", fullName: "acme/web" },
         progress: PROGRESS,
+        results,
       },
     ]);
   });
