@@ -65,6 +65,13 @@ const NETWORK_TEXT = new RegExp(
     "network is unreachable",
     "TLS handshake timeout",
     "i/o timeout",
+    // curl、git、Go の道具が書く文。
+    "Failed to connect to",
+    "connection refused",
+    "connection reset",
+    "no such host",
+    // GitHub の側の障害。gh が書いた行だけに当てる。コマンドが、自分の試験の失敗として、状態の番号を書くことがあるため。
+    "(?<![a-z])gh: .*HTTP 5\\d\\d\\b",
   ].join("|"),
   "i",
 );

@@ -226,6 +226,8 @@ function world(setup: Setup = {}) {
     resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
   });
   const launched: AgentRequest["launchLabel"][] = [];
+  // 実行のフォルダに書いた、画面の見本。
+  const files: { readonly path: string; readonly text: string }[] = [];
   const prompts: string[] = [];
   // 1つの設計は、考える起動と、書く起動の2回で書く。
   let designLaunches = 0;
@@ -297,6 +299,9 @@ function world(setup: Setup = {}) {
       designFormat: DESIGN_FORMAT,
       designRefutationFormat: DESIGN_REFUTATION_FORMAT,
       designMockups: createSqliteDesignMockupRepository(db),
+      replaceFile: async (path, text) => {
+        files.push({ path, text });
+      },
       designMockupFormat: DESIGN_MOCKUP_FORMAT,
       prText: PR_TEXT_FORMAT,
       pullRequests: {
@@ -441,6 +446,7 @@ function world(setup: Setup = {}) {
     splits,
     launched,
     prompts,
+    files,
     start,
     startChild,
     resume,
@@ -595,6 +601,68 @@ describe("a large item from an Issue that the factory routes", () => {
       0,
       "in_review",
     ]);
+  });
+
+  test("hands the mockup to the implementation as a file, and not its HTML", async () => {
+    const { start, prompts, launched, files, latest } = world({
+      design: SCREEN,
+    });
+
+    await start();
+
+    const prompt = prompts[launched.indexOf("implementing")] ?? "";
+    const path = `/data/runs/${latest().id}/mockup.html`;
+    expect([
+      files.some((file) => file.path === path && file.text === "<p>After</p>"),
+      prompt.includes(path),
+      prompt.includes("<p>After</p>"),
+    ]).toEqual([true, true, false]);
+  });
+
+  test.each([
+    ["hands the mockup of the parent to a child that takes the screens", 1],
+    ["keeps the mockup of the parent from a child that takes no screen", 2],
+  ] as const)("%s", async (_name, taker) => {
+    const { start, startChild, approve, shown, prompts } = world({
+      design: {
+        ...SPLIT,
+        sections: SCREEN.sections,
+        notApplicable: SCREEN.notApplicable,
+        split: {
+          noSplitReason: "",
+          children: SPLIT.split.children.map((child) => ({
+            ...child,
+            sections: child.order === taker ? ["screen"] : [],
+          })),
+        },
+      },
+    });
+    await start();
+    await approve("design", "item-1", "run-1", shown());
+
+    await startChild();
+
+    expect(prompts[0]?.includes("/data/runs/run-child/mockup.html")).toBe(
+      taker === 1,
+    );
+  });
+
+  test("hands the mockup that the person saw to the redo of the design", async () => {
+    const { start, resume, redo, shown, prompts, latest } = world({
+      design: { ...SCREEN, openQuestions: ["Which component?"] },
+    });
+    await start();
+    await redo("design", "item-1", "run-1", {
+      digest: shown().digest,
+      note: "Move the box.",
+    });
+    prompts.length = 0;
+
+    await resume();
+
+    expect(prompts[0]).toContain(
+      `前の設計には、画面の見本がありました。人は、この見本も見て注文を書いています。\`/data/runs/${latest().id}/mockup.html\``,
+    );
   });
 
   test("adds the children with one approval of both documents when the design splits it", async () => {

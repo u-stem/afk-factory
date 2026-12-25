@@ -9,9 +9,9 @@ import {
   isFailedOutcome,
 } from "@/server/domain/commit-checks";
 
-// 断片を作る。`run` と `suite` は、チェックの実行と、そのまとまりに足す欄。足すときは、末尾に空白を付ける。
-function contextsFields(run = "", suite = ""): string {
-  return `contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { ${run}name status conclusion checkSuite { ${suite}conclusion } } ... on StatusContext { context state } } }`;
+// 断片を作る。`run` と `suite` と `status` は、チェックの実行と、そのまとまりと、コミットステータスに足す欄。足すときは、末尾に空白を付ける。
+function contextsFields(run = "", suite = "", status = ""): string {
+  return `contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { ${run}name status conclusion checkSuite { ${suite}conclusion } } ... on StatusContext { ${status}context state } } }`;
 }
 
 /**
@@ -27,6 +27,13 @@ export const CHECK_CONTEXTS_FIELDS = contextsFields();
 export const CHECK_CONTEXTS_WITH_JOBS_FIELDS = contextsFields(
   "databaseId startedAt completedAt ",
   "app { slug } workflowRun { databaseId } ",
+);
+
+/** `CHECK_CONTEXTS_FIELDS` に、失敗した時刻を読むための欄(`lastFailureAtOf`)を足した断片。 */
+export const CHECK_CONTEXTS_WITH_TIMES_FIELDS = contextsFields(
+  "completedAt ",
+  "",
+  "createdAt ",
 );
 
 // 小文字にした語が `CheckOutcome` にあれば、その語。なければ `unknown`。
@@ -61,11 +68,12 @@ export const contextsSchema = z.object({
   nodes: z.array(z.unknown()),
 });
 
-// 読めたチェックと、チェックの実行(`CheckRun`)かと、それが属するまとまりが、取り消されて終わったか。
+// 読めたチェックと、チェックの実行(`CheckRun`)かと、それが属するまとまりが、取り消されて終わったかと、結果が付いた時刻。
 type ReadCheck = {
   readonly check: CommitCheck;
   readonly isRun: boolean;
   readonly suiteCancelled: boolean;
+  readonly endedAt: Date | null | undefined;
 };
 
 // GitHub Actions が作ったチェックの、アプリの名前。ほかのアプリのチェックは、ジョブのログを持たない。
@@ -127,6 +135,7 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
         },
         isRun: true,
         suiteCancelled: node.checkSuite?.conclusion === "CANCELLED",
+        endedAt: node.completedAt,
       };
     }),
   z
@@ -134,11 +143,13 @@ const checkNodeSchema = z.discriminatedUnion("__typename", [
       __typename: z.literal("StatusContext"),
       context: z.string(),
       state: z.string(),
+      createdAt: timeSchema,
     })
     .transform((node): ReadCheck => ({
       check: { name: node.context, outcome: knownOutcome(node.state) },
       isRun: false,
       suiteCancelled: false,
+      endedAt: node.createdAt,
     })),
 ]);
 
@@ -187,6 +198,23 @@ export function failuresReadOf(
   ...[rollup, jobsRefused = false]: Parameters<typeof checksReadOf>
 ): ReturnType<typeof checksReadOf> {
   return readOf(rollup, jobsRefused, settledCheck);
+}
+
+/**
+ * チェックの集まりから、いちばん新しい失敗の時刻を読む。失敗の数え方は、`failuresReadOf` と同じである。
+ *
+ * @param contexts `CHECK_CONTEXTS_WITH_TIMES_FIELDS` で読んだ `contexts`。
+ * @returns 失敗したチェックの、結果が付いた時刻。失敗がないか、時刻を読めなければ undefined。
+ */
+export function lastFailureAtOf(
+  contexts: z.infer<typeof contextsSchema>,
+): Date | undefined {
+  const times = readChecks(contexts).flatMap((read) =>
+    read.endedAt != null && isFailedOutcome(settledCheck(read).outcome)
+      ? [read.endedAt.getTime()]
+      : [],
+  );
+  return times.length === 0 ? undefined : new Date(Math.max(...times));
 }
 
 /**

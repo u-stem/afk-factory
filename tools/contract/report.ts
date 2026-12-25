@@ -9,9 +9,9 @@ import { ALIAS, diffShapes, shapeOf } from "./shape";
 /**
  * 確かめの結論。
  *
- * - `passed`: ずれも、読めなかったものもない
+ * - `passed`: ずれも、読めなかったものもない。対象を選ぶ間に読めなかったものは、対象を選べれば数えない
  * - `problem`: 答えの形か、偽物か、中継ぎの決まりに、直すものがある
- * - `unverified`: 読めなかったものがあるだけで、直すものがあるかは分からない(つながらない、回数の上限など)
+ * - `unverified`: 対象を選べなかったか、選んだ後に読めなかったものがあるだけで、直すものがあるかは分からない(つながらない、回数の上限など)
  */
 export type Verdict = "passed" | "problem" | "unverified";
 

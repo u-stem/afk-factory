@@ -174,8 +174,10 @@ export type RunWorkItemDeps = {
     DesignRefutationRepository,
     "findByRun" | "start" | "recordObjections" | "finish"
   >;
-  /** 画面を変える設計に添える、画面の見本。設計を記録した後に1回だけ足す。読むのは、設計の記録(`RunDesign.mockup`)からである。 */
-  readonly designMockups: Pick<DesignMockupRepository, "record">;
+  /** 画面を変える設計に添える、画面の見本。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
+  readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
+  /** 画面の見本を、エージェントが読むファイルに書く。前のファイルは、消してから作り直す。 */
+  readonly replaceFile: (path: string, text: string) => Promise<void>;
   readonly runDesigns: Pick<
     RunDesignRepository,
     "findByRun" | "findLatestOfFlow" | "record"

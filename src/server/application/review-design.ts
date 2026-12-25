@@ -5,7 +5,7 @@ import {
   findSplitParentRecords,
   type SplitParentDeps,
 } from "@/server/application/split-parent-records";
-import type { Design } from "@/server/domain/design";
+import type { Design, RunDesign } from "@/server/domain/design";
 import type { DesignSectionKind } from "@/server/domain/design-sections";
 import type { ReviewDesign } from "@/server/domain/origin-request";
 import { workTreeOwnerId } from "@/server/domain/run";
@@ -13,8 +13,21 @@ import { workTreeOwnerId } from "@/server/domain/run";
 const kindsOf = (design: Design): readonly DesignSectionKind[] =>
   (design.details?.sections ?? []).map(({ kind }) => kind);
 
+const reviewed = (
+  design: RunDesign,
+  sections: readonly DesignSectionKind[],
+  shared: boolean,
+): ReviewDesign => ({
+  design,
+  sections,
+  shared,
+  ...(design.mockup?.outcome === "drawn" && sections.includes("screen")
+    ? { mockupRunId: design.runId }
+    : {}),
+});
+
 /**
- * 変更をレビューするときに照らす設計を読む。
+ * 変更をレビューするときに照らす設計を読む。画面の見本を渡す実装も、同じ設計を使う。
  *
  * 自分の流れの設計があれば、それを使う。人が承認していない設計でも、実装が従った計画なので渡す。
  * なければ、設計で分けたサブ項目なら、親の設計を使う。当てはまる節は、分ける案がこのサブ項目に割り当てたものである。
@@ -37,14 +50,14 @@ export function reviewDesignOf(
 ): ReviewDesign | null {
   const own = findCurrentDesignOfFlow(deps, workTreeOwnerId(run));
   if (own !== undefined) {
-    return { design: own, sections: kindsOf(own), shared: false };
+    return reviewed(own, kindsOf(own), false);
   }
   const parent = findSplitParentRecords(deps, itemId);
   return parent.state === "found"
-    ? {
-        design: parent.design,
-        sections: parent.child.sections ?? kindsOf(parent.design),
-        shared: true,
-      }
+    ? reviewed(
+        parent.design,
+        parent.child.sections ?? kindsOf(parent.design),
+        true,
+      )
     : null;
 }

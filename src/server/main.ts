@@ -365,6 +365,7 @@ import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
+import { replaceFile } from "@/server/infrastructure/replace-file";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
@@ -908,7 +909,7 @@ const pullRequestConflicts = createPullRequestConflicts();
 const pullRequestCi = createPullRequestCi(() => systemClock.now().getTime());
 // PR の状態と CI を読む問い合わせを控える時刻。PR の取り込みと、CI の失敗の見張りが、どちらも書いて読む。
 const pullRequestBackoff = createQueryBackoff();
-// 確認待ちの PR の、CI の失敗。PR の取り込みが記録し、見張り(`repairFailedCi`)が原因を書く。
+// 確認待ちの PR の、CI の失敗。PR の取り込みが記録し、見張り(`repairFailedCi`)が原因と流し直しを書く。
 const ciRepairStore = createSqliteCiRepairStore(db);
 const ciRepairsOf = createCiRepairsOf({
   ciRepairs: ciRepairStore,
@@ -917,6 +918,7 @@ const ciRepairsOf = createCiRepairsOf({
 const currentCiRepair = createCurrentCiRepair({
   ciRepairsOf,
   runs: runRepository,
+  ci: pullRequestCi,
 });
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createQueryBackoff();
@@ -945,7 +947,7 @@ const {
   // ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
   issues: githubIssues,
   mergeChecks: githubMergeChecks,
-  // CI が落ちた、ファクトリーの PR のチェックを読む。GitHub には何も書かない。
+  // CI が落ちた、ファクトリーの PR のチェックを読み、PR に関わらない失敗のジョブを流し直す。
   ciJobs: githubCiJobs,
   reviews: githubReviews,
   repositoryCreator: githubRepositoryCreator,
@@ -1291,6 +1293,7 @@ const runWorkItem = createRunWorkItem({
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
   designMockups: designMockupRepository,
+  replaceFile,
   designRedos: designRedoRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1891,7 +1894,7 @@ const pullRequestWaits = createPullRequestWaits({
   ciRepair: currentCiRepair,
   onError: errorNameLogger("Error in the waits of the pull requests:"),
 });
-// 確認待ちの PR の、CI の失敗の原因を分ける。見張り(`watchFailedCi`)が流す。コードも GitHub も変えない。
+// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直す。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
   status: factoryStatus,
   runs: runRepository,

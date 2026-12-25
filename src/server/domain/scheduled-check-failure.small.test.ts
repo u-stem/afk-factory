@@ -79,6 +79,13 @@ describe("judgeCommand", () => {
     "ssh: connect to host github.com port 22: Network is unreachable",
     "net/http: TLS handshake timeout",
     "read tcp 10.0.0.2:5000->10.0.0.3:443: i/o timeout",
+    "curl: (7) Failed to connect to 127.0.0.1 port 1 after 0 ms: Could not connect to server",
+    "fatal: unable to connect to 127.0.0.1:\n127.0.0.1[0: 127.0.0.1]: errno=Connection refused",
+    "dial tcp 127.0.0.1:1: connect: connection refused",
+    "dial tcp: lookup registry.invalid: no such host",
+    "read tcp 10.0.0.2:5000->10.0.0.3:443: read: connection reset by peer",
+    "gh: HTTP 502",
+    "gh: Server Error (HTTP 503)",
   ])("takes the words for a lost network (%s)", (stderr) => {
     expect(judgeCommand("command", exited(1, `${stderr}\n`))).toEqual({
       kind: "unverified",
@@ -89,6 +96,8 @@ describe("judgeCommand", () => {
     "ModuleNotFoundError: No module named 'x'",
     "FileNotFoundError: [Errno 2] No such file or directory: 'x'",
     "WriteTimedOut",
+    "expected 200, but got HTTP 502",
+    "gh: Not Found (HTTP 404)",
   ])(
     "does not take a part of another word for a lost network (%s)",
     (stderr) => {

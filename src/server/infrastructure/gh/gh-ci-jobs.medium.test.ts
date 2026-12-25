@@ -30,10 +30,16 @@ afterEach(() => {
 });
 
 // 呼ばれた順に、答えを1つずつ出す偽の gh で、チェックを読む。
-function readWith(
-  answers: readonly { readonly json: unknown; readonly exitCode?: number }[],
+function jobsWith(
+  answers: readonly {
+    readonly json: unknown;
+    readonly exitCode?: number;
+    readonly stderr?: string;
+  }[],
+  maxStdoutBytes = 1_000_000,
 ) {
-  answers.forEach(({ json, exitCode }, index) => {
+  answers.forEach(({ json, exitCode, stderr }, index) => {
+    writeFileSync(join(folder, `err-${index + 1}`), stderr ?? "");
     writeFileSync(join(folder, `out-${index + 1}`), JSON.stringify(json));
     writeFileSync(join(folder, `exit-${index + 1}`), String(exitCode ?? 0));
   });
@@ -47,14 +53,15 @@ function readWith(
       'echo "$n" > "$dir/count"',
       'printf \'%s\\0\' "$@" > "$dir/args-$n"',
       'cat "$dir/out-$n"',
+      'cat "$dir/err-$n" >&2',
       'exit "$(cat "$dir/exit-$n")"',
     ].join("\n"),
   );
-  const jobs = createGhCiJobs({
-    command,
-    timeoutMs: 5000,
-    maxStdoutBytes: 1_000_000,
-  });
+  return createGhCiJobs({ command, timeoutMs: 5000, maxStdoutBytes });
+}
+
+function readWith(...args: Parameters<typeof jobsWith>) {
+  const jobs = jobsWith(...args);
   return (...args: Parameters<typeof jobs.readHeadChecks>) =>
     jobs.readHeadChecks(...args);
 }
@@ -233,6 +240,78 @@ describe("readHeadChecks", () => {
     "does not ask GitHub about %s #%d",
     async (repository, number) => {
       expect(await readWith([])(repository, number)).toEqual({
+        ok: false,
+        failure: "gh_unexpected",
+      });
+      expect(existsSync(join(folder, "count"))).toBe(false);
+    },
+  );
+});
+
+describe("rerunFailedJobs", () => {
+  test("asks to rerun the failed jobs of the run", async () => {
+    const jobs = jobsWith([{ json: {} }]);
+
+    expect(await jobs.rerunFailedJobs("acme/web", 5)).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(argsOf(1)).toEqual([
+      "api",
+      "--method",
+      "POST",
+      "repos/acme/web/actions/runs/5/rerun-failed-jobs",
+    ]);
+  });
+
+  test("tells that GitHub refused, and does not ask again", async () => {
+    const jobs = jobsWith([
+      {
+        exitCode: 1,
+        json: {},
+        stderr:
+          "gh: Resource not accessible by personal access token (HTTP 403)",
+      },
+    ]);
+
+    expect(await jobs.rerunFailedJobs("acme/web", 5)).toEqual({
+      ok: true,
+      value: false,
+    });
+    expect(readFileSync(join(folder, "count"), "utf8").trim()).toBe("1");
+  });
+
+  test.each([
+    ["gh: API rate limit exceeded (HTTP 403)", "gh_rate_limited"],
+    ["gh: HTTP 502", "gh_network"],
+  ] as const)("tells the failure of %s", async (stderr, failure) => {
+    const jobs = jobsWith([{ exitCode: 1, json: {}, stderr }]);
+
+    expect(await jobs.rerunFailedJobs("acme/web", 5)).toEqual({
+      ok: false,
+      failure,
+    });
+  });
+
+  test("fails for an answer that is too large", async () => {
+    const jobs = jobsWith([{ json: "x".repeat(200_000) }], 10);
+
+    expect(await jobs.rerunFailedJobs("acme/web", 5)).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test.each([
+    ["acme", 5],
+    ["acme/web", 0],
+    ["acme/web", 1.5],
+  ] as const)(
+    "does not ask GitHub about %s and the run %d",
+    async (repository, runId) => {
+      const jobs = jobsWith([]);
+
+      expect(await jobs.rerunFailedJobs(repository, runId)).toEqual({
         ok: false,
         failure: "gh_unexpected",
       });

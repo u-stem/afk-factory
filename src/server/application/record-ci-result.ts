@@ -18,7 +18,7 @@ import type {
 export type RecordCiResult = (
   origin: Pick<InReviewRun, "id" | "workItemId">,
   headSha: string,
-  pullRequest: Pick<SeenPullRequest, "ci" | "ciFailed">,
+  pullRequest: Pick<SeenPullRequest, "ci" | "ciFailed" | "ciFailedAt">,
 ) => void;
 
 /**
@@ -46,7 +46,7 @@ export function createRecordCiResult(deps: {
   const record: RecordCiResult = (
     { id: originRunId, workItemId },
     headSha,
-    { ci, ciFailed },
+    { ci, ciFailed, ciFailedAt },
   ) => {
     // 削除の印を付けた項目は、引けない。
     if (deps.workItems.findById(workItemId) === undefined) return;
@@ -60,6 +60,7 @@ export function createRecordCiResult(deps: {
         ...key,
         id: deps.idGenerator.generate(),
         workItemId,
+        failedAt: ciFailedAt,
       });
     } else {
       deps.ciRepairs.recordRecovered(key);

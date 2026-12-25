@@ -1156,7 +1156,8 @@
   - 人が承認した見本と、後で読む見本を、ずらさないため
 - 設計の JSON（`run_designs.design`）には入れない
   - 実行の一覧を読むたびに、数万文字の HTML を運ばないため
-  - HTML は、実行ごとの入口（`/mockup`）だけが読む
+  - 画面に HTML を返すのは、実行ごとの入口（`/mockup`）だけである
+  - ほかに、エージェントに読ませるファイルを書くときに読む
 - `not_needed` の `reason` は、エージェントが書いた文である
   - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
 - `drawn` の行があれば、設計を読むときに、次の2つを合わせる（`RunDesign`）
@@ -1340,8 +1341,8 @@
 | `state`             | text    | 扱いの状態。NOT NULL                                                 |
 | `cause`             | text    | 分けた原因。まだ分けていなければ NULL                                |
 | `reason`            | text    | 始めない理由か、自動では直さない理由。なければ NULL                  |
-| `rerun_job_ids`     | text    | 流し直したジョブ。今は書かず、いつも NULL                            |
-| `rerun_at`          | integer | 流し直した時刻。今は書かず、いつも NULL。UTC のミリ秒                |
+| `rerun_job_ids`     | text    | 流し直したジョブの ID の JSON の配列。流し直していなければ NULL      |
+| `rerun_at`          | integer | 流し直しを頼む直前の時刻。流し直していなければ NULL。UTC のミリ秒    |
 | `change_request_id` | text    | 直す依頼。今は書かず、いつも NULL。`change_requests.id` への外部キー |
 | `detected_at`       | integer | 失敗を見つけた時刻。NOT NULL。UTC のミリ秒                           |
 | `diagnosed_at`      | integer | 原因を分けた時刻。分けていなければ NULL。UTC のミリ秒                |
@@ -1350,6 +1351,14 @@
 - `state` と `cause` と `reason` の値の SSOT は、`src/server/domain/ci-repair.ts` である
 - 一意の索引を、`origin_run_id` と `head_sha` の組に置く
   - 同じ失敗を読み直しても、行が増えない
+- 人に渡した行（`gave_up`）は、`finished_at` より後にチェックが落ちたら、`detected` に戻す
+  - `cause` と `reason` と `diagnosed_at` と `finished_at` は、NULL に戻す
+  - `detected_at` は変えない
+    - 通知の鍵に使うので、変えると、同じ失敗をもう一度知らせるためである
+- `rerun_job_ids` と `rerun_at` は、GitHub に流し直しを頼む前に、一緒に書く
+  - 一度書いたら、消さない
+    - 同じコミットの CI が通った後に落ち直しても、2回目を流し直さないためである
+  - 片方だけがある行と、形の正しくない行は、読めない行として扱う
 - CI のログの文と、エージェントの文は、持たない
 - 作業項目を完全に消すときは、その項目の行も消す（消す順は「削除」を参照）
 

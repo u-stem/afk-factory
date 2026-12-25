@@ -802,6 +802,7 @@ function setUp(options: Options = {}) {
     designRefutations,
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
     designMockups: createFakeDesignMockups(),
+    replaceFile: async () => {},
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos,
     inputRequests: {

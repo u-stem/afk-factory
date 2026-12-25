@@ -21,6 +21,7 @@ import {
 } from "@/server/application/run-work-item-review-readers";
 import type { CombinedChanges } from "@/server/application/run-work-item-siblings";
 import { NO_MEASURE } from "@/server/application/split-parent-records";
+import type { ReviewDesign } from "@/server/domain/origin-request";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
@@ -62,6 +63,17 @@ const reportOf = (
   summary: string,
   ...findings: readonly ReturnType<typeof finding>[]
 ) => ({ summary, findings, unverified: [], checked: [] });
+
+const DESIGN: ReviewDesign = {
+  design: {
+    summary: "Add a search box",
+    approach: "Filter the list.",
+    files: [],
+    openQuestions: [],
+  },
+  sections: ["screen"],
+  shared: false,
+};
 
 function setUp(
   acts: readonly Act[],
@@ -167,6 +179,7 @@ function setUp(
     patchPath: PATCH,
     nameUses: null,
     combined: null,
+    mockupFile: undefined,
     ...options.target,
   };
   return {
@@ -716,6 +729,45 @@ describe("what readChange hands to each reader", () => {
       [true, false, false],
       [true, false, false],
     ]);
+  });
+
+  test("hands the mockup, with the design, only to the readers of the design and the screens", async () => {
+    const world = setUp([{}, {}, {}, {}], {
+      aspects: ["acceptance", "impact", "design", "ui", "security"],
+      target: { design: DESIGN, mockupFile: "/data/runs/run-1/mockup.html" },
+    });
+
+    await world.read();
+
+    const readers = world.prompts.filter((prompt) =>
+      prompt.includes("パッチのファイル("),
+    );
+    expect(
+      readers.map((prompt) => [
+        prompt.includes("/data/runs/run-1/mockup.html"),
+        prompt.includes("Filter the list."),
+      ]),
+    ).toEqual([
+      [false, false],
+      [true, true],
+      [false, false],
+      [true, true],
+    ]);
+  });
+
+  test("hands the mockup to a single reader of every aspect", async () => {
+    const world = setUp([{}], {
+      aspects: ["acceptance", "impact", "ui"],
+      budgetLeft: 2.6,
+      target: { design: DESIGN, mockupFile: "/data/runs/run-1/mockup.html" },
+    });
+
+    await world.read();
+
+    expect([
+      world.prompts[0]?.includes("/data/runs/run-1/mockup.html"),
+      world.readable[0],
+    ]).toEqual([true, [PATCH, "/data/runs/run-1/mockup.html"]]);
   });
 
   test("asks only the reader of the usual aspects for a line on each criterion", async () => {

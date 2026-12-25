@@ -137,4 +137,35 @@ describe("reviewDesignOf", () => {
   test("is null for an item without a design that is no sub-item", () => {
     expect(read([], false)).toBeNull();
   });
+
+  describe("with a mockup", () => {
+    const mockup = { outcome: "drawn", reason: null } as const;
+
+    test("names the run that holds the mockup of its own design", () => {
+      const own = designOf({
+        mockup,
+        details: { impact: "None.", sections: sectionsOf(["screen"]) },
+      });
+
+      expect(read([own], false)?.mockupRunId).toBe(run.id);
+    });
+
+    test.each<[string, readonly DesignSectionKind[], string | undefined]>([
+      ["takes the screens", ["screen"], "parent-run"],
+      ["does not take the screens", ["data"], undefined],
+    ])("of a parent, when the child %s", (_name, sections, expected) => {
+      expect(read([{ ...parentDesign(sections), mockup }])?.mockupRunId).toBe(
+        expected,
+      );
+    });
+
+    test("names no run when the mockup could not be made", () => {
+      const own = designOf({
+        mockup: { outcome: "failed", reason: "no_mockup" },
+        details: { impact: "None.", sections: sectionsOf(["screen"]) },
+      });
+
+      expect(read([own], false)?.mockupRunId).toBeUndefined();
+    });
+  });
 });

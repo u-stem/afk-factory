@@ -312,6 +312,45 @@ describe("states", () => {
     expect(read?.state === "open" ? read.ciFailed : "closed").toBe(expected);
   });
 
+  test.each<[string, readonly unknown[], string | undefined]>([
+    [
+      "the newest of the failures",
+      [
+        { ...RUN_FAILURE, completedAt: "2026-12-10T00:00:00Z" },
+        { ...RUN_FAILURE, completedAt: "2026-12-10T00:02:00Z" },
+        { ...STATUS_ERROR, createdAt: "2026-12-10T00:01:00Z" },
+        { ...RUN_SUCCESS, completedAt: "2026-12-10T00:09:00Z" },
+      ],
+      "2026-12-10T00:02:00.000Z",
+    ],
+    [
+      "a commit status",
+      [{ ...STATUS_ERROR, createdAt: "2026-12-10T00:01:00Z" }],
+      "2026-12-10T00:01:00.000Z",
+    ],
+    ["a failure without a time", [RUN_FAILURE, STATUS_ERROR], undefined],
+    [
+      "a failure in a canceled run beside another",
+      [
+        { ...RUN_FAILURE, completedAt: "2026-12-10T00:00:00Z" },
+        {
+          ...RUN_FAILURE,
+          completedAt: "2026-12-10T00:02:00Z",
+          checkSuite: { conclusion: "CANCELLED" },
+        },
+      ],
+      "2026-12-10T00:00:00.000Z",
+    ],
+  ])("reads when the CI failed from %s", async (_, nodes, expected) => {
+    const command = fakeGh([pulls(withHeadRollup(rollupOf("FAILURE", nodes)))]);
+
+    const read = (await reader(command)("acme/web", [7])).get(7);
+
+    expect(
+      read?.state === "open" ? read.ciFailedAt?.toISOString() : "closed",
+    ).toBe(expected);
+  });
+
   // `afkctl wait` が読む「確かめられる PR」は、`PullRequestCi` の `finishedHead` で決まる。
   test("does not make a pull request checkable while another check runs after one failed", async () => {
     const command = fakeGh([
@@ -486,7 +525,7 @@ describe("states", () => {
     await reader(command)("acme/web", [7, 8]);
 
     expect(argsOf(1)).toContain(
-      "query=query($owner: String!, $name: String!, $n0: Int!, $n1: Int!) { repository(owner: $owner, name: $name) { p0: pullRequest(number: $n0) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion checkSuite { conclusion } } ... on StatusContext { context state } } } } } } } } p1: pullRequest(number: $n1) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { name status conclusion checkSuite { conclusion } } ... on StatusContext { context state } } } } } } } } } }",
+      "query=query($owner: String!, $name: String!, $n0: Int!, $n1: Int!) { repository(owner: $owner, name: $name) { p0: pullRequest(number: $n0) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { completedAt name status conclusion checkSuite { conclusion } } ... on StatusContext { createdAt context state } } } } } } } } p1: pullRequest(number: $n1) { state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { totalCount nodes { __typename ... on CheckRun { completedAt name status conclusion checkSuite { conclusion } } ... on StatusContext { createdAt context state } } } } } } } } } }",
     );
   });
 
