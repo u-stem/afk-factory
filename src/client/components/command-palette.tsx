@@ -5,6 +5,7 @@ import {
   BookOpenIcon,
   BotIcon,
   BotOffIcon,
+  CalendarClockIcon,
   ChartColumnIcon,
   CheckIcon,
   CircleDotDashedIcon,
@@ -61,6 +62,7 @@ import { isOnScreen } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import { paletteFilter } from "@/client/lib/palette-search";
+import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
 import { isStatsPath } from "@/client/lib/stats-path";
 import type { SwitchState } from "@/client/lib/switch-state";
@@ -178,7 +180,15 @@ export function CommandPalette({
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   // 一覧は4つのタブ、統計は3つのタブが同じ画面なので、どのタブにいても、すでにその画面にいるものとして動かさない。
   // 統計の根(`/stats`)へ移ると、PR のタブへ置き換わり、開いているタブと期間が失われるため。
-  const go = (to: "/" | "/docs" | "/proposals" | "/settings" | "/stats") => {
+  const go = (
+    to:
+      | "/"
+      | "/docs"
+      | "/proposals"
+      | "/scheduled-checks"
+      | "/settings"
+      | "/stats",
+  ) => {
     const here =
       to === "/"
         ? isListViewPath(pathname, "")
@@ -433,6 +443,13 @@ export function CommandPalette({
               >
                 <LightbulbIcon />
                 改善案
+              </CommandItem>
+              <CommandItem
+                keywords={["scheduled checks", "cron", "schedule", "定期実行"]}
+                onSelect={() => go(SCHEDULED_CHECKS_PATH)}
+              >
+                <CalendarClockIcon />
+                定期の確認
               </CommandItem>
               {products.map((product) => (
                 // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。

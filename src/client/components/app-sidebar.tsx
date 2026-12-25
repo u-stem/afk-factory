@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import {
   BookOpenIcon,
+  CalendarClockIcon,
   ChartColumnIcon,
   LightbulbIcon,
   ListTodoIcon,
@@ -63,6 +64,7 @@ import {
   tapMotion,
 } from "@/client/lib/motion";
 import { subscribeNavigationStart } from "@/client/lib/navigation-start";
+import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import {
   decideBrandFocus,
   decideDrawerCloseFocus,
@@ -307,7 +309,8 @@ function SidebarNavLink({
   isActive,
   onClick,
 }: {
-  to: "/" | "/docs" | "/proposals" | "/settings" | "/stats";
+  to:
+    "/" | "/docs" | "/proposals" | "/scheduled-checks" | "/settings" | "/stats";
   icon: LucideIcon;
   label: string;
   isActive: boolean;
@@ -388,6 +391,20 @@ function ProposalsLink() {
       to="/proposals"
       icon={LightbulbIcon}
       label="改善案"
+      isActive={isActive}
+    />
+  );
+}
+
+function ScheduledChecksLink() {
+  const matchRoute = useMatchRoute();
+  const isActive = Boolean(matchRoute({ to: SCHEDULED_CHECKS_PATH }));
+
+  return (
+    <SidebarNavLink
+      to={SCHEDULED_CHECKS_PATH}
+      icon={CalendarClockIcon}
+      label="定期の確認"
       isActive={isActive}
     />
   );
@@ -756,7 +773,7 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「作業項目」と「統計」と「改善案」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「作業項目」「統計」「改善案」「定期の確認」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />
@@ -766,6 +783,9 @@ export function AppSidebar({
             </Reveal>
             <Reveal>
               <ProposalsLink />
+            </Reveal>
+            <Reveal>
+              <ScheduledChecksLink />
             </Reveal>
           </SidebarGroup>
           {/* 起動時の順々の現れでは、節ごと1段で現れる。 */}

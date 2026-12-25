@@ -261,6 +261,18 @@ describe("the reason to tell the user", () => {
     expect(active()?.block).toBeNull();
   });
 
+  test("is told with how the check went, and outlives a later result", () => {
+    const { rounds, begin, progress } = setUp();
+    expect(progress()?.block).toBeNull();
+
+    begin("a1");
+    rounds.settle("a1", { ...RETRIED, block: "cannot_run" }, AT);
+    rounds.settle("a1", RETRIED, DUE);
+
+    expect(progress()?.last).toEqual({ ...INTERRUPTED, finishedAt: DUE });
+    expect(progress()?.block).toBe("cannot_run");
+  });
+
   test("comes from a round, keeps its time, and goes with a round", () => {
     const { rounds, begin, active } = setUp();
     begin("a1");

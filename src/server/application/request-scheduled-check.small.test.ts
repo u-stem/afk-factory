@@ -21,7 +21,7 @@ const ROW: Row = {
   registration: { name: "audit", run: "bun audit", prompt: "Fix it" },
   setting: SETTING,
   repository: { id: "r1", fullName: "acme/web" },
-  progress: { nextDueAt: NOW, activity: null, last: null },
+  progress: { nextDueAt: NOW, activity: null, last: null, block: null },
 };
 
 function request(row: Partial<Row>, openItem = false) {

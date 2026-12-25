@@ -97,6 +97,7 @@ import { createInFlightWork } from "@/server/application/in-flight-work";
 import { createIntakeRound } from "@/server/application/intake-round";
 import { createIsMcpActionDone } from "@/server/application/is-mcp-action-done";
 import { createJoinableStatus } from "@/server/application/join-conflict-resolution";
+import { createListAllScheduledChecks } from "@/server/application/list-all-scheduled-checks";
 import { createListCiFiles } from "@/server/application/list-ci-files";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import { createListLeftoverIssues } from "@/server/application/list-leftover-issues";
@@ -2480,6 +2481,10 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
     onMayStart: repositoryRegistered,
+  }),
+  listAllScheduledChecks: createListAllScheduledChecks({
+    products: productRepository,
+    list: listScheduledChecks,
   }),
   listScheduledChecks,
   refreshScheduledChecks: createRefreshScheduledChecks({

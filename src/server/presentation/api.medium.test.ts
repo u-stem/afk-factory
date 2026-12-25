@@ -639,6 +639,7 @@ beforeEach(() => {
       onMayStart: () => undefined,
     }),
     // 定期の確認は、このファイルでは使わない。応答は api.small.test.ts が確かめる。
+    listAllScheduledChecks: () => [],
     listScheduledChecks: () => undefined,
     refreshScheduledChecks: () => Promise.reject(new Error("not used here")),
     saveScheduledCheck: () => Promise.reject(new Error("not used here")),

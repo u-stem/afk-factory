@@ -12,8 +12,9 @@ import type { AppType } from "@/server/presentation/api";
 import type { ProductSummary } from "@/shared/api-types";
 
 // 同じオリジンの API を呼ぶ。`/api/products` のような、オリジンからのパスになる。
-const products = createApiClient<AppType>().api.products;
-const github = createApiClient<AppType>().api.github;
+const api = createApiClient<AppType>().api;
+const products = api.products;
+const github = api.github;
 
 /** 1件のプロダクトの全体。登録したリポジトリを含む。 */
 export type ProductDetail = InferResponseType<
@@ -817,6 +818,34 @@ export async function fetchScheduledChecks(
   if (response.status === 200) return (await response.json()).items;
   if (response.status === 404) return undefined;
   throw new RequestFailure(`Failed to load the scheduled checks: ${status}`);
+}
+
+type AllScheduledChecksRoute = (typeof api)["scheduled-checks"];
+
+/** すべてのプロダクトの一覧に並べる、定期の確認の行。どのプロダクトのものかを添える。 */
+export type ProductScheduledCheckRow = InferResponseType<
+  AllScheduledChecksRoute["$get"],
+  200
+>["items"][number];
+
+/**
+ * 消していないすべてのプロダクトの、定期の確認の行を読む。
+ *
+ * サーバーが最後に読んだ設定のファイルから作る。ファイルは読み直さない(`refreshScheduledChecks`)。
+ *
+ * @returns 行の並び。プロダクト、リポジトリ、ファイルに書いた順。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。
+ */
+export async function fetchAllScheduledChecks(): Promise<
+  readonly ProductScheduledCheckRow[]
+> {
+  const response = await sendRequest(() => api["scheduled-checks"].$get());
+  // RPC の型には 200 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (status !== 200) {
+    throw new RequestFailure(`Failed to load the scheduled checks: ${status}`);
+  }
+  return (await response.json()).items;
 }
 
 /**

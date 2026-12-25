@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import {
   DisclosureBody,
   DisclosureButton,
-} from "@/client/features/proposals/components/audit-disclosure";
+} from "@/client/components/disclosure";
 import { AuditProposalRow } from "@/client/features/proposals/components/audit-proposal-row";
 import { SECTION_HEADING_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
 import type {

@@ -36,6 +36,7 @@ src/client/features/products/hooks/use-repository-candidates.ts
 src/client/features/products/hooks/use-repository-check.ts
 src/client/features/products/hooks/use-retitle-product-screens.ts
 src/client/features/products/hooks/use-scheduled-check-actions.ts
+src/client/features/products/hooks/use-scheduled-check-arrival.ts
 src/client/features/products/hooks/use-scheduled-check-form.ts
 src/client/features/products/hooks/use-set-extension-form.ts
 src/client/features/products/hooks/use-settings-arrival.ts

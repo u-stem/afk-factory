@@ -574,6 +574,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     clearProductExtension: () => ({ ok: true }),
     recheckProductExtension: async () => ({ ok: true }),
     recheckRepository: async () => ({ ok: true }),
+    listAllScheduledChecks: () => [],
     listScheduledChecks: () => [],
     refreshScheduledChecks: async () => ({ ok: true }),
     saveScheduledCheck: async () => ({ ok: true }),
@@ -4910,7 +4911,12 @@ describe("/api/products/:id/scheduled-checks", () => {
             schedule: { cadence: "daily", minuteOfDay: 0 },
             passGhLogin: false,
           },
-          progress: { nextDueAt: null, activity: "running", last: null },
+          progress: {
+            nextDueAt: null,
+            activity: "running",
+            last: null,
+            block: "command_changed",
+          },
         },
         {
           repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4939,7 +4945,12 @@ describe("/api/products/:id/scheduled-checks", () => {
               schedule: { cadence: "daily", minuteOfDay: 0 },
               passGhLogin: false,
             },
-            progress: { nextDueAt: null, activity: "running", last: null },
+            progress: {
+              nextDueAt: null,
+              activity: "running",
+              last: null,
+              block: "command_changed",
+            },
           },
           {
             repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4972,6 +4983,7 @@ describe("/api/products/:id/scheduled-checks", () => {
               outcome: "cannot_run",
               reason: "timed_out",
             },
+            block: "cannot_run",
           },
         },
       ],
@@ -4990,6 +5002,39 @@ describe("/api/products/:id/scheduled-checks", () => {
                 reason: "timed_out",
               },
             },
+          },
+        ],
+      },
+    });
+  });
+
+  test("lists the checks of every product with the product of each", async () => {
+    const useCases = fakeUseCases({
+      listAllScheduledChecks: () => [
+        {
+          product: { id: ID, name: "Store" },
+          repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+          name: null,
+          state: "config_unread",
+          registration: null,
+          setting: null,
+          progress: null,
+        },
+      ],
+    });
+
+    expect(await send(useCases, "/api/scheduled-checks")).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            product: { id: ID, name: "Store" },
+            repository: { id: REPOSITORY_ID, fullName: "acme/web" },
+            name: null,
+            state: "config_unread",
+            registration: null,
+            setting: null,
+            progress: null,
           },
         ],
       },

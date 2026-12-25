@@ -17,6 +17,7 @@ import {
 import {
   toCandidateListResponse,
   toProductResponse,
+  toProductScheduledCheckResponse,
   toProductSummaryResponse,
   toScheduledCheckResponse,
 } from "@/server/presentation/responses/products";
@@ -369,6 +370,16 @@ export function productRoutes(useCases: ApiUseCases) {
         // gh で問い合わせられないのは、手元の環境の問題なので、503 にする。画面は `code` で文を選ぶ(候補の一覧と同じ形)。
         return c.json({ code: result.failure }, 503);
       },
+    )
+    .get("/scheduled-checks", (c) =>
+      c.json(
+        {
+          items: useCases
+            .listAllScheduledChecks()
+            .map(toProductScheduledCheckResponse),
+        },
+        200,
+      ),
     )
     .get("/products/:id/scheduled-checks", pathParams(idPath), (c) => {
       const checks = useCases.listScheduledChecks(c.req.valid("param").id);
