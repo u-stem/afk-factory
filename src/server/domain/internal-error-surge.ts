@@ -85,9 +85,12 @@ function startThreshold(
     count += countOf(bucket);
   }
   const usual = (count * 2) / Math.max(hours, minUsualHours);
-  const known =
-    hours < minUsualHours ? (input.surges.at(-1)?.threshold ?? 0) : 0;
-  return Math.max(minThreshold, Math.ceil(usual * usualFactor), known);
+  const lastSurge = hours < minUsualHours ? input.surges.slice(-1) : [];
+  return Math.max(
+    minThreshold,
+    Math.ceil(usual * usualFactor),
+    ...lastSurge.map(({ threshold }) => threshold),
+  );
 }
 
 /**
