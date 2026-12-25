@@ -189,6 +189,27 @@ export function judgeGraphql(
   return graphqlFailure(ghFailureOfText(result.stderr, envToken));
 }
 
+/**
+ * gh の標準エラーの文から、数える失敗の種類を見分ける。
+ *
+ * `ghFailureOfText` と違い、GitHub が相手の側の理由で断ったこと(401 と回数の上限を除く 4xx)を除く。
+ * 状態のない `GraphQL:` の誤りは、GitHub の側の不調でも返るので、断られたものとせず、`gh_unexpected` にする。
+ *
+ * @param stderr 失敗した gh の標準エラー。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 失敗の種類。GitHub が断っただけなら undefined。
+ */
+export function countedFailureOfText(
+  stderr: string,
+  envToken: boolean,
+): GhFailure | undefined {
+  if (stderr.includes(HTTP_TOO_MANY_REQUESTS)) return "gh_rate_limited";
+  const failure = ghFailureOfText(stderr, envToken);
+  return failure === "gh_unexpected" && HTTP_REFUSED.test(stderr)
+    ? undefined
+    : failure;
+}
+
 // 書けなかったか、書けたか分からない書き込みの、失敗の種類。GitHub が相手の側の理由で断っただけなら undefined。
 function unwrittenReason(
   result: CappedCommandResult,
@@ -205,12 +226,7 @@ function unwrittenReason(
   if (types.length > 0 && types.every((type) => REFUSING_TYPES.has(type))) {
     return undefined;
   }
-  const { stderr } = result;
-  if (stderr.includes(HTTP_TOO_MANY_REQUESTS)) return "gh_rate_limited";
-  const failure = ghFailureOfText(stderr, envToken);
-  return failure === "gh_unexpected" && HTTP_REFUSED.test(stderr)
-    ? undefined
-    : failure;
+  return countedFailureOfText(result.stderr, envToken);
 }
 
 /**

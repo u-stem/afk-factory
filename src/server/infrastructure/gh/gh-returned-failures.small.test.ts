@@ -96,16 +96,23 @@ describe("the failures of the pull request host", () => {
       "gh_network",
     ],
     [
-      "git push failed: fatal: Could not resolve host: github.com",
-      false,
-      "gh_network",
-    ],
-    [
       "gh pr edit failed: HTTP 401: Bad credentials",
       false,
       "gh_unauthenticated",
     ],
     ["gh pr edit failed: HTTP 401: Bad credentials", true, "gh_token_rejected"],
+    ["gh api failed: gh: HTTP 429", false, "gh_rate_limited"],
+    [
+      "gh api failed: gh: API rate limit exceeded (HTTP 403)",
+      false,
+      "gh_rate_limited",
+    ],
+    // 状態のない GraphQL の誤りは、断られたことと、GitHub の側の不調を、文から確かに見分けられない。
+    [
+      "gh pr create failed: GraphQL: Resource not accessible by integration (createPullRequest)",
+      false,
+      "gh_unexpected",
+    ],
     ["gh pr edit failed: something else", false, "gh_unexpected"],
   ])(
     "reads %p with a token of the environment %p",
@@ -116,9 +123,49 @@ describe("the failures of the pull request host", () => {
     },
   );
 
-  test("does not count a success", () => {
+  test.each([
+    "gh api failed: gh: Resource not accessible by integration (HTTP 403)",
+    "gh api failed: gh: Validation Failed (HTTP 422)",
+    "gh pr edit failed: HTTP 404: Not Found (https://api.github.com/graphql)",
+  ])("does not count what GitHub refused: %p", (detail) => {
     const { addLabel } = pullRequestHostJudges(false);
 
+    expect(addLabel({ ok: false, detail }, [INPUT])).toBeUndefined();
+  });
+
+  test.each<[string, ReturnedFailure]>([
+    ["git push could not run or did not finish", "gh_timeout"],
+    [
+      "git push failed: fatal: Could not resolve host: github.com",
+      "gh_network",
+    ],
+    [
+      "git push failed: remote: error: GH006: Protected branch update failed",
+      "git_failed",
+    ],
+    [
+      "git push failed: fatal: unable to access 'https://github.com/acme/blog.git/': The requested URL returned error: 403",
+      "git_failed",
+    ],
+    ["git init failed (exit 128)", "git_failed"],
+  ])("reads the push that answered %p", (detail, kind) => {
+    const { push } = pullRequestHostJudges(false);
+
+    expect(
+      push({ ok: false, detail }, [
+        { fullName: "acme/blog", branch: "feat/a", sha: "a".repeat(40) },
+      ]),
+    ).toBe(kind);
+  });
+
+  test("does not count a success", () => {
+    const { addLabel, push } = pullRequestHostJudges(false);
+
     expect(addLabel({ ok: true, detail: "" }, [INPUT])).toBeUndefined();
+    expect(
+      push({ ok: true, detail: "" }, [
+        { fullName: "acme/blog", branch: "feat/a", sha: "a".repeat(40) },
+      ]),
+    ).toBeUndefined();
   });
 });

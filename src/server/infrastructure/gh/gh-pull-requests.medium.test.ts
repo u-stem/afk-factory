@@ -1423,6 +1423,12 @@ describe("telling that GitHub could not be read", () => {
     expect(await unreadOf(fakeGh(body))).toEqual([failure, failure]);
   });
 
+  test("does not tell what GitHub refused", async () => {
+    const refusing = fakeGh("echo 'HTTP 403: Forbidden' >&2; exit 1");
+
+    expect(await unreadOf(refusing)).toEqual([]);
+  });
+
   test("tells a gh that is not there", async () => {
     expect(await unreadOf(join(folder, "missing-gh"))).toEqual([
       "gh_missing",

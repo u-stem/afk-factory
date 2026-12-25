@@ -12,8 +12,8 @@ import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import {
+  countedFailureOfText,
   EXIT_AUTH_REQUIRED,
-  ghFailureOfText,
   NETWORK_TEXT,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
@@ -186,6 +186,7 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  *   `log` は、試し直したことの1行の記録の出し先。省くと出さない。
  *   `onUnread` は、`findOpen`、`state`、`states` が GitHub を読めなかったことを、1回の呼び出しにつき1度まで渡す先。
  *   この3つの答えは、読めなかったことと、ないことを見分けられないためである。省くと渡さない。
+ *   `findOpen` と `state` は、GitHub が HTTP の 4xx で断ったこと(401 と回数の上限を除く)を渡さない。
  * @returns プルリクエストの ports。
  */
 export function createGhPullRequests(options: {
@@ -207,14 +208,14 @@ export function createGhPullRequests(options: {
   const log = options.log ?? (() => {});
   const onUnread = options.onUnread ?? (() => {});
 
-  // 読めなかった理由。終了コードが 0 なら、答えの形を読めなかった。
-  function unreadReason(result: CommandResult): GhFailure {
+  // 読めなかった理由。終了コードが 0 なら、答えの形を読めなかった。GitHub が相手の側の理由で断っただけなら undefined。
+  function unreadReason(result: CommandResult): GhFailure | undefined {
     if (result === "not_started") return "gh_missing";
     if (result === "stopped") return "gh_timeout";
     if (result.exitCode === EXIT_AUTH_REQUIRED) return "gh_unauthenticated";
     return result.exitCode === 0
       ? "gh_unexpected"
-      : ghFailureOfText(result.stderr, usesEnvToken(options.env));
+      : countedFailureOfText(result.stderr, usesEnvToken(options.env));
   }
 
   function ghOptions(
@@ -420,7 +421,8 @@ export function createGhPullRequests(options: {
     if (typeof result !== "string" && result.exitCode === 0) {
       return parseListed(result.stdout, fullName, sha);
     }
-    unread(unreadReason(result));
+    const reason = unreadReason(result);
+    if (reason !== undefined) unread(reason);
     return undefined;
   }
 
@@ -611,7 +613,8 @@ export function createGhPullRequests(options: {
         typeof result !== "string" && result.exitCode === 0
           ? parseState(result.stdout)
           : undefined;
-      if (status === undefined) onUnread(unreadReason(result));
+      const reason = status === undefined ? unreadReason(result) : undefined;
+      if (reason !== undefined) onUnread(reason);
       return status;
     },
 

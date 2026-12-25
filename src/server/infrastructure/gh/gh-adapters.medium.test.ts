@@ -256,18 +256,26 @@ describe("createGhAdapters without a network", () => {
     },
   );
 
-  test.each(WRITES.filter(([port]) => port !== "login"))(
-    "does not count what GitHub refused for %s.%s",
-    async (port, method) => {
-      expect(
-        await failuresOf(
-          port,
-          method,
-          "echo 'gh: Forbidden (HTTP 403)' >&2; exit 1",
-        ),
-      ).toEqual([]);
-    },
-  );
+  // 答えに失敗の文が残るので、包む側が文から数える書く操作。
+  const PULL_REQUEST_WRITES = [
+    ["pullRequests", "create"],
+    ["pullRequests", "rewriteBody"],
+    ["pullRequests", "addLabel"],
+    ["pullRequests", "close"],
+  ] as const;
+
+  test.each([
+    ...WRITES.filter(([port]) => port !== "login"),
+    ...PULL_REQUEST_WRITES,
+  ])("does not count what GitHub refused for %s.%s", async (port, method) => {
+    expect(
+      await failuresOf(
+        port,
+        method,
+        "echo 'gh: Forbidden (HTTP 403)' >&2; exit 1",
+      ),
+    ).toEqual([]);
+  });
 
   // 形の違う宛先は、gh を動かさずに断る。
   test("counts one failure for each write whose destination has a wrong shape", async () => {

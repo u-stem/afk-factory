@@ -17,9 +17,10 @@ import type { GithubReviewReplies } from "@/server/application/ports/github-revi
 import type { GithubReviews } from "@/server/application/ports/github-reviews";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import { GH_FAILURES, type GhFailure } from "@/server/domain/gh-failure";
+import type { ReturnedFailure } from "@/server/domain/internal-error";
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { FailureJudges } from "@/server/infrastructure/counted-port";
-import { ghFailureOfText } from "@/server/infrastructure/gh/gh-outcome";
+import { countedFailureOfText } from "@/server/infrastructure/gh/gh-outcome";
 import { isGitNetworkFailure } from "@/server/infrastructure/git/git-returned-failures";
 
 // gh の ports の答えから、失敗の種類(`GH_FAILURES`)を読む。
@@ -143,8 +144,22 @@ export const GH_FAILURE_JUDGES = {
   reader: READER,
 };
 
+// 終わりを返さなかった理由の文。ほとんどが時間切れである。gh がなければ、着手の前のログインの確かめで止まっている。
+const NOT_FINISHED = "could not run or did not finish";
+
+// push の失敗の種類。git で送るので、gh の文としては読まない。
+// 断られたこと(ブランチの保護など)は、文から確かに見分けられないので、git のほかの失敗と同じ `git_failed` にする。
+function ofPush(answer: {
+  readonly ok: boolean;
+  readonly detail: string;
+}): ReturnedFailure | undefined {
+  if (answer.ok) return undefined;
+  if (answer.detail.includes(NOT_FINISHED)) return "gh_timeout";
+  return isGitNetworkFailure(answer.detail) ? "gh_network" : "git_failed";
+}
+
 // 失敗の理由の先頭に付く、コマンドの名前(`gh pr create failed: `)。行の先頭で見分ける文のために、外す。
-const COMMAND_PREFIX = /^(?:gh|git)(?: [a-z]+)+ failed: /;
+const COMMAND_PREFIX = /^gh(?: [a-z]+)+ failed: /;
 
 /**
  * PR を作る port の、失敗の種類の読み方を作る。
@@ -164,14 +179,12 @@ export function pullRequestHostJudges(
   ): GhFailure | undefined => {
     if (answer.ok) return undefined;
     const { detail } = answer;
-    // 終わりを返さなかった理由は、ほとんどが時間切れである。gh がなければ、着手の前のログインの確かめで止まっている。
-    if (detail.includes("could not run or did not finish")) return "gh_timeout";
-    // push は git で送る。
+    if (detail.includes(NOT_FINISHED)) return "gh_timeout";
     if (isGitNetworkFailure(detail)) return "gh_network";
-    return ghFailureOfText(detail.replace(COMMAND_PREFIX, ""), envToken);
+    return countedFailureOfText(detail.replace(COMMAND_PREFIX, ""), envToken);
   };
   return {
-    push: ofDetail,
+    push: ofPush,
     create: ofDetail,
     findOpen: () => undefined,
     rewriteBody: ofDetail,
