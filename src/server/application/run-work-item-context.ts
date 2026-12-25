@@ -17,6 +17,8 @@ import type { ClaimJudgeFormat } from "@/server/application/ports/claim-judge-fo
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { DesignFormat } from "@/server/application/ports/design-format";
+import type { DesignMockupFormat } from "@/server/application/ports/design-mockup-format";
+import type { DesignMockupRepository } from "@/server/application/ports/design-mockup-repository";
 import type { DesignRefutationFormat } from "@/server/application/ports/design-refutation-format";
 import type { DesignRefutationRepository } from "@/server/application/ports/design-refutation-repository";
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
@@ -172,6 +174,10 @@ export type RunWorkItemDeps = {
     DesignRefutationRepository,
     "findByRun" | "start" | "recordObjections" | "finish"
   >;
+  /** 画面を変える設計に添える、画面の見本。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
+  readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
+  /** 画面の見本を、エージェントが読むファイルに書く。前のファイルは、消してから作り直す。 */
+  readonly replaceFile: (path: string, text: string) => Promise<void>;
   readonly runDesigns: Pick<
     RunDesignRepository,
     "findByRun" | "findLatestOfFlow" | "record"
@@ -322,6 +328,7 @@ export type RunWorkItemDeps = {
   readonly designFormat: DesignFormat;
   /** 設計への反論と、その答えを、エージェントに書かせる形。 */
   readonly designRefutationFormat: DesignRefutationFormat;
+  readonly designMockupFormat: DesignMockupFormat;
   /** 調査の項目の報告を、エージェントに書かせる形。 */
   readonly investigationReport: InvestigationReportFormat;
   /** レビューの項目の報告を、エージェントに書かせる形。 */

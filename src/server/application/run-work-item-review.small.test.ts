@@ -37,6 +37,7 @@ import type { RunWorkItemDeps } from "@/server/application/run-work-item-context
 import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
+  createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
   createFakeMutationTests,
@@ -47,6 +48,7 @@ import {
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -226,6 +228,17 @@ const WITH_OPERATION: OriginRequest = {
     design: { summary: "S", approach: "A", files: [], openQuestions: [] },
     sections: ["operation"],
     shared: false,
+  },
+};
+
+// 画面の見本を持つ設計がある依頼。
+const WITH_MOCKUP: OriginRequest = {
+  ...ORIGIN_REQUEST,
+  design: {
+    design: { summary: "S", approach: "A", files: [], openQuestions: [] },
+    sections: ["screen"],
+    shared: false,
+    mockupRunId: "run-design",
   },
 };
 
@@ -646,6 +659,20 @@ function setUp(options: Options = {}) {
     runDesigns: createFakeRunDesigns(),
     designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
+    designMockups: createFakeDesignMockups([
+      {
+        runId: "run-design",
+        costUsd: 1,
+        activeMs: 1000,
+        createdAt: new Date("2026-12-25T00:00:00.000Z"),
+        outcome: "drawn",
+        reason: null,
+        html: "<p>After</p>",
+        openPoints: [],
+      },
+    ]),
+    replaceFile: async () => {},
+    designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
@@ -4253,6 +4280,22 @@ describe("a review that resumes", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
+  });
+
+  test("hands the mockup of the original design as a file that may be read", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record(),
+      readOriginRequest: () => WITH_MOCKUP,
+    });
+
+    await world.start();
+
+    const path = "/data/runs/run-1/mockup.html";
+    expect([
+      world.requests[0]?.prompt.includes(path),
+      world.requests[0]?.readableFiles,
+    ]).toEqual([true, [path]]);
   });
 
   test("does not repeat the original request in the same session", async () => {

@@ -39,6 +39,7 @@ import {
   reviewFindingHandoffs,
   reviewHandoffs,
   runApiCalls,
+  runDesignMockups,
   runDesignRefutations,
   runDesigns,
   runLaunches,
@@ -47,6 +48,7 @@ import {
   runRequirements,
   runs,
   runSessions,
+  scheduledChecks,
   settingChanges,
   workItems,
   workItemSplitChildren,
@@ -57,6 +59,20 @@ import {
 // 表の定義のうち、生成したマイグレーションの差分に現れない決まりを確かめる。
 // 決まりの理由は docs/development/database.md の「列と制約の決まり」にある。
 describe("schema", () => {
+  test("stops the delete of a product or a repository that has a scheduled check", () => {
+    const { foreignKeys } = getTableConfig(scheduledChecks);
+
+    expect(
+      foreignKeys.map((key) => [
+        getTableName(key.reference().foreignTable),
+        key.onDelete,
+      ]),
+    ).toEqual([
+      ["products", undefined],
+      ["repositories", undefined],
+    ]);
+  });
+
   test("allows one open away through a unique index on the open rows", () => {
     const { indexes } = getTableConfig(awayPeriods);
 
@@ -434,6 +450,14 @@ describe("schema", () => {
 
   test("refers to the runs from the designs", () => {
     const { foreignKeys } = getTableConfig(runDesigns);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs from the mockups of a design", () => {
+    const { foreignKeys } = getTableConfig(runDesignMockups);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),

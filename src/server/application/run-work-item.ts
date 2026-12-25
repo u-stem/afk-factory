@@ -4,12 +4,15 @@ import {
 } from "@/server/application/gate-document-records";
 import { gatherFacts } from "@/server/application/input-request-facts";
 import { errorLabel } from "@/server/application/loggable-error";
+import { writeMockupFile } from "@/server/application/mockup-file";
+import { mockupPlan } from "@/server/application/mockup-prompts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
 import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import { reviewDesignOf } from "@/server/application/review-design";
 import { readRunKind } from "@/server/application/run-kind";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import { readRunSettings } from "@/server/application/run-settings";
@@ -980,7 +983,7 @@ async function askForWork(context: RunContext): Promise<void> {
 
 // 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
 // 通らなかった検証の出力は、止まった実行が失敗の詳細に残している。
-function continuationTask(context: RunContext): string {
+async function continuationTask(context: RunContext): Promise<string> {
   const { deps, run, item } = context;
   const stop = deps.inputRequests.findByContinuationRunId(run.id);
   if (stop === undefined) {
@@ -1005,7 +1008,7 @@ function continuationTask(context: RunContext): string {
       facts: stop.facts,
     },
     () => deps.ids.generate(),
-    plannedOf(context),
+    await plannedOf(context),
     recordingScriptFor(context),
     context.methods,
   );
@@ -1016,13 +1019,21 @@ function continuationTask(context: RunContext): string {
 // 自分で書いた文書は、自分の文書を使う。
 // 書かなかった文書は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。入力待ちから続けた実行と、設計のやり直しの実行が引き継ぐ要件である。
 // やり直しの後は、やり直しの文書である。要件を書き直した後は、古い要件に合わせた設計を使わない(`findCurrentDesignOfFlow`)。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
-function plannedOf(context: RunContext): readonly PlannedDocument[] {
+// 設計に画面の見本があれば、ファイルに書いて、場所を最後に添える。
+async function plannedOf(
+  context: RunContext,
+): Promise<readonly PlannedDocument[]> {
   const { run, item } = context;
   const written = documentsWrittenBy(context);
+  const design = reviewDesignOf(context.deps, run, item.id);
   return [
     ...inheritedPlansOf(context),
     ...documentsOf(patternOfRun(run, item.kind)).map((document) =>
       plannedDocument(context, document, written.includes(document)),
+    ),
+    ...mockupPlan(
+      await writeMockupFile(context, design?.mockupRunId),
+      design?.shared === true,
     ),
   ];
 }
@@ -1136,7 +1147,7 @@ async function patternTask(context: RunContext): Promise<string> {
       return implementPrompt(
         context.item,
         nextNonce,
-        plannedOf(context),
+        await plannedOf(context),
         recordingScriptFor(context),
         context.methods,
       );
@@ -1145,8 +1156,12 @@ async function patternTask(context: RunContext): Promise<string> {
 
 // レビューの項目の、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
 // 再レビュー(返信を受けたもの、ラベルを付け直したもの、修正の後のもの)は、前のレビューの結果と、きっかけになった返信を、後ろに足す。
-function reviewTask(context: RunContext): string {
+async function reviewTask(context: RunContext): Promise<string> {
   const target = reviewTargetOf(context);
+  const mockupFile = await writeMockupFile(
+    context,
+    target.facts.originRequest?.design?.mockupRunId,
+  );
   const first = reviewPrompt(
     {
       pullRequestNumber: target.pullRequestNumber,
@@ -1156,6 +1171,7 @@ function reviewTask(context: RunContext): string {
       aspects: target.aspects,
       methods: context.methods,
       ...target.facts,
+      mockupFile,
     },
     () => context.deps.ids.generate(),
   );

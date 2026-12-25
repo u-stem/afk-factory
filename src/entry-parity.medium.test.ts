@@ -30,6 +30,8 @@ const REASONS = {
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
   run_limits:
     "The limits of time and money of one run decide how much of the money and the time of the user a run may spend. Like the same limits of the factory settings, no command of the CLI and no MCP entry changes them, so an agent cannot raise its own limits.",
+  scheduled_checks:
+    "Saving how a scheduled check runs is the approval of the user for one command that the factory will run by itself on the Mac of the user, with the login of gh when the user chose so. An agent that could save it would approve a command that it wrote in the repository. The CLI does not have it either, because an agent with a shell can run the CLI.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
   document_gate:
@@ -62,6 +64,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   screen_recording:
     "The recording is a video of the screen that the code changed by an agent drew, and it can show secret values. The user watches it on the screen. A terminal cannot play it, an agent has no use for a video, and no entry hands the file out.",
+  design_mockup:
+    "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it, and no MCP entry hands such text to another agent.",
   human_confirmation:
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   human_audit_decision:
@@ -153,6 +157,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
   // 実行の操作の録画。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
+  // 設計に添えた、画面の見本の HTML。隔離した枠でだけ描くので、画面だけに出す。
+  "GET /work-items/:id/runs/:runId/mockup": screenOnly("design_mockup"),
 
   // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/close-and-retry": {
@@ -234,6 +240,13 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /github/repositories": screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/repository-check":
     screenOnly("catalog"),
+  "GET /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
+  "POST /products/:id/scheduled-checks/refresh": screenOnly("scheduled_checks"),
+  "PUT /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
+  "DELETE /products/:id/scheduled-checks/:checkId":
+    screenOnly("scheduled_checks"),
+  "POST /products/:id/scheduled-checks/:checkId/run":
+    screenOnly("scheduled_checks"),
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
@@ -313,6 +326,11 @@ const API_USE_CASES: ApiUseCases = {
   clearProductExtension: unused,
   recheckProductExtension: unused,
   recheckRepository: unused,
+  listScheduledChecks: unused,
+  refreshScheduledChecks: unused,
+  saveScheduledCheck: unused,
+  deleteScheduledCheck: unused,
+  requestScheduledCheck: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,
@@ -360,6 +378,7 @@ const API_USE_CASES: ApiUseCases = {
   readCiFile: unused,
   readWorkLog: unused,
   readRecording: unused,
+  readDesignMockup: unused,
   approvePush: unused,
   approveGateDocument: unused,
   redoGateDocument: unused,

@@ -154,6 +154,7 @@ function attentionOf(
     failedCis: input.failedCis ?? [],
     issueChanges: input.issueChanges ?? [],
     mergeProblems: input.mergeProblems ?? [],
+    scheduledChecks: input.scheduledChecks ?? [],
     stops: {
       findByRunId: (runId) =>
         input.stoppedRunIds?.includes(runId) === true
@@ -1153,6 +1154,52 @@ describe("a change of the Issue that the item came from", () => {
       "investigation_reported",
       "issue_changed",
     ]);
+  });
+});
+
+describe("a scheduled check that stopped", () => {
+  const CHECK = {
+    id: "check-1",
+    productId: "product-1",
+    repository: "acme/web",
+    name: "audit",
+    block: { reason: "command_changed", since: NOW },
+  } as const;
+
+  test("lists the check with its name and why it stopped", () => {
+    expect(attentionOf({ scheduledChecks: [CHECK] })).toEqual([
+      {
+        key: `scheduled_check:check-1:command_changed:${NOW.getTime()}`,
+        kind: "scheduled_check_stopped",
+        reason: "command_changed",
+        productId: "product-1",
+        repository: "acme/web",
+        name: "audit",
+      },
+    ]);
+  });
+
+  test("lists nothing for a check that runs", () => {
+    expect(
+      attentionOf({ scheduledChecks: [{ ...CHECK, block: null }] }),
+    ).toEqual([]);
+  });
+
+  test("changes the key when it stops for another reason or again", () => {
+    const keys = [
+      CHECK.block,
+      { reason: "config_invalid", since: NOW } as const,
+      {
+        reason: "command_changed",
+        since: new Date(NOW.getTime() + 1),
+      } as const,
+    ].flatMap((block) =>
+      attentionOf({ scheduledChecks: [{ ...CHECK, block }] }).map(
+        ({ key }) => key,
+      ),
+    );
+
+    expect(new Set(keys).size).toBe(3);
   });
 });
 

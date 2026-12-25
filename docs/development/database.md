@@ -251,6 +251,95 @@
 - 既定のブランチや複製の場所は持たない
   - 既定のブランチは変わりうるため
 
+### scheduled_checks
+
+人が決めた、定期の確認の流し方と、流した様子である。
+登録（コマンドと頼み）は、リポジトリの設定のファイルにあり、ここには写さない。
+
+| 列                   | 型      | 意味                                                               |
+| -------------------- | ------- | ------------------------------------------------------------------ |
+| `id`                 | text    | 主キー。NOT NULL                                                   |
+| `product_id`         | text    | 属するプロダクト。NOT NULL。`products.id` への外部キー             |
+| `repository_id`      | text    | 登録を持つリポジトリの行。NOT NULL。`repositories.id` への外部キー |
+| `name`               | text    | 登録の名前。NOT NULL                                               |
+| `enabled`            | integer | 流すか。NOT NULL。0 か 1                                           |
+| `approved_command`   | text    | 人が見て認めたコマンドの全文。NOT NULL                             |
+| `cadence`            | text    | 間隔。NOT NULL。`daily`、`weekly`、`monthly`                       |
+| `weekday`            | integer | 曜日。日曜が 0。毎週でなければ NULL                                |
+| `month_day`          | integer | 日。1 から 31。毎月でなければ NULL                                 |
+| `minute_of_day`      | integer | 0時からの分。NOT NULL。この Mac の時間帯で読む                     |
+| `pass_gh_login`      | integer | gh のログインを渡すか。NOT NULL。0 か 1                            |
+| `next_due_at`        | integer | 次に流す時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、流さない  |
+| `requested_at`       | integer | 流す側の列。すぐに流すよう頼まれた時刻                             |
+| `retry_at`           | integer | 流す側の列。流し直す時刻                                           |
+| `network_attempts`   | integer | 流す側の列。通信の失敗で流し直した回数。NOT NULL。既定は 0         |
+| `running_attempt_id` | text    | 流す側の列。動いているか、片付けていない回の ID                    |
+| `running_since`      | integer | 流す側の列。動いている回を始めた時刻                               |
+| `interruptions`      | integer | 流す側の列。続けて途切れた回数。NOT NULL。既定は 0                 |
+| `last_finished_at`   | integer | 流す側の列。最後に終えた時刻                                       |
+| `last_outcome`       | text    | 流す側の列。最後の結果                                             |
+| `last_reason`        | text    | 流す側の列。最後の結果の理由                                       |
+| `unverified_rounds`  | integer | 流す側の列。確かめられなかった回の続いた数。NOT NULL。既定は 0     |
+| `blocked_by`         | text    | 流す側の列。流せない理由                                           |
+| `blocked_since`      | integer | 流す側の列。流せなくなった時刻                                     |
+
+- 流す側の列は、流した様子の保存先が書く
+  - 次の3つの列は、まだどのコードも書かない
+    - `network_attempts`
+    - `last_reason`
+    - `unverified_rounds`
+  - 設定の変更の履歴には、足さない
+    - 人が決めたことではないため
+- `running_since` が NULL で `running_attempt_id` があれば、フォルダの片付けだけが残っている
+  - 片付け終えるまで、次の回を始めない
+- 切にするときは、次の列を消す
+  - 時刻の列: `next_due_at`、`requested_at`、`retry_at`
+  - 途切れた回数: `interruptions`
+  - 流せない理由: `blocked_by`、`blocked_since`
+  - 入れ直したときに、前の頼みや流し直しで、すぐに流れないようにするため
+  - 動いている回の列は、片付けに使うので残す
+- 語（`last_outcome` と `blocked_by`）の SSOT は、domain の `scheduled-check-round.ts` である
+- `(repository_id, name)` は一意にする
+  - 登録1つに、流し方を1つだけ持つため
+  - 先頭の列の索引が、リポジトリを消すときの確かめにも使われる
+- `product_id` に索引を置く
+  - 外部キーの子の列で、プロダクトごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+- `approved_command` は、いつも全文を持つ
+  - 設定のファイルのコマンドと1文字でも違えば、人の認め直しを待つ
+  - 頼みと `setup` の変更では、認め直しを求めない
+- 同じリポジトリの同じ名前で `enabled` が真の行は、生きているプロダクトの中で1つだけにする
+  - 1つのコマンドを、2つのプロダクトが重ねて流さないため
+  - リポジトリは、`isSameRepository` で見分ける
+  - 保存先が、確かめと書き込みを、同じトランザクションで行う
+    - 比べ方が ID と名前の2通りなので、DB の制約にはしない
+- `cadence` に CHECK を付けない（「列と制約の決まり」）
+  - 範囲と語は domain（`scheduled-check.ts`）が決める
+  - 読み戻せない行は、例外にする
+- 行を消す場面は、次の3つである
+  - 人が設定を消したとき
+  - リポジトリの行を消すとき（「プロダクトとリポジトリ」）
+  - プロダクトを完全に消すとき（「プロダクトとリポジトリ」）
+- `running_attempt_id` のある行を消すときは、片付けを `scheduled_check_cleanups` に引き継ぐ
+- 保存先は、次の2つである
+  - 流し方: `src/server/infrastructure/db/sqlite-scheduled-check-store.ts`
+  - 流した様子: `src/server/infrastructure/db/sqlite-scheduled-check-round-store.ts`
+
+### scheduled_check_cleanups
+
+| 列           | 型   | 意味                                                                 |
+| ------------ | ---- | -------------------------------------------------------------------- |
+| `attempt_id` | text | 主キー。NOT NULL。片付ける、定期の確認の回の ID                      |
+| `repository` | text | 流し方の行を消したときの、リポジトリの表記（`owner/name`）。NOT NULL |
+
+- 流し方の行が消えた回の、作業のフォルダとブランチの片付けを持つ
+  - 回の ID は `scheduled_checks` の行だけが持つので、行と一緒に消えると、フォルダを見つけられないため
+- 足すのは、流し方の行を消すのと同じトランザクションである
+- 片付け終えたら、行を消す
+  - 片付けるのは、定期の確認の見張りである
+    - 流している回と重ならないので、流している最中のフォルダは消さない
+- 外部キーを付けない
+  - リポジトリの行が消えた後も残すため
+
 ### repository_candidate_cache
 
 | 列           | 型      | 意味                                                                      |
@@ -1043,6 +1132,42 @@
   - 決め方と理由は、`run_requirements` と同じである
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
+
+### run_design_mockups
+
+| 列            | 型      | 意味                                                                     |
+| ------------- | ------- | ------------------------------------------------------------------------ |
+| `run_id`      | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                         |
+| `outcome`     | text    | NOT NULL。`drawn`、`not_needed`、`failed`、`skipped` のどれか            |
+| `reason`      | text    | 作らなかったか、作れなかった理由。`drawn` の行は NULL                    |
+| `html`        | text    | 見本の HTML。`drawn` の行だけが持つ                                      |
+| `open_points` | text    | 見本を書いて見つかった決まっていない点の JSON 文字列。`drawn` だけが持つ |
+| `digest`      | text    | 見本の内容の指紋。SHA-256 の16進。`drawn` の行だけが持つ                 |
+| `cost_usd`    | real    | NOT NULL。見本の起動が使った金額（米ドル）                               |
+| `active_ms`   | integer | NOT NULL。見本の起動に使った時間（ミリ秒）                               |
+| `created_at`  | integer | NOT NULL。記録した時刻。UTC のミリ秒                                     |
+
+- 設計に添える、画面の見本の記録を持つ
+  - 見せ方は、[detail.md](../ui/detail.md) の「画面の見本」にある
+- 主キーは `run_id` で、実行ごとに1行を持つ
+- 行は、足すだけで、書き換えない
+  - 同じ実行の見本を、もう一度書こうとすると、実行の ID を添えて例外を投げる
+  - 人が承認した見本と、後で読む見本を、ずらさないため
+- 設計の JSON（`run_designs.design`）には入れない
+  - 実行の一覧を読むたびに、数万文字の HTML を運ばないため
+  - 画面に HTML を返すのは、実行ごとの入口（`/mockup`）だけである
+  - ほかに、エージェントに読ませるファイルを書くときに読む
+- `not_needed` の `reason` は、エージェントが書いた文である
+  - `failed` と `skipped` の `reason` は、ファクトリーが決めた語である
+- `drawn` の行があれば、設計を読むときに、次の2つを合わせる（`RunDesign`）
+  - 決まっていない点は、設計の並びに、`open_points` を続ける
+  - 設計の指紋は、`run_designs.digest` と、この表の `digest` をつないだ文の SHA-256 にする
+    - 見本が違えば、前の承認が効かないようにするため
+  - 見本のない設計の指紋は、`run_designs.digest` のままである
+- 読み戻せない行は、作れなかった記録（`unreadable_record`）として読む
+  - 設計まで読めなくしないため
+  - `html` を読むときは、`digest` が、内容から計算し直した値と合うことも確かめる
+- この表の行を持たない設計は、見本の記録がないものとして読む
 
 ### run_design_refutations
 
@@ -2658,11 +2783,16 @@
 | `product`    | `budgetUsd`        | 前の上書き           | 新しい上書き     | プロダクトの、1回の実行の金額の上限を変えた              |
 | `repository` | `registered`       | NULL                 | 属するプロダクト | リポジトリを登録した。元に戻すも含む                     |
 | `repository` | `removed`          | 属していたプロダクト | NULL             | リポジトリを外した                                       |
+| `repository` | `scheduledCheck`   | 前の流し方           | 新しい流し方     | 定期の確認の流し方を、決めたか、変えたか、消した         |
 
 - 値の形は、次のとおりである
   - 拡張リポジトリは、`{"fullName": …, "githubId": …}` である
   - 属するプロダクトは、`{"productId": …, "productName": …}` である
   - 改善案の作業項目の行き先は、`{"productId": …, "productName": …, "repository": …}` である
+  - 流し方は、定期の確認の名前と決めた値を、文字で持つ組である
+    - 認めたコマンドと、gh のログインを渡すかも持つ
+    - 形は、`src/server/domain/scheduled-check.ts` の `scheduledCheckHistoryValue` が作る
+    - プロダクトの削除で切にした行と、リポジトリやプロダクトと一緒に消した行も書く
   - `issueLabelPrefix` の NULL は、ファクトリー全体の接頭辞に合わせることである
   - `timeLimitMinutes` と `budgetUsd` の NULL は、全体の設定に従うことである
 - この表が、何を書くかの SSOT である
@@ -2672,12 +2802,13 @@
     - 確かめが、GitHub の ID と名前を書き戻し、重なった行を消す書き込み
       - 同じリポジトリのままで、範囲は変わらないため
       - 作業項目の `repository` の書き換えも、同じである
+      - 重なった行の、定期の確認の流し方が消えたことは書く
     - 確かめた結果（`check_result` と `checked_at`）
     - 登録と外す操作が、作業項目の `repository` に名前を残す書き込み
     - マイグレーションによる書き換え
 - `entry` は、入口を渡す側が決める
   - `api` と `mcp` は、組み立てが、保存先かユースケースを作るときに渡す
-  - `factory` は、ファクトリー自身の書き込み（完全な消去と、拡張リポジトリの改名への追従）の呼び出し側が渡す
+  - `factory` は、ファクトリー自身の書き込み（完全な消去、拡張リポジトリの改名への追従、重なった行の片付け）の呼び出し側が渡す
   - `api` は、画面と `afkctl` を分けない
     - 2つは同じ API を通り、サーバーからは見分けられないため
     - エージェントが API を直接呼んだ場合も含む
@@ -3140,6 +3271,7 @@
     - 操作の録画の記録（`run_recordings`）
     - PR の本文の確かめの結果（`pr_claim_checks`）
     - 設計のやり直しの記録（`design_redos`）
+    - 画面の見本の記録（`run_design_mockups`）
     - 設計の反証の記録（`run_design_refutations`）
     - 設計の記録（`run_designs`）
     - 要件のやり直しの記録（`requirements_redos`）
@@ -3188,6 +3320,7 @@
     - 操作の録画の記録が、実行を指す
     - PR の本文の確かめの結果が、実行を指す
     - 設計のやり直しの記録が、実行を指す
+    - 画面の見本の記録が、実行を指す
     - 設計の反証の記録が、実行を指す
     - 設計の記録が、実行を指す
     - 要件のやり直しの記録が、実行を指す
@@ -3263,7 +3396,11 @@
   - 完全に消すときは、行と一緒に消える
 - リポジトリは論理削除にしない
   - 作業項目は ID ではなく表記で指すため
+- プロダクトに削除の印を付けるときは、同じトランザクションで、定期の確認をすべて切にする
+  - 元に戻しても、切のままにする
+    - 消している間にほかのプロダクトで流し始めた確認と、重ねて流さないため
 - リポジトリを外すときは、行を消す
+  - 先に、同じトランザクションで、定期の確認の流し方（`scheduled_checks`）を消す
   - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う
     - 判断は `src/server/domain/repository-removal.ts` にある
   - 同じトランザクションで、外すリポジトリの名前を作業項目の `repository` に書く
@@ -3292,8 +3429,12 @@
       - 項目自身の値の変更ではないため
   - 同じプロダクトに、同じリポジトリの行が2つあれば、1つにまとめる
     - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
+    - 消す行の、定期の確認の流し方も、先に消す
   - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
-  - `runs.repository` と `run_cleanups.repository` は、動いたときの名前のまま残す
+  - 次の列は、書いたときの名前のまま残す
+    - `runs.repository`
+    - `run_cleanups.repository`
+    - `scheduled_check_cleanups.repository`
   - 古い名前の複製（bare）は消さない
     - 一時停止した実行の作業のフォルダが、指しているため
 - 削除から保持期間を過ぎたプロダクトは、サーバーが完全に消す
@@ -3301,8 +3442,9 @@
   - 1つのトランザクションで消す
   - 次の順に消す
     1. 消すプロダクトに属する作業項目の `product_id` を NULL にする
-    2. 消すプロダクトのリポジトリを消す
-    3. プロダクトを消す
+    2. 消すプロダクトのリポジトリの、定期の確認の流し方を消す
+    3. 消すプロダクトのリポジトリを消す
+    4. プロダクトを消す
   - 作業項目を NULL にするときは、論理削除した作業項目も含める
     - 残すと、外部キーがプロダクトの削除を止めるため
   - 作業項目を NULL にしても、`updated_at` は変えない

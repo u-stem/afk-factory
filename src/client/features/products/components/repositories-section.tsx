@@ -17,6 +17,7 @@ import { Label } from "@/client/components/ui/label";
 import type {
   ProductDetail,
   RepositorySummary,
+  ScheduledCheckRow,
 } from "@/client/features/products/api/products-api";
 import { ConfigMissingStatus } from "@/client/features/products/components/config-missing-status";
 import { RemoveRepositoryDialog } from "@/client/features/products/components/remove-repository-dialog";
@@ -97,10 +98,12 @@ function RepositoryRow({
  */
 export function RepositoriesSection({
   product,
+  scheduledChecks,
   focusOnArrival,
   focusRepository,
 }: {
   product: ProductDetail;
+  scheduledChecks: readonly ScheduledCheckRow[];
   focusOnArrival: boolean;
   focusRepository: string | undefined;
 }) {
@@ -109,7 +112,7 @@ export function RepositoriesSection({
   const errorId = useId();
   const [open, setOpen] = useState(false);
   const form = useAddRepositoryForm(product.id, () => setOpen(false));
-  const removal = useRemoveRepository(product.id);
+  const removal = useRemoveRepository(product.id, scheduledChecks);
   const empty = product.repositories.length === 0;
   // 欄に結べないエラー(通信の失敗)も、この欄の下に出す。登録の操作が、欄そのものであるため。
   const message = form.errors.fields.repository ?? form.errors.form;

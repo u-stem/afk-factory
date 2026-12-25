@@ -3,6 +3,10 @@ import {
   assistantSystemPrompt,
 } from "@/server/application/assistant-prompts";
 import { ciDiagnosisPrompt } from "@/server/application/ci-repair-prompts";
+import {
+  mockupPlan,
+  previousMockupLines,
+} from "@/server/application/mockup-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewBasis } from "@/server/application/review-basis-prompt";
 import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
@@ -32,6 +36,10 @@ import {
   investigationPrompt,
   reportPrompt,
 } from "@/server/application/run-work-item-investigation-prompts";
+import {
+  mockupPrompt,
+  mockupReportPrompt,
+} from "@/server/application/run-work-item-mockup-prompts";
 import {
   parentPlan,
   UNREADABLE_PARENT_PLAN,
@@ -141,6 +149,9 @@ const METHODS = FACTORY_STAGE.methods ?? [];
 /** 見本から、条件の組み合わせごとの頼みの文を作る関数。最も長いものが、対象の長さになる。 */
 export type PromptSamples = (sample: Sample) => Iterable<string>;
 
+// 実行のフォルダに書いた、画面の見本の場所。
+const MOCKUP = "/runs/run-1/mockup.html";
+
 const BOTH = [false, true] as const;
 const ANSWER_FORMS = ["structured", "text"] as const;
 const REVIEW_MODES = ["read_only", "executing"] as const;
@@ -243,7 +254,13 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
     [],
     ...requirementsOf(sample).map((one) => [requirementsPlan(one)]),
   ];
-  const designs = [[], ...designsOf(sample).map((one) => [designPlan(one)])];
+  const designs = [
+    [],
+    ...designsOf(sample).map((one) => [
+      designPlan(one),
+      ...mockupPlan(MOCKUP, true),
+    ]),
+  ];
   return [
     ...requirements.flatMap((first) =>
       designs.map((second) => [...first, ...second]),
@@ -882,6 +899,7 @@ const basisOf = (sample: Sample, given: boolean): ReviewBasis => {
         outOfScope: [word],
         openQuestions: [word],
         design: { design, sections: DESIGN_SECTION_KINDS, shared: true },
+        mockupFile: MOCKUP,
       }
     : { summary: "", outOfScope: [], openQuestions: [], design: null };
 };
@@ -1201,6 +1219,7 @@ export const PROMPT_TARGETS = {
       requirementsReportPrompt(true, exceededRequirements(sample), answer),
     ]),
   designPrompt: designs,
+  previousMockupLines: () => previousMockupLines(MOCKUP),
   designReportPrompt: designReports,
   refutationPrompt: refutations,
   refutationReportPrompt: refutationReports,
@@ -1208,6 +1227,16 @@ export const PROMPT_TARGETS = {
     objectionsPrompt(objectionsOf(sample), sampleNonce),
   ],
   objectionAnswersPrompt: objectionAnswers,
+  mockupPrompt: (sample) =>
+    ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map((method) =>
+      mockupPrompt(sample.body, sampleNonce, method),
+    ),
+  mockupReportPrompt: () =>
+    ANSWER_FORMS.flatMap((form) =>
+      ([undefined, "shape", "too_long", "nothing"] as const).map((refusal) =>
+        mockupReportPrompt(form, refusal),
+      ),
+    ),
   investigationPrompt: (sample) =>
     nameUsesOf(sample).map((uses) =>
       investigationPrompt(itemOf(sample), sampleNonce, uses),
@@ -1331,6 +1360,7 @@ export const PROMPT_TARGETS = {
                     aspects,
                     dependencyUpdates,
                     originRequest,
+                    mockupFile: originRequest === null ? undefined : MOCKUP,
                     nameUses,
                   },
                   sampleNonce,

@@ -35,6 +35,7 @@ import {
 import { STORE_WORK_ITEMS } from "@tools/showcase/seed";
 
 import type { Design, NewRunDesign } from "@/server/domain/design";
+import type { MockupResult } from "@/server/domain/design-mockup";
 import type { RefutationResult } from "@/server/domain/design-refutation";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import { decisionsOf } from "@/server/domain/pre-pr-review-fix";
@@ -44,6 +45,7 @@ import {
 } from "@/server/domain/pull-request-review";
 import type { Requirements } from "@/server/domain/requirements";
 import { designRedos } from "@/server/infrastructure/db/schema";
+import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
@@ -149,6 +151,26 @@ function recordRefuted(
     { runId, costUsd: 0.9, activeMs: 2 * 60 * 1000, ...result },
     design,
   );
+}
+
+// 画面の見本の HTML。見本の設計(`redoneDesignOutput`)の画面を、変更の前と後で描く。
+const MOCKUP_HTML = await Bun.file(
+  new URL("mockup.html", import.meta.url),
+).text();
+
+// 設計に添える、画面の見本の記録を足す。サーバーと同じく、設計を書いた後に足す。
+function recordMockup(
+  { db, runId, ago }: ShowcaseContext,
+  input: { readonly runKey: string; readonly agoMinutes: number },
+  result: MockupResult,
+): void {
+  createSqliteDesignMockupRepository(db).record({
+    runId: runId(input.runKey),
+    costUsd: 0.4,
+    activeMs: 60 * 1000,
+    createdAt: ago(input.agoMinutes),
+    ...result,
+  });
 }
 
 /**
@@ -336,6 +358,11 @@ export function seedGates(context: ShowcaseContext): void {
     },
     DESIGN_GATE_REFUTATION,
   );
+  recordMockup(
+    context,
+    { runKey: "design-gate-1", agoMinutes: 60 * 3 - 25 },
+    { outcome: "failed", reason: "budget_cap" },
+  );
   move("design-gate", "paused", "paused", {
     reason: "design_written",
     agoMinutes: 60 * 3 - 25,
@@ -425,6 +452,18 @@ export function seedGates(context: ShowcaseContext): void {
       createdAt: ago(60 * 2 - 36),
     },
     REDONE_REFUTATION,
+  );
+  recordMockup(
+    context,
+    { runKey: "design-redone-2", agoMinutes: 60 * 2 - 36 },
+    {
+      outcome: "drawn",
+      reason: null,
+      html: MOCKUP_HTML,
+      openPoints: [
+        "絞り込んでいるときに、件数を出すか(出さないことを勧める。今の一覧にも、件数がないため)。",
+      ],
+    },
   );
 
   // PR の前に、変更をレビューされた項目。レビューの記録は、サーバーが書くのと同じ保存先に足す。

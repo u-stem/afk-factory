@@ -20,6 +20,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   approach: "Filter the posts by title.",
   files: ["src/list.ts"],
   openQuestions: [],
+  mockup: null,
   details: null,
   digest: "d".repeat(64),
   costUsd: 0.5,
@@ -255,6 +256,7 @@ describe("approvalEffectOf with requirements that wait with the design", () => {
           document: "design",
           content: {
             ...DESIGN,
+            mockup: null,
             details: {
               impact: "None.",
               sections: [{ kind: "migration", text: "Copy, then switch." }],
@@ -452,6 +454,7 @@ describe("approvalEffectOf", () => {
         document: "design",
         content: {
           ...DESIGN,
+          mockup: null,
           details: {
             impact: "None.",
             sections: [{ kind: "migration", text: "Copy, then switch." }],

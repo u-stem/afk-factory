@@ -1,5 +1,6 @@
 import type { CheckRepository } from "@/server/application/check-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import { syncConfig } from "@/server/application/refresh-config";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { GhFailure } from "@/server/domain/gh-failure";
@@ -55,15 +56,7 @@ export function createRecheckRepository(deps: {
       for (const name of new Set([row.fullName, checked.fullName])) {
         deps.blocks.clearAccess(name);
       }
-      // 設定のファイルの記憶は、忘れずに、間隔によらず取り込み直して読み直す。
-      // 忘れると、読み直す間に画面が読み直したとき、壊れているとないの表示が消え、取り込めなければ消えたままになる。
-      // 読み出しは、SHA が同じなら、壊れているとあるの結果を読み直さないので、前の結果をそのまま使えて、変わっていれば新しい結果になる。
-      const outcome = await deps.gitTurn(() =>
-        deps.configs.beginRound().check(checked.fullName, { throttle: false }),
-      );
-      if (outcome.kind === "checked" && outcome.read.kind === "present") {
-        deps.blocks.clearConfig(checked.fullName);
-      }
+      await syncConfig(deps, checked.fullName);
     }
     deps.onMayStart();
     return { ok: true };

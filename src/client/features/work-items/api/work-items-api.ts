@@ -212,6 +212,35 @@ export async function fetchRecording(
   throw new RequestFailure(`Failed to load the recording: ${status}`);
 }
 
+/**
+ * 実行の設計に添えた、画面の見本の HTML を読む。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param signal 読むのをやめる合図。
+ * @returns HTML。見本がなければ undefined。
+ * @throws 通信に失敗したか、やめたときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchDesignMockup(
+  id: string,
+  runId: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await sendRequest(() =>
+    workItems[":id"].runs[":runId"].mockup.$get(
+      {
+        param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      },
+      { init: { signal } },
+    ),
+  );
+  const status: number = response.status;
+  if (response.status === 200) return (await response.json()).html;
+  if (response.status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the mockup: ${status}`);
+}
+
 /** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */
 export type CiFileList = InferResponseType<
   (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["$get"],

@@ -19,6 +19,7 @@ import type { Requirements } from "@/server/domain/requirements";
 import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import { PR_TEXT_FORMAT } from "@/server/infrastructure/agent/pr-text";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -30,6 +31,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -64,6 +66,12 @@ const DESIGN: DesignDraft = {
   impact: "None. No other list uses the component.",
   sections: [],
   notApplicable: DESIGN_SECTION_KINDS,
+};
+
+const SCREEN: DesignDraft = {
+  ...DESIGN,
+  sections: [{ kind: "screen", text: "A box above the list." }],
+  notApplicable: DESIGN_SECTION_KINDS.filter((kind) => kind !== "screen"),
 };
 
 const SPLIT: DesignDraft = {
@@ -108,6 +116,8 @@ type Setup = {
   readonly objections?: readonly ObjectionDraft[];
   /** 反論のすべてへの答え。直したと答えると、要約だけを変えた設計を返す。省くと、答えの形に合わない。 */
   readonly answered?: ObjectionAnswer["status"];
+  /** 見本を頼まれたときの、決まっていない点。省くと、ない。 */
+  readonly mockupPoints?: readonly string[];
   /** 人がパターンを選んだ項目にする。省くと、誰も選んでおらず、ファクトリーが判断する。 */
   readonly chosenByHuman?: true;
   /** 判断で得る所見のうち、大きい変更と違う所。省くと、大きい変更の所見だけである。 */
@@ -216,6 +226,8 @@ function world(setup: Setup = {}) {
     resultText: ["```json", JSON.stringify(value), "```"].join("\n"),
   });
   const launched: AgentRequest["launchLabel"][] = [];
+  // 実行のフォルダに書いた、画面の見本。
+  const files: { readonly path: string; readonly text: string }[] = [];
   const prompts: string[] = [];
   // 1つの設計は、考える起動と、書く起動の2回で書く。
   let designLaunches = 0;
@@ -253,6 +265,13 @@ function world(setup: Setup = {}) {
         return answer({ objections });
       }
       if (request.launchLabel === "designing") {
+        if (designs.findByRun(latest().id) !== undefined) {
+          return answer({
+            html: "<p>After</p>",
+            reason: null,
+            openPoints: setup.mockupPoints ?? [],
+          });
+        }
         const refuted =
           designRefutations.findByRun(latest().id)?.state === "objected";
         return answer(refuted ? answers : writtenDesign());
@@ -279,6 +298,11 @@ function world(setup: Setup = {}) {
       requirementsFormat: REQUIREMENTS_FORMAT,
       designFormat: DESIGN_FORMAT,
       designRefutationFormat: DESIGN_REFUTATION_FORMAT,
+      designMockups: createSqliteDesignMockupRepository(db),
+      replaceFile: async (path, text) => {
+        files.push({ path, text });
+      },
+      designMockupFormat: DESIGN_MOCKUP_FORMAT,
       prText: PR_TEXT_FORMAT,
       pullRequests: {
         addLabel: async () => ({ ok: true, detail: "" }),
@@ -422,6 +446,7 @@ function world(setup: Setup = {}) {
     splits,
     launched,
     prompts,
+    files,
     start,
     startChild,
     resume,
@@ -537,6 +562,107 @@ describe("a large item from an Issue that the factory routes", () => {
       { requirements: true, design: true },
       "in_review",
     ]);
+  });
+
+  test("draws a mockup of a design that changes a screen, and does not stop for it", async () => {
+    const { start, state, design } = world({ design: SCREEN });
+
+    await start();
+
+    expect([state().status, design()?.mockup?.outcome]).toEqual([
+      "in_review",
+      "drawn",
+    ]);
+  });
+
+  test("stops for a point that the mockup left open, and draws no other mockup after the approval", async () => {
+    const { start, resume, approve, shown, state, design, launched } = world({
+      design: SCREEN,
+      mockupPoints: ["Should the count show?"],
+    });
+    await start();
+    const stopped = [state(), design()?.openQuestions];
+    const before = launched.filter((label) => label === "designing").length;
+
+    const approved = await approve("design", "item-1", "run-1", shown());
+    await resume();
+
+    expect([
+      stopped,
+      approved,
+      launched.filter((label) => label === "designing").length - before,
+      state().status,
+    ]).toEqual([
+      [
+        { status: "paused", pause: "design_review" },
+        ["Should the count show?"],
+      ],
+      { ok: true },
+      0,
+      "in_review",
+    ]);
+  });
+
+  test("hands the mockup to the implementation as a file, and not its HTML", async () => {
+    const { start, prompts, launched, files, latest } = world({
+      design: SCREEN,
+    });
+
+    await start();
+
+    const prompt = prompts[launched.indexOf("implementing")] ?? "";
+    const path = `/data/runs/${latest().id}/mockup.html`;
+    expect([
+      files.some((file) => file.path === path && file.text === "<p>After</p>"),
+      prompt.includes(path),
+      prompt.includes("<p>After</p>"),
+    ]).toEqual([true, true, false]);
+  });
+
+  test.each([
+    ["hands the mockup of the parent to a child that takes the screens", 1],
+    ["keeps the mockup of the parent from a child that takes no screen", 2],
+  ] as const)("%s", async (_name, taker) => {
+    const { start, startChild, approve, shown, prompts } = world({
+      design: {
+        ...SPLIT,
+        sections: SCREEN.sections,
+        notApplicable: SCREEN.notApplicable,
+        split: {
+          noSplitReason: "",
+          children: SPLIT.split.children.map((child) => ({
+            ...child,
+            sections: child.order === taker ? ["screen"] : [],
+          })),
+        },
+      },
+    });
+    await start();
+    await approve("design", "item-1", "run-1", shown());
+
+    await startChild();
+
+    expect(prompts[0]?.includes("/data/runs/run-child/mockup.html")).toBe(
+      taker === 1,
+    );
+  });
+
+  test("hands the mockup that the person saw to the redo of the design", async () => {
+    const { start, resume, redo, shown, prompts, latest } = world({
+      design: { ...SCREEN, openQuestions: ["Which component?"] },
+    });
+    await start();
+    await redo("design", "item-1", "run-1", {
+      digest: shown().digest,
+      note: "Move the box.",
+    });
+    prompts.length = 0;
+
+    await resume();
+
+    expect(prompts[0]).toContain(
+      `前の設計には、画面の見本がありました。人は、この見本も見て注文を書いています。\`/data/runs/${latest().id}/mockup.html\``,
+    );
   });
 
   test("adds the children with one approval of both documents when the design splits it", async () => {

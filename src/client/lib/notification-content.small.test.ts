@@ -4,6 +4,7 @@ import {
   enabledNotificationContent,
   notificationContent,
 } from "@/client/lib/notification-content";
+import { productSettingsPath } from "@/client/lib/product-settings-path";
 import type { AttentionEntry } from "@/shared/attention-text";
 import { FAILURE_TEXTS } from "@/shared/run-failure-text";
 
@@ -191,6 +192,24 @@ describe("notificationContent", () => {
       body: "Add search",
       tag: "issue_changed:item-2",
       url: "/items/item-2/runs",
+    });
+  });
+
+  test("tells a scheduled check that stopped and opens the settings of its product", () => {
+    const entry: AttentionEntry = {
+      key: "scheduled_check:c1:command_changed:1",
+      kind: "scheduled_check_stopped",
+      reason: "command_changed",
+      productId: "product-1",
+      repository: "acme/web",
+      name: "依存の脆弱性",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "定期の確認のコマンドが変わったので、認めるまで流れません",
+      body: "依存の脆弱性（acme/web）",
+      tag: "scheduled_check:c1:command_changed:1",
+      url: productSettingsPath("product-1", "acme/web"),
     });
   });
 

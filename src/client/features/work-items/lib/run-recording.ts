@@ -15,9 +15,6 @@ export const RECORDING_LABEL = "操作の録画";
 /** 録画を読めなかったときに、録画の代わりに出す文。 */
 export const RECORDING_LOAD_FAILED_TEXT = "録画を読み込めませんでした";
 
-/** 録画を読めなかったときに、文の横に置くボタンの文。 */
-export const RECORDING_RELOAD_TEXT = "再読み込み";
-
 // 理由の値ごとに決まった文。コマンドの出力は、混ぜない。
 const REASON_TEXTS: Readonly<Record<RecordingReason, string>> = {
   no_script: "操作の台本がなかったため録画していません。",

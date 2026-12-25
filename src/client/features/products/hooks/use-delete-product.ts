@@ -4,10 +4,12 @@ import { useCallback, useState } from "react";
 import { notifyError, notifyUndoable } from "@/client/components/toaster";
 import {
   deleteProduct,
+  fetchScheduledChecks,
   restoreProduct,
 } from "@/client/features/products/api/products-api";
 import {
   canRetryProductRestore,
+  CHECKS_SWITCHED_OFF_NOTE,
   PRODUCT_DELETE_FAILED_MESSAGE,
   productDeletedMessage,
   productRestoreFailureMessage,
@@ -55,6 +57,8 @@ async function removeById(
   id: string,
   name: string,
 ): Promise<void> {
+  // 入の定期の確認は、消すと切になり、「元に戻す」でも入に戻らない。消した後は読めないので、先に読む。
+  const checks = await fetchScheduledChecks(id).catch(() => undefined);
   const result = await deleteProduct(id);
   if (!result.ok) {
     // 失敗したときは、フォーカスが行き場を失っているときだけ、本文の見出しへ移す。
@@ -80,9 +84,15 @@ async function removeById(
   // サイドバーの一覧(ルートの loader)は、画面の移動では読み直されないので、読み直す。
   // トーストは、読み終えてから出す(docs/ui/principles.md の「画面のデータ」)。
   await router.invalidate().catch(() => undefined);
-  notifyUndoable(productDeletedMessage(name), () => {
-    void restoreById(router, id);
-  });
+  const checksSwitchedOff =
+    checks?.some(({ setting }) => setting?.enabled === true) ?? false;
+  notifyUndoable(
+    productDeletedMessage(name),
+    () => {
+      void restoreById(router, id);
+    },
+    checksSwitchedOff ? CHECKS_SWITCHED_OFF_NOTE : undefined,
+  );
 }
 
 /**

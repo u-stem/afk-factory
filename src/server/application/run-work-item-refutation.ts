@@ -1,5 +1,6 @@
 import { countLinesAt } from "@/server/application/code-lines";
 import type { RefutationAnswers } from "@/server/application/ports/design-refutation-format";
+import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   leftOf,
@@ -139,9 +140,17 @@ export async function refuteDesign(
   );
 }
 
-// 起動を流し、段か実行の上限と、エージェントの誤りで終わったときだけ、理由にして返す。
-// ログには、理由の語だけを残す。エージェントの文は含めない。
-async function untilStop<T>(
+/**
+ * 起動を流し、段か実行の上限と、エージェントの誤りで終わったときだけ、理由にして返す。反証と、画面の見本が使う。
+ *
+ * ログには、理由の語だけを残す。エージェントの文は含めない。
+ *
+ * @param context 実行。
+ * @param what ログに書く、起動の呼び方。
+ * @param ask 流す起動。
+ * @returns 起動の答えか、終えられなかった理由。
+ */
+export async function untilStop<T>(
   { deps, run }: RunContext,
   what: string,
   ask: () => Promise<T>,
@@ -178,8 +187,14 @@ function stopOf(error: unknown): RefutationLaunchStop | undefined {
   }
 }
 
-// 作業のフォルダの外を読んだ数は、数だけをログに残す。読んだ場所は、エージェントの出力なので、残さない。
-function readAuditLogger({ deps, run }: RunContext, what: string) {
+/**
+ * 作業のフォルダの外を読んだ数を、ログに残す関数を作る。読んだ場所は、エージェントの出力なので、残さない。
+ *
+ * @param context 実行。
+ * @param what ログに書く、起動の呼び方。
+ * @returns 読んだ数の記録を受け取る関数。
+ */
+export function readAuditLogger({ deps, run }: RunContext, what: string) {
   return (audit: { readonly outside: number } | undefined) => {
     const outside = audit?.outside ?? 0;
     if (outside > 0) {
@@ -283,7 +298,11 @@ async function askForAnswers(
   await session.read(
     objectionsPrompt(objections, () => deps.ids.generate()),
     purpose,
-    Object.values(designMethodsIn(context.extensionDir, context.methods)),
+    // 設計のやり直しでは、前の設計の画面の見本も、同じセッションで読んでいる。
+    [
+      ...Object.values(designMethodsIn(context.extensionDir, context.methods)),
+      mockupFilePath(deps.dirs, context.run.id),
+    ],
   );
   const { answers: format } = deps.designRefutationFormat;
   let refusal: AnswerRefusal | undefined;

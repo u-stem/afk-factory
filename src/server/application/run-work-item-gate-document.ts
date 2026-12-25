@@ -2,6 +2,9 @@ import {
   currentRedosOf,
   findDocument,
 } from "@/server/application/gate-document-records";
+import { writeMockupFile } from "@/server/application/mockup-file";
+import { previousMockupLines } from "@/server/application/mockup-prompts";
+import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   GateReached,
@@ -19,6 +22,7 @@ import type {
   PlannedDocument,
   RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
+import { drawMockup } from "@/server/application/run-work-item-mockup";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import { refuteDesign } from "@/server/application/run-work-item-refutation";
 import { objectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
@@ -214,7 +218,7 @@ type DocumentKit<D, F extends string> = {
     nextNonce: () => string,
     redo: RedoMaterial<Recorded<D>> | undefined,
     context: RunContext,
-  ) => string;
+  ) => string | Promise<string>;
   /** 考えるときに読ませる、作業のフォルダの外のファイル。中を読んだものとみなす。省くと、ない。 */
   readonly readableFiles?: (context: RunContext) => readonly string[];
   /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えを受け取らなかった理由を渡す。`answer` は答えの渡し方。 */
@@ -267,21 +271,28 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       draftCostUsd: costUsd,
       draftActiveMs: activeMs,
     }),
-  prompt: (item, nextNonce, redo, context) =>
-    designPrompt(
-      item,
-      nextNonce,
-      redo,
-      requirementsToDesignFrom(context),
-      splitContextOf(context),
-      designMethodsIn(context.extensionDir, context.methods),
-      redo === undefined
-        ? undefined
-        : objectionsBeforeRedo(context, redo.previous.runId),
-      context.methods,
-    ),
-  readableFiles: ({ extensionDir, methods }) =>
-    Object.values(designMethodsIn(extensionDir, methods)),
+  prompt: async (item, nextNonce, redo, context) =>
+    [
+      designPrompt(
+        item,
+        nextNonce,
+        redo,
+        requirementsToDesignFrom(context),
+        splitContextOf(context),
+        designMethodsIn(context.extensionDir, context.methods),
+        redo === undefined
+          ? undefined
+          : objectionsBeforeRedo(context, redo.previous.runId),
+        context.methods,
+      ),
+      ...previousMockupLines(
+        await writeMockupFile(context, redo?.previous.runId),
+      ),
+    ].join("\n\n"),
+  readableFiles: ({ deps, run, extensionDir, methods }) => [
+    ...Object.values(designMethodsIn(extensionDir, methods)),
+    mockupFilePath(deps.dirs, run.id),
+  ],
   reportPrompt: (context, retry, { exceeded, problem, kinds }, answer) =>
     designReportPrompt(
       splitContextOf(context),
@@ -434,7 +445,9 @@ function requirementsToDesignFrom(
  * 書けた文書は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、文書の役割の合計である。
  * 主のセッションの ID と最後の文は、変えない。実装は、別のセッションで始める。
  *
- * この実行の文書がすでにあれば、何もしない。文書を記録した後に止まった実行が、文書をやり直さないため。
+ * 画面を変える設計には、続けて、画面の見本を書かせる(`drawMockup`)。
+ *
+ * この実行の文書がすでにあれば、書き直さない。文書を記録した後に止まった実行が、文書をやり直さないため。
  * 文書の段階で止まった実行は、記録がなければ、新しいセッションで、文書を初めから書かせ直す(`fresh`)。
  *
  * 見送らない。失敗は、記録して進めず、実行を失敗にする。文書のない実装へ、黙って進まないため。
@@ -455,7 +468,10 @@ export function writeDocumentBeforeImplementing(
 ): Promise<void> {
   return byDocument(document, {
     requirements: () => writeWith(context, REQUIREMENTS_KIT),
-    design: () => writeRefutedDesign(context),
+    design: async () => {
+      await writeRefutedDesign(context);
+      await drawMockup(context);
+    },
   });
 }
 
@@ -537,7 +553,7 @@ async function writeWith<D, F extends string>(
   // 読む起動も、文書を書く起動も、役割の目的で動く。
   const purpose = launchPurposeOfRole(role);
   await session.read(
-    kit.prompt(item, () => deps.ids.generate(), redo, context),
+    await kit.prompt(item, () => deps.ids.generate(), redo, context),
     purpose,
     kit.readableFiles?.(context),
   );

@@ -25,6 +25,7 @@ import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
+  createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
   createFakeMutationTests,
@@ -35,6 +36,7 @@ import {
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -348,6 +350,9 @@ function setUp(options: Options = {}) {
     runDesigns: createFakeRunDesigns(),
     designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
+    designMockups: createFakeDesignMockups(),
+    replaceFile: async () => {},
+    designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,

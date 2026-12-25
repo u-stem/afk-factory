@@ -44,12 +44,13 @@ export const REVIEW_READER_LIMITS = {
 const BASE_ASPECTS: readonly ReviewAspect[] = ["acceptance", "impact"];
 
 // 足した読み手を諦める順。先にあるものから、いつもの読み手に移す。`design` の読み手は、最後まで残す。
+// 起こす順は、この逆である。大きな変更では、後の読み手まで残りが届かないことがあるので、見落とすと害が重い `security` を、`ui` より先に起こす。
 const DROP_ORDER = [
   "operation",
   "interface",
   "migration",
-  "security",
   "ui",
+  "security",
   "design",
 ] as const satisfies readonly ReviewAspect[];
 

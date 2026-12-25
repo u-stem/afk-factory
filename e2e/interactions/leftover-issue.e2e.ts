@@ -44,7 +44,7 @@ function closuresOf(factory: IsolatedServer): Promise<unknown[]> {
 /**
  * 画面が読むファクトリーの状態から、見本の項目と設定の変更が作る、周期で読み直す理由をなくす。
  *
- * 見本には一時停止と PR の確認待ちの項目があり、そのままでは、Issue を閉じている途中でなくても読み直すため。
+ * 見本には一時停止と PR の確認待ちの項目と、入の定期の確認があり、そのままでは、Issue を閉じている途中でなくても読み直すため。
  *
  * @returns 画面に渡した状態だけで決まる、読み直しの間隔。渡すたびに足す。null でないものがあれば、理由が残っている。
  */
@@ -62,6 +62,7 @@ async function quietFactory(
       inputQueuedCount: 0,
       inReviewCount: 0,
       configsUnread: false,
+      scheduledChecks: "none",
       githubIntake: {
         ...factory.githubIntake,
         issues: { ...issues, reading: false },

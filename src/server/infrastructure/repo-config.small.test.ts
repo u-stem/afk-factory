@@ -114,6 +114,100 @@ describe("parseRepoConfig", () => {
     });
   });
 
+  test("reads the scheduled checks", () => {
+    const scheduledChecks = [
+      { name: "audit", run: "bun audit", prompt: "Fix the dependencies" },
+      { name: "contract", run: "bun run contract", prompt: "Fix the fake" },
+    ];
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      scheduledChecks,
+    });
+
+    expect(parseRepoConfig(text)).toMatchObject({
+      kind: "present",
+      config: { scheduledChecks },
+    });
+  });
+
+  test("adds no scheduledChecks key when the file leaves it out", () => {
+    const read = parseRepoConfig(
+      JSON.stringify({ checks: [{ name: "test", run: "bun test" }] }),
+    );
+
+    expect(read.kind === "present" && "scheduledChecks" in read.config).toBe(
+      false,
+    );
+  });
+
+  test("reads scheduled checks as long as the limits", () => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      scheduledChecks: [
+        {
+          name: "n".repeat(100),
+          run: "r".repeat(2_000),
+          prompt: "p".repeat(3_000),
+        },
+      ],
+    });
+
+    expect(parseRepoConfig(text).kind).toBe("present");
+  });
+
+  const AUDIT = { name: "audit", run: "bun audit", prompt: "Fix it" };
+
+  test.each<[string, unknown, string, RepoConfigProblem]>([
+    ["null", null, "scheduledChecks", "invalid"],
+    ["an object", AUDIT, "scheduledChecks", "invalid"],
+    [
+      "without a prompt",
+      [{ name: "audit", run: "bun audit" }],
+      "scheduledChecks.0.prompt",
+      "missing",
+    ],
+    [
+      "with an empty run",
+      [{ ...AUDIT, run: "" }],
+      "scheduledChecks.0.run",
+      "empty",
+    ],
+    [
+      "with a name over the limit",
+      [{ ...AUDIT, name: "n".repeat(101) }],
+      "scheduledChecks.0.name",
+      "invalid",
+    ],
+    [
+      "with a run over the limit",
+      [{ ...AUDIT, run: "r".repeat(2_001) }],
+      "scheduledChecks.0.run",
+      "invalid",
+    ],
+    [
+      "with a prompt over the limit",
+      [{ ...AUDIT, prompt: "p".repeat(3_001) }],
+      "scheduledChecks.0.prompt",
+      "invalid",
+    ],
+    [
+      "with the same name twice",
+      [AUDIT, { ...AUDIT, run: "true" }],
+      "scheduledChecks.1.name",
+      "invalid",
+    ],
+  ])("reports scheduledChecks %s", (_case, scheduledChecks, path, problem) => {
+    const text = JSON.stringify({
+      checks: [{ name: "test", run: "bun test" }],
+      scheduledChecks,
+    });
+
+    expect(parseRepoConfig(text)).toEqual({
+      kind: "invalid",
+      issues: { items: [{ kind: "shape", path, problem }], omitted: 0 },
+    });
+  });
+
   test("reads the mutation command", () => {
     const text = JSON.stringify({
       checks: [{ name: "test", run: "bun test" }],

@@ -93,7 +93,7 @@ const LS_REMOTE_TIMEOUT_MS = 90_000;
 const PARTIAL_SUFFIX = ".partial";
 
 // 複製の設定ファイルに書く、自動の gc と保守を止める設定。
-// 複製の設定は worktree と共有されるので、エージェント、setup、checks、mutation、recording の git は、ふだんこの値を読む。
+// 複製の設定は worktree と共有されるので、エージェント、setup、checks、mutation、recording、定期の確認の git は、ふだんこの値を読む。
 // 同じ複製を2本の実行が使っても、片方の gc が、もう片方の書き込みと重ならないようにする。
 // 守りには限りがある。次の sync までの間、複製の設定を書けるプロセスは、値を書き換えられる。
 // 設定ファイルがシンボリックリンクなどに置き換えられていれば、リンク先に書かずに sync を失敗にする。
@@ -1304,7 +1304,7 @@ export function createGitWorkspace(options: {
       return existsSync(join(path, ".git"));
     },
 
-    async removeWorktree(fullName, path, branch) {
+    async removeWorktree(fullName, path, branch, options) {
       const repo = clonePath(fullName);
       // 複製がなければ、worktree もブランチもない。最初の複製に失敗した実行の片付けを、失敗にしないため。
       if (!existsSync(repo)) return;
@@ -1312,9 +1312,12 @@ export function createGitWorkspace(options: {
         // フォルダだけが先に消えた worktree の、git の記録を先に片付ける。
         await must("worktree", ["prune"], { gitDir: repo });
         // 既にないときだけは、消えていればよいので許す。ロックされた worktree などは、呼ぶ側に知らせる。
+        // ロックされた worktree は、`--force` を2つ渡したときだけ消える。
+        const force =
+          options?.evenIfLocked === true ? ["--force", "--force"] : ["--force"];
         await unlessGone(
           "worktree",
-          ["remove", "--force", "--", path],
+          ["remove", ...force, "--", path],
           { gitDir: repo },
           "is not a working tree",
         );

@@ -37,8 +37,8 @@ describe("planReaders", () => {
     expect(plan(["design", "ui", "security"])).toEqual([
       "acceptance+impact",
       "design",
-      "ui",
       "security",
+      "ui",
     ]);
   });
 
@@ -55,8 +55,8 @@ describe("planReaders", () => {
     expect(plan(["design", "ui", "security", "interface"])).toEqual([
       "acceptance+impact",
       "design",
-      "ui",
       "security+interface",
+      "ui",
     ]);
   });
 
@@ -64,8 +64,8 @@ describe("planReaders", () => {
     expect(planReaders(REVIEW_ASPECTS, total)).toEqual([
       [...ALWAYS, "migration", "operation"],
       ["design"],
-      ["ui"],
       ["security", "interface"],
+      ["ui"],
     ]);
   });
 
@@ -73,6 +73,15 @@ describe("planReaders", () => {
     expect(plan(["design", "ui", "security"], leftFor(1))).toEqual([
       "acceptance+impact+ui+security",
       "design",
+    ]);
+  });
+
+  // 先に起こした読み手が残りを使い切ると、後の観点は読まれない。画面の見落としより、安全の見落としのほうが、害が重い。
+  test("keeps the security over the screens when little is left", () => {
+    expect(plan(["design", "ui", "security"], leftFor(2))).toEqual([
+      "acceptance+impact+ui",
+      "design",
+      "security",
     ]);
   });
 
