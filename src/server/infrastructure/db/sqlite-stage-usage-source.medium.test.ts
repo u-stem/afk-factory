@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/bun-sqlite";
+import { z } from "zod";
 
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { LimitedStage } from "@/server/domain/stage-limits";
@@ -26,6 +28,8 @@ import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-
 const AT = new Date("2026-12-01T00:00:00.000Z");
 
 type Spend = { readonly costUsd: number; readonly activeMs: number };
+
+const bindings = z.array(z.union([z.string(), z.number()]));
 
 let db: AppDatabase;
 
@@ -373,16 +377,38 @@ describe.each(["requirements", "design"] as const)(
   },
 );
 
-describe("the search for the runs that failed at a limit", () => {
-  test("reads only the runs that hold a stop", () => {
-    const plan = db
-      .all(
-        sql`EXPLAIN QUERY PLAN SELECT runs.id FROM runs INNER JOIN run_sessions ON run_sessions.run_id = runs.id AND run_sessions.role = 'design' WHERE runs.limit_stop IS NOT NULL ORDER BY runs.id DESC LIMIT 20`,
-      )
-      .map((row) => JSON.stringify(row));
-
-    expect(plan.some((row) => row.includes("runs_limit_stop_idx"))).toBe(true);
+// 工程の実績を読む間に流れた問い合わせの、実行計画の行。引数の値で計画が変わるので、流れたままの SQL と引数で調べる。
+function plansOf(stage: LimitedStage): readonly string[] {
+  const queries: { sql: string; params: unknown[] }[] = [];
+  const logged = drizzle({
+    client: db.$client,
+    logger: {
+      logQuery: (query, params) => queries.push({ sql: query, params }),
+    },
   });
+  createSqliteStageUsageSource(logged).listRecent(stage, 20);
+  return queries.flatMap((query) =>
+    db.$client
+      .query(`EXPLAIN QUERY PLAN ${query.sql}`)
+      .all(...bindings.parse(query.params))
+      .map((row) => JSON.stringify(row)),
+  );
+}
+
+describe("the search for the runs that failed at a limit", () => {
+  test.each(["requirements", "design"] as const)(
+    "reads only the runs that hold a stop (%s)",
+    (stage) => {
+      const plans = plansOf(stage);
+
+      expect(plans.some((row) => row.includes("runs_limit_stop_idx"))).toBe(
+        true,
+      );
+      expect(plans.filter((row) => row.includes("SCAN run_sessions"))).toEqual(
+        [],
+      );
+    },
+  );
 });
 
 describe("what a record of a stage holds", () => {
