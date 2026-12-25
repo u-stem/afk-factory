@@ -147,11 +147,24 @@ describe("how a check went", () => {
   const READY = { state: "ready", setting: SETTING, progress: IDLE } as const;
 
   test.each([
-    ["passed", "12月6日 9:05、問題なし"],
-    ["failed", "12月6日 9:05、失敗"],
-    ["interrupted", "12月6日 9:05、途切れた"],
-  ] as const)("tells the last result (%s)", (outcome, expected) => {
-    const last = { finishedAt: EARLIER, outcome };
+    ["passed", null, "12月6日 9:05、問題なし"],
+    ["problem", null, "12月6日 9:05、問題あり"],
+    ["unverified", null, "12月6日 9:05、確かめられなかった"],
+    [
+      "cannot_run",
+      "timed_out",
+      "12月6日 9:05、動かせない（setup かコマンドが、時間の上限を超えた）",
+    ],
+    [
+      "cannot_run",
+      "not_started",
+      "12月6日 9:05、動かせない（コマンドを起動できなかった）",
+    ],
+    ["interrupted", null, "12月6日 9:05、途切れた"],
+    // 前の版が残した結果。
+    ["failed", null, "12月6日 9:05、失敗"],
+  ] as const)("tells the last result (%s, %p)", (outcome, reason, expected) => {
+    const last = { finishedAt: EARLIER, outcome, reason };
 
     expect(
       scheduledCheckProgressTexts(

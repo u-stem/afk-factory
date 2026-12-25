@@ -1,7 +1,99 @@
 // 本物の GitHub で、読む対象を実行の時に選ぶ。データの多い PR と Issue を選ぶと、形を多く比べられる。
 
 import type { ReadAdapters } from "./adapters";
-import type { Picks } from "./plan";
+import { answered, type Picks, present } from "./plan";
+import type { ReadRunner } from "./run-reads";
+
+/** 対象を選ぶのに使う読み出し。 */
+type DiscoverReads = {
+  readonly comments: Pick<
+    ReadAdapters["comments"],
+    "readPullRequest" | "readPullRequestHead"
+  >;
+  readonly reviewPullRequests: Pick<
+    ReadAdapters["reviewPullRequests"],
+    "readHeadChecks"
+  >;
+  readonly reader: Pick<
+    ReadAdapters["reader"],
+    "listPullRequests" | "listIssues" | "readIssue" | "readPullRequestContent"
+  >;
+  readonly pullRequests: Pick<ReadAdapters["pullRequests"], "state">;
+};
+
+/**
+ * 対象を選ぶ読み出しを、1つずつ控えるものにする。対象を選べなかったときに、答えの形の誤りのためかを見分けるためである。
+ *
+ * 読み出しの名前は、`runPlan` と同じにする。同じ誤りが、どちらの段で見つかっても、同じ問題として出るようにするためである。
+ *
+ * @param gh 読む操作だけを持つアダプター。
+ * @param runner 結果を控える道具。
+ */
+export function recordedReads(
+  gh: ReadAdapters,
+  runner: Pick<ReadRunner, "read">,
+): DiscoverReads {
+  const record = async <T>(
+    name: string,
+    run: () => Promise<T>,
+    problem: (value: T) => string | undefined,
+  ): Promise<T> => {
+    const value = await runner.read(name, run, problem);
+    if (value === undefined) throw new Error(`could not read ${name}`);
+    return value;
+  };
+  const { comments, reviewPullRequests, reader, pullRequests } = gh;
+  return {
+    comments: {
+      readPullRequest: (...args) =>
+        record(
+          "comments.readPullRequest",
+          () => comments.readPullRequest(...args),
+          answered,
+        ),
+      readPullRequestHead: (...args) =>
+        record(
+          "comments.readPullRequestHead",
+          () => comments.readPullRequestHead(...args),
+          answered,
+        ),
+    },
+    reviewPullRequests: {
+      readHeadChecks: (...args) =>
+        record(
+          "reviewPullRequests.readHeadChecks",
+          () => reviewPullRequests.readHeadChecks(...args),
+          answered,
+        ),
+    },
+    reader: {
+      listPullRequests: (...args) =>
+        record(
+          "reader.listPullRequests",
+          () => reader.listPullRequests(...args),
+          answered,
+        ),
+      listIssues: (...args) =>
+        record("reader.listIssues", () => reader.listIssues(...args), answered),
+      readIssue: (...args) =>
+        record("reader.readIssue", () => reader.readIssue(...args), answered),
+      readPullRequestContent: (...args) =>
+        record(
+          "reader.readPullRequestContent",
+          () => reader.readPullRequestContent(...args),
+          answered,
+        ),
+    },
+    pullRequests: {
+      state: (...args) =>
+        record(
+          "pullRequests.state (merged)",
+          () => pullRequests.state(...args),
+          present,
+        ),
+    },
+  };
+}
 
 /** 引数で決めた対象。省いたものは、実行の時に選ぶ。 */
 export type Wanted = {
@@ -27,7 +119,7 @@ function labelOf(
 
 // 3種類のコメントが揃う PR を選ぶ。揃わなければ、種類の多いもの。
 async function richestPullRequest(
-  gh: ReadAdapters,
+  gh: Pick<DiscoverReads, "comments">,
   repository: string,
   numbers: readonly number[],
 ): Promise<number | undefined> {
@@ -59,12 +151,8 @@ const LOG_LIFE_MS = 60 * 24 * 60 * 60 * 1000;
  * @throws どの PR にもないとき。
  */
 export async function jobToRead(
-  gh: {
-    readonly comments: Pick<ReadAdapters["comments"], "readPullRequestHead">;
-    readonly reviewPullRequests: Pick<
-      ReadAdapters["reviewPullRequests"],
-      "readHeadChecks"
-    >;
+  gh: Pick<DiscoverReads, "reviewPullRequests"> & {
+    readonly comments: Pick<DiscoverReads["comments"], "readPullRequestHead">;
   },
   repository: string,
   numbers: readonly (number | undefined)[],
@@ -93,7 +181,7 @@ export async function jobToRead(
 }
 
 async function commentedIssue(
-  gh: ReadAdapters,
+  gh: Pick<DiscoverReads, "reader">,
   repository: string,
   numbers: readonly number[],
 ): Promise<number | undefined> {
@@ -107,13 +195,13 @@ async function commentedIssue(
 /**
  * 読む対象を決める。
  *
- * @param gh 読む操作だけを持つアダプター。
+ * @param gh 対象を選ぶのに使う読み出し。
  * @param wanted 引数で決めた対象。
  * @returns 読む対象。
  * @throws 対象を選べないとき。
  */
 export async function discoverPicks(
-  gh: ReadAdapters,
+  gh: DiscoverReads,
   wanted: Wanted,
 ): Promise<Picks> {
   const { repository } = wanted;

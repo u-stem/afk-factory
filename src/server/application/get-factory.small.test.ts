@@ -43,6 +43,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { HandoffOutcome } from "@/server/domain/review-handoff";
 import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
+import { NO_STREAKS } from "@/server/domain/scheduled-check-round";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -2121,14 +2122,14 @@ describe("createGetFactory", () => {
     requestedAt: null,
     retryAt: null,
     attemptId: null,
-    interruptions: 0,
+    streaks: NO_STREAKS,
     block: null,
   };
   const ATTEMPT: ScheduledCheckAttempt = {
     id: "attempt-1",
     repository: "acme/web",
     running: true,
-    interruptions: 0,
+    streaks: NO_STREAKS,
   };
 
   test.each<[string, Parameters<typeof setUp>[0], string]>([

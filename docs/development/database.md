@@ -272,33 +272,34 @@
 | `next_due_at`        | integer | 次に流す時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、流さない  |
 | `requested_at`       | integer | 流す側の列。すぐに流すよう頼まれた時刻                             |
 | `retry_at`           | integer | 流す側の列。流し直す時刻                                           |
-| `network_attempts`   | integer | 流す側の列。通信の失敗で流し直した回数。NOT NULL。既定は 0         |
+| `network_attempts`   | integer | 流す側の列。確かめられずに流し直した回数。NOT NULL。既定は 0       |
 | `running_attempt_id` | text    | 流す側の列。動いているか、片付けていない回の ID                    |
 | `running_since`      | integer | 流す側の列。動いている回を始めた時刻                               |
 | `interruptions`      | integer | 流す側の列。続けて途切れた回数。NOT NULL。既定は 0                 |
 | `last_finished_at`   | integer | 流す側の列。最後に終えた時刻                                       |
 | `last_outcome`       | text    | 流す側の列。最後の結果                                             |
-| `last_reason`        | text    | 流す側の列。最後の結果の理由                                       |
-| `unverified_rounds`  | integer | 流す側の列。確かめられなかった回の続いた数。NOT NULL。既定は 0     |
-| `blocked_by`         | text    | 流す側の列。流せない理由                                           |
-| `blocked_since`      | integer | 流す側の列。流せなくなった時刻                                     |
+| `last_reason`        | text    | 流す側の列。動かせなかった訳                                       |
+| `unverified_rounds`  | integer | 流す側の列。確かめられなかった予定の続いた数。NOT NULL。既定は 0   |
+| `blocked_by`         | text    | 流す側の列。人に知らせる理由                                       |
+| `blocked_since`      | integer | 流す側の列。その理由になった時刻                                   |
 
 - 流す側の列は、流した様子の保存先が書く
-  - 次の3つの列は、まだどのコードも書かない
-    - `network_attempts`
-    - `last_reason`
-    - `unverified_rounds`
+  - `last_reason` は、`last_outcome` が `cannot_run` のときだけ入る
   - 設定の変更の履歴には、足さない
     - 人が決めたことではないため
 - `running_since` が NULL で `running_attempt_id` があれば、フォルダの片付けだけが残っている
   - 片付け終えるまで、次の回を始めない
 - 切にするときは、次の列を消す
   - 時刻の列: `next_due_at`、`requested_at`、`retry_at`
-  - 途切れた回数: `interruptions`
-  - 流せない理由: `blocked_by`、`blocked_since`
+  - 続いた回数: `interruptions`、`network_attempts`、`unverified_rounds`
+  - 人に知らせる理由: `blocked_by`、`blocked_since`
   - 入れ直したときに、前の頼みや流し直しで、すぐに流れないようにするため
   - 動いている回の列は、片付けに使うので残す
-- 語（`last_outcome` と `blocked_by`）の SSOT は、domain の `scheduled-check-round.ts` である
+- 入で保存するときは、続いた回数と、人に知らせる理由を消す
+- `last_outcome` と `blocked_by` の語の SSOT は、domain の `scheduled-check-round.ts` である
+- `last_reason` の語の SSOT は、domain の `scheduled-check-failure.ts` である
+- 3つの列の語は、足すだけで消さない
+  - 前の版が書いた値を、後の版も読むため
 - `(repository_id, name)` は一意にする
   - 登録1つに、流し方を1つだけ持つため
   - 先頭の列の索引が、リポジトリを消すときの確かめにも使われる

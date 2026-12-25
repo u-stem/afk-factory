@@ -1,12 +1,17 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import type { ScheduledCheckRoundStore } from "@/server/application/ports/scheduled-check-round-store";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { SCHEDULED_CHECK_REASONS } from "@/server/domain/scheduled-check-failure";
 import {
+  NO_STREAKS,
   SCHEDULED_CHECK_BLOCKS,
+  SCHEDULED_CHECK_CONFIG_BLOCKS,
   SCHEDULED_CHECK_OUTCOMES,
   type ScheduledCheckBlock,
   type ScheduledCheckProgress,
+  type ScheduledCheckSettlement,
+  type ScheduledCheckStreaks,
 } from "@/server/domain/scheduled-check-round";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -24,7 +29,27 @@ function restoreLast(row: Row): ScheduledCheckProgress["last"] {
   if (!isOneOf(SCHEDULED_CHECK_OUTCOMES, row.lastOutcome)) {
     throw new Error(`Invalid scheduled check row ${row.id}: last_outcome`);
   }
-  return { finishedAt: row.lastFinishedAt, outcome: row.lastOutcome };
+  if (
+    row.lastReason !== null &&
+    !isOneOf(SCHEDULED_CHECK_REASONS, row.lastReason)
+  ) {
+    throw new Error(`Invalid scheduled check row ${row.id}: last_reason`);
+  }
+  return {
+    finishedAt: row.lastFinishedAt,
+    outcome: row.lastOutcome,
+    reason: row.lastReason,
+  };
+}
+
+function streaksOf(row: Row): ScheduledCheckStreaks {
+  const { interruptions, networkAttempts, unverifiedRounds } = row;
+  return { interruptions, networkAttempts, unverifiedRounds };
+}
+
+function earlier(a: Date | null, b: Date | null): Date | null {
+  if (a === null || b === null) return a ?? b;
+  return a < b ? a : b;
 }
 
 function restoreBlock(
@@ -43,6 +68,18 @@ function restoreBlock(
 function activityOf(row: Row): ScheduledCheckProgress["activity"] {
   if (row.runningSince !== null) return "running";
   return row.requestedAt === null ? null : "requested";
+}
+
+// 設定のファイルの理由は、流した結果の理由で上書きしない。見張りがまた書き戻し、同じことを通知し直すため。
+function keepsBlock(
+  now: string | null,
+  next: ScheduledCheckSettlement["block"],
+): boolean {
+  return (
+    next === "keep" ||
+    next === now ||
+    (next !== null && isOneOf(SCHEDULED_CHECK_CONFIG_BLOCKS, now))
+  );
 }
 
 /**
@@ -69,7 +106,7 @@ export function createSqliteScheduledCheckRoundStore(
         rows.map((row) => [
           row.id,
           {
-            nextDueAt: row.nextDueAt,
+            nextDueAt: earlier(row.nextDueAt, row.retryAt),
             activity: activityOf(row),
             last: restoreLast(row),
           },
@@ -100,7 +137,7 @@ export function createSqliteScheduledCheckRoundStore(
             requestedAt: check.requestedAt,
             retryAt: check.retryAt,
             attemptId: check.runningAttemptId,
-            interruptions: check.interruptions,
+            streaks: streaksOf(check),
             block: restoreBlock(check),
           };
         });
@@ -125,7 +162,7 @@ export function createSqliteScheduledCheckRoundStore(
                   id: check.runningAttemptId,
                   repository,
                   running: check.runningSince !== null,
-                  interruptions: check.interruptions,
+                  streaks: streaksOf(check),
                 },
               ],
         );
@@ -139,7 +176,7 @@ export function createSqliteScheduledCheckRoundStore(
           id: attemptId,
           repository,
           running: false,
-          interruptions: 0,
+          streaks: NO_STREAKS,
         }));
       return [...attempts, ...handedOver];
     },
@@ -186,11 +223,14 @@ export function createSqliteScheduledCheckRoundStore(
       return row === undefined ? undefined : restoreScheduledCheck(row);
     },
 
-    settle(attemptId, result) {
+    settle(attemptId, { last, block, retryInMs, ...streaks }, at) {
       db.transaction(
         (tx) => {
           const row = tx
-            .select({ enabled: scheduledChecks.enabled })
+            .select({
+              enabled: scheduledChecks.enabled,
+              blockedBy: scheduledChecks.blockedBy,
+            })
             .from(scheduledChecks)
             .where(ofAttempt(attemptId))
             .get();
@@ -198,14 +238,23 @@ export function createSqliteScheduledCheckRoundStore(
           tx.update(scheduledChecks)
             .set({
               runningSince: null,
-              ...(result === null
-                ? { interruptions: 0 }
-                : {
-                    lastFinishedAt: result.finishedAt,
-                    lastOutcome: result.outcome,
-                    retryAt: row.enabled ? result.retryAt : null,
-                    interruptions: row.enabled ? result.interruptions : 0,
-                  }),
+              ...(last !== null && {
+                lastFinishedAt: at,
+                lastOutcome: last.outcome,
+                lastReason: last.reason,
+              }),
+              ...(row.enabled && {
+                ...streaks,
+                retryAt:
+                  retryInMs === null
+                    ? null
+                    : new Date(at.getTime() + retryInMs),
+              }),
+              ...(row.enabled &&
+                !keepsBlock(row.blockedBy, block) && {
+                  blockedBy: block,
+                  blockedSince: block === null ? null : at,
+                }),
             })
             .where(ofAttempt(attemptId))
             .run();
@@ -230,7 +279,7 @@ export function createSqliteScheduledCheckRoundStore(
       );
     },
 
-    setBlock(checkId, reason, at) {
+    setConfigBlock(checkId, reason, at) {
       db.transaction(
         (tx) => {
           const row = tx
@@ -242,13 +291,30 @@ export function createSqliteScheduledCheckRoundStore(
           tx.update(scheduledChecks)
             .set({
               blockedBy: reason,
-              blockedSince: reason === null ? null : at,
+              blockedSince: at,
             })
             .where(eq(scheduledChecks.id, checkId))
             .run();
         },
         { behavior: "immediate" },
       );
+    },
+
+    clearBlock(checkId, which) {
+      db.update(scheduledChecks)
+        .set({ blockedBy: null, blockedSince: null })
+        .where(
+          and(
+            eq(scheduledChecks.id, checkId),
+            inArray(
+              scheduledChecks.blockedBy,
+              which === "config"
+                ? [...SCHEDULED_CHECK_CONFIG_BLOCKS]
+                : [...SCHEDULED_CHECK_BLOCKS],
+            ),
+          ),
+        )
+        .run();
     },
   };
 }

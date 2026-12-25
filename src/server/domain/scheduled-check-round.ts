@@ -1,33 +1,60 @@
+import type { Schedule } from "@/server/domain/scheduled-check";
+import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failure";
+
 /**
  * 定期の確認の1回の結果の一覧。
  *
  * - `passed`: コマンドが 0 で終わった
- * - `failed`: コマンドが 0 で終わらなかったか、流すところまで進めなかった
+ * - `problem`: コマンドが、新しいフォルダで流し直しても失敗した
+ * - `unverified`: つながらないなどで、確かめられなかった。確認の結果ではない
+ * - `cannot_run`: コマンドを終わりまで動かせなかった。訳は `ScheduledCheckReason` で添える
  * - `interrupted`: Mac のスリープかサーバーの停止で、途中で途切れた。確認の結果ではない
+ * - `failed`: 失敗を分けていなかった前の版が書いた結果。今は書かない
  *
  * 語は、足すだけで消さない。前の版が保存した結果を、後の版も読むため。
  */
 export const SCHEDULED_CHECK_OUTCOMES = [
   "passed",
-  "failed",
+  "problem",
+  "unverified",
+  "cannot_run",
   "interrupted",
+  "failed",
 ] as const;
 
 /** 定期の確認の1回の結果。 */
-export type ScheduledCheckOutcome = (typeof SCHEDULED_CHECK_OUTCOMES)[number];
+type ScheduledCheckOutcome = (typeof SCHEDULED_CHECK_OUTCOMES)[number];
 
 /**
- * 人が動くまで流せない理由の一覧。語は、足すだけで消さない。
+ * 設定のファイルのために流せない理由の一覧。ファイルを読んだときに決まる。
  *
  * - `command_changed`: 登録のコマンドが、人の認めたものと違う
  * - `config_invalid`: 設定のファイルの形が正しくない
  */
-export const SCHEDULED_CHECK_BLOCKS = [
+export const SCHEDULED_CHECK_CONFIG_BLOCKS = [
   "command_changed",
   "config_invalid",
 ] as const;
 
-/** 人が動くまで流せない理由。 */
+/** 設定のファイルのために流せない理由。 */
+export type ScheduledCheckConfigBlock =
+  (typeof SCHEDULED_CHECK_CONFIG_BLOCKS)[number];
+
+/**
+ * 定期の確認で、人に知らせる理由の一覧。語は、足すだけで消さない。
+ *
+ * 設定のファイルの理由の間は、流れない。次の2つは、流した結果で決まり、次の時刻にはまた流す。
+ *
+ * - `cannot_run`: 最後の回が、動かせなかった
+ * - `unverified`: 流し直しても確かめられない回が、続いた
+ */
+export const SCHEDULED_CHECK_BLOCKS = [
+  ...SCHEDULED_CHECK_CONFIG_BLOCKS,
+  "cannot_run",
+  "unverified",
+] as const;
+
+/** 定期の確認で、人に知らせる理由。 */
 export type ScheduledCheckBlock = (typeof SCHEDULED_CHECK_BLOCKS)[number];
 
 /** 1回に掛ける時間の上限(ミリ秒)。`setup` は、すべてのコマンドを合わせた長さ。 */
@@ -42,12 +69,13 @@ type DueTimes = {
   readonly nextDueAt: Date | null;
   /** 人が「すぐに流す」を押した時刻。 */
   readonly requestedAt: Date | null;
-  /** 途切れた回を流し直す時刻。 */
+  /** 途切れた回か、確かめられなかった回を流し直す時刻。 */
   readonly retryAt: Date | null;
 };
 
 /** 画面に出す、流した様子。 */
 export type ScheduledCheckProgress = {
+  /** 次に流す時刻。流し直しを待っていれば、その時刻。 */
   readonly nextDueAt: Date | null;
   /** 流している最中か、すぐに流すよう頼まれて待っているか。どちらでもなければ null。 */
   readonly activity: "running" | "requested" | null;
@@ -55,6 +83,8 @@ export type ScheduledCheckProgress = {
   readonly last: {
     readonly finishedAt: Date;
     readonly outcome: ScheduledCheckOutcome;
+    /** 動かせなかった訳。ほかの結果では null。 */
+    readonly reason: ScheduledCheckReason | null;
   } | null;
 };
 
@@ -70,18 +100,161 @@ export function isScheduledCheckDue(times: DueTimes, now: Date): boolean {
   );
 }
 
+/** 確かめられなかった回を流し直すまでの長さ(ミリ秒)。この数だけ流し直したら、次の予定を待つ。 */
+const SCHEDULED_CHECK_RETRY_DELAYS_MS = [
+  60 * 1000,
+  5 * 60 * 1000,
+  15 * 60 * 1000,
+] as const;
+
 /**
- * 途切れた回の後の扱いを決める。流し直すのは1回だけで、続けて途切れたら、次の予定を待つ。
+ * 流し直しても確かめられない回が、何回続いたら人に知らせるか。
  *
- * @param interruptions この回より前に、続けて途切れた回数。
- * @param now 途切れたと分かった時刻。
- * @returns 流し直す時刻(流し直さなければ null)と、次の回に渡す、続けて途切れた回数。
+ * 間隔が長いほど少なくする。同じ数にすると、毎月の確認では、気づくのが何か月も後になるため。
  */
-export function afterInterruption(
-  interruptions: number,
-  now: Date,
-): { readonly retryAt: Date | null; readonly interruptions: number } {
-  return interruptions === 0
-    ? { retryAt: now, interruptions: 1 }
-    : { retryAt: null, interruptions: 0 };
+const UNVERIFIED_ROUNDS_TO_TELL = {
+  daily: 3,
+  weekly: 2,
+  monthly: 1,
+} as const satisfies Record<Schedule["cadence"], number>;
+
+/** 1つの確認の、続いている回数。 */
+export type ScheduledCheckStreaks = {
+  /** 続けて途切れた回数。 */
+  readonly interruptions: number;
+  /** この予定の分で、確かめられずに流し直した回数。 */
+  readonly networkAttempts: number;
+  /** 流し直しても確かめられなかった予定の、続いた数。 */
+  readonly unverifiedRounds: number;
+};
+
+/**
+ * 回の終わり方。
+ *
+ * - `skipped`: 流してはいけないと分かって、流さずに終えた
+ * - `postponed`: 失敗を確かめる2回目を流せず、1回目からやり直すことにした
+ */
+export type ScheduledCheckEnd =
+  | {
+      readonly kind:
+        | "passed"
+        | "problem"
+        | "unverified"
+        | "interrupted"
+        | "skipped"
+        | "postponed";
+    }
+  | { readonly kind: "cannot_run"; readonly reason: ScheduledCheckReason };
+
+/** 終えた回から、行に書くこと。 */
+export type ScheduledCheckSettlement = ScheduledCheckStreaks & {
+  /** 画面に出す結果。null なら、前の結果を変えない。 */
+  readonly last: Omit<
+    NonNullable<ScheduledCheckProgress["last"]>,
+    "finishedAt"
+  > | null;
+  /** 流し直すまでの長さ(ミリ秒)。すぐなら 0、流し直さなければ null。 */
+  readonly retryInMs: number | null;
+  /** 人に知らせる理由。null なら消し、`keep` なら変えない。 */
+  readonly block:
+    Exclude<ScheduledCheckBlock, ScheduledCheckConfigBlock> | "keep" | null;
+};
+
+/** 続いている回数がないこと。 */
+export const NO_STREAKS = {
+  interruptions: 0,
+  networkAttempts: 0,
+  unverifiedRounds: 0,
+} as const satisfies ScheduledCheckStreaks;
+
+/**
+ * 途切れた回から、行に書くことを決める。流し直すのは1回だけで、続けて途切れたら、次の予定を待つ。
+ *
+ * @param streaks この回より前の、続いている回数。
+ */
+export function settleInterrupted(
+  streaks: ScheduledCheckStreaks,
+): ScheduledCheckSettlement {
+  const again = streaks.interruptions === 0;
+  return {
+    interruptions: again ? 1 : 0,
+    networkAttempts: again ? streaks.networkAttempts : 0,
+    unverifiedRounds: streaks.unverifiedRounds,
+    last: { outcome: "interrupted", reason: null },
+    retryInMs: again ? 0 : null,
+    block: "keep",
+  };
+}
+
+/**
+ * 終えた回から、結果、流し直すまでの長さ、続いた回数、人に知らせる理由を決める。
+ *
+ * - 途切れた回の決まりは、`settleInterrupted` にある
+ * - 確かめられなかった回は、`SCHEDULED_CHECK_RETRY_DELAYS_MS` の間を空けて流し直す。使い切ったら、確かめられない予定の数を1つ増やす
+ * - 知らせる理由は、確かめられるまで残す。確かめられない1回では、前の理由が解けたか分からないため
+ *
+ * @param end 回の終わり方。
+ * @param streaks この回より前の、続いている回数。
+ * @param cadence 流す間隔。
+ */
+export function settleRound(
+  end: ScheduledCheckEnd,
+  streaks: ScheduledCheckStreaks,
+  cadence: Schedule["cadence"],
+): ScheduledCheckSettlement {
+  switch (end.kind) {
+    case "passed":
+    case "problem":
+      return {
+        ...NO_STREAKS,
+        last: { outcome: end.kind, reason: null },
+        retryInMs: null,
+        block: null,
+      };
+    case "cannot_run":
+      return {
+        ...NO_STREAKS,
+        last: { outcome: end.kind, reason: end.reason },
+        retryInMs: null,
+        block: "cannot_run",
+      };
+    case "unverified":
+      return settleUnverified(streaks, cadence);
+    case "interrupted":
+      return settleInterrupted(streaks);
+    case "skipped":
+      return { ...NO_STREAKS, last: null, retryInMs: null, block: "keep" };
+    case "postponed":
+      return { ...streaks, last: null, retryInMs: 0, block: "keep" };
+  }
+}
+
+function settleUnverified(
+  { networkAttempts, unverifiedRounds }: ScheduledCheckStreaks,
+  cadence: Schedule["cadence"],
+): ScheduledCheckSettlement {
+  const last = {
+    outcome: "unverified",
+    reason: null,
+  } as const;
+  const delay = SCHEDULED_CHECK_RETRY_DELAYS_MS[networkAttempts];
+  if (delay !== undefined) {
+    return {
+      interruptions: 0,
+      networkAttempts: networkAttempts + 1,
+      unverifiedRounds,
+      last,
+      retryInMs: delay,
+      block: "keep",
+    };
+  }
+  const rounds = unverifiedRounds + 1;
+  return {
+    interruptions: 0,
+    networkAttempts: 0,
+    unverifiedRounds: rounds,
+    last,
+    retryInMs: null,
+    block: rounds >= UNVERIFIED_ROUNDS_TO_TELL[cadence] ? "unverified" : "keep",
+  };
 }
