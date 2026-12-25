@@ -1,5 +1,6 @@
 import type { FactorySettings } from "@/client/features/factory/api/factory-api";
 import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
+import type { LastGood } from "@/client/lib/last-good-loader";
 
 /** モデルの別名。 */
 type LaunchModel = NonNullable<FactorySettings["agentModel"]>;
@@ -212,6 +213,20 @@ export function recentEffortsNote(
   if (recent === null || recent.length === 0) return undefined;
   const pairs = recent.map(({ model, effort }) => `${model} は ${effort}`);
   return `最近の実行で使われた effort: ${pairs.join("、")}`;
+}
+
+/**
+ * 最近使われた値の読み直しの失敗を、前の内容を出しているとして知らせるかを決める。
+ *
+ * 記録がない答え(空の並び)からは、文を作らない。画面に古い値がないので、知らせない。
+ *
+ * @param loaded 最近使われた値を読んだ答え。
+ */
+export function showsStaleEfforts({
+  value,
+  stale,
+}: LastGood<RecentEfforts>): boolean {
+  return stale && value !== null && value.length > 0;
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   selectName,
   selectValue,
   shownRows,
+  showsStaleEfforts,
   UNSET_VALUE,
 } from "@/client/features/factory/lib/launch-choice";
 import {
@@ -290,6 +291,25 @@ describe("recentEffortsNote", () => {
     ["the efforts could not be read", null],
   ])("is not shown when %s", (_case, recent) => {
     expect(recentEffortsNote(NOTHING, recent)).toBeUndefined();
+  });
+});
+
+describe("showsStaleEfforts", () => {
+  const RECENT = [{ model: "claude-opus-5-6", effort: "medium" }];
+
+  test("is true when the last efforts stand in for a failed read", () => {
+    expect(showsStaleEfforts({ value: RECENT, stale: true })).toBe(true);
+  });
+
+  test("is false once the efforts are read again", () => {
+    expect(showsStaleEfforts({ value: RECENT, stale: false })).toBe(false);
+  });
+
+  test.each([
+    ["the last read had no record", { value: [], stale: true }],
+    ["nothing has been read yet", { value: null, stale: false }],
+  ])("is false when %s", (_case, loaded) => {
+    expect(showsStaleEfforts(loaded)).toBe(false);
   });
 });
 

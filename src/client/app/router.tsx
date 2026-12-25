@@ -32,6 +32,7 @@ import { AgentSettings } from "@/client/features/factory/components/agent-settin
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
+import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import {
   fetchAllScheduledChecks,
   fetchProduct,
@@ -949,9 +950,9 @@ const settingsAgentRoute = createRoute({
   path: "agent",
   // 最近使われた effort は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にして、文を添えない。
   loader: async ({ route }) => {
-    const { value, stale } = await loadRecentEfforts();
-    markStale(route.id, stale);
-    return { recentEfforts: value };
+    const loaded = await loadRecentEfforts();
+    markStale(route.id, showsStaleEfforts(loaded));
+    return { recentEfforts: loaded.value };
   },
   component: SettingsAgentRoute,
 });
