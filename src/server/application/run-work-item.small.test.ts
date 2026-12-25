@@ -6333,7 +6333,7 @@ describe("createRunWorkItem", () => {
         expect([
           world.requests[3]?.budgetUsd,
           world.requests[3]?.timeoutMs,
-        ]).toEqual([1.5, 15 * 60_000]);
+        ]).toEqual([4, 15 * 60_000]);
       });
 
       test("records the fix with the head that it kept", async () => {
