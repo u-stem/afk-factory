@@ -569,6 +569,56 @@ test("a notification opens its row, and does no harm when the row is gone", asyn
   ).toHaveCount(0);
 });
 
+test("a notification opened on a work item does not pass through the row that added it", async ({
+  factory,
+  page,
+}) => {
+  const added = await openRow(page, factory.url, "依存の脆弱性");
+  await added
+    .getByRole("listitem")
+    .getByRole("link", { name: /^作業項目 #\d+$/ })
+    .press("Enter");
+  await expectItemScreen(page, added);
+  const itemUrl = page.url();
+
+  const target = {
+    productId: PRODUCT_ID,
+    repository: "acme/store-web",
+    name: "行末の空白",
+  };
+  const heading = page.getByRole("heading", { level: 1, name: "定期の確認" });
+  for (const { name, focused } of [
+    { name: target.name, focused: rowOf(page, target.name) },
+    // 指す行がなければ、見出しが受ける。
+    { name: "もうない確認", focused: heading },
+  ]) {
+    await openScreen(page, itemUrl, /./);
+    const passed = await page.evaluateHandle(() => {
+      const names: (string | null)[] = [];
+      document.addEventListener("focusin", ({ target: element }) => {
+        if (element instanceof HTMLElement) {
+          names.push(element.getAttribute("data-scheduled-check"));
+        }
+      });
+      return names;
+    });
+    // 通知の Service Worker と同じく、アプリの中の移動で開く。
+    await page.evaluate(
+      (path) => {
+        history.pushState(null, "", path);
+        dispatchEvent(new PopStateEvent("popstate"));
+      },
+      scheduledCheckPath({ ...target, name }),
+    );
+
+    await expect(focused).toBeFocused();
+    // 行の名前のボタンは、どれもフォーカスを受けない。
+    const names = await passed.jsonValue();
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((key) => key !== null)).toEqual([]);
+  }
+});
+
 test("the list below glides when the last row of a group leaves", async ({
   factory,
   page,

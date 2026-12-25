@@ -111,7 +111,7 @@ export function ScheduledChecksPage({
   onArrived: () => void;
 }) {
   const { refresh, busy, failures } = useRefreshScheduledChecks(products);
-  const { isOpen, toggle, arrivalKey } = useScheduledCheckArrival(
+  const { isOpen, toggle, arrivalKey, pointed } = useScheduledCheckArrival(
     rows,
     target,
     onArrived,
@@ -135,6 +135,7 @@ export function ScheduledChecksPage({
         open={isOpen(key)}
         onToggle={() => toggle(key)}
         arrival={key === arrivalKey}
+        returnable={!pointed}
         refresh={refreshOf(row)}
         onEdit={() => {
           setEditing(row);

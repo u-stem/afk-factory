@@ -322,6 +322,7 @@ export function ScheduledCheckRow({
   open,
   onToggle,
   arrival,
+  returnable,
   refresh,
   onEdit,
 }: {
@@ -330,6 +331,8 @@ export function ScheduledCheckRow({
   onToggle: () => void;
   /** 着いたときに、行の全体がフォーカスを受けるか。 */
   arrival: boolean;
+  /** この行が足した作業項目から戻ったときに、行の名前がフォーカスを受けるか。通知などが指す確認へ着くときは、先に受けないよう偽にする。 */
+  returnable: boolean;
   refresh: RowRefresh;
   onEdit: () => void;
 }) {
@@ -381,7 +384,9 @@ export function ScheduledCheckRow({
               }
               // 空の値は、どこから来ても受ける印になるので、項目がなければ付けない。
               data-arrival-focus={
-                itemPaths.length === 0 ? undefined : itemPaths.join(" ")
+                returnable && itemPaths.length > 0
+                  ? itemPaths.join(" ")
+                  : undefined
               }
               className="h-auto min-h-7 min-w-0 gap-3 text-left text-sm wrap-anywhere text-foreground"
             />
