@@ -546,13 +546,20 @@ const MODEL_NAME_WIDTH = 35;
 // effort の幅の上限。理由は、モデルの名前と同じである。
 const EFFORT_WIDTH = 10;
 
-// モデルごとの呼び出しの節。行は、モデルと effort の組ごとである。表の代わりに出す文は、表に出す行がないときだけである。上限を超えた組は、最後の1行にまとめて出す。
+// 組ごとの行を返さない古いサーバーのときに、モデルごとの呼び出しの表の代わりに出す文。
+const MODEL_CALLS_OLD_SERVER_TEXT =
+  "サーバーが古い版のため、出せません。サーバーを再起動してください。";
+
+// モデルごとの呼び出しの節。行は、モデルと effort の組ごとである。表の代わりに出す文は、表に出す行がないときと、古いサーバーのときだけである。上限を超えた組は、最後の1行にまとめて出す。
 // モデルと effort の名前は、送り手が書いた値なので、1行にして切る。数字の列は右に寄せる。
 function modelCallLines(
   calls: Metrics["modelCalls"],
   env: RenderEnv,
 ): string[] {
-  const { rows, others } = calls.byEffort;
+  // 欄を持たない古いサーバーの応答では undefined である。
+  const byEffort = calls.byEffort ?? null;
+  if (byEffort === null) return [`${INDENT}${MODEL_CALLS_OLD_SERVER_TEXT}`];
+  const { rows, others } = byEffort;
   if (rows.length === 0) {
     return [`${INDENT}${modelCallEmptyText(calls.launches)}`];
   }

@@ -1034,6 +1034,23 @@ describe("renderMetrics of the model calls", () => {
     expect(modelBlock({ others })[6]).toMatch(/3     0      —$/);
   });
 
+  // `byEffort` の欄を持たない古いサーバーの応答。
+  test("asks for a restart in place of the table for the answer of a server without the pairs", () => {
+    const old = metrics();
+    Reflect.deleteProperty(old.modelCalls, "byEffort");
+
+    const lines = renderMetrics(old, PERIOD, PLAIN);
+    const title = lines.indexOf("モデルごとの呼び出し");
+
+    expect(lines.slice(title + 1)).toEqual([
+      "  サーバーが古い版のため、出せません。サーバーを再起動してください。",
+    ]);
+    // ほかの節は、今のサーバーの応答と同じに出る。
+    expect(lines.slice(0, title)).toEqual(
+      renderMetrics(metrics(), PERIOD, PLAIN).slice(0, title),
+    );
+  });
+
   test("ends with how many launches delivered records", () => {
     expect(modelBlock().at(-1)).toBe("記録が届いた起動 4 / 5");
   });
