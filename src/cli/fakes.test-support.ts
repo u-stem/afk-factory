@@ -489,6 +489,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     claudeCodeVersions: [],
     models: [],
     modelMismatch: false,
+    efforts: [],
     changeRequest: null,
     ...overrides,
   };

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import { reportUncaughtErrors } from "@/server/infrastructure/uncaught-errors";
+import {
+  countUncaughtErrorsWith,
+  reportUncaughtErrors,
+} from "@/server/infrastructure/uncaught-errors";
 
 let written: unknown[][];
 let spy: ReturnType<typeof spyOn<Console, "error">>;
@@ -69,6 +72,64 @@ describe("reportUncaughtErrors", () => {
 
     expect(() => fake.raise("uncaughtException", new Error("boom"))).toThrow(
       "closed",
+    );
+    expect(fake.exits).toEqual([1]);
+  });
+
+  test("counts the error before it exits", () => {
+    const fake = fakeProcess();
+    const slots = {};
+    const error = new Error("boom");
+    const counted: unknown[][] = [];
+    reportUncaughtErrors(fake.target, slots);
+    countUncaughtErrorsWith(slots, (value) => {
+      counted.push([value, fake.exits.length]);
+    });
+    fake.raise("uncaughtException", error);
+
+    expect([counted, fake.exits]).toEqual([[[error, 0]], [1]]);
+  });
+
+  test("counts with the function of the last evaluation", () => {
+    const fake = fakeProcess(["--hot"]);
+    const slots = {};
+    const counted: string[] = [];
+    reportUncaughtErrors(fake.target, slots);
+    countUncaughtErrorsWith(slots, () => counted.push("first"));
+    countUncaughtErrorsWith(slots, () => counted.push("second"));
+    fake.raise("unhandledRejection", new Error("boom"));
+
+    expect(counted).toEqual(["second"]);
+  });
+
+  test("counts and exits even when the error cannot be written", () => {
+    const fake = fakeProcess();
+    const slots = {};
+    let counted = 0;
+    spy.mockImplementation(() => {
+      throw new Error("closed");
+    });
+    reportUncaughtErrors(fake.target, slots);
+    countUncaughtErrorsWith(slots, () => {
+      counted += 1;
+    });
+
+    expect(() => fake.raise("uncaughtException", new Error("boom"))).toThrow(
+      "closed",
+    );
+    expect([counted, fake.exits]).toEqual([1, [1]]);
+  });
+
+  test("exits with 1 even when the error cannot be counted", () => {
+    const fake = fakeProcess();
+    const slots = {};
+    reportUncaughtErrors(fake.target, slots);
+    countUncaughtErrorsWith(slots, () => {
+      throw new Error("no count");
+    });
+
+    expect(() => fake.raise("uncaughtException", new Error("boom"))).toThrow(
+      "no count",
     );
     expect(fake.exits).toEqual([1]);
   });

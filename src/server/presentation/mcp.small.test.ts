@@ -213,6 +213,7 @@ const FAILED_RUN: ListedRun = {
   claudeCodeVersions: [],
   models: [],
   modelMismatch: false,
+  efforts: [],
   requirements: null,
   design: null,
   designRefutation: null,

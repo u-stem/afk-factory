@@ -27,6 +27,7 @@ import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
 import { makeLogDir } from "@/cli/service/log-dir";
 import { removeNotifier } from "@/cli/service/notifier-app";
 import { withServiceLock } from "@/cli/service/service-lock";
+import { markingStop } from "@/cli/service/stop-mark";
 import { checkTools } from "@/cli/service/tools";
 import { retireUpdateJob, withJobLock } from "@/cli/service/update-job";
 import {
@@ -227,6 +228,16 @@ function portOfDefinition(definition: Definition): number {
   return definition.kind === "ok" ? definition.port : DEFAULT_PORT;
 }
 
+// 動いているサービスが使っている DB の場所。定義が読めなければ、既定の場所を使っているものとして扱う(ポートと同じ)。
+function databaseOfDefinition(
+  host: ServiceHost,
+  definition: Definition,
+): string {
+  return definition.kind === "ok"
+    ? definition.database
+    : locationsOf({}, host.root, host.home).database;
+}
+
 // 読める定義が要る操作の前に、確かめる。
 export function requireDefinition(
   definition: Definition,
@@ -254,6 +265,29 @@ function isRunning(state: ServiceState): state is LoadedState {
 // 分からないときは、動いているものとして守る。
 export function mayRun(state: ServiceState): state is LoadedState {
   return state.loaded && state.running !== false;
+}
+
+// サービスを止める操作を、人の操作の印で挟む。次の起動が、予期しない停止の後と数えられないようにするため。
+async function stopByHand(
+  deps: ServiceDeps,
+  definition: Definition,
+  state: ServiceState,
+  stop: () => Promise<void>,
+): Promise<void> {
+  if (!mayRun(state)) {
+    await stop();
+    return;
+  }
+  await markingStop(
+    deps.host,
+    {
+      database: databaseOfDefinition(deps.host, definition),
+      servicePid: state.pid,
+      by: "manual",
+    },
+    deps.say.note,
+    stop,
+  );
 }
 
 // 答えが分からないときの文。
@@ -841,11 +875,7 @@ export async function refuseInstallBlockers(
   const own = mayRun(state) ? portOfDefinition(previous) : undefined;
   // サービス自身が持つ鍵として扱うのは、動いているサービスが使っている DB と、これから使う DB が同じときだけである。
   // 別の DB に移すときの、新しい DB を持つプロセスは、サービス自身ではない。
-  // 定義が読めないときは、既定の DB を使っているものとして扱う(ポートと同じ)。
-  const runningDatabase =
-    previous.kind === "ok"
-      ? previous.database
-      : locationsOf({}, host.root, host.home).database;
+  const runningDatabase = databaseOfDefinition(host, previous);
   await refuseWhileDataHeld(
     host,
     locations.database,
@@ -977,14 +1007,11 @@ async function installLocked(
       );
     }
     if (state.loaded) {
-      await stepped(
-        say,
-        "サービスを止めています",
-        "サービスを止めました",
-        async () => {
+      await stepped(say, "サービスを止めています", "サービスを止めました", () =>
+        stopByHand(deps, previous, state, async () => {
           await backend.unload();
           await waitUntilUnloaded(host, backend);
-        },
+        }),
       );
     }
     await host.files.makeDir(dirname(backend.unitPath), 0o755);
@@ -1081,7 +1108,9 @@ async function uninstallLocked(
       )
     : undefined;
   await releasingOnFailure(hold, async () => {
-    if (state.loaded) await backend.unload();
+    if (state.loaded) {
+      await stopByHand(deps, definition, state, () => backend.unload());
+    }
     await host.files.remove(backend.unitPath);
   });
   say.mark("done", "サービスを外しました。ログとデータは、残しています。");
@@ -1169,7 +1198,9 @@ async function stopLocked(
       )
     : undefined;
   await releasingOnFailure(hold, () =>
-    stepped(say, "サービスを止めています", undefined, () => backend.stop()),
+    stepped(say, "サービスを止めています", undefined, () =>
+      stopByHand(deps, definition, state, () => backend.stop()),
+    ),
   );
   say.mark(
     "done",
@@ -1222,14 +1253,11 @@ async function restartLocked(
   }
   await releasingOnFailure(hold, async () => {
     if (state.loaded) {
-      await stepped(
-        say,
-        "サービスを止めています",
-        "サービスを止めました",
-        async () => {
+      await stepped(say, "サービスを止めています", "サービスを止めました", () =>
+        stopByHand(deps, definition, state, async () => {
           await backend.unload();
           await waitUntilUnloaded(host, backend);
-        },
+        }),
       );
     }
     // 古いプロセスが消えてから、ログを退避する。

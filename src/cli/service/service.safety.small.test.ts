@@ -361,16 +361,21 @@ describe("the database that is checked", () => {
     expect(run.locks).toEqual([]);
   });
 
-  test("is not looked at for stop and uninstall", async () => {
-    const run = runOperation("stop", {
-      texts: { [UNIT]: installedPlist() },
-      launchd: RUNNING,
-      server: FACTORY_IDLE,
-    });
-    await run.result;
+  // 止める操作は、鍵の持ち主を、止める印に書く pid を知るためだけに読む。
+  test.each(["stop", "uninstall"] as const)(
+    "does not make %s refuse when another server holds it",
+    async (operation) => {
+      const run = runOperation(operation, {
+        texts: { [UNIT]: installedPlist() },
+        launchd: RUNNING,
+        server: FACTORY_IDLE,
+        databaseLock: HELD_BY_OTHER,
+      });
+      await run.result;
 
-    expect(run.locks).toEqual([]);
-  });
+      expect(run.launchd.calls).toContain(`bootout ${TARGET}`);
+    },
+  );
 });
 
 // D2: 外せなかったら、定義を書かない。

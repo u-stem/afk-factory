@@ -136,35 +136,37 @@ function spawnServer(
   root: string,
   extraEnv: Readonly<Record<string, string>> = {},
   bunArgs: readonly string[] = [],
+  entry: string = join(ROOT, "src/server/main.ts"),
 ): Server {
-  return Bun.spawn(
-    [process.execPath, ...bunArgs, join(ROOT, "src/server/main.ts")],
-    {
-      cwd: ROOT,
-      env: {
-        PATH: join(root, "bin"),
-        HOME: join(root, "home"),
-        XDG_DATA_HOME: join(root, "xdg"),
-        NODE_ENV: "production",
-        PORT: "0",
-        DATABASE_PATH: join(root, "afk-factory.db"),
-        AFK_FACTORY_DATA_DIR: join(root, "data"),
-        AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
-        BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
-        ...extraEnv,
-      },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
+  return Bun.spawn([process.execPath, ...bunArgs, entry], {
+    cwd: ROOT,
+    env: {
+      PATH: join(root, "bin"),
+      HOME: join(root, "home"),
+      XDG_DATA_HOME: join(root, "xdg"),
+      NODE_ENV: "production",
+      PORT: "0",
+      DATABASE_PATH: join(root, "afk-factory.db"),
+      AFK_FACTORY_DATA_DIR: join(root, "data"),
+      AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+      ...extraEnv,
     },
-  );
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
 }
 
-async function untilListening(server: Server): Promise<void> {
+function untilListening(server: Server): Promise<void> {
+  return untilOutput(server, "Server running");
+}
+
+async function untilOutput(server: Server, expected: string): Promise<void> {
   const reader = server.stdout.getReader();
   const decoder = new TextDecoder();
   let text = "";
-  while (!text.includes("Server running")) {
+  while (!text.includes(expected)) {
     const chunk = await reader.read();
     if (chunk.done) throw new Error(`the server exited early:\n${text}`);
     text += decoder.decode(chunk.value, { stream: true });
@@ -257,6 +259,121 @@ describe("a server that was stopped with SIGTERM", () => {
   });
 });
 
+// 記録された起動の、理由と終わり方。古い順に並べる。
+function startsIn(root: string): unknown[] {
+  const db = new Database(join(root, "afk-factory.db"));
+  try {
+    return db
+      .query("SELECT reason, ended_by FROM server_starts ORDER BY id")
+      .values();
+  } finally {
+    db.close();
+  }
+}
+
+describe("the reasons of the starts of a real server", () => {
+  let root = "";
+  let hangUpCode = 0;
+  let marksLeft = true;
+  const servers: Server[] = [];
+
+  async function start(): Promise<Server> {
+    const server = spawnServer(root);
+    servers.push(server);
+    await untilListening(server);
+    return server;
+  }
+
+  async function stop(server: Server, signal: NodeJS.Signals): Promise<number> {
+    server.kill(signal);
+    return await server.exited;
+  }
+
+  // `afkctl` が置く印。書き方は、`stop-mark-parity.medium.test.ts` が CLI と突き合わせる。
+  async function mark(server: Server, by: string, confirmed: boolean) {
+    const at = new Date().toISOString();
+    await Bun.write(
+      join(root, "afk-factory.db.stop.json"),
+      JSON.stringify({ marks: [{ pid: server.pid, by, at, confirmed }] }),
+    );
+  }
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    hangUpCode = await stop(await start(), "SIGHUP");
+    await stop(await start(), "SIGINT");
+    await stop(await start(), "SIGKILL");
+    const updated = await start();
+    await mark(updated, "update", false);
+    await stop(updated, "SIGTERM");
+    // 合図に答えずに強制終了された、という状況。
+    const forced = await start();
+    await mark(forced, "manual", true);
+    await stop(forced, "SIGKILL");
+    await stop(await start(), "SIGTERM");
+    await start();
+    marksLeft = await Bun.file(join(root, "afk-factory.db.stop.json")).exists();
+  }, 2 * LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    for (const server of servers) server.kill("SIGKILL");
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("follow how the server before each one ended", () => {
+    expect(startsIn(root)).toEqual([
+      ["unknown", "SIGHUP"],
+      ["manual", "SIGINT"],
+      ["manual", null],
+      ["unexpected", "SIGTERM"],
+      ["update", null],
+      ["manual", "SIGTERM"],
+      ["unknown", null],
+    ]);
+  });
+
+  test("end a server whose terminal was closed like the other signals", () => {
+    expect(hangUpCode).toBe(129);
+  });
+
+  test("leave no marks behind", () => {
+    expect(marksLeft).toBe(false);
+  });
+});
+
+describe("a server that bun --hot evaluates again", () => {
+  let root = "";
+  let starts: unknown[] = [];
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    // `src/` のファイルに触れずに評価し直させるため、`main.ts` を読む入口を、使い捨ての置き場に作る。
+    const entry = join(root, "entry.ts");
+    const text = (turn: number) =>
+      `await import(${JSON.stringify(join(ROOT, "src/server/main.ts"))});\nconsole.log("evaluated ${turn}");\n`;
+    await Bun.write(entry, text(1));
+    const server = spawnServer(root, { PORT: "0" }, ["--hot"], entry);
+    try {
+      await untilOutput(server, "evaluated 1");
+      await Bun.write(entry, text(2));
+      await untilOutput(server, "evaluated 2");
+      server.kill("SIGINT");
+      await server.exited;
+      starts = startsIn(root);
+    } finally {
+      server.kill("SIGKILL");
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("keeps one start, and writes its end with the new database", () => {
+    expect(starts).toEqual([["unknown", "SIGINT"]]);
+  });
+});
+
 // サーバーが待ち受けた後に、`body` を流す。`main.ts` の外から、受け止めていない失敗と、入口の例外を起こすために、先に読み込ませる。
 async function failingPreload(root: string, body: string): Promise<string> {
   const path = join(root, "fail.ts");
@@ -274,15 +391,55 @@ Bun.serve = (options) => {
   return path;
 }
 
+describe("a server that is killed while it cleans up after a signal", () => {
+  let root = "";
+  let killedBy: Server["signalCode"] = null;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    // 後始末の関数を、自分を強制終了するものに替えてから、合図を送る。
+    const server = spawnServer(root, {}, [
+      "--preload",
+      await failingPreload(
+        root,
+        `Reflect.set(globalThis, Symbol.for("afk-factory.runner"), () => process.kill(process.pid, "SIGKILL")); process.kill(process.pid, "SIGTERM");`,
+      ),
+    ]);
+    try {
+      await server.exited;
+      killedBy = server.signalCode;
+    } finally {
+      server.kill("SIGKILL");
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("does not finish the cleanup", () => {
+    expect(killedBy).toBe("SIGKILL");
+  });
+
+  test("has already written how it ended", () => {
+    expect(startsIn(root)).toEqual([["unknown", "SIGTERM"]]);
+  });
+});
+
 const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}( |$)/;
 
 describe.each([
-  ["throws", "throw storageError();", "Uncaught exception:", []],
+  [
+    "throws",
+    "throw storageError();",
+    "Uncaught exception:",
+    [{ source: "uncaught", kind: "SQLiteError SQLITE_FULL", count: 1 }],
+  ],
   [
     "rejects",
     "void Promise.reject(storageError());",
     "Unhandled rejection:",
-    [],
+    [{ source: "uncaught", kind: "SQLiteError SQLITE_FULL", count: 1 }],
   ],
   [
     "throws in a route",
@@ -377,6 +534,10 @@ describe("a start that stops after it took the lock", () => {
 
   test("stops because the port is in use", () => {
     expect(code).toBe(1);
+  });
+
+  test("is not recorded as a start", () => {
+    expect(startsIn(root)).toEqual([]);
   });
 
   test("removes its holder file, so that no dead pid is left behind", async () => {

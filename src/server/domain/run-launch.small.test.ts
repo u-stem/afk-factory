@@ -4,8 +4,10 @@ import {
   CLAUDE_CODE_VERSION_PATTERN,
   claudeCodeVersionsOf,
   distinctClaudeCodeVersions,
+  effortsOfLaunches,
   hasModelMismatch,
   instructedModelsOf,
+  MAX_LAUNCH_EFFORTS,
   MAX_MODEL_NAMES,
   modelMismatchOf,
   modelsOfLaunches,
@@ -329,5 +331,98 @@ describe("hasModelMismatch", () => {
     expect(
       hasModelMismatch([{ ...launch(null), requestedModel: "haiku" }]),
     ).toBe(false);
+  });
+});
+
+describe("effortsOfLaunches", () => {
+  // 集計は、effort の名前だけで作る。null の並びは、集計のない起動である。
+  function withEfforts(
+    requestedEffort: string | null,
+    efforts: readonly (string | null)[] | null,
+  ): RunLaunch {
+    return {
+      ...launch(null),
+      telemetryKey: "launch-key",
+      requestedEffort,
+      callTotals:
+        efforts?.map((effort) => ({
+          model: "claude-opus-5-6",
+          effort,
+          requests: 1,
+          failures: 0,
+          costMicros: 1,
+        })) ?? null,
+    };
+  }
+
+  test("returns nothing for a run without launches", () => {
+    expect(effortsOfLaunches([], true)).toEqual([]);
+  });
+
+  test("returns each pair once, in the order the launches ran", () => {
+    expect(
+      effortsOfLaunches(
+        [
+          withEfforts("high", ["high"]),
+          withEfforts("high", ["medium", "high"]),
+          withEfforts(null, ["medium"]),
+        ],
+        false,
+      ),
+    ).toEqual([
+      { requested: "high", actual: "high", pending: false },
+      { requested: "high", actual: "medium", pending: false },
+      { requested: null, actual: "medium", pending: false },
+    ]);
+  });
+
+  test("leaves out the calls without an effort when others of the launch have one", () => {
+    expect(
+      effortsOfLaunches([withEfforts(null, [null, "medium"])], false),
+    ).toEqual([{ requested: null, actual: "medium", pending: false }]);
+  });
+
+  test.each<[string, readonly (string | null)[] | null, boolean, boolean]>([
+    ["waits for a launch without totals in a running run", null, true, true],
+    ["waits for nothing in a run that is not running", null, false, false],
+    ["waits for nothing when no record came", [], true, false],
+    ["waits for nothing when no call had an effort", [null], true, false],
+  ])("%s", (_name, efforts, running, pending) => {
+    expect(effortsOfLaunches([withEfforts("high", efforts)], running)).toEqual([
+      { requested: "high", actual: null, pending },
+    ]);
+  });
+
+  test("waits for nothing when the launch has no key to link its calls to, even in a running run", () => {
+    const keyless = { ...withEfforts("high", null), telemetryKey: null };
+
+    expect(effortsOfLaunches([keyless], true)).toEqual([
+      { requested: "high", actual: null, pending: false },
+    ]);
+  });
+
+  test("drops the unknown values of a request whose actual value is known, and of no other", () => {
+    expect(
+      effortsOfLaunches(
+        [
+          withEfforts("high", []),
+          withEfforts("high", ["high"]),
+          withEfforts("high", null),
+          withEfforts(null, null),
+        ],
+        true,
+      ),
+    ).toEqual([
+      { requested: "high", actual: "high", pending: false },
+      { requested: null, actual: null, pending: true },
+    ]);
+  });
+
+  test("keeps at most the limit of pairs for a run", () => {
+    const launches = Array.from({ length: MAX_LAUNCH_EFFORTS + 1 }, (_, i) =>
+      withEfforts(null, [`effort-${i}`]),
+    );
+
+    expect(effortsOfLaunches(launches, false)).toHaveLength(MAX_LAUNCH_EFFORTS);
   });
 });

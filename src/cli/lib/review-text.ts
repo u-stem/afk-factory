@@ -44,6 +44,11 @@ export const RUN_TEXT: Readonly<
   failedCheck: { kind: "shown", why: SHOWN_BY_DESIGN },
   sessionId: { kind: "shown", why: SHOWN_BY_DESIGN },
   extensions: { kind: "shown", why: SHOWN_BY_DESIGN },
+  // 実際の値は、エージェントの実行が送った記録の名前である。空白を含まず、100文字までの形に絞って残すので、文にはならない。
+  efforts: {
+    kind: "shown",
+    why: "The effort that the factory asked for, and the name of the one that was used, limited to 100 characters without spaces.",
+  },
   noCommitEnding: { kind: "shown", why: FACTORY },
   resolvesConflict: { kind: "shown", why: FACTORY },
   report: {

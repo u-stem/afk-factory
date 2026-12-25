@@ -87,7 +87,7 @@ export function AttemptReportNote({
 // - PR の衝突の解消も行う実行であること(`resolvesConflictLines`)
 // - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
 // - 起動に使った claude の版と、前の回からの変更(`attemptVersionLine`)。見出しの数字には足さない。成功した回は開けないので、本文ではなく、見出しの下に置く
-// - 頼んだモデルと違う系統のモデルだけが動いたこと(`attemptModelLine`)。食い違った回だけに出し、置き場は版の行と同じ
+// - 動いたモデルと、実際に使われた effort(`modelAndEffortText`)。起動の記録がある回すべてに出し、置き場は版の行と同じ
 export function AttemptNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">

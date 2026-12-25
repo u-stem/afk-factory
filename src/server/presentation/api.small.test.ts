@@ -137,6 +137,7 @@ const LISTED_RUN: ListedRun = {
   claudeCodeVersions: [],
   models: [],
   modelMismatch: false,
+  efforts: [],
   requirements: null,
   design: null,
   designRefutation: null,
@@ -6518,6 +6519,7 @@ describe("GET /api/work-items/:id/runs", () => {
             claudeCodeVersions: [],
             models: [],
             modelMismatch: false,
+            efforts: [],
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -6581,6 +6583,23 @@ describe("GET /api/work-items/:id/runs", () => {
           },
         ],
       },
+    });
+  });
+
+  test("returns the effort that was asked for and the one that was used", async () => {
+    const efforts = [
+      { requested: "high", actual: "medium", pending: false },
+      { requested: null, actual: null, pending: true },
+    ];
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, efforts }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: { items: [{ efforts }] },
     });
   });
 

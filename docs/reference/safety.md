@@ -1810,6 +1810,7 @@ PR のレビュー（[pull-request-reviews.md](./pull-request-reviews.md)）を�
 記録は、読むための内訳です。
 費用や予算の判断には、使いません。
 統計には、モデルと effort の組ごとの内訳として出すことがあります。
+実際に使われた effort は、画面の実行の回と、`afkctl show` の実行の行にも出します。
 仕組みは、[docs/factory/agent.md](../factory/agent.md) の「モデルの呼び出しの記録」にあります。
 
 - 記録を受ける入口は、あなたの Mac の中だけで待ち受けます

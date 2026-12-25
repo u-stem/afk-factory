@@ -140,6 +140,7 @@ import { createRecheckRepository } from "@/server/application/recheck-repository
 import { createRecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import { createRecordCiResult } from "@/server/application/record-ci-result";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createRecordServerStart } from "@/server/application/record-server-start";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createRefreshConfig } from "@/server/application/refresh-config";
 import { createRefreshScheduledChecks } from "@/server/application/refresh-scheduled-checks";
@@ -210,6 +211,10 @@ import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { failurePurgeThreshold } from "@/server/domain/retention";
+import {
+  SERVER_STOP_SIGNALS,
+  type ServerStopSignal,
+} from "@/server/domain/server-start";
 import {
   accessKeyPath,
   ensureAccessKey,
@@ -326,6 +331,7 @@ import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sql
 import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
+import { createSqliteServerStartStore } from "@/server/infrastructure/db/sqlite-server-start-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
@@ -394,6 +400,7 @@ import {
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
 import { createSleepWatch } from "@/server/infrastructure/sleep-watch";
 import { checkStartIsolation } from "@/server/infrastructure/start-isolation";
+import { createStopMarks } from "@/server/infrastructure/stop-mark";
 import { createSystemBrowser } from "@/server/infrastructure/system-browser";
 import {
   InvalidOpenerPathError,
@@ -402,7 +409,10 @@ import {
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { randomToken, sameToken } from "@/server/infrastructure/tokens";
-import { reportUncaughtErrors } from "@/server/infrastructure/uncaught-errors";
+import {
+  countUncaughtErrorsWith,
+  reportUncaughtErrors,
+} from "@/server/infrastructure/uncaught-errors";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import {
   createRequestableWatcher,
@@ -499,6 +509,12 @@ const RUN_FLOWS_SLOT = Symbol.for("afk-factory.run-flows");
 
 // 終わりの合図を受ける関数を、もう置いたかの印。評価し直すたびに足すと、同じ合図を何度も受けるため。
 const SIGNALS_SLOT = Symbol.for("afk-factory.signals");
+
+// このプロセスの起動の記録の ID を、ここに置く。評価し直しは起動ではないので、2つ目の行を足さないため。
+const SERVER_START_SLOT = Symbol.for("afk-factory.server-start");
+
+// 終わりの記録を書く関数を、ここに置く。合図を受ける関数は1回だけ置くので、評価し直した後も、新しい保存先に書くため。
+const SERVER_END_SLOT = Symbol.for("afk-factory.server-end");
 
 // 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
 // 確かめる間隔(5分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
@@ -867,12 +883,13 @@ const db = openOrExit(databasePath);
 Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
 // 内部エラーの件数の保存先と、例外を書いて数える口。場所は、口を渡すところで決める。
-// DB を開く前に起きた失敗は、数えない。
+// DB を開く前に起きた失敗は、数えない。受け止めていない例外は、サーバーが終わる前に、その場で数える。
 const internalErrorStore = createSqliteInternalErrorStore(db);
 const errorLogOf = createErrorLog({
   store: internalErrorStore,
   clock: systemClock,
 });
+countUncaughtErrorsWith(globalThis, errorLogOf("uncaught").countErrorNow);
 // 記録の始まりを残せなくても、起動は止めない。次の起動で、また残す。
 try {
   internalErrorStore.beginRecording(systemClock.now());
@@ -3057,6 +3074,61 @@ if (databaseLock !== undefined) {
   writeHolderOrWarn(databaseLock, holderOf(server.port ?? port), console.warn);
 }
 
+// サーバーの起動と終わりの記録。待ち受けの前に失敗した起動は、ここに来ないので、行を持たない。
+const serverStartStore = createSqliteServerStartStore(db);
+Reflect.set(globalThis, SERVER_END_SLOT, (signal: ServerStopSignal) => {
+  const id: unknown = Reflect.get(globalThis, SERVER_START_SLOT);
+  if (typeof id !== "number") return;
+  try {
+    serverStartStore.end(id, { at: systemClock.now(), by: signal });
+  } catch (error) {
+    // 書けなくても、後始末をして終わる。
+    logError("Failed to record the end of the server:", error);
+  }
+});
+
+// 子のプロセスは別のプロセスグループで動くので、端末の Ctrl-C は届かない。終わる前に、こちらから止める。
+// 止める関数と、終わりを書く関数は、合図を受けた時点のものを置き場から読む。評価し直した後も、最新の見張りと保存先を使うため。
+// 起動の行を足す前に置く。足した後に置くと、その間の合図で、終わりの記録を書かずに終わる。
+// SIGHUP は、端末を閉じたときに届く。
+if (Reflect.get(globalThis, SIGNALS_SLOT) !== true) {
+  Reflect.set(globalThis, SIGNALS_SLOT, true);
+  for (const signal of SERVER_STOP_SIGNALS) {
+    process.once(signal, () => {
+      // 後始末の途中で強制終了されても残るよう、最初に書く。
+      const recordEnd: unknown = Reflect.get(globalThis, SERVER_END_SLOT);
+      if (typeof recordEnd === "function") {
+        Reflect.apply(recordEnd, undefined, [signal]);
+      }
+      // 持ち主の情報は、`process.exit` の後の `exit` の処理が消す。鍵そのものは、プロセスが終わるときに OS が外す。
+      const stopRunner: unknown = Reflect.get(globalThis, RUNNER_SLOT);
+      if (typeof stopRunner === "function") {
+        Reflect.apply(stopRunner, undefined, []);
+      }
+      // 合図で終わったことを、シェルの慣例どおり 128 + 合図の番号で示す。
+      process.exit(128 + constants.signals[signal]);
+    });
+  }
+}
+
+// 記録できなくても、起動は止めない。残った印と前の行は、次の起動が使う。
+if (Reflect.get(globalThis, SERVER_START_SLOT) === undefined) {
+  try {
+    const recordServerStart = createRecordServerStart({
+      starts: serverStartStore,
+      // 印は、鍵と同じく、たどった先の DB の隣にある。`:memory:` の DB は、鍵も印も使わない。
+      marks: createStopMarks(databaseLock?.databasePath, (error) => {
+        logError("Failed to remove the marks of the last stop:", error);
+      }),
+      clock: systemClock,
+      pid: process.pid,
+    });
+    Reflect.set(globalThis, SERVER_START_SLOT, recordServerStart());
+  } catch (error) {
+    logError("Failed to record the start of the server:", error);
+  }
+}
+
 // 前の掃除の予定と見張りを先に止める。閉じた接続に、掃除と着手が走らないようにするため。
 // 見張りを止めると、前の評価の実行の流れには止める合図が出る。流れは何も書かずに抜け、worktree を残す。
 // 合図を出さないと、流れが閉じた接続への書き込みの失敗を実行の失敗とみなし、worktree を消してしまう。
@@ -3090,6 +3162,8 @@ const purgeDeletedProducts = createPurgeDeletedProducts({
 });
 const purgeInternalErrors = () =>
   internalErrorStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
+const purgeServerStarts = () =>
+  serverStartStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
 const runFolders = createRunFolders({ runsDir: dirs.runs });
 const cleanUpRuns = createCleanUpRuns({
   cleanups: runCleanupRepository,
@@ -3138,12 +3212,13 @@ function tryPurge(label: string, purgeExpired: () => number) {
   }
 }
 
-// 作業項目、プロダクト、内部エラーの件数は別々に試す。1つの失敗で、ほかを止めないため。
+// 作業項目、プロダクト、内部エラーの件数、サーバーの起動は別々に試す。1つの失敗で、ほかを止めないため。
 // 消した後に、片付けの予定を流す。完全に消した作業項目の実行も、ここで片付ける。
 function purge() {
   tryPurge("deleted work item", purgeDeletedWorkItems);
   tryPurge("deleted product", purgeDeletedProducts);
   tryPurge("old internal error count", purgeInternalErrors);
+  tryPurge("old server start", purgeServerStarts);
   watchCleanUp();
 }
 
@@ -3523,22 +3598,5 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   control.stopAll();
   registry.stopAll();
 });
-
-// 子のプロセスは別のプロセスグループで動くので、端末の Ctrl-C は届かない。終わる前に、こちらから止める。
-// 止める関数は、合図を受けた時点のものを RUNNER_SLOT から読む。評価し直した後も、最新の見張りを止めるため。
-if (Reflect.get(globalThis, SIGNALS_SLOT) !== true) {
-  Reflect.set(globalThis, SIGNALS_SLOT, true);
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, () => {
-      // 持ち主の情報は、`process.exit` の後の `exit` の処理が消す。鍵そのものは、プロセスが終わるときに OS が外す。
-      const stopRunner: unknown = Reflect.get(globalThis, RUNNER_SLOT);
-      if (typeof stopRunner === "function") {
-        Reflect.apply(stopRunner, undefined, []);
-      }
-      // 合図で終わったことを、シェルの慣例どおり 128 + 合図の番号で示す。
-      process.exit(128 + constants.signals[signal]);
-    });
-  }
-}
 
 console.log(`🚀 Server running at ${server.url}`);

@@ -34,6 +34,7 @@ import {
   refutationResultText,
 } from "@/shared/design-refutation-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
+import { modelAndEffortText } from "@/shared/effort-text";
 import {
   FINDING_FIX_LABELS,
   FINDING_REPLY_LABELS,
@@ -67,7 +68,6 @@ import {
   OMISSION_DECIDER_TEXTS,
   omissionCountText,
 } from "@/shared/issue-leftover-text";
-import { modelsText } from "@/shared/model-text";
 import { nextStepText } from "@/shared/next-step-text";
 import { OPEN_POINTS_ADVICE, openPointsText } from "@/shared/open-points-text";
 import {
@@ -1209,6 +1209,7 @@ function runRow(
     ),
     ...failureTailLines(run, detail.number, env),
   ];
+  const modelAndEffort = modelAndEffortText(run);
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run, kind),
@@ -1220,10 +1221,8 @@ function runRow(
     ...(run.claudeCodeVersions.length === 0
       ? []
       : [claudeCodeVersionsText(run.claudeCodeVersions)]),
-    // 動いたモデルも、版の隣に出す。頼んだモデルで動いたかを、読む人が確かめられるようにするため。食い違いがあれば、印を添える。
-    ...(run.models.length === 0
-      ? []
-      : [modelsText(run.models, run.modelMismatch)]),
+    // 動いたモデルと、実際に使われた effort も、版の隣に出す。指定どおりに動いたかを、読む人が確かめられるようにするため。
+    ...(modelAndEffort === undefined ? [] : [modelAndEffort]),
   ].join(" · ");
   // 失敗か一時停止の理由は、その回の行を1つだけで使う。
   // 指摘を渡したかの行と、変更の要約の行と、危険度の行は、あるものを点でつなぐ。この順である。
