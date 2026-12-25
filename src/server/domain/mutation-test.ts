@@ -70,7 +70,7 @@ export function isMutationTestReason(
 // 結果がない理由の文。PR の本文に書くので、決まった文だけにし、コマンドの出力とエラーの文は入れない。
 const REASON_TEXTS = {
   review_not_run: "PR 前のレビューを行わなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
+  time_short: "1回の実行の残りの時間が足りなかったため",
   diff_unreadable: "変更の差分を読めなかったため",
   timed_out: "コマンドが時間の上限までに終わらなかったため",
   no_report: "コマンドが報告を書かなかったため",

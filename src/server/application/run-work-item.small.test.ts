@@ -6277,7 +6277,7 @@ describe("createRunWorkItem", () => {
         ],
         [
           "time_short",
-          "実行の時間の残りが足りなかったため",
+          "1回の実行の残りの時間が足りなかったため",
           { settings: { prePrReview: true, timeLimitMinutes: 17 } },
         ],
       ] as const)(

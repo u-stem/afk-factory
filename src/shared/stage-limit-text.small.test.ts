@@ -62,7 +62,7 @@ describe("stageLimitErrorText", () => {
     expect(
       stageLimitErrorText("design", "designTimeMinutes", true, ranges),
     ).toBe(
-      "設計の時間は 1 から 480 の整数で入れてください。480分は1回の実行の上限の最大です。",
+      "設計の時間は 1 から 480 の整数で入れてください。480分は1回の実行の上限の最大です。0 にして工程を切ることはできません。",
     );
   });
 
