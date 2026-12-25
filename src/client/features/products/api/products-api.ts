@@ -917,6 +917,7 @@ const RUN_REFUSALS = [
   "command_changed",
   "not_in_config",
   "config_unreadable",
+  "previous_item_open",
 ] as const satisfies readonly InferResponseType<
   ScheduledChecksRoute[":checkId"]["run"]["$post"],
   409

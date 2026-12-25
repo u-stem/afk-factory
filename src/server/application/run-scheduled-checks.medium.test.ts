@@ -1,16 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { RepositoryCheckOutcome } from "@/server/application/check-repository";
+import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type { ScheduledCommandRunner } from "@/server/application/ports/scheduled-command-runner";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
 import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failure";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { repositories } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 // 流した様子は行に残り、次の回とサーバーの次の起動が読むので、本物の保存先で確かめる。
@@ -77,6 +82,8 @@ type World = {
   online: boolean;
   /** コマンドが動いている間に起きること。 */
   during: (command: string) => void;
+  /** 説明に載せる出力の、秘密の値の走査。 */
+  scan: (body: string) => ReturnType<LeakScanner["scanText"]>;
 };
 
 function setUp() {
@@ -94,6 +101,7 @@ function setUp() {
     result: PASSED,
     online: true,
     during: () => {},
+    scan: async () => ({ kind: "clean" }),
   };
   const calls: Call[] = [];
   /** GitHub で確かめるときに渡した、リポジトリの名前。 */
@@ -110,6 +118,10 @@ function setUp() {
   const products = createSqliteProductRepository(db, options);
   const settings = createSqliteScheduledCheckStore(db, options);
   const rounds = createSqliteScheduledCheckRoundStore(db);
+  const problems = createSqliteScheduledCheckProblemStore(db);
+  const workItems = createSqliteWorkItemRepository(db);
+  /** 作業項目を足したと知らせた回数。 */
+  const added = { times: 0 };
   products.add({
     id: "p1",
     name: "store",
@@ -160,6 +172,7 @@ function setUp() {
     const run = createRunScheduledChecks({
       products,
       rounds,
+      problems,
       checkRepository: async (_productId, fullName, checkOptions) => {
         events.push(`check ${checkOptions?.reuse === false ? "fresh" : ""}`);
         asked.push(fullName);
@@ -200,6 +213,7 @@ function setUp() {
         },
       },
       connectivity: { reachable: async () => world.online },
+      leaks: { scanText: ({ body }) => world.scan(body) },
       sleepWatch: {
         start: () => {
           sleepWatches.started += 1;
@@ -224,6 +238,9 @@ function setUp() {
       },
       clock,
       ids: { generate: () => `run-${(nextId += 1)}` },
+      onItemAdded: () => {
+        added.times += 1;
+      },
       log: (message) => logs.push(message),
       onError: (error) => errors.push(error),
     });
@@ -231,7 +248,30 @@ function setUp() {
   };
   const progress = () => rounds.listProgress("p1").get("c1");
   const block = () => rounds.listActive()[0]?.block;
+  const openItems = () =>
+    workItems
+      .listUnfinished()
+      .flatMap(({ id }) => workItems.findById(id) ?? []);
+  // 終わっていない項目を、すべて終える。
+  const finishItems = (
+    to: Extract<WorkItemStatus, "done" | "canceled">,
+    reason: StatusChangeReason,
+  ) => {
+    for (const { id, status } of openItems()) {
+      workItems.finish(id, status, to, {
+        at: world.now,
+        actor: "human",
+        reason,
+        runId: null,
+      });
+    }
+  };
   return {
+    added,
+    problems,
+    workItems,
+    openItems,
+    finishItems,
     world,
     calls,
     timeouts,
@@ -791,10 +831,10 @@ describe("a command that fails", () => {
     expect(progress()).toEqual({
       nextDueAt: new Date(DUE_AT.getTime() + DAY),
       activity: null,
-      last: { finishedAt: DUE_AT, outcome: "problem", reason: null },
+      last: { finishedAt: DUE_AT, outcome: "item_added", reason: null },
     });
     expect(block()).toBeNull();
-    expect(logs).toEqual(["Scheduled check c1 finished: problem"]);
+    expect(logs).toEqual(["Scheduled check c1 finished: item_added"]);
   });
 
   test("is no problem when it passes the second time", async () => {
@@ -851,7 +891,7 @@ describe("a command that fails", () => {
     await round();
 
     expect(calls).toHaveLength(3);
-    expect(progress()?.last?.outcome).toBe("problem");
+    expect(progress()?.last?.outcome).toBe("item_added");
   });
 
   test("starts over when the first folder could not be removed", async () => {
@@ -870,7 +910,7 @@ describe("a command that fails", () => {
     await round();
 
     expect(calls).toHaveLength(3);
-    expect(progress()?.last?.outcome).toBe("problem");
+    expect(progress()?.last?.outcome).toBe("item_added");
   });
 
   test.each<[string, (setup: ReturnType<typeof setUp>) => void]>([
@@ -1038,13 +1078,15 @@ describe("a check that is not connected", () => {
 
   test("counts the times anew after one that could be verified", async () => {
     const context = setUp();
-    const { world, save, start, block } = context;
+    const { world, save, start, block, finishItems } = context;
     save();
     const round = start();
 
     for (const result of [REFUSED, REFUSED, BROKEN, REFUSED, REFUSED]) {
       world.result = result;
       await useUp(context, round);
+      // 残すと、次からの回は、前の項目を待って流れない。
+      finishItems("done", "pr_merged");
     }
 
     expect(block()).toBeNull();
@@ -1063,7 +1105,7 @@ describe("a check that is not connected", () => {
     await round();
 
     expect(calls).toHaveLength(3);
-    expect(progress()?.last?.outcome).toBe("problem");
+    expect(progress()?.last?.outcome).toBe("item_added");
   });
 
   test.each(["bun install", "bun audit"])(
@@ -1260,7 +1302,7 @@ describe("a check that is interrupted", () => {
 
     await round();
     expect(calls).toHaveLength(4);
-    expect(progress()?.last?.outcome).toBe("problem");
+    expect(progress()?.last?.outcome).toBe("item_added");
   });
 
   test("keeps a success although the Mac slept", async () => {
@@ -1467,4 +1509,324 @@ describe("the cleaning up", () => {
 
     expect(rounds.listAttempts()).toHaveLength(1);
   });
+});
+
+describe("the work item of a problem", () => {
+  const VULNERABLE: Result = {
+    kind: "exited",
+    exitCode: 1,
+    stdout: "hono  <4.9.7\n  high: Body limit middleware bypass\n",
+    stderr: "1 vulnerability (1 high)\n",
+  };
+  const OTHER: Result = { ...VULNERABLE, stdout: "zod  <4.1.0\n" };
+
+  function setUpProblem() {
+    const context = setUp();
+    const { world, save, start, progress } = context;
+    save();
+    world.now = DUE_AT;
+    world.result = VULNERABLE;
+    const run = start();
+    // 次の予定の時刻まで進めて流し、結果の語を返す。
+    const next = async (result?: Result) => {
+      if (result !== undefined) world.result = result;
+      world.now = progress()?.nextDueAt ?? world.now;
+      await run();
+      return progress()?.last?.outcome;
+    };
+    return { ...context, run, next };
+  }
+
+  test("is an improvement that waits for its start, and is told once", async () => {
+    const { next, openItems, added, calls, logs } = setUpProblem();
+
+    expect(await next()).toBe("item_added");
+
+    expect(calls).toHaveLength(2);
+    expect(openItems()).toHaveLength(1);
+    expect(openItems()[0]).toMatchObject({
+      title: "定期の確認「audit」が見つけた問題を直す",
+      kind: "chore",
+      status: "todo",
+      source: "scheduled_check",
+      productId: "p1",
+      repository: "acme/web",
+      pattern: null,
+      patternChosenBy: null,
+    });
+    const description = openItems()[0]?.description;
+    for (const part of ["bun audit", "Fix it", "Body limit", "1 vulnerab"]) {
+      expect(description).toContain(part);
+    }
+    expect(added.times).toBe(1);
+    expect(logs).toEqual(["Scheduled check c1 finished: item_added"]);
+  });
+
+  test("is added with the name that the repository got meanwhile", async () => {
+    const { world, next, openItems } = setUpProblem();
+    world.scan = async () => {
+      db.update(repositories).set({ fullName: "acme/renamed" }).run();
+      return { kind: "clean" };
+    };
+
+    await next();
+
+    expect(openItems()[0]?.repository).toBe("acme/renamed");
+  });
+
+  test("belongs to the check that failed, not to another one", async () => {
+    const { world, products, save, run, openItems } = setUpProblem();
+    products.add({
+      id: "p2",
+      name: "docs",
+      createdAt: SAVED_AT,
+      updatedAt: SAVED_AT,
+    });
+    products.addRepository({
+      id: "r2",
+      productId: "p2",
+      fullName: "acme/docs",
+      githubId: "R_2",
+      createdAt: SAVED_AT,
+    });
+    save({
+      id: "c2",
+      productId: "p2",
+      repositoryId: "r2",
+      name: "links",
+      approvedCommand: "bun links",
+    });
+    const { read } = world;
+    if (read.kind !== "present") throw new Error("no config");
+    const scheduledChecks = [
+      { name: "audit", run: "bun audit", prompt: "Update them" },
+      { name: "links", run: "bun links", prompt: "Mend the links" },
+    ];
+    world.read = { ...read, config: { ...read.config, scheduledChecks } };
+    world.result = ({ command }) =>
+      command === "bun links" ? VULNERABLE : PASSED;
+
+    await run();
+
+    expect(openItems()).toHaveLength(1);
+    const [item] = openItems();
+    expect(item).toMatchObject({ productId: "p2", repository: "acme/docs" });
+    expect(item?.description).toContain("Mend the links");
+    expect(item?.description).not.toContain("Update them");
+  });
+
+  test("is not added a second time while the first is open, by the time or by a request", async () => {
+    const { world, rounds, run, next, openItems, calls, added, progress } =
+      setUpProblem();
+    await next();
+
+    expect(await next(OTHER)).toBe("previous_open");
+    rounds.request("c1", world.now);
+    await run();
+
+    expect(progress()?.last?.outcome).toBe("previous_open");
+    expect(calls).toHaveLength(2);
+    expect(openItems()).toHaveLength(1);
+    expect(added.times).toBe(1);
+    expect(rounds.listAttempts()).toEqual([]);
+  });
+
+  test("is not added a second time after the setting was deleted and made anew", async () => {
+    const { settings, save, next, openItems, rounds, world, run } =
+      setUpProblem();
+    await next();
+    settings.remove("p1", "c1");
+    save({ id: "c9" });
+    rounds.request("c9", world.now);
+
+    await run();
+
+    expect(rounds.listProgress("p1").get("c9")?.last?.outcome).toBe(
+      "previous_open",
+    );
+    expect(openItems()).toHaveLength(1);
+  });
+
+  test("is not added for a problem that the user declined, even after another one, until the check passes", async () => {
+    const { next, openItems, finishItems } = setUpProblem();
+    await next();
+    finishItems("canceled", "cancel");
+
+    expect(await next()).toBe("same_as_declined");
+    expect(await next(OTHER)).toBe("item_added");
+    finishItems("done", "pr_merged");
+    expect(await next(VULNERABLE)).toBe("same_as_declined");
+    expect(openItems()).toEqual([]);
+
+    expect(await next(PASSED)).toBe("passed");
+    expect(await next(VULNERABLE)).toBe("item_added");
+  });
+
+  test("is not added for a problem whose item needed no change", async () => {
+    const { next, finishItems } = setUpProblem();
+    await next();
+    finishItems("done", "no_change_needed");
+
+    expect(await next()).toBe("same_as_declined");
+  });
+
+  test("is added again when the fix did not help", async () => {
+    const { next, finishItems, added } = setUpProblem();
+    await next();
+    finishItems("done", "pr_merged");
+
+    expect(await next()).toBe("item_added");
+    expect(added.times).toBe(2);
+  });
+
+  test("still knows a declined problem after its item was purged", async () => {
+    const { world, next, openItems, workItems } = setUpProblem();
+    await next();
+    const id = openItems()[0]?.id ?? "";
+    workItems.markDeleted(id, world.now);
+    expect(await next()).toBe("same_as_declined");
+
+    workItems.purgeDeletedBefore(world.now.getTime(), world.now.getTime());
+
+    expect(await next()).toBe("same_as_declined");
+  });
+
+  test.each(["found", "failed", "throws"] as const)(
+    "leaves out the output when the scan ends with %s",
+    async (scan) => {
+      const { world, next, openItems, errors } = setUpProblem();
+      world.scan = async () => {
+        if (scan === "throws") throw new Error("no space");
+        return scan === "found"
+          ? { kind: "found", findings: [] }
+          : { kind: "failed", detail: "Body limit" };
+      };
+
+      expect(await next()).toBe("item_added");
+
+      const description = openItems()[0]?.description;
+      expect(description).not.toContain("Body limit");
+      expect(description).toContain("省いています");
+      expect(description).toContain("bun audit");
+      expect(description).toContain("Fix it");
+      expect(errors).toHaveLength(scan === "throws" ? 1 : 0);
+    },
+  );
+
+  test("scans both ends of a long output, apart from each other", async () => {
+    const { world, next, openItems } = setUpProblem();
+    const bodies: string[] = [];
+    world.scan = async (body) => {
+      bodies.push(body);
+      return { kind: "clean" };
+    };
+    const stdout = `FIRST${"x".repeat(100_000)}LAST`;
+
+    await next({ ...VULNERABLE, stdout, stderr: "" });
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toStartWith("FIRST");
+    expect(bodies[1]).toEndWith("LAST");
+    expect(openItems()[0]?.description).toContain("LAST");
+  });
+
+  test.each<[string, (context: ReturnType<typeof setUpProblem>) => void]>([
+    ["switched off", ({ save }) => save({ enabled: false })],
+    ["removed", ({ settings }) => void settings.remove("p1", "c1")],
+    [
+      "approved with another command",
+      ({ save }) => save({ approvedCommand: "other" }),
+    ],
+    [
+      "removed with its product",
+      ({ products, world }) => products.markDeleted("p1", world.now),
+    ],
+  ])(
+    "is not added when the check was %s during the scan",
+    async (_case, act) => {
+      const context = setUpProblem();
+      const { world, next, added, workItems, rounds } = context;
+      world.scan = async () => {
+        act(context);
+        return { kind: "clean" };
+      };
+
+      await next();
+
+      expect(workItems.listUnfinished()).toEqual([]);
+      expect(added.times).toBe(0);
+      expect(rounds.listAttempts()).toEqual([]);
+    },
+  );
+
+  test("is left to the next start when the server stops during the scan", async () => {
+    const { world, start, openItems, progress } = setUpProblem();
+    const stop = new AbortController();
+    world.scan = async () => {
+      stop.abort();
+      return { kind: "failed", detail: "aborted" };
+    };
+
+    await start()(stop.signal);
+    expect(openItems()).toEqual([]);
+    expect(progress()?.activity).toBe("running");
+
+    world.scan = async () => ({ kind: "clean" });
+    await start()();
+
+    expect(openItems()).toHaveLength(1);
+  });
+
+  test("tells the user when it does not fit the rules of a work item", async () => {
+    const { world, next, progress, openItems } = setUpProblem();
+    const { read } = world;
+    if (read.kind !== "present") throw new Error("no config");
+    // 設定のファイルの検査は通らない長さ。
+    const prompt = "x".repeat(20_000);
+    const scheduledChecks = [{ name: "audit", run: "bun audit", prompt }];
+    world.read = { ...read, config: { ...read.config, scheduledChecks } };
+
+    await next();
+
+    expect(progress()?.last).toMatchObject({
+      outcome: "cannot_run",
+      reason: "internal_error",
+    });
+    expect(openItems()).toEqual([]);
+  });
+
+  test("does not forget the declined problem for a success of a check that was switched off meanwhile", async () => {
+    const { world, save, next, finishItems, progress, run, rounds } =
+      setUpProblem();
+    await next();
+    finishItems("canceled", "cancel");
+    world.during = () => save({ enabled: false });
+    await next(PASSED);
+
+    world.during = () => {};
+    save();
+    rounds.request("c1", world.now);
+    world.result = VULNERABLE;
+    await run();
+
+    expect(progress()?.last?.outcome).toBe("same_as_declined");
+  });
+
+  test.each([
+    ["passes", PASSED, "passed", 0],
+    ["fails", VULNERABLE, "item_added", 1],
+  ] as const)(
+    "follows the result when it %s after the network came back",
+    async (_case, result, outcome, items) => {
+      const { world, next, openItems } = setUpProblem();
+      world.online = false;
+      expect(await next()).toBe("unverified");
+      expect(await next()).toBe("unverified");
+      expect(openItems()).toEqual([]);
+
+      world.online = true;
+      expect(await next(result)).toBe(outcome);
+      expect(openItems()).toHaveLength(items);
+    },
+  );
 });

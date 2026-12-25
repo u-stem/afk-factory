@@ -363,7 +363,7 @@ export function ScheduledChecksSection({
       </h2>
       <div className="border-t border-border pt-6">
         <p className="text-sm text-pretty text-muted-foreground">
-          <Phrases text="リポジトリの設定のファイルに登録した確認を、決めた間隔で流すための設定です。" />
+          <Phrases text="リポジトリの設定のファイルに登録した確認を、決めた間隔で流すための設定です。問題が見つかると、作業項目を足します。" />
         </p>
         <BelowFieldReveal show={empty}>
           <p className="pt-3 text-sm text-pretty text-muted-foreground">

@@ -7,6 +7,7 @@ import { workTreePath } from "@/server/application/run-paths";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -87,6 +88,7 @@ function setUp(ids: string[]) {
   const run = createRunScheduledChecks({
     products,
     rounds,
+    problems: createSqliteScheduledCheckProblemStore(db),
     checkRepository: async (_productId, fullName) => ({
       kind: "allowed",
       fullName,
@@ -108,6 +110,7 @@ function setUp(ids: string[]) {
       ghLogin: {},
     }),
     connectivity: { reachable: async () => true },
+    leaks: { scanText: async () => ({ kind: "clean" }) },
     sleepWatch: { start: () => ({ slept: () => false, stop: () => {} }) },
     hold: { active: () => false },
     calendar: {
@@ -116,7 +119,8 @@ function setUp(ids: string[]) {
         new Date(Date.UTC(year, month - 1, day)),
     },
     clock: options.clock,
-    ids: { generate: () => ids.shift() ?? "" },
+    ids: { generate: () => ids.shift() ?? Bun.randomUUIDv7() },
+    onItemAdded: () => {},
     log: () => {},
     onError: throws,
   });
@@ -153,7 +157,7 @@ test("a command that fails runs once more in a folder that was made anew", async
   const { rounds, runs, seen, round } = setUp([FIRST]);
   rounds.request("c1", NOW);
 
-  expect(await round()).toBe("problem");
+  expect(await round()).toBe("item_added");
 
   expect(readFileSync(seen, "utf8")).toBe(
     "failing made-by-setup version one\n".repeat(2),

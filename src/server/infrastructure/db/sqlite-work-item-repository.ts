@@ -111,6 +111,7 @@ import {
   newRunRow,
   toRunSet,
 } from "@/server/infrastructure/db/sqlite-run-repository";
+import { detachProblemsOfItems } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 
 // 作業項目の通し番号の、`counters` での名前。マイグレーション 0010 の SQL と同じ値にする。
 const WORK_ITEM_NUMBER = "work_item_number";
@@ -912,6 +913,8 @@ export function createSqliteWorkItemRepository(
           tx.delete(workItemSplits)
             .where(inArray(workItemSplits.parentId, expiredIds))
             .run();
+          // 定期の確認が見つけた問題は、作業項目を指す。残すかを、状態の履歴から決めるので、履歴より先に外す。
+          detachProblemsOfItems(tx, expiredIds);
           // 履歴と修正依頼は、実行と作業項目を指すので、先に消す。依頼の中身は、依頼を指すので、依頼より先に消す。受け取り記録は、実行を指すので、実行より先に消す。
           // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消す。
           tx.delete(workItemStatusChanges)

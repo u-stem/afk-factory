@@ -4,9 +4,11 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { Connectivity } from "@/server/application/ports/connectivity";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
+import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { LocalCalendar } from "@/server/application/ports/local-calendar";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RunFolders } from "@/server/application/ports/run-folders";
+import type { ScheduledCheckProblemStore } from "@/server/application/ports/scheduled-check-problem-store";
 import type {
   ActiveScheduledCheck,
   ScheduledCheckRoundStore,
@@ -22,15 +24,23 @@ import {
 } from "@/server/application/scheduled-check-registrations";
 import { nextDueAt } from "@/server/application/scheduled-check-time";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
   matchRegistration,
   type ScheduledCheckSetting,
 } from "@/server/domain/scheduled-check";
 import {
+  checkOutputOf,
   type CommandEnd,
   type CommandVerdict,
+  comparableProblem,
   judgeCommand,
 } from "@/server/domain/scheduled-check-failure";
+import {
+  type OutputScan,
+  partsToScan,
+  scheduledCheckItemText,
+} from "@/server/domain/scheduled-check-item";
 import {
   isScheduledCheckDue,
   SCHEDULED_CHECK_TIMEOUTS_MS,
@@ -40,7 +50,10 @@ import {
 } from "@/server/domain/scheduled-check-round";
 
 type Deps = {
-  readonly products: Pick<ProductRepository, "listRepositoryChecks">;
+  readonly products: Pick<
+    ProductRepository,
+    "listRepositoryChecks" | "findById"
+  >;
   readonly rounds: Pick<
     ScheduledCheckRoundStore,
     | "listActive"
@@ -52,6 +65,7 @@ type Deps = {
     | "setConfigBlock"
     | "clearBlock"
   >;
+  readonly problems: ScheduledCheckProblemStore;
   readonly checkRepository: CheckRepository;
   readonly configs: Pick<
     RepositoryConfigs,
@@ -65,20 +79,33 @@ type Deps = {
   readonly dirs: { readonly runs: string };
   readonly commands: ScheduledCommandRunner;
   readonly connectivity: Connectivity;
+  /** 作業項目の説明に載せる出力を、秘密の値の走査にかける。 */
+  readonly leaks: Pick<LeakScanner, "scanText">;
   readonly sleepWatch: SleepWatch;
   readonly hold: Pick<FactoryHold, "active">;
   readonly calendar: LocalCalendar;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /** 作業項目を足したときに呼ぶ。パターンの判断と着手を、次の間隔を待たずに始めるため。 */
+  readonly onItemAdded: () => void;
   /** 結果の語と、登録の ID だけを渡す。名前、コマンド、出力は渡さない。 */
   readonly log: (message: string) => void;
   /** 例外の文は、リポジトリが書いた文を含みうるので、名前だけを残すものを渡す。 */
   readonly onError: (error: unknown) => void;
 };
 
+/** 確認のコマンドの失敗。`prompt` は、そのとき読んだ登録の頼み。 */
+type Failed = Extract<CommandVerdict, { readonly kind: "failed" }> & {
+  readonly prompt: string;
+};
+
+/** `setup` の終わり方。失敗は、動かせなかったことにする。 */
+type SetupEnd = Exclude<CommandVerdict, { readonly kind: "failed" }>;
+
 /** フォルダを1つ作って流してみた結果。`skipped` は、流してはいけないと分かって、流さずに終えたこと。 */
 type TrialEnd =
-  | CommandVerdict
+  | SetupEnd
+  | Failed
   | { readonly kind: "skipped" }
   | { readonly kind: "interrupted" };
 
@@ -104,22 +131,28 @@ function branchOf(attemptId: string): string {
  * 1. リポジトリを GitHub の ID で確かめ、今の名前で既定のブランチを取り込む
  * 2. 設定のファイルのコマンドが、人の認めたものと同じかを確かめる。違えば流さない
  * 3. 取り込んだコミットから、新しい作業のフォルダを作り、`setup`、コマンドの順に流す
- * 4. コマンドが失敗したら、フォルダを消し、1 からもう1回だけ流す。また失敗したら、問題があるとする
+ * 4. コマンドが失敗したら、フォルダを消し、1 からもう1回だけ流す。また失敗したら、作業項目を足す
  * 5. 結果を書き、作業のフォルダとブランチを消す
  *
+ * 同じ登録が前に足した項目が終わっていなければ、流さない。人が見送った問題と同じなら、足さない(`ScheduledCheckProblemStore`)。
  * つながらずに確かめられなかった回は、間を空けて流し直す。待つ時刻は行に書き、待つ間は動いているものに数えない。
  * 前のプロセスが途中で終わった回は、始めに片付けて、途切れたとする。
  * 止める合図の後は、何も書かず、何も消さない。接続が閉じているため。残りは、次の起動の回が片付ける。
  * 更新の準備で止めている間は、次の確認も、失敗を確かめる2回目も始めない。
  *
- * @param deps 流し方と流した様子の保存先、リポジトリの確かめ、設定のファイル、git と錠、コマンド、つながるかの確かめ、暦と時刻、スリープの見張り、記録先。
+ * @param deps 流し方と流した様子と見つけた問題の保存先、リポジトリの確かめ、設定のファイル、git と錠、コマンド、つながるかの確かめ、秘密の値の走査、暦と時刻、スリープの見張り、記録先。
  * @returns 止める合図を受け取り、1回分を流す関数。重ねて呼ばないこと。
  */
 export function createRunScheduledChecks(
   deps: Deps,
 ): (signal: AbortSignal) => Promise<void> {
-  const { rounds, clock } = deps;
+  const { rounds, problems, clock } = deps;
   const lastRegistrations = createLastRegistrations(deps);
+  const assembler = createWorkItemAssembler({
+    products: deps.products,
+    clock,
+    idGenerator: deps.ids,
+  });
 
   // 登録と認めたコマンドを比べた答えから、人に知らせる理由を決める。
   function applyConfigState(
@@ -220,10 +253,9 @@ export function createRunScheduledChecks(
   ): Promise<CommandVerdict> {
     const verdict = judgeCommand(step, end);
     if (verdict.kind !== "failed") return verdict;
-    if (!(await deps.connectivity.reachable())) return { kind: "unverified" };
-    return step === "setup"
-      ? { kind: "cannot_run", reason: "setup_failed" }
-      : verdict;
+    return (await deps.connectivity.reachable())
+      ? verdict
+      : { kind: "unverified" };
   }
 
   // `setup` を、合わせて1つの上限の中で流す。gh のログインは渡さない。
@@ -231,7 +263,7 @@ export function createRunScheduledChecks(
     { signal }: Attempt,
     worktree: string,
     setup: readonly string[],
-  ): Promise<CommandVerdict> {
+  ): Promise<SetupEnd> {
     const deadline = clock.now().getTime() + SCHEDULED_CHECK_TIMEOUTS_MS.setup;
     for (const command of setup) {
       const timeoutMs = deadline - clock.now().getTime();
@@ -244,6 +276,9 @@ export function createRunScheduledChecks(
           passGhLogin: false,
         }),
       );
+      if (verdict.kind === "failed") {
+        return { kind: "cannot_run", reason: "setup_failed" };
+      }
       if (verdict.kind !== "passed") return verdict;
     }
     return { kind: "passed" };
@@ -263,11 +298,12 @@ export function createRunScheduledChecks(
   async function runCommand(
     attempt: Attempt,
     worktree: string,
+    prompt: string,
   ): Promise<TrialEnd> {
     // gh のログインを渡すかも、`setup` の後の、今の決めを使う。
     const setting = settingOf(attempt);
     if (setting === undefined) return { kind: "skipped" };
-    return judge(
+    const verdict = await judge(
       "command",
       await deps.commands.run(worktree, setting.approvedCommand, {
         timeoutMs: SCHEDULED_CHECK_TIMEOUTS_MS.command,
@@ -275,6 +311,7 @@ export function createRunScheduledChecks(
         passGhLogin: setting.passGhLogin,
       }),
     );
+    return verdict.kind === "failed" ? { ...verdict, prompt } : verdict;
   }
 
   // 使ってよいと確かめたリポジトリ(`repository`)で、フォルダを作って流す。
@@ -290,13 +327,22 @@ export function createRunScheduledChecks(
     // 確かめる間に、人が切にしたか、設定を消したことがある。
     const setting = settingOf(attempt);
     if (setting === undefined) return { kind: "skipped" };
-    const state = matchRegistration(registrationsOf(synced.read), {
+    const read = registrationsOf(synced.read);
+    const state = matchRegistration(read, {
       name: setting.name,
       command: setting.approvedCommand,
     });
     applyConfigState(check.id, state);
     if (state === "config_unreadable") return { kind: "unverified" };
-    if (state !== "ready" || synced.read.kind !== "present") {
+    const registration =
+      read.kind === "present"
+        ? read.registrations.find(({ name }) => name === setting.name)
+        : undefined;
+    if (
+      state !== "ready" ||
+      synced.read.kind !== "present" ||
+      registration === undefined
+    ) {
       return { kind: "skipped" };
     }
     const worktree = workTreePath(deps.dirs, id);
@@ -312,7 +358,9 @@ export function createRunScheduledChecks(
     );
     if (!created) return { kind: "cannot_run", reason: "folder_failed" };
     const setup = await runSetup(attempt, worktree, synced.read.config.setup);
-    return setup.kind === "passed" ? runCommand(attempt, worktree) : setup;
+    return setup.kind === "passed"
+      ? runCommand(attempt, worktree, registration.prompt)
+      : setup;
   }
 
   // リポジトリの確かめから、コマンドの終わりまでを、1回流してみる。
@@ -347,6 +395,66 @@ export function createRunScheduledChecks(
     return { end, repository };
   }
 
+  async function scanOutput(
+    output: string,
+    signal: AbortSignal,
+  ): Promise<OutputScan> {
+    try {
+      for (const body of partsToScan(output)) {
+        const { kind } = await deps.leaks.scanText({ title: "", body, signal });
+        if (kind !== "clean") return kind;
+      }
+      return "clean";
+    } catch (error) {
+      deps.onError(error);
+      return "failed";
+    }
+  }
+
+  // 2回とも失敗した問題を、作業項目として足す。足してよいかは、保存先が、足すのと同じトランザクションで確かめる。
+  async function addItem(
+    { id, check, signal }: Attempt,
+    first: Failed,
+    second: Failed,
+  ): Promise<ScheduledCheckEnd> {
+    const folder = { path: workTreePath(deps.dirs, id), attemptId: id };
+    const problemOf = ({ failure }: Failed) => ({
+      exitCode: failure.exitCode,
+      output: checkOutputOf(failure, folder),
+    });
+    const problem = problemOf(second);
+    const scan = await scanOutput(problem.output, signal);
+    // 走査の間に、切にしたか、消したか、リポジトリの名前が変わったことがある。
+    const current = rounds
+      .listActive()
+      .find(({ attemptId }) => attemptId === id);
+    if (signal.aborted || current === undefined) return { kind: "skipped" };
+    const command = check.approvedCommand;
+    const fields = assembler.validate({
+      ...scheduledCheckItemText(
+        { name: check.name, prompt: second.prompt, command },
+        { ...problem, scan },
+        () => deps.ids.generate(),
+      ),
+      kind: "chore",
+      productId: current.productId,
+      repository: current.repository,
+    });
+    if (!fields.ok) return { kind: "cannot_run", reason: "internal_error" };
+    const kind = problems.add({
+      id: deps.ids.generate(),
+      attemptId: id,
+      command,
+      comparable: comparableProblem(problemOf(first), problem),
+      item: assembler.assemble(fields.value, {
+        source: "scheduled_check",
+        status: "todo",
+      }),
+    });
+    if (kind === "item_added") deps.onItemAdded();
+    return { kind };
+  }
+
   // 失敗したら、新しいフォルダでもう1回流し、どちらも失敗したときだけ、問題があるとする。
   async function runTrials(
     attempt: Attempt,
@@ -360,15 +468,27 @@ export function createRunScheduledChecks(
     }
     const second = await tryOnce(attempt, repository);
     return {
-      end: second.end.kind === "failed" ? { kind: "problem" } : second.end,
+      end:
+        second.end.kind === "failed"
+          ? await addItem(attempt, end, second.end)
+          : second.end,
       repository: second.repository,
     };
   }
 
   async function runAttempt(attempt: Attempt): Promise<void> {
     const { id, check, signal } = attempt;
-    const trials = await runTrials(attempt);
+    const trials = problems.hasOpenItem(check)
+      ? ({
+          end: { kind: "previous_open" },
+          repository: check.repository,
+        } as const)
+      : await runTrials(attempt);
     if (signal.aborted) return;
+    // 流す間に、切にしたか別のコマンドを認めた回の成功は、今のコマンドの成功ではない。
+    if (trials.end.kind === "passed" && settingOf(attempt) !== undefined) {
+      problems.resolve(check, clock.now());
+    }
     // 流す間に、人が決め直したことがある。別のコマンドを認めていれば、前のコマンドの終わり方を、その結果にしない。
     // 切にしたか消した回は、見つからない。続いた回数は書かれないので、始めたときの行を使う。
     const current =
