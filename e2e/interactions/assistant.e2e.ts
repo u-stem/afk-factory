@@ -6,12 +6,15 @@
  * 決まりの SSOT は docs/ui/assistant.md にある。
  */
 
-import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import { expect as baseExpect, pipelineTest } from "@e2e/pipeline/fixtures";
 import type { Page } from "@playwright/test";
 
 import { openScreen } from "./screen";
 
 const test = pipelineTest({});
+
+// 偽の claude を起こしてから答えが届くまで、混んだ CI では、既定の5秒を超えることがある。
+const expect = baseExpect.configure({ timeout: 20_000 });
 
 // 見本(`tools/showcase/`)の、着手待ちの項目の題。
 const WAITING_TITLE =

@@ -736,7 +736,7 @@ test("opening the settings of a product reads its files again", async ({
     (request) =>
       request.method() === "POST" &&
       new URL(request.url()).pathname === `${CHECKS_API}/refresh`,
-    { timeout: 10_000 },
+    { timeout: CONFIG_READ_MS },
   );
   await openScreen(
     page,
