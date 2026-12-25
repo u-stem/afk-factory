@@ -7,13 +7,18 @@ import {
   type ScheduledCheckRow,
   scheduledCheckRows,
 } from "@/server/domain/scheduled-check";
-import type { ScheduledCheckProgress } from "@/server/domain/scheduled-check-round";
+import type {
+  ScheduledCheckProgress,
+  ScheduledCheckResult,
+} from "@/server/domain/scheduled-check-round";
 
 /** 定期の確認の1行と、登録のあるリポジトリと、流した様子。 */
 export type ListedScheduledCheck = ScheduledCheckRow & {
   readonly repository: { readonly id: string; readonly fullName: string };
   /** 流し方を決めていなければ null。 */
   readonly progress: ScheduledCheckProgress | null;
+  /** 最近の結果。新しい順。まだ流していないか、流し方を決めていなければ空。 */
+  readonly results: readonly ScheduledCheckResult[];
 };
 
 export type ListScheduledChecks = (
@@ -35,7 +40,10 @@ export function createListScheduledChecks(deps: {
     "findById" | "listRepositoryChecks"
   >;
   readonly store: Pick<ScheduledCheckStore, "list">;
-  readonly rounds: Pick<ScheduledCheckRoundStore, "listProgress">;
+  readonly rounds: Pick<
+    ScheduledCheckRoundStore,
+    "listProgress" | "listResults"
+  >;
   readonly configs: Pick<RepositoryConfigs, "last" | "syncFailed">;
 }): ListScheduledChecks {
   const lastRegistrations = createLastRegistrations(deps);
@@ -44,6 +52,7 @@ export function createListScheduledChecks(deps: {
     if (product === undefined) return undefined;
     const settings = deps.store.list(productId);
     const progress = deps.rounds.listProgress(productId);
+    const results = deps.rounds.listResults(productId);
     const readOf = lastRegistrations(productId);
     return product.repositories.flatMap(({ id, fullName }) =>
       scheduledCheckRows(
@@ -54,6 +63,8 @@ export function createListScheduledChecks(deps: {
         repository: { id, fullName },
         progress:
           row.setting === null ? null : (progress.get(row.setting.id) ?? null),
+        results:
+          row.setting === null ? [] : (results.get(row.setting.id) ?? []),
       })),
     );
   };

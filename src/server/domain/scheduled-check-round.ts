@@ -69,6 +69,9 @@ export const SCHEDULED_CHECK_TIMEOUTS_MS = {
   command: 30 * 60 * 1000,
 } as const;
 
+/** 1つの登録に残す、結果の件数。毎日の確認で、10日分になる。これより古い結果は消す。 */
+export const SCHEDULED_CHECK_RESULTS_KEPT = 10;
+
 /** 流す時刻の元になる3つの時刻。どれか1つでも過ぎたら、1回だけ流す。 */
 type DueTimes = {
   /** 間隔で決まる、次の時刻。 */
@@ -94,6 +97,16 @@ export type ScheduledCheckProgress = {
   } | null;
   /** 人に知らせている理由。知らせていなければ null。後の回の結果(`last`)が替わっても、解けるまで残る。 */
   readonly block: ScheduledCheckBlock | null;
+};
+
+/** 履歴に残す、1つの予定の結果。流し直した予定は、最後の回の結果になる。 */
+export type ScheduledCheckResult = NonNullable<
+  ScheduledCheckProgress["last"]
+> & {
+  /** 通し番号。大きいほど新しい。 */
+  readonly id: number;
+  /** 足した作業項目。足していないか、項目を消していれば null。 */
+  readonly workItem: { readonly id: string; readonly number: number } | null;
 };
 
 /**
@@ -146,7 +159,6 @@ export type ScheduledCheckEnd =
   | {
       readonly kind:
         | "passed"
-        | "item_added"
         | "previous_open"
         | "same_as_declined"
         | "unverified"
@@ -154,15 +166,18 @@ export type ScheduledCheckEnd =
         | "skipped"
         | "postponed";
     }
+  | { readonly kind: "item_added"; readonly workItemId: string }
   | { readonly kind: "cannot_run"; readonly reason: ScheduledCheckReason };
 
 /** 終えた回から、行に書くこと。 */
 export type ScheduledCheckSettlement = ScheduledCheckStreaks & {
-  /** 画面に出す結果。null なら、前の結果を変えない。 */
-  readonly last: Omit<
-    NonNullable<ScheduledCheckProgress["last"]>,
-    "finishedAt"
-  > | null;
+  /** 履歴に書く結果。null なら、書かない。 */
+  readonly last:
+    | (Omit<NonNullable<ScheduledCheckProgress["last"]>, "finishedAt"> & {
+        /** 足した作業項目の ID。`item_added` のほかは null。 */
+        readonly workItemId: string | null;
+      })
+    | null;
   /** 流し直すまでの長さ(ミリ秒)。すぐなら 0、流し直さなければ null。 */
   readonly retryInMs: number | null;
   /** 人に知らせる理由。null なら消し、`keep` なら変えない。 */
@@ -190,7 +205,7 @@ export function settleInterrupted(
     interruptions: again ? 1 : 0,
     networkAttempts: again ? streaks.networkAttempts : 0,
     unverifiedRounds: streaks.unverifiedRounds,
-    last: { outcome: "interrupted", reason: null },
+    last: { outcome: "interrupted", reason: null, workItemId: null },
     retryInMs: again ? 0 : null,
     block: "keep",
   };
@@ -219,7 +234,11 @@ export function settleRound(
     case "same_as_declined":
       return {
         ...NO_STREAKS,
-        last: { outcome: end.kind, reason: null },
+        last: {
+          outcome: end.kind,
+          reason: null,
+          workItemId: end.kind === "item_added" ? end.workItemId : null,
+        },
         retryInMs: null,
         block: null,
       };
@@ -227,14 +246,14 @@ export function settleRound(
       return {
         ...NO_STREAKS,
         unverifiedRounds: streaks.unverifiedRounds,
-        last: { outcome: end.kind, reason: null },
+        last: { outcome: end.kind, reason: null, workItemId: null },
         retryInMs: null,
         block: "keep",
       };
     case "cannot_run":
       return {
         ...NO_STREAKS,
-        last: { outcome: end.kind, reason: end.reason },
+        last: { outcome: end.kind, reason: end.reason, workItemId: null },
         retryInMs: null,
         block: "cannot_run",
       };
@@ -256,6 +275,7 @@ function settleUnverified(
   const last = {
     outcome: "unverified",
     reason: null,
+    workItemId: null,
   } as const;
   const delay = SCHEDULED_CHECK_RETRY_DELAYS_MS[networkAttempts];
   if (delay !== undefined) {

@@ -441,18 +441,20 @@ export function createRunScheduledChecks(
       repository: current.repository,
     });
     if (!fields.ok) return { kind: "cannot_run", reason: "internal_error" };
+    const item = assembler.assemble(fields.value, {
+      source: "scheduled_check",
+      status: "todo",
+    });
     const kind = problems.add({
       id: deps.ids.generate(),
       attemptId: id,
       command,
       comparable: comparableProblem(problemOf(first), problem),
-      item: assembler.assemble(fields.value, {
-        source: "scheduled_check",
-        status: "todo",
-      }),
+      item,
     });
-    if (kind === "item_added") deps.onItemAdded();
-    return { kind };
+    if (kind !== "item_added") return { kind };
+    deps.onItemAdded();
+    return { kind, workItemId: item.id };
   }
 
   // 失敗したら、新しいフォルダでもう1回流し、どちらも失敗したときだけ、問題があるとする。

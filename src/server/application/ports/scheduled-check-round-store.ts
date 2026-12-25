@@ -3,6 +3,7 @@ import type {
   ScheduledCheckBlock,
   ScheduledCheckConfigBlock,
   ScheduledCheckProgress,
+  ScheduledCheckResult,
   ScheduledCheckSettlement,
   ScheduledCheckStreaks,
 } from "@/server/domain/scheduled-check-round";
@@ -46,6 +47,16 @@ export interface ScheduledCheckRoundStore {
   /** プロダクトの流した様子を、流し方の ID ごとに返す。 */
   listProgress(productId: string): ReadonlyMap<string, ScheduledCheckProgress>;
 
+  /**
+   * プロダクトの確認の最近の結果を、流し方の ID ごとに、新しい順に返す。
+   *
+   * 多くても `SCHEDULED_CHECK_RESULTS_KEPT` 件である。結果のない確認は、含まない。
+   * 結果は、登録(リポジトリと名前)に結ぶので、流し方を消して決め直しても、前の結果を返す。
+   */
+  listResults(
+    productId: string,
+  ): ReadonlyMap<string, readonly ScheduledCheckResult[]>;
+
   /** 入になっている、生きているプロダクトの定期の確認を、決めた順に返す。 */
   listActive(): readonly ActiveScheduledCheck[];
 
@@ -78,6 +89,11 @@ export interface ScheduledCheckRoundStore {
 
   /**
    * 回を終える。フォルダを消し終えるまで、回の ID は残す(`release`)。
+   *
+   * 結果は、1つの予定につき1行にする。流し直しの回は、流し直す前の回と同じ行を書き換える。
+   * 続いた回数は、人の保存と切で 0 に戻るので、流し直しの回かを決めるのには使わない。
+   * 同じトランザクションで、全登録の、`SCHEDULED_CHECK_RESULTS_KEPT` 件を超えた古い結果を消す。
+   * ただし、続いている離席の開始以後の結果は、離席が終わるまで残す。
    *
    * 切になっていれば、結果だけを書く。流し直す時刻、続いた回数、人に知らせる理由は、切にしたときに消してある。
    * 同じ理由を知らせ続ける間は、そうなった時刻を変えない。

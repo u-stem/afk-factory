@@ -1496,6 +1496,13 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 値の SSOT は、`UNVERIFIED_ROUNDS_TO_TELL` である
   - 人が流し方を保存し直したら、続いた回数を 0 から数え直す
 - 上の2つの値の置き場も、`src/server/domain/scheduled-check-round.ts` である
+- 結果の履歴は、1つの登録に、新しいものから10件まで残す
+  - 毎日の確認で、10日分になる
+  - 流し直しは数えず、1つの予定を1件とする
+  - 超えた分は、どれかの確認の回を終えるときに消す
+    - 離席の間は、始めた後の結果を消さず、離席を終えるときに消す
+  - 値の SSOT は、`SCHEDULED_CHECK_RESULTS_KEPT` である
+    - 置き場は、`src/server/domain/scheduled-check-round.ts` である
 - つながらない文は、標準エラーの終わりの20行から探す
   - 標準出力は見ない
     - 脆弱性の題などに、同じ語が入りうるため

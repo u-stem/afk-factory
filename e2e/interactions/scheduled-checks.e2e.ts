@@ -2,8 +2,9 @@
  * 定期の確認の画面で、流し方を決めること、すぐに流すこと、変わったコマンドを認め直すことを確かめる。
  *
  * サイドバーと ⌘K からの行き方と、通知が指す行への着き方も確かめる。
+ * 開いた行の最近の結果から、足した作業項目へ移れること、項目を削除すると結果だけが残ることも確かめる。
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
- * まとまりの最後の行が移ったときと、行の理由の文が消えたときに、下の一覧が飛ばないことも確かめる。
+ * まとまりの最後の行が移ったとき、行の理由の文が消えたとき、結果の一覧が出入りしたときに、下の一覧が飛ばないことも確かめる。
  * プロダクトの設定の画面を開くと、設定のファイルを読み直すことも確かめる。
  * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
  * 設定のファイルの登録と、流し方の行は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
@@ -12,7 +13,7 @@
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
-import { listItems } from "@e2e/pipeline/support";
+import { deleteItem, listItems } from "@e2e/pipeline/support";
 import type { Locator, Page } from "@playwright/test";
 import { stableId } from "@tools/showcase/context";
 
@@ -71,6 +72,13 @@ async function openRow(page: Page, url: string, name: string) {
   return row;
 }
 
+// 結果のリンクから、作業項目の画面へ移り終えるのを待つ。URL は、項目を読み終える前に変わるため。
+async function expectItemScreen(page: Page, row: Locator): Promise<void> {
+  await expect(page).toHaveURL(/\/items\/[^/]+$/);
+  await expect(toggleOf(row)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
 // 一覧の応答を、途中で書き換える。
 async function rewriteList(
   page: Page,
@@ -115,6 +123,10 @@ async function recordTops(target: Locator): Promise<() => Promise<number[]>> {
     };
   });
   return () => recorder.evaluate(({ stop }) => stop());
+}
+
+function topOf(target: Locator): Promise<number> {
+  return target.evaluate((element) => element.getBoundingClientRect().top);
 }
 
 // 位置が上へ、途中を通って移ったことを確かめる。
@@ -178,6 +190,7 @@ test("deciding how a check runs saves the schedule and approves the command", as
     row.getByText("切れたリンクを、今の URL に直してください。"),
   ).toBeVisible();
   await expect(row).toHaveAccessibleDescription("まだ設定していません");
+  await expect(row.getByText("最近の結果")).toHaveCount(0);
 
   await row.getByRole("button", { name: "流し方を設定" }).click();
   const dialog = page.getByRole("dialog", { name: "定期の確認の設定" });
@@ -201,6 +214,9 @@ test("deciding how a check runs saves the schedule and approves the command", as
 
   await expect(dialog).toBeHidden({ timeout: CONFIG_READ_MS });
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
+  // 流し方を決めると、まだ流していないことが出る。
+  await expect(row.getByText("最近の結果")).toBeVisible();
+  await expect(row.getByText("まだ流していません")).toBeVisible();
   await page.reload();
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
 });
@@ -238,6 +254,39 @@ test("a check whose item is not finished tells why it does not run at once", asy
   ).toBeVisible();
   await expect(last).toContainText("作業項目を足した");
   expect(await listItems(factory.url)).toHaveLength(before.length);
+});
+
+test("the results of an open row lead to the item that a round added, until the item is deleted", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "依存の脆弱性");
+  const results = row.getByRole("listitem");
+  await expect(results).toHaveText([
+    /作業項目を足した #\d+$/,
+    /問題なし$/,
+    /動かせない（setup が失敗した）$/,
+    /問題なし$/,
+  ]);
+
+  // Chromium は、印を消した一覧も一覧と数えるので、WebKit のための role を、属性で確かめる。
+  await expect(row.locator("ol")).toHaveAttribute("role", "list");
+
+  await results.getByRole("link", { name: /^作業項目 #\d+$/ }).press("Enter");
+
+  await expectItemScreen(page, row);
+  // 戻ると行は閉じているが、その行の名前から続けられる。
+  await page.goBack();
+  await expect(toggleOf(row)).toBeFocused();
+  await expect(toggleOf(row)).toHaveAttribute("aria-expanded", "false");
+  await page.goForward();
+  await expectItemScreen(page, row);
+  const id = new URL(page.url()).pathname.replace("/items/", "");
+  await deleteItem(factory.url, id);
+
+  await openRow(page, factory.url, "依存の脆弱性");
+  await expect(results.first()).toHaveText(/作業項目を足した$/);
+  await expect(results.getByRole("link")).toHaveCount(0);
 });
 
 test("a command that changed waits until the user approves the new one", async ({
@@ -528,6 +577,56 @@ test("a notification opens its row, and does no harm when the row is gone", asyn
   ).toHaveCount(0);
 });
 
+test("a notification opened on a work item does not pass through the row that added it", async ({
+  factory,
+  page,
+}) => {
+  const added = await openRow(page, factory.url, "依存の脆弱性");
+  await added
+    .getByRole("listitem")
+    .getByRole("link", { name: /^作業項目 #\d+$/ })
+    .press("Enter");
+  await expectItemScreen(page, added);
+  const itemUrl = page.url();
+
+  const target = {
+    productId: PRODUCT_ID,
+    repository: "acme/store-web",
+    name: "行末の空白",
+  };
+  const heading = page.getByRole("heading", { level: 1, name: "定期の確認" });
+  for (const { name, focused } of [
+    { name: target.name, focused: rowOf(page, target.name) },
+    // 指す行がなければ、見出しが受ける。
+    { name: "もうない確認", focused: heading },
+  ]) {
+    await openScreen(page, itemUrl, /./);
+    const passed = await page.evaluateHandle(() => {
+      const names: (string | null)[] = [];
+      document.addEventListener("focusin", ({ target: element }) => {
+        if (element instanceof HTMLElement) {
+          names.push(element.getAttribute("data-scheduled-check"));
+        }
+      });
+      return names;
+    });
+    // 通知の Service Worker と同じく、アプリの中の移動で開く。
+    await page.evaluate(
+      (path) => {
+        history.pushState(null, "", path);
+        dispatchEvent(new PopStateEvent("popstate"));
+      },
+      scheduledCheckPath({ ...target, name }),
+    );
+
+    await expect(focused).toBeFocused();
+    // 行の名前のボタンは、どれもフォーカスを受けない。
+    const names = await passed.jsonValue();
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((key) => key !== null)).toEqual([]);
+  }
+});
+
 test("the list below glides when the last row of a group leaves", async ({
   factory,
   page,
@@ -557,6 +656,38 @@ test("the list below glides when the last row of a group leaves", async ({
   approved = true;
   await expect(attention).toHaveCount(0, { timeout: 20_000 });
   expectGlide(await stop());
+});
+
+test("the list below glides when the results go with a deleted setting and come back", async ({
+  factory,
+  page,
+}) => {
+  // 押すときに画面が流れると、下の行の動きと見分けられないので、流れない高さにする。
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  const row = await openRow(page, factory.url, "依存の脆弱性");
+  const results = row.getByRole("listitem");
+  await expect(results).toHaveCount(4);
+  const below = rowOf(page, "行末の空白");
+
+  const stopLeaving = await recordTops(below);
+  const topBefore = await topOf(below);
+  await row.getByRole("button", { name: "設定を削除" }).press("Enter");
+  await expect(results).toHaveCount(0);
+  // 流したことがあるので、項目ごと消え、「まだ流していません」とは言わない。
+  await expect(row.getByText("最近の結果")).toHaveCount(0);
+  await expect(row.getByText("まだ流していません")).toHaveCount(0);
+  expectGlide(await stopLeaving());
+
+  const stopReturning = await recordTops(below);
+  const topWithout = await topOf(below);
+  await page.getByRole("button", { name: "元に戻す" }).press("Enter");
+  await expect(results).toHaveCount(4, { timeout: CONFIG_READ_MS });
+  await expect(row.getByText("最近の結果")).toBeVisible();
+  await expect(row.getByText("まだ流していません")).toHaveCount(0);
+  // 項目は動きの初めから見えるので、下の行が元の位置へ戻り終えるのを待つ。
+  expect(topWithout).toBeLessThan(topBefore);
+  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
+  expectGlide((await stopReturning()).toReversed());
 });
 
 test("the list below glides when the reason in a row goes away", async ({

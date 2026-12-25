@@ -359,6 +359,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - 定期の確認（`tools/showcase/products.ts`）
   - 見るのは、`/scheduled-checks` である
   - 「ストア」の行は、状態を1つずつ見せる
+    - 「依存の脆弱性」は、開くと、最近の結果が4件並ぶ
   - 「ブログ」の「リンク切れ」は、「ストア」と同じ名前で、動かせずに要対応になっている
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
   - 開いたまま、閉じている途中、閉じられなかった
