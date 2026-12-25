@@ -1,4 +1,5 @@
 import type { FactorySettings } from "@/client/features/factory/api/factory-api";
+import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 
 /** モデルの別名。 */
 type LaunchModel = NonNullable<FactorySettings["agentModel"]>;
@@ -193,6 +194,25 @@ export function shownRows(choices: LaunchChoices): readonly ModelRow[] {
  */
 export const BASE_NOTE =
   "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
+
+/**
+ * effort を指定していない最近の実行で使われた値の文を作る。「effort」の選択欄の下に添える。
+ *
+ * 「指定しない」の間だけ出す。値を選んでいる間は、選んだ値で動くので、伝えることがないため。
+ *
+ * @param choices 今の6つの設定。
+ * @param recent モデルごとの、最近使われた値。読めなかったときは null。
+ * @returns 添える文。値を選んでいるときと、記録がないか読めなかったときは undefined。
+ */
+export function recentEffortsNote(
+  choices: LaunchChoices,
+  recent: RecentEfforts | null,
+): string | undefined {
+  if (choices.agentEffort !== null) return undefined;
+  if (recent === null || recent.length === 0) return undefined;
+  const pairs = recent.map(({ model, effort }) => `${model} は ${effort}`);
+  return `最近の実行で使われた effort: ${pairs.join("、")}`;
+}
 
 /**
  * 選んだ値を、設定への変更にする。

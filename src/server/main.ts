@@ -82,6 +82,7 @@ import {
 } from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
+import { createGetRecentEfforts } from "@/server/application/get-recent-efforts";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createGetWorkspaceUsage } from "@/server/application/get-workspace-usage";
@@ -2585,6 +2586,10 @@ const apiUseCases: ApiUseCases = {
       registry,
     }),
     clock: systemClock,
+  }),
+  // 設定の「effort」の行が、「指定しない」の間に添える値を読む。MCP の入口には渡さない。
+  getRecentEfforts: createGetRecentEfforts({
+    runLaunches: runLaunchRepository,
   }),
   // 更新の準備のために、新しい作業の開始を止める。止めたときもやめたときも、着手の確かめを急がせる。MCP の入口には渡さない。
   setFactoryHold: createSetFactoryHold({

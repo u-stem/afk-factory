@@ -668,6 +668,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getLastAway: () => null,
     getDataLocation: async () => DATA_LOCATION,
     getWorkspaceUsage: async () => ({ workspaceBytes: 4_400_000_000 }),
+    getRecentEfforts: () => [],
     listLeftoverIssues: () => [],
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
@@ -11791,6 +11792,26 @@ describe("GET /api/data-location/usage", () => {
     const result = await send(useCases, "/api/data-location/usage");
 
     expect(result.body).toEqual({ workspaceBytes: null });
+  });
+});
+
+describe("GET /api/recent-efforts", () => {
+  test("returns the model and the effort of each pair, and nothing else", async () => {
+    const pair = { model: "claude-opus-5-6", effort: "medium" };
+    const stored = { ...pair, extra: "x" };
+    const useCases = fakeUseCases({ getRecentEfforts: () => [stored] });
+
+    expect(await send(useCases, "/api/recent-efforts")).toEqual({
+      status: 200,
+      body: { efforts: [pair] },
+    });
+  });
+
+  test("returns an empty list when there is no record", async () => {
+    expect(await send(fakeUseCases(), "/api/recent-efforts")).toEqual({
+      status: 200,
+      body: { efforts: [] },
+    });
   });
 });
 

@@ -17,6 +17,7 @@ import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
 import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
 import { ParallelRunsRow } from "@/client/features/factory/components/parallel-runs-row";
@@ -289,23 +290,28 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
 // 起動のモデルと effort の行。選んだらすぐ保存する(`useLaunchChoices`)。
 function LaunchChoiceSettingRows({
   settings,
+  recentEfforts,
 }: {
   settings: Factory["settings"];
+  recentEfforts: RecentEfforts | null;
 }) {
   const { choices, choose } = useLaunchChoices(launchChoicesOf(settings));
   return (
     <LaunchChoiceRows
       choices={choices}
       onChoose={(key, raw) => void choose(key, raw)}
+      recentEfforts={recentEfforts}
     />
   );
 }
 
 function AgentSettingRows({
   factory,
+  recentEfforts,
   keepAwake,
 }: {
   factory: Factory;
+  recentEfforts: RecentEfforts | null;
   keepAwake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
@@ -320,7 +326,10 @@ function AgentSettingRows({
         fields={LIMIT_FIELDS}
         initial={settings}
       />
-      <LaunchChoiceSettingRows settings={settings} />
+      <LaunchChoiceSettingRows
+        settings={settings}
+        recentEfforts={recentEfforts}
+      />
       <NumberSettingRow
         title="新しく着手しない使用率"
         description="枠ごとに使用率がその枠の値に達したら、下がるまで新しく着手しません。5時間の枠以外の枠は週の枠の値を使います。"
@@ -366,18 +375,25 @@ function AgentSettingRows({
  * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。モデルと effort の選択と、同時に進める数の選択は、選んだらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
+ * `recentEfforts` は、effort を指定していない最近の実行で使われた値。このページのルートの loader が読む。読めなければ null で、添える文を出さない。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
 export function AgentSettings({
   factory,
+  recentEfforts,
   keepAwake,
 }: {
   factory: Factory | null;
+  recentEfforts: RecentEfforts | null;
   keepAwake: SwitchState;
 }) {
   return factory === null ? (
     <SettingsLoadFailed message="エージェントの設定を読めませんでした。" />
   ) : (
-    <AgentSettingRows factory={factory} keepAwake={keepAwake} />
+    <AgentSettingRows
+      factory={factory}
+      recentEfforts={recentEfforts}
+      keepAwake={keepAwake}
+    />
   );
 }

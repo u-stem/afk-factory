@@ -26,6 +26,7 @@ import { dataLocationRoutes } from "@/server/presentation/routes/data-location";
 import { factoryRoutes } from "@/server/presentation/routes/factory";
 import { metricsRoutes } from "@/server/presentation/routes/metrics";
 import { productRoutes } from "@/server/presentation/routes/products";
+import { recentEffortRoutes } from "@/server/presentation/routes/recent-efforts";
 import { runRoutes } from "@/server/presentation/routes/runs";
 import {
   signInCodeRoutes,
@@ -140,6 +141,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", factoryRoutes(useCases))
     .route("/", awayRoutes(useCases))
     .route("/", dataLocationRoutes(useCases))
+    .route("/", recentEffortRoutes(useCases))
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))

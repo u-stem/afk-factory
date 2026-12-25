@@ -165,6 +165,24 @@ export function createSqliteRunLaunchRepository(
     listUntotaled: ({ afterId, limit }) =>
       untotaled(gt(runLaunches.id, afterId), limit),
 
+    listRecentTotalsWithoutEffort: (limit) =>
+      db
+        .select({ callTotals: runLaunches.callTotals })
+        .from(runLaunches)
+        .where(
+          and(
+            isNull(runLaunches.requestedEffort),
+            isNotNull(runLaunches.callTotals),
+          ),
+        )
+        .orderBy(desc(runLaunches.id))
+        .limit(limit)
+        .all()
+        .flatMap(({ callTotals }) => {
+          const totals = storedCallTotalsOf(callTotals);
+          return totals === null ? [] : [totals];
+        }),
+
     findLastOfSession(runId, sessionId) {
       const row = db
         .select({

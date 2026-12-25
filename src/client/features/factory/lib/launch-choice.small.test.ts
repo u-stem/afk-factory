@@ -13,6 +13,7 @@ import {
   MODEL_CHOICES,
   MODEL_ROWS,
   modelOptions,
+  recentEffortsNote,
   selectName,
   selectValue,
   shownRows,
@@ -263,6 +264,32 @@ describe("choiceChanges", () => {
 
   test("is undefined for a word that is not an effort", () => {
     expect(choiceChanges("agentEffort", "opus")).toBeUndefined();
+  });
+});
+
+describe("recentEffortsNote", () => {
+  const RECENT = [
+    { model: "claude-opus-5-6", effort: "medium" },
+    { model: "claude-sonnet-5-6", effort: "high" },
+  ];
+
+  test("lists the effort of each model while no effort is chosen", () => {
+    expect(recentEffortsNote(NOTHING, RECENT)).toBe(
+      "最近の実行で使われた effort: claude-opus-5-6 は medium、claude-sonnet-5-6 は high",
+    );
+  });
+
+  test("is not shown while an effort is chosen", () => {
+    expect(
+      recentEffortsNote({ ...NOTHING, agentEffort: "high" }, RECENT),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    ["there is no record", []],
+    ["the efforts could not be read", null],
+  ])("is not shown when %s", (_case, recent) => {
+    expect(recentEffortsNote(NOTHING, recent)).toBeUndefined();
   });
 });
 
