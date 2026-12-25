@@ -4,6 +4,7 @@ import type { Factory } from "@/client/features/factory/api/factory-api";
 import {
   factoryStatusLine,
   type StatusLine,
+  withoutInternalErrorSurge,
 } from "@/client/features/factory/lib/factory-status-line";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
@@ -467,6 +468,26 @@ describe("factoryStatusLine", () => {
       link: { kind: "stats_failures" },
       tone: "notice",
     };
+
+    test("gives way to what stops the factory on the away screen", () => {
+      const surging = autoRunning({
+        idleReason: "review_backlog",
+        attention: [SURGE],
+      });
+
+      expect([
+        factoryStatusLine(withoutInternalErrorSurge(surging), NOW),
+        factoryStatusLine(
+          withoutInternalErrorSurge(idleFactory({ attention: [SURGE] })),
+          NOW,
+        ),
+        withoutInternalErrorSurge(null),
+      ]).toEqual([
+        factoryStatusLine(autoRunning({ idleReason: "review_backlog" }), NOW),
+        null,
+        null,
+      ]);
+    });
 
     test("leads to the failures of the stats, even while auto run is off", () => {
       expect(

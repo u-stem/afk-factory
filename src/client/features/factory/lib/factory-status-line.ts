@@ -68,6 +68,26 @@ function idleOrSurgeLine(factory: Factory, now: Date): StatusLine | null {
 }
 
 /**
+ * 内部エラーの急増を除いた、ファクトリーの状態を作る。離席中の幕の注記が使う。
+ *
+ * 急増では何も止まっていない。幕の注記は1つだけなので、止まっている理由と、自動進行が切れていることを、隠さないため。
+ *
+ * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
+ * @returns 急増を人の出番から除いた状態。
+ */
+export function withoutInternalErrorSurge(
+  factory: Factory | null,
+): Factory | null {
+  if (factory === null) return null;
+  return {
+    ...factory,
+    attention: factory.attention.filter(
+      ({ kind }) => kind !== "internal_error_surge",
+    ),
+  };
+}
+
+/**
  * ファクトリーの知らせに出す1行を決める。1つだけ出し、ログインの問題を一番先に出す。
  *
  * 優先の順: 更新でサーバーが止まっていること、ログインなし、ログインの期限切れ、更新しているとき、新しい作業の開始を止めていること、人が直す着手しない理由、内部エラーの急増、ほかの着手しない理由、失敗の繰り返し、ログインの期限が近い。
