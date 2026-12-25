@@ -1558,7 +1558,7 @@ async function tryReadRangeChanges(
  * 1. 範囲の起点(`base_sha`)の後から検証した HEAD までを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed`
  * 2. push の向き先を確かめ、範囲の起点の後の差分が CI のファイルに触れるときは、実行を一時停止にする(`publish` と同じ決まり)
  * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。ファクトリーが並べた依頼(`isAutomaticRequest`)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
- *    - 頼まれていない衝突の解消だけを push するところなら、違うか読めないときに、push せず、答えだけで成功にする(`endsBeforePush`)
+ *    - 頼まれていない衝突の解消か、落ちた CI の修正のための取り込みだけを push するところなら、違うか読めないときに、push せず、答えだけで成功にする(`endsBeforePush`)
  * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
@@ -1796,7 +1796,7 @@ async function publishRevision(
 }
 
 // 始めるときに確かめた後も、承認と自動マージは変わりうるので、push の前に、もう一度確かめる。push せずに実行を終えたら true。
-// 頼まれていない衝突の解消だけを push する実行は、push せずに、答えだけで終える。依頼への答えにコミットは要らず、承認済みの PR に足すコミットは誰も頼んでいないため。ファクトリーが並べた指摘だけの依頼も、すべて見送れば、ここに入る。
+// 頼まれていない衝突の解消か、落ちた CI の修正のための取り込みだけを push する実行は、push せずに、答えだけで終える(`endingWithoutPush`)。依頼への答えにコミットは要らず、承認済みの PR に足すコミットは誰も頼んでいないため。ファクトリーが並べた指摘だけの依頼も、すべて見送れば、ここに入る。
 // ファクトリーが並べた依頼で、解消か直しを push するものは、失敗にする。
 // 人が頼んだ直しがある実行は、止めない。解消と直しは1つの木で検証したので、解消だけを外せず、止めると直しも失うため。
 function endsBeforePush(
@@ -1806,8 +1806,8 @@ function endsBeforePush(
 ): boolean {
   const { deps, run } = context;
   const { prNumber } = pullRequestOf(run);
-  const reason = publishedReason(context, request);
-  if (reason === "pr_updated") {
+  const reason = endingWithoutPush(context, request);
+  if (reason === undefined) {
     if (isAutomaticRequest(request)) {
       rejectUnsafeReviewState(
         prNumber,
@@ -1822,12 +1822,43 @@ function endsBeforePush(
   const problems = unsafeReviewProblems(status);
   if (problems.length === 0) return false;
   deps.log(
-    `Run ${run.id} ends with its replies and does not push the resolution that nobody asked for, because pull request #${prNumber} ${problems.join(" and ")}`,
+    `Run ${run.id} ends with its replies and does not push the merge that nobody asked for, because pull request #${prNumber} ${problems.join(" and ")}`,
   );
   // push しないので、答えだけで終えた実行と同じに、段階を実装で終える。
   setPhase(context, "implementing");
+  clearCiFixReplies(context, request);
   finishAnswered(context, reason);
   return true;
+}
+
+// 人が頼んだ直しも解消もなく、push しなくても依頼に答えたことになる実行の、終わり方。push しないと頼みを果たせなければ undefined。
+// 落ちた CI の修正のために取り込んだ実行では、CI の修正を除いた答えで決める。CI の修正は、誰も頼んでいないため。
+// ファクトリーが並べた中身だけの依頼は、CI の修正を push するなら、答えるべき人の依頼がないので、当たらない。
+function endingWithoutPush(
+  context: RunContext,
+  request: ChangeRequest,
+): NoCommitEnding | undefined {
+  if (!mergedForCi(context.resolution, request)) {
+    const reason = publishedReason(context, request);
+    return reason === "pr_updated" ? undefined : reason;
+  }
+  if (isAutomaticRequest(request) || asksToResolveConflict(request.entries)) {
+    return undefined;
+  }
+  return judgeNoCommitEnding(
+    request.entries.flatMap(({ kind, reply }) =>
+      isCiEntryKind(kind) || reply === null ? [] : [reply.kind],
+    ),
+  );
+}
+
+// push しなかった CI の修正に、直したという答えを残さない。
+function clearCiFixReplies(context: RunContext, request: ChangeRequest): void {
+  const fixed = request.entries.filter(
+    ({ kind, reply }) => isCiEntryKind(kind) && reply?.kind === "fix",
+  );
+  if (fixed.length === 0) return;
+  context.deps.changeRequests.clearReplies(fixed.map(({ id }) => id));
 }
 
 // push した実行を確認待ちへ戻す理由。

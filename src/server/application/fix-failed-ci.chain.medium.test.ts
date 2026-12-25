@@ -442,6 +442,7 @@ function setUp() {
     failRead: (read: number) => {
       unreadableRead = read;
     },
+    endReason: () => workItems.lastStatusChange("item-1")?.reason,
     conflict: () => {
       conflicted = true;
     },
@@ -1012,6 +1013,94 @@ describe("a failure that the combination with the default branch caused", () => 
     expect(world.pushes).toEqual([SEALED]);
     expect(world.tasks[0]).toContain("組み合わせが原因とみています");
     expect(world.tasks[0]).not.toContain("承認を読めないので");
+  });
+
+  const APPROVED: [string, (world: ReturnType<typeof setUp>) => void] = [
+    "the pull request is approved",
+    (world) => world.approve(),
+  ];
+  const AUTO_MERGED: [string, (world: ReturnType<typeof setUp>) => void] = [
+    "auto-merge is set",
+    (world) => world.setAutoMerge(),
+  ];
+
+  describe.each([APPROVED, AUTO_MERGED])(
+    "when %s while the agent works",
+    (_name, happens) => {
+      test.each([
+        ["with a commit", false],
+        ["without a commit", true],
+      ])(
+        "pushes nothing next to a question, %s",
+        async (_commit, commitless) => {
+          const world = combined();
+          await world.watch();
+          world.ask("Why?");
+          if (commitless) world.addNoCommits();
+          world.replyWith("fix", "answer");
+          world.during(() => happens(world));
+
+          await world.start();
+          await world.watch();
+
+          expect(world.results()).toEqual([["succeeded", null]]);
+          expect(world.pushes).toEqual([]);
+          expect(world.endReason()).toBe("request_answered");
+          // push しなかった修正に、直したという答えを残さない。
+          expect(world.replies()).toEqual([
+            ["auto_ci", undefined, undefined],
+            ["screen", "answer", "Fixed it."],
+          ]);
+          expect(world.repairs()).toEqual([["a", "gave_up", "fix_not_pushed"]]);
+        },
+      );
+
+      test("still pushes the change that a person asked for", async () => {
+        const world = combined();
+        await world.watch();
+        world.ask("Rename it");
+        world.during(() => happens(world));
+
+        await world.start();
+
+        expect(world.pushes).toEqual([SEALED]);
+        expect(world.endReason()).toBe("pr_updated");
+      });
+
+      test("still pushes the resolution that a person asked for", async () => {
+        const world = combined();
+        await world.watch();
+        world.askToResolve();
+        world.replyWith("fix", "answer");
+        world.during(() => happens(world));
+
+        await world.start();
+
+        expect(world.pushes).toEqual([SEALED]);
+      });
+
+      test("fails when nobody asked for anything", async () => {
+        const world = combined();
+        world.during(() => happens(world));
+
+        await world.pass();
+
+        expect(world.results()).toEqual([["failed", "review_state_unsafe"]]);
+        expect(world.pushes).toEqual([]);
+      });
+    },
+  );
+
+  test("pushes the fix next to a question while nobody approved", async () => {
+    const world = combined();
+    await world.watch();
+    world.ask("Why?");
+    world.replyWith("fix", "answer");
+
+    await world.start();
+
+    expect(world.pushes).toEqual([SEALED]);
+    expect(world.endReason()).toBe("pr_updated");
   });
 
   test("drops the answer that an earlier preparation left for the resolution", async () => {
