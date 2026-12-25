@@ -5,7 +5,10 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
 
 import type { SecondarySessionRole } from "@/server/domain/run-session";
-import type { LimitedStage } from "@/server/domain/stage-limits";
+import {
+  LIMITED_STAGES,
+  type LimitedStage,
+} from "@/server/domain/stage-limits";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   prClaimChecks,
@@ -404,12 +407,19 @@ describe("the search for the runs that failed at a limit", () => {
       expect(plans.some((row) => row.includes("runs_limit_stop_idx"))).toBe(
         true,
       );
-      expect(plans.filter((row) => row.includes("SCAN run_sessions"))).toEqual(
-        [],
-      );
     },
   );
 });
+
+// 起動の表は、1つの実行に何行もあり、どの表よりも速く増える。
+test.each(LIMITED_STAGES)(
+  "the search for the records of %s never scans the sessions",
+  (stage) => {
+    expect(
+      plansOf(stage).filter((row) => row.includes("SCAN run_sessions")),
+    ).toEqual([]);
+  },
+);
 
 describe("what a record of a stage holds", () => {
   test("the design leaves out the answer to the refutation", () => {
