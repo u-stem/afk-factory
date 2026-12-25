@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildReport, conclude } from "./report";
+import { buildReport, conclude, JOB_LOG_SHAPE_PROBLEMS } from "./report";
 import type { Call, ReadResult } from "./run-reads";
 
 // ジョブのログを読んだ、1つの読み出しの結果。
@@ -159,6 +159,16 @@ describe("conclude", () => {
       conclude({ ...NOTHING, picked: false, discovered: [second], real: [] }),
     ).toEqual(expected);
   });
+
+  test.each(Object.values(JOB_LOG_SHAPE_PROBLEMS))(
+    "takes a job log of another form for a problem (%s)",
+    (failure) => {
+      expect(conclude({ ...NOTHING, real: [{ ...PASSED, failure }] })).toEqual({
+        verdict: "problem",
+        problems: [`GitHub: reader.listIssues: ${failure}`],
+      });
+    },
+  );
 
   test("takes an alias of a query for the same key", () => {
     expect(

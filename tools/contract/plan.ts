@@ -8,6 +8,7 @@ import { COMMENT_BODY_QUERY } from "@/server/infrastructure/gh/gh-issues";
 import { HEAD_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-review-pull-requests";
 
 import type { ReadAdapters } from "./adapters";
+import { JOB_LOG_SHAPE_PROBLEMS } from "./report";
 import type { ReadRunner } from "./run-reads";
 
 /** 読む対象。 */
@@ -55,10 +56,10 @@ function jobLogProblem(
 ): string | undefined {
   const log = valueOf(answer);
   if (!log) return answered(answer);
-  if (log.steps.length === 0) return "no steps";
+  if (log.steps.length === 0) return JOB_LOG_SHAPE_PROBLEMS.noSteps;
   return /^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z /m.test(log.text)
     ? undefined
-    : "no line starts with a time";
+    : JOB_LOG_SHAPE_PROBLEMS.noTimes;
 }
 
 /**

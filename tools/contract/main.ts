@@ -184,7 +184,10 @@ async function main(): Promise<number> {
       fake: fake.results,
       wrongFakes,
     });
-    if (scheduled && problems.length > 0) console.log(problems.join("\n"));
+    if (problems.length > 0) {
+      say("\nTo repair:");
+      console.log(problems.join("\n"));
+    }
     return EXIT_CODES[verdict];
   } finally {
     rmSync(root, { recursive: true, force: true });

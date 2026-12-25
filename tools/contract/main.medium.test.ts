@@ -109,6 +109,19 @@ describe("the end of a contract check", () => {
   );
 
   test.concurrent(
+    "tells the field that GitHub does not know, when a person runs it",
+    async () => {
+      const { exitCode, stdout } = await run(UNKNOWN_FIELD, false);
+
+      expect(exitCode).toBe(1);
+      expect(stdout).toContain(
+        "To repair:\nGitHub: reader.listPullRequests: undefinedField PullRequest gone\n",
+      );
+    },
+    TIMEOUT_MS,
+  );
+
+  test.concurrent(
     "is 127 without gh",
     async () => {
       expect((await run(undefined, true)).exitCode).toBe(127);

@@ -16,6 +16,14 @@ import { ALIAS, diffShapes, shapeOf } from "./shape";
 export type Verdict = "passed" | "problem" | "unverified";
 
 /**
+ * ジョブのログの、答えの形の違い。アダプターは空にして進むので、スキーマの控えには残らない。
+ */
+export const JOB_LOG_SHAPE_PROBLEMS = {
+  noSteps: "no steps",
+  noTimes: "no line starts with a time",
+} as const;
+
+/**
  * 呼び出しの呼び名。同じ呼び名の答えを、本物と偽物で比べる。
  *
  * リポジトリ、番号、コミット、ブランチ、ログイン名は、呼び名に入れない。
@@ -184,6 +192,9 @@ function realProblems({ name, failure, schemaIssues, calls }: ReadResult) {
     : [
         ...schemaIssues.map((issue) => `schema: ${withoutNumbers(issue)}`),
         ...calls.flatMap(unknownNames),
+        ...Object.values(JOB_LOG_SHAPE_PROBLEMS).filter(
+          (problem) => problem === failure,
+        ),
       ];
   return causes.map((cause) => `GitHub: ${name}: ${cause}`);
 }
