@@ -80,6 +80,8 @@ const ANOTHER: AssistantQuestion = {
 
 type Setup = {
   readonly login?: LoginStatus | undefined;
+  /** ログインの答えを待たせるもの。呼ばれた順に使い、尽きたら待たせない。 */
+  readonly loginGates?: readonly Promise<void>[];
   readonly lastRateLimit?: RateLimitInfo;
   /** `hold.active` の答え。呼ばれた順に返し、尽きたら止めていない。 */
   readonly held?: readonly boolean[];
@@ -99,14 +101,17 @@ function setup(options: Setup = {}) {
   const errors: unknown[][] = [];
   const tokens = new Set<string>();
   const held = [...(options.held ?? [])];
+  const loginGates = [...(options.loginGates ?? [])];
   let folders = 0;
   let working = 0;
   const answerQuestion = createAnswerQuestion({
     status: {
-      login: async () =>
-        "login" in options
+      login: async () => {
+        await loginGates.shift();
+        return "login" in options
           ? options.login
-          : { loggedIn: true, expiresAt: LATER },
+          : { loggedIn: true, expiresAt: LATER };
+      },
       lastRateLimit: () =>
         options.lastRateLimit === undefined
           ? null
@@ -328,6 +333,26 @@ describe("a question that is refused", () => {
     gate.resolve({ ...COMPLETED, kind: "stopped" });
 
     expect([stopped, (await second).ok]).toEqual([true, true]);
+  });
+
+  test("does not let an earlier question stop the answer to a later one of the same conversation", async () => {
+    const login = Promise.withResolvers<void>();
+    const outcome = Promise.withResolvers<AssistantOutcome>();
+    const { ask, signals } = setup({
+      loginGates: [login.promise],
+      outcome: outcome.promise,
+    });
+    const earlier = ask();
+    const later = await ask();
+    login.resolve();
+    const refused = await Promise.race([earlier, Bun.sleep(0)]);
+    outcome.resolve(COMPLETED);
+
+    expect([later.ok, refused, signals[0]?.aborted]).toEqual([
+      true,
+      { ok: false, refusal: { reason: "assistant_busy" } },
+      false,
+    ]);
   });
 
   test("is not refused after the other question ended", async () => {
