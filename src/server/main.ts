@@ -215,6 +215,7 @@ import {
 } from "@/server/infrastructure/access-key";
 import { createAfkctlUpdateStarter } from "@/server/infrastructure/afkctl/afkctl-update-starter";
 import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
+import { createLastUpdateFile } from "@/server/infrastructure/afkctl/last-update-file";
 import {
   InvalidAfkctlPathError,
   resolveReleaseWatch,
@@ -1091,7 +1092,7 @@ const releaseWatch = createReleaseWatch({
 // 画面から始める更新。予約を受けて、動いている作業が終わるのを待ち、更新を始める。
 // 更新を始める口(`afkctl update --background`)は、見張りと同じ `afkctl` で、同じ条件のときだけ作る。
 // 見張りを動かさないサーバー(`bun dev`、版を固定した見本とテスト)は、更新を始める口も持たず、予約を断る。
-// 更新の記録は、サービスの定義が決めるデータのフォルダの `update.json` で、`afkctl` が書く。
+// 更新の記録と、前の更新が終わった時刻は、サービスの定義が決めるデータのフォルダの `update.json` と `last-update.json` で、`afkctl` が書く。
 // 動いているかの答えは、ファクトリーの状態(`Factory.inFlight`)と同じものを使う。待つ側と画面が、違う答えを見ないため。
 const updateRun = createUpdateRun({
   updates: releaseWatch,
@@ -1110,6 +1111,11 @@ const updateRun = createUpdateRun({
         }),
   hold: factoryHold,
   autoUpdate: () => settingsRepository.get().autoUpdate,
+  autoUpdateIntervalHours: () =>
+    settingsRepository.get().autoUpdateIntervalHours,
+  lastUpdate: createLastUpdateFile(
+    join(dirname(dirs.repos), "last-update.json"),
+  ),
   starts: createSqliteUpdateStarts(db),
   onError: errorLogger("Error in the memory of the update:"),
   log: logLine,

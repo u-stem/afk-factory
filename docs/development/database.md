@@ -2688,6 +2688,7 @@
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
 | `merged_audit`                   | integer | マージした PR を、監査の調査の項目として足すか。NOT NULL。0 か 1。既定値 0               |
 | `auto_update`                    | integer | 新しいリリースを、自動で更新するか。NOT NULL。0 か 1。既定値 0                           |
+| `auto_update_interval_hours`     | integer | 自動の更新の間に空ける時間。NOT NULL。0、1、3、6、12、24。0は空けない。既定値 3          |
 | `audit_item_product_id`          | text    | 作業項目の行き先のプロダクトの ID。NULL なら、作らない                                   |
 | `audit_item_repository`          | text    | 行き先のリポジトリの `owner/name`。NULL かは、上の列と同じ                               |
 | `agent_model`                    | text    | 基本のモデルの別名。NULL なら渡さない。値は下にある                                      |
@@ -2716,6 +2717,7 @@
   - `pre_pr_review`
   - `merged_audit`
   - `auto_update`
+  - `auto_update_interval_hours`
   - `commit_signature`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする

@@ -43,6 +43,7 @@ const ALL_CHANGED: FactorySettings = {
   prePrReview: true,
   mergedAudit: true,
   autoUpdate: true,
+  autoUpdateIntervalHours: 12,
   timeLimitMinutes: 30,
   budgetUsd: 2.5,
   usageThresholdPercent: 50,
@@ -226,6 +227,51 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(() => repository.get()).toThrow(
       "Invalid factory settings row: parallelWrites invalid_value",
     );
+  });
+
+  test("reads the update interval as 3 for a row saved without it, and leaves the other values", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, auto_update) VALUES (1, 1, 45, 7, 70, 4, 1)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get()).toEqual({
+      ...DEFAULT_FACTORY_SETTINGS,
+      autoRun: true,
+      timeLimitMinutes: 45,
+      budgetUsd: 7,
+      usageThresholdPercent: 70,
+      reviewBacklogLimit: 4,
+      autoUpdate: true,
+      autoUpdateIntervalHours: 3,
+    });
+  });
+
+  test("throws for a row with an update interval outside the list", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, auto_update_interval_hours) VALUES (1, 0, 60, 10, 80, 3, 2)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: autoUpdateIntervalHours invalid_value",
+    );
+  });
+
+  test("keeps the update interval before and after a change in the history", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    repository.update({ autoUpdateIntervalHours: 0 }, "api");
+
+    expect(history()).toMatchObject([
+      { key: "autoUpdateIntervalHours", before: 3, after: 0 },
+    ]);
   });
 
   test("reads the issue label prefix as afk for a row saved without it", () => {

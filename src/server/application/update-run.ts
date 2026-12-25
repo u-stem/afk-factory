@@ -1,5 +1,6 @@
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { Clock } from "@/server/application/ports/clock";
+import type { LastUpdate } from "@/server/application/ports/last-update";
 import type { UpdateRecords } from "@/server/application/ports/update-records";
 import type { UpdateStarter } from "@/server/application/ports/update-starter";
 import type { UpdateStarts } from "@/server/application/ports/update-starts";
@@ -9,6 +10,7 @@ import {
   AUTO_REFUSED_RETRY_LIMIT,
   AUTO_REFUSED_RETRY_MS,
   AUTO_WAIT_MS,
+  automaticUpdateWaitEndMs,
   RESERVATION_HOLD_SECONDS,
   type ResolvedUpdate,
   resolveUpdateView,
@@ -55,6 +57,7 @@ export type UpdateRun = {
    * - 新しい版があり、妨げがない
    * - 前の更新が終わっている(予約も、始めた更新も、動いていない)
    * - その版を、まだ始めていない。人が取り消した版でも、ない
+   * - 前の更新から、設定の間隔が過ぎている(前の更新の時刻が分からなければ、待たない)
    * 呼ぶ側が、動いている作業がないことを確かめてから呼ぶ。作業が動いている間に、予約して、止めることはしない。
    * 予約したら、すぐ新しい作業の開始を止める。更新は、見張り(`tick`)が、動いている処理が終わってから始める。
    *
@@ -107,11 +110,17 @@ export type UpdateRun = {
  * 断られた理由が、始める直前に動き出した処理かもしれないので、間を置いて、回数を限って、もう一度試す。
  * タグを残せなかったときと、読めなかったときは、自動では始めない。
  *
+ * 自動の更新は、前の更新が終わった時刻(`LastUpdate`)から、設定の間隔を空ける。
+ * 間隔を待つ間は、予約できないものとして答えるので、着手の確かめは、着手を控えない。
+ * 人の予約は、間隔を見ない。予約した後に間隔を延ばしても、その予約は消さない。
+ *
  * @param deps `updates` は新しい版の見張り。`records` は更新の記録。
  *   `starter` は更新を始める口で、更新を始められないサーバー(見張りがないもの)では undefined。
  *   `hold` は止める印の置き場。`busy` は、動いている作業があるか(自分と、見張りの確かめは数えない)。
  *   `server` は、動いているサーバーの版のコミットと、起動した時刻(ミリ秒)。
- *   `autoUpdate` は、自動の更新が入っているか。`starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`log` は、記憶が読めるようになったことの出し先。
+ *   `autoUpdate` は、自動の更新が入っているか。`autoUpdateIntervalHours` は、自動の更新の間に空ける時間(0 なら空けない)。`lastUpdate` は、前の更新が終わった時刻を読む口。
+ *   どれも確かめるたびに読むので、変えた設定は、次の確かめから効く。
+ *   `starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`log` は、記憶が読めるようになったことの出し先。
  *   `onMayStart` は、止めを置いた後と解いた後に呼ぶ。着手の確かめを急がせる。`isStopped` はサーバーを止めているか。
  */
 export function createUpdateRun(deps: {
@@ -121,6 +130,8 @@ export function createUpdateRun(deps: {
   readonly hold: Pick<FactoryHold, "set" | "clear" | "untilMs">;
   readonly busy: () => boolean;
   readonly autoUpdate: () => boolean;
+  readonly autoUpdateIntervalHours: () => number;
+  readonly lastUpdate: LastUpdate;
   readonly starts: UpdateStarts;
   readonly onError: (error: unknown) => void;
   readonly log: (message: string) => void;
@@ -203,7 +214,7 @@ export function createUpdateRun(deps: {
     return retry !== null && retry.tag === tag ? "retry" : "used";
   };
 
-  // 自動の更新が、今の版を始めうるか。自動の更新の入切、前の更新の終わり、断られた後の間は、見ない。
+  // 自動の更新が、今の版を始めうるか。自動の更新の入切、前の更新の終わり、前の更新からの間隔、断られた後の間は、見ない。
   // 何も変えない。画面の文(`automatic`)と、予約(`reserveAutomatic`)が、同じ条件を使うため。
   const automaticCandidate = (): {
     readonly tag: string;
@@ -249,7 +260,12 @@ export function createUpdateRun(deps: {
     ) {
       return null;
     }
-    return candidate;
+    const waitEndMs = automaticUpdateWaitEndMs({
+      intervalHours: deps.autoUpdateIntervalHours(),
+      lastEndedAtMs: deps.lastUpdate.endedAtMs(),
+      nowMs,
+    });
+    return waitEndMs === null ? candidate : null;
   };
 
   // 画面が示す状態にする。新しい版があるときは、自動で始めるかを添える。

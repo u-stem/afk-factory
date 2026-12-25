@@ -459,6 +459,26 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/upgrading.md",
+    `「更新の間隔」の時間（初めは${defaults.autoUpdateIntervalHours}時間）`,
+  ],
+  [
+    "docs/reference/upgrading.md",
+    `- 既定は${defaults.autoUpdateIntervalHours}時間です`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `既定は${defaults.autoUpdateIntervalHours}時間で、0 は空けない`,
+  ],
+  [
+    "docs/ui/settings.md",
+    `初めの値は「${defaults.autoUpdateIntervalHours}時間」である`,
+  ],
+  [
+    "docs/development/database.md",
+    `0は空けない。既定値 ${defaults.autoUpdateIntervalHours} `,
+  ],
+  [
+    "docs/guide/upgrading.md",
     `その後は${UPDATE_CHECK_INTERVAL_MS / MS_PER_MINUTE}分ごとに確かめます`,
   ],
   [

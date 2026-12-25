@@ -23,6 +23,7 @@ import {
   hasCommitSignature,
 } from "@/server/domain/commit-signature";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import { createLastUpdateFile } from "@/server/infrastructure/afkctl/last-update-file";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
@@ -436,6 +437,26 @@ describe("afkctl wrapper", () => {
         outcome: scenario,
       });
     });
+
+    test.each([
+      ["updating", false],
+      ["rolled-back", true],
+      ["refused", false],
+      ["unconfirmed", true],
+    ])(
+      "writes the time of the last update only when the service would have stopped (%s)",
+      async (scenario, written) => {
+        const { xdg, data } = serverFolders();
+        writeFileSync(fakes.afkctlUpdate, `${scenario}\n`);
+
+        await background({ XDG_DATA_HOME: xdg });
+
+        const endedAtMs = createLastUpdateFile(
+          join(data, "last-update.json"),
+        ).endedAtMs();
+        expect(endedAtMs !== null && endedAtMs <= Date.now()).toBe(written);
+      },
+    );
 
     test("gives a reason of its own to a record that ended", async () => {
       const { xdg, data } = serverFolders();

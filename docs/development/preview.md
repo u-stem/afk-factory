@@ -269,6 +269,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 「更新する」への答えは、一時フォルダの `fakes/afkctl-update` の1語で決まる
     - 見本の中身は `updating` である
     - 記録（`update.json`）は、サーバーのデータのフォルダに、偽の `afkctl` が1回だけ書く
+    - `rolled-back` と `unconfirmed` では、更新が終わった時刻（`last-update.json`）も書く
+      - 自動の更新は、その時刻から、設定の間隔を待つ
     - 書き換えたら、サーバーを起こし直さずに、次の「更新する」から効く
     - 書き換えた後に押すと、その状態になる
       - `updating`: 更新中の状態になる

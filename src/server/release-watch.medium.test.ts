@@ -606,3 +606,68 @@ describe("the update that the screen starts, on a real server", () => {
     STARTUP_TIMEOUT_MS,
   );
 });
+
+async function changeSettings(
+  url: string,
+  changes: Readonly<Record<string, boolean | number>>,
+): Promise<void> {
+  const response = await call(url, "api/factory/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+  if (response.status !== 204) {
+    throw new Error(`the settings were refused: ${await response.text()}`);
+  }
+}
+
+// 自動進行を入れた後の、着手の確かめが1回終わるのを待つ。
+// 着手しない理由は、回の終わりに記録される。自動進行が切れている間の回は、`auto_run_off` を残す。
+async function untilStartRound(url: string): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const body: unknown = await (await call(url, "api/factory")).json();
+    if (typeof body !== "object" || body === null || !("idleReason" in body)) {
+      throw new Error("the response has no idleReason");
+    }
+    if (body.idleReason !== null && body.idleReason !== "auto_run_off") return;
+    await Bun.sleep(50);
+  }
+  throw new Error("the start of work was not checked");
+}
+
+describe("the interval between automatic updates, on a real server", () => {
+  test(
+    "waits after the last update that afkctl wrote, and starts once the interval is 0",
+    async () => {
+      const { url, pid, folder } = await startUpdatable();
+      await writeFile(
+        join(folder, "data", "last-update.json"),
+        JSON.stringify({
+          format: 1,
+          at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        }),
+      );
+      // 自動進行も入れる。入れると、次の間隔を待たずに、着手の確かめが流れる。
+      await changeSettings(url, { autoUpdate: true, autoRun: true });
+      await untilStartRound(url);
+      // 予約していれば、`available` ではなくなる。更新を始めるのは見張りの次の回なので、引数の有無では、まだ分からない。
+      const waiting = await updateOf(url);
+
+      // 同時に進める数も変える。間隔だけの変更では、着手の確かめが、次の間隔まで流れない。
+      await changeSettings(url, {
+        autoUpdateIntervalHours: 0,
+        parallelRuns: 2,
+      });
+      await untilRecorded(folder);
+
+      expect([
+        waiting,
+        await readFile(join(folder, "background-args"), "utf8"),
+      ]).toEqual([
+        { kind: "available", tag: "v0.22.0" },
+        `update --background --server-pid ${pid}`,
+      ]);
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+});

@@ -62,6 +62,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   mergedAudit: "reference",
   auditItemDestination: "reference",
   autoUpdate: written("upgrading", "「自動で更新する」を入れると"),
+  autoUpdateIntervalHours: written("upgrading", "「更新の間隔」"),
 };
 
 // `afkctl` のコマンド。足すと、下のテストが、ここに足すまで落ちる。

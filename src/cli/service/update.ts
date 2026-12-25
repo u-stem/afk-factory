@@ -5,7 +5,9 @@ import { shellWord } from "@/cli/lib/shell";
 import { doneElapsed } from "@/cli/lib/step";
 import { toOneLine } from "@/cli/lib/text";
 import type { ServiceBackend, ServiceState } from "@/cli/service/backend";
+import { locationsOf } from "@/cli/service/definition";
 import type { ServerAnswer, ServiceHost } from "@/cli/service/host";
+import { keepingLastUpdate, lastUpdatePath } from "@/cli/service/last-update";
 import { makeLogDir } from "@/cli/service/log-dir";
 import {
   backendOf,
@@ -1141,6 +1143,7 @@ async function runUpdate(
  *
  * `report` があれば、段階が変わるたびに、記録に書き、どう終わっても、終わりの形を書く(`update-record.ts`)。
  * 記録を書けなくても、更新は止めない。
+ * サービスを止める段階に進んだ更新は、`report` がなくても、終わった時刻を残す(`last-update.ts`)。サーバーが、自動の更新の間隔を数えるため。
  * 終わりの形が、止めたまま(`left-stopped`)か、確かめられない(`unconfirmed`)なら、記録を書いた後に、macOS の通知を出す(`update-notify.ts`)。
  * 記録する更新は、取得の前からシグナルを見張り、サービスを外す前の区切りで、何も変えずに断る。
  *
@@ -1378,21 +1381,35 @@ async function checkOrUpdate(
   const mise = await requireTool(host, path, "mise");
   say.title(`${head.tag ?? head.commit.slice(0, 7)} → ${choice.release.tag}`);
   say.blank();
-  await runUpdate(
-    {
-      deps,
-      backend,
-      definition,
-      root,
-      git,
-      mise,
-      env: toolEnv(host, path, {}),
-      head,
-      release: choice.release,
-      record,
-    },
-    options.now,
-    early,
-    startedAt,
+  const { release } = choice;
+  // 自動、画面、端末の更新は、どれもここを通る。前の更新の時刻を、この1か所で残す。
+  const { dataDir } = locationsOf(
+    definition.installed.environment,
+    root,
+    host.home,
+  );
+  await keepingLastUpdate(
+    host,
+    lastUpdatePath(dataDir),
+    say.note,
+    record,
+    (kept) =>
+      runUpdate(
+        {
+          deps,
+          backend,
+          definition,
+          root,
+          git,
+          mise,
+          env: toolEnv(host, path, {}),
+          head,
+          release,
+          record: kept,
+        },
+        options.now,
+        early,
+        startedAt,
+      ),
   );
 }
