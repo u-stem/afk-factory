@@ -101,8 +101,8 @@ describe("the shape of the workflow", () => {
     expect(workflow.permissions.contents).toBe("read");
   });
 
-  test("runs the release only after the check and the plan", () => {
-    expect(workflow.jobs.release.needs).toEqual(["check", "plan"]);
+  test("runs the release only after the check, the e2e and the plan", () => {
+    expect(workflow.jobs.release.needs).toEqual(["check", "e2e", "plan"]);
   });
 
   test("uses no action in the job that can write", () => {
