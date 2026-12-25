@@ -40,6 +40,14 @@ test("overriding only the time limit of a product keeps the budget following the
   await expect(time).toHaveAccessibleDescription(
     "全体の値（60分）の代わりに使います",
   );
+
+  // 始められない工程の知らせは、出ている間だけ、両方の欄の説明になる。
+  const cannotStart = /設計の反証を始められません/;
+  await budget.fill("2");
+  await expect(time).toHaveAccessibleDescription(cannotStart);
+  await expect(budget).toHaveAccessibleDescription(cannotStart);
+  await budget.fill("");
+  await expect(budget).toHaveAccessibleDescription("全体に従います（$10.00）");
   await section.getByRole("button", { name: "保存" }).click();
 
   await expect

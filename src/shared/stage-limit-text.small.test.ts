@@ -190,6 +190,49 @@ describe("stageStartTexts", () => {
   });
 });
 
+describe("stageStartTexts for the flow that writes both documents", () => {
+  const both = (run: typeof RUN) =>
+    stageStartTexts(DEFAULTS, run, starts).filter((text) =>
+      text.includes("要件と設計の両方"),
+    );
+
+  // どちらか一方だけなら始められる間も、両方を書く流れは、2つの予備を残せないと始まらない。
+  test("speaks exactly when the run could write one document but not both", () => {
+    const runs = [
+      ...Array.from({ length: 31 }, (_, index) => ({
+        budgetUsd: index / 10,
+        timeLimitMinutes: 480,
+      })),
+      ...Array.from({ length: 31 }, (_, index) => ({
+        budgetUsd: 100,
+        timeLimitMinutes: index,
+      })),
+    ];
+    const { requirements } = stageLimitsOf(DEFAULTS);
+
+    const wrong = runs.filter((run) => {
+      const left = {
+        budgetUsd: run.budgetUsd,
+        timeMs: run.timeLimitMinutes * 60_000,
+      };
+      const starts = (after: readonly GateDocument[]) =>
+        documentCap(limitsWhileWriting("requirements", after, requirements), {
+          spent: { costUsd: 0, activeMs: 0 },
+          left,
+        }).kind === "cap";
+      return (starts([]) && !starts(["design"])) !== (both(run).length === 1);
+    });
+
+    expect(wrong).toEqual([]);
+  });
+
+  test("tells what the flow needs", () => {
+    expect(both({ timeLimitMinutes: 8, budgetUsd: 0.8 })).toEqual([
+      "1回の実行の上限が8分と0.8米ドルでは、要件と設計の両方を書く流れを始められません。後の工程の分を残すため、10分より多くと、1米ドルより多く要ります。",
+    ]);
+  });
+});
+
 describe("reviewTotalText", () => {
   test("is undefined while the total is not less than one reader", () => {
     expect(reviewTotalText(DEFAULTS)).toBeUndefined();

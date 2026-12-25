@@ -23,6 +23,7 @@ import type { CombinedChanges } from "@/server/application/run-work-item-sibling
 import { NO_MEASURE } from "@/server/application/split-parent-records";
 import type { ReviewDesign } from "@/server/domain/origin-request";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
+import type { StageLimits } from "@/server/domain/stage-limits";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -81,6 +82,8 @@ function setUp(
     readonly aspects?: readonly ReviewAspect[];
     readonly budgetLeft?: number;
     readonly timeLeft?: number;
+    /** 工程の上限のうち、既定から変えるもの。 */
+    readonly limits?: Partial<StageLimits>;
     /** 1人目が読んだ後の、実行の残り。省けば、減らない。 */
     readonly leftAfterFirst?: {
       readonly budgetUsd: number;
@@ -149,6 +152,7 @@ function setUp(
   };
   const context = fakeContext(NOW, {
     methods: [{ name: "afk-review-security.md", content: "Look at our keys." }],
+    stageLimits: { ...fakeContext(NOW).stageLimits, ...options.limits },
     usage: {
       ...fakeContext(NOW).usage,
       budgetLeft: () => afterFirst()?.budgetUsd ?? options.budgetLeft ?? 100,
@@ -501,6 +505,43 @@ describe("readChange with more aspects", () => {
     ]);
   });
 
+  test("plans more readers when the cap of the fix was lowered", async () => {
+    // 直しに残す分が1.5米ドルから0.5米ドルに減るので、既定では2人の残りで、3人になる。
+    const world = setUp([], {
+      budgetLeft: 2 + 1 + 0.9 * 2,
+      limits: { prePrFix: { capUsd: 0.5, capMs: 15 * 60_000 } },
+    });
+
+    await world.read();
+
+    expect(world.readers.list(AT)).toHaveLength(3);
+  });
+
+  test("shares the total that was set among the readers", async () => {
+    const world = setUp(
+      [
+        { ...THREE[0], costUsd: 1.5 },
+        { ...THREE[1], costUsd: 0.8 },
+        coordinated(),
+      ],
+      {
+        limits: {
+          prePrReview: { capUsd: 1.5, capMs: 8 * 60_000 },
+          prePrReviewTotal: { capUsd: 4, capMs: 20 * 60_000 },
+        },
+      },
+    );
+
+    await world.read();
+
+    // 4 - 2.3 - 1 = 0.7 では、3人目を起こさない。既定の5米ドルなら、起こす。
+    expect([
+      world.outcomes().at(-1),
+      world.opened[0]?.cap?.budgetUsd,
+      world.opened[0]?.cap?.timeMs,
+    ]).toEqual(["security: not_started", 1.5, 8 * 60_000]);
+  });
+
   test("caps an added reader at what is left after the coordinator", async () => {
     const world = setUp([
       { ...THREE[0], costUsd: 2 },
@@ -513,6 +554,23 @@ describe("readChange with more aspects", () => {
 
     // 5 - 2.8 - 1 = 1.2 が、3人目の残りである。
     expect(world.opened[2]?.cap?.budgetUsd?.toFixed(2)).toBe("4.00");
+  });
+
+  test("says that the stage, not the run, narrowed the cap of an added reader", async () => {
+    const world = setUp([
+      { ...THREE[0], costUsd: 2, activeMs: 10 * 60_000 },
+      { ...THREE[1], costUsd: 0.8, activeMs: 3.5 * 60_000 },
+      { ...THREE[2] },
+      coordinated(),
+    ]);
+
+    await world.read();
+
+    // 全体の残り(1.2米ドルと3.5分)が、1人の上限(1.5米ドルと5分)より小さい。実行の残りは、十分にある。
+    expect(world.opened[2]?.cap).toEqual({
+      budgetUsd: expect.closeTo(2.8 + 1.2),
+      timeMs: (13.5 + 3.5) * 60_000,
+    });
   });
 
   test("says for the money and the time that the run narrowed the cap of an added reader", async () => {

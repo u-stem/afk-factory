@@ -83,6 +83,7 @@ export function RunLimitsSection({
   const headingId = useId();
   const descriptionId = useId();
   const baseId = useId();
+  const notesId = useId();
   const router = useRouter();
   const { runLimits } = product;
   const [draft, setDraft] = useState<RunLimitsDraft>(() =>
@@ -227,10 +228,12 @@ export function RunLimitsSection({
                         }
                       }}
                       aria-invalid={invalid || undefined}
-                      // 全体に従うか上書きするかの文を、いつも結ぶ。誤りがあれば、誤りも結ぶ。
-                      aria-describedby={
-                        invalid ? `${modeId} ${errorId}` : modeId
-                      }
+                      // 全体に従うか上書きするかの文を、いつも結ぶ。始められない工程の知らせと、誤りは、出ている間だけ結ぶ。
+                      aria-describedby={[
+                        modeId,
+                        ...(startNotes.length === 0 ? [] : [notesId]),
+                        ...(invalid ? [errorId] : []),
+                      ].join(" ")}
                       inputMode={spec.inputMode}
                       autoComplete="off"
                       spellCheck={false}
@@ -254,7 +257,10 @@ export function RunLimitsSection({
             })}
           </div>
           <BelowFieldReveal show={startNotes.length > 0}>
-            <div className="space-y-1 pt-3 text-[13px] text-pretty text-muted-foreground tabular-nums">
+            <div
+              id={notesId}
+              className="space-y-1 pt-3 text-[13px] text-pretty text-muted-foreground tabular-nums"
+            >
               {startNotes.map((note) => (
                 <p key={note}>
                   <Phrases text={note} />

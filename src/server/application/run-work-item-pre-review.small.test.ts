@@ -39,6 +39,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { StageLimit } from "@/server/domain/stage-cap";
 import type { WorkItemKind } from "@/server/domain/work-item";
 import type { SplitSibling } from "@/server/domain/work-item-split";
 
@@ -98,6 +99,8 @@ type Options = {
   /** 実行の金額の残り(米ドル)。省くと、十分。数でなく Error なら、残りを数えるものが、その失敗を投げる。 */
   readonly budgetLeft?: number | Error;
   readonly timeLeft?: number | Error;
+  /** レビューの読み手1人の上限。省くと、既定。 */
+  readonly limit?: StageLimit;
   readonly initial?: readonly PrePrReview[];
   readonly roleRow?: RunSession;
   /** 報告を頼む起動ごとの答え。省くと、形に沿った報告を返す。 */
@@ -239,6 +242,10 @@ function setUp(options: Options = {}) {
     },
   };
   const base = fakeContext(NOW, {
+    stageLimits: {
+      ...fakeContext(NOW).stageLimits,
+      ...(options.limit === undefined ? {} : { prePrReview: options.limit }),
+    },
     item: { ...fakeContext(NOW).item, kind: options.kind ?? "feature" },
     ...(options.takenIn === true
       ? {
@@ -1611,6 +1618,21 @@ describe("reviewBeforePullRequest", () => {
 
       expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
         "reviewed",
+      ]);
+    });
+
+    // 残りは、既定の上限では始められず、下げた上限なら始められる額である。
+    test("starts and limits the reader with the cap that was set", async () => {
+      const world = setUp({
+        limit: { capUsd: 1, capMs: 4 * 60_000 },
+        budgetLeft: 1.5,
+        timeLeft: 9 * 60_000,
+      });
+
+      await world.run();
+
+      expect(world.opened.map(({ options }) => options?.cap)).toEqual([
+        { budgetUsd: 1, timeMs: 4 * 60_000 },
       ]);
     });
 

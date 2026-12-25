@@ -55,6 +55,8 @@ const STARTED: MutationTest = {
 type Options = {
   readonly mutation?: false;
   readonly timeLeft?: number | Error;
+  /** PR 前のレビューの時間の上限(ミリ秒)。省くと、既定。 */
+  readonly reviewMs?: number;
   readonly diffThrows?: Error;
   readonly clearThrows?: Error;
   readonly report?: MutationReportRead;
@@ -80,7 +82,15 @@ function setUp(options: Options = {}) {
   const logged: string[] = [];
   const tests = createFakeMutationTests(options.initial);
   const base = fakeContext(NOW);
+  const { prePrReview } = base.stageLimits;
   const context = fakeContext(NOW, {
+    stageLimits: {
+      ...base.stageLimits,
+      prePrReview: {
+        ...prePrReview,
+        capMs: options.reviewMs ?? prePrReview.capMs,
+      },
+    },
     usage: {
       ...base.usage,
       timeLeft: () => {
@@ -280,6 +290,11 @@ describe("runMutationTest", () => {
 
   test.each([
     ["the time left is short", { timeLeft: 20 * MINUTE - 1 }, "time_short"],
+    [
+      "the time left is short for the review time that was set",
+      { timeLeft: 30 * MINUTE - 1, reviewMs: 20 * MINUTE },
+      "time_short",
+    ],
     [
       "no time is left",
       { timeLeft: new RunFailure("time_exceeded", "used up") },

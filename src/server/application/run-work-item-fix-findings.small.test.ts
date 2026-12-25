@@ -146,6 +146,8 @@ type Options = {
   readonly answerThrows?: unknown;
   /** 検証のコマンドの結果。流した順に、通ったか。尽きたら通る。 */
   readonly checks?: readonly boolean[];
+  /** 検証のコマンド1回に掛かる時間(ミリ秒)。直しの分として流したものだけを、直しの合計に足す。省くと、0。 */
+  readonly checkMs?: number;
   /** はじめから持つ、実行の直しの記録。 */
   readonly fixes?: readonly PrePrReviewFix[];
   /** はじめから持つ、レビューの記録。省くと、検証済みのコミットの、指摘のある報告。 */
@@ -277,8 +279,10 @@ function setUp(options: Options = {}) {
         return options.budgetLeft ?? 100;
       },
       timeLeft: () => options.timeLeft ?? 100 * MS_PER_MINUTE,
-      runCommand: async (command) => {
+      runCommand: async (command, given) => {
         checkRuns.push(command);
+        spent.activeMs += options.checkMs ?? 0;
+        if (given?.forFix === true) fixSpent.activeMs += options.checkMs ?? 0;
         const ok = options.checks?.[check] ?? true;
         check += 1;
         return { ok, output: ok ? "" : "FAIL" };
@@ -1450,6 +1454,17 @@ describe("fixPrePrFindings", () => {
       await world.run();
 
       expect(recordOf(world)).toMatchObject({ costUsd: 1.4, activeMs: 7000 });
+    });
+
+    test("counts the time of the checks after the fix as time of the fix", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED, spend: { costUsd: 0.4, activeMs: 5000 } }],
+        checkMs: 3000,
+      });
+
+      await world.run();
+
+      expect(recordOf(world).activeMs).toBe(8000);
     });
 
     test("leaves out what a finished fix of another commit recorded", async () => {

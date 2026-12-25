@@ -1,10 +1,26 @@
 import type { Factory } from "@/shared/api-types";
 
 /**
- * 金額と時間の上限を変えられる工程の呼び名。設定の行の並びでもある。
+ * 金額と時間の上限を変えられる工程の並び。設定の行の並びでもある。
  *
- * 工程は、サーバーの `LIMITED_STAGES`(src/server/domain/stage-limits.ts)と同じ並びである。層の向きで import できないので、同じ値かを、テストで確かめる。
+ * サーバーの `LIMITED_STAGES`(src/server/domain/stage-limits.ts)と同じ並びである。層の向きで import できないので、同じ値かを、テストで確かめる。
  */
+export const LIMITED_STAGES = [
+  "requirements",
+  "design",
+  "refutation",
+  "refutationAnswer",
+  "mockup",
+  "prePrReview",
+  "prePrReviewTotal",
+  "prePrFix",
+  "claimCheck",
+] as const;
+
+/** 金額と時間の上限を変えられる工程。 */
+export type LimitedStage = (typeof LIMITED_STAGES)[number];
+
+/** 工程の呼び名。 */
 export const LIMITED_STAGE_LABELS = {
   requirements: "要件",
   design: "設計",
@@ -15,23 +31,7 @@ export const LIMITED_STAGE_LABELS = {
   prePrReviewTotal: "分けて読むレビューの全体",
   prePrFix: "指摘の直し",
   claimCheck: "本文の主張の判定",
-} as const;
-
-/** 金額と時間の上限を変えられる工程。 */
-export type LimitedStage = keyof typeof LIMITED_STAGE_LABELS;
-
-/** 工程の並び。設定の行の並びである。 */
-export const LIMITED_STAGES: readonly LimitedStage[] = [
-  "requirements",
-  "design",
-  "refutation",
-  "refutationAnswer",
-  "mockup",
-  "prePrReview",
-  "prePrReviewTotal",
-  "prePrFix",
-  "claimCheck",
-];
+} as const satisfies Record<LimitedStage, string>;
 
 /** 設定の API が返す、工程の上限の既定、範囲、工程を始めるのに要る残りの材料。 */
 export type LimitDefaults = Factory["limitDefaults"];
@@ -177,6 +177,30 @@ function shortKinds(
   });
 }
 
+// 始められない組を知らせる文。`name` は、始められないものの呼び名。
+function cannotStartText(
+  name: string,
+  start: StageStart,
+  limits: StageLimitValues,
+  run: RunLimitValues,
+): string | undefined {
+  const short = shortKinds(start, limits, run);
+  if (short.length === 0) return undefined;
+  const others = start.budgetUsd.parts
+    .filter((part) => part.stage !== start.stage)
+    .map((part) => `${LIMITED_STAGE_LABELS[part.stage]}と`)
+    .join("");
+  const now = short.map((item) => amountText(item.kind, item.run)).join("と");
+  const needed = short
+    .map(
+      (item) =>
+        `${amountText(item.kind, item.needed)}${item.exclusive ? "より多く" : "以上"}`,
+    )
+    .join("と、");
+  // 要件と設計は、上限の全部の分がなくても、狭めた額で始まる。要るのは、後の工程の分だけである。
+  return `1回の実行の上限が${now}では、${name}を始められません。${others}後の工程の分を残すため、${needed}${short.at(-1)?.exclusive === true ? "要ります" : "が要ります"}。`;
+}
+
 /**
  * 1回の実行の上限の全部を使っても、その工程を始められない組を知らせる文。
  *
@@ -195,26 +219,49 @@ export function stageStartText(
   starts: LimitDefaults["starts"],
 ): string | undefined {
   const start = starts.find((candidate) => candidate.stage === stage);
-  if (start === undefined) return undefined;
-  const short = shortKinds(start, limits, run);
-  if (short.length === 0) return undefined;
-  const others = start.budgetUsd.parts
-    .filter((part) => part.stage !== stage)
-    .map((part) => `${LIMITED_STAGE_LABELS[part.stage]}と`)
-    .join("");
-  const now = short.map((item) => amountText(item.kind, item.run)).join("と");
-  const needed = short
-    .map(
-      (item) =>
-        `${amountText(item.kind, item.needed)}${item.exclusive ? "より多く" : "以上"}`,
+  return start === undefined
+    ? undefined
+    : cannotStartText(LIMITED_STAGE_LABELS[stage], start, limits, run);
+}
+
+// 要件と設計の両方を書く流れだけが、始められないときの文。
+// この流れは、要件を始める前に、2つの予備を合わせて残す(サーバーの `limitsWhileWriting`)。片方も始められないときは、工程ごとの文が言うので、出さない。
+function bothDocumentsText(
+  limits: StageLimitValues,
+  run: RunLimitValues,
+  starts: LimitDefaults["starts"],
+): string | undefined {
+  const requirements = starts.find(({ stage }) => stage === "requirements");
+  const design = starts.find(({ stage }) => stage === "design");
+  if (
+    requirements === undefined ||
+    design === undefined ||
+    [requirements, design].some(
+      (start) => shortKinds(start, limits, run).length > 0,
     )
-    .join("と、");
-  // 要件と設計は、上限の全部の分がなくても、狭めた額で始まる。要るのは、後の工程の分だけである。
-  return `1回の実行の上限が${now}では、${LIMITED_STAGE_LABELS[stage]}を始められません。${others}後の工程の分を残すため、${needed}${short.at(-1)?.exclusive === true ? "要ります" : "が要ります"}。`;
+  ) {
+    return undefined;
+  }
+  const withDesign = (kind: "budgetUsd" | "timeMinutes") => ({
+    ...requirements[kind],
+    reserve: requirements[kind].reserve + design[kind].reserve,
+  });
+  return cannotStartText(
+    "要件と設計の両方を書く流れ",
+    {
+      ...requirements,
+      budgetUsd: withDesign("budgetUsd"),
+      timeMinutes: withDesign("timeMinutes"),
+    },
+    limits,
+    run,
+  );
 }
 
 /**
  * 1回の実行の上限の全部を使っても始められない、すべての工程の文。工程の並びの順にする。
+ *
+ * 要件と設計の両方を書く流れだけが始められないときは、その文を最後に足す。
  *
  * @param limits 工程の上限。打ちかけの値でもよい。
  * @param run 1回の実行の上限。打ちかけの値でもよい。
@@ -225,9 +272,12 @@ export function stageStartTexts(
   run: RunLimitValues,
   starts: LimitDefaults["starts"],
 ): readonly string[] {
-  return LIMITED_STAGES.flatMap(
-    (stage) => stageStartText(stage, limits, run, starts) ?? [],
-  );
+  return [
+    ...LIMITED_STAGES.map((stage) =>
+      stageStartText(stage, limits, run, starts),
+    ),
+    bothDocumentsText(limits, run, starts),
+  ].filter((text) => text !== undefined);
 }
 
 /**

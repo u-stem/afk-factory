@@ -16,6 +16,7 @@ import {
 import { drawMockup } from "@/server/application/run-work-item-mockup";
 import type { RunDesign } from "@/server/domain/design";
 import { MOCKUP_LIMITS } from "@/server/domain/design-mockup";
+import type { StageLimit } from "@/server/domain/stage-cap";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 
 const NOW = new Date("2026-12-25T09:00:00.000Z");
@@ -60,6 +61,8 @@ type Options = {
   readonly readThrows?: Error;
   readonly budgetLeft?: number;
   readonly timeLeft?: number;
+  /** 見本の上限。省くと、既定。 */
+  readonly limit?: StageLimit;
 };
 
 // 設計を記録した実行に、見本を頼む。返すのは、記録と、起動の頼みと、開いたセッション。
@@ -74,6 +77,10 @@ async function draw(options: Options = {}) {
   let ask = 0;
   const context = {
     ...base,
+    stageLimits: {
+      ...base.stageLimits,
+      ...(options.limit === undefined ? {} : { mockup: options.limit }),
+    },
     usage: {
       ...base.usage,
       budgetLeft: () => options.budgetLeft ?? 100,
@@ -162,6 +169,19 @@ describe("drawMockup", () => {
         budgetUsd: 2 + MOCKUP_LIMITS.capUsd,
         timeMs: 4000 + MOCKUP_LIMITS.capMs,
       },
+    ]);
+  });
+
+  // 残りは、既定の上限では始められず、下げた上限なら始められる額である。
+  test("starts and limits its session with the cap that was set", async () => {
+    const { opened } = await draw({
+      limit: { capUsd: 1, capMs: 4 * 60_000 },
+      budgetLeft: 1.6,
+      timeLeft: 10 * 60_000,
+    });
+
+    expect(opened.map((options) => options?.cap)).toEqual([
+      { budgetUsd: 2 + 1, timeMs: 4000 + 4 * 60_000 },
     ]);
   });
 

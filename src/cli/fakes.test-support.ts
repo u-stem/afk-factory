@@ -1,3 +1,9 @@
+/**
+ * CLI のテストが使う、偽のサーバーと入出力と、応答の見本。
+ *
+ * 本番のコードからは import しない。見本の型は、サーバーの応答の型から取るので、応答の形が変わると、ここが型検査で落ちる。
+ */
+
 import { afterEach } from "bun:test";
 
 import {
@@ -23,11 +29,6 @@ import type {
   WorkItemSummary,
 } from "@/shared/api-types";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
-/**
- * CLI のテストが使う、偽のサーバーと入出力と、応答の見本。
- *
- * 本番のコードからは import しない。見本の型は、サーバーの応答の型から取るので、応答の形が変わると、ここが型検査で落ちる。
- */
 import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 /** 偽のサーバーが受けた要求。 */
