@@ -129,9 +129,9 @@ export function stageLimitErrorText(
   const { min, max, integer } =
     kind === "TimeMinutes" ? ranges.timeMinutes : ranges.budgetUsd;
   const range = `${min} から ${max} の${integer ? "整数" : "数"}で入れてください`;
-  const why = `${amountText(kind, max)}は1回の実行の上限の最大です。0 にして工程を切ることはできません。`;
+  const why = `${amountText(kind, max)}は1回の実行の上限の最大です。`;
   return outOfRange
-    ? `${name}は ${range}。${why}`
+    ? `${name}は ${range}。${why}0 にして工程を切ることはできません。`
     : `${name}は数ではありません。${range}。${why}`;
 }
 
