@@ -18,7 +18,7 @@ import type {
  * 失敗を、どこで何が起きたかの文と一緒に、標準エラーに書く。内部エラーには数えない。
  *
  * 書く値は、`loggableError` が決める。
- * 例外を書くときは、数える口(`SourceErrorLog`)を使う。これを直に使うのは、例外でない知らせと、数えない例外(記録そのものの失敗、受け止めていない例外)だけである。
+ * 例外を書くときは、数える口(`SourceErrorLog`)を使う。これを直に使うのは、例外でない知らせと、数えない例外(記録そのものの失敗)と、書いてから別に数える例外(受け止めていない例外)だけである。
  *
  * @param message どこで何が起きたかの英語の文。
  * @param error 投げられた値か、添える値。
@@ -56,6 +56,8 @@ export type SourceErrorLog = {
   readonly errorNameLogger: (message: string) => (error: unknown) => void;
   /** 投げられた値を、書かずに数える。同じ失敗のログを抑えた回でも、件数に入れるために使う。 */
   readonly countError: (error: unknown) => void;
+  /** 投げられた値を、書かずに、その場で数える。すぐ後にプロセスが終わり、microtask を待てないときに使う。 */
+  readonly countErrorNow: (error: unknown) => void;
   /** 例外でなく値で返った失敗を、書かずに数える。 */
   readonly countFailure: (kind: ReturnedFailure) => void;
 };
@@ -63,7 +65,7 @@ export type SourceErrorLog = {
 /**
  * 内部エラーを、場所ごとに書いて数える口を作る。
  *
- * 保存は microtask で行う。呼び出し元のトランザクションが巻き戻っても、件数が消えないようにするため。
+ * 保存は、`countErrorNow` を除いて microtask で行う。呼び出し元のトランザクションが巻き戻っても、件数が消えないようにするため。
  * 保存に失敗しても投げず、標準エラーに書く。続く失敗は、次に保存できるまで書かない。その分の件数は残らない。
  *
  * @param deps `store` は件数の保存先。`clock` はエラーが起きた時刻を読む時計。
@@ -75,18 +77,23 @@ export function createErrorLog(deps: {
 }): (source: InternalErrorSource) => SourceErrorLog {
   let storeFailing = false;
 
+  function save(error: Parameters<InternalErrorStore["add"]>[0]): void {
+    try {
+      deps.store.add(error);
+      storeFailing = false;
+    } catch (failure) {
+      // 数える口を通すと、保存の失敗が、新しい記録を呼び続ける。
+      if (!storeFailing) {
+        logError("Failed to count an internal error:", failure);
+      }
+      storeFailing = true;
+    }
+  }
+
   function record(source: InternalErrorSource, kind: string): void {
     const at = deps.clock.now();
     queueMicrotask(() => {
-      try {
-        deps.store.add({ at, source, kind });
-        storeFailing = false;
-      } catch (error) {
-        // 数える口を通すと、保存の失敗が、新しい記録を呼び続ける。
-        if (!storeFailing)
-          logError("Failed to count an internal error:", error);
-        storeFailing = true;
-      }
+      save({ at, source, kind });
     });
   }
 
@@ -111,6 +118,10 @@ export function createErrorLog(deps: {
         countError(error);
       },
       countError,
+      countErrorNow: (error) => {
+        if (error instanceof CountedFailure) return;
+        save({ at: deps.clock.now(), source, kind: errorKind(error) });
+      },
       countFailure: (kind) => {
         record(source, kind);
       },

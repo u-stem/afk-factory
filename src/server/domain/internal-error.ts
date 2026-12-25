@@ -17,6 +17,8 @@ const INTERNAL_ERROR_SOURCES = [
   "diagram",
   // 入口のどれも受け止めず、`Bun.serve()` の `error` に届いた例外。
   "route",
+  // どこも受け止めていない例外と reject。サーバーは、これで終わる。
+  "uncaught",
   // 外とのつなぎ目。
   "github",
   "git_remote",

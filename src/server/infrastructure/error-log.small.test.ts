@@ -219,6 +219,25 @@ describe("createErrorLog", () => {
     expect([written, kinds()]).toEqual([[], ["RangeError"]]);
   });
 
+  test("counts an error at once when the process is about to end", () => {
+    const { counted, logOf } = setUpLog();
+
+    logOf("uncaught").countErrorNow(new RangeError("boom"));
+
+    expect([written, counted]).toEqual([
+      [],
+      [{ at: NOW, source: "uncaught", kind: "RangeError" }],
+    ]);
+  });
+
+  test("does not count at once what the seam has counted", () => {
+    const { counted, logOf } = setUpLog();
+
+    logOf("uncaught").countErrorNow(new CountedFailure("no network"));
+
+    expect(counted).toEqual([]);
+  });
+
   test("counts a returned failure by its fixed kind", async () => {
     const { counted, logOf } = setUpLog();
 
@@ -257,6 +276,17 @@ describe("createErrorLog while the store cannot be written", () => {
       "first",
       "second",
       "third",
+      "Failed to count an internal error:",
+    ]);
+  });
+
+  test("does not throw when it counts at once", () => {
+    const { store, logOf } = setUpLog();
+    store.failing = true;
+
+    logOf("uncaught").countErrorNow(new Error("boom"));
+
+    expect(written.map(([message]) => message)).toEqual([
       "Failed to count an internal error:",
     ]);
   });

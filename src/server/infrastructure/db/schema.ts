@@ -2085,7 +2085,21 @@ export const internalErrorCounts = sqliteTable(
 
 // 失敗の記録が、いつから揃っているか。記録の種類ごとに1行である。
 export const failureRecording = sqliteTable("failure_recording", {
-  // 記録の種類。今あるのは `internal_errors` だけである。CHECK を付けない。
+  // 記録の種類。`internal_errors` か `server_starts` である。CHECK を付けない。
   subject: text("subject").primaryKey(),
   since: integer("since", { mode: "timestamp_ms" }).notNull(),
+});
+
+// サーバーの起動。待ち受けを始めた起動1回につき1行である。
+// 理由と終わり方の名前は domain(`server-start.ts`)が決める。CHECK を付けない。
+export const serverStarts = sqliteTable("server_starts", {
+  // 足した順。いちばん新しい行は消さないので、消した番号を使い直さない。
+  id: integer("id").primaryKey(),
+  startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+  pid: integer("pid").notNull(),
+  // なぜ起動したか。前の行と、`afkctl` が残した印から、起動のときに決める。
+  reason: text("reason").notNull(),
+  // サーバーが合図を受けたときに、自分で書く。書かずに終わったら、どちらも NULL。
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  endedBy: text("ended_by"),
 });
