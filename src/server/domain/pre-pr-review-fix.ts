@@ -92,9 +92,9 @@ export type PrePrFindingDecision =
 /**
  * コミットを残さなかった理由の値。理由が null の `not_fixed` は、エージェントが、直さないと決めたときである。
  *
- * - `budget_short`: 実行の金額の残りが、直しの上限と PR の文を書かせる予備に足りない。直しを始めなかった
+ * - `budget_short`: 実行の金額の残りが、直しを始めるのに要る額(`PRE_PR_FIX_LIMITS.leastUsd`)と PR の文を書かせる予備に足りない。直しを始めなかった
  * - `time_short`: 実行の時間の残りが、同じく足りない。直しを始めなかった
- * - `budget_cap`: 直しの金額の上限(`PRE_PR_FIX_LIMITS.capUsd`)を使い切った
+ * - `budget_cap`: 直しの金額の上限(`prePrFixBudget`)を使い切った
  * - `time_cap`: 直しの時間の上限(`PRE_PR_FIX_LIMITS.capMs`)を使い切った
  * - `run_limit`: 実行の金額か時間の上限を使い切った
  * - `agent_error`: エージェントの起動が、上限のほかの理由で終わらなかった
