@@ -40,8 +40,8 @@ afterEach(() => {
   db.$client.close();
 });
 
-// 前の回が作ったファイルが残っていれば、数が増える。
-const COMMAND = `ls | tr '\\n' ' ' >> "$SEEN"; cat version >> "$SEEN"; touch left-over`;
+// 前の回が作ったファイルが残っていれば、数が増える。`failing` があれば、失敗する。
+const COMMAND = `ls | tr '\\n' ' ' >> "$SEEN"; cat version >> "$SEEN"; touch left-over; test ! -e failing`;
 
 function originFiles(version: string): Record<string, string> {
   return {
@@ -107,6 +107,7 @@ function setUp(ids: string[]) {
       env: { ...testGitEnv(), SEEN: seen },
       ghLogin: {},
     }),
+    connectivity: { reachable: async () => true },
     sleepWatch: { start: () => ({ slept: () => false, stop: () => {} }) },
     hold: { active: () => false },
     calendar: {
@@ -145,6 +146,21 @@ test("every round runs in a clean folder of the newest commit, and leaves neithe
     expect(existsSync(join(runs, id))).toBe(false);
     expect(branchExists(`afk-check/${id}`)).toBe(false);
   }
+});
+
+test("a command that fails runs once more in a folder that was made anew", async () => {
+  commitToOrigin({ ...originFiles("one"), failing: "" });
+  const { rounds, runs, seen, round } = setUp([FIRST]);
+  rounds.request("c1", NOW);
+
+  expect(await round()).toBe("problem");
+
+  expect(readFileSync(seen, "utf8")).toBe(
+    "failing made-by-setup version one\n".repeat(2),
+  );
+  expect(existsSync(join(runs, FIRST))).toBe(false);
+  expect(branchExists(`afk-check/${FIRST}`)).toBe(false);
+  expect(rounds.listAttempts()).toEqual([]);
 });
 
 // `git worktree add` の途中でサーバーごと止められると、`initializing` のロックが残る。

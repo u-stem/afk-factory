@@ -4920,7 +4920,11 @@ describe("/api/products/:id/scheduled-checks", () => {
           progress: {
             nextDueAt: at,
             activity: null,
-            last: { finishedAt: at, outcome: "failed" },
+            last: {
+              finishedAt: at,
+              outcome: "cannot_run",
+              reason: "timed_out",
+            },
           },
         },
       ],
@@ -4933,7 +4937,11 @@ describe("/api/products/:id/scheduled-checks", () => {
             progress: {
               nextDueAt: at.toISOString(),
               activity: null,
-              last: { finishedAt: at.toISOString(), outcome: "failed" },
+              last: {
+                finishedAt: at.toISOString(),
+                outcome: "cannot_run",
+                reason: "timed_out",
+              },
             },
           },
         ],

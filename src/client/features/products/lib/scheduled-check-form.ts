@@ -206,15 +206,34 @@ export function scheduledCheckSettingText(
   return parts.join("、");
 }
 
-// 1回の結果の語。
+type LastResult = NonNullable<
+  NonNullable<ScheduledCheckRow["progress"]>["last"]
+>;
+
+// 1回の結果の語。`failed` は、失敗を分けていなかった前の版が残した結果である。
 const OUTCOME_TEXTS = {
   passed: "問題なし",
-  failed: "失敗",
+  problem: "問題あり",
+  unverified: "確かめられなかった",
+  cannot_run: "動かせない",
   interrupted: "途切れた",
-} as const satisfies Record<
-  NonNullable<NonNullable<ScheduledCheckRow["progress"]>["last"]>["outcome"],
-  string
->;
+  failed: "失敗",
+} as const satisfies Record<LastResult["outcome"], string>;
+
+// 動かせなかった訳。結果の語の後ろに、括弧で添える。
+const REASON_TEXTS = {
+  repository_denied: "リポジトリを使えない",
+  folder_failed: "作業のフォルダを作れなかった",
+  setup_failed: "setup が失敗した",
+  timed_out: "時間の上限を超えた",
+  not_started: "コマンドを起動できなかった",
+  internal_error: "ファクトリーで誤りが起きた",
+} as const satisfies Record<NonNullable<LastResult["reason"]>, string>;
+
+function resultText({ outcome, reason }: LastResult): string {
+  const word = OUTCOME_TEXTS[outcome];
+  return reason === null ? word : `${word}（${REASON_TEXTS[reason]}）`;
+}
 
 // 予定の時刻が来ても、流さないと分かっている状態。
 const STOPPED_STATES: readonly ScheduledCheckRow["state"][] = [
@@ -239,7 +258,7 @@ export function scheduledCheckProgressTexts(
     last:
       last === null
         ? null
-        : `${formatDateTime(new Date(last.finishedAt), now)}、${OUTCOME_TEXTS[last.outcome]}`,
+        : `${formatDateTime(new Date(last.finishedAt), now)}、${resultText(last)}`,
     next: nextText(row, now),
   };
 }

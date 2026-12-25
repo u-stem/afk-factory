@@ -245,6 +245,7 @@ import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-read
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
+import { createConnectivity } from "@/server/infrastructure/connectivity";
 import {
   ensureFactoryDirs,
   resolveDataHome,
@@ -3259,6 +3260,7 @@ const runScheduledChecks = createRunScheduledChecks({
     ghLogin: ghLoginEnv(process.env),
     registry,
   }),
+  connectivity: createConnectivity({ hostname: "github.com", port: 443 }),
   sleepWatch: createSleepWatch({ clock: systemClock, timers: intervalTimers }),
   hold: factoryHold,
   calendar: systemCalendar,

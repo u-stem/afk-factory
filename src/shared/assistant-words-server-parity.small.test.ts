@@ -14,6 +14,7 @@ import {
   usageWindowWords,
 } from "@/server/application/assistant-words";
 import type { Attention } from "@/server/application/attention";
+import { SCHEDULED_CHECK_BLOCKS } from "@/server/domain/scheduled-check-round";
 import { attentionText } from "@/shared/attention-text";
 import { IDLE_REASONS } from "@/shared/idle-reasons.test-support";
 import {
@@ -195,16 +196,11 @@ const ENTRIES: readonly Attention[] = [
     cause: null,
     reason: null,
   },
-  {
+  ...SCHEDULED_CHECK_BLOCKS.map((reason): Attention => ({
     ...STOPPED_CHECK,
     kind: "scheduled_check_stopped",
-    reason: "command_changed",
-  },
-  {
-    ...STOPPED_CHECK,
-    kind: "scheduled_check_stopped",
-    reason: "config_invalid",
-  },
+    reason,
+  })),
   { ...ITEM, kind: "post_merge_problem", problem: "ci_failed" },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_pending" },
 ];

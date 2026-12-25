@@ -9,6 +9,7 @@ import {
   type ScheduledCheckSetting,
   toScheduleColumns,
 } from "@/server/domain/scheduled-check";
+import { NO_STREAKS } from "@/server/domain/scheduled-check-round";
 import type {
   RepositoryChangeKey,
   SettingChangeEntry,
@@ -55,7 +56,7 @@ const SWITCHED_OFF = {
   nextDueAt: null,
   requestedAt: null,
   retryAt: null,
-  interruptions: 0,
+  ...NO_STREAKS,
   blockedBy: null,
   blockedSince: null,
 } as const;
@@ -276,6 +277,7 @@ export function createSqliteScheduledCheckStore(
             ...toScheduleColumns(after.schedule),
             passGhLogin: after.passGhLogin,
             // 流す設定は、保存の前に、今のファイルのコマンドと同じだと確かめてある。
+            // 流した結果で決まった理由(`cannot_run` など)も消す。人が見て決め直した後にまた続けば、改めて知らせるため。
             ...(after.enabled
               ? { nextDueAt, blockedBy: null, blockedSince: null }
               : { ...SWITCHED_OFF, nextDueAt }),
