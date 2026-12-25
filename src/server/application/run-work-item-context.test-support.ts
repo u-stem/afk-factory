@@ -518,14 +518,15 @@ export function createFakeDesignRefutations(
 /**
  * メモリに持つ、画面の見本の保存先。
  *
+ * @param initial はじめから持つ記録。
  * @returns 保存先と、足した記録を並べる `rows`。
  */
-export function createFakeDesignMockups(): Pick<
-  DesignMockupRepository,
-  "record"
-> & { rows(): readonly DesignMockup[] } {
-  const stored: DesignMockup[] = [];
+export function createFakeDesignMockups(
+  initial: readonly DesignMockup[] = [],
+): DesignMockupRepository & { rows(): readonly DesignMockup[] } {
+  const stored = [...initial];
   return {
+    findByRun: (runId) => stored.find((one) => one.runId === runId),
     record: (mockup) => {
       stored.push(mockup);
     },
@@ -840,6 +841,7 @@ export function fakeContext(
       designFormat: { jsonSchema: "{}", parse: unused },
       designRefutationFormat: NO_OBJECTIONS_FORMAT,
       designMockups: createFakeDesignMockups(),
+      replaceFile: unused,
       designMockupFormat: NO_MOCKUP_FORMAT,
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },

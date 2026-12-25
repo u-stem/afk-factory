@@ -1354,7 +1354,7 @@ describe("the files on how to write the document", () => {
     expect([
       world.readable,
       paths.every((path) => world.prompts[0]?.includes(path)),
-    ]).toEqual([[paths], true]);
+    ]).toEqual([[[...paths, "/data/runs/run-1/mockup.html"]], true]);
   });
 
   test("are not there for the requirements", async () => {

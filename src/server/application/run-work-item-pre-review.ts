@@ -1,3 +1,4 @@
+import { writeMockupFile } from "@/server/application/mockup-file";
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import { reviewDesignOf } from "@/server/application/review-design";
 import {
@@ -305,7 +306,10 @@ function sum(values: readonly number[]): number {
 // パッチを書けなければ、`diff_unreadable`。
 async function review(
   context: RunContext,
-  target: Omit<ReadingTarget, "patchPath" | "nameUses" | "combined"> & {
+  target: Omit<
+    ReadingTarget,
+    "patchPath" | "nameUses" | "combined" | "mockupFile"
+  > & {
     readonly siblings: readonly SplitSibling[];
   },
   onOutsideReads: (count: number) => void,
@@ -333,7 +337,13 @@ async function review(
   const combined = await collectCombinedChanges(context, siblings, target.head);
   return readChange(
     context,
-    { ...rest, patchPath, nameUses, combined },
+    {
+      ...rest,
+      patchPath,
+      nameUses,
+      combined,
+      mockupFile: await writeMockupFile(context, target.design?.mockupRunId),
+    },
     onOutsideReads,
   );
 }

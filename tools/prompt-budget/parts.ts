@@ -64,6 +64,8 @@ export const PROMPT_PARTS: Readonly<Record<string, string>> = {
   designSectionsText: FENCED,
   detailsPlaceText: COUNTED,
   largeFixLine: COUNTED,
+  mockupPlan: COUNTED,
+  mockupReviewLines: COUNTED,
   mustDepthLines: COUNTED,
   objectionsDocument: COUNTED,
   parentPlan: COUNTED,

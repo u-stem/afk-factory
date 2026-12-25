@@ -263,6 +263,12 @@ describe("reviewPrompt", () => {
       expect(task({ originRequest: null })).toBe(task());
     });
 
+    test("tells where the mockup of the design is", () => {
+      expect(
+        task({ originRequest: REQUEST, mockupFile: "/runs/r/mockup.html" }),
+      ).toContain("/runs/r/mockup.html");
+    });
+
     test("hands the title and the description inside delimiters, as data", () => {
       const text = withRequest();
 

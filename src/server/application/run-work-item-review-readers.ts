@@ -78,6 +78,8 @@ export type ReadingTarget = {
   readonly patchPath: string;
   readonly nameUses: NameUses | null;
   readonly combined: CombinedChanges | null;
+  /** 設計に添えた画面の見本の、ファイルの絶対パス。なければ undefined。 */
+  readonly mockupFile: string | undefined;
 };
 
 type FinishedReader = Extract<ReviewReader, { outcome: "finished" }>;
@@ -292,9 +294,13 @@ async function askReader(
   const { acceptanceCriteria: criteria, constraints } = measure;
   // ほかのサブ項目の変更と、生き残った変異は、いつもの読み手だけに渡す。
   const combined = extra ? null : target.combined;
+  // 画面の見本は、設計した人か、使う人の立場を受け持つ読み手だけに渡す。
+  const mockupFile = aspects.some((one) => one === "design" || one === "ui")
+    ? target.mockupFile
+    : undefined;
   // 読む起動も、報告を書く起動も、役割の目的で動く。
   const purpose = launchPurposeOfRole(ROLE);
-  // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
+  // パッチと見本は、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
     preReviewPrompt(
       {
@@ -304,10 +310,14 @@ async function askReader(
         criteria,
         constraints,
         inherited: measure.inherited === true,
-        // 設計は長いので、設計した人の立場で読む読み手だけに渡す。
+        // 設計は長いので、設計した人の立場で読む読み手だけに渡す。見本を渡す読み手には、食い違いを設計の文で決められるように、設計も渡す。
         basis: {
           ...measure,
-          design: aspects.includes("design") ? target.design : null,
+          design:
+            aspects.includes("design") || mockupFile !== undefined
+              ? target.design
+              : null,
+          mockupFile,
         },
         aspects,
         methods: context.methods,
@@ -321,7 +331,11 @@ async function askReader(
       () => deps.ids.generate(),
     ),
     purpose,
-    [patchPath, ...patchFilesOf(combined)],
+    [
+      patchPath,
+      ...patchFilesOf(combined),
+      ...(mockupFile === undefined ? [] : [mockupFile]),
+    ],
   );
   const facts = factsOf(head, aspects);
   for (const retry of [false, true]) {
