@@ -264,14 +264,14 @@ function world(setup: Setup = {}) {
       if (request.launchLabel === "refuting_design") {
         return answer({ objections });
       }
+      if (request.launchLabel === "drawing_mockup") {
+        return answer({
+          html: "<p>After</p>",
+          reason: null,
+          openPoints: setup.mockupPoints ?? [],
+        });
+      }
       if (request.launchLabel === "designing") {
-        if (designs.findByRun(latest().id) !== undefined) {
-          return answer({
-            html: "<p>After</p>",
-            reason: null,
-            openPoints: setup.mockupPoints ?? [],
-          });
-        }
         const refuted =
           designRefutations.findByRun(latest().id)?.state === "objected";
         return answer(refuted ? answers : writtenDesign());
@@ -582,7 +582,12 @@ describe("a large item from an Issue that the factory routes", () => {
     });
     await start();
     const stopped = [state(), design()?.openQuestions];
-    const before = launched.filter((label) => label === "designing").length;
+    // 設計を書く起動と、見本を書かせる起動の数。
+    const designLaunches = () =>
+      launched.filter(
+        (label) => label === "designing" || label === "drawing_mockup",
+      ).length;
+    const before = designLaunches();
 
     const approved = await approve("design", "item-1", "run-1", shown());
     await resume();
@@ -590,7 +595,7 @@ describe("a large item from an Issue that the factory routes", () => {
     expect([
       stopped,
       approved,
-      launched.filter((label) => label === "designing").length - before,
+      designLaunches() - before,
       state().status,
     ]).toEqual([
       [

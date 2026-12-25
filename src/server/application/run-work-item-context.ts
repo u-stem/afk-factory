@@ -503,11 +503,13 @@ export type AgentSession = {
    * @param prompt 頼む文。
    * @param purpose 起動の目的。
    * @param readableFiles 作業のフォルダの外にあっても、読んだ場所の確かめが、中とみなすファイル(`AgentRequest.readableFiles`)。省くと、作業のフォルダの中だけが中である。
+   * @param label 起動の名前。`work` と同じ。
    */
   read(
     prompt: string,
     purpose: RunLaunchPurpose,
     readableFiles?: readonly string[],
+    label?: LaunchLabel,
   ): Promise<CompletedOutcome>;
   /**
    * 道具を1つも渡さずに、前のセッションを続けて、形の決まった答えを書かせる。

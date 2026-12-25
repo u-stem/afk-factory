@@ -1178,6 +1178,19 @@ describe("the launch record of createAgentSessions", () => {
     ]);
   });
 
+  test("records the name that a read launch was given", async () => {
+    const world = scenario([REVIEW]);
+
+    await world
+      .open()
+      .secondarySession("design")
+      .read("read the screen", "plan", [], "drawing_mockup");
+
+    expect(world.runLaunches.rows().map((row) => row.label)).toEqual([
+      "drawing_mockup",
+    ]);
+  });
+
   describe("of a run with a launch of each kind", () => {
     async function runAll() {
       const world = scenario([

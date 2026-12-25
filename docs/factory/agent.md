@@ -1636,7 +1636,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - 要件を読んで書く起動と、要件の文書を書く起動（`defining_requirements`）
   - 設計を読んで書く起動と、設計の文書を書く起動（`designing`）
   - 設計への反論を確かめる起動と、答えを書く起動（`designing`）
-  - 画面の見本の、画面を読む起動と、見本を書く起動（`designing`）
+  - 画面の見本の、画面を読む起動と、見本を書く起動（`drawing_mockup`）
 - `review` の起動は、次のとおりである
   - 設計の反証の、設計を読む起動と、反論を書く起動（`refuting_design`）
   - PR 前のレビューの、変更を読む起動と、報告を書く起動（`pre_reviewing`）

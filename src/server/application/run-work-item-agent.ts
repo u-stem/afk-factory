@@ -166,7 +166,7 @@ function recordUsedModels(
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
  *   `phase` は、起動する時点の、実行の段階を返す。起動のたびに呼び、起動の印(`AgentRequest.launchLabel`)に書かせる。
- *   起動が名前を持つとき(`AgentSession.answer` の `label`)は、段階の代わりにその名前を書かせる。
+ *   起動が名前を持つとき(`AgentSession` の各起動の `label`)は、段階の代わりにその名前を書かせる。
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 function createAgentSession(
@@ -397,7 +397,7 @@ function createAgentSession(
       return outcome;
     },
     // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、作業の起動のものだけである。
-    read: async (prompt, purpose, readableFiles) => {
+    read: async (prompt, purpose, readableFiles, label) => {
       const shared = await sharingNow();
       const outcome = await start(
         {
@@ -410,6 +410,7 @@ function createAgentSession(
         },
         shared === null ? "read" : "shared",
         purpose,
+        label,
       );
       if (shared === null) return outcome;
       // フックが断ったはずの道具が、ファイルを書き換えていないか。出力の見張りとは別の、二重の守りである。

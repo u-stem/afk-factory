@@ -1,4 +1,5 @@
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import { isOneOf } from "@/server/domain/is-one-of";
 import { isRunPhase, type RunPhase } from "@/server/domain/run";
 import {
   stripInvisibleCharacters,
@@ -26,21 +27,28 @@ export const REFUTING_DESIGN_LAUNCH = "refuting_design";
 /** PR 前のレビューの指摘を直させる起動(主のセッションの続き)の、起動の名前。実行の段階ではない。段階は PR のままで、PR の文を書かせる起動と見分けるために持つ。 */
 export const FIXING_FINDINGS_LAUNCH = "fixing_findings";
 
+/** 設計に添える画面の見本を書かせる起動(設計の役割のセッションの続き)の、起動の名前。実行の段階ではない。段階は設計のままで、設計を書かせる起動と、費用を分けて数えるために持つ。 */
+export const DRAWING_MOCKUP_LAUNCH = "drawing_mockup";
+
+// 実行の段階でない、起動の名前のすべて。ここに足すと、型と型ガードが合わせて変わり、画面の名前(`src/shared/launch-label.ts`)の足し忘れが型検査で落ちる。
+const NAMED_LAUNCHES = [
+  REPLYING_LAUNCH,
+  PRE_REVIEWING_LAUNCH,
+  CLAIM_CHECKING_LAUNCH,
+  REFUTING_DESIGN_LAUNCH,
+  FIXING_FINDINGS_LAUNCH,
+  DRAWING_MOCKUP_LAUNCH,
+] as const;
+
 /**
  * 起動の名前。作業ログの区切りの見出しになる。
  *
- * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`、`PRE_REVIEWING_LAUNCH`、`CLAIM_CHECKING_LAUNCH`、`REFUTING_DESIGN_LAUNCH`、`FIXING_FINDINGS_LAUNCH`)である。
+ * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`NAMED_LAUNCHES`)である。
  * 要件と設計の起動(`requirements` と `design` の役割のセッション)は、実行の段階が要件(`defining_requirements`)と設計(`designing`)なので、その段階の名前を使う。
  * 実行の段階の並び(`RUN_PHASES`)は、状況のタブと `afkctl show` の段階の行の元である。
  * 何のための起動かを、段階が言えないときだけ、段階でない名前を足す。
  */
-export type LaunchLabel =
-  | RunPhase
-  | typeof REPLYING_LAUNCH
-  | typeof PRE_REVIEWING_LAUNCH
-  | typeof CLAIM_CHECKING_LAUNCH
-  | typeof REFUTING_DESIGN_LAUNCH
-  | typeof FIXING_FINDINGS_LAUNCH;
+export type LaunchLabel = RunPhase | (typeof NAMED_LAUNCHES)[number];
 
 /**
  * 値が `LaunchLabel` かを答える。
@@ -48,14 +56,7 @@ export type LaunchLabel =
  * @param value 起動の印から読んだ文字列。
  */
 export function isLaunchLabel(value: string): value is LaunchLabel {
-  return (
-    value === REPLYING_LAUNCH ||
-    value === PRE_REVIEWING_LAUNCH ||
-    value === CLAIM_CHECKING_LAUNCH ||
-    value === REFUTING_DESIGN_LAUNCH ||
-    value === FIXING_FINDINGS_LAUNCH ||
-    isRunPhase(value)
-  );
+  return isOneOf(NAMED_LAUNCHES, value) || isRunPhase(value);
 }
 
 /**
