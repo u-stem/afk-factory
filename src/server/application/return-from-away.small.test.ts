@@ -19,6 +19,7 @@ const END: AwayEnd = {
   workMs: 0,
   costUsd: 0,
   limitedMs: 0,
+  scheduledChecks: [],
 };
 
 const OPEN: AwayPeriod = {

@@ -5,7 +5,10 @@ import { eq } from "drizzle-orm";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
+  products,
+  repositories,
   runs,
+  scheduledCheckResults,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -319,5 +322,60 @@ describe("openProposalCount", () => {
 
   test("counts 0 when there is none", () => {
     expect(history().openProposalCount(at(0), at(60))).toBe(0);
+  });
+});
+
+describe("scheduledCheckOutcomes", () => {
+  function addResults(results: readonly (readonly [string, number])[]) {
+    db.insert(products)
+      .values({ id: "p1", name: "Store", createdAt: T0, updatedAt: T0 })
+      .run();
+    db.insert(repositories)
+      .values({
+        id: "r1",
+        productId: "p1",
+        fullName: "acme/web",
+        createdAt: T0,
+      })
+      .run();
+    for (const [outcome, minutes] of results) {
+      db.insert(scheduledCheckResults)
+        .values({
+          repositoryId: "r1",
+          name: "audit",
+          outcome,
+          finishedAt: at(minutes),
+        })
+        .run();
+    }
+  }
+
+  test("reads the results that finished in the period, with both ends", () => {
+    addResults([
+      ["failed", 9],
+      ["passed", 10],
+      ["unverified", 30],
+      ["cannot_run", 60],
+      ["interrupted", 61],
+    ]);
+
+    expect(
+      [...history().scheduledCheckOutcomes(at(10), at(60))].toSorted(),
+    ).toEqual(["cannot_run", "passed", "unverified"]);
+  });
+
+  test("skips a result with an unknown word, and says so", () => {
+    addResults([
+      ["unknown", 10],
+      ["passed", 20],
+    ]);
+
+    expect([
+      history().scheduledCheckOutcomes(at(0), at(60)),
+      unreadable,
+    ]).toEqual([
+      ["passed"],
+      ["Skipped scheduled check result row 1: outcome invalid_value"],
+    ]);
   });
 });

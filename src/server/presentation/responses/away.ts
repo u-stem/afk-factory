@@ -52,6 +52,8 @@ function toAwayNoticeResponse(notice: AwayNotice) {
       return { kind: notice.kind, from: notice.from, to: notice.to } as const;
     case "proposal":
       return { kind: notice.kind, count: notice.count } as const;
+    case "scheduled_checks":
+      return { kind: notice.kind, counts: notice.counts } as const;
   }
 }
 

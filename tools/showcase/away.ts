@@ -2,7 +2,7 @@
  * 離席と「おかえり」の画面の見本。終えた離席を1つ足す。
  *
  * 画面(`/welcome-back`)の4つの番(PR の危険度が高いものと低いもの、入力待ち、失敗)と、
- * 進んだこと(完了が4件、マージ後の CI 待ちが2件)と、3つのお知らせ(利用の上限、更新、改善案)がそろう形にする。
+ * 進んだこと(完了が4件、マージ後の CI 待ちが2件)と、4つのお知らせ(利用の上限、更新、改善案、定期の確認)がそろう形にする。
  * 番の項目は、見本がすでに足した項目を使う。進んだ項目は、離席の間に動いた形で、新しく足す。
  * 離席の間の移り変わりは、状態の履歴の番号の範囲で決まるので、足す前の最大の番号を、離席の始めに記録する。
  * 離席の中の動きは、今から遡る分で書く。離席は、2時間41分である。
@@ -13,6 +13,7 @@
 
 import { sql } from "drizzle-orm";
 
+import type { ScheduledCheckCount } from "@/server/domain/scheduled-check-round";
 import { auditProposals, awayPeriods } from "@/server/infrastructure/db/schema";
 import { maxStatusChangeIdIn } from "@/server/infrastructure/db/sqlite-away-history";
 
@@ -102,6 +103,12 @@ const TURNS: readonly { readonly key: string; readonly at: number }[] = [
 const LIMITED_MINUTES = 46;
 const WORK_MINUTES = 115;
 const COST_USD = 12.4;
+
+// 離席の間に流れた定期の確認の、結果ごとの件数。お知らせの行を見せるための値で、定期の確認の画面の見本の結果とは合わせない。
+const SCHEDULED_CHECKS = [
+  { outcome: "passed", count: 2 },
+  { outcome: "item_added", count: 1 },
+] as const satisfies readonly ScheduledCheckCount[];
 
 // 離席の間に、新しい版へ更新した形にするための、始めと終わりの版。
 const START_TAG = "v0.21.0";
@@ -206,6 +213,7 @@ export function seedAway(context: ShowcaseContext): void {
       workMs: WORK_MINUTES * MINUTE_MS,
       costUsd: COST_USD,
       limitedMs: LIMITED_MINUTES * MINUTE_MS,
+      scheduledChecks: JSON.stringify(SCHEDULED_CHECKS),
     })
     .run();
 }

@@ -37,6 +37,10 @@ import type { PostMergeProblem } from "@/server/domain/post-merge";
 import { hasContradiction } from "@/server/domain/pr-claim-check";
 import { RISK_TIERS, type RiskAssessment } from "@/server/domain/risk-tier";
 import type { FailureKind, PauseReason } from "@/server/domain/run";
+import {
+  countScheduledChecks,
+  type ScheduledCheckCount,
+} from "@/server/domain/scheduled-check-round";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 /** 要約の1行になる作業項目。 */
@@ -86,6 +90,11 @@ export type AwayNotice =
       readonly kind: "proposal";
       /** 離席の間にできて、扱いが決まっていない改善案の数。 */
       readonly count: number;
+    }
+  | {
+      readonly kind: "scheduled_checks";
+      /** 離席の間に流れた定期の確認の、結果ごとの件数。1つ以上ある。 */
+      readonly counts: readonly ScheduledCheckCount[];
     };
 
 /** 終えた離席の要約。 */
@@ -103,7 +112,7 @@ export type AwaySummary = {
     readonly workMs: number;
     readonly costUsd: number;
   } | null;
-  /** 離席の間の、状態の移り変わりの数。0 なら、何も起きていない。 */
+  /** 離席の間の、作業項目の状態の移り変わりの数。 */
   readonly transitions: number;
 };
 
@@ -200,11 +209,11 @@ const NOT_MEASURED: {
  * 項目は、離席の記録に ID だけを持つので、読むたびにまとめて引く。完全に消えた項目は、要約から落とす。
  * 読みが失敗しても、離席を続けることと終えることは止めない。
  * 計算できない値は、空か 0 にして、例外を `onError` に渡す。幕の件数が読めなくても、離席は続いているものとして返す。
- * 開き直した要約は、項目の今の状態と、今も残っている改善案の数で出し直す。番の並びと時刻、作業の時間、費用は、終えたときに記録した値である。
+ * 開き直した要約は、項目の今の状態と、今も残っている改善案の数で出し直す。番の並びと時刻、作業の時間、費用、定期の確認の件数は、終えたときに記録した値である。
  *
  * @param deps `listWorkItems` は、今の項目と、人の番の材料。
  *   `cleanReviews` は、指摘がなく、GitHub への投稿が片づくのを待つレビューの項目を、番から外すのに使う(人の出番と同じ決め)。
- *   `history` は、状態の履歴と項目と費用と設定の履歴と改善案の読み出し。`version` は、動いているサーバーの版。
+ *   `history` は、状態の履歴と項目と費用と設定の履歴と改善案と定期の確認の結果の読み出し。`version` は、動いているサーバーの版。
  *   `onError` は、読みの失敗の記録の出し先。
  * @returns 人の番の項目の ID、幕の様子、終わりの記録、要約を返す操作。
  */
@@ -485,6 +494,13 @@ export function createAwayReader(deps: {
         workMs: measured.workMs,
         costUsd: attempt(() => costOf(period), 0),
         limitedMs: measured.limitedMs,
+        scheduledChecks: attempt(
+          () =>
+            countScheduledChecks(
+              deps.history.scheduledCheckOutcomes(period.startedAt, endedAt),
+            ),
+          [],
+        ),
       };
     },
 
@@ -558,6 +574,14 @@ export function createAwayReader(deps: {
             : []),
           ...(proposals > 0
             ? [{ kind: "proposal" as const, count: proposals }]
+            : []),
+          ...(end.scheduledChecks.length > 0
+            ? [
+                {
+                  kind: "scheduled_checks" as const,
+                  counts: end.scheduledChecks,
+                },
+              ]
             : []),
         ],
         work:

@@ -1,4 +1,5 @@
 import type { AwayTurn } from "@/server/domain/away";
+import type { ScheduledCheckCount } from "@/server/domain/scheduled-check-round";
 
 /** 終えた離席の、終わりの記録。 */
 export type AwayEnd = {
@@ -15,6 +16,8 @@ export type AwayEnd = {
   readonly costUsd: number;
   /** 離席の期間に、利用の上限で実行が止まっていた時間(ミリ秒)。 */
   readonly limitedMs: number;
+  /** 離席の期間に流れた定期の確認の、結果ごとの件数。流れていなければ空。 */
+  readonly scheduledChecks: readonly ScheduledCheckCount[];
 };
 
 /** 離席1回の、始めの記録。 */
@@ -84,7 +87,7 @@ export interface AwayPeriodRepository {
   /**
    * 開き直せる、最後に終えた離席を返す。終えた時刻が新しいものである。なければ `undefined`。
    *
-   * 状態の移りが1つ以上あるか、始めと終わりの版が違う離席だけを選ぶ。
+   * 状態の移りが1つ以上あるか、始めと終わりの版が違うか、定期の確認が流れた離席だけを選ぶ。
    * 何も起きなかった短い離席が、本物の要約を開き直せなくしないため。
    * 選ぶ条件は、記録の列だけで決まる。ID で引く(`findEndedById`)ときは、条件を付けない。
    */

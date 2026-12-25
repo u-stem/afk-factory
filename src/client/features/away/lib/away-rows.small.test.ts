@@ -274,4 +274,21 @@ describe("awayNoticeOf", () => {
       target: "proposals",
     });
   });
+
+  test("says how many scheduled checks ran with their results", () => {
+    const notice: AwayNotice = {
+      kind: "scheduled_checks",
+      counts: [
+        { outcome: "passed", count: 2 },
+        { outcome: "item_added", count: 1 },
+      ],
+    };
+    expect(awayNoticeOf(notice)).toEqual({
+      key: "scheduled_checks",
+      kind: "scheduled_checks",
+      title: "定期の確認が3件流れました",
+      note: "問題なし：2件 · 作業項目を足した：1件",
+      target: "scheduled-checks",
+    });
+  });
 });

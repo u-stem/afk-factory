@@ -16,6 +16,11 @@ import type {
   AwayItem,
 } from "@/server/application/ports/away-history";
 import type { AwayStatusChange } from "@/server/domain/away";
+import { isOneOf } from "@/server/domain/is-one-of";
+import {
+  SCHEDULED_CHECK_OUTCOMES,
+  type ScheduledCheckOutcome,
+} from "@/server/domain/scheduled-check-round";
 import {
   isWorkItemKind,
   isWorkItemStatus,
@@ -25,6 +30,7 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
   runs,
+  scheduledCheckResults,
   settingChanges,
   workItems,
   workItemStatusChanges,
@@ -82,7 +88,7 @@ const ID_CHUNK = 500;
  *
  * @param db `openDatabase` で開いた接続。
  * @param options `onUnreadable` は、読めない行を飛ばしたときに呼ぶ。行の ID と列の名前だけの文を渡す(値は入れない)。
- * @returns 状態の履歴と、項目と、実行の費用と、設定の履歴と、改善案の読み出し。
+ * @returns 状態の履歴と、項目と、実行の費用と、設定の履歴と、改善案と、定期の確認の結果の読み出し。
  */
 export function createSqliteAwayHistory(
   db: AppDatabase,
@@ -243,6 +249,24 @@ export function createSqliteAwayHistory(
           ),
         )
         .all().length;
+    },
+
+    scheduledCheckOutcomes(since, until) {
+      const { id, outcome, finishedAt } = scheduledCheckResults;
+      return db
+        .select({ id, outcome })
+        .from(scheduledCheckResults)
+        .where(and(gte(finishedAt, since), lte(finishedAt, until)))
+        .all()
+        .flatMap((row): ScheduledCheckOutcome[] => {
+          if (isOneOf(SCHEDULED_CHECK_OUTCOMES, row.outcome)) {
+            return [row.outcome];
+          }
+          options.onUnreadable(
+            `Skipped scheduled check result row ${row.id}: outcome invalid_value`,
+          );
+          return [];
+        });
     },
   };
 }

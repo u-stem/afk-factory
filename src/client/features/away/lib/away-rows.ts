@@ -15,6 +15,7 @@ import {
   pauseText,
   REVIEW_REPORTED_TEXT,
 } from "@/shared/run-labels";
+import { scheduledCheckCountsText } from "@/shared/scheduled-check-text";
 
 /** 項目の詳細のどのタブを開くか。 */
 export type AwayItemTab = "description" | "runs" | "result";
@@ -49,7 +50,7 @@ export type AwayNoticeData = {
   readonly title: string;
   readonly note: string | undefined;
   /** 行を押したときの行き先。 */
-  readonly target: "none" | "settings" | "proposals";
+  readonly target: "none" | "settings" | "proposals" | "scheduled-checks";
 };
 
 /**
@@ -183,5 +184,15 @@ export function awayNoticeOf(notice: AwayNotice): AwayNoticeData {
         note: undefined,
         target: "proposals",
       };
+    case "scheduled_checks": {
+      const total = notice.counts.reduce((sum, { count }) => sum + count, 0);
+      return {
+        key: "scheduled_checks",
+        kind: "scheduled_checks",
+        title: `定期の確認が${total}件流れました`,
+        note: scheduledCheckCountsText(notice.counts),
+        target: "scheduled-checks",
+      };
+    }
   }
 }
