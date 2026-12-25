@@ -38,7 +38,13 @@ export type Picks = {
   readonly onlyServedByFake: boolean;
 };
 
-function answered(answer: GithubAnswer<unknown>): string | undefined {
+/**
+ * 読み出しの答えから、読めなかった理由を返す。
+ *
+ * @param answer アダプターの答え。
+ * @returns 理由。読めたら undefined。
+ */
+export function answered(answer: GithubAnswer<unknown>): string | undefined {
   if (!answer.ok) return answer.failure;
   return answer.value === null ? "answered null" : undefined;
 }
@@ -55,8 +61,13 @@ function jobLogProblem(
     : "no line starts with a time";
 }
 
-// 失敗が、答えの形でない読み出しの答え。
-function present(value: unknown): string | undefined {
+/**
+ * 読めなければ値を返さない読み出しから、読めなかった理由を返す。
+ *
+ * @param value 読んだ値。
+ * @returns 理由。読めたら undefined。
+ */
+export function present(value: unknown): string | undefined {
   return value === undefined || value === null ? "no value" : undefined;
 }
 

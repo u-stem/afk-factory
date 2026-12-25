@@ -36,19 +36,20 @@ const LIMITS = {
  * 読む操作だけを持つアダプターを作る。
  *
  * @param options `command` は gh の代わりに動かすコマンド(中継ぎ)。`workDir` は、使い捨てのフォルダ。
- *   `registry` は、動いている gh の登録先。中断されたときに、まとめて止める。
+ *   `registry` は、動いている gh の登録先。中断されたときに、まとめて止める。`log` は、アダプターの知らせの出し先。
  */
 export function createReadAdapters(options: {
   readonly command: string;
   readonly workDir: string;
   readonly registry: ProcessRegistry;
+  readonly log: (message: string) => void;
 }) {
   const { registry } = options;
   const shared = {
     command: options.command,
     registry,
     ...LIMITS,
-    log: console.error,
+    log: options.log,
   };
   const comments = createGhComments(shared);
   // 書く操作を持つ ports は、読む操作だけの型にして渡す。
