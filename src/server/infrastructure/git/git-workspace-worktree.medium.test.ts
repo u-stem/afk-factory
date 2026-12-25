@@ -407,6 +407,30 @@ describe("removeWorktree", () => {
     });
   });
 
+  // `git worktree add` は、作る間だけ `initializing` のロックを置く。途中で止められると、ロックが残る。
+  test.each<[string, (path: string) => void]>([
+    ["with its folder", () => {}],
+    [
+      "without its folder",
+      (path) => rmSync(path, { recursive: true, force: true }),
+    ],
+  ])(
+    "removes a worktree that git left locked (%s) when it is told to",
+    async (_case, change) => {
+      const sha = commitToOrigin({ "README.md": "hello\n" });
+      const path = await worktreeAt(sha);
+      gitOk(["worktree", "lock", "--reason", "initializing", path], path);
+      change(path);
+
+      await workspace().removeWorktree(FULL_NAME, path, "feature/afk-1", {
+        evenIfLocked: true,
+      });
+
+      expect(existsSync(path)).toBe(false);
+      expect(branchExists("feature/afk-1")).toBe(false);
+    },
+  );
+
   test("throws when another worktree uses the branch", async () => {
     const sha = commitToOrigin({ "README.md": "hello\n" });
     await worktreeAt(sha);

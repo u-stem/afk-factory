@@ -1,5 +1,5 @@
 /**
- * プロダクトの設定の画面の「定期の確認」で、流し方を決めることと、変わったコマンドを認め直すことを確かめる。
+ * プロダクトの設定の画面の「定期の確認」で、流し方を決めること、すぐに流すこと、変わったコマンドを認め直すことを確かめる。
  *
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
  * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
@@ -9,6 +9,7 @@
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import { listItems } from "@e2e/pipeline/support";
 import type { Locator, Page } from "@playwright/test";
 import { stableId } from "@tools/showcase/context";
 
@@ -111,6 +112,22 @@ test("deciding how a check runs saves the schedule and approves the command", as
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
   await page.reload();
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
+});
+
+test("running a check at once shows its result and adds no work item", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "行末の空白");
+  const last = row.getByRole("definition").filter({ hasText: "、" });
+  await expect(last).toContainText("失敗");
+  const before = await listItems(factory.url);
+
+  await row.getByRole("button", { name: "すぐに流す" }).press("Enter");
+
+  await expect(last).toContainText("問題なし", { timeout: CONFIG_READ_MS });
+  await expect(row.getByRole("button", { name: "すぐに流す" })).toBeVisible();
+  expect(await listItems(factory.url)).toHaveLength(before.length);
 });
 
 test("a command that changed waits until the user approves the new one", async ({

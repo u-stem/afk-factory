@@ -81,6 +81,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     away: null,
     checkablePullRequests: [],
     hasLastAway: false,
+    scheduledChecks: "none",
     version: {
       commit: "cb88c214e5d7a3b0f1c2d3e4f5a6b7c8d9e0f1a2",
       tag: "v0.2.0",
@@ -112,6 +113,7 @@ describe("livePollingInterval", () => {
       { settings: { ...idleFactory().settings, autoRun: true } },
     ],
     ["a run is in progress", { running: true }],
+    ["a scheduled check is running", { scheduledChecks: "running" }],
     [
       "the person is away",
       {
@@ -227,6 +229,12 @@ describe("livePollingInterval", () => {
     expect(livePollingInterval(idleFactory({ inReviewCount: 1 }), false)).toBe(
       REVIEW_POLLING_INTERVAL_MS,
     );
+  });
+
+  test("polls slowly while a scheduled check waits for its time", () => {
+    expect(
+      livePollingInterval(idleFactory({ scheduledChecks: "waiting" }), false),
+    ).toBe(REVIEW_POLLING_INTERVAL_MS);
   });
 
   test("polls fast when a run is in progress and an item is waiting for review", () => {

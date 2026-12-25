@@ -4,9 +4,11 @@ import type { LocalCalendar } from "@/server/application/ports/local-calendar";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ScheduledCheckStore } from "@/server/application/ports/scheduled-check-store";
 import type { RefreshConfig } from "@/server/application/refresh-config";
+import { registrationsOf } from "@/server/application/scheduled-check-registrations";
+import { nextDueAt } from "@/server/application/scheduled-check-time";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
-  nextDays,
+  matchRegistration,
   type Schedule,
   scheduleErrors,
 } from "@/server/domain/scheduled-check";
@@ -67,19 +69,6 @@ type Deps = {
   readonly idGenerator: IdGenerator;
 };
 
-// 今より後の、いちばん早い時刻。
-function nextDueAt(
-  { calendar, clock }: Pick<Deps, "calendar" | "clock">,
-  schedule: Schedule,
-): Date {
-  const now = clock.now();
-  const [first, second] = nextDays(schedule, calendar.dateOf(now));
-  const due = calendar.instantOf(first, schedule.minuteOfDay);
-  return due.getTime() > now.getTime()
-    ? due
-    : calendar.instantOf(second, schedule.minuteOfDay);
-}
-
 // 人が見たコマンドを、今の設定のファイルと比べる。同じなら undefined。
 async function commandRefusal(
   deps: Pick<Deps, "refreshConfig">,
@@ -91,16 +80,19 @@ async function commandRefusal(
   if (outcome.kind === "failed") {
     return { ok: false, reason: "unavailable", failure: outcome.failure };
   }
-  if (outcome.kind !== "checked" || outcome.read.kind !== "present") {
+  if (outcome.kind !== "checked") {
     return { ok: false, reason: "config_unreadable" };
   }
-  const registration = outcome.read.config.scheduledChecks?.find(
-    ({ name }) => name === input.name,
-  );
-  if (registration === undefined) return { ok: false, reason: "not_in_config" };
-  return registration.run === input.command
-    ? undefined
-    : { ok: false, reason: "command_changed" };
+  const state = matchRegistration(registrationsOf(outcome.read), input);
+  switch (state) {
+    case "ready":
+      return undefined;
+    case "command_changed":
+    case "not_in_config":
+      return { ok: false, reason: state };
+    default:
+      return { ok: false, reason: "config_unreadable" };
+  }
 }
 
 /**

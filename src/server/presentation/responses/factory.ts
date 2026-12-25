@@ -130,5 +130,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     // 続いている離席の様子と、終えた離席があるか。画面の離席の幕と「おかえり」だけが読む。MCP の入口には出さない。
     away: factory.away === null ? null : toAwayViewResponse(factory.away),
     hasLastAway: factory.hasLastAway,
+    // 入にした定期の確認があるか、流している最中か。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
+    scheduledChecks: factory.scheduledChecks,
   };
 }

@@ -157,6 +157,13 @@ const ITEM = {
   workItemNumber: 9,
 } as const;
 
+const STOPPED_CHECK = {
+  key: "k",
+  productId: "p",
+  repository: "acme/web",
+  name: "audit",
+} as const;
+
 const ENTRIES: readonly Attention[] = [
   { key: "k", kind: "start_blocked", reason: "gh_missing" },
   { ...ITEM, kind: "decision_needed", reason: "ci_files_changed" },
@@ -187,6 +194,16 @@ const ENTRIES: readonly Attention[] = [
     kind: "pull_request_ci_failed",
     cause: null,
     reason: null,
+  },
+  {
+    ...STOPPED_CHECK,
+    kind: "scheduled_check_stopped",
+    reason: "command_changed",
+  },
+  {
+    ...STOPPED_CHECK,
+    kind: "scheduled_check_stopped",
+    reason: "config_invalid",
   },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_failed" },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_pending" },

@@ -420,6 +420,19 @@ export function productRoutes(useCases: ApiUseCases) {
         return c.json(NOT_FOUND, 404);
       },
     )
+    .post(
+      "/products/:id/scheduled-checks/:checkId/run",
+      pathParams(scheduledCheckPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const { id, checkId } = c.req.valid("param");
+        // 頼みを受けるだけで、流し終わるのを待たない。
+        const result = useCases.requestScheduledCheck(id, checkId);
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
     .get(
       "/github/repositories",
       queryParams(repositoryCandidatesQuery),
