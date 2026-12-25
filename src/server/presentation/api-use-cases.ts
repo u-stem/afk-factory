@@ -29,6 +29,7 @@ import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
 import type { GetProduct } from "@/server/application/get-product";
 import type { GetRecentEfforts } from "@/server/application/get-recent-efforts";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
+import type { GetStageUsage } from "@/server/application/get-stage-usage";
 import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { GetWorkspaceUsage } from "@/server/application/get-workspace-usage";
 import type { ReadGithubNow } from "@/server/application/github-intake-status";
@@ -144,6 +145,7 @@ export type ApiUseCases = {
   readonly getDataLocation: GetDataLocation;
   readonly getWorkspaceUsage: GetWorkspaceUsage;
   readonly getRecentEfforts: GetRecentEfforts;
+  readonly getStageUsage: GetStageUsage;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;

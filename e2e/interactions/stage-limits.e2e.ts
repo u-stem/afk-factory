@@ -2,6 +2,7 @@
  * 設定の「工程ごとの上限」の行で、断られた値は前の値を残して理由が出て、変えた工程は見分けられ、既定に戻せることを確かめる。
  *
  * 設定をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * 最近の実績の、記録がないときと読めないときの文も、ここで確かめる。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
  * 決まりの SSOT は docs/ui/settings.md の「「工程ごとの上限」の行」にある。
  */
@@ -88,4 +89,33 @@ test("a limit of one run that is too small for a stage is told before it is save
     "1回の実行の上限が2米ドルでは、設計の反証を始められません。反論への答えと後の工程の分を残すため、3.5米ドル以上が要ります。";
   // 「1回の実行の上限」の行と、その工程の行の、両方に出る。
   await expect(page.getByText(said)).toHaveCount(2);
+});
+
+test("each stage without a record says so", async ({ factory, page }) => {
+  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+
+  await expect(page.getByText("この工程の記録はまだありません。")).toHaveCount(
+    9,
+  );
+});
+
+test("a stage limit can be saved while the usage cannot be read", async ({
+  factory,
+  page,
+}) => {
+  await page.route("**/api/stage-usage", (route) =>
+    route.fulfill({ status: 500 }),
+  );
+  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  await expect(
+    page.getByText("実績を読めませんでした。上限は変えられます。"),
+  ).toHaveCount(9);
+
+  const time = page.getByRole("textbox", { name: "設計 時間 分", exact: true });
+  await time.fill("20");
+  await time.press("Enter");
+
+  await expect(
+    page.getByText("既定から変更（既定は15分、5米ドル）"),
+  ).toBeVisible();
 });
