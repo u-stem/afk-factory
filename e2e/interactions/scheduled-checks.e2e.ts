@@ -72,6 +72,13 @@ async function openRow(page: Page, url: string, name: string) {
   return row;
 }
 
+// 結果のリンクから、作業項目の画面へ移り終えるのを待つ。URL は、項目を読み終える前に変わるため。
+async function expectItemScreen(page: Page, row: Locator): Promise<void> {
+  await expect(page).toHaveURL(/\/items\/[^/]+$/);
+  await expect(toggleOf(row)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
 // 一覧の応答を、途中で書き換える。
 async function rewriteList(
   page: Page,
@@ -259,13 +266,13 @@ test("the results of an open row lead to the item that a round added, until the 
 
   await results.getByRole("link", { name: /^作業項目 #\d+$/ }).press("Enter");
 
-  await expect(page).toHaveURL(/\/items\/[^/]+$/);
+  await expectItemScreen(page, row);
   // 戻ると行は閉じているが、その行の名前から続けられる。
   await page.goBack();
   await expect(toggleOf(row)).toBeFocused();
   await expect(toggleOf(row)).toHaveAttribute("aria-expanded", "false");
   await page.goForward();
-  await expect(page).toHaveURL(/\/items\/[^/]+$/);
+  await expectItemScreen(page, row);
   const id = new URL(page.url()).pathname.replace("/items/", "");
   await deleteItem(factory.url, id);
 
