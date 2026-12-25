@@ -318,6 +318,7 @@ import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-upda
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { createDocumentLibrary } from "@/server/infrastructure/document-library";
 import {
@@ -1206,6 +1207,7 @@ const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRefutationRepository = createSqliteDesignRefutationRepository(db);
+const designMockupRepository = createSqliteDesignMockupRepository(db);
 const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
@@ -1272,6 +1274,7 @@ const runWorkItem = createRunWorkItem({
   requirementsRedos: requirementsRedoRepository,
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
+  designMockups: designMockupRepository,
   designRedos: designRedoRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1375,6 +1378,7 @@ const runWorkItem = createRunWorkItem({
   requirementsFormat: REQUIREMENTS_FORMAT,
   designFormat: DESIGN_FORMAT,
   designRefutationFormat: DESIGN_REFUTATION_FORMAT,
+  designMockupFormat: DESIGN_MOCKUP_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
   reviewCoordination: REVIEW_COORDINATION_FORMAT,
@@ -2612,7 +2616,7 @@ const apiUseCases: ApiUseCases = {
   readDesignMockup: createReadDesignMockup({
     workItems: repository,
     runs: runRepository,
-    designMockups: createSqliteDesignMockupRepository(db),
+    designMockups: designMockupRepository,
   }),
   // 実行の操作の録画を返す。画面だけが読む。
   readRecording: createReadRecording({

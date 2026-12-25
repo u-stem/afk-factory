@@ -1770,7 +1770,7 @@ describe("createExtensionStore", () => {
             (await Bun.file(join(runDir, path)).text()).startsWith("# "),
           ),
         ),
-      ).toEqual([true, true, true, true]);
+      ).toEqual([true, true, true, true, true]);
     });
 
     test("are all of the files on a design that the factory bundles", async () => {

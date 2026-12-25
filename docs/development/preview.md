@@ -396,6 +396,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 読むだけで、コミットしない
     - 設計は、決まっていない点を1つ持ち、サブ項目に分けない
     - 設計の反証には、いつも反論なしと答える
+    - 画面の見本には、決まった短い HTML を答える
   - PR の題と本文
   - PR の本文の主張の確かめ
     - 主張を1つも挙げない

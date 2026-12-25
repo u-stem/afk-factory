@@ -617,11 +617,12 @@ const TRIAGE_ASKED =
 const REVIEW_REPORT_ASKED =
   /次に、レビューの報告を、決まった形の JSON で書いてください/;
 
-// サーバーの要件と設計を考える頼みの文(`requirementsPrompt`、`designPrompt`)と、設計を反証させる頼みの文(`refutationPrompt`)の、最初の文。
+// サーバーの要件と設計を考える頼みの文(`requirementsPrompt`、`designPrompt`)と、設計を反証させる頼みの文(`refutationPrompt`)と、画面の見本の材料を読ませる頼みの文(`mockupPrompt`)の、最初の文。
 const DOCUMENT_READ_STARTS = [
   "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。",
   "次の作業項目を実装する前に、何をどう変えるかを設計してください。",
   "別のエージェントが、次の作業項目の設計を書きました。",
+  "設計は記録しました。",
 ] as const;
 
 // サーバーの要件と設計を書かせる頼みの文(`requirementsReportPrompt`、`designReportPrompt`)の一文。
@@ -633,6 +634,16 @@ const OBJECTIONS_ASKED = /反論を、決まった形の JSON で書いてくだ
 
 /** 偽の claude が書く、設計への反論。いつも反論なしなので、設計のエージェントは、反論への答えを頼まれない。 */
 const FAKE_OBJECTIONS = { objections: [] } as const;
+
+// 画面の見本を書かせる頼みの文(`mockupReportPrompt`)の一文。
+const MOCKUP_ASKED = /画面の見本を、決まった形の JSON で書いてください/;
+
+/** 偽の claude が書く、画面の見本。形は `infrastructure/design-mockup-format.ts` に合わせる。 */
+export const FAKE_MOCKUP = {
+  html: "<!doctype html><title>在庫の数の見本</title><h1>在庫の数の見本</h1><p>行の右端に、在庫の数が出ます。</p>",
+  reason: null,
+  openPoints: [],
+} as const;
 
 // PR 前のレビューのまとめ役に、結果を書かせる頼みの文(`coordinationReportPrompt`)の一文。
 const COORDINATION_ASKED =
@@ -702,7 +713,7 @@ export function patternRoutingOutput(prompt: string): unknown {
 }
 
 /**
- * 渡されたプロンプトが、要件か設計を考えるか、設計を反証する頼みかを答える。読むだけなので、コードを変えない。
+ * 渡されたプロンプトが、要件か設計を考えるか、設計を反証するか、画面の見本の材料を読む頼みかを答える。読むだけなので、コードを変えない。
  *
  * @param prompt 渡されたプロンプト。
  */
@@ -722,6 +733,7 @@ function jsonBlock(value: unknown): string {
  * - PR の本文だけ: `json` の囲みに、`prText` と同じ本文を、`prBody` で入れる
  * - 要件と設計: `json` の囲みに、`FAKE_REQUIREMENTS` と `FAKE_DESIGN` を入れる
  * - 設計への反論: `json` の囲みに、反論なし(`FAKE_OBJECTIONS`)を入れる
+ * - 画面の見本: `json` の囲みに、`FAKE_MOCKUP` を入れる
  * - PR 前のレビューのまとめ役の結果: `json` の囲みに、`FAKE_COORDINATION` を入れる
  * - コードを動かしてよいかの判断と、レビューの報告: `json` の囲みに、形を渡された呼び出しと同じ答えを入れる
  * - 調査の報告: 答えない。形を渡された呼び出しと同じく、`Error` を投げる(2 で終わる)
@@ -745,6 +757,9 @@ export function textAnswer(
   }
   if (OBJECTIONS_ASKED.test(prompt)) {
     return jsonBlock(FAKE_OBJECTIONS);
+  }
+  if (MOCKUP_ASKED.test(prompt)) {
+    return jsonBlock(FAKE_MOCKUP);
   }
   if (COORDINATION_ASKED.test(prompt)) {
     return jsonBlock(FAKE_COORDINATION);
@@ -1213,6 +1228,15 @@ async function commit(
   ]);
 }
 
+// いつも同じ答えを返す形。形だけが持つ欄の名前と、答えの組である。
+const FIXED_ANSWERS = [
+  ["acceptanceCriteria", FAKE_REQUIREMENTS],
+  ["approach", FAKE_DESIGN],
+  ["objections", FAKE_OBJECTIONS],
+  ["html", FAKE_MOCKUP],
+  ["dropped", FAKE_COORDINATION],
+] as const;
+
 // `--json-schema` を渡された呼び出しの、構造化した答え。形を渡されていなければ null。
 // `viaTool` は、答えを出す道具(`StructuredOutput`)を呼んだ印を、作業ログに残すか。PR の文を頼む呼び出しだけ、残す。
 // ほかの呼び出し(レビュー、修正依頼の答え)の作業ログは、起動と終了の行だけである。
@@ -1244,18 +1268,8 @@ function structuredAnswer(
   if (isPrBodySchema(schema)) {
     return { value: { prBody: prText(session.title).body }, viaTool: false };
   }
-  if (hasProperty(schema, "acceptanceCriteria")) {
-    return { value: FAKE_REQUIREMENTS, viaTool: false };
-  }
-  if (hasProperty(schema, "approach")) {
-    return { value: FAKE_DESIGN, viaTool: false };
-  }
-  if (hasProperty(schema, "objections")) {
-    return { value: FAKE_OBJECTIONS, viaTool: false };
-  }
-  if (hasProperty(schema, "dropped")) {
-    return { value: FAKE_COORDINATION, viaTool: false };
-  }
+  const fixed = FIXED_ANSWERS.find(([key]) => hasProperty(schema, key));
+  if (fixed !== undefined) return { value: fixed[1], viaTool: false };
   if (hasProperty(schema, "largeChange")) {
     return { value: patternRoutingOutput(call.prompt), viaTool: false };
   }

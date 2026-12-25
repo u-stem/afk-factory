@@ -15,6 +15,7 @@ export const STAGE_FILES = [
   "methods/afk-design-data.md",
   "methods/afk-design-flow.md",
   "methods/afk-design-migration.md",
+  "methods/afk-design-screen.md",
   "methods/afk-design-security.md",
   "methods/afk-design.md",
   "methods/afk-implement.md",

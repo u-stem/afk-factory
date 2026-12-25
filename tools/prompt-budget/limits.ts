@@ -53,6 +53,9 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   refutationReportPrompt: 1_500,
   objectionsPrompt: 500,
   objectionAnswersPrompt: 1_100,
+  // 記録した設計の「画面と出力」の節の場所と、書き方のファイルより頼みを優先させる文を含む。書かないと、採らなかった設計から見本を描くことがある。
+  mockupPrompt: 600,
+  mockupReportPrompt: 1_000,
   // 見直す PR が変えた名前の使用箇所を渡す行を足したので上げた。書かないと、監査が差分の外の直し漏れを探さないことがある。監査だけに足す。
   investigationPrompt: 1_100,
   INVESTIGATION_CONTINUE_PROMPT: 100,
@@ -132,6 +135,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   "methods/afk-design-data.md": 300,
   "methods/afk-design-flow.md": 300,
   "methods/afk-design-migration.md": 300,
+  // 見本の書き方も入れるので、ほかの節より長い。画面を変える設計だけが読む。
+  "methods/afk-design-screen.md": 700,
   "methods/afk-design-security.md": 300,
   "methods/afk-design.md": 300,
   "methods/afk-implement.md": 400,

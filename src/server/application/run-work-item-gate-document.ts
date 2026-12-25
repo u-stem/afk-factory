@@ -19,6 +19,7 @@ import type {
   PlannedDocument,
   RedoMaterial,
 } from "@/server/application/run-work-item-gate-prompts";
+import { drawMockup } from "@/server/application/run-work-item-mockup";
 import type { AnswerForm } from "@/server/application/run-work-item-prompts";
 import { refuteDesign } from "@/server/application/run-work-item-refutation";
 import { objectionsDocument } from "@/server/application/run-work-item-refutation-prompts";
@@ -434,7 +435,9 @@ function requirementsToDesignFrom(
  * 書けた文書は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、文書の役割の合計である。
  * 主のセッションの ID と最後の文は、変えない。実装は、別のセッションで始める。
  *
- * この実行の文書がすでにあれば、何もしない。文書を記録した後に止まった実行が、文書をやり直さないため。
+ * 画面を変える設計には、続けて、画面の見本を書かせる(`drawMockup`)。
+ *
+ * この実行の文書がすでにあれば、書き直さない。文書を記録した後に止まった実行が、文書をやり直さないため。
  * 文書の段階で止まった実行は、記録がなければ、新しいセッションで、文書を初めから書かせ直す(`fresh`)。
  *
  * 見送らない。失敗は、記録して進めず、実行を失敗にする。文書のない実装へ、黙って進まないため。
@@ -455,7 +458,10 @@ export function writeDocumentBeforeImplementing(
 ): Promise<void> {
   return byDocument(document, {
     requirements: () => writeWith(context, REQUIREMENTS_KIT),
-    design: () => writeRefutedDesign(context),
+    design: async () => {
+      await writeRefutedDesign(context);
+      await drawMockup(context);
+    },
   });
 }
 
