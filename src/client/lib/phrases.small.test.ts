@@ -111,7 +111,27 @@ describe("splitKeptTogether", () => {
     [
       "a full-width colon and the characters around it",
       "足した：12件",
-      [loose("足し"), kept("た：1"), loose("2件")],
+      [loose("足し"), kept("た：12"), loose("件")],
+    ],
+    [
+      "a long number after a full-width colon",
+      "合計：123456件",
+      [loose("合"), kept("計：1234"), loose("56件")],
+    ],
+    [
+      "a surrogate pair before a full-width colon",
+      "🔴：3件",
+      [kept("🔴：3"), loose("件")],
+    ],
+    [
+      "a surrogate pair after a middle dot",
+      "· 🔴 失敗",
+      [kept("· 🔴"), loose(" 失敗")],
+    ],
+    [
+      "a surrogate pair in ASCII brackets",
+      "(🔴失敗)",
+      [kept("(🔴"), loose("失"), kept("敗)")],
     ],
     [
       "full-width punctuation",

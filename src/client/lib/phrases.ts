@@ -44,24 +44,26 @@ const OPENING_BRACKET_THEN_LATIN = new RegExp(
   `[（「『【〔［｛〈《][0-9A-Za-z]${MARKS}`,
   "g",
 );
+// 下の「1文字」は、絵文字などの2つの符号の組(サロゲートペア)も1文字と数える(`u`)。組を途中で分けると、文字が化けるため。
 // ASCII の閉じかっこと、その前の1文字、後ろの文末の句読点。
 // 文の終わりの `勧める)。` の `)。` だけが次の行に残らないよう、前の1文字から包む。
 // 全角の閉じかっこは、モデルが前の文節につなげるので、ここでは扱わない。
 const CLOSING_BRACKETS = "[)\\]}]";
 const CLOSING_BRACKETS_THEN_PUNCTUATION = new RegExp(
   `[^\\s)\\]}]${MARKS}${CLOSING_BRACKETS}+[。、，．！？]*`,
-  "g",
+  "gu",
 );
 // ASCII の開きかっこと、その後の1文字。行の終わりに、開きかっこだけが残らないため。
 const OPENING_ASCII_BRACKET_THEN_CHARACTER = new RegExp(
   `[([{][^\\s)\\]}]${MARKS}`,
-  "g",
+  "gu",
 );
 // 中黒の区切りと、その後の空白と、後ろの1文字(付いている印を含む)。
 // 区切りだけが行の終わりに残らず、続く語と一緒に次の行へ移るため。
-const SEPARATOR_THEN_CHARACTER = new RegExp(`· [^\\s]${MARKS}`, "g");
+const SEPARATOR_THEN_CHARACTER = new RegExp(`· [^\\s]${MARKS}`, "gu");
 // 項目の名前と数の間の全角のコロンと、その両隣の1文字(付いている印を含む)。「確かめられなかった：」と「12件」を、別の行に分けないため。
-const COLON_THEN_NUMBER = new RegExp(`[^\\s]${MARKS}：[0-9]`, "g");
+// 数は4桁まで包む。狭い幅で、「1」と「2件」に分けないため。長い数字は、折り返せるように残す。
+const COLON_THEN_NUMBER = new RegExp(`[^\\s]${MARKS}：[0-9]{1,4}`, "gu");
 const STARTS_WITH_CLOSING_BRACKET = new RegExp(`^${CLOSING_BRACKETS}`);
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
