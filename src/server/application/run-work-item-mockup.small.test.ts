@@ -53,7 +53,8 @@ const COMPLETED = {
 } as const;
 
 type Options = {
-  readonly design?: RunDesign;
+  /** 記録した設計。null は、読み戻せないとき。 */
+  readonly design?: RunDesign | null;
   /** 見本を頼む起動ごとの答え。省くと、見本1枚。 */
   readonly answers?: readonly unknown[];
   readonly readThrows?: Error;
@@ -105,7 +106,11 @@ async function draw(options: Options = {}) {
     },
     deps: {
       ...base.deps,
-      runDesigns: { ...designs, findByRun: () => options.design ?? DESIGN },
+      runDesigns: {
+        ...designs,
+        findByRun: () =>
+          options.design === null ? undefined : (options.design ?? DESIGN),
+      },
       designMockups: mockups,
       designMockupFormat: DESIGN_MOCKUP_FORMAT,
       runSessions: createFakeRunSessions([
@@ -169,6 +174,12 @@ describe("drawMockup", () => {
     ],
   ])("asks for nothing for a design %s", async (_name, design) => {
     const { rows, prompts } = await draw({ design });
+
+    expect([rows, prompts]).toEqual([[], []]);
+  });
+
+  test("asks for nothing when the design cannot be read back", async () => {
+    const { rows, prompts } = await draw({ design: null });
 
     expect([rows, prompts]).toEqual([[], []]);
   });

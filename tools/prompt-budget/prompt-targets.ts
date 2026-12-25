@@ -1212,10 +1212,10 @@ export const PROMPT_TARGETS = {
     objectionsPrompt(objectionsOf(sample), sampleNonce),
   ],
   objectionAnswersPrompt: objectionAnswers,
-  mockupPrompt: () => [
-    mockupPrompt("/runs/run-1/ext/methods/afk-design-screen.md"),
-    mockupPrompt(undefined),
-  ],
+  mockupPrompt: (sample) =>
+    ["/runs/run-1/ext/methods/afk-design-screen.md", undefined].map((method) =>
+      mockupPrompt(sample.body, sampleNonce, method),
+    ),
   mockupReportPrompt: () =>
     ANSWER_FORMS.flatMap((form) =>
       ([undefined, "shape", "too_long", "nothing"] as const).map((refusal) =>

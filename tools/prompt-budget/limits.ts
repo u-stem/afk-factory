@@ -53,7 +53,8 @@ export const LIMITS: Readonly<Record<TargetName, number>> = {
   refutationReportPrompt: 1_500,
   objectionsPrompt: 500,
   objectionAnswersPrompt: 1_100,
-  mockupPrompt: 500,
+  // 記録した設計の「画面と出力」の節の場所と、書き方のファイルより頼みを優先させる文を含む。書かないと、採らなかった設計から見本を描くことがある。
+  mockupPrompt: 600,
   mockupReportPrompt: 1_000,
   // 見直す PR が変えた名前の使用箇所を渡す行を足したので上げた。書かないと、監査が差分の外の直し漏れを探さないことがある。監査だけに足す。
   investigationPrompt: 1_100,

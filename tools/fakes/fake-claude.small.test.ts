@@ -440,7 +440,9 @@ describe("isDocumentReadPrompt", () => {
   });
 
   test("is true for the prompt that asks to read for a mockup", () => {
-    expect(isDocumentReadPrompt(mockupPrompt(undefined))).toBe(true);
+    expect(
+      isDocumentReadPrompt(mockupPrompt("A box.", () => "n1", undefined)),
+    ).toBe(true);
   });
 
   test("is false for the prompt that asks to implement", () => {

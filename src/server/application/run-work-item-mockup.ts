@@ -42,10 +42,12 @@ import { designMethodsIn } from "@/server/domain/stage-methods";
 export async function drawMockup(context: RunContext): Promise<void> {
   const { deps, run } = context;
   const design = deps.runDesigns.findByRun(run.id);
-  if (design === undefined || !wantsMockup(design)) return;
+  if (design === undefined) return;
+  const screen = screenToDraw(design);
+  if (screen === undefined) return;
   setPhase(context, GATE_DOCUMENTS.design.phase);
   context.stop.check();
-  const result = await mockupResultOf(context, design);
+  const result = await mockupResultOf(context, design, screen);
   const used = roleUsageOf(context, "design");
   deps.designMockups.record({
     runId: run.id,
@@ -57,17 +59,21 @@ export async function drawMockup(context: RunContext): Promise<void> {
   });
 }
 
-function wantsMockup({ mockup, approvedAt, details }: RunDesign): boolean {
-  return (
-    mockup === undefined &&
-    approvedAt === null &&
-    (details?.sections.some(({ kind }) => kind === "screen") ?? false)
-  );
+// 見本に描く「画面と出力」の節の中身。見本を頼まない設計では undefined。
+function screenToDraw({
+  mockup,
+  approvedAt,
+  details,
+}: RunDesign): string | undefined {
+  return mockup === undefined && approvedAt === null
+    ? details?.sections.find(({ kind }) => kind === "screen")?.text
+    : undefined;
 }
 
 async function mockupResultOf(
   context: RunContext,
   design: RunDesign,
+  screen: string,
 ): Promise<MockupResult> {
   const skipped = mockupSkipReason({
     budgetUsd: leftOf(() => context.usage.budgetLeft()),
@@ -75,7 +81,7 @@ async function mockupResultOf(
   });
   if (skipped !== undefined) return { outcome: "skipped", reason: skipped };
   const asked = await untilStop(context, "mockup", () =>
-    askForMockup(context, design),
+    askForMockup(context, design, screen),
   );
   if (asked.stop !== undefined) {
     return { outcome: "failed", reason: asked.stop };
@@ -87,6 +93,7 @@ async function mockupResultOf(
 async function askForMockup(
   context: RunContext,
   design: RunDesign,
+  screen: string,
 ): Promise<MockupResult | undefined> {
   const { deps, extensionDir, methods } = context;
   // 上限は、設計を書き終えた時点から数える。止まって続けても、新しい上限にはならない。
@@ -99,7 +106,11 @@ async function askForMockup(
   });
   const purpose = launchPurposeOfRole("design");
   const files = designMethodsIn(extensionDir, methods);
-  await session.read(mockupPrompt(files.screen), purpose, Object.values(files));
+  await session.read(
+    mockupPrompt(screen, () => deps.ids.generate(), files.screen),
+    purpose,
+    Object.values(files),
+  );
   let refusal: MockupRefusal | undefined;
   for (let asked = 0; asked < 2; asked += 1) {
     const last = refusal;
