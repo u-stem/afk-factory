@@ -28,6 +28,7 @@ import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { FindingAnswersFormat } from "@/server/application/ports/finding-answers";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { GithubCiJobs } from "@/server/application/ports/github-ci-jobs";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
@@ -200,6 +201,10 @@ export type RunWorkItemDeps = {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   /** 修正の実行が、人の中身と並んだ指摘を、直さず見送らせるかを決めるのに、ラベルの確かめの結果を読む。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
+  /** 落ちた CI の修正の実行が、失敗したジョブを、始めるときに読み直す。 */
+  readonly ciJobs: Pick<GithubCiJobs, "readHeadChecks">;
+  /** その失敗したジョブのログを読む。 */
+  readonly jobLogs: Pick<GithubReviewPullRequests, "readJobLog">;
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   /** ミューテーションテストのコマンドが書く報告を、消して読む。 */

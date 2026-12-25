@@ -25,7 +25,11 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { QueryBackoff } from "@/server/application/query-backoff";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createRefusedReads } from "@/server/application/refused-reads";
-import type { NewGithubEntry } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  isAutoCiOnly,
+  type NewGithubEntry,
+} from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import {
   isInForeignThread,
@@ -63,7 +67,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
  * 修正の実行が動いている項目は、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
- * 新しい依頼を作ったときは、前の修正の実行が失敗したか中止された依頼のコメントを、先頭に持ち越す(`carriedEntries`)。
+ * 新しい依頼を作ったときと、ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときは、前の修正の実行が失敗したか中止された依頼のコメントを、先頭に持ち越す(`carriedEntries`)。
  * 回数の上限に当たったときは、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
  * 新しい依頼を作ったときは、着手の確かめを促す。
  * 依頼にしたコメントには、目(`EYES`)のリアクションをつける(`addEyesReactions`)。受け取ったことを、書いた人に伝えるためである。
@@ -278,10 +282,9 @@ export function createReceiveGithubComments(deps: {
         id: deps.idGenerator.generate(),
         requestedAt: deps.clock.now(),
       },
-      carried:
-        deps.changeRequests.findQueued(item.id) === undefined
-          ? carriedEntries(deps, item.id, origin.id)
-          : [],
+      carried: carriesOver(deps.changeRequests.findQueued(item.id))
+        ? carriedEntries(deps, item.id, origin.id)
+        : [],
       entries,
       maxEntries: REQUEST_ENTRIES_MAX,
       at: deps.clock.now(),
@@ -312,4 +315,9 @@ export function createReceiveGithubComments(deps: {
       }
     }
   };
+}
+
+// 受け取るコメントの前に、前の依頼の中身を持ち越すか。新しい依頼と、何も持ち越していない、落ちた CI の修正だけの依頼には、持ち越す。
+function carriesOver(queued: ChangeRequest | undefined): boolean {
+  return queued === undefined || isAutoCiOnly(queued.entries);
 }

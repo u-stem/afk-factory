@@ -2436,6 +2436,21 @@ describe("carrying over the comments of a run that did not finish", () => {
     expect(world.calls.received[0]?.carried).toEqual([]);
   });
 
+  // 落ちた CI の修正だけの依頼は、並べるときに何も持ち越さない。足すコメントと一緒に持ち越す。
+  test("copies the comments into a queued request that holds only a fix of the failed CI", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      queued: request("req-0", [{ ...entry("e-0"), kind: "auto_ci" }]),
+      started: [failedRequest],
+      findRun: () => failedRun("failed"),
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.carried).toHaveLength(2);
+  });
+
   test("copies nothing into a queued request", async () => {
     const world = setUp({
       ...received("IC_1"),

@@ -217,6 +217,7 @@ const NO_SEND_BACKS: Metrics["sendBacks"] = {
       screen: 0,
       conflict: 0,
       auto_conflict: 0,
+      auto_ci: 0,
       review_comment: 0,
       review: 0,
       issue_comment: 0,

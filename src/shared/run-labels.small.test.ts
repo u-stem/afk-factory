@@ -1796,6 +1796,7 @@ describe("changeRequestWaitText", () => {
   test.each([
     ["auto_run", "waiting_auto_run"],
     ["resolution", "waiting_resolution"],
+    ["review", "waiting_review"],
     ["finding_off", "waiting_finding_off"],
     ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],

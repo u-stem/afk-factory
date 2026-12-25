@@ -1132,6 +1132,8 @@ function setUp(options: Options = {}) {
     pullRequestConflicts: { set: () => undefined },
     joinableStatus: async () => undefined,
     findingHolds: { labelOf: () => undefined },
+    ciJobs: { readHeadChecks: async () => ({ ok: true, value: null }) },
+    jobLogs: { readJobLog: async () => ({ ok: true, value: null }) },
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: RUNS_DIR },

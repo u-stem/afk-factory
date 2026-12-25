@@ -53,6 +53,7 @@ import {
   queuedFindingEntryIds,
   removeEntries,
 } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { detachCiFix } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import {
   isTrustedChain,
   notFromViewer,
@@ -368,7 +369,10 @@ export function createSqliteReviewHandoffStore(
           if (queued !== undefined) {
             removeEntries(tx, replaced);
             appendEntries(tx, queued.id, [...carried, ...input.entries]);
-            return { kind: swaps ? "replaced" : "appended" };
+            if (!swaps) return { kind: "appended" };
+            // 落ちた CI の修正の依頼だったなら、失敗を見つけた所に戻す。指摘の修正の後も落ちれば、見つけ直すため。
+            detachCiFix(tx, queued.id);
+            return { kind: "replaced" };
           }
           insertRequest(tx, {
             id: input.newRequestId,

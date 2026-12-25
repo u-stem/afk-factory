@@ -2,9 +2,17 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
 
+import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
 import type { CiRepairRead } from "@/server/application/ports/ci-repair-store";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { ciRepairs, workItems } from "@/server/infrastructure/db/schema";
+import {
+  changeRequestEntries,
+  changeRequests,
+  ciRepairs,
+  runs,
+  workItems,
+} from "@/server/infrastructure/db/schema";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -431,4 +439,240 @@ test("is purged with the work item", () => {
 
   expect(store.listByOrigin("run-of-item-a")).toEqual([]);
   expect(store.listByOrigin("run-of-item-b")).toHaveLength(1);
+});
+
+describe("a fix", () => {
+  type Entries = NewChangeRequest["entries"];
+  const CI = {
+    id: "entry-ci",
+    kind: "auto_ci",
+    github: null,
+    body: "Fix the CI.",
+  } as const;
+  const TYPED = {
+    id: "entry-typed",
+    kind: "screen",
+    github: null,
+    body: "Fix the title.",
+  } as const;
+  const requestOf = (entries: Entries = [CI]): NewChangeRequest => ({
+    id: "request-1",
+    workItemId: "item-a",
+    originRunId: "run-of-item-a",
+    requestedAt: LATER,
+    entries,
+  });
+  const fixOf = (request = requestOf()) =>
+    ({ cause: "pull_request", at: LATER, request }) as const;
+
+  // 見つけた失敗に、修正の依頼を並べたところ。
+  function startedFix() {
+    const { store, fail } = setup();
+    const requests = createSqliteChangeRequestRepository(db);
+    fail("one", HEAD);
+    expect(store.startFix("one", fixOf())).toBe(true);
+    // 依頼から始めた実行を足す。
+    const startRun = () => {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: "run-fix",
+        workItemId: "item-a",
+        attempt: 2,
+        repository: "acme/web",
+        branch: "feature/afk-item-a",
+        startedAt: LATER,
+      });
+      db.update(changeRequests).set({ runId: "run-fix" }).run();
+    };
+    return { store, fail, requests, startRun };
+  }
+
+  test("queues the request and writes the cause together", () => {
+    const { store, requests } = startedFix();
+
+    expect(requests.findQueued("item-a")?.entries).toEqual([
+      expect.objectContaining({ id: "entry-ci", kind: "auto_ci" }),
+    ]);
+    expect(store.listByOrigin("run-of-item-a")).toEqual([
+      {
+        kind: "repair",
+        repair: expect.objectContaining({
+          state: "fixing",
+          cause: "pull_request",
+          reason: null,
+          diagnosedAt: LATER,
+          finishedAt: null,
+        }),
+      },
+    ]);
+  });
+
+  test("is not queued next to a request that waits", () => {
+    const { store, fail } = setup();
+    const requests = createSqliteChangeRequestRepository(db);
+    fail("one", HEAD);
+    requests.add({ ...requestOf([TYPED]), id: "request-0" });
+
+    expect(store.startFix("one", fixOf())).toBe(false);
+
+    expect(requests.findQueued("item-a")?.id).toBe("request-0");
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toEqual([
+      ["one", "detected", null],
+    ]);
+  });
+
+  test("is not queued for a failure that is no longer waiting", () => {
+    const { store, fail } = setup();
+    fail("one", HEAD);
+    store.recordRecovered({ ...KEY, at: LATER });
+
+    expect(store.startFix("one", fixOf())).toBe(false);
+
+    expect(
+      createSqliteChangeRequestRepository(db).findQueued("item-a"),
+    ).toBeUndefined();
+  });
+
+  test("is listed until it ends, with what its run did", () => {
+    const { store, startRun } = startedFix();
+    const listed = {
+      id: "one",
+      originRunId: "run-of-item-a",
+      headSha: HEAD,
+      alone: true,
+    };
+    expect(store.listFixes()).toEqual([
+      { ...listed, progress: { withdrawn: false, run: null, declined: false } },
+    ]);
+
+    startRun();
+    expect(store.listFixes()).toEqual([
+      {
+        ...listed,
+        progress: {
+          withdrawn: false,
+          run: { ended: false, pushed: false },
+          declined: false,
+        },
+      },
+    ]);
+
+    db.update(runs)
+      .set({ result: "succeeded", pushedSha: NEXT })
+      .where(eq(runs.id, "run-fix"))
+      .run();
+    db.update(changeRequestEntries)
+      .set({ replyKind: "decline", replyBody: "No.", repliedAt: AFTER })
+      .run();
+    expect(store.listFixes()).toEqual([
+      {
+        ...listed,
+        progress: {
+          withdrawn: false,
+          run: { ended: true, pushed: true },
+          declined: true,
+        },
+      },
+    ]);
+  });
+
+  test("takes only the answer to the CI, in whatever order the entries are", () => {
+    const { store, fail } = setup();
+    fail("one", HEAD);
+    store.startFix("one", fixOf(requestOf([TYPED, CI])));
+    const answer = (id: string, replyKind: string) =>
+      db
+        .update(changeRequestEntries)
+        .set({ replyKind, replyBody: "Text.", repliedAt: AFTER })
+        .where(eq(changeRequestEntries.id, id))
+        .run();
+    const listed = () =>
+      store
+        .listFixes()
+        .map(({ alone, progress }) => [alone, progress.declined]);
+
+    answer("entry-typed", "decline");
+    answer("entry-ci", "fix");
+    expect(listed()).toEqual([[false, false]]);
+
+    answer("entry-typed", "fix");
+    answer("entry-ci", "decline");
+    expect(listed()).toEqual([[false, true]]);
+  });
+
+  test("tells that a person withdrew the request", () => {
+    const { store, requests } = startedFix();
+    requests.withdrawQueued("item-a", AFTER);
+
+    expect(store.listFixes().map((fix) => fix.progress.withdrawn)).toEqual([
+      true,
+    ]);
+  });
+
+  test("ends once, with or without a reason", () => {
+    const { store, fail } = startedFix();
+    store.finishFix(
+      "one",
+      { state: "gave_up", reason: "fix_not_pushed" },
+      AFTER,
+    );
+    store.finishFix("one", { state: "pushed" }, AFTER);
+
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toEqual([
+      ["one", "gave_up", "fix_not_pushed"],
+    ]);
+    expect(store.listFixes()).toEqual([]);
+
+    db.update(ciRepairs).set({ state: "fixing" }).run();
+    store.finishFix("one", { state: "pushed" }, AFTER);
+    expect(rowsOf(store.listByOrigin("run-of-item-a"))).toEqual([
+      ["one", "pushed", null],
+    ]);
+
+    // 終わった先頭がまた落ちたときは、前の依頼を指さない。
+    db.update(ciRepairs).set({ state: "superseded" }).run();
+    fail("two", HEAD, AFTER);
+    expect(
+      db.select({ request: ciRepairs.changeRequestId }).from(ciRepairs).all(),
+    ).toEqual([{ request: null }]);
+  });
+
+  test("goes back to waiting, and its request is withdrawn", () => {
+    const { store, requests } = startedFix();
+
+    expect(store.releaseFix("one", AFTER)).toBe(true);
+
+    expect(requests.findQueued("item-a")).toBeUndefined();
+    expect(store.listByOrigin("run-of-item-a")).toEqual([
+      {
+        kind: "repair",
+        repair: expect.objectContaining({
+          state: "detected",
+          cause: null,
+          diagnosedAt: null,
+        }),
+      },
+    ]);
+    expect(store.releaseFix("one", AFTER)).toBe(false);
+  });
+
+  test("is not released once a person added an entry", () => {
+    const { store, requests } = startedFix();
+    requests.appendToQueued("item-a", [TYPED], 50);
+
+    expect(store.releaseFix("one", AFTER)).toBe(false);
+
+    expect(requests.findQueued("item-a")?.entries).toHaveLength(2);
+    expect(store.listFixes().map((fix) => fix.alone)).toEqual([false]);
+  });
+
+  test("is not released once its run started", () => {
+    const { store, startRun } = startedFix();
+    startRun();
+
+    expect(store.releaseFix("one", AFTER)).toBe(false);
+
+    expect(store.listFixes()).toHaveLength(1);
+  });
 });

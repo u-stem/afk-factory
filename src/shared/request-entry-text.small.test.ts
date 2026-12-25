@@ -152,7 +152,7 @@ describe("changeRequestWaitOf", () => {
     ["finding_label_gone", "finding_label"],
     ["finding_label_unverified", "finding_label_unverified"],
     ["auto_run_off", "auto_run"],
-    ["review_undecided", "resolution"],
+    ["review_undecided", "review"],
     ["usage_limited", "usage_limited"],
     ["usage_threshold", "usage_threshold"],
     ["repository_busy", "repository_busy"],

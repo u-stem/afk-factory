@@ -220,6 +220,23 @@ describe("receive", () => {
     ).toEqual({ kind: "appended", nodeIds: ["IC_2"] });
   });
 
+  test("puts the carried entries in front of the appended ones, and counts them against the room", () => {
+    receive();
+
+    const result = receive({
+      carried: [entry("IC_old")],
+      entries: [entry("IC_2"), entry("IC_3")],
+      maxEntries: 3,
+    });
+
+    expect(result).toEqual({ kind: "appended", nodeIds: ["IC_2"] });
+    expect(entryIds()).toEqual([
+      ["entry-of-IC_1"],
+      ["entry-of-IC_old"],
+      ["entry-of-IC_2"],
+    ]);
+  });
+
   test("numbers the appended entries after the existing ones", () => {
     receive();
     receive({ entries: [entry("IC_2")] });

@@ -270,6 +270,7 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `queued`: 実行を始めていない依頼がある
  * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。人が頼んだ中身を持たない依頼である
  * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で、人が頼んだ依頼に替えられる(`changeRequestWaitOf`)
+ * - `waiting_review`: ファクトリーが並べた、落ちた CI の修正だけの依頼が、PR のレビューとその指摘の扱いが決まるのを待っている。人の手は要らない
  * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
  * - `waiting_finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので、始まらない
  * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない
@@ -287,6 +288,7 @@ export type RevisionState =
   | "queued"
   | "waiting_auto_run"
   | "waiting_resolution"
+  | "waiting_review"
   | "waiting_finding_off"
   | "waiting_finding_review_off"
   | "waiting_finding_label"
@@ -305,6 +307,7 @@ const REVISION_ROW_TEXTS = {
   queued: REVISION_QUEUED_RESULT,
   waiting_auto_run: REVISION_QUEUED_RESULT,
   waiting_resolution: REVISION_QUEUED_RESULT,
+  waiting_review: REVISION_QUEUED_RESULT,
   waiting_finding_off: REVISION_QUEUED_RESULT,
   waiting_finding_review_off: REVISION_QUEUED_RESULT,
   waiting_finding_label: REVISION_QUEUED_RESULT,
@@ -325,6 +328,8 @@ const REVISION_NOTICE_TEXTS = {
   waiting_auto_run:
     "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
   waiting_resolution: "ファクトリーが並べた衝突の解消は今は始まりません",
+  waiting_review:
+    "PR のレビューの指摘の扱いが決まるのを待っています。決まると CI の修正を始めます",
   waiting_finding_off:
     "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
   waiting_finding_review_off:
@@ -393,37 +398,25 @@ export function revisionStateOf(
 
 // 並んでいる依頼の状態。始まらずに待っているもの(`changeRequestWaitOf`)があれば、待っているものを言う。
 function queuedStateOf(wait: ChangeRequestWait | undefined): RevisionState {
-  switch (wait) {
-    case "auto_run":
-      return "waiting_auto_run";
-    case "resolution":
-      return "waiting_resolution";
-    case "finding_off":
-      return "waiting_finding_off";
-    case "finding_review_off":
-      return "waiting_finding_review_off";
-    case "finding_label":
-      return "waiting_finding_label";
-    case "finding_label_unverified":
-      return "waiting_finding_check";
-    case "repository_unavailable":
-      return "waiting_access";
-    case "usage_threshold":
-      return "waiting_usage_threshold";
-    case "usage_limited":
-      return "waiting_usage_limit";
-    case "repository_busy":
-      return "waiting_repository";
-    case "pull_request_busy":
-      return "waiting_pull_request";
-    case "held":
-      return "waiting_hold";
-    case "update_pending":
-      return "waiting_update";
-    case undefined:
-      return "queued";
-  }
+  return wait === undefined ? "queued" : QUEUED_STATES[wait];
 }
+
+const QUEUED_STATES = {
+  auto_run: "waiting_auto_run",
+  resolution: "waiting_resolution",
+  review: "waiting_review",
+  finding_off: "waiting_finding_off",
+  finding_review_off: "waiting_finding_review_off",
+  finding_label: "waiting_finding_label",
+  finding_label_unverified: "waiting_finding_check",
+  repository_unavailable: "waiting_access",
+  usage_threshold: "waiting_usage_threshold",
+  usage_limited: "waiting_usage_limit",
+  repository_busy: "waiting_repository",
+  pull_request_busy: "waiting_pull_request",
+  held: "waiting_hold",
+  update_pending: "waiting_update",
+} as const satisfies Record<ChangeRequestWait, RevisionState>;
 
 /**
  * 並んでいる依頼が、始まらずに待っているものの、詳細の知らせの帯の文。画面の帯と、`afkctl show` の「修正依頼」の節が、同じ文を使う。
@@ -1556,6 +1549,19 @@ function mergeCheckingNoteOf(
 // 危険度が高い PR の確認待ちの行に添える文。理由は、詳細の「危険度」の行が言う。
 const HIGH_RISK_ROW_TEXT = `${RISK_LABEL} ${RISK_TIER_LABELS.high}`;
 
+// 衝突と CI の失敗より先に、行に出す、修正依頼の状態。
+const ROW_FIRST_STATES: readonly RevisionState[] = [
+  "queued",
+  "waiting_auto_run",
+  "waiting_resolution",
+  "waiting_review",
+  "waiting_finding_off",
+  "waiting_finding_review_off",
+  "waiting_finding_label",
+  "waiting_repository",
+  "waiting_pull_request",
+];
+
 // 確認待ちの行の、PR の番号の後ろに添える文。1つだけ出す。
 // ファクトリーが進めるのを待つ項目は、待っているものを言う。ただし、依頼が並んでいて、指摘の修正を待つのでなければ、「修正待ち」を出す。
 // 人が動かす衝突がある項目は、サーバーが待っているとしない(人が頼んだ依頼が始まるときを除く)ので、次の順に決まる。
@@ -1585,16 +1591,7 @@ function rowAfterTextOf(
   ) {
     return factoryWaitRowText(waiting);
   }
-  if (
-    state === "queued" ||
-    state === "waiting_auto_run" ||
-    state === "waiting_resolution" ||
-    state === "waiting_finding_off" ||
-    state === "waiting_finding_review_off" ||
-    state === "waiting_finding_label" ||
-    state === "waiting_repository" ||
-    state === "waiting_pull_request"
-  ) {
+  if (state !== undefined && ROW_FIRST_STATES.includes(state)) {
     return REVISION_ROW_TEXTS[state];
   }
   return (

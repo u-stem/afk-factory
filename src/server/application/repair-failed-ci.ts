@@ -10,6 +10,7 @@ import type { FactoryStop } from "@/server/application/factory-stops";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiDiagnosisFormat } from "@/server/application/ports/ci-diagnosis-format";
 import type {
+  CiFix,
   CiRepair,
   CiRepairStore,
 } from "@/server/application/ports/ci-repair-store";
@@ -17,7 +18,10 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubCiJobs } from "@/server/application/ports/github-ci-jobs";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
-import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
+import type {
+  PullRequestHost,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
 import type {
   InReviewRun,
   RunRepository,
@@ -39,6 +43,7 @@ import {
   judgeWithoutTools,
   type ToollessJudgementDeps,
 } from "@/server/application/toolless-judgement";
+import { AUTO_CI_ENTRY_BODY } from "@/server/domain/change-request";
 import {
   answeredCause,
   CI_DIAGNOSIS_LIMITS,
@@ -49,11 +54,13 @@ import {
 } from "@/server/domain/ci-failure-cause";
 import {
   type CiFailureCause,
+  ciFixStreak,
   ciRepairActor,
   type CiRepairGiveUp,
   type CiRepairHold,
   type CiRerunTargets,
   ciRerunTargets,
+  judgeCiFix,
   judgeCiRepair,
   judgeCiRerun,
 } from "@/server/domain/ci-repair";
@@ -69,8 +76,17 @@ type Deps = ToollessJudgementDeps & {
   readonly currentRepair: CurrentCiRepair;
   readonly ciRepairs: Pick<
     CiRepairStore,
-    "hold" | "giveUp" | "startRerun" | "giveUpRerun"
+    | "hold"
+    | "giveUp"
+    | "startRerun"
+    | "giveUpRerun"
+    | "startFix"
+    | "listFixes"
+    | "finishFix"
+    | "releaseFix"
   >;
+  /** 修正の依頼を並べた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
   /** 取り込みが読んだ PR の値。始めてよいかを、GitHub に問い合わせ直さずに確かめるため。 */
   readonly ci: Pick<PullRequestCi, "seen">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
@@ -98,7 +114,7 @@ type Deps = ToollessJudgementDeps & {
   /** 回数の上限に当たったときに、問い合わせを控える時刻。PR の取り込みと同じものを渡す。 */
   readonly backoff: QueryBackoff;
   readonly format: CiDiagnosisFormat;
-  /** 区切りの名前に付ける、推測できない値を作る。 */
+  /** 区切りの名前に付ける、推測できない値と、修正の依頼の ID を作る。 */
   readonly ids: IdGenerator;
   /** 判断ごとの診断の1行などを、ログに残す。CI のログの文も、エージェントの文も渡さない。 */
   readonly log: (message: string) => void;
@@ -107,7 +123,7 @@ type Deps = ToollessJudgementDeps & {
 /** CI の失敗の見張りの1回分。 */
 export type RepairFailedCi = {
   /**
-   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分け、PR に関わらなければ流し直す。流し直した失敗は、結果を確かめる。
+   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分け、PR に関わらなければ流し直し、PR の変更が原因なら修正の依頼を並べる。流し直した失敗と、修正の依頼を並べた失敗は、結果を確かめる。
    *
    * @param signal 止める合図。出たら、次の失敗に進まず、動いているエージェントを止める。
    */
@@ -134,8 +150,11 @@ type RerunVerdict = {
   readonly rerun: CiRerunTargets;
 };
 
+// PR の変更が原因なので、修正の依頼を並べると決めた答え。
+type FixVerdict = { readonly cause: "pull_request"; readonly fix: true };
+
 // 原因を分けた答え。
-type Verdict = GiveUpVerdict | RerunVerdict;
+type Verdict = GiveUpVerdict | RerunVerdict | FixVerdict;
 
 /**
  * 原因を分けた終わり方。
@@ -176,7 +195,7 @@ const MAYBE_SENT: readonly GhFailure[] = [
 ];
 
 /**
- * 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直すユースケースを作る。
+ * 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更が原因の失敗に、修正の依頼を並べるユースケースを作る。
  *
  * PR の取り込みが記録した失敗(`detected` と `rerun`)のうち、確認待ちの項目の、ファクトリーが作った PR のものだけを扱う。
  * 失敗ごとの流れは、次のとおり。
@@ -194,7 +213,13 @@ const MAYBE_SENT: readonly GhFailure[] = [
  *
  * 人に渡した失敗も、人が CI を流し直して、また落ちれば、PR の取り込みが `detected` に戻す(`CiRepairStore.recordFailed`)。原因を、初めから分け直す。
  *
- * ほかの原因の失敗は、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
+ * PR の変更が原因の失敗は、修正の依頼(`auto_ci`)を並べる。直すのは、修正の実行である。
+ * - 依頼と、失敗の状態(`fixing`)は、1つのトランザクションで書く。途中でサーバーが止まっても、2回並べないため
+ * - 続けて直すのは、人の依頼を挟まずに `CI_FIX_LIMIT` 回までである。数は、依頼の記録から数える(`ciFixStreak`)
+ * - 結果は、依頼と実行の記録から決める(`judgeCiFix`)。取り下げたか、push せずに終わったら、人に渡す。並べ直さない
+ * - 並んだままの依頼は、人が動く理由ができるか、CI がもう落ちていなければ、取り下げて、見つけた所に戻す
+ *
+ * 取り込み先の新しい変更との組み合わせが原因の失敗は、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
  * コードは変えない。GitHub に書くのは、流し直しの頼みだけである。
  * 読み出しの一時的な失敗は、`CI_MATERIALS_RETRY_MS` の間、次の回に読み直す。過ぎれば、原因を決められないものとして人に渡す。
  * 時間は、読めない回が続く間だけ数える。始めない理由か、問い合わせの控えを挟めば、数え直す。
@@ -215,6 +240,8 @@ export function createRepairFailedCi(deps: Deps): RepairFailedCi {
       if (running) return;
       running = true;
       try {
+        // 取り下げて戻した失敗も、この回で扱う。
+        followFixes(deps);
         const targets = targetsOf(deps);
         const keys = new Set(targets.map(({ repair }) => memoryKeyOf(repair)));
         for (const entries of [memory.unreadSince, memory.verdicts]) {
@@ -235,6 +262,50 @@ export function createRepairFailedCi(deps: Deps): RepairFailedCi {
       }
     },
   };
+}
+
+// 修正の依頼を並べた失敗の、結果を書く。GitHub には問い合わせない。1つの失敗の例外は、記録して、次へ進む。
+function followFixes(deps: Deps): void {
+  try {
+    for (const fix of deps.ciRepairs.listFixes()) followFix(deps, fix);
+  } catch (error) {
+    deps.logError("Failed to follow the fixes of a failed CI", error);
+  }
+}
+
+function followFix(deps: Deps, fix: CiFix): void {
+  const at = deps.clock.now();
+  const outcome = judgeCiFix(fix.progress);
+  if (outcome !== null) {
+    deps.ciRepairs.finishFix(fix.id, outcome, at);
+    return;
+  }
+  // 人の依頼かコメントが足された依頼は、取り下げない。始まった実行が、CI の修正だけを断るかを決める。
+  if (fix.progress.run === null && fix.alone && isStaleFix(deps, fix)) {
+    deps.ciRepairs.releaseFix(fix.id, at);
+  }
+}
+
+// 並んだままの修正の依頼を、取り下げるか。先頭か CI が動いたか、待っても始まらない理由ができたとき。
+function isStaleFix(deps: Deps, { originRunId, headSha }: CiFix): boolean {
+  const run = deps.runs.listInReview().find(({ id }) => id === originRunId);
+  const pullRequest = deps.ci.seen(originRunId);
+  // 確認待ちでない項目の依頼は、項目が動くときに取り下げられる。まだ読んでいない PR は、取り込みを待つ。
+  if (run === undefined || pullRequest === undefined) return false;
+  // CI を読めなかった回(`ci` がない)は、落ちたままとして扱う。
+  if (
+    pullRequest.headSha !== headSha ||
+    pullRequest.ci === "running" ||
+    (pullRequest.ci !== undefined && pullRequest.ciFailed !== true)
+  ) {
+    return true;
+  }
+  const held = holdOf(deps, { run, headSha }, pullRequest, "own_fix_queued");
+  return (
+    held !== null &&
+    held !== "item_gone" &&
+    ciRepairActor({ state: "detected", reason: held }) === "person"
+  );
 }
 
 // 同じ先頭の失敗は、通った後に落ち直しても ID が同じなので、見つけた時刻も合わせる。
@@ -311,7 +382,7 @@ async function handle(
     await followRerun(deps, target, pullRequest, memory);
     return;
   }
-  const held = holdOf(deps, target, pullRequest);
+  const held = holdOf(deps, { run, headSha: repair.headSha }, pullRequest);
   if (held !== null) {
     memory.unreadSince.delete(key);
     // 待つ間に CI が流し直されうるので、覚えた原因も使わない。
@@ -401,8 +472,10 @@ async function followRerun(
 // 確かめに使う記録を読めなければ、始めない。
 function holdOf(
   deps: Deps,
-  { run, repair }: Target,
+  { run, headSha }: { readonly run: InReviewRun; readonly headSha: string },
   pullRequest: SeenPullRequest,
+  // 並んでいる依頼が、この失敗を直すためのものなら、並んでいることを理由にしない。
+  queue: "any" | "own_fix_queued" = "any",
 ): CiRepairHold | "item_gone" | null {
   try {
     const item = deps.workItems.findById(run.workItemId);
@@ -412,13 +485,18 @@ function holdOf(
       autoRun: deps.settings.get().autoRun,
       defaultBranch: run.defaultBranch,
       baseRefName: pullRequest.baseRefName,
-      headSha: repair.headSha,
+      headSha,
       pushedSha: deps.runs.lastPushedSha(run.id),
       approved: pullRequest.approved,
       autoMerge: pullRequest.autoMerge,
       commentIntake: commentIntakeOf(deps, run.workItemId, run.id, null),
-      review: deps.reviewHold(item, run, repair.headSha),
-      queued: deps.changeRequests.findQueued(run.workItemId) !== undefined,
+      review: deps.reviewHold(item, run, headSha),
+      ciFixes: ciFixStreak(
+        deps.changeRequests.listMarksByPullRequest(run.workItemId, run.id),
+      ),
+      queued:
+        queue === "any" &&
+        deps.changeRequests.findQueued(run.workItemId) !== undefined,
       conflicting: deps.conflicts.has(run.id),
       conflictNeedsPerson: deps.conflictNeedsPerson(run.workItemId, run.id),
       // 枠は、原因を分けるのに使わない。自動進行の切れは、`autoRun` が言う。
@@ -544,6 +622,7 @@ async function divide(
     ],
     materials.basePaths.length > 0,
   );
+  if (cause === "pull_request") return { kind: "verdict", cause, fix: true };
   if (cause !== "undecided") {
     return { kind: "verdict", cause, reason: "repair_unsupported" };
   }
@@ -618,7 +697,7 @@ async function ask(
   return { kind: "hold", reason: result.kind };
 }
 
-// PR と記録を読み直し、失敗が今のものなら、原因を書くか、流し直す。判断の間に、人が push したり、流し直したりするため。
+// PR と記録を読み直し、失敗が今のものなら、原因を書くか、流し直すか、修正の依頼を並べる。判断の間に、人が push したり、流し直したりするため。
 // PR か先頭か CI を読めなければ、覚えた原因を残し、次の回に読み直す。読めれば、書いても書かなくても、覚えた原因を捨てる。
 // 必須のステータスが報告されないままの PR は、CI の進み具合が `none` のままなので、動いていないことだけを確かめる。
 async function settle(
@@ -642,28 +721,36 @@ async function settle(
     return;
   }
   memory.verdicts.delete(memoryKeyOf(repair));
-  if (
-    status.state !== "open" ||
-    status.headSha !== repair.headSha ||
-    status.ci === "running" ||
-    status.ciFailed !== true
-  ) {
-    return;
-  }
+  if (!stillFails(status, repair)) return;
   if (
     "rerun" in verdict &&
     !(await confirmJobs(deps, target, verdict, memory))
   ) {
     return;
   }
-  const held = holdOf(deps, target, status);
+  const held = holdOf(deps, { run, headSha: repair.headSha }, status);
   if (held !== null) {
     if (held !== "item_gone") hold(deps, repair, held);
   } else if ("rerun" in verdict) {
     await rerunJobs(deps, target, verdict);
+  } else if ("fix" in verdict) {
+    queueFix(deps, target, verdict);
   } else {
     giveUp(deps, repair, verdict);
   }
+}
+
+// 失敗が、今の PR のものか。閉じた PR、別の先頭、動いている CI、通った CI は、当てはまらない。
+function stillFails(
+  status: PullRequestStatus,
+  { headSha }: CiRepair,
+): status is Extract<PullRequestStatus, { state: "open" }> {
+  return (
+    status.state === "open" &&
+    status.headSha === headSha &&
+    status.ci !== "running" &&
+    status.ciFailed === true
+  );
 }
 
 // 流し直す直前に、失敗しているジョブが、原因を分けたジョブのままかを読み直す。
@@ -721,6 +808,38 @@ async function rerunJobs(
     giveUpRerun(deps, repair, "rerun_refused");
     return;
   }
+}
+
+// 修正の依頼を並べる。中身は決まった文だけで、CI のログの文もエージェントの文も入れない。
+function queueFix(
+  deps: Deps,
+  { run, repair }: Target,
+  { cause }: FixVerdict,
+): void {
+  const at = deps.clock.now();
+  const queued = deps.ciRepairs.startFix(repair.id, {
+    cause,
+    at,
+    request: {
+      id: deps.ids.generate(),
+      workItemId: run.workItemId,
+      originRunId: run.id,
+      requestedAt: at,
+      entries: [
+        {
+          id: deps.ids.generate(),
+          kind: "auto_ci",
+          github: null,
+          body: AUTO_CI_ENTRY_BODY,
+        },
+      ],
+    },
+  });
+  if (!queued) return;
+  deps.log(
+    `Queued a fix for the failed CI of ${run.repository}#${run.prNumber}`,
+  );
+  deps.onMayStart();
 }
 
 function giveUp(deps: Deps, { id }: CiRepair, verdict: GiveUpVerdict): void {

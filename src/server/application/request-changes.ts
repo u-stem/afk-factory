@@ -32,6 +32,7 @@ export type RequestChanges = (
  * 並んでいる依頼があれば、その末尾に、打った文の中身(`screen`)を足す。実行を始めた依頼には、足さない。
  * 並んでいる依頼がなければ、新しい依頼を作る。前の修正の実行が、失敗したか中止されていれば、
  * その依頼の GitHub のコメントのすべてを、新しい依頼の先頭に持ち越す(`carriedEntries`)。
+ * ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときも、同じに持ち越す(`queueEntry`)。
  * 新しい依頼を並べた後に、着手の確かめを促す。実行を始めるのは、着手の確かめである(`start-next-work-item.ts`)。
  * 枠が空いていれば、次の間隔を待たずに始める。
  * 依頼の中身は、画面で打った文の1件(`screen`)にする。種別は、入口の本文からは受け取らない。
@@ -52,7 +53,11 @@ export function createRequestChanges(deps: {
   >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
-    "add" | "appendToQueued" | "listMarksByPullRequest" | "findByRunId"
+    | "add"
+    | "appendToQueued"
+    | "findQueued"
+    | "listMarksByPullRequest"
+    | "findByRunId"
   >;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;

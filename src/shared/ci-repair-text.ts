@@ -49,6 +49,8 @@ const REASON_TEXTS = {
     "先頭がファクトリーの push したコミットだと確かめられないので、原因を調べません",
   review_state_unsafe:
     "承認済みか自動マージの PR か、どちらかを確かめられないので、原因を調べません",
+  ci_fix_limit:
+    "人の依頼を挟まない CI の修正が上限まで続いたので、原因を調べません",
   limit_reached: "人の依頼を挟まない修正が上限まで続いたので、原因を調べません",
   findings_not_fixed:
     "レビューの指摘が直されないまま残っているので、原因を調べません",
@@ -71,6 +73,9 @@ const REASON_TEXTS = {
   cause_undecided: null,
   diagnosis_failed: "原因を調べるエージェントが答えを出せませんでした",
   repair_unsupported: null,
+  fix_withdrawn: "CI の修正の依頼が、始まる前に取り消されました",
+  fix_not_pushed:
+    "ファクトリーが CI の修正を始めましたが、何も push せずに終わりました",
   rerun_failed:
     "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました",
   rerun_refused:

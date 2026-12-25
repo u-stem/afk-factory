@@ -136,6 +136,7 @@ export function computeSendBacks(input: SendBackInput): SendBackMetrics {
         screen: kind("screen"),
         conflict: kind("conflict"),
         auto_conflict: kind("auto_conflict"),
+        auto_ci: kind("auto_ci"),
         review_comment: kind("review_comment"),
         review: kind("review"),
         issue_comment: kind("issue_comment"),

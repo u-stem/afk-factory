@@ -8,8 +8,10 @@ import type { PullRequestConflicts } from "@/server/application/pull-request-con
 import { queueEntry } from "@/server/application/queue-change-request";
 import {
   asksToResolveConflict,
+  type ChangeRequest,
   type ChangeRequestRefusal,
   CONFLICT_ENTRY_BODY,
+  isAutoCiOnly,
   isFactoryEntryKind,
   judgeChangeRequest,
   someEntryAnswers,
@@ -128,9 +130,17 @@ export function createRequestConflictResolution(deps: {
       { carryOver: true },
     );
     // 人の中身を持たなかった依頼(GitHub のコメントだけの依頼)は、足した今から、自動進行によらず始まる。足しただけでは促されないので、ここで促す。
-    if (queuedNow.ok && queued !== undefined && !queuedByHuman) {
+    if (queuedNow.ok && !queuedByHuman && waitedForPerson(queued)) {
       deps.onMayStart();
     }
     return queuedNow;
   };
+}
+
+// 人の中身を足すと、始まるようになる依頼か。
+// 落ちた CI の修正だけの依頼に足したときは、`queueEntry` が促しているので、当てはまらない。
+function waitedForPerson(
+  queued: Pick<ChangeRequest, "entries"> | undefined,
+): boolean {
+  return queued !== undefined && !isAutoCiOnly(queued.entries);
 }

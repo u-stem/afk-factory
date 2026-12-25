@@ -15,6 +15,7 @@ import {
   changeRequests,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -1951,5 +1952,56 @@ describe("review findings", () => {
           .map((mark) => mark.countsTowardStreak),
       ).toEqual([true]);
     });
+  });
+});
+
+describe("a fix of the failed CI", () => {
+  const HEAD = "a".repeat(40);
+  const CI_ENTRY = {
+    id: "entry-ci",
+    kind: "auto_ci",
+    github: null,
+    body: "Fix the CI.",
+  } as const;
+
+  test("reads back the head whose CI failed", () => {
+    const repairs = createSqliteCiRepairStore(db);
+    repairs.recordFailed({
+      id: "repair-1",
+      workItemId: "item-a",
+      originRunId: "run-of-item-a",
+      headSha: HEAD,
+      at: REQUESTED_AT,
+    });
+    repairs.startFix("repair-1", {
+      cause: "pull_request",
+      at: REQUESTED_AT,
+      request: request("req-1", { entries: [CI_ENTRY] }),
+    });
+
+    expect(repository().findQueued("item-a")?.entries).toEqual([
+      expect.objectContaining({ id: "entry-ci", ci: { headSha: HEAD } }),
+    ]);
+  });
+
+  test("has no head when the record of the failure is gone", () => {
+    repository().add(request("req-1", { entries: [CI_ENTRY] }));
+
+    expect(repository().findQueued("item-a")?.entries[0]?.ci).toBeNull();
+  });
+
+  test("is told by the marks", () => {
+    const requests = repository();
+    requests.add(request("req-1", { entries: [CI_ENTRY] }));
+    const marks = () =>
+      requests
+        .listMarksByPullRequest("item-a", "run-of-item-a")
+        .map((mark) => mark.hasCiEntry);
+    expect(marks()).toEqual([true]);
+
+    requests.withdrawQueued("item-a", LATER);
+    requests.add(request("req-2", { requestedAt: LATER }));
+
+    expect(marks()).toEqual([false, true]);
   });
 });

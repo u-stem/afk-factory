@@ -3,7 +3,10 @@ import type { ChangeRequestRepository } from "@/server/application/ports/change-
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { RunRepository } from "@/server/application/ports/run-repository";
-import type { NewChangeRequestEntry } from "@/server/domain/change-request";
+import {
+  isAutoCiOnly,
+  type NewChangeRequestEntry,
+} from "@/server/domain/change-request";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 
 /**
@@ -13,6 +16,7 @@ import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
  * 並んでいる依頼がなければ、新しい依頼を作る。
  * 人が頼んだ中身(`carryOver` が真)のときは、前の修正の実行が、失敗したか中止されていれば、
  * その依頼の GitHub のコメントと、レビューの指摘を、新しい依頼の先頭に持ち越す(`carriedEntries`)。
+ * ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときも、同じに持ち越す。その依頼は何も持ち越していないので、そのまま足すと、前に失敗したコメントが失われるため。自動進行が切れていても始まるようになるので、着手の確かめも促す。
  * ファクトリーが自分で並べる中身(`carryOver` が偽)は、何も持ち越さない。人が頼んでいない作業で、失敗したコメントの依頼を、人の目の前に出さずにやり直さないため。
  * 新しい依頼を並べた後に、着手の確かめを促す。実行を始めるのは、着手の確かめである(`start-next-work-item.ts`)。
  * 確かめと書き込みの間に await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
@@ -29,7 +33,11 @@ export function queueEntry(
     readonly runs: Pick<RunRepository, "findById" | "lastPushedSha">;
     readonly changeRequests: Pick<
       ChangeRequestRepository,
-      "add" | "appendToQueued" | "listMarksByPullRequest" | "findByRunId"
+      | "add"
+      | "appendToQueued"
+      | "findQueued"
+      | "listMarksByPullRequest"
+      | "findByRunId"
     >;
     readonly clock: Clock;
     readonly idGenerator: IdGenerator;
@@ -42,29 +50,34 @@ export function queueEntry(
 ):
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "change_request_full" } {
+  // 新しい依頼と、CI の修正だけの依頼の先頭に置く、前の依頼の中身。今の中身の分を空けて、上限を超えないようにする。
+  const carriedInto = (existing: number) =>
+    options.carryOver
+      ? carriedEntries(deps, workItemId, originRunId).slice(
+          0,
+          Math.max(0, REQUEST_ENTRIES_MAX - existing - 1),
+        )
+      : [];
+  const queued = deps.changeRequests.findQueued(workItemId);
+  const joinsCiFix =
+    options.carryOver && queued !== undefined && isAutoCiOnly(queued.entries);
   // 並んでいる依頼があれば、足して終わる。確かめと書き込みは、保存先の1つのトランザクションで行う。
   // 並んでいる依頼の中身が上限なら、足せない。実行が始まって、新しい依頼を作れるようになるまで待ってもらう。
   const appended = deps.changeRequests.appendToQueued(
     workItemId,
-    [entry],
+    joinsCiFix ? [...carriedInto(queued.entries.length), entry] : [entry],
     REQUEST_ENTRIES_MAX,
   );
-  if (appended === "appended") return { ok: true };
+  if (appended === "appended") {
+    if (joinsCiFix) deps.onMayStart();
+    return { ok: true };
+  }
   if (appended === "full") return { ok: false, reason: "change_request_full" };
   deps.changeRequests.add({
     id: deps.idGenerator.generate(),
     workItemId,
     originRunId,
-    // 持ち越した中身と今の中身を合わせて、上限を超えないようにする。
-    entries: [
-      ...(options.carryOver
-        ? carriedEntries(deps, workItemId, originRunId).slice(
-            0,
-            REQUEST_ENTRIES_MAX - 1,
-          )
-        : []),
-      entry,
-    ],
+    entries: [...carriedInto(0), entry],
     requestedAt: deps.clock.now(),
   });
   deps.onMayStart();

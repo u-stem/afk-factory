@@ -129,14 +129,15 @@ export function createSqliteCommentIntakeStore(
             .get();
           if (inReview === undefined) return { kind: "refused" };
           const existing =
-            queued === undefined
-              ? input.carried.length
+            input.carried.length +
+            (queued === undefined
+              ? 0
               : tx
                   .select({ total: count() })
                   .from(changeRequestEntries)
                   .where(eq(changeRequestEntries.changeRequestId, queued.id))
                   .all()
-                  .reduce((sum, row) => sum + row.total, 0);
+                  .reduce((sum, row) => sum + row.total, 0));
           const room = Math.max(0, input.maxEntries - existing);
           const taken = input.entries.slice(0, room);
           if (taken.length === 0) return { kind: "none" };
@@ -163,7 +164,7 @@ export function createSqliteCommentIntakeStore(
           );
           if (fresh.length === 0) return { kind: "none" };
           if (queued !== undefined) {
-            appendEntries(tx, queued.id, fresh);
+            appendEntries(tx, queued.id, [...input.carried, ...fresh]);
             return {
               kind: "appended",
               nodeIds: fresh.map((entry) => entry.github.nodeId),

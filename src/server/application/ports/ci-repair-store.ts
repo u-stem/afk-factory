@@ -1,5 +1,8 @@
+import type { NewChangeRequest } from "@/server/application/ports/change-request-repository";
 import type {
   CiFailureCause,
+  CiFixOutcome,
+  CiFixProgress,
   CiRepairGiveUp,
   CiRepairHold,
   CiRepairReason,
@@ -24,6 +27,17 @@ export type CiRepair = {
   readonly detectedAt: Date;
   readonly diagnosedAt: Date | null;
   readonly finishedAt: Date | null;
+};
+
+/** 直すために依頼を並べた失敗(`fixing`)と、その依頼の様子。 */
+export type CiFix = {
+  /** 失敗の ID。 */
+  readonly id: string;
+  readonly originRunId: string;
+  readonly headSha: string;
+  /** 並べた依頼が、落ちた CI の修正だけでできているか。人の依頼やコメントが足されていれば false。 */
+  readonly alone: boolean;
+  readonly progress: CiFixProgress;
 };
 
 /** CI の失敗を読んだ結果の1行。値が正しくない行は、ほかの行を止めないよう、`invalid` にして返す。 */
@@ -101,6 +115,39 @@ export interface CiRepairStore {
     id: string,
     outcome: { readonly reason: CiRepairGiveUp; readonly at: Date },
   ): void;
+
+  /**
+   * 失敗を見つけた行(`detected`)に、直し始めることを書き、修正の依頼を並べる。2つを、1つのトランザクションで行う。
+   *
+   * @param id 失敗の ID。
+   * @param fix `request` は並べる依頼。中身は、落ちた CI の修正だけである。
+   * @returns 並べたら true。行がほかの状態に移っているか、項目に依頼がもう並んでいれば、何も書かずに false。
+   */
+  startFix(
+    id: string,
+    fix: {
+      readonly cause: CiFailureCause;
+      readonly at: Date;
+      readonly request: NewChangeRequest;
+    },
+  ): boolean;
+
+  /** 直すために依頼を並べた失敗(`fixing`)を、見つけた時刻の古い順に、すべて返す。 */
+  listFixes(): readonly CiFix[];
+
+  /** 直すために依頼を並べた行(`fixing`)に、修正の結果を書く。ほかの状態の行は変えない。 */
+  finishFix(id: string, outcome: CiFixOutcome, at: Date): void;
+
+  /**
+   * 並んだままの修正の依頼を取り下げ、失敗を、見つけた所(`detected`)に戻す。2つを、1つのトランザクションで行う。
+   *
+   * 原因も消す。始められるようになったときに、分け直すため。
+   *
+   * @param id 失敗の ID。
+   * @param at 取り下げた時刻。
+   * @returns 戻したら true。依頼が始まったか、取り下げられたか、ほかの中身が足されていれば、何も書かずに false。
+   */
+  releaseFix(id: string, at: Date): boolean;
 
   /** PR の失敗を、見つけた時刻の新しい順に返す。 */
   listByOrigin(originRunId: string): readonly CiRepairRead[];

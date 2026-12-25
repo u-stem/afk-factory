@@ -777,6 +777,8 @@ export function fakeContext(
         rewriteBody: unused,
         state: unused,
       },
+      ciJobs: { readHeadChecks: unused },
+      jobLogs: { readJobLog: unused },
       changeRequests: {
         findByRunId: unused,
         recordReplies: unused,

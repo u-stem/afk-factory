@@ -9,7 +9,11 @@ import {
 } from "@/server/application/mockup-prompts";
 import type { ReviewReply } from "@/server/application/ports/pull-request-review-store";
 import type { ReviewBasis } from "@/server/application/review-basis-prompt";
-import { hasFailedCheck, type ReviewCi } from "@/server/application/review-ci";
+import {
+  type FailedCheckLog,
+  hasFailedCheck,
+  type ReviewCi,
+} from "@/server/application/review-ci";
 import {
   CLAIM_BODY_MAX,
   CLAIM_COMMANDS_MAX,
@@ -53,6 +57,7 @@ import {
   type ConflictResolution,
   continuationPrompt,
   CONTINUE_PROMPT,
+  type EntryDecline,
   entryRepliesPrompt,
   type FixProblem,
   fixPrompt,
@@ -105,9 +110,11 @@ import {
   type ChangeRequestEntry,
   DIFF_HUNK_PROMPT_MAX_LENGTH,
   ENTRY_BODY_PROMPT_MAX_LENGTH,
+  isCiEntryKind,
   isFindingEntryKind,
   isGithubEntryKind,
 } from "@/server/domain/change-request";
+import type { CiDeclineReason } from "@/server/domain/ci-repair";
 import {
   DEPENDENCY_FACTS_MAX_CHARS,
   type DependencyUpdateCheck,
@@ -168,6 +175,14 @@ const DECLINE_REASONS = allOf<FindingDeclineReason>({
   head_moved: "head_moved",
   approved: "approved",
   auto_merge: "auto_merge",
+});
+
+const CI_DECLINE_REASONS = allOf<CiDeclineReason>({
+  auto_run_off: "auto_run_off",
+  head_moved: "head_moved",
+  approved: "approved",
+  auto_merge: "auto_merge",
+  log_unreadable: "log_unreadable",
 });
 
 const DESIGN_PROBLEMS = allOf<DesignProblem>({
@@ -441,7 +456,7 @@ type RevisionEntry = {
   readonly entry: Pick<ChangeRequestEntry, "kind" | "body" | "github"> & {
     readonly finding: NonNullable<ChangeRequestEntry["finding"]> | null;
   };
-  readonly decline: FindingDeclineReason | undefined;
+  readonly decline: EntryDecline | undefined;
 };
 
 // 1つの種別の修正依頼の、すべての形。
@@ -472,10 +487,20 @@ function entriesOf(
               title: word,
             },
           },
-          decline,
+          decline:
+            decline === undefined
+              ? undefined
+              : { kind: "finding" as const, reason: decline },
         })),
       ),
     );
+  }
+  if (isCiEntryKind(kind)) {
+    return [undefined, ...CI_DECLINE_REASONS].map((reason) => ({
+      entry: { kind, body, github: null, finding: null },
+      decline:
+        reason === undefined ? undefined : { kind: "ci" as const, reason },
+    }));
   }
   if (!isGithubEntryKind(kind)) {
     return [
@@ -539,6 +564,7 @@ function* revisions(sample: Sample): Iterable<string> {
         nameUses: nameUsesOf(sample).at(-1) ?? null,
         constraints: [word],
         inherited: true,
+        ciLogs: failedLogsOf(sample),
       },
     );
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
@@ -830,7 +856,8 @@ function* designReports(sample: Sample): Iterable<string> {
 }
 
 // CI の結果。ないとき、渡せないとき、終わったか、失敗があるか、件数を省いたか。
-function ciOf({ word, body, number }: Sample): readonly ReviewCi[] {
+function ciOf(sample: Sample): readonly ReviewCi[] {
+  const { word, number } = sample;
   return [
     { kind: "none" },
     { kind: "unavailable" },
@@ -850,18 +877,23 @@ function ciOf({ word, body, number }: Sample): readonly ReviewCi[] {
       running,
       checks: [{ name: word, outcome: "failure" as const }],
       omitted: number,
-      logs: [
-        ...BOTH.map((cut) => ({
-          kind: "read" as const,
-          name: word,
-          steps: [word],
-          text: body,
-          cut,
-          clipped: cut,
-        })),
-        { kind: "unread" as const, name: word, reason: "refused" as const },
-      ],
+      logs: failedLogsOf(sample),
     })),
+  ];
+}
+
+// 失敗したチェックのログ。渡せたログと、渡せなかったログ。
+function failedLogsOf({ word, body }: Sample): readonly FailedCheckLog[] {
+  return [
+    ...BOTH.map((cut) => ({
+      kind: "read" as const,
+      name: word,
+      steps: [word],
+      text: body,
+      cut,
+      clipped: cut,
+    })),
+    { kind: "unread", name: word, reason: "refused" },
   ];
 }
 

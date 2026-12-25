@@ -15,7 +15,7 @@ export type SkippedComment = {
  * GitHub のコメントを依頼にする書き込み。
  *
  * `entries` は GitHub のコメントの中身で、古い順に並べる。
- * `carried` は、新しい依頼を作るときだけ、その先頭に置く中身である。
+ * `carried` は、`entries` の前に置く中身である。新しい依頼を作るときと、ファクトリーが並べた、落ちた CI の修正だけの依頼に足すときだけ渡す。
  */
 export type ReceiveComments = {
   readonly workItemId: string;
@@ -23,7 +23,7 @@ export type ReceiveComments = {
   readonly originRunId: string;
   /** 新しい依頼を作るときの、依頼の ID と時刻。 */
   readonly newRequest: { readonly id: string; readonly requestedAt: Date };
-  /** 前の実行が答えなかった GitHub のコメントの写し。新しい依頼を作るときだけ、依頼の先頭に置く。 */
+  /** 前の実行が答えなかった GitHub のコメントなどの写し。受け取るコメントの前に置く。並んでいる依頼があれば、その末尾に、受け取るコメントと一緒に足す。空でないときは、中身の数に入れる。 */
   readonly carried: readonly NewChangeRequestEntry[];
   /** 受け取るコメントの中身。古い順に並べる。 */
   readonly entries: readonly NewGithubEntry[];

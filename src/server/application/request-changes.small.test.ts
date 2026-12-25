@@ -164,6 +164,8 @@ type Options = {
   readonly inReview?: readonly InReviewRun[];
   /** 並んでいる依頼があるか。あれば、中身を足す。 */
   readonly queued?: boolean;
+  /** 並んでいる依頼を読んだ結果。`queued` と一緒に使う。省くと、読めない。 */
+  readonly queuedRequest?: ChangeRequest;
   /** 並んでいる依頼の中身が、上限に達している。`queued` と一緒に使う。 */
   readonly full?: boolean;
   /** 実行を始めた依頼。新しい順。 */
@@ -205,6 +207,7 @@ function setup(options: Options = {}) {
         appended.push([...entries]);
         return "appended";
       },
+      findQueued: () => options.queuedRequest,
       listMarksByPullRequest: (_workItemId, originRunId) =>
         marksOf(options.started ?? [], originRunId),
       findByRunId: (runId) =>
@@ -472,6 +475,37 @@ describe("createRequestChanges", () => {
         ["carried-1", "From GitHub"],
         ["entry-1", "Retry it"],
       ]);
+    });
+
+    test("puts the comments of that run into a queued fix of a failed CI, and asks for a start", () => {
+      const fix: ChangeRequest = {
+        ...FAILED_REQUEST,
+        id: "req-ci",
+        runId: null,
+        entries: [
+          {
+            id: "entry-ci",
+            kind: "auto_ci",
+            github: null,
+            body: "Fix the CI",
+            reply: null,
+          },
+        ],
+      };
+      const { requestChanges, added, appended, nudges } = setup({
+        queued: true,
+        queuedRequest: fix,
+        started: [fix, FAILED_REQUEST],
+        findRun: () => failedRun("failed"),
+      });
+
+      requestChanges("item-1", { content: "Retry it" });
+
+      expect(added).toEqual([]);
+      expect(
+        appended.map((entries) => entries.map(({ body }) => body)),
+      ).toEqual([["From GitHub", "Retry it"]]);
+      expect(nudges.count).toBe(1);
     });
 
     test("puts the comments of a run that was canceled before the typed text too", () => {

@@ -182,7 +182,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
               totalCostUsd: 0.01,
               resultText: "",
               structuredOutput: {
-                jobs: [{ number: 1, cause: "pull_request" }],
+                jobs: [{ number: 1, cause: "undecided" }],
               },
             };
           },
@@ -237,6 +237,7 @@ function setUp({ accepts = true }: { readonly accepts?: boolean } = {}) {
       format: CI_DIAGNOSIS_FORMAT,
       ids: { generate: () => "nonce" },
       log: () => {},
+      onMayStart: () => {},
     });
     const sync = () => {
       const pullRequest = seen();
@@ -372,11 +373,7 @@ test("divides the cause again when the CI that a person reran fails", async () =
   const world = setUp();
   world.fetches(false);
   await world.pass(1);
-  expect(world.repair()).toEqual([
-    "gave_up",
-    "pull_request",
-    "repair_unsupported",
-  ]);
+  expect(world.repair()).toEqual(["gave_up", "undecided", "cause_undecided"]);
   expect(world.actor()).toBe("person");
   const detectedAt = world.detectedAt();
 
