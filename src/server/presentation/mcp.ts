@@ -194,11 +194,13 @@ const AGENT_SENT =
 // モデルごとの呼び出しの、モデルの名前を、受け付けたときと同じ形(`AGENT_NAME_PATTERN`)で確かめ直す。
 // 合わない名前は、結果を失敗にせず、名前のない行(null)にする。DB の値は、受けるときに確かめているので、通常は変わらない。
 // 内部エラーの種類も、残してよい形かを確かめ直し、合わなければ「そのほか」にする。
-function checkedMetrics(source: Metrics): Metrics {
+// 実際の effort で分けた数(`byEffort`)は、MCP の入口に出さないので除く。理由は `mcp-hidden-fields.small.test.ts` にある。
+function checkedMetrics(source: Metrics) {
+  const { byEffort: _byEffort, ...modelCalls } = source.modelCalls;
   return {
     ...source,
     modelCalls: {
-      ...source.modelCalls,
+      ...modelCalls,
       models: source.modelCalls.models.map((row) => ({
         ...row,
         model:

@@ -1202,7 +1202,7 @@ function runRow(
 ): Row {
   const { style } = env;
   const { kind, originItem } = detail;
-  // 衝突の解消も行うことは、失敗の理由や変更の要約とは別の行に、結果によらず出す。
+  // 既定のブランチを取り込んだことは、失敗の理由や変更の要約とは別の行に、結果によらず出す。
   const tail = [
     ...resolvesConflictLines(run).flatMap((line) =>
       dimSentence(line, env, "    "),

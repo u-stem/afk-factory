@@ -14,6 +14,9 @@ import {
 const FROM = { tag: "v0.21.1", commit: "ab".repeat(20) };
 const TO = { tag: "v0.22.0", commit: "cd".repeat(20) };
 
+// 東京の 2026-12-25 12:00。
+const NOW = new Date("2026-12-25T03:00:00.000Z");
+
 function display(
   update: Factory["update"],
   options: {
@@ -26,6 +29,8 @@ function display(
     running: options.running ?? false,
     outage: options.outage ?? "none",
     autoUpdate: options.autoUpdate ?? false,
+    now: NOW,
+    timeZone: "Asia/Tokyo",
   });
 }
 
@@ -164,6 +169,62 @@ describe("the sentence of the state", () => {
     );
   });
 
+  test.each<[string, string, string]>([
+    [
+      "today",
+      "2026-12-25T06:20:00.000Z",
+      "v0.22.0 があります。15:20 以降に、作業の合間に更新します。",
+    ],
+    [
+      "tomorrow",
+      "2026-12-25T16:20:00.000Z",
+      "v0.22.0 があります。12月26日 1:20 以降に、作業の合間に更新します。",
+    ],
+    [
+      "just now",
+      NOW.toISOString(),
+      "v0.22.0 があります。作業の合間に更新します。",
+    ],
+    [
+      "in the past",
+      "2026-12-25T02:59:00.000Z",
+      "v0.22.0 があります。作業の合間に更新します。",
+    ],
+  ])(
+    "says from when it updates while the interval is not over: %s",
+    (_name, automaticNotBefore, sentence) => {
+      expect(textOf({ ...AUTOMATIC, automaticNotBefore }, true, true)).toBe(
+        sentence,
+      );
+    },
+  );
+
+  test("keeps the button to update at once while the interval is not over", () => {
+    expect(
+      display(
+        { ...AUTOMATIC, automaticNotBefore: "2026-12-25T06:20:00.000Z" },
+        { autoUpdate: true },
+      ).action,
+    ).toBe("start");
+  });
+
+  test.each<[string, boolean, boolean]>([
+    ["the switch is off", true, false],
+    ["the server will not start the release by itself", false, true],
+  ])("says no time when %s", (_name, automatic, autoUpdate) => {
+    expect(
+      textOf(
+        {
+          ...AUTOMATIC,
+          automatic,
+          automaticNotBefore: "2026-12-25T06:20:00.000Z",
+        },
+        false,
+        autoUpdate,
+      ),
+    ).toBe("v0.22.0 があります。");
+  });
+
   test("says nothing about the gap when the server will not start the release by itself", () => {
     expect(textOf({ ...AUTOMATIC, automatic: false }, false, true)).toBe(
       "v0.22.0 があります。",
@@ -237,6 +298,36 @@ describe("the reason under the sentence", () => {
 
   test("is not given for a state that is not a failure", () => {
     expect(display({ kind: "current" }).reason).toBeNull();
+  });
+});
+
+describe("the next release under a failure", () => {
+  const NEXT = { tag: "v0.23.0", notBefore: "2026-12-25T06:20:00.000Z" };
+
+  test.each(["rolled-back", "refused", "unconfirmed"] as const)(
+    "says from when it updates, and keeps the button (%s)",
+    (outcome) => {
+      const shown = display(failed({ outcome, automaticNext: NEXT }), {
+        autoUpdate: true,
+      });
+
+      expect([shown.next, shown.action]).toEqual([
+        "v0.23.0 があります。15:20 以降に、作業の合間に更新します。",
+        "start",
+      ]);
+    },
+  );
+
+  test.each<[string, Factory["update"], boolean]>([
+    ["the switch is off", failed({ automaticNext: NEXT }), false],
+    ["no release waits", failed({}), true],
+    [
+      "the time has passed",
+      failed({ automaticNext: { ...NEXT, notBefore: NOW.toISOString() } }),
+      true,
+    ],
+  ])("is not given when %s", (_name, update, autoUpdate) => {
+    expect(display(update, { autoUpdate }).next).toBeNull();
   });
 });
 

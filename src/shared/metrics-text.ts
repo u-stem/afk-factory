@@ -378,11 +378,15 @@ export const MODEL_CALL_TEXT = {
   title: "モデルごとの呼び出し",
   /** 行の名前の列の見出し。 */
   model: "モデル",
+  /** 実際に使われた effort の列の見出し。 */
+  effort: "effort",
   requests: "呼び出し",
   failures: "失敗",
   costUsd: "費用",
   /** モデルの名前を知らせなかった呼び出しの行の名前。 */
   unnamed: "モデル名なし",
+  /** effort の記録がない呼び出しの行の、effort の列の値。 */
+  effortUnrecorded: "記録なし",
 } as const;
 
 /**
@@ -413,14 +417,14 @@ export function modelCallEmptyText(launches: number): string {
 }
 
 /**
- * 行の上限を超えて、1つにまとめたモデルの行の名前を作る。
+ * 行の上限を超えて、1つにまとめた、モデルと effort の組の行の名前を作る。
  * `afkctl metrics` と画面の「モデル」のタブが、同じ名前で呼ぶ。
  *
- * @param models まとめたモデルの数。
+ * @param groups まとめた組の数。
  * @returns 行の名前。
  */
-export function modelCallOthersLabel(models: number): string {
-  return `そのほか${models}件`;
+export function modelCallOthersLabel(groups: number): string {
+  return `そのほか${groups}件`;
 }
 
 /** 観点ごとの数字の、行の鍵。監査だけが使う `none`(どの観点にも当たらない)も含む。 */

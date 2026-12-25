@@ -1365,18 +1365,15 @@ describe("a failed CI that the pull request caused", () => {
     expect(writes).toEqual([["repair-1", "request_queued"]]);
   });
 
-  test("goes to a person when the combination with the base caused it", async () => {
+  test("is queued when the combination with the base caused it", async () => {
     const { round, writes, requested } = setUp({
       answers: [{ number: 1, cause: "base_combination" }],
     });
 
     await round();
 
-    expect(writes).toEqual([
-      CLEARED,
-      ["repair-1", "base_combination", "repair_unsupported"],
-    ]);
-    expect(requested).toEqual([]);
+    expect(writes).toEqual([CLEARED, ["repair-1", "base_combination", FIX[2]]]);
+    expect(requested).toHaveLength(1);
   });
 });
 

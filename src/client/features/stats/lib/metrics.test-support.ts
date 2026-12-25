@@ -136,9 +136,10 @@ const NO_MODEL_CALLS: ModelCalls = {
   launchesWithRecords: 0,
   models: [],
   others: null,
+  byEffort: { rows: [], others: null },
 };
 
-/** モデルごとの呼び出しの見本。3つのモデルと、名前のない行を持ち、記録が届いていない起動がある。 */
+/** モデルごとの呼び出しの見本。3つのモデルと、名前のない行と、effort の記録がない行を持ち、記録が届いていない起動がある。 */
 const SOME_MODEL_CALLS: ModelCalls = {
   launches: 39,
   launchesWithRecords: 34,
@@ -149,6 +150,47 @@ const SOME_MODEL_CALLS: ModelCalls = {
     { model: null, requests: 2, failures: 0, costUsd: 0 },
   ],
   others: null,
+  byEffort: {
+    rows: [
+      {
+        model: "claude-opus-4-8",
+        effort: "high",
+        requests: 80,
+        failures: 2,
+        costUsd: 12.5,
+      },
+      {
+        model: "claude-sonnet-4-6",
+        effort: "medium",
+        requests: 310,
+        failures: 0,
+        costUsd: 6.25,
+      },
+      {
+        model: "claude-opus-4-8",
+        effort: "medium",
+        requests: 30,
+        failures: 1,
+        costUsd: 4.1,
+      },
+      {
+        model: "claude-opus-4-8",
+        effort: null,
+        requests: 10,
+        failures: 0,
+        costUsd: 1.8,
+      },
+      {
+        model: "claude-haiku-4-5",
+        effort: null,
+        requests: 80,
+        failures: 0,
+        costUsd: null,
+      },
+      { model: null, effort: null, requests: 2, failures: 0, costUsd: 0 },
+    ],
+    others: null,
+  },
 };
 
 /** モデルごとの呼び出しの数字の見本。何も数えていない形から、決めたいものだけを替える。 */

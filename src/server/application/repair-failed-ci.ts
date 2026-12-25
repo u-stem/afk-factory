@@ -123,7 +123,7 @@ type Deps = ToollessJudgementDeps & {
 /** CI の失敗の見張りの1回分。 */
 export type RepairFailedCi = {
   /**
-   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分け、PR に関わらなければ流し直し、PR の変更が原因なら修正の依頼を並べる。流し直した失敗と、修正の依頼を並べた失敗は、結果を確かめる。
+   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分け、PR に関わらなければ流し直し、PR の変更か、取り込み先との組み合わせが原因なら修正の依頼を並べる。流し直した失敗と、修正の依頼を並べた失敗は、結果を確かめる。
    *
    * @param signal 止める合図。出たら、次の失敗に進まず、動いているエージェントを止める。
    */
@@ -150,8 +150,11 @@ type RerunVerdict = {
   readonly rerun: CiRerunTargets;
 };
 
-// PR の変更が原因なので、修正の依頼を並べると決めた答え。
-type FixVerdict = { readonly cause: "pull_request"; readonly fix: true };
+// PR の変更か、取り込み先の新しい変更との組み合わせが原因なので、修正の依頼を並べると決めた答え。
+type FixVerdict = {
+  readonly cause: "pull_request" | "base_combination";
+  readonly fix: true;
+};
 
 // 原因を分けた答え。
 type Verdict = GiveUpVerdict | RerunVerdict | FixVerdict;
@@ -195,7 +198,7 @@ const MAYBE_SENT: readonly GhFailure[] = [
 ];
 
 /**
- * 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更が原因の失敗に、修正の依頼を並べるユースケースを作る。
+ * 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更か、取り込み先の新しい変更との組み合わせが原因の失敗に、修正の依頼を並べるユースケースを作る。
  *
  * PR の取り込みが記録した失敗(`detected` と `rerun`)のうち、確認待ちの項目の、ファクトリーが作った PR のものだけを扱う。
  * 失敗ごとの流れは、次のとおり。
@@ -213,14 +216,14 @@ const MAYBE_SENT: readonly GhFailure[] = [
  *
  * 人に渡した失敗も、人が CI を流し直して、また落ちれば、PR の取り込みが `detected` に戻す(`CiRepairStore.recordFailed`)。原因を、初めから分け直す。
  *
- * PR の変更が原因の失敗は、修正の依頼(`auto_ci`)を並べる。直すのは、修正の実行である。
+ * PR の変更か、取り込み先の新しい変更との組み合わせが原因の失敗は、修正の依頼(`auto_ci`)を並べる。直すのは、修正の実行である。
+ * - 組み合わせが原因のときは、修正の実行が、既定のブランチを取り込んでから直す(`needsBaseForCi`)。並べ方は、どちらも同じである
  * - 依頼と、失敗の状態(`fixing`)は、1つのトランザクションで書く。途中でサーバーが止まっても、2回並べないため
  * - 続けて直すのは、人の依頼を挟まずに `CI_FIX_LIMIT` 回までである。数は、依頼の記録から数える(`ciFixStreak`)
  * - 結果は、依頼と実行の記録から決める(`judgeCiFix`)。取り下げたか、push せずに終わったら、人に渡す。並べ直さない
  * - 並んだままの依頼は、人が動く理由ができるか、CI がもう落ちていなければ、取り下げて、見つけた所に戻す
  *
- * 取り込み先の新しい変更との組み合わせが原因の失敗は、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
- * コードは変えない。GitHub に書くのは、流し直しの頼みだけである。
+ * 見張りは、コードを変えない。GitHub に書くのは、流し直しの頼みだけである。
  * 読み出しの一時的な失敗は、`CI_MATERIALS_RETRY_MS` の間、次の回に読み直す。過ぎれば、原因を決められないものとして人に渡す。
  * 時間は、読めない回が続く間だけ数える。始めない理由か、問い合わせの控えを挟めば、数え直す。
  * 原因を分けた後に PR を読み直せなければ、原因を覚え、次の回は読み直すだけにする。
@@ -634,9 +637,12 @@ async function divide(
     ],
     materials.basePaths.length > 0,
   );
-  if (cause === "pull_request") return { kind: "verdict", cause, fix: true };
-  if (cause !== "undecided") {
-    return { kind: "verdict", cause, reason: "repair_unsupported" };
+  if (cause === "pull_request" || cause === "base_combination") {
+    return { kind: "verdict", cause, fix: true };
+  }
+  // 流し直すジョブは、呼ぶ側が決める(`unrelatedVerdict`)。
+  if (cause === "unrelated") {
+    return { kind: "verdict", cause, reason: "rerun_unavailable" };
   }
   if (answers === undefined) {
     return { kind: "verdict", cause, reason: "diagnosis_failed" };

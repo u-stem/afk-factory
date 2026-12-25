@@ -5251,6 +5251,7 @@ describe("assembled metrics series API", () => {
           launchesWithRecords: z.number(),
           models: z.array(z.unknown()),
           others: z.null(),
+          byEffort: z.unknown(),
         }),
       })
       .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
@@ -5260,6 +5261,7 @@ describe("assembled metrics series API", () => {
       launchesWithRecords: 0,
       models: [],
       others: null,
+      byEffort: { rows: [], others: null },
     });
   });
 

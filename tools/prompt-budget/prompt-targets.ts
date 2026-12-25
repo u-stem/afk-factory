@@ -183,6 +183,7 @@ const CI_DECLINE_REASONS = allOf<CiDeclineReason>({
   approved: "approved",
   auto_merge: "auto_merge",
   log_unreadable: "log_unreadable",
+  base_not_merged: "base_not_merged",
 });
 
 const DESIGN_PROBLEMS = allOf<DesignProblem>({
@@ -455,6 +456,7 @@ function* continuations(sample: Sample): Iterable<string> {
 type RevisionEntry = {
   readonly entry: Pick<ChangeRequestEntry, "kind" | "body" | "github"> & {
     readonly finding: NonNullable<ChangeRequestEntry["finding"]> | null;
+    readonly ci?: ChangeRequestEntry["ci"];
   };
   readonly decline: EntryDecline | undefined;
 };
@@ -497,7 +499,14 @@ function entriesOf(
   }
   if (isCiEntryKind(kind)) {
     return [undefined, ...CI_DECLINE_REASONS].map((reason) => ({
-      entry: { kind, body, github: null, finding: null },
+      entry: {
+        kind,
+        body,
+        github: null,
+        finding: null,
+        // 取り込んだ実行で足す文が入るように、原因は、取り込み先との組み合わせにする。
+        ci: { headSha: word, baseCombination: true },
+      },
       decline:
         reason === undefined ? undefined : { kind: "ci" as const, reason },
     }));
@@ -570,7 +579,7 @@ function* revisions(sample: Sample): Iterable<string> {
   const byKind = CHANGE_REQUEST_ENTRY_KINDS.map((kind) =>
     entriesOf(sample, kind),
   );
-  // 依頼ごとに添える文は、ほかの依頼と、衝突の扱いによらず同じなので、種別ごとに最も長い形を先に決める。
+  // 依頼ごとに添える文は、ほかの依頼によらず同じなので、種別ごとに最も長い形を先に決める。落ちた CI の修正だけは、取り込みで文が増えるが、最も長い形(見送らせないもの)は変わらない。
   const longest = byKind.map((entries) =>
     longestOf(sample, entries, (entry) => render([entry])),
   );
@@ -1198,8 +1207,16 @@ export const PROMPT_TARGETS = {
     ]) {
       for (const retry of BOTH) {
         for (const answer of ANSWER_FORMS) {
-          for (const joined of BOTH) {
-            yield entryRepliesPrompt(sample.number, retry, ask, answer, joined);
+          // 頼まれていない解消を載せた実行と、落ちた CI の修正のために取り込んだ実行は、重ならない。
+          for (const merged of ["none", "joined", "for_ci"] as const) {
+            yield entryRepliesPrompt(
+              sample.number,
+              retry,
+              ask,
+              answer,
+              merged === "joined",
+              merged === "for_ci",
+            );
           }
         }
       }

@@ -1964,25 +1964,34 @@ describe("a fix of the failed CI", () => {
     body: "Fix the CI.",
   } as const;
 
-  test("reads back the head whose CI failed", () => {
-    const repairs = createSqliteCiRepairStore(db);
-    repairs.recordFailed({
-      id: "repair-1",
-      workItemId: "item-a",
-      originRunId: "run-of-item-a",
-      headSha: HEAD,
-      at: REQUESTED_AT,
-    });
-    repairs.startFix("repair-1", {
-      cause: "pull_request",
-      at: REQUESTED_AT,
-      request: request("req-1", { entries: [CI_ENTRY] }),
-    });
+  test.each([
+    ["pull_request", false],
+    ["base_combination", true],
+  ] as const)(
+    "reads back the head whose CI failed by %s",
+    (cause, baseCombination) => {
+      const repairs = createSqliteCiRepairStore(db);
+      repairs.recordFailed({
+        id: "repair-1",
+        workItemId: "item-a",
+        originRunId: "run-of-item-a",
+        headSha: HEAD,
+        at: REQUESTED_AT,
+      });
+      repairs.startFix("repair-1", {
+        cause,
+        at: REQUESTED_AT,
+        request: request("req-1", { entries: [CI_ENTRY] }),
+      });
 
-    expect(repository().findQueued("item-a")?.entries).toEqual([
-      expect.objectContaining({ id: "entry-ci", ci: { headSha: HEAD } }),
-    ]);
-  });
+      expect(repository().findQueued("item-a")?.entries).toEqual([
+        expect.objectContaining({
+          id: "entry-ci",
+          ci: { headSha: HEAD, baseCombination },
+        }),
+      ]);
+    },
+  );
 
   test("has no head when the record of the failure is gone", () => {
     repository().add(request("req-1", { entries: [CI_ENTRY] }));

@@ -6665,6 +6665,24 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
       [`acme/blog ${BRANCH} ${SEALED}`],
     ]);
   });
+
+  test("verifies the merge before it asks for the answer, when only GitHub calls it a conflict", async () => {
+    const world = setUp({
+      ...JOINED,
+      merge: CLEAN_MERGE,
+      joinable: { ...OPEN_ON_TRUNK, headSha: REMOTE_HEAD },
+      prStatus: { ...OPEN_ON_TRUNK, headSha: REMOTE_HEAD },
+      targetInHead: false,
+      commits: [[]],
+      branchHeads: [M0],
+      commandResults: { "bun test": [false, true] },
+      replies: [[replyOf("answer")]],
+    });
+
+    await world.start();
+
+    expect(world.requests[1]?.prompt).toContain("<check-output-");
+  });
 });
 
 describe("the conflict markers that a resolution leaves", () => {

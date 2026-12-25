@@ -7,6 +7,7 @@
  * - 終わった PR: 実装の項目と、その実行と、状態の履歴(確認待ちへ、マージか閉じるへ)。費用は実行に、確認待ちの時間は履歴の間に書く
  * - 止まった実行: 失敗した実行を持つ項目
  * - レビュー: レビューの項目と、報告を残した実行
+ * - モデルの呼び出し: マージした PR の実行の起動と、その呼び出しの記録。effort の違う行と、effort の記録がない行と、記録が届かない起動を持つ
  * - 渡した指摘: レビューの指摘を、マージした PR に渡した依頼と、直した実行
  *
  * 足す日には、わざと空きを作る。値のない区切りが、線を切って、0 にならないことを見せるため。
@@ -27,6 +28,8 @@ import {
   changeRequestEntries,
   changeRequests,
   reviewFindingHandoffs,
+  runApiCalls,
+  runLaunches,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -223,6 +226,77 @@ const HANDOFF_FIX = {
   failed: { result: "canceled", reply: null },
 } as const;
 
+// 起動1回の、モデルの呼び出し。費用は米ドルの100万分の1。
+type SeededCall = {
+  readonly model: string;
+  readonly effort: string | null;
+  readonly kind: "request" | "error";
+  readonly costUsdMicros: number | null;
+};
+
+function request(
+  model: string,
+  effort: string | null,
+  costUsdMicros: number,
+): SeededCall {
+  return { model, effort, kind: "request", costUsdMicros };
+}
+
+// マージした PR の実行の起動が、順に使う呼び出し。同じモデルが、effort の違う行と、「記録なし」の行に分かれて見えるようにする。
+// effort のない依頼は、effort を残す前の版の記録の形である。空の並びは、記録が届かなかった起動である。
+const LAUNCH_CALLS: readonly (readonly SeededCall[])[] = [
+  [
+    request("claude-opus-4-8", null, 620_000),
+    request("claude-haiku-4-5-20251001", null, 60_000),
+  ],
+  [
+    request("claude-opus-4-8", "high", 1_900_000),
+    request("claude-opus-4-8", "high", 1_300_000),
+    request("claude-sonnet-4-6", "medium", 540_000),
+  ],
+  [
+    request("claude-opus-4-8", "medium", 980_000),
+    request("claude-sonnet-4-6", "medium", 420_000),
+    {
+      model: "claude-opus-4-8",
+      effort: null,
+      kind: "error",
+      costUsdMicros: null,
+    },
+  ],
+  [],
+];
+
+/**
+ * 起動と、その呼び出しの記録を足す。
+ *
+ * @param db 見本の DB の接続。
+ * @param launches 起動ごとの、実行の ID と、始めた時刻。
+ */
+function addLaunchCalls(
+  db: AppDatabase,
+  launches: readonly { readonly runId: string; readonly startedAt: Date }[],
+): void {
+  for (const [index, { runId, startedAt }] of launches.entries()) {
+    const launchKey = `stats-history-launch-${index}`;
+    db.insert(runLaunches)
+      .values({
+        runId,
+        label: "implementing",
+        claudeCodeVersion: null,
+        initializedAt: startedAt,
+        telemetryKey: launchKey,
+      })
+      .run();
+    const calls = LAUNCH_CALLS[index % LAUNCH_CALLS.length] ?? [];
+    for (const [sequence, call] of calls.entries()) {
+      db.insert(runApiCalls)
+        .values({ runId, launchKey, sequence, occurredAt: startedAt, ...call })
+        .run();
+    }
+  }
+}
+
 // 今から `daysAgo` 日前の、JST の暦の日の、その時刻(JST)。日の真ん中より前に収め、日をまたがせない。
 function at(now: Date, daysAgo: number, hour: number, minute = 0): Date {
   const day = jstDayOf(now.getTime() - daysAgo * DAY_MS);
@@ -319,7 +393,11 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
   let sequence = 0;
   const deletedAt = now;
   // 指摘を渡す先の、マージした PR と、渡す元の、レビューの実行。
-  const mergedPullRequests: { itemId: string; runId: string }[] = [];
+  const mergedPullRequests: {
+    itemId: string;
+    runId: string;
+    startedAt: Date;
+  }[] = [];
   const reviewRunIds: string[] = [];
 
   // 項目と、その1回目の実行を足す。項目は、足した後に削除の印を付ける。
@@ -407,8 +485,9 @@ export function seedStatsHistory(db: AppDatabase, now: Date): void {
       merged ? "pr_merged" : "pr_closed",
     );
     items.markDeleted(itemId, deletedAt);
-    if (merged) mergedPullRequests.push({ itemId, runId });
+    if (merged) mergedPullRequests.push({ itemId, runId, startedAt: start });
   }
+  addLaunchCalls(db, mergedPullRequests);
 
   for (const daysAgo of FAILED_RUN_DAYS) {
     const start = at(now, daysAgo, 11);

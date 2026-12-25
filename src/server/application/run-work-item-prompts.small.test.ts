@@ -1544,14 +1544,20 @@ describe("revisionPrompt", () => {
         readonly more?: readonly { kind: "screen"; body: string }[];
         readonly declines?: Parameters<typeof revisionPrompt>[5];
         readonly ciLogs?: readonly FailedCheckLog[];
+        readonly baseCombination?: boolean;
+        readonly resolution?: Parameters<typeof revisionPrompt>[4];
       } = {},
     ): string {
+      const ci = {
+        headSha: START,
+        baseCombination: options.baseCombination ?? false,
+      };
       return revisionPrompt(
         ITEM,
-        { entries: [CI_ENTRY, ...(options.more ?? [])] },
+        { entries: [{ ...CI_ENTRY, ci }, ...(options.more ?? [])] },
         START,
         nonce,
-        undefined,
+        options.resolution,
         options.declines,
         [],
         {
@@ -1561,6 +1567,38 @@ describe("revisionPrompt", () => {
         },
       );
     }
+
+    const CLEANLY = { state: "merged_cleanly", base: START } as const;
+    const CONFLICTED = {
+      state: "merged",
+      base: START,
+      conflicts: [{ kind: "content", paths: ["src/cart.ts"] }],
+    } as const;
+    const COMBINATION = "組み合わせが原因とみています";
+    const MERGE_IS_ENOUGH = "取り込みだけで直っていると確かめたときは";
+
+    test.each([
+      ["merged cleanly", true, CLEANLY, [true, true]],
+      ["merged with conflicts", true, CONFLICTED, [true, false]],
+      ["not merged", true, undefined, [false, false]],
+      ["caused by the pull request alone", false, CLEANLY, [false, false]],
+    ] as const)(
+      "tells about the combination with the default branch: %s",
+      (_name, baseCombination, resolution, expected) => {
+        const prompt = promptOf({ baseCombination, resolution });
+
+        expect([
+          prompt.includes(COMBINATION),
+          prompt.includes(MERGE_IS_ENOUGH),
+        ]).toEqual([...expected]);
+      },
+    );
+
+    test("does not let the agent undo the merged changes", () => {
+      expect(
+        promptOf({ baseCombination: true, resolution: CLEANLY }),
+      ).toContain("取り込んだ変更は、戻したり緩めたりしないでください。");
+    });
 
     test("does not let the agent weaken the tests, the checks or the limits", () => {
       expect(promptOf()).toContain(
@@ -2022,6 +2060,22 @@ describe("entryRepliesPrompt", () => {
     expect(prompt).toContain(
       "コミットを足していないときは、`fix` と答えないでください。",
     );
+  });
+
+  test("lets the merge alone be the fix of the failed CI, and of nothing else", () => {
+    const prompt = entryRepliesPrompt(
+      1,
+      false,
+      undefined,
+      "structured",
+      false,
+      true,
+    );
+
+    expect(prompt).toContain(
+      "コミットを足していないときは、`fix` と答えないでください。ただし、",
+    );
+    expect(prompt).toContain("と書いた修正依頼だけは、");
   });
 
   test("forbids editing files and committing", () => {

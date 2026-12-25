@@ -3,6 +3,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { FailedCheckLog } from "@/server/application/review-ci";
 import type { RunStop } from "@/server/application/run-control";
 import {
   type ConflictResolutionContext,
@@ -63,6 +64,8 @@ export type PreparedRun = {
   readonly resolution: ConflictResolutionContext | null;
   /** レビューの実行の、準備で決まった値。レビューの項目の実行だけが持つ。ほかは null。 */
   readonly review: ReviewContext | null;
+  /** 既定のブランチを取り込む前に読んだ、落ちた CI のログ(`RunContext.ciLogs`)。 */
+  readonly ciLogs?: readonly FailedCheckLog[] | undefined;
   readonly usage: RunUsage;
 };
 

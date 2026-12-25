@@ -237,6 +237,15 @@ export function createUpdateRun(deps: {
       : null;
   };
 
+  // 前の更新からの間隔を待つなら、待ち終わる時刻。待たないときは null。
+  // 予約と、画面が示す時刻(`automaticNotBeforeMs`)が、同じ判断を使うため。
+  const intervalWaitEndMs = (nowMs: number): number | null =>
+    automaticUpdateWaitEndMs({
+      intervalHours: deps.autoUpdateIntervalHours(),
+      lastEndedAtMs: deps.lastUpdate.endedAtMs(),
+      nowMs,
+    });
+
   // 自動の更新を、今、予約してよいか。予約してよいときは、その版を返す。何も変えない。
   // 予約(`reserveAutomatic`)と、予約できるかの問い(`canReserveAutomatic`)が、同じ条件を使うため。
   const reservableAutomatic = (): ReturnType<typeof automaticCandidate> => {
@@ -262,19 +271,29 @@ export function createUpdateRun(deps: {
     ) {
       return null;
     }
-    const waitEndMs = automaticUpdateWaitEndMs({
-      intervalHours: deps.autoUpdateIntervalHours(),
-      lastEndedAtMs: deps.lastUpdate.endedAtMs(),
-      nowMs,
-    });
-    return waitEndMs === null ? candidate : null;
+    return intervalWaitEndMs(nowMs) === null ? candidate : null;
   };
 
-  // 画面が示す状態にする。新しい版があるときは、自動で始めるかを添える。
-  const present = (view: UpdateView): UpdateView =>
-    view.kind === "available"
-      ? { ...view, automatic: automaticCandidate() !== null }
-      : view;
+  // 画面が示す状態にする。新しい版があるときは、自動で始めるかと、間隔を待つなら、待ち終わる時刻を添える。
+  // 失敗を示している間も、次の版が間隔を待っていれば、その版と時刻を添える。
+  const present = (view: UpdateView): UpdateView => {
+    if (view.kind !== "available" && view.kind !== "failed") return view;
+    const candidate = automaticCandidate();
+    const waitEndMs =
+      candidate === null ? null : intervalWaitEndMs(deps.clock.now().getTime());
+    if (view.kind === "failed") {
+      return candidate === null || waitEndMs === null
+        ? view
+        : {
+            ...view,
+            automaticNext: { tag: candidate.tag, notBeforeMs: waitEndMs },
+          };
+    }
+    if (candidate === null) return { ...view, automatic: false };
+    return waitEndMs === null
+      ? { ...view, automatic: true }
+      : { ...view, automatic: true, automaticNotBeforeMs: waitEndMs };
+  };
 
   // 予約を捨てて、止めを解く。
   const drop = () => {

@@ -144,6 +144,26 @@ describe("seedStatsHistory", () => {
     });
   });
 
+  test("splits the calls of one model by the effort, with a row without one", () => {
+    const { byEffort } = computeMetrics(
+      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+    ).modelCalls;
+
+    expect(
+      byEffort.rows
+        .filter((row) => row.model === "claude-opus-4-8")
+        .map((row) => row.effort),
+    ).toEqual(["high", "medium", null]);
+  });
+
+  test("leaves some launches without records", () => {
+    const { launches, launchesWithRecords } = computeMetrics(
+      createSqliteMetricsSource(db).read({ since: null, until: null }, "full"),
+    ).modelCalls;
+
+    expect([launches, launchesWithRecords]).toEqual([11, 9]);
+  });
+
   test("keeps the runs that fixed the findings out of the failed runs", () => {
     expect(
       read().startedRuns.filter((run) => run.result === "failed"),

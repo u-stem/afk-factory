@@ -6,7 +6,7 @@ import type { Metrics } from "@/shared/api-types";
 import { MODEL_CALL_TEXT } from "@/shared/metrics-text";
 
 /**
- * 「モデル」のタブの本文。期間のモデルの呼び出しを、モデルごとの表で並べる。
+ * 「モデル」のタブの本文。期間のモデルの呼び出しを、モデルと effort の組ごとの表で並べる。
  *
  * 何を並べるかは、`modelCallsView` が決める。ここは、決まったものを並べるだけである。
  * 表は、「変更」のタブの表と同じ部品(`StatsTableView`)で、節の形(控えめな見出しと、その下の区切り線)の下に置く。

@@ -28,6 +28,7 @@ const STICKY_LABEL =
  * 名前と値の行(`StatDetails`)ではなく、区分をまたいで値を比べるときに使う。
  * 節の見出しと線は、置く側が持つ(`StatsSection`)。ここは、線の下の表だけを描く。
  * 行の名前が長いときは、`clipLabels` を持つ表だけ、折り返さず「…」で切る。切る範囲は、名前の列の中である。
+ * 値は、`clip` を持つものだけ、同じように、その列の中で切る。
  * 行が棒(`bar`)を持つときは、名前の下に、細い棒を引く。数字の列の値は、名前の行にそろえる。
  *
  * @param props.table 描く表。
@@ -102,13 +103,19 @@ export function StatsTableView({ table }: { table: StatsTable }) {
                   className={cn(
                     CELL_GAP,
                     "border-t border-border/60 py-2 text-right whitespace-nowrap [font-feature-settings:'halt']",
-                    (row.unrecorded || cell.text === METRIC_NONE_TEXT) &&
+                    (row.unrecorded ||
+                      cell.muted === true ||
+                      cell.text === METRIC_NONE_TEXT) &&
                       "text-muted-foreground",
                     // 棒で行が高くなっても、数字は名前の行にそろえる。
                     row.bar !== undefined && "align-top",
                   )}
                 >
-                  {cell.text}
+                  {cell.clip === true ? (
+                    <span className="block truncate">{cell.text}</span>
+                  ) : (
+                    cell.text
+                  )}
                 </td>
               ))}
             </tr>

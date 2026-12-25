@@ -121,7 +121,7 @@ const FACTORY_HOLDS = [
  * - `materials_unreadable`: 原因を分けるためのログか差分を、読めなかった
  * - `cause_undecided`: 原因を決められなかった
  * - `diagnosis_failed`: 原因を分けるエージェントが、答えを出せなかった
- * - `repair_unsupported`: 原因は分かったが、ファクトリーが自分で直す動きを持たない
+ * - `repair_unsupported`: 原因は分かったが、ファクトリーが自分で直す動きを持たない。前の版が書いた値で、今は書かない
  * - `fix_withdrawn`: 並べた修正の依頼を、始まる前に人が取り下げた
  * - `fix_not_pushed`: 修正の実行が、何も push せずに終わった
  * - `rerun_failed`: PR に関わらない失敗を1回流し直したが、また落ちた
@@ -241,12 +241,18 @@ export function ciFixStreak(
  * - `approved`: PR が承認済みか、承認を読めない
  * - `auto_merge`: PR に自動マージが設定されているか、読めない
  * - `log_unreadable`: 失敗したジョブのログを読めない
+ * - `base_not_merged`: 取り込み先の新しい変更との組み合わせが原因なのに、既定のブランチを取り込んでいない(取り込めなかったときを含む)
  */
 export type CiDeclineReason =
-  "auto_run_off" | "head_moved" | "approved" | "auto_merge" | "log_unreadable";
+  | "auto_run_off"
+  | "head_moved"
+  | "approved"
+  | "auto_merge"
+  | "log_unreadable"
+  | "base_not_merged";
 
 /**
- * ほかの依頼と並んだ、落ちた CI の修正を、直してよいかを決める。ログを読む前に使う。
+ * ほかの依頼と並んだ、落ちた CI の修正を、直してよいかを決める。ログを読む前と、既定のブランチを取り込む前に使う。
  *
  * 人の依頼と並んだ実行は、自動進行と PR の状態によらず始まるので、CI の修正だけを、ここで確かめ直す。
  *
@@ -259,7 +265,7 @@ export function ciDeclineReason(input: {
   readonly head: string | undefined;
   readonly approved: boolean | null;
   readonly autoMerge: boolean | null;
-}): Exclude<CiDeclineReason, "log_unreadable"> | undefined {
+}): Exclude<CiDeclineReason, "log_unreadable" | "base_not_merged"> | undefined {
   if (!input.autoRun) return "auto_run_off";
   return input.failedHeadSha === undefined
     ? "head_moved"
