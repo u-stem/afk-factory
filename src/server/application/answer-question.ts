@@ -125,17 +125,22 @@ const ITEM_PATH = /^\/items\/([0-9a-f-]{36})(?:\/|$)/i;
  */
 export function createAnswerQuestion(deps: Deps): AnswerQuestion {
   // 同時に答えるのは1つだけ。判定から立てるまでに await を挟まない。
-  let answering = false;
+  let answering:
+    { readonly signal: AbortSignal; readonly ended: Promise<void> } | undefined;
   return async (question, emit, signal) => {
     if (deps.hold.active()) return refused({ reason: "held" });
     const unavailable = await agentUnavailable(deps);
     if (unavailable !== undefined) return refused(unavailable);
-    if (answering) return refused({ reason: "assistant_busy" });
-    answering = true;
+    // 止めた答えは、エージェントを片付ける間も残る。「止める」の直後に聞いた人を断らないよう、終わりを待つ。
+    while (answering?.signal.aborted === true) await answering.ended;
+    if (answering !== undefined) return refused({ reason: "assistant_busy" });
+    const ended = Promise.withResolvers<void>();
+    answering = { signal, ended: ended.promise };
     const endWork = deps.inFlight.begin();
     const free = () => {
-      answering = false;
+      answering = undefined;
       endWork();
+      ended.resolve();
     };
     try {
       const guide = await deps.library.guide();
