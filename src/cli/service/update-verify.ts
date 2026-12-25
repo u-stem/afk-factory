@@ -3,7 +3,7 @@ import { z } from "zod";
 import { toOneLine } from "@/cli/lib/text";
 import type { ServiceHost } from "@/cli/service/host";
 
-// CI で、リリースの前に通すジョブの名前。`.github/workflows/ci.yml` の `check` と同じ。
+// 更新の前に、CI での成功を確かめるジョブの名前。`.github/workflows/ci.yml` の `check` と同じ。
 const CHECK_JOB = "check";
 
 // そのジョブを動かす、GitHub Actions の slug。ほかのアプリが、同じ名前のチェックを報告しても、受けない。
@@ -73,7 +73,7 @@ export type CheckVerdict =
 /**
  * コミットの CI で、`check` のジョブが成功したかを、GitHub に問い合わせる。
  *
- * リリースのタグは、`check` が通ってから付くが、手で付けることもできる。
+ * リリースのタグは、`check` と `e2e` が通ってから付くが、手で付けることもできる。
  * 更新の前に、その場で確かめる。
  *
  * @param run 道具を動かす関数。
