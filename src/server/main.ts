@@ -66,6 +66,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFactoryActivity } from "@/server/application/factory-activity";
 import { createFactoryHold } from "@/server/application/factory-hold";
 import { factoryStopsOf } from "@/server/application/factory-stops";
+import { createFillCallTotals } from "@/server/application/fill-call-totals";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
@@ -551,6 +552,11 @@ const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 // 保存先を読むだけで、新しいモデルは急がないので、1時間に1回で足りる。
 // 起動のときにも、1回流す。知らせ済みの名前は保存先に残るので、起こし直しても、同じモデルでは増えない。
 const MODEL_REVIEW_INTERVAL_MS = 60 * 60 * 1000;
+
+// 起動ごとの呼び出しの集計の、残りを埋める見張りの間隔。
+// ふだんの起動は、終わったときに書く。残るのは、集計を足す前からの起動と、書けなかった起動だけなので、急がない。
+// 起動のときにも、1回流す。1回で見る件数には上限があり、続きは次の回が見る(`createFillCallTotals`)。
+const CALL_TOTALS_INTERVAL_MS = 60 * 1000;
 
 // 時刻の来た定期の確認を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
 // 時刻の来たものがなければ、保存先を読むだけで終わる。
@@ -1038,7 +1044,7 @@ const assistantSessions = createAssistantSessions({
   nextToken: () => crypto.randomUUID(),
   callLimit: ASSISTANT_LIMITS.toolCalls,
 });
-// エージェントがモデルを呼んだ記録の保存先。入口が足し、作業ログが起動ごとの内訳として読む。
+// エージェントがモデルを呼んだ記録の保存先。入口が足し、作業ログが起動ごとの内訳として読み、起動の終わりと穴埋めが集計する。
 const agentApiCalls = createSqliteAgentApiCallRepository(db);
 // エージェントが OpenTelemetry のログを送るための接続。起動の間だけ、その起動の記録を受けられる。
 // 接続の値は、推測できない値にする。同じ Mac のほかのプロセスが、値を当てて送れないようにするため。
@@ -1307,6 +1313,7 @@ const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
   runLaunches: runLaunchRepository,
+  apiCalls: agentApiCalls,
   prePrReviews: prePrReviewRepository,
   reviewReaders: createSqliteReviewReaderRepository(db),
   // PR の本文に書いたコマンドを、記録と照らした結果。
@@ -3356,6 +3363,21 @@ const watchReplies = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 起動ごとの呼び出しの集計の、残りを埋める。前の回が終わっていなければ飛ばす。
+const watchCallTotals = createWatcher(
+  "fill the call totals of the launches",
+  createFillCallTotals({
+    apiCalls: agentApiCalls,
+    runLaunches: runLaunchRepository,
+    control,
+    logError,
+    yieldTurn: () => Bun.sleep(0),
+    isStopped: () => stopped,
+  }),
+  logError,
+  WATCH_UNLESS_HELD,
+);
+
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
 createPauseInterruptedRuns({
@@ -3386,6 +3408,7 @@ const runnerWatchers = [
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
   { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
   { run: scheduledChecksWatcher.tick, everyMs: SCHEDULED_CHECK_INTERVAL_MS },
+  { run: watchCallTotals, everyMs: CALL_TOTALS_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];

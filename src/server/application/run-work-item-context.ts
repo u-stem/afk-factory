@@ -3,6 +3,7 @@ import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { JoinableStatus } from "@/server/application/join-conflict-resolution";
+import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type {
   AgentOutcome,
   AgentRunner,
@@ -127,8 +128,14 @@ export type RunWorkItemDeps = {
   /** エージェントを起動して `system/init` を受けるたびに、起動の記録(claude の版を含む)を足す。 */
   readonly runLaunches: Pick<
     RunLaunchRepository,
-    "add" | "recordUsedModels" | "findLastOfSession"
+    | "add"
+    | "recordUsedModels"
+    | "recordCallTotals"
+    | "listUntotaledOfRun"
+    | "findLastOfSession"
   >;
+  /** 起動が終わるたびに、その起動のモデルを呼んだ記録を読み、起動の記録に集計を書く。 */
+  readonly apiCalls: Pick<AgentApiCallRepository, "listByLaunch">;
   /**
    * PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。
    * 指摘を直した記録も、同じコミットごとに、1回だけ直すために読み、書く。

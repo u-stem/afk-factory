@@ -17,6 +17,9 @@ const REQUEST_MODELS = [
   "claude-haiku-4-5-20251001",
 ] as const;
 
+// 3つの依頼に実際に使われた effort。effort の違う起動と、effort を知らせない古い claude の両方を、1つの起動で見せる。
+const REQUEST_EFFORTS = ["high", "medium", undefined] as const;
+
 // 1つの依頼の文脈の大きさ(入力、キャッシュの読み、キャッシュの書き)。窓の 2% から 14% までに収まる。
 const CONTEXTS = [
   { input: 1200, cacheRead: 18_000, cacheCreation: 2800 },
@@ -75,11 +78,13 @@ export function telemetryBody(input: {
   const costs = costSplitMicros(input.costUsd);
   const events: { name: string; attributes: Attributes }[] = [];
   CONTEXTS.forEach((context, index) => {
+    const effort = REQUEST_EFFORTS[index];
     events.push({
       name: "api_request",
       attributes: {
         model: REQUEST_MODELS[index] ?? REQUEST_MODELS[0],
         query_source: "sdk",
+        ...(effort === undefined ? {} : { effort }),
         cost_usd_micros: costs[index] ?? 0,
         input_tokens: context.input,
         output_tokens: 600 + index * 150,

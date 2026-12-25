@@ -843,6 +843,7 @@ describe("the MCP entry with a real database", () => {
             requestedEffort: null,
             model: null,
             usedModels: null,
+            callTotals: null,
           },
           { sessionId: "session-1", toolSet: "work" },
         );

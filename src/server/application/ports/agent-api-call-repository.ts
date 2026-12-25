@@ -30,4 +30,16 @@ export interface AgentApiCallRepository {
    * @returns 起動の鍵から、その起動の記録への表。記録のない実行は空。
    */
   listByRun(runId: string): ReadonlyMap<string, readonly AgentApiCall[]>;
+
+  /**
+   * 1回の起動の記録を読む。
+   *
+   * 実行の ID と起動の鍵の両方が合う記録だけを返す。鍵が同じでも、ほかの実行の記録は返さない。
+   * 読み飛ばす行と、並びは、`listByRun` と同じである。
+   *
+   * @param runId 起動した実行の ID。
+   * @param launchKey 起動の鍵。
+   * @returns 起動の記録。なければ空。
+   */
+  listByLaunch(runId: string, launchKey: string): readonly AgentApiCall[];
 }

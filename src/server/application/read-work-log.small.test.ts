@@ -216,6 +216,7 @@ describe("createReadWorkLog", () => {
       occurredAt: 0,
       model: null,
       querySource: null,
+      effort: null,
       agentId: null,
       costUsdMicros: 1500,
       inputTokens: 10,

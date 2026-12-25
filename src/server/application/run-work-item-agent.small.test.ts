@@ -22,6 +22,7 @@ import {
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
+import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { launchPurposeOfRole } from "@/server/domain/run-session";
 
@@ -57,6 +58,8 @@ type Reply = {
   readonly initTwice?: true;
   /** 真なら、エージェントを動かす関数が、結果を返さずに例外を投げる。 */
   readonly crash?: true;
+  /** 真なら、`system/init` を受けた後に、結果を返さずに例外を投げる。 */
+  readonly crashAfterInit?: true;
 };
 
 // 実行と、主のセッションのほかに持つセッションを、メモリの保存先に持つ。
@@ -75,6 +78,8 @@ function scenario(
     readonly sharing?: { readonly unchanged?: readonly boolean[] };
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
+    /** 起動の、モデルを呼んだ記録を読む。省くと、記録はない。 */
+    readonly listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];
   } = {},
 ) {
   let run: Run = fakeContext(NOW).run;
@@ -127,6 +132,7 @@ function scenario(
         request.onInit(init);
         if (reply.initTwice === true) request.onInit(init);
       }
+      if (reply.crashAfterInit === true) throw new Error("agent crashed");
       if (reply.stop !== undefined) {
         return {
           kind: reply.stop,
@@ -188,6 +194,7 @@ function scenario(
         },
         status: { recordRateLimit: () => {} },
         runLaunches: launches ?? runLaunches,
+        apiCalls: { listByLaunch: options.listCalls ?? (() => []) },
         clock: { now: () => NOW },
         ids,
         agentTelemetry,
@@ -987,6 +994,7 @@ describe("a session that shares the tools of the work with the read", () => {
         requestedEffort: null,
         model: null,
         usedModels: null,
+        callTotals: null,
       },
       { sessionId: "main-session", toolSet: "shared" },
     );
@@ -1141,6 +1149,7 @@ describe("the launch record of createAgentSessions", () => {
         requestedEffort: null,
         model: null,
         usedModels: null,
+        callTotals: [],
       },
     ]);
   });
@@ -1247,6 +1256,8 @@ describe("the launch record of createAgentSessions", () => {
         throw new Error("database is locked");
       },
       recordUsedModels: () => {},
+      recordCallTotals: () => {},
+      listUntotaledOfRun: () => [],
       findLastOfSession: () => undefined,
     };
 
@@ -1257,6 +1268,103 @@ describe("the launch record of createAgentSessions", () => {
     expect([error, world.run().sessionId]).toEqual([
       new Error("database is locked"),
       "main-session",
+    ]);
+  });
+});
+
+describe("the call totals of createAgentSessions", () => {
+  const CALL: AgentApiCall = {
+    kind: "request",
+    sequence: 0,
+    occurredAt: NOW.getTime(),
+    model: "claude-opus-5-6",
+    querySource: "sdk",
+    effort: "high",
+    agentId: null,
+    costUsdMicros: 1200,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheCreationTokens: null,
+    contextWindowSize: null,
+    durationMs: null,
+    statusCode: null,
+    errorType: null,
+  };
+  const TOTAL = {
+    model: "claude-opus-5-6",
+    effort: "high",
+    requests: 1,
+    failures: 0,
+    costMicros: 1200,
+  };
+
+  test("writes the totals of the records of the launch", async () => {
+    const world = scenario([MAIN], {
+      listCalls: (runId, key) =>
+        runId === "run-1" && key === "launch-key-1" ? [CALL] : [],
+    });
+
+    await world.open().session.work("implement", "build");
+
+    expect(world.runLaunches.rows().map((row) => row.callTotals)).toEqual([
+      [TOTAL],
+    ]);
+  });
+
+  test("reads the records after the connection was closed", async () => {
+    const closed: number[] = [];
+    const world = scenario([MAIN], {
+      listCalls: () => {
+        closed.push(world.agentTelemetry.closed().length);
+        return [];
+      },
+    });
+
+    await world.open().session.work("implement", "build");
+
+    expect(closed).toEqual([1]);
+  });
+
+  test("writes the totals of a launch that threw", async () => {
+    const world = scenario([{ ...MAIN, crashAfterInit: true }], {
+      listCalls: () => [CALL],
+    });
+
+    await caught(world.open().session.work("implement", "build"));
+
+    expect(world.runLaunches.rows().map((row) => row.callTotals)).toEqual([
+      [TOTAL],
+    ]);
+  });
+
+  test("goes on when the records cannot be read, and logs it", async () => {
+    const world = scenario([MAIN], {
+      listCalls: () => {
+        throw new Error("a stored value");
+      },
+    });
+
+    const outcome = await world.open().session.work("implement", "build");
+
+    expect([outcome.kind, world.logged]).toEqual([
+      "completed",
+      [
+        {
+          message: "Failed to record the call totals of a launch of run run-1:",
+          error: "Error",
+        },
+      ],
+    ]);
+  });
+
+  test("leaves a launch without a connection untotaled", async () => {
+    const world = scenario([MAIN], { telemetryFails: "open" });
+
+    await world.open().session.work("implement", "build");
+
+    expect(world.runLaunches.rows().map((row) => row.callTotals)).toEqual([
+      null,
     ]);
   });
 });
@@ -1364,6 +1472,8 @@ describe("the telemetry connection of createAgentSessions", () => {
         throw new Error("database is locked");
       },
       recordUsedModels: () => {},
+      recordCallTotals: () => {},
+      listUntotaledOfRun: () => [],
       findLastOfSession: () => undefined,
     };
 

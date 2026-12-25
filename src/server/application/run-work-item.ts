@@ -1,3 +1,4 @@
+import { fillCallTotalsOfRun } from "@/server/application/fill-call-totals";
 import {
   currentRedosOf,
   findCurrentDesignOfFlow,
@@ -190,6 +191,8 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
     const item = deps.workItems.findById(run.workItemId);
     const settings = readRunSettings(deps, item?.effectiveProductId ?? null);
     const stop = deps.control.begin(run.id);
+    // サーバーが落ちた実行の再開では、落ちた起動の集計が残っている。最初の起動より前なので、動いている起動はない。
+    fillCallTotalsOfRun(deps, run.id);
     const workspace: { current: Workspace } = { current: null };
     const lastMessage: { current: string | null } = { current: null };
     try {
@@ -227,6 +230,8 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       );
     } finally {
       stop.end();
+      // 起動の終わりに書けなかった集計を拾う。流れの起動は、すべて終わっている。
+      fillCallTotalsOfRun(deps, run.id);
     }
   };
 }

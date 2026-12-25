@@ -1286,6 +1286,7 @@ describe("number", () => {
           requestedEffort: null,
           model: null,
           usedModels: null,
+          callTotals: null,
         },
         { sessionId: "session-1", toolSet: "work" },
       );
@@ -1321,6 +1322,7 @@ describe("number", () => {
             occurredAt: CREATED_AT.getTime(),
             model: "claude-opus-4-8",
             querySource: "sdk",
+            effort: null,
             agentId: null,
             costUsdMicros: 100,
             inputTokens: 1,

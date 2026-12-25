@@ -588,6 +588,7 @@ function setUp(options: Options = {}) {
         requestedEffort: null,
         model: null,
         usedModels: null,
+        callTotals: null,
       },
       { sessionId: "session-1", toolSet },
     );
@@ -633,6 +634,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     runLaunches,
+    apiCalls: { listByLaunch: () => [] },
     prePrReviews: createFakePrePrReviews(),
     reviewReaders: createFakeReviewReaders(),
     mutationReport: {
