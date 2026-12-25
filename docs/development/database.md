@@ -981,6 +981,8 @@
   - 実際の値は、`call_totals` から読む
   - 進行中の実行で `call_totals` が NULL の起動は、終わっていないものとみなす（`pending`）
     - 書けなかった起動も、実行が終わるまでは、そうみなす
+    - `telemetry_key` が NULL の起動は、動いている間も、そうみなさない
+      - 終わっても集計が埋まらず、待っても値が届かないため
   - 決まりの SSOT は、`src/server/domain/run-launch.ts` の `effortsOfLaunches` である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない

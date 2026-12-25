@@ -190,7 +190,7 @@ export const MAX_LAUNCH_EFFORTS = 16;
  * 同じ値を頼んだ起動のどれかで実際の値が分かれば、分からない組は落とす。分かった値と並べても、伝えることが増えないため。
  *
  * @param launches 起動した順の記録。
- * @param running 実行が動いているか。真なら、集計のない起動を、終わっていないものとみなす。
+ * @param running 実行が動いているか。真なら、集計のない起動を、終わっていないものとみなす。起動の鍵(`telemetryKey`)がなく、集計が後からも埋まらない起動は除く。
  * @returns 起動した順の組。1つの起動の中では、集計の順(費用の高い順)。起動がなければ空で、`MAX_LAUNCH_EFFORTS` を超えた分は捨てる。
  */
 export function effortsOfLaunches(
@@ -220,13 +220,14 @@ function effortsOfLaunch(
   launch: RunLaunch,
   running: boolean,
 ): readonly LaunchEffort[] {
-  const { requestedEffort: requested, callTotals } = launch;
+  const { requestedEffort: requested, callTotals, telemetryKey } = launch;
   const known = (callTotals ?? []).flatMap(({ effort }) =>
     effort === null ? [] : [{ requested, actual: effort, pending: false }],
   );
-  return known.length > 0
-    ? known
-    : [{ requested, actual: null, pending: running && callTotals === null }];
+  if (known.length > 0) return known;
+  // 鍵のない起動は、記録と結べず、終わっても集計が埋まらない。待っていることにすると、終わった後も待ち続けて見える。
+  const pending = running && callTotals === null && telemetryKey !== null;
+  return [{ requested, actual: null, pending }];
 }
 
 /** 起動の記録のうち、頼んだモデルと、動いたモデル。 */

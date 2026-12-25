@@ -342,6 +342,7 @@ describe("effortsOfLaunches", () => {
   ): RunLaunch {
     return {
       ...launch(null),
+      telemetryKey: "launch-key",
       requestedEffort,
       callTotals:
         efforts?.map((effort) => ({
@@ -389,6 +390,14 @@ describe("effortsOfLaunches", () => {
   ])("%s", (_name, efforts, running, pending) => {
     expect(effortsOfLaunches([withEfforts("high", efforts)], running)).toEqual([
       { requested: "high", actual: null, pending },
+    ]);
+  });
+
+  test("waits for nothing when the launch has no key to link its calls to, even in a running run", () => {
+    const keyless = { ...withEfforts("high", null), telemetryKey: null };
+
+    expect(effortsOfLaunches([keyless], true)).toEqual([
+      { requested: "high", actual: null, pending: false },
     ]);
   });
 

@@ -1594,8 +1594,10 @@ describe("createListRuns and the launches of the agent", () => {
   ] as const)(
     "tells whether the effort of a launch without totals may still come in a %s run",
     (result, pending) => {
+      const launch = { ...LAUNCH, telemetryKey: "launch-key" };
+
       expect(
-        runsOf(new Map([["run-1", [LAUNCH]]]), { ...RUN, result })?.[0]
+        runsOf(new Map([["run-1", [launch]]]), { ...RUN, result })?.[0]
           ?.efforts,
       ).toEqual([{ requested: null, actual: null, pending }]);
     },
