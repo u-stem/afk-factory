@@ -201,8 +201,8 @@ export const BASE_NOTE =
  * 「指定しない」の間だけ出す。値を選んでいる間は、選んだ値で動くので、伝えることがないため。
  *
  * @param choices 今の6つの設定。
- * @param recent モデルごとの、最近使われた値。読めなかったときは null。
- * @returns 添える文。値を選んでいるときと、記録がないか読めなかったときは undefined。
+ * @param recent モデルごとの、最近使われた値。一度も読めていなければ null。
+ * @returns 添える文。値を選んでいるときと、記録がないか一度も読めていないときは undefined。
  */
 export function recentEffortsNote(
   choices: LaunchChoices,

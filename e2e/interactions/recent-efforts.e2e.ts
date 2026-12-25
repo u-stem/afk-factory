@@ -39,6 +39,33 @@ test("the efforts of the recent runs show only while no effort is chosen", async
   await expect(note).toBeVisible();
 });
 
+test("the note keeps the last efforts when a later read fails", async ({
+  factory,
+  page,
+}) => {
+  await openScreen(page, `${factory.url}/settings/agent`, "設定");
+  const select = page.getByRole("combobox", { name: EFFORT_SELECT });
+  const note = page.getByText(NOTE);
+  await expect(note).toBeVisible();
+  await page.route("**/api/recent-efforts", (route) =>
+    route.fulfill({ status: 500 }),
+  );
+
+  // 選んで保存すると、ページの loader が読み直す。値は「指定しない」のまま変えず、基本のモデルを選ぶ。
+  const failed = page.waitForResponse("**/api/recent-efforts");
+  await page.getByRole("combobox", { name: /^基本\s*のモデル$/ }).click();
+  await page.getByRole("option", { name: "Opus", exact: true }).click();
+  await failed;
+  // 読み直しが画面に届いてから確かめるため、もう一度読み直させる。
+  const again = page.waitForResponse("**/api/recent-efforts");
+  await page.getByRole("combobox", { name: /^レビュー\s*のモデル$/ }).click();
+  await page.getByRole("option", { name: "Sonnet", exact: true }).click();
+  await again;
+
+  await expect(select).toHaveText("指定しない");
+  await expect(note).toBeVisible();
+});
+
 test("the page opens without the note when the efforts cannot be read", async ({
   factory,
   page,

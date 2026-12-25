@@ -888,11 +888,18 @@ function SettingsGeneralRoute() {
   );
 }
 
+// 最近使われた effort。添えるだけの文なので、読めなくても投げず、ページを開く。
+// 読み直しの失敗では、最後に読めた値を出し続ける。文が消えると、下の行が動くため(docs/ui/principles.md の「ちらつかせない」)。
+const loadRecentEfforts = createLastGoodLoader(fetchRecentEfforts);
 const settingsAgentRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "agent",
-  // 最近使われた effort は、このページだけが使うので、このページの loader が読む。読めなければ null にして、文を添えない。
-  loader: async () => ({ recentEfforts: await fetchRecentEfforts() }),
+  // 最近使われた effort は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にして、文を添えない。
+  loader: async ({ route }) => {
+    const { value, stale } = await loadRecentEfforts();
+    markStale(route.id, stale);
+    return { recentEfforts: value };
+  },
   component: SettingsAgentRoute,
 });
 

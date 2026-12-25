@@ -16,11 +16,13 @@ export type RecentEfforts = InferResponseType<
 /**
  * effort を指定していない最近の実行で、実際に使われた effort を読む。
  *
- * @returns モデルごとの値。最近使った順で、記録がなければ空。読めなかったときは null で、例外は投げない。添えるだけの文なので、読めなくてもページを開くため。
+ * @returns モデルごとの値。最近使った順で、記録がなければ空。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。読めなかったときの扱いは、ルートの loader が決める。
  */
-export async function fetchRecentEfforts(): Promise<RecentEfforts | null> {
+export async function fetchRecentEfforts(): Promise<RecentEfforts> {
   const result = await settle(recentEfforts.$get(), {
     200: ({ efforts }) => ({ ok: true, efforts }) as const,
   });
-  return result.ok ? result.efforts : null;
+  if (!result.ok) throw new Error("Failed to load the recent efforts");
+  return result.efforts;
 }

@@ -175,7 +175,7 @@ function EffortSettingRow({
  *
  * 「モデル」の行は、基本を選ぶと、作業ごと(要件と設計、レビュー、PR の本文と回答、不足を確かめる)の選択欄が、基本の下に現れる。
  * 「effort」の行は、選択欄が1つで、「モデル」の行と同じ形の1行である。
- * `recentEfforts` は、effort を指定していない最近の実行で使われた値。読めなかったときは null。
+ * `recentEfforts` は、effort を指定していない最近の実行で使われた値。一度も読めていなければ null。
  */
 export function LaunchChoiceRows({
   choices,

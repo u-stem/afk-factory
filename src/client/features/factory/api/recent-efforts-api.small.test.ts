@@ -26,15 +26,19 @@ describe("fetchRecentEfforts", () => {
     expect(await fetchRecentEfforts()).toEqual(efforts);
   });
 
-  test("returns null when the server fails", async () => {
+  test("throws when the server fails", async () => {
     stubFetch(new Response(null, { status: 500 }));
 
-    expect(await fetchRecentEfforts()).toBeNull();
+    await expect(fetchRecentEfforts()).rejects.toThrow(
+      "Failed to load the recent efforts",
+    );
   });
 
-  test("returns null when the request does not reach the server", async () => {
+  test("throws when the request does not reach the server", async () => {
     stubFetch("network");
 
-    expect(await fetchRecentEfforts()).toBeNull();
+    await expect(fetchRecentEfforts()).rejects.toThrow(
+      "Failed to load the recent efforts",
+    );
   });
 });
