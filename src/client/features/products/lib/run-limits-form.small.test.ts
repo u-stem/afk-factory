@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   followLoadedRunLimits,
   followsLoadedRunLimits,
+  hasUnsavedRunLimits,
   runLimitModeText,
   runLimitPlaceholder,
   type RunLimitsDraft,
@@ -65,6 +66,23 @@ describe("followsLoadedRunLimits", () => {
     expect(
       followsLoadedRunLimits(draft, { timeLimitMinutes: 30, budgetUsd: 5 }),
     ).toBe(false);
+  });
+});
+
+describe("hasUnsavedRunLimits", () => {
+  const draft = runLimitsDraftOf({ timeLimitMinutes: 30, budgetUsd: null });
+
+  test("is false while the fields show the loaded values", () => {
+    expect(hasUnsavedRunLimits(draft)).toBe(false);
+  });
+
+  test("is true when one field differs from the loaded value", () => {
+    expect(
+      hasUnsavedRunLimits({
+        ...draft,
+        fields: { ...draft.fields, budgetUsd: "5" },
+      }),
+    ).toBe(true);
   });
 });
 

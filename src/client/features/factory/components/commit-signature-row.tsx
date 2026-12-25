@@ -70,6 +70,7 @@ export function CommitSignatureRow({
             pending={field.pending}
             saved={field.saved}
             showShortcut={false}
+            quiet={!field.dirty}
           />
         </div>
         <FieldError id={errorId} message={field.errors.fields.value} />

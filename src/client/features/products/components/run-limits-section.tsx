@@ -15,6 +15,7 @@ import {
 import {
   followLoadedRunLimits,
   followsLoadedRunLimits,
+  hasUnsavedRunLimits,
   RUN_LIMIT_FIELDS,
   type RunLimitField,
   runLimitModeText,
@@ -275,6 +276,7 @@ export function RunLimitsSection({
               pending={saveState.pending}
               saved={saved.shown}
               showShortcut={false}
+              quiet={!hasUnsavedRunLimits(draft)}
             />
           </div>
           {/* 欄に結べないエラー(通信の失敗、プロダクトがない)は、保存の操作の近くに出す。 */}
