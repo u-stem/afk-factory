@@ -33,6 +33,16 @@ function modelsOf(body: ReturnType<typeof telemetryBody>): (string | null)[] {
   });
 }
 
+// 依頼に実際に使われた effort。知らせない依頼は null。
+function effortsOf(body: ReturnType<typeof telemetryBody>): (string | null)[] {
+  return requestsOf(body).map((named) => {
+    const effort = named.get("effort");
+    return effort !== undefined && "stringValue" in effort
+      ? effort.stringValue
+      : null;
+  });
+}
+
 // 依頼ごとの費用(100万分の1米ドル)。
 function costsOf(body: ReturnType<typeof telemetryBody>): number[] {
   return requestsOf(body).map((named) => {
@@ -97,6 +107,14 @@ describe("telemetryBody", () => {
       "claude-opus-4-8",
       "claude-sonnet-4-6",
       "claude-haiku-4-5-20251001",
+    ]);
+  });
+
+  test("mixes requests with an effort and one without it", () => {
+    expect(effortsOf(telemetryBody({ costUsd: 0.42, at: AT }))).toEqual([
+      "high",
+      "medium",
+      null,
     ]);
   });
 

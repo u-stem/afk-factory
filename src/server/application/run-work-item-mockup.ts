@@ -25,6 +25,7 @@ import {
 import { GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import { launchPurposeOfRole } from "@/server/domain/run-session";
 import { designMethodsIn } from "@/server/domain/stage-methods";
+import { DRAWING_MOCKUP_LAUNCH } from "@/server/domain/work-log";
 
 /**
  * 画面を変える設計に、画面の見本を1枚書かせて、記録する。設計を記録した後、門の前に流す。
@@ -112,6 +113,7 @@ async function askForMockup(
     purpose,
     // 設計のやり直しでは、前の見本を、同じセッションで読んでいる。読み直しても、外を読んだ数に入れない。
     [...Object.values(files), mockupFilePath(deps.dirs, context.run.id)],
+    DRAWING_MOCKUP_LAUNCH,
   );
   let refusal: MockupRefusal | undefined;
   for (let asked = 0; asked < 2; asked += 1) {
@@ -120,6 +122,7 @@ async function askForMockup(
       prompt: async (form) => mockupReportPrompt(form, last),
       jsonSchema: deps.designMockupFormat.jsonSchema,
       purpose,
+      label: DRAWING_MOCKUP_LAUNCH,
     });
     const read = readMockup(deps.designMockupFormat.parse(answered.value));
     if (read.refusal === undefined) return read.result;

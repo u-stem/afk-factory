@@ -3027,6 +3027,10 @@
       - 設計を、新しいセッションで反証させる起動は、「設計の反証」と書く
         - 理由は、「PR 前のレビュー」と同じである
         - 反論に答える起動は、設計を書かせる起動と同じ「設計」である
+      - 設計に添える画面の見本を書かせる起動は、「画面の見本」と書く
+        - 理由: 同じ段階（設計）の、設計を書かせる起動と、見分けられないため
+        - 画面を読む起動と、見本を書く起動の、どちらも同じ名前である
+        - 名前を足す前の実行では、「設計」のままである
       - 名前を知らない起動は、「起動」と書く
         - 起動の印を書く前の出力が、これに当たる
         - 知らない名前の印も、これに当たる
@@ -3157,8 +3161,9 @@
     - 区切りの間は、広く空ける
     - 決める関数は、次にある
       - `src/client/features/work-items/lib/work-log.ts` の `logBlocksOf`
-      - 同じファイルの `launchLabelOf` と `sectionMarksOf`
-      - 同じファイルの `sectionOpenOf`（区切りの開閉）
+      - `src/shared/launch-label.ts` の `launchLabelOf`（起動の名前）
+      - `work-log.ts` の `sectionMarksOf`
+      - `work-log.ts` の `sectionOpenOf`（区切りの開閉）
       - `src/server/domain/work-log.ts` の `markRecovered`（立て直したか）
       - `launch-calls.ts` の `sectionViewOf`（起動の費用と一言と印）
         - 置き場は、`src/client/features/work-items/lib/` である

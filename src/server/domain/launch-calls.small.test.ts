@@ -10,6 +10,7 @@ function request(overrides: Partial<AgentApiCall> = {}): AgentApiCall {
     occurredAt: 0,
     model: "claude-opus-4-8",
     querySource: "sdk",
+    effort: null,
     agentId: null,
     costUsdMicros: 1000,
     inputTokens: 10,

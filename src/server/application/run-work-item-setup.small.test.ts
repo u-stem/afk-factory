@@ -330,6 +330,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     runLaunches: createFakeRunLaunches(),
+    apiCalls: { listByLaunch: () => [] },
     prePrReviews: createFakePrePrReviews(),
     reviewReaders: createFakeReviewReaders(),
     mutationReport: {

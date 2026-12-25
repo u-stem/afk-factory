@@ -865,6 +865,7 @@
 | `requested_effort`    | text    | ファクトリーが頼んだ effort。NULL なら、頼まなかった                  |
 | `model`               | text    | `system/init` が知らせたモデルの名前。NULL なら、知らされなかった     |
 | `used_models`         | text    | 起動が呼んだモデルの完全な名前の JSON 配列。NULL の意味は下にある     |
+| `call_totals`         | text    | 起動の呼び出しの集計の JSON 配列。NULL の意味は下にある               |
 | `session_id`          | text    | 起動のセッションの ID。NULL なら、列を足す前の行                      |
 | `tool_set`            | text    | 起動に渡した道具の組。NULL なら、列を足す前の行                       |
 
@@ -878,9 +879,10 @@
   - `system/init` の前に終わった起動は、行を持たない
     - 版を知らないため
   - 登録の前の確かめは、実行の外の起動なので、行を持たない
-- 行は足した後、`used_models` だけを1回書く
+- 行は足した後、`used_models` と `call_totals` だけを、それぞれ1回書く
   - ほかの列は書き換えない
-  - 書くのは、起動が `result` を受けたときである
+  - `used_models` を書くのは、起動が `result` を受けたときである
+  - `call_totals` を書くのは、起動が終わったときである
   - 書けなくても、起動は失敗にしない
     - 読むための記録だからである
     - 書けなかったことは、ログに残す
@@ -937,6 +939,29 @@
     - 置き場は、`src/server/domain/run-launch.ts` である
     - 頼んだ別名の系統のモデルが、1つも呼ばれていなければ、食い違いである
     - 頼んでいないとき、分からないときは、食い違いかも分からない
+- `call_totals` は、この起動の `run_api_calls` の行を、モデルと effort の組ごとに足した集計である
+  - 理由: 一覧を読むたびに、起動ごとに最大2000行の記録を集計しないため
+  - 集計の決まりの SSOT は、`src/server/domain/run-cost.ts` の `callTotalsOf` である
+  - 要素は、次の値を持つ
+    - `model` と `effort`: 知らされなかったものは null
+    - `requests` と `failures`: 依頼の数と、失敗の数
+    - `costMicros`: 依頼の費用の合計（100万分の1米ドル）
+      - 費用を持つ依頼がなければ null で、0 と区別する
+  - 組の数の上限は、`CALL_TOTALS_MAX` である
+    - 超えた分は、名前が null の1つの要素に足し、合計を保つ
+  - NULL は、集計がないことである
+    - 終わっていない起動
+    - 書けなかった起動
+    - 列を足す前からの起動
+    - 記録の送り先を開けず、`telemetry_key` を持たない起動
+  - 空の配列は、終わったが、記録が1件も届かなかったことである
+  - 実行の ID と起動の鍵の両方で絞る
+    - 鍵が同じでも、ほかの実行の記録は足さない
+  - 読み戻したときに形が違う値は、投げずに NULL として扱う
+  - NULL のまま残った行は、後から同じ関数で埋める
+    - いつ埋めるかは、[pipeline.md](../factory/pipeline.md) の「呼び出しの集計の穴埋め」にある
+    - `telemetry_key` を持たない行は、記録と結べないので、埋めない
+    - 書くのは NULL の行だけで、書いた集計は書き換えない
 - 新しいモデルが動いたかは、`requested_model` と `model` と `used_models` から決める
   - 決め方は、[pipeline.md](../factory/pipeline.md) の「指示の見直し」にある
 - `session_id` と `tool_set` は、次の起動が、直前の起動のキャッシュを読めるかを決めるのに使う
@@ -968,6 +993,7 @@
 | `occurred_at`           | integer | NOT NULL。呼んだ時刻。UTC のミリ秒（`timestamp_ms`）              |
 | `model`                 | text    | モデルの名前。NULL なら、知らされなかったか、形に合わなかった     |
 | `query_source`          | text    | 呼んだ理由（`sdk`、`compact`、サブエージェントの名前など）        |
+| `effort`                | text    | 実際に使われた effort。NULL なら、`model` の NULL と同じ          |
 | `agent_id`              | text    | サブエージェントの印。NULL なら、主のセッションの呼び出し         |
 | `cost_usd_micros`       | integer | 費用。100万分の1米ドル                                            |
 | `input_tokens`          | integer | 入力のトークン数                                                  |
@@ -997,6 +1023,9 @@
     - `/` は受けない
       - URL を運ばせないため
     - 合わない名前は、その欄だけ NULL にする
+  - `effort` も名前として確かめ、`AGENT_EFFORTS` の一覧では絞らない
+    - claude が足した新しい値も残すため
+    - 列を足す前の行は NULL で、推測で埋めない
   - `error_type` は、失敗の文を、決めた一覧の名前に分けたものである
     - 一覧の SSOT は、`AGENT_ERROR_TYPES` である
     - 文に、一覧の API の誤りの種類を持つ `"type":"<名前>"` があれば、その名前にする
@@ -1015,10 +1044,15 @@
   - 超える分は、黙って捨てる
   - 数えるのと足すのは、同じトランザクションで行う
 - 行は足すだけで、書き換えない
-- 読むのは、作業ログの API（`read-work-log.ts`）だけである
-  - 実行の ID で絞り、起動の鍵ごとにまとめて、1回の問い合わせで読む
+- 読むのは、次の3つである
+  - 作業ログの API（`read-work-log.ts`）
+  - 起動ごとの集計（`fill-call-totals.ts`）
+  - 統計（`sqlite-metrics-source.ts`）
+- 作業ログの API と、起動ごとの集計の読み方は、次のとおりである
+  - 作業ログの API は、実行の ID で絞り、起動の鍵ごとにまとめて、1回の問い合わせで読む
     - ほかの実行の行は、返さない
     - 起動の印の鍵は、エージェントが書き換えられるため、実行の ID を必ず掛ける
+  - 起動ごとの集計は、実行の ID と起動の鍵の両方で絞る
   - 並びは、通し番号（`sequence`）の順である
   - `kind` と `error_type` が決めた値でない行は、読み飛ばす
   - 読めなくても、作業ログは返す

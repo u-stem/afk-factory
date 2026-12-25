@@ -43,7 +43,6 @@ import {
 } from "@/client/features/work-items/lib/launch-calls";
 import {
   emptyNoticeOf,
-  launchLabelOf,
   linkedStatementId,
   logBlocksOf,
   logEntryKey,
@@ -74,6 +73,7 @@ import { ROW_PRESENCE, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
+import { launchLabelOf } from "@/shared/launch-label";
 
 // 平文で出す文(考え、道具の入力、文の描画が落ちたときの代わりの表示)。Markdown にもリンクにも HTML にもせず、行の区切りは残す。
 // 作業ログの文はどれも、エージェントかリポジトリが書いたもの(信頼しないデータ)である。文(`text`)だけは Markdown として描く(`Statement`)。

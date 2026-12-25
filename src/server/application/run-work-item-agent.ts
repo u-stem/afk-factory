@@ -1,3 +1,4 @@
+import { recordCallTotalsOf } from "@/server/application/fill-call-totals";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -108,6 +109,30 @@ function closeTelemetry(
 }
 
 /**
+ * 起動のモデルを呼んだ記録を集計し、起動の記録に書く。書けなくても、投げない。
+ *
+ * 送り先を閉じた後に呼ぶ。閉じた後は記録が増えないので、集計を確定できる。失敗、中止、時間切れの起動も、使った分を残す。
+ *
+ * @param deps 記録と起動の保存先と、ログ。
+ * @param runId 起動した実行の ID。
+ * @param launchId 起動の記録の行を指す印。`system/init` の前に終わった起動は undefined で、書く先がないので何もしない。
+ * @param connection `openTelemetry` が返した値。null なら、届いた記録がないので何もしない。
+ */
+function totalLaunch(
+  deps: Pick<RunWorkItemDeps, "runLaunches" | "apiCalls" | "logError">,
+  runId: string,
+  launchId: number | undefined,
+  connection: ReturnType<typeof openTelemetry>,
+): void {
+  if (launchId === undefined || connection === null) return;
+  recordCallTotalsOf(deps, {
+    id: launchId,
+    runId,
+    telemetryKey: connection.launchKey,
+  });
+}
+
+/**
  * 起動が呼んだモデルを、起動の記録に書く。書けなくても、投げない。
  *
  * 呼んだモデルは読むための記録なので、書けなかったことで、起動の結果や、起動の例外を隠さないため。
@@ -145,6 +170,7 @@ function recordUsedModels(
  * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版と起動の鍵と、頼んだモデルと effort と、動くモデルを、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
  * 起動が `result` を受けて、呼んだモデルが読めたときは、足した行に呼んだモデルを書く。書けなくても、起動は止めない。
  * 起動の直前に、モデルを呼んだ記録の送り先(`agentTelemetry`)を、起動の鍵と結んで開く。起動が終わったら、どう終わっても閉じる。
+ * 閉じた後に、起動のモデルを呼んだ記録を、モデルと effort の組ごとに足し、足した行に書く(`recordCallTotalsOf`)。書けなくても、起動は止めない。
  * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。送り先を開けなかった起動は、送り先なしで起動し、起動の鍵も書かない。
  * 起動に渡すモデルと effort は、呼ぶ側が渡した起動の目的(`RunLaunchPurpose`)から、`input.settings` で選ぶ(`launchChoiceOf`)。道具の違い(`work`、`read`、`answer`)では選ばない。
  * `input.settings` は、実行が始まったとき、または再開したときに写した設定である。実行の途中で設定を変えても、続きの起動は変わらない。
@@ -161,12 +187,12 @@ function recordUsedModels(
  * 直前の起動の道具とモデルは、起動の記録(`runLaunches`)に残し、そこから読む。再開した実行と、上限を重ねたセッション(`cappedSession`)も、同じ記録を読むため。
  * 呼び出しを断る起動は、ファイルを読まないので、読んだ場所の確かめ(`reads`)を行わない。
  *
- * @param deps エージェントと、エージェントの版の読み出しと、利用の上限の記録先と、起動の記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
+ * @param deps エージェントと、エージェントの版の読み出しと、利用の上限の記録先と、起動の記録の保存先と、モデルを呼んだ記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
  *   `phase` は、起動する時点の、実行の段階を返す。起動のたびに呼び、起動の印(`AgentRequest.launchLabel`)に書かせる。
- *   起動が名前を持つとき(`AgentSession.answer` の `label`)は、段階の代わりにその名前を書かせる。
+ *   起動が名前を持つとき(`AgentSession` の各起動の `label`)は、段階の代わりにその名前を書かせる。
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 function createAgentSession(
@@ -176,6 +202,7 @@ function createAgentSession(
     | "agentVersion"
     | "status"
     | "runLaunches"
+    | "apiCalls"
     | "clock"
     | "ids"
     | "agentTelemetry"
@@ -293,6 +320,7 @@ function createAgentSession(
               requestedEffort: choice.effort,
               model,
               usedModels: null,
+              callTotals: null,
             },
             { sessionId, toolSet },
           );
@@ -303,6 +331,7 @@ function createAgentSession(
     } finally {
       // 起動が終われば、送り先は使えなくする。どう終わっても閉じる。
       closeTelemetry(deps, input.runId, connection);
+      totalLaunch(deps, input.runId, launchId, connection);
     }
     // 呼んだモデルは、`result` を受けた起動だけが持つ。読めなければ、書かずに、分からないままにする。
     if (launchId !== undefined) {
@@ -397,7 +426,7 @@ function createAgentSession(
       return outcome;
     },
     // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、作業の起動のものだけである。
-    read: async (prompt, purpose, readableFiles) => {
+    read: async (prompt, purpose, readableFiles, label) => {
       const shared = await sharingNow();
       const outcome = await start(
         {
@@ -410,6 +439,7 @@ function createAgentSession(
         },
         shared === null ? "read" : "shared",
         purpose,
+        label,
       );
       if (shared === null) return outcome;
       // フックが断ったはずの道具が、ファイルを書き換えていないか。出力の見張りとは別の、二重の守りである。
@@ -483,7 +513,7 @@ function createAgentSession(
  * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、主のセッションのものだけである。
  * 読んだ場所の確かめは、実行の記録(`reads`)には、主のセッションのものだけを書く。役割を持つセッションの確かめは、`SecondarySessionOptions.onReadAudit` で、呼ぶ側に渡す。
  * 役割を持つセッションの `read` は、MCP サーバーを渡さない。
- * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
+ * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。起動に名前(`label`)を渡せば、それを使う。
  *
  * @param deps `createAgentSession` の `deps` と同じ。
  * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。`assumedWorkPurpose` と `sharing` は主のセッションのもので、役割を持つセッションは、いつも null にする。
@@ -496,6 +526,7 @@ export function createAgentSessions(
     | "agentVersion"
     | "status"
     | "runLaunches"
+    | "apiCalls"
     | "clock"
     | "ids"
     | "agentTelemetry"

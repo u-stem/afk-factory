@@ -23,6 +23,7 @@ function call(overrides: Partial<AgentApiCall> = {}): AgentApiCall {
     occurredAt: OCCURRED_AT,
     model: "claude-opus-4-8",
     querySource: "sdk",
+    effort: null,
     agentId: null,
     costUsdMicros: 1234,
     inputTokens: 10,
@@ -92,6 +93,7 @@ describe("createSqliteAgentApiCallRepository", () => {
         occurredAt: new Date(OCCURRED_AT),
         model: "claude-opus-4-8",
         querySource: "sdk",
+        effort: null,
         agentId: null,
         costUsdMicros: 1234,
         inputTokens: 10,
@@ -262,6 +264,7 @@ describe("listByRun", () => {
       kind: "error",
       statusCode: 429,
       errorType: "rate_limit_error",
+      effort: "high",
       agentId: "agent-1",
     });
     add("run-1", "launch-a", stored);
@@ -331,5 +334,31 @@ describe("listByRun", () => {
     expect(createSqliteAgentApiCallRepository(db).listByRun("run-1").size).toBe(
       0,
     );
+  });
+});
+
+describe("listByLaunch", () => {
+  test("returns the records of the launch only, by the sequence", () => {
+    const repository = createSqliteAgentApiCallRepository(db);
+    const [first, second] = [call({ sequence: 0 }), call({ sequence: 1 })];
+    repository.addAll("run-1", "launch-a", [second, first]);
+    repository.addAll("run-1", "launch-b", [call()]);
+
+    expect(repository.listByLaunch("run-1", "launch-a")).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  test("never returns the records that another run stored under the same key", () => {
+    const repository = createSqliteAgentApiCallRepository(db);
+    repository.addAll("run-1", "launch-a", [call({ sequence: 0 })]);
+    repository.addAll("run-2", "launch-a", [call({ sequence: 1 })]);
+
+    expect(
+      repository
+        .listByLaunch("run-1", "launch-a")
+        .map((record) => record.sequence),
+    ).toEqual([0]);
   });
 });

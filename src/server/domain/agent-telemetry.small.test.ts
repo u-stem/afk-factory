@@ -106,6 +106,7 @@ describe("normalizeAgentTelemetryEvent of an api_request", () => {
       occurredAt: EVENT_AT,
       model: "claude-opus-4-8",
       querySource: "sdk",
+      effort: null,
       agentId: null,
       costUsdMicros: 12_345,
       inputTokens: 10,
@@ -117,6 +118,36 @@ describe("normalizeAgentTelemetryEvent of an api_request", () => {
       statusCode: null,
       errorType: null,
     });
+  });
+
+  test("keeps the effort of a request", () => {
+    expect(
+      normalizeAgentTelemetryEvent(
+        requestEvent({ effort: "high" }),
+        RECEIVED_AT,
+      )?.effort,
+    ).toBe("high");
+  });
+
+  test("keeps an effort that the factory cannot ask for", () => {
+    expect(
+      normalizeAgentTelemetryEvent(
+        requestEvent({ effort: "brand-new" }),
+        RECEIVED_AT,
+      )?.effort,
+    ).toBe("brand-new");
+  });
+
+  test.each([
+    ["has a space", "very high"],
+    ["carries a control character", "high\u001b[31m"],
+    ["carries a tag", "<b>high</b>"],
+    ["is too long", "x".repeat(101)],
+    ["is a number", 3],
+  ])("drops only the effort when it %s", (_case, effort) => {
+    expect(
+      normalizeAgentTelemetryEvent(requestEvent({ effort }), RECEIVED_AT),
+    ).toEqual(normalizeAgentTelemetryEvent(requestEvent(), RECEIVED_AT));
   });
 
   test("falls back to the model when the canonical model is missing", () => {
@@ -174,6 +205,13 @@ describe("normalizeAgentTelemetryEvent of an api_request", () => {
 });
 
 describe("normalizeAgentTelemetryEvent of an api_error", () => {
+  test("keeps the effort of a failed call", () => {
+    expect(
+      normalizeAgentTelemetryEvent(errorEvent({ effort: "low" }), RECEIVED_AT)
+        ?.effort,
+    ).toBe("low");
+  });
+
   test("keeps the status code, the error type and the sub-agent marker", () => {
     expect(normalizeAgentTelemetryEvent(errorEvent(), RECEIVED_AT)).toEqual({
       kind: "error",
@@ -181,6 +219,7 @@ describe("normalizeAgentTelemetryEvent of an api_error", () => {
       occurredAt: EVENT_AT + 1000,
       model: "claude-opus-4-8",
       querySource: null,
+      effort: null,
       agentId: "agent-1",
       costUsdMicros: null,
       inputTokens: null,
@@ -428,6 +467,7 @@ describe("normalizeAgentTelemetryEvent of the names", () => {
     ["canonical_model and model", "model"],
     ["query_source", "querySource"],
     ["agent_id", "agentId"],
+    ["effort", "effort"],
   ] as const)("leaves the field of %s null when it is a URL", (keys, field) => {
     const url = "https://example.test/x";
     const overrides =

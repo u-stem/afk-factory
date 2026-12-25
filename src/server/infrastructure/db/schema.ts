@@ -364,7 +364,7 @@ export const runSessions = sqliteTable(
 
 // 実行が、エージェントを起動した記録。起動が `system/init` まで届くたびに、1行を足す。
 // `system/init` の前に終わった起動は、claude の版を知らないので、行を持たない。実行の外の起動(登録の前の確かめ)も、持たない。
-// 行は足した後、`used_models` だけを1回書く。ほかの列は書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 行は足した後、`used_models` と `call_totals` だけを、それぞれ1回書く。ほかの列は書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runLaunches = sqliteTable(
   "run_launches",
   {
@@ -395,6 +395,9 @@ export const runLaunches = sqliteTable(
     // 起動が実際に呼んだモデルの完全な名前の JSON 配列。`result` を受けたときに、行を足した後で1回だけ書く。
     // NULL は、分からないこと。`result` を受ける前に終わった起動と、`modelUsage` から読めなかった起動である。
     usedModels: text("used_models"),
+    // 起動の呼び出しの記録(`run_api_calls`)を、モデルと effort の組ごとに足した集計の JSON 配列(`CallTotal`)。起動が終わったときか、後からの穴埋めで、1回だけ書く。
+    // NULL は、起動が終わっていないか、まだ書けていないか、起動の鍵(`telemetry_key`)がなく記録と結べない(後からも埋まらない)こと。空の配列は、終わったが、記録が届かなかったこと。
+    callTotals: text("call_totals"),
     // 起動のセッションの ID と、渡した道具の組。次の起動が、直前の起動のキャッシュを読めるかを決めるのに使う。
     // 列を足す前の行は NULL。組の値は domain が決め(`LaunchToolSet`)、CHECK を付けない(同上)。
     sessionId: text("session_id"),
@@ -430,6 +433,8 @@ export const runApiCalls = sqliteTable(
     // 以降の列は、送り手が知らせなかったか、形か範囲に合わなかったときは NULL。
     model: text("model"),
     querySource: text("query_source"),
+    // 呼び出しに実際に使われた effort。名前の形(`AGENT_NAME_PATTERN`)だけを確かめ、頼める値の一覧では絞らない。
+    effort: text("effort"),
     // サブエージェントの印。主のセッションの呼び出しは NULL。
     agentId: text("agent_id"),
     costUsdMicros: integer("cost_usd_micros"),
