@@ -60,6 +60,8 @@ const OPENING_ASCII_BRACKET_THEN_CHARACTER = new RegExp(
 // 中黒の区切りと、その後の空白と、後ろの1文字(付いている印を含む)。
 // 区切りだけが行の終わりに残らず、続く語と一緒に次の行へ移るため。
 const SEPARATOR_THEN_CHARACTER = new RegExp(`· [^\\s]${MARKS}`, "g");
+// 項目の名前と数の間の全角のコロンと、その両隣の1文字(付いている印を含む)。「確かめられなかった：」と「12件」を、別の行に分けないため。
+const COLON_THEN_NUMBER = new RegExp(`[^\\s]${MARKS}：[0-9]`, "g");
 const STARTS_WITH_CLOSING_BRACKET = new RegExp(`^${CLOSING_BRACKETS}`);
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
@@ -129,11 +131,14 @@ function skipMarks(text: string, at: number): number {
   return next;
 }
 
-// 記号を含む並びの、内側の位置(並びの先頭と末尾を除く)を返す。
-function insideSymbolRuns(text: string): Set<number> {
+// 切らない並び(記号を含む並び、中黒の区切り、名前と数)の、内側の位置(並びの先頭と末尾を除く)を返す。
+function insideRuns(text: string): Set<number> {
   const inside = new Set<number>();
-  for (const match of text.matchAll(ASCII_RUN)) {
-    if (!HAS_SYMBOL.test(match[0])) continue;
+  for (const match of [
+    ...[...text.matchAll(ASCII_RUN)].filter(([run]) => HAS_SYMBOL.test(run)),
+    ...text.matchAll(SEPARATOR_THEN_CHARACTER),
+    ...text.matchAll(COLON_THEN_NUMBER),
+  ]) {
     for (let at = match.index + 1; at < match.index + match[0].length; at++) {
       inside.add(at);
     }
@@ -146,6 +151,7 @@ function insideSymbolRuns(text: string): Set<number> {
  *
  * Safari には `word-break: auto-phrase` がないので、BudouX の日本語のモデルで分ける。
  * モデルは URL の `?` の後などでも分けるので、記号を含む並び(URL や `owner/name`)の中の切れ目は、つなぎ直す。
+ * 中黒の区切りとその後の1文字、名前と数の間の全角のコロンの前後の切れ目も、つなぎ直す。
  * 前後の要素をまたぐ、英数字と日本語の間の空白(`` `code` を`` の空白など)の中の切れ目も、つなぎ直す。
  * モデルは、文の端の空白を1つの文節にすることがあり(`設定は ` は `設定は` と ` `)、そのままでは包めないため。
  *
@@ -158,12 +164,12 @@ export function splitPhrases(
   edges: PhraseEdges = {},
 ): readonly string[] {
   if (text === "") return [];
-  const inside = insideSymbolRuns(text);
+  const inside = insideRuns(text);
   for (const { start, end, atEdge } of latinJapaneseSpaces(text, edges)) {
     if (!atEdge) continue;
     for (let at = start + 1; at < end; at++) inside.add(at);
   }
-  // モデルの切れ目のうち、記号を含む並びと、要素をまたぐ空白の内側にないものだけで切る。
+  // モデルの切れ目のうち、切らない並びと、要素をまたぐ空白の内側にないものだけで切る。
   const cuts: number[] = [];
   let at = 0;
   for (const phrase of parser.parse(text)) {
@@ -276,6 +282,7 @@ export function keepTogetherClassName(text: string): string {
  * 英数字と日本語の間の1つの空白でも、改行しない(`owner です` の `です` が行頭に来ないため)。
  * 全角の開きかっこと、その後の英数字1文字の間でも、改行しない(行の終わりに開きかっこだけが残らないため)。
  * 中黒の区切りと、その後の1文字の間でも、改行しない(行の終わりに区切りだけが残らないため)。
+ * 名前と数の間の全角のコロンの前後でも、改行しない(「失敗：2件」の「2件」だけが行の頭に来ないため)。
  * 空白と、その両隣の1文字ずつを包む。英数字の語を丸ごと包まないので、1行に収まらない長い語も折り返せる。
  * 文節の先頭や末尾の空白は、両隣の片方が文節の外にあるので包まず、そこで改行できる。
  * 12文字を超える密な並び(`----…` や `a/b/c/…`)は、12文字ごとに包まない文字を1つ残し、そこで折り返せるようにする。
@@ -322,10 +329,12 @@ export function splitKeptTogether(
       start: match.index,
       end: match.index + match[0].length,
     })),
-    ...[...phrase.matchAll(SEPARATOR_THEN_CHARACTER)].map((match) => ({
-      start: match.index,
-      end: match.index + match[0].length,
-    })),
+    ...[SEPARATOR_THEN_CHARACTER, COLON_THEN_NUMBER]
+      .flatMap((pattern) => [...phrase.matchAll(pattern)])
+      .map((match) => ({
+        start: match.index,
+        end: match.index + match[0].length,
+      })),
     ...latinJapaneseSpaces(phrase, edges),
   ].sort((a, b) => a.start - b.start);
   const stretches: { start: number; end: number }[] = [];
