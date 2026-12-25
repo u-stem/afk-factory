@@ -8,6 +8,7 @@ import {
 } from "@/client/components/toaster";
 import {
   deleteScheduledCheck,
+  runScheduledCheck,
   saveScheduledCheck,
   type SaveScheduledCheckFailure,
   type ScheduledCheckRow,
@@ -18,6 +19,7 @@ import {
 } from "@/client/features/products/lib/scheduled-check-focus";
 import {
   canRetryScheduledCheckSave,
+  runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
   scheduledCheckKey,
   scheduledCheckSubject,
@@ -30,6 +32,8 @@ import { createUndoableRemoval } from "@/client/lib/undoable-removal";
 type Setting = NonNullable<ScheduledCheckRow["setting"]>;
 /** ダイアログを開かずに保存する操作。`approve` は今のコマンドを認める。`switch_off` は、認めたコマンドを変えずに切にする。 */
 type QuickSave = "approve" | "switch_off";
+/** 応答を待っている操作。`run` は、すぐに流す頼み。 */
+type PendingAction = QuickSave | "run";
 
 type RemovalRequest = {
   readonly productId: string;
@@ -76,22 +80,23 @@ const deleteWithUndo = createUndoableRemoval<
 });
 
 /**
- * 定期の確認の行の、ダイアログを開かない操作(新しいコマンドを認める、切にする、設定を削除)を返す。
+ * 定期の確認の行の、ダイアログを開かない操作(新しいコマンドを認める、切にする、すぐに流す、設定を削除)を返す。
  *
  * 切にするときは、認めてあるコマンドのまま送る。サーバーは設定のファイルを読まずに受けるので、ファイルを読めない間も止められる。
  * 設定の削除は、登録がファイルにあれば「元に戻す」で戻せる。ファイルから消えた行は、認めるコマンドがもうないので、戻せない。
- * どちらも、終えたら行を読み直す。押したボタンが消えたら、フォーカスを行の名前へ移す。
+ * すぐに流す頼みは、流し終わるのを待たない。結果は、画面の読み直しで行に出る。
+ * どれも、終えたら行を読み直す。押したボタンが消えたら、フォーカスを行の名前へ移す。
  *
  * @param productId プロダクトの ID。
  * @param row 行。
- * @returns 新しいコマンドを認める `approve`、切にする `switchOff`、保存している操作 `saving`(なければ null)、保存が少し続いたか `pending`、設定を削除する `remove`。
+ * @returns 新しいコマンドを認める `approve`、切にする `switchOff`、すぐに流す `run`、応答を待っている操作 `saving`(なければ null)、それが少し続いたか `pending`、設定を削除する `remove`。
  */
 export function useScheduledCheckActions(
   productId: string,
   row: ScheduledCheckRow,
 ) {
   const router = useRouter();
-  const [saving, setSaving] = useState<QuickSave | null>(null);
+  const [saving, setSaving] = useState<PendingAction | null>(null);
   const pending = usePendingDelay(saving !== null);
   const [flight] = useState(() => createSingleFlight<void>());
   const key = scheduledCheckKey(row);
@@ -136,6 +141,27 @@ export function useScheduledCheckActions(
     [flight, key, productId, router, row],
   );
 
+  const run = useCallback((): void => {
+    const { setting } = row;
+    if (setting === null) return;
+    void flight(async () => {
+      setSaving("run");
+      const result = await runScheduledCheck(productId, setting.id);
+      // 断られたときも、流せない理由を行に出すために読み直す。
+      await router.invalidate().catch(() => undefined);
+      if (!result.ok) {
+        const message = runScheduledCheckFailureMessage(result.reason);
+        if (result.reason === "network" || result.reason === "server") {
+          notifyRetryableError(message, run);
+        } else {
+          notifyError(message);
+        }
+      }
+      setSaving(null);
+      focusScheduledCheckIfLost(key);
+    });
+  }, [flight, key, productId, router, row]);
+
   const remove = useCallback(async (): Promise<void> => {
     const { setting, name } = row;
     if (setting === null || name === null) return;
@@ -158,6 +184,7 @@ export function useScheduledCheckActions(
   return {
     approve: () => save("approve"),
     switchOff: () => save("switch_off"),
+    run,
     saving,
     pending,
     remove,

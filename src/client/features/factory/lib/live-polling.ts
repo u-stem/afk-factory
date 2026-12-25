@@ -14,7 +14,7 @@ export const LIVE_POLLING_INTERVAL_MS = 5 * 1000;
 export const STALE_NOTICE_DELAY_MS = LIVE_POLLING_INTERVAL_MS + 3 * 1000;
 
 /**
- * PR の確認を待つ項目だけが理由のときに、ファクトリーの状態を読み直す間隔(ミリ秒)。
+ * PR の確認を待つ項目か、時刻を待つ定期の確認だけが理由のときに、ファクトリーの状態を読み直す間隔(ミリ秒)。
  *
  * 確認待ちの状態が変わるのは、サーバーが PR を取り込むときだけで、その間隔は1分である(`PULL_REQUEST_INTERVAL_MS`)。
  * 取り込みの間隔より短い15秒ごとに読み直すので、取り込みの結果は、取り込みの後の15秒以内に出る。
@@ -32,6 +32,7 @@ function changesSoon(factory: Factory): boolean {
     factory.configsUnread ||
     factory.hold !== null ||
     factory.away !== null ||
+    factory.scheduledChecks === "running" ||
     factory.githubIntake.issues.reading ||
     factory.githubIntake.pullRequests.reading ||
     factory.update.kind === "checking" ||
@@ -51,12 +52,14 @@ function changesSoon(factory: Factory): boolean {
  * 新しいリリースを確かめている間(`update` が `checking`)も、短い間隔で読み直す。設定の「版」の行を、結果が出たときに出すため。
  * ラベルを付けた Issue と PR を読んでいる間(`githubIntake` の `reading`)も、短い間隔で読み直す。読み終えた時刻と、足された項目を、すぐ出すため。
  * 離席中(`away`)も、短い間隔で読み直す。幕の件数を、離れている間の動きに合わせるためと、ほかのタブが始めた離席と終えた離席を、すぐ映すためである。
+ * 定期の確認を流している間(`scheduledChecks` が `running`)も、短い間隔で読み直す。結果を、終わってすぐ出すため。
  * 見張りが諦めれば、読み直しは終わる(docs/development/release.md の「新しい版の見張り」)。
  * 更新を予約している間(`waiting`)と、更新している間(`updating`)も、短い間隔で読み直す。
  * 進み具合を出すためと、更新でサーバーが止まった間に、戻ったことをすぐ知るためである。
  * サーバーが答えない間も、最後に読めた状態がこれなら、読み直しを続ける。
  * 元の Issue を閉じている途中の項目の詳細を開いている間(`issueClosing`)も、短い間隔で読み直す。閉じ終えたことを、すぐ知らせから消すため。
  * 確認待ちの項目だけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
+ * 入にした定期の確認があるときも、長い間隔で読み直す。ほかに何も動いていなくても、流れないことの知らせを出すため。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
  * @param issueClosing 開いている詳細の項目が、マージの後に残った元の Issue を閉じている途中か。
@@ -68,7 +71,7 @@ export function livePollingInterval(
 ): number | null {
   if (factory === null) return null;
   if (issueClosing || changesSoon(factory)) return LIVE_POLLING_INTERVAL_MS;
-  if (factory.inReviewCount > 0) {
+  if (factory.inReviewCount > 0 || factory.scheduledChecks === "waiting") {
     return REVIEW_POLLING_INTERVAL_MS;
   }
   return null;

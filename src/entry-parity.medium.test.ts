@@ -245,6 +245,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "PUT /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
   "DELETE /products/:id/scheduled-checks/:checkId":
     screenOnly("scheduled_checks"),
+  "POST /products/:id/scheduled-checks/:checkId/run":
+    screenOnly("scheduled_checks"),
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
@@ -328,6 +330,7 @@ const API_USE_CASES: ApiUseCases = {
   refreshScheduledChecks: unused,
   saveScheduledCheck: unused,
   deleteScheduledCheck: unused,
+  requestScheduledCheck: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,

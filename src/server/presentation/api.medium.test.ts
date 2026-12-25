@@ -639,6 +639,7 @@ beforeEach(() => {
     refreshScheduledChecks: () => Promise.reject(new Error("not used here")),
     saveScheduledCheck: () => Promise.reject(new Error("not used here")),
     deleteScheduledCheck: () => ({ ok: false, reason: "not_found" }),
+    requestScheduledCheck: () => ({ ok: false, reason: "not_found" }),
     recheckRepository: createRecheckRepository({
       products: productRepository,
       checkRepository: createCheckRepository({
@@ -663,6 +664,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      scheduledChecks: { listActive: () => [], listAttempts: () => [] },
       ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },

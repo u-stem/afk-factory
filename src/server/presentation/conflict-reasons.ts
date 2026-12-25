@@ -62,6 +62,7 @@ export const CONFLICT_REASONS = [
   "not_in_config",
   "config_unreadable",
   "scheduled_elsewhere",
+  "not_scheduled",
   "conflict",
 ] as const;
 

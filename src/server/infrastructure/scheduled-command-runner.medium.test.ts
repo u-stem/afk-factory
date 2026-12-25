@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
+
+// テストの上限。負荷が高くても、すぐ終わるコマンドが間に合う長さにする。
+const TIMEOUT_MS = 10_000;
+// 期限で諦めることを確かめるテストの上限。
+const SHORT_TIMEOUT_MS = 1000;
+
+let folder: string;
+
+beforeEach(() => {
+  folder = realpathSync(mkdtempSync(join(tmpdir(), "scheduled-command-")));
+});
+
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+});
+
+function run(
+  command: string,
+  options: {
+    passGhLogin?: boolean;
+    timeoutMs?: number;
+    cwd?: string;
+    signal?: AbortSignal;
+  } = {},
+) {
+  return createScheduledCommandRunner({
+    env: { PATH: process.env.PATH ?? "", GH_CONFIG_DIR: "/empty" },
+    ghLogin: { GH_TOKEN: "token" },
+  }).run(options.cwd ?? folder, command, {
+    timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
+    signal: options.signal ?? new AbortController().signal,
+    passGhLogin: options.passGhLogin ?? false,
+  });
+}
+
+// 番号のプロセスが、少しの間に消えるか。止める合図を送ってから、消えるまでに間がある。
+async function isGone(pid: number): Promise<boolean> {
+  for (let tries = 0; tries < 200; tries += 1) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await Bun.sleep(10);
+  }
+  return false;
+}
+
+describe("createScheduledCommandRunner", () => {
+  test("runs the command through the shell in the folder", async () => {
+    expect(await run("pwd -P; echo why >&2; exit 3")).toEqual({
+      kind: "exited",
+      exitCode: 3,
+      stdout: `${folder}\n`,
+      stderr: "why\n",
+    });
+  });
+
+  test.each([
+    [false, "/empty|unset|1"],
+    [true, "unset|token|1"],
+  ])(
+    "gives the login of gh only when it is told to (%p)",
+    async (passGhLogin, expected) => {
+      const command = `printf '%s|%s|%s' "\${GH_CONFIG_DIR-unset}" "\${GH_TOKEN-unset}" "$AFK_SCHEDULED_CHECK"`;
+
+      expect(await run(command, { passGhLogin })).toMatchObject({
+        stdout: expected,
+      });
+    },
+  );
+
+  test("leaves no child behind when the time is up", async () => {
+    const result = await run("sleep 30 & echo $! > pid; wait", {
+      timeoutMs: SHORT_TIMEOUT_MS,
+    });
+
+    expect(result).toEqual({ kind: "timed_out" });
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    expect(await isGone(pid)).toBe(true);
+  });
+
+  test("leaves no child behind when the command ends before it", async () => {
+    await run("sleep 30 >/dev/null 2>&1 & echo $! > pid");
+
+    const pid = Number(readFileSync(join(folder, "pid"), "utf8"));
+    expect(await isGone(pid)).toBe(true);
+  });
+
+  test("tells that a command could not start", async () => {
+    expect(await run("true", { cwd: join(folder, "none") })).toEqual({
+      kind: "not_started",
+    });
+  });
+});

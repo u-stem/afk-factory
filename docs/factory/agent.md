@@ -694,7 +694,7 @@
   - トークン、API キー、SSH のエージェントは写さない
   - 足す変数の SSOT は `src/server/infrastructure/agent/agent-env.ts` である
 - モデルを呼んだ記録を送らせる環境変数は、実行の起動の claude にだけ渡す
-  - `setup`、`checks`、`mutation`、`recording` のコマンドには渡さない
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドには渡さない
   - 登録の前の確かめにも渡さない
   - 詳しくは、下の「モデルの呼び出しの記録」にある
 - gh の設定フォルダには、空のフォルダを渡す
@@ -703,12 +703,12 @@
   - エージェントから push できないようにするため
 - エージェントの git には、フックの場所（`core.hooksPath`）を `/dev/null` にして渡す
   - setup が入れたリポジトリのフック（lefthook など）を、エージェントのコミットで動かさないため
-  - setup、checks、mutation、recording のコマンドには渡さない
+  - setup、checks、mutation、recording、定期の確認のコマンドには渡さない
     - setup が git のフックを入れるコマンドを動かすとき、`core.hooksPath` があると失敗しうるため
       - 例: `lefthook install` など
     - 残るコミットを作るのは、エージェントだけである
       - setup と checks のコマンドは、コミットしない前提である
-      - mutation と recording のコマンドが残したコミットは、流した後に消す
+      - mutation、recording、定期の確認のコマンドが残したコミットは、流した後に消す
         - コミットすると、リポジトリのフックは動きうる
         - フックが残した変更も、一緒に消す
 - エージェントの git には、自動の gc と保守も止めて渡す
@@ -728,7 +728,8 @@
     - 残った子孫の扱いは、「子のプロセスの止め方」にある
   - 長いコマンドは、前面で終わらせるしかない
     - 前面の Bash の時間の長さは、[limits.md](./limits.md) の「時間の上限」にある
-  - `setup`、`checks`、`mutation`、`recording` のコマンドにも渡す（同じ環境に揃えるため）
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドにも渡す
+    - 同じ環境に揃えるため
 - 頼む文の中の `@パス` を、ファイルの中身に展開させない
   - 環境変数 `CLAUDE_CODE_DISABLE_FILE_MENTIONS` を渡す
   - 頼む文は、Issue の本文など、ほかの人が書いた文を含むため
@@ -756,7 +757,7 @@
   - ファイルは、実行の場所の `ext/` に写して渡す
     - エージェントが書き換えたら、`findChange` が見つける
   - これらの変数は、claude の起動にだけ渡す
-    - `setup`、`checks`、`mutation`、`recording` のコマンドには、渡さない
+    - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドには、渡さない
     - 道具を渡さない起動にも渡すが、使われない
   - 切り離せないものもある
     - `~/.zshrc` は、Claude Code が読む
@@ -773,6 +774,16 @@
   - 次の2つのコマンドには、それぞれ環境変数を2つ足す
     - `mutation`: [pipeline.md](./pipeline.md) の「ミューテーションテスト」
     - `recording`: [pipeline.md](./pipeline.md) の「操作の録画」
+
+- 定期の確認のコマンドと、その前の `setup` も、同じ環境で動かす
+  - どちらにも、`AFK_SCHEDULED_CHECK=1` を足す
+    - 定期の確認の中かを、コマンドが見分けられるようにするため
+  - 利用者の gh のログインは、人が渡すと決めた確認のコマンドにだけ渡す
+    - 空の設定フォルダを渡さず、ログインの変数を足す
+    - `setup` には、渡すと決めても渡さない
+      - 人が認めたのは、確認のコマンドの文だけであるため
+    - 作業項目の実行のコマンドには、渡さない
+  - 組み立ては、`src/server/infrastructure/scheduled-command-runner.ts` にある
 
 ## push と gh
 
@@ -1773,7 +1784,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 
 ## ツールの版
 
-- エージェント、`setup`、`checks`、`mutation`、`recording` は、作業するリポジトリの mise の指定に従った版のツールを使う
+- エージェントと、設定のコマンドは、作業するリポジトリの mise の指定に従った版のツールを使う
+  - 設定のコマンドは、`setup`、`checks`、`mutation`、`recording`、定期の確認である
 - そのため、子の `PATH` から、mise がツールの版ごとに入れるフォルダを外す
   - 外すと、mise の shims が、作業のフォルダの指定に従って版を選ぶ
   - 残すと、サーバーを起動したフォルダの版が、先に見つかるため
@@ -2576,7 +2588,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
   - プロンプトと道具の中身をログに足す変数は、渡さない
   - サーバーの環境の `OTEL_*` は、写さない
     - 子の環境変数は、許したものだけで組み立てるため（上の「渡さないもの」）
-  - `setup`、`checks`、`mutation`、`recording` のコマンドには、渡さない
+  - `setup`、`checks`、`mutation`、`recording`、定期の確認のコマンドには、渡さない
   - 登録の前の確かめにも、渡さない
     - 実行の外の起動で、記録を結ぶ実行がないため
   - エージェント自身が動かすコマンドは、claude の子である
@@ -2671,10 +2683,11 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 
 ## 子のプロセスの止め方
 
-- エージェントと、`setup`、`checks`、`mutation`、`recording` のコマンドは、それぞれ自分のプロセスグループの長として起動する
+- エージェントと、設定のコマンドは、それぞれ自分のプロセスグループの長として起動する
+  - 設定のコマンドは、`setup`、`checks`、`mutation`、`recording`、定期の確認である
 - 時間切れのときは、プロセスグループごと止める
 - 自分で終わったときも、残った子孫（背景で起動したサーバーなど）を止める
-  - `setup`、`checks`、`mutation`、`recording` のコマンドの終わりは、出力を読み終えたことで決める
+  - 設定のコマンドの終わりは、出力を読み終えたことで決める
     - 出力は、標準出力と標準エラーである
     - 子孫が出力を持ったままだと、読み終わらず、時間切れとして扱う
 - 自分でセッションを移した子孫は、止められない
@@ -2686,7 +2699,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 ## 安全の境界
 
 - 隔離の仕組みはない
-  - エージェント、`setup`、`checks`、`mutation`、`recording` は、どれもホストでそのまま動く
+  - エージェント、`setup`、`checks`、`mutation`、`recording`、定期の確認は、どれもホストでそのまま動く
   - 作業のフォルダの外のファイルも読める
   - 外へ通信もできる
 - 利用者の認証をエージェントから隠すのは、環境変数と権限の規則だけである

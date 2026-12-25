@@ -310,11 +310,14 @@ export interface GitWorkspace {
    * @param fullName GitHub の `owner/name`。
    * @param path worktree のフォルダの絶対パス。
    * @param branch 消すローカルのブランチの名前。null なら、ブランチは消さない。
+   * @param options `evenIfLocked` が真なら、ロックされた worktree も消す。省くと、例外を投げる。
+   *   worktree を作る途中で git が止められると、git の置いたロックが残る。
    */
   removeWorktree(
     fullName: string,
     path: string,
     branch: string | null,
+    options?: { readonly evenIfLocked?: boolean },
   ): Promise<void>;
   /**
    * worktree の HEAD が指すブランチを返す。

@@ -103,6 +103,7 @@ import {
   parseLogRun,
   selectLogRun,
 } from "@/client/features/work-items/lib/work-log";
+import { createFreshInvalidate } from "@/client/lib/fresh-invalidate";
 import {
   createLastGoodLoader,
   createReloadSafeLoader,
@@ -1270,6 +1271,8 @@ export const router = createRouter({
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
 });
+// どの画面の `router.invalidate()` も、変えた後のデータを読むようにする。
+router.invalidate = createFreshInvalidate(router);
 
 declare module "@tanstack/react-router" {
   interface Register {

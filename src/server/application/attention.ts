@@ -8,6 +8,7 @@ import type {
   AnsweredRevision,
   Run,
 } from "@/server/application/ports/run-repository";
+import type { ActiveScheduledCheck } from "@/server/application/ports/scheduled-check-round-store";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import {
   classifyIdleReason,
@@ -21,6 +22,7 @@ import {
   type FailureKind,
   isDecisionPauseReason,
 } from "@/server/domain/run";
+import type { ScheduledCheckBlock } from "@/server/domain/scheduled-check-round";
 import { flowOf } from "@/server/domain/work-item";
 
 /** 着手しなかった理由のうち、この Mac の前で誰かが何かをしないと解けないもの。 */
@@ -253,6 +255,21 @@ export type Attention =
       readonly workItemNumber: number;
       /** 起きた問題。文に書く。 */
       readonly problem: PostMergeProblem;
+    }
+  | {
+      readonly key: string;
+      /**
+       * 入にした定期の確認が、人が動くまで流れない。
+       * コマンドと頼みは載せない。リポジトリが書いた文のうち、出すのは、人が認めた登録の名前だけである。
+       * 鍵は、流し方の ID と、理由と、そうなった時刻で決める。続く間は、鍵が変わらず、通知し直さない。
+       */
+      readonly kind: "scheduled_check_stopped";
+      readonly reason: ScheduledCheckBlock;
+      readonly productId: string;
+      /** 登録を持つリポジトリ(owner/name)。 */
+      readonly repository: string;
+      /** 登録の名前。 */
+      readonly name: string;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -321,7 +338,7 @@ function isAcceptedStop(
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の16種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
+ * 人の出番は、次の17種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
@@ -353,6 +370,8 @@ function isAcceptedStop(
  *   確認済みにするか、項目が終わると、現れなくなる
  * - マージした PR の項目が、マージのコミットの CI を待ったまま、人の決めを待っている(`post_merge_problem`)。CI が失敗したか、終わらないまま長さが過ぎた。
  *   項目が完了になる(CI が通る、人が完了にする)と、現れなくなる。1つの PR に1件である。
+ * - 入にした定期の確認が、コマンドが変わったか、設定のファイルの形が正しくないために、流れない(`scheduled_check_stopped`)。
+ *   認め直すか、ファイルを直すか、切にすると、現れなくなる。1つの確認に1件である。
  *
  * 利用者が止めた一時停止は含めない。止めた本人には、言わなくても分かるため。
  * ファクトリーが止まった一時停止は、自分で再開しなかったものだけを含める。
@@ -374,10 +393,11 @@ function isAcceptedStop(
  *   `failedCis` は、人が動かないと進まない CI の失敗を持つ、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
  *   `issueChanges` は、知らせる元の Issue の変化を持つ、終わっていない項目(`listPendingChangeItems`)。
+ *   `scheduledChecks` は、入になっている定期の確認。流せない理由があるものだけを知らせる。
  *   `mergeProblems` は、マージのコミットの CI を待つ項目の、人に知らせる問題。CI の失敗か、終わらないまま長さが過ぎたこと(`postMergeProblemOf`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、マージの後の問題、元の Issue の変化の順。
+ * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、流れない定期の確認、マージの後の問題、元の Issue の変化の順。
  *   マージの後の問題と元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
  */
 export function listAttention(input: {
@@ -405,6 +425,10 @@ export function listAttention(input: {
     /** 見張りの起点。鍵に使う。 */
     readonly since: Date;
   }[];
+  readonly scheduledChecks: readonly Pick<
+    ActiveScheduledCheck,
+    "id" | "productId" | "repository" | "name" | "block"
+  >[];
   readonly mergeProblems: readonly {
     /** PR を作った実行。 */
     readonly runId: string;
@@ -647,6 +671,22 @@ export function listAttention(input: {
     },
   );
 
+  const stoppedChecks = input.scheduledChecks.flatMap(
+    ({ id, productId, repository, name, block }): Attention[] =>
+      block === null
+        ? []
+        : [
+            {
+              key: `scheduled_check:${id}:${block.reason}:${block.since.getTime()}`,
+              kind: "scheduled_check_stopped",
+              reason: block.reason,
+              productId,
+              repository,
+              name,
+            },
+          ],
+  );
+
   return [
     ...idleAttention(
       input.idleReason,
@@ -664,6 +704,7 @@ export function listAttention(input: {
     ...conflicts,
     ...failedCis,
     ...reported,
+    ...stoppedChecks,
     ...mergeProblems,
     ...issueChanged,
   ];

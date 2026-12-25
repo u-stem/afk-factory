@@ -23,6 +23,10 @@ import type {
   InReviewRun,
   Run,
 } from "@/server/application/ports/run-repository";
+import type {
+  ActiveScheduledCheck,
+  ScheduledCheckAttempt,
+} from "@/server/application/ports/scheduled-check-round-store";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import { createStartBlocks } from "@/server/application/start-blocks";
@@ -252,6 +256,8 @@ type Options = {
   update?: UpdateView;
   away?: AwayView;
   hasLastAway?: boolean;
+  scheduledChecks?: readonly ActiveScheduledCheck[];
+  scheduledAttempts?: readonly ScheduledCheckAttempt[];
   /** PR を作った実行ごとの、CI が終わった先頭のコミット。省いた実行は、CI が終わっていない。 */
   ciFinished?: Readonly<Record<string, string>>;
   /** CI の記録を最後に読んだ時刻。省けば `NOW`。 */
@@ -548,6 +554,10 @@ function setUp(options: Options = {}) {
     postMerge: {
       listChecking: () => options.mergeChecks ?? [],
     },
+    scheduledChecks: {
+      listActive: () => options.scheduledChecks ?? [],
+      listAttempts: () => options.scheduledAttempts ?? [],
+    },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     hold: { untilMs: () => options.holdUntilMs ?? null },
@@ -643,6 +653,7 @@ describe("createGetFactory", () => {
       away: null,
       checkablePullRequests: [],
       hasLastAway: false,
+      scheduledChecks: "none",
     });
   });
 
@@ -2066,6 +2077,84 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ hasLastAway: true });
 
     expect((await getFactory()).hasLastAway).toBe(true);
+  });
+
+  const ACTIVE_CHECK: ActiveScheduledCheck = {
+    id: "check-1",
+    productId: "product-1",
+    repositoryId: "repository-1",
+    repository: "acme/web",
+    name: "audit",
+    approvedCommand: "bun audit",
+    schedule: { cadence: "daily", minuteOfDay: 540 },
+    passGhLogin: false,
+    nextDueAt: null,
+    requestedAt: null,
+    retryAt: null,
+    attemptId: null,
+    interruptions: 0,
+    block: null,
+  };
+  const ATTEMPT: ScheduledCheckAttempt = {
+    id: "attempt-1",
+    repository: "acme/web",
+    running: true,
+    interruptions: 0,
+  };
+
+  test.each<[string, Parameters<typeof setUp>[0], string]>([
+    ["no check is on", {}, "none"],
+    [
+      "a check waits for its time",
+      { scheduledChecks: [ACTIVE_CHECK] },
+      "waiting",
+    ],
+    [
+      "only the folder of a check is left",
+      {
+        scheduledChecks: [ACTIVE_CHECK],
+        scheduledAttempts: [{ ...ATTEMPT, running: false }],
+      },
+      "waiting",
+    ],
+    ["a check runs", { scheduledAttempts: [ATTEMPT] }, "running"],
+    [
+      "the user asked for a run",
+      {
+        scheduledChecks: [
+          {
+            ...ACTIVE_CHECK,
+            requestedAt: new Date("2026-12-02T00:00:00.000Z"),
+          },
+        ],
+      },
+      "running",
+    ],
+  ])("tells the state of the scheduled checks when %s", async (...given) => {
+    const [, options, expected] = given;
+    const factory = await setUp(options).getFactory();
+
+    expect<string>(factory.scheduledChecks).toBe(expected);
+  });
+
+  test("asks for a person when a scheduled check cannot run", async () => {
+    const { getFactory } = setUp({
+      scheduledChecks: [
+        ACTIVE_CHECK,
+        {
+          ...ACTIVE_CHECK,
+          id: "check-2",
+          block: {
+            reason: "command_changed",
+            since: new Date("2026-12-02T00:00:00.000Z"),
+          },
+        },
+      ],
+    });
+
+    expect((await getFactory()).attention).toMatchObject([
+      { kind: "scheduled_check_stopped", reason: "command_changed" },
+    ]);
   });
 
   test("counts the paused items", async () => {

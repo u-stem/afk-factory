@@ -1998,7 +1998,9 @@ export const scheduledChecks = sqliteTable(
     passGhLogin: integer("pass_gh_login", { mode: "boolean" }).notNull(),
     // 次に流す時刻。UTC のミリ秒。流さない(`enabled` が偽)なら NULL。
     nextDueAt: integer("next_due_at", { mode: "timestamp_ms" }),
-    // ここから下は、流す側だけが使う。流す側を作るまで、どのコードも書かない。
+    // ここから下は、流す側が書く。切にするときは、流し方の側が消す。
+    // 語(`last_outcome`、`blocked_by`)は domain の一覧(`scheduled-check-round.ts`)が決める。CHECK を付けない。
+    // `network_attempts`、`last_reason`、`unverified_rounds` は、まだどのコードも書かない。
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }),
     retryAt: integer("retry_at", { mode: "timestamp_ms" }),
     networkAttempts: integer("network_attempts").notNull().default(0),
@@ -2021,3 +2023,11 @@ export const scheduledChecks = sqliteTable(
     index("scheduled_checks_product_id_idx").on(table.productId),
   ],
 );
+
+// 流している間か、フォルダを消し終える前に、流し方の行が消えた回。フォルダとブランチを消し終えたら、行を消す。
+// リポジトリの行が消えた後も残すので、外部キーを付けない。
+export const scheduledCheckCleanups = sqliteTable("scheduled_check_cleanups", {
+  attemptId: text("attempt_id").primaryKey(),
+  // 流し方の行を消したときの、リポジトリの正式な表記(owner/name)。
+  repository: text("repository").notNull(),
+});
