@@ -57,6 +57,8 @@ function world(
     intervalHours?: number;
     // 前の更新が終わった時刻。
     lastEndedAtMs?: number | null;
+    // サーバーが起動した時刻。
+    serverStartedAtMs?: number;
   } = {},
 ) {
   let nowMs = START;
@@ -138,7 +140,10 @@ function world(
       logs.push(message);
     },
     clock,
-    server: { commit: OLD, startedAtMs: START - 60 * 60 * 1000 },
+    server: {
+      commit: OLD,
+      startedAtMs: options.serverStartedAtMs ?? START - 60 * 60 * 1000,
+    },
     onMayStart: () => {
       calls.mayStart += 1;
     },
@@ -1502,16 +1507,13 @@ describe("the interval between automatic updates", () => {
     expect(w.run.reserveAutomatic()).toBe(true);
   });
 
-  test("ends at the same time after the server was restarted", () => {
-    const first = world(WAITING);
-    const second = world(WAITING);
-    first.advance(2 * HOUR);
-    second.advance(2 * HOUR);
+  test("ends at the same time when the server was restarted after the last update", () => {
+    const w = world({ ...WAITING, serverStartedAtMs: START });
+    w.advance(2 * HOUR - 1);
+    const before = w.run.canReserveAutomatic();
+    w.advance(1);
 
-    expect([
-      first.run.canReserveAutomatic(),
-      second.run.canReserveAutomatic(),
-    ]).toEqual([true, true]);
+    expect([before, w.run.canReserveAutomatic()]).toEqual([false, true]);
   });
 
   test("follows a new interval at the next check", () => {
