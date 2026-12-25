@@ -3486,9 +3486,15 @@
   - 見張りと、ユースケースに渡すログの口（`src/server/infrastructure/error-log.ts`）
   - API、MCP、エージェント向けの入口の、想定外の例外のログ（`src/server/presentation/`）
   - 拡張リポジトリの作成の、例外を書くログ
+  - どこも受け止めていない例外と reject のログ（`src/server/infrastructure/uncaught-errors.ts`）
+    - 受けないと、Bun が、例外の文をそのまま書くため
+  - `Bun.serve()` のルートが投げた例外のログ（`src/server/main.ts` の `error`）
+    - 受けないと、Bun が、例外の文をそのまま書くため
 - DB を開けなかったときの起動のログは、例外を、文ごとそのまま書く
   - 開くこととマイグレーションの例外の文は、行の値を含まないため
   - 文（`no such column` など）が、原因の唯一の手がかりになるため
+- どの行にも日時を付けるのは、`src/server/infrastructure/log-time.ts` である
+  - 日時を付けるだけで、書いてよい値かは見ない
 - ほかの `console.error` と、文に例外を埋め込むログには、掛からない
 
 ## DB の場所
