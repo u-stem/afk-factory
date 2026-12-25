@@ -6,6 +6,7 @@ import {
   type MetricsInput,
   MODEL_CALL_ROWS,
   type ModelCallRow,
+  type ModelEffortCallRow,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
@@ -22,7 +23,14 @@ const EMPTY: MetricsInput = {
     launches: 0,
     launchesWithRecords: 0,
     models: [],
-    totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+    byEffort: [],
+    totals: {
+      models: 0,
+      groups: 0,
+      requests: 0,
+      failures: 0,
+      costUsdMicros: null,
+    },
   },
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
@@ -46,6 +54,7 @@ function totalsOf(models: readonly ModelCallRow[]) {
   );
   return {
     models: models.length,
+    groups: 0,
     requests: models.reduce((total, m) => total + m.requests, 0),
     failures: models.reduce((total, m) => total + m.failures, 0),
     costUsdMicros:
@@ -60,6 +69,7 @@ function withModels(models: readonly ModelCallRow[]): MetricsInput {
       launches: 3,
       launchesWithRecords: 2,
       models,
+      byEffort: [],
       totals: totalsOf(models),
     },
   };
@@ -76,6 +86,7 @@ describe("computeMetrics of the model calls", () => {
       launchesWithRecords: 0,
       models: [],
       others: null,
+      byEffort: { rows: [], others: null },
     });
   });
 
@@ -260,8 +271,10 @@ describe("computeMetrics of the model calls with many models", () => {
         launches: 1,
         launchesWithRecords: 1,
         models,
+        byEffort: [],
         totals: {
           models: 3000,
+          groups: 0,
           requests: 6000,
           failures: 3000,
           costUsdMicros: 9_000_000,
@@ -303,5 +316,141 @@ describe("computeMetrics of the model calls with many models", () => {
     const models = [...manyRows(20), row({ model: null, requests: 4 })];
 
     expect(others(models)).toMatchObject({ models: 1, requests: 4 });
+  });
+});
+
+function pair(overrides: Partial<ModelEffortCallRow> = {}): ModelEffortCallRow {
+  return { ...row(), effort: "high", ...overrides };
+}
+
+function byEffortOf(
+  byEffort: readonly ModelEffortCallRow[],
+  groups = byEffort.length,
+) {
+  return computeMetrics({
+    ...EMPTY,
+    modelCalls: {
+      launches: 3,
+      launchesWithRecords: 2,
+      models: [],
+      byEffort,
+      totals: { ...totalsOf(byEffort), groups },
+    },
+  }).modelCalls.byEffort;
+}
+
+// 組の違う、n 個の行。モデルは1つで、effort が違う。費用は、番号が小さいほど高い。
+function manyPairs(count: number): ModelEffortCallRow[] {
+  return Array.from({ length: count }, (_, index) =>
+    pair({
+      effort: `effort-${String(index).padStart(4, "0")}`,
+      requests: 2,
+      failures: 1,
+      costUsdMicros: (count - index) * 1000,
+    }),
+  );
+}
+
+describe("computeMetrics of the model calls by effort", () => {
+  test("keeps the two efforts of one model as two rows", () => {
+    expect(
+      byEffortOf([
+        pair({ effort: "medium", costUsdMicros: 1_000_000 }),
+        pair({ effort: "high", costUsdMicros: 2_500_000, failures: 1 }),
+      ]).rows,
+    ).toEqual([
+      {
+        model: "claude-opus",
+        effort: "high",
+        requests: 1,
+        failures: 1,
+        costUsd: 2.5,
+      },
+      {
+        model: "claude-opus",
+        effort: "medium",
+        requests: 1,
+        failures: 0,
+        costUsd: 1,
+      },
+    ]);
+  });
+
+  test("keeps a row without an effort, even with failures only", () => {
+    expect(
+      byEffortOf([pair({ effort: null, requests: 0, failures: 2 })]).rows,
+    ).toEqual([
+      {
+        model: "claude-opus",
+        effort: null,
+        requests: 0,
+        failures: 2,
+        costUsd: null,
+      },
+    ]);
+  });
+
+  test.each([
+    [["medium", null, "high"]],
+    [[null, "high", "medium"]],
+    [["high", "medium", null]],
+  ])(
+    "orders equal rows of a model by the effort, the missing one last: %j",
+    (efforts) => {
+      expect(
+        byEffortOf(efforts.map((effort) => pair({ effort }))).rows.map(
+          (r) => r.effort,
+        ),
+      ).toEqual(["high", "medium", null]);
+    },
+  );
+
+  test("puts the rows without a model name last", () => {
+    expect(
+      byEffortOf([
+        pair({ model: null, costUsdMicros: 9_000_000 }),
+        pair({ effort: null, costUsdMicros: 1 }),
+      ]).rows.map((r) => r.model),
+    ).toEqual(["claude-opus", null]);
+  });
+
+  test("folds nothing at exactly 20 pairs", () => {
+    expect(byEffortOf(manyPairs(MODEL_CALL_ROWS)).others).toBeNull();
+  });
+
+  test("folds the pairs beyond the cap and counts them", () => {
+    const { rows, others } = byEffortOf(manyPairs(MODEL_CALL_ROWS + 2));
+
+    expect([rows.length, others]).toEqual([
+      20,
+      { groups: 2, requests: 4, failures: 2, costUsd: 0.003 },
+    ]);
+  });
+
+  test("takes the others from the totals when the rows were cut before", () => {
+    const pairs = manyPairs(25);
+    const { others } = computeMetrics({
+      ...EMPTY,
+      modelCalls: {
+        launches: 1,
+        launchesWithRecords: 1,
+        models: [],
+        byEffort: pairs,
+        totals: {
+          models: 1,
+          groups: 3000,
+          requests: 6000,
+          failures: 3000,
+          costUsdMicros: null,
+        },
+      },
+    }).modelCalls.byEffort;
+
+    expect(others).toEqual({
+      groups: 2980,
+      requests: 5960,
+      failures: 2980,
+      costUsd: null,
+    });
   });
 });

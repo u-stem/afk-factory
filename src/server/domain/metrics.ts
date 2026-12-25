@@ -370,15 +370,21 @@ export type ModelCallRow = {
   readonly costUsdMicros: number | null;
 };
 
+/** 1つのモデルと effort の組ごとの、呼び出しの記録の合計。`effort` が null の行は、effort の記録がない呼び出しである。 */
+export type ModelEffortCallRow = ModelCallRow & {
+  readonly effort: string | null;
+};
+
 /**
- * 期間の数字に出すモデルの行の数の上限。これを超えるモデルは、1つの行(`others`)にまとめる。
- * モデルの名前は、起動の接続の値を知る送り手が決めるので、1回の起動が、異なる名前を2000件まで残せる。
+ * 期間の数字に出す行の数の上限。モデルごとの行(`models`)と、モデルと effort の組ごとの行(`byEffort`)の、それぞれに掛ける。
+ * これを超える行は、1つの行(`others`)にまとめる。
+ * モデルと effort の名前は、起動の接続の値を知る送り手が決めるので、1回の起動が、異なる名前を2000件まで残せる。
  * まとめないと、応答と画面の表が、数千行になる。上位だけで、使い分けは読める。
  */
 export const MODEL_CALL_ROWS = 20;
 
 /**
- * 記録から読むモデルの行の数の上限。`MODEL_CALL_ROWS` よりずっと大きく、悪意のある起動が、集計の結果を数万行にさせないための歯止めである。
+ * 記録から読む集計の行の数の上限。モデルごとの行と、モデルと effort の組ごとの行の、それぞれに掛ける。`MODEL_CALL_ROWS` よりずっと大きく、悪意のある起動が、集計の結果を数万行にさせないための歯止めである。
  * 超えた分は、読まない。まとめる行の合計は、読んだ行ではなく、全体の合計(`ModelCallsInput.totals`)から引いて決める。
  */
 export const MODEL_CALL_GROUPS_READ = 1000;
@@ -387,6 +393,8 @@ export const MODEL_CALL_GROUPS_READ = 1000;
 type ModelCallTotals = {
   /** モデルの名前の数。名前のない行も1つに数える。 */
   readonly models: number;
+  /** モデルと effort の組の数。名前や effort のない組も数える。 */
+  readonly groups: number;
   readonly requests: number;
   readonly failures: number;
   /** 依頼の費用の合計(100万分の1米ドル)。費用を持つ依頼がなければ null。 */
@@ -401,7 +409,9 @@ type ModelCallsInput = {
   readonly launchesWithRecords: number;
   /** モデル名ごとの合計。順は問わない。多いときは、上位だけを読んだもの(`MODEL_CALL_GROUPS_READ`)。 */
   readonly models: readonly ModelCallRow[];
-  /** 全体の合計。`models` の合計と、読まなかった行の合計を足したもの。 */
+  /** モデルと effort の組ごとの合計。順と、多いときの打ち切りは、`models` と同じ。 */
+  readonly byEffort: readonly ModelEffortCallRow[];
+  /** 全体の合計。`models` の合計と、読まなかった行の合計を足したもの。`byEffort` から見ても、同じ合計である。 */
   readonly totals: ModelCallTotals;
 };
 
@@ -627,6 +637,26 @@ type ModelCallMetrics = {
     readonly failures: number;
     readonly costUsd: number | null;
   } | null;
+  /** 同じ呼び出しを、モデルと effort の組ごとに分けた数。`rows` と `others` の合計は、`models` と `others` の合計と同じである。 */
+  readonly byEffort: {
+    /** 組ごとの数。順は `models` と同じで、すべて同じなら effort の名前の順、effort のない行は後ろ。 */
+    readonly rows: readonly {
+      readonly model: string | null;
+      /** 実際に使われた effort。記録がなければ null。 */
+      readonly effort: string | null;
+      readonly requests: number;
+      readonly failures: number;
+      readonly costUsd: number | null;
+    }[];
+    /** 上限(`MODEL_CALL_ROWS`)を超えて、`rows` に入れなかった組を、まとめた1行。まとめるものがなければ null。 */
+    readonly others: {
+      /** まとめた組の数。 */
+      readonly groups: number;
+      readonly requests: number;
+      readonly failures: number;
+      readonly costUsd: number | null;
+    } | null;
+  };
 };
 
 /** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いたもの。 */
@@ -1127,17 +1157,92 @@ function compareModelCalls(a: ModelCallRow, b: ModelCallRow): number {
   const cost = (b.costUsdMicros ?? 0) - (a.costUsdMicros ?? 0);
   if (cost !== 0) return cost;
   if (b.requests !== a.requests) return b.requests - a.requests;
-  const aName = a.model ?? "";
-  const bName = b.model ?? "";
-  if (aName === bName) return 0;
-  return aName < bName ? -1 : 1;
+  return compareNames(a.model, b.model);
+}
+
+// 組は、モデルの行と同じ順に並べ、すべて同じなら、effort の名前の順にする。
+function compareModelEffortCalls(
+  a: ModelEffortCallRow,
+  b: ModelEffortCallRow,
+): number {
+  return compareModelCalls(a, b) || compareNames(a.effort, b.effort);
+}
+
+// 名前の文字の並びで比べる。ない名前は、後ろに置く。
+function compareNames(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a < b ? -1 : 1;
+}
+
+function toUsd(micros: number | null): number | null {
+  return micros === null ? null : micros / 1e6;
+}
+
+// 上限までの行を残し、残りを1つにまとめる。まとめた分は、読まなかった行も入るよう、全体の合計から残した行を引いて決める。
+function foldCalls<Row extends ModelCallRow>(
+  rows: readonly Row[],
+  compare: (a: Row, b: Row) => number,
+  rowCount: number,
+  totals: ModelCallTotals,
+) {
+  const kept = [...rows].sort(compare).slice(0, MODEL_CALL_ROWS);
+  return {
+    kept,
+    others:
+      rowCount <= kept.length
+        ? null
+        : {
+            count: rowCount - kept.length,
+            requests: totals.requests - sum(kept.map((row) => row.requests)),
+            failures: totals.failures - sum(kept.map((row) => row.failures)),
+            costUsd: toUsd(
+              totals.costUsdMicros === null
+                ? null
+                : totals.costUsdMicros -
+                    sum(kept.map((row) => row.costUsdMicros ?? 0)),
+            ),
+          },
+  };
+}
+
+function modelCallsByEffort(
+  input: ModelCallsInput,
+): ModelCallMetrics["byEffort"] {
+  const { kept, others } = foldCalls(
+    input.byEffort,
+    compareModelEffortCalls,
+    input.totals.groups,
+    input.totals,
+  );
+  return {
+    rows: kept.map((row) => ({
+      model: row.model,
+      effort: row.effort,
+      requests: row.requests,
+      failures: row.failures,
+      costUsd: toUsd(row.costUsdMicros),
+    })),
+    others:
+      others === null
+        ? null
+        : {
+            groups: others.count,
+            requests: others.requests,
+            failures: others.failures,
+            costUsd: others.costUsd,
+          },
+  };
 }
 
 function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
-  const kept = [...input.models]
-    .sort(compareModelCalls)
-    .slice(0, MODEL_CALL_ROWS);
-  const { totals } = input;
+  const { kept, others } = foldCalls(
+    input.models,
+    compareModelCalls,
+    input.totals.models,
+    input.totals,
+  );
   return {
     launches: input.launches,
     launchesWithRecords: input.launchesWithRecords,
@@ -1145,22 +1250,18 @@ function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
       model: row.model,
       requests: row.requests,
       failures: row.failures,
-      costUsd: row.costUsdMicros === null ? null : row.costUsdMicros / 1e6,
+      costUsd: toUsd(row.costUsdMicros),
     })),
     others:
-      totals.models <= kept.length
+      others === null
         ? null
         : {
-            models: totals.models - kept.length,
-            requests: totals.requests - sum(kept.map((row) => row.requests)),
-            failures: totals.failures - sum(kept.map((row) => row.failures)),
-            costUsd:
-              totals.costUsdMicros === null
-                ? null
-                : (totals.costUsdMicros -
-                    sum(kept.map((row) => row.costUsdMicros ?? 0))) /
-                  1e6,
+            models: others.count,
+            requests: others.requests,
+            failures: others.failures,
+            costUsd: others.costUsd,
           },
+    byEffort: modelCallsByEffort(input),
   };
 }
 

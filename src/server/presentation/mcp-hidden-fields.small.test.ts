@@ -6,10 +6,12 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { Metrics } from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import {
   factoryStatus,
   githubIntakeState,
+  metrics,
   productList,
   repeatedFailures,
   runRecord,
@@ -288,6 +290,14 @@ const REPEATED: RepeatedFailures = {
       ],
     },
   ],
+};
+
+const MODEL_CALLS: Metrics["modelCalls"] = {
+  launches: 0,
+  launchesWithRecords: 0,
+  models: [],
+  others: null,
+  byEffort: { rows: [], others: null },
 };
 
 const MODEL_SETTING_HIDDEN =
@@ -593,6 +603,15 @@ const CASES: readonly Case[] = [
     hidden: {
       command:
         "The login command carries a local path (docs/reference/mcp.md).",
+    },
+  },
+  {
+    name: "the model calls of the metrics",
+    api: MODEL_CALLS,
+    mcp: metrics.shape.modelCalls,
+    hidden: {
+      byEffort:
+        "The calls split by the actual effort, for the screen and afkctl; the MCP entry does not return the effort that was used, and the caller reads the calls by model in models (docs/reference/mcp.md).",
     },
   },
   {

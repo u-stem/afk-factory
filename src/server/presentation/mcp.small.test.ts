@@ -342,7 +342,14 @@ const METRICS: Metrics = {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
-      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+      byEffort: [],
+      totals: {
+        models: 0,
+        groups: 0,
+        requests: 0,
+        failures: 0,
+        costUsdMicros: null,
+      },
     },
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
@@ -360,7 +367,14 @@ const METRICS: Metrics = {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
-      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+      byEffort: [],
+      totals: {
+        models: 0,
+        groups: 0,
+        requests: 0,
+        failures: 0,
+        costUsdMicros: null,
+      },
     },
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
@@ -375,6 +389,33 @@ const METRICS: Metrics = {
       { model: null, requests: 2, failures: 0, costUsd: 0 },
     ],
     others: { models: 12, requests: 20, failures: 1, costUsd: 0.5 },
+    byEffort: {
+      rows: [
+        {
+          model: "claude-opus-4-8",
+          effort: "high",
+          requests: 8,
+          failures: 0,
+          costUsd: 2.5,
+        },
+        {
+          model: "claude-opus-4-8",
+          effort: null,
+          requests: 4,
+          failures: 1,
+          costUsd: 1,
+        },
+        {
+          model: "claude-haiku-4-5",
+          effort: "medium",
+          requests: 30,
+          failures: 0,
+          costUsd: null,
+        },
+        { model: null, effort: null, requests: 2, failures: 0, costUsd: 0 },
+      ],
+      others: { groups: 13, requests: 20, failures: 1, costUsd: 0.5 },
+    },
   },
   byAspect: computeAspectMetrics({
     reviews: [],
@@ -3407,12 +3448,13 @@ describe("tools/call: results", () => {
     });
   });
 
-  test("returns the numbers of the period", async () => {
+  test("returns the numbers of the period, without the calls split by the effort", async () => {
     const { useCases } = fakeUseCases();
+    const { byEffort: _byEffort, ...modelCalls } = METRICS.modelCalls;
 
     const result = await callTool(useCases, "get_metrics");
 
-    expect(result.structuredContent).toEqual(METRICS);
+    expect(result.structuredContent).toEqual({ ...METRICS, modelCalls });
   });
 
   test("says in get_metrics that the model names are data", async () => {
@@ -3445,6 +3487,14 @@ describe("tools/call: results", () => {
     expect(result.structuredContent).toMatchObject({
       modelCalls: { models: [{ model: null }] },
     });
+  });
+
+  test("leaves the calls split by the actual effort out of the metrics", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_metrics");
+
+    expect(JSON.stringify(result)).not.toContain("byEffort");
   });
 
   test("returns a name that fits the form as it is", async () => {
