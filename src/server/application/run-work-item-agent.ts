@@ -513,7 +513,7 @@ function createAgentSession(
  * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文と、上限に達した PR の本文に使う文は、主のセッションのものだけである。
  * 読んだ場所の確かめは、実行の記録(`reads`)には、主のセッションのものだけを書く。役割を持つセッションの確かめは、`SecondarySessionOptions.onReadAudit` で、呼ぶ側に渡す。
  * 役割を持つセッションの `read` は、MCP サーバーを渡さない。
- * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
+ * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。起動に名前(`label`)を渡せば、それを使う。
  *
  * @param deps `createAgentSession` の `deps` と同じ。
  * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。`assumedWorkPurpose` と `sharing` は主のセッションのもので、役割を持つセッションは、いつも null にする。

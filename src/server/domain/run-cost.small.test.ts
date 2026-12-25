@@ -114,6 +114,23 @@ describe("callTotalsOf", () => {
       ]);
     });
 
+    test.each([
+      ["the effort", { model: "model-old", effort: null }],
+      ["the model", { model: null, effort: "high" }],
+    ])("keeps an expensive pair that lacks only %s", (_case, names) => {
+      const totals = callTotalsOf([
+        ...calls,
+        request({ ...names, costUsdMicros: 5000 }),
+      ]);
+
+      expect(totals[0]).toEqual({
+        ...names,
+        requests: 1,
+        failures: 0,
+        costMicros: 5000,
+      });
+    });
+
     test("keeps the sum of the cost", () => {
       expect(
         callTotalsOf(calls).reduce(

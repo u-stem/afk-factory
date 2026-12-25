@@ -2532,6 +2532,7 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
     - 上限の決まりは、[limits.md](./limits.md) の「PR 前のレビューの指摘の直しの上限」にある
   - 役割を持つセッションの起動の名前は、実行の段階ではなく、役割ごとの名前である
     - 作業ログで、主のセッションの起動と見分けるため
+    - 例外は、設計の役割で動く画面の見本の起動で、`drawing_mockup` を使う
     - 名前は、[pipeline.md](./pipeline.md) の「実行ごとに残るもの」にある
   - 保存の形は、[docs/development/database.md](../development/database.md) の `run_sessions` にある
 - 額は、API の料金に換算した目安である

@@ -139,11 +139,14 @@ describe("createFillCallTotals", () => {
     const fill = createFillCallTotals(deps);
 
     await fill();
+    const afterFirst = errors.length;
+    await fill();
     await fill();
     broken.clear();
     await fill();
 
-    expect([errors, [...totals.keys()]]).toEqual([
+    expect([afterFirst, errors, [...totals.keys()]]).toEqual([
+      1,
       [["Failed to record the call totals of a launch of run run-1:", "Error"]],
       [1],
     ]);
