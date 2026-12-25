@@ -44,6 +44,11 @@ async function openRow(page: Page, url: string, name: string) {
     .getByRole("group", { name: `${name}（acme/store-web）`, exact: true });
 }
 
+// 前に流した結果の行。頼みの文にも「、」が入るので、日時の形で絞る。
+function lastResult(row: Locator): Locator {
+  return row.getByRole("definition").filter({ hasText: /\d+月\d+日 .+、/ });
+}
+
 // トーストの中で、箱からはみ出して見えない部分のある文字。toBeVisible は、箱に隠れた文字も見えると数えるため。
 // 読み上げだけの文と、幅を測るための写しは除く。
 function cutTexts(toast: Locator): Promise<string[]> {
@@ -119,7 +124,7 @@ test("running a check at once shows its result and adds no work item", async ({
   page,
 }) => {
   const row = await openRow(page, factory.url, "行末の空白");
-  const last = row.getByRole("definition").filter({ hasText: "、" });
+  const last = lastResult(row);
   await expect(last).toContainText("作業項目を足した");
   const before = await listItems(factory.url);
 
@@ -135,7 +140,7 @@ test("a check whose item is not finished tells why it does not run at once", asy
   page,
 }) => {
   const row = await openRow(page, factory.url, "依存の脆弱性");
-  const last = row.getByRole("definition").filter({ hasText: "、" });
+  const last = lastResult(row);
   await expect(last).toContainText("作業項目を足した");
   const before = await listItems(factory.url);
 
