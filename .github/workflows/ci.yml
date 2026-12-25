@@ -88,7 +88,7 @@ jobs:
 
   # 画面を本物の Chromium で開いて確かめる(docs/development/e2e.md)。
   # サーバーは使い捨ての DB で隔離して起動し、偽の claude、gh と git の包みを使う。
-  # check と並べて動かし、release の needs には入れない。
+  # check と並べて動かす。
   # 1台では上限に近づくので、テストを分けて流す。まとめは、下の e2e が答える。
   # 3つにすると、並んで動く check と同じくらいの時間で終わる。分ける数は、matrix だけで変える。
   e2e-shard:
@@ -203,8 +203,9 @@ jobs:
 
   # リリースを作る。リポジトリのコードも、アクションも動かさない。ランナーに入っている gh だけを使う。
   # 受け取ったタグとコミットは、gh に渡す前に、形を確かめ直す。
+  # e2e も待つ。動いているサーバーが自動で更新するので、画面の壊れた版を届けないため。
   release:
-    needs: [check, plan]
+    needs: [check, e2e, plan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
     runs-on: ubuntu-latest
     timeout-minutes: 10
