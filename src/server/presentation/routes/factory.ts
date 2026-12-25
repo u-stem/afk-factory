@@ -10,6 +10,7 @@ import {
 import {
   toFactoryResponse,
   toGithubIntakeResponse,
+  toUpdateResponse,
 } from "@/server/presentation/responses/factory";
 import { jsonBody, queryParams } from "@/server/presentation/routes/validators";
 import { emptyBody } from "@/server/presentation/schemas/common";
@@ -71,7 +72,7 @@ export function factoryRoutes(useCases: ApiUseCases) {
     .post("/factory/update", jsonBody(emptyBody), async (c) => {
       const result = await useCases.reserveUpdate();
       if (!result.ok) return c.json(conflict(result.reason), 409);
-      return c.json(result.view, 200);
+      return c.json(toUpdateResponse(result.view), 200);
     })
     .delete("/factory/update", (c) => {
       const result = useCases.cancelUpdate();

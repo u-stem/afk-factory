@@ -9,6 +9,7 @@ import {
 } from "bun:test";
 
 import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
 
 import type { AwaySummary, AwayView } from "@/server/application/away-summary";
 import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
@@ -46,6 +47,7 @@ import {
   EMPTY_SEND_BACK_INPUT,
 } from "@/server/domain/metrics-send-backs";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
+import type { UpdateView } from "@/server/domain/update-run";
 import type { FieldError } from "@/server/domain/validation";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
@@ -6108,6 +6110,89 @@ describe("GET /api/factory", () => {
     const result = await send(fakeUseCases(), "/api/factory");
 
     expect(result.body).toMatchObject({ update: { kind: "not-service" } });
+  });
+
+  test.each<[string, UpdateView, unknown]>([
+    [
+      "with the time as a string while the interval is not over",
+      {
+        kind: "available",
+        tag: "v0.22.0",
+        blocker: null,
+        automatic: true,
+        automaticNotBeforeMs: Date.parse("2026-12-25T06:20:00.000Z"),
+      },
+      {
+        kind: "available",
+        tag: "v0.22.0",
+        blocker: null,
+        automatic: true,
+        automaticNotBefore: "2026-12-25T06:20:00.000Z",
+      },
+    ],
+    [
+      "that waits under a failure, with the time as a string",
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: { tag: "v0.23.0" },
+        automaticNext: {
+          tag: "v0.23.0",
+          notBeforeMs: Date.parse("2026-12-25T06:20:00.000Z"),
+        },
+      },
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: { tag: "v0.23.0" },
+        automaticNext: {
+          tag: "v0.23.0",
+          notBefore: "2026-12-25T06:20:00.000Z",
+        },
+      },
+    ],
+    [
+      "under a failure, without a time when nothing waits",
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: null,
+      },
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: null,
+      },
+    ],
+    [
+      "without a time when there is nothing to wait for",
+      { kind: "available", tag: "v0.22.0", blocker: null, automatic: true },
+      { kind: "available", tag: "v0.22.0", blocker: null, automatic: true },
+    ],
+  ])("returns a new release %s", async (_name, update, expected) => {
+    const base = fakeUseCases();
+    const result = await send(
+      {
+        ...base,
+        getFactory: async () => ({ ...(await base.getFactory()), update }),
+      },
+      "/api/factory",
+    );
+
+    const body = z.object({ update: z.unknown() }).parse(result.body);
+    expect(body.update).toEqual(expected);
   });
 });
 

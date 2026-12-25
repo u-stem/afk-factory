@@ -18,6 +18,7 @@ function render(
   version: Factory["version"],
   update: Factory["update"],
   action: string | null = null,
+  autoUpdate = false,
 ): string {
   return renderToStaticMarkup(
     <VersionRow
@@ -25,7 +26,8 @@ function render(
       display={describeUpdate(update, {
         running: false,
         outage: "none",
-        autoUpdate: false,
+        autoUpdate,
+        now: new Date("2026-12-25T03:00:00.000Z"),
       })}
       action={action === null ? null : <button type="button">{action}</button>}
     />,
@@ -122,6 +124,30 @@ describe("VersionRow", () => {
 
     expect(textOf(html)).toBe(
       "版v0.2.0更新できませんでした。実行が進行中です。",
+    );
+  });
+
+  test("writes the next release under the reason of a failure", () => {
+    const html = render(
+      { commit: COMMIT, tag: "v0.2.0" },
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: "実行が進行中です。",
+        retry: { tag: "v0.22.0" },
+        automaticNext: {
+          tag: "v0.22.0",
+          notBefore: "2026-12-25T06:20:00.000Z",
+        },
+      },
+      null,
+      true,
+    );
+
+    expect(textOf(html)).toMatch(
+      /実行が進行中です。v0\.22\.0 があります。.+ 以降に、作業の合間に更新します。$/,
     );
   });
 
