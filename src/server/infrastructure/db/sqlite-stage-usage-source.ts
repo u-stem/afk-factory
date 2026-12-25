@@ -309,6 +309,7 @@ export function createSqliteStageUsageSource(
       .all();
   }
 
+  // 結合の順を固定する。任せると、起動の表の全部を先に読む。
   const claimCheck = (limit: number) =>
     db
       .select({
@@ -317,14 +318,14 @@ export function createSqliteStageUsageSource(
         stoppedAtLimit: flag(cappedReason(prClaimChecks.reason)),
       })
       .from(prClaimChecks)
-      .innerJoin(
-        runSessions,
+      .crossJoin(runSessions)
+      .where(
         and(
           eq(runSessions.runId, prClaimChecks.runId),
           eq(runSessions.role, "claim_check" satisfies SecondarySessionRole),
+          spent(runSessions.costUsd, runSessions.activeMs),
         ),
       )
-      .where(spent(runSessions.costUsd, runSessions.activeMs))
       .orderBy(desc(prClaimChecks.runId))
       .limit(limit)
       .all();
