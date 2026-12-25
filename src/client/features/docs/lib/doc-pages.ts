@@ -11,6 +11,7 @@ import overview from "@guide/overview.md" with { type: "text" };
 import pullRequests from "@guide/pull-requests.md" with { type: "text" };
 import repositories from "@guide/repositories.md" with { type: "text" };
 import safety from "@guide/safety.md" with { type: "text" };
+import scheduledChecks from "@guide/scheduled-checks.md" with { type: "text" };
 import setup from "@guide/setup.md" with { type: "text" };
 import stageCustomize from "@guide/stage-customize.md" with { type: "text" };
 import stageDesign from "@guide/stage-design.md" with { type: "text" };
@@ -62,6 +63,7 @@ const SOURCES: readonly {
       ["auto-run", autoRun],
       ["pull-requests", pullRequests],
       ["issues", issues],
+      ["scheduled-checks", scheduledChecks],
       ["notifications", notifications],
       ["assistant", assistant],
     ],

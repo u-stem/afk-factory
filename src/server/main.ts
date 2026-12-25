@@ -317,6 +317,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
+import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
@@ -1164,7 +1165,7 @@ function startSoon() {
 function routePatternsSoon() {
   if (!stopped) routePatternsWatcher.request();
 }
-// Issue から項目を足したら、パターンの判断を流し、着手も確かめる。判断を待つ項目は、判断が済むまで着手しない。
+// Issue か定期の確認から項目を足したら、パターンの判断を流し、着手も確かめる。判断を待つ項目は、判断が済むまで着手しない。
 function issueItemsAdded() {
   routePatternsSoon();
   startSoon();
@@ -2132,6 +2133,8 @@ const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
 });
 // 定期の確認を流した様子。見張り、画面、人の出番が読む。
 const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
+// 定期の確認が見つけた問題と、足した作業項目。
+const scheduledCheckProblems = createSqliteScheduledCheckProblemStore(db);
 const listScheduledChecks = createListScheduledChecks({
   products: productRepository,
   store: scheduledCheckStore,
@@ -2445,6 +2448,7 @@ const apiUseCases: ApiUseCases = {
   requestScheduledCheck: createRequestScheduledCheck({
     list: listScheduledChecks,
     rounds: scheduledCheckRounds,
+    problems: scheduledCheckProblems,
     clock: systemClock,
     onRequested: scheduledChecksSoon,
   }),
@@ -3351,7 +3355,7 @@ const watchModelReview = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
-// 人が認めた定期の確認を、決めた時刻に1つずつ流す。エージェントは起こさず、GitHub には何も書かない。
+// 人が認めた定期の確認を、決めた時刻に1つずつ流し、見つけた問題を作業項目として足す。エージェントは起こさず、GitHub には何も書かない。
 // 自動進行の入切は見ない。流すことは、人が、確認ごとに決めているため。
 // 流している間は、動いているものとして数える(`WATCH_COUNTED`)。止めている間は、回を始めず、回の途中でも次の確認を始めない。
 // 錠(`gitTurn`)は、取り込みと、作業のフォルダを作って消す間だけ取る。コマンドを流す間は、着手を止めない。
@@ -3360,6 +3364,7 @@ const scheduledChecksAbort = new AbortController();
 const runScheduledChecks = createRunScheduledChecks({
   products: productRepository,
   rounds: scheduledCheckRounds,
+  problems: scheduledCheckProblems,
   checkRepository,
   configs: repositoryConfigs,
   blocks,
@@ -3373,11 +3378,13 @@ const runScheduledChecks = createRunScheduledChecks({
     registry,
   }),
   connectivity: createConnectivity({ hostname: "github.com", port: 443 }),
+  leaks: leakScanner,
   sleepWatch: createSleepWatch({ clock: systemClock, timers: intervalTimers }),
   hold: factoryHold,
   calendar: systemCalendar,
   clock: systemClock,
   ids: uuidV7IdGenerator,
+  onItemAdded: issueItemsAdded,
   log: logLine,
   onError: errorLogOf("scheduled_check").errorNameLogger(
     "Error in a scheduled check:",

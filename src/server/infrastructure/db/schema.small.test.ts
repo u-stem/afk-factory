@@ -49,6 +49,7 @@ import {
   runRequirements,
   runs,
   runSessions,
+  scheduledCheckProblems,
   scheduledChecks,
   settingChanges,
   workItems,
@@ -71,6 +72,20 @@ describe("schema", () => {
     ).toEqual([
       ["products", undefined],
       ["repositories", undefined],
+    ]);
+  });
+
+  test("stops the delete of a repository or a work item that has a problem of a scheduled check", () => {
+    const { foreignKeys } = getTableConfig(scheduledCheckProblems);
+
+    expect(
+      foreignKeys.map((key) => [
+        getTableName(key.reference().foreignTable),
+        key.onDelete,
+      ]),
+    ).toEqual([
+      ["repositories", undefined],
+      ["work_items", undefined],
     ]);
   });
 

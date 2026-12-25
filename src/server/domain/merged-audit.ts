@@ -25,6 +25,7 @@ import {
 } from "@/server/domain/audit-verdict";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { foldedCodeBlock } from "@/server/domain/markdown-code";
 import {
   POST_MERGE_CI_NONE_AFTER_MS,
   type PostMergeCi,
@@ -321,15 +322,6 @@ function withBlankLines(notes: readonly string[]): string[] {
   return notes.length === 0 ? [] : [...notes, ""];
 }
 
-// 文を、コードブロックに入れる。囲みの記号は3個に固定する。
-// 中身の、バッククォートが3個以上続く所は、2個に畳む。中身が囲みを閉じて外へ出ることはなくなり、文は縮むだけで、伸びない。
-// 囲みを中身の並びより長くすると、バッククォートだらけの文で、説明が上限(`DESCRIPTION_MAX_LENGTH`)を超えるため、やめた。
-// 区切りの名前の値(nonce)は中身から推測できないので、守りは、この畳みではなく、区切りにある。
-function codeBlock(text: string): string {
-  const mark = "```";
-  return [mark, text.replace(/`{3,}/g, "``"), mark].join("\n");
-}
-
 /**
  * 作業項目の説明の長さの、残しておく余白(UTF-16 の単位の数)。
  * 長さの数え方の違い(検査は書記素で数える)と、節の文の増減で、上限を超えないため。
@@ -417,7 +409,7 @@ function fittedSection<T>(
     const lines = [
       ...introOf(`<${label}-${block.nonce}>`, entries.length - count),
       "",
-      codeBlock(block.text),
+      foldedCodeBlock(block.text),
     ];
     // 前の文との間の空の行と改行の分を足して、収まるかを見る。
     if (lines.join("\n").length + 2 <= room) return lines;
@@ -544,7 +536,7 @@ function findingsSection(
     ...(excerpt.shortened ? ["長い指摘は、先頭だけを載せています。"] : []),
     ...left,
     "",
-    codeBlock(block.text),
+    foldedCodeBlock(block.text),
   ];
 }
 
@@ -672,12 +664,12 @@ export function mergedAuditText(
     "### 元の作業項目のタイトル",
     "",
     ...withBlankLines(notesOf("タイトル", original, ORIGINAL_TITLE_MAX)),
-    codeBlock(titleBlock.text),
+    foldedCodeBlock(titleBlock.text),
     "",
     "### 元の作業項目の説明",
     "",
     ...withBlankLines(notesOf("説明", description, ORIGINAL_DESCRIPTION_MAX)),
-    codeBlock(descriptionBlock.text),
+    foldedCodeBlock(descriptionBlock.text),
   ];
   // 案の一覧は、レビューの指摘の枠の最低の長さ(`AUDIT_REVIEW_FINDINGS_FLOOR`)を残した後の余りに載せる。
   const proposalsRoom =

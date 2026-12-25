@@ -533,7 +533,7 @@ NODE_ENV=production PORT=23999 \
   - 127: `gh` がない
 - 終了コードが 1 のときは、直すものの行を、報告の最後の「To repair:」に出す
 - 定期の確認でも流せる
-  - 75 と 127 の読み方は、`docs/reference/repositories.md` の「定期の確認」にある
+  - 75 と 127 の読み方は、`docs/reference/scheduled-checks.md` の「失敗の見分け方」にある
   - 環境変数 `AFK_SCHEDULED_CHECK` があれば、終了コードが 1 のときの、直すものの行だけを出す
     - 番号を除き、名前の順に並べる
     - 選んだ PR や Issue が変わっても、同じ問題なら、同じ出力になるようにするため

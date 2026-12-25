@@ -24,12 +24,13 @@ const ROW: Row = {
   progress: { nextDueAt: NOW, activity: null, last: null },
 };
 
-function request(row: Partial<Row>) {
+function request(row: Partial<Row>, openItem = false) {
   const done: unknown[] = [];
   const ask = createRequestScheduledCheck({
     list: (productId) =>
       productId === "p1" ? [{ ...ROW, ...row }] : undefined,
     rounds: { request: (id, at) => done.push([id, at]) },
+    problems: { hasOpenItem: () => openItem },
     clock: { now: () => NOW },
     onRequested: () => done.push("watch"),
   });
@@ -56,6 +57,16 @@ describe("createRequestScheduledCheck", () => {
     const { ask, done } = request({ state });
 
     expect(ask("p1", "c1")).toEqual({ ok: false, reason });
+    expect(done).toEqual([]);
+  });
+
+  test("refuses a check whose item is not finished", () => {
+    const { ask, done } = request({}, true);
+
+    expect(ask("p1", "c1")).toEqual({
+      ok: false,
+      reason: "previous_item_open",
+    });
     expect(done).toEqual([]);
   });
 
