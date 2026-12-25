@@ -2648,13 +2648,13 @@ describe("the model calls", () => {
     const key = addLaunch("run-1", OUTSIDE);
     addCall("run-1", key, { occurredAt: INSIDE });
 
-    expect(modelCalls().models).toEqual([]);
+    expect(modelCalls()).toMatchObject({ models: [], byEffort: [] });
   });
 
   test("leaves out the calls without a launch row", () => {
     addCall("run-1", "unknown-key", { occurredAt: INSIDE });
 
-    expect(modelCalls().models).toEqual([]);
+    expect(modelCalls()).toMatchObject({ models: [], byEffort: [] });
   });
 
   test("sums the requests, the failures and the cost by model", () => {
@@ -2717,7 +2717,7 @@ describe("the model calls", () => {
       kind: "other",
     });
 
-    expect(modelCalls().models).toEqual([]);
+    expect(modelCalls()).toMatchObject({ models: [], byEffort: [] });
   });
 
   test("does not count a launch whose only rows are of a kind that is not known", () => {
