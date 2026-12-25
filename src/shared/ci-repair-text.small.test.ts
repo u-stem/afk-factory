@@ -157,7 +157,7 @@ describe("ciRepairNotice", () => {
       "a fix that merges the default branch",
       { state: "fixing", cause: "base_combination" },
       "CI の失敗を直しています",
-      "既定のブランチの新しい変更との組み合わせが原因です。ファクトリーが既定のブランチを取り込んで直しています。",
+      "既定のブランチの新しい変更との組み合わせが原因です。この失敗を直すときは、ファクトリーが既定のブランチも取り込みます。",
     ],
     [
       "a pushed fix that merged the default branch, after a rerun",
