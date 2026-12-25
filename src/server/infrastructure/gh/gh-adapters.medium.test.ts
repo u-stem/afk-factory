@@ -199,20 +199,6 @@ const CALLS: {
   },
 };
 
-// 答えが理由を持たないので、つながらなかったことを見分けられない。1件と数えることだけを確かめる。
-const WITHOUT_REASON: Readonly<Record<string, string>> = {
-  "login.check": "gh_unauthenticated",
-  "reactions.addEyes": "gh_unexpected",
-  "replies.replyToThread": "gh_unexpected",
-  "replies.resolveThread": "gh_unexpected",
-  "replies.hideReview": "gh_unexpected",
-  "replies.commentOnPullRequest": "gh_unexpected",
-  "issues.commentOnIssue": "gh_unexpected",
-  "issues.closeIssue": "gh_unexpected",
-  "reviews.createReview": "gh_unexpected",
-  "reviews.setStatus": "gh_unexpected",
-};
-
 describe("createGhAdapters without a network", () => {
   // PR の作成は、つながらないと、間を空けて試し直す。待たないように、下で別に確かめる。
   const methods = Object.entries(CALLS)
@@ -230,11 +216,75 @@ describe("createGhAdapters without a network", () => {
 
       await Reflect.apply(call, undefined, [Reflect.get(adapters, port)]);
 
-      expect(failures).toEqual([
-        WITHOUT_REASON[`${port}.${method}`] ?? "gh_network",
+      expect(failures).toEqual(["gh_network"]);
+    },
+  );
+
+  // 書く操作と、ログインの確かめと、リポジトリの作成。答えは失敗の種類を持たないので、実装が知らせる。
+  const WRITES = [
+    ["login", "check"],
+    ["reactions", "addEyes"],
+    ["replies", "replyToThread"],
+    ["replies", "resolveThread"],
+    ["replies", "hideReview"],
+    ["replies", "commentOnPullRequest"],
+    ["issues", "commentOnIssue"],
+    ["issues", "closeIssue"],
+    ["reviews", "createReview"],
+    ["reviews", "setStatus"],
+    ["repositoryCreator", "createPrivate"],
+  ] as const;
+
+  async function failuresOf(port: string, method: string, body: string) {
+    placeFakeCommand(join(folder, "gh"), body);
+    const { adapters, failures } = setUp();
+    const call: unknown = Reflect.get(Reflect.get(CALLS, port), method);
+    if (typeof call !== "function") throw new Error("not a method");
+    await Reflect.apply(call, undefined, [Reflect.get(adapters, port)]);
+    return failures;
+  }
+
+  test.each(WRITES)(
+    "counts a login that is needed once for %s.%s",
+    async (port, method) => {
+      expect(await failuresOf(port, method, "exit 4")).toEqual([
+        "gh_unauthenticated",
       ]);
     },
   );
+
+  test.each(WRITES.filter(([port]) => port !== "login"))(
+    "does not count what GitHub refused for %s.%s",
+    async (port, method) => {
+      expect(
+        await failuresOf(
+          port,
+          method,
+          "echo 'gh: Forbidden (HTTP 403)' >&2; exit 1",
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  // 形の違う宛先は、gh を動かさずに断る。
+  test("counts one failure for each write whose destination has a wrong shape", async () => {
+    const { adapters, failures } = setUp();
+
+    await adapters.reactions.addEyes({ subjectId: "a b" });
+    await adapters.replies.replyToThread({ threadId: "a b", body: "Done" });
+    await adapters.replies.resolveThread({ threadId: "a b" });
+    await adapters.replies.hideReview({ reviewId: "a b" });
+    await adapters.issues.closeIssue("a b");
+    await adapters.reviews.setStatus({
+      repository: "acme",
+      sha: SHA,
+      context: "afk/review",
+      state: "success",
+      description: "Reviewed",
+    });
+
+    expect(failures).toEqual(Array.from({ length: 6 }, () => "gh_unexpected"));
+  });
 
   test("counts one failure for one pull request that was not created", async () => {
     placeFakeCommand(

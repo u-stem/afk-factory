@@ -574,6 +574,8 @@ function setUp(options: Options = {}) {
   const events: string[] = [];
   // ログに残した、失敗の文。
   const logged: string[] = [];
+  // そのうち、例外として渡し、内部エラーに数えられるもの。
+  const loggedErrors: unknown[] = [];
   // PR の衝突の印を、付け外しした呼び出し。
   const conflictMarks: [string, boolean][] = [];
   // 衝突の解消も載せてよいかを聞いた呼び出し。
@@ -1194,6 +1196,7 @@ function setUp(options: Options = {}) {
     },
     logError: (message: string, error: unknown) => {
       logged.push(`${message} ${String(error)}`);
+      loggedErrors.push(error);
     },
     ids: { generate: () => "nonce" },
     wait: async (milliseconds: number) => {
@@ -1258,6 +1261,7 @@ function setUp(options: Options = {}) {
     seals,
     events,
     logged,
+    loggedErrors,
     conflictMarks,
     joinInputs,
     markerReads,
@@ -6291,13 +6295,15 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
     [
       "the conflict cannot be resolved",
       { merge: { kind: "unsupported", reasons: ["CONFLICT (binary)"] } },
+      0,
     ],
-    ["the git of the server is old", { supportsMerge: false }],
-    ["the author cannot be read", { identity: new Error("no user.name") }],
-    ["the merge fails", { merge: new Error("boom") }],
-  ] satisfies [string, Options][])(
+    ["the git of the server is old", { supportsMerge: false }, 0],
+    ["the author cannot be read", { identity: new Error("no user.name") }, 0],
+    // 見送りではなく、故障である。内部エラーに数える。
+    ["the merge fails", { merge: new Error("boom") }, 1],
+  ] satisfies [string, Options, number][])(
     "fixes only the request, and keeps the conflict mark, when %s",
-    async (_name, options) => {
+    async (_name, options, errors) => {
       const world = setUp({ ...JOINED, ...options });
 
       await world.start();
@@ -6310,12 +6316,14 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
         world.logged.some((line) =>
           line.includes("goes on without resolving the conflict"),
         ),
+        world.loggedErrors.length,
       ]).toEqual([
         "succeeded",
         [REMOTE_HEAD],
         [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
         [],
         true,
+        errors,
       ]);
     },
   );
@@ -6355,6 +6363,7 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
           world.logged.some((line) =>
             line.includes("goes back to the head of the pull request"),
           ),
+          world.loggedErrors,
         ]).toEqual([
           "succeeded",
           null,
@@ -6362,6 +6371,7 @@ describe("a revision run that also resolves a conflict that nobody asked for", (
           [`acme/blog ${BRANCH} ${NEW_COMMIT}`],
           [],
           true,
+          [],
         ]);
       },
     );

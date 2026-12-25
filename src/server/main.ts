@@ -2090,6 +2090,7 @@ const handOffReviewFindings = createHandOffReviewFindings({
   onError: errorLogOf("review_fix").errorLogger(
     "Error in handing off the review findings:",
   ),
+  countError: errorLogOf("review_fix").countError,
 });
 // 渡した指摘を直す修正の実行が push した後に、レビューの項目を、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの、指摘を渡す段の後で流す。
 const startFixRereviews = createStartFixRereviews({
@@ -2108,6 +2109,7 @@ const startFixRereviews = createStartFixRereviews({
   onError: errorLogOf("review_fix").errorLogger(
     "Error in the re-review after the fix:",
   ),
+  countError: errorLogOf("review_fix").countError,
 });
 // 失敗した実行を読む。画面の API と MCP の入口の報告と、改善の提案の見張りが、同じものを使う。
 const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
@@ -2450,9 +2452,7 @@ const apiUseCases: ApiUseCases = {
     github: githubRepositories,
     products: productRepository,
     clock: systemClock,
-    onError: errorLogOf("repositories").errorLogger(
-      "Error in the repository candidates:",
-    ),
+    log: logLine,
   }),
   getFactory,
   getMetrics,

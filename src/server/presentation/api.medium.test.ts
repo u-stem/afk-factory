@@ -663,7 +663,7 @@ beforeEach(() => {
       github,
       products: productRepository,
       clock: systemClock,
-      onError: () => undefined,
+      log: () => undefined,
     }),
     getFactory: createGetFactory({
       onFailure: () => {},

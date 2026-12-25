@@ -78,6 +78,61 @@ describe("createGhLogin", () => {
     expect(await pending).toBe(false);
   });
 
+  describe("telling why the login could not be confirmed", () => {
+    async function told(
+      command: string,
+      env: Record<string, string> = {},
+      timeoutMs = TIMEOUT_MS,
+    ) {
+      const failures: string[] = [];
+      await createGhLogin({
+        command,
+        env,
+        timeoutMs,
+        onUnread: (failure) => failures.push(failure),
+      }).check();
+      return failures;
+    }
+
+    test.each([
+      ["nothing for a login that works", "exit 0", []],
+      [
+        "a login that is not there",
+        "echo 'You are not logged into any GitHub hosts.' >&2; exit 1",
+        ["gh_unauthenticated"],
+      ],
+      [
+        "a timeout that gh reports",
+        "echo '  X Timeout trying to log in to github.com account me (keyring)' >&2; exit 1",
+        ["gh_timeout"],
+      ],
+      [
+        "a network that is cut",
+        "echo 'error connecting to api.github.com' >&2; exit 1",
+        ["gh_network"],
+      ],
+      ["an exit code that is not known", "exit 2", ["gh_unexpected"]],
+    ])("tells %s", async (_case, body, failures) => {
+      expect(await told(fakeGh(body))).toEqual(failures);
+    });
+
+    test("tells a token of the environment that GitHub rejects", async () => {
+      const command = fakeGh("echo 'HTTP 401: Bad credentials' >&2; exit 1");
+
+      expect(await told(command, { GH_TOKEN: "token-for-test" })).toEqual([
+        "gh_token_rejected",
+      ]);
+    });
+
+    test("tells a missing gh", async () => {
+      expect(await told(join(folder, "no-such-gh"))).toEqual(["gh_missing"]);
+    });
+
+    test("tells a gh that does not finish in time", async () => {
+      expect(await told(fakeGh("sleep 30"), {}, 100)).toEqual(["gh_timeout"]);
+    });
+  });
+
   test("asks for the state of the active github.com account", async () => {
     const command = fakeGh(`echo "$*" > "${folder}/args"`);
 

@@ -62,6 +62,7 @@ export async function confirmGithubConflict(
     throw new RunFailure(
       "setup_failed",
       `could not find whether the pull request already has the tip of the default branch: ${String(error)}`,
+      { cause: error },
     );
   }
   stop.check();

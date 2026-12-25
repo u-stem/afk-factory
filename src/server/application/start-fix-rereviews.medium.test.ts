@@ -327,6 +327,8 @@ type World = {
   statusReads: number;
   logs: string[];
   errors: unknown[];
+  /** 書かずに数えた例外。 */
+  counted: unknown[];
   mayStart: number;
   now: Date;
 };
@@ -371,6 +373,7 @@ function setUp(
     statusReads: 0,
     logs: [],
     errors: [],
+    counted: [],
     mayStart: 0,
     now: new Date(FIX_FINISHED.getTime() + 60_000),
   };
@@ -411,6 +414,7 @@ function setUp(
     },
     log: (message) => world.logs.push(message),
     onError: (error) => world.errors.push(error),
+    countError: (error) => world.counted.push(error),
   });
   return { world, run, waits };
 }
@@ -1418,7 +1422,7 @@ describe("errors", () => {
     expect(world.errors).toEqual([failure]);
   });
 
-  test("reports a row whose value is not valid once, and goes on", async () => {
+  test("reports a row whose value is not valid once, only counts it in the later rounds, and goes on", async () => {
     seed();
     seed({
       reviewId: "review-2",
@@ -1432,7 +1436,8 @@ describe("errors", () => {
 
     await run();
     await run();
+    await run();
 
-    expect(world.errors).toHaveLength(1);
+    expect([world.errors.length, world.counted.length]).toEqual([1, 2]);
   });
 });

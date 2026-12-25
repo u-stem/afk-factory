@@ -55,6 +55,7 @@ describe("isInternalErrorKind", () => {
     "TypeError",
     "Error ENOSPC",
     "Error, caused by SQLiteError SQLITE_FULL",
+    "Error, caused by Error, caused by Error",
   ])("accepts %s", (kind) => {
     expect(isInternalErrorKind(kind)).toBe(true);
   });
@@ -66,6 +67,7 @@ describe("isInternalErrorKind", () => {
     "Error SECRET title",
     "Error ENOSPC SECRET",
     "UNIQUE constraint failed: runs.id",
+    "Error, caused by SECRET title",
     "Error, caused by Error, caused by Error, caused by Error",
   ])("refuses %p", (kind) => {
     expect(isInternalErrorKind(kind)).toBe(false);

@@ -34,6 +34,10 @@ describe("the failures of the clones", () => {
       "git_network",
     ],
     [{ ok: false, detail: "fatal: bad object" }, "git_failed"],
+    [
+      { ok: false, detail: "origin has no default branch", empty: true },
+      undefined,
+    ],
     [{ ok: true, defaultBranch: "main", sha: "a".repeat(40) }, undefined],
   ] as const)("reads %p", (answer, kind) => {
     expect(GIT_FAILURE_JUDGES.sync?.(answer, ["acme/blog"])).toBe(kind);

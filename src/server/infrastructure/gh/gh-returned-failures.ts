@@ -14,10 +14,7 @@ import type { GithubReplies } from "@/server/application/ports/github-replies";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { GithubReviewReplies } from "@/server/application/ports/github-review-replies";
-import type {
-  GithubReviews,
-  WriteFailure,
-} from "@/server/application/ports/github-reviews";
+import type { GithubReviews } from "@/server/application/ports/github-reviews";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import { GH_FAILURES, type GhFailure } from "@/server/domain/gh-failure";
 import { isOneOf } from "@/server/domain/is-one-of";
@@ -38,31 +35,12 @@ function ofFailure(
   return answer.ok || answer.failure === "refused" ? undefined : answer.failure;
 }
 
-// 書く ports の答え。書けたか分からないことと、断られたことの理由は、答えに残っていない。
-// `rejected` は、gh を動かせなかったときと、宛先の形が違うときも含む。
-function ofOutcome(
-  answer:
-    | { readonly ok: true }
-    | { readonly ok: false; readonly outcome: WriteFailure | "gone" },
-): GhFailure | undefined {
-  if (answer.ok) return undefined;
-  switch (answer.outcome) {
-    case "rate_limited":
-      return "gh_rate_limited";
-    case "rejected":
-    case "unknown":
-      return "gh_unexpected";
-    case "gone":
-    case "pending_exists":
-    case "unresolvable":
-    case "commit_rejected":
-      return undefined;
-  }
-}
+// 書く ports と、ログインの確かめ。失敗の理由は答えに残らないので、実装が知らせる(`onUnwritten` と `onUnread`)。ここで数えると、2回になる。
+const toldByPort = (): undefined => undefined;
 
+// 作られたか分からないこと(`unknown`)だけは、理由が答えに残らないので、実装が知らせる(`onUnwritten`)。
 function ofCreation(answer: CreateRepositoryAnswer): GhFailure | undefined {
-  if (answer.ok) return undefined;
-  if (answer.outcome === "unknown") return "gh_unexpected";
+  if (answer.ok || answer.outcome === "unknown") return undefined;
   return isOneOf(GH_FAILURES, answer.code) ? answer.code : undefined;
 }
 
@@ -72,10 +50,7 @@ const REPOSITORIES: FailureJudges<GithubRepositories> = {
   findByName: ofFailure,
 };
 
-// ログインしていないことと、確かめられなかったことを、答えは分けない。
-const LOGIN: FailureJudges<GhLogin> = {
-  check: (loggedIn) => (loggedIn ? undefined : "gh_unauthenticated"),
-};
+const LOGIN: FailureJudges<GhLogin> = { check: toldByPort };
 
 const CI_EXPOSURE: FailureJudges<CiExposureSource> = { read: ofFailure };
 
@@ -100,13 +75,13 @@ const REVIEW_REPLIES: FailureJudges<GithubReviewReplies> = {
   readRole: ofFailure,
 };
 
-const REACTIONS: FailureJudges<GithubReactions> = { addEyes: ofOutcome };
+const REACTIONS: FailureJudges<GithubReactions> = { addEyes: toldByPort };
 
 const REPLIES: FailureJudges<GithubReplies> = {
-  replyToThread: ofOutcome,
-  resolveThread: ofOutcome,
-  hideReview: ofOutcome,
-  commentOnPullRequest: ofOutcome,
+  replyToThread: toldByPort,
+  resolveThread: toldByPort,
+  hideReview: toldByPort,
+  commentOnPullRequest: toldByPort,
 };
 
 const ISSUES: FailureJudges<GithubIssues> = {
@@ -114,8 +89,8 @@ const ISSUES: FailureJudges<GithubIssues> = {
   createLabel: ofFailure,
   readIssueStates: ofFailure,
   readIssueChanges: ofFailure,
-  commentOnIssue: ofOutcome,
-  closeIssue: ofOutcome,
+  commentOnIssue: toldByPort,
+  closeIssue: toldByPort,
 };
 
 const MERGE_CHECKS: FailureJudges<GithubMergeChecks> = {
@@ -128,9 +103,9 @@ const REVIEWS: FailureJudges<GithubReviews> = {
   readViewerReviews: ofFailure,
   readDiff: ofFailure,
   readDiffAt: ofFailure,
-  createReview: ofOutcome,
+  createReview: toldByPort,
   readReviewComments: ofFailure,
-  setStatus: ofOutcome,
+  setStatus: toldByPort,
 };
 
 const REPOSITORY_CREATOR: FailureJudges<ExtensionRepositoryCreator> = {

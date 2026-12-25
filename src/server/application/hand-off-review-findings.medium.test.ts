@@ -252,6 +252,8 @@ type World = {
   reads: number;
   logs: string[];
   errors: unknown[];
+  /** 書かずに数えた例外。 */
+  counted: unknown[];
   mayStart: number;
   ids: number;
   /** 投稿の関所の答え。通すなら undefined。 */
@@ -304,6 +306,7 @@ function setUp(
     reads: 0,
     logs: [],
     errors: [],
+    counted: [],
     mayStart: 0,
     ids: 0,
     hold: undefined,
@@ -417,6 +420,7 @@ function setUp(
       },
       log: (message) => world.logs.push(message),
       onError: (error) => world.errors.push(error),
+      countError: (error) => world.counted.push(error),
     });
   return { world, store, holds, round: build(), build };
 }
@@ -926,18 +930,17 @@ describe("the rows that cannot be read", () => {
     expect([world.errors.length, request()?.entries.length]).toEqual([1, 2]);
   });
 
-  test("hands the error of the same row to the callback once, however many rounds pass", async () => {
+  test("hands the error of the same row to the callback once, and only counts it in the later rounds", async () => {
+    const error = new Error("bad row");
     const { world, round } = setUp({
-      listUndecided: () => [
-        { kind: "invalid", runId: "bad", error: new Error("bad row") },
-      ],
+      listUndecided: () => [{ kind: "invalid", runId: "bad", error }],
     });
 
     await round();
     await round();
     await round();
 
-    expect(world.errors).toHaveLength(1);
+    expect([world.errors, world.counted]).toEqual([[error], [error, error]]);
   });
 
   test("hands the error of each row to the callback once", async () => {

@@ -352,6 +352,9 @@ function setUp() {
     onError: (error) => {
       throw error;
     },
+    countError: (error) => {
+      throw error;
+    },
   });
   const replyStore = createSqliteReplyPostStore(db);
   replyStore.enabledAt(ENABLED);

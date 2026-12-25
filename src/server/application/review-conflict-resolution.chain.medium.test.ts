@@ -301,6 +301,9 @@ function setUp(duringReview: () => void = () => undefined) {
     onError: (error) => {
       throw error;
     },
+    countError: (error) => {
+      throw error;
+    },
   });
   const startRereviews = createStartFixRereviews({
     settings: { get: () => SETTINGS },
@@ -328,6 +331,9 @@ function setUp(duringReview: () => void = () => undefined) {
     onMayStart: () => undefined,
     log: () => undefined,
     onError: (error) => {
+      throw error;
+    },
+    countError: (error) => {
       throw error;
     },
   });

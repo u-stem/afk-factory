@@ -24,14 +24,14 @@ describe("the failures of the gh ports", () => {
     ).toBeUndefined();
   });
 
-  test.each<[WriteFailure, ReturnedFailure | undefined]>([
-    ["rejected", "gh_unexpected"],
-    ["unknown", "gh_unexpected"],
-    ["rate_limited", "gh_rate_limited"],
-    ["pending_exists", undefined],
-    ["unresolvable", undefined],
-    ["commit_rejected", undefined],
-  ])("reads a write that was %s as %s", (outcome, kind) => {
+  test.each<WriteFailure>([
+    "rejected",
+    "unknown",
+    "rate_limited",
+    "pending_exists",
+    "unresolvable",
+    "commit_rejected",
+  ])("leaves a write that was %s to the port, which tells it", (outcome) => {
     const input = {
       repository: "acme/blog",
       sha: "a".repeat(40),
@@ -42,37 +42,24 @@ describe("the failures of the gh ports", () => {
 
     expect(
       GH_FAILURE_JUDGES.reviews.setStatus({ ok: false, outcome }, [input]),
-    ).toBe(kind);
-  });
-
-  test("does not count a thread that is gone", () => {
-    expect(
-      GH_FAILURE_JUDGES.replies.resolveThread({ ok: false, outcome: "gone" }, [
-        { threadId: "PRRT_1" },
-      ]),
     ).toBeUndefined();
   });
 
-  test("does not count what was written", () => {
-    expect(
-      GH_FAILURE_JUDGES.reactions.addEyes({ ok: true }, [
-        { subjectId: "IC_1" },
-      ]),
-    ).toBeUndefined();
-  });
-
-  test("does not count a login that works", () => {
-    expect(GH_FAILURE_JUDGES.login.check(true, [])).toBeUndefined();
-  });
+  test.each([true, false])(
+    "leaves a login check that answered %p to the port",
+    (loggedIn) => {
+      expect(GH_FAILURE_JUDGES.login.check(loggedIn, [])).toBeUndefined();
+    },
+  );
 });
 
 describe("the failures of a repository creation", () => {
   const { createPrivate } = GH_FAILURE_JUDGES.repositoryCreator;
 
-  test("counts a creation whose end is not known", () => {
-    expect(createPrivate({ ok: false, outcome: "unknown" }, ["a/b"])).toBe(
-      "gh_unexpected",
-    );
+  test("leaves a creation whose end is not known to the port, which tells it", () => {
+    expect(
+      createPrivate({ ok: false, outcome: "unknown" }, ["a/b"]),
+    ).toBeUndefined();
   });
 
   test("keeps the kind of a gh that failed", () => {

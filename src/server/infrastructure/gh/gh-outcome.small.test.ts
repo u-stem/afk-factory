@@ -4,8 +4,10 @@ import type { GhFailure } from "@/server/domain/gh-failure";
 import {
   judgeGraphql,
   refusalsOf,
+  tellUnwritten,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
+import type { CappedCommandResult } from "@/server/infrastructure/process/spawn-command";
 
 describe("usesEnvToken", () => {
   test.each([
@@ -20,6 +22,69 @@ describe("usesEnvToken", () => {
     ["empty values", { GH_TOKEN: "", GITHUB_TOKEN: "" }],
   ])("finds no token in the environment (%s)", (_case, env) => {
     expect(usesEnvToken(env)).toBe(false);
+  });
+});
+
+describe("tellUnwritten", () => {
+  function told(result: CappedCommandResult, envToken = false) {
+    const failures: GhFailure[] = [];
+    tellUnwritten((failure) => failures.push(failure), result, envToken);
+    return failures;
+  }
+
+  function graphqlErrors(...types: string[]) {
+    return {
+      exitCode: 1,
+      stdout: JSON.stringify({ errors: types.map((type) => ({ type })) }),
+      stderr: "gh: message\n",
+    };
+  }
+
+  function failed(stderr: string, exitCode = 1) {
+    return { exitCode, stdout: "", stderr };
+  }
+
+  test.each<[string, CappedCommandResult, GhFailure]>([
+    ["a gh that is not there", "not_started", "gh_missing"],
+    ["a timeout", "stopped", "gh_timeout"],
+    ["an output that is too large", "too_large", "gh_unexpected"],
+    ["a login that is needed", failed("", 4), "gh_unauthenticated"],
+    ["an answer that cannot be read", failed("", 0), "gh_unexpected"],
+    ["a GraphQL rate limit", graphqlErrors("RATE_LIMITED"), "gh_rate_limited"],
+    [
+      "a refusal together with an error that is not known",
+      graphqlErrors("FORBIDDEN", "INTERNAL"),
+      "gh_unexpected",
+    ],
+    ["too many requests", failed("gh: HTTP 429"), "gh_rate_limited"],
+    [
+      "a rate limit by HTTP 403",
+      failed("gh: API rate limit exceeded (HTTP 403)"),
+      "gh_rate_limited",
+    ],
+    [
+      "a token that is rejected",
+      failed("gh: Bad credentials (HTTP 401)"),
+      "gh_unauthenticated",
+    ],
+    ["a failure of GitHub", failed("gh: Bad Gateway (HTTP 502)"), "gh_network"],
+    ["an error that is not known", failed("something odd"), "gh_unexpected"],
+  ])("tells %s", (_case, result, failure) => {
+    expect(told(result)).toEqual([failure]);
+  });
+
+  test("tells a token of the environment that is rejected", () => {
+    expect(told(failed("gh: Bad credentials (HTTP 401)"), true)).toEqual([
+      "gh_token_rejected",
+    ]);
+  });
+
+  test.each<[string, CappedCommandResult]>([
+    ["GraphQL", graphqlErrors("NOT_FOUND", "FORBIDDEN")],
+    ["HTTP 403", failed("gh: Forbidden (HTTP 403)")],
+    ["HTTP 422", failed("gh: Unprocessable Entity (HTTP 422)")],
+  ])("does not tell what GitHub refused by %s", (_case, result) => {
+    expect(told(result)).toEqual([]);
   });
 });
 

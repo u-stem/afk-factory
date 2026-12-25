@@ -35,7 +35,9 @@ function ofDetail(
 
 /** 複製の git のうち、GitHub とつなぐメソッドの、失敗の種類の読み方。ほかのメソッドの失敗は、例外で届く。 */
 export const GIT_FAILURE_JUDGES: Partial<FailureJudges<GitWorkspace>> = {
-  sync: ofDetail,
+  // 空のリポジトリ(`empty`)は、通信も git も失敗していない。
+  sync: (answer) =>
+    !answer.ok && answer.empty === true ? undefined : ofDetail(answer),
   pullRequestCommits: ofDetail,
   fetchPullRequestHead: ofDetail,
 };
