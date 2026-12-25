@@ -148,9 +148,9 @@ type Options = {
   /** 並んでいる依頼。 */
   readonly queued?: ChangeRequest;
   /** 実行を始めた依頼。新しい順。 */
+  readonly startedRequests?: readonly ChangeRequest[];
   /** 人の依頼を挟まない修正の回数の上限。省くと、既定。 */
   readonly automatedRevisionLimit?: number;
-  readonly startedRequests?: readonly ChangeRequest[];
   /** ファクトリーが最後に push したコミット。省くと `PUSHED`。 */
   readonly lastPushed?: string | null;
   /** 実行ごとの、push したコミット。 */
