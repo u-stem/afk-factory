@@ -237,44 +237,6 @@ export const STAGE_STARTS: readonly StageStart[] = [
   ),
 ];
 
-/**
- * 既定と違う上限だけを、保存する形にする。
- *
- * @param settings 工程の上限の設定。
- * @returns 既定と違う項目。すべて既定なら null。
- */
-export function stageLimitOverrides(
-  settings: StageLimitSettings,
-): Partial<StageLimitSettings> | null {
-  const changed = STAGE_LIMIT_KEYS.filter(
-    (key) => settings[key] !== DEFAULT_STAGE_LIMIT_SETTINGS[key],
-  );
-  return changed.length === 0
-    ? null
-    : Object.fromEntries(changed.map((key) => [key, settings[key]]));
-}
-
-/**
- * 保存した上書きを、既定に重ねる。
- *
- * 知らないキーは無視し、正の有限の数でない値は、そのキーだけ既定にする。読めない値を、無制限にしないため。
- * 範囲は見ない。後で範囲を変えても、保存した値がそのまま効くようにするため。
- *
- * @param stored 保存した値。組でなければ、すべて既定にする。
- */
-export function restoreStageLimits(stored: unknown): StageLimitSettings {
-  const saved = new Map<string, unknown>(
-    typeof stored === "object" && stored !== null ? Object.entries(stored) : [],
-  );
-  const overrides = STAGE_LIMIT_KEYS.flatMap((key) => {
-    const value = saved.get(key);
-    return typeof value === "number" && Number.isFinite(value) && value > 0
-      ? [[key, value] as const]
-      : [];
-  });
-  return { ...DEFAULT_STAGE_LIMIT_SETTINGS, ...Object.fromEntries(overrides) };
-}
-
 /** 要件か設計の工程が、金額か時間の上限で実行を失敗にしたときの、届いた上限。額は持たない。後で設定を変えても、食い違わないようにするため。 */
 export type LimitStop = {
   readonly stage: GateDocument;

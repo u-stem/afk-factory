@@ -178,6 +178,7 @@ type World = {
   queuesFix: boolean;
   /** 前に始めた、CI の修正の数。 */
   fixed: number;
+  ciFixLimit: number;
   /** 項目に、修正の依頼が並んでいるか。 */
   queued: boolean;
   /** 修正の依頼を並べた失敗。 */
@@ -216,6 +217,7 @@ function setUp(change: Partial<World> = {}) {
     recordsRerun: true,
     queuesFix: true,
     fixed: 0,
+    ciFixLimit: CI_FIX_LIMIT,
     queued: false,
     fixes: [],
     failingRepository: undefined,
@@ -259,7 +261,11 @@ function setUp(change: Partial<World> = {}) {
         findById: (id) => (world.itemGone ? undefined : { ...ITEM, id }),
       },
       settings: {
-        get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun: world.autoRun }),
+        get: () => ({
+          ...DEFAULT_FACTORY_SETTINGS,
+          autoRun: world.autoRun,
+          ciFixLimit: world.ciFixLimit,
+        }),
       },
       clock: { now: () => new Date(now) },
       hold: { active: () => world.held },
@@ -1348,6 +1354,20 @@ describe("a failed CI that the pull request caused", () => {
     expect(writes).toEqual([["repair-1", "ci_fix_limit"]]);
     expect(prompts).toEqual([]);
   });
+
+  test.each([
+    [1, 1, [["repair-1", "ci_fix_limit"]]],
+    [CI_FIX_LIMIT, CI_FIX_LIMIT + 1, [CLEARED, FIX]],
+  ])(
+    "after %s fixes, follows the limit of %s in the settings",
+    async (fixed, ciFixLimit, expected) => {
+      const { round, writes } = setUp({ fixed, ciFixLimit });
+
+      await round();
+
+      expect<unknown>(writes).toEqual(expected);
+    },
+  );
 
   test("is still fixed one below the limit", async () => {
     const { round, writes } = setUp({ fixed: CI_FIX_LIMIT - 1 });

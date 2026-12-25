@@ -109,7 +109,6 @@ import type { FactorySettings } from "@/server/domain/factory-settings";
 import { patternOf } from "@/server/domain/flow-pattern";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
-import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
   nextWorkItem,
   resumeOrder,
@@ -336,7 +335,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 修正の実行の行を足すことと、依頼が実行を指すことと、作業項目を確認待ちから進行中にすることは、1つのトランザクションで行う。
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
  * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
- * 調査には、確認待ちの調査の数の上限がある(`INVESTIGATION_REPORTED_LIMIT`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
+ * 調査には、確認待ちの調査の数の上限がある(設定の `reportedInvestigationLimit`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
  * 設計で分けたサブ項目は、頼る前のサブ項目がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブ項目も、マージされていないとみなす。完全に消した前のサブ項目は、待たない。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
@@ -898,7 +897,7 @@ function investigationBacklogFull(
   return (
     flowOf(candidate.kind) === "investigation" &&
     deps.workItems.countByStatus("reported", kindsOfFlow("investigation")) >=
-      INVESTIGATION_REPORTED_LIMIT
+      deps.settings.get().reportedInvestigationLimit
   );
 }
 

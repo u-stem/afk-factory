@@ -222,6 +222,7 @@ function setUp() {
     },
     pause: async () => undefined,
     holds: createCommentIntakeHolds(),
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     backoff: createQueryBackoff(),
     clock: { now: () => now },
     idGenerator: { generate: () => `id-${(counter += 1)}` },

@@ -36,7 +36,6 @@ import {
   ADDABLE_KINDS,
   DEFAULT_WORK_ITEM_KIND,
   DESCRIPTION_MAX_LENGTH,
-  MCP_OPEN_ITEM_LIMIT,
   TITLE_MAX_LENGTH,
   UNFINISHED_WORK_ITEM_STATUSES,
 } from "@/server/domain/work-item";
@@ -134,6 +133,8 @@ export type McpUseCases = Pick<
   /** 繰り返している失敗。リポジトリと失敗の種類で分け、失敗した検証の名前は持たない。 */
   readonly getRepeatedFailuresByKind: GetRepeatedFailures;
   readonly addWorkItem: AddMcpWorkItem;
+  /** 効いている、足せる数の上限(設定の `mcpOpenItemLimit`)。要求ごとに読み、`add_work_item` の説明に書く。 */
+  readonly openItemLimit: () => number;
   /** 登録の前の確かめ。MCP の入口の分だけ、数を抑える(`READINESS_MCP_LIMIT`)。 */
   readonly checkWorkItemReadiness: CheckMcpWorkItemReadiness;
   readonly deleteWorkItem: DeleteMcpWorkItem;
@@ -457,12 +458,11 @@ const descriptionInput = z
 
 const LENGTH_LIMITS = `The title is at most ${TITLE_MAX_LENGTH} characters (after trimming) and the description at most ${DESCRIPTION_MAX_LENGTH} characters, counted as the user sees them (an emoji is one character).`;
 
-// 確かめと追加の上限も、domain の値から作った文で伝える。文書の数との食い違いは、`tools/doc-check/documented-values.medium.test.ts` が見つける。
+// 確かめの上限も、domain の値から作った文で伝える。追加の上限は設定で変わるので、要求ごとに、`add_work_item` の説明に書く。文書の数との食い違いは、`tools/doc-check/documented-values.medium.test.ts` が見つける。
 const MS_PER_SECOND = 1000;
 const READINESS_COST = `up to ${READINESS_MCP_LIMIT.timeoutMs / MS_PER_SECOND} seconds and about ${READINESS_LIMITS.budgetUsd} USD for one check`;
 // 窓の単位(1時間)は文に書く。窓の長さが変わったら、`mcp.small.test.ts` が失敗して、単位の直しを求める。
 const READINESS_CAP = `only ${READINESS_MCP_LIMIT.calls} checks per hour are accepted through this tool`;
-const OPEN_ITEM_CAP = `At most ${MCP_OPEN_ITEM_LIMIT} unfinished items added through this tool can exist at once`;
 
 const causedByInput = entityId.describe(
   "Full UUID of the work item that caused the bug (id from list_work_items).",
@@ -875,7 +875,7 @@ function registerTools(
     "add_work_item",
     {
       title: "Add a work item",
-      description: `Add a work item to the queue. The factory works on it in the product's repository. A feature, bug, chore or setup item is implemented and opened as a pull request, which the user reviews and merges. An investigation item (kind investigation) only researches the question in the title and description: it changes nothing on GitHub, and the user reads and confirms its result on the screen; the result text is never returned by any tool. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. For a feature, bug or chore item, the factory judges once, from the title and description and before the item starts, whether to write requirements or a design first; this entry cannot choose that, and update_work_item and retry_work_item do not make it judge again. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. To start it only after a given time, pass startAfter: the item stays queued (startBlocker scheduled) until then, and the items behind it can start first. A time in the past or too far ahead fails with invalid_value on startAfter. ${OPEN_ITEM_CAP}; beyond that it fails with reason too_many_open_items. Returns the id, the number and the status of the new item.`,
+      description: `Add a work item to the queue. The factory works on it in the product's repository. A feature, bug, chore or setup item is implemented and opened as a pull request, which the user reviews and merges. An investigation item (kind investigation) only researches the question in the title and description: it changes nothing on GitHub, and the user reads and confirms its result on the screen; the result text is never returned by any tool. Write only what the user asked for. ${LENGTH_LIMITS} kind defaults to feature. For a feature, bug or chore item, the factory judges once, from the title and description and before the item starts, whether to write requirements or a design first; this entry cannot choose that, and update_work_item and retry_work_item do not make it judge again. If auto-run is on, a queued item can start before the user has looked at it: pass hold=true to park it first, and release it later with release_work_item. To start it only after a given time, pass startAfter: the item stays queued (startBlocker scheduled) until then, and the items behind it can start first. A time in the past or too far ahead fails with invalid_value on startAfter. At most ${useCases.openItemLimit()} unfinished items added through this tool can exist at once; beyond that it fails with reason too_many_open_items. Returns the id, the number and the status of the new item.`,
       inputSchema: addInput,
       outputSchema: addedItem,
       annotations: STARTS_WORK_EACH_TIME,

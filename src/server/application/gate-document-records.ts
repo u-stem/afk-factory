@@ -1,3 +1,4 @@
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -195,7 +196,7 @@ export function currentRedosOf(
  * どちらでも、「再開」を押していないことと、この流れで頼めるやり直しの上限に達していないことが要る(`currentRedosOf`)。
  * 作業項目が止まっているか、着手のコミットがあるかは、頼みを受ける側が確かめる。
  *
- * @param deps 要件と設計の保存先と、やり直しの保存先。
+ * @param deps 要件と設計の保存先と、やり直しの保存先と、上限(`gateRedoLimit`)を読む設定の保存先。
  * @param run 止めた実行。
  * @param pattern 実行のパターン(`patternOfRun`)。
  * @param document やり直す文書。
@@ -204,7 +205,9 @@ export function currentRedosOf(
  */
 export function redoableGateOf(
   deps: Parameters<typeof currentRedosOf>[0] &
-    Parameters<typeof findDocument>[0],
+    Parameters<typeof findDocument>[0] & {
+      readonly settings: Pick<FactorySettingsRepository, "get">;
+    },
   run: Pick<
     Run,
     | "id"
@@ -239,7 +242,10 @@ export function redoableGateOf(
   const approved = documentApproved(recorded);
   if (
     (atOwnGate ? approved : !approved && !combined) ||
-    !mayRedo(currentRedosOf(deps, pattern, document, owner).length)
+    !mayRedo(
+      currentRedosOf(deps, pattern, document, owner).length,
+      deps.settings.get().gateRedoLimit,
+    )
   ) {
     return undefined;
   }

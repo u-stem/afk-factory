@@ -1289,6 +1289,23 @@ describe("the reasons that nothing is handed off", () => {
     },
   );
 
+  test.each([
+    ["at a limit that was lowered", ["label"], 1, "limit_reached"],
+    ["under a raised limit", ["label", "fix", "fix"], 4, "handed_off"],
+  ] as const)(
+    "follows the limit of the fixes of the settings (%s)",
+    async (_name, triggers, findingFixLimit, outcome) => {
+      addHandedOffReviews(triggers, "fix");
+      reportWithMust();
+      const { world, store, round } = setUp();
+      world.settings = { ...world.settings, findingFixLimit };
+
+      await round();
+
+      expect(store.findByRunId("run-review")?.outcome).toBe(outcome);
+    },
+  );
+
   test("records minor findings of a re-review that a reply started, after two rounds were handed off", async () => {
     addHandedOffReviews(["label", "fix"], "reply");
 

@@ -16,7 +16,6 @@ import { createWorkItemAssembler } from "@/server/application/work-item-assemble
 import {
   declineReasonOfErrors,
   type GithubIssue,
-  ISSUE_OPEN_ITEM_LIMIT,
   type IssueDeclineReason,
   issueKindOf,
   type IssueRoute,
@@ -53,7 +52,7 @@ type Candidate = {
  * 5. Issue ごとに、付いている使うラベルを、ラベルごとに確かめ、行き先を決める(`judgeIssue`)。足せるラベルがなければ、断った理由を記録する。理由を、ラベルを付けた本人に知らせるかも、記録する(`shouldNoticeDecline`)
  * 6. 作業項目にするタイトルと説明を決める(`issueTextFor`)。本文を書いたのがログインしているユーザーだけなら、書かれた本文を整える。それ以外は、GitHub が描いた本文の見える文にする。描いた本文がなければ、確かめられないものとして断る
  *    作業項目の決まりに合うかは、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
- * 7. 終わっていない、Issue から足した作業項目が上限(`ISSUE_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
+ * 7. 終わっていない、Issue から足した作業項目が上限(設定の `issueOpenItemLimit`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
  * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、着手待ちの末尾に並ぶ。
@@ -258,7 +257,7 @@ export function createAddGithubIssues(deps: {
       // 上限に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる。
       if (
         deps.workItems.countUnfinishedBySource("github_issue") >=
-        ISSUE_OPEN_ITEM_LIMIT
+        deps.settings.get().issueOpenItemLimit
       ) {
         left += 1;
         continue;
@@ -282,7 +281,7 @@ export function createAddGithubIssues(deps: {
     if (left > 0) {
       note(
         `left|${route.repository}`,
-        `Left ${left} Issue(s) of ${route.repository} for a later round: ${ISSUE_OPEN_ITEM_LIMIT} work items from Issues are not finished`,
+        `Left ${left} Issue(s) of ${route.repository} for a later round: ${deps.settings.get().issueOpenItemLimit} work items from Issues are not finished`,
       );
     } else {
       forget(`left|${route.repository}`);

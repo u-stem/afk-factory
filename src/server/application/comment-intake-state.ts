@@ -1,4 +1,5 @@
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import {
   automatedStreak,
   type CommentHold,
@@ -13,7 +14,7 @@ import {
  * 並んでいる依頼が、画面か CLI で打った中身を持つときは、数え直す。
  * 状態の API が読むたびに調べる。確認待ちの項目だけなので、数が少ないため。
  *
- * @param deps 修正依頼の保存先。
+ * @param deps 修正依頼の保存先と、続ける回数の上限を読む設定の保存先。
  * @param workItemId 作業項目の ID。
  * @param originRunId 今の PR を作った実行。ほかの PR の依頼は、数えない。
  * @param hold GitHub を読んで決めた、止めている理由(先頭が違う、コメントが読み切れない)。止めていなければ null。
@@ -26,6 +27,7 @@ export function commentIntakeOf(
       ChangeRequestRepository,
       "listMarksByPullRequest"
     >;
+    readonly settings: Pick<FactorySettingsRepository, "get">;
   },
   workItemId: string,
   originRunId: string,
@@ -43,6 +45,7 @@ export function commentIntakeOf(
   const queued = marks.find((mark) => mark.runId === null && !mark.withdrawn);
   return judgeCommentIntake({
     streak: automatedStreak(marks.filter((mark) => mark.runId !== null)),
+    limit: deps.settings.get().automatedRevisionLimit,
     queuedHasHumanEntry: queued?.hasHumanEntry ?? false,
     hold,
   });

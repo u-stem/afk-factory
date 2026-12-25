@@ -4,10 +4,8 @@ import {
   DEFAULT_STAGE_LIMIT_SETTINGS,
   limitStopOfFailure,
   readLimitStop,
-  restoreStageLimits,
   STAGE_LIMIT_KEYS,
   STAGE_LIMIT_RULES,
-  stageLimitOverrides,
   stageLimitsOf,
 } from "@/server/domain/stage-limits";
 
@@ -51,45 +49,6 @@ describe("stageLimitsOf", () => {
         prePrReviewTotalTimeMinutes: 5,
       }).prePrReviewTotal,
     ).toEqual({ capUsd: 8, capMs: 600_000 });
-  });
-});
-
-describe("the saved form of the stage limits", () => {
-  test("is null when every limit is the default", () => {
-    expect(stageLimitOverrides(DEFAULT_STAGE_LIMIT_SETTINGS)).toBeNull();
-  });
-
-  test("holds only the limits that differ", () => {
-    expect(
-      stageLimitOverrides({
-        ...DEFAULT_STAGE_LIMIT_SETTINGS,
-        mockupTimeMinutes: 3,
-      }),
-    ).toEqual({ mockupTimeMinutes: 3 });
-  });
-
-  test("is laid over the defaults", () => {
-    expect(restoreStageLimits({ mockupTimeMinutes: 3 })).toEqual({
-      ...DEFAULT_STAGE_LIMIT_SETTINGS,
-      mockupTimeMinutes: 3,
-    });
-  });
-
-  test("keeps a saved value outside the range of today", () => {
-    expect(
-      restoreStageLimits({ mockupTimeMinutes: 900 }).mockupTimeMinutes,
-    ).toBe(900);
-  });
-
-  test.each([
-    ["null", null],
-    ["a text", "x"],
-    ["an unknown key", { oldBudgetUsd: 3 }],
-    ["zero", { designBudgetUsd: 0 }],
-    ["a text value", { designBudgetUsd: "8" }],
-    ["infinity", { designBudgetUsd: Number.POSITIVE_INFINITY }],
-  ])("falls back to the default for %s", (_name, stored) => {
-    expect(restoreStageLimits(stored)).toEqual(DEFAULT_STAGE_LIMIT_SETTINGS);
   });
 });
 

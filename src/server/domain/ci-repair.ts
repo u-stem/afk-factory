@@ -73,7 +73,7 @@ export function isCiFailureCause(value: unknown): value is CiFailureCause {
  * - `base_not_default`: PR の取り込み先が、既定のブランチだと確かめられない
  * - `head_unverified`: PR の先頭が、ファクトリーが最後に push したコミットだと確かめられない
  * - `review_state_unsafe`: PR が承認済みか、自動マージが設定されているか、どちらかを読めない
- * - `ci_fix_limit`: 人の依頼を挟まない、CI の失敗の修正が、上限(`CI_FIX_LIMIT`)まで続いている
+ * - `ci_fix_limit`: 人の依頼を挟まない、CI の失敗の修正が、上限(設定の `ciFixLimit`)まで続いている
  * - `limit_reached`: 人の依頼を挟まない修正が、上限まで続いている
  * - `findings_not_fixed`: この先頭のレビューの指摘が、修正に渡らないか、渡っても push されていない
  * - `review_unsent`: 人が送るか捨てるかを決めるレビュー(下書き、未送信のもの)が、GitHub に残っている
@@ -205,7 +205,7 @@ export function ciRepairActor(repair: {
     : "factory";
 }
 
-/** 1つの PR で、人の依頼を挟まずに続けて始められる、CI の失敗の修正の数の上限。 */
+/** 1つの PR で、人の依頼を挟まずに続けて始められる、CI の失敗の修正の数の上限の既定。設定で変えられる(`count-limits.ts`)。 */
 export const CI_FIX_LIMIT = 2;
 
 /**
@@ -333,6 +333,8 @@ export type CiRepairFacts = {
   readonly commentIntake: CommentIntakeState;
   /** 人の依頼を挟まずに続いた、CI の失敗の修正の数(`ciFixStreak`)。 */
   readonly ciFixes: number;
+  /** 続けて始められる、CI の失敗の修正の数の上限(設定の `ciFixLimit`)。 */
+  readonly ciFixLimit: number;
   /**
    * PR のレビューの様子。
    *
@@ -361,7 +363,7 @@ function heldBy(
       facts.defaultBranch === null || facts.baseRefName !== facts.defaultBranch,
     head_unverified: facts.headSha !== facts.pushedSha,
     review_state_unsafe: facts.approved !== false || facts.autoMerge !== false,
-    ci_fix_limit: facts.ciFixes >= CI_FIX_LIMIT,
+    ci_fix_limit: facts.ciFixes >= facts.ciFixLimit,
     limit_reached: facts.commentIntake === "paused_limit",
     findings_not_fixed: facts.review === "not_fixed",
     review_unsent: facts.review === "unsent",

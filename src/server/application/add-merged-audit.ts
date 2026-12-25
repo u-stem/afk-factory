@@ -12,11 +12,11 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
   AUDIT_MAX_TRIES,
-  AUDIT_OPEN_ITEM_LIMIT,
+  AUDIT_SAMPLE_WINDOW_MS,
   AUDIT_WINDOW_MS,
-  type AuditBasis,
   auditBasisOf,
   type AuditChoice,
+  type AuditReason,
   chooseAudits,
   mayAudit,
 } from "@/server/domain/merged-audit";
@@ -26,14 +26,14 @@ export type AddMergedAudit = () => Promise<void>;
 /**
  * マージされた、ファクトリー自身の PR を1件選び、見直す調査の項目として足すユースケースを作る。
  *
- * 足す理由は2つある(`AuditBasis`)。危険度が高い PR の監査(`high_risk`)と、1日に1件の抜き取り(`sample`)である。
+ * 足す理由は2つある(`AuditBasis`)。危険度が高い PR の監査(`high_risk`)と、抜き取り(`sample`)である。
  * 1回分の流れは、次のとおりである。
  * 1. 設定の「マージした PR の監査」(`mergedAudit`)が切れていれば、何も読まずに終える
- * 2. 終わっていない監査が、上限(`AUDIT_OPEN_ITEM_LIMIT`)に達していれば、何も読まずに終える。足す理由を問わない
+ * 2. 終わっていない監査が、上限(設定の `auditOpenItemLimit`)に達していれば、何も読まずに終える。足す理由を問わない
  * 3. 期間(`AUDIT_WINDOW_MS`)の中にマージされ、まだ監査していない PR を読み、危険度の高い順、同じなら新しい順に、足す先が決まるものを並べる(`chooseAudits`)。なければ終える
  * 4. 先頭から、足せるまで、1件ずつ試す。試すのは、`AUDIT_MAX_TRIES` 件までである
  *    - 足す理由は、PR の危険度の段階が高なら `high_risk`、ほかは `sample` である(`auditBasisOf`)
- *    - 理由に照らして足してはいけないとき(`mayAudit`)は、読まずに次の PR を試す。抜き取りは、前の抜き取りから間隔(`AUDIT_MIN_INTERVAL_MS`)が過ぎていなければ、足さない
+ *    - 理由に照らして足してはいけないとき(`mayAudit`)は、読まずに次の PR を試す。抜き取りは、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した数が、1日の数の上限(設定の `auditDailySampleLimit`)に達していれば、足さない
  *    - 記録を読めないか、例外になったか、作業項目の決まりに合わない PR は、記録して、次の PR を試す
  *    - 毎回、同じ PR で止まらないため
  * 5. 決まった文のタイトルと説明を、いまある改善案を添えて作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
@@ -96,25 +96,28 @@ export function createAddMergedAudit(deps: {
   return async () => {
     if (deps.isStopped()) return;
     try {
-      if (!deps.settings.get().mergedAudit) return;
+      const settings = deps.settings.get();
+      if (!settings.mergedAudit) return;
+      const limits = {
+        openItems: settings.auditOpenItemLimit,
+        dailySamples: settings.auditDailySampleLimit,
+      };
       const now = deps.clock.now();
       const openCount = deps.workItems.countUnfinishedBySource("audit");
-      if (openCount >= AUDIT_OPEN_ITEM_LIMIT) return;
-      const latestSampledAt = deps.audits.latestSampledAt();
+      if (openCount >= limits.openItems) return;
+      const sampledCount = deps.audits.countSampledAfter(
+        now.getTime() - AUDIT_SAMPLE_WINDOW_MS,
+      );
       const choices = chooseAudits({
         candidates: deps.audits.listCandidates(now.getTime() - AUDIT_WINDOW_MS),
         repositories: deps.products.listRegisteredRepositories(),
       });
       let warned = false;
       for (const choice of choices.slice(0, AUDIT_MAX_TRIES)) {
-        const basis = auditBasisOf(choice.candidate.risk);
-        if (!mayAudit({ openCount, latestSampledAt, basis, now })) {
-          // 前の抜き取りの時刻が、今より先のときは、時計が追いつくまで足さない。止まった理由を、回に1度だけ残す。
-          if (
-            !warned &&
-            latestSampledAt !== null &&
-            latestSampledAt.getTime() > now.getTime()
-          ) {
+        const reason = { basis: auditBasisOf(choice.candidate.risk), limits };
+        if (!mayAudit(reason, { openCount, sampledCount })) {
+          // 足した時刻が今より先の抜き取りは、時計が追いつくまで、1日の数に入り続ける。止まった理由を、回に1度だけ残す。
+          if (!warned && deps.audits.countSampledAfter(now.getTime()) > 0) {
             warned = true;
             deps.log(
               "Skipped the audit: the time of the last audit is later than now",
@@ -123,7 +126,7 @@ export function createAddMergedAudit(deps: {
           continue;
         }
         try {
-          if (attempt(choice, basis) !== "skipped") return;
+          if (attempt(choice, reason) !== "skipped") return;
         } catch (error) {
           // この PR は、記録に読めない値があるなどで足せない。次の PR を試す。
           reportOnce(
@@ -141,7 +144,7 @@ export function createAddMergedAudit(deps: {
   // 1件を足してみる。足したか、足してはいけない状態になったか、止められたときは、回を終える(`ended`)。この PR だけ足せないときは `skipped`。
   function attempt(
     choice: AuditChoice,
-    basis: AuditBasis,
+    reason: AuditReason,
   ): "ended" | "skipped" {
     const name = `${choice.repository}#${choice.candidate.prNumber}`;
     const prepared = prepareMergedAuditItem({ ...deps, assembler }, choice);
@@ -160,11 +163,11 @@ export function createAddMergedAudit(deps: {
     if (deps.isStopped()) return "ended";
     const { added } = writeMergedAuditItem(
       { ...deps, assembler },
-      { fields: prepared.fields, choice, basis },
+      { fields: prepared.fields, choice, reason },
     );
     deps.log(
       added
-        ? `Added an audit of ${name} (basis: ${basis})`
+        ? `Added an audit of ${name} (basis: ${reason.basis})`
         : `Skipped the audit of ${name}: another audit was added first`,
     );
     return "ended";

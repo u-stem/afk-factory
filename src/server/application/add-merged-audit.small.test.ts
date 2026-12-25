@@ -3,9 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
-  AUDIT_MIN_INTERVAL_MS,
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import {
+  AUDIT_SAMPLE_WINDOW_MS,
   AUDIT_WINDOW_MS,
   type AuditCandidate,
   type AuditEvidence,
@@ -59,6 +62,10 @@ type Options = {
   evidence?: AuditEvidence | undefined;
   /** 実行の ID ごとの記録。`throw` は、読むと例外になる。ないものは `evidence` に従う。 */
   evidenceOf?: Readonly<Record<string, AuditEvidence | undefined | "throw">>;
+  /** 最近の抜き取りの数。省くと、`latest` から数える。 */
+  sampled?: number;
+  /** 変えた上限。省くと、既定。 */
+  limits?: Partial<FactorySettings>;
   /** 保存先が、書く前の読み直しで、足してはいけないと答える。 */
   refused?: boolean;
   /** 登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
@@ -103,7 +110,9 @@ function setUp(options: Options = {}) {
       }
       return "evidence" in options ? options.evidence : EVIDENCE;
     },
-    latestSampledAt: () => options.latest ?? null,
+    countSampledAfter: (sinceMs) =>
+      options.sampled ??
+      (options.latest != null && options.latest.getTime() > sinceMs ? 1 : 0),
     add: (input) => {
       if (options.refused === true) return false;
       added.push(input);
@@ -117,6 +126,7 @@ function setUp(options: Options = {}) {
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
+        ...options.limits,
         mergedAudit: options.enabled ?? true,
       }),
     },
@@ -246,7 +256,7 @@ describe("createAddMergedAudit", () => {
     expect(added[0]?.audit).toEqual({
       runId: "run-1",
       mergeCommitSha: "a".repeat(40),
-      basis: "sample",
+      reason: { basis: "sample", limits: { openItems: 1, dailySamples: 1 } },
     });
   });
 
@@ -292,7 +302,7 @@ describe("createAddMergedAudit", () => {
 
   test("adds no sample within the interval of the last sample", async () => {
     const { run, added, tried } = setUp({
-      latest: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
+      latest: new Date(NOW.getTime() - AUDIT_SAMPLE_WINDOW_MS + 1),
     });
 
     await run();
@@ -302,12 +312,44 @@ describe("createAddMergedAudit", () => {
 
   test("adds a sample once the interval of the last sample has passed", async () => {
     const { run, added } = setUp({
-      latest: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
+      latest: new Date(NOW.getTime() - AUDIT_SAMPLE_WINDOW_MS),
     });
 
     await run();
 
     expect(added).toHaveLength(1);
+  });
+
+  test.each([
+    ["below the daily limit", { sampled: 1 }, 1],
+    ["at the daily limit", { sampled: 2 }, 0],
+    ["below the limit of open audits", { open: 1 }, 1],
+    ["at the limit of open audits", { open: 2 }, 0],
+    ["over a limit that was lowered", { open: 5 }, 0],
+  ])(
+    "follows the limits of the settings (%s)",
+    async (_name, counts, expected) => {
+      const { run, added } = setUp({
+        ...counts,
+        limits: { auditOpenItemLimit: 2, auditDailySampleLimit: 2 },
+      });
+
+      await run();
+
+      expect(added).toHaveLength(expected);
+    },
+  );
+
+  test("hands the limits of the settings to the store, which counts again", async () => {
+    const { run, added } = setUp({
+      limits: { auditOpenItemLimit: 2, auditDailySampleLimit: 4 },
+    });
+
+    await run();
+
+    expect(added[0]?.audit).toMatchObject({
+      reason: { basis: "sample", limits: { openItems: 2, dailySamples: 4 } },
+    });
   });
 
   test("adds nothing when no pull request is left to look at", async () => {
@@ -375,7 +417,11 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(added.map((entry) => entry.audit)).toEqual([
-      { runId: "b", mergeCommitSha: CANDIDATE.mergeCommitSha, basis: "sample" },
+      {
+        runId: "b",
+        mergeCommitSha: CANDIDATE.mergeCommitSha,
+        reason: { basis: "sample", limits: { openItems: 1, dailySamples: 1 } },
+      },
     ]);
   });
 
@@ -467,7 +513,7 @@ describe("createAddMergedAudit", () => {
 
     await run();
 
-    expect(added[0]?.audit).toMatchObject({ basis: "high_risk" });
+    expect(added[0]?.audit).toMatchObject({ reason: { basis: "high_risk" } });
   });
 
   test("logs the basis of a high risk audit", async () => {
@@ -492,7 +538,10 @@ describe("createAddMergedAudit", () => {
       {
         runId: "b",
         mergeCommitSha: CANDIDATE.mergeCommitSha,
-        basis: "high_risk",
+        reason: {
+          basis: "high_risk",
+          limits: { openItems: 1, dailySamples: 1 },
+        },
       },
     ]);
   });
@@ -530,7 +579,10 @@ describe("createAddMergedAudit", () => {
       {
         runId: "b",
         mergeCommitSha: CANDIDATE.mergeCommitSha,
-        basis: "high_risk",
+        reason: {
+          basis: "high_risk",
+          limits: { openItems: 1, dailySamples: 1 },
+        },
       },
     ]);
   });
@@ -631,7 +683,7 @@ describe("createAddMergedAudit", () => {
 
   test("says nothing in the log when an audit is not due yet", async () => {
     const { run, logs } = setUp({
-      latest: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
+      latest: new Date(NOW.getTime() - AUDIT_SAMPLE_WINDOW_MS + 1),
     });
 
     await run();

@@ -62,6 +62,19 @@ export const factorySettingsBody = z
     prePrFixTimeMinutes: z.unknown().optional(),
     claimCheckBudgetUsd: z.unknown().optional(),
     claimCheckTimeMinutes: z.unknown().optional(),
+    // 回数と件数の上限。範囲は domain が見る。
+    findingFixLimit: z.unknown().optional(),
+    rereviewLimit: z.unknown().optional(),
+    ciFixLimit: z.unknown().optional(),
+    automatedRevisionLimit: z.unknown().optional(),
+    gateRedoLimit: z.unknown().optional(),
+    mcpOpenItemLimit: z.unknown().optional(),
+    issueOpenItemLimit: z.unknown().optional(),
+    pullRequestOpenItemLimit: z.unknown().optional(),
+    reportedInvestigationLimit: z.unknown().optional(),
+    improvementOpenItemLimit: z.unknown().optional(),
+    auditOpenItemLimit: z.unknown().optional(),
+    auditDailySampleLimit: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],

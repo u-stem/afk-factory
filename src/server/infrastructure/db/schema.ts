@@ -1662,7 +1662,7 @@ export const reviewedModels = sqliteTable("reviewed_models", {
 });
 
 // ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
-// 同じ PR を、もう一度監査しないことと、足す間隔の起点を決めるために持つ。作業項目を完全に消すときに、この行も消す。
+// 同じ PR を、もう一度監査しないことと、1日に抜き取った数を数えるために持つ。作業項目を完全に消すときに、この行も消す。
 export const audits = sqliteTable(
   "audits",
   {
@@ -1682,7 +1682,7 @@ export const audits = sqliteTable(
       .notNull()
       .default(0),
     // 監査を足した理由。値は domain が決める(`AUDIT_BASES`)。CHECK を付けず、読み戻すときに弾く(docs/development/database.md の「列と制約の決まり」)。
-    // 足す間隔の起点にするのは、`sample` の行だけである。
+    // 1日に抜き取った数に数えるのは、`sample` の行だけである。
     // 既定値 `sample` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。前からある行は、抜き取りの監査である。
     basis: text("basis").notNull().default("sample"),
   },
@@ -1857,8 +1857,8 @@ export const factorySettings = sqliteTable("factory_settings", {
   commitSignature: text("commit_signature")
     .notNull()
     .default("Co-Authored-By: afk-factory <noreply@afk-factory.invalid>"),
-  // 工程ごとの上限のうち、既定と違う項目だけの JSON 文字列。すべて既定なら NULL。
-  // 項目と既定は domain が決める(`stage-limits.ts`)。知らない項目は、読むときに無視する。
+  // 工程ごとの上限と、回数と件数の上限のうち、既定と違う項目だけの JSON 文字列。すべて既定なら NULL。
+  // 項目と既定は domain が決める(`limit-overrides.ts`)。知らない項目は、読むときに無視する。
   limitOverrides: text("limit_overrides"),
 });
 

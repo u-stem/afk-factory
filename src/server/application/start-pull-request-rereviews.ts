@@ -16,7 +16,6 @@ import type {
 } from "@/server/application/ports/review-reply-store";
 import { createRefusedReads } from "@/server/application/refused-reads";
 import type { GithubCommentContent } from "@/server/domain/github-comment";
-import { REREVIEW_LIMIT } from "@/server/domain/pull-request-review";
 import {
   hasWriteAccess,
   isReplyBurstOver,
@@ -106,7 +105,7 @@ function decideContent(
  * 結果が出て確認待ちの項目のうち、直近のレビューの投稿が「送った」状態のもの(`ReviewReplyStore.listTargets`)を、1つずつ扱う。
  * 「PR のレビュー」か「レビューの投稿」が切れていれば、GitHub に問い合わせずに終える。何も書いていないか、機能が切れているため。
  * 1つの項目の流れは、次のとおりである。
- * 1. 自動の再レビューの上限(`REREVIEW_LIMIT`)に達していれば、何も読まない。ラベルを付け直すと、数え直す
+ * 1. 自動の再レビューの上限(設定の `rereviewLimit`)に達していれば、何も読まない。ラベルを付け直すと、数え直す
  * 2. PR の、レビューのスレッドの返信の印を読む(`GithubReviewReplies.readReplies`)。本文は読まない。PR が開いていなければ、何もしない
  *    上限で読み切れなかったとき(`truncated`)は、それをログに残す。同じ文のログは、続けては出さない
  * 3. 返信のうち、まだ見ていない候補(`isReplyCandidate`)を、古い順に印で決める(`judgeReplyMeta`)
@@ -169,10 +168,11 @@ export function createStartPullRequestRereviews(deps: {
   ): Promise<{ readonly stop: boolean }> {
     const where = `${target.repository}#${target.number}`;
     const limitKey = `limit|${target.pullRequestId}`;
-    if (target.streak >= REREVIEW_LIMIT) {
+    const { rereviewLimit } = deps.settings.get();
+    if (target.streak >= rereviewLimit) {
       note(
         limitKey,
-        `Did not read the replies of the pull request ${where}: ${REREVIEW_LIMIT} automatic re-reviews were done in a row`,
+        `Did not read the replies of the pull request ${where}: ${rereviewLimit} automatic re-reviews were done in a row`,
       );
       return { stop: false };
     }

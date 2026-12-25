@@ -606,6 +606,7 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["listRuns", id]);
       return [];
     },
+    openItemLimit: () => MCP_OPEN_ITEM_LIMIT,
     addWorkItem: (input, status) => {
       calls.push(["addWorkItem", input, status]);
       return { ok: true, value: { id: ID, number: 12, status } };
@@ -1540,6 +1541,38 @@ describe("tools/list", () => {
     expect(tool?.description).toContain(
       `At most ${MCP_OPEN_ITEM_LIMIT} unfinished items added through this tool`,
     );
+  });
+
+  test("tells the caller the cap that is in effect at the time of the request", async () => {
+    let limit = 7;
+    const useCases = {
+      ...fakeUseCases().useCases,
+      openItemLimit: () => limit,
+    };
+    const capOf = async () =>
+      /At most (\d+) unfinished/.exec(
+        toolList
+          .parse(await resultOf(await rpc(useCases, "tools/list")))
+          .tools.find((entry) => entry.name === "add_work_item")?.description ??
+          "",
+      )?.[1];
+
+    const before = await capOf();
+    limit = 30;
+
+    expect([before, await capOf()]).toEqual(["7", "30"]);
+  });
+
+  test("offers no tool that takes a setting of the factory", async () => {
+    const inputs = JSON.stringify(
+      (await listTools()).map((entry) => entry.inputSchema),
+    );
+
+    expect(
+      Object.keys(DEFAULT_FACTORY_SETTINGS).filter((key) =>
+        inputs.includes(`"${key}"`),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -3035,6 +3068,7 @@ describe("tools/call: results", () => {
               requested: false,
               postRequest: "unavailable",
               reviewOn: true,
+              rereviewLimit: 3,
               threadResolves: [
                 { state: "resolved", reason: null, retry: true, count: 1 },
               ],

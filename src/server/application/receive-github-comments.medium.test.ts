@@ -7,6 +7,7 @@ import type { GithubComments } from "@/server/application/ports/github-comments"
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type {
   GithubCommentContent,
   GithubCommentMeta,
@@ -169,6 +170,7 @@ function setUp(
     },
     pause: async () => undefined,
     holds: createCommentIntakeHolds(),
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     backoff: createQueryBackoff(),
     clock: { now: () => now },
     idGenerator: { generate: () => `id-${(counter += 1)}` },

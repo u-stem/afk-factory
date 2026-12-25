@@ -149,6 +149,8 @@ type Options = {
   readonly queued?: ChangeRequest;
   /** 実行を始めた依頼。新しい順。 */
   readonly startedRequests?: readonly ChangeRequest[];
+  /** 人の依頼を挟まない修正の回数の上限。省くと、既定。 */
+  readonly automatedRevisionLimit?: number;
   /** ファクトリーが最後に push したコミット。省くと `PUSHED`。 */
   readonly lastPushed?: string | null;
   /** 実行ごとの、push したコミット。 */
@@ -221,6 +223,8 @@ function setup(options: Options = {}) {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
         autoRun: options.autoRun ?? true,
+        automatedRevisionLimit:
+          options.automatedRevisionLimit ?? AUTOMATED_REVISION_LIMIT,
       }),
     },
     conflicts: {
@@ -420,6 +424,16 @@ describe("createQueueAutoConflictResolution", () => {
       });
 
       expect([run(), added]).toEqual([false, []]);
+    });
+
+    test("queues one more under a limit that was raised", () => {
+      const { run } = setup({
+        startedRequests: AUTO_RUNS,
+        pushedByRun: PUSHED_BY,
+        automatedRevisionLimit: AUTOMATED_REVISION_LIMIT + 1,
+      });
+
+      expect(run()).toBe(true);
     });
 
     test("counts the runs of the comments of GitHub together with the automatic ones", () => {

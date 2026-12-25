@@ -51,6 +51,8 @@ export type PullRequestResolutionFactsDeps = {
   >;
   /** PR のレビューのために、解消を待たせるか。着手の確かめと同じものを渡す。 */
   readonly reviewHold: ReviewResolutionHold;
+  /** 人の依頼を挟まない修正の回数の上限を読む。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
 };
 
 /**
@@ -113,7 +115,6 @@ export function createQueueAutoConflictResolution(
       ChangeRequestRepository,
       "add" | "appendToQueued" | "findQueued" | "findByRunId"
     >;
-    readonly settings: Pick<FactorySettingsRepository, "get">;
     readonly conflicts: Pick<PullRequestConflicts, "has" | "setAwaitsReview">;
     readonly clock: Clock;
     readonly idGenerator: IdGenerator;

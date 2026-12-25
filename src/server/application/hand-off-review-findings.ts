@@ -25,7 +25,6 @@ import type {
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
-  FINDING_FIX_LIMIT,
   findingBodyWithChecked,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
@@ -185,7 +184,8 @@ export function createHandOffReviewFindings(deps: {
     // 投稿の状態、連なり、渡した回数も、保存先から読み直す。
     const fresh = deps.store.findUndecided(candidate.runId);
     if (fresh === undefined) return { stop: false };
-    const again = judgeRecords(fresh, deps.settings.get());
+    const settings = deps.settings.get();
+    const again = judgeRecords(fresh, settings);
     if (again === undefined) return { stop: false };
     if (again.verdict.kind === "refuse") {
       refuse(candidate, again.verdict.reason);
@@ -206,7 +206,7 @@ export function createHandOffReviewFindings(deps: {
       carried: deps.carried(again.origin.item.id, again.origin.originRunId),
       newRequestId: deps.ids.generate(),
       maxEntries: REQUEST_ENTRIES_MAX,
-      roundLimit: FINDING_FIX_LIMIT,
+      roundLimit: settings.findingFixLimit,
       at: deps.clock.now(),
     });
     switch (result.kind) {

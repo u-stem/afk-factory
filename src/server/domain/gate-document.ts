@@ -133,11 +133,12 @@ export function limitsWhileWriting(
 }
 
 /**
- * 文書のやり直しの上限。設定にはしない。要件と設計で同じ値である。
+ * 文書のやり直しの上限。要件と設計で同じ値である。
  *
  * `limit` は、1つの流れ(同じ作業のフォルダを使う実行の連なり)で、人が文書のやり直しを頼める回数である。
  * 最初の文書と合わせて、文書は最大で `limit + 1` 件になる。
- * `noteMaxLength` は、人が添える注文の長さの上限(書記素の数)。
+ * この値は既定で、設定で変えられる(`count-limits.ts`)。
+ * `noteMaxLength` は、人が添える注文の長さの上限(書記素の数)。設定にはしない。
  * 上限に達したら、やり直しは断る。人は、承認するか、中止するかを選べる。
  */
 export const GATE_REDO_LIMITS = {
@@ -250,9 +251,10 @@ export function redosSince<R extends { readonly attempt: number }>(
  * 文書のやり直しを、もう1回頼めるかを答える。
  *
  * @param redone この流れで、その文書について、すでに頼んだやり直しの回数。前の文書を書き直した後は、新しい版の分だけを数える(`redosSince`)。
+ * @param limit 頼める回数の上限(設定の `gateRedoLimit`)。
  */
-export function mayRedo(redone: number): boolean {
-  return redone < GATE_REDO_LIMITS.limit;
+export function mayRedo(redone: number, limit: number): boolean {
+  return redone < limit;
 }
 
 /**

@@ -1092,15 +1092,15 @@ describe("replyStreak", () => {
 
 describe("rereviewsLeft", () => {
   test("is the limit before any re-review", () => {
-    expect(rereviewsLeft(0)).toBe(REREVIEW_LIMIT);
+    expect(rereviewsLeft(0, REREVIEW_LIMIT)).toBe(REREVIEW_LIMIT);
   });
 
   test("shrinks with each re-review", () => {
-    expect(rereviewsLeft(2)).toBe(REREVIEW_LIMIT - 2);
+    expect(rereviewsLeft(2, REREVIEW_LIMIT)).toBe(REREVIEW_LIMIT - 2);
   });
 
   test("stops at zero", () => {
-    expect(rereviewsLeft(REREVIEW_LIMIT + 2)).toBe(0);
+    expect(rereviewsLeft(REREVIEW_LIMIT + 2, REREVIEW_LIMIT)).toBe(0);
   });
 });
 

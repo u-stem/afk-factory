@@ -13,6 +13,7 @@ import type {
   CommentIntakeStore,
   SkippedComment,
 } from "@/server/application/ports/comment-intake-store";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { GithubReactions } from "@/server/application/ports/github-reactions";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -73,7 +74,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 依頼にしたコメントには、目(`EYES`)のリアクションをつける(`addEyesReactions`)。受け取ったことを、書いた人に伝えるためである。
  * 依頼を書いて、着手の確かめを促した後に、1回だけ試す。つけられなくても、受け取りは止めない。回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。
  *
- * @param deps 実行、作業項目、修正依頼、受け取りの保存先、GitHub のコメントを読む ports、リアクションをつける ports、止めている項目の置き場、問い合わせを控える時刻の置き場、時刻と ID の ports、着手の確かめを促す関数。
+ * @param deps 実行、作業項目、修正依頼、受け取りの保存先、GitHub のコメントを読む ports、リアクションをつける ports、止めている項目の置き場、設定、問い合わせを控える時刻の置き場、時刻と ID の ports、着手の確かめを促す関数。
  *   `pause` は、続けてリアクションをつける2つの間の待ち(ミリ秒を渡す)。テストは、眠らずに長さだけを控える。
  *   `log` は、見送った理由の記録。英語の1行を渡す。
  * @returns 1回分の受け取りを流す関数。GitHub に問い合わせるので、数秒かかることがある。
@@ -95,6 +96,8 @@ export function createReceiveGithubComments(deps: {
   /** 受け取ったコメントに、目のリアクションをつける。 */
   readonly reactions: GithubReactions;
   readonly holds: CommentIntakeHolds;
+  /** 人の依頼を挟まない修正の回数の上限を読む。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   /** 回数の上限に当たったときに、問い合わせを控える時刻の置き場。項目の詳細が、受け取りを再開する時刻を出すのに読む。 */
   readonly backoff: QueryBackoff;
   readonly clock: Clock;

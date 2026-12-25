@@ -885,6 +885,31 @@ describe("the cap on the review items from pull requests", () => {
 
     expect(records().map((row) => row[0])).toEqual(["PR_31"]);
   });
+
+  test("follows a cap that was changed while the factory runs, and leaves the open items", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const run = round(
+      fake({
+        "acme/blog|afk-agent": ok(
+          labeledPullRequests(
+            ["PR_31", "PR_32", "PR_33"].map((id) => pullRequest(id)),
+          ),
+        ),
+      }),
+    );
+
+    settings.update({ pullRequestOpenItemLimit: 2 }, "api");
+    await run();
+    const raised = records().length;
+    settings.update({ pullRequestOpenItemLimit: 1 }, "api");
+    await run();
+
+    expect([raised, records().length]).toEqual([2, 2]);
+  });
 });
 
 describe("a repository that is not the registered one", () => {

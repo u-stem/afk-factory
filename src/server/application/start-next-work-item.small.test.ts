@@ -6559,6 +6559,22 @@ describe("investigation items", () => {
       expect(await world.startNext()).toEqual({ started: "item-a" });
     });
 
+    test.each([
+      [LIMIT, LIMIT + 1, { started: "item-a" }],
+      [2, 2, { idle: "nothing_to_start" }],
+    ])(
+      "with %s waiting, follows the limit of %s in the settings",
+      async (reported, reportedInvestigationLimit, expected) => {
+        const world = setUp({
+          candidates: [INVESTIGATION_A],
+          statusCounts: { reported },
+          settings: { reportedInvestigationLimit },
+        });
+
+        expect<unknown>(await world.startNext()).toEqual(expected);
+      },
+    );
+
     test("starts an ordinary item below an investigation that waits for the limit", async () => {
       const world = setUp({
         candidates: [INVESTIGATION_A, ITEM_B],

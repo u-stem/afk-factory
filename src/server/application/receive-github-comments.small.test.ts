@@ -26,6 +26,7 @@ import type {
   ChangeRequest,
   ChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import {
   type GithubActor,
@@ -261,6 +262,8 @@ type Options = {
   /** 本文を GitHub に断られるコメントの ID。 */
   readonly refused?: readonly string[];
   readonly seen?: readonly string[];
+  /** 人の依頼を挟まない修正の回数の上限。省くと、既定。 */
+  readonly automatedRevisionLimit?: number;
   readonly started?: readonly ChangeRequest[];
   readonly queued?: ChangeRequest;
   readonly outcome?: ReceiveOutcome;
@@ -390,6 +393,14 @@ function setUp(options: Options = {}) {
       },
     },
     holds,
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        automatedRevisionLimit:
+          options.automatedRevisionLimit ??
+          DEFAULT_FACTORY_SETTINGS.automatedRevisionLimit,
+      }),
+    },
     backoff,
     clock: { now: () => state.now },
     idGenerator: { generate: () => ids.shift() ?? "unexpected" },
@@ -2161,6 +2172,24 @@ describe("the limit of the runs that the comments start", () => {
 
     expect(world.calls.pulls).toEqual([]);
   });
+
+  test.each([
+    ["two", AUTOMATED.slice(1), 2, 0],
+    ["three", AUTOMATED, 4, 1],
+  ])(
+    "after %s such runs, follows the limit of the settings",
+    async (_name, started, automatedRevisionLimit, asked) => {
+      const world = setUp({
+        ...received("IC_1"),
+        started,
+        automatedRevisionLimit,
+      });
+
+      await world.receive();
+
+      expect(world.calls.received).toHaveLength(asked);
+    },
+  );
 
   test("still reads after two such runs", async () => {
     const world = setUp({

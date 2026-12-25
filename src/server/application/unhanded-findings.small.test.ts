@@ -86,6 +86,7 @@ function find(
     readonly origin?: "in_review" | "running" | null;
     readonly head?: string;
     readonly item?: null;
+    readonly findingFixLimit?: number;
   } = {},
 ) {
   const { origin = "in_review", candidate = CANDIDATE } = options;
@@ -119,6 +120,7 @@ function find(
       pullRequestReview: true,
       pullRequestReviewPosting: true,
       reviewFindingFix: true,
+      findingFixLimit: options.findingFixLimit ?? FINDING_FIX_LIMIT,
     },
   );
 }
@@ -181,6 +183,29 @@ describe("createFindUnhandedFindings", () => {
       ).toEqual({ count: 1, reason: "limit_reached" });
     },
   );
+
+  test("reads the limit of the fixes from the settings", () => {
+    const { report } = CANDIDATE;
+    const candidate = {
+      ...CANDIDATE,
+      report:
+        report === null
+          ? null
+          : {
+              ...report,
+              findings: report.findings.map((finding) => ({
+                ...finding,
+                label: "must" as const,
+              })),
+            },
+      rounds: 1,
+    };
+
+    expect([
+      find({ candidate, findingFixLimit: 1 }),
+      find({ candidate, findingFixLimit: 2 }),
+    ]).toEqual([{ count: 1, reason: "limit_reached" }, null]);
+  });
 
   test("finds nothing in a review without findings", () => {
     expect(

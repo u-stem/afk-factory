@@ -1,7 +1,7 @@
 import type {
-  AuditBasis,
   AuditCandidate,
   AuditEvidence,
+  AuditReason,
 } from "@/server/domain/merged-audit";
 import type { NewWorkItem } from "@/server/domain/work-item";
 
@@ -11,8 +11,8 @@ type NewAudit = {
   readonly runId: string;
   /** 見直すマージのコミット。 */
   readonly mergeCommitSha: string;
-  /** 足す理由。足す間隔の下限を掛けるかを決める(`mayAudit`)。 */
-  readonly basis: AuditBasis;
+  /** 足す理由と、掛ける上限。足してよいかを決める(`mayAudit`)。 */
+  readonly reason: AuditReason;
 };
 
 /**
@@ -94,15 +94,16 @@ export interface MergedAuditStore {
   readEvidence(candidate: AuditCandidate): AuditEvidence | undefined;
 
   /**
-   * 前の抜き取りの監査(足した理由が `sample`)を足した時刻を返す。
+   * 抜き取りの監査(足した理由が `sample`)のうち、ある時刻より後に足したものを数える。
    *
-   * 危険度が高い PR の監査(`high_risk`)は、含めない。抜き取りの間隔の起点にしないため。
+   * 時計が戻って、足した時刻が今より先になったものも数える。
+   * 危険度が高い PR の監査(`high_risk`)と、人が頼んだ監査(`manual`)は、含めない。抜き取りの1日の数に入れないため。
    * 完全に消した作業項目の監査は、含めない。
    * 足した理由が、決めた値(`AUDIT_BASES`)にない行があれば、行の ID を付けた例外を投げる。
    *
-   * @returns いちばん新しい抜き取りを足した時刻。1つもなければ null。
+   * @param sinceMs この時刻(UTC のミリ秒)より後に足したものだけを数える。ちょうどその時刻のものは、数えない。
    */
-  latestSampledAt(): Date | null;
+  countSampledAfter(sinceMs: number): number;
 
   /**
    * 監査を足す。作業項目と、見直す PR の記録を、1つのトランザクションで書く。
@@ -112,7 +113,7 @@ export interface MergedAuditStore {
    *
    * 書く前に、同じトランザクションの中で、足してよいかを読み直す。
    * - その実行の監査を、まだ足していない。足していれば、足す理由を問わず足さない
-   * - 終わっていない監査の数と、前の抜き取りの時刻が、足す理由(`audit.basis`)に照らして足してよい(`mayAudit`)。作業項目の登録日時を今として確かめる
+   * - 終わっていない監査の数と、1日の間に足した抜き取りの数が、足す理由と上限(`audit.reason`)に照らして足してよい(`mayAudit`)。作業項目の登録日時を今として確かめる
    *
    * 読んでから書くまでの間に、別の書き込みが入っても、上限を超えず、同じ PR の監査も2つにならない。
    *

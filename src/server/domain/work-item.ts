@@ -340,11 +340,11 @@ export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 
 /**
- * MCP の入口から足した、終わっていない作業項目の数の上限。
+ * MCP の入口から足した、終わっていない作業項目の数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
  * 失敗した項目は確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
  * 積んだ数だけ、実行ごとの時間と金額の上限が使われるので、この数で入口の側から抑える。
- * 設定にはしない。MCP の入口から変えられないようにするため。
+ * 変えられるのは、画面からだけである。MCP の入口からは変えられない。
  */
 export const MCP_OPEN_ITEM_LIMIT = 20;
 

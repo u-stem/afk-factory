@@ -87,6 +87,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT - 1,
+        limit: AUTOMATED_REVISION_LIMIT,
         queuedHasHumanEntry: false,
         hold: null,
       }),
@@ -97,6 +98,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
+        limit: AUTOMATED_REVISION_LIMIT,
         queuedHasHumanEntry: false,
         hold: null,
       }),
@@ -107,6 +109,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
+        limit: AUTOMATED_REVISION_LIMIT,
         queuedHasHumanEntry: true,
         hold: null,
       }),
@@ -117,6 +120,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: 0,
+        limit: AUTOMATED_REVISION_LIMIT,
         queuedHasHumanEntry: false,
         hold: "head",
       }),
@@ -127,6 +131,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: 0,
+        limit: AUTOMATED_REVISION_LIMIT,
         queuedHasHumanEntry: false,
         hold: "overflow",
       }),
@@ -137,6 +142,7 @@ describe("judgeCommentIntake", () => {
     expect(
       judgeCommentIntake({
         streak: AUTOMATED_REVISION_LIMIT,
+        limit: AUTOMATED_REVISION_LIMIT,
         queuedHasHumanEntry: false,
         hold: "head",
       }),

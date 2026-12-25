@@ -534,6 +534,10 @@ describe.each(GATE_DOCUMENT_NAMES)(
         "a flow that reached the limit of redos",
         { redone: GATE_REDO_LIMITS.limit },
       ],
+      [
+        "a flow that reached a limit that was lowered",
+        { redone: 1, settings: { gateRedoLimit: 1 } },
+      ],
     ])("answers a conflict for %s", async (_case, options) => {
       const { redo } = setUp(options);
 
@@ -819,6 +823,15 @@ describe("createRedoGateDocument of the requirements at the design gate", () => 
       ok: false,
       reason: "conflict",
     });
+  });
+
+  test("accepts a redo past the default when the limit was raised", async () => {
+    const { redo } = setUp({
+      redone: GATE_REDO_LIMITS.limit,
+      settings: { gateRedoLimit: GATE_REDO_LIMITS.limit + 1 },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toMatchObject({ ok: true });
   });
 
   test("refuses a flow that reached the limit of redos of the requirements", async () => {

@@ -197,7 +197,7 @@ export function changeRequestWaitOf(
  * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がない
  * - `paused_overflow`: PR のコメントが多く、1回で読み切れない
  *
- * どちらも、画面と CLI から修正依頼は出せる。回数の上限は、文に書かない。上限の SSOT は、サーバーの `AUTOMATED_REVISION_LIMIT` である。
+ * どちらも、画面と CLI から修正依頼は出せる。回数の上限は、文に書かない。上限は、設定の `automatedRevisionLimit` である。
  */
 export const COMMENT_INTAKE_NOTICES = {
   paused_limit: {

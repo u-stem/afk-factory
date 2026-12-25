@@ -100,13 +100,20 @@ describe("isImprovableFailureKind", () => {
 
 describe("mayPropose", () => {
   test("allows a proposal when nothing is open and none was made before", () => {
-    expect(mayPropose({ openCount: 0, mergedSinceLast: null })).toBe(true);
+    expect(
+      mayPropose({
+        openCount: 0,
+        openLimit: IMPROVEMENT_OPEN_ITEM_LIMIT,
+        mergedSinceLast: null,
+      }),
+    ).toBe(true);
   });
 
   test("refuses a proposal while an earlier one is not finished", () => {
     expect(
       mayPropose({
         openCount: IMPROVEMENT_OPEN_ITEM_LIMIT,
+        openLimit: IMPROVEMENT_OPEN_ITEM_LIMIT,
         mergedSinceLast: null,
       }),
     ).toBe(false);
@@ -116,6 +123,7 @@ describe("mayPropose", () => {
     expect(
       mayPropose({
         openCount: 0,
+        openLimit: IMPROVEMENT_OPEN_ITEM_LIMIT,
         mergedSinceLast: IMPROVEMENT_MIN_MERGES - 1,
       }),
     ).toBe(false);
@@ -123,7 +131,11 @@ describe("mayPropose", () => {
 
   test("allows a proposal when enough work items were merged since the last one", () => {
     expect(
-      mayPropose({ openCount: 0, mergedSinceLast: IMPROVEMENT_MIN_MERGES }),
+      mayPropose({
+        openCount: 0,
+        openLimit: IMPROVEMENT_OPEN_ITEM_LIMIT,
+        mergedSinceLast: IMPROVEMENT_MIN_MERGES,
+      }),
     ).toBe(true);
   });
 });

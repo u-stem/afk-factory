@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
 import type { ImprovementProposalStore } from "@/server/application/ports/improvement-proposal-store";
 import type { RepeatedFailureFilter } from "@/server/application/ports/repeated-failure-source";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   IMPROVEMENT_MIN_MERGES,
   IMPROVEMENT_WINDOW_MS,
@@ -58,6 +59,8 @@ const REPEATED: readonly FailedRun[] = Array.from(
 type Options = {
   runs?: readonly FailedRun[];
   open?: number;
+  /** 終わっていない提案の数の上限。省くと、既定。 */
+  openLimit?: number;
   records?: readonly ProposalRecord[];
   merged?: number;
   /** 登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
@@ -108,6 +111,14 @@ function setUp(options: Options = {}) {
           githubId: null,
         })),
     },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        improvementOpenItemLimit:
+          options.openLimit ??
+          DEFAULT_FACTORY_SETTINGS.improvementOpenItemLimit,
+      }),
+    },
     proposals,
     clock: {
       now: () => {
@@ -141,6 +152,20 @@ describe("createAddImprovementProposal", () => {
 
     expect(added).toHaveLength(1);
   });
+
+  test.each([
+    [1, 1],
+    [2, 0],
+  ])(
+    "adds %s to %s more proposals when the limit is two",
+    async (open, more) => {
+      const { run, added } = setUp({ open, openLimit: 2 });
+
+      await run();
+
+      expect(added).toHaveLength(more);
+    },
+  );
 
   test("makes an item of the chore kind, held, with the source of an improvement", async () => {
     const { run, added } = setUp();

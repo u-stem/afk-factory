@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
+import { COUNT_LIMIT_DEFAULTS } from "@/shared/count-limits.test-support";
 import { idleStatus } from "@/shared/idle-status";
 import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
@@ -41,11 +42,13 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
       ...LIMIT_DEFAULTS.values,
+      ...COUNT_LIMIT_DEFAULTS,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
       "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     limitDefaults: LIMIT_DEFAULTS,
+    countLimitDefaults: COUNT_LIMIT_DEFAULTS,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,
