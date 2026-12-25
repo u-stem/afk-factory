@@ -1355,6 +1355,8 @@
   - 要件と設計は、止まった工程の記録（`runs.limit_stop`）を足す前の失敗を、数えない
   - ほかの工程の古い記録は、実行の残りで止まった回も、工程の上限として数える
     - 前の版は、2つを分けずに `budget_cap` と `time_cap` を書いたため
+  - 反証は、証拠のない反論の頼み直しが、上限で止まった回を数えない
+    - 初めの反論で先へ進み、止まった理由を記録に残さないため
 - 時間の上限で止めた起動は、費用を知らせないので、金額は実際より小さいことがある
 - 数え方の実装は、`src/server/infrastructure/db/sqlite-stage-usage-source.ts` にある
 - 件数の上限は、`src/server/application/get-stage-usage.ts` にある
