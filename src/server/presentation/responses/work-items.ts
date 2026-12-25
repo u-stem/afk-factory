@@ -34,6 +34,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
             fixCount: item.run.fixCount,
             result: item.run.result,
             failureKind: item.run.failureKind,
+            // 一覧の行の理由の文が、工程の上限か、1回の実行の上限かを言うため。MCP の入口には出さない。
+            limitStop: item.run.limitStop ?? null,
             startedAt: item.run.startedAt.toISOString(),
             prNumber: item.run.prNumber,
             prUrl: item.run.prUrl,

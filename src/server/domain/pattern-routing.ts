@@ -1,5 +1,9 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import { documentCap, limitsWhileWriting } from "@/server/domain/gate-document";
+import {
+  DOCUMENT_LIMITS,
+  documentCap,
+  limitsWhileWriting,
+} from "@/server/domain/gate-document";
 import {
   DEFAULT_WORK_ITEM_KIND,
   locksPattern,
@@ -49,7 +53,13 @@ function affordsBothDocuments(limits: {
   readonly budgetUsd: number;
   readonly timeLimitMinutes: number;
 }): boolean {
-  const cap = documentCap(limitsWhileWriting("requirements", ["design"]), {
+  // 払えるかは予備だけで決まり、工程の上限を変えても変わらない。
+  const written = limitsWhileWriting(
+    "requirements",
+    ["design"],
+    DOCUMENT_LIMITS.requirements,
+  );
+  const cap = documentCap(written, {
     spent: { costUsd: 0, activeMs: 0 },
     left: {
       budgetUsd: limits.budgetUsd,

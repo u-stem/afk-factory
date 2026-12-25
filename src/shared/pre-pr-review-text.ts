@@ -1,4 +1,5 @@
 import type { Run } from "@/shared/api-types";
+import { limitPlaceText } from "@/shared/limit-place-text";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 
 /** 実行の PR 前のレビューの記録1件。API の実行の `prePrReviews` である。 */
@@ -62,11 +63,13 @@ const FORCED_TEXTS = {
 // 見送りと失敗の理由の文。サーバーの理由の値(`src/server/domain/pre-pr-review.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
   empty_diff: "変更がなかったため",
-  budget_short: "実行の金額の残りが足りなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
+  budget_short: "1回の実行の残りの金額が足りなかったため",
+  time_short: "1回の実行の残りの時間が足りなかったため",
   diff_unreadable: "変更の差分を読めなかったため",
   budget_cap: "レビューの金額の上限に達したため",
   time_cap: "レビューの時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   extension_mismatch: "拡張のファイルが書いた後に変わっていたため",
   agent_error: "エージェントの起動が終わらなかったため",
@@ -80,10 +83,12 @@ const REASON_TEXTS = {
  * 画面と `afkctl show` が、直せなかった指摘の理由に使う。理由が増えたら、型検査が文を足すまで通らない。
  */
 const FIX_REASON_TEXTS = {
-  budget_short: "実行の金額の残りが足りず、直しを始められなかったため",
-  time_short: "実行の時間の残りが足りず、直しを始められなかったため",
+  budget_short: "1回の実行の残りの金額が足りず、直しを始められなかったため",
+  time_short: "1回の実行の残りの時間が足りず、直しを始められなかったため",
   budget_cap: "直しの金額の上限に達したため",
   time_cap: "直しの時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
   no_answer: "決まった形の答えが得られなかったため",
@@ -216,4 +221,18 @@ export function prePrReviewLine(
   > & { readonly fix: PrePrFixInput },
 ): string {
   return `${PRE_PR_REVIEW_LABEL}: ${prePrReviewResultWithNote(review)}`;
+}
+
+/**
+ * PR 前のレビューか、その指摘の直しが、上限のために終わらなかったか見送ったときの、その上限を変えられる場所の文。
+ *
+ * レビューが終わらなければ、直しは始まらないので、多くても1つである。指摘ごとには繰り返さず、レビューに1回だけ添える。
+ *
+ * @param review 記録の、理由と、指摘を直した結果。
+ * @returns 場所の文。上限の理由でなければ undefined。
+ */
+export function prePrReviewLimitPlaceText(
+  review: Pick<PrePrReviewView, "reason"> & { readonly fix: PrePrFixInput },
+): string | undefined {
+  return limitPlaceText(review.reason ?? review.fix?.reason);
 }

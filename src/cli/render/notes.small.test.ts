@@ -14,6 +14,7 @@ function runSummary(overrides: Partial<RunSummary> = {}): RunSummary {
     fixCount: 0,
     result: "running",
     failureKind: null,
+    limitStop: null,
     startedAt: "2026-12-07T03:00:00.000Z",
     prNumber: null,
     prUrl: null,

@@ -18,6 +18,7 @@ import {
   type ObjectionDraft,
   readObjections,
   receiveObjections,
+  REFUTATION_ANSWER_LIMIT,
   type RefutationResult,
   refutationSkipReason,
 } from "@/server/domain/design-refutation";
@@ -65,21 +66,47 @@ describe("refutationSkipReason", () => {
     DESIGN_REFUTATION_LIMITS;
   const budgetUsd = capUsd + answerUsd + reserveUsd;
   const timeMs = capMs + answerMs + reserveMs;
+  const LIMITS = {
+    refutation: DESIGN_REFUTATION_LIMITS,
+    answer: REFUTATION_ANSWER_LIMIT,
+  };
 
   test("refutes when the rest is exactly enough", () => {
-    expect(refutationSkipReason({ budgetUsd, timeMs })).toBeUndefined();
+    expect(refutationSkipReason({ budgetUsd, timeMs }, LIMITS)).toBeUndefined();
+  });
+
+  test("asks for no more when the caps are raised", () => {
+    const raised = { capUsd: 50, capMs: 100 * 60_000 };
+
+    expect(
+      refutationSkipReason(
+        { budgetUsd, timeMs },
+        { refutation: raised, answer: raised },
+      ),
+    ).toBeUndefined();
+  });
+
+  test("asks for less when the caps are lowered", () => {
+    const lowered = { capUsd: 1, capMs: 60_000 };
+
+    expect(
+      refutationSkipReason(
+        { budgetUsd: 2 + reserveUsd, timeMs: 2 * 60_000 + reserveMs },
+        { refutation: lowered, answer: lowered },
+      ),
+    ).toBeUndefined();
   });
 
   test("skips when the budget is short", () => {
-    expect(refutationSkipReason({ budgetUsd: budgetUsd - 0.01, timeMs })).toBe(
-      "budget_short",
-    );
+    expect(
+      refutationSkipReason({ budgetUsd: budgetUsd - 0.01, timeMs }, LIMITS),
+    ).toBe("budget_short");
   });
 
   test("skips when the time is short", () => {
-    expect(refutationSkipReason({ budgetUsd, timeMs: timeMs - 1 })).toBe(
-      "time_short",
-    );
+    expect(
+      refutationSkipReason({ budgetUsd, timeMs: timeMs - 1 }, LIMITS),
+    ).toBe("time_short");
   });
 });
 

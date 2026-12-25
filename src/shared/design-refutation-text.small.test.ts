@@ -67,7 +67,9 @@ describe("refutationResultText", () => {
         objections: [{ ...MUST, answer: null }],
         answerStop: "time_cap",
       }),
-    ).toBe("反論1件（答えを得られませんでした。時間の上限に達したため）");
+    ).toBe(
+      "反論1件（答えを得られませんでした。反論への答えの時間の上限に達したため）",
+    );
   });
 
   test("says why the refutation did not finish", () => {
@@ -77,7 +79,7 @@ describe("refutationResultText", () => {
         outcome: "failed",
         reason: "budget_cap",
       }),
-    ).toBe("行えませんでした（金額の上限に達したため）");
+    ).toBe("行えませんでした（設計の反証の金額の上限に達したため）");
   });
 
   test("says why the refutation was skipped", () => {
@@ -87,7 +89,7 @@ describe("refutationResultText", () => {
         outcome: "skipped",
         reason: "budget_short",
       }),
-    ).toBe("見送りました（実行の金額の残りが足りなかったため）");
+    ).toBe("見送りました（1回の実行の残りの金額が足りなかったため）");
   });
 
   test("says only that it did not finish when the response has no reason", () => {

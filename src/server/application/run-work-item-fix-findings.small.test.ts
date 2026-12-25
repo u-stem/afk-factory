@@ -156,6 +156,10 @@ type Options = {
   readonly scan?: "clean" | "found" | "failed";
   /** 実行の金額の残り(米ドル)。省くと、十分。Error なら、残りを数えるものが、その失敗を投げる。 */
   readonly budgetLeft?: number | Error;
+  /** この実行の直しが、中断の前までに使った分。省くと、ない。 */
+  readonly fixSpent?: { readonly costUsd: number; readonly activeMs: number };
+  /** 直しの上限。省くと、既定。 */
+  readonly limit?: { readonly capUsd: number; readonly capMs: number };
   /** 署名を持たない先頭のコミット。 */
   readonly unsigned?: readonly string[];
   /** 実行の時間の残り(ミリ秒)。省くと、十分。 */
@@ -183,6 +187,8 @@ function setUp(options: Options = {}) {
     lost: false,
   };
   const spent = { costUsd: 2, activeMs: 10_000 };
+  // この実行の直しが使った分。中断の前の分を、はじめから持てる。
+  const fixSpent = { ...(options.fixSpent ?? { costUsd: 0, activeMs: 0 }) };
   const reviews = createFakePrePrReviews(
     options.reviews ?? [reviewedOf(reportOf(options.labels ?? ["must"]))],
     options.fixes ?? [],
@@ -205,6 +211,8 @@ function setUp(options: Options = {}) {
     if (effect.spend !== undefined) {
       spent.costUsd += effect.spend.costUsd;
       spent.activeMs += effect.spend.activeMs;
+      fixSpent.costUsd += effect.spend.costUsd;
+      fixSpent.activeMs += effect.spend.activeMs;
     }
     if (effect.tip !== undefined) git.tip = effect.tip;
     if (effect.dirty === true) git.dirty = true;
@@ -244,6 +252,8 @@ function setUp(options: Options = {}) {
       events.push("answer");
       spent.costUsd += options.answerSpend?.costUsd ?? 0;
       spent.activeMs += options.answerSpend?.activeMs ?? 0;
+      fixSpent.costUsd += options.answerSpend?.costUsd ?? 0;
+      fixSpent.activeMs += options.answerSpend?.activeMs ?? 0;
       if (options.answerThrows !== undefined) throw options.answerThrows;
       const planned = options.answers?.[ask] ?? [fixed(1)];
       ask += 1;
@@ -278,6 +288,10 @@ function setUp(options: Options = {}) {
       caps.push(cap);
       return session;
     },
+    stageLimits: {
+      ...fakeContext(NOW).stageLimits,
+      ...(options.limit === undefined ? {} : { prePrFix: options.limit }),
+    },
     config: {
       setup: [],
       checks: [{ name: "test", run: "bun test" }],
@@ -300,6 +314,7 @@ function setUp(options: Options = {}) {
                 ...fakeContext(NOW).run,
                 costUsd: spent.costUsd,
                 activeMs: spent.activeMs,
+                fixStageSpent: { ...fixSpent },
               },
       },
       findingAnswers: {
@@ -1310,7 +1325,7 @@ describe("fixPrePrFindings", () => {
 
       await world.run();
 
-      expect(recordOf(world).reason).toBe("run_limit");
+      expect(recordOf(world).reason).toBe("run_budget");
     });
 
     test("records the time limit of the run as used up", async () => {
@@ -1320,7 +1335,7 @@ describe("fixPrePrFindings", () => {
 
       await world.run();
 
-      expect(recordOf(world).reason).toBe("run_limit");
+      expect(recordOf(world).reason).toBe("run_time");
     });
 
     test("records the cap that stopped the answer", async () => {
@@ -1377,6 +1392,93 @@ describe("fixPrePrFindings", () => {
       await world.run();
 
       expect(world.restores).toEqual([{ branch: BRANCH, sha: HEAD }]);
+    });
+  });
+
+  describe("when the run fixed before an interruption", () => {
+    const LIMIT = { capUsd: 6, capMs: 10 * MS_PER_MINUTE };
+
+    test("caps the stage at what is left of its limit, not at a new limit", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        fixSpent: { costUsd: 3, activeMs: 4 * MS_PER_MINUTE },
+      });
+
+      await world.run();
+
+      expect(world.caps).toEqual([
+        {
+          budgetUsd: PRE_PR_FIX_LIMITS.capUsd - 3,
+          timeMs: PRE_PR_FIX_LIMITS.capMs - 4 * MS_PER_MINUTE,
+        },
+      ]);
+    });
+
+    test("does not take off twice what the run already lost to the first fix", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED }],
+        limit: LIMIT,
+        fixSpent: { costUsd: 3, activeMs: 4 * MS_PER_MINUTE },
+        budgetLeft: 5,
+      });
+
+      await world.run();
+
+      expect(world.caps).toEqual([{ budgetUsd: 3, timeMs: 6 * MS_PER_MINUTE }]);
+    });
+
+    test.each([
+      ["budget_cap", { costUsd: 6, activeMs: 0 }],
+      ["time_cap", { costUsd: 0, activeMs: 10 * MS_PER_MINUTE }],
+    ] as const)(
+      "does not ask the agent when the limit is used up (%s)",
+      async (reason, fixSpent) => {
+        const world = setUp({ limit: LIMIT, fixSpent });
+
+        await world.run();
+
+        expect([world.events, recordOf(world).reason]).toEqual([[], reason]);
+      },
+    );
+
+    test("records what the interrupted fix used with what the next fix used", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED, spend: { costUsd: 0.4, activeMs: 5000 } }],
+        fixSpent: { costUsd: 1, activeMs: 2000 },
+      });
+
+      await world.run();
+
+      expect(recordOf(world)).toMatchObject({ costUsd: 1.4, activeMs: 7000 });
+    });
+
+    test("leaves out what a finished fix of another commit recorded", async () => {
+      const world = setUp({
+        works: [{ tip: FIXED, spend: { costUsd: 0.5, activeMs: 5000 } }],
+        fixSpent: { costUsd: 1, activeMs: 2000 },
+        fixes: [
+          {
+            runId: "run-1",
+            headSha: START,
+            createdAt: NOW,
+            state: "finished",
+            outcome: "not_fixed",
+            reason: "agent_error",
+            fixedHeadSha: null,
+            findings: [{ status: "unfixed" }],
+            costUsd: 1,
+            activeMs: 2000,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(
+        world.reviews
+          .fixRows()
+          .flatMap((fix) => ("costUsd" in fix ? [fix.costUsd] : [])),
+      ).toEqual([1, 0.5]);
     });
   });
 

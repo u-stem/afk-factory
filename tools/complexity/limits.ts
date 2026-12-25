@@ -101,7 +101,7 @@ export const RECORDED: RecordedComplexity = {
   "src/server/presentation/responses/work-items.ts": [17],
   "src/shared/idle-status.ts": [23],
   "src/shared/input-request-text.ts": [16],
-  "src/shared/run-labels.ts": [30, 18],
+  "src/shared/run-labels.ts": [25, 18],
   "tools/contract/discover.ts": [17],
   "tools/contract/plan.ts": [32],
   "tools/contract/shape.ts": [16],

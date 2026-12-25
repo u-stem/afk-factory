@@ -82,6 +82,7 @@ describe("documentCap", () => {
     expect(documentCap(DESIGN_LIMITS, { spent: NONE, left })).toEqual({
       kind: "short",
       limit: "budget",
+      owner: "run",
     });
   });
 
@@ -91,6 +92,7 @@ describe("documentCap", () => {
     expect(documentCap(DESIGN_LIMITS, { spent, left: PLENTY })).toEqual({
       kind: "short",
       limit: "budget",
+      owner: "stage",
     });
   });
 
@@ -100,6 +102,7 @@ describe("documentCap", () => {
     expect(documentCap(DESIGN_LIMITS, { spent: NONE, left })).toEqual({
       kind: "short",
       limit: "time",
+      owner: "run",
     });
   });
 
@@ -109,6 +112,7 @@ describe("documentCap", () => {
     expect(documentCap(DESIGN_LIMITS, { spent, left: PLENTY })).toEqual({
       kind: "short",
       limit: "time",
+      owner: "stage",
     });
   });
 });
@@ -117,14 +121,16 @@ describe("limitsWhileWriting", () => {
   test.each(GATE_DOCUMENT_NAMES)(
     "keeps the reserve of the %s alone when no document follows",
     (document) => {
-      expect(limitsWhileWriting(document, [])).toEqual(
-        DOCUMENT_LIMITS[document],
-      );
+      expect(
+        limitsWhileWriting(document, [], DOCUMENT_LIMITS[document]),
+      ).toEqual(DOCUMENT_LIMITS[document]);
     },
   );
 
   test("adds the reserve of a document that follows", () => {
-    expect(limitsWhileWriting("requirements", ["design"])).toEqual({
+    expect(
+      limitsWhileWriting("requirements", ["design"], REQUIREMENTS_LIMITS),
+    ).toEqual({
       ...REQUIREMENTS_LIMITS,
       reserveUsd: REQUIREMENTS_LIMITS.reserveUsd + DESIGN_LIMITS.reserveUsd,
       reserveMs: REQUIREMENTS_LIMITS.reserveMs + DESIGN_LIMITS.reserveMs,
@@ -132,12 +138,28 @@ describe("limitsWhileWriting", () => {
   });
 
   test("keeps the cap of the document itself when a document follows", () => {
-    const limits = limitsWhileWriting("requirements", ["design"]);
+    const limits = limitsWhileWriting(
+      "requirements",
+      ["design"],
+      REQUIREMENTS_LIMITS,
+    );
 
     expect([limits.capUsd, limits.capMs]).toEqual([
       REQUIREMENTS_LIMITS.capUsd,
       REQUIREMENTS_LIMITS.capMs,
     ]);
+  });
+});
+
+describe("limitsWhileWriting with a changed cap", () => {
+  test("uses the cap that was set and keeps the reserves", () => {
+    const own = { capUsd: 9, capMs: 9 * 60_000 };
+
+    expect(limitsWhileWriting("requirements", ["design"], own)).toEqual({
+      ...own,
+      reserveUsd: REQUIREMENTS_LIMITS.reserveUsd + DESIGN_LIMITS.reserveUsd,
+      reserveMs: REQUIREMENTS_LIMITS.reserveMs + DESIGN_LIMITS.reserveMs,
+    });
   });
 });
 

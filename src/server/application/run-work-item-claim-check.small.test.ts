@@ -31,6 +31,7 @@ import type { ClaimCheck, JudgedClaim } from "@/server/domain/pr-claim-check";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { RunLaunch } from "@/server/domain/run-launch";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { StageLimit } from "@/server/domain/stage-cap";
 import type { WorkLogLine } from "@/server/domain/work-log";
 
 const NOW = new Date("2026-12-20T09:00:00.000Z");
@@ -170,6 +171,10 @@ type Setup = {
   readonly unapproved?: true;
   /** PR 前のレビューの記録。 */
   readonly reviews?: readonly PrePrReview[];
+  /** 実行の金額の残り(米ドル)。省くと、十分。 */
+  readonly budgetLeft?: number;
+  /** 判定の上限。省くと、既定。 */
+  readonly limit?: StageLimit;
 };
 
 function setUp(options: Setup = {}) {
@@ -195,6 +200,15 @@ function setUp(options: Setup = {}) {
   const context = fakeContext(NOW, {
     run: { ...base.run, continuesRunId: options.continues ?? null },
     stop: control.begin("run-1"),
+    usage: {
+      ...base.usage,
+      budgetLeft: () => options.budgetLeft ?? 100,
+      timeLeft: () => 100 * 60_000,
+    },
+    stageLimits: {
+      ...base.stageLimits,
+      ...(options.limit === undefined ? {} : { claimCheck: options.limit }),
+    },
     config: {
       setup: [...(options.setup ?? [])],
       checks: [],
@@ -804,6 +818,27 @@ describe("checkBodyClaims", () => {
       });
     });
 
+    test("keeps the default cap when the run has less left", async () => {
+      const { context, opened } = setUp({ budgetLeft: 0.2 });
+      await check(context, BODY);
+
+      expect(opened[0]?.options?.cap?.budgetUsd).toBe(0.5);
+    });
+
+    test("keeps the reserve of the run when the cap was raised", async () => {
+      const { context, opened } = setUp({
+        budgetLeft: 1.5,
+        limit: { capUsd: 3, capMs: 180_000 },
+      });
+      await check(context, BODY);
+
+      expect(opened[0]?.options?.cap).toEqual({
+        budgetUsd: 1,
+        timeMs: 180_000,
+        runBound: ["budget"],
+      });
+    });
+
     test("starts a new session each time", async () => {
       const { context, opened } = setUp();
       await check(context, BODY);
@@ -1216,12 +1251,12 @@ describe("checkBodyClaims", () => {
       [
         "the limit of the money of the run",
         new RunFailure("budget_exceeded", "x"),
-        "run_limit",
+        "run_budget",
       ],
       [
         "the limit of the time of the run",
         new RunFailure("time_exceeded", "x"),
-        "run_limit",
+        "run_time",
       ],
       ["the usage limit", new UsageLimitReached(null), "usage_limited"],
       [

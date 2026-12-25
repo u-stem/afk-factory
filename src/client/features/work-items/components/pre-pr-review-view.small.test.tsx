@@ -146,7 +146,7 @@ describe("PrePrReviewRow", () => {
 
   test("says that a skipped review was skipped, with the reason", () => {
     expect(textOf(html(SKIPPED))).toContain(
-      "PR 前のレビュー: 見送り（実行の金額の残りが足りなかったため）",
+      "PR 前のレビュー: 見送り（1回の実行の残りの金額が足りなかったため）設定の「エージェント」の「1回の実行の上限」で変えられます。プロダクトが上書きしていれば、プロダクトの設定の「実行の上限」で変えられます。",
     );
   });
 

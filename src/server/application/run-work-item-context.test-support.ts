@@ -49,6 +49,10 @@ import type {
   ReviewReader,
 } from "@/server/domain/review-readers";
 import type { LaunchSession, RunLaunch } from "@/server/domain/run-launch";
+import {
+  DEFAULT_STAGE_LIMIT_SETTINGS,
+  stageLimitsOf,
+} from "@/server/domain/stage-limits";
 import type { WorkItem } from "@/server/domain/work-item";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
@@ -927,6 +931,7 @@ export function fakeContext(
     },
     secondarySession: unused,
     cappedSession: unused,
+    stageLimits: stageLimitsOf(DEFAULT_STAGE_LIMIT_SETTINGS),
     stop: createRunControl().begin("run-1"),
     lastMessage: { current: null },
     ...rest,

@@ -1,4 +1,5 @@
 import { isOneOf } from "@/server/domain/is-one-of";
+import type { LimitKind } from "@/server/domain/stage-cap";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 export const FAILURE_KINDS = [
@@ -257,6 +258,17 @@ export function isDecisionPauseReason(
 
 /** PR をマージせずに閉じた理由。 */
 export type CloseReason = (typeof CLOSE_REASONS)[number];
+
+/**
+ * 失敗の種類が、金額か時間の上限なら、その種類を答える。
+ *
+ * @param kind 失敗の種類。
+ * @returns 上限の種類。ほかの失敗なら undefined。
+ */
+export function limitKindOf(kind: FailureKind): LimitKind | undefined {
+  if (kind === "budget_exceeded") return "budget";
+  return kind === "time_exceeded" ? "time" : undefined;
+}
 
 /**
  * 値が `FailureKind` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。

@@ -3,10 +3,10 @@ import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import { reviewDesignOf } from "@/server/application/review-design";
 import {
   changesBaseOf,
-  leftOf,
   roleUsageOf,
   type RunContext,
   RunFailure,
+  runLeftOf,
 } from "@/server/application/run-work-item-context";
 import {
   recordReviewNotRun,
@@ -252,8 +252,8 @@ export async function reviewBeforePullRequest(
     ? undefined
     : prePrReviewSkipReason({
         empty: diff?.length === 0,
-        budgetLeftUsd: leftOf(() => context.usage.budgetLeft()),
-        timeLeftMs: leftOf(() => context.usage.timeLeft()),
+        left: runLeftOf(context),
+        limit: context.stageLimits.prePrReview,
       });
   if (skipped !== undefined) {
     // 見送りの記録より先に書く。見送りの記録があるコミットは、次の入口が何もしないので、後だと、間で止まったときに抜ける。

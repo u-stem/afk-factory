@@ -177,6 +177,33 @@ export function runLimitSentValue(text: string): number | string | null {
   return Number.isFinite(value) ? value : trimmed;
 }
 
+/**
+ * 欄の打ちかけの値から、実行に効く上限を決める。
+ *
+ * 空の欄は、全体の値を使う。正の数に読めない間は、保存した上書きを使い、それもなければ全体の値を使う。
+ *
+ * @param fields 欄の文字。
+ * @param loaded プロダクトが今持つ上書きと、全体の値(`factory`)。
+ */
+export function runLimitValuesOf(
+  fields: RunLimitsDraft["fields"],
+  loaded: LoadedRunLimits & {
+    readonly factory: Readonly<Record<RunLimitField, number>>;
+  },
+): Readonly<Record<RunLimitField, number>> {
+  const of = (field: RunLimitField) => {
+    const sent = runLimitSentValue(fields[field]);
+    if (sent === null) return loaded.factory[field];
+    return typeof sent === "number" && sent > 0
+      ? sent
+      : (loaded[field] ?? loaded.factory[field]);
+  };
+  return {
+    timeLimitMinutes: of("timeLimitMinutes"),
+    budgetUsd: of("budgetUsd"),
+  };
+}
+
 type RunLimitsFieldError = Extract<
   RunLimitsSaveFailure,
   { readonly reason: "invalid" }

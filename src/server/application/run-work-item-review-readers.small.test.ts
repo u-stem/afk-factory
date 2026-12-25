@@ -81,6 +81,11 @@ function setUp(
     readonly aspects?: readonly ReviewAspect[];
     readonly budgetLeft?: number;
     readonly timeLeft?: number;
+    /** 1人目が読んだ後の、実行の残り。省けば、減らない。 */
+    readonly leftAfterFirst?: {
+      readonly budgetUsd: number;
+      readonly timeMs: number;
+    };
     /** この先頭より前のレビューが使った金額。 */
     readonly recordedUsd?: number;
     readonly target?: Partial<ReadingTarget>;
@@ -102,6 +107,8 @@ function setUp(
   const prompts: string[] = [];
   const readable: (readonly string[] | undefined)[] = [];
   const logged: string[] = [];
+  const afterFirst = () =>
+    prompts.length > 0 ? options.leftAfterFirst : undefined;
   let left = [...acts];
   const open = (options?: SecondarySessionOptions): AgentSession => {
     const [act = {}, ...rest] = left;
@@ -144,8 +151,8 @@ function setUp(
     methods: [{ name: "afk-review-security.md", content: "Look at our keys." }],
     usage: {
       ...fakeContext(NOW).usage,
-      budgetLeft: () => options.budgetLeft ?? 100,
-      timeLeft: () => options.timeLeft ?? 100 * 60_000,
+      budgetLeft: () => afterFirst()?.budgetUsd ?? options.budgetLeft ?? 100,
+      timeLeft: () => afterFirst()?.timeMs ?? options.timeLeft ?? 100 * 60_000,
     },
     secondarySession: (_role, sessionOptions) => open(sessionOptions),
     deps: {
@@ -506,6 +513,20 @@ describe("readChange with more aspects", () => {
 
     // 5 - 2.8 - 1 = 1.2 が、3人目の残りである。
     expect(world.opened[2]?.cap?.budgetUsd?.toFixed(2)).toBe("4.00");
+  });
+
+  test("says for the money and the time that the run narrowed the cap of an added reader", async () => {
+    const world = setUp([...THREE, coordinated()], {
+      leftAfterFirst: { budgetUsd: 4.2, timeMs: 27 * 60_000 },
+    });
+
+    await world.read();
+
+    // 直しと PR の文(2米ドルと20分)と、まとめ役(1米ドルと3分)を引いた残りが、1人の上限(1.5米ドルと5分)より小さい。
+    expect(world.opened.slice(0, 2).map((one) => one?.cap?.runBound)).toEqual([
+      undefined,
+      ["budget", "time"],
+    ]);
   });
 
   test("does not count what the reviews of the heads before this one spent", async () => {

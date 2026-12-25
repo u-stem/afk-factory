@@ -187,6 +187,7 @@ export function FooterMessageRow({
  * `disabled` は、押せない見た目と読み上げ(`aria-disabled`)にする。フォーカスは受けたまま残す。
  * `saved` のあいだは、文字の代わりにチェックの印を出す(`PendingLabel` の `done`)。
  * `pendingText` は、回る印の間に読み上げに足す文。保存でない操作(承認など)では、その操作に合った文を渡す。
+ * `quiet` のあいだは、枠線だけの控えめな見た目にする。押せることと、場所と大きさは変えない。
  * `describedBy` は、ボタンが何をするかを言う文の要素の `id`。読み上げが、ボタンの名前の後に読む。
  * 送るかどうかは、フォームの `onSubmit` が決める。
  */
@@ -198,6 +199,7 @@ export function SaveButton({
   saved = false,
   showShortcut = true,
   disabled = false,
+  quiet = false,
   describedBy,
 }: {
   label: string;
@@ -207,6 +209,7 @@ export function SaveButton({
   saved?: boolean;
   showShortcut?: boolean;
   disabled?: boolean;
+  quiet?: boolean;
   describedBy?: string;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -214,9 +217,12 @@ export function SaveButton({
   return (
     <Button
       asChild
+      variant={quiet ? "outline" : "default"}
       className={cn(
         // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
         "relative shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary",
+        // 控えめな見た目(`quiet`)の枠線の分を、主な見た目でも取り、替わったときに幅を変えない。
+        !quiet && "border border-transparent",
         MOTION_BUTTON_TRANSITION,
       )}
     >

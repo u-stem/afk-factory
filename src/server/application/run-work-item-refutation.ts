@@ -3,11 +3,11 @@ import type { RefutationAnswers } from "@/server/application/ports/design-refuta
 import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
-  leftOf,
+  limitStopOf,
   roleUsageOf,
   type RunContext,
   RunFailure,
-  SessionCapReached,
+  runLeftOf,
 } from "@/server/application/run-work-item-context";
 import {
   type DesignRefusal,
@@ -36,15 +36,23 @@ import {
   readObjections,
   type ReceivedObjections,
   receiveObjections,
+  REFUTATION_ANSWER_LIMIT,
   type RefutationLaunchStop,
   type RefutationResult,
   refutationSkipReason,
 } from "@/server/domain/design-refutation";
 import { oneLine } from "@/server/domain/report-text";
+import { minus } from "@/server/domain/review-readers";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import {
+  capFrom,
+  type GrantedCap,
+  grantedCap,
+  lesserLimit,
+} from "@/server/domain/stage-cap";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 
 const ROLE: SecondarySessionRole = "design_refutation";
@@ -93,9 +101,10 @@ export async function refuteDesign(
   if (record.state === "objected") {
     received = record;
   } else {
-    const skipped = refutationSkipReason({
-      budgetUsd: leftOf(() => context.usage.budgetLeft()),
-      timeMs: leftOf(() => context.usage.timeLeft()),
+    const { refutation, refutationAnswer: answer } = context.stageLimits;
+    const skipped = refutationSkipReason(runLeftOf(context), {
+      refutation,
+      answer,
     });
     if (skipped !== undefined) {
       finish({ outcome: "skipped", reason: skipped }, record.draft);
@@ -172,19 +181,42 @@ export async function untilStop<T>(
 }
 
 function stopOf(error: unknown): RefutationLaunchStop | undefined {
-  if (error instanceof SessionCapReached) {
-    return error.limit === "budget" ? "budget_cap" : "time_cap";
-  }
-  if (!(error instanceof RunFailure)) return undefined;
-  switch (error.kind) {
-    case "budget_exceeded":
-    case "time_exceeded":
-      return "run_limit";
-    case "agent_error":
-      return "agent_error";
-    default:
-      return undefined;
-  }
+  const limit = limitStopOf(error);
+  if (limit !== undefined) return limit;
+  return error instanceof RunFailure && error.kind === "agent_error"
+    ? "agent_error"
+    : undefined;
+}
+
+// 反証役に渡す上限。設計のエージェントが答える分と、実装を始める分を、実行の残りに取っておく。
+function refutationCap(context: RunContext): GrantedCap {
+  const { refutation, refutationAnswer } = context.stageLimits;
+  const answer = lesserLimit(refutationAnswer, REFUTATION_ANSWER_LIMIT);
+  const { reserveUsd, reserveMs } = DESIGN_REFUTATION_LIMITS;
+  return grantedCap(refutation, {
+    spent: roleUsageOf(context, ROLE),
+    left: runLeftOf(context),
+    reserve: {
+      reserveUsd: reserveUsd + answer.capUsd,
+      reserveMs: reserveMs + answer.capMs,
+    },
+  });
+}
+
+// 答えの起動に渡す上限。設計の役割の合計に掛かるので、反証の前の設計を書き終えた時点から数える。
+// 既定の額までは、実行の残りによらず渡す。受け取った反論に、答えないまま進まないためである。
+function answerCap(
+  context: RunContext,
+  record: RefutationInput["record"],
+): GrantedCap {
+  const base = { costUsd: record.draftCostUsd, activeMs: record.draftActiveMs };
+  const cap = grantedCap(context.stageLimits.refutationAnswer, {
+    spent: minus(roleUsageOf(context, "design"), base),
+    left: runLeftOf(context),
+    reserve: DESIGN_REFUTATION_LIMITS,
+    assured: REFUTATION_ANSWER_LIMIT,
+  });
+  return capFrom(cap, base);
 }
 
 /**
@@ -215,10 +247,7 @@ async function askForObjections(
 ): Promise<ReceivedObjections | undefined> {
   const { deps, item } = context;
   const session = context.secondarySession(ROLE, {
-    cap: {
-      budgetUsd: DESIGN_REFUTATION_LIMITS.capUsd,
-      timeMs: DESIGN_REFUTATION_LIMITS.capMs,
-    },
+    cap: refutationCap(context),
     fresh: true,
     onReadAudit: readAuditLogger(context, "refutation of the design"),
   });
@@ -285,13 +314,9 @@ async function askForAnswers(
   | undefined
 > {
   const { deps } = context;
-  const { answerUsd, answerMs } = DESIGN_REFUTATION_LIMITS;
   // 上限は、反証の前の設計を書き終えた時点から数える。止まって続けても、新しい上限にはならない。
   const session = context.secondarySession("design", {
-    cap: {
-      budgetUsd: record.draftCostUsd + answerUsd,
-      timeMs: record.draftActiveMs + answerMs,
-    },
+    cap: answerCap(context, record),
     onReadAudit: readAuditLogger(context, "answer to the refutation"),
   });
   const purpose = launchPurposeOfRole("design");

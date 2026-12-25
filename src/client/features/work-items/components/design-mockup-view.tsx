@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/client/components/ui/dialog";
+import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { useDesignMockup } from "@/client/features/work-items/hooks/use-design-mockup";
 import { isFocusLost } from "@/client/lib/main-content";
@@ -20,6 +21,7 @@ import {
   missingMockupText,
   MOCKUP_LABEL,
   MOCKUP_NOTE,
+  mockupLimitPlaceText,
 } from "@/shared/design-mockup-text";
 import type { GateContent } from "@/shared/gate-review";
 
@@ -207,6 +209,7 @@ export function DesignMockup({
           <Phrases text={missingMockupText(mockup)} />
         )}
       </p>
+      <LimitPlaceNote text={mockupLimitPlaceText(mockup)} />
     </div>
   );
 }

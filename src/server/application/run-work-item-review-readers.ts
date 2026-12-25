@@ -6,11 +6,11 @@ import type {
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   type AgentSession,
-  leftOf,
+  limitStopOf,
   roleUsageOf,
   type RunContext,
   RunFailure,
-  SessionCapReached,
+  runLeftOf,
 } from "@/server/application/run-work-item-context";
 import {
   coordinationPrompt,
@@ -28,8 +28,14 @@ import type { ApprovedMeasure } from "@/server/application/split-parent-records"
 import type { Survivors } from "@/server/domain/mutation-test";
 import type { NameUses } from "@/server/domain/name-uses";
 import type { ReviewDesign } from "@/server/domain/origin-request";
-import type { PrePrReviewFailureReason } from "@/server/domain/pre-pr-review";
-import { PRE_PR_FIX_LIMITS } from "@/server/domain/pre-pr-review-fix";
+import {
+  PRE_PR_REVIEW_LIMITS,
+  type PrePrReviewFailureReason,
+} from "@/server/domain/pre-pr-review";
+import {
+  PRE_PR_FIX_LIMITS,
+  prePrFixNeed,
+} from "@/server/domain/pre-pr-review-fix";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   REVIEW_ASPECT_STANCES,
@@ -54,11 +60,16 @@ import {
   type Spend,
   unreadAspects,
 } from "@/server/domain/review-readers";
-import type { FailureKind } from "@/server/domain/run";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import {
+  capFrom,
+  type GrantedCap,
+  grantedCap,
+  grantOf,
+} from "@/server/domain/stage-cap";
 
 const ROLE: SecondarySessionRole = "pre_review";
 
@@ -113,7 +124,7 @@ export async function readChange(
   if (deps.reviewReaders.list(at).length === 0) {
     deps.reviewReaders.plan(
       at,
-      planReaders(target.aspects, leftForReview(context, target.recorded)),
+      planReaders(target.aspects, leftForReview(context, target.recorded).left),
       deps.clock.now(),
     );
   }
@@ -167,12 +178,49 @@ const plus = (a: Spend, b: Spend): Spend => ({
 // いつもの読み手のほかに使ってよい残り。レビュー全体の上限から使った分を引いた残りと、実行の残りから、後の段の分を引いたものの、小さいほう。
 // 後の段は、指摘の直しと、PR の文である。読み手を足したために、見つけた指摘を直せなくなることを防ぐ。
 // 直しの分は、上限でなく、始めるのに要る額(`leastUsd`)にする。上限まで取っておくと、読み手が減り、見つける力が落ちるためである。
-function leftForReview(context: RunContext, recorded: Spend): Spend {
-  const { leastUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
+// どちらの残りで決まったかも要るので、全体の残り(`stage`)と実行の残り(`run`)も返す。
+function leftForReview(
+  context: RunContext,
+  recorded: Spend,
+): { readonly left: Spend; readonly stage: Spend; readonly run: Spend } {
+  const { prePrFix, prePrReviewTotal } = context.stageLimits;
+  const fix = prePrFixNeed(prePrFix);
+  const { reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
   const used = minus(roleUsageOf(context, ROLE), recorded);
-  return least(minus(REVIEW_READER_LIMITS.total, used), {
-    costUsd: leftOf(() => context.usage.budgetLeft()) - leastUsd - reserveUsd,
-    activeMs: leftOf(() => context.usage.timeLeft()) - capMs - reserveMs,
+  const total = {
+    costUsd: prePrReviewTotal.capUsd,
+    activeMs: prePrReviewTotal.capMs,
+  };
+  const { budgetUsd, timeMs } = runLeftOf(context);
+  const stage = minus(total, used);
+  const run = {
+    costUsd: budgetUsd - fix.capUsd - reserveUsd,
+    activeMs: timeMs - fix.capMs - reserveMs,
+  };
+  return { left: least(stage, run), stage, run };
+}
+
+// 決まった上限と、全体の残りと、実行の残りの、いちばん小さいものを、足した読み手かまとめ役に渡す。
+// `room` は、残りから、後に取り置く分を引き、止まる前に使った分を戻す。上限は、止まる前の分も含めて掛かるためである。
+function sharedCap(
+  fixed: Spend,
+  { stage, run }: { readonly stage: Spend; readonly run: Spend },
+  room: (left: Spend) => Spend,
+): GrantedCap {
+  const own = least(fixed, room(stage));
+  const cap = least(own, room(run));
+  return grantOf(cap.costUsd, cap.activeMs, {
+    budget: cap.costUsd < own.costUsd ? "run" : "stage",
+    time: cap.activeMs < own.activeMs ? "run" : "stage",
+  });
+}
+
+// いつもの読み手に渡す上限。PR の文を書かせる分を、実行の残りに取っておく。
+function firstReaderCap(context: RunContext, spent: Spend): GrantedCap {
+  return grantedCap(context.stageLimits.prePrReview, {
+    spent,
+    left: runLeftOf(context),
+    reserve: PRE_PR_REVIEW_LIMITS,
   });
 }
 
@@ -192,12 +240,11 @@ const factsOf = (headSha: string, aspects: readonly ReviewAspect[]) =>
 function openSession(
   context: RunContext,
   before: Spend,
-  cap: Spend,
+  cap: GrantedCap,
   onOutsideReads: (count: number) => void,
 ): AgentSession {
-  const limit = plus(before, cap);
   return context.secondarySession(ROLE, {
-    cap: { budgetUsd: limit.costUsd, timeMs: limit.activeMs },
+    cap: capFrom(cap, before),
     // 前の読み手の会話を、引き継がせない。同じ思い込みで読ませないため。
     fresh: true,
     onReadAudit: (audit) => onOutsideReads(audit?.outside ?? 0),
@@ -238,10 +285,11 @@ async function readAs(
   before: Spend,
   onOutsideReads: (count: number) => void,
 ): Promise<ReviewReader> {
-  const { base, extra, coordinator, least: needed } = REVIEW_READER_LIMITS;
+  const { extra, coordinator, least: needed } = REVIEW_READER_LIMITS;
   const isExtra = index > 0;
   // まとめ役の分は、先に取り置く。
-  const spare = minus(leftForReview(context, target.recorded), coordinator);
+  const left = leftForReview(context, target.recorded);
+  const spare = minus(left.left, coordinator);
   // この読み手が、一時停止の前に使った分。`spare` からは、もう引いてある。
   const spentBefore = minus(roleUsageOf(context, ROLE), before);
   if (isExtra && !covers(spare, needed)) {
@@ -257,8 +305,11 @@ async function readAs(
   const session = openSession(
     context,
     before,
-    // 上限は、止まる前の分も含めて掛かる。
-    isExtra ? least(extra, plus(spare, spentBefore)) : base,
+    isExtra
+      ? sharedCap(extra, left, (one) =>
+          plus(minus(one, coordinator), spentBefore),
+        )
+      : firstReaderCap(context, spentBefore),
     onOutsideReads,
   );
   const part = isExtra ? `${aspects.join(" and ")} reader of the ` : "";
@@ -397,14 +448,14 @@ async function coordinate(
   const left = leftForReview(context, target.recorded);
   // 一時停止の前に、まとめ役が使った分。
   const spentBefore = minus(roleUsageOf(context, ROLE), before);
-  if (!covers(left, coordinatorLeast)) {
+  if (!covers(left.left, coordinatorLeast)) {
     save({ outcome: "not_started" }, spentBefore);
     return undefined;
   }
   const session = openSession(
     context,
     before,
-    least(coordinator, plus(left, spentBefore)),
+    sharedCap(coordinator, left, (one) => plus(one, spentBefore)),
     onOutsideReads,
   );
   const asked = await untilFailure(context, "coordinator of the ", () =>
@@ -477,12 +528,11 @@ function failureOf(
 ):
   | { readonly reason: PrePrReviewFailureReason; readonly log: string }
   | undefined {
-  if (error instanceof SessionCapReached) {
-    const reason = error.limit === "budget" ? "budget_cap" : "time_cap";
-    return { reason, log: `reason=${reason}` };
-  }
+  const limit = limitStopOf(error);
+  if (limit !== undefined) return { reason: limit, log: `reason=${limit}` };
   if (error instanceof RunFailure) {
-    const reason = reasonOf(error.kind);
+    const reason =
+      error.kind === "extension_mismatch" ? error.kind : "agent_error";
     const log = `reason=${reason} kind=${error.kind}`;
     return {
       reason,
@@ -493,18 +543,6 @@ function failureOf(
     };
   }
   return undefined;
-}
-
-function reasonOf(kind: FailureKind): PrePrReviewFailureReason {
-  switch (kind) {
-    case "budget_exceeded":
-    case "time_exceeded":
-      return "run_limit";
-    case "extension_mismatch":
-      return "extension_mismatch";
-    default:
-      return "agent_error";
-  }
 }
 
 /**

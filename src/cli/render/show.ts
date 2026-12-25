@@ -22,7 +22,7 @@ import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
-import { mockupLine } from "@/shared/design-mockup-text";
+import { mockupLimitPlaceText, mockupLine } from "@/shared/design-mockup-text";
 import {
   type DesignRefutationView,
   dropReasonText,
@@ -30,6 +30,7 @@ import {
   objectionSubjectText,
   type ObjectionView,
   REFUTATION_TEXTS,
+  refutationLimitPlaceText,
   refutationLine,
   refutationResultText,
 } from "@/shared/design-refutation-text";
@@ -77,6 +78,7 @@ import {
 } from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
+  prePrReviewLimitPlaceText,
   prePrReviewResultWithNote,
 } from "@/shared/pre-pr-review-text";
 import {
@@ -137,7 +139,7 @@ import {
   confidenceLabelText,
   continuationHoldOf,
   doneReasonText,
-  failureText,
+  failureTextWithPlace,
   inputQueuedText,
   isStopRun,
   REPLY_KIND_LABELS,
@@ -826,14 +828,15 @@ function replyLines(
  *
  * 指摘の文と概要は、エージェントが書いた文なので、出さない。結果は、数と理由だけである。
  * 危険度が理由で対象にした記録は、結果の後ろに、そのことを添える。
- * 結果の句は、画面と同じ関数で作る(`prePrReviewResultWithNote`)。どの回にも記録がなければ、節ごと出さない。
+ * 結果の句は、画面と同じ関数で作る(`prePrReviewResultWithNote`)。
+ * 上限のために終わらなかったか見送ったものは、次の行に、その上限を変えられる場所を添える。どの回にも記録がなければ、節ごと出さない。
  */
 function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
   const rows = runs.flatMap((run) =>
-    run.prePrReviews.map(
-      (review) =>
-        `  ${attemptText(run.attempt)} · ${shortSha(review.headSha)} · ${prePrReviewResultWithNote(review)} · ${formatUsd(review.costUsd)}`,
-    ),
+    run.prePrReviews.flatMap((review) => [
+      `  ${attemptText(run.attempt)} · ${shortSha(review.headSha)} · ${prePrReviewResultWithNote(review)} · ${formatUsd(review.costUsd)}`,
+      ...placeLines(prePrReviewLimitPlaceText(review), env),
+    ]),
   );
   return rows.length === 0
     ? []
@@ -898,6 +901,11 @@ function designBody(
   ];
 }
 
+// 上限を変えられる場所の行。上限の理由でなければ、何も出さない。
+function placeLines(place: string | undefined, env: RenderEnv): string[] {
+  return place === undefined ? [] : dimSentence(place, env);
+}
+
 // 画面の見本の1行。見本は端末で描けないので、画面で見るよう伝える。欄を持たない古いサーバーの応答では undefined なので、何も出さない。
 function mockupLines(
   { mockup }: NonNullable<Run["design"]>,
@@ -906,7 +914,11 @@ function mockupLines(
 ): string[] {
   return mockup == null
     ? []
-    : ["", ...dimSentence(mockupLine(mockup, showText), env)];
+    : [
+        "",
+        ...dimSentence(mockupLine(mockup, showText), env),
+        ...placeLines(mockupLimitPlaceText(mockup), env),
+      ];
 }
 
 // 反証の記録。欄を持たない古いサーバーの応答では undefined なので、記録がないものとして扱う。
@@ -933,13 +945,15 @@ function refutationLines(
       ? ""
       : ` · ${formatUsd(refutation.costUsd)}`;
   const result = `${refutationLine(refutation)}${cost}`;
+  const place = placeLines(refutationLimitPlaceText(refutation), env);
   if (refutation === null || !showText) {
-    return ["", ...dimSentence(result, env)];
+    return ["", ...dimSentence(result, env), ...place];
   }
   return [
     "",
     `  ${style.bold(REFUTATION_TEXTS.label)}`,
     ...dimSentence(`${refutationResultText(refutation)}${cost}`, env),
+    ...place,
     ...refutation.objections.flatMap((objection, index) =>
       objectionLines(objection, index, env),
     ),
@@ -1133,7 +1147,7 @@ function runReason(
   env: RenderEnv,
 ): string | undefined {
   if (run.failureKind !== null) {
-    return failureText({ failureKind: run.failureKind, phase: run.phase });
+    return failureTextWithPlace({ ...run, failureKind: run.failureKind });
   }
   return pauseText(run, env, continuationHoldOf(detail));
 }

@@ -60,6 +60,24 @@ const ALL_CHANGED: FactorySettings = {
   textModel: "opus",
   readinessModel: "fable",
   commitSignature: "Made by the factory\n\nSigned-off-by: A <a@example.com>",
+  requirementsBudgetUsd: 4,
+  requirementsTimeMinutes: 20,
+  designBudgetUsd: 10,
+  designTimeMinutes: 30,
+  refutationBudgetUsd: 4,
+  refutationTimeMinutes: 20,
+  refutationAnswerBudgetUsd: 2,
+  refutationAnswerTimeMinutes: 10,
+  mockupBudgetUsd: 4,
+  mockupTimeMinutes: 20,
+  prePrReviewBudgetUsd: 4,
+  prePrReviewTimeMinutes: 20,
+  prePrReviewTotalBudgetUsd: 10,
+  prePrReviewTotalTimeMinutes: 40,
+  prePrFixBudgetUsd: 8,
+  prePrFixTimeMinutes: 30,
+  claimCheckBudgetUsd: 1,
+  claimCheckTimeMinutes: 6,
 };
 
 function history() {
@@ -86,6 +104,80 @@ describe("createSqliteFactorySettingsRepository", () => {
 
     expect(repository.get()).toEqual(ALL_CHANGED);
   });
+
+  test("saves only the stage limits that differ from the defaults", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    repository.update({ designBudgetUsd: 8, designTimeMinutes: 15 }, "api");
+
+    expect(
+      db.values(sql`SELECT limit_overrides FROM factory_settings`),
+    ).toEqual([['{"designBudgetUsd":8}']]);
+  });
+
+  test("saves nothing for a stage limit that went back to the default", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    repository.update({ designBudgetUsd: 8 }, "api");
+
+    repository.update({ designBudgetUsd: 5 }, "api");
+
+    expect(
+      db.values(sql`SELECT limit_overrides FROM factory_settings`),
+    ).toEqual([[null]]);
+  });
+
+  test("keeps a stage limit when another setting changes", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    repository.update({ designBudgetUsd: 8 }, "api");
+
+    repository.update({ budgetUsd: 20 }, "api");
+
+    expect(repository.get().designBudgetUsd).toBe(8);
+  });
+
+  test("keeps a change of a stage limit in the history", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    repository.update({ designBudgetUsd: 8 }, "api");
+
+    expect(history()).toMatchObject([
+      { key: "designBudgetUsd", before: 5, after: 8 },
+    ]);
+  });
+
+  test.each([
+    ["no value", null],
+    ["a broken text", "{"],
+    ["a value that is not a pair", "3"],
+    [
+      "values that no limit can hold",
+      '{"designBudgetUsd":0,"mockupBudgetUsd":"2","old":1}',
+    ],
+  ])(
+    "reads the default stage limits and the other settings from a row with %s",
+    (_name, overrides) => {
+      db.run(
+        sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, limit_overrides) VALUES (1, 1, 45, 10, 80, 3, ${overrides})`,
+      );
+      const repository = createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      });
+
+      expect(repository.get()).toEqual({
+        ...DEFAULT_FACTORY_SETTINGS,
+        autoRun: true,
+        timeLimitMinutes: 45,
+      });
+    },
+  );
 
   test("returns the settings after the update", () => {
     const repository = createSqliteFactorySettingsRepository(db, {

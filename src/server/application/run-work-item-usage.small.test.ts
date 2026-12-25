@@ -36,8 +36,11 @@ function setup(
     sessions?: readonly RunSession[];
     budgetUsd?: number;
     timeLimitMinutes?: number;
+    /** 時計を読むたびに進む長さ(ミリ秒)。省くと、進まない。 */
+    clockStepMs?: number;
   } = {},
 ) {
+  let nowMs = NOW.getTime();
   const commandRuns: {
     command: string;
     timeoutMs: number;
@@ -67,7 +70,13 @@ function setup(
           return { ok: true, output: "" };
         },
       },
-      clock: { now: () => NOW },
+      clock: {
+        now: () => {
+          const now = new Date(nowMs);
+          nowMs += options.clockStepMs ?? 0;
+          return now;
+        },
+      },
     },
     {
       run,
@@ -869,8 +878,72 @@ describe("createRunUsage with the cap of a stage of the main session", () => {
 
     usage.capMain(CAP).addAgent(outcome(1.5, 200));
 
-    expect(updates).toEqual([{ costUsd: 1.5, activeMs: 300 }]);
+    expect(updates).toEqual([
+      {
+        costUsd: 1.5,
+        activeMs: 300,
+        fixStageSpent: { costUsd: 0.5, activeMs: 200 },
+      },
+    ]);
   });
+
+  test("adds to what the stage used before the run was resumed", () => {
+    const { usage, updates } = setup({
+      run: {
+        costUsd: 3,
+        activeMs: 100,
+        fixStageSpent: { costUsd: 2, activeMs: 50 },
+      },
+    });
+
+    usage.capMain(CAP).addAgent(outcome(3.5, 200));
+
+    expect(updates.at(-1)?.fixStageSpent).toEqual({
+      costUsd: 2.5,
+      activeMs: 250,
+    });
+  });
+
+  test("keeps the sum over two launches of the stage", () => {
+    const { usage, updates } = setup({ run: { costUsd: 1 } });
+    const capped = usage.capMain(CAP);
+
+    capped.addAgent(outcome(1.5, 200));
+    capped.addAgent(outcome(2, 300));
+
+    expect(updates.at(-1)?.fixStageSpent).toEqual({
+      costUsd: 1,
+      activeMs: 500,
+    });
+  });
+
+  test("adds the time of a command only when it checks the fix", async () => {
+    const { usage, updates } = setup({ clockStepMs: 1000 });
+
+    await usage.runCommand("bun test");
+    await usage.runCommand("bun test", { forFix: true });
+
+    expect(updates).toEqual([
+      { activeMs: 1000 },
+      { activeMs: 2000, fixStageSpent: { costUsd: 0, activeMs: 1000 } },
+    ]);
+  });
+
+  test.each([
+    [["budget"], "budget", "run"],
+    [["budget"], "time", "stage"],
+    [undefined, "budget", "stage"],
+  ] as const)(
+    "tells who set the cap that stopped it (%p, %s)",
+    (runBound, limit, owner) => {
+      const { usage } = setup();
+      const capped = usage.capMain({ ...CAP, runBound });
+      capped.budgetLeft();
+      capped.timeLeft();
+
+      expect(capped.capReached(limit)?.owner).toBe(owner);
+    },
+  );
 
   test("throws when a cap is not a number", () => {
     const { usage } = setup();

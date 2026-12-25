@@ -28,6 +28,7 @@ describe("hasClockRow", () => {
       fixCount: 0,
       result: "running",
       failureKind: null,
+      limitStop: null,
       startedAt: "2026-12-22T00:00:00.000Z",
       prNumber: null,
       prUrl: null,

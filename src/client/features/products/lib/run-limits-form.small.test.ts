@@ -9,6 +9,7 @@ import {
   runLimitsDraftOf,
   runLimitSentValue,
   runLimitsFailureMessages,
+  runLimitValuesOf,
   settleSavedRunLimits,
 } from "@/client/features/products/lib/run-limits-form";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -210,4 +211,30 @@ describe("runLimitsFailureMessages", () => {
       });
     },
   );
+});
+
+describe("runLimitValuesOf", () => {
+  const LOADED = {
+    timeLimitMinutes: null,
+    budgetUsd: 4,
+    factory: { timeLimitMinutes: 60, budgetUsd: 10 },
+  };
+
+  test("uses the values of the factory for empty fields", () => {
+    expect(
+      runLimitValuesOf({ timeLimitMinutes: "", budgetUsd: " " }, LOADED),
+    ).toEqual({ timeLimitMinutes: 60, budgetUsd: 10 });
+  });
+
+  test("uses the numbers that are typed", () => {
+    expect(
+      runLimitValuesOf({ timeLimitMinutes: "30", budgetUsd: "2.5" }, LOADED),
+    ).toEqual({ timeLimitMinutes: 30, budgetUsd: 2.5 });
+  });
+
+  test("uses the saved values while the text is not a number", () => {
+    expect(
+      runLimitValuesOf({ timeLimitMinutes: "x", budgetUsd: "0" }, LOADED),
+    ).toEqual({ timeLimitMinutes: 60, budgetUsd: 4 });
+  });
 });

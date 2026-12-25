@@ -25,3 +25,23 @@ export function parseSettingInput(text: string): number {
 export function followsLoader(text: string, previous: number): boolean {
   return parseSettingInput(text) === previous;
 }
+
+/**
+ * 保存した設定に、欄の打ちかけの値を重ねる。
+ *
+ * 欄の文字が正の数でない間は、保存した値を使う。打っている途中の空の欄で、知らせが出たり消えたりしないようにするため。
+ *
+ * @param saved 保存した設定。
+ * @param texts 欄の文字。欄を描く前の項目は持たない。
+ * @returns 項目ごとの値。
+ */
+export function typedSettings<Values extends object>(
+  saved: Values,
+  texts: Readonly<Record<string, string | undefined>>,
+): Values {
+  const typed = Object.entries(texts).flatMap(([field, text]) => {
+    const value = parseSettingInput(text ?? "");
+    return Number.isFinite(value) && value > 0 ? [[field, value]] : [];
+  });
+  return { ...saved, ...Object.fromEntries(typed) };
+}

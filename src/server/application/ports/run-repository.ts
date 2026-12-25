@@ -6,6 +6,7 @@ import type { RevisionPush } from "@/server/domain/finding-fix-rereview";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { Spend } from "@/server/domain/review-readers";
 import type { RiskAssessment, RiskTier } from "@/server/domain/risk-tier";
 import type {
   CloseReason,
@@ -14,6 +15,7 @@ import type {
   RunPhase,
   RunResult,
 } from "@/server/domain/run";
+import type { LimitStop } from "@/server/domain/stage-limits";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 /** 実行を始めるときに決まる値。 */
@@ -110,6 +112,8 @@ export type Run = NewRun & {
   readonly result: RunResult;
   readonly failureKind: FailureKind | null;
   readonly failureDetail: string | null;
+  /** 要件か設計の工程が上限で失敗したときの、届いた上限。ほかの失敗と、この列を足す前の失敗では、null か省く。 */
+  readonly limitStop?: LimitStop | null;
   /** 最後の検証で通らなかった検証の名前。通ったか、検証の前なら null。`checks_failed` 以外の失敗では常に null。 */
   readonly failedCheck: string | null;
   /** 終わった時刻。終わるまでは null。 */
@@ -118,6 +122,11 @@ export type Run = NewRun & {
   readonly activeMs: number;
   /** 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。 */
   readonly costUsd: number;
+  /**
+   * PR 前のレビューの指摘の直しが、この実行で使った金額(米ドル)と時間(ミリ秒)の合計。中断した直しの分も含む。
+   * まだ使っていないか、この列を足す前の実行では、null か省く。
+   */
+  readonly fixStageSpent?: Spend | null;
   readonly sessionId: string | null;
   readonly prNumber: number | null;
   readonly prUrl: string | null;

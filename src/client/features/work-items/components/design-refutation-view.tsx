@@ -6,6 +6,7 @@ import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import {
   FixReply,
   MetaItem,
@@ -21,6 +22,7 @@ import {
   type ObjectionView,
   otherObjectionsText,
   REFUTATION_TEXTS,
+  refutationLimitPlaceText,
   refutationResultText,
 } from "@/shared/design-refutation-text";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
@@ -168,6 +170,7 @@ export function DesignRefutationContent({
           <Phrases text={result} />
         </p>
       )}
+      <LimitPlaceNote text={refutationLimitPlaceText(refutation)} />
       {left.length > 0 && (
         <div className="mt-3 mb-3">
           <ObjectionList objections={left} />

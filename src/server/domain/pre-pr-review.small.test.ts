@@ -10,11 +10,8 @@ import {
 } from "@/server/domain/pre-pr-review";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
-const ROOMY = {
-  empty: false,
-  budgetLeftUsd: 100,
-  timeLeftMs: 100 * 60_000,
-};
+const LEFT = { budgetUsd: 100, timeMs: 100 * 60_000 };
+const ROOMY = { empty: false, left: LEFT, limit: PRE_PR_REVIEW_LIMITS };
 
 describe("prePrReviewSkipReason", () => {
   test("does not skip when the diff has changes and the run has room", () => {
@@ -31,7 +28,7 @@ describe("prePrReviewSkipReason", () => {
     expect(
       prePrReviewSkipReason({
         ...ROOMY,
-        budgetLeftUsd: capUsd + reserveUsd - 0.01,
+        left: { ...LEFT, budgetUsd: capUsd + reserveUsd - 0.01 },
       }),
     ).toBe("budget_short");
   });
@@ -40,7 +37,10 @@ describe("prePrReviewSkipReason", () => {
     const { capUsd, reserveUsd } = PRE_PR_REVIEW_LIMITS;
 
     expect(
-      prePrReviewSkipReason({ ...ROOMY, budgetLeftUsd: capUsd + reserveUsd }),
+      prePrReviewSkipReason({
+        ...ROOMY,
+        left: { ...LEFT, budgetUsd: capUsd + reserveUsd },
+      }),
     ).toBeUndefined();
   });
 
@@ -48,7 +48,10 @@ describe("prePrReviewSkipReason", () => {
     const { capMs, reserveMs } = PRE_PR_REVIEW_LIMITS;
 
     expect(
-      prePrReviewSkipReason({ ...ROOMY, timeLeftMs: capMs + reserveMs - 1 }),
+      prePrReviewSkipReason({
+        ...ROOMY,
+        left: { ...LEFT, timeMs: capMs + reserveMs - 1 },
+      }),
     ).toBe("time_short");
   });
 
@@ -56,19 +59,42 @@ describe("prePrReviewSkipReason", () => {
     const { capMs, reserveMs } = PRE_PR_REVIEW_LIMITS;
 
     expect(
-      prePrReviewSkipReason({ ...ROOMY, timeLeftMs: capMs + reserveMs }),
+      prePrReviewSkipReason({
+        ...ROOMY,
+        left: { ...LEFT, timeMs: capMs + reserveMs },
+      }),
+    ).toBeUndefined();
+  });
+
+  test("asks for no more when the cap is raised", () => {
+    const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
+
+    expect(
+      prePrReviewSkipReason({
+        empty: false,
+        left: { budgetUsd: capUsd + reserveUsd, timeMs: capMs + reserveMs },
+        limit: { capUsd: 50, capMs: 100 * 60_000 },
+      }),
     ).toBeUndefined();
   });
 
   test("names the empty diff before a short budget", () => {
     expect(
-      prePrReviewSkipReason({ empty: true, budgetLeftUsd: 0, timeLeftMs: 0 }),
+      prePrReviewSkipReason({
+        ...ROOMY,
+        empty: true,
+        left: { budgetUsd: 0, timeMs: 0 },
+      }),
     ).toBe("empty_diff");
   });
 
   test("names the short budget before the short time", () => {
     expect(
-      prePrReviewSkipReason({ empty: false, budgetLeftUsd: 0, timeLeftMs: 0 }),
+      prePrReviewSkipReason({
+        ...ROOMY,
+        empty: false,
+        left: { budgetUsd: 0, timeMs: 0 },
+      }),
     ).toBe("budget_short");
   });
 });

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import {
   type FactorySettings,
+  type SettingsFieldError,
   updateFactorySettings,
 } from "@/client/features/factory/api/factory-api";
 import { settingErrorMessage } from "@/client/features/factory/lib/setting-errors";
@@ -30,17 +31,38 @@ export type NumberSettingField = Exclude<
   "parallelRuns" | "parallelWrites" | "autoUpdateIntervalHours"
 >;
 
-type Texts<Field extends NumberSettingField> = Readonly<
+/** 欄の文字。項目ごとに持つ。 */
+export type SettingTexts<Field extends NumberSettingField> = Readonly<
   Partial<Record<Field, string>>
 >;
 
 function toTexts<Field extends NumberSettingField>(
   fields: readonly Field[],
   values: Readonly<Record<Field, number>>,
-): Texts<Field> {
+): SettingTexts<Field> {
   const texts: Partial<Record<Field, string>> = {};
   for (const field of fields) texts[field] = String(values[field]);
   return texts;
+}
+
+// 欄の文字が、どれも、渡した値を表しているか。書き方だけの違い(`60.0` など)は、同じ値とみなす。
+function hasValues<Field extends NumberSettingField>(
+  texts: SettingTexts<Field>,
+  fields: readonly Field[],
+  values: Readonly<Record<Field, number>>,
+): boolean {
+  return fields.every((field) =>
+    followsLoader(texts[field] ?? "", values[field]),
+  );
+}
+
+// フォーカスが、行の欄のどれかにあるか。
+function isInput(
+  inputs: Readonly<Record<string, HTMLInputElement | null | undefined>>,
+): boolean {
+  return Object.values(inputs).some(
+    (input) => input != null && input === document.activeElement,
+  );
 }
 
 /**
@@ -55,17 +77,26 @@ function toTexts<Field extends NumberSettingField>(
  *
  * @param fields 行の欄の項目。画面の上(左)から並べる。描画をまたいで同じ項目を渡す。
  * @param initial loader が読んだ、各項目の今の値。
- * @param fieldName 欄から、エラーの文の頭に付ける名前を返す関数。1つの行に欄が2つあるときに渡す(`settingErrorMessage`)。
+ * @param options `fieldName` は、欄から、エラーの文の頭に付ける名前を返す関数。1つの行に欄が2つあるときに渡す(`settingErrorMessage`)。
  *   省くか undefined を返した欄は、名前を付けない。
- * @returns 欄の文字を返す `text` と変える `setText`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
+ *   `describeError` は、欄のエラーの文を作る関数。渡すと、`fieldName` の文の代わりに使う。
+ *   `defaults` は、各項目の既定の値。`restoreDefaults` が欄に入れる。
+ * @returns 欄の文字のすべて `texts` と、1つを返す `text` と変える `setText`、
+ *   欄に既定の値を入れる `restoreDefaults`、欄がすべて既定の値か `isDefault`、欄の値が保存した値と違うか `dirty`、エラー `errors`、保存の途中か `saving`、保存が少し続いたか `pending`、
  *   保存できたことを少しの間だけ示すか `saved`、欄に渡す ref を返す `inputRef`、保存する `save`、
  *   読み上げる最後の結果 `announcement`(結果ごとに増える `key` で、同じ文が続いても知らせ直せる)。
  */
 export function useSettingForm<Field extends NumberSettingField>(
   fields: readonly Field[],
   initial: Readonly<Record<Field, number>>,
-  fieldName?: (field: Field) => string | undefined,
+  options: {
+    readonly fieldName?: ((field: Field) => string | undefined) | undefined;
+    readonly describeError?:
+      ((error: SettingsFieldError, field: Field) => string) | undefined;
+    readonly defaults?: Readonly<Record<Field, number>> | undefined;
+  },
 ) {
+  const { fieldName, describeError, defaults } = options;
   const router = useRouter();
   // 欄の文字と、欄が最後に合わせた loader の値。
   const [draft, setDraft] = useState(() => ({
@@ -92,6 +123,8 @@ export function useSettingForm<Field extends NumberSettingField>(
     { readonly key: number; readonly text: string } | undefined
   >(undefined);
   const results = useRef(0);
+  // 「既定に戻す」を押した回数。待っている間に押されたら、後から届いた前の値の誤りは出さない。
+  const restored = useRef(0);
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
@@ -110,10 +143,16 @@ export function useSettingForm<Field extends NumberSettingField>(
     saveState.startSaving();
     // 前の保存の印は、次の保存を始めたら下ろす。保存中の印と重ねないため。
     saved.hide();
+    // 保存で既定に戻ると、押した「既定に戻す」と、既定から変えた印が消える。
+    const restores =
+      defaults !== undefined &&
+      hasValues(draft.texts, fields, defaults) &&
+      fields.some((field) => initial[field] !== defaults[field]);
     const changes: Partial<Record<NumberSettingField, number>> = {};
     for (const field of fields) {
       changes[field] = parseSettingInput(draft.texts[field] ?? "");
     }
+    const restoredBefore = restored.current;
     try {
       const result = await updateFactorySettings(changes);
       results.current += 1;
@@ -124,15 +163,22 @@ export function useSettingForm<Field extends NumberSettingField>(
         setErrors(NO_ERRORS);
         setAnnouncement({ key, text: "保存しました。" });
         saved.show();
+        const first = fields[0];
+        // 欄を打って Enter で保存したときは、その欄に置いたままにする。
+        if (restores && first !== undefined && !isInput(inputs.current)) {
+          focusAfterRender(first);
+        }
         return;
       }
+      if (restored.current !== restoredBefore) return;
       const next: FormErrors<Field> =
         result.reason === "invalid"
           ? groupFieldErrors(result.errors, fields, (error) => {
               const named = fields.find((field) => field === error.field);
-              return settingErrorMessage(
-                error,
-                named === undefined ? undefined : fieldName?.(named),
+              if (named === undefined) return settingErrorMessage(error);
+              return (
+                describeError?.(error, named) ??
+                settingErrorMessage(error, fieldName?.(named))
               );
             })
           : { ...NO_ERRORS, form: connectionFailureMessage(result.reason) };
@@ -150,6 +196,17 @@ export function useSettingForm<Field extends NumberSettingField>(
   };
 
   return {
+    texts: draft.texts,
+    dirty: !hasValues(draft.texts, fields, initial),
+    isDefault:
+      defaults !== undefined && hasValues(draft.texts, fields, defaults),
+    restoreDefaults: () => {
+      if (defaults === undefined) return;
+      setDraft((current) => ({ ...current, texts: toTexts(fields, defaults) }));
+      // 前の値の誤りは、欄の値と合わなくなるので消す。
+      setErrors(NO_ERRORS);
+      restored.current += 1;
+    },
     text: (field: Field) => draft.texts[field] ?? "",
     setText: (field: Field, text: string) => {
       setDraft((current) => ({

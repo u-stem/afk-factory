@@ -34,12 +34,33 @@ function written(page: string, mention: string): Place {
   return { page, mention };
 }
 
+// 工程ごとの上限は、画面の1つの行なので、ガイドでも1つの行で書く。
+const STAGE_LIMITS_PLACE = written("auto-run", "| 工程ごとの上限 ");
+
 // 設定の項目。足すと、型の検査が、ここに足すまで落ちる。
 const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   autoRun: written("overview", "自動進行"),
   keepAwake: written("auto-run", "「スリープの防止」"),
   timeLimitMinutes: written("auto-run", "1回の実行に使える時間と金額"),
   budgetUsd: written("auto-run", "1回の実行に使える時間と金額"),
+  requirementsBudgetUsd: STAGE_LIMITS_PLACE,
+  requirementsTimeMinutes: STAGE_LIMITS_PLACE,
+  designBudgetUsd: STAGE_LIMITS_PLACE,
+  designTimeMinutes: STAGE_LIMITS_PLACE,
+  refutationBudgetUsd: STAGE_LIMITS_PLACE,
+  refutationTimeMinutes: STAGE_LIMITS_PLACE,
+  refutationAnswerBudgetUsd: STAGE_LIMITS_PLACE,
+  refutationAnswerTimeMinutes: STAGE_LIMITS_PLACE,
+  mockupBudgetUsd: STAGE_LIMITS_PLACE,
+  mockupTimeMinutes: STAGE_LIMITS_PLACE,
+  prePrReviewBudgetUsd: STAGE_LIMITS_PLACE,
+  prePrReviewTimeMinutes: STAGE_LIMITS_PLACE,
+  prePrReviewTotalBudgetUsd: STAGE_LIMITS_PLACE,
+  prePrReviewTotalTimeMinutes: STAGE_LIMITS_PLACE,
+  prePrFixBudgetUsd: STAGE_LIMITS_PLACE,
+  prePrFixTimeMinutes: STAGE_LIMITS_PLACE,
+  claimCheckBudgetUsd: STAGE_LIMITS_PLACE,
+  claimCheckTimeMinutes: STAGE_LIMITS_PLACE,
   usageThresholdPercent: written("auto-run", "5時間の枠は 80%"),
   weeklyUsageThresholdPercent: written("auto-run", "週の枠は 90%"),
   reviewBacklogLimit: written("auto-run", "| PR の確認待ちの上限 "),

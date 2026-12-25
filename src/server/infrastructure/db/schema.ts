@@ -197,6 +197,9 @@ export const runs = sqliteTable(
     result: text("result").notNull(),
     failureKind: text("failure_kind"),
     failureDetail: text("failure_detail"),
+    // 要件か設計の工程が上限で失敗したときの、届いた上限(工程、金額か時間か、工程の上限か実行の上限か)の JSON 文字列。
+    // ほかの失敗と、この列を足す前の失敗では NULL。上限の額は入れない。
+    limitStop: text("limit_stop"),
     // 最後の検証で通らなかった検証の名前(`.afk-factory/config.json` の `checks` の `name`)。通ったか、検証の前なら NULL。
     failedCheck: text("failed_check"),
     // UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
@@ -207,6 +210,8 @@ export const runs = sqliteTable(
     activeMs: integer("active_ms").notNull(),
     // 最後に知らされた、セッションの費用の合計(米ドル)。合計を知らせずに終わった起動の分は含まないので、実際より小さいことがある。
     costUsd: real("cost_usd").notNull(),
+    // PR 前のレビューの指摘の直しが、この実行で使った金額と時間の合計の JSON 文字列。まだ使っていなければ NULL。
+    fixStageSpent: text("fix_stage_spent"),
     sessionId: text("session_id"),
     prNumber: integer("pr_number"),
     prUrl: text("pr_url"),
@@ -1850,6 +1855,9 @@ export const factorySettings = sqliteTable("factory_settings", {
   commitSignature: text("commit_signature")
     .notNull()
     .default("Co-Authored-By: afk-factory <noreply@afk-factory.invalid>"),
+  // 工程ごとの上限のうち、既定と違う項目だけの JSON 文字列。すべて既定なら NULL。
+  // 項目と既定は domain が決める(`stage-limits.ts`)。知らない項目は、読むときに無視する。
+  limitOverrides: text("limit_overrides"),
 });
 
 // 設定の変更の履歴。追記だけで、書き換えも消しもしない。

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import {
   CompactFinding,
   UnverifiedList,
@@ -13,6 +14,7 @@ import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import {
   PRE_PR_REVIEW_WHOLE_TEXT,
   prePrFindingFixes,
+  prePrReviewLimitPlaceText,
   prePrReviewLine,
   type PrePrReviewView,
 } from "@/shared/pre-pr-review-text";
@@ -72,8 +74,15 @@ export function PrePrReviewRow({
       )}
     </span>
   );
+  // 押せる行の中には入れない。行の名前の読み上げが、長くなりすぎるため。
+  const place = <LimitPlaceNote text={prePrReviewLimitPlaceText(review)} />;
   if (report === null) {
-    return <div className="-mx-2 flex px-2 py-2">{line}</div>;
+    return (
+      <div className="py-2">
+        <div className="flex">{line}</div>
+        {place}
+      </div>
+    );
   }
   return (
     <div>
@@ -98,6 +107,7 @@ export function PrePrReviewRow({
           </m.span>
         </button>
       </div>
+      {place}
       {/* `aria-controls` の先は、閉じている間も残す。 */}
       <div id={bodyId}>
         <AnimatePresence initial={false}>

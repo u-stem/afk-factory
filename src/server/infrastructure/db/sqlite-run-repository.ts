@@ -15,6 +15,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import { z } from "zod";
 
 import type {
   AnsweredRevision,
@@ -35,6 +36,7 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { Spend } from "@/server/domain/review-readers";
 import type { RiskTier } from "@/server/domain/risk-tier";
 import {
   isCloseReason,
@@ -43,6 +45,7 @@ import {
   isRunPhase,
   isRunResult,
 } from "@/server/domain/run";
+import { type LimitStop, readLimitStop } from "@/server/domain/stage-limits";
 import { isWorkItemKind } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import {
@@ -54,6 +57,7 @@ import {
   stringifyChangeSummary,
 } from "@/server/infrastructure/change-summary";
 import { readConflictResolutions } from "@/server/infrastructure/db/conflict-resolution-reads";
+import { parseJsonColumn } from "@/server/infrastructure/db/json-column";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { readRevisionPushes } from "@/server/infrastructure/db/revision-push-reads";
 import {
@@ -89,10 +93,12 @@ const RUN_COLUMNS = {
   result: runs.result,
   failureKind: runs.failureKind,
   failureDetail: runs.failureDetail,
+  limitStop: runs.limitStop,
   failedCheck: runs.failedCheck,
   finishedAt: runs.finishedAt,
   activeMs: runs.activeMs,
   costUsd: runs.costUsd,
+  fixStageSpent: runs.fixStageSpent,
   sessionId: runs.sessionId,
   prNumber: runs.prNumber,
   prUrl: runs.prUrl,
@@ -144,6 +150,8 @@ type RunRow = Omit<
   | "phase"
   | "result"
   | "failureKind"
+  | "limitStop"
+  | "fixStageSpent"
   | "pauseReason"
   | "closeReason"
   | "pattern"
@@ -164,6 +172,8 @@ type RunRow = Omit<
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
+  readonly limitStop: string | null;
+  readonly fixStageSpent: string | null;
   readonly pauseReason: string | null;
   readonly closeReason: string | null;
   readonly pattern: string | null;
@@ -221,6 +231,16 @@ export function isLatestRunOfItem(db: AppDatabase) {
   );
 }
 
+const SPEND_SCHEMA = z.object({
+  costUsd: z.number().nonnegative(),
+  activeMs: z.number().nonnegative(),
+});
+
+// 読めない値は、まだ使っていないものとする。記録の行を読めなくしないため。
+function readSpend(value: unknown): Spend | null {
+  return SPEND_SCHEMA.safeParse(value).data ?? null;
+}
+
 function toRunSummary(
   row: Omit<
     RunRow,
@@ -246,6 +266,8 @@ function toRunSummary(
       phase,
       result,
       failureKind,
+      limitStop: readLimitStop(parseJsonColumn(row.limitStop)),
+      fixStageSpent: readSpend(parseJsonColumn(row.fixStageSpent)),
       pauseReason,
       closeReason,
       pattern,
@@ -315,6 +337,11 @@ function readRun(row: RunRow, logged: Set<string>): Run {
   };
 }
 
+// 小さな値を、JSON の文字列にする。
+function toJson(value: LimitStop | Spend | null): string | null {
+  return value === null ? null : JSON.stringify(value);
+}
+
 /**
  * 実行に書く変更を、列の値にする。調査報告とレビュー報告と変更の要約は、JSON の文字列にする。
  *
@@ -329,10 +356,16 @@ export function toRunSet(changes: RunChanges) {
     changeSummary,
     risk,
     autoReviewReasons,
+    limitStop,
+    fixStageSpent,
     ...rest
   } = changes;
   return {
     ...rest,
+    ...(limitStop === undefined ? {} : { limitStop: toJson(limitStop) }),
+    ...(fixStageSpent === undefined
+      ? {}
+      : { fixStageSpent: toJson(fixStageSpent) }),
     ...(report === undefined ? {} : { report: stringifyReport(report) }),
     ...(reviewReport === undefined
       ? {}

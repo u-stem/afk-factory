@@ -9,6 +9,12 @@ import {
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
 import type { SettingChangeEntry } from "@/server/domain/setting-change";
+import {
+  restoreStageLimits,
+  type StageLimitKey,
+  stageLimitOverrides,
+} from "@/server/domain/stage-limits";
+import { parseJsonColumn } from "@/server/infrastructure/db/json-column";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { factorySettings, products } from "@/server/infrastructure/db/schema";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
@@ -49,6 +55,7 @@ const COLUMNS = {
   textModel: factorySettings.textModel,
   readinessModel: factorySettings.readinessModel,
   commitSignature: factorySettings.commitSignature,
+  limitOverrides: factorySettings.limitOverrides,
 };
 
 // DB の1行。行き先は、2つの列に分けて持つ。
@@ -61,7 +68,9 @@ type SettingsRow = Omit<
   | ModelColumn
   | EffortColumn
   | "auditItemDestination"
+  | StageLimitKey
 > & {
+  readonly limitOverrides: string | null;
   readonly reviewDraft: string;
   readonly parallelRuns: number;
   readonly parallelWrites: number;
@@ -76,8 +85,10 @@ type SettingsRow = Omit<
 // 行き先の2つの列は、2つともそろって値を持つときだけ、行き先として読む。
 // 片方だけが NULL の行は、行き先がないものとして読み、投げない。
 // 手で書き換えた1つの値のために、設定を読む操作のすべてを、止めないため。
+// 工程ごとの上限は、行の検査に入れない。壊れた値は、その項目だけを既定にする(`restoreStageLimits`)。
 function restore(row: SettingsRow): FactorySettings {
-  const { auditItemProductId, auditItemRepository, ...others } = row;
+  const { auditItemProductId, auditItemRepository, limitOverrides, ...others } =
+    row;
   const checked = validateFactorySettingsChanges(
     {
       ...others,
@@ -88,18 +99,26 @@ function restore(row: SettingsRow): FactorySettings {
     },
     DEFAULT_FACTORY_SETTINGS,
   );
-  if (checked.ok) return { ...DEFAULT_FACTORY_SETTINGS, ...checked.value };
+  if (checked.ok) {
+    return {
+      ...DEFAULT_FACTORY_SETTINGS,
+      ...checked.value,
+      ...restoreStageLimits(parseJsonColumn(limitOverrides)),
+    };
+  }
   const reasons = checked.errors
     .map((error) => `${error.field} ${error.code}`)
     .join(", ");
   throw new Error(`Invalid factory settings row: ${reasons}`);
 }
 
-// 設定を、DB の1行にする。行き先は、2つの列に分ける。
+// 設定を、DB の1行にする。行き先は、2つの列に分け、工程ごとの上限は、既定と違うものだけを1つの列にまとめる。
 function toRow(settings: FactorySettings) {
   const { auditItemDestination, ...others } = settings;
+  const overrides = stageLimitOverrides(settings);
   return {
     ...others,
+    limitOverrides: overrides === null ? null : JSON.stringify(overrides),
     auditItemProductId: auditItemDestination?.productId ?? null,
     auditItemRepository: auditItemDestination?.repository ?? null,
   };

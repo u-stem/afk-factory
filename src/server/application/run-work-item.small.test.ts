@@ -6064,7 +6064,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\nPR 前のレビュー: 行っていません（実行の金額の残りが足りなかったため）\n\n#### 人の確認が要る変更",
+        "<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\nPR 前のレビュー: 行っていません（1回の実行の残りの金額が足りなかったため）\n\n#### 人の確認が要る変更",
       );
     });
 
@@ -6077,7 +6077,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "PR 前のレビュー: 行っていません（実行の時間の残りが足りなかったため）",
+        "PR 前のレビュー: 行っていません（1回の実行の残りの時間が足りなかったため）",
       );
     });
 
@@ -6109,7 +6109,7 @@ describe("createRunWorkItem", () => {
       expect(
         [
           "金額の上限に達したため、ファクトリーが代わりに置いた文です",
-          "PR 前のレビュー: 行っていません（実行の金額の残りが足りなかったため）",
+          "PR 前のレビュー: 行っていません（1回の実行の残りの金額が足りなかったため）",
         ].map((line) => world.created[0]?.body.includes(line)),
       ).toEqual([true, true]);
     });
@@ -7920,6 +7920,65 @@ describe("createRunWorkItem", () => {
         world.latest().phase,
         world.parks,
       ]).toEqual(["budget_exceeded", "designing", []]);
+    });
+
+    test("hands the cap that was set for the design to the agent", async () => {
+      const world = setUp({
+        ...FIRST,
+        settings: { designBudgetUsd: 3, designTimeMinutes: 7 },
+      });
+
+      await world.start();
+
+      expect([
+        world.requests[0]?.budgetUsd,
+        world.requests[0]?.timeoutMs,
+      ]).toEqual([3, 7 * 60_000]);
+    });
+
+    test("keeps the reserve of the run when the cap of the design was raised over it", async () => {
+      const world = setUp({
+        ...FIRST,
+        settings: { budgetUsd: 4, designBudgetUsd: 50 },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.budgetUsd).toBe(3.5);
+    });
+
+    test.each([
+      ["the cap of the design", { budgetUsd: 10 }, "stage"],
+      ["what the run had left", { budgetUsd: 4 }, "run"],
+    ] as const)(
+      "records that %s stopped the design",
+      async (_name, settings, owner) => {
+        const world = setUp({
+          ...FIRST,
+          settings,
+          outcomes: [stopped("budget_exceeded")],
+        });
+
+        await world.start();
+
+        expect(world.latest().limitStop).toEqual({
+          stage: "design",
+          limit: "budget",
+          owner,
+        });
+      },
+    );
+
+    test("records that the run is what is too small when the design cannot start", async () => {
+      const world = setUp({ ...FIRST, settings: { budgetUsd: 0.5 } });
+
+      await world.start();
+
+      expect(world.latest().limitStop).toEqual({
+        stage: "design",
+        limit: "budget",
+        owner: "run",
+      });
     });
 
     test("fails the run when the agent fails to design", async () => {

@@ -9,6 +9,10 @@ import type {
   WorkItemSummary,
 } from "@/shared/api-types";
 import type { FactoryWait } from "@/shared/finding-fix-text";
+import {
+  RUN_LIMIT_PLACE_TEXT,
+  STAGE_LIMIT_PLACE_TEXT,
+} from "@/shared/limit-place-text";
 import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   attemptText,
@@ -59,6 +63,7 @@ const RUN: WorkItemRunSummary = {
   fixCount: 0,
   result: "running",
   failureKind: null,
+  limitStop: null,
   startedAt: "2026-12-04T01:00:00.000Z",
   prNumber: null,
   prUrl: null,
@@ -1283,6 +1288,60 @@ describe("stallReasonText", () => {
     ]);
   });
 
+  test.each([
+    ["design", "budget", "stage", "設計の工程の金額の上限に達しました"],
+    ["requirements", "time", "stage", "要件の工程の時間の上限に達しました"],
+    [
+      "design",
+      "time",
+      "run",
+      "設計の途中で、1回の実行の時間の上限に達しました",
+    ],
+  ] as const)(
+    "tells the stage and whose limit stopped it (%s, %s, %s)",
+    (stage, limit, owner, text) => {
+      const failed = item("failed", {
+        run: {
+          ...RUN,
+          result: "failed",
+          phase: stage === "design" ? "designing" : "defining_requirements",
+          failureKind: limit === "budget" ? "budget_exceeded" : "time_exceeded",
+          limitStop: { stage, limit, owner },
+        },
+      });
+      const place =
+        owner === "stage" ? STAGE_LIMIT_PLACE_TEXT : RUN_LIMIT_PLACE_TEXT;
+
+      expect([
+        stallReasonText(failed, NOW_MS),
+        stallBandTextOf(failed, NOW_MS),
+      ]).toEqual([text, `${text}。${place}`]);
+    },
+  );
+
+  test("tells no place for an old failure of a document that does not know the limit", () => {
+    const failed = item("failed", {
+      run: {
+        ...RUN,
+        result: "failed",
+        phase: "designing",
+        failureKind: "budget_exceeded",
+      },
+    });
+
+    expect(stallBandTextOf(failed, NOW_MS)).toBe(
+      "金額の上限が足りず、設計を書けませんでした",
+    );
+  });
+
+  test("tells no place in the band for a failure that is not of a limit", () => {
+    const failed = item("failed", {
+      run: { ...RUN, result: "failed", failureKind: "checks_failed" },
+    });
+
+    expect(stallBandTextOf(failed, NOW_MS)).toBe("検証が通りませんでした");
+  });
+
   test("tells why a failed item failed", () => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind: "checks_failed" },
@@ -2352,7 +2411,7 @@ describe("an item that waits for input", () => {
       ).toContain("残りの金額が足りず");
     });
 
-    test("keeps the text of a stop that does not go through the fix rounds when no fix was started", () => {
+    test("says only the limit and where to change it for a stop that does not go through the fix rounds when no fix was started", () => {
       expect(
         stallBandTextOf(
           {
@@ -2364,7 +2423,7 @@ describe("an item that waits for input", () => {
           },
           NOW_MS,
         ),
-      ).toBe("金額の上限に達しました");
+      ).toBe(`金額の上限に達しました。${RUN_LIMIT_PLACE_TEXT}`);
     });
 
     test("keeps the short text in the row", () => {
@@ -2392,10 +2451,10 @@ describe("an item that waits for input", () => {
       expect(bandOfStop(REACHED, undefined)).toBe("検証が通りませんでした");
     });
 
-    test("keeps the text of a stop that does not go through the fix rounds", () => {
+    test("says only the limit and where to change it for a stop that does not go through the fix rounds", () => {
       expect(
         bandOfStop({ ...REACHED, failureKind: "budget_exceeded" }, 2),
-      ).toBe("金額の上限に達しました");
+      ).toBe(`金額の上限に達しました。${RUN_LIMIT_PLACE_TEXT}`);
     });
 
     test("tells the band about the queue after the answer", () => {

@@ -485,8 +485,8 @@ describe("prePrReviewLine", () => {
 
   test.each([
     ["empty_diff", "行っていない（変更がなかったため）"],
-    ["budget_short", "行っていない（実行の金額の残りが足りなかったため）"],
-    ["time_short", "行っていない（実行の時間の残りが足りなかったため）"],
+    ["budget_short", "行っていない（1回の実行の残りの金額が足りなかったため）"],
+    ["time_short", "行っていない（1回の実行の残りの時間が足りなかったため）"],
   ] as const)("says a review skipped for %s was not done", (reason, text) => {
     expect(prePrReviewLine([{ outcome: "skipped", reason }])).toBe(text);
   });

@@ -43,6 +43,25 @@ export const factorySettingsBody = z
     readinessModel: z.unknown().optional(),
     // コミットの署名。整え方と断る理由は domain が見る。
     commitSignature: z.unknown().optional(),
+    // 工程ごとの上限。範囲は domain が見る。
+    requirementsBudgetUsd: z.unknown().optional(),
+    requirementsTimeMinutes: z.unknown().optional(),
+    designBudgetUsd: z.unknown().optional(),
+    designTimeMinutes: z.unknown().optional(),
+    refutationBudgetUsd: z.unknown().optional(),
+    refutationTimeMinutes: z.unknown().optional(),
+    refutationAnswerBudgetUsd: z.unknown().optional(),
+    refutationAnswerTimeMinutes: z.unknown().optional(),
+    mockupBudgetUsd: z.unknown().optional(),
+    mockupTimeMinutes: z.unknown().optional(),
+    prePrReviewBudgetUsd: z.unknown().optional(),
+    prePrReviewTimeMinutes: z.unknown().optional(),
+    prePrReviewTotalBudgetUsd: z.unknown().optional(),
+    prePrReviewTotalTimeMinutes: z.unknown().optional(),
+    prePrFixBudgetUsd: z.unknown().optional(),
+    prePrFixTimeMinutes: z.unknown().optional(),
+    claimCheckBudgetUsd: z.unknown().optional(),
+    claimCheckTimeMinutes: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],

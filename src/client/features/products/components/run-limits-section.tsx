@@ -1,7 +1,12 @@
 import { useRouter } from "@tanstack/react-router";
 import { useId, useState } from "react";
 
-import { FieldError, SaveButton } from "@/client/components/form-feedback";
+import {
+  BelowFieldReveal,
+  FieldError,
+  SaveButton,
+} from "@/client/components/form-feedback";
+import { Phrases } from "@/client/components/phrases";
 import { Input } from "@/client/components/ui/input";
 import {
   type ProductDetail,
@@ -18,6 +23,7 @@ import {
   runLimitsDraftOf,
   runLimitSentValue,
   runLimitsFailureMessages,
+  runLimitValuesOf,
   settleSavedRunLimits,
 } from "@/client/features/products/lib/run-limits-form";
 import { useBriefConfirmation } from "@/client/hooks/use-brief-confirmation";
@@ -25,6 +31,8 @@ import { useSaveState } from "@/client/hooks/use-save-state";
 import { type FormErrors, NO_ERRORS } from "@/client/lib/form-errors";
 import { isComposing } from "@/client/lib/keyboard";
 import { cn } from "@/client/lib/utils";
+import type { Factory } from "@/shared/api-types";
+import { stageStartTexts } from "@/shared/stage-limit-text";
 
 // 欄ごとの見出しと、上書きの欄の単位。単位は、全体の設定の画面の欄にそろえる。
 const FIELD_SPECS: Readonly<
@@ -61,8 +69,17 @@ const FIELD_SPECS: Readonly<
  * 2つの項目を、1つの「保存」でまとめて送る。範囲の決まりは、サーバーが確かめ、誤りを欄の下に出す。
  * 読み直しで値が変わったら、人が触っていない欄を、新しい値に合わせる(`followLoadedRunLimits`)。
  * 保存して読み直したら、送った欄を、サーバーが整えた値にする(`settleSavedRunLimits`)。
+ * 欄の上限では始められない工程があれば、欄の下で知らせる。保存は止めない。
+ *
+ * @param props `factory` は、工程ごとの上限を持つ、ファクトリーの状態。読めていなければ null で、知らせを出さない。
  */
-export function RunLimitsSection({ product }: { product: ProductDetail }) {
+export function RunLimitsSection({
+  product,
+  factory,
+}: {
+  product: ProductDetail;
+  factory: Factory | null;
+}) {
   const headingId = useId();
   const descriptionId = useId();
   const baseId = useId();
@@ -82,6 +99,15 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
   // ダイアログの外の欄なので、開いたままとして扱う(useSaveState の JSDoc)。
   const saveState = useSaveState(true);
   const saved = useBriefConfirmation();
+
+  const startNotes =
+    factory === null
+      ? []
+      : stageStartTexts(
+          factory.settings,
+          runLimitValuesOf(draft.fields, runLimits),
+          factory.limitDefaults.starts,
+        );
 
   const update = (field: RunLimitField, text: string) => {
     setDraft((current) => ({
@@ -227,6 +253,15 @@ export function RunLimitsSection({ product }: { product: ProductDetail }) {
               );
             })}
           </div>
+          <BelowFieldReveal show={startNotes.length > 0}>
+            <div className="space-y-1 pt-3 text-[13px] text-pretty text-muted-foreground tabular-nums">
+              {startNotes.map((note) => (
+                <p key={note}>
+                  <Phrases text={note} />
+                </p>
+              ))}
+            </div>
+          </BelowFieldReveal>
           <div className="mt-5">
             <SaveButton
               label="保存"

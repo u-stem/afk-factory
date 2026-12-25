@@ -1734,8 +1734,8 @@ describe("reviewBeforePullRequest", () => {
     });
 
     test.each([
-      ["budget_exceeded", "run_limit"],
-      ["time_exceeded", "run_limit"],
+      ["budget_exceeded", "run_budget"],
+      ["time_exceeded", "run_time"],
       ["agent_error", "agent_error"],
       ["extension_mismatch", "extension_mismatch"],
     ] as const)(
@@ -1785,7 +1785,7 @@ describe("reviewBeforePullRequest", () => {
       ]);
     });
 
-    test("logs the kind of a failure of the run that is mapped to run_limit", async () => {
+    test("logs which limit of the run stopped the review", async () => {
       const world = setUp({
         readThrows: new RunFailure("budget_exceeded", "SECRET agent text"),
       });
@@ -1793,7 +1793,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect(world.logged).toEqual([
-        "The pre-PR review of run run-1 did not finish: reason=run_limit kind=budget_exceeded",
+        "The pre-PR review of run run-1 did not finish: reason=run_budget",
       ]);
     });
 

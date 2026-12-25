@@ -5,6 +5,7 @@ import {
   type DesignView,
   REQUIREMENTS_SECTION_LABELS,
 } from "@/shared/gate-document-text";
+import { limitPlaceText } from "@/shared/limit-place-text";
 
 /** 設計の反証の記録。API の実行の `design.refutation` である。 */
 export type DesignRefutationView = NonNullable<DesignView["refutation"]>;
@@ -39,10 +40,10 @@ export const REFUTATION_TEXTS = {
   >;
 } & Record<string, unknown>;
 
-// 起動を終えられなかった理由の文。反証と、その答えが、同じ文を使う。
+// 起動を終えられなかった理由のうち、反証と、その答えが、同じ文を使うもの。工程の上限の文は、工程の名前を言うので、それぞれが持つ。
 const LAUNCH_STOP_TEXTS = {
-  budget_cap: "金額の上限に達したため",
-  time_cap: "時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
 } as const;
@@ -50,8 +51,10 @@ const LAUNCH_STOP_TEXTS = {
 // 反証を見送った理由と、終えられなかった理由の文。サーバーの理由の値(`src/server/domain/design-refutation.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
   ...LAUNCH_STOP_TEXTS,
-  budget_short: "実行の金額の残りが足りなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
+  budget_cap: "設計の反証の金額の上限に達したため",
+  time_cap: "設計の反証の時間の上限に達したため",
+  budget_short: "1回の実行の残りの金額が足りなかったため",
+  time_short: "1回の実行の残りの時間が足りなかったため",
   no_report: "決まった形の反論が得られなかったため",
   unreadable_record: "保存した反証を読み込めなかったため",
 } as const satisfies Record<
@@ -62,6 +65,8 @@ const REASON_TEXTS = {
 // 反論への答えを得られなかった理由の文。値が増えたら、型検査が文を足すまで通らない。
 const ANSWER_STOP_TEXTS = {
   ...LAUNCH_STOP_TEXTS,
+  budget_cap: "反論への答えの金額の上限に達したため",
+  time_cap: "反論への答えの時間の上限に達したため",
   no_answer: "決まった形の答えが得られなかったため",
 } as const satisfies Record<
   NonNullable<DesignRefutationView["answerStop"]>,
@@ -219,4 +224,16 @@ export function refutationResultText(refutation: RefutationResultView): string {
   return outcome === "skipped"
     ? `見送りました${why}`
     : `行えませんでした${why}`;
+}
+
+/**
+ * 反証か、反論への答えが、上限のために終わらなかったか見送ったときの、その上限を変えられる場所の文。
+ *
+ * @param refutation 反証の記録。記録がなければ null。
+ * @returns 場所の文。上限の理由でなければ undefined。
+ */
+export function refutationLimitPlaceText(
+  refutation: RefutationResultView,
+): string | undefined {
+  return limitPlaceText(refutation?.reason ?? refutation?.answerStop);
 }

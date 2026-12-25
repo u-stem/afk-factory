@@ -409,8 +409,8 @@ describe("a refutation that is not possible", () => {
       new SessionCapReached("design_refutation", "budget", "over"),
     ],
     ["time_cap", new SessionCapReached("design_refutation", "time", "over")],
-    ["run_limit", new RunFailure("budget_exceeded", "over")],
-    ["run_limit", new RunFailure("time_exceeded", "over")],
+    ["run_budget", new RunFailure("budget_exceeded", "over")],
+    ["run_time", new RunFailure("time_exceeded", "over")],
     ["agent_error", new RunFailure("agent_error", "broken")],
   ] as const)(
     "is recorded as a failure (%s), and the draft goes on",

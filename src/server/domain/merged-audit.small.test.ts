@@ -986,7 +986,7 @@ describe("mergedAuditText: the review before the pull request", () => {
       text({ prePrReviews: [{ outcome: "skipped", reason: "budget_short" }] })
         .description,
     ).toContain(
-      "- PR 前のレビュー: 行っていない（実行の金額の残りが足りなかったため）\n",
+      "- PR 前のレビュー: 行っていない（1回の実行の残りの金額が足りなかったため）\n",
     );
   });
 

@@ -1,5 +1,6 @@
 import { isOneOf } from "@/server/domain/is-one-of";
 import { safeSpan } from "@/server/domain/markdown-code";
+import { LIMIT_STOP_REASONS } from "@/server/domain/stage-cap";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 /**
@@ -11,9 +12,7 @@ import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
  *
  * 主張の確かめ(判定)の理由:
  * - `empty_body`: 本文が空で、確かめるものがない(記録に何も書かない)
- * - `budget_cap`: 判定のセッションの金額の上限に達した
- * - `time_cap`: 判定のセッションの時間の上限に達した
- * - `run_limit`: 実行の金額か時間の上限に達した
+ * - `budget_cap`、`time_cap`、`run_budget`、`run_time`、`run_limit`: 上限に届いた(`LIMIT_STOP_REASONS`)
  * - `usage_limited`: エージェントの利用の上限に達した
  * - `agent_error`: 起動が失敗したか、想定しない失敗があった
  * - `no_answer`: 読める答えが得られなかった
@@ -31,9 +30,7 @@ const CLAIM_CHECK_FAILURE_REASONS = [
   "reused_pull_request",
   "unreadable_record",
   "empty_body",
-  "budget_cap",
-  "time_cap",
-  "run_limit",
+  ...LIMIT_STOP_REASONS,
   "usage_limited",
   "agent_error",
   "no_answer",
@@ -56,10 +53,10 @@ export const CLAIM_JUDGE_LIMITS = {
 } as const;
 
 /**
- * 本文の主張の判定の、金額と時間の上限。
+ * 本文の主張の判定の、金額と時間の上限の既定。設定で変えられる(`stage-limits.ts`)。
  *
  * 判定の役割(`claim_check`)の合計に掛かる。実行を再開しても、増やさない。
- * 後にエージェントを起動する手順がないので、残りの予備は取らない。
+ * 既定の額までは、実行の残りによらず渡す。既定を超えて上げた分は、PR の文を書かせる分の予備(`PRE_PR_FIX_LIMITS`)を残した額まで狭める。
  */
 export const CLAIM_CHECK_LIMITS = {
   /** 金額の上限(米ドル)。 */
@@ -301,8 +298,10 @@ const FAILURE_LABELS: Readonly<Record<ClaimCheckFailureReason, string>> = {
   reused_pull_request: "既にあった PR を使い、その本文は確かめた文ではないため",
   unreadable_record: "保存した結果を読めなかったため",
   empty_body: "本文が空のため",
-  budget_cap: "金額の上限に達したため",
-  time_cap: "時間の上限に達したため",
+  budget_cap: "判定の金額の上限に達したため",
+  time_cap: "判定の時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の金額か時間の上限に達したため",
   usage_limited: "利用の上限に達したため",
   agent_error: "エージェントの起動が失敗したため",

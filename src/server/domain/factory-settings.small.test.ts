@@ -39,6 +39,24 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       readinessModel: null,
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+      requirementsBudgetUsd: 2,
+      requirementsTimeMinutes: 10,
+      designBudgetUsd: 5,
+      designTimeMinutes: 15,
+      refutationBudgetUsd: 2,
+      refutationTimeMinutes: 10,
+      refutationAnswerBudgetUsd: 1,
+      refutationAnswerTimeMinutes: 5,
+      mockupBudgetUsd: 2,
+      mockupTimeMinutes: 10,
+      prePrReviewBudgetUsd: 2,
+      prePrReviewTimeMinutes: 10,
+      prePrReviewTotalBudgetUsd: 5,
+      prePrReviewTotalTimeMinutes: 20,
+      prePrFixBudgetUsd: 4,
+      prePrFixTimeMinutes: 15,
+      claimCheckBudgetUsd: 0.5,
+      claimCheckTimeMinutes: 3,
     });
   });
 });

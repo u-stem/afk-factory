@@ -1,7 +1,4 @@
-import {
-  PRE_PR_REVIEW_LIMITS,
-  type PrePrReviewFailureReason,
-} from "@/server/domain/pre-pr-review";
+import type { PrePrReviewFailureReason } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   REVIEW_ASPECTS,
@@ -14,10 +11,11 @@ export type Spend = { readonly costUsd: number; readonly activeMs: number };
 const MINUTE_MS = 60_000;
 
 /**
- * PR 前のレビューを、いくつもの読み手で行うときの上限。設定にはしない。
+ * PR 前のレビューを、いくつもの読み手で行うときの上限。`total` のほかは、設定にしない。
  *
- * - `total`: レビュー全体の上限
- * - `base`: いつもの観点を見る読み手の上限。1人だけのときと同じである。この読み手が終えられないと、レビュー全体が失敗になるので、下げない
+ * いつもの観点を見る読み手の上限は、ここに持たない。1人だけのときと同じ上限(`PRE_PR_REVIEW_LIMITS` か、その設定)である。
+ *
+ * - `total`: レビュー全体の上限の既定。設定で変えられる(`stage-limits.ts`)
  * - `extra`: 足した読み手1人の上限
  * - `coordinator`: まとめ役の上限。足した読み手が使い切らないように、先に取り置く
  * - `coordinatorLeast`: 残りがこれに足りなければ、まとめ役を起こさない。読み手が上限を少し超えて終わり、取り置きに食い込んでも起こせるように、上限より下げる
@@ -27,10 +25,6 @@ const MINUTE_MS = 60_000;
  */
 export const REVIEW_READER_LIMITS = {
   total: { costUsd: 5, activeMs: 20 * MINUTE_MS },
-  base: {
-    costUsd: PRE_PR_REVIEW_LIMITS.capUsd,
-    activeMs: PRE_PR_REVIEW_LIMITS.capMs,
-  },
   extra: { costUsd: 1.5, activeMs: 5 * MINUTE_MS },
   coordinator: { costUsd: 1, activeMs: 3 * MINUTE_MS },
   coordinatorLeast: { costUsd: 0.5, activeMs: 1.5 * MINUTE_MS },

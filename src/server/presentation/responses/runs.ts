@@ -199,6 +199,8 @@ export function toRunResponse(run: ListedRun) {
     fixCount: run.fixCount,
     result: run.result,
     failureKind: run.failureKind,
+    // 要件か設計の工程を止めた上限。額は持たない。MCP の入口には出さない。
+    limitStop: run.limitStop ?? null,
     failureDetail: run.failureDetail,
     failedCheck: run.failedCheck,
     startedAt: run.startedAt.toISOString(),

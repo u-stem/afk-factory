@@ -195,7 +195,12 @@ export async function runMutationTest(
     recordNoResult(context, head, reason);
     return undefined;
   };
-  if (!hasTimeForMutationTest(leftOf(() => context.usage.timeLeft()))) {
+  if (
+    !hasTimeForMutationTest(
+      leftOf(() => context.usage.timeLeft()),
+      context.stageLimits.prePrReview,
+    )
+  ) {
     return giveUp("time_short");
   }
   const reportPath = mutationReportPath(deps.dirs, run.id);

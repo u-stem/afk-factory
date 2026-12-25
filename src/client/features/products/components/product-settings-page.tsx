@@ -15,6 +15,7 @@ import { useProductActions } from "@/client/features/products/hooks/use-product-
 import { useRefreshScheduledChecks } from "@/client/features/products/hooks/use-refresh-scheduled-checks";
 import { useSettingsArrival } from "@/client/features/products/hooks/use-settings-arrival";
 import { productSettingsTitle } from "@/client/features/products/lib/product-settings-title";
+import type { Factory } from "@/shared/api-types";
 
 /**
  * プロダクトの設定の画面(`/products/$id/settings`)。プロダクトのページの下の階層の、別の画面である。
@@ -29,13 +30,16 @@ import { productSettingsTitle } from "@/client/features/products/lib/product-set
  *
  * `focusRepository` は、着いたときにフォーカスを受ける行のリポジトリ(URL の `repository`)。
  * 着手できない理由の文のリンク、ファクトリーの知らせが、解く行を指すために渡す。
+ * `factory` は、「実行の上限」の節が、始められない工程を知らせるために読む、ファクトリーの状態。読めていなければ null。
  */
 export function ProductSettingsPage({
   product,
+  factory,
   scheduledChecks,
   focusRepository,
 }: {
   product: ProductDetail;
+  factory: Factory | null;
   scheduledChecks: readonly ScheduledCheckRow[];
   focusRepository: string | undefined;
 }) {
@@ -77,7 +81,7 @@ export function ProductSettingsPage({
           focusRepository={focusRepository}
         />
         <IssueLabelSection product={product} />
-        <RunLimitsSection product={product} />
+        <RunLimitsSection product={product} factory={factory} />
         <ExtensionSection product={product} />
         <DeleteProductSection
           onDelete={() => {

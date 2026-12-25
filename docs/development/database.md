@@ -402,11 +402,13 @@
 | `result`               | text    | 結果。NOT NULL。動いている間は `running`                                                                                      |
 | `failure_kind`         | text    | 失敗した理由の種類。NULL なら失敗していない                                                                                   |
 | `failure_detail`       | text    | 失敗の詳細。成功した実行では、PR を作った後に起きたことの注記。NULL ならない                                                  |
+| `limit_stop`           | text    | 要件か設計の段階を止めた上限の JSON。NULL なら、上限で止まっていないか、この列を足す前の実行                                  |
 | `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                                                               |
 | `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                          |
 | `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                         |
 | `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup、checks、mutation、recording のコマンドと、すべてのセッションの時間を含む。NOT NULL     |
 | `cost_usd`             | real    | すべてのセッションの費用の合計（米ドル）。各セッションは、最後に知らされた合計を数える。NOT NULL                              |
+| `fix_stage_spent`      | text    | PR 前のレビューの指摘を直す段が使った合計の JSON。NULL なら、直していないか、この列を足す前の実行                             |
 | `session_id`           | text    | 主のセッションの ID。`system/init` を受けた時点で書く。ほかのセッションは書かない（`run_sessions`）。NULL ならない            |
 | `pr_number`            | integer | 作った PR の番号。NULL ならない                                                                                               |
 | `pr_url`               | text    | 作った PR の URL。NULL ならない                                                                                               |
@@ -483,6 +485,16 @@
 - `failed_check` は、`failure_kind` が `checks_failed` の実行だけが値を持つ
   - 値は、`.afk-factory/config.json` の `checks` の `name` である
   - 直している途中で通らなかった検証は、次の検証で通れば NULL に戻る
+- `limit_stop` は、`{"stage": …, "limit": …, "owner": …}` の JSON である
+  - `stage` は止まった工程、`limit` は金額か時間か、`owner` は工程の上限か実行の上限かである
+  - 額は持たない
+    - 後で設定を変えても、終わった実行の理由と食い違わないようにするため
+  - 知らない値は、NULL と同じに読む
+  - 値は、domain の `stage-limits.ts` の `LimitStop` が決める
+- `fix_stage_spent` は、`{"costUsd": …, "activeMs": …}` の JSON である
+  - 一時停止の後に再開しても、直す段の上限が新しくならないようにするため
+  - 直す段の起動と検証のたびに、`cost_usd` と `active_ms` と同じ書き込みで足す
+  - 使った分は、`cost_usd` と `active_ms` にも含まれる
 - `cost_usd` は、実行が持つセッションごとの費用の合計である
   - 数えるセッションは、主のセッションと、`run_sessions` の行のセッションである
   - 各セッションの費用は、完了した起動が知らせた合計の、最後の値である
@@ -2748,6 +2760,7 @@
 | `review_model`                   | text    | レビューの起動のモデル。NULL なら `agent_model` と同じ                                   |
 | `text_model`                     | text    | PR の本文と回答の起動のモデル。NULL なら `agent_model` と同じ                            |
 | `readiness_model`                | text    | 不足を確かめる起動のモデル。NULL なら `agent_model` と同じ                               |
+| `limit_overrides`                | text    | 工程ごとの上限のうち、既定と違う値の JSON。NULL なら、すべて既定                         |
 | `commit_signature`               | text    | コミットの署名。複数行になりうる。NOT NULL。既定値は下にある                             |
 
 - ファクトリー全体で1行だけを持つ
@@ -2772,6 +2785,7 @@
   - `commit_signature`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
+  - `limit_overrides` は、例外にしない（下の決まり）
 - 設定を変えた記録は、`setting_changes` に残す
 - 行き先の2列は、NULL を許す文字列である
   - 2つで1つの設定（`auditItemDestination`）を表す
@@ -2797,6 +2811,15 @@
   - 行き先の決まりと理由は、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
   - 指示の見直しの項目も、この行き先に足す
     - 決まりは、[pipeline.md](../factory/pipeline.md) の「指示の見直し」にある
+- `limit_overrides` は、設定の項目名と数の組の JSON である
+  - 既定と違う項目だけを持つ
+    - 既定を変えた版に上げたとき、変えていない項目が、新しい既定に従うようにするため
+  - 知らない項目は、無視する
+  - 正の数でない値は、その項目だけ既定として読む
+  - 範囲は確かめない
+    - 後で範囲を変えても、保存した値がそのまま効くようにするため
+  - 履歴には、JSON の全体でなく、変えた項目ごとに1行を書く
+  - 項目と既定は、domain の `stage-limits.ts` にある
 - `commit_signature` は、整えた後の値を持つ
   - 既定値は、domain の `COMMIT_TRAILER` と同じ行である
   - 整え方と、保存を断る決まりは、`src/server/domain/commit-signature.ts` にある
@@ -2857,6 +2880,7 @@
   - 行が後で消えても、何を変えたかを読めるようにするため
 - `scope` が `factory` の行は、`key` が設定の項目名である
   - 項目は、`factory_settings` のすべての列に当たる
+    - `limit_overrides` だけは、列でなく、中の項目ごとに1行である
   - `before` と `after` は、真偽、数、文字の JSON である
     - 改善案の作業項目の行き先（`auditItemDestination`）だけは、文字2つの組の JSON である
 - `scope` が `product` と `repository` の行は、範囲や振る舞いを変える操作だけを書く

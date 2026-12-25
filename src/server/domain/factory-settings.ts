@@ -14,6 +14,11 @@ import {
   checkIssueLabelPrefix,
   DEFAULT_ISSUE_LABEL_PREFIX,
 } from "@/server/domain/issue-label";
+import {
+  DEFAULT_STAGE_LIMIT_SETTINGS,
+  STAGE_LIMIT_RULES,
+  type StageLimitSettings,
+} from "@/server/domain/stage-limits";
 import type { FieldError, Result } from "@/server/domain/validation";
 
 /** `ReviewDraft` の値の一覧。画面の選択肢の並びでもある。厳しい方から並べる。 */
@@ -61,8 +66,13 @@ export type AuditItemDestination = {
   readonly repository: string;
 };
 
-/** ファクトリー全体の設定。画面から変えられる。 */
-export type FactorySettings = {
+/**
+ * ファクトリー全体の設定。画面から変えられる。
+ *
+ * 工程ごとの上限(`StageLimitSettings`)は、1回の実行の上限の内側で効く。既定と違う値だけを保存する。
+ * 上限の値は、MCP の入口には出さない。
+ */
+export type FactorySettings = StageLimitSettings & {
   /** true なら、進行中の実行がなく、確認待ちと入力待ちの項目が合わせて上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
   readonly autoRun: boolean;
   /** true なら、実行の間と、実行を待っている間に、Mac のスリープを防ぐ。false なら、いつも防がない。席を離れている間も止まらないことがファクトリーの目的なので、既定は true。 */
@@ -204,6 +214,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   readinessModel: null,
   agentEffort: null,
   commitSignature: COMMIT_TRAILER,
+  ...DEFAULT_STAGE_LIMIT_SETTINGS,
 };
 
 // 1回の実行の上限の決まり。プロダクトの上書きも、同じ決まりを使う(`checkRunLimit`)。
@@ -391,7 +402,7 @@ export function isReviewDraft(value: unknown): value is ReviewDraft {
   return isOneOf(REVIEW_DRAFTS, value);
 }
 
-type NumberRule = (typeof NUMBER_RULES)[number];
+type NumberRule = (typeof NUMBER_RULES | typeof STAGE_LIMIT_RULES)[number];
 
 /** 数の項目を確かめる。数でなければ invalid_value、範囲か整数の決まりに合わなければ out_of_range を返す。 */
 function checkNumber(
@@ -535,7 +546,7 @@ export function validateFactorySettingsChanges(
     else errors.push({ field, code: "invalid_value" });
   }
 
-  for (const rule of NUMBER_RULES) {
+  for (const rule of [...NUMBER_RULES, ...STAGE_LIMIT_RULES]) {
     const sent = input[rule.field];
     if (sent === undefined) continue;
     const checked = checkNumber(rule, sent);

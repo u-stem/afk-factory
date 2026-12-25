@@ -3,6 +3,14 @@ import { DESIGN_SECTION_KINDS } from "@/server/domain/design-sections";
 import { isOneOf } from "@/server/domain/is-one-of";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import { clip, oneLine, type Tally } from "@/server/domain/report-text";
+import {
+  lesserLimit,
+  LIMIT_STOP_REASONS,
+  type RunLeft,
+  SHORT_REASONS,
+  shortageOf,
+  type StageLimit,
+} from "@/server/domain/stage-cap";
 
 /**
  * 反論の印。強い順に並べる。見分け方は、レビューの指摘の印と同じである。
@@ -104,7 +112,8 @@ export const OBJECTION_LIMITS = {
 } as const;
 
 /**
- * 反証の、金額と時間の上限。設定にはしない。設計のセッションの上限(`DESIGN_LIMITS`)とは、別に持つ。
+ * 反証と、反論への答えの、金額と時間の上限の既定と、予備。設計のセッションの上限(`DESIGN_LIMITS`)とは、別に持つ。
+ * 上限は設定で変えられる(`stage-limits.ts`)。予備は設定にしない。
  *
  * - `capUsd` と `capMs`: 反証役のセッションの合計に掛ける。同じ読むだけの PR 前のレビューの実績(平均0.9米ドルと1.4分)から決めた
  * - `answerUsd` と `answerMs`: 設計のエージェントが、反論を読んで答え、設計を書き直す分に掛ける
@@ -119,20 +128,24 @@ export const DESIGN_REFUTATION_LIMITS = {
   reserveMs: 5 * 60_000,
 } as const;
 
+/** 反論への答えの、上限の既定。 */
+export const REFUTATION_ANSWER_LIMIT: StageLimit = {
+  capUsd: DESIGN_REFUTATION_LIMITS.answerUsd,
+  capMs: DESIGN_REFUTATION_LIMITS.answerMs,
+};
+
 /** 反証をしなかった理由の値。実行の金額か時間の残りが、反証と答えの上限と予備の合計に足りない。 */
-export const REFUTATION_SKIP_REASONS = ["budget_short", "time_short"] as const;
+export const REFUTATION_SKIP_REASONS = SHORT_REASONS;
 
 export type RefutationSkipReason = (typeof REFUTATION_SKIP_REASONS)[number];
 
 /** 起動を終えられなかった理由の値。反証役の起動と、答えの起動と、画面の見本の起動が、同じ値を使う。 */
 export const LAUNCH_STOP_REASONS = [
-  "budget_cap",
-  "time_cap",
-  "run_limit",
+  ...LIMIT_STOP_REASONS,
   "agent_error",
 ] as const;
 
-/** エージェントの起動を終えられなかった理由。段の上限(`budget_cap`、`time_cap`)、実行の上限(`run_limit`)、ほかの誤り(`agent_error`)である。 */
+/** エージェントの起動を終えられなかった理由。上限(`LIMIT_STOP_REASONS`)か、ほかの誤り(`agent_error`)である。 */
 export type RefutationLaunchStop = (typeof LAUNCH_STOP_REASONS)[number];
 
 /**
@@ -229,18 +242,24 @@ export type DesignRefutation =
  * 実装を始める分を残せないときは、反証を見送る。反証のために、書けた設計の実装を失わないためである。
  * 理由が両方に当たるときは、金額を先に返す。
  *
+ * 要る額は、反証と答えのそれぞれの、効いている上限と既定の小さいほうに、予備を足した額である。上限を上げても、見送りは増えない。
+ *
  * @param left 実行の金額と時間の残り。
+ * @param limits 反証と、反論への答えの、効いている上限。
  * @returns しない理由。するなら undefined。
  */
-export function refutationSkipReason(left: {
-  readonly budgetUsd: number;
-  readonly timeMs: number;
-}): RefutationSkipReason | undefined {
-  const { capUsd, capMs, answerUsd, answerMs, reserveUsd, reserveMs } =
-    DESIGN_REFUTATION_LIMITS;
-  if (left.budgetUsd < capUsd + answerUsd + reserveUsd) return "budget_short";
-  if (left.timeMs < capMs + answerMs + reserveMs) return "time_short";
-  return undefined;
+export function refutationSkipReason(
+  left: RunLeft,
+  limits: { readonly refutation: StageLimit; readonly answer: StageLimit },
+): RefutationSkipReason | undefined {
+  return shortageOf(
+    left,
+    [
+      lesserLimit(limits.refutation, DESIGN_REFUTATION_LIMITS),
+      lesserLimit(limits.answer, REFUTATION_ANSWER_LIMIT),
+    ],
+    DESIGN_REFUTATION_LIMITS,
+  );
 }
 
 /** 反証役が書いた反論。形は確かめてあり、長さと証拠は、まだ見ていない。 */
