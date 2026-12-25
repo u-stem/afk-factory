@@ -8,6 +8,10 @@ import {
   type MetricsPeriod,
   MODEL_CALL_GROUPS_READ,
 } from "@/server/domain/metrics";
+import {
+  computeFailureCounts,
+  type StartedRun,
+} from "@/server/domain/metrics-failures";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 import type { Coordination } from "@/server/domain/review-coordination";
@@ -17,6 +21,7 @@ import {
   changeRequestEntries,
   changeRequests,
   designRedos,
+  failureRecording,
   githubPullRequests,
   inputRequests,
   prePrReviews,
@@ -26,12 +31,15 @@ import {
   runApiCalls,
   runLaunches,
   runs,
+  serverStarts,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteReviewReaderRepository } from "@/server/infrastructure/db/sqlite-review-reader-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteServerStartStore } from "@/server/infrastructure/db/sqlite-server-start-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
@@ -118,6 +126,14 @@ function addChange(
 
 function read(period: MetricsPeriod = PERIOD) {
   return createSqliteMetricsSource(db).read(period);
+}
+
+// 理由の記録も、入力待ちもない、始めた実行。
+function startedRun(
+  result: StartedRun["result"],
+  pausedByFactory: boolean,
+): StartedRun {
+  return { result, pausedByFactory, failureKind: null, awaitedInput: false };
 }
 
 describe("createSqliteMetricsSource", () => {
@@ -423,8 +439,8 @@ describe("createSqliteMetricsSource", () => {
     });
 
     expect(read().startedRuns).toEqual([
-      { result: "succeeded", pausedByFactory: true },
-      { result: "failed", pausedByFactory: false },
+      startedRun("succeeded", true),
+      startedRun("failed", false),
     ]);
   });
 
@@ -1211,9 +1227,7 @@ describe("work items of the setup kind", () => {
     addRun("run-a", "item-a", INSIDE, { result: "succeeded" });
     addRun("run-setup", "item-setup", INSIDE, { result: "paused" });
 
-    expect(read().startedRuns).toEqual([
-      { result: "succeeded", pausedByFactory: false },
-    ]);
+    expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
   });
 
   test("leaves the run that ended for a redo of its design out of the started runs", () => {
@@ -1229,9 +1243,7 @@ describe("work items of the setup kind", () => {
       })
       .run();
 
-    expect(read().startedRuns).toEqual([
-      { result: "paused", pausedByFactory: false },
-    ]);
+    expect(read().startedRuns).toEqual([startedRun("paused", false)]);
   });
 
   test("leaves the run that ended for a redo of its requirements out of the started runs", () => {
@@ -1247,9 +1259,7 @@ describe("work items of the setup kind", () => {
       })
       .run();
 
-    expect(read().startedRuns).toEqual([
-      { result: "paused", pausedByFactory: false },
-    ]);
+    expect(read().startedRuns).toEqual([startedRun("paused", false)]);
   });
 
   test("does not count the pause that the factory made for a setup item as a stop", () => {
@@ -1264,9 +1274,7 @@ describe("work items of the setup kind", () => {
       actor: "factory",
     });
 
-    expect(read().startedRuns).toEqual([
-      { result: "succeeded", pausedByFactory: false },
-    ]);
+    expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
   });
 
   test("leaves the retries of a setup item out", () => {
@@ -1318,9 +1326,7 @@ describe("work items of the investigation kind", () => {
       result: "failed",
     });
 
-    expect(read().startedRuns).toEqual([
-      { result: "succeeded", pausedByFactory: false },
-    ]);
+    expect(read().startedRuns).toEqual([startedRun("succeeded", false)]);
   });
 
   test("leaves the retries of an investigation out", () => {
@@ -3258,5 +3264,165 @@ describe("the aspects of the findings of the audits", () => {
     addReport("audit-1", "run-1", INSIDE, ["impact"]);
 
     expect(read("series")).toEqual([]);
+  });
+});
+
+describe("the reasons of the runs that failed or stopped", () => {
+  beforeEach(() => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, {
+      result: "failed",
+      failureKind: "checks_failed",
+    });
+  });
+
+  test("reads the reason that was already kept with the run", () => {
+    expect(read().startedRuns).toEqual([
+      { ...startedRun("failed", false), failureKind: "checks_failed" },
+    ]);
+  });
+
+  test("reads a reason it does not know as no reason", () => {
+    db.run(sql`update runs set failure_kind = 'from_the_future'`);
+
+    expect(read().startedRuns).toEqual([startedRun("failed", false)]);
+  });
+
+  test.each([
+    ["still waits", null],
+    ["was answered", LATER],
+  ])("reads that a run went on to wait for input (%s)", (_case, answeredAt) => {
+    db.insert(inputRequests)
+      .values({
+        id: "stop-1",
+        workItemId: "item-a",
+        runId: "run-1",
+        failureKind: "checks_failed",
+        facts: "{}",
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: INSIDE,
+        note: null,
+        answeredAt,
+        continuationRunId: null,
+        closedAt: null,
+      })
+      .run();
+
+    expect(read().startedRuns.map((run) => run.awaitedInput)).toEqual([true]);
+  });
+});
+
+describe("the internal errors and the unexpected stops", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  function addError(at: Date, kind = "gh_network") {
+    createSqliteInternalErrorStore(db).add({ at, source: "github", kind });
+  }
+
+  function addStart(startedAt: Date, reason: "unexpected" | "manual") {
+    createSqliteServerStartStore(db).add({ startedAt, pid: 1, reason });
+  }
+
+  function beginAt(since: Date) {
+    for (const subject of ["internal_errors", "server_starts"]) {
+      db.insert(failureRecording)
+        .values({ subject, since })
+        .onConflictDoUpdate({
+          target: failureRecording.subject,
+          set: { since },
+        })
+        .run();
+    }
+  }
+
+  const countsOf = (period: MetricsPeriod) =>
+    computeFailureCounts(read(period).failures);
+
+  test("has no record before the first one", () => {
+    expect(read().failures).toEqual({
+      period: PERIOD,
+      internalErrors: { recordedSince: null, counts: [] },
+      unexpectedStops: { recordedSince: null, count: 0 },
+    });
+  });
+
+  test("counts the errors of the period by source and kind", () => {
+    beginAt(CREATED_AT);
+    addError(INSIDE);
+    addError(LATER);
+    addError(LATER, "npm_timeout");
+    addError(OUTSIDE);
+
+    expect(read().failures.internalErrors.counts).toEqual([
+      { source: "github", kind: "gh_network", count: 2 },
+      { source: "github", kind: "npm_timeout", count: 1 },
+    ]);
+  });
+
+  test("counts only the starts after an unexpected stop", () => {
+    beginAt(CREATED_AT);
+    addStart(INSIDE, "unexpected");
+    addStart(LATER, "manual");
+    addStart(OUTSIDE, "unexpected");
+
+    expect(read().failures.unexpectedStops).toEqual({
+      recordedSince: CREATED_AT,
+      count: 1,
+    });
+  });
+
+  test("leaves out the old start that the purge keeps", () => {
+    beginAt(CREATED_AT);
+    addStart(INSIDE, "unexpected");
+    createSqliteServerStartStore(db).purgeBefore(LATER.getTime());
+
+    expect([
+      db.select().from(serverStarts).all().length,
+      read().failures.unexpectedStops,
+    ]).toEqual([1, { recordedSince: LATER, count: 0 }]);
+  });
+
+  test("shows that a purge took a part of the period", () => {
+    beginAt(CREATED_AT);
+    addError(INSIDE);
+    addError(LATER);
+    createSqliteInternalErrorStore(db).purgeBefore(LATER.getTime());
+
+    expect(countsOf(PERIOD).internalErrors).toEqual({
+      count: 1,
+      recording: "partial",
+      since: LATER.toISOString(),
+    });
+  });
+
+  test("adds up over the days to the numbers of the whole period", () => {
+    beginAt(CREATED_AT);
+    const start = CREATED_AT.getTime() + DAY_MS;
+    for (const [day, hours] of [
+      [0, [0, 23]],
+      [1, []],
+      [2, [0, 12]],
+    ] as const) {
+      for (const hour of hours) {
+        const at = new Date(start + day * DAY_MS + hour * 60 * 60 * 1000);
+        addError(at);
+        addStart(at, "unexpected");
+      }
+    }
+    const days = [0, 1, 2].map((day) =>
+      countsOf({
+        since: new Date(start + day * DAY_MS),
+        until: new Date(start + (day + 1) * DAY_MS),
+      }),
+    );
+    const whole = countsOf(PERIOD);
+
+    expect([
+      days.map((one) => one.internalErrors.count),
+      days.map((one) => one.unexpectedStops.count),
+      whole.internalErrors.count,
+      whole.unexpectedStops.count,
+    ]).toEqual([[2, 0, 2], [2, 0, 2], 4, 4]);
   });
 });

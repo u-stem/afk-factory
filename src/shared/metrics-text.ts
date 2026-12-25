@@ -1,6 +1,9 @@
-import type { Metrics } from "@/shared/api-types";
+import type { Metrics, MetricsSeries } from "@/shared/api-types";
+import { JST_TIME_ZONE } from "@/shared/calendar-day";
+import { formatDate } from "@/shared/date-format";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 import { RISK_TIER_LABELS } from "@/shared/risk-tier-text";
+import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /**
  * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
@@ -487,4 +490,246 @@ export function aspectDroppedLines({
  */
 export function aspectAuditCountText(count: number): string {
   return `数えた監査は${count}件です。`;
+}
+
+type SeriesMetrics = MetricsSeries["buckets"][number]["metrics"];
+
+/** 記録の揃い方を添えた件数。 */
+export type RecordedCount = Metrics["internalErrors"];
+
+/** 失敗の3つの件数の鍵。 */
+export type FailureCountId =
+  "stoppedRunCount" | "internalErrors" | "unexpectedStops";
+
+/** 失敗の件数1つの、名前と、数字からの取り出し方。 */
+export type FailureCountDef = {
+  readonly id: FailureCountId;
+  readonly label: string;
+  /** 期間の数字か、区切りの数字から、件数を取り出す。 */
+  readonly of: (metrics: SeriesMetrics) => RecordedCount;
+};
+
+/**
+ * 失敗の3つの件数。`afkctl metrics` と画面の「失敗」のタブが、同じ名前で、同じ数字を、この順に並べる。
+ *
+ * 作業の失敗か停止は、止まった割合の分子である。実行の記録から数えるので、いつの期間でも揃っている。
+ */
+export const FAILURE_COUNTS = {
+  stoppedRunCount: {
+    id: "stoppedRunCount",
+    label: "作業の失敗か停止",
+    of: ({ stoppedRuns }) => ({
+      count: stoppedRuns.numerator,
+      recording: "full",
+      since: null,
+    }),
+  },
+  internalErrors: {
+    id: "internalErrors",
+    label: "内部エラー",
+    of: ({ internalErrors }) => internalErrors,
+  },
+  unexpectedStops: {
+    id: "unexpectedStops",
+    label: "予期しない停止",
+    of: ({ unexpectedStops }) => unexpectedStops,
+  },
+} as const satisfies { readonly [Id in FailureCountId]: FailureCountDef };
+
+/** 失敗の節の言葉。`afkctl metrics` と画面の「失敗」のタブが、同じ言葉を使う。 */
+export const FAILURE_TEXT = {
+  /** 節とタブの名前。 */
+  title: "失敗",
+  stopReasons: "作業の失敗か停止の理由",
+  /** 理由の終わりに添える行の名前。理由の件数とは別の数え方である。 */
+  awaitedInput: "このうち入力待ちになった実行",
+  internalErrorGroups: "内部エラーの場所と種類",
+} as const;
+
+// 期間に記録がないことの印。0件と見分けるため、数を書かない。
+const NO_RECORDING_TEXT = "記録なし";
+
+/** 期間に記録がないときに、内訳や推移の代わりに出す文。 */
+const RECORDING_ABSENT_TEXT =
+  "この期間は、記録を始める前か、保存の期限を過ぎています。";
+
+/**
+ * 件数を、数と単位に分けて書く。
+ *
+ * 記録が期間の一部だけなら、単位を「件以上」にする。記録がなければ、数の代わりに「記録なし」と書く。
+ *
+ * @param recorded 記録の揃い方を添えた件数。
+ * @returns 数と単位。記録がなければ、単位は空。
+ */
+export function recordedCountParts({ count, recording }: RecordedCount): {
+  readonly amount: string;
+  readonly unit: string;
+} {
+  return count === null
+    ? { amount: NO_RECORDING_TEXT, unit: "" }
+    : {
+        amount: String(count),
+        unit: recording === "partial" ? "件以上" : "件",
+      };
+}
+
+/**
+ * 件数を、1つの文字列で書く(`12件`、`12件以上`、`記録なし`)。
+ *
+ * @param recorded 記録の揃い方を添えた件数。
+ * @returns 書いた文字列。
+ */
+export function recordedCountText(recorded: RecordedCount): string {
+  const { amount, unit } = recordedCountParts(recorded);
+  return `${amount}${unit}`;
+}
+
+/**
+ * いつからの記録かの文を作る(`12月25日からの記録`)。日付は日本時間で書く。
+ *
+ * @param recorded 記録の揃い方を添えた件数。
+ * @param now 今の時刻。日付に年を書くかを決める。
+ * @returns 文。記録が期間の一部だけのときのほかは undefined。
+ */
+export function recordingNote(
+  { recording, since }: RecordedCount,
+  now: Date,
+): string | undefined {
+  return recording !== "partial" || since === null
+    ? undefined
+    : `${formatDate(new Date(since), now, JST_TIME_ZONE)}からの記録`;
+}
+
+/**
+ * 件数が0か、記録がないときに、内訳や推移の代わりに出す文を作る。
+ *
+ * 記録が期間の一部だけのときは、期間の全体で0件だったとは言わない。
+ *
+ * @param label 数えたものの名前(`FAILURE_COUNTS` の `label`)。
+ * @param recorded 記録の揃い方を添えた件数。
+ * @param now 今の時刻。日付に年を書くかを決める。
+ * @returns 文。
+ */
+export function failureEmptyText(
+  label: string,
+  recorded: RecordedCount,
+  now: Date,
+): string {
+  if (recorded.recording === "none") return RECORDING_ABSENT_TEXT;
+  const note = recordingNote(recorded, now);
+  return note === undefined
+    ? `この期間に${label}はありません。`
+    : `${note}に、${label}はありません。`;
+}
+
+/** 失敗の内訳の1行。 */
+export type FailureRow = {
+  readonly id: string;
+  readonly label: string;
+  readonly count: number;
+};
+
+/** 作業の失敗か停止の理由の表示名。失敗の理由は、一覧や詳細と同じ文を使う。並びは、同じ件数の理由を並べる順である。 */
+const STOP_REASON_LABELS = {
+  ...FAILURE_LABELS,
+  paused_without_failure: "失敗せずに一時停止",
+  unrecorded: "理由の記録なし",
+} as const satisfies Record<keyof Metrics["stopReasons"]["counts"], string>;
+
+/**
+ * 作業の失敗か停止の、理由ごとの行を作る。
+ *
+ * @param counts 理由ごとの件数。
+ * @returns 1件以上の理由だけを、多い順に並べた行。
+ */
+export function stopReasonRows(
+  counts: Metrics["stopReasons"]["counts"],
+): FailureRow[] {
+  const countOf = new Map(Object.entries(counts));
+  return Object.entries(STOP_REASON_LABELS)
+    .flatMap(([id, label]) => {
+      const count = countOf.get(id);
+      return count ? [{ id, label, count }] : [];
+    })
+    .toSorted((a, b) => b.count - a.count);
+}
+
+type InternalErrorGroups = Metrics["internalErrorGroups"];
+
+/** 内部エラーが起きた場所の表示名。場所が増えたら、型検査が名前を足すまで通らない。 */
+export const INTERNAL_ERROR_SOURCE_LABELS = {
+  api: "API",
+  mcp: "MCP",
+  agent_mcp: "エージェント向けの MCP",
+  assistant_mcp: "アシスタント向けの MCP",
+  agent_telemetry: "エージェントの記録の受け取り",
+  diagram: "図の表示",
+  route: "そのほかの入口",
+  uncaught: "受け止めていない例外",
+  github: "GitHub",
+  git_remote: "git のリモート",
+  npm: "npm",
+  release_check: "新しい版の確かめ",
+  work_start: "着手",
+  run: "実行",
+  pattern_routing: "パターンの選択",
+  readiness_check: "着手の前の確かめ",
+  conflict_resolution: "衝突の解消",
+  clean_up: "片付け",
+  purge: "古い記録の削除",
+  pull_request_sync: "PR の見張り",
+  github_comments: "GitHub のコメントの読み取り",
+  github_replies: "GitHub への返信",
+  issue_intake: "Issue の取り込み",
+  pull_request_review: "PR のレビュー",
+  review_fix: "指摘の修正",
+  ci_repair: "CI の修正",
+  post_merge: "マージの後の見張り",
+  scheduled_check: "定期の確認",
+  improvement_proposal: "改善の提案",
+  merged_audit: "マージした PR の監査",
+  model_review: "モデルの見直し",
+  update: "更新",
+  repositories: "リポジトリの読み取り",
+  agent_github: "エージェント向けの GitHub の読み取り",
+  assistant: "アシスタント",
+  factory_status: "ファクトリーの状態",
+  work_log: "作業ログ",
+  away: "離席",
+  other: "そのほかの場所",
+} as const satisfies Record<
+  InternalErrorGroups["rows"][number]["source"],
+  string
+>;
+
+// 別々に数えなかった種類の名前(サーバーの `OTHER_INTERNAL_ERROR`)と、その表示名。
+const OTHER_KIND = "other";
+const OTHER_KIND_LABEL = "そのほかの種類";
+
+/**
+ * 内部エラーの、場所と種類ごとの行を作る。名前は「場所: 種類」にする。
+ *
+ * @param groups 上位の組と、まとめた残り。
+ * @returns サーバーが返した順(多い順)の行。まとめた残りがあれば、最後に1行で足す。
+ */
+export function internalErrorRows({
+  rows,
+  others,
+}: InternalErrorGroups): FailureRow[] {
+  return [
+    ...rows.map(({ source, kind, count }) => ({
+      id: `${source}.${kind}`,
+      label: `${INTERNAL_ERROR_SOURCE_LABELS[source]}: ${kind === OTHER_KIND ? OTHER_KIND_LABEL : kind}`,
+      count,
+    })),
+    ...(others === null
+      ? []
+      : [
+          {
+            id: "others",
+            label: `そのほか（${others.kinds}種類）`,
+            count: others.count,
+          },
+        ]),
+  ];
 }

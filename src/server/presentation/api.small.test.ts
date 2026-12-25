@@ -41,6 +41,8 @@ import {
   toSeriesMetrics,
 } from "@/server/domain/metrics";
 import { computeAspectMetrics } from "@/server/domain/metrics-aspects";
+import { computeStopReasons } from "@/server/domain/metrics-failures";
+import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
 import {
   computeSendBacks,
   EMPTY_SEND_BACK_INPUT,
@@ -318,6 +320,7 @@ const METRICS: Metrics = {
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
     droppedAspects: [],
+    failures: NO_FAILURE_RECORDS,
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -336,6 +339,7 @@ const METRICS: Metrics = {
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
     droppedAspects: [],
+    failures: NO_FAILURE_RECORDS,
   }).prePrReviews,
   modelCalls: {
     launches: 5,
@@ -346,6 +350,24 @@ const METRICS: Metrics = {
       { model: null, requests: 2, failures: 0, costUsd: 0 },
     ],
     others: { models: 12, requests: 20, failures: 1, costUsd: 0.5 },
+  },
+  internalErrors: {
+    count: 3,
+    recording: "partial",
+    since: "2026-12-05T15:00:00.000Z",
+  },
+  unexpectedStops: { count: null, recording: "none", since: null },
+  stopReasons: computeStopReasons([
+    {
+      result: "failed",
+      pausedByFactory: false,
+      failureKind: "checks_failed",
+      awaitedInput: true,
+    },
+  ]),
+  internalErrorGroups: {
+    rows: [{ source: "github", kind: "gh_network", count: 2 }],
+    others: { kinds: 1, count: 1 },
   },
   byAspect: computeAspectMetrics({
     reviews: [],

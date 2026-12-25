@@ -19,6 +19,10 @@ import {
   objectionCountsOf,
 } from "@/server/domain/design-refutation";
 import { documentApproved } from "@/server/domain/gate-document";
+import {
+  isInternalErrorKind,
+  OTHER_INTERNAL_ERROR,
+} from "@/server/domain/internal-error";
 import type { Metrics } from "@/server/domain/metrics";
 import {
   MAX_SERIES_BUCKETS,
@@ -189,7 +193,8 @@ const AGENT_SENT =
 
 // モデルごとの呼び出しの、モデルの名前を、受け付けたときと同じ形(`AGENT_NAME_PATTERN`)で確かめ直す。
 // 合わない名前は、結果を失敗にせず、名前のない行(null)にする。DB の値は、受けるときに確かめているので、通常は変わらない。
-function checkedModelNames(source: Metrics): Metrics {
+// 内部エラーの種類も、残してよい形かを確かめ直し、合わなければ「そのほか」にする。
+function checkedMetrics(source: Metrics): Metrics {
   return {
     ...source,
     modelCalls: {
@@ -200,6 +205,13 @@ function checkedModelNames(source: Metrics): Metrics {
           row.model !== null && AGENT_NAME_PATTERN.test(row.model)
             ? row.model
             : null,
+      })),
+    },
+    internalErrorGroups: {
+      ...source.internalErrorGroups,
+      rows: source.internalErrorGroups.rows.map((row) => ({
+        ...row,
+        kind: isInternalErrorKind(row.kind) ? row.kind : OTHER_INTERNAL_ERROR,
       })),
     },
   };
@@ -326,7 +338,7 @@ function toRunResult(run: ListedRun) {
     // 起動が使った claude の版。ファクトリーが読み、版の形を確かめた値で、エージェントの文ではない。
     claudeCodeVersions: run.claudeCodeVersions,
     // 動いたモデルの完全な名前。ファクトリーが読み、名前の形を確かめた値で、エージェントの文ではない。
-    // DB の値は、受けるときに確かめているので、通常は変わらない。形が合わない名前は、結果を失敗にせず、並びから外す(`checkedModelNames` と同じ考え方)。
+    // DB の値は、受けるときに確かめているので、通常は変わらない。形が合わない名前は、結果を失敗にせず、並びから外す(`checkedMetrics` と同じ考え方)。
     models: run.models.filter((name) => AGENT_NAME_PATTERN.test(name)),
     modelMismatch: run.modelMismatch,
     closeReason: run.closeReason,
@@ -803,7 +815,7 @@ function registerTools(
     "get_metrics",
     {
       title: "Get metrics",
-      description: `Get the numbers of the factory for a period: pull requests merged or closed (with the reasons for closing), the share merged with no commit and no change request from a human (mergedUntouched, the main number), the share merged without commits added by a human, the total of human change requests that started a run, the average number of fixes, the share of runs that stopped, retries, the median time to a pull request, the cost and active time per merge, and the reviews (how many, cost per review, findings by label, and the shares of reviews without findings and with a must). modelCalls has the model calls of the period by model (requests, failures, cost as the agent reported it) and how many launches delivered records; it is a separate source from the cost per merge, can miss calls, and is not to be added to it. sendBacks counts the send-backs of the period by route, with a denominator to compare against: gateRedos are the redos of a requirements or design document a human asked for at a gate (by gate and document, with how many times runs reached that gate), changeRequests are the change requests that started a fix run (by entry kind; a request with several kinds counts once in each, so the kinds do not add up to count), and pullRequestRedos are the pull requests closed in review and retried (by close reason); both have the number of pull requests that went to review. It holds counts only, no text a human or an agent wrote. byAspect counts the findings by the aspect (the stance the change was read from) for the reviews before a pull request, the reviews of pull requests, and the audits after a merge: reviews is how many reviews read for that aspect, so compare findings against it, and audits.count is how many audits were counted, with or without findings; dropped.findings holds the findings that the coordinator of a pre-pull-request review dropped as unable to happen, which are not in prePrReviews, and dropped.count is how many reviews a coordinator finished; unrecorded holds the reviews from before the aspects and every finding whose aspect was not recorded, and none in audits.findings holds findings that fit no aspect. Dates are in Japan time; until includes the whole day. A number that cannot be computed is null. ${AGENT_SENT}`,
+      description: `Get the numbers of the factory for a period: pull requests merged or closed (with the reasons for closing), the share merged with no commit and no change request from a human (mergedUntouched, the main number), the share merged without commits added by a human, the total of human change requests that started a run, the average number of fixes, the share of runs that stopped, retries, the median time to a pull request, the cost and active time per merge, and the reviews (how many, cost per review, findings by label, and the shares of reviews without findings and with a must). modelCalls has the model calls of the period by model (requests, failures, cost as the agent reported it) and how many launches delivered records; it is a separate source from the cost per merge, can miss calls, and is not to be added to it. sendBacks counts the send-backs of the period by route, with a denominator to compare against: gateRedos are the redos of a requirements or design document a human asked for at a gate (by gate and document, with how many times runs reached that gate), changeRequests are the change requests that started a fix run (by entry kind; a request with several kinds counts once in each, so the kinds do not add up to count), and pullRequestRedos are the pull requests closed in review and retried (by close reason); both have the number of pull requests that went to review. It holds counts only, no text a human or an agent wrote. byAspect counts the findings by the aspect (the stance the change was read from) for the reviews before a pull request, the reviews of pull requests, and the audits after a merge: reviews is how many reviews read for that aspect, so compare findings against it, and audits.count is how many audits were counted, with or without findings; dropped.findings holds the findings that the coordinator of a pre-pull-request review dropped as unable to happen, which are not in prePrReviews, and dropped.count is how many reviews a coordinator finished; unrecorded holds the reviews from before the aspects and every finding whose aspect was not recorded, and none in audits.findings holds findings that fit no aspect. The failures of the period: stopReasons splits stoppedRuns.numerator (the runs that failed or that the factory paused) by reason, each run once, where paused_without_failure is a pause with no failure and unrecorded a failure with no readable reason; awaitedInputCount is how many of those runs went on to wait for input. internalErrors counts the errors inside the factory server, and internalErrorGroups splits them by source and kind, the largest first, with the rest folded in others. unexpectedStops counts the times the server started after it had stopped unexpectedly. For internalErrors and unexpectedStops, recording says how much of the period has records: full, partial (count is only a lower bound, from since on) or none (count is null, which is not zero). Dates are in Japan time; until includes the whole day. A number that cannot be computed is null. ${AGENT_SENT}`,
       inputSchema: metricsInput,
       outputSchema: metrics,
       annotations: READ_ONLY,
@@ -812,7 +824,7 @@ function registerTools(
       respond(() =>
         success(
           metrics,
-          checkedModelNames(useCases.getMetrics(jstPeriod(since, until))),
+          checkedMetrics(useCases.getMetrics(jstPeriod(since, until))),
         ),
       ),
   );
@@ -821,7 +833,7 @@ function registerTools(
     "get_metrics_series",
     {
       title: "Get metrics by bucket",
-      description: `Get the numbers of get_metrics for each of consecutive buckets of days, oldest first, to see a trend. Each bucket has since and until (both days included, Japan time) and metrics, which is what get_metrics returns for those two days. A day bucket is one calendar day. A week bucket is 7 days counted from since, not a calendar week; the last bucket ends at until and can be shorter. At most ${MAX_SERIES_BUCKETS} buckets: a longer range fails with the error code too_many_buckets on since, with the maximum in max. If until is omitted, the range ends today in Japan time; a since after today fails with an error on until. A number that cannot be computed is null.`,
+      description: `Get the numbers of get_metrics for each of consecutive buckets of days, oldest first, to see a trend. Each bucket has since and until (both days included, Japan time) and metrics, which is what get_metrics returns for those two days without byChange, prePrReviews, modelCalls, sendBacks, byAspect, stopReasons and internalErrorGroups. A day bucket is one calendar day. A week bucket is 7 days counted from since, not a calendar week; the last bucket ends at until and can be shorter. At most ${MAX_SERIES_BUCKETS} buckets: a longer range fails with the error code too_many_buckets on since, with the maximum in max. If until is omitted, the range ends today in Japan time; a since after today fails with an error on until. A number that cannot be computed is null.`,
       inputSchema: metricsSeriesInput,
       outputSchema: metricsSeries,
       annotations: READ_ONLY,

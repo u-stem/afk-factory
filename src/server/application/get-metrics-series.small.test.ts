@@ -6,6 +6,7 @@ import {
   type Metrics,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
+import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 
 const EMPTY: Metrics = computeMetrics({
@@ -25,6 +26,7 @@ const EMPTY: Metrics = computeMetrics({
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
   droppedAspects: [],
+  failures: NO_FAILURE_RECORDS,
 });
 
 // 2026-12-06 の昼(JST)。

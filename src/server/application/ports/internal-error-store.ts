@@ -1,16 +1,7 @@
 import type {
+  InternalErrorCount,
   InternalErrorSource,
-  OTHER_INTERNAL_ERROR,
 } from "@/server/domain/internal-error";
-
-/** 期間の内部エラーの、場所と種類の1組の件数。 */
-export type InternalErrorCount = {
-  /** 起きた場所。知らない名前の行は `OTHER_INTERNAL_ERROR` にまとめる。 */
-  readonly source: InternalErrorSource | typeof OTHER_INTERNAL_ERROR;
-  /** 種類。形の合わない行は `OTHER_INTERNAL_ERROR` にまとめる。 */
-  readonly kind: string;
-  readonly count: number;
-};
 
 /**
  * 内部エラーの件数の保存先。1時間ごとに、場所と種類でまとめて持つ。

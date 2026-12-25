@@ -8,6 +8,7 @@ import {
   type ModelCallRow,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
+import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 
 const EMPTY: MetricsInput = {
@@ -27,6 +28,7 @@ const EMPTY: MetricsInput = {
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
   droppedAspects: [],
+  failures: NO_FAILURE_RECORDS,
 };
 
 function row(overrides: Partial<ModelCallRow> = {}): ModelCallRow {

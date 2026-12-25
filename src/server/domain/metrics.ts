@@ -20,6 +20,17 @@ import {
   computeAspectMetrics,
 } from "@/server/domain/metrics-aspects";
 import {
+  computeFailureCounts,
+  computeStopReasons,
+  type FailureRecordInput,
+  groupInternalErrors,
+  type InternalErrorGroups,
+  isStoppedRun,
+  type RecordedCount,
+  type StartedRun,
+  type StopReasonMetrics,
+} from "@/server/domain/metrics-failures";
+import {
   computeSendBacks,
   type SendBackInput,
   type SendBackMetrics,
@@ -43,7 +54,7 @@ import {
   riskGroupOf,
   type RiskTier,
 } from "@/server/domain/risk-tier";
-import type { CloseReason, RunResult } from "@/server/domain/run";
+import type { CloseReason } from "@/server/domain/run";
 
 /**
  * 集計の期間。
@@ -97,13 +108,6 @@ export type StatusStep = {
   readonly id: number;
   readonly toStatus: string;
   readonly at: number;
-};
-
-/** 期間の中に始めた実行。 */
-export type StartedRun = {
-  readonly result: RunResult;
-  /** ファクトリーが一時停止にしたことがあるか(利用者の一時停止は含まない)。 */
-  readonly pausedByFactory: boolean;
 };
 
 /** 実行の費用(米ドル)と、動いていた時間(ミリ秒)。 */
@@ -409,7 +413,7 @@ type ModelCallsInput = {
  * 記録から、どこまで読むか。
  *
  * - `full`: 期間の数字のすべて
- * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。変更の要約と、PR 前のレビューと、モデルごとの呼び出しと、差し戻しは読まない
+ * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。期間だけの欄(`PeriodOnlyMetric`)の分は読まない
  */
 export type MetricsScope = "full" | "series";
 
@@ -438,6 +442,8 @@ export type MetricsInput = {
   readonly auditAspects: AspectInput["audits"];
   /** 期間の中に記録した PR 前のレビューで、まとめ役が落とした指摘の観点。 */
   readonly droppedAspects: AspectInput["dropped"];
+  /** 内部エラーと、予期しない停止。 */
+  readonly failures: FailureRecordInput;
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -515,7 +521,6 @@ type ReviewGroupMetrics = {
  * PR と、レビューした PR の差分を、変更の要約で区分に分けた数字。
  *
  * どの区分も、記録がない PR とレビューを、`unrecorded` に入れる。区分の件数の合計は、全体の件数と一致する。
- * 期間の数字の `metrics` から、区切りごとの数字には入れない。区切りが100まであり、区分の分だけ応答が大きくなるため。
  */
 type ChangeBreakdown = {
   readonly pullRequests: {
@@ -629,11 +634,21 @@ type ModelCallMetrics = {
   } | null;
 };
 
-/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いたもの。 */
-export type SeriesMetrics = Omit<
-  Metrics,
-  "byChange" | "prePrReviews" | "modelCalls" | "sendBacks" | "byAspect"
->;
+/**
+ * 期間の数字だけが持ち、区切りごとの数字には入れない欄。
+ * 区切りが100まであり、これらの分だけ応答が大きくなるため。
+ */
+export type PeriodOnlyMetric =
+  | "byChange"
+  | "prePrReviews"
+  | "modelCalls"
+  | "sendBacks"
+  | "byAspect"
+  | "stopReasons"
+  | "internalErrorGroups";
+
+/** 区切りごとの数字。期間の数字(`Metrics`)から、期間だけの欄(`PeriodOnlyMetric`)を除いたもの。 */
+export type SeriesMetrics = Omit<Metrics, PeriodOnlyMetric>;
 
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = {
@@ -669,6 +684,14 @@ export type Metrics = {
   readonly costUsdPerMerge: number | null;
   readonly activeMsPerMerge: number | null;
   readonly reviews: ReviewMetrics;
+  /** 内部エラーの件数。 */
+  readonly internalErrors: RecordedCount;
+  /** サーバーの予期しない停止の回数。止まった後の起動の時刻で期間に入れる。 */
+  readonly unexpectedStops: RecordedCount;
+  /** 作業の失敗か停止(`stoppedRuns` の分子)の、理由ごとの件数。 */
+  readonly stopReasons: StopReasonMetrics;
+  /** 内部エラー(`internalErrors`)の、場所と種類ごとの件数。 */
+  readonly internalErrorGroups: InternalErrorGroups;
   /** 変更の要約の区分ごとの数字。 */
   readonly byChange: ChangeBreakdown;
   /** PR 前のレビューの数字。 */
@@ -1052,7 +1075,7 @@ function computePrePrReviewMetrics(
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
- * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)は、ここでは数えない(`computeMetrics`)。
+ * 期間だけの欄(`PeriodOnlyMetric`)は、ここでは数えない(`computeMetrics`)。
  *
  * @param input 記録から読んだもの。`series` の範囲で読んだものでよい。
  * @returns 区切りごとの数字に入る数字。
@@ -1091,9 +1114,7 @@ export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
     uncountedMergeCount: merged.length - counts.length,
     averageFixCount: average(input.pullRequests.map((pr) => pr.fixCount)),
     stoppedRuns: {
-      numerator: input.startedRuns.filter(
-        (run) => run.result === "failed" || run.pausedByFactory,
-      ).length,
+      numerator: input.startedRuns.filter(isStoppedRun).length,
       denominator: input.startedRuns.length,
     },
     retryCount: input.retryCount,
@@ -1116,6 +1137,7 @@ export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
       merged.length,
     ),
     reviews: computeReviewMetrics(input.reviews, input.handedOffFindings),
+    ...computeFailureCounts(input.failures),
   };
 }
 
@@ -1167,7 +1189,7 @@ function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
 /**
  * 期間の数字を計算する。
  *
- * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を足す。
+ * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、期間だけの欄(`PeriodOnlyMetric`)を足す。
  * 変更の要約の区分は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
  * PR 前のレビューの件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
  * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
@@ -1199,6 +1221,10 @@ export function computeMetrics(input: MetricsInput): Metrics {
       audits: input.auditAspects,
       dropped: input.droppedAspects,
     }),
+    stopReasons: computeStopReasons(input.startedRuns),
+    internalErrorGroups: groupInternalErrors(
+      input.failures.internalErrors.counts,
+    ),
   };
 }
 
@@ -1206,7 +1232,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
  * 期間の数字から、区切りごとの数字に入れる分だけを取り出す。
  *
  * @param metrics 期間の数字。
- * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いた数字。
+ * @returns 期間だけの欄(`PeriodOnlyMetric`)を除いた数字。
  */
 export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
   const {
@@ -1215,6 +1241,8 @@ export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
     modelCalls: _modelCalls,
     sendBacks: _sendBacks,
     byAspect: _byAspect,
+    stopReasons: _stopReasons,
+    internalErrorGroups: _internalErrorGroups,
     ...series
   } = metrics;
   return series;

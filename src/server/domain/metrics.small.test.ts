@@ -12,10 +12,11 @@ import {
   type PullRequestOutcome,
   type ReviewOutcome,
   reviewOutcomeOf,
-  type StartedRun,
   type StatusStep,
   toSeriesMetrics,
 } from "@/server/domain/metrics";
+import type { StartedRun } from "@/server/domain/metrics-failures";
+import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { ReviewFlagKind } from "@/server/domain/review-flags";
@@ -39,6 +40,7 @@ const EMPTY: MetricsInput = {
   sendBacks: EMPTY_SEND_BACK_INPUT,
   auditAspects: [],
   droppedAspects: [],
+  failures: NO_FAILURE_RECORDS,
 };
 
 function merged(
@@ -86,7 +88,13 @@ function closed(
 }
 
 function started(overrides: Partial<StartedRun> = {}): StartedRun {
-  return { result: "succeeded", pausedByFactory: false, ...overrides };
+  return {
+    result: "succeeded",
+    pausedByFactory: false,
+    failureKind: null,
+    awaitedInput: false,
+    ...overrides,
+  };
 }
 
 describe("computeMetrics", () => {
@@ -1537,7 +1545,7 @@ describe("computeMetrics by the aspect", () => {
 });
 
 describe("toSeriesMetrics", () => {
-  test("drops the breakdown by the change, the pre-PR reviews, the model calls, the send-backs and the numbers by aspect and keeps the others", () => {
+  test("drops the numbers that only the whole period has and keeps the others", () => {
     const metrics = computeMetrics(EMPTY);
 
     expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
@@ -1547,7 +1555,9 @@ describe("toSeriesMetrics", () => {
           key !== "prePrReviews" &&
           key !== "modelCalls" &&
           key !== "sendBacks" &&
-          key !== "byAspect",
+          key !== "byAspect" &&
+          key !== "stopReasons" &&
+          key !== "internalErrorGroups",
       ),
     );
   });

@@ -5190,7 +5190,7 @@ describe("assembled metrics series API", () => {
     ).toEqual([1, 1]);
   });
 
-  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the breakdown by the change, the pre-PR reviews, the model calls, the send-backs and the numbers by aspect", async () => {
+  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the numbers that only the whole period has", async () => {
     await addPullRequests();
 
     const body = await get(
@@ -5202,6 +5202,8 @@ describe("assembled metrics series API", () => {
       modelCalls: _modelCalls,
       sendBacks: _sendBacks,
       byAspect: _byAspect,
+      stopReasons: _stopReasons,
+      internalErrorGroups: _internalErrorGroups,
       ...numbers
     } = z
       .looseObject({
@@ -5210,6 +5212,8 @@ describe("assembled metrics series API", () => {
         modelCalls: z.unknown(),
         sendBacks: z.unknown(),
         byAspect: z.unknown(),
+        stopReasons: z.unknown(),
+        internalErrorGroups: z.unknown(),
       })
       .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
 

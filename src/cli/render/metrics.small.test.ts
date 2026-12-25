@@ -12,6 +12,7 @@ import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderMetrics, renderMetricsSeries } from "@/cli/render/metrics";
 import type { Metrics } from "@/shared/api-types";
+import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -80,6 +81,7 @@ describe("renderMetrics", () => {
     expect(headingsOf(renderMetrics(metrics(), PERIOD, PLAIN))).toEqual([
       "PR",
       "マージの後",
+      "失敗",
       "流れ",
       "レビュー",
       "変更",
@@ -489,15 +491,23 @@ describe("renderMetricsSeries", () => {
       "期間                      PR  マージ  人の手を入れずに  止まった   費用",
       "2026-12-01 〜 2026-12-07   4       3             1 / 3     1 / 6  $2.31",
       "2026-12-08 〜 2026-12-10   0       0             0 / 0     0 / 0      —",
+      "",
+      "期間                      作業の失敗か停止  内部エラー  予期しない停止",
+      "2026-12-01 〜 2026-12-07               1件         0件             0件",
+      "2026-12-08 〜 2026-12-10               0件         0件             0件",
     ]);
   });
 
   test("names a day bucket by its day", () => {
     const lines = renderMetricsSeries(metricsSeries("day"), PLAIN);
 
-    expect(lines.slice(1).map((line) => line.slice(0, 10))).toEqual([
-      "2026-12-01",
-      "2026-12-08",
+    expect(
+      [lines.slice(1, 3), lines.slice(5)].map((rows) =>
+        rows.map((line) => line.slice(0, 10)),
+      ),
+    ).toEqual([
+      ["2026-12-01", "2026-12-08"],
+      ["2026-12-01", "2026-12-08"],
     ]);
   });
 
@@ -507,12 +517,14 @@ describe("renderMetricsSeries", () => {
     expect(renderMetricsSeries(metricsSeries(), env)[0]).toContain("\u001b[2m");
   });
 
-  test("aligns every row to the same width", () => {
-    const widths = renderMetricsSeries(metricsSeries(), PLAIN).map((line) =>
-      displayWidth(line),
-    );
+  test("aligns every row of a table to the same width", () => {
+    const lines = renderMetricsSeries(metricsSeries(), PLAIN);
+    const widthsOf = (rows: readonly string[]) =>
+      new Set(rows.map((line) => displayWidth(line))).size;
 
-    expect(new Set(widths).size).toBe(1);
+    expect([widthsOf(lines.slice(0, 3)), widthsOf(lines.slice(4))]).toEqual([
+      1, 1,
+    ]);
   });
 
   // 2桁の件数と「10 / 12」の割合と「$12.34」を持つ、実際に近い数字。
@@ -568,11 +580,13 @@ describe("renderMetricsSeries", () => {
   });
 
   test("lays out a week table of 80 columns", () => {
-    expect(renderMetricsSeries(busySeries("week"), NARROW)).toEqual([
-      "期間                      PR  マージ  人の手を入れずに  止まった    費用",
-      "2026-12-01 〜 2026-12-07  12      10           10 / 12   10 / 12  $12.34",
-      "2026-12-08 〜 2026-12-14  12      10           10 / 12   10 / 12  $12.34",
-    ]);
+    expect(renderMetricsSeries(busySeries("week"), NARROW).slice(0, 3)).toEqual(
+      [
+        "期間                      PR  マージ  人の手を入れずに  止まった    費用",
+        "2026-12-01 〜 2026-12-07  12      10           10 / 12   10 / 12  $12.34",
+        "2026-12-08 〜 2026-12-14  12      10           10 / 12   10 / 12  $12.34",
+      ],
+    );
   });
 
   test("never cuts the period when the terminal is narrower than the table", () => {
@@ -1248,5 +1262,90 @@ describe("renderMetrics by the aspect", () => {
     );
 
     expect(widest).toBeLessThanOrEqual(80);
+  });
+});
+
+describe("renderMetrics of the failures", () => {
+  const SINCE = "2026-12-04T03:00:00.000Z";
+
+  // 「失敗」の見出しから、次の節の手前まで。
+  function failuresOf(overrides: Partial<Metrics>): string[] {
+    const lines = renderMetrics(metrics(overrides), PERIOD, PLAIN);
+    return lines.slice(lines.indexOf("失敗") + 1, lines.indexOf("流れ") - 1);
+  }
+
+  test("lists the numbers, the reasons and the sources of the errors", () => {
+    expect(
+      failuresOf({
+        stoppedRuns: { numerator: 4, denominator: 9 },
+        internalErrors: { count: 14, recording: "partial", since: SINCE },
+        unexpectedStops: { count: null, recording: "none", since: SINCE },
+        stopReasons: {
+          counts: stopReasonCounts({ checks_failed: 3, unrecorded: 1 }),
+          awaitedInputCount: 2,
+        },
+        internalErrorGroups: {
+          rows: [
+            { source: "github", kind: "gh_network", count: 10 },
+            { source: "api", kind: "other", count: 3 },
+          ],
+          others: { kinds: 1, count: 1 },
+        },
+      }),
+    ).toEqual([
+      "  作業の失敗か停止         4件",
+      "  内部エラー              14件以上（12月4日からの記録）",
+      "  予期しない停止    記録なし",
+      "",
+      "  作業の失敗か停止の理由        件数",
+      "  検証が通りませんでした         3件",
+      "  理由の記録なし                 1件",
+      "  このうち入力待ちになった実行   2件",
+      "",
+      "  内部エラーの場所と種類  件数",
+      "  GitHub: gh_network      10件",
+      "  API: そのほかの種類      3件",
+      "  そのほか（1種類）        1件",
+    ]);
+  });
+
+  test("says there was nothing instead of an empty table", () => {
+    expect(
+      failuresOf({
+        stoppedRuns: { numerator: 0, denominator: 0 },
+        stopReasons: { counts: stopReasonCounts(), awaitedInputCount: 0 },
+      }).slice(4),
+    ).toEqual([
+      "  作業の失敗か停止の理由",
+      "  この期間に作業の失敗か停止はありません。",
+      "",
+      "  内部エラーの場所と種類",
+      "  この期間に内部エラーはありません。",
+    ]);
+  });
+
+  test("folds long reasons and kinds to fit in 80 columns", () => {
+    const lines = failuresOf({
+      stopReasons: {
+        counts: stopReasonCounts({ review_state_unsafe: 1 }),
+        awaitedInputCount: 0,
+      },
+      internalErrorGroups: {
+        rows: [
+          {
+            source: "agent_github",
+            kind: Array(3)
+              .fill("DrizzleQueryError SQLITE_BUSY")
+              .join(", caused by "),
+            count: 1,
+          },
+        ],
+        others: null,
+      },
+    });
+
+    expect(
+      Math.max(...lines.map((line) => displayWidth(line))),
+    ).toBeLessThanOrEqual(80);
   });
 });

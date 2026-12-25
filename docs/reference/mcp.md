@@ -297,6 +297,14 @@ Claude に、消す操作として伝わります。
       - `prePrReviews` の指摘の数には、入りません
     - 指摘の文は、入りません
     - 意味は、[metrics.md](./metrics.md) の「観点ごとの数字」にあります
+  - `internalErrors` と `unexpectedStops` に、内部エラーと予期しない停止の件数が入ります
+    - `recording` が、期間のどこまで記録があるかを伝えます
+    - 記録がなければ、`count` は 0 でなく null です
+  - `stopReasons` に、作業の失敗か停止の、理由ごとの件数が入ります
+  - `internalErrorGroups` に、内部エラーの場所と種類ごとの件数が入ります
+    - 入るのは、決まった名前と件数だけです
+    - 例外の文は、記録に残していないので、入りません
+  - この4つの意味は、[metrics.md](./metrics.md) の「失敗の数字」にあります
 - `get_metrics_series` は、読むだけです
   - 期間を `by`（`day` か `week`）の区切りに分け、区切りごとの数字を、古い順に返します
   - `since` と `by` が要ります
@@ -308,7 +316,9 @@ Claude に、消す操作として伝わります。
     - `modelCalls`（モデルごとの呼び出し）も入りません
     - `sendBacks`（差し戻し）も入りません
     - `byAspect`（観点ごとの数字）も入りません
-    - 5つは、`get_metrics` だけが返します
+    - `stopReasons`（失敗か停止の理由）も入りません
+    - `internalErrorGroups`（内部エラーの場所と種類）も入りません
+    - 7つは、`get_metrics` だけが返します
     - 意味は、[metrics.md](./metrics.md) の、それぞれの名前の節にあります
   - 上限を超える期間と、`until` を省いたときの、今日より後の `since` は、`errors` を添えた失敗です
     - 上限を超える期間の誤りは、欄 `since` の `too_many_buckets` で、`max` に上限を持ちます

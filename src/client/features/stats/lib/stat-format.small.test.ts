@@ -7,6 +7,7 @@ import {
   NO_VALUE,
   ratioRowText,
   ratioTile,
+  recordedCountValue,
   usdText,
   valueText,
 } from "@/client/features/stats/lib/stat-format";
@@ -171,5 +172,24 @@ describe("valueText", () => {
 
   test("keeps the dash of a number that cannot be given", () => {
     expect(valueText(NO_VALUE)).toBe("—");
+  });
+});
+
+describe("recordedCountValue", () => {
+  const since = "2026-12-10T03:00:00.000Z";
+
+  test("separates the count from a unit that says it is a lower bound", () => {
+    expect(
+      recordedCountValue({ count: 12, recording: "partial", since }),
+    ).toEqual([
+      { text: "12", kind: "amount" },
+      { text: "件以上", kind: "unit" },
+    ]);
+  });
+
+  test("shows a period without a record like a number that cannot be given", () => {
+    expect(
+      recordedCountValue({ count: null, recording: "none", since }),
+    ).toEqual([{ text: "記録なし", kind: "none" }]);
   });
 });

@@ -17,6 +17,7 @@ import {
   NO_VALUE,
   ratioRowText,
   ratioTile,
+  recordedCountValue,
   type StatValue,
   usdText,
   valueText,
@@ -32,6 +33,11 @@ import { FINDING_OUTCOMES } from "@/shared/finding-fix-text";
 import {
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
+  FAILURE_COUNTS,
+  FAILURE_TEXT,
+  failureEmptyText,
+  type FailureRow,
+  internalErrorRows,
   METRIC_LABELS,
   PRE_PR_AGREEMENT_ROWS,
   PRE_PR_FAILURE_REASONS,
@@ -40,7 +46,9 @@ import {
   prePrReasonRowLabel,
   prePrReviewFindingLabel,
   prePrReviewWithMustLabel,
+  recordingNote,
   REVIEW_METRIC_LABELS,
+  stopReasonRows,
 } from "@/shared/metrics-text";
 import {
   mustDepthRows,
@@ -93,6 +101,8 @@ export type DetailGroup = {
   readonly id: string;
   readonly title: string;
   readonly rows: readonly DetailRow[];
+  /** 行がないときに、行の代わりに出す文。行があれば undefined。いつも行を残すまとまりは持たない。 */
+  readonly emptyText?: string | undefined;
 };
 
 /** 明細の列。広い幅では、列を左から並べる。列の中は、まとまりを上から並べる。 */
@@ -567,6 +577,107 @@ export function reviewDetails(metrics: Metrics): DetailColumns {
         id: "prePrAgreement",
         title: "PR 前と PR 後の突き合わせ",
         rows: prePrAgreementRows(metrics.prePrReviews),
+      },
+    ],
+  ];
+}
+
+/**
+ * 「失敗」のタブの、画面の上に大きく並べる3つの数字を、並びの順に作る。
+ *
+ * 名前と値の書き方は、`afkctl metrics` と同じ関数が決める(`FAILURE_COUNTS`、`recordedCountParts`、`recordingNote`)。
+ *
+ * @param metrics 期間の数字。
+ * @param series 区切りごとの数字。値の下の小さな推移に使う。
+ * @param now 今の時刻。日付に年を書くかを決める。
+ * @returns 3つの数字。
+ */
+export function failureTiles(
+  metrics: Metrics,
+  series: MetricsSeries,
+  now: Date,
+): readonly StatTile[] {
+  return Object.values(FAILURE_COUNTS).map(({ id, label, of }) => {
+    const recorded = of(metrics);
+    return {
+      id,
+      label,
+      value: recordedCountValue(recorded),
+      detail: recordingNote(recorded, now),
+      sparkline: sparklineFor(series, id),
+    };
+  });
+}
+
+// 失敗の内訳の行。棒は、内訳の全体の件数に対する割合である。
+function failureRows(
+  key: string,
+  rows: readonly FailureRow[],
+  total: number,
+): DetailRow[] {
+  return rows.map(({ id, label, count }) =>
+    row(`${key}.${id}`, label, `${count}件`, shareBar(count, total)),
+  );
+}
+
+/**
+ * 「失敗」のタブの明細を、2つの列に分けて作る。
+ *
+ * 左の列は、作業の失敗か停止の理由、右の列は、内部エラーの場所と種類である。どちらも多い順に並べる。
+ * 数えたものがない期間は、行の代わりに1文を出す。
+ *
+ * @param metrics 期間の数字。
+ * @param now 今の時刻。日付に年を書くかを決める。
+ * @returns 左の列と右の列。
+ */
+export function failureDetails(metrics: Metrics, now: Date): DetailColumns {
+  const { stoppedRunCount, internalErrors } = FAILURE_COUNTS;
+  const stopped = stoppedRunCount.of(metrics);
+  const errors = internalErrors.of(metrics);
+  const reasons = stopReasonRows(metrics.stopReasons.counts);
+  const errorRows = internalErrorRows(metrics.internalErrorGroups);
+  return [
+    [
+      {
+        id: "stopReasons",
+        title: FAILURE_TEXT.stopReasons,
+        ...(reasons.length === 0
+          ? {
+              rows: [],
+              emptyText: failureEmptyText(stoppedRunCount.label, stopped, now),
+            }
+          : {
+              rows: [
+                ...failureRows(
+                  "stopReason",
+                  reasons,
+                  metrics.stoppedRuns.numerator,
+                ),
+                row(
+                  "stopReason.awaitedInput",
+                  FAILURE_TEXT.awaitedInput,
+                  `${metrics.stopReasons.awaitedInputCount}件`,
+                ),
+              ],
+            }),
+      },
+    ],
+    [
+      {
+        id: "internalErrorGroups",
+        title: FAILURE_TEXT.internalErrorGroups,
+        ...(errorRows.length === 0
+          ? {
+              rows: [],
+              emptyText: failureEmptyText(internalErrors.label, errors, now),
+            }
+          : {
+              rows: failureRows(
+                "internalError",
+                errorRows,
+                errorRows.reduce((sum, { count }) => sum + count, 0),
+              ),
+            }),
       },
     ],
   ];

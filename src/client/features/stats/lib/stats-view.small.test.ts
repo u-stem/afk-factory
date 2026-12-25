@@ -12,6 +12,8 @@ import { shareBar } from "@/client/features/stats/lib/share-bar";
 import { NO_VALUE } from "@/client/features/stats/lib/stat-format";
 import {
   type DetailColumns,
+  failureDetails,
+  failureTiles,
   pullRequestDetails,
   pullRequestTiles as buildPullRequestTiles,
   reviewDetails,
@@ -19,6 +21,7 @@ import {
   tileName,
 } from "@/client/features/stats/lib/stats-view";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
+import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
 // 区切りは、大きな数字の値には関わらない。値の試験は区切りのない並びで行い、小さな推移の試験だけが並びを渡す。
 const NO_BUCKETS: MetricsSeries = { by: "day", buckets: [] };
@@ -972,5 +975,76 @@ describe("the share bars of the review details", () => {
     expect(
       barOf(reviewDetails(full), "prePr.finding.withMust"),
     ).toBeUndefined();
+  });
+});
+
+describe("the failures", () => {
+  const NOW = new Date("2026-12-25T03:00:00.000Z");
+  const SINCE = "2026-12-10T03:00:00.000Z";
+  const FAILED = metrics({
+    stoppedRuns: { numerator: 4, denominator: 9 },
+    internalErrors: { count: 10, recording: "partial", since: SINCE },
+    unexpectedStops: { count: null, recording: "none", since: SINCE },
+    stopReasons: {
+      counts: stopReasonCounts({ checks_failed: 3, paused_without_failure: 1 }),
+      awaitedInputCount: 2,
+    },
+    internalErrorGroups: {
+      rows: [{ source: "github", kind: "gh_network", count: 8 }],
+      others: { kinds: 2, count: 2 },
+    },
+  });
+
+  function rowsOf(columns: DetailColumns) {
+    return columns.map((groups) =>
+      groups.flatMap((group) =>
+        group.rows.map((one) => [one.label, one.value, one.bar?.percent]),
+      ),
+    );
+  }
+
+  test("shows three numbers with how much of the period has a record", () => {
+    expect(
+      failureTiles(FAILED, NO_BUCKETS, NOW).map((tile) => [
+        tile.label,
+        textOf(tile.value),
+        tile.detail,
+      ]),
+    ).toEqual([
+      ["作業の失敗か停止", "4件", undefined],
+      ["内部エラー", "10件以上", "12月10日からの記録"],
+      ["予期しない停止", "記録なし", undefined],
+    ]);
+  });
+
+  test("shows a number without a record like one that cannot be given", () => {
+    expect(failureTiles(FAILED, NO_BUCKETS, NOW)[2]?.value).toEqual([
+      { text: "記録なし", kind: "none" },
+    ]);
+  });
+
+  test("splits the failures by reason and the errors by source and kind", () => {
+    expect(rowsOf(failureDetails(FAILED, NOW))).toEqual([
+      [
+        ["検証が通りませんでした", "3件", 75],
+        ["失敗せずに一時停止", "1件", 25],
+        ["このうち入力待ちになった実行", "2件", undefined],
+      ],
+      [
+        ["GitHub: gh_network", "8件", 80],
+        ["そのほか（2種類）", "2件", 20],
+      ],
+    ]);
+  });
+
+  test("says there was nothing in a period with a record", () => {
+    expect(
+      failureDetails(emptyMetrics(), NOW)
+        .flat()
+        .map((group) => group.emptyText),
+    ).toEqual([
+      "この期間に作業の失敗か停止はありません。",
+      "この期間に内部エラーはありません。",
+    ]);
   });
 });

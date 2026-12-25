@@ -23,6 +23,12 @@ import {
   CHANGE_TABLE_TITLES,
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
+  FAILURE_COUNTS,
+  FAILURE_TEXT,
+  type FailureCountId,
+  failureEmptyText,
+  type FailureRow,
+  internalErrorRows,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
   MODEL_CALL_TEXT,
@@ -37,8 +43,13 @@ import {
   prePrReasonRowLabel,
   prePrReviewFindingLabel,
   prePrReviewWithMustLabel,
+  type RecordedCount,
+  recordedCountParts,
+  recordedCountText,
+  recordingNote,
   REVIEW_METRIC_LABELS,
   reviewWithMustLabel,
+  stopReasonRows,
 } from "@/shared/metrics-text";
 import { PRE_PR_REVIEW_LABEL } from "@/shared/pre-pr-review-text";
 import {
@@ -694,6 +705,83 @@ function sendBackLines(
   ];
 }
 
+// 失敗の内訳の表の幅。理由の文と、内部エラーの種類は長いので、この幅に収まるよう、下の行へ折る。
+const FAILURE_TABLE_WIDTH = 80;
+
+function recordedValue(recorded: RecordedCount, now: Date): Value {
+  const { amount, unit } = recordedCountParts(recorded);
+  const note = recordingNote(recorded, now);
+  return {
+    main: amount,
+    unit,
+    detail: note === undefined ? "" : `（${note}）`,
+  };
+}
+
+// 失敗の内訳の表。行がなければ、見出しの下に、代わりの文を出す。文は、画面の「失敗」のタブと同じである。
+function failureTable(
+  title: string,
+  rows: readonly Pick<FailureRow, "label" | "count">[],
+  emptyText: string,
+  env: RenderEnv,
+): string[] {
+  if (rows.length === 0) {
+    return [`${INDENT}${env.style.dim(title)}`, `${INDENT}${emptyText}`];
+  }
+  return formatTable(
+    [
+      {
+        cells: [title, "件数"].map((text) => ({ text, paint: env.style.dim })),
+      },
+      ...rows.map(({ label, count }) => ({
+        cells: [{ text: label }, { text: `${count}件` }],
+      })),
+    ],
+    {
+      align: ["left", "right"],
+      flex: 0,
+      indent: INDENT,
+      width: FAILURE_TABLE_WIDTH,
+      overflow: "wrap",
+    },
+  );
+}
+
+// 失敗の節。3つの件数と、作業の失敗か停止の理由の表と、内部エラーの場所と種類の表を出す。
+function failureLines(metrics: Metrics, env: RenderEnv): string[] {
+  const counts = Object.values(FAILURE_COUNTS).map(({ label, of }) =>
+    row(label, recordedValue(of(metrics), env.now)),
+  );
+  const reasons = stopReasonRows(metrics.stopReasons.counts);
+  const emptyText = ({ label, of }: (typeof FAILURE_COUNTS)[FailureCountId]) =>
+    failureEmptyText(label, of(metrics), env.now);
+  return [
+    ...valueRows(counts, columnsOf(counts), env),
+    "",
+    ...failureTable(
+      FAILURE_TEXT.stopReasons,
+      reasons.length === 0
+        ? []
+        : [
+            ...reasons,
+            {
+              label: FAILURE_TEXT.awaitedInput,
+              count: metrics.stopReasons.awaitedInputCount,
+            },
+          ],
+      emptyText(FAILURE_COUNTS.stoppedRunCount),
+      env,
+    ),
+    "",
+    ...failureTable(
+      FAILURE_TEXT.internalErrorGroups,
+      internalErrorRows(metrics.internalErrorGroups),
+      emptyText(FAILURE_COUNTS.internalErrors),
+      env,
+    ),
+  ];
+}
+
 /**
  * 期間の数字を、意味のまとまりの節に分けて出す。
  *
@@ -701,6 +789,7 @@ function sendBackLines(
  * 節の名前と分け方は、差し戻しの節のほかは、画面の統計と同じである(`docs/ui/stats.md`)。
  * - PR: 件数、人の手を入れずにマージした割合、止まった割合、確認待ちの時間、費用
  * - マージの後: CI の失敗と、後から見つかった不具合
+ * - 失敗: 作業の失敗か停止、内部エラー、予期しない停止の件数と、理由の表と、場所と種類の表
  * - 流れ: 登録から PR までの時間、直しの回数、やり直した回数、動いていた時間
  * - レビュー: 回数、費用、指摘、元の項目に渡した指摘と、その結果の表
  * - 変更: PR を、変更の大きさ、人の確認が要る変更の印、危険度、PR 前のレビューの結果で分けた表と、レビューを、変更の大きさで分けた表
@@ -793,6 +882,9 @@ export function renderMetrics(
     "",
     ...section("マージの後", afterMergeRows),
     "",
+    style.bold(FAILURE_TEXT.title),
+    ...failureLines(metrics, env),
+    "",
     ...section("流れ", flowRows),
     "",
     ...section("レビュー", reviewBlock),
@@ -833,12 +925,49 @@ function fractionText({
   return `${numerator} / ${denominator}`;
 }
 
+type SeriesBucketMetrics = MetricsSeries["buckets"][number]["metrics"];
+
+// 区切りごとに1行の表。端末の幅に合わせて切らない。期間の列を切ると、行を見分けられなくなる。端末が狭いときは、折り返しを端末に任せる。
+function bucketTable(
+  series: MetricsSeries,
+  header: readonly string[],
+  cellsOf: (metrics: SeriesBucketMetrics) => readonly string[],
+  env: RenderEnv,
+): string[] {
+  return formatTable(
+    [
+      {
+        cells: ["期間", ...header].map((text) => ({
+          text,
+          paint: env.style.dim,
+        })),
+      },
+      ...series.buckets.map((bucket) => ({
+        cells: [
+          // 1日の区切りは、始まりの日だけで足りる。
+          series.by === "day"
+            ? bucket.since
+            : `${bucket.since} 〜 ${bucket.until}`,
+          ...cellsOf(bucket.metrics),
+        ].map((text) => ({ text })),
+      })),
+    ],
+    {
+      align: ["left", ...header.map(() => "right" as const)],
+      flex: 0,
+      indent: "",
+      width: undefined,
+    },
+  );
+}
+
 /**
  * 区切った期間の数字を、区切りごとの1行の表にする。
  *
  * 行は古い順に並べる。数字は、期間の数字(`renderMetrics`)と同じ意味で、同じ見出しを使う。
  * 割合は「分子 / 分母」と書く。出せない費用は「—」にする。
- * 見出しは縮めてあり、期間は切らない。端末の幅が足りなければ、折り返しを端末に任せる。
+ * 失敗の件数は、1つの表では80桁に収まらないので、空行を挟んで、下の2つ目の表に分ける。
+ * 1つ目の表の見出しは縮めてあり、期間は切らない。
  *
  * @param series 区切った期間の数字。
  * @param env 端末の状態。
@@ -848,41 +977,27 @@ export function renderMetricsSeries(
   series: MetricsSeries,
   env: RenderEnv,
 ): string[] {
-  // 見出しは、80桁の端末に収まるよう、期間の数字(`renderMetrics`)の見出しを縮めたものにする。対応は docs/reference/metrics.md の「区切りごとの数字」にある。
-  const header = [
-    "期間",
-    "PR",
-    "マージ",
-    "人の手を入れずに",
-    "止まった",
-    "費用",
+  const failures = Object.values(FAILURE_COUNTS);
+  return [
+    ...bucketTable(
+      series,
+      // 見出しは、80桁の端末に収まるよう、期間の数字(`renderMetrics`)の見出しを縮めたものにする。対応は docs/reference/metrics.md の「区切りごとの数字」にある。
+      ["PR", "マージ", "人の手を入れずに", "止まった", "費用"],
+      (metrics) => [
+        String(metrics.pullRequestCount),
+        String(metrics.mergedCount),
+        fractionText(metrics.mergedUntouched),
+        fractionText(metrics.stoppedRuns),
+        usdText(metrics.costUsdPerMerge),
+      ],
+      env,
+    ),
+    "",
+    ...bucketTable(
+      series,
+      failures.map(({ label }) => label),
+      (metrics) => failures.map(({ of }) => recordedCountText(of(metrics))),
+      env,
+    ),
   ];
-  return formatTable(
-    [
-      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
-      ...series.buckets.map((bucket) => ({
-        cells: [
-          {
-            // 1日の区切りは、始まりの日だけで足りる。
-            text:
-              series.by === "day"
-                ? bucket.since
-                : `${bucket.since} 〜 ${bucket.until}`,
-          },
-          { text: String(bucket.metrics.pullRequestCount) },
-          { text: String(bucket.metrics.mergedCount) },
-          { text: fractionText(bucket.metrics.mergedUntouched) },
-          { text: fractionText(bucket.metrics.stoppedRuns) },
-          { text: usdText(bucket.metrics.costUsdPerMerge) },
-        ],
-      })),
-    ],
-    {
-      align: ["left", "right", "right", "right", "right", "right"],
-      flex: 0,
-      indent: "",
-      // 端末の幅に合わせて切らない。期間の列を切ると、行を見分けられなくなる。端末が狭いときは、折り返しを端末に任せる。
-      width: undefined,
-    },
-  );
 }

@@ -27,6 +27,26 @@ export function beginFailureRecording(
 }
 
 /**
+ * 記録が揃っている始まりの時刻を読む。
+ *
+ * @param db 接続か、トランザクション。
+ * @param subject 記録の種類。
+ * @returns 時刻。まだ始めていなければ null。
+ */
+export function failureRecordedSince(
+  db: Pick<AppDatabase, "select">,
+  subject: RecordingSubject,
+): Date | null {
+  return (
+    db
+      .select({ since: failureRecording.since })
+      .from(failureRecording)
+      .where(eq(failureRecording.subject, subject))
+      .get()?.since ?? null
+  );
+}
+
+/**
  * 古い記録を消したときに、記録が揃っている始まりを、消した境まで進める。境より後に始めた記録は、変えない。
  *
  * @param db 記録を消すのと同じトランザクション。

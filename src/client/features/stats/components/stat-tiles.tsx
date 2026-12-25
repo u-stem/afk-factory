@@ -14,6 +14,7 @@ import {
   tileName,
 } from "@/client/features/stats/lib/stats-view";
 import { SELECTION_SLIDE } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
 
 // 数は大きく、単位は小さく控えめにする。出せない数字の印は、控えめな色の細い字にする。
 // 単位の後ろに続く数との間は、単位の右の余白で空ける。
@@ -46,8 +47,8 @@ function ValueText({ value }: { value: StatValue }) {
 /**
  * 画面の上に大きく並べる数字。1つを選ぶと、その数の推移が、下のグラフに出る。
  *
- * 数字は1つの枠に収め、細い線で区切る。広い幅では1行に4つ、狭い幅では2行に2つずつ並ぶ。
- * 1つの数字は、名前、値、値の下の小さな行、小さな推移からなる。4つは、同じ行の数字どうしで、上下の位置をそろえる(`subgrid`)。名前が折り返しても、値が動かない。
+ * 数字は1つの枠に収め、細い線で区切る。広い幅では1行にすべて、狭い幅では1行に2つずつ並ぶ。3つなら、狭い幅の3つ目は、2列の幅にする。
+ * 1つの数字は、名前、値、値の下の小さな行、小さな推移からなる。数字は、同じ行の数字どうしで、上下の位置をそろえる(`subgrid`)。名前が折り返しても、値が動かない。
  * 小さな行と小さな推移は、なくても高さを残す。期間を替えたときに、下の節が動かないようにするため。
  * ラジオの組で、Tab の止まり先は1つ、矢印キーで移ると、その数字を選ぶ。読み上げの名前は、名前と値と小さな行である。
  * 選んだ数字には、淡い地を敷く。地は、選んだ数字へ滑って移る(`SELECTION_SLIDE`)。小さな推移は、選んだものだけアクセント色にする。
@@ -76,7 +77,10 @@ export function StatTiles({
         value={selected}
         onValueChange={trendMetricChangeHandler(onSelect)}
         aria-label="推移に出す数字"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding @2xl:grid-cols-4"
+        className={cn(
+          "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border bg-clip-padding",
+          tiles.length === 3 ? "@2xl:grid-cols-3" : "@2xl:grid-cols-4",
+        )}
       >
         {tiles.map((tile) => (
           <RadioGroupItem
@@ -84,7 +88,11 @@ export function StatTiles({
             value={tile.id}
             aria-label={tileName(tile)}
             // 地は、isolate の中の -z-10 に置く。数字の背景(地の色)の上、文字の下になる。
-            className="relative isolate row-span-4 grid grid-rows-subgrid gap-y-0 bg-background px-4 py-4 text-left outline-none select-text focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            className={cn(
+              "relative isolate row-span-4 grid grid-rows-subgrid gap-y-0 bg-background px-4 py-4 text-left outline-none select-text focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+              // 3つの数字は、狭い幅の2列の枠に、空きを残さない。
+              tiles.length === 3 && "last:col-span-2 @2xl:last:col-span-1",
+            )}
           >
             {selected === tile.id && (
               <m.span

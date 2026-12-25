@@ -173,3 +173,16 @@ describe("StatDetails with share bars", () => {
     expect(render()).not.toContain("pb-5");
   });
 });
+
+describe("StatDetails of a group without rows", () => {
+  test("shows the text instead of the rows", () => {
+    const html = render([
+      [{ id: "none", title: "内訳", rows: [], emptyText: "ありません。" }],
+    ]);
+
+    expect([html.includes("ありません。"), html.includes("<dl")]).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
