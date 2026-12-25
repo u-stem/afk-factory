@@ -1583,10 +1583,39 @@ describe("the interval between automatic updates", () => {
     expect(w.run.reserveAutomatic()).toBe(true);
   });
 
-  test("still says that the server will start the release by itself while it waits", async () => {
+  test("says from when the server will start the release by itself while it waits", async () => {
     const w = world(WAITING);
 
+    expect(await w.run.view()).toEqual({
+      ...AVAILABLE,
+      automatic: true,
+      automaticNotBeforeMs: START + 2 * HOUR,
+    });
+  });
+
+  test.each<[string, Parameters<typeof world>[0]]>([
+    ["the interval is over", { lastEndedAtMs: START - 3 * HOUR }],
+    ["the interval is 0", { intervalHours: 0 }],
+    ["the time of the last update is unknown", { lastEndedAtMs: null }],
+    ["the clock went back", { lastEndedAtMs: START + 1 }],
+  ])("says no time when %s", async (_name, overrides) => {
+    const w = world({ ...WAITING, ...overrides });
+
     expect(await w.run.view()).toEqual({ ...AVAILABLE, automatic: true });
+  });
+
+  test("says no time for a release that was already started", async () => {
+    const w = world({ ...WAITING, lastTag: "v0.22.0" });
+
+    expect(await w.run.view()).toEqual({ ...AVAILABLE, automatic: false });
+  });
+
+  test("says no time for a release that a person cancelled", async () => {
+    const w = world({ ...WAITING, busy: true });
+    await w.run.reserve();
+    w.run.cancel();
+
+    expect(await w.run.view()).toEqual({ ...AVAILABLE, automatic: false });
   });
 });
 

@@ -13,6 +13,7 @@ import {
   autoUpdateIntervalUnavailableReason,
   describeUpdate,
 } from "@/client/features/factory/lib/update-text";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
@@ -52,10 +53,13 @@ export function UpdateVersionRow({
     autoUpdate,
     "自動の更新を切り替えられませんでした。もう一度お試しください。",
   );
+  // 間隔を待ち終わる時刻が過ぎたら、読み直しがなくても、文から時刻を消すため。
+  const now = useMinuteClock(true);
   const display = describeUpdate(shown, {
     running,
     outage,
     autoUpdate: autoUpdateSwitch.checked,
+    now: new Date(now),
   });
   const { action } = display;
 

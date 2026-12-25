@@ -1,6 +1,7 @@
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { UpdateOutage } from "@/client/features/factory/lib/update-outage";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
+import { formatReleaseTime } from "@/shared/date-format";
 import { shortCommit } from "@/shared/version-text";
 
 // 新しいリリースがあるが、更新できないときの、理由の文。
@@ -106,10 +107,12 @@ function sentence(
  * 新しい版があり、更新できるときは、動いている作業があれば、終わってから更新することを添える。
  * サーバーが答えない間(`outage`)は、更新の状態に関わらず、更新中か、戻らないことを出す。
  * 自動の更新が入っていて、サーバーがその版を自分で始めるとき(`automatic`)は、作業の合間に更新することを添える。実行が進行中かには、よらない。
+ * そのうち、前の更新からの間隔を待っている間(`automaticNotBefore` が今より後)は、いつ以降かも添える。
  *
  * @param update ファクトリーの状態の `update`。
  * @param options `running` は実行が進行中か。`outage` は、サーバーが答えない間の見せ方。
- *   `autoUpdate` は、自動の更新が入っているか。
+ *   `autoUpdate` は、自動の更新が入っているか。`now` は今の時刻。
+ *   `timeZone` は、時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @returns 文と、理由と、操作と、操作の置き場の高さ。
  */
 export function describeUpdate(
@@ -118,6 +121,8 @@ export function describeUpdate(
     readonly running: boolean;
     readonly outage: UpdateOutage;
     readonly autoUpdate: boolean;
+    readonly now: Date;
+    readonly timeZone?: string;
   },
 ): UpdateDisplay {
   if (options.outage === "restarting") {
@@ -180,15 +185,26 @@ export function describeUpdate(
 
 // 新しい版があり、更新できるときの文。
 // 自動の更新が入っていて、サーバーがこの版を自分で始めるときは、作業の合間に更新する。
+// 前の更新からの間隔を待っている間は、いつ以降かも言う。時刻が過ぎたときと、時刻を返さない古いサーバーでは、言わない。
 // サーバーが始めない版(人が取り消した版、もう始めた版)と、古いサーバー(答えに `automatic` がない)では、入っていても言わない。
 // ここで言わないときは、実行が進行中なら、終わってから更新することを添える。
 function availableSentence(
   update: Extract<Factory["update"], { readonly kind: "available" }>,
-  options: { readonly running: boolean; readonly autoUpdate: boolean },
+  options: {
+    readonly running: boolean;
+    readonly autoUpdate: boolean;
+    readonly now: Date;
+    readonly timeZone?: string;
+  },
 ): string {
-  const { tag } = update;
+  const { tag, automaticNotBefore } = update;
   if (options.autoUpdate && update.automatic === true) {
-    return `${tag} があります。作業の合間に更新します。`;
+    const { now, timeZone } = options;
+    const notBefore =
+      automaticNotBefore === undefined ? null : new Date(automaticNotBefore);
+    return notBefore !== null && notBefore > now
+      ? `${tag} があります。${formatReleaseTime(notBefore, now, timeZone)} 以降に、作業の合間に更新します。`
+      : `${tag} があります。作業の合間に更新します。`;
   }
   return options.running
     ? `${tag} があります。進行中の作業が終わってから更新します。`

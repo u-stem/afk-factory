@@ -26,6 +26,7 @@ function render(
         running: false,
         outage: "none",
         autoUpdate: false,
+        now: new Date("2026-12-25T03:00:00.000Z"),
       })}
       action={action === null ? null : <button type="button">{action}</button>}
     />,

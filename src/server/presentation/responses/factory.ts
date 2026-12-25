@@ -5,6 +5,7 @@ import type {
 } from "@/server/application/github-intake-status";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
+import type { UpdateView } from "@/server/domain/update-run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import { toAwayViewResponse } from "@/server/presentation/responses/away";
 import { toIsoOrNull } from "@/server/presentation/responses/time";
@@ -40,6 +41,18 @@ export function toGithubIntakeResponse(view: GithubIntakeView) {
   return {
     issues: toGithubIntakeReadResponse(view.issues),
     pullRequests: toGithubIntakeReadResponse(view.pullRequests),
+  };
+}
+
+// 更新の状態は、そのまま返す。間隔を待ち終わる時刻だけ、ISO の文字列にする。待つものがなければ、付けない。
+function toUpdateResponse(update: UpdateView) {
+  if (update.kind !== "available") return update;
+  const { automaticNotBeforeMs, ...available } = update;
+  return {
+    ...available,
+    ...(automaticNotBeforeMs === undefined
+      ? {}
+      : { automaticNotBefore: new Date(automaticNotBeforeMs).toISOString() }),
   };
 }
 
@@ -125,7 +138,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     // 動いているサーバーの版。画面と `afkctl version` が示す。コミットは、画面と端末が短く切って書く。
     version: { commit: factory.version.commit, tag: factory.version.tag },
     // 新しいリリースがあるかの状態。見張りが確かめた最後の結果で、設定の画面の「版」の行だけが読む。MCP の入口には出さない。
-    update: factory.update,
+    update: toUpdateResponse(factory.update),
     // ラベルを付けた Issue と PR の読み込みの様子。画面の作業項目の一覧の「同期」が読む。MCP の入口の状態には出さない(今すぐ読むツールが返す)。
     githubIntake: toGithubIntakeResponse(factory.githubIntake),
     // 続いている離席の様子と、終えた離席があるか。画面の離席の幕と「おかえり」だけが読む。MCP の入口には出さない。

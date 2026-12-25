@@ -67,7 +67,8 @@ type FailedViewOutcome = (typeof FAILED_VIEW_OUTCOMES)[number];
  * 見張りが確かめた状態(`UpdateStatus`)に、画面から始めた更新の進み具合を足す。
  * - `available`: 見張りの状態に、`automatic` を足せる。
  *   自動の更新が入っていれば、サーバーがこの版を自分で始めるか。入っているかは見ない。
- *   サーバーが答えるときは、いつも付ける。古いサーバーは付けない
+ *   サーバーが答えるときは、いつも付ける。古いサーバーは付けない。
+ *   `automaticNotBeforeMs` は、自分で始める版が前の更新からの間隔を待っているときだけ付ける、待ち終わる時刻(UTC のミリ秒)
  * - `waiting`: 更新を予約して、動いている作業が終わるのを待っている。新しい作業は始めない
  * - `updating`: 更新が始まっている。`tag` は更新先で、分からなければ null
  * - `failed`: 最後の更新が失敗で終わった。`message` は理由で、分からなければ null。
@@ -77,6 +78,7 @@ export type UpdateView =
   | Exclude<UpdateStatus, { readonly kind: "available" }>
   | (Extract<UpdateStatus, { readonly kind: "available" }> & {
       readonly automatic?: boolean;
+      readonly automaticNotBeforeMs?: number;
     })
   | { readonly kind: "waiting"; readonly tag: string }
   | { readonly kind: "updating"; readonly tag: string | null }
