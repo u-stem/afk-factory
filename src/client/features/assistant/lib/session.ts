@@ -16,6 +16,8 @@ import { ASSISTANT_VIEW_PATH_MAX_LENGTH } from "@/shared/server-limits";
 
 /** サーバーへ送る質問。 */
 export type AskBody = {
+  /** 会話の ID。止めた直後の質問を、サーバーが、ほかの画面の質問と見分ける。 */
+  readonly conversation: string;
   readonly question: string;
   readonly view: { readonly path: string };
   readonly turns: readonly Turn[];
@@ -65,8 +67,12 @@ export type AssistantSession = {
  * 会話を1つ作る。
  *
  * @param send 質問を送る関数。
+ * @param id 会話の ID。UUID にする。
  */
-export function createAssistantSession(send: Ask): AssistantSession {
+export function createAssistantSession(
+  send: Ask,
+  id: string,
+): AssistantSession {
   let conversation: Conversation = [];
   let lastId = 0;
   let running: AbortController | undefined;
@@ -106,6 +112,7 @@ export function createAssistantSession(send: Ask): AssistantSession {
   ): void {
     dispatch(action);
     void run(action.id, {
+      conversation: id,
       question,
       view: { path: path.slice(0, ASSISTANT_VIEW_PATH_MAX_LENGTH) },
       turns,

@@ -49,6 +49,8 @@ import { launchChoiceOf } from "@/server/domain/launch-purpose";
 
 /** 画面が送る質問。長さと件数の上限は、入口が確かめている。 */
 export type AssistantQuestion = {
+  /** 質問した画面の会話の ID。画面は、答えている間は次を送らないので、同じ会話の次の質問は、前の答えを止めたことを示す。 */
+  readonly conversation: string;
   readonly question: string;
   /** 見ている画面。 */
   readonly view: { readonly path: string };
@@ -125,17 +127,30 @@ const ITEM_PATH = /^\/items\/([0-9a-f-]{36})(?:\/|$)/i;
  */
 export function createAnswerQuestion(deps: Deps): AnswerQuestion {
   // 同時に答えるのは1つだけ。判定から立てるまでに await を挟まない。
-  let answering:
-    { readonly signal: AbortSignal; readonly ended: Promise<void> } | undefined;
+  let answering: Answering | undefined;
+  let received = 0;
   return async (question, emit, signal) => {
+    // ログインの確かめを待つ間に、後の質問が追い越すことがあるので、受けた順を、待つ前に決める。
+    received += 1;
+    const asked = { conversation: question.conversation, order: received };
     if (deps.hold.active()) return refused({ reason: "held" });
     const unavailable = await agentUnavailable(deps);
     if (unavailable !== undefined) return refused(unavailable);
     // 止めた答えは、エージェントを片付ける間も残る。「止める」の直後に聞いた人を断らないよう、終わりを待つ。
-    while (answering?.signal.aborted === true) await answering.ended;
+    while (answering !== undefined && givenUp(answering, asked)) {
+      answering.stop.abort();
+      await answering.ended;
+    }
     if (answering !== undefined) return refused({ reason: "assistant_busy" });
     const ended = Promise.withResolvers<void>();
-    answering = { signal, ended: ended.promise };
+    const stop = new AbortController();
+    const stopped = AbortSignal.any([signal, stop.signal]);
+    answering = {
+      ...asked,
+      stop,
+      signal: stopped,
+      ended: ended.promise,
+    };
     const endWork = deps.inFlight.begin();
     const free = () => {
       answering = undefined;
@@ -152,7 +167,7 @@ export function createAnswerQuestion(deps: Deps): AnswerQuestion {
         free();
         return refused({ reason: "held" });
       }
-      const last = answerIn(deps, space, { guide, prompt }, emit, signal);
+      const last = answerIn(deps, space, { guide, prompt }, emit, stopped);
       // 終わりは、次の質問を受けられるようになってから伝える。画面が、伝えた直後に次を聞いても、断らないため。
       return { ok: true, done: last.finally(free).then(emit) };
     } catch (error) {
@@ -160,6 +175,27 @@ export function createAnswerQuestion(deps: Deps): AnswerQuestion {
       throw error;
     }
   };
+}
+
+/** 質問した会話と、受けた順。 */
+type Asked = { readonly conversation: string; readonly order: number };
+
+/** 答えている質問。 */
+type Answering = Asked & {
+  /** 画面が切れたと分かる前に、止めるためのもの。 */
+  readonly stop: AbortController;
+  /** 画面が切れたか、`stop` で止めたかを知らせる。 */
+  readonly signal: AbortSignal;
+  readonly ended: Promise<void>;
+};
+
+// 答えを待つ人が、もういないか。画面が切れたことは、次の質問より後に届くことがあるので、同じ会話の後の質問でも分かる。
+function givenUp(answering: Answering, next: Asked): boolean {
+  return (
+    answering.signal.aborted ||
+    (answering.conversation === next.conversation &&
+      answering.order < next.order)
+  );
 }
 
 function refused(refusal: AssistantRefusal): AnswerQuestionResult {

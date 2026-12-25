@@ -66,13 +66,22 @@ const COMPLETED: AssistantOutcome = {
 };
 
 const QUESTION: AssistantQuestion = {
+  conversation: "conversation-1",
   question: "秘密の質問",
   view: { path: "/" },
   turns: [],
 };
 
+// 別の画面の会話からの質問。
+const ANOTHER: AssistantQuestion = {
+  ...QUESTION,
+  conversation: "conversation-2",
+};
+
 type Setup = {
   readonly login?: LoginStatus | undefined;
+  /** ログインの答えを待たせるもの。呼ばれた順に使い、尽きたら待たせない。 */
+  readonly loginGates?: readonly Promise<void>[];
   readonly lastRateLimit?: RateLimitInfo;
   /** `hold.active` の答え。呼ばれた順に返し、尽きたら止めていない。 */
   readonly held?: readonly boolean[];
@@ -85,20 +94,24 @@ type Setup = {
 
 function setup(options: Setup = {}) {
   const requests: AssistantRequest[] = [];
+  const signals: AbortSignal[] = [];
   const events: AssistantEvent[] = [];
   const recorded: RateLimitInfo[] = [];
   const logs: string[] = [];
   const errors: unknown[][] = [];
   const tokens = new Set<string>();
   const held = [...(options.held ?? [])];
+  const loginGates = [...(options.loginGates ?? [])];
   let folders = 0;
   let working = 0;
   const answerQuestion = createAnswerQuestion({
     status: {
-      login: async () =>
-        "login" in options
+      login: async () => {
+        await loginGates.shift();
+        return "login" in options
           ? options.login
-          : { loggedIn: true, expiresAt: LATER },
+          : { loggedIn: true, expiresAt: LATER };
+      },
       lastRateLimit: () =>
         options.lastRateLimit === undefined
           ? null
@@ -126,8 +139,9 @@ function setup(options: Setup = {}) {
       },
     },
     agent: {
-      answer: async (request, onEvent) => {
+      answer: async (request, onEvent, signal) => {
         requests.push(request);
+        signals.push(signal);
         if (options.agentThrows) throw new TypeError("秘密の質問");
         for (const event of options.events ?? []) onEvent(event);
         return options.outcome ?? COMPLETED;
@@ -196,6 +210,7 @@ function setup(options: Setup = {}) {
       return result;
     },
     requests,
+    signals,
     events,
     recorded,
     logs,
@@ -252,7 +267,7 @@ describe("a question that is refused", () => {
     const gate = Promise.withResolvers<AssistantOutcome>();
     const { ask } = setup({ outcome: gate.promise });
     await ask();
-    const second = await ask();
+    const second = await ask(ANOTHER);
     gate.resolve(COMPLETED);
 
     expect(second).toEqual({
@@ -263,7 +278,7 @@ describe("a question that is refused", () => {
 
   test("says so to one of two questions that come at the same time", async () => {
     const { ask } = setup();
-    const results = await Promise.all([ask(), ask()]);
+    const results = await Promise.all([ask(), ask(ANOTHER)]);
 
     expect(results.filter(({ ok }) => ok)).toHaveLength(1);
   });
@@ -274,7 +289,7 @@ describe("a question that is refused", () => {
     const { ask } = setup({ outcome: gate.promise });
     await ask(QUESTION, stop.signal);
     stop.abort();
-    const second = ask();
+    const second = ask(ANOTHER);
     gate.resolve({ ...COMPLETED, kind: "stopped" });
 
     expect((await second).ok).toBe(true);
@@ -286,7 +301,7 @@ describe("a question that is refused", () => {
     const { ask } = setup({ outcome: gate.promise });
     await ask(QUESTION, stop.signal);
     stop.abort();
-    const waiting = Promise.all([ask(), ask()]);
+    const waiting = Promise.all([ask(), ask(ANOTHER)]);
     gate.resolve({ ...COMPLETED, kind: "stopped" });
 
     expect((await waiting).filter(({ ok }) => ok)).toHaveLength(1);
@@ -301,11 +316,43 @@ describe("a question that is refused", () => {
     first.abort();
     const waiting = ask(QUESTION, second.signal);
     second.abort();
-    const third = ask();
+    const third = ask(ANOTHER);
     gate.resolve({ ...COMPLETED, kind: "stopped" });
     await waiting;
 
     expect((await third).ok).toBe(true);
+  });
+
+  test("stops the answer to an earlier question of the same conversation, before its cut is noticed", async () => {
+    const gate = Promise.withResolvers<AssistantOutcome>();
+    const { ask, signals } = setup({ outcome: gate.promise });
+    await ask();
+    const second = ask();
+    await Bun.sleep(0);
+    const stopped = signals[0]?.aborted;
+    gate.resolve({ ...COMPLETED, kind: "stopped" });
+
+    expect([stopped, (await second).ok]).toEqual([true, true]);
+  });
+
+  test("does not let an earlier question stop the answer to a later one of the same conversation", async () => {
+    const login = Promise.withResolvers<void>();
+    const outcome = Promise.withResolvers<AssistantOutcome>();
+    const { ask, signals } = setup({
+      loginGates: [login.promise],
+      outcome: outcome.promise,
+    });
+    const earlier = ask();
+    const later = await ask();
+    login.resolve();
+    const refused = await Promise.race([earlier, Bun.sleep(0)]);
+    outcome.resolve(COMPLETED);
+
+    expect([later.ok, refused, signals[0]?.aborted]).toEqual([
+      true,
+      { ok: false, refusal: { reason: "assistant_busy" } },
+      false,
+    ]);
   });
 
   test("is not refused after the other question ended", async () => {
