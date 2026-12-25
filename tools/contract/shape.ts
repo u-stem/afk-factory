@@ -14,8 +14,8 @@ type TypeName = (typeof TYPE_NAMES)[number];
 /** パスごとの、現れた型。 */
 export type Shape = ReadonlyMap<string, ReadonlySet<TypeName>>;
 
-// GraphQL の別名(`c0`、`p1`、`o2`、`f3`)は、番号を問わず同じキーにする。
-const ALIAS = /^[cpf]\d+$/;
+/** GraphQL の別名(`c0`、`p1`、`f3`)。番号を問わず同じキーにする。 */
+export const ALIAS = /^[cpf]\d+$/;
 
 function typeOf(value: unknown): TypeName {
   if (value === null) return "null";

@@ -162,7 +162,7 @@ type Factory = {
   readonly hasLastAway: boolean;
   /**
    * 入にした定期の確認があるか、流している最中か。
-   * 画面が、流れないことの知らせと、流した結果を出すために、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
+   * 画面が、確認が止まったことの知らせと、流した結果を出すために、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
    */
   readonly scheduledChecks: "none" | "waiting" | "running";
 };

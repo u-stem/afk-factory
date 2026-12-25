@@ -272,33 +272,34 @@
 | `next_due_at`        | integer | 次に流す時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、流さない  |
 | `requested_at`       | integer | 流す側の列。すぐに流すよう頼まれた時刻                             |
 | `retry_at`           | integer | 流す側の列。流し直す時刻                                           |
-| `network_attempts`   | integer | 流す側の列。通信の失敗で流し直した回数。NOT NULL。既定は 0         |
+| `network_attempts`   | integer | 流す側の列。確かめられずに流し直した回数。NOT NULL。既定は 0       |
 | `running_attempt_id` | text    | 流す側の列。動いているか、片付けていない回の ID                    |
 | `running_since`      | integer | 流す側の列。動いている回を始めた時刻                               |
 | `interruptions`      | integer | 流す側の列。続けて途切れた回数。NOT NULL。既定は 0                 |
 | `last_finished_at`   | integer | 流す側の列。最後に終えた時刻                                       |
 | `last_outcome`       | text    | 流す側の列。最後の結果                                             |
-| `last_reason`        | text    | 流す側の列。最後の結果の理由                                       |
-| `unverified_rounds`  | integer | 流す側の列。確かめられなかった回の続いた数。NOT NULL。既定は 0     |
-| `blocked_by`         | text    | 流す側の列。流せない理由                                           |
-| `blocked_since`      | integer | 流す側の列。流せなくなった時刻                                     |
+| `last_reason`        | text    | 流す側の列。動かせなかった訳                                       |
+| `unverified_rounds`  | integer | 流す側の列。確かめられなかった予定の続いた数。NOT NULL。既定は 0   |
+| `blocked_by`         | text    | 流す側の列。人に知らせる理由                                       |
+| `blocked_since`      | integer | 流す側の列。その理由になった時刻                                   |
 
 - 流す側の列は、流した様子の保存先が書く
-  - 次の3つの列は、まだどのコードも書かない
-    - `network_attempts`
-    - `last_reason`
-    - `unverified_rounds`
+  - `last_reason` は、`last_outcome` が `cannot_run` のときだけ入る
   - 設定の変更の履歴には、足さない
     - 人が決めたことではないため
 - `running_since` が NULL で `running_attempt_id` があれば、フォルダの片付けだけが残っている
   - 片付け終えるまで、次の回を始めない
 - 切にするときは、次の列を消す
   - 時刻の列: `next_due_at`、`requested_at`、`retry_at`
-  - 途切れた回数: `interruptions`
-  - 流せない理由: `blocked_by`、`blocked_since`
+  - 続いた回数: `interruptions`、`network_attempts`、`unverified_rounds`
+  - 人に知らせる理由: `blocked_by`、`blocked_since`
   - 入れ直したときに、前の頼みや流し直しで、すぐに流れないようにするため
   - 動いている回の列は、片付けに使うので残す
-- 語（`last_outcome` と `blocked_by`）の SSOT は、domain の `scheduled-check-round.ts` である
+- 入で保存するときは、続いた回数と、人に知らせる理由を消す
+- `last_outcome` と `blocked_by` の語の SSOT は、domain の `scheduled-check-round.ts` である
+- `last_reason` の語の SSOT は、domain の `scheduled-check-failure.ts` である
+- 3つの列の語は、足すだけで消さない
+  - 前の版が書いた値を、後の版も読むため
 - `(repository_id, name)` は一意にする
   - 登録1つに、流し方を1つだけ持つため
   - 先頭の列の索引が、リポジトリを消すときの確かめにも使われる
@@ -3506,9 +3507,15 @@
   - 見張りと、ユースケースに渡すログの口（`src/server/infrastructure/error-log.ts`）
   - API、MCP、エージェント向けの入口の、想定外の例外のログ（`src/server/presentation/`）
   - 拡張リポジトリの作成の、例外を書くログ
+  - どこも受け止めていない例外と reject のログ（`src/server/infrastructure/uncaught-errors.ts`）
+    - 受けないと、Bun が、例外の文をそのまま書くため
+  - `Bun.serve()` のルートが投げた例外のログ（`src/server/main.ts` の `error`）
+    - 受けないと、Bun が、例外の文をそのまま書くため
 - DB を開けなかったときの起動のログは、例外を、文ごとそのまま書く
   - 開くこととマイグレーションの例外の文は、行の値を含まないため
   - 文（`no such column` など）が、原因の唯一の手がかりになるため
+- どの行にも日時を付けるのは、`src/server/infrastructure/log-time.ts` である
+  - 日時を付けるだけで、書いてよい値かは見ない
 - ほかの `console.error` と、文に例外を埋め込むログには、掛からない
 
 ## DB の場所
@@ -3531,7 +3538,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 
 本番モードでは、`DATABASE_PATH` と `AFK_FACTORY_DATA_DIR` の片方だけを指定した起動を断る。
 
-- 決めるのは `checkStartIsolation` で、`src/server/main.ts` の先頭が呼ぶ
+- 決めるのは `checkStartIsolation` で、`src/server/main.ts` が呼ぶ
   - DB を開く前と、フォルダを作る前に、プロセスを終える
 - 片方だけだと、試験用に隔離したつもりのサーバーが、もう片方で本物に触れるため
   - `AFK_FACTORY_DATA_DIR` だけだと、DB は本物になる
@@ -3625,15 +3632,17 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 
 サーバーの起動は、次の順に進む（`src/server/main.ts`）。
 
-1. 隔離の確かめ（`checkStartIsolation`）
-2. サーバーの版、ポート、npm のレジストリの URL の確かめ
+1. ログの行に日時を付け、受け止めていない例外を受ける
+   - 起動を断る文にも、日時を付けるためである
+2. 隔離の確かめ（`checkStartIsolation`）
+3. サーバーの版、ポート、npm のレジストリの URL の確かめ
    - 設定の誤りは、ここで断る
    - DB の隣に何も作らずに終える
-3. DB の鍵を取り、持ち主を書く
+4. DB の鍵を取り、持ち主を書く
    - 取れなければ、持ち主を含む1行を標準エラーに書き、終了コード 75 で終わる
-4. DB を開く（マイグレーションと退避）
-5. フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止
-6. 待ち受けの開始と、持ち主のポートの書き直し
+5. DB を開く（マイグレーションと退避）
+6. フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止
+7. 待ち受けの開始と、持ち主のポートの書き直し
 
 - 終了コード 75 は、`sysexits.h` の `EX_TEMPFAIL` で、一般の失敗（1）と見分けるために使う
   - 1つ目のサーバーが終われば、取り直せる失敗である

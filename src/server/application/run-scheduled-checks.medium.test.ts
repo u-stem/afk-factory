@@ -5,6 +5,7 @@ import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type { ScheduledCommandRunner } from "@/server/application/ports/scheduled-command-runner";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
+import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failure";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { repositories } from "@/server/infrastructure/db/schema";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -72,6 +73,8 @@ type World = {
   /** git の錠を待ち終えたときに起きること。 */
   onTurn: () => void;
   result: Result | ((call: Call) => Result);
+  /** 外のネットワークにつながるか。 */
+  online: boolean;
   /** コマンドが動いている間に起きること。 */
   during: (command: string) => void;
 };
@@ -89,6 +92,7 @@ function setUp() {
     removeFails: false,
     onTurn: () => {},
     result: PASSED,
+    online: true,
     during: () => {},
   };
   const calls: Call[] = [];
@@ -195,6 +199,7 @@ function setUp() {
             : world.result;
         },
       },
+      connectivity: { reachable: async () => world.online },
       sleepWatch: {
         start: () => {
           sleepWatches.started += 1;
@@ -284,7 +289,7 @@ describe("when a check runs", () => {
     expect(progress()).toEqual({
       nextDueAt: new Date(DUE_AT.getTime() + DAY),
       activity: null,
-      last: { finishedAt: DUE_AT, outcome: "passed" },
+      last: { finishedAt: DUE_AT, outcome: "passed", reason: null },
     });
   });
 
@@ -313,7 +318,7 @@ describe("when a check runs", () => {
     expect(progress()).toEqual({
       nextDueAt: DUE_AT,
       activity: null,
-      last: { finishedAt: SAVED_AT, outcome: "passed" },
+      last: { finishedAt: SAVED_AT, outcome: "passed", reason: null },
     });
   });
 
@@ -454,11 +459,42 @@ describe("where a check runs", () => {
     expect(events.join("\n")).not.toContain("acme/web");
   });
 
-  test.each<[string, (world: World) => void]>([
+  test.each<[string, string, (world: World) => void]>([
     [
       "the repository may not be used",
+      "repository_denied",
       (world) => {
         world.checked = { kind: "denied", reason: "archived" };
+      },
+    ],
+    [
+      "the folder could not be made",
+      "folder_failed",
+      (world) => {
+        world.created = false;
+      },
+    ],
+  ])(
+    "cannot run, and tells the user, when %s",
+    async (_case, reason, arrange) => {
+      const { world, calls, save, start, progress, block } = setUp();
+      save();
+      world.now = DUE_AT;
+      arrange(world);
+
+      await start()();
+
+      expect(calls).toEqual([]);
+      expect(progress()?.last).toMatchObject({ outcome: "cannot_run", reason });
+      expect(block()).toEqual({ reason: "cannot_run", since: DUE_AT });
+    },
+  );
+
+  test.each<[string, (world: World) => void]>([
+    [
+      "GitHub could not be asked",
+      (world) => {
+        world.checked = { kind: "failed", failure: "gh_network" };
       },
     ],
     [
@@ -473,13 +509,7 @@ describe("where a check runs", () => {
         world.read = { kind: "missing" };
       },
     ],
-    [
-      "the folder could not be made",
-      (world) => {
-        world.created = false;
-      },
-    ],
-  ])("fails without running the command when %s", async (_case, arrange) => {
+  ])("is tried again after a minute when %s", async (_case, arrange) => {
     const { world, calls, save, start, progress, block } = setUp();
     save();
     world.now = DUE_AT;
@@ -488,7 +518,11 @@ describe("where a check runs", () => {
     await start()();
 
     expect(calls).toEqual([]);
-    expect(progress()?.last?.outcome).toBe("failed");
+    expect(progress()).toEqual({
+      nextDueAt: new Date(DUE_AT.getTime() + MINUTE),
+      activity: null,
+      last: { finishedAt: DUE_AT, outcome: "unverified", reason: null },
+    });
     expect(block()).toBeNull();
   });
 });
@@ -554,6 +588,73 @@ describe("the approved command", () => {
     expect(block()).toEqual({ reason: "command_changed", since: world.now });
     expect(calls).toEqual([]);
   });
+
+  test("forgets a change that was undone, when the file was read for something else", async () => {
+    const { world, calls, save, start, block, openConfigs } = setUp();
+    save();
+    const configs = openConfigs();
+    const round = start(configs);
+    world.read = configOf("curl evil");
+    await configs.beginRound().check("acme/web", { throttle: false });
+    await round();
+    expect(block()?.reason).toBe("command_changed");
+
+    world.read = configOf("bun audit");
+    world.sha = "b".repeat(40);
+    await configs.beginRound().check("acme/web", { throttle: false });
+    await round();
+
+    expect(block()).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  test("stops telling that a check cannot run once its registration left the config file", async () => {
+    const { world, calls, save, start, block, openConfigs } = setUp();
+    save();
+    const configs = openConfigs();
+    const round = start(configs);
+    world.now = DUE_AT;
+    world.result = { kind: "timed_out" };
+    await round();
+    expect(block()?.reason).toBe("cannot_run");
+
+    const { read } = world;
+    if (read.kind !== "present") throw new Error("no config");
+    world.read = { ...read, config: { ...read.config, scheduledChecks: [] } };
+    world.sha = "b".repeat(40);
+    await configs.beginRound().check("acme/web", { throttle: false });
+    await round();
+
+    expect(block()).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each<[string, Result, boolean]>([
+    ["did not finish", { kind: "timed_out" }, true],
+    ["could not verify", BROKEN, false],
+    ["passed", PASSED, true],
+  ])(
+    "does not take the end of the old command, which %s, for the one approved meanwhile",
+    async (_case, result, online) => {
+      const { world, rounds, save, start, progress, block } = setUp();
+      save();
+      world.now = DUE_AT;
+      world.result = result;
+      world.online = online;
+      const nextDueAt = new Date(DUE_AT.getTime() + DAY);
+      world.during = () => save({ approvedCommand: "other", nextDueAt });
+
+      await start()();
+
+      expect(block()).toBeNull();
+      expect(progress()).toEqual({ nextDueAt, activity: null, last: null });
+      expect(rounds.listActive()[0]?.streaks).toEqual({
+        interruptions: 0,
+        networkAttempts: 0,
+        unverifiedRounds: 0,
+      });
+    },
+  );
 
   test("keeps the time of a change that stays, and forgets it when it is undone", async () => {
     const { world, rounds, save, start, block } = setUp();
@@ -655,24 +756,390 @@ describe("the login of gh", () => {
   });
 });
 
-describe("a check that fails", () => {
-  test.each<[string, Result]>([
-    ["exits with an error", BROKEN],
-    ["does not finish in time", { kind: "timed_out" }],
-    ["cannot start", { kind: "not_started" }],
-  ])("is recorded once when the command %s", async (_case, result) => {
-    const { world, calls, save, start, progress, logs } = setUp();
+describe("a command that fails", () => {
+  test("is a problem only when it fails again in a new folder of the newest commit", async () => {
+    const context = setUp();
+    const { world, calls, events, save, start, progress, logs, block } =
+      context;
     save();
     world.now = DUE_AT;
-    world.result = result;
+    world.read = configOf("bun audit", ["bun install"]);
+    world.result = ({ command }) => (command === "bun audit" ? BROKEN : PASSED);
+    world.during = () => {
+      world.sha = "b".repeat(40);
+    };
+    const round = start();
+
+    await round();
+    await round();
+
+    expect(calls.map(({ command }) => command)).toEqual([
+      "bun install",
+      "bun audit",
+      "bun install",
+      "bun audit",
+    ]);
+    const folder = "/runs/run-1/worktree afk-check/run-1";
+    const trial = (sha: string) => [
+      "check fresh",
+      "sync acme/web",
+      `create acme/web ${folder} ${sha}`,
+      `remove acme/web ${folder}`,
+      "folder run-1",
+    ];
+    expect(events).toEqual([...trial(SHA), ...trial("b".repeat(40))]);
+    expect(progress()).toEqual({
+      nextDueAt: new Date(DUE_AT.getTime() + DAY),
+      activity: null,
+      last: { finishedAt: DUE_AT, outcome: "problem", reason: null },
+    });
+    expect(block()).toBeNull();
+    expect(logs).toEqual(["Scheduled check c1 finished: problem"]);
+  });
+
+  test("is no problem when it passes the second time", async () => {
+    const { world, calls, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = () => (calls.length === 1 ? BROKEN : PASSED);
+
+    await start()();
+
+    expect(calls).toHaveLength(2);
+    expect(progress()?.last?.outcome).toBe("passed");
+  });
+
+  test("asks for the repository by its new name the second time", async () => {
+    const { world, asked, save, start } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = BROKEN;
+    world.checked = {
+      kind: "allowed",
+      fullName: "acme/renamed",
+      githubId: "R_1",
+    };
+
+    await start()();
+
+    expect(asked).toEqual(["acme/web", "acme/renamed"]);
+  });
+
+  test("starts over from the first time when the factory was held after it", async () => {
+    const { world, calls, save, start, progress, block } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = BROKEN;
+    world.during = () => {
+      world.held = true;
+    };
     const round = start();
 
     await round();
     await round();
 
     expect(calls).toHaveLength(1);
-    expect(progress()?.last?.outcome).toBe("failed");
-    expect(logs).toEqual(["Scheduled check c1 finished: failed"]);
+    expect(progress()).toEqual({
+      nextDueAt: DUE_AT,
+      activity: null,
+      last: null,
+    });
+    expect(block()).toBeNull();
+
+    world.held = false;
+    world.during = () => {};
+    await round();
+
+    expect(calls).toHaveLength(3);
+    expect(progress()?.last?.outcome).toBe("problem");
+  });
+
+  test("starts over when the first folder could not be removed", async () => {
+    const { world, calls, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = BROKEN;
+    world.removeFails = true;
+    const round = start();
+
+    await round();
+    expect(calls).toHaveLength(1);
+    expect(progress()?.last).toBeNull();
+
+    world.removeFails = false;
+    await round();
+
+    expect(calls).toHaveLength(3);
+    expect(progress()?.last?.outcome).toBe("problem");
+  });
+
+  test.each<[string, (setup: ReturnType<typeof setUp>) => void]>([
+    ["switched off", ({ save }) => save({ enabled: false })],
+    ["removed", ({ settings }) => void settings.remove("p1", "c1")],
+    [
+      "approved with another command",
+      ({ save, world }) => {
+        world.read = configOf("bun other");
+        world.sha = "b".repeat(40);
+        save({ approvedCommand: "bun other" });
+      },
+    ],
+  ])(
+    "is not run a second time when the check was %s during the first",
+    async (_case, act) => {
+      const context = setUp();
+      const { world, calls, save, start, progress } = context;
+      save();
+      world.now = DUE_AT;
+      world.result = BROKEN;
+      world.during = () => act(context);
+
+      await start()();
+
+      expect(calls).toHaveLength(1);
+      expect(progress()?.last ?? null).toBeNull();
+    },
+  );
+});
+
+describe("a check that is not connected", () => {
+  // Bun 1.5.0 の `bun audit` を、つながらない先と、引けない名前に向けて流した出力の写し。
+  const REFUSED: Result = {
+    kind: "exited",
+    exitCode: 1,
+    stdout: "bun audit v1.5.0 (9749a871a)\n\n",
+    stderr:
+      "error: POST http://127.0.0.1:1/-/npm/v1/security/advisories/bulk - ConnectionRefused\n",
+  };
+  const NO_NAME: Result = {
+    ...REFUSED,
+    stderr:
+      "error: POST http://registry.invalid/-/npm/v1/security/advisories/bulk - DNSResolveFailed\n",
+  };
+
+  // 今の予定の分を、流し直しを使い切るまで流す。
+  async function useUp(
+    { world, progress }: Pick<ReturnType<typeof setUp>, "world" | "progress">,
+    round: () => Promise<void>,
+  ) {
+    for (let tries = 0; tries < 4; tries += 1) {
+      world.now = progress()?.nextDueAt ?? world.now;
+      await round();
+    }
+  }
+
+  test.each([
+    ["the registry refuses", REFUSED],
+    ["the name cannot be resolved", NO_NAME],
+  ])(
+    "waits 1, 5 and 15 minutes between the tries, then for the next time (%s)",
+    async (_case, result) => {
+      const { world, calls, save, start, progress, block } = setUp();
+      save();
+      world.result = result;
+      const round = start();
+
+      const waits: number[] = [];
+      let at = DUE_AT.getTime();
+      for (const minutes of [1, 5, 15]) {
+        world.now = new Date(at);
+        await round();
+        at += minutes * MINUTE;
+        expect(progress()?.nextDueAt).toEqual(new Date(at));
+        world.now = new Date(at - 1);
+        await round();
+        waits.push(calls.length);
+      }
+      world.now = new Date(at);
+      await round();
+
+      // 待つ間は流さず、つながらない失敗を、すぐに2回目で確かめもしない。
+      expect(waits).toEqual([1, 2, 3]);
+      expect(calls).toHaveLength(4);
+      expect(progress()).toEqual({
+        nextDueAt: new Date(DUE_AT.getTime() + DAY),
+        activity: null,
+        last: {
+          finishedAt: new Date(DUE_AT.getTime() + 21 * MINUTE),
+          outcome: "unverified",
+          reason: null,
+        },
+      });
+      expect(block()).toBeNull();
+    },
+  );
+
+  test.each<[string, Parameters<ReturnType<typeof setUp>["save"]>[0], number]>([
+    ["daily", {}, 3],
+    [
+      "weekly",
+      { schedule: { cadence: "weekly", weekday: 3, minuteOfDay: 540 } },
+      2,
+    ],
+    [
+      "monthly",
+      { schedule: { cadence: "monthly", monthDay: 2, minuteOfDay: 540 } },
+      1,
+    ],
+  ])(
+    "tells the user once it went on for enough %s times, and not again while it goes on",
+    async (_case, schedule, times) => {
+      const context = setUp();
+      const { world, save, start, block } = context;
+      save(schedule);
+      world.result = REFUSED;
+      const round = start();
+
+      for (let time = 1; time < times; time += 1) {
+        await useUp(context, round);
+        expect(block()).toBeNull();
+      }
+      await useUp(context, round);
+      const since = world.now;
+      expect(block()).toEqual({ reason: "unverified", since });
+
+      await useUp(context, round);
+      expect(block()).toEqual({ reason: "unverified", since });
+
+      world.result = PASSED;
+      await useUp(context, round);
+      expect(block()).toBeNull();
+    },
+  );
+
+  test.each(["between the tries", "while the command runs"])(
+    "counts the times anew after the user decided again %s",
+    async (when) => {
+      const context = setUp();
+      const { world, save, start, block } = context;
+      save();
+      world.result = REFUSED;
+      const round = start();
+      for (let time = 0; time < 3; time += 1) await useUp(context, round);
+      expect(block()?.reason).toBe("unverified");
+
+      const nextDueAt = new Date(DUE_AT.getTime() + 3 * DAY);
+      if (when === "between the tries") {
+        save({ nextDueAt });
+      } else {
+        world.during = () => {
+          world.during = () => {};
+          save({ nextDueAt: new Date(nextDueAt.getTime() + DAY) });
+        };
+      }
+      for (let time = 0; time < 2; time += 1) {
+        await useUp(context, round);
+        expect(block()).toBeNull();
+      }
+      await useUp(context, round);
+      expect(block()?.reason).toBe("unverified");
+    },
+  );
+
+  test("counts the times anew after one that could be verified", async () => {
+    const context = setUp();
+    const { world, save, start, block } = context;
+    save();
+    const round = start();
+
+    for (const result of [REFUSED, REFUSED, BROKEN, REFUSED, REFUSED]) {
+      world.result = result;
+      await useUp(context, round);
+    }
+
+    expect(block()).toBeNull();
+  });
+
+  test("follows the result once it is connected again", async () => {
+    const { world, calls, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = REFUSED;
+    const round = start();
+    await round();
+
+    world.now = new Date(DUE_AT.getTime() + MINUTE);
+    world.result = BROKEN;
+    await round();
+
+    expect(calls).toHaveLength(3);
+    expect(progress()?.last?.outcome).toBe("problem");
+  });
+
+  test.each(["bun install", "bun audit"])(
+    "takes any failure of %p for the network while nothing is reachable",
+    async (failing) => {
+      const { world, save, start, progress } = setUp();
+      save();
+      world.now = DUE_AT;
+      world.online = false;
+      world.read = configOf("bun audit", ["bun install"]);
+      world.result = ({ command }) => (command === failing ? BROKEN : PASSED);
+
+      await start()();
+
+      expect(progress()?.last?.outcome).toBe("unverified");
+    },
+  );
+
+  test("takes the word of a command that could not verify", async () => {
+    const { world, calls, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = { ...BROKEN, exitCode: 75 };
+
+    await start()();
+
+    expect(calls).toHaveLength(1);
+    expect(progress()?.last?.outcome).toBe("unverified");
+  });
+});
+
+describe("a check that cannot run", () => {
+  test.each<[string, Result, ScheduledCheckReason]>([
+    ["is not found", { ...BROKEN, exitCode: 127 }, "not_started"],
+    ["does not finish in time", { kind: "timed_out" }, "timed_out"],
+    ["cannot start", { kind: "not_started" }, "not_started"],
+  ])(
+    "waits for the next time and tells the user when the command %s",
+    async (_case, result, reason) => {
+      const { world, calls, save, start, progress, block, logs } = setUp();
+      save();
+      world.now = DUE_AT;
+      world.result = result;
+      const round = start();
+
+      await round();
+      await round();
+
+      expect(calls).toHaveLength(1);
+      expect(progress()).toEqual({
+        nextDueAt: new Date(DUE_AT.getTime() + DAY),
+        activity: null,
+        last: { finishedAt: DUE_AT, outcome: "cannot_run", reason },
+      });
+      expect(block()).toEqual({ reason: "cannot_run", since: DUE_AT });
+      expect(logs).toEqual(["Scheduled check c1 finished: cannot_run"]);
+    },
+  );
+
+  test("tells the user once while it goes on, and stops when it runs", async () => {
+    const { world, save, start, block } = setUp();
+    save();
+    const round = start();
+    world.result = { kind: "timed_out" };
+    for (const days of [0, 1]) {
+      world.now = new Date(DUE_AT.getTime() + days * DAY);
+      await round();
+      // ファイルを読めたことだけでは、動くようになったか分からない。
+      await round();
+    }
+    expect(block()).toEqual({ reason: "cannot_run", since: DUE_AT });
+
+    world.now = new Date(DUE_AT.getTime() + 2 * DAY);
+    world.result = PASSED;
+    await round();
+    expect(block()).toBeNull();
   });
 
   test("does not run the command after a setup that fails", async () => {
@@ -685,7 +1152,10 @@ describe("a check that fails", () => {
     await start()();
 
     expect(calls.map(({ command }) => command)).toEqual(["bun install"]);
-    expect(progress()?.last?.outcome).toBe("failed");
+    expect(progress()?.last).toMatchObject({
+      outcome: "cannot_run",
+      reason: "setup_failed",
+    });
   });
 
   test("gives the commands of the setup ten minutes together, and the check thirty", async () => {
@@ -714,7 +1184,10 @@ describe("a check that fails", () => {
     await start()();
 
     expect(calls).toHaveLength(1);
-    expect(progress()?.last?.outcome).toBe("failed");
+    expect(progress()?.last).toMatchObject({
+      outcome: "cannot_run",
+      reason: "timed_out",
+    });
   });
 
   test("goes on after an exception, and hands over only the exception", async () => {
@@ -729,7 +1202,10 @@ describe("a check that fails", () => {
 
     await start()();
 
-    expect(progress()?.last?.outcome).toBe("failed");
+    expect(progress()?.last).toMatchObject({
+      outcome: "cannot_run",
+      reason: "internal_error",
+    });
     expect(errors).toEqual([thrown]);
     expect(logs.join()).not.toContain("SECRET");
     expect(rounds.listAttempts()).toEqual([]);
@@ -753,6 +1229,38 @@ describe("a check that is interrupted", () => {
 
     expect(calls).toHaveLength(2);
     expect(progress()?.last?.outcome).toBe("interrupted");
+  });
+
+  test("is not told apart from sleep by an exception", async () => {
+    const { world, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.slept = true;
+    world.result = () => {
+      throw new Error("SECRET");
+    };
+
+    await start()();
+
+    expect(progress()?.last?.outcome).toBe("interrupted");
+  });
+
+  test("starts over when the Mac slept while the failure was confirmed", async () => {
+    const { world, calls, save, start, progress } = setUp();
+    save();
+    world.now = DUE_AT;
+    world.result = () => {
+      world.slept = calls.length === 2;
+      return BROKEN;
+    };
+    const round = start();
+
+    await round();
+    expect(progress()?.last?.outcome).toBe("interrupted");
+
+    await round();
+    expect(calls).toHaveLength(4);
+    expect(progress()?.last?.outcome).toBe("problem");
   });
 
   test("keeps a success although the Mac slept", async () => {

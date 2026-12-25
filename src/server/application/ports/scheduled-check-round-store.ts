@@ -1,8 +1,10 @@
 import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
 import type {
   ScheduledCheckBlock,
-  ScheduledCheckOutcome,
+  ScheduledCheckConfigBlock,
   ScheduledCheckProgress,
+  ScheduledCheckSettlement,
+  ScheduledCheckStreaks,
 } from "@/server/domain/scheduled-check-round";
 
 /** 入になっている、生きているプロダクトの定期の確認。 */
@@ -15,9 +17,8 @@ export type ActiveScheduledCheck = Omit<ScheduledCheckSetting, "enabled"> & {
   readonly retryAt: Date | null;
   /** 流している回か、フォルダを消し終えていない回の ID。なければ null。 */
   readonly attemptId: string | null;
-  /** 続けて途切れた回数。 */
-  readonly interruptions: number;
-  /** 人が動くまで流せない理由と、そうなった時刻。流せるなら null。 */
+  readonly streaks: ScheduledCheckStreaks;
+  /** 人に知らせる理由と、そうなった時刻。なければ null。 */
   readonly block: {
     readonly reason: ScheduledCheckBlock;
     readonly since: Date;
@@ -31,16 +32,7 @@ export type ScheduledCheckAttempt = {
   readonly repository: string;
   /** 結果をまだ書いていないか。偽なら、残っているのはフォルダの片付けだけである。 */
   readonly running: boolean;
-  readonly interruptions: number;
-};
-
-/** 終えた回の結果。 */
-export type ScheduledCheckResult = {
-  readonly outcome: ScheduledCheckOutcome;
-  readonly finishedAt: Date;
-  /** 流し直す時刻。流し直さなければ null。 */
-  readonly retryAt: Date | null;
-  readonly interruptions: number;
+  readonly streaks: ScheduledCheckStreaks;
 };
 
 /**
@@ -87,15 +79,32 @@ export interface ScheduledCheckRoundStore {
   /**
    * 回を終える。フォルダを消し終えるまで、回の ID は残す(`release`)。
    *
-   * 切になっていれば、流し直す時刻は書かない。
+   * 切になっていれば、結果だけを書く。流し直す時刻、続いた回数、人に知らせる理由は、切にしたときに消してある。
+   * 同じ理由を知らせ続ける間は、そうなった時刻を変えない。
+   * 設定のファイルの理由(`setConfigBlock`)がある間は、消すことだけをし、流した結果の理由には替えない。
    *
-   * @param result 結果。null なら、何も流さずに終えたので、最後の結果を変えず、続けて途切れた回数を 0 に戻す。
+   * @param at 終えた時刻。
    */
-  settle(attemptId: string, result: ScheduledCheckResult | null): void;
+  settle(
+    attemptId: string,
+    settlement: ScheduledCheckSettlement,
+    at: Date,
+  ): void;
 
   /** フォルダを消し終えたので、回の ID を消す。 */
   release(attemptId: string): void;
 
-  /** 人が動くまで流せない理由を書く。null なら消す。同じ理由が続く間は、そうなった時刻を変えない。 */
-  setBlock(checkId: string, reason: ScheduledCheckBlock | null, at: Date): void;
+  /** 設定のファイルのために流せない理由を書く。同じ理由が続く間は、そうなった時刻を変えない。 */
+  setConfigBlock(
+    checkId: string,
+    reason: ScheduledCheckConfigBlock,
+    at: Date,
+  ): void;
+
+  /**
+   * 人に知らせる理由を消す。
+   *
+   * @param which `config` なら、設定のファイルの理由だけを消す。流した結果の理由は、ファイルを読んでも解けたか分からないため。
+   */
+  clearBlock(checkId: string, which: "config" | "all"): void;
 }

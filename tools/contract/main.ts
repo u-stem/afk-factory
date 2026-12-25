@@ -9,6 +9,8 @@
  *
  * 引数は、どれも省ける。
  * `--repo <owner/name>` `--pr <番号>` `--issue <番号>` `--admin-repo <owner/name>`
+ *
+ * 定期の確認でも流せるよう、直すものがあるときだけ 1 で終わり、読めなかっただけのときは 75 で終わる(`EXIT_CODES`)。
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -22,12 +24,12 @@ import {
 } from "@/server/infrastructure/process/process-registry";
 
 import { createReadAdapters } from "./adapters";
-import { discoverPicks, type Wanted } from "./discover";
+import { discoverPicks, recordedReads, type Wanted } from "./discover";
 import { createFakeWorld } from "./fake-world";
 import { type Picks, runPlan } from "./plan";
 import { collectReadQueries } from "./queries";
-import { buildReport } from "./report";
-import { createReadRunner, placeGuard, type ReadResult } from "./run-reads";
+import { buildReport, conclude, failureLines, type Verdict } from "./report";
+import { createReadRunner, placeGuard } from "./run-reads";
 import { installSchemaRecorder } from "./schema-issues";
 
 // 公開で、PR も Issue も多いリポジトリ。
@@ -72,32 +74,56 @@ function readWanted(): Wanted {
   };
 }
 
-// 中継ぎを置いて、読み出しの並びを流す。
-async function runAgainst(
+// 結論ごとの終了コード。75 は、定期の確認が「確かめられなかった」と読む(docs/reference/repositories.md)。
+const EXIT_CODES = {
+  passed: 0,
+  problem: 1,
+  unverified: 75,
+} as const satisfies Record<Verdict, number>;
+
+// シェルが、コマンドを見つけられないときの終了コード。
+const EXIT_GH_MISSING = 127;
+
+// 中継ぎと、それを gh として動かすアダプターと、結果を控える道具を作る。
+function readerOf(
   folder: string,
   gh: string,
-  registry: ProcessRegistry,
-  picksOf: (adapters: ReturnType<typeof createReadAdapters>) => Promise<Picks>,
-): Promise<readonly ReadResult[]> {
+  options: {
+    readonly registry: ProcessRegistry;
+    readonly log: (message: string) => void;
+  },
+) {
   const guard = placeGuard(folder, gh);
   const adapters = createReadAdapters({
     command: guard.command,
     workDir: folder,
-    registry,
+    ...options,
   });
-  const picks = await picksOf(adapters);
-  // 対象を選ぶ間の呼び出しは、結果に入れない。
-  rmSync(guard.captureDir, { recursive: true, force: true });
-  placeGuard(folder, gh);
-  const runner = createReadRunner(guard.captureDir);
-  await runPlan(adapters, picks, runner);
-  return runner.results;
+  return { adapters, newRunner: () => createReadRunner(guard.captureDir) };
+}
+
+// 対象を選ぶ。選べなければ、理由を返す。
+async function choose(
+  ...args: Parameters<typeof discoverPicks>
+): Promise<{ readonly picks: Picks } | { readonly problem: string }> {
+  try {
+    return { picks: await discoverPicks(...args) };
+  } catch (error) {
+    return { problem: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 async function main(): Promise<number> {
   const wanted = readWanted();
+  // 定期の確認の中では、確かに直すものだけを出す。毎回変わる行があると、同じ問題かを見分けられないため。
+  const scheduled = (process.env["AFK_SCHEDULED_CHECK"] ?? "") !== "";
+  const say = scheduled ? () => {} : console.log;
+  const log = scheduled ? () => {} : console.error;
   const gh = Bun.which("gh");
-  if (gh === null) throw new Error("gh is not on the PATH");
+  if (gh === null) {
+    console.error("gh is not on the PATH");
+    return EXIT_GH_MISSING;
+  }
   if (!installSchemaRecorder()) {
     console.error(
       "The schema paths of failures cannot be recorded with this zod",
@@ -111,32 +137,58 @@ async function main(): Promise<number> {
   removeOnSignals(root, registry);
   try {
     const world = await createFakeWorld(join(root, "fake-world"));
-    const fake = await runAgainst(
-      join(root, "fake"),
-      world.gh,
-      registry,
-      async () => world.picks,
+    const options = { registry, log };
+    const fakeReader = readerOf(join(root, "fake"), world.gh, options);
+    const fake = fakeReader.newRunner();
+    await runPlan(fakeReader.adapters, world.picks, fake);
+
+    const realReader = readerOf(join(root, "real"), gh, options);
+    // 対象を選ぶ間の呼び出しは、形を比べる結果に入れない。
+    const discover = realReader.newRunner();
+    const real = realReader.newRunner();
+    const chosen = await choose(
+      recordedReads(realReader.adapters, discover),
+      wanted,
     );
-    const real = await runAgainst(
-      join(root, "real"),
-      gh,
-      registry,
-      async (adapters) => {
-        const picks = await discoverPicks(adapters, wanted);
-        console.log(
-          `Reading ${picks.repository}: pull requests #${picks.pullRequest} and #${picks.mergedPullRequest}, issue #${picks.issue}\n`,
-        );
-        return picks;
-      },
-    );
-    const report = buildReport({
-      real,
-      fake,
-      nameOfQuery: queries.nameOf,
-      queryNames: queries.names,
+    let wrongFakes: readonly string[] = [];
+    if ("picks" in chosen) {
+      const { picks } = chosen;
+      say(
+        `Reading ${picks.repository}: pull requests #${picks.pullRequest} and #${picks.mergedPullRequest}, issue #${picks.issue}\n`,
+      );
+      await runPlan(realReader.adapters, picks, real);
+      const report = buildReport({
+        real: real.results,
+        fake: fake.results,
+        nameOfQuery: queries.nameOf,
+        queryNames: queries.names,
+      });
+      say(report.text);
+      const skipped = failureLines(discover.results);
+      if (skipped.length > 0) {
+        say(["\nWhile choosing what to read:", ...skipped].join("\n"));
+      }
+      ({ wrongFakes } = report);
+    } else {
+      say(
+        [
+          `Could not choose what to read: ${chosen.problem}`,
+          ...failureLines([...discover.results, ...fake.results]),
+        ].join("\n"),
+      );
+    }
+    const { verdict, problems } = conclude({
+      discovered: discover.results,
+      picked: "picks" in chosen,
+      real: real.results,
+      fake: fake.results,
+      wrongFakes,
     });
-    console.log(report.text);
-    return report.failed ? 1 : 0;
+    if (problems.length > 0) {
+      say("\nTo repair:");
+      console.log(problems.join("\n"));
+    }
+    return EXIT_CODES[verdict];
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -249,6 +249,7 @@ import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-read
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
+import { createConnectivity } from "@/server/infrastructure/connectivity";
 import {
   ensureFactoryDirs,
   resolveDataHome,
@@ -354,6 +355,7 @@ import {
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
+import { stampConsole } from "@/server/infrastructure/log-time";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 import { createMutationReportFile } from "@/server/infrastructure/mutation-report";
@@ -393,6 +395,7 @@ import {
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { randomToken, sameToken } from "@/server/infrastructure/tokens";
+import { reportUncaughtErrors } from "@/server/infrastructure/uncaught-errors";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import {
   createRequestableWatcher,
@@ -416,7 +419,12 @@ import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
-// 何よりも先に確かめる。DB もフォルダも、これより前には開かず、作らない。
+// ここから後に書くログの、すべての行に日時を付ける。起動を断る文にも付くよう、最初に包む。
+// これより前の失敗(import できないファイルなど)は、Bun が直接書くので、日時が付かない。
+stampConsole(console, globalThis, systemClock);
+reportUncaughtErrors(process, globalThis);
+
+// 日時の次に確かめる。DB もフォルダも、これより前には開かず、作らない。
 // 本番モードで DB とデータのフォルダの片方だけを動かすと、試験用のつもりのサーバーが、本物の側に書く。
 const isolation = checkStartIsolation(process.env);
 if (!isolation.ok) {
@@ -2923,6 +2931,13 @@ function serveOrExit() {
         "/*": index,
       },
 
+      // 入口が投げた例外。受けないと Bun が直接書き、日時が付かず、保存先の例外の文も出る。答えは、本番モードの Bun の既定と同じにする。
+      // 開発モードでも置くので、Bun の組み込みの誤りのページは出ない。例外の中身は、サーバーのログで読む。
+      error: (error) => {
+        logError("Unexpected error in a route:", error);
+        return new Response("Something went wrong!", { status: 500 });
+      },
+
       development: development && {
         hmr: true,
         console: true,
@@ -3284,6 +3299,7 @@ const runScheduledChecks = createRunScheduledChecks({
     ghLogin: ghLoginEnv(process.env),
     registry,
   }),
+  connectivity: createConnectivity({ hostname: "github.com", port: 443 }),
   sleepWatch: createSleepWatch({ clock: systemClock, timers: intervalTimers }),
   hold: factoryHold,
   calendar: systemCalendar,

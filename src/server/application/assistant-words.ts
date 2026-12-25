@@ -168,6 +168,8 @@ const POST_MERGE_WORDS: Readonly<Record<PostMergeProblem, string>> = {
 const SCHEDULED_CHECK_WORDS: Readonly<Record<ScheduledCheckBlock, string>> = {
   command_changed: "定期の確認のコマンドが変わったので、認めるまで流れません",
   config_invalid: "設定のファイルの形が正しくないので、定期の確認が流れません",
+  cannot_run: "定期の確認を動かせませんでした",
+  unverified: "定期の確認が、つながらないなどで確かめられていません",
 };
 
 /** 中身によって文が変わる、人の出番の種類。 */

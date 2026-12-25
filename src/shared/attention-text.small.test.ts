@@ -376,6 +376,32 @@ describe("attentionText", () => {
       "設定のファイルの形が正しくないので、定期の確認が流れません",
       "依存の脆弱性（acme/web）",
     ],
+    [
+      "a scheduled check that cannot run",
+      {
+        key: "a",
+        kind: "scheduled_check_stopped",
+        reason: "cannot_run",
+        productId: "p",
+        repository: "acme/web",
+        name: "依存の脆弱性",
+      },
+      "定期の確認を動かせませんでした",
+      "依存の脆弱性（acme/web）",
+    ],
+    [
+      "a scheduled check that stays unverified",
+      {
+        key: "a",
+        kind: "scheduled_check_stopped",
+        reason: "unverified",
+        productId: "p",
+        repository: "acme/web",
+        name: "依存の脆弱性",
+      },
+      "定期の確認が、つながらないなどで確かめられていません",
+      "依存の脆弱性（acme/web）",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });

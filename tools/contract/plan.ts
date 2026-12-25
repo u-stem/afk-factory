@@ -8,6 +8,7 @@ import { COMMENT_BODY_QUERY } from "@/server/infrastructure/gh/gh-issues";
 import { HEAD_CHECKS_WITHOUT_JOBS_QUERY } from "@/server/infrastructure/gh/gh-review-pull-requests";
 
 import type { ReadAdapters } from "./adapters";
+import { JOB_LOG_SHAPE_PROBLEMS } from "./report";
 import type { ReadRunner } from "./run-reads";
 
 /** 読む対象。 */
@@ -38,7 +39,13 @@ export type Picks = {
   readonly onlyServedByFake: boolean;
 };
 
-function answered(answer: GithubAnswer<unknown>): string | undefined {
+/**
+ * 読み出しの答えから、読めなかった理由を返す。
+ *
+ * @param answer アダプターの答え。
+ * @returns 理由。読めたら undefined。
+ */
+export function answered(answer: GithubAnswer<unknown>): string | undefined {
   if (!answer.ok) return answer.failure;
   return answer.value === null ? "answered null" : undefined;
 }
@@ -49,14 +56,19 @@ function jobLogProblem(
 ): string | undefined {
   const log = valueOf(answer);
   if (!log) return answered(answer);
-  if (log.steps.length === 0) return "no steps";
+  if (log.steps.length === 0) return JOB_LOG_SHAPE_PROBLEMS.noSteps;
   return /^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z /m.test(log.text)
     ? undefined
-    : "no line starts with a time";
+    : JOB_LOG_SHAPE_PROBLEMS.noTimes;
 }
 
-// 失敗が、答えの形でない読み出しの答え。
-function present(value: unknown): string | undefined {
+/**
+ * 読めなければ値を返さない読み出しから、読めなかった理由を返す。
+ *
+ * @param value 読んだ値。
+ * @returns 理由。読めたら undefined。
+ */
+export function present(value: unknown): string | undefined {
   return value === undefined || value === null ? "no value" : undefined;
 }
 
