@@ -1262,13 +1262,15 @@ function costBreakdownLines(
   kind: Detail["kind"],
   env: RenderEnv,
 ): string[] {
-  if (run.costBreakdown === null) return [];
+  // 欄を持たない古いサーバーの応答では undefined である。
+  const breakdown = run.costBreakdown ?? null;
+  if (breakdown === null) return [];
   const { style } = env;
   const cell = (text: string): Cell => ({ text, paint: style.dim });
   return [
     `    ${style.dim(COST_BREAKDOWN_TEXTS.heading)}`,
     ...formatTable(
-      costBreakdownRows(run.costBreakdown, kind).map((row) => ({
+      costBreakdownRows(breakdown, kind).map((row) => ({
         cells: [
           // 工程の中の組の行は、上の行の工程の続きなので、工程名を重ねない。
           cell(row.kind === "part" ? "" : row.step),

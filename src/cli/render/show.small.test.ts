@@ -236,6 +236,18 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("shows the row of a run from an older server that has no breakdown of the cost", () => {
+    const old = run();
+    Reflect.deleteProperty(old, "costBreakdown");
+
+    const lines = show(detail(), [old], [], PLAIN);
+
+    expect(lines.slice(lines.indexOf("実行 1"))).toEqual([
+      "実行 1",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23",
+    ]);
+  });
+
   test("marks nothing when the run has a mismatch but no model is known", () => {
     const runs = [run({ models: [], modelMismatch: true })];
 
