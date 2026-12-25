@@ -9,7 +9,7 @@ import { cn } from "@/client/lib/utils";
 import { METRIC_NONE_TEXT } from "@/shared/metrics-text";
 
 /**
- * 明細。上の4つの数字に出さない数字を、まとまりごとに、名前と値の行で並べる。
+ * 明細。上の大きな数字に出さない数字を、まとまりごとに、名前と値の行で並べる。
  *
  * まとまりは、画面のほかの節と同じ形にする。控えめな見出しと、その下の区切り線の下に、行を並べる(`StatsSection`)。
  * 広い幅では、列を左から並べ、上端をそろえる。狭い幅では、列の順に、1列に積む。
@@ -55,7 +55,7 @@ export function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
             {/* 棒は行の幅いっぱいに、文字の下へ置く。行の幅は取らない。`dl` の中に `div` 以外を置けないので、`dt` の中の `span` で描き、位置は行に対して決める。 */}
             <ShareBarTrack
               bar={row.bar}
-              tone="accent"
+              tone={row.subdued === true ? "rest" : "accent"}
               className="absolute inset-x-0 bottom-2 group-last/row:bottom-0"
             />
           </dt>

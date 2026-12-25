@@ -37,6 +37,7 @@ import {
   FAILURE_TEXT,
   failureEmptyText,
   type FailureRow,
+  INTERNAL_ERROR_OTHERS_ID,
   internalErrorRows,
   METRIC_LABELS,
   PRE_PR_AGREEMENT_ROWS,
@@ -94,6 +95,8 @@ type DetailRow = {
   readonly value: string;
   /** 値の下に引く内訳の棒。同じ分母を分け合う3つ以上の行だけが持つ(`docs/ui/stats.md` の「内訳の棒」)。 */
   readonly bar?: ShareBar;
+  /** 控えめに出す行(まとめた残り)か。棒の塗りを灰色にする。 */
+  readonly subdued?: boolean;
 };
 
 /** 明細の、同じ種類の数字のまとまり。 */
@@ -609,15 +612,16 @@ export function failureTiles(
   });
 }
 
-// 失敗の内訳の行。棒は、内訳の全体の件数に対する割合である。
+// 失敗の内訳の行。棒は、内訳の全体の件数に対する割合である。上位に入らなかった内部エラーをまとめた行は、控えめに出す。
 function failureRows(
   key: string,
   rows: readonly FailureRow[],
   total: number,
 ): DetailRow[] {
-  return rows.map(({ id, label, count }) =>
-    row(`${key}.${id}`, label, `${count}件`, shareBar(count, total)),
-  );
+  return rows.map(({ id, label, count }) => ({
+    ...row(`${key}.${id}`, label, `${count}件`, shareBar(count, total)),
+    subdued: id === INTERNAL_ERROR_OTHERS_ID,
+  }));
 }
 
 /**

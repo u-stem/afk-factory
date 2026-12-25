@@ -1037,6 +1037,16 @@ describe("the failures", () => {
     ]);
   });
 
+  test("subdues only the row of the folded errors", () => {
+    expect(
+      failureDetails(FAILED, NOW)
+        .flat()
+        .flatMap((group) => group.rows)
+        .filter((one) => one.subdued === true)
+        .map((one) => one.label),
+    ).toEqual(["そのほか（2種類）"]);
+  });
+
   test("says there was nothing in a period with a record", () => {
     expect(
       failureDetails(emptyMetrics(), NOW)

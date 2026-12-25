@@ -550,8 +550,8 @@ export const FAILURE_TEXT = {
   internalErrorGroups: "内部エラーの場所と種類",
 } as const;
 
-// 期間に記録がないことの印。0件と見分けるため、数を書かない。
-const NO_RECORDING_TEXT = "記録なし";
+/** 期間に記録がないことの印。0件と見分けるため、数を書かない。 */
+export const NO_RECORDING_TEXT = "記録なし";
 
 /** 期間に記録がないときに、内訳や推移の代わりに出す文。 */
 const RECORDING_ABSENT_TEXT =
@@ -723,6 +723,9 @@ export const INTERNAL_ERROR_SOURCE_LABELS = {
 const OTHER_KIND = "other";
 const OTHER_KIND_LABEL = "そのほかの種類";
 
+/** 上位の組に入らなかった内部エラーを、まとめた行の `id`。画面が、控えめに出す行を見分けるのに使う。 */
+export const INTERNAL_ERROR_OTHERS_ID = "others";
+
 /**
  * 内部エラーの、場所と種類ごとの行を作る。名前は「場所: 種類」にする。
  *
@@ -743,7 +746,7 @@ export function internalErrorRows({
       ? []
       : [
           {
-            id: "others",
+            id: INTERNAL_ERROR_OTHERS_ID,
             label: `そのほか（${others.kinds}種類）`,
             count: others.count,
           },

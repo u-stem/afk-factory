@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import {
+  ACCENT_FILL,
+  REST_FILL,
+} from "@/client/features/stats/components/chart-fills";
 import { StatDetails } from "@/client/features/stats/components/stat-details";
 import type { DetailColumns } from "@/client/features/stats/lib/stats-view";
 
@@ -149,6 +153,35 @@ describe("StatDetails with share bars", () => {
 
   test("sets the length of the fill by the share of the row", () => {
     expect(render(BAR_COLUMNS)).toContain("width:40%");
+  });
+
+  test("fills the bar with the accent colour", () => {
+    expect(render(BAR_COLUMNS)).toContain(ACCENT_FILL);
+  });
+
+  test("fills the bar of a subdued row with gray", () => {
+    const html = render([
+      [
+        {
+          id: "errors",
+          title: "内部エラー",
+          rows: [
+            {
+              id: "others",
+              label: "そのほか",
+              value: "2件",
+              bar: { percent: 20 },
+              subdued: true,
+            },
+          ],
+        },
+      ],
+    ]);
+
+    expect([html.includes(REST_FILL), html.includes(ACCENT_FILL)]).toEqual([
+      true,
+      false,
+    ]);
   });
 
   test("puts the track in the name of the row, which a definition list can hold", () => {
