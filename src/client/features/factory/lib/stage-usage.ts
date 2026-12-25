@@ -8,6 +8,13 @@ function usdText(amount: number): string {
   return text === "0.0" ? "0.1米ドル未満" : `${text}米ドル`;
 }
 
+// 分けて読むレビューでは、読み手とまとめ役の1人ずつの固定の上限で止まった回と、全体の上限で止まった回を、記録で見分けられない。
+// 全体の上限を上げれば減ると読ませないよう、両方を含むことを書く。
+const stoppedText = (stage: LimitedStage) =>
+  stage === "prePrReviewTotal"
+    ? "足した読み手かまとめ役が、固定の上限か全体の上限で止まったのは"
+    : "上限で止まったのは";
+
 /**
  * 工程の上限の欄に添える、最近の実績の文。
  *
@@ -28,5 +35,5 @@ export function stageUsageText(
     `${usdText(costUsd)}・${formatMinutes(activeMs)}`;
   const average = spent(usage.averageCostUsd, usage.averageActiveMs);
   const max = spent(usage.maxCostUsd, usage.maxActiveMs);
-  return `最近の${usage.count}件: 平均${average}、最大${max}。上限で止まったのは${usage.stoppedCount}回です。`;
+  return `最近の${usage.count}件: 平均${average}、最大${max}。${stoppedText(stage)}${usage.stoppedCount}回です。`;
 }

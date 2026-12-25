@@ -5,6 +5,7 @@ import {
   exists,
   gt,
   inArray,
+  isNotNull,
   or,
   type SQL,
   sql,
@@ -54,7 +55,8 @@ const cappedReason = (reason: SQLWrapper) => inArray(reason, STAGE_CAP_REASONS);
  * SQLite から、工程ごとの実績を読む `StageUsageSource` を作る。
  *
  * 数え方の SSOT は docs/factory/limits.md の「工程ごとの実績」にある。
- * 並びは、実行の ID の新しい順である。ID は時刻の順に並び(UUID v7)、どの表も ID が主キーの先頭なので、文書や HTML を持つ行を総なめにせずに済む。
+ * 並びは、実行の ID の新しい順である。ID は時刻の順に並び(UUID v7)、どの表も ID が主キーの先頭なので、件数が揃ったところで読み終える。
+ * 上限で失敗した実行は少ないので、`runs` の部分索引で探す。分けて読んだ回は、件数に満たない間、`pre_pr_reviews` を最後までたどる。
  *
  * @param db `openDatabase` で開いた接続。
  * @returns 工程ごとの実績の読み出し。
@@ -89,6 +91,8 @@ export function createSqliteStageUsageSource(
       )
       .where(
         and(
+          // 部分索引(`runs_limit_stop_idx`)を使わせる条件。
+          isNotNull(runs.limitStop),
           // 壊れた JSON を `json_extract` に渡すと、読み出しの全部が失敗する。
           sql`case when json_valid(${runs.limitStop}) then json_extract(${runs.limitStop}, '$.stage') end = ${stage}`,
           spent(runSessions.costUsd, runSessions.activeMs),

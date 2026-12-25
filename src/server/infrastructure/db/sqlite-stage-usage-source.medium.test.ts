@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { LimitedStage } from "@/server/domain/stage-limits";
@@ -372,6 +372,18 @@ describe.each(["requirements", "design"] as const)(
     });
   },
 );
+
+describe("the search for the runs that failed at a limit", () => {
+  test("reads only the runs that hold a stop", () => {
+    const plan = db
+      .all(
+        sql`EXPLAIN QUERY PLAN SELECT runs.id FROM runs INNER JOIN run_sessions ON run_sessions.run_id = runs.id AND run_sessions.role = 'design' WHERE runs.limit_stop IS NOT NULL ORDER BY runs.id DESC LIMIT 20`,
+      )
+      .map((row) => JSON.stringify(row));
+
+    expect(plan.some((row) => row.includes("runs_limit_stop_idx"))).toBe(true);
+  });
+});
 
 describe("what a record of a stage holds", () => {
   test("the design leaves out the answer to the refutation", () => {

@@ -335,6 +335,8 @@ export const runs = sqliteTable(
       table.startedAt,
       table.id,
     ),
+    // 要件か設計の上限で失敗した実行を、新しい順に探す読み出し(工程ごとの実績)。設定のページを開いている間は数秒ごとに読むので、増え続ける実行を総なめにしないため。
+    index("runs_limit_stop_idx").on(table.id).where(isNotNull(table.limitStop)),
   ],
 );
 

@@ -1,0 +1,1 @@
+CREATE INDEX `runs_limit_stop_idx` ON `runs` (`id`) WHERE "runs"."limit_stop" is not null;

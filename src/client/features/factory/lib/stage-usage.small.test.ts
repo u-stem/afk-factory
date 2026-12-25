@@ -19,7 +19,14 @@ const USAGES: StageUsages = {
   refutationAnswer: null,
   mockup: null,
   prePrReview: null,
-  prePrReviewTotal: null,
+  prePrReviewTotal: {
+    count: 6,
+    averageCostUsd: 2.8,
+    averageActiveMs: 9 * MINUTE_MS,
+    maxCostUsd: 4.1,
+    maxActiveMs: 14 * MINUTE_MS,
+    stoppedCount: 2,
+  },
   prePrFix: null,
   claimCheck: {
     count: 1,
@@ -35,6 +42,12 @@ describe("stageUsageText", () => {
   test("tells the average, the maximum, the stops and the number of records", () => {
     expect(stageUsageText(USAGES, "design")).toBe(
       "最近の12件: 平均1.8米ドル・6分、最大4.2米ドル・13分。上限で止まったのは2回です。",
+    );
+  });
+
+  test("tells that the stops of the whole review include the fixed limits of its readers", () => {
+    expect(stageUsageText(USAGES, "prePrReviewTotal")).toBe(
+      "最近の6件: 平均2.8米ドル・9分、最大4.1米ドル・14分。足した読み手かまとめ役が、固定の上限か全体の上限で止まったのは2回です。",
     );
   });
 
