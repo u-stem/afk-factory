@@ -60,6 +60,7 @@ export type PullRequestCi = {
    * PR の先頭が `headSha` で、その CI が動いているか。読んでいなければ false。
    *
    * CI を読めなかった回は、前の回の進み具合で答える(`set`)。
+   * その先頭の CI を一度も読めていなければ false。サーバーを起こし直した直後に、止まっている失敗を、動いているとしないため。
    */
   isRunning(originRunId: string, headSha: string): boolean;
   /** `originRunIds` にない実行の記録を、すべて捨てる。確認待ちでなくなった項目と、PR が替わった項目の記録を残さないため。 */
@@ -69,6 +70,8 @@ export type PullRequestCi = {
 type Entry = {
   readonly headSha: string;
   readonly ci: CiProgress;
+  /** この先頭の CI を、一度でも読めたか。偽なら、`ci` は読んだ値でなく、終わっていないものとして置いた値である。 */
+  readonly ciRead: boolean;
   /** この先頭を初めて見た時刻(ミリ秒)。 */
   readonly sinceMs: number;
   /** 最後に書いた時刻(ミリ秒)。読む PR を決めた時刻である。 */
@@ -90,6 +93,7 @@ export function createPullRequestCi(clock: () => number): PullRequestCi {
       entries.set(originRunId, {
         headSha,
         ci: ci ?? (sameHead ? entry.ci : "running"),
+        ciRead: ci !== undefined || (sameHead && entry.ciRead),
         sinceMs: sameHead ? entry.sinceMs : clock(),
         readAtMs: listedAtMs ?? clock(),
         pullRequest,
@@ -110,7 +114,9 @@ export function createPullRequestCi(clock: () => number): PullRequestCi {
     },
     isRunning(originRunId, headSha) {
       const entry = entries.get(originRunId);
-      return entry?.headSha === headSha && entry.ci === "running";
+      return (
+        entry?.headSha === headSha && entry.ciRead && entry.ci === "running"
+      );
     },
     retain(originRunIds) {
       for (const originRunId of entries.keys()) {

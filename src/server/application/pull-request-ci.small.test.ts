@@ -68,6 +68,22 @@ describe("createPullRequestCi", () => {
     expect(ci.isRunning("run-1", SHA)).toBe(false);
   });
 
+  test("does not tell that the CI runs before it could read the CI of the head", () => {
+    const { ci } = setup();
+    ci.set("run-1", SHA, undefined);
+    expect(ci.isRunning("run-1", SHA)).toBe(false);
+    ci.set("run-1", SHA, undefined);
+    expect(ci.isRunning("run-1", SHA)).toBe(false);
+
+    ci.set("run-1", SHA, "running");
+    ci.set("run-1", SHA, undefined);
+    expect(ci.isRunning("run-1", SHA)).toBe(true);
+
+    // 前の先頭を読めたことは、替わった先頭に引き継がない。
+    ci.set("run-1", OTHER_SHA, undefined);
+    expect(ci.isRunning("run-1", OTHER_SHA)).toBe(false);
+  });
+
   test("waits a short while for checks on a head without checks", () => {
     const { ci, advance } = setup();
     ci.set("run-1", SHA, "none");
