@@ -2,11 +2,13 @@ import { useId } from "react";
 
 import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
+import type { StageUsages } from "@/client/features/factory/api/stage-usage-api";
 import {
   limitFields,
   NumberSettingForm,
 } from "@/client/features/factory/components/number-setting-row";
 import type { SettingTexts } from "@/client/features/factory/hooks/use-setting-form";
+import { stageUsageText } from "@/client/features/factory/lib/stage-usage";
 import {
   type LimitDefaults,
   LIMITED_STAGE_LABELS,
@@ -33,6 +35,7 @@ type OnTexts = (texts: SettingTexts<StageLimitKey>) => void;
  * 始められない組と、合計の知らせは、打ちかけの値(`typed`、`run`)で決める。保存の前に気づけるようにするため。
  *
  * @param props `saved` は保存した上限。`typed` は、打ちかけの値を重ねた上限。`run` は、打ちかけの値を重ねた、1回の実行の上限。
+ *   `usages` は、工程ごとの最近の実績。読めていなければ null。
  *   `onTexts` は、欄の文字を受け取る。描画をまたいで同じ関数を渡す。
  */
 export function StageLimitsRow({
@@ -40,12 +43,14 @@ export function StageLimitsRow({
   typed,
   run,
   defaults,
+  usages,
   onTexts,
 }: {
   saved: StageLimitValues;
   typed: StageLimitValues;
   run: RunLimitValues;
   defaults: LimitDefaults;
+  usages: StageUsages | null;
   onTexts: OnTexts;
 }) {
   const titleId = useId();
@@ -70,6 +75,7 @@ export function StageLimitsRow({
                   stageStartText(stage, typed, run, defaults.starts),
                 ].filter((note) => note !== undefined)}
                 defaults={defaults}
+                usage={stageUsageText(usages, stage)}
                 onTexts={onTexts}
               />
             </li>
@@ -90,12 +96,14 @@ function StageLimitForm({
   saved,
   notes,
   defaults,
+  usage,
   onTexts,
 }: {
   stage: LimitedStage;
   saved: StageLimitValues;
   notes: readonly string[];
   defaults: LimitDefaults;
+  usage: string;
   onTexts: OnTexts;
 }) {
   const titleId = useId();
@@ -124,7 +132,12 @@ function StageLimitForm({
           )
         }
         onTexts={onTexts}
-      />
+      >
+        {/* 欄の説明(aria-describedby)には入れない。欄に移るたびに、数字を長く読み上げないため。 */}
+        <p className="pt-2 text-[13px] text-pretty text-muted-foreground tabular-nums">
+          <Phrases text={usage} />
+        </p>
+      </NumberSettingForm>
     </>
   );
 }

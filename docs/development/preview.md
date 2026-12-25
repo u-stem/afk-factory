@@ -347,6 +347,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - モデルも effort も指定と違う回は、`/items/:closed/runs` にある
     - 設定に添える、最近使われた effort は、`/settings/agent` にある
       - 指定なしの回と、統計の見本の起動の値が並ぶ
+    - 工程ごとの上限に添える実績も、`/settings/agent` にある
   - 入力待ちの止まり
   - 操作の録画（`tools/showcase/recordings.ts`）
     - 見るのは、`/items/:recorded/runs` である

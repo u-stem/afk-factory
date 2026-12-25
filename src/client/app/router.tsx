@@ -28,6 +28,7 @@ import {
 } from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { fetchRecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
+import { fetchStageUsage } from "@/client/features/factory/api/stage-usage-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
@@ -955,14 +956,20 @@ function SettingsGeneralRoute() {
 // 最近使われた effort。添えるだけの文なので、読めなくても投げず、ページを開く。
 // 読み直しの失敗では、最後に読めた値を出し続ける。文が消えると、下の行が動くため(docs/ui/principles.md の「ちらつかせない」)。
 const loadRecentEfforts = createLastGoodLoader(fetchRecentEfforts);
+// 工程ごとの実績。読めなくても上限を変えられるよう、設定とは別に読み、投げない。
+const loadStageUsage = createLastGoodLoader(fetchStageUsage);
 const settingsAgentRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "agent",
-  // 最近使われた effort は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にして、文を添えない。
+  // 最近使われた effort と、工程ごとの実績は、このページだけが使うので、このページの loader が読む。
+  // 一度も読めていなければ null にする。effort は文を添えず、実績は読めなかったことを書く。
   loader: async ({ route }) => {
-    const loaded = await loadRecentEfforts();
-    markStale(route.id, showsStaleEfforts(loaded));
-    return { recentEfforts: loaded.value };
+    const [efforts, usage] = await Promise.all([
+      loadRecentEfforts(),
+      loadStageUsage(),
+    ]);
+    markStale(route.id, showsStaleEfforts(efforts) || usage.stale);
+    return { recentEfforts: efforts.value, stageUsages: usage.value };
   },
   component: SettingsAgentRoute,
 });
@@ -970,11 +977,13 @@ const settingsAgentRoute = createRoute({
 function SettingsAgentRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
   const { keepAwake } = useShellSwitches();
-  const { recentEfforts } = settingsAgentRoute.useLoaderData<typeof router>();
+  const { recentEfforts, stageUsages } =
+    settingsAgentRoute.useLoaderData<typeof router>();
   return (
     <AgentSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
       recentEfforts={recentEfforts}
+      stageUsages={stageUsages}
       keepAwake={keepAwake}
     />
   );

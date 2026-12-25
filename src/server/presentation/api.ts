@@ -32,6 +32,7 @@ import {
   signInCodeRoutes,
   signInRoutes,
 } from "@/server/presentation/routes/sign-in";
+import { stageUsageRoutes } from "@/server/presentation/routes/stage-usage";
 import { workItemActionRoutes } from "@/server/presentation/routes/work-item-actions";
 import { workItemRoutes } from "@/server/presentation/routes/work-items";
 
@@ -142,6 +143,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", awayRoutes(useCases))
     .route("/", dataLocationRoutes(useCases))
     .route("/", recentEffortRoutes(useCases))
+    .route("/", stageUsageRoutes(useCases))
     .route("/", metricsRoutes(useCases))
     .route("/", auditProposalRoutes(useCases))
     .route("/", workItemActionRoutes(useCases))

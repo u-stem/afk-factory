@@ -13,6 +13,7 @@ import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
+import type { StageUsages } from "@/client/features/factory/api/stage-usage-api";
 import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
 import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
 import {
@@ -135,10 +136,12 @@ function LaunchChoiceSettingRows({
 function AgentSettingRows({
   factory,
   recentEfforts,
+  stageUsages,
   keepAwake,
 }: {
   factory: Factory;
   recentEfforts: RecentEfforts | null;
+  stageUsages: StageUsages | null;
   keepAwake: SwitchState;
 }) {
   // ログインの期限と、枠が戻る時刻の書き方(今日か)を、1分ごとに見直す。
@@ -168,6 +171,7 @@ function AgentSettingRows({
         typed={typed}
         run={typed}
         defaults={factory.limitDefaults}
+        usages={stageUsages}
         onTexts={onTexts}
       />
       <LaunchChoiceSettingRows
@@ -220,15 +224,18 @@ function AgentSettingRows({
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `recentEfforts` は、effort を指定していない最近の実行で使われた値。このページのルートの loader が読む。一度も読めていなければ null で、添える文を出さない。
+ * `stageUsages` は、工程ごとの最近の実績。同じ loader が読む。一度も読めていなければ null で、読めなかったことを書く。上限の欄と保存は、そのまま使える。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
  */
 export function AgentSettings({
   factory,
   recentEfforts,
+  stageUsages,
   keepAwake,
 }: {
   factory: Factory | null;
   recentEfforts: RecentEfforts | null;
+  stageUsages: StageUsages | null;
   keepAwake: SwitchState;
 }) {
   return factory === null ? (
@@ -237,6 +244,7 @@ export function AgentSettings({
     <AgentSettingRows
       factory={factory}
       recentEfforts={recentEfforts}
+      stageUsages={stageUsages}
       keepAwake={keepAwake}
     />
   );

@@ -86,6 +86,8 @@ const REASONS = {
     "It returns the absolute paths of the database and the workspace on the Mac of the user, with their sizes. They are for the user to move the data, and the place is shown by afkctl service status. No MCP entry hands a local path to another agent.",
   setting_hint:
     "Only the settings page reads it, to show beside the effort setting which effort the recent runs used while none was chosen. No other entry changes that setting, and no MCP entry returns the effort that was used. At the terminal, afkctl show prints the effort of each run.",
+  stage_usage:
+    "Only the settings page reads it, to show beside the limits of the stages how much the recent runs used and how often a limit stopped them. No other entry changes those limits, and no MCP entry returns the limits of money and time. At the terminal, afkctl show prints the cost and the stop of each run.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, the commit signature, and the limits of money and time. An MCP entry that returned it would show those settings.",
   screen_chat:
@@ -289,6 +291,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /data-location/usage": screenOnly("local_paths"),
   // 設定の「エージェント」の「effort」の行に添える、最近の実行で使われた値。
   "GET /recent-efforts": screenOnly("setting_hint"),
+  // 設定の「エージェント」の「工程ごとの上限」の行に添える、最近の実績。
+  "GET /stage-usage": screenOnly("stage_usage"),
   // アシスタント。答えは、1行に1つの JSON の流れで返す。
   "POST /assistant/questions": screenOnly("screen_chat"),
   // サインイン。はじめの2つは、アクセスキーの確かめの外にある。
@@ -363,6 +367,7 @@ const API_USE_CASES: ApiUseCases = {
   getDataLocation: unused,
   getWorkspaceUsage: unused,
   getRecentEfforts: unused,
+  getStageUsage: unused,
   listRuns: unused,
   retryWorkItem: unused,
   closeAndRetryWorkItem: unused,

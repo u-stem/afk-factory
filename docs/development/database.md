@@ -526,6 +526,8 @@
     - `LIVE_POLLING_INTERVAL_MS` ごとの状態の読み出し
     - `START_INTERVAL_MS` ごとの着手の前の確かめ
   - 実行は増え続けるので、表を総なめにしないようにする
+- `limit_stop` が NULL でない行だけの部分索引（`runs_limit_stop_idx`）を、`id` に置く
+  - 工程ごとの実績が、上限で失敗した実行を、表を総なめにせずに探すため
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
 - `attempt` は、実行を足すとき、作業項目の実行の数に1を足した値にする
   - 実行は、作業項目を完全に消すときのほか、消さない
