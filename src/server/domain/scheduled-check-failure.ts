@@ -154,15 +154,17 @@ export function checkOutputOf(
     .join("\n");
 }
 
-const MONTH =
-  "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]{0,6}\\.?";
+// 略称と正式名だけに当てる。`Marked 3` のような、略称で始まるふつうの語と件数を消さないため。
+const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?`;
+const WEEKDAY =
+  "(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)";
 const CLOCK = String.raw`\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:\s?[AP]M\b)?(?:Z|\s?[+-]\d{2}:?\d{2}\b)?`;
 
 // 同じ問題でも、流すたびに変わる所。日時と、かかった時間。
 // 秒のない時刻は、日付に続くときだけ除く。`a.ts:12:30` のような、行と桁の番号を消さないため。
 const VARYING = [
   String.raw`(?<!\d)\d{4}[-/]\d{2}[-/]\d{2}(?:(?:T|,?\s)${CLOCK})?`,
-  String.raw`(?:\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]{0,6},?\s)?\b(?:${MONTH}\s\d{1,2}|\d{1,2}\s${MONTH})(?!\d)(?:,?\s\d{4})?(?:,?\s${CLOCK})?`,
+  String.raw`(?:\b${WEEKDAY},?\s)?\b(?:${MONTH}\s\d{1,2}|\d{1,2}\s${MONTH})(?!\d)(?:,?\s\d{4})?(?:,?\s${CLOCK})?`,
   String.raw`(?<![\d:])\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?(?![\d:])`,
   String.raw`(?<![\w.,])(?:\d+h\s?)?(?:\d+m\s?)?\d[\d,]*(?:\.\d+)?\s?(?:ns|µs|μs|us|ms|s|secs?|seconds?|milliseconds?|mins?|minutes?|hours?)\b`,
 ].map((pattern) => new RegExp(pattern, "g"));

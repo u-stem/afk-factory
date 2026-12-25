@@ -177,6 +177,9 @@ describe("comparableProblem", () => {
     ["2026/12/02, 9:00 bad", "2026/12/03, 19:30 bad"],
     ["Wed, 02 Dec 2026 09:00:00 bad", "Thu, 03 Dec 2026 09:00:01 bad"],
     ["Dec 2 09:00:00 bad", "Dec 13 09:00:01 bad"],
+    ["December 2, 2026 bad", "January 13, 2027 bad"],
+    ["2 Sept. 2026 bad", "13 Oct. 2026 bad"],
+    ["Thur, 3 Dec 2026 bad", "Tues, 8 Dec 2026 bad"],
     ["9:00:00 bad", "19:01:02 bad"],
     ["bad (12ms)", "bad (1.25 s)"],
     ["Ran 3 tests in 1m 2s", "Ran 3 tests in 59.1s"],
@@ -190,6 +193,11 @@ describe("comparableProblem", () => {
     ["2 vulnerabilities", "3 vulnerabilities"],
     ["hono 4.9.6", "hono 4.9.7"],
     ["GHSA-1", "GHSA-2"],
+    // 月か曜日の略称で始まる、ふつうの語。
+    ["Marked 3 packages as vulnerable", "Marked 4 packages as vulnerable"],
+    ["Decoding 3 files failed", "Decoding 4 files failed"],
+    ["3 Separate failures", "4 Separate failures"],
+    ["Monitor Dec 2", "Sunset Dec 2"],
   ])("tells %p from %p", (one, other) => {
     expect(compare(one)).not.toBe(compare(other));
   });
