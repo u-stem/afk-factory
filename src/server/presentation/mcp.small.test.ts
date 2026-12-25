@@ -4450,6 +4450,25 @@ describe("a request that is not a plain call", () => {
     });
   }
 
+  test("hands an unexpected error to the log that is given", async () => {
+    const errors: unknown[][] = [];
+    const boom = new Error("boom");
+    const { useCases } = fakeUseCases({
+      getFactory: async () => {
+        throw boom;
+      },
+    });
+
+    await post(useCases, STATUS_CALL, JSON_RPC, {
+      logError: (...args) => errors.push(args),
+    });
+
+    expect([errors, logged.mock.calls]).toEqual([
+      [["Unexpected error in the MCP entry:", boom]],
+      [],
+    ]);
+  });
+
   test("asks for text/event-stream in the Accept header", async () => {
     const { useCases } = fakeUseCases();
 

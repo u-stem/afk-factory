@@ -36,9 +36,9 @@ export type ListRepositoryCandidates = (options: {
  * 作業するリポジトリの候補からは、どれかのプロダクトの拡張リポジトリを除く。拡張リポジトリの候補からは、どれかのプロダクトの作業するリポジトリを除く。
  * 消したプロダクトのものも数える。登録や結ぶ操作の断りと同じ範囲で除くので、候補にあるのに断られることがない。
  * 読めなければ、覚えた一覧は変えずに、失敗の種類を返す。
- * ページの数の上限で読み切れなかったときは、読んだところまでを返し、切れたことを `onError` で知らせる。
+ * ページの数の上限で読み切れなかったときは、読んだところまでを返し、切れたことを `log` で知らせる。
  *
- * @param deps 一覧の置き場、GitHub の問い合わせ、プロダクトの保存先、時刻の ports と、切れたことを知らせる先(`onError`)。
+ * @param deps 一覧の置き場、GitHub の問い合わせ、プロダクトの保存先、時刻の ports と、切れたことを知らせる先(`log`)。
  * @returns 読み直すかと使い道を受け取り、一覧と読んだ時刻か、失敗の種類を返す関数。
  */
 export function createListRepositoryCandidates(deps: {
@@ -49,7 +49,7 @@ export function createListRepositoryCandidates(deps: {
     "listExtensionRepositories" | "listWorkRepositories"
   >;
   readonly clock: Clock;
-  readonly onError: (error: unknown) => void;
+  readonly log: (message: string) => void;
 }): ListRepositoryCandidates {
   // もう一方の使い道に使われているものを除く。
   const forPurpose = (
@@ -78,10 +78,8 @@ export function createListRepositoryCandidates(deps: {
     const answer = await deps.github.listViewerRepositories();
     if (!answer.ok) return answer;
     if (answer.value.truncated) {
-      deps.onError(
-        new Error(
-          `the repository list was cut off at the page cap; ${answer.value.repositories.length} repositories read`,
-        ),
+      deps.log(
+        `The list of the repository candidates was cut off at the page cap; ${answer.value.repositories.length} repositories read`,
       );
     }
     const list = {

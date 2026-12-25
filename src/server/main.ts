@@ -209,6 +209,7 @@ import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
+import { failurePurgeThreshold } from "@/server/domain/retention";
 import {
   accessKeyPath,
   ensureAccessKey,
@@ -252,6 +253,7 @@ import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/be
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import { createConnectivity } from "@/server/infrastructure/connectivity";
+import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import {
   ensureFactoryDirs,
   resolveDataHome,
@@ -291,6 +293,7 @@ import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-f
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
@@ -332,17 +335,17 @@ import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { createDocumentLibrary } from "@/server/infrastructure/document-library";
-import {
-  errorLogger,
-  errorNameLogger,
-  logError,
-} from "@/server/infrastructure/error-log";
+import { createErrorLog, logError } from "@/server/infrastructure/error-log";
 import {
   createGhAdapters,
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
 import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
+import {
+  countTemplatePushFailures,
+  GIT_FAILURE_JUDGES,
+} from "@/server/infrastructure/git/git-returned-failures";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { readServerVersion } from "@/server/infrastructure/git/server-version";
 import {
@@ -363,6 +366,7 @@ import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-te
 import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 import { createMutationReportFile } from "@/server/infrastructure/mutation-report";
 import { createNpmRegistry } from "@/server/infrastructure/npm/npm-registry";
+import { NPM_FAILURE_JUDGES } from "@/server/infrastructure/npm/npm-returned-failures";
 import {
   InvalidRegistryUrlError,
   resolveRegistryUrl,
@@ -862,6 +866,20 @@ if (port !== 0) prepareAccessKeyOrExit(port);
 const db = openOrExit(databasePath);
 Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 
+// 内部エラーの件数の保存先と、例外を書いて数える口。場所は、口を渡すところで決める。
+// DB を開く前に起きた失敗は、数えない。
+const internalErrorStore = createSqliteInternalErrorStore(db);
+const errorLogOf = createErrorLog({
+  store: internalErrorStore,
+  clock: systemClock,
+});
+// 記録の始まりを残せなくても、起動は止めない。次の起動で、また残す。
+try {
+  internalErrorStore.beginRecording(systemClock.now());
+} catch (error) {
+  logError("Failed to note the start of the internal error record:", error);
+}
+
 // 実行が終わるまで、直近に終わった実行を読み直さない。状態の API が、5秒ごとに実行の表を調べないため。
 // 実行が終わる書き込みは、実行の保存先と作業項目の保存先のどちらからも起きるので、両方を包む。
 const rawRunRepository = createSqliteRunRepository(db);
@@ -932,7 +950,9 @@ const pullRequestBackoff = createQueryBackoff();
 const ciRepairStore = createSqliteCiRepairStore(db);
 const ciRepairsOf = createCiRepairsOf({
   ciRepairs: ciRepairStore,
-  onError: errorNameLogger("Error in the record of a failed CI:"),
+  onError: errorLogOf("ci_repair").errorNameLogger(
+    "Error in the record of a failed CI:",
+  ),
 });
 const currentCiRepair = createCurrentCiRepair({
   ciRepairsOf,
@@ -976,6 +996,7 @@ const {
   reposDir: dirs.repos,
   registry,
   log: logLine,
+  onFailure: errorLogOf("github").countFailure,
 });
 // caffeinate がなくても、起動は止めない(macOS 以外など)。スリープを防げないだけになる。
 const sleepGuard = createCaffeinateSleepGuard({
@@ -996,12 +1017,16 @@ const factoryStatus = createCachedLoginStatus(
   }),
   systemClock,
 );
-const git = createGitWorkspace({
-  reposDir: dirs.repos,
-  env: process.env,
-  timeoutMs: GIT_TIMEOUT_MS,
-  registry,
-});
+const git = countReturnedFailures(
+  createGitWorkspace({
+    reposDir: dirs.repos,
+    env: process.env,
+    timeoutMs: GIT_TIMEOUT_MS,
+    registry,
+  }),
+  GIT_FAILURE_JUDGES,
+  errorLogOf("git_remote").countFailure,
+);
 // 一覧と中身の API が、同じ差分を覚えて使い回す。
 const heldCiChanges = createHeldCiChanges(git, runRepository);
 // betterleaks がなくても、起動は止めない。着手の前の確かめで、着手を見送るだけになる。
@@ -1089,11 +1114,13 @@ const releaseWatch = createReleaseWatch({
           timeoutMs: RELEASE_CHECK_TIMEOUT_MS,
           registry,
           log: console.error,
+          onFailure: errorLogOf("release_check").countFailure,
         }),
   clock: systemClock,
   serverCommit: serverVersion.commit,
   isStopped: () => stopped,
   log: logLine,
+  onFailure: errorLogOf("release_check").countError,
 });
 // 画面から始める更新。予約を受けて、動いている作業が終わるのを待ち、更新を始める。
 // 更新を始める口(`afkctl update --background`)は、見張りと同じ `afkctl` で、同じ条件のときだけ作る。
@@ -1123,7 +1150,10 @@ const updateRun = createUpdateRun({
     join(dirname(dirs.repos), "last-update.json"),
   ),
   starts: createSqliteUpdateStarts(db),
-  onError: errorLogger("Error in the memory of the update:"),
+  onError: errorLogOf("update").errorLogger(
+    "Error in the memory of the update:",
+  ),
+  countError: errorLogOf("update").countError,
   log: logLine,
   busy: createFactoryActivity({
     runs: runRepository,
@@ -1197,7 +1227,8 @@ function runSettled() {
   // 終わったレビューの結果を、次の間隔を待たずに書く。
   pullRequestReviewSoon();
 }
-const logRunnerError = errorLogger("Error in the work item runner:");
+const RUNNER_ERROR = "Error in the work item runner:";
+const logRunnerError = errorLogOf("work_start").errorLogger(RUNNER_ERROR);
 // スリープの防止を、今の状態に合わせる。見張りを止めた後は、止めた防止を起こし直さないよう、何もしない。
 // 投げても、呼んだ回の結果を隠さないよう、ここで記録して止める。
 function reconcileKeepAwake() {
@@ -1297,7 +1328,7 @@ const reviewResolutionHold = createReviewResolutionHold({
   handoffs: reviewHandoffStore,
   pullRequests: pullRequestIntakeStore,
   clock: systemClock,
-  onError: errorNameLogger(
+  onError: errorLogOf("conflict_resolution").errorNameLogger(
     "Error in the review wait of the conflict resolution:",
   ),
 });
@@ -1347,10 +1378,14 @@ const runWorkItem = createRunWorkItem({
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
   // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。レビューの準備は、版を変えた依存の事実を読む。
-  packageRegistry: createNpmRegistry({
-    timeoutMs: NPM_REGISTRY_TIMEOUT_MS,
-    ...(registryUrl === undefined ? {} : { baseUrl: registryUrl }),
-  }),
+  packageRegistry: countReturnedFailures(
+    createNpmRegistry({
+      timeoutMs: NPM_REGISTRY_TIMEOUT_MS,
+      ...(registryUrl === undefined ? {} : { baseUrl: registryUrl }),
+    }),
+    NPM_FAILURE_JUDGES,
+    errorLogOf("npm").countFailure,
+  ),
   packageRanges: SEMVER_RANGES,
   // `bunfig.toml` と `.yarnrc.yml` を読む。
   parseToml: (text) => Bun.TOML.parse(text),
@@ -1397,7 +1432,7 @@ const runWorkItem = createRunWorkItem({
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
-  logError,
+  logError: errorLogOf("run").logError,
   log: logLine,
   auditProposals: auditProposalStore,
   readProductStage: (git, fullName, sha) =>
@@ -1476,6 +1511,7 @@ const productExtensionChecks = createProductExtensionChecks({
   factorySetupStage: FACTORY_SETUP_STAGE,
   clock: systemClock,
   onError: logRunnerError,
+  countError: errorLogOf("work_start").countError,
 });
 // 着手の前の、パターンの判断。誰もパターンを選んでいない項目を、項目の文から選んだパターンで着手させる。
 // 見張り(`routePatternsWatcher`)が流す。git には触れないので、着手の確かめの錠(`gitTurn`)は取らない。
@@ -1499,7 +1535,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   format: PATTERN_ROUTING_FORMAT,
   ids: uuidV7IdGenerator,
   log: logLine,
-  logError,
+  logError: errorLogOf("pattern_routing").logError,
   // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。
   onSettled: startSoon,
 });
@@ -1562,7 +1598,7 @@ const finishReviewItemsOfPullRequest = createFinishReviewItemsOfPullRequest({
   reviews: reviewLinks,
   clock: systemClock,
   log: logLine,
-  onError: logRunnerError,
+  onError: errorLogOf("pull_request_review").errorLogger(RUNNER_ERROR),
 });
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
@@ -1579,7 +1615,9 @@ const syncPullRequests = createSyncPullRequests({
     ci: pullRequestCi,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
-    onError: errorNameLogger("Error in recording the CI of a pull request:"),
+    onError: errorLogOf("ci_repair").errorNameLogger(
+      "Error in recording the CI of a pull request:",
+    ),
   }),
   backoff: pullRequestBackoff,
   // 衝突の印を付けた確認待ちの項目に、自動進行が入っていれば、衝突の解消の依頼を並べる。
@@ -1604,7 +1642,7 @@ const syncPullRequests = createSyncPullRequests({
   clock: systemClock,
   dirs,
   log: logLine,
-  onError: logRunnerError,
+  onError: errorLogOf("pull_request_sync").errorLogger(RUNNER_ERROR),
 });
 // GitHub のコメントを、修正依頼として受け取る。実行は、依頼を並べた後の着手の確かめが始める。
 const receiveGithubComments = createReceiveGithubComments({
@@ -1642,7 +1680,7 @@ const addGithubIssues = createAddGithubIssues({
   idGenerator: uuidV7IdGenerator,
   onMayStart: issueItemsAdded,
   log: logLine,
-  onError: errorLogger("Error in the Issue intake:"),
+  onError: errorLogOf("issue_intake").errorLogger("Error in the Issue intake:"),
 });
 // Issue が閉じられた、着手していない作業項目を、中止にする。Issue を足す回の後に流す。
 const cancelClosedIssueItems = createCancelClosedIssueItems({
@@ -1652,7 +1690,7 @@ const cancelClosedIssueItems = createCancelClosedIssueItems({
   workItems: repository,
   clock: systemClock,
   log: logLine,
-  onError: errorLogger("Error in the Issue cancel:"),
+  onError: errorLogOf("issue_intake").errorLogger("Error in the Issue cancel:"),
 });
 // 足した後の、元の Issue の本文の編集とコメントの追加を確かめる。作業項目には取り込まず、時刻と数だけを記録する。
 const checkIssueChanges = createCheckIssueChanges({
@@ -1660,7 +1698,9 @@ const checkIssueChanges = createCheckIssueChanges({
   store: issueIntakeStore,
   github: githubIssues,
   log: logLine,
-  onError: errorLogger("Error in the Issue change check:"),
+  onError: errorLogOf("issue_intake").errorLogger(
+    "Error in the Issue change check:",
+  ),
 });
 // ラベルを付けた PR を、レビューの作業項目として足す。足した後の着手は、着手の確かめが始める。
 const addGithubPullRequests = createAddGithubPullRequests({
@@ -1674,7 +1714,9 @@ const addGithubPullRequests = createAddGithubPullRequests({
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
   log: logLine,
-  onError: errorLogger("Error in the pull request review intake:"),
+  onError: errorLogOf("pull_request_review").errorLogger(
+    "Error in the pull request review intake:",
+  ),
 });
 // PR が閉じられた、着手していないレビューの項目を、中止にする。PR を足す回の後に流す。
 const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
@@ -1684,7 +1726,9 @@ const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
   workItems: repository,
   clock: systemClock,
   log: logLine,
-  onError: errorLogger("Error in the pull request review cancel:"),
+  onError: errorLogOf("pull_request_review").errorLogger(
+    "Error in the pull request review cancel:",
+  ),
 });
 // 結果が出た、PR がマージされたか閉じられたレビューの項目を、完了にする。PR を足す回の前に流す。
 const finishClosedPullRequestItems = createFinishClosedPullRequestItems({
@@ -1694,7 +1738,9 @@ const finishClosedPullRequestItems = createFinishClosedPullRequestItems({
   workItems: repository,
   clock: systemClock,
   log: logLine,
-  onError: errorLogger("Error in the pull request review finish:"),
+  onError: errorLogOf("pull_request_review").errorLogger(
+    "Error in the pull request review finish:",
+  ),
 });
 // ファクトリーが Issue に書くコメント(足したことと、足さなかった理由の知らせ)を書く。Issue を足す回の後に流す。
 const postIssueNotices = createPostIssueNotices({
@@ -1704,7 +1750,9 @@ const postIssueNotices = createPostIssueNotices({
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   log: logLine,
-  onError: errorLogger("Error in the Issue notices:"),
+  onError: errorLogOf("issue_intake").errorLogger(
+    "Error in the Issue notices:",
+  ),
 });
 // 元の Issue を閉じる。足してある予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
 const closeIssues = createCloseIssues({
@@ -1713,7 +1761,9 @@ const closeIssues = createCloseIssues({
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   log: logLine,
-  onError: errorLogger("Error in closing the Issues:"),
+  onError: errorLogOf("issue_intake").errorLogger(
+    "Error in closing the Issues:",
+  ),
 });
 // マージで完了した項目の、元の Issue が開いたまま残っていないかを確かめる。GitHub には何も書かない。設定の「Issue からの追加」が切れていても動く。Issue を閉じる回の後に流す。
 const checkLeftoverIssues = createCheckLeftoverIssues({
@@ -1738,6 +1788,7 @@ const postGithubReplies = createPostGithubReplies({
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
   log: logLine,
+  onFailure: errorLogOf("github_replies").countError,
 });
 // ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub に書くのは、受け取った返信への目のリアクションだけである。PR のレビューの見張りの最後の段で流す。
 const startPullRequestRereviews = createStartPullRequestRereviews({
@@ -1751,7 +1802,9 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
   pause: (ms) => Bun.sleep(ms),
   onMayStart: startSoon,
   log: logLine,
-  onError: errorLogger("Error in the pull request re-review:"),
+  onError: errorLogOf("pull_request_review").errorLogger(
+    "Error in the pull request re-review:",
+  ),
 });
 // 案から作る項目の結びの保存先。「作業項目を足す」の追加と、「対応する」の扱いの変更が、同じものを使う。
 const auditProposalLinks = createSqliteAuditProposalLinkStore(db);
@@ -1796,7 +1849,7 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   format: READINESS_FORMAT,
   ids: uuidV7IdGenerator,
   log: logLine,
-  logError,
+  logError: errorLogOf("readiness_check").logError,
 });
 // 設定を変えるユースケースは、入口ごとに1つ作る。入口は、設定の履歴に書く。
 function updateFactorySettingsFrom(entry: "api" | "mcp") {
@@ -1883,7 +1936,9 @@ const findingFixProgress = createFindingFixProgress({
   settings: settingsRepository,
   findingHolds: findingFixHolds,
   factoryStops,
-  onError: errorNameLogger("Error in the fix state of the review findings:"),
+  onError: errorLogOf("review_fix").errorNameLogger(
+    "Error in the fix state of the review findings:",
+  ),
 });
 // 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。
 // 指摘の修正を待っているかは、人の出番から外す判断と同じ読みで決める。
@@ -1896,7 +1951,7 @@ const cleanReviews = createCleanReviewCompletion({
   settings: settingsRepository,
   clock: systemClock,
   log: logLine,
-  onError: errorNameLogger(
+  onError: errorLogOf("pull_request_review").errorNameLogger(
     "Error in finishing a review item that found nothing:",
   ),
 });
@@ -1932,7 +1987,9 @@ const pullRequestWaits = createPullRequestWaits({
     ),
   clock: systemClock,
   ciRepair: currentCiRepair,
-  onError: errorNameLogger("Error in the waits of the pull requests:"),
+  onError: errorLogOf("factory_status").errorNameLogger(
+    "Error in the waits of the pull requests:",
+  ),
 });
 // CI の失敗を直し始める前に、PR のレビューが片づいているか。見張りと、並べた修正の着手の確かめが、同じものを使う。
 const ciReviewHold = createCiReviewHold({
@@ -1943,7 +2000,9 @@ const ciReviewHold = createCiReviewHold({
   runs: runRepository,
   settings: settingsRepository,
   clock: systemClock,
-  onError: errorNameLogger("Error in the reviews of a failed CI:"),
+  onError: errorLogOf("ci_repair").errorNameLogger(
+    "Error in the reviews of a failed CI:",
+  ),
 });
 // 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更が原因の失敗に、修正の依頼を並べる。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
@@ -1991,7 +2050,7 @@ const repairFailedCi = createRepairFailedCi({
   format: CI_DIAGNOSIS_FORMAT,
   ids: uuidV7IdGenerator,
   log: logLine,
-  logError,
+  logError: errorLogOf("ci_repair").logError,
 });
 // 再レビューが片づいたと判断した、前の指摘のスレッドを、解決する。レビューの投稿の回の中で流す。
 const resolveSettledReviewThreads = createResolveSettledReviewThreads({
@@ -2002,6 +2061,7 @@ const resolveSettledReviewThreads = createResolveSettledReviewThreads({
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   log: logLine,
+  onFailure: errorLogOf("pull_request_review").countError,
 });
 // 新しいレビューに置き換わった、前のレビューの本文を隠す。レビューの投稿の回の中で流す。
 const hideSupersededReviews = createHideSupersededReviews({
@@ -2039,6 +2099,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
   log: logLine,
+  onFailure: errorLogOf("pull_request_review").countError,
 });
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
@@ -2071,7 +2132,10 @@ const handOffReviewFindings = createHandOffReviewFindings({
   ids: uuidV7IdGenerator,
   onMayStart: startSoon,
   log: logLine,
-  onError: errorLogger("Error in handing off the review findings:"),
+  onError: errorLogOf("review_fix").errorLogger(
+    "Error in handing off the review findings:",
+  ),
+  countError: errorLogOf("review_fix").countError,
 });
 // 渡した指摘を直す修正の実行が push した後に、レビューの項目を、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの、指摘を渡す段の後で流す。
 const startFixRereviews = createStartFixRereviews({
@@ -2087,7 +2151,10 @@ const startFixRereviews = createStartFixRereviews({
   clock: systemClock,
   onMayStart: startSoon,
   log: logLine,
-  onError: errorLogger("Error in the re-review after the fix:"),
+  onError: errorLogOf("review_fix").errorLogger(
+    "Error in the re-review after the fix:",
+  ),
+  countError: errorLogOf("review_fix").countError,
 });
 // 失敗した実行を読む。画面の API と MCP の入口の報告と、改善の提案の見張りが、同じものを使う。
 const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
@@ -2147,7 +2214,7 @@ const listWorkItems = createListWorkItems({
   stopResumes,
   factoryStops,
 });
-// 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。
+// 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。例外ではないので、内部エラーに数えない。
 function unreadableAwayLogger(message: string): void {
   logError("Unreadable away record:", message);
 }
@@ -2165,7 +2232,7 @@ const awayReader = createAwayReader({
   claimChecks: createSqlitePrClaimCheckRepository(db),
   history: createSqliteAwayHistory(db, { onUnreadable: unreadableAwayLogger }),
   version: serverVersion,
-  onError: errorNameLogger("Error in the away:"),
+  onError: errorLogOf("away").errorNameLogger("Error in the away:"),
 });
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
 // 画面、CLI、MCP の入口と、アシスタントが、同じ読みを使う。
@@ -2233,6 +2300,7 @@ const getFactory = createGetFactory({
   clock: systemClock,
   loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   log: logLine,
+  onFailure: errorLogOf("factory_status").countError,
 });
 // 動いているチェックアウトの文書。アシスタントに渡すページと、道具が引く節を、同じものから読む。
 const documentLibrary = createDocumentLibrary(join(REPOSITORY_ROOT, "docs"));
@@ -2270,7 +2338,7 @@ const answerQuestion = createAnswerQuestion({
   items: assistantWorkItems,
   ids: uuidV7IdGenerator,
   log: logLine,
-  logError,
+  logError: errorLogOf("assistant").logError,
 });
 const apiUseCases: ApiUseCases = {
   answerQuestion,
@@ -2358,20 +2426,24 @@ const apiUseCases: ApiUseCases = {
     git,
     // ひな形は、リポジトリを作る要求のたびに読む。本番も開発も、リポジトリの中から `src/server/main.ts` を直接動かすので、
     // リポジトリ直下からの相対で探す。読めなければ、その要求だけが何も作らずに断られる。起動は止めない。
-    template: createGitExtensionTemplate({
-      directory: join(REPOSITORY_ROOT, "templates", "product-extension"),
-      names: EXTENSION_TEMPLATE_FILES,
-      sleep: (ms) => Bun.sleep(ms),
-      env: process.env,
-      timeoutMs: TEMPLATE_PUSH_TIMEOUT_MS,
-      registry,
-    }),
+    template: countTemplatePushFailures(
+      createGitExtensionTemplate({
+        directory: join(REPOSITORY_ROOT, "templates", "product-extension"),
+        names: EXTENSION_TEMPLATE_FILES,
+        sleep: (ms) => Bun.sleep(ms),
+        env: process.env,
+        timeoutMs: TEMPLATE_PUSH_TIMEOUT_MS,
+        registry,
+      }),
+      errorLogOf("git_remote").countFailure,
+    ),
     settings: settingsRepository,
     link: setProductExtension,
     clock: systemClock,
     log: (message) => {
       console.error(message);
     },
+    logError: errorLogOf("repositories").logError,
   }),
   clearProductExtension: createClearProductExtension({
     repository: productRepository,
@@ -2428,7 +2500,7 @@ const apiUseCases: ApiUseCases = {
     github: githubRepositories,
     products: productRepository,
     clock: systemClock,
-    onError: errorLogger("Error in the repository candidates:"),
+    log: logLine,
   }),
   getFactory,
   getMetrics,
@@ -2547,7 +2619,7 @@ const apiUseCases: ApiUseCases = {
     finishReviews: finishReviewItemsOfPullRequest,
     retry: retryWorkItem,
     clock: systemClock,
-    onError: logRunnerError,
+    onError: errorLogOf("pull_request_sync").errorLogger(RUNNER_ERROR),
   }),
   // 人が選んだときだけ、PR を閉じて中止にする。worktree の片付けは、PR の取り込みと同じ道で行う。
   closeAndCancelWorkItem: createCloseAndCancelWorkItem({
@@ -2560,7 +2632,7 @@ const apiUseCases: ApiUseCases = {
     cleanups: runCleanupRepository,
     dirs,
     clock: systemClock,
-    onError: logRunnerError,
+    onError: errorLogOf("pull_request_sync").errorLogger(RUNNER_ERROR),
   }),
   // 人が選んだときだけ、確認待ちの調査とレビューの結果と、マージのコミットの CI が失敗したか終わらない項目を、完了にする。MCP の入口には渡さない。
   confirmWorkItem: createConfirmWorkItem({
@@ -2708,7 +2780,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     logs: workLogReader,
     calls: agentApiCalls,
-    logError,
+    logError: errorLogOf("work_log").logError,
   }),
   approvePush: createApprovePush({
     workItems: repository,
@@ -2800,6 +2872,7 @@ const api = createApi(apiUseCases, {
   liftIdleTimeout: (request) => server.timeout(request, 0),
   // 状態を変える要求を、答えを返し終えるまで、動いているものとして数える。
   inFlight: inFlightWork,
+  logError: errorLogOf("api").logError,
 });
 // 利用者の別の Claude が使う MCP の入口。画面だけに残す操作は渡さない(`McpUseCases`)。
 // 自動進行は止める関数だけを渡す。入れる操作と、予算と上限の変更は、型の上でできない。
@@ -2860,6 +2933,7 @@ const mcp = createMcp(
     authorize,
     liftIdleTimeout: (request) => server.timeout(request, 0),
     version: reportedVersion,
+    logError: errorLogOf("mcp").logError,
   },
 );
 // 実行の中のエージェントが、作業するリポジトリの GitHub を読む入口。読む道具だけを持つ。
@@ -2874,12 +2948,14 @@ const agentMcp = createAgentMcp(
       reviews: pullRequestReviewStore,
       git,
       log: logLine,
+      onFailure: errorLogOf("agent_github").countError,
     }),
     nextNonce: () => uuidV7IdGenerator.generate(),
   },
   {
     liftIdleTimeout: (request) => server.timeout(request, 0),
     version: reportedVersion,
+    logError: errorLogOf("agent_mcp").logError,
   },
 );
 // アシスタントのエージェントが、文書と作業項目を読む入口。読む道具だけを持つ。
@@ -2890,7 +2966,7 @@ const assistantMcp = createAssistantMcp(
     workItems: assistantWorkItems,
     nextNonce: () => uuidV7IdGenerator.generate(),
   }),
-  { version: reportedVersion },
+  { version: reportedVersion, logError: errorLogOf("assistant_mcp").logError },
 );
 // 実行の中のエージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る入口。入口は受けるだけで、読み出しは持たない。
 // 記録は、読むための内訳である。実行の費用と予算と起動を止める判断は、これで決めない。
@@ -2900,6 +2976,7 @@ const agentTelemetry = createAgentTelemetry(
     calls: agentApiCalls,
     clock: systemClock,
   }),
+  errorLogOf("agent_telemetry").logError,
 );
 
 // ポートは、1つの DB を1つのサーバーだけが使うことの、守りにしない。守りは DB の鍵である(`takeDatabaseLockOrExit`)。
@@ -2929,6 +3006,7 @@ function serveOrExit() {
             new URL("../client/diagram/worker.ts", import.meta.url),
           ),
           development,
+          errorLogOf("diagram").logError,
         ),
         // MCP のクライアントが OAuth を始めようとする要求。SPA の HTML に流さない。
         ...OAUTH_REFUSAL_ROUTES,
@@ -2951,7 +3029,7 @@ function serveOrExit() {
       // 入口が投げた例外。受けないと Bun が直接書き、日時が付かず、保存先の例外の文も出る。答えは、本番モードの Bun の既定と同じにする。
       // 開発モードでも置くので、Bun の組み込みの誤りのページは出ない。例外の中身は、サーバーのログで読む。
       error: (error) => {
-        logError("Unexpected error in a route:", error);
+        errorLogOf("route").logError("Unexpected error in a route:", error);
         return new Response("Something went wrong!", { status: 500 });
       },
 
@@ -3010,6 +3088,8 @@ const purgeDeletedProducts = createPurgeDeletedProducts({
   repository: productRepository,
   clock: systemClock,
 });
+const purgeInternalErrors = () =>
+  internalErrorStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
 const runFolders = createRunFolders({ runsDir: dirs.runs });
 const cleanUpRuns = createCleanUpRuns({
   cleanups: runCleanupRepository,
@@ -3019,7 +3099,7 @@ const cleanUpRuns = createCleanUpRuns({
   runs: runRepository,
   control,
   dirs,
-  onError: logError,
+  onError: errorLogOf("clean_up").logError,
 });
 // 見張りの1回に掛ける決まり。見張りは、ここで決めた口(`WatcherGate`)を通して作る。
 // 見張りの回は、動いているものとして数える(`InFlightWork`)。例外は、新しい版の見張りだけである(`WATCH_NOT_COUNTED`)。
@@ -3044,25 +3124,26 @@ const watchCleanUp = createWatcher(
       const count = await cleanUpRuns();
       if (count > 0) console.log(`Cleaned up ${count} run(s)`);
     }),
-  logError,
+  errorLogOf("clean_up").logError,
   WATCH_UNLESS_HELD,
 );
 
 // 失敗してもサーバーは止めない。次の回にまた試す。
-function tryPurge(label: string, purgeDeleted: () => number) {
+function tryPurge(label: string, purgeExpired: () => number) {
   try {
-    const count = purgeDeleted();
-    if (count > 0) console.log(`Purged ${count} deleted ${label}(s)`);
+    const count = purgeExpired();
+    if (count > 0) console.log(`Purged ${count} ${label}(s)`);
   } catch (error) {
-    logError(`Failed to purge deleted ${label}s:`, error);
+    errorLogOf("purge").logError(`Failed to purge ${label}s:`, error);
   }
 }
 
-// 作業項目とプロダクトは別々に試す。片方の失敗で、もう片方を止めないため。
+// 作業項目、プロダクト、内部エラーの件数は別々に試す。1つの失敗で、ほかを止めないため。
 // 消した後に、片付けの予定を流す。完全に消した作業項目の実行も、ここで片付ける。
 function purge() {
-  tryPurge("work item", purgeDeletedWorkItems);
-  tryPurge("product", purgeDeletedProducts);
+  tryPurge("deleted work item", purgeDeletedWorkItems);
+  tryPurge("deleted product", purgeDeletedProducts);
+  tryPurge("old internal error count", purgeInternalErrors);
   watchCleanUp();
 }
 
@@ -3096,7 +3177,8 @@ const pauseLostRuns = createPauseLostRuns({
   control,
   clock: systemClock,
   log: logLine,
-  logError,
+  logError: errorLogOf("work_start").logError,
+  countError: errorLogOf("work_start").countError,
 });
 const watchStart = createRequestableWatcher(
   "start the next work item",
@@ -3125,21 +3207,21 @@ const watchStart = createRequestableWatcher(
       flushHeldRequests();
     }
   },
-  logError,
+  errorLogOf("work_start").logError,
   // 止めている間も流す。止めている間は、着手の側が何も始めない(`startNext`)。
   WATCH_COUNTED,
 );
 const watchPullRequests = createWatcher(
   "sync the pull requests",
   () => syncPullRequests(),
-  logError,
+  errorLogOf("pull_request_sync").logError,
   WATCH_UNLESS_HELD,
 );
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 const watchComments = createWatcher(
   "receive the GitHub comments",
   () => (stopped ? Promise.resolve() : receiveGithubComments()),
-  logError,
+  errorLogOf("github_comments").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3160,9 +3242,11 @@ const issueIntakeWatcher = createRequestableWatcher(
       checkLeftoverIssues,
     ],
     isStopped: () => stopped,
-    onError: errorLogger("Error in a step of the Issue intake:"),
+    onError: errorLogOf("issue_intake").errorLogger(
+      "Error in a step of the Issue intake:",
+    ),
   }),
-  logError,
+  errorLogOf("issue_intake").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3176,7 +3260,7 @@ const routePatternsWatcher = createRequestableWatcher(
     if (stopped) return;
     await routeWorkItemPatterns.round(routePatternsAbort.signal);
   },
-  logError,
+  errorLogOf("pattern_routing").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3187,7 +3271,7 @@ const watchFailedCi = createWatcher(
   "look into the failed CI",
   () =>
     stopped ? Promise.resolve() : repairFailedCi.round(failedCiAbort.signal),
-  logError,
+  errorLogOf("ci_repair").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3211,9 +3295,11 @@ const pullRequestReviewWatcher = createRequestableWatcher(
       startPullRequestRereviews,
     ],
     isStopped: () => stopped,
-    onError: errorLogger("Error in a step of the pull request review intake:"),
+    onError: errorLogOf("pull_request_review").errorLogger(
+      "Error in a step of the pull request review intake:",
+    ),
   }),
-  logError,
+  errorLogOf("pull_request_review").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3228,9 +3314,11 @@ const watchMergedPullRequests = createWatcher(
     clock: systemClock,
     isStopped: () => stopped,
     log: logLine,
-    onError: errorLogger("Error in the post-merge watch:"),
+    onError: errorLogOf("post_merge").errorLogger(
+      "Error in the post-merge watch:",
+    ),
   }),
-  logError,
+  errorLogOf("post_merge").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3248,9 +3336,11 @@ const watchImprovementProposals = createWatcher(
     dateOf: (ms) => new Date(ms),
     isStopped: () => stopped,
     log: logLine,
-    onError: errorNameLogger("Error in the improvement proposal:"),
+    onError: errorLogOf("improvement_proposal").errorNameLogger(
+      "Error in the improvement proposal:",
+    ),
   }),
-  logError,
+  errorLogOf("improvement_proposal").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3269,9 +3359,12 @@ const watchMergedAudit = createWatcher(
     idGenerator: uuidV7IdGenerator,
     isStopped: () => stopped,
     log: logLine,
-    onError: errorNameLogger("Error in the merged pull request audit:"),
+    onError: errorLogOf("merged_audit").errorNameLogger(
+      "Error in the merged pull request audit:",
+    ),
+    countError: errorLogOf("merged_audit").countError,
   }),
-  logError,
+  errorLogOf("merged_audit").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3289,9 +3382,11 @@ const watchModelReview = createWatcher(
     idGenerator: uuidV7IdGenerator,
     isStopped: () => stopped,
     log: logLine,
-    onError: errorNameLogger("Error in the instruction review:"),
+    onError: errorLogOf("model_review").errorNameLogger(
+      "Error in the instruction review:",
+    ),
   }),
-  logError,
+  errorLogOf("model_review").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3326,13 +3421,16 @@ const runScheduledChecks = createRunScheduledChecks({
   ids: uuidV7IdGenerator,
   onItemAdded: issueItemsAdded,
   log: logLine,
-  onError: errorNameLogger("Error in a scheduled check:"),
+  onError: errorLogOf("scheduled_check").errorNameLogger(
+    "Error in a scheduled check:",
+  ),
 });
 const scheduledChecksWatcher = createRequestableWatcher(
   "run the scheduled checks",
   () => runScheduledChecks(scheduledChecksAbort.signal),
   // 例外の文は、リポジトリが書いた文を含みうるので、名前だけを残す。
-  (message, error) => errorNameLogger(message)(error),
+  (message, error) =>
+    errorLogOf("scheduled_check").errorNameLogger(message)(error),
   WATCH_UNLESS_HELD,
 );
 
@@ -3341,7 +3439,7 @@ const scheduledChecksWatcher = createRequestableWatcher(
 const watchRelease = createWatcher(
   "check for a new release",
   releaseWatch.run,
-  logError,
+  errorLogOf("release_check").logError,
   WATCH_NOT_COUNTED,
 );
 
@@ -3351,7 +3449,7 @@ const watchRelease = createWatcher(
 const watchUpdate = createWatcher(
   "follow the update",
   updateRun.tick,
-  logError,
+  errorLogOf("update").logError,
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
@@ -3359,7 +3457,7 @@ const watchUpdate = createWatcher(
 const watchReplies = createWatcher(
   "post the replies to GitHub",
   () => (stopped ? Promise.resolve() : postGithubReplies()),
-  logError,
+  errorLogOf("github_replies").logError,
   WATCH_UNLESS_HELD,
 );
 
@@ -3370,11 +3468,12 @@ const watchCallTotals = createWatcher(
     apiCalls: agentApiCalls,
     runLaunches: runLaunchRepository,
     control,
-    logError,
+    logError: errorLogOf("run").logError,
+    countError: errorLogOf("run").countError,
     yieldTurn: () => Bun.sleep(0),
     isStopped: () => stopped,
   }),
-  logError,
+  errorLogOf("run").logError,
   WATCH_UNLESS_HELD,
 );
 

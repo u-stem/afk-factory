@@ -15,7 +15,7 @@ import type { FactoryHold } from "@/server/application/factory-hold";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { InFlightWork } from "@/server/application/in-flight-work";
 import type { ListWorkItems } from "@/server/application/list-work-items";
-import { errorLabel } from "@/server/application/loggable-error";
+import { NameOnly } from "@/server/application/loggable-error";
 import type {
   AssistantAgent,
   AssistantAgentEvent,
@@ -226,7 +226,7 @@ async function answerIn(
     );
   } catch (error) {
     // 例外の文は、質問や項目の文を含みうるので、呼び方だけを残す。
-    deps.logError("Failed to answer a question", errorLabel(error));
+    deps.logError("Failed to answer a question", new NameOnly(error));
     return { type: "failed", reason: "failed" };
   } finally {
     deps.sessions.close(token);
@@ -323,7 +323,7 @@ async function removeQuietly(deps: Deps, space: ScratchSpace): Promise<void> {
   } catch (error) {
     deps.logError(
       "Failed to remove the scratch folder of a question",
-      errorLabel(error),
+      new NameOnly(error),
     );
   }
 }

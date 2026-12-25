@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Updater } from "@/server/application/ports/updater";
+import type { ReturnedFailure } from "@/server/domain/internal-error";
 import { isReleaseTag } from "@/server/domain/release-tag";
 import {
   UPDATE_BLOCKERS,
@@ -15,6 +16,9 @@ const REPORT_FORMAT = 1;
 
 // 報告の大きさの上限(バイト)。1行の小さな JSON なので、これを超える出力は読まない。
 const MAX_REPORT_BYTES = 16 * 1024;
+
+// 確かめられなかった理由の種類。
+type ReleaseCheckFailure = Extract<ReturnedFailure, `release_${string}`>;
 
 const commit = z.string().min(1);
 
@@ -79,6 +83,7 @@ export function parseUpdateReport(
  * @param options `afkctl` は実行ファイルの絶対パス。`cwd` はチェックアウトの絶対パス。
  *   `env` は子に渡す環境変数のすべて。`pid` はこのサーバーの pid。`timeoutMs` は1回を諦めるまでのミリ秒。
  *   `registry` は子の止め方を登録する先。`log` は失敗の理由の出し先。
+ *   `onFailure` は、失敗の種類を渡す先。同じ理由のログを抑えた回でも、毎回渡す。
  */
 export function createAfkctlUpdater(options: {
   readonly afkctl: string;
@@ -88,11 +93,13 @@ export function createAfkctlUpdater(options: {
   readonly timeoutMs: number;
   readonly registry: ProcessRegistry;
   readonly log: (message: string) => void;
+  readonly onFailure: (kind: ReleaseCheckFailure) => void;
 }): Updater {
   // 最後に記録した失敗の理由。同じ理由を、確かめるたびに記録しないため。確かめられたら、忘れる。
   let lastFailure: string | undefined;
-  // 失敗を、理由が前と違うときだけ記録する。
-  const fail = (reason: string): undefined => {
+  // 失敗を、理由が前と違うときだけ記録する。種類は、毎回渡す。
+  const fail = (kind: ReleaseCheckFailure, reason: string): undefined => {
+    options.onFailure(kind);
     if (reason !== lastFailure) options.log(reason);
     lastFailure = reason;
     return undefined;
@@ -119,18 +126,25 @@ export function createAfkctlUpdater(options: {
         },
       );
       if (outcome === undefined) {
-        return fail("The release check did not run or did not finish.");
+        return fail(
+          "release_not_finished",
+          "The release check did not run or did not finish.",
+        );
       }
       if (outcome.exitCode !== 0) {
         // 標準エラーの1行目だけを、理由として記録する。
         const reason = outcome.stderr.trim().split("\n", 1).join("");
         return fail(
+          "release_exit",
           `The release check exited with ${outcome.exitCode}: ${reason.slice(0, 200)}`,
         );
       }
       const observation = parseUpdateReport(outcome.stdout);
       if (observation === undefined) {
-        return fail("The release check printed a report that cannot be read.");
+        return fail(
+          "release_unreadable",
+          "The release check printed a report that cannot be read.",
+        );
       }
       if (lastFailure !== undefined) {
         options.log("The release check works again.");

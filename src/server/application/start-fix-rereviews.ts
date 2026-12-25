@@ -87,6 +87,8 @@ export function createStartFixRereviews(deps: {
   readonly onMayStart: () => void;
   readonly log: (message: string) => void;
   readonly onError: (error: unknown) => void;
+  /** 投げられた値を、書かずに数える先。もう記録した行の失敗は、`onError` の代わりに、ここへ渡す。 */
+  readonly countError: (error: unknown) => void;
 }): StartFixRereviews {
   // 記録だけで決める。読むたびに、設定と時計から、材料を読み直す。
   function judgeRecords(candidate: FixRereviewCandidate) {
@@ -244,8 +246,10 @@ export function createStartFixRereviews(deps: {
     );
     for (const read of reads) {
       if (read.kind === "invalid") {
-        // 値が正しくない行は、直るまで毎回読める。記録は、プロセスごとに、行ごとに1回にする。
-        if (!reportedInvalid.has(read.reviewRunId)) {
+        // 値が正しくない行は、直るまで毎回読める。記録は、プロセスごとに、行ごとに1回にし、件数には毎回入れる。
+        if (reportedInvalid.has(read.reviewRunId)) {
+          deps.countError(read.error);
+        } else {
           reportedInvalid.add(read.reviewRunId);
           deps.onError(read.error);
         }

@@ -154,6 +154,7 @@ function setUp(
   const base = createSqliteReplyPostStore(db);
   if (enabledAt !== null) base.enabledAt(enabledAt);
   const post: PostGithubReplies = createPostGithubReplies({
+    onFailure: () => {},
     store: wrapStore(base),
     comments: {
       readPullRequest: async (fullName, number) => {

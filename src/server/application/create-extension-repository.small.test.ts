@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
+import { loggableError } from "@/server/application/loggable-error";
 import { failedQuery } from "@/server/application/loggable-error.test-support";
 import type { CreateRepositoryAnswer } from "@/server/application/ports/extension-repository-creator";
 import type { TemplatePushAnswer } from "@/server/application/ports/extension-template";
@@ -95,6 +96,9 @@ function setUp(options: Options = {}) {
   const linkCalls: Parameters<SetProductExtension>[] = [];
   const state = { now: NOW };
   const run = createCreateExtensionRepository({
+    logError: (message, error) => {
+      logs.push(`${message} ${String(loggableError(error))}`);
+    },
     products: { findById: () => stored },
     hold: { active: () => options.hold?.active === true },
     creator: {

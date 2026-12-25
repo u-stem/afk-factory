@@ -120,7 +120,7 @@ export type UpdateRun = {
  *   `server` は、動いているサーバーの版のコミットと、起動した時刻(ミリ秒)。
  *   `autoUpdate` は、自動の更新が入っているか。`autoUpdateIntervalHours` は、自動の更新の間に空ける時間(0 なら空けない)。`lastUpdate` は、前の更新が終わった時刻を読む口。
  *   どれも確かめるたびに読むので、変えた設定は、次の確かめから効く。
- *   `starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`log` は、記憶が読めるようになったことの出し先。
+ *   `starts` は、更新を始めた版の記憶。`onError` は、記憶の失敗の出し先。`countError` は、続く失敗を、書かずに数える先。`log` は、記憶が読めるようになったことの出し先。
  *   `onMayStart` は、止めを置いた後と解いた後に呼ぶ。着手の確かめを急がせる。`isStopped` はサーバーを止めているか。
  */
 export function createUpdateRun(deps: {
@@ -134,6 +134,7 @@ export function createUpdateRun(deps: {
   readonly lastUpdate: LastUpdate;
   readonly starts: UpdateStarts;
   readonly onError: (error: unknown) => void;
+  readonly countError: (error: unknown) => void;
   readonly log: (message: string) => void;
   readonly clock: Clock;
   readonly server: {
@@ -202,7 +203,8 @@ export function createUpdateRun(deps: {
     try {
       last = deps.starts.lastTag();
     } catch (error) {
-      if (!markerFailing) deps.onError(error);
+      if (markerFailing) deps.countError(error);
+      else deps.onError(error);
       markerFailing = true;
       return "unreadable";
     }

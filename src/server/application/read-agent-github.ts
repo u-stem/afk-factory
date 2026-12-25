@@ -849,9 +849,11 @@ export function createReadAgentGithub(deps: {
   >;
   readonly git: Pick<GitWorkspace, "textDiff">;
   readonly log: (message: string) => void;
+  /** 投げられた失敗のたびに、投げられた値を渡す先。同じ失敗のログを抑えた回でも渡す(`createFailureNotes`)。 */
+  readonly onFailure: (error: unknown) => void;
 }): ReadAgentGithub {
   // 読んだファイルを記録に書けなかったことの記録。
-  const failures = createFailureNotes(deps.log);
+  const failures = createFailureNotes(deps.log, deps.onFailure);
   // トークンの確かめを通ったら、リポジトリを渡して読み、答えを作り直す。
   // 作り直しが null を返したら、見つからなかったことにする。
   // 読み取りが、範囲を狭めた実行に許されなければ(`allows`)、GitHub に問い合わせず、`not_allowed` を返す。

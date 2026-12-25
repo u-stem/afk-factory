@@ -444,6 +444,7 @@ function setUp(options: Options = {}) {
     onError: (error) => waitErrors.push(error),
   });
   const getFactory = createGetFactory({
+    onFailure: () => {},
     ciRepair: (runId) => options.ciRepairs?.[runId],
     version: VERSION,
     updates: {

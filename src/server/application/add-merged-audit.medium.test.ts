@@ -118,6 +118,7 @@ function round(options: { at?: Date } = {}) {
   const logs: string[] = [];
   const errors: unknown[] = [];
   const run = createAddMergedAudit({
+    countError: () => {},
     settings: createSqliteFactorySettingsRepository(db, {
       clock: systemClock,
     }),

@@ -149,13 +149,15 @@ export function createPostGithubReplies(deps: {
   readonly pause: (ms: number) => Promise<void>;
   readonly idGenerator: IdGenerator;
   readonly log: (message: string) => void;
+  /** 投げられた失敗のたびに、投げられた値を渡す先。同じ失敗のログを抑えた回でも渡す(`createFailureNotes`)。 */
+  readonly onFailure: (error: unknown) => void;
 }): PostGithubReplies {
   // 問い合わせの回数の上限に当たったときに、問い合わせを控える間。
   const backoff = createBackoff(deps.clock);
   // 回数の上限以外の理由で、読めなかった依頼を、間を空けて試し直す。依頼を、読み切れて終えたら消す。
   const retries = createRetryLater<string>(deps.clock);
   // 依頼ごとの投稿が投げたことの記録。
-  const failures = createFailureNotes(deps.log);
+  const failures = createFailureNotes(deps.log, deps.onFailure);
 
   function id(): string {
     return deps.idGenerator.generate();

@@ -11,6 +11,7 @@ import type {
   WriteFailure,
   WriteResult,
 } from "@/server/application/ports/github-reviews";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   patchLines,
@@ -23,10 +24,13 @@ import {
   EXIT_AUTH_REQUIRED,
   EXIT_FAILED,
   EXIT_OK,
+  HTTP_REFUSED,
+  HTTP_TOO_MANY_REQUESTS,
   HTTP_UNAUTHORIZED,
   judgeGraphql,
   parseJson,
   RATE_LIMIT_TEXT,
+  tellUnwritten,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
@@ -124,11 +128,7 @@ const reviewCommentsSchema = z.array(
 
 const statusSchema = z.object({ id: z.number().int() });
 
-// HTTP の 429。回数の上限の文がなくても、回数の上限である。
-const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
-
-// GitHub が HTTP の 4xx で断った文。gh 2.108.0 は `gh: <message> (HTTP 422)` と出す。
-const HTTP_REFUSED = /HTTP 4\d\d\b/;
+// GitHub が 422 で断った文。gh 2.108.0 は `gh: <message> (HTTP 422)` と出す。
 const HTTP_UNPROCESSABLE = /HTTP 422\b/;
 
 // リクエストを GitHub に送る前に起きた失敗の文。送っていないので、何も書かれていない。
@@ -217,6 +217,8 @@ type GhReviewsOptions = {
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
+  /** 書けなかったか、書けたか分からないときに、失敗の種類を、1回の呼び出しにつき1度だけ渡す先。答えは種類を持たないため。GitHub が断っただけなら渡さない。 */
+  readonly onUnwritten?: ((failure: GhFailure) => void) | undefined;
 };
 
 /**
@@ -306,11 +308,19 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
     request: unknown,
     parse: (body: unknown) => T | undefined,
   ): Promise<WriteResult<T>> {
-    const { result } = await run(
+    const { result, envToken } = await run(
       ["api", "--method", "POST", path, "--input", "-"],
       JSON.stringify(request),
     );
-    return judgeWrite(result, parse);
+    const answer = judgeWrite(result, parse);
+    if (!answer.ok) tellUnwritten(options.onUnwritten, result, envToken);
+    return answer;
+  }
+
+  // 渡された値の形が違うので、gh を動かさずに断る。
+  function misshapen(): Promise<WriteResult<never>> {
+    options.onUnwritten?.("gh_unexpected");
+    return Promise.resolve(writeFailure("rejected"));
   }
 
   return {
@@ -446,7 +456,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
             comment.body !== "" &&
             comment.body.length <= REVIEW_BODY_MAX_LENGTH,
         );
-      if (!valid) return Promise.resolve(writeFailure("rejected"));
+      if (!valid) return misshapen();
       return write(
         `repos/${repository}/pulls/${number}/reviews`,
         {
@@ -519,7 +529,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
         SHA.test(sha) &&
         context !== "" &&
         description.length <= STATUS_DESCRIPTION_MAX_LENGTH;
-      if (!valid) return Promise.resolve(writeFailure("rejected"));
+      if (!valid) return misshapen();
       return write(
         `repos/${repository}/statuses/${sha}`,
         { state, context, description },

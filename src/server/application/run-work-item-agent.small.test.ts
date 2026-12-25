@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { NameOnly } from "@/server/application/loggable-error";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -1352,7 +1353,7 @@ describe("the call totals of createAgentSessions", () => {
       [
         {
           message: "Failed to record the call totals of a launch of run run-1:",
-          error: "Error",
+          error: new NameOnly(new Error("a stored value")),
         },
       ],
     ]);

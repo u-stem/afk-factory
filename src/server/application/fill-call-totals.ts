@@ -1,4 +1,4 @@
-import { errorLabel } from "@/server/application/loggable-error";
+import { NameOnly } from "@/server/application/loggable-error";
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type {
   RunLaunchRepository,
@@ -12,11 +12,30 @@ const LAUNCHES_PER_ROUND = 200;
 
 type LogError = (message: string, error: unknown) => void;
 
-type RecordDeps = {
+type TotalDeps = {
   readonly apiCalls: Pick<AgentApiCallRepository, "listByLaunch">;
   readonly runLaunches: Pick<RunLaunchRepository, "recordCallTotals">;
-  readonly logError: LogError;
 };
+
+type RecordDeps = TotalDeps & { readonly logError: LogError };
+
+// 1つの起動を集計して書く。失敗は `onError` に渡し、投げない。
+function totalLaunch(
+  deps: TotalDeps,
+  launch: UntotaledLaunch,
+  onError: (error: unknown) => void,
+): void {
+  try {
+    deps.runLaunches.recordCallTotals(
+      launch.id,
+      callTotalsOf(
+        deps.apiCalls.listByLaunch(launch.runId, launch.telemetryKey),
+      ),
+    );
+  } catch (error) {
+    onError(error);
+  }
+}
 
 /**
  * 終わった起動のモデルを呼んだ記録を集計し、起動の記録に書く。書けなくても、投げない。
@@ -32,19 +51,12 @@ export function recordCallTotalsOf(
   deps: RecordDeps,
   launch: UntotaledLaunch,
 ): void {
-  try {
-    deps.runLaunches.recordCallTotals(
-      launch.id,
-      callTotalsOf(
-        deps.apiCalls.listByLaunch(launch.runId, launch.telemetryKey),
-      ),
-    );
-  } catch (error) {
+  totalLaunch(deps, launch, (error) => {
     deps.logError(
       `Failed to record the call totals of a launch of run ${launch.runId}:`,
-      errorLabel(error),
+      new NameOnly(error),
     );
-  }
+  });
 }
 
 /**
@@ -67,7 +79,7 @@ export function fillCallTotalsOfRun(
   } catch (error) {
     deps.logError(
       `Failed to look for launches without call totals of run ${runId}:`,
-      errorLabel(error),
+      new NameOnly(error),
     );
     return;
   }
@@ -81,14 +93,15 @@ export function fillCallTotalsOfRun(
  * 流れが動いている実行の起動は、終わっていないかもしれないので飛ばす。流れが終わった後の回で埋める。
  * 1回で確かめる起動は `LAUNCHES_PER_ROUND` までで、続きは次の回が、前の回の終わりから見る。終わりまで見たら、先頭に戻る。書けない起動や、動いている起動が並んでも、後ろの起動に届くようにするため。
  * 起動を1つ書くたびに、ほかの処理に譲る。画面の応答と着手を待たせないため。
- * 同じ起動の失敗は、書けるまで、1回だけログに残す。
+ * 同じ起動の失敗は、書けるまで、1回だけログに残す。ログに残さない回も、件数には入れる(`countError`)。
  *
- * @param deps 記録と起動の保存先、実行の流れの登録、ログ。`yieldTurn` は、ほかの処理に譲る。`isStopped` は、見張りを止めたかを答え、真なら途中でやめる。
+ * @param deps 記録と起動の保存先、実行の流れの登録、ログ。`countError` は、続く失敗を、書かずに数える先。`yieldTurn` は、ほかの処理に譲る。`isStopped` は、見張りを止めたかを答え、真なら途中でやめる。
  * @returns 1回分を流す関数。起動の一覧を読めなければ投げる。
  */
 export function createFillCallTotals(
   deps: RecordDeps & {
     readonly runLaunches: Pick<RunLaunchRepository, "listUntotaled">;
+    readonly countError: (error: unknown) => void;
     readonly control: Pick<RunControl, "isActive">;
     readonly yieldTurn: () => Promise<void>;
     readonly isStopped: () => boolean;
@@ -106,16 +119,20 @@ export function createFillCallTotals(
       afterId = launch.id;
       // 確かめてから書くまでに await を挟まない。間に流れが始まると、動いている起動を確定させうるため。
       if (deps.control.isActive(launch.runId)) continue;
-      recordCallTotalsOf(
-        {
-          ...deps,
-          logError: (message, error) => {
-            if (!reported.has(launch.id)) deps.logError(message, error);
-            reported.add(launch.id);
+      if (reported.has(launch.id)) {
+        totalLaunch(deps, launch, deps.countError);
+      } else {
+        recordCallTotalsOf(
+          {
+            ...deps,
+            logError: (message, error) => {
+              reported.add(launch.id);
+              deps.logError(message, error);
+            },
           },
-        },
-        launch,
-      );
+          launch,
+        );
+      }
       await deps.yieldTurn();
     }
     if (launches.length < LAUNCHES_PER_ROUND) afterId = 0;

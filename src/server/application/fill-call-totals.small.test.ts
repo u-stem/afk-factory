@@ -4,6 +4,7 @@ import {
   createFillCallTotals,
   fillCallTotalsOfRun,
 } from "@/server/application/fill-call-totals";
+import { NameOnly } from "@/server/application/loggable-error";
 import type { UntotaledLaunch } from "@/server/application/ports/run-launch-repository";
 import type { CallTotal } from "@/server/domain/run-cost";
 
@@ -19,6 +20,7 @@ function world(count: number) {
   const active = new Set<string>();
   const broken = new Set<string>();
   const errors: [string, unknown][] = [];
+  const counted: unknown[] = [];
   const state = { stopped: false, listFails: false, yields: 0 };
   const deps = {
     apiCalls: {
@@ -44,12 +46,15 @@ function world(count: number) {
     logError: (message: string, error: unknown) => {
       errors.push([message, error]);
     },
+    countError: (error: unknown) => {
+      counted.push(error);
+    },
     yieldTurn: async () => {
       state.yields += 1;
     },
     isStopped: () => state.stopped,
   };
-  return { deps, totals, active, broken, errors, state };
+  return { deps, totals, active, broken, errors, counted, state };
 }
 
 describe("fillCallTotalsOfRun", () => {
@@ -70,7 +75,7 @@ describe("fillCallTotalsOfRun", () => {
     expect(errors).toEqual([
       [
         "Failed to look for launches without call totals of run run-1:",
-        "Error",
+        new NameOnly(new Error("a stored value")),
       ],
     ]);
   });
@@ -133,8 +138,8 @@ describe("createFillCallTotals", () => {
     expect([...totals.keys()]).toEqual([201]);
   });
 
-  test("tries a launch that failed again, and logs the failure once", async () => {
-    const { deps, totals, broken, errors } = world(1);
+  test("tries a launch that failed again, and logs the failure once but counts each", async () => {
+    const { deps, totals, broken, errors, counted } = world(1);
     broken.add("run-1");
     const fill = createFillCallTotals(deps);
 
@@ -145,9 +150,15 @@ describe("createFillCallTotals", () => {
     broken.clear();
     await fill();
 
-    expect([afterFirst, errors, [...totals.keys()]]).toEqual([
+    expect([afterFirst, errors, counted, [...totals.keys()]]).toEqual([
       1,
-      [["Failed to record the call totals of a launch of run run-1:", "Error"]],
+      [
+        [
+          "Failed to record the call totals of a launch of run run-1:",
+          new NameOnly(new Error("a stored value")),
+        ],
+      ],
+      [new Error("a stored value"), new Error("a stored value")],
       [1],
     ]);
   });

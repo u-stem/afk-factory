@@ -25,6 +25,7 @@ function adapters() {
     reposDir: "/repos",
     registry: createProcessRegistry(),
     log: () => {},
+    onFailure: () => {},
   });
 }
 

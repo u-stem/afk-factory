@@ -158,6 +158,7 @@ function host(
     log?: (message: string) => void;
     registry?: ProcessRegistry;
     retryDelaysMs?: readonly number[];
+    onUnread?: (failure: string) => void;
   } = {},
 ): PullRequestHost {
   return createGhPullRequests({
@@ -170,6 +171,7 @@ function host(
     retryDelaysMs: options.retryDelaysMs ?? [0, 0],
     ...(options.log === undefined ? {} : { log: options.log }),
     ...(options.registry === undefined ? {} : { registry: options.registry }),
+    onUnread: options.onUnread,
   });
 }
 
@@ -1392,6 +1394,77 @@ describe("rewriteBody", () => {
       ok: false,
       detail: "gh pr view could not run or did not finish",
     });
+  });
+});
+
+describe("telling that GitHub could not be read", () => {
+  // `findOpen` と `state` を1回ずつ呼び、知らせた失敗を返す。
+  async function unreadOf(command: string, timeoutMs = TIMEOUT_MS) {
+    const unread: string[] = [];
+    const github = host({
+      command,
+      timeoutMs,
+      onUnread: (failure) => unread.push(failure),
+    });
+    await github.findOpen(FULL_NAME, BRANCH, HEAD_SHA);
+    await github.state(FULL_NAME, 7);
+    return unread;
+  }
+
+  test.each([
+    [
+      "the network",
+      "echo 'error connecting to api.github.com' >&2; exit 1",
+      "gh_network",
+    ],
+    ["the login", "exit 4", "gh_unauthenticated"],
+    ["another reason", "exit 1", "gh_unexpected"],
+  ])("tells %s once for each call", async (_case, body, failure) => {
+    expect(await unreadOf(fakeGh(body))).toEqual([failure, failure]);
+  });
+
+  test("does not tell what GitHub refused", async () => {
+    const refusing = fakeGh("echo 'HTTP 403: Forbidden' >&2; exit 1");
+
+    expect(await unreadOf(refusing)).toEqual([]);
+  });
+
+  test("tells a gh that is not there", async () => {
+    expect(await unreadOf(join(folder, "missing-gh"))).toEqual([
+      "gh_missing",
+      "gh_missing",
+    ]);
+  });
+
+  test("tells a gh that did not finish", async () => {
+    expect(await unreadOf(fakeGh("exec sleep 30"), 200)).toEqual([
+      "gh_timeout",
+      "gh_timeout",
+    ]);
+  });
+
+  test("does not tell a branch without a pull request", async () => {
+    const unread: string[] = [];
+    const github = host({
+      command: fakeGh(echoListed([])),
+      onUnread: (failure) => unread.push(failure),
+    });
+
+    await github.findOpen(FULL_NAME, BRANCH, HEAD_SHA);
+
+    expect(unread).toEqual([]);
+  });
+
+  test("tells a state that it cannot read", async () => {
+    const unread: string[] = [];
+    const github = host({
+      command: fakeGh("echo 'not json'"),
+      onUnread: (failure) => unread.push(failure),
+    });
+
+    await github.state(FULL_NAME, 7);
+
+    expect(unread).toEqual(["gh_unexpected"]);
   });
 });
 

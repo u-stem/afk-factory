@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a2ac1d78-eefa-49dd-b2a7-73e1b4377b59",
+  "id": "d85fbead-f0f3-4011-8656-d65bdda50c17",
   "prevId": "66f220ad-e208-4dff-af84-c85adaebc3fd",
   "tables": {
     "audit_proposal_sightings": {
@@ -1238,6 +1238,30 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "failure_recording": {
+      "name": "failure_recording",
+      "columns": {
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "since": {
+          "name": "since",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "github_comments": {
       "name": "github_comments",
       "columns": {
@@ -2147,6 +2171,53 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "internal_error_counts": {
+      "name": "internal_error_counts",
+      "columns": {
+        "bucket_start": {
+          "name": "bucket_start",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "internal_error_counts_bucket_start_source_kind_pk": {
+          "columns": [
+            "bucket_start",
+            "source",
+            "kind"
+          ],
+          "name": "internal_error_counts_bucket_start_source_kind_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -3979,13 +4050,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "effort": {
-          "name": "effort",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "agent_id": {
           "name": "agent_id",
           "type": "text",
@@ -4488,13 +4552,6 @@
         },
         "used_models": {
           "name": "used_models",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "call_totals": {
-          "name": "call_totals",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

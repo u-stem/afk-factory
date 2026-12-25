@@ -293,6 +293,7 @@ function setUp(
   const localReads: [string, string, string][] = [];
   const logs: string[] = [];
   const read = createReadAgentGithub({
+    onFailure: () => {},
     log: (message) => logs.push(withoutFrame(message)),
     reviews: {
       findByRunId: (runId) =>

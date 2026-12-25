@@ -22,6 +22,7 @@ import {
   githubPullRequests,
   improvementProposals,
   inputRequests,
+  internalErrorCounts,
   prClaimChecks,
   prePrLaterResolutions,
   prePrReviewCoordinations,
@@ -219,6 +220,14 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "role"]]);
+  });
+
+  test("keys the counts of the internal errors by the hour, the place and the kind, the hour first", () => {
+    const { primaryKeys } = getTableConfig(internalErrorCounts);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["bucket_start", "source", "kind"]]);
   });
 
   test("refers to the runs from the launches of the agent", () => {

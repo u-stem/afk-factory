@@ -82,11 +82,15 @@ function setUp(options: Options = {}) {
   const synced: string[] = [];
   const renames: [string, string][] = [];
   const errors: unknown[] = [];
+  const counted: unknown[] = [];
   const github = {
     repository: options.repository === undefined ? USABLE : options.repository,
     failure: options.ghFailure,
   };
   const checks = createProductExtensionChecks({
+    countError: (error) => {
+      counted.push(error);
+    },
     git: {
       sync: async (fullName) => {
         calls.syncs += 1;
@@ -129,7 +133,18 @@ function setUp(options: Options = {}) {
   const later = (ms: number) => {
     clock.now = new Date(clock.now.getTime() + ms);
   };
-  return { checks, calls, synced, renames, errors, head, github, later, clock };
+  return {
+    checks,
+    calls,
+    synced,
+    renames,
+    errors,
+    counted,
+    head,
+    github,
+    later,
+    clock,
+  };
 }
 
 describe("createProductExtensionChecks", () => {
@@ -356,6 +371,17 @@ describe("createProductExtensionChecks", () => {
     await checks.beginRound().check(KIT, { throttle: false });
 
     expect(errors.length).toBe(1);
+  });
+
+  test("counts a read that throws within the recheck wait, instead of reporting it", async () => {
+    const { checks, errors, counted } = setUp({
+      readError: new Error("git broke"),
+    });
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    await checks.beginRound().check(KIT, { throttle: false });
+
+    expect([errors.length, counted.length]).toEqual([1, 1]);
   });
 
   test("reports a thrown value that is not an Error as an Error", async () => {

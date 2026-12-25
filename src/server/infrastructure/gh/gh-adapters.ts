@@ -1,9 +1,12 @@
+import type { ReturnedFailure } from "@/server/domain/internal-error";
+import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhCiJobs } from "@/server/infrastructure/gh/gh-ci-jobs";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
 import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhMergeChecks } from "@/server/infrastructure/gh/gh-merge-checks";
+import { usesEnvToken } from "@/server/infrastructure/gh/gh-outcome";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
 import {
@@ -12,6 +15,10 @@ import {
 } from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
+import {
+  GH_FAILURE_JUDGES,
+  pullRequestHostJudges,
+} from "@/server/infrastructure/gh/gh-returned-failures";
 import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
 import { createGhReviewReplies } from "@/server/infrastructure/gh/gh-review-replies";
 import { createGhReviews } from "@/server/infrastructure/gh/gh-reviews";
@@ -80,7 +87,8 @@ export type GhLimits = {
  * @param options.registry 子のプロセスの登録先。止めるときに、まとめて止めるため。
  *   どの gh の ports も、動かす gh を登録する。更新の前の確かめ(`inFlight`)が、動いている gh を数えるため。
  * @param options.log 上限で止めたことなど、1行の記録の出し先。
- * @returns ports ごとの実装。
+ * @param options.onFailure 値で返った失敗を、答え1つにつき1度渡す先。内部エラーの件数に使う。
+ * @returns ports ごとの実装。どれも、失敗の答えを `onFailure` に渡す(`gh-returned-failures.ts`)。
  */
 export function createGhAdapters(
   limits: GhLimits,
@@ -89,126 +97,198 @@ export function createGhAdapters(
     readonly reposDir: string;
     readonly registry: ProcessRegistry;
     readonly log: (message: string) => void;
+    readonly onFailure: (kind: ReturnedFailure) => void;
   },
 ) {
-  const { env, reposDir, registry, log } = options;
+  const { env, reposDir, registry, log, onFailure } = options;
   return {
-    repositories: createGhRepositories({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.timeoutMs,
-      listTimeoutMs: limits.list.timeoutMs,
-      listPageCap: limits.list.pageCap,
-    }),
-    pullRequests: createGhPullRequests({
-      command: GH_COMMAND,
-      reposDir,
-      env,
-      timeoutMs: limits.publishTimeoutMs,
-      registry,
-      log,
-    }),
-    login: createGhLogin({
-      command: GH_COMMAND,
-      env,
-      timeoutMs: limits.loginTimeoutMs,
-      registry,
-    }),
-    ciExposure: createGhCiExposure({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.timeoutMs,
-    }),
+    repositories: countReturnedFailures(
+      createGhRepositories({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.timeoutMs,
+        listTimeoutMs: limits.list.timeoutMs,
+        listPageCap: limits.list.pageCap,
+      }),
+      GH_FAILURE_JUDGES.repositories,
+      onFailure,
+    ),
+    pullRequests: countReturnedFailures(
+      createGhPullRequests({
+        command: GH_COMMAND,
+        reposDir,
+        env,
+        timeoutMs: limits.publishTimeoutMs,
+        registry,
+        log,
+        onUnread: onFailure,
+      }),
+      pullRequestHostJudges(usesEnvToken(env)),
+      onFailure,
+    ),
+    login: countReturnedFailures(
+      createGhLogin({
+        command: GH_COMMAND,
+        env,
+        timeoutMs: limits.loginTimeoutMs,
+        registry,
+        onUnread: onFailure,
+      }),
+      GH_FAILURE_JUDGES.login,
+      onFailure,
+    ),
+    ciExposure: countReturnedFailures(
+      createGhCiExposure({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.timeoutMs,
+      }),
+      GH_FAILURE_JUDGES.ciExposure,
+      onFailure,
+    ),
     // 見張りの中で、ラベルを付けた PR を読む。Issue と同じ上限を使う。
-    reviewPullRequests: createGhReviewPullRequests({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.issues.timeoutMs,
-      pageCap: limits.issues.pageCap,
-      maxStdoutBytes: limits.issues.maxStdoutBytes,
-      log,
-    }),
+    reviewPullRequests: countReturnedFailures(
+      createGhReviewPullRequests({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.issues.timeoutMs,
+        pageCap: limits.issues.pageCap,
+        maxStdoutBytes: limits.issues.maxStdoutBytes,
+        log,
+      }),
+      GH_FAILURE_JUDGES.reviewPullRequests,
+      onFailure,
+    ),
     // 見張りの中で、CI が落ちた PR のチェックを読む。Issue と同じ上限を使う。
-    ciJobs: createGhCiJobs({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.issues.timeoutMs,
-      maxStdoutBytes: limits.issues.maxStdoutBytes,
-    }),
+    ciJobs: countReturnedFailures(
+      createGhCiJobs({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.issues.timeoutMs,
+        maxStdoutBytes: limits.issues.maxStdoutBytes,
+      }),
+      GH_FAILURE_JUDGES.ciJobs,
+      onFailure,
+    ),
     // API の要求の中で、PR を1つ読む。時間だけは、`timeoutMs` に縮める。
-    reviewPullRequestsForRequest: createGhReviewPullRequests({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.timeoutMs,
-      pageCap: limits.issues.pageCap,
-      maxStdoutBytes: limits.issues.maxStdoutBytes,
-      log,
-    }),
-    comments: createGhComments({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.comments.timeoutMs,
-      pageCap: limits.comments.pageCap,
-      maxStdoutBytes: limits.comments.maxStdoutBytes,
-      log,
-    }),
-    reviewReplies: createGhReviewReplies({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.comments.timeoutMs,
-      pageCap: limits.comments.pageCap,
-      maxStdoutBytes: limits.comments.maxStdoutBytes,
-      log,
-    }),
-    reactions: createGhReactions({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.replies.timeoutMs,
-      maxStdoutBytes: limits.replies.maxStdoutBytes,
-      log,
-    }),
-    replies: createGhReplies({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.replies.timeoutMs,
-      maxStdoutBytes: limits.replies.maxStdoutBytes,
-      log,
-    }),
-    issues: createGhIssues({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.issues.timeoutMs,
-      pageCap: limits.issues.pageCap,
-      maxStdoutBytes: limits.issues.maxStdoutBytes,
-      log,
-    }),
-    mergeChecks: createGhMergeChecks({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.issues.timeoutMs,
-      maxStdoutBytes: limits.issues.maxStdoutBytes,
-    }),
-    reviews: createGhReviews({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.reviews.timeoutMs,
-      pageCap: limits.reviews.pageCap,
-      maxStdoutBytes: limits.reviews.maxStdoutBytes,
-      log,
-    }),
-    repositoryCreator: createGhRepositoryCreator({
-      command: GH_COMMAND,
-      registry,
-      env,
-      timeoutMs: limits.create.timeoutMs,
-      maxStdoutBytes: limits.create.maxStdoutBytes,
-    }),
-    reader: createGhReader({
-      command: GH_COMMAND,
-      registry,
-      timeoutMs: limits.reader.timeoutMs,
-      maxStdoutBytes: limits.reader.maxStdoutBytes,
-      log,
-    }),
+    reviewPullRequestsForRequest: countReturnedFailures(
+      createGhReviewPullRequests({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.timeoutMs,
+        pageCap: limits.issues.pageCap,
+        maxStdoutBytes: limits.issues.maxStdoutBytes,
+        log,
+      }),
+      GH_FAILURE_JUDGES.reviewPullRequests,
+      onFailure,
+    ),
+    comments: countReturnedFailures(
+      createGhComments({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.comments.timeoutMs,
+        pageCap: limits.comments.pageCap,
+        maxStdoutBytes: limits.comments.maxStdoutBytes,
+        log,
+      }),
+      GH_FAILURE_JUDGES.comments,
+      onFailure,
+    ),
+    reviewReplies: countReturnedFailures(
+      createGhReviewReplies({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.comments.timeoutMs,
+        pageCap: limits.comments.pageCap,
+        maxStdoutBytes: limits.comments.maxStdoutBytes,
+        log,
+      }),
+      GH_FAILURE_JUDGES.reviewReplies,
+      onFailure,
+    ),
+    reactions: countReturnedFailures(
+      createGhReactions({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.replies.timeoutMs,
+        maxStdoutBytes: limits.replies.maxStdoutBytes,
+        log,
+        onUnwritten: onFailure,
+      }),
+      GH_FAILURE_JUDGES.reactions,
+      onFailure,
+    ),
+    replies: countReturnedFailures(
+      createGhReplies({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.replies.timeoutMs,
+        maxStdoutBytes: limits.replies.maxStdoutBytes,
+        log,
+        onUnwritten: onFailure,
+      }),
+      GH_FAILURE_JUDGES.replies,
+      onFailure,
+    ),
+    issues: countReturnedFailures(
+      createGhIssues({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.issues.timeoutMs,
+        pageCap: limits.issues.pageCap,
+        maxStdoutBytes: limits.issues.maxStdoutBytes,
+        log,
+        onUnwritten: onFailure,
+      }),
+      GH_FAILURE_JUDGES.issues,
+      onFailure,
+    ),
+    mergeChecks: countReturnedFailures(
+      createGhMergeChecks({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.issues.timeoutMs,
+        maxStdoutBytes: limits.issues.maxStdoutBytes,
+      }),
+      GH_FAILURE_JUDGES.mergeChecks,
+      onFailure,
+    ),
+    reviews: countReturnedFailures(
+      createGhReviews({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.reviews.timeoutMs,
+        pageCap: limits.reviews.pageCap,
+        maxStdoutBytes: limits.reviews.maxStdoutBytes,
+        log,
+        onUnwritten: onFailure,
+      }),
+      GH_FAILURE_JUDGES.reviews,
+      onFailure,
+    ),
+    repositoryCreator: countReturnedFailures(
+      createGhRepositoryCreator({
+        command: GH_COMMAND,
+        registry,
+        env,
+        timeoutMs: limits.create.timeoutMs,
+        maxStdoutBytes: limits.create.maxStdoutBytes,
+        onUnwritten: onFailure,
+      }),
+      GH_FAILURE_JUDGES.repositoryCreator,
+      onFailure,
+    ),
+    reader: countReturnedFailures(
+      createGhReader({
+        command: GH_COMMAND,
+        registry,
+        timeoutMs: limits.reader.timeoutMs,
+        maxStdoutBytes: limits.reader.maxStdoutBytes,
+        log,
+      }),
+      GH_FAILURE_JUDGES.reader,
+      onFailure,
+    ),
   };
 }

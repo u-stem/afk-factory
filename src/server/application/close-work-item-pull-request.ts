@@ -1,5 +1,6 @@
 import type { FactoryHold } from "@/server/application/factory-hold";
 import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
+import { CountedFailure } from "@/server/application/loggable-error";
 import type { Clock } from "@/server/application/ports/clock";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type {
@@ -190,7 +191,7 @@ function closeFailed(
   unconfirmed = false,
 ): typeof CLOSE_FAILED | typeof CLOSE_UNCONFIRMED {
   deps.onError(
-    new Error(
+    new CountedFailure(
       `Failed to close pull request #${prNumber} of item ${id}: ${detail ?? "its state could not be read"}`,
     ),
   );

@@ -1,11 +1,42 @@
 import { tmpdir } from "node:os";
 
 import type { GhLogin } from "@/server/application/ports/gh-login";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
-import { AUTH_STATUS_ARGS } from "@/server/infrastructure/gh/gh-outcome";
+import {
+  AUTH_STATUS_ARGS,
+  EXIT_AUTH_REQUIRED,
+  EXIT_FAILED,
+  EXIT_OK,
+  ghFailureOfText,
+  usesEnvToken,
+} from "@/server/infrastructure/gh/gh-outcome";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
-import { runCommand } from "@/server/infrastructure/process/spawn-command";
+import {
+  type CommandResult,
+  runCommandResult,
+} from "@/server/infrastructure/process/spawn-command";
+
+// `gh auth status` が、GitHub の答えを待ちきれなかったときに出す文。gh 2.108.0 の実行ファイルにある文である。
+const LOGIN_TIMEOUT_TEXT = "Timeout trying to log in to";
+
+// ログインを確かめられなかった理由。
+function unconfirmedReason(
+  result: CommandResult,
+  envToken: boolean,
+): GhFailure {
+  if (result === "not_started") return "gh_missing";
+  if (result === "stopped") return "gh_timeout";
+  if (result.exitCode === EXIT_AUTH_REQUIRED) return "gh_unauthenticated";
+  if (result.exitCode !== EXIT_FAILED) return "gh_unexpected";
+  // 状態の一覧を、標準出力と標準エラーのどちらに出すかに頼らない。
+  const text = `${result.stdout}\n${result.stderr}`;
+  if (text.includes(LOGIN_TIMEOUT_TEXT)) return "gh_timeout";
+  const failure = ghFailureOfText(text, envToken);
+  // 1 で終わるのは、ログインしていないか、トークンが使えないときである。
+  return failure === "gh_unexpected" ? "gh_unauthenticated" : failure;
+}
 
 /**
  * 利用者の `gh` のログインを、`gh auth status` で確かめる `GhLogin` を作る。
@@ -20,6 +51,7 @@ import { runCommand } from "@/server/infrastructure/process/spawn-command";
  *   `env` はサーバーの環境(`process.env`)。許した変数だけを gh に写す。
  *   `timeoutMs` は、`gh auth status` を諦めるまでのミリ秒。
  *   `registry` があれば、動いている gh を登録し、`stopAll` で止められるようにする。
+ *   `onUnread` は、ログインしていないとみなした理由を渡す先。答えは、時間切れなどを、ログインの不足と見分けられないためである。省くと渡さない。
  * @returns ログインの状態の ports。
  */
 export function createGhLogin(options: {
@@ -27,20 +59,28 @@ export function createGhLogin(options: {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
   readonly registry?: ProcessRegistry;
+  readonly onUnread?: ((failure: GhFailure) => void) | undefined;
 }): GhLogin {
   return {
     async check() {
       // 作業フォルダは、git の文脈のない一時フォルダにする。サーバーを起動したフォルダのリポジトリを読ませないため。
-      const outcome = await runCommand([options.command, ...AUTH_STATUS_ARGS], {
-        cwd: tmpdir(),
-        env: childEnv(options.env, {
-          ...ghLoginEnv(options.env),
-          ...GH_PINNED_ENV,
-        }),
-        timeoutMs: options.timeoutMs,
-        registry: options.registry,
-      });
-      return outcome?.exitCode === 0;
+      const result = await runCommandResult(
+        [options.command, ...AUTH_STATUS_ARGS],
+        {
+          cwd: tmpdir(),
+          env: childEnv(options.env, {
+            ...ghLoginEnv(options.env),
+            ...GH_PINNED_ENV,
+          }),
+          timeoutMs: options.timeoutMs,
+          registry: options.registry,
+        },
+      );
+      if (typeof result !== "string" && result.exitCode === EXIT_OK) {
+        return true;
+      }
+      options.onUnread?.(unconfirmedReason(result, usesEnvToken(options.env)));
+      return false;
     },
   };
 }

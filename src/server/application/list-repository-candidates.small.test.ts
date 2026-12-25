@@ -58,7 +58,7 @@ function setUp({
   works?: readonly RepositoryOwner[];
 } = {}) {
   const written: CachedCandidates[] = [];
-  const errors: unknown[] = [];
+  const logs: string[] = [];
   const asked = { count: 0 };
   const list = createListRepositoryCandidates({
     cache: {
@@ -78,11 +78,11 @@ function setUp({
       listWorkRepositories: () => works,
     },
     clock: { now: () => NOW },
-    onError: (error) => {
-      errors.push(error);
+    log: (message) => {
+      logs.push(message);
     },
   });
-  return { list, written, errors, asked };
+  return { list, written, logs, asked };
 }
 
 const FRESH = {
@@ -176,9 +176,9 @@ describe("createListRepositoryCandidates", () => {
 
     await world.list({ refresh: false, purpose: "work" });
 
-    expect(String(world.errors[0])).toContain(
-      "the repository list was cut off",
-    );
+    expect(world.logs).toEqual([
+      "The list of the repository candidates was cut off at the page cap; 1 repositories read",
+    ]);
   });
 
   test("logs nothing for a list read to the end", async () => {
@@ -186,7 +186,7 @@ describe("createListRepositoryCandidates", () => {
 
     await world.list({ refresh: false, purpose: "work" });
 
-    expect(world.errors).toEqual([]);
+    expect(world.logs).toEqual([]);
   });
 
   test("still returns a list that was cut off", async () => {

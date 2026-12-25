@@ -10,6 +10,7 @@ import type {
   LabeledIssues,
 } from "@/server/application/ports/github-issues";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import type { GithubActor } from "@/server/domain/github-comment";
 import {
   isFactoryComment,
@@ -384,6 +385,7 @@ function toIssue(
  *   `log` は、出力が上限を超えたときと、見分けられない Issue を飛ばしたときに、英語の1行を渡す。本文は渡さない。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh と小さな上限を渡す。
  *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
+ *   `onUnwritten` は、コメントを書けなかったか、Issue を閉じられなかったときに、失敗の種類を渡す先(`GhWriteOptions`)。
  * @returns Issue を読み、ラベルを作り、コメントを書く ports。
  */
 export function createGhIssues(options: {
@@ -393,6 +395,7 @@ export function createGhIssues(options: {
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
+  readonly onUnwritten?: ((failure: GhFailure) => void) | undefined;
 }): GithubIssues {
   // コメントは、PR に書くときと同じ書き方で書く。結果の読み替えも同じにして、結果の分からない書き込みを、試し直さないようにする。
   const writeComment = createCommentWriter(options);

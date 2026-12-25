@@ -379,9 +379,16 @@ export class RunFailure extends Error {
   constructor(
     kind: FailureKind,
     detail: string,
-    options: { readonly fixNotStarted?: boolean } = {},
+    options: {
+      readonly fixNotStarted?: boolean;
+      /** 元の例外。失敗を受け止めて先へ進む所が、故障と、設計どおりの見送りを見分けるために渡す。 */
+      readonly cause?: unknown;
+    } = {},
   ) {
-    super(detail);
+    super(
+      detail,
+      options.cause === undefined ? undefined : { cause: options.cause },
+    );
     this.kind = kind;
     this.fixNotStarted = options.fixNotStarted === true;
   }

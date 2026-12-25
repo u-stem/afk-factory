@@ -166,7 +166,8 @@ describe("confirmGithubConflict", () => {
   });
 
   test("fails with setup_failed when git fails", async () => {
-    const failure = await setUp([CONFLICTING], { contained: new Error("boom") })
+    const cause = new Error("boom");
+    const failure = await setUp([CONFLICTING], { contained: cause })
       .run()
       .catch((error: unknown) => error);
 
@@ -174,6 +175,7 @@ describe("confirmGithubConflict", () => {
       new RunFailure(
         "setup_failed",
         "could not find whether the pull request already has the tip of the default branch: Error: boom",
+        { cause },
       ),
     );
   });

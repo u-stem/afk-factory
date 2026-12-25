@@ -1,3 +1,4 @@
+import { CountedFailure } from "@/server/application/loggable-error";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
@@ -118,6 +119,8 @@ export function createProductExtensionChecks(deps: {
   readonly factorySetupStage: StageExtensions;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
+  /** 投げられた値を、書かずに数える先。間隔のために知らせない失敗は、`onError` の代わりに、ここへ渡す。 */
+  readonly countError: (error: unknown) => void;
 }): ProductExtensionChecks {
   const outcomes = new Map<string, ExtensionCheckOutcome>();
   const verdicts = new Map<
@@ -134,7 +137,11 @@ export function createProductExtensionChecks(deps: {
   const requested = new Map<string, number>();
 
   // 失敗の知らせは、同じ拡張リポジトリでは `BLOCKED_RECHECK_MS` に1回にする。成功すると、次の失敗をすぐ知らせる。
-  function report(key: string, failed: Error | undefined): void {
+  // 知らせない失敗も、件数には入れる(`countError`)。
+  function report(
+    key: string,
+    failed: { readonly error: unknown } | undefined,
+  ): void {
     const now = deps.clock.now().getTime();
     if (failed === undefined) {
       reportedAt.delete(key);
@@ -143,7 +150,9 @@ export function createProductExtensionChecks(deps: {
     const reported = reportedAt.get(key);
     if (reported === undefined || now - reported >= BLOCKED_RECHECK_MS) {
       reportedAt.set(key, now);
-      deps.onError(failed);
+      deps.onError(failed.error);
+    } else {
+      deps.countError(failed.error);
     }
   }
 
@@ -187,10 +196,9 @@ export function createProductExtensionChecks(deps: {
       return { kind: "checked", fullName, sha, verdict };
     } catch (error) {
       // 読めなかったことは、判定として覚えない。次の確かめで読み直す。知らせは、ほかの失敗と同じく、間隔に1回にする。
-      report(
-        `read ${key}`,
-        error instanceof Error ? error : new Error(String(error)),
-      );
+      report(`read ${key}`, {
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
       return { kind: "unsynced", empty: false };
     }
   }
@@ -225,12 +233,11 @@ export function createProductExtensionChecks(deps: {
     }
     const answer = await deps.github.findById(link.githubId);
     if (!answer.ok) {
-      report(
-        `access ${key}`,
-        new Error(
+      report(`access ${key}`, {
+        error: new CountedFailure(
           `could not check the extension repository ${link.fullName} on GitHub: ${answer.failure}`,
         ),
-      );
+      });
       return { kind: "unverified", failure: answer.failure };
     }
     report(`access ${key}`, undefined);
@@ -263,9 +270,11 @@ export function createProductExtensionChecks(deps: {
       `sync ${key}`,
       synced.ok
         ? undefined
-        : new Error(
-            `could not sync the extension repository ${fullName}: ${synced.detail}`,
-          ),
+        : {
+            error: new CountedFailure(
+              `could not sync the extension repository ${fullName}: ${synced.detail}`,
+            ),
+          },
     );
     const outcome: ExtensionCheckOutcome = synced.ok
       ? await verdictAt(key, fullName, synced.sha)

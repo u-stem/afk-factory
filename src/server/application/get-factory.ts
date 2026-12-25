@@ -314,9 +314,11 @@ export function createGetFactory(deps: {
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
   readonly log: (message: string) => void;
+  /** 投げられた失敗のたびに、投げられた値を渡す先。同じ失敗のログを抑えた回でも渡す(`createFailureNotes`)。 */
+  readonly onFailure: (error: unknown) => void;
 }): GetFactory {
   // ログインの読み出しが投げたことの記録。
-  const failures = createFailureNotes(deps.log);
+  const failures = createFailureNotes(deps.log, deps.onFailure);
   const login: {
     /** 最後に読めた答え。まだ読めていなければ null。 */
     known: LoginStatus | null;
