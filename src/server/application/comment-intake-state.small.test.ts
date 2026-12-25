@@ -8,6 +8,7 @@ import {
   CONFLICT_ENTRY_BODY,
 } from "@/server/domain/change-request";
 import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 const NOW = new Date("2026-12-10T09:00:00.000Z");
 
@@ -37,12 +38,19 @@ function started(
   };
 }
 
-function stateOf(requests: readonly ChangeRequest[], startingRunId?: string) {
+function stateOf(
+  requests: readonly ChangeRequest[],
+  startingRunId?: string,
+  automatedRevisionLimit = AUTOMATED_REVISION_LIMIT,
+) {
   return commentIntakeOf(
     {
       changeRequests: {
         listMarksByPullRequest: (_id, originRunId) =>
           marksOf(requests, originRunId),
+      },
+      settings: {
+        get: () => ({ ...DEFAULT_FACTORY_SETTINGS, automatedRevisionLimit }),
       },
     },
     "item-1",
@@ -59,6 +67,17 @@ describe("commentIntakeOf with the requests that the factory queued by itself", 
     );
 
     expect(stateOf(requests)).toBe("paused_limit");
+  });
+
+  test.each([
+    [AUTOMATED_REVISION_LIMIT, "paused_limit"],
+    [AUTOMATED_REVISION_LIMIT + 1, "active"],
+  ])("follows the limit of %s in the settings", (limit, state) => {
+    const requests = Array.from({ length: AUTOMATED_REVISION_LIMIT }, (_, i) =>
+      started(`auto-${i}`, "auto_conflict"),
+    );
+
+    expect<unknown>(stateOf(requests, undefined, limit)).toBe(state);
   });
 
   test("does not pause below the limit", () => {

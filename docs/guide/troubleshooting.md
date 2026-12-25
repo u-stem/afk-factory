@@ -135,7 +135,7 @@ afkctl open --no-browser
 
 - ラベルを、`gh` でログインしているアカウントとは別の人が付けました
 - 一度足した Issue に、ラベルを付け直しました
-- 終わっていない項目が、Issue から20件、PR から10件あります
+- 終わっていない項目が、設定の「Issue から足せる数」か「PR から足せる数」に達しています
 
 足さなかった理由は、`afkctl service logs` でも読めます。
 足す条件は、[Issue](./issues.md#足される-issue) と [PR](./pull-requests.md) のページにあります。

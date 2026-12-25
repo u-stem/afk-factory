@@ -32,6 +32,7 @@ import { fetchStageUsage } from "@/client/features/factory/api/stage-usage-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
+import { McpOpenItemLimitRow } from "@/client/features/factory/components/mcp-open-item-limit-row";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import {
@@ -1024,8 +1025,20 @@ function SettingsNotificationsRoute() {
 const settingsMcpRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "mcp",
-  component: McpSettings,
+  component: SettingsMcpRoute,
 });
+
+function SettingsMcpRoute() {
+  // 機能どうしは import しないので、登録の行と、ファクトリーの上限の行は、app が並べる。
+  return (
+    <>
+      <McpSettings />
+      <McpOpenItemLimitRow
+        factory={rootRoute.useLoaderData<typeof router>().factory}
+      />
+    </>
+  );
+}
 
 // 離席から戻ったときの「おかえり」の画面。最後に終えた離席の要約を、画面を開くたびと、読み直しのたびに読む。
 // 開き直した要約は、項目の今の状態で出し直されるので、使い回さない。

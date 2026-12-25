@@ -53,13 +53,16 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
   };
 }
 
+// 「指摘の自動修正」を切った設定。
+const OFF = { reviewFindingFix: false, findingFixLimit: FINDING_FIX_LIMIT };
+
 // すべての条件が成り立つ材料。1つずつ外して、理由を確かめる。
 function facts(
   overrides: Partial<HandoffRecordFacts> = {},
 ): HandoffRecordFacts {
   return {
     report: report(),
-    settings: { reviewFindingFix: true },
+    settings: { reviewFindingFix: true, findingFixLimit: FINDING_FIX_LIMIT },
     reviewStatus: "reported",
     origin: {
       verified: true,
@@ -110,7 +113,7 @@ describe("judgeHandoffFromRecords", () => {
       judgeHandoffFromRecords(
         facts({
           report: report({ outcome: "stopped" }),
-          settings: { reviewFindingFix: false },
+          settings: OFF,
         }),
       ),
     ).toEqual({ kind: "refuse", reason: "setting_off" });
@@ -153,7 +156,7 @@ describe("judgeHandoffFromRecords", () => {
       {
         report: report({ outcome: "stopped" }),
         origin: null,
-        settings: { reviewFindingFix: false },
+        settings: OFF,
       },
       "incomplete_report",
     ],
@@ -172,11 +175,7 @@ describe("judgeHandoffFromRecords", () => {
       { report: report({ findings: [], truncated: true }) },
       "incomplete_report",
     ],
-    [
-      "the switch turned off",
-      { settings: { reviewFindingFix: false } },
-      "setting_off",
-    ],
+    ["the switch turned off", { settings: OFF }, "setting_off"],
     ["a review that was completed", { reviewStatus: "done" }, "review_closed"],
     [
       "a review that was canceled",
@@ -450,9 +449,7 @@ describe("judgeHandoffFromRecords", () => {
 
   test("names the first condition that fails when several fail", () => {
     expect(
-      judgeHandoffFromRecords(
-        facts({ settings: { reviewFindingFix: false }, trusted: false }),
-      ),
+      judgeHandoffFromRecords(facts({ settings: OFF, trusted: false })),
     ).toEqual({ kind: "refuse", reason: "setting_off" });
   });
 

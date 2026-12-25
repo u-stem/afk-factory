@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   MCP_OPEN_ITEM_LIMIT,
   type WorkItemSource,
@@ -25,6 +26,7 @@ function setUp(
     number: 7,
     status: "todo",
   },
+  limit = MCP_OPEN_ITEM_LIMIT,
 ) {
   const calls: unknown[][] = [];
   const asked: WorkItemSource[] = [];
@@ -32,6 +34,9 @@ function setUp(
     add: (input, entry) => {
       calls.push([input, entry]);
       return added(input, entry);
+    },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, mcpOpenItemLimit: limit }),
     },
     workItems: {
       countUnfinishedBySource: (source) => {
@@ -116,6 +121,27 @@ describe("createAddMcpWorkItem", () => {
       });
     },
   );
+
+  test("refuses an item when more are open than a limit that was lowered", () => {
+    const { addMcpWorkItem } = setUp(5, undefined, undefined, 2);
+
+    expect(addMcpWorkItem(INPUT, "todo")).toEqual({
+      ok: false,
+      reason: "too_many_open_items",
+      limit: 2,
+    });
+  });
+
+  test("adds an item past the default when the limit was raised", () => {
+    const { addMcpWorkItem } = setUp(
+      MCP_OPEN_ITEM_LIMIT,
+      undefined,
+      undefined,
+      MCP_OPEN_ITEM_LIMIT + 1,
+    );
+
+    expect(addMcpWorkItem(INPUT, "todo").ok).toBe(true);
+  });
 
   test("adds nothing when the limit is reached", () => {
     const { addMcpWorkItem, calls } = setUp(MCP_OPEN_ITEM_LIMIT);

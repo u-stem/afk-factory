@@ -4,6 +4,7 @@ import type {
   GithubIntakeView,
 } from "@/server/application/github-intake-status";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
+import { DEFAULT_COUNT_LIMIT_SETTINGS } from "@/server/domain/count-limits";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
 import {
   DEFAULT_STAGE_LIMIT_SETTINGS,
@@ -132,6 +133,19 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       prePrFixTimeMinutes: settings.prePrFixTimeMinutes,
       claimCheckBudgetUsd: settings.claimCheckBudgetUsd,
       claimCheckTimeMinutes: settings.claimCheckTimeMinutes,
+      // 回数と件数の上限。
+      findingFixLimit: settings.findingFixLimit,
+      rereviewLimit: settings.rereviewLimit,
+      ciFixLimit: settings.ciFixLimit,
+      automatedRevisionLimit: settings.automatedRevisionLimit,
+      gateRedoLimit: settings.gateRedoLimit,
+      mcpOpenItemLimit: settings.mcpOpenItemLimit,
+      issueOpenItemLimit: settings.issueOpenItemLimit,
+      pullRequestOpenItemLimit: settings.pullRequestOpenItemLimit,
+      reportedInvestigationLimit: settings.reportedInvestigationLimit,
+      improvementOpenItemLimit: settings.improvementOpenItemLimit,
+      auditOpenItemLimit: settings.auditOpenItemLimit,
+      auditDailySampleLimit: settings.auditDailySampleLimit,
     },
     // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
     issueLabelSuffix: ISSUE_LABEL_SUFFIX,
@@ -143,6 +157,8 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       ranges: STAGE_LIMIT_RANGES,
       starts: STAGE_STARTS,
     },
+    // 回数と件数の上限の、既定の値。画面が、変えた印と「既定に戻す」に使う。範囲は、断ったときの誤りが返す。
+    countLimitDefaults: DEFAULT_COUNT_LIMIT_SETTINGS,
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),

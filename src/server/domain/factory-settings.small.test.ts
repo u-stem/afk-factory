@@ -57,6 +57,18 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       prePrFixTimeMinutes: 15,
       claimCheckBudgetUsd: 0.5,
       claimCheckTimeMinutes: 3,
+      findingFixLimit: 3,
+      rereviewLimit: 3,
+      ciFixLimit: 2,
+      automatedRevisionLimit: 3,
+      gateRedoLimit: 2,
+      mcpOpenItemLimit: 20,
+      issueOpenItemLimit: 20,
+      pullRequestOpenItemLimit: 10,
+      reportedInvestigationLimit: 5,
+      improvementOpenItemLimit: 1,
+      auditOpenItemLimit: 1,
+      auditDailySampleLimit: 1,
     });
   });
 });

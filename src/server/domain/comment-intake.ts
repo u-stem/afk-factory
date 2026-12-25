@@ -5,7 +5,7 @@ import {
 } from "@/server/domain/change-request";
 
 /**
- * GitHub のコメントだけで続けて始められる、修正の実行の数の上限。
+ * GitHub のコメントだけで続けて始められる、修正の実行の数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
  * コメントは、エージェントが届きうるアカウントで書かれる。「人が毎回頼む」という前提が、この入口では成り立たない。
  * そのため、画面と CLI からの依頼を挟まずに続けて始めた修正の実行が、この数に達したら、受け取りを止める。
@@ -58,16 +58,17 @@ export function automatedStreak(
  *
  * 上限は、PR の先頭より先に見る。並んでいる依頼が、人の打った中身を持つときは、人が頼んだ回になるので、止めない。
  *
- * @param input `streak` は、続いた修正の実行の数(`automatedStreak`)。
+ * @param input `streak` は、続いた修正の実行の数(`automatedStreak`)。`limit` は、その上限(設定の `automatedRevisionLimit`)。
  *   `queuedHasHumanEntry` は、並んでいる依頼が、連なりを切る中身(`resetsAutomatedStreak`)を持つか。
  *   `hold` は、GitHub を読んで決めた、止めている理由。止めていなければ null。
  */
 export function judgeCommentIntake(input: {
   readonly streak: number;
+  readonly limit: number;
   readonly queuedHasHumanEntry: boolean;
   readonly hold: CommentHold | null;
 }): CommentIntakeState {
-  if (input.streak >= AUTOMATED_REVISION_LIMIT && !input.queuedHasHumanEntry) {
+  if (input.streak >= input.limit && !input.queuedHasHumanEntry) {
     return "paused_limit";
   }
   switch (input.hold) {

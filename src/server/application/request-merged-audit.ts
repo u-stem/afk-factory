@@ -47,7 +47,7 @@ export type RequestMergedAudit = (id: string) => RequestMergedAuditResult;
  * 文と置き場所の決まりは、ファクトリーが足す監査と同じ部品を使う(`prepareMergedAuditItem`)。
  * 頼めるかは、保存した記録だけで決める(`judgeAuditRequest`)。外れたら、何も書かない。
  *
- * 設定の「マージした PR の監査」、期間、終わっていない監査の数、抜き取りの間隔は、見ない。人が押したことが、この1件の同意だからである。
+ * 設定の「マージした PR の監査」、期間、終わっていない監査の数、抜き取りの1日の数は、見ない。人が押したことが、この1件の同意だからである。
  * 足した監査は、終わるまでは、ファクトリーが足す監査にとって、終わっていない監査として数える。
  * 着手は、調査の着手の決まりに従い、自動進行が入っていなければ始まらない。GitHub には何も書かず、この呼び出しではエージェントを起こさない。
  * 読み直しから書き込みまで、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、同時の呼び出しも1つずつ通る。
@@ -90,7 +90,11 @@ export function createRequestMergedAudit(deps: {
     }
     const written = writeMergedAuditItem(
       { ...deps, assembler },
-      { fields: prepared.fields, choice: judged.choice, basis: "manual" },
+      {
+        fields: prepared.fields,
+        choice: judged.choice,
+        reason: { basis: "manual" },
+      },
     );
     // 人が頼んだ監査(`manual`)を断る理由は、同じ PR の監査が先に足されたことだけである。
     if (!written.added) return { ok: false, reason: "already_audited" };

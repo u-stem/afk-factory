@@ -1,10 +1,10 @@
 import { judgeChangeRequest } from "@/server/domain/change-request";
+import type { FactorySettings } from "@/server/domain/factory-settings";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
 import {
   completedFindingCount,
-  FINDING_FIX_LIMIT,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
 import type { ReviewPostState } from "@/server/domain/review-post";
@@ -40,7 +40,7 @@ import {
  * - `head_unknown`: ファクトリーが最後に push したコミットの記録がない
  * - `minor_only`: 指摘を渡した回が2回以上ある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューの項目は確認待ちのまま、人が決める
  * - `questions_only`: 指摘を渡した回が1回だけある PR の再レビューの指摘が、`q` だけである。問いへの答えは人が読むので、渡さない。レビューの項目は確認待ちのまま、人が決める
- * - `limit_reached`: PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達している
+ * - `limit_reached`: PR の自動の修正が、上限(設定の `findingFixLimit`)に達している
  * - `before_handoff`: 指摘を渡す機能の前に終えたか、前に始めたレビューである
  *
  * 次の場合は、理由を書かずに、次の回にもう一度判断する(`window_expired` までの間)。
@@ -179,7 +179,10 @@ export function postStandingForHandoff(
 /** 記録だけから決める、指摘を渡す判断の材料。GitHub は読まない。 */
 export type HandoffRecordFacts = {
   readonly report: ReviewReport | null;
-  readonly settings: { readonly reviewFindingFix: boolean };
+  readonly settings: Pick<
+    FactorySettings,
+    "reviewFindingFix" | "findingFixLimit"
+  >;
   /** レビューの項目(R)の状態。 */
   readonly reviewStatus: WorkItemStatus;
   /** レビューした PR を作った項目。結べなければ null。 */
@@ -240,7 +243,7 @@ export type HandoffVerdict =
  *     - 渡した回が1回だけのとき(渡さなかった再レビューを挟んでもよい)は、`nits` か `imo` が1件でもあれば、`q` も含めて全件を渡す。`q` だけなら渡さない(`questions_only`)
  *     - 渡した回が2回以上のときは、`nits`、`imo`、`q` だけなら、渡さない(`minor_only`)
  * 11. 元の項目が、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
- * 12. PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達していない
+ * 12. PR の自動の修正が、上限(設定の `findingFixLimit`)に達していない
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
  *
  * @param facts 記録から読んだ材料。
@@ -325,7 +328,7 @@ export function judgeHandoffFromRecords(
     }
   }
   if (!acceptsRequests) return { kind: "wait" };
-  if (facts.rounds >= FINDING_FIX_LIMIT) {
+  if (facts.rounds >= facts.settings.findingFixLimit) {
     return { kind: "refuse", reason: "limit_reached" };
   }
   return {

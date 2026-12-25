@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
@@ -110,6 +111,7 @@ function round() {
       clock: systemClock,
       entry: "api",
     }),
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     proposals: createSqliteImprovementProposalStore(db),
     clock: { now: () => NOW },
     idGenerator: { generate: () => `proposal-${(ids += 1)}` },

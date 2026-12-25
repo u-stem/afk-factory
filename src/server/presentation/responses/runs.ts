@@ -16,7 +16,6 @@ import type {
 import { documentApproved } from "@/server/domain/gate-document";
 import {
   readsVerdict,
-  REREVIEW_LIMIT,
   rereviewsLeft,
 } from "@/server/domain/pull-request-review";
 import { reviewFlagReason } from "@/server/domain/review-flags";
@@ -64,8 +63,8 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     // 実行を始めたきっかけと、1つ前のレビューの版と、自動の再レビューをあと何回行えるか。画面と CLI が、再レビューの始まり方を伝える。
     trigger: view.trigger,
     followsHeadSha: view.followsHeadSha,
-    rereviewsLeft: rereviewsLeft(view.replyStreak),
-    rereviewLimit: REREVIEW_LIMIT,
+    rereviewsLeft: rereviewsLeft(view.replyStreak, view.rereviewLimit),
+    rereviewLimit: view.rereviewLimit,
     // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
     lineComments: view.lineComments,
     // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。

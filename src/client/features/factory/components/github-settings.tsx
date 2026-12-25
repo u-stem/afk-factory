@@ -16,6 +16,7 @@ import {
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
 import { AuditItemDestinationRow } from "@/client/features/factory/components/audit-item-destination-row";
+import { CountLimitRow } from "@/client/features/factory/components/count-limit-row";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
 import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-choice";
 import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
@@ -54,11 +55,12 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
 }
 
 /**
- * 「レビューの投稿」と「レビューの書き方」と「指摘の自動修正」の3つの行。投稿するか、どのレビューを下書きで書くか、指摘を自動で直すか。
+ * 「PR のレビュー」が入っている間だけ出す行。足せる数、投稿、書き方、再レビューと自動修正の回数を決める。
  *
- * 3つとも、押したか選んだらすぐ保存する。
+ * 投稿、書き方、指摘の自動修正は、押したか選んだらすぐ保存する。数の欄は、「保存」で保存する。
  */
-function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
+function ReviewPostingRows({ factory }: { factory: Factory }) {
+  const { settings } = factory;
   const posting = useFactorySwitch(
     "pullRequestReviewPosting",
     settings.pullRequestReviewPosting,
@@ -81,6 +83,11 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
 
   return (
     <>
+      <CountLimitRow
+        field="pullRequestOpenItemLimit"
+        description="PR から足した終わっていないレビューがこの数に達したら、減るまで足しません。"
+        factory={factory}
+      />
       <SwitchSettingRow
         title="レビューの投稿"
         description="レビューの結果をあなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼はしません。"
@@ -119,11 +126,21 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
           </p>
         </div>
       </SettingRow>
+      <CountLimitRow
+        field="rereviewLimit"
+        description="人の操作を挟まずに再レビューを続ける回数です。増やすと、上限で止まっていた PR の再レビューが始まることがあります。"
+        factory={factory}
+      />
       <SwitchSettingRow
         title="指摘の自動修正"
         description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直し、直した後にもう一度レビューします。レビューの投稿が切れていても直します。"
         checked={findingFix.checked}
         onCheckedChange={(next) => void findingFix.setChecked(next)}
+      />
+      <CountLimitRow
+        field="findingFixLimit"
+        description="この回数に達したら、自動では直しません。"
+        factory={factory}
       />
     </>
   );
@@ -162,6 +179,11 @@ function GitHubSettingRows({
         checked={issueIntake.checked}
         onCheckedChange={(next) => void issueIntake.setChecked(next)}
       />
+      <CountLimitRow
+        field="issueOpenItemLimit"
+        description="Issue から足した終わっていない項目がこの数に達したら、減るまで足しません。"
+        factory={factory}
+      />
       <IssueLabelRow
         prefix={settings.issueLabelPrefix}
         suffix={factory.issueLabelSuffix}
@@ -173,7 +195,7 @@ function GitHubSettingRows({
         checked={pullRequestReview.checked}
         onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
       />
-      {/* 投稿の2つの行と、指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
+      {/* PR から足せる数から、指摘の自動修正を続ける回数までの行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
       {/* 開いた画面では動かさず(initial={false})、スイッチを押したときだけ、高さごと出入りする。 */}
       {/* 畳み終えたときに、フォーカスが行き場を失っていないかを調べる。畳まれた行の中にあったフォーカスが、body へ落ちたままにしないため。 */}
       <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
@@ -181,11 +203,22 @@ function GitHubSettingRows({
           <HeightReveal key="review-posting">
             {/* 行どうしの線(最初の行の上の線を引かない決まり)が、この箱の中でも続くよう、箱の上の線は、中の箱が引く。 */}
             <div className="border-t border-border">
-              <ReviewPostingRows settings={settings} />
+              <ReviewPostingRows factory={factory} />
             </div>
           </HeightReveal>
         )}
       </AnimatePresence>
+      {/* 修正の回数の2つは、「PR のレビュー」が切れていても効くので、いつも出す。 */}
+      <CountLimitRow
+        field="ciFixLimit"
+        description="「人の依頼を挟まない修正の回数」にも数えるので、小さいほうで止まります。"
+        factory={factory}
+      />
+      <CountLimitRow
+        field="automatedRevisionLimit"
+        description="画面と CLI からの依頼を挟まずに、修正を続ける回数です。"
+        factory={factory}
+      />
       {/* 「PR 前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="PR 前のレビュー"
@@ -196,24 +229,39 @@ function GitHubSettingRows({
       {/* 「マージした PR の監査」は、PR のレビューとは別の設定で、ファクトリー自身の PR を見直す。ほかの設定の入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="マージした PR の監査"
-        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。危険度が高い PR は1日の数を限らずに、ほかは1日に1件を選びます。"
+        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。危険度が高い PR は1日の数を限らずに、ほかは「監査の抜き取りの1日の数」まで選びます。"
         checked={mergedAudit.checked}
         onCheckedChange={(next) => void mergedAudit.setChecked(next)}
       />
-      {/* 「改善案の作業項目の行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、「マージした PR の監査」の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
+      <CountLimitRow
+        field="auditOpenItemLimit"
+        description="終わっていない監査がこの数に達したら、減るまで自動では足しません。あなたが頼む監査は数の上限に掛かりません。"
+        factory={factory}
+      />
+      <CountLimitRow
+        field="auditDailySampleLimit"
+        description="危険度が高くない PR から、1日に選ぶ数です。"
+        factory={factory}
+      />
+      {/* 「改善案の作業項目の行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、監査の数の行の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
       <AuditItemDestinationRow
         destination={settings.auditItemDestination}
         products={products}
+      />
+      <CountLimitRow
+        field="improvementOpenItemLimit"
+        description="終わっていない提案がこの数に達したら、減るまで足しません。"
+        factory={factory}
       />
     </>
   );
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査、改善案の作業項目の行き先の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、PR 前のレビュー、マージした PR の監査、改善案の作業項目の行き先と、それぞれの回数と件数の上限の行を置く。
  *
- * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
- * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。
+ * ラベルの欄(`useSavedTextField`)と、回数と件数の上限の欄(`CountLimitRow`)は、「保存」で保存する。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
+ * PR から足せる数、レビューの投稿と書き方、再レビューの回数、指摘の自動修正とその回数の行は、「PR のレビュー」が入っている間だけ出す。
  * 改善案の作業項目の行き先は、選んだらすぐ保存する(`useFactoryChoice`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。`products` は、行き先の選択肢にする、生きているプロダクト。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。

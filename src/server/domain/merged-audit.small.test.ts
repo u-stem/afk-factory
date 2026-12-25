@@ -10,9 +10,10 @@ import { AUDIT_REVIEW_FINDINGS_FLOOR } from "@/server/domain/audit-review-findin
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import {
   AUDIT_BASES,
+  AUDIT_DAILY_SAMPLE_LIMIT,
   AUDIT_MAX_TRIES,
-  AUDIT_MIN_INTERVAL_MS,
   AUDIT_OPEN_ITEM_LIMIT,
+  AUDIT_SAMPLE_WINDOW_MS,
   AUDIT_WINDOW_MS,
   auditBasisOf,
   type AuditCandidate,
@@ -38,7 +39,6 @@ type PullRequestFinding = Extract<
   { review: "pull_request" }
 >;
 
-const NOW = new Date("2026-12-15T09:00:00.000Z");
 const MERGED = new Date("2026-12-14T09:00:00.000Z");
 
 function candidate(overrides: Partial<AuditCandidate> = {}): AuditCandidate {
@@ -88,8 +88,12 @@ describe("the limits of the audit", () => {
     expect(AUDIT_OPEN_ITEM_LIMIT).toBe(1);
   });
 
-  test("waits a little less than a day between two audits", () => {
-    expect(AUDIT_MIN_INTERVAL_MS).toBe(23 * 60 * 60 * 1000);
+  test("allows one sample in a day", () => {
+    expect(AUDIT_DAILY_SAMPLE_LIMIT).toBe(1);
+  });
+
+  test("counts the samples of a little less than a day", () => {
+    expect(AUDIT_SAMPLE_WINDOW_MS).toBe(23 * 60 * 60 * 1000);
   });
 });
 
@@ -175,67 +179,63 @@ describe("auditBasisOf", () => {
 });
 
 describe("mayAudit", () => {
-  const free = { openCount: 0, latestSampledAt: null, now: NOW };
+  const free = { openCount: 0, sampledCount: 0 };
+  const limits = {
+    openItems: AUDIT_OPEN_ITEM_LIMIT,
+    dailySamples: AUDIT_DAILY_SAMPLE_LIMIT,
+  };
+  const sample = { basis: "sample", limits } as const;
+  const highRisk = { basis: "high_risk", limits } as const;
 
   test("allows a sample when there is none yet", () => {
-    expect(mayAudit({ ...free, basis: "sample" })).toBe(true);
+    expect(mayAudit(sample, free)).toBe(true);
   });
 
   test("allows a high risk audit when there is none yet", () => {
-    expect(mayAudit({ ...free, basis: "high_risk" })).toBe(true);
+    expect(mayAudit(highRisk, free)).toBe(true);
   });
 
   test("refuses a sample while an audit is not finished", () => {
-    expect(mayAudit({ ...free, openCount: 1, basis: "sample" })).toBe(false);
+    expect(mayAudit(sample, { ...free, openCount: 1 })).toBe(false);
   });
 
   test("refuses a high risk audit while an audit is not finished", () => {
-    expect(mayAudit({ ...free, openCount: 1, basis: "high_risk" })).toBe(false);
+    expect(mayAudit(highRisk, { ...free, openCount: 1 })).toBe(false);
   });
 
-  test("refuses a sample within the interval of the last sample", () => {
-    expect(
-      mayAudit({
-        ...free,
-        basis: "sample",
-        latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
-      }),
-    ).toBe(false);
-  });
-
-  test("allows a sample exactly at the interval of the last sample", () => {
-    expect(
-      mayAudit({
-        ...free,
-        basis: "sample",
-        latestSampledAt: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
-      }),
-    ).toBe(true);
+  test("refuses a sample when one was added within the day", () => {
+    expect(mayAudit(sample, { ...free, sampledCount: 1 })).toBe(false);
   });
 
   test("allows a manual audit while an audit is not finished", () => {
-    expect(mayAudit({ ...free, openCount: 3, basis: "manual" })).toBe(true);
+    expect(mayAudit({ basis: "manual" }, { ...free, openCount: 3 })).toBe(true);
   });
 
-  test("allows a manual audit within the interval of the last sample", () => {
-    expect(
-      mayAudit({
-        ...free,
-        basis: "manual",
-        latestSampledAt: new Date(NOW.getTime() - 1),
-      }),
-    ).toBe(true);
+  test("allows a manual audit when a sample was added within the day", () => {
+    expect(mayAudit({ basis: "manual" }, { ...free, sampledCount: 1 })).toBe(
+      true,
+    );
   });
 
-  test("allows a high risk audit within the interval of the last sample", () => {
-    expect(
-      mayAudit({
-        ...free,
-        basis: "high_risk",
-        latestSampledAt: new Date(NOW.getTime() - 1),
-      }),
-    ).toBe(true);
+  test("allows a high risk audit when a sample was added within the day", () => {
+    expect(mayAudit(highRisk, { ...free, sampledCount: 1 })).toBe(true);
   });
+
+  test.each([
+    ["below both limits", 2, 1, true],
+    ["at the limit of the unfinished audits", 3, 1, false],
+    ["at the limit of the samples of a day", 2, 2, false],
+  ])(
+    "follows limits that were raised, %s",
+    (_name, openCount, sampledCount, allowed) => {
+      expect(
+        mayAudit(
+          { basis: "sample", limits: { openItems: 3, dailySamples: 2 } },
+          { openCount, sampledCount },
+        ),
+      ).toBe(allowed);
+    },
+  );
 });
 
 describe("chooseAudits", () => {

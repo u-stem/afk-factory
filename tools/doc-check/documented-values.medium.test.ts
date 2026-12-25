@@ -19,6 +19,7 @@ import {
   changeSizeFloorText,
   changeSizeRangeText,
 } from "@/server/domain/change-size";
+import { CI_FIX_LIMIT } from "@/server/domain/ci-repair";
 import { AUTOMATED_REVISION_LIMIT } from "@/server/domain/comment-intake";
 import {
   CI_RECHECK_MS,
@@ -26,6 +27,10 @@ import {
   CI_WAIT_CAP_MS,
 } from "@/server/domain/commit-checks";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
+import {
+  COUNT_LIMIT_RULES,
+  DEFAULT_COUNT_LIMIT_SETTINGS,
+} from "@/server/domain/count-limits";
 import { DESIGN_LIMITS } from "@/server/domain/design";
 import { DESIGN_REFUTATION_LIMITS } from "@/server/domain/design-refutation";
 import {
@@ -36,6 +41,7 @@ import {
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import { GATE_REDO_LIMITS } from "@/server/domain/gate-document";
 import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import { IMPROVEMENT_OPEN_ITEM_LIMIT } from "@/server/domain/improvement-proposal";
 import { INTERNAL_ERROR_SURGE_LIMITS } from "@/server/domain/internal-error-surge";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
@@ -43,12 +49,18 @@ import {
   ISSUE_SETTLE_WINDOW_MS,
 } from "@/server/domain/issue-intake";
 import { LEFTOVER_CHECK_DELAY_MS } from "@/server/domain/issue-leftover";
+import {
+  AUDIT_DAILY_SAMPLE_LIMIT,
+  AUDIT_OPEN_ITEM_LIMIT,
+} from "@/server/domain/merged-audit";
 import { MUTATION_TEST_LIMITS } from "@/server/domain/mutation-test";
+import { PATTERN_ROUTING_LIMITS } from "@/server/domain/pattern-routing";
 import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import { POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS } from "@/server/domain/post-merge";
 import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
 import {
   FINDING_FIX_LIMIT,
+  REREVIEW_LIMIT,
   REVIEW_OPEN_ITEM_LIMIT,
   REVIEW_REPORT_LIMITS,
 } from "@/server/domain/pull-request-review";
@@ -70,6 +82,7 @@ import {
   PRODUCTION_PORT,
   WORKTREE_PORT_COUNT,
 } from "@/server/infrastructure/listen-port";
+import { COUNT_LIMIT_TEXTS } from "@/shared/count-limit-text";
 import { GITHUB_INTAKE_FAILURE_TEXTS } from "@/shared/github-intake-failure-text";
 import { START_BLOCKER_LABELS } from "@/shared/run-labels";
 
@@ -244,7 +257,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ["docs/reference/mcp.md", `${startAfterMaxDays}日より先の日時は`],
   [
     "docs/guide/mcp.md",
-    `MCP から足せる、終わっていない項目は、${openItems}件までです`,
+    `MCP から足せる、終わっていない項目は、初めは${openItems}件までです`,
   ],
   [
     "src/shared/field-error-text.ts",
@@ -330,7 +343,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/auto-run.md",
-    `確認待ちの調査が${INVESTIGATION_REPORTED_LIMIT}件ある`,
+    `次の調査を控えるか | ${INVESTIGATION_REPORTED_LIMIT}件 |`,
   ],
   [
     "docs/guide/auto-run.md",
@@ -354,7 +367,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/pull-requests.md",
-    `修正が${AUTOMATED_REVISION_LIMIT}回続くと、受け取りを止めます`,
+    `初めは${AUTOMATED_REVISION_LIMIT}回で、設定の「人の依頼を挟まない修正の回数」`,
   ],
   [
     "docs/guide/pull-requests.md",
@@ -362,12 +375,15 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/pull-requests.md",
-    `レビューの項目が${REVIEW_OPEN_ITEM_LIMIT}件あると`,
+    `初めは${REVIEW_OPEN_ITEM_LIMIT}件で、設定の「PR から足せる数」`,
   ],
-  ["docs/guide/pull-requests.md", `続けて${FINDING_FIX_LIMIT}回まで直します`],
+  [
+    "docs/guide/pull-requests.md",
+    `初めは続けて${FINDING_FIX_LIMIT}回まで直します`,
+  ],
   [
     "docs/guide/stage-review.md",
-    `続けて直すのは、${FINDING_FIX_LIMIT}回までです`,
+    `続けて直すのは、初めは${FINDING_FIX_LIMIT}回までです`,
   ],
   [
     "docs/guide/stage-review.md",
@@ -383,11 +399,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/stage-requirements.md",
-    `頼めるのは、${GATE_REDO_LIMITS.limit}回までです`,
+    `頼めるのは、初めの設定では${GATE_REDO_LIMITS.limit}回までです`,
   ],
   [
     "docs/guide/stage-design.md",
-    `頼めるのは${GATE_REDO_LIMITS.limit}回までです`,
+    `頼めるのは、初めの設定では${GATE_REDO_LIMITS.limit}回までです`,
   ],
   ...(
     [
@@ -424,7 +440,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "docs/guide/issues.md",
-    `終わっていない項目が${issueOpenItems}件あると、減るまで足しません`,
+    `初めは${issueOpenItems}件で、設定の「Issue から足せる数」`,
   ],
   [
     "docs/guide/issues.md",
@@ -499,35 +515,89 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/guide/upgrading.md",
     `その後は${UPDATE_CHECK_INTERVAL_MS / MS_PER_MINUTE}分ごとに確かめます`,
   ],
-  [
-    "docs/guide/troubleshooting.md",
-    `Issue から${issueOpenItems}件、PR から${REVIEW_OPEN_ITEM_LIMIT}件あります`,
-  ],
   ["docs/guide/setup.md", `http://127.0.0.1:${production}`],
   ["docs/guide/safety.md", `access-keys/${production}`],
 
   // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/mcp.md",
-    `MCP の入口から足した、終わっていない作業項目は、${openItems}件までです`,
-  ],
-  [
-    "docs/reference/mcp.md",
-    `${openItems}件に達すると、\`add_work_item\` は \`too_many_open_items\``,
+    `初めは${openItems}件で、設定の「MCP」の「MCP から足せる数」`,
   ],
   [
     "docs/factory/limits.md",
-    `MCP の入口から足した、終わっていない項目の上限（${openItems}件）`,
+    `既定の${openItems}件なら、${openItems * PATTERN_ROUTING_LIMITS.budgetUsd}米ドルほどである`,
   ],
 
   // Issue から足せる、終わっていない項目の上限(`ISSUE_OPEN_ITEM_LIMIT`)
   [
     "docs/reference/issues.md",
-    `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までです`,
+    `初めは${issueOpenItems}件で、設定の「Issue から足せる数」`,
+  ],
+
+  // 回数と件数の上限の、初めの値(`count-limits.ts`)
+  [
+    "docs/reference/pull-request-reviews.md",
+    `初めは${REVIEW_OPEN_ITEM_LIMIT}件で、設定の「PR から足せる数」`,
   ],
   [
-    "docs/factory/limits.md",
-    `Issue から足した、終わっていない作業項目は、${issueOpenItems}件までにする`,
+    "docs/reference/pull-request-reviews.md",
+    `初めは${REREVIEW_LIMIT}回で、設定の「自動の再レビューを続ける回数」`,
+  ],
+  [
+    "docs/reference/pull-request-reviews.md",
+    `初めは${FINDING_FIX_LIMIT}回で、設定の「指摘の自動修正を続ける回数」`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `初めは${CI_FIX_LIMIT}回で、設定の「CI の失敗の修正の回数」`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `初めは${REREVIEW_LIMIT}回で、設定の「自動の再レビューを続ける回数」`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `初めは${FINDING_FIX_LIMIT}回で、設定の「指摘の自動修正を続ける回数」`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `初めは${AUTOMATED_REVISION_LIMIT}回で、設定の「人の依頼を挟まない修正の回数」`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `終わっていない提案は、初めは${IMPROVEMENT_OPEN_ITEM_LIMIT}件までです`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `終わっていない監査は、初めは${AUDIT_OPEN_ITEM_LIMIT}件までです`,
+  ],
+  [
+    "docs/reference/safety.md",
+    `抜き取りの監査は、初めは1日に${AUDIT_DAILY_SAMPLE_LIMIT}件です`,
+  ],
+  [
+    "docs/reference/change-requests.md",
+    `初めは${AUTOMATED_REVISION_LIMIT}回で、設定の「人の依頼を挟まない修正の回数」`,
+  ],
+  [
+    "docs/reference/change-requests.md",
+    `初めは${FINDING_FIX_LIMIT}回で、設定の「指摘の自動修正を続ける回数」`,
+  ],
+  [
+    "docs/reference/investigation.md",
+    `初めは${INVESTIGATION_REPORTED_LIMIT}件で、設定の「確認待ちの調査の上限」`,
+  ],
+  [
+    "docs/reference/audit.md",
+    `初めは${AUDIT_OPEN_ITEM_LIMIT}件で、設定の「終わっていない監査の数」`,
+  ],
+  [
+    "docs/reference/audit.md",
+    `抜き取りは、初めは1日に${AUDIT_DAILY_SAMPLE_LIMIT}件です`,
+  ],
+  [
+    "docs/reference/audit.md",
+    `設定の「監査の抜き取りの1日の数」で、${COUNT_LIMIT_RULES.find((rule) => rule.field === "auditDailySampleLimit")?.max}件まで変えられます`,
   ],
 
   // 読めなかったものを1行ずつ出す件数(`TOOLTIP_FAILURE_LIMIT`、`FAILURE_LIMIT`)
@@ -748,6 +818,30 @@ describe("the values that documents copy from the code", () => {
     "%s says: %s",
     (path, sentence) => {
       expect(documents.get(path ?? "")).toContain(sentence);
+    },
+  );
+});
+
+// 設定の案内の「回数と件数の上限」。題と、初めの値と、最大を、コードと突き合わせる。
+describe("the count limits in docs/reference/auto-run.md", () => {
+  test.each([...COUNT_LIMIT_RULES])(
+    "tell the title, the default and the highest value of $field",
+    async ({ field, max }) => {
+      const text = await Bun.file(
+        join(REPO_ROOT, "docs/reference/auto-run.md"),
+      ).text();
+      const { title, unit } = COUNT_LIMIT_TEXTS[field];
+      const value = DEFAULT_COUNT_LIMIT_SETTINGS[field];
+      const line = text
+        .split("\n")
+        .find(
+          (row) =>
+            row.includes(title) &&
+            row.includes(`${value}${unit}`) &&
+            row.includes(`${max}${unit}`),
+        );
+
+      expect(line).toBeDefined();
     },
   );
 });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
+import { COUNT_LIMIT_KEYS } from "@/server/domain/count-limits";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { Metrics } from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
@@ -537,6 +538,8 @@ const CASES: readonly Case[] = [
       fixLimit: SETTING_HIDDEN,
       limitDefaults:
         "The defaults and the ranges of the limits of the stages; they only go with the settings, which this entry does not return (docs/development/entries.md).",
+      countLimitDefaults:
+        "The defaults of the limits on the counts; they only go with the settings, which this entry does not return (docs/development/entries.md).",
       issueLabelSuffix:
         "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       defaultCommitSignature:
@@ -593,6 +596,9 @@ const CASES: readonly Case[] = [
       budgetUsd: SETTING_HIDDEN,
       ...Object.fromEntries(
         STAGE_LIMIT_KEYS.map((key) => [key, SETTING_HIDDEN]),
+      ),
+      ...Object.fromEntries(
+        COUNT_LIMIT_KEYS.map((key) => [key, SETTING_HIDDEN]),
       ),
       usageThresholdPercent: SETTING_HIDDEN,
       weeklyUsageThresholdPercent: SETTING_HIDDEN,

@@ -219,7 +219,7 @@ const MAYBE_SENT: readonly GhFailure[] = [
  * PR の変更か、取り込み先の新しい変更との組み合わせが原因の失敗は、修正の依頼(`auto_ci`)を並べる。直すのは、修正の実行である。
  * - 組み合わせが原因のときは、修正の実行が、既定のブランチを取り込んでから直す(`needsBaseForCi`)。並べ方は、どちらも同じである
  * - 依頼と、失敗の状態(`fixing`)は、1つのトランザクションで書く。途中でサーバーが止まっても、2回並べないため
- * - 続けて直すのは、人の依頼を挟まずに `CI_FIX_LIMIT` 回までである。数は、依頼の記録から数える(`ciFixStreak`)
+ * - 続けて直すのは、人の依頼を挟まずに、設定の `ciFixLimit` の回数までである。数は、依頼の記録から数える(`ciFixStreak`)
  * - 結果は、依頼と実行の記録から決める(`judgeCiFix`)。取り下げたか、push せずに終わったら、人に渡す。並べ直さない
  * - 並んだままの依頼は、人が動く理由ができるか、CI がもう落ちていなければ、取り下げて、見つけた所に戻す
  *
@@ -495,9 +495,10 @@ function holdOf(
   try {
     const item = deps.workItems.findById(run.workItemId);
     if (item === undefined) return "item_gone";
+    const { autoRun, ciFixLimit } = deps.settings.get();
     return judgeCiRepair({
       kind: run.workItemKind,
-      autoRun: deps.settings.get().autoRun,
+      autoRun,
       defaultBranch: run.defaultBranch,
       baseRefName: pullRequest.baseRefName,
       headSha,
@@ -509,6 +510,7 @@ function holdOf(
       ciFixes: ciFixStreak(
         deps.changeRequests.listMarksByPullRequest(run.workItemId, run.id),
       ),
+      ciFixLimit,
       queued:
         queue === "any" &&
         deps.changeRequests.findQueued(run.workItemId) !== undefined,

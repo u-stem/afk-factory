@@ -59,9 +59,9 @@ export const AUDIT_WINDOW_MS = 14 * DAY_MS;
 /**
  * 監査を足した理由の値。
  *
- * - `sample`: 1日に1件の抜き取り。足す間隔の下限(`AUDIT_MIN_INTERVAL_MS`)を掛ける
- * - `high_risk`: 危険度が高い PR。間隔の下限を掛けない
- * - `manual`: 人が、1件の PR の監査を頼んだ。終わっていない監査の数の上限(`AUDIT_OPEN_ITEM_LIMIT`)にも、間隔の下限にも掛けない
+ * - `sample`: 抜き取り。1日の数の上限(設定の `auditDailySampleLimit`)を掛ける
+ * - `high_risk`: 危険度が高い PR。1日の数の上限を掛けない
+ * - `manual`: 人が、1件の PR の監査を頼んだ。終わっていない監査の数の上限(設定の `auditOpenItemLimit`)にも、1日の数の上限にも掛けない
  */
 export const AUDIT_BASES = ["sample", "high_risk", "manual"] as const;
 
@@ -78,23 +78,50 @@ export function isAuditBasis(value: unknown): value is AuditBasis {
 }
 
 /**
- * 終わっていない、監査の作業項目の数の上限。ファクトリーが足す監査(`sample` と `high_risk`)に掛ける。
+ * 終わっていない、監査の作業項目の数の上限の既定。設定で変えられる(`count-limits.ts`)。ファクトリーが足す監査(`sample` と `high_risk`)に掛ける。
  *
- * 人が前の監査の結果を読み終える前に、次の監査を足さないため。
- * 危険度が高い PR の監査も、これに従うので、1件ずつ進む。
+ * 人が前の監査の結果を読み終える前に、次の監査で積まないため。
+ * 危険度が高い PR の監査も、これに従うので、既定では1件ずつ進む。
  * 人が頼んだ監査(`manual`)は、この上限に掛けない。ただし、終わっていない間は、この数に入る。
  */
 export const AUDIT_OPEN_ITEM_LIMIT = 1;
 
 /**
- * 抜き取りの監査(`sample`)を足す間隔の下限(ミリ秒)。前の抜き取りを足した時刻から数える。
+ * 抜き取りの監査(`sample`)の、1日の数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
- * 危険度が高い PR の監査(`high_risk`)と、人が頼んだ監査(`manual`)には、掛けない。この2つは、この間隔の起点にもならない。
- * 回の間隔(1時間)は、この下限よりずっと短いので、下限が切れた直後の回で足せる。
- * 24時間より少し短くするのは、足す時刻が回ごとにずれても、1日1件の枠を飛ばさないため。
- * サーバーを起こし直しても、この間隔の中では、2件目を足さない。
+ * 1日は、過去の `AUDIT_SAMPLE_WINDOW_MS` の間である。
+ * 危険度が高い PR の監査(`high_risk`)と、人が頼んだ監査(`manual`)には、掛けず、数にも入れない。
  */
-export const AUDIT_MIN_INTERVAL_MS = 23 * HOUR_MS;
+export const AUDIT_DAILY_SAMPLE_LIMIT = 1;
+
+/**
+ * 抜き取りの監査の1日の数を数える長さ(ミリ秒)。今から、この長さをさかのぼった時刻より後に足したものを数える。設定にはしない。
+ *
+ * 回の間隔(1時間)は、この長さよりずっと短いので、枠が空いた直後の回で足せる。
+ * 24時間より少し短くするのは、足す時刻が回ごとにずれても、1日の枠を飛ばさないため。
+ * 足した時刻の記録から数えるので、サーバーを起こし直しても、上限を超えて足さない。
+ */
+export const AUDIT_SAMPLE_WINDOW_MS = 23 * HOUR_MS;
+
+/** ファクトリーが足す監査に掛ける、数の上限。設定から作る。 */
+export type AuditLimits = {
+  /** 終わっていない監査の数。 */
+  readonly openItems: number;
+  /** 抜き取りの1日の数。 */
+  readonly dailySamples: number;
+};
+
+/**
+ * 監査を足す理由と、その理由に掛ける上限。
+ *
+ * 人が頼んだ監査は、上限に掛けないので、上限を持たない。
+ */
+export type AuditReason =
+  | { readonly basis: Extract<AuditBasis, "manual"> }
+  | {
+      readonly basis: Exclude<AuditBasis, "manual">;
+      readonly limits: AuditLimits;
+    };
 
 /** 作業項目の説明に入れる、元の項目の説明の長さの上限(コードポイントの数)。説明全体の上限(10,000)に収めるため。 */
 const ORIGINAL_DESCRIPTION_MAX = 2500;
@@ -201,7 +228,9 @@ export function highestRisk(
  * @param risk PR の危険度(`AuditCandidate.risk`)。記録がなければ null。
  * @returns 危険度の段階が高なら `high_risk`。それ以外は `sample`。
  */
-export function auditBasisOf(risk: RiskAssessment | null): AuditBasis {
+export function auditBasisOf(
+  risk: RiskAssessment | null,
+): Exclude<AuditBasis, "manual"> {
   return risk?.tier === "high" ? "high_risk" : "sample";
 }
 
@@ -209,26 +238,22 @@ export function auditBasisOf(risk: RiskAssessment | null): AuditBasis {
  * 監査の作業項目を足してよい状態かを答える。対象の中身は見ない。
  *
  * 次を満たすときだけ足してよい。
- * - 足す理由が `manual` なら、いつでも足してよい。人が頼んだ1件なので、数にも間隔にも掛けない
- * - 終わっていない監査が、`AUDIT_OPEN_ITEM_LIMIT` 件に達していない。`sample` と `high_risk` に掛ける
- * - 足す理由が `sample` なら、前の抜き取りを足した時刻から、`AUDIT_MIN_INTERVAL_MS` が過ぎている。前の抜き取りがなければ、掛けない。`high_risk` には掛けない
+ * - 足す理由が `manual` なら、いつでも足してよい。人が頼んだ1件なので、数の上限に掛けない
+ * - 終わっていない監査が、上限の数に達していない。`sample` と `high_risk` に掛ける
+ * - 足す理由が `sample` なら、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した抜き取りが、1日の数の上限に達していない。`high_risk` には掛けない
  *
- * @param state `openCount` は終わっていない監査の数。`latestSampledAt` は前の抜き取りを足した時刻で、なければ null。`basis` は足す理由。`now` は今の時刻。
+ * @param reason 足す理由と、掛ける上限。
+ * @param state `openCount` は終わっていない監査の数。`sampledCount` は、過去の `AUDIT_SAMPLE_WINDOW_MS` の間に足した抜き取りの数。
  */
-export function mayAudit(state: {
-  readonly openCount: number;
-  readonly latestSampledAt: Date | null;
-  readonly basis: AuditBasis;
-  readonly now: Date;
-}): boolean {
-  if (state.basis === "manual") return true;
-  if (state.openCount >= AUDIT_OPEN_ITEM_LIMIT) return false;
-  if (state.basis === "high_risk" || state.latestSampledAt === null) {
-    return true;
-  }
+export function mayAudit(
+  reason: AuditReason,
+  state: { readonly openCount: number; readonly sampledCount: number },
+): boolean {
+  if (reason.basis === "manual") return true;
+  if (state.openCount >= reason.limits.openItems) return false;
   return (
-    state.now.getTime() - state.latestSampledAt.getTime() >=
-    AUDIT_MIN_INTERVAL_MS
+    reason.basis === "high_risk" ||
+    state.sampledCount < reason.limits.dailySamples
   );
 }
 

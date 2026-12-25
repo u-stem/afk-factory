@@ -78,6 +78,18 @@ const ALL_CHANGED: FactorySettings = {
   prePrFixTimeMinutes: 30,
   claimCheckBudgetUsd: 1,
   claimCheckTimeMinutes: 6,
+  findingFixLimit: 5,
+  rereviewLimit: 4,
+  ciFixLimit: 1,
+  automatedRevisionLimit: 6,
+  gateRedoLimit: 3,
+  mcpOpenItemLimit: 30,
+  issueOpenItemLimit: 40,
+  pullRequestOpenItemLimit: 5,
+  reportedInvestigationLimit: 2,
+  improvementOpenItemLimit: 2,
+  auditOpenItemLimit: 3,
+  auditDailySampleLimit: 4,
 };
 
 function history() {
@@ -139,6 +151,22 @@ describe("createSqliteFactorySettingsRepository", () => {
     repository.update({ budgetUsd: 20 }, "api");
 
     expect(repository.get().designBudgetUsd).toBe(8);
+  });
+
+  test("keeps a change of a count limit, and its way back to the default, in the history", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    repository.update({ mcpOpenItemLimit: 40 }, "api");
+    const changed = repository.get().mcpOpenItemLimit;
+    repository.update({ mcpOpenItemLimit: 20 }, "api");
+
+    expect([changed, repository.get().mcpOpenItemLimit]).toEqual([40, 20]);
+    expect(history()).toMatchObject([
+      { key: "mcpOpenItemLimit", before: 40, after: 20 },
+      { key: "mcpOpenItemLimit", before: 20, after: 40 },
+    ]);
   });
 
   test("keeps a change of a stage limit in the history", () => {
