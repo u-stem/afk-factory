@@ -108,7 +108,7 @@ const COMMAND_PLACES: Readonly<Record<string, Place>> = {
   "keep-issue": written("issues", "afkctl keep-issue"),
   delete: "reference",
   restore: "reference",
-  metrics: "reference",
+  metrics: written("cli", "afkctl metrics"),
   failures: "reference",
   audits: "reference",
   history: "reference",

@@ -1,4 +1,5 @@
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
+import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
 type PullRequestGroup =
   Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
@@ -375,6 +376,21 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     modelCalls: SOME_MODEL_CALLS,
     sendBacks: NO_SEND_BACKS,
     byAspect: NO_ASPECTS,
+    internalErrors: {
+      count: 0,
+      recording: "full",
+      since: "2026-11-01T00:00:00.000Z",
+    },
+    unexpectedStops: {
+      count: 0,
+      recording: "full",
+      since: "2026-11-01T00:00:00.000Z",
+    },
+    stopReasons: {
+      counts: stopReasonCounts({ checks_failed: 1 }),
+      awaitedInputCount: 0,
+    },
+    internalErrorGroups: { rows: [], others: null },
     ...overrides,
   };
 }
@@ -405,10 +421,11 @@ export function emptyMetrics(): Metrics {
     costUsdPerMerge: null,
     activeMsPerMerge: null,
     modelCalls: NO_MODEL_CALLS,
+    stopReasons: { counts: stopReasonCounts(), awaitedInputCount: 0 },
   });
 }
 
-// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を持たない。
+// 区切りの数字は、期間だけの欄(サーバーの `PeriodOnlyMetric`)を持たない。
 function withoutBreakdown(
   full: Metrics,
 ): MetricsSeries["buckets"][number]["metrics"] {
@@ -418,6 +435,8 @@ function withoutBreakdown(
     modelCalls: _modelCalls,
     sendBacks: _sendBacks,
     byAspect: _byAspect,
+    stopReasons: _stopReasons,
+    internalErrorGroups: _internalErrorGroups,
     ...series
   } = full;
   return series;

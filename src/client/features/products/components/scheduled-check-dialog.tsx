@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import { Switch } from "@/client/components/ui/switch";
-import type { ScheduledCheckRow } from "@/client/features/products/api/products-api";
+import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { ScheduledCheckText } from "@/client/features/products/components/scheduled-check-command";
 import { useScheduledCheckForm } from "@/client/features/products/hooks/use-scheduled-check-form";
 import {
@@ -126,22 +126,20 @@ function FieldBox({
 }
 
 /**
- * 定期の確認の流し方を決めるダイアログ。プロダクトの設定の画面の「定期の確認」の行の「設定」か「変更」から開く。
+ * 定期の確認の流し方を決めるダイアログ。定期の確認の画面の、行を開いた中の「設定」か「変更」から開く。
  *
  * コマンドと頼みは、設定のファイルにあるので、読むだけで出す。保存すると、見せているコマンドを認めたことになる。
  * 流すか、間隔、曜日か日、時刻、gh のログインを渡すかを決める。流すことと、渡すことは、初めは切である。
  * ⌘ + Enter(Apple 以外は Ctrl + Enter)で保存する。
- * 行の中ではなく、節に1つ置く。開いている間に行が替わるか消えても、入力と、断られた理由を残すため。
+ * 行の中ではなく、画面に1つ置く。開いている間に行が替わるか消えても、入力と、断られた理由を残すため。
  */
 export function ScheduledCheckDialog({
-  productId,
   row,
   dialog,
   onFocusLost,
 }: {
-  productId: string;
   /** 開いたときの行。 */
-  row: ScheduledCheckRow;
+  row: ProductScheduledCheckRow;
   dialog: ReturnType<typeof useScreenDialog>;
   /** 閉じたときに、開いたボタンがもうなければ、フォーカスを移す。 */
   onFocusLost: () => void;
@@ -149,7 +147,7 @@ export function ScheduledCheckDialog({
   const { open, setOpen, restoreFocusOr, discardFocusReturn } = dialog;
   const form = useScheduledCheckForm({
     open,
-    productId,
+    productId: row.product.id,
     row,
     close: () => setOpen(false),
     restoreFocus: () => restoreFocusOr(onFocusLost),

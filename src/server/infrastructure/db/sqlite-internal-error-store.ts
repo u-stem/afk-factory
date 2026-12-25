@@ -1,12 +1,10 @@
 import { and, eq, gte, lt, ne, sql } from "drizzle-orm";
 
-import type {
-  InternalErrorCount,
-  InternalErrorStore,
-} from "@/server/application/ports/internal-error-store";
+import type { InternalErrorStore } from "@/server/application/ports/internal-error-store";
 import {
   INTERNAL_ERROR_KIND_LIMIT,
   internalErrorBucket,
+  type InternalErrorCount,
   isInternalErrorKind,
   isInternalErrorSource,
   OTHER_INTERNAL_ERROR,
@@ -14,12 +12,10 @@ import {
 import {
   advanceFailureRecording,
   beginFailureRecording,
+  failureRecordedSince,
 } from "@/server/infrastructure/db/failure-recording";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import {
-  failureRecording,
-  internalErrorCounts,
-} from "@/server/infrastructure/db/schema";
+import { internalErrorCounts } from "@/server/infrastructure/db/schema";
 
 // `failure_recording` の、内部エラーの行。
 const SUBJECT = "internal_errors";
@@ -43,12 +39,7 @@ export function createSqliteInternalErrorStore(
     beginRecording(at) {
       beginFailureRecording(db, SUBJECT, at);
     },
-    recordedSince: () =>
-      db
-        .select({ since: failureRecording.since })
-        .from(failureRecording)
-        .where(eq(failureRecording.subject, SUBJECT))
-        .get()?.since ?? null,
+    recordedSince: () => failureRecordedSince(db, SUBJECT),
     add({ at, source, kind }) {
       const bucketStart = new Date(internalErrorBucket(at.getTime()));
       // 種類の数を読んでから書くので、書く鍵を先に取る。

@@ -20,7 +20,7 @@ export type PageTab = {
 /**
  * ページの見出しの下に置くタブの並び。タブは、画面を移るリンクである。
  *
- * 作業項目の詳細(説明、状況、作業ログ)、作業項目の一覧(要対応、自動、保留、終了)、設定(全般、エージェント、GitHub、通知、MCP)、統計(PR、レビュー)で使う。タブは2つ以上で、それぞれ同じページの子のルートにする。
+ * 作業項目の詳細(説明、状況、作業ログ)、作業項目の一覧(要対応、自動、保留、終了)、設定(全般、エージェント、GitHub、通知、MCP)、統計(PR、レビューなど)で使う。タブは2つ以上で、それぞれ同じページの子のルートにする。
  * 名前の後ろに、数を添えられる(`PageTab` の `count`)。数の代わりに、小さな点も付けられる(`mark`)。
  * タブをまたいで残る、ページの枠に置く。
  * 選ばれているタブの下線は、選んだタブへ滑って移る。
@@ -49,7 +49,8 @@ export function PageTabs({
     <LayoutGroup id={layoutGroupId}>
       <nav aria-label={label} className="border-b border-border">
         {/* 最初のタブの文字を、見出しの左端に揃えるため。押せる範囲と地は、その分だけ左へはみ出す。 */}
-        <ul className="-mb-px -ml-3 flex gap-1">
+        {/* 狭い幅では、タブの間を空けない。統計の6つのタブを、幅 375 の1行に収めるため。 */}
+        <ul className="-mb-px -ml-3 flex sm:gap-1">
           {tabs.map((tab, index) => {
             const selected = index === current;
             // 選ばれているタブがフォーカスを受ける、移る前の画面。ほかのタブすべてで、空白で区切る(`decideArrivalFocus`)。

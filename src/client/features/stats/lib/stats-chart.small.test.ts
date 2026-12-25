@@ -198,8 +198,8 @@ describe("parseTrendMetric", () => {
     expect(parseTrendMetric("nope")).toBeUndefined();
   });
 
-  test("knows the eight numbers of the two tabs", () => {
-    expect(TREND_METRIC_IDS).toHaveLength(8);
+  test("knows the numbers of the three tabs", () => {
+    expect(TREND_METRIC_IDS).toHaveLength(11);
   });
 });
 
@@ -471,9 +471,9 @@ describe("trendModel of the stopped runs", () => {
   };
 
   test("sizes a bar by the runs that started", () => {
-    expect(barsOf(series, "stoppedRuns").bars.map((bar) => bar.total)).toEqual([
-      3, 0,
-    ]);
+    expect(barsOf(series, "stoppedRuns").bars.map((bar) => bar?.total)).toEqual(
+      [3, 0],
+    );
   });
 
   test("puts the runs that stopped in the accent part", () => {
@@ -489,7 +489,7 @@ describe("trendModel of the stopped runs", () => {
   });
 
   test("names the part that did not stop in the legend", () => {
-    expect(barsOf(series, "stoppedRuns").legend.rest).toBe("そのほかの実行");
+    expect(barsOf(series, "stoppedRuns").legend?.rest).toBe("そのほかの実行");
   });
 
   test("is empty when no run started", () => {
@@ -664,7 +664,7 @@ const REVIEW_DAYS: MetricsSeries = {
 describe("trendModel of the review count", () => {
   test("sizes a bar by the number of reviews", () => {
     expect(
-      barsOf(REVIEW_DAYS, "reviewCount").bars.map((bar) => bar.total),
+      barsOf(REVIEW_DAYS, "reviewCount").bars.map((bar) => bar?.total),
     ).toEqual([0, 5, 1]);
   });
 
@@ -783,7 +783,7 @@ describe("trendModel of the reviews without findings", () => {
 
   test("sizes a bar by the reviews whose findings were counted", () => {
     expect(
-      barsOf(series, "withoutFindings").bars.map((bar) => bar.total),
+      barsOf(series, "withoutFindings").bars.map((bar) => bar?.total),
     ).toEqual([3, 0]);
   });
 
@@ -802,7 +802,7 @@ describe("trendModel of the reviews without findings", () => {
   });
 
   test("names the part with findings in the legend", () => {
-    expect(barsOf(series, "withoutFindings").legend.rest).toBe(
+    expect(barsOf(series, "withoutFindings").legend?.rest).toBe(
       "指摘のあるレビュー",
     );
   });
@@ -832,7 +832,7 @@ describe("trendModel of the reviews with a MUST", () => {
   });
 
   test("names the part without a MUST in the legend", () => {
-    expect(barsOf(series, "withMust").legend.rest).toBe("MUST のないレビュー");
+    expect(barsOf(series, "withMust").legend?.rest).toBe("MUST のないレビュー");
   });
 
   test("is empty when no review was counted", () => {
@@ -876,5 +876,109 @@ describe("trendValues", () => {
         "costUsdPerMerge",
       ),
     ).toEqual([1.5, null]);
+  });
+});
+
+describe("a count with a record", () => {
+  const SINCE = "2026-12-11T03:00:00.000Z";
+  const none = { count: null, recording: "none", since: SINCE } as const;
+  const full = (count: number) =>
+    ({ count, recording: "full", since: SINCE }) as const;
+  const partial = (count: number) =>
+    ({ count, recording: "partial", since: SINCE }) as const;
+
+  function errorDays(
+    ...counts: readonly ReturnType<
+      typeof full | typeof partial | (() => typeof none)
+    >[]
+  ): MetricsSeries {
+    return {
+      by: "day",
+      buckets: counts.map((internalErrors, index) => {
+        const day = `2026-12-${10 + index}`;
+        return metricsBucket(day, day, { internalErrors });
+      }),
+    };
+  }
+
+  const MIXED = errorDays(none, partial(2), full(0), full(8));
+
+  test("draws no bar for a bucket without a record", () => {
+    expect(
+      barsOf(MIXED, "internalErrors").bars.map((bar) => bar?.total),
+    ).toEqual([undefined, 2, 0, 8]);
+  });
+
+  test("fills a bar with one color", () => {
+    expect(barsOf(MIXED, "internalErrors").bars.at(-1)).toEqual({
+      total: 8,
+      accent: 8,
+      rest: 0,
+      accentPercent: 100,
+      restPercent: 0,
+    });
+  });
+
+  test("has no legend", () => {
+    expect(barsOf(MIXED, "internalErrors").legend).toBeUndefined();
+  });
+
+  test("tells a bucket without a record from one with no errors", () => {
+    expect(
+      barsOf(MIXED, "internalErrors").buckets.map((one) => one.cells),
+    ).toEqual([["記録なし"], ["2件以上"], ["0件"], ["8件"]]);
+  });
+
+  test("speaks of a bucket without a record", () => {
+    expect(barsOf(MIXED, "internalErrors").buckets[0]?.spoken).toBe(
+      "12月10日、内部エラー 記録なし",
+    );
+  });
+
+  test("gives the small trend no value for a bucket without a record", () => {
+    expect(trendValues(MIXED, "internalErrors")).toEqual([null, 2, 0, 8]);
+  });
+
+  test("is drawn as bars", () => {
+    expect(trendFormOf("internalErrors")).toBe("bars");
+  });
+
+  test.each([
+    ["no error", errorDays(full(0)), "この期間に内部エラーはありません。"],
+    [
+      "no record",
+      errorDays(none, none),
+      "この期間は、記録を始める前か、保存の期限を過ぎています。",
+    ],
+    [
+      "no error in the part with a record",
+      errorDays(none, partial(0), full(0)),
+      "12月11日からの記録に、内部エラーはありません。",
+    ],
+  ])("says what an empty chart means (%s)", (_case, series, text) => {
+    const model = barsOf(series, "internalErrors");
+
+    expect([model.empty, model.texts.empty]).toEqual([true, text]);
+  });
+
+  test("charts the runs that failed or stopped", () => {
+    const series: MetricsSeries = {
+      by: "day",
+      buckets: [
+        metricsBucket("2026-12-13", "2026-12-13", {
+          stoppedRuns: { numerator: 2, denominator: 5 },
+        }),
+      ],
+    };
+
+    expect(barsOf(series, "stoppedRunCount").buckets[0]?.lines).toEqual([
+      { name: "作業の失敗か停止", value: "2件" },
+    ]);
+  });
+
+  test("says there were no buckets to chart without failing", () => {
+    expect(
+      barsOf({ by: "day", buckets: [] }, "unexpectedStops").texts.empty,
+    ).toBe("この期間に予期しない停止はありません。");
   });
 });

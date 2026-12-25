@@ -8,11 +8,15 @@ import {
   COMMAND_CHANGED_TITLE,
   runScheduledCheckFailureMessage,
   saveScheduledCheckFailureMessage,
+  scheduledCheckAttentionText,
+  scheduledCheckDescription,
   scheduledCheckDraftOf,
   scheduledCheckKey,
+  scheduledCheckNoteText,
   scheduledCheckProgressTexts,
   scheduledCheckStateText,
   scheduledCheckSubject,
+  scheduledCheckSwitchText,
   scheduleOfDraft,
 } from "@/client/features/products/lib/scheduled-check-form";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
@@ -143,29 +147,34 @@ describe("how a check went", () => {
   const NOW = new Date(2026, 11, 7, 12, 0);
   const LATER = new Date(2026, 11, 7, 18, 0).toISOString();
   const EARLIER = new Date(2026, 11, 6, 9, 5).toISOString();
-  const IDLE = { nextDueAt: LATER, activity: null, last: null } as const;
+  const IDLE = {
+    nextDueAt: LATER,
+    activity: null,
+    last: null,
+    block: null,
+  } as const;
   const READY = { state: "ready", setting: SETTING, progress: IDLE } as const;
 
   test.each([
-    ["passed", null, "12月6日 9:05、問題なし"],
-    ["item_added", null, "12月6日 9:05、作業項目を足した"],
-    ["previous_open", null, "12月6日 9:05、前の項目が終わっていない"],
-    ["same_as_declined", null, "12月6日 9:05、前に見送った問題と同じ"],
-    ["problem", null, "12月6日 9:05、問題あり"],
-    ["unverified", null, "12月6日 9:05、確かめられなかった"],
+    ["passed", null, "前：12月6日 9:05、問題なし"],
+    ["item_added", null, "前：12月6日 9:05、作業項目を足した"],
+    ["previous_open", null, "前：12月6日 9:05、前の項目が終わっていない"],
+    ["same_as_declined", null, "前：12月6日 9:05、前に見送った問題と同じ"],
+    ["problem", null, "前：12月6日 9:05、問題あり"],
+    ["unverified", null, "前：12月6日 9:05、確かめられなかった"],
     [
       "cannot_run",
       "timed_out",
-      "12月6日 9:05、動かせない（setup かコマンドが、時間の上限を超えた）",
+      "前：12月6日 9:05、動かせない（setup かコマンドが、時間の上限を超えた）",
     ],
     [
       "cannot_run",
       "not_started",
-      "12月6日 9:05、動かせない（コマンドを起動できなかった）",
+      "前：12月6日 9:05、動かせない（コマンドを起動できなかった）",
     ],
-    ["interrupted", null, "12月6日 9:05、途切れた"],
+    ["interrupted", null, "前：12月6日 9:05、途切れた"],
     // 前の版が残した結果。
-    ["failed", null, "12月6日 9:05、失敗"],
+    ["failed", null, "前：12月6日 9:05、失敗"],
   ] as const)("tells the last result (%s, %p)", (outcome, reason, expected) => {
     const last = { finishedAt: EARLIER, outcome, reason };
 
@@ -178,7 +187,7 @@ describe("how a check went", () => {
   });
 
   test.each([
-    ["the next time", READY, "18:00"],
+    ["the next time", READY, "次：18:00"],
     [
       "a time that came",
       { ...READY, progress: { ...IDLE, nextDueAt: EARLIER } },
@@ -243,20 +252,156 @@ describe("how a check went", () => {
   });
 });
 
+describe("what needs the user", () => {
+  const PROGRESS = {
+    nextDueAt: null,
+    activity: null,
+    last: null,
+    block: null,
+  } as const;
+  const READY = {
+    state: "ready",
+    setting: SETTING,
+    progress: PROGRESS,
+  } as const;
+  const OFF = { ...SETTING, enabled: false };
+  const CANNOT_RUN = { ...PROGRESS, block: "cannot_run" } as const;
+
+  test.each([
+    ["nothing", READY, null],
+    [
+      "a changed command",
+      { ...READY, state: "command_changed" },
+      COMMAND_CHANGED_TITLE,
+    ],
+    [
+      "a wrong file, before how the last round went",
+      { ...READY, state: "config_invalid", progress: CANNOT_RUN },
+      "設定のファイルの形が正しくないので流れません",
+    ],
+    [
+      "a file that cannot be read",
+      { ...READY, state: "config_unreadable" },
+      "設定のファイルがないか、読めません",
+    ],
+    [
+      "a check that could not be run",
+      { ...READY, progress: CANNOT_RUN },
+      "確認を動かせませんでした",
+    ],
+    [
+      "a check that stays unverified, even after a later result",
+      {
+        ...READY,
+        progress: {
+          ...PROGRESS,
+          block: "unverified",
+          last: {
+            finishedAt: "2026-12-06T00:05:00.000Z",
+            outcome: "interrupted",
+            reason: null,
+          },
+        },
+      },
+      "つながらないなどで、確かめられていません",
+    ],
+    [
+      "a command that came back, until the notice ends",
+      { ...READY, progress: { ...PROGRESS, block: "command_changed" } },
+      "設定のファイルは直っています。まもなく知らせが消えます",
+    ],
+    [
+      "a file that was put right, until the notice ends",
+      { ...READY, progress: { ...PROGRESS, block: "config_invalid" } },
+      "設定のファイルは直っています。まもなく知らせが消えます",
+    ],
+    [
+      "a changed command whose file is not read yet",
+      {
+        ...READY,
+        state: "config_unread",
+        progress: { ...PROGRESS, block: "command_changed" },
+      },
+      COMMAND_CHANGED_TITLE,
+    ],
+    [
+      "a check that is off",
+      { state: "command_changed", setting: OFF, progress: CANNOT_RUN },
+      null,
+    ],
+    [
+      "a check that left the file",
+      { ...READY, state: "not_in_config", progress: CANNOT_RUN },
+      null,
+    ],
+    [
+      "a check without a setting",
+      { state: "unset", setting: null, progress: null },
+      null,
+    ],
+  ] as const)("is told for %s", (_case, row, expected) => {
+    expect(scheduledCheckAttentionText(row)).toBe(expected);
+  });
+
+  test("is written on the closed row, or else why the check cannot be used", () => {
+    expect([
+      scheduledCheckNoteText({ ...READY, progress: CANNOT_RUN }),
+      scheduledCheckNoteText({
+        ...READY,
+        state: "config_unread",
+        progress: CANNOT_RUN,
+      }),
+      scheduledCheckNoteText({ ...READY, state: "config_unread" }),
+      scheduledCheckNoteText({ ...READY, state: "not_in_config" }),
+      scheduledCheckNoteText(READY),
+      scheduledCheckNoteText({
+        state: "unset",
+        setting: null,
+        progress: null,
+      }),
+    ]).toEqual([
+      "確認を動かせませんでした",
+      "確認を動かせませんでした。設定のファイルをまだ読んでいません",
+      "設定のファイルをまだ読んでいません",
+      "設定のファイルにありません",
+      null,
+      null,
+    ]);
+  });
+
+  test("is read out with the state, without saying the same twice", () => {
+    expect(scheduledCheckDescription({ ...READY, progress: CANNOT_RUN })).toBe(
+      "確認を動かせませんでした。入（毎月31日 9:05）、gh のログインを渡します",
+    );
+    expect(
+      scheduledCheckDescription({ ...READY, state: "command_changed" }),
+    ).toBe(COMMAND_CHANGED_TITLE);
+  });
+
+  test("tells in a word whether the check is on", () => {
+    expect([SETTING, OFF, null].map(scheduledCheckSwitchText)).toEqual([
+      "入",
+      "切",
+      "未設定",
+    ]);
+  });
+});
+
 describe("the names of a row", () => {
   const repository = { id: "r1", fullName: "acme/web" };
+  const product = { id: "p1", name: "会計" };
 
-  test("hold the check and the repository", () => {
-    const row = { repository, name: "audit" };
+  test("hold the check, the product and the repository", () => {
+    const row = { product, repository, name: "audit" };
 
-    expect(scheduledCheckSubject(row)).toBe("audit（acme/web）");
+    expect(scheduledCheckSubject(row)).toBe("audit（会計、acme/web）");
     expect(scheduledCheckKey(row)).toBe("r1 audit");
   });
 
-  test("hold only the repository for a file that cannot be read", () => {
-    const row = { repository, name: null };
+  test("hold the repository and the product for a file that cannot be read", () => {
+    const row = { product, repository, name: null };
 
-    expect(scheduledCheckSubject(row)).toBe("acme/web");
+    expect(scheduledCheckSubject(row)).toBe("acme/web（会計）");
     expect(scheduledCheckKey(row)).toBe("r1 ");
   });
 });

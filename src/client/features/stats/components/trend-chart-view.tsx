@@ -29,7 +29,7 @@ export type ChartHandlers = {
  * グラフは、Tab の止まり先1つで、左右の矢印キーで区切りを選ぶ。指したときと、押したときも、その区切りの枠を選ぶ。
  * 見た目の部分は読み上げから外し、同じ数を、画面に出ない表で伝える。表は、位置の基準にするため、`figure` を `relative` にし、ブロックの箱で包んで隠す。
  * 数えたものがどの区切りにもない期間は、表を置かず、グラフの代わりに文を出す。選べもしない。凡例は、高さを残して見えなくする。
- * 凡例は棒だけに出す。折れ線は、線が1本なので出さず、高さだけを残す。
+ * 凡例は、2色の棒だけに出す。折れ線と1色の棒は、見分けるものがないので出さず、高さだけを残す。
  *
  * @param model グラフの形。
  * @param selected 選んでいる区切りの位置。何も選んでいなければ undefined。
@@ -162,10 +162,11 @@ export function TrendChartView({
         aria-hidden="true"
         className={cn(
           "mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground",
-          (model.empty || model.form === "line") && "invisible",
+          (model.empty || model.form === "line" || !model.legend) &&
+            "invisible",
         )}
       >
-        {model.form === "bars" ? (
+        {model.form === "bars" && model.legend !== undefined ? (
           <>
             <li className="flex items-center gap-2">
               <span className={cn("size-2.5 rounded-[3px]", ACCENT_FILL)} />
@@ -177,7 +178,7 @@ export function TrendChartView({
             </li>
           </>
         ) : (
-          // 折れ線は凡例を出さない。棒のときと同じ高さを残すため、空白の1行を置く。
+          // 折れ線と、1色の棒は、凡例を出さない。2色の棒のときと同じ高さを残すため、空白の1行を置く。
           <li>{"\u00a0"}</li>
         )}
       </ul>

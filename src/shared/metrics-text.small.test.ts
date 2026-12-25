@@ -4,14 +4,20 @@ import {
   CHANGE_FLAG_GROUP_KEYS as SERVER_FLAG_GROUPS,
   CHANGE_SIZE_KEYS as SERVER_SIZES,
 } from "@/server/domain/change-size";
+import {
+  INTERNAL_ERROR_SOURCES,
+  OTHER_INTERNAL_ERROR,
+} from "@/server/domain/internal-error";
 import { PRE_PR_RESULT_KEYS as SERVER_PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { AUDIT_ASPECT_KEYS } from "@/server/domain/metrics-aspects";
+import { STOP_REASON_KEYS } from "@/server/domain/metrics-failures";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS as SERVER_FAILURE_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS as SERVER_SKIP_REASONS,
 } from "@/server/domain/pre-pr-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { RISK_GROUP_KEYS as SERVER_RISK_GROUPS } from "@/server/domain/risk-tier";
+import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 import {
   ASPECT_ROWS,
   CHANGE_FLAG_GROUP_KEYS,
@@ -24,6 +30,9 @@ import {
   CHANGE_SIZE_LABELS,
   CHANGE_TABLE_TITLES,
   closeReasonRowLabel,
+  failureEmptyText,
+  INTERNAL_ERROR_SOURCE_LABELS,
+  internalErrorRows,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
   MODEL_CALL_TEXT,
@@ -40,8 +49,12 @@ import {
   prePrReasonRowLabel,
   prePrReviewFindingLabel,
   prePrReviewWithMustLabel,
+  type RecordedCount,
+  recordedCountText,
+  recordingNote,
   REVIEW_METRIC_LABELS,
   reviewWithMustLabel,
+  stopReasonRows,
 } from "@/shared/metrics-text";
 
 describe("METRIC_LABELS", () => {
@@ -265,5 +278,128 @@ describe("modelCallOthersLabel", () => {
 describe("ASPECT_ROWS", () => {
   test("has the keys of the server in the same order", () => {
     expect(ASPECT_ROWS.map(({ key }) => key)).toEqual([...AUDIT_ASPECT_KEYS]);
+  });
+});
+
+describe("the words of the failures", () => {
+  const NOW = new Date("2026-12-25T03:00:00.000Z");
+  const SINCE = "2026-12-10T03:00:00.000Z";
+  const recorded = (
+    count: number | null,
+    recording: RecordedCount["recording"],
+  ): RecordedCount => ({ count, recording, since: SINCE });
+
+  test.each([
+    ["the whole period", recorded(12, "full"), "12件", undefined],
+    ["no errors", recorded(0, "full"), "0件", undefined],
+    [
+      "a part of the period",
+      recorded(12, "partial"),
+      "12件以上",
+      "12月10日からの記録",
+    ],
+    ["no record", recorded(null, "none"), "記録なし", undefined],
+  ])("writes the count of %s", (_case, one, text, note) => {
+    expect([recordedCountText(one), recordingNote(one, NOW)]).toEqual([
+      text,
+      note,
+    ]);
+  });
+
+  test("shortens the note of a record that began in another year", () => {
+    expect(
+      recordingNote(
+        { count: 1, recording: "partial", since: "2025-12-10T03:00:00.000Z" },
+        NOW,
+      ),
+    ).toBe("2025年12月10日から");
+  });
+
+  test("keeps the whole sentence for an empty record that began in another year", () => {
+    expect(
+      failureEmptyText(
+        "内部エラー",
+        { count: 0, recording: "partial", since: "2025-12-10T03:00:00.000Z" },
+        NOW,
+      ),
+    ).toBe("2025年12月10日からの記録に、内部エラーはありません。");
+  });
+
+  test.each([
+    [
+      "the whole period",
+      recorded(0, "full"),
+      "この期間に内部エラーはありません。",
+    ],
+    [
+      "a part of the period",
+      recorded(0, "partial"),
+      "12月10日からの記録に、内部エラーはありません。",
+    ],
+    [
+      "none of the period",
+      recorded(null, "none"),
+      "この期間は、記録を始める前か、保存の期限を過ぎています。",
+    ],
+  ])("says there was nothing in a record of %s", (_case, one, text) => {
+    expect(failureEmptyText("内部エラー", one, NOW)).toBe(text);
+  });
+
+  test("lists the reasons that were counted, the largest first", () => {
+    expect(
+      stopReasonRows(
+        stopReasonCounts({
+          checks_failed: 1,
+          paused_without_failure: 3,
+          unrecorded: 1,
+        }),
+      ),
+    ).toEqual([
+      {
+        id: "paused_without_failure",
+        label: "失敗せずに一時停止",
+        count: 3,
+      },
+      { id: "checks_failed", label: "検証が通りませんでした", count: 1 },
+      { id: "unrecorded", label: "理由の記録なし", count: 1 },
+    ]);
+  });
+
+  test("has a row for every reason of the server", () => {
+    const every = Object.fromEntries(STOP_REASON_KEYS.map((key) => [key, 1]));
+
+    expect(
+      stopReasonRows(stopReasonCounts(every))
+        .map(({ id }) => id)
+        .toSorted(),
+    ).toEqual([...STOP_REASON_KEYS].toSorted());
+  });
+
+  test("gives every source of the server its own name", () => {
+    const names = Object.values(INTERNAL_ERROR_SOURCE_LABELS);
+
+    expect([
+      Object.keys(INTERNAL_ERROR_SOURCE_LABELS).toSorted(),
+      new Set(names).size,
+    ]).toEqual([
+      [...INTERNAL_ERROR_SOURCES, OTHER_INTERNAL_ERROR].toSorted(),
+      names.length,
+    ]);
+  });
+
+  test("names the errors by source and kind, with the folded ones last", () => {
+    expect(
+      internalErrorRows({
+        rows: [
+          { source: "github", kind: "gh_network", count: 5 },
+          { source: "api", kind: "other", count: 2 },
+        ],
+        others: { kinds: 4, count: 6 },
+      }),
+    ).toEqual([
+      { id: "github.gh_network", label: "GitHub: gh_network", count: 5 },
+      { id: "api.other", label: "API: そのほかの種類", count: 2 },
+      { id: "others", label: "そのほか（4種類）", count: 6 },
+    ]);
   });
 });

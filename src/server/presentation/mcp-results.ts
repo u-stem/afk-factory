@@ -25,14 +25,24 @@ import {
   PATTERN_CHOOSERS,
 } from "@/server/domain/flow-pattern";
 import {
+  INTERNAL_ERROR_SOURCES,
+  isInternalErrorKind,
+  OTHER_INTERNAL_ERROR,
+} from "@/server/domain/internal-error";
+import {
   FINDING_OUTCOMES,
   MUST_DEPTH_KEYS,
+  type PeriodOnlyMetric,
   PRE_PR_RESULT_KEYS,
 } from "@/server/domain/metrics";
 import {
   ASPECT_KEYS,
   AUDIT_ASPECT_KEYS,
 } from "@/server/domain/metrics-aspects";
+import {
+  RECORDING_COVERAGES,
+  STOP_REASON_KEYS,
+} from "@/server/domain/metrics-failures";
 import { GATE_REDO_ROUTES } from "@/server/domain/metrics-send-backs";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { POST_MERGE_PROBLEMS } from "@/server/domain/post-merge";
@@ -587,6 +597,33 @@ const aspectMetrics = z.object({
   }),
 });
 
+// 記録の揃い方を添えた件数。期間に記録がなければ、`count` は null。
+const recordedCount = z.object({
+  count: count.nullable(),
+  recording: z.enum(RECORDING_COVERAGES),
+  since: isoTime.nullable(),
+});
+
+// 作業の失敗か停止の、理由ごとの件数。鍵は domain の一覧から作る。失敗の詳細の文は持たない。
+const stopReasonMetrics = z.object({
+  counts: z.record(z.enum(STOP_REASON_KEYS), count),
+  awaitedInputCount: count,
+});
+
+// 内部エラーの、場所と種類ごとの件数。例外の文は、記録にも、ここにもない。
+// 種類は、形(`isInternalErrorKind`)に合わないものを、返す前に「そのほか」にしてある(`mcp.ts` の `checkedMetrics`)。
+const internalErrorGroups = z.object({
+  rows: z.array(
+    z.object({
+      source: z.enum([...INTERNAL_ERROR_SOURCES, OTHER_INTERNAL_ERROR]),
+      kind: z.string().refine(isInternalErrorKind),
+      count,
+    }),
+  ),
+  // 行の上限を超えた組を、まとめたもの。
+  others: z.object({ kinds: count, count }).nullable(),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -637,6 +674,9 @@ export const metrics = z.object({
       countsByLabel: z.record(z.enum(FINDING_LABELS), findingOutcomeCounts),
     }),
   }),
+  // 内部エラーと、予期しない停止。
+  internalErrors: recordedCount,
+  unexpectedStops: recordedCount,
   // 変更の要約の区分ごとの数字。区切りごとの数字には入らない(`seriesMetrics`)。
   byChange: changeBreakdown,
   // PR 前のレビューの数字。区切りごとの数字には入らない(`seriesMetrics`)。
@@ -647,19 +687,25 @@ export const metrics = z.object({
   sendBacks: sendBackMetrics,
   // 観点ごとの、レビューと監査の数字。区切りごとの数字には入らない(`seriesMetrics`)。
   byAspect: aspectMetrics,
+  // 作業の失敗か停止の理由。区切りごとの数字には入らない(`seriesMetrics`)。
+  stopReasons: stopReasonMetrics,
+  // 内部エラーの場所と種類。区切りごとの数字には入らない(`seriesMetrics`)。
+  internalErrorGroups,
 });
 
-/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+/** 区切りごとの数字。期間の数字(`metrics`)から、期間だけの欄(`PeriodOnlyMetric`)を除いたもの。 */
 const seriesMetrics = metrics.omit({
   byChange: true,
   prePrReviews: true,
   modelCalls: true,
   sendBacks: true,
   byAspect: true,
-});
+  stopReasons: true,
+  internalErrorGroups: true,
+} satisfies Record<PeriodOnlyMetric, true>);
 
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を除いた形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字の形は、`seriesMetrics` にある。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({

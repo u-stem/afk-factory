@@ -1,3 +1,4 @@
+import { Phrases } from "@/client/components/phrases";
 import { ShareBarTrack } from "@/client/features/stats/components/share-bar";
 import { StatsSection } from "@/client/features/stats/components/stats-section";
 import type {
@@ -8,7 +9,7 @@ import { cn } from "@/client/lib/utils";
 import { METRIC_NONE_TEXT } from "@/shared/metrics-text";
 
 /**
- * 明細。上の4つの数字に出さない数字を、まとまりごとに、名前と値の行で並べる。
+ * 明細。上の大きな数字に出さない数字を、まとまりごとに、名前と値の行で並べる。
  *
  * まとまりは、画面のほかの節と同じ形にする。控えめな見出しと、その下の区切り線の下に、行を並べる(`StatsSection`)。
  * 広い幅では、列を左から並べ、上端をそろえる。狭い幅では、列の順に、1列に積む。
@@ -48,12 +49,13 @@ export function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
             row.bar === undefined ? "pb-2 last:pb-0" : "pb-5 last:pb-3",
           )}
         >
-          <dt className="text-muted-foreground">
+          {/* 内部エラーの種類は、空白のない長い名前を持つので、語の途中でも折る。 */}
+          <dt className="min-w-0 wrap-anywhere text-muted-foreground">
             {row.label}
             {/* 棒は行の幅いっぱいに、文字の下へ置く。行の幅は取らない。`dl` の中に `div` 以外を置けないので、`dt` の中の `span` で描き、位置は行に対して決める。 */}
             <ShareBarTrack
               bar={row.bar}
-              tone="accent"
+              tone={row.subdued === true ? "rest" : "accent"}
               className="absolute inset-x-0 bottom-2 group-last/row:bottom-0"
             />
           </dt>
@@ -75,7 +77,13 @@ export function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
 function DetailBlock({ group }: { group: DetailGroup }) {
   return (
     <StatsSection title={group.title}>
-      <DetailRows rows={group.rows} />
+      {group.emptyText === undefined ? (
+        <DetailRows rows={group.rows} />
+      ) : (
+        <p className="pt-3 text-sm text-pretty text-muted-foreground">
+          <Phrases text={group.emptyText} />
+        </p>
+      )}
     </StatsSection>
   );
 }

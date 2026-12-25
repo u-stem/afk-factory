@@ -14,6 +14,8 @@ import {
   statsTabView,
 } from "@/client/features/stats/lib/stats-tabs";
 import {
+  failureDetails,
+  failureTiles,
   pullRequestDetails,
   pullRequestTiles,
   reviewDetails,
@@ -33,13 +35,14 @@ const STATS = {
 } as const;
 
 describe("STATS_TABS", () => {
-  test("lists the pull requests, the reviews, the changes, the models, then the audits", () => {
+  test("lists the pull requests, the reviews, the changes, the models, the audits, then the failures", () => {
     expect(STATS_TABS.map((item) => [item.tab, item.label])).toEqual([
       ["pullRequests", "PR"],
       ["reviews", "レビュー"],
       ["changes", "変更"],
       ["models", "モデル"],
       ["audits", "監査"],
+      ["failures", "失敗"],
     ]);
   });
 });
@@ -52,6 +55,7 @@ describe("activeStatsTab", () => {
         changes: false,
         models: true,
         audits: false,
+        failures: false,
       }),
     ).toBe("models");
   });
@@ -63,8 +67,21 @@ describe("activeStatsTab", () => {
         changes: false,
         models: false,
         audits: true,
+        failures: false,
       }),
     ).toBe("audits");
+  });
+
+  test("is the failures when they are matched", () => {
+    expect(
+      activeStatsTab({
+        reviews: false,
+        changes: false,
+        models: false,
+        audits: false,
+        failures: true,
+      }),
+    ).toBe("failures");
   });
 
   test("is the changes when they are matched", () => {
@@ -74,6 +91,7 @@ describe("activeStatsTab", () => {
         changes: true,
         models: false,
         audits: false,
+        failures: false,
       }),
     ).toBe("changes");
   });
@@ -85,6 +103,7 @@ describe("activeStatsTab", () => {
         changes: false,
         models: false,
         audits: false,
+        failures: false,
       }),
     ).toBe("reviews");
   });
@@ -96,6 +115,7 @@ describe("activeStatsTab", () => {
         changes: false,
         models: false,
         audits: false,
+        failures: false,
       }),
     ).toBe("pullRequests");
   });
@@ -187,14 +207,14 @@ describe("statsTabView of the pull requests", () => {
 
   test("charts the pull requests", () => {
     const { chart } = statsTabView("pullRequests", STATS, "mergedUntouched");
-    expect(chart.form === "bars" && chart.bars.map((bar) => bar.total)).toEqual(
-      [3, 0],
-    );
+    expect(
+      chart.form === "bars" && chart.bars.map((bar) => bar?.total),
+    ).toEqual([3, 0]);
   });
 
   test("names the pull request chart in its legend", () => {
     const { chart } = statsTabView("pullRequests", STATS, "mergedUntouched");
-    expect(chart.form === "bars" && chart.legend.accent).toBe(
+    expect(chart.form === "bars" && chart.legend?.accent).toBe(
       "人の手を入れずにマージ",
     );
   });
@@ -221,16 +241,36 @@ describe("statsTabView of the reviews", () => {
 
   test("charts the reviews", () => {
     const { chart } = statsTabView("reviews", STATS, "reviewCount");
-    expect(chart.form === "bars" && chart.bars.map((bar) => bar.total)).toEqual(
-      [0, 4],
-    );
+    expect(
+      chart.form === "bars" && chart.bars.map((bar) => bar?.total),
+    ).toEqual([0, 4]);
   });
 
   test("names the review chart in its legend", () => {
     const { chart } = statsTabView("reviews", STATS, "reviewCount");
-    expect(chart.form === "bars" && chart.legend.accent).toBe(
+    expect(chart.form === "bars" && chart.legend?.accent).toBe(
       "コードを動かしたレビュー",
     );
+  });
+});
+
+describe("statsTabView of the failures", () => {
+  const NOW = new Date("2026-12-13T03:00:00.000Z");
+
+  test("shows the tiles of the failures", () => {
+    expect(statsTabView("failures", STATS, "stoppedRunCount").tiles).toEqual(
+      failureTiles(STATS.metrics, STATS.series, NOW),
+    );
+  });
+
+  test("shows the details of the failures", () => {
+    expect(statsTabView("failures", STATS, "stoppedRunCount").details).toEqual(
+      failureDetails(STATS.metrics, NOW),
+    );
+  });
+
+  test("charts the runs that failed or stopped first", () => {
+    expect(resolveTrendMetric("failures", undefined)).toBe("stoppedRunCount");
   });
 });
 

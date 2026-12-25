@@ -109,6 +109,7 @@ export function createSqliteScheduledCheckRoundStore(
             nextDueAt: earlier(row.nextDueAt, row.retryAt),
             activity: activityOf(row),
             last: restoreLast(row),
+            block: restoreBlock(row)?.reason ?? null,
           },
         ]),
       );

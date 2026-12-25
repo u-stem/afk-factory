@@ -33,6 +33,7 @@ import { GitHubSettings } from "@/client/features/factory/components/github-sett
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import {
+  fetchAllScheduledChecks,
   fetchProduct,
   fetchProducts,
   fetchScheduledChecks,
@@ -40,6 +41,7 @@ import {
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsLink } from "@/client/features/products/components/product-settings-link";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
+import { ScheduledChecksPage } from "@/client/features/products/components/scheduled-checks-page";
 import { useProductActions } from "@/client/features/products/hooks/use-product-actions";
 import {
   loadedItems,
@@ -117,6 +119,11 @@ import {
   tabCounts,
 } from "@/client/lib/list-tabs";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
+import {
+  parseScheduledChecksSearch,
+  SCHEDULED_CHECKS_PATH,
+  scheduledCheckTargetOf,
+} from "@/client/lib/scheduled-checks-path";
 import { createSourceStale, markStale } from "@/client/lib/stale-data";
 import { sectionFactory } from "@/shared/work-item-sections";
 
@@ -577,11 +584,11 @@ const loadStats = reloadSafe(
   (period) => period,
 );
 
-// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更とモデルと監査のタブを持ち、タブの本文を `Outlet` に描く。
-// 5つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`、`/stats/models`、`/stats/audits`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。「PR」「レビュー」「変更」「モデル」の4つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// 統計の画面の枠。見出し、期間の選択欄、タブを持ち、タブの本文を `Outlet` に描く。
+// タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。「監査」のほかのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
 // 「監査」のタブは、期間の監査の数を、自分の loader で読む(`statsAuditsRoute`)。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。5つのタブは、同じ期間を見る。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -608,6 +615,9 @@ function StatsRoute() {
       useMatch({ from: statsModelsRoute.id, shouldThrow: false }) !== undefined,
     audits:
       useMatch({ from: statsAuditsRoute.id, shouldThrow: false }) !== undefined,
+    failures:
+      useMatch({ from: statsFailuresRoute.id, shouldThrow: false }) !==
+      undefined,
   });
   // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
@@ -620,6 +630,7 @@ function StatsRoute() {
         changes: linkOptions(statsTabLink("changes", period)),
         models: linkOptions(statsTabLink("models", period)),
         audits: linkOptions(statsTabLink("audits", period)),
+        failures: linkOptions(statsTabLink("failures", period)),
       }}
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
@@ -730,6 +741,21 @@ const statsAuditsRoute = createRoute({
   component: StatsAuditsRoute,
 });
 
+function StatsFailuresRoute() {
+  return (
+    <StatsBody
+      tab="failures"
+      stats={statsRoute.useLoaderData<typeof router>()}
+    />
+  );
+}
+
+const statsFailuresRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "failures",
+  component: StatsFailuresRoute,
+});
+
 // 改善案の画面。期間で絞らず、すべての期間の案を読む。
 // 画面を開くたびと、読み直しのたびに、毎回読む。使い回さない。案の扱いを変えた直後の読み直しで、前の扱いを返さないため。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
@@ -751,6 +777,33 @@ function ProposalsRoute() {
       // ファクトリーの状態を読めていないときは、切とは言わない。
       enabled={factory?.settings.mergedAudit !== false}
       now={new Date()}
+    />
+  );
+}
+
+// 定期の確認の画面。すべてのプロダクトの行を1回で読む。
+// 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
+const loadScheduledChecks = reloadSafe(() => fetchAllScheduledChecks());
+
+const scheduledChecksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: SCHEDULED_CHECKS_PATH,
+  // 通知が、着く行を指すために付ける。行へ着いたら、画面が消す。
+  validateSearch: parseScheduledChecksSearch,
+  loader: (context) => loadScheduledChecks(undefined, context),
+  component: ScheduledChecksRoute,
+});
+
+function ScheduledChecksRoute() {
+  const navigate = scheduledChecksRoute.useNavigate();
+  return (
+    <ScheduledChecksPage
+      rows={scheduledChecksRoute.useLoaderData<typeof router>()}
+      products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
+      target={scheduledCheckTargetOf(scheduledChecksRoute.useSearch())}
+      onArrived={() => {
+        void navigate({ ...IN_PLACE_NAVIGATION, search: {} });
+      }}
     />
   );
 }
@@ -1179,7 +1232,7 @@ function ProductDoneItemsRoute() {
 // プロダクトの設定の画面。プロダクトのページの下の階層の、別の画面にする。
 // プロダクトのページの子にはしない。「戻る」の画面の見分け(`screenKey`)は、ページのルートの直下を同じ画面とみなすので、
 // 子にすると、「戻る」がプロダクトのページを飛ばして、その前の画面へ戻るため。
-// 定期の確認の行は、プロダクトと一緒に読む。片方だけ新しい画面を出さないため。
+// 定期の確認の行は、リポジトリを外したときに消える流し方を伝えるために、プロダクトと一緒に読む。
 const loadProductForSettings = reloadSafe(
   async (id: string) => {
     const [product, scheduledChecks] = await Promise.all([
@@ -1195,7 +1248,7 @@ const loadProductForSettings = reloadSafe(
 );
 
 // 設定の画面の、URL の問い合わせ。`repository` は、着いたときにフォーカスを受ける行のリポジトリ。
-// 着手できない理由の文のリンク、ファクトリーの知らせ、通知が、解く行を指すために付ける。
+// 着手できない理由の文のリンク、ファクトリーの知らせが、解く行を指すために付ける。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
 function validateSettingsSearch(search: Record<string, unknown>): {
   repository?: string | undefined;
@@ -1252,8 +1305,10 @@ const routeTree = rootRoute.addChildren([
     statsChangesRoute,
     statsModelsRoute,
     statsAuditsRoute,
+    statsFailuresRoute,
   ]),
   proposalsRoute,
+  scheduledChecksRoute,
   welcomeBackRoute,
   docsRoute.addChildren([docsIndexRoute, docsPageRoute]),
   settingsRoute.addChildren([

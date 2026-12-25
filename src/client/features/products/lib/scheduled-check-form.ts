@@ -1,4 +1,5 @@
 import type {
+  ProductScheduledCheckRow,
   RunScheduledCheckFailure,
   SaveScheduledCheckFailure,
   ScheduledCheckRow,
@@ -178,7 +179,7 @@ const STATE_TEXTS = {
 } as const satisfies Partial<Record<ScheduledCheckRow["state"], string>>;
 
 /**
- * 定期の確認の行の、今の状態を言う1つの文。行の下の小さな文と、行の読み上げの説明に使う。
+ * 定期の確認の行の、今の状態を言う1つの文。
  *
  * @param row 行の状態と、流し方。
  */
@@ -189,6 +190,99 @@ export function scheduledCheckStateText(
   if (row.state !== "ready") return STATE_TEXTS[row.state];
   if (row.setting === null) return STATE_TEXTS.unset;
   return scheduledCheckSettingText(row.setting);
+}
+
+/** 認めたコマンドと、今のコマンドが違うときの、帯の見出し。 */
+export const COMMAND_CHANGED_TITLE =
+  "コマンドが変わったので、認めるまで流れません";
+
+type Block = NonNullable<NonNullable<ScheduledCheckRow["progress"]>["block"]>;
+
+// 人に知らせている理由の文。ファイルの状態と同じ理由は、同じ文にする。
+const BLOCK_TEXTS = {
+  command_changed: COMMAND_CHANGED_TITLE,
+  config_invalid: STATE_TEXTS.config_invalid,
+  cannot_run: "確認を動かせませんでした",
+  unverified: "つながらないなどで、確かめられていません",
+} as const satisfies Record<Block, string>;
+
+// ファイルは直ったが、見張りがまだ知らせを消していない間の文。
+const CONFIG_FIXED_TEXT =
+  "設定のファイルは直っています。まもなく知らせが消えます";
+
+/**
+ * 人が動かないと、流れないか、結果を出せない確認の、その理由の文。
+ *
+ * ファイルの状態を先に見る。人に知らせている理由は、次に流す時刻まで残ることがあり、今の状態より古いことがあるため。
+ * 切の確認は、流れなくてよいので、理由があっても言わない。ファイルから消えた確認も、行の状態の文だけで伝える。
+ *
+ * @param row 行の状態、流し方、流した様子。
+ * @returns 理由の文。人の手が要らなければ null。
+ */
+export function scheduledCheckAttentionText({
+  state,
+  setting,
+  progress,
+}: Pick<ScheduledCheckRow, "state" | "setting" | "progress">): string | null {
+  if (setting?.enabled !== true || state === "not_in_config") return null;
+  if (state === "command_changed" || state === "config_invalid") {
+    return BLOCK_TEXTS[state];
+  }
+  if (state === "config_unreadable") return STATE_TEXTS.config_unreadable;
+  const block = progress?.block ?? null;
+  if (block === null) return null;
+  const fixed =
+    state === "ready" &&
+    (block === "command_changed" || block === "config_invalid");
+  return fixed ? CONFIG_FIXED_TEXT : BLOCK_TEXTS[block];
+}
+
+/**
+ * 閉じた行の、名前と時刻の下に出す文。
+ *
+ * @param row 行の状態、流し方、流した様子。
+ * @returns 人の手が要る理由か、流し方を使えない状態の文。どちらもなければ null。
+ *   ファイルをまだ読んでいない間は、「すぐに流す」がない訳が分かるよう、理由に続けて言う。
+ */
+export function scheduledCheckNoteText(
+  row: Pick<ScheduledCheckRow, "state" | "setting" | "progress">,
+): string | null {
+  const attention = scheduledCheckAttentionText(row);
+  if (attention !== null) {
+    return row.state === "config_unread"
+      ? scheduledCheckDescription(row)
+      : attention;
+  }
+  return row.state === "ready" || row.state === "unset"
+    ? null
+    : scheduledCheckStateText(row);
+}
+
+/**
+ * 行のまとまりの、読み上げの説明。人の手が要る理由と、今の状態を続けて言う。
+ *
+ * @param row 行の状態、流し方、流した様子。
+ */
+export function scheduledCheckDescription(
+  row: Pick<ScheduledCheckRow, "state" | "setting" | "progress">,
+): string {
+  const texts = [
+    scheduledCheckAttentionText(row),
+    scheduledCheckStateText(row),
+  ].filter((text) => text !== null);
+  return [...new Set(texts)].join("。");
+}
+
+/**
+ * 流すかどうかの1語。
+ *
+ * @param setting 流し方。まだ決めていなければ null。
+ */
+export function scheduledCheckSwitchText(
+  setting: ScheduledCheckRow["setting"],
+): string {
+  if (setting === null) return "未設定";
+  return setting.enabled ? "入" : "切";
 }
 
 /**
@@ -263,7 +357,7 @@ export function scheduledCheckProgressTexts(
     last:
       last === null
         ? null
-        : `${formatDateTime(new Date(last.finishedAt), now)}、${resultText(last)}`,
+        : `前：${formatDateTime(new Date(last.finishedAt), now)}、${resultText(last)}`,
     next: nextText(row, now),
   };
 }
@@ -283,7 +377,7 @@ function nextText(
   if (progress.nextDueAt === null) return null;
   const at = new Date(progress.nextDueAt);
   // 時刻が来ても、見張りの間隔とほかの確認の分だけ、始まるのを待つ。
-  return at <= now ? "まもなく流します" : formatReleaseTime(at, now);
+  return at <= now ? "まもなく流します" : `次：${formatReleaseTime(at, now)}`;
 }
 
 /**
@@ -301,10 +395,6 @@ export function canRunScheduledCheck(
   );
 }
 
-/** 認めたコマンドと、今のコマンドが違うときの、帯の見出し。 */
-export const COMMAND_CHANGED_TITLE =
-  "コマンドが変わったので、認めるまで流れません";
-
 /**
  * 行を見分ける鍵。行の `key` と、フォーカスを移す目印に使う。
  *
@@ -319,12 +409,16 @@ export function scheduledCheckKey(
 /**
  * 定期の確認の行の、対象の名前。読み上げで、行とボタンを見分けるのに使う。
  *
- * @param row 行のリポジトリと、確認の名前。
- * @returns 「名前（owner/name）」。名前がない行(ファイルを読めないリポジトリ)は、リポジトリの名前だけ。
+ * 同じ名前の確認が、ほかのプロダクトやリポジトリにもあるので、どれも添える。
+ *
+ * @param row 行のプロダクトとリポジトリと、確認の名前。
+ * @returns 「名前（プロダクト、owner/name）」。名前がない行(登録を読めていないリポジトリ)は「owner/name（プロダクト）」。
  */
 export function scheduledCheckSubject(
-  row: Pick<ScheduledCheckRow, "repository" | "name">,
+  row: Pick<ProductScheduledCheckRow, "product" | "repository" | "name">,
 ): string {
   const { fullName } = row.repository;
-  return row.name === null ? fullName : `${row.name}（${fullName}）`;
+  return row.name === null
+    ? `${fullName}（${row.product.name}）`
+    : `${row.name}（${row.product.name}、${fullName}）`;
 }

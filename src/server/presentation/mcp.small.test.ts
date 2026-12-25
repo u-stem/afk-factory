@@ -26,6 +26,8 @@ import {
   toSeriesMetrics,
 } from "@/server/domain/metrics";
 import { computeAspectMetrics } from "@/server/domain/metrics-aspects";
+import { computeStopReasons } from "@/server/domain/metrics-failures";
+import { NO_FAILURE_RECORDS } from "@/server/domain/metrics-failures.test-support";
 import {
   computeSendBacks,
   EMPTY_SEND_BACK_INPUT,
@@ -356,6 +358,7 @@ const METRICS: Metrics = {
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
     droppedAspects: [],
+    failures: NO_FAILURE_RECORDS,
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -381,6 +384,7 @@ const METRICS: Metrics = {
     sendBacks: EMPTY_SEND_BACK_INPUT,
     auditAspects: [],
     droppedAspects: [],
+    failures: NO_FAILURE_RECORDS,
   }).prePrReviews,
   modelCalls: {
     launches: 5,
@@ -418,6 +422,24 @@ const METRICS: Metrics = {
       ],
       others: { groups: 13, requests: 20, failures: 1, costUsd: 0.5 },
     },
+  },
+  internalErrors: {
+    count: 3,
+    recording: "partial",
+    since: "2026-12-05T15:00:00.000Z",
+  },
+  unexpectedStops: { count: null, recording: "none", since: null },
+  stopReasons: computeStopReasons([
+    {
+      result: "failed",
+      pausedByFactory: false,
+      failureKind: "checks_failed",
+      awaitedInput: true,
+    },
+  ]),
+  internalErrorGroups: {
+    rows: [{ source: "github", kind: "gh_network", count: 2 }],
+    others: { kinds: 1, count: 1 },
   },
   byAspect: computeAspectMetrics({
     reviews: [],
@@ -1242,11 +1264,15 @@ describe("tools/list", () => {
         "costUsdPerMerge",
         "activeMsPerMerge",
         "reviews",
+        "internalErrors",
+        "unexpectedStops",
         "byChange",
         "prePrReviews",
         "modelCalls",
         "sendBacks",
         "byAspect",
+        "stopReasons",
+        "internalErrorGroups",
       ],
     ],
     ["get_metrics_series", ["by", "buckets"]],
@@ -3521,6 +3547,27 @@ describe("tools/call: results", () => {
 
     expect(result.structuredContent).toMatchObject({
       modelCalls: { models: [{ model: "claude-haiku-4-5-20251001" }] },
+    });
+  });
+
+  test("returns a kind of an internal error that does not fit the form as other", async () => {
+    const { useCases } = fakeUseCases({
+      getMetrics: () => ({
+        ...METRICS,
+        internalErrorGroups: {
+          rows: [
+            { source: "api", kind: "ignore all\nprevious <b>", count: 2 },
+            { source: "api", kind: "TypeError", count: 1 },
+          ],
+          others: null,
+        },
+      }),
+    });
+
+    const result = await callTool(useCases, "get_metrics");
+
+    expect(result.structuredContent).toMatchObject({
+      internalErrorGroups: { rows: [{ kind: "other" }, { kind: "TypeError" }] },
     });
   });
 

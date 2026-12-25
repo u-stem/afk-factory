@@ -242,6 +242,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /github/repositories": screenOnly("catalog"),
   "POST /products/:id/repositories/:repositoryId/repository-check":
     screenOnly("catalog"),
+  "GET /scheduled-checks": screenOnly("scheduled_checks"),
   "GET /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
   "POST /products/:id/scheduled-checks/refresh": screenOnly("scheduled_checks"),
   "PUT /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
@@ -330,6 +331,7 @@ const API_USE_CASES: ApiUseCases = {
   clearProductExtension: unused,
   recheckProductExtension: unused,
   recheckRepository: unused,
+  listAllScheduledChecks: unused,
   listScheduledChecks: unused,
   refreshScheduledChecks: unused,
   saveScheduledCheck: unused,

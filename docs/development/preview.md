@@ -356,6 +356,10 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査、定期の確認
   - 定期の確認が足した項目は2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
+- 定期の確認（`tools/showcase/products.ts`）
+  - 見るのは、`/scheduled-checks` である
+  - 「ストア」の行は、状態を1つずつ見せる
+  - 「ブログ」の「リンク切れ」は、「ストア」と同じ名前で、動かせずに要対応になっている
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
   - 開いたまま、閉じている途中、閉じられなかった
   - PR と違うリポジトリの Issue、入れなかった部分の一覧を読めなかったもの
@@ -407,6 +411,10 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 「計測中」は、短い間しか見えない
 - 統計と改善案の数字になる、過去の PR とレビューと監査
   - 統計の「モデル」のタブの、モデルを呼んだ記録も足す
+- 統計の「失敗」のタブに出る、内部エラーと起動の記録
+  - 足すコードは、`tools/showcase/failure-fixtures.ts` である
+  - 記録は15日前に始まる
+    - 「直近4週」では一部だけの記録、「直近7日」では揃った記録になる
 - 作業ログのタブが読む、実行の出力のファイル（`runs/<実行の ID>/agent.jsonl`）
 - CI のファイルの変更で止まった項目（`/items/:ci-files/runs`）
   - 状況のタブの差分は、画面を開くたびに、サーバーが複製から読む

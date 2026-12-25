@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RepositoryCheckOutcome } from "@/server/application/check-repository";
-import { createListScheduledChecks } from "@/server/application/list-scheduled-checks";
+import { createListAllScheduledChecks } from "@/server/application/list-all-scheduled-checks";
+import {
+  createListScheduledChecks,
+  type ListedScheduledCheck,
+} from "@/server/application/list-scheduled-checks";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type { ScheduledCheckWrite } from "@/server/application/ports/scheduled-check-store";
 import { createRefreshConfig } from "@/server/application/refresh-config";
@@ -45,6 +49,7 @@ const PROGRESS: ScheduledCheckProgress = {
   nextDueAt: NOW,
   activity: null,
   last: { finishedAt: NOW, outcome: "passed", reason: null },
+  block: null,
 };
 const AUDIT = { name: "audit", run: "bun audit", prompt: "Fix it" };
 
@@ -67,6 +72,42 @@ function present(
 function checkedAs(read: RepoConfigRead): ConfigCheckOutcome {
   return { kind: "checked", sha: "a".repeat(40), read };
 }
+
+describe("createListAllScheduledChecks", () => {
+  const row = (id: string): ListedScheduledCheck => ({
+    state: "unset",
+    name: "audit",
+    registration: AUDIT,
+    setting: null,
+    repository: { id, fullName: "acme/web" },
+    progress: null,
+  });
+
+  test("puts the rows of every product in the order of the products, with the product", () => {
+    // 並べる間に消えたプロダクトは、行を持たない。
+    const rows: Record<string, readonly ListedScheduledCheck[]> = {
+      p1: [row("r1"), row("r2")],
+      p2: [row("r3")],
+    };
+    const listAll = createListAllScheduledChecks({
+      products: {
+        list: () =>
+          ["p1", "gone", "p2"].map((id) => ({
+            id,
+            name: `name of ${id}`,
+            repositories: [],
+          })),
+      },
+      list: (productId) => rows[productId],
+    });
+
+    expect(listAll()).toEqual([
+      { ...row("r1"), product: { id: "p1", name: "name of p1" } },
+      { ...row("r2"), product: { id: "p1", name: "name of p1" } },
+      { ...row("r3"), product: { id: "p2", name: "name of p2" } },
+    ]);
+  });
+});
 
 describe("createListScheduledChecks", () => {
   function listWith(options: {

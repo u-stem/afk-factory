@@ -9,7 +9,7 @@ import {
 
 export type GetMetrics = (period: MetricsPeriod) => Metrics;
 
-/** 区切り1つの数字を返す。期間の数字から、`byChange` と `prePrReviews` と `modelCalls` と `sendBacks` と `byAspect` を除いたものと同じである。 */
+/** 区切り1つの数字を返す。期間の数字から、期間だけの欄(`PeriodOnlyMetric`)を除いたものと同じである。 */
 export type GetSeriesMetrics = (period: MetricsPeriod) => SeriesMetrics;
 
 /**
@@ -27,7 +27,7 @@ export function createGetMetrics(deps: {
 /**
  * 区切り1つの数字を返すユースケースを作る。
  *
- * 区切りごとの数字が使わない分(変更の要約と、PR 前のレビューと、モデルごとの呼び出しと、差し戻し)は、読まず、数えない。
+ * 期間だけの欄(`PeriodOnlyMetric`)の分は、読まず、数えない。
  * 区切りが100まであり、区切りごとに読むため。数字は、`createGetMetrics` の数字から、その分を除いたものと同じである。
  *
  * @param deps 計算に使うものを読む ports。

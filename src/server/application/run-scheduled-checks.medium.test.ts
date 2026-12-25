@@ -329,6 +329,7 @@ describe("when a check runs", () => {
     expect(progress()).toEqual({
       nextDueAt: new Date(DUE_AT.getTime() + DAY),
       activity: null,
+      block: null,
       last: { finishedAt: DUE_AT, outcome: "passed", reason: null },
     });
   });
@@ -358,6 +359,7 @@ describe("when a check runs", () => {
     expect(progress()).toEqual({
       nextDueAt: DUE_AT,
       activity: null,
+      block: null,
       last: { finishedAt: SAVED_AT, outcome: "passed", reason: null },
     });
   });
@@ -561,6 +563,7 @@ describe("where a check runs", () => {
     expect(progress()).toEqual({
       nextDueAt: new Date(DUE_AT.getTime() + MINUTE),
       activity: null,
+      block: null,
       last: { finishedAt: DUE_AT, outcome: "unverified", reason: null },
     });
     expect(block()).toBeNull();
@@ -687,7 +690,12 @@ describe("the approved command", () => {
       await start()();
 
       expect(block()).toBeNull();
-      expect(progress()).toEqual({ nextDueAt, activity: null, last: null });
+      expect(progress()).toEqual({
+        nextDueAt,
+        activity: null,
+        last: null,
+        block: null,
+      });
       expect(rounds.listActive()[0]?.streaks).toEqual({
         interruptions: 0,
         networkAttempts: 0,
@@ -831,6 +839,7 @@ describe("a command that fails", () => {
     expect(progress()).toEqual({
       nextDueAt: new Date(DUE_AT.getTime() + DAY),
       activity: null,
+      block: null,
       last: { finishedAt: DUE_AT, outcome: "item_added", reason: null },
     });
     expect(block()).toBeNull();
@@ -882,6 +891,7 @@ describe("a command that fails", () => {
     expect(progress()).toEqual({
       nextDueAt: DUE_AT,
       activity: null,
+      block: null,
       last: null,
     });
     expect(block()).toBeNull();
@@ -1004,6 +1014,7 @@ describe("a check that is not connected", () => {
           outcome: "unverified",
           reason: null,
         },
+        block: null,
       });
       expect(block()).toBeNull();
     },
@@ -1159,6 +1170,7 @@ describe("a check that cannot run", () => {
         nextDueAt: new Date(DUE_AT.getTime() + DAY),
         activity: null,
         last: { finishedAt: DUE_AT, outcome: "cannot_run", reason },
+        block: "cannot_run",
       });
       expect(block()).toEqual({ reason: "cannot_run", since: DUE_AT });
       expect(logs).toEqual(["Scheduled check c1 finished: cannot_run"]);

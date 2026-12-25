@@ -40,15 +40,20 @@ import {
   type PullRequestOutcome,
   type ReviewOutcome,
   reviewOutcomeOf,
-  type StartedRun,
   type StatusStep,
 } from "@/server/domain/metrics";
+import type {
+  FailureRecordInput,
+  StartedRun,
+} from "@/server/domain/metrics-failures";
 import { EMPTY_SEND_BACK_INPUT } from "@/server/domain/metrics-send-backs";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { isRiskTier, type RiskTier } from "@/server/domain/risk-tier";
-import { isCloseReason, isRunResult } from "@/server/domain/run";
+import { isCloseReason, isFailureKind, isRunResult } from "@/server/domain/run";
+import type { ServerStartReason } from "@/server/domain/server-start";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
+import { failureRecordedSince } from "@/server/infrastructure/db/failure-recording";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   EXCEPT_SETUP,
@@ -71,6 +76,7 @@ import {
   runApiCalls,
   runLaunches,
   runs,
+  serverStarts,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -79,6 +85,7 @@ import {
   findingEntryFactsOf,
   findingEntryQuery,
 } from "@/server/infrastructure/db/sqlite-finding-fix-store";
+import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
 import { readPrePrReview } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { parseStoredReport } from "@/server/infrastructure/investigation-report";
 import { parseStoredDroppedFindings } from "@/server/infrastructure/review-coordination";
@@ -447,25 +454,76 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
       .all()
       .map((row) => row.id),
   );
-  return db
-    .select({ id: runs.id, result: runs.result })
-    .from(runs)
-    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(
-      and(
-        within(runs.startedAt, period),
-        IMPLEMENTATION_ONLY,
-        endedByGateRedo(db),
-      ),
-    )
-    .orderBy(asc(runs.startedAt), asc(runs.id))
-    .all()
-    .map((row) => {
-      if (!isRunResult(row.result)) {
-        throw new Error(`Invalid run row ${row.id}: result invalid_value`);
-      }
-      return { result: row.result, pausedByFactory: paused.has(row.id) };
-    });
+  return (
+    db
+      .select({
+        id: runs.id,
+        result: runs.result,
+        failureKind: runs.failureKind,
+        inputRequestId: inputRequests.id,
+      })
+      .from(runs)
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+      // 1つの実行に、入力待ちの止まりは1つまでなので、行は増えない。
+      .leftJoin(inputRequests, eq(inputRequests.runId, runs.id))
+      .where(
+        and(
+          within(runs.startedAt, period),
+          IMPLEMENTATION_ONLY,
+          endedByGateRedo(db),
+        ),
+      )
+      .orderBy(asc(runs.startedAt), asc(runs.id))
+      .all()
+      .map((row) => {
+        if (!isRunResult(row.result)) {
+          throw new Error(`Invalid run row ${row.id}: result invalid_value`);
+        }
+        // 読めない理由は、ほかの数字を読めなくしないよう、投げずに、理由の記録がないものにする。
+        return {
+          result: row.result,
+          pausedByFactory: paused.has(row.id),
+          failureKind:
+            row.failureKind !== null && isFailureKind(row.failureKind)
+              ? row.failureKind
+              : null,
+          awaitedInput: row.inputRequestId !== null,
+        };
+      })
+  );
+}
+
+const UNEXPECTED: ServerStartReason = "unexpected";
+
+// 内部エラーと、予期しない停止。
+function readFailures(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): FailureRecordInput {
+  const errors = createSqliteInternalErrorStore(db);
+  const startsSince = failureRecordedSince(db, "server_starts");
+  return {
+    period,
+    internalErrors: {
+      recordedSince: errors.recordedSince(),
+      counts: errors.countIn(period),
+    },
+    unexpectedStops: {
+      recordedSince: startsSince,
+      count: db
+        .select({ id: serverStarts.id })
+        .from(serverStarts)
+        .where(
+          and(
+            eq(serverStarts.reason, UNEXPECTED),
+            within(serverStarts.startedAt, period),
+            // 掃除は、いちばん新しい起動を、古くても残す。記録が揃っている始まりより前の行は、数えない。
+            within(serverStarts.startedAt, { since: startsSince, until: null }),
+          ),
+        )
+        .all().length,
+    },
+  };
 }
 
 // レビューの流れの項目の実行のうち、期間の中に始めて、報告を残したもの。
@@ -1016,6 +1074,7 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
         auditAspects: scope === "series" ? [] : readAuditAspects(db, period),
         droppedAspects:
           scope === "series" ? [] : readDroppedAspects(db, period),
+        failures: readFailures(db, period),
       };
     },
   };

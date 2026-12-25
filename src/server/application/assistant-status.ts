@@ -290,6 +290,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map([
   ["products", "プロダクト"],
   ["stats", "統計"],
   ["proposals", "改善案"],
+  ["scheduled-checks", "定期の確認"],
   ["welcome-back", "おかえり"],
   ["docs", "ドキュメント"],
   ["settings", "設定"],
