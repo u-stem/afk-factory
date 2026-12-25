@@ -33,6 +33,7 @@ type PullRequestStates = {
  * `mergeCommitSha` は、マージされた PR のマージのコミットの SHA。読み取れないとき(なし、文字列でない、SHA の形でない)は、持たない。持たないマージは、マージの後の監視の対象にしない。
  * `ci` は、`headSha` のコミットの CI の進み具合(`CiProgress`)。まとめて読む `states` だけが読み、読み取れないとき(先頭と違うコミットを読んだときを含む)は、持たない。
  * `ciFailed` は、`ci` を読めて、そのチェックに失敗したもの(`isFailedOutcome`)があること。取り消された実行の中の失敗は数えない。ほかのチェックが、まだ動いていることもある。
+ * `ciFailedAt` は、いちばん新しい失敗に、GitHub が結果を付けた時刻。CI を流し直して、また落ちると、新しくなる。失敗がないか、読めなければ持たない。
  */
 export type PullRequestStatus =
   | {
@@ -44,6 +45,7 @@ export type PullRequestStatus =
       readonly autoMerge: boolean | null;
       readonly ci?: CiProgress;
       readonly ciFailed?: true;
+      readonly ciFailedAt?: Date;
     }
   | { readonly state: "merged"; readonly mergeCommitSha?: string }
   | { readonly state: "closed" };

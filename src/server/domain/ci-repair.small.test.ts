@@ -3,16 +3,21 @@ import { describe, expect, test } from "bun:test";
 import {
   CI_REPAIR_REASONS,
   CI_REPAIR_STATES,
+  CI_RERUN_APPEAR_MS,
   ciRepairActor,
   type CiRepairFacts,
+  ciRerunTargets,
   isCiFailureCause,
   isCiRepairReason,
   isCiRepairState,
   isOpenCiRepair,
   judgeCiRepair,
+  judgeCiRerun,
 } from "@/server/domain/ci-repair";
+import type { CommitCheck } from "@/server/domain/commit-checks";
 
 const SHA = "a".repeat(40);
+const MINUTE = 60 * 1000;
 
 const READY: CiRepairFacts = {
   kind: "feature",
@@ -85,6 +90,16 @@ describe("judgeCiRepair", () => {
 });
 
 describe("ciRepairActor", () => {
+  test("is the factory for a failure given up while the CI runs again", () => {
+    expect(
+      ciRepairActor({
+        state: "gave_up",
+        reason: "cause_undecided",
+        ciRunning: true,
+      }),
+    ).toBe("factory");
+  });
+
   test("is the factory before a reason is written", () => {
     expect(ciRepairActor({ state: "detected", reason: null })).toBe("factory");
   });
@@ -134,5 +149,109 @@ describe("the values of a CI repair", () => {
     expect(isCiFailureCause("other")).toBe(false);
     expect(CI_REPAIR_REASONS.every(isCiRepairReason)).toBe(true);
     expect(isCiRepairReason(null)).toBe(false);
+  });
+});
+
+function failure(id: number, runId: number | null = 1): CommitCheck {
+  return {
+    name: `job ${id}`,
+    outcome: "failure",
+    job: { id, runId, startedAt: null, completedAt: null },
+  };
+}
+
+const PASSED: CommitCheck = { name: "lint", outcome: "success" };
+const STATUS: CommitCheck = { name: "deploy", outcome: "error" };
+const REFUSED: CommitCheck = {
+  name: "test",
+  outcome: "failure",
+  jobRefused: true,
+};
+
+describe("ciRerunTargets", () => {
+  test("lists the failed jobs and each of their workflow runs once", () => {
+    expect(
+      ciRerunTargets([failure(11), PASSED, failure(12), failure(13, 2)]),
+    ).toEqual({ jobIds: [11, 12, 13], runIds: [1, 2] });
+  });
+
+  test.each<[string, readonly CommitCheck[]]>([
+    ["nothing failed", [PASSED]],
+    ["a failure is not a job", [failure(11), STATUS]],
+    ["the run of a job is unknown", [failure(11), failure(12, null)]],
+  ])("is nothing when %s", (_name, checks) => {
+    expect(ciRerunTargets(checks)).toBeUndefined();
+  });
+});
+
+describe("judgeCiRerun", () => {
+  const AT = new Date("2026-12-20T00:00:00.000Z");
+  const judge = (
+    checks: readonly CommitCheck[],
+    passedMs: number,
+    omitted = 0,
+  ) =>
+    judgeCiRerun(
+      { jobIds: [11, 12], at: AT },
+      { checks, omitted },
+      AT.getTime() + passedMs,
+    );
+
+  test.each<[string, readonly CommitCheck[]]>([
+    ["a new job", [failure(13)]],
+    ["a new job next to one that did not start", [failure(11), failure(13)]],
+    ["a check that is not a job", [STATUS]],
+  ])("tells that it failed again by %s", (_name, checks) => {
+    expect(judge(checks, 0)).toBe("rerun_failed");
+  });
+
+  test.each<[string, readonly CommitCheck[], number]>([
+    ["the old jobs are left", [failure(11), failure(12)], 0],
+    ["the jobs cannot be told", [REFUSED], 0],
+    ["the failure may be out of what was read", [PASSED], 3],
+  ])(
+    "waits ten minutes for a new attempt while %s",
+    (_name, checks, omitted) => {
+      expect(judge(checks, CI_RERUN_APPEAR_MS - 1, omitted)).toBeNull();
+      expect(judge(checks, CI_RERUN_APPEAR_MS, omitted)).toBe("rerun_missing");
+    },
+  );
+
+  // 前の試行のジョブ12の失敗が残ったまま、流し直したジョブ21が動いて、`startedAt` から `completedAt` まで掛かった。
+  const moved = (startedMs: number | null, completedMs: number | null) => {
+    const at = (ms: number | null) =>
+      ms === null ? null : new Date(AT.getTime() + ms);
+    const job = {
+      id: 21,
+      runId: 1,
+      startedAt: at(startedMs),
+      completedAt: at(completedMs),
+    };
+    return [{ ...PASSED, job }, failure(12)];
+  };
+
+  test.each<[string, readonly CommitCheck[], number]>([
+    [
+      "the end of a job of the new attempt",
+      moved(MINUTE, 12 * MINUTE),
+      12 * MINUTE,
+    ],
+    [
+      "the start of a job whose end is unknown",
+      moved(3 * MINUTE, null),
+      3 * MINUTE,
+    ],
+    ["the rerun when the jobs ran before it", moved(-9, -5), 0],
+    ["the rerun when the times are unknown", moved(null, null), 0],
+  ])(
+    "waits for the jobs that follow ten minutes after %s",
+    (_name, checks, fromMs) => {
+      expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS - 1)).toBeNull();
+      expect(judge(checks, fromMs + CI_RERUN_APPEAR_MS)).toBe("rerun_missing");
+    },
+  );
+
+  test("leaves a pass to the sync however long it took", () => {
+    expect(judge([PASSED], CI_RERUN_APPEAR_MS * 6)).toBeNull();
   });
 });

@@ -1241,6 +1241,7 @@ describe("createGetWorkItem", () => {
         state: "gave_up",
         cause: "undecided",
         reason: "cause_undecided",
+        rerun: null,
         detectedAt: RUN.startedAt,
         diagnosedAt: null,
         finishedAt: null,

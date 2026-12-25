@@ -4,7 +4,7 @@
  * 文は、保存したコードから選ぶ決まった文だけである。CI のログの文も、エージェントの文も、チェックの名前も入れない。
  */
 
-import type { CiRepair } from "@/shared/api-types";
+import type { CiRepair, PullRequestWait } from "@/shared/api-types";
 
 type State = CiRepair["state"];
 type Cause = NonNullable<CiRepair["cause"]>;
@@ -13,8 +13,8 @@ type Reason = NonNullable<CiRepair["reason"]>;
 /** 人の出番の題と、詳細の知らせの題。 */
 const CI_FAILED_TITLE = "PR の CI が落ちています";
 
-/** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。 */
-export const CI_REPAIRING_ROW_TEXT = "CI が落ちた原因を調べています";
+/** 一覧の行で、ファクトリーが CI の失敗を扱っていることを言う文。原因を調べる間も、流し直し(人によるものも含む)の結果を待つ間も、同じ文である。 */
+export const CI_REPAIRING_ROW_TEXT = "落ちた CI に対応しています";
 
 /** 一覧の行の、人の番になった CI の失敗を持つ PR の、番号の後ろに添える文(`PR #34 · CI が落ちています`)。原因は、詳細と通知が言う。 */
 export const CI_FAILED_ROW_TEXT = "CI が落ちています";
@@ -71,11 +71,32 @@ const REASON_TEXTS = {
   cause_undecided: null,
   diagnosis_failed: "原因を調べるエージェントが答えを出せませんでした",
   repair_unsupported: null,
+  rerun_failed:
+    "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました",
+  rerun_refused:
+    "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした",
+  rerun_missing:
+    "PR と関わらない失敗とみて CI の流し直しを頼みましたが、始まったことを確かめられませんでした",
+  rerun_unavailable:
+    "PR と関わらない失敗ですが、流し直すジョブを確かめられませんでした",
 } as const satisfies Record<Reason, string | null>;
 
 const LOOKING_TEXT = "原因を調べています";
 const ADVICE_TEXT =
   "GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください";
+// 人に渡した後に、CI が動き直した間、`ADVICE_TEXT` の代わりに言う文。
+const RUNNING_AGAIN_TEXT = "CI が動き直したので、結果を待っています";
+// 流し直しを断られたときに、`ADVICE_TEXT` の後に続ける文。断られた理由は記録しないので、権限の不足とは言い切らない。
+const REFUSED_ADVICE_TEXT =
+  "gh のログインに、Actions への書き込みの権限があるかも確かめてください";
+const RERUN_TEXT = "ファクトリーが CI を一度流し直しました";
+
+// 流し直しの結果を言う理由。終わった失敗でも、流し直したことの代わりに、この理由の文を出す。
+const RERUN_RESULTS: readonly (Reason | null)[] = [
+  "rerun_failed",
+  "rerun_refused",
+  "rerun_missing",
+];
 
 // 原因と理由から、文を1つ選ぶ。理由の文があれば、それを先に使う。知らない値(新しいサーバーなど)では、どちらも言わない。
 function whyText({
@@ -113,16 +134,23 @@ export type CiRepairNotice = {
 };
 
 // 失敗1つの、原因と、したことと、次にすること。
-function detailOf(repair: CiRepair): string {
+function detailOf(repair: CiRepair, runsAgain = false): string {
   const why = whyText(repair);
   if (repair.state === "detected") return `${why ?? LOOKING_TEXT}。`;
   if (repair.state === "gave_up") {
-    return `${why === null ? "" : `${why}。`}${ADVICE_TEXT}。`;
+    if (runsAgain) return `${causeSentence(repair)}${RUNNING_AGAIN_TEXT}。`;
+    const advice = `${why === null ? "" : `${why}。`}${ADVICE_TEXT}。`;
+    return repair.reason === "rerun_refused"
+      ? `${advice}${REFUSED_ADVICE_TEXT}。`
+      : advice;
   }
-  return causeSentence(repair);
+  // 流し直している間は、題が、流し直していることを言う。
+  if (!repair.rerun || repair.state === "rerun") return causeSentence(repair);
+  const result = RERUN_RESULTS.includes(repair.reason) ? why : null;
+  return `${result ?? `${causeSentence(repair)}${RERUN_TEXT}`}。`;
 }
 
-// 終わった失敗と、直している失敗は、原因だけを言う。始めなかった理由は、もう当てはまらないため。
+// 終わった失敗と、直している失敗の、原因の文。始めなかった理由は、もう当てはまらないので、言わない。
 function causeSentence({ cause }: CiRepair): string {
   return cause === null ? "原因は調べていません。" : `${CAUSE_TEXTS[cause]}。`;
 }
@@ -130,17 +158,19 @@ function causeSentence({ cause }: CiRepair): string {
 /**
  * 詳細の、CI の失敗の知らせを決める。画面と `afkctl show` が使う。
  *
- * @param item 詳細の項目。`ciRepairs` は、PR の失敗の新しい順。
+ * @param item 詳細の項目。`ciRepairs` は、PR の失敗の新しい順。`pullRequestWait` は、人に渡した失敗の CI が、動き直しているかを見分けるのに使う。
  * @returns いちばん新しい失敗の知らせと、前の失敗の履歴。失敗がなければ undefined。
  */
 export function ciRepairNotice(item: {
   readonly ciRepairs: readonly CiRepair[];
+  readonly pullRequestWait?: Pick<PullRequestWait, "reason"> | null;
 }): CiRepairNotice | undefined {
   const [latest, ...earlier] = item.ciRepairs;
   if (latest === undefined) return undefined;
+  const runsAgain = item.pullRequestWait?.reason === "ci_repairing";
   return {
     title: STATE_TEXTS[latest.state],
-    detail: `先頭のコミットは ${shortSha(latest)} です。${detailOf(latest)}`,
+    detail: `先頭のコミットは ${shortSha(latest)} です。${detailOf(latest, runsAgain)}`,
     earlier: earlier.map((repair) => ({
       head: shortSha(repair),
       text: `${STATE_TEXTS[repair.state]}。${detailOf(repair)}`,

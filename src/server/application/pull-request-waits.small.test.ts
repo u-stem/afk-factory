@@ -213,7 +213,10 @@ type Options = {
   /** いちばん新しい実行の再レビューの行が、正しくないときの例外。指摘の修正の待ちの読みも、これに当たる。 */
   readonly latestRereviewError?: Error;
   /** 片づいていない CI の失敗。省くと、CI は落ちていない。 */
-  readonly ciFailure?: Pick<CiRepair, "state" | "reason">;
+  readonly ciFailure?: Pick<CiRepair, "state" | "reason"> & {
+    /** 先頭の CI が動いているか。省くと、動いていない。 */
+    readonly ciRunning?: boolean;
+  };
   /** 実行の並びを読んだ項目の ID を、書き足す先。 */
   readonly runReads?: string[];
 };
@@ -253,9 +256,11 @@ function setUp(options: Options = {}) {
             originRunId,
             headSha: "a".repeat(40),
             cause: null,
+            rerun: null,
             detectedAt: NOW,
             diagnosedAt: null,
             finishedAt: null,
+            ciRunning: false,
             ...options.ciFailure,
           }
         : undefined,
@@ -1619,6 +1624,24 @@ describe("a failed CI", () => {
     expect(
       setUp({ ciFailure: FACTORY }).factoryWaitOf(ITEM, () => [ORIGIN_RUN])
         ?.reason,
+    ).toBe("ci_repairing");
+  });
+
+  test("is what the factory waits for while the CI is rerun", () => {
+    expect(
+      waitOf({ ciFailure: { state: "rerun", reason: null } }),
+    ).toMatchObject({ reason: "ci_repairing", actor: "factory" });
+  });
+
+  test("is what the factory waits for while the CI runs again after it was given up", () => {
+    const ciFailure = { ...PERSON, ciRunning: true };
+
+    expect(waitOf({ ciFailure })).toMatchObject({
+      reason: "ci_repairing",
+      actor: "factory",
+    });
+    expect(
+      setUp({ ciFailure }).factoryWaitOf(ITEM, () => [ORIGIN_RUN])?.reason,
     ).toBe("ci_repairing");
   });
 

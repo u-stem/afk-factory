@@ -446,7 +446,7 @@ export function createGetFactory(deps: {
     });
   }
 
-  // 人が動かないと進まない、CI の失敗を持つ、確認待ちの項目の PR。
+  // 人が動かないと進まない、CI の失敗を持つ、確認待ちの項目の PR。人に渡した失敗でも、CI が動いている間は含めない。
   // 修正依頼が並んでいて、ひとりでに始まるときは含めない。修正が先頭を替え、CI が動き直すため。PR の待ち(`judgePullRequestWait`)と同じ決まりである。
   // 初期設定の項目も含める。
   function failedCis() {

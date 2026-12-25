@@ -207,7 +207,7 @@ export type Attention =
        * 確認待ちの項目の PR の CI が落ちていて、ファクトリーが、これ以上進めない。
        * 解くには、GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直す。
        * 鍵は、PR と先頭のコミットと、失敗を見つけた時刻で決める。同じ先頭で落ちている間は、鍵が変わらず、通知し直さない。
-       * 修正依頼の間だけ消えて戻っても、画面は、この種類の印を残すので、通知し直さない(`planNotifications`)。
+       * 修正依頼か CI の流し直しの間だけ消えて戻っても、画面は、この種類の印を残すので、通知し直さない(`planNotifications`)。
        */
       readonly kind: "pull_request_ci_failed";
       readonly workItemId: string;
@@ -360,7 +360,7 @@ function isAcceptedStop(
  * - 確認待ちの項目の PR が、既定のブランチと衝突している(`pull_request_conflicting`)。
  *   GitHub が衝突を解消し終えたと答えるか、項目が確認待ちを離れると、現れなくなる
  * - 確認待ちの項目の PR の CI が落ちていて、人が動かないと進まない(`pull_request_ci_failed`)。
- *   CI が通るか、PR の先頭が替わるか、項目が確認待ちを離れると、現れなくなる
+ *   CI が通るか、PR の先頭が替わるか、項目が確認待ちを離れると、現れなくなる。CI が動き直している間も、現れない
  *
  * - 調査の項目が、確認待ちである(`investigation_reported`)。
  * - レビューの項目が、確認待ちである(`review_reported`)。
