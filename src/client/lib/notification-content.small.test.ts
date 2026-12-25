@@ -6,6 +6,7 @@ import {
 } from "@/client/lib/notification-content";
 import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
 import type { AttentionEntry } from "@/shared/attention-text";
+import { formatDateTime } from "@/shared/date-format";
 import { FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 describe("notificationContent", () => {
@@ -214,6 +215,24 @@ describe("notificationContent", () => {
         repository: "acme/web",
         name: "依存の脆弱性",
       }),
+    });
+  });
+
+  test("tells a surge of internal errors with its start and opens the failures of the stats", () => {
+    // 今年かどうかで年を書くので、今の時刻から作る。
+    const startedAt = new Date();
+
+    expect(
+      notificationContent({
+        key: "internal_error_surge:1",
+        kind: "internal_error_surge",
+        startedAt: startedAt.toISOString(),
+      }),
+    ).toEqual({
+      title: "内部エラーが急に増えています",
+      body: `${formatDateTime(startedAt, startedAt)} から増えています。統計の「失敗」で内訳を見られます。`,
+      tag: "internal_error_surge:1",
+      url: "/stats/failures",
     });
   });
 

@@ -120,6 +120,20 @@ export function createSqliteInternalErrorStore(
           compareText(a.kind, b.kind),
       );
     },
+    countByHour: (since) =>
+      db
+        .select({
+          bucketStart: internalErrorCounts.bucketStart,
+          count: sql<number>`sum(${internalErrorCounts.count})`,
+        })
+        .from(internalErrorCounts)
+        .where(gte(internalErrorCounts.bucketStart, new Date(since)))
+        .groupBy(internalErrorCounts.bucketStart)
+        .all()
+        .map(({ bucketStart, count }) => ({
+          bucketStart: bucketStart.getTime(),
+          count,
+        })),
     purgeBefore(threshold) {
       const before = new Date(threshold);
       return db.transaction(

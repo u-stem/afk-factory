@@ -1,6 +1,8 @@
 /**
  * 統計の「失敗」のタブで、数字を選ぶ操作と、狭い幅に収まることを確かめる。
  *
+ * 内部エラーの急増の知らせから、このタブを開くことも確かめる。
+ *
  * 決まりの SSOT は docs/ui/stats.md の「失敗のタブ」と「大きな数字」にある。
  * 狭い幅では、6つのタブが1行に並ぶ。収まるかは、字の幅で決まるので、本物の画面でしか確かめられない。
  */
@@ -44,4 +46,19 @@ test("the failures of the stats are reached and chosen with the keyboard on a ph
     return root === null ? Number.NaN : root.scrollWidth - root.clientWidth;
   });
   expect(overflow).toBe(0);
+});
+
+test("a surge of internal errors leads to the failures of the stats", async ({
+  page,
+}) => {
+  await openScreen(page, "/auto", "作業項目");
+  const link = page.getByRole("link", { name: "内訳を開く" });
+
+  await link.press("Enter");
+  await expect(page).toHaveURL(/\/stats\/failures$/);
+
+  // 開いている画面へのリンクは出さない。文は、上の1行と、タブの先頭の2か所に残る。
+  await expect(link).toHaveCount(0);
+  await expect(page.getByText("内部エラーが急に増えています")).toHaveCount(2);
+  await expect(page.getByText(/から増えています。$/)).toBeVisible();
 });

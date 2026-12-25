@@ -201,6 +201,7 @@ import { createUpdateFactorySettings } from "@/server/application/update-factory
 import { createUpdateRun } from "@/server/application/update-run";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
 import { createUseAssistantTools } from "@/server/application/use-assistant-tools";
+import { createWatchInternalErrorSurge } from "@/server/application/watch-internal-error-surge";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import { createReleaseWatch } from "@/server/application/watch-release";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
@@ -301,6 +302,7 @@ import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
+import { createSqliteInternalErrorSurgeStore } from "@/server/infrastructure/db/sqlite-internal-error-surge-store";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
@@ -579,6 +581,9 @@ const MODEL_REVIEW_INTERVAL_MS = 60 * 60 * 1000;
 // ふだんの起動は、終わったときに書く。残るのは、集計を足す前からの起動と、書けなかった起動だけなので、急がない。
 // 起動のときにも、1回流す。1回で見る件数には上限があり、続きは次の回が見る(`createFillCallTotals`)。
 const CALL_TOTALS_INTERVAL_MS = 60 * 1000;
+
+// 内部エラーの急増を見る間隔。保存先を読むだけで、外には問い合わせない。
+const INTERNAL_ERROR_SURGE_INTERVAL_MS = 60 * 1000;
 
 // 時刻の来た定期の確認を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
 // 時刻の来たものがなければ、保存先を読むだけで終わる。
@@ -887,6 +892,7 @@ Reflect.set(globalThis, DATABASE_SLOT, db.$client);
 // 内部エラーの件数の保存先と、例外を書いて数える口。場所は、口を渡すところで決める。
 // DB を開く前に起きた失敗は、数えない。受け止めていない例外は、サーバーが終わる前に、その場で数える。
 const internalErrorStore = createSqliteInternalErrorStore(db);
+const internalErrorSurgeStore = createSqliteInternalErrorSurgeStore(db);
 const errorLogOf = createErrorLog({
   store: internalErrorStore,
   clock: systemClock,
@@ -2311,6 +2317,7 @@ const getFactory = createGetFactory({
   issues: issueIntakeStore,
   postMerge: postMergeWatchStore,
   scheduledChecks: scheduledCheckRounds,
+  surges: internalErrorSurgeStore,
   blocks,
   state: startState,
   hold: factoryHold,
@@ -3174,6 +3181,8 @@ const purgeInternalErrors = () =>
   internalErrorStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
 const purgeServerStarts = () =>
   serverStartStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
+const purgeInternalErrorSurges = () =>
+  internalErrorSurgeStore.purgeBefore(failurePurgeThreshold(systemClock.now()));
 const runFolders = createRunFolders({ runsDir: dirs.runs });
 const cleanUpRuns = createCleanUpRuns({
   cleanups: runCleanupRepository,
@@ -3186,10 +3195,11 @@ const cleanUpRuns = createCleanUpRuns({
   onError: errorLogOf("clean_up").logError,
 });
 // 見張りの1回に掛ける決まり。見張りは、ここで決めた口(`WatcherGate`)を通して作る。
-// 見張りの回は、動いているものとして数える(`InFlightWork`)。例外は、新しい版の見張りだけである(`WATCH_NOT_COUNTED`)。
+// 見張りの回は、動いているものとして数える(`InFlightWork`)。例外は、新しい版の見張り(`WATCH_NOT_COUNTED`)と、口を通さない2つ(更新の見張りと、内部エラーの急増の見張り)である。
 // 更新の準備の止めている間(`FactoryHold`)は、回を始めない。サーバー自身の発意で、GitHub に書いたり、子のプロセスを起こしたりするため。
 // 頼み(`request`)で流す回と、実行が終わる回から流す回も、同じ口を通る。止めている間の頼みは、1つだけ覚え、解けた後に流す(`flushHeldRequests`)。
-// 例外は、着手の見張り(`watchStart`)だけである。着手の側が、止めている間は何も始めないと決め、止めていることを画面に記録するために、流れ続ける。
+// 例外は、着手の見張り(`watchStart`)と、口を通さない2つ(更新の見張りと、内部エラーの急増の見張り)である。
+// 着手の見張りは、着手の側が、止めている間は何も始めないと決め、止めていることを画面に記録するために、流れ続ける。
 const WATCH_COUNTED: WatcherGate = { begin: () => inFlightWork.begin() };
 // 新しい版の見張りだけは、動いているものとして数えない。読むだけで、遅いネットワークの間も、更新や再起動を待たせず、断らせないため。
 // 子のプロセスも、作業として数えない(`background`)。止めている間(`FactoryHold`)は、ほかの見張りと同じく、始めない。
@@ -3222,13 +3232,14 @@ function tryPurge(label: string, purgeExpired: () => number) {
   }
 }
 
-// 作業項目、プロダクト、内部エラーの件数、サーバーの起動は別々に試す。1つの失敗で、ほかを止めないため。
+// 作業項目、プロダクト、内部エラーの件数、サーバーの起動、内部エラーの急増は別々に試す。1つの失敗で、ほかを止めないため。
 // 消した後に、片付けの予定を流す。完全に消した作業項目の実行も、ここで片付ける。
 function purge() {
   tryPurge("deleted work item", purgeDeletedWorkItems);
   tryPurge("deleted product", purgeDeletedProducts);
   tryPurge("old internal error count", purgeInternalErrors);
   tryPurge("old server start", purgeServerStarts);
+  tryPurge("old internal error surge", purgeInternalErrorSurges);
   watchCleanUp();
 }
 
@@ -3562,6 +3573,20 @@ const watchCallTotals = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 内部エラーが急に増えたかを見る。知らせるのは、状態の読み出し(`getFactory`)である。
+// 更新の準備の止めている間も流す。GitHub にも子のプロセスにも触れず、止めている間の急増も、知らせるため。
+// 動いているものとして数えない。その場で終わり、止めても、次の回が決め直すため。
+const checkInternalErrorSurge = createWatchInternalErrorSurge({
+  errors: internalErrorStore,
+  surges: internalErrorSurgeStore,
+  clock: systemClock,
+});
+const watchInternalErrorSurge = createWatcher(
+  "watch for a surge of internal errors",
+  async () => checkInternalErrorSurge(),
+  errorLogOf("internal_error_surge").logError,
+);
+
 // 見張りを始める前に、前のプロセスや前の評価で途中になった実行を一時停止にする。
 // 進行中のまま残すと、着手が「進行中の実行がある」とみなし、いつまでも始めないため。
 createPauseInterruptedRuns({
@@ -3593,6 +3618,7 @@ const runnerWatchers = [
   { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
   { run: scheduledChecksWatcher.tick, everyMs: SCHEDULED_CHECK_INTERVAL_MS },
   { run: watchCallTotals, everyMs: CALL_TOTALS_INTERVAL_MS },
+  { run: watchInternalErrorSurge, everyMs: INTERNAL_ERROR_SURGE_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];

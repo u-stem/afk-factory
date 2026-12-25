@@ -1,6 +1,7 @@
 /**
- * 統計の「失敗」のタブの見本。内部エラーの件数と、サーバーの起動の記録を足す。
+ * 統計の「失敗」のタブの見本。内部エラーの件数と、続いている急増と、サーバーの起動の記録を足す。
  *
+ * 急増は、今の件数と一緒に足す。件数がないと、見本のサーバーの見張りが、最初の回で終わらせるため。
  * 記録は、15日前に始めた形にする。4週間の期間では「記録が期間の一部だけ」になり、直近の7日では、すべて揃う。
  * 作業の失敗か停止は、ほかの見本が足した実行から数えるので、ここでは足さない。
  * 画面と API から来る値は、すべて、サーバーが本物の記録に使う保存先(store)を通して書く。
@@ -10,10 +11,12 @@ import type { InternalErrorSource } from "@/server/domain/internal-error";
 import type { ServerStartReason } from "@/server/domain/server-start";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
+import { createSqliteInternalErrorSurgeStore } from "@/server/infrastructure/db/sqlite-internal-error-surge-store";
 import { createSqliteServerStartStore } from "@/server/infrastructure/db/sqlite-server-start-store";
 import { jstDayOf, jstDayStart } from "@/shared/calendar-day";
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 // 記録を始めた日。今から遡る日数。
@@ -43,6 +46,9 @@ const ERRORS: readonly SeededErrors[] = [
   },
 ];
 
+// 急増にする件数と、起きた時と、急増と決めた時(今から遡る分)。
+const SURGE = { count: 24, happenedMinutesAgo: 30, startedMinutesAgo: 25 };
+
 /** 足す起動。`daysAgo` は、起動した日の、今から遡る日数。古い順。 */
 const STARTS: readonly {
   readonly daysAgo: number;
@@ -56,7 +62,7 @@ const STARTS: readonly {
 ];
 
 /**
- * 見本の DB に、内部エラーの件数と、サーバーの起動の記録を足す。
+ * 見本の DB に、内部エラーの件数と、続いている急増と、サーバーの起動の記録を足す。
  *
  * @param db 見本の DB の接続。
  * @param now 今の時刻。足した日は、ここから遡る。
@@ -74,6 +80,21 @@ export function seedFailures(db: AppDatabase, now: Date): void {
   for (const { source, kind, daysAgo } of ERRORS) {
     for (const days of daysAgo) errors.add({ at: at(days, 14), source, kind });
   }
+
+  const minutesAgo = (minutes: number) =>
+    new Date(now.getTime() - minutes * MINUTE_MS);
+  for (let turn = 0; turn < SURGE.count; turn++) {
+    errors.add({
+      at: minutesAgo(SURGE.happenedMinutesAgo),
+      source: "github",
+      kind: "gh_network",
+    });
+  }
+  createSqliteInternalErrorSurgeStore(db).start({
+    startedAt: minutesAgo(SURGE.startedMinutesAgo),
+    // ふだんが少ないときの、始まりの境。
+    threshold: 20,
+  });
 
   const starts = createSqliteServerStartStore(db);
   for (const [index, { daysAgo, reason }] of STARTS.entries()) {

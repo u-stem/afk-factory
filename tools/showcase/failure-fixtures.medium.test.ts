@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { createWatchInternalErrorSurge } from "@/server/application/watch-internal-error-surge";
 import {
   computeFailureCounts,
   groupInternalErrors,
 } from "@/server/domain/metrics-failures";
 import { serverStartReason } from "@/server/domain/server-start";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { createSqliteInternalErrorStore } from "@/server/infrastructure/db/sqlite-internal-error-store";
+import { createSqliteInternalErrorSurgeStore } from "@/server/infrastructure/db/sqlite-internal-error-surge-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteServerStartStore } from "@/server/infrastructure/db/sqlite-server-start-store";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -54,11 +57,25 @@ describe("seedFailures", () => {
     const { rows } = groupInternalErrors(failuresOf(28).internalErrors.counts);
 
     expect(rows.map(({ source, count }) => [source, count])).toEqual([
-      ["github", 7],
+      ["github", 31],
       ["npm", 3],
       ["pull_request_sync", 2],
       ["api", 1],
     ]);
+  });
+
+  test("adds a surge that the watcher of the server keeps", () => {
+    const surges = createSqliteInternalErrorSurgeStore(db);
+    const before = surges.open();
+
+    createWatchInternalErrorSurge({
+      errors: createSqliteInternalErrorStore(db),
+      surges,
+      clock: { now: () => NOW },
+    })();
+
+    expect(before).not.toBeNull();
+    expect(surges.open()).toEqual(before);
   });
 
   test("adds two starts after an unexpected stop", () => {

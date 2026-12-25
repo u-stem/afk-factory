@@ -2138,3 +2138,23 @@ export const serverStarts = sqliteTable("server_starts", {
   endedAt: integer("ended_at", { mode: "timestamp_ms" }),
   endedBy: text("ended_by"),
 });
+
+// 内部エラーの急増。1つの急増につき1行で、続いている行(`ended_at` が NULL)は、たかだか1つである。
+// 始まりと終わりの決め方は domain(`internal-error-surge.ts`)にある。例外の文も、場所と種類も持たない。
+export const internalErrorSurges = sqliteTable(
+  "internal_error_surges",
+  {
+    // 足した順。
+    id: integer("id").primaryKey(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    // 始まりの境の件数。終わりは、これの半分で決める。ふだんの平均は後で変わるので、始めたときの値を持つ。
+    threshold: integer("threshold").notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    // 続いている行を、たかだか1つにする。作り方は、`away_periods_open_unique` と同じである。
+    uniqueIndex("internal_error_surges_open_unique")
+      .on(sql`(1)`)
+      .where(isNull(table.endedAt)),
+  ],
+);
