@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   minuteOfDayText,
+  scheduledCheckCountsText,
   scheduledCheckHistoryText,
   scheduleText,
 } from "@/shared/scheduled-check-text";
@@ -28,6 +29,18 @@ describe("scheduleText", () => {
     [{ cadence: "hourly", minuteOfDay: 0 }, "hourly 0:00"],
   ])("writes %p", (schedule, expected) => {
     expect(scheduleText(schedule)).toBe(expected);
+  });
+});
+
+describe("scheduledCheckCountsText", () => {
+  test("puts the counts in one order, whatever order they come in", () => {
+    expect(
+      scheduledCheckCountsText([
+        { outcome: "cannot_run", count: 1 },
+        { outcome: "item_added", count: 2 },
+        { outcome: "passed", count: 10 },
+      ]),
+    ).toBe("問題なし：10件 · 作業項目を足した：2件 · 動かせない：1件");
   });
 });
 

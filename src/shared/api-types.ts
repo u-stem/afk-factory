@@ -215,6 +215,12 @@ export type AwayItemRow = AwaySummary["turns"][number];
 /** 離席の要約の「お知らせ」の1件。 */
 export type AwayNotice = AwaySummary["notices"][number];
 
+/** 離席の間に流れた定期の確認の、1つの結果の件数。 */
+export type ScheduledCheckCount = Extract<
+  AwayNotice,
+  { kind: "scheduled_checks" }
+>["counts"][number];
+
 /** 続いている離席の様子。離席中でなければ、ファクトリーの状態の `away` は null。 */
 export type AwayView = NonNullable<Factory["away"]>;
 

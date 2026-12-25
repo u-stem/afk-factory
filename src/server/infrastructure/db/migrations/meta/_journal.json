@@ -1184,6 +1184,13 @@
       "when": 1798190701093,
       "tag": "0168_internal_error_surges",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "6",
+      "when": 1798192060919,
+      "tag": "0169_away_scheduled_checks",
+      "breakpoints": true
     }
   ]
 }

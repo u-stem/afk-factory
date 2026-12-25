@@ -1919,6 +1919,11 @@ export const awayPeriods = sqliteTable(
     costUsd: real("cost_usd"),
     // 離席の期間に、利用の上限で実行が止まっていた時間(ミリ秒)。終えるまでは NULL。
     limitedMs: integer("limited_ms"),
+    // 離席の間に流れた定期の確認の、結果ごとの件数の JSON 配列。例: `[{"outcome":"passed","count":2}]`
+    // 結果の行は件数を超えると消えるので、要約を開き直しても合うよう、終えるときに数えて残す。
+    // 終えるまでと、1件も流れなかった離席と、前の項目を待った回(`previous_open`)だけだった離席は NULL。
+    // 終えるときに結果を読めなかった離席と、この列のない版で終えた離席も NULL。
+    scheduledChecks: text("scheduled_checks"),
   },
   (table) => [
     // 開いた行を、たかだか1つにする。式の索引なので、すべての開いた行が同じ値(1)を持ち、2つ目は断られる。

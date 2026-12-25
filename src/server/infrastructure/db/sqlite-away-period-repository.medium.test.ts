@@ -75,6 +75,7 @@ function endInput(overrides: Partial<EndAway> = {}): EndAway {
     workMs: 0,
     costUsd: 0,
     limitedMs: 0,
+    scheduledChecks: [],
     ...overrides,
   };
 }
@@ -336,6 +337,7 @@ describe("end", () => {
         workMs: 120_000,
         costUsd: 2.5,
         limitedMs: 60_000,
+        scheduledChecks: [{ outcome: "passed", count: 2 }],
       }),
     );
 
@@ -351,6 +353,7 @@ describe("end", () => {
       workMs: 120_000,
       costUsd: 2.5,
       limitedMs: 60_000,
+      scheduledChecks: [{ outcome: "passed", count: 2 }],
     });
   });
 
@@ -364,6 +367,31 @@ describe("end", () => {
     repository().end(endInput({ turns }));
 
     expect(repository().findEndedById("away-1")?.end.turns).toEqual(turns);
+  });
+
+  test("reads back the counts of the scheduled checks", () => {
+    repository().start(startInput());
+    const scheduledChecks = [
+      { outcome: "passed", count: 2 },
+      { outcome: "item_added", count: 1 },
+    ] as const;
+
+    repository().end(endInput({ scheduledChecks }));
+
+    expect(repository().findEndedById("away-1")?.end.scheduledChecks).toEqual(
+      scheduledChecks,
+    );
+  });
+
+  test("keeps no value when no scheduled check ran", () => {
+    repository().start(startInput());
+
+    repository().end(endInput());
+
+    expect(db.select().from(awayPeriods).get()?.scheduledChecks).toBeNull();
+    expect(repository().findEndedById("away-1")?.end.scheduledChecks).toEqual(
+      [],
+    );
   });
 
   test("closes the open away", () => {
@@ -552,6 +580,12 @@ describe("find", () => {
     expect(repository().findLastEnded()?.id).toBe("away-2");
   });
 
+  test("takes a later away in which only scheduled checks ran", () => {
+    endSecondAway({ scheduledChecks: [{ outcome: "passed", count: 1 }] });
+
+    expect(repository().findLastEnded()?.id).toBe("away-2");
+  });
+
   test("finds nothing when every away had no transition and no new version", () => {
     repository().start(startInput({ tag: "v0.32.0" }));
     repository().end(endInput({ endTag: "v0.32.0" }));
@@ -601,6 +635,27 @@ describe("find", () => {
       ["Invalid away period row away-1: turns invalid_value"],
     ]);
   });
+
+  test.each([
+    ["is not JSON", "not json"],
+    ["has an unknown word", '[{"outcome":"unknown","count":1}]'],
+    ["has a count of 0", '[{"outcome":"passed","count":0}]'],
+  ])(
+    "drops only the counts of the scheduled checks when the value %s, and says so",
+    (_, scheduledChecks) => {
+      repository().start(startInput());
+      repository().end(endInput({ workMs: 5 }));
+      db.update(awayPeriods).set({ scheduledChecks }).run();
+
+      const end = repository().findEndedById("away-1")?.end;
+
+      expect([end?.workMs, end?.scheduledChecks, unreadable]).toEqual([
+        5,
+        [],
+        ["Invalid away period row away-1: scheduledChecks invalid_value"],
+      ]);
+    },
+  );
 
   test("goes on with an open away whose JSON of the start has another shape", () => {
     db.insert(awayPeriods)
