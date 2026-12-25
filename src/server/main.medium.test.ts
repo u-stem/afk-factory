@@ -134,25 +134,29 @@ type Server = Bun.Subprocess<"ignore", "pipe", "pipe">;
 function spawnServer(
   root: string,
   extraEnv: Readonly<Record<string, string>> = {},
+  bunArgs: readonly string[] = [],
 ): Server {
-  return Bun.spawn([process.execPath, join(ROOT, "src/server/main.ts")], {
-    cwd: ROOT,
-    env: {
-      PATH: join(root, "bin"),
-      HOME: join(root, "home"),
-      XDG_DATA_HOME: join(root, "xdg"),
-      NODE_ENV: "production",
-      PORT: "0",
-      DATABASE_PATH: join(root, "afk-factory.db"),
-      AFK_FACTORY_DATA_DIR: join(root, "data"),
-      AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
-      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
-      ...extraEnv,
+  return Bun.spawn(
+    [process.execPath, ...bunArgs, join(ROOT, "src/server/main.ts")],
+    {
+      cwd: ROOT,
+      env: {
+        PATH: join(root, "bin"),
+        HOME: join(root, "home"),
+        XDG_DATA_HOME: join(root, "xdg"),
+        NODE_ENV: "production",
+        PORT: "0",
+        DATABASE_PATH: join(root, "afk-factory.db"),
+        AFK_FACTORY_DATA_DIR: join(root, "data"),
+        AFK_FACTORY_VERSION_OVERRIDE: FIXED_VERSION,
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+        ...extraEnv,
+      },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
     },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  );
 }
 
 async function untilListening(server: Server): Promise<void> {
@@ -249,6 +253,77 @@ describe("a server that was stopped with SIGTERM", () => {
     ).json();
 
     expect(holder.pid).toBe(next?.pid);
+  });
+});
+
+// サーバーが待ち受けた後に、`body` を流す。`main.ts` の外から、受け止めていない失敗と、入口の例外を起こすために、先に読み込ませる。
+async function failingPreload(root: string, body: string): Promise<string> {
+  const path = join(root, "fail.ts");
+  await Bun.write(
+    path,
+    `const storageError = () => Object.assign(new Error("SECRET value"), { name: "SQLiteError", code: "SQLITE_FULL" });
+const serve = Bun.serve;
+Bun.serve = (options) => {
+  const server = serve({ ...options, routes: { ...options.routes, "/fail": () => { throw storageError(); } } });
+  setTimeout(() => { ${body} }, 200);
+  return server;
+};
+`,
+  );
+  return path;
+}
+
+const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}( |$)/;
+
+describe.each([
+  ["throws", "throw storageError();", "Uncaught exception:"],
+  ["rejects", "void Promise.reject(storageError());", "Unhandled rejection:"],
+  [
+    "throws in a route",
+    `void fetch(server.url + "fail").then(async (response) => { console.log(response.status, await response.text()); process.exit(1); });`,
+    "Unexpected error in a route:",
+  ],
+])("the log of a server that %s", (_case, body, message) => {
+  let root = "";
+  let code = 0;
+  let stdout = "";
+  let stderr = "";
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    const server = spawnServer(root, {}, [
+      "--preload",
+      await failingPreload(root, body),
+    ]);
+    try {
+      [stdout, stderr, code] = await Promise.all([
+        new Response(server.stdout).text(),
+        new Response(server.stderr).text(),
+        server.exited,
+      ]);
+    } finally {
+      server.kill("SIGKILL");
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("exits with 1", () => {
+    expect(code).toBe(1);
+  });
+
+  test("has the time on every line", () => {
+    const lines = `${stdout}${stderr}`.trimEnd().split("\n");
+
+    expect(lines.filter((line) => !STAMP.test(line))).toEqual([]);
+    expect(stdout).toContain("Server running at");
+  });
+
+  test("names the error without its text", () => {
+    expect(stderr).toContain(`${message} SQLiteError SQLITE_FULL`);
+    expect(stderr).not.toContain("SECRET");
   });
 });
 

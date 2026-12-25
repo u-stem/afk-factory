@@ -1,10 +1,10 @@
 import type { MetricsPeriod } from "@/server/domain/metrics";
+import { JST_OFFSET_MS } from "@/server/domain/metrics-series";
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** `YYYY-MM-DD` の形。暦にある日付かは、`parseJstDay` が見る。MCP の入口は、ツールの入力の `pattern` に使う。 */
 export const JST_DAY_PATTERN = DATE;
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**

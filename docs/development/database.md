@@ -3495,9 +3495,15 @@
   - 見張りと、ユースケースに渡すログの口（`src/server/infrastructure/error-log.ts`）
   - API、MCP、エージェント向けの入口の、想定外の例外のログ（`src/server/presentation/`）
   - 拡張リポジトリの作成の、例外を書くログ
+  - どこも受け止めていない例外と reject のログ（`src/server/infrastructure/uncaught-errors.ts`）
+    - 受けないと、Bun が、例外の文をそのまま書くため
+  - `Bun.serve()` のルートが投げた例外のログ（`src/server/main.ts` の `error`）
+    - 受けないと、Bun が、例外の文をそのまま書くため
 - DB を開けなかったときの起動のログは、例外を、文ごとそのまま書く
   - 開くこととマイグレーションの例外の文は、行の値を含まないため
   - 文（`no such column` など）が、原因の唯一の手がかりになるため
+- どの行にも日時を付けるのは、`src/server/infrastructure/log-time.ts` である
+  - 日時を付けるだけで、書いてよい値かは見ない
 - ほかの `console.error` と、文に例外を埋め込むログには、掛からない
 
 ## DB の場所
@@ -3520,7 +3526,7 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 
 本番モードでは、`DATABASE_PATH` と `AFK_FACTORY_DATA_DIR` の片方だけを指定した起動を断る。
 
-- 決めるのは `checkStartIsolation` で、`src/server/main.ts` の先頭が呼ぶ
+- 決めるのは `checkStartIsolation` で、`src/server/main.ts` が呼ぶ
   - DB を開く前と、フォルダを作る前に、プロセスを終える
 - 片方だけだと、試験用に隔離したつもりのサーバーが、もう片方で本物に触れるため
   - `AFK_FACTORY_DATA_DIR` だけだと、DB は本物になる
@@ -3614,15 +3620,17 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
 
 サーバーの起動は、次の順に進む（`src/server/main.ts`）。
 
-1. 隔離の確かめ（`checkStartIsolation`）
-2. サーバーの版、ポート、npm のレジストリの URL の確かめ
+1. ログの行に日時を付け、受け止めていない例外を受ける
+   - 起動を断る文にも、日時を付けるためである
+2. 隔離の確かめ（`checkStartIsolation`）
+3. サーバーの版、ポート、npm のレジストリの URL の確かめ
    - 設定の誤りは、ここで断る
    - DB の隣に何も作らずに終える
-3. DB の鍵を取り、持ち主を書く
+4. DB の鍵を取り、持ち主を書く
    - 取れなければ、持ち主を含む1行を標準エラーに書き、終了コード 75 で終わる
-4. DB を開く（マイグレーションと退避）
-5. フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止
-6. 待ち受けの開始と、持ち主のポートの書き直し
+5. DB を開く（マイグレーションと退避）
+6. フォルダの作成と掃除、子のプロセスの後片づけ、実行の一時停止
+7. 待ち受けの開始と、持ち主のポートの書き直し
 
 - 終了コード 75 は、`sysexits.h` の `EX_TEMPFAIL` で、一般の失敗（1）と見分けるために使う
   - 1つ目のサーバーが終われば、取り直せる失敗である
