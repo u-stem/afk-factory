@@ -391,6 +391,41 @@ Bun.serve = (options) => {
   return path;
 }
 
+describe("a server that is killed while it cleans up after a signal", () => {
+  let root = "";
+  let killedBy: Server["signalCode"] = null;
+
+  beforeAll(async () => {
+    root = await makeRoot();
+    // 後始末の関数を、自分を強制終了するものに替えてから、合図を送る。
+    const server = spawnServer(root, {}, [
+      "--preload",
+      await failingPreload(
+        root,
+        `Reflect.set(globalThis, Symbol.for("afk-factory.runner"), () => process.kill(process.pid, "SIGKILL")); process.kill(process.pid, "SIGTERM");`,
+      ),
+    ]);
+    try {
+      await server.exited;
+      killedBy = server.signalCode;
+    } finally {
+      server.kill("SIGKILL");
+    }
+  }, LISTENING_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("does not finish the cleanup", () => {
+    expect(killedBy).toBe("SIGKILL");
+  });
+
+  test("has already written how it ended", () => {
+    expect(startsIn(root)).toEqual([["unknown", "SIGTERM"]]);
+  });
+});
+
 const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}( |$)/;
 
 describe.each([
