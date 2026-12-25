@@ -3,11 +3,11 @@ import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
-/** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているかを出す。 */
+/** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どの項目か、いつから起きているかを出す。 */
 export type NotificationContent = {
   /** 何が起きたか、何をしてほしいかの文。 */
   readonly title: string;
-  /** 何が止まっているか、どの項目かなど、題に添えるもの。 */
+  /** 何が止まっているか、どの項目か、いつから起きているかなど、題に添えるもの。 */
   readonly body: string;
   /** 同じ条件の通知を、重ねずに置き換えるための名前。`attention` の `key` と同じ。 */
   readonly tag: string;

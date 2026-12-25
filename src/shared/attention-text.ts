@@ -65,7 +65,7 @@ export const ATTENTION_CONDITIONS = {
     "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
-/** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
+/** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているか、どの項目か、いつから起きているかを出す。 */
 export type AttentionText = {
   readonly title: string;
   readonly body: string;
