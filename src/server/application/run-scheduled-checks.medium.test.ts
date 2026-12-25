@@ -1574,6 +1574,47 @@ describe("the work item of a problem", () => {
     expect(openItems()[0]?.repository).toBe("acme/renamed");
   });
 
+  test("belongs to the check that failed, not to another one", async () => {
+    const { world, products, save, run, openItems } = setUpProblem();
+    products.add({
+      id: "p2",
+      name: "docs",
+      createdAt: SAVED_AT,
+      updatedAt: SAVED_AT,
+    });
+    products.addRepository({
+      id: "r2",
+      productId: "p2",
+      fullName: "acme/docs",
+      githubId: "R_2",
+      createdAt: SAVED_AT,
+    });
+    save({
+      id: "c2",
+      productId: "p2",
+      repositoryId: "r2",
+      name: "links",
+      approvedCommand: "bun links",
+    });
+    const { read } = world;
+    if (read.kind !== "present") throw new Error("no config");
+    const scheduledChecks = [
+      { name: "audit", run: "bun audit", prompt: "Update them" },
+      { name: "links", run: "bun links", prompt: "Mend the links" },
+    ];
+    world.read = { ...read, config: { ...read.config, scheduledChecks } };
+    world.result = ({ command }) =>
+      command === "bun links" ? VULNERABLE : PASSED;
+
+    await run();
+
+    expect(openItems()).toHaveLength(1);
+    const [item] = openItems();
+    expect(item).toMatchObject({ productId: "p2", repository: "acme/docs" });
+    expect(item?.description).toContain("Mend the links");
+    expect(item?.description).not.toContain("Update them");
+  });
+
   test("is not added a second time while the first is open, by the time or by a request", async () => {
     const { world, rounds, run, next, openItems, calls, added, progress } =
       setUpProblem();

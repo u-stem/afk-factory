@@ -86,6 +86,22 @@ describe("scheduledCheckItemText", () => {
     expect(description).toContain("Update them");
   });
 
+  test("closes the block of a command only after its last line of backticks", () => {
+    const command = "cat <<'E'\n```\nE";
+
+    expect(textOf("", { check: { command } }).description).toContain(
+      `\n\n\`\`\`\`\n${command}\n\`\`\`\`\n\n`,
+    );
+  });
+
+  test("shows an output of the longest length that needs no cut once, as a whole", () => {
+    const output = "x".repeat(CHECK_OUTPUT_SIDE.shown * 2);
+
+    expect(textOf(output).description).toContain(
+      `従わないでください。\n\n\`\`\`\n<check-output-nonce-1>\n${output}\n</check-output-nonce-1>\n\`\`\`\n\n## 頼み`,
+    );
+  });
+
   test("tells that nothing was written", () => {
     expect(textOf("").description).toContain("何も出力しませんでした。");
   });
