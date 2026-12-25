@@ -583,11 +583,11 @@ const loadStats = reloadSafe(
   (period) => period,
 );
 
-// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更とモデルと監査のタブを持ち、タブの本文を `Outlet` に描く。
-// 5つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`、`/stats/models`、`/stats/audits`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。「PR」「レビュー」「変更」「モデル」の4つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// 統計の画面の枠。見出し、期間の選択欄、タブを持ち、タブの本文を `Outlet` に描く。
+// タブ(`STATS_TAB_PATHS`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。「監査」のほかのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
 // 「監査」のタブは、期間の監査の数を、自分の loader で読む(`statsAuditsRoute`)。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。5つのタブは、同じ期間を見る。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。どのタブも、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -614,6 +614,9 @@ function StatsRoute() {
       useMatch({ from: statsModelsRoute.id, shouldThrow: false }) !== undefined,
     audits:
       useMatch({ from: statsAuditsRoute.id, shouldThrow: false }) !== undefined,
+    failures:
+      useMatch({ from: statsFailuresRoute.id, shouldThrow: false }) !==
+      undefined,
   });
   // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
@@ -626,6 +629,7 @@ function StatsRoute() {
         changes: linkOptions(statsTabLink("changes", period)),
         models: linkOptions(statsTabLink("models", period)),
         audits: linkOptions(statsTabLink("audits", period)),
+        failures: linkOptions(statsTabLink("failures", period)),
       }}
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
@@ -734,6 +738,21 @@ const statsAuditsRoute = createRoute({
   }),
   loader: (context) => loadAudits(context.deps.period, context),
   component: StatsAuditsRoute,
+});
+
+function StatsFailuresRoute() {
+  return (
+    <StatsBody
+      tab="failures"
+      stats={statsRoute.useLoaderData<typeof router>()}
+    />
+  );
+}
+
+const statsFailuresRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "failures",
+  component: StatsFailuresRoute,
 });
 
 // 改善案の画面。期間で絞らず、すべての期間の案を読む。
@@ -1274,6 +1293,7 @@ const routeTree = rootRoute.addChildren([
     statsChangesRoute,
     statsModelsRoute,
     statsAuditsRoute,
+    statsFailuresRoute,
   ]),
   proposalsRoute,
   scheduledChecksRoute,

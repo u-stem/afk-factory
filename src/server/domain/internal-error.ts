@@ -7,7 +7,7 @@ import { isOneOf } from "@/server/domain/is-one-of";
  * DB に残るので、名前を変えると、前の件数は「そのほか」に入る。
  * 実行の ID、パス、リポジトリの名前は入れない。違う値で起きた同じエラーを、同じ場所に数えるため。
  */
-const INTERNAL_ERROR_SOURCES = [
+export const INTERNAL_ERROR_SOURCES = [
   // 入口。
   "api",
   "mcp",
@@ -60,6 +60,15 @@ export type InternalErrorSource = (typeof INTERNAL_ERROR_SOURCES)[number];
 
 /** 数えたまま、まとめた残りを表す名前。知らない場所と、上限を超えた種類と、知らない種類に使う。 */
 export const OTHER_INTERNAL_ERROR = "other";
+
+/** 期間の内部エラーの、場所と種類の1組の件数。 */
+export type InternalErrorCount = {
+  /** 起きた場所。知らない名前の行は `OTHER_INTERNAL_ERROR` にまとめる。 */
+  readonly source: InternalErrorSource | typeof OTHER_INTERNAL_ERROR;
+  /** 種類。形の合わない行は `OTHER_INTERNAL_ERROR` にまとめる。 */
+  readonly kind: string;
+  readonly count: number;
+};
 
 /** 1時間の1つの場所につき、別々に数える種類の数。これより多い種類は、`OTHER_INTERNAL_ERROR` に足す。 */
 export const INTERNAL_ERROR_KIND_LIMIT = 5;

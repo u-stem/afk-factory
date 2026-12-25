@@ -27,6 +27,7 @@ import type {
   SettingChanges,
   WorkItemSummary,
 } from "@/shared/api-types";
+import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 
 /** 偽のサーバーが受けた要求。 */
 type RecordedCall = {
@@ -1047,11 +1048,26 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     modelCalls: modelCalls(),
     sendBacks: sendBacks(),
     byAspect: byAspect(),
+    internalErrors: {
+      count: 0,
+      recording: "full",
+      since: "2026-11-01T00:00:00.000Z",
+    },
+    unexpectedStops: {
+      count: 0,
+      recording: "full",
+      since: "2026-11-01T00:00:00.000Z",
+    },
+    stopReasons: {
+      counts: stopReasonCounts({ checks_failed: 1 }),
+      awaitedInputCount: 0,
+    },
+    internalErrorGroups: { rows: [], others: null },
     ...overrides,
   };
 }
 
-// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)と、差し戻し(`sendBacks`)と、観点ごとの数字(`byAspect`)を持たない。
+// 区切りごとの数字は、期間だけの欄(サーバーの `PeriodOnlyMetric`)を持たない。
 function seriesMetrics(
   overrides: Partial<Metrics> = {},
 ): MetricsSeries["buckets"][number]["metrics"] {
@@ -1061,6 +1077,8 @@ function seriesMetrics(
     modelCalls: _modelCalls,
     sendBacks: _sendBacks,
     byAspect: _byAspect,
+    stopReasons: _stopReasons,
+    internalErrorGroups: _internalErrorGroups,
     ...series
   } = metrics(overrides);
   return series;

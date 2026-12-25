@@ -1,5 +1,9 @@
 import { formatUsd } from "@/shared/duration";
-import { METRIC_NONE_TEXT } from "@/shared/metrics-text";
+import {
+  METRIC_NONE_TEXT,
+  type RecordedCount,
+  recordedCountParts,
+} from "@/shared/metrics-text";
 
 /**
  * 大きな値の一部。単位(`%`、`日`、`時間`、`分`、`/ 3`)は、数より小さく控えめに出すため、数と分けて持つ。
@@ -28,6 +32,22 @@ export function valueText(value: StatValue): string {
 
 /** 出せない数字の値。 */
 export const NO_VALUE: StatValue = [{ text: METRIC_NONE_TEXT, kind: "none" }];
+
+/**
+ * 記録の揃い方を添えた件数を、大きな値にする(`12` と `件以上`)。
+ *
+ * @param recorded 件数。
+ * @returns 大きな値。記録がなければ、出せない数字と同じ見た目の「記録なし」。
+ */
+export function recordedCountValue(recorded: RecordedCount): StatValue {
+  const { amount, unit } = recordedCountParts(recorded);
+  return unit === ""
+    ? [{ text: amount, kind: "none" }]
+    : [
+        { text: amount, kind: "amount" },
+        { text: unit, kind: "unit" },
+      ];
+}
 
 /**
  * 割合を百分率で書き始める、分母の下限。

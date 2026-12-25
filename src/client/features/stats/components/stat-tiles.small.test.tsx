@@ -201,3 +201,17 @@ describe("StatTiles", () => {
     expect(render([WITH_LINE])).toContain('vector-effect="non-scaling-stroke"');
   });
 });
+
+describe("StatTiles of three numbers", () => {
+  test("lets the third number span both columns on a narrow screen", () => {
+    expect(render([WITH_DETAIL, WITHOUT_DETAIL, WITH_LINE])).toContain(
+      "last:col-span-2 @2xl:last:col-span-1",
+    );
+  });
+
+  test("puts them in one row on a wide screen", () => {
+    expect(render([WITH_DETAIL, WITHOUT_DETAIL, WITH_LINE])).toContain(
+      "@2xl:grid-cols-3",
+    );
+  });
+});

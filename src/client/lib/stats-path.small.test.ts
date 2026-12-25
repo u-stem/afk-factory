@@ -14,6 +14,7 @@ describe("STATS_TAB_PATHS", () => {
       changes: "/stats/changes",
       models: "/stats/models",
       audits: "/stats/audits",
+      failures: "/stats/failures",
     });
   });
 });
@@ -32,6 +33,8 @@ describe("isStatsPath", () => {
     "/stats/models/",
     "/stats/audits",
     "/stats/audits/",
+    "/stats/failures",
+    "/stats/failures/",
   ])("is a screen of the stats (%s)", (pathname) => {
     expect(isStatsPath(pathname)).toBe(true);
   });

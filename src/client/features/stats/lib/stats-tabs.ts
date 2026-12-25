@@ -11,6 +11,8 @@ import {
 } from "@/client/features/stats/lib/stats-period";
 import {
   type DetailColumns,
+  failureDetails,
+  failureTiles,
   pullRequestDetails,
   pullRequestTiles,
   reviewDetails,
@@ -18,6 +20,8 @@ import {
   type StatTile,
 } from "@/client/features/stats/lib/stats-view";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
+import { jstDayNoon } from "@/shared/calendar-day";
+import { FAILURE_TEXT } from "@/shared/metrics-text";
 
 /** 統計の画面のタブ。 */
 export type StatsTab = keyof typeof STATS_TAB_PATHS;
@@ -25,13 +29,14 @@ export type StatsTab = keyof typeof STATS_TAB_PATHS;
 /** 大きな数字と推移と明細を持つタブ。「変更」と「モデル」のタブは表だけを、「監査」のタブは監査の数だけを持つ。 */
 export type SummaryTab = Exclude<StatsTab, "changes" | "models" | "audits">;
 
-// タブの並び順と名前。PR、レビュー、変更、モデル、監査の順にする。数字を見せる4つ(監査のほか)を先に並べる。
+// タブの並び順と名前。PR、レビュー、変更、モデル、監査、失敗の順にする。
 export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
   { tab: "pullRequests", label: "PR" },
   { tab: "reviews", label: "レビュー" },
   { tab: "changes", label: "変更" },
   { tab: "models", label: "モデル" },
   { tab: "audits", label: "監査" },
+  { tab: "failures", label: FAILURE_TEXT.title },
 ];
 
 /**
@@ -40,7 +45,7 @@ export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
  * 位置ではなく、描いているマッチで決める。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
  * どちらでもなければ、「PR」のタブである。
  *
- * @param matched 描いているマッチに、レビューのタブと変更のタブとモデルのタブと監査のタブがあるか。
+ * @param matched 描いているマッチに、レビュー、変更、モデル、監査、失敗のタブがあるか。
  * @returns 描いているタブ。
  */
 export function activeStatsTab(matched: {
@@ -48,7 +53,9 @@ export function activeStatsTab(matched: {
   readonly changes: boolean;
   readonly models: boolean;
   readonly audits: boolean;
+  readonly failures: boolean;
 }): StatsTab {
+  if (matched.failures) return "failures";
   if (matched.audits) return "audits";
   if (matched.models) return "models";
   if (matched.changes) return "changes";
@@ -116,8 +123,9 @@ const TAB_DEFS: Readonly<
       readonly tiles: (
         metrics: Stats["metrics"],
         series: Stats["series"],
+        now: Date,
       ) => readonly StatTile[];
-      readonly details: (metrics: Stats["metrics"]) => DetailColumns;
+      readonly details: (metrics: Stats["metrics"], now: Date) => DetailColumns;
     }
   >
 > = {
@@ -135,6 +143,11 @@ const TAB_DEFS: Readonly<
     metrics: ["reviewCount", "costUsdPerReview", "withoutFindings", "withMust"],
     tiles: reviewTiles,
     details: reviewDetails,
+  },
+  failures: {
+    metrics: ["stoppedRunCount", "internalErrors", "unexpectedStops"],
+    tiles: failureTiles,
+    details: failureDetails,
   },
 };
 
@@ -156,7 +169,7 @@ export function resolveTrendMetric(
 }
 
 /**
- * 「PR」と「レビュー」のタブの本文を作る。2つのタブは、同じ数字を、別の組で見せる。
+ * 「PR」「レビュー」「失敗」のタブの本文を作る。3つのタブは、枠が読んだ同じ数字を、別の組で見せる。
  *
  * @param tab 開くタブ。
  * @param stats 枠のルートが読んだ数字。
@@ -169,10 +182,11 @@ export function statsTabView(
   metric: TrendMetricId,
 ): StatsTabView {
   const def = TAB_DEFS[tab];
+  const now = jstDayNoon(stats.range.until);
   return {
-    tiles: def.tiles(stats.metrics, stats.series),
+    tiles: def.tiles(stats.metrics, stats.series, now),
     chartTitle: trendTitle(stats.series.by),
     chart: trendModel(stats.series, stats.range.until, metric),
-    details: def.details(stats.metrics),
+    details: def.details(stats.metrics, now),
   };
 }

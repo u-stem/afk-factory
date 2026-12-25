@@ -11,6 +11,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { seedFailures } from "@tools/showcase/failure-fixtures";
 import { seedStatsHistory } from "@tools/showcase/stats-fixtures";
 
 import { openDatabase } from "@/server/infrastructure/db/open-database";
@@ -110,6 +111,8 @@ export async function buildShowcase(
     seedScheduledChecks(context);
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
     seedStatsHistory(context.db, now);
+    // 内部エラーと、サーバーの起動の記録。統計の「失敗」のタブに出す。
+    seedFailures(context.db, now);
     // 終えた離席。離れていた間に進んだ項目を足すので、ほかの見本が足し終えた後に書く。
     seedAway(context);
     return { places, ids: context.ids, paths: showcasePaths(context) };

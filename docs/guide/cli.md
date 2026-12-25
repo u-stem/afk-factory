@@ -94,6 +94,7 @@ afkctl wait 16
 | `afkctl retry 16`       | 最初からやり直す                        |
 | `afkctl continue 16`    | 入力待ちの項目を続ける                  |
 | `afkctl auto on`        | 自動進行を入れる。止めるのは `auto off` |
+| `afkctl metrics`        | 期間の数字と、失敗の件数を見る          |
 | `afkctl service status` | サーバーが動いているかを見る            |
 
 - PR の確認待ちの項目は、`close-and-cancel` で中止し、`close-and-retry` でやり直します

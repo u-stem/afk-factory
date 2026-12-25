@@ -377,3 +377,36 @@ describe("TrendChartView of a line", () => {
     ).toContain("この期間にマージした PR はありません。");
   });
 });
+
+describe("TrendChartView of bars in one color", () => {
+  const ERRORS: MetricsSeries = {
+    by: "day",
+    buckets: [
+      metricsBucket("2026-12-12", "2026-12-12", {
+        internalErrors: { count: null, recording: "none", since: null },
+      }),
+      metricsBucket("2026-12-13", "2026-12-13", {
+        internalErrors: { count: 3, recording: "full", since: null },
+      }),
+    ],
+  };
+
+  test("draws no bar for the bucket without a record", () => {
+    expect(
+      render(ERRORS, undefined, "internalErrors").match(/rounded-t-\[3px\]/g)
+        ?.length,
+    ).toBe(1);
+  });
+
+  test("keeps the height of the legend without showing it", () => {
+    expect(render(ERRORS, undefined, "internalErrors")).toContain(
+      'invisible"><li>\u00a0</li></ul>',
+    );
+  });
+
+  test("writes in the table that the bucket has no record", () => {
+    expect(render(ERRORS, undefined, "internalErrors")).toContain(
+      "<td>記録なし</td>",
+    );
+  });
+});
