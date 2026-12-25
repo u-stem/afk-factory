@@ -52,9 +52,13 @@ import {
   ciRepairActor,
   type CiRepairGiveUp,
   type CiRepairHold,
+  type CiRerunTargets,
+  ciRerunTargets,
   judgeCiRepair,
+  judgeCiRerun,
 } from "@/server/domain/ci-repair";
-import { ciProgress } from "@/server/domain/commit-checks";
+import { ciProgress, type HeadChecks } from "@/server/domain/commit-checks";
+import type { GhFailure } from "@/server/domain/gh-failure";
 
 /** 見張りが使う、保存先とポート。 */
 type Deps = ToollessJudgementDeps & {
@@ -63,7 +67,10 @@ type Deps = ToollessJudgementDeps & {
     "listInReview" | "listPaused" | "lastPushedSha"
   >;
   readonly currentRepair: CurrentCiRepair;
-  readonly ciRepairs: Pick<CiRepairStore, "hold" | "giveUp">;
+  readonly ciRepairs: Pick<
+    CiRepairStore,
+    "hold" | "giveUp" | "startRerun" | "giveUpRerun"
+  >;
   /** 取り込みが読んだ PR の値。始めてよいかを、GitHub に問い合わせ直さずに確かめるため。 */
   readonly ci: Pick<PullRequestCi, "seen">;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
@@ -100,7 +107,7 @@ type Deps = ToollessJudgementDeps & {
 /** CI の失敗の見張りの1回分。 */
 export type RepairFailedCi = {
   /**
-   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分ける。
+   * 見つけた CI の失敗を、1つずつ、始めてよいかを確かめ、原因を分け、PR に関わらなければ流し直す。流し直した失敗は、結果を確かめる。
    *
    * @param signal 止める合図。出たら、次の失敗に進まず、動いているエージェントを止める。
    */
@@ -115,11 +122,20 @@ type PullRequestRun = InReviewRun & { readonly prNumber: number };
 // 扱う失敗1つ。
 type Target = { readonly run: PullRequestRun; readonly repair: CiRepair };
 
-// 原因を分けた答え。
-type Verdict = {
+// 自動では直さないと決めた答え。
+type GiveUpVerdict = {
   readonly cause: CiFailureCause;
   readonly reason: CiRepairGiveUp;
 };
+
+// PR に関わらない失敗なので、流し直すと決めた答え。
+type RerunVerdict = {
+  readonly cause: "unrelated";
+  readonly rerun: CiRerunTargets;
+};
+
+// 原因を分けた答え。
+type Verdict = GiveUpVerdict | RerunVerdict;
 
 /**
  * 原因を分けた終わり方。
@@ -147,15 +163,22 @@ type Memory = {
 
 const LATER: Outcome = { kind: "later" };
 const RETRY: Outcome = { kind: "retry" };
-const UNREADABLE: Verdict = {
+const UNREADABLE: GiveUpVerdict = {
   cause: "undecided",
   reason: "materials_unreadable",
 };
 
+// 流し直しの頼みが、GitHub に届いたかもしれない失敗。断られたとは決めず、新しい試行が現れるかを見る。
+const MAYBE_SENT: readonly GhFailure[] = [
+  "gh_timeout",
+  "gh_network",
+  "gh_unexpected",
+];
+
 /**
- * 確認待ちの PR の、CI の失敗の原因を分けるユースケースを作る。
+ * 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直すユースケースを作る。
  *
- * PR の取り込みが記録した失敗(`detected`)のうち、確認待ちの項目の、ファクトリーが作った PR のものだけを扱う。
+ * PR の取り込みが記録した失敗(`detected` と `rerun`)のうち、確認待ちの項目の、ファクトリーが作った PR のものだけを扱う。
  * 失敗ごとの流れは、次のとおり。
  * 1. 始めてよいかを確かめる(`judgeCiRepair`)。始めなければ、理由を書く。理由は、項目の画面と、人の出番に出る
  * 2. 失敗したチェックとログを、GitHub から読む
@@ -163,8 +186,16 @@ const UNREADABLE: Verdict = {
  * 4. 残りのジョブの原因を、道具を渡さないエージェントに、1回だけ答えさせる(`judgeWithoutTools`)
  * 5. ジョブごとの原因を1つにまとめ(`combinedCause`)、PR と記録を読み直してから、書く
  *
- * 原因が分かった失敗も、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
- * コードも GitHub も変えない。
+ * PR に関わらない失敗は、失敗したジョブを流し直す。同じ先頭のコミットには、1回だけである。
+ * - 頼む直前に、失敗したジョブが、原因を分けたときと同じかを読み直す
+ * - 記録(`startRerun`)は、GitHub に頼む前に書く。途中でサーバーが止まっても、2回頼まないため
+ * - 通ったことは、PR の取り込みが書く。見張りは、取り込みが失敗と答えたときだけジョブを読み、また落ちたか(`judgeCiRerun`)を決める
+ * - 断られたか、また落ちたか、新しい試行が現れなければ、人に渡す
+ *
+ * 人に渡した失敗も、人が CI を流し直して、また落ちれば、PR の取り込みが `detected` に戻す(`CiRepairStore.recordFailed`)。原因を、初めから分け直す。
+ *
+ * ほかの原因の失敗は、自分では直さない。原因を添えて、人に渡す(`repair_unsupported`)。
+ * コードは変えない。GitHub に書くのは、流し直しの頼みだけである。
  * 読み出しの一時的な失敗は、`CI_MATERIALS_RETRY_MS` の間、次の回に読み直す。過ぎれば、原因を決められないものとして人に渡す。
  * 時間は、読めない回が続く間だけ数える。始めない理由か、問い合わせの控えを挟めば、数え直す。
  * 原因を分けた後に PR を読み直せなければ、原因を覚え、次の回は読み直すだけにする。
@@ -229,12 +260,12 @@ function backsOff(deps: Deps): boolean {
 function backOff(deps: Deps, { repository }: PullRequestRun): Outcome {
   deps.backoff.set(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
   deps.log(
-    `GitHub rate limit reached while reading the CI of ${repository}; skip the reads for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
+    `GitHub rate limit reached while handling the CI of ${repository}; skip the reads for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
   );
   return LATER;
 }
 
-// 確認待ちの項目ごとの、今の PR の、見つけたままの失敗。初期設定の項目の PR も含める。始めない理由を書くため。
+// 確認待ちの項目ごとの、今の PR の、見つけたままか、流し直した失敗。初期設定の項目の PR も含める。始めない理由を書くため。
 function targetsOf(deps: Deps): readonly Target[] {
   const seen = new Set<string>();
   return deps.runs.listInReview().flatMap((run) => {
@@ -243,9 +274,10 @@ function targetsOf(deps: Deps): readonly Target[] {
     seen.add(run.workItemId);
     const { prNumber } = run;
     const repair = deps.currentRepair(run.id);
-    return prNumber === null || repair?.state !== "detected"
-      ? []
-      : [{ run: { ...run, prNumber }, repair }];
+    return prNumber !== null &&
+      (repair?.state === "detected" || repair?.state === "rerun")
+      ? [{ run: { ...run, prNumber }, repair }]
+      : [];
   });
 }
 
@@ -273,6 +305,10 @@ async function handle(
   // サーバーを起こした後に、まだ読んでいない PR と、先頭が替わった PR は、取り込みを待つ。
   const pullRequest = deps.ci.seen(run.id);
   if (pullRequest === undefined || pullRequest.headSha !== repair.headSha) {
+    return;
+  }
+  if (repair.state === "rerun") {
+    await followRerun(deps, target, pullRequest, memory);
     return;
   }
   const held = holdOf(deps, target, pullRequest);
@@ -304,7 +340,9 @@ async function handle(
       hold(deps, repair, outcome.reason);
       return;
     case "retry":
-      readAgainOrGiveUp(deps, repair, memory);
+      readAgainOr(deps, repair, memory, () => {
+        giveUp(deps, repair, UNREADABLE);
+      });
       return;
     case "verdict":
       memory.verdicts.set(key, outcome);
@@ -312,17 +350,51 @@ async function handle(
   }
 }
 
-// 材料を読めなかった回の後始末。読めない回が長く続いたら、人に渡す。
-function readAgainOrGiveUp(
+// GitHub か複製を読めなかった回の後始末。読めない回が長く続いたら、人に渡す(`onTimeout`)。
+function readAgainOr(
   deps: Deps,
   repair: CiRepair,
   { unreadSince }: Memory,
+  onTimeout: () => void,
 ): void {
   const key = memoryKeyOf(repair);
   const now = deps.clock.now().getTime();
   const since = unreadSince.get(key) ?? now;
   unreadSince.set(key, since);
-  if (now - since >= CI_MATERIALS_RETRY_MS) giveUp(deps, repair, UNREADABLE);
+  if (now - since < CI_MATERIALS_RETRY_MS) return;
+  // 人が流し直して、また落ちた失敗は、同じ鍵で戻る。前の時間を引き継がない。
+  unreadSince.delete(key);
+  onTimeout();
+}
+
+// 流し直した失敗の、結果を確かめる。
+// 動いている間と、通ったときは、取り込みに任せて、GitHub に問い合わせない。
+async function followRerun(
+  deps: Deps,
+  { run, repair }: Target,
+  pullRequest: SeenPullRequest,
+  memory: Memory,
+): Promise<void> {
+  const { rerun } = repair;
+  if (rerun === null || deps.workItems.findById(run.workItemId) === undefined) {
+    return;
+  }
+  const key = memoryKeyOf(repair);
+  if (pullRequest.ci === "running" || pullRequest.ciFailed !== true) {
+    memory.unreadSince.delete(key);
+    return;
+  }
+  const read = await readSettledChecks(deps, run, repair);
+  if (read.kind === "retry") {
+    readAgainOr(deps, repair, memory, () => {
+      giveUpRerun(deps, repair, "rerun_missing");
+    });
+    return;
+  }
+  memory.unreadSince.delete(key);
+  if (read.kind !== "checks") return;
+  const reason = judgeCiRerun(rerun, read.checks, deps.clock.now().getTime());
+  if (reason !== null) giveUpRerun(deps, repair, reason);
 }
 
 // 始めない理由。始めてよければ null。項目が削除されていれば `item_gone`。
@@ -362,12 +434,12 @@ function holdOf(
   }
 }
 
-// 失敗したチェックとログを読み、原因を分ける。
-async function diagnose(
+// 先頭のコミットの、動き終わったチェックを読む。先頭が替わったか、PR が終わったか、CI が動いていれば `later`。
+async function readSettledChecks(
   deps: Deps,
-  { run, repair }: Target,
-  signal: AbortSignal,
-): Promise<Outcome> {
+  run: PullRequestRun,
+  repair: CiRepair,
+): Promise<Outcome | { readonly kind: "checks"; readonly checks: HeadChecks }> {
   const read = await deps.ciJobs.readHeadChecks(run.repository, run.prNumber);
   if (!read.ok) {
     return read.failure === "gh_rate_limited" ? backOff(deps, run) : RETRY;
@@ -382,6 +454,18 @@ async function diagnose(
   ) {
     return LATER;
   }
+  return { kind: "checks", checks };
+}
+
+// 失敗したチェックとログを読み、原因を分ける。
+async function diagnose(
+  deps: Deps,
+  { run, repair }: Target,
+  signal: AbortSignal,
+): Promise<Outcome> {
+  const read = await readSettledChecks(deps, run, repair);
+  if (read.kind !== "checks") return read;
+  const { checks } = read;
   const logs = await readLogs(deps, run, reviewCiOf(checks, repair.headSha));
   if (logs === undefined) {
     // 件数の上限で読まなかった分に失敗があるときは、読めないものとする。なければ、流し直して通ったので、取り込みに任せる。
@@ -389,7 +473,24 @@ async function diagnose(
   }
   if (logs === "rate_limited") return backOff(deps, run);
   if (logs === "failed") return RETRY;
-  return divide(deps, run, repair, logs, signal);
+  const outcome = await divide(deps, run, repair, logs, signal);
+  return outcome.kind === "verdict" && outcome.cause === "unrelated"
+    ? { kind: "verdict", ...unrelatedVerdict(repair, checks) }
+    : outcome;
+}
+
+// PR に関わらない失敗を、流し直すか、人に渡すか。
+function unrelatedVerdict(
+  { rerun }: CiRepair,
+  { checks }: HeadChecks,
+): Verdict {
+  const cause = "unrelated";
+  // 流し直して通った後に、同じ先頭が落ち直した。2回目は流し直さない。
+  if (rerun !== null) return { cause, reason: "rerun_failed" };
+  const targets = ciRerunTargets(checks);
+  return targets === undefined
+    ? { cause, reason: "rerun_unavailable" }
+    : { cause, rerun: targets };
 }
 
 // 失敗したジョブのログを読む。通信などの失敗は、ログがないことと分け、`failed` にする。次の回に読み直すため。失敗したチェックがなければ、何も読まず、undefined を返す。
@@ -517,7 +618,7 @@ async function ask(
   return { kind: "hold", reason: result.kind };
 }
 
-// PR と記録を読み直し、失敗が今のものなら、原因を書く。判断の間に、人が push したり、流し直したりするため。
+// PR と記録を読み直し、失敗が今のものなら、原因を書くか、流し直す。判断の間に、人が push したり、流し直したりするため。
 // PR か先頭か CI を読めなければ、覚えた原因を残し、次の回に読み直す。読めれば、書いても書かなくても、覚えた原因を捨てる。
 // 必須のステータスが報告されないままの PR は、CI の進み具合が `none` のままなので、動いていないことだけを確かめる。
 async function settle(
@@ -549,11 +650,87 @@ async function settle(
   ) {
     return;
   }
+  if (
+    "rerun" in verdict &&
+    !(await confirmJobs(deps, target, verdict, memory))
+  ) {
+    return;
+  }
   const held = holdOf(deps, target, status);
-  if (held === null) giveUp(deps, repair, verdict);
-  else if (held !== "item_gone") hold(deps, repair, held);
+  if (held !== null) {
+    if (held !== "item_gone") hold(deps, repair, held);
+  } else if ("rerun" in verdict) {
+    await rerunJobs(deps, target, verdict);
+  } else {
+    giveUp(deps, repair, verdict);
+  }
 }
 
-function giveUp(deps: Deps, { id }: CiRepair, verdict: Verdict): void {
+// 流し直す直前に、失敗しているジョブが、原因を分けたジョブのままかを読み直す。
+// 人が流し直して、また落ちていれば、前のジョブの ID では、新しい試行を見分けられない。次の回に、原因から分け直す。
+// 読めなければ、覚えた原因を戻し、次の回に読み直す。
+async function confirmJobs(
+  deps: Deps,
+  { run, repair }: Target,
+  verdict: RerunVerdict,
+  memory: Memory,
+): Promise<boolean> {
+  const key = memoryKeyOf(repair);
+  // PR の読み直しで回数の上限に当たっていれば、続けて問い合わせない。
+  const read = backsOff(deps)
+    ? LATER
+    : await readSettledChecks(deps, run, repair);
+  if (read.kind === "retry" || backsOff(deps)) {
+    memory.verdicts.set(key, verdict);
+  }
+  if (read.kind === "retry") {
+    readAgainOr(deps, repair, memory, () => {
+      giveUp(deps, repair, {
+        cause: verdict.cause,
+        reason: "rerun_unavailable",
+      });
+    });
+    return false;
+  }
+  memory.unreadSince.delete(key);
+  if (read.kind !== "checks") return false;
+  const jobIds = new Set(ciRerunTargets(read.checks.checks)?.jobIds);
+  return (
+    jobIds.size === verdict.rerun.jobIds.length &&
+    verdict.rerun.jobIds.every((id) => jobIds.has(id))
+  );
+}
+
+// 失敗したジョブを流し直す。頼みは、ワークフローの実行ごとに1回だけで、断られても、時間切れでも、頼み直さない。
+async function rerunJobs(
+  deps: Deps,
+  { run, repair }: Target,
+  { cause, rerun: { jobIds, runIds } }: RerunVerdict,
+): Promise<void> {
+  const at = deps.clock.now();
+  if (!deps.ciRepairs.startRerun(repair.id, { cause, jobIds, at })) return;
+  deps.log(
+    `Rerunning the failed CI jobs of ${run.repository}#${run.prNumber} once`,
+  );
+  for (const runId of runIds) {
+    const answer = await deps.ciJobs.rerunFailedJobs(run.repository, runId);
+    const sent = answer.ok ? answer.value : MAYBE_SENT.includes(answer.failure);
+    if (sent) continue;
+    if (!answer.ok && answer.failure === "gh_rate_limited") backOff(deps, run);
+    // 1つでも断られれば、残りを流し直しても、CI は通らない。
+    giveUpRerun(deps, repair, "rerun_refused");
+    return;
+  }
+}
+
+function giveUp(deps: Deps, { id }: CiRepair, verdict: GiveUpVerdict): void {
   deps.ciRepairs.giveUp(id, { ...verdict, at: deps.clock.now() });
+}
+
+function giveUpRerun(
+  deps: Deps,
+  { id }: CiRepair,
+  reason: CiRepairGiveUp,
+): void {
+  deps.ciRepairs.giveUpRerun(id, { reason, at: deps.clock.now() });
 }

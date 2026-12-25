@@ -137,7 +137,9 @@ export function parseJson(text: string): unknown {
 }
 
 // 本文の `errors` の `type` を並べる。`type` がなければ空文字にする。
+// つながらないときは、本文がない。形を確かめると、契約の確かめ(`tools/contract/schema-issues.ts`)が、答えの形の誤りとして控えるので、渡さない。
 function errorTypes(body: unknown): string[] {
+  if (body === undefined) return [];
   return (
     graphqlErrorsSchema
       .safeParse(body)

@@ -14,10 +14,11 @@ import {
 import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFullName } from "@/server/domain/repository-name";
 import {
-  CHECK_CONTEXTS_FIELDS,
+  CHECK_CONTEXTS_WITH_TIMES_FIELDS,
   checksReadOf,
   contextsSchema,
   failuresReadOf,
+  lastFailureAtOf,
 } from "@/server/infrastructure/gh/gh-check-contexts";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import {
@@ -38,7 +39,7 @@ const MAX_STDOUT_BYTES = 4_000_000;
 // `gh pr view --json ...` と同じ欄。`autoMergeRequest` と `mergeCommit` は、gh が JSON に出す形(オブジェクトか null)に合わせて、中身の1欄だけ引く。
 // 後ろの `commits` は、`gh pr view` にない欄で、最後のコミットのチェックの集まりの状態と、チェックを1つずつ読む。`ciOf` が読む。
 // チェックは、PR ごとに先頭の100件まで読む。50件の PR でも、GraphQL の問い合わせのコストは1点のままである。
-const FIELDS = `state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_FIELDS} } } } }`;
+const FIELDS = `state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid } commits(last: 1) { nodes { commit { oid statusCheckRollup { state ${CHECK_CONTEXTS_WITH_TIMES_FIELDS} } } } }`;
 
 // 最後のコミットと、そのチェックの集まり。集まりは、チェックが1つも報告されていなければ null で返る。
 const commitsSchema = z.object({
@@ -77,18 +78,28 @@ function ciOf(value: unknown): CiProgress | undefined {
   return progress === "finished" && awaitsRequired ? "none" : progress;
 }
 
-// 先頭のコミットのチェックに、失敗したものがあるか。`ciOf` が読めた答えにだけ使う。
+// 先頭のコミットのチェックに、失敗したものがあることと、いちばん新しい失敗の時刻。`ciOf` が読めた答えにだけ使う。
 // 件数の上限で読まなかったチェックがあれば、集まりの状態も見る。読まなかった分の失敗を、通ったと読まないため。
-function hasFailure(value: unknown): boolean {
+function failureOf(
+  value: unknown,
+): Pick<
+  Extract<PullRequestStatus, { state: "open" }>,
+  "ciFailed" | "ciFailedAt"
+> {
   const rollup =
     commitsSchema.safeParse(value).data?.commits.nodes[0].commit
       .statusCheckRollup ?? null;
   const read = failuresReadOf(rollup);
-  return (
+  const failed =
     read.checks.some((check) => isFailedOutcome(check.outcome)) ||
     (read.omitted > 0 &&
-      (rollup?.state === "FAILURE" || rollup?.state === "ERROR"))
-  );
+      (rollup?.state === "FAILURE" || rollup?.state === "ERROR"));
+  if (!failed || rollup === null) return {};
+  const ciFailedAt = lastFailureAtOf(rollup.contexts);
+  return {
+    ciFailed: true,
+    ...(ciFailedAt === undefined ? {} : { ciFailedAt }),
+  };
 }
 
 // 開いている PR の状態に、先頭のコミットの CI の進み具合と、失敗があることを添える。読めなければ、添えない。
@@ -99,7 +110,7 @@ function withCi(
   if (status?.state !== "open") return status;
   const ci = ciOf(value);
   if (ci === undefined) return status;
-  return { ...status, ci, ...(hasFailure(value) ? { ciFailed: true } : {}) };
+  return { ...status, ci, ...failureOf(value) };
 }
 
 // PR の別名。`p<添字>` で、変数は `n<添字>` にする。

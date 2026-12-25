@@ -120,7 +120,7 @@ test("running a check at once shows its result and adds no work item", async ({
 }) => {
   const row = await openRow(page, factory.url, "行末の空白");
   const last = row.getByRole("definition").filter({ hasText: "、" });
-  await expect(last).toContainText("失敗");
+  await expect(last).toContainText("問題あり");
   const before = await listItems(factory.url);
 
   await row.getByRole("button", { name: "すぐに流す" }).press("Enter");

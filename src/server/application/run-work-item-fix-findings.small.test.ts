@@ -610,6 +610,17 @@ describe("fixPrePrFindings", () => {
       ]);
     });
 
+    test("caps the stage below the limit so that the reserve stays", async () => {
+      const world = setUp({
+        works: [FIX],
+        budgetLeft: PRE_PR_FIX_LIMITS.reserveUsd + 2,
+      });
+
+      await world.run();
+
+      expect(world.caps.map((cap) => cap.budgetUsd)).toEqual([2]);
+    });
+
     test("names the launches with the label of the fix", async () => {
       const world = setUp({ works: [FIX] });
 
@@ -1373,7 +1384,7 @@ describe("fixPrePrFindings", () => {
     test("does not ask the agent when the budget is short", async () => {
       const world = setUp({
         budgetLeft:
-          PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd - 0.01,
+          PRE_PR_FIX_LIMITS.leastUsd + PRE_PR_FIX_LIMITS.reserveUsd - 0.01,
       });
 
       await world.run();
@@ -1408,9 +1419,9 @@ describe("fixPrePrFindings", () => {
       expect(recordOf(world).reason).toBe("time_short");
     });
 
-    test("starts when the budget covers the cap and the reserve exactly", async () => {
+    test("starts when the budget covers the least and the reserve exactly", async () => {
       const world = setUp({
-        budgetLeft: PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd,
+        budgetLeft: PRE_PR_FIX_LIMITS.leastUsd + PRE_PR_FIX_LIMITS.reserveUsd,
         works: [{ tip: FIXED }],
       });
 

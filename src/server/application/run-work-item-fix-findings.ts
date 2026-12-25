@@ -22,6 +22,7 @@ import {
   decisionsOf,
   PRE_PR_FIX_LIMITS,
   type PrePrFindingDraft,
+  prePrFixBudget,
   prePrFixSkipReason,
   type PrePrFixStopReason,
 } from "@/server/domain/pre-pr-review-fix";
@@ -194,7 +195,7 @@ async function attempt(
 > {
   const { deps } = context;
   const session = context.cappedSession({
-    budgetUsd: PRE_PR_FIX_LIMITS.capUsd,
+    budgetUsd: prePrFixBudget(context.usage.budgetLeft()),
     timeMs: PRE_PR_FIX_LIMITS.capMs,
   });
   await session.work(
@@ -260,7 +261,7 @@ export async function settleInterruptedFix(context: RunContext): Promise<void> {
  * PR 前のレビューの指摘を、実装のセッションに渡して、直させる。
  *
  * レビューが指摘を見つけた(`reviewed` で、指摘が1件以上)、検証済みのコミットだけが対象である。そのコミットの直しの記録があれば、何もしない。
- * 実行の残りが、直しの上限と予備の合計に足りなければ、直さず、直せなかったことを記録する(`prePrFixSkipReason`)。
+ * 実行の残りが、直しを始めるのに要る分と予備の合計に足りなければ、直さず、直せなかったことを記録する(`prePrFixSkipReason`)。
  * 直すときは、エージェントを起こす前に、途中の行を書く。その後、主のセッションを続けて、指摘を渡し(`fixFindingsPrompt`)、指摘ごとの答えを書かせる(`findingAnswersPrompt`)。
  * 直す段の全体に、金額と時間の上限(`PRE_PR_FIX_LIMITS`)を掛ける。
  *

@@ -126,7 +126,10 @@ const CALLS: {
     readHeadChecks: (port) => port.readHeadChecks("PR_1"),
     readJobLog: (port) => port.readJobLog(REPO, 1),
   },
-  ciJobs: { readHeadChecks: (port) => port.readHeadChecks(REPO, 1) },
+  ciJobs: {
+    readHeadChecks: (port) => port.readHeadChecks(REPO, 1),
+    rerunFailedJobs: (port) => port.rerunFailedJobs(REPO, 1),
+  },
   comments: {
     readPullRequest: (port) => port.readPullRequest(REPO, 1),
     readPullRequestHead: (port) => port.readPullRequestHead(REPO, 1),

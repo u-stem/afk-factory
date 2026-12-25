@@ -246,6 +246,7 @@ import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-read
 import { createBetterleaksScanner } from "@/server/infrastructure/betterleaks/betterleaks-scanner";
 import { resolveBetterleaks } from "@/server/infrastructure/betterleaks/resolve-command";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
+import { createConnectivity } from "@/server/infrastructure/connectivity";
 import { countReturnedFailures } from "@/server/infrastructure/counted-port";
 import {
   ensureFactoryDirs,
@@ -353,6 +354,7 @@ import {
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
+import { stampConsole } from "@/server/infrastructure/log-time";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
 import { createMutationReportFile } from "@/server/infrastructure/mutation-report";
@@ -393,6 +395,7 @@ import {
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { randomToken, sameToken } from "@/server/infrastructure/tokens";
+import { reportUncaughtErrors } from "@/server/infrastructure/uncaught-errors";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import {
   createRequestableWatcher,
@@ -416,7 +419,12 @@ import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
-// 何よりも先に確かめる。DB もフォルダも、これより前には開かず、作らない。
+// ここから後に書くログの、すべての行に日時を付ける。起動を断る文にも付くよう、最初に包む。
+// これより前の失敗(import できないファイルなど)は、Bun が直接書くので、日時が付かない。
+stampConsole(console, globalThis, systemClock);
+reportUncaughtErrors(process, globalThis);
+
+// 日時の次に確かめる。DB もフォルダも、これより前には開かず、作らない。
 // 本番モードで DB とデータのフォルダの片方だけを動かすと、試験用のつもりのサーバーが、本物の側に書く。
 const isolation = checkStartIsolation(process.env);
 if (!isolation.ok) {
@@ -926,7 +934,7 @@ const pullRequestConflicts = createPullRequestConflicts();
 const pullRequestCi = createPullRequestCi(() => systemClock.now().getTime());
 // PR の状態と CI を読む問い合わせを控える時刻。PR の取り込みと、CI の失敗の見張りが、どちらも書いて読む。
 const pullRequestBackoff = createQueryBackoff();
-// 確認待ちの PR の、CI の失敗。PR の取り込みが記録し、見張り(`repairFailedCi`)が原因を書く。
+// 確認待ちの PR の、CI の失敗。PR の取り込みが記録し、見張り(`repairFailedCi`)が原因と流し直しを書く。
 const ciRepairStore = createSqliteCiRepairStore(db);
 const ciRepairsOf = createCiRepairsOf({
   ciRepairs: ciRepairStore,
@@ -937,6 +945,7 @@ const ciRepairsOf = createCiRepairsOf({
 const currentCiRepair = createCurrentCiRepair({
   ciRepairsOf,
   runs: runRepository,
+  ci: pullRequestCi,
 });
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createQueryBackoff();
@@ -965,7 +974,7 @@ const {
   // ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
   issues: githubIssues,
   mergeChecks: githubMergeChecks,
-  // CI が落ちた、ファクトリーの PR のチェックを読む。GitHub には何も書かない。
+  // CI が落ちた、ファクトリーの PR のチェックを読み、PR に関わらない失敗のジョブを流し直す。
   ciJobs: githubCiJobs,
   reviews: githubReviews,
   repositoryCreator: githubRepositoryCreator,
@@ -1949,7 +1958,7 @@ const pullRequestWaits = createPullRequestWaits({
     "Error in the waits of the pull requests:",
   ),
 });
-// 確認待ちの PR の、CI の失敗の原因を分ける。見張り(`watchFailedCi`)が流す。コードも GitHub も変えない。
+// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直す。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
   status: factoryStatus,
   runs: runRepository,
@@ -2978,6 +2987,13 @@ function serveOrExit() {
         "/*": index,
       },
 
+      // 入口が投げた例外。受けないと Bun が直接書き、日時が付かず、保存先の例外の文も出る。答えは、本番モードの Bun の既定と同じにする。
+      // 開発モードでも置くので、Bun の組み込みの誤りのページは出ない。例外の中身は、サーバーのログで読む。
+      error: (error) => {
+        errorLogOf("route").logError("Unexpected error in a route:", error);
+        return new Response("Something went wrong!", { status: 500 });
+      },
+
       development: development && {
         hmr: true,
         console: true,
@@ -3356,6 +3372,7 @@ const runScheduledChecks = createRunScheduledChecks({
     ghLogin: ghLoginEnv(process.env),
     registry,
   }),
+  connectivity: createConnectivity({ hostname: "github.com", port: 443 }),
   sleepWatch: createSleepWatch({ clock: systemClock, timers: intervalTimers }),
   hold: factoryHold,
   calendar: systemCalendar,

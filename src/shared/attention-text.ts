@@ -31,7 +31,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、流れない定期の確認、マージの後の問題、元の Issue の変化)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、止まった定期の確認、マージの後の問題、元の Issue の変化)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -54,7 +54,7 @@ export const ATTENTION_CONDITIONS = {
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
   scheduled_check_stopped:
-    "定期の確認のコマンドが変わったか、設定のファイルの形が正しくないために、流れないとき",
+    "定期の確認が、コマンドが変わったか設定のファイルの形が正しくないために流れないときと、動かせなかったときと、確かめられない回が続いたとき",
   post_merge_problem:
     "マージした PR で、マージの後の CI が失敗したか、3時間たっても終わらないとき",
   issue_changed:
@@ -78,6 +78,8 @@ const REPEATED_STOP_TITLE = "直近2回の実行が同じ理由で止まりま�
 const SCHEDULED_CHECK_STOPPED_TITLES = {
   command_changed: "定期の確認のコマンドが変わったので、認めるまで流れません",
   config_invalid: "設定のファイルの形が正しくないので、定期の確認が流れません",
+  cannot_run: "定期の確認を動かせませんでした",
+  unverified: "定期の確認が、つながらないなどで確かめられていません",
 } as const satisfies Record<
   Extract<AttentionEntry, { kind: "scheduled_check_stopped" }>["reason"],
   string
@@ -120,7 +122,7 @@ function hasFixedTitle(
  * 調査の結果が出たときの本文も、項目の名前にする。結果の文は、エージェントが書いたものなので、通知に出さない。
  * 元の Issue が変わったときの本文も、項目の名前にする。題は、詳細の知らせと同じ文にする(`issueChangeTitle`)。変わった中身は、通知に出さない。
  * マージの後の問題の本文も、項目の名前にする。題は、起きた問題を言う(`postMergeTitle`)。コミットのメッセージは、通知に出さない。
- * 定期の確認が流れないときの本文は、登録の名前とリポジトリにする。コマンドと頼みは、通知に出さない。
+ * 定期の確認が流れないか、結果が出ないときの本文は、登録の名前とリポジトリにする。コマンドと頼みは、通知に出さない。
  *
  * @param entry 人の出番の1件。
  * @returns 題と本文。

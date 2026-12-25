@@ -67,6 +67,7 @@ export function toScheduledCheckResponse(check: ListedScheduledCheck) {
                 : {
                     finishedAt: progress.last.finishedAt.toISOString(),
                     outcome: progress.last.outcome,
+                    reason: progress.last.reason,
                   },
           },
   };

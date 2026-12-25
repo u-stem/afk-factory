@@ -44,7 +44,7 @@ const SETTING: ScheduledCheckSetting = {
 const PROGRESS: ScheduledCheckProgress = {
   nextDueAt: NOW,
   activity: null,
-  last: { finishedAt: NOW, outcome: "passed" },
+  last: { finishedAt: NOW, outcome: "passed", reason: null },
 };
 const AUDIT = { name: "audit", run: "bun audit", prompt: "Fix it" };
 

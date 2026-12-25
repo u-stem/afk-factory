@@ -10,7 +10,11 @@ import { SEED_PRODUCTS } from "@tools/showcase/seed";
 
 import { nextDueAt } from "@/server/application/scheduled-check-time";
 import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
-import type { ScheduledCheckOutcome } from "@/server/domain/scheduled-check-round";
+import {
+  NO_STREAKS,
+  type ScheduledCheckEnd,
+  settleRound,
+} from "@/server/domain/scheduled-check-round";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
@@ -84,7 +88,7 @@ const SCHEDULED_CHECKS: readonly (Omit<
 > & {
   /** 最後に流した結果。省くと、まだ流していない。 */
   readonly last?: {
-    readonly outcome: ScheduledCheckOutcome;
+    readonly end: ScheduledCheckEnd;
     readonly hoursAgo: number;
   };
 })[] = [
@@ -95,16 +99,16 @@ const SCHEDULED_CHECKS: readonly (Omit<
     approvedCommand: "bun audit",
     schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 9 * 60 },
     passGhLogin: false,
-    last: { outcome: "passed", hoursAgo: 50 },
+    last: { end: { kind: "passed" }, hoursAgo: 50 },
   },
-  // 前の回が失敗した行。コマンドは、見本でもすぐに成功する。
+  // 前の回で問題があった行。コマンドは、見本でもすぐに成功する。
   {
     name: "行末の空白",
     enabled: true,
     approvedCommand: "git diff --check HEAD",
     schedule: { cadence: "daily", minuteOfDay: 8 * 60 },
     passGhLogin: false,
-    last: { outcome: "failed", hoursAgo: 20 },
+    last: { end: { kind: "problem" }, hoursAgo: 20 },
   },
   // 認めた後に、ファイルのコマンドが変わった行。
   {
@@ -114,13 +118,17 @@ const SCHEDULED_CHECKS: readonly (Omit<
     schedule: { cadence: "monthly", monthDay: 31, minuteOfDay: 7 * 60 + 30 },
     passGhLogin: true,
   },
-  // ファイルから消えた行。
+  // ファイルから消えた行。前の回は、動かせなかった。
   {
     name: "古い画像の検査",
     enabled: true,
     approvedCommand: "bun run check:images",
     schedule: { cadence: "daily", minuteOfDay: 6 * 60 },
     passGhLogin: false,
+    last: {
+      end: { kind: "cannot_run", reason: "setup_failed" },
+      hoursAgo: 30,
+    },
   },
 ];
 
@@ -162,12 +170,12 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
       at: finishedAt,
       nextDueAt: nextDueAt(timing, check.schedule),
     });
-    rounds.settle(attemptId, {
-      outcome: last.outcome,
+    const { cadence } = check.schedule;
+    rounds.settle(
+      attemptId,
+      settleRound(last.end, NO_STREAKS, cadence),
       finishedAt,
-      retryAt: null,
-      interruptions: 0,
-    });
+    );
     rounds.release(attemptId);
   }
 }

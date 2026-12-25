@@ -2000,7 +2000,7 @@ export const scheduledChecks = sqliteTable(
     nextDueAt: integer("next_due_at", { mode: "timestamp_ms" }),
     // ここから下は、流す側が書く。切にするときは、流し方の側が消す。
     // 語(`last_outcome`、`blocked_by`)は domain の一覧(`scheduled-check-round.ts`)が決める。CHECK を付けない。
-    // `network_attempts`、`last_reason`、`unverified_rounds` は、まだどのコードも書かない。
+    // `last_reason` の語は、`scheduled-check-failure.ts` が決める。
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }),
     retryAt: integer("retry_at", { mode: "timestamp_ms" }),
     networkAttempts: integer("network_attempts").notNull().default(0),

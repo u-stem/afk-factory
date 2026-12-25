@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { CiRepair } from "@/shared/api-types";
+import type { CiRepair, PullRequestWait } from "@/shared/api-types";
 import {
   ciFailedAttentionTitle,
   ciRepairNotice,
@@ -11,6 +11,7 @@ const REPAIR: CiRepair = {
   state: "detected",
   cause: null,
   reason: null,
+  rerun: false,
 };
 
 function noticeOf(change: Partial<CiRepair>) {
@@ -68,6 +69,85 @@ describe("ciRepairNotice", () => {
       "原因を調べるためのログか差分を読めませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
     ],
     [
+      "a rerun that goes on",
+      { state: "rerun", cause: "unrelated", rerun: true },
+      "落ちた CI を流し直しています",
+      "この PR の変更とは関わらない失敗です。",
+    ],
+    [
+      "a rerun that failed again",
+      {
+        state: "gave_up",
+        cause: "unrelated",
+        reason: "rerun_failed",
+        rerun: true,
+      },
+      "PR の CI が落ちています",
+      "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。",
+    ],
+    [
+      "a rerun that GitHub refused",
+      {
+        state: "gave_up",
+        cause: "unrelated",
+        reason: "rerun_refused",
+        rerun: true,
+      },
+      "PR の CI が落ちています",
+      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。GitHub で CI の結果を確かめ、修正を頼むか、CI を流し直してください。gh のログインに、Actions への書き込みの権限があるかも確かめてください。",
+    ],
+    [
+      "a failure that passed after the rerun",
+      { state: "recovered", cause: "unrelated", rerun: true },
+      "落ちた CI は、その後に通りました",
+      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度流し直しました。",
+    ],
+    [
+      "a failure that passed after the rerun failed again",
+      {
+        state: "recovered",
+        cause: "unrelated",
+        reason: "rerun_failed",
+        rerun: true,
+      },
+      "落ちた CI は、その後に通りました",
+      "PR と関わらない失敗とみて CI を一度流し直しましたが、また落ちました。",
+    ],
+    [
+      "a failure that passed after GitHub refused the rerun",
+      {
+        state: "recovered",
+        cause: "unrelated",
+        reason: "rerun_refused",
+        rerun: true,
+      },
+      "落ちた CI は、その後に通りました",
+      "PR と関わらない失敗ですが、GitHub が CI の流し直しを受け付けませんでした。",
+    ],
+    [
+      "a head that changed after the rerun did not appear",
+      {
+        state: "superseded",
+        cause: "unrelated",
+        reason: "rerun_missing",
+        rerun: true,
+      },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "PR と関わらない失敗とみて CI の流し直しを頼みましたが、始まったことを確かめられませんでした。",
+    ],
+    [
+      "a head that changed after the rerun",
+      { state: "superseded", cause: "unrelated", rerun: true },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "この PR の変更とは関わらない失敗です。ファクトリーが CI を一度流し直しました。",
+    ],
+    [
+      "a head that failed again after the rerun passed, and changed",
+      { state: "superseded", reason: "review_pending", rerun: true },
+      "CI が落ちた後に、PR の先頭が替わりました",
+      "原因は調べていません。ファクトリーが CI を一度流し直しました。",
+    ],
+    [
       "a failure that passed later",
       { state: "recovered", reason: "auto_run_off" },
       "落ちた CI は、その後に通りました",
@@ -85,6 +165,24 @@ describe("ciRepairNotice", () => {
       detail: `先頭のコミットは abcdef0 です。${detail}`,
       earlier: [],
     });
+  });
+
+  test("does not ask to rerun the CI while it runs again", () => {
+    const ciRepairs = [
+      {
+        ...REPAIR,
+        state: "gave_up",
+        cause: "pull_request",
+        reason: "repair_unsupported",
+      },
+    ] as const;
+    const detailWith = (reason: PullRequestWait["reason"]) =>
+      ciRepairNotice({ ciRepairs, pullRequestWait: { reason } })?.detail;
+
+    expect(detailWith("ci_repairing")).toBe(
+      "先頭のコミットは abcdef0 です。この PR の変更が原因です。CI が動き直したので、結果を待っています。",
+    );
+    expect(detailWith("ci_failed")).toEndWith("CI を流し直してください。");
   });
 
   test("lists the failures of the earlier heads in order", () => {

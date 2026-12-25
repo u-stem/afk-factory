@@ -1489,6 +1489,20 @@ describe("showLogs", () => {
     expect(run.out.join("")).toBe("b\nc\n");
   });
 
+  test("keeps the time on each line when the lines cut a record in half", async () => {
+    const text = [
+      "2026-12-24 15:04:05.123 Failed: Error: boom",
+      "2026-12-24 15:04:05.123       at a.ts:1:1",
+      "2026-12-24 15:04:05.123       at b.ts:2:2",
+      "2026-12-24 15:04:06.000 Next",
+      "",
+    ];
+    const run = logs({ texts: { [LOG]: text.join("\n") } }, 2);
+    await run.result;
+
+    expect(run.out.join("")).toBe(text.slice(2).join("\n"));
+  });
+
   test("fails when there is no log yet", async () => {
     const run = logs({});
     const error = await failureOf(run.result);

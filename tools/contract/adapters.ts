@@ -5,6 +5,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { GithubCiJobs } from "@/server/application/ports/github-ci-jobs";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
 import type { GithubReviews } from "@/server/application/ports/github-reviews";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -36,19 +37,20 @@ const LIMITS = {
  * 読む操作だけを持つアダプターを作る。
  *
  * @param options `command` は gh の代わりに動かすコマンド(中継ぎ)。`workDir` は、使い捨てのフォルダ。
- *   `registry` は、動いている gh の登録先。中断されたときに、まとめて止める。
+ *   `registry` は、動いている gh の登録先。中断されたときに、まとめて止める。`log` は、アダプターの知らせの出し先。
  */
 export function createReadAdapters(options: {
   readonly command: string;
   readonly workDir: string;
   readonly registry: ProcessRegistry;
+  readonly log: (message: string) => void;
 }) {
   const { registry } = options;
   const shared = {
     command: options.command,
     registry,
     ...LIMITS,
-    log: console.error,
+    log: options.log,
   };
   const comments = createGhComments(shared);
   // 書く操作を持つ ports は、読む操作だけの型にして渡す。
@@ -67,7 +69,7 @@ export function createReadAdapters(options: {
   const replies = createGhReviewReplies(shared);
   const reader = createGhReader(shared);
   const mergeChecks = createGhMergeChecks(shared);
-  const ciJobs = createGhCiJobs(shared);
+  const ciJobs: Pick<GithubCiJobs, "readHeadChecks"> = createGhCiJobs(shared);
   const reviewPullRequests = createGhReviewPullRequests(shared);
   const repositories = createGhRepositories({
     ...shared,

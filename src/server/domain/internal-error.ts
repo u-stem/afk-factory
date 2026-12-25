@@ -15,6 +15,8 @@ const INTERNAL_ERROR_SOURCES = [
   "assistant_mcp",
   "agent_telemetry",
   "diagram",
+  // 入口のどれも受け止めず、`Bun.serve()` の `error` に届いた例外。
+  "route",
   // 外とのつなぎ目。
   "github",
   "git_remote",

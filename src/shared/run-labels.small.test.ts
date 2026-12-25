@@ -653,7 +653,7 @@ describe("rowNoteOf", () => {
     ["review_awaiting_input", "#125 のレビューの続きを待っています"],
     ["review_post_pending", "#125 のレビューの投稿を待っています"],
     ["change_request_queued", "修正待ち"],
-    ["ci_repairing", "CI が落ちた原因を調べています"],
+    ["ci_repairing", "落ちた CI に対応しています"],
   ] as const)(
     "tells what a pull request waits for after its number (%s)",
     (stage, after) => {

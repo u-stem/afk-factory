@@ -62,7 +62,10 @@ const REVIEW_PULL_REQUESTS: FailureJudges<GithubReviewPullRequests> = {
   readJobLog: ofFailure,
 };
 
-const CI_JOBS: FailureJudges<GithubCiJobs> = { readHeadChecks: ofFailure };
+const CI_JOBS: FailureJudges<GithubCiJobs> = {
+  readHeadChecks: ofFailure,
+  rerunFailedJobs: ofFailure,
+};
 
 const COMMENTS: FailureJudges<GithubComments> = {
   readPullRequest: ofFailure,

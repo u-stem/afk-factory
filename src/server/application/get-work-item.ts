@@ -235,7 +235,7 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly ciRepairs: readonly Pick<
     CiRepair,
-    "headSha" | "state" | "cause" | "reason"
+    "headSha" | "state" | "cause" | "reason" | "rerun"
   >[];
   /**
    * PR の確認待ちの項目の PR の本文に、人が決める点(「見てほしい点」)が並んでいる数(`openPointCount`)。ほかの状態と、点がないときは 0。

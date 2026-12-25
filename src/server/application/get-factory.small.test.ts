@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { AwayView } from "@/server/application/away-summary";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
+import type { CurrentCiFailure } from "@/server/application/current-ci-repair";
 import {
   createFindingFixProgress,
   type FindingFixProgress,
@@ -13,7 +14,6 @@ import {
   toPausedRuns,
 } from "@/server/application/paused-run.test-support";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
@@ -43,6 +43,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { HandoffOutcome } from "@/server/domain/review-handoff";
 import { MAX_AUTO_RESUMES_AFTER_STOP } from "@/server/domain/run";
+import { NO_STREAKS } from "@/server/domain/scheduled-check-round";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -209,7 +210,7 @@ type Options = {
   /** 返信を止めた依頼。 */
   heldReplies?: readonly HeldRequest[];
   /** PR を作った実行の ID ごとの、片づいていない CI の失敗。 */
-  ciRepairs?: Readonly<Record<string, CiRepair>>;
+  ciRepairs?: Readonly<Record<string, CurrentCiFailure>>;
   /** PR が衝突している印を持つ作業項目の ID。 */
   conflicting?: readonly string[];
   /** 衝突の自動の解消が、レビューを待っている印を持つ、PR を作った実行の ID。 */
@@ -587,7 +588,7 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-const FAILED_CI: CiRepair = {
+const FAILED_CI: CurrentCiFailure = {
   id: "repair-1",
   workItemId: "item-1",
   originRunId: "run-0",
@@ -595,9 +596,11 @@ const FAILED_CI: CiRepair = {
   state: "detected",
   cause: null,
   reason: "auto_run_off",
+  rerun: null,
   detectedAt: new Date("2026-12-02T00:00:00.000Z"),
   diagnosedAt: null,
   finishedAt: null,
+  ciRunning: false,
 };
 
 describe("createGetFactory", () => {
@@ -1485,6 +1488,33 @@ describe("createGetFactory", () => {
       expect((await getFactory()).attention).toEqual([]);
     });
 
+    test.each([
+      ["runs again", true, []],
+      ["does not run", false, ["cause_undecided"]],
+    ] as const)(
+      "lists a failed CI given up unless the CI runs again: it %s",
+      async (_case, ciRunning, reasons) => {
+        const { getFactory } = setUp({
+          inReviewRuns: [IN_REVIEW],
+          ciRepairs: {
+            "run-0": {
+              ...FAILED_CI,
+              state: "gave_up",
+              cause: "undecided",
+              reason: "cause_undecided",
+              ciRunning,
+            },
+          },
+        });
+
+        expect(
+          (await getFactory()).attention.map((entry) =>
+            entry.kind === "pull_request_ci_failed" ? entry.reason : entry.kind,
+          ),
+        ).toEqual([...reasons]);
+      },
+    );
+
     test("lists an item in review whose pull request conflicts", async () => {
       const { getFactory } = setUp({
         inReviewRuns: [IN_REVIEW],
@@ -2093,14 +2123,14 @@ describe("createGetFactory", () => {
     requestedAt: null,
     retryAt: null,
     attemptId: null,
-    interruptions: 0,
+    streaks: NO_STREAKS,
     block: null,
   };
   const ATTEMPT: ScheduledCheckAttempt = {
     id: "attempt-1",
     repository: "acme/web",
     running: true,
-    interruptions: 0,
+    streaks: NO_STREAKS,
   };
 
   test.each<[string, Parameters<typeof setUp>[0], string]>([

@@ -22,7 +22,7 @@ export type SplitResult =
 const STEP_DAYS: Readonly<Record<SeriesStep, number>> = { day: 1, week: 7 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** JST の、UTC からのずれ。ミリ秒。 */
+/** JST が UTC より進んでいるミリ秒。JST に夏時間はなく、いつも同じ。 */
 export const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 // 西暦1年3月1日から数えた日の通し番号にする(proleptic Gregorian)。
