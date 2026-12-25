@@ -2,6 +2,9 @@ import {
   currentRedosOf,
   findDocument,
 } from "@/server/application/gate-document-records";
+import { writeMockupFile } from "@/server/application/mockup-file";
+import { previousMockupLines } from "@/server/application/mockup-prompts";
+import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   GateReached,
@@ -215,7 +218,7 @@ type DocumentKit<D, F extends string> = {
     nextNonce: () => string,
     redo: RedoMaterial<Recorded<D>> | undefined,
     context: RunContext,
-  ) => string;
+  ) => string | Promise<string>;
   /** 考えるときに読ませる、作業のフォルダの外のファイル。中を読んだものとみなす。省くと、ない。 */
   readonly readableFiles?: (context: RunContext) => readonly string[];
   /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えを受け取らなかった理由を渡す。`answer` は答えの渡し方。 */
@@ -268,21 +271,28 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       draftCostUsd: costUsd,
       draftActiveMs: activeMs,
     }),
-  prompt: (item, nextNonce, redo, context) =>
-    designPrompt(
-      item,
-      nextNonce,
-      redo,
-      requirementsToDesignFrom(context),
-      splitContextOf(context),
-      designMethodsIn(context.extensionDir, context.methods),
-      redo === undefined
-        ? undefined
-        : objectionsBeforeRedo(context, redo.previous.runId),
-      context.methods,
-    ),
-  readableFiles: ({ extensionDir, methods }) =>
-    Object.values(designMethodsIn(extensionDir, methods)),
+  prompt: async (item, nextNonce, redo, context) =>
+    [
+      designPrompt(
+        item,
+        nextNonce,
+        redo,
+        requirementsToDesignFrom(context),
+        splitContextOf(context),
+        designMethodsIn(context.extensionDir, context.methods),
+        redo === undefined
+          ? undefined
+          : objectionsBeforeRedo(context, redo.previous.runId),
+        context.methods,
+      ),
+      ...previousMockupLines(
+        await writeMockupFile(context, redo?.previous.runId),
+      ),
+    ].join("\n\n"),
+  readableFiles: ({ deps, run, extensionDir, methods }) => [
+    ...Object.values(designMethodsIn(extensionDir, methods)),
+    mockupFilePath(deps.dirs, run.id),
+  ],
   reportPrompt: (context, retry, { exceeded, problem, kinds }, answer) =>
     designReportPrompt(
       splitContextOf(context),
@@ -543,7 +553,7 @@ async function writeWith<D, F extends string>(
   // 読む起動も、文書を書く起動も、役割の目的で動く。
   const purpose = launchPurposeOfRole(role);
   await session.read(
-    kit.prompt(item, () => deps.ids.generate(), redo, context),
+    await kit.prompt(item, () => deps.ids.generate(), redo, context),
     purpose,
     kit.readableFiles?.(context),
   );

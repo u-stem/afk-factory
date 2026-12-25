@@ -75,3 +75,19 @@ export function recordingVideoPath(
 ): string {
   return `${dirs.runs}/${runId}/recording.webm`;
 }
+
+/**
+ * 設計に添えた画面の見本を、エージェントに読ませるために書くファイルの絶対パスを返す。
+ *
+ * 作業のフォルダの外なので、コミットにも、検証の「コミットしていない変更」にも入らない。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param runId 見本を読ませる実行の ID。設計を書いた実行とは限らない。
+ * @returns 見本のファイルの絶対パス。ファイルがあるとは限らない。
+ */
+export function mockupFilePath(
+  dirs: { readonly runs: string },
+  runId: string,
+): string {
+  return `${dirs.runs}/${runId}/mockup.html`;
+}

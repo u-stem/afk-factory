@@ -1,3 +1,4 @@
+import { mockupReviewLines } from "@/server/application/mockup-prompts";
 import { designParts } from "@/server/application/run-work-item-design-prompts";
 import { DESIGN_SECTIONS } from "@/server/domain/design-sections";
 import type { ReviewDesign } from "@/server/domain/origin-request";
@@ -15,6 +16,8 @@ export type ReviewBasis = {
   readonly design: ReviewDesign | null;
   /** 要件に、設計で分けた親から引き継いだものがあるか。省くと、ない。 */
   readonly inherited?: boolean;
+  /** 設計に添えた画面の見本の、ファイルの絶対パス。省くと、ない。 */
+  readonly mockupFile?: string | undefined;
 };
 
 const SUMMARY = "requirements-summary";
@@ -51,7 +54,14 @@ function ownSectionsText({ sections, shared }: ReviewDesign): string {
  * @returns 頼みに足す行。渡す欄がなければ空。
  */
 export function basisLines(
-  { summary, outOfScope, openQuestions, design, inherited }: ReviewBasis,
+  {
+    summary,
+    outOfScope,
+    openQuestions,
+    design,
+    inherited,
+    mockupFile,
+  }: ReviewBasis,
   nonce: string,
 ): readonly string[] {
   const lines = [
@@ -77,6 +87,7 @@ export function basisLines(
       : [
           `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${ownSectionsText(design)}`,
         ]),
+    ...mockupReviewLines(mockupFile, design?.shared === true),
     ...(inherited === true || design?.shared === true
       ? [
           // 理由: 書かないと、要約や設計にあって、ほかのサブ項目が受け持つ分を、作られていない抜けとして指摘するため。

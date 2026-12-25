@@ -351,6 +351,7 @@ function setUp(options: Options = {}) {
     designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
     designMockups: createFakeDesignMockups(),
+    replaceFile: async () => {},
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
     inputRequests: {

@@ -1,3 +1,4 @@
+import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   leftOf,
@@ -109,7 +110,8 @@ async function askForMockup(
   await session.read(
     mockupPrompt(screen, () => deps.ids.generate(), files.screen),
     purpose,
-    Object.values(files),
+    // 設計のやり直しでは、前の見本を、同じセッションで読んでいる。読み直しても、外を読んだ数に入れない。
+    [...Object.values(files), mockupFilePath(deps.dirs, context.run.id)],
   );
   let refusal: MockupRefusal | undefined;
   for (let asked = 0; asked < 2; asked += 1) {

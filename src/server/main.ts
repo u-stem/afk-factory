@@ -364,6 +364,7 @@ import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
+import { replaceFile } from "@/server/infrastructure/replace-file";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
 import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import { REVIEW_COORDINATION_FORMAT } from "@/server/infrastructure/review-coordination";
@@ -1290,6 +1291,7 @@ const runWorkItem = createRunWorkItem({
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
   designMockups: designMockupRepository,
+  replaceFile,
   designRedos: designRedoRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
