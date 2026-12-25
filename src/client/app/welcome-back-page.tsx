@@ -1,5 +1,6 @@
 import { Link, linkOptions } from "@tanstack/react-router";
 import {
+  CalendarClockIcon,
   ChevronDownIcon,
   ClockIcon,
   LightbulbIcon,
@@ -35,6 +36,7 @@ import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { EASE_OUT, ROW_PRESENCE } from "@/client/lib/motion";
+import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { cn } from "@/client/lib/utils";
 import type { AwaySummary } from "@/shared/api-types";
 import { changeSummaryLine } from "@/shared/change-summary-text";
@@ -96,6 +98,8 @@ function noticeLink(target: AwayNoticeData["target"]) {
   switch (target) {
     case "proposals":
       return linkOptions({ to: "/proposals" });
+    case "scheduled-checks":
+      return linkOptions({ to: SCHEDULED_CHECKS_PATH });
     case "settings":
       return linkOptions({ to: "/settings" });
     case "none":
@@ -140,6 +144,7 @@ const NOTICE_LEADS = {
   proposal: { icon: LightbulbIcon, text: "改善案" },
   update: { icon: RefreshCwIcon, text: "更新" },
   limit: { icon: ClockIcon, text: "利用の上限" },
+  scheduled_checks: { icon: CalendarClockIcon, text: "定期の確認" },
 } as const satisfies Record<
   AwayNoticeData["kind"],
   { icon: LucideIcon; text: string }

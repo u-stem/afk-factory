@@ -29,7 +29,7 @@ export const SCHEDULED_CHECK_OUTCOMES = [
 ] as const;
 
 /** 定期の確認の1回の結果。 */
-type ScheduledCheckOutcome = (typeof SCHEDULED_CHECK_OUTCOMES)[number];
+export type ScheduledCheckOutcome = (typeof SCHEDULED_CHECK_OUTCOMES)[number];
 
 /**
  * 設定のファイルのために流せない理由の一覧。ファイルを読んだときに決まる。
@@ -108,6 +108,33 @@ export type ScheduledCheckResult = NonNullable<
   /** 足した作業項目。足していないか、項目を消していれば null。 */
   readonly workItem: { readonly id: string; readonly number: number } | null;
 };
+
+/** 結果ごとの、流れた定期の確認の件数。 */
+export type ScheduledCheckCount = {
+  readonly outcome: ScheduledCheckOutcome;
+  /** 1 以上。 */
+  readonly count: number;
+};
+
+/**
+ * 流れた定期の確認を、結果ごとに数える。
+ *
+ * 前の項目を待った回(`previous_open`)は、ふつうはコマンドを流していないので、数えない。
+ * 流した後に、前の項目が開き直されて足さなかった回も、同じ語で残り、見分けられないので、数えない。
+ *
+ * @param outcomes 1つの予定につき1つの結果。
+ * @returns 1件以上ある結果の件数。見せる順は、`src/shared/scheduled-check-text.ts` が決める。
+ */
+export function countScheduledChecks(
+  outcomes: readonly ScheduledCheckOutcome[],
+): readonly ScheduledCheckCount[] {
+  return SCHEDULED_CHECK_OUTCOMES.flatMap((outcome) => {
+    const count = outcomes.filter((each) => each === outcome).length;
+    return outcome === "previous_open" || count === 0
+      ? []
+      : [{ outcome, count }];
+  });
+}
 
 /**
  * 流す時刻が来たか。

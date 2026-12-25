@@ -15,7 +15,9 @@ import {
   auditProposals,
   awayPeriods,
   products,
+  repositories,
   runs,
+  scheduledCheckResults,
   settingChanges,
   workItems,
   workItemStatusChanges,
@@ -1040,6 +1042,100 @@ describe("the notice about the proposals", () => {
   });
 });
 
+describe("the notice about the scheduled checks", () => {
+  // 登録ごとに、分の時刻に終えた結果を足す。
+  function addResult(outcome: string, minutes: number, name = "audit") {
+    db.insert(products)
+      .values({ id: "p1", name: "Store", createdAt: T0, updatedAt: T0 })
+      .onConflictDoNothing()
+      .run();
+    db.insert(repositories)
+      .values({
+        id: "r1",
+        productId: "p1",
+        fullName: "acme/web",
+        createdAt: T0,
+      })
+      .onConflictDoNothing()
+      .run();
+    db.insert(scheduledCheckResults)
+      .values({
+        repositoryId: "r1",
+        name,
+        outcome,
+        finishedAt: new Date(T0.getTime() + minutes * MINUTE),
+      })
+      .run();
+  }
+
+  test("counts the results of the away without the rounds that only waited", () => {
+    addResult("failed", -1);
+    const away = build();
+    const view = away.start();
+    addResult("item_added", 10);
+    addResult("passed", 20, "links");
+    addResult("previous_open", 30);
+    addResult("passed", 40, "links");
+    setMinutes(60);
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.notices).toEqual([
+      {
+        kind: "scheduled_checks",
+        counts: [
+          { outcome: "passed", count: 2 },
+          { outcome: "item_added", count: 1 },
+        ],
+      },
+    ]);
+  });
+
+  test("has none when every round only waited", () => {
+    const away = build();
+    const view = away.start();
+    addResult("previous_open", 30);
+    setMinutes(60);
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.notices).toEqual([]);
+    expect(away.state.hasLast()).toBe(false);
+  });
+
+  test("opens again with the same counts after the old results are gone", () => {
+    const away = build();
+    const view = away.start();
+    // 離席の間は消さない、残す件数(10件)を超える数の結果。
+    for (let minutes = 1; minutes <= 15; minutes += 1) {
+      addResult("passed", minutes);
+    }
+    setMinutes(60);
+    away.end(view.id);
+    // 離席を終えると、残す件数を超えた結果は消える。後の掃除で、すべて消えることもある。
+    expect(db.select().from(scheduledCheckResults).all()).toHaveLength(10);
+    db.delete(scheduledCheckResults).run();
+
+    expect(away.state.last()?.notices).toEqual([
+      { kind: "scheduled_checks", counts: [{ outcome: "passed", count: 15 }] },
+    ]);
+  });
+
+  test("ends the away without the notice when the results cannot be read", () => {
+    const away = build({
+      history: (real) => ({ ...real, scheduledCheckOutcomes: boom }),
+    });
+    const view = away.start();
+    addResult("passed", 10);
+    setMinutes(60);
+
+    const result = away.end(view.id);
+
+    expect(result.ok && result.summary.notices).toEqual([]);
+    expect(errors).toHaveLength(1);
+  });
+});
+
 function boom(): never {
   throw new Error("boom");
 }
@@ -1094,6 +1190,7 @@ describe("a read that fails", () => {
         runCosts: boom,
         autoRunOffAt: boom,
         openProposalCount: boom,
+        scheduledCheckOutcomes: boom,
         liveItems: boom,
       }),
       productList: boom,

@@ -8,6 +8,7 @@
   - 流れ方と、結果の意味は、[reference/scheduled-checks.md](../reference/scheduled-checks.md) にある
 - 2つ以上の画面にまたがる決まりは [principles.md](./principles.md) にある
 - 文の SSOT は、`src/client/features/products/lib/scheduled-check-form.ts` である
+  - 結果の語だけは、「おかえり」の画面も使うので、`src/shared/scheduled-check-text.ts` に置く
 
 ## 場所
 
@@ -16,6 +17,7 @@
   - 見出しは「定期の確認」である
 - サイドバーの「定期の確認」と、⌘K の「定期の確認」から移る
   - 置き場は、[sidebar.md](./sidebar.md) の「選ばれた項目」にある
+- 「おかえり」の画面の、流れた件数の行からも移る（[away.md](./away.md) の「お知らせ」）
 - プロダクトの設定の画面には、節を置かない
   - 確かめたいのは、どのプロダクトの確認が止まっているかであるため
   - 1つの画面で、すべてを見られるようにする

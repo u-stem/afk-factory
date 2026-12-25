@@ -570,6 +570,7 @@ describe("the history of the results", () => {
       workMs: 0,
       costUsd: 0,
       limitedMs: 0,
+      scheduledChecks: [],
     });
     expect(rowCount()).toBe(SCHEDULED_CHECK_RESULTS_KEPT);
   });

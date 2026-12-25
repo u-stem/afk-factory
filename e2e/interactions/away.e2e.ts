@@ -1,13 +1,15 @@
 /**
  * 離席の幕が、Esc と読み込み直しでは消えず、戻ると、離席が入れた自動進行を切に戻すことを確かめる。
+ * 定期の確認だけが流れた離席から戻ると、「おかえり」に数と結果が出て、定期の確認の画面へ移れることも確かめる。
  * 幕は、開いている重ねものに数えず、下にダイアログがあれば数える。幕が消えたとき、フォーカスは元の場所へ戻る。
  *
  * 状態をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
- * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
+ * 見本も着手も要らないので、空の DB で、着手しないまま起こす。定期の確認の流し方は、テストが API で足す。
  * 決まりの SSOT は docs/ui/away.md と、docs/factory/away.md にある。
  */
 
 import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import { registerProduct } from "@e2e/pipeline/support";
 import type { Page } from "@playwright/test";
 import { apiOf, expectStatus } from "@tools/e2e-support/api";
 
@@ -23,6 +25,65 @@ async function autoRunOf(url: string): Promise<boolean> {
     "GET factory",
   );
   return (await response.json()).settings.autoRun;
+}
+
+// 設定のファイルの読み直しと、確認を1回流すことは、リポジトリの取り込みを待つので、遅い環境では時間がかかる。
+const CHECK_MS = 60_000;
+
+// すぐに成功する定期の確認(`tools/fakes/origins.ts`)を、入にする。予定の時刻では流れないよう、曜日を3日後にする。
+async function enableCheck(url: string) {
+  const checks = apiOf(url).products[":id"]["scheduled-checks"];
+  const id = await registerProduct(url, "Store", ["acme/store-web"]);
+  await expect
+    .poll(
+      async () =>
+        (await checks.refresh.$post({ param: { id }, json: {} })).status,
+      { timeout: CHECK_MS },
+    )
+    .toBe(204);
+  const read = async () => {
+    const response = await expectStatus(
+      checks.$get({ param: { id } }),
+      200,
+      "GET scheduled-checks",
+    );
+    const { items } = await response.json();
+    const row = items.find((item) => item.name === "行末の空白");
+    if (row === undefined) throw new Error("No scheduled check");
+    return row;
+  };
+  const { name, registration, repository } = await read();
+  if (name === null || registration === null) throw new Error("No command");
+  await expectStatus(
+    checks.$put({
+      param: { id },
+      json: {
+        repositoryId: repository.id,
+        name,
+        command: registration.run,
+        enabled: true,
+        schedule: {
+          cadence: "weekly",
+          weekday: (new Date().getDay() + 3) % 7,
+          minuteOfDay: 0,
+        },
+        passGhLogin: false,
+      },
+    }),
+    204,
+    "PUT scheduled-checks",
+  );
+  const checkId = (await read()).setting?.id;
+  if (checkId === undefined) throw new Error("No setting");
+  return {
+    run: () =>
+      expectStatus(
+        checks[":checkId"].run.$post({ param: { id, checkId }, json: {} }),
+        204,
+        "POST run",
+      ),
+    lastOutcome: async () => (await read()).progress?.last?.outcome,
+  };
 }
 
 // 画面の自動の読み込み直しを止める、開いている重ねものがあるか。画面が使う、本物のセレクターで、本物の DOM を調べる。
@@ -115,4 +176,44 @@ test("the veil of an away stays through Esc and a reload, and returning turns au
   expect(await autoRunOf(factory.url)).toBe(false);
 
   expect(problems).toEqual([]);
+});
+
+test("an away in which only a scheduled check ran leads to its count and result", async ({
+  factory,
+  page,
+}) => {
+  test.setTimeout(CHECK_MS * 3);
+  const check = await enableCheck(factory.url);
+  await page.goto(factory.url);
+  await page.getByRole("button", { name: "離席する" }).click();
+  const veil = page.getByRole("alertdialog", { name: "離席中" });
+  await expect(veil).toBeVisible();
+  await check.run();
+  await expect.poll(check.lastOutcome, { timeout: CHECK_MS }).toBe("passed");
+
+  await veil.getByRole("button", { name: "離席から戻る" }).click();
+
+  const welcome = page.getByRole("heading", {
+    level: 1,
+    name: "おかえりなさい",
+  });
+  const notice = page.getByRole("link", { name: "定期の確認が1件流れました" });
+  await expect(welcome).toBeVisible();
+  await expect(notice).toHaveAccessibleDescription("問題なし：1件");
+  await expect(
+    page.getByText("離れている間に、変わったことはありません"),
+  ).toHaveCount(0);
+
+  await notice.press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "定期の確認" }),
+  ).toBeVisible();
+
+  // 後からも、⌘K の「前回の離席」で開き直せる。
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "検索と操作" });
+  await palette.getByRole("combobox").fill("前回の離席");
+  await palette.getByRole("option", { name: "前回の離席" }).click();
+  await expect(welcome).toBeVisible();
+  await expect(notice).toBeVisible();
 });

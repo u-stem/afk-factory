@@ -1,4 +1,5 @@
 import type { AwayStatusChange } from "@/server/domain/away";
+import type { ScheduledCheckOutcome } from "@/server/domain/scheduled-check-round";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 /** 離席の要約の行に要る、作業項目の値。 */
@@ -51,4 +52,13 @@ export interface AwayHistory {
 
   /** `since` 以後 `until` 以前に作られて、今も扱いが決まっていない(`open`)改善案の数。 */
   openProposalCount(since: Date, until: Date): number;
+
+  /**
+   * `since` 以後 `until` 以前に終えた、定期の確認の結果。1つの予定につき1つで、順は決めない。
+   * 古い結果は、離席を終えるときに消えるので、終える前に読む。読めない行は、飛ばして記録する。
+   */
+  scheduledCheckOutcomes(
+    since: Date,
+    until: Date,
+  ): readonly ScheduledCheckOutcome[];
 }

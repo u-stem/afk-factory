@@ -6,6 +6,10 @@ import type {
   AwayPeriodRepository,
   EndedAwayPeriod,
 } from "@/server/application/ports/away-period-repository";
+import {
+  SCHEDULED_CHECK_OUTCOMES,
+  type ScheduledCheckCount,
+} from "@/server/domain/scheduled-check-round";
 import type { SettingChangeEntry } from "@/server/domain/setting-change";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { awayPeriods, runs } from "@/server/infrastructure/db/schema";
@@ -22,6 +26,13 @@ const costsAtStartSchema = z.record(z.string(), z.number());
 
 const turnsSchema = z.array(
   z.object({ workItemId: z.string(), at: z.number().nullable() }),
+);
+
+const scheduledChecksSchema = z.array(
+  z.object({
+    outcome: z.enum(SCHEDULED_CHECK_OUTCOMES),
+    count: z.int().positive(),
+  }),
 );
 
 type Row = typeof awayPeriods.$inferSelect;
@@ -42,9 +53,10 @@ function parseColumn<Output>(
 
 type Report = (message: string) => void;
 
-// 始めの JSON の列を読み戻す。読めなければ、既定の値を使い、行の ID と列の名前だけを記録する。
+// なくても離席を扱える JSON の列を読み戻す。読めなければ、既定の値を使い、行の ID と列の名前だけを記録する。
 // 始めの列が壊れても、離席を続けて、終えられるようにするため。壊れた列は、番だった項目と費用の差を失うだけである。
-function readStartColumn<Output>(
+// 定期の確認の件数が壊れても、お知らせの1行を失うだけで、ほかの要約は返せる。
+function readColumnOr<Output>(
   schema: z.ZodType<Output>,
   text: string,
   fallback: Output,
@@ -71,14 +83,14 @@ function decodeStart(row: Row, report: Report): AwayPeriod {
     startCommit: row.startCommit,
     firstChangeId: row.firstChangeId,
     autoRunChangeId: row.autoRunChangeId,
-    turnsAtStart: readStartColumn(turnsAtStartSchema, row.turnsAtStart, [], {
+    turnsAtStart: readColumnOr(turnsAtStartSchema, row.turnsAtStart, [], {
       row,
       column: "turnsAtStart",
       report,
     }),
     costsAtStart: new Map(
       Object.entries(
-        readStartColumn(
+        readColumnOr(
           costsAtStartSchema,
           row.costsAtStart,
           {},
@@ -93,7 +105,21 @@ function decodeStart(row: Row, report: Report): AwayPeriod {
   };
 }
 
-// 終えた行を読み戻す。終わりの列は、終えた行だけが、すべて持つ。
+// 離席の間に流れた定期の確認の件数を読み戻す。NULL になる離席は、`schema.ts` の列のコメントにある。
+function decodeScheduledChecks(
+  row: Row,
+  report: Report,
+): readonly ScheduledCheckCount[] {
+  return row.scheduledChecks === null
+    ? []
+    : readColumnOr(scheduledChecksSchema, row.scheduledChecks, [], {
+        row,
+        column: "scheduledChecks",
+        report,
+      });
+}
+
+// 終えた行を読み戻す。定期の確認の件数を除く終わりの列は、終えた行だけが、すべて持つ。
 // 読めなければ、行の ID と列の名前だけを記録して、見つけなかったことにする。
 // 終えた離席の要約が読めないために、続いている離席を始めることも終えることも、止めないため。
 function decodeEnded(row: Row, report: Report): EndedAwayPeriod | undefined {
@@ -128,6 +154,7 @@ function decodeEnded(row: Row, report: Report): EndedAwayPeriod | undefined {
       workMs,
       costUsd,
       limitedMs,
+      scheduledChecks: decodeScheduledChecks(row, report),
     },
   };
 }
@@ -182,11 +209,12 @@ export function createSqliteAwayPeriodRepository(
         .where(
           and(
             isNotNull(awayPeriods.endedAt),
-            // 状態の移りが1つ以上あるか、始めと終わりの版が違う離席だけを数える。押し間違いの短い離席が、開き直せる要約を上書きしないため。
+            // 状態の移りが1つ以上あるか、始めと終わりの版が違うか、定期の確認が流れた離席だけを数える。押し間違いの短い離席が、開き直せる要約を上書きしないため。
             // 版が分からない側(NULL)と、分かる側は、違うとみなす。
             or(
               gt(awayPeriods.lastChangeId, awayPeriods.firstChangeId),
               sql`${awayPeriods.startTag} IS NOT ${awayPeriods.endTag}`,
+              isNotNull(awayPeriods.scheduledChecks),
             ),
           ),
         )
@@ -287,6 +315,10 @@ export function createSqliteAwayPeriodRepository(
               workMs: input.workMs,
               costUsd: input.costUsd,
               limitedMs: input.limitedMs,
+              scheduledChecks:
+                input.scheduledChecks.length === 0
+                  ? null
+                  : JSON.stringify(input.scheduledChecks),
             })
             .where(
               and(eq(awayPeriods.id, input.id), isNull(awayPeriods.endedAt)),
@@ -306,6 +338,7 @@ export function createSqliteAwayPeriodRepository(
                 workMs: input.workMs,
                 costUsd: input.costUsd,
                 limitedMs: input.limitedMs,
+                scheduledChecks: input.scheduledChecks,
               },
             },
             turnedOffAutoRun: turnOffAutoRun,

@@ -1,0 +1,1 @@
+ALTER TABLE `away_periods` ADD `scheduled_checks` text;

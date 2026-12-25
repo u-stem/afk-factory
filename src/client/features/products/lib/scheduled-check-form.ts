@@ -9,7 +9,10 @@ import { PRODUCT_NOT_FOUND_MESSAGE } from "@/client/features/products/lib/produc
 import { recheckFailureMessage } from "@/client/features/products/lib/repository-blocker-text";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { formatDateTime, formatReleaseTime } from "@/shared/date-format";
-import { scheduleText } from "@/shared/scheduled-check-text";
+import {
+  SCHEDULED_CHECK_OUTCOME_TEXTS,
+  scheduleText,
+} from "@/shared/scheduled-check-text";
 
 /** 間隔の選択肢。 */
 export const CADENCE_OPTIONS = [
@@ -304,19 +307,6 @@ export function scheduledCheckSettingText(
 
 type Result = Pick<ScheduledCheckRow["results"][number], "outcome" | "reason">;
 
-// 1回の結果の語。`problem` と `failed` は、作業項目を足さなかった前の版が残した結果である。
-const OUTCOME_TEXTS = {
-  passed: "問題なし",
-  item_added: "作業項目を足した",
-  previous_open: "前の項目が終わっていない",
-  same_as_declined: "前に見送った問題と同じ",
-  problem: "問題あり",
-  unverified: "確かめられなかった",
-  cannot_run: "動かせない",
-  interrupted: "途切れた",
-  failed: "失敗",
-} as const satisfies Record<Result["outcome"], string>;
-
 // 動かせなかった訳。結果の語の後ろに、括弧で添える。
 const REASON_TEXTS = {
   repository_denied: "リポジトリを使えない",
@@ -328,7 +318,7 @@ const REASON_TEXTS = {
 } as const satisfies Record<NonNullable<Result["reason"]>, string>;
 
 function resultText({ outcome, reason }: Result): string {
-  const word = OUTCOME_TEXTS[outcome];
+  const word = SCHEDULED_CHECK_OUTCOME_TEXTS[outcome];
   return reason === null ? word : `${word}（${REASON_TEXTS[reason]}）`;
 }
 

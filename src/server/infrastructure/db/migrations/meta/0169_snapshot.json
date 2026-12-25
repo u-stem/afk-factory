@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "972c1b93-3c05-4c45-8e80-a3683aa71fba",
+  "id": "14959ab2-c31e-4923-a345-5d6202925718",
   "prevId": "066ebf9f-22fb-4e20-8dcb-aba723bd0556",
   "tables": {
     "audit_proposal_sightings": {
@@ -404,6 +404,13 @@
         "limited_ms": {
           "name": "limited_ms",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scheduled_checks": {
+          "name": "scheduled_checks",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -1230,13 +1237,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'Co-Authored-By: afk-factory <noreply@afk-factory.invalid>'"
-        },
-        "limit_overrides": {
-          "name": "limit_overrides",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {},
@@ -5071,13 +5071,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "limit_stop": {
-          "name": "limit_stop",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "failed_check": {
           "name": "failed_check",
           "type": "text",
@@ -5111,13 +5104,6 @@
           "type": "real",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "fix_stage_spent": {
-          "name": "fix_stage_spent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "session_id": {
