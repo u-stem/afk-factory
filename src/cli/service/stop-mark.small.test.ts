@@ -272,6 +272,21 @@ describe.each<[Operation, object]>([
   });
 });
 
+// restart と install は、ほかのサーバーがデータベースを使っていると、止める前に断る。
+test.each<Operation>(["stop", "uninstall"])(
+  "%s leaves no mark on another server when the service is not running",
+  async (operation) => {
+    const run = runOperation(operation, {
+      launchd: { loaded: true, running: false },
+      texts: { [UNIT]: installedPlist() },
+      databaseLock: heldBy(PID),
+    });
+    await run.result;
+
+    expect(marksIn(run.memory.texts)).toEqual([]);
+  },
+);
+
 test("the mark is next to the usual database when the definition cannot be read", async () => {
   const run = runOperation("stop", {
     launchd: RUNNING,
