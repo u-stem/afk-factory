@@ -166,6 +166,70 @@ export function modelsOfLaunches(
   return distinctClaudeCodeVersions(names).slice(0, MAX_MODEL_NAMES);
 }
 
+/** 起動の、頼んだ effort と、実際に使われた effort の組。 */
+export type LaunchEffort = {
+  /** ファクトリーが頼んだ effort。頼まなかった起動は null。 */
+  readonly requested: string | null;
+  /** 実際に使われた effort。分からなければ null。 */
+  readonly actual: string | null;
+  /** 起動の終わりを待っているか。真なら、実際の値は後で分かりうる。 */
+  readonly pending: boolean;
+};
+
+/**
+ * 1つの実行が返す、effort の組の数の上限。
+ *
+ * 名前は記録の送り手が書くので、`MAX_MODEL_NAMES` と同じく、出力を膨らませないためだけの歯止めである。超えた分は、黙って捨てる。
+ */
+export const MAX_LAUNCH_EFFORTS = 16;
+
+/**
+ * 実行の起動の、頼んだ effort と実際の effort の組を、重ねずに返す。
+ *
+ * 実際の値は、起動が終わってから書く集計(`callTotals`)から読む。集計にない値は、推測しない。
+ * 同じ値を頼んだ起動のどれかで実際の値が分かれば、分からない組は落とす。分かった値と並べても、伝えることが増えないため。
+ *
+ * @param launches 起動した順の記録。
+ * @param running 実行が動いているか。真なら、集計のない起動を、終わっていないものとみなす。起動の鍵(`telemetryKey`)がなく、集計が後からも埋まらない起動は除く。
+ * @returns 起動した順の組。1つの起動の中では、集計の順(費用の高い順)。起動がなければ空で、`MAX_LAUNCH_EFFORTS` を超えた分は捨てる。
+ */
+export function effortsOfLaunches(
+  launches: readonly RunLaunch[],
+  running: boolean,
+): readonly LaunchEffort[] {
+  const efforts = new Map<string, LaunchEffort>();
+  for (const launch of launches) {
+    for (const effort of effortsOfLaunch(launch, running)) {
+      const { requested, actual, pending } = effort;
+      efforts.set(JSON.stringify([requested, actual, pending]), effort);
+    }
+  }
+  const distinct = [...efforts.values()];
+  const known = new Set(
+    distinct.flatMap(({ requested, actual }) =>
+      actual === null ? [] : [requested],
+    ),
+  );
+  return distinct
+    .filter(({ requested, actual }) => actual !== null || !known.has(requested))
+    .slice(0, MAX_LAUNCH_EFFORTS);
+}
+
+// 1つの起動の組。実際の値が分からなくても、頼んだ値を伝えるため、1つは返す。
+function effortsOfLaunch(
+  launch: RunLaunch,
+  running: boolean,
+): readonly LaunchEffort[] {
+  const { requestedEffort: requested, callTotals, telemetryKey } = launch;
+  const known = (callTotals ?? []).flatMap(({ effort }) =>
+    effort === null ? [] : [{ requested, actual: effort, pending: false }],
+  );
+  if (known.length > 0) return known;
+  // 鍵のない起動は、記録と結べず、終わっても集計が埋まらない。待っていることにすると、終わった後も待ち続けて見える。
+  const pending = running && callTotals === null && telemetryKey !== null;
+  return [{ requested, actual: null, pending }];
+}
+
 /** 起動の記録のうち、頼んだモデルと、動いたモデル。 */
 export type LaunchModels = Pick<
   RunLaunch,

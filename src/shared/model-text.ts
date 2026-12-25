@@ -5,7 +5,7 @@ const MODEL_LABEL = "モデル";
 const MODEL_MISMATCH_MARK = "（指定と違うモデル）";
 
 /**
- * 実行の起動で動いたモデルを、`afkctl show` が書く(`モデル claude-sonnet-5-5、claude-haiku-5-5`)。
+ * 実行の起動で動いたモデルを、画面と `afkctl show` が同じ書き方で出す(`モデル claude-sonnet-5-5、claude-haiku-5-5`)。effort と並べる文は `modelAndEffortText` が作る。
  *
  * 版の書き方(`claudeCodeVersionsText`)と同じ形にする。
  * 頼んだモデルと違う系統のモデルだけが動いた起動があれば、名前の直後に印を足す。
@@ -20,21 +20,4 @@ export function modelsText(
 ): string {
   const text = `${MODEL_LABEL} ${models.join("、")}`;
   return mismatch ? `${text}${MODEL_MISMATCH_MARK}` : text;
-}
-
-/** 頼んだモデルと違う系統のモデルだけが動いたときの、画面の1行の文。 */
-const MODEL_MISMATCH_SENTENCE = "指定と違うモデルで動きました";
-
-/**
- * 頼んだモデルと違う系統のモデルだけが動いた回に、画面が見出しの下へ出す1行を書く。
- *
- * `afkctl show` の印(`modelsText`)と同じ事実を、画面では、食い違った回だけに文で伝える。
- *
- * @param models 動いた順の、モデルの完全な名前。
- * @returns 「指定と違うモデルで動きました: <名前を「、」でつないだもの>」。名前が1つもなければ、文だけ。
- */
-export function modelMismatchText(models: readonly string[]): string {
-  return models.length === 0
-    ? MODEL_MISMATCH_SENTENCE
-    : `${MODEL_MISMATCH_SENTENCE}: ${models.join("、")}`;
 }

@@ -10,6 +10,11 @@ import { progressOf } from "@/server/domain/away";
 import { judgeFindingFix } from "@/server/domain/finding-fix-status";
 import { resumeOrder } from "@/server/domain/next-work-item";
 import {
+  effortsOfLaunches,
+  hasModelMismatch,
+  modelsOfLaunches,
+} from "@/server/domain/run-launch";
+import {
   WORK_ITEM_KINDS,
   WORK_ITEM_STATUSES,
   type WorkItemStatus,
@@ -28,12 +33,14 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteIssueLeftoverStore } from "@/server/infrastructure/db/sqlite-issue-leftover-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
+import { modelAndEffortText } from "@/shared/effort-text";
 
 import { FIX_WAITING_REVIEW_KEY } from "./finding-fix-wait";
 import { buildShowcase, type Showcase } from "./showcase";
@@ -415,6 +422,47 @@ describe("the finished away of the showcase", () => {
     expect(away.end.endedAt.getTime() - away.startedAt.getTime()).toBe(
       161 * 60 * 1000,
     );
+  });
+});
+
+describe("the showcase of the launches", () => {
+  // 回の見出しの下の行(`modelAndEffortText`)が書き分ける、終わった実行の状態。
+  test.each([
+    [
+      "review",
+      "review-1",
+      "モデル claude-opus-5-6、claude-haiku-5-5 · effort medium（指定なし）",
+    ],
+    [
+      "failed",
+      "failed-1",
+      "モデル claude-opus-5-6 · effort high、medium（指定は high）",
+    ],
+    [
+      "failed",
+      "failed-2",
+      "モデル claude-opus-5-6 · effort high（指定した値。実際の値の記録なし）",
+    ],
+    ["setup", "setup-1", "モデル claude-sonnet-5-6 · effort 指定なし"],
+    ["merged", "merged-1", "モデル claude-opus-5-6 · effort high"],
+    [
+      "closed",
+      "closed-1",
+      "モデル claude-sonnet-5-6（指定と違うモデル） · effort medium（指定は high）",
+    ],
+  ])("has the launches of %s, run %s", (item, run, text) => {
+    const launches =
+      createSqliteRunLaunchRepository(db)
+        .listByWorkItem(showcase.ids.items[item] ?? "")
+        .get(showcase.ids.runs[run] ?? "") ?? [];
+
+    expect(
+      modelAndEffortText({
+        models: modelsOfLaunches(launches),
+        modelMismatch: hasModelMismatch(launches),
+        efforts: effortsOfLaunches(launches, false),
+      }),
+    ).toBe(text);
   });
 });
 

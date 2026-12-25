@@ -102,6 +102,7 @@ const RUN: ListedRun = {
   claudeCodeVersions: [],
   models: [],
   modelMismatch: false,
+  efforts: [],
   requirements: null,
   design: null,
   designRefutation: null,
@@ -461,6 +462,8 @@ const CASES: readonly Case[] = [
         "Names of the repository's extensions; written by the repository.",
       recording:
         "Whether the operation of the screen was recorded, or why not; it only goes with the video, which only the screen plays (docs/development/entries.md).",
+      efforts:
+        "The effort that was asked for and the one that was used, for the screen and afkctl; the asked one is a value of the settings, which this entry does not return, and the caller has no operation that depends on it (docs/reference/mcp.md).",
       changeRequest:
         "A request that the user wrote, on the screen or on GitHub, with the replies of the agent to it; the MCP entry does not carry change requests (docs/development/entries.md).",
       noCommitEnding:

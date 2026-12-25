@@ -542,6 +542,7 @@ describe("createListRuns", () => {
         claudeCodeVersions: [],
         models: [],
         modelMismatch: false,
+        efforts: [],
         requirements: null,
         requirementsRedo: null,
         requirementsRedone: false,
@@ -1479,10 +1480,13 @@ describe("createListRuns and the launches of the agent", () => {
     callTotals: null,
   } as const;
 
-  function runsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
+  function runsOf(
+    launches: ReadonlyMap<string, readonly RunLaunch[]>,
+    first: Run = RUN,
+  ) {
     return createListRuns({
       runs: {
-        listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
+        listByWorkItem: () => [first, { ...RUN, id: "run-2" }],
         closedPullRequestRunIds: () => new Set(),
         noCommitEndings: () => new Map(),
       },
@@ -1560,6 +1564,44 @@ describe("createListRuns and the launches of the agent", () => {
   test("does not flag a run whose launches ran on the requested family", () => {
     expect(mismatchOf(new Map([["run-1", [HAIKU_LAUNCH]]]))?.[0]).toBe(false);
   });
+
+  test("adds the efforts of the launches of a run to that run", () => {
+    const launch = {
+      ...LAUNCH,
+      requestedEffort: "high",
+      callTotals: [
+        {
+          model: "claude-opus-5-6",
+          effort: "medium",
+          requests: 1,
+          failures: 0,
+          costMicros: 1,
+        },
+      ],
+    };
+
+    expect(
+      runsOf(new Map([["run-1", [launch]]]))?.map((run) => run.efforts),
+    ).toEqual([[{ requested: "high", actual: "medium", pending: false }], []]);
+  });
+
+  test.each([
+    ["running", true],
+    ["paused", false],
+    ["succeeded", false],
+    ["failed", false],
+    ["canceled", false],
+  ] as const)(
+    "tells whether the effort of a launch without totals may still come in a %s run",
+    (result, pending) => {
+      const launch = { ...LAUNCH, telemetryKey: "launch-key" };
+
+      expect(
+        runsOf(new Map([["run-1", [launch]]]), { ...RUN, result })?.[0]
+          ?.efforts,
+      ).toEqual([{ requested: null, actual: null, pending }]);
+    },
+  );
 
   test("adds the versions that the launches of a run used to that run", () => {
     expect(versionsOf(new Map([["run-1", [LAUNCH]]]))).toEqual([

@@ -8,7 +8,6 @@ import type {
 import {
   attemptFailureOf,
   attemptFigures,
-  attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
@@ -1099,19 +1098,5 @@ describe("attemptVersionLine", () => {
 
   test("is nothing for an attempt that is not in the list", () => {
     expect(attemptVersionLine(runsOf(["2.1.348"]), "run-9")).toBeUndefined();
-  });
-});
-
-describe("attemptModelLine", () => {
-  test("is nothing when no launch ran on another model than asked", () => {
-    expect(
-      attemptModelLine({ models: ["claude-opus-5-5"], modelMismatch: false }),
-    ).toBeUndefined();
-  });
-
-  test("names the models that ran when a launch ran on another model than asked", () => {
-    expect(
-      attemptModelLine({ models: ["claude-opus-5-5"], modelMismatch: true }),
-    ).toBe("指定と違うモデルで動きました: claude-opus-5-5");
   });
 });
