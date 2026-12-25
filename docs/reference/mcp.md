@@ -302,7 +302,10 @@ Claude に、消す操作として伝わります。
     - 記録がなければ、`count` は 0 でなく null です
   - `stopReasons` に、作業の失敗か停止の、理由ごとの件数が入ります
   - `internalErrorGroups` に、内部エラーの場所と種類ごとの件数が入ります
-    - 入るのは、決まった名前と件数だけです
+    - 場所（`source`）は、決まった名前のどれかです
+    - 種類（`kind`）は、決まった短い名前か、例外の名前とコードです
+      - 例: `gh_network`、`DrizzleQueryError, caused by SQLiteError SQLITE_BUSY`
+      - 例外の名前は増えるので、決まった一覧として確かめないでください
     - 例外の文は、記録に残していないので、入りません
   - この4つの意味は、[metrics.md](./metrics.md) の「失敗の数字」にあります
 - `get_metrics_series` は、読むだけです

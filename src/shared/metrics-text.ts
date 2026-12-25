@@ -584,20 +584,33 @@ export function recordedCountText(recorded: RecordedCount): string {
   return `${amount}${unit}`;
 }
 
+// 記録の始まりの日。記録が期間の一部だけのときのほかは undefined。
+function recordingStart(
+  { recording, since }: RecordedCount,
+  now: Date,
+): string | undefined {
+  return recording !== "partial" || since === null
+    ? undefined
+    : formatDate(new Date(since), now, JST_TIME_ZONE);
+}
+
 /**
  * いつからの記録かの文を作る(`12月25日からの記録`)。日付は日本時間で書く。
+ *
+ * 始まりが今年でなければ、短く書く(`2025年12月25日から`)。画面の狭い幅の大きな数字の下で、1行に収めるため。
  *
  * @param recorded 記録の揃い方を添えた件数。
  * @param now 今の時刻。日付に年を書くかを決める。
  * @returns 文。記録が期間の一部だけのときのほかは undefined。
  */
 export function recordingNote(
-  { recording, since }: RecordedCount,
+  recorded: RecordedCount,
   now: Date,
 ): string | undefined {
-  return recording !== "partial" || since === null
-    ? undefined
-    : `${formatDate(new Date(since), now, JST_TIME_ZONE)}からの記録`;
+  const start = recordingStart(recorded, now);
+  if (start === undefined) return undefined;
+  // `formatDate` は、今年でない日付にだけ年を書く。
+  return start.includes("年") ? `${start}から` : `${start}からの記録`;
 }
 
 /**
@@ -616,10 +629,10 @@ export function failureEmptyText(
   now: Date,
 ): string {
   if (recorded.recording === "none") return RECORDING_ABSENT_TEXT;
-  const note = recordingNote(recorded, now);
-  return note === undefined
+  const start = recordingStart(recorded, now);
+  return start === undefined
     ? `この期間に${label}はありません。`
-    : `${note}に、${label}はありません。`;
+    : `${start}からの記録に、${label}はありません。`;
 }
 
 /** 失敗の内訳の1行。 */

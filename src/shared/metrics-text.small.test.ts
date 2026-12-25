@@ -306,13 +306,23 @@ describe("the words of the failures", () => {
     ]);
   });
 
-  test("writes the year of a record that began in another year", () => {
+  test("shortens the note of a record that began in another year", () => {
     expect(
       recordingNote(
         { count: 1, recording: "partial", since: "2025-12-10T03:00:00.000Z" },
         NOW,
       ),
-    ).toBe("2025年12月10日からの記録");
+    ).toBe("2025年12月10日から");
+  });
+
+  test("keeps the whole sentence for an empty record that began in another year", () => {
+    expect(
+      failureEmptyText(
+        "内部エラー",
+        { count: 0, recording: "partial", since: "2025-12-10T03:00:00.000Z" },
+        NOW,
+      ),
+    ).toBe("2025年12月10日からの記録に、内部エラーはありません。");
   });
 
   test.each([

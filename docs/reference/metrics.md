@@ -1111,7 +1111,8 @@ afkctl metrics --since 2026-11-01 --by week
   - 画面と `afkctl metrics` は、「GitHub: gh_network」のように書きます
   - 上位の20組を超えた分は、`others` に、組の数と件数をまとめます
     - 画面と `afkctl metrics` の名前は「そのほか（4種類）」です
-- 種類は、エラーの名前と、決まった短い名前だけです
+- 種類は、決まった短い名前か、エラーの名前とコードです
+  - 例: `gh_network`、`SQLiteError SQLITE_BUSY`
   - エラーの文は、秘密が混ざりうるので、記録していません
     - 詳しく調べるときは、サーバーのログを見てください
   - `unknown` は、名前を読めなかったエラーです
