@@ -76,6 +76,15 @@ describe("hasUnsavedRunLimits", () => {
     expect(hasUnsavedRunLimits(draft)).toBe(false);
   });
 
+  test("is false when a field writes the same value in another way", () => {
+    expect(
+      hasUnsavedRunLimits({
+        ...draft,
+        fields: { timeLimitMinutes: "30.0", budgetUsd: " " },
+      }),
+    ).toBe(false);
+  });
+
   test("is true when one field differs from the loaded value", () => {
     expect(
       hasUnsavedRunLimits({

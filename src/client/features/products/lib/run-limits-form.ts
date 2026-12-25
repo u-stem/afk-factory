@@ -60,13 +60,13 @@ export function followsLoadedRunLimits(
 }
 
 /**
- * 欄のどれかが、loader の値と違うか。
+ * 欄のどれかが、loader の値と違うか。`30.0` のような書き方だけの違いは、同じ値とみなす。
  *
  * @param draft 今の下書き。
  */
 export function hasUnsavedRunLimits(draft: RunLimitsDraft): boolean {
   return RUN_LIMIT_FIELDS.some(
-    (field) => draft.fields[field] !== textOf(draft.basis[field]),
+    (field) => runLimitSentValue(draft.fields[field]) !== draft.basis[field],
   );
 }
 
