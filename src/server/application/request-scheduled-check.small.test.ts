@@ -22,6 +22,7 @@ const ROW: Row = {
   setting: SETTING,
   repository: { id: "r1", fullName: "acme/web" },
   progress: { nextDueAt: NOW, activity: null, last: null, block: null },
+  results: [],
 };
 
 function request(row: Partial<Row>, openItem = false) {

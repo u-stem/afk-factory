@@ -691,6 +691,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     getLastAway: () => null,
     getDataLocation: async () => DATA_LOCATION,
     getWorkspaceUsage: async () => ({ workspaceBytes: 4_400_000_000 }),
+    getRecentEfforts: () => [],
     listLeftoverIssues: () => [],
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
@@ -4939,6 +4940,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             last: null,
             block: "command_changed",
           },
+          results: [],
         },
         {
           repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4947,6 +4949,7 @@ describe("/api/products/:id/scheduled-checks", () => {
           registration: null,
           setting: null,
           progress: null,
+          results: [],
         },
       ],
     });
@@ -4973,6 +4976,7 @@ describe("/api/products/:id/scheduled-checks", () => {
               last: null,
               block: "command_changed",
             },
+            results: [],
           },
           {
             repository: { id: REPOSITORY_ID, fullName: "acme/web" },
@@ -4981,6 +4985,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             registration: null,
             setting: null,
             progress: null,
+            results: [],
           },
         ],
       },
@@ -5007,6 +5012,22 @@ describe("/api/products/:id/scheduled-checks", () => {
             },
             block: "cannot_run",
           },
+          results: [
+            {
+              id: 2,
+              finishedAt: at,
+              outcome: "cannot_run",
+              reason: "timed_out",
+              workItem: null,
+            },
+            {
+              id: 1,
+              finishedAt: at,
+              outcome: "item_added",
+              reason: null,
+              workItem: { id: ID, number: 7 },
+            },
+          ],
         },
       ],
     });
@@ -5024,6 +5045,22 @@ describe("/api/products/:id/scheduled-checks", () => {
                 reason: "timed_out",
               },
             },
+            results: [
+              {
+                id: 2,
+                finishedAt: at.toISOString(),
+                outcome: "cannot_run",
+                reason: "timed_out",
+                workItem: null,
+              },
+              {
+                id: 1,
+                finishedAt: at.toISOString(),
+                outcome: "item_added",
+                reason: null,
+                workItem: { id: ID, number: 7 },
+              },
+            ],
           },
         ],
       },
@@ -5041,6 +5078,7 @@ describe("/api/products/:id/scheduled-checks", () => {
           registration: null,
           setting: null,
           progress: null,
+          results: [],
         },
       ],
     });
@@ -5057,6 +5095,7 @@ describe("/api/products/:id/scheduled-checks", () => {
             registration: null,
             setting: null,
             progress: null,
+            results: [],
           },
         ],
       },
@@ -11858,6 +11897,26 @@ describe("GET /api/data-location/usage", () => {
     const result = await send(useCases, "/api/data-location/usage");
 
     expect(result.body).toEqual({ workspaceBytes: null });
+  });
+});
+
+describe("GET /api/recent-efforts", () => {
+  test("returns the model and the effort of each pair, and nothing else", async () => {
+    const pair = { model: "claude-opus-5-6", effort: "medium" };
+    const stored = { ...pair, extra: "x" };
+    const useCases = fakeUseCases({ getRecentEfforts: () => [stored] });
+
+    expect(await send(useCases, "/api/recent-efforts")).toEqual({
+      status: 200,
+      body: { efforts: [pair] },
+    });
+  });
+
+  test("returns an empty list when there is no record", async () => {
+    expect(await send(fakeUseCases(), "/api/recent-efforts")).toEqual({
+      status: 200,
+      body: { efforts: [] },
+    });
   });
 });
 

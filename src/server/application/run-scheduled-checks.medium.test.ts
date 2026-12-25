@@ -842,6 +842,10 @@ describe("a command that fails", () => {
       block: null,
       last: { finishedAt: DUE_AT, outcome: "item_added", reason: null },
     });
+    const [item] = context.openItems();
+    expect(context.rounds.listResults("p1").get("c1")).toMatchObject([
+      { outcome: "item_added", workItem: { id: item?.id } },
+    ]);
     expect(block()).toBeNull();
     expect(logs).toEqual(["Scheduled check c1 finished: item_added"]);
   });

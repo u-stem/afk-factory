@@ -364,6 +364,45 @@ describe("recordCallTotals", () => {
   );
 });
 
+describe("listRecentTotalsWithoutEffort", () => {
+  // 起動ごとに違う集計を足し、どの起動が読まれたかを、依頼の数で見分ける。
+  function totals(requests: number) {
+    return [{ ...TOTAL, requests }];
+  }
+
+  test("returns the totals of all runs, the newest launch first, up to the limit", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch({ callTotals: totals(1) }), SESSION);
+    repository.add(launch({ callTotals: totals(2), runId: "run-3" }), SESSION);
+    repository.add(launch({ callTotals: totals(3) }), SESSION);
+
+    expect(repository.listRecentTotalsWithoutEffort(2)).toEqual([
+      totals(3),
+      totals(2),
+    ]);
+  });
+
+  test("leaves out the launches that asked for an effort or are not totaled, without counting them", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch({ callTotals: totals(1) }), SESSION);
+    repository.add(
+      launch({ callTotals: totals(2), requestedEffort: "high" }),
+      SESSION,
+    );
+    repository.add(launch(), SESSION);
+
+    expect(repository.listRecentTotalsWithoutEffort(1)).toEqual([totals(1)]);
+  });
+
+  test("leaves out the launches whose stored totals cannot be read", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch({ callTotals: totals(1) }), SESSION);
+    db.update(runLaunches).set({ callTotals: "not JSON" }).run();
+
+    expect(repository.listRecentTotalsWithoutEffort(1)).toEqual([]);
+  });
+});
+
 describe("the launches without call totals", () => {
   function addAll() {
     const repository = createSqliteRunLaunchRepository(db);

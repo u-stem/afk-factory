@@ -1,4 +1,6 @@
 import type { FactorySettings } from "@/client/features/factory/api/factory-api";
+import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
+import type { LastGood } from "@/client/lib/last-good-loader";
 
 /** モデルの別名。 */
 type LaunchModel = NonNullable<FactorySettings["agentModel"]>;
@@ -193,6 +195,39 @@ export function shownRows(choices: LaunchChoices): readonly ModelRow[] {
  */
 export const BASE_NOTE =
   "基本は、実装、直し、調査と、ここで選んでいない作業に使います。";
+
+/**
+ * effort を指定していない最近の実行で使われた値の文を作る。「effort」の選択欄の下に添える。
+ *
+ * 「指定しない」の間だけ出す。値を選んでいる間は、選んだ値で動くので、伝えることがないため。
+ *
+ * @param choices 今の6つの設定。
+ * @param recent モデルごとの、最近使われた値。一度も読めていなければ null。
+ * @returns 添える文。値を選んでいるときと、記録がないか一度も読めていないときは undefined。
+ */
+export function recentEffortsNote(
+  choices: LaunchChoices,
+  recent: RecentEfforts | null,
+): string | undefined {
+  if (choices.agentEffort !== null) return undefined;
+  if (recent === null || recent.length === 0) return undefined;
+  const pairs = recent.map(({ model, effort }) => `${model} は ${effort}`);
+  return `最近の実行で使われた effort: ${pairs.join("、")}`;
+}
+
+/**
+ * 最近使われた値の読み直しの失敗を、前の内容を出しているとして知らせるかを決める。
+ *
+ * 記録がない答え(空の並び)からは、文を作らない。画面に古い値がないので、知らせない。
+ *
+ * @param loaded 最近使われた値を読んだ答え。
+ */
+export function showsStaleEfforts({
+  value,
+  stale,
+}: LastGood<RecentEfforts>): boolean {
+  return stale && value !== null && value.length > 0;
+}
 
 /**
  * 選んだ値を、設定への変更にする。

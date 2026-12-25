@@ -64,6 +64,15 @@ export interface RunLaunchRepository {
     readonly limit: number;
   }): readonly UntotaledLaunch[];
   /**
+   * すべての実行の、effort を頼まなかった起動の、呼び出しの集計を返す。
+   *
+   * @param limit さかのぼる起動の数の上限。集計を書いていない起動は数えない。
+   * @returns 新しい起動から順の、起動ごとの集計。保存した値の形が違う起動は含まない。
+   */
+  listRecentTotalsWithoutEffort(
+    limit: number,
+  ): readonly (readonly CallTotal[])[];
+  /**
    * 実行の1つのセッションの、最後に足した起動を返す。
    *
    * @param runId 実行の ID。

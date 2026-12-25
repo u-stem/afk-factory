@@ -54,7 +54,7 @@ function isDeclined(
           ofRegistration(registration),
           eq(scheduledCheckProblems.fingerprint, fingerprint),
           isNull(scheduledCheckProblems.resolvedAt),
-          // 項目を完全に消した後に残る行は、見送った問題だけである(`detachProblemsOfItems`)。
+          // 項目を完全に消した後に残る行は、見送った問題だけである(`detachChecksOfItems`)。
           or(isNull(scheduledCheckProblems.workItemId), DECLINED),
         ),
       )

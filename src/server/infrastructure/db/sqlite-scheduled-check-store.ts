@@ -36,6 +36,10 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import {
+  removeResultsOfRepositories,
+  unlinkResultsOfItems,
+} from "@/server/infrastructure/db/sqlite-scheduled-check-results";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 
 type Row = typeof scheduledChecks.$inferSelect;
@@ -76,6 +80,10 @@ const SWITCHED_OFF = {
   blockedSince: null,
 } as const;
 
+// 切にするときの、結果の行への結び。待っていた流し直しは消えるので、次の結果が、前の予定の行を書き換えないよう外す。
+// 流している間は残す。その回の結果を、`settle` が同じ行に書いてから外す。
+const OPEN_RESULT_WHEN_OFF = sql`CASE WHEN ${scheduledChecks.runningSince} IS NOT NULL THEN ${scheduledChecks.openResultId} END`;
+
 function recordChange(
   tx: Writer,
   repository: { readonly id: string; readonly fullName: string },
@@ -105,9 +113,9 @@ function handOverCleanup(tx: Writer, row: Row, repository: string): void {
 }
 
 /**
- * リポジトリの行を消す前に、その行の定期の確認の流し方と、見つけた問題を消し、流し方の履歴に足す。
+ * リポジトリの行を消す前に、その行の定期の確認の流し方と、見つけた問題と、結果を消し、流し方の履歴に足す。
  *
- * 外部キーが、2つの残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
+ * 外部キーが、どれかの残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
  *
  * @param tx トランザクション。
  * @param repositoryIds 消すリポジトリの行の ID。
@@ -132,6 +140,7 @@ export function removeChecksOfRepositories(
   tx.delete(scheduledCheckProblems)
     .where(inArray(scheduledCheckProblems.repositoryId, [...repositoryIds]))
     .run();
+  removeResultsOfRepositories(tx, repositoryIds);
   for (const { check, fullName } of rows) {
     const repository = { id: check.repositoryId, fullName };
     handOverCleanup(tx, check, fullName);
@@ -155,15 +164,16 @@ export const DECLINED = or(
 );
 
 /**
- * 作業項目を完全に消す前に、定期の確認が見つけた問題の、項目への結びを外す。
+ * 作業項目を完全に消す前に、定期の確認が見つけた問題と、結果の、項目への結びを外す。
  *
- * 人が見送った問題は、項目を消した後も同じ問題を足さないよう、行を残す。ほかの行は消す。
+ * 結果は、どれも行を残す。項目が消えても、読めるようにするため。
+ * 問題は、人が見送ったものだけ、項目を消した後も同じ問題を足さないよう、行を残す。ほかの行は消す。
  * 完了の理由を状態の履歴から読むので、履歴を消す前に、同じトランザクションで呼ぶ。
  *
  * @param tx トランザクション。
  * @param itemIds 消す作業項目の ID。
  */
-export function detachProblemsOfItems(
+export function detachChecksOfItems(
   tx: Writer,
   itemIds: readonly string[],
 ): void {
@@ -177,6 +187,7 @@ export function detachProblemsOfItems(
     .where(and(ofItems, inArray(scheduledCheckProblems.workItemId, declined)))
     .run();
   tx.delete(scheduledCheckProblems).where(ofItems).run();
+  unlinkResultsOfItems(tx, itemIds);
 }
 
 /**
@@ -205,7 +216,11 @@ export function switchOffChecksOfProduct(
     .orderBy(asc(scheduledChecks.id))
     .all();
   tx.update(scheduledChecks)
-    .set({ enabled: false, ...SWITCHED_OFF })
+    .set({
+      enabled: false,
+      ...SWITCHED_OFF,
+      openResultId: OPEN_RESULT_WHEN_OFF,
+    })
     .where(running)
     .run();
   for (const { check, fullName } of rows) {
@@ -353,7 +368,13 @@ export function createSqliteScheduledCheckStore(
               name: after.name,
               ...values,
             })
-            .onConflictDoUpdate({ target: scheduledChecks.id, set: values })
+            .onConflictDoUpdate({
+              target: scheduledChecks.id,
+              // 入の保存では、結果の行への結びに触れない。待っている流し直しが残り、同じ予定が続くため。
+              set: after.enabled
+                ? values
+                : { ...values, openResultId: OPEN_RESULT_WHEN_OFF },
+            })
             .run();
           if (!Bun.deepEquals(before, after)) {
             const origin = { at: clock.now(), entry };

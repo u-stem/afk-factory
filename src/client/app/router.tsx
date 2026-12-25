@@ -27,10 +27,12 @@ import {
   FIRST_DOC_SLUG,
 } from "@/client/features/docs/lib/doc-pages";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
+import { fetchRecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
 import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import { GithubSyncButton } from "@/client/features/factory/components/github-sync-button";
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
+import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import {
   fetchAllScheduledChecks,
   fetchProduct,
@@ -868,7 +870,7 @@ function DocsPageRoute() {
 
 // 設定の画面の枠。見出しと、全般、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
 // 5つのページを子のルートにして、ページを移っても枠を作り直さない。
-// 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。読むものは持たない(ファクトリーの状態は、ルートの loader が読んだものを使う)。
+// 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。ファクトリーの状態は、ルートの loader が読んだものを使い、そのページだけが使うものは、子のルートの loader が読む。
 // 一覧の枠(`workItemsRoute`)と同じく、最初のページ(全般)は枠のパス(`/settings`)そのものにする。
 // 枠の loader は、ファクトリーの状態を読み直す。「全般」の「版の行」が、新しい版の状態を出すため。
 // 根の loader は、設定へ移っただけでは動かないので、設定を開くたびに、ここで読む。読めなくても投げず、最後に読めた値を返す。
@@ -950,18 +952,29 @@ function SettingsGeneralRoute() {
   );
 }
 
+// 最近使われた effort。添えるだけの文なので、読めなくても投げず、ページを開く。
+// 読み直しの失敗では、最後に読めた値を出し続ける。文が消えると、下の行が動くため(docs/ui/principles.md の「ちらつかせない」)。
+const loadRecentEfforts = createLastGoodLoader(fetchRecentEfforts);
 const settingsAgentRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "agent",
+  // 最近使われた effort は、このページだけが使うので、このページの loader が読む。一度も読めていなければ null にして、文を添えない。
+  loader: async ({ route }) => {
+    const loaded = await loadRecentEfforts();
+    markStale(route.id, showsStaleEfforts(loaded));
+    return { recentEfforts: loaded.value };
+  },
   component: SettingsAgentRoute,
 });
 
 function SettingsAgentRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
   const { keepAwake } = useShellSwitches();
+  const { recentEfforts } = settingsAgentRoute.useLoaderData<typeof router>();
   return (
     <AgentSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
+      recentEfforts={recentEfforts}
       keepAwake={keepAwake}
     />
   );

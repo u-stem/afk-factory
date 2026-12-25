@@ -20,7 +20,8 @@ import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
  * @param rows 画面に並べる行。
  * @param target 着いたときに指す確認。指さなければ undefined。
  * @param onArrived 着いたときに呼ぶ関数。
- * @returns 行が開いているか `isOpen`、開閉する `toggle`、着いたときにフォーカスを受ける行の鍵 `arrivalKey`(なければ undefined)。
+ * @returns 行が開いているか `isOpen`、開閉する `toggle`、着いたときにフォーカスを受ける行の鍵 `arrivalKey`(なければ undefined)、
+ *   ある確認を指してこの画面へ移ってきたか `pointed`(その行がもうなくても true)。
  */
 export function useScheduledCheckArrival(
   rows: readonly ProductScheduledCheckRow[],
@@ -33,6 +34,8 @@ export function useScheduledCheckArrival(
   };
   // 印は、最初の描画から付ける。枠が、移った直後に探すため。
   const [arrivalKey, setArrivalKey] = useState(keyOf);
+  // 着くと `target` は消えるので、移ってきたときの値を覚える。
+  const [pointed] = useState(target !== undefined);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(
     () => new Set(arrivalKey === undefined ? [] : [arrivalKey]),
   );
@@ -66,5 +69,10 @@ export function useScheduledCheckArrival(
     });
   }, []);
 
-  return { isOpen: (key: string) => openKeys.has(key), toggle, arrivalKey };
+  return {
+    isOpen: (key: string) => openKeys.has(key),
+    toggle,
+    arrivalKey,
+    pointed,
+  };
 }

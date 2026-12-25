@@ -14,6 +14,7 @@ import {
   maxStatusChangeIdIn,
 } from "@/server/infrastructure/db/sqlite-away-history";
 import { updateFactorySettingsIn } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { pruneResults } from "@/server/infrastructure/db/sqlite-scheduled-check-results";
 
 const turnsAtStartSchema = z.array(z.string());
 
@@ -291,6 +292,8 @@ export function createSqliteAwayPeriodRepository(
               and(eq(awayPeriods.id, input.id), isNull(awayPeriods.endedAt)),
             )
             .run();
+          // 離席の間は消さずに残した、定期の確認の古い結果を消す。
+          pruneResults(tx);
           return {
             period: {
               ...open,

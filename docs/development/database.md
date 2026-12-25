@@ -276,15 +276,13 @@
 | `running_attempt_id` | text    | 流す側の列。動いているか、片付けていない回の ID                    |
 | `running_since`      | integer | 流す側の列。動いている回を始めた時刻                               |
 | `interruptions`      | integer | 流す側の列。続けて途切れた回数。NOT NULL。既定は 0                 |
-| `last_finished_at`   | integer | 流す側の列。最後に終えた時刻                                       |
-| `last_outcome`       | text    | 流す側の列。最後の結果                                             |
-| `last_reason`        | text    | 流す側の列。動かせなかった訳                                       |
 | `unverified_rounds`  | integer | 流す側の列。確かめられなかった予定の続いた数。NOT NULL。既定は 0   |
 | `blocked_by`         | text    | 流す側の列。人に知らせる理由                                       |
 | `blocked_since`      | integer | 流す側の列。その理由になった時刻                                   |
+| `open_result_id`     | integer | まだ終わっていない予定の、結果の行の ID                            |
 
+- 流した結果は、`scheduled_check_results` に持つ
 - 流す側の列は、流した様子の保存先が書く
-  - `last_reason` は、`last_outcome` が `cannot_run` のときだけ入る
   - 設定の変更の履歴には、足さない
     - 人が決めたことではないため
 - `running_since` が NULL で `running_attempt_id` があれば、フォルダの片付けだけが残っている
@@ -296,10 +294,23 @@
   - 入れ直したときに、前の頼みや流し直しで、すぐに流れないようにするため
   - 動いている回の列は、片付けに使うので残す
 - 入で保存するときは、続いた回数と、人に知らせる理由を消す
-- `last_outcome` と `blocked_by` の語の SSOT は、domain の `scheduled-check-round.ts` である
-- `last_reason` の語の SSOT は、domain の `scheduled-check-failure.ts` である
-- 3つの列の語は、足すだけで消さない
-  - 前の版が書いた値を、後の版も読むため
+- `blocked_by` の語の SSOT は、domain の `scheduled-check-round.ts` である
+  - 語は、足すだけで消さない
+    - 前の版が書いた値を、後の版も読むため
+- `open_result_id` は、流し直しが書き換える、結果の行を指す
+  - NULL なら、次の結果は新しい行にする
+  - 流し直しの回かを、続いた回数では決めない
+    - 回数は、流し直しを待つ間に人が保存しても、0 に戻るため
+  - 書くのは、回を終える処理（`settle`）と、切にする処理だけである
+    - 流し直すときは、書いた行の ID を残す
+      - 結果を書かずにやり直す回は、前の値を変えない
+    - 流し直さないときは、NULL にする
+    - 切にするときは、流していない行だけを NULL にする
+      - 流している行は、その回を終えるときに NULL になる
+    - 入で保存するときは、変えない
+      - 待っている流し直しが残り、同じ予定が続くため
+  - 外部キーを付けない
+    - 指す行がなければ、新しい行を足す
 - `(repository_id, name)` は一意にする
   - 登録1つに、流し方を1つだけ持つため
   - 先頭の列の索引が、リポジトリを消すときの確かめにも使われる
@@ -340,6 +351,51 @@
     - 流している回と重ならないので、流している最中のフォルダは消さない
 - 外部キーを付けない
   - リポジトリの行が消えた後も残すため
+
+### scheduled_check_results
+
+定期の確認の結果の履歴を、1つの予定につき1行で持つ。
+
+| 列              | 型      | 意味                                                               |
+| --------------- | ------- | ------------------------------------------------------------------ |
+| `id`            | integer | 主キー。AUTOINCREMENT。大きいほど新しい                            |
+| `repository_id` | text    | 登録を持つリポジトリの行。NOT NULL。`repositories.id` への外部キー |
+| `name`          | text    | 登録の名前。NOT NULL                                               |
+| `outcome`       | text    | 結果。NOT NULL                                                     |
+| `reason`        | text    | 動かせなかった訳。`outcome` が `cannot_run` でなければ NULL        |
+| `finished_at`   | integer | 終えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）               |
+| `work_item_id`  | text    | 足した作業項目。`work_items.id` への外部キー。なければ NULL        |
+
+- 前に流した結果も、この表のいちばん新しい行から読む
+- 流し方の行（`scheduled_checks`）ではなく、リポジトリと登録の名前に結ぶ
+  - 理由は、`scheduled_check_problems` と同じである
+  - 流し方のない登録の結果は、画面に出さない
+    - 流し方を決め直すと、また出る
+- 行を書くのは、回を終える処理（`settle`）だけである
+  - 流し直しの回は、`open_result_id` の指す行を書き換える
+- コマンドの出力は残さない
+- `outcome` の語の SSOT は、domain の `scheduled-check-round.ts` である
+- `reason` の語の SSOT は、domain の `scheduled-check-failure.ts` である
+- 2つの列の語は、足すだけで消さない
+  - 前の版が書いた値を、後の版も読むため
+- `id` を AUTOINCREMENT にするのは、消した番号を使い直さないためである
+  - `open_result_id` が、別の行を指さないようにする
+- `(repository_id, name)` と `work_item_id` に索引を置く
+  - 理由は、`scheduled_check_problems` と同じである
+- 残す件数を超えた古い行は、次のときに、全登録の分を消す
+  - 回を終えるとき
+  - 離席を終えるとき
+  - 件数は、[limits.md](../factory/limits.md) の「定期の確認の間隔と上限」にある
+- 続いている離席の開始以後の行は、離席が終わるまで消さない
+  - 離席の間の結果を、終えるときに欠けずに数えられるようにするため
+- ほかに行を消す場面は、次の2つである
+  - リポジトリの行を消すとき（「プロダクトとリポジトリ」）
+  - プロダクトを完全に消すとき（「プロダクトとリポジトリ」）
+- 作業項目を完全に消すときは、行を残し、`work_item_id` を NULL にする
+  - 項目が消えても、結果を読めるようにするため
+- 保存先は、次の2つである
+  - 書き込みと読み出し: `src/server/infrastructure/db/sqlite-scheduled-check-round-store.ts`
+  - 掃除: `src/server/infrastructure/db/sqlite-scheduled-check-results.ts`
 
 ### scheduled_check_problems
 
@@ -990,6 +1046,10 @@
   - 進行中の実行では、`call_totals` が NULL の起動を外す
   - `call_totals` を持つ起動が1つもない実行は、内訳を持たない
   - 決まりの SSOT は、`src/server/domain/run-cost.ts` の `costBreakdownOf` である
+- 設定に添える、最近使われた effort は、`call_totals` から読む
+  - 読むのは、`requested_effort` が NULL で、`call_totals` を持つ行である
+  - すべての実行から、`id` の新しい順に、上限の数まで読む（`listRecentTotalsWithoutEffort`）
+  - 上限の数と、値の選び方の SSOT は、`src/server/application/get-recent-efforts.ts` である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
@@ -3429,6 +3489,8 @@
       - 人が見送った項目の行は、消さずに `work_item_id` を NULL にする
         - 項目を消した後も、同じ問題を足さないため
       - 見送ったかは、状態の履歴から決めるので、履歴より先に扱う
+    - 定期の確認の結果（`scheduled_check_results`）の、項目への結び
+      - 行は消さずに、`work_item_id` を NULL にする
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
     - レビューの指摘の出どころ（`review_finding_handoffs`）のうち、消す中身に結んだもの
@@ -3586,6 +3648,7 @@
   - 先に、同じトランザクションで、定期の確認の次の行を消す
     - 流し方（`scheduled_checks`）
     - 見つけた問題（`scheduled_check_problems`）
+    - 結果（`scheduled_check_results`）
   - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う
     - 判断は `src/server/domain/repository-removal.ts` にある
   - 同じトランザクションで、外すリポジトリの名前を作業項目の `repository` に書く
@@ -3614,7 +3677,7 @@
       - 項目自身の値の変更ではないため
   - 同じプロダクトに、同じリポジトリの行が2つあれば、1つにまとめる
     - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
-    - 消す行の、定期の確認の流し方と、見つけた問題も、先に消す
+    - 消す行の、定期の確認の流し方と見つけた問題と結果も、先に消す
   - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
   - 次の列は、書いたときの名前のまま残す
     - `runs.repository`
@@ -3627,7 +3690,7 @@
   - 1つのトランザクションで消す
   - 次の順に消す
     1. 消すプロダクトに属する作業項目の `product_id` を NULL にする
-    2. 消すプロダクトのリポジトリの、定期の確認の流し方と、見つけた問題を消す
+    2. 消すプロダクトのリポジトリの、定期の確認の、流し方と見つけた問題と結果を消す
     3. 消すプロダクトのリポジトリを消す
     4. プロダクトを消す
   - 作業項目を NULL にするときは、論理削除した作業項目も含める

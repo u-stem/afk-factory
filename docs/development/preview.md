@@ -345,6 +345,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 指定も記録もない回は、`/items/:setup/runs` にある
     - 指定どおりの回は、`/items/:merged/runs` にある
     - モデルも effort も指定と違う回は、`/items/:closed/runs` にある
+    - 設定に添える、最近使われた effort は、`/settings/agent` にある
+      - 指定なしの回と、統計の見本の起動の値が並ぶ
   - 入力待ちの止まり
   - 操作の録画（`tools/showcase/recordings.ts`）
     - 見るのは、`/items/:recorded/runs` である
@@ -357,6 +359,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - 定期の確認（`tools/showcase/products.ts`）
   - 見るのは、`/scheduled-checks` である
   - 「ストア」の行は、状態を1つずつ見せる
+    - 「依存の脆弱性」は、開くと、最近の結果が4件並ぶ
   - 「ブログ」の「リンク切れ」は、「ストア」と同じ名前で、動かせずに要対応になっている
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
   - 開いたまま、閉じている途中、閉じられなかった

@@ -19,10 +19,13 @@ import { dirname, join } from "node:path";
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { NO_STREAKS, settleRound } from "@/server/domain/scheduled-check-round";
 import {
   MigrationMismatchError,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
+import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 
 const MIGRATIONS_FOLDER = join(import.meta.dir, "migrations");
 
@@ -186,6 +189,68 @@ function databaseBeforeRecording(): string {
   db.run(
     sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd) VALUES ('r', 'w', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 1234, 0, 0)`,
   );
+  db.$client.close();
+  return path;
+}
+
+// 結果の履歴を足す前(0164 まで)の DB に、流した様子の違う定期の確認を入れて閉じる。
+function databaseBeforeCheckResults(): string {
+  const path = join(dir, "app.db");
+  const { folder } = copyMigrations("before-check-results");
+  keepMigrations(folder, 165);
+  const db = open(path, folder);
+  db.run(
+    sql`INSERT INTO products (id, name, created_at, updated_at) VALUES ('p', 'store', 0, 0)`,
+  );
+  db.run(
+    sql`INSERT INTO repositories (id, product_id, full_name, created_at) VALUES ('r', 'p', 'acme/web', 0)`,
+  );
+  const addItem = (id: string, number: number) =>
+    db.run(
+      sql`INSERT INTO work_items (id, number, title, kind, description, position, status, created_at, updated_at) VALUES (${id}, ${number}, 'Fix it', 'chore', '', 0, 'todo', 0, 0)`,
+    );
+  const addProblem = (name: string, itemId: string, addedAt: number) =>
+    db.run(
+      sql`INSERT INTO scheduled_check_problems (id, repository_id, name, work_item_id, fingerprint, added_at) VALUES (${`${name}-${itemId}`}, 'r', ${name}, ${itemId}, 'f', ${addedAt})`,
+    );
+  const addCheck = (
+    name: string,
+    last: { outcome: string; reason?: string; at: number } | null,
+    streaks: { network?: number; interruptions?: number } = {},
+    retryAt = 200_000,
+  ) =>
+    db.run(
+      sql`INSERT INTO scheduled_checks (id, product_id, repository_id, name, enabled, approved_command, cadence, weekday, minute_of_day, pass_gh_login, next_due_at, retry_at, network_attempts, interruptions, last_finished_at, last_outcome, last_reason) VALUES (${name}, 'p', 'r', ${name}, 1, ${`run ${name}`}, 'weekly', 1, 540, 1, 900000, ${retryAt}, ${streaks.network ?? 0}, ${streaks.interruptions ?? 0}, ${last?.at ?? null}, ${last?.outcome ?? null}, ${last?.reason ?? null})`,
+    );
+  addItem("w-old", 1);
+  addItem("w-new", 2);
+  addCheck("added", { outcome: "item_added", at: 100_000 });
+  addProblem("added", "w-old", 50_000);
+  addProblem("added", "w-new", 99_990);
+  // 最後に足した項目は完全に消え、前の項目の問題の行だけが残っている。
+  addCheck("purged", { outcome: "item_added", at: 100_001 });
+  addProblem("purged", "w-old", 90_000);
+  // 項目を足した回の後に、成功した。
+  addCheck("passed", { outcome: "passed", at: 100_002 });
+  addProblem("passed", "w-old", 100_000);
+  addCheck("stuck", {
+    outcome: "cannot_run",
+    reason: "setup_failed",
+    at: 100_003,
+  });
+  // 前の版が残した結果。
+  addCheck("legacy", { outcome: "problem", at: 100_004 });
+  addCheck("offline", { outcome: "unverified", at: 100_005 }, { network: 2 });
+  addCheck(
+    "slept",
+    { outcome: "interrupted", at: 100_006 },
+    { interruptions: 1 },
+  );
+  // 流し直しを待つ間に、人が入のまま保存し、続いた回数が 0 に戻った。
+  addCheck("saved", { outcome: "unverified", at: 100_007 }, {}, 160_007);
+  // 前の予定が確かめられずに終わり、次の予定の回が、結果を書かずにやり直しを待っている。
+  addCheck("postponed", { outcome: "unverified", at: 100_008 });
+  addCheck("fresh", null);
   db.$client.close();
   return path;
 }
@@ -378,6 +443,7 @@ describe("openDatabase", () => {
       ["runs"],
       ["scheduled_check_cleanups"],
       ["scheduled_check_problems"],
+      ["scheduled_check_results"],
       ["scheduled_checks"],
       ["server_starts"],
       ["setting_changes"],
@@ -852,6 +918,71 @@ describe("openDatabase", () => {
         db.values(sql`SELECT id, recording FROM work_items`),
         db.values(sql`SELECT id, recording FROM runs`),
       ]).toEqual([[["w", 0]], [["r", 0]]]);
+    });
+  });
+
+  describe("when moving the last results of the scheduled checks to their history", () => {
+    test("keeps every last result, and the item only when the same round added it", () => {
+      const db = open(databaseBeforeCheckResults());
+
+      expect(
+        db.values(
+          sql`SELECT id, repository_id, name, outcome, reason, finished_at, work_item_id FROM scheduled_check_results ORDER BY id`,
+        ),
+      ).toEqual([
+        [1, "r", "added", "item_added", null, 100_000, "w-new"],
+        [2, "r", "purged", "item_added", null, 100_001, null],
+        [3, "r", "passed", "passed", null, 100_002, null],
+        [4, "r", "stuck", "cannot_run", "setup_failed", 100_003, null],
+        [5, "r", "legacy", "problem", null, 100_004, null],
+        [6, "r", "offline", "unverified", null, 100_005, null],
+        [7, "r", "slept", "interrupted", null, 100_006, null],
+        [8, "r", "saved", "unverified", null, 100_007, null],
+        [9, "r", "postponed", "unverified", null, 100_008, null],
+      ]);
+    });
+
+    test("keeps what the user decided and the command that was approved", () => {
+      const db = open(databaseBeforeCheckResults());
+
+      const settings = createSqliteScheduledCheckStore(db, {
+        clock: { now: () => new Date() },
+        entry: "api",
+      }).list("p");
+      expect(settings).toHaveLength(10);
+      expect(settings.find(({ id }) => id === "added")).toEqual({
+        id: "added",
+        repositoryId: "r",
+        name: "added",
+        enabled: true,
+        approvedCommand: "run added",
+        schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 540 },
+        passGhLogin: true,
+      });
+    });
+
+    test("goes on with the same row for a check that was to be tried again", () => {
+      const db = open(databaseBeforeCheckResults());
+      const rounds = createSqliteScheduledCheckRoundStore(db);
+      const at = new Date(200_000);
+
+      for (const id of ["offline", "slept", "saved", "passed", "postponed"]) {
+        rounds.begin(id, { id: `round-${id}`, at, nextDueAt: at });
+        rounds.settle(
+          `round-${id}`,
+          settleRound({ kind: "passed" }, NO_STREAKS, "weekly"),
+          at,
+        );
+      }
+
+      const results = rounds.listResults("p");
+      expect(results.get("offline")).toMatchObject([{ outcome: "passed" }]);
+      expect(results.get("slept")).toMatchObject([{ outcome: "passed" }]);
+      expect(results.get("saved")).toMatchObject([{ outcome: "passed" }]);
+      // 流し直しでない回は、新しい行になる。
+      expect(results.get("passed")).toHaveLength(2);
+      expect(results.get("postponed")).toHaveLength(2);
+      expect(results.has("fresh")).toBe(false);
     });
   });
 
