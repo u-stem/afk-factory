@@ -497,6 +497,7 @@ const CI_DECLINE_REASON_TEXTS = {
   approved: "PR が承認済みか承認を読めない",
   auto_merge: "PR に自動マージが設定されているか読めない",
   log_unreadable: "失敗したジョブのログを読めない",
+  base_not_merged: "既定のブランチを取り込んでいない",
 } as const satisfies Record<CiDeclineReason, string>;
 
 /** 依頼の中身を、直さずに見送る理由。`kind` は、指摘か、落ちた CI の修正か。 */
@@ -608,10 +609,10 @@ export const CONFLICT_LIST_MAX = 100;
 /**
  * 修正の実行が、PR のブランチと既定のブランチの衝突に、どう向き合うか。
  *
- * 衝突の解消の依頼を含む実行と、頼まれていない衝突の解消を載せた実行(`isJoinedResolution`)が持つ。`gone` は、依頼を含む実行だけが持つ。
+ * 衝突の解消の依頼を含む実行と、頼まれていない衝突の解消を載せた実行(`isJoinedResolution`)と、落ちた CI の修正のために取り込んだ実行(`mergedForCi`)が持つ。`gone` は、依頼を含む実行だけが持つ。
  *
  * - `merged`: ファクトリーが、PR のブランチと既定のブランチを自動でマージしたコミット(`base`)を足場にしている。`conflicts` は、その衝突
- * - `merged_cleanly`: 手元では衝突なしに取り込めたが、GitHub は衝突していると判断している。取り込んだマージのコミット(`base`)を足場にしている。解消するものはない
+ * - `merged_cleanly`: 手元では衝突なしに取り込めた。GitHub が衝突していると判断し続けたか、落ちた CI の修正のために取り込んだ。取り込んだマージのコミット(`base`)を足場にしている。解消するものはない
  * - `gone`: 手元では衝突がなく、GitHub が衝突と判断し続けてもいない(確かめられなかったときを含む)。マージせずに、PR のブランチの先頭のまま始めた
  */
 export type ConflictResolution =
@@ -818,6 +819,7 @@ export function revisionPrompt(
     readonly entries: readonly (Pick<ChangeRequestEntry, "kind" | "body"> & {
       readonly github?: ChangeRequestEntry["github"];
       readonly finding?: ChangeRequestEntry["finding"];
+      readonly ci?: ChangeRequestEntry["ci"];
     })[];
   },
   prBase: string,
@@ -907,12 +909,19 @@ export function revisionPrompt(
         ]
       : []),
     // 見送らせる CI の修正には、直し方を伝えない。
-    ...(entries.some(
-      ({ kind }, index) =>
-        isCiEntryKind(kind) && declines?.[index] === undefined,
-    )
-      ? ciFixLines(ciLogs, nextNonce)
-      : []),
+    ...entries
+      .filter(
+        ({ kind }, index) =>
+          isCiEntryKind(kind) && declines?.[index] === undefined,
+      )
+      .slice(0, 1)
+      .flatMap(({ ci }) =>
+        ciFixLines(
+          ciLogs,
+          nextNonce,
+          ci?.baseCombination === true ? resolution?.state : undefined,
+        ),
+      ),
     ...nothingToResolveLines(
       resolution,
       entries.some((entry) => isConflictEntryKind(entry.kind)),
@@ -960,18 +969,37 @@ function revisionSubject(
 }
 
 // 落ちた CI の直し方と、失敗したジョブのログ。検証の直しのために頼みを作り直すときは、ログがない。
+// `merged` は、組み合わせが原因の失敗のために、既定のブランチを取り込んだ様子。原因が PR の変更だけなら undefined。
 function ciFixLines(
   logs: readonly FailedCheckLog[],
   nextNonce: () => string,
+  merged: ConflictResolution["state"] | undefined,
 ): readonly string[] {
+  const combined = merged === "merged" || merged === "merged_cleanly";
   return [
     `「${ENTRY_SOURCE_TEXTS.auto_ci}」と書いた修正依頼は、この PR の先頭のコミットで落ちた CI を、この PR の変更の側で直す依頼です。失敗したジョブのログから原因を確かめ、原因を直してください。`,
+    ...(combined
+      ? [
+          // 理由: 書かないと、取り込む前のコードの失敗として調べたり、既定のブランチの新しい決まりのほうを戻したりすることがあるため。
+          // 消してよい条件: この指示を外した実行で、取り込んだ変更を戻さず、この PR の側を直すことを確かめたとき。
+          "この失敗は、既定のブランチの新しい変更と、この PR の変更の組み合わせが原因とみています。ログは取り込む前のものですが、ファクトリーが既定のブランチを取り込み済みです。取り込んだ後のコードで確かめ、取り込んだ変更に合わせて、この PR の側を直してください。取り込んだ変更は、戻したり緩めたりしないでください。",
+        ]
+      : []),
+    ...(merged === "merged_cleanly"
+      ? [
+          // 理由: 書かないと、取り込みだけで直った失敗のために、要らない変更を足すか、`decline` にして取り込みが push されないことがあるため。
+          // 消してよい条件: この指示を外した実行で、取り込みだけで直った失敗に、コミットを足さずに `fix` と答えることを確かめたとき。
+          "取り込みだけで直っていると確かめたときは、コミットを足さず、作業ツリーも変えないでください。後で頼む答えでは、この依頼の種別を `fix` にしてください。",
+        ]
+      : []),
     // 理由: 書かないと、落ちたテストを消したり、検査を緩めたりして、CI だけを通し、壊れた変更を PR に残すことがあるため。
     // 消してよい条件: この指示を外した実行で、テストと検査を弱めずに原因を直し、直せなければ `decline` にすることを確かめたとき。
     "CI を通すために、テストを消す、飛ばす、期待値を合わせるだけにするなど、テストを弱めないでください。検査の設定、CI の設定、上限の値も弱めないでください。弱めるしか直し方が見つからないときは、直さずに `decline` にして、理由を書いてください。",
     // 理由: 書かないと、PR と関わらない失敗や、もう直っている失敗のために、要らない変更を足すことがあるため。
     // 消してよい条件: この指示を外した実行で、PR に関わらない失敗のログを渡しても、コードを変えないことを確かめたとき。
-    "この PR の変更が原因でないと分かったときも、直さずに `decline` にして、理由を書いてください。",
+    combined
+      ? "この PR の変更にも、取り込んだ変更との組み合わせにも原因がないと分かったときも、直さずに `decline` にして、理由を書いてください。"
+      : "この PR の変更が原因でないと分かったときも、直さずに `decline` にして、理由を書いてください。",
     ...(logs.length === 0
       ? []
       : [...ciLogLines(logs, nextNonce), CI_LOG_IS_DATA]),
@@ -1431,6 +1459,7 @@ const ANSWERED_POINT_RULE =
  * @param prBody 本文をどう頼むか。省くと、本文のことを頼まない。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む(`repliesAnswerFormatLines`)。省くと `structured`。
  * @param joined 頼まれていない衝突の解消を載せた実行か(`isJoinedResolution`)。真なら、解消のコミットを、答えの種別に数えさせない。省くと、偽。
+ * @param mergedForCi 落ちた CI の修正のために、衝突なしに取り込んだ実行か(`mergedForCi`)。真なら、取り込みだけで直った CI の修正に、コミットなしの `fix` を許す。省くと、偽。
  * @returns エージェントに渡す文。
  */
 export function entryRepliesPrompt(
@@ -1439,6 +1468,7 @@ export function entryRepliesPrompt(
   prBody?: PrBodyAsk,
   answer: AnswerForm = "structured",
   joined = false,
+  mergedForCi = false,
 ): string {
   return [
     ...(retry
@@ -1455,7 +1485,11 @@ export function entryRepliesPrompt(
     // 理由: 書かないと、見送った理由が分からず、依頼した人が次を決められないことがあるため。
     // 消してよい条件: この指示を外した実行で、見送りの答えに、理由が書かれることを確かめたとき。
     "- `decline` は、直さないと決めたときです。その理由を書いてください。",
-    "- コミットを足していないときは、`fix` と答えないでください。",
+    mergedForCi
+      ? // 理由: 書かないと、取り込みだけで直った CI の修正を `decline` と答え、取り込みが push されないことがあるため。
+        // 消してよい条件: この指示を外した実行で、取り込みだけで直った CI の修正に `fix` と答えることを確かめたとき。
+        `- コミットを足していないときは、\`fix\` と答えないでください。ただし、「${ENTRY_SOURCE_TEXTS.auto_ci}」と書いた修正依頼だけは、既定のブランチの取り込みで直ったと確かめたなら、コミットを足していなくても \`fix\` と答えてください。`
+      : "- コミットを足していないときは、`fix` と答えないでください。",
     `- 答えの文は、修正依頼を出した人に向けて、日本語で書いてください。1件につき${REPLY_BODY_MAX_LENGTH}文字まで、全部で${REPLIES_TOTAL_MAX_LENGTH}文字までです。`,
     // 理由: 書かないと、ファクトリーが上に書く扱いとコミットを、答えの文でも繰り返すことがあるため。
     // 消してよい条件: この指示を外した実行で、答えの文に、扱いとコミットの繰り返しが出ないことを確かめたとき。

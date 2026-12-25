@@ -373,6 +373,11 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 見るのは、`/items/:ci-rerun/runs` の知らせと、`/auto` の行である
 - 落ちた CI が、流し直して通った PR（`tools/showcase/failed-ci.ts`）
   - 見るのは、`/items/:ci-recovered/runs` の知らせである
+- 落ちた CI を、既定のブランチを取り込んで直した PR（`tools/showcase/failed-ci.ts`）
+  - 見るのは、`/items/:ci-merged/runs` の知らせである
+- 落ちた CI を、既定のブランチを取り込んで直している PR（`tools/showcase/failed-ci.ts`）
+  - 見るのは、`/items/:ci-fixing/runs` の知らせである
+  - 修正の実行は、利用者が一時停止した形である
 - 終えた離席を1つ（`tools/showcase/away.ts`）
   - 離れていた長さは、2時間41分である
   - 「あなたの番」は4件である

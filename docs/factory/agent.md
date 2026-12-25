@@ -2471,6 +2471,8 @@ CI の失敗の見張り（[pipeline.md](./pipeline.md) の「CI の失敗の見
 
 - PR のブランチの先頭に戻して、準備を1回だけやり直す
 - 決まりは、[pipeline.md](./pipeline.md) の「頼まれていない解消を載せる」にある
+- ほかの依頼と並んだ CI の修正のために取り込んだ実行も、同じである
+  - 決まりは、同じ文書の「落ちた CI の修正のために取り込む」にある
 
 突き合わせの SSOT は `src/server/domain/extension.ts` の `initMismatches` である。
 

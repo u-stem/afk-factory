@@ -52,7 +52,7 @@ describe("the texts of a conflicting pull request", () => {
 describe("resolvesConflictLines", () => {
   test("tells that the run also resolves the conflict", () => {
     expect(resolvesConflictLines({ resolvesConflict: true })).toEqual([
-      "この回は既定のブランチとの衝突の解消も含みます。",
+      "この回は既定のブランチの取り込みと、衝突があればその解消も含みます。",
     ]);
   });
 

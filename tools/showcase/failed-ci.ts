@@ -1,5 +1,14 @@
 /**
- * CI が落ちた PR の見本。自動では直さないと決めた形、流し直している形、流し直して通った形、ファクトリーが2回直しても落ちた形の4つを足す。
+ * CI が落ちた PR の見本。次の6つを足す。
+ *
+ * - 自動では直さないと決めた形
+ * - 流し直している形
+ * - 流し直して通った形
+ * - ファクトリーが2回直しても落ちた形
+ * - 既定のブランチを取り込んで直した形
+ * - 既定のブランチを取り込んで直している形
+ *
+ * 直している形の実行は、利用者が一時停止した形にする。進行中の実行は、サーバーが起動のときに一時停止にするので、見本に書けないため。
  *
  * 記録は、サーバーと同じ保存先を通して書く。
  * 偽の gh がこれらの PR の様子を持たないので、サーバーの取り込みと見張りは、記録を書き換えない。
@@ -18,6 +27,9 @@ const RECOVERED_HEAD = "8".repeat(40);
 // 2回直した PR の、落ちた先頭。古い順。
 const FIXED_HEADS = ["5".repeat(40), "6".repeat(40)] as const;
 const LAST_FIXED_HEAD = "7".repeat(40);
+const COMBINED_HEAD = "3".repeat(40);
+const MERGED_HEAD = "4".repeat(40);
+const FIXING_HEAD = "2".repeat(40);
 
 /**
  * CI が落ちた、確認待ちの項目を足す。
@@ -86,26 +98,110 @@ export function seedFailedCi(context: ShowcaseContext): void {
       repairId: limited.fail(head, agoMinutes),
       key: "ci-fix-limit",
       attempt: index + 2,
+      cause: "pull_request",
       startSha: head,
       pushedSha: FIXED_HEADS[index + 1] ?? LAST_FIXED_HEAD,
       agoMinutes: agoMinutes - 4,
     });
   });
   repairs.hold(limited.fail(LAST_FIXED_HEAD, 40), "ci_fix_limit");
+
+  const merged = seedPullRequest(context, {
+    key: "ci-merged",
+    title: "商品の一覧に、セール中の印を出す",
+    description: "セール中の商品が、一覧を見ただけでは分からない。",
+    prNumber: 133,
+    head: COMBINED_HEAD,
+  });
+  fixOnce(context, {
+    repairId: merged.fail(COMBINED_HEAD, 70),
+    key: "ci-merged",
+    attempt: 2,
+    cause: "base_combination",
+    startSha: COMBINED_HEAD,
+    pushedSha: MERGED_HEAD,
+    agoMinutes: 66,
+  });
+
+  const fixing = seedPullRequest(context, {
+    key: "ci-fixing",
+    title: "注文の確認の画面で、届け先を変えられるようにする",
+    description: "届け先を直すには、カートまで戻る必要がある。",
+    prNumber: 134,
+    head: FIXING_HEAD,
+  });
+  const runKey = startFix(context, {
+    repairId: fixing.fail(FIXING_HEAD, 30),
+    key: "ci-fixing",
+    attempt: 2,
+    cause: "base_combination",
+    startSha: FIXING_HEAD,
+    agoMinutes: 26,
+  });
+  context.runs.update(context.runId(runKey), {
+    phase: "implementing",
+    costUsd: 0.2,
+    activeMs: 3 * 60 * 1000,
+    conflictHeadSha: FIXING_HEAD,
+  });
+  context.move("ci-fixing", "running", "paused", {
+    reason: "pause",
+    actor: "human",
+    agoMinutes: 23,
+    runKey,
+    run: { result: "paused", pauseReason: "user", pausedAt: ago(23) },
+  });
 }
 
-// 落ちた CI の修正の依頼を並べ、実行を始め、push して終わらせ、項目を確認待ちへ戻す。
+type FixStart = {
+  readonly repairId: string;
+  readonly key: string;
+  readonly attempt: number;
+  readonly cause: "pull_request" | "base_combination";
+  readonly startSha: string;
+  readonly agoMinutes: number;
+};
+
+// 既定のブランチを取り込んだ実行だけが持つ、取り込む前の先頭。
+function mergedHeadOf({ cause, startSha }: FixStart): string | null {
+  return cause === "base_combination" ? startSha : null;
+}
+
+// 落ちた CI を直して push し、項目を確認待ちへ戻す。
 function fixOnce(
-  { ago, db, ids, itemId, items, move, runId, runs }: ShowcaseContext,
-  fix: {
-    readonly repairId: string;
-    readonly key: string;
-    readonly attempt: number;
-    readonly startSha: string;
-    readonly pushedSha: string;
-    readonly agoMinutes: number;
-  },
+  context: ShowcaseContext,
+  fix: FixStart & { readonly pushedSha: string },
 ): void {
+  const { ago, db, move, runId, runs } = context;
+  const runKey = startFix(context, fix);
+  const startedAt = ago(fix.agoMinutes);
+  const finishedAt = ago(fix.agoMinutes - 12);
+  runs.update(runId(runKey), {
+    result: "succeeded",
+    phase: "publishing",
+    costUsd: 0.6,
+    activeMs: finishedAt.getTime() - startedAt.getTime(),
+    finishedAt,
+    pushedSha: fix.pushedSha,
+    conflictHeadSha: mergedHeadOf(fix),
+  });
+  createSqliteCiRepairStore(db).finishFix(
+    fix.repairId,
+    { state: "pushed" },
+    finishedAt,
+  );
+  move(fix.key, "running", "in_review", {
+    reason: "pr_updated",
+    agoMinutes: fix.agoMinutes - 12,
+    runKey,
+  });
+}
+
+// 落ちた CI の修正の依頼を並べ、実行を始め、その実行の鍵を返す。
+function startFix(
+  { ago, db, ids, itemId, items, runId, runs }: ShowcaseContext,
+  fix: FixStart,
+): string {
   const repairs = createSqliteCiRepairStore(db);
   const origin = runs.findById(runId(`${fix.key}-1`));
   if (
@@ -116,13 +212,12 @@ function fixOnce(
     throw new Error(`No pull request run for ${fix.key}`);
   }
   const at = ago(fix.agoMinutes);
-  const finishedAt = ago(fix.agoMinutes - 12);
   const runKey = `${fix.key}-${fix.attempt}`;
   const fixRunId = stableId("run", runKey);
   ids.runs[runKey] = fixRunId;
   const requestId = stableId("change-request", runKey);
   repairs.startFix(fix.repairId, {
-    cause: "pull_request",
+    cause: fix.cause,
     at,
     request: {
       id: requestId,
@@ -165,20 +260,7 @@ function fixOnce(
     },
   });
   if (!started) throw new Error(`Could not start a fix: ${runKey}`);
-  runs.update(fixRunId, {
-    result: "succeeded",
-    phase: "publishing",
-    costUsd: 0.6,
-    activeMs: finishedAt.getTime() - at.getTime(),
-    finishedAt,
-    pushedSha: fix.pushedSha,
-  });
-  repairs.finishFix(fix.repairId, { state: "pushed" }, finishedAt);
-  move(fix.key, "running", "in_review", {
-    reason: "pr_updated",
-    agoMinutes: fix.agoMinutes - 12,
-    runKey,
-  });
+  return runKey;
 }
 
 // 確認待ちの項目と、その PR を作った実行を足す。`fail` は、CI の失敗を記録して、その ID を返す。

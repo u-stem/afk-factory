@@ -97,6 +97,8 @@ export type VerifyOptions = {
    * エージェントを起こさずに検証へ来た実行(`mergedCleanly`)は、直しが最初の起動になり、作業項目も依頼も知らないためである。
    */
   readonly introduction?: () => string | Promise<string>;
+  /** 直させる直前に、毎回呼ぶ。 */
+  readonly beforeFix?: () => void;
 };
 
 /**
@@ -176,20 +178,17 @@ export async function verifyWithFixes(
     const fix = fixPrompt(problems.map(toFixProblem), () =>
       deps.ids.generate(),
     );
-    await session.work(
-      await introduced(context, options.introduction, fix),
-      "build",
-      label,
-    );
+    await session.work(await fixTask(context, options, fix), "build", label);
   }
 }
 
-// 直しの文。主のセッションがまだなければ、作業項目と依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
-async function introduced(
+// 直させる前の用意(`VerifyOptions.beforeFix`)をして、直しの文を作る。主のセッションがまだなければ、作業項目と依頼を伝える文を前に添える(`VerifyOptions.introduction`)。
+async function fixTask(
   context: RunContext,
-  introduction: VerifyOptions["introduction"],
+  { introduction, beforeFix }: VerifyOptions,
   fix: string,
 ): Promise<string> {
+  beforeFix?.();
   return introduction === undefined || context.usage.sessionId() !== null
     ? fix
     : `${await introduction()}\n\n${fix}`;

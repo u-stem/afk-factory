@@ -37,6 +37,7 @@ import {
   isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import type { CiFailureCause } from "@/server/domain/ci-repair";
 import {
   isFindingDepth,
   isFindingLabel,
@@ -50,6 +51,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 
 const AUTO_CI: ChangeRequestEntryKind = "auto_ci";
+const BASE_COMBINATION: CiFailureCause = "base_combination";
 
 // 実行を始めていなくて、取り下げてもいない依頼。
 const QUEUED = [
@@ -388,7 +390,7 @@ function toFindingOrigin(
   };
 }
 
-// 落ちた CI の修正の依頼の ID から、落ちた先頭のコミットを引く。CI の失敗の記録が、依頼を指す。
+// 落ちた CI の修正の依頼の ID から、落ちた先頭のコミットと、原因が取り込み先との組み合わせかを引く。CI の失敗の記録が、依頼を指す。
 function failedHeadsOf(
   db: AppDatabase,
   requestIds: readonly string[],
@@ -396,7 +398,11 @@ function failedHeadsOf(
   if (requestIds.length === 0) return new Map();
   return new Map(
     db
-      .select({ requestId: changeRequests.id, headSha: ciRepairs.headSha })
+      .select({
+        requestId: changeRequests.id,
+        headSha: ciRepairs.headSha,
+        cause: ciRepairs.cause,
+      })
       .from(ciRepairs)
       .innerJoin(
         changeRequests,
@@ -404,7 +410,10 @@ function failedHeadsOf(
       )
       .where(inArray(changeRequests.id, [...requestIds]))
       .all()
-      .map(({ requestId, headSha }) => [requestId, { headSha }]),
+      .map(({ requestId, headSha, cause }) => [
+        requestId,
+        { headSha, baseCombination: cause === BASE_COMBINATION },
+      ]),
   );
 }
 

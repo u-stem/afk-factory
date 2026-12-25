@@ -2021,7 +2021,7 @@ const ciReviewHold = createCiReviewHold({
     "Error in the reviews of a failed CI:",
   ),
 });
-// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更が原因の失敗に、修正の依頼を並べる。見張り(`watchFailedCi`)が流す。コードは変えない。
+// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更か、既定のブランチとの組み合わせが原因の失敗に、修正の依頼を並べる。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
   status: factoryStatus,
   runs: runRepository,

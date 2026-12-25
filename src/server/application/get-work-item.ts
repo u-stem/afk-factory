@@ -229,7 +229,7 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly pullRequestConflicting: boolean;
   /**
-   * 確認待ちの項目の、今の PR の CI の失敗。先頭のコミットごとに1つで、新しい順。ほかの状態では空。
+   * 確認待ちの項目と、CI の失敗を直す実行が動いているか止まっている項目の、今の PR の CI の失敗。先頭のコミットごとに1つで、新しい順。ほかの状態では空。
    * 値だけで、CI のログの文も、エージェントの文も持たない。
    * 画面と CLI が、原因と、ファクトリーがしたことを出すのに使う。MCP の入口には出さない(人の出番の `pull_request_ci_failed` で知らせる)。
    */
@@ -961,6 +961,18 @@ function postMergeOf(
   );
 }
 
+// 修正の実行が、CI の失敗を直していないときは、失敗が前の先頭のものかもしれないので、出さない。
+function ciRepairsFor(
+  { status }: WorkItem,
+  latestRun: Run | undefined,
+  ciRepairsOf: CiRepairsOf,
+): ReturnType<CiRepairsOf> {
+  const live = status === "running" || status === "paused";
+  if (latestRun === undefined || (status !== "in_review" && !live)) return [];
+  const repairs = ciRepairsOf(latestRun.id);
+  return live && repairs[0]?.state !== "fixing" ? [] : repairs;
+}
+
 function openPointCountOf(
   item: WorkItem,
   latestRun: Run | undefined,
@@ -1032,10 +1044,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
         latestRun,
         deps.conflicts,
       ),
-      ciRepairs:
-        item.status !== "in_review" || latestRun === undefined
-          ? []
-          : deps.ciRepairsOf(latestRun.id),
+      ciRepairs: ciRepairsFor(item, latestRun, deps.ciRepairsOf),
       openPointCount: openPointCountOf(item, latestRun, deps.runs),
       // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
       factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => runs),
