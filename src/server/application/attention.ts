@@ -343,7 +343,7 @@ function isAcceptedStop(
  * - 確認待ちの項目の PR が、既定のブランチと衝突している(`pull_request_conflicting`)。
  *   GitHub が衝突を解消し終えたと答えるか、項目が確認待ちを離れると、現れなくなる
  * - 確認待ちの項目の PR の CI が落ちていて、人が動かないと進まない(`pull_request_ci_failed`)。
- *   CI が通るか、PR の先頭が替わるか、項目が確認待ちを離れると、現れなくなる
+ *   CI が通るか、PR の先頭が替わるか、項目が確認待ちを離れると、現れなくなる。CI が動き直している間も、現れない
  *
  * - 調査の項目が、確認待ちである(`investigation_reported`)。
  * - レビューの項目が、確認待ちである(`review_reported`)。
