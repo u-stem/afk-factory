@@ -217,9 +217,10 @@ function databaseBeforeCheckResults(): string {
     name: string,
     last: { outcome: string; reason?: string; at: number } | null,
     streaks: { network?: number; interruptions?: number } = {},
+    retryAt = 200_000,
   ) =>
     db.run(
-      sql`INSERT INTO scheduled_checks (id, product_id, repository_id, name, enabled, approved_command, cadence, weekday, minute_of_day, pass_gh_login, next_due_at, retry_at, network_attempts, interruptions, last_finished_at, last_outcome, last_reason) VALUES (${name}, 'p', 'r', ${name}, 1, ${`run ${name}`}, 'weekly', 1, 540, 1, 900000, 200000, ${streaks.network ?? 0}, ${streaks.interruptions ?? 0}, ${last?.at ?? null}, ${last?.outcome ?? null}, ${last?.reason ?? null})`,
+      sql`INSERT INTO scheduled_checks (id, product_id, repository_id, name, enabled, approved_command, cadence, weekday, minute_of_day, pass_gh_login, next_due_at, retry_at, network_attempts, interruptions, last_finished_at, last_outcome, last_reason) VALUES (${name}, 'p', 'r', ${name}, 1, ${`run ${name}`}, 'weekly', 1, 540, 1, 900000, ${retryAt}, ${streaks.network ?? 0}, ${streaks.interruptions ?? 0}, ${last?.at ?? null}, ${last?.outcome ?? null}, ${last?.reason ?? null})`,
     );
   addItem("w-old", 1);
   addItem("w-new", 2);
@@ -245,6 +246,10 @@ function databaseBeforeCheckResults(): string {
     { outcome: "interrupted", at: 100_006 },
     { interruptions: 1 },
   );
+  // 流し直しを待つ間に、人が入のまま保存し、続いた回数が 0 に戻った。
+  addCheck("saved", { outcome: "unverified", at: 100_007 }, {}, 160_007);
+  // 前の予定が確かめられずに終わり、次の予定の回が、結果を書かずにやり直しを待っている。
+  addCheck("postponed", { outcome: "unverified", at: 100_008 });
   addCheck("fresh", null);
   db.$client.close();
   return path;
@@ -931,6 +936,8 @@ describe("openDatabase", () => {
         [5, "r", "legacy", "problem", null, 100_004, null],
         [6, "r", "offline", "unverified", null, 100_005, null],
         [7, "r", "slept", "interrupted", null, 100_006, null],
+        [8, "r", "saved", "unverified", null, 100_007, null],
+        [9, "r", "postponed", "unverified", null, 100_008, null],
       ]);
     });
 
@@ -941,7 +948,7 @@ describe("openDatabase", () => {
         clock: { now: () => new Date() },
         entry: "api",
       }).list("p");
-      expect(settings).toHaveLength(8);
+      expect(settings).toHaveLength(10);
       expect(settings.find(({ id }) => id === "added")).toEqual({
         id: "added",
         repositoryId: "r",
@@ -958,7 +965,7 @@ describe("openDatabase", () => {
       const rounds = createSqliteScheduledCheckRoundStore(db);
       const at = new Date(200_000);
 
-      for (const id of ["offline", "slept", "passed"]) {
+      for (const id of ["offline", "slept", "saved", "passed", "postponed"]) {
         rounds.begin(id, { id: `round-${id}`, at, nextDueAt: at });
         rounds.settle(
           `round-${id}`,
@@ -970,8 +977,10 @@ describe("openDatabase", () => {
       const results = rounds.listResults("p");
       expect(results.get("offline")).toMatchObject([{ outcome: "passed" }]);
       expect(results.get("slept")).toMatchObject([{ outcome: "passed" }]);
+      expect(results.get("saved")).toMatchObject([{ outcome: "passed" }]);
       // 流し直しでない回は、新しい行になる。
       expect(results.get("passed")).toHaveLength(2);
+      expect(results.get("postponed")).toHaveLength(2);
       expect(results.has("fresh")).toBe(false);
     });
   });

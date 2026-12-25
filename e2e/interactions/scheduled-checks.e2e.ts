@@ -4,7 +4,7 @@
  * サイドバーと ⌘K からの行き方と、通知が指す行への着き方も確かめる。
  * 開いた行の最近の結果から、足した作業項目へ移れること、項目を削除すると結果だけが残ることも確かめる。
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
- * まとまりの最後の行が移ったときと、行の理由の文が消えたときに、下の一覧が飛ばないことも確かめる。
+ * まとまりの最後の行が移ったとき、行の理由の文が消えたとき、結果の一覧が出入りしたときに、下の一覧が飛ばないことも確かめる。
  * プロダクトの設定の画面を開くと、設定のファイルを読み直すことも確かめる。
  * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
  * 設定のファイルの登録と、流し方の行は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
@@ -254,8 +254,17 @@ test("the results of an open row lead to the item that a round added, until the 
     /問題なし$/,
   ]);
 
+  // Chromium は、印を消した一覧も一覧と数えるので、WebKit のための role を、属性で確かめる。
+  await expect(row.locator("ol")).toHaveAttribute("role", "list");
+
   await results.getByRole("link", { name: /^作業項目 #\d+$/ }).press("Enter");
 
+  await expect(page).toHaveURL(/\/items\/[^/]+$/);
+  // 戻ると行は閉じているが、その行の名前から続けられる。
+  await page.goBack();
+  await expect(toggleOf(row)).toBeFocused();
+  await expect(toggleOf(row)).toHaveAttribute("aria-expanded", "false");
+  await page.goForward();
   await expect(page).toHaveURL(/\/items\/[^/]+$/);
   const id = new URL(page.url()).pathname.replace("/items/", "");
   await deleteItem(factory.url, id);
@@ -582,6 +591,28 @@ test("the list below glides when the last row of a group leaves", async ({
   approved = true;
   await expect(attention).toHaveCount(0, { timeout: 20_000 });
   expectGlide(await stop());
+});
+
+test("the list below glides when the results go with a deleted setting and come back", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "依存の脆弱性");
+  const results = row.getByRole("listitem");
+  await expect(results).toHaveCount(4);
+  const below = rowOf(page, "行末の空白");
+
+  const stopLeaving = await recordTops(below);
+  await row.getByRole("button", { name: "設定を削除" }).press("Enter");
+  await expect(results).toHaveCount(0);
+  await expect(row.getByText("まだ流していません")).toBeVisible();
+  expectGlide(await stopLeaving());
+
+  const stopReturning = await recordTops(below);
+  await page.getByRole("button", { name: "元に戻す" }).press("Enter");
+  await expect(results).toHaveCount(4, { timeout: CONFIG_READ_MS });
+  await expect(row.getByText("まだ流していません")).toHaveCount(0);
+  expectGlide((await stopReturning()).toReversed());
 });
 
 test("the list below glides when the reason in a row goes away", async ({

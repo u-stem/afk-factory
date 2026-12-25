@@ -337,6 +337,10 @@ export function ScheduledCheckRow({
   const { rowRef, present } = useLeavingScheduledCheck(scheduledCheckKey(row));
   const actions = useScheduledCheckActions(row);
   const changed = row.state === "command_changed";
+  // 結果のリンクから作業項目へ移って戻ると、行は閉じていてリンクがない。代わりに、行の名前がフォーカスを受ける。
+  const itemPaths = row.results.flatMap(({ workItem }) =>
+    workItem === null ? [] : [`/items/${workItem.id}`],
+  );
   return (
     <RowListItem
       group={{
@@ -374,6 +378,10 @@ export function ScheduledCheckRow({
               // 押したボタンが消えたときに、フォーカスを受ける目印(scheduled-check-focus.ts)。出ていく行は、受けない。
               data-scheduled-check={
                 present ? scheduledCheckKey(row) : undefined
+              }
+              // 空の値は、どこから来ても受ける印になるので、項目がなければ付けない。
+              data-arrival-focus={
+                itemPaths.length === 0 ? undefined : itemPaths.join(" ")
               }
               className="h-auto min-h-7 min-w-0 gap-3 text-left text-sm wrap-anywhere text-foreground"
             />

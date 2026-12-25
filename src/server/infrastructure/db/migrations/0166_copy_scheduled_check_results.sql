@@ -24,4 +24,8 @@ SET `open_result_id` = (
   WHERE `r`.`repository_id` = `scheduled_checks`.`repository_id`
     AND `r`.`name` = `scheduled_checks`.`name`
 )
-WHERE `network_attempts` <> 0 OR `interruptions` <> 0;
+WHERE `network_attempts` <> 0
+  OR `interruptions` <> 0
+  -- 待つ間に人が入のまま保存すると、回数は 0 に戻り、流し直す時刻だけが残る。
+  -- 結果を書かずにやり直す回も時刻を持つので、最後の結果からの間が、流し直しの決まった間(すぐ、1分、5分、15分)と同じものだけにする。
+  OR `retry_at` - `last_finished_at` IN (0, 60000, 300000, 900000);
