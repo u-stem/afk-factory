@@ -225,6 +225,8 @@ export function toRunResponse(run: ListedRun) {
     models: run.models,
     // 頼んだモデルと違う系統のモデルだけが動いた起動が、1つでもあるか。分からない起動は数えない。
     modelMismatch: run.modelMismatch,
+    // 頼んだ effort(`requested`)と、実際に使われた effort(`actual`)の組。使った順で、重ねない。`pending` は、起動の終わりを待っていて、実際の値が後で分かりうるか。実際の値は、エージェントの実行が送った記録から読み、名前の形を確かめた値である。画面と CLI が、モデルの隣に出す。MCP の入口には出さない。
+    efforts: run.efforts,
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,

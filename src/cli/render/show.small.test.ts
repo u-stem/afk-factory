@@ -178,6 +178,22 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("names the effort that was used, after the models", () => {
+    const runs = [
+      run({
+        claudeCodeVersions: ["2.1.348"],
+        models: ["claude-opus-5-6"],
+        efforts: [{ requested: null, actual: "medium", pending: false }],
+      }),
+    ];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23 · Claude Code 2.1.348 · モデル claude-opus-5-6 · effort medium（指定なし）",
+    ]);
+  });
+
   test("marks nothing when the run has a mismatch but no model is known", () => {
     const runs = [run({ models: [], modelMismatch: true })];
 

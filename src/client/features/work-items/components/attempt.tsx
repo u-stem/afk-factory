@@ -41,7 +41,6 @@ import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-reques
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
   attemptFailureOf,
-  attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
@@ -57,6 +56,7 @@ import {
   runStagesOfRun,
   stageProgress,
 } from "@/client/features/work-items/lib/run-stages";
+import { modelAndEffortText } from "@/shared/effort-text";
 import {
   GATE_DOCUMENT_TEXTS,
   GATE_REDO_NOTE_LABEL,
@@ -151,7 +151,7 @@ export function Attempt({
     ...attemptThreadResolveLines(run),
   ];
   const versionLine = attemptVersionLine(runs, run.id);
-  const modelLine = attemptModelLine(run);
+  const modelLine = modelAndEffortText(run);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
     originNumber === null
