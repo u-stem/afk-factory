@@ -175,14 +175,17 @@ function setup(options: Setup = {}) {
   // 起きたことを受けた時に残っていたもの。
   const leftAt: unknown[] = [];
   const left = () => ({ folders, working, tokens: tokens.size });
-  const ask = (question = QUESTION) =>
+  const ask = (
+    question = QUESTION,
+    signal: AbortSignal = new AbortController().signal,
+  ) =>
     answerQuestion(
       question,
       (event) => {
         events.push(event);
         leftAt.push(left());
       },
-      new AbortController().signal,
+      signal,
     );
   return {
     ask,
@@ -263,6 +266,30 @@ describe("a question that is refused", () => {
     const results = await Promise.all([ask(), ask()]);
 
     expect(results.filter(({ ok }) => ok)).toHaveLength(1);
+  });
+
+  test("waits for an answer that was stopped, instead of being refused", async () => {
+    const gate = Promise.withResolvers<AssistantOutcome>();
+    const stop = new AbortController();
+    const { ask } = setup({ outcome: gate.promise });
+    await ask(QUESTION, stop.signal);
+    stop.abort();
+    const second = ask();
+    gate.resolve({ ...COMPLETED, kind: "stopped" });
+
+    expect((await second).ok).toBe(true);
+  });
+
+  test("says so to one of two questions that waited for a stopped answer", async () => {
+    const gate = Promise.withResolvers<AssistantOutcome>();
+    const stop = new AbortController();
+    const { ask } = setup({ outcome: gate.promise });
+    await ask(QUESTION, stop.signal);
+    stop.abort();
+    const waiting = Promise.all([ask(), ask()]);
+    gate.resolve({ ...COMPLETED, kind: "stopped" });
+
+    expect((await waiting).filter(({ ok }) => ok)).toHaveLength(1);
   });
 
   test("is not refused after the other question ended", async () => {
