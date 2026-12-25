@@ -985,6 +985,11 @@
     - `telemetry_key` が NULL の起動は、動いている間も、そうみなさない
       - 終わっても集計が埋まらず、待っても値が届かないため
   - 決まりの SSOT は、`src/server/domain/run-launch.ts` の `effortsOfLaunches` である
+- 実行の一覧は、工程ごとの費用の内訳（`costBreakdown`）も返す
+  - `call_totals` を `label` ごとに足して作り、`run_api_calls` は読まない
+  - 進行中の実行では、`call_totals` が NULL の起動を外す
+  - `call_totals` を持つ起動が1つもない実行は、内訳を持たない
+  - 決まりの SSOT は、`src/server/domain/run-cost.ts` の `costBreakdownOf` である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）

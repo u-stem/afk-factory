@@ -124,6 +124,10 @@ import {
 } from "@/shared/review-report-text";
 import { autoReviewLine, riskLine } from "@/shared/risk-tier-text";
 import {
+  COST_BREAKDOWN_TEXTS,
+  costBreakdownRows,
+} from "@/shared/run-cost-text";
+import {
   failedCheckHeader,
   NO_COMMITS_DETAIL,
 } from "@/shared/run-failure-text";
@@ -1208,6 +1212,7 @@ function runRow(
       dimSentence(line, env, "    "),
     ),
     ...failureTailLines(run, detail.number, env),
+    ...costBreakdownLines(run, kind, env),
   ];
   const modelAndEffort = modelAndEffortText(run);
   const details = [
@@ -1248,6 +1253,40 @@ function runRow(
     ...(reason === undefined ? {} : { note: { text: reason } }),
     ...(tail.length === 0 ? {} : { after: tail }),
   };
+}
+
+// 実行の行の下に出す、工程ごとの費用の内訳。画面の回の中の表と、同じ工程名と数字である。
+// モデルと effort の名前は、エージェントの実行が送った記録の値である。`formatTable` が、1行に直して出す。
+function costBreakdownLines(
+  run: Safe<Run>,
+  kind: Detail["kind"],
+  env: RenderEnv,
+): string[] {
+  // 欄を持たない古いサーバーの応答では undefined である。
+  const breakdown = run.costBreakdown ?? null;
+  if (breakdown === null) return [];
+  const { style } = env;
+  const cell = (text: string): Cell => ({ text, paint: style.dim });
+  return [
+    `    ${style.dim(COST_BREAKDOWN_TEXTS.heading)}`,
+    ...formatTable(
+      costBreakdownRows(breakdown, kind).map((row) => ({
+        cells: [
+          // 工程の中の組の行は、上の行の工程の続きなので、工程名を重ねない。
+          cell(row.kind === "part" ? "" : row.step),
+          cell(row.modelAndEffort ?? ""),
+          cell(row.cost),
+        ],
+      })),
+      {
+        align: ["left", "left", "right"],
+        flex: 1,
+        indent: "      ",
+        width: env.width,
+        overflow: "wrap",
+      },
+    ),
+  ];
 }
 
 // 失敗の詳細の末尾に出す行の数。検証の出力は、末尾に、落ちた理由があることが多い。

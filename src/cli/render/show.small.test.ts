@@ -194,6 +194,60 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("breaks the cost of a run down by step, under its row", () => {
+    const runs = [
+      run({
+        costBreakdown: {
+          steps: [
+            {
+              label: "implementing",
+              costUsd: 0.9,
+              parts: [
+                { model: "claude-opus-5-6", effort: "medium", costUsd: 0.8 },
+                { model: "claude-haiku-5-5", effort: null, costUsd: 0.1 },
+              ],
+            },
+            {
+              label: "pre_reviewing",
+              costUsd: 0.13,
+              parts: [
+                { model: "claude-opus-5-6", effort: "medium", costUsd: 0.13 },
+              ],
+            },
+            { label: "claim_checking", costUsd: null, parts: [] },
+          ],
+          unrecordedUsd: 0.2,
+        },
+      }),
+    ];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.slice(lines.indexOf("実行 1"))).toEqual([
+      "実行 1",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23",
+      "    費用の内訳",
+      "      実装                                                    $0.90",
+      "                       claude-opus-5-6 · effort medium        $0.80",
+      "                       claude-haiku-5-5 · effort 記録なし     $0.10",
+      "      PR 前のレビュー  claude-opus-5-6 · effort medium        $0.13",
+      "      本文の確かめ                                         記録なし",
+      "      内訳の記録なし                                          $0.20",
+    ]);
+  });
+
+  test("shows the row of a run from an older server that has no breakdown of the cost", () => {
+    const old = run();
+    Reflect.deleteProperty(old, "costBreakdown");
+
+    const lines = show(detail(), [old], [], PLAIN);
+
+    expect(lines.slice(lines.indexOf("実行 1"))).toEqual([
+      "実行 1",
+      "  1回目  成功  実装 · 12月4日 9:10 · 30分 · $1.23",
+    ]);
+  });
+
   test("marks nothing when the run has a mismatch but no model is known", () => {
     const runs = [run({ models: [], modelMismatch: true })];
 

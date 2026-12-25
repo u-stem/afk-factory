@@ -171,6 +171,28 @@ describe("isAttemptExpandable", () => {
     },
   );
 
+  test.each([
+    ["a breakdown of the cost", { steps: [], unrecordedUsd: 1 }, true],
+    ["no breakdown of the cost", null, false],
+  ])(
+    "has a body to open for an attempt that succeeded only when it has %s",
+    (_case, costBreakdown, expected) => {
+      expect(
+        isAttemptExpandable(
+          {
+            result: "succeeded",
+            changeRequest: null,
+            prePrReviews: [],
+            requirements: null,
+            design: null,
+            costBreakdown,
+          },
+          "feature",
+        ),
+      ).toBe(expected);
+    },
+  );
+
   test("has no body to open for a setup that succeeded", () => {
     expect(
       isAttemptExpandable(

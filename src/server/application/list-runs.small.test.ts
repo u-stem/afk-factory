@@ -543,6 +543,7 @@ describe("createListRuns", () => {
         models: [],
         modelMismatch: false,
         efforts: [],
+        costBreakdown: null,
         requirements: null,
         requirementsRedo: null,
         requirementsRedone: false,
@@ -1600,6 +1601,52 @@ describe("createListRuns and the launches of the agent", () => {
         runsOf(new Map([["run-1", [launch]]]), { ...RUN, result })?.[0]
           ?.efforts,
       ).toEqual([{ requested: null, actual: null, pending }]);
+    },
+  );
+
+  test.each([
+    ["running", null],
+    ["paused", 3],
+    ["succeeded", 3],
+    ["failed", 3],
+    ["canceled", 3],
+  ] as const)(
+    "adds the cost of each step of a %s run, with what it lacks once it is not running",
+    (result, unrecordedUsd) => {
+      const launch = {
+        ...LAUNCH,
+        label: "implementing" as const,
+        callTotals: [
+          {
+            model: "claude-opus-5-6",
+            effort: "medium",
+            requests: 1,
+            failures: 0,
+            costMicros: 2_000_000,
+          },
+        ],
+      };
+      const listed = runsOf(new Map([["run-1", [launch]]]), {
+        ...RUN,
+        result,
+        costUsd: 5,
+      });
+
+      expect(listed?.map((run) => run.costBreakdown)).toEqual([
+        {
+          steps: [
+            {
+              label: "implementing",
+              costUsd: 2,
+              parts: [
+                { model: "claude-opus-5-6", effort: "medium", costUsd: 2 },
+              ],
+            },
+          ],
+          unrecordedUsd,
+        },
+        null,
+      ]);
     },
   );
 

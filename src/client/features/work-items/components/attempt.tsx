@@ -30,6 +30,7 @@ import {
 } from "@/client/features/work-items/components/attempt-request-content";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
+import { RunCostBreakdown } from "@/client/features/work-items/components/run-cost-breakdown";
 import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { RunRecording } from "@/client/features/work-items/components/run-recording";
@@ -92,6 +93,18 @@ function titleMarkOf(run: Run) {
   return run.designRedo === null
     ? undefined
     : GATE_DOCUMENT_TEXTS.design.redoMark;
+}
+
+// 中止した回に、やり直すと最初から進めることを伝えるか。
+// 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、伝えない。
+// 要件か設計のやり直しで終えた回は、次の回が文書を書き直しているので、伝えない。
+function restartsFromBeginning(run: Run): boolean {
+  return (
+    run.result === "canceled" &&
+    !isRevisionRun(run) &&
+    !run.requirementsRedone &&
+    !run.designRedone
+  );
 }
 
 export function Attempt({
@@ -193,7 +206,7 @@ export function Attempt({
         }
         meta={<AttemptMeta run={run} now={now} />}
       />
-      {/* PR を閉じた回は、見出しの下に閉じた理由を選ぶ並びを置く。成功した回は開けないので、いつも見える所に置く。 */}
+      {/* PR を閉じた回は、見出しの下に閉じた理由を選ぶ並びを置く。開けない回と、閉じた回でも選べるように、いつも見える所に置く。 */}
       {run.prClosed && (
         <CloseReasonPicker
           itemId={itemId}
@@ -295,18 +308,22 @@ export function Attempt({
                 </StateSwap>
               </BodyPart>
             )}
-            {/* 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、最初から進める文は出さない。 */}
-            {/* 要件か設計のやり直しで終えた回は、次の回が文書を書き直しているので、この文は出さない。 */}
-            {run.result === "canceled" &&
-              !isRevisionRun(run) &&
-              !run.requirementsRedone &&
-              !run.designRedone && (
-                <BodyPart key="canceled">
-                  <p className="text-[13px] text-pretty text-muted-foreground">
-                    <Phrases text="やり直すと新しい回として最初から進めます。" />
-                  </p>
-                </BodyPart>
-              )}
+            {restartsFromBeginning(run) && (
+              <BodyPart key="canceled">
+                <p className="text-[13px] text-pretty text-muted-foreground">
+                  <Phrases text="やり直すと新しい回として最初から進めます。" />
+                </p>
+              </BodyPart>
+            )}
+            {/* 内訳は、工程が増えると長くなるので、いちばん下に置く。失敗や一時停止の文を、下へ押さないため。 */}
+            {run.costBreakdown !== null && (
+              <BodyPart key="cost">
+                <RunCostBreakdown
+                  breakdown={run.costBreakdown}
+                  itemKind={itemKind}
+                />
+              </BodyPart>
+            )}
           </AnimatePresence>
         </AttemptBody>
       </div>
