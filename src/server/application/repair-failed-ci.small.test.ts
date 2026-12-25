@@ -182,6 +182,8 @@ type World = {
   queued: boolean;
   /** 修正の依頼を並べた失敗。 */
   fixes: readonly CiFix[] | "throw";
+  /** 結果を書けない修正の、失敗の ID。省くと、どれも書ける。 */
+  unwritableFix?: string;
   /** チェックの読み出しが例外を投げるリポジトリ。 */
   failingRepository: string | undefined;
   /** エージェントが動いている間に起きること。 */
@@ -304,6 +306,7 @@ function setUp(change: Partial<World> = {}) {
         return world.fixes;
       },
       finishFix: (id, outcome) => {
+        if (id === world.unwritableFix) throw new Error("database is locked");
         writes.push([id, outcome]);
       },
       releaseFix: (id) => {
@@ -1470,6 +1473,28 @@ describe("a queued fix of a failed CI", () => {
     await round();
 
     expect(writes).toEqual([]);
+  });
+
+  test("gets its outcome when the outcome of another fix cannot be written", async () => {
+    const progress = {
+      ...FIXING.progress,
+      run: { ended: true, pushed: false },
+    };
+    const { round, writes, errors } = setUp({
+      ...WAITING,
+      fixes: [
+        { ...FIXING, progress },
+        { ...FIXING, id: "repair-2", progress },
+      ],
+      unwritableFix: "repair-1",
+    });
+
+    await round();
+
+    expect(errors).toEqual(["Failed to follow the fixes of a failed CI"]);
+    expect(writes).toEqual([
+      ["repair-2", { state: "gave_up", reason: "fix_not_pushed" }],
+    ]);
   });
 
   test("does not stop the round when the fixes are unreadable", async () => {

@@ -63,7 +63,7 @@ const OWN_CAUSES = [
  * - `finding_label_gone`: 指摘だけの依頼の、レビューを頼んだラベルが外されたなどで、付いていない
  * - `finding_label_unverified`: 指摘だけの依頼の、ラベルの確かめが、まだ済んでいない
  * - `auto_run_off`: 自動進行が切れている
- * - `review_undecided`: ファクトリーが並べた衝突の解消が、レビューの指摘の扱いが決まるのを待っている
+ * - `review_undecided`: ファクトリーが並べた衝突の解消か、落ちた CI の修正が、レビューの指摘の扱いが決まるのを待っている
  * - `usage_limited`、`usage_threshold`: 利用の上限に達しているか、使用率が新しく着手しない値以上である
  * - `paused_by_person`: 人がレビューを一時停止にした
  * - `resume_needed`: 人が止めたのではない一時停止だが、人が「再開」を押すまで続かない

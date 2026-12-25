@@ -266,10 +266,22 @@ export function createRepairFailedCi(deps: Deps): RepairFailedCi {
 
 // 修正の依頼を並べた失敗の、結果を書く。GitHub には問い合わせない。1つの失敗の例外は、記録して、次へ進む。
 function followFixes(deps: Deps): void {
-  try {
-    for (const fix of deps.ciRepairs.listFixes()) followFix(deps, fix);
-  } catch (error) {
+  const logFailure = (error: unknown) => {
     deps.logError("Failed to follow the fixes of a failed CI", error);
+  };
+  let fixes: readonly CiFix[];
+  try {
+    fixes = deps.ciRepairs.listFixes();
+  } catch (error) {
+    logFailure(error);
+    return;
+  }
+  for (const fix of fixes) {
+    try {
+      followFix(deps, fix);
+    } catch (error) {
+      logFailure(error);
+    }
   }
 }
 
