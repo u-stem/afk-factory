@@ -124,6 +124,16 @@ describe("splitKeptTogether", () => {
       [kept("🔴：3"), loose("件")],
     ],
     [
+      "a full-width colon after a name in another element",
+      "：12件",
+      [kept("：12"), loose("件")],
+    ],
+    [
+      "a surrogate pair at the longest length to keep",
+      "a-b-c-d-e-f🔴：3件",
+      [kept("a-b-c-d-e-f🔴"), loose("：3件")],
+    ],
+    [
       "a surrogate pair after a middle dot",
       "· 🔴 失敗",
       [kept("· 🔴"), loose(" 失敗")],

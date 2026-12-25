@@ -351,7 +351,7 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
     - 区切りだけを別の要素に置くと、続く文との間で改行する
 - 名前と数の間の全角のコロンの前後では改行しない
   - 例: 「確かめられなかった：12件」の「12件」を、行の頭に置かない
-  - 例外: Markdown の本文で、名前か数だけが強調やリンクなら、その端では改行する
+  - 例外: Markdown の本文で、数だけが強調やリンクなら、その前で改行することがある
 - 文字列は `Phrases`（`src/client/components/phrases.tsx`）で出す
   - 仕組みは、`Phrases` の JSDoc にある
   - 包む要素に付けるクラスは、`keepTogetherClassName`（`src/client/lib/phrases.ts`）が決める

@@ -62,8 +62,9 @@ const OPENING_ASCII_BRACKET_THEN_CHARACTER = new RegExp(
 // 区切りだけが行の終わりに残らず、続く語と一緒に次の行へ移るため。
 const SEPARATOR_THEN_CHARACTER = new RegExp(`· [^\\s]${MARKS}`, "gu");
 // 項目の名前と数の間の全角のコロンと、その両隣の1文字(付いている印を含む)。「確かめられなかった：」と「12件」を、別の行に分けないため。
+// 名前だけが強調のときは、前の1文字が隣の要素にあるので、コロンからでも当てる。
 // 数は4桁まで包む。狭い幅で、「1」と「2件」に分けないため。長い数字は、折り返せるように残す。
-const COLON_THEN_NUMBER = new RegExp(`[^\\s]${MARKS}：[0-9]{1,4}`, "gu");
+const COLON_THEN_NUMBER = new RegExp(`(?:[^\\s]${MARKS})?：[0-9]{1,4}`, "gu");
 const STARTS_WITH_CLOSING_BRACKET = new RegExp(`^${CLOSING_BRACKETS}`);
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
@@ -127,8 +128,9 @@ function latinJapaneseSpaces(
 }
 
 // `at` から続く印を飛ばした位置を返す。文字と、それに付く印の間で区切らないため。
+// サロゲートペアの途中なら、その後ろから見る。2つの符号を分けると、文字が化けるため。
 function skipMarks(text: string, at: number): number {
-  let next = at;
+  let next = /[\udc00-\udfff]/.test(text.charAt(at)) ? at + 1 : at;
   while (IS_MARK.test(text.charAt(next))) next += 1;
   return next;
 }
