@@ -1,12 +1,13 @@
 import { tabPath } from "@/client/lib/list-tabs";
 import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
+import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
-/** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているかを出す。 */
+/** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているか、どの項目か、いつから起きているかを出す。 */
 export type NotificationContent = {
   /** 何が起きたか、何をしてほしいかの文。 */
   readonly title: string;
-  /** 何が止まっているか、どの項目かなど、題に添えるもの。 */
+  /** 何が止まっているか、どの項目か、いつから起きているかなど、題に添えるもの。 */
   readonly body: string;
   /** 同じ条件の通知を、重ねずに置き換えるための名前。`attention` の `key` と同じ。 */
   readonly tag: string;
@@ -35,7 +36,7 @@ function itemResultPath(workItemId: string): string {
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題と元の Issue の変化とマージの後の問題なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
- * PR の確認待ちの上限なら一覧の要対応のタブ、止まった定期の確認なら定期の確認の画面のその行、ほかはホーム。
+ * PR の確認待ちの上限なら一覧の要対応のタブ、止まった定期の確認なら定期の確認の画面のその行、内部エラーの急増なら統計の「失敗」のタブ、ほかはホーム。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -57,6 +58,7 @@ function urlOf(entry: AttentionEntry): string {
   if (entry.kind === "scheduled_check_stopped") {
     return scheduledCheckPath(entry);
   }
+  if (entry.kind === "internal_error_surge") return STATS_TAB_PATHS.failures;
   // 残りの種類は、どれも1つの項目を指す。結果が出た知らせだけは、結果のタブを開く。
   return entry.kind === "investigation_reported" ||
     entry.kind === "review_reported"

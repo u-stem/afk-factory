@@ -16,6 +16,7 @@ import {
 } from "@/server/application/start-state";
 import type { CiFailureCause, CiRepairReason } from "@/server/domain/ci-repair";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { InternalErrorSurge } from "@/server/domain/internal-error-surge";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import {
   type DecisionPauseReason,
@@ -271,6 +272,17 @@ export type Attention =
       readonly repository: string;
       /** 登録の名前。 */
       readonly name: string;
+    }
+  | {
+      readonly key: string;
+      /**
+       * 内部エラーが急に増えて、まだ収まっていない(`decideInternalErrorSurge`)。着手は止まらない。
+       * 鍵は、急増と決めた時刻で決める。続く間は変わらず、通知し直さない。収まった後の次の急増は、別の鍵になる。
+       * 場所と種類は載せない。内訳は、統計の「失敗」のタブで見る。
+       */
+      readonly kind: "internal_error_surge";
+      /** 急増と決めた時刻(ISO 8601)。文に書く。 */
+      readonly startedAt: string;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -339,7 +351,7 @@ function isAcceptedStop(
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の17種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
+ * 人の出番は、次の18種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
@@ -374,6 +386,8 @@ function isAcceptedStop(
  * - 入にした定期の確認が、流れないか、結果を出せていない(`scheduled_check_stopped`)。
  *   コマンドが変わったか、設定のファイルの形が正しくないか、動かせなかったか、流し直しても確かめられない回が続いた。
  *   認め直すか、ファイルを直すか、また確かめられるか、流し方を決め直すか、切にすると、現れなくなる。1つの確認に1件である。
+ * - 内部エラーが急に増えて、まだ収まっていない(`internal_error_surge`)。
+ *   収まると、現れなくなる。人が消す操作はない。全体で1件までである。
  *
  * 利用者が止めた一時停止は含めない。止めた本人には、言わなくても分かるため。
  * ファクトリーが止まった一時停止は、自分で再開しなかったものだけを含める。
@@ -397,10 +411,11 @@ function isAcceptedStop(
  *   `issueChanges` は、知らせる元の Issue の変化を持つ、終わっていない項目(`listPendingChangeItems`)。
  *   `scheduledChecks` は、入になっている定期の確認。知らせる理由があるものだけを知らせる。
  *   `mergeProblems` は、マージのコミットの CI を待つ項目の、人に知らせる問題。CI の失敗か、終わらないまま長さが過ぎたこと(`postMergeProblemOf`)。
+ *   `surge` は、続いている内部エラーの急増。なければ null。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、止まった定期の確認、マージの後の問題、元の Issue の変化の順。
- *   マージの後の問題と元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
+ * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、CI が落ちた PR、調査の結果、止まった定期の確認、内部エラーの急増、マージの後の問題、元の Issue の変化の順。
+ *   内部エラーの急増とマージの後の問題と元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
@@ -437,6 +452,7 @@ export function listAttention(input: {
     readonly workItemId: string;
     readonly problem: PostMergeProblem;
   }[];
+  readonly surge: Pick<InternalErrorSurge, "startedAt"> | null;
   readonly stops: Pick<InputRequestRepository, "findByRunId">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
@@ -689,6 +705,18 @@ export function listAttention(input: {
           ],
   );
 
+  // 件数は載せない。増えるたびに文が変わると、同じ急増が、別の知らせに見えるため。
+  const surges: readonly Attention[] =
+    input.surge === null
+      ? []
+      : [
+          {
+            key: `internal_error_surge:${input.surge.startedAt.getTime()}`,
+            kind: "internal_error_surge",
+            startedAt: input.surge.startedAt.toISOString(),
+          },
+        ];
+
   return [
     ...idleAttention(
       input.idleReason,
@@ -707,6 +735,7 @@ export function listAttention(input: {
     ...failedCis,
     ...reported,
     ...stoppedChecks,
+    ...surges,
     ...mergeProblems,
     ...issueChanged,
   ];

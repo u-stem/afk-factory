@@ -11,7 +11,7 @@ import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { useStaleData } from "@/client/hooks/use-stale-data";
 
 /**
- * ファクトリーの知らせに出す1行を決める。画面の上端の知らせと、離席中の幕の注記が、同じ行を使う。
+ * ファクトリーの知らせに出す1行を決める。画面の上端の知らせと、離席中の幕の注記が使う。幕は、内部エラーの急増を除いた状態を渡す。
  *
  * 読み直しに失敗して、前に読めた内容を出している状態が `STALE_NOTICE_DELAY_MS` より長く続いたら、その文を先に出す(`useStaleData`)。
  * 一度の失敗では出さない。次の読み直しで解ければ、知らせは出入りしない。

@@ -417,6 +417,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 足すコードは、`tools/showcase/failure-fixtures.ts` である
   - 記録は15日前に始まる
     - 「直近4週」では一部だけの記録、「直近7日」では揃った記録になる
+  - 25分前に始まった、内部エラーの急増も足す
+    - 全画面の上端の知らせと、「失敗」のタブの先頭の知らせが出る
+    - 見張りは、件数が収まるまで終えないので、数時間は出続ける
 - 作業ログのタブが読む、実行の出力のファイル（`runs/<実行の ID>/agent.jsonl`）
 - CI のファイルの変更で止まった項目（`/items/:ci-files/runs`）
   - 状況のタブの差分は、画面を開くたびに、サーバーが複製から読む

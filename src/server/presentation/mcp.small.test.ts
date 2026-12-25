@@ -3772,6 +3772,21 @@ describe("tools/call: results", () => {
     ]);
   });
 
+  test("tells only the start of a surge of internal errors", async () => {
+    const entry = {
+      key: "internal_error_surge:1",
+      kind: "internal_error_surge",
+      startedAt: "2026-12-24T06:04:00.000Z",
+    } as const;
+    const { useCases } = fakeUseCases({
+      getFactory: async () => ({ ...FACTORY, attention: [entry] }),
+    });
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent?.["attention"]).toEqual([entry]);
+  });
+
   test("returns no end of a usage limit that has not been reached", async () => {
     const { useCases } = fakeUseCases({
       getFactory: async () => ({ ...FACTORY, usageLimitEndsAtMs: null }),

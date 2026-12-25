@@ -201,6 +201,11 @@ const ENTRIES: readonly Attention[] = [
     kind: "scheduled_check_stopped",
     reason,
   })),
+  {
+    key: "k",
+    kind: "internal_error_surge",
+    startedAt: "2026-12-24T06:04:00.000Z",
+  },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_failed" },
   { ...ITEM, kind: "post_merge_problem", problem: "ci_pending" },
 ];

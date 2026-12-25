@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8c4e5218-f32b-410f-ac5e-c6eed72410c2",
+  "id": "066ebf9f-22fb-4e20-8dcb-aba723bd0556",
   "prevId": "6a138fa9-b535-4473-8eeb-208b402babb7",
   "tables": {
     "audit_proposal_sightings": {
@@ -404,13 +404,6 @@
         "limited_ms": {
           "name": "limited_ms",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "scheduled_checks": {
-          "name": "scheduled_checks",
-          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -2225,6 +2218,53 @@
           "name": "internal_error_counts_bucket_start_source_kind_pk"
         }
       },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "internal_error_surges": {
+      "name": "internal_error_surges",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "threshold": {
+          "name": "threshold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "internal_error_surges_open_unique": {
+          "name": "internal_error_surges_open_unique",
+          "columns": [
+            "(1)"
+          ],
+          "isUnique": true,
+          "where": "\"internal_error_surges\".\"ended_at\" is null"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -6498,6 +6538,13 @@
   "internal": {
     "indexes": {
       "away_periods_open_unique": {
+        "columns": {
+          "(1)": {
+            "isExpression": true
+          }
+        }
+      },
+      "internal_error_surges_open_unique": {
         "columns": {
           "(1)": {
             "isExpression": true

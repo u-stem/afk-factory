@@ -142,6 +142,26 @@ describe("countIn", () => {
   });
 });
 
+describe("countByHour", () => {
+  test("adds up the places and the kinds of each hour from the time", () => {
+    const { store, add } = setUp();
+    const hour = (text: string) => new Date(`2026-12-25T${text}:00.000Z`);
+    add("AError", hour("01:59"));
+    add("AError", hour("02:00"));
+    add("BError", hour("02:59"), "api");
+    add("AError", hour("04:00"));
+
+    expect(
+      store
+        .countByHour(hour("02:00").getTime())
+        .toSorted((a, b) => a.bucketStart - b.bucketStart),
+    ).toEqual([
+      { bucketStart: hour("02:00").getTime(), count: 2 },
+      { bucketStart: hour("04:00").getTime(), count: 1 },
+    ]);
+  });
+});
+
 describe("the start of the record", () => {
   test("is empty until it begins", () => {
     expect(setUp().store.recordedSince()).toBeNull();
