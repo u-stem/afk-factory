@@ -2908,6 +2908,7 @@ function serveOrExit() {
       },
 
       // 入口が投げた例外。受けないと Bun が直接書き、日時が付かず、保存先の例外の文も出る。答えは、本番モードの Bun の既定と同じにする。
+      // 開発モードでも置くので、Bun の組み込みの誤りのページは出ない。例外の中身は、サーバーのログで読む。
       error: (error) => {
         logError("Unexpected error in a route:", error);
         return new Response("Something went wrong!", { status: 500 });

@@ -11,6 +11,8 @@ describe("stampLines", () => {
     ["several lines", "a\nb\n  c", `${TIME} a\n${TIME}   b\n${TIME}     c`],
     ["an empty line in between", "a\n\nb", `${TIME} a\n${TIME}\n${TIME}   b`],
     ["a line break at the end", "a\n", `${TIME} a`],
+    ["several line breaks at the end", "a\n\n", `${TIME} a`],
+    ["several CRLF at the end", "a\r\n\r\n", `${TIME} a`],
     ["CRLF and CR", "a\r\nb\rc", `${TIME} a\n${TIME}   b\n${TIME}   c`],
     ["an empty text", "", TIME],
   ])("puts the time on %s", (_case, text, expected) => {
