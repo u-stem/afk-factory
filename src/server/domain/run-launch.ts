@@ -34,7 +34,8 @@ export type RunLaunch = {
   readonly usedModels: readonly string[] | null;
   /**
    * この起動の、モデルと effort の組ごとの費用(`callTotalsOf`)。起動が終わったときに書く。
-   * null は、終わっていないか、まだ書けていないこと。空の配列は、終わったが、呼び出しの記録が届かなかったこと。
+   * null は、終わっていないか、まだ書けていないか、集計が後からも埋まらないこと。埋まらないのは、起動の鍵(`telemetryKey`)がなく記録と結べない起動と、保存した値の形が違う起動である。
+   * 空の配列は、終わったが、呼び出しの記録が届かなかったこと。
    */
   readonly callTotals: readonly CallTotal[] | null;
 };

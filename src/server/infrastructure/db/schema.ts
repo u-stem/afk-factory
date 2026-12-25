@@ -396,7 +396,7 @@ export const runLaunches = sqliteTable(
     // NULL は、分からないこと。`result` を受ける前に終わった起動と、`modelUsage` から読めなかった起動である。
     usedModels: text("used_models"),
     // 起動の呼び出しの記録(`run_api_calls`)を、モデルと effort の組ごとに足した集計の JSON 配列(`CallTotal`)。起動が終わったときか、後からの穴埋めで、1回だけ書く。
-    // NULL は、起動が終わっていないか、まだ書けていないこと。空の配列は、終わったが、記録が届かなかったこと。
+    // NULL は、起動が終わっていないか、まだ書けていないか、起動の鍵(`telemetry_key`)がなく記録と結べない(後からも埋まらない)こと。空の配列は、終わったが、記録が届かなかったこと。
     callTotals: text("call_totals"),
     // 起動のセッションの ID と、渡した道具の組。次の起動が、直前の起動のキャッシュを読めるかを決めるのに使う。
     // 列を足す前の行は NULL。組の値は domain が決め(`LaunchToolSet`)、CHECK を付けない(同上)。
