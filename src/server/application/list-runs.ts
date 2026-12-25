@@ -117,7 +117,7 @@ function finishedFixOf(
  * `claudeCodeVersions` は、実行の起動が使った claude の版を、使った順に、重ねずに並べたもの。版を知らない起動は含めず、`system/init` まで届いた起動がなければ空。ファクトリーが `system/init` から読み、版の形を確かめた値である。
  * `models` は、実行の起動で動いたモデルの完全な名前を、使った順に、重ねずに並べたもの。起動が呼んだモデル(`result` の `modelUsage` から読む)があればそれを、なければ `system/init` のモデルを使う。どちらも知らない起動は含めず、`system/init` まで届いた起動がなければ空。
  * `modelMismatch` は、モデルを頼んだのに、呼んだモデルのどれも頼んだ別名の系統でなかった起動が、1つでもあるか。呼んだモデルが分からない起動は数えない。
- * `efforts` は、実行の起動の、頼んだ effort と実際に使われた effort の組を、使った順に、重ねずに並べたもの(`effortsOfLaunches`)。`system/init` まで届いた起動がなければ空。
+ * `efforts` は、実行の起動の、頼んだ effort と実際に使われた effort の組を、起動した順に、重ねずに並べたもの(`effortsOfLaunches`)。1つの起動の中では、費用の高い順。`system/init` まで届いた起動がなければ空。
  * `design` は、設計の段階が書いた設計と、内容の指紋と、設計が使った費用と時間。設計の段階を通らない実行と、設計を記録していない実行は null。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
@@ -178,7 +178,7 @@ export type ListedRun = Run & {
   readonly models: readonly string[];
   /** 頼んだモデルと違う系統のモデルだけが動いた起動が、1つでもあるか。分からない起動は数えない。 */
   readonly modelMismatch: boolean;
-  /** 頼んだ effort と、実際に使われた effort の組。使った順で、重ねない。起動の記録がなければ空。 */
+  /** 頼んだ effort と、実際に使われた effort の組。起動した順(1つの起動の中では、費用の高い順)で、重ねない。起動の記録がなければ空。 */
   readonly efforts: readonly LaunchEffort[];
   /** 要件の段階の要件。要件の段階を通らない実行と、要件を記録していない実行は null。 */
   readonly requirements: RunRequirements | null;
