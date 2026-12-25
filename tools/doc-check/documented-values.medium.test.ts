@@ -36,6 +36,7 @@ import {
 import { FIX_LIMITS } from "@/server/domain/fix-limits";
 import { GATE_REDO_LIMITS } from "@/server/domain/gate-document";
 import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import { INTERNAL_ERROR_SURGE_LIMITS } from "@/server/domain/internal-error-surge";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
 import {
   ISSUE_OPEN_ITEM_LIMIT,
@@ -216,6 +217,23 @@ const issueIntakeMinutes =
 // 文書のパスと、そこに書いてあるはずの文。文は、コードの値から作る。
 // 別の上限が同じ数を持つことがあるので、文は、その値の意味が分かる長さまで書く。
 const COPIES: ReadonlyArray<readonly [string, string]> = [
+  // 内部エラーの急増の境(`INTERNAL_ERROR_SURGE_LIMITS`)
+  [
+    "docs/factory/limits.md",
+    `境は、${INTERNAL_ERROR_SURGE_LIMITS.minThreshold}件と、ふだんの2時間あたりの平均の${INTERNAL_ERROR_SURGE_LIMITS.usualFactor}倍の、大きいほうである`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `ふだんは、その前の${INTERNAL_ERROR_SURGE_LIMITS.usualHours / 24}日の平均である`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `平均を割る長さは、${INTERNAL_ERROR_SURGE_LIMITS.minUsualHours}時間より短くしない`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `直近の${INTERNAL_ERROR_SURGE_LIMITS.calmHours}つの区切りで`,
+  ],
   // 開始日時に選べる、いちばん先(`START_AFTER_MAX_AHEAD_MS`)。
   // 画面と端末の誤りの文は、domain を読めない `src/shared` にあるので、文書と同じく照らす。
   [
