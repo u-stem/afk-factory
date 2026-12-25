@@ -777,10 +777,12 @@ MCP の入口から足した作業項目は、詳細の画面の属性に「追�
 - マージされた PR を見直すために、ファクトリーが足す調査の項目の追加元は、いつも `audit` です（[audit.md](./audit.md)）
   - MCP の入口は、追加元を `audit` にできません
   - 結果の報告は、調査と同じに、MCP の入口に返しません
+- 定期の確認が問題を見つけたとき、ファクトリーが足す項目の追加元は、いつも `scheduled_check` です（[scheduled-checks.md](./scheduled-checks.md)）
+  - MCP の入口は、追加元を `scheduled_check` にできません
 - 一覧のツール（`list_work_items` など）の `source` は、次のどれかです
   - `ui`、`mcp`、`cli`
   - `github_issue`、`github_pull_request`
-  - `improvement`、`audit`
+  - `improvement`、`audit`、`scheduled_check`
 
 ## 自動進行が入っているとき
 

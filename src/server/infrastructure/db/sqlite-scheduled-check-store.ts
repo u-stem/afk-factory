@@ -1,4 +1,14 @@
-import { and, asc, eq, exists, inArray, isNull, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import type { Clock } from "@/server/application/ports/clock";
 import type { ScheduledCheckStore } from "@/server/application/ports/scheduled-check-store";
@@ -14,12 +24,17 @@ import type {
   RepositoryChangeKey,
   SettingChangeEntry,
 } from "@/server/domain/setting-change";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   products,
   repositories,
   scheduledCheckCleanups,
+  scheduledCheckProblems,
   scheduledChecks,
+  workItems,
+  workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 
@@ -90,9 +105,9 @@ function handOverCleanup(tx: Writer, row: Row, repository: string): void {
 }
 
 /**
- * リポジトリの行を消す前に、その行の定期の確認の流し方を消し、履歴に足す。
+ * リポジトリの行を消す前に、その行の定期の確認の流し方と、見つけた問題を消し、流し方の履歴に足す。
  *
- * 外部キーが、流し方の残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
+ * 外部キーが、2つの残るリポジトリの削除を止めるため、行を消すのと同じトランザクションで、先に呼ぶ。
  *
  * @param tx トランザクション。
  * @param repositoryIds 消すリポジトリの行の ID。
@@ -114,11 +129,54 @@ export function removeChecksOfRepositories(
     .orderBy(asc(scheduledChecks.id))
     .all();
   tx.delete(scheduledChecks).where(ofRepositories).run();
+  tx.delete(scheduledCheckProblems)
+    .where(inArray(scheduledCheckProblems.repositoryId, [...repositoryIds]))
+    .run();
   for (const { check, fullName } of rows) {
     const repository = { id: check.repositoryId, fullName };
     handOverCleanup(tx, check, fullName);
     recordChange(tx, repository, restoreScheduledCheck(check), null, origin);
   }
+}
+
+const DONE: WorkItemStatus = "done";
+const NO_CHANGE: StatusChangeReason = "no_change_needed";
+
+/**
+ * 終わった作業項目のうち、人が問題を見送ったものの条件。直して完了したものだけが、当たらない。
+ *
+ * 見送ったのは、中止した項目と、変更不要で完了にした項目である。
+ * 終わっていない項目も当たる。終わる前に削除した項目は、見送ったものとして扱うため。生きている項目は、呼ぶ側が先に除く。
+ */
+export const DECLINED = or(
+  ne(workItems.status, DONE),
+  // 完了の理由は、最後の移り変わりにある。
+  sql`(SELECT ${workItemStatusChanges.reason} FROM ${workItemStatusChanges} WHERE ${workItemStatusChanges.workItemId} = ${workItems.id} ORDER BY ${workItemStatusChanges.id} DESC LIMIT 1) = ${NO_CHANGE}`,
+);
+
+/**
+ * 作業項目を完全に消す前に、定期の確認が見つけた問題の、項目への結びを外す。
+ *
+ * 人が見送った問題は、項目を消した後も同じ問題を足さないよう、行を残す。ほかの行は消す。
+ * 完了の理由を状態の履歴から読むので、履歴を消す前に、同じトランザクションで呼ぶ。
+ *
+ * @param tx トランザクション。
+ * @param itemIds 消す作業項目の ID。
+ */
+export function detachProblemsOfItems(
+  tx: Writer,
+  itemIds: readonly string[],
+): void {
+  const ofItems = inArray(scheduledCheckProblems.workItemId, [...itemIds]);
+  const declined = tx
+    .select({ id: workItems.id })
+    .from(workItems)
+    .where(DECLINED);
+  tx.update(scheduledCheckProblems)
+    .set({ workItemId: null })
+    .where(and(ofItems, inArray(scheduledCheckProblems.workItemId, declined)))
+    .run();
+  tx.delete(scheduledCheckProblems).where(ofItems).run();
 }
 
 /**

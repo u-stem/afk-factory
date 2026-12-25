@@ -148,6 +148,9 @@ describe("how a check went", () => {
 
   test.each([
     ["passed", null, "12月6日 9:05、問題なし"],
+    ["item_added", null, "12月6日 9:05、作業項目を足した"],
+    ["previous_open", null, "12月6日 9:05、前の項目が終わっていない"],
+    ["same_as_declined", null, "12月6日 9:05、前に見送った問題と同じ"],
     ["problem", null, "12月6日 9:05、問題あり"],
     ["unverified", null, "12月6日 9:05、確かめられなかった"],
     [
@@ -233,6 +236,9 @@ describe("how a check went", () => {
     );
     expect(runScheduledCheckFailureMessage("not_scheduled")).toBe(
       "この確認は切になっています。入にすると流せます。",
+    );
+    expect(runScheduledCheckFailureMessage("previous_item_open")).toBe(
+      "前に足した作業項目が終わっていないので、流せません。完了か中止にすると流せます。",
     );
   });
 });

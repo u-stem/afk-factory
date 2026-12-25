@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  checkOutputOf,
   type CommandEnd,
+  comparableProblem,
   judgeCommand,
 } from "@/server/domain/scheduled-check-failure";
 
 function exited(exitCode: number, stderr = ""): CommandEnd {
-  return { kind: "exited", exitCode, stderr };
+  return { kind: "exited", exitCode, stdout: "out", stderr };
 }
 
 const lines = (count: number) => "other line\n".repeat(count);
@@ -20,7 +22,14 @@ describe("judgeCommand", () => {
       { kind: "passed" },
     ],
     ["exits with 75", exited(75), { kind: "unverified" }],
-    ["exits with 1", exited(1, "3 vulnerabilities"), { kind: "failed" }],
+    [
+      "exits with 1",
+      exited(1, "3 vulnerabilities"),
+      {
+        kind: "failed",
+        failure: { exitCode: 1, stdout: "out", stderr: "3 vulnerabilities" },
+      },
+    ],
     [
       "exits with 126",
       exited(126),
@@ -57,7 +66,11 @@ describe("judgeCommand", () => {
       { kind: "cannot_run", reason: "timed_out" },
     ],
     ["says that it is offline", exited(75), { kind: "unverified" }],
-    ["fails", exited(1), { kind: "failed" }],
+    [
+      "fails",
+      exited(1),
+      { kind: "failed", failure: { exitCode: 1, stdout: "out", stderr: "" } },
+    ],
   ])("judges a setup that %s", (_case, end, expected) => {
     expect(judgeCommand("setup", end)).toEqual(expected);
   });
@@ -101,9 +114,9 @@ describe("judgeCommand", () => {
   ])(
     "does not take a part of another word for a lost network (%s)",
     (stderr) => {
-      expect(judgeCommand("command", exited(1, `${stderr}\n`))).toEqual({
-        kind: "failed",
-      });
+      expect(judgeCommand("command", exited(1, `${stderr}\n`)).kind).toBe(
+        "failed",
+      );
     },
   );
 
@@ -113,4 +126,97 @@ describe("judgeCommand", () => {
 
     expect([judge(19), judge(20)]).toEqual(["unverified", "failed"]);
   });
+});
+
+const FOLDER = { path: "/runs/run-1/worktree", attemptId: "run-1" };
+
+function outputOf(stdout: string, stderr = ""): string {
+  return checkOutputOf({ exitCode: 1, stdout, stderr }, FOLDER);
+}
+
+describe("checkOutputOf", () => {
+  test("puts the standard error after the standard output", () => {
+    expect(outputOf("\none\n\n", "two\n")).toBe("one\ntwo");
+    expect(outputOf("", "two")).toBe("two");
+    expect(outputOf("\n", "")).toBe("");
+  });
+
+  test("leaves out the marks of a terminal and characters that cannot be seen", () => {
+    expect(
+      outputOf(
+        "\u001B[1;31mred\u001B[0m \u001B]8;;https://a.test\u0007link\u001B]8;;\u001B\\ \u009B2Kend\u0000\u202E",
+      ),
+    ).toBe("red link end");
+  });
+
+  test("does not lose the next line to a mark that was cut", () => {
+    expect(outputOf("\u001B]0;title\nnext")).toBe("next");
+  });
+
+  test("leaves out the folder and the ID of the round", () => {
+    expect(
+      outputOf("/runs/run-1/worktree/src/a.ts: bad\non afk-check/run-1"),
+    ).toBe("./src/a.ts: bad\non afk-check/");
+  });
+});
+
+describe("comparableProblem", () => {
+  const compare = (
+    first: string,
+    second = first,
+    codes: readonly [number, number] = [1, 1],
+  ) =>
+    comparableProblem(
+      { exitCode: codes[0], output: first },
+      { exitCode: codes[1], output: second },
+    );
+
+  test.each([
+    ["2026-12-02 09:00:00 bad", "2026-12-03 09:00:01 bad"],
+    ["[2026-12-02T09:00:00.123Z] bad", "[2026-12-03T10:11:12.4Z] bad"],
+    ["2026/12/02, 9:00 bad", "2026/12/03, 19:30 bad"],
+    ["Wed, 02 Dec 2026 09:00:00 bad", "Thu, 03 Dec 2026 09:00:01 bad"],
+    ["Dec 2 09:00:00 bad", "Dec 13 09:00:01 bad"],
+    ["9:00:00 bad", "19:01:02 bad"],
+    ["bad (12ms)", "bad (1.25 s)"],
+    ["Ran 3 tests in 1m 2s", "Ran 3 tests in 59.1s"],
+    ["bad\nother", "other\nbad"],
+  ])("takes %p and %p for the same problem", (one, other) => {
+    expect(compare(one)).toBe(compare(other));
+  });
+
+  test.each([
+    ["src/a.ts:12:30 bad", "src/a.ts:12:31 bad"],
+    ["2 vulnerabilities", "3 vulnerabilities"],
+    ["hono 4.9.6", "hono 4.9.7"],
+    ["GHSA-1", "GHSA-2"],
+  ])("tells %p from %p", (one, other) => {
+    expect(compare(one)).not.toBe(compare(other));
+  });
+
+  test("uses only the lines that came out both times", () => {
+    expect(compare("bad\ntmp-1", "bad\ntmp-2")).toBe(compare("bad"));
+  });
+
+  test("uses the whole second output when no line came out twice", () => {
+    expect(compare("tmp-1", "tmp-2")).toBe(compare("tmp-2"));
+    expect(compare("tmp-1", "tmp-2")).not.toBe(compare("tmp-1"));
+  });
+
+  test("tells the exit codes apart, but not their order", () => {
+    expect(compare("bad", "bad", [1, 2])).toBe(compare("bad", "bad", [2, 1]));
+    expect(compare("bad", "bad", [1, 2])).not.toBe(compare("bad"));
+  });
+
+  test.each(["1", "1,", "9:", " ", "1h", "Dec ", "\u001B[", "2026-12-02 "])(
+    "ends soon on a long line of %p",
+    (part) => {
+      const output = part.repeat(200_000);
+      const startedAt = performance.now();
+
+      compare(outputOf(output));
+
+      expect(performance.now() - startedAt).toBeLessThan(3_000);
+    },
+  );
 });

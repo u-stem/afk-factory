@@ -4967,6 +4967,11 @@ describe("/api/products/:id/scheduled-checks", () => {
   test.each([
     ["not_found", 404, { error: "Not Found" }],
     ["not_scheduled", 409, { error: "Conflict", reason: "not_scheduled" }],
+    [
+      "previous_item_open",
+      409,
+      { error: "Conflict", reason: "previous_item_open" },
+    ],
   ] as const)("answers a run refused by %s", async (reason, status, body) => {
     const useCases = fakeUseCases({
       requestScheduledCheck: () => ({ ok: false, reason }),

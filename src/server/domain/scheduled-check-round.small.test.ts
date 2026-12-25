@@ -57,7 +57,7 @@ describe("settleRound", () => {
   const settle = (end: ScheduledCheckEnd, streaks = BEFORE) =>
     settleRound(end, streaks, "daily");
 
-  test.each(["passed", "problem"] as const)(
+  test.each(["passed", "item_added", "same_as_declined"] as const)(
     "forgets everything that went on after a result (%s)",
     (kind) => {
       expect(settle({ kind })).toEqual({
@@ -68,6 +68,16 @@ describe("settleRound", () => {
       });
     },
   );
+
+  test("keeps what it knew while the item of an earlier round is open", () => {
+    expect(settle({ kind: "previous_open" })).toEqual({
+      ...NO_STREAKS,
+      unverifiedRounds: 1,
+      last: { outcome: "previous_open", reason: null },
+      retryInMs: null,
+      block: "keep",
+    });
+  });
 
   test("tells the user at once that it cannot run", () => {
     expect(settle({ kind: "cannot_run", reason: "timed_out" })).toEqual({

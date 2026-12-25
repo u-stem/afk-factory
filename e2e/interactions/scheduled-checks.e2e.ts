@@ -120,13 +120,31 @@ test("running a check at once shows its result and adds no work item", async ({
 }) => {
   const row = await openRow(page, factory.url, "行末の空白");
   const last = row.getByRole("definition").filter({ hasText: "、" });
-  await expect(last).toContainText("問題あり");
+  await expect(last).toContainText("作業項目を足した");
   const before = await listItems(factory.url);
 
   await row.getByRole("button", { name: "すぐに流す" }).press("Enter");
 
   await expect(last).toContainText("問題なし", { timeout: CONFIG_READ_MS });
   await expect(row.getByRole("button", { name: "すぐに流す" })).toBeVisible();
+  expect(await listItems(factory.url)).toHaveLength(before.length);
+});
+
+test("a check whose item is not finished tells why it does not run at once", async ({
+  factory,
+  page,
+}) => {
+  const row = await openRow(page, factory.url, "依存の脆弱性");
+  const last = row.getByRole("definition").filter({ hasText: "、" });
+  await expect(last).toContainText("作業項目を足した");
+  const before = await listItems(factory.url);
+
+  await row.getByRole("button", { name: "すぐに流す" }).press("Enter");
+
+  await expect(
+    toastWith(page, "前に足した作業項目が終わっていないので、流せません。"),
+  ).toBeVisible();
+  await expect(last).toContainText("作業項目を足した");
   expect(await listItems(factory.url)).toHaveLength(before.length);
 });
 

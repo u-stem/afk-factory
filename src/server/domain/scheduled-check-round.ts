@@ -5,10 +5,13 @@ import type { ScheduledCheckReason } from "@/server/domain/scheduled-check-failu
  * 定期の確認の1回の結果の一覧。
  *
  * - `passed`: コマンドが 0 で終わった
- * - `problem`: コマンドが、新しいフォルダで流し直しても失敗した
+ * - `item_added`: コマンドが、新しいフォルダで流し直しても失敗したので、作業項目を足した
+ * - `previous_open`: 前に足した作業項目が終わっていないので、流さなかったか、足さなかった
+ * - `same_as_declined`: 流し直しても失敗したが、人が前に見送った問題と同じなので、足さなかった
  * - `unverified`: つながらないなどで、確かめられなかった。確認の結果ではない
  * - `cannot_run`: コマンドを終わりまで動かせなかった。訳は `ScheduledCheckReason` で添える
  * - `interrupted`: Mac のスリープかサーバーの停止で、途中で途切れた。確認の結果ではない
+ * - `problem`: 作業項目を足さなかった前の版が書いた、流し直しても失敗した結果。今は書かない
  * - `failed`: 失敗を分けていなかった前の版が書いた結果。今は書かない
  *
  * 語は、足すだけで消さない。前の版が保存した結果を、後の版も読むため。
@@ -20,6 +23,9 @@ export const SCHEDULED_CHECK_OUTCOMES = [
   "cannot_run",
   "interrupted",
   "failed",
+  "item_added",
+  "previous_open",
+  "same_as_declined",
 ] as const;
 
 /** 定期の確認の1回の結果。 */
@@ -138,7 +144,9 @@ export type ScheduledCheckEnd =
   | {
       readonly kind:
         | "passed"
-        | "problem"
+        | "item_added"
+        | "previous_open"
+        | "same_as_declined"
         | "unverified"
         | "interrupted"
         | "skipped"
@@ -191,6 +199,7 @@ export function settleInterrupted(
  *
  * - 途切れた回の決まりは、`settleInterrupted` にある
  * - 確かめられなかった回は、`SCHEDULED_CHECK_RETRY_DELAYS_MS` の間を空けて流し直す。使い切ったら、確かめられない予定の数を1つ増やす
+ * - 前の項目を待つ回は、確かめていないので、確かめられない予定の数を変えない
  * - 知らせる理由は、確かめられるまで残す。確かめられない1回では、前の理由が解けたか分からないため
  *
  * @param end 回の終わり方。
@@ -204,12 +213,21 @@ export function settleRound(
 ): ScheduledCheckSettlement {
   switch (end.kind) {
     case "passed":
-    case "problem":
+    case "item_added":
+    case "same_as_declined":
       return {
         ...NO_STREAKS,
         last: { outcome: end.kind, reason: null },
         retryInMs: null,
         block: null,
+      };
+    case "previous_open":
+      return {
+        ...NO_STREAKS,
+        unverifiedRounds: streaks.unverifiedRounds,
+        last: { outcome: end.kind, reason: null },
+        retryInMs: null,
+        block: "keep",
       };
     case "cannot_run":
       return {
