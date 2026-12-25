@@ -13,6 +13,7 @@ import {
   DisclosureBody,
   DisclosureButton,
 } from "@/client/components/disclosure";
+import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
 import { RowListItem } from "@/client/components/row-list";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
@@ -70,10 +71,10 @@ function RowSummary({
         {last !== null && <span>{last}</span>}
         {next !== null && <span>{next}</span>}
       </p>
-      {note !== null && showNote && (
+      <BelowFieldReveal show={note !== null && showNote}>
         <p
           className={cn(
-            "mt-0.5 flex gap-1.5 text-pretty",
+            "flex gap-1.5 pt-0.5 text-pretty",
             needsAttention && "font-medium text-foreground",
           )}
         >
@@ -84,10 +85,10 @@ function RowSummary({
             />
           )}
           <span className="min-w-0">
-            <Phrases text={note} />
+            {note !== null && <Phrases text={note} />}
           </span>
         </p>
-      )}
+      </BelowFieldReveal>
     </div>
   );
 }

@@ -27,6 +27,7 @@ import type { ScheduledCheckTarget } from "@/client/lib/scheduled-checks-path";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 
 // 行のまとまり1つ。行がなければ、見出しごと出さない。
+// 最後の行が出ていく間は、見出しも一緒に縮む。下の一覧を飛ばさず、出ていく行が、自分が出ていくことを知れるよう、枠は残す。
 function RowGroup({
   heading,
   rows,
@@ -37,16 +38,18 @@ function RowGroup({
   children: (row: ProductScheduledCheckRow) => ReactNode;
 }) {
   const headingId = useId();
-  if (rows.length === 0) return null;
+  const empty = rows.length === 0;
   return (
-    <section aria-labelledby={headingId} className="mt-9">
-      <h2
-        id={headingId}
-        className="text-[13px] font-semibold text-muted-foreground"
-      >
-        {heading}
-      </h2>
-      <RowList empty={false}>{rows.map(children)}</RowList>
+    <section aria-labelledby={headingId}>
+      <BelowFieldReveal show={!empty}>
+        <h2
+          id={headingId}
+          className="pt-9 text-[13px] font-semibold text-muted-foreground"
+        >
+          {heading}
+        </h2>
+      </BelowFieldReveal>
+      <RowList empty={empty}>{rows.map(children)}</RowList>
     </section>
   );
 }

@@ -3,6 +3,8 @@
  *
  * サイドバーと ⌘K からの行き方と、通知が指す行への着き方も確かめる。
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
+ * まとまりの最後の行が移ったときと、行の理由の文が消えたときに、下の一覧が飛ばないことも確かめる。
+ * プロダクトの設定の画面を開くと、設定のファイルを読み直すことも確かめる。
  * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
  * 設定のファイルの登録と、流し方の行は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
  * 設定をサーバーに書くので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
@@ -85,6 +87,42 @@ async function rewriteList(
       await route.fulfill({ response, json: { items: rewrite(items) } });
     },
   );
+}
+
+// 要素の上端の位置を、描くたびに記録し始める。返す関数は、記録を止めて、位置の並びを返す。
+// 画面が現れる動きや、前の操作の動きを数えないよう、位置が落ち着いてから始める。
+async function recordTops(target: Locator): Promise<() => Promise<number[]>> {
+  await target.evaluate(async (element) => {
+    let last = Number.NaN;
+    for (let still = 0; still < 10;) {
+      await new Promise(requestAnimationFrame);
+      const { top } = element.getBoundingClientRect();
+      still = top === last ? still + 1 : 0;
+      last = top;
+    }
+  });
+  const recorder = await target.evaluateHandle((element) => {
+    const tops = [element.getBoundingClientRect().top];
+    let frame = requestAnimationFrame(function record() {
+      tops.push(element.getBoundingClientRect().top);
+      frame = requestAnimationFrame(record);
+    });
+    return {
+      stop: () => {
+        cancelAnimationFrame(frame);
+        return tops;
+      },
+    };
+  });
+  return () => recorder.evaluate(({ stop }) => stop());
+}
+
+// 位置が上へ、途中を通って移ったことを確かめる。
+function expectGlide(tops: readonly number[]): void {
+  const from = tops[0] ?? 0;
+  const to = tops.at(-1) ?? 0;
+  expect(to).toBeLessThan(from);
+  expect(tops.some((top) => top < from - 1 && top > to + 1)).toBe(true);
 }
 
 // 前に流した結果の文。
@@ -236,7 +274,9 @@ test("a command that changed waits until the user approves the new one", async (
     .locator(row);
   await expect(moved).toHaveAccessibleDescription(
     "入（毎月31日 7:30）、gh のログインを渡します",
-    { timeout: CONFIG_READ_MS },
+    {
+      timeout: CONFIG_READ_MS,
+    },
   );
   await expect(
     row.getByText("bun run contract --provider payments", { exact: true }),
@@ -486,6 +526,93 @@ test("a notification opens its row, and does no harm when the row is gone", asyn
   await expect(
     page.getByRole("heading", { name: "定期の確認", exact: true }),
   ).toHaveCount(0);
+});
+
+test("the list below glides when the last row of a group leaves", async ({
+  factory,
+  page,
+}) => {
+  // 「要対応」を1件だけにし、後から「確認」へ移す。
+  let approved = false;
+  await rewriteList(page, (items) =>
+    items
+      .filter(
+        ({ name, product }) =>
+          product.id === PRODUCT_ID &&
+          (name === "決済の API との契約" || name === "依存の脆弱性"),
+      )
+      .map((item) =>
+        approved && item.state === "command_changed"
+          ? { ...item, state: "ready" }
+          : item,
+      ),
+  );
+  await openList(page, factory.url);
+  const attention = page.getByRole("region", { name: "要対応 1件" });
+  await expect(attention).toBeVisible();
+
+  const stop = await recordTops(
+    page.getByRole("heading", { name: "確認", exact: true }),
+  );
+  approved = true;
+  await expect(attention).toHaveCount(0, { timeout: 20_000 });
+  expectGlide(await stop());
+});
+
+test("the list below glides when the reason in a row goes away", async ({
+  factory,
+  page,
+}) => {
+  // 切の行は、ファイルを読めたときも、まとまりを移らない。
+  let read = false;
+  await rewriteList(page, (items) =>
+    items.flatMap((item) => {
+      if (item.name === null) return [item];
+      if (item.name !== "依存の脆弱性" || item.setting === null) return [];
+      return [
+        {
+          ...item,
+          state: read ? "ready" : "config_unread",
+          setting: { ...item.setting, enabled: false },
+          progress: null,
+        },
+      ];
+    }),
+  );
+  await openList(page, factory.url);
+  const reason = rowOf(page, "依存の脆弱性")
+    .getByText("設定のファイルをまだ読んでいません")
+    .filter({ visible: true });
+  await expect(reason.last()).toBeVisible();
+
+  const stop = await recordTops(
+    page.getByRole("heading", { name: "登録を読めていないリポジトリ" }),
+  );
+  read = true;
+  await expect(rowOf(page, "依存の脆弱性")).not.toContainText(
+    "設定のファイルをまだ読んでいません",
+    { timeout: 20_000 },
+  );
+  expectGlide(await stop());
+});
+
+test("opening the settings of a product reads its files again", async ({
+  factory,
+  page,
+}) => {
+  // 画面には何も出ないので、頼んだことだけを確かめる。
+  const refreshed = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === `${CHECKS_API}/refresh`,
+    { timeout: 10_000 },
+  );
+  await openScreen(
+    page,
+    `${factory.url}/products/${PRODUCT_ID}/settings`,
+    /ストア/,
+  );
+  await refreshed;
 });
 
 test("without any check, the screen tells how to register one", async ({
