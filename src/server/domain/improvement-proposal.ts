@@ -27,7 +27,7 @@ export const IMPROVEMENT_WINDOW_MS = IMPROVEMENT_WINDOW_DAYS * DAY_MS;
 export const IMPROVEMENT_MIN_WORK_ITEMS = 2;
 
 /**
- * 終わっていない、改善の提案の作業項目の数の上限。保留も数える。
+ * 終わっていない、改善の提案の作業項目の数の上限の既定。設定で変えられる(`count-limits.ts`)。保留も数える。
  *
  * 人が、提案を判断し終える前に、次の提案で積まないため。
  * 指示の見直しの項目(`model-review.ts`)は、追加元が同じでも、数えない。
@@ -176,17 +176,18 @@ export function latestProposalAt(
  * 提案を足してよい状態かを答える。失敗の中身は見ない。
  *
  * 次の2つを、どちらも満たすときだけ足してよい。
- * - 終わっていない提案が、`IMPROVEMENT_OPEN_ITEM_LIMIT` 件に達していない
+ * - 終わっていない提案が、上限の数に達していない
  * - 前の提案を足した後に、ほかの入口の作業項目が、`IMPROVEMENT_MIN_MERGES` 件以上マージされた。前の提案がなければ、掛けない
  *
- * @param state `openCount` は終わっていない提案の数。`mergedSinceLast` は前の提案の後にマージされた数で、前の提案がなければ null。
+ * @param state `openCount` は終わっていない提案の数。`openLimit` はその上限(設定の `improvementOpenItemLimit`)。`mergedSinceLast` は前の提案の後にマージされた数で、前の提案がなければ null。
  */
 export function mayPropose(state: {
   readonly openCount: number;
+  readonly openLimit: number;
   readonly mergedSinceLast: number | null;
 }): boolean {
   return (
-    state.openCount < IMPROVEMENT_OPEN_ITEM_LIMIT &&
+    state.openCount < state.openLimit &&
     (state.mergedSinceLast === null ||
       state.mergedSinceLast >= IMPROVEMENT_MIN_MERGES)
   );

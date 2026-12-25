@@ -564,13 +564,13 @@ const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
 const POST_MERGE_INTERVAL_MS = 60 * 1000;
 
 // 繰り返している失敗に、改善の提案を足すかを調べる間隔。
-// 提案は、30日の失敗を数え、1件ずつしか足さない(`IMPROVEMENT_OPEN_ITEM_LIMIT`)ので、1日に1回で足りる。
+// 提案は、30日の失敗を数え、1回に1件しか足さないので、1日に1回で足りる。
 // 起動のときにも、1回流す。
 const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // マージされた PR に、監査の調査の項目を足すかを調べる間隔。
-// 危険度が高い PR の監査は、間隔の下限なしで足す(`AUDIT_MIN_INTERVAL_MS`)ので、短い間隔で調べる。
-// 1回に足すのは1件までで、抜き取りの数は、足した時刻の記録が、1日1件に抑える。
+// 危険度が高い PR の監査は、1日の数を限らずに足すので、短い間隔で調べる。
+// 1回に足すのは1件までで、抜き取りの数は、足した時刻の記録が、1日の数の上限(`auditDailySampleLimit`)に抑える。
 // 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、抜き取りの数を守る。
 const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -1681,6 +1681,7 @@ const receiveGithubComments = createReceiveGithubComments({
   comments: githubComments,
   reactions: githubReactions,
   holds: commentIntakeHolds,
+  settings: settingsRepository,
   backoff: commentIntakeBackoff,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
@@ -1891,7 +1892,7 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
     onIssueIntakeChanged: issueIntakeSoon,
     // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
     onPullRequestReviewChanged: pullRequestReviewSoon,
-    // マージした PR の監査を入れたとき、次の回を待たずに、監査を足すかを調べる。抜き取りの間隔は、記録から確かめるので、入れ切りを繰り返しても、抜き取りは増えない。
+    // マージした PR の監査を入れたとき、次の回を待たずに、監査を足すかを調べる。抜き取りの1日の数は、記録から数えるので、入れ切りを繰り返しても、抜き取りは増えない。
     onMergedAuditEnabled: mergedAuditSoon,
   });
 }
@@ -2959,8 +2960,10 @@ const mcp = createMcp(
     }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
+      settings: settingsRepository,
       workItems: repository,
     }),
+    openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => stopAutoRun({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     // 呼び直された状態の操作は、MCP の入口だけ、成功にする。画面と CLI は、断る。
@@ -3432,6 +3435,7 @@ const watchImprovementProposals = createWatcher(
   createAddImprovementProposal({
     failures: repeatedFailureSource,
     products: productRepository,
+    settings: settingsRepository,
     proposals: createSqliteImprovementProposalStore(db),
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,

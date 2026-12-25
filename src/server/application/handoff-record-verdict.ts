@@ -46,7 +46,7 @@ export function handoffVerdictFromRecords(
     origin,
     verdict: judgeHandoffFromRecords({
       report: candidate.report,
-      settings: { reviewFindingFix: settings.reviewFindingFix },
+      settings,
       reviewStatus: item.status,
       origin:
         origin === null

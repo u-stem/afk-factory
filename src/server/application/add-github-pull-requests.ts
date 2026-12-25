@@ -29,10 +29,7 @@ import {
   reviewTitle,
   type UnreadablePullRequest,
 } from "@/server/domain/pull-request-intake";
-import {
-  consentedHead,
-  REVIEW_OPEN_ITEM_LIMIT,
-} from "@/server/domain/pull-request-review";
+import { consentedHead } from "@/server/domain/pull-request-review";
 import { REVIEW_KIND } from "@/server/domain/work-item";
 
 export type AddGithubPullRequests = () => Promise<IntakeReadOutcome>;
@@ -61,7 +58,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  *    断った PR には、何も書かない。記録だけを残す
  * 6. 題を、`owner/name#番号 のレビュー` にし(`reviewTitle`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。説明は空にする。PR の本文は写さない
  *    決まりに合わないのは、プロダクトが消えたか、リポジトリが外れたときだけである。断らず、次の回に決め直す
- * 7. 終わっていない、PR から足した作業項目が上限(`REVIEW_OPEN_ITEM_LIMIT`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
+ * 7. 終わっていない、PR から足した作業項目が上限(設定の `pullRequestOpenItemLimit`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 作業項目と記録を、1つのトランザクションで書く(`PullRequestIntakeStore.addItem`)
  *
  * 同意した先頭のコミットは、信頼できたラベルの時刻から `REVIEW_CONSENT_WINDOW_MS` 以内に読んだときだけ記録する(`consentedHead`)。超えたときは、記録せず、読むだけの方式になる。
@@ -69,7 +66,7 @@ const REVIEW_KINDS = [REVIEW_KIND];
  * - 着手待ち、保留、失敗、中止の項目は、同意を書き換える
  * - 確認待ちの項目は、同意を書き換え、着手待ちに戻して、再レビューを始める
  * - 進行中と一時停止の項目は、同意を書き換えず、付け直しを残す。実行が終わって確認待ちになった項目は、次の回の初めに、再レビューを始める(`startPendingRelabels`)
- * - 完了した項目と、削除した項目は、新しい項目を足す。このときも、足せる数の上限(`REVIEW_OPEN_ITEM_LIMIT`)を数える
+ * - 完了した項目と、削除した項目は、新しい項目を足す。このときも、足せる数の上限(設定の `pullRequestOpenItemLimit`)を数える
  * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、着手待ちの末尾に並ぶ。
  * 足した作業項目は、着手待ちで、種別はレビューにし、入口は `github_pull_request` にする。
  * 足せるラベルを使うプロダクトが、1つに決まるときは、そのプロダクトとリポジトリにする。
@@ -164,7 +161,7 @@ export function createAddGithubPullRequests(deps: {
       // 上限に達していれば、足さない。次の回に、また足せるか確かめる。
       if (
         deps.workItems.countUnfinishedBySource("github_pull_request") >=
-        REVIEW_OPEN_ITEM_LIMIT
+        deps.settings.get().pullRequestOpenItemLimit
       ) {
         return "left";
       }
@@ -384,7 +381,7 @@ export function createAddGithubPullRequests(deps: {
       // 上限に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる。
       if (
         deps.workItems.countUnfinishedBySource("github_pull_request") >=
-        REVIEW_OPEN_ITEM_LIMIT
+        deps.settings.get().pullRequestOpenItemLimit
       ) {
         left += 1;
         continue;
@@ -413,7 +410,7 @@ export function createAddGithubPullRequests(deps: {
     if (left > 0) {
       note(
         `left|${route.repository}`,
-        `Left ${left} pull request(s) of ${route.repository} for a later round: ${REVIEW_OPEN_ITEM_LIMIT} review items from pull requests are not finished`,
+        `Left ${left} pull request(s) of ${route.repository} for a later round: ${deps.settings.get().pullRequestOpenItemLimit} review items from pull requests are not finished`,
       );
     } else {
       forget(`left|${route.repository}`);

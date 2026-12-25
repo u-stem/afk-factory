@@ -3,8 +3,8 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import type { WorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
-  type AuditBasis,
   type AuditChoice,
+  type AuditReason,
   mergedAuditText,
 } from "@/server/domain/merged-audit";
 import type { ValidWorkItemInput } from "@/server/domain/work-item";
@@ -62,7 +62,7 @@ export function prepareMergedAuditItem(
  * 監査の作業項目(種別は調査、状態は着手待ち、追加元は `audit`)と、見直す PR の記録を、1つのトランザクションで書く。
  *
  * @param deps 作業項目を作る道具と、監査の保存先。
- * @param input `fields` は `prepareMergedAuditItem` が返した入力。`choice` は見直す PR。`basis` は足す理由。
+ * @param input `fields` は `prepareMergedAuditItem` が返した入力。`choice` は見直す PR。`reason` は足す理由と、掛ける上限。
  * @returns 作った項目の ID と、足したか。足してはいけない状態に変わっていたときは、何も書かずに `added` が false(`MergedAuditStore.add`)。
  */
 export function writeMergedAuditItem(
@@ -73,7 +73,7 @@ export function writeMergedAuditItem(
   input: {
     readonly fields: ValidWorkItemInput;
     readonly choice: AuditChoice;
-    readonly basis: AuditBasis;
+    readonly reason: AuditReason;
   },
 ): { readonly id: string; readonly added: boolean } {
   const item = deps.assembler.assemble(input.fields, {
@@ -85,7 +85,7 @@ export function writeMergedAuditItem(
     audit: {
       runId: input.choice.candidate.runId,
       mergeCommitSha: input.choice.candidate.mergeCommitSha,
-      basis: input.basis,
+      reason: input.reason,
     },
   });
   return { id: item.id, added };

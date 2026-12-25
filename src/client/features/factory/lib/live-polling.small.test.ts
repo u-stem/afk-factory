@@ -6,6 +6,7 @@ import {
   livePollingInterval,
   REVIEW_POLLING_INTERVAL_MS,
 } from "@/client/features/factory/lib/live-polling";
+import { COUNT_LIMIT_DEFAULTS } from "@/shared/count-limits.test-support";
 import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 // 何も動いていないファクトリー。テストごとに、見たい項目だけを上書きする。
@@ -41,11 +42,13 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
       ...LIMIT_DEFAULTS.values,
+      ...COUNT_LIMIT_DEFAULTS,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
       "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     limitDefaults: LIMIT_DEFAULTS,
+    countLimitDefaults: COUNT_LIMIT_DEFAULTS,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,

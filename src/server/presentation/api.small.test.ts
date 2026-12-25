@@ -54,6 +54,7 @@ import type { FieldError } from "@/server/domain/validation";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { WorkLog, WorkLogEntry } from "@/shared/api-types";
+import { COUNT_LIMIT_DEFAULTS } from "@/shared/count-limits.test-support";
 import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -6116,7 +6117,9 @@ describe("GET /api/factory", () => {
           commitSignature:
             "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
           ...LIMIT_DEFAULTS.values,
+          ...COUNT_LIMIT_DEFAULTS,
         },
+        countLimitDefaults: COUNT_LIMIT_DEFAULTS,
         issueLabelSuffix: "-agent",
         defaultCommitSignature:
           "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
@@ -7438,6 +7441,7 @@ describe("GET /api/work-items/:id/runs", () => {
         | "requested"
         | "postRequest"
         | "reviewOn"
+        | "rereviewLimit"
         | "threadResolves"
         | "unreadFiles"
       > &
@@ -7455,6 +7459,7 @@ describe("GET /api/work-items/:id/runs", () => {
               requested: false,
               postRequest: "unavailable",
               reviewOn: true,
+              rereviewLimit: 3,
               threadResolves: [],
               unreadFiles: null,
               ...reviewPost,
@@ -7567,6 +7572,23 @@ describe("GET /api/work-items/:id/runs", () => {
             },
           },
         ],
+      });
+    });
+
+    test("counts the automatic re-reviews that are left from the limit in effect", async () => {
+      const body = await reviewPostOf({
+        post: POST,
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+        draftUnwatched: false,
+        trigger: "reply",
+        replyStreak: 2,
+        rereviewLimit: 7,
+      });
+
+      expect(body).toMatchObject({
+        items: [{ reviewPost: { rereviewsLeft: 5, rereviewLimit: 7 } }],
       });
     });
 

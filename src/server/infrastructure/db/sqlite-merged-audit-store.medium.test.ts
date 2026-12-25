@@ -4,8 +4,9 @@ import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
-  AUDIT_MIN_INTERVAL_MS,
+  AUDIT_SAMPLE_WINDOW_MS,
   type AuditBasis,
+  type AuditLimits,
 } from "@/server/domain/merged-audit";
 import type { PrePrFindingDecision } from "@/server/domain/pre-pr-review-fix";
 import type {
@@ -150,6 +151,7 @@ function addAudit(
   runId: string,
   at: Date = MERGED_AT,
   basis: AuditBasis = "sample",
+  limits: AuditLimits = { openItems: 1, dailySamples: 1 },
 ): boolean {
   return store().add({
     item: newItem(id, {
@@ -158,7 +160,11 @@ function addAudit(
       createdAt: at,
       updatedAt: at,
     }),
-    audit: { runId, mergeCommitSha: SHA, basis },
+    audit: {
+      runId,
+      mergeCommitSha: SHA,
+      reason: basis === "manual" ? { basis } : { basis, limits },
+    },
   });
 }
 
@@ -1301,20 +1307,27 @@ describe("readEvidence", () => {
   });
 });
 
-describe("latestSampledAt", () => {
-  test("returns null when no audit was added", () => {
-    expect(store().latestSampledAt()).toBeNull();
+describe("countSampledAfter", () => {
+  // 抜き取りを足した時刻(MERGED_AT)の、直前。
+  const BEFORE = MERGED_AT.getTime() - 1;
+
+  test("returns 0 when no audit was added", () => {
+    expect(store().countSampledAfter(BEFORE)).toBe(0);
   });
 
-  test("returns the time of the newest sample", () => {
+  test("counts the samples that were added after the time", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
-    const newer = new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS);
+    const newer = new Date(MERGED_AT.getTime() + AUDIT_SAMPLE_WINDOW_MS);
     addAudit("audit-1", "run-1");
     finishAudit("audit-1");
     addAudit("audit-2", "run-2", newer);
 
-    expect(store().latestSampledAt()).toEqual(newer);
+    expect(
+      [BEFORE, MERGED_AT.getTime(), newer.getTime()].map((sinceMs) =>
+        store().countSampledAfter(sinceMs),
+      ),
+    ).toEqual([2, 1, 0]);
   });
 
   test("leaves out an audit that was added for its high risk", () => {
@@ -1329,14 +1342,14 @@ describe("latestSampledAt", () => {
       "high_risk",
     );
 
-    expect(store().latestSampledAt()).toEqual(MERGED_AT);
+    expect(store().countSampledAfter(BEFORE)).toBe(1);
   });
 
-  test("returns null when only high risk audits were added", () => {
+  test("returns 0 when only high risk audits were added", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addAudit("audit-1", "run-1", MERGED_AT, "high_risk");
 
-    expect(store().latestSampledAt()).toBeNull();
+    expect(store().countSampledAfter(BEFORE)).toBe(0);
   });
 
   test("still counts an audit whose item was deleted", () => {
@@ -1344,7 +1357,7 @@ describe("latestSampledAt", () => {
     addAudit("audit-1", "run-1");
     createSqliteWorkItemRepository(db).markDeleted("audit-1", MERGED_AT);
 
-    expect(store().latestSampledAt()).toEqual(MERGED_AT);
+    expect(store().countSampledAfter(BEFORE)).toBe(1);
   });
 
   test("counts a row from before the basis was recorded as a sample", () => {
@@ -1356,7 +1369,7 @@ describe("latestSampledAt", () => {
       sql`INSERT INTO audits (work_item_id, run_id, merge_commit_sha, created_at) VALUES ('audit-1', 'run-1', ${SHA}, ${MERGED_AT.getTime()})`,
     );
 
-    expect(store().latestSampledAt()).toEqual(MERGED_AT);
+    expect(store().countSampledAfter(BEFORE)).toBe(1);
   });
 
   test("throws with the id of a row whose basis is not listed", () => {
@@ -1364,7 +1377,7 @@ describe("latestSampledAt", () => {
     addAudit("audit-1", "run-1");
     db.run(sql`UPDATE audits SET basis = 'daily'`);
 
-    expect(() => store().latestSampledAt()).toThrow(
+    expect(() => store().countSampledAfter(BEFORE)).toThrow(
       "Invalid audit row audit-1: basis invalid_value",
     );
   });
@@ -1457,7 +1470,7 @@ describe("add", () => {
       addAudit(
         "audit-2",
         "run-1",
-        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+        new Date(MERGED_AT.getTime() + AUDIT_SAMPLE_WINDOW_MS),
       ),
     ).toBe(false);
   });
@@ -1513,7 +1526,7 @@ describe("add", () => {
       addAudit(
         "audit-2",
         "run-2",
-        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+        new Date(MERGED_AT.getTime() + AUDIT_SAMPLE_WINDOW_MS),
       ),
     ).toBe(false);
   });
@@ -1527,7 +1540,7 @@ describe("add", () => {
       addAudit(
         "audit-2",
         "run-2",
-        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+        new Date(MERGED_AT.getTime() + AUDIT_SAMPLE_WINDOW_MS),
       ),
       db.values(sql`SELECT work_item_id FROM audits`),
     ]).toEqual([false, [["audit-1"]]]);
@@ -1543,9 +1556,31 @@ describe("add", () => {
       addAudit(
         "audit-2",
         "run-2",
-        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS - 1),
+        new Date(MERGED_AT.getTime() + AUDIT_SAMPLE_WINDOW_MS - 1),
       ),
     ).toBe(false);
+  });
+
+  test("adds samples and unfinished audits up to limits that were raised, and no more", () => {
+    for (const n of [1, 2, 3]) addMerge(`run-${n}`, { merged: MERGED_AT });
+    const limits = { openItems: 5, dailySamples: 2 };
+
+    expect(
+      [1, 2, 3].map((n) =>
+        addAudit(`audit-${n}`, `run-${n}`, MERGED_AT, "sample", limits),
+      ),
+    ).toEqual([true, true, false]);
+  });
+
+  test("adds no high risk audit past a raised limit of the unfinished audits", () => {
+    for (const n of [1, 2, 3]) addMerge(`run-${n}`, { merged: MERGED_AT });
+    const limits = { openItems: 2, dailySamples: 1 };
+
+    expect(
+      [1, 2, 3].map((n) =>
+        addAudit(`audit-${n}`, `run-${n}`, MERGED_AT, "high_risk", limits),
+      ),
+    ).toEqual([true, true, false]);
   });
 
   test("leaves no item behind when it returns false", () => {
@@ -1569,7 +1604,7 @@ describe("add", () => {
       addAudit(
         "audit-2",
         "run-2",
-        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+        new Date(MERGED_AT.getTime() + AUDIT_SAMPLE_WINDOW_MS),
       ),
     ).toBe(true);
   });

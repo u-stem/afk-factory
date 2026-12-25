@@ -165,6 +165,8 @@ export type ListedRun = Run & {
         readonly draftUnwatched: boolean;
         readonly postRequest: ReviewPostRequestStanding;
         readonly reviewOn: boolean;
+        /** 自動の再レビューを続けて行える回数の上限(設定の `rereviewLimit`)。 */
+        readonly rereviewLimit: number;
         /** 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数で、試し直すかは、解決を試す期間(`POST_WINDOW_MS`)の中かでも決まる。解決を試していなければ空。 */
         readonly threadResolves: readonly ThreadResolveCount[];
       })
@@ -190,7 +192,7 @@ export type ListedRun = Run & {
   readonly requirementsRedo: { readonly note: string } | null;
   /** 人が要件のやり直しを頼んで、終えた実行か。 */
   readonly requirementsRedone: boolean;
-  /** 人が、要件の確認で、もう1回やり直しを頼めるか。要件の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
+  /** 人が、要件の確認で、もう1回やり直しを頼めるか。要件の門で止めた実行だけが持つ。上限(設定の `gateRedoLimit`)に達していれば false。 */
   readonly requirementsRedoable: boolean;
   /**
    * 人が、設計の確認で、要件のやり直しを頼めるときの、要件の指紋。頼めなければ null。
@@ -206,7 +208,7 @@ export type ListedRun = Run & {
   readonly designRedo: { readonly note: string } | null;
   /** 人が設計のやり直しを頼んで、終えた実行か。 */
   readonly designRedone: boolean;
-  /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
+  /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(設定の `gateRedoLimit`)に達していれば false。 */
   readonly designRedoable: boolean;
   /** 終えた操作の録画の記録。録る条件に当たらなかった実行と、録っている途中の実行は null。実行の「録画を残す」の入切(`recording`)とは別である。 */
   readonly screenRecording: ListedRecording | null;
@@ -399,7 +401,8 @@ export function createListRuns(deps: {
     );
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
     const threadResolves = deps.threadResolves.listByWorkItem(workItemId);
-    const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
+    const { pullRequestReview, pullRequestReviewPosting, rereviewLimit } =
+      deps.settings.get();
     const nowMs = deps.clock.now().getTime();
     // 1つの実行に、止まりは1つ、続きとして始まる止まりも1つまでである。
     const stops = deps.inputRequests.listByWorkItem(workItemId);
@@ -462,6 +465,7 @@ export function createListRuns(deps: {
                 postRequest:
                   candidate?.runId === run.id ? standing : "unavailable",
                 reviewOn: pullRequestReview,
+                rereviewLimit,
                 // 解決を試す期間は、再レビューを送ってから数える。送っていなければ、解決は試さないので、期間の外とする。
                 threadResolves: countThreadResolves(
                   threadResolves.get(run.id) ?? [],

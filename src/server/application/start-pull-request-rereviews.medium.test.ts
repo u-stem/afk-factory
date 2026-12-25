@@ -1519,6 +1519,24 @@ describe("the limit of the re-reviews by the replies", () => {
     ]);
   });
 
+  test.each([
+    ["stops at a limit that was lowered", 1, 1, "reported"],
+    ["goes on past the default when the limit was raised", 3, 4, "todo"],
+  ])("%s", async (_name, reviews, rereviewLimit, status) => {
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { rereviewLimit },
+      "api",
+    );
+    addReplyReviews(reviews);
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+    });
+
+    await round(parts)();
+
+    expect(statusOf()).toBe(status);
+  });
+
   test("still reads when one re-review is left", async () => {
     addReplyReviews(REREVIEW_LIMIT - 1);
     const parts = fakes({

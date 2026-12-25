@@ -2630,7 +2630,7 @@
 | `basis`                     | text    | 監査を足した理由。NOT NULL。`sample`、`high_risk`、`manual`。既定値 `sample`  |
 
 - 監査（追加元が `audit` の作業項目）が見直す、マージされた PR を、1件1行で持つ
-  - 同じ PR をもう一度監査しないことと、抜き取りを足す間隔の起点を決めるために使う（[limits.md](../factory/limits.md) の「監査の数と間隔」）
+  - 同じ PR をもう一度監査しないことと、1日に抜き取った数を数えるために使う（[limits.md](../factory/limits.md) の「監査の数と間隔」）
   - 書くのは、監査を足す2つのユースケースである（[pipeline.md](../factory/pipeline.md) の「マージした PR の監査」）
   - 作業項目と同じトランザクションで足す
 - `work_item_id` は、主キーである
@@ -2652,9 +2652,9 @@
   - 定数は、`src/server/domain/merged-audit.ts` の `AUDIT_BASES` である
   - CHECK を付けず、読み戻すときに infrastructure で弾く
     - 値を知らない行は、行の ID を付けた例外にする
-  - 抜き取りを足す間隔の起点は、`sample` の行の `created_at` だけである
-    - `high_risk` の行は、起点にしない
-    - `manual`（人が頼んだ監査）の行も、起点にしない
+  - 1日に抜き取った数は、`sample` の行の `created_at` だけで数える
+    - `high_risk` の行は、数えない
+    - `manual`（人が頼んだ監査）の行も、数えない
   - 既定値 `sample` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
     - 前からある行は、抜き取りの監査である
 - 作業項目の削除の印と、状態は、この表に写さない
@@ -2819,7 +2819,7 @@
 | `review_model`                   | text    | レビューの起動のモデル。NULL なら `agent_model` と同じ                                   |
 | `text_model`                     | text    | PR の本文と回答の起動のモデル。NULL なら `agent_model` と同じ                            |
 | `readiness_model`                | text    | 不足を確かめる起動のモデル。NULL なら `agent_model` と同じ                               |
-| `limit_overrides`                | text    | 工程ごとの上限のうち、既定と違う値の JSON。NULL なら、すべて既定                         |
+| `limit_overrides`                | text    | 工程ごとと、回数と件数の上限のうち、既定と違う値の JSON。NULL なら、すべて既定           |
 | `commit_signature`               | text    | コミットの署名。複数行になりうる。NOT NULL。既定値は下にある                             |
 
 - ファクトリー全体で1行だけを持つ
@@ -2874,11 +2874,15 @@
   - 既定と違う項目だけを持つ
     - 既定を変えた版に上げたとき、変えていない項目が、新しい既定に従うようにするため
   - 知らない項目は、無視する
+    - 前の版に戻して設定を保存すると、その版が知らない項目は消える
+      - 保存のたびに、列の全体を書き直すため
+      - 消えたことは、履歴に残らない
   - 正の数でない値は、その項目だけ既定として読む
   - 範囲は確かめない
     - 後で範囲を変えても、保存した値がそのまま効くようにするため
   - 履歴には、JSON の全体でなく、変えた項目ごとに1行を書く
-  - 項目と既定は、domain の `stage-limits.ts` にある
+  - 項目と既定は、domain の `stage-limits.ts` と `count-limits.ts` にある
+  - 書き方と読み方は、domain の `limit-overrides.ts` にある
 - `commit_signature` は、整えた後の値を持つ
   - 既定値は、domain の `COMMIT_TRAILER` と同じ行である
   - 整え方と、保存を断る決まりは、`src/server/domain/commit-signature.ts` にある

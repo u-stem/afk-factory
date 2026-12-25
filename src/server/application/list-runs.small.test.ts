@@ -962,6 +962,7 @@ describe("createListRuns", () => {
           draftUnwatched: false,
           postRequest: "unavailable",
           reviewOn: true,
+          rereviewLimit: 3,
           threadResolves: [],
         },
       ]);

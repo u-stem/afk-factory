@@ -28,6 +28,7 @@ import type {
   SettingChanges,
   WorkItemSummary,
 } from "@/shared/api-types";
+import { COUNT_LIMIT_DEFAULTS } from "@/shared/count-limits.test-support";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
 import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
@@ -543,11 +544,13 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
       ...LIMIT_DEFAULTS.values,
+      ...COUNT_LIMIT_DEFAULTS,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
       "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
     limitDefaults: LIMIT_DEFAULTS,
+    countLimitDefaults: COUNT_LIMIT_DEFAULTS,
     login: {
       loggedIn: true,
       expiresAt: "2026-12-27T00:00:00.000Z",

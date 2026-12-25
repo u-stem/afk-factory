@@ -246,11 +246,13 @@ describe("validateRedoNote", () => {
 
 describe("mayRedo", () => {
   test("allows a redo while fewer than the limit are done", () => {
-    expect(mayRedo(GATE_REDO_LIMITS.limit - 1)).toBe(true);
+    expect(mayRedo(GATE_REDO_LIMITS.limit - 1, GATE_REDO_LIMITS.limit)).toBe(
+      true,
+    );
   });
 
   test("refuses a redo once the limit is reached", () => {
-    expect(mayRedo(GATE_REDO_LIMITS.limit)).toBe(false);
+    expect(mayRedo(GATE_REDO_LIMITS.limit, GATE_REDO_LIMITS.limit)).toBe(false);
   });
 });
 

@@ -36,6 +36,7 @@ const READY: CiRepairFacts = {
   autoMerge: false,
   commentIntake: "active",
   ciFixes: 0,
+  ciFixLimit: CI_FIX_LIMIT,
   review: "settled",
   queued: false,
   conflicting: false,
@@ -44,6 +45,16 @@ const READY: CiRepairFacts = {
 };
 
 describe("judgeCiRepair", () => {
+  test.each([
+    [1, 1, "ci_fix_limit"],
+    [CI_FIX_LIMIT, CI_FIX_LIMIT + 1, null],
+  ] as const)(
+    "after %s fixes with the limit of %s, answers %s",
+    (ciFixes, ciFixLimit, held) => {
+      expect(judgeCiRepair({ ...READY, ciFixes, ciFixLimit })).toBe(held);
+    },
+  );
+
   test("starts when nothing holds it", () => {
     expect(judgeCiRepair(READY)).toBeNull();
   });

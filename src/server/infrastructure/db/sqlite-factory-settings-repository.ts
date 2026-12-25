@@ -8,12 +8,12 @@ import {
   sameAuditItemDestination,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
-import type { SettingChangeEntry } from "@/server/domain/setting-change";
 import {
-  restoreStageLimits,
-  type StageLimitKey,
-  stageLimitOverrides,
-} from "@/server/domain/stage-limits";
+  type LimitKey,
+  limitOverridesOf,
+  restoreLimits,
+} from "@/server/domain/limit-overrides";
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
 import { parseJsonColumn } from "@/server/infrastructure/db/json-column";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { factorySettings, products } from "@/server/infrastructure/db/schema";
@@ -68,7 +68,7 @@ type SettingsRow = Omit<
   | ModelColumn
   | EffortColumn
   | "auditItemDestination"
-  | StageLimitKey
+  | LimitKey
 > & {
   readonly limitOverrides: string | null;
   readonly reviewDraft: string;
@@ -85,7 +85,7 @@ type SettingsRow = Omit<
 // 行き先の2つの列は、2つともそろって値を持つときだけ、行き先として読む。
 // 片方だけが NULL の行は、行き先がないものとして読み、投げない。
 // 手で書き換えた1つの値のために、設定を読む操作のすべてを、止めないため。
-// 工程ごとの上限は、行の検査に入れない。壊れた値は、その項目だけを既定にする(`restoreStageLimits`)。
+// まとめて保存する上限(`LimitKey`)は、行の検査に入れない。壊れた値は、その項目だけを既定にする(`restoreLimits`)。
 function restore(row: SettingsRow): FactorySettings {
   const { auditItemProductId, auditItemRepository, limitOverrides, ...others } =
     row;
@@ -103,7 +103,7 @@ function restore(row: SettingsRow): FactorySettings {
     return {
       ...DEFAULT_FACTORY_SETTINGS,
       ...checked.value,
-      ...restoreStageLimits(parseJsonColumn(limitOverrides)),
+      ...restoreLimits(parseJsonColumn(limitOverrides)),
     };
   }
   const reasons = checked.errors
@@ -112,10 +112,10 @@ function restore(row: SettingsRow): FactorySettings {
   throw new Error(`Invalid factory settings row: ${reasons}`);
 }
 
-// 設定を、DB の1行にする。行き先は、2つの列に分け、工程ごとの上限は、既定と違うものだけを1つの列にまとめる。
+// 設定を、DB の1行にする。行き先は、2つの列に分け、工程ごとの上限と、回数と件数の上限は、既定と違うものだけを1つの列にまとめる。
 function toRow(settings: FactorySettings) {
   const { auditItemDestination, ...others } = settings;
-  const overrides = stageLimitOverrides(settings);
+  const overrides = limitOverridesOf(settings);
   return {
     ...others,
     limitOverrides: overrides === null ? null : JSON.stringify(overrides),

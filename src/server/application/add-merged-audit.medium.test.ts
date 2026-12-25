@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import {
-  AUDIT_MIN_INTERVAL_MS,
+  AUDIT_SAMPLE_WINDOW_MS,
   AUDIT_WINDOW_MS,
 } from "@/server/domain/merged-audit";
 import type { NewWorkItem } from "@/server/domain/work-item";
@@ -259,7 +259,7 @@ describe("a round of the audit", () => {
       "done",
       { at: now, actor: "human", reason: "confirmed", runId: null },
     );
-    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS);
+    now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS);
 
     await round().run();
 
@@ -276,7 +276,7 @@ describe("a round of the audit", () => {
       "done",
       { at: now, actor: "human", reason: "confirmed", runId: null },
     );
-    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS - 1);
+    now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS - 1);
 
     await round().run();
 
@@ -333,7 +333,7 @@ describe("a round of the audit", () => {
     addMerged("run-a", daysAgo(3));
     await round().run();
     finishFirstAudit();
-    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS - 2 * 60 * 60 * 1000);
+    now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS - 2 * 60 * 60 * 1000);
     addMerged("run-b", daysAgo(0), { risk: HIGH });
     await round().run();
     createSqliteWorkItemRepository(db).finish(
@@ -392,7 +392,7 @@ describe("a round of the audit", () => {
     addMerged("run-b", daysAgo(2));
     await round().run();
     finishByFactory();
-    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS - 1);
+    now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS - 1);
 
     await round().run();
 
@@ -404,7 +404,7 @@ describe("a round of the audit", () => {
     addMerged("run-b", daysAgo(2));
     await round().run();
     finishByFactory();
-    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS);
+    now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS);
 
     await round().run();
 
@@ -445,7 +445,7 @@ describe("a round of the audit", () => {
       reason: "confirmed",
       runId: null,
     });
-    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS);
+    now = new Date(now.getTime() + AUDIT_SAMPLE_WINDOW_MS);
 
     await round().run();
 

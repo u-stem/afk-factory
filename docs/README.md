@@ -67,7 +67,7 @@
   - 端末から操作する CLI（`afkctl`）のリンクの置き方、コマンド、出力、終了コード: [docs/reference/cli.md](./reference/cli.md)
   - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/reference/change-requests.md](./reference/change-requests.md)
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/reference/investigation.md](./reference/investigation.md)
-  - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは1日に1件）: [docs/reference/audit.md](./reference/audit.md)
+  - マージされた自分の PR を、調査として見直す監査（危険度が高い PR は1日の数を限らず、ほかは抜き取り）: [docs/reference/audit.md](./reference/audit.md)
     - 入れ方、選び方、結果の読み方、改善案の読み方、限界がある
     - 新しいモデルが動いたときに足す、指示の見直しの項目も、同じ文書にある
   - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/reference/safety.md](./reference/safety.md)

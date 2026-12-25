@@ -1739,6 +1739,29 @@ describe("the cap on the work items from Issues", () => {
 
     expect(items()).toHaveLength(ISSUE_OPEN_ITEM_LIMIT);
   });
+
+  test("follows a cap that was changed while the factory runs, and leaves the open items", async () => {
+    turnOn();
+    addProduct("p1", [BLOG]);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    const run = round(
+      fakeGithub({
+        "acme/blog|afk-agent": ok(
+          labeledIssues(["I_1", "I_2", "I_3", "I_4"].map((id) => issue(id))),
+        ),
+      }),
+    );
+
+    settings.update({ issueOpenItemLimit: 3 }, "api");
+    await run();
+    const raised = items().length;
+    settings.update({ issueOpenItemLimit: 1 }, "api");
+    await run();
+
+    expect([raised, items().length]).toEqual([3, 3]);
+  });
 });
 
 describe("an Issue that was added while the round was running", () => {

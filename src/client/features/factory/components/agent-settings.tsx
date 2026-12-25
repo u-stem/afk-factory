@@ -15,6 +15,7 @@ import type { Factory } from "@/client/features/factory/api/factory-api";
 import type { RecentEfforts } from "@/client/features/factory/api/recent-efforts-api";
 import type { StageUsages } from "@/client/features/factory/api/stage-usage-api";
 import { CommitSignatureRow } from "@/client/features/factory/components/commit-signature-row";
+import { CountLimitRow } from "@/client/features/factory/components/count-limit-row";
 import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
 import {
   type FieldSpec,
@@ -174,6 +175,11 @@ function AgentSettingRows({
         usages={stageUsages}
         onTexts={onTexts}
       />
+      <CountLimitRow
+        field="gateRedoLimit"
+        description="1つの作業で、要件か設計のやり直しを頼める回数です。"
+        factory={factory}
+      />
       <LaunchChoiceSettingRows
         settings={settings}
         recentEfforts={recentEfforts}
@@ -199,6 +205,11 @@ function AgentSettingRows({
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
       />
+      <CountLimitRow
+        field="reportedInvestigationLimit"
+        description="結果の確認を待つ調査がこの数に達したら、減るまで新しい調査を始めません。"
+        factory={factory}
+      />
       <ParallelRunsRow current={settings.parallelRuns} />
       <ParallelWritesRow current={settings.parallelWrites} />
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。 */}
@@ -218,7 +229,7 @@ function AgentSettingRows({
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、工程ごとの上限、モデル、effort、着手を控える使用率、PR の確認待ちの上限、同時に進める数、スリープの防止、claude のログイン、コミットの署名の行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、工程ごとの上限、要件と設計のやり直しの回数、モデル、effort、着手を控える使用率、PR の確認待ちの上限、確認待ちの調査の上限、同時に進める数、スリープの防止、claude のログイン、コミットの署名の行を置く。
  *
  * 数の欄とコミットの署名の欄は、行ごとに「保存」で保存する(`useSettingForm`、`useSavedTextField`)。モデルと effort の選択と、同時に進める数の選択は、選んだらすぐ保存する(`useLaunchChoices`、`useFactoryChoice`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。

@@ -16,12 +16,12 @@ import {
 import type { ReviewAspect } from "@/server/domain/review-aspect";
 
 /**
- * PR から足した、終わっていないレビューの項目の数の上限。
+ * PR から足した、終わっていないレビューの項目の数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
  * 失敗した項目は確認待ちに数えられないので、人の確認が追いつかない歯止めが効かない。
  * 積んだ数だけ、実行ごとの時間と金額の上限が使われるので、この数で入口の側から抑える。
  * 上限に達している間は、PR を断らず、見送る。次の回に、また足せるか確かめる。
- * 設定にはしない。ラベルを付けた人が、上限を外せないようにするため。
+ * 変えられるのは、画面からだけである。ラベルを付けた人は、上限を外せない。
  */
 export const REVIEW_OPEN_ITEM_LIMIT = 10;
 
@@ -95,12 +95,12 @@ export function isReviewTrigger(value: string): value is ReviewTrigger {
 }
 
 /**
- * 1つの PR につき、返信を受けて自動で始める再レビューの、続けて行える回数の上限。
+ * 1つの PR につき、返信を受けて自動で始める再レビューの、続けて行える回数の上限の既定。設定で変えられる(`count-limits.ts`)。
  *
  * 数えるのは、新しい側から続く `reply` の実行である。`label` か `relabel` の実行(「やり直す」も含む)で、数え直す。
  * 修正の後の再レビュー(`fix`)は、数えず、連なりも切らない。人の返信が、自動の再レビューに数え直されないようにするため。
  * 返信のたびに実行が1回ずつ増えるので、返信が続いても、金額と時間が増え続けない歯止めである。
- * 設定にはしない。返信を書く人が、上限を外せないようにするため。
+ * 変えられるのは、画面からだけである。返信を書く人は、上限を外せない。
  */
 export const REREVIEW_LIMIT = 3;
 
@@ -119,11 +119,12 @@ export function replyStreak(triggers: readonly ReviewTrigger[]): number {
 }
 
 /**
- * 1つの PR につき、レビューの指摘から自動で始める修正の、上限の回数。
+ * 1つの PR につき、レビューの指摘から自動で始める修正の、上限の回数の既定。設定で変えられる(`count-limits.ts`)。
  *
  * 数えるのは、指摘を元の項目に渡した回(`handed_off`)の数で、これ1つだけである。修正と再レビューを別に数えると、最後の再レビューの指摘が行き止まりになるため。
  * 利用者が付けたラベル(`label`、`relabel`)のレビューから数え直す。「やり直す」も数え直す。
- * 上限に達した後の指摘は、渡さず、人の確認待ちに残す。設定にはしない。ラベルを付けた人が、上限を外せないようにするため。
+ * 上限に達した後の指摘は、渡さず、人の確認待ちに残す。
+ * 変えられるのは、画面からだけである。ラベルを付けた人は、上限を外せない。
  */
 export const FINDING_FIX_LIMIT = 3;
 
@@ -175,9 +176,10 @@ export function findingFixRoundsBefore(
  * 自動の再レビューを、あと何回行えるかを答える。
  *
  * @param streak 続いている `reply` の実行の数(`replyStreak`)。
+ * @param limit 続けて行える回数の上限(設定の `rereviewLimit`)。
  */
-export function rereviewsLeft(streak: number): number {
-  return Math.max(0, REREVIEW_LIMIT - streak);
+export function rereviewsLeft(streak: number, limit: number): number {
+  return Math.max(0, limit - streak);
 }
 
 /**

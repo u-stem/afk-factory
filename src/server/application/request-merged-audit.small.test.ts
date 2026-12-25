@@ -181,7 +181,7 @@ describe("createRequestMergedAudit", () => {
     expect(added[0]?.audit).toEqual({
       runId: "run-1",
       mergeCommitSha: "a".repeat(40),
-      basis: "manual",
+      reason: { basis: "manual" },
     });
   });
 

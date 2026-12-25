@@ -812,7 +812,7 @@ function commentIntakeFieldsOf(
   item: WorkItem,
   latestRun: Run | undefined,
   now: Date,
-  deps: Pick<Deps, "changeRequests" | "holds" | "backoff">,
+  deps: Pick<Deps, "changeRequests" | "holds" | "backoff" | "settings">,
 ): Pick<WorkItemDetail, "commentIntake" | "commentIntakeResumesAtMs"> {
   // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
   const receives =

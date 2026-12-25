@@ -210,8 +210,10 @@ beforeEach(async () => {
     }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
+      settings: settingsRepository,
       workItems: repository,
     }),
+    openItemLimit: () => settingsRepository.get().mcpOpenItemLimit,
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     isAlreadyDone: createIsMcpActionDone({
@@ -1110,7 +1112,10 @@ describe("the MCP entry with a real database", () => {
         audit: {
           runId: "run-1",
           mergeCommitSha: "a".repeat(40),
-          basis: "sample",
+          reason: {
+            basis: "sample",
+            limits: { openItems: 1, dailySamples: 1 },
+          },
         },
       });
       return id;
@@ -1544,6 +1549,21 @@ describe("the MCP entry with a real database", () => {
         limit: MCP_OPEN_ITEM_LIMIT,
       },
     });
+  });
+
+  test("refuses the item after a limit that was changed, however fast they come", async () => {
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { mcpOpenItemLimit: 2 },
+      "api",
+    );
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, n) =>
+        call("add_work_item", { title: `Item ${n}` }),
+      ),
+    );
+
+    expect(results.filter((result) => result.isError !== true)).toHaveLength(2);
   });
 
   test("adds an item as a feature when the kind is left out", async () => {
