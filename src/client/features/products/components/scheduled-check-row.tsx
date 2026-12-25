@@ -98,7 +98,7 @@ function RowSummary({
 function RowTexts({ row }: { row: ProductScheduledCheckRow }) {
   const command = row.registration?.run ?? row.setting?.approvedCommand;
   return (
-    <dl className="grid gap-2 pt-1 pr-4 pb-3 pl-11">
+    <dl className="flex flex-col gap-2 pt-1 pr-4 pb-3 pl-11">
       {command !== undefined && (
         <ScheduledCheckText label="コマンド" text={command} mono />
       )}
@@ -116,7 +116,7 @@ function RowTexts({ row }: { row: ProductScheduledCheckRow }) {
             : scheduledCheckSettingText(row.setting)}
         </dd>
       </div>
-      <ScheduledCheckResults results={row.results} />
+      <ScheduledCheckResults row={row} />
     </dl>
   );
 }

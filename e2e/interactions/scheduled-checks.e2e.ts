@@ -125,6 +125,10 @@ async function recordTops(target: Locator): Promise<() => Promise<number[]>> {
   return () => recorder.evaluate(({ stop }) => stop());
 }
 
+function topOf(target: Locator): Promise<number> {
+  return target.evaluate((element) => element.getBoundingClientRect().top);
+}
+
 // 位置が上へ、途中を通って移ったことを確かめる。
 function expectGlide(tops: readonly number[]): void {
   const from = tops[0] ?? 0;
@@ -186,6 +190,7 @@ test("deciding how a check runs saves the schedule and approves the command", as
     row.getByText("切れたリンクを、今の URL に直してください。"),
   ).toBeVisible();
   await expect(row).toHaveAccessibleDescription("まだ設定していません");
+  await expect(row.getByText("最近の結果")).toHaveCount(0);
 
   await row.getByRole("button", { name: "流し方を設定" }).click();
   const dialog = page.getByRole("dialog", { name: "定期の確認の設定" });
@@ -209,6 +214,9 @@ test("deciding how a check runs saves the schedule and approves the command", as
 
   await expect(dialog).toBeHidden({ timeout: CONFIG_READ_MS });
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
+  // 流し方を決めると、まだ流していないことが出る。
+  await expect(row.getByText("最近の結果")).toBeVisible();
+  await expect(row.getByText("まだ流していません")).toBeVisible();
   await page.reload();
   await expect(row).toHaveAccessibleDescription("入（毎月31日 7:30）");
 });
@@ -654,21 +662,31 @@ test("the list below glides when the results go with a deleted setting and come 
   factory,
   page,
 }) => {
+  // 押すときに画面が流れると、下の行の動きと見分けられないので、流れない高さにする。
+  await page.setViewportSize({ width: 1280, height: 1600 });
   const row = await openRow(page, factory.url, "依存の脆弱性");
   const results = row.getByRole("listitem");
   await expect(results).toHaveCount(4);
   const below = rowOf(page, "行末の空白");
 
   const stopLeaving = await recordTops(below);
+  const topBefore = await topOf(below);
   await row.getByRole("button", { name: "設定を削除" }).press("Enter");
   await expect(results).toHaveCount(0);
-  await expect(row.getByText("まだ流していません")).toBeVisible();
+  // 流したことがあるので、項目ごと消え、「まだ流していません」とは言わない。
+  await expect(row.getByText("最近の結果")).toHaveCount(0);
+  await expect(row.getByText("まだ流していません")).toHaveCount(0);
   expectGlide(await stopLeaving());
 
   const stopReturning = await recordTops(below);
+  const topWithout = await topOf(below);
   await page.getByRole("button", { name: "元に戻す" }).press("Enter");
   await expect(results).toHaveCount(4, { timeout: CONFIG_READ_MS });
+  await expect(row.getByText("最近の結果")).toBeVisible();
   await expect(row.getByText("まだ流していません")).toHaveCount(0);
+  // 項目は動きの初めから見えるので、下の行が元の位置へ戻り終えるのを待つ。
+  expect(topWithout).toBeLessThan(topBefore);
+  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
   expectGlide((await stopReturning()).toReversed());
 });
 
