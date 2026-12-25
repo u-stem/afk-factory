@@ -17,6 +17,13 @@
       "run": "betterleaks git --config src/server/infrastructure/betterleaks/rules.toml --ignore-file .betterleaksignore --validate=false --analyze=false --redact"
     }
   ],
+  "scheduledChecks": [
+    {
+      "name": "依存の脆弱性",
+      "run": "bun audit",
+      "prompt": "`bun audit` が見つけた脆弱性のある依存を、直った版へ上げてください。\n\n- 先に `docs/development/dependencies.md` を読む\n- 版を固定した依存を上げるときは、その文書の確認方法をすべて通す\n- 間接の依存は、引き込む側を上げて直らなければ、`package.json` の `overrides` で固定する\n  - 理由、見直す時期、確認方法を、同じ文書に足す\n- 脆弱性を `bun audit` の除外で隠さない\n- 直った版がまだないものは、上げずに、そのことを報告する"
+    }
+  ],
   "mutation": { "run": "bun tools/mutation/main.ts" },
   "recording": { "run": "bun --no-install tools/recording/main.ts" },
   "protectedPaths": [
