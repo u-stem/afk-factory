@@ -72,7 +72,8 @@ type FailedViewOutcome = (typeof FAILED_VIEW_OUTCOMES)[number];
  * - `waiting`: 更新を予約して、動いている作業が終わるのを待っている。新しい作業は始めない
  * - `updating`: 更新が始まっている。`tag` は更新先で、分からなければ null
  * - `failed`: 最後の更新が失敗で終わった。`message` は理由で、分からなければ null。
- *   `retry` は、今すぐもう一度更新を始められるときの、更新先
+ *   `retry` は、今すぐもう一度更新を始められるときの、更新先。
+ *   `automaticNext` は、サーバーが自分で始める版が前の更新からの間隔を待っているときだけ付ける、その版と待ち終わる時刻(UTC のミリ秒)
  */
 export type UpdateView =
   | Exclude<UpdateStatus, { readonly kind: "available" }>
@@ -89,6 +90,10 @@ export type UpdateView =
       readonly to: UpdateVersion | null;
       readonly message: string | null;
       readonly retry: { readonly tag: string } | null;
+      readonly automaticNext?: {
+        readonly tag: string;
+        readonly notBeforeMs: number;
+      };
     };
 
 /**

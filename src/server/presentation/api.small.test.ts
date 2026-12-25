@@ -6130,6 +6130,52 @@ describe("GET /api/factory", () => {
       },
     ],
     [
+      "that waits under a failure, with the time as a string",
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: { tag: "v0.23.0" },
+        automaticNext: {
+          tag: "v0.23.0",
+          notBeforeMs: Date.parse("2026-12-25T06:20:00.000Z"),
+        },
+      },
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: { tag: "v0.23.0" },
+        automaticNext: {
+          tag: "v0.23.0",
+          notBefore: "2026-12-25T06:20:00.000Z",
+        },
+      },
+    ],
+    [
+      "under a failure, without a time when nothing waits",
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: null,
+      },
+      {
+        kind: "failed",
+        outcome: "refused",
+        from: null,
+        to: null,
+        message: null,
+        retry: null,
+      },
+    ],
+    [
       "without a time when there is nothing to wait for",
       { kind: "available", tag: "v0.22.0", blocker: null, automatic: true },
       { kind: "available", tag: "v0.22.0", blocker: null, automatic: true },

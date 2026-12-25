@@ -13,7 +13,7 @@ import { serverVersionText } from "@/shared/version-text";
  * 版は、サイドバーの上端と同じ文字にする(`serverVersionText`)。分からないときは「不明」と出す。
  * 状態の文は、見張りが確かめた最後の結果と、画面から始めた更新の進み具合である。確かめた時刻、手動の確認ボタン、ダイアログは置かない。
  * 状態の文は読み上げの領域(`role="status"`)にする。押した後に替わる文を、読み上げるため。
- * 理由があれば、文の次の行に出す。
+ * 理由があれば、文の次の行に出す。自動で始める次の版の文があれば、その次の行に出す。
  *
  * 操作(`action`)は、文の下に置く。操作の置き場(`display.slot`)は、操作がない間も高さを取る。
  * 更新を始める、待つ、更新中、失敗の間で、操作が出入りしても、行の高さが跳ねないため。
@@ -47,6 +47,11 @@ export function VersionRow({
           {display.reason !== null && (
             <span className="mt-1 block">
               <Phrases text={display.reason} />
+            </span>
+          )}
+          {display.next !== null && (
+            <span className="mt-1 block">
+              <Phrases text={display.next} />
             </span>
           )}
         </p>

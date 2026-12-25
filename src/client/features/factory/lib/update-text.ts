@@ -81,6 +81,8 @@ export type UpdateDisplay = {
   readonly parts: TextPart[];
   /** 文の次の行に出す理由。なければ null。 */
   readonly reason: string | null;
+  /** 理由の次の行に出す、自動で始める次の版の文。失敗を示している間だけ使う。なければ null。 */
+  readonly next: string | null;
   /** 文の下に置く操作。置かなければ null。`start` は「更新する」、`cancel` は「取り消す」。 */
   readonly action: "start" | "cancel" | null;
   /**
@@ -97,7 +99,7 @@ function sentence(
   parts: TextPart[],
   action: UpdateDisplay["action"] = null,
 ): UpdateDisplay {
-  return { parts, reason: null, action, slot: true };
+  return { parts, reason: null, next: null, action, slot: true };
 }
 
 /**
@@ -150,6 +152,7 @@ export function describeUpdate(
           plain(" で切り替わります。"),
         ],
         reason: null,
+        next: null,
         action: null,
         slot: false,
       };
@@ -179,8 +182,22 @@ export function describeUpdate(
     case "updating":
       return sentence([plain(updatingText(update.tag))]);
     case "failed":
-      return failed(update);
+      return failed(update, options);
   }
+}
+
+// 自動の更新が、前の更新からの間隔を待っている間の文。時刻がないときと、過ぎたときは null。
+function waitingSentence(
+  tag: string,
+  notBefore: string | undefined,
+  options: { readonly now: Date; readonly timeZone?: string },
+): string | null {
+  if (notBefore === undefined) return null;
+  const { now, timeZone } = options;
+  const at = new Date(notBefore);
+  return at > now
+    ? `${tag} があります。${formatReleaseTime(at, now, timeZone)} 以降に、作業の合間に更新します。`
+    : null;
 }
 
 // 新しい版があり、更新できるときの文。
@@ -199,12 +216,10 @@ function availableSentence(
 ): string {
   const { tag, automaticNotBefore } = update;
   if (options.autoUpdate && update.automatic === true) {
-    const { now, timeZone } = options;
-    const notBefore =
-      automaticNotBefore === undefined ? null : new Date(automaticNotBefore);
-    return notBefore !== null && notBefore > now
-      ? `${tag} があります。${formatReleaseTime(notBefore, now, timeZone)} 以降に、作業の合間に更新します。`
-      : `${tag} があります。作業の合間に更新します。`;
+    return (
+      waitingSentence(tag, automaticNotBefore, options) ??
+      `${tag} があります。作業の合間に更新します。`
+    );
   }
   return options.running
     ? `${tag} があります。進行中の作業が終わってから更新します。`
@@ -212,14 +227,31 @@ function availableSentence(
 }
 
 function plainText(text: string): UpdateDisplay {
-  return { parts: [plain(text)], reason: null, action: null, slot: false };
+  return {
+    parts: [plain(text)],
+    reason: null,
+    next: null,
+    action: null,
+    slot: false,
+  };
 }
 
 // 最後の更新が失敗したときの文。もう一度始められるときだけ、「更新する」を置く。
+// 自動の更新が入っていて、次の版が間隔を待っていれば、その版と、いつ以降に入るかも添える。
 function failed(
   update: Extract<Factory["update"], { kind: "failed" }>,
+  options: {
+    readonly autoUpdate: boolean;
+    readonly now: Date;
+    readonly timeZone?: string;
+  },
 ): UpdateDisplay {
   const action = update.retry === null ? null : "start";
+  const { automaticNext } = update;
+  const next =
+    options.autoUpdate && automaticNext !== undefined
+      ? waitingSentence(automaticNext.tag, automaticNext.notBefore, options)
+      : null;
   switch (update.outcome) {
     case "rolled-back": {
       const target = update.to === null ? "" : `${versionName(update.to)} に`;
@@ -228,6 +260,7 @@ function failed(
       return {
         parts: [plain(`${target}更新できませんでした。${back}戻しました。`)],
         reason: update.message,
+        next,
         action,
         slot: true,
       };
@@ -236,6 +269,7 @@ function failed(
       return {
         parts: [plain("更新できませんでした。")],
         reason: update.message,
+        next,
         action,
         slot: true,
       };
@@ -247,6 +281,7 @@ function failed(
           plain(" で確かめてください。"),
         ],
         reason: null,
+        next,
         action,
         slot: true,
       };

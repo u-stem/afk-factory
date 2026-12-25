@@ -1604,6 +1604,41 @@ describe("the interval between automatic updates", () => {
     expect(await w.run.view()).toEqual({ ...AVAILABLE, automatic: true });
   });
 
+  // v0.22.0 への更新が失敗して元の版に戻り、起こし直したサーバーが、その記録を読む。
+  const ROLLED_BACK = recordOf(START - HOUR, {
+    outcome: "rolled-back",
+    phase: "rollback",
+  });
+
+  test("says from when a newer release will start while the failure of the last update is shown", async () => {
+    const w = world({ ...WAITING, status: NEWER, lastTag: "v0.22.0" });
+    w.setRecord(ROLLED_BACK);
+
+    expect(await w.run.view()).toMatchObject({
+      kind: "failed",
+      retry: { tag: "v0.23.0" },
+      automaticNext: { tag: "v0.23.0", notBeforeMs: START + 2 * HOUR },
+    });
+  });
+
+  test.each<[string, Parameters<typeof world>[0]]>([
+    ["the release is the one that failed", { status: AVAILABLE }],
+    ["the interval is over", { lastEndedAtMs: START - 3 * HOUR }],
+    ["there is no new release", { status: { kind: "current" } }],
+  ])("adds nothing to a failure when %s", async (_name, overrides) => {
+    const w = world({
+      ...WAITING,
+      status: NEWER,
+      lastTag: "v0.22.0",
+      ...overrides,
+    });
+    w.setRecord(ROLLED_BACK);
+
+    const view = await w.run.view();
+
+    expect([view.kind, "automaticNext" in view]).toEqual(["failed", false]);
+  });
+
   test("says no time for a release that was already started", async () => {
     const w = world({ ...WAITING, lastTag: "v0.22.0" });
 

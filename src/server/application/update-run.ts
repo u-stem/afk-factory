@@ -275,10 +275,21 @@ export function createUpdateRun(deps: {
   };
 
   // 画面が示す状態にする。新しい版があるときは、自動で始めるかと、間隔を待つなら、待ち終わる時刻を添える。
+  // 失敗を示している間も、次の版が間隔を待っていれば、その版と時刻を添える。
   const present = (view: UpdateView): UpdateView => {
-    if (view.kind !== "available") return view;
-    if (automaticCandidate() === null) return { ...view, automatic: false };
-    const waitEndMs = intervalWaitEndMs(deps.clock.now().getTime());
+    if (view.kind !== "available" && view.kind !== "failed") return view;
+    const candidate = automaticCandidate();
+    const waitEndMs =
+      candidate === null ? null : intervalWaitEndMs(deps.clock.now().getTime());
+    if (view.kind === "failed") {
+      return candidate === null || waitEndMs === null
+        ? view
+        : {
+            ...view,
+            automaticNext: { tag: candidate.tag, notBeforeMs: waitEndMs },
+          };
+    }
+    if (candidate === null) return { ...view, automatic: false };
     return waitEndMs === null
       ? { ...view, automatic: true }
       : { ...view, automatic: true, automaticNotBeforeMs: waitEndMs };

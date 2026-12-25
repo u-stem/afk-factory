@@ -44,8 +44,29 @@ export function toGithubIntakeResponse(view: GithubIntakeView) {
   };
 }
 
-// 更新の状態は、そのまま返す。間隔を待ち終わる時刻だけ、ISO の文字列にする。待つものがなければ、付けない。
-function toUpdateResponse(update: UpdateView) {
+/**
+ * 更新の状態を、応答の形にする。間隔を待ち終わる時刻だけ、ISO の文字列にする。待つものがなければ、付けない。
+ *
+ * ファクトリーの状態(`GET /factory`)の `update` と、更新の予約(`POST /factory/update`)の答えが、同じ形を使う。
+ *
+ * @param update 更新の状態。
+ * @returns 応答の `update`。
+ */
+export function toUpdateResponse(update: UpdateView) {
+  if (update.kind === "failed") {
+    const { automaticNext, ...failed } = update;
+    return {
+      ...failed,
+      ...(automaticNext === undefined
+        ? {}
+        : {
+            automaticNext: {
+              tag: automaticNext.tag,
+              notBefore: new Date(automaticNext.notBeforeMs).toISOString(),
+            },
+          }),
+    };
+  }
   if (update.kind !== "available") return update;
   const { automaticNotBeforeMs, ...available } = update;
   return {

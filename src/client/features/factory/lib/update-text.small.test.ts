@@ -301,6 +301,36 @@ describe("the reason under the sentence", () => {
   });
 });
 
+describe("the next release under a failure", () => {
+  const NEXT = { tag: "v0.23.0", notBefore: "2026-12-25T06:20:00.000Z" };
+
+  test.each(["rolled-back", "refused", "unconfirmed"] as const)(
+    "says from when it updates, and keeps the button (%s)",
+    (outcome) => {
+      const shown = display(failed({ outcome, automaticNext: NEXT }), {
+        autoUpdate: true,
+      });
+
+      expect([shown.next, shown.action]).toEqual([
+        "v0.23.0 があります。15:20 以降に、作業の合間に更新します。",
+        "start",
+      ]);
+    },
+  );
+
+  test.each<[string, Factory["update"], boolean]>([
+    ["the switch is off", failed({ automaticNext: NEXT }), false],
+    ["no release waits", failed({}), true],
+    [
+      "the time has passed",
+      failed({ automaticNext: { ...NEXT, notBefore: NOW.toISOString() } }),
+      true,
+    ],
+  ])("is not given when %s", (_name, update, autoUpdate) => {
+    expect(display(update, { autoUpdate }).next).toBeNull();
+  });
+});
+
 describe("the action under the sentence", () => {
   test.each<[string, Factory["update"], "start" | "cancel" | null]>([
     [
