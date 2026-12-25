@@ -553,11 +553,22 @@ function setUp() {
     addUnreadJob: () => {
       unreadJob = true;
     },
-    // GitHub のコメントと、別の先頭のレビューの指摘を、並んでいる依頼に足す。
+    // GitHub のコメントと、レビューの指摘を、並んでいる依頼に足す。指摘は、渡さなければ、別の先頭のもの。
     addComment: () =>
       changeRequests.appendToQueued("item-1", [COMMENT_ENTRY], 50),
-    addFinding: () =>
-      changeRequests.appendToQueued("item-1", [FINDING_ENTRY], 50),
+    addFinding: (
+      reviewedHeadSha: string = FINDING_ENTRY.finding.reviewedHeadSha,
+    ) =>
+      changeRequests.appendToQueued(
+        "item-1",
+        [
+          {
+            ...FINDING_ENTRY,
+            finding: { ...FINDING_ENTRY.finding, reviewedHeadSha },
+          },
+        ],
+        50,
+      ),
     // ログを、GitHub が返さなくなる。
     expireLogs: () => {
       readable = false;
@@ -1095,12 +1106,27 @@ describe("a failure that the combination with the default branch caused", () => 
         const world = combined();
         await world.watch();
         world.askToResolve();
+        // 衝突なしに取り込むと、解消の依頼への答えは push の後に残るので、push の前の判定を確かめられない。
+        world.conflict();
         world.replyWith("fix", "answer");
         world.during(() => happens(world));
 
         await world.start();
 
         expect(world.pushes).toEqual([SEALED]);
+      });
+
+      test("fails next to a declined finding that the factory queued", async () => {
+        const world = combined();
+        await world.watch();
+        world.addFinding(FIRST_HEAD);
+        world.replyWith("fix", "decline");
+        world.during(() => happens(world));
+
+        await world.start();
+
+        expect(world.results()).toEqual([["failed", "review_state_unsafe"]]);
+        expect(world.pushes).toEqual([]);
       });
 
       test("fails when nobody asked for anything", async () => {
