@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   followsLoader,
   parseSettingInput,
+  typedSettings,
 } from "@/client/features/factory/lib/setting-input";
 
 describe("parseSettingInput", () => {
@@ -37,4 +38,24 @@ describe("followsLoader", () => {
       expect(followsLoader(text, previous)).toBe(expected);
     },
   );
+});
+
+describe("typedSettings", () => {
+  const SAVED = { budgetUsd: 10, timeLimitMinutes: 60 };
+
+  test("lays the typed numbers over the saved ones", () => {
+    expect(typedSettings(SAVED, { budgetUsd: "２.5" })).toEqual({
+      budgetUsd: 2.5,
+      timeLimitMinutes: 60,
+    });
+  });
+
+  test.each([
+    ["an empty text", ""],
+    ["a word", "ten"],
+    ["zero", "0"],
+    ["no text", undefined],
+  ])("keeps the saved number for %s", (_name, text) => {
+    expect(typedSettings(SAVED, { budgetUsd: text })).toEqual(SAVED);
+  });
 });

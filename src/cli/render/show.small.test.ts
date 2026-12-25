@@ -29,6 +29,10 @@ import type {
 import { REFUTATION_SAMPLE } from "@/shared/design-refutation.test-support";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import {
+  RUN_LIMIT_PLACE_TEXT,
+  STAGE_LIMIT_PLACE_TEXT,
+} from "@/shared/limit-place-text";
+import {
   incompleteReportText,
   NO_REREVIEW_AFTER_FIX_TEXT,
 } from "@/shared/next-step-text";
@@ -744,9 +748,10 @@ describe("renderDetail", () => {
         },
       });
 
-      expect(lines.at(-1)).toBe(
-        "  見送りました（実行の時間の残りが足りなかったため）",
-      );
+      expect(lines.slice(-2)).toEqual([
+        "  見送りました（1回の実行の残りの時間が足りなかったため）",
+        `  ${RUN_LIMIT_PLACE_TEXT}`,
+      ]);
     });
 
     test("prints the design of an old server that does not know the refutation", () => {
@@ -3257,6 +3262,21 @@ describe("renderDetail", () => {
 
     expect(lines.join("\n")).toContain(
       "金額の上限が足りず、設計を書けませんでした",
+    );
+  });
+
+  test("says where to change the limit that stopped the design", () => {
+    const failed = run({
+      result: "failed",
+      phase: "designing",
+      failureKind: "budget_exceeded",
+      limitStop: { stage: "design", limit: "budget", owner: "stage" },
+    });
+
+    const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
+
+    expect(lines.join("\n")).toContain(
+      `設計の工程の金額の上限に達しました。${STAGE_LIMIT_PLACE_TEXT}`,
     );
   });
 

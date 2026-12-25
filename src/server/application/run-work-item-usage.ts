@@ -11,6 +11,7 @@ import {
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { BUDGET_USED_UP_DETAIL_PREFIX } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import { ownerOf } from "@/server/domain/stage-cap";
 
 /**
  * 1つの実行の金額と動いた時間を数えるものを作る。
@@ -50,6 +51,15 @@ export function createRunUsage(
   let mainCostUsd = run.costUsd - othersCost();
   let activeMs = run.activeMs;
   let sessionId = run.sessionId;
+  // 直しの段が、この実行で使った分の合計。再開した実行は、前の分を引き継ぐ。
+  let fixSpent = run.fixStageSpent ?? { costUsd: 0, activeMs: 0 };
+  const addToFix = (costUsd: number, ms: number) => {
+    fixSpent = {
+      costUsd: fixSpent.costUsd + costUsd,
+      activeMs: fixSpent.activeMs + ms,
+    };
+    return { fixStageSpent: fixSpent };
+  };
   const timeLeft = (): number => {
     const left = settings.timeLimitMinutes * MS_PER_MINUTE - activeMs;
     if (left <= 0) {
@@ -133,6 +143,7 @@ export function createRunUsage(
               role,
               "budget",
               `${BUDGET_USED_UP_DETAIL_PREFIX}${cap.budgetUsd} for the ${role} session`,
+              ownerOf(cap, "budget"),
             );
           }
           bound.budget = capLeft <= left;
@@ -148,6 +159,7 @@ export function createRunUsage(
               role,
               "time",
               `used up the time limit of ${cap.timeMs} ms for the ${role} session`,
+              ownerOf(cap, "time"),
             );
           }
           bound.time = capLeft <= left;
@@ -161,17 +173,14 @@ export function createRunUsage(
         },
         capReached(limit) {
           if (!bound[limit]) return undefined;
-          return limit === "budget"
-            ? new SessionCapReached(
-                role,
-                limit,
-                `the ${role} session stopped at the budget of $${cap.budgetUsd} it was given`,
-              )
-            : new SessionCapReached(
-                role,
-                limit,
-                `the ${role} session stopped at the time limit of ${cap.timeMs} ms it was given`,
-              );
+          return new SessionCapReached(
+            role,
+            limit,
+            limit === "budget"
+              ? `the ${role} session stopped at the budget of $${cap.budgetUsd} it was given`
+              : `the ${role} session stopped at the time limit of ${cap.timeMs} ms it was given`,
+            ownerOf(cap, limit),
+          );
         },
         addAgent(outcome) {
           const session = current();
@@ -220,6 +229,7 @@ export function createRunUsage(
               "fix_findings",
               "budget",
               `${BUDGET_USED_UP_DETAIL_PREFIX}${cap.budgetUsd} for the stage`,
+              ownerOf(cap, "budget"),
             );
           }
           bound.budget = capLeft <= left;
@@ -233,6 +243,7 @@ export function createRunUsage(
               "fix_findings",
               "time",
               `used up the time limit of ${cap.timeMs} ms for the stage`,
+              ownerOf(cap, "time"),
             );
           }
           bound.time = capLeft <= left;
@@ -251,14 +262,18 @@ export function createRunUsage(
             limit === "budget"
               ? `the stage stopped at the budget of $${cap.budgetUsd} it was given`
               : `the stage stopped at the time limit of ${cap.timeMs} ms it was given`,
+            ownerOf(cap, limit),
           );
         },
         addAgent(outcome) {
           activeMs += outcome.durationMs;
+          const before = mainCostUsd;
           mainCostUsd = outcome.totalCostUsd ?? mainCostUsd;
+          // 直しの合計は、実行の合計と同じ書き込みで足す。間で止まったときに、食い違わないようにするため。
           deps.runs.update(run.id, {
             costUsd: mainCostUsd + othersCost(),
             activeMs,
+            ...addToFix(mainCostUsd - before, outcome.durationMs),
           });
         },
       };
@@ -274,8 +289,12 @@ export function createRunUsage(
         input.stop.signal,
         options.env,
       );
-      activeMs += deps.clock.now().getTime() - startedAt;
-      deps.runs.update(run.id, { activeMs });
+      const elapsedMs = deps.clock.now().getTime() - startedAt;
+      activeMs += elapsedMs;
+      deps.runs.update(run.id, {
+        activeMs,
+        ...(options.forFix === true ? addToFix(0, elapsedMs) : {}),
+      });
       // 止めたコマンドと時間切れのコマンドを、setup や検証の失敗と取り違えないようにする。
       input.stop.check();
       timeLeft();

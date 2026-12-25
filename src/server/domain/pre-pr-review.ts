@@ -3,6 +3,13 @@ import type {
   FindingLabel,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
+import {
+  lesserLimit,
+  LIMIT_STOP_REASONS,
+  type RunLeft,
+  shortageOf,
+  type StageLimit,
+} from "@/server/domain/stage-cap";
 
 /** PR 前のレビューの結果の値。レビューした(`reviewed`)、レビューを終えられなかった(`failed`)、レビューしなかった(`skipped`)。 */
 export const PRE_PR_REVIEW_OUTCOMES = [
@@ -28,9 +35,7 @@ export const PRE_PR_REVIEW_SKIP_REASONS = [
  * レビューを終えられなかった理由の値。
  *
  * - `diff_unreadable`: レビューに渡す差分を読めなかった
- * - `budget_cap`: レビューの金額の上限(`PRE_PR_REVIEW_LIMITS.capUsd`)を使い切った
- * - `time_cap`: レビューの時間の上限(`PRE_PR_REVIEW_LIMITS.capMs`)を使い切った
- * - `run_limit`: 実行の金額か時間の上限を使い切った
+ * - `budget_cap`、`time_cap`、`run_budget`、`run_time`、`run_limit`: 上限に届いた(`LIMIT_STOP_REASONS`)
  * - `extension_mismatch`: 書いた拡張のファイルが、書いた後に変わっていた(起動の前の確かめ)。主のセッションの次の起動も、同じ確かめをする
  * - `agent_error`: エージェントの起動が、上限のほかの理由で終わらなかった
  * - `no_report`: 決まった形の報告を、2回頼んでも得られなかった
@@ -38,9 +43,7 @@ export const PRE_PR_REVIEW_SKIP_REASONS = [
  */
 export const PRE_PR_REVIEW_FAILURE_REASONS = [
   "diff_unreadable",
-  "budget_cap",
-  "time_cap",
-  "run_limit",
+  ...LIMIT_STOP_REASONS,
   "extension_mismatch",
   "agent_error",
   "no_report",
@@ -101,11 +104,13 @@ export function isPrePrReviewFailureReason(
 // 読み戻せなかった記録(`unreadable_record`)は、理由が分からないので、ここにない。何と書くかは、使う側が決める。
 const REASON_TEXTS = {
   empty_diff: "変更がなかったため",
-  budget_short: "実行の金額の残りが足りなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
+  budget_short: "1回の実行の残りの金額が足りなかったため",
+  time_short: "1回の実行の残りの時間が足りなかったため",
   diff_unreadable: "変更の差分を読めなかったため",
   budget_cap: "レビューの金額の上限に達したため",
   time_cap: "レビューの時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   extension_mismatch: "拡張のファイルが書いた後に変わっていたため",
   agent_error: "エージェントの起動が終わらなかったため",
@@ -129,11 +134,11 @@ export function prePrReviewReasonText(reason: KnownReason): string {
 }
 
 /**
- * PR 前のレビューの、金額と時間の上限。設定にはしない。
+ * PR 前のレビューの読み手1人の、金額と時間の上限の既定と、予備。上限は設定で変えられる(`stage-limits.ts`)。予備は設定にしない。
  *
  * `capUsd` と `capMs` は、レビューのセッションに掛ける上限で、実行の上限の内側で効く。
  * `reserveUsd` と `reserveMs` は、レビューの後に、PR の題と本文を書かせる分として、実行の残りに取っておく。
- * 実行の残りが、上限と予備の合計に足りないときは、レビューしない(`prePrReviewSkipReason`)。
+ * 実行の残りが、上限(既定より大きければ既定)と予備の合計に足りないときは、レビューしない(`prePrReviewSkipReason`)。
  */
 export const PRE_PR_REVIEW_LIMITS = {
   capUsd: 2,
@@ -147,19 +152,20 @@ export const PRE_PR_REVIEW_LIMITS = {
  *
  * 見送らないなら、レビューを頼む。理由が複数あるときは、差分、金額、時間の順に1つを返す。
  *
- * @param input `empty` は、レビューする差分が空か。`budgetLeftUsd` と `timeLeftMs` は、実行の金額と時間の残り。
+ * @param input `empty` は、レビューする差分が空か。`left` は、実行の金額と時間の残り。`limit` は、読み手1人の、効いている上限。
  * @returns 見送る理由。見送らないなら undefined。
  */
 export function prePrReviewSkipReason(input: {
   readonly empty: boolean;
-  readonly budgetLeftUsd: number;
-  readonly timeLeftMs: number;
+  readonly left: RunLeft;
+  readonly limit: StageLimit;
 }): PrePrReviewSkipReason | undefined {
-  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
   if (input.empty) return "empty_diff";
-  if (input.budgetLeftUsd < capUsd + reserveUsd) return "budget_short";
-  if (input.timeLeftMs < capMs + reserveMs) return "time_short";
-  return undefined;
+  return shortageOf(
+    input.left,
+    [lesserLimit(input.limit, PRE_PR_REVIEW_LIMITS)],
+    PRE_PR_REVIEW_LIMITS,
+  );
 }
 
 /** PR 前のレビューの記録のうち、結果によらない欄。 */

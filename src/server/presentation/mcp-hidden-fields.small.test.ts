@@ -8,6 +8,7 @@ import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { Metrics } from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
+import { STAGE_LIMIT_KEYS } from "@/server/domain/stage-limits";
 import {
   factoryStatus,
   githubIntakeState,
@@ -305,6 +306,9 @@ const MODEL_CALLS: Metrics["modelCalls"] = {
 const MODEL_SETTING_HIDDEN =
   "It decides which model and effort the agent runs on, and so what a run costs, so the user changes it on the screen only (docs/development/entries.md).";
 
+const LIMIT_STOP_HIDDEN =
+  "Which limit stopped the stage of a document; it only helps the user to change the setting, which this entry neither returns nor changes (docs/development/entries.md).";
+
 const SETTING_HIDDEN =
   "A money or limit setting. The user changes it on the screen only (docs/reference/mcp.md).";
 
@@ -361,6 +365,7 @@ const CASES: readonly Case[] = [
     hidden: {
       originRunId:
         "A hint for the row on the screen; the caller reads originRunId in the runs of the item instead.",
+      limitStop: LIMIT_STOP_HIDDEN,
     },
   },
   {
@@ -469,6 +474,7 @@ const CASES: readonly Case[] = [
       failedCheck:
         "A name from the repository's config; written by the repository.",
       sessionId: "The session of the agent; not for the caller.",
+      limitStop: LIMIT_STOP_HIDDEN,
       extensions:
         "Names of the repository's extensions; written by the repository.",
       recording:
@@ -529,6 +535,8 @@ const CASES: readonly Case[] = [
       inputQueuedCount:
         "A hint for the screen to keep refreshing while answered stops wait for a slot; no use for the caller.",
       fixLimit: SETTING_HIDDEN,
+      limitDefaults:
+        "The defaults and the ranges of the limits of the stages; they only go with the settings, which this entry does not return (docs/development/entries.md).",
       issueLabelSuffix:
         "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       defaultCommitSignature:
@@ -583,6 +591,9 @@ const CASES: readonly Case[] = [
         "It decides how long the automatic update waits, so a caller that could change it would hurry or delay the update silently, and the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
+      ...Object.fromEntries(
+        STAGE_LIMIT_KEYS.map((key) => [key, SETTING_HIDDEN]),
+      ),
       usageThresholdPercent: SETTING_HIDDEN,
       weeklyUsageThresholdPercent: SETTING_HIDDEN,
       reviewBacklogLimit: SETTING_HIDDEN,

@@ -2,10 +2,10 @@ import { readCiLinks } from "@/server/application/held-ci-files";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   type AgentSession,
-  leftOf,
+  limitStopOf,
   type RunContext,
   RunFailure,
-  SessionCapReached,
+  runLeftOf,
 } from "@/server/application/run-work-item-context";
 import {
   findingAnswersPrompt,
@@ -20,14 +20,20 @@ import { scanCommits } from "@/server/application/scan-before-push";
 import { isCiFile } from "@/server/domain/ci-files";
 import {
   decisionsOf,
-  PRE_PR_FIX_LIMITS,
   type PrePrFindingDraft,
-  prePrFixBudget,
+  prePrFixCap,
   prePrFixSkipReason,
   type PrePrFixStopReason,
 } from "@/server/domain/pre-pr-review-fix";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
+import { minus, type Spend } from "@/server/domain/review-readers";
 import type { FailureKind } from "@/server/domain/run";
+import {
+  type GrantedCap,
+  LIMIT_KINDS,
+  limitStopReason,
+  ownerOf,
+} from "@/server/domain/stage-cap";
 import { FIXING_FINDINGS_LAUNCH } from "@/server/domain/work-log";
 
 // 指摘ごとの答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
@@ -36,22 +42,30 @@ const MAX_ASKS = 2;
 // 直した後の検証で、直させてよい数える直しの回数。1回だけである(#216 の、終わらない見直しを避けるため)。
 const VERIFY_FIXES = 1;
 
-// 実行が、いままでに使った金額と時間。直しの費用は、始める前との差で数える。
-function spentOf(context: RunContext): {
-  readonly costUsd: number;
-  readonly activeMs: number;
-} {
+// この実行の直しが、いままでに使った金額と時間の合計。中断の前の分も含む。
+function fixSpentOf(context: RunContext): Spend {
   const row = context.deps.runs.findById(context.run.id) ?? context.run;
-  return { costUsd: row.costUsd, activeMs: row.activeMs };
+  return row.fixStageSpent ?? { costUsd: 0, activeMs: 0 };
+}
+
+// 直しの記録1件の費用。実行の直しの合計から、終えた記録が持つ分を引く。中断して消した記録の分は、次の記録に入る。
+function unrecordedSpend(context: RunContext): Spend {
+  const spent = context.deps.prePrReviews
+    .listFixesByRun(context.run.id)
+    .reduce<Spend>(
+      (left, fix) => (fix.state === "finished" ? minus(left, fix) : left),
+      fixSpentOf(context),
+    );
+  return {
+    costUsd: Math.max(0, spent.costUsd),
+    activeMs: Math.max(0, spent.activeMs),
+  };
 }
 
 // 失敗の種類から、直しの理由を決める。
-// 上限は上限、エージェントの起動の失敗はエージェントの失敗、ほかは、直した後の検証が通らなかった(検証の種類)ものとする。
+// 上限で止まった失敗は、先に分けてある(`limitStopOf`)。エージェントの起動の失敗はエージェントの失敗、ほかは、直した後の検証が通らなかった(検証の種類)ものとする。
 function reasonOfKind(kind: FailureKind): PrePrFixStopReason {
   switch (kind) {
-    case "budget_exceeded":
-    case "time_exceeded":
-      return "run_limit";
     case "agent_error":
     case "extension_mismatch":
       return "agent_error";
@@ -63,9 +77,8 @@ function reasonOfKind(kind: FailureKind): PrePrFixStopReason {
 // 起動の例外のうち、コミットを残さずに進めるもの。実行の上限か、直しの上限か、エージェントの誤り。
 // 一時停止、中止、利用の上限などは、undefined を返し、呼ぶ側が、そのまま通す。
 function stopReasonOf(error: unknown): PrePrFixStopReason | undefined {
-  if (error instanceof SessionCapReached) {
-    return error.limit === "budget" ? "budget_cap" : "time_cap";
-  }
+  const limit = limitStopOf(error);
+  if (limit !== undefined) return limit;
   if (error instanceof RunFailure) return reasonOfKind(error.kind);
   return undefined;
 }
@@ -99,6 +112,19 @@ async function branchAfterFix(
   }
 }
 
+// 検証のコマンドの時間も、直しの合計に足す。
+function countingFix(context: RunContext): RunContext {
+  const { usage } = context;
+  return {
+    ...context,
+    usage: {
+      ...usage,
+      runCommand: (command, options) =>
+        usage.runCommand(command, { ...options, forFix: true }),
+    },
+  };
+}
+
 // 直した後の検証と、直しのコミットだけの走査。通れば、検証した新しい先頭を返す。
 // 直しのコミット(検証したコミットから、新しい先頭まで)が、CI のファイルを変えたか、秘密の値を持つか、走査できなければ、残さない。
 async function checkFix(
@@ -111,7 +137,7 @@ async function checkFix(
   const { deps, run } = context;
   let checked: Verified;
   try {
-    checked = await verifyWithFixes(context, {
+    checked = await verifyWithFixes(countingFix(context), {
       own: true,
       maxFixes: VERIFY_FIXES,
       session,
@@ -190,14 +216,12 @@ async function attempt(
   verified: Verified,
   findings: readonly ReviewFinding[],
   state: { drafts: readonly PrePrFindingDraft[] | undefined },
+  cap: GrantedCap,
 ): Promise<
   { readonly kept: Verified } | { readonly stopped: PrePrFixStopReason | null }
 > {
   const { deps } = context;
-  const session = context.cappedSession({
-    budgetUsd: prePrFixBudget(context.usage.budgetLeft()),
-    timeMs: PRE_PR_FIX_LIMITS.capMs,
-  });
+  const session = context.cappedSession(cap);
   await session.work(
     fixFindingsPrompt(findings, () => deps.ids.generate()),
     "build",
@@ -251,10 +275,19 @@ export async function settleInterruptedFix(context: RunContext): Promise<void> {
       reason: "interrupted",
       fixedHeadSha: null,
       findings: decisionsOf(count, undefined, "interrupted"),
-      costUsd: 0,
-      activeMs: 0,
+      ...unrecordedSpend(context),
     });
   }
+}
+
+// 中断の前の直しが、工程の上限を使い切っていれば、その理由。実行の残りの不足は、始める条件(`prePrFixSkipReason`)が見る。
+function usedUp(cap: GrantedCap): PrePrFixStopReason | undefined {
+  const spent = LIMIT_KINDS.find(
+    (kind) =>
+      ownerOf(cap, kind) === "stage" &&
+      (kind === "budget" ? cap.budgetUsd : cap.timeMs) <= 0,
+  );
+  return spent === undefined ? undefined : limitStopReason(spent, "stage");
 }
 
 /**
@@ -263,7 +296,8 @@ export async function settleInterruptedFix(context: RunContext): Promise<void> {
  * レビューが指摘を見つけた(`reviewed` で、指摘が1件以上)、検証済みのコミットだけが対象である。そのコミットの直しの記録があれば、何もしない。
  * 実行の残りが、直しを始めるのに要る分と予備の合計に足りなければ、直さず、直せなかったことを記録する(`prePrFixSkipReason`)。
  * 直すときは、エージェントを起こす前に、途中の行を書く。その後、主のセッションを続けて、指摘を渡し(`fixFindingsPrompt`)、指摘ごとの答えを書かせる(`findingAnswersPrompt`)。
- * 直す段の全体に、金額と時間の上限(`PRE_PR_FIX_LIMITS`)を掛ける。
+ * 直す段の全体に、金額と時間の上限(`RunContext.stageLimits` の `prePrFix`)を掛ける。中断して再開した分も、同じ実行のほかの直しの分も、合わせて数える(`prePrFixCap`)。
+ * 使った分が、もう上限に届いていれば、途中の行を書かずに、上限で止まったことを記録する。
  *
  * 直した後のコミットは、検証を全部もう一度流す。通らなければ、同じセッションに1回だけ直させる(`verifyWithFixes`)。
  * 通らなければ、検証したコミットに戻す。通っても、直しのコミットが CI のファイルを変えたか、秘密の値を持つか、走査できなければ、戻す。
@@ -297,24 +331,18 @@ export async function fixPrePrFindings(
     return undefined;
   }
   const startedAt = deps.clock.now();
-  const before = spentOf(context);
   const finish = (result: {
     readonly drafts: readonly PrePrFindingDraft[] | undefined;
     readonly stopped: PrePrFixStopReason | null;
     readonly kept: Verified | undefined;
   }) => {
-    const after = spentOf(context);
-    const spent = {
-      costUsd: Math.max(0, after.costUsd - before.costUsd),
-      activeMs: Math.max(0, after.activeMs - before.activeMs),
-    };
     const base = {
       runId: run.id,
       headSha: head,
       createdAt: startedAt,
       state: "finished" as const,
       findings: decisionsOf(findings.length, result.drafts, result.stopped),
-      ...spent,
+      ...unrecordedSpend(context),
     };
     deps.prePrReviews.finishFix(
       result.kept === undefined
@@ -337,10 +365,10 @@ export async function fixPrePrFindings(
       );
     }
   };
-  const skipped = prePrFixSkipReason({
-    budgetLeftUsd: leftOf(() => context.usage.budgetLeft()),
-    timeLeftMs: leftOf(() => context.usage.timeLeft()),
-  });
+  const limit = context.stageLimits.prePrFix;
+  const left = runLeftOf(context);
+  const cap = prePrFixCap(limit, fixSpentOf(context), left);
+  const skipped = usedUp(cap) ?? prePrFixSkipReason(left, limit);
   if (skipped !== undefined) {
     finish({ drafts: undefined, stopped: skipped, kept: undefined });
     return undefined;
@@ -357,7 +385,7 @@ export async function fixPrePrFindings(
   };
   let result: { kept: Verified } | { stopped: PrePrFixStopReason | null };
   try {
-    result = await attempt(context, verified, findings, state);
+    result = await attempt(context, verified, findings, state, cap);
   } catch (error) {
     const reason = stopReasonOf(error);
     if (reason === undefined) throw error;

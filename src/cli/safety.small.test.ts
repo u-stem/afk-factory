@@ -110,6 +110,7 @@ const LIST = {
         fixCount: 0,
         result: "succeeded",
         failureKind: null,
+        limitStop: null,
         startedAt: "2026-12-07T03:00:00.000Z",
         prNumber: 12,
         prUrl: "https://github.com/acme/store-web/pull/12",

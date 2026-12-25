@@ -61,7 +61,7 @@ describe("mockupSkipReason", () => {
     ["too little time", { ...ENOUGH, timeMs: 1 }, "time_short"],
     ["too little of both", { budgetUsd: 1, timeMs: 1 }, "budget_short"],
   ] as const)("answers for %s", (_name, left, expected) => {
-    expect(mockupSkipReason(left)).toBe(expected);
+    expect(mockupSkipReason(left, MOCKUP_LIMITS)).toBe(expected);
   });
 });
 

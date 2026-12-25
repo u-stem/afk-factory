@@ -54,6 +54,7 @@ import type { FieldError } from "@/server/domain/validation";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { WorkLog, WorkLogEntry } from "@/shared/api-types";
+import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
@@ -1040,6 +1041,7 @@ describe("GET /api/work-items", () => {
               fixCount: 1,
               result: "failed",
               failureKind: "checks_failed",
+              limitStop: null,
               startedAt: "2026-12-04T09:00:00.000Z",
               prNumber: 7,
               prUrl: "https://github.com/acme/blog/pull/7",
@@ -6100,10 +6102,12 @@ describe("GET /api/factory", () => {
           readinessModel: null,
           commitSignature:
             "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+          ...LIMIT_DEFAULTS.values,
         },
         issueLabelSuffix: "-agent",
         defaultCommitSignature:
           "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+        limitDefaults: LIMIT_DEFAULTS,
         login: {
           loggedIn: true,
           expiresAt: "2026-12-04T09:40:00.000Z",
@@ -6684,6 +6688,7 @@ describe("GET /api/work-items/:id/runs", () => {
             fixCount: 1,
             result: "failed",
             failureKind: "publish_failed",
+            limitStop: null,
             failureDetail: "rejected",
             failedCheck: null,
             startedAt: "2026-12-04T09:00:00.000Z",

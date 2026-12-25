@@ -1289,6 +1289,7 @@ function ProductSettingsRoute() {
     <ProductSettingsPage
       key={product.id}
       product={product}
+      factory={rootRoute.useLoaderData<typeof router>().factory}
       scheduledChecks={scheduledChecks}
       focusRepository={repository}
     />

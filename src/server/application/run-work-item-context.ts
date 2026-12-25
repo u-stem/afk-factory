@@ -98,9 +98,22 @@ import type { LocalNames } from "@/server/domain/local-names";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { ReviewAspect } from "@/server/domain/review-aspect";
-import type { FailureKind, RunPhase } from "@/server/domain/run";
+import {
+  type FailureKind,
+  limitKindOf,
+  type RunPhase,
+} from "@/server/domain/run";
 import type { RunKind } from "@/server/domain/run-kind";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import {
+  type GrantedCap,
+  type LimitKind,
+  type LimitOwner,
+  type LimitStopReason,
+  limitStopReason,
+  type RunLeft,
+} from "@/server/domain/stage-cap";
+import type { StageLimits } from "@/server/domain/stage-limits";
 import type { MethodFile } from "@/server/domain/stage-methods";
 import type { WorkItem } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
@@ -375,12 +388,16 @@ export class RunFailure extends Error {
   readonly kind: FailureKind;
   /** 残りの金額が足りず、直しを始めずに終わった失敗か。入力待ちの止まりの事実に残す(`InputRequestFacts.fixNotStarted`)。 */
   readonly fixNotStarted: boolean;
+  /** 金額か時間の上限の失敗で、届いた上限の持ち主。ほかの失敗では意味を持たない。 */
+  readonly limitOwner: LimitOwner;
 
   constructor(
     kind: FailureKind,
     detail: string,
     options: {
       readonly fixNotStarted?: boolean;
+      /** 上限の失敗で、届いた上限の持ち主。省くと、1回の実行の上限である。 */
+      readonly limitOwner?: LimitOwner;
       /** 元の例外。失敗を受け止めて先へ進む所が、故障と、設計どおりの見送りを見分けるために渡す。 */
       readonly cause?: unknown;
     } = {},
@@ -391,6 +408,7 @@ export class RunFailure extends Error {
     );
     this.kind = kind;
     this.fixNotStarted = options.fixNotStarted === true;
+    this.limitOwner = options.limitOwner ?? "run";
   }
 }
 
@@ -404,20 +422,46 @@ export type CappedSession = SecondarySessionRole | "fix_findings";
  *
  * 実行の上限を使い切ったときの `RunFailure` とは、別の例外である。呼ぶ側が、この例外だけを受けて、実行を進められるようにするため。
  * 実行の上限が先に尽きたときは、この例外ではなく `RunFailure` になる。
+ * 渡した上限が、実行の残りで狭めたものだったときも、この例外である。`owner` が、どちらの上限かを言う。
  * 受けなければ、`settle` が、同じ種類の上限の失敗(`budget_exceeded`、`time_exceeded`)にする。
  */
 export class SessionCapReached extends Error {
   /** 上限を使い切ったセッションの役割。主のセッションに掛けた、直す段だけの上限は、`fix_findings` である。 */
   readonly role: CappedSession;
   /** 使い切った上限。金額(`budget`)か、時間(`time`)か。 */
-  readonly limit: "budget" | "time";
+  readonly limit: LimitKind;
+  /** 使い切った上限の持ち主。工程の上限(`stage`)か、実行の残りで狭めた額(`run`)か。 */
+  readonly owner: LimitOwner;
 
-  constructor(role: CappedSession, limit: "budget" | "time", detail: string) {
+  constructor(
+    role: CappedSession,
+    limit: LimitKind,
+    detail: string,
+    owner: LimitOwner = "stage",
+  ) {
     super(detail);
     this.name = "SessionCapReached";
     this.role = role;
     this.limit = limit;
+    this.owner = owner;
   }
+}
+
+/**
+ * 上限で止まった起動の例外を、失敗にしない工程が記録する理由にする。
+ *
+ * @param error 起動が投げた例外。
+ * @returns 工程の上限か、1回の実行の上限の理由。上限で止まったのでなければ undefined。
+ */
+export function limitStopOf(error: unknown): LimitStopReason | undefined {
+  if (error instanceof SessionCapReached) {
+    return limitStopReason(error.limit, error.owner);
+  }
+  if (!(error instanceof RunFailure)) return undefined;
+  const limit = limitKindOf(error.kind);
+  return limit === undefined
+    ? undefined
+    : limitStopReason(limit, error.limitOwner);
 }
 
 /**
@@ -623,7 +667,7 @@ export type SessionUsage = {
  * 数えるのは、役割の合計である。新しいセッションで始め直した後も、終えたセッションの分を含む。
  * 値は、有限の数でなければならない。そうでなければ、開くときに例外を投げる。
  */
-type SessionCap = {
+type SessionCap = Pick<GrantedCap, "runBound"> & {
   /** その役割の費用の合計の上限(米ドル)。 */
   readonly budgetUsd?: number;
   /** その役割の起動に使える時間の合計の上限(ミリ秒)。 */
@@ -681,6 +725,7 @@ export type RunUsage = SessionUsage & {
    * 検証のコマンドは、段の上限では止めない。コマンドの制限時間は、実行の残りである。段の上限は、次の起動を渡すときに確かめる。
    * セッションの ID と、費用の置き換えは、主のセッションと同じに扱う。
    * 実行の上限を先に確かめる(実行の上限の `RunFailure` は、そのまま投げる)。段の上限を使い切ると、`SessionCapReached`(役割は `fix_findings`)を投げる。
+   * 起動が終わるたびに、使った分を、実行の直しの合計(`Run.fixStageSpent`)にも足す。再開した実行が、直しの上限の1回分を新しく使わないためである。
    *
    * @param cap 上限。値は有限の数であること。
    * @returns 上限を重ねた、主のセッションの数えるもの。
@@ -693,7 +738,7 @@ export type RunUsage = SessionUsage & {
    * コマンドには、時間の上限の残りだけを渡す。流した後に残りがなければ、`time_exceeded` の `RunFailure` を投げる。
    *
    * @param command シェルに渡すコマンドの文字列。
-   * @param options `timeoutMs` は、このコマンドの制限時間。実行の残りのほうが短ければ、残りを使う。`env` は、足す環境変数。
+   * @param options `timeoutMs` は、このコマンドの制限時間。実行の残りのほうが短ければ、残りを使う。`env` は、足す環境変数。`forFix` が真なら、かかった時間を、実行の直しの合計にも足す。
    * @returns 成功したかと、出力の末尾。制限時間で止めたときは、`timedOut` が真になる。
    */
   runCommand(
@@ -701,17 +746,13 @@ export type RunUsage = SessionUsage & {
     options?: {
       readonly timeoutMs?: number;
       readonly env?: Readonly<Record<string, string>>;
+      readonly forFix?: boolean;
     },
   ): Promise<{ ok: boolean; output: string; timedOut?: boolean }>;
 };
 
 /** 主のセッションの、ある段だけに掛ける、金額と時間の上限。 */
-export type StageCap = {
-  /** 段の金額の上限(米ドル)。 */
-  readonly budgetUsd: number;
-  /** 段の時間の上限(ミリ秒)。 */
-  readonly timeMs: number;
-};
+export type StageCap = GrantedCap;
 
 /** 実行が読む、プロダクトの拡張リポジトリと、準備のときに決めたコミット。 */
 export type PinnedExtension = {
@@ -861,6 +902,8 @@ export type RunContext = {
   /** この実行に渡した手法のファイル。差し替えたものは、差し替えた後の中身である。 */
   readonly methods: readonly MethodFile[];
   readonly usage: RunUsage;
+  /** 工程ごとの、金額と時間の上限。始めたか再開したときの設定の写しで、途中で設定を変えても変わらない。 */
+  readonly stageLimits: StageLimits;
   /** 主のセッション。実行の最初の起動から、続きの起動まで、同じセッションを続ける。 */
   readonly session: AgentSession;
   /**
@@ -994,6 +1037,18 @@ export function leftOf(read: () => number): number {
     if (error instanceof RunFailure) return 0;
     throw error;
   }
+}
+
+/**
+ * 実行の金額と時間の残りを読む。使い切っていれば 0。
+ *
+ * @param context 実行。
+ */
+export function runLeftOf({ usage }: Pick<RunContext, "usage">): RunLeft {
+  return {
+    budgetUsd: leftOf(() => usage.budgetLeft()),
+    timeMs: leftOf(() => usage.timeLeft()),
+  };
 }
 
 /**

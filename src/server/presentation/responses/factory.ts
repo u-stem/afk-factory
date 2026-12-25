@@ -5,6 +5,11 @@ import type {
 } from "@/server/application/github-intake-status";
 import { COMMIT_TRAILER } from "@/server/domain/commit-signature";
 import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
+import {
+  DEFAULT_STAGE_LIMIT_SETTINGS,
+  STAGE_LIMIT_RANGES,
+  STAGE_STARTS,
+} from "@/server/domain/stage-limits";
 import type { UpdateView } from "@/server/domain/update-run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import { toAwayViewResponse } from "@/server/presentation/responses/away";
@@ -108,11 +113,36 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       textModel: settings.textModel,
       readinessModel: settings.readinessModel,
       commitSignature: settings.commitSignature,
+      // 工程ごとの上限。
+      requirementsBudgetUsd: settings.requirementsBudgetUsd,
+      requirementsTimeMinutes: settings.requirementsTimeMinutes,
+      designBudgetUsd: settings.designBudgetUsd,
+      designTimeMinutes: settings.designTimeMinutes,
+      refutationBudgetUsd: settings.refutationBudgetUsd,
+      refutationTimeMinutes: settings.refutationTimeMinutes,
+      refutationAnswerBudgetUsd: settings.refutationAnswerBudgetUsd,
+      refutationAnswerTimeMinutes: settings.refutationAnswerTimeMinutes,
+      mockupBudgetUsd: settings.mockupBudgetUsd,
+      mockupTimeMinutes: settings.mockupTimeMinutes,
+      prePrReviewBudgetUsd: settings.prePrReviewBudgetUsd,
+      prePrReviewTimeMinutes: settings.prePrReviewTimeMinutes,
+      prePrReviewTotalBudgetUsd: settings.prePrReviewTotalBudgetUsd,
+      prePrReviewTotalTimeMinutes: settings.prePrReviewTotalTimeMinutes,
+      prePrFixBudgetUsd: settings.prePrFixBudgetUsd,
+      prePrFixTimeMinutes: settings.prePrFixTimeMinutes,
+      claimCheckBudgetUsd: settings.claimCheckBudgetUsd,
+      claimCheckTimeMinutes: settings.claimCheckTimeMinutes,
     },
     // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
     issueLabelSuffix: ISSUE_LABEL_SUFFIX,
     // コミットの署名の既定の値。設定ではないので、`settings` には入れない。画面が、既定に戻すときに欄へ入れるために読む。
     defaultCommitSignature: COMMIT_TRAILER,
+    // 工程ごとの上限の、既定の値と範囲と、工程を始めるのに要る残りの材料。画面が、変えた印、誤りの文、始められない組の知らせに使う。値を画面に写さないためである。
+    limitDefaults: {
+      values: DEFAULT_STAGE_LIMIT_SETTINGS,
+      ranges: STAGE_LIMIT_RANGES,
+      starts: STAGE_STARTS,
+    },
     login: {
       loggedIn: login.loggedIn,
       expiresAt: toIsoOrNull(login.expiresAt),

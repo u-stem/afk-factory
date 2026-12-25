@@ -37,7 +37,7 @@ describe("DesignRefutationContent", () => {
     [
       "a failure",
       { ...EMPTY, outcome: "failed", reason: "budget_cap" },
-      "反証行えませんでした（金額の上限に達したため）",
+      "反証行えませんでした（設計の反証の金額の上限に達したため）設定の「エージェント」の「工程ごとの上限」で変えられます。",
     ],
   ])(
     "says the result of %s in a line that opens nothing",

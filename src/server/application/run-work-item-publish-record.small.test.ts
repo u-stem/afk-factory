@@ -366,6 +366,8 @@ describe("factoryRecord with a review that did not finish", () => {
     ["diff_unreadable", "変更の差分を読めなかったため"],
     ["budget_cap", "レビューの金額の上限に達したため"],
     ["time_cap", "レビューの時間の上限に達したため"],
+    ["run_budget", "1回の実行の金額の上限に達したため"],
+    ["run_time", "1回の実行の時間の上限に達したため"],
     ["run_limit", "実行の上限に達したため"],
     ["extension_mismatch", "拡張のファイルが書いた後に変わっていたため"],
     ["agent_error", "エージェントの起動が終わらなかったため"],
@@ -433,7 +435,7 @@ describe("factoryRecord with a review that did not finish", () => {
     ],
     [
       { outcome: "skipped", reason: "time_short" },
-      "PR を作ったとき、行いませんでした（実行の時間の残りが足りなかったため）",
+      "PR を作ったとき、行いませんでした（1回の実行の残りの時間が足りなかったため）",
     ],
   ] as const)(
     "keeps the line in the record that a revision writes, as of the creation of the pull request: %j",

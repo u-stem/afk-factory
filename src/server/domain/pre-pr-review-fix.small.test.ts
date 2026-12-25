@@ -13,7 +13,7 @@ import {
   PRE_PR_FIX_STOP_REASONS,
   type PrePrFindingDecision,
   type PrePrFindingDraft,
-  prePrFixBudget,
+  prePrFixCap,
   prePrFixSkipReason,
   type PrePrReviewFix,
   stopReasonText,
@@ -94,47 +94,90 @@ describe("prePrFixSkipReason", () => {
 
   test("starts when the budget and the time cover the least and the reserve", () => {
     expect(
-      prePrFixSkipReason({
-        budgetLeftUsd: leastUsd + reserveUsd,
-        timeLeftMs: capMs + reserveMs,
-      }),
+      prePrFixSkipReason(
+        {
+          budgetUsd: leastUsd + reserveUsd,
+          timeMs: capMs + reserveMs,
+        },
+        PRE_PR_FIX_LIMITS,
+      ),
     ).toBeUndefined();
   });
 
   test("skips when the budget is short of the least and the reserve", () => {
     expect(
-      prePrFixSkipReason({
-        budgetLeftUsd: leastUsd + reserveUsd - 0.01,
-        timeLeftMs: capMs + reserveMs,
-      }),
+      prePrFixSkipReason(
+        {
+          budgetUsd: leastUsd + reserveUsd - 0.01,
+          timeMs: capMs + reserveMs,
+        },
+        PRE_PR_FIX_LIMITS,
+      ),
     ).toBe("budget_short");
   });
 
   test("skips when the time is short of the cap and the reserve", () => {
     expect(
-      prePrFixSkipReason({
-        budgetLeftUsd: leastUsd + reserveUsd,
-        timeLeftMs: capMs + reserveMs - 1,
-      }),
+      prePrFixSkipReason(
+        {
+          budgetUsd: leastUsd + reserveUsd,
+          timeMs: capMs + reserveMs - 1,
+        },
+        PRE_PR_FIX_LIMITS,
+      ),
     ).toBe("time_short");
   });
 
   test("names the budget first when both are short", () => {
-    expect(prePrFixSkipReason({ budgetLeftUsd: 0, timeLeftMs: 0 })).toBe(
-      "budget_short",
-    );
+    expect(
+      prePrFixSkipReason({ budgetUsd: 0, timeMs: 0 }, PRE_PR_FIX_LIMITS),
+    ).toBe("budget_short");
   });
 });
 
-describe("prePrFixBudget", () => {
-  const { capUsd, leastUsd, reserveUsd } = PRE_PR_FIX_LIMITS;
+describe("prePrFixCap", () => {
+  const { capUsd, capMs, leastUsd, reserveUsd } = PRE_PR_FIX_LIMITS;
+  const NONE = { costUsd: 0, activeMs: 0 };
+  const PLENTY = { budgetUsd: 100, timeMs: 1000 * 60_000 };
 
   test("gives the cap when the run has plenty left", () => {
-    expect(prePrFixBudget(100)).toBe(capUsd);
+    expect(prePrFixCap(PRE_PR_FIX_LIMITS, NONE, PLENTY)).toEqual({
+      budgetUsd: capUsd,
+      timeMs: capMs,
+    });
   });
 
   test("keeps the reserve when the run cannot pay the cap", () => {
-    expect(prePrFixBudget(leastUsd + reserveUsd + 0.5)).toBe(leastUsd + 0.5);
+    expect(
+      prePrFixCap(PRE_PR_FIX_LIMITS, NONE, {
+        ...PLENTY,
+        budgetUsd: leastUsd + reserveUsd + 0.5,
+      }),
+    ).toEqual({
+      budgetUsd: leastUsd + 0.5,
+      timeMs: capMs,
+      runBound: ["budget"],
+    });
+  });
+
+  test("takes off what the fixes of the run already spent", () => {
+    expect(
+      prePrFixCap(
+        { capUsd: 6, capMs: 10 * 60_000 },
+        { costUsd: 3, activeMs: 4 * 60_000 },
+        { budgetUsd: 5, timeMs: 1000 * 60_000 },
+      ),
+    ).toEqual({ budgetUsd: 3, timeMs: 6 * 60_000 });
+  });
+
+  test("leaves nothing when the cap is used up", () => {
+    expect(
+      prePrFixCap(
+        PRE_PR_FIX_LIMITS,
+        { costUsd: capUsd, activeMs: capMs },
+        PLENTY,
+      ),
+    ).toEqual({ budgetUsd: 0, timeMs: 0 });
   });
 });
 

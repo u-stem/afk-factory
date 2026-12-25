@@ -967,7 +967,7 @@ describe("publish with the fix of the review findings", () => {
       await world.run();
 
       expect(world.created[0]?.body).toContain(
-        "- 直していない `must` `src/a.ts:1` `Finding 1` — 実行の金額の残りが足りず、直しを始められなかったため",
+        "- 直していない `must` `src/a.ts:1` `Finding 1` — 1回の実行の残りの金額が足りず、直しを始められなかったため",
       );
     });
 

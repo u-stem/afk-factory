@@ -141,6 +141,10 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
+import {
+  limitStopOfFailure,
+  stageLimitsOf,
+} from "@/server/domain/stage-limits";
 import { flowOf, followsPullRequest } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
@@ -754,6 +758,7 @@ async function openSession(
     extensionDir: extensions.dir,
     methods: merged.value.methods,
     usage: prepared.usage,
+    stageLimits: stageLimitsOf(flow.settings),
     lastMessage: flow.lastMessage,
     ...createAgentSessions(deps, {
       runId: run.id,
@@ -1277,6 +1282,7 @@ async function settle(
         ? new RunFailure(
             error.limit === "budget" ? "budget_exceeded" : "time_exceeded",
             error.message,
+            { limitOwner: error.owner },
           )
         : new RunFailure("agent_error", String(error));
   if (await park(deps, run, workspace, kept, failure)) return;
@@ -1574,7 +1580,14 @@ async function fail(
     }
   }
   const finishedAt = deps.clock.now();
-  const failed = failureChanges(failure, detail, finishedAt);
+  const limitStop = limitStopOfFailure(
+    { phase: currentPhase({ deps, run }), failureKind: failure.kind },
+    failure.limitOwner,
+  );
+  const failed: RunChanges = {
+    ...failureChanges(failure, detail, finishedAt),
+    ...(limitStop === null ? {} : { limitStop }),
+  };
   // 実行と作業項目は、1つのトランザクションで失敗にする。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // 作業項目が進行中でなければ(消してあるか、ほかの状態へ移った)、実行だけを失敗にする。
   if (

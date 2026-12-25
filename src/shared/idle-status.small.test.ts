@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Factory } from "@/shared/api-types";
 import { attentionText } from "@/shared/attention-text";
 import { idleStatus } from "@/shared/idle-status";
+import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 // 東京の 2026年12月7日 12:30。
 const NOW = new Date("2026-12-07T03:30:00.000Z");
@@ -39,10 +40,12 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       readinessModel: null,
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+      ...LIMIT_DEFAULTS.values,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
       "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+    limitDefaults: LIMIT_DEFAULTS,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,

@@ -1,4 +1,5 @@
 import type { DesignView } from "@/shared/gate-document-text";
+import { limitPlaceText } from "@/shared/limit-place-text";
 
 /** 画面の見本を作った結果。API の実行の `design.mockup` である。 */
 export type MockupView = NonNullable<DesignView["mockup"]>;
@@ -12,14 +13,16 @@ export const MOCKUP_NOTE =
 
 // 作らなかったか、作れなかった理由の文。サーバーの理由の値(`src/server/domain/design-mockup.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
-  budget_cap: "金額の上限に達したため",
-  time_cap: "時間の上限に達したため",
+  budget_cap: "画面の見本の金額の上限に達したため",
+  time_cap: "画面の見本の時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
   no_mockup: "決まった形の見本が得られなかったため",
   unreadable_record: "保存した見本を読み込めなかったため",
-  budget_short: "実行の金額の残りが足りなかったため",
-  time_short: "実行の時間の残りが足りなかったため",
+  budget_short: "1回の実行の残りの金額が足りなかったため",
+  time_short: "1回の実行の残りの時間が足りなかったため",
 } as const satisfies Record<
   Extract<MockupView, { outcome: "failed" | "skipped" }>["reason"],
   string
@@ -55,4 +58,17 @@ export function mockupLine(mockup: MockupView, showText: boolean): string {
     default:
       return `${MOCKUP_LABEL}: ${missingMockupText(mockup)}`;
   }
+}
+
+/**
+ * 見本が、上限のために作れなかったか、作り始めなかったときの、その上限を変えられる場所の文。
+ *
+ * @param mockup 見本を作った結果。
+ * @returns 場所の文。上限の理由でなければ undefined。
+ */
+export function mockupLimitPlaceText(mockup: MockupView): string | undefined {
+  // `not_needed` の理由は、エージェントが書いた文なので、理由の値として読まない。
+  return mockup.outcome === "failed" || mockup.outcome === "skipped"
+    ? limitPlaceText(mockup.reason)
+    : undefined;
 }

@@ -14,13 +14,14 @@ import {
 } from "@/client/features/work-items/lib/run-summary";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
+import type { LimitStoppedRun } from "@/shared/limit-place-text";
 import {
   rereviewLimitNote,
   REVIEW_POST_LABEL,
   reviewPostFacts,
   threadResolveLines,
 } from "@/shared/review-post-text";
-import { failureText, isStopRun } from "@/shared/run-labels";
+import { failureTextWithPlace, isStopRun } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
 export const QUEUED_ATTEMPT_ID = "queued";
@@ -365,7 +366,8 @@ export function attemptFailureOf(
   run: Pick<
     Run,
     "result" | "phase" | "failureKind" | "failedCheck" | "failureDetail"
-  >,
+  > &
+    LimitStoppedRun,
   newest: boolean,
   itemStatus: WorkItemStatus,
   stopReasonInBand = false,
@@ -375,7 +377,7 @@ export function attemptFailureOf(
     run.failureKind === null ||
     (newest && (itemStatus === "failed" || itemStatus === "awaiting_input"))
       ? undefined
-      : failureText({ failureKind: run.failureKind, phase: run.phase });
+      : failureTextWithPlace({ ...run, failureKind: run.failureKind });
   // 帯が止まった理由を言うのは、一番新しい回だけである。前の回の詳細からは、ファクトリーの文を省かない。
   const output = failureOutput(run, newest && stopReasonInBand);
   if (reason === undefined && run.failedCheck === null && output === null) {

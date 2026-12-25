@@ -7,6 +7,7 @@ import {
   mutationTestLine,
   survivingMutantOf,
 } from "@/server/domain/mutation-test";
+import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
 
 const MINUTE = 60_000;
 
@@ -42,8 +43,17 @@ const CHANGED = new Map([["a.ts", new Set([5])]]);
 describe("hasTimeForMutationTest", () => {
   test("needs the time of the command, the review and the text of the pull request", () => {
     expect([
-      hasTimeForMutationTest(20 * MINUTE - 1),
-      hasTimeForMutationTest(20 * MINUTE),
+      hasTimeForMutationTest(20 * MINUTE - 1, PRE_PR_REVIEW_LIMITS),
+      hasTimeForMutationTest(20 * MINUTE, PRE_PR_REVIEW_LIMITS),
+    ]).toEqual([false, true]);
+  });
+
+  test("keeps the time of a review whose cap was raised", () => {
+    const review = { ...PRE_PR_REVIEW_LIMITS, capMs: 30 * MINUTE };
+
+    expect([
+      hasTimeForMutationTest(40 * MINUTE - 1, review),
+      hasTimeForMutationTest(40 * MINUTE, review),
     ]).toEqual([false, true]);
   });
 });

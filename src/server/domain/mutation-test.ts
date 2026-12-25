@@ -1,6 +1,7 @@
 import type { ChangedLines } from "@/server/domain/changed-lines";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { PRE_PR_REVIEW_LIMITS } from "@/server/domain/pre-pr-review";
+import type { StageLimit } from "@/server/domain/stage-cap";
 import { truncateText } from "@/server/domain/untrusted-text";
 
 /**
@@ -20,12 +21,17 @@ export const MUTATION_TEST_LIMITS = {
  * 時間の残りが、コマンドを流すのに足りるか。
  *
  * コマンドの上限に、PR 前のレビューの上限と、PR の文を書かせる分の予備を足した分が要る。コマンドが、レビューの時間を食わないため。
+ * レビューの上限を上げると、コマンドを流す条件は厳しくなる。上げたレビューの時間を、残すためである。
  *
  * @param timeLeftMs 実行の時間の残り。
+ * @param review レビューの読み手1人の、効いている上限。
  */
-export function hasTimeForMutationTest(timeLeftMs: number): boolean {
-  const { capMs, reserveMs } = PRE_PR_REVIEW_LIMITS;
-  return timeLeftMs >= MUTATION_TEST_LIMITS.capMs + capMs + reserveMs;
+export function hasTimeForMutationTest(
+  timeLeftMs: number,
+  review: StageLimit,
+): boolean {
+  const { reserveMs } = PRE_PR_REVIEW_LIMITS;
+  return timeLeftMs >= MUTATION_TEST_LIMITS.capMs + review.capMs + reserveMs;
 }
 
 /**

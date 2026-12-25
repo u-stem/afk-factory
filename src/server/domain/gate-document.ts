@@ -1,6 +1,16 @@
 import { DESIGN_LIMITS } from "@/server/domain/design";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
+import {
+  type GrantedCap,
+  grantedCap,
+  type LimitKind,
+  type LimitOwner,
+  ownerOf,
+  type RunLeft,
+  type StageLimit,
+  type StageReserve,
+} from "@/server/domain/stage-cap";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
@@ -81,21 +91,16 @@ export const GATE_DOCUMENT_NAMES = [
 ] as const satisfies readonly GateDocument[];
 
 /**
- * 確認の対象の文書を書くセッションの、金額と時間の上限。設定にはしない。
+ * 確認の対象の文書を書くセッションの、金額と時間の上限と、予備。上限は設定で変えられる(`stage-limits.ts`)。予備は設定にしない。
  *
  * `capUsd` と `capMs` は、文書のセッションに掛ける上限で、実行の上限の内側で効く。
  * 中断して再開した分も含め、文書の起動の合計に掛ける。
  * `reserveUsd` と `reserveMs` は、文書の後に、実装を始める分として、実行の残りに取っておく。
  * 実行の残りから予備を引いた分が、上限に足りないときは、その分まで上限を狭める(`documentCap`)。
  */
-export type DocumentLimits = {
-  readonly capUsd: number;
-  readonly capMs: number;
-  readonly reserveUsd: number;
-  readonly reserveMs: number;
-};
+export type DocumentLimits = StageLimit & StageReserve;
 
-/** 文書ごとの、文書を書くセッションの上限。 */
+/** 文書ごとの、文書を書くセッションの上限の既定と、予備。 */
 export const DOCUMENT_LIMITS = {
   requirements: REQUIREMENTS_LIMITS,
   design: DESIGN_LIMITS,
@@ -111,12 +116,13 @@ export const DOCUMENT_LIMITS = {
  *
  * @param document 上限を知りたい文書。
  * @param after 実行が、この文書の後に書く文書。書かなければ空。
+ * @param own この文書の、効いている上限。
  */
 export function limitsWhileWriting(
   document: GateDocument,
   after: readonly GateDocument[],
+  own: StageLimit,
 ): DocumentLimits {
-  const own = DOCUMENT_LIMITS[document];
   const reserved = [document, ...after].map((one) => DOCUMENT_LIMITS[one]);
   return {
     capUsd: own.capUsd,
@@ -147,37 +153,29 @@ export const GATE_REDO_LIMITS = {
  *
  * @param limits 文書のセッションの上限と予備。
  * @param input `spent` は、文書の役割がすでに使った金額と時間。`left` は、実行の金額と時間の残り。
- * @returns 役割の合計の上限。狭めた後に、使える分がなければ、足りない上限の種類(`budget` か `time`)。金額を先に見る。
+ * @returns 役割の合計の上限と、実行の残りで決まった種類。狭めた後に、使える分がなければ、足りない上限の種類(`budget` か `time`)と、その持ち主。金額を先に見る。
  */
 export function documentCap(
   limits: DocumentLimits,
   input: {
     readonly spent: { readonly costUsd: number; readonly activeMs: number };
-    readonly left: { readonly budgetUsd: number; readonly timeMs: number };
+    readonly left: RunLeft;
   },
 ):
+  | (GrantedCap & { readonly kind: "cap" })
   | {
-      readonly kind: "cap";
-      readonly budgetUsd: number;
-      readonly timeMs: number;
-    }
-  | { readonly kind: "short"; readonly limit: "budget" | "time" } {
-  const { capUsd, capMs, reserveUsd, reserveMs } = limits;
-  const roomUsd = Math.min(
-    capUsd - input.spent.costUsd,
-    input.left.budgetUsd - reserveUsd,
-  );
-  if (roomUsd <= 0) return { kind: "short", limit: "budget" };
-  const roomMs = Math.min(
-    capMs - input.spent.activeMs,
-    input.left.timeMs - reserveMs,
-  );
-  if (roomMs <= 0) return { kind: "short", limit: "time" };
-  return {
-    kind: "cap",
-    budgetUsd: input.spent.costUsd + roomUsd,
-    timeMs: input.spent.activeMs + roomMs,
-  };
+      readonly kind: "short";
+      readonly limit: LimitKind;
+      readonly owner: LimitOwner;
+    } {
+  const cap = grantedCap(limits, { ...input, reserve: limits });
+  if (cap.budgetUsd <= input.spent.costUsd) {
+    return { kind: "short", limit: "budget", owner: ownerOf(cap, "budget") };
+  }
+  if (cap.timeMs <= input.spent.activeMs) {
+    return { kind: "short", limit: "time", owner: ownerOf(cap, "time") };
+  }
+  return { kind: "cap", ...cap };
 }
 
 /**

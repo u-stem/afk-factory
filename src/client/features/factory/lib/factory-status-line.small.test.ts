@@ -7,6 +7,7 @@ import {
   withoutInternalErrorSurge,
 } from "@/client/features/factory/lib/factory-status-line";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
+import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 // 時刻は、実行する場所の時間帯で組み立てる。書き出す文字も同じ時間帯のものなので、どの時間帯でも同じ結果になる。
 const NOW = new Date(2026, 11, 4, 8, 30);
@@ -47,10 +48,12 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       readinessModel: null,
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+      ...LIMIT_DEFAULTS.values,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
       "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+    limitDefaults: LIMIT_DEFAULTS,
     login: { loggedIn: true, expiresAt: null, command: "claude auth login" },
     usage: null,
     usageBlockingWindow: null,

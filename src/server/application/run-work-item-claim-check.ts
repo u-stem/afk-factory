@@ -6,9 +6,11 @@ import {
   type ClaimReview,
 } from "@/server/application/run-work-item-claim-prompts";
 import {
+  limitStopOf,
+  roleUsageOf,
   type RunContext,
   RunFailure,
-  SessionCapReached,
+  runLeftOf,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import type { Verified } from "@/server/application/run-work-item-verify";
@@ -34,11 +36,13 @@ import {
   mergedClaims,
   NOTHING_TO_CHECK,
 } from "@/server/domain/pr-claim-check";
+import { PRE_PR_FIX_LIMITS } from "@/server/domain/pre-pr-review-fix";
 import { workTreeOwnerId } from "@/server/domain/run";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import { grantedCap } from "@/server/domain/stage-cap";
 
 // 本文の主張の判定のセッションの役割。
 const ROLE: SecondarySessionRole = "claim_check";
@@ -271,20 +275,16 @@ function judgeFailureOf(error: unknown): {
   readonly reason: ClaimCheckFailureReason;
   readonly log: unknown;
 } {
-  if (error instanceof SessionCapReached) {
-    return error.limit === "budget"
-      ? { reason: "budget_cap", log: "reason=budget_cap" }
-      : { reason: "time_cap", log: "reason=time_cap" };
-  }
+  const limit = limitStopOf(error);
+  if (limit !== undefined) return { reason: limit, log: `reason=${limit}` };
   if (error instanceof UsageLimitReached) {
     return { reason: "usage_limited", log: "reason=usage_limited" };
   }
   if (error instanceof RunFailure) {
-    const limit =
-      error.kind === "budget_exceeded" || error.kind === "time_exceeded";
-    return limit
-      ? { reason: "run_limit", log: `reason=run_limit kind=${error.kind}` }
-      : { reason: "agent_error", log: `reason=agent_error kind=${error.kind}` };
+    return {
+      reason: "agent_error",
+      log: `reason=agent_error kind=${error.kind}`,
+    };
   }
   return { reason: "agent_error", log: error };
 }
@@ -292,7 +292,7 @@ function judgeFailureOf(error: unknown): {
 /**
  * 本文の主張を、新しいセッションで、記録と照らさせる(判定)。
  *
- * 道具も MCP サーバーも持たない、新しいセッションを1回だけ起動する。役割の合計に、金額と時間の上限を掛ける(`CLAIM_CHECK_LIMITS`)。頼み直さない。
+ * 道具も MCP サーバーも持たない、新しいセッションを1回だけ起動する。役割の合計に、金額と時間の上限を掛ける(`RunContext.stageLimits` の `claimCheck`)。頼み直さない。
  * 答えの引用が本文にないものは、捨てる。判定の理由は、この Mac の場所の名前を含むものを捨て、残りを、秘密の値の走査にかける。
  * 走査で見つかったか、走査できなければ、判定の結果をすべて捨てる(`leak`)。
  * 止める合図(`RunStopped`)と、拡張の食い違い(`extension_mismatch`)のほかは、何があっても投げない。
@@ -325,10 +325,12 @@ async function judgeClaims(
     };
     // 上限は、役割の合計に掛かる。実行を再開しても、増やさない。
     const session = context.secondarySession(ROLE, {
-      cap: {
-        budgetUsd: CLAIM_CHECK_LIMITS.capUsd,
-        timeMs: CLAIM_CHECK_LIMITS.capMs,
-      },
+      cap: grantedCap(context.stageLimits.claimCheck, {
+        spent: roleUsageOf(context, ROLE),
+        left: runLeftOf(context),
+        reserve: PRE_PR_FIX_LIMITS,
+        assured: CLAIM_CHECK_LIMITS,
+      }),
       fresh: true,
     });
     const answered = await session.answer(

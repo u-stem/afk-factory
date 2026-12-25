@@ -68,6 +68,8 @@ import {
   launchPurposeOfRole,
   type SecondarySessionRole,
 } from "@/server/domain/run-session";
+import type { LimitKind, LimitOwner } from "@/server/domain/stage-cap";
+import { stageLimitsOf } from "@/server/domain/stage-limits";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 import {
   childItemDescriptionLimit,
@@ -98,14 +100,19 @@ const NOUNS = {
  *
  * @param document 文書の名前。
  * @param limit 足りない上限の種類。
+ * @param limitOwner 足りない上限の持ち主。文書の上限を使い切ったか、実行の残りが足りないか。
  */
 function shortFailure(
   document: GateDocument,
-  limit: "budget" | "time",
+  limit: LimitKind,
+  limitOwner: LimitOwner,
 ): RunFailure {
   return new RunFailure(
     limit === "budget" ? "budget_exceeded" : "time_exceeded",
-    `the run has too little ${limit} left for the ${NOUNS[document]} and the implementation`,
+    limitOwner === "stage"
+      ? `used up the ${limit} limit of the ${NOUNS[document]} stage`
+      : `the run has too little ${limit} left for the ${NOUNS[document]} and the implementation`,
+    { limitOwner },
   );
 }
 
@@ -132,7 +139,8 @@ export function assertDocumentAffordable(
   const [first, ...after] = documents;
   if (first === undefined) return;
   const { deps, run, settings } = flow;
-  const cap = documentCap(limitsWhileWriting(first, after), {
+  const own = stageLimitsOf(settings)[first];
+  const cap = documentCap(limitsWhileWriting(first, after, own), {
     spent: { costUsd: 0, activeMs: 0 },
     left: {
       budgetUsd: settings.budgetUsd - run.costUsd,
@@ -141,7 +149,7 @@ export function assertDocumentAffordable(
   });
   if (cap.kind === "short") {
     setPhase({ deps, run }, GATE_DOCUMENTS[first].phase);
-    throw shortFailure(first, cap.limit);
+    throw shortFailure(first, cap.limit, cap.owner);
   }
 }
 
@@ -525,7 +533,11 @@ async function writeWith<D, F extends string>(
   // 上限は、文書の役割の合計に掛ける。中断した前の起動の分を含むので、再開のたびに、新しい上限にはならない。
   const written = documentsWrittenBy(context);
   const cap = documentCap(
-    limitsWhileWriting(document, written.slice(written.indexOf(document) + 1)),
+    limitsWhileWriting(
+      document,
+      written.slice(written.indexOf(document) + 1),
+      context.stageLimits[document],
+    ),
     {
       spent: roleUsageOf(context, role),
       left: {
@@ -534,9 +546,12 @@ async function writeWith<D, F extends string>(
       },
     },
   );
-  if (cap.kind === "short") throw shortFailure(document, cap.limit);
+  if (cap.kind === "short") {
+    throw shortFailure(document, cap.limit, cap.owner);
+  }
+  const { kind: _, ...granted } = cap;
   const session = context.secondarySession(role, {
-    cap: { budgetUsd: cap.budgetUsd, timeMs: cap.timeMs },
+    cap: granted,
     fresh: true,
     // 作業のフォルダの外を読んだ数は、数だけをログに残す。読んだ場所は、エージェントの出力なので、残さない。
     onReadAudit: (audit) => {

@@ -3,6 +3,7 @@
  *
  * 本番のコードからは import しない。見本の型は、サーバーの応答の型から取るので、応答の形が変わると、ここが型検査で落ちる。
  */
+
 import { afterEach } from "bun:test";
 
 import {
@@ -28,6 +29,7 @@ import type {
   WorkItemSummary,
 } from "@/shared/api-types";
 import { stopReasonCounts } from "@/shared/metrics-failures.test-support";
+import { LIMIT_DEFAULTS } from "@/shared/stage-limits.test-support";
 
 /** 偽のサーバーが受けた要求。 */
 type RecordedCall = {
@@ -444,6 +446,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     fixCount: 0,
     result: "succeeded",
     failureKind: null,
+    limitStop: null,
     failureDetail: null,
     failedCheck: null,
     startedAt: "2026-12-04T00:10:00.000Z",
@@ -539,10 +542,12 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       readinessModel: null,
       commitSignature:
         "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+      ...LIMIT_DEFAULTS.values,
     },
     issueLabelSuffix: "-agent",
     defaultCommitSignature:
       "Co-Authored-By: afk-factory <noreply@afk-factory.invalid>",
+    limitDefaults: LIMIT_DEFAULTS,
     login: {
       loggedIn: true,
       expiresAt: "2026-12-27T00:00:00.000Z",
@@ -912,6 +917,8 @@ function prePrReviews(): Metrics["prePrReviews"] {
       diff_unreadable: 0,
       budget_cap: 1,
       time_cap: 0,
+      run_budget: 0,
+      run_time: 0,
       run_limit: 0,
       extension_mismatch: 0,
       agent_error: 0,

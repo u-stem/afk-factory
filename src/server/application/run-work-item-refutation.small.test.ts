@@ -27,6 +27,7 @@ import {
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
 import type { Requirements } from "@/server/domain/requirements";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { StageLimits } from "@/server/domain/stage-limits";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 
 const NOW = new Date("2026-12-24T09:00:00.000Z");
@@ -106,6 +107,8 @@ type Options = {
   readonly requirements?: Requirements;
   readonly budgetLeft?: number;
   readonly timeLeft?: number;
+  /** 反証と答えの上限。省くと、既定。 */
+  readonly limits?: Partial<StageLimits>;
   /** 読む起動が知らせる、作業のフォルダの外を読んだ数。 */
   readonly outside?: number;
 };
@@ -136,6 +139,7 @@ function setUp(options: Options = {}) {
   const base = fakeContext(NOW);
   const context = {
     ...base,
+    stageLimits: { ...base.stageLimits, ...options.limits },
     usage: {
       ...base.usage,
       budgetLeft: () => options.budgetLeft ?? 100,
@@ -283,6 +287,42 @@ describe("refuteDesign", () => {
     ]);
   });
 
+  // 残りは、既定の上限では始められず、下げた上限なら始められる額である。
+  test("starts and limits both sessions with the caps that were set", async () => {
+    const world = setUp({
+      limits: {
+        refutation: { capUsd: 1, capMs: 4 * 60_000 },
+        refutationAnswer: { capUsd: 0.5, capMs: 2 * 60_000 },
+      },
+      budgetLeft: 2.2,
+      timeLeft: 12 * 60_000,
+    });
+
+    await world.run();
+
+    expect(world.opened.map(({ options }) => options?.cap)).toEqual([
+      { budgetUsd: 1, timeMs: 4 * 60_000 },
+      { budgetUsd: 1.5 + 0.5, timeMs: 4000 + 2 * 60_000 },
+    ]);
+  });
+
+  test("keeps the part of the answer and the reserve when the cap of the refuter was raised", async () => {
+    const world = setUp({
+      limits: { refutation: { capUsd: 50, capMs: 60 * 60_000 } },
+      budgetLeft: 4,
+      timeLeft: 22 * 60_000,
+    });
+
+    await world.run();
+
+    // 使った分(0.9米ドルと2秒)に、残りから、答えの分(1米ドルと5分)と予備(0.5米ドルと5分)を引いた分を足す。
+    expect(world.opened[0]?.options?.cap).toEqual({
+      budgetUsd: expect.closeTo(0.9 + 2.5),
+      timeMs: 2000 + 12 * 60_000,
+      runBound: ["budget", "time"],
+    });
+  });
+
   test("records the fixed design as the design of the run, with the cost of its session", async () => {
     const world = setUp();
 
@@ -409,8 +449,8 @@ describe("a refutation that is not possible", () => {
       new SessionCapReached("design_refutation", "budget", "over"),
     ],
     ["time_cap", new SessionCapReached("design_refutation", "time", "over")],
-    ["run_limit", new RunFailure("budget_exceeded", "over")],
-    ["run_limit", new RunFailure("time_exceeded", "over")],
+    ["run_budget", new RunFailure("budget_exceeded", "over")],
+    ["run_time", new RunFailure("time_exceeded", "over")],
     ["agent_error", new RunFailure("agent_error", "broken")],
   ] as const)(
     "is recorded as a failure (%s), and the draft goes on",

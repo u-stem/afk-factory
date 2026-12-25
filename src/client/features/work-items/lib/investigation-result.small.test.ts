@@ -168,6 +168,7 @@ describe("detailEntryOf", () => {
             fixCount: 2,
             result: "failed",
             failureKind: "checks_failed",
+            limitStop: null,
             startedAt: "2026-12-04T01:00:00.000Z",
             prNumber: null,
             prUrl: null,

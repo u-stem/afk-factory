@@ -144,6 +144,8 @@ describe("createSqliteRunRepository", () => {
       fixCount: 0,
       result: "running",
       failureKind: null,
+      limitStop: null,
+      fixStageSpent: null,
       failureDetail: null,
       failedCheck: null,
       finishedAt: null,
@@ -434,6 +436,55 @@ describe("createSqliteRunRepository", () => {
     expect(repository.listLatest([]).size).toBe(0);
   });
 
+  test("reads back the limit that stopped a stage and what the fix used", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    const limitStop = {
+      stage: "design",
+      limit: "budget",
+      owner: "stage",
+    } as const;
+    const fixStageSpent = { costUsd: 1.5, activeMs: 2000 };
+
+    repository.update("run-1", { limitStop, fixStageSpent });
+
+    expect(repository.findById("run-1")).toMatchObject({
+      limitStop,
+      fixStageSpent,
+    });
+  });
+
+  test("clears the limit and the use of the fix with null", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    repository.update("run-1", {
+      limitStop: { stage: "design", limit: "time", owner: "run" },
+      fixStageSpent: { costUsd: 1, activeMs: 1 },
+    });
+
+    repository.update("run-1", { limitStop: null, fixStageSpent: null });
+
+    expect(
+      db.values(sql`SELECT limit_stop, fix_stage_spent FROM runs`),
+    ).toEqual([[null, null]]);
+  });
+
+  test("reads values that it does not know as none, and still reads the run", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    repository.add(newRun("run-1"));
+    db.run(
+      sql`UPDATE runs SET limit_stop = '{"stage":"mockup"}', fix_stage_spent = '{"costUsd":-1,"activeMs":0}'`,
+    );
+
+    expect(repository.findById("run-1")).toMatchObject({
+      limitStop: null,
+      fixStageSpent: null,
+    });
+  });
+
   test("changes only the columns that are given", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -453,6 +504,8 @@ describe("createSqliteRunRepository", () => {
       fixCount: 2,
       result: "running",
       failureKind: null,
+      limitStop: null,
+      fixStageSpent: null,
       failureDetail: null,
       failedCheck: null,
       finishedAt: FINISHED_AT,

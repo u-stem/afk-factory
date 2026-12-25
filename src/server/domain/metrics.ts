@@ -1042,6 +1042,8 @@ function computePrePrReviewMetrics(
     diff_unreadable: 0,
     budget_cap: 0,
     time_cap: 0,
+    run_budget: 0,
+    run_time: 0,
     run_limit: 0,
     extension_mismatch: 0,
     agent_error: 0,

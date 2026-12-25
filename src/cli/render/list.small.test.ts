@@ -73,6 +73,7 @@ describe("renderUnfinished", () => {
             fixCount: 0,
             result: "failed",
             failureKind: "checks_failed",
+            limitStop: null,
             startedAt: "2026-12-04T00:10:00.000Z",
             prNumber: null,
             prUrl: null,

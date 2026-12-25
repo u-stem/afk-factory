@@ -709,6 +709,35 @@ describe.each(GATE_DOCUMENT_NAMES)(
       });
     });
 
+    test("fails by the limit of the stage when an earlier start used it up", async () => {
+      const world = run({
+        roleRow: {
+          runId: "run-1",
+          role: found.role,
+          sessionId: "old",
+          costUsd: limits.capUsd,
+          settledCostUsd: 0,
+          activeMs: 60_000,
+        },
+      });
+
+      const failure = await world.run().catch((error: unknown) => error);
+
+      expect([
+        failure,
+        failure instanceof RunFailure && failure.limitOwner,
+        world.opened,
+      ]).toEqual([
+        new RunFailure(
+          "budget_exceeded",
+          `used up the budget limit of the ${noun} stage`,
+          { limitOwner: "stage" },
+        ),
+        "stage",
+        [],
+      ]);
+    });
+
     test("does nothing when the run already has the document", async () => {
       const world = run({
         existing: { digest: "d", approvedAt: null, approvedDigest: null },

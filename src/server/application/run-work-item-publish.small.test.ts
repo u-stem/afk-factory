@@ -2978,7 +2978,7 @@ describe("the claims of the body, in the record of a new pull request", () => {
       expect(world.claimChecks.rows().get("run-1")).toEqual({
         ...FOUND,
         outcome: "commands_only",
-        reason: "run_limit",
+        reason: "run_budget",
       });
     });
 

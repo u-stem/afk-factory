@@ -10,6 +10,15 @@ import {
   FINDING_LABELS,
 } from "@/server/domain/pull-request-review";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
+import {
+  type GrantedCap,
+  grantedCap,
+  lesserLimit,
+  LIMIT_STOP_REASONS,
+  type RunLeft,
+  shortageOf,
+  type StageLimit,
+} from "@/server/domain/stage-cap";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 /**
@@ -94,9 +103,7 @@ export type PrePrFindingDecision =
  *
  * - `budget_short`: 実行の金額の残りが、直しを始めるのに要る額(`PRE_PR_FIX_LIMITS.leastUsd`)と PR の文を書かせる予備に足りない。直しを始めなかった
  * - `time_short`: 実行の時間の残りが、同じく足りない。直しを始めなかった
- * - `budget_cap`: 直しの金額の上限(`prePrFixBudget`)を使い切った
- * - `time_cap`: 直しの時間の上限(`PRE_PR_FIX_LIMITS.capMs`)を使い切った
- * - `run_limit`: 実行の金額か時間の上限を使い切った
+ * - `budget_cap`、`time_cap`、`run_budget`、`run_time`、`run_limit`: 上限に届いた(`LIMIT_STOP_REASONS`)
  * - `agent_error`: エージェントの起動が、上限のほかの理由で終わらなかった
  * - `no_answer`: 指摘ごとの答えを、決まった形で、2回頼んでも得られなかった
  * - `not_committed`: 直したと答えた指摘があったが、コミットがなかった
@@ -110,9 +117,7 @@ export type PrePrFindingDecision =
 export const PRE_PR_FIX_STOP_REASONS = [
   "budget_short",
   "time_short",
-  "budget_cap",
-  "time_cap",
-  "run_limit",
+  ...LIMIT_STOP_REASONS,
   "agent_error",
   "no_answer",
   "not_committed",
@@ -135,12 +140,14 @@ export function isPrePrFixStopReason(
 }
 
 /**
- * PR 前のレビューの指摘を直す段の、金額と時間の上限。設定にはしない。
+ * PR 前のレビューの指摘を直す段の、金額と時間の上限の既定と、始めるのに要る金額と、予備。
+ * 上限(`capUsd`、`capMs`)は設定で変えられる(`stage-limits.ts`)。ほかは設定にしない。
  *
  * `capUsd` と `capMs` は、直す段の全体(直す起動、答えを書かせる起動、直した後の検証と、その直し)に掛ける上限で、実行の上限の内側で効く。
+ * 1つの実行の直しの合計に掛ける。一時停止の後に再開しても、使った分を引く(`prePrFixCap`)。
  * `reserveUsd` と `reserveMs` は、直した後に、PR の題と本文を書かせる分として、実行の残りに取っておく。
  * `leastUsd` は、直しを始めるのに要る金額である。実行の残りが、これと予備の合計に足りないときは、直しを始めない(`prePrFixSkipReason`)。
- * 始めたら、予備を残せる分まで、`capUsd` を上限に使う(`prePrFixBudget`)。始める条件を上限と同じにすると、少し足りないだけの実行が、小さい直しも行えなくなるためである。
+ * 始めたら、予備を残せる分まで、`capUsd` を上限に使う(`prePrFixCap`)。始める条件を上限と同じにすると、少し足りないだけの実行が、小さい直しも行えなくなるためである。
  *
  * 金額の上限は、大きな変更の指摘を直した実績に、余裕を足した値である。直す起動は、実装の長いセッションを続けるので、続きの起動が高くつく(#362)。
  * 時間は、型の誤りを直すだけで8分かかった前例と、検証のコマンドを流す時間を見込んで15分にした。
@@ -154,32 +161,52 @@ export const PRE_PR_FIX_LIMITS = {
 } as const;
 
 /**
+ * 直しを始めるのに要る金額と時間。後の予備は含まない。
+ *
+ * 効いている上限が、始めるのに要る額より小さければ、その上限である。上限を上げても、増えない。
+ *
+ * @param limit 直しの、効いている上限。
+ */
+export function prePrFixNeed(limit: StageLimit): StageLimit {
+  const { leastUsd, capMs } = PRE_PR_FIX_LIMITS;
+  return lesserLimit(limit, { capUsd: leastUsd, capMs });
+}
+
+/**
  * 直しを始めない理由を決める。
  *
  * 始めるなら、直しを頼む。理由が両方に当たるときは、金額を先に返す。
  *
- * @param input `budgetLeftUsd` と `timeLeftMs` は、実行の金額と時間の残り。
+ * @param left 実行の金額と時間の残り。
+ * @param limit 直しの、効いている上限。
  * @returns 始めない理由。始めるなら undefined。
  */
-export function prePrFixSkipReason(input: {
-  readonly budgetLeftUsd: number;
-  readonly timeLeftMs: number;
-}): Extract<PrePrFixStopReason, "budget_short" | "time_short"> | undefined {
-  const { leastUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
-  if (input.budgetLeftUsd < leastUsd + reserveUsd) return "budget_short";
-  if (input.timeLeftMs < capMs + reserveMs) return "time_short";
-  return undefined;
+export function prePrFixSkipReason(
+  left: RunLeft,
+  limit: StageLimit,
+): Extract<PrePrFixStopReason, "budget_short" | "time_short"> | undefined {
+  return shortageOf(left, [prePrFixNeed(limit)], PRE_PR_FIX_LIMITS);
 }
 
 /**
- * 直す段に使ってよい金額を決める。直した後の予備を残し、上限を超えない。
+ * 直す段に、これから使ってよい金額と時間を決める。直した後の予備を残し、段の合計が上限を超えない。
  *
- * @param budgetLeftUsd 実行の金額の残り。直しを始めてよいこと(`prePrFixSkipReason`)を、先に確かめてあること。
- * @returns 直す段の全体の上限(米ドル)。
+ * @param limit 直しの、効いている上限。
+ * @param spent 同じ実行の直しが、いままでに使った分。
+ * @param left 実行の残り。直しを始めてよいこと(`prePrFixSkipReason`)を、先に確かめてあること。
+ * @returns これからの分の上限。使い切っていれば、0 以下になる。
  */
-export function prePrFixBudget(budgetLeftUsd: number): number {
-  const { capUsd, reserveUsd } = PRE_PR_FIX_LIMITS;
-  return Math.min(capUsd, budgetLeftUsd - reserveUsd);
+export function prePrFixCap(
+  limit: StageLimit,
+  spent: { readonly costUsd: number; readonly activeMs: number },
+  left: RunLeft,
+): GrantedCap {
+  const cap = grantedCap(limit, { spent, left, reserve: PRE_PR_FIX_LIMITS });
+  return {
+    ...cap,
+    budgetUsd: cap.budgetUsd - spent.costUsd,
+    timeMs: cap.timeMs - spent.activeMs,
+  };
 }
 
 /** 直しの記録のうち、状態によらない欄。 */
@@ -398,10 +425,12 @@ export function fixCountText(
 
 // 直していない指摘に、直し全体の理由を書く文。コミットを残さなかった理由ごとに持つ。
 const STOP_REASON_TEXTS = {
-  budget_short: "実行の金額の残りが足りず、直しを始められなかったため",
-  time_short: "実行の時間の残りが足りず、直しを始められなかったため",
+  budget_short: "1回の実行の残りの金額が足りず、直しを始められなかったため",
+  time_short: "1回の実行の残りの時間が足りず、直しを始められなかったため",
   budget_cap: "直しの金額の上限に達したため",
   time_cap: "直しの時間の上限に達したため",
+  run_budget: "1回の実行の金額の上限に達したため",
+  run_time: "1回の実行の時間の上限に達したため",
   run_limit: "実行の上限に達したため",
   agent_error: "エージェントの起動が終わらなかったため",
   no_answer: "決まった形の答えが得られなかったため",

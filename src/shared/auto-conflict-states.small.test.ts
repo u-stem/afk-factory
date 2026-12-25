@@ -41,6 +41,7 @@ type State = {
 const RUN = {
   phase: "publishing",
   fixCount: 0,
+  limitStop: null,
   startedAt: "2026-12-10T00:00:00.000Z",
   prNumber: 7,
   prUrl: "https://github.com/acme/web/pull/7",

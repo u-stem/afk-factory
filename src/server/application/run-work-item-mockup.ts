@@ -1,9 +1,9 @@
 import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
-  leftOf,
   roleUsageOf,
   type RunContext,
+  runLeftOf,
   setPhase,
 } from "@/server/application/run-work-item-context";
 import {
@@ -23,7 +23,9 @@ import {
   readMockup,
 } from "@/server/domain/design-mockup";
 import { GATE_DOCUMENTS } from "@/server/domain/gate-document";
+import { minus } from "@/server/domain/review-readers";
 import { launchPurposeOfRole } from "@/server/domain/run-session";
+import { capFrom, grantedCap } from "@/server/domain/stage-cap";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 import { DRAWING_MOCKUP_LAUNCH } from "@/server/domain/work-log";
 
@@ -77,10 +79,10 @@ async function mockupResultOf(
   design: RunDesign,
   screen: string,
 ): Promise<MockupResult> {
-  const skipped = mockupSkipReason({
-    budgetUsd: leftOf(() => context.usage.budgetLeft()),
-    timeMs: leftOf(() => context.usage.timeLeft()),
-  });
+  const skipped = mockupSkipReason(
+    runLeftOf(context),
+    context.stageLimits.mockup,
+  );
   if (skipped !== undefined) return { outcome: "skipped", reason: skipped };
   const asked = await untilStop(context, "mockup", () =>
     askForMockup(context, design, screen),
@@ -99,11 +101,13 @@ async function askForMockup(
 ): Promise<MockupResult | undefined> {
   const { deps, extensionDir, methods } = context;
   // 上限は、設計を書き終えた時点から数える。止まって続けても、新しい上限にはならない。
+  const cap = grantedCap(context.stageLimits.mockup, {
+    spent: minus(roleUsageOf(context, "design"), design),
+    left: runLeftOf(context),
+    reserve: MOCKUP_LIMITS,
+  });
   const session = context.secondarySession("design", {
-    cap: {
-      budgetUsd: design.costUsd + MOCKUP_LIMITS.capUsd,
-      timeMs: design.activeMs + MOCKUP_LIMITS.capMs,
-    },
+    cap: capFrom(cap, design),
     onReadAudit: readAuditLogger(context, "mockup"),
   });
   const purpose = launchPurposeOfRole("design");

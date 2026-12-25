@@ -539,7 +539,9 @@ afkctl metrics --since 2026-11-01 --by week
   - `failed` は、レビューを終えられなかった回です
   - `skipped` は、レビューを見送った回です
 - `failureReasonCounts` は、終えられなかった回の、理由ごとの回数です
-  - 理由は、`diff_unreadable`、`budget_cap`、`time_cap`、`run_limit` です
+  - 理由は、`diff_unreadable`、`budget_cap`、`time_cap` です
+  - `run_budget` と `run_time` は、1回の実行の金額と時間の上限です
+  - `run_limit` は、前の版の記録で、金額か時間かは分かりません
   - `extension_mismatch`、`agent_error`、`no_report` も、理由です
   - `unreadable_record` は、保存した報告を読み戻せなかった記録です
     - 読み戻せない記録は、終えられなかった回として数えます

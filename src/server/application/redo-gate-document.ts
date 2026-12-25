@@ -29,6 +29,7 @@ import {
   validateRedoNote,
 } from "@/server/domain/gate-document";
 import { workTreeOwnerId } from "@/server/domain/run";
+import { stageLimitsOf } from "@/server/domain/stage-limits";
 import type { FieldError } from "@/server/domain/validation";
 import { keepsRecording } from "@/server/domain/work-item";
 
@@ -165,7 +166,8 @@ export function createRedoGateDocument(deps: {
     const [, ...after] = documentsFrom(first.pattern, document);
     // 上限は、新しい実行が始めるときに読む値と同じく、項目のプロダクトの上書きを重ねる(`readRunSettings`)。
     const settings = readRunSettings(deps, first.productId);
-    const cap = documentCap(limitsWhileWriting(document, after), {
+    const own = stageLimitsOf(settings)[document];
+    const cap = documentCap(limitsWhileWriting(document, after, own), {
       spent: { costUsd: 0, activeMs: 0 },
       left: {
         budgetUsd: settings.budgetUsd,

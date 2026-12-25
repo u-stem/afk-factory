@@ -27,12 +27,17 @@ import { STAGE_PARTS } from "@/shared/flow-pattern";
 import {
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
+  type GateDocument,
 } from "@/shared/gate-document-text";
 import {
   USAGE_LIMIT_REACHED_TEXT,
   USAGE_THRESHOLD_WAIT_TEXT,
 } from "@/shared/idle-status";
 import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
+import {
+  failureLimitPlaceText,
+  type LimitStoppedRun,
+} from "@/shared/limit-place-text";
 import {
   POST_MERGE_WAITING_TEXT,
   postMergeBandText,
@@ -99,16 +104,22 @@ export const FAILURE_LABELS = FAILURE_TEXTS satisfies Record<
  *
  * 失敗の種類の文(`FAILURE_LABELS`)を使う。ただし、要件か設計の段階で止まった、金額か時間の上限の失敗は、その段階で上限に達したと言う。
  * 実行の上限と同じ失敗の種類を使うので、段階を見ないと、どの段階で足りなかったかが伝わらないため。
+ * 止めた上限の記録(`limitStop`)があれば、工程の上限か、1回の実行の上限かも言う。記録する前に止まった実行は、今までの文のままにする。
  *
- * @param run 失敗した実行の、失敗の種類と、止まった段階。
+ * @param run 失敗した実行の、失敗の種類と、止まった段階と、止めた上限。
  */
-export function failureText(run: {
-  readonly failureKind: FailureKind;
-  readonly phase: RunPhase;
-}): string {
-  const document = GATE_DOCUMENT_NAMES.find((name) =>
-    STAGE_PARTS[name].phases.some((phase) => phase === run.phase),
-  );
+function failureText(
+  run: LimitStoppedRun & { readonly failureKind: FailureKind },
+): string {
+  const document = gateDocumentOf(run.phase);
+  if (run.limitStop != null) {
+    const { stage, limit, owner } = run.limitStop;
+    const { label } = GATE_DOCUMENT_TEXTS[stage];
+    const kind = limit === "budget" ? "金額" : "時間";
+    return owner === "stage"
+      ? `${label}の工程の${kind}の上限に達しました`
+      : `${label}の途中で、1回の実行の${kind}の上限に達しました`;
+  }
   if (document !== undefined) {
     if (run.failureKind === "budget_exceeded") {
       return GATE_DOCUMENT_TEXTS[document].limitText.budget_exceeded;
@@ -118,6 +129,48 @@ export function failureText(run: {
     }
   }
   return FAILURE_LABELS[run.failureKind];
+}
+
+/**
+ * 失敗した実行の、理由の文に、止めた上限を変えられる場所の文を続ける。
+ *
+ * 詳細の知らせの帯、回の中身、`afkctl show` の回の行が使う。一覧の行と通知は、短く保つので、理由だけを言う(`failureText`)。
+ *
+ * @param run 失敗した実行の、失敗の種類と、止まった段階と、止めた上限。
+ * @returns 上限の失敗でなければ、理由の文だけ。
+ */
+export function failureTextWithPlace(
+  run: LimitStoppedRun & { readonly failureKind: FailureKind },
+): string {
+  return withPlace(failureText(run), run);
+}
+
+function withPlace(reason: string, run: LimitStoppedRun): string {
+  const place = failureLimitPlaceText(run, gateDocumentOf(run.phase));
+  return place === undefined ? reason : `${reason}。${place}`;
+}
+
+// 失敗か入力待ちの項目の、止まった理由。帯では、直しの上限に達したこと(`stop` を渡したとき)と、上限を変えられる場所も言う。
+function failedRunText(
+  run: WorkItemRunSummary | null,
+  surface: "row" | "band",
+  stop?: Parameters<typeof fixStopText>[1],
+): string | undefined {
+  if (run === null || run.failureKind === null) return undefined;
+  const failure = { ...run, failureKind: run.failureKind };
+  const reason = failureText(failure);
+  if (surface === "row") return reason;
+  return withPlace(
+    stop === undefined ? reason : `${reason}${fixStopText(run, stop)}`,
+    failure,
+  );
+}
+
+// 段階が書く文書。要件と設計のほかの段階なら undefined。
+function gateDocumentOf(phase: RunPhase): GateDocument | undefined {
+  return GATE_DOCUMENT_NAMES.find((name) =>
+    STAGE_PARTS[name].phases.some((part) => part === phase),
+  );
 }
 
 /**
@@ -1178,21 +1231,14 @@ export function stallReasonText(
   const { run } = item;
   switch (item.status) {
     case "failed":
-      return run === null || run.failureKind === null
-        ? undefined
-        : failureText({ failureKind: run.failureKind, phase: run.phase });
+      return failedRunText(run, surface);
     case "awaiting_input": {
       const part = awaitingInputPart(item);
       if (part === "blocked") return startBlockerText(item);
       if (part === "queued") {
         return inputQueuedText(item.continuationWait, surface);
       }
-      if (run === null || run.failureKind === null) return undefined;
-      const reason = failureText({
-        failureKind: run.failureKind,
-        phase: run.phase,
-      });
-      return surface === "band" ? `${reason}${fixStopText(run, item)}` : reason;
+      return failedRunText(run, surface, item);
     }
     case "paused": {
       const blocked = startBlockerText(item);
