@@ -89,11 +89,12 @@ import {
 import {
   endsWithoutAgent,
   failRevision,
-  findingDeclinesOf,
   finishConflictGone,
   prepareBase,
   prepareRevision,
   reviseWork,
+  type RevisionAsk,
+  revisionAskOf,
   revisionTask,
   startsAtVerification,
 } from "@/server/application/run-work-item-revise";
@@ -118,7 +119,6 @@ import {
   type ExtensionIssue,
   extensionIssueText,
 } from "@/server/domain/extension-issue";
-import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import {
   documentsOf,
   type FlowPattern,
@@ -968,15 +968,16 @@ async function askForWork(context: RunContext): Promise<void> {
     phase === "defining_requirements" ||
     phase === "designing";
   if (!beforeWork && phase !== "implementing" && phase !== "fixing") return;
-  if (phase !== "fixing") setPhase(context, "implementing");
-  // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
+  // 最初の頼みだけが、直さず見送らせる中身を決め、落ちた CI のログを読む。続きの頼みは、GitHub を読まない。
+  // ログを読めなければ、準備の失敗にするので、段階を移す前に読む。
   const asksTask = beforeWork || context.usage.sessionId() === null;
-  const declines =
+  const ask =
     asksTask && runKind.kind === "revision"
-      ? await findingDeclinesOf(context)
+      ? await revisionAskOf(context)
       : undefined;
+  if (phase !== "fixing") setPhase(context, "implementing");
   await context.session.work(
-    asksTask ? await taskPrompt(context, declines) : CONTINUE_PROMPT,
+    asksTask ? await taskPrompt(context, ask) : CONTINUE_PROMPT,
     "build",
   );
 }
@@ -1112,11 +1113,11 @@ function plannedDocument(
 // 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
 async function taskPrompt(
   context: RunContext,
-  declines?: readonly (FindingDeclineReason | undefined)[],
+  ask?: RevisionAsk,
 ): Promise<string> {
   switch (context.runKind.kind) {
     case "revision":
-      return revisionTask(context, context.runKind.originRunId, declines);
+      return revisionTask(context, context.runKind.originRunId, ask);
     case "continuation":
       return continuationTask(context);
     case "new":

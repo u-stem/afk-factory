@@ -2,6 +2,7 @@ import type { ChangeRequestMark } from "@/server/application/ports/change-reques
 import {
   type ChangeRequest,
   everyEntryAnswers,
+  isCiEntryKind,
   someEntryAnswers,
 } from "@/server/domain/change-request";
 
@@ -26,6 +27,7 @@ export function marksOf(
         "countsTowardAutomatedStreak",
         request.entries,
       ),
+      hasCiEntry: request.entries.some(({ kind }) => isCiEntryKind(kind)),
       skippedForCarryOver: everyEntryAnswers(
         "isSkippedForCarryOver",
         request.entries,

@@ -44,6 +44,12 @@ export const PARALLEL_WRITES = [1, 2] as const;
  */
 type ParallelWrites = (typeof PARALLEL_WRITES)[number];
 
+/** `AutoUpdateIntervalHours` の値の一覧。画面の選択肢の並びでもある。 */
+export const AUTO_UPDATE_INTERVAL_HOURS = [0, 1, 3, 6, 12, 24] as const;
+
+/** 前の更新が終わってから、次の自動の更新まで空ける時間(時間)。0 なら、空けない。 */
+type AutoUpdateIntervalHours = (typeof AUTO_UPDATE_INTERVAL_HOURS)[number];
+
 /**
  * 改善案から作る作業項目の行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
  *
@@ -103,6 +109,11 @@ export type FactorySettings = {
    * 自動進行(`autoRun`)とは別で、自動進行が切れていても働く。既定は false。
    */
   readonly autoUpdate: boolean;
+  /**
+   * 前の更新が終わってから、次に自動で更新するまで空ける時間(時間)。0 なら、空けない。
+   * 効くのは、自動の更新だけである。人が始める更新は待たせない。自動の更新が切れている間は、値を残すだけである。
+   */
+  readonly autoUpdateIntervalHours: AutoUpdateIntervalHours;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -176,6 +187,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   prePrReview: false,
   mergedAudit: false,
   autoUpdate: false,
+  autoUpdateIntervalHours: 3,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -257,6 +269,11 @@ const PARALLEL_WRITE_FIELDS = [
   "parallelWrites",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// 自動の更新の間隔の項目。一覧(`AUTO_UPDATE_INTERVAL_HOURS`)の値だけを受ける。
+const UPDATE_INTERVAL_FIELDS = [
+  "autoUpdateIntervalHours",
+] as const satisfies readonly (keyof FactorySettings)[];
+
 // モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
 const MODEL_FIELDS = [
   "agentModel",
@@ -297,6 +314,7 @@ type NumberSettingKey = Exclude<
   | (typeof CHOICE_FIELDS)[number]
   | (typeof PARALLEL_FIELDS)[number]
   | (typeof PARALLEL_WRITE_FIELDS)[number]
+  | (typeof UPDATE_INTERVAL_FIELDS)[number]
   | (typeof MODEL_FIELDS)[number]
   | (typeof EFFORT_FIELDS)[number]
   | (typeof DESTINATION_FIELDS)[number]
@@ -354,6 +372,17 @@ function isParallelWrites(value: unknown): value is ParallelWrites {
 }
 
 /**
+ * 値が `AutoUpdateIntervalHours` かを答える。
+ *
+ * @param value 確かめる値。
+ */
+function isAutoUpdateIntervalHours(
+  value: unknown,
+): value is AutoUpdateIntervalHours {
+  return isOneOf(AUTO_UPDATE_INTERVAL_HOURS, value);
+}
+
+/**
  * 値が `ReviewDraft` かを答える。DB の列は検査しないので、読み戻すときに使う。
  *
  * @param value 確かめる値。
@@ -395,6 +424,46 @@ export function checkRunLimit(
   return checkNumber(RUN_LIMIT_RULES[field], value);
 }
 
+// 確かめ終えた項目を足していく、設定への変更。
+type MutableChanges = {
+  -readonly [K in keyof FactorySettings]?: FactorySettings[K];
+};
+
+// 一覧の値だけを受ける項目を確かめる。合えば `value` に、合わなければ `errors` に足す。
+function checkListedFields(
+  input: Partial<Record<keyof FactorySettings, unknown>>,
+  value: MutableChanges,
+  errors: FactorySettingsFieldError[],
+): void {
+  for (const field of CHOICE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isReviewDraft(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of PARALLEL_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isParallelRuns(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of PARALLEL_WRITE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isParallelWrites(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of UPDATE_INTERVAL_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (isAutoUpdateIntervalHours(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+}
+
 /**
  * 設定への変更が、決まりに合うかを確かめる。
  *
@@ -414,8 +483,7 @@ export function validateFactorySettingsChanges(
   current: FactorySettings,
 ): Result<Partial<FactorySettings>, FactorySettingsFieldError> {
   const errors: FactorySettingsFieldError[] = [];
-  const value: { -readonly [K in keyof FactorySettings]?: FactorySettings[K] } =
-    {};
+  const value: MutableChanges = {};
 
   for (const field of BOOLEAN_FIELDS) {
     const sent = input[field];
@@ -439,26 +507,7 @@ export function validateFactorySettingsChanges(
     else errors.push(...checked.errors);
   }
 
-  for (const field of CHOICE_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isReviewDraft(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
-
-  for (const field of PARALLEL_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isParallelRuns(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
-
-  for (const field of PARALLEL_WRITE_FIELDS) {
-    const sent = input[field];
-    if (sent === undefined) continue;
-    if (isParallelWrites(sent)) value[field] = sent;
-    else errors.push({ field, code: "invalid_value" });
-  }
+  checkListedFields(input, value, errors);
 
   for (const field of DESTINATION_FIELDS) {
     const sent = input[field];

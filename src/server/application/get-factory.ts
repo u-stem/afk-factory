@@ -58,7 +58,10 @@ import type {
   StartIdleReason,
   StartState,
 } from "@/server/application/start-state";
-import { everyEntryAnswers } from "@/server/domain/change-request";
+import {
+  everyEntryAnswers,
+  isAutoCiOnly,
+} from "@/server/domain/change-request";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
@@ -410,15 +413,29 @@ export function createGetFactory(deps: {
       .map(({ run }) => ({ originRunId: run.id, workItemId: run.workItemId }));
   }
 
+  function entriesOf(runId: string) {
+    return deps.changeRequests.findByRunId(runId)?.entries ?? [];
+  }
+
+  // 失敗した修正の実行のうち、人の出番にするもの。
+  // 落ちた CI の修正だけの実行は、含めない。CI の失敗(`failedCis`)が、同じことを知らせるため。
+  function failedRevisions() {
+    return deps.runs
+      .listFailedRevisionsInReview()
+      .filter(({ id }) => !isAutoCiOnly(entriesOf(id)));
+  }
+
   // 答えだけで終えた修正の実行のうち、人の出番にするもの。
   // ファクトリーが並べた衝突の解消の依頼だけの実行が、取り込まずに終えたとき(衝突がもうないか、GitHub の判断を確かめられなかった)は、知らせない。人が頼んでいないので、読む答えがないため。
   // 直さないと決めた終わり(`request_declined`)は、頼んだ人がいないときでも、知らせる。
+  // 落ちた CI の修正だけの実行は、CI の失敗(`failedCis`)が知らせるので、ここでは知らせない。
   function answeredRevisions() {
     return deps.runs
       .listAnsweredRevisionsInReview()
       .filter(({ run, reason }) => {
+        const entries = entriesOf(run.id);
+        if (isAutoCiOnly(entries)) return false;
         if (reason !== "request_answered") return true;
-        const entries = deps.changeRequests.findByRunId(run.id)?.entries ?? [];
         return !(
           entries.length > 0 && everyEntryAnswers("isQueuedByFactory", entries)
         );
@@ -582,7 +599,7 @@ export function createGetFactory(deps: {
         pausedRuns: paused,
         stopResumes: stopResumes(),
         recentlyFinished: deps.finishedRuns.recent(),
-        failedRevisions: deps.runs.listFailedRevisionsInReview(),
+        failedRevisions: failedRevisions(),
         answeredRevisions: answeredRevisions(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),

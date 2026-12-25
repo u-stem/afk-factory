@@ -1070,7 +1070,21 @@ describe("findRereview of a re-review after a fix", () => {
       findings: [{ reviewMode: "executing", reviewedHeadSha: HEAD }],
       preparedHeadSha: HEAD,
       pushedSha: PUSHED,
+      carriedCiFix: false,
     });
+  });
+
+  // CI のログは、人の同意の外から来るので、それを読んだ実行の push へは、同意を延ばさない。
+  test("tells that the fix run also carried a fix of the failed CI", () => {
+    addFix();
+    db.run(
+      sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES ('entry-2', 'request-1', 1, 'auto_ci', 'Body')`,
+    );
+
+    const facts = store.findRereview("run-2", "PR_1").fix;
+
+    expect(facts?.carriedCiFix).toBe(true);
+    expect(facts == null ? undefined : fixConsentedHead(facts)).toBeNull();
   });
 
   test("takes the head before the merge of a fix run that resolved a conflict", () => {

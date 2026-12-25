@@ -5,9 +5,14 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
+import type { QueryBackoff } from "@/server/application/query-backoff";
 import type { PullRequestReviewItems } from "@/server/application/resolve-review-origin";
-import type { ReviewResolutionHold } from "@/server/application/review-resolution-hold";
+import type {
+  QueuedReviewHold,
+  ReviewResolutionHold,
+} from "@/server/application/review-resolution-hold";
 import { CI_REVIEW_GRACE_MS } from "@/server/domain/ci-failure-cause";
 import type { CiRepairFacts } from "@/server/domain/ci-repair";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -108,4 +113,50 @@ export function createCiReviewHold(deps: {
       return "unreadable";
     }
   };
+}
+
+/**
+ * 並んでいる依頼を、PR のレビューのために待たせるかを答える関数を作る。何も書かない。
+ *
+ * 衝突の解消だけの依頼は、`reviewHold` の答えに従う。
+ * 落ちた CI の修正だけの依頼は、直し始める前の確かめ(`CiReviewHold`)と同じに、レビューがすべて片づくまで待たせる。
+ * 並べた後にレビューが始まると、同じ失敗を、指摘の修正と二重に直すため。片づいても指摘が残る依頼は、見張り(`repair-failed-ci.ts`)が取り下げる。
+ *
+ * @param deps 衝突の解消を待たせるかの答え、CI の修正の前のレビューの様子、作業項目と実行の保存先。
+ */
+export function createQueuedReviewHold(deps: {
+  readonly reviewHold: ReviewResolutionHold;
+  readonly ciReviewHold: CiReviewHold;
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<RunRepository, "lastPushedSha">;
+}): QueuedReviewHold {
+  return (origin, forCi) => {
+    if (!forCi) return deps.reviewHold(origin);
+    const item = deps.workItems.findById(origin.workItemId);
+    // push の記録がない PR には、CI の修正を並べない。空の値は、どのレビューの版にも合わない。
+    const headSha = deps.runs.lastPushedSha(origin.id) ?? "";
+    return (
+      item !== undefined &&
+      deps.ciReviewHold(item, origin, headSha) !== "settled"
+    );
+  };
+}
+
+/**
+ * 着手の確かめに渡す、並んでいる依頼を待たせるかの答えを作る。何も書かない。
+ *
+ * `reviewHold` の答えに加えて、GitHub への問い合わせを控えている間も、落ちた CI の修正だけの依頼を待たせる。
+ * 修正の実行は、始めるときにログを読む。控えている間に始めると、読めずに失敗し、直した回数を使うため。
+ * 待ちの理由の文には、レビューを待つと書かせないので、`reviewHold` とは分ける。
+ *
+ * @param deps レビューのために待たせるかの答え、PR の取り込みと同じ、問い合わせを控える時刻、時計。
+ */
+export function createQueuedStartHold(deps: {
+  readonly reviewHold: QueuedReviewHold;
+  readonly backoff: Pick<QueryBackoff, "untilMs">;
+  readonly clock: Clock;
+}): QueuedReviewHold {
+  return (origin, forCi) =>
+    (forCi && deps.clock.now().getTime() < deps.backoff.untilMs()) ||
+    deps.reviewHold(origin, forCi);
 }

@@ -28,6 +28,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       prePrReview: false,
       mergedAudit: false,
       autoUpdate: false,
+      autoUpdateIntervalHours: 3,
       timeLimitMinutes: 30,
       budgetUsd: 5,
       usageThresholdPercent: 80,

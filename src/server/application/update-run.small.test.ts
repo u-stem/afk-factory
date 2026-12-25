@@ -53,6 +53,12 @@ function world(
     rememberFails?: boolean;
     // 残した更新先を読む口が、投げる。
     readFails?: boolean;
+    // 自動の更新の間に空ける時間。
+    intervalHours?: number;
+    // 前の更新が終わった時刻。
+    lastEndedAtMs?: number | null;
+    // サーバーが起動した時刻。
+    serverStartedAtMs?: number;
   } = {},
 ) {
   let nowMs = START;
@@ -66,6 +72,8 @@ function world(
   let busy = options.busy ?? false;
   let stopped = options.stopped ?? false;
   let autoUpdate = options.autoUpdate ?? false;
+  let intervalHours = options.intervalHours ?? 0;
+  let lastEndedAtMs = options.lastEndedAtMs ?? null;
   // 更新を始めた版の記憶。サーバーを起こし直しても残るので、`restart` でも消さない。
   let lastTag: string | null = options.lastTag ?? null;
   const errors: unknown[] = [];
@@ -117,6 +125,8 @@ function world(
     hold,
     busy: () => busy,
     autoUpdate: () => autoUpdate,
+    autoUpdateIntervalHours: () => intervalHours,
+    lastUpdate: { endedAtMs: () => lastEndedAtMs },
     starts: {
       lastTag: () => {
         if (readFails) throw new Error("cannot read");
@@ -134,7 +144,10 @@ function world(
       logs.push(message);
     },
     clock,
-    server: { commit: OLD, startedAtMs: START - 60 * 60 * 1000 },
+    server: {
+      commit: OLD,
+      startedAtMs: options.serverStartedAtMs ?? START - 60 * 60 * 1000,
+    },
     onMayStart: () => {
       calls.mayStart += 1;
     },
@@ -151,6 +164,12 @@ function world(
     lastTag: () => lastTag,
     setAutoUpdate: (next: boolean) => {
       autoUpdate = next;
+    },
+    setIntervalHours: (next: number) => {
+      intervalHours = next;
+    },
+    setLastEndedAtMs: (next: number | null) => {
+      lastEndedAtMs = next;
     },
     hold,
     calls,
@@ -1430,6 +1449,144 @@ describe("whether the view says the server will start the release by itself", ()
     const w = world({ status: { kind: "current" } });
 
     expect(await w.run.view()).toEqual({ kind: "current" });
+  });
+});
+
+describe("the interval between automatic updates", () => {
+  const HOUR = 60 * 60 * 1000;
+  // 1時間前に更新が終わり、3時間空ける。あと2時間待つ。
+  const WAITING = {
+    autoUpdate: true,
+    intervalHours: 3,
+    lastEndedAtMs: START - HOUR,
+  };
+
+  test("neither reserves nor says it could, and holds nothing, while it waits", () => {
+    const w = world(WAITING);
+
+    expect([
+      w.run.canReserveAutomatic(),
+      w.run.reserveAutomatic(),
+      w.hold.active(),
+    ]).toEqual([false, false, false]);
+  });
+
+  test("still waits one millisecond before the interval is over", () => {
+    const w = world(WAITING);
+    w.advance(2 * HOUR - 1);
+
+    expect(w.run.canReserveAutomatic()).toBe(false);
+  });
+
+  test("reserves once the interval is over", () => {
+    const w = world(WAITING);
+    w.advance(2 * HOUR);
+
+    expect([w.run.canReserveAutomatic(), w.run.reserveAutomatic()]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  test("does not wait with an interval of 0", () => {
+    const w = world({ ...WAITING, intervalHours: 0, lastEndedAtMs: START });
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("does not wait when the time of the last update is unknown", () => {
+    const w = world({ ...WAITING, lastEndedAtMs: null });
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("does not start while the memory of the release cannot be read, even when the time is unknown", () => {
+    const w = world({ ...WAITING, lastEndedAtMs: null, readFails: true });
+
+    expect(w.run.reserveAutomatic()).toBe(false);
+  });
+
+  test("does not wait when the clock went back before the last update", () => {
+    const w = world({ ...WAITING, lastEndedAtMs: START + 1 });
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("ends at the same time when the server was restarted after the last update", () => {
+    const w = world({ ...WAITING, serverStartedAtMs: START });
+    w.advance(2 * HOUR - 1);
+    const before = w.run.canReserveAutomatic();
+    w.advance(1);
+
+    expect([before, w.run.canReserveAutomatic()]).toEqual([false, true]);
+  });
+
+  test("follows a new interval at the next check", () => {
+    const w = world(WAITING);
+    w.run.canReserveAutomatic();
+
+    w.setIntervalHours(1);
+    const shorter = w.run.canReserveAutomatic();
+    w.setIntervalHours(24);
+
+    expect([shorter, w.run.canReserveAutomatic()]).toEqual([true, false]);
+  });
+
+  test("keeps a reservation when the interval is made longer after it", async () => {
+    const w = world({ ...WAITING, intervalHours: 1, busy: true });
+    w.run.reserveAutomatic();
+    w.setIntervalHours(24);
+    await w.run.tick();
+
+    expect(await w.run.view()).toEqual({ kind: "waiting", tag: "v0.22.0" });
+  });
+
+  test("starts one update, of the newest release, for the releases that came while it waited", async () => {
+    const w = world(WAITING);
+    w.run.reserveAutomatic();
+    w.advance(HOUR);
+    w.setStatus(NEWER);
+    w.run.reserveAutomatic();
+    w.advance(HOUR);
+
+    w.run.reserveAutomatic();
+    await w.run.tick();
+    w.setLastEndedAtMs(w.now());
+    w.setRecord(recordOf(w.now() + 1, { outcome: "updated" }));
+    await w.run.tick();
+
+    expect([w.calls.start, w.lastTag(), w.run.canReserveAutomatic()]).toEqual([
+      1,
+      "v0.23.0",
+      false,
+    ]);
+  });
+
+  test("lets a person reserve and start at once while it waits", async () => {
+    const w = world(WAITING);
+
+    const result = await w.run.reserve();
+    await w.run.tick();
+
+    expect([result.ok, w.calls.start]).toEqual([true, 1]);
+  });
+
+  test("does not delay the retry of a refused release", async () => {
+    const w = world({ ...WAITING, lastEndedAtMs: START - 3 * HOUR });
+    w.run.reserveAutomatic();
+    await w.run.tick();
+    w.setRecord(recordOf(w.now() + 1, { outcome: "refused", phase: "fetch" }));
+    await w.run.tick();
+
+    w.advance(AUTO_REFUSED_RETRY_MS);
+
+    expect(w.run.reserveAutomatic()).toBe(true);
+  });
+
+  test("still says that the server will start the release by itself while it waits", async () => {
+    const w = world(WAITING);
+
+    expect(await w.run.view()).toEqual({ ...AVAILABLE, automatic: true });
   });
 });
 

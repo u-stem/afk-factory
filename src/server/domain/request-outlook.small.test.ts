@@ -102,7 +102,7 @@ describe("findingsMayReplace", () => {
     "tells by the kind whether a request of only %s can become findings while the review runs",
     (kind) => {
       expect(findingsMayReplace(entriesOf(kind), review("running"), true)).toBe(
-        kind === "auto_conflict",
+        kind === "auto_conflict" || kind === "auto_ci",
       );
     },
   );

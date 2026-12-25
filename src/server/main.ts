@@ -36,7 +36,11 @@ import { createCheckRegisteredConfigs } from "@/server/application/check-registe
 import { createCheckRegisteredExtensions } from "@/server/application/check-registered-extensions";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
-import { createCiReviewHold } from "@/server/application/ci-review-hold";
+import {
+  createCiReviewHold,
+  createQueuedReviewHold,
+  createQueuedStartHold,
+} from "@/server/application/ci-review-hold";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearFactoryHold } from "@/server/application/clear-factory-hold";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
@@ -212,6 +216,7 @@ import {
 } from "@/server/infrastructure/access-key";
 import { createAfkctlUpdateStarter } from "@/server/infrastructure/afkctl/afkctl-update-starter";
 import { createAfkctlUpdater } from "@/server/infrastructure/afkctl/afkctl-updater";
+import { createLastUpdateFile } from "@/server/infrastructure/afkctl/last-update-file";
 import {
   InvalidAfkctlPathError,
   resolveReleaseWatch,
@@ -1114,7 +1119,7 @@ const releaseWatch = createReleaseWatch({
 // 画面から始める更新。予約を受けて、動いている作業が終わるのを待ち、更新を始める。
 // 更新を始める口(`afkctl update --background`)は、見張りと同じ `afkctl` で、同じ条件のときだけ作る。
 // 見張りを動かさないサーバー(`bun dev`、版を固定した見本とテスト)は、更新を始める口も持たず、予約を断る。
-// 更新の記録は、サービスの定義が決めるデータのフォルダの `update.json` で、`afkctl` が書く。
+// 更新の記録と、前の更新が終わった時刻は、サービスの定義が決めるデータのフォルダの `update.json` と `last-update.json` で、`afkctl` が書く。
 // 動いているかの答えは、ファクトリーの状態(`Factory.inFlight`)と同じものを使う。待つ側と画面が、違う答えを見ないため。
 const updateRun = createUpdateRun({
   updates: releaseWatch,
@@ -1133,6 +1138,11 @@ const updateRun = createUpdateRun({
         }),
   hold: factoryHold,
   autoUpdate: () => settingsRepository.get().autoUpdate,
+  autoUpdateIntervalHours: () =>
+    settingsRepository.get().autoUpdateIntervalHours,
+  lastUpdate: createLastUpdateFile(
+    join(dirname(dirs.repos), "last-update.json"),
+  ),
   starts: createSqliteUpdateStarts(db),
   onError: errorLogOf("update").errorLogger(
     "Error in the memory of the update:",
@@ -1316,6 +1326,14 @@ const reviewResolutionHold = createReviewResolutionHold({
     "Error in the review wait of the conflict resolution:",
   ),
 });
+// 並んでいる依頼を、PR のレビューのために待たせるか。着手の確かめと、待ちの理由と、詳細の「始まるか」が、同じものを使う。
+const queuedReviewHold = createQueuedReviewHold({
+  reviewHold: reviewResolutionHold,
+  // 待ちの読み出しの後に作るので、呼ぶときに引く。
+  ciReviewHold: (item, origin, headSha) => ciReviewHold(item, origin, headSha),
+  workItems: repository,
+  runs: runRepository,
+});
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
@@ -1338,6 +1356,9 @@ const runWorkItem = createRunWorkItem({
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
   git,
+  ciJobs: githubCiJobs,
+  jobLogs: githubReviewPullRequests,
+  githubBackoff: pullRequestBackoff,
   findingHolds: findingFixHolds,
   commands: shellCommands,
   mutationReport: createMutationReportFile(),
@@ -1517,7 +1538,11 @@ const startNextWorkItem = createStartNextWorkItem({
   patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
-  reviewHold: reviewResolutionHold,
+  reviewHold: createQueuedStartHold({
+    reviewHold: queuedReviewHold,
+    backoff: pullRequestBackoff,
+    clock: systemClock,
+  }),
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1934,7 +1959,7 @@ const pullRequestWaits = createPullRequestWaits({
   settings: settingsRepository,
   blocks,
   findingHolds: findingFixHolds,
-  reviewHold: reviewResolutionHold,
+  reviewHold: queuedReviewHold,
   reviewLinks,
   pullRequests: pullRequestIntakeStore,
   conflicts: pullRequestConflicts,
@@ -1959,7 +1984,20 @@ const pullRequestWaits = createPullRequestWaits({
     "Error in the waits of the pull requests:",
   ),
 });
-// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直す。見張り(`watchFailedCi`)が流す。コードは変えない。
+// CI の失敗を直し始める前に、PR のレビューが片づいているか。見張りと、並べた修正の着手の確かめが、同じものを使う。
+const ciReviewHold = createCiReviewHold({
+  waits: pullRequestWaits,
+  reviewHold: reviewResolutionHold,
+  findingFixes: findingFixProgress,
+  reviewLinks,
+  runs: runRepository,
+  settings: settingsRepository,
+  clock: systemClock,
+  onError: errorLogOf("ci_repair").errorNameLogger(
+    "Error in the reviews of a failed CI:",
+  ),
+});
+// 確認待ちの PR の、CI の失敗の原因を分け、PR に関わらない失敗を1回だけ流し直し、PR の変更が原因の失敗に、修正の依頼を並べる。見張り(`watchFailedCi`)が流す。コードは変えない。
 const repairFailedCi = createRepairFailedCi({
   status: factoryStatus,
   runs: runRepository,
@@ -1993,18 +2031,8 @@ const repairFailedCi = createRepairFailedCi({
       originRunId,
     ),
   changeRequests: changeRequestRepository,
-  reviewHold: createCiReviewHold({
-    waits: pullRequestWaits,
-    reviewHold: reviewResolutionHold,
-    findingFixes: findingFixProgress,
-    reviewLinks,
-    runs: runRepository,
-    settings: settingsRepository,
-    clock: systemClock,
-    onError: errorLogOf("ci_repair").errorNameLogger(
-      "Error in the reviews of a failed CI:",
-    ),
-  }),
+  reviewHold: ciReviewHold,
+  onMayStart: startSoon,
   factoryStops,
   ciJobs: githubCiJobs,
   jobLogs: githubReviewPullRequests,
@@ -2222,7 +2250,7 @@ const getWorkItem = createGetWorkItem({
   automatedIdle,
   factoryStops,
   findingHolds: findingFixHolds,
-  reviewHold: reviewResolutionHold,
+  reviewHold: queuedReviewHold,
   reviewLinks,
   settings: settingsRepository,
   findingFixes: findingFixProgress,

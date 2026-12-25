@@ -271,7 +271,7 @@ afkctl service install
       - 見方と直し方は、[upgrading.md](./upgrading.md) の「更新の記録」と「更新する側が止まったとき」にあります
 - `uninstall` は、終わった更新の登録と定義（`update.plist`）も、片づけます
   - 更新が動いているときは、何も外さずに、断ります
-  - 更新のログ（`update.log`）と、記録（`update.json`）は、残します
+  - 更新のログ（`update.log`）と、記録（`update.json`）と、更新が終わった時刻（`last-update.json`）は、残します
 - `uninstall` は、`afkctl setup` が作った、通知のアプリと印も、消します
   - 詳しくは、[cli.md](./cli.md) の「サービスとして動かす」にあります
 - 定義のファイルが読めなくても、なくても、launchd が読み込んでいれば、`stop` と `uninstall` で止めて外せます

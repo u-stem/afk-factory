@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 
-import { createCiReviewHold } from "@/server/application/ci-review-hold";
+import {
+  createCiReviewHold,
+  createQueuedReviewHold,
+  createQueuedStartHold,
+} from "@/server/application/ci-review-hold";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunFixture } from "@/server/application/run-fixture.test-support";
 import { CI_REVIEW_GRACE_MS } from "@/server/domain/ci-failure-cause";
@@ -194,4 +198,80 @@ test("does not take a broken record for a settled review", () => {
 
   expect(answer).toBe("unreadable");
   expect(errors).toHaveLength(1);
+});
+
+// 並んでいる依頼を待たせるかの答えと、CI の修正の前の確かめに渡した先頭。
+function queuedHold(options: {
+  readonly forCi: boolean;
+  readonly reviewHold?: boolean;
+  readonly review?: CiRepairFacts["review"];
+  readonly itemGone?: boolean;
+  readonly pushedSha?: string;
+}) {
+  const heads: string[] = [];
+  const hold = createQueuedReviewHold({
+    reviewHold: () => options.reviewHold ?? false,
+    ciReviewHold: (_item, _origin, headSha) => {
+      heads.push(headSha);
+      return options.review ?? "settled";
+    },
+    workItems: {
+      findById: () => (options.itemGone === true ? undefined : ITEM),
+    },
+    runs: { lastPushedSha: () => options.pushedSha ?? null },
+  });
+  return { held: hold(ORIGIN, options.forCi), heads };
+}
+
+test.each([true, false])(
+  "holds a conflict resolution as the review does (%p)",
+  (reviewHold) => {
+    expect(queuedHold({ forCi: false, reviewHold, review: "pending" })).toEqual(
+      { held: reviewHold, heads: [] },
+    );
+  },
+);
+
+test.each<[NonNullable<CiRepairFacts["review"]>, boolean]>([
+  ["settled", false],
+  ["pending", true],
+  ["unsent", true],
+  ["not_fixed", true],
+  ["unreadable", true],
+])("holds a fix of the CI while the review is %s", (review, held) => {
+  expect(queuedHold({ forCi: true, review, pushedSha: HEAD })).toEqual({
+    held,
+    heads: [HEAD],
+  });
+});
+
+test("asks with no head when no push is recorded", () => {
+  expect(queuedHold({ forCi: true }).heads).toEqual([""]);
+});
+
+test("does not hold a fix of an item that is gone", () => {
+  expect(
+    queuedHold({ forCi: true, itemGone: true, review: "pending" }),
+  ).toEqual({ held: false, heads: [] });
+});
+
+test.each<[string, boolean, number, boolean, boolean]>([
+  ["a fix of the CI while the reads are held back", true, 1, false, true],
+  ["a fix of the CI once the reads go on", true, 0, false, false],
+  ["a fix of the CI that waits for a review", true, 0, true, true],
+  [
+    "a conflict resolution while the reads are held back",
+    false,
+    1,
+    false,
+    false,
+  ],
+])("answers for %s", (_name, forCi, laterMs, reviewHold, held) => {
+  const hold = createQueuedStartHold({
+    reviewHold: () => reviewHold,
+    backoff: { untilMs: () => NOW.getTime() + laterMs },
+    clock: { now: () => NOW },
+  });
+
+  expect(hold(ORIGIN, forCi)).toBe(held);
 });

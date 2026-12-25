@@ -3,6 +3,7 @@ import {
   type HeadChecks,
   isFailedOutcome,
 } from "@/server/domain/commit-checks";
+import { findingStateReason } from "@/server/domain/finding-fix-eligibility";
 import { isOneOf } from "@/server/domain/is-one-of";
 import { isSetupKind, type WorkItemKind } from "@/server/domain/work-item";
 
@@ -72,6 +73,7 @@ export function isCiFailureCause(value: unknown): value is CiFailureCause {
  * - `base_not_default`: PR の取り込み先が、既定のブランチだと確かめられない
  * - `head_unverified`: PR の先頭が、ファクトリーが最後に push したコミットだと確かめられない
  * - `review_state_unsafe`: PR が承認済みか、自動マージが設定されているか、どちらかを読めない
+ * - `ci_fix_limit`: 人の依頼を挟まない、CI の失敗の修正が、上限(`CI_FIX_LIMIT`)まで続いている
  * - `limit_reached`: 人の依頼を挟まない修正が、上限まで続いている
  * - `findings_not_fixed`: この先頭のレビューの指摘が、修正に渡らないか、渡っても push されていない
  * - `review_unsent`: 人が送るか捨てるかを決めるレビュー(下書き、未送信のもの)が、GitHub に残っている
@@ -85,6 +87,7 @@ const PERSON_HOLDS = [
   "base_not_default",
   "head_unverified",
   "review_state_unsafe",
+  "ci_fix_limit",
   "limit_reached",
   "findings_not_fixed",
   "review_unsent",
@@ -119,6 +122,8 @@ const FACTORY_HOLDS = [
  * - `cause_undecided`: 原因を決められなかった
  * - `diagnosis_failed`: 原因を分けるエージェントが、答えを出せなかった
  * - `repair_unsupported`: 原因は分かったが、ファクトリーが自分で直す動きを持たない
+ * - `fix_withdrawn`: 並べた修正の依頼を、始まる前に人が取り下げた
+ * - `fix_not_pushed`: 修正の実行が、何も push せずに終わった
  * - `rerun_failed`: PR に関わらない失敗を1回流し直したが、また落ちた
  * - `rerun_refused`: 流し直しを、GitHub に断られたか、頼めなかった
  * - `rerun_missing`: 流し直しを頼んだが、新しい試行が始まったことを確かめられない
@@ -129,6 +134,8 @@ const GIVE_UPS = [
   "cause_undecided",
   "diagnosis_failed",
   "repair_unsupported",
+  "fix_withdrawn",
+  "fix_not_pushed",
   "rerun_failed",
   "rerun_refused",
   "rerun_missing",
@@ -198,6 +205,112 @@ export function ciRepairActor(repair: {
     : "factory";
 }
 
+/** 1つの PR で、人の依頼を挟まずに続けて始められる、CI の失敗の修正の数の上限。 */
+export const CI_FIX_LIMIT = 2;
+
+/**
+ * 人の依頼を挟まずに続いた、CI の失敗の修正の数を数える。
+ *
+ * 依頼の記録から数えるので、サーバーを起こし直しても変わらない。
+ * 実行を始めた修正は、push せずに終わっても数える。始まる前に取り下げた依頼は、数えない。
+ *
+ * @param newestFirst 同じ PR の、すべての依頼の印。新しい順。`hasHumanEntry` は人が今頼んだ中身を持つか、`hasCiEntry` は落ちた CI の修正を持つか。
+ */
+export function ciFixStreak(
+  newestFirst: readonly {
+    readonly runId: string | null;
+    readonly withdrawn: boolean;
+    readonly hasHumanEntry: boolean;
+    readonly hasCiEntry: boolean;
+  }[],
+): number {
+  let streak = 0;
+  for (const request of newestFirst) {
+    if (request.runId === null && request.withdrawn) continue;
+    if (request.hasHumanEntry) break;
+    if (request.runId !== null && request.hasCiEntry) streak += 1;
+  }
+  return streak;
+}
+
+/**
+ * ほかの依頼と並んだ、落ちた CI の修正を、直さずに見送る理由。
+ *
+ * - `auto_run_off`: 自動進行が切れている
+ * - `head_moved`: PR の先頭が、CI が落ちたコミットから動いた(どちらかが分からないときも含む)
+ * - `approved`: PR が承認済みか、承認を読めない
+ * - `auto_merge`: PR に自動マージが設定されているか、読めない
+ * - `log_unreadable`: 失敗したジョブのログを読めない
+ */
+export type CiDeclineReason =
+  "auto_run_off" | "head_moved" | "approved" | "auto_merge" | "log_unreadable";
+
+/**
+ * ほかの依頼と並んだ、落ちた CI の修正を、直してよいかを決める。ログを読む前に使う。
+ *
+ * 人の依頼と並んだ実行は、自動進行と PR の状態によらず始まるので、CI の修正だけを、ここで確かめ直す。
+ *
+ * @param input `failedHeadSha` は CI が落ちたコミットで、分からなければ undefined。ほかは `findingStateReason` と同じ。
+ * @returns 直してはいけない理由。直してよければ undefined。
+ */
+export function ciDeclineReason(input: {
+  readonly autoRun: boolean;
+  readonly failedHeadSha: string | undefined;
+  readonly head: string | undefined;
+  readonly approved: boolean | null;
+  readonly autoMerge: boolean | null;
+}): Exclude<CiDeclineReason, "log_unreadable"> | undefined {
+  if (!input.autoRun) return "auto_run_off";
+  return input.failedHeadSha === undefined
+    ? "head_moved"
+    : findingStateReason({ ...input, reviewedHeadSha: input.failedHeadSha });
+}
+
+/** 並べた修正の、依頼と実行の様子。 */
+export type CiFixProgress = {
+  /** 依頼が、始まる前に取り下げられたか。 */
+  readonly withdrawn: boolean;
+  /** 依頼が始めた実行。始まっていなければ null。 */
+  readonly run: {
+    readonly ended: boolean;
+    readonly pushed: boolean;
+  } | null;
+  /** 落ちた CI の修正を、直さないと答えたか。 */
+  readonly declined: boolean;
+};
+
+/** 並べた修正の結果。`reason` は、直さないと決めたときだけ持つ。 */
+export type CiFixOutcome =
+  | { readonly state: "pushed" | "superseded" }
+  | {
+      readonly state: "gave_up";
+      readonly reason: Extract<
+        CiRepairGiveUp,
+        "fix_withdrawn" | "fix_not_pushed"
+      >;
+    };
+
+/**
+ * 並べた修正の結果を、依頼と実行の様子から決める。
+ *
+ * ほかの依頼と一緒の実行が、CI の修正だけを断って push したときは、先頭が替わったものとする。新しい先頭の CI で、見つけ直すため。
+ *
+ * @param progress 依頼と実行の様子。
+ * @returns 結果。まだ並んでいるか、実行が終わっていなければ null。
+ */
+export function judgeCiFix({
+  withdrawn,
+  run,
+  declined,
+}: CiFixProgress): CiFixOutcome | null {
+  if (run === null) {
+    return withdrawn ? { state: "gave_up", reason: "fix_withdrawn" } : null;
+  }
+  if (!run.ended) return null;
+  if (!run.pushed) return { state: "gave_up", reason: "fix_not_pushed" };
+  return { state: declined ? "superseded" : "pushed" };
+}
+
 /** CI の失敗を直し始めてよいかを決めるときの、事実の一式。GitHub から読めなかった値は null。 */
 export type CiRepairFacts = {
   readonly kind: WorkItemKind;
@@ -212,6 +325,8 @@ export type CiRepairFacts = {
   readonly approved: boolean | null;
   readonly autoMerge: boolean | null;
   readonly commentIntake: CommentIntakeState;
+  /** 人の依頼を挟まずに続いた、CI の失敗の修正の数(`ciFixStreak`)。 */
+  readonly ciFixes: number;
   /**
    * PR のレビューの様子。
    *
@@ -240,6 +355,7 @@ function heldBy(
       facts.defaultBranch === null || facts.baseRefName !== facts.defaultBranch,
     head_unverified: facts.headSha !== facts.pushedSha,
     review_state_unsafe: facts.approved !== false || facts.autoMerge !== false,
+    ci_fix_limit: facts.ciFixes >= CI_FIX_LIMIT,
     limit_reached: facts.commentIntake === "paused_limit",
     findings_not_fixed: facts.review === "not_fixed",
     review_unsent: facts.review === "unsent",

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9be8ad74-73fb-4545-8384-0abe12f0fcf9",
+  "id": "66f220ad-e208-4dff-af84-c85adaebc3fd",
   "prevId": "985e1350-76dc-49b2-bc5e-15ba552393ff",
   "tables": {
     "audit_proposal_sightings": {
@@ -1099,6 +1099,14 @@
           "autoincrement": false,
           "default": false
         },
+        "auto_update_interval_hours": {
+          "name": "auto_update_interval_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 3
+        },
         "time_limit_minutes": {
           "name": "time_limit_minutes",
           "type": "integer",
@@ -1222,30 +1230,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'Co-Authored-By: afk-factory <noreply@afk-factory.invalid>'"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "failure_recording": {
-      "name": "failure_recording",
-      "columns": {
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "since": {
-          "name": "since",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
         }
       },
       "indexes": {},
@@ -2163,53 +2147,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "internal_error_counts": {
-      "name": "internal_error_counts",
-      "columns": {
-        "bucket_start": {
-          "name": "bucket_start",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "count": {
-          "name": "count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "internal_error_counts_bucket_start_source_kind_pk": {
-          "columns": [
-            "bucket_start",
-            "source",
-            "kind"
-          ],
-          "name": "internal_error_counts_bucket_start_source_kind_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

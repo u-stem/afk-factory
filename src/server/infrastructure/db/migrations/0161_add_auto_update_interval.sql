@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `auto_update_interval_hours` integer DEFAULT 3 NOT NULL;

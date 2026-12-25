@@ -20,6 +20,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   prePrReview: "PR 前のレビュー",
   mergedAudit: "マージした PR の監査",
   autoUpdate: "自動で更新する",
+  autoUpdateIntervalHours: "自動の更新の間隔（時間、0は空けない）",
   timeLimitMinutes: "1回の実行の時間の上限（分）",
   budgetUsd: "1回の実行の金額の上限（米ドル）",
   usageThresholdPercent: "新しく着手しない使用率（5時間の枠、%）",

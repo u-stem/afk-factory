@@ -117,7 +117,7 @@ const WAIT_OF_CAUSE = {
   finding_label_gone: "finding_label",
   finding_label_unverified: "finding_label_unverified",
   auto_run_off: "auto_run",
-  review_undecided: "resolution",
+  review_undecided: "review",
   usage_limited: "usage_limited",
   usage_threshold: "usage_threshold",
   repository_busy: "repository_busy",
@@ -135,9 +135,9 @@ const WAIT_OF_CAUSE = {
 >;
 
 /** 並んでいる依頼が、始まらずに待っているもの(`changeRequestWaitOf`)。 */
-export type ChangeRequestWait = NonNullable<
-  (typeof WAIT_OF_CAUSE)[keyof typeof WAIT_OF_CAUSE]
->;
+export type ChangeRequestWait =
+  | NonNullable<(typeof WAIT_OF_CAUSE)[keyof typeof WAIT_OF_CAUSE]>
+  | "resolution";
 
 function isListedCause(
   cause: ChangeRequestStop["cause"],
@@ -163,6 +163,7 @@ export function changeRequestWaitOfCause(
  * 何が止めているかは、サーバーが決める(詳細の応答の `changeRequest.wait`)。ここでは、その答えを読むだけである。
  *
  * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。止めているものによらず、頼む操作で、人が頼んだ依頼に替えられるので、先に言う。替えた後も止めるもの(リポジトリの印、利用の上限、ほかの実行との重なり、更新の準備、更新の待ち)は、衝突の知らせが言う(`pullRequestConflictNotice`)
+ * - `review`: ファクトリーが並べた、落ちた CI の修正だけの依頼が、PR のレビューとその指摘の扱いが決まるのを待っている。衝突の解消の依頼も同じものを待つが、上の `resolution` が先に当たる
  * - `repository_unavailable`: リポジトリを使ってはいけない印がある
  * - `finding_off`、`finding_review_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」か「PR のレビュー」が切れているので始まらない
  * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
@@ -192,7 +193,7 @@ export function changeRequestWaitOf(
 /**
  * GitHub のコメントの受け取りを止めている理由の文。項目の詳細の画面と、`afkctl show` が出す。
  *
- * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が続いた(コメントだけの実行と、ファクトリーが並べた衝突の解消の実行を合わせて数える)。止めるのは、コメントの受け取りと、衝突の自動の解消である
+ * - `paused_limit`: 画面と CLI からの依頼を挟まずに、修正の実行が続いた(コメントだけの実行と、ファクトリーが並べた、衝突の解消と落ちた CI の修正の実行を合わせて数える)。止めるのは、コメントの受け取りと、衝突の自動の解消と、落ちた CI の自動の修正である
  * - `paused_head`: PR の先頭が、ファクトリーが最後に push したコミットと違うか、ファクトリーに push の記録がない
  * - `paused_overflow`: PR のコメントが多く、1回で読み切れない
  *
@@ -203,7 +204,7 @@ export const COMMENT_INTAKE_NOTICES = {
     kind: "paused",
     title: "人の依頼を挟まない実行が続いたため止めています",
     detail:
-      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すと再開します。",
+      "GitHub のコメントの受け取りと、衝突の自動の解消と、落ちた CI の自動の修正を止めています。修正依頼か質問を出すと再開します。",
   },
   paused_head: {
     kind: "paused",

@@ -417,6 +417,8 @@ beforeEach(() => {
     hold: factoryHold,
     busy: () => false,
     autoUpdate: () => false,
+    autoUpdateIntervalHours: () => 0,
+    lastUpdate: { endedAtMs: () => null },
     starts: { lastTag: () => null, remember: () => {} },
     onError: () => {},
     log: () => {},
@@ -2017,6 +2019,33 @@ describe("assembled issue label API", () => {
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 400,
       body: { errors: [{ field: "issueLabelPrefix", code: "required" }] },
+    });
+  });
+
+  test("saves an update interval of the list, and keeps it when another one is rejected", async () => {
+    await send("PATCH", "/api/factory/settings", {
+      autoUpdateIntervalHours: 6,
+    });
+
+    const response = await send("PATCH", "/api/factory/settings", {
+      autoUpdateIntervalHours: 2,
+    });
+    const factory = await api.request("/api/factory", { headers: HEADERS });
+
+    expect({
+      status: response.status,
+      body: await response.json(),
+      saved: z
+        .object({
+          settings: z.object({ autoUpdateIntervalHours: z.number() }),
+        })
+        .parse(await factory.json()).settings.autoUpdateIntervalHours,
+    }).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "autoUpdateIntervalHours", code: "invalid_value" }],
+      },
+      saved: 6,
     });
   });
 

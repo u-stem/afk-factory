@@ -62,6 +62,12 @@ describe("settingChangeKeyText", () => {
       "マージした PR の監査",
     ],
     ["the automatic update", "factory", "autoUpdate", "自動で更新する"],
+    [
+      "the interval of the automatic update",
+      "factory",
+      "autoUpdateIntervalHours",
+      "自動の更新の間隔（時間、0は空けない）",
+    ],
     ["a key of a product", "product", "name", "名前"],
     ["a key of a repository", "repository", "removed", "外す"],
     [

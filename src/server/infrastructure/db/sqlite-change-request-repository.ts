@@ -23,6 +23,7 @@ import {
   type ChangeRequestEntry,
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
+  type CiEntryOrigin,
   CONFLICT_ENTRY_KINDS,
   entryKindsAnswering,
   type EntryQuestion,
@@ -31,6 +32,7 @@ import {
   type GithubEntryOrigin,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  isCiEntryKind,
   isFindingEntryKind,
   isGithubEntryKind,
   type NewChangeRequestEntry,
@@ -43,8 +45,11 @@ import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
   changeRequests,
+  ciRepairs,
   reviewFindingHandoffs,
 } from "@/server/infrastructure/db/schema";
+
+const AUTO_CI: ChangeRequestEntryKind = "auto_ci";
 
 // 実行を始めていなくて、取り下げてもいない依頼。
 const QUEUED = [
@@ -383,6 +388,26 @@ function toFindingOrigin(
   };
 }
 
+// 落ちた CI の修正の依頼の ID から、落ちた先頭のコミットを引く。CI の失敗の記録が、依頼を指す。
+function failedHeadsOf(
+  db: AppDatabase,
+  requestIds: readonly string[],
+): ReadonlyMap<string, CiEntryOrigin> {
+  if (requestIds.length === 0) return new Map();
+  return new Map(
+    db
+      .select({ requestId: changeRequests.id, headSha: ciRepairs.headSha })
+      .from(ciRepairs)
+      .innerJoin(
+        changeRequests,
+        eq(changeRequests.id, ciRepairs.changeRequestId),
+      )
+      .where(inArray(changeRequests.id, [...requestIds]))
+      .all()
+      .map(({ requestId, headSha }) => [requestId, { headSha }]),
+  );
+}
+
 // 依頼の行に、中身を並び順に付ける。種別は DB では検査しない文字列なので、読み戻すときに確かめる。
 // 中身は、依頼の数にかかわらず、1回の問い合わせで読む。
 function toChangeRequests(
@@ -406,6 +431,12 @@ function toChangeRequests(
     db,
     entryRows.map((entry) => entry.id),
   );
+  const failedHeads = failedHeadsOf(
+    db,
+    entryRows.flatMap(({ kind, changeRequestId }) =>
+      kind === AUTO_CI ? [changeRequestId] : [],
+    ),
+  );
   const byRequest = new Map<string, ChangeRequestEntry[]>();
   for (const entry of entryRows) {
     const { kind } = entry;
@@ -423,6 +454,10 @@ function toChangeRequests(
       github: toGithubOrigin(entry, kind),
       // レビューの指摘だけが持つ。ほかの種別は、項目ごと持たない。
       ...(finding === null ? {} : { finding }),
+      // 落ちた CI の修正だけが持つ。
+      ...(isCiEntryKind(kind)
+        ? { ci: failedHeads.get(entry.changeRequestId) ?? null }
+        : {}),
       reply: toReply(entry),
     });
     byRequest.set(entry.changeRequestId, entries);
@@ -570,6 +605,7 @@ export function createSqliteChangeRequestRepository(
           countsTowardStreak: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${kindList(
             "countsTowardAutomatedStreak",
           )}))`,
+          hasCiEntry: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind = ${AUTO_CI})`,
           // 持ち越しが飛ばす種別(`isSkippedForCarryOver`)以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
           skippedForCarryOver: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${kindList(
             "isSkippedForCarryOver",
@@ -590,6 +626,7 @@ export function createSqliteChangeRequestRepository(
           withdrawn: row.withdrawnAt !== null,
           hasHumanEntry: row.hasHumanEntry === 1,
           countsTowardStreak: row.countsTowardStreak === 1,
+          hasCiEntry: row.hasCiEntry === 1,
           skippedForCarryOver: row.skippedForCarryOver === 1,
         }));
     },

@@ -41,6 +41,26 @@ export function autoUpdateUnavailableReason(
   return update.kind === "not-service" ? NOT_SERVICE_REASON : undefined;
 }
 
+/**
+ * 「更新の間隔」の選択欄を、選べない見た目にする理由。
+ *
+ * 間隔は自動の更新だけに効くので、自動の更新を始められないか、切れている間は選べない。
+ * 始められない理由を先に見る。入切を替えても、選べるようにならないため。
+ *
+ * @param update ファクトリーの状態の `update`。
+ * @param autoUpdate 「自動で更新する」の、見た目の入切。
+ * @returns 選べない理由の文。選べるときは undefined。
+ */
+export function autoUpdateIntervalUnavailableReason(
+  update: Factory["update"],
+  autoUpdate: boolean,
+): string | undefined {
+  return (
+    autoUpdateUnavailableReason(update) ??
+    (autoUpdate ? undefined : "「自動で更新する」を入れると選べます。")
+  );
+}
+
 /** 更新の状態から、更新先のタグを取る。更新の状態でなければ null。 */
 export function updateTagOf(update: Factory["update"]): string | null {
   return update.kind === "waiting" || update.kind === "updating"

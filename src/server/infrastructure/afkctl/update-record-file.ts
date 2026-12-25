@@ -8,8 +8,8 @@ import {
   type UpdateRecord,
 } from "@/server/domain/update-run";
 
-// 記録の大きさの上限(バイト)。小さな JSON なので、これを超えるファイルは読まない。
-const MAX_RECORD_BYTES = 16 * 1024;
+/** `afkctl` が書くファイルの大きさの上限(バイト)。小さな JSON なので、これを超えるファイルは読まない。 */
+export const MAX_RECORD_BYTES = 16 * 1024;
 
 // 記録に書かれる文の長さの上限(文字)。書き手も切るが、読み手も守る。
 const MESSAGE_LIMIT = 300;
@@ -45,8 +45,13 @@ function reasonOf(message: string | null): string | null {
   return reason === "" ? null : reason;
 }
 
-// ISO 8601 の時刻を、ミリ秒にする。読めなければ null。
-function timeOf(iso: string): number | null {
+/**
+ * `afkctl` が書いた ISO 8601 の時刻を、ミリ秒にする。
+ *
+ * @param iso 時刻の文字列。
+ * @returns UTC のミリ秒。読めなければ null。
+ */
+export function timeOf(iso: string): number | null {
   const ms = Date.parse(iso);
   return Number.isNaN(ms) ? null : ms;
 }

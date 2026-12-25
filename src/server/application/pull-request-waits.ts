@@ -28,7 +28,7 @@ import type { PullRequestReviewItems } from "@/server/application/resolve-review
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import {
   isHeldByReview,
-  type ReviewResolutionHold,
+  type QueuedReviewHold,
 } from "@/server/application/review-resolution-hold";
 import {
   isAccessBlocked,
@@ -195,7 +195,7 @@ export function createPullRequestWaits(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
-  readonly reviewHold: ReviewResolutionHold;
+  readonly reviewHold: QueuedReviewHold;
   readonly reviewLinks: Pick<PullRequestReviewItems, "reviewItemsOf">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
   readonly conflicts: Pick<PullRequestConflicts, "has" | "awaitsReview">;

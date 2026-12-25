@@ -438,6 +438,10 @@ describe("fixConsentedHead", () => {
     expect(fixConsentedHead(consent({ preparedHeadSha: null }))).toBeNull();
   });
 
+  test("does not extend it when the fix run also read the log of the failed CI", () => {
+    expect(fixConsentedHead(consent({ carriedCiFix: true }))).toBeNull();
+  });
+
   test("does not extend it when the pushed commit is not recorded", () => {
     expect(fixConsentedHead(consent({ pushedSha: null }))).toBeNull();
   });
@@ -483,6 +487,14 @@ describe("consentedRevisionPushes", () => {
   test.each<[string, RevisionPush["entries"]]>([
     ["nothing", []],
     ["an unknown kind", [{ kind: null, finding: null }]],
+    ["a fix of the failed CI", [{ kind: "auto_ci", finding: null }]],
+    [
+      "a fix of the failed CI next to a request of a person",
+      [
+        { kind: "screen", finding: null },
+        { kind: "auto_ci", finding: null },
+      ],
+    ],
     [
       "a finding without its origin",
       [{ kind: "review_finding", finding: null }],

@@ -2,6 +2,7 @@ import {
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
   FALLBACK_FIX_REPLY_BODY,
+  isCiEntryKind,
   saysFixed,
 } from "@/server/domain/change-request";
 import {
@@ -408,6 +409,8 @@ export type FixConsentFacts = {
   readonly preparedHeadSha: string | null;
   /** 修正の実行が push したコミット。記録がなければ null。 */
   readonly pushedSha: string | null;
+  /** 修正の実行が、落ちた CI の修正(`auto_ci`)も運んだか。省くと、運んでいない。 */
+  readonly carriedCiFix?: boolean;
 };
 
 /**
@@ -419,13 +422,14 @@ export type FixConsentFacts = {
  * - 運んだすべての指摘を書いたレビューが、コードを動かす方式(`executing`)だった
  * - 修正の実行が準備のときに知った PR の先頭が、運んだすべての指摘のレビューした先頭と同じだった
  * - 修正の実行が push したコミットの記録がある
+ * - 修正の実行が、落ちた CI の修正を運んでいない。CI のログは、動いたコードと依存が書く文で、直しに影響しうるため
  * 再レビューを準備するときに、PR の先頭が、このコミットか、そこから衝突の解消だけで進んだ先かは、方式を決める確かめ(`judgeReviewMode`)が行う。
  *
  * @param facts 保存した記録から読んだ材料。
  * @returns 同意を延ばす先頭(修正の実行が push したコミット)。延ばさないなら null。
  */
 export function fixConsentedHead(facts: FixConsentFacts): string | null {
-  if (facts.findings.length === 0) return null;
+  if (facts.findings.length === 0 || facts.carriedCiFix === true) return null;
   if (facts.preparedHeadSha === null || facts.pushedSha === null) return null;
   const { preparedHeadSha } = facts;
   const holds = facts.findings.every((finding) =>
@@ -468,7 +472,8 @@ export type RevisionPush = {
  * 次のすべてを満たす push だけを選ぶ。
  * - 運んだ中身が1件以上あり、種別がすべて分かる
  * - 運んだレビューの指摘が、どれも、修正の後の再レビューで同意を延ばせるものである(`fixConsentedHead` と同じ条件)。出どころの記録がない指摘があれば、選ばない
- * 指摘のほかの中身は、条件を持たない。どれも、ログインしているユーザーが書いた文か、ファクトリーの決まった文だからである。ユーザーが引用したほかの人の文は、ユーザーの文として扱う。
+ * - 落ちた CI の修正(`auto_ci`)を運んでいない。CI のログは、動いたコードと依存が書く文で、直しに影響しうるため
+ * 残りの中身は、条件を持たない。どれも、ログインしているユーザーが書いた文か、ファクトリーの決まった文だからである。ユーザーが引用したほかの人の文は、ユーザーの文として扱う。
  *
  * @param pushes 同じ PR の、push した修正の実行の記録。並びは問わない。
  * @returns 選んだ push の、始めたときの先頭と push したコミットの組。
@@ -483,6 +488,7 @@ export function consentedRevisionPushes(
         entries.every(
           ({ kind, finding }) =>
             kind !== null &&
+            !isCiEntryKind(kind) &&
             (kind !== "review_finding" ||
               (finding !== null && isConsentedFinding(finding, headSha))),
         ),

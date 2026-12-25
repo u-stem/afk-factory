@@ -30,6 +30,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import type { WorkLogSource } from "@/server/application/ports/work-log-reader";
+import { createQueryBackoff } from "@/server/application/query-backoff";
 import { reviewCiOf } from "@/server/application/review-ci";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
@@ -969,6 +970,9 @@ function setUp(options: Options = {}) {
     pullRequestConflicts: { set: () => undefined },
     joinableStatus: async () => undefined,
     findingHolds: { labelOf: () => undefined },
+    ciJobs: { readHeadChecks: async () => ({ ok: true, value: null }) },
+    jobLogs: { readJobLog: async () => ({ ok: true, value: null }) },
+    githubBackoff: createQueryBackoff(),
     ids: { generate: () => NONCE },
     agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: "/data/runs" },

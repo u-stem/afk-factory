@@ -19,6 +19,7 @@ import type {
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
 import { isChangeRequestReplyKind } from "@/server/domain/change-request";
+import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import {
@@ -175,6 +176,8 @@ export function isTrustedChain(
   );
 }
 
+const AUTO_CI: ChangeRequestEntryKind = "auto_ci";
+
 // 修正の後の再レビューが、コードを動かしてよいかを決める材料を、保存した記録から読む。
 // `reviewRunId` は、再レビューの前の、報告を持つレビューの実行。そのレビューの指摘を運んで push した修正の実行を、判断の記録から引く。
 // 判断の記録か修正の実行を引けなければ、null(同意を延ばさない)。
@@ -219,7 +222,22 @@ function fixConsentOf(
     )
     .where(eq(changeRequests.runId, decision.fixRunId))
     .all();
+  const ciFix = source
+    .select({ id: changeRequestEntries.id })
+    .from(changeRequests)
+    .innerJoin(
+      changeRequestEntries,
+      eq(changeRequestEntries.changeRequestId, changeRequests.id),
+    )
+    .where(
+      and(
+        eq(changeRequests.runId, decision.fixRunId),
+        eq(changeRequestEntries.kind, AUTO_CI),
+      ),
+    )
+    .get();
   return {
+    carriedCiFix: ciFix !== undefined,
     findings: carried.map((finding) => {
       const review =
         finding.reviewRunId === null

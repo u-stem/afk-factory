@@ -1132,8 +1132,15 @@
     {
       "idx": 161,
       "version": "6",
-      "when": 1798170530523,
-      "tag": "0161_internal_error_counts",
+      "when": 1798171477634,
+      "tag": "0161_add_auto_update_interval",
+      "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "6",
+      "when": 1798173299228,
+      "tag": "0162_internal_error_counts",
       "breakpoints": true
     }
   ]

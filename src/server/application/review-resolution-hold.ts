@@ -14,11 +14,12 @@ import type {
 } from "@/server/application/resolve-review-origin";
 import {
   type ChangeRequest,
-  isAutoConflictOnly,
+  isAutoCiOnly,
+  yieldsToReview,
 } from "@/server/domain/change-request";
 
 /**
- * 衝突の自動の解消を、PR のレビューのために待たせるかを答える関数。
+ * ファクトリーが並べた依頼を、PR のレビューのために待たせるかを答える関数。
  *
  * @param origin PR を作った実行。
  */
@@ -27,23 +28,33 @@ export type ReviewResolutionHold = (
 ) => boolean;
 
 /**
- * 並んでいる依頼が、レビューの指摘の扱いが決まるまで始まらない、ファクトリーが並べた衝突の解消だけの依頼かを答える。
+ * 並んでいる依頼を、PR のレビューのために待たせるかを答える関数。
+ *
+ * 落ちた CI の修正だけの依頼は、レビューがすべて片づくまで待つので、衝突の解消とは、別の答えを使う。
+ *
+ * @param origin PR を作った実行。
+ * @param forCi 落ちた CI の修正だけの依頼か。
+ */
+export type QueuedReviewHold = (origin: Run, forCi: boolean) => boolean;
+
+/**
+ * 並んでいる依頼が、レビューの指摘の扱いが決まるまで始まらない、ファクトリーが並べた衝突の解消か CI の修正だけの依頼かを答える。
  *
  * 着手の前に依頼を選ぶ確かめ(`start-next-work-item.ts` の `revisionCandidates`)と、API の待ちの理由が、どちらもこの関数を使う。始めない依頼と、待っていると答える依頼を、食い違わせないため。
  *
  * @param request 並んでいる依頼。
  * @param origin 項目の、PR を作る側の最新の実行。なければ undefined。
- * @param reviewHold 衝突の自動の解消を待たせるかを答える関数。
+ * @param reviewHold 依頼を待たせるかを答える関数。
  */
 export function isHeldByReview(
   request: Pick<ChangeRequest, "entries" | "originRunId">,
   origin: Run | undefined,
-  reviewHold: ReviewResolutionHold,
+  reviewHold: QueuedReviewHold,
 ): boolean {
   return (
-    isAutoConflictOnly(request.entries) &&
+    yieldsToReview(request.entries) &&
     origin?.id === request.originRunId &&
-    reviewHold(origin)
+    reviewHold(origin, isAutoCiOnly(request.entries))
   );
 }
 

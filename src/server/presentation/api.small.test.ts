@@ -5930,6 +5930,7 @@ describe("GET /api/factory", () => {
           prePrReview: false,
           mergedAudit: false,
           autoUpdate: false,
+          autoUpdateIntervalHours: 3,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
