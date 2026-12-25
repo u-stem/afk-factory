@@ -1366,10 +1366,28 @@ describe("renderMetrics of the failures", () => {
   const SINCE = "2026-12-04T03:00:00.000Z";
 
   // 「失敗」の見出しから、次の節の手前まで。
-  function failuresOf(overrides: Partial<Metrics>): string[] {
-    const lines = renderMetrics(metrics(overrides), PERIOD, PLAIN);
-    return lines.slice(lines.indexOf("失敗") + 1, lines.indexOf("流れ") - 1);
+  function failuresOf(
+    overrides: Partial<Metrics>,
+    env: RenderEnv = PLAIN,
+  ): string[] {
+    const lines = renderMetrics(metrics(overrides), PERIOD, env);
+    const at = (title: string) => lines.indexOf(env.style.bold(title));
+    return lines.slice(at("失敗") + 1, at("流れ") - 1);
   }
+
+  const LONG_KIND = Array(3)
+    .fill("DrizzleQueryError SQLITE_BUSY")
+    .join(", caused by ");
+  const LONG_ROWS: Partial<Metrics> = {
+    stopReasons: {
+      counts: stopReasonCounts({ review_state_unsafe: 1 }),
+      awaitedInputCount: 0,
+    },
+    internalErrorGroups: {
+      rows: [{ source: "agent_github", kind: LONG_KIND, count: 1 }],
+      others: null,
+    },
+  };
 
   test("lists the numbers, the reasons and the sources of the errors", () => {
     expect(
@@ -1421,28 +1439,38 @@ describe("renderMetrics of the failures", () => {
     ]);
   });
 
-  test("folds long reasons and kinds to fit in 80 columns", () => {
-    const lines = failuresOf({
-      stopReasons: {
-        counts: stopReasonCounts({ review_state_unsafe: 1 }),
-        awaitedInputCount: 0,
-      },
-      internalErrorGroups: {
-        rows: [
-          {
-            source: "agent_github",
-            kind: Array(3)
-              .fill("DrizzleQueryError SQLITE_BUSY")
-              .join(", caused by "),
-            count: 1,
-          },
-        ],
-        others: null,
-      },
-    });
+  test("folds long reasons and kinds to fit in a terminal of 80 columns", () => {
+    const lines = failuresOf(LONG_ROWS, { ...PLAIN, width: 80 });
 
     expect(
       Math.max(...lines.map((line) => displayWidth(line))),
     ).toBeLessThanOrEqual(80);
+  });
+
+  test("keeps a long kind and its count on one line outside a terminal", () => {
+    expect(
+      failuresOf(LONG_ROWS).filter((line) => line.includes("SQLITE_BUSY")),
+    ).toEqual([`  エージェント向けの GitHub の読み取り: ${LONG_KIND}   1件`]);
+  });
+
+  test("dims a number without a record when colors are on", () => {
+    const style = createStyle(true);
+
+    const lines = failuresOf(
+      { unexpectedStops: { count: null, recording: "none", since: SINCE } },
+      { ...PLAIN, style },
+    );
+
+    expect(lines.some((line) => line.endsWith(style.dim("記録なし")))).toBe(
+      true,
+    );
+  });
+
+  test("dims the row of the awaited input when no run awaited it", () => {
+    const style = createStyle(true);
+
+    const lines = failuresOf(LONG_ROWS, { ...PLAIN, style });
+
+    expect(lines.some((line) => line.endsWith(style.dim("0件")))).toBe(true);
   });
 });

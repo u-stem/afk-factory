@@ -35,6 +35,7 @@ import {
   modelCallCoverageText,
   modelCallEmptyText,
   modelCallOthersLabel,
+  NO_RECORDING_TEXT,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_RESULT_KEYS,
   PRE_PR_RESULT_LABELS,
@@ -391,6 +392,11 @@ function columnsOf(rows: readonly Row[]): ColumnWidths {
   };
 }
 
+// 出せない数字と、記録のない件数か。どちらも、数でないと分かるよう薄くする。
+function isMissing(main: string): boolean {
+  return main === NONE || main === NO_RECORDING_TEXT;
+}
+
 // 見出しと値の行を、値の桁をそろえて並べる。見出しは薄くする。
 // 数は右に寄せ、単位(%、分)は数の後ろにそろえるので、桁が縦に並ぶ。割合の補足は、薄くして続ける。
 function valueRows(
@@ -404,7 +410,7 @@ function valueRows(
     const indent = line.part ? PART_INDENT : INDENT;
     const gap = " ".repeat(widths.label - displayWidth(labelOf(line)) + GAP);
     const lead = " ".repeat(widths.main - displayWidth(main));
-    return `${indent}${style.dim(line.label)}${gap}${lead}${main === NONE ? style.dim(main) : main}${padEnd(unit, widths.unit)}${detail === "" ? "" : style.dim(detail)}`.trimEnd();
+    return `${indent}${style.dim(line.label)}${gap}${lead}${isMissing(main) ? style.dim(main) : main}${padEnd(unit, widths.unit)}${detail === "" ? "" : style.dim(detail)}`.trimEnd();
   });
 }
 
@@ -726,9 +732,6 @@ function sendBackLines(
   ];
 }
 
-// 失敗の内訳の表の幅。理由の文と、内部エラーの種類は長いので、この幅に収まるよう、下の行へ折る。
-const FAILURE_TABLE_WIDTH = 80;
-
 function recordedValue(recorded: RecordedCount, now: Date): Value {
   const { amount, unit } = recordedCountParts(recorded);
   const note = recordingNote(recorded, now);
@@ -740,6 +743,7 @@ function recordedValue(recorded: RecordedCount, now: Date): Value {
 }
 
 // 失敗の内訳の表。行がなければ、見出しの下に、代わりの文を出す。文は、画面の「失敗」のタブと同じである。
+// 理由の文と、内部エラーの種類は長いので、端末では、その幅に収まるよう、下の行へ折る。
 function failureTable(
   title: string,
   rows: readonly Pick<FailureRow, "label" | "count">[],
@@ -755,14 +759,17 @@ function failureTable(
         cells: [title, "件数"].map((text) => ({ text, paint: env.style.dim })),
       },
       ...rows.map(({ label, count }) => ({
-        cells: [{ text: label }, { text: `${count}件` }],
+        cells: [label, `${count}件`].map((text) => ({
+          text,
+          paint: count === 0 ? env.style.dim : undefined,
+        })),
       })),
     ],
     {
       align: ["left", "right"],
       flex: 0,
       indent: INDENT,
-      width: FAILURE_TABLE_WIDTH,
+      width: env.width,
       overflow: "wrap",
     },
   );
@@ -819,7 +826,7 @@ function failureLines(metrics: Metrics, env: RenderEnv): string[] {
  * - モデルごとの呼び出し: モデルと effort の組ごとの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
  *
  * 数は右に寄せ、単位(`%`、`分`)を数の後ろにそろえるので、桁が縦に並ぶ。割合の「（分子 / 分母）」は薄くする。
- * 出せない数字は「—」にして、薄くする。閉じた理由と、PR 前のレビューの理由は、1件以上ある理由だけを出す。0件の理由は、`--json` が返す。
+ * 出せない数字は「—」に、記録のない件数は「記録なし」にして、薄くする。閉じた理由と、PR 前のレビューの理由は、1件以上ある理由だけを出す。0件の理由は、`--json` が返す。
  * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさと危険度の行は、PR がなくても残す。数が全部 0 の行は、薄くする。
  * 区分の人の修正依頼の合計(`humanChangeRequestTotal`)は、幅が足りないので表に出さない。`--json` が返す。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
