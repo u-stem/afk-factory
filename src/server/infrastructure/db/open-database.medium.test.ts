@@ -364,6 +364,7 @@ describe("openDatabase", () => {
       ["reviewed_models"],
       ["run_api_calls"],
       ["run_cleanups"],
+      ["run_design_mockups"],
       ["run_design_refutations"],
       ["run_designs"],
       ["run_launches"],
@@ -372,6 +373,7 @@ describe("openDatabase", () => {
       ["run_requirements"],
       ["run_sessions"],
       ["runs"],
+      ["scheduled_check_cleanups"],
       ["scheduled_checks"],
       ["setting_changes"],
       // AUTOINCREMENT の主キー(`work_item_status_changes.id` と `setting_changes.id`)の最後の値を、SQLite が持つ表。

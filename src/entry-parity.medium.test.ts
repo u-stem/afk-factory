@@ -64,6 +64,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   screen_recording:
     "The recording is a video of the screen that the code changed by an agent drew, and it can show secret values. The user watches it on the screen. A terminal cannot play it, an agent has no use for a video, and no entry hands the file out.",
+  design_mockup:
+    "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it, and no MCP entry hands such text to another agent.",
   human_confirmation:
     "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   human_audit_decision:
@@ -155,6 +157,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
   // 実行の操作の録画。画面に出た秘密の値が写りうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/recording": screenOnly("screen_recording"),
+  // 設計に添えた、画面の見本の HTML。隔離した枠でだけ描くので、画面だけに出す。
+  "GET /work-items/:id/runs/:runId/mockup": screenOnly("design_mockup"),
 
   // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/close-and-retry": {
@@ -241,6 +245,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "PUT /products/:id/scheduled-checks": screenOnly("scheduled_checks"),
   "DELETE /products/:id/scheduled-checks/:checkId":
     screenOnly("scheduled_checks"),
+  "POST /products/:id/scheduled-checks/:checkId/run":
+    screenOnly("scheduled_checks"),
 
   // ファクトリー
   "GET /factory": both("get_factory_status"),
@@ -324,6 +330,7 @@ const API_USE_CASES: ApiUseCases = {
   refreshScheduledChecks: unused,
   saveScheduledCheck: unused,
   deleteScheduledCheck: unused,
+  requestScheduledCheck: unused,
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,
@@ -371,6 +378,7 @@ const API_USE_CASES: ApiUseCases = {
   readCiFile: unused,
   readWorkLog: unused,
   readRecording: unused,
+  readDesignMockup: unused,
   approvePush: unused,
   approveGateDocument: unused,
   redoGateDocument: unused,

@@ -43,8 +43,8 @@ const { values } = parseArgs({
   options: { port: { type: "string" } },
   strict: true,
 });
-// 本物のファクトリーのポートは断る。
-const port = parsePreviewPort(values.port) ?? chooseFreePort();
+// 本物のファクトリーのポートは断る。指定がなければ、サーバーを起こす直前に選ぶ。先に選ぶと、見本を作る間に、ほかのプロセスに取られることがあるため。
+let port = parsePreviewPort(values.port);
 
 const realGit = Bun.which("git");
 if (realGit === null) throw new Error("git is not on the PATH");
@@ -184,6 +184,8 @@ try {
       rmSync(previous, { recursive: true, force: true });
     // 見本を作り直すたびに書き直す。前の見本で閉じた Issue が、閉じたまま残らないため。
     await writeLeftoverIssues(ghState);
+    // 作り直した後も、開いている画面の URL が変わらないよう、初めに選んだものを使い続ける。
+    port ??= chooseFreePort();
     const env = previewEnv(showcaseRoot, fakesBin, process.env, network, port);
     const { url } = await startServer(env);
     const seconds = ((performance.now() - from) / 1000).toFixed(1);

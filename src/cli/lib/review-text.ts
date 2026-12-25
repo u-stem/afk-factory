@@ -163,6 +163,10 @@ export const DESIGN_TEXT: Readonly<
     kind: "withheld",
     why: "The points that the design of a run left open, written by the agent from the repository.",
   },
+  mockup: {
+    kind: "withheld",
+    why: "The reason why a change needs no mockup of its screens, written by the agent. The outcome and the reasons of the factory stay.",
+  },
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
@@ -287,6 +291,11 @@ function withoutReviewTextOfRun(run: Run): Run {
             files: [],
             openQuestions: [],
             details: null,
+            // 画面がない変更だという理由だけが、エージェントの文である。
+            mockup:
+              run.design.mockup?.outcome === "not_needed"
+                ? { ...run.design.mockup, reason: "" }
+                : run.design.mockup,
             // 分ける案は、サブ項目の題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、頼る前のサブ項目)は残す。
             split:
               run.design.split === null

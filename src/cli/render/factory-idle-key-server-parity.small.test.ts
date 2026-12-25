@@ -41,6 +41,7 @@ function serverAttention(reason: StartIdleReason) {
     reportedRuns: [],
     issueChanges: [],
     mergeProblems: [],
+    scheduledChecks: [],
     stops: { findByRunId: () => undefined },
     workItems: { findById: () => undefined, lastStatusChange: () => undefined },
   });

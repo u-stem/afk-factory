@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 画面の見本(src/client/features/work-items/lib/mockup-document.ts)を描く枠が、リンクを押されても、よそへ移れないようにする。Bun は HTML のルートにヘッダーを付けられないので、ここに書く。 -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <title>AFK Factory</title>
     <meta
       name="description"

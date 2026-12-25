@@ -124,6 +124,7 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadDesignMockup } from "@/server/application/read-design-mockup";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkLog } from "@/server/application/read-work-log";
@@ -148,6 +149,7 @@ import { createRequestConflictResolution } from "@/server/application/request-co
 import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
 import { createRequestRereview } from "@/server/application/request-rereview";
 import { createRequestReviewPost } from "@/server/application/request-review-post";
+import { createRequestScheduledCheck } from "@/server/application/request-scheduled-check";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
 import { createRestoreProduct } from "@/server/application/restore-product";
@@ -164,6 +166,7 @@ import { createReviewResolutionHold } from "@/server/application/review-resoluti
 import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { createRunControl, runFlowsIn } from "@/server/application/run-control";
+import { createRunScheduledChecks } from "@/server/application/run-scheduled-checks";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSaveScheduledCheck } from "@/server/application/save-scheduled-check";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
@@ -273,6 +276,7 @@ import { createSqliteAwayPeriodRepository } from "@/server/infrastructure/db/sql
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCiRepairStore } from "@/server/infrastructure/db/sqlite-ci-repair-store";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
+import { createSqliteDesignMockupRepository } from "@/server/infrastructure/db/sqlite-design-mockup-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteDesignRefutationRepository } from "@/server/infrastructure/db/sqlite-design-refutation-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -309,6 +313,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
+import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
@@ -316,6 +321,7 @@ import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-upda
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { DESIGN_MOCKUP_FORMAT } from "@/server/infrastructure/design-mockup-format";
 import { DESIGN_REFUTATION_FORMAT } from "@/server/infrastructure/design-refutation-format";
 import { createDocumentLibrary } from "@/server/infrastructure/document-library";
 import {
@@ -327,6 +333,7 @@ import {
   createGhAdapters,
   type GhLimits,
 } from "@/server/infrastructure/gh/gh-adapters";
+import { ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
 import { createGitWorkspace } from "@/server/infrastructure/git/git-workspace";
 import { readServerVersion } from "@/server/infrastructure/git/server-version";
@@ -365,11 +372,13 @@ import {
   REVIEW_TRIAGE_FORMAT,
 } from "@/server/infrastructure/review-report";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
+import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
   clearScratchSpaces,
   createScratchSpaces,
 } from "@/server/infrastructure/scratch-spaces";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
+import { createSleepWatch } from "@/server/infrastructure/sleep-watch";
 import { checkStartIsolation } from "@/server/infrastructure/start-isolation";
 import { createSystemBrowser } from "@/server/infrastructure/system-browser";
 import {
@@ -458,7 +467,7 @@ const intervalTimers = { set: setInterval, clear: clearInterval };
 // 削除から30日を過ぎた行を消す間隔。サーバーと DB は1つのプロセスなので、別のジョブは立てない。
 const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording)も止める関数を、ここに置く。
+// 前の評価で始めた見張りを止め、その子のプロセス(エージェント、git、gh、setup と checks と mutation と recording と定期の確認)も止める関数を、ここに置く。
 // 残すと、閉じた接続で着手が走り、評価し直すたびに見張りが増えるため。
 const RUNNER_SLOT = Symbol.for("afk-factory.runner");
 
@@ -527,6 +536,11 @@ const MERGED_AUDIT_INTERVAL_MS = 60 * 60 * 1000;
 // 保存先を読むだけで、新しいモデルは急がないので、1時間に1回で足りる。
 // 起動のときにも、1回流す。知らせ済みの名前は保存先に残るので、起こし直しても、同じモデルでは増えない。
 const MODEL_REVIEW_INTERVAL_MS = 60 * 60 * 1000;
+
+// 時刻の来た定期の確認を流す見張りの間隔。流し方は分の単位で決めるので、1分ごとに見る。
+// 時刻の来たものがなければ、保存先を読むだけで終わる。
+// 起動のときにも、1回流す。前のプロセスが途中で終わった回のフォルダを、そこで片付ける。
+const SCHEDULED_CHECK_INTERVAL_MS = 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -1126,6 +1140,10 @@ function issueIntakeSoon() {
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
 }
+// 人が「すぐに流す」を押した定期の確認を、次の間隔を待たずに流す。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
+function scheduledChecksSoon() {
+  if (!stopped) scheduledChecksWatcher.request();
+}
 // 監査を足すかを、次の回を待たずに調べる。前の回が流れている間は、見張りが飛ばす。
 function mergedAuditSoon() {
   if (!stopped) watchMergedAudit();
@@ -1204,6 +1222,7 @@ const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRefutationRepository = createSqliteDesignRefutationRepository(db);
+const designMockupRepository = createSqliteDesignMockupRepository(db);
 const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
@@ -1270,6 +1289,7 @@ const runWorkItem = createRunWorkItem({
   requirementsRedos: requirementsRedoRepository,
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
+  designMockups: designMockupRepository,
   designRedos: designRedoRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1373,6 +1393,7 @@ const runWorkItem = createRunWorkItem({
   requirementsFormat: REQUIREMENTS_FORMAT,
   designFormat: DESIGN_FORMAT,
   designRefutationFormat: DESIGN_REFUTATION_FORMAT,
+  designMockupFormat: DESIGN_MOCKUP_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
   reviewCoordination: REVIEW_COORDINATION_FORMAT,
@@ -2031,6 +2052,14 @@ const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
   clock: systemClock,
   entry: "api",
 });
+// 定期の確認を流した様子。見張り、画面、人の出番が読む。
+const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
+const listScheduledChecks = createListScheduledChecks({
+  products: productRepository,
+  store: scheduledCheckStore,
+  rounds: scheduledCheckRounds,
+  configs: repositoryConfigs,
+});
 // 定期の確認の登録を、着手の確かめと同じ記憶に読み直す。
 const refreshConfig = createRefreshConfig({
   checkRepository,
@@ -2146,6 +2175,7 @@ const getFactory = createGetFactory({
   cleanReviews,
   issues: issueIntakeStore,
   postMerge: postMergeWatchStore,
+  scheduledChecks: scheduledCheckRounds,
   blocks,
   state: startState,
   hold: factoryHold,
@@ -2313,11 +2343,7 @@ const apiUseCases: ApiUseCases = {
     idGenerator: uuidV7IdGenerator,
     onMayStart: repositoryRegistered,
   }),
-  listScheduledChecks: createListScheduledChecks({
-    products: productRepository,
-    store: scheduledCheckStore,
-    configs: repositoryConfigs,
-  }),
+  listScheduledChecks,
   refreshScheduledChecks: createRefreshScheduledChecks({
     products: productRepository,
     refreshConfig,
@@ -2332,6 +2358,12 @@ const apiUseCases: ApiUseCases = {
   }),
   deleteScheduledCheck: createDeleteScheduledCheck({
     store: scheduledCheckStore,
+  }),
+  requestScheduledCheck: createRequestScheduledCheck({
+    list: listScheduledChecks,
+    rounds: scheduledCheckRounds,
+    clock: systemClock,
+    onRequested: scheduledChecksSoon,
   }),
   recheckRepository: createRecheckRepository({
     products: productRepository,
@@ -2606,6 +2638,12 @@ const apiUseCases: ApiUseCases = {
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
+  // 設計に添えた画面の見本を返す。画面だけが読む。
+  readDesignMockup: createReadDesignMockup({
+    workItems: repository,
+    runs: runRepository,
+    designMockups: designMockupRepository,
+  }),
   // 実行の操作の録画を返す。画面だけが読む。
   readRecording: createReadRecording({
     workItems: repository,
@@ -2915,10 +2953,11 @@ const purgeDeletedProducts = createPurgeDeletedProducts({
   repository: productRepository,
   clock: systemClock,
 });
+const runFolders = createRunFolders({ runsDir: dirs.runs });
 const cleanUpRuns = createCleanUpRuns({
   cleanups: runCleanupRepository,
   git,
-  folders: createRunFolders({ runsDir: dirs.runs }),
+  folders: runFolders,
   clock: systemClock,
   runs: runRepository,
   control,
@@ -2988,6 +3027,7 @@ function flushHeldRequests() {
   routePatternsWatcher.flush();
   issueIntakeWatcher.flush();
   pullRequestReviewWatcher.flush();
+  scheduledChecksWatcher.flush();
 }
 
 // 流れがないのに進行中のまま残った実行(終わりを書けなかった実行)を、起こし直さずに一時停止にする。
@@ -3198,6 +3238,43 @@ const watchModelReview = createWatcher(
   WATCH_UNLESS_HELD,
 );
 
+// 人が認めた定期の確認を、決めた時刻に1つずつ流す。エージェントは起こさず、GitHub には何も書かない。
+// 自動進行の入切は見ない。流すことは、人が、確認ごとに決めているため。
+// 流している間は、動いているものとして数える(`WATCH_COUNTED`)。止めている間は、回を始めず、回の途中でも次の確認を始めない。
+// 錠(`gitTurn`)は、取り込みと、作業のフォルダを作って消す間だけ取る。コマンドを流す間は、着手を止めない。
+// 止める合図は、見張りを止めるときに出す。その後は何も書かず、途中の回は、次の起動の回が片付ける。
+const scheduledChecksAbort = new AbortController();
+const runScheduledChecks = createRunScheduledChecks({
+  products: productRepository,
+  rounds: scheduledCheckRounds,
+  checkRepository,
+  configs: repositoryConfigs,
+  blocks,
+  gitTurn,
+  git,
+  folders: runFolders,
+  dirs,
+  commands: createScheduledCommandRunner({
+    env: agentEnv({ ...agentDirs, disableGitHooks: false }),
+    ghLogin: ghLoginEnv(process.env),
+    registry,
+  }),
+  sleepWatch: createSleepWatch({ clock: systemClock, timers: intervalTimers }),
+  hold: factoryHold,
+  calendar: systemCalendar,
+  clock: systemClock,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  onError: errorNameLogger("Error in a scheduled check:"),
+});
+const scheduledChecksWatcher = createRequestableWatcher(
+  "run the scheduled checks",
+  () => runScheduledChecks(scheduledChecksAbort.signal),
+  // 例外の文は、リポジトリが書いた文を含みうるので、名前だけを残す。
+  (message, error) => errorNameLogger(message)(error),
+  WATCH_UNLESS_HELD,
+);
+
 // 新しいリリースを確かめる。前の回が終わっていなければ飛ばす。GitHub には何も書かず、チェックアウトも動かさず、動いているものとして数えない。
 // 失敗は見張りの中で受け、状態を「確認できない」にする(前に新しい版を見つけていれば保つ)。
 const watchRelease = createWatcher(
@@ -3254,6 +3331,7 @@ const runnerWatchers = [
   { run: watchImprovementProposals, everyMs: IMPROVEMENT_PROPOSAL_INTERVAL_MS },
   { run: watchMergedAudit, everyMs: MERGED_AUDIT_INTERVAL_MS },
   { run: watchModelReview, everyMs: MODEL_REVIEW_INTERVAL_MS },
+  { run: scheduledChecksWatcher.tick, everyMs: SCHEDULED_CHECK_INTERVAL_MS },
   { run: watchRelease, everyMs: RELEASE_WATCH_TICK_MS },
   { run: watchUpdate, everyMs: UPDATE_RUN_TICK_MS },
 ];
@@ -3265,6 +3343,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopRunnerTimers();
   routePatternsAbort.abort();
   failedCiAbort.abort();
+  scheduledChecksAbort.abort();
   control.stopAll();
   registry.stopAll();
 });

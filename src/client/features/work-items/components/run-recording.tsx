@@ -1,26 +1,19 @@
-import { RotateCwIcon } from "lucide-react";
-import { m } from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 
-import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
 import { StateSwap } from "@/client/components/state-swap";
-import { Button } from "@/client/components/ui/button";
 import { Skeleton } from "@/client/components/ui/skeleton";
+import { LoadFailed } from "@/client/features/work-items/components/load-failed";
 import { useRecordingVideo } from "@/client/features/work-items/hooks/use-recording-video";
 import {
   RECORDING_LABEL,
   RECORDING_LOAD_FAILED_TEXT,
-  RECORDING_RELOAD_TEXT,
   recordingReasonText,
   recordingVideoLabel,
   type RunRecordingRecord,
 } from "@/client/features/work-items/lib/run-recording";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isFocusLost } from "@/client/lib/main-content";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
-import { cn } from "@/client/lib/utils";
 import { shortSha } from "@/shared/review-report-text";
 
 // 読む間の表示。録画は手元のサーバーから読むので、ふつうはすぐ終わる。骨組みが一瞬だけ見えないよう、待ちが続いたときだけ出す。
@@ -35,43 +28,6 @@ function LoadingVideo() {
           <Skeleton aria-hidden="true" className="size-full" />
         </>
       )}
-    </div>
-  );
-}
-
-// 読めなかったときの枠。形は「ワークフローの変更」の読めなかった枠と揃える。
-function FailedVideo({
-  reloading,
-  onReload,
-}: {
-  reloading: boolean;
-  onReload: () => void;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-  const pending = usePendingDelay(reloading);
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-3 text-sm">
-      <p className="min-w-0 flex-1 text-pretty text-muted-foreground max-sm:basis-full">
-        <Phrases text={RECORDING_LOAD_FAILED_TEXT} />
-      </p>
-      <Button
-        asChild
-        variant="outline"
-        size="sm"
-        className={cn("relative", MOTION_BUTTON_TRANSITION)}
-      >
-        <m.button
-          type="button"
-          onClick={reloading ? undefined : onReload}
-          aria-busy={reloading || undefined}
-          {...tapMotion(reduceMotion)}
-        >
-          <PendingLabel pending={pending} pendingText="読み込み中">
-            <RotateCwIcon className="size-3.5 text-muted-foreground" />
-            {RECORDING_RELOAD_TEXT}
-          </PendingLabel>
-        </m.button>
-      </Button>
     </div>
   );
 }
@@ -129,7 +85,11 @@ function RecordedVideo({
       <StateSwap swapKey={video.kind}>
         {video.kind === "loading" && <LoadingVideo />}
         {video.kind === "failed" && (
-          <FailedVideo reloading={video.reloading} onReload={reload} />
+          <LoadFailed
+            text={RECORDING_LOAD_FAILED_TEXT}
+            reloading={video.reloading}
+            onReload={reload}
+          />
         )}
         {video.kind === "ready" && (
           <Video

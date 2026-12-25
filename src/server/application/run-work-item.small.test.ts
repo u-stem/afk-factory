@@ -43,6 +43,7 @@ import {
 import {
   createFakeAgentTelemetry,
   createFakeClaimChecks,
+  createFakeDesignMockups,
   createFakeDesignRefutations,
   createFakeGateRedos,
   createFakeMutationTests,
@@ -53,6 +54,7 @@ import {
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
 import {
@@ -799,6 +801,8 @@ function setUp(options: Options = {}) {
         : runDesigns,
     designRefutations,
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
+    designMockups: createFakeDesignMockups(),
+    designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos,
     inputRequests: {
       findByContinuationRunId: (id) =>

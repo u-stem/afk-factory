@@ -244,6 +244,8 @@ export function Attempt({
               <BodyPart key={recorded.document}>
                 <RunGateDocument
                   {...recorded}
+                  itemId={itemId}
+                  runId={run.id}
                   acceptanceCriteria={criteriaOfDesign(runs, run.id)}
                   now={now}
                 />

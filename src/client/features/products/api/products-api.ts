@@ -911,6 +911,58 @@ export async function saveScheduledCheck(
   return { ok: false, reason: "server" };
 }
 
+// すぐに流す頼みが断られうる 409 の理由。409 の型は、すべての操作の理由を持つので、ここで絞る。
+const RUN_REFUSALS = [
+  "not_scheduled",
+  "command_changed",
+  "not_in_config",
+  "config_unreadable",
+] as const satisfies readonly InferResponseType<
+  ScheduledChecksRoute[":checkId"]["run"]["$post"],
+  409
+>["reason"][];
+
+/** 定期の確認を、すぐに流せなかった理由。 */
+export type RunScheduledCheckFailure = {
+  readonly ok: false;
+  readonly reason:
+    (typeof RUN_REFUSALS)[number] | "not_found" | "network" | "server";
+};
+
+/**
+ * 定期の確認を、次の時刻を待たずに流すよう頼む。失敗しても例外は投げず、理由を返す。
+ *
+ * 流し終わるのは待たない。結果は、行を読み直して受け取る。
+ *
+ * @param productId プロダクトの ID。
+ * @param checkId 流し方の ID。
+ * @returns 頼みを受けたか、断られた理由。
+ */
+export async function runScheduledCheck(
+  productId: string,
+  checkId: string,
+): Promise<{ readonly ok: true } | RunScheduledCheckFailure> {
+  const response = await products[":id"]["scheduled-checks"][":checkId"].run
+    .$post({
+      param: {
+        id: encodeURIComponent(productId),
+        checkId: encodeURIComponent(checkId),
+      },
+      json: {},
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 204) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) {
+    const payload = await response.json().catch(() => undefined);
+    const reason = RUN_REFUSALS.find((known) => known === payload?.reason);
+    return { ok: false, reason: reason ?? "server" };
+  }
+  // RPC の型にない状態(500、403、415 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
 /**
  * 定期の確認の流し方を消す。登録は、設定のファイルに残る。失敗しても例外は投げず、理由を返す。
  *

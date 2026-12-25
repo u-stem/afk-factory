@@ -1,6 +1,6 @@
 import { ChevronRightIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
@@ -130,8 +130,14 @@ function ProseSection({ label, source }: { label: string; source: string }) {
 }
 
 // 設計の影響の範囲と、当てはまる節。最後に、当てはまらない節の名前を1行で出す。
-// 欄を足す前に保存した設計は、何も出さない。
-function DesignDetailsContent({ details }: { details: DesignView["details"] }) {
+// 欄を足す前に保存した設計は、何も出さない。画面の見本は、「画面と出力」の節のすぐ下に出す。
+function DesignDetailsContent({
+  details,
+  mockup,
+}: {
+  details: DesignView["details"];
+  mockup: ReactNode;
+}) {
   if (details === null) return null;
   const notApplicable = notApplicableSectionsText(details.sections);
   return (
@@ -141,11 +147,10 @@ function DesignDetailsContent({ details }: { details: DesignView["details"] }) {
         source={details.impact}
       />
       {details.sections.map(({ kind, text }) => (
-        <ProseSection
-          key={kind}
-          label={DESIGN_SECTION_TITLES[kind]}
-          source={text}
-        />
+        <Fragment key={kind}>
+          <ProseSection label={DESIGN_SECTION_TITLES[kind]} source={text} />
+          {kind === "screen" && mockup}
+        </Fragment>
       ))}
       {notApplicable !== undefined && (
         <Caption>
@@ -164,14 +169,16 @@ function DesignDetailsContent({ details }: { details: DesignView["details"] }) {
  * ファイルは、書かれたとおりの文字で、等幅で出す。
  * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `design` は、実行の設計。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証に渡す(`GateDocumentContent`)。
+ * @param props `design` は、実行の設計。`mockup` は、画面の見本。`acceptanceCriteria` は分ける案に、`disclosure` は分ける案と反証に渡す(`GateDocumentContent`)。
  */
 function DesignContent({
   design,
+  mockup,
   acceptanceCriteria,
   disclosure,
 }: {
   design: DesignView;
+  mockup: ReactNode;
   acceptanceCriteria: readonly string[];
   disclosure: DesignDisclosure;
 }) {
@@ -185,7 +192,7 @@ function DesignContent({
         label={DESIGN_SECTION_LABELS.approach}
         source={design.approach}
       />
-      <DesignDetailsContent details={design.details} />
+      <DesignDetailsContent details={design.details} mockup={mockup} />
       {design.files.length > 0 && (
         <div>
           <Caption>{DESIGN_SECTION_LABELS.files}</Caption>
@@ -366,13 +373,15 @@ function SplitContent({
  *
  * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `document` は文書の名前、`content` はその文書。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブ項目を開いたときに出す。`disclosure` は、設計の分ける案のサブ項目の説明と、反証の反論の開閉(`useDesignDisclosure`)。
+ * @param props `document` は文書の名前、`content` はその文書。`mockup` は、設計に添えた画面の見本(`DesignMockup`)。`acceptanceCriteria` は、設計が前提にした要件の受け入れ条件(`criteriaOfDesign`)で、分ける案のサブ項目を開いたときに出す。`disclosure` は、設計の分ける案のサブ項目の説明と、反証の反論の開閉(`useDesignDisclosure`)。
  */
 export function GateDocumentContent({
+  mockup,
   acceptanceCriteria,
   disclosure,
   ...props
 }: GateContent & {
+  mockup?: ReactNode;
   acceptanceCriteria: readonly string[];
   disclosure: DesignDisclosure;
 }) {
@@ -383,6 +392,7 @@ export function GateDocumentContent({
       return (
         <DesignContent
           design={props.content}
+          mockup={mockup}
           acceptanceCriteria={acceptanceCriteria}
           disclosure={disclosure}
         />
@@ -409,13 +419,14 @@ function lineOf(props: GateContent): string {
  * 開閉は、PR 前のレビューの行と同じ動きである(`HEIGHT_REVEAL`、`SIDEBAR_LABEL_TRANSITION`)。
  * 開閉の状態は、呼ぶ側が持つ(`RunGateDocument`)。
  *
- * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。`acceptanceCriteria` と `disclosure` は、設計の分ける案と反証に使う(`GateDocumentContent`)。
+ * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。`mockup` と `acceptanceCriteria` と `disclosure` は、設計の中身に使う(`GateDocumentContent`)。
  */
 export function GateDocumentRow({
   approvedText,
   bodyId,
   open,
   onToggle,
+  mockup,
   acceptanceCriteria,
   disclosure,
   ...document
@@ -424,6 +435,7 @@ export function GateDocumentRow({
   bodyId: string;
   open: boolean;
   onToggle: () => void;
+  mockup?: ReactNode;
   acceptanceCriteria: readonly string[];
   disclosure: DesignDisclosure;
 }) {
@@ -475,6 +487,7 @@ export function GateDocumentRow({
             >
               <GateDocumentContent
                 {...document}
+                mockup={mockup}
                 acceptanceCriteria={acceptanceCriteria}
                 disclosure={disclosure}
               />

@@ -12,10 +12,16 @@ export type AllowedError = {
   readonly url: RegExp;
 };
 
+// 画面の見本の枠(`iframe` の `srcdoc`)が、スクリプトを止めたという文。見本にスクリプトがなくても、Playwright の記録(`trace`)が枠に差し込むスクリプトで出る。場所の URL は、空のときもある。
+const SCRIPT_BLOCKED_IN_MOCKUP: AllowedError = {
+  text: /^Blocked script execution in 'about:srcdoc'/,
+  url: /^(?:about:srcdoc)?$/,
+};
+
 /**
  * ページの `console.error`、`pageerror`、5xx の応答を、起きるたびに足していく並びを返す。
  *
- * 中断した要求(`requestfailed`)は、応答がないので数えない。
+ * 中断した要求(`requestfailed`)は、応答がないので数えない。画面の見本の枠がスクリプトを止めた文も、数えない。
  *
  * @param page 見るページ。開く前に呼ぶ。
  * @param allowed 見逃す `console.error`。省くと、見逃さない。
@@ -30,7 +36,7 @@ export function watchBrowserErrors(
     const { url } = message.location();
     if (
       message.type() === "error" &&
-      !allowed.some(
+      ![SCRIPT_BLOCKED_IN_MOCKUP, ...allowed].some(
         (entry) => entry.text.test(message.text()) && entry.url.test(url),
       )
     ) {

@@ -1,4 +1,5 @@
 import { tabPath } from "@/client/lib/list-tabs";
+import { productSettingsPath } from "@/client/lib/product-settings-path";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
 
 /** ブラウザの通知に出す内容。通知は、題に、してほしいことか起きたことを、本文に、何が止まっているかを出す。 */
@@ -34,7 +35,7 @@ function itemResultPath(workItemId: string): string {
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題と元の Issue の変化とマージの後の問題なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
- * PR の確認待ちの上限なら一覧の要対応のタブ、ほかはホーム。
+ * PR の確認待ちの上限なら一覧の要対応のタブ、流れない定期の確認ならプロダクトの設定の画面、ほかはホーム。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -53,6 +54,9 @@ function urlOf(entry: AttentionEntry): string {
       : "/";
   }
   if (entry.kind === "review_backlog") return tabPath("attention");
+  if (entry.kind === "scheduled_check_stopped") {
+    return productSettingsPath(entry.productId, entry.repository);
+  }
   // 残りの種類は、どれも1つの項目を指す。結果が出た知らせだけは、結果のタブを開く。
   return entry.kind === "investigation_reported" ||
     entry.kind === "review_reported"
