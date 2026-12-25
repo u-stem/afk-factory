@@ -306,6 +306,25 @@ describe("what needs the user", () => {
       "つながらないなどで、確かめられていません",
     ],
     [
+      "a command that came back, until the notice ends",
+      { ...READY, progress: { ...PROGRESS, block: "command_changed" } },
+      "設定のファイルは直っています。まもなく知らせが消えます",
+    ],
+    [
+      "a file that was put right, until the notice ends",
+      { ...READY, progress: { ...PROGRESS, block: "config_invalid" } },
+      "設定のファイルは直っています。まもなく知らせが消えます",
+    ],
+    [
+      "a changed command whose file is not read yet",
+      {
+        ...READY,
+        state: "config_unread",
+        progress: { ...PROGRESS, block: "command_changed" },
+      },
+      COMMAND_CHANGED_TITLE,
+    ],
+    [
       "a check that is off",
       { state: "command_changed", setting: OFF, progress: CANNOT_RUN },
       null,
@@ -327,6 +346,12 @@ describe("what needs the user", () => {
   test("is written on the closed row, or else why the check cannot be used", () => {
     expect([
       scheduledCheckNoteText({ ...READY, progress: CANNOT_RUN }),
+      scheduledCheckNoteText({
+        ...READY,
+        state: "config_unread",
+        progress: CANNOT_RUN,
+      }),
+      scheduledCheckNoteText({ ...READY, state: "config_unread" }),
       scheduledCheckNoteText({ ...READY, state: "not_in_config" }),
       scheduledCheckNoteText(READY),
       scheduledCheckNoteText({
@@ -336,6 +361,8 @@ describe("what needs the user", () => {
       }),
     ]).toEqual([
       "確認を動かせませんでした",
+      "確認を動かせませんでした。設定のファイルをまだ読んでいません",
+      "設定のファイルをまだ読んでいません",
       "設定のファイルにありません",
       null,
       null,

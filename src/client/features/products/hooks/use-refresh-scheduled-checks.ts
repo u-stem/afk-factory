@@ -49,12 +49,11 @@ export function useRefreshScheduledChecks(
 
   useEffect(() => {
     queue.sync(
-      products
-        .filter(({ repositories }) => repositories.length > 0)
-        .map(({ id, repositories }) => ({
-          id,
-          version: repositories.join(" "),
-        })),
+      // リポジトリのないプロダクトも渡す。最後の1つを外したことを、列が知るため。
+      products.map(({ id, repositories }) => ({
+        id,
+        version: repositories.join(" "),
+      })),
     );
     return () => queue.sync([]);
   }, [queue, products]);

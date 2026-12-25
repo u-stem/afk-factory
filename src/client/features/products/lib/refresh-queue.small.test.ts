@@ -71,6 +71,33 @@ describe("createRefreshQueue", () => {
     expect(reads).toEqual(["a", "a", "b"]);
   });
 
+  test("reads again when the only repository was removed and added back", async () => {
+    const { queue, reads, finish } = setUp();
+    queue.sync([A]);
+    await finish();
+
+    queue.sync([]);
+    queue.sync([{ id: "a", version: "" }]);
+    expect(reads).toEqual(["a"]);
+    queue.sync([]);
+    queue.sync([A]);
+    await finish();
+
+    expect(reads).toEqual(["a", "a"]);
+  });
+
+  test("reads again when a repository was removed and added back during a reading", async () => {
+    const { queue, reads, finish } = setUp();
+    const both = { id: "a", version: "acme/web acme/api" };
+    queue.sync([both]);
+    queue.sync([A]);
+    queue.sync([both]);
+    await finish();
+    await finish();
+
+    expect(reads).toEqual(["a", "a"]);
+  });
+
   test("stops after the one under way when there is nothing left to read", async () => {
     const { queue, reads, finish } = setUp();
     queue.sync([A, B]);

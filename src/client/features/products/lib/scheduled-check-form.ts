@@ -206,6 +206,10 @@ const BLOCK_TEXTS = {
   unverified: "つながらないなどで、確かめられていません",
 } as const satisfies Record<Block, string>;
 
+// ファイルは直ったが、見張りがまだ知らせを消していない間の文。
+const CONFIG_FIXED_TEXT =
+  "設定のファイルは直っています。まもなく知らせが消えます";
+
 /**
  * 人が動かないと、流れないか、結果を出せない確認の、その理由の文。
  *
@@ -225,7 +229,12 @@ export function scheduledCheckAttentionText({
     return BLOCK_TEXTS[state];
   }
   if (state === "config_unreadable") return STATE_TEXTS.config_unreadable;
-  return progress?.block == null ? null : BLOCK_TEXTS[progress.block];
+  const block = progress?.block ?? null;
+  if (block === null) return null;
+  const fixed =
+    state === "ready" &&
+    (block === "command_changed" || block === "config_invalid");
+  return fixed ? CONFIG_FIXED_TEXT : BLOCK_TEXTS[block];
 }
 
 /**
@@ -233,12 +242,17 @@ export function scheduledCheckAttentionText({
  *
  * @param row 行の状態、流し方、流した様子。
  * @returns 人の手が要る理由か、流し方を使えない状態の文。どちらもなければ null。
+ *   ファイルをまだ読んでいない間は、「すぐに流す」がない訳が分かるよう、理由に続けて言う。
  */
 export function scheduledCheckNoteText(
   row: Pick<ScheduledCheckRow, "state" | "setting" | "progress">,
 ): string | null {
   const attention = scheduledCheckAttentionText(row);
-  if (attention !== null) return attention;
+  if (attention !== null) {
+    return row.state === "config_unread"
+      ? scheduledCheckDescription(row)
+      : attention;
+  }
   return row.state === "ready" || row.state === "unset"
     ? null
     : scheduledCheckStateText(row);

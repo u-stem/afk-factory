@@ -1,7 +1,7 @@
 /** 読み直すプロダクトの1つ。 */
 export type RefreshTarget = {
   readonly id: string;
-  /** リポジトリの並び。前に読み直したときと違えば、もう1回読み直す。 */
+  /** リポジトリの並び。前に読み直したときと違えば、もう1回読み直す。空なら、リポジトリがないので読まない。 */
   readonly version: string;
 };
 
@@ -34,7 +34,9 @@ export function createRefreshQueue(deps: {
 
   const next = (): string | undefined =>
     requested.keys().next().value ??
-    targets.find(({ id, version }) => started.get(id) !== version)?.id;
+    targets.find(
+      ({ id, version }) => version !== "" && started.get(id) !== version,
+    )?.id;
   const report = () =>
     deps.onBusyChange(
       new Set([...(reading === null ? [] : [reading.id]), ...requested.keys()]),
@@ -62,6 +64,10 @@ export function createRefreshQueue(deps: {
   return {
     sync: (latest) => {
       targets = latest;
+      // 並びが変わったら、前の記録を忘れる。外して足し直したときに、前と同じ並びに戻っても、読み直すため。
+      for (const { id, version } of latest) {
+        if (started.get(id) !== version) started.delete(id);
+      }
       void run();
     },
     again: (id) => {
