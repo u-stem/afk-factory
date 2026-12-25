@@ -185,7 +185,7 @@ describe("ciRepairNotice", () => {
       "a run that declined only the fix",
       { state: "superseded", cause: "pull_request" },
       "CI が落ちた後に、PR の先頭が替わりました",
-      "この PR の変更が原因です。ファクトリーは CI の修正を見送り、一緒に頼まれたほかの変更だけを push しました。",
+      "この PR の変更が原因です。ファクトリーは CI の修正を見送り、一緒に頼まれたほかの変更を push しました。",
     ],
     [
       "a cause that an earlier version did not fix",

@@ -96,6 +96,7 @@ import {
 import { collectFailedJobLogs } from "@/server/application/run-work-item-review-ci-logs";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import {
+  leftBranch,
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
@@ -107,6 +108,7 @@ import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
+  type ChangeRequestReplyKind,
   isAutoCiOnly,
   isCiEntryKind,
   isConflictEntryKind,
@@ -1026,12 +1028,16 @@ async function entryDeclinesOf(
     approved: status?.state === "open" ? status.approved : null,
     autoMerge: status?.state === "open" ? status.autoMerge : null,
   };
+  // CI の修正のために取り込んだ準備は、直してよいことを、直前に確かめている(`mergeForCi`)。
+  // 読み直せなかっただけなら、その判断を使う。見送らせると、取り込みだけが、ほかの依頼の直しに載るため。
+  const trustsMerge = status === undefined && context.ciLogs !== undefined;
   const labelPresent = deps.findingHolds.labelOf(request.id) === "present";
   return request.entries.map((entry): EntryDecline | undefined => {
     if (isCiEntryKind(entry.kind)) {
       const reason =
         ciDeclineReason({
           ...state,
+          ...(trustsMerge ? { approved: false, autoMerge: false } : {}),
           autoRun,
           failedHeadSha: entry.ci?.headSha,
         }) ??
@@ -1182,11 +1188,12 @@ export async function reviseWork(
 ): Promise<void> {
   // 落ちた CI の修正のために取り込み、何も足さなかった実行は、検証の前に答えを聞く。
   // 見送った失敗は、手元の検証でも落ちやすい。先に検証すると、見送ると決めた直しを、検証の直しとしてさせてしまうため。
-  const answersFirst =
-    mergedCleanly(context) &&
-    mergedForCi(context.resolution, requestOf(context)) &&
-    (await untouched(context));
-  if (answersFirst && (await replyWithoutCommits(context)) === "ended") return;
+  if (
+    (await isMergeForCiOnly(context)) &&
+    (await replyWithoutCommits(context)) === "ended"
+  ) {
+    return;
+  }
   const verified = await verifyOrFinish(context, originRunId);
   if (verified === undefined) return;
   // ファクトリーが書いた本文(控え)は、書き直させる前に引く。人が書き換えていないかの確かめにも、同じ値を使う。
@@ -1208,12 +1215,6 @@ export async function reviseWork(
     });
     return;
   }
-  // 検証の直しでコミットが足されたので、その前に聞いた答え(取り込みだけで直った)は、もう正しくない。聞き直す。
-  if (answersFirst) {
-    context.deps.changeRequests.clearReplies(
-      requestOf(context).entries.map(({ id }) => id),
-    );
-  }
   // PR ぜんたいの変更。本文に頼むテストの節と、公開(`publishRevision`)の印が、同じ一覧を使う。
   // 読めなかったときは、節を頼まずに答えを書かせる。答えは、公開の前に保存するので、ここで失敗にして、答えを失わないため。公開が、もう一度読む。
   const read = await tryReadRangeChanges(context, verified.head);
@@ -1226,6 +1227,7 @@ export async function reviseWork(
         ? []
         : changedTestFiles(withDeletedLines(read.changes, read.counted)),
   });
+  if (endsWithoutCiFix(context, replied.kinds)) return;
   // 確かめた結果は、受けてすぐに残す。この後で止まるか失敗しても、次の実行が引き継げるようにするため。
   const resolutions = await keepLaterResolutions(
     context,
@@ -1244,6 +1246,17 @@ export async function reviseWork(
   });
 }
 
+// 落ちた CI の修正のために衝突なしに取り込み、エージェントが何も足さなかったか。
+// ブランチを離れてコミットした実行は、手つかずに見えるので、当たらないものとする。検証が、先にブランチへ戻させる。
+async function isMergeForCiOnly(context: RunContext): Promise<boolean> {
+  return (
+    mergedCleanly(context) &&
+    mergedForCi(context.resolution, requestOf(context)) &&
+    (await leftBranch(context)) === undefined &&
+    (await untouched(context))
+  );
+}
+
 // 作業を検証する。コミットがなく、手つかずなら、答えだけで終えて undefined を返す。
 async function verifyOrFinish(
   context: RunContext,
@@ -1252,6 +1265,14 @@ async function verifyOrFinish(
   try {
     return await verifyWithFixes(context, {
       introduction: () => revisionTask(context, originRunId),
+      // 検証の前に聞いた答え(取り込みだけで直った)は、直させると正しくなくなる。直しの途中で止まっても残らないよう、直させる前に消し、後で聞き直す。
+      beforeFix: () => {
+        const request = requestOf(context);
+        if (!mergedForCi(context.resolution, request)) return;
+        context.deps.changeRequests.clearReplies(
+          request.entries.map(({ id }) => id),
+        );
+      },
     });
   } catch (error) {
     if (
@@ -1316,13 +1337,28 @@ async function replyWithoutCommits(
       kinds[index] === "fix",
   );
   if (claimsFix) throw new RunFailure("no_commits", FIX_WITHOUT_COMMIT_DETAIL);
-  // 衝突の解消の中身の種別は、push の後に答えるので、`fix` である(`recordEntryReplies`)。
+  return endsWithoutCiFix(context, kinds) ? "ended" : "push";
+}
+
+// 落ちた CI の修正のために取り込んだ実行で、直したと答えた中身がなければ、push せずに、答えだけで終える。終えたら真。
+// 衝突を解消したコミットがあっても、頼まれていない取り込みだけを push しないため。衝突の解消を頼まれていれば、push する。
+function endsWithoutCiFix(
+  context: RunContext,
+  kinds: readonly ChangeRequestReplyKind[],
+): boolean {
+  const request = requestOf(context);
   const ending = judgeNoCommitEnding(kinds);
-  if (!forCi || ending === undefined) return "push";
+  if (
+    ending === undefined ||
+    !mergedForCi(context.resolution, request) ||
+    asksToResolveConflict(request.entries)
+  ) {
+    return false;
+  }
   // push しないので、答えだけで終えた実行と同じに、段階を実装で終える。
   setPhase(context, "implementing");
   finishAnswered(context, ending);
-  return "ended";
+  return true;
 }
 
 // 作業ツリーが手つかずか。コミットがないと分かった後に、コミットしていない変更がなく、ブランチの先頭が範囲の起点のままかを見る。

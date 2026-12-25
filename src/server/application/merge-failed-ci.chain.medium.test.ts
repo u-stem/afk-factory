@@ -163,6 +163,12 @@ function setUp({ history, check, fix }: Failure, idleFirst = false) {
   // 実行の前と、エージェントが直す前の、検査の結果。
   const outputs: (string | undefined)[] = [];
   const pushes: string[] = [];
+  // エージェントに直させるときに、残っている答え。
+  const repliesAtFix: (string | undefined)[] = [];
+  const replies = () =>
+    createSqliteChangeRequestRepository(db)
+      .listStartedByWorkItem("item-1")
+      .flatMap(({ entries }) => entries.map(({ reply }) => reply?.body));
   const prompts: string[] = [];
 
   const world = createRunWorld(db, {
@@ -182,6 +188,7 @@ function setUp({ history, check, fix }: Failure, idleFirst = false) {
         return undefined;
       }
       outputs.push(checksOn(request.cwd));
+      repliesAtFix.push(...replies());
       writeFileSync(join(request.cwd, fix.path), fix.content);
       gitOk(["add", "--", fix.path], request.cwd);
       gitOk(
@@ -306,10 +313,8 @@ function setUp({ history, check, fix }: Failure, idleFirst = false) {
     parents: () => inOrigin("log", "-1", "--format=%P", "feature"),
     fileOn: (branch: string, path: string) =>
       inOrigin("show", `${branch}:${path}`),
-    reply: () =>
-      createSqliteChangeRequestRepository(db)
-        .listStartedByWorkItem("item-1")
-        .flatMap(({ entries }) => entries.map(({ reply }) => reply?.body)),
+    reply: replies,
+    repliesAtFix,
     state: () => {
       const [read] = ciRepairs.listByOrigin("run-1");
       return read?.kind === "repair"
@@ -399,6 +404,8 @@ test("answers anew when the checks fail after the merge was said to be enough", 
 
   expect(world.outputs).toEqual([MISSING_FIELD, MISSING_FIELD, undefined]);
   expect(world.pushes).toHaveLength(1);
+  // 直しの途中で止まって再開しても、古い答えが残らないよう、直させる前に消す。
+  expect(world.repliesAtFix).toEqual([undefined]);
   // 検査の前の答えは、コミットを足す前のものなので、残さない。
   expect(world.reply()).toEqual(["Answer after 3 checks"]);
 });

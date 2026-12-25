@@ -110,7 +110,16 @@ function setUp() {
   // 作業の頼みで、コミットしない変更を残すか。次の起動で片づける。
   let leavesChanges = false;
   let dirty = false;
+  // 作業の頼みで、実行のブランチを離れて直すか。検証の直しで、ブランチへ戻す。
+  let leavesBranch = false;
+  let away = false;
+  // PR の状態を読めない回。1 から数える。
+  let unreadableRead = 0;
+  let reads = 0;
+  // 答えの頼みの文。
+  const replyPrompts: string[] = [];
   let mergeable = true;
+  let conflicted = false;
   // `setup` が、取り込んだ木で通らないか。
   let brokenMerge = false;
   let checksPass = true;
@@ -205,8 +214,17 @@ function setUp() {
       })),
     agent: (request) => {
       dirty = leavesChanges && !dirty && tasks.length === 0;
+      if (request.prompt.includes("答えを1つずつ書いてください")) {
+        replyPrompts.push(request.prompt);
+      } else if (away) {
+        away = false;
+        commitless = false;
+        commits += 1;
+        tree = commit();
+      }
       if (request.prompt.includes("<work-item-title-")) {
         tasks.push(request.prompt);
+        away = leavesBranch;
         if (!commitless) {
           commits += 1;
           tree = commit();
@@ -233,11 +251,19 @@ function setUp() {
             ],
       branchHead: async () => tree,
       isClean: async () => !dirty,
+      currentBranch: async () => (away ? null : "feature/afk-1"),
       restoreWorktree: async (_repository, _worktree, _branch, sha) => {
         tree = sha;
       },
       mergeForResolution: async (_repository, ours, theirs) => {
         merges.push(`${ours[0]}+${theirs[0]}`);
+        if (conflicted) {
+          return {
+            kind: "conflicts",
+            mergeCommit: MERGE,
+            conflicts: [{ kind: "content", paths: ["src/a.ts"] }],
+          };
+        }
         return mergeable
           ? { kind: "clean", mergeCommit: MERGE }
           : { kind: "unsupported", reasons: ["binary"] };
@@ -288,7 +314,10 @@ function setUp() {
           rewrite("body");
           return { ok: true, detail: "" };
         },
-        state: async () => seen(),
+        state: async () => {
+          reads += 1;
+          return reads === unreadableRead ? undefined : seen();
+        },
       },
     },
   });
@@ -405,6 +434,23 @@ function setUp() {
     addNoCommits: () => {
       commitless = true;
     },
+    replyPrompts,
+    leaveBranch: () => {
+      commitless = true;
+      leavesBranch = true;
+    },
+    failRead: (read: number) => {
+      unreadableRead = read;
+    },
+    conflict: () => {
+      conflicted = true;
+    },
+    // 前の準備が、衝突の解消の依頼に答えを残している。
+    answerResolution: () =>
+      changeRequests.recordReplies(
+        [{ entryId: "entry-conflict", kind: "answer", body: "Old answer." }],
+        clock.now(),
+      ),
     leaveChanges: () => {
       leavesChanges = true;
     },
@@ -863,6 +909,8 @@ describe("a failure that the combination with the default branch caused", () => 
   const NOT_MERGED =
     "既定のブランチを取り込んでいないので直さずに `decline` にする";
 
+  const MERGE_MAY_FIX = "既定のブランチの取り込みで直ったと確かめたなら";
+
   function combined() {
     const world = setUp();
     world.combine();
@@ -890,6 +938,94 @@ describe("a failure that the combination with the default branch caused", () => 
 
     expect(world.results()).toEqual([["succeeded", null]]);
     expect(world.pushes).toEqual([SEALED]);
+  });
+
+  test("lets the agent answer that the merge alone fixed it", async () => {
+    const world = combined();
+    world.addNoCommits();
+
+    await world.pass();
+
+    expect(world.replyPrompts).toHaveLength(1);
+    expect(world.replyPrompts[0]).toContain(MERGE_MAY_FIX);
+  });
+
+  test("does not let a merge be the answer when the pull request caused it", async () => {
+    const world = setUp();
+
+    await world.pass();
+
+    expect(world.replyPrompts).toHaveLength(1);
+    expect(world.replyPrompts[0]).not.toContain(MERGE_MAY_FIX);
+  });
+
+  test.each([
+    ["on a clean merge", false],
+    ["that resolved the conflicts of the merge", true],
+  ])(
+    "pushes nothing when the agent declines after a commit %s",
+    async (_name, conflicted) => {
+      const world = combined();
+      if (conflicted) world.conflict();
+      world.replyWith("decline");
+
+      await world.pass();
+      await world.watch();
+
+      expect(world.results()).toEqual([["succeeded", null]]);
+      expect(world.pushes).toEqual([]);
+      expect(world.repairs()).toEqual([["a", "gave_up", "fix_not_pushed"]]);
+    },
+  );
+
+  test("pushes the commits of a resolution that a person asked for, without the fix", async () => {
+    const world = combined();
+    await world.watch();
+    world.askToResolve();
+    world.replyWith("decline", "decline");
+
+    await world.start();
+
+    expect(world.pushes).toEqual([SEALED]);
+  });
+
+  test("brings the fix back to the branch before it asks for the answers", async () => {
+    const world = combined();
+    await world.watch();
+    world.ask("Rename it");
+    world.leaveBranch();
+
+    await world.start();
+
+    expect(world.results()).toEqual([["succeeded", null]]);
+    expect(world.pushes).toEqual([SEALED]);
+  });
+
+  test("still fixes it when the state cannot be read again after the merge", async () => {
+    const world = combined();
+    await world.watch();
+    world.ask("Rename it");
+    world.failRead(2);
+
+    await world.start();
+
+    expect(world.pushes).toEqual([SEALED]);
+    expect(world.tasks[0]).toContain("組み合わせが原因とみています");
+    expect(world.tasks[0]).not.toContain("承認を読めないので");
+  });
+
+  test("drops the answer that an earlier preparation left for the resolution", async () => {
+    const world = combined();
+    await world.watch();
+    world.askToResolve();
+    world.answerResolution();
+    // 答えを頼む前に終わらせる。頼めば、新しい答えで上書きされて、消したことが見えないため。
+    world.breakMerge();
+
+    await world.start();
+
+    expect(world.results()).toEqual([["failed", "setup_failed"]]);
+    expect(world.replies()[1]).toEqual(["conflict", undefined, undefined]);
   });
 
   test("pushes nothing when the agent declines, even while the checks fail", async () => {
