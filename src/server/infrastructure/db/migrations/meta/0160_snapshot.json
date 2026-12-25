@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cc74122a-ce64-4771-b98f-95d3dd928e2a",
+  "id": "985e1350-76dc-49b2-bc5e-15ba552393ff",
   "prevId": "61b007f9-ae80-40c9-98be-93c756b105fa",
   "tables": {
     "audit_proposal_sightings": {
@@ -1098,14 +1098,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
-        },
-        "auto_update_interval_hours": {
-          "name": "auto_update_interval_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 3
         },
         "time_limit_minutes": {
           "name": "time_limit_minutes",
@@ -5326,6 +5318,108 @@
       },
       "indexes": {},
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "scheduled_check_problems": {
+      "name": "scheduled_check_problems",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "repository_id": {
+          "name": "repository_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "scheduled_check_problems_repository_name_idx": {
+          "name": "scheduled_check_problems_repository_name_idx",
+          "columns": [
+            "repository_id",
+            "name"
+          ],
+          "isUnique": false
+        },
+        "scheduled_check_problems_work_item_id_idx": {
+          "name": "scheduled_check_problems_work_item_id_idx",
+          "columns": [
+            "work_item_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "scheduled_check_problems_repository_id_repositories_id_fk": {
+          "name": "scheduled_check_problems_repository_id_repositories_id_fk",
+          "tableFrom": "scheduled_check_problems",
+          "tableTo": "repositories",
+          "columnsFrom": [
+            "repository_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "scheduled_check_problems_work_item_id_work_items_id_fk": {
+          "name": "scheduled_check_problems_work_item_id_work_items_id_fk",
+          "tableFrom": "scheduled_check_problems",
+          "tableTo": "work_items",
+          "columnsFrom": [
+            "work_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

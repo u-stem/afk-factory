@@ -136,6 +136,8 @@ const RUN_REFUSED_MESSAGES = {
   not_in_config: REFUSED_MESSAGES.not_in_config,
   config_unreadable:
     "設定のファイルを読めないので、流せません。リポジトリの状態を確かめてください。",
+  previous_item_open:
+    "前に足した作業項目が終わっていないので、流せません。完了か中止にすると流せます。",
 } as const;
 
 /**
@@ -210,9 +212,12 @@ type LastResult = NonNullable<
   NonNullable<ScheduledCheckRow["progress"]>["last"]
 >;
 
-// 1回の結果の語。`failed` は、失敗を分けていなかった前の版が残した結果である。
+// 1回の結果の語。`problem` と `failed` は、作業項目を足さなかった前の版が残した結果である。
 const OUTCOME_TEXTS = {
   passed: "問題なし",
+  item_added: "作業項目を足した",
+  previous_open: "前の項目が終わっていない",
+  same_as_declined: "前に見送った問題と同じ",
   problem: "問題あり",
   unverified: "確かめられなかった",
   cannot_run: "動かせない",

@@ -336,7 +336,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 録画は、2秒ほどの小さい WebM（`tools/showcase/recording.webm`）である
     - 見本を作るときに、録画のコマンドは流さない
 - ほかの入口から足した項目
-  - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査
+  - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査、定期の確認
+  - 定期の確認が足した項目は2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
   - 開いたまま、閉じている途中、閉じられなかった
   - PR と違うリポジトリの Issue、入れなかった部分の一覧を読めなかったもの

@@ -1,3 +1,5 @@
+import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
+
 /**
  * 定期の確認を動かせなかった訳の一覧。語は、足すだけで消さない。前の版が保存した訳を、後の版も読むため。
  *
@@ -20,13 +22,16 @@ export const SCHEDULED_CHECK_REASONS = [
 /** 定期の確認を動かせなかった訳。 */
 export type ScheduledCheckReason = (typeof SCHEDULED_CHECK_REASONS)[number];
 
-/** コマンドの終わり方のうち、見分けに使うもの。`timed_out` は、時間の上限で止めたこと。 */
+/** 失敗したコマンドの、終了コードと、2つの出力。 */
+export type FailedCommand = {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+};
+
+/** コマンドの終わり方。`timed_out` は、時間の上限で止めたこと。 */
 export type CommandEnd =
-  | {
-      readonly kind: "exited";
-      readonly exitCode: number;
-      readonly stderr: string;
-    }
+  | (FailedCommand & { readonly kind: "exited" })
   | { readonly kind: "timed_out" }
   | { readonly kind: "not_started" };
 
@@ -39,7 +44,7 @@ export type CommandEnd =
 export type CommandVerdict =
   | { readonly kind: "passed" }
   | { readonly kind: "unverified" }
-  | { readonly kind: "failed" }
+  | { readonly kind: "failed"; readonly failure: FailedCommand }
   | { readonly kind: "cannot_run"; readonly reason: ScheduledCheckReason };
 
 // コマンドが「確かめられなかった」と伝える終了コード(sysexits の EX_TEMPFAIL)。
@@ -103,7 +108,97 @@ export function judgeCommand(
     return { kind: "cannot_run", reason };
   }
   if (end.exitCode === 0) return { kind: "passed" };
-  return end.exitCode === EXIT_UNVERIFIED || saysUnreachable(end.stderr)
-    ? { kind: "unverified" }
-    : { kind: "failed" };
+  if (end.exitCode === EXIT_UNVERIFIED || saysUnreachable(end.stderr)) {
+    return { kind: "unverified" };
+  }
+  const { exitCode, stdout, stderr } = end;
+  return { kind: "failed", failure: { exitCode, stdout, stderr } };
+}
+
+/** コマンドを流した作業のフォルダ。回ごとに変わるので、出力から除く。 */
+export type CheckFolder = {
+  /** 作業のフォルダの絶対パス。 */
+  readonly path: string;
+  /** フォルダとブランチの名前に入る、回の ID。 */
+  readonly attemptId: string;
+};
+
+// 端末の色の印など、ESC か C1 で始まる列。終わりの文字がない列は、行の終わりまでで止め、次の行を巻き込まない。
+const TERMINAL_SEQUENCE = new RegExp(
+  String.raw`(?:\u001B\[|\u009B)[0-?]*[ -/]*[@-~]|(?:\u001B\]|\u009D)[^\u0007\u001B\n]*(?:\u0007|\u001B\\)?|\u001B[@-_]`,
+  "g",
+);
+
+/**
+ * 失敗したコマンドの2つの出力を、説明に載せて、比べられる1つの文にする。
+ *
+ * 色の印、見えない文字、作業のフォルダのパス、回の ID を除く。標準出力の後ろに、標準エラーをつなぐ。
+ *
+ * @param failure 失敗したコマンドの出力。
+ * @param folder コマンドを流した作業のフォルダ。
+ * @returns 前後の空の行を除いた文。何も出なければ空。
+ */
+export function checkOutputOf(
+  failure: FailedCommand,
+  folder: CheckFolder,
+): string {
+  return [failure.stdout, failure.stderr]
+    .map((text) =>
+      stripInvisibleCharacters(text.replaceAll(TERMINAL_SEQUENCE, ""))
+        .replaceAll(folder.path, ".")
+        .replaceAll(folder.attemptId, "")
+        .replace(/^\n+/, "")
+        .trimEnd(),
+    )
+    .filter((text) => text !== "")
+    .join("\n");
+}
+
+// 略称と正式名だけに当てる。`Marked 3` のような、略称で始まるふつうの語と件数を消さないため。
+const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?`;
+const WEEKDAY =
+  "(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:r(?:s(?:day)?)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)";
+const CLOCK = String.raw`\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:\s?[AP]M\b)?(?:Z|\s?[+-]\d{2}:?\d{2}\b)?`;
+
+// 同じ問題でも、流すたびに変わる所。日時と、かかった時間。
+// 秒のない時刻は、日付に続くときだけ除く。`a.ts:12:30` のような、行と桁の番号を消さないため。
+const VARYING = [
+  String.raw`(?<!\d)\d{4}[-/]\d{2}[-/]\d{2}(?:(?:T|,?\s)${CLOCK})?`,
+  String.raw`(?:\b${WEEKDAY},?\s)?\b(?:${MONTH}\s\d{1,2}|\d{1,2}\s${MONTH})(?!\d)(?:,?\s\d{4})?(?:,?\s${CLOCK})?`,
+  String.raw`(?<![\d:])\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?(?![\d:])`,
+  String.raw`(?<![\w.,])(?:\d+h\s?)?(?:\d+m\s?)?\d[\d,]*(?:\.\d+)?\s?(?:ns|µs|μs|us|ms|s|secs?|seconds?|milliseconds?|mins?|minutes?|hours?)\b`,
+].map((pattern) => new RegExp(pattern, "g"));
+
+function comparableLines(output: string): readonly string[] {
+  const lines = output.split("\n").map((line) =>
+    VARYING.reduce((rest, pattern) => rest.replaceAll(pattern, ""), line)
+      .replaceAll(/\s+/g, " ")
+      .trim(),
+  );
+  return [...new Set(lines)].filter((line) => line !== "");
+}
+
+/**
+ * 続けて2回失敗したことから、同じ問題かを比べる文を作る。
+ *
+ * 2回とも出た行だけを使う。毎回変わる行(一時のファイルの名前、番号など)で、同じ問題を違うものと見ないため。
+ * 2回とも出た行がなければ、2回目の全体を使う。
+ * 行の順は比べない。並行して流れるコマンドは、流すたびに順が変わるため。
+ *
+ * @param first 1回目の終了コードと、`checkOutputOf` の文。
+ * @param second 2回目の終了コードと、`checkOutputOf` の文。
+ * @returns 終了コードと、並べ替えた行。同じ問題なら、同じ文になる。
+ */
+export function comparableProblem(
+  first: { readonly exitCode: number; readonly output: string },
+  second: { readonly exitCode: number; readonly output: string },
+): string {
+  const before = new Set(comparableLines(first.output));
+  const lines = comparableLines(second.output);
+  const common = lines.filter((line) => before.has(line));
+  const codes = new Set([first.exitCode, second.exitCode]);
+  return [
+    [...codes].toSorted((a, b) => a - b).join(","),
+    ...(common.length > 0 ? common : lines).toSorted(),
+  ].join("\n");
 }

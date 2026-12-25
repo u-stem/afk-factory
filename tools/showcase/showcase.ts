@@ -90,7 +90,6 @@ export async function buildShowcase(
       runsDir: join(places.dataDir, "runs"),
     });
     seedProducts(context);
-    seedScheduledChecks(context);
     seedSettings(context);
     await seedImplementation(context);
     await seedStops(context);
@@ -106,6 +105,7 @@ export async function buildShowcase(
     seedFailedCi(context);
     // 画面を開くたびに複製から差分を読む項目なので、データの置き場の複製も作る。
     await seedCiFiles(context, join(places.dataDir, "repos"));
+    seedScheduledChecks(context);
     // 過去の PR とレビューと止まった実行。統計の推移を描くために、今から遡る日に足す。
     seedStatsHistory(context.db, now);
     // 終えた離席。離れていた間に進んだ項目を足すので、ほかの見本が足し終えた後に書く。

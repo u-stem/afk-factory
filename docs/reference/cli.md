@@ -329,7 +329,7 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
   - 人が選んだことも、ファクトリーが選んだことも、外れます
   - 外すと、着手の前に、ファクトリーが選び直します
   - 外せるのは、種別が `feature`、`bug`、`chore` の項目だけです
-    - 画面、CLI、MCP、GitHub の Issue の、どこから足した項目でも外せます
+    - 画面、CLI、MCP、GitHub の Issue、定期の確認の、どこから足した項目でも外せます
     - 設計から分けたサブ項目と、監査や改善の提案の項目は、断ります
   - 実行が着手した後と、完了した後は、外せません
   - `--pattern` とは、一緒に付けられません
@@ -2715,5 +2715,6 @@ CLI から足した項目は、詳細の画面の属性に「追加元」が「C
 
 Issue から足した項目の追加元は、「GitHub の Issue」です。
 `afkctl show` は、その項目の追加元に、元の Issue の表記（`owner/name#12`）と URL を添えます。
+定期の確認が足した項目の追加元は、「定期の確認」です（[scheduled-checks.md](./scheduled-checks.md)）。
 Issue が閉じられて、着手する前にファクトリーが中止にした項目は、`afkctl show` の「状態」の下に、理由を出します。
 文は、「Issue が閉じられたので中止しました。」です（[issues.md](./issues.md) の「Issue が閉じられたとき」）。

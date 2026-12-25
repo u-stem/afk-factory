@@ -21,6 +21,20 @@ export function codeSpan(text: string): string {
   return `${fence}${padded}${fence}`;
 }
 
+/**
+ * 信頼しない文を、コードブロックに入れる。囲みの記号は3個に固定する。
+ *
+ * 中身の、バッククォートが3個以上続く所は、2個に畳む。中身が囲みを閉じて外へ出ることはなくなり、文は縮むだけで、伸びない。
+ * 囲みを中身の並びより長くすると、バッククォートだらけの文で、作業項目の説明の上限を超えるため、やめた。
+ * エージェントへの守りは、この畳みではなく、中身から推測できない名前の区切り(`fenceUntrusted`)にある。
+ *
+ * @param text 入れる文。
+ */
+export function foldedCodeBlock(text: string): string {
+  const mark = "```";
+  return [mark, text.replace(/`{3,}/g, "``"), mark].join("\n");
+}
+
 // 文字数を上限に切る。サロゲートペアの途中では切らない。
 function clip(text: string, max: number): string {
   const chars = Array.from(text);

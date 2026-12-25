@@ -11,31 +11,31 @@
 
 ### work_items
 
-| 列                       | 型      | 意味                                                                                                                                                                                                       |
-| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                           |
-| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                         |
-| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                             |
-| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                   |
-| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                           |
-| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                             |
-| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                     |
-| `updated_at`             | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                       |
-| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                                                              |
-| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                                                                         |
-| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                |
-| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                        |
-| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                            |
-| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案）、`audit`（監査） |
-| `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                  |
-| `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                |
-| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                               |
-| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                              |
-| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                              |
-| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                |
-| `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                              |
-| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                  |
-| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                           |
+| 列                       | 型      | 意味                                                                                                                                                                                                                                        |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                                                            |
+| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                                                          |
+| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                                                              |
+| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                                                    |
+| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                                                            |
+| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                                                              |
+| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                                                      |
+| `updated_at`             | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                                                        |
+| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                                                                                               |
+| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                                                                                                          |
+| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                                                 |
+| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                                                         |
+| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                                                             |
+| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案）、`audit`（監査）、`scheduled_check`（定期の確認） |
+| `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                                                   |
+| `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                                                 |
+| `pattern_chosen_by`      | text    | パターンを選んだもの。`human`（人）か `factory`（ファクトリー）。NULL なら、誰も選んでいない                                                                                                                                                |
+| `pattern_reason`         | text    | ファクトリーがパターンを選んだ理由の文。NULL なら、理由がない                                                                                                                                                                               |
+| `pattern_hard_to_undo`   | integer | ファクトリーがパターンを選んだときに、間違えると戻しにくい変更と判断したか。0 か 1。NULL なら、判断していない                                                                                                                               |
+| `pattern_judged_at`      | integer | ファクトリーが、パターンの判断を試みた印。UTC のミリ秒（`timestamp_ms`）。試みたときの `updated_at` と同じ値を書く。NULL なら、試みていない                                                                                                 |
+| `text_updated_at`        | integer | タイトルか説明を最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、登録の後に、文を変えたことがない                                                                                                                               |
+| `start_after`            | integer | 開始日時。この時刻が来るまで着手しない。UTC のミリ秒（`timestamp_ms`）。NULL なら待たない                                                                                                                                                   |
+| `recording`              | integer | 「録画を残す」の入切。NOT NULL。0 か 1。既定値 0                                                                                                                                                                                            |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -340,6 +340,34 @@
     - 流している回と重ならないので、流している最中のフォルダは消さない
 - 外部キーを付けない
   - リポジトリの行が消えた後も残すため
+
+### scheduled_check_problems
+
+定期の確認が見つけた問題を、足した作業項目1つにつき1行で持つ。
+
+| 列              | 型      | 意味                                                               |
+| --------------- | ------- | ------------------------------------------------------------------ |
+| `id`            | text    | 主キー。NOT NULL                                                   |
+| `repository_id` | text    | 登録を持つリポジトリの行。NOT NULL。`repositories.id` への外部キー |
+| `name`          | text    | 登録の名前。NOT NULL                                               |
+| `work_item_id`  | text    | 足した作業項目。`work_items.id` への外部キー。NULL なら、消した後  |
+| `fingerprint`   | text    | 同じ問題かを比べる文の SHA-256。NOT NULL                           |
+| `added_at`      | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）               |
+| `resolved_at`   | integer | 足した後に、確認が初めて成功した時刻。NULL なら、まだ              |
+
+- 流し方の行（`scheduled_checks`）ではなく、リポジトリと登録の名前に結ぶ
+  - 流し方を消して「元に戻す」と、流し方の行の ID が変わるため
+  - ID に結ぶと、前の項目が終わっていないことも、見送ったことも忘れる
+- 作業項目を足すのと同じトランザクションで書く
+  - 使う決まりは、[pipeline.md](../factory/pipeline.md) の「定期の確認が足す項目」にある
+- 出力そのものは残さない
+- `(repository_id, name)` と `work_item_id` に索引を置く
+  - 登録ごとの読み出しと、リポジトリか作業項目を消すときの確かめが、表を総なめにしないため
+- 行を消す場面は、次の3つである
+  - リポジトリの行を消すとき（「プロダクトとリポジトリ」）
+  - プロダクトを完全に消すとき（「プロダクトとリポジトリ」）
+  - 直して完了にした作業項目を、完全に消すとき（「削除」）
+- 保存先は、`src/server/infrastructure/db/sqlite-scheduled-check-problem-store.ts` である
 
 ### repository_candidate_cache
 
@@ -3249,6 +3277,10 @@
     - 入力待ちの止まり（`input_requests`）
     - 分割のサブ項目（`work_item_split_children`）のうち、消す項目がサブ項目か親のもの
     - 分割の記録（`work_item_splits`）
+    - 定期の確認が見つけた問題（`scheduled_check_problems`）
+      - 人が見送った項目の行は、消さずに `work_item_id` を NULL にする
+        - 項目を消した後も、同じ問題を足さないため
+      - 見送ったかは、状態の履歴から決めるので、履歴より先に扱う
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
     - レビューの指摘の出どころ（`review_finding_handoffs`）のうち、消す中身に結んだもの
@@ -3403,7 +3435,9 @@
   - 元に戻しても、切のままにする
     - 消している間にほかのプロダクトで流し始めた確認と、重ねて流さないため
 - リポジトリを外すときは、行を消す
-  - 先に、同じトランザクションで、定期の確認の流し方（`scheduled_checks`）を消す
+  - 先に、同じトランザクションで、定期の確認の次の行を消す
+    - 流し方（`scheduled_checks`）
+    - 見つけた問題（`scheduled_check_problems`）
   - 使う作業項目を数えるのと、行を消すのは、1つのトランザクションで行う
     - 判断は `src/server/domain/repository-removal.ts` にある
   - 同じトランザクションで、外すリポジトリの名前を作業項目の `repository` に書く
@@ -3432,7 +3466,7 @@
       - 項目自身の値の変更ではないため
   - 同じプロダクトに、同じリポジトリの行が2つあれば、1つにまとめる
     - `github_id` のない古い行と、新しい名前で登録し直した行が、重なることがあるため
-    - 消す行の、定期の確認の流し方も、先に消す
+    - 消す行の、定期の確認の流し方と、見つけた問題も、先に消す
   - 新しい名前を、別の `github_id` の行が持つプロダクトは、書き換えない
   - 次の列は、書いたときの名前のまま残す
     - `runs.repository`
@@ -3445,7 +3479,7 @@
   - 1つのトランザクションで消す
   - 次の順に消す
     1. 消すプロダクトに属する作業項目の `product_id` を NULL にする
-    2. 消すプロダクトのリポジトリの、定期の確認の流し方を消す
+    2. 消すプロダクトのリポジトリの、定期の確認の流し方と、見つけた問題を消す
     3. 消すプロダクトのリポジトリを消す
     4. プロダクトを消す
   - 作業項目を NULL にするときは、論理削除した作業項目も含める

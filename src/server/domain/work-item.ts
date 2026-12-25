@@ -90,6 +90,7 @@ export const WORK_ITEM_STATUSES = [
  * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューの項目として足した
  * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留の項目として足した(`improvement-proposal.ts`)。新しいモデルが動いたときに足す、指示の見直しの項目も含む(`model-review.ts`)
  * - `audit`: 監査。マージされた PR を見直すために、ファクトリーが調査の項目として足した(`merged-audit.ts`)
+ * - `scheduled_check`: 定期の確認。人が認めたコマンドが見つけた問題を、ファクトリーが足した(`scheduled-check-item.ts`)
  */
 export const WORK_ITEM_SOURCES = [
   "ui",
@@ -99,6 +100,7 @@ export const WORK_ITEM_SOURCES = [
   "github_pull_request",
   "improvement",
   "audit",
+  "scheduled_check",
 ] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
@@ -152,7 +154,7 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
 /**
  * ファクトリーが、着手の前にパターンを選ぶ項目の入口。
  *
- * 項目の文を外から受け取る入口である。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
+ * 項目の文を外から受け取る入口である。定期の確認の項目も、頼みはリポジトリの登録から、出力はコマンドから受け取る。どの入口から足しても、選ばなければ、同じ判断を通るようにするため。
  * レビューの項目(`github_pull_request`)と、ファクトリーが決まった文で足す項目(`improvement`、`audit`)は、含まない。
  */
 export const ROUTED_SOURCES = [
@@ -160,6 +162,7 @@ export const ROUTED_SOURCES = [
   "mcp",
   "cli",
   "github_issue",
+  "scheduled_check",
 ] as const satisfies readonly WorkItemSource[];
 
 /**
@@ -475,7 +478,7 @@ export type NewWorkItem = {
    *
    * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
    * ファクトリーが選ぶのは、`routesPattern` の項目だけである。GitHub の PR、改善の提案、監査から足した項目と、設計から分けたサブ項目は、選ばれない。
-   * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目と、人が選ばずに足した項目は、足した時点では null である。
+   * MCP の入口、GitHub の Issue と PR、改善の提案、定期の確認から足した項目と、人が選ばずに足した項目は、足した時点では null である。
    * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly pattern?: FlowPattern | null;

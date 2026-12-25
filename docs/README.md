@@ -32,6 +32,7 @@
     - 自動進行、上限、モデル、離席の使い方: [docs/guide/auto-run.md](./guide/auto-run.md)
     - 確認待ちの PR ですることと、PR のレビューの頼み方: [docs/guide/pull-requests.md](./guide/pull-requests.md)
     - Issue から足す手順: [docs/guide/issues.md](./guide/issues.md)
+    - 定期の確認の登録、失敗の見分け方、チームでの使い方: [docs/guide/scheduled-checks.md](./guide/scheduled-checks.md)
     - 通知の入れ方と、出るとき: [docs/guide/notifications.md](./guide/notifications.md)
     - 画面の右下のアシスタントへの聞き方: [docs/guide/assistant.md](./guide/assistant.md)
     - CLI と補完を入れる手順と、よく使うコマンド: [docs/guide/cli.md](./guide/cli.md)
@@ -55,6 +56,7 @@
   - `.afk-factory/config.json`、ツールの版、拡張の置き方: [docs/reference/repositories.md](./reference/repositories.md)
     - 拡張リポジトリの作り方と、そのひな形（`templates/product-extension/`）の使い方も、同じ文書にある
     - ひな形の `README.md` は、写した先を開く人への要約で、置くものの SSOT ではない
+  - 定期の確認の登録と流し方、失敗の見分け方、作業項目を足す条件: [docs/reference/scheduled-checks.md](./reference/scheduled-checks.md)
   - ラベルを付けた GitHub の Issue から、作業項目を足す設定と、ラベルの決め方、足す条件: [docs/reference/issues.md](./reference/issues.md)
   - ラベルを付けた PR をレビューする設定と、結果の読み方: [docs/reference/pull-request-reviews.md](./reference/pull-request-reviews.md)
   - 自動進行の入れ方と、設定の変え方: [docs/reference/auto-run.md](./reference/auto-run.md)

@@ -10,12 +10,14 @@ import { SEED_PRODUCTS } from "@tools/showcase/seed";
 
 import { nextDueAt } from "@/server/application/scheduled-check-time";
 import type { ScheduledCheckSetting } from "@/server/domain/scheduled-check";
+import { scheduledCheckItemText } from "@/server/domain/scheduled-check-item";
 import {
   NO_STREAKS,
   type ScheduledCheckEnd,
   settleRound,
 } from "@/server/domain/scheduled-check-round";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteScheduledCheckProblemStore } from "@/server/infrastructure/db/sqlite-scheduled-check-problem-store";
 import { createSqliteScheduledCheckRoundStore } from "@/server/infrastructure/db/sqlite-scheduled-check-round-store";
 import { createSqliteScheduledCheckStore } from "@/server/infrastructure/db/sqlite-scheduled-check-store";
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
@@ -90,25 +92,52 @@ const SCHEDULED_CHECKS: readonly (Omit<
   readonly last?: {
     readonly end: ScheduledCheckEnd;
     readonly hoursAgo: number;
+    /** 足した作業項目。結果が `item_added` の行だけが持つ。 */
+    readonly item?: {
+      readonly prompt: string;
+      readonly exitCode: number;
+      readonly output: string;
+      /** 人が中止したか。偽なら、着手待ちのまま残る。 */
+      readonly canceled: boolean;
+    };
   };
 })[] = [
-  // 設定してある行。
+  // 前の回で作業項目を足し、その項目が終わっていない行。「すぐに流す」は断られる。
   {
     name: "依存の脆弱性",
     enabled: true,
     approvedCommand: "bun audit",
     schedule: { cadence: "weekly", weekday: 1, minuteOfDay: 9 * 60 },
     passGhLogin: false,
-    last: { end: { kind: "passed" }, hoursAgo: 50 },
+    last: {
+      end: { kind: "item_added" },
+      hoursAgo: 50,
+      item: {
+        prompt: "脆弱性のある依存を、直った版へ上げてください。",
+        exitCode: 1,
+        output:
+          "hono  <4.9.7\n  high: Body limit middleware bypass\n\n1 vulnerability (1 high)",
+        canceled: false,
+      },
+    },
   },
-  // 前の回で問題があった行。コマンドは、見本でもすぐに成功する。
+  // 前の回で足した作業項目を、人が中止した行。コマンドは、見本でもすぐに成功する。
   {
     name: "行末の空白",
     enabled: true,
     approvedCommand: "git diff --check HEAD",
     schedule: { cadence: "daily", minuteOfDay: 8 * 60 },
     passGhLogin: false,
-    last: { end: { kind: "problem" }, hoursAgo: 20 },
+    last: {
+      end: { kind: "item_added" },
+      hoursAgo: 20,
+      item: {
+        prompt: "行末の空白を消してください。",
+        exitCode: 2,
+        output: "docs/setup.md:12: trailing whitespace.",
+        canceled: true,
+      },
+    },
   },
   // 認めた後に、ファイルのコマンドが変わった行。
   {
@@ -132,8 +161,51 @@ const SCHEDULED_CHECKS: readonly (Omit<
   },
 ];
 
+type SeededItem = NonNullable<
+  NonNullable<(typeof SCHEDULED_CHECKS)[number]["last"]>["item"]
+>;
+
+// 動いている回が見つけた問題を、流すユースケースと同じ保存先で、作業項目として足す。
+function seedFoundProblem(
+  context: ShowcaseContext,
+  check: { readonly name: string; readonly approvedCommand: string },
+  round: { readonly attemptId: string; readonly hoursAgo: number },
+  { prompt, exitCode, output, canceled }: SeededItem,
+): void {
+  const key = `scheduled-check:${check.name}`;
+  const item = context.newItem(key, {
+    ...scheduledCheckItemText(
+      { name: check.name, prompt, command: check.approvedCommand },
+      { exitCode, output, scan: "clean" },
+      () => stableId("nonce", key),
+    ),
+    kind: "chore",
+    product: "store",
+    repository: "acme/store-web",
+    source: "scheduled_check",
+    patternJudged: true,
+    createdAgoMinutes: round.hoursAgo * 60,
+  });
+  const added = createSqliteScheduledCheckProblemStore(context.db).add({
+    id: stableId("scheduled-check-problem", check.name),
+    attemptId: round.attemptId,
+    command: check.approvedCommand,
+    comparable: output,
+    item,
+  });
+  if (added !== "item_added") throw new Error(`Could not add ${key}`);
+  context.register(key, item.id);
+  if (canceled) {
+    context.move(key, "todo", "canceled", {
+      reason: "cancel",
+      actor: "human",
+      agoMinutes: round.hoursAgo * 60 - 30,
+    });
+  }
+}
+
 /**
- * 「ストア」の store-web に、定期の確認の流し方を足す。
+ * 「ストア」の store-web に、定期の確認の流し方と、見つけた問題の作業項目を足す。
  *
  * 次に流す時刻は、結果のある行だけに置く。見本を開いている間に来れば、サーバーが本当に流す。
  * ほかの行は、時刻を持たないので、「すぐに流す」を押すまで流れない。
@@ -170,6 +242,10 @@ export function seedScheduledChecks(context: ShowcaseContext): void {
       at: finishedAt,
       nextDueAt: nextDueAt(timing, check.schedule),
     });
+    if (last.item !== undefined) {
+      const round = { attemptId, hoursAgo: last.hoursAgo };
+      seedFoundProblem(context, check, round, last.item);
+    }
     const { cadence } = check.schedule;
     rounds.settle(
       attemptId,

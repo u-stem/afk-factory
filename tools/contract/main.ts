@@ -74,7 +74,7 @@ function readWanted(): Wanted {
   };
 }
 
-// 結論ごとの終了コード。75 は、定期の確認が「確かめられなかった」と読む(docs/reference/repositories.md)。
+// 結論ごとの終了コード。75 は、定期の確認が「確かめられなかった」と読む(docs/reference/scheduled-checks.md)。
 const EXIT_CODES = {
   passed: 0,
   problem: 1,

@@ -1470,6 +1470,15 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 置き場は、`src/server/domain/scheduled-check-round.ts` である
 - 流すのは、同時に1つだけである
   - 作業項目の実行の枠（`parallelRuns`）は使わない
+- 終わっていない項目は、1つの登録に1件までである
+  - 足した項目が終わるまで、その確認は流さない
+- 足す項目の説明は、決まった文を足しても、作業項目の説明の上限に収める
+  - 頼みとコマンドは、登録の長さの上限（`SCHEDULED_CHECK_LIMITS`）で決まり、切らない
+  - 出力は、先頭と末尾の2,000文字ずつまでにする
+  - 秘密の値の走査には、先頭と末尾の16,000文字ずつを、別々に掛ける
+    - 載せる分の切れ目で割れた値も、割れる前の形で見つけるため
+  - 出力の2つの長さの SSOT は、`CHECK_OUTPUT_SIDE` である
+    - 置き場は、`src/server/domain/scheduled-check-item.ts` である
 - 途切れた回を流し直すのは、続けて1回までである
 - 確かめられなかった回は、1分、5分、15分の間を空けて、3回まで流し直す
   - 使い切ったら、次の予定を待つ
@@ -3554,7 +3563,8 @@ PR と関わらない失敗は、CI を1回だけ流し直す。
 - `scheduled_check_stopped` は、次のどれかまで、現れ続ける
   - 人が、流し方を決め直すか、コマンドを認め直すか、切にする
   - `command_changed` と `config_invalid` では、ファイルが、流せる形か、認めたコマンドに戻る
-  - `cannot_run` と `unverified` では、結果が `passed` か `problem` の回がある
+  - `cannot_run` と `unverified` では、コマンドを終わりまで動かせた回がある
+    - 結果は、`passed`、`item_added`、`same_as_declined` のどれかである
     - 認めたコマンドのファイルを読めただけでは、消さない
       - 動くようになったかは、流すまで分からないため
     - `command_changed` か `config_invalid` になったら、それに替わる
