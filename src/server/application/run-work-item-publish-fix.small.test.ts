@@ -942,7 +942,8 @@ describe("publish with the fix of the review findings", () => {
   });
 
   describe("when the run is short of the budget after the review", () => {
-    const SHORT = PRE_PR_FIX_LIMITS.capUsd + PRE_PR_FIX_LIMITS.reserveUsd - 0.1;
+    const SHORT =
+      PRE_PR_FIX_LIMITS.leastUsd + PRE_PR_FIX_LIMITS.reserveUsd - 0.1;
 
     test("does not ask the agent to fix", async () => {
       const world = setUp({ findings: MUST, budgetAfterReview: SHORT });

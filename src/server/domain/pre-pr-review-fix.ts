@@ -139,15 +139,15 @@ export function isPrePrFixStopReason(
  *
  * `capUsd` と `capMs` は、直す段の全体(直す起動、答えを書かせる起動、直した後の検証と、その直し)に掛ける上限で、実行の上限の内側で効く。
  * `reserveUsd` と `reserveMs` は、直した後に、PR の題と本文を書かせる分として、実行の残りに取っておく。
- * 実行の残りが、上限と予備の合計に足りないときは、直しを始めない(`prePrFixSkipReason`)。
+ * `leastUsd` は、直しを始めるのに要る金額である。実行の残りが、これと予備の合計に足りないときは、直しを始めない(`prePrFixSkipReason`)。
+ * 始めたら、予備を残せる分まで、`capUsd` を上限に使う(`prePrFixBudget`)。始める条件を上限と同じにすると、少し足りないだけの実行が、小さい直しも行えなくなるためである。
  *
- * 値の根拠は、記録に残る実績である。実装と検証が約0.4米ドル、PR 前のレビューが約1.25米ドルだった(#82)。
- * 直す起動は、実装の長いセッションを続けるので、続きの起動が高くつく(#362)。
- * 上限は、実装の費用の3倍あまりと、1回の再検証の直しを見込んで1.5米ドルにした。
+ * 金額の上限は、大きな変更の指摘を直した実績に、余裕を足した値である。直す起動は、実装の長いセッションを続けるので、続きの起動が高くつく(#362)。
  * 時間は、型の誤りを直すだけで8分かかった前例と、検証のコマンドを流す時間を見込んで15分にした。
  */
 export const PRE_PR_FIX_LIMITS = {
-  capUsd: 1.5,
+  capUsd: 4,
+  leastUsd: 1.5,
   capMs: 15 * 60_000,
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
@@ -165,10 +165,21 @@ export function prePrFixSkipReason(input: {
   readonly budgetLeftUsd: number;
   readonly timeLeftMs: number;
 }): Extract<PrePrFixStopReason, "budget_short" | "time_short"> | undefined {
-  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
-  if (input.budgetLeftUsd < capUsd + reserveUsd) return "budget_short";
+  const { leastUsd, capMs, reserveUsd, reserveMs } = PRE_PR_FIX_LIMITS;
+  if (input.budgetLeftUsd < leastUsd + reserveUsd) return "budget_short";
   if (input.timeLeftMs < capMs + reserveMs) return "time_short";
   return undefined;
+}
+
+/**
+ * 直す段に使ってよい金額を決める。直した後の予備を残し、上限を超えない。
+ *
+ * @param budgetLeftUsd 実行の金額の残り。直しを始めてよいこと(`prePrFixSkipReason`)を、先に確かめてあること。
+ * @returns 直す段の全体の上限(米ドル)。
+ */
+export function prePrFixBudget(budgetLeftUsd: number): number {
+  const { capUsd, reserveUsd } = PRE_PR_FIX_LIMITS;
+  return Math.min(capUsd, budgetLeftUsd - reserveUsd);
 }
 
 /** 直しの記録のうち、状態によらない欄。 */
