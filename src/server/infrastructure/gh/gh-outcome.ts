@@ -72,6 +72,24 @@ export const HTTP_UNAUTHORIZED = "HTTP 401";
 /** 回数の上限の文。REST の `API rate limit exceeded`、2つ目の上限の `secondary rate limit` のどちらにも当たる。 */
 export const RATE_LIMIT_TEXT = /rate limit/i;
 
+/** HTTP の 429。回数の上限の文がなくても、回数の上限である。 */
+export const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
+
+/** GitHub が HTTP の 4xx で断った文。gh 2.108.0 は `gh: <message> (HTTP 403)` と出す。401 と 429 にも当たるので、先に見分ける。 */
+export const HTTP_REFUSED = /HTTP 4\d\d\b/;
+
+/**
+ * 書き込みが確かに断られたと言える、GraphQL の誤りの種類。権限がない、宛先がない、内容を受け付けない、トークンの範囲が足りない。
+ *
+ * すべての誤りがこの中にあるときだけ、断られたものとする。知らない種類は、サーバーの側の障害のように、書かれたかもしれない。
+ */
+export const REFUSING_TYPES: ReadonlySet<string> = new Set([
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "UNPROCESSABLE",
+  "INSUFFICIENT_SCOPES",
+]);
+
 /**
  * GitHub につながらないときの文。名前を引けないときに gh 2.108.0 が出す文と、Go の接続のエラーの文。LC_ALL=C で訳させない。
  *
@@ -83,6 +101,22 @@ export const NETWORK_TEXT =
 const graphqlErrorsSchema = z.object({
   errors: z.array(z.object({ type: z.string().optional() })).optional(),
 });
+
+/**
+ * gh の標準エラーの文から、失敗の種類を見分ける。トークン、回数の上限、ネットワークの順に見る。
+ *
+ * @param stderr 失敗した gh の標準エラー。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 失敗の種類。見分けられなければ `gh_unexpected`。
+ */
+export function ghFailureOfText(stderr: string, envToken: boolean): GhFailure {
+  if (stderr.includes(HTTP_UNAUTHORIZED)) {
+    return envToken ? "gh_token_rejected" : "gh_unauthenticated";
+  }
+  if (RATE_LIMIT_TEXT.test(stderr)) return "gh_rate_limited";
+  if (NETWORK_TEXT.test(stderr)) return "gh_network";
+  return "gh_unexpected";
+}
 
 function graphqlFailure(failure: GhFailure): GraphqlAnswer {
   return { ok: false, failure };
@@ -152,16 +186,66 @@ export function judgeGraphql(
   if (types.length > 0 && types.every((type) => answerTypes.has(type))) {
     return { ok: true, body };
   }
-  if (result.stderr.includes(HTTP_UNAUTHORIZED)) {
-    return graphqlFailure(
-      envToken ? "gh_token_rejected" : "gh_unauthenticated",
-    );
+  return graphqlFailure(ghFailureOfText(result.stderr, envToken));
+}
+
+/**
+ * gh の標準エラーの文から、数える失敗の種類を見分ける。
+ *
+ * `ghFailureOfText` と違い、GitHub が相手の側の理由で断ったこと(401 と回数の上限を除く 4xx)を除く。
+ * 状態のない `GraphQL:` の誤りは、GitHub の側の不調でも返るので、断られたものとせず、`gh_unexpected` にする。
+ *
+ * @param stderr 失敗した gh の標準エラー。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ * @returns 失敗の種類。GitHub が断っただけなら undefined。
+ */
+export function countedFailureOfText(
+  stderr: string,
+  envToken: boolean,
+): GhFailure | undefined {
+  if (stderr.includes(HTTP_TOO_MANY_REQUESTS)) return "gh_rate_limited";
+  const failure = ghFailureOfText(stderr, envToken);
+  return failure === "gh_unexpected" && HTTP_REFUSED.test(stderr)
+    ? undefined
+    : failure;
+}
+
+// 書けなかったか、書けたか分からない書き込みの、失敗の種類。GitHub が相手の側の理由で断っただけなら undefined。
+function unwrittenReason(
+  result: CappedCommandResult,
+  envToken: boolean,
+): GhFailure | undefined {
+  if (result === "not_started") return "gh_missing";
+  if (result === "stopped") return "gh_timeout";
+  if (result === "too_large") return "gh_unexpected";
+  if (result.exitCode === EXIT_AUTH_REQUIRED) return "gh_unauthenticated";
+  // 終了コード 0 なのに書けたと言えないのは、答えの形を読めなかったことである。
+  if (result.exitCode !== EXIT_FAILED) return "gh_unexpected";
+  const types = errorTypes(parseJson(result.stdout));
+  if (types.includes(RATE_LIMITED_TYPE)) return "gh_rate_limited";
+  if (types.length > 0 && types.every((type) => REFUSING_TYPES.has(type))) {
+    return undefined;
   }
-  if (RATE_LIMIT_TEXT.test(result.stderr)) {
-    return graphqlFailure("gh_rate_limited");
-  }
-  if (NETWORK_TEXT.test(result.stderr)) return graphqlFailure("gh_network");
-  return graphqlFailure("gh_unexpected");
+  return countedFailureOfText(result.stderr, envToken);
+}
+
+/**
+ * 成功しなかった書き込みの、失敗の種類を知らせる。
+ *
+ * 書く ports の答えは、書けたかどうかだけを持ち、つながらなかったことや時間切れを見分けられない。そのため、gh の結果を読める所で知らせる。
+ * GitHub が相手の側の理由で断ったこと(401 と回数の上限を除く 4xx と、`REFUSING_TYPES`)は、知らせない。
+ *
+ * @param onUnwritten 失敗の種類を渡す先。省くと知らせない。
+ * @param result 成功しなかった書き込みの、gh を動かした結果。
+ * @param envToken gh に環境変数のトークンを渡したか(`usesEnvToken`)。
+ */
+export function tellUnwritten(
+  onUnwritten: ((failure: GhFailure) => void) | undefined,
+  result: CappedCommandResult,
+  envToken: boolean,
+): void {
+  const failure = unwrittenReason(result, envToken);
+  if (failure !== undefined) onUnwritten?.(failure);
 }
 
 // GitHub が、権限で断ったことを表す種類。`INSUFFICIENT_SCOPES` は、トークンの範囲が足りないこと。

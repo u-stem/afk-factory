@@ -417,6 +417,7 @@ function setUp(local: LocalNames = LOCAL) {
     },
   };
   const run = createPostPullRequestReviews({
+    onFailure: () => {},
     settings: { get: () => world.settings },
     store,
     pullRequests: {
@@ -2346,6 +2347,7 @@ describe("a review that GitHub refuses", () => {
     const replyStore = createSqliteReplyPostStore(db);
     replyStore.enabledAt(new Date(FIX_FINISHED_AT.getTime() - 3_600_000));
     const reply = createPostGithubReplies({
+      onFailure: () => {},
       settings: { get: () => world.settings },
       store: replyStore,
       comments: {

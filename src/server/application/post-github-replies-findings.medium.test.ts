@@ -126,6 +126,7 @@ function setUp(overrides: Partial<Config> = {}) {
   const store = createSqliteReplyPostStore(db);
   store.enabledAt(new Date(FINISHED_AT.getTime() - 3_600_000));
   const post = createPostGithubReplies({
+    onFailure: () => {},
     settings: { get: () => config.settings },
     store,
     comments: {

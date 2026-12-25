@@ -48,7 +48,11 @@ function updaterOf(
 ) {
   const logs: string[] = [];
   const registry = options.registry ?? createProcessRegistry();
+  const failures: string[] = [];
   const updater = createAfkctlUpdater({
+    onFailure: (kind) => {
+      failures.push(kind);
+    },
     afkctl,
     cwd: folder,
     env: { PATH: process.env["PATH"] ?? "", MARKER: "seen" },
@@ -57,7 +61,7 @@ function updaterOf(
     registry,
     log: (message) => logs.push(message),
   });
-  return { updater, logs, registry };
+  return { updater, logs, failures, registry };
 }
 
 async function isAlive(pid: number): Promise<boolean> {
@@ -218,6 +222,36 @@ describe("createAfkctlUpdater", () => {
     await updater.check();
 
     expect(logs).toEqual(["The release check exited with 1: no network"]);
+  });
+
+  test("tells the kind of every failure, however often the check fails", async () => {
+    const { afkctl, folder } = await fake(`echo 'no network' >&2; exit 1`);
+    const { updater, failures } = updaterOf(afkctl, folder);
+    await updater.check();
+    await updater.check();
+
+    expect(failures).toEqual(["release_exit", "release_exit"]);
+  });
+
+  test("tells a report that cannot be read from a check that did not run", async () => {
+    const { afkctl, folder } = await fake(`echo 'not json'`);
+    const unreadable = updaterOf(afkctl, folder);
+    const missing = updaterOf(join(folder, "missing"), folder);
+    await unreadable.updater.check();
+    await missing.updater.check();
+
+    expect([unreadable.failures, missing.failures]).toEqual([
+      ["release_unreadable"],
+      ["release_not_finished"],
+    ]);
+  });
+
+  test("tells no failure of a check that worked", async () => {
+    const { afkctl, folder } = await fake(`printf '%s\\n' '${AVAILABLE}'`);
+    const { updater, failures } = updaterOf(afkctl, folder);
+    await updater.check();
+
+    expect(failures).toEqual([]);
   });
 
   test("records a failure again when the reason changes", async () => {

@@ -8,9 +8,15 @@ import type {
   PullRequestHost,
   PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFullName } from "@/server/domain/repository-name";
 import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
-import { NETWORK_TEXT } from "@/server/infrastructure/gh/gh-outcome";
+import {
+  countedFailureOfText,
+  EXIT_AUTH_REQUIRED,
+  NETWORK_TEXT,
+  usesEnvToken,
+} from "@/server/infrastructure/gh/gh-outcome";
 import { createGhPullRequestStates } from "@/server/infrastructure/gh/gh-pull-request-states";
 import { statusOf } from "@/server/infrastructure/gh/gh-pull-request-status";
 import { cloneDir } from "@/server/infrastructure/git/clone-path";
@@ -27,6 +33,7 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
   type CommandOutcome,
+  type CommandResult,
   runCommand,
   runCommandResult,
 } from "@/server/infrastructure/process/spawn-command";
@@ -177,6 +184,9 @@ function parseState(stdout: string): PullRequestStatus | undefined {
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
  *   `retryDelaysMs` は、PR の作成を試し直すまでの待ち。省くと `CREATE_RETRY_DELAYS_MS`。テストは待たない値を渡す。
  *   `log` は、試し直したことの1行の記録の出し先。省くと出さない。
+ *   `onUnread` は、`findOpen`、`state`、`states` が GitHub を読めなかったことを、1回の呼び出しにつき1度まで渡す先。
+ *   この3つの答えは、読めなかったことと、ないことを見分けられないためである。省くと渡さない。
+ *   `findOpen` と `state` は、GitHub が HTTP の 4xx で断ったこと(401 と回数の上限を除く)を渡さない。
  * @returns プルリクエストの ports。
  */
 export function createGhPullRequests(options: {
@@ -188,6 +198,7 @@ export function createGhPullRequests(options: {
   readonly registry?: ProcessRegistry;
   readonly retryDelaysMs?: readonly number[];
   readonly log?: (message: string) => void;
+  readonly onUnread?: ((failure: GhFailure) => void) | undefined;
 }): PullRequestHost {
   const pushUrl =
     options.pushUrl ??
@@ -195,6 +206,17 @@ export function createGhPullRequests(options: {
 
   const retryDelaysMs = options.retryDelaysMs ?? CREATE_RETRY_DELAYS_MS;
   const log = options.log ?? (() => {});
+  const onUnread = options.onUnread ?? (() => {});
+
+  // 読めなかった理由。終了コードが 0 なら、答えの形を読めなかった。GitHub が相手の側の理由で断っただけなら undefined。
+  function unreadReason(result: CommandResult): GhFailure | undefined {
+    if (result === "not_started") return "gh_missing";
+    if (result === "stopped") return "gh_timeout";
+    if (result.exitCode === EXIT_AUTH_REQUIRED) return "gh_unauthenticated";
+    return result.exitCode === 0
+      ? "gh_unexpected"
+      : countedFailureOfText(result.stderr, usesEnvToken(options.env));
+  }
 
   function ghOptions(
     stdin?: string,
@@ -218,6 +240,17 @@ export function createGhPullRequests(options: {
     registry?: ProcessRegistry,
   ): Promise<CommandOutcome | undefined> {
     return runCommand([options.command, ...args], ghOptions(stdin, registry));
+  }
+
+  // `gh` と同じだが、動かせなかった理由も返す。
+  function ghResult(
+    args: readonly string[],
+    registry?: ProcessRegistry,
+  ): Promise<CommandResult> {
+    return runCommandResult(
+      [options.command, ...args],
+      ghOptions(undefined, registry),
+    );
   }
 
   function git(
@@ -359,13 +392,15 @@ export function createGhPullRequests(options: {
     }
   }
 
+  // `unread` は、GitHub を読めなかったときに呼ぶ。
   async function findOpen(
     fullName: string,
     head: string,
     sha: string,
+    unread: (failure: GhFailure) => void,
     registry?: ProcessRegistry,
   ): Promise<Created | undefined> {
-    const outcome = await gh(
+    const result = await ghResult(
       [
         "pr",
         "list",
@@ -381,12 +416,14 @@ export function createGhPullRequests(options: {
         "--json",
         "number,url,isCrossRepository,headRefOid",
       ],
-      undefined,
       registry,
     );
-    return outcome?.exitCode === 0
-      ? parseListed(outcome.stdout, fullName, sha)
-      : undefined;
+    if (typeof result !== "string" && result.exitCode === 0) {
+      return parseListed(result.stdout, fullName, sha);
+    }
+    const reason = unreadReason(result);
+    if (reason !== undefined) unread(reason);
+    return undefined;
   }
 
   return {
@@ -466,6 +503,8 @@ export function createGhPullRequests(options: {
           input.fullName,
           input.head,
           input.sha,
+          // 作れなかったことの答えだけを、1件と数える。
+          () => {},
           watch.registry,
         );
         if (open !== undefined) return { ...open, reused: true };
@@ -491,7 +530,7 @@ export function createGhPullRequests(options: {
       }
     },
 
-    findOpen,
+    findOpen: (fullName, head, sha) => findOpen(fullName, head, sha, onUnread),
 
     async rewriteBody({ fullName, number, rewrite }) {
       const viewed = await gh([
@@ -561,7 +600,7 @@ export function createGhPullRequests(options: {
     },
 
     async state(fullName, number) {
-      const outcome = await gh([
+      const result = await ghResult([
         "pr",
         "view",
         String(number),
@@ -570,7 +609,13 @@ export function createGhPullRequests(options: {
         "--json",
         "state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit",
       ]);
-      return outcome?.exitCode === 0 ? parseState(outcome.stdout) : undefined;
+      const status =
+        typeof result !== "string" && result.exitCode === 0
+          ? parseState(result.stdout)
+          : undefined;
+      const reason = status === undefined ? unreadReason(result) : undefined;
+      if (reason !== undefined) onUnread(reason);
+      return status;
     },
 
     states: createGhPullRequestStates({
@@ -578,6 +623,7 @@ export function createGhPullRequests(options: {
       env: options.env,
       timeoutMs: options.timeoutMs,
       registry: options.registry,
+      onUnread,
     }),
   };
 }

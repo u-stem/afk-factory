@@ -215,6 +215,7 @@ function setUp() {
   const postStore = createSqliteReviewPostStore(db);
   postStore.enabledAt(ENABLED);
   const postReviews = createPostPullRequestReviews({
+    onFailure: () => {},
     settings: { get: () => SETTINGS },
     store: postStore,
     pullRequests: github.pullRequests,

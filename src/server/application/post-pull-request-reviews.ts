@@ -275,6 +275,8 @@ export function createPostPullRequestReviews(deps: {
   readonly pause: (ms: number) => Promise<void>;
   readonly idGenerator: IdGenerator;
   readonly log: (message: string) => void;
+  /** 投げられた失敗のたびに、投げられた値を渡す先。同じ失敗のログを抑えた回でも渡す(`createFailureNotes`)。 */
+  readonly onFailure: (error: unknown) => void;
 }): PostPullRequestReviews {
   // 問い合わせの回数の上限に当たったときに、問い合わせを控える間。
   const backoff = createBackoff(deps.clock);
@@ -285,7 +287,7 @@ export function createPostPullRequestReviews(deps: {
   // 下書きを、次に読み戻してよい時刻(ミリ秒)。メモリだけに持つ。
   const draftChecks = new Map<string, number>();
   // 段が投げたことの記録。
-  const failures = createFailureNotes(deps.log);
+  const failures = createFailureNotes(deps.log, deps.onFailure);
 
   function id(): string {
     return deps.idGenerator.generate();

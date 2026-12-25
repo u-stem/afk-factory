@@ -13,15 +13,21 @@ import type {
   WriteAnswer,
   WrittenComment,
 } from "@/server/application/ports/github-replies";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
 import { ghQueryEnv } from "@/server/infrastructure/gh/gh-env";
 import {
   EXIT_AUTH_REQUIRED,
   EXIT_FAILED,
   EXIT_OK,
+  HTTP_REFUSED,
+  HTTP_TOO_MANY_REQUESTS,
   HTTP_UNAUTHORIZED,
   parseJson,
   RATE_LIMIT_TEXT,
+  REFUSING_TYPES,
+  tellUnwritten,
+  usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import {
@@ -160,23 +166,8 @@ const RATE_LIMITED_TYPE = "RATE_LIMITED";
 // GraphQL の誤りの種類のうち、宛先がないこと。
 const GONE_TYPE = "NOT_FOUND";
 
-// 確かに断られたと言える、GraphQL の誤りの種類。権限がない、宛先がない、内容を受け付けない、トークンの範囲が足りない。
-// すべての誤りがこの中にあるときだけ、断られたものとする。知らない種類は、サーバーの側の障害のように、書かれたかもしれない。
-const REFUSING_TYPES: ReadonlySet<string> = new Set([
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "UNPROCESSABLE",
-  "INSUFFICIENT_SCOPES",
-]);
-
-// HTTP の 429。回数の上限の文がなくても、回数の上限である。
-const HTTP_TOO_MANY_REQUESTS = "HTTP 429";
-
 // リクエストを GitHub に送る前に起きた失敗の文。接続できない、名前を引けない。送っていないので、何も書かれていない。
 const NEVER_SENT = /^error connecting to |connection refused|no such host/m;
-
-// GitHub が HTTP の 4xx で断った文。gh 2.108.0 は `gh: <message> (HTTP 403)` と出す。
-const HTTP_REFUSED = /HTTP 4\d\d\b/;
 
 // 読んだ答えを、書いたコメントにする。読めなければ undefined。
 function readWritten(
@@ -326,6 +317,8 @@ type GhWriteOptions = {
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
+  /** 書けなかったか、書けたか分からないときに、失敗の種類を、1回の呼び出しにつき1度だけ渡す先。答えは種類を持たないため。GitHub が断っただけなら渡さない。 */
+  readonly onUnwritten?: ((failure: GhFailure) => void) | undefined;
 };
 
 // GraphQL の変更を、標準入力に JSON で渡して、gh を1回動かす。本文は引数に載らない。
@@ -353,6 +346,25 @@ async function runMutation(
   return result;
 }
 
+// 失敗した答えなら、失敗の種類を知らせて、答えをそのまま返す。
+function told<Answer extends { readonly ok: boolean }>(
+  options: GhWriteOptions,
+  result: CappedCommandResult,
+  answer: Answer,
+): Answer {
+  if (!answer.ok) {
+    const envToken = usesEnvToken(ghQueryEnv(process.env));
+    tellUnwritten(options.onUnwritten, result, envToken);
+  }
+  return answer;
+}
+
+// 宛先か本文の形が違うので、gh を動かさずに断る。
+function misshapen(options: GhWriteOptions) {
+  options.onUnwritten?.("gh_unexpected");
+  return { ok: false, outcome: "rejected" } as const;
+}
+
 function createMutate(options: GhWriteOptions): Mutate {
   return async (query, variables, destination, body, schema) => {
     if (
@@ -360,9 +372,10 @@ function createMutate(options: GhWriteOptions): Mutate {
       body === "" ||
       body.length > BODY_MAX_LENGTH
     ) {
-      return { ok: false, outcome: "rejected" };
+      return misshapen(options);
     }
-    return judgeWrite(await runMutation(options, query, variables), schema);
+    const result = await runMutation(options, query, variables);
+    return told(options, result, judgeWrite(result, schema));
   };
 }
 
@@ -379,10 +392,11 @@ export function createIssueCloser(
   options: GhWriteOptions,
 ): (issueId: string) => Promise<CloseAnswer> {
   return async (issueId) => {
-    if (!NODE_ID.test(issueId)) return { ok: false, outcome: "rejected" };
-    return judgeClose(
-      await runMutation(options, CLOSE_ISSUE_MUTATION, { issue: issueId }),
-    );
+    if (!NODE_ID.test(issueId)) return misshapen(options);
+    const result = await runMutation(options, CLOSE_ISSUE_MUTATION, {
+      issue: issueId,
+    });
+    return told(options, result, judgeClose(result));
   };
 }
 
@@ -398,10 +412,11 @@ export function createIssueCloser(
 export function createGhReactions(options: GhWriteOptions): GithubReactions {
   return {
     async addEyes({ subjectId }) {
-      if (!NODE_ID.test(subjectId)) return { ok: false, outcome: "rejected" };
-      return judgeReaction(
-        await runMutation(options, ADD_EYES_MUTATION, { subject: subjectId }),
-      );
+      if (!NODE_ID.test(subjectId)) return misshapen(options);
+      const result = await runMutation(options, ADD_EYES_MUTATION, {
+        subject: subjectId,
+      });
+      return told(options, result, judgeReaction(result));
     },
   };
 }
@@ -470,21 +485,19 @@ export function createGhReplies(options: GhWriteOptions): GithubReplies {
     },
 
     async resolveThread({ threadId }) {
-      if (!NODE_ID.test(threadId)) return { ok: false, outcome: "rejected" };
-      return judgeResolve(
-        await runMutation(options, RESOLVE_THREAD_MUTATION, {
-          thread: threadId,
-        }),
-        resolveThreadSchema,
-      );
+      if (!NODE_ID.test(threadId)) return misshapen(options);
+      const result = await runMutation(options, RESOLVE_THREAD_MUTATION, {
+        thread: threadId,
+      });
+      return told(options, result, judgeResolve(result, resolveThreadSchema));
     },
 
     async hideReview({ reviewId }) {
-      if (!NODE_ID.test(reviewId)) return { ok: false, outcome: "rejected" };
-      return judgeResolve(
-        await runMutation(options, HIDE_REVIEW_MUTATION, { review: reviewId }),
-        hideReviewSchema,
-      );
+      if (!NODE_ID.test(reviewId)) return misshapen(options);
+      const result = await runMutation(options, HIDE_REVIEW_MUTATION, {
+        review: reviewId,
+      });
+      return told(options, result, judgeResolve(result, hideReviewSchema));
     },
   };
 }

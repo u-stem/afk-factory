@@ -7,6 +7,7 @@ import {
 } from "@/server/application/answer-question";
 import type { AssistantWorkItem } from "@/server/application/assistant-status";
 import { IDLE_FACTORY } from "@/server/application/idle-factory.test-support";
+import { loggableError } from "@/server/application/loggable-error";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type {
   AssistantAgentEvent,
@@ -169,7 +170,7 @@ function setup(options: Setup = {}) {
     },
     ids: { generate: () => "nonce" },
     log: (message) => logs.push(message),
-    logError: (...args) => errors.push(args),
+    logError: (message, error) => errors.push([message, loggableError(error)]),
   });
   // 起きたことを受けた時に残っていたもの。
   const leftAt: unknown[] = [];

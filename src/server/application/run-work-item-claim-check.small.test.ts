@@ -174,6 +174,8 @@ type Setup = {
 function setUp(options: Setup = {}) {
   const claimChecks = createFakeClaimChecks();
   const logged: string[] = [];
+  // 文に添えて渡した値。例外なら、内部エラーに数えられる。
+  const loggedValues: unknown[] = [];
   const reads: string[] = [];
   const prompts: string[] = [];
   const schemas: string[] = [];
@@ -301,8 +303,9 @@ function setUp(options: Setup = {}) {
               },
             ],
       ),
-      logError: (message) => {
+      logError: (message, error) => {
         logged.push(message);
+        loggedValues.push(error);
       },
     },
   });
@@ -310,6 +313,7 @@ function setUp(options: Setup = {}) {
     context,
     claimChecks,
     logged,
+    loggedValues,
     reads,
     prompts,
     schemas,
@@ -1278,6 +1282,28 @@ describe("checkBodyClaims", () => {
         "The check of the claims in the pull request body of run run-1 did not finish:",
       ]);
     });
+
+    test("hands an unexpected exception itself to the log, so that it is counted", async () => {
+      const error = new TypeError("boom");
+      const { context, loggedValues } = setUp({ judgeThrows: error });
+      await check(context, BODY);
+
+      expect(loggedValues).toEqual([error]);
+    });
+
+    test.each([
+      ["a cap", new SessionCapReached("claim_check", "budget", "cap")],
+      ["the usage limit", new UsageLimitReached(null)],
+      ["a failure of the agent", new RunFailure("agent_error", "x")],
+    ])(
+      "hands only the reason to the log for %s, so that it is not counted",
+      async (_case, error) => {
+        const { context, loggedValues } = setUp({ judgeThrows: error });
+        await check(context, BODY);
+
+        expect(loggedValues.map((value) => typeof value)).toEqual(["string"]);
+      },
+    );
 
     test("lets a mismatch of the extension through, as the other launches do", async () => {
       const { context } = setUp({

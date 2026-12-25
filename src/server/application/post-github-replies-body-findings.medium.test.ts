@@ -97,6 +97,7 @@ function setUp(
   const base = createSqliteReplyPostStore(db);
   base.enabledAt(new Date(FINISHED_AT.getTime() - 3_600_000));
   const post = createPostGithubReplies({
+    onFailure: () => {},
     settings: { get: () => config.settings },
     store: wrapStore(base),
     comments: {

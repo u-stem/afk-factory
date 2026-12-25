@@ -360,4 +360,38 @@ describe("createGhRepositoryCreator", () => {
       await creator(path, { timeoutMs: DEADLINE_MS }).createPrivate("blog"),
     ).toEqual({ ok: false, outcome: "unknown" });
   });
+
+  describe("telling why the end of a creation is not known", () => {
+    async function told(command: string, timeoutMs = TIMEOUT_MS) {
+      const failures: string[] = [];
+      await createGhRepositoryCreator({
+        command,
+        env: { PATH: process.env.PATH ?? "" },
+        timeoutMs,
+        maxStdoutBytes: MAX_STDOUT_BYTES,
+        onUnwritten: (failure) => failures.push(failure),
+      }).createPrivate("blog");
+      return failures;
+    }
+
+    test.each([
+      [
+        "a server error",
+        { exitCode: 1, stderr: "gh: Bad Gateway (HTTP 502)" },
+        ["gh_network"],
+      ],
+      ["success without a URL", { stdout: "done\n" }, ["gh_unexpected"]],
+      // 答えが種類を持つものは、包む側が数える。
+      ["nothing for a login that is needed", { exitCode: 4 }, []],
+    ])("tells %s", async (_case, answer, failures) => {
+      expect(await told(fakeGh(answer))).toEqual(failures);
+    });
+
+    test("tells a timeout", async () => {
+      const path = join(folder, "gh");
+      placeFakeCommand(path, "sleep 60");
+
+      expect(await told(path, DEADLINE_MS)).toEqual(["gh_timeout"]);
+    });
+  });
 });

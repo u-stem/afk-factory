@@ -104,12 +104,19 @@ describe("the route of the diagram worker", () => {
 
   test("answers 500 for a script that it cannot bundle, and tries again", async () => {
     const entry = join(folder, "late.ts");
-    const served = createDiagramRoutes(entry, false);
+    const logged: string[] = [];
+    const served = createDiagramRoutes(entry, false, (message) =>
+      logged.push(message),
+    );
     const failed = await get({}, served);
     await Bun.write(entry, 'console.log("late");');
 
     const later = await get({}, served);
 
-    expect([failed.status, later.status]).toEqual([500, 200]);
+    expect([failed.status, later.status, logged]).toEqual([
+      500,
+      200,
+      ["Failed to bundle the diagram worker:"],
+    ]);
   });
 });

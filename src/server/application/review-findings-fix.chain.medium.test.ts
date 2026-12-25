@@ -293,6 +293,7 @@ function setUp() {
   });
   const handoffs = createSqliteReviewHandoffStore(db);
   const postReviews = createPostPullRequestReviews({
+    onFailure: () => {},
     settings: { get: () => SETTINGS },
     store: postReviewStore,
     pullRequests: github.pullRequests,
@@ -351,10 +352,14 @@ function setUp() {
     onError: (error) => {
       throw error;
     },
+    countError: (error) => {
+      throw error;
+    },
   });
   const replyStore = createSqliteReplyPostStore(db);
   replyStore.enabledAt(ENABLED);
   const postReplies = createPostGithubReplies({
+    onFailure: () => {},
     settings: { get: () => SETTINGS },
     store: replyStore,
     comments: github.comments,

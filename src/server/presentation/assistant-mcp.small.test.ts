@@ -10,6 +10,7 @@ import {
 
 import { z } from "zod";
 
+import { NameOnly } from "@/server/application/loggable-error";
 import type { UseAssistantTools } from "@/server/application/use-assistant-tools";
 import { ASSISTANT_TOOLS } from "@/server/domain/assistant-tools";
 import { createAssistantMcp } from "@/server/presentation/assistant-mcp";
@@ -175,6 +176,37 @@ describe("an unexpected error", () => {
     expect(logged.mock.calls).toEqual([
       ["Unexpected error in the assistant MCP entry:", "TypeError"],
     ]);
+  });
+
+  test("is handed to the log that is given, inside and outside a tool", async () => {
+    const errors: unknown[][] = [];
+    const boom = new Error("broken");
+    const request = (tools: UseAssistantTools) =>
+      createAssistantMcp(tools, {
+        version: "1.2.3",
+        logError: (...args) => errors.push(args),
+      }).request("/assistant-mcp", {
+        method: "POST",
+        headers: HEADERS,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "read_work_item", arguments: { number: 9 } },
+        }),
+      });
+    const broken = () => {
+      throw boom;
+    };
+
+    await request(toolsOf({ readWorkItem: broken }));
+    await request(toolsOf({ isOpen: broken }));
+
+    const written = [
+      "Unexpected error in the assistant MCP entry:",
+      new NameOnly(boom),
+    ];
+    expect([errors, logged.mock.calls]).toEqual([[written, written], []]);
   });
 
   test("outside a tool becomes a 500", async () => {

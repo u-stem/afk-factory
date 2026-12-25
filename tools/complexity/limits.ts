@@ -94,7 +94,6 @@ export const RECORDED: RecordedComplexity = {
   "src/server/infrastructure/db/sqlite-work-item-repository.ts": [23],
   "src/server/infrastructure/gh/gh-comments.ts": [34],
   "src/server/infrastructure/gh/gh-issues.ts": [16],
-  "src/server/infrastructure/gh/gh-outcome.ts": [16],
   "src/server/infrastructure/gh/gh-replies.ts": [17],
   "src/server/infrastructure/gh/gh-review-pull-requests.ts": [16],
   "src/server/infrastructure/gh/gh-review-replies.ts": [27],

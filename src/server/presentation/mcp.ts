@@ -12,7 +12,6 @@ import type {
   RepeatableAction,
 } from "@/server/application/is-mcp-action-done";
 import type { ListedRun } from "@/server/application/list-runs";
-import { loggableError } from "@/server/application/loggable-error";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import {
@@ -48,6 +47,10 @@ import {
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
+import {
+  type LogEntryError,
+  writeEntryError,
+} from "@/server/presentation/entry-error";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import {
   acknowledged,
@@ -153,6 +156,8 @@ type McpOptions = {
   readonly liftIdleTimeout?: (request: Request) => void;
   /** `initialize` の答えに載せるサーバーの版。`package.json` の版を、`main.ts` が読んで渡す。既定は `unknown`。 */
   readonly version?: string;
+  /** 想定外の例外を書く口。省くと、標準エラーに書くだけで、内部エラーの件数に入れない。 */
+  readonly logError?: LogEntryError;
 };
 
 // 1つの要求を処理する時間の上限。いちばん長いツールの「やり直す」は、実行の複製を git で片付けて待つ。
@@ -262,24 +267,14 @@ function failure(body: Record<string, unknown>): CallToolResult {
   };
 }
 
+// 想定外の例外をログに書くときの文。
+const UNEXPECTED_ERROR = "Unexpected error in the MCP entry:";
+
 // 想定外の失敗。例外のメッセージ、SQL、入力の中身は含めない。
 const INTERNAL_ERROR: CallToolResult = {
   content: [{ type: "text", text: "Internal error" }],
   isError: true,
 };
-
-// ユースケースを呼ぶ。想定外の例外は、ログにだけ出す。
-// SDK は、ツールが投げた例外のメッセージをそのまま結果に載せるので、ここで必ず受ける。
-async function respond(
-  run: () => CallToolResult | Promise<CallToolResult>,
-): Promise<CallToolResult> {
-  try {
-    return await run();
-  } catch (error) {
-    console.error("Unexpected error in the MCP entry:", loggableError(error));
-    return INTERNAL_ERROR;
-  }
-}
 
 // 作業項目1件。分割は、承認した時刻とサブ項目の番号とごみ箱のサブ項目の数だけを、親は番号だけを返す。分割の指紋と、サブ項目の題は返さない。
 // ほかの項目は、結果の形(`workItemDetail`)に書いたものだけが残る。
@@ -617,7 +612,21 @@ function registerTools(
   server: McpServer,
   useCases: McpUseCases,
   httpSignal: AbortSignal,
+  logError: LogEntryError,
 ): void {
+  // ユースケースを呼ぶ。想定外の例外は、ログにだけ出す。
+  // SDK は、ツールが投げた例外のメッセージをそのまま結果に載せるので、ここで必ず受ける。
+  async function respond(
+    run: () => CallToolResult | Promise<CallToolResult>,
+  ): Promise<CallToolResult> {
+    try {
+      return await run();
+    } catch (error) {
+      logError(UNEXPECTED_ERROR, error);
+      return INTERNAL_ERROR;
+    }
+  }
+
   // 項目の指定を ID にする。番号は引いて、ない番号と、形の合わない UUID は、引けないものとして扱う。
   function resolveId(ref: ItemRef): string | undefined {
     if (typeof ref === "number") return useCases.findWorkItemIdByNumber(ref);
@@ -1190,6 +1199,7 @@ function registerTools(
  * @returns `Bun.serve` の `/mcp` から `fetch` を呼ぶアプリ。
  */
 export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
+  const logError = options.logError ?? writeEntryError;
   const deadlineMs = options.deadlineMs ?? MCP_REQUEST_DEADLINE_MS;
   const version = options.version ?? "unknown";
   const app = new Hono();
@@ -1198,7 +1208,7 @@ export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
     app.use(accessKeyGuard(options.authorize));
   }
   app.onError((error, c) => {
-    console.error("Unexpected error in the MCP entry:", loggableError(error));
+    logError(UNEXPECTED_ERROR, error);
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post("/mcp", (c) =>
@@ -1209,10 +1219,10 @@ export function createMcp(useCases: McpUseCases, options: McpOptions = {}) {
           { name: SERVER_NAME, version },
           { instructions: INSTRUCTIONS },
         );
-        registerTools(server, useCases, httpSignal);
+        registerTools(server, useCases, httpSignal, logError);
         return server;
       },
-      { deadlineMs, liftIdleTimeout: options.liftIdleTimeout },
+      { deadlineMs, liftIdleTimeout: options.liftIdleTimeout, logError },
     ),
   );
   app.all("/mcp", (c) =>

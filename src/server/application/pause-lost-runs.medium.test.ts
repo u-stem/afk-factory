@@ -84,6 +84,7 @@ function world(failures: number) {
     },
   });
   const pauseLost = createPauseLostRuns({
+    countError: () => {},
     runs,
     workItems: items,
     cleanups: createSqliteRunCleanupRepository(db),

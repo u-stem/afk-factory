@@ -11,6 +11,7 @@ import {
   ciProgress,
   isFailedOutcome,
 } from "@/server/domain/commit-checks";
+import type { GhFailure } from "@/server/domain/gh-failure";
 import { isFullName } from "@/server/domain/repository-name";
 import {
   CHECK_CONTEXTS_WITH_TIMES_FIELDS,
@@ -172,6 +173,7 @@ function likeGhJson(value: unknown): unknown {
  *   `env` はサーバーの環境(`process.env`)。
  *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
  *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
+ *   `onUnread` は、問い合わせのどれかが失敗したときに、最初の失敗の種類を、1回の呼び出しにつき1度だけ渡す先。省くと渡さない。
  * @returns 番号から状態への写しを返す関数。
  */
 export function createGhPullRequestStates(options: {
@@ -179,6 +181,7 @@ export function createGhPullRequestStates(options: {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
   readonly registry?: ProcessRegistry | undefined;
+  readonly onUnread?: ((failure: GhFailure) => void) | undefined;
 }): PullRequestHost["states"] {
   return async (fullName, numbers) => {
     const states = new Map<number, PullRequestStatus>();
@@ -194,6 +197,11 @@ export function createGhPullRequestStates(options: {
       ...ghLoginEnv(options.env),
       ...GH_PINNED_ENV,
     });
+    let told = false;
+    const unread = (failure: GhFailure): void => {
+      if (!told) options.onUnread?.(failure);
+      told = true;
+    };
     for (let start = 0; start < numbers.length; start += NUMBER_CHUNK) {
       const chunk = numbers.slice(start, start + NUMBER_CHUNK);
       const result = await runCommandResult(
@@ -221,12 +229,18 @@ export function createGhPullRequestStates(options: {
       // 失敗した問い合わせの番号は、状態が分からないものとして、答えに入れない。ほかの問い合わせは続ける。
       const answer = judgeGraphql(result, usesEnvToken(env));
       // 回数の上限は、トークンに掛かる。残りの問い合わせも断られるので、続けない。
-      if (!answer.ok && answer.failure === "gh_rate_limited") {
-        return { states, rateLimited: true };
+      if (!answer.ok) {
+        unread(answer.failure);
+        if (answer.failure === "gh_rate_limited") {
+          return { states, rateLimited: true };
+        }
+        continue;
       }
-      if (!answer.ok) continue;
       const parsed = answerSchema.safeParse(answer.body);
-      if (!parsed.success) continue;
+      if (!parsed.success) {
+        unread("gh_unexpected");
+        continue;
+      }
       const { repository } = parsed.data.data;
       // 読めないリポジトリは、状態が分からないものとして、答えに入れない。
       if (repository === null) continue;

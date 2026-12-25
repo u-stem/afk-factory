@@ -313,7 +313,20 @@ type PreparedMerge =
 // git の失敗を、準備の失敗にして投げる。止めた後の失敗は、止めた側が書くので、先に確かめる。
 function setupFailure(flow: RunFlow, subject: string, error: unknown): never {
   flow.stop.check();
-  throw new RunFailure("setup_failed", `${subject}: ${String(error)}`);
+  throw new RunFailure("setup_failed", `${subject}: ${String(error)}`, {
+    cause: error,
+  });
+}
+
+// 頼まれていない解消をやめた理由を、ログに残す。例外から始まった失敗だけを、内部エラーに数える。
+// 解消できない種類の衝突や古い git などの、設計どおりの見送りは、故障ではないので数えない。
+function logWithoutResolution(
+  deps: Pick<RunWorkItemDeps, "log" | "logError">,
+  message: string,
+  failure: RunFailure,
+): void {
+  if (failure.cause === undefined) deps.log(`${message} ${failure.message}`);
+  else deps.logError(message, failure);
 }
 
 // 衝突の解消の実行の、準備の確かめと、自動のマージ。エージェントを起こす前に、費用を払わずに失敗にできるものは、ここで失敗にする。
@@ -401,10 +414,11 @@ async function mergeForPreparation(
   try {
     identity = await deps.git.readIdentity();
   } catch (error) {
-    return setupFailure(
-      flow,
-      "could not read the git name and email of the user",
-      error,
+    stop.check();
+    // 利用者の git に名前とメールアドレスがないだけのことが多い。故障と数えないよう、元の例外を付けない。
+    throw new RunFailure(
+      "setup_failed",
+      `could not read the git name and email of the user: ${String(error)}`,
     );
   }
   stop.check();
@@ -462,8 +476,10 @@ async function joinResolution(
     return await mergeForPreparation(flow, start, status);
   } catch (error) {
     if (!(error instanceof RunFailure)) throw error;
-    deps.log(
-      `Run ${run.id} goes on without resolving the conflict of the pull request: ${error.message}`,
+    logWithoutResolution(
+      deps,
+      `Run ${run.id} goes on without resolving the conflict of the pull request:`,
+      error,
     );
     return undefined;
   }
@@ -524,6 +540,7 @@ export async function prepareBase(
     throw new RunFailure(
       "setup_failed",
       `could not find the base of the pull request in the branch ${run.branch}: ${String(error)}`,
+      { cause: error },
     );
   }
 }
@@ -616,8 +633,10 @@ export async function prepareRevision<Opened>(
     return await prepareOn(merge);
   } catch (error) {
     if (!failsOnlyJoined(error, request, merge)) throw error;
-    deps.log(
-      `Run ${run.id} goes back to the head of the pull request, because the preparation failed on the merge of the default branch: ${error.message}`,
+    logWithoutResolution(
+      deps,
+      `Run ${run.id} goes back to the head of the pull request, because the preparation failed on the merge of the default branch:`,
+      error,
     );
     return prepareOn(undefined);
   }
@@ -687,6 +706,7 @@ async function prepareTree(
     throw new RunFailure(
       "setup_failed",
       `could not set the worktree of the branch ${run.branch} to ${start}: ${String(error)}`,
+      { cause: error },
     );
   }
   stop.check();

@@ -3,7 +3,7 @@ import {
   findCurrentDesignOfFlow,
 } from "@/server/application/gate-document-records";
 import { gatherFacts } from "@/server/application/input-request-facts";
-import { errorLabel } from "@/server/application/loggable-error";
+import { NameOnly } from "@/server/application/loggable-error";
 import { writeMockupFile } from "@/server/application/mockup-file";
 import { mockupPlan } from "@/server/application/mockup-prompts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
@@ -1422,7 +1422,7 @@ async function park(
     // 例外の文は、保存先の値(エージェントの文)を含みうるので、名前と code だけを残す。
     deps.logError(
       `Failed to write the input request of run ${run.id}; failing the run:`,
-      errorLabel(error),
+      new NameOnly(error),
     );
     return false;
   }

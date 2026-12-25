@@ -93,6 +93,7 @@ function setUp(overrides: Partial<Config> = {}) {
   const logs: string[] = [];
   const pauses: number[] = [];
   const run = createResolveSettledReviewThreads({
+    onFailure: () => {},
     settings: { get: () => config.settings },
     store: createSqliteReviewThreadResolveStore(db),
     comments: {

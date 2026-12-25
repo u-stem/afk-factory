@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  errorKind,
   errorLabel,
   loggableError,
+  NameOnly,
   topFrameOf,
 } from "@/server/application/loggable-error";
 import { failedQuery } from "@/server/application/loggable-error.test-support";
@@ -87,6 +89,46 @@ describe("errorLabel", () => {
     ["an error whose cause throws", throwingOn("cause")],
   ])("is unknown for %s", (_name, error) => {
     expect(errorLabel(error)).toBe("unknown");
+  });
+});
+
+describe("errorKind", () => {
+  test("names the error, its code and its causes", () => {
+    const cause = failure("SQLiteError", { code: "SQLITE_CONSTRAINT_UNIQUE" });
+
+    expect(errorKind(failure("TypeError", { cause }))).toBe(
+      "TypeError, caused by SQLiteError SQLITE_CONSTRAINT_UNIQUE",
+    );
+  });
+
+  test("stops at an error that causes itself", () => {
+    const error = failure("TypeError");
+    error.cause = error;
+
+    expect(errorKind(error)).toBe(
+      "TypeError, caused by TypeError, caused by TypeError",
+    );
+  });
+
+  test.each([
+    ["a name with other text", failure("SECRET body Error"), "Error"],
+    ["a name that is not a string", failure(3), "Error"],
+    [
+      "a code that is a text",
+      failure("TypeError", { code: "a b" }),
+      "TypeError",
+    ],
+    ["a value that is not an error", "SECRET", "unknown"],
+    ["a name that throws", throwingOn("name"), "unknown"],
+    ["a cause that throws", throwingOn("cause"), "unknown"],
+  ])("keeps nothing else of %s", (_case, error, kind) => {
+    expect(errorKind(error)).toBe(kind);
+  });
+});
+
+describe("loggableError of a NameOnly", () => {
+  test("is the label of the error", () => {
+    expect(loggableError(new NameOnly(failure("TypeError")))).toBe("TypeError");
   });
 });
 

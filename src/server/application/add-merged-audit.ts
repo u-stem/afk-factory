@@ -72,14 +72,23 @@ export function createAddMergedAudit(deps: {
   readonly isStopped: () => boolean;
   readonly log: (message: string) => void;
   readonly onError: (error: unknown) => void;
+  /** 投げられた値を、書かずに数える先。もう書いた PR の失敗は、`onError` の代わりに、ここへ渡す。 */
+  readonly countError: (error: unknown) => void;
 }): AddMergedAudit {
   const assembler = createWorkItemAssembler(deps);
   // 見送りか例外を、もう出した PR(実行の ID)。サーバーを起こし直すまで覚える。
   const reported = new Set<string>();
 
-  // 候補ごとの記録を、PR ごとに1度だけ出す。出したときだけ、`emit` を呼ぶ。
-  function reportOnce(runId: string, emit: () => void): void {
-    if (reported.has(runId)) return;
+  // 候補ごとの記録を、PR ごとに1度だけ出す。出したときだけ、`emit` を呼ぶ。もう出していれば、`suppressed` を呼ぶ。
+  function reportOnce(
+    runId: string,
+    emit: () => void,
+    suppressed?: () => void,
+  ): void {
+    if (reported.has(runId)) {
+      suppressed?.();
+      return;
+    }
     reported.add(runId);
     emit();
   }
@@ -117,7 +126,11 @@ export function createAddMergedAudit(deps: {
           if (attempt(choice, basis) !== "skipped") return;
         } catch (error) {
           // この PR は、記録に読めない値があるなどで足せない。次の PR を試す。
-          reportOnce(choice.candidate.runId, () => deps.onError(error));
+          reportOnce(
+            choice.candidate.runId,
+            () => deps.onError(error),
+            () => deps.countError(error),
+          );
         }
       }
     } catch (error) {

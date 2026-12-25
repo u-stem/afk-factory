@@ -1,3 +1,8 @@
+import {
+  type LogEntryError,
+  writeEntryError,
+} from "@/server/presentation/entry-error";
+
 /**
  * 図を描く Web Worker を、決まったパスで配るルートを作る。
  *
@@ -9,9 +14,14 @@
  *
  * @param entry Web Worker の入口のファイルの絶対パス。
  * @param development 開発モードか。真なら、頼まれるたびに包み直す。直したコードを、サーバーを起こし直さずに映すため。
+ * @param logError 包めなかった例外を書く口。省くと、標準エラーに書くだけで、内部エラーの件数に入れない。
  * @returns パスから、応答を返す関数への対応。
  */
-export function createDiagramRoutes(entry: string, development: boolean) {
+export function createDiagramRoutes(
+  entry: string,
+  development: boolean,
+  logError: LogEntryError = writeEntryError,
+) {
   let bundled: Promise<{
     readonly code: string;
     readonly etag: string;
@@ -44,7 +54,7 @@ export function createDiagramRoutes(entry: string, development: boolean) {
             });
       } catch (error) {
         bundled = null;
-        console.error("Failed to bundle the diagram worker:", error);
+        logError("Failed to bundle the diagram worker:", error);
         return new Response(null, { status: 500 });
       }
     },

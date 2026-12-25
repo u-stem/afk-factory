@@ -17,13 +17,18 @@ function failure(
 function setUp() {
   const logs: string[] = [];
   const raw: string[] = [];
+  const failures: unknown[] = [];
   return {
     logs,
     raw,
-    notes: createFailureNotes((message) => {
-      raw.push(message);
-      logs.push(withoutFrame(message));
-    }),
+    failures,
+    notes: createFailureNotes(
+      (message) => {
+        raw.push(message);
+        logs.push(withoutFrame(message));
+      },
+      (error) => failures.push(error),
+    ),
   };
 }
 
@@ -52,6 +57,29 @@ describe("createFailureNotes", () => {
     notes.failed("key", "Failed to read", "SECRET");
 
     expect(raw).toEqual(["Failed to read (unknown)"]);
+  });
+
+  test("hands over every failure, also the ones that are not written again", () => {
+    const { logs, failures, notes } = setUp();
+    const errors = [1, 2, 3].map(() => failure("TypeError"));
+
+    for (const error of errors) notes.failed("key", "Failed to read", error);
+
+    expect([logs.length, failures]).toEqual([1, errors]);
+  });
+
+  test("hands over the error of a guarded task", async () => {
+    const { failures, notes } = setUp();
+    const error = failure("TypeError");
+
+    await notes.guard(
+      "key",
+      "Failed to read",
+      () => Promise.reject(error),
+      null,
+    );
+
+    expect(failures).toEqual([error]);
   });
 
   test("does not write again when only the place differs", () => {

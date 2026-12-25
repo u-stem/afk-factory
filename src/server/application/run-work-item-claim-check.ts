@@ -265,10 +265,11 @@ async function reasonsAreClean(
   return verdict.kind === "clean";
 }
 
-// 判定を失敗にした例外の理由。ログには、理由だけを残し、エージェントの文は残さない。
+// 判定を失敗にした例外の理由。予期した止まりは、ログに理由だけを残し、エージェントの文は残さない。
+// 想定しない例外は、そのままログの口に渡す。文字列にすると、内部エラーに数えられず、保存先の例外の文もログに出る。
 function judgeFailureOf(error: unknown): {
   readonly reason: ClaimCheckFailureReason;
-  readonly log: string;
+  readonly log: unknown;
 } {
   if (error instanceof SessionCapReached) {
     return error.limit === "budget"
@@ -285,7 +286,7 @@ function judgeFailureOf(error: unknown): {
       ? { reason: "run_limit", log: `reason=run_limit kind=${error.kind}` }
       : { reason: "agent_error", log: `reason=agent_error kind=${error.kind}` };
   }
-  return { reason: "agent_error", log: `reason=agent_error ${String(error)}` };
+  return { reason: "agent_error", log: error };
 }
 
 /**

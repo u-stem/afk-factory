@@ -17,6 +17,7 @@ import {
   EXIT_OK,
   HTTP_UNAUTHORIZED,
   RATE_LIMIT_TEXT,
+  tellUnwritten,
   usesEnvToken,
 } from "@/server/infrastructure/gh/gh-outcome";
 import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
@@ -117,6 +118,7 @@ function judgeCreate(
  *   `maxStdoutBytes` は、gh の標準出力の大きさの上限。
  *   どれも `main.ts` が既定を渡し、テストは偽の gh を渡す。
  *   `registry` があれば、動いている gh を登録する。止めるときにまとめて止められ、更新の前の確かめが、動いている数に数える。
+ *   `onUnwritten` は、作られたか分からないときに、失敗の種類を渡す先。この答えだけは、種類を持たないためである。省くと渡さない。
  * @returns リポジトリを作る ports。
  */
 export function createGhRepositoryCreator(options: {
@@ -125,6 +127,7 @@ export function createGhRepositoryCreator(options: {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs: number;
   readonly maxStdoutBytes: number;
+  readonly onUnwritten?: ((failure: GhFailure) => void) | undefined;
 }): ExtensionRepositoryCreator {
   return {
     async createPrivate(argument) {
@@ -142,7 +145,12 @@ export function createGhRepositoryCreator(options: {
           maxStdoutBytes: options.maxStdoutBytes,
         },
       );
-      return judgeCreate(result, usesEnvToken(env));
+      const envToken = usesEnvToken(env);
+      const answer = judgeCreate(result, envToken);
+      if (!answer.ok && answer.outcome === "unknown") {
+        tellUnwritten(options.onUnwritten, result, envToken);
+      }
+      return answer;
     },
   };
 }

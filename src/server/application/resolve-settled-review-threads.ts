@@ -80,6 +80,8 @@ export function createResolveSettledReviewThreads(deps: {
   /** 続けて書く2つの間の待ち。ミリ秒を渡す。 */
   readonly pause: (ms: number) => Promise<void>;
   readonly log: (message: string) => void;
+  /** 投げられた失敗のたびに、投げられた値を渡す先。同じ失敗のログを抑えた回でも渡す(`createFailureNotes`)。 */
+  readonly onFailure: (error: unknown) => void;
 }): ResolveSettledReviewThreads {
   // 読めなかった PR と、まだ決められなかった PR を、間を空けて読み直す。
   // 同じ PR を、毎回の回で読み直して、期間の間、同じ待ちを繰り返さないため。
@@ -95,7 +97,7 @@ export function createResolveSettledReviewThreads(deps: {
     lastNoted.delete(key);
   };
   // PR ごとの解決が投げたことの記録。
-  const failures = createFailureNotes(deps.log);
+  const failures = createFailureNotes(deps.log, deps.onFailure);
 
   // 1つの PR の、解決する対象を、すべて進める。`first` は、その PR の対象の1つ目。
   // `undecided` は、読めなかったか、まだ決められない対象が残ったか。真なら、間を空けて読み直す。

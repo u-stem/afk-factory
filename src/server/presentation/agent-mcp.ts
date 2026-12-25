@@ -6,7 +6,6 @@ import {
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { loggableError } from "@/server/application/loggable-error";
 import {
   AGENT_GITHUB_BODY_MAX_POINTS,
   AGENT_GITHUB_COMMENT_MAX_POINTS,
@@ -27,6 +26,10 @@ import {
 } from "@/server/domain/agent-github";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
 import { bearerToken } from "@/server/presentation/bearer-token";
+import {
+  type LogEntryError,
+  writeEntryError,
+} from "@/server/presentation/entry-error";
 import {
   jsonRpcError,
   serveStatelessMcp,
@@ -51,7 +54,12 @@ type AgentMcpOptions = {
   readonly liftIdleTimeout?: (request: Request) => void;
   /** `initialize` の答えに載せるサーバーの版。既定は `unknown`。 */
   readonly version?: string;
+  /** 想定外の例外を書く口。省くと、標準エラーに書くだけで、内部エラーの件数に入れない。 */
+  readonly logError?: LogEntryError;
 };
+
+// 想定外の例外をログに書くときの文。
+const UNEXPECTED_ERROR = "Unexpected error in the agent MCP entry:";
 
 // 1つの要求を処理する時間の上限。読み取りは、gh が GitHub に問い合わせる数秒から数十秒で終わる。
 // idleTimeout を外した要求を、いつまでも握らないための歯止めで、正しい呼び出しを切らない長さにする。
@@ -195,6 +203,7 @@ function registerTools(
   useCases: AgentMcpUseCases,
   token: string,
   limitedToOnePullRequest: boolean,
+  logError: LogEntryError,
 ): void {
   // GitHub から読んだ値は、JSON にして、信頼しない文の区切りで囲んで返す。
   // `structuredContent` は付けない。区切りの外に、読んだ値が出るため。
@@ -219,10 +228,7 @@ function registerTools(
     try {
       return respondWith(await run(), notFound);
     } catch (error) {
-      console.error(
-        "Unexpected error in the agent MCP entry:",
-        loggableError(error),
-      );
+      logError(UNEXPECTED_ERROR, error);
       return INTERNAL_ERROR;
     }
   }
@@ -364,15 +370,13 @@ export function createAgentMcp(
   useCases: AgentMcpUseCases,
   options: AgentMcpOptions = {},
 ) {
+  const logError = options.logError ?? writeEntryError;
   const deadlineMs = options.deadlineMs ?? AGENT_MCP_REQUEST_DEADLINE_MS;
   const version = options.version ?? "unknown";
   const app = new Hono();
   app.use(requestGuard);
   app.onError((error, c) => {
-    console.error(
-      "Unexpected error in the agent MCP entry:",
-      loggableError(error),
-    );
+    logError(UNEXPECTED_ERROR, error);
     return c.json({ error: "Internal Server Error" }, 500);
   });
   app.post(AGENT_GITHUB_PATH, (c) => {
@@ -400,10 +404,10 @@ export function createAgentMcp(
             }),
           },
         );
-        registerTools(server, useCases, token, limited);
+        registerTools(server, useCases, token, limited, logError);
         return server;
       },
-      { deadlineMs, liftIdleTimeout: options.liftIdleTimeout },
+      { deadlineMs, liftIdleTimeout: options.liftIdleTimeout, logError },
     );
   });
   app.all(AGENT_GITHUB_PATH, (c) =>

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   canceledCleanupDueMs,
+  failurePurgeThreshold,
   purgeThreshold,
 } from "@/server/domain/retention";
 
@@ -21,4 +22,16 @@ describe("canceledCleanupDueMs", () => {
       canceledAt.getTime() - purgeThreshold(canceledAt),
     );
   });
+});
+
+describe("failurePurgeThreshold", () => {
+  // 日本時間では、どちらも2026年12月25日である。
+  test.each(["2026-12-24T15:00:00.000Z", "2026-12-25T14:59:59.999Z"])(
+    "is the start of the day in Japan, 400 days before %s",
+    (now) => {
+      expect(new Date(failurePurgeThreshold(new Date(now))).toISOString()).toBe(
+        "2025-11-19T15:00:00.000Z",
+      );
+    },
+  );
 });

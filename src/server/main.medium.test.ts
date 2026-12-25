@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
@@ -276,14 +277,20 @@ Bun.serve = (options) => {
 const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}( |$)/;
 
 describe.each([
-  ["throws", "throw storageError();", "Uncaught exception:"],
-  ["rejects", "void Promise.reject(storageError());", "Unhandled rejection:"],
+  ["throws", "throw storageError();", "Uncaught exception:", []],
+  [
+    "rejects",
+    "void Promise.reject(storageError());",
+    "Unhandled rejection:",
+    [],
+  ],
   [
     "throws in a route",
     `void fetch(server.url + "fail").then(async (response) => { console.log(response.status, await response.text()); process.exit(1); });`,
     "Unexpected error in a route:",
+    [{ source: "route", kind: "SQLiteError SQLITE_FULL", count: 1 }],
   ],
-])("the log of a server that %s", (_case, body, message) => {
+])("the log of a server that %s", (_case, body, message, counted) => {
   let root = "";
   let code = 0;
   let stdout = "";
@@ -324,6 +331,21 @@ describe.each([
   test("names the error without its text", () => {
     expect(stderr).toContain(`${message} SQLiteError SQLITE_FULL`);
     expect(stderr).not.toContain("SECRET");
+  });
+
+  test(`counts ${counted.length} internal error(s)`, () => {
+    const db = new Database(join(root, "afk-factory.db"));
+    try {
+      expect(
+        db
+          .query(
+            "SELECT source, kind, count FROM internal_error_counts WHERE kind = 'SQLiteError SQLITE_FULL'",
+          )
+          .all(),
+      ).toEqual([...counted]);
+    } finally {
+      db.close();
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PushTargetOutcome } from "@/server/application/check-push-target";
+import { loggableError } from "@/server/application/loggable-error";
 import type {
   AgentOutcome,
   AgentRequest,
@@ -1141,7 +1142,7 @@ function setUp(options: Options = {}) {
     dirs: { runs: RUNS_DIR },
     local: { folders: [], userName: "" },
     logError: (message, error) => {
-      logged.push([message, error]);
+      logged.push([message, loggableError(error)]);
     },
     log: () => {},
     auditProposals: { numbers: () => new Set<number>() },
