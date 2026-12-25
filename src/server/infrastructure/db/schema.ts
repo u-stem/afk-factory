@@ -1921,7 +1921,8 @@ export const awayPeriods = sqliteTable(
     limitedMs: integer("limited_ms"),
     // 離席の間に流れた定期の確認の、結果ごとの件数の JSON 配列。例: `[{"outcome":"passed","count":2}]`
     // 結果の行は件数を超えると消えるので、要約を開き直しても合うよう、終えるときに数えて残す。
-    // 終えるまでと、1件も流れなかった離席と、この列のない版で終えた離席は NULL。
+    // 終えるまでと、1件も流れなかった離席と、前の項目を待った回(`previous_open`)だけだった離席は NULL。
+    // 終えるときに結果を読めなかった離席と、この列のない版で終えた離席も NULL。
     scheduledChecks: text("scheduled_checks"),
   },
   (table) => [

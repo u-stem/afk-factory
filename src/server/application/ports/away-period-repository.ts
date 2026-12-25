@@ -16,7 +16,7 @@ export type AwayEnd = {
   readonly costUsd: number;
   /** 離席の期間に、利用の上限で実行が止まっていた時間(ミリ秒)。 */
   readonly limitedMs: number;
-  /** 離席の期間に流れた定期の確認の、結果ごとの件数。流れていなければ空。 */
+  /** 離席の期間に流れた定期の確認の、結果ごとの件数。数える結果がないか、読めなければ空。 */
   readonly scheduledChecks: readonly ScheduledCheckCount[];
 };
 

@@ -119,10 +119,11 @@ export type ScheduledCheckCount = {
 /**
  * 流れた定期の確認を、結果ごとに数える。
  *
- * 前の項目を待った回(`previous_open`)は、コマンドを流していないので、数えない。
+ * 前の項目を待った回(`previous_open`)は、ふつうはコマンドを流していないので、数えない。
+ * 流した後に、前の項目が開き直されて足さなかった回も、同じ語で残り、見分けられないので、数えない。
  *
  * @param outcomes 1つの予定につき1つの結果。
- * @returns 1件以上ある結果の件数。並びは `SCHEDULED_CHECK_OUTCOMES` の順。
+ * @returns 1件以上ある結果の件数。見せる順は、`src/shared/scheduled-check-text.ts` が決める。
  */
 export function countScheduledChecks(
   outcomes: readonly ScheduledCheckOutcome[],

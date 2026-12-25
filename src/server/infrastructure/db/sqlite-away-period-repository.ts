@@ -105,7 +105,7 @@ function decodeStart(row: Row, report: Report): AwayPeriod {
   };
 }
 
-// 離席の間に流れた定期の確認の件数を読み戻す。流れなかった離席と、列のない版で終えた離席は、NULL である。
+// 離席の間に流れた定期の確認の件数を読み戻す。NULL になる離席は、`schema.ts` の列のコメントにある。
 function decodeScheduledChecks(
   row: Row,
   report: Report,
