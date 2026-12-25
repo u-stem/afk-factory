@@ -1114,10 +1114,13 @@ const startState = createStartState();
 const factoryHold = createFactoryHold({ clock: systemClock });
 // サーバーが始めた仕事(見張りの1回、判断、状態を変える API の要求)の数。更新の前の確かめ(`inFlight`)が、子のプロセスの間の隙間も見るため。
 const inFlightWork = createInFlightWork();
+// 定期の確認を流した様子。見張り、画面、人の出番、スリープの防止が読む。
+const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
 const keepAwake = createKeepAwake({
   guard: sleepGuard,
   runs: runRepository,
   control,
+  scheduledChecks: scheduledCheckRounds,
   settings: settingsRepository,
   state: startState,
   workItems: repository,
@@ -2194,8 +2197,6 @@ const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
   clock: systemClock,
   entry: "api",
 });
-// 定期の確認を流した様子。見張り、画面、人の出番が読む。
-const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
 // 定期の確認が見つけた問題と、足した作業項目。
 const scheduledCheckProblems = createSqliteScheduledCheckProblemStore(db);
 const listScheduledChecks = createListScheduledChecks({
@@ -3303,6 +3304,7 @@ const watchStart = createRequestableWatcher(
         } finally {
           // 実行の着手と再開は、すべてこの回を通り、実行が終わると `runSettled` がこの回を流す。
           // そのため、回の終わりに状態を読み直して合わせれば足りる。実行の側から、スリープの防止を直に操作しない。
+          // 定期の確認の始まりと終わりは、この回を通らないので、間隔ごとの次の回で拾う。
           // 回が投げたときも合わせる。投げた回の後も、進んでいる実行があれば防ぎ続けるため。
           reconcileKeepAwake();
         }

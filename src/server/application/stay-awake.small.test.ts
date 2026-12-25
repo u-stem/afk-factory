@@ -18,6 +18,7 @@ import type { StartIdleReason } from "@/server/application/start-state";
 import { awakeMode, createKeepAwake } from "@/server/application/stay-awake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { MAX_AUTO_RESUME_AGE_MS } from "@/server/domain/run";
+import { NO_STREAKS } from "@/server/domain/scheduled-check-round";
 import type { WorkItem } from "@/server/domain/work-item";
 
 type StartCandidate = ReturnType<
@@ -168,6 +169,8 @@ type Options = {
   now?: Date;
   /** 着手できない印のある項目の ID。 */
   blocked?: readonly string[];
+  /** 定期の確認の回。`running` が偽の回は、フォルダの片付けだけが残る。 */
+  checks?: readonly { readonly running: boolean }[];
   /** ほかの印を付ける。`blocked` の後に呼ぶ。 */
   mark?: (blocks: StartBlocks) => void;
 };
@@ -229,6 +232,15 @@ function setUp(options: Options = {}) {
       listPaused: () => toPausedRuns(paused),
     },
     control: { hasActive: () => options.active === true },
+    scheduledChecks: {
+      listAttempts: () =>
+        (options.checks ?? []).map(({ running }, index) => ({
+          id: `attempt-${index}`,
+          repository: "acme/web",
+          running,
+          streaks: NO_STREAKS,
+        })),
+    },
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -265,6 +277,17 @@ describe("createKeepAwake", () => {
     keepAwake();
 
     expect(held).toEqual(["working"]);
+  });
+
+  test.each([
+    ["is running", true, "working" as const],
+    ["only has its folder left to clean up", false, null],
+  ])("decides the mode when a scheduled check %s", (_case, running, mode) => {
+    const { keepAwake, held } = setUp({ checks: [{ running }] });
+
+    keepAwake();
+
+    expect(held).toEqual([mode]);
   });
 
   test("holds the waiting mode while a todo item waits for the usage limit to lift", () => {

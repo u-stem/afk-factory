@@ -5,6 +5,7 @@ import {
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { ScheduledCheckRoundStore } from "@/server/application/ports/scheduled-check-round-store";
 import type {
   AwakeMode,
   SleepGuard,
@@ -22,13 +23,13 @@ import { waitsForStartAfter } from "@/server/domain/start-after";
 /**
  * スリープを防ぐ理由を決める。
  *
- * @param input `working` は、実行が進んでいるか。
+ * @param input `working` は、実行か定期の確認が進んでいるか。
  *   `keepAwake` は、スリープを防ぐ設定か。
  *   `autoRun` は、自動で着手する設定か。
  *   `idleReason` は、最後の着手の確かめが着手しなかった理由。確かめていないか、最後に着手したなら null。
  *   `startable` は、解けたらこの Mac の前で誰かが何かをしなくても着手か再開に進む作業項目の数。
  * @returns スリープを防ぐ設定が切れていれば、いつも null。
- *   入っていて、実行が進んでいれば `working`。
+ *   入っていて、実行か定期の確認が進んでいれば `working`。
  *   進んでいなくても、自動で着手する設定で、この Mac の前で誰かが何かをしなくても解ける理由で待っていて、進む項目があれば `waiting`。
  *   それ以外は、この Mac の前で誰かが何かをするか、することがないので、防がず null。
  */
@@ -62,6 +63,7 @@ export function createKeepAwake(deps: {
   readonly guard: Pick<SleepGuard, "hold">;
   readonly runs: Pick<RunRepository, "findRunning" | "listPaused">;
   readonly control: Pick<RunControl, "hasActive">;
+  readonly scheduledChecks: Pick<ScheduledCheckRoundStore, "listAttempts">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly state: Pick<StartState, "lastIdleReason">;
   readonly workItems: Pick<
@@ -113,7 +115,9 @@ export function createKeepAwake(deps: {
     deps.guard.hold(
       awakeMode({
         working:
-          deps.runs.findRunning() !== undefined || deps.control.hasActive(),
+          deps.runs.findRunning() !== undefined ||
+          deps.control.hasActive() ||
+          deps.scheduledChecks.listAttempts().some(({ running }) => running),
         keepAwake: settings.keepAwake,
         autoRun: settings.autoRun,
         idleReason: deps.state.lastIdleReason(),
