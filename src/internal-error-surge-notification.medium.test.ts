@@ -17,15 +17,16 @@ const START = Date.parse("2026-12-20T00:00:00.000Z");
  * 1時間ごとの件数を順に起こし、見張りと画面の読み直しを、20分ごとに流す。
  *
  * @param counts 1時間ごとの件数。
+ * @param recordedHours 始まりより前に、0件の記録がある時間。省くと、急増を決めるのに足りる長さ。
  * @returns `shown` は、通知を出した時(始まりからの時間)。`listed` は、時ごとの、その時の終わりに人の出番があったか。
  */
-function play(counts: readonly number[]) {
+function play(counts: readonly number[], recordedHours = 26) {
   const db = openTestDatabase();
   const errors = createSqliteInternalErrorStore(db);
   const surges = createSqliteInternalErrorSurgeStore(db);
   const clock = { at: START };
   const now = () => new Date(clock.at);
-  errors.beginRecording(new Date(START));
+  errors.beginRecording(new Date(START - recordedHours * HOUR_MS));
   const watch = createWatchInternalErrorSurge({
     errors,
     surges,
@@ -116,5 +117,33 @@ describe("a surge of internal errors", () => {
     const { shown } = play([0, ...long, ...QUIET, 25]);
 
     expect(shown).toEqual([1, 1 + long.length + QUIET.length]);
+  });
+
+  test("goes away at the usual number where errors are common, even after a long one", () => {
+    const usual = (length: number) => Array.from({ length }, () => 10);
+    const before = [...usual(48), ...Array.from({ length: 9 * 24 }, () => 300)];
+    // 長い急増の直後と、1日を過ぎた後のどちらでも、いつもの件数では始まらない。
+    const { shown, listed } = play([...before, ...usual(40), 300], 0);
+
+    expect([shown, listed[before.length + 8], listed.at(-2)]).toEqual([
+      [48, before.length + 40],
+      false,
+      false,
+    ]);
+  });
+
+  test("does not take the usual number as a surge when the record has just begun", () => {
+    const usual = Array.from({ length: 30 }, () => 10);
+    const { shown } = play([...usual, 200], 0);
+
+    expect(shown).toEqual([30]);
+  });
+
+  test("reads the errors of the whole seven days before", () => {
+    // 始まりの500件は、記録が短いので急増にしない。7日の端の、この件数だけで、境が30件になる。
+    const quiet = Array.from({ length: 168 }, () => 0);
+    const { shown } = play([500, ...quiet, 25], 0);
+
+    expect(shown).toEqual([]);
   });
 });

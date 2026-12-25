@@ -1,6 +1,7 @@
 // 例外の文が、内部エラーの記録、画面、`afkctl`、通知のどこにも出ないことを、本物のサーバーを起こして通しで確かめる。
 // サーバー、CLI、画面の3つの層を通すので、どの層のテストにも置けず、ここに置く。
 
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -113,6 +114,13 @@ describe("the text of an exception on a real server", () => {
     const failing = spawnServer(root, ["--preload", preload]);
     // 読まない出力でパイプが詰まらないよう、最後まで流す。
     await Promise.all([new Response(failing.stdout).text(), failing.exited]);
+
+    // ふだんを決めるには1日の記録が要るので、記録の始まりを2日前にする。
+    const db = new Database(join(root, "db", "afk-factory.db"));
+    db.run(
+      "UPDATE failure_recording SET since = since - 172800000 WHERE subject = 'internal_errors'",
+    );
+    db.close();
 
     // 次の起動の、見張りの最初の回が、残った件数から急増と決める。
     server = spawnServer(root, []);

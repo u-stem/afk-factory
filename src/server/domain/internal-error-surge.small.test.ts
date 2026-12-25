@@ -99,24 +99,42 @@ describe("the start of a surge", () => {
     expect(decide(counts, [], hoursAgo(49))).toEqual({ kind: "none" });
   });
 
-  test("divides a short record by a day", () => {
+  test("divides the few hours after a long surge by a day", () => {
     // 2時間で48件。2時間で割ると境は240件、1日で割ると20件である。
     const counts = [...hours(3, 2, 24), ...hours(0, 0, 20)];
 
-    expect(decide(counts, [], hoursAgo(3))).toEqual({
+    expect(decide(counts, [surge(400, 4)])).toEqual({
       kind: "start",
       threshold: 20,
     });
   });
 
+  // 始まりの判断に使う2つの区切りより前に、24時間の記録が要る。
   test.each([
-    ["has not begun", null],
-    ["has just begun", NOW],
-  ])("uses the lower limit when the record %s", (_case, since) => {
-    expect(decide(hours(0, 0, 20), [], since)).toEqual({
-      kind: "start",
-      threshold: 20,
-    });
+    ["has not begun", null, { kind: "none" }],
+    ["has just begun", NOW, { kind: "none" }],
+    ["is an hour short of a day", hoursAgo(24), { kind: "none" }],
+    ["covers a day", hoursAgo(25), { kind: "start", threshold: 20 }],
+  ] as const)(
+    "needs a day of the record to know the usual number: it %s",
+    (_case, since, result) => {
+      expect(decide(hours(0, 0, 1000), [], since)).toEqual(result);
+    },
+  );
+
+  test("takes the errors after a past surge as usual", () => {
+    const counts = [...hours(29, 2, 100), ...hours(0, 0, 150)];
+
+    expect(decide(counts, [surge(60, 30)])).toEqual({ kind: "none" });
+  });
+
+  test("keeps the limit of the last surge until a day has passed after it", () => {
+    const counts = [...hours(168, 27, 1000), ...hours(0, 0, 99)];
+
+    expect([
+      decide(counts, [surge(400, 24, 100)]),
+      decide(counts, [surge(400, 26, 100)]),
+    ]).toEqual([{ kind: "none" }, { kind: "start", threshold: 20 }]);
   });
 
   test("leaves a past surge, and the hour that started it, out of the usual number", () => {
@@ -143,7 +161,7 @@ describe("the start of a surge", () => {
   test("finds a small surge after a long one", () => {
     const counts = [...hours(168, 8, 1000), ...hours(0, 0, 25)];
 
-    expect(decide(counts, [surge(400, 2, 100)])).toEqual({
+    expect(decide(counts, [surge(400, 2)])).toEqual({
       kind: "start",
       threshold: 20,
     });
@@ -181,13 +199,23 @@ describe("the end of a surge", () => {
     expect(decide(counts, [surge(12, null, 100)])).toEqual({ kind: "end" });
   });
 
-  // 7日より長く続くと、ふだんの件数が残らず、境が20件に下がる。終えると、次の回がすぐ始めてしまう。
+  // 急増の前の数日は0件で、境が20件に下がっている。終えると、次の回がすぐ始めてしまう。
   test("does not come while the same number would start a surge at once", () => {
-    const counts = [...hours(170, 6, 300), ...hours(5, 0, 20)];
+    const counts = [...hours(141, 6, 300), ...hours(5, 0, 20)];
 
     expect([
-      decide(counts, [surge(400, null, 200)]),
-      decide(counts, [surge(400, 0, 200)]),
+      decide(counts, [surge(140, null, 200)]),
+      decide(counts, [surge(140, 0, 200)]),
     ]).toEqual([{ kind: "none" }, { kind: "start", threshold: 20 }]);
+  });
+
+  test("comes at the usual number after more than seven days", () => {
+    const counts = [...hours(170, 6, 300), ...hours(5, 0, 10)];
+
+    expect(decide(counts, [surge(400, null, 100)])).toEqual({ kind: "end" });
+  });
+
+  test("comes even when the record is too short to know the usual number", () => {
+    expect(decide([], [surge(12, null)], NOW)).toEqual({ kind: "end" });
   });
 });
