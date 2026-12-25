@@ -1,5 +1,6 @@
 import { countLinesAt } from "@/server/application/code-lines";
 import type { RefutationAnswers } from "@/server/application/ports/design-refutation-format";
+import { mockupFilePath } from "@/server/application/run-paths";
 import { askInForm } from "@/server/application/run-work-item-answer";
 import {
   leftOf,
@@ -297,7 +298,11 @@ async function askForAnswers(
   await session.read(
     objectionsPrompt(objections, () => deps.ids.generate()),
     purpose,
-    Object.values(designMethodsIn(context.extensionDir, context.methods)),
+    // 設計のやり直しでは、前の設計の画面の見本も、同じセッションで読んでいる。
+    [
+      ...Object.values(designMethodsIn(context.extensionDir, context.methods)),
+      mockupFilePath(deps.dirs, context.run.id),
+    ],
   );
   const { answers: format } = deps.designRefutationFormat;
   let refusal: AnswerRefusal | undefined;

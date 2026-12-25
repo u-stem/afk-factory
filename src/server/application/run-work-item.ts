@@ -1025,16 +1025,15 @@ async function plannedOf(
 ): Promise<readonly PlannedDocument[]> {
   const { run, item } = context;
   const written = documentsWrittenBy(context);
+  const design = reviewDesignOf(context.deps, run, item.id);
   return [
     ...inheritedPlansOf(context),
     ...documentsOf(patternOfRun(run, item.kind)).map((document) =>
       plannedDocument(context, document, written.includes(document)),
     ),
     ...mockupPlan(
-      await writeMockupFile(
-        context,
-        reviewDesignOf(context.deps, run, item.id)?.mockupRunId,
-      ),
+      await writeMockupFile(context, design?.mockupRunId),
+      design?.shared === true,
     ),
   ];
 }

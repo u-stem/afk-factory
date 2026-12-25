@@ -10,10 +10,11 @@ const FILE = "/data/runs/run-1/mockup.html";
 
 // 渡し先ごとの、頼みに足す文。
 const linesOf = {
-  implementation: (file: string | undefined) =>
-    mockupPlan(file).flatMap(({ lines }) => lines("n1")),
-  redo: previousMockupLines,
-  review: mockupReviewLines,
+  implementation: (file: string | undefined, shared = false) =>
+    mockupPlan(file, shared).flatMap(({ lines }) => lines("n1")),
+  redo: (file: string | undefined) => previousMockupLines(file),
+  review: (file: string | undefined, shared = false) =>
+    mockupReviewLines(file, shared),
 };
 
 describe.each(["implementation", "redo", "review"] as const)(
@@ -30,6 +31,19 @@ describe.each(["implementation", "redo", "review"] as const)(
 
     test("are not there without a mockup", () => {
       expect(linesOf[reader](undefined)).toEqual([]);
+    });
+  },
+);
+
+describe.each(["implementation", "review"] as const)(
+  "the lines on the mockup of a parent for the %s",
+  (reader) => {
+    test("limit a child to its own part, and say so only to a child", () => {
+      expect(
+        [true, false].map((shared) =>
+          linesOf[reader](FILE, shared).join("\n").includes("親の全体のもの"),
+        ),
+      ).toEqual([true, false]);
     });
   },
 );

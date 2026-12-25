@@ -87,7 +87,7 @@ export function basisLines(
       : [
           `- この変更の前に、別のセッションが書いた設計は、名前が design- で始まり ${nonce} で終わる区切りの中にあります。${ownSectionsText(design)}`,
         ]),
-    ...mockupReviewLines(mockupFile),
+    ...mockupReviewLines(mockupFile, design?.shared === true),
     ...(inherited === true || design?.shared === true
       ? [
           // 理由: 書かないと、要約や設計にあって、ほかのサブ項目が受け持つ分を、作られていない抜けとして指摘するため。

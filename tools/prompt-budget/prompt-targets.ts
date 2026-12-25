@@ -256,7 +256,10 @@ function plansOf(sample: Sample): readonly (readonly PlannedDocument[])[] {
   ];
   const designs = [
     [],
-    ...designsOf(sample).map((one) => [designPlan(one), ...mockupPlan(MOCKUP)]),
+    ...designsOf(sample).map((one) => [
+      designPlan(one),
+      ...mockupPlan(MOCKUP, true),
+    ]),
   ];
   return [
     ...requirements.flatMap((first) =>

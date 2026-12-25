@@ -231,6 +231,17 @@ const WITH_OPERATION: OriginRequest = {
   },
 };
 
+// 画面の見本を持つ設計がある依頼。
+const WITH_MOCKUP: OriginRequest = {
+  ...ORIGIN_REQUEST,
+  design: {
+    design: { summary: "S", approach: "A", files: [], openQuestions: [] },
+    sections: ["screen"],
+    shared: false,
+    mockupRunId: "run-design",
+  },
+};
+
 // 準備を終えて、読む途中で止まった実行。
 function pausedAt(phase: Run["phase"], sessionId: string | null): Run {
   return {
@@ -648,7 +659,18 @@ function setUp(options: Options = {}) {
     runDesigns: createFakeRunDesigns(),
     designRefutations: createFakeDesignRefutations(createFakeRunDesigns()),
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
-    designMockups: createFakeDesignMockups(),
+    designMockups: createFakeDesignMockups([
+      {
+        runId: "run-design",
+        costUsd: 1,
+        activeMs: 1000,
+        createdAt: new Date("2026-12-25T00:00:00.000Z"),
+        outcome: "drawn",
+        reason: null,
+        html: "<p>After</p>",
+        openPoints: [],
+      },
+    ]),
     replaceFile: async () => {},
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
@@ -4258,6 +4280,22 @@ describe("a review that resumes", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain(ORIGIN_REQUEST.description);
+  });
+
+  test("hands the mockup of the original design as a file that may be read", async () => {
+    const world = setUp({
+      run: pausedAt("implementing", null),
+      record: record(),
+      readOriginRequest: () => WITH_MOCKUP,
+    });
+
+    await world.start();
+
+    const path = "/data/runs/run-1/mockup.html";
+    expect([
+      world.requests[0]?.prompt.includes(path),
+      world.requests[0]?.readableFiles,
+    ]).toEqual([true, [path]]);
   });
 
   test("does not repeat the original request in the same session", async () => {
