@@ -11743,6 +11743,8 @@ PR と関わらない失敗は、1回だけ流し直す。
     - 置き場は、`src/server/domain/scheduled-check-failure.ts` である
 - 登録は、リポジトリと名前で見分ける
   - 流し方を消して決め直しても、前の項目と問題を引き継ぐため
+  - リポジトリは、プロダクトごとの行（`repositories.id`）で見分ける
+    - 同じ GitHub のリポジトリでも、別のプロダクトの登録とは、引き継がない
 - 足すかを判断する決まりは、`ScheduledCheckProblemStore` の `add` にある
   - 置き場は、`src/server/application/ports/scheduled-check-problem-store.ts` である
 
