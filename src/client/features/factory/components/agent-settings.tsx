@@ -204,7 +204,7 @@ function AgentSettingRows({
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。 */}
       <SwitchSettingRow
         title="スリープの防止"
-        description="実行が進んでいる間は Mac がスリープしないようにします。"
+        description="実行か定期の確認が進んでいる間は Mac がスリープしないようにします。"
         checked={keepAwake.checked}
         onCheckedChange={(next) => void keepAwake.setChecked(next)}
       />

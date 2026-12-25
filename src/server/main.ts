@@ -1114,10 +1114,13 @@ const startState = createStartState();
 const factoryHold = createFactoryHold({ clock: systemClock });
 // サーバーが始めた仕事(見張りの1回、判断、状態を変える API の要求)の数。更新の前の確かめ(`inFlight`)が、子のプロセスの間の隙間も見るため。
 const inFlightWork = createInFlightWork();
+// 定期の確認を流した様子。見張り、画面、人の出番、スリープの防止が読む。
+const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
 const keepAwake = createKeepAwake({
   guard: sleepGuard,
   runs: runRepository,
   control,
+  scheduledChecks: scheduledCheckRounds,
   settings: settingsRepository,
   state: startState,
   workItems: repository,
@@ -2193,8 +2196,6 @@ const scheduledCheckStore = createSqliteScheduledCheckStore(db, {
   clock: systemClock,
   entry: "api",
 });
-// 定期の確認を流した様子。見張り、画面、人の出番が読む。
-const scheduledCheckRounds = createSqliteScheduledCheckRoundStore(db);
 // 定期の確認が見つけた問題と、足した作業項目。
 const scheduledCheckProblems = createSqliteScheduledCheckProblemStore(db);
 const listScheduledChecks = createListScheduledChecks({
