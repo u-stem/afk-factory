@@ -21,7 +21,7 @@
     {
       "name": "依存の脆弱性",
       "run": "bun audit",
-      "prompt": "`bun audit` が見つけた脆弱性のある依存を、直った版へ上げてください。\n\n- 先に `docs/development/dependencies.md` を読む\n- 版を固定した依存を上げるときは、その文書の確認方法をすべて通す\n- 間接の依存は、引き込む側を上げて直らなければ、`package.json` の `overrides` で固定する\n  - 理由、見直す時期、確認方法を、同じ文書に足す\n- 脆弱性を `bun audit` の除外で隠さない\n- 直った版がまだないものは、上げずに、そのことを報告する"
+      "prompt": "`bun audit` が見つけた脆弱性のある依存を、直った版へ上げてください。\n\n- 先に `docs/development/dependencies.md` を読む\n- 版を固定した依存を上げるときは、その文書の確認方法をすべて通す\n  - `overrides` を外す確認は、固定をやめるときだけ行う\n- 間接の依存は、引き込む側を上げて直らなければ、`package.json` の `overrides` で固定する\n  - 理由、見直す時期、確認方法を、同じ文書に足す\n  - `tools/doc-check/version-pins.medium.test.ts` の表にも足す\n- 脆弱性を `bun audit` の除外で隠さない\n- 直った版がまだないものは、上げずに、そのことを報告する\n  - 残ると `bun audit` の検証は通らないので、残ったものの名前と理由を書いて終える"
     }
   ],
   "mutation": { "run": "bun tools/mutation/main.ts" },
