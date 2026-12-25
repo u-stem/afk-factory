@@ -11,6 +11,10 @@ import {
   isInternalErrorSource,
   OTHER_INTERNAL_ERROR,
 } from "@/server/domain/internal-error";
+import {
+  advanceFailureRecording,
+  beginFailureRecording,
+} from "@/server/infrastructure/db/failure-recording";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   failureRecording,
@@ -37,10 +41,7 @@ export function createSqliteInternalErrorStore(
 ): InternalErrorStore {
   return {
     beginRecording(at) {
-      db.insert(failureRecording)
-        .values({ subject: SUBJECT, since: at })
-        .onConflictDoNothing()
-        .run();
+      beginFailureRecording(db, SUBJECT, at);
     },
     recordedSince: () =>
       db
@@ -137,15 +138,7 @@ export function createSqliteInternalErrorStore(
             .where(lt(internalErrorCounts.bucketStart, before))
             .returning({ count: internalErrorCounts.count })
             .all().length;
-          tx.update(failureRecording)
-            .set({ since: before })
-            .where(
-              and(
-                eq(failureRecording.subject, SUBJECT),
-                lt(failureRecording.since, before),
-              ),
-            )
-            .run();
+          advanceFailureRecording(tx, SUBJECT, before);
           return purged;
         },
         { behavior: "immediate" },

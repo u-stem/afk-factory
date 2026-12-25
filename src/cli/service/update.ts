@@ -31,6 +31,7 @@ import {
 } from "@/cli/service/service";
 import { withServiceLock } from "@/cli/service/service-lock";
 import { guardSignals, type SignalGuard } from "@/cli/service/signal-guard";
+import { markingStop } from "@/cli/service/stop-mark";
 import { findTool, refreshToolPaths } from "@/cli/service/tools";
 import {
   advanceTo,
@@ -415,13 +416,19 @@ async function installDependencies(
 // サービスを止める(無効にして、外す)。次の `afkctl service start` まで、ログインしても、起きない。
 // 外す操作だけでは、ログインのたびに launchd が起こすため。
 // 本当に外れたかを返す。失敗しても、投げない。
-async function stopForGood(
-  host: ServiceHost,
-  backend: ServiceBackend,
-): Promise<boolean> {
+async function stopForGood(run: UpdateRun): Promise<boolean> {
+  const { deps, backend, definition } = run;
   try {
-    await backend.stop();
-    await waitUntilUnloaded(host, backend);
+    // 起こした後のサーバーの pid は、launchd に問い合わせず、DB の鍵の持ち主だけから読む。
+    await markingStop(
+      deps.host,
+      { database: definition.database, servicePid: undefined, by: "update" },
+      deps.say.note,
+      async () => {
+        await backend.stop();
+        await waitUntilUnloaded(deps.host, backend);
+      },
+    );
     return true;
   } catch {
     return false;
@@ -627,7 +634,7 @@ async function rollBack(run: UpdateRun, progress: Progress): Promise<void> {
   });
   try {
     // 動いているサーバーの下で、チェックアウトを動かさない。外れたと確かめられなければ、何も動かさない。
-    if (run.wasLoaded && !(await stopForGood(host, backend))) {
+    if (run.wasLoaded && !(await stopForGood(run))) {
       throw failure(
         "サービスを止められなかったので、チェックアウトを動かしていません。",
       );
@@ -898,8 +905,7 @@ async function settle(
   progress: Progress,
   error: unknown,
 ): Promise<Recovery> {
-  const { deps, backend, head } = run;
-  const { host } = deps;
+  const { head } = run;
   const message = `更新に失敗しました: ${reasonOf(error)}`;
   if (progress.answerTimedOut) {
     const starting = await stillStarting(run);
@@ -914,7 +920,7 @@ async function settle(
     ? await migrationEvidence(run, progress)
     : undefined;
   if (evidence !== undefined) {
-    const stopped = await stopForGood(host, backend);
+    const stopped = await stopForGood(run);
     return {
       failure: stayStoppedFailure(run, message, evidence, stopped),
       outcome: stopped ? "left-stopped" : "unconfirmed",
@@ -930,7 +936,7 @@ async function settle(
         outcome: "left-stopped",
       };
     }
-    const stopped = !run.wasLoaded || (await stopForGood(host, backend));
+    const stopped = !run.wasLoaded || (await stopForGood(run));
     // 手で戻す前に、定義だけは、元の本文を書き戻しておく。
     const definitionNeedsHand =
       progress.rewritten && !(await restoreDefinition(run));
@@ -1056,8 +1062,19 @@ async function runUpdate(
       await run.record.enter("stop");
       if (state.loaded) {
         try {
-          await backend.unload();
-          await waitUntilUnloaded(host, backend);
+          await markingStop(
+            host,
+            {
+              database: definition.database,
+              servicePid: own?.pid,
+              by: "update",
+            },
+            say.note,
+            async () => {
+              await backend.unload();
+              await waitUntilUnloaded(host, backend);
+            },
+          );
         } catch (error) {
           stopping.fail("サービスを止められませんでした");
           throw error;
