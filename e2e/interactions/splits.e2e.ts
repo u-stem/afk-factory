@@ -95,3 +95,34 @@ test("a child names its parent by the number, tells its title on focus, and open
     page.getByRole("heading", { level: 1, name: parentTitle }),
   ).toBeVisible();
 });
+
+test("a child names the items that block it, and each of them names the child it blocks", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:awaiting-children-child-4"),
+    "管理画面で、レビューを非表示にできるようにする",
+  );
+  const attributes = page.getByRole("main").locator("dl");
+  // 2つ目のサブ項目は確認待ち、3つ目のサブ項目は着手待ちで、どちらもマージされていない。
+  await expect(attributes).toContainText(
+    /ブロック元確認待ちAFK-\d+着手待ちAFK-\d+/,
+  );
+  const blocker = attributes.getByRole("link", {
+    name: /^AFK-\d+ 商品の詳細に、レビューの一覧を出す$/,
+  });
+
+  await blocker.press("Enter");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "商品の詳細に、レビューの一覧を出す",
+    }),
+  ).toBeFocused();
+  await expect(attributes).toContainText(/ブロック先着手待ちAFK-\d+/);
+  await expect(attributes).not.toContainText("ブロック元");
+
+  await page.goBack();
+  await expect(blocker).toBeFocused();
+});

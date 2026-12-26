@@ -23,6 +23,7 @@ import type { WorkItemSplitRepository } from "@/server/application/ports/work-it
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
+import { readSiblingBlocks } from "@/server/application/sibling-blocks";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
@@ -102,6 +103,11 @@ export type ListedWorkItem = WorkItemSummary & {
     readonly number: number;
   } | null;
   /**
+   * 前のサブ項目の PR のマージを待つサブ項目(`predecessor_unmerged`)を、今止めている項目の番号。ほかの項目は空。
+   * もうマージされた前のサブ項目は入れない。一覧の行の2行目が、どの項目を待っているかを言うのに使う。
+   */
+  readonly blockedBy: readonly number[];
+  /**
    * PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号(`PullRequestWaits.factoryWaitOf`)。人の出番の項目と、ほかの状態の項目は null。
    * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
    */
@@ -163,6 +169,17 @@ type WorkItemList = {
 
 export type ListWorkItems = () => WorkItemList;
 
+// 前のサブ項目を待つサブ項目を、今止めている項目の番号。もうマージされた前のサブ項目は、もう止めていないので入れない。
+function blockedByOf(
+  splits: Parameters<typeof readSiblingBlocks>[0],
+  id: string,
+  startBlocker: StartBlocker | null,
+): readonly number[] {
+  if (startBlocker !== "predecessor_unmerged") return [];
+  const blockedBy = readSiblingBlocks(splits, id)?.blockedBy ?? [];
+  return blockedBy.flatMap(({ number, merged }) => (merged ? [] : [number]));
+}
+
 /**
  * 終わっていない作業項目の一覧と、終わった項目の数を返すユースケースを作る。
  *
@@ -191,7 +208,10 @@ export function createListWorkItems(deps: {
   /** 設計で分けたサブ項目。サブ項目の完了待ちの親の、サブ項目の進み具合を数える。ごみ箱のサブ項目も数える(`childrenProgressOf`)。サブ項目に分けた親かも読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
-    "listChildStatesAmong" | "listParentsAmong"
+    | "listChildStatesAmong"
+    | "listParentsAmong"
+    | "findParentOf"
+    | "listChildLinks"
   >;
   readonly runs: Pick<
     RunRepository,
@@ -322,6 +342,7 @@ export function createListWorkItems(deps: {
           stopResume: run === null ? "none" : (resuming.get(run.id) ?? "none"),
           findingFixWait: waiting?.wait ?? null,
           findingFixOrigin: waiting?.origin ?? null,
+          blockedBy: blockedByOf(deps.splits, item.id, start.startBlocker),
           ...mergeBlocksOf(deps, item, run),
           riskTier: riskTiers.get(item.id) ?? null,
           factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () =>

@@ -425,7 +425,23 @@ function attributes(
     ]);
   }
   // 設計で分けたサブ項目の親と、サブ項目に分けた親のサブ項目(順番の順)。「追加元」の後、「元の項目」の前に置く。2つ目のサブ項目からは、見出しを空にして並べる。
-  if (detail.parent !== null) add(LABELS.parent, linkText(detail.parent));
+  if (detail.parent !== null) {
+    const { blockedBy, blocking } = detail.parent;
+    add(LABELS.parent, linkText(detail.parent));
+    // このサブ項目を今止めている項目と、止めている相手。2つ目からは、見出しを空にして並べる。
+    blockedBy.forEach((blocker, index) =>
+      add(
+        index === 0 ? LABELS.blockedBy : "",
+        [
+          linkText(blocker),
+          ...(blocker.deleted ? [TRASHED_CHILD_TEXT] : []),
+        ].join(" · "),
+      ),
+    );
+    blocking.forEach((blocked, index) =>
+      add(index === 0 ? LABELS.blocking : "", linkText(blocked)),
+    );
+  }
   if (detail.split !== null) {
     const progress =
       detail.childrenProgress === null

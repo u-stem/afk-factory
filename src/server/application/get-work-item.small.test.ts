@@ -366,8 +366,6 @@ function setUp(
         intake.splitChild?.childId === childId
           ? intake.splitChild.parentId
           : undefined,
-      listChildren: (parentId) =>
-        intake.splitChild?.parentId === parentId ? [intake.splitChild] : [],
       listChildLinks: () => intake.childLinks ?? [],
     },
     products: {
@@ -2356,8 +2354,21 @@ describe("an investigation", () => {
     });
   });
 
-  test("gives the parent, with the order of the child, for a child", () => {
+  test("gives the parent, and what blocks the child and what it blocks, for a child", () => {
     const parent = { ...ITEM, id: "id-2", number: 2, title: "Parent" };
+    const sibling = (
+      order: number,
+      status: WorkItem["status"],
+      dependsOn: readonly number[],
+    ): SplitChildLink => ({
+      id: `child-${order}`,
+      number: order + 10,
+      title: `Child ${order}`,
+      status,
+      order,
+      dependsOn,
+      deleted: false,
+    });
     const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
       others: [{ ...parent, status: "awaiting_children" }],
       splitChild: {
@@ -2367,6 +2378,11 @@ describe("an investigation", () => {
         dependsOn: [1],
         criteria: [3],
       },
+      childLinks: [
+        sibling(1, "in_review", []),
+        { ...sibling(2, "todo", [1]), id: "id-1" },
+        sibling(3, "todo", [2]),
+      ],
     });
 
     expect(getWorkItem("id-1")?.parent).toEqual({
@@ -2375,7 +2391,19 @@ describe("an investigation", () => {
       title: "Parent",
       status: "awaiting_children",
       order: 2,
-      dependsOn: [1],
+      blockedBy: [
+        {
+          id: "child-1",
+          number: 11,
+          title: "Child 1",
+          status: "in_review",
+          deleted: false,
+          merged: false,
+        },
+      ],
+      blocking: [
+        { id: "child-3", number: 13, title: "Child 3", status: "todo" },
+      ],
     });
   });
 

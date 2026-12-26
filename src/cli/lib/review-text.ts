@@ -208,7 +208,7 @@ export const DETAIL_TEXT: Readonly<
   // サブ項目の題は、エージェントが分ける案に書いた文だが、足した後は作業項目の題である。作業項目の題は、MCP の入口も一覧で返す。
   parent: {
     kind: "shown",
-    why: "A link to the parent work item: its id, number, title, state and the order of this child. MCP returns the titles of work items in the lists.",
+    why: "A link to the parent work item: its id, number, title, state, the order of this child, and the same kind of links to the siblings that block it or wait for it. MCP returns the titles of work items in the lists.",
   },
   children: {
     kind: "shown",

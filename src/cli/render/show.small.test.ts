@@ -1606,7 +1606,8 @@ describe("renderDetail", () => {
             ...LINK,
             status: "awaiting_children",
             order: 2,
-            dependsOn: [1],
+            blockedBy: [],
+            blocking: [],
           },
         }),
         [],
@@ -1617,6 +1618,40 @@ describe("renderDetail", () => {
       expect(lines).toContain(
         "  親        AFK-16 「ログインを直す」 サブ項目の完了待ち",
       );
+    });
+
+    test("names what blocks a child and what it blocks, one per line", () => {
+      const sibling = (number: number) => ({
+        ...LINK,
+        id: `child-${number}`,
+        number,
+        title: `サブ項目 ${number}`,
+        status: "in_review" as const,
+      });
+      const lines = show(
+        detail({
+          parent: {
+            ...LINK,
+            status: "awaiting_children",
+            order: 3,
+            blockedBy: [
+              { ...sibling(21), status: "done", deleted: false, merged: true },
+              { ...sibling(22), deleted: true, merged: false },
+            ],
+            blocking: [{ ...sibling(24), status: "todo" }],
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+      const from = lines.findIndex((line) => line.includes("ブロック元"));
+
+      expect(lines.slice(from, from + 3)).toEqual([
+        "  ブロック元  AFK-21 「サブ項目 21」 完了",
+        "              AFK-22 「サブ項目 22」 確認待ち · ごみ箱",
+        "  ブロック先  AFK-24 「サブ項目 24」 着手待ち",
+      ]);
     });
 
     test("lines up the children of a parent in their order, with the approval and the progress", () => {
@@ -1671,7 +1706,8 @@ describe("renderDetail", () => {
             ...LINK,
             status: "awaiting_children",
             order: 1,
-            dependsOn: [],
+            blockedBy: [],
+            blocking: [],
           },
         }),
         [],

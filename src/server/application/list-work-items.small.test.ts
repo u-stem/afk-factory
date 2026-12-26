@@ -6,6 +6,7 @@ import { createListWorkItems } from "@/server/application/list-work-items";
 import type { ProductListItem } from "@/server/application/ports/product-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { SplitChildLink } from "@/server/application/ports/work-item-split-repository";
 import { createPullRequestWaits } from "@/server/application/pull-request-waits";
 import {
   createStartBlocks,
@@ -209,6 +210,8 @@ function setUp(
     readonly finishedCounts?: ReadonlyMap<string | null, number>;
     /** 設計で分けたサブ項目。 */
     readonly splitChildren?: readonly (SplitChild & ChildState)[];
+    /** 同じ親を持つサブ項目。項目の ID がここにあれば、分けたサブ項目とする。 */
+    readonly siblings?: readonly SplitChildLink[];
     /** 実行を始めていない修正依頼がある作業項目の ID。 */
     readonly queuedItemIds?: readonly string[];
     /** PR が衝突している印を持つ、PR を作った実行の ID。 */
@@ -289,6 +292,11 @@ function setUp(
             .map((child) => child.parentId)
             .filter((id) => ids.includes(id)),
         ),
+      findParentOf: (id) =>
+        options.siblings?.some((sibling) => sibling.id === id) === true
+          ? "parent-1"
+          : undefined,
+      listChildLinks: () => options.siblings ?? [],
     },
     runs: {
       listLatest: (ids) => {
@@ -509,11 +517,63 @@ describe("createListWorkItems", () => {
         findingFixWait: null,
         continuationWait: null,
         findingFixOrigin: null,
+        blockedBy: [],
         factoryWait: null,
         riskTier: null,
         stopResume: "none",
       },
     ]);
+  });
+
+  describe("the items that block a child", () => {
+    const sibling = (
+      order: number,
+      status: WorkItemStatus,
+      dependsOn: readonly number[] = [],
+    ): SplitChildLink => ({
+      id: `id-${order}`,
+      number: order + 100,
+      title: `Child ${order}`,
+      status,
+      order,
+      dependsOn,
+      deleted: false,
+    });
+    // 着手できる項目に、前のサブ項目を待つ印を付ける。`waits` を偽にすると、付けない。
+    const blockedByOf = (
+      siblings: readonly SplitChildLink[] | undefined,
+      waits = true,
+    ) => {
+      const blocks = createStartBlocks();
+      if (waits) blocks.setWait("id-1", "predecessor_unmerged");
+      const listWorkItems = setUp([{ ...SUMMARY, effectiveProductId: "p" }], {
+        blocks,
+        products: [product("p", ["acme/web"])],
+        ...(siblings === undefined ? {} : { siblings }),
+      });
+      return listWorkItems().items[0]?.blockedBy;
+    };
+
+    test("are the numbers of the siblings whose pull requests are not merged", () => {
+      expect(
+        blockedByOf([
+          sibling(1, "todo", [2, 3, 4]),
+          sibling(2, "done"),
+          sibling(3, "in_review"),
+          sibling(4, "todo"),
+        ]),
+      ).toEqual([103, 104]);
+    });
+
+    test("are none for a child without the mark of the wait", () => {
+      expect(
+        blockedByOf([sibling(1, "todo", [2]), sibling(2, "in_review")], false),
+      ).toEqual([]);
+    });
+
+    test("are none when the split was removed after the mark was set", () => {
+      expect(blockedByOf(undefined)).toEqual([]);
+    });
   });
 
   test("tells an item whose Issue has a change that is still pending", () => {
@@ -654,6 +714,8 @@ describe("createListWorkItems", () => {
       splits: {
         listChildStatesAmong: () => new Map(),
         listParentsAmong: () => new Set(),
+        findParentOf: () => undefined,
+        listChildLinks: () => [],
       },
       runs: {
         listLatest: () => new Map([["id-1", RUN]]),

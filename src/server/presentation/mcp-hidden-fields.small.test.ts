@@ -140,6 +140,7 @@ const LISTED: ListedWorkItem = {
   findingFixWait: null,
   continuationWait: null,
   findingFixOrigin: null,
+  blockedBy: [],
   factoryWait: null,
   riskTier: null,
   stopResume: "none",
@@ -343,6 +344,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the caller reads issue_changed in the attention of the factory instead.",
       postMergeProblem:
         "A hint for the row on the screen; the caller reads post_merge_problem in the attention of the factory instead.",
+      blockedBy:
+        "The numbers of the siblings that a child waits for, for its row on the screen; the caller reads predecessor_unmerged in startBlocker, and each sibling through the parent.",
       childrenProgress:
         "A hint for the row on the screen about the children of a split item; the caller tells such a parent by its status and reads each child as an item of its own.",
       splitParent:

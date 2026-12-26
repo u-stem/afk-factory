@@ -62,6 +62,7 @@ import {
   isHeldByReview,
   type QueuedReviewHold,
 } from "@/server/application/review-resolution-hold";
+import { readSiblingBlocks } from "@/server/application/sibling-blocks";
 import {
   isAccessBlocked,
   type StartBlocks,
@@ -213,11 +214,22 @@ export type WorkItemDetail = WorkItem & {
     readonly approvedDigest: string;
   } | null;
   /**
-   * 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番と、頼る前のサブ項目の順番。分けたサブ項目でないときと、親を削除したとき(ごみ箱を含む)は null。
-   * 画面と `afkctl show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
+   * 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番。分けたサブ項目でないときと、親を削除したとき(ごみ箱を含む)は null。
+   * `blockedBy` は、このサブ項目を止めている前のサブ項目、`blocking` は、このサブ項目が止めているサブ項目(`siblingBlocksOf`)。
+   * 画面と `afkctl show` と MCP の入口が、親と、止めている項目へたどるのに使う。MCP の入口には、親の番号だけを出す。
    */
   readonly parent:
-    (WorkItemLink & Pick<SplitChildLink, "order" | "dependsOn">) | null;
+    | (WorkItemLink &
+        Pick<SplitChildLink, "order"> & {
+          readonly blockedBy: readonly (WorkItemLink & {
+            /** ごみ箱にあるか。ごみ箱の項目は、詳細を開けない。 */
+            readonly deleted: boolean;
+            /** PR がマージされて、もう止めていないか。 */
+            readonly merged: boolean;
+          })[];
+          readonly blocking: readonly WorkItemLink[];
+        })
+    | null;
   /**
    * 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。分けていなければ空。
    * 画面と `afkctl show` と MCP の入口が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。MCP の入口には、サブ項目の番号だけを出す。
@@ -506,33 +518,39 @@ function isRereviewRequestable(
   );
 }
 
-// 分けたサブ項目の、親へのリンクと、このサブ項目の順番と頼る前のサブ項目。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
+const linkOf = ({ id, number, title, status }: WorkItemLink): WorkItemLink => ({
+  id,
+  number,
+  title,
+  status,
+});
+
+// 分けたサブ項目の、親へのリンクと、このサブ項目の順番と、止めている項目と止められている項目。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
 function parentOf(
   id: string,
   deps: {
     readonly repository: Pick<WorkItemRepository, "findById">;
     readonly splits: Pick<
       WorkItemSplitRepository,
-      "findParentOf" | "listChildren"
+      "findParentOf" | "listChildLinks"
     >;
   },
 ): WorkItemDetail["parent"] {
-  const parentId = deps.splits.findParentOf(id);
-  if (parentId === undefined) return null;
-  const parent = deps.repository.findById(parentId);
-  const own = deps.splits
-    .listChildren(parentId)
-    .find((child) => child.childId === id);
-  return parent === undefined || own === undefined
-    ? null
-    : {
-        id: parent.id,
-        number: parent.number,
-        title: parent.title,
-        status: parent.status,
-        order: own.order,
-        dependsOn: own.dependsOn,
-      };
+  const blocks = readSiblingBlocks(deps.splits, id);
+  if (blocks === undefined) return null;
+  const parent = deps.repository.findById(blocks.parentId);
+  if (parent === undefined) return null;
+  const { order, blockedBy, blocking } = blocks;
+  return {
+    ...linkOf(parent),
+    order,
+    blockedBy: blockedBy.map((child) => ({
+      ...linkOf(child),
+      deleted: child.deleted,
+      merged: child.merged,
+    })),
+    blocking: blocking.map(linkOf),
+  };
 }
 
 // 不具合の項目の、原因の項目へのリンク。結んだ項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
@@ -630,7 +648,7 @@ type Deps = {
   /** 項目が、設計でサブ項目に分けた親か、分けたサブ項目かを見て、親とサブ項目へのリンクを読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
-    "findByParent" | "findParentOf" | "listChildren" | "listChildLinks"
+    "findByParent" | "findParentOf" | "listChildLinks"
   >;
   /** マージした PR の監査と、監査が見直した PR を作った項目を探す保存先。 */
   readonly audits: Pick<

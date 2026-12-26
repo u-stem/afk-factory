@@ -271,6 +271,7 @@ export function summary(
     findingFixWait: null,
     continuationWait: null,
     findingFixOrigin: null,
+    blockedBy: [],
     factoryWait: null,
     riskTier: null,
     ...overrides,

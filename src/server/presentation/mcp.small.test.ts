@@ -79,6 +79,7 @@ const SUMMARY: ListedWorkItem = {
   findingFixWait: null,
   continuationWait: null,
   findingFixOrigin: null,
+  blockedBy: [],
   factoryWait: null,
   riskTier: null,
   stopResume: "none",
@@ -2330,7 +2331,10 @@ describe("tools/call: results", () => {
           title: "SECRET parent",
           status: "awaiting_children",
           order: 2,
-          dependsOn: [1],
+          blockedBy: [],
+          blocking: [
+            { id: ID, number: 22, title: "SECRET child", status: "todo" },
+          ],
         },
       }),
     });
