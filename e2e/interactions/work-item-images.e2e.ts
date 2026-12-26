@@ -78,9 +78,10 @@ test("an image is removed only after the confirmation, from the keyboard", async
   await page.getByRole("button", { name: "この画像を外す" }).press("Enter");
   await confirm.getByRole("button", { name: "外す" }).press("Enter");
 
+  // 閉じる途中と、閉じて外れるまでの間も、下の並びとフォーカスの確かめに通るので、先に要求を待つ。
+  await expect.poll(() => removed).toBe(true);
   await expect(thumbnail(page, "画像2")).toHaveCount(0);
   await expect(thumbnail(page, "画像1")).toBeFocused();
-  expect(removed).toBe(true);
   // 閉じる動きの途中で画像ごと消えないよう、閉じ終えてから外す。
   expect(dialogsAtRemoval).toBe(0);
 });
