@@ -81,6 +81,7 @@ export function DetailToolbar({
       {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
       <MoreActionsMenu
         label="その他の操作"
+        pending={overflow.some((action) => controls[action].pending)}
         actions={[
           ...(editable && compact
             ? [

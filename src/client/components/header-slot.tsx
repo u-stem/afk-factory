@@ -74,7 +74,7 @@ export function HeaderBar({ children }: { children: ReactNode }) {
   return (
     <header
       className={cn(
-        "flex h-14 shrink-0 items-center px-3 md:rounded-t-xl",
+        "relative flex h-14 shrink-0 items-center px-3 md:rounded-t-xl",
         "has-data-pins-header:sticky has-data-pins-header:top-0 has-data-pins-header:z-20 has-data-pins-header:bg-background",
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0 after:transition-opacity has-data-[pins-header=title]:after:opacity-100",
       )}

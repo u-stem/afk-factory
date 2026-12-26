@@ -20,6 +20,11 @@
     scroll-padding-top: 4rem;
   }
 
+  /* 帯の中は、その余白の内側にいつもある。打ち消さないと、帯のボタンにフォーカスが入るたびに、Chrome がページを上へ送り、読んでいた場所を失う。 */
+  header:has([data-pins-header]) * {
+    scroll-margin-top: -4rem;
+  }
+
   /* antialiased: macOS のダークモードで文字が太ってにじむのを防ぐ(shadcn/ui の雛形と同じ)。 */
   body {
     @apply min-w-[320px] min-h-screen m-0 bg-background text-foreground antialiased;

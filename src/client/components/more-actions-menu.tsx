@@ -1,6 +1,7 @@
 import { EllipsisIcon, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import {
   DropdownMenu,
@@ -45,13 +46,16 @@ type MoreAction = {
  *
  * @param label 「…」の読み上げの名前。
  * @param actions メニューに並べる操作。上から順に並ぶ。
+ * @param pending メニューから始めた操作を待っているか。選んだ項目はもう見えないので、「…」に回る印を出す。
  */
 export function MoreActionsMenu({
   label,
   actions,
+  pending = false,
 }: {
   label: string;
   actions: readonly MoreAction[];
+  pending?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // 選ばれた操作。閉じ終えたときのフォーカスの移し先を決めるのに使う。
@@ -69,10 +73,14 @@ export function MoreActionsMenu({
           ref={trigger}
           variant="ghost"
           size="icon-sm"
-          aria-label={label}
-          className="text-muted-foreground"
+          // 名前は `aria-label` が決めるので、待っていることも、ここで足す。
+          aria-label={pending ? `${label} 処理中` : label}
+          aria-busy={pending || undefined}
+          className="relative text-muted-foreground"
         >
-          <EllipsisIcon />
+          <PendingLabel pending={pending} pendingText="処理中">
+            <EllipsisIcon />
+          </PendingLabel>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
