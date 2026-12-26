@@ -383,6 +383,7 @@ NODE_ENV=production PORT=23999 \
     - `src/cli/client.ts` の `DEFAULT_URL` が、本番のポートを指すことも確かめる
   - 設定のファイルの上限（`CONFIG_LIMITS`）の、`docs/factory/pipeline.md` の写し
   - 作業項目の画像の上限（`WORK_ITEM_IMAGE_LIMITS`）
+  - Issue の画像を取る時間の上限（`ISSUE_IMAGE_TIME_LIMITS`）
   - レビューの行のコメントと、1回に数える返信の上限
   - レビューが CI の終わりを待つ長さと、読み直す間隔
   - 再レビューに渡す、前のレビューの結果の長さ

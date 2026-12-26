@@ -45,7 +45,10 @@ import {
   type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
-import type { NewWorkItemImage } from "@/server/domain/work-item-image";
+import type {
+  NewWorkItemImage,
+  WorkItemImageFailure,
+} from "@/server/domain/work-item-image";
 import { planMove } from "@/server/domain/work-item-order";
 import {
   type SearchTerm,
@@ -529,12 +532,14 @@ function lostCleanup(tx: Transaction, change: StatusChange): boolean {
  * @param tx 呼ぶ側のトランザクション。
  * @param item 足す項目。
  * @param images 項目に付ける画像。並びは、付ける順。
+ * @param imageFailures Issue から取り込めなかった画像の、理由ごとの枚数。理由は重ならない。
  * @returns 振った通し番号。
  */
 export function insertWorkItem(
   tx: Transaction,
   item: NewWorkItem,
   images: readonly NewWorkItemImage[] = [],
+  imageFailures: readonly WorkItemImageFailure[] = [],
 ): number {
   // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
   const counter = tx
@@ -580,12 +585,18 @@ export function insertWorkItem(
         mediaType: image.mediaType,
         byteSize: image.data.byteLength,
         createdAt: image.createdAt,
+        sourceUrl: image.sourceUrl ?? null,
         data: Buffer.from(
           image.data.buffer,
           image.data.byteOffset,
           image.data.byteLength,
         ),
       })
+      .run();
+  }
+  for (const { reason, count } of imageFailures) {
+    tx.insert(workItemImageFailures)
+      .values({ workItemId: item.id, reason, count })
       .run();
   }
   return counter.value;

@@ -59,7 +59,7 @@ export const WORK_ITEM_IMAGE_LIMITS = {
  * - `too_large`: 1枚の大きさの上限を超える
  * - `too_many`: 枚数の上限を超える
  * - `fetch_failed`: 取得に失敗したか、時間がかかりすぎた
- * - `not_rendered`: 本文に書かれているが、GitHub が画像として描いていない
+ * - `not_rendered`: 本文に書かれているが、GitHub が描いた本文を読めなかった
  */
 const IMAGE_FAILURE_REASONS = [
   "not_attachment",
@@ -96,6 +96,8 @@ export type StoredWorkItemImage = WorkItemImageContent & {
 export type NewWorkItemImage = WorkItemImageContent & {
   readonly id: string;
   readonly createdAt: Date;
+  /** Issue の画像の住所。問い合わせの部分は除いてある。画面から付けた画像にはない。 */
+  readonly sourceUrl?: string | undefined;
 };
 
 /** 保存した画像の、中身を除いた値。 */

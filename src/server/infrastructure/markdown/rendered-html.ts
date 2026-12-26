@@ -1,3 +1,4 @@
+import type { RenderedImage } from "@/server/application/read-issue-images";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 // GitHub が描いた HTML(GraphQL の `bodyHTML`)を、見える文だけの、簡単な Markdown にする。
@@ -107,6 +108,7 @@ const BLOCK_TAGS: ReadonlySet<string> = new Set([
 const READ_ATTRIBUTES = [
   "href",
   "src",
+  "srcset",
   "data-canonical-src",
   "start",
   "checked",
@@ -445,19 +447,26 @@ function encodeAddress(address: string): string {
 // 期限のある鍵を持つ問い合わせの部分。GitHub が、非公開の画像の住所に付ける。
 const TOKEN_QUERY = /(?:^|&)(?:jwt|token|x-amz-[a-z-]+)=/i;
 
-// 画像の代わりの印。大きさが0の画像は、描いても見えないので、住所も出さない。
-function imageMarker(image: Element): string {
-  const unseen = ["width", "height"].some(
+function withoutToken(address: string): string {
+  const query = address.indexOf("?");
+  const secret = query !== -1 && TOKEN_QUERY.test(address.slice(query + 1));
+  return secret ? address.slice(0, query) : address;
+}
+
+// 大きさが0の画像は、描いても見えない。
+function isUnseenImage(image: Element): boolean {
+  return ["width", "height"].some(
     (name) => Number.parseFloat(image.attributes.get(name) ?? "") === 0,
   );
-  if (unseen) return "";
+}
+
+// 画像の代わりの印。見えない画像は、住所も出さない。
+function imageMarker(image: Element): string {
+  if (isUnseenImage(image)) return "";
   const address =
     image.attributes.get("data-canonical-src") ?? image.attributes.get("src");
   if (address === undefined || !/^https?:\/\//i.test(address)) return "(image)";
-  const query = address.indexOf("?");
-  const secret = query !== -1 && TOKEN_QUERY.test(address.slice(query + 1));
-  const shown = secret ? address.slice(0, query) : address;
-  return `(image: ${encodeAddress(shown).replace(/[*~]/g, (mark) => (mark === "*" ? "%2A" : "%7E"))})`;
+  return `(image: ${encodeAddress(withoutToken(address)).replace(/[*~]/g, (mark) => (mark === "*" ? "%2A" : "%7E"))})`;
 }
 
 function inlineCode(element: Element, place: Place): readonly Segment[] {
@@ -825,4 +834,43 @@ function blocksOf(nodes: readonly Node[], language: string): readonly Block[] {
  */
 export function markdownOfRenderedHtml(html: string): string {
   return stripInvisibleCharacters(joined(blocksOf(parse(html).children, "")));
+}
+
+/**
+ * GitHub が描いた本文の HTML から、見える画像の住所を、出る順に取り出す。
+ *
+ * 見えるかの決まりは、`markdownOfRenderedHtml` が画像の印を出す決まりと同じである。
+ * 鍵を除いて同じ住所は、1枚にまとめる。GitHub が描いた絵文字の画像は、添付でも、書き手が載せた画像でもないので、含めない。
+ *
+ * @param html GraphQL の `bodyHTML`。
+ * @returns 画像を描くときに読む住所(`src`)と、別の画像に替わりうるか。住所は、期限のある鍵も付いたままなので、保存せず、ログにも書かない。
+ */
+export function imageAddressesOfRenderedHtml(
+  html: string,
+): readonly RenderedImage[] {
+  const images = new Map<string, RenderedImage>();
+  const add = (image: Element, besideSource: boolean) => {
+    const address = image.attributes.get("src");
+    if (!address || isUnseenImage(image) || image.classes.includes("emoji")) {
+      return;
+    }
+    const key = withoutToken(address);
+    const replaceable = besideSource || image.attributes.has("srcset");
+    // 替わりうる画像でも、ほかの所でそのまま見えていれば、見えた画像とする。
+    if (images.get(key)?.replaceable ?? true) {
+      images.set(key, { address, replaceable });
+    }
+  };
+  // `picture` ではなく `source` の有無で見る。深さの上限を超えた `picture` は、木に残らないため。
+  const collect = (nodes: readonly Node[], besideSource: boolean) => {
+    const elements = nodes.filter((node) => typeof node !== "string");
+    const beside =
+      besideSource || elements.some((element) => element.tag === "source");
+    for (const element of elements) {
+      if (element.tag === "img") add(element, beside);
+      collect(element.children, beside);
+    }
+  };
+  collect(parse(html).children, false);
+  return [...images.values()];
 }

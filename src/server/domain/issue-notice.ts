@@ -152,7 +152,7 @@ export function shouldNoticeDecline(input: {
 /**
  * 知らせが、書かずに書き終えたことにするほど、古いかを答える。
  *
- * @param decidedAt 足すか断るかを決めた時刻。
+ * @param decidedAt 足す文を GitHub から読んだ時刻か、断ると決めた時刻。
  * @param now 今の時刻。
  */
 export function isNoticeExpired(decidedAt: Date, now: Date): boolean {

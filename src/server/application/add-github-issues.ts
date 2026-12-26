@@ -12,6 +12,7 @@ import type {
 } from "@/server/application/ports/issue-intake-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { StartIssueImageRound } from "@/server/application/read-issue-images";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import {
   declineReasonOfErrors,
@@ -28,6 +29,7 @@ import {
   type UnreadableIssue,
 } from "@/server/domain/issue-intake";
 import { shouldNoticeDecline } from "@/server/domain/issue-notice";
+import type { WorkItemImageFailure } from "@/server/domain/work-item-image";
 
 export type AddGithubIssues = () => Promise<IntakeReadOutcome>;
 
@@ -36,6 +38,8 @@ type Candidate = {
   readonly issue: GithubIssue | UnreadableIssue;
   readonly viewerId: string;
   readonly repository: { readonly id: string; readonly fullName: string };
+  /** 答えを読んだ時刻。足した後の変化の見張りは、ここから数える。画像を待つ間の編集とコメントも、知らせるため。 */
+  readonly readAt: Date;
 };
 
 /**
@@ -53,7 +57,10 @@ type Candidate = {
  * 6. 作業項目にするタイトルと説明を決める(`issueTextFor`)。本文を書いたのがログインしているユーザーだけなら、書かれた本文を整える。それ以外は、GitHub が描いた本文の見える文にする。描いた本文がなければ、確かめられないものとして断る
  *    作業項目の決まりに合うかは、画面や MCP の入口と同じ道具で確かめる(`createWorkItemAssembler`)。合わなければ、理由を記録する
  * 7. 終わっていない、Issue から足した作業項目が上限(設定の `issueOpenItemLimit`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
- * 8. 作業項目と記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
+ * 8. 確かめを通った答えの本文にある画像を取る(`createReadIssueImages`)。取れない画像があっても、項目は足す
+ *    待つ間に変わりうるので、設定の入切、作業項目の決まり、件数の上限を、確かめ直す
+ *    この回で画像を待つ時間が足りないか、新しい作業の開始を止めていれば、足さず、記録もしない。次の回に、また足せるか確かめる
+ * 9. 作業項目と、取れた画像と、取り込めなかった枚数と、記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
  * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、着手待ちの末尾に並ぶ。
  * 足した作業項目は、着手待ちで、入口は `github_issue` にする。種別は、`bug` のラベルがあれば不具合、なければ既定の機能にする(`issueKindOf`)。
@@ -63,11 +70,11 @@ type Candidate = {
  * 足したときは、着手の確かめを促す。着手待ちの項目が、次の間隔を待たずに始まるため。
  * 待つ間に設定が切れたときは、その先を足さない。
  * 記録に書くログは、英語の1行である。タイトルと本文は書かない。
- * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数、置けなかった Issue)は、前の回と同じ間は出さない。
+ * 毎回同じ文になるログ(プロダクトを飛ばしたこと、ラベルを作れなかったこと、足せなかった数、画像を待てずに回した数、置けなかった Issue)は、前の回と同じ間は出さない。
  *
- * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、GitHub が描いた本文の HTML を Markdown にする関数、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
+ * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、GitHub が描いた本文の HTML を Markdown にする関数、画像を取る回を始める関数、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
- * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
+ * @returns 1回分を流す関数。GitHub に問い合わせ、画像も待つので、1分を超えることがある。
  *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off` である。読めなかったリポジトリとプロダクトは、理由と一緒に `failures` に並べる。
  */
 export function createAddGithubIssues(deps: {
@@ -77,6 +84,7 @@ export function createAddGithubIssues(deps: {
   readonly github: Pick<GithubIssues, "readLabeledIssues" | "createLabel">;
   /** GitHub が描いた本文の HTML を、見える文だけの Markdown にする。 */
   readonly markdownOfRendered: (html: string) => string;
+  readonly startImageRound: StartIssueImageRound;
   readonly store: IssueIntakeStore;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
@@ -100,6 +108,11 @@ export function createAddGithubIssues(deps: {
   const forget = (key: string) => {
     lastNoted.delete(key);
   };
+  // 数が0になったら忘れる。
+  const noteCount = (key: string, count: number, message: string) => {
+    if (count > 0) note(key, message);
+    else forget(key);
+  };
   // 接頭辞が同じ記録のうち、今回の回で出さなかったものを忘れる。
   const forgetOthers = (prefix: string, current: ReadonlySet<string>) => {
     for (const key of lastNoted.keys()) {
@@ -108,7 +121,10 @@ export function createAddGithubIssues(deps: {
   };
 
   // 1つの組(リポジトリ)を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの組を読まない。足した数を返す。
-  async function addFor(route: IssueRoute): Promise<{
+  async function addFor(
+    route: IssueRoute,
+    readImages: ReturnType<StartIssueImageRound>,
+  ): Promise<{
     readonly added: number;
     readonly stop: boolean;
     // 読めなかった理由。読めたときは、ない。
@@ -136,6 +152,7 @@ export function createAddGithubIssues(deps: {
         };
       }
       const labeled = answer.value;
+      const readAt = deps.clock.now();
       if (labeled === null) {
         deps.log(
           `Skipped the Issues of ${route.repository}: the repository is not readable`,
@@ -162,6 +179,7 @@ export function createAddGithubIssues(deps: {
           issue,
           viewerId: labeled.viewerId,
           repository: labeled.repository,
+          readAt,
         });
       }
     }
@@ -171,17 +189,17 @@ export function createAddGithubIssues(deps: {
       await createLabel(route.repository, label);
       if (!enabled()) return { added: 0, stop: true, off: true };
     }
-    // この先の流れは、待たずに同期で進む。
     const records = deps.store.findRecords([...candidates.keys()]);
     let added = 0;
     let left = 0;
+    let postponed = 0;
     // 今回の回で、置けなかった Issue の記録。置けるようになった Issue は、忘れる。
     const placing = new Set<string>();
     // ラベルを付けた古い順に確かめて足す。足した順が、着手待ちに並ぶ順になるため。
     const timeOf = ({ issue }: Candidate) =>
       issue.readable ? newestLabelTime(issue, route) : null;
     for (const candidate of orderByLabelTime(candidates.values(), timeOf)) {
-      const { issue, viewerId, repository } = candidate;
+      const { issue, viewerId, repository, readAt } = candidate;
       const newest = timeOf(candidate);
       if (!shouldJudgeIssue(records.get(issue.id), newest)) continue;
       const location: IssueLocation = {
@@ -234,59 +252,96 @@ export function createAddGithubIssues(deps: {
         );
         continue;
       }
-      // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。合わない入力は、ここで切って、決まりを写さない。
-      const fields = assembler.validate({
-        title: text.title,
-        kind: issueKindOf(issue),
-        description: text.body,
-        productId: verdict.productId,
-        repository: verdict.repository,
-      });
-      if (!fields.ok) {
-        const reason = declineReasonOfErrors(fields.errors);
-        if (reason === undefined) {
-          // 文のせいではない誤り(プロダクトが消えた、リポジトリが外れた)は、断らない。次の回に、決め直す。
-          const key = `place|${route.repository}|${issue.id}`;
-          placing.add(key);
-          note(key, `Skipped the Issue ${where}: could not place it`);
-        } else {
-          decline(reason, verdict.labeledAt, true, verdict.trustedLabeledAt);
+      // 今足せるなら、足す値を返す。足せなければ、理由に合わせて断るか、次の回に回す。
+      const fieldsToAdd = () => {
+        // 作業項目の決まりは、画面や MCP の入口と同じ道具で確かめる。合わない入力は、ここで切って、決まりを写さない。
+        const fields = assembler.validate({
+          title: text.title,
+          kind: issueKindOf(issue),
+          description: text.body,
+          productId: verdict.productId,
+          repository: verdict.repository,
+        });
+        if (!fields.ok) {
+          const reason = declineReasonOfErrors(fields.errors);
+          if (reason === undefined) {
+            // 文のせいではない誤り(プロダクトが消えた、リポジトリが外れた)は、断らない。次の回に、決め直す。
+            const key = `place|${route.repository}|${issue.id}`;
+            placing.add(key);
+            note(key, `Skipped the Issue ${where}: could not place it`);
+          } else {
+            decline(reason, verdict.labeledAt, true, verdict.trustedLabeledAt);
+          }
+          return undefined;
         }
+        // 上限に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる。
+        if (
+          deps.workItems.countUnfinishedBySource("github_issue") >=
+          deps.settings.get().issueOpenItemLimit
+        ) {
+          left += 1;
+          return undefined;
+        }
+        return fields.value;
+      };
+      // 足せない Issue の画像は、取りに行かない。
+      if (fieldsToAdd() === undefined) continue;
+      const images = await readImages(issue);
+      if (images === undefined) {
+        postponed += 1;
         continue;
       }
-      // 上限に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる。
-      if (
-        deps.workItems.countUnfinishedBySource("github_issue") >=
-        deps.settings.get().issueOpenItemLimit
-      ) {
-        left += 1;
-        continue;
-      }
+      // 画像を待つ間に変わりうるので、確かめ直す。ここから書き終えるまでは、待たずに同期で進む。
+      if (!enabled()) return { added, stop: true, off: true };
+      const fields = fieldsToAdd();
+      if (fields === undefined) continue;
+      const item = assembler.assemble(fields, {
+        source: "github_issue",
+        status: "todo",
+      });
       const outcome = deps.store.addItem({
-        item: assembler.assemble(fields.value, {
-          source: "github_issue",
-          status: "todo",
-        }),
+        item,
         issue: location,
         labeledAt: verdict.labeledAt,
-        at: deps.clock.now(),
+        at: readAt,
+        images: images.images.map((image) => ({
+          ...image,
+          id: deps.idGenerator.generate(),
+          createdAt: item.createdAt,
+        })),
+        imageFailures: images.failures,
       });
       if (outcome === "added") {
         added += 1;
         deps.log(`Added the Issue ${where} as a work item`);
+        logImageFailures(where, images.failures);
       }
     }
     forgetOthers(`place|${route.repository}|`, placing);
     // 毎回の記録が増えすぎないよう、見送った数を、1つのリポジトリにつき1行にまとめ、数が変わらない間は出さない。
-    if (left > 0) {
-      note(
-        `left|${route.repository}`,
-        `Left ${left} Issue(s) of ${route.repository} for a later round: ${deps.settings.get().issueOpenItemLimit} work items from Issues are not finished`,
-      );
-    } else {
-      forget(`left|${route.repository}`);
-    }
+    noteCount(
+      `left|${route.repository}`,
+      left,
+      `Left ${left} Issue(s) of ${route.repository} for a later round: ${deps.settings.get().issueOpenItemLimit} work items from Issues are not finished`,
+    );
+    noteCount(
+      `images|${route.repository}`,
+      postponed,
+      `Left ${postponed} Issue(s) of ${route.repository} for a later round: their images could not be waited for in this round`,
+    );
     return { added, stop: false };
+  }
+
+  // 住所は書かない。期限のある鍵が付いていることがあるため。
+  function logImageFailures(
+    where: string,
+    failures: readonly WorkItemImageFailure[],
+  ): void {
+    if (failures.length === 0) return;
+    const reasons = failures.map(({ reason, count }) => `${reason} ${count}`);
+    deps.log(
+      `Did not take some images of the Issue ${where}: ${reasons.join(", ")}`,
+    );
   }
 
   const labelKey = (repository: string, label: string) =>
@@ -330,9 +385,10 @@ export function createAddGithubIssues(deps: {
     const routes = issueRoutes(products, deps.settings.get().issueLabelPrefix);
     let added = 0;
     let off = false;
+    const readImages = deps.startImageRound();
     for (const [index, route] of routes.entries()) {
       try {
-        const result = await addFor(route);
+        const result = await addFor(route, readImages);
         added += result.added;
         if (result.failure !== undefined) {
           failures.push({

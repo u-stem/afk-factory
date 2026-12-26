@@ -31,7 +31,7 @@ const MISSING_TEXTS: Readonly<Record<MissingReason, string>> = {
   too_many: "枚数の上限を超えた",
   unsupported_type: "対応していない形式",
   not_attachment: "GitHub に添付された画像でない",
-  not_rendered: "GitHub が画像として表示していない",
+  not_rendered: "GitHub が描いた本文を読めなかった",
   fetch_failed: "取得できなかった",
   not_written: "ファイルに書けなかった",
 };

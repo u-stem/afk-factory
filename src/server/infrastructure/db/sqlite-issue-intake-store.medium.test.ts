@@ -179,6 +179,58 @@ describe("addItem", () => {
     expect(store.findRecords(["I_1"]).size).toBe(0);
   });
 
+  const IMAGE = {
+    id: "image-1",
+    mediaType: "image/png",
+    data: new Uint8Array([1, 2]),
+    createdAt: NOW,
+    sourceUrl: "https://user-images.githubusercontent.com/1/a.png",
+  } as const;
+
+  function addWithImages() {
+    return store.addItem({
+      issue: issue(),
+      item: item(),
+      labeledAt: LABELED_AT,
+      at: NOW,
+      images: [IMAGE],
+      imageFailures: [{ reason: "too_large", count: 2 }],
+    });
+  }
+
+  function imageRows() {
+    return {
+      images: db.values(
+        sql`SELECT work_item_id, position, source_url, hex(data) FROM work_item_images`,
+      ),
+      failures: db.values(
+        sql`SELECT work_item_id, reason, count FROM work_item_image_failures`,
+      ),
+    };
+  }
+
+  test("keeps the images and the counts of the ones that were not taken", () => {
+    addWithImages();
+
+    expect(imageRows()).toEqual({
+      images: [["item-1", 0, IMAGE.sourceUrl, "0102"]],
+      failures: [["item-1", "too_large", 2]],
+    });
+  });
+
+  test("leaves no work item and no image when the record cannot be written", () => {
+    db.run(
+      sql`CREATE TRIGGER fail_record BEFORE INSERT ON github_issues BEGIN SELECT RAISE(ABORT, 'no'); END`,
+    );
+
+    expect(() => addWithImages()).toThrow();
+    expect({ items: itemCount(), ...imageRows() }).toEqual({
+      items: 0,
+      images: [],
+      failures: [],
+    });
+  });
+
   test("numbers the work items one after another", () => {
     add();
     add({ issue: issue("I_2", { number: 8 }), item: item("item-2") });

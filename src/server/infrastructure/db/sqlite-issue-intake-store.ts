@@ -543,7 +543,7 @@ export function createSqliteIssueIntakeStore(
       );
     },
 
-    addItem({ item, issue, labeledAt, at }) {
+    addItem({ item, issue, labeledAt, at, images, imageFailures }) {
       // 作業項目と記録は、1つのトランザクションで書く。どちらかだけが残ると、同じ Issue から、作業項目がもう1つできるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
@@ -554,7 +554,7 @@ export function createSqliteIssueIntakeStore(
             .where(eq(githubIssues.githubNodeId, issue.id))
             .get();
           if (existing?.disposition === ADDED) return "already_added";
-          insertWorkItem(tx, item);
+          insertWorkItem(tx, item, images, imageFailures);
           const values = {
             repositoryFullName: issue.repository,
             repositoryGithubId: issue.repositoryId,

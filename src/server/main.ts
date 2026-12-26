@@ -134,6 +134,7 @@ import { createQueueAutoConflictResolution } from "@/server/application/queue-au
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadDesignMockup } from "@/server/application/read-design-mockup";
+import { createReadIssueImages } from "@/server/application/read-issue-images";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import { createReadRecording } from "@/server/application/read-recording";
 import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
@@ -215,6 +216,7 @@ import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
 import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import { ISSUE_IMAGE_TIME_LIMITS } from "@/server/domain/issue-image";
 import { localNamesOf } from "@/server/domain/local-names";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { failurePurgeThreshold } from "@/server/domain/retention";
@@ -369,6 +371,7 @@ import {
   resolveVersionOverride,
   VERSION_OVERRIDE_VARIABLE,
 } from "@/server/infrastructure/git/version-override";
+import { createGithubImageFetcher } from "@/server/infrastructure/github-image-fetcher";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
 import {
   InvalidPortError,
@@ -379,7 +382,10 @@ import {
 import { createLock } from "@/server/infrastructure/lock";
 import { stampConsole } from "@/server/infrastructure/log-time";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
-import { markdownOfRenderedHtml } from "@/server/infrastructure/markdown/rendered-html";
+import {
+  imageAddressesOfRenderedHtml,
+  markdownOfRenderedHtml,
+} from "@/server/infrastructure/markdown/rendered-html";
 import { createMutationReportFile } from "@/server/infrastructure/mutation-report";
 import { createNpmRegistry } from "@/server/infrastructure/npm/npm-registry";
 import { NPM_FAILURE_JUDGES } from "@/server/infrastructure/npm/npm-returned-failures";
@@ -1710,12 +1716,21 @@ const githubIntakeStatus = createGithubIntakeStatus({
   held: () => factoryHold.active(),
 });
 // ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
+// Issue の本文の画像は、項目と一緒に保存するために、足す前に取る。
 const addGithubIssues = createAddGithubIssues({
   settings: settingsRepository,
   products: productRepository,
   workItems: repository,
   github: githubIssues,
   markdownOfRendered: markdownOfRenderedHtml,
+  startImageRound: createReadIssueImages({
+    addressesOfRendered: imageAddressesOfRenderedHtml,
+    fetcher: createGithubImageFetcher({
+      timeoutMs: ISSUE_IMAGE_TIME_LIMITS.imageMs,
+    }),
+    clock: systemClock,
+    held: () => factoryHold.active(),
+  }),
   store: issueIntakeStore,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,

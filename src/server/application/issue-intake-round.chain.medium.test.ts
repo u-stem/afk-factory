@@ -164,6 +164,7 @@ function setUp() {
     workItems: createSqliteWorkItemRepository(db),
     github: fake.github,
     markdownOfRendered: markdownOfRenderedHtml,
+    startImageRound: () => async () => ({ images: [], failures: [] }),
     store,
     clock: now,
     idGenerator: { generate: () => `item-${(ids += 1)}` },

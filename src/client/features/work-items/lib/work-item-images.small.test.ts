@@ -25,6 +25,12 @@ describe("imageFailuresText", () => {
       "取り込めなかった画像: 3枚（大きすぎる1、GitHub に添付された画像でない2）",
     );
   });
+
+  test("says that the rendering was not read, not that GitHub shows no image", () => {
+    expect(imageFailuresText([{ reason: "not_rendered", count: 1 }])).toBe(
+      "取り込めなかった画像: 1枚（GitHub が描いた本文を読めなかった1）",
+    );
+  });
 });
 
 describe("imageLoadFailedText", () => {
