@@ -45,3 +45,39 @@ test("a review opened from the list goes back to the list", async ({
   await expect(page).toHaveURL(/\/auto$/);
   await expect(row).toBeFocused();
 });
+
+test("the URL of a review does not stay in the history", async ({ page }) => {
+  await openScreen(page, "/auto", "作業項目");
+  await openScreen(page, showcasePath("/items/:review-result"), /のレビュー$/);
+  await expect(page).toHaveURL(/\/result$/);
+
+  await page.goBack();
+
+  await expect(page).toHaveURL(/\/auto$/);
+});
+
+for (const [tab, template] of [
+  ["runs", "/items/:review-pending"],
+  ["result", "/items/:review-result"],
+] as const) {
+  test(`deleting a review from its ${tab} goes to the list`, async ({
+    page,
+  }) => {
+    // 見本は、ほかのテストと共有しているので、消す要求には、ここで答える。
+    await page.route(/\/api\/work-items\/[^/]+$/, (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({ status: 204 })
+        : route.fallback(),
+    );
+    await openScreen(page, showcasePath(template), /のレビュー$/);
+    await expect(page).toHaveURL(new RegExp(`/${tab}$`));
+
+    await page.getByRole("button", { name: "その他の操作" }).click();
+    await page.getByRole("menuitem", { name: "削除" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "作業項目" }),
+    ).toBeVisible();
+    await expect(page).not.toHaveURL(/\/items\//);
+  });
+}

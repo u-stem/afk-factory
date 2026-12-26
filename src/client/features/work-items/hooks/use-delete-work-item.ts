@@ -15,7 +15,7 @@ import {
   type RestoreScreen,
 } from "@/client/features/work-items/lib/deletion";
 import { itemDraftKeys } from "@/client/features/work-items/lib/item-drafts";
-import { isOnScreen } from "@/client/lib/arrival-focus";
+import { isScreenOrTabOf } from "@/client/lib/arrival-focus";
 import { returnStoredDraft, takeStoredDraft } from "@/client/lib/draft-storage";
 import { type ListTab, parseListPath } from "@/client/lib/list-tabs";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
@@ -120,9 +120,9 @@ async function removeItem(router: Router, item: DeletedItem): Promise<void> {
   }));
   // 「戻る」で、消した項目の「見つかりません」の画面へ戻らないよう、履歴を置き換える。
   // 一覧の読み込みは移動の中で終わる(`defaultStaleReloadMode: "blocking"`)ので、トーストは読み終えてから出る。
-  // 消している間にほかの画面へ移っていたら、その画面から動かさず、一覧だけ読み直す。
+  // 詳細のどのタブから消しても移る。消している間にほかの画面へ移っていたら、その画面から動かさず、一覧だけ読み直す。
   // 移る先は、詳細を開く前の一覧(「戻る」の行き先)にする。
-  if (isOnScreen(router.state.location.pathname, `/items/${id}`)) {
+  if (isScreenOrTabOf(router.state.location.pathname, `/items/${id}`)) {
     await router
       .navigate({
         href: deletionDestination(item.backHref, item.tab),
