@@ -1,13 +1,14 @@
 /**
  * 監査の指摘の「不具合の項目を足す」が、用意した入力で、追加のダイアログを開くことを確かめる。
  *
- * 追加は送らない。サーバーの状態を変えないので、共有のサーバーで流せる。
+ * 追加の要求は、サーバーに届けず、テストが答える。サーバーの状態を変えないので、共有のサーバーで流せる。
  * 決まりの SSOT は docs/ui/detail.md の「不具合の項目を足す」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 
+import { chooseFiles, pngFile } from "./image-input";
 import { openScreen } from "./screen";
 
 test("the action under a finding about the product code opens the add dialog for a defect with its cause", async ({
@@ -38,4 +39,45 @@ test("the action under a finding about the product code opens the add dialog for
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(action).toBeFocused();
+});
+
+test("reopening the dialog while an item with an image is being added closes it once the item is added", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/work-items\/with-images$/, async (route) => {
+    await held;
+    await route.fulfill({ status: 201, json: { id: "added" } });
+  });
+  await openScreen(
+    page,
+    showcasePath("/items/:audit/result"),
+    "マージ済みの PR の監査: acme/store-web#105",
+  );
+  const action = page
+    .getByRole("button", { name: "不具合の項目を足す" })
+    .last();
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  const images = dialog.getByRole("img", { name: /^画像\d$/ });
+  await action.press("Enter");
+  await chooseFiles(page, [pngFile("a.png")]);
+  await expect(images).toHaveCount(1);
+  const sent = page.waitForRequest(/\/api\/work-items\/with-images$/);
+  await page.keyboard.press("Control+Enter");
+  await sent;
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await action.press("Enter");
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toBeFocused();
+  // 閉じたときに捨てた画像は、戻らない。
+  await expect(images).toHaveCount(0);
+
+  release();
+
+  // 開いたままだと、同じ項目をもう1つ足せてしまう。
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/を追加しました/).first()).toBeVisible();
 });

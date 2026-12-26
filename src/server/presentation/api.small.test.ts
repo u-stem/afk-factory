@@ -3255,6 +3255,40 @@ describe("POST /api/work-items/readiness", () => {
     ]);
   });
 
+  test("passes the number of the images to the use case", async () => {
+    const received: CheckInput[] = [];
+    const useCases = fakeUseCases({
+      checkWorkItemReadiness: async (input) => {
+        received.push(input);
+        return { ok: true, value: { items: [], agent: "judged" } };
+      },
+    });
+
+    await send(
+      useCases,
+      READINESS_PATH,
+      post(JSON.stringify({ ...VALID_BODY, imageCount: 2 })),
+    );
+
+    expect(received.map(({ imageCount }) => imageCount)).toEqual([2]);
+  });
+
+  test.each([-1, 1.5, "2"])(
+    "returns 400 for a number of images that is not a count (%p)",
+    async (imageCount) => {
+      const result = await send(
+        fakeUseCases(),
+        READINESS_PATH,
+        post(JSON.stringify({ ...VALID_BODY, imageCount })),
+      );
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field: "imageCount", code: "invalid_type" }] },
+      });
+    },
+  );
+
   test("hands the abort signal of the request to the use case", async () => {
     const signals: AbortSignal[] = [];
     const useCases = fakeUseCases({

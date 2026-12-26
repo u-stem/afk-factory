@@ -1,6 +1,7 @@
 /**
  * 詳細の画像を、キーボードだけで広げ、閉じ、外せることを確かめる。
  * 読めなかったときに、キーボードで読み直せることと、外せることも確かめる。
+ * 編集のダイアログの確かめに、付いている画像の枚数が渡ることも確かめる。
  *
  * 画像は鍵付きの API から読み、フォーカスは閉じる動きの後に戻る。どちらも、本物のブラウザでしか確かめられない。
  */
@@ -91,6 +92,21 @@ test("an image is removed only after the confirmation, from the keyboard", async
   await expect(thumbnail(page, "画像1")).toBeFocused();
   // 閉じる動きの途中で画像ごと消えないよう、閉じ終えてから外す。
   expect(removal.dialogs).toBe(0);
+});
+
+test("the readiness check from the edit dialog is told how many images the item has", async ({
+  page,
+}) => {
+  await openItem(page);
+  await page.getByRole("button", { name: "編集" }).press("Enter");
+  const sent = page.waitForRequest(/\/api\/work-items\/readiness$/);
+
+  await page
+    .getByRole("dialog", { name: "作業項目を編集" })
+    .getByRole("button", { name: "不足を確かめる" })
+    .press("Enter");
+
+  expect((await sent).postDataJSON()).toMatchObject({ imageCount: 2 });
 });
 
 test("a small image is not stretched when it opens large", async ({ page }) => {

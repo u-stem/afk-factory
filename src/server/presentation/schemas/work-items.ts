@@ -11,12 +11,18 @@ import { pageLimit } from "@/server/presentation/schemas/common";
 // 形だけを見る。文字数などの決まりは domain が見る。
 // プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
 // リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
-export const addWorkItemBody = z.object({
+const addWorkItemBody = z.object({
   title: z.string(),
   kind: z.string(),
   description: z.string().default(""),
   productId: entityId.nullable().default(null),
   repository: z.string().nullable().default(null),
+});
+
+// 足す前の確かめの本文。追加の本文に、付いている画像の枚数を足す。中身は受けない。確かめるエージェントは、画像を開けないため。
+// 省くと0枚にする。MCP の入口は、画像を付けられないので、この定義を使わない。
+export const workItemReadinessBody = addWorkItemBody.extend({
+  imageCount: z.number().int().nonnegative().optional(),
 });
 
 // 開始日時。ISO 8601 の日時で、`Z` か、UTC からのずれ(`+09:00`)が要る。どの時間帯の時刻かを、サーバーが推し量らないため。
@@ -44,7 +50,7 @@ export function withStartAfter<
 // `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/reference/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと着手待ちにする。
-// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
+// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`workItemReadinessBody`)には持たせない。確かめは、原因の項目を使わないため。
 // `pattern` は、人が選ぶパターンで、null なら種別の既定のパターンを選んだことにする。省くと、着手の前にファクトリーが選ぶ。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
 // `auditProposal` は、改善案の番号で、省くと結ばない。案の行の「作業項目を足す」から足すときだけ、画面が送る。案があるかは、保存先が見る。MCP の入口は、この定義を使わないので、結べない。
 // `startAfter` は、開始日時で、省くか null なら待たない。足す前の確かめには持たせない。確かめは、開始日時を使わないため。

@@ -9,6 +9,7 @@ import {
   createEmptyForm,
   createSeededForm,
   findingSeedDescription,
+  isBlankAdd,
   isBlankForm,
   patternToSend,
   reconcileKind,
@@ -229,6 +230,16 @@ describe("isBlankForm", () => {
     ],
   ])("judges whether anything is written (%s)", (_case, values, expected) => {
     expect(isBlankForm(values)).toBe(expected);
+  });
+});
+
+describe("isBlankAdd", () => {
+  test.each<[string, AddFormValues, number, boolean]>([
+    ["nothing", createEmptyForm(), 0, true],
+    ["an image alone", createEmptyForm(), 1, false],
+    ["a title alone", formWith({ title: "a" }), 0, false],
+  ])("counts the images as input (%s)", (_case, values, images, expected) => {
+    expect(isBlankAdd(values, images)).toBe(expected);
   });
 });
 
@@ -472,7 +483,7 @@ describe("settleProductOnOpen", () => {
   ])(
     "settles the product when the dialog opens (%s)",
     (_case, values, expected) => {
-      expect(settleProductOnOpen(values, alive).productId).toBe(expected);
+      expect(settleProductOnOpen(values, alive, 0).productId).toBe(expected);
     },
   );
 
@@ -509,14 +520,23 @@ describe("settleProductOnOpen", () => {
   ])(
     "settles the repository with the product when the dialog opens (%s)",
     (_case, values, expected) => {
-      expect(settleProductOnOpen(values, alive).repository).toBe(expected);
+      expect(settleProductOnOpen(values, alive, 0).repository).toBe(expected);
     },
   );
+
+  test("keeps the choices of an input that holds only images", () => {
+    const values = formWith({
+      productId: "product-blog",
+      repository: "acme/web",
+    });
+
+    expect(settleProductOnOpen(values, alive, 1)).toBe(values);
+  });
 
   test("returns the same values when nothing changes", () => {
     const values = formWith({ title: "a", productId: "product-blog" });
 
-    expect(settleProductOnOpen(values, alive)).toBe(values);
+    expect(settleProductOnOpen(values, alive, 0)).toBe(values);
   });
 });
 

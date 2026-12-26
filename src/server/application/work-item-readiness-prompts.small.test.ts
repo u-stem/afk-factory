@@ -15,6 +15,7 @@ const subject: ReadinessSubject = {
   description: "一覧の検索が遅い。",
   kind: "feature",
   product,
+  imageCount: 0,
 };
 
 const nextNonce = () => "n0nce";
@@ -74,6 +75,20 @@ describe("readinessPrompt", () => {
     );
 
     expect(prompt).toContain("<work-item-title-fresh>");
+  });
+
+  test("tells the agent how many images there are and that it cannot open them", () => {
+    const prompt = readinessPrompt({ ...subject, imageCount: 2 }, nextNonce);
+
+    expect(prompt).toContain(
+      "画像が2枚付いています。この判断では、画像を開けません",
+    );
+  });
+
+  test("says nothing about images when there are none", () => {
+    expect(outsideFences(readinessPrompt(subject, nextNonce))).not.toContain(
+      "枚付いています",
+    );
   });
 
   test("names the kind in Japanese", () => {
