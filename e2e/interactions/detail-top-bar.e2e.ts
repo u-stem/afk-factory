@@ -149,6 +149,10 @@ for (const deviceScaleFactor of [1.8, 2, 2.2]) {
         LONG_REPORT,
       );
       await waitForArrival(page);
+      // 移動を伝える最上端の青い線は、開いた後もしばらく残ることがある。消えかけが写ると、絵が変わるので、描かない。
+      await page.addStyleTag({
+        content: '[role="progressbar"] { display: none }',
+      });
       // 帯の上の余白と枠の線を含む、画面の上端。どの倍率でも画素の境に合うよう、5の倍数で切る。
       const topEdge = async (x: number) =>
         (
