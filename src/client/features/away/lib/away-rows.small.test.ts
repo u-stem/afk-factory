@@ -50,7 +50,7 @@ describe("awayTabOf", () => {
     [
       "a parent waiting for its children",
       { kind: "feature", status: "awaiting_children" },
-      "description",
+      "runs",
     ],
     [
       "a finished investigation",

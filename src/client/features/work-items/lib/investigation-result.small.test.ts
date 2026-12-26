@@ -141,6 +141,16 @@ describe("detailEntryOf", () => {
     },
   );
 
+  test("opens the runs of a parent that waits for its sub-items, which are listed there", () => {
+    expect(
+      detailEntryOf({
+        ...ENTRY_BASE,
+        kind: "feature",
+        status: "awaiting_children",
+      }),
+    ).toBe("runs");
+  });
+
   test("opens the result of a reported audit", () => {
     expect(detailEntryOf({ ...ENTRY_BASE, source: "audit" })).toBe("result");
   });

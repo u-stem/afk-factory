@@ -55,6 +55,7 @@ export type AwayNoticeData = {
 
 // 状態ごとの、結果を読めない項目が開くタブ。
 // 人の番になる状態と、マージの後の CI を待つ状態は、進まない理由や PR の操作がある「状況」のタブを開く。
+// サブ項目の完了を待つ親も、サブ項目が並ぶ「状況」のタブを開く。
 // ほかは、項目の中身がある「説明」のタブを開く。
 const STATUS_TABS = {
   in_review: "runs",
@@ -62,7 +63,7 @@ const STATUS_TABS = {
   failed: "runs",
   paused: "runs",
   merge_checking: "runs",
-  awaiting_children: "description",
+  awaiting_children: "runs",
   todo: "description",
   running: "description",
   reported: "description",

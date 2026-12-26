@@ -15,7 +15,6 @@ import {
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
 import { DetailBarTitle } from "@/client/features/work-items/components/detail-bar-title";
-import { ChildrenSection } from "@/client/features/work-items/components/detail-children-section";
 import { DefectSections } from "@/client/features/work-items/components/detail-defect-sections";
 import { DetailDialogs } from "@/client/features/work-items/components/detail-dialogs";
 import { DetailProperties } from "@/client/features/work-items/components/detail-properties";
@@ -329,10 +328,6 @@ function WorkItemDetailView({
                 itemId={item.id}
                 images={item.images}
                 failures={item.imageFailures}
-              />
-              <ChildrenSection
-                items={item.children}
-                progress={item.childrenProgress}
               />
               <DefectSections cause={item.cause} defects={item.defects} />
             </>

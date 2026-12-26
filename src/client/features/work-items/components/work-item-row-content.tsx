@@ -158,8 +158,7 @@ export function RowContent({
   const lead = rowLeadOf(item);
   const date = rowDateOf(item);
   const noteId = useId();
-  // 進まない理由のある項目は、その理由と直し方がある「状況」のタブへ向ける。結果を読める調査とレビューは、結果のタブへ向ける。
-  // ほかは、項目の中身がある「説明」のタブへ向ける。
+  // 行の行き先。どのタブへ向けるかは、`detailEntryOf` が決める。
   const target = rowTarget(item);
   // 付け足しの行は、リンクの説明にも結ぶ。リンクを聞いた人が、開く前に、なぜ進まないかを聞けるように。
   const describedBy = [
