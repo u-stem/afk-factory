@@ -680,7 +680,7 @@ describe("designReportPrompt", () => {
     [
       "a whole description of a child that is too long",
       { field: "childItemDescription", limit: 10_000, position: 2 },
-      "分ける案の2件目のサブ項目の、`summary` と `approach` と受け入れ条件も入れてまとめた説明が10000文字を超えていました。",
+      "分ける案の2件目のサブ項目の、受け入れ条件も入れてまとめた説明が10000文字を超えていました。",
     ],
     [
       "a reason not to split that is too long",
@@ -919,7 +919,7 @@ describe("designReportPrompt for the split", () => {
     ["the whole description", "まとめた説明は、10000文字までです。"],
     [
       "what the description leaves to the factory",
-      "当てはまる節、決まっていない点は、サブ項目の実装に、ファクトリーが渡します。",
+      "設計の `summary`、`approach`、影響の範囲、当てはまる節、決まっていない点は、サブ項目の実装に、ファクトリーが渡します。",
     ],
     [
       "the files of a child",
@@ -931,12 +931,6 @@ describe("designReportPrompt for the split", () => {
     ["the dependencies", "自分より小さい番号だけを書けます。"],
   ])("states the rule of %s when the item may split", (_case, text) => {
     expect(designReportPrompt(SPLITTABLE, false)).toContain(text);
-  });
-
-  test("states the limit of the whole description that it is given", () => {
-    expect(
-      designReportPrompt(SPLITTABLE, false, [], "structured", undefined, 9806),
-    ).toContain("まとめた説明は、9806文字までです。");
   });
 
   test("tells the shape of the split when it asks in the text", () => {
@@ -1099,7 +1093,6 @@ describe("the impact and the sections of a design", () => {
         [],
         "structured",
         "missing_section",
-        undefined,
         ["data", "flow"],
       ),
     ).toContain("その種類は、`data`、`flow` です。直して");

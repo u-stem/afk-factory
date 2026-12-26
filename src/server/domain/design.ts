@@ -292,23 +292,22 @@ function readSplit(
 /**
  * 分ける案のサブ項目のうち、組み立てた説明(`childDescription`)が、作業項目の説明の上限を超えるものを答える。
  *
- * 欄ごとの上限の内側でも、サブ項目の説明に、受け入れ条件と設計の方針を足すと、超えることがある。
+ * 欄ごとの上限の内側でも、サブ項目の説明に、受け持つ受け入れ条件を足すと、超えることがある。
  * 超えたままサブ項目を足すと、人がサブ項目の説明を直して保存するときに断られるので、設計を受け取るときに確かめる。
  *
  * @param design 読めた設計。分けない設計なら、答えは空である。
- * @param item 説明に入れる、承認した要件の受け入れ条件と、親の作業項目。
- * @param limit 組み立てた説明の上限(書記素の数。`childItemDescriptionLimit`)。`work-item.ts` を読み込むと輪になるので、呼ぶ側が渡す。
+ * @param item 説明に入れる、承認した要件の受け入れ条件。
+ * @param limit 組み立てた説明の上限(書記素の数。`DESCRIPTION_MAX_LENGTH`)。`work-item.ts` を読み込むと輪になるので、呼ぶ側が渡す。
  * @returns 超えたサブ項目。`position` は、案の並びの中の何件目か(1から)である。
  */
 export function overlongChildItems(
   design: Design,
-  item: Pick<ChildDescriptionInput, "acceptanceCriteria" | "parent">,
+  item: Pick<ChildDescriptionInput, "acceptanceCriteria">,
   limit: number,
 ): ExceededDesignLimit[] {
   const children = design.split?.children ?? [];
   return children.flatMap((child, index) =>
-    countGraphemes(childDescription({ ...item, child, children, design })) >
-    limit
+    countGraphemes(childDescription({ ...item, child })) > limit
       ? [{ field: "childItemDescription", limit, position: index + 1 }]
       : [],
   );

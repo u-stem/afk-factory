@@ -182,17 +182,8 @@ describe("the split of a design", () => {
     const acceptanceCriteria = ["a", "b", "c"];
     const criteria = [3, 1, 4];
     const description = childDescription({
-      child: {
-        title: "Child",
-        description: "",
-        criteria,
-        order: 1,
-        dependsOn: [],
-      },
-      children: [],
+      child: { description: "", criteria },
       acceptanceCriteria,
-      design: { summary: "", approach: "" },
-      parent: { title: "Parent" },
     });
 
     const lines = description.split("\n");

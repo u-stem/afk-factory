@@ -15,13 +15,14 @@ import type { DesignChild } from "@/server/domain/work-item-split";
  *
  * - `none`: 分けたサブ項目ではない
  * - `unreadable`: 分けたサブ項目だが、親の記録が消えたか、読み戻せないか、承認した設計と違う
- * - `found`: 人が承認した要件と設計と、その分ける案のサブ項目のすべてと、そのうちの、このサブ項目
+ * - `found`: 親の項目の ID と、人が承認した要件と設計と、その分ける案のサブ項目のすべてと、そのうちの、このサブ項目
  */
 type SplitParentRecords =
   | { readonly state: "none" }
   | { readonly state: "unreadable" }
   | {
       readonly state: "found";
+      readonly parentId: string;
       readonly requirements: RunRequirements;
       readonly design: RunDesign;
       readonly children: readonly DesignChild[];
@@ -79,7 +80,7 @@ export function findSplitParentRecords(
   const child = children.find((one) => one.order === order);
   return child === undefined
     ? UNREADABLE
-    : { state: "found", requirements, design, children, child };
+    : { state: "found", parentId, requirements, design, children, child };
 }
 
 /** 変更を照らす物差し。人が承認した要件の、すべての欄。 */

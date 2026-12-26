@@ -10,6 +10,7 @@ import {
   allChildrenDone,
   checkChildSections,
   checkSplit,
+  childBackground,
   childDescription,
   childrenProgressOf,
   type ChildState,
@@ -225,29 +226,14 @@ describe("isSplittable", () => {
 });
 
 describe("childDescription", () => {
-  const first: DesignChild = {
-    title: "Add the tables",
-    description: "Add two tables.",
-    criteria: [1],
-    order: 1,
-    dependsOn: [],
-  };
-  const second: DesignChild = {
-    title: "Approve the split",
-    description: "Write the children.",
-    criteria: [3, 2, 9],
-    order: 2,
-    dependsOn: [1, 1, 5],
-  };
-  const input = {
-    children: [first, second],
-    acceptanceCriteria: ["A", "B", "C"],
-    design: { summary: "Split the item", approach: "Do it in steps." },
-    parent: { title: "Split work items" },
-  };
-
-  test("carries the criteria, the design, the order and the parent", () => {
-    expect(childDescription({ ...input, child: second })).toBe(
+  test("carries what the child does and the criteria it takes, and nothing of the parent", () => {
+    expect(
+      childDescription({
+        // 9番の条件はないので、書かない。
+        child: { description: "Write the children.", criteria: [3, 2, 9] },
+        acceptanceCriteria: ["A", "B", "C"],
+      }),
+    ).toBe(
       [
         "Write the children.",
         "",
@@ -256,11 +242,35 @@ describe("childDescription", () => {
         "- （3）C",
         "- （2）B",
         "",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("childBackground", () => {
+  const first: DesignChild = {
+    title: "Add the tables",
+    description: "Add two tables.",
+    criteria: [1],
+    order: 1,
+    dependsOn: [],
+  };
+  const second: DesignChild = { ...first, order: 2, dependsOn: [1, 1, 5] };
+  const input = {
+    children: [first, second],
+    design: { summary: "Split the item", approach: "Do it in steps." },
+    parentTitle: "Split work items",
+  };
+
+  test("carries the design, the order and the parent", () => {
+    expect(childBackground({ ...input, child: second })).toBe(
+      [
         "## 親の設計",
         "",
         "- この設計は、親の全体のものである",
         "- このサブ項目で実装するのは、上の受け持つ受け入れ条件の分だけである",
         "- ほかのサブ項目が受け持つ分は、実装しない",
+        "- 上の説明と食い違う所は、上の説明に従う",
         "",
         "Split the item",
         "",
@@ -282,9 +292,15 @@ describe("childDescription", () => {
   });
 
   test("says that a child without a predecessor relies on none", () => {
-    expect(childDescription({ ...input, child: first })).toContain(
+    expect(childBackground({ ...input, child: first })).toContain(
       "- 頼るサブ項目はない",
     );
+  });
+
+  test("leaves out the parent that is gone", () => {
+    expect(
+      childBackground({ ...input, child: first, parentTitle: undefined }),
+    ).not.toContain("## 親\n");
   });
 });
 

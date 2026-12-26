@@ -14,7 +14,6 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import { workTreePath } from "@/server/application/run-paths";
-import type { RunDesign } from "@/server/domain/design";
 import {
   documentApproved,
   GATE_DOCUMENTS,
@@ -84,7 +83,7 @@ const SPLIT_PATTERN_REASON =
  *
  * 設計の分ける案にサブ項目があれば、実装へ進まずに、サブ項目に分ける(`approveSplit`)。
  * 承認、サブ項目、分割の行、親の実行の成功での終わり、親のサブ項目の完了待ちへの移りを、1つのトランザクションで書く。PR は作らない。
- * 作業のフォルダは使わないので、確かめず、すぐ片付ける予定にする。サブ項目の説明は、承認した要件と設計から作る(`childDescription`)。
+ * 作業のフォルダは使わないので、確かめず、すぐ片付ける予定にする。サブ項目の説明は、承認した要件と、分ける案から作る(`childDescription`)。
  * サブ項目に分けた後に同じ設計をもう一度押したときは、何もせずに成功にする(2回押しても同じ)。
  * 流れに承認した要件がなければ、サブ項目の受け持つ条件を書けないので、`conflict` にする。
  * サブ項目の一部だけを承認する入口はない。案ごとに承認するか、やり直すか、中止する。
@@ -172,7 +171,6 @@ export function createApproveGateDocument(deps: {
   function approveSplit(
     item: WorkItem,
     run: Run,
-    design: RunDesign,
     children: readonly DesignChild[],
     approval: ApprovalChange & { readonly document: "design" },
   ):
@@ -192,10 +190,7 @@ export function createApproveGateDocument(deps: {
           kind: item.kind,
           description: childDescription({
             child,
-            children,
             acceptanceCriteria: requirements.acceptanceCriteria,
-            design,
-            parent: item,
           }),
           productId: item.productId,
           repository: item.repository,
@@ -278,7 +273,6 @@ export function createApproveGateDocument(deps: {
         return approveSplit(
           item,
           first.run,
-          design,
           children,
           approvalOf("design", input.digest, first.requirements),
         );

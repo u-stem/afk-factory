@@ -72,7 +72,7 @@ import type { LimitKind, LimitOwner } from "@/server/domain/stage-cap";
 import { stageLimitsOf } from "@/server/domain/stage-limits";
 import { designMethodsIn } from "@/server/domain/stage-methods";
 import {
-  childItemDescriptionLimit,
+  DESCRIPTION_MAX_LENGTH,
   flowOf,
   type WorkItem,
 } from "@/server/domain/work-item";
@@ -308,7 +308,6 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       exceeded,
       answer,
       problem,
-      childItemDescriptionLimit(context.item.title),
       kinds,
     ),
   format: (context) => ({
@@ -330,11 +329,8 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
       }
       const exceeded = overlongChildItems(
         reading.design,
-        {
-          acceptanceCriteria: acceptanceCriteriaOf(context) ?? [],
-          parent: context.item,
-        },
-        childItemDescriptionLimit(context.item.title),
+        { acceptanceCriteria: acceptanceCriteriaOf(context) ?? [] },
+        DESCRIPTION_MAX_LENGTH,
       );
       return {
         content: exceeded.length === 0 ? reading.design : undefined,

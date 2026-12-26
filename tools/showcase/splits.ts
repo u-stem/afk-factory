@@ -214,10 +214,7 @@ function approveSplitGate(
         kind: parent.kind,
         description: childDescription({
           child,
-          children: CHILDREN,
           acceptanceCriteria: ACCEPTANCE_CRITERIA,
-          design,
-          parent,
         }),
         product: "store",
         repository: STORE_WEB,

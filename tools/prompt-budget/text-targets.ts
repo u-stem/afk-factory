@@ -43,6 +43,7 @@ import {
   TITLE_MAX_LENGTH,
 } from "@/server/domain/work-item";
 import {
+  childBackground,
   childDescription,
   type DesignChild,
 } from "@/server/domain/work-item-split";
@@ -300,8 +301,21 @@ function* proposalDrafts(sample: Sample): Iterable<string> {
   }
 }
 
-// 分けたサブ項目の説明。前のサブ項目に頼らないときと、頼るとき。
-function* childItems({ word }: Sample): Iterable<string> {
+// 分けたサブ項目の説明。
+function childItems({ word }: Sample): readonly string[] {
+  return [
+    itemText({
+      title: word,
+      description: childDescription({
+        child: { description: word, criteria: [1] },
+        acceptanceCriteria: [word],
+      }),
+    }),
+  ];
+}
+
+// 分けたサブ項目の説明の後ろに、実行のたびに足す文。前のサブ項目に頼らないときと、頼るとき。
+function childBackgrounds({ word }: Sample): readonly string[] {
   const first: DesignChild = {
     title: word,
     description: word,
@@ -310,18 +324,14 @@ function* childItems({ word }: Sample): Iterable<string> {
     dependsOn: [],
   };
   const second = { ...first, order: 2 };
-  for (const child of [second, { ...second, dependsOn: [1] }]) {
-    yield itemText({
-      title: child.title,
-      description: childDescription({
-        child,
-        children: [first, child],
-        acceptanceCriteria: [word],
-        design: { summary: word, approach: word },
-        parent: { title: word },
-      }),
-    });
-  }
+  return [second, { ...second, dependsOn: [1] }].map((child) =>
+    childBackground({
+      child,
+      children: [first, child],
+      design: { summary: word, approach: word },
+      parentTitle: word,
+    }),
+  );
 }
 
 /** 測る、作業項目の説明としてエージェントに渡る文。鍵は、文を作る関数の名前である。 */
@@ -329,6 +339,7 @@ export const TEXT_TARGETS = {
   mergedAuditText: audits,
   auditProposalDraft: proposalDrafts,
   childDescription: childItems,
+  childBackground: childBackgrounds,
   improvementProposalText: ({ word, number }) =>
     IMPROVABLE_FAILURE_KINDS.flatMap((failureKind) =>
       [null, word].map((failedCheck) =>

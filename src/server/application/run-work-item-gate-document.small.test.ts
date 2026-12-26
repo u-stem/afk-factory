@@ -43,6 +43,7 @@ import {
 } from "@/server/domain/gate-document";
 import type { LaunchPurpose } from "@/server/domain/launch-purpose";
 import {
+  REQUIREMENTS_FIELD_LIMITS,
   REQUIREMENTS_LIMITS,
   type RunRequirements,
 } from "@/server/domain/requirements";
@@ -133,23 +134,28 @@ const CASES = {
   }
 >;
 
-// 1件目のサブ項目の説明が、欄の上限の内側でも、方針を足すと、作業項目の説明の上限を超える設計。
+// 上限までの長さの、受け入れ条件。
+const LONG_CRITERIA = Array.from(
+  { length: REQUIREMENTS_FIELD_LIMITS.acceptanceCriteria },
+  () => "c".repeat(REQUIREMENTS_FIELD_LIMITS.acceptanceCriterion),
+);
+
+// 1件目のサブ項目の説明が、欄の上限の内側でも、受け持つ受け入れ条件(`LONG_CRITERIA`)を足すと、作業項目の説明の上限を超える設計。
 const DESIGN_WITH_LONG_CHILD: Design = {
   ...CASES.design.content,
-  approach: "a".repeat(DESIGN_FIELD_LIMITS.approach),
   split: {
     children: [
       {
         title: "Add the box",
         description: "d".repeat(DESIGN_FIELD_LIMITS.childDescription),
-        criteria: [1],
+        criteria: LONG_CRITERIA.slice(1).map((_text, index) => index + 1),
         order: 1,
         dependsOn: [],
       },
       {
         title: "Filter the list",
         description: "Narrow the list.",
-        criteria: [2],
+        criteria: [LONG_CRITERIA.length],
         order: 2,
         dependsOn: [1],
       },
@@ -1233,6 +1239,9 @@ describe("the design after the requirements, in the pattern that has both", () =
 
   test("asks once more, and tells why, when the whole description of a child is over the limit of an item", async () => {
     const world = design({
+      requirementsRows: [
+        { ...APPROVED_REQUIREMENTS, acceptanceCriteria: LONG_CRITERIA },
+      ],
       answers: [
         { structured: { longChild: true } },
         { structured: { ok: true } },
@@ -1243,29 +1252,16 @@ describe("the design after the requirements, in the pattern that has both", () =
 
     expect([
       world.calls,
-      world.prompts[2]?.includes("まとめた説明が9810文字を超えていました。"),
+      world.prompts[2]?.includes("まとめた説明が10000文字を超えていました。"),
       world.rows().size,
     ]).toEqual([["read", "answer", "answer"], true, 1]);
   });
 
-  test("states the limit of a child less the room for the title of the parent to grow", async () => {
-    const world = design({
-      requirementsRows: [
-        {
-          ...APPROVED_REQUIREMENTS,
-          acceptanceCriteria: ["The list narrows", "The box can be cleared"],
-        },
-      ],
-    });
-
-    await world.run();
-
-    // 見本の題「Add search」は10文字なので、題が200文字まで伸びる分の190文字を引く。
-    expect(world.prompts[1]).toContain("まとめた説明は、9810文字までです。");
-  });
-
   test("fails, and names the child, when its whole description is over the limit twice", async () => {
     const world = design({
+      requirementsRows: [
+        { ...APPROVED_REQUIREMENTS, acceptanceCriteria: LONG_CRITERIA },
+      ],
       answers: [
         { structured: { longChild: true } },
         { structured: { longChild: true } },
@@ -1277,7 +1273,7 @@ describe("the design after the requirements, in the pattern that has both", () =
     expect(failure).toEqual(
       new RunFailure(
         "no_design",
-        "the agent wrote no valid design: over the limit: childItemDescription #1 (limit 9810)",
+        "the agent wrote no valid design: over the limit: childItemDescription #1 (limit 10000)",
       ),
     );
   });

@@ -194,7 +194,6 @@ function splitGuideText(criteriaCount: number): string {
  * @param exceeded 前の答えが超えた上限。上限を超えたためでなければ、空か省く。
  * @param answer 答えの渡し方(`AnswerForm`)。`text` のときは、答えの形も頼む。省くと `structured`。
  * @param problem 前の答えが、形も長さも合うのに、決まりに合わなかった理由。ほかの理由で受け取らなかったときは省く。
- * @param childItemLimit サブ項目ごとにまとめた説明の上限(`childItemDescriptionLimit`)。省くと、作業項目の説明の上限。
  * @param kinds 決まりに合わなかった理由に当たる、節の種類。省くか空なら、種類を伝えない。
  * @returns エージェントに渡す文。
  */
@@ -204,7 +203,6 @@ export function designReportPrompt(
   exceeded: readonly ExceededDesignLimit[] = [],
   answer: AnswerForm = "structured",
   problem?: DesignProblem,
-  childItemLimit: number = DESCRIPTION_MAX_LENGTH,
   kinds: readonly DesignSectionKind[] = [],
 ): string {
   const limits = DESIGN_FIELD_LIMITS;
@@ -224,17 +222,14 @@ export function designReportPrompt(
     `- \`openQuestions\`: 実装の前に決まっていない点。1件を1文にします。1件は、${limits.openQuestion}文字までです。${limits.openQuestions}件までです。なければ、空にしてください。`,
     "  - 勧める選択肢と、勧める理由を、同じ文の中に書いてください(例: 「書き出す期間の上限は、30日と1年のどちらにするか(30日を勧める。ほとんどの利用が、30日の内に収まるため)。」)。選択肢を考えられる点には、必ず勧めを付けてください。人が設計を承認すると、勧めを受け入れたことになり、実装は、その選択肢で、もう一度問わずに進みます。",
     "  - 勧めを付けなくてよいのは、決めるのに、人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要るときだけです。そのときは、なぜ勧められないかを、同じ文の中に書いてください。",
-    ...splitFieldLines(split, childItemLimit),
+    ...splitFieldLines(split),
     "- 上限を超えた答えは、受け取りません。ファクトリーは、切ってから受け取ることをしません。上限の内側に収めてください。",
     "- `approach`、`impact`、`sections` の `text` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
   ].join("\n");
 }
 
 // 分ける案の欄の書き方と上限。分けられない項目には、サブ項目を空にして理由を書くことだけを頼む。
-function splitFieldLines(
-  split: SplitContext,
-  childItemLimit: number,
-): string[] {
+function splitFieldLines(split: SplitContext): string[] {
   const limits = DESIGN_FIELD_LIMITS;
   const reason = `\`noSplitReason\` に、分けない理由を1行で書いてください。${limits.noSplitReason}文字までです。`;
   const criteriaCount = criteriaToShare(split);
@@ -251,11 +246,13 @@ function splitFieldLines(
     `    - \`description\`: サブ項目の説明。${limits.childDescription}文字までです。画面で Markdown として読まれるので、書き方は \`approach\` と同じです。`,
     // 理由: 書かないと、要件と設計の全体を、どのサブ項目の説明にも写し、長さの上限に当たるため。
     // 消してよい条件: この行を外した設計で、サブ項目の説明が、そのサブ項目だけのことで書かれることを確かめたとき。
-    "      - 要件の守る条件、対象外、決まっていない点と、設計の影響の範囲、当てはまる節、決まっていない点は、サブ項目の実装に、ファクトリーが渡します。サブ項目の説明には、写さずに、そのサブ項目が受け持つ範囲と、そのサブ項目だけのことを書いてください。",
+    "      - 要件の守る条件、対象外、決まっていない点と、設計の `summary`、`approach`、影響の範囲、当てはまる節、決まっていない点は、サブ項目の実装に、ファクトリーが渡します。サブ項目の説明には、写さずに、そのサブ項目が受け持つ範囲と、そのサブ項目だけのことを書いてください。",
     // 理由: 変えるファイルの一覧は、どのサブ項目の分かが分からないので、サブ項目の実装に渡さないため。
     // 消してよい条件: サブ項目ごとの変えるファイルを、別の欄で受け取るようになったとき。
     "      - `files` は渡さないので、そのサブ項目が変えるファイルを、サブ項目の説明に書いてください。",
-    `      - ファクトリーは、サブ項目の説明に、受け持つ受け入れ条件と、設計の \`summary\` と \`approach\` を足して、1つの説明にまとめます。まとめた説明は、${childItemLimit}文字までです。\`approach\` は、どのサブ項目の説明にも全文が入ります。\`approach\` とサブ項目の説明が、それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
+    // 理由: 書かないと、受け持つ受け入れ条件が多いサブ項目で、まとめた説明が上限を超え、答えを書き直させることになるため。
+    // 消してよい条件: 受け入れ条件を、サブ項目の説明に足さなくなったとき。
+    `      - ファクトリーは、サブ項目の説明に、受け持つ受け入れ条件を足して、1つの説明にまとめます。まとめた説明は、${DESCRIPTION_MAX_LENGTH}文字までです。それぞれの上限の内側でも、合計で超えることがあるので、短く書いてください。`,
     `    - \`criteria\`: サブ項目が受け持つ受け入れ条件の番号の並び。要件の受け入れ条件を、上から1行ずつ、1から${criteriaCount}まで数えた番号です。1件以上書いてください。どの番号も、ちょうど1つのサブ項目が受け持ちます。`,
     "    - `order`: サブ項目の順番。1からサブ項目の件数まで、1つずつ付けます。",
     "    - `dependsOn`: サブ項目が頼る、前のサブ項目の `order` の並び。自分より小さい番号だけを書けます。頼るサブ項目がなければ、空にしてください。",
@@ -362,8 +359,7 @@ const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
 const CHILD_FIELDS: Partial<Record<DesignField, string>> = {
   childTitle: "題",
   childDescription: "説明",
-  childItemDescription:
-    "、`summary` と `approach` と受け入れ条件も入れてまとめた説明",
+  childItemDescription: "、受け入れ条件も入れてまとめた説明",
 };
 
 function exceededText(exceeded: ExceededDesignLimit): string {

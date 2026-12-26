@@ -507,10 +507,7 @@ describe("readDesign with a split", () => {
 });
 
 describe("overlongChildItems", () => {
-  const item = {
-    acceptanceCriteria: ["A", "B", "C"],
-    parent: { title: "Search the posts" },
-  };
+  const item = { acceptanceCriteria: ["A", "B", "C"] };
   const design = { ...DRAFT, split: SPLIT };
   // 2件目のサブ項目の、組み立てた説明の長さ。1件目より長くなるように、説明を足してある。
   const longSecond = {
@@ -520,8 +517,7 @@ describe("overlongChildItems", () => {
   const children = [CHILD, longSecond];
   const long = { ...design, split: { children, noSplitReason: "" } };
   const length =
-    childDescription({ ...item, child: longSecond, children, design: long })
-      .length -
+    childDescription({ ...item, child: longSecond }).length -
     500 * ("👨‍👩‍👧".length - 1);
 
   test("accepts a child whose whole description is exactly at the limit, counted as the user sees it", () => {
