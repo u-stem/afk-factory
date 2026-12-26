@@ -514,6 +514,13 @@ function WorkItemRoute() {
     // 使う値だけを受け取る。マッチをまるごと受け取ると、読み直しのたびに変わる時刻なども含み、毎回描き直すため。
     select: ({ loaderData, search }) => ({ loaderData, at: search.at }),
   });
+  // この枠は、子のルートを描かない(`Outlet` を置かない)ので、ログを読めなかったことも、ここで伝える。伝えないと、「ログがない」に見えるため。
+  const logError = useRouterState({
+    select: ({ matches }) =>
+      matches.find(({ routeId }) => routeId === workItemLogRoute.id)?.error,
+    structuralSharing: false,
+  });
+  if (logError !== undefined) throw logError;
   const navigate = workItemRoute.useNavigate();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限と、次に PR を確かめる時刻だけを取り出して渡す。
   return (
@@ -803,7 +810,7 @@ const statsFailuresRoute = createRoute({
 // 改善案の画面。期間で絞らず、すべての期間の案を読む。
 // 画面を開くたびと、読み直しのたびに、毎回読む。使い回さない。案の扱いを変えた直後の読み直しで、前の扱いを返さないため。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
-// 開くときの失敗は、この画面のエラーの画面になり、そこから読み直せる。
+// 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(() => fetchProposals());
 
 const proposalsRoute = createRoute({

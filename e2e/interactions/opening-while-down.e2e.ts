@@ -9,13 +9,19 @@
 import { expect, test } from "@e2e/fixtures";
 import type { Page } from "@playwright/test";
 
+import { LIVE_POLLING_INTERVAL_MS } from "@/client/features/factory/lib/live-polling";
+import { UPDATE_OUTAGE_LIMIT_MS } from "@/client/features/factory/lib/update-outage";
+import { UNREACHABLE_WAIT_MS } from "@/client/lib/reachable-retry";
 import type { Factory } from "@/shared/api-types";
 
 const ERROR = "問題が発生しました";
 const WAITING = "更新が終わったら開きます";
 
-// 前の画面のまま待つ長さ(10秒)に、読み直しの間隔(5秒)の余裕を足した長さ。
-const GIVES_UP_MS = 15_000;
+// 前の画面のまま待つのを、やめるまでの長さ。
+const GIVES_UP_MS = UNREACHABLE_WAIT_MS;
+const RELOAD_MS = LIVE_POLLING_INTERVAL_MS;
+// サーバーが戻らないとみなすまでの長さ。
+const LOST_MS = UPDATE_OUTAGE_LIMIT_MS;
 
 // 落とした要求はブラウザが、画面を開けなかったことはルーターが、コンソールに書く。
 test.use({
@@ -75,7 +81,15 @@ async function watchForError(page: Page) {
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
+// 前の画面のまま待っていること。
+async function expectWaiting(page: Page) {
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(heading(page)).toHaveText("作業項目");
+}
+
 async function openList(page: Page) {
+  // 長い待ちを、時計を進めて確かめるため。進めない間は、ふつうに進む。
+  await page.clock.install();
   await page.goto("/auto");
   await expect(heading(page)).toHaveText("作業項目");
   const row = page.getByRole("main").locator('a[href^="/items/"]').first();
@@ -117,11 +131,10 @@ test.describe("while an update stops the server", () => {
     server.stop();
 
     await row.click();
-    await expect(page.getByRole("progressbar")).toBeVisible();
-    await expect(heading(page)).toHaveText("作業項目");
+    await expectWaiting(page);
     server.start();
 
-    await expect(heading(page)).not.toHaveText("作業項目", { timeout: 3000 });
+    await expect(heading(page)).not.toHaveText("作業項目");
     await expect(page).toHaveURL(/\/items\//);
     await neverFails();
   });
@@ -133,25 +146,93 @@ test.describe("while an update stops the server", () => {
     server.stop();
 
     await row.click();
-    await expect(heading(page)).toHaveText(WAITING, { timeout: GIVES_UP_MS });
+    await expectWaiting(page);
+    await page.clock.fastForward(GIVES_UP_MS);
+    await expect(heading(page)).toHaveText(WAITING);
     server.start();
+    await page.clock.fastForward(RELOAD_MS);
 
-    await expect(heading(page)).not.toHaveText(WAITING, {
-      timeout: GIVES_UP_MS,
-    });
+    await expect(heading(page)).not.toHaveText(WAITING);
     await expect(heading(page)).toBeFocused();
     await neverFails();
   });
+
+  test("a server that does not come back ends in the error page", async ({
+    page,
+  }) => {
+    const server = await serverOf(page, update);
+    const row = await openList(page);
+    server.stop();
+    await row.click();
+    await expectWaiting(page);
+    await page.clock.fastForward(GIVES_UP_MS);
+    await expect(heading(page)).toHaveText(WAITING);
+    // 更新で止まっているとみなすのは、続けて2回失敗してからである。
+    await expect(async () => {
+      await page.clock.fastForward(RELOAD_MS);
+      await page.clock.fastForward(LOST_MS);
+      await expect(heading(page)).toHaveText(ERROR, { timeout: 1000 });
+    }).toPass();
+  });
+
+  test("the log of an item opened before waits too, and never claims to be empty", async ({
+    page,
+  }) => {
+    const server = await serverOf(page, update);
+    const row = await openList(page);
+    await row.click();
+    await expect(heading(page)).not.toHaveText("作業項目");
+    const title = await heading(page).innerText();
+    server.stop();
+
+    await page.getByRole("link", { name: "作業ログ", exact: true }).click();
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await expect(heading(page)).toHaveText(title);
+    await page.clock.fastForward(GIVES_UP_MS);
+
+    await expect(heading(page)).toHaveText(WAITING);
+    server.start();
+    await page.clock.fastForward(RELOAD_MS);
+    await expect(heading(page)).toHaveText(title);
+  });
 });
 
-test("an item never opened ends in the error page when no update explains the silence", async ({
-  page,
-}) => {
-  const server = await serverOf(page, { kind: "current" });
-  const row = await openList(page);
-  server.stop();
+test.describe("when no update explains the silence", () => {
+  test("an item never opened waits as long, then ends in the error page", async ({
+    page,
+  }) => {
+    const server = await serverOf(page, { kind: "current" });
+    const row = await openList(page);
+    server.stop();
 
-  await row.click();
+    await row.click();
+    await expectWaiting(page);
+    await page.clock.fastForward(GIVES_UP_MS - 2000);
+    // 次の確かめ(0.5秒ごと)が済むまで待っても、まだ待っている。
+    await page.waitForTimeout(700);
+    await expectWaiting(page);
+    await page.clock.fastForward(2000);
 
-  await expect(heading(page)).toHaveText(ERROR, { timeout: GIVES_UP_MS });
+    await expect(heading(page)).toHaveText(ERROR);
+  });
+
+  test("pressing the item again while it waits does not end the wait", async ({
+    page,
+  }) => {
+    const server = await serverOf(page, { kind: "current" });
+    const row = await openList(page);
+    const neverFails = await watchForError(page);
+    server.stop();
+
+    await row.dblclick();
+    await expectWaiting(page);
+    await row.click();
+    // 確かめ(0.5秒ごと)を2回またぐ。
+    await page.waitForTimeout(1200);
+    await expectWaiting(page);
+    server.start();
+
+    await expect(heading(page)).not.toHaveText("作業項目");
+    await neverFails();
+  });
 });

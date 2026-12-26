@@ -15,30 +15,24 @@ export const UNREACHABLE_WAIT_MS = 10 * 1000;
  * サーバーにつながらなかった読み出しを、つながるまで、間を置いてやり直す関数を作る。
  *
  * サーバーが答えた失敗(500 など)では、やり直さない。待っても直らないため。
+ * 移動が取り消されても、途中ではやめない。待つ間に同じリンクをもう一度押すと、ルーターは前の移動を取り消すが、読み込みは新しく始めず、前の読み込みの結果を使うため。
  *
  * @param deps.now 今の時刻(ミリ秒)を返す関数。
  * @param deps.sleep 渡した長さ(ミリ秒)だけ待つ関数。
- * @returns 読む関数と、移動が取り消されたことを伝える合図を受け取り、読めた値を返す関数。
- *   `UNREACHABLE_WAIT_MS` を過ぎるか、移動が取り消されたら、最後の失敗を投げる。
+ * @returns 読む関数を受け取り、読めた値を返す関数。`UNREACHABLE_WAIT_MS` を過ぎたら、最後の失敗を投げる。
  */
 export function createReachableRetry(deps: {
   readonly now: () => number;
   readonly sleep: (ms: number) => Promise<void>;
 }) {
-  return async <T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> => {
+  return async <T>(read: () => Promise<T>): Promise<T> => {
     const deadline = deps.now() + UNREACHABLE_WAIT_MS;
     for (;;) {
       await deps.sleep(UNREACHABLE_RETRY_MS);
       try {
         return await read();
       } catch (error) {
-        if (
-          !isServerUnreachable(error) ||
-          signal.aborted ||
-          deps.now() >= deadline
-        ) {
-          throw error;
-        }
+        if (!isServerUnreachable(error) || deps.now() >= deadline) throw error;
       }
     }
   };

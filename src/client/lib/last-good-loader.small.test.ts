@@ -131,13 +131,9 @@ function reloadSafe(
 
 const A = { id: "a", name: "ブログ" };
 const B = { id: "b", name: "ストア" };
-const CONTEXT = {
-  route: { id: "item" },
-  abortController: new AbortController(),
-} as const;
-const ENTER = { ...CONTEXT, cause: "enter" } as const;
-const STAY = { ...CONTEXT, cause: "stay" } as const;
-const PRELOAD = { ...CONTEXT, cause: "preload" } as const;
+const ENTER = { cause: "enter", route: { id: "item" } } as const;
+const STAY = { cause: "stay", route: { id: "item" } } as const;
+const PRELOAD = { cause: "preload", route: { id: "item" } } as const;
 const UNREACHABLE = "The request did not reach the server";
 
 describe("createReloadSafeLoader", () => {
@@ -343,6 +339,23 @@ describe("createReloadSafeLoader", () => {
       const { load, waits } = reloadSafe(["down", "down", "down", A]);
       await load("a", ENTER).catch(() => undefined);
       await load("a", ENTER);
+
+      expect(waits).toEqual(["wait", "wait"]);
+    });
+
+    test("waits again for a screen it gave up on after another one was shown", async () => {
+      const { load, waits } = reloadSafe([
+        B,
+        "down",
+        "down",
+        "down",
+        "down",
+        A,
+      ]);
+      await load("b", ENTER);
+      await load("a", STAY).catch(() => undefined);
+      await load("b", STAY);
+      await load("a", STAY);
 
       expect(waits).toEqual(["wait", "wait"]);
     });

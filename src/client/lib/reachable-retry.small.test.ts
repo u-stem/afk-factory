@@ -26,13 +26,11 @@ function retryOnClock() {
   return { retry, slept };
 }
 
-const OPEN = new AbortController().signal;
-
 describe("createReachableRetry", () => {
   test("waits before it asks again", async () => {
     const { retry, slept } = retryOnClock();
 
-    await retry(async () => "read", OPEN);
+    await retry(async () => "read");
 
     expect(slept).toEqual([UNREACHABLE_RETRY_MS]);
   });
@@ -44,7 +42,7 @@ describe("createReachableRetry", () => {
     const answer = await retry(() => {
       turn += 1;
       return turn < 3 ? unreachable() : Promise.resolve("read");
-    }, OPEN);
+    });
 
     expect(answer).toBe("read");
   });
@@ -52,7 +50,7 @@ describe("createReachableRetry", () => {
   test("gives up after the limit", async () => {
     const { retry, slept } = retryOnClock();
 
-    await retry(unreachable, OPEN).catch(() => undefined);
+    await retry(unreachable).catch(() => undefined);
 
     expect(slept.length * UNREACHABLE_RETRY_MS).toBe(UNREACHABLE_WAIT_MS);
   });
@@ -60,9 +58,7 @@ describe("createReachableRetry", () => {
   test("throws the failure when it gives up", async () => {
     const { retry } = retryOnClock();
 
-    const error = await retry(unreachable, OPEN).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await retry(unreachable).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(RequestFailure);
   });
@@ -72,17 +68,7 @@ describe("createReachableRetry", () => {
 
     await retry(async () => {
       throw new RequestFailure("Failed to load: 500");
-    }, OPEN).catch(() => undefined);
-
-    expect(slept).toHaveLength(1);
-  });
-
-  test("stops when the move was cancelled", async () => {
-    const { retry, slept } = retryOnClock();
-    const move = new AbortController();
-    move.abort();
-
-    await retry(unreachable, move.signal).catch(() => undefined);
+    }).catch(() => undefined);
 
     expect(slept).toHaveLength(1);
   });

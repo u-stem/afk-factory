@@ -42,7 +42,7 @@ export type LoadCause = "enter" | "stay" | "preload";
  *
  * 更新の間に行き来するのは、直前に見ていた画面である。開いたままのタブのメモリーを増やし続けないよう、古いものから忘れる。
  */
-export const RECENT_SCREENS = 50;
+export const RECENT_SCREENS = 20;
 
 /**
  * 画面の loader を、サーバーが止まっている間も、読み直しの失敗でも、画面をエラーに替えないように包む。
@@ -69,20 +69,19 @@ export const RECENT_SCREENS = 50;
  * @param options.isMissing 読めた値が、ない項目の答えか。省くと、ない答えはない。
  * @param options.report 画面のルート(`route.id`)ごとに、覚えた値で答えているかを知らせる。読めたときと投げるときは false、覚えた値で答えたときは true。
  * @param options.retry サーバーにつながらなかった読み出しを、つながるまでやり直す関数(`createReachableRetry`)。
- * @returns 入力と、ルーターの loader の引数(`cause`、`route`、`abortController`)を受け取り、値を返す関数。
+ * @returns 入力と、ルーターの loader の引数(`cause` と `route`)を受け取り、値を返す関数。
  */
 export function createReloadSafeLoader<I, T>(options: {
   read: (input: I) => Promise<T>;
   keyOf: (input: I) => string;
   isMissing?: (value: T) => boolean;
   report: (routeId: string, stale: boolean) => void;
-  retry: (read: () => Promise<T>, signal: AbortSignal) => Promise<T>;
+  retry: (read: () => Promise<T>) => Promise<T>;
 }): (
   input: I,
   context: {
     readonly cause: LoadCause;
     readonly route: { readonly id: string };
-    readonly abortController: { readonly signal: AbortSignal };
   },
 ) => Promise<T> {
   const recent = createRecent<T>(RECENT_SCREENS);
@@ -92,7 +91,7 @@ export function createReloadSafeLoader<I, T>(options: {
   let gaveUpOn: string | null = null;
   let generation = 0;
 
-  return async (input, { cause, route, abortController }) => {
+  return async (input, { cause, route }) => {
     if (cause === "preload") return options.read(input);
     generation += 1;
     const mine = generation;
@@ -133,6 +132,7 @@ export function createReloadSafeLoader<I, T>(options: {
       if (previous !== undefined) {
         if (isLatest()) {
           shown = key;
+          gaveUpOn = null;
           options.report(route.id, true);
         }
         return previous.value;
@@ -143,7 +143,7 @@ export function createReloadSafeLoader<I, T>(options: {
       }
     }
     try {
-      return accept(await options.retry(read, abortController.signal));
+      return accept(await options.retry(read));
     } catch (error) {
       refuse(error);
       throw error;
