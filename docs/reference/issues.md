@@ -483,6 +483,7 @@ Markdown には、描くと見えない文を書く方法が多くあります�
   - 大きさが0の画像は、残りません
 - 動画と音声は、残りません
 - 数式と図は、`(math not included)`、`(diagram not included)` になります
+  - 中身が要るときは、元の Issue を見てください
 - 片方の配色でだけ見えるリンクは、`(content for one color scheme not included)` になります
   - 住所の末尾が、`#gh-dark-mode-only` か `#gh-light-mode-only` のリンクです
   - あなたの画面では、見えていないことがあるためです

@@ -140,9 +140,13 @@ const SCHEME_MARKER = "(content for one color scheme not included)";
 // GitHub の CSS が、もう片方の配色で隠す `href` の末尾の印。
 const SCHEME_MARK = /#gh-(?:dark|light)-mode-only$/;
 
-function markerOf({ tag, classes, attributes }: Element): string | undefined {
+function markerOf(node: Element): string | undefined {
+  const { tag, classes, attributes } = node;
   if (tag === "math-renderer") return MATH_MARKER;
-  if (SCHEME_MARK.test(attributes.get("href") ?? "")) return SCHEME_MARKER;
+  // GitHub が見出しに付ける戻りのリンクは、見出しの文によっては印と同じ住所になる。中身がないので、代わりの文も出さない。
+  if (SCHEME_MARK.test(attributes.get("href") ?? "") && !isDropped(node)) {
+    return SCHEME_MARKER;
+  }
   return classes.includes("js-render-needs-enrichment")
     ? DIAGRAM_MARKER
     : undefined;
@@ -851,7 +855,7 @@ function blocksOf(nodes: readonly Node[], language: string): readonly Block[] {
  * ほかの要素は、中の文だけを出す。属性は、リンクと画像の住所、一覧の始まりの番号、チェック、コードの言語のほかは出さない。
  * 動画、音声、`svg`、読み上げ専用の文、GitHub が足した操作の部品は、中身ごと捨てる。
  * 大きさが0の画像と、文が空白だけのリンクの住所は、出さない。
- * 描いた式と図は、元の書き方を写さず、代わりの文を出す。
+ * 描いた式と図と、片方の配色でだけ見えるリンクは、中身を写さず、代わりの文を出す。
  * 文のうち、Markdown や HTML に読める書き方は逃がす。見えていた文が、描き直したときに消えないようにするため。
  * 見えない文字は除く。時間は、入力の長さと、入れ子の深さ(上限は32)の積に比例する。
  *
@@ -866,6 +870,7 @@ export function markdownOfRenderedHtml(html: string): string {
  * GitHub が描いた本文の HTML から、見える画像の住所を、出る順に取り出す。
  *
  * 見えるかの決まりは、`markdownOfRenderedHtml` が画像の印を出す決まりと同じである。
+ * 片方の配色でだけ見えるリンクの中の画像だけは、印を出さないが、替わりうる画像として含める。
  * 鍵と `#` の後ろを除いて同じ住所は、1枚にまとめる。GitHub が描いた絵文字の画像は、添付でも、書き手が載せた画像でもないので、含めない。
  *
  * @param html GraphQL の `bodyHTML`。

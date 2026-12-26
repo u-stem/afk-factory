@@ -89,6 +89,10 @@ describe("markdownOfRenderedHtml: what GitHub does not show", () => {
     ["screen reader text", `a<span class="sr-only">Loading</span>b`],
     ["visually hidden text", `a<span class="visually-hidden">Loading</span>b`],
     ["heading anchor", `a<a class="anchor" href="#x">link</a>b`],
+    [
+      "heading anchor with the mark of a color scheme",
+      `a<a class="anchor" href="#gh-dark-mode-only">link</a>b`,
+    ],
     ["footnote back link", `a<a href="#x" data-footnote-backref="">↩</a>b`],
     ["comment", "a<!-- hidden -->b"],
     ["field", `a<input type="text" value="alpha3">b`],

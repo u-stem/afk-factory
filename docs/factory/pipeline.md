@@ -328,6 +328,7 @@ Issue の本文にある、GitHub に添付された画像を、項目と一緒�
 - 見える画像を、本文に出る順に数える
   - 大きさが0の画像と、GitHub が描いた絵文字の画像は、数えない
   - 同じ住所は、1枚と数える
+    - 期限のある鍵と、`#` の後ろの違いは、比べない
   - 取り出す関数の SSOT は、`imageAddressesOfRenderedHtml` である
     - 置き場は、`src/server/infrastructure/markdown/rendered-html.ts` である
 - 取りに行くのは、GitHub が添付された画像を置く、次の住所だけである
