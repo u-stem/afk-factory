@@ -65,7 +65,7 @@ export function HeaderBar({ children }: { children: ReactNode }) {
       className={cn(
         "relative flex h-14 shrink-0 items-center px-3 md:rounded-t-xl",
         "has-data-pins-header:sticky has-data-pins-header:top-(--header-top) has-data-pins-header:z-20 has-data-pins-header:bg-background",
-        "has-data-pins-header:before:absolute has-data-pins-header:before:inset-x-0 has-data-pins-header:before:-top-0.5 has-data-pins-header:before:-z-1 has-data-pins-header:before:h-4 has-data-pins-header:before:bg-background md:before:rounded-t-xl",
+        "has-data-pins-header:before:absolute has-data-pins-header:before:inset-x-0 has-data-pins-header:before:-top-0.5 has-data-pins-header:before:-z-1 has-data-pins-header:before:h-4 has-data-pins-header:before:bg-background md:has-data-pins-header:before:rounded-t-xl",
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0",
       )}
     >
@@ -78,7 +78,7 @@ export function HeaderBar({ children }: { children: ReactNode }) {
  * 上の帯が留まる画面で、本文の領域の上の余白と、枠の上の角を、流しても同じ姿に保つ。本文の領域の先頭に置く。
  *
  * 帯より上へ流れた本文を、外側の地の色で隠し、枠の上の線と角丸を描く。置かないと、余白に本文が透け、枠の上が流れて消える。
- * 影を枠の外へ広げて塗り、上だけを見せるよう切る。角丸の外側も、一緒に塗れるため。余白では、枠の左右の影も隠すよう、少し広く塗る。
+ * 影を枠の外へ広げて塗り、上の余白と角の高さだけを見せるよう切る。角丸の外側も、一緒に塗れるため。枠の左右の影も隠すよう、左右へ少し広く塗る。
  * 角の外側には、枠の影(`shadow-sm`)も、角丸に沿って描き直す。描かないと、枠の左右の影が、角の丸みを無視して、まっすぐ上へ伸びて見える。
  * 影が下端で薄くならないよう、角より長く作って、角の少し下で切る。その下は、枠そのものの影につながる。
  * 線は、本文の地の色の上に、枠の線(`border-border/60`)を重ねて描く。線の色は半透明なので、下を流れる本文が透けないようにするため。

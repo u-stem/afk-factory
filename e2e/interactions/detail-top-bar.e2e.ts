@@ -1,6 +1,7 @@
 /**
  * 詳細の上の帯が、スクロールしても、同じ中身のまま同じ場所に残ることと、狭い幅で操作を「…」に移すことを確かめる。
  *
+ * 帯の上に、流れる本文が透けないことも確かめる。
  * 帯に隠れて困るもの(目次から移った見出し、キーボードで選んだ要素)が、帯の下に入らないことも確かめる。
  * 決まりの SSOT は docs/ui/detail.md の「上の帯」と「状態の操作」にある。
  */
@@ -155,6 +156,12 @@ for (const deviceScaleFactor of [1.8, 2, 2.2]) {
         ).toString("base64");
       const margin = 280;
       const texts = [370, 450, 530];
+      // 比べる場所が、余白と本文の列に当たっていること。列の位置が変わったら、上の値を直す。
+      const column = await page
+        .getByRole("heading", { level: 1 })
+        .boundingBox();
+      expect(column?.x).toBeGreaterThanOrEqual(margin + 80);
+      expect(column?.x).toBeLessThanOrEqual(370);
 
       // 1行の文字が通り過ぎる間、少しずつ流す。透けていれば、文字のある所だけ、余白の所と絵が変わる。
       for (let top = 300; top < 330; top += 2) {
