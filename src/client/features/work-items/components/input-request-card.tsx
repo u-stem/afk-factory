@@ -431,7 +431,7 @@ function CardBody({
         inert={!present}
         className="rounded-lg border border-border bg-muted/40 px-4 py-4 text-sm"
       >
-        {/* 見出しは目には出さない。同じ「入力待ち」を、右の欄の状態が言うため。領域の名前と、読み上げの見出しの段としては残す。 */}
+        {/* 見出しは目には出さない。同じ「入力待ち」を、見出しの上の状態のラベルが言うため。領域の名前と、読み上げの見出しの段としては残す。 */}
         {/* 答えた後にフォーカスを受けるので、Tab では止まらないフォーカスの先にする。 */}
         <h2
           ref={headingRef}

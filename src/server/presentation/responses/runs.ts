@@ -253,9 +253,9 @@ export function toRunResponse(run: ListedRun) {
     reviewPostState: run.reviewPost?.post?.state ?? null,
     // push した変更の大きさと、人の確認が要る変更の種類(`reason` は、種類の日本語の理由)。画面の変更はまだなく、`afkctl show` と MCP の入口が読む。残していない実行は null。
     changeSummary: toChangeSummaryResponse(run.changeSummary),
-    // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の右の欄の「危険度」と、`afkctl show` が読む。決めていない実行は null。
+    // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の状況のタブの回と、`afkctl show` が読む。決めていない実行は null。
     risk: toRiskResponse(run.risk),
-    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。画面の右の欄の「危険度」の下の1行と、`afkctl show` が読む。頼んでいない実行は null。
+    // PR を作った実行が、PR 後のレビューを自動で頼んだ理由(`code` は鍵、`reason` は日本語の短い名前)。ファクトリーが固定の決まりで決めた値である。`afkctl show` が読む。画面は、頼んだレビューへのリンクだけを出す。頼んでいない実行は null。
     autoReview:
       run.autoReviewReasons === null
         ? null

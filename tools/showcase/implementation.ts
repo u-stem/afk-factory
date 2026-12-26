@@ -19,7 +19,7 @@ const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
 
 const STORE_WEB = "acme/store-web";
 
-// 実行が push した変更の要約。画面の右の欄の「変更」の行と、危険度の行に写る。
+// 実行が push した変更の要約。離席から戻ったときの要約の、変更の大きさに写る。
 const SMALL_CHANGE: ChangeSummary = {
   fileCount: 3,
   addedLines: 48,
@@ -163,7 +163,7 @@ export async function seedImplementation(
         summary: LARGE_CHANGE,
         risk: HIGH_RISK,
       }),
-      // 危険度が高く、大きい変更なので、PR 後のレビューを自動で頼んだ実行にする。右の欄の「危険度」の下に写る。
+      // 危険度が高く、大きい変更なので、PR 後のレビューを自動で頼んだ実行にする。画面には写らず、`afkctl show` が出す。
       autoReviewReasons: ["high_risk", "many_lines"],
       // 右の欄の「PR」の下に、見てほしい点の数が写る。
       prBody: [

@@ -170,6 +170,7 @@ const ITEM_COLUMNS = {
   patternHardToUndo: workItems.patternHardToUndo,
   patternJudgedAt: workItems.patternJudgedAt,
   textUpdatedAt: workItems.textUpdatedAt,
+  finishedAt: workItems.finishedAt,
   startAfter: workItems.startAfter,
   recording: workItems.recording,
   createdAt: workItems.createdAt,

@@ -1,6 +1,8 @@
 import { ArrowUpRightIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
+import { cn } from "@/client/lib/utils";
+
 /**
  * 新しいタブで開く、外のページへのリンク。一覧の行や、詳細の属性に置く。
  *
@@ -9,13 +11,16 @@ import type { ComponentProps, ReactNode } from "react";
  * 文字の大きさは、置く場所から受け継ぐ。詳細の属性で、ほかの値と大きさを揃えるため。
  *
  * 右上への矢印と、読み上げだけの「(新しいタブで開く)」を添える。
+ * `quietArrow` では、矢印を、ポインターを乗せたときと、キーボードで選んだときだけ見せる。場所は空けておくので、文字は動かない。
+ * 行き先がラベルで分かり、矢印のないリンクと縦に並ぶ所(詳細の右の欄)で使う。
  * `data-*` などの属性は、そのまま `a` に渡す。
  */
 export function ExternalLink({
   href,
+  quietArrow = false,
   children,
   ...rest
-}: { href: string; children: ReactNode } & Omit<
+}: { href: string; quietArrow?: boolean; children: ReactNode } & Omit<
   ComponentProps<"a">,
   "href" | "target" | "rel" | "className" | "children"
 >) {
@@ -25,12 +30,16 @@ export function ExternalLink({
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex min-w-0 items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group/external inline-flex min-w-0 items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       {children}
       <ArrowUpRightIcon
         aria-hidden="true"
-        className="size-3 shrink-0 text-muted-foreground"
+        className={cn(
+          "size-3 shrink-0 text-muted-foreground",
+          quietArrow &&
+            "opacity-0 transition-opacity group-hover/external:opacity-100 group-focus-visible/external:opacity-100",
+        )}
       />
       <span className="sr-only">(新しいタブで開く)</span>
     </a>

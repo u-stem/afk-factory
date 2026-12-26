@@ -159,7 +159,7 @@ import {
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
 
-// 属性の見出し。画面の詳細の右の欄と同じ言葉と順である(`shared/work-item-labels`)。「画面」の行は、`afkctl show` だけにある。
+// 属性の見出し。画面の詳細と同じ言葉である(`shared/work-item-labels`)。画面が行にしないものも、端末では1行ずつ出す。「画面」の行は、`afkctl show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
 
 // ごみ箱のサブ項目に添える文字。サブ項目の進み具合では、完了していないサブ項目として数える。
@@ -345,7 +345,7 @@ function attributes(
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }
-  // マージした PR の、マージのコミットの CI の様子は、画面の「マージ後」の行と同じ文を出す。
+  // マージした PR の、マージのコミットの CI の様子。画面では、状態のラベルと知らせの帯が伝える。
   // CI が失敗したか終わらないときは、人が確かめて完了にできるので、完了にするコマンドを添える。
   if (detail.postMerge !== null) {
     add(LABELS.postMerge, postMergeValue(detail.postMerge));
@@ -375,7 +375,7 @@ function attributes(
       ]);
     }
   }
-  // ファクトリーが作った PR のレビューの項目。番号と、画面の「レビュー」の行と同じ状態の文を出す。
+  // ファクトリーが作った PR のレビューの項目。番号と状態を出す。画面の「レビュー」の行は、番号だけでは困るときだけ、文を添える(`reviewNoteOf`)。
   if (detail.review !== null) {
     add(
       LABELS.review,
@@ -423,7 +423,7 @@ function attributes(
       },
     ]);
   }
-  // 設計で分けたサブ項目の親と、サブ項目に分けた親のサブ項目(順番の順)。画面の「親」の行と同じく、「追加元」の後、「元の項目」の前に置く。2つ目のサブ項目からは、見出しを空にして並べる。
+  // 設計で分けたサブ項目の親と、サブ項目に分けた親のサブ項目(順番の順)。「追加元」の後、「元の項目」の前に置く。2つ目のサブ項目からは、見出しを空にして並べる。
   if (detail.parent !== null) add(LABELS.parent, linkText(detail.parent));
   if (detail.split !== null) {
     const progress =
@@ -1960,7 +1960,7 @@ function issueLeftoverLines(
 /**
  * 作業項目1件の説明と、実行の履歴を、読む形にする。
  *
- * 属性は画面の詳細の右の欄と同じ言葉と順で、「追加元」は画面以外から足した項目だけに出す。
+ * 属性は画面の詳細と同じ言葉で、「追加元」は画面以外から足した項目だけに出す。
  * 説明は、左に線を引く。サーバーの値は、洗った型(`Safe`)でだけ受ける。
  * 調査とレビューの項目は、説明の後ろに、結果を出す(`resultLines`)。
  * 実行の表の後ろに、修正の実行が依頼に返した答えを、依頼と一緒に出す(`replyLines`)。

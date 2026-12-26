@@ -150,7 +150,7 @@ export const SEED_PRODUCTS: readonly {
 /**
  * MCP の入口(`add_work_item`)から、保留で足す見本の作業項目。
  *
- * 詳細の画面の「追加元」の行を見せる。
+ * 入口の名前は、詳細の画面には出ない。`afkctl show` の「追加元」の行で見せる。
  * プロダクトは付けない。プロダクトのページの件数と順位に、手を触れないため。
  */
 export const MCP_WORK_ITEM = {

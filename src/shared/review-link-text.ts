@@ -26,8 +26,13 @@ const WAIT_STATE_TEXTS = {
   rereview_pending: "再レビュー待ち",
 } as const satisfies Record<FindingFixWait, string>;
 
-// 指摘の件数。分からなければ言わない。
-function findingsText(count: number | null): string | undefined {
+/**
+ * 指摘の件数の文。
+ *
+ * @param count 指摘の件数。分からなければ null。
+ * @returns 例: 「指摘5件」「指摘なし」。分からなければ undefined。
+ */
+export function findingsText(count: number | null): string | undefined {
   if (count === null) return undefined;
   return count === 0 ? "指摘なし" : `指摘${count}件`;
 }

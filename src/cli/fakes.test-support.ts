@@ -303,6 +303,7 @@ export function detail(
     description: "",
     source: "ui",
     status: "todo",
+    finishedAt: null,
     productId: null,
     repository: null,
     startBlocker: null,

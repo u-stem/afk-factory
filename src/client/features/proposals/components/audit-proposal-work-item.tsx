@@ -13,7 +13,7 @@ import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
-// 結んだ項目の番号のリンクの見た目。作業項目の詳細の、属性の行のリンクと同じにする(`detail-linked-properties.tsx`)。
+// 結んだ項目の番号のリンクの見た目。作業項目の詳細の、属性の行のリンクと同じにする(`detail-properties.tsx`)。
 // 機能は、ほかの機能を import できないので、同じ class を、ここにも持つ。
 const ITEM_LINK_CLASS_NAME =
   "min-w-0 rounded-sm font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";

@@ -4,12 +4,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   Property,
+  PropertyList,
   RevealedProperty,
 } from "@/client/features/work-items/components/detail-property-row";
 
 function ddCount(html: string): number {
   return (html.match(/<dd\b/g) ?? []).length;
 }
+
+describe("PropertyList", () => {
+  test("gives the labels a width that no label changes", () => {
+    expect(
+      renderToStaticMarkup(
+        <PropertyList>
+          <Property label="種別">値</Property>
+        </PropertyList>,
+      ),
+    ).toContain("grid-cols-[5em_minmax(0,1fr)]");
+  });
+});
 
 describe("Property", () => {
   test("pairs the label with one value", () => {

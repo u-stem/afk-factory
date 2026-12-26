@@ -306,6 +306,7 @@ describe("createSqliteWorkItemRepository", () => {
       position: 0,
       effectiveProductId: null,
       splitChild: false,
+      finishedAt: null,
     });
   });
 
@@ -755,6 +756,7 @@ describe("createSqliteWorkItemRepository", () => {
       position: 3,
       effectiveProductId: null,
       splitChild: false,
+      finishedAt: null,
     });
   });
 
@@ -2295,6 +2297,14 @@ describe("finished items", () => {
       ).toEqual([[status, at(1)]]);
     },
   );
+
+  test("reads the finish time back with the item", () => {
+    addFinished("item-a", at(1));
+
+    expect(
+      createSqliteWorkItemRepository(db).findById("item-a")?.finishedAt,
+    ).toEqual(at(1));
+  });
 
   test("returns true after finishing an item", () => {
     addInReview("item-a");

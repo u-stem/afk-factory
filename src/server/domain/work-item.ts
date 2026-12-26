@@ -563,6 +563,11 @@ export type WorkItem = NewWorkItem & {
    */
   readonly splitChild?: boolean;
   /**
+   * 完了か中止になった時刻。終わっていなければ null。保存先が、状態の移り変わりと一緒に書く。作るときは持たない。
+   * 省くと、null と同じ。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly finishedAt?: Date | null;
+  /**
    * 効いているプロダクトの ID。生きているプロダクトなら `productId` と同じで、消したプロダクトなら null(未定)。
    *
    * 画面と API は、こちらを使う。`productId` は生の値で、変更の比べに使う。
@@ -594,6 +599,7 @@ export type WorkItemSummary = Omit<
   | "patternHardToUndo"
   | "patternJudgedAt"
   | "textUpdatedAt"
+  | "finishedAt"
   | "recording"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
@@ -727,6 +733,13 @@ function optionalText(field: string, text: string, max: number): FieldError[] {
 
 function invalidValue(field: string): FieldError[] {
   return [{ field, code: "invalid_value" }];
+}
+
+// 日時が壊れていれば(読めない値なら)誤りにする。ない日時(null)は、誤りではない。
+function invalidDate(field: string, value: Date | null): FieldError[] {
+  return value !== null && Number.isNaN(value.getTime())
+    ? invalidValue(field)
+    : [];
 }
 
 function locked(field: string): FieldError[] {
@@ -1543,13 +1556,12 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       : undefined;
   const patternJudgedAt = stored.patternJudgedAt ?? null;
   const textUpdatedAt = stored.textUpdatedAt ?? null;
+  const finishedAt = stored.finishedAt ?? null;
   // `restore` は一覧と共用で、一覧の行は更新日時を持たないので、ここで足して確かめる。
   // パターンと、その選び手と判断の印も一覧の行は持たないので、ここで確かめる。種別が読めないときは、種別の選べるパターンを調べられないので、値の形だけを見る。
   const errors = [
     ...(restored.ok ? [] : restored.errors),
-    ...(Number.isNaN(stored.updatedAt.getTime())
-      ? invalidValue("updatedAt")
-      : []),
+    ...invalidDate("updatedAt", stored.updatedAt),
     ...(pattern === undefined ||
     (restored.ok &&
       pattern !== null &&
@@ -1557,12 +1569,9 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       ? invalidValue("pattern")
       : []),
     ...(patternChosenBy === undefined ? invalidValue("patternChosenBy") : []),
-    ...(patternJudgedAt !== null && Number.isNaN(patternJudgedAt.getTime())
-      ? invalidValue("patternJudgedAt")
-      : []),
-    ...(textUpdatedAt !== null && Number.isNaN(textUpdatedAt.getTime())
-      ? invalidValue("textUpdatedAt")
-      : []),
+    ...invalidDate("patternJudgedAt", patternJudgedAt),
+    ...invalidDate("textUpdatedAt", textUpdatedAt),
+    ...invalidDate("finishedAt", finishedAt),
   ];
   if (
     !restored.ok ||
@@ -1581,6 +1590,7 @@ export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
       ...patternVerdictOf(stored),
       patternJudgedAt,
       textUpdatedAt,
+      finishedAt,
     },
   };
 }
@@ -1595,7 +1605,7 @@ export function restoreWorkItemSummary(
   stored: StoredWorkItemSummary,
 ): Result<WorkItemSummary> {
   const restored = restore(stored);
-  // `restore` は詳細と共用で、詳細の行は終わった時刻を持たないので、ここで足して確かめる。
+  // `restore` は詳細と共用で、詳細は終わった時刻を省けるので、ここで足して確かめる。
   if (
     stored.finishedAt === null ||
     !Number.isNaN(stored.finishedAt.getTime())
