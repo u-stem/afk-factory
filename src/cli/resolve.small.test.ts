@@ -152,7 +152,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("99"));
 
     expect([error.message, error.exitCode]).toEqual([
-      "番号 99 の作業項目は見つかりません。",
+      "AFK-99 の作業項目は見つかりません。",
       1,
     ]);
   });
@@ -235,7 +235,7 @@ describe("resolveItems", () => {
 
     const error = await errorOf(resolveItems(resolver, ["99"]));
 
-    expect(error.message).toBe("番号 99 の作業項目は見つかりません。");
+    expect(error.message).toBe("AFK-99 の作業項目は見つかりません。");
   });
 
   test("names each reference that cannot be resolved among several", async () => {
@@ -246,8 +246,8 @@ describe("resolveItems", () => {
     expect([error.message, error.hint]).toEqual([
       "指定を解けない項目があるので何も変えていません。",
       [
-        "98: 番号 98 の作業項目は見つかりません。",
-        "99: 番号 99 の作業項目は見つかりません。",
+        "98: AFK-98 の作業項目は見つかりません。",
+        "99: AFK-99 の作業項目は見つかりません。",
         "一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
       ].join("\n"),
     ]);

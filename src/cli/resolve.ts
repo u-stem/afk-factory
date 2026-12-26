@@ -60,7 +60,7 @@ function matches(item: ResolvedItem, ref: ListRef): boolean {
 }
 
 function describeRef(ref: ItemRef, text: string): string {
-  return ref.kind === "number" ? `番号 ${ref.number}` : `ID ${text}`;
+  return ref.kind === "number" ? workItemRef(ref.number) : `ID ${text}`;
 }
 
 function candidateLine(item: ResolvedItem): string {

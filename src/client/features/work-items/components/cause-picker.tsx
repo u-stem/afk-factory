@@ -29,6 +29,7 @@ import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { isComposing } from "@/client/lib/keyboard";
 import { cn } from "@/client/lib/utils";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 選ばないことを表す、一覧の行の値。「なし」と打つと、この行が当たる。
 const NONE_VALUE = "なし";
@@ -53,7 +54,7 @@ function ChoiceText({ choice }: { choice: CauseChoice }) {
   return (
     <span className="flex min-w-0 items-baseline gap-2">
       <span className="shrink-0 tabular-nums text-muted-foreground">
-        #{choice.number}
+        {workItemRef(choice.number)}
       </span>
       <span className="min-w-0 truncate">{choice.title}</span>
     </span>

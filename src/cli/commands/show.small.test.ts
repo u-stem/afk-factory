@@ -149,7 +149,7 @@ describe("afkctl show", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 番号 99 の作業項目は見つかりません。",
+        "afkctl: AFK-99 の作業項目は見つかりません。",
         "  一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
         "",
       ].join("\n"),

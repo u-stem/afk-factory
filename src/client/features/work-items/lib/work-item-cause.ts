@@ -192,7 +192,7 @@ export function initialCauseRow(
 /**
  * 打った文字が、候補の検索の対象に含まれるかを答える。大文字と小文字は区別しない。
  *
- * 前後の空白は除く。空白で区切った語は、すべて含まれるときだけ当たる。`#` は付けても付けなくても、番号に当たる。
+ * 前後の空白は除く。空白で区切った語は、すべて含まれるときだけ当たる。番号は、`12`、`#12`、`AFK-12` のどれでも当たる。`#` だけを打った間は、絞らない。
  *
  * @param text 候補の検索の対象(`causeSearchText`)。
  * @param search 打った文字。
@@ -203,7 +203,7 @@ export function matchesCauseSearch(text: string, search: string): 0 | 1 {
   const words = search
     .toLowerCase()
     .split(/\s+/)
-    .map((word) => workItemDigits(word) ?? word)
+    .map((word) => workItemDigits(word) ?? word.replace(/^#/, ""))
     .filter((word) => word !== "");
   return words.every((word) => haystack.includes(word)) ? 1 : 0;
 }

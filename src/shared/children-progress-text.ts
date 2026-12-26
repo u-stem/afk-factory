@@ -1,3 +1,5 @@
+import { workItemRef } from "@/shared/work-item-ref";
+
 /**
  * サブ項目の完了待ちの親の、サブ項目の進み具合。サーバーの `ChildrenProgress`(src/server/domain/work-item-split.ts)と同じ形である。
  *
@@ -6,8 +8,6 @@
  * - `stalled`: ごみ箱にない、失敗か中止のサブ項目があるか
  * - `trashed`: ごみ箱のサブ項目があるか
  */
-import { workItemRef } from "@/shared/work-item-ref";
-
 export type ChildrenProgressText = {
   readonly done: number;
   readonly total: number;

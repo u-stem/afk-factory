@@ -194,6 +194,7 @@ describe("matchesCauseSearch", () => {
   test.each([
     ["the number", "16"],
     ["the number with the hash", "#16"],
+    ["the hash before the number is written", "#"],
     ["the number as the screen shows it", "AFK-16"],
     ["the title in another case", "login"],
     ["the status", "完了"],

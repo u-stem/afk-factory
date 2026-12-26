@@ -27,7 +27,16 @@ function ItemPath({
     <span className="flex items-center gap-1.5 tabular-nums">
       {parent !== null && (
         <>
-          <QuietTooltip content={parent.title} enabled side="bottom">
+          <QuietTooltip
+            // タイトルは200字まで書ける。画面の幅からはみ出さないよう、折り返す。
+            content={
+              <span className="block max-w-xs wrap-anywhere">
+                {parent.title}
+              </span>
+            }
+            enabled
+            side="bottom"
+          >
             <Link
               to="/items/$id"
               params={{ id: parent.id }}

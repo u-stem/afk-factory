@@ -83,7 +83,7 @@ function LeftoverRow({
             {product !== undefined && <RowProduct product={product} />}
           </p>
         </div>
-        <span className="hidden w-12 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
+        <span className="hidden w-17 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
           {number}
         </span>
         {products.length > 0 && (
