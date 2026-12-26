@@ -84,7 +84,7 @@ export function ItemLinkRow({
 }
 
 /**
- * 説明のタブの、説明の下に置く、つながる項目のまとまり。見出しと、項目の行の並びを持つ。
+ * つながる項目のまとまり。見出しと、項目の行の並びを持つ。上下の余白は、置く側が決める。
  *
  * サブ項目、原因の項目、見つかった不具合が使う。右の欄には並べない。件数に上限がなく、題が長いと、欄が長くなりすぎるため。
  *
@@ -101,7 +101,7 @@ export function ItemLinkSection({
 }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="mt-9">
+    <section aria-labelledby={headingId}>
       <div className="flex items-baseline gap-2">
         <h2 id={headingId} className="text-sm font-medium">
           {label}

@@ -8,6 +8,7 @@ import type {
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { CiRepairNotice } from "@/client/features/work-items/components/ci-repair-notice";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
+import { ChildrenSection } from "@/client/features/work-items/components/detail-children-section";
 import { GateReviewSection } from "@/client/features/work-items/components/gate-review-section";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
@@ -84,7 +85,7 @@ function IssueLeftoverSection({
   );
 }
 
-// 状況のタブの本文。進まない理由の帯と、止まった項目への知らせ、文書の確認、実行の回を、上から並べる。
+// 状況のタブの本文。進まない理由の帯と、止まった項目への知らせ、文書の確認、サブ項目、実行の回を、上から並べる。
 export function DetailRunsTab({
   item,
   runs,
@@ -207,6 +208,8 @@ export function DetailRunsTab({
           </HeightReveal>
         )}
       </AnimatePresence>
+      {/* 分けたサブ項目の今。分けた親は、自分の実行がもう進まないので、終わった回より先に見せる。 */}
+      <ChildrenSection items={item.children} progress={item.childrenProgress} />
       <RunAttempts
         itemId={item.id}
         runs={runs}

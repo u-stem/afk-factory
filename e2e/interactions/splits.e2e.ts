@@ -1,7 +1,7 @@
 /**
  * サブ項目に分ける項目の操作を確かめる。
  *
- * 分ける案のサブ項目の説明の開閉と、承認のボタンの名前と、サブ項目に分けた親にやり直しが出ないことを確かめる。
+ * 分ける案のサブ項目の説明の開閉と、承認のボタンの名前と、サブ項目に分けた親にやり直しが出ないことと、親の「状況」のタブにサブ項目が並ぶことを確かめる。
  * サーバーの状態は変えないので、承認のボタンは押さない。
  */
 
@@ -98,6 +98,43 @@ test("a child names its parent by the number, tells its title on focus, and open
   await expect(
     page.getByRole("heading", { level: 1, name: parentTitle }),
   ).toBeVisible();
+  // 親へは、ほかのサブ項目を見に行くので、サブ項目が並ぶ「状況」のタブを開く。
+  await expect(page).toHaveURL(/\/runs$/);
+});
+
+test("a parent that waits for its sub-items opens from the list at the runs, where they are listed", async ({
+  page,
+}) => {
+  await openScreen(page, "/auto", "作業項目");
+  await page
+    .getByRole("link", { name: /商品のページに、お客さんのレビューを出す/ })
+    .press("Enter");
+
+  await expect(page).toHaveURL(/\/runs$/);
+  const children = page.getByRole("region", { name: "サブ項目" });
+  await expect(children.getByRole("link")).toHaveCount(4);
+
+  // 頼んだことの場所である「説明」には、並べない。
+  await page
+    .getByRole("navigation", { name: "作業項目" })
+    .getByRole("link", { name: "説明" })
+    .press("Enter");
+  await expect(page).not.toHaveURL(/\/runs$/);
+  await expect(children).toHaveCount(0);
+});
+
+test("the runs of a parent with a sub-item in the trash tell why it does not finish by itself", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:split-trashed/runs"),
+    "商品の写真を、複数枚まで載せられるようにする",
+  );
+
+  await expect(page.getByRole("note", { name: "進まない理由" })).toHaveText(
+    "ごみ箱のサブ項目があるため、自動では完了にしません",
+  );
 });
 
 test("a child names the items that block it, and each of them names the child it blocks", async ({

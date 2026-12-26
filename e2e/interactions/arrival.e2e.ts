@@ -66,7 +66,11 @@ test("going back to the parent returns to the row of the child", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 320 });
-  await openScreen(page, showcasePath("/items/:awaiting-children"), PARENT);
+  await openScreen(
+    page,
+    showcasePath("/items/:awaiting-children/runs"),
+    PARENT,
+  );
   const row = page.getByRole("link", { name: new RegExp(CHILD) });
 
   await row.press("Enter");

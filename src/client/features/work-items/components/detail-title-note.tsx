@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 
 import { QuietTooltip } from "@/client/components/quiet-tooltip";
@@ -13,14 +13,25 @@ import { workItemRef } from "@/shared/work-item-ref";
 
 // この項目が出てきた項目。サブ項目は親、レビューと監査は、PR を作った項目(元の項目)。
 // サブ項目はレビューにも監査にもならないので、両方を持つことはない。
+// 親は、サブ項目が並ぶ状況のタブを開く。サブ項目から親へ移るのは、ほかのサブ項目を見に行くときだからである。元の項目は、説明のタブを開く。
 function originOf({
   parent,
   originItem,
 }: Pick<WorkItemDetail, "parent" | "originItem">) {
-  if (parent !== null) return { ...parent, label: ATTRIBUTE_LABELS.parent };
+  if (parent !== null) {
+    return {
+      ...parent,
+      label: ATTRIBUTE_LABELS.parent,
+      link: linkOptions({ to: "/items/$id/runs", params: { id: parent.id } }),
+    };
+  }
   return originItem === null
     ? null
-    : { ...originItem, label: ATTRIBUTE_LABELS.originItem };
+    : {
+        ...originItem,
+        label: ATTRIBUTE_LABELS.originItem,
+        link: linkOptions({ to: "/items/$id", params: { id: originItem.id } }),
+      };
 }
 
 // この項目の番号。出てきた項目があれば、その番号から「›」でたどる(パンくず)。
@@ -47,8 +58,7 @@ function ItemPath({
             side="bottom"
           >
             <Link
-              to="/items/$id"
-              params={{ id: origin.id }}
+              {...origin.link}
               data-return-focus={`/items/${origin.id}`}
               aria-label={`${origin.label} ${workItemRef(origin.number)} ${origin.title}`}
               className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"

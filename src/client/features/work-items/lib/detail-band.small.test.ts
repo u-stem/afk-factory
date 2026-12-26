@@ -28,6 +28,7 @@ function bandItem(overrides: Partial<BandItem> = {}): BandItem {
     continuationWait: null,
     postMerge: null,
     siblingBlocks: null,
+    childrenProgress: null,
     ...overrides,
   };
 }
@@ -216,6 +217,41 @@ describe("bandFactsOf", () => {
   test("names no sibling for an item that was not split from another one", () => {
     expect(bandFactsOf(bandItem(), undefined).blockedBy).toBeUndefined();
   });
+
+  test.each<
+    [string, Partial<BandItem["childrenProgress"]>, string | undefined]
+  >([
+    [
+      "a failed or canceled sub-item",
+      { stalled: true },
+      "失敗か中止のサブ項目があるため、自動では完了にしません",
+    ],
+    [
+      "a sub-item in the trash",
+      { trashed: true },
+      "ごみ箱のサブ項目があるため、自動では完了にしません",
+    ],
+    ["sub-items that all go on", {}, undefined],
+  ])(
+    "makes the band of a waiting parent tell about %s",
+    (_case, problem, text) => {
+      const facts = bandFactsOf(
+        bandItem({
+          status: "awaiting_children",
+          childrenProgress: {
+            done: 1,
+            total: 4,
+            stalled: false,
+            trashed: false,
+            ...problem,
+          },
+        }),
+        undefined,
+      );
+
+      expect(stallBandTextOf(facts, 0)).toBe(text);
+    },
+  );
 
   test("takes the cancel reason of the item", () => {
     expect(

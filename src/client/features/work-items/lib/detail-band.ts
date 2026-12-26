@@ -23,6 +23,7 @@ export type BandItem = Pick<
   | "continuationWait"
   | "postMerge"
   | "siblingBlocks"
+  | "childrenProgress"
 >;
 
 /**
@@ -44,6 +45,8 @@ export function bandFactsOf(
     startBlocker: item.startBlocker,
     // 前のサブ項目を待つサブ項目は、帯が、どの項目を待っているかを言う。
     blockedBy: unmergedBlockerNumbers(item.siblingBlocks),
+    // 失敗か中止のサブ項目か、ごみ箱のサブ項目がある親は、帯が、自動では完了にならないことを言う。
+    childrenProgress: item.childrenProgress,
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
     // 着手する前に、Issue が閉じられて中止になった項目は、帯が、その理由を言う。
