@@ -49,12 +49,11 @@ export function decideArrivalFocus(
 ): ArrivalFocus {
   if (before === undefined || after === undefined) return { kind: "keep" };
   if (!movedToAnotherScreen(before, after)) return { kind: "keep" };
-  const left = withoutTrailingSlash(before);
   const index = marks.findIndex((mark) =>
     mark
       .split(" ")
       .some(
-        (screen) => screen === ANY_ARRIVAL || isScreenOrTabOf(left, screen),
+        (screen) => screen === ANY_ARRIVAL || isScreenOrTabOf(before, screen),
       ),
   );
   return index === -1 ? { kind: "heading" } : { kind: "marked", index };
@@ -109,11 +108,18 @@ export function shouldFocusAfterWait<T>(state: {
   return state.nowLost || state.now === state.startedOn;
 }
 
-// `path` が、印の画面か、その下のタブ(`/items/a` に対する `/items/a/runs`)か。
-// 根(`/`)の印は、根だけに当てる。どのパスも `/` の下にあるため。
-function isScreenOrTabOf(path: string, mark: string): boolean {
-  const screen = withoutTrailingSlash(mark);
-  return path === screen || (screen !== "" && path.startsWith(`${screen}/`));
+/**
+ * 今のパスが、指定した画面か、その下のタブ(`/items/a` に対する `/items/a/runs`)かを決める。末尾の `/` は除いて比べる。
+ *
+ * 根(`/`)は、根だけに当てる。どのパスも `/` の下にあるため。
+ *
+ * @param pathname 今のパス。
+ * @param screen 画面のパス。
+ */
+export function isScreenOrTabOf(pathname: string, screen: string): boolean {
+  const path = withoutTrailingSlash(pathname);
+  const top = withoutTrailingSlash(screen);
+  return path === top || (top !== "" && path.startsWith(`${top}/`));
 }
 
 // 直接開いた URL は、末尾の `/` が付いたまま解決済みのパスになる。

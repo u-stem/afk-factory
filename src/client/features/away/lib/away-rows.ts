@@ -53,12 +53,30 @@ export type AwayNoticeData = {
   readonly target: "none" | "settings" | "proposals" | "scheduled-checks";
 };
 
+// 状態ごとの、結果を読めない項目が開くタブ。
+// 人の番になる状態と、マージの後の CI を待つ状態は、進まない理由や PR の操作がある「状況」のタブを開く。
+// ほかは、項目の中身がある「説明」のタブを開く。
+const STATUS_TABS = {
+  in_review: "runs",
+  awaiting_input: "runs",
+  failed: "runs",
+  paused: "runs",
+  merge_checking: "runs",
+  awaiting_children: "description",
+  todo: "description",
+  running: "description",
+  reported: "description",
+  on_hold: "description",
+  done: "description",
+  canceled: "description",
+} as const satisfies Record<WorkItemStatus, AwayItemTab>;
+
 /**
  * 行が開く、項目の詳細のタブを決める。
  *
  * 結果を読める調査とレビュー(確認待ちと完了)は、結果のタブを開く。戻ってきた人の番が、結果を読むことであるため。
- * 人の番になる状態と、マージの後の CI を待つ状態は、進まない理由や PR の操作がある「状況」のタブを開く。
- * ほかは、項目の中身がある「説明」のタブを開く。
+ * ほかのレビューは、説明を持たないので、「状況」のタブを開く。
+ * ほかは、状態で決める(`STATUS_TABS`)。
  * 一覧の行(`detailEntryOf`)と同じ考え方だが、要約は、一覧の行の材料(失敗した実行、着手できない理由)を持たないので、状態から決める。
  *
  * @param row 項目の種別と状態。
@@ -71,22 +89,7 @@ export function awayTabOf(row: {
   if (leavesResult && (row.status === "reported" || row.status === "done")) {
     return "result";
   }
-  switch (row.status) {
-    case "in_review":
-    case "awaiting_input":
-    case "failed":
-    case "paused":
-    case "merge_checking":
-      return "runs";
-    case "awaiting_children":
-    case "todo":
-    case "running":
-    case "reported":
-    case "on_hold":
-    case "done":
-    case "canceled":
-      return "description";
-  }
+  return row.kind === "review" ? "runs" : STATUS_TABS[row.status];
 }
 
 // タイトルの下に添える、状態の文。一覧の行と通知が使う文と同じものを使い、同じ文を2か所に書かない。

@@ -8,7 +8,7 @@ import {
 } from "@/client/features/work-items/lib/investigation-result";
 import { REVIEW_RESULT_LABEL } from "@/shared/review-report-text";
 
-// タブの名前。結果のタブは、調査とレビューの項目だけが持つ(`detailTabsOf`)。名前は、種別で変わる。
+// タブの名前。結果のタブは、調査とレビューの項目だけが持ち、説明のタブは、レビューの項目だけが持たない(`detailTabsOf`)。結果のタブの名前は、種別で変わる。
 const TAB_LABELS = {
   description: "説明",
   result: "調査結果",

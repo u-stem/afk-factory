@@ -95,8 +95,12 @@ import {
   WorkItemsPage,
 } from "@/client/features/work-items/components/work-items-page";
 import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
-import { leavesResult } from "@/client/features/work-items/lib/investigation-result";
+import {
+  hasDescription,
+  leavesResult,
+} from "@/client/features/work-items/lib/investigation-result";
 import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftover";
+import { reviewLinkTab } from "@/client/features/work-items/lib/review-link-tab";
 import { isFirstRun } from "@/client/features/work-items/lib/tab-empty-text";
 import {
   DEFAULT_DONE_VIEW,
@@ -448,6 +452,7 @@ const ciFilesLoader = createCiFilesLoader({
 // 作業項目の詳細の枠。見出し、タブ、属性の欄、上の帯の操作を持ち、タブ(説明、結果、状況、作業ログ)の本文も描く。
 // タブを子のルートにして、タブを移っても枠を作り直さない(docs/ui/detail.md の「詳細の実行の情報」)。
 // 結果のタブは、調査とレビューの項目だけが持つ。ほかの種別の項目で開いたときは、存在しないパスと同じ 404 の画面にする。
+// 説明のタブは、レビューの項目だけが持たない。開いたときは、別のタブへ移る(`workItemDescriptionRoute`)。
 // 子のルートは、どのタブかを URL で表すだけで、描くものは持たない。説明、結果、状況のタブは、この枠が読んだ項目と実行を使うため、読むものも持たない。
 // 作業ログのタブだけは、実行1つ分のログを、自分の loader で読む(`workItemLogRoute`)。ほかのタブを開いたときは、読まない。
 // 項目と実行は、並べて読む。
@@ -525,9 +530,25 @@ function WorkItemRoute() {
   );
 }
 
+// レビューの項目は、説明を持たないので、結果か状況のタブへ、履歴を置き換えて移る。
+// 項目は、親の loader が読んだものを使う。親が読めていないときは、親のエラーの画面が出るので、移らない。
 const workItemDescriptionRoute = createRoute({
   getParentRoute: () => workItemRoute,
   path: "/",
+  loader: async ({ params, parentMatchPromise }) => {
+    const parent = await parentMatchPromise;
+    if (parent.status !== "success" || parent.loaderData === undefined) return;
+    const { item } = parent.loaderData;
+    if (hasDescription(item.kind)) return;
+    throw redirect({
+      to:
+        reviewLinkTab(item.status) === "result"
+          ? "/items/$id/result"
+          : "/items/$id/runs",
+      params: { id: params.id },
+      replace: true,
+    });
+  },
 });
 
 const workItemResultRoute = createRoute({

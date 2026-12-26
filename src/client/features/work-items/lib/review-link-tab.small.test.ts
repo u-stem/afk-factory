@@ -19,7 +19,7 @@ describe("reviewLinkTab", () => {
     "in_review",
     "canceled",
     "failed",
-  ] as const)("opens the description of a review in the state %s", (status) => {
-    expect(reviewLinkTab(status)).toBe("description");
+  ] as const)("opens the runs of a review in the state %s", (status) => {
+    expect(reviewLinkTab(status)).toBe("runs");
   });
 });

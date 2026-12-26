@@ -65,6 +65,8 @@ describe("awayTabOf", () => {
     ["a reported review", { kind: "review", status: "reported" }, "result"],
     ["a finished review", { kind: "review", status: "done" }, "result"],
     ["a failed review", { kind: "review", status: "failed" }, "runs"],
+    ["a waiting review", { kind: "review", status: "todo" }, "runs"],
+    ["a canceled review", { kind: "review", status: "canceled" }, "runs"],
     ["a waiting item", { kind: "feature", status: "todo" }, "description"],
     ["a running item", { kind: "feature", status: "running" }, "description"],
     ["a held item", { kind: "feature", status: "on_hold" }, "description"],

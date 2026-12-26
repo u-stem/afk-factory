@@ -58,7 +58,7 @@ import { useAccent } from "@/client/hooks/use-accent";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
-import { isOnScreen } from "@/client/lib/arrival-focus";
+import { isOnScreen, isScreenOrTabOf } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import { paletteFilter } from "@/client/lib/palette-search";
@@ -210,9 +210,8 @@ export function CommandPalette({
 
   // 詳細のどのタブにいても、同じ項目の画面にいるものとして動かさない。
   const goToWorkItem = (item: PaletteWorkItem) => {
-    const screen = `/items/${item.id}`;
     closeAndRun(() =>
-      isOnScreen(pathname, screen) || pathname.startsWith(`${screen}/`)
+      isScreenOrTabOf(pathname, `/items/${item.id}`)
         ? undefined
         : navigate(item.target),
     );

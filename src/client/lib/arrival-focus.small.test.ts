@@ -4,6 +4,7 @@ import {
   ANY_ARRIVAL,
   decideArrivalFocus,
   isOnScreen,
+  isScreenOrTabOf,
   movedToAnotherScreen,
   shouldFocusAfterWait,
   wentBack,
@@ -47,6 +48,23 @@ describe("isOnScreen", () => {
 
   test("reports another screen", () => {
     expect(isOnScreen("/items/a", "/")).toBe(false);
+  });
+});
+
+describe("isScreenOrTabOf", () => {
+  test.each<[string, string, string]>([
+    ["the screen itself", "/items/a", "/items/a"],
+    ["a tab of the screen", "/items/a/runs", "/items/a"],
+    ["the path has a trailing slash", "/items/a/", "/items/a"],
+  ])("reports the screen (%s)", (_case, pathname, screen) => {
+    expect(isScreenOrTabOf(pathname, screen)).toBe(true);
+  });
+
+  test.each<[string, string, string]>([
+    ["another item whose id starts alike", "/items/ab", "/items/a"],
+    ["the root holds no other path", "/items/a", "/"],
+  ])("reports another screen (%s)", (_case, pathname, screen) => {
+    expect(isScreenOrTabOf(pathname, screen)).toBe(false);
   });
 });
 
