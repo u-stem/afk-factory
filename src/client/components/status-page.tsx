@@ -28,7 +28,7 @@ const LABEL_TONES = {
  * @param tone `label` の色。`accent` はアクセント色、`destructive` は失敗を表す赤。`label` と一緒に渡す。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。
  * @param description 見出しの下に置く説明。
- * @param actions 説明の下に並べるボタン。最初のものを主な操作にする。
+ * @param actions 説明の下に並べるボタン。最初のものを主な操作にする。省くと、待てば進む画面として、何も置かない。
  * @param children ボタンの下に置く補足(エラーの詳細など)。
  */
 export function StatusPage({
@@ -43,7 +43,7 @@ export function StatusPage({
   icon: ReactNode;
   title: string;
   description: string;
-  actions: ReactNode;
+  actions?: ReactNode;
   children?: ReactNode;
 } & (
   | { label: string; tone: keyof typeof LABEL_TONES }
@@ -83,10 +83,12 @@ export function StatusPage({
           <Phrases text={description} />
         </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent className="max-w-lg">
-        <div className="flex flex-wrap justify-center gap-3">{actions}</div>
-        {children}
-      </EmptyContent>
+      {actions !== undefined && (
+        <EmptyContent className="max-w-lg">
+          <div className="flex flex-wrap justify-center gap-3">{actions}</div>
+          {children}
+        </EmptyContent>
+      )}
     </Empty>
   );
 }

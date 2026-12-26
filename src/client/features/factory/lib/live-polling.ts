@@ -58,19 +58,23 @@ function changesSoon(factory: Factory): boolean {
  * 進み具合を出すためと、更新でサーバーが止まった間に、戻ったことをすぐ知るためである。
  * サーバーが答えない間も、最後に読めた状態がこれなら、読み直しを続ける。
  * 元の Issue を閉じている途中の項目の詳細を開いている間(`issueClosing`)も、短い間隔で読み直す。閉じ終えたことを、すぐ知らせから消すため。
+ * 前に読めた内容を出している間(`stale`)も、短い間隔で読み直す。サーバーが戻ったら、すぐ今の内容に替えるため。
  * 確認待ちの項目だけがあるときは、PR の取り込みを待つだけなので、長い間隔で読み直す。
  * 入にした定期の確認があるときも、長い間隔で読み直す。ほかに何も動いていなくても、確認が止まったことの知らせを出すため。
  *
  * @param factory ルートの loader が読んだファクトリーの状態。一度も読めていなければ null。
- * @param issueClosing 開いている詳細の項目が、マージの後に残った元の Issue を閉じている途中か。
+ * @param screen 出している画面の側の、読み直す理由。
+ *   `issueClosing` は、開いている詳細の項目が、マージの後に残った元の Issue を閉じている途中か。`stale` は、前に読めた内容のままか(`useStaleData`)。
  * @returns 読み直す間隔(ミリ秒)。読み直さないなら null。
  */
 export function livePollingInterval(
   factory: Factory | null,
-  issueClosing: boolean,
+  screen: { readonly issueClosing: boolean; readonly stale: boolean },
 ): number | null {
   if (factory === null) return null;
-  if (issueClosing || changesSoon(factory)) return LIVE_POLLING_INTERVAL_MS;
+  if (screen.issueClosing || screen.stale || changesSoon(factory)) {
+    return LIVE_POLLING_INTERVAL_MS;
+  }
   if (factory.inReviewCount > 0 || factory.scheduledChecks === "waiting") {
     return REVIEW_POLLING_INTERVAL_MS;
   }

@@ -1,13 +1,24 @@
-import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import {
+  type ErrorComponentProps,
+  getRouteApi,
+  useRouter,
+} from "@tanstack/react-router";
 import {
   ChevronRightIcon,
   RotateCwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 
+import type { router as appRouter } from "@/client/app/router";
+import { UpdateWaitPage } from "@/client/app/update-wait-page";
 import { StatusPage } from "@/client/components/status-page";
 import { Button } from "@/client/components/ui/button";
+import { useUpdateOutage } from "@/client/features/factory/hooks/use-update-outage";
 import { focusMainHeading } from "@/client/lib/main-content";
+import { isServerUnreachable } from "@/client/lib/request-failure";
+
+// router.tsx がこのファイルを import しているので、rootRoute を import すると循環になる。ID で引く。
+const rootApi = getRouteApi("__root__");
 
 /** 例外でない値が投げられた場合と、メッセージが空の場合にも、何かを出す。 */
 function describeError(error: unknown): string {
@@ -15,11 +26,30 @@ function describeError(error: unknown): string {
 }
 
 /**
- * 画面の表示中に例外が起きたときの画面。ルーターの既定のエラー画面として、サイドバーの枠の中に出る。
+ * 画面を出せなかったときの画面。ルーターの既定のエラー画面として、サイドバーの枠の中に出る。
+ *
+ * 更新でサーバーが止まっていてつながらなかったときは、故障ではないので、エラーの代わりに、待っていることを伝える。
+ * 長く戻らなければ(`lost`)、エラーの画面に替える。上の知らせも、同じときに、戻らないことを伝える。
+ */
+export function ScreenErrorPage(props: ErrorComponentProps) {
+  // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
+  const { factory } = rootApi.useLoaderData<typeof appRouter>();
+  const kind = factory?.update.kind ?? null;
+  const outage = useUpdateOutage(kind);
+  const updating = kind === "waiting" || kind === "updating";
+  return updating && outage !== "lost" && isServerUnreachable(props.error) ? (
+    <UpdateWaitPage />
+  ) : (
+    <ErrorPage {...props} />
+  );
+}
+
+/**
+ * 画面の表示中に例外が起きたときの画面。
  *
  * 枠そのもので例外が起きたときは `ShellErrorPage` が包んで、画面全体の中央に出す。
  */
-export function ErrorPage({ error, reset }: ErrorComponentProps) {
+function ErrorPage({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
 
   const retry = async () => {
