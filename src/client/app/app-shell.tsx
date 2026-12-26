@@ -21,6 +21,7 @@ import {
   HeaderBar,
   HeaderSlot,
   HeaderSlotProvider,
+  PinnedFrame,
 } from "@/client/components/header-slot";
 import { PageCommandsProvider } from "@/client/components/page-commands";
 import { SidebarOpenButton } from "@/client/components/sidebar-buttons";
@@ -326,6 +327,7 @@ export function AppShell() {
               // 下の余白は、右下のアシスタントのボタンに、画面の一番下の内容が隠れないようにするためである。
               className="pb-8 duration-500 ease-out outline-none animate-in fade-in slide-in-from-bottom-2 md:border md:border-border/60"
             >
+              <PinnedFrame />
               {/* ファクトリーの知らせは、どの画面でも、上の帯の上に出す。帯と本文を、知らせの高さだけ押し下げる。 */}
               <FactoryNotice factory={factory} />
               {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}

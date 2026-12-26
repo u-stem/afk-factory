@@ -1,10 +1,11 @@
 import { AnimatePresence, m } from "motion/react";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { BackLink } from "@/client/components/back-link";
 import {
   HEADER_HEIGHT_PX,
+  PINNED_HEADER_TOP_PX,
   useHeaderSlot,
 } from "@/client/components/header-slot";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
+import { useIsMobile } from "@/client/hooks/use-mobile";
 import { useScrolledUnder } from "@/client/hooks/use-scrolled-under";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { SELECTION_FADE } from "@/client/lib/motion";
@@ -87,14 +89,20 @@ export function Page({
     // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、見出しの左端が動かないようにするため。
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
       {/* 置き場がまだ無い描画でも、「戻る」と操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}
-      {back !== undefined &&
+      {barTitle === undefined ? (
+        back !== undefined &&
         startSlot !== null &&
         createPortal(
           <BackLink parent={back} compact={compactBack} />,
           startSlot,
-        )}
-      {barTitle !== undefined && (
-        <PinnedBarTitle heading={heading}>{barTitle}</PinnedBarTitle>
+        )
+      ) : (
+        <PinnedBar
+          back={back}
+          compactBack={compactBack}
+          heading={heading}
+          title={barTitle}
+        />
       )}
       {toolbar !== undefined &&
         endSlot !== null &&
@@ -123,11 +131,13 @@ export function Page({
         {aside !== undefined && (
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。
           // 中身は線の内側で、スクロールしても見える位置に留める。
-          // 留める位置(`top-16`)は、開いたときの位置と同じで、上の帯のすぐ下である。読み進めても、欄が動かないようにするため。
-          // 中身の最初の行は、見出しに添える1行(`titleNote`)より高いので、少し上げて、縦の中央をそろえる。
+          // 留める位置は、開いたときの位置と同じで、上の帯のすぐ下である。読み進めても、欄が動かないようにするため。
+          // 中身の最初の行は、見出しに添える1行(`titleNote`)より高いので、少し(1px)上げて、縦の中央をそろえる。留める位置も、同じだけ上げる。
           // 狭い幅では、欄の下に区切り線を引かない。すぐ下のタブの並びの下線と、2本並ぶため。
           <div className="mt-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-l @3xl:pl-6">
-            <div className="@3xl:sticky @3xl:top-16 @3xl:-mt-px">{aside}</div>
+            <div className="@3xl:sticky @3xl:top-[calc(var(--header-top)+4rem-1px)] @3xl:-mt-px">
+              {aside}
+            </div>
           </div>
         )}
         <div
@@ -147,36 +157,66 @@ export function Page({
 }
 
 // 上の帯を画面の上に留め(`data-pins-header`、`HeaderBar`)、見出しが帯の下に隠れた後だけ、題を出す。
-// 見出しと同じことを言うので、読み上げからは外す。
-function PinnedBarTitle({
+// 題は見出しと同じことを言うので、読み上げからは外す。
+// 題が出ている間は、「戻る」を矢印だけにする。戻り先の題と今の題が並ぶと、どちらを開いているのか分からないため。
+// 「戻る」の文字は、題が消え終わってから戻す。先に戻すと、消えていく途中の題が、文字の幅だけ右へ飛ぶため。
+function PinnedBar({
+  back,
+  compactBack,
   heading,
-  children,
+  title,
 }: {
+  back: ScreenLink | undefined;
+  compactBack: boolean;
   heading: RefObject<HTMLElement | null>;
-  children: ReactNode;
+  title: ReactNode;
 }) {
-  const slot = useHeaderSlot("title");
-  const headingHidden = useScrolledUnder(heading, HEADER_HEIGHT_PX);
-  if (slot === null) return null;
-  return createPortal(
-    <div
-      aria-hidden
-      data-pins-header={headingHidden ? "title" : ""}
-      className="px-2"
-    >
-      <AnimatePresence initial={false}>
-        {headingHidden && (
-          <m.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            transition={SELECTION_FADE}
-          >
-            {children}
-          </m.div>
+  const startSlot = useHeaderSlot("start");
+  const titleSlot = useHeaderSlot("title");
+  const isMobile = useIsMobile();
+  const headingHidden = useScrolledUnder(
+    heading,
+    HEADER_HEIGHT_PX + (isMobile ? 0 : PINNED_HEADER_TOP_PX),
+  );
+  const [titleLeft, setTitleLeft] = useState(true);
+  if (headingHidden && titleLeft) setTitleLeft(false);
+  return (
+    <>
+      {back !== undefined &&
+        startSlot !== null &&
+        createPortal(
+          <BackLink
+            parent={back}
+            compact={compactBack}
+            collapsed={!titleLeft}
+          />,
+          startSlot,
         )}
-      </AnimatePresence>
-    </div>,
-    slot,
+      {titleSlot !== null &&
+        createPortal(
+          <div
+            aria-hidden
+            data-pins-header={headingHidden ? "title" : ""}
+            className="px-2"
+          >
+            <AnimatePresence
+              initial={false}
+              onExitComplete={() => setTitleLeft(true)}
+            >
+              {headingHidden && (
+                <m.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={SELECTION_FADE}
+                >
+                  {title}
+                </m.div>
+              )}
+            </AnimatePresence>
+          </div>,
+          titleSlot,
+        )}
+    </>
   );
 }
