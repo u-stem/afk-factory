@@ -98,9 +98,23 @@ async function rewriteList(
   );
 }
 
-// 要素の上端の位置を、描くたびに記録し始める。返す関数は、記録を止めて、位置の並びを返す。
+// 時計を1回に進める長さ(ms)。
+const STEP_MS = 100;
+
+// 要素の上端の位置の記録。
+type TopRecording = {
+  /** 条件が成り立つまで、時計を少しずつ進める。応答は実時間で届くので、待つ間も進め続ける。 */
+  readonly playUntil: (done: () => Promise<boolean>) => Promise<void>;
+  /** 記録を止め、時計を動かし直して、位置の並びを返す。 */
+  readonly stop: () => Promise<number[]>;
+};
+
+// 要素の上端の位置を、描くたびに記録し始める。
 // 画面が現れる動きや、前の操作の動きを数えないよう、位置が落ち着いてから始める。
-async function recordTops(target: Locator): Promise<() => Promise<number[]>> {
+// 記録の間は時計を止め、`playUntil` だけが進める。実時間で動かすと、混んだ機械では、0.2秒の動きの間に1コマも描かれず、途中を通ったかを確かめられないため。
+// 時計を止めるので、テストは、画面を開く前に `page.clock.install()` を呼ぶ。
+async function recordTops(target: Locator): Promise<TopRecording> {
+  const { clock } = target.page();
   await target.evaluate(async (element) => {
     let last = Number.NaN;
     for (let still = 0; still < 10;) {
@@ -110,6 +124,10 @@ async function recordTops(target: Locator): Promise<() => Promise<number[]>> {
       last = top;
     }
   });
+  // 止める時刻は、今より後しか選べない。読んでから止めるまでに過ぎたら、読み直す。
+  await expect(async () => {
+    await clock.pauseAt((await target.evaluate(() => Date.now())) + 1000);
+  }).toPass();
   const recorder = await target.evaluateHandle((element) => {
     const tops = [element.getBoundingClientRect().top];
     let frame = requestAnimationFrame(function record() {
@@ -123,20 +141,49 @@ async function recordTops(target: Locator): Promise<() => Promise<number[]>> {
       },
     };
   });
-  return () => recorder.evaluate(({ stop }) => stop());
+  return {
+    playUntil: (done) =>
+      expect
+        .poll(
+          async () => {
+            await clock.runFor(STEP_MS);
+            return done();
+          },
+          // 進める長さと同じだけ待つ。実時間より速く進めると、応答を待つ間に、トーストなどが消える時刻を過ぎるため。
+          { intervals: [STEP_MS], timeout: CONFIG_READ_MS },
+        )
+        .toBe(true),
+    stop: async () => {
+      const tops = await recorder.evaluate(({ stop }) => stop());
+      await clock.resume();
+      return tops;
+    },
+  };
 }
 
 function topOf(target: Locator): Promise<number> {
   return target.evaluate((element) => element.getBoundingClientRect().top);
 }
 
+// 要素が、消える動きを終えて外れたか。
+async function isGone(target: Locator): Promise<boolean> {
+  return (await target.count()) === 0;
+}
+
+// 要素が、元の位置へ戻り終えたか。
+async function isBackAt(target: Locator, top: number): Promise<boolean> {
+  return Math.abs((await topOf(target)) - top) < 0.5;
+}
+
 // 位置が上へ、逆へ飛ばずに、途中を通って移ったことを確かめる。
+// 途中の位置は3つ以上を求める。動きがなくても、消える要素が2回に分けて外れると、途中の位置が1つ残るため。
 function expectGlide(tops: readonly number[]): void {
   const from = tops[0] ?? 0;
   const to = tops.at(-1) ?? 0;
   expect(to).toBeLessThan(from);
   expect(Math.max(...tops)).toBeLessThanOrEqual(from + 1);
-  expect(tops.some((top) => top < from - 1 && top > to + 1)).toBe(true);
+  const between = new Set(tops.filter((top) => top < from - 1 && top > to + 1));
+  expect(between.size).toBeGreaterThanOrEqual(3);
 }
 
 // 前に流した結果の文。
@@ -637,6 +684,7 @@ test("the list below glides when the last row of a group leaves", async ({
   factory,
   page,
 }) => {
+  await page.clock.install();
   // 「要対応」を1件だけにし、後から「確認」へ移す。
   let approved = false;
   await rewriteList(page, (items) =>
@@ -656,18 +704,19 @@ test("the list below glides when the last row of a group leaves", async ({
   const attention = page.getByRole("region", { name: "要対応 1件" });
   await expect(attention).toBeVisible();
 
-  const stop = await recordTops(
+  const leaving = await recordTops(
     page.getByRole("heading", { name: "確認", exact: true }),
   );
   approved = true;
-  await expect(attention).toHaveCount(0, { timeout: 20_000 });
-  expectGlide(await stop());
+  await leaving.playUntil(() => isGone(attention));
+  expectGlide(await leaving.stop());
 });
 
 test("the list below glides when the results go with a deleted setting and come back", async ({
   factory,
   page,
 }) => {
+  await page.clock.install();
   // 押すときに画面が流れると、下の行の動きと見分けられないので、流れない高さにする。
   await page.setViewportSize({ width: 1280, height: 1600 });
   const row = await openRow(page, factory.url, "依存の脆弱性");
@@ -675,31 +724,32 @@ test("the list below glides when the results go with a deleted setting and come 
   await expect(results).toHaveCount(4);
   const below = rowOf(page, "行末の空白");
 
-  const stopLeaving = await recordTops(below);
+  const leaving = await recordTops(below);
   const topBefore = await topOf(below);
   await row.getByRole("button", { name: "設定を削除" }).press("Enter");
-  await expect(results).toHaveCount(0);
   // 流したことがあるので、項目ごと消え、「まだ流していません」とは言わない。
-  await expect(row.getByText("最近の結果")).toHaveCount(0);
+  await leaving.playUntil(() => isGone(row.getByText("最近の結果")));
+  await expect(results).toHaveCount(0);
   await expect(row.getByText("まだ流していません")).toHaveCount(0);
-  expectGlide(await stopLeaving());
+  expectGlide(await leaving.stop());
 
-  const stopReturning = await recordTops(below);
+  const returning = await recordTops(below);
   const topWithout = await topOf(below);
   await page.getByRole("button", { name: "元に戻す" }).press("Enter");
-  await expect(results).toHaveCount(4, { timeout: CONFIG_READ_MS });
+  // 項目は動きの初めから見えるので、下の行が元の位置へ戻り終えるまで進める。
+  expect(topWithout).toBeLessThan(topBefore);
+  await returning.playUntil(() => isBackAt(below, topBefore));
+  await expect(results).toHaveCount(4);
   await expect(row.getByText("最近の結果")).toBeVisible();
   await expect(row.getByText("まだ流していません")).toHaveCount(0);
-  // 項目は動きの初めから見えるので、下の行が元の位置へ戻り終えるのを待つ。
-  expect(topWithout).toBeLessThan(topBefore);
-  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
-  expectGlide((await stopReturning()).toReversed());
+  expectGlide((await returning.stop()).toReversed());
 });
 
 test("the list below glides when the reason in a row goes away", async ({
   factory,
   page,
 }) => {
+  await page.clock.install();
   // 切の行は、ファイルを読めたときも、まとまりを移らない。
   let read = false;
   await rewriteList(page, (items) =>
@@ -722,21 +772,25 @@ test("the list below glides when the reason in a row goes away", async ({
     .filter({ visible: true });
   await expect(reason.last()).toBeVisible();
 
-  const stop = await recordTops(
+  const leaving = await recordTops(
     page.getByRole("heading", { name: "登録を読めていないリポジトリ" }),
   );
   read = true;
-  await expect(rowOf(page, "依存の脆弱性")).not.toContainText(
-    "設定のファイルをまだ読んでいません",
-    { timeout: 20_000 },
+  await leaving.playUntil(() =>
+    isGone(
+      rowOf(page, "依存の脆弱性").getByText(
+        "設定のファイルをまだ読んでいません",
+      ),
+    ),
   );
-  expectGlide(await stop());
+  expectGlide(await leaving.stop());
 });
 
 test("the list below glides on a narrow screen when the run button goes and comes back", async ({
   factory,
   page,
 }) => {
+  await page.clock.install();
   // 狭い幅では、ボタンが文の下の1行を占める。
   await page.setViewportSize({ width: 390, height: 1600 });
   let running = false;
@@ -758,23 +812,24 @@ test("the list below glides on a narrow screen when the run button goes and come
     name: "登録を読めていないリポジトリ",
   });
 
-  const stopLeaving = await recordTops(below);
+  const leaving = await recordTops(below);
   const topBefore = await topOf(below);
   running = true;
-  await expect(button).toHaveCount(0, { timeout: 20_000 });
-  expectGlide(await stopLeaving());
+  await leaving.playUntil(() => isGone(button));
+  expectGlide(await leaving.stop());
 
-  const stopReturning = await recordTops(below);
+  const returning = await recordTops(below);
   running = false;
-  await expect(button).toBeVisible({ timeout: 20_000 });
-  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
-  expectGlide((await stopReturning()).toReversed());
+  await returning.playUntil(() => isBackAt(below, topBefore));
+  await expect(button).toBeVisible();
+  expectGlide((await returning.stop()).toReversed());
 });
 
 test("the list below glides when the notice of a changed command goes away in place and comes back", async ({
   factory,
   page,
 }) => {
+  await page.clock.install();
   await page.setViewportSize({ width: 1280, height: 1600 });
   // 切の確認は、認めてもまとまりを移らず、帯だけが消える。
   let changedAgain = false;
@@ -801,24 +856,22 @@ test("the list below glides when the notice of a changed command goes away in pl
     name: "登録を読めていないリポジトリ",
   });
 
-  const stopLeaving = await recordTops(below);
+  const leaving = await recordTops(below);
   const topBefore = await topOf(below);
   await row
     .getByRole("button", { name: "新しいコマンドを認める" })
     .press("Enter");
   // 縮む間の帯は、役割で探すと数えない(aria-hidden)。外れるまで待てるよう、中の文で待つ。
-  await expect(row.getByText("前に認めたコマンド")).toHaveCount(0, {
-    timeout: 20_000,
-  });
-  expectGlide(await stopLeaving());
+  await leaving.playUntil(() => isGone(row.getByText("前に認めたコマンド")));
+  expectGlide(await leaving.stop());
   // 消えたボタンのフォーカスを、行の名前が受ける。
   await expect(toggleOf(row)).toBeFocused();
 
-  const stopReturning = await recordTops(below);
+  const returning = await recordTops(below);
   changedAgain = true;
-  await expect(notice).toBeVisible({ timeout: 20_000 });
-  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
-  expectGlide((await stopReturning()).toReversed());
+  await returning.playUntil(() => isBackAt(below, topBefore));
+  await expect(notice).toBeVisible();
+  expectGlide((await returning.stop()).toReversed());
 });
 
 test("opening the settings of a product reads its files again", async ({
