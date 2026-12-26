@@ -339,7 +339,6 @@ export function AppShell() {
                     ref={drawerTrigger}
                     className="hidden max-md:peer-empty/header-start:inline-flex"
                   />
-                  <HeaderSlot side="title" />
                   <HeaderSlot side="end" />
                 </HeaderBar>
                 {/* 見出し(h1)は、各画面が1つずつ持つ。 */}

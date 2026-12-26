@@ -1,5 +1,5 @@
 /**
- * 詳細の上の帯が、スクロールしても残り、見出しが隠れた後に状態とタイトルを出すことと、狭い幅で操作を「…」に移すことを確かめる。
+ * 詳細の上の帯が、スクロールしても、同じ中身のまま同じ場所に残ることと、狭い幅で操作を「…」に移すことを確かめる。
  *
  * 帯に隠れて困るもの(目次から移った見出し、キーボードで選んだ要素)が、帯の下に入らないことも確かめる。
  * 決まりの SSOT は docs/ui/detail.md の「上の帯」と「状態の操作」にある。
@@ -35,23 +35,61 @@ async function gapUnderBar(page: Page, target: Locator): Promise<number> {
   return box.y - (barBox.y + barBox.height);
 }
 
-test("the bar takes over the state and the title once the heading is gone", async ({
-  page,
-}) => {
+test("the bar keeps what it shows while the page scrolls", async ({ page }) => {
   await openScreen(
     page,
     showcasePath("/items/:investigation-long/result"),
     LONG_REPORT,
   );
-  await expect(bar(page)).not.toContainText(LONG_REPORT);
+  const opened = await bar(page).innerText();
+  const back = bar(page).getByRole("link", { name: "作業項目に戻る" });
+  await expect(back).toHaveText("作業項目");
 
   await scrollToEnd(page);
-  await expect(bar(page)).toContainText(`確認待ち${LONG_REPORT}`);
-  await expect(bar(page).getByText(LONG_REPORT)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: LONG_REPORT, level: 1 }),
+  ).not.toBeInViewport();
 
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await expect(bar(page)).not.toContainText(LONG_REPORT);
+  await expect(back).toBeInViewport();
+  // 遅れて入れ替わるものも見つけられるよう、動きの長さより少し長く待ってから読む。
+  await page.waitForTimeout(400);
+  expect(await bar(page).innerText()).toBe(opened);
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`a line parts the bar from the text that runs under it (motion: ${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await openScreen(
+      page,
+      showcasePath("/items/:investigation-long/result"),
+      LONG_REPORT,
+    );
+    const line = () =>
+      bar(page).evaluate(
+        (header) => getComputedStyle(header, "::after").opacity,
+      );
+    await expect.poll(line).toBe("0");
+
+    await scrollToEnd(page);
+    await expect.poll(line).toBe("1");
+
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await expect.poll(line).toBe("0");
+
+    // 帯の上の知らせが流れている間は、見出しがまだ帯に届かないので、引かない。
+    const notice = page.getByRole("main").locator('> [role="status"]');
+    await notice.evaluate((element) => {
+      element.style.height = "120px";
+    });
+    await page.evaluate(() =>
+      window.scrollTo({ top: 100, behavior: "instant" }),
+    );
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(100);
+    expect(await line()).toBe("0");
+  });
+}
 
 test("the bar and the side column do not move when the page starts to scroll", async ({
   page,
@@ -90,29 +128,6 @@ test("the bar and the side column do not move when the page starts to scroll", a
   // 末尾では、右の欄はページの下端に押されて上がるので、帯だけを見る。
   await scrollToEnd(page);
   expect((await tops())[0]).toBe(before[0]);
-});
-
-test("the way back shrinks to its arrow while the bar shows the title", async ({
-  page,
-}) => {
-  await openScreen(
-    page,
-    showcasePath("/items/:investigation-long/result"),
-    LONG_REPORT,
-  );
-  const back = bar(page).getByRole("link", { name: "作業項目に戻る" });
-  await expect(back).toHaveText("作業項目");
-
-  // 題が2つ並ぶと、どちらを開いているのか分からない。行き先は、Tab で移ったときのツールチップで補う。
-  await scrollToEnd(page);
-  await expect(back).toHaveText("");
-  await bar(page).getByRole("button").first().focus();
-  await page.keyboard.press("Shift+Tab");
-  await expect(back).toBeFocused();
-  await expect(page.getByRole("tooltip")).toHaveText("作業項目に戻る");
-
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await expect(back).toHaveText("作業項目");
 });
 
 test("a heading reached from the outline stops under the bar", async ({
@@ -183,28 +198,29 @@ test("focusing an action of the bar leaves the reader where they are", async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
 
-// 320px は、対応するいちばん狭い幅。名前の長い状態でも、操作の下に潜らない。
+// 320px は、対応するいちばん狭い幅。名前の長い操作でも、「戻る」と重ならず、1行に収まる。
 for (const [template, title, action] of [
   ["/items/:review", IN_REVIEW, "修正依頼・質問"],
   ["/items/:post-merge-failed", /./, "完了にする"],
 ] as const) {
-  test(`the narrowest bar shows the state beside "${action}"`, async ({
+  test(`the narrowest bar keeps the way back beside "${action}"`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 420 });
     await openScreen(page, showcasePath(template), title);
-    await scrollToEnd(page);
 
-    const state = bar(page).getByText("状態: ").locator("..");
-    await expect(state).toBeVisible();
-    await expect(bar(page).locator("[data-bar-title]")).toBeHidden();
-    const [stateBox, actionBox] = await Promise.all([
-      state.boundingBox(),
-      bar(page).getByRole("button", { name: action }).boundingBox(),
-    ]);
-    expect((stateBox?.x ?? Number.NaN) + (stateBox?.width ?? 0)).toBeLessThan(
-      actionBox?.x ?? Number.NaN,
+    const boxes = await Promise.all(
+      [
+        bar(page).getByRole("link"),
+        bar(page).getByRole("button", { name: action }),
+        bar(page).getByRole("button", { name: "その他の操作" }),
+      ].map((target) => target.boundingBox()),
     );
+    const edges = boxes.flatMap((box) =>
+      box === null ? [Number.NaN] : [box.x, box.x + box.width],
+    );
+    expect(edges).toEqual(edges.toSorted((a, b) => a - b));
+    expect(edges.at(-1)).toBeLessThanOrEqual(320);
   });
 }
 

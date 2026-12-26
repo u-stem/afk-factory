@@ -17,14 +17,14 @@
     --header-top: 0px;
   }
 
-  /* 広い幅では、本文の領域の上の余白(`SidebarInset` の `m-2`)と枠線(1px)の下。`PINNED_HEADER_TOP_PX`(header-slot.tsx)と揃える。 */
+  /* 広い幅では、本文の領域の上の余白(`SidebarInset` の `m-2`)と枠線(1px)の下。 */
   @media (width >= 48rem) {
     :root {
       --header-top: calc(0.5rem + 1px);
     }
   }
 
-  /* 上の帯が画面の上に留まる画面(`Page` の `barTitle`)では、帯の下端までと、その下の少しの間を空けて止める。4rem は、帯の高さ(3.5rem)と間(0.5rem)である。 */
+  /* 上の帯が画面の上に留まる画面(`Page` の `pinsHeader`)では、帯の下端までと、その下の少しの間を空けて止める。4rem は、帯の高さ(3.5rem)と間(0.5rem)である。 */
   /* 目次や別のタブから移った先と、キーボードで選んだ要素が、帯の下に隠れないようにするため。 */
   :root:has([data-pins-header]) {
     scroll-padding-top: calc(var(--header-top) + 4rem);
@@ -140,5 +140,36 @@ html[data-reordering] * {
   ::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* 留まる上の帯の下の線(`HeaderBar`)。見出し(`Page` の `data-page-heading`)が帯の下に入り始めたら現す。 */
+/* 流した量では決めない。帯の上に知らせが出ていると、その高さの分、本文が帯に届くのが遅れるため。 */
+/* 動きではなく、スクロールの位置で決まる見た目なので、上の「動きを減らす」設定でも止めない。そのため `!important` を付ける。 */
+/* 位置に連動できないブラウザでは、線を引かない。連動しないと、開いたときから出てしまうため。 */
+@supports (timeline-scope: --page-heading) {
+  :root:has([data-pins-header]) {
+    timeline-scope: --page-heading;
+  }
+
+  :root:has([data-pins-header]) [data-page-heading] {
+    view-timeline: --page-heading block;
+    /* 3.5rem は、帯の高さである。 */
+    view-timeline-inset: calc(var(--header-top) + 3.5rem) 0;
+  }
+
+  header:has([data-pins-header])::after {
+    animation: header-edge linear both !important;
+    animation-timeline: --page-heading !important;
+    animation-range: exit 0 exit 1rem !important;
+  }
+}
+
+@keyframes header-edge {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
