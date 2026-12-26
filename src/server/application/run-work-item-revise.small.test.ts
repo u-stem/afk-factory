@@ -9516,6 +9516,16 @@ describe("the material that a revision run hands to the agent", () => {
     ]).toEqual([true, true]);
   });
 
+  test("reads the design of the parent as part of the description of a child", async () => {
+    const world = setUp({ splitChild: true });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toMatch(
+      /## 親の設計\n[^<]*\nAdd a search box\n\nFilter the list\.\n[^<]*<\/work-item-description-/,
+    );
+  });
+
   test("leaves out the conditions that nobody approved", async () => {
     const world = setUp({
       requirements: [{ ...APPROVED, approvedAt: null, approvedDigest: null }],

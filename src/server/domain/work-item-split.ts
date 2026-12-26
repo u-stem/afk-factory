@@ -256,37 +256,52 @@ export type SplitChild = {
 
 /** サブ項目の説明を作る材料。 */
 export type ChildDescriptionInput = {
-  readonly child: DesignChild;
-  /** 分ける案のサブ項目のすべて。頼るサブ項目の題を書くのに使う。 */
-  readonly children: readonly DesignChild[];
+  readonly child: Pick<DesignChild, "description" | "criteria">;
   /** 人が承認した要件の受け入れ条件の本文。1件目が、番号1である。 */
   readonly acceptanceCriteria: readonly string[];
-  /** 人が承認した設計の要約と方針。 */
-  readonly design: { readonly summary: string; readonly approach: string };
-  /**
-   * 親の作業項目の題。
-   *
-   * 番号は持たない。説明は実装のエージェントに渡り、`#<番号>` を PR の本文に写すと、GitHub が別の Issue か PR へのリンクにするため。
-   */
-  readonly parent: { readonly title: string };
 };
 
 /**
- * サブ項目の説明を作る。
+ * サブ項目の説明を作る。人が、このサブ項目の仕事として読む文である。
  *
- * サブ項目は、要件と設計の段を通らずに実装から始まるので、親で承認した要件と設計のうち、サブ項目が受け持つ分を説明に入れる。
- * 入れるのは、サブ項目の説明、受け持つ受け入れ条件の本文、設計の要約と方針、順番と頼るサブ項目、親への参照である。
+ * 入れるのは、サブ項目の説明と、受け持つ受け入れ条件の本文だけである。親の設計は、どのサブ項目にも同じ文なので入れず、実行のたびに足す(`childBackground`)。
  * 範囲の外の条件の番号は、分ける案の確かめ(`checkSplit`)が断るので、ここでは来ない。来ても、書かずに飛ばす。
  *
- * @param input サブ項目と、分ける案のサブ項目のすべてと、承認した要件と設計と、親。
+ * @param input サブ項目と、承認した要件の受け入れ条件。
  * @returns Markdown の説明。
  */
 export function childDescription(input: ChildDescriptionInput): string {
-  const { child, children, acceptanceCriteria, design, parent } = input;
+  const { child, acceptanceCriteria } = input;
   const criteria = child.criteria.flatMap((number) => {
     const text = acceptanceCriteria[number - 1];
     return text === undefined ? [] : [`- （${number}）${text}`];
   });
+  return [
+    child.description,
+    "",
+    "## 受け持つ受け入れ条件",
+    "",
+    ...criteria,
+    "",
+  ].join("\n");
+}
+
+/**
+ * サブ項目の説明の後ろに足して、エージェントに渡す文を作る。親の設計の要約と方針、順番と頼るサブ項目、親の題である。
+ *
+ * サブ項目は、要件と設計の段を通らずに実装から始まるので、親で承認した設計を渡す。
+ * 親の番号は書かない。`#<番号>` を PR の本文に写すと、GitHub が別の Issue か PR へのリンクにするため。
+ *
+ * @param input サブ項目と、分ける案のサブ項目のすべてと、人が承認した設計と、親の題。親が消えていれば、題は undefined。
+ * @returns Markdown の文。
+ */
+export function childBackground(input: {
+  readonly child: Pick<DesignChild, "order" | "dependsOn">;
+  readonly children: readonly DesignChild[];
+  readonly design: { readonly summary: string; readonly approach: string };
+  readonly parentTitle: string | undefined;
+}): string {
+  const { child, children, design, parentTitle } = input;
   const depends = [...new Set(child.dependsOn)]
     .toSorted((a, b) => a - b)
     .map((order) => {
@@ -296,17 +311,14 @@ export function childDescription(input: ChildDescriptionInput): string {
         : `- ${order}番目: ${before.title}`;
     });
   return [
-    child.description,
-    "",
-    "## 受け持つ受け入れ条件",
-    "",
-    ...criteria,
-    "",
     "## 親の設計",
     "",
     "- この設計は、親の全体のものである",
     "- このサブ項目で実装するのは、上の受け持つ受け入れ条件の分だけである",
     "- ほかのサブ項目が受け持つ分は、実装しない",
+    // 理由: 書かないと、人がサブ項目の説明を直して親と違う形に決めたときに、どちらに従うかを決められないため。
+    // 消してよい条件: この行を外したサブ項目の実行が、直した説明に従うことを確かめたとき。
+    "- 上の説明と食い違う所は、上の説明に従う",
     "",
     design.summary,
     "",
@@ -322,10 +334,7 @@ export function childDescription(input: ChildDescriptionInput): string {
           ...depends,
         ]),
     "",
-    "## 親",
-    "",
-    `- ${parent.title}`,
-    "",
+    ...(parentTitle === undefined ? [] : ["## 親", "", `- ${parentTitle}`, ""]),
   ].join("\n");
 }
 

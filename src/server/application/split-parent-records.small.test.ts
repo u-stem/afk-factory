@@ -118,6 +118,7 @@ describe("findSplitParentRecords", () => {
   test("finds the approved design, the requirements of its flow, and the child in the split", () => {
     expect(find()).toEqual({
       state: "found",
+      parentId: "parent-1",
       requirements: expect.objectContaining(REQUIREMENTS),
       design: DESIGN,
       children: DESIGN.split?.children ?? [],

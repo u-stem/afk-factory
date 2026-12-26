@@ -857,7 +857,6 @@ function* designReports(sample: Sample): Iterable<string> {
           [],
           answer,
           problem,
-          undefined,
           DESIGN_SECTION_KINDS,
         );
       }

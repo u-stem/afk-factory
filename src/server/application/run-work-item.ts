@@ -107,6 +107,7 @@ import { writeSetupPrText } from "@/server/application/run-work-item-setup-pr";
 import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
+import { withParentBackground } from "@/server/application/split-child-request";
 import { findSplitParentRecords } from "@/server/application/split-parent-records";
 import { commitSignatureOf } from "@/server/domain/commit-signature";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
@@ -211,7 +212,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         deps,
         run,
         runKind: readRunKind(deps, run),
-        item,
+        item: withParentBackground(deps, item),
         stop,
         settings,
         workspace,
