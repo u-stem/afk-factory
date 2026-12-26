@@ -16,7 +16,7 @@ const LINK =
 
 // この項目の番号。サブ項目は、親の番号から「›」でたどる(パンくず)。
 // 親のタイトルは、番号に乗せたときと、読み上げで伝える。並べると、この項目のタイトルより先に、別のタイトルを読ませるため。
-// 戻ったときは、親へのリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+// 戻ったときは、親へのリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
 function ItemPath({
   item,
 }: {
@@ -40,7 +40,7 @@ function ItemPath({
             <Link
               to="/items/$id"
               params={{ id: parent.id }}
-              data-arrival-focus={`/items/${parent.id}`}
+              data-return-focus={`/items/${parent.id}`}
               aria-label={`${ATTRIBUTE_LABELS.parent} ${workItemRef(parent.number)} ${parent.title}`}
               className={LINK}
             >
@@ -65,7 +65,7 @@ function OriginLink({ origin }: { origin: { id: string; number: number } }) {
       <Link
         to="/items/$id"
         params={{ id: origin.id }}
-        data-arrival-focus={`/items/${origin.id}`}
+        data-return-focus={`/items/${origin.id}`}
         className={`${LINK} font-medium text-foreground tabular-nums`}
       >
         {workItemRef(origin.number)}

@@ -54,7 +54,7 @@ function RowContent({
 /**
  * 項目を指す1行。行の全体が、その項目の説明のタブへのリンクである。
  *
- * 戻ったときは、その行がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+ * 戻ったときは、その行がフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
  *
  * @param props `item` は指す項目。`note` は題の後ろに淡く添える文字。`linked` を false にすると、リンクにしない(詳細を開けない、ごみ箱の項目)。
  */
@@ -71,7 +71,7 @@ export function ItemLinkRow({
     <Link
       to="/items/$id"
       params={{ id: item.id }}
-      data-arrival-focus={`/items/${item.id}`}
+      data-return-focus={`/items/${item.id}`}
       className={`${ROW} transition-[background-color] hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent`}
     >
       <RowContent item={item} note={note} />
