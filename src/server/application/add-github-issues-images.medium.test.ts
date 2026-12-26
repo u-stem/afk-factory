@@ -126,6 +126,7 @@ function round(
       addressesOfRendered: imageAddressesOfRenderedHtml,
       fetcher: { fetch: async (address) => answer(address) },
       clock,
+      held: () => false,
     }),
     store: createSqliteIssueIntakeStore(db, () => {}),
     clock,
@@ -291,7 +292,7 @@ describe("a round that has no time left for images", () => {
       logs: [
         "Added the Issue acme/blog#1 as a work item",
         "Added the Issue acme/blog#3 as a work item",
-        "Left 1 Issue(s) of acme/blog for a later round: no time is left to fetch their images in this round",
+        "Left 1 Issue(s) of acme/blog for a later round: their images could not be waited for in this round",
       ],
     });
   });

@@ -1725,6 +1725,7 @@ const addGithubIssues = createAddGithubIssues({
       timeoutMs: ISSUE_IMAGE_TIME_LIMITS.imageMs,
     }),
     clock: systemClock,
+    held: () => factoryHold.active(),
   }),
   store: issueIntakeStore,
   clock: systemClock,

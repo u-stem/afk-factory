@@ -35,7 +35,7 @@ type IssueImages = {
 /**
  * 見張りの1回の間、Issue ごとに画像を取る関数。画像を待った時間を、回の合計に足していく。
  *
- * 回の残りの時間で1枚の上限まで待てないときは、取りに行かずに undefined を返す。呼ぶ側は、その Issue を次の回に回す。
+ * 回の残りの時間で1枚の上限まで待てないときと、新しい作業の開始を止めている間は、取りに行かずに undefined を返す。呼ぶ側は、その Issue を次の回に回す。
  */
 type ReadIssueImages = (
   issue: Pick<GithubIssue, "title" | "body" | "bodyHtml">,
@@ -54,12 +54,14 @@ export type StartIssueImageRound = () => ReadIssueImages;
  * 描いた本文を読めなかった Issue は、書かれた本文にある添付の数だけ、`not_rendered` と数える。
  *
  * @param deps `addressesOfRendered` は、描いた本文から、見える画像を順に取り出す関数。
+ *   `held` は、新しい作業の開始を止めているか。始まっていた回が画像を待ち続けると、サーバーを止める前の待ち(`service.ts` の `DRAIN_WAIT_MS`)を超えうるので、Issue ごとに見る。
  * @returns 見張りの1回を始める関数。
  */
 export function createReadIssueImages(deps: {
   readonly addressesOfRendered: (html: string) => readonly RenderedImage[];
   readonly fetcher: IssueImageFetcher;
   readonly clock: Clock;
+  readonly held: () => boolean;
 }): StartIssueImageRound {
   const { imageMs, roundMs } = ISSUE_IMAGE_TIME_LIMITS;
   return () => {
@@ -78,7 +80,9 @@ export function createReadIssueImages(deps: {
       );
       const certain = attached.filter(({ replaceable }) => !replaceable);
       const wanted = certain.slice(0, WORK_ITEM_IMAGE_LIMITS.count);
-      if (wanted.length > 0 && spentMs + imageMs > roundMs) return undefined;
+      if (wanted.length > 0 && (deps.held() || spentMs + imageMs > roundMs)) {
+        return undefined;
+      }
 
       const startedAt = deps.clock.now().getTime();
       const fetched = await Promise.all(

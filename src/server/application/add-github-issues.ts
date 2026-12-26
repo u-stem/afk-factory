@@ -59,7 +59,7 @@ type Candidate = {
  * 7. 終わっていない、Issue から足した作業項目が上限(設定の `issueOpenItemLimit`)に達していれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 8. 確かめを通った答えの本文にある画像を取る(`createReadIssueImages`)。取れない画像があっても、項目は足す
  *    待つ間に変わりうるので、設定の入切、作業項目の決まり、件数の上限を、確かめ直す
- *    この回で画像を待つ時間が足りなければ、足さず、記録もしない。次の回に、また足せるか確かめる
+ *    この回で画像を待つ時間が足りないか、新しい作業の開始を止めていれば、足さず、記録もしない。次の回に、また足せるか確かめる
  * 9. 作業項目と、取れた画像と、取り込めなかった枚数と、記録を、1つのトランザクションで書く(`IssueIntakeStore.addItem`)
  *
  * 1つの組で足すものは、ラベルを付けた時刻の古い順に足す(`orderByLabelTime`)。足した順に、着手待ちの末尾に並ぶ。
@@ -327,7 +327,7 @@ export function createAddGithubIssues(deps: {
     noteCount(
       `images|${route.repository}`,
       postponed,
-      `Left ${postponed} Issue(s) of ${route.repository} for a later round: no time is left to fetch their images in this round`,
+      `Left ${postponed} Issue(s) of ${route.repository} for a later round: their images could not be waited for in this round`,
     );
     return { added, stop: false };
   }

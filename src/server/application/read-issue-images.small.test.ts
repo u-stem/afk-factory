@@ -23,6 +23,7 @@ function setUp(
   waitMs = 0,
 ) {
   const fetched: string[] = [];
+  const hold = { active: false };
   let now = 0;
   const start = createReadIssueImages({
     addressesOfRendered: (html) =>
@@ -41,8 +42,9 @@ function setUp(
       },
     },
     clock: { now: () => new Date(now) },
+    held: () => hold.active,
   });
-  return { fetched, start };
+  return { fetched, hold, start };
 }
 
 describe("createReadIssueImages", () => {
@@ -178,6 +180,25 @@ describe("createReadIssueImages", () => {
     await read(issue(attached("a")));
 
     expect(await read(issue())).toEqual({ images: [], failures: [] });
+  });
+
+  test("leaves the Issues with images while the factory is held", async () => {
+    const { fetched, hold, start } = setUp();
+    const read = start();
+    await read(issue(attached("a")));
+
+    hold.active = true;
+    const held = await read(issue(attached("b")));
+    const withoutImages = await read(issue());
+    hold.active = false;
+    const released = await read(issue(attached("c")));
+
+    expect({ held, withoutImages, taken: released?.images.length }).toEqual({
+      held: undefined,
+      withoutImages: { images: [], failures: [] },
+      taken: 1,
+    });
+    expect(fetched).toEqual([attached("a"), attached("c")]);
   });
 
   test("starts each round with the whole time", async () => {
