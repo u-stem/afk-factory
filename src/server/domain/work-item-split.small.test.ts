@@ -19,6 +19,7 @@ import {
   isSplittable,
   lastToArrive,
   predecessorsMerged,
+  siblingBlocksOf,
   type SplitSibling,
 } from "@/server/domain/work-item-split";
 
@@ -322,6 +323,84 @@ describe("predecessorsMerged", () => {
         { order: 4, status: "done", deleted: true },
       ]),
     ).toBe(expected);
+  });
+});
+
+describe("siblingBlocksOf", () => {
+  const child = (
+    order: number,
+    status: WorkItemStatus,
+    dependsOn: readonly number[] = [],
+    deleted = false,
+  ) => ({ order, status, dependsOn, deleted });
+  const blocksOf = (
+    order: number,
+    siblings: readonly ReturnType<typeof child>[],
+  ) => {
+    const own = siblings.find((one) => one.order === order);
+    if (own === undefined) throw new Error(`No child ${order}`);
+    const { blockedBy, blocking } = siblingBlocksOf(own, siblings);
+    return {
+      blockedBy: blockedBy.map((one) => [one.order, one.merged]),
+      blocking: blocking.map((one) => one.order),
+    };
+  };
+
+  test("names every predecessor of a child that waits, and tells which of them are merged", () => {
+    expect(
+      blocksOf(3, [
+        child(1, "done"),
+        child(2, "in_review"),
+        child(3, "todo", [1, 2]),
+      ]),
+    ).toEqual({
+      blockedBy: [
+        [1, true],
+        [2, false],
+      ],
+      blocking: [],
+    });
+  });
+
+  test("names the children that wait for a child whose pull request is not merged", () => {
+    expect(
+      blocksOf(1, [
+        child(1, "running"),
+        child(2, "todo", [1]),
+        child(3, "on_hold", [1]),
+        child(4, "canceled", [1]),
+        child(5, "todo", [1], true),
+        child(6, "todo"),
+      ]),
+    ).toEqual({ blockedBy: [], blocking: [2, 3] });
+  });
+
+  test.each<[string, readonly ReturnType<typeof child>[]]>([
+    [
+      "every predecessor is merged",
+      [child(1, "merge_checking"), child(2, "todo", [1])],
+    ],
+    ["it relies on none", [child(1, "running"), child(2, "todo")]],
+    ["it is canceled", [child(1, "in_review"), child(2, "canceled", [1])]],
+    [
+      "it is in the trash",
+      [child(1, "in_review"), child(2, "todo", [1], true)],
+    ],
+    ["the predecessor is purged", [child(2, "todo", [1])]],
+  ])("blocks no child when %s", (_case, siblings) => {
+    expect(blocksOf(2, siblings).blockedBy).toEqual([]);
+  });
+
+  test("blocks others from the trash, because it can come back", () => {
+    expect(
+      blocksOf(1, [child(1, "done", [], true), child(2, "todo", [1])]),
+    ).toEqual({ blockedBy: [], blocking: [2] });
+  });
+
+  test("blocks nobody once its pull request is merged", () => {
+    expect(
+      blocksOf(1, [child(1, "merge_checking"), child(2, "todo", [1])]).blocking,
+    ).toEqual([]);
   });
 });
 

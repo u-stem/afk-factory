@@ -1606,7 +1606,6 @@ describe("renderDetail", () => {
             ...LINK,
             status: "awaiting_children",
             order: 2,
-            dependsOn: [1],
           },
         }),
         [],
@@ -1617,6 +1616,58 @@ describe("renderDetail", () => {
       expect(lines).toContain(
         "  親        AFK-16 「ログインを直す」 サブ項目の完了待ち",
       );
+    });
+
+    describe("a child that waits for its siblings", () => {
+      const sibling = (number: number) => ({
+        ...LINK,
+        id: `child-${number}`,
+        number,
+        title: `サブ項目 ${number}`,
+        status: "in_review" as const,
+      });
+      const waiting = detail({
+        status: "todo",
+        startBlocker: "predecessor_unmerged",
+        siblingBlocks: {
+          blockedBy: [
+            { ...sibling(21), status: "done", deleted: false, merged: true },
+            { ...sibling(22), deleted: true, merged: false },
+          ],
+          blocking: [
+            { ...sibling(24), status: "todo" },
+            { ...sibling(25), status: "on_hold" },
+          ],
+        },
+      });
+
+      test("names what blocks it and what it blocks, one per line", () => {
+        const lines = show(waiting, [], [], PLAIN);
+        const from = lines.findIndex((line) => line.includes("ブロック元"));
+
+        expect(lines.slice(from, from + 4)).toEqual([
+          "  ブロック元  AFK-21 「サブ項目 21」 完了",
+          "              AFK-22 「サブ項目 22」 確認待ち · ごみ箱",
+          "  ブロック先  AFK-24 「サブ項目 24」 着手待ち",
+          "              AFK-25 「サブ項目 25」 保留",
+        ]);
+      });
+
+      test("says under its state which siblings it still waits for", () => {
+        expect(
+          show(waiting, [], [], PLAIN).map((line) => line.trim()),
+        ).toContain("AFK-22 のマージを待っています");
+      });
+
+      // `siblingBlocks` の欄を持たない古いサーバーの応答。
+      test("says that it waits, without the numbers, for an old server", () => {
+        const old = structuredClone(waiting);
+        Reflect.deleteProperty(old, "siblingBlocks");
+
+        expect(show(old, [], [], PLAIN).map((line) => line.trim())).toContain(
+          "前のサブ項目の PR がマージされるのを待っています",
+        );
+      });
     });
 
     test("lines up the children of a parent in their order, with the approval and the progress", () => {
@@ -1671,7 +1722,6 @@ describe("renderDetail", () => {
             ...LINK,
             status: "awaiting_children",
             order: 1,
-            dependsOn: [],
           },
         }),
         [],

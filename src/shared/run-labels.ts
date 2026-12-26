@@ -12,6 +12,7 @@ import type {
   WorkItemSummary,
 } from "@/shared/api-types";
 import {
+  blockedByText,
   childrenHoldText,
   type ChildrenProgressField,
   childrenProgressText,
@@ -543,6 +544,11 @@ type ContinuationWaitField = {
   readonly continuationWait?: ContinuationWait | null | undefined;
 };
 
+/** 前のサブ項目を待つサブ項目の文を決めるのに使う欄。止めている項目の番号。省くか空なら、どの項目かを言わない。 */
+type BlockedByField = {
+  readonly blockedBy?: readonly number[] | undefined;
+};
+
 /**
  * 続きを待つ項目の、続きを止めているものを決める。
  *
@@ -604,6 +610,7 @@ export function continuationWaitText(
 function startBlockerText(
   item: Pick<WorkItemSummary, "status" | "startBlocker"> &
     Partial<Pick<WorkItemSummary, "run">> &
+    BlockedByField &
     ContinuationWaitField,
 ): string | undefined {
   if (
@@ -615,7 +622,11 @@ function startBlockerText(
   ) {
     return undefined;
   }
-  return START_BLOCKER_LABELS[item.startBlocker];
+  const blocked =
+    item.startBlocker === "predecessor_unmerged"
+      ? blockedByText(item.blockedBy)
+      : undefined;
+  return blocked ?? START_BLOCKER_LABELS[item.startBlocker];
 }
 
 // ほかの実行との重なりより、続きを止めているファクトリー全体の理由を先に言うか。
@@ -1225,6 +1236,7 @@ export function stallReasonText(
   > &
     CancelReasonField &
     PostMergeProblemField &
+    BlockedByField &
     ChildrenProgressField &
     FixStopField &
     ContinuationWaitField,
@@ -1302,6 +1314,7 @@ export function stallBandTextOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
+    BlockedByField &
     ChildrenProgressField &
     FixStopField &
     ContinuationWaitField & {
@@ -1424,6 +1437,7 @@ export type RowNote = (
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
  *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
+ *   `blockedBy` は、前のサブ項目を待つサブ項目を、今止めている項目の番号。省くか空なら、どの項目かを言わない。
  *   `findingFixOrigin` は、指摘を渡すのを待つか、修正を待っているレビューの、待っている相手の元の項目。省くか null なら、相手を言わない。
  *   `factoryWait` は、PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。
  *   `riskTier` は、PR の確認待ちの項目の、今の PR の危険度の段階。省くか null なら、記録がない。
@@ -1446,6 +1460,7 @@ export function rowNoteOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
+    BlockedByField &
     ChildrenProgressField &
     ContinuationWaitField & {
       readonly kind?: WorkItemKind;
@@ -1505,6 +1520,7 @@ function stateRowNoteOf(
   > &
     CancelReasonField &
     PostMergeProblemField &
+    BlockedByField &
     ChildrenProgressField &
     ContinuationWaitField & {
       readonly kind?: WorkItemKind;

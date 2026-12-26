@@ -201,6 +201,7 @@ describe("createListFinishedWorkItems", () => {
         findingFixWait: null,
         continuationWait: null,
         findingFixOrigin: null,
+        blockedBy: [],
         factoryWait: null,
         riskTier: null,
         stopResume: "none",

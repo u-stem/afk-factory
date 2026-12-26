@@ -210,6 +210,10 @@ export const DETAIL_TEXT: Readonly<
     kind: "shown",
     why: "A link to the parent work item: its id, number, title, state and the order of this child. MCP returns the titles of work items in the lists.",
   },
+  siblingBlocks: {
+    kind: "shown",
+    why: "Links to the siblings that block a child and to the ones that wait for it: ids, numbers, titles and states. MCP returns the titles of work items in the lists.",
+  },
   children: {
     kind: "shown",
     why: "Links to the child work items: ids, numbers, titles, states and orders. MCP returns the titles of work items in the lists.",

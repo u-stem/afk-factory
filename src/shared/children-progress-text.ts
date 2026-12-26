@@ -93,6 +93,42 @@ export type ChildOrderLink = {
 };
 
 /**
+ * サブ項目を止めている項目のうち、PR がまだマージされていない項目の番号を選ぶ。
+ *
+ * @param blocks 詳細の応答の `siblingBlocks`。分けたサブ項目でなければ null。欄を持たない古いサーバーでは undefined である。
+ * @returns 順番の順の番号。止めている項目が分からなければ undefined。
+ */
+export function unmergedBlockerNumbers(
+  blocks:
+    | {
+        readonly blockedBy: readonly {
+          readonly number: number;
+          readonly merged: boolean;
+        }[];
+      }
+    | null
+    | undefined,
+): readonly number[] | undefined {
+  return blocks?.blockedBy.flatMap(({ number, merged }) =>
+    merged ? [] : [number],
+  );
+}
+
+/**
+ * 前のサブ項目の PR のマージを待って、止まっていることの文。どの項目が止めているかを、番号で言う。
+ *
+ * @param blockedBy 止めている項目の番号。順番の順。
+ * @returns 「AFK-21、AFK-22 のマージを待っています」の形の文。番号が分からなければ undefined。
+ */
+export function blockedByText(
+  blockedBy: readonly number[] | undefined,
+): string | undefined {
+  return blockedBy === undefined || blockedBy.length === 0
+    ? undefined
+    : `${blockedBy.map(workItemRef).join("、")} のマージを待っています`;
+}
+
+/**
  * サブ項目が頼る前のサブ項目の文。前のサブ項目は、項目の番号で言う。
  *
  * 兄弟に見つからない順番は、完全に消したサブ項目なので、言わない(着手でも待たない。`predecessorsMerged`)。

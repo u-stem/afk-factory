@@ -77,6 +77,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     findingFixWait: item.findingFixWait,
     // 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出す。MCP の入口には出さない。
     findingFixOrigin: item.findingFixOrigin,
+    // 前のサブ項目の PR のマージを待つサブ項目を、今止めている項目の番号。一覧の行の2行目が、どの項目を待っているかを言う。MCP の入口には出さない。
+    blockedBy: item.blockedBy,
     // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものとレビューの番号。人の出番なら null。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
     factoryWait: item.factoryWait,
     // PR の確認待ちの項目の、今の PR の危険度の段階。記録がない項目と、ほかの状態の項目は null。一覧の行が、高いことを出す。理由は詳細が出すので、段階だけを返す。MCP の入口には出さない。
@@ -92,6 +94,20 @@ function toLinkResponse(link: WorkItemLink) {
     title: link.title,
     status: link.status,
   };
+}
+
+// 分けたサブ項目を今止めている項目と、このサブ項目が止めている項目へのリンク。
+function toSiblingBlocksResponse(blocks: WorkItemDetail["siblingBlocks"]) {
+  return blocks === null
+    ? null
+    : {
+        blockedBy: blocks.blockedBy.map((blocker) => ({
+          ...toLinkResponse(blocker),
+          deleted: blocker.deleted,
+          merged: blocker.merged,
+        })),
+        blocking: blocks.blocking.map(toLinkResponse),
+      };
 }
 
 // 元の Issue が残っていることの知らせ。入れなかった部分の文は、エージェントが書いた文なので、読む側は平文で出す。
@@ -201,15 +217,16 @@ export function toDetailResponse(item: WorkItemDetail) {
             approvedAt: item.split.approvedAt.toISOString(),
             approvedDigest: item.split.approvedDigest,
           },
-    // 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番と、頼る前のサブ項目の順番。画面と CLI が、親へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には、親の番号だけを出す。
+    // 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番。画面と CLI が、親へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には、親の番号だけを出す。
     parent:
       item.parent === null
         ? null
         : {
             ...toLinkResponse(item.parent),
             order: item.parent.order,
-            dependsOn: item.parent.dependsOn,
           },
+    // 設計で分けたサブ項目を、今止めている前のサブ項目と、このサブ項目が止めているサブ項目。画面と CLI が、何を待っているかを出し、その項目へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には出さない。
+    siblingBlocks: toSiblingBlocksResponse(item.siblingBlocks),
     // 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。画面と CLI が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。分けていなければ空。
     children: item.children.map((child) => ({
       ...toLinkResponse(child),

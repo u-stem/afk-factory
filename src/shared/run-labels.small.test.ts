@@ -1411,6 +1411,24 @@ describe("stallReasonText", () => {
     );
   });
 
+  test.each<[string, readonly number[] | undefined, string]>([
+    ["one item", [602], "AFK-602 のマージを待っています"],
+    ["every item", [602, 603], "AFK-602、AFK-603 のマージを待っています"],
+    ["no item", [], "前のサブ項目の PR がマージされるのを待っています"],
+    [
+      "nothing from an older server",
+      undefined,
+      "前のサブ項目の PR がマージされるのを待っています",
+    ],
+  ])("names %s that blocks a todo child", (_case, blockedBy, text) => {
+    const blocked = {
+      ...item("todo", { startBlocker: "predecessor_unmerged" }),
+      blockedBy,
+    };
+
+    expect(stallReasonText(blocked, NOW_MS)).toBe(text);
+  });
+
   test("tells that a todo review waits for the CI to finish", () => {
     const blocked = item("todo", { startBlocker: "ci_running" });
 

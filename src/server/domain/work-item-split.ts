@@ -357,6 +357,14 @@ export type ChildState = {
   readonly deleted: boolean;
 };
 
+// サブ項目の PR がマージされていて、ごみ箱にないか。
+const isMerged = (child: ChildState): boolean =>
+  !child.deleted && MERGED_STATUSES.some((status) => status === child.status);
+
+// サブ項目が、着手を待っているか。保留も、解けば着手を待つので含める。
+const waitsToStart = (child: ChildState): boolean =>
+  !child.deleted && (child.status === "todo" || child.status === "on_hold");
+
 // サブ項目が完了していて、ごみ箱にないか。
 const finished = (child: ChildState): boolean =>
   child.status === "done" && !child.deleted;
@@ -379,14 +387,44 @@ export function predecessorsMerged(
   child: Pick<SplitChild, "dependsOn">,
   siblings: readonly (Pick<SplitChild, "order"> & ChildState)[],
 ): boolean {
-  return child.dependsOn.every((order) => {
-    const sibling = siblings.find((other) => other.order === order);
-    if (sibling === undefined) return true;
-    return (
-      !sibling.deleted &&
-      MERGED_STATUSES.some((status) => status === sibling.status)
-    );
-  });
+  return siblings.every(
+    (sibling) => !child.dependsOn.includes(sibling.order) || isMerged(sibling),
+  );
+}
+
+/**
+ * 分けたサブ項目を、今、どのサブ項目が止めているかと、どのサブ項目を止めているかを答える。
+ *
+ * 止まっているのは、着手を待つサブ項目(着手待ちと保留)のうち、前のサブ項目の PR が1つでもマージされていないもの(`predecessorsMerged`)である。
+ * `blockedBy` は、このサブ項目が止まっていなければ空である。`blocking` は、このサブ項目の PR がマージされると空になる。
+ *
+ * @param child 確かめるサブ項目。
+ * @param siblings 同じ親のサブ項目のうち、完全に消していないもののすべて。
+ * @returns `blockedBy` は、止まっているサブ項目の、前のサブ項目のすべて。もうマージされたものも、`merged` を付けて入れる。`blocking` は、このサブ項目の PR のマージを待って、止まっているサブ項目。
+ */
+export function siblingBlocksOf<
+  T extends Pick<SplitChild, "order" | "dependsOn"> & ChildState,
+>(
+  child: T,
+  siblings: readonly T[],
+): {
+  readonly blockedBy: readonly (T & { readonly merged: boolean })[];
+  readonly blocking: readonly T[];
+} {
+  const blocked = waitsToStart(child) && !predecessorsMerged(child, siblings);
+  return {
+    blockedBy: blocked
+      ? siblings
+          .filter(({ order }) => child.dependsOn.includes(order))
+          .map((sibling) => ({ ...sibling, merged: isMerged(sibling) }))
+      : [],
+    blocking: isMerged(child)
+      ? []
+      : siblings.filter(
+          (sibling) =>
+            waitsToStart(sibling) && sibling.dependsOn.includes(child.order),
+        ),
+  };
 }
 
 /**

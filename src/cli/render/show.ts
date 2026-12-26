@@ -17,6 +17,7 @@ import { changeSummaryLine } from "@/shared/change-summary-text";
 import {
   childDependsText,
   childrenCountText,
+  unmergedBlockerNumbers,
 } from "@/shared/children-progress-text";
 import { ciRepairNotice } from "@/shared/ci-repair-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
@@ -239,6 +240,32 @@ function linkText(link: NonNullable<Detail["cause"]>): string {
   return `${workItemRef(link.number)} 「${truncate(toOneLine(link.title), LINK_TITLE_WIDTH)}」 ${STATUS_LABELS[link.status]}`;
 }
 
+// 設計で分けたサブ項目の、親と、今止めている項目と、このサブ項目が止めている項目の行。同じ見出しの2つ目からは、見出しを空にして並べる。
+// 親を削除していても、止めている項目は出す。`siblingBlocks` の欄を持たない古いサーバーでは、親だけを出す。
+function splitChildRows({
+  parent,
+  siblingBlocks: blocks,
+}: Pick<Safe<WorkItemDetail>, "parent" | "siblingBlocks">): (readonly [
+  label: string,
+  text: string,
+])[] {
+  const blockedBy = (blocks?.blockedBy ?? []).map((blocker) =>
+    [linkText(blocker), ...(blocker.deleted ? [TRASHED_CHILD_TEXT] : [])].join(
+      " · ",
+    ),
+  );
+  const blocking = (blocks?.blocking ?? []).map(linkText);
+  return [
+    ...(parent === null ? [] : [[LABELS.parent, linkText(parent)] as const]),
+    ...blockedBy.map(
+      (text, index) => [index === 0 ? LABELS.blockedBy : "", text] as const,
+    ),
+    ...blocking.map(
+      (text, index) => [index === 0 ? LABELS.blocking : "", text] as const,
+    ),
+  ];
+}
+
 function attributes(
   detail: Detail,
   runs: Runs,
@@ -301,6 +328,7 @@ function attributes(
             kind: detail.kind,
             status: detail.status,
             startBlocker: detail.startBlocker,
+            blockedBy: unmergedBlockerNumbers(detail.siblingBlocks),
             startAfter: detail.startAfter,
             run: run ?? null,
             changeRequestQueued: detail.changeRequest !== null,
@@ -425,7 +453,9 @@ function attributes(
     ]);
   }
   // 設計で分けたサブ項目の親と、サブ項目に分けた親のサブ項目(順番の順)。「追加元」の後、「元の項目」の前に置く。2つ目のサブ項目からは、見出しを空にして並べる。
-  if (detail.parent !== null) add(LABELS.parent, linkText(detail.parent));
+  for (const [label, text] of splitChildRows(detail)) {
+    add(label, text);
+  }
   if (detail.split !== null) {
     const progress =
       detail.childrenProgress === null

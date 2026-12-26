@@ -8,6 +8,8 @@
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 
+import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+
 import { openScreen } from "./screen";
 
 test("a child of a split proposal opens with Enter, and the approval says that it splits", async ({
@@ -94,4 +96,68 @@ test("a child names its parent by the number, tells its title on focus, and open
   await expect(
     page.getByRole("heading", { level: 1, name: parentTitle }),
   ).toBeVisible();
+});
+
+test("a child names the items that block it, and each of them names the child it blocks", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:awaiting-children-child-4"),
+    "管理画面で、レビューを非表示にできるようにする",
+  );
+  const attributes = page.getByRole("main").locator("dl");
+  // 2つ目のサブ項目は確認待ち、3つ目のサブ項目は着手待ちで、どちらもマージされていない。
+  await expect(attributes).toContainText(
+    /ブロック元確認待ちAFK-\d+着手待ちAFK-\d+/,
+  );
+  const blocker = attributes.getByRole("link", {
+    name: /^AFK-\d+ 商品の詳細に、レビューの一覧を出す$/,
+  });
+
+  await blocker.press("Enter");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "商品の詳細に、レビューの一覧を出す",
+    }),
+  ).toBeFocused();
+  await expect(attributes).toContainText(/ブロック先着手待ちAFK-\d+/);
+  await expect(attributes).not.toContainText("ブロック元");
+
+  await page.goBack();
+  await expect(blocker).toBeFocused();
+});
+
+test("a blocker in the trash is not a link, because its detail cannot be opened", async ({
+  page,
+}) => {
+  // 見本に、ごみ箱に入れたサブ項目はないので、答えの1つ目のブロック元だけを、ごみ箱にあることにする。
+  await page.route(/\/api\/work-items\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    const item: WorkItemDetail = await response.json();
+    const blocks = item.siblingBlocks;
+    await route.fulfill({
+      response,
+      json: {
+        ...item,
+        siblingBlocks: blocks && {
+          ...blocks,
+          blockedBy: blocks.blockedBy.map((blocker, index) =>
+            index === 0 ? { ...blocker, deleted: true } : blocker,
+          ),
+        },
+      },
+    });
+  });
+  await openScreen(
+    page,
+    showcasePath("/items/:awaiting-children-child-4"),
+    "管理画面で、レビューを非表示にできるようにする",
+  );
+  const attributes = page.getByRole("main").locator("dl");
+  await expect(attributes).toContainText(
+    /ブロック元確認待ちAFK-\d+ ごみ箱着手待ちAFK-\d+/,
+  );
+  await expect(attributes.getByRole("link", { name: /^AFK-/ })).toHaveCount(1);
 });

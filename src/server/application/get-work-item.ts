@@ -62,6 +62,7 @@ import {
   isHeldByReview,
   type QueuedReviewHold,
 } from "@/server/application/review-resolution-hold";
+import { readSiblingBlocks } from "@/server/application/sibling-blocks";
 import {
   isAccessBlocked,
   type StartBlocks,
@@ -213,11 +214,24 @@ export type WorkItemDetail = WorkItem & {
     readonly approvedDigest: string;
   } | null;
   /**
-   * 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番と、頼る前のサブ項目の順番。分けたサブ項目でないときと、親を削除したとき(ごみ箱を含む)は null。
+   * 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番。分けたサブ項目でないときと、親を削除したとき(ごみ箱を含む)は null。
    * 画面と `afkctl show` と MCP の入口が、親へたどるのに使う。MCP の入口には、親の番号だけを出す。
    */
-  readonly parent:
-    (WorkItemLink & Pick<SplitChildLink, "order" | "dependsOn">) | null;
+  readonly parent: (WorkItemLink & Pick<SplitChildLink, "order">) | null;
+  /**
+   * 設計で分けたサブ項目を、今止めている前のサブ項目(`blockedBy`)と、このサブ項目が止めているサブ項目(`blocking`)。決めるのは `siblingBlocksOf` である。分けたサブ項目でなければ null。
+   * 親を削除しても、前のサブ項目を待つことは変わらないので、`parent` とは別の欄にする。
+   * 画面と `afkctl show` が、何を待っているかを出し、その項目へたどるのに使う。MCP の入口には出さない(着手できない理由と、親のサブ項目から読める)。
+   */
+  readonly siblingBlocks: {
+    readonly blockedBy: readonly (WorkItemLink & {
+      /** ごみ箱にあるか。ごみ箱の項目は、詳細を開けない。 */
+      readonly deleted: boolean;
+      /** PR がマージされて、もう止めていないか。 */
+      readonly merged: boolean;
+    })[];
+    readonly blocking: readonly WorkItemLink[];
+  } | null;
   /**
    * 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。分けていなければ空。
    * 画面と `afkctl show` と MCP の入口が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。MCP の入口には、サブ項目の番号だけを出す。
@@ -506,33 +520,33 @@ function isRereviewRequestable(
   );
 }
 
-// 分けたサブ項目の、親へのリンクと、このサブ項目の順番と頼る前のサブ項目。親を削除していれば(ごみ箱を含む)null(`findById` は削除した項目を返さない)。
-function parentOf(
+const linkOf = ({ id, number, title, status }: WorkItemLink): WorkItemLink => ({
+  id,
+  number,
+  title,
+  status,
+});
+
+// 分けたサブ項目の、親へのリンクと、このサブ項目の順番と、止めている項目と止められている項目。親を削除していれば(ごみ箱を含む)、親は null(`findById` は削除した項目を返さない)。
+function childFieldsOf(
   id: string,
-  deps: {
-    readonly repository: Pick<WorkItemRepository, "findById">;
-    readonly splits: Pick<
-      WorkItemSplitRepository,
-      "findParentOf" | "listChildren"
-    >;
-  },
-): WorkItemDetail["parent"] {
-  const parentId = deps.splits.findParentOf(id);
-  if (parentId === undefined) return null;
+  deps: Pick<Deps, "splits" | "repository">,
+): Pick<WorkItemDetail, "parent" | "siblingBlocks"> {
+  const blocks = readSiblingBlocks(deps.splits, id);
+  if (blocks === undefined) return { parent: null, siblingBlocks: null };
+  const { parentId, order, blockedBy, blocking } = blocks;
   const parent = deps.repository.findById(parentId);
-  const own = deps.splits
-    .listChildren(parentId)
-    .find((child) => child.childId === id);
-  return parent === undefined || own === undefined
-    ? null
-    : {
-        id: parent.id,
-        number: parent.number,
-        title: parent.title,
-        status: parent.status,
-        order: own.order,
-        dependsOn: own.dependsOn,
-      };
+  return {
+    parent: parent === undefined ? null : { ...linkOf(parent), order },
+    siblingBlocks: {
+      blockedBy: blockedBy.map((child) => ({
+        ...linkOf(child),
+        deleted: child.deleted,
+        merged: child.merged,
+      })),
+      blocking: blocking.map(linkOf),
+    },
+  };
 }
 
 // 不具合の項目の、原因の項目へのリンク。結んだ項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
@@ -630,7 +644,7 @@ type Deps = {
   /** 項目が、設計でサブ項目に分けた親か、分けたサブ項目かを見て、親とサブ項目へのリンクを読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
-    "findByParent" | "findParentOf" | "listChildren" | "listChildLinks"
+    "findByParent" | "findParentOf" | "listChildLinks"
   >;
   /** マージした PR の監査と、監査が見直した PR を作った項目を探す保存先。 */
   readonly audits: Pick<
@@ -845,15 +859,20 @@ function splitFieldsOf(
   deps: Pick<Deps, "splits" | "repository">,
 ): Pick<
   WorkItemDetail,
-  "splitParent" | "split" | "parent" | "children" | "childrenProgress"
+  | "splitParent"
+  | "split"
+  | "parent"
+  | "siblingBlocks"
+  | "children"
+  | "childrenProgress"
 > {
-  const parent = parentOf(id, deps);
+  const childFields = childFieldsOf(id, deps);
   const split = deps.splits.findByParent(id);
   if (split === undefined) {
     return {
       splitParent: false,
       split: null,
-      parent,
+      ...childFields,
       children: [],
       childrenProgress: null,
     };
@@ -866,7 +885,7 @@ function splitFieldsOf(
       approvedAt: split.createdAt,
       approvedDigest: split.approvedDigest,
     },
-    parent,
+    ...childFields,
     children,
     childrenProgress: childrenProgressOf(children),
   };

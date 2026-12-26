@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
+import { QuietTooltip } from "@/client/components/quiet-tooltip";
 import { RepositoryLink } from "@/client/components/repository-link";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
@@ -11,6 +12,7 @@ import {
   PropertyList,
   RevealedProperty,
 } from "@/client/features/work-items/components/detail-property-row";
+import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { PatternProperty } from "@/client/features/work-items/components/pattern-property";
 import {
   finishedAtLabelOf,
@@ -33,6 +35,7 @@ import { issueReferenceParts } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
+  STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
@@ -87,6 +90,92 @@ function StartAfterProperty({
             {written(new Date(startAfter))}
           </time>
         </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
+type SiblingLink = Omit<
+  NonNullable<WorkItemDetail["siblingBlocks"]>["blockedBy"][number],
+  "deleted" | "merged"
+> & { readonly deleted?: boolean };
+
+// 今このサブ項目を止めている項目か、このサブ項目が止めている項目。1行に1件ずつ、状態の印と番号を並べる。
+// 止めている項目のうち、もうマージされたものは、印が完了かマージ後の CI 待ちになるので、どれを待っているかを見分けられる。
+// タイトルは、番号に乗せたときと、読み上げで伝える。見出しの上の、親の番号と同じにするため。
+// ごみ箱の項目は、詳細を開けないので、リンクにしない。
+// 戻ったときは、そのリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
+function SiblingsProperty({
+  label,
+  items,
+}: {
+  label: string;
+  items: readonly SiblingLink[];
+}) {
+  return (
+    <RevealedProperty label={label} stacked>
+      {items.map(({ id, number, title, status, deleted }) => (
+        <span
+          key={id}
+          className="flex min-h-7 items-center gap-1.5 tabular-nums"
+        >
+          <StatusIcon
+            status={status}
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+          <span className="sr-only">{STATUS_LABELS[status]}</span>
+          {deleted === true ? (
+            <span className="text-muted-foreground">
+              {workItemRef(number)} ごみ箱
+            </span>
+          ) : (
+            <QuietTooltip
+              // タイトルは200字まで書ける。画面の幅からはみ出さないよう、折り返す。
+              content={
+                <span className="block max-w-xs wrap-anywhere">{title}</span>
+              }
+              enabled
+              side="bottom"
+            >
+              <Link
+                to="/items/$id"
+                params={{ id }}
+                data-return-focus={`/items/${id}`}
+                aria-label={`${workItemRef(number)} ${title}`}
+                className={INTERNAL_LINK}
+              >
+                {workItemRef(number)}
+              </Link>
+            </QuietTooltip>
+          )}
+        </span>
+      ))}
+    </RevealedProperty>
+  );
+}
+
+// 分けたサブ項目を、今止めている項目と、このサブ項目が止めている項目の行。それぞれ、なければ出さない。
+// マージが進むと読み直しで消えるので、行は高さごと動かす。
+function BlockProperties({
+  siblingBlocks,
+}: Pick<WorkItemDetail, "siblingBlocks">) {
+  const blockedBy = siblingBlocks?.blockedBy ?? [];
+  const blocking = siblingBlocks?.blocking ?? [];
+  return (
+    <AnimatePresence initial={false}>
+      {blockedBy.length > 0 && (
+        <SiblingsProperty
+          key="blocked-by"
+          label={ATTRIBUTE_LABELS.blockedBy}
+          items={blockedBy}
+        />
+      )}
+      {blocking.length > 0 && (
+        <SiblingsProperty
+          key="blocking"
+          label={ATTRIBUTE_LABELS.blocking}
+          items={blocking}
+        />
       )}
     </AnimatePresence>
   );
@@ -220,7 +309,7 @@ function LinkProperties({
 /**
  * 詳細の右の欄に出す、項目の属性。
  *
- * 「この項目は何か」「次に開くもの」「いつのことか」の順に、同じ間で並べる。行が少ないので、まとまりには分けない。1行だけのまとまりが、浮いて見えるため。
+ * 「この項目は何か」「今止まっている理由と、止めている相手」「次に開くもの」「いつのことか」の順に、同じ間で並べる。行が少ないので、まとまりには分けない。1行だけのまとまりが、浮いて見えるため。
  * 今の判断に使わないものは出さない。状態と番号は見出しの上(`DetailTitleNote`)、危険度は状況のタブの回、つながる項目は説明のタブの下にある。
  * 値は文字だけにし、左端をそろえる。種別にも、アイコンを付けない。項目が1つなので、見比べる手がかりは要らないため。
  */
@@ -266,6 +355,7 @@ export function DetailProperties({
         startAfter={beforeStart ? (item.startAfter ?? null) : null}
         written={written}
       />
+      <BlockProperties siblingBlocks={item.siblingBlocks} />
       <LinkProperties item={item} pullRequest={pullRequest} />
       <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">

@@ -136,6 +136,8 @@ export const ATTRIBUTE_LABELS = {
   originItem: "元の項目",
   parent: "親",
   children: "サブ項目",
+  blockedBy: "ブロック元",
+  blocking: "ブロック先",
   cause: FIELD_LABELS.causedBy,
   defects: "見つかった不具合",
   product: FIELD_LABELS.productId,
