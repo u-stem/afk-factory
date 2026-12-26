@@ -10,12 +10,14 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import {
+  COMPACT_BAR_QUERY,
   hidesResume,
   itemActionsOf,
   requestAvailabilityOf,
   splitActionsForBar,
   withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
+import { useMediaQuery } from "@/client/hooks/use-media-query";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { hasGithubEntry } from "@/shared/request-entry-text";
 import { isRevisionRun } from "@/shared/run-labels";
@@ -67,7 +69,7 @@ function useOpensDialog(setOpen: (open: boolean) => void): ActionControl {
  * @param run 今の実行。着手待ちは undefined。
  * @param dialogs 操作が開くダイアログ。
  * @returns 操作ごとの状態(`controls`)と始める関数(`starts`)、今できる操作(`actions`)、
- *   帯に置く操作(`bar`)と「…」のメニューへ移す操作(`overflow`)。
+ *   帯に置く操作(`bar`)と「…」のメニューへ移す操作(`overflow`)、帯を詰める狭い幅か(`compact`)。
  *   `confirmWithdraw` は、取り消しの確認ダイアログを閉じて、取り消しを始める。
  */
 export function useDetailActions(
@@ -164,10 +166,11 @@ export function useDetailActions(
       ),
     [item.status, resumeHidden, request, item.confirmRunId, item.splitParent],
   );
-  // 帯には2つまで置く。収まらない分は、「…」のメニューへ移す。⌘K には、どちらの操作も並べる。
+  // 帯には2つまで、狭い幅では1つだけを置く。収まらない分は、「…」のメニューへ移す。⌘K には、どちらの操作も並べる。
+  const compact = useMediaQuery(COMPACT_BAR_QUERY);
   const { bar, overflow } = useMemo(
-    () => splitActionsForBar(actions),
-    [actions],
+    () => splitActionsForBar(actions, compact),
+    [actions, compact],
   );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   // `controls` と同じ鍵を、同じ順に持つ。`controls` は保存中の表示が替わるたびに作り直され、ここは作り直されない。
@@ -203,5 +206,13 @@ export function useDetailActions(
     dialogs.withdraw.setOpen(false);
     void withdraw.start();
   };
-  return { controls, starts, actions, bar, overflow, confirmWithdraw };
+  return {
+    controls,
+    starts,
+    actions,
+    bar,
+    overflow,
+    compact,
+    confirmWithdraw,
+  };
 }

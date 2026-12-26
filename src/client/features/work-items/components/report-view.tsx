@@ -31,8 +31,7 @@ import {
 
 // 見出しは、移動先として、キーボードの止まり先にはしないが、フォーカスは受ける(`tabIndex={-1}`)。
 // 目次から移ったとき、続きの Tab が、その見出しの次から始まるようにするため。
-// 上の余白(scroll-mt-6)は、右の欄の貼り付く位置(`Page` の `top-6`)と同じにする。移動した見出しが、画面の上端に貼り付かないため。
-const HEADING_BASE = "scroll-mt-6 focus:outline-none";
+const HEADING_BASE = "focus:outline-none";
 
 // 章の見出し(h2)。説明の `##` と同じ字組み。章の間は、章を囲む節(`Chapter`)が取るので、上の余白は持たない。
 function ChapterHeading({ id, children }: { id: string; children: string }) {
