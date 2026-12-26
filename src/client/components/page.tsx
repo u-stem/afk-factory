@@ -1,23 +1,15 @@
-import { AnimatePresence, m } from "motion/react";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { BackLink } from "@/client/components/back-link";
-import {
-  HEADER_HEIGHT_PX,
-  PINNED_HEADER_TOP_PX,
-  useHeaderSlot,
-} from "@/client/components/header-slot";
+import { useHeaderSlot } from "@/client/components/header-slot";
 import {
   type PageCommandGroup,
   useProvidePageCommands,
 } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
-import { useIsMobile } from "@/client/hooks/use-mobile";
-import { useScrolledUnder } from "@/client/hooks/use-scrolled-under";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { SELECTION_FADE } from "@/client/lib/motion";
 
 /**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
@@ -38,8 +30,8 @@ import { SELECTION_FADE } from "@/client/lib/motion";
  * `back` を渡すと、アプリの枠の上の帯の左端に「戻る」(`BackLink`)を、ポータルで描く。
  * `toolbar` を渡すと、上の帯の右端に、ポータルで描く。
  * どちらも中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
- * `barTitle` を渡すと、上の帯が画面の上に留まり、見出しが帯の下に隠れた後だけ、帯の「戻る」と操作の間に出る。
- * 長い本文を読んでいる途中でも、何の画面かを見失わず、操作まで戻らずに済むようにするため。
+ * `pinsHeader` を渡すと、上の帯が、中身を変えずに、画面の上に留まる。
+ * 長い本文を読んでいる途中でも、「戻る」と操作まで戻らずに済むようにするため。
  * 読み上げの順は、帯、見出し、本文になる。
  *
  * `tabs` を渡すと、見出しの下、本文の上にタブの並び(`PageTabs`)を置く。`aside` があるときは、本文の列の上に置く。
@@ -50,7 +42,7 @@ import { SELECTION_FADE } from "@/client/lib/motion";
  * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
- * @param barTitle 見出しが隠れた後に、上の帯に出す1行。見出しと同じことを言うものにする。読み上げからは外す。
+ * @param pinsHeader 上の帯を、画面の上に留めるか。`back` のある画面だけで使う。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
@@ -61,7 +53,7 @@ export function Page({
   compactBack = false,
   title,
   titleNote,
-  barTitle,
+  pinsHeader = false,
   aside,
   toolbar,
   tabs,
@@ -72,7 +64,7 @@ export function Page({
   compactBack?: boolean;
   title: string;
   titleNote?: ReactNode;
-  barTitle?: ReactNode;
+  pinsHeader?: boolean;
   aside?: ReactNode;
   toolbar?: ReactNode;
   tabs?: ReactNode;
@@ -82,28 +74,21 @@ export function Page({
   useDocumentTitle(title);
   const startSlot = useHeaderSlot("start");
   const endSlot = useHeaderSlot("end");
-  const heading = useRef<HTMLHeadingElement>(null);
   useProvidePageCommands(commands);
 
   return (
     // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、見出しの左端が動かないようにするため。
     <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
       {/* 置き場がまだ無い描画でも、「戻る」と操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}
-      {barTitle === undefined ? (
-        back !== undefined &&
+      {back !== undefined &&
         startSlot !== null &&
         createPortal(
-          <BackLink parent={back} compact={compactBack} />,
+          // 印があると、上の帯が画面の上に留まる(`HeaderBar`)。
+          <div data-pins-header={pinsHeader ? "" : undefined}>
+            <BackLink parent={back} compact={compactBack} />
+          </div>,
           startSlot,
-        )
-      ) : (
-        <PinnedBar
-          back={back}
-          compactBack={compactBack}
-          heading={heading}
-          title={barTitle}
-        />
-      )}
+        )}
       {toolbar !== undefined &&
         endSlot !== null &&
         createPortal(toolbar, endSlot)}
@@ -120,7 +105,6 @@ export function Page({
         {/* 見出しの行には、見出しだけを置く。画面の操作は、上の帯の右(`toolbar`)に置く。 */}
         <div className="flex flex-col-reverse gap-2.5">
           <h1
-            ref={heading}
             tabIndex={-1}
             className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
           >
@@ -153,70 +137,5 @@ export function Page({
         </div>
       </div>
     </div>
-  );
-}
-
-// 上の帯を画面の上に留め(`data-pins-header`、`HeaderBar`)、見出しが帯の下に隠れた後だけ、題を出す。
-// 題は見出しと同じことを言うので、読み上げからは外す。
-// 題が出ている間は、「戻る」を矢印だけにする。戻り先の題と今の題が並ぶと、どちらを開いているのか分からないため。
-// 「戻る」の文字は、題が消え終わってから戻す。先に戻すと、消えていく途中の題が、文字の幅だけ右へ飛ぶため。
-function PinnedBar({
-  back,
-  compactBack,
-  heading,
-  title,
-}: {
-  back: ScreenLink | undefined;
-  compactBack: boolean;
-  heading: RefObject<HTMLElement | null>;
-  title: ReactNode;
-}) {
-  const startSlot = useHeaderSlot("start");
-  const titleSlot = useHeaderSlot("title");
-  const isMobile = useIsMobile();
-  const headingHidden = useScrolledUnder(
-    heading,
-    HEADER_HEIGHT_PX + (isMobile ? 0 : PINNED_HEADER_TOP_PX),
-  );
-  const [titleLeft, setTitleLeft] = useState(true);
-  if (headingHidden && titleLeft) setTitleLeft(false);
-  return (
-    <>
-      {back !== undefined &&
-        startSlot !== null &&
-        createPortal(
-          <BackLink
-            parent={back}
-            compact={compactBack}
-            collapsed={!titleLeft}
-          />,
-          startSlot,
-        )}
-      {titleSlot !== null &&
-        createPortal(
-          <div
-            aria-hidden
-            data-pins-header={headingHidden ? "title" : ""}
-            className="px-2"
-          >
-            <AnimatePresence
-              initial={false}
-              onExitComplete={() => setTitleLeft(true)}
-            >
-              {headingHidden && (
-                <m.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  transition={SELECTION_FADE}
-                >
-                  {title}
-                </m.div>
-              )}
-            </AnimatePresence>
-          </div>,
-          titleSlot,
-        )}
-    </>
   );
 }

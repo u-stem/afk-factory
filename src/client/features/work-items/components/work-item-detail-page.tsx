@@ -14,7 +14,6 @@ import {
   focusCurrentAction,
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
-import { DetailBarTitle } from "@/client/features/work-items/components/detail-bar-title";
 import { DefectSections } from "@/client/features/work-items/components/detail-defect-sections";
 import { DetailDialogs } from "@/client/features/work-items/components/detail-dialogs";
 import { DetailProperties } from "@/client/features/work-items/components/detail-properties";
@@ -274,13 +273,13 @@ function WorkItemDetailView({
     <>
       <Page
         back={parent}
-        // 状態の操作、「…」と、スクロールの後の状態のラベルを、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
+        // 状態の操作と「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
         compactBack
         title={item.title}
         titleNote={
           <DetailTitleNote item={item} progress={progress} now={now} />
         }
-        barTitle={<DetailBarTitle item={item} />}
+        pinsHeader
         aside={
           // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄の高さが画面を超えたときは、目次だけを欄の中で流す。
           <div className="flex flex-col @3xl:max-h-[calc(100svh-var(--header-top)-5.75rem)]">
