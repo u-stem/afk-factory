@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 
-import { ANY_ARRIVAL, decideArrivalFocus } from "@/client/lib/arrival-focus";
+import {
+  ANY_ARRIVAL,
+  decideArrivalFocus,
+  wentBack,
+} from "@/client/lib/arrival-focus";
 import {
   findMainHeading,
   focusMainHeading,
@@ -13,6 +17,8 @@ import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
  *
  * 移す先は、本文の中で `data-arrival-focus` を付けた要素から選ぶ(決め方は `decideArrivalFocus`)。
  * 例: 一覧の行のリンクは、その行の詳細から戻ったときにフォーカスを受ける。
+ * `data-return-focus` は、同じ値を書く印で、履歴を戻って着いたときだけ受ける(`wentBack`)。
+ * 互いにリンクする画面(サブ項目と親など)で使う。リンクで進んだときにも受けると、着いた画面の途中へ飛んでしまうため。
  * 受ける要素がなければ、見出しへ移す。
  * 画面を移った後のフォーカスは、ここだけで決める。このエフェクトは移った先の画面のエフェクトより後に動くので、
  * 画面が自分でフォーカスを移しても上書きしてしまうため。画面は印を付けるだけにする。
@@ -26,31 +32,49 @@ import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
  * 解決済みのパスを見ている。
  *
  * @param pathname 解決済みのパス。まだ解決していなければ undefined。
+ * @param historyIndex 解決済みの画面の、履歴の中の位置。まだ解決していなければ undefined。
  */
-export function useFocusOnNavigation(pathname: string | undefined) {
-  const previous = useRef(pathname);
+export function useFocusOnNavigation(
+  pathname: string | undefined,
+  historyIndex: number | undefined,
+) {
+  const previous = useRef({ pathname, historyIndex });
 
   useEffect(() => {
     const before = previous.current;
-    previous.current = pathname;
+    // パスが変わらない移動(問い合わせだけの変化)でも、位置は覚え直す。次に移るときに、戻ったかを見分けるため。
+    previous.current = { pathname, historyIndex };
+    const marks = wentBack(before.historyIndex, historyIndex)
+      ? "[data-arrival-focus], [data-return-focus]"
+      : "[data-arrival-focus]";
     const marked = Array.from(
       document.querySelectorAll<HTMLElement>(
-        `#${MAIN_CONTENT_ID} [data-arrival-focus]`,
+        `#${MAIN_CONTENT_ID} :is(${marks})`,
       ),
     );
     const focus = decideArrivalFocus(
-      before,
+      before.pathname,
       pathname,
       // セレクターで印のある要素だけを選ぶので、値は必ずある(値なしの印は空の文字列として読まれる)。
-      marked.map((element) => element.dataset.arrivalFocus ?? ANY_ARRIVAL),
+      marked.map(
+        ({ dataset }) =>
+          dataset.arrivalFocus ?? dataset.returnFocus ?? ANY_ARRIVAL,
+      ),
     );
     if (focus.kind === "keep") return;
     const target =
       focus.kind === "marked" ? marked[focus.index] : findMainHeading();
     if (target === undefined || target === null) return;
     // 受ける要素が画面の外にあれば、見える位置までスクロールする。スクロールの位置は、先にルーターが戻している。
+    // 移った先が自分で位置を決める画面(`data-keeps-scroll` が true)では、スクロールしない。決めた位置から引き戻してしまうため。
+    const preventScroll =
+      document.querySelector(
+        `#${MAIN_CONTENT_ID} [data-keeps-scroll="true"]`,
+      ) !== null;
     const move =
-      focus.kind === "marked" ? () => target.focus() : focusMainHeading;
+      focus.kind === "marked"
+        ? () => target.focus({ preventScroll })
+        : focusMainHeading;
     return whenShownToScreenReaders(target, move);
-  }, [pathname]);
+  }, [pathname, historyIndex]);
 }

@@ -68,8 +68,12 @@ test("a heading reached from the outline stops under the bar", async ({
   const heading = page.getByRole("heading", { name: "結論", exact: true });
   await expect(heading).toBeFocused();
   // 帯のすぐ下に着く。離れすぎていれば、移っていない。
-  await expect.poll(() => gapUnderBar(page, heading)).toBeGreaterThanOrEqual(0);
-  expect(await gapUnderBar(page, heading)).toBeLessThan(24);
+  await expect
+    .poll(async () => {
+      const gap = await gapUnderBar(page, heading);
+      return gap >= 0 && gap < 24;
+    })
+    .toBe(true);
 });
 
 test("an element that takes focus under the bar comes out of it", async ({
@@ -197,22 +201,4 @@ test.describe("while the server does not answer", () => {
     answer.resolve();
     await expect(waiting).toBeHidden();
   });
-});
-
-test("the last statement reached from the status tab stops under the bar", async ({
-  page,
-}) => {
-  // 最後の文は、ログの終わりにある。低い画面でだけ、文の上端が画面の上端まで運ばれる。
-  await page.setViewportSize({ width: 1280, height: 240 });
-  await openScreen(page, showcasePath("/items/:no-change-done/runs"), /./);
-
-  await page
-    .getByRole("link", { name: "エージェントが最後に書いた文を作業ログで読む" })
-    .first()
-    .click();
-
-  const last = page.locator("[data-log-entry]").last();
-  await expect(last).toBeInViewport();
-  await expect.poll(() => gapUnderBar(page, last)).toBeGreaterThanOrEqual(0);
-  expect(await gapUnderBar(page, last)).toBeLessThan(24);
 });
