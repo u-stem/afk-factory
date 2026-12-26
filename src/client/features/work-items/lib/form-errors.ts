@@ -1,4 +1,9 @@
-import type { ApiFieldError } from "@/client/features/work-items/api/work-items-api";
+import type {
+  AddWorkItemWithImagesResult,
+  ApiFieldError,
+} from "@/client/features/work-items/api/work-items-api";
+import type { ImageRefusal } from "@/client/features/work-items/lib/image-file";
+import { imageName } from "@/client/features/work-items/lib/work-item-images";
 import {
   type ConnectionFailure,
   connectionFailureMessage,
@@ -134,6 +139,37 @@ export function saveFailureMessage(reason: SaveFailureReason): string {
 export type SaveFailure =
   | { readonly reason: "invalid"; readonly errors: readonly ApiFieldError[] }
   | { readonly reason: SaveFailureReason };
+
+/**
+ * 追加の失敗から、画像ごとの誤りを分ける。
+ *
+ * 画像の誤りは、欄のエラーではなく、画面で断ったときと同じ行に出すため。
+ * 画面でも同じ決まりで確かめるので、ふつうは起きない。開いたままの画面が、サーバーより古いときに起きうる。
+ *
+ * @param failure 追加の API を呼んだ結果のうち、失敗のもの。
+ * @param images 送った画像。並びは、送った順。
+ * @returns `failure` は、画像の誤りを除いた失敗。`refusals` は、断られた画像の名前と理由。
+ */
+export function splitImageErrors(
+  failure: Extract<AddWorkItemWithImagesResult, { readonly ok: false }>,
+  images: readonly { readonly name: string }[],
+): {
+  readonly failure: SaveFailure;
+  readonly refusals: readonly ImageRefusal[];
+} {
+  if (failure.reason !== "invalid") return { failure, refusals: [] };
+  const errors: ApiFieldError[] = [];
+  const refusals: ImageRefusal[] = [];
+  for (const error of failure.errors) {
+    if ("index" in error) {
+      const name = images[error.index]?.name ?? imageName(error.index);
+      refusals.push({ name, reason: error });
+    } else {
+      errors.push(error);
+    }
+  }
+  return { failure: { reason: "invalid", errors }, refusals };
+}
 
 /**
  * 保存の失敗を、ダイアログに出すエラーにする。

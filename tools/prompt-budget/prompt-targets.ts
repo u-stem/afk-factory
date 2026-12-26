@@ -1435,7 +1435,10 @@ export const PROMPT_TARGETS = {
     WORK_ITEM_KINDS.flatMap((kind) =>
       [null, { name: sample.word, repositories: [sample.word] }].map(
         (product) =>
-          readinessPrompt({ ...itemOf(sample), kind, product }, sampleNonce),
+          readinessPrompt(
+            { ...itemOf(sample), kind, product, imageCount: 5 },
+            sampleNonce,
+          ),
       ),
     ),
   patternRoutingPrompt: (sample) => [

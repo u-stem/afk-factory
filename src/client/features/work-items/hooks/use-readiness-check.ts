@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
-  type AddWorkItemBody,
   checkWorkItemReadiness,
+  type ReadinessBody,
 } from "@/client/features/work-items/api/work-items-api";
 import type { SaveFailure } from "@/client/features/work-items/lib/form-errors";
 import {
@@ -45,7 +45,7 @@ export function useReadinessCheck({
   onFailure,
 }: {
   open: boolean;
-  body: AddWorkItemBody;
+  body: ReadinessBody;
   onValid: () => void;
   onFailure: (failure: SaveFailure) => void;
 }) {

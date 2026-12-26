@@ -346,6 +346,11 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までなので、1件で最大 ${WORK_ITEM_IMAGE_LIMITS.count * imageMib} MiB 増えます`,
   ],
 
+  [
+    "docs/guide/work-items.md",
+    `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MB までです`,
+  ],
+
   // 画面の「ドキュメント」に出すページの数。
   [
     "docs/guide/setup.md",

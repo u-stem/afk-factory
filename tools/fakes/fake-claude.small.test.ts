@@ -1117,7 +1117,13 @@ describe("nextSession and the reply kinds", () => {
 
 function readinessPromptOf(description: string): string {
   return readinessPrompt(
-    { title: "検索を速くする", description, kind: "feature", product: null },
+    {
+      title: "検索を速くする",
+      description,
+      kind: "feature",
+      product: null,
+      imageCount: 0,
+    },
     () => "n1",
   );
 }

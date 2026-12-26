@@ -146,12 +146,16 @@ type EarlierAddOutcome = "adopt" | "clearDraft" | "keep";
  * 開き直した後に手を入れた入力は、その開き方のものなので変えない。
  * 比べ方は `resolveOnOpen` と同じく、下書きにしたときの文字列で比べる。
  * プロダクトは、どれも開いたときと同じく整えてから比べる(`settleProductOnOpen`)。
+ * 画像は下書きに入らないので、付けている画像の並びを、別に比べる。画像を足すか外していれば、手を入れた入力とみなす。
  * 選んだプロダクトが消えていると、送るのは初期値で、開き直した入力からは選択が外れる。整えずに比べると、追加した入力のままでも違うとみなし、二重に追加できてしまうため。
  *
  * @param state.open 開き直した後の開き方が、いま開いているか。
  * @param state.current 開き直した後の開き方の、今の入力。
  * @param state.stored 保存から読んだ下書き。
  * @param state.submitted 追加した入力。
+ * @param state.currentImages 今付けている画像。並びは、付けた順。
+ * @param state.submittedImages 追加した画像。同じ画像は、`currentImages` と同じオブジェクトであること。
+ * @param state.discardsImages 閉じると画像を捨てるダイアログか。真なら、今の画像が0枚のとき、捨てただけとみなし、画像を比べない。
  * @param state.aliveProductIds 生きているプロダクトの ID。
  * @returns 開いていて、入力が追加した入力のままなら `adopt`。
  *   そうでなく、下書きが追加した入力のままなら `clearDraft`。どちらでもなければ `keep`。
@@ -161,10 +165,24 @@ export function judgeEarlierAdd(state: {
   current: AddFormValues;
   stored: DraftRead<AddFormValues>;
   submitted: AddFormValues;
+  currentImages: readonly unknown[];
+  submittedImages: readonly unknown[];
+  discardsImages: boolean;
   aliveProductIds: ReadonlySet<string>;
 }): EarlierAddOutcome {
+  const { currentImages, submittedImages } = state;
+  const onlyDiscarded = state.discardsImages && currentImages.length === 0;
+  if (
+    !onlyDiscarded &&
+    (currentImages.length !== submittedImages.length ||
+      currentImages.some((image, index) => image !== submittedImages[index]))
+  ) {
+    return "keep";
+  }
   const settled = (values: AddFormValues) =>
-    serializeDraft(settleProductOnOpen(values, state.aliveProductIds));
+    serializeDraft(
+      settleProductOnOpen(values, state.aliveProductIds, currentImages.length),
+    );
   const submitted = settled(state.submitted);
   if (state.open && settled(state.current) === submitted) {
     return "adopt";

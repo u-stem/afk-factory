@@ -114,6 +114,20 @@ function tolerantConflictBy<Conflict>(read: (payload: unknown) => Conflict) {
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
 
+/** 足す前の確かめの API に送る本文。`imageCount` は、付けている画像の枚数で、省くと0枚。 */
+export type ReadinessBody = InferRequestType<
+  typeof workItems.readiness.$post
+>["json"];
+
+/** 画像つきの追加の API が 400 で返す、画像ごとの誤り。`index` は、送った順の 0 からの番号。 */
+type ImageError = Extract<
+  InferResponseType<
+    (typeof workItems)["with-images"]["$post"],
+    400
+  >["errors"][number],
+  { readonly index: number }
+>;
+
 /**
  * 作業項目を1件読む。
  *
@@ -533,6 +547,39 @@ export async function addWorkItem(
   });
 }
 
+/** 画像つきの追加の結果。`invalid` は、画像ごとの誤りも持ちうる。 */
+export type AddWorkItemWithImagesResult =
+  | Exclude<AddWorkItemResult, { readonly reason: "invalid" }>
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly (ApiFieldError | ImageError)[];
+    };
+
+/**
+ * 画像を付けて、作業項目を追加する。画像を1枚でも保存できなければ、項目も足されない。
+ *
+ * 失敗しても例外は投げず、理由を返す。理由は `addWorkItem` と同じである。
+ *
+ * @param body 送る本文。画像のない追加と同じ。
+ * @param images 画像。1枚以上で、並びは付ける順。
+ * @returns 追加した項目の ID か、失敗の理由。
+ */
+export async function addWorkItemWithImages(
+  body: AddWorkItemBody,
+  images: readonly File[],
+): Promise<AddWorkItemWithImagesResult> {
+  return settle(
+    workItems["with-images"].$post({
+      form: { item: JSON.stringify(body), image: [...images] },
+    }),
+    {
+      201: (payload) => ({ ok: true, id: payload.id }) as const,
+      400: toFieldErrors<ApiFieldError | ImageError>,
+    },
+  );
+}
+
 /**
  * 足す前の確かめの結果。
  *
@@ -555,12 +602,12 @@ export type ReadinessCheckResult =
  * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
  * `signal` が出たら、通信を切る。サーバーは、切れたことを知って、エージェントを止める。切れた結果は、呼んだ側が捨てる。
  *
- * @param body 追加と同じ本文。
+ * @param body 追加と同じ本文に、画像の枚数を足したもの。
  * @param signal 確かめをやめる合図。
  * @returns 足りないものの一覧か、失敗の理由。
  */
 export async function checkWorkItemReadiness(
-  body: AddWorkItemBody,
+  body: ReadinessBody,
   signal: AbortSignal,
 ): Promise<ReadinessCheckResult> {
   // 本文が JSON として読めないときも、`server` にする。

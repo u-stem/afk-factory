@@ -404,6 +404,11 @@ describe("resolveOnOpen", () => {
 
 describe("judgeEarlierAdd", () => {
   const NO_PRODUCTS = new Set<string>();
+  const NO_IMAGES = {
+    currentImages: [],
+    submittedImages: [],
+    discardsImages: false,
+  };
   const submitted = { ...createEmptyForm(), title: "added" };
   const edited = { ...createEmptyForm(), title: "added and edited" };
   const storedSubmitted: DraftRead<AddFormValues> = {
@@ -427,6 +432,7 @@ describe("judgeEarlierAdd", () => {
         current: { ...submitted },
         stored,
         submitted,
+        ...NO_IMAGES,
         aliveProductIds: NO_PRODUCTS,
       });
 
@@ -445,6 +451,7 @@ describe("judgeEarlierAdd", () => {
         current,
         stored: storedSubmitted,
         submitted,
+        ...NO_IMAGES,
         aliveProductIds: NO_PRODUCTS,
       });
 
@@ -462,6 +469,7 @@ describe("judgeEarlierAdd", () => {
       current: edited,
       stored,
       submitted,
+      ...NO_IMAGES,
       aliveProductIds: NO_PRODUCTS,
     });
 
@@ -474,11 +482,74 @@ describe("judgeEarlierAdd", () => {
       current: submitted,
       stored: { kind: "none" },
       submitted,
+      ...NO_IMAGES,
       aliveProductIds: NO_PRODUCTS,
     });
 
     expect(outcome).toBe("keep");
   });
+
+  const [first, second] = [{ name: "a.png" }, { name: "a.png" }];
+
+  test("takes the success when the same images are still attached", () => {
+    const outcome = judgeEarlierAdd({
+      open: true,
+      current: submitted,
+      stored: storedSubmitted,
+      submitted,
+      currentImages: [first, second],
+      submittedImages: [first, second],
+      discardsImages: false,
+      aliveProductIds: NO_PRODUCTS,
+    });
+
+    expect(outcome).toBe("adopt");
+  });
+
+  test.each([
+    ["added", [first, second], [first]],
+    ["removed", [first], [first, second]],
+    ["replaced by one of the same name", [second], [first]],
+    ["attached to an item added without images", [first], []],
+  ])(
+    "leaves the input and the draft alone when an image was %s since",
+    (_case, currentImages, submittedImages) => {
+      const outcome = judgeEarlierAdd({
+        open: true,
+        current: submitted,
+        stored: storedSubmitted,
+        submitted,
+        currentImages,
+        submittedImages,
+        discardsImages: false,
+        aliveProductIds: NO_PRODUCTS,
+      });
+
+      expect(outcome).toBe("keep");
+    },
+  );
+
+  test.each([
+    ["adopt", "no image is attached", submitted, []],
+    ["keep", "an image was attached since", submitted, [second]],
+    ["keep", "the text was edited since", edited, []],
+  ] as const)(
+    "answers %s in a dialog that discards images on closing when %s",
+    (expected, _case, current, currentImages) => {
+      const outcome = judgeEarlierAdd({
+        open: true,
+        current,
+        stored: { kind: "none" },
+        submitted,
+        currentImages,
+        submittedImages: [first],
+        discardsImages: true,
+        aliveProductIds: NO_PRODUCTS,
+      });
+
+      expect(outcome).toBe(expected);
+    },
+  );
 
   // 選んだプロダクトが消えていると、送るのは初期値で、開き直すと選択は「選んでいない」に戻る(settleProductOnOpen)。
   const submittedWithDeleted = { ...submitted, productId: "product-gone" };
@@ -489,6 +560,7 @@ describe("judgeEarlierAdd", () => {
       current: submitted,
       stored: { kind: "none" },
       submitted: submittedWithDeleted,
+      ...NO_IMAGES,
       aliveProductIds: NO_PRODUCTS,
     });
 
@@ -501,6 +573,7 @@ describe("judgeEarlierAdd", () => {
       current: submitted,
       stored: storedSubmitted,
       submitted: submittedWithDeleted,
+      ...NO_IMAGES,
       aliveProductIds: NO_PRODUCTS,
     });
 

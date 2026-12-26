@@ -31,13 +31,13 @@ import {
 } from "@/server/presentation/schemas/common";
 import {
   addWorkItemApiBody,
-  addWorkItemBody,
   addWorkItemWithImagesBody,
   changeRequestBody,
   finishedWorkItemsQuery,
   moveWorkItemBody,
   updateWorkItemApiBody,
   withStartAfter,
+  workItemReadinessBody,
 } from "@/server/presentation/schemas/work-items";
 
 // 画像の応答のヘッダー。形式は、保存のときに中身から決めたものだけなので、ブラウザに推し量らせない。
@@ -162,22 +162,26 @@ export function workItemRoutes(
           return c.json(NOT_FOUND, 404);
       }
     })
-    .post("/work-items/readiness", jsonBody(addWorkItemBody), async (c) => {
-      // 検査と本文の検証を通った。ここから先は、エージェントを待って長引くので、idleTimeout を外す。
-      liftIdleTimeout?.(c.req.raw);
-      // 画面が確かめの途中でダイアログを閉じると、接続が切れ、この合図が出て、エージェントが止まる。
-      const result = await useCases.checkWorkItemReadiness(
-        c.req.valid("json"),
-        c.req.raw.signal,
-      );
-      if (result.ok) return c.json(toReadinessResponse(result.value), 200);
-      if (result.reason === "invalid") {
-        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
-        const errors: readonly ApiFieldError[] = result.errors;
-        return c.json({ errors }, 400);
-      }
-      return c.json(conflict(result.reason), 409);
-    })
+    .post(
+      "/work-items/readiness",
+      jsonBody(workItemReadinessBody),
+      async (c) => {
+        // 検査と本文の検証を通った。ここから先は、エージェントを待って長引くので、idleTimeout を外す。
+        liftIdleTimeout?.(c.req.raw);
+        // 画面が確かめの途中でダイアログを閉じると、接続が切れ、この合図が出て、エージェントが止まる。
+        const result = await useCases.checkWorkItemReadiness(
+          c.req.valid("json"),
+          c.req.raw.signal,
+        );
+        if (result.ok) return c.json(toReadinessResponse(result.value), 200);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
     .patch(
       "/work-items/:id",
       pathParams(idPath),

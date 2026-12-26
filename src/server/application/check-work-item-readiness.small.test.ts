@@ -662,6 +662,14 @@ describe("createCheckWorkItemReadiness", () => {
       expect(calls.requests[0]?.prompt).toContain("まだ決まっていません");
     });
 
+    test("tells the agent how many images the item gets", async () => {
+      const { check, calls } = setup();
+
+      await check({ ...INPUT, imageCount: 3 }, new AbortController().signal);
+
+      expect(calls.requests[0]?.prompt).toContain("画像が3枚付いています");
+    });
+
     test("passes the stop signal of the caller to the agent", async () => {
       const { check, calls } = setup();
       const controller = new AbortController();

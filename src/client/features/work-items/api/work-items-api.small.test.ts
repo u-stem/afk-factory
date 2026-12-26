@@ -4,6 +4,7 @@ import {
   acknowledgeIssueChanges,
   addWorkItem,
   type AddWorkItemBody,
+  addWorkItemWithImages,
   approveGateDocument,
   approvePush,
   cancelWorkItem,
@@ -341,6 +342,53 @@ describe("addWorkItem", () => {
 
     expect<unknown>(await addWorkItem(BODY)).toEqual(SERVER);
   });
+});
+
+describe("addWorkItemWithImages", () => {
+  const IMAGES = [new File(["1"], "a.png"), new File(["2"], "b.png")];
+
+  test("sends the item and the images in order, and returns the ID", async () => {
+    const sent = stubFetch(answerOf(201, { id: ID }));
+
+    expect<unknown>(await addWorkItemWithImages(BODY, IMAGES)).toEqual({
+      ok: true,
+      id: ID,
+    });
+    const [url, init] = sent.mock.calls[0] ?? [];
+    expect(url).toBe("/api/work-items/with-images");
+    const form = await new Response(init?.body).formData();
+    expect(form.get("item")).toBe(JSON.stringify(BODY));
+    const names = form
+      .getAll("image")
+      .map((image) => (image instanceof File ? image.name : image));
+    expect(names).toEqual(["a.png", "b.png"]);
+  });
+
+  test("returns the errors of the images", async () => {
+    const errors = [{ field: "images", index: 0, code: "unsupported_type" }];
+    stubFetch(answerOf(400, { errors }));
+
+    expect<unknown>(await addWorkItemWithImages(BODY, IMAGES)).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors,
+    });
+  });
+
+  test.each([
+    ["500", answerOf(500), SERVER],
+    ["413", answerOf(413), SERVER],
+    ["no answer", "network" as const, { ok: false, reason: "network" }],
+  ])(
+    "returns the reason when the images are not saved (%s)",
+    async (_case, answer, expected) => {
+      stubFetch(answer);
+
+      expect<unknown>(await addWorkItemWithImages(BODY, IMAGES)).toEqual(
+        expected,
+      );
+    },
+  );
 });
 
 describe("checkWorkItemReadiness", () => {

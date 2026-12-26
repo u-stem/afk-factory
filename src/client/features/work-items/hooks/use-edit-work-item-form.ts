@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
-  type AddWorkItemBody,
+  type ReadinessBody,
   type RepositorySetup,
   updateWorkItem,
   type WorkItemDetail,
@@ -380,12 +380,15 @@ export function useEditWorkItemForm(
   );
 
   // 足す前の確かめに送る本文。変えた項目だけでなく、今の入力のすべてを送る。確かめは、項目を足す前の文を見る。
-  const readinessBody: AddWorkItemBody = {
+  // 画像は、項目に付いている枚数だけを送る。
+  const imageCount = item.images.length;
+  const readinessBody: ReadinessBody = {
     title: shown.title,
     kind: shown.kind,
     description: shown.description,
     productId: shown.productId,
     repository,
+    ...(imageCount === 0 ? {} : { imageCount }),
   };
 
   // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。

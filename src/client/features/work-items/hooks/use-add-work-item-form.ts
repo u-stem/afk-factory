@@ -5,8 +5,11 @@ import { dismissToast, notifySuccess } from "@/client/components/toaster";
 import {
   addWorkItem,
   type AddWorkItemBody,
+  addWorkItemWithImages,
+  type ReadinessBody,
   type RepositorySetup,
 } from "@/client/features/work-items/api/work-items-api";
+import { useAttachedImages } from "@/client/features/work-items/hooks/use-attached-images";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   addedToastMessage,
@@ -15,6 +18,7 @@ import {
   createDefectForm,
   createEmptyForm,
   createSeededForm,
+  isBlankAdd,
   patternToSend,
   reconcileKind,
   settleProductOnOpen,
@@ -37,6 +41,7 @@ import {
   keepUncheckedErrors,
   type SaveFailure,
   saveFailureErrors,
+  splitImageErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import {
   choosableKindsAt,
@@ -128,6 +133,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  * トーストも閉じた後に出すのは、閉じる動きの間は、後ろの画面が読み上げから外れていて、届かないため。
  * 保存の途中に閉じて開き直されたら、前の開き方で始めた保存の結果は、開き直した後の入力、エラー、知らせ、下書き、開閉に触れない。
  * ただし追加の成功は、開き直した後も追加した入力のままなら、二重に追加しないよう、続けて追加の成功と同じく空に戻して知らせる(`judgeEarlierAdd`)。
+ * 画像は下書きに入れず、ページを開いている間だけ持つ(`useAttachedImages`)。入力を空に戻すときは、画像も空にする。
  *
  * @param open ダイアログが開いているか。開いたときに、下書きを読み戻す。
  * @param close ダイアログを閉じる関数。「続けて追加」でない保存に成功したときに呼ぶ。
@@ -161,6 +167,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   `discard` は下書きを捨てる。閉じる動きが終わったら、`resetAfterClose` を呼ぶこと。
  *   `readinessBody` は、足す前の確かめに送る本文。`showCheckFailure` は、確かめの失敗を、保存の失敗と同じに欄とフォームに出す。
  *   `clearErrors` は、足す前の確かめが見た欄のエラーを消す。確かめに送らない開始日時と録画のエラーは残す。
+ *   `attached` は、付けている画像と、付ける、外す関数。`blank` は、画像も含めて、まだ何も入れていないか。
  */
 export function useAddWorkItemForm(
   open: boolean,
@@ -210,6 +217,7 @@ export function useAddWorkItemForm(
   useLayoutEffect(() => {
     latestValues.current = values;
   });
+  const attached = useAttachedImages(!seeded);
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [notice, setNotice] = useState<AddedNotice | undefined>(undefined);
   // 「続けて追加」で、入力を空に戻した回数。
@@ -243,6 +251,7 @@ export function useAddWorkItemForm(
     afterClose.current = undefined;
     run?.();
     setValues(createEmptyForm());
+    attached.clear();
     setErrors(NO_ERRORS);
     setNotice(undefined);
   };
@@ -279,6 +288,7 @@ export function useAddWorkItemForm(
   useLayoutEffect(() => {
     if (!open) return;
     if (seeded) {
+      attached.clear();
       // 入力を用意する前の描画では、何もしない。空の入力のまま見せ、案や原因の項目に結ばない項目を足してしまわないよう、保存も断る(`save`)。
       if (seed !== undefined) setValues(seededValues(seed));
       return;
@@ -287,7 +297,11 @@ export function useAddWorkItemForm(
       ? { kind: "unavailable" }
       : drafts.read();
     setValues((current) =>
-      settleProductOnOpen(resolveOnOpen(read, current), aliveProductIds),
+      settleProductOnOpen(
+        resolveOnOpen(read, current),
+        aliveProductIds,
+        attached.current().length,
+      ),
     );
     // 開閉と、用意した入力が変わったときだけ動かす。
     // 開いている間に設定の行き先が変わっても、取り込まない(`destination` を依存に入れない)。人が選んでいる最中の選択を、書き戻さないため。
@@ -319,12 +333,16 @@ export function useAddWorkItemForm(
     }
     setErrors(NO_ERRORS);
     setNotice(undefined);
+    // 用意した入力から開いたときは、画像も、閉じたら捨てる。
+    if (seeded) attached.clear();
+    else attached.dismissMessages();
   };
 
   // 下書きをすぐ消す。閉じる動きの途中で再読み込みされても、復元されないようにする。
-  // 入力は、閉じる動きが終わるまで残す。
+  // 入力と画像は、閉じる動きが終わるまで残す。
   const markDiscarding = () => {
     discarding.current = true;
+    attached.forgetCount();
     writeFailed.current = !drafts.write(createEmptyForm());
   };
 
@@ -367,6 +385,43 @@ export function useAddWorkItemForm(
     if (field !== undefined) requestFocus(field);
   };
 
+  // 追加に失敗したときに、エラーを出し、消えた選択を未定に戻す。開いていないか、開き直されていれば、何も出さない。
+  const showSaveFailure = async (
+    result: Parameters<typeof splitImageErrors>[0],
+    images: readonly File[],
+    sessionOf: ReturnType<typeof saveState.startSaving>,
+  ) => {
+    // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
+    const { failure, refusals } = splitImageErrors(result, images);
+    const next = saveFailureErrors(failure);
+    // 選んだプロダクトが別のタブなどで消されていたら、読み直して選択肢から外してから、エラーを出す。
+    // リポジトリが外されていたときも同じく、読み直して選択肢から外す。
+    // 読み直しに失敗しても、エラーは出す。
+    if (
+      next.fields.productId !== undefined ||
+      next.fields.repository !== undefined
+    ) {
+      await router.invalidate().catch(() => undefined);
+    }
+    // 閉じた後に届いた失敗は見せない。閉じていく中身が変わったり、開く側のダイアログからフォーカスを奪ったりするため。
+    // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
+    // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
+    if (sessionOf() !== "current") return;
+    // 選んだものを未定に戻すのは、消えたか外されたとき(`invalid_value`)だけ。
+    const fieldErrors = failure.reason === "invalid" ? failure.errors : [];
+    setValues((current) =>
+      undecideRemovedRepository(
+        undecideDeletedProduct(current, fieldErrors),
+        fieldErrors,
+      ),
+    );
+    setNotice(undefined);
+    showErrors(next);
+    if (refusals.length > 0) {
+      attached.refuse(refusals, firstErrorField(next) === undefined);
+    }
+  };
+
   // continuous は、保存を始めたときの切り替えの状態。保存の途中で切り替えても、この保存には効かない。
   const save = async (continuous: boolean) => {
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
@@ -379,7 +434,12 @@ export function useAddWorkItemForm(
     let closing = false;
     const submitted = values;
     try {
-      const result = await addWorkItem({
+      // 付けたばかりの画像を、まだ読んでいることがある。読み終えるのを待ち、欠けたまま足さない。
+      // 待つ間に断られた画像があれば、断りを見せて、足さない。
+      const submittedImages = await attached.settle();
+      if (submittedImages === undefined) return;
+      const files = submittedImages.map(({ file }) => file);
+      const body: AddWorkItemBody = {
         title: submitted.title,
         kind: submitted.kind,
         // テンプレートの案内の行と、中身のない節は、送る前に取り除く。
@@ -397,7 +457,10 @@ export function useAddWorkItemForm(
         ...(seed?.from === "proposal"
           ? { auditProposal: seed.auditProposal }
           : {}),
-      });
+      };
+      const result = await (files.length === 0
+        ? addWorkItem(body)
+        : addWorkItemWithImages(body, files));
       if (result.ok) {
         const title = submitted.title.trim();
         // 開き直されていたら、「続けて追加」でなくても閉じない。下の「続けて追加」と同じく、一覧の読み直しを待ってから決める。
@@ -427,11 +490,16 @@ export function useAddWorkItemForm(
               ? { kind: "unavailable" }
               : drafts.read(),
             submitted,
+            currentImages: attached.current(),
+            submittedImages,
+            discardsImages: seeded,
             aliveProductIds,
           });
           if (outcome !== "adopt") {
             if (outcome === "clearDraft") {
-              writeFailed.current = !drafts.write(createEmptyForm());
+              // 閉じていれば、下書きのほかに、残っている画像も、次に開くまでに捨てる。
+              if (!saveState.isOpen()) markDiscarding();
+              else writeFailed.current = !drafts.write(createEmptyForm());
             }
             closing = saveState.holdIfClosed();
             return;
@@ -454,56 +522,29 @@ export function useAddWorkItemForm(
         }
         // 空に戻すと、下書きも消える(writeDraft が空の入力を消す)。
         setValues(createEmptyForm());
+        attached.clear();
         setEmptied((count) => count + 1);
         setErrors(NO_ERRORS);
         setNotice({ id: result.id, title });
         requestFocus("title");
         return;
       }
-      // 閉じた後に届いた失敗は見せない。閉じていく中身が変わったり、開く側のダイアログからフォーカスを奪ったりするため。
-      // 下書きは残る。エラーは、閉じる動きの終わりで消える(resetAfterClose)。
-      // 開き直されていたときも、古い入力のエラーを新しい開き方に出さない。
-      if (sessionOf() !== "current") {
-        closing = saveState.holdIfClosed();
-        return;
-      }
-      // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next = saveFailureErrors(result);
-      // 選んだプロダクトが別のタブなどで消されていたら、読み直して選択肢から外してから、エラーを出す。
-      // リポジトリが外されていたときも同じく、読み直して選択肢から外す。
-      // 読み直しに失敗しても、エラーは出す。
-      if (
-        next.fields.productId !== undefined ||
-        next.fields.repository !== undefined
-      ) {
-        await router.invalidate().catch(() => undefined);
-        if (sessionOf() !== "current") {
-          closing = saveState.holdIfClosed();
-          return;
-        }
-      }
-      // 選んだものを未定に戻すのは、消えたか外されたとき(`invalid_value`)だけ。
-      const fieldErrors = result.reason === "invalid" ? result.errors : [];
-      setValues((current) =>
-        undecideRemovedRepository(
-          undecideDeletedProduct(current, fieldErrors),
-          fieldErrors,
-        ),
-      );
-      setNotice(undefined);
-      showErrors(next);
+      await showSaveFailure(result, files, sessionOf);
     } finally {
-      if (!closing) saveState.stopSaving();
+      // 閉じた後に終わった保存は、保存中の状態を、閉じる動きの終わりまで残す。
+      if (!closing && !saveState.holdIfClosed()) saveState.stopSaving();
     }
   };
 
-  // 足す前の確かめに送る本文。保存に送る本文と同じ決まりで作る。
-  const readinessBody: AddWorkItemBody = {
+  // 足す前の確かめに送る本文。保存に送る本文と同じ決まりで作る。画像は、枚数だけを送る。
+  const imageCount = attached.images.length;
+  const readinessBody: ReadinessBody = {
     title: values.title,
     kind: values.kind,
     description: finishDescription(values.description),
     productId,
     repository,
+    ...(imageCount === 0 ? {} : { imageCount }),
   };
 
   // 足す前の確かめが、入力を決まりに合わないと答えたときの出し方。保存に失敗したときと同じで、欄の下に出し、最初の欄へフォーカスを移す。
@@ -518,6 +559,8 @@ export function useAddWorkItemForm(
     productId,
     repository,
     errors,
+    attached,
+    blank: isBlankAdd(values, imageCount),
     readinessBody,
     showCheckFailure,
     // 確かめで入力が決まりに合うと分かったら、前の保存や確かめが残した欄のエラーは、もう当たらない。
