@@ -19,7 +19,7 @@ const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
 
 const STORE_WEB = "acme/store-web";
 
-// 実行が push した変更の要約。画面の右の欄の「変更」の行と、危険度の行に写る。
+// 実行が push した変更の要約。離席から戻ったときの要約の、変更の大きさに写る。
 const SMALL_CHANGE: ChangeSummary = {
   fileCount: 3,
   addedLines: 48,

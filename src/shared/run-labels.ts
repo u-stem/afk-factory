@@ -1592,7 +1592,7 @@ function mergeCheckingNoteOf(
   };
 }
 
-// 危険度が高い PR の確認待ちの行に添える文。理由は、詳細の「危険度」の行が言う。
+// 危険度が高い PR の確認待ちの行に添える文。理由は、詳細の「状況」のタブの、PR を作った回が言う。
 const HIGH_RISK_ROW_TEXT = `${RISK_LABEL} ${RISK_TIER_LABELS.high}`;
 
 // 衝突と CI の失敗より先に、行に出す、修正依頼の状態。

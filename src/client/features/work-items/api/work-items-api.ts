@@ -1255,7 +1255,7 @@ export type RequestAuditResult =
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
 /**
- * 完了した項目の、マージした PR の監査を頼む。足した監査の項目は、読み直した詳細の「監査」の行に出る。
+ * 完了した項目の、マージした PR の監査を頼む。足した監査の項目は、読み直した詳細の `audit` に載り、「…」のメニューから開ける。
  *
  * 失敗しても例外は投げず、理由を返す。
  *

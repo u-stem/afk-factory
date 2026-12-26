@@ -107,7 +107,7 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly factoryWait: FactoryWait | null;
   /**
-   * PR の確認待ちの項目の、今の PR の危険度の段階。詳細の「危険度」の行と同じ決めである(`RunRepository.listPullRequestRiskTiers`)。
+   * PR の確認待ちの項目の、今の PR の危険度の段階。詳細の「状況」のタブで、PR を作った回に出す危険度と同じ決めである(`RunRepository.listPullRequestRiskTiers`)。
    * 記録がない項目と、ほかの状態の項目は null。一覧の行が、人の番の PR の危険度が高いことを出すのに使う。
    */
   readonly riskTier: RiskTier | null;

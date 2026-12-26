@@ -2773,7 +2773,8 @@ CLI にはありません。
 
 ## 追加元
 
-CLI から足した項目は、詳細の画面の属性に「追加元」が「CLI」と出ます（[docs/ui/detail.md](../ui/detail.md)）。
+CLI から足した項目は、`afkctl show` の「追加元」に「CLI」と出ます。
+画面には、出ません。
 追加元の扱いは、[safety.md](./safety.md) の「別の Claude からの操作」にあります。
 
 Issue から足した項目の追加元は、「GitHub の Issue」です。
