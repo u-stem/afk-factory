@@ -843,6 +843,20 @@ describe("rewriteMarkdownWith", () => {
     ).toBe(false);
   });
 
+  test("a step before the reading that throws is not settled", () => {
+    expect(
+      rewriteMarkdownWith(
+        "x",
+        NAMES,
+        "block",
+        () => [],
+        () => {
+          throw new Error("boom");
+        },
+      ),
+    ).toEqual({ text: "", settled: false });
+  });
+
   test("a pass that throws gives an empty text", () => {
     expect(
       rewriteMarkdownWith("x", NAMES, "block", () => {

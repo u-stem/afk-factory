@@ -1414,6 +1414,8 @@ const NO_COPY_NOTE =
   "the pull request body was not updated: the factory has no copy of the body that it wrote";
 const NO_BODY_NOTE =
   "the pull request body was not updated: the agent did not return a new body";
+const ONLY_IMAGES_NOTE =
+  "the pull request body was not updated: nothing was left of the new body without the references to the images";
 // 書かせる起動が、実行の上限に達したとき。
 const BODY_LIMIT_NOTES: Readonly<Record<RunLimit, string>> = {
   budget_exceeded:
@@ -1439,7 +1441,7 @@ type ProseDecision =
     };
 
 // 書き直した本文を使うか決める。使うなら、走査にかけ、作業項目の画像への参照を除き、閉じる語を包んだ文を返す(`publicText`)。
-// 使えない理由は、取り込みだけを push する、控えがない、エージェントが返さなかった、上限を超えた、の4つ。人が書き換えたかは、本文を読んだ後でないと分からないので、ここでは決めない。
+// 使えない理由は、取り込みだけを push する、控えがない、エージェントが返さなかった、上限を超えた、画像への参照を除くと空になった、の5つ。人が書き換えたかは、本文を読んだ後でないと分からないので、ここでは決めない。
 // 走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` で失敗にする。`enterCritical` より前なので、走査の間も一時停止と中止を受ける。
 async function readyProse(
   context: RunContext,
@@ -1475,7 +1477,7 @@ async function readyProse(
   const prose = publicText(prBody);
   // 作業項目の画像への参照だけの本文は、除くと空になる。今の本文を、空の文で置き換えない。
   if (prose.trim() === "") {
-    return { kind: "keep", notice: "no_body", note: NO_BODY_NOTE };
+    return { kind: "keep", notice: "only_images", note: ONLY_IMAGES_NOTE };
   }
   return { kind: "use", copies, prose };
 }

@@ -2061,7 +2061,10 @@ describe("a revision run", () => {
       expect([
         world.rewritten[0]?.body.startsWith(PR_PROSE),
         detailOf(world),
-      ]).toEqual([true, NO_BODY]);
+      ]).toEqual([
+        true,
+        "the pull request body was not updated: nothing was left of the new body without the references to the images",
+      ]);
     });
 
     test("reads the copy of the run that created the pull request", async () => {
@@ -2525,6 +2528,19 @@ describe("a revision run", () => {
 
         expect(world.rewritten[0]?.body).toContain(
           `${LINE}エージェントが、書き直した本文を返しませんでした`,
+        );
+      });
+
+      test("says that the new body was only a reference to an image", async () => {
+        const world = setUp({
+          newBody:
+            "![shot](https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd)",
+        });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          `${LINE}書き直した本文が、画像への参照を除くと空になりました`,
         );
       });
 

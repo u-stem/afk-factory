@@ -57,6 +57,11 @@ describe("runImagesPrompt", () => {
   test.each([
     ["with an image from the Issue", FROM_ISSUE, true],
     ["without one", PASTED, false],
+    [
+      "with an address that is not written",
+      { ...PASTED, sourceUrl: "https://example.com/a.png" },
+      false,
+    ],
   ])("explains how to match the addresses %s", (_case, file, explained) => {
     expect(
       runImagesPrompt({ files: [file], missing: [] })?.includes("UUID が同じ"),

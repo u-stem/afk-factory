@@ -1362,17 +1362,19 @@ function closeOpenBlocks(body: string): string[] {
  * - `edited`: ファクトリーが書いた文と、今の文が違った
  * - `no_copy`: ファクトリーが書いた文の控えがなかった
  * - `no_body`: エージェントが、書き直した本文を返さなかった。書かせる起動が、実行の上限に達したときを含む
+ * - `only_images`: 書き直した本文が、作業項目の画像への参照を除くと空になった
  * - `too_long`: 書き直した本文が、長さの上限を超えた
  * - `merge_only`: 既定のブランチの取り込みだけを push するので、書き直しを頼まなかった
  */
 export type ProseNotice =
-  "edited" | "no_copy" | "no_body" | "too_long" | "merge_only";
+  "edited" | "no_copy" | "no_body" | "only_images" | "too_long" | "merge_only";
 
 // 記録の1行に書く、置き換えなかったわけ。決まった文だけで、エージェントの文は入れない。
 const PROSE_NOTICE_REASONS: Readonly<Record<ProseNotice, string>> = {
   edited: "ファクトリーが書いた後に、本文が変わっていました",
   no_copy: "ファクトリーが前に書いた本文の控えがありません",
   no_body: "エージェントが、書き直した本文を返しませんでした",
+  only_images: "書き直した本文が、画像への参照を除くと空になりました",
   too_long: "書き直した本文が、長さの上限を超えました",
   merge_only: "既定のブランチの取り込みだけを push しました",
 };

@@ -40,13 +40,18 @@ function totalOf(counts: readonly { readonly count: number }[]): number {
   return counts.reduce((sum, { count }) => sum + count, 0);
 }
 
-function fileLine({ number, path, sourceUrl, fromParent }: RunImage): string {
+// 頼みに書く住所。住所は外から来た値なので、添付の住所の形のときだけ書く。
+function shownAddress({ sourceUrl }: RunImage): string | undefined {
+  return sourceUrl !== null && isAttachmentAddress(sourceUrl)
+    ? sourceUrl
+    : undefined;
+}
+
+function fileLine(image: RunImage): string {
+  const { number, path, fromParent } = image;
   const parent = fromParent ? "（親の作業項目の画像）" : "";
-  // 住所は外から来た値なので、添付の住所の形のときだけ書く。
-  const source =
-    sourceUrl !== null && isAttachmentAddress(sourceUrl)
-      ? `（Issue での住所: ${sourceUrl}）`
-      : "";
+  const address = shownAddress(image);
+  const source = address === undefined ? "" : `（Issue での住所: ${address}）`;
   return `- 画像${number}${parent}: ${path}${source}`;
 }
 
@@ -67,7 +72,7 @@ export function runImagesPrompt({
   return [
     "この作業項目には、画像が付いています。",
     ...files.map(fileLine),
-    ...(files.some(({ sourceUrl }) => sourceUrl !== null)
+    ...(files.some((image) => shownAddress(image) !== undefined)
       ? [
           // 理由: 書かないと、説明に書かれた住所と、渡した画像を結べず、違う画像を見て作業することがあるため。
           // 消してよい条件: 説明の中の画像の印を、渡した画像の番号に置き換えるようになったとき。
