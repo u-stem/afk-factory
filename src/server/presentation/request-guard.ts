@@ -1,5 +1,7 @@
 import { createMiddleware } from "hono/factory";
 
+import { isImageUpload } from "@/server/presentation/body-limit";
+
 // ポートは比べない。`bun preview` と e2e が空いているポートでサーバーを起動するため。
 // `localhost` は受けない。`::1` にも解決されうるので、そちらで待ち受けるほかのものが、画面と同じオリジンになれる。
 // `localhost` で開いた画面は `127.0.0.1` へ移り、`afkctl` は置き換えてから送る。
@@ -7,6 +9,9 @@ const LOOPBACK_HOST = /^127\.0\.0\.1(?::\d+)?$/;
 
 // 引数の付いた `application/json; charset=utf-8` も受け付ける。
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
+
+// 画像つきで作業項目を足すルートだけが受ける。
+const MULTIPART_CONTENT_TYPE = /^multipart\/form-data\s*;/i;
 
 // 本文を送るメソッド。後から足したルートも守られるよう、PUT と PATCH も含める。
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
@@ -21,7 +26,9 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
  * 2. `Origin` があり、`http://<Host>` と一致しなければ 403
  * 3. `Sec-Fetch-Site` があり、`same-origin` でなければ 403
  * 4. 本文を持つメソッド（POST、PUT、PATCH）で、`Content-Type` が `application/json` でなければ 415。
- *    CORS の事前確認を通らない `text/plain` などの送信を断るため
+ *    CORS の事前確認を通らない `text/plain` などの送信を断るため。
+ *    画像つきで作業項目を足すルート(`isImageUpload`)だけは、`application/json` の代わりに `multipart/form-data` を求める。
+ *    `multipart/form-data` も事前確認を通らないが、ブラウザは POST に `Origin` を付けるので、別のサイトからの送信は 2 で断る
  *
  * `Origin` も `Sec-Fetch-Site` もないリクエスト（ブラウザ以外から来るもの）は通す。
  * CORS のヘッダーは付けない。
@@ -44,9 +51,12 @@ export const requestGuard = createMiddleware(async (c, next) => {
   if (site !== undefined && site !== "same-origin") {
     return forbidden();
   }
+  const accepted = isImageUpload(c.req.method, c.req.url)
+    ? MULTIPART_CONTENT_TYPE
+    : JSON_CONTENT_TYPE;
   if (
     BODY_METHODS.has(c.req.method) &&
-    !JSON_CONTENT_TYPE.test(c.req.header("Content-Type") ?? "")
+    !accepted.test(c.req.header("Content-Type") ?? "")
   ) {
     return c.json({ error: "Unsupported Media Type" }, 415);
   }

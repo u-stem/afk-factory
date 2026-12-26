@@ -38,6 +38,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type {
   SplitChildLink,
@@ -115,6 +116,10 @@ import {
   type WorkItemLink,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+import type {
+  WorkItemImageFailure,
+  WorkItemImageSummary,
+} from "@/server/domain/work-item-image";
 import {
   type ChildrenProgress,
   childrenProgressOf,
@@ -390,6 +395,10 @@ export type WorkItemDetail = WorkItem & {
    * 画面と `afkctl show` が、「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
   readonly postMerge: PostMergeDetailState | null;
+  /** 付けた画像。並び順で、中身は含まない。画面が、画像を読んで並べるのに使う。MCP の入口には出さない。 */
+  readonly images: readonly WorkItemImageSummary[];
+  /** Issue から取り込めなかった画像の、理由ごとの枚数。画面が、欠けた画像があることを出すのに使う。MCP の入口には出さない。 */
+  readonly imageFailures: readonly WorkItemImageFailure[];
 };
 
 // リポジトリを、今も登録しているか。マージの後の見張り(`createWatchMergedPullRequests`)と同じく、名前の大文字と小文字を区別しない。
@@ -616,6 +625,8 @@ type Deps = {
     "findById" | "listRegisteredRepositories" | "findRepository"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem" | "prBodies">;
+  /** 付けた画像と、取り込めなかった画像の記録を読む。 */
+  readonly images: Pick<WorkItemImageRepository, "list" | "listFailures">;
   /** 項目が、設計でサブ項目に分けた親か、分けたサブ項目かを見て、親とサブ項目へのリンクを読む。 */
   readonly splits: Pick<
     WorkItemSplitRepository,
@@ -1070,6 +1081,8 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
           : [],
       confirmRunId: confirmRunIdOf(item, latestRun, postMerge, now),
       postMerge: postMergeOf(item, postMerge, runs, now, deps.products),
+      images: deps.images.list(id),
+      imageFailures: deps.images.listFailures(id),
     };
   };
 }

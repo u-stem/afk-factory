@@ -2,6 +2,7 @@ import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-i
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { AddWorkItemWithImages } from "@/server/application/add-work-item-with-images";
 import type { AnswerQuestion } from "@/server/application/answer-question";
 import type { ApproveGateDocument } from "@/server/application/approve-gate-document";
 import type { ApprovePush } from "@/server/application/approve-push";
@@ -50,6 +51,7 @@ import type { PauseWorkItem } from "@/server/application/pause-work-item";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { ReadDesignMockup } from "@/server/application/read-design-mockup";
 import type { ReadRecording } from "@/server/application/read-recording";
+import type { ReadWorkItemImage } from "@/server/application/read-work-item-image";
 import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
 import type { RecheckRepository } from "@/server/application/recheck-repository";
@@ -58,6 +60,7 @@ import type { RedoGateDocument } from "@/server/application/redo-gate-document";
 import type { RefreshScheduledChecks } from "@/server/application/refresh-scheduled-checks";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
+import type { RemoveWorkItemImage } from "@/server/application/remove-work-item-image";
 import type { RenameProduct } from "@/server/application/rename-product";
 import type { RequestChanges } from "@/server/application/request-changes";
 import type { RequestConflictResolution } from "@/server/application/request-conflict-resolution";
@@ -93,6 +96,9 @@ import type { WithdrawChangeRequest } from "@/server/application/withdraw-change
  */
 export type ApiUseCases = {
   readonly addWorkItem: AddWorkItem;
+  readonly addWorkItemWithImages: AddWorkItemWithImages;
+  readonly readWorkItemImage: ReadWorkItemImage;
+  readonly removeWorkItemImage: RemoveWorkItemImage;
   readonly checkWorkItemReadiness: CheckWorkItemReadiness;
   readonly listWorkItems: ListWorkItems;
   readonly listFinishedWorkItems: ListFinishedWorkItems;

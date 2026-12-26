@@ -1,4 +1,5 @@
 import type { NewWorkItem } from "@/server/domain/work-item";
+import type { NewWorkItemImage } from "@/server/domain/work-item-image";
 
 /**
  * 「対応する」にしながら項目を足した結果。
@@ -20,16 +21,17 @@ export type AcceptWithWorkItemResult =
  */
 export interface AuditProposalLinkStore {
   /**
-   * 案から、作業項目を足す。項目と、案との結びを、1つのトランザクションで書く。
+   * 案から、作業項目を足す。項目と、付ける画像と、案との結びを、1つのトランザクションで書く。
    *
    * その番号の案がなければ、何も書かず false を返す。案の扱いは、変えない。
    * 結びの時刻は、作業項目の登録日時と同じにする。
    *
-   * @param input `item` は足す作業項目(状態と入口は決めてある)。`proposalNumber` は案の番号。
+   * @param input `item` は足す作業項目(状態と入口は決めてある)。`images` は付ける画像で、並びは付ける順。`proposalNumber` は案の番号。
    * @returns 足したら true。案がなければ false。
    */
   addLinkedWorkItem(input: {
     readonly item: NewWorkItem;
+    readonly images: readonly NewWorkItemImage[];
     readonly proposalNumber: number;
   }): boolean;
 

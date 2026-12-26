@@ -318,6 +318,14 @@ export function toDetailResponse(item: WorkItemDetail) {
     defects: item.defects.map(toLinkResponse),
     // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`、`failed_unwatched`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMerge: item.postMerge,
+    // 付けた画像。並び順。中身は、画像ごとのルートが返す。画面だけが使う。MCP の入口には出さない。
+    images: item.images.map(({ id, mediaType, byteSize }) => ({
+      id,
+      mediaType,
+      byteSize,
+    })),
+    // Issue から取り込めなかった画像の、理由ごとの枚数。画面だけが使う。MCP の入口には出さない。
+    imageFailures: item.imageFailures,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

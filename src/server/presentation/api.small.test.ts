@@ -742,6 +742,9 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
     readRecording: async () => undefined,
     readDesignMockup: () => undefined,
+    addWorkItemWithImages: () => ({ ok: true, value: { id: ID } }),
+    readWorkItemImage: () => undefined,
+    removeWorkItemImage: () => ({ ok: true }),
     approvePush: async () => ({ ok: true }),
     approveGateDocument: async () => ({ ok: true }),
     redoGateDocument: async () => ({ ok: true }),
@@ -1529,6 +1532,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -1604,6 +1609,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -1668,6 +1675,8 @@ describe("GET /api/work-items/:id", () => {
       cause: null,
       defects: [],
       postMerge: null,
+      images: [],
+      imageFailures: [],
       doneReason: null,
       issueClose: null,
       issueLeftover: null,
@@ -1791,6 +1800,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -1868,6 +1879,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -1914,6 +1927,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
       },
     },
     {
@@ -1982,6 +1997,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2085,6 +2102,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2150,6 +2169,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2213,6 +2234,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2281,6 +2304,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2349,6 +2374,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2411,6 +2438,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2475,6 +2504,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2548,6 +2579,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2627,6 +2660,8 @@ describe("GET /api/work-items/:id", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -9364,6 +9399,241 @@ describe("GET /api/work-items/:id/runs/:runId/log", () => {
   });
 });
 
+const IMAGE_ID = "0192ce07-0000-7000-8000-0000000000a1";
+
+describe("/api/work-items/:id/images/:imageId", () => {
+  const PATH = `/api/work-items/${ID}/images/${IMAGE_ID}`;
+
+  test("returns the bytes with the type of the content, and forbids to guess or keep them", async () => {
+    const response = await createApi(
+      fakeUseCases({
+        readWorkItemImage: (...ids) =>
+          ids.join() === `${ID},${IMAGE_ID}`
+            ? { mediaType: "image/webp", data: new Uint8Array([1, 2]) }
+            : undefined,
+      }),
+    ).request(PATH, { headers: HOST });
+
+    expect([
+      response.status,
+      await response.bytes(),
+      response.headers.get("Content-Type"),
+      response.headers.get("X-Content-Type-Options"),
+      response.headers.get("Cache-Control"),
+    ]).toEqual([
+      200,
+      new Uint8Array([1, 2]),
+      "image/webp",
+      "nosniff",
+      "no-store",
+    ]);
+  });
+
+  test("returns 404 when there is no such image", async () => {
+    expect(await send(fakeUseCases(), PATH)).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 204 when the image was taken out", async () => {
+    const calls: string[][] = [];
+    const response = await createApi(
+      fakeUseCases({
+        removeWorkItemImage: (...ids) => {
+          calls.push(ids);
+          return { ok: true };
+        },
+      }),
+    ).request(PATH, { method: "DELETE", headers: HOST });
+
+    expect([response.status, calls]).toEqual([204, [[ID, IMAGE_ID]]]);
+  });
+
+  test("returns 404 when there is no such image to take out", async () => {
+    const response = await createApi(
+      fakeUseCases({
+        removeWorkItemImage: () => ({ ok: false, reason: "not_found" }),
+      }),
+    ).request(PATH, { method: "DELETE", headers: HOST });
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/with-images", () => {
+  type Call = Parameters<ApiUseCases["addWorkItemWithImages"]>;
+
+  function setUp(
+    result: ReturnType<ApiUseCases["addWorkItemWithImages"]> = {
+      ok: true,
+      value: { id: ID },
+    },
+  ) {
+    const calls: Call[] = [];
+    const useCases = fakeUseCases({
+      addWorkItemWithImages: (...call) => {
+        calls.push(call);
+        return result;
+      },
+    });
+    const request = async (parts: readonly [string, string | File][]) => {
+      const body = new FormData();
+      // `append` の型は、文字列とファイルを、別の呼び方で受ける。
+      for (const [name, value] of parts) {
+        if (typeof value === "string") body.append(name, value);
+        else body.append(name, value);
+      }
+      const response = await createApi(useCases).request(
+        "/api/work-items/with-images",
+        { method: "POST", headers: HOST, body },
+      );
+      const answered: unknown = await response.json();
+      return { status: response.status, body: answered };
+    };
+    return { request, calls };
+  }
+
+  const ITEM = JSON.stringify({ title: "See it", kind: "feature" });
+  const image = (byte: number) => new File([new Uint8Array([byte])], "a.png");
+
+  test("adds the item with the images in the order of the parts", async () => {
+    const { request, calls } = setUp();
+
+    const response = await request([
+      ["image", image(2)],
+      ["item", ITEM],
+      ["image", image(1)],
+    ]);
+
+    expect([response, calls]).toEqual([
+      { status: 201, body: { id: ID } },
+      [
+        [
+          {
+            title: "See it",
+            kind: "feature",
+            description: "",
+            productId: null,
+            repository: null,
+          },
+          [new Uint8Array([2]), new Uint8Array([1])],
+          { source: "ui" },
+        ],
+      ],
+    ]);
+  });
+
+  test("adds the item on hold with one image", async () => {
+    const { request, calls } = setUp();
+
+    await request([
+      ["item", JSON.stringify({ title: "a", kind: "bug", hold: true })],
+      ["image", image(1)],
+    ]);
+
+    expect(calls.map(([, images, entry]) => [images.length, entry])).toEqual([
+      [1, { source: "ui", status: "on_hold" }],
+    ]);
+  });
+
+  test("returns the images that are refused", async () => {
+    const errors = [
+      { field: "images", index: 0, code: "too_large", max: 5 },
+    ] as const;
+    const { request } = setUp({ ok: false, errors });
+
+    expect(
+      await request([
+        ["item", ITEM],
+        ["image", image(1)],
+      ]),
+    ).toEqual({ status: 400, body: { errors } });
+  });
+
+  test.each<[string, [string, string | File][], string]>([
+    ["no image", [["item", ITEM]], "images"],
+    [
+      "text as an image",
+      [
+        ["item", ITEM],
+        ["image", "x"],
+      ],
+      "images",
+    ],
+    ["no item", [["image", image(1)]], "item"],
+    [
+      "an item that is not JSON",
+      [
+        ["item", "{"],
+        ["image", image(1)],
+      ],
+      "item",
+    ],
+    [
+      "an item without a kind",
+      [
+        ["item", JSON.stringify({ title: "a" })],
+        ["image", image(1)],
+      ],
+      "kind",
+    ],
+    [
+      "an item that is larger than a request without images",
+      [
+        [
+          "item",
+          JSON.stringify({
+            title: "a",
+            kind: "bug",
+            description: "x".repeat(524_288),
+          }),
+        ],
+        ["image", image(1)],
+      ],
+      "item",
+    ],
+    [
+      "an item that is over the limit in bytes but not in characters",
+      [
+        [
+          "item",
+          JSON.stringify({
+            title: "a",
+            kind: "bug",
+            description: "あ".repeat(200_000),
+          }),
+        ],
+        ["image", image(1)],
+      ],
+      "item",
+    ],
+  ])("refuses a malformed body (%s)", async (_case, parts, field) => {
+    const { request, calls } = setUp();
+
+    expect([await request(parts), calls]).toEqual([
+      { status: 400, body: { errors: [{ field, code: "invalid_type" }] } },
+      [],
+    ]);
+  });
+
+  test("answers 400 when the body cannot be read as multipart", async () => {
+    const response = await createApi(fakeUseCases({})).request(
+      "/api/work-items/with-images",
+      {
+        method: "POST",
+        headers: { ...HOST, "Content-Type": "multipart/form-data; boundary=x" },
+        body: "broken",
+      },
+    );
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "", code: "invalid_type" }] },
+    ]);
+  });
+});
+
 describe("GET /api/work-items/:id/runs/:runId/recording", () => {
   const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/recording`;
 
@@ -10157,6 +10427,8 @@ describe("GET /api/work-items/:id with a change request", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -10289,6 +10561,8 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -10413,6 +10687,8 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -12028,6 +12304,7 @@ describe("the access key of the API", () => {
     ["/api/nothing"],
     ["/api/sign-in/open"],
     [`/api/work-items/${ID}/runs/${RUN_ID}/recording`],
+    [`/api/work-items/${ID}/images/${IMAGE_ID}`],
     // 鍵は、URL では受けない。
     [`/api/work-items/${ID}/runs/${RUN_ID}/recording?key=right`],
   ])("refuses GET %s without the key", async (path) => {

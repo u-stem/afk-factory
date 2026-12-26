@@ -47,6 +47,11 @@ import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 const NOW = new Date("2026-12-01T09:00:00.000Z");
 
+const IMAGES = [
+  { id: "image-1", mediaType: "image/png", byteSize: 8 },
+] as const;
+const IMAGE_FAILURES = [{ reason: "too_large", count: 1 }] as const;
+
 const ITEM: WorkItem = {
   id: "id-1",
   source: "ui",
@@ -344,6 +349,7 @@ function setUp(
     reasonOf: () => mark?.reason,
   };
   return createGetWorkItem({
+    images: { list: () => IMAGES, listFailures: () => IMAGE_FAILURES },
     ciRepairsOf: (originRunId) => intake.ciRepairs?.[originRunId] ?? [],
     repository,
     splits: {
@@ -575,6 +581,8 @@ describe("createGetWorkItem", () => {
       cause: null,
       defects: [],
       postMerge: null,
+      images: IMAGES,
+      imageFailures: IMAGE_FAILURES,
     });
   });
 

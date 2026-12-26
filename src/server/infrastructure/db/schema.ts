@@ -7,6 +7,7 @@
 import { isNotNull, isNull, sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
+  blob,
   index,
   integer,
   primaryKey,
@@ -2114,6 +2115,46 @@ export const scheduledCheckResults = sqliteTable(
     ),
     index("scheduled_check_results_work_item_id_idx").on(table.workItemId),
   ],
+);
+
+// 作業項目に付けた画像。中身も DB に置く。項目と1つのトランザクションで書き、DB の退避だけで画像も戻るようにするため。
+// 書くのは項目を足す処理だけ、消すのは1枚を外す操作と完全な削除だけである。書き換えない。
+export const workItemImages = sqliteTable(
+  "work_item_images",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 付けた順。0 から振る。外した画像の番号は詰めない。
+    position: integer("position").notNull(),
+    // 中身の先頭のバイトから決めた形式。値は domain が決める(`work-item-image.ts`)。CHECK を付けない。
+    mediaType: text("media_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // Issue の画像の住所。問い合わせの部分は除く。画面から付けた画像は NULL。
+    sourceUrl: text("source_url"),
+    // 最後の列に置く。SQLite は、後ろの列を読まずに済むと、大きな値のページをたどらないため。
+    data: blob("data", { mode: "buffer" }).notNull(),
+  },
+  (table) => [index("work_item_images_work_item_id_idx").on(table.workItemId)],
+);
+
+// Issue から取り込めなかった画像の、理由ごとの枚数。
+export const workItemImageFailures = sqliteTable(
+  "work_item_image_failures",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 理由の名前は domain が決める(`work-item-image.ts`)。CHECK を付けない。
+    reason: text("reason").notNull(),
+    count: integer("count").notNull(),
+  },
+  // 主キーの先頭の列が、外部キーの子の列の索引を兼ねる。
+  (table) => [primaryKey({ columns: [table.workItemId, table.reason] })],
 );
 
 // 内部エラーの件数。1時間ごとに、起きた場所と種類の組につき1行である。同じ組は、`count` に足す。

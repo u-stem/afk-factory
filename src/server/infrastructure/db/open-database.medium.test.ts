@@ -449,6 +449,8 @@ describe("openDatabase", () => {
       ["setting_changes"],
       // AUTOINCREMENT の主キー(`work_item_status_changes.id` と `setting_changes.id`)の最後の値を、SQLite が持つ表。
       ["sqlite_sequence"],
+      ["work_item_image_failures"],
+      ["work_item_images"],
       ["work_item_split_children"],
       ["work_item_splits"],
       ["work_item_status_changes"],

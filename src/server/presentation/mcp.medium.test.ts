@@ -89,6 +89,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -244,6 +245,7 @@ beforeEach(async () => {
       splits: createSqliteWorkItemSplitRepository(db),
     }),
     getWorkItem: createGetWorkItem({
+      images: createSqliteWorkItemImageRepository(db),
       ciRepairsOf: () => [],
       pullRequestWaits,
       fixRereviews: createSqliteFixRereviewStore(db),

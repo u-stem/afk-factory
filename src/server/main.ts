@@ -15,6 +15,7 @@ import { createAddModelReview } from "@/server/application/add-model-review";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createAddWorkItemWithImages } from "@/server/application/add-work-item-with-images";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
 import { createAgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
 import { createAnswerQuestion } from "@/server/application/answer-question";
@@ -135,6 +136,7 @@ import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadDesignMockup } from "@/server/application/read-design-mockup";
 import { createReadOriginRequest } from "@/server/application/read-origin-request";
 import { createReadRecording } from "@/server/application/read-recording";
+import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
@@ -150,6 +152,7 @@ import { createRefreshScheduledChecks } from "@/server/application/refresh-sched
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
+import { createRemoveWorkItemImage } from "@/server/application/remove-work-item-image";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepairFailedCi } from "@/server/application/repair-failed-ci";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
@@ -341,6 +344,7 @@ import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/
 import { createSqliteStageUsageSource } from "@/server/infrastructure/db/sqlite-stage-usage-source";
 import { createSqliteSupersededReviewStore } from "@/server/infrastructure/db/sqlite-superseded-review-store";
 import { createSqliteUpdateStarts } from "@/server/infrastructure/db/sqlite-update-starts";
+import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
@@ -435,12 +439,13 @@ import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createAssistantMcp } from "@/server/presentation/assistant-mcp";
+import { createBodyLimit } from "@/server/presentation/body-limit";
 import { createDiagramRoutes } from "@/server/presentation/diagram-routes";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
-import { MAX_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
+import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
 // ここから後に書くログの、すべての行に日時を付ける。起動を断る文にも付くよう、最初に包む。
 // これより前の失敗(import できないファイルなど)は、Bun が直接書くので、日時が付かない。
@@ -1311,6 +1316,7 @@ const workLogReader = createWorkLogReader({ dirs });
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRefutationRepository = createSqliteDesignRefutationRepository(db);
 const designMockupRepository = createSqliteDesignMockupRepository(db);
+const workItemImageRepository = createSqliteWorkItemImageRepository(db);
 const workItemSplitRepository = createSqliteWorkItemSplitRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
@@ -2266,6 +2272,7 @@ const awayReader = createAwayReader({
 const awayState = createAwayState({ periods: awayPeriods, reader: awayReader });
 // 画面、CLI、MCP の入口と、アシスタントが、同じ読みを使う。
 const getWorkItem = createGetWorkItem({
+  images: workItemImageRepository,
   ciRepairsOf,
   splits: workItemSplitRepository,
   repository,
@@ -2808,6 +2815,15 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     designMockups: designMockupRepository,
   }),
+  addWorkItemWithImages: createAddWorkItemWithImages({ add: addWorkItem }),
+  readWorkItemImage: createReadWorkItemImage({
+    workItems: repository,
+    images: workItemImageRepository,
+  }),
+  removeWorkItemImage: createRemoveWorkItemImage({
+    workItems: repository,
+    images: workItemImageRepository,
+  }),
   // 実行の操作の録画を返す。画面だけが読む。
   readRecording: createReadRecording({
     workItems: repository,
@@ -2907,11 +2923,13 @@ const apiUseCases: ApiUseCases = {
 const authorize = openAccess
   ? undefined
   : (token: string) => accessKey !== undefined && sameToken(token, accessKey);
+// 画像を受けない入口の、本文の上限。長さの分からない要求は組み直すので、idleTimeout も、これを通して外す。
+const bodyLimit = createBodyLimit();
 // 長く待つ要求だけ、検査と鍵の確かめを通った後に、idleTimeout を外す(`createApi`)。`server` は、下で待ち受けを始めた後に読む。
 // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` などが決める。
 const api = createApi(apiUseCases, {
   authorize,
-  liftIdleTimeout: (request) => server.timeout(request, 0),
+  liftIdleTimeout: (request) => bodyLimit.liftIdleTimeout(server, request),
   // 状態を変える要求を、答えを返し終えるまで、動いているものとして数える。
   inFlight: inFlightWork,
   logError: errorLogOf("api").logError,
@@ -2975,7 +2993,7 @@ const mcp = createMcp(
   },
   {
     authorize,
-    liftIdleTimeout: (request) => server.timeout(request, 0),
+    liftIdleTimeout: (request) => bodyLimit.liftIdleTimeout(server, request),
     version: reportedVersion,
     logError: errorLogOf("mcp").logError,
   },
@@ -2997,7 +3015,7 @@ const agentMcp = createAgentMcp(
     nextNonce: () => uuidV7IdGenerator.generate(),
   },
   {
-    liftIdleTimeout: (request) => server.timeout(request, 0),
+    liftIdleTimeout: (request) => bodyLimit.liftIdleTimeout(server, request),
     version: reportedVersion,
     logError: errorLogOf("agent_mcp").logError,
   },
@@ -3039,7 +3057,8 @@ function serveOrExit() {
       // ポートの共有を許さない。理由は、この関数の前のコメントにある。
       reusePort: false,
 
-      maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+      // 画像つきの要求に合わせる。画像を受けない入口は、下の `bodyLimit.limit` が、小さい上限に保つ。
+      maxRequestBodySize: MAX_IMAGE_REQUEST_BODY_BYTES,
 
       routes: {
         // サービスワーカー、manifest、アイコン。`"/*"` より前に置く。
@@ -3053,20 +3072,28 @@ function serveOrExit() {
           errorLogOf("diagram").logError,
         ),
         // MCP のクライアントが OAuth を始めようとする要求。SPA の HTML に流さない。
-        ...OAUTH_REFUSAL_ROUTES,
+        "/.well-known/*": bodyLimit.limit(
+          OAUTH_REFUSAL_ROUTES["/.well-known/*"],
+        ),
+        "/register": bodyLimit.limit(OAUTH_REFUSAL_ROUTES["/register"]),
         // 未知の API のパスも Hono が JSON を返す。SPA の HTML に流さない。
-        "/api": (request: Request) => api.fetch(request),
-        "/api/*": (request: Request) => api.fetch(request),
+        "/api": bodyLimit.limit((request) => api.fetch(request)),
+        "/api/*": bodyLimit.limit((request) => api.fetch(request)),
         // 完全に `/mcp` のときだけ。`/mcp/` から下は、これまでどおり SPA に流れる。
         // idleTimeout は、`createMcp` が、検査と本文の読み込みの後に外す。
-        "/mcp": (request: Request) => mcp.fetch(request),
+        "/mcp": bodyLimit.limit((request) => mcp.fetch(request)),
         // エージェントが GitHub を読む入口。これも、完全に一致するパスだけで受ける。
-        [AGENT_GITHUB_PATH]: (request: Request) => agentMcp.fetch(request),
+        [AGENT_GITHUB_PATH]: bodyLimit.limit((request) =>
+          agentMcp.fetch(request),
+        ),
         // アシスタントのエージェントが、文書と作業項目を読む入口。これも、完全に一致するパスだけで受ける。
-        [ASSISTANT_MCP_PATH]: (request: Request) => assistantMcp.fetch(request),
+        [ASSISTANT_MCP_PATH]: bodyLimit.limit((request) =>
+          assistantMcp.fetch(request),
+        ),
         // エージェントが、モデルを呼んだ記録を送る入口。これも、完全に一致するパスだけで受ける。
-        [AGENT_TELEMETRY_PATH]: (request: Request) =>
+        [AGENT_TELEMETRY_PATH]: bodyLimit.limit((request) =>
           agentTelemetry.fetch(request),
+        ),
         "/*": index,
       },
 

@@ -24,6 +24,7 @@ import { seedFindingFixWait } from "./finding-fix-wait";
 import { seedGates } from "./gates";
 import { seedImplementation } from "./implementation";
 import { seedIntake } from "./issues";
+import { seedItemImages } from "./item-images";
 import { seedLaunches } from "./launches";
 import { type ShowcasePath, showcasePaths } from "./paths";
 import { seedProducts, seedScheduledChecks, seedSettings } from "./products";
@@ -98,6 +99,7 @@ export async function buildShowcase(
     await seedStops(context);
     await seedRevisions(context);
     await seedRecordings(context);
+    await seedItemImages(context);
     seedResults(context);
     seedGates(context);
     seedSplits(context);

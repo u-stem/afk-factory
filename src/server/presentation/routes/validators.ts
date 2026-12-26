@@ -42,6 +42,28 @@ export function pathParams<T extends z.ZodType>(schema: T) {
 }
 
 /**
+ * multipart の本文の形を見る validator を作る。
+ *
+ * 形が違えば、`toErrors` が作ったエラーを並べて 400 を返す。
+ *
+ * @param schema 本文の形。同じ名前の部分が2つ以上あれば、並びで渡る。
+ * @param toErrors 形の違いを 400 の本文の `errors` にする関数。
+ * @returns 通ったら、`c.req.valid("form")` で解いた値を読める validator。
+ */
+export function formBody<T extends z.ZodType>(
+  schema: T,
+  toErrors: (error: z.ZodError) => InvalidType[],
+) {
+  return validator("form", (value, c) => {
+    const parsed = schema.safeParse(value);
+    if (!parsed.success) {
+      return c.json({ errors: toErrors(parsed.error) }, 400);
+    }
+    return parsed.data;
+  });
+}
+
+/**
  * JSON の本文の形を見る validator を作る。
  *
  * 形が違えば、`toErrors` が作ったエラーを並べて 400 を返す。

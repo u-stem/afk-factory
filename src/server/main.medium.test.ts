@@ -7,6 +7,9 @@ import { join } from "node:path";
 
 import { placeFakeCommand } from "@tools/test-support/fake-command.test-support";
 
+import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
+import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
+import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { openDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -756,15 +759,87 @@ describe("the entries of a real server and the access key", () => {
     expect([response.status, opened.split("#")[0]]).toEqual([204, url]);
   });
 
-  // 上限を外すと、Bun の既定(128 MiB)まで受ける。本文を読む前に断るので、鍵は要らない。
-  test("refuses a request body over 512 KiB", async () => {
-    const response = await fetch(`${url}api/sign-in/key`, {
+  // サーバー全体の上限は、画像を受けるルートに合わせて大きい。画像を受けない入口は、どれも手前で断る。
+  // 本文を読む前に断るので、鍵は要らない。
+  const ENTRIES = [
+    "api",
+    "api/sign-in/key",
+    "api/work-items",
+    "mcp",
+    AGENT_GITHUB_PATH.slice(1),
+    ASSISTANT_MCP_PATH.slice(1),
+    AGENT_TELEMETRY_PATH.slice(1),
+    "register",
+    ".well-known/oauth-authorization-server",
+  ];
+
+  test.each(ENTRIES)(
+    "refuses a request body over 512 KiB (%s)",
+    async (path) => {
+      const response = await fetch(`${url}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "x".repeat(524_289),
+      });
+
+      expect(response.status).toBe(413);
+    },
+  );
+
+  test.each(ENTRIES)(
+    "refuses a request body over 512 KiB that does not tell its length (%s)",
+    async (path) => {
+      const response = await fetch(`${url}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: new Blob(["x".repeat(524_289)]).stream(),
+      });
+
+      expect(response.status).toBe(413);
+    },
+  );
+
+  // 長さを名乗らない要求は、読んだ本文で組み直して渡す。組み直しても、本文とヘッダーが入口に届くことを確かめる。
+  test("answers a small request that does not tell its length", async () => {
+    const response = await fetch(`${url}mcp`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "x".repeat(524_289),
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${key}`,
+      },
+      body: new Blob([
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      ]).stream(),
     });
 
-    expect(response.status).toBe(413);
+    expect(response.status).toBe(200);
+  });
+
+  // 上限の枚数と大きさの画像が、サーバー全体の上限に収まることを確かめる。
+  function postImages(headers: Record<string, string>) {
+    const body = new FormData();
+    body.append("item", JSON.stringify({ title: "Images", kind: "chore" }));
+    for (let count = 0; count < 5; count += 1) {
+      const image = new Uint8Array(5 * 1024 * 1024);
+      image.set([0xff, 0xd8, 0xff]);
+      body.append("image", new File([image], "a.jpg"));
+    }
+    return fetch(`${url}api/work-items/with-images`, {
+      method: "POST",
+      headers,
+      body,
+    });
+  }
+
+  test("takes the most and the largest images with the key", async () => {
+    const response = await postImages({ Authorization: `Bearer ${key}` });
+
+    expect(response.status).toBe(201);
+  });
+
+  test("refuses the images without the key", async () => {
+    expect((await postImages({})).status).toBe(401);
   });
 
   test("gives the key for the code in the opened URL", async () => {

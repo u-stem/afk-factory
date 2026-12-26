@@ -64,6 +64,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   screen_recording:
     "The recording is a video of the screen that the code changed by an agent drew, and it can show secret values. The user watches it on the screen. A terminal cannot play it, an agent has no use for a video, and no entry hands the file out.",
+  item_images:
+    "The images are pictures that a person attached, and they can show secret values. Attaching them, looking at them and taking one out are for the screen for now. A terminal cannot show them, and the MCP entry does not take or return them.",
   design_mockup:
     "The mockup is HTML that an agent wrote, and only the screen draws it, inside a frame without scripts and without a network. A terminal cannot draw it, and no MCP entry hands such text to another agent.",
   human_confirmation:
@@ -133,6 +135,10 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /work-items": both("add_work_item"),
   // 項目を足す前の確かめ。何も足さず、何も変えないので、エージェントが自分の止まりを外すことにならない。CLI と MCP の入口に出す。
   "POST /work-items/readiness": both("check_work_item"),
+  // 作業項目の画像。端末では見せられず、MCP の入口は画像を受け渡さないので、画面だけに出す。
+  "POST /work-items/with-images": screenOnly("item_images"),
+  "GET /work-items/:id/images/:imageId": screenOnly("item_images"),
+  "DELETE /work-items/:id/images/:imageId": screenOnly("item_images"),
   "PATCH /work-items/:id": both("update_work_item"),
   "DELETE /work-items/:id": both("delete_work_item"),
   "POST /work-items/:id/restore": both("restore_work_item"),
@@ -308,6 +314,9 @@ function unused(): never {
 
 const API_USE_CASES: ApiUseCases = {
   addWorkItem: unused,
+  addWorkItemWithImages: unused,
+  readWorkItemImage: unused,
+  removeWorkItemImage: unused,
   answerQuestion: unused,
   checkWorkItemReadiness: unused,
   listWorkItems: unused,

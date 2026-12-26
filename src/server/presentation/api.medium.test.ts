@@ -16,6 +16,7 @@ import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createAddWorkItemWithImages } from "@/server/application/add-work-item-with-images";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
@@ -85,6 +86,7 @@ import { createQueryBackoff } from "@/server/application/query-backoff";
 import { createReadCiFile } from "@/server/application/read-ci-file";
 import { createReadDesignMockup } from "@/server/application/read-design-mockup";
 import { createReadRecording } from "@/server/application/read-recording";
+import { createReadWorkItemImage } from "@/server/application/read-work-item-image";
 import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -93,6 +95,7 @@ import { createRecordCloseReason } from "@/server/application/record-close-reaso
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
+import { createRemoveWorkItemImage } from "@/server/application/remove-work-item-image";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
@@ -160,6 +163,7 @@ import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/s
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -427,6 +431,12 @@ beforeEach(() => {
     onMayStart: () => {},
     isStopped: () => false,
   });
+  const addWorkItem = createAddWorkItem({
+    repository,
+    products: productRepository,
+    links: createSqliteAuditProposalLinkStore(db),
+    ...ports,
+  });
   api = createApi({
     // 組み立ては、`assistant.medium.test.ts` が確かめる。
     answerQuestion: () => Promise.reject(new Error("not used here")),
@@ -464,11 +474,15 @@ beforeEach(() => {
         rounds += 1;
       },
     }),
-    addWorkItem: createAddWorkItem({
-      repository,
-      products: productRepository,
-      links: createSqliteAuditProposalLinkStore(db),
-      ...ports,
+    addWorkItem,
+    addWorkItemWithImages: createAddWorkItemWithImages({ add: addWorkItem }),
+    readWorkItemImage: createReadWorkItemImage({
+      workItems: repository,
+      images: createSqliteWorkItemImageRepository(db),
+    }),
+    removeWorkItemImage: createRemoveWorkItemImage({
+      workItems: repository,
+      images: createSqliteWorkItemImageRepository(db),
     }),
     listWorkItems: createListWorkItems({
       splits: createSqliteWorkItemSplitRepository(db),
@@ -502,6 +516,7 @@ beforeEach(() => {
       products: productRepository,
     }),
     getWorkItem: createGetWorkItem({
+      images: createSqliteWorkItemImageRepository(db),
       ciRepairsOf: () => [],
       pullRequestWaits,
       fixRereviews: createSqliteFixRereviewStore(db),
@@ -1116,6 +1131,100 @@ async function get(path: string): Promise<unknown> {
   return response.json();
 }
 
+// 先頭のバイトだけを持つ、PNG の形の画像。
+const PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01,
+]);
+
+function postWithImages(images: readonly Uint8Array<ArrayBuffer>[]) {
+  const body = new FormData();
+  body.append("item", JSON.stringify({ title: "See it", kind: "feature" }));
+  for (const image of images) body.append("image", new File([image], "a.txt"));
+  return api.request("/api/work-items/with-images", {
+    method: "POST",
+    headers: HEADERS,
+    body,
+  });
+}
+
+async function addWithImages(): Promise<{ id: string; imageId: string }> {
+  const added = await postWithImages([PNG_BYTES, PNG_BYTES]);
+  const { id } = z.object({ id: z.uuid() }).parse(await added.json());
+  const [first] = await imageIds(id);
+  if (first === undefined) throw new Error("the item has no image");
+  return { id, imageId: first };
+}
+
+async function imageIds(id: string): Promise<string[]> {
+  return z
+    .object({ images: z.array(z.object({ id: z.uuid() })) })
+    .parse(await get(`/api/work-items/${id}`))
+    .images.map((image) => image.id);
+}
+
+async function imageBytes(id: string, imageId: string) {
+  const response = await api.request(
+    `/api/work-items/${id}/images/${imageId}`,
+    { headers: HEADERS },
+  );
+  return response.status === 200 ? await response.bytes() : response.status;
+}
+
+describe("the images of a work item", () => {
+  test("returns the bytes of an image that came with the item", async () => {
+    const { id, imageId } = await addWithImages();
+
+    expect(await imageBytes(id, imageId)).toEqual(PNG_BYTES);
+  });
+
+  test("adds no item when one of the images is refused", async () => {
+    await postWithImages([PNG_BYTES, new Uint8Array([1, 2, 3])]);
+
+    expect(await listIds()).toEqual([]);
+  });
+
+  test("takes out only the image that was asked for", async () => {
+    const { id, imageId } = await addWithImages();
+    const before = await imageIds(id);
+
+    await api.request(`/api/work-items/${id}/images/${imageId}`, {
+      method: "DELETE",
+      headers: HEADERS,
+    });
+
+    expect(await imageIds(id)).toEqual(before.slice(1));
+  });
+
+  test("hides an image while its item is in the trash", async () => {
+    const { id, imageId } = await addWithImages();
+    await remove(id);
+
+    expect(await imageBytes(id, imageId)).toBe(404);
+  });
+
+  test("does not take out an image while its item is in the trash", async () => {
+    const { id, imageId } = await addWithImages();
+    await remove(id);
+
+    const response = await api.request(
+      `/api/work-items/${id}/images/${imageId}`,
+      { method: "DELETE", headers: HEADERS },
+    );
+    await restore(id);
+
+    expect(response.status).toBe(404);
+    expect(await imageBytes(id, imageId)).toEqual(PNG_BYTES);
+  });
+
+  test("shows an image again after its item is restored", async () => {
+    const { id, imageId } = await addWithImages();
+    await remove(id);
+    await restore(id);
+
+    expect(await imageBytes(id, imageId)).toEqual(PNG_BYTES);
+  });
+});
+
 describe("assembled API", () => {
   test("lists and shows an added item", async () => {
     const added = await post({
@@ -1214,6 +1323,8 @@ describe("assembled API", () => {
         cause: null,
         defects: [],
         postMerge: null,
+        images: [],
+        imageFailures: [],
         doneReason: null,
         issueClose: null,
         issueLeftover: null,
@@ -2515,6 +2626,8 @@ describe("assembled work item cause API", () => {
     expect(await get(`/api/work-items/${causeId}`)).toMatchObject({
       defects: [],
       postMerge: null,
+      images: [],
+      imageFailures: [],
     });
   });
 

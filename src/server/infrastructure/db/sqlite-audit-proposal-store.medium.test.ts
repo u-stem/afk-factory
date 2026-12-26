@@ -7,6 +7,7 @@ import { summarizeAuditProposals } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { NewWorkItem } from "@/server/domain/work-item";
+import type { NewWorkItemImage } from "@/server/domain/work-item-image";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposals,
@@ -982,9 +983,15 @@ function linkedItem(id: string, createdAt: Date): NewWorkItem {
   };
 }
 
-function link(id: string, proposalNumber: number, createdAt: Date) {
+function link(
+  id: string,
+  proposalNumber: number,
+  createdAt: Date,
+  images: readonly NewWorkItemImage[] = [],
+) {
   return createSqliteAuditProposalLinkStore(db).addLinkedWorkItem({
     item: linkedItem(id, createdAt),
+    images,
     proposalNumber,
   });
 }
@@ -1385,6 +1392,23 @@ describe("addLinkedWorkItem", () => {
     link("w1", 1, T2);
 
     expect(proposalRows()[0]?.[3]).toBe("open");
+  });
+
+  test("writes the images of the item with the item", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    link("w1", 1, T2, [
+      {
+        id: "image-1",
+        mediaType: "image/png",
+        createdAt: T2,
+        data: new Uint8Array([1]),
+      },
+    ]);
+
+    expect(
+      db.values(sql`SELECT id, work_item_id FROM work_item_images`),
+    ).toEqual([["image-1", "w1"]]);
   });
 
   test("adds nothing when the link cannot be written", () => {

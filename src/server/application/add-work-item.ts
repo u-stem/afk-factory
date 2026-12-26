@@ -11,6 +11,7 @@ import type {
   NewWorkItem,
   WorkItemSource,
 } from "@/server/domain/work-item";
+import type { WorkItemImageContent } from "@/server/domain/work-item-image";
 
 type AddWorkItemInput = {
   readonly title: string;
@@ -33,6 +34,8 @@ type AddWorkItemInput = {
    * 案の行の「作業項目を足す」から足すときだけ、画面が渡す。MCP の入口は渡せない。
    */
   readonly auditProposal?: number | undefined;
+  /** 付ける画像。並びは、付ける順。省くと付けない。決まりに合うと確かめたもの(`readWorkItemImages`)だけを渡す。 */
+  readonly images?: readonly WorkItemImageContent[] | undefined;
 };
 
 /**
@@ -58,6 +61,8 @@ export type AddWorkItem = (
  *
  * 改善案の番号(`auditProposal`)を渡されたときは、項目と案との結びを、1つのトランザクションで書く。案の扱いは変えない。
  * 案がなければ、何も書かず、`auditProposal` の `invalid_value` で断る。
+ *
+ * 画像(`images`)も、項目と同じトランザクションで書く。画像の欠けた項目を残さないため。
  *
  * 足した項目が、パターンの判断を待つなら、`onJudgementWaiting` を呼ぶ。
  *
@@ -101,13 +106,19 @@ export function createAddWorkItem(deps: {
       source: entry.source,
       status: entry.status ?? "todo",
     });
+    const images = (input.images ?? []).map((image) => ({
+      ...image,
+      id: deps.idGenerator.generate(),
+      createdAt: item.createdAt,
+    }));
     if (input.auditProposal === undefined) {
-      deps.repository.add(item);
+      deps.repository.add(item, images);
       return added(item);
     }
     // 案があるかの確かめと、項目と結びの書き込みは、保存先が1つのトランザクションで行う。確かめてから書くまでに、案は消えない(案は消さない)。
     const linked = deps.links.addLinkedWorkItem({
       item,
+      images,
       proposalNumber: input.auditProposal,
     });
     return linked

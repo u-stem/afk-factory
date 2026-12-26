@@ -241,6 +241,40 @@ export async function fetchDesignMockup(
   throw new RequestFailure(`Failed to load the mockup: ${status}`);
 }
 
+/**
+ * 作業項目に付けた画像を、丸ごと読む。
+ *
+ * `img` の `src` に API のパスを書くと、アクセスキーを添えられない。鍵を URL に入れないよう、ここで読んでから渡す。
+ *
+ * @param id 作業項目の ID。
+ * @param imageId 画像の ID。
+ * @param signal 読むのをやめる合図。
+ * @returns 画像。画像がなければ undefined。
+ * @throws 通信に失敗したか、やめたときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchWorkItemImage(
+  id: string,
+  imageId: string,
+  signal: AbortSignal,
+): Promise<Blob | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await sendRequest(() =>
+    workItems[":id"].images[":imageId"].$get(
+      {
+        param: {
+          id: encodeURIComponent(id),
+          imageId: encodeURIComponent(imageId),
+        },
+      },
+      { init: { signal } },
+    ),
+  );
+  const status: number = response.status;
+  if (status === 200) return response.blob();
+  if (status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the image: ${status}`);
+}
+
 /** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */
 export type CiFileList = InferResponseType<
   (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["$get"],
@@ -610,6 +644,31 @@ export async function deleteWorkItem(id: string): Promise<DeletionResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
   return settle(
     workItems[":id"].$delete({ param: { id: encodeURIComponent(id) } }),
+    FOUND_RULES,
+  );
+}
+
+/**
+ * 作業項目に付けた画像を1枚外す。外した画像は戻せない。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param imageId 画像の ID。
+ * @returns 成功か、失敗の理由。`not_found` は、項目か画像がもうないこと。
+ */
+export async function removeWorkItemImage(
+  id: string,
+  imageId: string,
+): Promise<DeletionResult> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  return settle(
+    workItems[":id"].images[":imageId"].$delete({
+      param: {
+        id: encodeURIComponent(id),
+        imageId: encodeURIComponent(imageId),
+      },
+    }),
     FOUND_RULES,
   );
 }
