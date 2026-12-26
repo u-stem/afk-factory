@@ -343,19 +343,36 @@ describe("listCandidates", () => {
   });
 });
 
-describe("findAuditedWorkItem", () => {
-  test("gives the item that made the pull request the audit reviews", () => {
+describe("findAudited", () => {
+  test("gives the pull request that the audit reviews and the item that made it", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
 
-    expect(store().findAuditedWorkItem("audit-1")).toBe("item-run-1");
+    expect(store().findAudited("audit-1")).toEqual({
+      workItemId: "item-run-1",
+      pullRequest: {
+        repository: "acme/web",
+        number: 7,
+        url: "https://github.com/acme/web/pull/7",
+      },
+    });
+  });
+
+  test("gives no pull request when its URL was never read", () => {
+    addMerge("run-1", { merged: MERGED_AT, changes: { prUrl: null } });
+    addAudit("audit-1", "run-1");
+
+    expect(store().findAudited("audit-1")).toEqual({
+      workItemId: "item-run-1",
+      pullRequest: null,
+    });
   });
 
   test("gives nothing for an item that is not an audit", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
 
-    expect(store().findAuditedWorkItem("item-run-1")).toBeUndefined();
+    expect(store().findAudited("item-run-1")).toBeUndefined();
   });
 });
 

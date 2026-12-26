@@ -23,13 +23,13 @@ describe("auditCommandOf", () => {
     },
   );
 
-  test("opens the description of an audit that has no result yet", () => {
+  test("opens the runs of an audit that has no result yet", () => {
     expect(
       auditCommandOf({
         audit: { id: ID, number: 2, status: "running" },
         auditRequestable: false,
       }),
-    ).toMatchObject({ kind: "open", tab: "description" });
+    ).toMatchObject({ kind: "open", tab: "runs" });
   });
 
   test("asks for an audit when the server allows it", () => {

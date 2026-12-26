@@ -18,7 +18,7 @@ import {
   finishedAtLabelOf,
   isBeforeStart,
 } from "@/client/features/work-items/lib/detail-attributes";
-import { reviewLinkTab } from "@/client/features/work-items/lib/review-link-tab";
+import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
 import { reviewNoteOf } from "@/client/features/work-items/lib/review-note";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
 import {
@@ -181,6 +181,15 @@ function BlockProperties({
   );
 }
 
+// PR へのリンク。どの種別の項目でも、番号だけを出す。リポジトリは、見出しか「リポジトリ」の行で分かるため。
+function PullRequestLink({ number, url }: CurrentPullRequest) {
+  return (
+    <ExternalLink href={url} quietArrow>
+      <span className="font-medium tabular-nums">#{number}</span>
+    </ExternalLink>
+  );
+}
+
 // 項目の今の PR。
 // 本文に、人が決める点があるときは、数を下に添える(`openPointsText`)。どのタブでも、PR を開いてマージする前に目に入る場所だからである。
 function PullRequestProperty({
@@ -194,11 +203,7 @@ function PullRequestProperty({
     <RevealedProperty label={ATTRIBUTE_LABELS.pullRequest} stacked>
       {/* 数が下に入っても、PR の番号がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
       <span className="flex min-h-7 items-center">
-        <ExternalLink href={pullRequest.url} quietArrow>
-          <span className="font-medium tabular-nums">
-            #{pullRequest.number}
-          </span>
-        </ExternalLink>
+        <PullRequestLink {...pullRequest} />
       </span>
       <BelowFieldReveal show={openPoints !== undefined}>
         <p className="pb-1 text-pretty">
@@ -209,17 +214,13 @@ function PullRequestProperty({
   );
 }
 
-// 項目の元になった Issue か、レビューする PR へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
+// 項目の元になった Issue へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
-function ReferenceLink({
-  reference,
-}: {
-  reference: NonNullable<WorkItemDetail["issue" | "pullRequest"]>;
-}) {
-  const { owner, name, number } = issueReferenceParts(reference);
+function IssueLink({ issue }: { issue: NonNullable<WorkItemDetail["issue"]> }) {
+  const { owner, name, number } = issueReferenceParts(issue);
   return (
-    <ExternalLink href={reference.url} quietArrow>
+    <ExternalLink href={issue.url} quietArrow>
       <span className="flex min-w-0">
         <span className="min-w-0 truncate">
           <span className="text-muted-foreground">{owner}</span>
@@ -244,7 +245,7 @@ function ReviewProperty({
     <RevealedProperty label={ATTRIBUTE_LABELS.review}>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <Link
-          {...(reviewLinkTab(review.status) === "result"
+          {...(resultOrRunsTab(review.status) === "result"
             ? linkOptions({
                 to: "/items/$id/result",
                 params: { id: review.id },
@@ -281,13 +282,13 @@ function LinkProperties({
     <>
       {item.issue !== null && (
         <Property label={ATTRIBUTE_LABELS.issue}>
-          <ReferenceLink reference={item.issue} />
+          <IssueLink issue={item.issue} />
         </Property>
       )}
-      {/* レビューする PR。レビューの項目は自分の PR を作らないので、下の「PR」の行と並ぶことはない。 */}
+      {/* レビューか監査が見る PR。どちらの項目も自分の PR を作らないので、下の「PR」の行と並ぶことはない。 */}
       {item.pullRequest !== null && (
         <Property label={ATTRIBUTE_LABELS.pullRequest}>
-          <ReferenceLink reference={item.pullRequest} />
+          <PullRequestLink {...item.pullRequest} />
         </Property>
       )}
       <AnimatePresence initial={false}>

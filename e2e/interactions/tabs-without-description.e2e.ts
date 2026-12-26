@@ -1,5 +1,5 @@
 /**
- * レビューの項目が持つタブと、項目の URL を開いたときに着くタブを確かめる。
+ * 説明を持たない、レビューと監査の項目が持つタブと、項目の URL を開いたときに着くタブを確かめる。
  *
  * 決まりの SSOT は docs/ui/detail.md の「詳細の実行の情報」と「レビュー結果のタブ」にある。
  */
@@ -28,6 +28,22 @@ test("the URL of a review without a result opens the runs", async ({
   await openScreen(page, path, /のレビュー$/);
 
   await expect(page).toHaveURL(new RegExp(`${path}/runs$`));
+});
+
+test("the URL of an audit opens the result, and the pull request it looks at is beside it", async ({
+  page,
+}) => {
+  const path = showcasePath("/items/:audit");
+  await openScreen(page, path, "マージ済みの PR の監査: acme/store-web#105");
+
+  await expect(page).toHaveURL(new RegExp(`${path}/result$`));
+  await expect(
+    page.getByRole("navigation", { name: "作業項目" }).getByRole("link"),
+  ).toHaveText(["調査結果", "状況", "作業ログ"]);
+  await expect(page.getByRole("link", { name: /^#105/ })).toHaveAttribute(
+    "href",
+    "https://github.com/acme/store-web/pull/105",
+  );
 });
 
 test("a review opened from the list goes back to the list", async ({

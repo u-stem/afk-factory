@@ -51,6 +51,7 @@ const REVIEW: ReviewReport = {
 
 const ENTRY_BASE = {
   kind: "investigation",
+  source: "ui",
   status: "reported",
   run: null,
   startBlocker: null,
@@ -61,7 +62,7 @@ const ENTRY_BASE = {
 
 describe("detailTabsOf", () => {
   test("puts the result between the description and the runs for an investigation", () => {
-    expect(detailTabsOf("investigation")).toEqual([
+    expect(detailTabsOf({ kind: "investigation", source: "ui" })).toEqual([
       "description",
       "result",
       "runs",
@@ -70,13 +71,27 @@ describe("detailTabsOf", () => {
   });
 
   test("leaves out the description, which a review never has", () => {
-    expect(detailTabsOf("review")).toEqual(["result", "runs", "log"]);
+    expect(
+      detailTabsOf({ kind: "review", source: "github_pull_request" }),
+    ).toEqual(["result", "runs", "log"]);
+  });
+
+  test("leaves out the description of an audit, which is written for the agent", () => {
+    expect(detailTabsOf({ kind: "investigation", source: "audit" })).toEqual([
+      "result",
+      "runs",
+      "log",
+    ]);
   });
 
   test.each(["feature", "bug", "chore", "setup"] as const)(
     "keeps the description, the runs and the log for the other kinds (%s)",
     (kind) => {
-      expect(detailTabsOf(kind)).toEqual(["description", "runs", "log"]);
+      expect(detailTabsOf({ kind, source: "ui" })).toEqual([
+        "description",
+        "runs",
+        "log",
+      ]);
     },
   );
 });
@@ -121,6 +136,19 @@ describe("detailEntryOf", () => {
     "opens the runs of a review that is %s, which has no result to read",
     (status) => {
       expect(detailEntryOf({ ...ENTRY_BASE, kind: "review", status })).toBe(
+        "runs",
+      );
+    },
+  );
+
+  test("opens the result of a reported audit", () => {
+    expect(detailEntryOf({ ...ENTRY_BASE, source: "audit" })).toBe("result");
+  });
+
+  test.each(["todo", "on_hold", "running", "canceled"] as const)(
+    "opens the runs of an audit that is %s, which has no result to read",
+    (status) => {
+      expect(detailEntryOf({ ...ENTRY_BASE, source: "audit", status })).toBe(
         "runs",
       );
     },

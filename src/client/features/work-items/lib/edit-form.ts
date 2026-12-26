@@ -311,12 +311,12 @@ export function keepAliveProduct(
  * プロダクトを選んだときの、リポジトリの入力を返す。
  *
  * 保存したプロダクトに戻したときは、保存したリポジトリに戻す。
- * Issue か PR から足した項目は、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば(`issueRepositoryIn`)、それを選んだ状態にする。利用者は変えられる。
+ * 元の Issue を持つ項目と、レビューか監査が見る PR を持つ項目は、選んだプロダクトが元の Issue か PR のリポジトリを登録していれば(`issueRepositoryIn`)、それを選んだ状態にする。利用者は変えられる。
  * ほかは、リポジトリが違うので未定にする。
  *
  * @param productId 選んだプロダクトの ID。null なら未定。
  * @param baseline 入力と比べている、保存した値。
- * @param origin 項目の元の Issue か PR。Issue と PR から足した項目でなければ null。
+ * @param origin 項目の元の Issue か、レビューか監査が見る PR。どちらも持たない項目は null。
  * @param products 生きているプロダクトの一覧。
  * @returns 保存したプロダクトなら保存したリポジトリ。そうでなければ、元の Issue か PR のリポジトリか、null。
  */

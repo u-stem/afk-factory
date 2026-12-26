@@ -602,7 +602,7 @@ export function mergedAuditText(
     evidence.originalDescription,
     ORIGINAL_DESCRIPTION_MAX,
   );
-  // 区切りは、1つずつ別の値で作り、それぞれをコードブロックに入れる。画面で、枠のある塊として読めるようにするため。
+  // 区切りは、1つずつ別の値で作り、それぞれをコードブロックに入れる。編集のダイアログのプレビューで、枠のある塊として読めるようにするため。
   const titleBlock = fenceUntrusted(
     [
       {

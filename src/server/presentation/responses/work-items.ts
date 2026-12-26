@@ -269,7 +269,7 @@ export function toDetailResponse(item: WorkItemDetail) {
                     latestAt: item.issue.changes.latestAt.toISOString(),
                   },
           },
-    // 作業項目の元になった GitHub の PR。PR から足したレビューの項目だけが持つ。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
+    // レビューの項目がレビューする PR か、監査の項目が見直した PR。ほかの項目は null。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
     pullRequest:
       item.pullRequest === null
         ? null

@@ -37,7 +37,7 @@ export function useAuditCommand(
       paletteLabel,
       start: () =>
         navigate({
-          to: tab === "result" ? "/items/$id/result" : "/items/$id",
+          to: tab === "result" ? "/items/$id/result" : "/items/$id/runs",
           params: { id },
         }),
     };

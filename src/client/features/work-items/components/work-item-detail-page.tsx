@@ -92,7 +92,7 @@ export type WorkLogData = {
  * 段階、時間、金額、危険度は、状況のタブの回に出す。
  * 状態と番号は、見出しのすぐ上に出す(`DetailTitleNote`)。進行中は、一覧の行と同じ段階と経った時間を添える。
  * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)、状況(`/items/$id/runs`)、作業ログ(`/items/$id/log`)を切り替える。調査の項目は、説明と状況の間に結果(`/items/$id/result`)を持つ。レビューの項目は、説明の代わりに結果を持つ。
+ * 見出しの下のタブで、説明(`/items/$id`)、状況(`/items/$id/runs`)、作業ログ(`/items/$id/log`)を切り替える。調査の項目は、説明と状況の間に結果(`/items/$id/result`)を持つ。レビューと監査の項目は、説明の代わりに結果を持つ。
  * 作業ログのタブは、実行1つ分のエージェントの出力を、古い順に並べる(`WorkLogView`)。見せる実行は、URL の問い合わせ `run` で決まり、省くと、いちばん新しい実行である。
  * 結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。状況のタブの回は、その報告へ移る一行だけを出す。
  *
@@ -304,7 +304,7 @@ function WorkItemDetailView({
           </div>
         }
         commands={commands}
-        tabs={<DetailTabs tab={tab} kind={item.kind} itemId={item.id} />}
+        tabs={<DetailTabs tab={tab} item={item} />}
         toolbar={
           <DetailToolbar
             bar={bar}

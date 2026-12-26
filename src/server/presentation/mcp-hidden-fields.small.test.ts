@@ -418,7 +418,7 @@ const CASES: readonly Case[] = [
       issue:
         "The link to the Issue that the item came from, for the screen and afkctl; the caller reads source to tell that an item came from an Issue.",
       pullRequest:
-        "The link to the pull request that the review item came from, for the screen and afkctl; the caller reads source to tell that an item came from a pull request.",
+        "The link to the pull request that the review item came from or that the audit looks at, for the screen and afkctl; the caller reads source to tell that an item came from a pull request or is an audit.",
       cancelReason:
         "Why the factory canceled the item, for the screen and afkctl; the caller reads the status of the item.",
       relabelKept:

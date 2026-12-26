@@ -1,5 +1,5 @@
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
-import { isReportEntry } from "@/client/features/work-items/lib/investigation-result";
+import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
 
 /** 監査の操作の名前。「…」のメニューは項目の画面の中にあるので短く、⌘K は何を監査するかも言う。 */
 type AuditCommandLabels = {
@@ -14,8 +14,8 @@ type AuditCommandPlan = AuditCommandLabels &
         readonly kind: "open";
         /** 開く監査の項目の ID。 */
         readonly id: string;
-        /** 開くタブ。結果を読める状態なら結果で、ほかは説明。 */
-        readonly tab: "result" | "description";
+        /** 開くタブ。結果を読める状態なら結果で、ほかは状況。 */
+        readonly tab: "result" | "runs";
       }
     | { readonly kind: "request" }
   );
@@ -47,9 +47,7 @@ export function auditCommandOf(
     return {
       kind: "open",
       id,
-      tab: isReportEntry({ kind: "investigation", status })
-        ? "result"
-        : "description",
+      tab: resultOrRunsTab(status),
       ...OPEN_LABELS,
     };
   }

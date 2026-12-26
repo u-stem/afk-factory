@@ -23,7 +23,10 @@ import type {
   IssueIntakeStore,
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
-import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
+import type {
+  Audited,
+  MergedAuditStore,
+} from "@/server/application/ports/merged-audit-store";
 import type {
   PostMergeRecord,
   PostMergeWatchStore,
@@ -279,8 +282,9 @@ export type WorkItemDetail = WorkItem & {
       })
     | null;
   /**
-   * 作業項目の元になった GitHub の PR。追加元が `github_pull_request` で、記録が結ばれているときだけ持つ。ほかは null。
-   * 作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
+   * レビューの項目がレビューする PR か、監査の項目が見直した PR。ほかの項目は null。
+   * レビューの項目(追加元が `github_pull_request`)は、記録が結ばれているときだけ持つ。作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
+   * 監査の項目(追加元が `audit`)は、PR を作った項目をごみ箱に入れても持つ。完全に消して、その実行の記録がなくなると、null になる。
    * 画面と CLI が、PR へのリンクを出すのに使う。MCP の入口には出さない。
    */
   readonly pullRequest: Pick<
@@ -449,11 +453,13 @@ function changesOf(
   return pendingIssueChanges(item.status, store.findChanges(item.id));
 }
 
-// 元の PR。PR から足したレビューの項目だけが持つ。
+// レビューする PR か、監査が見直した PR。`audited` は、監査の項目だけが持つ。
 function pullRequestOf(
   source: WorkItem["source"],
   found: PullRequestLocation | undefined,
+  audited: Audited | undefined,
 ): WorkItemDetail["pullRequest"] {
+  if (audited !== undefined) return audited.pullRequest;
   if (source !== "github_pull_request" || found === undefined) return null;
   return { repository: found.repository, number: found.number, url: found.url };
 }
@@ -582,20 +588,20 @@ function auditLinkOf(
 function originItemOf(
   item: WorkItem,
   target: Parameters<ReviewOriginResolver["originItemOf"]>[0],
+  audited: Audited | undefined,
   deps: {
     readonly repository: Pick<WorkItemRepository, "findById">;
-    readonly audits: Pick<MergedAuditStore, "findAuditedWorkItem">;
     readonly reviewLinks: Pick<ReviewOriginResolver, "originItemOf">;
   },
 ): OriginItemLink | null {
   if (item.kind === "review") return deps.reviewLinks.originItemOf(target);
-  if (item.source !== "audit") return null;
-  const auditedId = deps.audits.findAuditedWorkItem(item.id);
-  const audited =
-    auditedId === undefined ? undefined : deps.repository.findById(auditedId);
-  return audited === undefined
+  const origin =
+    audited === undefined
+      ? undefined
+      : deps.repository.findById(audited.workItemId);
+  return origin === undefined
     ? null
-    : { id: audited.id, number: audited.number, title: audited.title };
+    : { id: origin.id, number: origin.number, title: origin.title };
 }
 
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。
@@ -647,10 +653,7 @@ type Deps = {
     "findByParent" | "findParentOf" | "listChildLinks"
   >;
   /** マージした PR の監査と、監査が見直した PR を作った項目を探す保存先。 */
-  readonly audits: Pick<
-    MergedAuditStore,
-    "findCandidate" | "findAuditedWorkItem"
-  >;
+  readonly audits: Pick<MergedAuditStore, "findCandidate" | "findAudited">;
   /** 入力待ちから中止した項目を、開いた止まりで見分ける。 */
   readonly inputRequests: Pick<InputRequestRepository, "findOpen">;
   /** 変更不要で完了にした項目の、元の Issue を閉じる予定を読む保存先。 */
@@ -1032,6 +1035,8 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
     const postMerge = deps.postMerge.findRecord(id);
     const open = deps.inputRequests.findOpen(id);
     const origin = deps.pullRequests.findByWorkItem(id);
+    const audited =
+      item.source === "audit" ? deps.audits.findAudited(id) : undefined;
     const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const review = reviewOf(item, runs, deps);
     const cancelReason = cancelReasonOf(item, deps, id);
@@ -1080,7 +1085,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => runs),
       pullRequestWait: deps.pullRequestWaits.waitOf(item, runs),
       issue,
-      pullRequest: pullRequestOf(item.source, origin),
+      pullRequest: pullRequestOf(item.source, origin, audited),
       cancelReason,
       ...reviewWaitFieldsOf(item, origin, runs, deps),
       continuationWait,
@@ -1092,7 +1097,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       auditRequestable: auditRequest.kind === "requestable",
       rereviewRequestable:
         doneReason === "review_nits_fixed" && isRereviewRequestable(id, deps),
-      originItem: originItemOf(item, origin, deps),
+      originItem: originItemOf(item, origin, audited, deps),
       cause: causeOf(item, deps.repository),
       defects:
         flowOf(item.kind) === "implementation"
