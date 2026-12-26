@@ -1519,7 +1519,7 @@ describe("assembled API", () => {
             title: "First",
             status: "todo",
             order: 1,
-            dependsOn: [],
+            blockedBy: [],
             deleted: false,
           },
           {
@@ -1528,7 +1528,7 @@ describe("assembled API", () => {
             title: "Second",
             status: "todo",
             order: 2,
-            dependsOn: [1],
+            blockedBy: [2],
             deleted: false,
           },
         ],

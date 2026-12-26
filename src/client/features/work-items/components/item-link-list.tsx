@@ -18,7 +18,7 @@ type LinkedItem = {
 const ROW =
   "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none";
 
-// 1行の中身。状態の印、題、添える文字、番号の順に並べる。状態の文字は、印の読み上げの名前にする。
+// 1行の中身。状態の印、題、番号の順に並べ、添える文字は題の下に置く。題のすぐ後ろに置くと、右の番号と並んで、どれがこの項目の番号か分からなくなるため。状態の文字は、印の読み上げの名前にする。
 function RowContent({
   item,
   note,
@@ -38,8 +38,7 @@ function RowContent({
       <span className="min-w-0 flex-1 text-sm/5">
         <span className="wrap-anywhere">{item.title}</span>
         {note !== undefined && (
-          <span className="text-xs/5 text-muted-foreground">
-            {" "}
+          <span className="block text-xs/5 text-muted-foreground">
             <Phrases text={note} />
           </span>
         )}
@@ -56,7 +55,7 @@ function RowContent({
  *
  * 戻ったときは、その行がフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
  *
- * @param props `item` は指す項目。`note` は題の後ろに淡く添える文字。`linked` を false にすると、リンクにしない(詳細を開けない、ごみ箱の項目)。
+ * @param props `item` は指す項目。`note` は題の下に淡く添える文字。`linked` を false にすると、リンクにしない(詳細を開けない、ごみ箱の項目)。
  */
 export function ItemLinkRow({
   item,

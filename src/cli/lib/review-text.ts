@@ -314,7 +314,7 @@ function withoutReviewTextOfRun(run: Run): Run {
               run.design.mockup?.outcome === "not_needed"
                 ? { ...run.design.mockup, reason: "" }
                 : run.design.mockup,
-            // 分ける案は、サブ項目の題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、頼る前のサブ項目)は残す。
+            // 分ける案は、サブ項目の題と説明と、分けない理由を空にする。番号(受け持つ受け入れ条件、順番、ブロック元)は残す。
             split:
               run.design.split === null
                 ? null

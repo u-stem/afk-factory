@@ -15,7 +15,7 @@ import {
 } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import {
-  childDependsText,
+  childBlockedByText,
   childrenCountText,
   unmergedBlockerNumbers,
 } from "@/shared/children-progress-text";
@@ -469,13 +469,13 @@ function attributes(
       ].join(" · "),
     );
     for (const child of detail.children) {
-      const depends = childDependsText(child, detail.children);
+      const blockedBy = childBlockedByText(child.blockedBy);
       add(
         "",
         [
           `${child.order}. ${linkText(child)}`,
           ...(child.deleted ? [TRASHED_CHILD_TEXT] : []),
-          ...(depends === undefined ? [] : [depends]),
+          ...(blockedBy === undefined ? [] : [blockedBy]),
         ].join(" · "),
       );
     }
@@ -1055,10 +1055,10 @@ function designDetailsLines(
 }
 
 /**
- * 設計の分ける案の行。サブ項目ごとに、順番、題、受け持つ受け入れ条件、頼る前のサブ項目、説明を、順番の順に並べる。
+ * 設計の分ける案の行。サブ項目ごとに、順番、題、受け持つ受け入れ条件、ブロック元、説明を、順番の順に並べる。
  *
  * 題と説明と、分けない理由は、エージェントが書いた文なので、端末の外(`showText` が偽)では出さない。
- * 番号(順番、受け持つ受け入れ条件、頼る前のサブ項目)は、ファクトリーが確かめた値なので、端末の外でも出す。
+ * 番号(順番、受け持つ受け入れ条件、ブロック元)は、ファクトリーが確かめた値なので、端末の外でも出す。
  * 分けない設計は、分けない理由を出す。理由もなければ、何も出さない。案の欄のない設計も、何も出さない。
  */
 function splitLines(

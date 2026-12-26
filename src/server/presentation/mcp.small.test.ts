@@ -2291,6 +2291,7 @@ describe("tools/call: results", () => {
       status: "todo" as const,
       order,
       dependsOn: [],
+      blockedBy: [],
       deleted,
     });
     const { useCases } = fakeUseCases({

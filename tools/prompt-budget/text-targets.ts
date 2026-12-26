@@ -314,7 +314,7 @@ function childItems({ word }: Sample): readonly string[] {
   ];
 }
 
-// 分けたサブ項目の説明の後ろに、実行のたびに足す文。前のサブ項目に頼らないときと、頼るとき。
+// 分けたサブ項目の説明の後ろに、実行のたびに足す文。ブロック元のないときと、あるとき。
 function childBackgrounds({ word }: Sample): readonly string[] {
   const first: DesignChild = {
     title: word,

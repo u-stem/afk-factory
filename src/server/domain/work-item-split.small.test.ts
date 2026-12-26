@@ -292,9 +292,9 @@ describe("childBackground", () => {
     );
   });
 
-  test("says that a child without a predecessor relies on none", () => {
+  test("says that a child without a predecessor waits for none", () => {
     expect(childBackground({ ...input, child: first })).toContain(
-      "- 頼るサブ項目はない",
+      "- ほかのサブ項目のマージを待たずに着手する",
     );
   });
 

@@ -1,4 +1,5 @@
 import type { WorkItemKind, WorkItemStatus } from "@/shared/api-types";
+import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
 import { documentsOf, type FlowPattern } from "@/shared/flow-pattern";
 import {
   GATE_DOCUMENT_TEXTS,
@@ -136,7 +137,7 @@ export const ATTRIBUTE_LABELS = {
   originItem: "元の項目",
   parent: "親",
   children: "サブ項目",
-  blockedBy: "ブロック元",
+  blockedBy: BLOCKED_BY_LABEL,
   blocking: "ブロック先",
   cause: FIELD_LABELS.causedBy,
   defects: "見つかった不具合",

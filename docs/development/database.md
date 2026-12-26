@@ -1420,7 +1420,7 @@
 | `child_id`         | text    | 主キー。足したサブ項目。`work_items.id` への外部キー    |
 | `parent_id`        | text    | NOT NULL。親。`work_item_splits.parent_id` への外部キー |
 | `order`            | integer | NOT NULL。サブ項目の順番。親の中で1から n まで          |
-| `depends_on`       | text    | NOT NULL。頼る前のサブ項目の順番の JSON の配列          |
+| `depends_on`       | text    | NOT NULL。ブロック元の順番の JSON の配列                |
 | `criteria`         | text    | NOT NULL。受け持つ受け入れ条件の番号の JSON の配列      |
 | `arrived_base_sha` | text    | レビューに着いたときの、変更の起点のコミット            |
 | `arrived_head_sha` | text    | レビューに着いたときの、変更の先頭のコミット            |

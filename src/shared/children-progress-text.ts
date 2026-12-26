@@ -1,3 +1,4 @@
+import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
 import { workItemRef } from "@/shared/work-item-ref";
 
 /**
@@ -85,13 +86,6 @@ export function childrenCountText(
   return `${progress.done} / ${progress.total} 完了`;
 }
 
-/** サブ項目に分けた親のサブ項目の1件の、順番と、頼る前のサブ項目の順番と、項目の番号。 */
-export type ChildOrderLink = {
-  readonly number: number;
-  readonly order: number;
-  readonly dependsOn: readonly number[];
-};
-
 /**
  * サブ項目を止めている項目のうち、PR がまだマージされていない項目の番号を選ぶ。
  *
@@ -129,23 +123,15 @@ export function blockedByText(
 }
 
 /**
- * サブ項目が頼る前のサブ項目の文。前のサブ項目は、項目の番号で言う。
+ * 親のサブ項目の行に添える、今このサブ項目を止めている項目の文。
  *
- * 兄弟に見つからない順番は、完全に消したサブ項目なので、言わない(着手でも待たない。`predecessorsMerged`)。
- *
- * @param child サブ項目の、頼る前のサブ項目の順番。
- * @param siblings 同じ親のサブ項目。
- * @returns 「AFK-21、AFK-22 の後」の形の文。頼るサブ項目がないか、どれも見つからなければ undefined。
+ * @param blockedBy 止めている項目の番号。順番の順。欄を持たない古いサーバーでは undefined である。
+ * @returns 「ブロック元: AFK-21、AFK-22」の形の文。止まっていないか、番号が分からなければ undefined。
  */
-export function childDependsText(
-  child: Pick<ChildOrderLink, "dependsOn">,
-  siblings: readonly ChildOrderLink[],
+export function childBlockedByText(
+  blockedBy: readonly number[] | undefined,
 ): string | undefined {
-  const numbers = [...new Set(child.dependsOn)]
-    .toSorted((a, b) => a - b)
-    .flatMap((order) => {
-      const before = siblings.find((sibling) => sibling.order === order);
-      return before === undefined ? [] : [workItemRef(before.number)];
-    });
-  return numbers.length === 0 ? undefined : `${numbers.join("、")} の後`;
+  return blockedBy === undefined || blockedBy.length === 0
+    ? undefined
+    : `${BLOCKED_BY_LABEL}: ${blockedBy.map(workItemRef).join("、")}`;
 }

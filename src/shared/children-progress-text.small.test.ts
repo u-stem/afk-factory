@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  childDependsText,
+  childBlockedByText,
   childrenCountText,
   childrenHoldText,
   childrenProgressText,
@@ -68,27 +68,16 @@ describe("childrenCountText", () => {
   });
 });
 
-describe("childDependsText", () => {
-  const SIBLINGS = [
-    { number: 21, order: 1, dependsOn: [] },
-    { number: 22, order: 2, dependsOn: [1] },
-    { number: 23, order: 3, dependsOn: [2, 1] },
-  ];
-
-  test("names the earlier children by their numbers, in order, once each", () => {
-    expect(childDependsText({ dependsOn: [2, 1, 2] }, SIBLINGS)).toBe(
-      "AFK-21、AFK-22 の後",
-    );
+describe("childBlockedByText", () => {
+  test("names the items that block the child by their numbers", () => {
+    expect(childBlockedByText([21, 22])).toBe("ブロック元: AFK-21、AFK-22");
   });
 
-  test("says nothing for a child that depends on no other", () => {
-    expect(childDependsText({ dependsOn: [] }, SIBLINGS)).toBeUndefined();
-  });
-
-  test("leaves out an earlier child that was purged", () => {
-    expect([
-      childDependsText({ dependsOn: [1, 4] }, SIBLINGS),
-      childDependsText({ dependsOn: [4] }, SIBLINGS),
-    ]).toEqual(["AFK-21 の後", undefined]);
+  test.each([
+    ["that nothing blocks", []],
+    // 欄を持たない古いサーバーの応答。
+    ["whose blockers are not known", undefined],
+  ])("says nothing for a child %s", (_case, numbers) => {
+    expect(childBlockedByText(numbers)).toBeUndefined();
   });
 });

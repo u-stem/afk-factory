@@ -31,3 +31,26 @@ export function readSiblingBlocks(
     ? undefined
     : { parentId, order: own.order, ...siblingBlocksOf(own, children) };
 }
+
+/** 親から見たサブ項目の1件と、今それを止めている項目の番号。順番の順。止まっていなければ空。 */
+export type BlockableChild = SplitChildLink & {
+  readonly blockedBy: readonly number[];
+};
+
+/**
+ * 親のサブ項目のそれぞれに、今それを止めている項目の番号を添える。もうマージされて、止めていない項目は入れない。
+ *
+ * サブ項目の詳細(`readSiblingBlocks`)と、同じ決めである。
+ *
+ * @param children 同じ親のサブ項目のうち、完全に消していないもののすべて。順番の順。
+ */
+export function withBlockers(
+  children: readonly SplitChildLink[],
+): BlockableChild[] {
+  return children.map((child) => ({
+    ...child,
+    blockedBy: siblingBlocksOf(child, children).blockedBy.flatMap(
+      ({ number, merged }) => (merged ? [] : [number]),
+    ),
+  }));
+}

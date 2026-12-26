@@ -113,6 +113,10 @@ test("a parent that waits for its sub-items opens from the list at the runs, whe
   await expect(page).toHaveURL(/\/runs$/);
   const children = page.getByRole("region", { name: "サブ項目" });
   await expect(children.getByRole("link")).toHaveCount(4);
+  // 1つ目は完了なので、それを待っていた2つ目と3つ目は、もう止まっていない。止まっている4つ目だけが、止めている項目を言う。
+  await expect(children.getByText(/ブロック元/)).toHaveText([
+    /^ブロック元: AFK-\d+、AFK-\d+$/,
+  ]);
 
   // 頼んだことの場所である「説明」には、並べない。
   await page

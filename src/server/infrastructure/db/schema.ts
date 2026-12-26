@@ -1985,7 +1985,7 @@ export const workItemSplitChildren = sqliteTable(
       .references(() => workItemSplits.parentId),
     // サブ項目の順番。分ける案の `order` で、親の中で1から n まで1つずつ持つ。
     order: integer("order").notNull(),
-    // サブ項目が頼る、前のサブ項目の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
+    // サブ項目の着手を止める、前のサブ項目(ブロック元)の順番の JSON の配列。形は domain の `DesignChild` の `dependsOn` で、読み戻すときに確かめる。
     dependsOn: text("depends_on").notNull(),
     // サブ項目が受け持つ、要件の受け入れ条件の番号の JSON の配列。1から数える。
     criteria: text("criteria").notNull(),
