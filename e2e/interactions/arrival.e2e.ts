@@ -17,6 +17,9 @@ const TO_LAST_STATEMENT = "エージェントが最後に書いた文を作業�
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
+const scrollToTop = (page: Page) =>
+  page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+
 // 最後の文が、帯のすぐ下にあること。低い画面でだけ、文の上端が、画面の上端まで運ばれる。
 // 幅を持たせるのは、アプリを開いたときに、本文の領域が 8px 上がりながら現れるため。途中で位置を測ると、その分だけ帯に近づく。
 async function expectLastStatementUnderBar(page: Page): Promise<void> {
@@ -90,13 +93,22 @@ test("the last statement of the work log stays in place after the link, going fo
   await expect(tab).toBeFocused();
   await expectLastStatementUnderBar(page);
 
+  // ルーターは、離れたときの位置を覚えて、戻す。先頭へ動かしてから離れ、戻された位置に負けないことを確かめる。
+  await scrollToTop(page);
   await page.goBack();
   await expect(link).toBeVisible();
   await page.goForward();
   await expect(tab).toBeFocused();
   await expectLastStatementUnderBar(page);
 
+  await scrollToTop(page);
   await page.reload();
+  await expectLastStatementUnderBar(page);
+
+  await scrollToTop(page);
+  await page.getByRole("link", { name: "説明", exact: true }).click();
+  await expect(page).not.toHaveURL(/\/log/);
+  await page.goBack();
   await expectLastStatementUnderBar(page);
 
   const opened = await context.newPage();
@@ -104,4 +116,38 @@ test("the last statement of the work log stays in place after the link, going fo
   await opened.goto(page.url());
   await expect(opened.getByRole("heading", { level: 1 })).toBeVisible();
   await expectLastStatementUnderBar(opened);
+});
+
+test("going back to the last statement returns to the link that was opened", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 240 });
+  const origin = showcasePath("/items/:merged").split("/").at(-1) ?? "";
+  // 作業ログと、別の項目へのリンクを、両方持つ見本はない。応答に、元の項目を足す。
+  await page.route(/\/api\/work-items\/[^/]+$/, async (route) => {
+    const response = await route.fetch();
+    const item: Record<string, unknown> = await response.json();
+    await route.fulfill({
+      response,
+      json:
+        item["id"] === origin
+          ? item
+          : { ...item, originItem: { id: origin, number: 1, title: "元" } },
+    });
+  });
+  await openScreen(
+    page,
+    `${showcasePath("/items/:no-change-done/log")}?at=last`,
+    /./,
+  );
+  const link = page.getByRole("main").getByRole("link", { name: /^#1\b/ });
+
+  await link.press("Enter");
+  await expect(page).toHaveURL(new RegExp(origin));
+  await expect(link).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await page.goBack();
+
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
 });

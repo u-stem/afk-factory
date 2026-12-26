@@ -67,7 +67,9 @@ export function useFocusOnNavigation(
     if (target === undefined || target === null) return;
     // 受ける要素が画面の外にあれば、見える位置までスクロールする。スクロールの位置は、先にルーターが戻している。
     // 移った先が自分で位置を決める画面(`data-keeps-scroll` が true)では、スクロールしない。決めた位置から引き戻してしまうため。
+    // 戻って着いたリンクだけは、その画面でもスクロールする。人が離れたのは、そのリンクの位置からであるため。
     const preventScroll =
+      target.dataset.returnFocus === undefined &&
       document.querySelector(
         `#${MAIN_CONTENT_ID} [data-keeps-scroll="true"]`,
       ) !== null;
