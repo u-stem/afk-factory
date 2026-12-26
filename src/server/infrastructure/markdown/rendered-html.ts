@@ -17,6 +17,8 @@ type Element = {
   readonly classes: readonly string[];
   readonly attributes: ReadonlyMap<string, string>;
   readonly children: Node[];
+  /** 片方の配色でだけ見えるリンクの中の画像か。 */
+  readonly oneScheme: boolean;
   /** 子孫に、段落などのまとまりがあるか。 */
   holdsBlock: boolean;
 };
@@ -132,9 +134,15 @@ const MAX_DEPTH = 32;
 // 描いた式と図の代わりに出す文。元の書き方には、描くと見えない文を書けるので、写さない。
 const MATH_MARKER = "(math not included)";
 const DIAGRAM_MARKER = "(diagram not included)";
+// 片方の配色でだけ見えるリンクの代わりに出す文。ラベルを付けた人が、中身を見ていないことがあるので、写さない。
+const SCHEME_MARKER = "(content for one color scheme not included)";
 
-function markerOf(tag: string, classes: readonly string[]): string | undefined {
+// GitHub の CSS が、もう片方の配色で隠す `href` の末尾の印。
+const SCHEME_MARK = /#gh-(?:dark|light)-mode-only$/;
+
+function markerOf({ tag, classes, attributes }: Element): string | undefined {
   if (tag === "math-renderer") return MATH_MARKER;
+  if (SCHEME_MARK.test(attributes.get("href") ?? "")) return SCHEME_MARKER;
   return classes.includes("js-render-needs-enrichment")
     ? DIAGRAM_MARKER
     : undefined;
@@ -148,25 +156,45 @@ function isDropped(element: Element): boolean {
   );
 }
 
-// HTML を、読む要素と文だけの木にする。コメントは拾わない。
-function parse(html: string): Element {
-  const element = (
-    tag: string,
-    classes: readonly string[],
-    attributes: ReadonlyMap<string, string>,
-  ): Element => ({
+function element(
+  tag: string,
+  classes: readonly string[],
+  attributes: ReadonlyMap<string, string>,
+  oneScheme = false,
+): Element {
+  return {
     tag,
     classes,
     attributes,
+    oneScheme,
     children: [],
     holdsBlock: false,
-  });
+  };
+}
+
+// 届いた要素から、読む属性と class だけを写す。
+function nodeOf(
+  source: HTMLRewriterTypes.Element,
+  oneScheme: boolean,
+): Element {
+  const attributes = new Map<string, string>();
+  for (const name of READ_ATTRIBUTES) {
+    const value = source.getAttribute(name);
+    if (value !== null) attributes.set(name, decodeReferences(value));
+  }
+  const classes = (source.getAttribute("class") ?? "").split(/\s+/);
+  return element(source.tagName, classes, attributes, oneScheme);
+}
+
+// HTML を、読む要素と文だけの木にする。コメントは拾わない。
+function parse(html: string): Element {
   const root = element("div", [], new Map());
   // 開いている要素。末尾が `top` である。
   const open: Element[] = [root];
   let top = root;
-  // 捨てる要素の中にいる間は、何も拾わない。
-  let skipping = false;
+  // 今、何を拾うか。捨てる要素の中にいる間は、何も拾わない。
+  // 片方の配色でだけ見えるリンクの中にいる間は、画像だけを拾う。取り込めない画像として数えるため。
+  let taking: "all" | "images" | "nothing" = "all";
   const append = (node: Element) => {
     top.children.push(node);
     if (!BLOCK_TAGS.has(node.tag)) return;
@@ -175,15 +203,13 @@ function parse(html: string): Element {
   new HTMLRewriter()
     .on("*", {
       element(source) {
-        if (skipping) return;
-        const attributes = new Map<string, string>();
-        for (const name of READ_ATTRIBUTES) {
-          const value = source.getAttribute(name);
-          if (value !== null) attributes.set(name, decodeReferences(value));
+        if (taking === "nothing") return;
+        const node = nodeOf(source, taking === "images");
+        if (taking === "images") {
+          if (node.tag === "img") append(node);
+          return;
         }
-        const classes = (source.getAttribute("class") ?? "").split(/\s+/);
-        const node = element(source.tagName, classes, attributes);
-        const marker = markerOf(node.tag, classes);
+        const marker = markerOf(node);
         if (marker !== undefined) {
           const block = node.tag === "section";
           const holder = element(block ? "p" : "span", [], new Map());
@@ -192,9 +218,9 @@ function parse(html: string): Element {
         }
         if (marker !== undefined || isDropped(node)) {
           if (!source.canHaveContent) return;
-          skipping = true;
+          taking = marker === SCHEME_MARKER ? "images" : "nothing";
           source.onEndTag(() => {
-            skipping = false;
+            taking = "all";
           });
           return;
         }
@@ -237,7 +263,7 @@ function parse(html: string): Element {
     })
     .onDocument({
       text(chunk) {
-        if (skipping || chunk.text === "") return;
+        if (taking !== "all" || chunk.text === "") return;
         const { children } = top;
         const last = children.at(-1);
         // 1つの文が、いくつにも分けて届く。文字参照が分かれないように、つなげる。
@@ -462,7 +488,7 @@ function isUnseenImage(image: Element): boolean {
 
 // 画像の代わりの印。見えない画像は、住所も出さない。
 function imageMarker(image: Element): string {
-  if (isUnseenImage(image)) return "";
+  if (image.oneScheme || isUnseenImage(image)) return "";
   const address =
     image.attributes.get("data-canonical-src") ?? image.attributes.get("src");
   if (address === undefined || !/^https?:\/\//i.test(address)) return "(image)";
@@ -840,7 +866,7 @@ export function markdownOfRenderedHtml(html: string): string {
  * GitHub が描いた本文の HTML から、見える画像の住所を、出る順に取り出す。
  *
  * 見えるかの決まりは、`markdownOfRenderedHtml` が画像の印を出す決まりと同じである。
- * 鍵を除いて同じ住所は、1枚にまとめる。GitHub が描いた絵文字の画像は、添付でも、書き手が載せた画像でもないので、含めない。
+ * 鍵と `#` の後ろを除いて同じ住所は、1枚にまとめる。GitHub が描いた絵文字の画像は、添付でも、書き手が載せた画像でもないので、含めない。
  *
  * @param html GraphQL の `bodyHTML`。
  * @returns 画像を描くときに読む住所(`src`)と、別の画像に替わりうるか。住所は、期限のある鍵も付いたままなので、保存せず、ログにも書かない。
@@ -854,8 +880,10 @@ export function imageAddressesOfRenderedHtml(
     if (!address || isUnseenImage(image) || image.classes.includes("emoji")) {
       return;
     }
-    const key = withoutToken(address);
-    const replaceable = besideSource || image.attributes.has("srcset");
+    // 配色の印は、取る画像を変えないので、同じ画像とみなす。
+    const key = withoutToken(address.replace(/#.*$/, ""));
+    const replaceable =
+      besideSource || image.oneScheme || image.attributes.has("srcset");
     // 替わりうる画像でも、ほかの所でそのまま見えていれば、見えた画像とする。
     if (images.get(key)?.replaceable ?? true) {
       images.set(key, { address, replaceable });
