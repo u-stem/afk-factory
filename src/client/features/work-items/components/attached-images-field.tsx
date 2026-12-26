@@ -19,8 +19,8 @@ import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { cn } from "@/client/lib/utils";
 
-// 断りの行が開き終えるまでの長さ(ミリ秒)。開く途中の高さで、運ぶ先を決めないため。
-const REFUSAL_SETTLE_MS = 250;
+// 画像の並びか断りの行が開き終えるまでの長さ(ミリ秒)。開く途中の高さで、運ぶ先を決めないため。
+const REVEAL_SETTLE_MS = 250;
 
 // 付けた画像の並び。外すと、次の画像の「外す」へ、なければ付けるボタンへ、フォーカスを移す。
 function Thumbnails({
@@ -47,6 +47,8 @@ function Thumbnails({
           >
             <img
               src={url}
+              // つかんで落とした画像を、新しいファイルとして受けないため。
+              draggable={false}
               alt={imageName(index)}
               className="size-full rounded-[7px] object-cover text-xs"
             />
@@ -93,24 +95,31 @@ export function AttachedImagesField({
 }) {
   const noteId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const thumbnailsRef = useRef<HTMLDivElement>(null);
   const refusalsRef = useRef<HTMLDivElement>(null);
   const reduceMotion = usePrefersReducedMotion();
   const { images, refusals, refusalRound, lostCount, buttonRef } = attached;
 
-  // 断ったら、その行を見える所まで運ぶ。狭い画面では、フッターの下に隠れるため。
+  // 付けたら画像の並びを、断ったらその行を、見える所まで運ぶ。狭い画面では、フッターの下に隠れるため。
+  // 付けるたびに `refusalRound` が進む。外したときと、画像を残して開き直したときは、枚数が増えないので運ばない。
   const refused = refusals.length > 0;
+  const count = images.length;
+  const shownCount = useRef(count);
   useEffect(() => {
-    if (!refused) return;
+    const added = count > shownCount.current;
+    shownCount.current = count;
+    if (!refused && !added) return;
+    const target = refused ? refusalsRef : thumbnailsRef;
     const timer = setTimeout(
       () =>
-        refusalsRef.current?.scrollIntoView({
+        target.current?.scrollIntoView({
           block: "nearest",
           behavior: reduceMotion ? "instant" : "smooth",
         }),
-      REFUSAL_SETTLE_MS,
+      REVEAL_SETTLE_MS,
     );
     return () => clearTimeout(timer);
-  }, [refused, refusalRound, reduceMotion]);
+  }, [count, refused, refusalRound, reduceMotion]);
 
   return (
     <div className="pt-4">
@@ -152,11 +161,13 @@ export function AttachedImagesField({
             }}
           />
         </div>
-        <Thumbnails
-          images={images}
-          onRemove={attached.remove}
-          buttonRef={buttonRef}
-        />
+        <div ref={thumbnailsRef} className="scroll-mb-4">
+          <Thumbnails
+            images={images}
+            onRemove={attached.remove}
+            buttonRef={buttonRef}
+          />
+        </div>
         {/* 貼り付けても、フォーカスは動かない。付いたことを、読み上げに伝える。 */}
         <p role="status" className="sr-only">
           {images.length > 0 && `画像を${images.length}枚付けています`}

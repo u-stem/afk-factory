@@ -182,6 +182,47 @@ test("pasting text that comes with its picture stays a text paste", async ({
   await expect(dialog.getByRole("img")).toHaveCount(0);
 });
 
+test("an attached image cannot be dragged, so it is not dropped back as a file", async ({
+  page,
+}) => {
+  const dialog = await openDialog(page);
+  const image = dialog.getByRole("img", { name: "画像1" });
+  await chooseFiles(page, [pngFile("a.png")]);
+  await page.evaluate(() => {
+    for (const type of ["mousedown", "dragstart"]) {
+      window.addEventListener(type, () => {
+        document.body.classList.add(`saw-${type}`);
+      });
+    }
+  });
+
+  await image.hover();
+  await page.mouse.down();
+  // 少しずつ動かさないと、ブラウザがドラッグを始めない。
+  await page.mouse.move(0, 0, { steps: 10 });
+  await page.mouse.up();
+
+  await expect(page.locator("body")).toContainClass("saw-mousedown");
+  await expect(page.locator("body")).not.toContainClass("saw-dragstart");
+});
+
+test("a pasted image is brought into view on a small screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  const dialog = await openDialog(page);
+  const title = dialog.getByRole("textbox", { name: "タイトル" });
+  await expect(
+    dialog.getByRole("button", { name: "画像を付ける" }),
+  ).not.toBeInViewport();
+
+  await sendFiles(title, "paste", [pngFile("image.png")]);
+
+  await expect(dialog.getByRole("img", { name: "画像1" })).toBeInViewport({
+    ratio: 1,
+  });
+});
+
 test("each refused image is named with its reason, and the rest stays", async ({
   page,
 }) => {
