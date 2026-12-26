@@ -12,17 +12,27 @@
   :root {
     @apply font-sans;
     overscroll-behavior: none;
+    /* 留まる上の帯の、画面の上端からの位置。開いたときの位置と同じにし、流し始めても帯が動かないようにする。 */
+    /* スマホの幅では、本文の領域が画面の端まで広がるので 0。 */
+    --header-top: 0px;
   }
 
-  /* 上の帯が画面の上に留まる画面(`Page` の `barTitle`)では、帯の高さと、その下の少しの間(計 4rem)を空けて止める。 */
+  /* 広い幅では、本文の領域の上の余白(`SidebarInset` の `m-2`)と枠線(1px)の下。`PINNED_HEADER_TOP_PX`(header-slot.tsx)と揃える。 */
+  @media (width >= 48rem) {
+    :root {
+      --header-top: calc(0.5rem + 1px);
+    }
+  }
+
+  /* 上の帯が画面の上に留まる画面(`Page` の `barTitle`)では、帯の下端までと、その下の少しの間を空けて止める。4rem は、帯の高さ(3.5rem)と間(0.5rem)である。 */
   /* 目次や別のタブから移った先と、キーボードで選んだ要素が、帯の下に隠れないようにするため。 */
   :root:has([data-pins-header]) {
-    scroll-padding-top: 4rem;
+    scroll-padding-top: calc(var(--header-top) + 4rem);
   }
 
   /* 帯の中は、その余白の内側にいつもある。打ち消さないと、帯のボタンにフォーカスが入るたびに、Chrome がページを上へ送り、読んでいた場所を失う。 */
   header:has([data-pins-header]) * {
-    scroll-margin-top: -4rem;
+    scroll-margin-top: calc(-1 * (var(--header-top) + 4rem));
   }
 
   /* antialiased: macOS のダークモードで文字が太ってにじむのを防ぐ(shadcn/ui の雛形と同じ)。 */

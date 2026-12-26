@@ -283,7 +283,7 @@ function WorkItemDetailView({
         barTitle={<DetailBarTitle item={item} />}
         aside={
           // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄の高さが画面を超えたときは、目次だけを欄の中で流す。
-          <div className="flex flex-col @3xl:max-h-[calc(100svh-5.75rem)]">
+          <div className="flex flex-col @3xl:max-h-[calc(100svh-var(--header-top)-5.75rem)]">
             <div className="shrink-0">
               <DetailProperties
                 item={item}
