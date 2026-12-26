@@ -129,6 +129,23 @@ describe("preparePostText", () => {
   });
 
   test.each([
+    ["a fence in it", "````suggestion\n```sh\nbun dev\n```", "````"],
+    ["another kind of fence in it", "~~~suggestion\n```\na\n```", "~~~"],
+    ["an empty line in it", "```suggestion\na\n", "```"],
+  ])(
+    "replaces the whole suggestion block that a tag hides: %s",
+    (_case, opening, closing) => {
+      const written = text(
+        `<details>\n${opening}\n![shot](${ADDRESS})\n${closing}\n</details>`,
+      );
+      expect([
+        written.includes(OMITTED_SUGGESTION),
+        /`{3}|~{3}/.test(written),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  test.each([
     ["an image tag", `<img src="${ADDRESS}" alt="x">`, ""],
     ["a link tag", `<a href="${ADDRESS}">See</a>\n`, "See\n"],
   ])(

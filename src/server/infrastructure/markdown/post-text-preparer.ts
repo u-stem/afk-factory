@@ -22,27 +22,25 @@ const OMITTED_SUGGESTION =
 // 参照を除く間、`suggestion` の囲みの代わりに置く印。`stripHidden` が取り除く文字なので、文にはない。
 const HELD = "\u0001";
 
-// HTML の節の中の、`suggestion` の囲み。閉じていなければ、節の終わりまで。
-const HIDDEN_SUGGESTION =
-  /((?:`{3,}|~{3,})[ \t]*suggestion[\s\S]*?(?:\n[ \t>]*(?:`{3,}|~{3,})|$))/;
+// `suggestion` の囲みの始まり。
+const SUGGESTION_FENCE = /(?:`{3}|~{3})[ \t]*suggestion/;
 
 // HTML のすぐ後に続く `suggestion` の囲みは、HTML の節の一部と読まれ、囲みとして見つからない。
 // 後の書き換えが、HTML のタグを文字にすると、囲みに戻る。その前に囲みを調べられるよう、隠しているタグだけを、先に文字にする。
 // タグの中の参照は、文字にすると、タグごと除けなくなるので、その前に除く。
-// タグを文字にすると、後ろの読み方が変わり、別の囲みが隠れることがあるので、なくなるまで繰り返す。繰り返すたびに `<` が減るので、必ず終わる。
+// 囲みがどこで終わるかは、ここでは決めず、読み直して決める。閉じの長さと入れ子の決まりを、写さないため。
+// そのため、1回で替えるのは、節ごとに先頭の囲みの前だけにし、隠れた囲みがなくなるまで繰り返す。繰り返すたびに `<` が減るので、必ず終わる。
 function withShownSuggestions(text: string): string {
   let current = text;
   for (;;) {
     const edits: Edit[] = [];
     walkSpans(parseMarkdown(current), (node, { start, end }) => {
       if (node.type !== "html") return true;
-      // 囲みと、囲みの外が、交互に並ぶ。
-      const parts = current.slice(start, end).split(HIDDEN_SUGGESTION);
-      if (parts.length > 1) {
-        const shown = parts.map((part, index) =>
-          index % 2 === 1 ? part : tagsAsText(withoutImageReferences(part)),
-        );
-        edits.push({ start, end, text: shown.join("") });
+      const html = current.slice(start, end);
+      const at = html.search(SUGGESTION_FENCE);
+      if (at !== -1) {
+        const before = withoutImageReferences(html.slice(0, at));
+        edits.push({ start, end: start + at, text: tagsAsText(before) });
       }
       return false;
     });

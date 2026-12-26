@@ -5074,7 +5074,7 @@ push する前に、Betterleaks で、秘密の値が入っていないかを確
       - 修飾の前後に、別の名前が続いてもよい（`.concurrent.skip(`、`.skip.each([1])(`）
       - 呼び出しで終わらない行は、当たらない
     - 名前の連なりは、10個までを見る
-    - 見る書き方は、bun test、Vitest、Jest のものだけである
+    - 見る書き方は、bun test、Vitest、Jest、Playwright のものだけである
     - 読むファイルは、JavaScript と TypeScript のものだけである
       - 拡張子は、`.js`、`.jsx`、`.ts`、`.tsx`、`.mjs`、`.cjs`、`.mts`、`.cts` である
       - スナップショットと Markdown は、読まない
