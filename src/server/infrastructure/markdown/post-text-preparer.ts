@@ -12,7 +12,7 @@ import {
 } from "@/server/infrastructure/markdown/markdown-tree";
 import {
   rewriteMarkdown,
-  tagEdits,
+  tagsAsText,
 } from "@/server/infrastructure/markdown/post-markdown";
 
 // 投稿しない `suggestion` の囲みの代わりに書く文。
@@ -22,23 +22,33 @@ const OMITTED_SUGGESTION =
 // 参照を除く間、`suggestion` の囲みの代わりに置く印。`stripHidden` が取り除く文字なので、文にはない。
 const HELD = "\u0001";
 
-// 隠れた囲みを探す回数。タグを文字にすると、後ろの読み方が変わり、別の囲みが隠れることがあるので、読み直す。ふつうの文は、1回で見つかる。
-const SHOW_ROUNDS = [1, 2, 3] as const;
-
-// `suggestion` の囲みの始まり。
-const SUGGESTION_FENCE = /(?:`{3}|~{3})[ \t]*suggestion/;
+// HTML の節の中の、`suggestion` の囲み。閉じていなければ、節の終わりまで。
+const HIDDEN_SUGGESTION =
+  /((?:`{3,}|~{3,})[ \t]*suggestion[\s\S]*?(?:\n[ \t>]*(?:`{3,}|~{3,})|$))/;
 
 // HTML のすぐ後に続く `suggestion` の囲みは、HTML の節の一部と読まれ、囲みとして見つからない。
 // 後の書き換えが、HTML のタグを文字にすると、囲みに戻る。その前に囲みを調べられるよう、隠しているタグだけを、先に文字にする。
-function showSuggestions(text: string): string {
-  const edits: Edit[] = [];
-  walkSpans(parseMarkdown(text), (node, { start, end }) => {
-    if (node.type !== "html") return true;
-    const at = text.slice(start, end).search(SUGGESTION_FENCE);
-    if (at !== -1) edits.push(...tagEdits(text, { start, end: start + at }));
-    return false;
-  });
-  return applyEdits(text, edits);
+// タグの中の参照は、文字にすると、タグごと除けなくなるので、その前に除く。
+// タグを文字にすると、後ろの読み方が変わり、別の囲みが隠れることがあるので、なくなるまで繰り返す。繰り返すたびに `<` が減るので、必ず終わる。
+function withShownSuggestions(text: string): string {
+  let current = text;
+  for (;;) {
+    const edits: Edit[] = [];
+    walkSpans(parseMarkdown(current), (node, { start, end }) => {
+      if (node.type !== "html") return true;
+      // 囲みと、囲みの外が、交互に並ぶ。
+      const parts = current.slice(start, end).split(HIDDEN_SUGGESTION);
+      if (parts.length > 1) {
+        const shown = parts.map((part, index) =>
+          index % 2 === 1 ? part : tagsAsText(withoutImageReferences(part)),
+        );
+        edits.push({ start, end, text: shown.join("") });
+      }
+      return false;
+    });
+    if (edits.length === 0) return current;
+    current = applyEdits(current, edits);
+  }
 }
 
 // 作業項目の画像への参照を除く。
@@ -46,7 +56,7 @@ function showSuggestions(text: string): string {
 // 参照を含む囲みは、囲みごと文に替える。含まない囲みは、囲みの外の定義で中身が変わらないよう、外して守る。
 function withoutImages(written: string): string {
   if (withoutImageReferences(written) === written) return written;
-  const text = SHOW_ROUNDS.reduce(showSuggestions, written);
+  const text = withShownSuggestions(written);
   const edits: Edit[] = [];
   const held: string[] = [];
   walkSpans(parseMarkdown(text), (node, span) => {

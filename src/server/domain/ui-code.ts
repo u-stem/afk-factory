@@ -5,13 +5,13 @@ const UI_CODE_FILE =
   /\.(?:tsx|jsx|vue|svelte|astro|css|scss|sass|less|styl|html?|ejs|hbs|handlebars|njk|erb|twig|liquid|razor|cshtml|xib|storyboard)$/i;
 
 // テストのファイル。部品のテストだけを変えても、画面は変わらないので、画面のコードと見なさない。
-const TEST_FILE = /\.(?:test|spec)\./i;
+const TEST_FILE = /\.(?:test|spec|e2e)\./i;
 
 /**
  * 変わったファイルに、画面のコードがあるかを返す。
  *
  * 画面のコードは、拡張子で見分ける(コンポーネント、スタイル、マークアップとテンプレート)。
- * テストのファイル(`.test.` か `.spec.` を含むもの)は、画面のコードと見なさない。
+ * テストのファイル(`.test.`、`.spec.`、`.e2e.` のどれかを含むもの)は、画面のコードと見なさない。
  * 見分けは目安である。`.ts` だけで画面を書くリポジトリの変更は、画面のコードと見なさない。
  *
  * @param files 変わったファイルのパス。

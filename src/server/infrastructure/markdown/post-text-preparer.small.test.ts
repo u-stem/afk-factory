@@ -119,6 +119,28 @@ describe("preparePostText", () => {
     },
   );
 
+  test("replaces every suggestion block with an image when tags hide many of them", () => {
+    const hidden = `<details>\n\`\`\`suggestion\na ![shot](${ADDRESS}) b\n\`\`\`\n</details>`;
+    const written = text(Array.from({ length: 5 }, () => hidden).join("\n"));
+    expect([
+      written.split(OMITTED_SUGGESTION).length - 1,
+      written.includes("```"),
+    ]).toEqual([5, false]);
+  });
+
+  test.each([
+    ["an image tag", `<img src="${ADDRESS}" alt="x">`, ""],
+    ["a link tag", `<a href="${ADDRESS}">See</a>\n`, "See\n"],
+  ])(
+    "removes %s before a suggestion block that a tag hides",
+    (_case, tag, left) => {
+      const block = "```suggestion\na\n```";
+      expect(text(`<details>\n${tag.trimEnd()}\n${block}\n</details>`)).toBe(
+        `&lt;details>\n${left}${block}\n&lt;/details>`,
+      );
+    },
+  );
+
   test("keeps a suggestion block without an image right after a tag, when the text around it has one", () => {
     const block = "```suggestion\nSee [shot].\n```";
     expect(

@@ -853,6 +853,7 @@ describe("changesOnlyDocsAndTests", () => {
       change("src/a.small.test.ts", { deleted: null }),
     ],
     ["a setting named like a test", change("tsconfig.spec.json")],
+    ["an e2e test, which the checks may not run", change("e2e/a.e2e.ts")],
     ["a test in a language that is not scanned", change("__tests__/test_a.py")],
     ["a link", change("docs/a.md", { newMode: SYMLINK_MODE })],
   ])("does not hold for %s", (_case, extra) => {

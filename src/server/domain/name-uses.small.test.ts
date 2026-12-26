@@ -230,6 +230,13 @@ describe("pickNameUses", () => {
     ).toBeNull();
   });
 
+  test("keeps a use in an e2e test, which the checks may not run", () => {
+    expect(
+      pickNameUses(changed(["isReady"]), [use("isReady", "e2e/b.e2e.ts")])
+        ?.names,
+    ).toHaveLength(1);
+  });
+
   test("gives the first line of each file, and counts the others", () => {
     const picked = pickNameUses(changed(["isReady"]), [
       use("isReady", "src/b.ts", 7),

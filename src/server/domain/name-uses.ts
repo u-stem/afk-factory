@@ -1,5 +1,5 @@
 import { type DiffHunk, diffHunks } from "@/server/domain/diff-hunks";
-import { isTestFile } from "@/server/domain/review-flags";
+import { isCheckedTestFile } from "@/server/domain/review-flags";
 
 /**
  * 変えた名前の使用箇所を渡すときの上限。
@@ -76,7 +76,7 @@ function declaredName(line: string): string | undefined {
 }
 
 function readsNames(path: string): boolean {
-  return !NOT_CODE.test(path) && !isTestFile(path);
+  return !NOT_CODE.test(path) && !isCheckedTestFile(path);
 }
 
 /**
