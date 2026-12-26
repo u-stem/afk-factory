@@ -313,7 +313,11 @@ export function toDetailResponse(item: WorkItemDetail) {
     originItem:
       item.originItem === null
         ? null
-        : { id: item.originItem.id, number: item.originItem.number },
+        : {
+            id: item.originItem.id,
+            number: item.originItem.number,
+            title: item.originItem.title,
+          },
     // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面が「原因の項目」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
     cause: item.cause === null ? null : toLinkResponse(item.cause),
     // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面が「見つかった不具合」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。

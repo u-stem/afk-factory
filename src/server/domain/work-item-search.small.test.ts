@@ -20,6 +20,9 @@ describe("searchTermsOf", () => {
   test.each([
     ["143", "143"],
     ["#143", "143"],
+    ["AFK-143", "143"],
+    ["afk-143", "143"],
+    ["ＡＦＫ-143", "143"],
     ["＃１４３", "143"],
   ])("reads %s as a number", (query, digits) => {
     expect(searchTermsOf(query)).toEqual([{ text: query, digits }]);

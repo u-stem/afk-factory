@@ -120,6 +120,10 @@ describe("resolveSources", () => {
     ]);
   });
 
+  test("finds a work item written as the screen shows it", () => {
+    expect(sourcesOf("AFK-21")).toEqual([ITEM]);
+  });
+
   test("finds a heading that is written as its text", () => {
     expect(sourcesOf("guide/auto-run.md#始まらない とき")).toEqual([
       { type: "doc", page: "auto-run", heading: "始まらない-とき" },
@@ -128,6 +132,8 @@ describe("resolveSources", () => {
 
   test.each([
     ["guide/auto-run.md#入れる、止める, #21"],
+    ["guide/auto-run.md#入れる、止める, AFK-21"],
+    ["AFK-21、guide/auto-run.md#入れる、止める"],
     ["#21、guide/auto-run.md#入れる、止める"],
     ["`guide/auto-run.md#入れる、止める`、**#21**"],
   ])("keeps a heading that holds the separator whole (%s)", (line) => {

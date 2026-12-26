@@ -9,6 +9,7 @@ import { attentionItem, attentionText } from "@/shared/attention-text";
 import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence, loginState } from "@/shared/login";
 import { serverVersionText } from "@/shared/version-text";
+import { workItemRef } from "@/shared/work-item-ref";
 import {
   abnormalSectionNote,
   sectionFactory,
@@ -92,11 +93,11 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
     : undefined;
 }
 
-// 本文が項目の名前のときだけ、名前の前に添える項目の番号(`#84 `)。`afkctl show` に渡せるようにするため。
+// 本文が項目の名前のときだけ、名前の前に添える項目の番号(`AFK-84 `)。`afkctl show` に渡せるようにするため。
 // 添えるかは、`afkctl wait` と同じく `attentionItem` で決める。
 function numberPrefix(attention: Safe<Factory>["attention"][number]): string {
   const item = attentionItem(attention);
-  return item === undefined ? "" : `#${item.number} `;
+  return item === undefined ? "" : `${workItemRef(item.number)} `;
 }
 
 // 本文の1行。番号の後ろに続く文は、折っても、番号の後ろに揃える。

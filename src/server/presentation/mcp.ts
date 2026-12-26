@@ -43,6 +43,7 @@ import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
+import { workItemDigits } from "@/server/domain/work-item-ref";
 import {
   accessKeyGuard,
   type Authorize,
@@ -256,18 +257,19 @@ const DISCARDS_AND_STARTS_WORK = {
 // 項目を一覧から消すか、動いている実行を中止する。呼び直しても、2度目は何も変えない。
 const DESTRUCTIVE = { ...WRITE, destructiveHint: true } as const;
 
-// 項目の指定。完全な UUID か、一覧が返す通し番号(`12` と `#12`)。UUID は形だけを見て、あるかは引いて確かめる。
-// 番号は、先頭が 0 でない 1 から15桁(`#` は付けても付けなくてもよい)。UUID は、16進の 8-4-4-4-12。
-const NUMBER_PATTERN = "#?[1-9][0-9]{0,14}";
+// 項目の指定。完全な UUID か、一覧が返す通し番号(`12`、`#12`、`AFK-12`)。UUID は形だけを見て、あるかは引いて確かめる。
+// 番号は、先頭が 0 でない 1 から15桁(`#` か、画面と同じ `AFK-` を付けてもよい。大文字と小文字は区別しない)。UUID は、16進の 8-4-4-4-12。
+const NUMBER_PATTERN = "(?:#|[Aa][Ff][Kk]-)?[1-9][0-9]{0,14}";
 const UUID_PATTERN =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-const NUMBER_REF = new RegExp(`^${NUMBER_PATTERN}$`);
 const ITEM_REF = z
   .union([
     z.string().regex(new RegExp(`^(?:${NUMBER_PATTERN}|${UUID_PATTERN})$`)),
     z.int().positive(),
   ])
-  .describe("The work item: its number (12 or #12) or its full UUID.");
+  .describe(
+    "The work item: its number (12, #12, or AFK-12 as the screen shows it) or its full UUID.",
+  );
 
 type ItemRef = z.infer<typeof ITEM_REF>;
 
@@ -644,10 +646,10 @@ function registerTools(
   // 項目の指定を ID にする。番号は引いて、ない番号と、形の合わない UUID は、引けないものとして扱う。
   function resolveId(ref: ItemRef): string | undefined {
     if (typeof ref === "number") return useCases.findWorkItemIdByNumber(ref);
-    if (NUMBER_REF.test(ref)) {
-      return useCases.findWorkItemIdByNumber(Number(ref.replace("#", "")));
-    }
-    return ref.toLowerCase();
+    const digits = workItemDigits(ref);
+    return digits === undefined
+      ? ref.toLowerCase()
+      : useCases.findWorkItemIdByNumber(Number(digits));
   }
 
   // 今の状態ではできない操作の失敗。呼んだ側が次の手を選べるよう、項目の今の状態を添える。項目が読めなければ、添えない。

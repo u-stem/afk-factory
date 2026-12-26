@@ -9,6 +9,7 @@ import {
   omissionCountText,
 } from "@/shared/issue-leftover-text";
 import { issueReference } from "@/shared/source-label";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 知らせるものがないときの文。 */
 const NO_LEFTOVER_TEXT = "マージの後に残っている元の Issue はありません。";
@@ -50,7 +51,7 @@ export function renderLeftoverIssues(
         const { state } = issueLeftover;
         return {
           cells: [
-            { text: `#${item.number}`, paint: env.style.dim },
+            { text: workItemRef(item.number), paint: env.style.dim },
             { text: item.title, paint: env.style.bold },
             { text: issueReference(item.issue) },
             markedCell(

@@ -2548,7 +2548,11 @@ describe("the links between an item and the review of its pull request", () => {
     findingCount: 2,
     rereviewPending: false,
   };
-  const ORIGIN_ITEM_LINK: OriginItemLink = { id: "id-2", number: 2 };
+  const ORIGIN_ITEM_LINK: OriginItemLink = {
+    id: "id-2",
+    number: 2,
+    title: "Add search",
+  };
   const REVIEW_ITEM: WorkItem = {
     ...ITEM,
     kind: "review",
@@ -2656,6 +2660,7 @@ describe("the links between an item and the review of its pull request", () => {
     expect(getWorkItem("id-1")?.originItem).toEqual({
       id: "audited",
       number: 18,
+      title: ITEM.title,
     });
   });
 

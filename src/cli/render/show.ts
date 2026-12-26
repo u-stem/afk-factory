@@ -158,6 +158,7 @@ import {
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 属性の見出し。画面の詳細と同じ言葉である(`shared/work-item-labels`)。画面が行にしないものも、端末では1行ずつ出す。「画面」の行は、`afkctl show` だけにある。
 const LABELS = { ...ATTRIBUTE_LABELS, screen: "画面" } as const;
@@ -235,7 +236,7 @@ function recordingText(detail: Detail): string | undefined {
 
 // 原因の項目と、見つかった不具合の、相手を指す文字。番号と、1行に収めたタイトルと、状態。
 function linkText(link: NonNullable<Detail["cause"]>): string {
-  return `#${link.number} 「${truncate(toOneLine(link.title), LINK_TITLE_WIDTH)}」 ${STATUS_LABELS[link.status]}`;
+  return `${workItemRef(link.number)} 「${truncate(toOneLine(link.title), LINK_TITLE_WIDTH)}」 ${STATUS_LABELS[link.status]}`;
 }
 
 function attributes(
@@ -379,14 +380,14 @@ function attributes(
   if (detail.review !== null) {
     add(
       LABELS.review,
-      `#${detail.review.number} ${reviewStateText(detail.review)}`,
+      `${workItemRef(detail.review.number)} ${reviewStateText(detail.review)}`,
     );
   }
   // ファクトリーが作った PR の監査の項目。番号と状態を出す。足した理由(自動か、人が頼んだか)は出さない。
   if (detail.audit !== null) {
     add(
       LABELS.audit,
-      `#${detail.audit.number} ${STATUS_LABELS[detail.audit.status]}`,
+      `${workItemRef(detail.audit.number)} ${STATUS_LABELS[detail.audit.status]}`,
     );
   }
   // サーバーが頼めると決めた(`auditRequestable`)ときだけ、頼むコマンドを添える。
@@ -451,7 +452,7 @@ function attributes(
   }
   // レビューの項目が、レビューする PR を作った項目。
   if (detail.originItem !== null) {
-    add(LABELS.originItem, `#${detail.originItem.number}`);
+    add(LABELS.originItem, workItemRef(detail.originItem.number));
   }
   // 不具合の項目が結んだ原因の項目と、この項目を原因として結んだ不具合の項目(古い順)。2つ目からは、見出しを空にして並べる。
   if (detail.cause !== null) add(LABELS.cause, linkText(detail.cause));
@@ -1812,7 +1813,7 @@ function prReviewLines(
     (current.reviewReport !== null || current.reviewReportUnreadable)
       ? current
       : undefined;
-  const state = `#${review.number} ${reviewStateText(review)}`;
+  const state = `${workItemRef(review.number)} ${reviewStateText(review)}`;
   const command = dimSentence(
     `全文を読むには: afkctl show ${review.number} --result`,
     env,
@@ -1986,8 +1987,8 @@ export function renderDetail(
   const { style } = env;
   const lines = [
     ...flowLines(toOneLine(detail.title), {
-      first: `${style.dim(`#${detail.number}`)}  `,
-      rest: " ".repeat(displayWidth(`#${detail.number}  `)),
+      first: `${style.dim(workItemRef(detail.number))}  `,
+      rest: " ".repeat(displayWidth(`${workItemRef(detail.number)}  `)),
       width: env.width,
       paint: style.bold,
     }),

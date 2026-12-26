@@ -10,6 +10,7 @@ import {
   isBlankDescription,
 } from "@/shared/description-template";
 import type { FlowPattern } from "@/shared/flow-pattern";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 種別の既定。 */
 export const DEFAULT_KIND: WorkItemKind = "feature";
@@ -138,7 +139,7 @@ export function createDefectForm(
  * @param auditNumber 指摘を挙げた監査の項目の番号。
  */
 export function findingSeedDescription(auditNumber: number): string {
-  return `監査 #${auditNumber} の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
+  return `監査 ${workItemRef(auditNumber)} の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。`;
 }
 
 /**

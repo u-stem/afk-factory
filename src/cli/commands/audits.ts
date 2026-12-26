@@ -15,9 +15,9 @@ import {
   renderAuditProposalEvidence,
   renderAuditProposals,
 } from "@/cli/render/audit-proposals";
-import { NUMBER_REF } from "@/cli/resolve";
 import type { AuditProposalTreatment } from "@/shared/api-types";
 import { AUDIT_TREATMENT_LABELS } from "@/shared/audit-proposal-text";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 扱いを変える語と、その語が選ぶ扱い。画面の選択肢(未決、対応する、見送る)の順に並べる。
 const ACTIONS = {
@@ -45,9 +45,11 @@ const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
 const NO_ITEM_ADVICE =
   "作業項目は、この操作では作っていません。作るのは、設定の「改善案の作業項目の行き先」があり、案に生きている項目がないときです。";
 
-// 案の番号。項目の番号と同じ書き方(`NUMBER_REF`)で読む。そのような案があるかは、サーバーの答えで決まる。
+const PROPOSAL_REF = /^#?(\d+)$/;
+
+// 案の番号。`3` と `#3` のどちらも受ける。項目の番号(`AFK-3`)とは、別の番号である。そのような案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
-  const match = NUMBER_REF.exec(text);
+  const match = PROPOSAL_REF.exec(text);
   if (match?.[1] === undefined) {
     throw usageError(
       `案の番号を読めません: ${excerpt(text)}`,
@@ -104,7 +106,7 @@ async function setTreatment(
   if (workItem !== undefined) {
     printSuccess(
       context,
-      `案 #${number} の作業項目 #${workItem.number} を作りました。`,
+      `案 #${number} の作業項目 ${workItemRef(workItem.number)} を作りました。`,
     );
   }
   const advice = ADVICE[treatment];

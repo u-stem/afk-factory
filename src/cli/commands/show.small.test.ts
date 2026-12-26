@@ -40,13 +40,13 @@ describe("afkctl show", () => {
   test("shows the item found by its number", async () => {
     const result = await cli(["show", "16"], ROUTES);
 
-    expect(result.stdout.split("\n")[0]).toBe("#16  ログインを直す");
+    expect(result.stdout.split("\n")[0]).toBe("AFK-16  ログインを直す");
   });
 
   test("shows the item found by the start of its id", async () => {
     const result = await cli(["show", "0192ce07-0000"], ROUTES);
 
-    expect(result.stdout.split("\n")[0]).toBe("#16  ログインを直す");
+    expect(result.stdout.split("\n")[0]).toBe("AFK-16  ログインを直す");
   });
 
   test("tells the URL of the screen of the item", async () => {
@@ -106,7 +106,7 @@ describe("afkctl show", () => {
 
     expect([result.code, result.stdout.split("\n")[0]]).toEqual([
       0,
-      "#16  ログインを直す",
+      "AFK-16  ログインを直す",
     ]);
   });
 
@@ -149,7 +149,7 @@ describe("afkctl show", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 番号 99 の作業項目は見つかりません。",
+        "afkctl: AFK-99 の作業項目は見つかりません。",
         "  一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
         "",
       ].join("\n"),

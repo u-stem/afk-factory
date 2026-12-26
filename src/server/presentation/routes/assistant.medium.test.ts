@@ -252,7 +252,9 @@ describe("a question to the assembled assistant", () => {
     const { url } = serve(fakeClaude(FINISH));
     await (await ask(url.origin)).text();
 
-    expect(readFileSync(join(folder, "tool"), "utf8")).toContain("#9「検索」");
+    expect(readFileSync(join(folder, "tool"), "utf8")).toContain(
+      "AFK-9「検索」",
+    );
   });
 
   test("shuts the tools when it is over", async () => {

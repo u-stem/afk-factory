@@ -29,9 +29,9 @@ test("the action under a finding about the product code opens the add dialog for
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   await expect(dialog.getByRole("radio", { name: "不具合" })).toBeChecked();
   // 原因は、監査した PR を作った項目(見本の postMergeFailed)である。
-  await expect(
-    dialog.getByRole("combobox", { name: /原因の項目/ }),
-  ).toContainText("カートの合計を、割引のあとの額で出す");
+  await expect(dialog.getByRole("combobox", { name: /原因の項目/ })).toHaveText(
+    /AFK-\d+カートの合計を、割引のあとの額で出す/,
+  );
   await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
     "割引後の小計が5,000円ちょうどのとき、送料が付く",
   );

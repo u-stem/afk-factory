@@ -25,7 +25,7 @@ type AssistantScript = {
 // 頼む文(`assistantQuestionPrompt`)で、質問を囲む区切り。
 const QUESTION_BLOCK = /<question-([^>\n]+)>\n([\s\S]*?)\n<\/question-\1>/;
 
-const VIEWED_ITEM = /見ている画面: 作業項目の詳細（#(\d+)）/;
+const VIEWED_ITEM = /見ている画面: 作業項目の詳細（AFK-(\d+)）/;
 
 function questionOf(prompt: string): string {
   return QUESTION_BLOCK.exec(prompt)?.[2] ?? "";
@@ -33,7 +33,7 @@ function questionOf(prompt: string): string {
 
 // 質問が指す項目の番号。「この項目」は、見ている項目である。
 function itemNumberOf(prompt: string, question: string): number | undefined {
-  const written = /#(\d+)/.exec(question)?.[1];
+  const written = /(?:#|AFK-)(\d+)/i.exec(question)?.[1];
   const viewed = question.includes("この項目")
     ? VIEWED_ITEM.exec(prompt)?.[1]
     : undefined;
@@ -52,11 +52,11 @@ function stepsFor(prompt: string, question: string): readonly AssistantStep[] {
       ...texts("項目を", "確かめます。"),
       { tool: "read_work_item", input: { number } },
       ...texts(
-        `#${number} は、`,
+        `AFK-${number} は、`,
         "実行が終わるのを待っています。",
         "今することは、ありません。",
         "\n\nSOURCES: ",
-        `guide/work-items.md, #${number}`,
+        `guide/work-items.md, AFK-${number}`,
       ),
     ];
   }

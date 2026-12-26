@@ -28,6 +28,7 @@ import {
   type UntrustedPart,
 } from "@/server/domain/untrusted-text";
 import type { UsageWindow } from "@/server/domain/usage-window";
+import { workItemRef } from "@/server/domain/work-item-ref";
 
 // アシスタントに渡す、今の状況の文を作る。どれも、渡された値だけから決まる。
 // 返すのは、区切りに入れる前の部品である。題も出力も、利用者とエージェントと外の人が書いた文なので、呼ぶ側が、必ず `fenceUntrusted` で囲む。
@@ -128,7 +129,7 @@ function titleWords(item: {
   readonly number: number;
   readonly title: string;
 }): string {
-  return `#${item.number}「${toSingleLine(item.title, TEXT_LIMITS.title)}」`;
+  return `${workItemRef(item.number)}「${toSingleLine(item.title, TEXT_LIMITS.title)}」`;
 }
 
 function usageWords(
@@ -307,7 +308,7 @@ export function viewPart(
   number: number | undefined,
 ): UntrustedPart {
   const screen = SCREEN_WORDS.get(path.split("/")[1] ?? "") ?? "ほかの画面";
-  const item = number === undefined ? "" : `（#${number}）`;
+  const item = number === undefined ? "" : `（${workItemRef(number)}）`;
   return { label: "current-screen", text: `見ている画面: ${screen}${item}` };
 }
 

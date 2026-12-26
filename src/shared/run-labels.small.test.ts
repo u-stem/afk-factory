@@ -578,11 +578,11 @@ describe("rowNoteOf", () => {
   );
 
   test.each([
-    ["handoff_pending", "指摘を #125 の修正に渡すのを待っています"],
-    ["fix_queued", "#125 の修正を待っています"],
-    ["fix_update_hold", "#125 の修正を待っています"],
-    ["fix_update_pending", "#125 の修正を待っています"],
-    ["fix_running", "#125 で指摘を直しています"],
+    ["handoff_pending", "指摘を AFK-125 の修正に渡すのを待っています"],
+    ["fix_queued", "AFK-125 の修正を待っています"],
+    ["fix_update_hold", "AFK-125 の修正を待っています"],
+    ["fix_update_pending", "AFK-125 の修正を待っています"],
+    ["fix_running", "AFK-125 で指摘を直しています"],
     ["rereview_pending", "再レビューを待っています"],
     ["fix_usage_threshold", "利用の枠の残りを取っておくため、待っています"],
     ["fix_usage_limit", "利用の上限に達しました"],
@@ -641,22 +641,22 @@ describe("rowNoteOf", () => {
   });
 
   test.each([
-    ["review_queued", "#125 のレビューを待っています"],
-    ["reviewing", "#125 でレビューしています"],
-    ["handoff_pending", "#125 の指摘を修正に渡すのを待っています"],
+    ["review_queued", "AFK-125 のレビューを待っています"],
+    ["reviewing", "AFK-125 でレビューしています"],
+    ["handoff_pending", "AFK-125 の指摘を修正に渡すのを待っています"],
     ["fix_queued", "指摘の修正を待っています"],
     ["fix_update_hold", "指摘の修正を待っています"],
     ["fix_update_pending", "指摘の修正を待っています"],
     ["fix_usage_threshold", "利用の枠の残りを取っておくため、待っています"],
     ["fix_usage_limit", "利用の上限に達しました"],
     ["fix_running", "指摘を直しています"],
-    ["rereview_pending", "#125 の再レビューを待っています"],
-    ["rereview_undecided", "#125 の再レビューを待っています"],
-    ["handoff_undecided", "#125 の指摘を修正に渡すのを待っています"],
-    ["review_blocked", "#125 のレビューを待っています"],
-    ["review_paused", "#125 のレビューの再開を待っています"],
-    ["review_awaiting_input", "#125 のレビューの続きを待っています"],
-    ["review_post_pending", "#125 のレビューの投稿を待っています"],
+    ["rereview_pending", "AFK-125 の再レビューを待っています"],
+    ["rereview_undecided", "AFK-125 の再レビューを待っています"],
+    ["handoff_undecided", "AFK-125 の指摘を修正に渡すのを待っています"],
+    ["review_blocked", "AFK-125 のレビューを待っています"],
+    ["review_paused", "AFK-125 のレビューの再開を待っています"],
+    ["review_awaiting_input", "AFK-125 のレビューの続きを待っています"],
+    ["review_post_pending", "AFK-125 のレビューの投稿を待っています"],
     ["change_request_queued", "修正待ち"],
     ["ci_repairing", "落ちた CI に対応しています"],
   ] as const)(
@@ -702,7 +702,7 @@ describe("rowNoteOf", () => {
       NOW_MS,
     );
 
-    expect(note).toMatchObject({ after: "#125 でレビューしています" });
+    expect(note).toMatchObject({ after: "AFK-125 でレビューしています" });
   });
 
   // 危険度を持つ、確認待ちの PR の項目。

@@ -11,6 +11,7 @@ import {
   AUDIT_PROPOSAL_DRAFT_MAX,
 } from "@/server/domain/audit-proposal";
 import { cleanUntrustedText } from "@/server/domain/untrusted-text";
+import { workItemRef } from "@/server/domain/work-item-ref";
 
 /** 案を挙げた指摘1件の、所在。指摘の文は持たない。 */
 export type AuditDraftSighting = {
@@ -91,7 +92,7 @@ function findingSection(
   sighting: AuditDraftSighting,
   text: AuditFindingText | undefined,
 ): string {
-  const heading = `### 監査 #${sighting.workItemNumber}${
+  const heading = `### 監査 ${workItemRef(sighting.workItemNumber)}${
     sighting.pullRequest === null ? "" : `（${sighting.pullRequest}）`
   }`;
   if (text === undefined) {

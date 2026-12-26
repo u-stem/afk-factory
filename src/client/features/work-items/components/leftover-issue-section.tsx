@@ -19,7 +19,6 @@ import {
 } from "@/client/features/work-items/components/work-item-section";
 import { LEFTOVER_SECTION_LABEL } from "@/client/features/work-items/lib/issue-leftover";
 import { HEIGHT_PRESENCE } from "@/client/features/work-items/lib/row-presence";
-import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { ROW_PRESENCE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -27,6 +26,7 @@ import type { LeftoverIssue } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { LEFTOVER_STATE_LABELS } from "@/shared/issue-leftover-text";
 import { issueReference } from "@/shared/source-label";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 区切りの1行。欄の並びと幅は、下に続く終わった項目の行(`RowContent`)とそろえる。並ぶ項目はどれも完了なので、結果は「完了」で決まっている。
 // 知らせのある「状況」のタブへ移る。
@@ -41,7 +41,7 @@ function LeftoverRow({
 }) {
   const noteId = useId();
   const product = productOf(item.productId, products);
-  const number = formatWorkItemNumber(item.number);
+  const number = workItemRef(item.number);
   return (
     <m.li
       {...HEIGHT_PRESENCE}
@@ -83,7 +83,7 @@ function LeftoverRow({
             {product !== undefined && <RowProduct product={product} />}
           </p>
         </div>
-        <span className="hidden w-12 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
+        <span className="hidden w-17 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
           {number}
         </span>
         {products.length > 0 && (

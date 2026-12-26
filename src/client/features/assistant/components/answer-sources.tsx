@@ -5,6 +5,7 @@ import { Phrases } from "@/client/components/phrases";
 import type { AnswerSource } from "@/client/features/assistant/lib/conversation";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** ページと見出しを指す文を引く関数。ないページは undefined。 */
 export type DocLabel = (
@@ -28,7 +29,7 @@ function SourceLink({
         params={{ id: source.id }}
         className={LINK_CLASS_NAME}
       >
-        <Phrases text={`#${source.number} ${source.title}`} />
+        <Phrases text={`${workItemRef(source.number)} ${source.title}`} />
       </Link>
     );
   }

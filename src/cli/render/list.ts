@@ -15,6 +15,7 @@ import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 import {
   groupWorkItems,
   SECTION_LABELS,
@@ -61,7 +62,7 @@ function toRows(
     const iso = date(item);
     return {
       cells: [
-        { text: `#${item.number}`, paint: env.style.dim },
+        { text: workItemRef(item.number), paint: env.style.dim },
         lead(item),
         { text: item.title },
         ...(withProduct

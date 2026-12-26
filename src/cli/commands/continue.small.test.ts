@@ -56,7 +56,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "#16 「ログインを直す」に補足を渡しました。\n",
+      "AFK-16 「ログインを直す」に補足を渡しました。\n",
       "始まるまでの様子を見るには: afkctl show 16\n",
     ]);
   });
@@ -107,7 +107,7 @@ describe("afkctl continue", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「ログインを直す」を補足なしで続けます。\n",
+      "AFK-16 「ログインを直す」を補足なしで続けます。\n",
     ]);
   });
 
@@ -130,7 +130,7 @@ describe("afkctl continue", () => {
     });
 
     expect(result.stdout).toBe(
-      "#16 「ログインを直す」を補足なしで続けます。\n",
+      "AFK-16 「ログインを直す」を補足なしで続けます。\n",
     );
   });
 

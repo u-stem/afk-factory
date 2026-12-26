@@ -39,7 +39,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "#16 「ログインを直す」の PR を閉じ、中止にしました。\n",
+      "AFK-16 「ログインを直す」の PR を閉じ、中止にしました。\n",
       "閉じた PR とブランチは GitHub に残ります。\n",
     ]);
   });

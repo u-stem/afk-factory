@@ -1459,7 +1459,9 @@ describe("tools/list", () => {
   ])("says in %s that the item can be given by number", async (name) => {
     const tool = (await listTools()).find((entry) => entry.name === name);
 
-    expect(tool?.inputSchema.properties.id?.description).toContain("12 or #12");
+    expect(tool?.inputSchema.properties.id?.description).toContain(
+      "12, #12, or AFK-12",
+    );
   });
 
   test("says in restore_work_item that only a UUID names the item", async () => {
@@ -1831,7 +1833,7 @@ describe("tools/call: the use case behind each tool", () => {
     ],
     [
       "get_work_item",
-      { id: "#12" },
+      { id: "AFK-12" },
       [
         ["findWorkItemIdByNumber", 12],
         ["getWorkItem", ID],
@@ -1857,7 +1859,7 @@ describe("tools/call: the use case behind each tool", () => {
     ],
     [
       "move_work_item",
-      { id: 12, afterId: "#13" },
+      { id: 12, afterId: "AFK-13" },
       [
         ["findWorkItemIdByNumber", 12],
         ["findWorkItemIdByNumber", 13],
@@ -4202,7 +4204,10 @@ describe("tools/call: failures", () => {
     const { useCases } = fakeUseCases();
 
     expect(
-      await failureOf(useCases, "move_work_item", { id: "12", afterId: "#12" }),
+      await failureOf(useCases, "move_work_item", {
+        id: "12",
+        afterId: "AFK-12",
+      }),
     ).toEqual({
       isError: true,
       body: { errors: [{ field: "afterId", code: "invalid_type" }] },

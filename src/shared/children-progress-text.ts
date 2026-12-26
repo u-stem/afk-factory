@@ -1,3 +1,5 @@
+import { workItemRef } from "@/shared/work-item-ref";
+
 /**
  * サブ項目の完了待ちの親の、サブ項目の進み具合。サーバーの `ChildrenProgress`(src/server/domain/work-item-split.ts)と同じ形である。
  *
@@ -97,7 +99,7 @@ export type ChildOrderLink = {
  *
  * @param child サブ項目の、頼る前のサブ項目の順番。
  * @param siblings 同じ親のサブ項目。
- * @returns 「#21、#22 の後」の形の文。頼るサブ項目がないか、どれも見つからなければ undefined。
+ * @returns 「AFK-21、AFK-22 の後」の形の文。頼るサブ項目がないか、どれも見つからなければ undefined。
  */
 export function childDependsText(
   child: Pick<ChildOrderLink, "dependsOn">,
@@ -107,7 +109,7 @@ export function childDependsText(
     .toSorted((a, b) => a - b)
     .flatMap((order) => {
       const before = siblings.find((sibling) => sibling.order === order);
-      return before === undefined ? [] : [`#${before.number}`];
+      return before === undefined ? [] : [workItemRef(before.number)];
     });
   return numbers.length === 0 ? undefined : `${numbers.join("、")} の後`;
 }

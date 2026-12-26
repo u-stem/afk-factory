@@ -77,7 +77,7 @@ describe("childDependsText", () => {
 
   test("names the earlier children by their numbers, in order, once each", () => {
     expect(childDependsText({ dependsOn: [2, 1, 2] }, SIBLINGS)).toBe(
-      "#21、#22 の後",
+      "AFK-21、AFK-22 の後",
     );
   });
 
@@ -89,6 +89,6 @@ describe("childDependsText", () => {
     expect([
       childDependsText({ dependsOn: [1, 4] }, SIBLINGS),
       childDependsText({ dependsOn: [4] }, SIBLINGS),
-    ]).toEqual(["#21 の後", undefined]);
+    ]).toEqual(["AFK-21 の後", undefined]);
   });
 });

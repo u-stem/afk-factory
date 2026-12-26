@@ -325,7 +325,7 @@ describe("renderStatus: what needs the user", () => {
       "    自動進行が止まっています",
       "",
       "    ワークフローの変更を確かめてください",
-      "    #1 ワークフローを直す",
+      "    AFK-1 ワークフローを直す",
       "",
     ]);
   });
@@ -335,7 +335,7 @@ describe("renderStatus: what needs the user", () => {
 
     expect(lines.slice(8, 10)).toEqual([
       "    ワークフローの変更を確かめてください",
-      "    \u001b[2m#1 ワークフローを直す\u001b[22m",
+      "    \u001b[2mAFK-1 ワークフローを直す\u001b[22m",
     ]);
   });
 
@@ -382,7 +382,7 @@ describe("renderStatus: what needs the user", () => {
     expect(render(state).slice(4, 7)).toEqual([
       "",
       "    元の Issue に新しいコメントが3件あります",
-      "    #1 ログインを直す",
+      "    AFK-1 ログインを直す",
     ]);
   });
 
@@ -401,7 +401,7 @@ describe("renderStatus: what needs the user", () => {
 
     expect(render(state).slice(5, 7)).toEqual([
       "    PR が既定のブランチと衝突しています",
-      "    #1 ログインを直す",
+      "    AFK-1 ログインを直す",
     ]);
   });
 
@@ -410,7 +410,7 @@ describe("renderStatus: what needs the user", () => {
 
     expect(render(state).slice(5, 7)).toEqual([
       "    作業が止まり入力を待っています",
-      "    #1 ログインを直す",
+      "    AFK-1 ログインを直す",
     ]);
   });
 
@@ -444,7 +444,7 @@ describe("renderStatus: what needs the user", () => {
       attention: [{ ...INPUT_NEEDED, title: "a\u001b[2Jb" }],
     });
 
-    expect(render(state)[6]).toBe("    #1 a[2Jb");
+    expect(render(state)[6]).toBe("    AFK-1 a[2Jb");
   });
 });
 
@@ -454,7 +454,7 @@ describe("renderStatus: the number of an item", () => {
       attention: [{ ...INPUT_NEEDED, workItemNumber: 84 }],
     });
 
-    expect(render(state)[6]).toBe("    #84 ログインを直す");
+    expect(render(state)[6]).toBe("    AFK-84 ログインを直す");
   });
 
   test("leaves the number out for a failure that repeats", () => {
@@ -472,7 +472,7 @@ describe("renderStatus: the number of an item", () => {
       ],
     });
 
-    expect(render(state)[6]).not.toContain("#84");
+    expect(render(state)[6]).not.toContain("AFK-84");
   });
 });
 
@@ -502,9 +502,9 @@ describe("renderStatus: entries with the same title", () => {
     expect(render(state).slice(4)).toEqual([
       "",
       "    作業が止まり入力を待っています",
-      "    #15 a",
-      "    #16 b",
-      "    #17 c",
+      "    AFK-15 a",
+      "    AFK-16 b",
+      "    AFK-17 c",
       "",
       "    自動進行  切",
       "    ログイン  ログインしています（期限: 12月27日）",
@@ -530,12 +530,12 @@ describe("renderStatus: entries with the same title", () => {
     });
 
     expect(render(state).slice(6, 14)).toEqual([
-      "    #1 a",
-      "    #3 c",
+      "    AFK-1 a",
+      "    AFK-3 c",
       "",
       "    PR が既定のブランチと衝突しています",
-      "    #2 b",
-      "    #4 d",
+      "    AFK-2 b",
+      "    AFK-4 d",
       "",
       "    自動進行  切",
     ]);
@@ -566,11 +566,11 @@ describe("renderStatus: entries with the same title", () => {
     const state = factory({ attention: [input(15, "あ".repeat(20))] });
 
     const lines = render(state, { ...PLAIN, width: 30 });
-    const at = lines.findIndex((line) => line.includes("#15"));
+    const at = lines.findIndex((line) => line.includes("AFK-15"));
 
     expect(lines.slice(at, at + 2)).toEqual([
-      "    #15 あああああああああああ",
-      "        あああああああああ",
+      "    AFK-15 あああああああああ",
+      "           あああああああああ",
     ]);
   });
 });

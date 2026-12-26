@@ -19,7 +19,6 @@ import {
 import { reviewLinkTab } from "@/client/features/work-items/lib/review-link-tab";
 import { reviewNoteOf } from "@/client/features/work-items/lib/review-note";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
-import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import {
   productAttribute,
   type ProductOption,
@@ -36,6 +35,7 @@ import {
   KIND_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 import { isFinished } from "@/shared/work-item-sections";
 
 // アプリの中の行き先を指すリンクの見た目。属性の行のリンクは、どれも同じ見た目にする。
@@ -164,7 +164,7 @@ function ReviewProperty({
           data-return-focus={`/items/${review.id}`}
           className={`${INTERNAL_LINK} tabular-nums`}
         >
-          {formatWorkItemNumber(review.number)}
+          {workItemRef(review.number)}
         </Link>
         {note !== undefined && (
           <span className="min-w-0 text-pretty text-muted-foreground">

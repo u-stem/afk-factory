@@ -8,6 +8,7 @@ import type {
   UnsentReason,
 } from "@/client/features/assistant/lib/conversation";
 import { formatReleaseTime } from "@/shared/date-format";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 答えの下に出す、途中で終わった理由。`link` があれば、文の下にリンクを置く。 */
 export type OutcomeNote = {
@@ -82,7 +83,7 @@ export function activityText(tool: ToolUse | null): string {
   if (tool.tool !== "read_work_item") return "文書を探しています";
   return tool.number === null
     ? "作業項目を読んでいます"
-    : `#${tool.number} を読んでいます`;
+    : `${workItemRef(tool.number)} を読んでいます`;
 }
 
 // Markdown の印を除いた、読み上げる文。印を「アスタリスク」などと読ませないためで、描く形には使わない。

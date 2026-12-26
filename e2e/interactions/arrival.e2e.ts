@@ -47,7 +47,7 @@ test("the link to the parent opens it from the top, and going back returns to th
     CHILD,
   );
   const toParent = page
-    .getByRole("link", { name: new RegExp(`#\\d+.*${PARENT}`) })
+    .getByRole("link", { name: new RegExp(`^親 AFK-\\d+ ${PARENT}`) })
     .first();
 
   await toParent.press("Enter");
@@ -140,7 +140,9 @@ test("going back to the last statement returns to the link that was opened", asy
     `${showcasePath("/items/:no-change-done/log")}?at=last`,
     /./,
   );
-  const link = page.getByRole("main").getByRole("link", { name: /^#1\b/ });
+  const link = page
+    .getByRole("main")
+    .getByRole("link", { name: /^元の項目 AFK-1\b/ });
 
   await link.press("Enter");
   await expect(page).toHaveURL(new RegExp(origin));

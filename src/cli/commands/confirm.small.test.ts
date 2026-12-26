@@ -45,7 +45,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「ビルドが遅い理由」を完了にしました。\n",
+      "AFK-16 「ビルドが遅い理由」を完了にしました。\n",
     ]);
   });
 

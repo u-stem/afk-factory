@@ -10,9 +10,9 @@ import {
 } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
 import { rowTarget } from "@/client/features/work-items/lib/row-target";
-import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import { createWorkItemSearch } from "@/client/features/work-items/lib/work-item-search";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 const DOC_PAGES = DOC_CHAPTERS.flatMap((chapter) => chapter.pages);
 
@@ -32,7 +32,7 @@ function toPaletteWorkItem(item: WorkItemSummary) {
   return {
     id: item.id,
     title: item.title,
-    number: formatWorkItemNumber(item.number),
+    number: workItemRef(item.number),
     icon: (
       <>
         <StatusIcon status={item.status} className="text-muted-foreground" />

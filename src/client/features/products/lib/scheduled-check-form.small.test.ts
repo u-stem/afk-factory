@@ -210,7 +210,7 @@ describe("how a check went", () => {
         id: 3,
         at: "12月6日 9:05",
         text: "作業項目を足した",
-        workItem: { id: "w1", text: "#128" },
+        workItem: { id: "w1", text: "AFK-128" },
       },
       { id: 2, at: "12月6日 9:05", text: "作業項目を足した", workItem: null },
       {

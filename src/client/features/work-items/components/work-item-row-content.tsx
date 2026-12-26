@@ -21,11 +21,11 @@ import {
   type SettingsTarget,
   settingsTarget,
 } from "@/client/features/work-items/lib/settings-link";
-import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { cn } from "@/client/lib/utils";
 import { formatDate } from "@/shared/date-format";
 import type { RowNote } from "@/shared/run-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 焦点の輪(タイトルのリンクの ::after)の角を、同じ丸みに合わせる。丸みの出どころは `TODO_ROW_CORNERS`(work-item-row.tsx)と同じ。
 // 並べない区切りの箱は、箱が切るが、輪の四角い角が切られて欠けるので、同じように丸める。
@@ -210,7 +210,7 @@ export function RowContent({
         {/* 狭い幅では、番号、種別(終わった項目では結果)、プロダクトを、タイトルの下の1行に並べる。 */}
         <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">
           <span className="shrink-0 tabular-nums">
-            {formatWorkItemNumber(item.number)}
+            {workItemRef(item.number)}
           </span>
           <span className="shrink-0">
             <RowLeadLabel lead={lead} />
@@ -220,8 +220,8 @@ export function RowContent({
       </div>
       {/* 番号は、左端の順位の隣には置かない。数字が2つ並ぶと、どちらが何か分からなくなるため。 */}
       {/* 順位と違い、項目を指す名前の一部なので、読み上げにも届ける。広い幅と狭い幅は、display: none で片方だけを出す。 */}
-      <span className="hidden w-12 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
-        {formatWorkItemNumber(item.number)}
+      <span className="hidden w-17 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
+        {workItemRef(item.number)}
       </span>
       {/* 広い幅では、日付の左に、幅の決まった欄として置く。 */}
       {/* 欄は、生きているプロダクトが1つ以上あるときだけ置き、名前がない行(未定)でも場所を取る。 */}

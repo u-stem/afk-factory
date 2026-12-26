@@ -104,9 +104,9 @@ describe("the section of the latest review of the pull request", () => {
 
     expect(sectionOf(lines)).toEqual([
       "PR のレビュー",
-      "  #21 確認待ち・指摘3件 · 2回目 · 12月4日 9:10",
+      "  AFK-21 確認待ち・指摘3件 · 2回目 · 12月4日 9:10",
       "  指摘: MUST 1 · IMO 2",
-      "  指摘3件を #16 の修正に渡しました",
+      "  指摘3件を AFK-16 の修正に渡しました",
       "  概要(引用)",
       "  │ 総評: 直す点が1つある",
       "  全文を読むには: afkctl show 21 --result",
@@ -123,7 +123,7 @@ describe("the section of the latest review of the pull request", () => {
     ]);
 
     expect(sectionOf(lines)).toContain(
-      "  レビューはコードを動かさずに止まりましたが、指摘3件を #16 の修正に渡しました",
+      "  レビューはコードを動かさずに止まりましたが、指摘3件を AFK-16 の修正に渡しました",
     );
   });
 
@@ -138,7 +138,7 @@ describe("the section of the latest review of the pull request", () => {
 
     expect(sectionOf(lines)).toEqual([
       "PR のレビュー",
-      "  #21 レビュー中",
+      "  AFK-21 レビュー中",
       "  レビュー結果はまだありません。",
     ]);
   });
@@ -150,7 +150,7 @@ describe("the section of the latest review of the pull request", () => {
 
     expect(sectionOf(lines)).toEqual([
       "PR のレビュー",
-      "  #21 失敗",
+      "  AFK-21 失敗",
       "  レビュー結果はありません。",
     ]);
   });
@@ -183,7 +183,7 @@ describe("the section of the latest review of the pull request", () => {
 
     expect(sectionOf(lines)).toEqual([
       "PR のレビュー",
-      "  #21 確認待ち・指摘3件 · 1回目 · 12月4日 9:10",
+      "  AFK-21 確認待ち・指摘3件 · 1回目 · 12月4日 9:10",
       "  指摘: MUST 1 · IMO 2",
       "  総評は端末でないため出していません。端末で afkctl show 21 を開いて読んでください",
       "  全文を読むには: afkctl show 21 --result",
@@ -264,7 +264,7 @@ describe("the section of the latest review of the pull request", () => {
 
     expect(sectionOf(lines)).toEqual([
       "PR のレビュー",
-      "  #21 レビュー中",
+      "  AFK-21 レビュー中",
       "  レビュー結果はまだありません。",
     ]);
   });

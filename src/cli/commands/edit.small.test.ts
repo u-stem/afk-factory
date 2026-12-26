@@ -395,7 +395,7 @@ describe("afkctl edit", () => {
 
     expect([result.code, result.stdout, patchBody(result.calls)]).toEqual([
       0,
-      "#16 「新しいタイトル」を更新しました。\n",
+      "AFK-16 「新しいタイトル」を更新しました。\n",
       { title: "新しいタイトル" },
     ]);
   });
@@ -404,7 +404,7 @@ describe("afkctl edit", () => {
     const result = await cli(["edit", "16", "--kind", "不具合"], ROUTES);
 
     expect([result.stdout, patchBody(result.calls)]).toEqual([
-      "#16 「古いタイトル」を更新しました。\n",
+      "AFK-16 「古いタイトル」を更新しました。\n",
       { kind: "bug" },
     ]);
   });
@@ -589,7 +589,7 @@ describe("afkctl edit", () => {
         1,
         false,
         [
-          "afkctl: 開始日時を変えるよう頼みましたが、#16 「古いタイトル」に記録されませんでした。",
+          "afkctl: 開始日時を変えるよう頼みましたが、AFK-16 「古いタイトル」に記録されませんでした。",
           ...remedy,
           "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
           "",
@@ -815,7 +815,7 @@ describe("afkctl edit --recording", () => {
     expect([result.code, result.stderr]).toEqual([
       1,
       [
-        "afkctl: 「録画を残す」を変えるよう頼みましたが、#16 「古いタイトル」に記録されませんでした。",
+        "afkctl: 「録画を残す」を変えるよう頼みましたが、AFK-16 「古いタイトル」に記録されませんでした。",
         "  すぐ保留にするには: afkctl hold 16",
         "  サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
         "",

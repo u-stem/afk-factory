@@ -67,7 +67,7 @@ describe("afkctl mark-issue-seen", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「検索を足す」の元の Issue の変更を確認済みにしました。\n",
+      "AFK-16 「検索を足す」の元の Issue の変更を確認済みにしました。\n",
     ]);
   });
 
@@ -87,7 +87,7 @@ describe("afkctl mark-issue-seen", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「検索を足す」に、確認する元の Issue の変更はありません。\n",
+      "AFK-16 「検索を足す」に、確認する元の Issue の変更はありません。\n",
     ]);
   });
 
@@ -105,7 +105,7 @@ describe("afkctl mark-issue-seen", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: #16 「検索を足す」は、GitHub の Issue から足した項目ではありません。\n  元の Issue の変更を確認できるのは、Issue から足した項目だけです。\n",
+      "afkctl: AFK-16 「検索を足す」は、GitHub の Issue から足した項目ではありません。\n  元の Issue の変更を確認できるのは、Issue から足した項目だけです。\n",
     ]);
   });
 

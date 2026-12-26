@@ -4,6 +4,7 @@ import { type Safe, type SafeText, toSafe } from "@/cli/lib/safe";
 import { excerpt, toOneLine, truncate } from "@/cli/lib/text";
 import type { WorkItemSummary } from "@/shared/api-types";
 import { LIST_MAX_LIMIT } from "@/shared/server-limits";
+import { workItemDigits, workItemRef } from "@/shared/work-item-ref";
 
 // 終わった項目を読む件数。API が受け付ける上限である。
 const FINISHED_LIMIT = LIST_MAX_LIMIT;
@@ -14,8 +15,6 @@ const MIN_PREFIX_LENGTH = 4;
 // 候補の一覧に出すタイトルの幅。
 const CANDIDATE_TITLE_WIDTH = 40;
 
-/** 番号の指定。`3` と `#3` のどちらも受ける。項目と、`afkctl audits` の案が、同じ書き方で番号を指す。 */
-export const NUMBER_REF = /^#?(\d+)$/;
 const ID_PREFIX_REF = /^[0-9a-f-]+$/i;
 const FULL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,7 +27,7 @@ const FULL_ID =
 export class RefFailure extends CliError {}
 
 const REF_HINT =
-  "番号（16 や #16）か、ID の先頭4文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
+  "番号（16 や AFK-16）か、ID の先頭4文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
 
 /** 指された項目。操作に使う欄だけを持つ。 */
 export type ResolvedItem = Safe<
@@ -41,10 +40,8 @@ type ItemRef =
   | { readonly kind: "id"; readonly id: string };
 
 function parseItemRef(text: string): ItemRef {
-  const number = NUMBER_REF.exec(text);
-  if (number?.[1] !== undefined) {
-    return { kind: "number", number: Number(number[1]) };
-  }
+  const digits = workItemDigits(text);
+  if (digits !== undefined) return { kind: "number", number: Number(digits) };
   if (FULL_ID.test(text)) return { kind: "id", id: text.toLowerCase() };
   const compact = text.replaceAll("-", "").toLowerCase();
   if (ID_PREFIX_REF.test(text) && compact.length >= MIN_PREFIX_LENGTH) {
@@ -63,11 +60,11 @@ function matches(item: ResolvedItem, ref: ListRef): boolean {
 }
 
 function describeRef(ref: ItemRef, text: string): string {
-  return ref.kind === "number" ? `番号 ${ref.number}` : `ID ${text}`;
+  return ref.kind === "number" ? workItemRef(ref.number) : `ID ${text}`;
 }
 
 function candidateLine(item: ResolvedItem): string {
-  return `  #${item.number}  ${item.id}  ${truncate(toOneLine(item.title), CANDIDATE_TITLE_WIDTH)}`;
+  return `  ${workItemRef(item.number)}  ${item.id}  ${truncate(toOneLine(item.title), CANDIDATE_TITLE_WIDTH)}`;
 }
 
 // 指された項目の、操作に使う欄。
@@ -233,7 +230,7 @@ export function nameOf(item: {
   readonly number: number;
   readonly title: SafeText;
 }): string {
-  return `#${item.number} 「${toOneLine(item.title)}」`;
+  return `${workItemRef(item.number)} 「${toOneLine(item.title)}」`;
 }
 
 /**

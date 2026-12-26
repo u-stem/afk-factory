@@ -45,7 +45,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「acme/blog#7 のレビュー」の投稿を受け付けました。サーバーが次の回に GitHub へ書きます。\n",
+      "AFK-16 「acme/blog#7 のレビュー」の投稿を受け付けました。サーバーが次の回に GitHub へ書きます。\n",
     ]);
   });
 

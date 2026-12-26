@@ -56,7 +56,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「ログインを直す」を変更不要で完了にしました。\n",
+      "AFK-16 「ログインを直す」を変更不要で完了にしました。\n",
     ]);
   });
 
@@ -105,7 +105,7 @@ describe("afkctl complete-no-change", () => {
       const result = await cli(["complete-no-change", "16"], FROM_ISSUE);
 
       expect(result.stdout).toBe(
-        "#16 「ログインを直す」を変更不要で完了にしました。元の Issue も閉じます。\n",
+        "AFK-16 「ログインを直す」を変更不要で完了にしました。元の Issue も閉じます。\n",
       );
     });
 

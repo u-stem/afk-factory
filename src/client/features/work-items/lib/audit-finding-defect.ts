@@ -13,6 +13,7 @@ import {
   toCauseChoice,
 } from "@/client/features/work-items/lib/work-item-cause";
 import { descriptionTemplate } from "@/shared/description-template";
+import { workItemRef } from "@/shared/work-item-ref";
 
 const SEVERITY_MARKS = ["【重大】", "【中】", "【軽微】"] as const;
 
@@ -279,7 +280,7 @@ export function defectTextOf(
     .slice(0, TITLE_MAX)
     .join("");
   const symptom = [
-    `監査 #${auditNumber} の調査内容の${findingNumber}件目の指摘です。`,
+    `監査 ${workItemRef(auditNumber)} の調査内容の${findingNumber}件目の指摘です。`,
     QUOTE_WARNING,
     "",
     quoted([finding.marked, "", ...finding.body.split("\n")]),
@@ -293,7 +294,7 @@ export function defectTextOf(
     );
   }
   return {
-    title: title === "" ? `監査 #${auditNumber} の指摘` : title,
+    title: title === "" ? `監査 ${workItemRef(auditNumber)} の指摘` : title,
     description: fillTemplate(descriptionTemplate("bug"), sections),
   };
 }
