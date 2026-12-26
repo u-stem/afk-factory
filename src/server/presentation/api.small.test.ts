@@ -9616,6 +9616,22 @@ describe("POST /api/work-items/with-images", () => {
       [],
     ]);
   });
+
+  test("answers 400 when the body cannot be read as multipart", async () => {
+    const response = await createApi(fakeUseCases({})).request(
+      "/api/work-items/with-images",
+      {
+        method: "POST",
+        headers: { ...HOST, "Content-Type": "multipart/form-data; boundary=x" },
+        body: "broken",
+      },
+    );
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "", code: "invalid_type" }] },
+    ]);
+  });
 });
 
 describe("GET /api/work-items/:id/runs/:runId/recording", () => {

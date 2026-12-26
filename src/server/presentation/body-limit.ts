@@ -19,6 +19,11 @@ export function isImageUpload(method: string, url: string): boolean {
 
 type Handler = (request: Request) => Response | Promise<Response>;
 
+// `Bun.serve` のサーバーのうち、idleTimeout を変える口だけ。
+type IdleTimeoutServer = {
+  timeout(request: Request, seconds: number): void;
+};
+
 // Bun.serve が、`maxRequestBodySize` を超えた要求に返す答えと同じにする。
 function tooLarge(): Response {
   return new Response(null, { status: 413 });
@@ -55,7 +60,7 @@ async function readUpTo(
  * - 長さが分からない本文は、上限まで読む。超えれば 413 を返し、収まれば、読んだ本文で要求を組み直して渡す
  *
  * @returns `limit` は、入口の処理を包む関数。
- *   `originalOf` は、組み直した要求から、元の要求を引く関数。`server.timeout` は、Bun が渡した要求にしか効かないため。組み直していなければ、渡した要求を返す。
+ *   `liftIdleTimeout` は、入口が受けた要求の idleTimeout を外す関数。`server.timeout` は、Bun が渡した要求にしか効かないので、組み直した要求なら、元の要求を渡す。
  */
 export function createBodyLimit() {
   const originals = new WeakMap<Request, Request>();
@@ -97,7 +102,7 @@ export function createBodyLimit() {
 
   return {
     limit,
-    originalOf: (request: Request): Request =>
-      originals.get(request) ?? request,
+    liftIdleTimeout: (server: IdleTimeoutServer, request: Request): void =>
+      server.timeout(originals.get(request) ?? request, 0),
   };
 }

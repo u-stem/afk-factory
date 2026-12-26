@@ -2923,14 +2923,13 @@ const apiUseCases: ApiUseCases = {
 const authorize = openAccess
   ? undefined
   : (token: string) => accessKey !== undefined && sameToken(token, accessKey);
-// 画像を受けない入口の、本文の上限。長さの分からない要求は組み直すので、idleTimeout を外すときは、元の要求を引く。
+// 画像を受けない入口の、本文の上限。長さの分からない要求は組み直すので、idleTimeout も、これを通して外す。
 const bodyLimit = createBodyLimit();
 // 長く待つ要求だけ、検査と鍵の確かめを通った後に、idleTimeout を外す(`createApi`)。`server` は、下で待ち受けを始めた後に読む。
 // 待つ長さは、gh を止める `GH_LIMITS` の `list.timeoutMs` と `timeoutMs`、`du` を止める `WORKSPACE_USAGE_TIMEOUT_MS` などが決める。
 const api = createApi(apiUseCases, {
   authorize,
-  liftIdleTimeout: (request) =>
-    server.timeout(bodyLimit.originalOf(request), 0),
+  liftIdleTimeout: (request) => bodyLimit.liftIdleTimeout(server, request),
   // 状態を変える要求を、答えを返し終えるまで、動いているものとして数える。
   inFlight: inFlightWork,
   logError: errorLogOf("api").logError,
@@ -2994,8 +2993,7 @@ const mcp = createMcp(
   },
   {
     authorize,
-    liftIdleTimeout: (request) =>
-      server.timeout(bodyLimit.originalOf(request), 0),
+    liftIdleTimeout: (request) => bodyLimit.liftIdleTimeout(server, request),
     version: reportedVersion,
     logError: errorLogOf("mcp").logError,
   },
@@ -3017,8 +3015,7 @@ const agentMcp = createAgentMcp(
     nextNonce: () => uuidV7IdGenerator.generate(),
   },
   {
-    liftIdleTimeout: (request) =>
-      server.timeout(bodyLimit.originalOf(request), 0),
+    liftIdleTimeout: (request) => bodyLimit.liftIdleTimeout(server, request),
     version: reportedVersion,
     logError: errorLogOf("agent_mcp").logError,
   },

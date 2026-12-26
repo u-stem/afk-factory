@@ -149,23 +149,29 @@ describe("createBodyLimit", () => {
     ).toEqual([[`${URL_BASE}/mcp`, "PUT", "Bearer key", true]]);
   });
 
-  test("gives back the original of a request that it built again", async () => {
-    const { limit, originalOf } = createBodyLimit();
-    const { request } = unsized([1]);
-    const originals: Request[] = [];
-    await limit((given) => {
-      originals.push(originalOf(given));
-      return new Response();
-    })(request);
+  // `server.timeout` は、Bun が渡した要求にしか効かない。組み直した要求を渡しても、例外にならず、何も起きない。
+  test.each([
+    ["built again", unsized([1]).request],
+    ["passed as it is", sized(1)],
+  ])(
+    "lifts the idle timeout of the request that came from the server (%s)",
+    async (_case, request) => {
+      const { limit, liftIdleTimeout } = createBodyLimit();
+      const lifted: { request: Request; seconds: number }[] = [];
+      const server = {
+        timeout: (given: Request, seconds: number) => {
+          lifted.push({ request: given, seconds });
+        },
+      };
+      await limit((given) => {
+        liftIdleTimeout(server, given);
+        return new Response();
+      })(request);
 
-    expect(originals[0]).toBe(request);
-  });
-
-  test("gives back a request that it did not build", () => {
-    const request = sized(1);
-
-    expect(createBodyLimit().originalOf(request)).toBe(request);
-  });
+      expect(lifted.map(({ seconds }) => seconds)).toEqual([0]);
+      expect(lifted[0]?.request).toBe(request);
+    },
+  );
 });
 
 test.each([

@@ -799,7 +799,7 @@ describe("the entries of a real server and the access key", () => {
     },
   );
 
-  // 長く待つ要求は、組み直した要求から元の要求を引いて、idleTimeout を外す。
+  // 長さを名乗らない要求は、読んだ本文で組み直して渡す。組み直しても、本文とヘッダーが入口に届くことを確かめる。
   test("answers a small request that does not tell its length", async () => {
     const response = await fetch(`${url}mcp`, {
       method: "POST",
