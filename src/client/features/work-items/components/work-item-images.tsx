@@ -33,8 +33,8 @@ import { LoadFailed } from "@/client/features/work-items/components/load-failed"
 import { useRemoveWorkItemImage } from "@/client/features/work-items/hooks/use-remove-work-item-image";
 import { useWorkItemImage } from "@/client/features/work-items/hooks/use-work-item-image";
 import {
-  IMAGE_LOAD_FAILED_TEXT,
   imageFailuresText,
+  imageLoadFailedText,
   imageName,
 } from "@/client/features/work-items/lib/work-item-images";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
@@ -342,6 +342,7 @@ function ImageEntry({
   const [confirming, setConfirming] = useState(false);
   const confirmedRef = useRef(false);
   const entryRef = useRef<HTMLLIElement>(null);
+  const failedTextId = useId();
   const removeRef = useRef<HTMLButtonElement>(null);
   // 外すのは、確認が閉じ終えてからにする(`ReadyImage` と同じ理由)。
   const handleClosed = () => {
@@ -359,7 +360,8 @@ function ImageEntry({
       {image.kind === "loading" && <LoadingImage />}
       {image.kind === "failed" && (
         <LoadFailed
-          text={IMAGE_LOAD_FAILED_TEXT}
+          text={imageLoadFailedText(name)}
+          textId={failedTextId}
           reloading={image.reloading}
           onReload={reload}
         >
@@ -373,6 +375,7 @@ function ImageEntry({
               ref={removeRef}
               type="button"
               aria-haspopup="dialog"
+              aria-describedby={failedTextId}
               onClick={() => setConfirming(true)}
               {...tapMotion(reduceMotion)}
             >

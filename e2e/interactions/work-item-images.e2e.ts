@@ -145,7 +145,7 @@ test.describe("when an image cannot be read at first", () => {
   }) => {
     await page.route(IMAGE_API, (route) => route.abort(), { times: 1 });
     await openItem(page);
-    const failure = page.getByText("画像を読み込めませんでした");
+    const failure = page.getByText(/^画像\dを読み込めませんでした$/);
     await expect(failure).toBeVisible();
 
     await page.getByRole("button", { name: "再読み込み" }).press("Enter");
@@ -165,7 +165,7 @@ test.describe("when an image cannot be read at first", () => {
     page,
   }) => {
     const removal = await answerRemovalOfFirst(page);
-    // 最初の画像だけを、いつも読めないことにする。
+    // 最初に読みに来た画像(画像1)だけを、いつも読めないことにする。
     let broken = "";
     await page.route(IMAGE_API, async (route) => {
       const url = route.request().url();
@@ -175,8 +175,11 @@ test.describe("when an image cannot be read at first", () => {
         : route.fallback();
     });
     await openItem(page);
-    const failure = page.getByText("画像を読み込めませんでした");
+    const failure = page.getByText("画像1を読み込めませんでした");
     const remove = page.getByRole("button", { name: "この画像を外す" });
+    await expect(remove).toHaveAccessibleDescription(
+      "画像1を読み込めませんでした",
+    );
     const confirm = page.getByRole("alertdialog", {
       name: "画像1を外しますか？",
     });
