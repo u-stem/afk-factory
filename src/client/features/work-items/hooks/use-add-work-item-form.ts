@@ -492,6 +492,7 @@ export function useAddWorkItemForm(
             submitted,
             currentImages: attached.current(),
             submittedImages,
+            discardsImages: seeded,
             aliveProductIds,
           });
           if (outcome !== "adopt") {

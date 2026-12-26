@@ -155,6 +155,7 @@ type EarlierAddOutcome = "adopt" | "clearDraft" | "keep";
  * @param state.submitted 追加した入力。
  * @param state.currentImages 今付けている画像。並びは、付けた順。
  * @param state.submittedImages 追加した画像。同じ画像は、`currentImages` と同じオブジェクトであること。
+ * @param state.discardsImages 閉じると画像を捨てるダイアログか。真なら、今の画像が0枚のとき、捨てただけとみなし、画像を比べない。
  * @param state.aliveProductIds 生きているプロダクトの ID。
  * @returns 開いていて、入力が追加した入力のままなら `adopt`。
  *   そうでなく、下書きが追加した入力のままなら `clearDraft`。どちらでもなければ `keep`。
@@ -166,12 +167,15 @@ export function judgeEarlierAdd(state: {
   submitted: AddFormValues;
   currentImages: readonly unknown[];
   submittedImages: readonly unknown[];
+  discardsImages: boolean;
   aliveProductIds: ReadonlySet<string>;
 }): EarlierAddOutcome {
   const { currentImages, submittedImages } = state;
+  const onlyDiscarded = state.discardsImages && currentImages.length === 0;
   if (
-    currentImages.length !== submittedImages.length ||
-    currentImages.some((image, index) => image !== submittedImages[index])
+    !onlyDiscarded &&
+    (currentImages.length !== submittedImages.length ||
+      currentImages.some((image, index) => image !== submittedImages[index]))
   ) {
     return "keep";
   }
