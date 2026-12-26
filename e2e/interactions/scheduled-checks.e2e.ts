@@ -747,8 +747,9 @@ test("the list below glides on a narrow screen when the run button goes and come
     }),
   );
   await openList(page, factory.url);
-  const button = rowOf(page, "行末の空白").getByRole("button", {
-    name: "すぐに流す",
+  // 縮む間のボタンは、役割で探すと数えない(aria-hidden)。外れるまで待てるよう、文で探す。
+  const button = rowOf(page, "行末の空白").getByText("すぐに流す", {
+    exact: true,
   });
   await expect(button).toBeVisible();
   const below = page.getByRole("heading", {
@@ -803,7 +804,10 @@ test("the list below glides when the notice of a changed command goes away in pl
   await row
     .getByRole("button", { name: "新しいコマンドを認める" })
     .press("Enter");
-  await expect(notice).toHaveCount(0, { timeout: 20_000 });
+  // 縮む間の帯は、役割で探すと数えない(aria-hidden)。外れるまで待てるよう、中の文で待つ。
+  await expect(row.getByText("前に認めたコマンド")).toHaveCount(0, {
+    timeout: 20_000,
+  });
   expectGlide(await stopLeaving());
   // 消えたボタンのフォーカスを、行の名前が受ける。
   await expect(toggleOf(row)).toBeFocused();
