@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   createLastGoodLoader,
   createReloadSafeLoader,
+  RECENT_SCREENS,
 } from "@/client/lib/last-good-loader";
-import { RequestFailure } from "@/client/lib/request-failure";
+import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 
 const BLOG = { id: "0190-blog", name: "ブログ" };
 const STORE = { id: "0190-store", name: "ストア" };
@@ -97,17 +98,20 @@ type Report = { routeId: string; stale: boolean };
 type Row = { id: string; name: string };
 
 // 読み方を、入力ごとの結果の列で決める。`"fail"` の番では、要求の失敗を投げる。`"missing"` は、ない項目の答え(null)。
+// `"down"` の番では、サーバーに届かなかった失敗を投げる。`waits` は、つながるのを待った回数。
 function reloadSafe(
-  results: readonly (Row | "fail" | "missing" | Error)[],
+  results: readonly (Row | "fail" | "down" | "missing" | Error)[],
   options: { missing?: boolean } = {},
 ) {
   const reports: Report[] = [];
+  const waits: string[] = [];
   let turn = 0;
   const load = createReloadSafeLoader({
     read: async (_key: string): Promise<Row | null> => {
       const result = results[turn];
       turn += 1;
       if (result === "fail") throw new RequestFailure("Failed to load: 500");
+      if (result === "down") return sendRequest(() => Promise.reject());
       if (result instanceof Error) throw result;
       if (result === "missing" || result === undefined) return null;
       return result;
@@ -117,15 +121,24 @@ function reloadSafe(
       ? {}
       : { isMissing: (value: Row | null) => value === null }),
     report: (routeId, stale) => reports.push({ routeId, stale }),
+    retry: (read) => {
+      waits.push("wait");
+      return read();
+    },
   });
-  return { load, reports };
+  return { load, reports, waits };
 }
 
 const A = { id: "a", name: "ブログ" };
 const B = { id: "b", name: "ストア" };
-const ENTER = { cause: "enter", route: { id: "item" } } as const;
-const STAY = { cause: "stay", route: { id: "item" } } as const;
-const PRELOAD = { cause: "preload", route: { id: "item" } } as const;
+const CONTEXT = {
+  route: { id: "item" },
+  abortController: new AbortController(),
+} as const;
+const ENTER = { ...CONTEXT, cause: "enter" } as const;
+const STAY = { ...CONTEXT, cause: "stay" } as const;
+const PRELOAD = { ...CONTEXT, cause: "preload" } as const;
+const UNREACHABLE = "The request did not reach the server";
 
 describe("createReloadSafeLoader", () => {
   test("returns the value it read", async () => {
@@ -255,6 +268,7 @@ describe("createReloadSafeLoader", () => {
       },
       keyOf: (key) => key,
       report: (routeId, stale) => reports.push({ routeId, stale }),
+      retry: (read) => read(),
     });
     const reload = load("a", STAY);
     await load("b", PRELOAD);
@@ -262,6 +276,122 @@ describe("createReloadSafeLoader", () => {
     await reload;
 
     expect(reports).toEqual([{ routeId: "item", stale: false }]);
+  });
+
+  describe("while the server does not answer", () => {
+    test("opens a screen seen before with what it showed", async () => {
+      const { load } = reloadSafe([A, B, "down"]);
+      await load("a", ENTER);
+      await load("b", STAY);
+
+      expect(await load("a", STAY)).toBe(A);
+    });
+
+    test("reports a screen opened with old content as stale", async () => {
+      const { load, reports } = reloadSafe([A, "down"]);
+      await load("a", ENTER);
+      await load("a", ENTER);
+
+      expect(reports.at(-1)).toEqual({ routeId: "item", stale: true });
+    });
+
+    test("does not wait when it has something to show", async () => {
+      const { load, waits } = reloadSafe([A, "down"]);
+      await load("a", ENTER);
+      await load("a", ENTER);
+
+      expect(waits).toEqual([]);
+    });
+
+    test("waits for the server when the screen was never opened", async () => {
+      const { load } = reloadSafe(["down", A]);
+
+      expect(await load("a", ENTER)).toBe(A);
+    });
+
+    test("reports a screen it waited for as fresh", async () => {
+      const { load, reports } = reloadSafe(["down", A]);
+      await load("a", ENTER);
+
+      expect(reports).toEqual([{ routeId: "item", stale: false }]);
+    });
+
+    test("throws when the wait ends without an answer", async () => {
+      const { load } = reloadSafe(["down", "down"]);
+
+      expect(await failureOf(load("a", ENTER))).toBe(UNREACHABLE);
+    });
+
+    test("does not wait again in the reloads of a screen it gave up on", async () => {
+      // 待つのをやめた後は、画面が、待っていることを伝えている。読み直しのたびに長く待つと、戻ったことに気づくのが遅れる。
+      const { load, waits } = reloadSafe(["down", "down", "down"]);
+      await load("a", ENTER).catch(() => undefined);
+      await load("a", STAY).catch(() => undefined);
+
+      expect(waits).toEqual(["wait"]);
+    });
+
+    test("waits again for another screen after it gave up on one", async () => {
+      const { load, waits } = reloadSafe(["down", "down", "down", B]);
+      await load("a", ENTER).catch(() => undefined);
+      await load("b", STAY);
+
+      expect(waits).toEqual(["wait", "wait"]);
+    });
+
+    test("waits again when the screen it gave up on is opened anew", async () => {
+      const { load, waits } = reloadSafe(["down", "down", "down", A]);
+      await load("a", ENTER).catch(() => undefined);
+      await load("a", ENTER);
+
+      expect(waits).toEqual(["wait", "wait"]);
+    });
+
+    test("opens a screen whose last load the server refused with what it showed before", async () => {
+      const { load } = reloadSafe([A, "fail", "down"]);
+      await load("a", ENTER);
+      await load("a", ENTER).catch(() => undefined);
+
+      expect(await load("a", STAY)).toBe(A);
+    });
+
+    test("forgets what a later load could not read", async () => {
+      // 形が合わなくなった項目を、前の内容で隠さない。
+      const { load } = reloadSafe([A, new SyntaxError("bad"), "down", "down"]);
+      await load("a", ENTER);
+      await load("a", STAY).catch(() => undefined);
+
+      expect(await failureOf(load("a", ENTER))).toBe(UNREACHABLE);
+    });
+
+    test("forgets the screens opened longest ago", async () => {
+      const { load } = reloadSafe([
+        ...Array.from({ length: RECENT_SCREENS + 1 }, () => A),
+        "down",
+        "down",
+      ]);
+      for (let index = 0; index <= RECENT_SCREENS; index += 1) {
+        await load(String(index), ENTER);
+      }
+
+      expect(await failureOf(load("0", ENTER))).toBe(UNREACHABLE);
+    });
+
+    test("keeps a screen opened again longer than the ones opened after it", async () => {
+      const { load } = reloadSafe([
+        ...Array.from({ length: RECENT_SCREENS }, () => B),
+        A,
+        B,
+        "down",
+      ]);
+      for (let index = 0; index < RECENT_SCREENS; index += 1) {
+        await load(String(index), ENTER);
+      }
+      await load("0", ENTER);
+      await load("new", ENTER);
+
+      expect(await load("0", ENTER)).toBe(A);
+    });
   });
 
   describe("a missing item", () => {
@@ -301,6 +431,7 @@ describe("createReloadSafeLoader", () => {
         },
         keyOf: (key) => key,
         report: () => undefined,
+        retry: (read) => read(),
       });
       const first = load("a", STAY);
       await load("b", STAY);
@@ -322,6 +453,7 @@ describe("createReloadSafeLoader", () => {
         },
         keyOf: (key) => key,
         report: () => undefined,
+        retry: (read) => read(),
       });
       const first = load("a", STAY);
       await load("a", STAY);
@@ -342,6 +474,7 @@ describe("createReloadSafeLoader", () => {
         },
         keyOf: (key) => key,
         report: (routeId, stale) => reports.push({ routeId, stale }),
+        retry: (read) => read(),
       });
       const first = load("a", STAY);
       await load("b", STAY);
@@ -363,6 +496,7 @@ describe("createReloadSafeLoader", () => {
         },
         keyOf: (key) => key,
         report: (routeId, stale) => reports.push({ routeId, stale }),
+        retry: (read) => read(),
       });
       await load("a", STAY);
       const older = load("a", STAY);
@@ -384,6 +518,7 @@ describe("createReloadSafeLoader", () => {
         },
         keyOf: (key) => key,
         report: (routeId, stale) => reports.push({ routeId, stale }),
+        retry: (read) => read(),
       });
       const first = load("a", STAY).catch(() => undefined);
       await load("b", STAY);

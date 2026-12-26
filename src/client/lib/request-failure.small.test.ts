@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   isRequestFailure,
+  isServerUnreachable,
   RequestFailure,
   sendRequest,
 } from "@/client/lib/request-failure";
@@ -46,5 +47,21 @@ describe("isRequestFailure", () => {
     ["a thrown string", "boom"],
   ])("is false for %s", (_case, error) => {
     expect(isRequestFailure(error)).toBe(false);
+  });
+});
+
+describe("isServerUnreachable", () => {
+  test("is true when the request did not reach the server", async () => {
+    const error = await sendRequest(async () => {
+      throw new TypeError("Failed to fetch");
+    }).catch((caught: unknown) => caught);
+
+    expect(isServerUnreachable(error)).toBe(true);
+  });
+
+  test("is false when the server answered with a failure", () => {
+    expect(isServerUnreachable(new RequestFailure("Failed to load: 500"))).toBe(
+      false,
+    );
   });
 });
