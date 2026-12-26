@@ -98,7 +98,31 @@ describe("splitActionsForBar", () => {
   ] satisfies [ItemAction[], ItemAction[], ItemAction[]][])(
     "keeps at most two in the bar and moves the rest to the menu (%p)",
     (actions, bar, overflow) => {
-      expect(splitActionsForBar(actions)).toEqual({ bar, overflow });
+      expect(splitActionsForBar(actions, false)).toEqual({ bar, overflow });
+    },
+  );
+
+  test.each([
+    [
+      ["requestChanges", "closeAndCancel", "closeAndRetry"],
+      ["requestChanges"],
+      ["closeAndCancel", "closeAndRetry"],
+    ],
+    [
+      ["closeAndRetry", "closeAndCancel"],
+      ["closeAndRetry"],
+      ["closeAndCancel"],
+    ],
+    [["requestChanges", "withdraw"], ["requestChanges"], ["withdraw"]],
+    [["confirm", "retry"], ["confirm"], ["retry"]],
+    [["pause", "cancel"], ["pause"], ["cancel"]],
+    [["cancel"], [], ["cancel"]],
+    [["hold"], ["hold"], []],
+    [[], [], []],
+  ] satisfies [ItemAction[], ItemAction[], ItemAction[]][])(
+    "keeps only the main action in a compact bar (%p)",
+    (actions, bar, overflow) => {
+      expect(splitActionsForBar(actions, true)).toEqual({ bar, overflow });
     },
   );
 });

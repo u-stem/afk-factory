@@ -534,8 +534,7 @@ function EntryRowView({
     // `data-log-entry` は、リンクで着いたとき、最後の文へ移る先(`revealTargetOf`)を見つける印である。
     <m.li
       data-log-entry={entry.id}
-      // 上の余白(`scroll-mt-6`)は、リンクで着いたとき、文の上端が画面の上端に付かないようにする(調査結果の見出しと同じ)。
-      className="-mx-2 scroll-mt-6 overflow-clip px-2"
+      className="-mx-2 overflow-clip px-2"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}

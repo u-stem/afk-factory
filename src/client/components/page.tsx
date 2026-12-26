@@ -1,15 +1,21 @@
-import type { ReactNode } from "react";
+import { AnimatePresence, m } from "motion/react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { BackLink } from "@/client/components/back-link";
-import { useHeaderSlot } from "@/client/components/header-slot";
+import {
+  HEADER_HEIGHT_PX,
+  useHeaderSlot,
+} from "@/client/components/header-slot";
 import {
   type PageCommandGroup,
   useProvidePageCommands,
 } from "@/client/components/page-commands";
 import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
+import { useScrolledUnder } from "@/client/hooks/use-scrolled-under";
 import type { ScreenLink } from "@/client/lib/back-target";
+import { SELECTION_FADE } from "@/client/lib/motion";
 
 /**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
@@ -30,6 +36,8 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * `back` を渡すと、アプリの枠の上の帯の左端に「戻る」(`BackLink`)を、ポータルで描く。
  * `toolbar` を渡すと、上の帯の右端に、ポータルで描く。
  * どちらも中身は画面の部品の木に残るので、状態とイベントは画面の部品が持つ。
+ * `barTitle` を渡すと、上の帯が画面の上に留まり、見出しが帯の下に隠れた後だけ、帯の「戻る」と操作の間に出る。
+ * 長い本文を読んでいる途中でも、何の画面かを見失わず、操作まで戻らずに済むようにするため。
  * 読み上げの順は、帯、見出し、本文になる。
  *
  * `tabs` を渡すと、見出しの下、本文の上にタブの並び(`PageTabs`)を置く。`aside` があるときは、本文の列の上に置く。
@@ -40,6 +48,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * @param compactBack true なら、狭い幅(sm 未満)で「戻る」を矢印だけにする。上の帯の右端に操作が多く、収まらない画面で使う。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
+ * @param barTitle 見出しが隠れた後に、上の帯に出す1行。見出しと同じことを言うものにする。読み上げからは外す。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
@@ -50,6 +59,7 @@ export function Page({
   compactBack = false,
   title,
   titleNote,
+  barTitle,
   aside,
   toolbar,
   tabs,
@@ -60,6 +70,7 @@ export function Page({
   compactBack?: boolean;
   title: string;
   titleNote?: ReactNode;
+  barTitle?: ReactNode;
   aside?: ReactNode;
   toolbar?: ReactNode;
   tabs?: ReactNode;
@@ -69,6 +80,7 @@ export function Page({
   useDocumentTitle(title);
   const startSlot = useHeaderSlot("start");
   const endSlot = useHeaderSlot("end");
+  const heading = useRef<HTMLHeadingElement>(null);
   useProvidePageCommands(commands);
 
   return (
@@ -81,6 +93,9 @@ export function Page({
           <BackLink parent={back} compact={compactBack} />,
           startSlot,
         )}
+      {barTitle !== undefined && (
+        <PinnedBarTitle heading={heading}>{barTitle}</PinnedBarTitle>
+      )}
       {toolbar !== undefined &&
         endSlot !== null &&
         createPortal(toolbar, endSlot)}
@@ -97,6 +112,7 @@ export function Page({
         {/* 見出しの行には、見出しだけを置く。画面の操作は、上の帯の右(`toolbar`)に置く。 */}
         <div className="flex flex-col-reverse gap-2.5">
           <h1
+            ref={heading}
             tabIndex={-1}
             className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
           >
@@ -107,10 +123,11 @@ export function Page({
         {aside !== undefined && (
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。
           // 中身は線の内側で、スクロールしても見える位置に留める。
+          // 留める位置(`top-16`)は、開いたときの位置と同じで、上の帯のすぐ下である。読み進めても、欄が動かないようにするため。
           // 中身の最初の行は、見出しに添える1行(`titleNote`)より高いので、少し上げて、縦の中央をそろえる。
           // 狭い幅では、欄の下に区切り線を引かない。すぐ下のタブの並びの下線と、2本並ぶため。
           <div className="mt-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-l @3xl:pl-6">
-            <div className="@3xl:sticky @3xl:top-6 @3xl:-mt-px">{aside}</div>
+            <div className="@3xl:sticky @3xl:top-16 @3xl:-mt-px">{aside}</div>
           </div>
         )}
         <div
@@ -126,5 +143,40 @@ export function Page({
         </div>
       </div>
     </div>
+  );
+}
+
+// 上の帯を画面の上に留め(`data-pins-header`、`HeaderBar`)、見出しが帯の下に隠れた後だけ、題を出す。
+// 見出しと同じことを言うので、読み上げからは外す。
+function PinnedBarTitle({
+  heading,
+  children,
+}: {
+  heading: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  const slot = useHeaderSlot("title");
+  const headingHidden = useScrolledUnder(heading, HEADER_HEIGHT_PX);
+  if (slot === null) return null;
+  return createPortal(
+    <div
+      aria-hidden
+      data-pins-header={headingHidden ? "title" : ""}
+      className="px-2"
+    >
+      <AnimatePresence initial={false}>
+        {headingHidden && (
+          <m.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={SELECTION_FADE}
+          >
+            {children}
+          </m.div>
+        )}
+      </AnimatePresence>
+    </div>,
+    slot,
   );
 }

@@ -227,25 +227,40 @@ export function itemActionsOf(
   }
 }
 
-// 帯に並べる操作の数の上限。狭い幅(320px)でも、「編集」と「…」と並べて1行に収まる数である。
+// 帯に並べる操作の数の上限。
 const BAR_CAPACITY = 2;
+
+/**
+ * 帯の操作を詰める幅(Tailwind の `sm` 未満)のメディアクエリ。
+ *
+ * メニューの中身が変わるので、CSS で隠さずに、描く操作を替える。
+ */
+export const COMPACT_BAR_QUERY = "(width < 40rem)";
 
 /**
  * 操作の並びを、帯に置く分と、「…」のメニューへ移す分に分ける。
  *
  * 帯には、並びの先頭から2つまでを置く。「中止」が並びにあるときは、2つのうちの右端になる(`itemActionsOf`)。
+ * 狭い幅では、先頭の1つだけを置く。先頭が「中止」なら、それも置かない。進める操作だけが、文字で目に入るようにするため。
  * 収まらない分は、並びの順のまま、メニューに置く。
  *
  * @param actions 操作。並べる順(`itemActionsOf`)。
+ * @param compact 狭い幅か(`COMPACT_BAR_QUERY`)。
  * @returns 帯に置く操作と、メニューに置く操作。
  */
-export function splitActionsForBar(actions: readonly ItemAction[]): {
+export function splitActionsForBar(
+  actions: readonly ItemAction[],
+  compact: boolean,
+): {
   readonly bar: readonly ItemAction[];
   readonly overflow: readonly ItemAction[];
 } {
+  const capacity = compact
+    ? actions.slice(0, 1).filter((action) => !isCancelAction(action)).length
+    : BAR_CAPACITY;
   return {
-    bar: actions.slice(0, BAR_CAPACITY),
-    overflow: actions.slice(BAR_CAPACITY),
+    bar: actions.slice(0, capacity),
+    overflow: actions.slice(capacity),
   };
 }
 

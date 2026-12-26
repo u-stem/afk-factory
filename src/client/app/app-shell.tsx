@@ -19,6 +19,7 @@ import { ShellSwitchesProvider } from "@/client/app/shell-switches";
 import { AppSidebar } from "@/client/components/app-sidebar";
 import { CommandPalette } from "@/client/components/command-palette";
 import {
+  HeaderBar,
   HeaderSlot,
   HeaderSlotProvider,
 } from "@/client/components/header-slot";
@@ -323,15 +324,16 @@ export function AppShell() {
               <FactoryNotice factory={factory} />
               {/* 画面は、帯の左端に「戻る」(`Page` の `back`)を、右端に操作(`Page` の `toolbar`)を置ける。 */}
               <HeaderSlotProvider>
-                <header className="flex h-14 shrink-0 items-center px-3">
+                <HeaderBar>
                   <HeaderSlot side="start" />
                   {/* スマホの幅で、戻る先のない画面(左端の置き場が空)にだけ出す。戻る先のある画面では「戻る」を置く(iOS と同じ)。 */}
                   <SidebarOpenButton
                     ref={drawerTrigger}
                     className="hidden max-md:peer-empty/header-start:inline-flex"
                   />
+                  <HeaderSlot side="title" />
                   <HeaderSlot side="end" />
-                </header>
+                </HeaderBar>
                 {/* 見出し(h1)は、各画面が1つずつ持つ。 */}
                 <Outlet />
               </HeaderSlotProvider>

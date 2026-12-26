@@ -14,6 +14,7 @@ import {
   focusCurrentAction,
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
+import { DetailBarTitle } from "@/client/features/work-items/components/detail-bar-title";
 import { ChildrenSection } from "@/client/features/work-items/components/detail-children-section";
 import { DefectSections } from "@/client/features/work-items/components/detail-defect-sections";
 import { DetailDialogs } from "@/client/features/work-items/components/detail-dialogs";
@@ -227,7 +228,7 @@ function WorkItemDetailView({
     tab: listTab,
     backHref: back.href,
   });
-  const { controls, starts, actions, bar, overflow, confirmWithdraw } =
+  const { controls, starts, actions, bar, overflow, compact, confirmWithdraw } =
     useDetailActions(item, run, dialogs);
   // 監査の操作。「…」のメニューと ⌘K が共有する。
   const audit = useAuditCommand(item);
@@ -274,15 +275,16 @@ function WorkItemDetailView({
     <>
       <Page
         back={parent}
-        // 状態の操作(帯には最大2つ)、「編集」、「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
+        // 状態の操作、「…」と、スクロールの後の状態のラベルを、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
         compactBack
         title={item.title}
         titleNote={
           <DetailTitleNote item={item} progress={progress} now={now} />
         }
+        barTitle={<DetailBarTitle item={item} />}
         aside={
           // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄の高さが画面を超えたときは、目次だけを欄の中で流す。
-          <div className="flex flex-col @3xl:max-h-[calc(100svh-3.25rem)]">
+          <div className="flex flex-col @3xl:max-h-[calc(100svh-5.75rem)]">
             <div className="shrink-0">
               <DetailProperties
                 item={item}
@@ -307,6 +309,7 @@ function WorkItemDetailView({
           <DetailToolbar
             bar={bar}
             overflow={overflow}
+            compact={compact}
             controls={controls}
             starts={starts}
             groupRef={actionsGroup}
