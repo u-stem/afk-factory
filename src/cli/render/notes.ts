@@ -69,6 +69,8 @@ export function rowNote(
     CancelReasonField & {
       /** 開始日時。待たないなら null。 */
       readonly startAfter: WorkItemSummary["startAfter"];
+      /** 前のサブ項目を待つサブ項目を、今止めている項目の番号。あれば、行は、どの項目を待っているかを言う。 */
+      readonly blockedBy?: WorkItemSummary["blockedBy"] | undefined;
       /** 続きを止めているファクトリー全体の理由。あれば、行は、枠のことではなく、その理由を言う。 */
       readonly continuationWait?: WorkItemSummary["continuationWait"];
       /** 確認待ちのレビューが、指摘の修正を待っているか。待っていれば、行は待っているものを言う。 */

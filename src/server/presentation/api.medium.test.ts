@@ -1305,6 +1305,7 @@ describe("assembled API", () => {
         splitChild: false,
         split: null,
         parent: null,
+        siblingBlocks: null,
         children: [],
         childrenProgress: null,
         issue: null,
@@ -1510,6 +1511,7 @@ describe("assembled API", () => {
           approvedDigest: "digest-1",
         },
         parent: null,
+        siblingBlocks: null,
         children: [
           {
             id: firstId,
@@ -1541,6 +1543,8 @@ describe("assembled API", () => {
           title: "Add a work item",
           status: "awaiting_children",
           order: 2,
+        },
+        siblingBlocks: {
           blockedBy: [
             {
               id: firstId,

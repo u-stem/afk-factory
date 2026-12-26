@@ -358,7 +358,7 @@ export type ChildState = {
 };
 
 // サブ項目の PR がマージされていて、ごみ箱にないか。
-const merged = (child: ChildState): boolean =>
+const isMerged = (child: ChildState): boolean =>
   !child.deleted && MERGED_STATUSES.some((status) => status === child.status);
 
 // サブ項目が、着手を待っているか。保留も、解けば着手を待つので含める。
@@ -388,7 +388,7 @@ export function predecessorsMerged(
   siblings: readonly (Pick<SplitChild, "order"> & ChildState)[],
 ): boolean {
   return siblings.every(
-    (sibling) => !child.dependsOn.includes(sibling.order) || merged(sibling),
+    (sibling) => !child.dependsOn.includes(sibling.order) || isMerged(sibling),
   );
 }
 
@@ -396,7 +396,7 @@ export function predecessorsMerged(
  * 分けたサブ項目を、今、どのサブ項目が止めているかと、どのサブ項目を止めているかを答える。
  *
  * 止まっているのは、着手を待つサブ項目(着手待ちと保留)のうち、前のサブ項目の PR が1つでもマージされていないもの(`predecessorsMerged`)である。
- * 止まっていなければ、どちらも空である。止めていたものがすべてマージされると、消える。
+ * `blockedBy` は、このサブ項目が止まっていなければ空である。`blocking` は、このサブ項目の PR がマージされると空になる。
  *
  * @param child 確かめるサブ項目。
  * @param siblings 同じ親のサブ項目のうち、完全に消していないもののすべて。
@@ -416,9 +416,9 @@ export function siblingBlocksOf<
     blockedBy: blocked
       ? siblings
           .filter(({ order }) => child.dependsOn.includes(order))
-          .map((sibling) => ({ ...sibling, merged: merged(sibling) }))
+          .map((sibling) => ({ ...sibling, merged: isMerged(sibling) }))
       : [],
-    blocking: merged(child)
+    blocking: isMerged(child)
       ? []
       : siblings.filter(
           (sibling) =>

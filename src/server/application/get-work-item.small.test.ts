@@ -552,6 +552,7 @@ describe("createGetWorkItem", () => {
       splitParent: false,
       split: null,
       parent: null,
+      siblingBlocks: null,
       children: [],
       childrenProgress: null,
       changeRequest: null,
@@ -2351,11 +2352,18 @@ describe("an investigation", () => {
     expect(getWorkItem("id-1")).toMatchObject({
       split: null,
       children: [],
+      siblingBlocks: null,
     });
   });
 
-  test("gives the parent, and what blocks the child and what it blocks, for a child", () => {
-    const parent = { ...ITEM, id: "id-2", number: 2, title: "Parent" };
+  describe("a child that was split from a design", () => {
+    const PARENT: WorkItem = {
+      ...ITEM,
+      id: "id-2",
+      number: 2,
+      title: "Parent",
+      status: "awaiting_children",
+    };
     const sibling = (
       order: number,
       status: WorkItem["status"],
@@ -2369,57 +2377,75 @@ describe("an investigation", () => {
       dependsOn,
       deleted: false,
     });
-    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      others: [{ ...parent, status: "awaiting_children" }],
-      splitChild: {
-        childId: "id-1",
-        parentId: "id-2",
-        order: 2,
-        dependsOn: [1],
-        criteria: [3],
-      },
-      childLinks: [
-        sibling(1, "in_review", []),
-        { ...sibling(2, "todo", [1]), id: "id-1" },
-        sibling(3, "todo", [2]),
-      ],
-    });
-
-    expect(getWorkItem("id-1")?.parent).toEqual({
-      id: "id-2",
-      number: 2,
-      title: "Parent",
-      status: "awaiting_children",
-      order: 2,
-      blockedBy: [
-        {
-          id: "child-1",
-          number: 11,
-          title: "Child 1",
-          status: "in_review",
-          deleted: false,
-          merged: false,
+    // 3つに分けたうちの、2つ目のサブ項目。前のサブ項目を待ち、後ろのサブ項目を待たせている。
+    // 保存先の `findById` は、ごみ箱の項目も返さないので、親を渡さなければ、ごみ箱の親と同じに読む。
+    const child = (others: readonly WorkItem[]) =>
+      setUp(ITEM, undefined, null, undefined, [], {
+        others,
+        splitChild: {
+          childId: "id-1",
+          parentId: "id-2",
+          order: 2,
+          dependsOn: [1],
+          criteria: [3],
         },
-      ],
-      blocking: [
-        { id: "child-3", number: 13, title: "Child 3", status: "todo" },
-      ],
-    });
-  });
+        childLinks: [
+          sibling(1, "in_review", []),
+          { ...sibling(2, "todo", [1]), id: "id-1" },
+          sibling(3, "todo", [2]),
+        ],
+      })("id-1");
 
-  test("gives no parent when the parent is deleted, also when it is only in the trash", () => {
-    // 保存先の `findById` は、ごみ箱の項目も返さないので、見つからない親と同じに読む。
-    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      splitChild: {
-        childId: "id-1",
-        parentId: "id-2",
-        order: 1,
-        dependsOn: [],
-        criteria: [1],
-      },
+    test("has a link to the parent, with the order of the child", () => {
+      expect(child([PARENT])?.parent).toEqual({
+        id: "id-2",
+        number: 2,
+        title: "Parent",
+        status: "awaiting_children",
+        order: 2,
+      });
     });
 
-    expect(getWorkItem("id-1")?.parent).toBeNull();
+    test("has no parent when the parent is deleted, also when it is only in the trash", () => {
+      expect(child([])?.parent).toBeNull();
+    });
+
+    test("is read as an item that was not split when the parent does not list it", () => {
+      const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+        others: [PARENT],
+        splitChild: {
+          childId: "id-1",
+          parentId: "id-2",
+          order: 2,
+          dependsOn: [1],
+          criteria: [3],
+        },
+        childLinks: [sibling(1, "in_review", [])],
+      });
+
+      expect(getWorkItem("id-1")).toMatchObject({
+        parent: null,
+        siblingBlocks: null,
+      });
+    });
+
+    test("tells what blocks it and what it blocks, also when the parent is deleted", () => {
+      expect(child([])?.siblingBlocks).toEqual({
+        blockedBy: [
+          {
+            id: "child-1",
+            number: 11,
+            title: "Child 1",
+            status: "in_review",
+            deleted: false,
+            merged: false,
+          },
+        ],
+        blocking: [
+          { id: "child-3", number: 13, title: "Child 3", status: "todo" },
+        ],
+      });
+    });
   });
 
   test("gives no run to confirm when the run has no report", () => {

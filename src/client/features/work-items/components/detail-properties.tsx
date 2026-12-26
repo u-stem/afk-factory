@@ -96,7 +96,7 @@ function StartAfterProperty({
 }
 
 type SiblingLink = Omit<
-  NonNullable<WorkItemDetail["parent"]>["blockedBy"][number],
+  NonNullable<WorkItemDetail["siblingBlocks"]>["blockedBy"][number],
   "deleted" | "merged"
 > & { readonly deleted?: boolean };
 
@@ -154,11 +154,13 @@ function SiblingsProperty({
   );
 }
 
-// 分けたサブ項目の、今止まっている理由と、止めている相手の行。止まっていなければ出さない。
+// 分けたサブ項目を、今止めている項目と、このサブ項目が止めている項目の行。それぞれ、なければ出さない。
 // マージが進むと読み直しで消えるので、行は高さごと動かす。
-function BlockProperties({ parent }: Pick<WorkItemDetail, "parent">) {
-  const blockedBy = parent?.blockedBy ?? [];
-  const blocking = parent?.blocking ?? [];
+function BlockProperties({
+  siblingBlocks,
+}: Pick<WorkItemDetail, "siblingBlocks">) {
+  const blockedBy = siblingBlocks?.blockedBy ?? [];
+  const blocking = siblingBlocks?.blocking ?? [];
   return (
     <AnimatePresence initial={false}>
       {blockedBy.length > 0 && (
@@ -353,7 +355,7 @@ export function DetailProperties({
         startAfter={beforeStart ? (item.startAfter ?? null) : null}
         written={written}
       />
-      <BlockProperties parent={item.parent} />
+      <BlockProperties siblingBlocks={item.siblingBlocks} />
       <LinkProperties item={item} pullRequest={pullRequest} />
       <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">

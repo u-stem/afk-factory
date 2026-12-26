@@ -108,6 +108,7 @@ const DETAIL: WorkItemDetail = {
   splitParent: false,
   split: null,
   parent: null,
+  siblingBlocks: null,
   children: [],
   childrenProgress: null,
   pullRequestConflicting: false,
@@ -2331,6 +2332,8 @@ describe("tools/call: results", () => {
           title: "SECRET parent",
           status: "awaiting_children",
           order: 2,
+        },
+        siblingBlocks: {
           blockedBy: [],
           blocking: [
             { id: ID, number: 22, title: "SECRET child", status: "todo" },

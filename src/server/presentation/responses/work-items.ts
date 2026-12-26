@@ -96,6 +96,20 @@ function toLinkResponse(link: WorkItemLink) {
   };
 }
 
+// 分けたサブ項目を今止めている項目と、このサブ項目が止めている項目へのリンク。
+function toSiblingBlocksResponse(blocks: WorkItemDetail["siblingBlocks"]) {
+  return blocks === null
+    ? null
+    : {
+        blockedBy: blocks.blockedBy.map((blocker) => ({
+          ...toLinkResponse(blocker),
+          deleted: blocker.deleted,
+          merged: blocker.merged,
+        })),
+        blocking: blocks.blocking.map(toLinkResponse),
+      };
+}
+
 // 元の Issue が残っていることの知らせ。入れなかった部分の文は、エージェントが書いた文なので、読む側は平文で出す。
 function toLeftoverResponse(leftover: IssueLeftover) {
   return {
@@ -203,20 +217,16 @@ export function toDetailResponse(item: WorkItemDetail) {
             approvedAt: item.split.approvedAt.toISOString(),
             approvedDigest: item.split.approvedDigest,
           },
-    // 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番と、このサブ項目を止めている項目と、止めている相手。画面と CLI が、親と、止めている項目へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には、親の番号だけを出す。
+    // 設計で分けたサブ項目の、親へのリンクと、このサブ項目の順番。画面と CLI が、親へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には、親の番号だけを出す。
     parent:
       item.parent === null
         ? null
         : {
             ...toLinkResponse(item.parent),
             order: item.parent.order,
-            blockedBy: item.parent.blockedBy.map((blocker) => ({
-              ...toLinkResponse(blocker),
-              deleted: blocker.deleted,
-              merged: blocker.merged,
-            })),
-            blocking: item.parent.blocking.map(toLinkResponse),
           },
+    // 設計で分けたサブ項目を、今止めている前のサブ項目と、このサブ項目が止めているサブ項目。画面と CLI が、何を待っているかを出し、その項目へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には出さない。
+    siblingBlocks: toSiblingBlocksResponse(item.siblingBlocks),
     // 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。画面と CLI が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。分けていなければ空。
     children: item.children.map((child) => ({
       ...toLinkResponse(child),

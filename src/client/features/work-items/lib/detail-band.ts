@@ -2,6 +2,7 @@ import type {
   Run,
   WorkItemDetail,
 } from "@/client/features/work-items/api/work-items-api";
+import { unmergedBlockerNumbers } from "@/shared/children-progress-text";
 import { postMergeProblemOfState } from "@/shared/post-merge-text";
 import { changeRequestWaitOf } from "@/shared/request-entry-text";
 import {
@@ -21,7 +22,7 @@ export type BandItem = Pick<
   | "inputRequest"
   | "continuationWait"
   | "postMerge"
-  | "parent"
+  | "siblingBlocks"
 >;
 
 /**
@@ -42,9 +43,7 @@ export function bandFactsOf(
     status: item.status,
     startBlocker: item.startBlocker,
     // 前のサブ項目を待つサブ項目は、帯が、どの項目を待っているかを言う。
-    blockedBy: item.parent?.blockedBy.flatMap(({ number, merged }) =>
-      merged ? [] : [number],
-    ),
+    blockedBy: unmergedBlockerNumbers(item.siblingBlocks),
     run: run ?? null,
     changeRequestQueued: item.changeRequest !== null,
     // 着手する前に、Issue が閉じられて中止になった項目は、帯が、その理由を言う。

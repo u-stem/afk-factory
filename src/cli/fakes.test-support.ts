@@ -326,6 +326,7 @@ export function detail(
     splitChild: false,
     split: null,
     parent: null,
+    siblingBlocks: null,
     children: [],
     childrenProgress: null,
     pullRequestConflicting: false,

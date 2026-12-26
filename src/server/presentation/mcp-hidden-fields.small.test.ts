@@ -169,6 +169,7 @@ const DETAIL: WorkItemDetail = {
   splitParent: false,
   split: null,
   parent: null,
+  siblingBlocks: null,
   children: [],
   childrenProgress: null,
   pullRequestConflicting: false,
@@ -394,6 +395,8 @@ const CASES: readonly Case[] = [
         "A hint for the edit dialog of the screen: the factory never chooses the pattern of a child that was split from a design. The caller reads parentNumber.",
       parent:
         "The link to the parent of a child; the MCP entry returns its number only (parentNumber), and the caller reads the parent with get_work_item.",
+      siblingBlocks:
+        "The links to the siblings that block a child and to the ones that wait for it, for the screen and afkctl; the caller reads predecessor_unmerged in startBlocker, and each sibling through the parent.",
       children:
         "The links to the children of a parent; the MCP entry returns their numbers only (split.childNumbers), and the caller reads each child with get_work_item.",
       childrenProgress:

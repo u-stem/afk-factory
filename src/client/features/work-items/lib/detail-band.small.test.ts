@@ -27,7 +27,7 @@ function bandItem(overrides: Partial<BandItem> = {}): BandItem {
     inputRequest: null,
     continuationWait: null,
     postMerge: null,
-    parent: null,
+    siblingBlocks: null,
     ...overrides,
   };
 }
@@ -200,12 +200,7 @@ describe("bandFactsOf", () => {
       status: "in_review",
       deleted: false,
     } as const;
-    const parent: BandItem["parent"] = {
-      id: "parent",
-      number: 600,
-      title: "Parent",
-      status: "awaiting_children",
-      order: 3,
+    const siblingBlocks: BandItem["siblingBlocks"] = {
       blockedBy: [
         { ...sibling, number: 601, merged: true },
         { ...sibling, number: 602, merged: false },
@@ -213,9 +208,13 @@ describe("bandFactsOf", () => {
       blocking: [],
     };
 
-    expect(bandFactsOf(bandItem({ parent }), undefined).blockedBy).toEqual([
-      602,
-    ]);
+    expect(
+      bandFactsOf(bandItem({ siblingBlocks }), undefined).blockedBy,
+    ).toEqual([602]);
+  });
+
+  test("names no sibling for an item that was not split from another one", () => {
+    expect(bandFactsOf(bandItem(), undefined).blockedBy).toBeUndefined();
   });
 
   test("takes the cancel reason of the item", () => {
