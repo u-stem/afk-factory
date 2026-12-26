@@ -23,6 +23,7 @@ import { DetailTabs } from "@/client/features/work-items/components/detail-tabs"
 import { DetailToolbar } from "@/client/features/work-items/components/detail-toolbar";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
+import { WorkItemImages } from "@/client/features/work-items/components/work-item-images";
 import { WorkLogView } from "@/client/features/work-items/components/work-log";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import {
@@ -326,6 +327,11 @@ function WorkItemDetailView({
           {tab === "description" ? (
             <>
               <Description source={item.description} />
+              <WorkItemImages
+                itemId={item.id}
+                images={item.images}
+                failures={item.imageFailures}
+              />
               <ChildrenSection
                 items={item.children}
                 progress={item.childrenProgress}

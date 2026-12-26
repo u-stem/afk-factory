@@ -20,6 +20,7 @@ import {
   WORK_ITEM_STATUSES,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+import { imageMediaTypeOf } from "@/server/domain/work-item-image";
 import {
   type AppDatabase,
   openDatabase,
@@ -37,6 +38,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRecordingRepository } from "@/server/infrastructure/db/sqlite-run-recording-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
@@ -493,6 +495,36 @@ describe("the showcase of the launches", () => {
       ["PR 前のレビュー", "$0.25"],
       ["本文の確かめ", "記録なし"],
       ["内訳の記録なし", "$0.22"],
+    ]);
+  });
+});
+
+describe("the showcase of the images of work items", () => {
+  const images = () => createSqliteWorkItemImageRepository(db);
+
+  test("has an item with images in two shapes and a record of failures", () => {
+    const id = showcase.ids.items["with-images"] ?? "";
+    const listed = images().list(id);
+
+    expect(listed).toHaveLength(2);
+    expect(
+      listed.map((image) => {
+        const data = images().find(id, image.id)?.data;
+        return data === undefined ? undefined : imageMediaTypeOf(data);
+      }),
+    ).toEqual(["image/png", "image/png"]);
+    expect(images().listFailures(id)).toEqual([
+      { reason: "not_attachment", count: 1 },
+      { reason: "too_large", count: 1 },
+    ]);
+  });
+
+  test("has an item that took in none of its images", () => {
+    const id = showcase.ids.items["images-failed"] ?? "";
+
+    expect(images().list(id)).toEqual([]);
+    expect(images().listFailures(id)).toEqual([
+      { reason: "fetch_failed", count: 2 },
     ]);
   });
 });

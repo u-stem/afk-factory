@@ -2,7 +2,10 @@ import { z } from "zod";
 
 import { FINISHED_GROUPS } from "@/server/domain/finished-group";
 import { entityId } from "@/server/presentation/entity-id";
-import { SEARCH_MAX_LENGTH } from "@/server/presentation/request-limits";
+import {
+  MAX_REQUEST_BODY_BYTES,
+  SEARCH_MAX_LENGTH,
+} from "@/server/presentation/request-limits";
 import { pageLimit } from "@/server/presentation/schemas/common";
 
 // 形だけを見る。文字数などの決まりは domain が見る。
@@ -54,6 +57,29 @@ export const addWorkItemApiBody = addWorkItemBody.extend({
   auditProposal: z.number().int().positive().optional(),
   startAfter: startAfterText.nullable().optional(),
   recording: z.boolean().optional(),
+});
+
+// 画像つきの追加の本文(multipart)。`item` は、追加の本文(`addWorkItemApiBody`)の JSON の文字列。`image` は、画像のファイルで、1枚以上を付ける順に並べる。
+// 画面だけの入口なので、`source` は受けない。
+// 画像の形式、大きさ、枚数の決まりは domain が見る。
+export const addWorkItemWithImagesBody = z.object({
+  // 画像のない追加の要求が受けない長さの値を、ここから受けない。
+  item: z
+    .string()
+    .max(MAX_REQUEST_BODY_BYTES)
+    .transform((text, context): unknown => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        context.addIssue({ code: "custom" });
+        return z.NEVER;
+      }
+    })
+    .pipe(addWorkItemApiBody.omit({ source: true })),
+  // 同じ名前の部分が1つだけなら、validator は並びにせずに渡す。
+  image: z
+    .union([z.file(), z.array(z.file())])
+    .transform((image) => [image].flat()),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。

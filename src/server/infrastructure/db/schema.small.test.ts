@@ -54,6 +54,8 @@ import {
   scheduledCheckResults,
   scheduledChecks,
   settingChanges,
+  workItemImageFailures,
+  workItemImages,
   workItems,
   workItemSplitChildren,
   workItemSplits,
@@ -158,6 +160,40 @@ describe("schema", () => {
           ),
         ),
     ).toEqual([["caused_by_work_item_id"]]);
+  });
+
+  test.each([
+    ["the images", workItemImages],
+    ["the images that could not be taken in", workItemImageFailures],
+  ])("stops the delete of a work item that has a row of %s", (_case, table) => {
+    const { foreignKeys } = getTableConfig(table);
+
+    expect(
+      foreignKeys.map((key) => [
+        getTableName(key.reference().foreignTable),
+        key.onDelete,
+      ]),
+    ).toEqual([["work_items", undefined]]);
+  });
+
+  test("indexes the column of the images that refers to the work items", () => {
+    const { indexes } = getTableConfig(workItemImages);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["work_item_id"]]);
+  });
+
+  test("keys the failures of the images by the work item and the reason, the work item first", () => {
+    const { primaryKeys } = getTableConfig(workItemImageFailures);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["work_item_id", "reason"]]);
   });
 
   test("refers to the work items and the runs from the splits", () => {

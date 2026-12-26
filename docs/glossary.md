@@ -67,6 +67,14 @@
 - 違い: GitHub の Issue ではない
 - 定義: [pipeline.md](./factory/pipeline.md) の「全体」
 
+### 作業項目の画像
+
+- 意味: 作業項目に付けて、説明と一緒に見る画像
+  - Issue の画像のうち取り込めなかったものは、枚数と理由だけを残す
+- 違い: 説明の Markdown に書いた画像は、画面に出さない
+- 定義: [detail.md](./ui/detail.md) の「画像」
+- 上限: [limits.md](./factory/limits.md) の「作業項目の画像の上限」
+
 ### プロダクト
 
 - 意味: 作業項目とリポジトリをまとめる単位

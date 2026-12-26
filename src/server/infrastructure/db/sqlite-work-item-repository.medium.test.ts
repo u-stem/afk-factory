@@ -2092,6 +2092,25 @@ describe("number", () => {
   });
 
   // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。
+  test("purges the images and the records of the missing images of the purged items", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      db.run(
+        sql`INSERT INTO work_item_images (id, work_item_id, position, media_type, byte_size, created_at, data) VALUES (${`image-of-${id}`}, ${id}, 0, 'image/png', 1, 0, x'01')`,
+      );
+      db.run(
+        sql`INSERT INTO work_item_image_failures (work_item_id, reason, count) VALUES (${id}, 'too_large', 1)`,
+      );
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect([
+      db.values(sql`SELECT id FROM work_item_images`),
+      db.values(sql`SELECT work_item_id FROM work_item_image_failures`),
+    ]).toEqual([[["image-of-alive"]], [["alive"]]]);
+  });
+
   test("purges the post records of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();
     addChangeRequestFor("before");

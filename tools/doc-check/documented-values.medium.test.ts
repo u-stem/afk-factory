@@ -73,6 +73,7 @@ import { SIGN_IN_CODE_TTL_MS } from "@/server/domain/sign-in";
 import { START_AFTER_MAX_AHEAD_MS } from "@/server/domain/start-after";
 import { UPDATE_CHECK_INTERVAL_MS } from "@/server/domain/update-status";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
+import { WORK_ITEM_IMAGE_LIMITS } from "@/server/domain/work-item-image";
 import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
@@ -116,6 +117,8 @@ const mutationNeedsMinutes =
 
 const recordingMinutes = RECORDING_LIMITS.capMs / MS_PER_MINUTE;
 const recordingMib = RECORDING_LIMITS.maxBytes / (1024 * 1024);
+
+const imageMib = WORK_ITEM_IMAGE_LIMITS.bytes / (1024 * 1024);
 
 const production = PRODUCTION_PORT;
 const development = DEVELOPMENT_PORT;
@@ -330,6 +333,17 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/reference/safety.md",
     `それまでの質問と答え（直近の${ASSISTANT_LIMITS.turns}往復まで）`,
+  ],
+
+  // 作業項目の画像の上限(`WORK_ITEM_IMAGE_LIMITS`)
+  [
+    "docs/factory/limits.md",
+    `1つの作業項目に付けられる画像は、${WORK_ITEM_IMAGE_LIMITS.count}枚までである`,
+  ],
+  ["docs/factory/limits.md", `1枚の大きさは、${imageMib} MiB までである`],
+  [
+    "docs/reference/data.md",
+    `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までなので、1件で最大 ${WORK_ITEM_IMAGE_LIMITS.count * imageMib} MiB 増えます`,
   ],
 
   // 画面の「ドキュメント」に出すページの数。

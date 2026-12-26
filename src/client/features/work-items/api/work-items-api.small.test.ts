@@ -25,6 +25,7 @@ import {
   fetchRunLog,
   fetchRuns,
   fetchWorkItem,
+  fetchWorkItemImage,
   fetchWorkItems,
   holdWorkItem,
   moveWorkItem,
@@ -32,6 +33,7 @@ import {
   recordCloseReason,
   redoGateDocument,
   releaseWorkItem,
+  removeWorkItemImage,
   requestChanges,
   requestConflictResolution,
   requestMergedAudit,
@@ -48,6 +50,7 @@ import { RequestFailure } from "@/client/lib/request-failure";
 
 const ID = "item-1";
 const RUN = "run-1";
+const IMAGE = "image-1";
 
 afterEach(() => {
   mock.restore();
@@ -148,6 +151,7 @@ describe("operations on an item that do not return a conflict", () => {
   const operations = [
     ["deleteWorkItem", () => deleteWorkItem(ID)],
     ["restoreWorkItem", () => restoreWorkItem(ID)],
+    ["removeWorkItemImage", () => removeWorkItemImage(ID, IMAGE)],
   ] as const;
 
   test.each(
@@ -796,10 +800,35 @@ describe("the reads that throw", () => {
       "fetchDesignMockup",
       () => fetchDesignMockup(ID, RUN, new AbortController().signal),
     ],
+    [
+      "fetchWorkItemImage",
+      () => fetchWorkItemImage(ID, IMAGE, new AbortController().signal),
+    ],
   ])("%s returns undefined for a 404", async (_name, call) => {
     stubFetch(answerOf(404));
 
     expect<unknown>(await call()).toBeUndefined();
+  });
+
+  test("fetchWorkItemImage returns the image of a 200", async () => {
+    stubFetch(new Response("image"));
+
+    const image = await fetchWorkItemImage(
+      ID,
+      IMAGE,
+      new AbortController().signal,
+    );
+
+    expect(await image?.text()).toBe("image");
+  });
+
+  test("fetchWorkItemImage passes the signal that stops the request", async () => {
+    const sent = stubFetch(answerOf(404));
+    const { signal } = new AbortController();
+
+    await fetchWorkItemImage(ID, IMAGE, signal);
+
+    expect(sent.mock.calls[0]?.[1]?.signal).toBe(signal);
   });
 
   test("fetchRecording returns the video of a 200", async () => {
@@ -848,6 +877,10 @@ describe("the reads that throw", () => {
     [
       "fetchDesignMockup",
       () => fetchDesignMockup(ID, RUN, new AbortController().signal),
+    ],
+    [
+      "fetchWorkItemImage",
+      () => fetchWorkItemImage(ID, IMAGE, new AbortController().signal),
     ],
     [
       "fetchFinishedWorkItems",

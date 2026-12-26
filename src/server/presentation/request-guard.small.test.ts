@@ -10,8 +10,11 @@ function createApp() {
   return new Hono().use(requestGuard).all("*", (c) => c.text("passed"));
 }
 
-async function statusOf(init: RequestInit): Promise<number> {
-  const response = await createApp().request("/api/work-items", init);
+async function statusOf(
+  init: RequestInit,
+  path = "/api/work-items",
+): Promise<number> {
+  const response = await createApp().request(path, init);
   return response.status;
 }
 
@@ -65,6 +68,55 @@ describe("requestGuard", () => {
     });
 
     expect(status).toBe(415);
+  });
+
+  const MULTIPART = "multipart/form-data; boundary=x";
+
+  test.each([
+    ["multipart to the route with images", "", MULTIPART, 200],
+    ["JSON to the route with images", "", "application/json", 415],
+    ["multipart to a path below it", "/x", MULTIPART, 415],
+  ])(
+    "takes multipart only on the route with images (%s)",
+    async (_case, suffix, type, expected) => {
+      const status = await statusOf(
+        {
+          method: "POST",
+          headers: { Host: HOST, "Content-Type": type },
+          body: "x",
+        },
+        `/api/work-items/with-images${suffix}`,
+      );
+
+      expect(status).toBe(expected);
+    },
+  );
+
+  test("rejects multipart to the other routes", async () => {
+    const status = await statusOf({
+      method: "POST",
+      headers: { Host: HOST, "Content-Type": MULTIPART },
+      body: "x",
+    });
+
+    expect(status).toBe(415);
+  });
+
+  test("rejects multipart from another origin on the route with images", async () => {
+    const status = await statusOf(
+      {
+        method: "POST",
+        headers: {
+          Host: HOST,
+          "Content-Type": MULTIPART,
+          Origin: "http://evil.test",
+        },
+        body: "x",
+      },
+      "/api/work-items/with-images",
+    );
+
+    expect(status).toBe(403);
   });
 
   test("passes a POST body declared as JSON with a charset", async () => {

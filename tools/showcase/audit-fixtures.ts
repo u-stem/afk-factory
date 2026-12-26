@@ -335,6 +335,7 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
     const addedAt = new Date(now.getTime() - linked.daysAgo * DAY_MS);
     const linkedId = Bun.randomUUIDv7();
     const added = linkStore.addLinkedWorkItem({
+      images: [],
       item: {
         id: linkedId,
         title: linked.title,

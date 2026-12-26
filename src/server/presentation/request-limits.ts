@@ -14,12 +14,19 @@ export const LIST_MAX_LIMIT = 1000;
 export const SEARCH_MAX_LENGTH = 200;
 
 /**
- * 要求の本文の上限(バイト)。512 KiB である。
+ * 画像を受けない要求の、本文の上限(バイト)。512 KiB である。`createBodyLimit` が掛ける。
  *
  * 正しい入力の最大は、エスケープを含めても約 300 KB である(日本語の質問と、アシスタントの会話の6往復)。
  * 写しが型で結べるよう、式ではなく数のまま書く。
  */
 export const MAX_REQUEST_BODY_BYTES = 524_288;
+
+/**
+ * サーバー全体の、要求の本文の上限(バイト)。26 MiB である。`Bun.serve` が掛ける。
+ *
+ * 画像つきで項目を足す要求の最大に合わせる。画像の 25 MiB(`WORK_ITEM_IMAGE_LIMITS`)に、項目の値(`MAX_REQUEST_BODY_BYTES` まで)と、multipart の区切りを足しても収まる。
+ */
+export const MAX_IMAGE_REQUEST_BODY_BYTES = 27_262_976;
 
 /** アシスタントへの質問の長さの上限(UTF-16 の単位)。 */
 export const ASSISTANT_QUESTION_MAX_LENGTH = ASSISTANT_LIMITS.question;

@@ -556,6 +556,21 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - MCP の入口に出すと、別のエージェントに、そうした文を渡すことになる
   - CLI にも出さない
     - シェルを使えるエージェントは、CLI を打てるため
+- 作業項目の画像
+  - 経路は、次の3つである
+    - 画像つきで足す（`POST /api/work-items/with-images`）
+    - 1枚を返す（`GET /api/work-items/<ID>/images/<画像の ID>`）
+    - 1枚を外す（`DELETE /api/work-items/<ID>/images/<画像の ID>`）
+  - 画像には、画面に出た秘密の値が写りうる
+  - MCP の入口には出さない
+    - 画像の一覧と、取り込めなかった枚数も、`get_work_item` は返さない
+  - CLI にも出さない
+    - 端末では、画像を見せられないため
+    - `afkctl show --json` は、中身を除いた一覧と、取り込めなかった枚数を出す
+  - 返す中身の型は、保存した形式から決め、`nosniff` と `no-store` を付ける
+    - ブラウザが、中身を別の型として扱わず、写しも残さないようにするため
+  - ごみ箱の項目の画像は、404 にする
+    - 項目を戻すと、また返す
 - 実行の操作の録画
   - 経路は `GET /api/work-items/<ID>/runs/<実行の ID>/recording` である
   - 録画には、画面に出た秘密の値が写りうる
@@ -966,6 +981,18 @@ presentation には、ファクトリーが動かすエージェントのため�
     - 足せる種別の SSOT は `src/server/domain/work-item.ts` の `ADDABLE_KINDS` である
     - 画面と CLI の側の一覧は、`src/shared/work-item-labels.ts` の `ADDABLE_KINDS` である
   - 名乗りの扱いは、[safety.md](../reference/safety.md) にある
+- 要求の本文は、512 KiB（`MAX_REQUEST_BODY_BYTES`）までにする
+  - 例外は、画像つきで足す経路（`POST /api/work-items/with-images`）だけである
+    - 上限は、26 MiB（`MAX_IMAGE_REQUEST_BODY_BYTES`）である
+  - `Bun.serve` の上限はサーバーに1つなので、大きいほうに合わせる
+    - ほかの入口は、`src/server/presentation/body-limit.ts` が手前で 512 KiB に保つ
+    - 長さを名乗らない本文も、読みながら数えて断る
+  - 本文を受ける入口を `main.ts` に足すときは、`bodyLimit.limit` で包む
+    - 全入口が断ることは、`src/server/main.medium.test.ts` が確かめる
+- 要求の本文の型は、`application/json` だけを受ける
+  - 例外は、画像つきで足す経路である
+    - `multipart/form-data` だけを受ける
+    - ほかのサイトのページからの送信は、`Origin` の確かめが断る
 - 設定を変えた入口は、設定の履歴に書く
   - 入口は、`main.ts` が、設定を変えるユースケースと、プロダクトの保存先を作るときに決めて渡す
   - MCP の入口が止める操作は、別のユースケースを作り、`mcp` を渡す

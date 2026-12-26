@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 
+import type { WorkItemImageError } from "@/server/domain/work-item-image";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import { WITH_IMAGES_PATH } from "@/server/presentation/body-limit";
 import {
   type ApiFieldError,
   conflict,
@@ -15,14 +17,20 @@ import {
   toSummaryResponse,
 } from "@/server/presentation/responses/work-items";
 import {
+  formBody,
   jsonBody,
   pathParams,
   queryParams,
 } from "@/server/presentation/routes/validators";
-import { emptyBody, idPath } from "@/server/presentation/schemas/common";
+import {
+  emptyBody,
+  idPath,
+  imagePath,
+} from "@/server/presentation/schemas/common";
 import {
   addWorkItemApiBody,
   addWorkItemBody,
+  addWorkItemWithImagesBody,
   changeRequestBody,
   finishedWorkItemsQuery,
   moveWorkItemBody,
@@ -30,8 +38,15 @@ import {
   withStartAfter,
 } from "@/server/presentation/schemas/work-items";
 
+// 画像の応答のヘッダー。形式は、保存のときに中身から決めたものだけなので、ブラウザに推し量らせない。
+// 外した画像と、秘密の値が写った画像を、ブラウザに残さない。
+const IMAGE_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-store",
+} as const;
+
 /**
- * 作業項目の一覧、追加、変更、並べ替えと、修正依頼のルート。
+ * 作業項目の一覧、追加、変更、並べ替えと、画像と、修正依頼のルート。
  *
  * 状態を変える操作は `work-item-actions.ts`、実行の下のルートは `runs.ts` にある。
  *
@@ -91,6 +106,44 @@ export function workItemRoutes(
         return c.json({ errors }, 400);
       }
       return c.json({ id: result.value.id }, 201);
+    })
+    .post(WITH_IMAGES_PATH, formBody(addWorkItemWithImagesBody), async (c) => {
+      const { item, image } = c.req.valid("form");
+      const { hold, ...input } = item;
+      const images = await Promise.all(image.map((file) => file.bytes()));
+      const result = useCases.addWorkItemWithImages(
+        withStartAfter(input),
+        images,
+        {
+          source: "ui",
+          ...(hold === true ? { status: "on_hold" as const } : {}),
+        },
+      );
+      if (!result.ok) {
+        const errors: readonly (ApiFieldError | WorkItemImageError)[] =
+          result.errors;
+        return c.json({ errors }, 400);
+      }
+      return c.json({ id: result.value.id }, 201);
+    })
+    .get("/work-items/:id/images/:imageId", pathParams(imagePath), (c) => {
+      const { id, imageId } = c.req.valid("param");
+      const image = useCases.readWorkItemImage(id, imageId);
+      if (image === undefined) return c.json(NOT_FOUND, 404);
+      return c.body(new Uint8Array(image.data), 200, {
+        ...IMAGE_HEADERS,
+        "Content-Type": image.mediaType,
+      });
+    })
+    .delete("/work-items/:id/images/:imageId", pathParams(imagePath), (c) => {
+      const { id, imageId } = c.req.valid("param");
+      const result = useCases.removeWorkItemImage(id, imageId);
+      if (result.ok) return c.body(null, 204);
+      // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+      switch (result.reason) {
+        case "not_found":
+          return c.json(NOT_FOUND, 404);
+      }
     })
     .post("/work-items/readiness", jsonBody(addWorkItemBody), async (c) => {
       // 検査と本文の検証を通った。ここから先は、エージェントを待って長引くので、idleTimeout を外す。

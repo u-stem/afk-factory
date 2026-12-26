@@ -354,6 +354,9 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 2回目が録画のある実行で、1回目が録れなかった実行である
     - 録画は、2秒ほどの小さい WebM（`tools/showcase/recording.webm`）である
     - 見本を作るときに、録画のコマンドは流さない
+- 作業項目に付けた画像（`tools/showcase/item-images.ts`）
+  - 画像と、取り込めなかった記録がある項目は、`/items/:with-images` にある
+  - 1枚も取り込めなかった項目は、`/items/:images-failed` にある
 - ほかの入口から足した項目
   - GitHub の Issue、PR のレビュー、MCP の入口、改善の提案、監査、定期の確認
   - 定期の確認が足した項目は2つで、「依存の脆弱性」は着手待ち、「行末の空白」は中止である

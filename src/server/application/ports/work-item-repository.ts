@@ -23,6 +23,7 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/server/domain/work-item";
+import type { NewWorkItemImage } from "@/server/domain/work-item-image";
 import type {
   StatusActor,
   StatusChangeReason,
@@ -147,8 +148,13 @@ export type FinishedPosition = {
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
  */
 export interface WorkItemRepository {
-  /** 項目を追加する。並び順は末尾の値を振る。末尾は、削除の印を付けた行も含めて数える。 */
-  add(item: NewWorkItem): void;
+  /**
+   * 項目を追加する。並び順は末尾の値を振る。末尾は、削除の印を付けた行も含めて数える。
+   *
+   * @param item 足す項目。
+   * @param images 項目に付ける画像。項目と同じトランザクションで書く。並びは、付ける順。省くと付けない。
+   */
+  add(item: NewWorkItem, images?: readonly NewWorkItemImage[]): void;
 
   /** 削除の印のない、終わっていない(完了でも中止でもない)項目を、並び順の順に返す。並び順が同じなら ID の順にする。 */
   listUnfinished(): WorkItemSummary[];
@@ -273,7 +279,7 @@ export interface WorkItemRepository {
   restore(id: string, restoredAt: Date): boolean;
 
   /**
-   * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、状態の履歴と実行と一緒に完全に消す。消した作業項目の数を返す。
+   * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前の行を、状態の履歴と実行と画像と一緒に完全に消す。消した作業項目の数を返す。
    *
    * 消す実行ごとに、worktree、ブランチ、実行のフォルダを片付ける予定(時刻は `nowMs`)を、同じトランザクションで足す。
    * 一時停止のままの実行も、ほかの実行と同じく片付ける。

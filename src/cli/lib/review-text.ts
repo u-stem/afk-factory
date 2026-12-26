@@ -242,6 +242,8 @@ export const DETAIL_TEXT: Readonly<
   rereviewRequestable: { kind: "shown", why: FACTORY },
   originItem: { kind: "shown", why: FACTORY },
   postMerge: { kind: "shown", why: FACTORY },
+  images: { kind: "shown", why: FACTORY },
+  imageFailures: { kind: "shown", why: FACTORY },
 };
 
 // 指摘の依頼の中身は、本文と、それへの答えの文を空にする。題は、「見出しだけを出す」と決めてあるので、残す(docs/factory/pipeline.md の「中身」)。

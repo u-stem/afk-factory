@@ -8,6 +8,8 @@ import {
 
 export const idPath = z.object({ id: entityId });
 
+export const imagePath = z.object({ id: entityId, imageId: entityId });
+
 export const runPath = z.object({ id: entityId, runId: entityId });
 
 // 中身を使わない POST の本文。元に戻す、やり直す、一時停止、再開などで共有する。

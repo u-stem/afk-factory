@@ -191,6 +191,8 @@ const DETAIL: WorkItemDetail = {
   cause: null,
   defects: [],
   postMerge: null,
+  images: [],
+  imageFailures: [],
   doneReason: null,
   issueClose: null,
   issueLeftover: null,
@@ -445,6 +447,10 @@ const CASES: readonly Case[] = [
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
       postMerge:
         "Which problem (a failed CI) followed the merge of the pull request, and whether it is seen, for the screen and afkctl; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
+      images:
+        "The images attached to the item, for the screen; no MCP entry takes or returns an image (docs/development/entries.md).",
+      imageFailures:
+        "How many images of the Issue could not be taken in, for the screen; the user makes up for them there (docs/development/entries.md).",
     },
   },
   {

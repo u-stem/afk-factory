@@ -4,6 +4,7 @@ import { createAddWorkItem } from "@/server/application/add-work-item";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { Product } from "@/server/domain/product";
 import type { NewWorkItem, WorkItem } from "@/server/domain/work-item";
+import type { NewWorkItemImage } from "@/server/domain/work-item-image";
 
 const FROM_SCREEN = { source: "ui" } as const;
 
@@ -59,10 +60,16 @@ function setUp(
   knownProposals: readonly number[] = [],
 ) {
   const added: NewWorkItem[] = [];
-  const linked: { item: NewWorkItem; proposalNumber: number }[] = [];
+  const linked: {
+    item: NewWorkItem;
+    images: readonly NewWorkItemImage[];
+    proposalNumber: number;
+  }[] = [];
+  const attached: (readonly NewWorkItemImage[] | undefined)[] = [];
   const repository: WorkItemRepository = {
-    add: (item) => {
+    add: (item, images) => {
       added.push(item);
+      attached.push(images);
     },
     listUnfinished: () => [],
     listFinished: () => [],
@@ -116,8 +123,43 @@ function setUp(
       notified.push("waiting");
     },
   });
-  return { addWorkItem, added, linked, notified, issuedCount: () => issued };
+  return {
+    addWorkItem,
+    added,
+    attached,
+    linked,
+    notified,
+    issuedCount: () => issued,
+  };
 }
+
+describe("createAddWorkItem and the images", () => {
+  const CONTENTS = [
+    { mediaType: "image/png", data: new Uint8Array([1]) },
+    { mediaType: "image/gif", data: new Uint8Array([2]) },
+  ] as const;
+  const SAVED = CONTENTS.map((content, index) => ({
+    ...content,
+    id: `id-${index + 2}`,
+    createdAt: NOW,
+  }));
+
+  test("saves the images with the item, in the order they were given", () => {
+    const { addWorkItem, attached } = setUp();
+
+    addWorkItem(input({ images: CONTENTS }), FROM_SCREEN);
+
+    expect(attached).toEqual([SAVED]);
+  });
+
+  test("saves the images with an item that is tied to a proposal", () => {
+    const { addWorkItem, linked } = setUp([], [3]);
+
+    addWorkItem(input({ auditProposal: 3, images: CONTENTS }), FROM_SCREEN);
+
+    expect(linked.map(({ images }) => images)).toEqual([SAVED]);
+  });
+});
 
 describe("createAddWorkItem and the notice of the pattern judgement", () => {
   function notifiedBy(

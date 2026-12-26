@@ -1,12 +1,13 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix` と実行の上限の上書きの2列(`time_limit_minutes` と `budget_usd`)、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と戻しにくい変更かと判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_hard_to_undo` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_design_mockups` の理由と `html` と `open_points` と `digest`、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models` と `session_id` と `tool_set`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.commit_signature`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`pre_pr_review_readers` の結果と理由と報告、`pre_pr_review_coordinations` の理由と `dropped` と `merged`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`audit_proposal_sightings.aspect`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで)、`scheduled_checks` の `weekday` と `month_day` と `next_due_at` と流す側の列(`requested_at`、`retry_at`、`running_attempt_id`、`running_since`、`last_finished_at`、`last_outcome`、`last_reason`、`blocked_by`、`blocked_since`)、`scheduled_check_problems` の `work_item_id` と `resolved_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix` と実行の上限の上書きの2列(`time_limit_minutes` と `budget_usd`)、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`work_items` のパターンの選び手と理由と戻しにくい変更かと判断の印(`pattern_chosen_by` と `pattern_reason` と `pattern_hard_to_undo` と `pattern_judged_at`)、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_design_mockups` の理由と `html` と `open_points` と `digest`、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models` と `session_id` と `tool_set`、`factory_settings` のモデルと effort の6列(`agent_model` から `readiness_model` まで)、`factory_settings` の行き先の2列(`audit_item_product_id` と `audit_item_repository`)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.commit_signature`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`pr_claim_checks.reason`、`pre_pr_review_readers` の結果と理由と報告、`pre_pr_review_coordinations` の理由と `dropped` と `merged`、`work_item_status_changes.run_id`、`work_item_images.source_url`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`audit_proposal_sightings.aspect`、`setting_changes` の `target_id` と `target_label` と `before` と `after`、`away_periods` の版の4列(`start_tag` と `start_commit` と `end_tag` と `end_commit`)と `auto_run_change_id` と終わりの列(`ended_at` から `limited_ms` まで)、`scheduled_checks` の `weekday` と `month_day` と `next_due_at` と流す側の列(`requested_at`、`retry_at`、`running_attempt_id`、`running_since`、`last_finished_at`、`last_outcome`、`last_reason`、`blocked_by`、`blocked_since`)、`scheduled_check_problems` の `work_item_id` と `resolved_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
 import { isNotNull, isNull, sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
+  blob,
   index,
   integer,
   primaryKey,
@@ -2114,6 +2115,46 @@ export const scheduledCheckResults = sqliteTable(
     ),
     index("scheduled_check_results_work_item_id_idx").on(table.workItemId),
   ],
+);
+
+// 作業項目に付けた画像。中身も DB に置く。項目と1つのトランザクションで書き、DB の退避だけで画像も戻るようにするため。
+// 書くのは項目を足す処理だけ、消すのは1枚を外す操作と完全な削除だけである。書き換えない。
+export const workItemImages = sqliteTable(
+  "work_item_images",
+  {
+    id: text("id").primaryKey(),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 付けた順。0 から振る。外した画像の番号は詰めない。
+    position: integer("position").notNull(),
+    // 中身の先頭のバイトから決めた形式。値は domain が決める(`work-item-image.ts`)。CHECK を付けない。
+    mediaType: text("media_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // Issue の画像の住所。問い合わせの部分は除く。画面から付けた画像は NULL。
+    sourceUrl: text("source_url"),
+    // 最後の列に置く。SQLite は、後ろの列を読まずに済むと、大きな値のページをたどらないため。
+    data: blob("data", { mode: "buffer" }).notNull(),
+  },
+  (table) => [index("work_item_images_work_item_id_idx").on(table.workItemId)],
+);
+
+// Issue から取り込めなかった画像の、理由ごとの枚数。
+export const workItemImageFailures = sqliteTable(
+  "work_item_image_failures",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 理由の名前は domain が決める(`work-item-image.ts`)。CHECK を付けない。
+    reason: text("reason").notNull(),
+    count: integer("count").notNull(),
+  },
+  // 主キーの先頭の列が、外部キーの子の列の索引を兼ねる。
+  (table) => [primaryKey({ columns: [table.workItemId, table.reason] })],
 );
 
 // 内部エラーの件数。1時間ごとに、起きた場所と種類の組につき1行である。同じ組は、`count` に足す。

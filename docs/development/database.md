@@ -163,6 +163,49 @@
   - PR の確認待ちの上限と、状態の API の `inReviewCount` が使う（[limits.md](../factory/limits.md) の「PR の確認待ちの上限」）
   - 修正の実行が進行中か一時停止の項目は、実行の表の `work_item_id` の索引で引く
 
+### work_item_images
+
+| 列             | 型      | 意味                                                                          |
+| -------------- | ------- | ----------------------------------------------------------------------------- |
+| `id`           | text    | 主キー。NOT NULL                                                              |
+| `work_item_id` | text    | NOT NULL。画像を付けた作業項目。`work_items.id` への外部キー                  |
+| `position`     | integer | NOT NULL。付けた順。0 から振り、外した画像の番号は詰めない                    |
+| `media_type`   | text    | NOT NULL。形式。`image/png`、`image/jpeg`、`image/gif`、`image/webp` のどれか |
+| `byte_size`    | integer | NOT NULL。中身の大きさ（バイト）                                              |
+| `created_at`   | integer | NOT NULL。付けた時刻。UTC のミリ秒                                            |
+| `source_url`   | text    | Issue の画像の住所。問い合わせの部分は除く。画面から付けた画像は NULL         |
+| `data`         | blob    | NOT NULL。画像の中身                                                          |
+
+- 作業項目に付けた画像ごとに1行を持つ
+- 中身も、ファイルではなく DB に置く
+  - 項目と画像を、1つのトランザクションで書くため
+    - 途中で失敗したとき、画像の欠けた項目を残さない
+  - DB のバックアップだけで、画像も戻るようにするため
+- 行を書くのは、項目を足す処理だけである（`insertWorkItem`）
+- 行を消すのは、1枚を外す操作と、作業項目を完全に消すときだけである
+  - 行を書き換える処理はない
+- `media_type` は、送られた名前や型ではなく、中身の先頭のバイトから決める
+  - 判定は、`src/server/domain/work-item-image.ts` の `imageMediaTypeOf` にある
+- `data` は、最後の列に置く
+  - SQLite は、後ろの列を読まずに済むと、大きな値のページをたどらないため
+  - 詳細の読み出しは、`data` を選ばない
+- `work_item_id` に索引を置く
+- 枚数と大きさの上限は、[limits.md](../factory/limits.md) の「作業項目の画像の上限」にある
+
+### work_item_image_failures
+
+| 列             | 型      | 意味                                             |
+| -------------- | ------- | ------------------------------------------------ |
+| `work_item_id` | text    | NOT NULL。作業項目。`work_items.id` への外部キー |
+| `reason`       | text    | NOT NULL。取り込めなかった理由                   |
+| `count`        | integer | NOT NULL。その理由で取り込めなかった枚数         |
+
+- Issue の画像のうち、取り込めなかったものの枚数を、理由ごとに持つ
+  - 画面から付ける画像は、1枚でも受けられなければ項目も足さないので、行を持たない
+- 主キーは、`work_item_id` と `reason` の組である
+- 理由の名前は、`src/server/domain/work-item-image.ts` の `ImageFailureReason` が決める
+- 画像の住所と、失敗の文は残さない
+
 ### products
 
 | 列                    | 型      | 意味                                                                                                                             |
@@ -3527,6 +3570,8 @@
     - 中止のサブ項目は、数えない
       - 数えると、中止のサブ項目を消すまで、親を消せないため
   - 消すときは、先にその項目の次の行を、この順に消す
+    - 付けた画像（`work_item_images`）
+    - 取り込めなかった画像の枚数（`work_item_image_failures`）
     - 入力待ちの止まり（`input_requests`）
     - 分割のサブ項目（`work_item_split_children`）のうち、消す項目がサブ項目か親のもの
     - 分割の記録（`work_item_splits`）
@@ -3585,6 +3630,7 @@
     - 作業項目を消す前に行う
       - 外部キーが、作業項目の削除を止めるため
   - この順に消すのは、次の外部キーが親の削除を止めるため
+    - 付けた画像と、取り込めなかった画像の枚数が、作業項目を指す
     - 入力待ちの止まりが、実行と作業項目を指す
     - 分割のサブ項目が、作業項目と分割の記録を指す
     - 分割の記録が、実行と作業項目を指す

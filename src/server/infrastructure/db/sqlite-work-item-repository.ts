@@ -45,6 +45,7 @@ import {
   type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+import type { NewWorkItemImage } from "@/server/domain/work-item-image";
 import { planMove } from "@/server/domain/work-item-order";
 import {
   type SearchTerm,
@@ -98,6 +99,8 @@ import {
   runRequirements,
   runs,
   runSessions,
+  workItemImageFailures,
+  workItemImages,
   workItems,
   workItemSplitChildren,
   workItemSplits,
@@ -525,9 +528,14 @@ function lostCleanup(tx: Transaction, change: StatusChange): boolean {
  *
  * @param tx 呼ぶ側のトランザクション。
  * @param item 足す項目。
+ * @param images 項目に付ける画像。並びは、付ける順。
  * @returns 振った通し番号。
  */
-export function insertWorkItem(tx: Transaction, item: NewWorkItem): number {
+export function insertWorkItem(
+  tx: Transaction,
+  item: NewWorkItem,
+  images: readonly NewWorkItemImage[] = [],
+): number {
   // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
   const counter = tx
     .insert(counters)
@@ -563,6 +571,23 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): number {
       updatedAt: item.updatedAt,
     })
     .run();
+  for (const [position, image] of images.entries()) {
+    tx.insert(workItemImages)
+      .values({
+        id: image.id,
+        workItemId: item.id,
+        position,
+        mediaType: image.mediaType,
+        byteSize: image.data.byteLength,
+        createdAt: image.createdAt,
+        data: Buffer.from(
+          image.data.buffer,
+          image.data.byteOffset,
+          image.data.byteLength,
+        ),
+      })
+      .run();
+  }
   return counter.value;
 }
 
@@ -586,10 +611,10 @@ export function createSqliteWorkItemRepository(
   db: AppDatabase,
 ): WorkItemRepository {
   return {
-    add(item) {
+    add(item, images) {
       // 番号を進めてから項目を書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       // IMMEDIATE で始める理由は `move` と同じ。
-      db.transaction((tx) => insertWorkItem(tx, item), {
+      db.transaction((tx) => insertWorkItem(tx, item, images), {
         behavior: "immediate",
       });
     },
@@ -881,6 +906,13 @@ export function createSqliteWorkItemRepository(
               dueAtMs: ownsWorkTree(run) ? nowMs : nowMs + 1,
             });
           }
+          // 画像と、取り込めなかった画像の記録は、作業項目を指すので、先に消す。
+          tx.delete(workItemImages)
+            .where(inArray(workItemImages.workItemId, expiredIds))
+            .run();
+          tx.delete(workItemImageFailures)
+            .where(inArray(workItemImageFailures.workItemId, expiredIds))
+            .run();
           // 入力待ちの止まりは、実行と作業項目を指すので、先に消す。
           tx.delete(inputRequests)
             .where(inArray(inputRequests.workItemId, expiredIds))
