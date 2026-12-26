@@ -102,6 +102,36 @@ test("a small image is not stretched when it opens large", async ({ page }) => {
   expect(shown).toBe(natural);
 });
 
+test("the remove button does nothing once the large image starts to close", async ({
+  page,
+}) => {
+  await openItem(page);
+  await thumbnail(page, "画像1").press("Enter");
+  const large = page.getByRole("dialog", { name: "画像1" });
+  const remove = large.getByRole("button", { name: "この画像を外す" });
+  await expect(remove).toBeVisible();
+
+  // 閉じる動きは短いので、Esc の直後の操作を、ページの中で続けて起こす。
+  const pressedWhileClosing = await remove.evaluate(
+    async (button: HTMLElement) => {
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await new Promise(requestAnimationFrame);
+      const closing =
+        button.closest("[role=dialog]")?.getAttribute("data-state") ===
+        "closed";
+      button.click();
+      return closing;
+    },
+  );
+
+  expect(pressedWhileClosing).toBe(true);
+  await expect(large).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(thumbnail(page, "画像1")).toBeFocused();
+});
+
 test.describe("when an image cannot be removed at first", () => {
   test.use({
     allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: IMAGE_API }] },

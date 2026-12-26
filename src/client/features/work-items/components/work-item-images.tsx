@@ -260,6 +260,12 @@ function ReadyImage({
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // 閉じる動きの間は、中身が前の描画のまま残るので、広げているかは ref でも持つ。
+  const openRef = useRef(false);
+  const changeOpen = (next: boolean) => {
+    openRef.current = next;
+    setOpen(next);
+  };
   const buttonRef = useRef<HTMLButtonElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
   // 外すと決めた後に、まだ閉じ終えていないダイアログの数。
@@ -289,7 +295,7 @@ function ReadyImage({
         type="button"
         aria-label={`${name}を大きく見る`}
         aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        onClick={() => changeOpen(true)}
         className={`${FRAME} outline-none transition-[opacity] hover:opacity-90 focus-visible:ring-[3px] focus-visible:ring-ring/50`}
       >
         <img
@@ -303,9 +309,12 @@ function ReadyImage({
         name={name}
         url={url}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={changeOpen}
         removeRef={removeRef}
-        onRemove={() => setConfirming(true)}
+        onRemove={() => {
+          // 閉じる動きの間も、ボタンは押せる。確認だけが残ると、`closingRef` の数が合わず、外すのが次に閉じたときにずれる。
+          if (openRef.current) setConfirming(true);
+        }}
         onClosed={handleClosed}
       />
       <RemoveImageDialog
@@ -317,7 +326,7 @@ function ReadyImage({
           if (closingRef.current > 0) return;
           closingRef.current = 2;
           setConfirming(false);
-          setOpen(false);
+          changeOpen(false);
         }}
         onClosed={handleClosed}
       />
