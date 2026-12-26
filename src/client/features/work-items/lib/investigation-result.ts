@@ -39,15 +39,28 @@ export type DetailTab = "description" | "result" | "runs" | "log";
 /**
  * 項目の種別が持つ、詳細のタブ。並べる順。
  *
- * 調査とレビューの項目は、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
+ * 調査の項目は、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
+ * レビューの項目は、説明の代わりに、結果を先頭に置く。説明を持たないため(`hasDescription`)。
  * 作業ログは、どの種別も、いちばん後ろに持つ。
  *
  * @param kind 作業項目の種別。
  */
 export function detailTabsOf(kind: WorkItemKind): readonly DetailTab[] {
+  if (!hasDescription(kind)) return ["result", "runs", "log"];
   return leavesResult(kind)
     ? ["description", "result", "runs", "log"]
     : ["description", "runs", "log"];
+}
+
+/**
+ * 説明を持つ種別か。レビューのほかのすべて。
+ *
+ * レビューの項目は、ファクトリーがいつも空の説明で足し、後からも変えられない(サーバーの `locksQuestion`)。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function hasDescription(kind: WorkItemKind): boolean {
+  return kind !== "review";
 }
 
 /**
@@ -127,8 +140,9 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
  * 元の Issue が変わった項目(`issueChanged`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
  * マージのコミットの CI が失敗したか終わらない項目(`postMergeProblem`)も、進まない理由を持つので、「状況」のタブを開く。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
+ * まだ結果を読めないレビューは、「状況」のタブを開く。説明を持たないため(`hasDescription`)。
  * ほかは、項目の中身がある「説明」のタブを開く。
- * 入口が決めるだけで、`/items/:id` を直接開いたときは、いつも「説明」のタブである。
+ * 入口が決めるだけで、`/items/:id` を直接開いたときは、「説明」のタブである。レビューだけは、結果か状況へ移る(`reviewLinkTab`)。
  *
  * @param item 行の項目。
  */
@@ -150,7 +164,8 @@ export function detailEntryOf(
   if (hasStallReason(item) || item.issueChanged === true) {
     return "runs";
   }
-  return isReportEntry(item) ? "result" : "description";
+  if (isReportEntry(item)) return "result";
+  return hasDescription(item.kind) ? "description" : "runs";
 }
 
 /**

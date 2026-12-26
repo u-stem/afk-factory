@@ -69,13 +69,8 @@ describe("detailTabsOf", () => {
     ]);
   });
 
-  test("puts the result between the description and the runs for a review", () => {
-    expect(detailTabsOf("review")).toEqual([
-      "description",
-      "result",
-      "runs",
-      "log",
-    ]);
+  test("leaves out the description, which a review never has", () => {
+    expect(detailTabsOf("review")).toEqual(["result", "runs", "log"]);
   });
 
   test.each(["feature", "bug", "chore", "setup"] as const)(
@@ -121,6 +116,15 @@ describe("detailEntryOf", () => {
   test("opens the result of a reported review", () => {
     expect(detailEntryOf({ ...ENTRY_BASE, kind: "review" })).toBe("result");
   });
+
+  test.each(["todo", "on_hold", "running", "canceled"] as const)(
+    "opens the runs of a review that is %s, which has no result to read",
+    (status) => {
+      expect(detailEntryOf({ ...ENTRY_BASE, kind: "review", status })).toBe(
+        "runs",
+      );
+    },
+  );
 
   test("opens the result of a reported investigation even when its row carries a conflict mark", () => {
     expect(detailEntryOf({ ...ENTRY_BASE, pullRequestConflicting: true })).toBe(
