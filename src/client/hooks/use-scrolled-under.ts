@@ -6,12 +6,12 @@ import { type RefObject, useEffect, useState } from "react";
  * スクロールのたびに測らず、要素が境を越えたときだけ描き直す(`IntersectionObserver`)。
  *
  * @param target 見る要素。
- * @param barHeight 帯の高さ(px)。
+ * @param barBottom 留まる帯の下端の、画面の上端からの位置(px)。
  * @returns 隠れたか。測る前は false。
  */
 export function useScrolledUnder(
   target: RefObject<HTMLElement | null>,
-  barHeight: number,
+  barBottom: number,
 ): boolean {
   const [under, setUnder] = useState(false);
   useEffect(() => {
@@ -23,14 +23,14 @@ export function useScrolledUnder(
           // 画面の下にあって見えないときは、隠れたとみなさない。
           setUnder(
             !entry.isIntersecting &&
-              entry.boundingClientRect.bottom <= barHeight,
+              entry.boundingClientRect.bottom <= barBottom,
           );
         }
       },
-      { rootMargin: `-${barHeight}px 0px 0px 0px` },
+      { rootMargin: `-${barBottom}px 0px 0px 0px` },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [target, barHeight]);
+  }, [target, barBottom]);
   return under;
 }

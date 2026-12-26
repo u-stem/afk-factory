@@ -84,6 +84,9 @@ test("the bar and the side column do not move when the page starts to scroll", a
   await page.evaluate(() => window.scrollTo({ top: 6, behavior: "instant" }));
   expect(await tops()).toEqual(before);
 
+  // 帯より上の余白と枠の角は、流れた本文を隠す枠(`PinnedFrame`)が、同じ姿に保つ。
+  await expect(page.locator("[data-pinned-frame] > *")).toBeVisible();
+
   // 末尾では、右の欄はページの下端に押されて上がるので、帯だけを見る。
   await scrollToEnd(page);
   expect((await tops())[0]).toBe(before[0]);

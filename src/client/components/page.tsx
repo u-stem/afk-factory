@@ -132,10 +132,10 @@ export function Page({
           // 広い幅では、上端を見出しにそろえ、本文の列との境に縦の線を引く。
           // 中身は線の内側で、スクロールしても見える位置に留める。
           // 留める位置は、開いたときの位置と同じで、上の帯のすぐ下である。読み進めても、欄が動かないようにするため。
-          // 中身の最初の行は、見出しに添える1行(`titleNote`)より高いので、少し上げて、縦の中央をそろえる。
+          // 中身の最初の行は、見出しに添える1行(`titleNote`)より高いので、少し(1px)上げて、縦の中央をそろえる。留める位置も、同じだけ上げる。
           // 狭い幅では、欄の下に区切り線を引かない。すぐ下のタブの並びの下線と、2本並ぶため。
           <div className="mt-6 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:mt-0 @3xl:border-l @3xl:pl-6">
-            <div className="@3xl:sticky @3xl:top-[calc(var(--header-top)+4rem)] @3xl:-mt-px">
+            <div className="@3xl:sticky @3xl:top-[calc(var(--header-top)+4rem-1px)] @3xl:-mt-px">
               {aside}
             </div>
           </div>

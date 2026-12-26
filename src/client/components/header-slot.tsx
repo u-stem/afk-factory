@@ -100,6 +100,7 @@ export function PinnedFrame() {
   return (
     <div
       aria-hidden
+      data-pinned-frame
       className="pointer-events-none sticky top-(--header-top) z-30 hidden h-0 md:in-[:root:has([data-pins-header])]:block"
     >
       <div className="absolute -inset-x-px -top-px h-4 rounded-t-xl border border-b-0 border-background shadow-[0_0_0_3rem_var(--sidebar)] [clip-path:polygon(-4px_-0.75rem,calc(100%+4px)_-0.75rem,calc(100%+4px)_0,100%_0,100%_100%,0_100%,0_0,-4px_0)] before:absolute before:-inset-x-px before:-top-px before:bottom-0 before:rounded-t-xl before:border before:border-b-0 before:border-border/60" />
