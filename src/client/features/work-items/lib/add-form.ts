@@ -170,6 +170,18 @@ export function isBlankForm(values: AddFormValues): boolean {
 }
 
 /**
+ * 画像も含めて、まだ何も入れていないかを判定する。「破棄」を出すかと、開き直したときに選びを残すかに使う。
+ *
+ * 画像は下書きに入らないので、下書きに保存するかの判定(`isBlankForm`)には含めない。
+ *
+ * @param values 調べる入力。
+ * @param imageCount 付けている画像の枚数。
+ */
+export function isBlankAdd(values: AddFormValues, imageCount: number): boolean {
+  return isBlankForm(values) && imageCount === 0;
+}
+
+/**
  * 初期設定の項目のタイトルの初めの文。
  *
  * @param repository 設定のファイルを足すリポジトリの `owner/name`。
@@ -267,16 +279,18 @@ export function reconcileKind(
  *
  * @param values 開いたときの入力。
  * @param aliveProductIds 生きているプロダクトの ID。
+ * @param imageCount 付けている画像の枚数。画像だけを付けた入力は、空として扱わない。
  * @returns 整えた入力。変える必要がなければ `values` そのもの。
  */
 export function settleProductOnOpen(
   values: AddFormValues,
   aliveProductIds: ReadonlySet<string>,
+  imageCount: number,
 ): AddFormValues {
   const { productId, repository } = values;
   if (productId === undefined && repository === undefined) return values;
   if (
-    !isBlankForm(values) &&
+    !isBlankAdd(values, imageCount) &&
     (productId === undefined || isChoosable(productId, aliveProductIds))
   ) {
     return values;

@@ -49,7 +49,7 @@ import {
 // 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
 // 右の欄は 24rem(384px)で、30px の余裕がある。字体が替わって文字が少し広がっても、折り返さない。
 // 欄の間は、詳細の画面の本文と右の欄の間(`Page` の `gap-x-10`)と揃える。
-// 行は、タイトル、説明(残りの高さ)、説明の下(エラー、確かめの結果、録画、開始日時)の3つ。
+// 行は、タイトル、説明(残りの高さ)、説明の下(エラー、画像、確かめの結果、録画、開始日時)の3つ。
 const TWO_PANE =
   "lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr_auto] lg:gap-x-10";
 const TITLE_AREA = "lg:col-start-1 lg:row-start-1";
@@ -169,7 +169,7 @@ export function WorkItemFields({
   onDescriptionChange: (description: string) => void;
   /** 説明のプレビューに出す文を、入力から作る関数。なければ、入力をそのまま出す。 */
   previewOf?: ((description: string) => string) | undefined;
-  /** 説明の欄の下に置くもの(足す前の確かめの結果)。欄のエラーの下で、同じ箱の中に置く。何も描かないときは、場所を取らないこと。 */
+  /** 説明の欄の下に置くもの(画像の欄と、足す前の確かめの結果)。欄のエラーの下で、同じ箱の中に置く。何も描かないときは、場所を取らないこと。 */
   afterDescription?: ReactNode;
   /** 「録画を残す」の欄を出すか。出さない間も、`values.recording` は変えない。 */
   showsRecording: boolean;

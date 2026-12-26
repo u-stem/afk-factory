@@ -1,5 +1,5 @@
 import type {
-  AddWorkItemBody,
+  ReadinessBody,
   ReadinessCheckResult,
   WorkItemReadiness,
 } from "@/client/features/work-items/api/work-items-api";
@@ -57,7 +57,7 @@ export const IDLE_VIEW: ReadinessView = { phase: "idle" };
  *
  * @param body 確かめに送る本文。
  */
-export function readinessKey(body: AddWorkItemBody): string {
+export function readinessKey(body: ReadinessBody): string {
   return JSON.stringify(body);
 }
 

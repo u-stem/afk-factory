@@ -1412,6 +1412,7 @@
     - 区切り方は、上の「渡すもの」と同じである
   - 作業項目の番号は渡さない
   - 種別と、プロダクトが決まっているかは、区切りの外に書く
+  - 付いた画像は、枚数だけを区切りの外に書き、中身は渡さない
 - 答えの形は、`--json-schema` で渡す
   - 形の SSOT は `READINESS_FORMAT` である
     - 置き場は、`src/server/infrastructure/agent/readiness.ts` である

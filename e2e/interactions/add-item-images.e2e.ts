@@ -1,0 +1,167 @@
+/**
+ * 画像を付けて足した項目に、付けた画像だけが、付けた順に付くことと、保存に失敗しても、項目が1つだけできることを確かめる。
+ *
+ * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
+ * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
+ * 決まりの SSOT は docs/ui/principles.md の「画像の欄」にある。
+ */
+
+import { expect, pipelineTest } from "@e2e/pipeline/fixtures";
+import { listItems, readItem } from "@e2e/pipeline/support";
+import type { Locator, Page } from "@playwright/test";
+
+import { chooseFiles, pngFile, type TestFile } from "./image-input";
+import { openScreen } from "./screen";
+
+const test = pipelineTest({ showcase: false });
+
+const TITLE = "画面の崩れを直す";
+const WITH_IMAGES = /\/api\/work-items\/with-images$/;
+
+// 中身の大きさで見分けられる PNG。終わりの後の余分なバイトは、読まれない。
+function sizedPng(extra: number): TestFile {
+  const file = pngFile(`${extra}.png`);
+  return { ...file, buffer: Buffer.concat([file.buffer, Buffer.alloc(extra)]) };
+}
+
+const sizeOf = (file: TestFile) => file.buffer.byteLength;
+
+async function openDialog(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "項目を追加" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toBeFocused();
+  return dialog;
+}
+
+const thumbnails = (dialog: Locator) =>
+  dialog.getByRole("img", { name: /^画像\d$/ });
+
+// 項目ごとの、題と、付いている画像の大きさ。
+async function savedItems(url: string) {
+  const items = await Promise.all(
+    (await listItems(url)).map(({ id }) => readItem(url, id)),
+  );
+  return items.map(({ title, images }) => [
+    title,
+    images.map(({ byteSize }) => byteSize),
+  ]);
+}
+
+test("only the images left in the dialog are saved, and adding on starts without them", async ({
+  factory,
+  page,
+}) => {
+  const [first, second, third] = [sizedPng(1), sizedPng(2), sizedPng(3)];
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  const dialog = await openDialog(page);
+  await page.keyboard.type(TITLE);
+  await chooseFiles(page, [first, second, third]);
+  await dialog.getByRole("button", { name: "画像2を外す" }).press("Enter");
+  await expect(thumbnails(dialog)).toHaveCount(2);
+  await dialog.getByRole("switch", { name: "続けて追加" }).press("Space");
+
+  await page.keyboard.press("Control+Enter");
+
+  await expect(dialog.getByText(`「${TITLE}」を追加しました`)).toBeVisible();
+  await expect(thumbnails(dialog)).toHaveCount(0);
+  await page.keyboard.type("画像のない項目");
+  await page.keyboard.press("Control+Enter");
+  await expect(
+    dialog.getByText("「画像のない項目」を追加しました"),
+  ).toBeVisible();
+  expect(await savedItems(factory.url)).toEqual([
+    [TITLE, [sizeOf(first), sizeOf(third)]],
+    ["画像のない項目", []],
+  ]);
+});
+
+test("a failed save keeps the images, and trying again adds one item", async ({
+  factory,
+  page,
+}) => {
+  const image = sizedPng(1);
+  await page.route(WITH_IMAGES, (route) => route.abort(), { times: 1 });
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  const dialog = await openDialog(page);
+  await page.keyboard.type(TITLE);
+  await chooseFiles(page, [image]);
+  await expect(thumbnails(dialog)).toHaveCount(1);
+
+  await page.keyboard.press("Control+Enter");
+  await expect(
+    dialog.getByText(
+      "サーバーに接続できませんでした。もう一度お試しください。",
+    ),
+  ).toBeVisible();
+  await expect(thumbnails(dialog)).toHaveCount(1);
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
+    TITLE,
+  );
+  expect(await listItems(factory.url)).toHaveLength(0);
+
+  await page.keyboard.press("Control+Enter");
+  await expect(dialog).toBeHidden();
+  expect(await savedItems(factory.url)).toEqual([[TITLE, [sizeOf(image)]]]);
+  await openDialog(page);
+  await expect(thumbnails(dialog)).toHaveCount(0);
+});
+
+test("an image the server refuses is named in the dialog", async ({
+  factory,
+  page,
+}) => {
+  await page.route(WITH_IMAGES, (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        errors: [{ field: "images", index: 1, code: "unsupported_type" }],
+      },
+    }),
+  );
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  const dialog = await openDialog(page);
+  await page.keyboard.type(TITLE);
+  await chooseFiles(page, [pngFile("a.png"), pngFile("b.png")]);
+  await expect(thumbnails(dialog)).toHaveCount(2);
+
+  await page.keyboard.press("Control+Enter");
+
+  await expect(dialog.getByRole("alert").getByRole("listitem")).toHaveText([
+    "b.png: PNG、JPEG、GIF、WebP のどれでもないため、付けられません。",
+  ]);
+  await expect(
+    dialog.getByRole("button", { name: "画像を付ける" }),
+  ).toBeFocused();
+  await expect(thumbnails(dialog)).toHaveCount(2);
+});
+
+test("an item added before the dialog was reopened does not leave its images behind", async ({
+  factory,
+  page,
+}) => {
+  const image = sizedPng(1);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(WITH_IMAGES, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  const dialog = await openDialog(page);
+  await page.keyboard.type(TITLE);
+  await chooseFiles(page, [image]);
+  await expect(thumbnails(dialog)).toHaveCount(1);
+  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openDialog(page);
+  await expect(thumbnails(dialog)).toHaveCount(1);
+
+  release();
+
+  await expect(dialog.getByText(`「${TITLE}」を追加しました`)).toBeVisible();
+  await expect(thumbnails(dialog)).toHaveCount(0);
+  expect(await savedItems(factory.url)).toEqual([[TITLE, [sizeOf(image)]]]);
+});

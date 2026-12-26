@@ -288,6 +288,7 @@ describe("claude wrapper structured answers", () => {
         description: "",
         kind: "feature",
         product: null,
+        imageCount: 0,
       },
       () => "n1",
     );

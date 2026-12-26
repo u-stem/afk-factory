@@ -9,10 +9,59 @@ import {
   keepUncheckedErrors,
   saveFailureErrors,
   saveFailureMessage,
+  splitImageErrors,
   toFormErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import { describeFieldError } from "@/shared/field-error-text";
+
+describe("splitImageErrors", () => {
+  const IMAGES = [{ name: "a.png" }, { name: "b.png" }];
+
+  test("names each refused image and keeps the errors of the fields", () => {
+    expect(
+      splitImageErrors(
+        {
+          ok: false,
+          reason: "invalid",
+          errors: [
+            { field: "title", code: "required" },
+            { field: "images", index: 1, code: "too_large", max: 5 },
+          ],
+        },
+        IMAGES,
+      ),
+    ).toMatchObject({
+      failure: {
+        reason: "invalid",
+        errors: [{ field: "title", code: "required" }],
+      },
+      refusals: [{ name: "b.png", reason: { code: "too_large", max: 5 } }],
+    });
+  });
+
+  test("calls an image that was not sent by its number", () => {
+    const { refusals } = splitImageErrors(
+      {
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "images", index: 2, code: "unsupported_type" }],
+      },
+      IMAGES,
+    );
+
+    expect(refusals[0]?.name).toBe("画像3");
+  });
+
+  test("passes a failure without errors on", () => {
+    const failure = { ok: false, reason: "network" } as const;
+
+    expect(splitImageErrors(failure, IMAGES)).toEqual({
+      failure,
+      refusals: [],
+    });
+  });
+});
 
 describe("toFormErrors", () => {
   test("puts a field error under its field", () => {

@@ -53,6 +53,7 @@ src/client/features/stats/hooks/use-chart-selection.ts
 src/client/features/work-items/hooks/use-add-defect-from-finding.ts
 src/client/features/work-items/hooks/use-add-work-item-dialog.ts
 src/client/features/work-items/hooks/use-add-work-item-form.ts
+src/client/features/work-items/hooks/use-attached-images.ts
 src/client/features/work-items/hooks/use-cause-candidates.ts
 src/client/features/work-items/hooks/use-change-request-form.ts
 src/client/features/work-items/hooks/use-ci-file-content.ts
@@ -68,6 +69,7 @@ src/client/features/work-items/hooks/use-done-show-more.ts
 src/client/features/work-items/hooks/use-drop-stale-change-request-draft.ts
 src/client/features/work-items/hooks/use-drop-stale-input-note-draft.ts
 src/client/features/work-items/hooks/use-edit-work-item-form.ts
+src/client/features/work-items/hooks/use-file-intake.ts
 src/client/features/work-items/hooks/use-follow-bottom.ts
 src/client/features/work-items/hooks/use-form-elements.ts
 src/client/features/work-items/hooks/use-form-shortcuts.ts

@@ -12,6 +12,7 @@ import {
 import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
 import type { RepositorySetup } from "@/client/features/work-items/api/work-items-api";
+import { AttachedImagesField } from "@/client/features/work-items/components/attached-images-field";
 import { ReadinessCheckButton } from "@/client/features/work-items/components/readiness-check-button";
 import { ReadinessResult } from "@/client/features/work-items/components/readiness-result";
 import { WorkItemFields } from "@/client/features/work-items/components/work-item-fields";
@@ -20,13 +21,13 @@ import {
   type AddOrigin,
   useAddWorkItemForm,
 } from "@/client/features/work-items/hooks/use-add-work-item-form";
+import { useFileIntake } from "@/client/features/work-items/hooks/use-file-intake";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useReadinessCheck } from "@/client/features/work-items/hooks/use-readiness-check";
 import { useWorkItemDialogLifecycle } from "@/client/features/work-items/hooks/use-work-item-dialog-lifecycle";
 import {
   addedMessage,
   findingSeedDescription,
-  isBlankForm,
   seededDescription,
 } from "@/client/features/work-items/lib/add-form";
 import { factoryChoicePending } from "@/client/features/work-items/lib/work-item-pattern";
@@ -53,6 +54,7 @@ type DialogProps = {
  * 「不足を確かめる」は、押したときだけ、足す前に、足りないものを確かめる。結果は説明の下に出す。保存を待たせず、止めない。
  * 閉じるときと、「続けて追加」で次の項目へ移るときは、動いている確かめをやめ、結果を消す。
  * 「続けて追加」は、開くたびにオフから始める。
+ * 画像は、選ぶ、貼り付ける、落とす、のどれでも付けられる。閉じても、ページを開いている間は残る。
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
  * `products` は生きているプロダクトの一覧で、プロダクトの選択肢と初期値に使う。
  * `pageProductId` は、開いている画面がプロダクトのページなら、そのプロダクトの ID。プロダクトの初期値に使う。
@@ -78,7 +80,7 @@ export function AddWorkItemDialog(props: DialogProps) {
  * - 改善案からは、種別を、選べるなら「改善」にする。使える設定の行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始め、なければ選ばない
  * - 監査の指摘からは、種別を、選べるなら「不具合」にし、原因の項目と、監査の項目のプロダクトとリポジトリを選んで始める
  * - どの選びも、人が選び直せる
- * - 入力はメモリにだけ持つ。通常のダイアログの下書き(localStorage)は、読みも、書きも、消しもしない。閉じたら、入力を捨てる
+ * - 入力と画像はメモリにだけ持つ。通常のダイアログの下書き(localStorage)は、読みも、書きも、消しもしない。閉じたら、入力を捨てる
  * - 「破棄」と「続けて追加」は置かない。閉じれば入力は捨てられ、追加したら閉じる
  * - 改善案から開いたときは、保存すると、足した項目を、案に結ぶ
  * - 閉じ終えたとき、開く前の押した要素がもうなければ、開いた画面が決めた先(`AddSeed.returnFocus`)へフォーカスを移す
@@ -138,6 +140,7 @@ function AddDialog({
   // 知らせかエラーが出ているか。狭い幅では、1行目の高さがこれで決まる。
   const hasMessage = notice !== undefined || errors.form !== undefined;
   const { focusTitle } = form;
+  const dragging = useFileIntake(open, form.attached.attach);
   // 開いたまま「項目を追加」を選ばれたときは、パレットが閉じた後に、タイトルへ移す。
   useFocusOnOpenRequest(focusRequests, () => elements.title, focusTitle);
   // 「続けて追加」。覚えずに、開くたびにオフから始める。用意した入力から開いたときは、置かず、いつもオフである。
@@ -191,7 +194,7 @@ function AddDialog({
           {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
           <DiscardButton
             key={`discard-${form.session}`}
-            visible={!seeded && !isBlankForm(values)}
+            visible={!seeded && !form.blank}
             disabled={form.saving}
             onClick={() => {
               // 入力は、閉じる動きが終わってから空に戻る(onCloseAutoFocus)。
@@ -302,11 +305,18 @@ function AddDialog({
         // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。
         previewOf={finishDescription}
         afterDescription={
-          <ReadinessResult
-            regionRef={readiness.regionRef}
-            view={readiness.view}
-            stale={readiness.stale}
-          />
+          <>
+            <AttachedImagesField
+              key={`images-${form.session}`}
+              attached={form.attached}
+              dragging={dragging}
+            />
+            <ReadinessResult
+              regionRef={readiness.regionRef}
+              view={readiness.view}
+              stale={readiness.stale}
+            />
+          </>
         }
       />
     </FormDialog>
