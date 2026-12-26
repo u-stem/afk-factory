@@ -63,10 +63,10 @@ export const addWorkItemApiBody = addWorkItemBody.extend({
 // 画面だけの入口なので、`source` は受けない。
 // 画像の形式、大きさ、枚数の決まりは domain が見る。
 export const addWorkItemWithImagesBody = z.object({
-  // 画像のない追加の要求が受けない長さの値を、ここから受けない。
+  // 画像のない追加の要求が受けない大きさ(バイト)の値を、ここから受けない。
   item: z
     .string()
-    .max(MAX_REQUEST_BODY_BYTES)
+    .refine((text) => Buffer.byteLength(text) <= MAX_REQUEST_BODY_BYTES)
     .transform((text, context): unknown => {
       try {
         return JSON.parse(text);

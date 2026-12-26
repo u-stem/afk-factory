@@ -85,6 +85,21 @@ describe("createBodyLimit", () => {
     expect(await answer(request)).toBe(String(MAX_REQUEST_BODY_BYTES));
   });
 
+  test("passes the pieces of a body of unknown length in their order", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("ab"));
+        controller.enqueue(new TextEncoder().encode("cd"));
+        controller.close();
+      },
+    });
+    const response = await createBodyLimit().limit(
+      async (passed) => new Response(await passed.text()),
+    )(new Request(`${URL_BASE}/mcp`, { method: "POST", body }));
+
+    expect(await response.text()).toBe("abcd");
+  });
+
   test("stops reading a body of unknown length once it is over the limit", async () => {
     const { request, sentCount } = unsized([MAX_REQUEST_BODY_BYTES, 1, 1, 1]);
 

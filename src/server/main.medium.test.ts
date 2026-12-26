@@ -769,6 +769,8 @@ describe("the entries of a real server and the access key", () => {
     AGENT_GITHUB_PATH.slice(1),
     ASSISTANT_MCP_PATH.slice(1),
     AGENT_TELEMETRY_PATH.slice(1),
+    "register",
+    ".well-known/oauth-authorization-server",
   ];
 
   test.each(ENTRIES)(

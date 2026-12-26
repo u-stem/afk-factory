@@ -3075,7 +3075,10 @@ function serveOrExit() {
           errorLogOf("diagram").logError,
         ),
         // MCP のクライアントが OAuth を始めようとする要求。SPA の HTML に流さない。
-        ...OAUTH_REFUSAL_ROUTES,
+        "/.well-known/*": bodyLimit.limit(
+          OAUTH_REFUSAL_ROUTES["/.well-known/*"],
+        ),
+        "/register": bodyLimit.limit(OAUTH_REFUSAL_ROUTES["/register"]),
         // 未知の API のパスも Hono が JSON を返す。SPA の HTML に流さない。
         "/api": bodyLimit.limit((request) => api.fetch(request)),
         "/api/*": bodyLimit.limit((request) => api.fetch(request)),

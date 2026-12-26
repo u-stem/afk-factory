@@ -2091,7 +2091,6 @@ describe("number", () => {
     ).toEqual([["run-origin-of-alive", "started", null]]);
   });
 
-  // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。
   test("purges the images and the records of the missing images of the purged items", () => {
     const repository = deletedAroundThreshold();
     for (const id of ["before", "alive"]) {
@@ -2111,6 +2110,7 @@ describe("number", () => {
     ]).toEqual([[["image-of-alive"]], [["alive"]]]);
   });
 
+  // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。
   test("purges the post records of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();
     addChangeRequestFor("before");

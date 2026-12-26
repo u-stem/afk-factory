@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { type RefObject, useCallback } from "react";
 
-import { notifyError } from "@/client/components/toaster";
+import { notifyRetryableError } from "@/client/components/toaster";
 import { removeWorkItemImage } from "@/client/features/work-items/api/work-items-api";
 import { imageName } from "@/client/features/work-items/lib/work-item-images";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
@@ -22,11 +22,12 @@ export function useRemoveWorkItemImage(
 ) {
   const router = useRouter();
   return useCallback(
-    async (imageId: string, index: number) => {
+    async function remove(imageId: string, index: number): Promise<void> {
       const result = await removeWorkItemImage(itemId, imageId);
       if (!result.ok && result.reason !== "not_found") {
-        notifyError(
+        notifyRetryableError(
           `${imageName(index)}を外せませんでした。もう一度お試しください。`,
+          () => void remove(imageId, index),
         );
         return;
       }

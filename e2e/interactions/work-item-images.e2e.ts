@@ -38,8 +38,12 @@ test("an image is removed only after the confirmation, from the keyboard", async
 }) => {
   // 見本はほかのテストと共有しているので、外す要求と、その後の読み直しは、ここで答える。
   let removed = false;
+  let dialogsAtRemoval = -1;
   await page.route(IMAGE_API, async (route) => {
     if (route.request().method() !== "DELETE") return route.fallback();
+    dialogsAtRemoval = await page
+      .locator("[role=dialog], [role=alertdialog]")
+      .count();
     removed = true;
     await route.fulfill({ status: 204 });
   });
@@ -77,6 +81,50 @@ test("an image is removed only after the confirmation, from the keyboard", async
   await expect(thumbnail(page, "画像2")).toHaveCount(0);
   await expect(thumbnail(page, "画像1")).toBeFocused();
   expect(removed).toBe(true);
+  // 閉じる動きの途中で画像ごと消えないよう、閉じ終えてから外す。
+  expect(dialogsAtRemoval).toBe(0);
+});
+
+test("a small image is not stretched when it opens large", async ({ page }) => {
+  await openItem(page);
+
+  await thumbnail(page, "画像1").press("Enter");
+  const image = page
+    .getByRole("dialog", { name: "画像1" })
+    .getByRole("img", { name: "画像1" });
+  await expect(image).toBeVisible();
+
+  const [shown, natural] = await image.evaluate((node: HTMLImageElement) => [
+    node.clientWidth,
+    node.naturalWidth,
+  ]);
+  expect(shown).toBe(natural);
+});
+
+test.describe("when an image cannot be removed at first", () => {
+  test.use({
+    allowedErrors: { patterns: [{ text: /ERR_FAILED/, url: IMAGE_API }] },
+  });
+
+  test("the toast asks for the removal again", async ({ page }) => {
+    let asked = 0;
+    await page.route(IMAGE_API, async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      asked += 1;
+      // 2回目は、見本を変えずに、外せたことだけを答える。
+      await (asked === 1 ? route.abort() : route.fulfill({ status: 204 }));
+    });
+    await openItem(page);
+
+    await thumbnail(page, "画像1").press("Enter");
+    await page.getByRole("button", { name: "この画像を外す" }).press("Enter");
+    await page
+      .getByRole("button", { name: "外す", exact: true })
+      .press("Enter");
+    await page.getByRole("button", { name: "もう一度試す" }).press("Enter");
+
+    await expect.poll(() => asked).toBe(2);
+  });
 });
 
 test.describe("when an image cannot be read at first", () => {

@@ -154,7 +154,7 @@ function LargeImageDialog({
                 <img
                   src={url}
                   alt={name}
-                  className="min-h-0 w-full flex-1 object-contain"
+                  className="mx-auto min-h-0 max-w-full object-contain"
                 />
                 <div className="flex justify-end">
                   <Button
@@ -262,6 +262,8 @@ function ReadyImage({
   const [confirming, setConfirming] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
+  // 外すと決めた後に、まだ閉じ終えていないダイアログの数。
+  const closingRef = useRef(0);
   useLayoutEffect(() => {
     if (takesFocus && isFocusLost(document.activeElement)) {
       buttonRef.current?.focus();
@@ -272,6 +274,13 @@ function ReadyImage({
   const returnFocus = () => {
     if (!isFocusLost(document.activeElement)) return;
     (removeRef.current ?? buttonRef.current)?.focus();
+  };
+  // 外すのは、確認と広げた画像の、両方が閉じ終えてからにする。先に外すと、読み直しが、閉じる動きの途中のダイアログごと画像を消す。
+  const handleClosed = () => {
+    returnFocus();
+    if (closingRef.current === 0) return;
+    closingRef.current -= 1;
+    if (closingRef.current === 0) onRemove();
   };
   return (
     <>
@@ -297,18 +306,20 @@ function ReadyImage({
         onOpenChange={setOpen}
         removeRef={removeRef}
         onRemove={() => setConfirming(true)}
-        onClosed={returnFocus}
+        onClosed={handleClosed}
       />
       <RemoveImageDialog
         name={name}
         open={confirming}
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
+          // 閉じる動きの間に、もう一度押された。
+          if (closingRef.current > 0) return;
+          closingRef.current = 2;
           setConfirming(false);
           setOpen(false);
-          onRemove();
         }}
-        onClosed={returnFocus}
+        onClosed={handleClosed}
       />
     </>
   );

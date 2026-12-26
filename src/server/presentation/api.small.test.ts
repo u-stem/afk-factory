@@ -9552,14 +9552,14 @@ describe("POST /api/work-items/with-images", () => {
   });
 
   test.each<[string, [string, string | File][], string]>([
-    ["no image", [["item", ITEM]], "image"],
+    ["no image", [["item", ITEM]], "images"],
     [
       "text as an image",
       [
         ["item", ITEM],
         ["image", "x"],
       ],
-      "image",
+      "images",
     ],
     ["no item", [["image", image(1)]], "item"],
     [
@@ -9576,7 +9576,7 @@ describe("POST /api/work-items/with-images", () => {
         ["item", JSON.stringify({ title: "a" })],
         ["image", image(1)],
       ],
-      "item.kind",
+      "kind",
     ],
     [
       "an item that is larger than a request without images",
@@ -9587,6 +9587,21 @@ describe("POST /api/work-items/with-images", () => {
             title: "a",
             kind: "bug",
             description: "x".repeat(524_288),
+          }),
+        ],
+        ["image", image(1)],
+      ],
+      "item",
+    ],
+    [
+      "an item that is over the limit in bytes but not in characters",
+      [
+        [
+          "item",
+          JSON.stringify({
+            title: "a",
+            kind: "bug",
+            description: "あ".repeat(200_000),
           }),
         ],
         ["image", image(1)],
