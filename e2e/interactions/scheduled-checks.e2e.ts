@@ -768,13 +768,13 @@ test("the list below glides on a narrow screen when the run button goes and come
   expectGlide((await stopReturning()).toReversed());
 });
 
-test("the list below glides when the notice of a changed command goes away in place", async ({
+test("the list below glides when the notice of a changed command goes away in place and comes back", async ({
   factory,
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 1600 });
   // 切の確認は、認めてもまとまりを移らず、帯だけが消える。
-  let approved = false;
+  let changedAgain = false;
   await rewriteList(page, (items) =>
     items.flatMap((item) => {
       if (item.name === null) return [item];
@@ -784,7 +784,7 @@ test("the list below glides when the notice of a changed command goes away in pl
       return [
         {
           ...item,
-          state: approved ? "ready" : "command_changed",
+          state: changedAgain ? "command_changed" : item.state,
           setting: { ...item.setting, enabled: false },
         },
       ];
@@ -794,12 +794,25 @@ test("the list below glides when the notice of a changed command goes away in pl
   const notice = row.getByRole("group", { name: /コマンドが変わった/ });
   await expect(notice).toBeVisible();
 
-  const stop = await recordTops(
-    page.getByRole("heading", { name: "登録を読めていないリポジトリ" }),
-  );
-  approved = true;
+  const below = page.getByRole("heading", {
+    name: "登録を読めていないリポジトリ",
+  });
+
+  const stopLeaving = await recordTops(below);
+  const topBefore = await topOf(below);
+  await row
+    .getByRole("button", { name: "新しいコマンドを認める" })
+    .press("Enter");
   await expect(notice).toHaveCount(0, { timeout: 20_000 });
-  expectGlide(await stop());
+  expectGlide(await stopLeaving());
+  // 消えたボタンのフォーカスを、行の名前が受ける。
+  await expect(toggleOf(row)).toBeFocused();
+
+  const stopReturning = await recordTops(below);
+  changedAgain = true;
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
+  expectGlide((await stopReturning()).toReversed());
 });
 
 test("opening the settings of a product reads its files again", async ({
