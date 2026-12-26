@@ -39,6 +39,7 @@ import {
   scheduledCheckSubject,
   scheduledCheckSwitchText,
 } from "@/client/features/products/lib/scheduled-check-form";
+import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { cn } from "@/client/lib/utils";
 
@@ -73,7 +74,9 @@ function RowSummary({
   row: ProductScheduledCheckRow;
   showNote: boolean;
 }) {
-  const { last, next } = scheduledCheckProgressTexts(row, new Date());
+  // 予定の時刻が来ると、次の時刻が「まもなく流します」に変わる。中身の変わらない読み直しでは描き直さないので、時計を動かす。
+  const now = new Date(useMinuteClock(true));
+  const { last, next } = scheduledCheckProgressTexts(row, now);
   const note = scheduledCheckNoteText(row);
   const needsAttention = scheduledCheckAttentionText(row) !== null;
   return (

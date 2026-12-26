@@ -211,7 +211,7 @@ function WorkItemDetailView({
     tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目が一覧で並ぶタブにする。
   const tabItem = detailTabItemOf(item);
-  // 読み直しのたびに、材料は別のオブジェクトになるので、タブは先に決めて、値で比べる。
+  // 項目のほかの値が変わっても、材料は別のオブジェクトになるので、タブは先に決めて、値で比べる。
   const listTab = tabOfItem(tabItem);
   const parentHref = listPathOfItem(tabItem);
   const parent = useMemo<ScreenLink>(

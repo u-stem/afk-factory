@@ -1,7 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { notifyError } from "@/client/components/toaster";
+import { useOnLoaded } from "@/client/hooks/use-on-loaded";
 import {
   ACTIVITY_EVENTS,
   ACTIVITY_WINDOW_MS,
@@ -208,7 +209,7 @@ export function useNotifications(
   }, [away]);
 
   // 通知が出る状態なら、人の出番に合わせて出し入れする。切れたとき(切った、許可が外れた)は、出ている通知をすべて閉じる。
-  useEffect(() => {
+  const sync = () => {
     if (!supported) return;
     if (!effective) {
       void runSerially(() => closeAllNotifications(worker.get));
@@ -231,7 +232,11 @@ export function useNotifications(
         attention,
       ),
     );
-  }, [supported, effective, attention, away]);
+  };
+  const syncNow = useEffectEvent(sync);
+  useEffect(() => syncNow(), [supported, effective, attention, away]);
+  // 出せなかったものと、閉じられなかったものを、読み直すたびにやり直す。人の出番が変わらない間は、上のエフェクトは動かない。
+  useOnLoaded(sync);
 
   if (!supported) return undefined;
 

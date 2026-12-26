@@ -137,6 +137,11 @@
               {
                 "name": "@radix-ui/react-radio-group",
                 "message": "Use RadioGroup and RadioGroupItem from @/client/components/ui/radio-group. Radix's group breaks Shift+Tab in a dialog."
+              },
+              {
+                "name": "@tanstack/react-router",
+                "importNames": ["useMatchRoute"],
+                "message": "Use useIsOnRoute from @/client/hooks/use-is-on-route. useMatchRoute redraws its component twice on every reload, even when nothing changed."
               }
             ]
           }
