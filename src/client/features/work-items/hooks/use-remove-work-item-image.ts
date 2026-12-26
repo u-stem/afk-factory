@@ -35,11 +35,15 @@ export function useRemoveWorkItemImage(
       await router.invalidate().catch(() => undefined);
       requestAnimationFrame(() => {
         if (!isFocusLost(document.activeElement)) return;
-        const buttons = Array.from(
-          list.current?.querySelectorAll("button") ?? [],
-        );
-        const next = buttons[index] ?? buttons.at(-1);
-        if (next === undefined) focusMainHeading();
+        // 読めなかった画像の枠は、ボタンを2つ持つので、ボタンの順ではなく、画像の順で探す。
+        const entries = Array.from(list.current?.children ?? []);
+        const entry = entries[index] ?? entries.at(-1);
+        // 読み込み中の枠は、ボタンを持たない。
+        const next =
+          entry?.querySelector("button") ??
+          list.current?.querySelector("button") ??
+          null;
+        if (next === null) focusMainHeading();
         else next.focus({ preventScroll: true });
       });
     },

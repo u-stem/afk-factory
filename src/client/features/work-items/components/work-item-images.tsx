@@ -337,16 +337,49 @@ function ImageEntry({
   onRemove: () => void;
 }) {
   const { image, reload, reloaded, fail } = useWorkItemImage(itemId, imageId);
+  const reduceMotion = usePrefersReducedMotion();
+  // 読めなかった枠から開いた確認。読み直しが済んで枠が消えても、答えを失わないよう、枠の外に持つ。
+  const [confirming, setConfirming] = useState(false);
+  const confirmedRef = useRef(false);
+  const entryRef = useRef<HTMLLIElement>(null);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  // 外すのは、確認が閉じ終えてからにする(`ReadyImage` と同じ理由)。
+  const handleClosed = () => {
+    (removeRef.current ?? entryRef.current?.querySelector("button"))?.focus();
+    if (!confirmedRef.current) return;
+    confirmedRef.current = false;
+    onRemove();
+  };
   // 読めなかった枠は、文とボタンを収めるために、画像の並びの下に、幅いっぱいで置く。
   return (
-    <li className={image.kind === "failed" ? "order-last basis-full" : ""}>
+    <li
+      ref={entryRef}
+      className={image.kind === "failed" ? "order-last basis-full" : ""}
+    >
       {image.kind === "loading" && <LoadingImage />}
       {image.kind === "failed" && (
         <LoadFailed
           text={IMAGE_LOAD_FAILED_TEXT}
           reloading={image.reloading}
           onReload={reload}
-        />
+        >
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className={MOTION_BUTTON_TRANSITION}
+          >
+            <m.button
+              ref={removeRef}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setConfirming(true)}
+              {...tapMotion(reduceMotion)}
+            >
+              この画像を外す
+            </m.button>
+          </Button>
+        </LoadFailed>
       )}
       {image.kind === "ready" && (
         <ReadyImage
@@ -357,6 +390,16 @@ function ImageEntry({
           onRemove={onRemove}
         />
       )}
+      <RemoveImageDialog
+        name={name}
+        open={confirming}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          confirmedRef.current = true;
+          setConfirming(false);
+        }}
+        onClosed={handleClosed}
+      />
     </li>
   );
 }
@@ -365,6 +408,7 @@ function ImageEntry({
  * 説明のタブの「画像」のまとまり。説明の下に置く。
  *
  * 付けた画像を小さく並べ、押すと広げる。広げた画面から、確かめてから外せる。
+ * 読めなかった画像は、代わりに出す枠から、読み直すか、確かめてから外せる。
  * Issue から取り込めなかった画像があれば、枚数と理由を1行で添える。
  * 画像も記録もなければ、何も描かない。
  *
