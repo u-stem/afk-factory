@@ -89,6 +89,10 @@ describe("markdownOfRenderedHtml: what GitHub does not show", () => {
     ["screen reader text", `a<span class="sr-only">Loading</span>b`],
     ["visually hidden text", `a<span class="visually-hidden">Loading</span>b`],
     ["heading anchor", `a<a class="anchor" href="#x">link</a>b`],
+    [
+      "heading anchor with the mark of a color scheme",
+      `a<a class="anchor" href="#gh-dark-mode-only">link</a>b`,
+    ],
     ["footnote back link", `a<a href="#x" data-footnote-backref="">↩</a>b`],
     ["comment", "a<!-- hidden -->b"],
     ["field", `a<input type="text" value="alpha3">b`],
@@ -119,6 +123,37 @@ describe("markdownOfRenderedHtml: what GitHub does not show", () => {
     const html = `<p dir="auto">inline <math-renderer class="js-inline-math" style="display: inline-block">$a \\phantom{secret} b$</math-renderer> and</p>`;
 
     expect(convert(html)).toBe("inline (math not included) and");
+  });
+
+  test.each([
+    ["dark", "text"],
+    ["light", "text"],
+    ["dark", `<b>bold</b> <img src="https://e.com/a.png">`],
+  ])(
+    "shows a marker instead of a link that only one color scheme shows (%s, %s)",
+    (scheme, inner) => {
+      const html = `<p>Before <a href="https://e.com/#gh-${scheme}-mode-only">${inner}</a> after</p>`;
+
+      expect(convert(html)).toBe(
+        "Before (content for one color scheme not included) after",
+      );
+    },
+  );
+
+  test("shows a marker instead of a link for one color scheme that is nested too deep", () => {
+    const html = `${"<div>".repeat(40)}<a href="#gh-dark-mode-only">text</a>${"</div>".repeat(40)}`;
+
+    expect(convert(html)).toContain(
+      "(content for one color scheme not included)",
+    );
+  });
+
+  test("keeps a link whose address only holds the mark of a color scheme", () => {
+    const html = `<p><a href="https://e.com/#gh-dark-mode-only-guide">text</a></p>`;
+
+    expect(convert(html)).toBe(
+      "[text](https://e.com/#gh-dark-mode-only-guide)",
+    );
   });
 
   test("shows a marker instead of the source of a diagram", () => {
@@ -911,6 +946,14 @@ describe("imageAddressesOfRenderedHtml", () => {
       `${"<div>".repeat(40)}<picture><source srcset="${PRIVATE}/b.png"><img src="${PRIVATE}/a.png"></picture>${"</div>".repeat(40)}`,
     ],
     ["srcset", `<img srcset="${PRIVATE}/b.png" src="${PRIVATE}/a.png">`],
+    [
+      "link that only one color scheme shows",
+      `<a href="${PRIVATE}/a.png#gh-dark-mode-only"><b><img src="${PRIVATE}/a.png"></b></a>`,
+    ],
+    [
+      "link that only one color scheme shows, nested too deep",
+      `${"<div>".repeat(40)}<a href="#gh-light-mode-only"><img src="${PRIVATE}/a.png"></a>${"</div>".repeat(40)}`,
+    ],
   ])(
     "does not vouch for an image that another may replace (%s)",
     (_name, html) => {
@@ -923,6 +966,14 @@ describe("imageAddressesOfRenderedHtml", () => {
   test("vouches for a replaceable image that is also shown on its own", () => {
     const image = `<img src="${PRIVATE}/a.png">`;
     const html = `<p><picture><source srcset="${CAMO}">${image}</picture></p><p>${image}</p>`;
+
+    expect(imageAddressesOfRenderedHtml(html)).toEqual([
+      { address: `${PRIVATE}/a.png`, replaceable: false },
+    ]);
+  });
+
+  test("vouches for an image for one color scheme that is also shown on its own", () => {
+    const html = `<a href="#gh-dark-mode-only"><img src="${PRIVATE}/a.png#gh-dark-mode-only"></a><img src="${PRIVATE}/a.png">`;
 
     expect(imageAddressesOfRenderedHtml(html)).toEqual([
       { address: `${PRIVATE}/a.png`, replaceable: false },

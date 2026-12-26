@@ -19,7 +19,7 @@ import {
 export type RenderedImage = {
   /** 画像の住所(`src`)。期限のある鍵が付いていることがある。 */
   readonly address: string;
-  /** 見る環境によって、別の画像に替わりうるか(`source` か `srcset` がある)。 */
+  /** 見る環境によって、別の画像に替わるか、隠れうるか(`source` か `srcset` があるか、片方の配色でだけ見えるリンクの中にある)。 */
   readonly replaceable: boolean;
 };
 
