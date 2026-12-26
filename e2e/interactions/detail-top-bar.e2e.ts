@@ -1,6 +1,7 @@
 /**
  * 詳細の上の帯が、スクロールしても、同じ中身のまま同じ場所に残ることと、狭い幅で操作を「…」に移すことを確かめる。
  *
+ * 帯の上に、流れる本文が透けないことも確かめる。
  * 帯に隠れて困るもの(目次から移った見出し、キーボードで選んだ要素)が、帯の下に入らないことも確かめる。
  * 決まりの SSOT は docs/ui/detail.md の「上の帯」と「状態の操作」にある。
  */
@@ -23,6 +24,15 @@ async function scrollToEnd(page: Page): Promise<void> {
       behavior: "instant",
     }),
   );
+}
+
+// 開いたときに、本文の領域が下から現れる動きが、終わるのを待つ。
+async function waitForArrival(page: Page): Promise<void> {
+  await page
+    .getByRole("main")
+    .evaluate((main) =>
+      Promise.all(main.getAnimations().map(({ finished }) => finished)),
+    );
 }
 
 // 要素の上端が、帯の下端より、どれだけ下にあるか(px)。負なら、帯に隠れている。
@@ -104,12 +114,7 @@ test("the bar and the side column do not move when the page starts to scroll", a
   await page.addStyleTag({
     content: 'main > [role="status"] { display: none }',
   });
-  // 開いたときに、本文の領域が下から現れる動きが、終わるのを待つ。
-  await page
-    .getByRole("main")
-    .evaluate((main) =>
-      Promise.all(main.getAnimations().map(({ finished }) => finished)),
-    );
+  await waitForArrival(page);
   const tops = async () =>
     Promise.all(
       [bar(page), attributes].map(async (target) =>
@@ -129,6 +134,49 @@ test("the bar and the side column do not move when the page starts to scroll", a
   await scrollToEnd(page);
   expect((await tops())[0]).toBe(before[0]);
 });
+
+// 画面の倍率が端数のとき、枠の線と帯の境にすき間ができ、流れる本文が透けることがある。
+for (const deviceScaleFactor of [1.8, 2, 2.2]) {
+  test.describe(`at ${deviceScaleFactor} pixels per point`, () => {
+    test.use({ deviceScaleFactor });
+
+    test("the text that runs under the bar does not show above it", async ({
+      page,
+    }) => {
+      await openScreen(
+        page,
+        showcasePath("/items/:investigation-long/result"),
+        LONG_REPORT,
+      );
+      await waitForArrival(page);
+      // 帯の上の余白と枠の線を含む、画面の上端。どの倍率でも画素の境に合うよう、5の倍数で切る。
+      const topEdge = async (x: number) =>
+        (
+          await page.screenshot({ clip: { x, y: 0, width: 80, height: 10 } })
+        ).toString("base64");
+      const margin = 280;
+      const texts = [370, 450, 530];
+      // 比べる場所が、余白と本文の列に当たっていること。列の位置が変わったら、上の値を直す。
+      const column = await page
+        .getByRole("heading", { level: 1 })
+        .boundingBox();
+      expect(column?.x).toBeGreaterThanOrEqual(margin + 80);
+      expect(column?.x).toBeLessThanOrEqual(370);
+
+      // 1行の文字が通り過ぎる間、少しずつ流す。透けていれば、文字のある所だけ、余白の所と絵が変わる。
+      for (let top = 300; top < 330; top += 2) {
+        await page.evaluate(
+          (y) => window.scrollTo({ top: y, behavior: "instant" }),
+          top,
+        );
+        const blank = await topEdge(margin);
+        for (const x of texts) {
+          expect(await topEdge(x), `scrolled ${top}, at ${x}`).toBe(blank);
+        }
+      }
+    });
+  });
+}
 
 test("a heading reached from the outline stops under the bar", async ({
   page,
