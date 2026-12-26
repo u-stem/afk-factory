@@ -25,7 +25,7 @@ import {
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
 
-/** 確かめる作業項目の入力。追加の入力に、付けようとしている画像の枚数(`imageCount`)を足した形である。省くと0枚。 */
+/** 確かめる作業項目の入力。追加の入力に、付いている画像の枚数(`imageCount`)を足した形である。省くと0枚。 */
 export type CheckWorkItemReadinessInput = Parameters<AddWorkItem>[0] & {
   readonly imageCount?: number | undefined;
 };

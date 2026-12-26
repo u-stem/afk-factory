@@ -19,7 +19,7 @@ const addWorkItemBody = z.object({
   repository: z.string().nullable().default(null),
 });
 
-// 足す前の確かめの本文。追加の本文に、付けようとしている画像の枚数を足す。中身は受けない。確かめるエージェントは、画像を開けないため。
+// 足す前の確かめの本文。追加の本文に、付いている画像の枚数を足す。中身は受けない。確かめるエージェントは、画像を開けないため。
 // 省くと0枚にする。MCP の入口は、画像を付けられないので、この定義を使わない。
 export const workItemReadinessBody = addWorkItemBody.extend({
   imageCount: z.number().int().nonnegative().optional(),

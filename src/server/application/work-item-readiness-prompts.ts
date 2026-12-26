@@ -16,7 +16,7 @@ export type ReadinessSubject = Pick<WorkItem, "title" | "description"> & {
     readonly name: string;
     readonly repositories: readonly string[];
   } | null;
-  /** 付けようとしている画像の枚数。 */
+  /** 付いている画像の枚数。 */
   readonly imageCount: number;
 };
 
