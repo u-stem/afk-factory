@@ -1,8 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import { readGithubNow } from "@/client/features/factory/api/factory-api";
+import { useOnFactoryRead } from "@/client/features/factory/hooks/use-on-factory-read";
 import {
   githubSyncAvailable,
   githubSyncFailureToast,
@@ -28,9 +29,6 @@ export type GithubSync = {
   readonly sync: () => void;
 };
 
-// 押した後の答えと、答えが届いたときにルートの loader が読んでいた様子。読み直した様子が届いたら、答えを捨てる。
-type Answer = { readonly base: GithubIntake; readonly view: GithubIntake };
-
 /**
  * ラベルを付けた Issue と PR の同期を持つ。アプリの枠で1つだけ持ち、上の帯の「同期」と ⌘K で共有する。
  *
@@ -48,20 +46,17 @@ export function useGithubSync(
   kinds: GithubSyncKinds,
 ): GithubSync {
   const router = useRouter();
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  // 押した後の答え。読み直した様子が届いたら、捨てる。
+  const [answer, setAnswer] = useState<GithubIntake | null>(null);
   const [sending, setSending] = useState(false);
   // 答えが読むと言った種類と、そのときの時刻。読み終えるまで持つ。
   const [wait, setWait] = useState<GithubSyncWait | null>(null);
   // 押した同期を読み終えた回で、読めなかったもの。描画の後にトーストで知らせるために持つ。
   const [finished, setFinished] = useState<GithubSyncProgress | null>(null);
-  // 答えが届いたときの、loader の様子。頼んでいる間に読み直しが届いても、届いた後の様子と比べるため。
-  const latestIntake = useRef(intake);
-  useLayoutEffect(() => {
-    latestIntake.current = intake;
-  });
 
-  if (answer !== null && answer.base !== intake) setAnswer(null);
-  const shown = answer?.view ?? intake;
+  // 答えの前に、読み終えた様子が届いていることもある。その後の読み直しは中身が同じなので、中身では決めない。
+  useOnFactoryRead(() => setAnswer(null));
+  const shown = answer ?? intake;
   const summary =
     shown === undefined ? undefined : githubSyncSummary(shown, kinds);
   const available = intake !== undefined && githubSyncAvailable(kinds);
@@ -91,8 +86,7 @@ export function useGithubSync(
       notifyError("GitHub と同期できませんでした。もう一度お試しください。");
       return;
     }
-    const base = latestIntake.current;
-    if (base !== undefined) setAnswer({ base, view });
+    setAnswer(view);
     setWait(githubSyncWait(view));
     void router.invalidate();
   }

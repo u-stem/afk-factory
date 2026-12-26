@@ -8,6 +8,7 @@ import {
   reserveUpdate,
   type UpdateRequestResult,
 } from "@/client/features/factory/api/factory-api";
+import { useOnFactoryRead } from "@/client/features/factory/hooks/use-on-factory-read";
 import { factoryAnswers } from "@/client/features/factory/lib/factory-answers";
 import {
   cancelledView,
@@ -20,8 +21,6 @@ type Update = Factory["update"];
 type Pending = {
   /** 出す状態。 */
   readonly view: Update;
-  /** 押したときの、ルートの loader の `update`。これと違うものが届いたら、サーバーの状態に戻す。 */
-  readonly base: Update;
   /**
    * 要求と、その後の読み直しが済んだか。済む前に届いた読み直しは、押す前に始まったものかもしれない。
    * 読み直しがサーバーに届かなかったときだけ、済んだ後も、この状態を残す(読み直した状態が届くまで)。
@@ -67,10 +66,10 @@ export function useUpdateControl(
   const working = useRef(false);
   const generation = useRef(0);
 
-  // 読み直した状態が届いたら、サーバーの状態に戻す。描画の中で合わせる(エフェクトだと、古い状態で一度描かれる)。
-  if (pending !== null && pending.settled && update !== pending.base) {
-    setPending(null);
-  }
+  // 読み直した状態が届いたら、サーバーの状態に戻す。押す前と同じ状態が届くこともあるので、中身では決めない。
+  useOnFactoryRead(() => {
+    setPending((current) => (current?.settled === true ? null : current));
+  });
   const shown = pending === null ? update : pending.view;
 
   async function perform<T>(
@@ -82,7 +81,7 @@ export function useUpdateControl(
     generation.current += 1;
     const mine = generation.current;
     working.current = true;
-    setPending({ view: optimistic, base: update, settled: false });
+    setPending({ view: optimistic, settled: false });
     const result = await call().finally(() => {
       // 読み直しを待たずに、次の押下を受ける。読み直しが遅くても、押した直後の操作を、捨てないため。
       working.current = false;

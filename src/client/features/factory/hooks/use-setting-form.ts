@@ -104,7 +104,7 @@ export function useSettingForm<Field extends NumberSettingField>(
     basis: initial,
   }));
   // loader の値が変わったら、描画の中で合わせる。エフェクトで合わせると、古い値が一度描かれるため。
-  // 読み直しのたびに loader は新しいオブジェクトを返すので、値で比べる。
+  // ほかの設定が変わっても loader のオブジェクトは替わるので、値で比べる。
   if (fields.some((field) => draft.basis[field] !== initial[field])) {
     const texts: Partial<Record<Field, string>> = { ...draft.texts };
     for (const field of fields) {

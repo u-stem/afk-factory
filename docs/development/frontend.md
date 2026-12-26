@@ -41,6 +41,11 @@
       - `useMatchRoute` は、oxlint が断る
   - 時刻で変わる文は、`useMinuteClock` の時刻から作る
     - 読み直しのたびに `new Date()` で作り直される、という前提は置かない
+    - 年を添えるかだけを決める時刻は、`new Date()` でよい
+  - 読み直せたことを知りたいときは、`useOnLoaded` を使う
+    - 前と同じ中身なら参照も替わらないので、参照を比べても分からないため
+    - ファクトリーの状態を読めたときだけでよければ、`useOnFactoryRead` を使う
+    - `e2e/interactions/unchanged-reload.e2e.ts` が確かめる
   - `e2e/interactions/quiet-reload.e2e.ts` が、描き直した部品の数で確かめる
 - 状態の変化は、読み直しで受け取る
 - サーバーから押し出す形（SSE）にはしない

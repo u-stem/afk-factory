@@ -39,13 +39,7 @@ for (const [name, template] of [
       const count = (first: Fiber | null): number => {
         let drawn = 0;
         for (let fiber = first; fiber !== null; fiber = fiber.sibling) {
-          if (
-            COMPONENTS.has(fiber.tag) &&
-            fiber.alternate !== null &&
-            (fiber.flags & 1) === 1
-          ) {
-            drawn += 1;
-          }
+          if (COMPONENTS.has(fiber.tag) && (fiber.flags & 1) === 1) drawn += 1;
           // 前と同じ子は、描き直していないので、数えない。
           if (fiber.child !== fiber.alternate?.child) {
             drawn += count(fiber.child);
@@ -78,6 +72,10 @@ for (const [name, template] of [
     // 開いた直後の描画と、1回目の読み直しは、数えない。
     await reload();
     await page.waitForTimeout(1000);
+    // 数える仕組みが動いていなければ、下の確かめは、いつも通ってしまう。
+    expect(await page.evaluate(() => window.drawnComponents)).toBeGreaterThan(
+      QUIET_MAX,
+    );
 
     // 分の変わり目には、時刻の文を描き直す。重なったときは、次の読み直しで数え直す。
     await expect(async () => {
