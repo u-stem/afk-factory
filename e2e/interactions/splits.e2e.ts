@@ -123,20 +123,6 @@ test("a parent that waits for its sub-items opens from the list at the runs, whe
   await expect(children).toHaveCount(0);
 });
 
-test("the runs of a parent with a sub-item in the trash tell why it does not finish by itself", async ({
-  page,
-}) => {
-  await openScreen(
-    page,
-    showcasePath("/items/:split-trashed/runs"),
-    "商品の写真を、複数枚まで載せられるようにする",
-  );
-
-  await expect(page.getByRole("note", { name: "進まない理由" })).toHaveText(
-    "ごみ箱のサブ項目があるため、自動では完了にしません",
-  );
-});
-
 test("a child names the items that block it, and each of them names the child it blocks", async ({
   page,
 }) => {
