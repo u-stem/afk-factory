@@ -150,7 +150,8 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
     <div
       role="status"
       aria-live={rowSpeaks ? "off" : "polite"}
-      className="shrink-0 overflow-clip rounded-t-[inherit]"
+      // 留まる上の帯は、地が上へ2px はみ出す(`HeaderBar`)。その下に、知らせの下の線が隠れないよう、帯より手前に置く。
+      className="relative z-21 shrink-0 overflow-clip rounded-t-[inherit]"
     >
       <AnimatePresence initial={false}>
         {line !== null && (

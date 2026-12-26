@@ -56,7 +56,7 @@ const SLOT_CLASS: Record<HeaderSlotSide, string> = {
  *
  * ふだんは、本文と一緒に流れる。`Page` の `pinsHeader` を渡した画面でだけ、画面の上に留まる(`data-pins-header`)。
  * 留まる位置(`--header-top`)は、開いたときの位置と同じにする。上端まで動かしてから留めると、流し始めに帯ががくつくため。
- * 留まるときは、下を流れる本文が透けないよう、地を塗る。角は、本文の領域の角丸に合わせ、四角く塗りつぶさない。帯より上は `PinnedFrame` が覆う。
+ * 留まるときは、下を流れる本文が透けないよう、地を塗る。画面の倍率が端数だと、枠の線との境の行が、どちらの塗りでも埋まりきらずに透けるので、上へ2px はみ出す地(`before`)を重ねる。角は、本文の領域の角丸に合わせ、四角く塗りつぶさない。帯より上は `PinnedFrame` が覆う。
  * 留まる帯の下の線は、本文を流している間だけ現れる(`header-edge`、index.css)。本文が帯の下で切れて見えるため。開いたときは、見出しとひと続きに見せるので、引かない。
  */
 export function HeaderBar({ children }: { children: ReactNode }) {
@@ -65,6 +65,7 @@ export function HeaderBar({ children }: { children: ReactNode }) {
       className={cn(
         "relative flex h-14 shrink-0 items-center px-3 md:rounded-t-xl",
         "has-data-pins-header:sticky has-data-pins-header:top-(--header-top) has-data-pins-header:z-20 has-data-pins-header:bg-background",
+        "has-data-pins-header:before:absolute has-data-pins-header:before:inset-x-0 has-data-pins-header:before:-top-0.5 has-data-pins-header:before:-z-1 has-data-pins-header:before:h-4 has-data-pins-header:before:bg-background md:before:rounded-t-xl",
         "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border after:opacity-0",
       )}
     >
@@ -78,6 +79,8 @@ export function HeaderBar({ children }: { children: ReactNode }) {
  *
  * 帯より上へ流れた本文を、外側の地の色で隠し、枠の上の線と角丸を描く。置かないと、余白に本文が透け、枠の上が流れて消える。
  * 影を枠の外へ広げて塗り、上だけを見せるよう切る。角丸の外側も、一緒に塗れるため。余白では、枠の左右の影も隠すよう、少し広く塗る。
+ * 角の外側には、枠の影(`shadow-sm`)も、角丸に沿って描き直す。描かないと、枠の左右の影が、角の丸みを無視して、まっすぐ上へ伸びて見える。
+ * 影が下端で薄くならないよう、角より長く作って、角の少し下で切る。その下は、枠そのものの影につながる。
  * 線は、本文の地の色の上に、枠の線(`border-border/60`)を重ねて描く。線の色は半透明なので、下を流れる本文が透けないようにするため。
  * スマホの幅では、余白も角丸もないので、出さない。
  */
@@ -88,7 +91,7 @@ export function PinnedFrame() {
       data-pinned-frame
       className="pointer-events-none sticky top-(--header-top) z-30 hidden h-0 md:in-[:root:has([data-pins-header])]:block"
     >
-      <div className="absolute -inset-x-px -top-px h-4 rounded-t-xl border border-b-0 border-background shadow-[0_0_0_3rem_var(--sidebar)] [clip-path:polygon(-4px_-0.75rem,calc(100%+4px)_-0.75rem,calc(100%+4px)_0,100%_0,100%_100%,0_100%,0_0,-4px_0)] before:absolute before:-inset-x-px before:-top-px before:bottom-0 before:rounded-t-xl before:border before:border-b-0 before:border-border/60" />
+      <div className="absolute -inset-x-px -top-px h-12 rounded-t-xl border border-b-0 border-background shadow-[0_1px_3px_0_rgb(0_0_0/0.1),0_1px_2px_-1px_rgb(0_0_0/0.1),0_0_0_3rem_var(--sidebar)] [clip-path:inset(-0.75rem_-4px_calc(100%-1.25rem))] before:absolute before:-inset-x-px before:-top-px before:bottom-0 before:rounded-t-xl before:border before:border-b-0 before:border-border/60" />
     </div>
   );
 }
