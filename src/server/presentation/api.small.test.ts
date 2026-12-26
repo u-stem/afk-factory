@@ -1559,6 +1559,7 @@ describe("GET /api/work-items/:id", () => {
         description: "Line 1\nLine 2",
         source: "mcp",
         status: "todo",
+        finishedAt: null,
         productId: null,
         repository: null,
         startBlocker: "no_product",

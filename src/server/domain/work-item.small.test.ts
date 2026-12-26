@@ -439,6 +439,7 @@ const STORED = {
   patternHardToUndo: null,
   patternJudgedAt: null,
   textUpdatedAt: null,
+  finishedAt: null,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
 };
@@ -485,6 +486,25 @@ describe("restoreWorkItem", () => {
     expect(result).toEqual({
       ok: false,
       errors: [{ field, code: "invalid_value" }],
+    });
+  });
+
+  test("keeps the time the item finished", () => {
+    const result = restoreWorkItem({
+      ...STORED,
+      status: "done",
+      finishedAt: CREATED_AT,
+    });
+
+    expect(result.ok && result.value.finishedAt).toEqual(CREATED_AT);
+  });
+
+  test("rejects a broken finish time", () => {
+    expect(
+      restoreWorkItem({ ...STORED, finishedAt: new Date(Number.NaN) }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "finishedAt", code: "invalid_value" }],
     });
   });
 

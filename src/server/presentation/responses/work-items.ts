@@ -54,7 +54,7 @@ export function toSummaryResponse(item: ListedWorkItem) {
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
     // 開始日時。待たないなら null。過ぎた後も残る。
-    startAfter: toIsoOrNull(item.startAfter ?? null),
+    startAfter: toIsoOrNull(item.startAfter),
     // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
     changeRequestQueued: item.changeRequestQueued,
     // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
@@ -142,10 +142,12 @@ export function toDetailResponse(item: WorkItemDetail) {
     description: item.description,
     source: item.source,
     status: item.status,
+    // 終わった(完了か中止の)日時。終わっていなければ null。画面が、右の欄の「完了日時」と「中止日時」を出す。MCP の入口には出さない。
+    finishedAt: toIsoOrNull(item.finishedAt),
     productId: item.effectiveProductId,
     repository: item.effectiveRepository,
     startBlocker: item.startBlocker,
-    startAfter: toIsoOrNull(item.startAfter ?? null),
+    startAfter: toIsoOrNull(item.startAfter),
     // 「録画を残す」の入切。一覧には載せない。
     recording: keepsRecording(item),
     configIssues: item.configIssues,
@@ -312,11 +314,11 @@ export function toDetailResponse(item: WorkItemDetail) {
       item.originItem === null
         ? null
         : { id: item.originItem.id, number: item.originItem.number },
-    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面と CLI が、「原因の項目」の行を出す。MCP の入口には、タイトルを除いて出す。
+    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面が「原因の項目」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
     cause: item.cause === null ? null : toLinkResponse(item.cause),
-    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
+    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面が「見つかった不具合」のまとまりを、CLI が同じ名前の行を出す。MCP の入口には、タイトルを除いて出す。
     defects: item.defects.map(toLinkResponse),
-    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`、`failed_unwatched`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`、`failed_unwatched`)。見せるものがなければ null。画面が知らせの帯と状態のラベルを決め、CLI が「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
     postMerge: item.postMerge,
     // 付けた画像。並び順。中身は、画像ごとのルートが返す。画面だけが使う。MCP の入口には出さない。
     images: item.images.map(({ id, mediaType, byteSize }) => ({

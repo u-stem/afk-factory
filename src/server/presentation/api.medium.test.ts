@@ -1282,6 +1282,7 @@ describe("assembled API", () => {
         description: "Why",
         source: "ui",
         status: "todo",
+        finishedAt: null,
         productId: null,
         repository: null,
         startBlocker: "no_product",
@@ -2959,6 +2960,20 @@ describe("assembled factory API", () => {
       commentIntake: null,
       commentIntakeResumesAt: null,
       pullRequestConflicting: false,
+    });
+  });
+
+  test("tells when a canceled work item finished", async () => {
+    const id = await addRunningItem();
+    await action(id, "cancel");
+    const stored = db
+      .select({ at: workItems.finishedAt })
+      .from(workItems)
+      .where(eq(workItems.id, id))
+      .get();
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      finishedAt: stored?.at?.toISOString(),
     });
   });
 

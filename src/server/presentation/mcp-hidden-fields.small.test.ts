@@ -443,6 +443,8 @@ const CASES: readonly Case[] = [
         "Whether the user may ask for an audit of the merged pull request, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for an audit (docs/development/entries.md).",
       rereviewRequestable:
         "Whether the user may ask for the re-review that the factory skipped, decided by the server for the screen and afkctl; the MCP entry has no operation that asks for a re-review (docs/development/entries.md).",
+      finishedAt:
+        "When the item was completed or canceled, for the attributes of the screen; the list of the finished items already gives this time to the MCP entry (docs/development/entries.md).",
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
       postMerge:
