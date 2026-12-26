@@ -231,7 +231,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     children: item.children.map((child) => ({
       ...toLinkResponse(child),
       order: child.order,
-      dependsOn: child.dependsOn,
+      blockedBy: child.blockedBy,
       deleted: child.deleted,
     })),
     // 設計でサブ項目に分けた親の、サブ項目の進み具合。ごみ箱のサブ項目は、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。

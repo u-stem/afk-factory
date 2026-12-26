@@ -857,7 +857,7 @@ describe("renderDetail", () => {
         "  要件 1",
         "  │ Only the box.",
         "  2. Show the results",
-        "  要件 2、3 · 1番目の後",
+        "  要件 2、3 · ブロック元: 1番目",
         "  │ List the posts that match.",
         "",
         "  反証: 記録なし",
@@ -874,7 +874,7 @@ describe("renderDetail", () => {
         "",
         "  分ける案",
         "  1. 要件 1",
-        "  2. 要件 2、3 · 1番目の後",
+        "  2. 要件 2、3 · ブロック元: 1番目",
         "",
         "  反証: 記録なし",
       ]);
@@ -1671,14 +1671,14 @@ describe("renderDetail", () => {
     });
 
     test("lines up the children of a parent in their order, with the approval and the progress", () => {
-      const child = (number: number, order: number, dependsOn: number[]) => ({
+      const child = (number: number, order: number, blockedBy: number[]) => ({
         ...LINK,
         id: `child-${number}`,
         number,
         title: `サブ項目 ${order}`,
         status: "todo" as const,
         order,
-        dependsOn,
+        blockedBy,
         deleted: false,
       });
       const lines = show(
@@ -1691,11 +1691,12 @@ describe("renderDetail", () => {
           },
           children: [
             { ...child(21, 1, []), status: "done" },
-            { ...child(22, 2, [1]), deleted: true },
+            { ...child(22, 2, []), deleted: true },
+            child(23, 3, [22]),
           ],
           childrenProgress: {
             done: 1,
-            total: 2,
+            total: 3,
             stalled: false,
             trashed: true,
           },
@@ -1706,10 +1707,11 @@ describe("renderDetail", () => {
       );
       const start = lines.findIndex((line) => /^ {2}サブ項目 /.test(line));
 
-      expect(lines.slice(start, start + 3).map((line) => line.trim())).toEqual([
-        expect.stringMatching(/^サブ項目 +1 \/ 2 完了 · .+ に承認$/),
+      expect(lines.slice(start, start + 4).map((line) => line.trim())).toEqual([
+        expect.stringMatching(/^サブ項目 +1 \/ 3 完了 · .+ に承認$/),
         "1. AFK-21 「サブ項目 1」 完了",
-        "2. AFK-22 「サブ項目 2」 着手待ち · ごみ箱 · AFK-21 の後",
+        "2. AFK-22 「サブ項目 2」 着手待ち · ごみ箱",
+        "3. AFK-23 「サブ項目 3」 着手待ち · ブロック元: AFK-22",
       ]);
     });
 

@@ -320,7 +320,7 @@ describe("GateDocumentRow of a design with a split", () => {
     expect(textOf(html(SPLIT_DESIGN))).toContain("設計: サブ項目2件に分ける案");
   });
 
-  test("lists the children in their order, with the criteria and the earlier children", () => {
+  test("lists the children in their order, with the criteria and the children that block them", () => {
     const text = textOf(html(SPLIT_DESIGN, { open: true }));
 
     expect(text).toContain("分ける案");
@@ -328,7 +328,7 @@ describe("GateDocumentRow of a design with a split", () => {
       text.indexOf("Show the results"),
     );
     expect(text).toContain("要件 1");
-    expect(text).toContain("要件 2、3 · 1番目の後");
+    expect(text).toContain("要件 2、3 · ブロック元: 1番目");
   });
 
   test("keeps the description of a child closed at first", () => {

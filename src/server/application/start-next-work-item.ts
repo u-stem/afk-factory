@@ -336,7 +336,7 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 作業項目の着手は、確認待ちの件数、利用の上限、利用の枠ごとの使用率の順に確かめ、当たれば着手しない。
  * 調査とレビューの項目は、PR の確認待ちの上限の外にある。PR を作らないので、上限に達していても着手し、上限にも数えない。
  * 調査には、確認待ちの調査の数の上限がある(設定の `reportedInvestigationLimit`)。達していれば、調査には着手せず、印(`investigation_backlog`)を付ける。数えるのは、確認待ちの調査だけである。レビューの項目は数えず、ほかの種別には効かない。
- * 設計で分けたサブ項目は、頼る前のサブ項目がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブ項目も、マージされていないとみなす。完全に消した前のサブ項目は、待たない。
+ * 設計で分けたサブ項目は、ブロック元のサブ項目がすべてマージ後の CI 待ちか完了になるまで着手せず、印(`predecessor_unmerged`)を付ける(`predecessorsMerged`)。ごみ箱の前のサブ項目も、マージされていないとみなす。完全に消した前のサブ項目は、待たない。
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * レビューには、PR の先頭のコミットの CI が終わっていなければ着手しない、待ちがある(`reviewCiWait`)。待つ間は、印(`ci_running`)を付け、次の候補へ進む。チェックがないか、読めないか、待つ上限が過ぎたときは、待たない。
  * gh のログインと betterleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
@@ -795,7 +795,7 @@ function hasResultFlowToStart(deps: StartNextDeps): boolean {
 }
 
 // 着手待ちの項目が、ほかの作業の結果か CI の終わりを待つ理由を答える。待たなければ undefined。
-// 分けたサブ項目は、頼る前のサブ項目の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
+// 分けたサブ項目は、ブロック元のサブ項目の PR がすべてマージされる(マージ後の CI 待ちか完了になる)まで着手しない。自動進行でも同じである。
 // レビューは、PR の先頭のコミットの CI が終わるまで着手しない。
 async function resultWaitOf(
   deps: StartNextDeps,
@@ -877,7 +877,7 @@ function markSetupInProgress(
   });
 }
 
-// 設計で分けたサブ項目の候補が、頼る前のサブ項目の PR のマージを済ませたかを答える。分けたサブ項目でない候補は、待たない。
+// 設計で分けたサブ項目の候補が、ブロック元のサブ項目の PR のマージを済ませたかを答える。分けたサブ項目でない候補は、待たない。
 function predecessorsMergedOf(deps: StartNextDeps, id: string): boolean {
   const parentId = deps.splits.findParentOf(id);
   if (parentId === undefined) return true;

@@ -15,9 +15,9 @@ export type DesignChild = {
   /** サブ項目の順番。サブ項目の並びの中で、1から n まで1つずつ持つ。 */
   readonly order: number;
   /**
-   * サブ項目が頼る、前のサブ項目の順番(`order`)。自分より前のサブ項目だけを指せる。
+   * サブ項目の着手を止める、前のサブ項目(ブロック元)の順番(`order`)。自分より前のサブ項目だけを指せる。
    *
-   * 同じサブ項目を2回書いても、断らない。頼る先の集まりの意味は変わらないため。
+   * 同じサブ項目を2回書いても、断らない。ブロック元の集まりの意味は変わらないため。
    */
   readonly dependsOn: readonly number[];
   /**
@@ -79,7 +79,7 @@ export const SPLIT_GUIDE = { lines: 400, criteria: 10, layers: 3 } as const;
  * - `overlap`: 同じ受け入れ条件を、2回以上受け持つ(2つ以上のサブ項目か、1つのサブ項目の中で)
  * - `gap`: どのサブ項目も受け持たない受け入れ条件がある
  * - `order`: サブ項目の順番が、1から n までの並びになっていない
- * - `forward_dependency`: 自分か、自分より後ろの順番に頼るサブ項目がある
+ * - `forward_dependency`: 自分か、自分より後ろの順番を、ブロック元に選んだサブ項目がある
  */
 const SPLIT_PROBLEMS = [
   "no_reason",
@@ -149,7 +149,7 @@ const inRange = (value: number, count: number): boolean =>
  *
  * サブ項目が空の案は、分けない案なので、分けない理由があるかだけを確かめる。分けられない項目でも、同じである。
  * 理由が複数あるときは、上の一覧(`SPLIT_PROBLEMS`)の順で、最初のものを返す。
- * 頼る先が前のサブ項目だけなので、頼り方が輪になる案は、`forward_dependency` になる。
+ * ブロック元に選べるのは前のサブ項目だけなので、輪になる案は、`forward_dependency` になる。
  *
  * @param split 1行にそろえた分ける案。
  * @param context 分けてよいかと、受け入れ条件の件数。
@@ -248,7 +248,7 @@ export type SplitChild = {
   readonly parentId: string;
   /** サブ項目の順番(`DesignChild` の `order`)。 */
   readonly order: number;
-  /** サブ項目が頼る、前のサブ項目の順番。 */
+  /** サブ項目の着手を止める、前のサブ項目(ブロック元)の順番。 */
   readonly dependsOn: readonly number[];
   /** サブ項目が受け持つ、要件の受け入れ条件の番号。1から数える。 */
   readonly criteria: readonly number[];
@@ -287,7 +287,7 @@ export function childDescription(input: ChildDescriptionInput): string {
 }
 
 /**
- * サブ項目の説明の後ろに足して、エージェントに渡す文を作る。親の設計の要約と方針、順番と頼るサブ項目、親の題である。
+ * サブ項目の説明の後ろに足して、エージェントに渡す文を作る。親の設計の要約と方針、順番とブロック元のサブ項目、親の題である。
  *
  * サブ項目は、要件と設計の段を通らずに実装から始まるので、親で承認した設計を渡す。
  * 親の番号は書かない。`#<番号>` を PR の本文に写すと、GitHub が別の Issue か PR へのリンクにするため。
@@ -328,7 +328,7 @@ export function childBackground(input: {
     "",
     `- ${children.length}件のうち${child.order}番目である`,
     ...(depends.length === 0
-      ? ["- 頼るサブ項目はない"]
+      ? ["- ほかのサブ項目のマージを待たずに着手する"]
       : [
           "- 下に並べた前のサブ項目の PR がマージされてから着手する",
           ...depends,
@@ -370,7 +370,7 @@ const finished = (child: ChildState): boolean =>
   child.status === "done" && !child.deleted;
 
 /**
- * サブ項目が頼る前のサブ項目の PR が、すべてマージされたかを答える。
+ * ブロック元のサブ項目の PR が、すべてマージされたかを答える。
  *
  * 前のサブ項目のすべてが、マージ後の CI 待ちか完了なら、マージされている。
  * ごみ箱の前のサブ項目は、マージされていないとみなす。30日の間は、人が戻せるため。
@@ -378,7 +378,7 @@ const finished = (child: ChildState): boolean =>
  * 完全に消えるのは、ごみ箱に入れてから30日の間に、人が戻さなかったときである。そのサブ項目の範囲は、捨てたものとして扱う。
  * 待つと、戻せないサブ項目を待ち続けて、後ろのサブ項目が止まったままになる。
  * サブ項目の順番は、分けたときに1から n まで揃うので、兄弟から消えるのは、完全に消したときだけである。
- * 頼るサブ項目がなければ、真である。
+ * ブロック元がなければ、真である。
  *
  * @param child 着手を確かめるサブ項目。
  * @param siblings 同じ親のサブ項目のうち、完全に消していないもののすべてと、その状態と、ごみ箱にあるか。

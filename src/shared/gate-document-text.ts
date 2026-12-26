@@ -1,4 +1,5 @@
 import type { Run } from "@/shared/api-types";
+import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
 
 /** 実行の要件。API の実行の `requirements` である。 */
 export type RequirementsView = NonNullable<Run["requirements"]>;
@@ -356,18 +357,18 @@ export function splitCriteriaItems(
 }
 
 /**
- * 分ける案のサブ項目が頼る、前のサブ項目の文。分ける案では、サブ項目はまだ作業項目でないので、順番で言う。
+ * 分ける案のサブ項目を止める、前のサブ項目の文。分ける案では、サブ項目はまだ作業項目でないので、順番で言う。
  *
- * @param dependsOn 頼る前のサブ項目の順番。
- * @returns 「1番目、2番目の後」の形の文。頼るサブ項目がなければ undefined。
+ * @param dependsOn 止めるサブ項目の順番。
+ * @returns 「ブロック元: 1番目、2番目」の形の文。止めるサブ項目がなければ undefined。
  */
-export function splitDependsText(
+export function splitBlockedByText(
   dependsOn: readonly number[],
 ): string | undefined {
   const orders = sortedNumbers(dependsOn);
   return orders.length === 0
     ? undefined
-    : `${orders.map((order) => `${order}番目`).join("、")}の後`;
+    : `${BLOCKED_BY_LABEL}: ${orders.map((order) => `${order}番目`).join("、")}`;
 }
 
 type SplitChildFacts = Pick<
@@ -376,19 +377,19 @@ type SplitChildFacts = Pick<
 >;
 
 /**
- * 分ける案のサブ項目の、題の下の1行。受け持つ受け入れ条件の番号、頼る前のサブ項目の順番、当てはまる節の名前である。
+ * 分ける案のサブ項目の、題の下の1行。受け持つ受け入れ条件の番号、ブロック元の順番、当てはまる節の名前である。
  *
  * どれも、ファクトリーが確かめた値で、エージェントの文は入らない。
  *
  * @param child 分ける案のサブ項目。当てはまる節の欄を足す前の案は、節を言わない。
- * @returns 「要件 2、3 · 1番目の後 · 節 データ、テスト」の形の文。
+ * @returns 「要件 2、3 · ブロック元: 1番目 · 節 データ、テスト」の形の文。
  */
 export function splitChildFactsText(child: SplitChildFacts): string {
-  const depends = splitDependsText(child.dependsOn);
+  const blockedBy = splitBlockedByText(child.dependsOn);
   const sections = child.sections ?? [];
   return [
     splitCriteriaText(child.criteria),
-    ...(depends === undefined ? [] : [depends]),
+    ...(blockedBy === undefined ? [] : [blockedBy]),
     ...(sections.length === 0
       ? []
       : [

@@ -71,7 +71,7 @@ const START_WAITS = [
  * 着手待ちの項目では、`predecessor_unmerged` と `ci_running` を、重なりの待ち(`repository_busy`、`pull_request_busy`)より先に付ける。
  *
  * - `investigation_backlog`: 確認待ちの調査が上限に達していて、調査に着手しない。人が結果を確認すると外れる
- * - `predecessor_unmerged`: 設計で分けたサブ項目が、頼る前のサブ項目の PR のマージを待っていて、着手しない。前のサブ項目がすべてマージ後の CI 待ちか完了になると外れる
+ * - `predecessor_unmerged`: 設計で分けたサブ項目が、ブロック元のサブ項目の PR のマージを待っていて、着手しない。前のサブ項目がすべてマージ後の CI 待ちか完了になると外れる
  * - `ci_running`: PR の先頭のコミットの CI が終わっていなくて、レビューに着手しない。CI が終わるか、待つ上限が過ぎると外れる
  * - `repository_busy`: 同じリポジトリで PR を書く作業が上限(`parallelWrites`)に達していて、PR を書く作業を始めない。書く作業が上限より減ると外れる。同じ worktree の持ち主の実行が動いているときも、PR を書くかによらず始めず、その実行が終わると外れる
  * - `pull_request_busy`: 同じ PR で、書く作業が別の作業(書く作業か、レビュー)と重なるので、始めない。相手が終わると外れる

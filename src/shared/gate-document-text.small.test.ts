@@ -22,10 +22,10 @@ import {
   proposesSplit,
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
+  splitBlockedByText,
   splitChildFactsText,
   splitCriteriaItems,
   splitCriteriaText,
-  splitDependsText,
 } from "@/shared/gate-document-text";
 
 describe("byDocument", () => {
@@ -196,9 +196,9 @@ describe("the split of a design", () => {
     );
   });
 
-  test("names the earlier children in order, once each", () => {
-    expect([splitDependsText([2, 1, 2]), splitDependsText([])]).toEqual([
-      "1番目、2番目の後",
+  test("names the children that block a child in order, once each", () => {
+    expect([splitBlockedByText([2, 1, 2]), splitBlockedByText([])]).toEqual([
+      "ブロック元: 1番目、2番目",
       undefined,
     ]);
   });
@@ -211,10 +211,10 @@ describe("the split of a design", () => {
         dependsOn: [1],
         sections: ["data", "test"] as const,
       },
-      "要件 2、3 · 1番目の後 · 節 データ、テスト",
+      "要件 2、3 · ブロック元: 1番目 · 節 データ、テスト",
     ],
     [
-      "without a dependency or a section",
+      "without a blocker or a section",
       { criteria: [1], dependsOn: [], sections: [] },
       "要件 1",
     ],

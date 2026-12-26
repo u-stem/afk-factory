@@ -2341,10 +2341,40 @@ describe("an investigation", () => {
       expect.objectContaining({
         split: { runId: "run-1", approvedAt: NOW, approvedDigest: "digest-1" },
         parent: null,
-        children: [child],
+        children: [{ ...child, blockedBy: [] }],
         childrenProgress: { done: 0, total: 1, stalled: false, trashed: true },
       }),
     );
+  });
+
+  test("tells for each child of a parent which unmerged siblings block it now", () => {
+    const link = (
+      order: number,
+      status: WorkItem["status"],
+      dependsOn: readonly number[],
+    ): SplitChildLink => ({
+      id: `child-${order}`,
+      number: order + 10,
+      title: `Child ${order}`,
+      status,
+      order,
+      dependsOn,
+      deleted: false,
+    });
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      splitParent: true,
+      childLinks: [
+        link(1, "done", []),
+        link(2, "in_review", [1]),
+        link(3, "todo", [1]),
+        // マージされた1つ目は、もう止めていないので、挙げない。
+        link(4, "todo", [1, 2, 3]),
+      ],
+    });
+
+    expect(
+      getWorkItem("id-1")?.children.map(({ blockedBy }) => blockedBy),
+    ).toEqual([[], [], [], [12, 13]]);
   });
 
   test("gives no split and no children for an item that was not split", () => {

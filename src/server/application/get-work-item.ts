@@ -65,7 +65,11 @@ import {
   isHeldByReview,
   type QueuedReviewHold,
 } from "@/server/application/review-resolution-hold";
-import { readSiblingBlocks } from "@/server/application/sibling-blocks";
+import {
+  type BlockableChild,
+  readSiblingBlocks,
+  withBlockers,
+} from "@/server/application/sibling-blocks";
 import {
   isAccessBlocked,
   type StartBlocks,
@@ -236,10 +240,10 @@ export type WorkItemDetail = WorkItem & {
     readonly blocking: readonly WorkItemLink[];
   } | null;
   /**
-   * 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。分けていなければ空。
+   * 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。今止まっているサブ項目は、止めている項目の番号(`blockedBy`)を持つ。分けていなければ空。
    * 画面と `afkctl show` と MCP の入口が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。MCP の入口には、サブ項目の番号だけを出す。
    */
-  readonly children: readonly SplitChildLink[];
+  readonly children: readonly BlockableChild[];
   /**
    * 設計でサブ項目に分けた親の、サブ項目の進み具合(`childrenProgressOf`)。ごみ箱のサブ項目は、分母に入れ、分子に入れない。分けていなければ null。
    * 画面と `afkctl show` が、「2 / 4 完了」を出すのに使う。MCP の入口には出さない(ごみ箱にないサブ項目は番号を引けば読め、ごみ箱のサブ項目は数 `trashedChildCount` で読める)。
@@ -889,7 +893,7 @@ function splitFieldsOf(
       approvedDigest: split.approvedDigest,
     },
     ...childFields,
-    children,
+    children: withBlockers(children),
     childrenProgress: childrenProgressOf(children),
   };
 }
