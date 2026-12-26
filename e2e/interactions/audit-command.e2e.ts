@@ -34,11 +34,13 @@ test("the menu asks for an audit, then opens the audit from the same place", asy
   await expect(
     page.getByRole("heading", { level: 1, name: /^マージ済みの PR の監査/ }),
   ).toBeVisible();
-  // 監査の見出しの上から、元の項目へ戻れる。
-  await page
-    .getByRole("link", { name: /^AFK-\d+$/ })
-    .first()
-    .click();
+  // 監査の見出しの上から、元の項目へ戻れる。画面に出すのは番号だけで、監査の番号の前に置く。
+  const origin = page.getByRole("link", {
+    name: new RegExp(`^元の項目 AFK-\\d+ ${TITLE}$`),
+  });
+  await expect(origin).toHaveText(/^AFK-\d+$/);
+  await expect(origin.locator("..")).toHaveText(/^AFK-\d+AFK-\d+$/);
+  await origin.click();
   await expect(
     page.getByRole("heading", { level: 1, name: TITLE }),
   ).toBeVisible();

@@ -11,27 +11,36 @@ import type { RunProgressNote } from "@/shared/run-labels";
 import { ATTRIBUTE_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
-const LINK =
-  "rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
+// この項目が出てきた項目。サブ項目は親、レビューと監査は、PR を作った項目(元の項目)。
+// サブ項目はレビューにも監査にもならないので、両方を持つことはない。
+function originOf({
+  parent,
+  originItem,
+}: Pick<WorkItemDetail, "parent" | "originItem">) {
+  if (parent !== null) return { ...parent, label: ATTRIBUTE_LABELS.parent };
+  return originItem === null
+    ? null
+    : { ...originItem, label: ATTRIBUTE_LABELS.originItem };
+}
 
-// この項目の番号。サブ項目は、親の番号から「›」でたどる(パンくず)。
-// 親のタイトルは、番号に乗せたときと、読み上げで伝える。並べると、この項目のタイトルより先に、別のタイトルを読ませるため。
-// 戻ったときは、親へのリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
+// この項目の番号。出てきた項目があれば、その番号から「›」でたどる(パンくず)。
+// 出てきた項目のタイトルは、番号に乗せたときと、読み上げで伝える。並べると、この項目のタイトルより先に、別のタイトルを読ませるため。
+// 戻ったときは、出てきた項目へのリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
 function ItemPath({
   item,
 }: {
-  item: Pick<WorkItemDetail, "number" | "parent">;
+  item: Pick<WorkItemDetail, "number" | "parent" | "originItem">;
 }) {
-  const { parent } = item;
+  const origin = originOf(item);
   return (
     <span className="flex items-center gap-1.5 tabular-nums">
-      {parent !== null && (
+      {origin !== null && (
         <>
           <QuietTooltip
             // タイトルは200字まで書ける。画面の幅からはみ出さないよう、折り返す。
             content={
               <span className="block max-w-xs wrap-anywhere">
-                {parent.title}
+                {origin.title}
               </span>
             }
             enabled
@@ -39,12 +48,12 @@ function ItemPath({
           >
             <Link
               to="/items/$id"
-              params={{ id: parent.id }}
-              data-return-focus={`/items/${parent.id}`}
-              aria-label={`${ATTRIBUTE_LABELS.parent} ${workItemRef(parent.number)} ${parent.title}`}
-              className={LINK}
+              params={{ id: origin.id }}
+              data-return-focus={`/items/${origin.id}`}
+              aria-label={`${origin.label} ${workItemRef(origin.number)} ${origin.title}`}
+              className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
-              {workItemRef(parent.number)}
+              {workItemRef(origin.number)}
             </Link>
           </QuietTooltip>
           <ChevronRightIcon aria-hidden="true" className="size-3" />
@@ -57,28 +66,11 @@ function ItemPath({
   );
 }
 
-// レビューと監査の、PR を作った項目へのリンク。親ではないので、番号の並びには入れず、名前を付けて後ろに置く。
-function OriginLink({ origin }: { origin: { id: string; number: number } }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span>{ATTRIBUTE_LABELS.originItem}</span>
-      <Link
-        to="/items/$id"
-        params={{ id: origin.id }}
-        data-return-focus={`/items/${origin.id}`}
-        className={`${LINK} font-medium text-foreground tabular-nums`}
-      >
-        {workItemRef(origin.number)}
-      </Link>
-    </span>
-  );
-}
-
 /**
- * 詳細の見出しに添える1行。番号(サブ項目は、親の番号から)、状態のラベル、進み具合、元の項目を、この順に並べる。
+ * 詳細の見出しに添える1行。番号(サブ項目、レビュー、監査は、出てきた項目の番号から)、状態のラベル、進み具合を、この順に並べる。
  *
  * 状態を見出しのそばに置くのは、最初に目に入るようにするためである。右の欄に置くと、ほかの属性に埋もれる。
- * その中では、この項目の番号のすぐ右に置く。左端に置くと、隣が親の番号になり、親の状態に読めるため。
+ * その中では、この項目の番号のすぐ右に置く。左端に置くと、隣が出てきた項目の番号になり、その項目の状態に読めるため。
  * 進行中は、一覧の行の2行目と同じ段階と時間を添える。詳細を開いたら、一覧より少ない情報しか見えない、ということがないようにするため。
  * 進まない理由は添えない。状況のタブの知らせの帯が、同じことを言うため。
  */
@@ -103,7 +95,6 @@ export function DetailTitleNote({
           <ProgressNote progress={progress} now={now} />
         </span>
       )}
-      {item.originItem !== null && <OriginLink origin={item.originItem} />}
     </div>
   );
 }

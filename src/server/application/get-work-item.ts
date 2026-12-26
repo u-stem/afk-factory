@@ -581,7 +581,7 @@ function originItemOf(
     auditedId === undefined ? undefined : deps.repository.findById(auditedId);
   return audited === undefined
     ? null
-    : { id: audited.id, number: audited.number };
+    : { id: audited.id, number: audited.number, title: audited.title };
 }
 
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。

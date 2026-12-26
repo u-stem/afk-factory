@@ -594,9 +594,12 @@ describe("reviewOf", () => {
   });
 });
 
+// `ORIGIN` へのリンク。
+const ORIGIN_LINK = { id: "origin", number: 18, title: "Add search" };
+
 describe("originItemOf", () => {
   test("links the review to the item whose run created the pull request", () => {
-    expect(setUp().originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(setUp().originItemOf(TARGET)).toEqual(ORIGIN_LINK);
   });
 
   test("links to nothing for a review that has no pull request", () => {
@@ -627,13 +630,13 @@ describe("originItemOf", () => {
     });
     const resolver = setUp({ runs: { origin: [newer, run()] } });
 
-    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(resolver.originItemOf(TARGET)).toEqual(ORIGIN_LINK);
   });
 
   test("links to the item even when it was put back to waiting", () => {
     const resolver = setUp({ items: [{ ...ORIGIN, status: "todo" }, REVIEW] });
 
-    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(resolver.originItemOf(TARGET)).toEqual(ORIGIN_LINK);
   });
 
   test("takes the item of the newest run that created the pull request", () => {
@@ -646,7 +649,11 @@ describe("originItemOf", () => {
       ],
     });
 
-    expect(resolver.originItemOf(TARGET)).toEqual({ id: "other", number: 30 });
+    expect(resolver.originItemOf(TARGET)).toEqual({
+      ...ORIGIN_LINK,
+      id: "other",
+      number: 30,
+    });
   });
 
   test("passes over the item of a deleted run and takes the next", () => {
@@ -658,7 +665,7 @@ describe("originItemOf", () => {
       ],
     });
 
-    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(resolver.originItemOf(TARGET)).toEqual(ORIGIN_LINK);
   });
 
   test("does not link an item whose repository has another id than the pull request", () => {
@@ -675,10 +682,9 @@ describe("originItemOf", () => {
       ],
     });
 
-    expect(resolver.originItemOf({ ...TARGET, repositoryId: "R_9" })).toEqual({
-      id: "origin",
-      number: 18,
-    });
+    expect(resolver.originItemOf({ ...TARGET, repositoryId: "R_9" })).toEqual(
+      ORIGIN_LINK,
+    );
   });
 });
 
@@ -706,7 +712,7 @@ describe("originItemOf and the ID that the run recorded", () => {
       ],
     });
 
-    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(resolver.originItemOf(TARGET)).toEqual(ORIGIN_LINK);
   });
 });
 

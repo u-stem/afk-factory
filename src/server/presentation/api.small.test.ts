@@ -1934,8 +1934,11 @@ describe("GET /api/work-items/:id", () => {
     },
     {
       name: "the item that made the pull request that the review item reviews",
-      overrides: { originItem: { id: "id-2", number: 2 } },
-      expected: { review: null, originItem: { id: "id-2", number: 2 } },
+      overrides: { originItem: { id: "id-2", number: 2, title: "Add search" } },
+      expected: {
+        review: null,
+        originItem: { id: "id-2", number: 2, title: "Add search" },
+      },
     },
     {
       name: "the wait of a review for the fix of its findings",

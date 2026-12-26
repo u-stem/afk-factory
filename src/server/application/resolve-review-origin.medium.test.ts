@@ -252,7 +252,11 @@ describe("an item and the review of its pull request", () => {
     addOrigin("origin");
     addReview("review", { report: REPORT });
 
-    expect(originOfReview("review")).toEqual({ id: "origin", number: 1 });
+    expect(originOfReview("review")).toEqual({
+      id: "origin",
+      number: 1,
+      title: "Title of origin",
+    });
   });
 
   test("do not link when the review is of a pull request that the factory did not make", () => {

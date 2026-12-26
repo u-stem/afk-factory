@@ -398,6 +398,7 @@ describe("renderDetail", () => {
         originItem: {
           id: "0192ce07-0000-7000-8000-000000000018",
           number: 18,
+          title: "元の題",
         },
       }),
       [],
@@ -1289,6 +1290,7 @@ describe("renderDetail", () => {
           originItem: {
             id: "0192ce07-0000-7000-8000-000000000018",
             number: 18,
+            title: "元の題",
           },
         }),
         [
@@ -1426,6 +1428,7 @@ describe("renderDetail", () => {
     const ORIGIN_ITEM = {
       id: "0192ce07-0000-7000-8000-000000000018",
       number: 18,
+      title: "元の題",
     };
 
     const STOPPED_REPORT: NonNullable<Run["reviewReport"]> = {
@@ -1663,7 +1666,7 @@ describe("renderDetail", () => {
       const lines = show(
         detail({
           kind: "review",
-          originItem: { id: "origin", number: 3 },
+          originItem: { id: "origin", number: 3, title: "元の題" },
           parent: {
             ...LINK,
             status: "awaiting_children",
@@ -4533,7 +4536,11 @@ describe("the next step of an item", () => {
       detail({
         kind: "review",
         status: "reported",
-        originItem: { id: "0192ce07-0000-7000-8000-000000000018", number: 18 },
+        originItem: {
+          id: "0192ce07-0000-7000-8000-000000000018",
+          number: 18,
+          title: "元の題",
+        },
       }),
       [run({ handoff: { outcome: "incomplete_report", findingCount: 2 } })],
       [],

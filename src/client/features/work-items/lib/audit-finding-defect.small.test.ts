@@ -11,7 +11,7 @@ import {
 const AUDIT = {
   source: "audit",
   number: 12,
-  originItem: { id: "origin", number: 3 },
+  originItem: { id: "origin", number: 3, title: "元の題" },
   productId: "p1",
   repository: "acme/web",
 } as const;

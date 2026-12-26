@@ -34,6 +34,7 @@ export type ReviewLink = {
 export type OriginItemLink = {
   readonly id: string;
   readonly number: number;
+  readonly title: string;
 };
 
 /**
@@ -270,9 +271,9 @@ export function createResolveReviewOrigin(deps: {
     originItemOf(target) {
       if (target === undefined) return null;
       const found = creationOf(target);
-      return found === null
-        ? null
-        : { id: found.item.id, number: found.item.number };
+      if (found === null) return null;
+      const { id, number, title } = found.item;
+      return { id, number, title };
     },
 
     originForHandoff(target, reviewItemId) {
