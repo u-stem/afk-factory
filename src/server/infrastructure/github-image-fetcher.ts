@@ -78,7 +78,9 @@ export function createGithubImageFetcher(options: {
     const first = await transport(address, init);
     if (!REDIRECT_STATUSES.has(first.status)) return first;
     await first.body?.cancel();
-    const target = new URL(first.headers.get("location") ?? "", address).href;
+    const location = first.headers.get("location");
+    if (location === null) return undefined;
+    const target = new URL(location, address).href;
     return isImageHostUrl(target) ? transport(target, init) : undefined;
   };
 

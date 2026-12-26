@@ -129,6 +129,17 @@ describe("createGithubImageFetcher", () => {
     });
   });
 
+  test("does not ask again when a redirect names no place", async () => {
+    const { asked, fetcher } = setUp(() => new Response(null, { status: 302 }));
+
+    const result = await fetcher.fetch(IMAGE);
+
+    expect({ asked, result }).toEqual({
+      asked: [IMAGE],
+      result: { ok: false, reason: "fetch_failed" },
+    });
+  });
+
   test("does not take an answer that is not 200", async () => {
     const { fetcher } = setUp(() => new Response(PNG, { status: 404 }));
 
