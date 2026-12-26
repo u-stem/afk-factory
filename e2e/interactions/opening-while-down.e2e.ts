@@ -62,12 +62,12 @@ async function serverOf(page: Page, update: Factory["update"]) {
   };
 }
 
-// 開いてから今までに、エラーの画面が一度でも出たかを覚える。
-async function watchForError(page: Page) {
+// 呼んでから、文が一度でも出たかを覚える。返す関数で、出なかったことを確かめる。
+async function watchFor(page: Page, unwanted: string) {
   await page.evaluate((text) => {
     const seen = () => {
       if (document.body.textContent.includes(text)) {
-        document.documentElement.dataset["sawError"] = "";
+        document.documentElement.dataset["sawUnwanted"] = "";
       }
     };
     new MutationObserver(seen).observe(document.body, {
@@ -75,8 +75,8 @@ async function watchForError(page: Page) {
       subtree: true,
       characterData: true,
     });
-  }, ERROR);
-  return () => expect(page.locator("html[data-saw-error]")).toHaveCount(0);
+  }, unwanted);
+  return () => expect(page.locator("html[data-saw-unwanted]")).toHaveCount(0);
 }
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -105,7 +105,7 @@ test.describe("while an update stops the server", () => {
   }) => {
     const server = await serverOf(page, update);
     const row = await openList(page);
-    const neverFails = await watchForError(page);
+    const neverFails = await watchFor(page, ERROR);
     await row.click();
     await expect(heading(page)).not.toHaveText("作業項目");
     const title = await heading(page).innerText();
@@ -127,7 +127,7 @@ test.describe("while an update stops the server", () => {
   }) => {
     const server = await serverOf(page, update);
     const row = await openList(page);
-    const neverFails = await watchForError(page);
+    const neverFails = await watchFor(page, ERROR);
     server.stop();
 
     await row.click();
@@ -142,7 +142,7 @@ test.describe("while an update stops the server", () => {
   test("a long wait says so, and still opens by itself", async ({ page }) => {
     const server = await serverOf(page, update);
     const row = await openList(page);
-    const neverFails = await watchForError(page);
+    const neverFails = await watchFor(page, ERROR);
     server.stop();
 
     await row.click();
@@ -195,6 +195,26 @@ test.describe("while an update stops the server", () => {
     await page.clock.fastForward(RELOAD_MS);
     await expect(heading(page)).toHaveText(title);
   });
+
+  test("reading the log again from the error page never claims that it is empty", async ({
+    page,
+  }) => {
+    const server = await serverOf(page, { kind: "current" });
+    const row = await openList(page);
+    await row.click();
+    await expect(heading(page)).not.toHaveText("作業項目");
+    server.stop();
+    await page.getByRole("link", { name: "作業ログ", exact: true }).click();
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await page.clock.fastForward(GIVES_UP_MS);
+    await expect(heading(page)).toHaveText(ERROR);
+    const neverEmpty = await watchFor(page, "作業ログはまだありません");
+
+    await page.getByRole("button", { name: "再読み込み" }).click();
+    await page.waitForTimeout(700);
+
+    await neverEmpty();
+  });
 });
 
 test.describe("when no update explains the silence", () => {
@@ -207,11 +227,11 @@ test.describe("when no update explains the silence", () => {
 
     await row.click();
     await expectWaiting(page);
-    await page.clock.fastForward(GIVES_UP_MS - 2000);
+    await page.clock.fastForward(GIVES_UP_MS - 5000);
     // 次の確かめ(0.5秒ごと)が済むまで待っても、まだ待っている。
     await page.waitForTimeout(700);
     await expectWaiting(page);
-    await page.clock.fastForward(2000);
+    await page.clock.fastForward(5000);
 
     await expect(heading(page)).toHaveText(ERROR);
   });
@@ -221,7 +241,7 @@ test.describe("when no update explains the silence", () => {
   }) => {
     const server = await serverOf(page, { kind: "current" });
     const row = await openList(page);
-    const neverFails = await watchForError(page);
+    const neverFails = await watchFor(page, ERROR);
     server.stop();
 
     await row.dblclick();

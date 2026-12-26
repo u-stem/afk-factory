@@ -98,7 +98,7 @@ export type WorkLogData = {
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
- * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときは null。
+ * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときと、まだ読めていないときは null で、何も出さない。
  * @param focusLastStatement 作業ログのタブへ、最後の文を求めて着いたか(URL の問い合わせ `at`)。
  * @param onSelectLogRun 作業ログのタブで回を選んだときに、実行の ID を渡す。
  */
@@ -348,23 +348,25 @@ function WorkItemDetailView({
               />
             </>
           ) : tab === "log" ? (
-            <WorkLogView
-              itemId={item.id}
-              stop={shownInputRequest(item.status, item.inputRequest)}
-              runs={runs}
-              run={
-                runs.find((candidate) => candidate.id === workLog?.runId) ??
-                null
-              }
-              kind={item.kind}
-              log={workLog?.log ?? null}
-              states={logStates}
-              onToggle={toggleLogEntry}
-              onRecord={recordLogSections}
-              focusLast={focusLastStatement}
-              onSelectRun={onSelectLogRun}
-              now={now}
-            />
+            workLog !== null && (
+              <WorkLogView
+                itemId={item.id}
+                stop={shownInputRequest(item.status, item.inputRequest)}
+                runs={runs}
+                run={
+                  runs.find((candidate) => candidate.id === workLog.runId) ??
+                  null
+                }
+                kind={item.kind}
+                log={workLog.log}
+                states={logStates}
+                onToggle={toggleLogEntry}
+                onRecord={recordLogSections}
+                focusLast={focusLastStatement}
+                onSelectRun={onSelectLogRun}
+                now={now}
+              />
+            )
           ) : (
             <DetailRunsTab
               item={item}
