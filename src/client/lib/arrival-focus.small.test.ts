@@ -6,6 +6,7 @@ import {
   isOnScreen,
   movedToAnotherScreen,
   shouldFocusAfterWait,
+  wentBack,
 } from "@/client/lib/arrival-focus";
 
 describe("movedToAnotherScreen", () => {
@@ -18,6 +19,21 @@ describe("movedToAnotherScreen", () => {
     ["only a trailing slash differs", "/items/a/", "/items/a"],
   ])("reports no move (%s)", (_case, before, after) => {
     expect(movedToAnotherScreen(before, after)).toBe(false);
+  });
+});
+
+describe("wentBack", () => {
+  test("reports going back when the place in the history is earlier", () => {
+    expect(wentBack(3, 2)).toBe(true);
+  });
+
+  test.each<[string, number | undefined, number | undefined]>([
+    ["a link or going forward", 2, 3],
+    ["the same place", 2, 2],
+    ["the first screen", undefined, 0],
+    ["the screen is not resolved yet", 2, undefined],
+  ])("reports no going back (%s)", (_case, before, after) => {
+    expect(wentBack(before, after)).toBe(false);
   });
 });
 

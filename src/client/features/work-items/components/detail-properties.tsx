@@ -144,7 +144,7 @@ function ReferenceLink({
 
 // ファクトリーが作った PR の、レビューの項目へのリンク。番号の右には、見る理由があるときだけ文字を添える(`reviewNoteOf`)。
 // 結果を読める状態(確認待ちと完了)では、結果のタブを開く。ほかは、説明のタブを開く。
-// レビューから戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+// レビューから戻ったときは、このリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
 function ReviewProperty({
   review,
 }: {
@@ -161,7 +161,7 @@ function ReviewProperty({
                 params: { id: review.id },
               })
             : linkOptions({ to: "/items/$id", params: { id: review.id } }))}
-          data-arrival-focus={`/items/${review.id}`}
+          data-return-focus={`/items/${review.id}`}
           className={`${INTERNAL_LINK} tabular-nums`}
         >
           {formatWorkItemNumber(review.number)}

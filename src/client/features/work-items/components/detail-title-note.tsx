@@ -32,7 +32,7 @@ function originOf(
 }
 
 // 親か元の項目へのリンク。残りの幅に収め、長いタイトルは1行で切る。収まる幅がなければ、次の行に回る。
-// 戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+// 戻ったときは、このリンクがフォーカスを受ける(data-return-focus、use-focus-on-navigation.ts)。
 function OriginLink({ origin }: { origin: Origin }) {
   return (
     <span className="flex min-w-0 flex-[1_1_12rem] items-center gap-1.5">
@@ -40,7 +40,7 @@ function OriginLink({ origin }: { origin: Origin }) {
       <Link
         to="/items/$id"
         params={{ id: origin.id }}
-        data-arrival-focus={`/items/${origin.id}`}
+        data-return-focus={`/items/${origin.id}`}
         className="flex min-w-0 gap-1.5 rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <span className="shrink-0 font-medium text-foreground tabular-nums">

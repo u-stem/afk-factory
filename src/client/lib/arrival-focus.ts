@@ -5,6 +5,21 @@
  */
 export const ANY_ARRIVAL = "";
 
+/**
+ * 履歴を戻って着いたかを答える。リンクで進んだときと、履歴を進んだときは false である。
+ *
+ * 作業項目の詳細どうしのように、互いにリンクする画面では、直前の画面のパスだけでは、戻ったのか進んだのかを見分けられない。
+ *
+ * @param before 移る前の画面の、履歴の中の位置。まだ解決していなければ undefined。
+ * @param after 移った後の画面の、履歴の中の位置。
+ */
+export function wentBack(
+  before: number | undefined,
+  after: number | undefined,
+): boolean {
+  return before !== undefined && after !== undefined && after < before;
+}
+
 /** 画面を移った後に、フォーカスをどこへ移すか。`marked` の `index` は、印の付いた要素の文書の順の位置。 */
 export type ArrivalFocus =
   | { readonly kind: "keep" }

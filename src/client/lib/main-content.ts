@@ -1,6 +1,6 @@
 import { cannotHoldFocus } from "@/client/lib/focus-holder";
 
-/** 本文の領域の id。スキップリンクの移動先と、見出しと印(`data-arrival-focus`)を探す範囲に使う。 */
+/** 本文の領域の id。スキップリンクの移動先と、見出しと、フォーカスを受ける印を探す範囲に使う。 */
 export const MAIN_CONTENT_ID = "main-content";
 
 /**
