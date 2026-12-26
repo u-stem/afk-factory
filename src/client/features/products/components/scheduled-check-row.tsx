@@ -7,7 +7,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import {
   DisclosureBody,
@@ -19,6 +19,7 @@ import { RowListItem } from "@/client/components/row-list";
 import type { ProductScheduledCheckRow } from "@/client/features/products/api/products-api";
 import { RowActionButton } from "@/client/features/products/components/row-action-button";
 import { RowNotice } from "@/client/features/products/components/row-notice";
+import { RowPresence } from "@/client/features/products/components/row-presence";
 import { ScheduledCheckText } from "@/client/features/products/components/scheduled-check-command";
 import { ScheduledCheckResults } from "@/client/features/products/components/scheduled-check-results";
 import { useLeavingScheduledCheck } from "@/client/features/products/hooks/use-leaving-scheduled-check";
@@ -42,6 +43,21 @@ import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { cn } from "@/client/lib/utils";
 
 type Actions = ReturnType<typeof useScheduledCheckActions>;
+
+// 行の中の操作のある部分を、高さごと出し入れする。下の行を飛ばさず、縮む間は触れなくする。
+function RowPartReveal({
+  show,
+  children,
+}: {
+  show: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <BelowFieldReveal show={show}>
+      <RowPresence>{children}</RowPresence>
+    </BelowFieldReveal>
+  );
+}
 
 /** 行のプロダクトの、設定のファイルを読み直す操作と、読んでいるか。 */
 export type RowRefresh = {
@@ -128,10 +144,10 @@ function RunButton({
   row: ProductScheduledCheckRow;
   actions: Actions;
 }) {
-  if (!canRunScheduledCheck(row)) return null;
   const requesting = actions.saving === "run";
   return (
-    <div className="shrink-0 pl-7 @lg:pl-0">
+    // 狭い幅での上の文との隙間は、出し入れする中身に持たせる。外に持たせると、消えた後に隙間が残るため。
+    <div className="shrink-0 pt-2 pl-7 @lg:pt-0 @lg:pl-0">
       <RowActionButton
         size="xs"
         icon={PlayIcon}
@@ -186,7 +202,6 @@ function RowActions({
   onEdit: () => void;
   actions: Actions;
 }) {
-  if (row.state === "command_changed") return null;
   const canEdit = row.state === "ready" || row.state === "unset";
   const canDelete =
     row.state === "not_in_config" || (canEdit && row.setting !== null);
@@ -353,22 +368,28 @@ export function ScheduledCheckRow({
       }}
       below={
         <DisclosureBody bodyId={bodyId} show={open}>
-          {changed && <CommandChangedNotice row={row} actions={actions} />}
-          <div className={cn(changed && "border-t border-border pt-2")}>
-            <RowTexts row={row} />
+          <RowPartReveal show={changed}>
+            <div className="pb-2">
+              <div className="border-b border-border">
+                <CommandChangedNotice row={row} actions={actions} />
+              </div>
+            </div>
+          </RowPartReveal>
+          <RowTexts row={row} />
+          <RowPartReveal show={!changed}>
             <RowActions
               row={row}
               refresh={refresh}
               onEdit={onEdit}
               actions={actions}
             />
-          </div>
+          </RowPartReveal>
         </DisclosureBody>
       }
     >
       <div
         ref={rowRef}
-        className="flex min-w-0 flex-1 flex-col gap-2 @lg:flex-row @lg:items-center @lg:gap-3"
+        className="flex min-w-0 flex-1 flex-col @lg:flex-row @lg:items-center @lg:gap-3"
       >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1">
@@ -397,7 +418,9 @@ export function ScheduledCheckRow({
           {/* 開いた中の帯が、同じ理由を見出しにするので、その間は重ねない。 */}
           <RowSummary row={row} showNote={!(open && changed)} />
         </div>
-        <RunButton row={row} actions={actions} />
+        <RowPartReveal show={canRunScheduledCheck(row)}>
+          <RunButton row={row} actions={actions} />
+        </RowPartReveal>
       </div>
     </RowListItem>
   );
