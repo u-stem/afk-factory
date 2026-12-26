@@ -77,6 +77,7 @@ import {
   prePrFixRecord,
   proseBeforeRecord,
   type ProseNotice,
+  publicText,
   readPushScope,
   readSkippedTestsAndDependencies,
   refreshedLines,
@@ -121,10 +122,7 @@ import {
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciDeclineReason } from "@/server/domain/ci-repair";
-import {
-  type CommitClosingRead,
-  neutraliseClosingKeywords,
-} from "@/server/domain/closing-reference";
+import { type CommitClosingRead } from "@/server/domain/closing-reference";
 import { commitSignatureOf } from "@/server/domain/commit-signature";
 import { findingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import { documentApproved } from "@/server/domain/gate-document";
@@ -1440,7 +1438,7 @@ type ProseDecision =
       readonly note: string;
     };
 
-// 書き直した本文を使うか決める。使うなら、走査にかけ、閉じる語を包んだ文を返す。
+// 書き直した本文を使うか決める。使うなら、走査にかけ、作業項目の画像への参照を除き、閉じる語を包んだ文を返す(`publicText`)。
 // 使えない理由は、取り込みだけを push する、控えがない、エージェントが返さなかった、上限を超えた、の4つ。人が書き換えたかは、本文を読んだ後でないと分からないので、ここでは決めない。
 // 走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` で失敗にする。`enterCritical` より前なので、走査の間も一時停止と中止を受ける。
 async function readyProse(
@@ -1474,11 +1472,12 @@ async function readyProse(
     };
   }
   await scanPrText(context, { title: "", body: prBody });
-  return {
-    kind: "use",
-    copies,
-    prose: neutraliseClosingKeywords(prBody),
-  };
+  const prose = publicText(prBody);
+  // 作業項目の画像への参照だけの本文は、除くと空になる。今の本文を、空の文で置き換えない。
+  if (prose.trim() === "") {
+    return { kind: "keep", notice: "no_body", note: NO_BODY_NOTE };
+  }
+  return { kind: "use", copies, prose };
 }
 
 /** PR ぜんたいの変更と、その行の数を添えた差分。 */

@@ -20,6 +20,27 @@ export function isImageMediaType(value: unknown): value is ImageMediaType {
   return isOneOf(IMAGE_MEDIA_TYPES, value);
 }
 
+/** 実行のフォルダに書き出す画像の、形式ごとの拡張子。 */
+export const RUN_IMAGE_EXTENSIONS = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+} as const satisfies Record<ImageMediaType, string>;
+
+/**
+ * 実行のフォルダに書き出す画像の、ファイルの名前を返す。
+ *
+ * @param number 画像の番号。1 から振る。
+ * @param mediaType 画像の形式。
+ */
+export function runImageFileName(
+  number: number,
+  mediaType: ImageMediaType,
+): string {
+  return `image-${number}.${RUN_IMAGE_EXTENSIONS[mediaType]}`;
+}
+
 /**
  * 1つの作業項目に付けられる枚数と、1枚の大きさ(バイト)の上限。
  *
@@ -63,6 +84,12 @@ export type WorkItemImageContent = {
   /** 中身の先頭のバイトから決めた形式。 */
   readonly mediaType: ImageMediaType;
   readonly data: Uint8Array;
+};
+
+/** 保存した画像の、中身と出どころ。 */
+export type StoredWorkItemImage = WorkItemImageContent & {
+  /** Issue の画像の住所。画面から付けた画像は null。 */
+  readonly sourceUrl: string | null;
 };
 
 /** 新しく保存する画像。並び順は、渡した配列の順である。 */

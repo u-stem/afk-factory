@@ -22,6 +22,7 @@ import {
   createFakeRunSessions,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
+import type { RunImages } from "@/server/application/run-work-item-image-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -79,6 +80,8 @@ function scenario(
     readonly sharing?: { readonly unchanged?: readonly boolean[] };
     /** 記録の送り先の、どの手が失敗するか。 */
     readonly telemetryFails?: "keys" | "open" | "close";
+    /** 作業項目の画像。省くと、画像のない項目。 */
+    readonly images?: RunImages;
     /** 起動の、モデルを呼んだ記録を読む。省くと、記録はない。 */
     readonly listCalls?: RunWorkItemDeps["apiCalls"]["listByLaunch"];
   } = {},
@@ -222,6 +225,7 @@ function scenario(
         },
         audience: "work",
         logFile: "/data/runs/run-1/agent.jsonl",
+        images: options.images ?? { files: [], missing: [] },
         phase: () => "implementing",
         stop,
         onWorkCompleted: (resultText) => completed.push(resultText),
@@ -1916,5 +1920,123 @@ describe("cappedSession of createAgentSessions", () => {
     await cappedSession(CAP).work("fix", "build", "fixing_findings");
 
     expect(world.completed).toEqual(["answer of main-session"]);
+  });
+});
+
+describe("the images of the item in createAgentSessions", () => {
+  const PATH = "/data/runs/run-1/images/image-1.png";
+  const IMAGES: RunImages = {
+    files: [{ number: 1, path: PATH, sourceUrl: null, fromParent: false }],
+    missing: [],
+  };
+  // 画像の場所を伝えた起動か。頼みの順に並べる。
+  const told = (world: ReturnType<typeof scenario>) =>
+    world.requests.map(({ prompt }) => prompt.includes(PATH));
+
+  test("leave the prompt as it is when the item has none", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement", "build");
+
+    expect(world.requests[0]?.prompt).toBe("implement");
+  });
+
+  test("follow the prompt of the first launch of a session, and not the later ones", async () => {
+    const world = scenario([MAIN, MAIN], { images: IMAGES });
+    const { session } = world.open();
+
+    await session.work("implement", "build");
+    await session.work("go on", "build");
+
+    expect(told(world)).toEqual([true, false]);
+  });
+
+  test("follow the first prompt again when the flow starts over on the same session", async () => {
+    const world = scenario([MAIN, MAIN], { images: IMAGES });
+    await world.open().session.work("implement", "build");
+
+    await world.open().session.work("continue", "build");
+
+    expect([world.requests[1]?.resumeSessionId, told(world)]).toEqual([
+      "main-session",
+      [true, true],
+    ]);
+  });
+
+  test("are told once to the main session and the capped one that continues it", async () => {
+    const world = scenario([MAIN, ANSWER], { images: IMAGES });
+    const { session, cappedSession } = world.open();
+    await session.work("implement", "build");
+
+    await cappedSession({ budgetUsd: 1, timeMs: MS_PER_MINUTE }).work(
+      "fix",
+      "build",
+    );
+
+    expect(told(world)).toEqual([true, false]);
+  });
+
+  test("are told again when the launch ended before the session began", async () => {
+    const world = scenario([{ ...MAIN, beforeInit: true, crash: true }, MAIN], {
+      images: IMAGES,
+    });
+    const { session } = world.open();
+    await caught(session.work("implement", "build"));
+
+    await session.work("implement", "build");
+
+    expect(told(world)).toEqual([true, true]);
+  });
+
+  test("are told to a secondary session, and may be read by its launch", async () => {
+    const world = scenario([REVIEW], { images: IMAGES });
+
+    await world
+      .open()
+      .secondarySession("pre_review")
+      .read("review", "review", ["/data/runs/run-1/pre-pr-review.patch"]);
+
+    expect([told(world), world.requests[0]?.readableFiles]).toEqual([
+      [true],
+      ["/data/runs/run-1/pre-pr-review.patch", PATH],
+    ]);
+  });
+
+  test("may be read by the first read launch without other files", async () => {
+    const world = scenario([REVIEW], { images: IMAGES });
+
+    await world.open().secondarySession("pre_review").read("review", "review");
+
+    expect(world.requests[0]?.readableFiles).toEqual([PATH]);
+  });
+
+  test("are not told to a launch that has no tools", async () => {
+    const world = scenario([MAIN], { images: IMAGES });
+
+    await world.open().session.answer("write the text", "{}", "text");
+
+    expect(world.requests.map(({ prompt }) => prompt)).toEqual([
+      "write the text",
+    ]);
+  });
+
+  test("are not told to a launch whose tool calls are all denied", async () => {
+    const world = scenario([MAIN, ANSWER], { images: IMAGES });
+    const { session } = world.open();
+    await session.work("implement", "build");
+
+    await session.answerKeepingCache("write the text", "text");
+
+    expect(world.requests[1]?.prompt).toBe("write the text");
+  });
+
+  test("are told with the reason when they could not be handed over", async () => {
+    const world = scenario([MAIN], {
+      images: { files: [], missing: [{ reason: "too_large", count: 2 }] },
+    });
+
+    await world.open().session.work("implement", "build");
+
+    expect(world.requests[0]?.prompt).toContain("大きすぎる2");
   });
 });

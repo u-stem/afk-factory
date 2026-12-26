@@ -78,6 +78,16 @@ describe("createSqliteWorkItemImageRepository", () => {
     );
   });
 
+  test.each([
+    ["the address of an image from an Issue", "https://e.com/a"],
+    ["no address for an image attached on the screen", null],
+  ])("finds %s", (_case, sourceUrl) => {
+    add("a", [image("z")]);
+    db.run(sql`UPDATE work_item_images SET source_url = ${sourceUrl}`);
+
+    expect(images().find("a", "z")?.sourceUrl).toBe(sourceUrl);
+  });
+
   test("does not find the image of another item", () => {
     add("a", []);
     add("other", [image("z")]);

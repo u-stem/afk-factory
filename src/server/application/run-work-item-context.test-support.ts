@@ -54,6 +54,10 @@ import {
   stageLimitsOf,
 } from "@/server/domain/stage-limits";
 import type { WorkItem } from "@/server/domain/work-item";
+import type {
+  StoredWorkItemImage,
+  WorkItemImageFailure,
+} from "@/server/domain/work-item-image";
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 
 /** 着手のコミット。 */
@@ -554,6 +558,54 @@ export function createFakeDesignMockups(
   };
 }
 
+/** 画像の付いていない作業項目。 */
+export const NO_IMAGES: Pick<RunWorkItemDeps, "images" | "imageFiles"> = {
+  images: { list: () => [], listFailures: () => [], find: unused },
+  imageFiles: { write: unused, clear: async () => undefined },
+};
+
+type FakeImage = StoredWorkItemImage & { readonly id: string };
+
+/**
+ * 項目ごとの画像と、書き出し先のファイルを、メモリに持つ偽。
+ *
+ * @param byItem 項目の ID ごとの画像。
+ * @param failures 項目の ID ごとの、取り込めなかった画像。
+ * @returns `files` は、今あるファイル。消すと、ここからも消える。`written` は、書いたパスを、消した後も残した並び。
+ */
+export function createFakeRunImages(
+  byItem: Readonly<Record<string, readonly FakeImage[]>>,
+  failures: Readonly<Record<string, readonly WorkItemImageFailure[]>> = {},
+) {
+  const files = new Map<string, Uint8Array>();
+  const written: string[] = [];
+  const deps: Pick<RunWorkItemDeps, "images" | "imageFiles"> = {
+    images: {
+      list: (itemId) =>
+        (byItem[itemId] ?? []).map(({ id, mediaType, data }) => ({
+          id,
+          mediaType,
+          byteSize: data.byteLength,
+        })),
+      listFailures: (itemId) => failures[itemId] ?? [],
+      find: (itemId, imageId) =>
+        byItem[itemId]?.find(({ id }) => id === imageId),
+    },
+    imageFiles: {
+      write: async (path, data) => {
+        written.push(path);
+        files.set(path, data);
+      },
+      clear: async (dir) => {
+        for (const path of files.keys()) {
+          if (path.startsWith(`${dir}/`)) files.delete(path);
+        }
+      },
+    },
+  };
+  return { deps, files, written };
+}
+
 /** エージェントが、いつも画面のない変更だと答える、結果の形。画面の見本を確かめないテストが使う。 */
 export const NO_MOCKUP_FORMAT: DesignMockupFormat = {
   jsonSchema: '{"title":"mockup"}',
@@ -865,6 +917,7 @@ export function fakeContext(
       designFormat: { jsonSchema: "{}", parse: unused },
       designRefutationFormat: NO_OBJECTIONS_FORMAT,
       designMockups: createFakeDesignMockups(),
+      ...NO_IMAGES,
       replaceFile: unused,
       designMockupFormat: NO_MOCKUP_FORMAT,
       investigationReport: { jsonSchema: "{}", parse: unused },

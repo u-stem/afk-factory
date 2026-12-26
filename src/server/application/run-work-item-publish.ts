@@ -88,6 +88,10 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import {
+  withoutImageReferences,
+  withoutImageReferencesByLine,
+} from "@/server/domain/image-references";
 import { closeCodeFence, safeSpan } from "@/server/domain/markdown-code";
 import { mutationTestLine } from "@/server/domain/mutation-test";
 import { limitBody } from "@/server/domain/pr-body";
@@ -743,6 +747,7 @@ export async function checkBeforePush(
 // 書かせた文は、PR を作る前に走査し、走査を通った後に、題と本文の閉じる語を包む(`neutraliseClosingKeywords`)。
 // 題も包む。開いている PR の題は、GitHub が読まないが、マージのコミットとスカッシュのコミットの既定のメッセージには、題が入る。
 // 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
+// 包む前に、作業項目の画像への参照も除く(`publicText`)。控え(`prBody`)に残す文と、GitHub に書く文を、同じにするため。
 async function newTarget(
   context: RunContext,
   writeText: () => Promise<WrittenPrText>,
@@ -754,13 +759,37 @@ async function newTarget(
     kind: "new",
     base,
     text: {
-      title: neutraliseClosingKeywords(text.title),
-      body: neutraliseClosingKeywords(text.body),
+      title: publicTitle(context, text.title),
+      body: publicText(text.body),
     },
-    claimText: neutraliseClosingKeywords(written.claimText ?? text.body),
+    claimText: publicText(written.claimText ?? text.body),
     limit: written.limit,
     closes: written.keepsIssueOpen !== true,
   };
+}
+
+/**
+ * エージェントが書いた PR の文を、走査の後に、GitHub に書く文にする。
+ *
+ * 作業項目の画像への参照を除いてから、参照が続く閉じる語を包む。逆にすると、除いたことで、閉じる語と参照がつながりうるため。
+ *
+ * @param text 走査を通った、題か本文。
+ * @returns GitHub に書き、控えに残す文。
+ */
+export function publicText(text: string): string {
+  return neutraliseClosingKeywords(withoutImageReferences(text));
+}
+
+// 題が画像への参照だけで、除くと空になるときの、決まった題。
+const FALLBACK_TITLE = "chore: update the repository";
+
+// GitHub に書く題。除いて空になったら、作業項目の題を使う。項目の題も、同じに除く。
+function publicTitle(context: RunContext, title: string): string {
+  return (
+    [title, context.item.title]
+      .map(publicText)
+      .find((text) => text.trim() !== "") ?? FALLBACK_TITLE
+  );
 }
 
 /**
@@ -1353,6 +1382,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
 // 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
+// 指摘と主張は、エージェントが書いた文を含むので、作業項目の画像への参照を、記録の全体から除く。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
@@ -1397,53 +1427,55 @@ export function factoryRecord(
   );
   const gateLines = gateReviewLines(context);
   const missingReviewLines = prePrReviewMissingLines(context, verified.head);
-  return [
-    "<details>",
-    `<summary>${summary}</summary>`,
-    ...(risk === undefined ? [] : [riskLine(risk)]),
-    ...gateLines,
-    ...missingReviewLines,
-    ...mutationTestLines(context, verified.head),
-    ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
-    ...(missingTemplate === undefined
-      ? []
-      : [
-          `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
-        ]),
-    "#### 人の確認が要る変更",
-    bullets(
-      flags.length === 0
-        ? ["なし"]
-        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
-    ),
-    // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
-    ...(dependencyLines.length === 0
-      ? []
-      : ["#### 足した依存", bullets(dependencyLines)]),
-    ...(fix === undefined ? [] : fix.lines),
-    ...(claims === undefined
-      ? []
-      : claimCheckSection(claims.check, claims.carried)),
-    "#### 検証",
-    bullets([
-      `直した回数: ${verified.fixCount}`,
-      ...verified.config.checks.map(
-        (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
+  return withoutImageReferencesByLine(
+    [
+      "<details>",
+      `<summary>${summary}</summary>`,
+      ...(risk === undefined ? [] : [riskLine(risk)]),
+      ...gateLines,
+      ...missingReviewLines,
+      ...mutationTestLines(context, verified.head),
+      ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
+      ...(missingTemplate === undefined
+        ? []
+        : [
+            `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
+          ]),
+      "#### 人の確認が要る変更",
+      bullets(
+        flags.length === 0
+          ? ["なし"]
+          : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
       ),
-      ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs}回`]),
-    ]),
-    "#### 拡張",
-    bullets(
-      context.record.map((entry) => {
-        const origin =
-          entry.sha === null
-            ? entry.stage
-            : `${entry.stage} ${short(entry.sha)}`;
-        return `${entry.kind}: ${safeSpan(entry.name, HIDDEN_NAME)}（${origin}）`;
-      }),
-    ),
-    "</details>",
-  ].join("\n\n");
+      // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
+      ...(dependencyLines.length === 0
+        ? []
+        : ["#### 足した依存", bullets(dependencyLines)]),
+      ...(fix === undefined ? [] : fix.lines),
+      ...(claims === undefined
+        ? []
+        : claimCheckSection(claims.check, claims.carried)),
+      "#### 検証",
+      bullets([
+        `直した回数: ${verified.fixCount}`,
+        ...verified.config.checks.map(
+          (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
+        ),
+        ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs}回`]),
+      ]),
+      "#### 拡張",
+      bullets(
+        context.record.map((entry) => {
+          const origin =
+            entry.sha === null
+              ? entry.stage
+              : `${entry.stage} ${short(entry.sha)}`;
+          return `${entry.kind}: ${safeSpan(entry.name, HIDDEN_NAME)}（${origin}）`;
+        }),
+      ),
+      "</details>",
+    ].join("\n\n"),
+  );
 }
 
 /**

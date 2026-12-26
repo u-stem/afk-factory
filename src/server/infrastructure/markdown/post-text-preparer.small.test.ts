@@ -35,6 +35,22 @@ describe("preparePostText", () => {
     expect(text(markdown)).toBe(markdown);
   });
 
+  test("removes the images of a work item", () => {
+    expect(
+      text(
+        "Before\n\n![shot](https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd)\n\nAfter",
+      ),
+    ).not.toMatch(/user-attachments|shot/);
+  });
+
+  test("removes the path of an image of a run, also when it is split by a hidden character", () => {
+    expect(
+      text(
+        `See /Users/alice/.local/share/afk-factory/runs/01a2afe9-8f04-760a-bf67-019af4430f31/ima${ZERO_WIDTH}ges/image-1.png`,
+      ),
+    ).toBe("See");
+  });
+
   test("keeps a suggestion block", () => {
     const markdown = "Use this.\n\n```suggestion\n  return 1;\n```";
     expect(text(markdown)).toBe(markdown);

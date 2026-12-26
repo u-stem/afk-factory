@@ -2019,6 +2019,33 @@ describe("a revision run", () => {
       ]).toEqual(["`Fixes` #12", "`Fixes` #12"]);
     });
 
+    test("leaves out the images of the item, and remembers the text without them", async () => {
+      const world = setUp({
+        newBody:
+          "新しい本文\n\n![shot](https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd)",
+      });
+
+      await world.start();
+
+      expect(world.latest().prBody?.trim()).toBe(NEW_PROSE);
+      expect(world.rewritten[0]?.body).toStartWith(NEW_PROSE);
+      expect(world.rewritten[0]?.body).not.toContain("user-attachments");
+    });
+
+    test("keeps the current text when the new body was only an image", async () => {
+      const world = setUp({
+        newBody:
+          "![shot](https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd)",
+      });
+
+      await world.start();
+
+      expect([
+        world.rewritten[0]?.body.startsWith(PR_PROSE),
+        detailOf(world),
+      ]).toEqual([true, NO_BODY]);
+    });
+
     test("reads the copy of the run that created the pull request", async () => {
       const world = setUp();
 
