@@ -157,6 +157,14 @@ test("a notification that could not be shown is tried again on the next reload",
       return refuses ? Promise.reject(new Error("refused")) : Promise.resolve();
     };
   });
+  // 人の出番が変わると、読み直しが済んだことを知らなくても、出し直すため。
+  let attention: Factory["attention"] | undefined;
+  await answerFactory(page, {
+    parts: (body) => {
+      attention ??= body.attention;
+      return { attention };
+    },
+  });
   const reload = () =>
     page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/factory",
