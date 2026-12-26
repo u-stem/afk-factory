@@ -19,6 +19,11 @@ const EMOJI_STYLE = String.fromCodePoint(0xfe_0f);
 const LINE_SEPARATOR = String.fromCodePoint(0x20_28);
 const NEXT_LINE = String.fromCodePoint(0x85);
 
+const ADDRESS =
+  "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd";
+const OMITTED_SUGGESTION =
+  "（変更の提案は、添付した画像への参照を含むので、省きました。）";
+
 const names: LocalNames = {
   folders: [{ path: "/Users/alice", placeholder: HOME_PLACEHOLDER }],
   userName: "alice",
@@ -35,9 +40,72 @@ describe("preparePostText", () => {
     expect(text(markdown)).toBe(markdown);
   });
 
+  test("removes the images of a work item", () => {
+    expect(
+      text(
+        "Before\n\n![shot](https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd)\n\nAfter",
+      ),
+    ).not.toMatch(/user-attachments|shot/);
+  });
+
+  test("removes the path of an image of a run, also when it is split by a hidden character", () => {
+    expect(
+      text(
+        `See /Users/alice/.local/share/afk-factory/runs/01a2afe9-8f04-760a-bf67-019af4430f31/ima${ZERO_WIDTH}ges/image-1.png`,
+      ),
+    ).toBe("See");
+  });
+
   test("keeps a suggestion block", () => {
     const markdown = "Use this.\n\n```suggestion\n  return 1;\n```";
     expect(text(markdown)).toBe(markdown);
+  });
+
+  test.each([
+    [
+      "a line with an image",
+      `\`\`\`suggestion\nThe screen ![shot](${ADDRESS}) is shown\n\`\`\``,
+    ],
+    ["only an image", `\`\`\`suggestion\n![shot](${ADDRESS})\n\`\`\``],
+    [
+      "the path of an image of a run",
+      "```suggestion\nSee ../images/image-1.png\n```",
+    ],
+    ["an address after its name", `\`\`\`suggestion ${ADDRESS}\na\n\`\`\``],
+    ["no closing fence", `\`\`\`suggestion\n![shot](${ADDRESS})`],
+  ])("replaces a suggestion block with a note: %s", (_case, block) => {
+    expect(text(`Fix the typo.\n\n${block}`)).toBe(
+      `Fix the typo.\n\n${OMITTED_SUGGESTION}`,
+    );
+  });
+
+  test("replaces a suggestion block in a quote, and keeps the text around it", () => {
+    expect(
+      text(
+        `> Before\n>\n> \`\`\`suggestion\n> ![shot](${ADDRESS})\n> \`\`\`\n>\n> After`,
+      ),
+    ).toBe(`> Before\n>\n> ${OMITTED_SUGGESTION}\n>\n> After`);
+  });
+
+  test("keeps a suggestion block without an image as it is, when the text around it has one", () => {
+    const block = "```suggestion\nSee [shot] and [other].\n```";
+    expect(
+      text(`See ![shot].\n\n${block}\n\nAfter\n\n[shot]: ${ADDRESS}`),
+    ).toBe(`See .\n\n${block}\n\nAfter`);
+  });
+
+  test("replaces only the suggestion block with an image", () => {
+    const block = "```suggestion\n  return 1;\n```";
+    expect(
+      text(`${block}\n\n\`\`\`suggestion\n![shot](${ADDRESS})\n\`\`\``),
+    ).toBe(`${block}\n\n${OMITTED_SUGGESTION}`);
+  });
+
+  test("removes an image from a title that looks like a suggestion block", () => {
+    expect(
+      preparePostText(`\`\`\`suggestion\na ${ADDRESS}\n\`\`\``, names, "inline")
+        .text,
+    ).not.toContain("user-attachments");
   });
 
   test("keeps a tab in code", () => {

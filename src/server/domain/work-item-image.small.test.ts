@@ -5,6 +5,7 @@ import {
   isImageFailureReason,
   isImageMediaType,
   readWorkItemImages,
+  runImageFileName,
   WORK_ITEM_IMAGE_LIMITS,
 } from "@/server/domain/work-item-image";
 
@@ -20,6 +21,17 @@ function png(size: number = PNG.length): Uint8Array {
   data.set(PNG);
   return data;
 }
+
+describe("runImageFileName", () => {
+  test.each([
+    ["image/png", "image-3.png"],
+    ["image/jpeg", "image-3.jpg"],
+    ["image/gif", "image-3.gif"],
+    ["image/webp", "image-3.webp"],
+  ] as const)("names a file of the type %s", (type, name) => {
+    expect(runImageFileName(3, type)).toBe(name);
+  });
+});
 
 describe("imageMediaTypeOf", () => {
   test.each([

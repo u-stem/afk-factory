@@ -33,6 +33,7 @@ import {
 } from "@/server/infrastructure/agent/agent-env";
 import { createGuardedCallWatcher } from "@/server/infrastructure/agent/guarded-calls";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
+import { withoutImageData } from "@/server/infrastructure/agent/log-image-data";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import {
   isUsageLimited,
@@ -244,7 +245,7 @@ type Ending =
 /**
  * `claude -p` を、stream-json の出力で動かす `AgentRunner` を作る。
  *
- * 標準出力を1行ずつ `logFile` に追記しながら、次のイベントを見る。
+ * 標準出力を1行ずつ、画像の中身を除いて(`withoutImageData`) `logFile` に追記しながら、次のイベントを見る。
  * - `system/init`: セッションの ID と claude の版を `onInit` で知らせる。渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
  * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる。
  *   枠は、イベントごとに置き換えず、名前ごとに重ねる(`mergeUsageWindows`)。届かなかった枠は、解除の前なら覚えておく
@@ -340,7 +341,7 @@ async function runClaude(
   let grace: ReturnType<typeof setTimeout> | undefined;
   const onLine = (line: string) => {
     if (closed) return;
-    appendFileSync(request.logFile, `${line}\n`);
+    appendFileSync(request.logFile, `${withoutImageData(line)}\n`);
     audit?.observe(line);
     const ran = watchGuard?.(line);
     if (ran !== undefined) {

@@ -423,13 +423,15 @@ function neutraliseLineStart(line: string): string {
  * @param text 書き換える Markdown。見えない文字は、呼ぶ側が、取り除いておく。
  * @param names この Mac の名前。
  * @param mode `block` は、複数の行の Markdown。`inline` は、1行の Markdown。題と箇条書きの1項目のように、行の途中に置く文。
+ * @param before 書き換えの前に、文に1度だけ掛ける関数。例外を投げたら、読めなかった文として返す。
  */
 export function rewriteMarkdown(
   text: string,
   names: LocalNames,
   mode: "block" | "inline",
+  before: (text: string) => string,
 ): RewrittenMarkdown {
-  return rewriteMarkdownWith(text, names, mode, passEdits);
+  return rewriteMarkdownWith(text, names, mode, passEdits, before);
 }
 
 /**
@@ -441,15 +443,17 @@ export function rewriteMarkdown(
  * @param names この Mac の名前。
  * @param mode `block` か `inline`。
  * @param pass 1回分の書き換えを求める関数。
+ * @param before 書き換えの前に、文に1度だけ掛ける関数。省くと、何もしない。
  */
 export function rewriteMarkdownWith(
   text: string,
   names: LocalNames,
   mode: "block" | "inline",
   pass: PassFunction,
+  before: (text: string) => string = (whole) => whole,
 ): RewrittenMarkdown {
   try {
-    return rewriteSettled(text, names, mode, pass);
+    return rewriteSettled(before(text), names, mode, pass);
   } catch {
     // 読めなかった文は、何も書き換えずに通すより、空にして、投稿を止める側に任せる。
     return { text: "", settled: false };

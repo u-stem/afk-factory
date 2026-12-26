@@ -402,6 +402,7 @@ import {
   REVIEW_TRIAGE_FORMAT,
 } from "@/server/infrastructure/review-report";
 import { createRunFolders } from "@/server/infrastructure/run-folders";
+import { createRunImageFiles } from "@/server/infrastructure/run-image-files";
 import { createScheduledCommandRunner } from "@/server/infrastructure/scheduled-command-runner";
 import {
   clearScratchSpaces,
@@ -1393,6 +1394,8 @@ const runWorkItem = createRunWorkItem({
   runDesigns: runDesignRepository,
   designRefutations: designRefutationRepository,
   designMockups: designMockupRepository,
+  images: workItemImageRepository,
+  imageFiles: createRunImageFiles(),
   replaceFile,
   designRedos: designRedoRepository,
   workItems: repository,
@@ -1570,6 +1573,7 @@ const routeWorkItemPatterns = createRouteWorkItemPatterns({
   factoryStage: FACTORY_STAGE,
   format: PATTERN_ROUTING_FORMAT,
   ids: uuidV7IdGenerator,
+  images: workItemImageRepository,
   log: logLine,
   logError: errorLogOf("pattern_routing").logError,
   // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。

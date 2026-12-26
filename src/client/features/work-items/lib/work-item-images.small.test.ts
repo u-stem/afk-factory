@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   imageFailuresText,
+  imageLoadFailedText,
   imageName,
 } from "@/client/features/work-items/lib/work-item-images";
 
@@ -23,5 +24,11 @@ describe("imageFailuresText", () => {
     ).toBe(
       "取り込めなかった画像: 3枚（大きすぎる1、GitHub に添付された画像でない2）",
     );
+  });
+});
+
+describe("imageLoadFailedText", () => {
+  test("names the image that cannot be read", () => {
+    expect(imageLoadFailedText("画像2")).toBe("画像2を読み込めませんでした");
   });
 });

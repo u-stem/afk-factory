@@ -35,6 +35,7 @@ import {
   fixFindingsPrompt,
 } from "@/server/application/run-work-item-fix-findings-prompts";
 import type { PlannedDocument } from "@/server/application/run-work-item-gate-prompts";
+import { runImagesPrompt } from "@/server/application/run-work-item-image-prompts";
 import {
   INVESTIGATION_CONTINUE_PROMPT,
   investigationPrompt,
@@ -1442,7 +1443,25 @@ export const PROMPT_TARGETS = {
       ),
     ),
   patternRoutingPrompt: (sample) => [
-    patternRoutingPrompt(itemOf(sample), sampleNonce),
+    patternRoutingPrompt(
+      { ...itemOf(sample), imageCount: sample.number },
+      sampleNonce,
+    ),
+  ],
+  // 親の項目の、Issue から取り込んだ画像1枚と、渡せなかった画像。
+  runImagesPrompt: ({ word, number }) => [
+    runImagesPrompt({
+      files: [
+        {
+          number,
+          path: word,
+          sourceUrl:
+            "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd",
+          fromParent: true,
+        },
+      ],
+      missing: [{ reason: "not_attachment", count: number }],
+    }) ?? "",
   ],
   ciDiagnosisPrompt: (sample) => [
     ciDiagnosisPrompt(

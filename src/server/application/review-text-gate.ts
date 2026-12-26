@@ -1,5 +1,6 @@
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { PostTextPreparer } from "@/server/application/ports/post-text-preparer";
+import { withoutImageReferences } from "@/server/domain/image-references";
 import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
 import { preparePostPath } from "@/server/domain/post-text";
 import type {
@@ -97,7 +98,9 @@ export function createReviewTextGate(deps: {
     const findings = report.findings.map((finding) => {
       // パスは、コードの範囲に入れて書く。`@types/node/…` のような `@` を、包まない。
       const path =
-        finding.path === null ? "" : preparePostPath(finding.path, deps.local);
+        finding.path === null
+          ? ""
+          : preparePostPath(withoutImageReferences(finding.path), deps.local);
       return {
         label: finding.label,
         depth: finding.depth,

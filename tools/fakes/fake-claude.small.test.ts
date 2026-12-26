@@ -392,7 +392,10 @@ describe("textAnswer", () => {
 
 describe("patternRoutingOutput", () => {
   const promptOf = (title: string) =>
-    patternRoutingPrompt({ title, description: "Details" }, () => "n1");
+    patternRoutingPrompt(
+      { title, description: "Details", imageCount: 0 },
+      () => "n1",
+    );
 
   test.each([
     [LARGE_CHANGE_TITLE, true],

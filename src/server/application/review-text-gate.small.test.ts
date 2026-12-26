@@ -73,6 +73,18 @@ describe("createReviewTextGate", () => {
     expect(await gate.gate(rendered, "memo")).toBe("local_path");
   });
 
+  test("leaves the path of an image of a run out of a finding", () => {
+    const { gate } = setUp();
+    const findings = REPORT.findings.map((finding) => ({
+      ...finding,
+      path: "/data/runs/01a2afe9-8f04-760a-bf67-019af4430f31/images/image-1.png",
+    }));
+
+    expect(JSON.stringify(gate.render({ ...REPORT, findings }))).not.toContain(
+      "image-1",
+    );
+  });
+
   test("scans what was checked of a finding for leaks", async () => {
     const { gate, scans } = setUp();
     const findings = REPORT.findings.map((finding) => ({

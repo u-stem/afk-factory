@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { sql } from "drizzle-orm";
+
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
@@ -37,6 +39,7 @@ import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-ro
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -292,6 +295,7 @@ function world(options: Setup = {}) {
       },
     }),
     workItems,
+    images: createSqliteWorkItemImageRepository(db),
     runs,
     products: {
       list: () => [{ id: "web", name: "Web", repositories: ["acme/web"] }],
@@ -371,6 +375,21 @@ function titleOf(request: AgentRequest | undefined): string {
 }
 
 describe("the conditions of a round", () => {
+  test("tells the agent how many images the item has, with the ones that were not taken in", async () => {
+    const { repository, round, calls } = world();
+    addItem(repository, "item-a");
+    db.run(
+      sql`INSERT INTO work_item_images (id, work_item_id, position, media_type, byte_size, data, created_at) VALUES ('image-a', 'item-a', 0, 'image/png', 1, x'01', 0)`,
+    );
+    db.run(
+      sql`INSERT INTO work_item_image_failures (work_item_id, reason, count) VALUES ('item-a', 'too_large', 2)`,
+    );
+
+    await round();
+
+    expect(calls.requests[0]?.prompt).toContain("画像が3枚付いています");
+  });
+
   test("does not launch the agent while auto-run is off", async () => {
     const { repository, round, calls } = world({ autoRun: false });
     addItem(repository, "item-a");

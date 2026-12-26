@@ -1,5 +1,6 @@
 import { RotateCwIcon } from "lucide-react";
 import { m } from "motion/react";
+import type { ReactNode } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Phrases } from "@/client/components/phrases";
@@ -12,22 +13,29 @@ import { cn } from "@/client/lib/utils";
 /**
  * 録画や画面の見本を読めなかったときに、代わりに出す枠。形は「ワークフローの変更」の読めなかった枠と揃える。
  *
- * @param props `text` は、読めなかったことを言う文。`reloading` は、読み直している途中か。`onReload` は、「再読み込み」を押したときに呼ぶ。
+ * @param props `text` は、読めなかったことを言う文。`reloading` は、読み直している途中か。`onReload` は、「再読み込み」を押したときに呼ぶ。`children` は、「再読み込み」の後に並べるボタン。`textId` は、`children` のボタンから文を指すための、文の ID。
  */
 export function LoadFailed({
   text,
+  textId,
   reloading,
   onReload,
+  children,
 }: {
   text: string;
+  textId?: string;
   reloading: boolean;
   onReload: () => void;
+  children?: ReactNode;
 }) {
   const reduceMotion = usePrefersReducedMotion();
   const pending = usePendingDelay(reloading);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-3 text-sm">
-      <p className="min-w-0 flex-1 text-pretty text-muted-foreground max-sm:basis-full">
+      <p
+        id={textId}
+        className="min-w-0 flex-1 text-pretty text-muted-foreground max-sm:basis-full"
+      >
         <Phrases text={text} />
       </p>
       <Button
@@ -39,6 +47,7 @@ export function LoadFailed({
         <m.button
           type="button"
           onClick={reloading ? undefined : onReload}
+          aria-describedby={textId}
           aria-busy={reloading || undefined}
           {...tapMotion(reduceMotion)}
         >
@@ -48,6 +57,7 @@ export function LoadFailed({
           </PendingLabel>
         </m.button>
       </Button>
+      {children}
     </div>
   );
 }

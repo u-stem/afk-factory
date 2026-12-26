@@ -27,6 +27,7 @@ import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteWorkItemImageRepository } from "@/server/infrastructure/db/sqlite-work-item-image-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
@@ -209,6 +210,7 @@ function world(setup: Setup = {}) {
       logError: () => {},
     }),
     workItems: items,
+    images: createSqliteWorkItemImageRepository(db),
     runs,
     products: {
       list: () => [{ id: "web", name: "Web", repositories: ["acme/web"] }],

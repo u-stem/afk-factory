@@ -432,6 +432,37 @@ describe("createClaudeRunner", () => {
     expect(readFileSync(logFile, "utf8")).toBe(`earlier\n${stream}`);
   });
 
+  test("leaves the bytes of an image that the agent opened out of the log", async () => {
+    const opened = {
+      type: "user",
+      message: {
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "t1",
+            content: [
+              {
+                type: "image",
+                source: {
+                  type: "base64",
+                  media_type: "image/png",
+                  data: "QUZLSU1BR0U=",
+                },
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const command = fakeClaude(lines(INIT, opened, SUCCESS));
+
+    await runner(command).run(request());
+
+    const log = readFileSync(logFile, "utf8");
+    expect(log).toContain("image/png");
+    expect(log).not.toContain("QUZLSU1BR0U=");
+  });
+
   describe("the launch marker", () => {
     const MARKER = JSON.stringify({
       type: "afk_factory_launch",

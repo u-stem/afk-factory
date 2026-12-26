@@ -37,6 +37,7 @@ import {
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -354,6 +355,7 @@ function setUp(options: Options = {}) {
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
     designMockups: createFakeDesignMockups(),
     replaceFile: async () => {},
+    ...NO_IMAGES,
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos: createFakeGateRedos(),
     inputRequests: {

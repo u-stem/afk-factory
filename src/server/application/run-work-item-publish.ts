@@ -88,6 +88,7 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import { withoutImageReferences } from "@/server/domain/image-references";
 import { closeCodeFence, safeSpan } from "@/server/domain/markdown-code";
 import { mutationTestLine } from "@/server/domain/mutation-test";
 import { limitBody } from "@/server/domain/pr-body";
@@ -743,6 +744,7 @@ export async function checkBeforePush(
 // 書かせた文は、PR を作る前に走査し、走査を通った後に、題と本文の閉じる語を包む(`neutraliseClosingKeywords`)。
 // 題も包む。開いている PR の題は、GitHub が読まないが、マージのコミットとスカッシュのコミットの既定のメッセージには、題が入る。
 // 包むのは、本文の全体。初期設定の PR のように、ファクトリーが足した節も含むが、節に閉じる語はない。
+// 包む前に、作業項目の画像への参照も除く(`publicText`)。控え(`prBody`)に残す文と、GitHub に書く文を、同じにするため。
 async function newTarget(
   context: RunContext,
   writeText: () => Promise<WrittenPrText>,
@@ -754,13 +756,37 @@ async function newTarget(
     kind: "new",
     base,
     text: {
-      title: neutraliseClosingKeywords(text.title),
-      body: neutraliseClosingKeywords(text.body),
+      title: publicTitle(context, text.title),
+      body: publicText(text.body),
     },
-    claimText: neutraliseClosingKeywords(written.claimText ?? text.body),
+    claimText: publicText(written.claimText ?? text.body),
     limit: written.limit,
     closes: written.keepsIssueOpen !== true,
   };
+}
+
+/**
+ * エージェントが書いた PR の文を、走査の後に、GitHub に書く文にする。
+ *
+ * 作業項目の画像への参照を除いてから、参照が続く閉じる語を包む。逆にすると、除いたことで、閉じる語と参照がつながりうるため。
+ *
+ * @param text 走査を通った、題か本文。
+ * @returns GitHub に書き、控えに残す文。
+ */
+export function publicText(text: string): string {
+  return neutraliseClosingKeywords(withoutImageReferences(text));
+}
+
+// 題が画像への参照だけで、除くと空になるときの、決まった題。
+const FALLBACK_TITLE = "chore: update the repository";
+
+// GitHub に書く題。除いて空になったら、作業項目の題を使う。項目の題も、同じに除く。
+function publicTitle(context: RunContext, title: string): string {
+  return (
+    [title, context.item.title]
+      .map(publicText)
+      .find((text) => text.trim() !== "") ?? FALLBACK_TITLE
+  );
 }
 
 /**
@@ -781,13 +807,27 @@ export async function scanPrText(
 }
 
 // 題と本文を走査にかけ、結果を返す。失敗にするかは、呼ぶ側が決める。
-function readPrTextVerdict(
+// 公開する文(`publicTitle` と `publicText`)が違えば、その文も走査する。画像への参照を除いて前後がつながるか、題が項目の題に替わると、走査していない値が載りうるため。
+async function readPrTextVerdict(
   context: RunContext,
-  text: PrText,
+  { title, body }: PrText,
 ): Promise<LeakVerdict> {
-  return scanPullRequestText(context.deps.leaks, context.stop, {
-    title: text.title,
-    body: text.body,
+  const scan = (text: PrText) =>
+    scanPullRequestText(context.deps.leaks, context.stop, {
+      title: text.title,
+      body: text.body,
+    });
+  const verdict = await scan({ title, body });
+  if (
+    verdict.kind !== "clean" ||
+    (withoutImageReferences(title) === title &&
+      withoutImageReferences(body) === body)
+  ) {
+    return verdict;
+  }
+  return scan({
+    title: title === "" ? "" : publicTitle(context, title),
+    body: publicText(body),
   });
 }
 
@@ -1322,17 +1362,19 @@ function closeOpenBlocks(body: string): string[] {
  * - `edited`: ファクトリーが書いた文と、今の文が違った
  * - `no_copy`: ファクトリーが書いた文の控えがなかった
  * - `no_body`: エージェントが、書き直した本文を返さなかった。書かせる起動が、実行の上限に達したときを含む
+ * - `only_images`: 書き直した本文が、作業項目の画像への参照を除くと空になった
  * - `too_long`: 書き直した本文が、長さの上限を超えた
  * - `merge_only`: 既定のブランチの取り込みだけを push するので、書き直しを頼まなかった
  */
 export type ProseNotice =
-  "edited" | "no_copy" | "no_body" | "too_long" | "merge_only";
+  "edited" | "no_copy" | "no_body" | "only_images" | "too_long" | "merge_only";
 
 // 記録の1行に書く、置き換えなかったわけ。決まった文だけで、エージェントの文は入れない。
 const PROSE_NOTICE_REASONS: Readonly<Record<ProseNotice, string>> = {
   edited: "ファクトリーが書いた後に、本文が変わっていました",
   no_copy: "ファクトリーが前に書いた本文の控えがありません",
   no_body: "エージェントが、書き直した本文を返しませんでした",
+  only_images: "書き直した本文が、画像への参照を除くと空になりました",
   too_long: "書き直した本文が、長さの上限を超えました",
   merge_only: "既定のブランチの取り込みだけを push しました",
 };
@@ -1353,6 +1395,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
 // 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
+// 作業項目の画像への参照は、コードの範囲にする前に除く(`safeSpan`)。記録の全体から除くと、範囲が壊れるため。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(

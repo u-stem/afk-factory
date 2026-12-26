@@ -18,6 +18,10 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
+  type RunImages,
+  runImagesPrompt,
+} from "@/server/application/run-work-item-image-prompts";
+import {
   type InstructionAudience,
   readOnlyExpected,
 } from "@/server/domain/extension";
@@ -160,6 +164,39 @@ function recordUsedModels(
   }
 }
 
+// 起動の頼みに、作業項目の画像を足す。読む起動には、読んでよいファイルとしても足す。
+// 道具を使えない起動は、画像を開けないので、何も足さない。文は、もう渡したセッション(`imagesTold`)には足さない。
+function withImages<
+  T extends Pick<
+    AgentRequest,
+    "prompt" | "expected" | "readOnly" | "readableFiles" | "denyToolCalls"
+  >,
+>(
+  request: T,
+  {
+    images,
+    imagesTold,
+  }: { readonly images: RunImages; readonly imagesTold: ReadonlySet<string> },
+  sessionId: string | null,
+): { readonly asked: T; readonly tellsImages: boolean } {
+  if (request.expected.tools.length === 0 || request.denyToolCalls === true) {
+    return { asked: request, tellsImages: false };
+  }
+  const told = sessionId !== null && imagesTold.has(sessionId);
+  const text = told ? undefined : runImagesPrompt(images);
+  const paths = images.files.map(({ path }) => path);
+  return {
+    asked: {
+      ...request,
+      ...(text === undefined ? {} : { prompt: `${request.prompt}\n\n${text}` }),
+      ...(request.readOnly && paths.length > 0
+        ? { readableFiles: [...(request.readableFiles ?? []), ...paths] }
+        : {}),
+    },
+    tellsImages: text !== undefined,
+  };
+}
+
 /**
  * 1つの実行のための、エージェントのセッションを作る。
  *
@@ -186,10 +223,13 @@ function recordUsedModels(
  * `answerKeepingCache` は、直前の起動(`work` か `read`)と同じ道具と MCP サーバーで起動し、道具の呼び出しだけを断る。続けるセッションのキャッシュを読むため。`keepsCache` が、キャッシュを読めるかを答える。
  * 直前の起動の道具とモデルは、起動の記録(`runLaunches`)に残し、そこから読む。再開した実行と、上限を重ねたセッション(`cappedSession`)も、同じ記録を読むため。
  * 呼び出しを断る起動は、ファイルを読まないので、読んだ場所の確かめ(`reads`)を行わない。
+ * 作業項目の画像(`input.images`)があれば、セッションごとに、道具を使える最初の起動の頼みの後ろに、画像の文を足す(`runImagesPrompt`)。流れを始め直した後の最初の起動にも足す。
+ * 頼みごとに足さず、ここで足すのは、足し漏れを防ぐためである。読む起動には、読んでよいファイル(`readableFiles`)としても渡す。
  *
  * @param deps エージェントと、エージェントの版の読み出しと、利用の上限の記録先と、起動の記録の保存先と、モデルを呼んだ記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
+ *   `images` は、エージェントに渡す画像。`imagesTold` は、画像の文を渡したセッション。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
  *   `phase` は、起動する時点の、実行の段階を返す。起動のたびに呼び、起動の印(`AgentRequest.launchLabel`)に書かせる。
  *   起動が名前を持つとき(`AgentSession` の各起動の `label`)は、段階の代わりにその名前を書かせる。
@@ -217,6 +257,13 @@ function createAgentSession(
     /** 指示の届け先。セッションのすべての起動に、同じものを渡す。 */
     readonly audience: InstructionAudience;
     readonly logFile: string;
+    /** 作業項目の画像。流れを始めるたびに書き出したもの(`writeRunImages`)。 */
+    readonly images: RunImages;
+    /**
+     * 画像の文を渡したセッションの ID。段だけの上限を重ねたセッションは、主のセッションと同じものを使う。
+     * 流れを始めるたびに空から始めるので、再開の後にも、もう一度渡す。書き出したファイルの場所を、伝え直すため。
+     */
+    readonly imagesTold: Set<string>;
     readonly phase: () => RunPhase;
     readonly stop: RunStop;
     /** モデルと effort を選ぶ設定。実行が写したものを渡し、起動のたびに読み直さない。 */
@@ -277,6 +324,11 @@ function createAgentSession(
     }
     // 呼び出しをすべて断る起動は、何も読まないので、確かめる場所がない。
     const auditsReads = request.readOnly && request.denyToolCalls !== true;
+    const { asked, tellsImages } = withImages(
+      request,
+      input,
+      usage.sessionId(),
+    );
     if (auditsReads) input.reads.begin();
     // 起動の印に書く名前と、起動の記録の名前は、同じ値にする。
     const launchLabel = label ?? input.launchLabel ?? input.phase();
@@ -291,7 +343,7 @@ function createAgentSession(
     let outcome: AgentOutcome;
     try {
       outcome = await deps.agent.run({
-        ...request,
+        ...asked,
         model: choice.model,
         effort: choice.effort,
         cwd: input.cwd,
@@ -308,6 +360,7 @@ function createAgentSession(
         // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
         onInit: ({ sessionId, claudeCodeVersion, model }) => {
           usage.recordSession(sessionId);
+          if (tellsImages) input.imagesTold.add(sessionId);
           if (launchId !== undefined) return;
           launchId = deps.runLaunches.add(
             {
@@ -532,16 +585,21 @@ export function createAgentSessions(
     | "agentTelemetry"
     | "logError"
   >,
-  input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
+  input: Omit<
+    Parameters<typeof createAgentSession>[1],
+    "usage" | "imagesTold"
+  > & {
     readonly usage: RunUsage;
   },
 ): Pick<RunContext, "session" | "secondarySession" | "cappedSession"> {
+  const imagesTold = new Set<string>();
   return {
-    session: createAgentSession(deps, input),
+    session: createAgentSession(deps, { ...input, imagesTold }),
     // 主のセッションを続けたまま、段だけの上限を重ねる。最後の文は、主のセッションの最後の文として残す。
     cappedSession: (cap) =>
       createAgentSession(deps, {
         ...input,
+        imagesTold,
         usage: input.usage.capMain(cap),
       }),
     secondarySession: (
@@ -550,6 +608,7 @@ export function createAgentSessions(
     ) =>
       createAgentSession(deps, {
         ...input,
+        imagesTold,
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
         // どの役割も、読む道具だけか、道具なしで動く。MCP サーバーも渡さない。
