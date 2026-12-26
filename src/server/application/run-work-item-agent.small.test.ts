@@ -2020,6 +2020,19 @@ describe("the images of the item in createAgentSessions", () => {
     ]);
   });
 
+  test("are told to the work that follows a launch without tools on the same session", async () => {
+    const world = scenario([MAIN, MAIN], { images: IMAGES });
+    const { session } = world.open();
+
+    await session.answer("write the text", "{}", "text");
+    await session.work("implement", "build");
+
+    expect([world.requests[1]?.resumeSessionId, told(world)]).toEqual([
+      "main-session",
+      [false, true],
+    ]);
+  });
+
   test("are not told to a launch whose tool calls are all denied", async () => {
     const world = scenario([MAIN, ANSWER], { images: IMAGES });
     const { session } = world.open();

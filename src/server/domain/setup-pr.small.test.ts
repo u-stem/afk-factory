@@ -301,3 +301,42 @@ describe("the size of the pull request body", () => {
     },
   );
 });
+
+describe("a reference to an image of the item in setupPrSections", () => {
+  const ADDRESS =
+    "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd";
+
+  test("does not break the code span of a command", () => {
+    const text = setupPrSections(
+      {
+        reviewPoints: [],
+        excluded: [{ run: `${ADDRESS}\`x @org/team`, reason: "x" }],
+      },
+      "",
+      false,
+    );
+
+    expect(text).toContain("- `` `x @org/team ``: x");
+  });
+
+  test("leaves a fixed text when the command was only a reference", () => {
+    const text = setupPrSections(
+      { reviewPoints: [], excluded: [{ run: ADDRESS, reason: "x" }] },
+      "",
+      false,
+    );
+
+    expect(text).toContain("- 表示できないコマンド: x");
+  });
+
+  test("does not break the code span of a point to look at", () => {
+    const text = setupPrSections(
+      { reviewPoints: [`${ADDRESS}\`x @org/team`], excluded: [] },
+      "",
+      false,
+    );
+
+    expect(text).not.toContain("user-attachments");
+    expect(text).toContain("`@org/team`");
+  });
+});

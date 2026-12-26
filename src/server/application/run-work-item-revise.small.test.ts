@@ -2032,6 +2032,24 @@ describe("a revision run", () => {
       expect(world.rewritten[0]?.body).not.toContain("user-attachments");
     });
 
+    test("scans the text again after an image was taken out of it", async () => {
+      const world = setUp({
+        newBody:
+          "gh<https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd>p_1",
+        objectScan: {
+          kind: "found",
+          findings: [{ kind: "pr_text", rule: "x", field: "body", line: 1 }],
+        },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "leak_found",
+        [],
+      ]);
+    });
+
     test("keeps the current text when the new body was only an image", async () => {
       const world = setUp({
         newBody:

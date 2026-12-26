@@ -137,17 +137,6 @@ export function withoutImageReferences(text: string): string {
 }
 
 /**
- * 行ごとに、作業項目の画像への参照を除く。行の数は変えない。
- *
- * ファクトリーが組み立てた文(PR の記録)に使う。タグとリンクを、行をまたいで読んで、組み立てを壊さないため。
- *
- * @param text ファクトリーが組み立てた、エージェントの文を含む文。
- */
-export function withoutImageReferencesByLine(text: string): string {
-  return text.split("\n").map(withoutImageReferences).join("\n");
-}
-
-/**
  * GitHub に添付した画像の住所か。頼みの文に、そのまま書いてよい形だけを通す。
  *
  * @param url 保存した画像の `source_url`。

@@ -1165,6 +1165,25 @@ describe("checkBodyClaims", () => {
       ]);
     });
 
+    test("also scans a reason as the record shows it, without an image address", async () => {
+      const address =
+        "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd";
+      const { context, scans } = setUp({
+        judged: [
+          {
+            quote: "全部のテストが通った",
+            verdict: "contradicted",
+            reason: `gh<${address}>p_1`,
+          },
+        ],
+      });
+      await check(context, BODY);
+
+      expect(scans.map((scan) => scan.body)).toEqual([
+        `gh<${address}>p_1\nghp_1`,
+      ]);
+    });
+
     test("does not scan when the judge raised no claim", async () => {
       const { context, scans } = setUp();
       await check(context, BODY);

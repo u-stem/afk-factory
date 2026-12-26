@@ -1,5 +1,5 @@
 import { COMMAND_LENGTH_LIMIT } from "@/server/domain/command-rules";
-import { codeSpan } from "@/server/domain/markdown-code";
+import { codeSpanWithoutImages } from "@/server/domain/markdown-code";
 import { proseText } from "@/server/domain/markdown-prose";
 
 /**
@@ -114,7 +114,7 @@ export function setupPrSections(
           .filter((command) => command.run.trim() !== "")
           .map(
             (command) =>
-              `${codeSpan(command.run)}: ${reasonText(command.reason)}`,
+              `${codeSpanWithoutImages(command.run, HIDDEN_COMMAND)}: ${reasonText(command.reason)}`,
           );
   return [
     setupPrNotice(addedClaudeMd),
@@ -152,6 +152,9 @@ export function setupPrBody(
     body,
   ].join("\n\n");
 }
+
+// 画像への参照だけで、除くと空になるコマンドの代わりに書く、決まった文。
+const HIDDEN_COMMAND = "表示できないコマンド";
 
 function reasonText(reason: string): string {
   const text = proseText(reason);

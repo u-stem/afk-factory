@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   isAttachmentAddress,
   withoutImageReferences,
-  withoutImageReferencesByLine,
 } from "@/server/domain/image-references";
 
 const ID = "0f6b1c52-9a3e-4d7c-8b21-5e0c9d1a7f44";
@@ -57,6 +56,13 @@ describe("withoutImageReferences", () => {
         "a definition",
         `a ![s][Shot] [b][shot] [shot][] ![shot] [c][other] d\n\n[shot]: ${reference} "t"\n[other]: https://example.com`,
         "a b shot [c][other] d\n\n[other]: https://example.com",
+      ],
+      ["an item with a number of two digits", `a\n10. ${reference}\nb`, "a\nb"],
+      ["a check box with more spaces", `a\n-  [ ]  ${reference}\nb`, "a\nb"],
+      [
+        "a definition whose label has other spaces",
+        `a [b][ my  shot ] c\n\n[my shot]: ${reference}`,
+        "a b c\n",
       ],
     ])("is removed from %s", (_name, text, expected) => {
       const written = withoutImageReferences(text);
@@ -125,20 +131,6 @@ describe("withoutImageReferences", () => {
     withoutImageReferences(`${text} ${ASSET}`);
 
     expect(performance.now() - startedAt).toBeLessThan(5_000);
-  });
-});
-
-describe("withoutImageReferencesByLine", () => {
-  test("keeps the number of the lines", () => {
-    expect(withoutImageReferencesByLine(`- a\n- ${ASSET}\n- b ${ASSET}`)).toBe(
-      "- a\n\n- b",
-    );
-  });
-
-  test("does not read a tag over the lines", () => {
-    expect(
-      withoutImageReferencesByLine(`a <img\n</details>\nb ${ASSET}>`),
-    ).toBe("a <img\n</details>\nb >");
   });
 });
 

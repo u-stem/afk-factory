@@ -3355,6 +3355,41 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test.each([
+      [
+        "a body that its removal joined together",
+        { prText: { title: "feat: a", body: `Token gh<${ADDRESS}>p_1` } },
+        /ghp_1/,
+      ],
+      [
+        "a title that took the place of a reference",
+        {
+          itemTitle: "Use ghp_1",
+          prText: { title: ADDRESS, body: "Text" },
+        },
+        /ghp_1/,
+      ],
+    ])("are not a way around the scan of %s", async (_case, options, leak) => {
+      const world = setUp({
+        ...options,
+        textScan: ({ title, body }) =>
+          leak.test(`${title}\n${body}`)
+            ? {
+                kind: "found",
+                findings: [
+                  { kind: "pr_text", rule: "x", field: "body", line: 1 },
+                ],
+              }
+            : { kind: "clean" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes, world.created]).toEqual(
+        ["leak_found", [], []],
+      );
+    });
+
     test("do not join a closing word and a reference when they are removed", async () => {
       const world = setUp({
         prText: { title: "feat: a", body: `Fixes ${ADDRESS} #12` },

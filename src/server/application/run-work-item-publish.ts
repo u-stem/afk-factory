@@ -88,10 +88,7 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import {
-  withoutImageReferences,
-  withoutImageReferencesByLine,
-} from "@/server/domain/image-references";
+import { withoutImageReferences } from "@/server/domain/image-references";
 import { closeCodeFence, safeSpan } from "@/server/domain/markdown-code";
 import { mutationTestLine } from "@/server/domain/mutation-test";
 import { limitBody } from "@/server/domain/pr-body";
@@ -810,13 +807,27 @@ export async function scanPrText(
 }
 
 // 題と本文を走査にかけ、結果を返す。失敗にするかは、呼ぶ側が決める。
-function readPrTextVerdict(
+// 公開する文(`publicTitle` と `publicText`)が違えば、その文も走査する。画像への参照を除いて前後がつながるか、題が項目の題に替わると、走査していない値が載りうるため。
+async function readPrTextVerdict(
   context: RunContext,
-  text: PrText,
+  { title, body }: PrText,
 ): Promise<LeakVerdict> {
-  return scanPullRequestText(context.deps.leaks, context.stop, {
-    title: text.title,
-    body: text.body,
+  const scan = (text: PrText) =>
+    scanPullRequestText(context.deps.leaks, context.stop, {
+      title: text.title,
+      body: text.body,
+    });
+  const verdict = await scan({ title, body });
+  if (
+    verdict.kind !== "clean" ||
+    (withoutImageReferences(title) === title &&
+      withoutImageReferences(body) === body)
+  ) {
+    return verdict;
+  }
+  return scan({
+    title: title === "" ? "" : publicTitle(context, title),
+    body: publicText(body),
   });
 }
 
@@ -1382,7 +1393,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 // 設定の `prTemplate` のファイルがないときは、その次に、そのことの1行を足す。
 // 本文の主張の確かめがあれば、足した依存の次(検証の前)に、その節を足す(`claimCheckSection`)。本文が空で、確かめるものがなかったときは、足さない。
 // 記録と合わない主張(`contradicted`)があれば、見出しに印を出す。裏づけられない主張(`unsupported`)だけのときは、印を出さない。
-// 指摘と主張は、エージェントが書いた文を含むので、作業項目の画像への参照を、記録の全体から除く。
+// 作業項目の画像への参照は、コードの範囲にする前に除く(`safeSpan`)。記録の全体から除くと、範囲が壊れるため。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
@@ -1427,55 +1438,53 @@ export function factoryRecord(
   );
   const gateLines = gateReviewLines(context);
   const missingReviewLines = prePrReviewMissingLines(context, verified.head);
-  return withoutImageReferencesByLine(
-    [
-      "<details>",
-      `<summary>${summary}</summary>`,
-      ...(risk === undefined ? [] : [riskLine(risk)]),
-      ...gateLines,
-      ...missingReviewLines,
-      ...mutationTestLines(context, verified.head),
-      ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
-      ...(missingTemplate === undefined
-        ? []
-        : [
-            `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
-          ]),
-      "#### 人の確認が要る変更",
-      bullets(
-        flags.length === 0
-          ? ["なし"]
-          : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
+  return [
+    "<details>",
+    `<summary>${summary}</summary>`,
+    ...(risk === undefined ? [] : [riskLine(risk)]),
+    ...gateLines,
+    ...missingReviewLines,
+    ...mutationTestLines(context, verified.head),
+    ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
+    ...(missingTemplate === undefined
+      ? []
+      : [
+          `設定の \`prTemplate\` のファイルが見つからないので、その欄を本文に足せません: ${safeSpan(missingTemplate, HIDDEN_NAME)}`,
+        ]),
+    "#### 人の確認が要る変更",
+    bullets(
+      flags.length === 0
+        ? ["なし"]
+        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
+    ),
+    // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
+    ...(dependencyLines.length === 0
+      ? []
+      : ["#### 足した依存", bullets(dependencyLines)]),
+    ...(fix === undefined ? [] : fix.lines),
+    ...(claims === undefined
+      ? []
+      : claimCheckSection(claims.check, claims.carried)),
+    "#### 検証",
+    bullets([
+      `直した回数: ${verified.fixCount}`,
+      ...verified.config.checks.map(
+        (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
       ),
-      // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
-      ...(dependencyLines.length === 0
-        ? []
-        : ["#### 足した依存", bullets(dependencyLines)]),
-      ...(fix === undefined ? [] : fix.lines),
-      ...(claims === undefined
-        ? []
-        : claimCheckSection(claims.check, claims.carried)),
-      "#### 検証",
-      bullets([
-        `直した回数: ${verified.fixCount}`,
-        ...verified.config.checks.map(
-          (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
-        ),
-        ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs}回`]),
-      ]),
-      "#### 拡張",
-      bullets(
-        context.record.map((entry) => {
-          const origin =
-            entry.sha === null
-              ? entry.stage
-              : `${entry.stage} ${short(entry.sha)}`;
-          return `${entry.kind}: ${safeSpan(entry.name, HIDDEN_NAME)}（${origin}）`;
-        }),
-      ),
-      "</details>",
-    ].join("\n\n"),
-  );
+      ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs}回`]),
+    ]),
+    "#### 拡張",
+    bullets(
+      context.record.map((entry) => {
+        const origin =
+          entry.sha === null
+            ? entry.stage
+            : `${entry.stage} ${short(entry.sha)}`;
+        return `${entry.kind}: ${safeSpan(entry.name, HIDDEN_NAME)}（${origin}）`;
+      }),
+    ),
+    "</details>",
+  ].join("\n\n");
 }
 
 /**

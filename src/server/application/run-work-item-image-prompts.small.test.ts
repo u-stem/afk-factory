@@ -77,6 +77,20 @@ describe("runImagesPrompt", () => {
     );
   });
 
+  test("asks to open only the needed images, and to leave the broken ones", () => {
+    const prompt = runImagesPrompt({ files: [PASTED], missing: [] });
+
+    expect(prompt).toContain("作業に要る画像だけを、Read の道具で");
+    expect(prompt).toContain("Read が誤りを返した画像は、壊れています。");
+    expect(prompt).not.toContain("渡せなかった画像");
+  });
+
+  test("does not promise that the number is the place in the description", () => {
+    expect(runImagesPrompt({ files: [FROM_ISSUE], missing: [] })).toContain(
+      "番号は、本文での何枚目かとは限りません。",
+    );
+  });
+
   test("does not ask to open an image when all of them were missed", () => {
     expect(
       runImagesPrompt({

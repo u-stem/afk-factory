@@ -1,3 +1,4 @@
+import { withoutImageReferences } from "@/server/domain/image-references";
 import { codeSpan } from "@/server/domain/markdown-code";
 
 // 規則は、許す並びだけを通す。それ以外は、コードの範囲に入れるか、バックスラッシュで消す。
@@ -166,9 +167,10 @@ function plainText(text: string): string[] {
  * @returns 1行の Markdown。空の文は空文字を返す。
  */
 export function proseText(text: string): string {
-  const flat = text
-    .replaceAll(WHITESPACE, " ")
-    .replaceAll(INVISIBLE, "")
+  // 作業項目の画像への参照は、コードの範囲を作る前に除く。後で除くと、範囲が壊れるため。
+  const flat = withoutImageReferences(
+    text.replaceAll(WHITESPACE, " ").replaceAll(INVISIBLE, ""),
+  )
     .replaceAll(/ {2,}/g, " ")
     .trim();
   const parts = splitCodeSpans(flat).flatMap((piece) =>
