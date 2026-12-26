@@ -47,6 +47,55 @@ async function savedItems(url: string) {
   ]);
 }
 
+/**
+ * 画像の読み出しを止める。
+ *
+ * @returns 止めた読み出しを進める関数。
+ */
+async function holdImageReads(page: Page): Promise<() => Promise<void>> {
+  const released = "test:release-image-reads";
+  await page.evaluate((name) => {
+    const held = new Promise((resolve) => {
+      window.addEventListener(name, resolve, { once: true });
+    });
+    Blob.prototype.arrayBuffer = async function arrayBuffer() {
+      await held;
+      return new Response(this).arrayBuffer();
+    };
+  }, released);
+  return () =>
+    page.evaluate((name) => {
+      window.dispatchEvent(new Event(name));
+    }, released);
+}
+
+/**
+ * 画像つきの追加を途中で止めたまま、ダイアログを閉じて開き直す。
+ *
+ * @returns 開き直したダイアログと、止めた追加を進める関数。
+ */
+async function reopenWhileSaving(page: Page, url: string, image: TestFile) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(WITH_IMAGES, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openScreen(page, `${url}/auto`, "作業項目");
+  const dialog = await openDialog(page);
+  await page.keyboard.type(TITLE);
+  await chooseFiles(page, [image]);
+  await expect(thumbnails(dialog)).toHaveCount(1);
+  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openDialog(page);
+  await expect(thumbnails(dialog)).toHaveCount(1);
+  return { dialog, release };
+}
+
 test("only the images left in the dialog are saved, and adding on starts without them", async ({
   factory,
   page,
@@ -73,6 +122,24 @@ test("only the images left in the dialog are saved, and adding on starts without
     [TITLE, [sizeOf(first), sizeOf(third)]],
     ["画像のない項目", []],
   ]);
+});
+
+test("saving right after choosing an image waits until the image is read", async ({
+  factory,
+  page,
+}) => {
+  const image = sizedPng(1);
+  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  const dialog = await openDialog(page);
+  await page.keyboard.type(TITLE);
+  const release = await holdImageReads(page);
+  await chooseFiles(page, [image]);
+
+  await page.keyboard.press("Control+Enter");
+  await release();
+
+  await expect(dialog).toBeHidden();
+  expect(await savedItems(factory.url)).toEqual([[TITLE, [sizeOf(image)]]]);
 });
 
 test("a failed save keeps the images, and trying again adds one item", async ({
@@ -140,28 +207,32 @@ test("an item added before the dialog was reopened does not leave its images beh
   page,
 }) => {
   const image = sizedPng(1);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(WITH_IMAGES, async (route) => {
-    await held;
-    await route.continue();
-  });
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
-  const dialog = await openDialog(page);
-  await page.keyboard.type(TITLE);
-  await chooseFiles(page, [image]);
-  await expect(thumbnails(dialog)).toHaveCount(1);
-  await page.keyboard.press("Control+Enter");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await openDialog(page);
-  await expect(thumbnails(dialog)).toHaveCount(1);
+  const { dialog, release } = await reopenWhileSaving(page, factory.url, image);
 
   release();
 
   await expect(dialog.getByText(`「${TITLE}」を追加しました`)).toBeVisible();
+  await expect(thumbnails(dialog)).toHaveCount(0);
+  expect(await savedItems(factory.url)).toEqual([[TITLE, [sizeOf(image)]]]);
+});
+
+test("an item added after the reopened dialog was closed again does not leave its images behind", async ({
+  factory,
+  page,
+}) => {
+  const image = sizedPng(1);
+  const { dialog, release } = await reopenWhileSaving(page, factory.url, image);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  release();
+
+  // 足した項目が一覧に出るまで待つ。先に開くと、開き直したままの場合の確かめになる。
+  await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
+  await openDialog(page);
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(
+    "",
+  );
   await expect(thumbnails(dialog)).toHaveCount(0);
   expect(await savedItems(factory.url)).toEqual([[TITLE, [sizeOf(image)]]]);
 });
