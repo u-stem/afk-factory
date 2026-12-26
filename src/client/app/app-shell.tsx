@@ -59,6 +59,7 @@ import {
 } from "@/client/hooks/use-outdated-screen";
 import { useScreenActivity } from "@/client/hooks/use-screen-activity";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
+import { useStaleData } from "@/client/hooks/use-stale-data";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { awayPresence } from "@/client/lib/away-presence";
 import { isPlainClick } from "@/client/lib/click";
@@ -164,11 +165,12 @@ export function AppShell() {
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
   const notifications = useNotifications(factory?.attention, awayNow);
   const issueClosing = useIssueClosing();
+  const stale = useStaleData();
   // 作業が進んでいる間は、画面の外で変わる状態を読み直す。間隔は、進んでいる作業の種類で決まる。
   // タブが見える状態に戻ったときは、読み直していなくても一度読み直す(MCP や CLI で足された項目を出すため)。
   // 通知が出る状態なら、タブが隠れている間も読み直す。隠れたタブこそ、通知が要るときのため。
   useLivePolling(
-    livePollingInterval(factory, issueClosing),
+    livePollingInterval(factory, { issueClosing, stale }),
     () => router.invalidate(),
     notifications?.checked === true,
   );

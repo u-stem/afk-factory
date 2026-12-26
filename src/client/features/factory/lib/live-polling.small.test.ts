@@ -97,20 +97,24 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
   };
 }
 
+// 画面の側に、読み直す理由がないとき。
+const CALM = { issueClosing: false, stale: false };
+const CLOSING = { issueClosing: true, stale: false };
+
 describe("livePollingInterval", () => {
   test("does not poll before the factory has been read", () => {
-    expect(livePollingInterval(null, false)).toBeNull();
+    expect(livePollingInterval(null, CALM)).toBeNull();
   });
 
   test("does not poll while nothing is in progress", () => {
-    expect(livePollingInterval(idleFactory(), false)).toBeNull();
+    expect(livePollingInterval(idleFactory(), CALM)).toBeNull();
   });
 
   test("polls often while the Issue of the open item is being closed", () => {
     expect([
-      livePollingInterval(idleFactory(), true),
-      livePollingInterval(idleFactory({ inReviewCount: 1 }), true),
-      livePollingInterval(null, true),
+      livePollingInterval(idleFactory(), CLOSING),
+      livePollingInterval(idleFactory({ inReviewCount: 1 }), CLOSING),
+      livePollingInterval(null, CLOSING),
     ]).toEqual([LIVE_POLLING_INTERVAL_MS, LIVE_POLLING_INTERVAL_MS, null]);
   });
 
@@ -198,7 +202,7 @@ describe("livePollingInterval", () => {
       { update: { kind: "updating", tag: "v0.22.0" } },
     ],
   ])("polls fast when %s", (_case, overrides) => {
-    expect(livePollingInterval(idleFactory(overrides), false)).toBe(
+    expect(livePollingInterval(idleFactory(overrides), CALM)).toBe(
       LIVE_POLLING_INTERVAL_MS,
     );
   });
@@ -222,25 +226,25 @@ describe("livePollingInterval", () => {
   ])(
     "does not poll when the new release check ended as %s",
     (_name, update) => {
-      expect(livePollingInterval(idleFactory({ update }), false)).toBeNull();
+      expect(livePollingInterval(idleFactory({ update }), CALM)).toBeNull();
     },
   );
 
   test("does not poll for a stop that waits for an answer of a person", () => {
     expect(
-      livePollingInterval(idleFactory({ awaitingInputCount: 1 }), false),
+      livePollingInterval(idleFactory({ awaitingInputCount: 1 }), CALM),
     ).toBeNull();
   });
 
   test("polls slowly when only an item is waiting for review", () => {
-    expect(livePollingInterval(idleFactory({ inReviewCount: 1 }), false)).toBe(
+    expect(livePollingInterval(idleFactory({ inReviewCount: 1 }), CALM)).toBe(
       REVIEW_POLLING_INTERVAL_MS,
     );
   });
 
   test("polls slowly while a scheduled check waits for its time", () => {
     expect(
-      livePollingInterval(idleFactory({ scheduledChecks: "waiting" }), false),
+      livePollingInterval(idleFactory({ scheduledChecks: "waiting" }), CALM),
     ).toBe(REVIEW_POLLING_INTERVAL_MS);
   });
 
@@ -248,9 +252,15 @@ describe("livePollingInterval", () => {
     expect(
       livePollingInterval(
         idleFactory({ running: true, inReviewCount: 1 }),
-        false,
+        CALM,
       ),
     ).toBe(LIVE_POLLING_INTERVAL_MS);
+  });
+
+  test("polls often while the screen shows old content", () => {
+    expect(livePollingInterval(idleFactory(), { ...CALM, stale: true })).toBe(
+      LIVE_POLLING_INTERVAL_MS,
+    );
   });
 
   test("polls slower than the fast cadence for review", () => {

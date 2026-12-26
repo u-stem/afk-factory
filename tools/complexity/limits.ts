@@ -33,7 +33,7 @@ export const RECORDED: RecordedComplexity = {
   "src/client/features/work-items/components/cause-picker.tsx": [20],
   "src/client/features/work-items/components/detail-runs-tab.tsx": [21],
   "src/client/features/work-items/components/review-result-view.tsx": [26],
-  "src/client/features/work-items/components/work-item-detail-page.tsx": [17],
+  "src/client/features/work-items/components/work-item-detail-page.tsx": [16],
   "src/client/features/work-items/components/work-item-fields.tsx": [29],
   "src/client/features/work-items/components/work-log.tsx": [22],
   "src/client/features/work-items/hooks/use-add-work-item-form.ts": [21],

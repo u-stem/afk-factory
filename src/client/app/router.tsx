@@ -13,7 +13,7 @@ import {
 import type { ComponentProps } from "react";
 
 import { AppShell } from "@/client/app/app-shell";
-import { ErrorPage, ShellErrorPage } from "@/client/app/error-page";
+import { ScreenErrorPage, ShellErrorPage } from "@/client/app/error-page";
 import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { WelcomeBackPage } from "@/client/app/welcome-back-page";
@@ -127,6 +127,7 @@ import {
   tabCounts,
 } from "@/client/lib/list-tabs";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
+import { createReachableRetry } from "@/client/lib/reachable-retry";
 import {
   parseScheduledChecksSearch,
   SCHEDULED_CHECKS_PATH,
@@ -146,10 +147,19 @@ const loadFactory = createLastGoodLoader(fetchFactory);
 // 一度も読めていなければ null で、ダイアログは種別を絞らず、理由の文も録画の欄も出さない(止めるのは、サーバーの着手の側)。
 const loadSetups = createLastGoodLoader(fetchRepositorySetups);
 
-// 画面の loader を、読み直しの失敗で画面を替えないように包む(`createReloadSafeLoader`)。
+const retryUntilReachable = createReachableRetry({
+  now: Date.now,
+  sleep: (ms) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    }),
+});
+
+// 画面の loader を、読み直しの失敗と、サーバーが止まっている間に、画面をエラーに替えないように包む(`createReloadSafeLoader`)。
 // 画面を出したままの読み直し(5秒ごとの読み直しを含む)が失敗したら、エラーの画面に替えず、最後に読めた値を出し続ける。
+// サーバーにつながらないときは、前に開いた画面なら、そのとき読めた値で開き、初めて開く画面なら、前の画面を出したまま、つながるのを待つ。
 // 前の値を出している間は、ファクトリーの知らせがそれを伝える(`useStaleData`)。
-// 画面を開くときの失敗と、項目やプロダクトがない(404)ときは、これまでどおり、エラーの画面と「見つかりません」の画面にする。
+// サーバーが答えた失敗で画面を開けないときと、項目やプロダクトがない(404)ときは、エラーの画面と「見つかりません」の画面にする。
 // `isMissing` は、読めた値が「項目がない」(404)の答えかを決める。ない答えは、覚えた値を捨てる。
 // `report` は、知らせの出し先。1つのルートの loader が読む元を2つ持つときは、元ごとの出し先(`createSourceStale`)を渡す。
 function reloadSafe<I, T>(
@@ -162,6 +172,7 @@ function reloadSafe<I, T>(
     read,
     keyOf,
     report,
+    retry: retryUntilReachable,
     ...(isMissing === undefined ? {} : { isMissing }),
   });
 }
@@ -503,6 +514,13 @@ function WorkItemRoute() {
     // 使う値だけを受け取る。マッチをまるごと受け取ると、読み直しのたびに変わる時刻なども含み、毎回描き直すため。
     select: ({ loaderData, search }) => ({ loaderData, at: search.at }),
   });
+  // この枠は、子のルートを描かない(`Outlet` を置かない)ので、ログを読めなかったことも、ここで伝える。伝えないと、「ログがない」に見えるため。
+  const logError = useRouterState({
+    select: ({ matches }) =>
+      matches.find(({ routeId }) => routeId === workItemLogRoute.id)?.error,
+    structuralSharing: false,
+  });
+  if (logError !== undefined) throw logError;
   const navigate = workItemRoute.useNavigate();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限と、次に PR を確かめる時刻だけを取り出して渡す。
   return (
@@ -792,7 +810,7 @@ const statsFailuresRoute = createRoute({
 // 改善案の画面。期間で絞らず、すべての期間の案を読む。
 // 画面を開くたびと、読み直しのたびに、毎回読む。使い回さない。案の扱いを変えた直後の読み直しで、前の扱いを返さないため。
 // 読み直しに失敗したときは、最後に読めた内容を出し続け、知らせはこの画面のルートにだけ付く(`reloadSafe`)。
-// 開くときの失敗は、この画面のエラーの画面になり、そこから読み直せる。
+// 開くときに、サーバーが失敗を答えたら、この画面のエラーの画面になり、そこから読み直せる。
 const loadProposals = reloadSafe(() => fetchProposals());
 
 const proposalsRoute = createRoute({
@@ -1383,7 +1401,7 @@ const routeTree = rootRoute.addChildren([
 /** 管理画面のルーター。サーバーは API 以外のどのパスにも SPA の HTML を返す。 */
 export const router = createRouter({
   routeTree,
-  defaultErrorComponent: ErrorPage,
+  defaultErrorComponent: ScreenErrorPage,
   // 知らないパスは、どの枠の下でも、ルートの「見つかりません」の画面にする。
   // 既定(fuzzy)では、子を持つ枠(設定のタブなど)が、枠を出したまま、ライブラリの英語の文を本文に描く。
   notFoundMode: "root",

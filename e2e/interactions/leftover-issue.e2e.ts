@@ -69,7 +69,9 @@ async function quietFactory(
         pullRequests: { ...pullRequests, reading: false },
       },
     };
-    intervals.add(livePollingInterval(quiet, false));
+    intervals.add(
+      livePollingInterval(quiet, { issueClosing: false, stale: false }),
+    );
     await route.fulfill({ response, json: quiet });
   });
   return intervals;
