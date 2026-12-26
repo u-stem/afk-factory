@@ -13,7 +13,7 @@ function ddCount(html: string): number {
 }
 
 describe("PropertyList", () => {
-  test("gives the labels the same width in every list", () => {
+  test("gives the labels a width that no label changes", () => {
     expect(
       renderToStaticMarkup(
         <PropertyList>

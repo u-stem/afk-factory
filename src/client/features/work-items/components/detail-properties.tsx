@@ -1,5 +1,5 @@
 import { Link, linkOptions } from "@tanstack/react-router";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence } from "motion/react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { BelowFieldReveal } from "@/client/components/form-feedback";
@@ -28,7 +28,6 @@ import {
   locksPlacement,
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
-import { HEIGHT_REVEAL } from "@/client/lib/motion";
 import { formatDateTime } from "@/shared/date-format";
 import { openPointsText } from "@/shared/open-points-text";
 import { issueReferenceParts } from "@/shared/source-label";
@@ -177,8 +176,8 @@ function ReviewProperty({
   );
 }
 
-// 次に開くもの(元の Issue、PR、レビュー)のまとまり。どれもなければ、まとまりごと出さない。
-// PR ができたときと、着手待ちに戻したときは、読み直しで出入りする。上の間も一緒に、高さごと動かす。
+// 次に開くもの(元の Issue、PR、レビュー)の行。
+// PR とレビューの行は、読み直しで出入りするので、高さごと動かす。
 function LinkProperties({
   item,
   pullRequest,
@@ -186,56 +185,39 @@ function LinkProperties({
   item: WorkItemDetail;
   pullRequest: CurrentPullRequest | undefined;
 }) {
-  const shown =
-    item.issue !== null ||
-    item.pullRequest !== null ||
-    pullRequest !== undefined ||
-    item.review !== null;
   return (
-    <AnimatePresence initial={false}>
-      {shown && (
-        <m.div
-          className="overflow-clip [overflow-clip-margin:4px]"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={HEIGHT_REVEAL}
-        >
-          <PropertyList className="pt-4">
-            {item.issue !== null && (
-              <Property label={ATTRIBUTE_LABELS.issue}>
-                <ReferenceLink reference={item.issue} />
-              </Property>
-            )}
-            {/* レビューする PR。レビューの項目は自分の PR を作らないので、下の「PR」の行と並ぶことはない。 */}
-            {item.pullRequest !== null && (
-              <Property label={ATTRIBUTE_LABELS.pullRequest}>
-                <ReferenceLink reference={item.pullRequest} />
-              </Property>
-            )}
-            <AnimatePresence initial={false}>
-              {pullRequest !== undefined && (
-                <PullRequestProperty
-                  key="pr"
-                  pullRequest={pullRequest}
-                  openPoints={openPointsText(item)}
-                />
-              )}
-              {item.review !== null && (
-                <ReviewProperty key="review" review={item.review} />
-              )}
-            </AnimatePresence>
-          </PropertyList>
-        </m.div>
+    <>
+      {item.issue !== null && (
+        <Property label={ATTRIBUTE_LABELS.issue}>
+          <ReferenceLink reference={item.issue} />
+        </Property>
       )}
-    </AnimatePresence>
+      {/* レビューする PR。レビューの項目は自分の PR を作らないので、下の「PR」の行と並ぶことはない。 */}
+      {item.pullRequest !== null && (
+        <Property label={ATTRIBUTE_LABELS.pullRequest}>
+          <ReferenceLink reference={item.pullRequest} />
+        </Property>
+      )}
+      <AnimatePresence initial={false}>
+        {pullRequest !== undefined && (
+          <PullRequestProperty
+            key="pr"
+            pullRequest={pullRequest}
+            openPoints={openPointsText(item)}
+          />
+        )}
+        {item.review !== null && (
+          <ReviewProperty key="review" review={item.review} />
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 
 /**
  * 詳細の右の欄に出す、項目の属性。
  *
- * 「この項目は何か」「次に開くもの」「いつのことか」の3つのまとまりを、間だけで分けて並べる。
+ * 「この項目は何か」「次に開くもの」「いつのことか」の順に、同じ間で並べる。行が少ないので、まとまりには分けない。1行だけのまとまりが、浮いて見えるため。
  * 今の判断に使わないものは出さない。状態と番号は見出しの上(`DetailTitleNote`)、危険度は状況のタブの回、つながる項目は説明のタブの下にある。
  * 値は文字だけにし、左端をそろえる。種別にも、アイコンを付けない。項目が1つなので、見比べる手がかりは要らないため。
  */
@@ -255,55 +237,50 @@ export function DetailProperties({
   const beforeStart = isBeforeStart(item.status);
   const finishedAt = isFinished(item.status) ? item.finishedAt : null;
   return (
-    <div>
-      {/* 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。 */}
-      <PropertyList className="-mt-1">
-        <Property label={ATTRIBUTE_LABELS.kind}>
-          {KIND_LABELS[item.kind]}
-        </Property>
-        <ProductProperty productId={item.productId} products={products} />
-        {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
-        {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
-        {showsRepositoryField(
-          item.productId,
-          products,
-          item.repository === null &&
-            !locksPlacement(item.status, item.canceledMidRun),
-        ) && (
-          <Property label={ATTRIBUTE_LABELS.repository}>
-            {item.repository === null ? (
-              <span className="text-muted-foreground">{UNDECIDED_TEXT}</span>
-            ) : (
-              <RepositoryLink fullName={item.repository} quietArrow />
-            )}
-          </Property>
-        )}
-        <PatternProperty item={item} beforeStart={beforeStart} />
-        <StartAfterProperty
-          startAfter={beforeStart ? (item.startAfter ?? null) : null}
-          written={written}
-        />
-      </PropertyList>
-      <LinkProperties item={item} pullRequest={pullRequest} />
-      <PropertyList className="pt-4">
-        <Property label={ATTRIBUTE_LABELS.createdAt}>
-          <time dateTime={item.createdAt} className="tabular-nums">
-            {written(new Date(item.createdAt))}
-          </time>
-        </Property>
-        <AnimatePresence initial={false}>
-          {finishedAt !== null && (
-            <RevealedProperty
-              key="finished-at"
-              label={finishedAtLabelOf(item.status)}
-            >
-              <time dateTime={finishedAt} className="tabular-nums">
-                {written(new Date(finishedAt))}
-              </time>
-            </RevealedProperty>
+    <PropertyList>
+      <Property label={ATTRIBUTE_LABELS.kind}>
+        {KIND_LABELS[item.kind]}
+      </Property>
+      <ProductProperty productId={item.productId} products={products} />
+      {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
+      {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
+      {showsRepositoryField(
+        item.productId,
+        products,
+        item.repository === null &&
+          !locksPlacement(item.status, item.canceledMidRun),
+      ) && (
+        <Property label={ATTRIBUTE_LABELS.repository}>
+          {item.repository === null ? (
+            <span className="text-muted-foreground">{UNDECIDED_TEXT}</span>
+          ) : (
+            <RepositoryLink fullName={item.repository} quietArrow />
           )}
-        </AnimatePresence>
-      </PropertyList>
-    </div>
+        </Property>
+      )}
+      <PatternProperty item={item} beforeStart={beforeStart} />
+      <StartAfterProperty
+        startAfter={beforeStart ? (item.startAfter ?? null) : null}
+        written={written}
+      />
+      <LinkProperties item={item} pullRequest={pullRequest} />
+      <Property label={ATTRIBUTE_LABELS.createdAt}>
+        <time dateTime={item.createdAt} className="tabular-nums">
+          {written(new Date(item.createdAt))}
+        </time>
+      </Property>
+      <AnimatePresence initial={false}>
+        {finishedAt !== null && (
+          <RevealedProperty
+            key="finished-at"
+            label={finishedAtLabelOf(item.status)}
+          >
+            <time dateTime={finishedAt} className="tabular-nums">
+              {written(new Date(finishedAt))}
+            </time>
+          </RevealedProperty>
+        )}
+      </AnimatePresence>
+    </PropertyList>
   );
 }

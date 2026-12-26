@@ -10,22 +10,12 @@ const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
 /**
  * 属性の行の並び。`dl` を1つ描く。行は `Property` か `RevealedProperty` にする。
  *
- * ラベルの列の幅は、全角5文字分に決める。並びが複数あっても、値の左端がそろうようにするため。ラベルは5文字までにする。
+ * ラベルの列の幅は、全角5文字分に決める。項目を移っても、値の左端が動かないようにするため。ラベルは5文字までにする。
+ * 行どうしの間隔は、各行の上の余白で取る(`PropertyTerms`)。最初の行の上の余白は、負の余白で打ち消す。
  */
-export function PropertyList({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
+export function PropertyList({ children }: { children: ReactNode }) {
   return (
-    <dl
-      className={cn(
-        "grid grid-cols-[5em_minmax(0,1fr)] gap-x-6 text-[13px]",
-        className,
-      )}
-    >
+    <dl className="-mt-1 grid grid-cols-[5em_minmax(0,1fr)] gap-x-6 text-[13px]">
       {children}
     </dl>
   );
