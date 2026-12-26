@@ -27,15 +27,17 @@ const BLOCKING = new Set(["serious", "critical"]);
  * @returns 違反した要素ごとの1行。規則の ID、要素の CSS セレクター、何が足りないかを持つ。違反がなければ空。
  */
 export async function findViolations(page: Page): Promise<string[]> {
-  // 色は、現れる動き(不透明度)の途中だと薄く読める。終わる動きが、すべて終わるのを待つ。回り続ける動きは、待たない。
+  // 色は、現れる動き(不透明度)の途中だと薄く読める。終わる動きが、すべて終わるのを待つ。
+  // 回り続ける動きと、スクロールの位置で進む動き(上の帯の下の線)は、待っても終わらないので、待たない。
   await page.evaluate(() =>
     Promise.all(
       document
         .getAnimations()
         .filter(
           (animation) =>
+            animation.timeline === document.timeline &&
             animation.effect?.getTiming().iterations !==
-            Number.POSITIVE_INFINITY,
+              Number.POSITIVE_INFINITY,
         )
         .map((animation) => animation.finished.catch(() => undefined)),
     ),

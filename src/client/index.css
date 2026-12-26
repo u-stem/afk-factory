@@ -143,14 +143,25 @@ html[data-reordering] * {
   }
 }
 
-/* 留まる上の帯の下の線(`HeaderBar`)。見出しの上の余白(0.5rem)を流し終え、本文が帯の下に入り始めたら現す。 */
+/* 留まる上の帯の下の線(`HeaderBar`)。見出し(`Page` の `data-page-heading`)が帯の下に入り始めたら現す。 */
+/* 流した量では決めない。帯の上に知らせが出ていると、その高さの分、本文が帯に届くのが遅れるため。 */
 /* 動きではなく、スクロールの位置で決まる見た目なので、上の「動きを減らす」設定でも止めない。そのため `!important` を付ける。 */
 /* 位置に連動できないブラウザでは、線を引かない。連動しないと、開いたときから出てしまうため。 */
-@supports (animation-timeline: scroll()) {
+@supports (timeline-scope: --page-heading) {
+  :root:has([data-pins-header]) {
+    timeline-scope: --page-heading;
+  }
+
+  :root:has([data-pins-header]) [data-page-heading] {
+    view-timeline: --page-heading block;
+    /* 3.5rem は、帯の高さである。 */
+    view-timeline-inset: calc(var(--header-top) + 3.5rem) 0;
+  }
+
   header:has([data-pins-header])::after {
     animation: header-edge linear both !important;
-    animation-timeline: scroll(root) !important;
-    animation-range: 0.5rem 1.5rem !important;
+    animation-timeline: --page-heading !important;
+    animation-range: exit 0 exit 1rem !important;
   }
 }
 

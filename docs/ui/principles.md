@@ -222,6 +222,9 @@ OS の動きを減らす設定（macOS の「視差効果を減らす」など�
 - CSS の動き（`animation` と `transition`）は、全体で止める
   - 止めるのは、`src/client/index.css` の `@media (prefers-reduced-motion)` である
   - 部品ごとの手当ては要らない
+  - 例外は、スクロールの位置で決まる見た目である
+    - 例: 詳細の上の帯の下の線（[detail.md](./detail.md) の「上の帯」）
+    - 人の操作に付いて動き、ひとりでに動かないため
 - motion と CSS の外で動かすもの（View Transition など）は、自分で `prefers-reduced-motion` を見る
   - 例: `src/client/hooks/use-theme.ts` のテーマの切り替え
 

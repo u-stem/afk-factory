@@ -123,7 +123,7 @@ function ActionButton({
         {...tapMotion(reduceMotion)}
       >
         <PendingLabel pending={control.pending} pendingText="処理中">
-          {/* 375px 未満では、アイコンを隠して文字を残す。「修正依頼・質問」の長い名前を、320px の帯に、状態のラベルと「…」と並べて収めるため。 */}
+          {/* 375px 未満では、アイコンを隠して文字を残す。「修正依頼・質問」の長い名前を、320px の帯に、「戻る」と「…」と並べて収めるため。 */}
           <Icon className="hidden size-3.5 text-muted-foreground min-[375px]:block" />
           {ITEM_ACTION_LABELS[action]}
         </PendingLabel>

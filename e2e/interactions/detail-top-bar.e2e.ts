@@ -51,6 +51,8 @@ test("the bar keeps what it shows while the page scrolls", async ({ page }) => {
   ).not.toBeInViewport();
 
   await expect(back).toBeInViewport();
+  // 遅れて入れ替わるものも見つけられるよう、動きの長さより少し長く待ってから読む。
+  await page.waitForTimeout(400);
   expect(await bar(page).innerText()).toBe(opened);
 });
 
@@ -75,6 +77,17 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await expect.poll(line).toBe("0");
+
+    // 帯の上の知らせが流れている間は、見出しがまだ帯に届かないので、引かない。
+    const notice = page.getByRole("main").locator('> [role="status"]');
+    await notice.evaluate((element) => {
+      element.style.height = "120px";
+    });
+    await page.evaluate(() =>
+      window.scrollTo({ top: 100, behavior: "instant" }),
+    );
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(100);
+    expect(await line()).toBe("0");
   });
 }
 
@@ -184,6 +197,32 @@ test("focusing an action of the bar leaves the reader where they are", async ({
 
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
+
+// 320px は、対応するいちばん狭い幅。名前の長い操作でも、「戻る」と重ならず、1行に収まる。
+for (const [template, title, action] of [
+  ["/items/:review", IN_REVIEW, "修正依頼・質問"],
+  ["/items/:post-merge-failed", /./, "完了にする"],
+] as const) {
+  test(`the narrowest bar keeps the way back beside "${action}"`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 420 });
+    await openScreen(page, showcasePath(template), title);
+
+    const boxes = await Promise.all(
+      [
+        bar(page).getByRole("link"),
+        bar(page).getByRole("button", { name: action }),
+        bar(page).getByRole("button", { name: "その他の操作" }),
+      ].map((target) => target.boundingBox()),
+    );
+    const edges = boxes.flatMap((box) =>
+      box === null ? [Number.NaN] : [box.x, box.x + box.width],
+    );
+    expect(edges).toEqual(edges.toSorted((a, b) => a - b));
+    expect(edges.at(-1)).toBeLessThanOrEqual(320);
+  });
+}
 
 test("a narrow bar keeps the main action and moves the rest into the menu", async ({
   page,
