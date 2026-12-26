@@ -211,7 +211,7 @@ function stepOf(label: LaunchLabel, totals: readonly CallTotal[]): CostStep {
 }
 
 // 費用も effort もない集計は、同じモデルで effort のある集計があれば落とす。失敗の記録だけで、混ざった工程に見せないため。
-// 画面と CLI が表示名で足した後の写しが、`src/shared/run-cost-text.ts` にある。揃っていることは、`run-cost-server-parity.small.test.ts` が確かめる。
+// CLI が表示名で足した後の写しが、`src/cli/lib/run-cost-text.ts` にある。揃っていることは、`run-cost-server-parity.small.test.ts` が確かめる。
 function withoutBareTotals(totals: readonly CallTotal[]): readonly CallTotal[] {
   const named = new Set(
     totals.flatMap(({ model, effort }) => (effort === null ? [] : [model])),

@@ -8,6 +8,7 @@ import type {
 import {
   attemptFailureOf,
   attemptFigures,
+  attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
@@ -165,28 +166,6 @@ describe("isAttemptExpandable", () => {
             requirements: null,
             design: null,
             recording,
-          },
-          "feature",
-        ),
-      ).toBe(expected);
-    },
-  );
-
-  test.each([
-    ["a breakdown of the cost", { steps: [], unrecordedUsd: 1 }, true],
-    ["no breakdown of the cost", null, false],
-  ])(
-    "has a body to open for an attempt that succeeded only when it has %s",
-    (_case, costBreakdown, expected) => {
-      expect(
-        isAttemptExpandable(
-          {
-            result: "succeeded",
-            changeRequest: null,
-            prePrReviews: [],
-            requirements: null,
-            design: null,
-            costBreakdown,
           },
           "feature",
         ),
@@ -1041,10 +1020,8 @@ describe("attemptVersionLine", () => {
     expect(attemptVersionLine(runsOf([]), "run-1")).toBeUndefined();
   });
 
-  test("writes the version of an attempt that has no earlier attempt", () => {
-    expect(attemptVersionLine(runsOf(["2.1.348"]), "run-1")).toBe(
-      "Claude Code 2.1.348",
-    );
+  test("is nothing for the only version of an attempt that has no earlier attempt", () => {
+    expect(attemptVersionLine(runsOf(["2.1.348"]), "run-1")).toBeUndefined();
   });
 
   test("writes several versions in the order they were first used", () => {
@@ -1071,10 +1048,10 @@ describe("attemptVersionLine", () => {
     ).toBe("Claude Code 2.1.349");
   });
 
-  test("writes the version after an attempt that used several versions even when it is one of them", () => {
+  test("is nothing after an attempt that used several versions when it is one of them", () => {
     expect(
-      attemptVersionLine(runsOf(["2.1.347"], ["2.1.347", "2.1.348"]), "run-2"),
-    ).toBe("Claude Code 2.1.347");
+      attemptVersionLine(runsOf(["2.1.348"], ["2.1.347", "2.1.348"]), "run-2"),
+    ).toBeUndefined();
   });
 
   test("is nothing when the only version is the same as the nearest attempt before that has a version", () => {
@@ -1089,7 +1066,7 @@ describe("attemptVersionLine", () => {
     expect(
       ["run-1", "run-2", "run-3"].map((id) => attemptVersionLine(runs, id)),
     ).toEqual([
-      "Claude Code 2.1.348",
+      undefined,
       "Claude Code 2.1.349（2.1.348 から変更）",
       "Claude Code 2.1.348（2.1.349 から変更）",
     ]);
@@ -1108,19 +1085,67 @@ describe("attemptVersionLine", () => {
   });
 
   test("compares with nothing when no attempt before it has a version", () => {
-    expect(attemptVersionLine(runsOf(["2.1.349"], [], []), "run-3")).toBe(
-      "Claude Code 2.1.349",
-    );
+    expect(
+      attemptVersionLine(runsOf(["2.1.349"], [], []), "run-3"),
+    ).toBeUndefined();
   });
 
   test("does not look at the attempts after it", () => {
-    expect(attemptVersionLine(runsOf(["2.1.349"], ["2.1.348"]), "run-1")).toBe(
-      "Claude Code 2.1.348",
-    );
+    expect(
+      attemptVersionLine(runsOf(["2.1.349"], ["2.1.348"]), "run-1"),
+    ).toBeUndefined();
   });
 
   test("is nothing for an attempt that is not in the list", () => {
     expect(attemptVersionLine(runsOf(["2.1.348"]), "run-9")).toBeUndefined();
+  });
+});
+
+describe("attemptModelLine", () => {
+  type ModelRun = Parameters<typeof attemptModelLine>[0];
+
+  function run(overrides: Partial<ModelRun> = {}): ModelRun {
+    return {
+      models: ["claude-opus-5-6"],
+      modelMismatch: false,
+      efforts: [{ requested: "high", actual: "high", pending: false }],
+      ...overrides,
+    };
+  }
+
+  test.each<[string, ModelRun["efforts"][number]]>([
+    [
+      "the effort is the asked one",
+      { requested: "high", actual: "high", pending: false },
+    ],
+    [
+      "no effort was asked for",
+      { requested: null, actual: "medium", pending: false },
+    ],
+    [
+      "the effort in use is not known",
+      { requested: "high", actual: null, pending: true },
+    ],
+  ])("is nothing when %s", (_case, effort) => {
+    expect(attemptModelLine(run({ efforts: [effort] }))).toBeUndefined();
+  });
+
+  test("tells that a model that was not asked for ran", () => {
+    expect(
+      attemptModelLine(
+        run({ models: ["claude-sonnet-5-6"], modelMismatch: true }),
+      ),
+    ).toBe("モデル claude-sonnet-5-6（指定と違うモデル） · effort high");
+  });
+
+  test("tells that an effort that was not asked for was in use", () => {
+    expect(
+      attemptModelLine(
+        run({
+          efforts: [{ requested: "high", actual: "medium", pending: false }],
+        }),
+      ),
+    ).toBe("モデル claude-opus-5-6 · effort medium（指定は high）");
   });
 });
 

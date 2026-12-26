@@ -339,12 +339,11 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - PR の前のレビュー
   - 修正の依頼と、その答え
   - 動いたモデルと、実際に使われた effort（`tools/showcase/launches.ts`）
-    - 混ざった回と、実際の値の記録がない回は、`/items/:failed/runs` にある
-    - 指定なしの回は、`/items/:review/runs` にある
-      - 費用の内訳の、混ざった工程、記録なしの工程、足りない分も、ここで見られる
-    - 指定も記録もない回は、`/items/:setup/runs` にある
-    - 指定どおりの回は、`/items/:merged/runs` にある
+    - 起動ごとに違うモデルで動いた回は、`/items/:revised/log` にある
     - モデルも effort も指定と違う回は、`/items/:closed/runs` にある
+    - effort だけが途中で指定と違った回は、`/items/:failed/runs` にある
+    - 指定どおりの回は、`/items/:merged/runs` にある
+      - モデルの行は出ない
     - 設定に添える、最近使われた effort は、`/settings/agent` にある
       - 指定なしの回と、統計の見本の起動の値が並ぶ
     - 工程ごとの上限に添える実績も、`/settings/agent` にある

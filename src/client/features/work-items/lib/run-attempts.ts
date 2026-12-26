@@ -14,6 +14,7 @@ import {
 } from "@/client/features/work-items/lib/run-summary";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
+import { modelAndEffortText } from "@/shared/effort-text";
 import type { LimitStoppedRun } from "@/shared/limit-place-text";
 import {
   rereviewLimitNote,
@@ -79,7 +80,6 @@ export function isAttemptOpen(
  * 要件か設計をやり直した回も、人が添えた注文があれば出す(`redoNoteOf`)。
  * 要件(`requirements`)と設計(`design`)と PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
  * 操作の録画の記録(`recording`)がある回も、録画か、録れなかった理由を出すので、開ける。
- * 費用の内訳(`costBreakdown`)がある回も、工程ごとの費用を出すので、開ける。
  * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
@@ -97,7 +97,6 @@ export function isAttemptExpandable(
         | "requirementsRedo"
         | "designRedo"
         | "recording"
-        | "costBreakdown"
       >
     >,
   kind: WorkItemKind,
@@ -111,7 +110,6 @@ export function isAttemptExpandable(
     run.requirements !== null ||
     run.design !== null ||
     (run.recording ?? null) !== null ||
-    (run.costBreakdown ?? null) !== null ||
     kind === "investigation" ||
     kind === "review"
   );
@@ -195,18 +193,16 @@ export function attemptFigures(
 /**
  * 回の見出しの下に出す、起動に使った claude の版の1行を作る。
  *
- * 見出しの数字(時間と金額)には足さない。版は、変わったときに気づければよく、毎回の数字として読まれないため。
- * 新しいことを伝える回にだけ、行を出す。同じ版を回ごとに繰り返すと、変わった回が埋もれるため。
- * - 版を持つ回のうち、いちばん古い回。比べる前の回がないので、添え書きは付けない
- * - 最初の版が、前の回の版と違う回。「（2.1.348 から変更）」を添える
+ * 版が変わったときにだけ出す。どの回にも同じ版を書くと、変わった回が埋もれるため。変わらない回の版は、作業ログの上の行にある。
+ * 出すのは、次の回である。
+ * - 最初の版が、前の回の版と違う回。前の回の版が1つなら、「（2.1.348 から変更）」を添える
  * - 1つの回の中で版が変わった回。版を並べて伝える。最初の版が前の回と違えば、添え書きも付ける
- * - 前の回が、版を2つ以上使った回。前の回の最後の版を言えないので、添え書きは付けない
  * 前の回は、版を持つ回のうち、時間でいちばん近いものである(版を知らせる前に終わった回は、飛ばす)。
- * 行のない回の版は、新しい順の並びを下へ読み進めた、いちばん近い行の版である。
+ * 前の回が版を2つ以上使ったときは、どれとも違うときだけ、変わったとみなす。最後に使った版を言えないので、添え書きは付けない。
  *
  * @param runs 作業項目の実行。新しい順。
  * @param runId 1行を作る回の実行の ID。
- * @returns 「Claude Code 2.1.349（2.1.348 から変更）」の形の文。この回に版がないときと、前の回と同じ1つの版だけのときは undefined。前の回も、版が1つだけのときに限る。
+ * @returns 「Claude Code 2.1.349（2.1.348 から変更）」の形の文。版が変わっていない回と、版を持たない回は undefined。
  */
 export function attemptVersionLine(
   runs: readonly Pick<Run, "id" | "claudeCodeVersions">[],
@@ -216,16 +212,38 @@ export function attemptVersionLine(
   const versions = runs[index]?.claudeCodeVersions ?? [];
   const first = versions[0];
   if (first === undefined) return undefined;
+  const earlier =
+    runs
+      .slice(index + 1)
+      .map((run) => run.claudeCodeVersions)
+      .find((used) => used.length > 0) ?? [];
+  const changed = earlier.length > 0 && !earlier.includes(first);
+  if (!changed && versions.length === 1) return undefined;
   const text = claudeCodeVersionsText(versions);
-  const earlier = runs
-    .slice(index + 1)
-    .map((run) => run.claudeCodeVersions)
-    .find((used) => used.length > 0);
-  const [previous, ...others] = earlier ?? [];
-  // 前の回が版を2つ以上使ったときは、最後に使った版を言えない。版は、重ねずに、最初に使った順に並ぶため。
-  if (previous === undefined || others.length > 0) return text;
-  if (previous !== first) return `${text}（${previous} から変更）`;
-  return versions.length > 1 ? text : undefined;
+  return changed && earlier.length === 1
+    ? `${text}（${earlier.join()} から変更）`
+    : text;
+}
+
+/**
+ * 回の見出しの下に出す、動いたモデルと effort の1行を作る。
+ *
+ * 指定と違うもので動いた回にだけ出す。指定どおりの回のモデルと effort は、作業ログの起動の見出しにある。
+ * 前の回とは比べない。モデルは作業ごとに選べるので、回によって工程が違えば、設定どおりでもモデルが違うため。
+ *
+ * @param run 実行の、動いたモデルと、食い違いの有無と、effort の組。
+ * @returns 「モデル claude-sonnet-5-6（指定と違うモデル） · effort high」の形の文(`modelAndEffortText`)。指定どおりか、指定がないか、使われた値が分からなければ undefined。
+ */
+export function attemptModelLine(
+  run: Pick<Run, "models" | "modelMismatch" | "efforts">,
+): string | undefined {
+  const effortMismatch = run.efforts.some(
+    ({ requested, actual }) =>
+      requested !== null && actual !== null && actual !== requested,
+  );
+  return run.modelMismatch || effortMismatch
+    ? modelAndEffortText(run)
+    : undefined;
 }
 
 /**

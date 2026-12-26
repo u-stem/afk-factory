@@ -6,13 +6,8 @@ type Breakdown = NonNullable<Run["costBreakdown"]>;
 type Step = Breakdown["steps"][number];
 type Part = Step["parts"][number];
 
-/** 費用の内訳の、見出しと列の名前。 */
-export const COST_BREAKDOWN_TEXTS = {
-  heading: "費用の内訳",
-  step: "工程",
-  modelAndEffort: "モデルと effort",
-  cost: "費用",
-} as const;
+/** 費用の内訳の見出し。 */
+export const COST_BREAKDOWN_HEADING = "費用の内訳";
 
 // 実行の費用のうち、内訳に記録のない分の行の名前。
 const UNRECORDED_LABEL = "内訳の記録なし";
@@ -30,12 +25,10 @@ export type CostBreakdownRow = {
   readonly modelAndEffort: string | null;
   /** 金額。記録がなければ「記録なし」。 */
   readonly cost: string;
-  /** 金額の記録があるか。画面が、「記録なし」を控えめな色にするのに使う。 */
-  readonly hasCost: boolean;
 };
 
 /**
- * 実行の費用の内訳を、画面の表と `afkctl show` が、同じ工程名と数字で出す行にする。
+ * 実行の費用の内訳を、`afkctl show` の表の行にする。工程名は、画面の作業ログの起動の見出しと同じである。
  *
  * 表示名が同じ起動(レビューの項目の実装と検証など)は、1つの工程に足す。
  * 組が1つの工程は1行にし、混ざった工程は、合計の行の下に、組ごとの行を費用の高い順に続ける。
@@ -62,7 +55,7 @@ export function costBreakdownRows(
             kind: "unrecorded" as const,
             step: UNRECORDED_LABEL,
             modelAndEffort: null,
-            ...costFields(breakdown.unrecordedUsd),
+            cost: costText(breakdown.unrecordedUsd),
           },
         ]),
   ];
@@ -75,7 +68,7 @@ function stepRows(step: string, same: readonly Step[]): CostBreakdownRow[] {
       kind: "part" as const,
       step,
       modelAndEffort: partText(part),
-      ...costFields(part.costUsd),
+      cost: costText(part.costUsd),
     }),
   );
   const [only, ...others] = partRows;
@@ -87,7 +80,7 @@ function stepRows(step: string, same: readonly Step[]): CostBreakdownRow[] {
       kind: "step",
       step,
       modelAndEffort: null,
-      ...costFields(sumOf(same.map(({ costUsd }) => costUsd))),
+      cost: costText(sumOf(same.map(({ costUsd }) => costUsd))),
     },
     ...partRows,
   ];
@@ -109,7 +102,7 @@ function mergedParts(parts: readonly Part[]): readonly Part[] {
 }
 
 // 費用も effort もない組は、同じモデルで effort のある組があれば落とす。
-// サーバーが起動の名前ごとに落とす決まり(`src/server/domain/run-cost.ts` の `withoutBareTotals`)の写しである。`shared` は `server` を読めず、表示名で足した後にも、同じことが要るためである。
+// サーバーが起動の名前ごとに落とす決まり(`src/server/domain/run-cost.ts` の `withoutBareTotals`)の写しである。`cli` は `server` を読めず、表示名で足した後にも、同じことが要るためである。
 function withoutBareParts(parts: readonly Part[]): readonly Part[] {
   const named = new Set(
     parts.flatMap(({ model, effort }) => (effort === null ? [] : [model])),
@@ -132,10 +125,6 @@ function partText({ model, effort }: Part): string {
   return `${model ?? "モデル名なし"} · effort ${effort ?? NOT_RECORDED}`;
 }
 
-function costFields(
-  costUsd: number | null,
-): Pick<CostBreakdownRow, "cost" | "hasCost"> {
-  return costUsd === null
-    ? { cost: NOT_RECORDED, hasCost: false }
-    : { cost: formatUsd(costUsd), hasCost: true };
+function costText(costUsd: number | null): string {
+  return costUsd === null ? NOT_RECORDED : formatUsd(costUsd);
 }

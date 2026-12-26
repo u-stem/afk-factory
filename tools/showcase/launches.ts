@@ -9,6 +9,8 @@ import { FAKE_CLAUDE_VERSION } from "@tools/fakes/fake-claude";
 
 import type { CallTotal } from "@/server/domain/run-cost";
 import type { RunLaunch } from "@/server/domain/run-launch";
+import type { LaunchLabel } from "@/server/domain/work-log";
+import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
 import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 
 import type { ShowcaseContext } from "./context";
@@ -29,7 +31,43 @@ type Launch = Pick<
   ])[];
   /** `system/init` が知らせたモデル。 */
   readonly model: string;
+  /** 作業ログの起動の印と結ぶ鍵。持つ起動は、呼び出しの記録(`run_api_calls`)も足すので、作業ログの見出しに、モデルと費用が出る。 */
+  readonly key?: string;
 };
+
+/** 作業ごとに違うモデルで動いた、修正の実行の起動。作業ログの起動の印も、同じ名前と鍵で書く。 */
+export const REVISED_LAUNCHES = [
+  {
+    label: "implementing",
+    key: "00000000-0000-4000-8000-000000000001",
+    requestedModel: "opus",
+    requestedEffort: "high",
+    model: OPUS,
+    calls: [
+      [OPUS, "high", 0.37],
+      [HAIKU, null, 0.02],
+    ],
+  },
+  {
+    label: "replying",
+    key: "00000000-0000-4000-8000-000000000002",
+    requestedModel: "sonnet",
+    requestedEffort: "high",
+    model: SONNET,
+    calls: [[SONNET, "high", 0.1]],
+  },
+  {
+    label: "claim_checking",
+    key: "00000000-0000-4000-8000-000000000003",
+    requestedModel: "sonnet",
+    requestedEffort: "high",
+    model: SONNET,
+    calls: [[SONNET, "high", 0.14]],
+  },
+] as const satisfies readonly (Launch & {
+  readonly label: LaunchLabel;
+  readonly key: string;
+})[];
 
 // 実行の鍵ごとの起動。費用の合計は、実行の費用(`implementation.ts`)を超えない。
 const LAUNCHES: Readonly<Record<string, readonly Launch[]>> = {
@@ -137,30 +175,68 @@ function totalOf([model, effort, costUsd]: Launch["calls"][number]): CallTotal {
 }
 
 /**
+ * 1つの実行に、起動の記録を足す。鍵を持つ起動には、モデルの呼び出しの記録も足す。
+ *
+ * @param context 見本を書く道具。実行を、先に足しておく。
+ * @param runKey 実行の鍵。
+ * @param launches 起動した順の見本。
+ */
+export function addLaunches(
+  context: ShowcaseContext,
+  runKey: string,
+  launches: readonly Launch[],
+): void {
+  const repository = createSqliteRunLaunchRepository(context.db);
+  const apiCalls = createSqliteAgentApiCallRepository(context.db);
+  const runId = context.runId(runKey);
+  const startedAt = context.runs.findById(runId)?.startedAt ?? context.now;
+  for (const { calls, key, ...launch } of launches) {
+    repository.add(
+      {
+        ...launch,
+        runId,
+        claudeCodeVersion: FAKE_CLAUDE_VERSION,
+        initializedAt: startedAt,
+        telemetryKey: key ?? null,
+        usedModels:
+          calls.length === 0 ? null : [...new Set(calls.map(([m]) => m))],
+        callTotals: calls.map(totalOf),
+      },
+      { sessionId: `showcase-launch-${runKey}`, toolSet: "work" },
+    );
+    if (key === undefined) continue;
+    apiCalls.addAll(
+      runId,
+      key,
+      calls.map(([model, effort, costUsd], sequence) => ({
+        kind: "request",
+        sequence,
+        occurredAt: startedAt.getTime(),
+        model,
+        querySource: "sdk",
+        effort,
+        agentId: null,
+        costUsdMicros: Math.round(costUsd * 1_000_000),
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheCreationTokens: null,
+        contextWindowSize: null,
+        durationMs: null,
+        statusCode: null,
+        errorType: null,
+      })),
+    );
+  }
+}
+
+/**
  * 実装の流れの実行に、起動の記録を足す。
  *
  * @param context 見本を書く道具。実装の流れの実行(`seedImplementation`)を、先に足しておく。
  */
 export function seedLaunches(context: ShowcaseContext): void {
-  const repository = createSqliteRunLaunchRepository(context.db);
   for (const [runKey, launches] of Object.entries(LAUNCHES)) {
-    const runId = context.runId(runKey);
-    const startedAt = context.runs.findById(runId)?.startedAt ?? context.now;
-    for (const { calls, ...launch } of launches) {
-      repository.add(
-        {
-          ...launch,
-          runId,
-          claudeCodeVersion: FAKE_CLAUDE_VERSION,
-          initializedAt: startedAt,
-          // 呼び出しの記録(`run_api_calls`)は足さないので、結ぶ鍵を持たない。
-          telemetryKey: null,
-          usedModels:
-            calls.length === 0 ? null : [...new Set(calls.map(([m]) => m))],
-          callTotals: calls.map(totalOf),
-        },
-        { sessionId: `showcase-launch-${runKey}`, toolSet: "work" },
-      );
-    }
+    addLaunches(context, runKey, launches);
   }
 }

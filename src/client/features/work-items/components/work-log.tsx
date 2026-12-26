@@ -33,12 +33,13 @@ import {
   WrappedCommandDescription,
 } from "@/client/features/work-items/components/command-description";
 import { LaunchCost } from "@/client/features/work-items/components/launch-cost";
+import { LaunchModel } from "@/client/features/work-items/components/launch-model";
 import { LaunchNoteView } from "@/client/features/work-items/components/launch-note";
-import { LaunchVersion } from "@/client/features/work-items/components/launch-version";
-import { RunPicker } from "@/client/features/work-items/components/run-picker";
+import { LogRunBar } from "@/client/features/work-items/components/log-run-bar";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
 import { useLandOnLastStatement } from "@/client/features/work-items/hooks/use-land-on-last-statement";
 import {
+  type LaunchCallsView,
   type LaunchNote,
   sectionViewOf,
 } from "@/client/features/work-items/lib/launch-calls";
@@ -62,7 +63,6 @@ import {
   sectionOpenOf,
   showsHeadCutNote,
   showsResultSection,
-  showsRunPicker,
   type ToolKind,
   toolKindOf,
   toolMarkOf,
@@ -600,18 +600,18 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
   );
 }
 
-// 起動の区切りの見出し。起動の名前、起動した時刻、起動した claude の版、印、開閉の矢印を、1行に並べる。
+// 起動の区切りの見出し。起動の名前、起動した時刻、使ったモデルと effort、印、費用、開閉の矢印を、1行に並べる。
 // 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
-// 版は、時刻と同じ控えめな字で、時刻の右に置く。狭い幅では、短い形(`LaunchVersion`)にする。それでも入らないときは、版をまるごと消す。名前と時刻と印と矢印は、縮めない。
+// モデルと effort は、時刻と同じ控えめな字で、時刻の右に置く(`LaunchModel`)。入らないときは、effort、モデルの順に、まるごと消す。名前と時刻と印と矢印は、縮めない。
 // 費用は、右の群のいちばん右(矢印の左)に置く(`LaunchCost`)。印は、費用の左である。開いていても閉じていても、費用は同じ位置にあり、起動ごとの費用が縦に揃う。
-// 見出しの幅が `@md` 未満では、どの起動でも、見えなくする。`@md` 以上で幅が足りないときは、費用ではなく、版が先に消える。
+// 見出しの幅が `@md` 未満では、どの起動でも、費用を見えなくする。`@md` 以上で幅が足りないときは、費用ではなく、モデルと effort が先に消える。
 function SectionHeader({
   label,
   labelId,
   timeId,
   at,
-  claudeCodeVersion,
+  model,
   costText,
   open,
   marks,
@@ -623,7 +623,8 @@ function SectionHeader({
   labelId: string;
   timeId: string;
   at: string | null;
-  claudeCodeVersion: string | null;
+  /** この起動が使ったモデルと effort。分からないときは null。 */
+  model: LaunchCallsView["model"];
   /** この起動の費用。分からないときは null。 */
   costText: string | null;
   open: boolean;
@@ -641,7 +642,7 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        {/* 名前と時刻は、縮めず、切らない。版は、残った幅の箱に入れる。箱に入らないときは、版が次の行へ回って切れ、まるごと消える。途中では切らない。 */}
+        {/* 名前と時刻は、縮めず、切らない。モデルと effort は、残った幅の箱に入れる。箱に入らないものは、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
         {/* 名前と時刻と印が、見出しの幅に入らないほど狭いときだけ、時刻が次の行へ回る。 */}
         <span className="flex min-h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2">
           <span id={labelId} className="shrink-0">
@@ -656,11 +657,11 @@ function SectionHeader({
               {formatDateTime(new Date(at), new Date(now))}
             </time>
           )}
-          {claudeCodeVersion !== null && (
+          {model !== null && (
             <span className="flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden">
-              {/* 折り返しは、同じ行に前の項目があるときだけ起きる。高さのある、幅 0 の項目を前に置いて、版が1つでも、入らなければ次の行へ回って消えるようにする。 */}
+              {/* 折り返しは、同じ行に前の項目があるときだけ起きる。高さのある、幅 0 の項目を前に置いて、モデルも、入らなければ次の行へ回って消えるようにする。 */}
               <span aria-hidden="true" className="h-5 w-0" />
-              <LaunchVersion version={claudeCodeVersion} />
+              <LaunchModel model={model} />
             </span>
           )}
         </span>
@@ -699,6 +700,7 @@ function SectionView({
   onToggle,
   sectionKey,
   hasRows,
+  model,
   costText,
   now,
   children,
@@ -712,6 +714,8 @@ function SectionView({
   sectionKey: string;
   /** 見える行(区切りの終わりの一言を含む)が1つでもあるか。ないときは、並びを作らない。 */
   hasRows: boolean;
+  /** 見出しに添える、この起動が使ったモデルと effort。 */
+  model: LaunchCallsView["model"];
   /** 見出しに添える、この起動の費用。 */
   costText: string | null;
   now: number;
@@ -734,7 +738,7 @@ function SectionView({
           labelId={labelId}
           timeId={timeId}
           at={section.launch.at}
-          claudeCodeVersion={section.launch.claudeCodeVersion}
+          model={model}
           costText={costText}
           open={open}
           marks={marks}
@@ -771,7 +775,7 @@ function SectionView({
  *
  * 区切りは、起動の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、閉じている(例外は `sectionOpenOf`)。
  * エージェントの文は、Markdown として出す(リンクは押せない文字)。考えと道具の行は、1行(説明のあるコマンドだけは2行)にたたんであり、押すと中身が開く。
- * 実行が2つ以上あれば、上に回を選ぶ欄を置く。
+ * 上には、回を選ぶ欄(実行が2つ以上あるとき)と、その回が使った Claude Code の版を置く(`LogRunBar`)。
  * 進行中の実行では、画面が終わりにいて、いちばん後ろの区切りが開いているとき、増えた行に付いていく(`useFollowBottom`)。
  * 行は、件の鍵(`id`)で見分ける。読み直しで変わらない行は、描き直さない。
  *
@@ -810,7 +814,10 @@ export function WorkLogView({
     "id" | "agentMessage" | "agentMessageTruncated"
   > | null;
   runs: readonly Run[];
-  run: Pick<Run, "id" | "result" | "inputRequest"> | null;
+  run: Pick<
+    Run,
+    "id" | "result" | "inputRequest" | "claudeCodeVersions"
+  > | null;
   kind: WorkItemKind;
   log: WorkLog | null;
   states: ReadonlyMap<string, boolean>;
@@ -897,8 +904,13 @@ export function WorkLogView({
   return (
     // 最後の文を求めて着いたときは、画面を移った後のフォーカスで、位置を引き戻させない(use-focus-on-navigation.ts)。
     <div data-keeps-scroll={focusLast}>
-      {run !== null && showsRunPicker(runs) && (
-        <RunPicker runs={runs} value={run.id} onSelect={onSelectRun} />
+      {run !== null && (
+        <LogRunBar
+          runs={runs}
+          run={run}
+          hasEntries={entries.length > 0}
+          onSelectRun={onSelectRun}
+        />
       )}
       {emptyNotice !== null && (
         <p className="text-[15px] text-muted-foreground">
@@ -942,6 +954,7 @@ export function WorkLogView({
                 onToggle={onToggle}
                 sectionKey={sectionKey}
                 hasRows={view.hasRows}
+                model={view.model}
                 costText={view.costText}
                 now={now}
               >

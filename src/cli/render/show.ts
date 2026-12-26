@@ -1,6 +1,10 @@
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import { flowLines, proseLines, READING_WIDTH } from "@/cli/lib/prose";
+import {
+  COST_BREAKDOWN_HEADING,
+  costBreakdownRows,
+} from "@/cli/lib/run-cost-text";
 import type { Safe } from "@/cli/lib/safe";
 import type { MarkKind } from "@/cli/lib/style";
 import { displayWidth, expandTabs, toOneLine, truncate } from "@/cli/lib/text";
@@ -126,10 +130,6 @@ import {
   shortSha,
 } from "@/shared/review-report-text";
 import { autoReviewLine, riskLine } from "@/shared/risk-tier-text";
-import {
-  COST_BREAKDOWN_TEXTS,
-  costBreakdownRows,
-} from "@/shared/run-cost-text";
 import {
   failedCheckHeader,
   NO_COMMITS_DETAIL,
@@ -1300,7 +1300,7 @@ function runRow(
   };
 }
 
-// 実行の行の下に出す、工程ごとの費用の内訳。画面の回の中の表と、同じ工程名と数字である。
+// 実行の行の下に出す、工程ごとの費用の内訳。画面には出さないので、工程ごとの合計を読めるのは、ここだけである。
 // モデルと effort の名前は、エージェントの実行が送った記録の値である。`formatTable` が、1行に直して出す。
 function costBreakdownLines(
   run: Safe<Run>,
@@ -1313,7 +1313,7 @@ function costBreakdownLines(
   const { style } = env;
   const cell = (text: string): Cell => ({ text, paint: style.dim });
   return [
-    `    ${style.dim(COST_BREAKDOWN_TEXTS.heading)}`,
+    `    ${style.dim(COST_BREAKDOWN_HEADING)}`,
     ...formatTable(
       costBreakdownRows(breakdown, kind).map((row) => ({
         cells: [

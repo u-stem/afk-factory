@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { costBreakdownRows } from "@/cli/lib/run-cost-text";
 import { autoResumeReadyAtMs } from "@/server/application/paused-runs";
 import { readIssueLeftover } from "@/server/application/read-issue-leftover";
 import { progressOf } from "@/server/domain/away";
@@ -44,7 +45,6 @@ import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { modelAndEffortText } from "@/shared/effort-text";
-import { costBreakdownRows } from "@/shared/run-cost-text";
 
 import { FIX_WAITING_REVIEW_KEY } from "./finding-fix-wait";
 import { buildShowcase, type Showcase } from "./showcase";

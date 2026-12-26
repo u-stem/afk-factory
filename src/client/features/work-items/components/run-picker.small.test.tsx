@@ -62,6 +62,6 @@ describe("RunPicker", () => {
   });
 
   test("puts no visible label before the trigger", () => {
-    expect(render().startsWith('<div class="mb-4"><button')).toBe(true);
+    expect(render().startsWith("<button")).toBe(true);
   });
 });

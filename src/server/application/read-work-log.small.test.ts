@@ -83,7 +83,6 @@ const SOURCE: WorkLogSource = {
       at: null,
       label: null,
       marked: false,
-      claudeCodeVersion: "2.1.348",
       launchKey: null,
     },
     {
@@ -144,7 +143,6 @@ describe("createReadWorkLog", () => {
             id: "0:0",
             at: null,
             label: null,
-            claudeCodeVersion: "2.1.348",
             calls: null,
           },
           {
@@ -206,7 +204,6 @@ describe("createReadWorkLog", () => {
         at: null,
         label: "implementing",
         marked: true,
-        claudeCodeVersion: null,
         launchKey: KEY,
       },
     ];

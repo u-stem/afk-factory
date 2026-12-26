@@ -75,8 +75,6 @@ export type WorkLogLine =
       readonly label: LaunchLabel | null;
       /** ファクトリーが書いた起動の印の行か。エージェントの `system/init` の行なら false。 */
       readonly marked: boolean;
-      /** `system/init` が知らせた claude の版。印の行と、版を知らせなかった行と、版の形でない値は null。 */
-      readonly claudeCodeVersion: string | null;
       /** 印が持つ起動の鍵。印のない行と、鍵を持たない印と、鍵の形でない値は null。 */
       readonly launchKey: string | null;
     }
@@ -141,8 +139,6 @@ export type WorkLogEntry =
       readonly at: string | null;
       /** 起動の名前。名前を知らない起動(印を書く前の出力)は null。 */
       readonly label: LaunchLabel | null;
-      /** 起動した claude の版。印の直後の `system/init` が知らせたもの。起動が始まらなかったときと、版を知らせなかったときは null。 */
-      readonly claudeCodeVersion: string | null;
       /**
        * 起動の鍵。モデルの呼び出しの記録と結ぶために、読み出しのユースケースだけが使う。画面には渡さない。
        * 印が持っていたものである。エージェントが書き換えられる値なので、実行の外の記録は、この鍵では返さない。
@@ -191,8 +187,6 @@ const RESULT_TAIL = 3000;
 
 export type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
 type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
-// 印の直後の `system/init` が届いたときに、同じ件へ版を書き込むための、書ける形。
-type PendingLaunch = { -readonly [Key in keyof LaunchEntry]: LaunchEntry[Key] };
 // 結果が届いたときに、同じ項目へ書き込むための、書ける形。
 type PendingTool = { -readonly [Key in keyof ToolEntry]: ToolEntry[Key] };
 // 結果を待つ呼び出し。`order` は、呼び出しの素材の位置。
@@ -220,8 +214,8 @@ type OpenFailure = {
  * 文は、見えない文字を除き、長いものは決まった長さに切る。切ったことは、件のフラグで知らせる。
  * 空の文(`text`、`thinking`)は捨てる。
  * 起動は、ファクトリーが書いた起動の印(`marked`)か、印のない `system/init` から始まる。印の直後の `system/init` は、別の起動にしない。
- * 起動の件の時刻と鍵は、印の行のものを使う。版は、印の直後の `system/init` のものを使う。その行が来るまでは null で、後から足される。
- * 読む範囲の先頭が、印と `system/init` の間にあるときは、印の行を読まないので、その `system/init` が、版を持つ起動の件になる。
+ * 起動の件の時刻と鍵は、印の行のものを使う。
+ * 読む範囲の先頭が、印と `system/init` の間にあるときは、印の行を読まないので、その `system/init` が起動の件になる。
  *
  * @param lines ファイルの順に並べた素材。
  * @returns ファイルの順に並べた件。
@@ -234,29 +228,24 @@ export function buildWorkLog(
   let waiting = new Map<string, WaitingCall>();
   // 同じ起動の中の、まだ立て直していないエラー。
   let failures: readonly OpenFailure[] = [];
-  // 直前の行が、ファクトリーが書いた起動の印なら、その件。印の直後の `system/init` は、同じ起動の始まりなので、別の起動にしない。版だけをその件へ足す。
-  let afterMarker: PendingLaunch | null = null;
+  // 直前の行が、ファクトリーが書いた起動の印か。印の直後の `system/init` は、同じ起動の始まりなので、別の起動にしない。
+  let afterMarker = false;
   for (const [order, line] of lines.entries()) {
-    const marker = afterMarker;
-    afterMarker = null;
+    const followsMarker = afterMarker;
+    afterMarker = false;
     switch (line.kind) {
       case "launch": {
-        if (!line.marked && marker !== null) {
-          marker.claudeCodeVersion = line.claudeCodeVersion;
-          break;
-        }
+        if (!line.marked && followsMarker) break;
         waiting = new Map();
         failures = [];
-        const entry: PendingLaunch = {
+        entries.push({
           kind: "launch",
           id: line.entryId,
           at: line.at,
           label: line.label,
-          claudeCodeVersion: line.claudeCodeVersion,
           launchKey: line.launchKey,
-        };
-        entries.push(entry);
-        if (line.marked) afterMarker = entry;
+        });
+        afterMarker = line.marked;
         break;
       }
       case "text":

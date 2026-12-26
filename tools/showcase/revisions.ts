@@ -13,7 +13,8 @@ import type { FailureKind } from "@/server/domain/run";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 
 import { type ShowcaseContext, stableId } from "./context";
-import { runLogLines } from "./logs";
+import { addLaunches, REVISED_LAUNCHES } from "./launches";
+import { type LaunchSpec, runLogLines } from "./logs";
 
 const STORE_WEB = "acme/store-web";
 const SHA = (seed: string) => seed.repeat(40).slice(0, 40);
@@ -197,6 +198,26 @@ function reviseOnce(
   return runKey;
 }
 
+// 作業ごとに違うモデルで動いた起動の、作業ログの行。答えを書く起動と本文を確かめる起動は、文だけを書く。
+function revisedLaunchSpec({
+  label,
+  key,
+}: (typeof REVISED_LAUNCHES)[number]): LaunchSpec {
+  const marker = { label, key };
+  switch (label) {
+    case "implementing":
+      return { marker, flavor: "revision", question: null };
+    case "replying":
+      return { marker, flavor: null, question: "依頼のとおりに直しました。" };
+    case "claim_checking":
+      return {
+        marker,
+        flavor: null,
+        question: "本文の主張は、どれも記録と合っています。",
+      };
+  }
+}
+
 /**
  * 修正の依頼を持つ項目を足す。
  *
@@ -353,12 +374,17 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     }),
   );
   for (const { runKey, title, agoMinutes } of logged) {
+    // 一番新しい回だけ、作業ごとに違うモデルで動いた起動を並べる。
+    const perStage = runKey === logged.at(-1)?.runKey;
+    if (perStage) addLaunches(context, runKey, REVISED_LAUNCHES);
     await context.writeRunLog(
       runKey,
       runLogLines({
         title,
         startedAt: ago(agoMinutes),
-        launches: [{ flavor: "revision", question: null }],
+        launches: perStage
+          ? REVISED_LAUNCHES.map(revisedLaunchSpec)
+          : [{ flavor: "revision", question: null }],
       }),
     );
   }

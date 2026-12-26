@@ -2,12 +2,21 @@ import type {
   AgentApiCall,
   AgentErrorType,
 } from "@/server/domain/agent-telemetry";
+import { callTotalsOf } from "@/server/domain/run-cost";
 
 /** 同じ種類と状態コードの失敗の、回数。 */
 type LaunchCallFailure = {
   readonly errorType: AgentErrorType | null;
   readonly statusCode: number | null;
   readonly count: number;
+};
+
+/** 起動が呼んだモデルと、実際に使われた effort の組。 */
+type LaunchCallModel = {
+  /** モデルの名前。 */
+  readonly model: string;
+  /** 実際に使われた effort。知らされなかったときは null。 */
+  readonly effort: string | null;
 };
 
 /**
@@ -18,6 +27,8 @@ type LaunchCallFailure = {
 export type LaunchCallSummary = {
   /** 依頼の記録(`request`)の数。 */
   readonly requests: number;
+  /** 呼んだモデルと effort の組。費用の高い順(`callTotalsOf`)。サブエージェントの分も含む。モデルを知らされなかった呼び出しは含めない。 */
+  readonly models: readonly LaunchCallModel[];
   /** 失敗の記録の、種類と状態コードごとの回数。回数の多い順、同じ回数なら種類の名前の順、同じ名前なら状態コードの順。 */
   readonly failures: readonly LaunchCallFailure[];
   /** 依頼の費用の合計(100万分の1米ドル)。サブエージェントの分を含む。費用を持つ依頼がなければ null。 */
@@ -114,6 +125,9 @@ export function summarizeLaunchCalls(
   }
   return {
     requests,
+    models: callTotalsOf(calls).flatMap(({ model, effort }) =>
+      model === null ? [] : [{ model, effort }],
+    ),
     failures: [...failures.values()].sort(compareFailures),
     costUsdMicros: cost !== null && Number.isSafeInteger(cost) ? cost : null,
     peakContextTokens: peak?.tokens ?? null,
