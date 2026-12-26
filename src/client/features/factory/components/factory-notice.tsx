@@ -1,4 +1,4 @@
-import { Link, useMatchRoute } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   CircleAlertIcon,
   Clock3Icon,
@@ -13,6 +13,7 @@ import { StateSwap } from "@/client/components/state-swap";
 import type { Factory } from "@/client/features/factory/api/factory-api";
 import { useFactoryNotice } from "@/client/features/factory/hooks/use-factory-notice";
 import type { StatusLink } from "@/client/features/factory/lib/factory-status-line";
+import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { StatusTone } from "@/shared/idle-status";
@@ -51,40 +52,54 @@ const LINK_CLASS_NAME = cn(
 // 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
 // 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「状況」のタブへ移る。
 function NoticeLink({ link }: { link: StatusLink }) {
-  const matchRoute = useMatchRoute();
+  const isThere = useIsOnRoute((matchRoute) => {
+    switch (link.kind) {
+      case "agent_settings":
+        return matchRoute({ to: "/settings/agent" }) !== false;
+      case "general_settings":
+        return matchRoute({ to: "/settings" }) !== false;
+      case "stats_failures":
+        return matchRoute({ to: "/stats/failures" }) !== false;
+      case "item_runs":
+        return (
+          matchRoute({
+            to: "/items/$id/runs",
+            params: { id: link.workItemId },
+          }) !== false
+        );
+    }
+  });
+  if (isThere) return null;
   switch (link.kind) {
     case "agent_settings":
-      return matchRoute({ to: "/settings/agent" }) === false ? (
+      return (
         <>
           {" "}
           <Link to="/settings/agent" className={LINK_CLASS_NAME}>
             エージェントの設定を開く
           </Link>
         </>
-      ) : null;
+      );
     case "general_settings":
-      return matchRoute({ to: "/settings" }) === false ? (
+      return (
         <>
           {" "}
           <Link to="/settings" className={LINK_CLASS_NAME}>
             全般の設定を開く
           </Link>
         </>
-      ) : null;
+      );
     case "stats_failures":
-      return matchRoute({ to: "/stats/failures" }) === false ? (
+      return (
         <>
           {" "}
           <Link to="/stats/failures" className={LINK_CLASS_NAME}>
             内訳を開く
           </Link>
         </>
-      ) : null;
+      );
     case "item_runs":
-      return matchRoute({
-        to: "/items/$id/runs",
-        params: { id: link.workItemId },
-      }) === false ? (
+      return (
         <>
           {" "}
           <Link
@@ -95,7 +110,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
             {link.label}
           </Link>
         </>
-      ) : null;
+      );
   }
 }
 
@@ -124,9 +139,11 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
   const { line, outage } = useFactoryNotice(factory);
   // 設定の「全般」では、「版」の行が、同じ更新中の文を、読み上げの領域で出す。2回読み上げないよう、ここは読み上げない。
   // 文は見えたままである。ほかの知らせは、変わらず読み上げる。
-  const matchRoute = useMatchRoute();
+  const onGeneralSettings = useIsOnRoute(
+    (matchRoute) => matchRoute({ to: "/settings" }) !== false,
+  );
   const rowSpeaks =
-    matchRoute({ to: "/settings" }) !== false &&
+    onGeneralSettings &&
     (outage !== "none" || factory?.update.kind === "updating");
 
   return (

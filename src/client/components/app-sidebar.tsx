@@ -1,9 +1,4 @@
-import {
-  createLink,
-  useMatchRoute,
-  useRouter,
-  useRouterState,
-} from "@tanstack/react-router";
+import { createLink, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   BookOpenIcon,
   CalendarClockIcon,
@@ -51,6 +46,7 @@ import {
   useSidebar,
 } from "@/client/components/ui/sidebar";
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
+import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isPlainClick } from "@/client/lib/click";
 import { isReadingDocs } from "@/client/lib/docs-path";
@@ -365,9 +361,10 @@ function WorkItemsLink() {
 }
 
 function StatsLink() {
-  const matchRoute = useMatchRoute();
   // 統計のどのタブでも、期間の問い合わせが付いても、選ばれた状態にする。
-  const isActive = Boolean(matchRoute({ to: "/stats", fuzzy: true }));
+  const isActive = useIsOnRoute(
+    (matchRoute) => matchRoute({ to: "/stats" }, { fuzzy: true }) !== false,
+  );
   // 統計のどのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
   const stayOnStats = useStayOn(staysOnStats);
 
@@ -383,8 +380,9 @@ function StatsLink() {
 }
 
 function ProposalsLink() {
-  const matchRoute = useMatchRoute();
-  const isActive = Boolean(matchRoute({ to: "/proposals" }));
+  const isActive = useIsOnRoute(
+    (matchRoute) => matchRoute({ to: "/proposals" }) !== false,
+  );
 
   return (
     <SidebarNavLink
@@ -397,8 +395,9 @@ function ProposalsLink() {
 }
 
 function ScheduledChecksLink() {
-  const matchRoute = useMatchRoute();
-  const isActive = Boolean(matchRoute({ to: SCHEDULED_CHECKS_PATH }));
+  const isActive = useIsOnRoute(
+    (matchRoute) => matchRoute({ to: SCHEDULED_CHECKS_PATH }) !== false,
+  );
 
   return (
     <SidebarNavLink
@@ -432,9 +431,10 @@ function DocsLink() {
 }
 
 function SettingsLink() {
-  const matchRoute = useMatchRoute();
   // 設定のどのページでも、選ばれた状態にする。
-  const isActive = Boolean(matchRoute({ to: "/settings", fuzzy: true }));
+  const isActive = useIsOnRoute(
+    (matchRoute) => matchRoute({ to: "/settings" }, { fuzzy: true }) !== false,
+  );
 
   return (
     <SidebarNavLink
@@ -448,14 +448,13 @@ function SettingsLink() {
 
 /** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトのページへ移る。<li> は、呼ぶ側の一覧が持つ。 */
 function ProductLink({ product }: { product: SidebarProduct }) {
-  const matchRoute = useMatchRoute();
   // 設定の画面でも、そのプロダクトの場所にいるので、選ばれた状態にする。
-  const isActive = Boolean(
-    matchRoute({
-      to: "/products/$id",
-      params: { id: product.id },
-      fuzzy: true,
-    }),
+  const isActive = useIsOnRoute(
+    (matchRoute) =>
+      matchRoute(
+        { to: "/products/$id", params: { id: product.id } },
+        { fuzzy: true },
+      ) !== false,
   );
   const reduceMotion = usePrefersReducedMotion();
   // そのプロダクトの一覧のどのタブにいても、押して動かさない。設定の画面からは、プロダクトのページへ移る。

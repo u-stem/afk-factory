@@ -188,6 +188,14 @@ const rootRoute = createRootRoute({
   errorComponent: ShellErrorPage,
 });
 
+// そのルートを、今描いているか。当たるかだけを受け取り、変わったときだけ描き直す。
+// マッチをまるごと受け取る形(`useMatch`)は、読み直しのたびに変わる時刻なども含み、使う画面を5秒ごとに描き直すので、使わない。
+function useIsDrawn(routeId: string): boolean {
+  return useRouterState({
+    select: (state) => state.matches.some((match) => match.routeId === routeId),
+  });
+}
+
 // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
 // 4つのタブのルートの ID を渡す。どれも描いていなければ、要対応にする(タブを決める前の根は、描かれずにタブへ置き換わる)。
 function useListTab(routeIds: Readonly<Record<ListTab, string>>): ListTab {
@@ -487,14 +495,13 @@ function WorkItemRoute() {
   const { products, factory, setups } =
     rootRoute.useLoaderData<typeof router>();
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
-  const onRuns =
-    useMatch({ from: workItemRunsRoute.id, shouldThrow: false }) !== undefined;
-  const onResult =
-    useMatch({ from: workItemResultRoute.id, shouldThrow: false }) !==
-    undefined;
+  const onRuns = useIsDrawn(workItemRunsRoute.id);
+  const onResult = useIsDrawn(workItemResultRoute.id);
   const logMatch = useMatch({
     from: workItemLogRoute.id,
     shouldThrow: false,
+    // 使う値だけを受け取る。マッチをまるごと受け取ると、読み直しのたびに変わる時刻なども含み、毎回描き直すため。
+    select: ({ loaderData, search }) => ({ loaderData, at: search.at }),
   });
   const navigate = workItemRoute.useNavigate();
   // 機能どうしは import しないので、ファクトリーの状態から直しの上限と、次に PR を確かめる時刻だけを取り出して渡す。
@@ -516,7 +523,7 @@ function WorkItemRoute() {
       fixLimit={factory?.fixLimit}
       ciFiles={ciFiles}
       workLog={logMatch?.loaderData ?? null}
-      focusLastStatement={logMatch?.search.at === "last"}
+      focusLastStatement={logMatch?.at === "last"}
       // 回を選ぶと、実行の ID を問い合わせに置く。選んだ回へ移るだけなので、スクロールの位置は保つ。
       onSelectLogRun={(runId) => {
         void navigate({
@@ -630,19 +637,11 @@ function StatsRoute() {
   const navigate = statsRoute.useNavigate();
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
   const tab: StatsTab = activeStatsTab({
-    reviews:
-      useMatch({ from: statsReviewsRoute.id, shouldThrow: false }) !==
-      undefined,
-    changes:
-      useMatch({ from: statsChangesRoute.id, shouldThrow: false }) !==
-      undefined,
-    models:
-      useMatch({ from: statsModelsRoute.id, shouldThrow: false }) !== undefined,
-    audits:
-      useMatch({ from: statsAuditsRoute.id, shouldThrow: false }) !== undefined,
-    failures:
-      useMatch({ from: statsFailuresRoute.id, shouldThrow: false }) !==
-      undefined,
+    reviews: useIsDrawn(statsReviewsRoute.id),
+    changes: useIsDrawn(statsChangesRoute.id),
+    models: useIsDrawn(statsModelsRoute.id),
+    audits: useIsDrawn(statsAuditsRoute.id),
+    failures: useIsDrawn(statsFailuresRoute.id),
   });
   // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
@@ -853,9 +852,13 @@ const docsRoute = createRoute({
 
 function DocsRoute() {
   // 描いているページ。位置ではなく描いているマッチで決める(設定の枠と同じ)。
-  const page = useMatch({ from: docsPageRoute.id, shouldThrow: false });
+  const page = useMatch({
+    from: docsPageRoute.id,
+    shouldThrow: false,
+    select: ({ params }) => params.page,
+  });
   return (
-    <DocsFrame current={page?.params.page}>
+    <DocsFrame current={page}>
       <Outlet />
     </DocsFrame>
   );
@@ -911,16 +914,10 @@ const settingsRoute = createRoute({
 
 function SettingsRoute() {
   // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
-  const onAgent =
-    useMatch({ from: settingsAgentRoute.id, shouldThrow: false }) !== undefined;
-  const onGitHub =
-    useMatch({ from: settingsGitHubRoute.id, shouldThrow: false }) !==
-    undefined;
-  const onNotifications =
-    useMatch({ from: settingsNotificationsRoute.id, shouldThrow: false }) !==
-    undefined;
-  const onMcp =
-    useMatch({ from: settingsMcpRoute.id, shouldThrow: false }) !== undefined;
+  const onAgent = useIsDrawn(settingsAgentRoute.id);
+  const onGitHub = useIsDrawn(settingsGitHubRoute.id);
+  const onNotifications = useIsDrawn(settingsNotificationsRoute.id);
+  const onMcp = useIsDrawn(settingsMcpRoute.id);
   return (
     <SettingsPage
       view={
@@ -1393,6 +1390,9 @@ export const router = createRouter({
   // 読み直しが終わるまで、前の画面を出したまま待つ(docs/ui/principles.md の「ちらつかせない」)。
   defaultStaleReloadMode: "blocking",
   scrollRestoration: true,
+  // 読み直した中身が前と同じなら、前の値をそのまま使う。値が変わらないので、画面は描き直されない。
+  // 切ると、変わらない説明や一覧まで5秒ごとに組み立て直し、その間、スクロールが引っかかる(docs/development/frontend.md)。
+  defaultStructuralSharing: true,
 });
 // どの画面の `router.invalidate()` も、変えた後のデータを読むようにする。
 router.invalidate = createFreshInvalidate(router);

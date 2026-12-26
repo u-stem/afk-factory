@@ -22,7 +22,7 @@ export const RECORDED: RecordedComplexity = {
   "src/cli/run.ts": [16],
   "src/cli/service/service.ts": [41],
   "src/cli/service/update-status.ts": [21],
-  "src/client/app/app-shell.tsx": [28],
+  "src/client/app/app-shell.tsx": [27],
   "src/client/app/welcome-back-page.tsx": [16],
   "src/client/components/command-palette.tsx": [19],
   "src/client/components/text-parts.tsx": [18],

@@ -2,7 +2,6 @@ import {
   getRouteApi,
   Outlet,
   useMatch,
-  useMatchRoute,
   useNavigate,
   useRouter,
   useRouterState,
@@ -210,13 +209,17 @@ export function AppShell() {
     issues: issueIntake.checked,
     pullRequests: pullRequestReview.checked,
   });
-  const matchRoute = useMatchRoute();
   // 開いているプロダクトのページか、その設定の画面のプロダクト。
-  const productPage = matchRoute({ to: "/products/$id", fuzzy: true });
-  const pageProductId = productPageId(
-    productPage === false ? undefined : productPage.id,
-    loadedItems(products),
-  );
+  // `useMatchRoute` は使わない(理由は `useIsOnRoute` にある)。描いているマッチから読み、ID が変わったときだけ描き直す。
+  const openProductId = useRouterState({
+    select: ({ matches }) =>
+      matches.find(
+        (match) =>
+          match.routeId === "/products/$id" ||
+          match.routeId === "/products/$id/settings",
+      )?.params.id,
+  });
+  const pageProductId = productPageId(openProductId, loadedItems(products));
   // プロダクトのページの、どれかのタブを開いているか。
   const onProductItems =
     pageProductId !== undefined &&
