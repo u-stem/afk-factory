@@ -780,11 +780,20 @@ export function publicText(text: string): string {
 // 題が画像への参照だけで、除くと空になるときの、決まった題。
 const FALLBACK_TITLE = "chore: update the repository";
 
+// 種類とコロンだけの題(`docs:`、`fix(ui)!:`)。
+const TYPE_ONLY = /^\s*\w+(?:\([^()]*\))?!?:\s*$/;
+
+// 画像への参照を除いた題。種類だけが残ったら、中身がないので、空にする。参照のない題は、変えない。
+function titleWithoutImages(title: string): string {
+  const shown = withoutImageReferences(title);
+  return shown !== title && TYPE_ONLY.test(shown) ? "" : shown;
+}
+
 // GitHub に書く題。除いて空になったら、作業項目の題を使う。項目の題も、同じに除く。
 function publicTitle(context: RunContext, title: string): string {
   return (
     [title, context.item.title]
-      .map(publicText)
+      .map((text) => neutraliseClosingKeywords(titleWithoutImages(text)))
       .find((text) => text.trim() !== "") ?? FALLBACK_TITLE
   );
 }

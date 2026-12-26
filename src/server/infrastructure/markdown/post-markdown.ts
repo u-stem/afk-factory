@@ -184,8 +184,13 @@ function urlGlueEdits(
   return edits;
 }
 
-// HTML の節の中の、タグの始まりの `<` を、`&lt;` にする書き換え。節の中は、すべて生の文字として読む。
-function tagEdits(text: string, span: Span): readonly Edit[] {
+/**
+ * HTML の節の中の、タグの始まりの `<` を、`&lt;` にする書き換えを返す。節の中は、すべて生の文字として読む。
+ *
+ * @param text 節を含む文の全体。
+ * @param span 書き換える範囲。
+ */
+export function tagEdits(text: string, span: Span): readonly Edit[] {
   return [...text.slice(span.start, span.end).matchAll(TAG_START)].map(
     (match) => ({
       start: span.start + match.index,

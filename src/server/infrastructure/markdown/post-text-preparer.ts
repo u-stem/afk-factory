@@ -10,7 +10,10 @@ import {
   parseMarkdown,
   walkSpans,
 } from "@/server/infrastructure/markdown/markdown-tree";
-import { rewriteMarkdown } from "@/server/infrastructure/markdown/post-markdown";
+import {
+  rewriteMarkdown,
+  tagEdits,
+} from "@/server/infrastructure/markdown/post-markdown";
 
 // 投稿しない `suggestion` の囲みの代わりに書く文。
 const OMITTED_SUGGESTION =
@@ -19,10 +22,31 @@ const OMITTED_SUGGESTION =
 // 参照を除く間、`suggestion` の囲みの代わりに置く印。`stripHidden` が取り除く文字なので、文にはない。
 const HELD = "\u0001";
 
+// 隠れた囲みを探す回数。タグを文字にすると、後ろの読み方が変わり、別の囲みが隠れることがあるので、読み直す。ふつうの文は、1回で見つかる。
+const SHOW_ROUNDS = [1, 2, 3] as const;
+
+// `suggestion` の囲みの始まり。
+const SUGGESTION_FENCE = /(?:`{3}|~{3})[ \t]*suggestion/;
+
+// HTML のすぐ後に続く `suggestion` の囲みは、HTML の節の一部と読まれ、囲みとして見つからない。
+// 後の書き換えが、HTML のタグを文字にすると、囲みに戻る。その前に囲みを調べられるよう、隠しているタグだけを、先に文字にする。
+function showSuggestions(text: string): string {
+  const edits: Edit[] = [];
+  walkSpans(parseMarkdown(text), (node, { start, end }) => {
+    if (node.type !== "html") return true;
+    const at = text.slice(start, end).search(SUGGESTION_FENCE);
+    if (at !== -1) edits.push(...tagEdits(text, { start, end: start + at }));
+    return false;
+  });
+  return applyEdits(text, edits);
+}
+
 // 作業項目の画像への参照を除く。
 // `suggestion` の囲みの中身は、「変更を確定する」で、そのままコミットされる。一部だけを除くと、ファイルの画像を消す提案になる。
 // 参照を含む囲みは、囲みごと文に替える。含まない囲みは、囲みの外の定義で中身が変わらないよう、外して守る。
-function withoutImages(text: string): string {
+function withoutImages(written: string): string {
+  if (withoutImageReferences(written) === written) return written;
+  const text = SHOW_ROUNDS.reduce(showSuggestions, written);
   const edits: Edit[] = [];
   const held: string[] = [];
   walkSpans(parseMarkdown(text), (node, span) => {
@@ -37,8 +61,7 @@ function withoutImages(text: string): string {
     return false;
   });
   return held.reduce(
-    (written, block, index) =>
-      written.replace(`${HELD}${index}${HELD}`, () => block),
+    (rest, block, index) => rest.replace(`${HELD}${index}${HELD}`, () => block),
     withoutImageReferences(applyEdits(text, edits)),
   );
 }

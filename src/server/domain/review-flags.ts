@@ -113,6 +113,7 @@ const ANY_STATUS: readonly FileChange["status"][] = ["A", "M", "D"];
 const TEST_FILE_PATTERNS: readonly string[] = [
   "**/*.test.*",
   "**/*.spec.*",
+  "**/*.e2e.*",
   "**/__tests__/**",
 ];
 

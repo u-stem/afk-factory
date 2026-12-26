@@ -14,7 +14,6 @@ export type CodeKind = "production" | "test" | "document" | "generated";
 // `isTestFile` のほかの、テストだけが使うファイル。
 const TEST_SUPPORT_PATTERNS: readonly string[] = [
   "**/*.test-support.*",
-  "**/*.e2e.*",
   "**/*_test.go",
   "**/*_test.py",
   "**/*_test.rb",

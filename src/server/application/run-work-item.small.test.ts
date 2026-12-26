@@ -3420,6 +3420,24 @@ describe("createRunWorkItem", () => {
         expect(world.created[0]?.title).toBe(title);
       },
     );
+
+    test.each([
+      ["a type", "docs: "],
+      ["a type and a scope", "fix(ui): "],
+      ["a breaking type", "feat!: "],
+    ])(
+      "leave the title of the item when the title was only %s and a reference",
+      async (_case, type) => {
+        const world = setUp({
+          itemTitle: "Add search",
+          prText: { title: `${type}${ADDRESS}`, body: "Text" },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.title).toBe("Add search");
+      },
+    );
   });
 
   describe("pull request text scan", () => {

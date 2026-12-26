@@ -101,6 +101,31 @@ describe("preparePostText", () => {
     ).toBe(`${block}\n\n${OMITTED_SUGGESTION}`);
   });
 
+  test.each([
+    ["tags", "<details>\n<summary>Fix</summary>"],
+    ["a comment", "<!-- fix -->"],
+    ["an open comment", "<!-- fix"],
+    ["a paragraph", "<p>\nFix"],
+  ])(
+    "replaces a suggestion block with an image right after %s",
+    (_case, html) => {
+      const written = text(
+        `${html}\n\`\`\`suggestion\nThe screen ![shot](${ADDRESS}) is shown\n\`\`\`\n</details>`,
+      );
+      expect([
+        written.includes(OMITTED_SUGGESTION),
+        written.includes("```"),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  test("keeps a suggestion block without an image right after a tag, when the text around it has one", () => {
+    const block = "```suggestion\nSee [shot].\n```";
+    expect(
+      text(`<details>\n${block}\n</details>\n\n[shot]: ${ADDRESS}`),
+    ).toContain(block);
+  });
+
   test("removes an image from a title that looks like a suggestion block", () => {
     expect(
       preparePostText(`\`\`\`suggestion\na ${ADDRESS}\n\`\`\``, names, "inline")

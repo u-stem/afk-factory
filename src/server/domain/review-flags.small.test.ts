@@ -124,6 +124,7 @@ describe("reviewFlags", () => {
   test.each([
     ["test", "src/a.test.ts"],
     ["spec", "src/a.spec.tsx"],
+    ["e2e", "e2e/interactions/a.e2e.ts"],
     ["__tests__", "src/__tests__/a.ts"],
   ])("flags a deleted test file (%s)", (_case, path) => {
     expect(reviewFlags([deleted(path)], [], [], NO_CLOSING)).toEqual([
@@ -236,6 +237,7 @@ describe("reviewFlags", () => {
   test.each([
     ["test", "src/a.test.ts"],
     ["spec", "src/a.spec.tsx"],
+    ["e2e", "e2e/interactions/a.e2e.ts"],
     ["__tests__", "src/__tests__/a.ts"],
   ])("flags a test file that lost a line (%s)", (_case, path) => {
     expect(reviewFlags([modified(path, 2)], [], [], NO_CLOSING)).toEqual([
