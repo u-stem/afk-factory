@@ -47,7 +47,7 @@ function source(
 
 const TEXT: AuditFindingText = {
   title: "【中】差分が渡っていない",
-  body: "防げた段: レビュー\n直す所: ファクトリーの仕組み\n改善案: #3\n\n差分を渡す。",
+  body: "防げた段: レビュー\n直す所: ファクトリーの仕組み\n改善案: AFK-3\n\n差分を渡す。",
 };
 
 // `text` が null なら、報告から指摘の文を読めなかったものとして渡す。
@@ -179,13 +179,13 @@ describe("auditProposalDraft", () => {
 
   test("names the audit and the pull request of a finding", () => {
     expect(draftOf([sighting()]).description).toContain(
-      "### 監査 #41（acme/web#7）",
+      "### 監査 AFK-41（acme/web#7）",
     );
   });
 
   test("names only the audit when the pull request is unknown", () => {
     expect(draftOf([sighting({ pullRequest: null })]).description).toContain(
-      "### 監査 #41\n",
+      "### 監査 AFK-41\n",
     );
   });
 
@@ -197,7 +197,7 @@ describe("auditProposalDraft", () => {
 
   test("keeps the empty lines of a body inside the quote", () => {
     expect(draftOf([sighting()]).description).toContain(
-      "> 改善案: #3\n>\n> 差分を渡す。",
+      "> 改善案: AFK-3\n>\n> 差分を渡す。",
     );
   });
 
@@ -231,8 +231,8 @@ describe("auditProposalDraft", () => {
     ]);
 
     expect(
-      draft.description.indexOf("監査 #20") <
-        draft.description.indexOf("監査 #10"),
+      draft.description.indexOf("監査 AFK-20") <
+        draft.description.indexOf("監査 AFK-10"),
     ).toBe(true);
   });
 
@@ -286,7 +286,7 @@ describe("auditProposalDraft", () => {
   test("leaves out a title that is empty", () => {
     const draft = draftOf([sighting()], { title: "", body: "c" });
 
-    expect(draft.description).toContain("### 監査 #41（acme/web#7）\n\n> c");
+    expect(draft.description).toContain("### 監査 AFK-41（acme/web#7）\n\n> c");
   });
 
   test("removes hidden HTML from a finding", () => {
@@ -367,7 +367,7 @@ describe("auditProposalDraft", () => {
     );
     const long = LONG;
 
-    expect(draftOf(sightings, long).description).toContain("### 監査 #3");
+    expect(draftOf(sightings, long).description).toContain("### 監査 AFK-3");
   });
 
   test("writes no findings for a proposal that nothing raised", () => {

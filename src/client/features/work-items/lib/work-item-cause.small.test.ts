@@ -188,12 +188,13 @@ describe("matchesCauseSearch", () => {
   });
 
   test("writes the number, the title and the status", () => {
-    expect(TEXT).toBe("#16 Login Error 完了");
+    expect(TEXT).toBe("AFK-16 Login Error 完了");
   });
 
   test.each([
     ["the number", "16"],
     ["the number with the hash", "#16"],
+    ["the number as the screen shows it", "AFK-16"],
     ["the title in another case", "login"],
     ["the status", "完了"],
     ["every word", "login error"],
@@ -241,7 +242,7 @@ describe("withChosenCause", () => {
 describe("causeSearchText for a row without status", () => {
   test("lists the number and the title only", () => {
     expect(causeSearchText({ id: "old", number: 1, title: "Old" })).toBe(
-      "#1 Old",
+      "AFK-1 Old",
     );
   });
 });

@@ -15,7 +15,7 @@ describe("reviewHandoffLine", () => {
   test("says how many findings went into which item", () => {
     expect(
       reviewHandoffLine({ outcome: "handed_off", findingCount: 3 }, ORIGIN),
-    ).toBe("指摘3件を #18 の修正に渡しました");
+    ).toBe("指摘3件を AFK-18 の修正に渡しました");
   });
 
   test("says that a review stopped without running the code when its findings went on", () => {
@@ -24,7 +24,7 @@ describe("reviewHandoffLine", () => {
         stopped: true,
       }),
     ).toBe(
-      "レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました",
+      "レビューはコードを動かさずに止まりましたが、指摘3件を AFK-18 の修正に渡しました",
     );
   });
 
@@ -70,7 +70,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "not_current_pull_request",
-      "指摘2件は #18 の今の PR のレビューではなかったので渡していません",
+      "指摘2件は AFK-18 の今の PR のレビューではなかったので渡していません",
     ],
     [
       "untrusted_chain",
@@ -90,7 +90,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "origin_not_in_review",
-      "指摘2件は #18 が完了か中止か失敗になったので渡していません",
+      "指摘2件は AFK-18 が完了か中止か失敗になったので渡していません",
     ],
     [
       "pull_request_unreadable",
@@ -147,7 +147,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "nits_fixed", reviewOff: false, waiting: null },
       }),
     ).toBe(
-      `指摘2件を #${ORIGIN.number} の修正に渡しました。軽い直しだけだったので修正の後の再レビューは省きました`,
+      `指摘2件を AFK-${ORIGIN.number} の修正に渡しました。軽い直しだけだったので修正の後の再レビューは省きました`,
     );
   });
 
@@ -157,7 +157,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "started", reviewOff: false, waiting: null },
       }),
     ).toBe(
-      "指摘3件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+      "指摘3件を AFK-18 の修正に渡しました。修正の後にもう一度レビューを始めました",
     );
   });
 
@@ -167,7 +167,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "pending", reviewOff: false, waiting: null },
       }),
     ).toBe(
-      "指摘3件を #18 の修正に渡しました。修正が push されました。もう一度レビューするのを待っています",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されました。もう一度レビューするのを待っています",
     );
   });
 
@@ -181,7 +181,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘3件を #18 の修正に渡しました。修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています",
     );
   });
 
@@ -195,7 +195,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘3件を #18 の修正に渡しました。修正が push されました。PR の承認と自動マージを読めるまでもう一度レビューするのを待っています",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されました。PR の承認と自動マージを読めるまでもう一度レビューするのを待っています",
     );
   });
 
@@ -209,7 +209,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘3件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
     );
   });
 
@@ -219,7 +219,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "pending", reviewOff: true, waiting: null },
       }),
     ).toBe(
-      "指摘3件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+      "指摘3件を AFK-18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
     );
   });
 
@@ -238,7 +238,7 @@ describe("reviewHandoffLine after a fix", () => {
     ],
     [
       "origin_ended",
-      "#18 が完了か中止か失敗になったので修正の後の再レビューは始めていません",
+      "AFK-18 が完了か中止か失敗になったので修正の後の再レビューは始めていません",
     ],
     [
       "window_expired",
@@ -274,7 +274,7 @@ describe("reviewHandoffLine after a fix", () => {
       reviewHandoffLine(HANDED, ORIGIN, {
         fixRereview: { outcome, reviewOff: false, waiting: null },
       }),
-    ).toBe(`指摘3件を #18 の修正に渡しました。${expected}`);
+    ).toBe(`指摘3件を AFK-18 の修正に渡しました。${expected}`);
   });
 
   test("says nothing more for a hand-off from before the feature", () => {
@@ -286,7 +286,7 @@ describe("reviewHandoffLine after a fix", () => {
           waiting: null,
         },
       }),
-    ).toBe("指摘3件を #18 の修正に渡しました");
+    ).toBe("指摘3件を AFK-18 の修正に渡しました");
   });
 
   test("has a sentence for every reason that the server records, except the one that says nothing", () => {
@@ -294,7 +294,7 @@ describe("reviewHandoffLine after a fix", () => {
       (outcome) =>
         reviewHandoffLine(HANDED, ORIGIN, {
           fixRereview: { outcome, reviewOff: false, waiting: null },
-        }) === "指摘3件を #18 の修正に渡しました",
+        }) === "指摘3件を AFK-18 の修正に渡しました",
     );
 
     expect(silent).toEqual(["before_fix_rereview"]);
@@ -350,7 +350,7 @@ describe("runHandoffLine", () => {
         ORIGIN,
       ),
     ).toBe(
-      "レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました",
+      "レビューはコードを動かさずに止まりましたが、指摘3件を AFK-18 の修正に渡しました",
     );
   });
 
@@ -379,6 +379,6 @@ describe("runHandoffLine", () => {
         },
         ORIGIN,
       ),
-    ).toBe("指摘3件を #18 の修正に渡しました");
+    ).toBe("指摘3件を AFK-18 の修正に渡しました");
   });
 });

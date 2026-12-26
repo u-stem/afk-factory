@@ -32,7 +32,6 @@ import {
 } from "@/client/features/away/lib/away-time";
 import { StatusLabel } from "@/client/features/work-items/components/kind-status-label";
 import { EmptyState } from "@/client/features/work-items/components/work-item-list-empty";
-import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { EASE_OUT, ROW_PRESENCE } from "@/client/lib/motion";
@@ -41,6 +40,7 @@ import { cn } from "@/client/lib/utils";
 import type { AwaySummary } from "@/shared/api-types";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { riskLine } from "@/shared/risk-tier-text";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 「進んだこと」を、広げる前に出す件数。
 const PROGRESS_SHOWN = 5;
@@ -250,7 +250,7 @@ function Row({
           <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">
             {columns !== undefined && (
               <span className="shrink-0 tabular-nums">
-                {formatWorkItemNumber(columns.number)}
+                {workItemRef(columns.number)}
               </span>
             )}
             <span className="shrink-0">{lead}</span>
@@ -261,8 +261,8 @@ function Row({
         </div>
         {columns !== undefined && (
           <>
-            <span className="hidden w-12 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
-              {formatWorkItemNumber(columns.number)}
+            <span className="hidden w-17 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
+              {workItemRef(columns.number)}
             </span>
             <span className="hidden w-24 shrink-0 text-[13px] text-muted-foreground @md:flex">
               {columns.product !== null && (

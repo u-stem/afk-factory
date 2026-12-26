@@ -1,5 +1,6 @@
 // ⌘K の作業項目の検索の、当て方と並べ方。決まりは docs/ui/sidebar.md の「コマンドパレット」にある。
 import { SEARCH_MAX_LENGTH } from "@/shared/server-limits";
+import { workItemDigits } from "@/shared/work-item-ref";
 
 /** 検索の結果として出す件数の上限。 */
 export const SEARCH_RESULT_LIMIT = 8;
@@ -18,7 +19,7 @@ function termsOf(query: string) {
     .filter((word) => word !== "")
     .map((text) => ({
       text: foldAscii(text),
-      digits: /^#?(\d+)$/.exec(text.normalize("NFKC"))?.[1] ?? null,
+      digits: workItemDigits(text.normalize("NFKC")) ?? null,
     }));
 }
 

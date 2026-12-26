@@ -43,7 +43,7 @@ describe("afkctl open", () => {
 
     expect([result.code, result.stdout, opened]).toEqual([
       0,
-      "#16 「ログインを直す」の画面をブラウザで開きました。\n",
+      "AFK-16 「ログインを直す」の画面をブラウザで開きました。\n",
       [`http://127.0.0.1:23500/items/${ITEM.id}#sign-in=once`],
     ]);
   });

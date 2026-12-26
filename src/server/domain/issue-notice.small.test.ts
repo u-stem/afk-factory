@@ -23,7 +23,7 @@ describe("addedNoticeText", () => {
   });
 
   test("tells the number of the work item", () => {
-    expect(addedNoticeText(27)).toContain("作業項目 27 として");
+    expect(addedNoticeText(27)).toContain("作業項目 AFK-27 として");
   });
 
   test("does not write the number with a hash that GitHub would link", () => {
@@ -45,7 +45,7 @@ describe("addedNoticeText", () => {
   test("is the marker and three lines", () => {
     expect(addedNoticeText(27).split("\n")).toEqual([
       FACTORY_POST_MARKER,
-      "AFK Factory がこの Issue を作業項目 27 として足しました。",
+      "AFK Factory がこの Issue を作業項目 AFK-27 として足しました。",
       "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
       "作業項目には自動では反映しません。",
     ]);

@@ -9,6 +9,7 @@
 import type { ChangeRequestStop, WorkItemStatus } from "@/shared/api-types";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
 import { changeRequestWaitText } from "@/shared/run-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /**
  * 文を決めるのに読む、作業項目の詳細。詳細の API の応答の一部である。
@@ -64,12 +65,12 @@ export const MERGED_QUEUED_TEXT =
 
 /** ラベルの付け直しで、レビューを1回目として数え直すことの文。元の項目の番号を入れる。 */
 export function relabelCountText(origin: number): string {
-  return `ラベルの付け直しは、新しい1回目のレビューとして数えます。Q だけの指摘でも、#${origin} の修正に渡す対象になります`;
+  return `ラベルの付け直しは、新しい1回目のレビューとして数えます。Q だけの指摘でも、${workItemRef(origin)} の修正に渡す対象になります`;
 }
 
 /** 最後まで終えていないレビューの指摘を、渡さないことの文。元の項目の番号を入れる。 */
 export function incompleteReportText(origin: number): string {
-  return `レビューを最後まで終えていないので、指摘は渡していません。修正するなら、#${origin} に修正依頼を出してください`;
+  return `レビューを最後まで終えていないので、指摘は渡していません。修正するなら、${workItemRef(origin)} に修正依頼を出してください`;
 }
 
 // 並んでいる依頼がいつ始まるかの文。更新を待つ間は、知らせの帯と同じ文で、待っていることを言う。

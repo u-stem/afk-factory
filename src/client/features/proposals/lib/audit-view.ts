@@ -8,6 +8,7 @@ import {
 } from "@/shared/audit-proposal-text";
 import { formatDate, formatDateTime } from "@/shared/date-format";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /**
  * 案が1件もないときに、一覧の代わりに出す文を決める。
@@ -167,7 +168,10 @@ export function evidenceLines(
   timeZone: string | undefined,
 ): readonly EvidenceLine[] {
   return proposal.evidence.map((line) => ({
-    audit: { id: line.workItemId, text: `監査 #${line.workItemNumber}` },
+    audit: {
+      id: line.workItemId,
+      text: `監査 ${workItemRef(line.workItemNumber)}`,
+    },
     pullRequest: pullRequestView(line.pullRequest),
     severity: `重さ ${AUDIT_SEVERITY_LABELS[line.severity]}`,
     fixTarget: `直す所 ${line.fixTarget}`,
@@ -217,7 +221,7 @@ export function createdItemText(
   proposalNumber: number,
   itemNumber: number,
 ): string {
-  return `案 #${proposalNumber} の作業項目 #${itemNumber} を作りました。`;
+  return `案 #${proposalNumber} の作業項目 ${workItemRef(itemNumber)} を作りました。`;
 }
 
 /** 作業項目の下書きを作れなかったときに、エラーのトーストで知らせる文。 */
@@ -273,7 +277,7 @@ export function proposalAction(input: {
       ? null
       : {
           id: input.workItem.id,
-          number: `#${input.workItem.number}`,
+          number: workItemRef(input.workItem.number),
           status: STATUS_LABELS[input.workItem.status],
         };
   const addable = input.workItem === null || input.recurred;

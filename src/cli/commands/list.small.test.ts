@@ -41,10 +41,10 @@ describe("afkctl list", () => {
       0,
       [
         "失敗 1",
-        "  #1  機能  壊れた  ストア  12月4日",
+        "  AFK-1  機能  壊れた  ストア  12月4日",
         "",
         "着手待ち 1  上から順に着手します",
-        "  #2  機能  待つ            12月4日",
+        "  AFK-2  機能  待つ            12月4日",
         "",
       ].join("\n"),
     ]);
@@ -58,7 +58,7 @@ describe("afkctl list", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      expect.stringContaining("#2  機能  待つ"),
+      expect.stringContaining("AFK-2  機能  待つ"),
     ]);
   });
 
@@ -94,9 +94,9 @@ describe("afkctl list", () => {
     expect(result.stdout).toBe(
       [
         "確認待ち 2",
-        "  #4  機能  調べた  12月4日",
-        "            調査の結果が出ました",
-        "  #3  機能  直した  12月4日",
+        "  AFK-4  機能  調べた  12月4日",
+        "               調査の結果が出ました",
+        "  AFK-3  機能  直した  12月4日",
         "",
       ].join("\n"),
     );
@@ -253,7 +253,7 @@ describe("afkctl list", () => {
       "GET /api/work-items/done?limit=10": json(page),
     });
 
-    expect(result.stdout).toBe("#9  完了  終わった  12月5日\n");
+    expect(result.stdout).toBe("AFK-9  完了  終わった  12月5日\n");
   });
 
   test("narrows the finished items by the product on the server", async () => {
@@ -336,7 +336,7 @@ describe("afkctl list", () => {
       "GET /api/work-items/done?limit=1000": json(page),
     });
 
-    expect(result.stdout).toBe("#9  完了  終わった  12月5日\n");
+    expect(result.stdout).toBe("AFK-9  完了  終わった  12月5日\n");
   });
 
   test("says that no finished item has the status", async () => {

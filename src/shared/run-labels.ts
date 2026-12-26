@@ -59,6 +59,7 @@ import {
   isDecisionPauseReason,
 } from "@/shared/run-failure-text";
 import { startAfterText } from "@/shared/start-after-text";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
@@ -997,18 +998,19 @@ const FINDING_FIX_WAIT_ROW_TEXTS = {
 } as const satisfies Record<FindingFixWait, string>;
 
 function originFixWaitText(origin: number): string {
-  return `#${origin} の修正を待っています`;
+  return `${workItemRef(origin)} の修正を待っています`;
 }
 
 // 待っている相手の元の項目が分かるときの、同じ行の文。相手の番号を入れて、どの作業項目を待っているかを言う。
 // 使用率と利用の上限の待ちは、ファクトリー全体の待ちなので、相手を言わない。再レビューの待ちは、レビューの項目自身の待ちなので、相手を言わない。
 // 更新の待ちは短いので、行の文は替えず、枠の待ちと同じにする。更新を待つことは、詳細の知らせの帯が言う。
 const FINDING_FIX_WAIT_ORIGIN_ROW_TEXTS = {
-  handoff_pending: (origin) => `指摘を #${origin} の修正に渡すのを待っています`,
+  handoff_pending: (origin) =>
+    `指摘を ${workItemRef(origin)} の修正に渡すのを待っています`,
   fix_queued: originFixWaitText,
   fix_update_hold: originFixWaitText,
   fix_update_pending: originFixWaitText,
-  fix_running: (origin) => `#${origin} で指摘を直しています`,
+  fix_running: (origin) => `${workItemRef(origin)} で指摘を直しています`,
 } as const satisfies Partial<
   Record<FindingFixWait, (origin: number) => string>
 >;
@@ -1032,15 +1034,15 @@ function findingFixWaitRowText(
 }
 
 function reviewWaitText(review: number): string {
-  return `#${review} のレビューを待っています`;
+  return `${workItemRef(review)} のレビューを待っています`;
 }
 
 function handoffWaitText(review: number): string {
-  return `#${review} の指摘を修正に渡すのを待っています`;
+  return `${workItemRef(review)} の指摘を修正に渡すのを待っています`;
 }
 
 function rereviewWaitText(review: number): string {
-  return `#${review} の再レビューを待っています`;
+  return `${workItemRef(review)} の再レビューを待っています`;
 }
 
 // PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、PR の番号の後ろに添える文。
@@ -1048,7 +1050,7 @@ function rereviewWaitText(review: number): string {
 // レビューの項目の行と言い回しをそろえ、番号は、レビューの項目のものを言う。
 // 指摘の修正の段階は、この項目自身の修正なので、番号を言わない。
 const REVIEW_WAIT_ROW_TEXTS = {
-  reviewing: (review) => `#${review} でレビューしています`,
+  reviewing: (review) => `${workItemRef(review)} でレビューしています`,
   review_queued: reviewWaitText,
   handoff_pending: handoffWaitText,
   fix_queued: () => FINDING_FIX_WAIT_ROW_TEXTS.fix_queued,
@@ -1061,10 +1063,12 @@ const REVIEW_WAIT_ROW_TEXTS = {
   rereview_undecided: rereviewWaitText,
   handoff_undecided: handoffWaitText,
   review_blocked: reviewWaitText,
-  review_paused: (review) => `#${review} のレビューの再開を待っています`,
+  review_paused: (review) =>
+    `${workItemRef(review)} のレビューの再開を待っています`,
   review_awaiting_input: (review) =>
-    `#${review} のレビューの続きを待っています`,
-  review_post_pending: (review) => `#${review} のレビューの投稿を待っています`,
+    `${workItemRef(review)} のレビューの続きを待っています`,
+  review_post_pending: (review) =>
+    `${workItemRef(review)} のレビューの投稿を待っています`,
 } as const satisfies Record<
   Exclude<FactoryWait["reason"], "change_request_queued" | "ci_repairing">,
   (review: number) => string

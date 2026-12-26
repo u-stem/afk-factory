@@ -108,7 +108,7 @@ describe("createDefectForm", () => {
 
   test("tells whose finding it was and that the quote has to be read", () => {
     expect(findingSeedDescription(12)).toBe(
-      "監査 #12 の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。",
+      "監査 AFK-12 の指摘をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。",
     );
   });
 });

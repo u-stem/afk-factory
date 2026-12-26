@@ -219,7 +219,7 @@ describe("afkctl audits accept, dismiss and reopen", () => {
     });
 
     expect(result.stdout).toBe(
-      "案 #3 の扱いを「対応する」にしました。\n案 #3 の作業項目 #94 を作りました。\n",
+      "案 #3 の扱いを「対応する」にしました。\n案 #3 の作業項目 AFK-94 を作りました。\n",
     );
   });
 

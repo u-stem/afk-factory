@@ -36,6 +36,7 @@ import {
   PUSH_WAITING_TEXT,
 } from "@/shared/run-failure-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 type ActionCopy = {
   readonly summary: string;
@@ -326,7 +327,7 @@ async function runMove(args: ParsedArgs, context: Context): Promise<void> {
     context,
     anchor === undefined
       ? `${nameOf(item)}を先頭に移しました。`
-      : `${nameOf(item)}を #${anchor.number} の後ろに移しました。`,
+      : `${nameOf(item)}を ${workItemRef(anchor.number)} の後ろに移しました。`,
   );
 }
 
@@ -346,7 +347,7 @@ export const moveCommand: CommandSpec = {
   },
   examples: [
     ["afkctl move 16 --top", "先頭に置く"],
-    ["afkctl move 16 --after 12", "#12 のすぐ後ろに置く"],
+    ["afkctl move 16 --after 12", "AFK-12 のすぐ後ろに置く"],
   ],
   run: runMove,
 };

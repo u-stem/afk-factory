@@ -3,6 +3,7 @@ import {
   docHeadingAnchor,
   splitDocSections,
 } from "@/server/domain/doc-sections";
+import { workItemDigits } from "@/server/domain/work-item-ref";
 
 /**
  * アシスタントの上限。設定にはしない。
@@ -170,14 +171,18 @@ type SourceReference =
 const DOC_REFERENCE = /^(?:docs\/)?guide\/([\w-]+)\.md(?:#(.+))?$/;
 
 // 根拠の区切り。見出しも「、」を含むので、次の根拠の頭の前だけで分ける。
-const REFERENCE_SEPARATOR = /[,、](?=[\s*_`]*(?:(?:docs\/)?guide\/|#\d))/;
+const REFERENCE_SEPARATOR =
+  /[,、](?=[\s*_`]*(?:(?:docs\/)?guide\/|(?:#|AFK-)\d))/i;
 
-const ITEM_REFERENCE = /^#(\d{1,9})$/;
+// 番号の桁の上限。これより長い数字は、項目の番号ではない。
+const ITEM_DIGITS_MAX = 9;
 
 function referenceOf(text: string): SourceReference | undefined {
   const trimmed = text.replace(/^[\s*_`]+|[\s*_`]+$/g, "");
-  const item = ITEM_REFERENCE.exec(trimmed);
-  if (item !== null) return { type: "work_item", number: Number(item[1]) };
+  const digits = workItemDigits(trimmed);
+  if (digits !== undefined && digits.length <= ITEM_DIGITS_MAX) {
+    return { type: "work_item", number: Number(digits) };
+  }
   const [, page, heading] = DOC_REFERENCE.exec(trimmed) ?? [];
   if (page === undefined) return undefined;
   return { type: "doc", page, heading: heading ?? null };

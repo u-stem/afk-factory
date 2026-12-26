@@ -115,7 +115,7 @@ const run = (args: readonly string[], stdin?: string) =>
 // 項目を足して、その番号を返す。
 async function addItem(title: string, ...options: string[]): Promise<number> {
   const added = await run(["add", title, ...options]);
-  const number = /^#(\d+) /.exec(added.stdout)?.[1];
+  const number = /^AFK-(\d+) /.exec(added.stdout)?.[1];
   if (number === undefined) {
     throw new Error(`The item was not added:\n${added.stdout}${added.stderr}`);
   }
@@ -135,7 +135,7 @@ describe("afkctl against a real server", () => {
     expect([added.code, added.stdout]).toEqual([
       0,
       expect.stringMatching(
-        /^#\d+ 「ログインを直す」を追加しました（不具合、着手待ち）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
+        /^AFK-\d+ 「ログインを直す」を追加しました（不具合、着手待ち）。\n実装の前に: 書く文書を、着手の前にファクトリーが選びます（自分で選ぶには: afkctl edit \d+ --pattern <パターン>）\n画面: http:\/\/127\.0\.0\.1:\d+\/items\/[0-9a-f-]{36}\n$/,
       ),
     ]);
   });
@@ -145,7 +145,7 @@ describe("afkctl against a real server", () => {
 
     const shown = await run(["show", String(number)]);
 
-    expect(shown.stdout.split("\n")[0]).toBe(`#${number}  見せる項目`);
+    expect(shown.stdout.split("\n")[0]).toBe(`AFK-${number}  見せる項目`);
   });
 
   test("lists an item that was added", async () => {
@@ -246,7 +246,7 @@ describe("afkctl against a real server", () => {
 
     expect([restored.code, restored.stdout]).toEqual([
       0,
-      `#${number} 「消して戻す項目」を元に戻しました。\n`,
+      `AFK-${number} 「消して戻す項目」を元に戻しました。\n`,
     ]);
   });
 
@@ -374,7 +374,7 @@ describe("the description of afkctl against a real server", () => {
       ["add", "標準入力の説明", "--description-file", "-"],
       "標準入力から\n",
     );
-    const number = Number(/^#(\d+) /.exec(added.stdout)?.[1]);
+    const number = Number(/^AFK-(\d+) /.exec(added.stdout)?.[1]);
 
     expect((await itemOf(number)).description).toBe("標準入力から\n");
   });

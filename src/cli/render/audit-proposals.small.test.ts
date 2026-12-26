@@ -181,13 +181,13 @@ describe("renderAuditProposalEvidence", () => {
 
   test("lists the audits that raised it with the pull request, the weight and the target", () => {
     expect(evidence(0).slice(3)).toEqual([
-      "監査 #41  acme/web#7  中    ファクトリーの仕組み  12月3日 10:00",
-      "監査 #38  —           軽微  両方                  12月1日 10:00",
+      "監査 AFK-41  acme/web#7  中    ファクトリーの仕組み  12月3日 10:00",
+      "監査 AFK-38  —           軽微  両方                  12月1日 10:00",
     ]);
   });
 
   test("names the work item that was added from the proposal, with its status", () => {
-    expect(evidence(1)[2]).toBe("作業項目: #93 着手待ち");
+    expect(evidence(1)[2]).toBe("作業項目: AFK-93 着手待ち");
   });
 
   test("says on the line of the work item that the proposal came again after it was done", () => {
@@ -198,7 +198,7 @@ describe("renderAuditProposalEvidence", () => {
       PLAIN,
     );
 
-    expect(lines[2]).toBe("作業項目: #93 着手待ち　完了後に再発");
+    expect(lines[2]).toBe("作業項目: AFK-93 着手待ち　完了後に再発");
   });
 
   test("leaves out the line of the work item when none was added", () => {

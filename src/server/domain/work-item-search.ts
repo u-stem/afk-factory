@@ -6,16 +6,15 @@
  * 2つが揃っていることは、`work-item-search-server-parity.medium.test.ts` が確かめる。
  */
 
+import { workItemDigits } from "@/server/domain/work-item-ref";
+
 /** 探す語の1つ。項目は、すべての語に当たるときに当たる。 */
 export type SearchTerm = {
   /** 題の部分と比べる語。打ったままの文字。 */
   readonly text: string;
-  /** 番号の形の語(`143` か `#143`)の数字。番号の前方と比べる。番号の形でなければ null。 */
+  /** 番号の形の語(`143`、`#143`、`AFK-143`)の数字。番号の前方と比べる。番号の形でなければ null。 */
   readonly digits: string | null;
 };
-
-// 日本語の入力のままでも番号を打てるよう、全角の `＃` と数字は、半角に直してから見る。
-const NUMBER_WORD = /^#?(\d+)$/;
 
 /**
  * 打った文を、探す語に分ける。空白(全角を含む)で区切る。
@@ -29,6 +28,7 @@ export function searchTermsOf(query: string): readonly SearchTerm[] {
     .filter((word) => word !== "")
     .map((text) => ({
       text,
-      digits: NUMBER_WORD.exec(text.normalize("NFKC"))?.[1] ?? null,
+      // 日本語の入力のままでも番号を打てるよう、全角の `＃` と英数字は、半角に直してから見る。
+      digits: workItemDigits(text.normalize("NFKC")) ?? null,
     }));
 }

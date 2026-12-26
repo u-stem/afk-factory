@@ -99,14 +99,14 @@ describe("renderUnfinished", () => {
 
     expect(unfinished(list, [], PLAIN)).toEqual([
       "失敗 1",
-      "   #1  機能    壊れた項目  12月4日",
-      "               検証が通りませんでした",
+      "   AFK-1  機能    壊れた項目  12月4日",
+      "                  検証が通りませんでした",
       "",
       "着手待ち 1  上から順に着手します",
-      "   #3  機能    待つ項目    12月4日",
+      "   AFK-3  機能    待つ項目    12月4日",
       "",
       "保留 1  着手されません",
-      "  #12  不具合  保留の項目  12月4日",
+      "  AFK-12  不具合  保留の項目  12月4日",
     ]);
   });
 
@@ -133,13 +133,13 @@ describe("renderUnfinished", () => {
 
     expect(unfinished(list, [], PLAIN)).toEqual([
       "着手待ち 1  上から順に着手します",
-      "  #3  機能  待つ項目  12月4日",
+      "  AFK-3  機能  待つ項目  12月4日",
       "",
       "予約 2",
-      "  #5  機能  先の項目  12月4日",
-      "            12月23日 9:00 から",
-      "  #4  機能  後の項目  12月4日",
-      "            12月24日 17:00 から",
+      "  AFK-5  機能  先の項目  12月4日",
+      "               12月23日 9:00 から",
+      "  AFK-4  機能  後の項目  12月4日",
+      "               12月24日 17:00 から",
     ]);
   });
 
@@ -288,7 +288,7 @@ describe("renderUnfinished", () => {
       }),
     ).toEqual([
       "着手待ち 1  自動進行が切れているため着手されません",
-      "  #1  機能  a  12月4日",
+      "  AFK-1  機能  a  12月4日",
     ]);
   });
 
@@ -332,8 +332,8 @@ describe("renderUnfinished", () => {
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
       "着手待ち 2  上から順に着手します",
-      "  #1  機能  a  ストア  12月4日",
-      "  #2  機能  b          12月4日",
+      "  AFK-1  機能  a  ストア  12月4日",
+      "  AFK-2  機能  b          12月4日",
     ]);
   });
 
@@ -349,8 +349,8 @@ describe("renderUnfinished", () => {
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
       "着手待ち 2  上から順に着手します",
-      "  #1  機能  a  ストア  12月4日",
-      "  #2  機能  b          12月4日",
+      "  AFK-1  機能  a  ストア  12月4日",
+      "  AFK-2  機能  b          12月4日",
     ]);
   });
 
@@ -430,7 +430,7 @@ describe("renderUnfinished", () => {
 
     const lines = unfinished(list, [], { ...PLAIN, width: 40 }, undefined);
 
-    expect(lines[1]).toBe("  #1  機能  とても長いタイトル…  12月4日");
+    expect(lines[1]).toBe("  AFK-1  機能  とても長いタイ…   12月4日");
   });
 
   test("tells that there are no items", () => {
@@ -469,7 +469,7 @@ describe("renderUnfinished", () => {
 
     expect(lines.slice(0, 2)).toEqual([
       "\u001b[31m✗\u001b[39m \u001b[1m失敗\u001b[22m \u001b[2m1\u001b[22m",
-      "  \u001b[2m#1\u001b[22m  機能  a  \u001b[2m12月4日\u001b[22m",
+      "  \u001b[2mAFK-1\u001b[22m  機能  a  \u001b[2m12月4日\u001b[22m",
     ]);
   });
 });
@@ -495,8 +495,8 @@ describe("renderFinished", () => {
     };
 
     expect(finished(page, [], PLAIN)).toEqual([
-      "#5  完了  終わった  12月5日",
-      "#4  中止  やめた",
+      "AFK-5  完了  終わった  12月5日",
+      "AFK-4  中止  やめた",
     ]);
   });
 
@@ -509,10 +509,9 @@ describe("renderFinished", () => {
       hasMore: false,
     };
 
-    expect(finished(page, [], MARKED).map((line) => line.slice(4, 8))).toEqual([
-      "✓ 完了",
-      "- 中止",
-    ]);
+    expect(finished(page, [], MARKED).map((line) => line.slice(7, 11))).toEqual(
+      ["✓ 完了", "- 中止"],
+    );
   });
 
   test("paints the marks of the finished items and leaves the label plain", () => {

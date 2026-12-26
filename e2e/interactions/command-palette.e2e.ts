@@ -65,7 +65,7 @@ test("a finished item is found by its number and opened with Enter", async ({
   // 番号は見本を足す順で決まるので、題で引いた行から読む。
   await input.fill(FINISHED_TITLE);
   await expect(found).toHaveCount(1);
-  const number = /#\d+/.exec((await found.textContent()) ?? "")?.[0] ?? "";
+  const number = /AFK-\d+/.exec((await found.textContent()) ?? "")?.[0] ?? "";
 
   await input.fill(number);
   await expect(found.first()).toContainText(FINISHED_TITLE);

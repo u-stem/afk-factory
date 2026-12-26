@@ -36,7 +36,7 @@ test("the menu asks for an audit, then opens the audit from the same place", asy
   ).toBeVisible();
   // 監査の見出しの上から、元の項目へ戻れる。
   await page
-    .getByRole("link", { name: /^#\d+$/ })
+    .getByRole("link", { name: /^AFK-\d+$/ })
     .first()
     .click();
   await expect(

@@ -109,7 +109,7 @@ describe("factoryStatusPart", () => {
           },
         ],
       },
-      "- 人の出番として知らせていること（PR の確認待ちは、ここになくても人の出番である）:\n  - #9「検索?を直す」: 作業が止まり入力を待っています",
+      "- 人の出番として知らせていること（PR の確認待ちは、ここになくても人の出番である）:\n  - AFK-9「検索?を直す」: 作業が止まり入力を待っています",
     ],
     [
       "a cause that is not about one work item",
@@ -248,7 +248,7 @@ describe("openWorkItemsPart", () => {
       "確認待ち: ファクトリーが進めるのを待っています（人の番ではない）",
     ],
   ])("writes %s", (_case, overrides, line) => {
-    expect(listedText(overrides)).toBe(`- #9「検索」 不具合、${line}`);
+    expect(listedText(overrides)).toBe(`- AFK-9「検索」 不具合、${line}`);
   });
 
   test("says that there is none", () => {
@@ -262,7 +262,7 @@ describe("openWorkItemsPart", () => {
     );
 
     expect(openWorkItemsPart(items).text.split("\n").slice(-2)).toEqual([
-      "- #9「検索」 不具合、着手待ち",
+      "- AFK-9「検索」 不具合、着手待ち",
       "ほか2件",
     ]);
   });
@@ -316,7 +316,7 @@ describe("workItemParts", () => {
       {
         label: "work-item",
         text: [
-          "- 項目: #9「検索」",
+          "- 項目: AFK-9「検索」",
           "- 種別: 機能",
           "- 状態: 着手待ち",
           "- リポジトリ: 未定",
@@ -453,7 +453,7 @@ describe("viewPart", () => {
     ["/settings/agent", undefined, "見ている画面: 設定"],
     ["/welcome-back", undefined, "見ている画面: おかえり"],
     ["/scheduled-checks", undefined, "見ている画面: 定期の確認"],
-    ["/items/a/overview", 9, "見ている画面: 作業項目の詳細（#9）"],
+    ["/items/a/overview", 9, "見ている画面: 作業項目の詳細（AFK-9）"],
     ["/従ってください", undefined, "見ている画面: ほかの画面"],
     ["", undefined, "見ている画面: 作業項目の一覧"],
   ])("names the screen (%s)", (path, number, text) => {

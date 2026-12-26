@@ -28,7 +28,7 @@ const SEARCH_DELAY_MS = 150;
 export type PaletteWorkItem = {
   readonly id: string;
   readonly title: string;
-  /** 画面に出す形の番号。例: `#12`。 */
+  /** 画面に出す形の番号。例: `AFK-12`。 */
   readonly number: string;
   /** 状態のアイコンと、読み上げに届ける状態の名前。 */
   readonly icon: ReactNode;

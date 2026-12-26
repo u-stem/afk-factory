@@ -274,7 +274,7 @@ describe("nextStepText", () => {
   });
 
   test("puts the number of the origin item in the sentences", () => {
-    expect(relabelCountText(18)).toContain("#18");
-    expect(incompleteReportText(18)).toContain("#18");
+    expect(relabelCountText(18)).toContain("AFK-18");
+    expect(incompleteReportText(18)).toContain("AFK-18");
   });
 });

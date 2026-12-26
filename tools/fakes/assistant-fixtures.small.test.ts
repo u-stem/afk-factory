@@ -29,7 +29,7 @@ function toolsOf(question: string, viewed?: number) {
 
 describe("the script of the fake claude for a question", () => {
   test("reads the item that the question names", () => {
-    expect(toolsOf("#21 はどう？")).toEqual([
+    expect(toolsOf("AFK-21 はどう？")).toEqual([
       { type: "tool", tool: "read_work_item", number: 21 },
     ]);
   });

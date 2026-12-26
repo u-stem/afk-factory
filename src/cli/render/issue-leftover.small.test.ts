@@ -32,7 +32,7 @@ describe("renderLeftoverIssues", () => {
     const row = rowOf({});
 
     expect(
-      ["#16", "並べ替えを足す", "acme/web#7", "開いたまま", "2件"].filter(
+      ["AFK-16", "並べ替えを足す", "acme/web#7", "開いたまま", "2件"].filter(
         (text) => row?.includes(text) !== true,
       ),
     ).toEqual([]);

@@ -78,6 +78,8 @@ describe("createItemResolver", () => {
   test.each([
     ["number", "16"],
     ["number with a hash", "#16"],
+    ["number as the screen shows it", "AFK-16"],
+    ["number with the key in small letters", "afk-16"],
     ["id prefix", "0192ce07-aaaa"],
     ["id prefix without hyphens", "0192CE07AAAA"],
   ])("finds an unfinished item by its %s", async (_case, text) => {
@@ -179,7 +181,7 @@ describe("createItemResolver", () => {
     const error = await errorOf(resolver.resolve("0192ce07"));
 
     expect(error.hint).toContain(
-      "#16  0192ce07-aaaa-7000-8000-000000000001  ログイン画面を直す",
+      "AFK-16  0192ce07-aaaa-7000-8000-000000000001  ログイン画面を直す",
     );
   });
 
@@ -219,7 +221,11 @@ describe("resolveItems", () => {
   test("counts items that are named twice once", async () => {
     const { resolver } = resolverWith();
 
-    const items = await resolveItems(resolver, ["16", "#16", "0192ce07-aaaa"]);
+    const items = await resolveItems(resolver, [
+      "16",
+      "AFK-16",
+      "0192ce07-aaaa",
+    ]);
 
     expect(items.map((item) => item.number)).toEqual([16]);
   });
@@ -366,7 +372,7 @@ describe("nameOf", () => {
   test("writes the number and the title on one line", () => {
     const title: string = "a\nb";
 
-    expect(nameOf({ number: 16, title: toSafe(title) })).toBe("#16 「a b」");
+    expect(nameOf({ number: 16, title: toSafe(title) })).toBe("AFK-16 「a b」");
   });
 });
 

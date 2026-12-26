@@ -40,7 +40,7 @@ describe("afkctl request-audit", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「検索ボックスを足す」の PR の監査を #21 として足しました。\n",
+      "AFK-16 「検索ボックスを足す」の PR の監査を AFK-21 として足しました。\n",
     ]);
   });
 

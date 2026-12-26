@@ -4,8 +4,8 @@ import { type ReactNode, useId } from "react";
 import { Phrases } from "@/client/components/phrases";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
-import { formatWorkItemNumber } from "@/client/features/work-items/lib/work-item-number";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 並べる項目。 */
 type LinkedItem = {
@@ -45,7 +45,7 @@ function RowContent({
         )}
       </span>
       <span className="shrink-0 text-sm/5 text-muted-foreground tabular-nums">
-        {formatWorkItemNumber(item.number)}
+        {workItemRef(item.number)}
       </span>
     </>
   );

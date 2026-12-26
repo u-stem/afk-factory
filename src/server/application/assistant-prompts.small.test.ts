@@ -23,7 +23,7 @@ describe("assistantSystemPrompt", () => {
     filter.push(assistantSystemPrompt([]));
 
     expect(filter.sources()).toBe(
-      " guide/ページの名前.md#見出し, #作業項目の番号",
+      " guide/ページの名前.md#見出し, AFK-作業項目の番号",
     );
   });
 });

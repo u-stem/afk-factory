@@ -5,6 +5,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { isEditKind } from "@/client/features/work-items/lib/pickable-kinds";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemDigits, workItemRef } from "@/shared/work-item-ref";
 
 /**
  * 入力欄が持つ、選んだ原因の項目。
@@ -161,7 +162,7 @@ export function withChosenCause(
  * @param row 一覧の行。
  */
 export function causeSearchText(row: CauseRow): string {
-  const head = `#${row.number} ${row.title}`;
+  const head = `${workItemRef(row.number)} ${row.title}`;
   return row.status === undefined
     ? head
     : `${head} ${STATUS_LABELS[row.status]}`;
@@ -202,7 +203,7 @@ export function matchesCauseSearch(text: string, search: string): 0 | 1 {
   const words = search
     .toLowerCase()
     .split(/\s+/)
-    .map((word) => word.replace(/^#/, ""))
+    .map((word) => workItemDigits(word) ?? word)
     .filter((word) => word !== "");
   return words.every((word) => haystack.includes(word)) ? 1 : 0;
 }

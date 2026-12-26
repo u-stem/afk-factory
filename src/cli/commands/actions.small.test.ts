@@ -41,13 +41,16 @@ const LISTS: Record<string, Route> = {
 
 describe("the commands that change the status", () => {
   test.each([
-    ["hold", "#16 「ログインを直す」を保留にしました。\n"],
-    ["release", "#16 「ログインを直す」の保留を解きました。\n"],
-    ["pause", "#16 「ログインを直す」を一時停止しました。\n"],
-    ["resume", "#16 「ログインを直す」の再開を受け付けました。\n"],
-    ["cancel", "#16 「ログインを直す」を中止しました。\n"],
-    ["uncancel", "#16 「ログインを直す」の中止を元に戻しました。\n"],
-    ["retry", "#16 「ログインを直す」をやり直します。着手待ちに戻しました。\n"],
+    ["hold", "AFK-16 「ログインを直す」を保留にしました。\n"],
+    ["release", "AFK-16 「ログインを直す」の保留を解きました。\n"],
+    ["pause", "AFK-16 「ログインを直す」を一時停止しました。\n"],
+    ["resume", "AFK-16 「ログインを直す」の再開を受け付けました。\n"],
+    ["cancel", "AFK-16 「ログインを直す」を中止しました。\n"],
+    ["uncancel", "AFK-16 「ログインを直す」の中止を元に戻しました。\n"],
+    [
+      "retry",
+      "AFK-16 「ログインを直す」をやり直します。着手待ちに戻しました。\n",
+    ],
   ])("%s tells what was done", async (action, stdout) => {
     const result = await cli([action, "16"], {
       ...LISTS,
@@ -64,7 +67,9 @@ describe("the commands that change the status", () => {
       { outIsTty: true, env: { NO_COLOR: "1" } },
     );
 
-    expect(result.stdout).toBe("✓ #16 「ログインを直す」を保留にしました。\n");
+    expect(result.stdout).toBe(
+      "✓ AFK-16 「ログインを直す」を保留にしました。\n",
+    );
   });
 
   test.each([
@@ -278,7 +283,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: #31 「設計を待つ項目」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
+      "afkctl: AFK-31 「設計を待つ項目」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
     );
   });
 
@@ -483,7 +488,7 @@ describe("retry of an item split into children", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: #16 「ログインを直す」: サブ項目に分けた項目はやり直せません。（サブ項目をやり直すか、新しい項目を足してください。）",
+      "afkctl: AFK-16 「ログインを直す」: サブ項目に分けた項目はやり直せません。（サブ項目をやり直すか、新しい項目を足してください。）",
     );
   });
 });
@@ -505,8 +510,8 @@ describe("the commands that change the status, given several items", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       [
-        "#16 「ログインを直す」を保留にしました。",
-        "#12 「別の項目」を保留にしました。",
+        "AFK-16 「ログインを直す」を保留にしました。",
+        "AFK-12 「別の項目」を保留にしました。",
         "",
       ].join("\n"),
       "保留を解くには: afkctl release 16 12\n",
@@ -527,7 +532,7 @@ describe("the commands that change the status, given several items", () => {
   });
 
   test("changes an item named twice once", async () => {
-    const result = await cli(["hold", "16", "#16"], POSTS);
+    const result = await cli(["hold", "16", "AFK-16"], POSTS);
 
     expect(result.calls.filter((call) => call.method === "POST")).toHaveLength(
       1,
@@ -556,9 +561,9 @@ describe("the commands that change the status, given several items", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
-      "#12 「別の項目」を保留にしました。\n",
+      "AFK-12 「別の項目」を保留にしました。\n",
       [
-        "afkctl: #16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
+        "afkctl: AFK-16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
         "保留を解くには: afkctl release 12",
         "afkctl: 2件のうち1件ができませんでした。",
         "",
@@ -577,8 +582,8 @@ describe("the commands that change the status, given several items", () => {
       1,
       "",
       [
-        "afkctl: #16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
-        "afkctl: #12 「別の項目」: 見つかりません。（別の画面で削除されたかもしれません。）",
+        "afkctl: AFK-16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
+        "afkctl: AFK-12 「別の項目」: 見つかりません。（別の画面で削除されたかもしれません。）",
         "",
       ].join("\n"),
     ]);
@@ -636,7 +641,7 @@ describe("afkctl delete", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
-      "#16 「ログインを直す」を削除しました。\n",
+      "AFK-16 「ログインを直す」を削除しました。\n",
       `30日の間は戻せます: afkctl restore ${ITEM.id}\n`,
     ]);
   });
@@ -651,8 +656,8 @@ describe("afkctl delete", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       [
-        "#16 「ログインを直す」を削除しました。",
-        "#12 「別の項目」を削除しました。",
+        "AFK-16 「ログインを直す」を削除しました。",
+        "AFK-12 「別の項目」を削除しました。",
         "",
       ].join("\n"),
       `30日の間は戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
@@ -706,7 +711,7 @@ describe("afkctl restore", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「ログインを直す」を元に戻しました。\n",
+      "AFK-16 「ログインを直す」を元に戻しました。\n",
     ]);
   });
 
@@ -740,8 +745,8 @@ describe("afkctl restore", () => {
     expect([result.code, result.stdout]).toEqual([
       0,
       [
-        "#16 「ログインを直す」を元に戻しました。",
-        "#12 「別の項目」を元に戻しました。",
+        "AFK-16 「ログインを直す」を元に戻しました。",
+        "AFK-12 「別の項目」を元に戻しました。",
         "",
       ].join("\n"),
     ]);
@@ -797,7 +802,7 @@ describe("afkctl restore", () => {
 
     expect([result.code, result.stdout, result.stderr]).toEqual([
       1,
-      "#16 「ログインを直す」を元に戻しました。\n",
+      "AFK-16 「ログインを直す」を元に戻しました。\n",
       [
         `afkctl: ${OTHER.id}: 見つかりません。（削除してから30日が過ぎたか、もとから削除していない項目です。）`,
         "afkctl: 2件のうち1件ができませんでした。",
@@ -826,7 +831,7 @@ describe("afkctl move", () => {
     });
 
     expect([result.stdout, result.calls.at(-1)?.body]).toEqual([
-      "#16 「ログインを直す」を先頭に移しました。\n",
+      "AFK-16 「ログインを直す」を先頭に移しました。\n",
       { afterId: null },
     ]);
   });
@@ -838,7 +843,7 @@ describe("afkctl move", () => {
     });
 
     expect([result.stdout, result.calls.at(-1)?.body]).toEqual([
-      "#16 「ログインを直す」を #12 の後ろに移しました。\n",
+      "AFK-16 「ログインを直す」を AFK-12 の後ろに移しました。\n",
       { afterId: OTHER.id },
     ]);
   });

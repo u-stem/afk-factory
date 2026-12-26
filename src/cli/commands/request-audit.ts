@@ -4,6 +4,7 @@ import { type Context, printSuccess } from "@/cli/context";
 import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import { AUDIT_REQUEST_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
+import { workItemRef } from "@/shared/work-item-ref";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(requestAuditCommand, args.positionals);
@@ -20,7 +21,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "ok":
       printSuccess(
         context,
-        `${nameOf(item)}の PR の監査を #${result.number} として足しました。`,
+        `${nameOf(item)}の PR の監査を ${workItemRef(result.number)} として足しました。`,
       );
   }
 }

@@ -185,7 +185,7 @@ describe("rowNote", () => {
         findingFixWait: "fix_queued",
         findingFixOrigin: { id: "origin", number: 125 },
       }),
-      "#125 の修正を待っています",
+      "AFK-125 の修正を待っています",
     ],
     [
       "the failure of a failed item",

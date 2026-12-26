@@ -39,6 +39,7 @@ import {
   START_BLOCKER_LABELS,
 } from "@/shared/run-labels";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 読み直す間隔(ミリ秒)。画面が状態を読み直す間隔と、同じ桁にする。 */
 export const POLL_MS = 5_000;
@@ -98,9 +99,9 @@ const CONDITION_TEXTS = {
 } as const satisfies Record<
   WaitCondition,
   {
-    /** 待っている間の1行のうち、`#16 の PR` の後に続ける文。 */
+    /** 待っている間の1行のうち、`AFK-16 の PR` の後に続ける文。 */
     readonly waiting: string;
-    /** 待つ上限に達したときの文のうち、`#16 の PR` の後に続ける文。 */
+    /** 待つ上限に達したときの文のうち、`AFK-16 の PR` の後に続ける文。 */
     readonly timedOut: string;
     /** 待っても進まないときの、理由の前置き。 */
     readonly stalled: string;
@@ -377,7 +378,7 @@ function describeChange(
     : STATUS_LABELS[after.status];
   const message = stripControl(
     [
-      `#${item.number} ${status}`,
+      `${workItemRef(item.number)} ${status}`,
       changed?.text,
       ...added.map(
         (entry) => `人の出番: ${toOneLine(attentionText(entry).title)}`,
@@ -581,7 +582,7 @@ function describeCondition(
     pullRequest: pullRequestOf(now.latestRun),
     message: stripControl(
       [
-        `#${item.number} ${STATUS_LABELS[now.status]}`,
+        `${workItemRef(item.number)} ${STATUS_LABELS[now.status]}`,
         reason === undefined
           ? "人の出番があるので、待つのをやめました"
           : CONDITION_TEXTS[condition].stalled,
@@ -718,8 +719,8 @@ async function waitItem(
   // 標準出力には、起きたことだけを出す。書き換えられない端末では、待ち始めの行を残さない。
   const step = context.screen.step(
     condition === undefined
-      ? `#${item.number} を待っています（${STATUS_LABELS[start.status]}）`
-      : `#${item.number} の PR ${CONDITION_TEXTS[condition].waiting}（${STATUS_LABELS[start.status]}）`,
+      ? `${workItemRef(item.number)} を待っています（${STATUS_LABELS[start.status]}）`
+      : `${workItemRef(item.number)} の PR ${CONDITION_TEXTS[condition].waiting}（${STATUS_LABELS[start.status]}）`,
     { liveOnly: true },
   );
   // 前の回に読んだ材料。`condition` がなければ、状態と最新の実行は、変われば返るので、待ち始めと同じである。
@@ -773,7 +774,7 @@ async function waitItem(
               ...NO_FIELDS,
               item: itemOf(last),
               from: last.status,
-              message: `待っている間に #${item.number} が削除されました。`,
+              message: `待っている間に ${workItemRef(item.number)} が削除されました。`,
               others: [],
             },
             WAIT_EXIT_CODES.deleted,
@@ -785,8 +786,8 @@ async function waitItem(
         timeoutFailure(
           context,
           condition === undefined
-            ? `待つ上限に達しました。#${item.number} は${STATUS_LABELS[start.status]}のままです。`
-            : `待つ上限に達しました。#${item.number} の PR ${CONDITION_TEXTS[condition].timedOut}（${STATUS_LABELS[last.status]}）。`,
+            ? `待つ上限に達しました。${workItemRef(item.number)} は${STATUS_LABELS[start.status]}のままです。`
+            : `待つ上限に達しました。${workItemRef(item.number)} の PR ${CONDITION_TEXTS[condition].timedOut}（${STATUS_LABELS[last.status]}）。`,
           { item: itemOf(last), from: start.status, to: last.status },
         ),
     });
@@ -809,7 +810,7 @@ function attentionLine(entry: AttentionEntry): string {
   const line =
     item === undefined
       ? `${reason} · ${toOneLine(body)}`
-      : `#${item.number} ${toOneLine(item.title)} · ${reason}`;
+      : `${workItemRef(item.number)} ${toOneLine(item.title)} · ${reason}`;
   return stripControl(line);
 }
 
@@ -820,7 +821,7 @@ function attentionLine(entry: AttentionEntry): string {
  */
 function checkableLine(entry: CheckablePullRequest): string {
   return stripControl(
-    `#${entry.workItemNumber} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確かめられます`,
+    `${workItemRef(entry.workItemNumber)} ${toOneLine(entry.title)} · PR #${entry.prNumber} を確かめられます`,
   );
 }
 
@@ -828,7 +829,7 @@ function checkableLine(entry: CheckablePullRequest): string {
 function createdLine(item: WaitItem, pullRequest: WaitPullRequest): string {
   return stripControl(
     [
-      `#${item.number} ${toOneLine(item.title)}`,
+      `${workItemRef(item.number)} ${toOneLine(item.title)}`,
       `PR #${pullRequest.number} ができました`,
       pullRequest.url,
     ]
@@ -980,7 +981,7 @@ export const waitCommand: CommandSpec = {
     },
   },
   examples: [
-    ["afkctl wait 16", "#16 に何か起きるまで待つ"],
+    ["afkctl wait 16", "AFK-16 に何か起きるまで待つ"],
     [
       "afkctl wait 16 --for checkable",
       "PR を確かめられるまで待つ。進まないか、確認待ち前に出番があれば終了コード 6",

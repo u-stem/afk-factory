@@ -193,7 +193,7 @@ describe("afkctl wait", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 進行中 → 確認待ち\n",
+      "AFK-16 進行中 → 確認待ち\n",
     ]);
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
   });
@@ -206,7 +206,7 @@ describe("afkctl wait", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 進行中 → 確認待ち\n",
+      "AFK-16 進行中 → 確認待ち\n",
     ]);
   });
 
@@ -216,7 +216,7 @@ describe("afkctl wait", () => {
       { status: "on_hold", runs: [] },
     ]);
 
-    expect(result.stdout).toBe("#16 着手待ち → 保留\n");
+    expect(result.stdout).toBe("AFK-16 着手待ち → 保留\n");
   });
 
   test("does not return when the pull request of the item can be checked", async () => {
@@ -251,7 +251,7 @@ describe("afkctl wait", () => {
     ]);
 
     expect(result.stdout).toBe(
-      "#16 確認待ち · 1回目の実行が成功になりました\n",
+      "AFK-16 確認待ち · 1回目の実行が成功になりました\n",
     );
   });
 
@@ -273,7 +273,7 @@ describe("afkctl wait", () => {
     ]);
 
     expect(result.stdout).toBe(
-      "#16 確認待ち · 2回目の修正の実行が始まりました\n",
+      "AFK-16 確認待ち · 2回目の修正の実行が始まりました\n",
     );
   });
 
@@ -284,7 +284,7 @@ describe("afkctl wait", () => {
     ]);
 
     expect(result.stdout).toBe(
-      "#16 確認待ち · 1回目の実行が始まり、失敗になりました\n",
+      "AFK-16 確認待ち · 1回目の実行が始まり、失敗になりました\n",
     );
   });
 
@@ -294,7 +294,7 @@ describe("afkctl wait", () => {
       { runs: [RUNNING] },
     ]);
 
-    expect(result.stdout).toBe("#16 進行中 · 1回目の実行が動き出しました\n");
+    expect(result.stdout).toBe("AFK-16 進行中 · 1回目の実行が動き出しました\n");
   });
 
   test("tells the reason of a new turn of the person", async () => {
@@ -304,7 +304,7 @@ describe("afkctl wait", () => {
     ]);
 
     expect(result.stdout).toBe(
-      "#16 進行中 → 入力待ち · 人の出番: 作業が止まり入力を待っています\n",
+      "AFK-16 進行中 → 入力待ち · 人の出番: 作業が止まり入力を待っています\n",
     );
   });
 
@@ -326,7 +326,7 @@ describe("afkctl wait", () => {
     ]);
 
     expect(result.stdout).toBe(
-      "#16 進行中 · 人の出番: 作業が止まり入力を待っています\n",
+      "AFK-16 進行中 · 人の出番: 作業が止まり入力を待っています\n",
     );
   });
 
@@ -340,7 +340,7 @@ describe("afkctl wait", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 進行中 → 確認待ち\n",
+      "AFK-16 進行中 → 確認待ち\n",
     ]);
   });
 
@@ -363,7 +363,7 @@ describe("afkctl wait", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 進行中 → 確認待ち\n",
+      "AFK-16 進行中 → 確認待ち\n",
     ]);
   });
 
@@ -388,7 +388,7 @@ describe("afkctl wait", () => {
     expect(result.code).toBe(3);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(
-      "待つ上限に達しました。#16 は進行中のままです。",
+      "待つ上限に達しました。AFK-16 は進行中のままです。",
     );
     // 15秒の上限を、間隔ごとに読み、最後の回まで使い切る。
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS, POLL_MS]);
@@ -452,7 +452,7 @@ describe("afkctl wait", () => {
   test("waits through the limit check for an item named by its full ID", async () => {
     const result = await wait([{}, { status: "in_review" }], [], ITEM.id);
 
-    expect(result.stdout).toBe("#16 進行中 → 確認待ち\n");
+    expect(result.stdout).toBe("AFK-16 進行中 → 確認待ち\n");
   });
 
   test.each([
@@ -464,14 +464,14 @@ describe("afkctl wait", () => {
       ...io,
     });
 
-    expect(result.stdout).toBe("#16 進行中 → 確認待ち\n");
+    expect(result.stdout).toBe("AFK-16 進行中 → 確認待ち\n");
   });
 
   test("exits with 4 when the item is deleted while it waits", async () => {
     const result = await wait([{}, { deleted: true }]);
 
     expect(result.code).toBe(4);
-    expect(result.stderr).toContain("待っている間に #16 が削除されました。");
+    expect(result.stderr).toContain("待っている間に AFK-16 が削除されました。");
   });
 
   test("exits with 1 when the item is not found", async () => {
@@ -582,11 +582,11 @@ describe("afkctl wait without an item", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout.split("\n")).toEqual([
-      "#20 通知を[31m足す · 設計の確認を待っています",
+      "AFK-20 通知を[31m足す · 設計の確認を待っています",
       "gh にログインしてください · 自動進行が止まっています",
       "",
     ]);
-    expect(result.stdout).not.toContain("#16");
+    expect(result.stdout).not.toContain("AFK-16");
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
   });
 
@@ -596,7 +596,7 @@ describe("afkctl wait without an item", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "#168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
+      "AFK-168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
     );
     expect(result.sleeps).toEqual([POLL_MS, POLL_MS]);
   });
@@ -628,7 +628,7 @@ describe("afkctl wait without an item", () => {
     );
 
     expect(result.stdout).toBe(
-      "#168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
+      "AFK-168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
     );
   });
 
@@ -644,7 +644,7 @@ describe("afkctl wait without an item", () => {
     );
 
     expect(result.stdout).toBe(
-      "#168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
+      "AFK-168 要件と設計の[31m文書 · PR #512 を確かめられます\n",
     );
   });
 
@@ -673,7 +673,7 @@ describe("afkctl wait without an item", () => {
     );
 
     expect(result.stdout).toBe(
-      "#16 ログインを直す · 作業が止まり入力を待っています\n",
+      "AFK-16 ログインを直す · 作業が止まり入力を待っています\n",
     );
   });
 
@@ -686,7 +686,7 @@ describe("afkctl wait without an item", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "#16 ログインを直す · 作業が止まり入力を待っています\n",
+      "AFK-16 ログインを直す · 作業が止まり入力を待っています\n",
     );
   });
 
@@ -747,7 +747,7 @@ describe("afkctl wait --for checkable", () => {
     title: "PR #7 のレビュー",
     workItemNumber: 17,
   };
-  const LINE = "#16 ログインを直す · PR #7 を確かめられます\n";
+  const LINE = "AFK-16 ログインを直す · PR #7 を確かめられます\n";
   const STALLED = "待っても PR を確かめられるようになりません";
   const REPORTED = {
     ...ofReview,
@@ -828,7 +828,7 @@ describe("afkctl wait --for checkable", () => {
 
     expect(result.code).toBe(3);
     expect(result.stderr).toContain(
-      "待つ上限に達しました。#16 の PR は、まだ確かめられません（確認待ち）。",
+      "待つ上限に達しました。AFK-16 の PR は、まだ確かめられません（確認待ち）。",
     );
   });
 
@@ -1059,14 +1059,14 @@ describe("afkctl wait --for checkable", () => {
       { status: "awaiting_input", attention: [INPUT_NEEDED] },
     ],
     [
-      "人の出番: #17 PR #7 のレビュー · 作業が止まり入力を待っています",
+      "人の出番: AFK-17 PR #7 のレビュー · 作業が止まり入力を待っています",
       {
         review: REVIEW,
         attention: [{ ...INPUT_NEEDED, ...ofReview }],
       },
     ],
     [
-      "人の出番: #17 PR #7 のレビュー · 設計の確認を待っています",
+      "人の出番: AFK-17 PR #7 のレビュー · 設計の確認を待っています",
       {
         review: { ...REVIEW, status: "paused" },
         attention: [
@@ -1144,7 +1144,7 @@ describe("afkctl wait --for checkable", () => {
     );
 
     expect(result.stderr).toContain(
-      `#16 確認待ち · ${STALLED} · PR のレビュー: 質問への答えを待っています · 人の出番: PR が既定のブランチと衝突しています`,
+      `AFK-16 確認待ち · ${STALLED} · PR のレビュー: 質問への答えを待っています · 人の出番: PR が既定のブランチと衝突しています`,
     );
   });
 
@@ -1312,7 +1312,7 @@ describe("afkctl wait --for pull-request", () => {
   const FIX = { ...PR, id: "run-2", attempt: 2, originRunId: run().id };
   const CLOSED = run({ ...PR, prClosed: true });
   const NEXT = { id: "run-3", attempt: 2 };
-  const LINE = `#16 ログインを直す · PR #7 ができました · ${PR.prUrl}\n`;
+  const LINE = `AFK-16 ログインを直す · PR #7 ができました · ${PR.prUrl}\n`;
   const STALLED = "待っても PR はできません";
   const DECISION = {
     key: "paused:run-1",
@@ -1384,7 +1384,7 @@ describe("afkctl wait --for pull-request", () => {
       LIMITED,
     );
 
-    expect(result.stdout).toBe("#16 ログインを直す · PR #7 ができました\n");
+    expect(result.stdout).toBe("AFK-16 ログインを直す · PR #7 ができました\n");
   });
 
   test("tells the turns of the person that remain", async () => {
@@ -1414,7 +1414,7 @@ describe("afkctl wait --for pull-request", () => {
     const body = JSON.parse(result.stdout);
     expect([result.code, body.event]).toEqual([0, "pull_request_created"]);
     expect(body.message).toBe(
-      `${LINE}#16 ログインを直す · PR が既定のブランチと衝突しています`,
+      `${LINE}AFK-16 ログインを直す · PR が既定のブランチと衝突しています`,
     );
     expect(body.others).toMatchObject([
       { event: "attention_added", attention: conflict },
@@ -1554,7 +1554,7 @@ describe("afkctl wait --for pull-request", () => {
 
     expect([result.code, result.stdout]).toEqual([3, ""]);
     expect(result.stderr).toContain(
-      "待つ上限に達しました。#16 の PR は、まだできていません（進行中）。",
+      "待つ上限に達しました。AFK-16 の PR は、まだできていません（進行中）。",
     );
   });
 
@@ -1638,7 +1638,7 @@ describe("afkctl wait --json", () => {
         item: WAITED,
         from: "running",
         to: "in_review",
-        message: "#16 進行中 → 確認待ち",
+        message: "AFK-16 進行中 → 確認待ち",
       },
     },
     run_changed: {
@@ -1660,7 +1660,7 @@ describe("afkctl wait --json", () => {
           from: "running",
           to: "succeeded",
         },
-        message: "#16 確認待ち · 1回目の実行が成功になりました",
+        message: "AFK-16 確認待ち · 1回目の実行が成功になりました",
       },
     },
     attention_added: {
@@ -1673,7 +1673,7 @@ describe("afkctl wait --json", () => {
         from: "running",
         to: "running",
         attention: INPUT_NEEDED,
-        message: "#16 進行中 · 人の出番: 作業が止まり入力を待っています",
+        message: "AFK-16 進行中 · 人の出番: 作業が止まり入力を待っています",
       },
     },
     pull_request_checkable: {
@@ -1685,7 +1685,7 @@ describe("afkctl wait --json", () => {
         event: "pull_request_checkable",
         item: CHECKABLE_ITEM,
         pullRequest: PULL_REQUEST,
-        message: "#168 要件と設計の文書 · PR #512 を確かめられます",
+        message: "AFK-168 要件と設計の文書 · PR #512 を確かめられます",
       },
     },
     pull_request_created: {
@@ -1707,7 +1707,7 @@ describe("afkctl wait --json", () => {
         from: "running",
         to: "in_review",
         pullRequest: PULL_REQUEST,
-        message: `#16 ログインを直す · PR #512 ができました · ${PULL_REQUEST.url}`,
+        message: `AFK-16 ログインを直す · PR #512 ができました · ${PULL_REQUEST.url}`,
       },
     },
     stalled: {
@@ -1721,7 +1721,7 @@ describe("afkctl wait --json", () => {
         from: "running",
         to: "failed",
         message:
-          "#16 失敗 · 待っても PR を確かめられるようになりません · 項目が失敗しました",
+          "AFK-16 失敗 · 待っても PR を確かめられるようになりません · 項目が失敗しました",
       },
     },
     timeout: {
@@ -1734,7 +1734,7 @@ describe("afkctl wait --json", () => {
         item: WAITED,
         from: "running",
         to: "running",
-        message: "待つ上限に達しました。#16 は進行中のままです。",
+        message: "待つ上限に達しました。AFK-16 は進行中のままです。",
       },
     },
     deleted: {
@@ -1745,7 +1745,7 @@ describe("afkctl wait --json", () => {
         event: "deleted",
         item: WAITED,
         from: "running",
-        message: "待っている間に #16 が削除されました。",
+        message: "待っている間に AFK-16 が削除されました。",
       },
     },
   };
@@ -1880,9 +1880,9 @@ describe("afkctl wait --json", () => {
       item: WAITED,
       attention: INPUT_NEEDED,
       message: [
-        "#16 ログインを直す · 作業が止まり入力を待っています",
+        "AFK-16 ログインを直す · 作業が止まり入力を待っています",
         "gh にログインしてください · 自動進行が止まっています",
-        "#168 要件と設計の文書 · PR #512 を確かめられます",
+        "AFK-168 要件と設計の文書 · PR #512 を確かめられます",
       ].join("\n"),
       others: [
         {

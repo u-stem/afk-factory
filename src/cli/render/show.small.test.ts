@@ -108,7 +108,7 @@ describe("renderDetail", () => {
     ];
 
     expect(show(item, runs, [STORE], PLAIN)).toEqual([
-      "#16  ログインのエラーを直す",
+      "AFK-16  ログインのエラーを直す",
       "",
       "  種別        不具合",
       "  状態        確認待ち",
@@ -290,7 +290,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines).toContain("  レビュー  #21 指摘を修正中");
+    expect(lines).toContain("  レビュー  AFK-21 指摘を修正中");
   });
 
   test("names the review of the pull request that an item made, with its number and state", () => {
@@ -311,7 +311,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines).toContain("  レビュー  #21 確認待ち・指摘5件");
+    expect(lines).toContain("  レビュー  AFK-21 確認待ち・指摘5件");
   });
 
   test("does not show a review row for an item that has no review", () => {
@@ -335,7 +335,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines).toContain("  監査      #31 確認待ち");
+    expect(lines).toContain("  監査      AFK-31 確認待ち");
   });
 
   test("does not show an audit row for an item that has no audit", () => {
@@ -405,7 +405,7 @@ describe("renderDetail", () => {
       PLAIN,
     );
 
-    expect(lines).toContain("  元の項目  #18");
+    expect(lines).toContain("  元の項目  AFK-18");
   });
 
   describe("the pattern of the item", () => {
@@ -1303,7 +1303,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "               指摘3件を #18 の修正に渡しました · 変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
+        "               指摘3件を AFK-18 の修正に渡しました · 変更12ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2件）",
       );
     });
 
@@ -1467,7 +1467,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.join("\n")).toContain("指摘3件を #18 の修正に渡しました");
+      expect(lines.join("\n")).toContain("指摘3件を AFK-18 の修正に渡しました");
     });
 
     test("says that the review stopped without running the code", () => {
@@ -1485,7 +1485,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "レビューはコードを動かさずに止まりましたが、指摘3件を #18 の修正に渡しました",
+        "レビューはコードを動かさずに止まりましたが、指摘3件を AFK-18 の修正に渡しました",
       );
     });
 
@@ -1508,7 +1508,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.join("\n")).toContain(
-        "指摘3件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+        "指摘3件を AFK-18 の修正に渡しました。修正の後にもう一度レビューを始めました",
       );
     });
 
@@ -1593,7 +1593,7 @@ describe("renderDetail", () => {
     test("names the item that caused a bug with its number, title and state", () => {
       const lines = show(detail({ kind: "bug", cause: LINK }), [], [], PLAIN);
 
-      expect(lines).toContain("  原因の項目  #16 「ログインを直す」 完了");
+      expect(lines).toContain("  原因の項目  AFK-16 「ログインを直す」 完了");
     });
 
     test("names the parent of a child with its number, title and state", () => {
@@ -1612,7 +1612,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  親        #16 「ログインを直す」 サブ項目の完了待ち",
+        "  親        AFK-16 「ログインを直す」 サブ項目の完了待ち",
       );
     });
 
@@ -1654,8 +1654,8 @@ describe("renderDetail", () => {
 
       expect(lines.slice(start, start + 3).map((line) => line.trim())).toEqual([
         expect.stringMatching(/^サブ項目 +1 \/ 2 完了 · .+ に承認$/),
-        "1. #21 「サブ項目 1」 完了",
-        "2. #22 「サブ項目 2」 着手待ち · ごみ箱 · #21 の後",
+        "1. AFK-21 「サブ項目 1」 完了",
+        "2. AFK-22 「サブ項目 2」 着手待ち · ごみ箱 · AFK-21 の後",
       ]);
     });
 
@@ -1717,7 +1717,7 @@ describe("renderDetail", () => {
       const lines = show(detail({ defects: [LINK] }), [], [], PLAIN);
 
       expect(lines).toContain(
-        "  見つかった不具合  #16 「ログインを直す」 完了",
+        "  見つかった不具合  AFK-16 「ログインを直す」 完了",
       );
     });
 
@@ -1735,10 +1735,12 @@ describe("renderDetail", () => {
       );
 
       expect(
-        lines.filter((line) => line.includes("#16") || line.includes("#17")),
+        lines.filter(
+          (line) => line.includes("AFK-16") || line.includes("AFK-17"),
+        ),
       ).toEqual([
-        "  見つかった不具合  #16 「ログインを直す」 完了",
-        "                    #17 「表示」 着手待ち",
+        "  見つかった不具合  AFK-16 「ログインを直す」 完了",
+        "                    AFK-17 「表示」 着手待ち",
       ]);
     });
 
@@ -1759,7 +1761,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines.find((line) => line.includes("原因の項目"))).toBe(
-        `  原因の項目  #16 「${"あ".repeat(19)}…」 完了`,
+        `  原因の項目  AFK-16 「${"あ".repeat(19)}…」 完了`,
       );
     });
 
@@ -2253,7 +2255,7 @@ describe("renderDetail", () => {
     const lines = show(item, [], [], PLAIN);
 
     expect([lines[0], lines.at(-5), lines.at(-4)]).toEqual([
-      "#1  a[2Jb",
+      "AFK-1  a[2Jb",
       "  │ line]0;x",
       "  │ next",
     ]);
@@ -4488,7 +4490,7 @@ describe("the next step of an item", () => {
     const lines = show(REVIEWED, [run({ prNumber: 12 })], [], PLAIN);
 
     expect(lines.slice(0, 5)).toEqual([
-      "#1  作業項目 1",
+      "AFK-1  作業項目 1",
       "",
       `次に  修正を始めます。${NO_REREVIEW_AFTER_FIX_TEXT}`,
       "",
@@ -4635,9 +4637,9 @@ describe("renderDetail on a terminal", () => {
     });
 
     expect(lines.slice(0, 3)).toEqual([
-      `#16  ${"あ".repeat(17)}`,
-      `     ${"あ".repeat(17)}`,
-      `     ${"あ".repeat(17)}`,
+      `AFK-16  ${"あ".repeat(16)}`,
+      `        ${"あ".repeat(16)}`,
+      `        ${"あ".repeat(16)}`,
     ]);
   });
 
@@ -4649,7 +4651,7 @@ describe("renderDetail on a terminal", () => {
       PLAIN,
     );
 
-    expect(lines[0]).toBe(`#16  ${"あ".repeat(60)}`);
+    expect(lines[0]).toBe(`AFK-16  ${"あ".repeat(60)}`);
   });
 
   describe("the mark at the head of a run", () => {

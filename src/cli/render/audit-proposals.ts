@@ -17,6 +17,7 @@ import {
 } from "@/shared/audit-proposal-text";
 import { formatDateTime } from "@/shared/date-format";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
+import { workItemRef } from "@/shared/work-item-ref";
 
 // 扱いの印。未決は、あなたの決めが要るので `!`、対応すると決めたものは、進める途中なので `›`、見送ったものは `-` である。
 const TREATMENT_MARKS: Record<AuditProposalTreatment, MarkKind> = {
@@ -133,13 +134,16 @@ export function renderAuditProposalEvidence(
     ...(proposal.workItem === null
       ? []
       : line(
-          `作業項目: #${proposal.workItem.number} ${STATUS_LABELS[proposal.workItem.status]}${proposal.recurred ? `　${AUDIT_RECURRED_TEXT}` : ""}`,
+          `作業項目: ${workItemRef(proposal.workItem.number)} ${STATUS_LABELS[proposal.workItem.status]}${proposal.recurred ? `　${AUDIT_RECURRED_TEXT}` : ""}`,
         )),
     "",
     ...formatTable(
       proposal.evidence.map((line) => ({
         cells: [
-          { text: `監査 #${line.workItemNumber}`, paint: env.style.dim },
+          {
+            text: `監査 ${workItemRef(line.workItemNumber)}`,
+            paint: env.style.dim,
+          },
           { text: line.pullRequest ?? "—" },
           { text: AUDIT_SEVERITY_LABELS[line.severity] },
           { text: line.fixTarget },

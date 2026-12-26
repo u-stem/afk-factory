@@ -7,13 +7,13 @@ import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
 } from "@/server/domain/work-item";
+import { workItemRef } from "@/server/domain/work-item-ref";
 
 /**
  * Issue を作業項目にしたことを、Issue に知らせるコメントの全文。
  *
  * 1行目は、ファクトリーの書いたコメントの印(`FACTORY_POST_MARKER`)にする。PR への返信と同じ決まりで、
  * ファクトリー自身のコメントが、依頼として読み戻されないようにするため。
- * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
  * この Mac の場所(URL やホスト名)は書かない。Issue を読む人に、見せる必要がないため。
  * 足した後の編集とコメントは、ファクトリーの利用者に知らせると書く。直しても無駄だと読まれないため。変わった中身は、作業項目に写さないので、自動では反映しないと添える。
  *
@@ -22,7 +22,7 @@ import {
 export function addedNoticeText(workItemNumber: number): string {
   return [
     FACTORY_POST_MARKER,
-    `AFK Factory がこの Issue を作業項目 ${workItemNumber} として足しました。`,
+    `AFK Factory がこの Issue を作業項目 ${workItemRef(workItemNumber)} として足しました。`,
     "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
     "作業項目には自動では反映しません。",
   ].join("\n");

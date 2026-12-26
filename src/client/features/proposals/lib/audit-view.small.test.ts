@@ -201,8 +201,8 @@ describe("evidenceLines", () => {
     expect(
       evidenceLines(proposal(), NOW, TIME_ZONE).map((line) => line.audit),
     ).toEqual([
-      { id: "audit-41", text: "監査 #41" },
-      { id: "audit-38", text: "監査 #38" },
+      { id: "audit-41", text: "監査 AFK-41" },
+      { id: "audit-38", text: "監査 AFK-38" },
     ]);
   });
 
@@ -288,7 +288,9 @@ describe("the sentences about the treatment", () => {
   });
 
   test("tells which work item accepting a proposal made", () => {
-    expect(createdItemText(3, 94)).toBe("案 #3 の作業項目 #94 を作りました。");
+    expect(createdItemText(3, 94)).toBe(
+      "案 #3 の作業項目 AFK-94 を作りました。",
+    );
   });
 
   test("counts the dismissed proposals in the heading of their group", () => {
@@ -715,7 +717,7 @@ describe("rowNumberOf", () => {
 });
 
 describe("proposalAction", () => {
-  const LINK = { id: "item-93", number: "#93", status: "着手待ち" };
+  const LINK = { id: "item-93", number: "AFK-93", status: "着手待ち" };
 
   function action(overrides: Partial<Parameters<typeof proposalAction>[0]>) {
     return proposalAction({

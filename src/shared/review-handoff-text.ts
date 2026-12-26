@@ -1,4 +1,5 @@
 import type { Run } from "@/shared/api-types";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 省いて完了にした再レビューを、人が始めるボタンの名前。`afkctl show` の案内も同じ語で始める。 */
 export const REREVIEW_ASK_LABEL = "もう一度レビューする";
@@ -28,7 +29,7 @@ const REFUSAL_SENTENCES: Readonly<
   origin_unverified: (count) =>
     `指摘${count}件は PR のリポジトリを GitHub の ID で確かめられなかったので渡していません`,
   not_current_pull_request: (count, origin) =>
-    `指摘${count}件は #${origin} の今の PR のレビューではなかったので渡していません`,
+    `指摘${count}件は ${workItemRef(origin)} の今の PR のレビューではなかったので渡していません`,
   untrusted_chain: (count) =>
     `指摘${count}件は読むだけの方式のレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
   post_discarded: (count) =>
@@ -43,7 +44,7 @@ const REFUSAL_SENTENCES: Readonly<
   window_expired: (count) =>
     `指摘${count}件はレビューが終わってから3日を過ぎたので渡していません`,
   origin_not_in_review: (count, origin) =>
-    `指摘${count}件は #${origin} が完了か中止か失敗になったので渡していません`,
+    `指摘${count}件は ${workItemRef(origin)} が完了か中止か失敗になったので渡していません`,
   pull_request_unreadable: (count) =>
     `指摘${count}件は PR を GitHub から読めなかったので渡していません`,
   pull_request_closed: (count) =>
@@ -79,7 +80,7 @@ const FIX_REREVIEW_REASONS: Readonly<
   setting_off: () => "「指摘の自動修正」が切れていた",
   review_closed: () => "レビューが完了か中止になっていた",
   review_superseded: () => "このレビューより新しいレビューがある",
-  origin_ended: (origin) => `#${origin} が完了か中止か失敗になった`,
+  origin_ended: (origin) => `${workItemRef(origin)} が完了か中止か失敗になった`,
   window_expired: () => "修正が終わってから3日を過ぎた",
   pull_request_unreadable: () => "PR を GitHub から読めなかった",
   pull_request_closed: () => "PR が閉じられていた",
@@ -132,7 +133,7 @@ function handoffSentence(
   stopped: boolean,
 ): string | null {
   if (handoff.outcome === "handed_off") {
-    const handed = `指摘${handoff.findingCount}件を #${origin.number} の修正に渡しました`;
+    const handed = `指摘${handoff.findingCount}件を ${workItemRef(origin.number)} の修正に渡しました`;
     return stopped
       ? `レビューはコードを動かさずに止まりましたが、${handed}`
       : handed;

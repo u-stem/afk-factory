@@ -267,7 +267,7 @@ test("the results of an open row lead to the item that a round added, until the 
   const row = await openRow(page, factory.url, "依存の脆弱性");
   const results = row.getByRole("listitem");
   await expect(results).toHaveText([
-    /作業項目を足した #\d+$/,
+    /作業項目を足した AFK-\d+$/,
     /問題なし$/,
     /動かせない（setup が失敗した）$/,
     /問題なし$/,
@@ -276,7 +276,9 @@ test("the results of an open row lead to the item that a round added, until the 
   // Chromium は、印を消した一覧も一覧と数えるので、WebKit のための role を、属性で確かめる。
   await expect(row.locator("ol")).toHaveAttribute("role", "list");
 
-  await results.getByRole("link", { name: /^作業項目 #\d+$/ }).press("Enter");
+  await results
+    .getByRole("link", { name: /^作業項目 AFK-\d+$/ })
+    .press("Enter");
 
   await expectItemScreen(page, row);
   // 戻ると行は閉じているが、その行の名前から続けられる。
@@ -588,7 +590,7 @@ test("a notification opened on a work item does not pass through the row that ad
   const added = await openRow(page, factory.url, "依存の脆弱性");
   await added
     .getByRole("listitem")
-    .getByRole("link", { name: /^作業項目 #\d+$/ })
+    .getByRole("link", { name: /^作業項目 AFK-\d+$/ })
     .press("Enter");
   await expectItemScreen(page, added);
   const itemUrl = page.url();

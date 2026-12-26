@@ -13,6 +13,7 @@ import {
   SCHEDULED_CHECK_OUTCOME_TEXTS,
   scheduleText,
 } from "@/shared/scheduled-check-text";
+import { workItemRef } from "@/shared/work-item-ref";
 
 /** 間隔の選択肢。 */
 export const CADENCE_OPTIONS = [
@@ -342,7 +343,10 @@ export function scheduledCheckResultTexts(
     id,
     at: formatDateTime(new Date(finishedAt), now),
     text: resultText({ outcome, reason }),
-    workItem: workItem && { id: workItem.id, text: `#${workItem.number}` },
+    workItem: workItem && {
+      id: workItem.id,
+      text: workItemRef(workItem.number),
+    },
   }));
 }
 

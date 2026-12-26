@@ -70,3 +70,28 @@ test("a canceled parent split into children offers no retry in the bar, the menu
     0,
   );
 });
+
+test("a child names its parent by the number, tells its title on focus, and opens it", async ({
+  page,
+}) => {
+  const parentTitle = "商品のページに、お客さんのレビューを出す";
+  await openScreen(
+    page,
+    showcasePath("/items/:awaiting-children-child-1"),
+    "レビューの表と、読む API を足す",
+  );
+  const parent = page.getByRole("link", {
+    name: new RegExp(`^親 AFK-\\d+ ${parentTitle}$`),
+  });
+  // 画面に出すのは番号だけ。タイトルは、番号に移ったときに出す。
+  await expect(parent).toHaveText(/^AFK-\d+$/);
+
+  await page.keyboard.press("Tab");
+  await parent.focus();
+  await expect(page.getByRole("tooltip")).toHaveText(parentTitle);
+
+  await parent.press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: parentTitle }),
+  ).toBeVisible();
+});

@@ -1,5 +1,6 @@
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { workItemRef } from "@/server/domain/work-item-ref";
 
 /**
  * 元の Issue を閉じる予定の、状態。
@@ -70,7 +71,6 @@ export function isIssueClosureReason(
  * 閉じる操作が通った後に書く。閉じられていない Issue に、閉じたと書かないため。
  *
  * 1行目は、ファクトリーの書いたコメントの印(`FACTORY_POST_MARKER`)にする。Issue を足したことの知らせ(`addedNoticeText`)と同じ決まりである。
- * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
  * Issue の文も、エージェントの文も、写さない。この Mac の場所も、書かない。
  *
  * @param workItemNumber 画面に出る、作業項目の通し番号。
@@ -84,19 +84,19 @@ export function issueClosingNoticeText(
     case "no_change_needed":
       return [
         FACTORY_POST_MARKER,
-        `AFK Factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
+        `AFK Factory がこの Issue の作業項目 ${workItemRef(workItemNumber)} を変更不要として完了にしました。`,
         "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
       ].join("\n");
     case "children_done":
       return [
         FACTORY_POST_MARKER,
-        `AFK Factory がこの Issue の作業項目 ${workItemNumber} を完了にしました。`,
+        `AFK Factory がこの Issue の作業項目 ${workItemRef(workItemNumber)} を完了にしました。`,
         "作業項目を分けたサブ項目が、すべて完了したためです。この Issue を閉じました。",
       ].join("\n");
     case "left_open_after_merge":
       return [
         FACTORY_POST_MARKER,
-        `AFK Factory がこの Issue の作業項目 ${workItemNumber} を、PR のマージで完了にしました。`,
+        `AFK Factory がこの Issue の作業項目 ${workItemRef(workItemNumber)} を、PR のマージで完了にしました。`,
         "その後も Issue が開いていたので、利用者が選んで、この Issue を閉じました。",
       ].join("\n");
   }

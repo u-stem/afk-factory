@@ -66,7 +66,7 @@ describe("afkctl show of an item whose pull request has a review", () => {
     const result = await cli(["show", "16", "--result"], routes(REVIEW_RUNS));
 
     expect(result.stdout).toContain(
-      "PR のレビュー\n  #21 指摘なし · 1回目 · 12月4日 9:10\n  指摘はありません。\n  概要(引用)\n  │ 総評: 読みました\n  全文を読むには: afkctl show 21 --result\n",
+      "PR のレビュー\n  AFK-21 指摘なし · 1回目 · 12月4日 9:10\n  指摘はありません。\n  概要(引用)\n  │ 総評: 読みました\n  全文を読むには: afkctl show 21 --result\n",
     );
   });
 
