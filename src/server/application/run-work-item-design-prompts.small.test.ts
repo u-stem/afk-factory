@@ -853,7 +853,11 @@ describe("designPrompt for an item that may split", () => {
 
   test.each([
     ["every criterion goes to one child", "漏れも重なりもなく"],
-    ["a child relies on the children before it only", "前のサブ項目だけです。"],
+    [
+      "a child is blocked when it uses what an earlier child makes or changes the same part",
+      "前のサブ項目が作るものを使うか、同じ所を書き換えるサブ項目だけが、前のサブ項目にブロックされます。",
+    ],
+    ["the other children go on side by side", "並列に進みます。"],
     ["no split needs a reason", "分けないときは、理由を書いてください。"],
     ["a person approves first", "人が設計を承認した後に、ファクトリーが足し"],
   ])("tells that %s", (_case, text) => {
@@ -956,7 +960,7 @@ describe("designReportPrompt for the split", () => {
     ],
     [
       "forward_dependency",
-      "自分か、自分より後ろのサブ項目に頼るサブ項目がありました。",
+      "自分か、自分より後ろのサブ項目にブロックされるサブ項目がありました。",
     ],
   ])(
     "tells why the split was refused when it asks again (%s)",
