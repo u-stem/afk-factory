@@ -88,8 +88,10 @@ test("a child names its parent by the number, tells its title on focus, and open
   // 画面に出すのは番号だけ。タイトルは、番号に移ったときに出す。
   await expect(parent).toHaveText(/^AFK-\d+$/);
 
+  // 手前のボタンから、Tab で移る。スクリプトで移すと、Tab を押してからの時間が空いて、出ないことがある(`isTabFocus`)。
+  await page.getByRole("button", { name: "その他の操作" }).focus();
   await page.keyboard.press("Tab");
-  await parent.focus();
+  await expect(parent).toBeFocused();
   await expect(page.getByRole("tooltip")).toHaveText(parentTitle);
 
   await parent.press("Enter");
