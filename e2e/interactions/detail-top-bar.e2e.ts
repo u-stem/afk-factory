@@ -53,6 +53,65 @@ test("the bar takes over the state and the title once the heading is gone", asyn
   await expect(bar(page)).not.toContainText(LONG_REPORT);
 });
 
+test("the bar and the side column do not move when the page starts to scroll", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:investigation-long/result"),
+    LONG_REPORT,
+  );
+  const attributes = page.getByRole("main").locator("dl").first();
+  // ファクトリーの知らせは、帯の上にあって、本文と一緒に流れる。知らせのない姿で確かめる。
+  await page.addStyleTag({
+    content: 'main > [role="status"] { display: none }',
+  });
+  // 開いたときに、本文の領域が下から現れる動きが、終わるのを待つ。
+  await page
+    .getByRole("main")
+    .evaluate((main) =>
+      Promise.all(main.getAnimations().map(({ finished }) => finished)),
+    );
+  const tops = async () =>
+    Promise.all(
+      [bar(page), attributes].map(async (target) =>
+        Math.round((await target.boundingBox())?.y ?? Number.NaN),
+      ),
+    );
+  const before = await tops();
+
+  // 本文の領域の上の余白(8px)より少しだけ流す。余白まで流れると、帯が上がってから止まり、がくつく。
+  await page.evaluate(() => window.scrollTo({ top: 6, behavior: "instant" }));
+  expect(await tops()).toEqual(before);
+
+  // 末尾では、右の欄はページの下端に押されて上がるので、帯だけを見る。
+  await scrollToEnd(page);
+  expect((await tops())[0]).toBe(before[0]);
+});
+
+test("the way back shrinks to its arrow while the bar shows the title", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:investigation-long/result"),
+    LONG_REPORT,
+  );
+  const back = bar(page).getByRole("link", { name: "作業項目に戻る" });
+  await expect(back).toHaveText("作業項目");
+
+  // 題が2つ並ぶと、どちらを開いているのか分からない。行き先は、Tab で移ったときのツールチップで補う。
+  await scrollToEnd(page);
+  await expect(back).toHaveText("");
+  await bar(page).getByRole("button").first().focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(back).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("作業項目に戻る");
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(back).toHaveText("作業項目");
+});
+
 test("a heading reached from the outline stops under the bar", async ({
   page,
 }) => {
