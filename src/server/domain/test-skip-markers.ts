@@ -1,11 +1,12 @@
-// テストを飛ばす、または絞る修飾。bun test、Vitest、Jest の書き方だけを見る。
+// テストを飛ばす、または絞る修飾。bun test、Vitest、Jest、Playwright の書き方だけを見る。
 // `test`、`it`、`describe` から続く名前の並びの最後に付いたものを当てる(`test.concurrent.skip(` など)。
 // `if` と `runIf` は、条件で動かすかを決めるので、飛ばせる。
 // 前に名前空間を置いてよい(`bt.test.skip(`)。受け手の名前が `test`、`it`、`describe` でなければ、当てない。
 // `contest.skip` や `bit.only` のような、別の名前の一部を拾わないため、受け手の前は、単語の文字と `$` を許さない。
 // 名前の連なりの長さは、上限(`MAX_CHAIN`)で切る。1行に同じ名前を並べた巨大なファイルで、照合が長くかからないようにするため。
 const MAX_CHAIN = 10;
-const MODIFIERS = "skip|only|todo|skipIf|todoIf|if|runIf|failing|fails";
+const MODIFIERS =
+  "skip|only|todo|skipIf|todoIf|if|runIf|failing|fails|fixme|fail";
 const MODIFIER_CHAIN = new RegExp(
   `(?<![\\w$])(?:test|it|describe)(?:\\.\\w+){0,${MAX_CHAIN}}\\.(?:${MODIFIERS})(?![\\w$])`,
 );
@@ -29,7 +30,7 @@ const F_PREFIX = /(?<![\w$.])f(?:it|test|describe)\s*(?:\(|\.each\b)/;
  *
  * 行の中身を読むだけで、コメントや文字列の中かは区別しない。知らせるだけの印に使うので、拾いすぎる側に倒す。
  * 当てるのは、次のものである。
- * - `test`、`it`、`describe` に付けた `.skip`、`.only`、`.todo`、`.skipIf`、`.todoIf`、`.if`、`.runIf`、`.failing`、`.fails`
+ * - `test`、`it`、`describe` に付けた `.skip`、`.only`、`.todo`、`.skipIf`、`.todoIf`、`.if`、`.runIf`、`.failing`、`.fails`、`.fixme`、`.fail`
  * - `xit`、`xtest`、`xdescribe` の呼び出しと `.each`
  * - `fit`、`ftest`、`fdescribe` の呼び出しと `.each`
  * - 修飾の呼び出しが、次の行から始まる書き方(`  .skip("a", ...)`)
@@ -81,13 +82,13 @@ export function addsSkipMarker(before: string | null, after: string): boolean {
   });
 }
 
-// bun test、Vitest、Jest が読む、JavaScript と TypeScript のファイルの拡張子。
+// bun test、Vitest、Jest、Playwright が読む、JavaScript と TypeScript のファイルの拡張子。
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
 
 /**
  * パスが、飛ばす書き方を探す対象のファイルか答える。
  *
- * 見るのは、bun test、Vitest、Jest の書き方なので、JavaScript と TypeScript のファイルだけである。
+ * 見るのは、bun test、Vitest、Jest、Playwright の書き方なので、JavaScript と TypeScript のファイルだけである。
  * スナップショット(`a.test.ts.snap`)や Markdown は、テストのファイルの形でも読まない。
  *
  * @param path リポジトリ直下からのパス。

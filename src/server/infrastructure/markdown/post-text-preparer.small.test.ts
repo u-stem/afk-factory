@@ -101,6 +101,70 @@ describe("preparePostText", () => {
     ).toBe(`${block}\n\n${OMITTED_SUGGESTION}`);
   });
 
+  test.each([
+    ["tags", "<details>\n<summary>Fix</summary>"],
+    ["a comment", "<!-- fix -->"],
+    ["an open comment", "<!-- fix"],
+    ["a paragraph", "<p>\nFix"],
+  ])(
+    "replaces a suggestion block with an image right after %s",
+    (_case, html) => {
+      const written = text(
+        `${html}\n\`\`\`suggestion\nThe screen ![shot](${ADDRESS}) is shown\n\`\`\`\n</details>`,
+      );
+      expect([
+        written.includes(OMITTED_SUGGESTION),
+        written.includes("```"),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  test("replaces every suggestion block with an image when tags hide many of them", () => {
+    const hidden = `<details>\n\`\`\`suggestion\na ![shot](${ADDRESS}) b\n\`\`\`\n</details>`;
+    const written = text(Array.from({ length: 5 }, () => hidden).join("\n"));
+    expect([
+      written.split(OMITTED_SUGGESTION).length - 1,
+      written.includes("```"),
+    ]).toEqual([5, false]);
+  });
+
+  test.each([
+    ["a fence in it", "````suggestion\n```sh\nbun dev\n```", "````"],
+    ["another kind of fence in it", "~~~suggestion\n```\na\n```", "~~~"],
+    ["an empty line in it", "```suggestion\na\n", "```"],
+  ])(
+    "replaces the whole suggestion block that a tag hides: %s",
+    (_case, opening, closing) => {
+      const written = text(
+        `<details>\n${opening}\n![shot](${ADDRESS})\n${closing}\n</details>`,
+      );
+      expect([
+        written.includes(OMITTED_SUGGESTION),
+        /`{3}|~{3}/.test(written),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  test.each([
+    ["an image tag", `<img src="${ADDRESS}" alt="x">`, ""],
+    ["a link tag", `<a href="${ADDRESS}">See</a>\n`, "See\n"],
+  ])(
+    "removes %s before a suggestion block that a tag hides",
+    (_case, tag, left) => {
+      const block = "```suggestion\na\n```";
+      expect(text(`<details>\n${tag.trimEnd()}\n${block}\n</details>`)).toBe(
+        `&lt;details>\n${left}${block}\n&lt;/details>`,
+      );
+    },
+  );
+
+  test("keeps a suggestion block without an image right after a tag, when the text around it has one", () => {
+    const block = "```suggestion\nSee [shot].\n```";
+    expect(
+      text(`<details>\n${block}\n</details>\n\n[shot]: ${ADDRESS}`),
+    ).toContain(block);
+  });
+
   test("removes an image from a title that looks like a suggestion block", () => {
     expect(
       preparePostText(`\`\`\`suggestion\na ${ADDRESS}\n\`\`\``, names, "inline")

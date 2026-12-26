@@ -28,7 +28,7 @@ import {
   type ReviewReport,
   SETTLING_VERDICTS,
 } from "@/server/domain/pull-request-review";
-import { isTestFile, type TestScan } from "@/server/domain/review-flags";
+import { isCheckedTestFile, type TestScan } from "@/server/domain/review-flags";
 import { canHoldSkipMarker } from "@/server/domain/test-skip-markers";
 import {
   ENDED_ORIGIN_STATUSES,
@@ -273,6 +273,7 @@ const LINK_MODES: ReadonlySet<string> = new Set([SYMLINK_MODE, SUBMODULE_MODE]);
  * コメントだけの変更も、本体のコードのファイルなら当たらない。パスだけでは、コメントだけかを見分けられないためである。
  * テストは、行を足しただけのものに限る。1行でも消したものと、飛ばす書き方を足したか確かめられなかったものは除く。検証を弱めた直しを、見直さずに通さないため。
  * テストの形の名前でも、飛ばす書き方を探せない言語のファイル(`tsconfig.spec.json` など)は、設定かもしれないので除く。
+ * 画面を通すテスト(`.e2e.`)は除く。検証が流さないことがあるため。
  * リンクとサブモジュールは除く。中身がパスの形と違いうるため。
  *
  * @param changes レビューした先頭から、修正の実行が push したコミットまでに変わったファイル。
@@ -288,7 +289,7 @@ export function changesOnlyDocsAndTests(
     changes.length > 0 &&
     changes.every(({ path, deleted, oldMode, newMode }) => {
       if ([oldMode, newMode].some((mode) => LINK_MODES.has(mode))) return false;
-      return isTestFile(path)
+      return isCheckedTestFile(path)
         ? canHoldSkipMarker(path) && deleted === 0
         : codeKindOf(path) === "document";
     })

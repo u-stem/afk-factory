@@ -109,10 +109,13 @@ function lostLines(change: FileChange): boolean {
 // すべての変わり方。
 const ANY_STATUS: readonly FileChange["status"][] = ["A", "M", "D"];
 
+const E2E_TEST_PATTERN = "**/*.e2e.*";
+
 // テストのファイルのパス。消した印(`test_deleted`)と、変えた印と、飛ばす書き方の印が、同じ形で決める。
 const TEST_FILE_PATTERNS: readonly string[] = [
   "**/*.test.*",
   "**/*.spec.*",
+  E2E_TEST_PATTERN,
   "**/__tests__/**",
 ];
 
@@ -136,6 +139,17 @@ export const NO_TEST_SCAN: TestScan = { skipped: [], unread: [] };
  */
 export function isTestFile(path: string): boolean {
   return TEST_FILE_PATTERNS.some((pattern) => matchesGlob(pattern, path));
+}
+
+/**
+ * パスが、検証が流すとみなせるテストのファイルか答える。
+ *
+ * 画面を通すテスト(`.e2e.`)は、検証のコマンドに入れず、CI だけで流すリポジトリがあるので、除く。
+ *
+ * @param path リポジトリ直下からのパス。
+ */
+export function isCheckedTestFile(path: string): boolean {
+  return isTestFile(path) && !matchesGlob(E2E_TEST_PATTERN, path);
 }
 
 // 依存の定義、ロックファイル、ツールの版の指定の名前。どの深さでも当たる。

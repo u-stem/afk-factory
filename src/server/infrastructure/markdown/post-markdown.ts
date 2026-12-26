@@ -184,6 +184,15 @@ function urlGlueEdits(
   return edits;
 }
 
+/**
+ * HTML のタグを、文字として見せる形にする。タグの始まりの `<` を、`&lt;` にする。
+ *
+ * @param html HTML の節の文。すべて、生の文字として読む。
+ */
+export function tagsAsText(html: string): string {
+  return html.replaceAll(TAG_START, "&lt;");
+}
+
 // HTML の節の中の、タグの始まりの `<` を、`&lt;` にする書き換え。節の中は、すべて生の文字として読む。
 function tagEdits(text: string, span: Span): readonly Edit[] {
   return [...text.slice(span.start, span.end).matchAll(TAG_START)].map(
