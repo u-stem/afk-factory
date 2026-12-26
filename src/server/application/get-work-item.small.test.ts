@@ -7,7 +7,10 @@ import type { CiRepair } from "@/server/application/ports/ci-repair-store";
 import type { SkippedRereview } from "@/server/application/ports/fix-rereview-store";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { IssueLeftoverTarget } from "@/server/application/ports/issue-leftover-store";
-import type { AuditLookup } from "@/server/application/ports/merged-audit-store";
+import type {
+  Audited,
+  AuditLookup,
+} from "@/server/application/ports/merged-audit-store";
 import type { PostMergeRecord } from "@/server/application/ports/post-merge-watch-store";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
@@ -298,8 +301,8 @@ function setUp(
     postMergeRecord?: PostMergeRecord;
     /** 監査の保存先が、マージした PR について返す答え。省くと、マージされた PR ではない。 */
     auditLookup?: AuditLookup;
-    /** 監査の保存先が返す、監査が見直した PR を作った項目の ID。省くと、監査の記録がない。 */
-    auditedWorkItemId?: string;
+    /** 監査の保存先が返す、監査が見直した PR と、それを作った項目。省くと、監査の記録がない。 */
+    audited?: Audited;
     /** 省いて完了にした再レビューの記録。省くと、ない。 */
     skippedRereview?: Partial<SkippedRereview> | undefined;
     /** 生きているプロダクトに登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
@@ -390,8 +393,8 @@ function setUp(
     postMerge: { findRecord: () => intake.postMergeRecord ?? null },
     audits: {
       findCandidate: () => intake.auditLookup ?? { kind: "not_merged" },
-      findAuditedWorkItem: (auditWorkItemId) =>
-        auditWorkItemId === stored.id ? intake.auditedWorkItemId : undefined,
+      findAudited: (auditWorkItemId) =>
+        auditWorkItemId === stored.id ? intake.audited : undefined,
     },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
@@ -2704,10 +2707,18 @@ describe("the links between an item and the review of its pull request", () => {
     source: "audit",
   };
   const AUDITED_ITEM: WorkItem = { ...ITEM, id: "audited", number: 18 };
+  const AUDITED: Audited = {
+    workItemId: "audited",
+    pullRequest: {
+      repository: "acme/web",
+      number: 7,
+      url: "https://github.com/acme/web/pull/7",
+    },
+  };
 
   test("gives an audit the item that made the pull request it reviews", () => {
     const getWorkItem = setUp(AUDIT_ITEM, undefined, null, undefined, [], {
-      auditedWorkItemId: "audited",
+      audited: AUDITED,
       others: [AUDITED_ITEM],
     });
 
@@ -2720,10 +2731,35 @@ describe("the links between an item and the review of its pull request", () => {
 
   test("gives an audit no origin item when that item was deleted", () => {
     const getWorkItem = setUp(AUDIT_ITEM, undefined, null, undefined, [], {
-      auditedWorkItemId: "audited",
+      audited: AUDITED,
     });
 
     expect(getWorkItem("id-1")?.originItem).toBeNull();
+  });
+
+  test("gives an audit the pull request it reviews even when the item that made it was deleted", () => {
+    const getWorkItem = setUp(AUDIT_ITEM, undefined, null, undefined, [], {
+      audited: AUDITED,
+    });
+
+    expect(getWorkItem("id-1")?.pullRequest).toEqual(AUDITED.pullRequest);
+  });
+
+  test("gives an audit no pull request when its record is gone", () => {
+    expect(setUp(AUDIT_ITEM)("id-1")?.pullRequest).toBeNull();
+  });
+
+  test("gives no pull request to an investigation that is not an audit", () => {
+    const getWorkItem = setUp(
+      { ...AUDIT_ITEM, source: "ui" },
+      undefined,
+      null,
+      undefined,
+      [],
+      { audited: AUDITED },
+    );
+
+    expect(getWorkItem("id-1")?.pullRequest).toBeNull();
   });
 
   test("gives no origin item to an investigation that is not an audit", () => {
@@ -2733,7 +2769,7 @@ describe("the links between an item and the review of its pull request", () => {
       null,
       undefined,
       [],
-      { auditedWorkItemId: "audited", others: [AUDITED_ITEM] },
+      { audited: AUDITED, others: [AUDITED_ITEM] },
     );
 
     expect(getWorkItem("id-1")?.originItem).toBeNull();

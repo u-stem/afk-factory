@@ -34,6 +34,8 @@ test("the menu asks for an audit, then opens the audit from the same place", asy
   await expect(
     page.getByRole("heading", { level: 1, name: /^マージ済みの PR の監査/ }),
   ).toBeVisible();
+  // 足したばかりの監査は、結果がまだないので、状況のタブを開く。監査は、説明のタブを持たない。
+  await expect(page).toHaveURL(/\/runs$/);
   // 監査の見出しの上から、元の項目へ戻れる。画面に出すのは番号だけで、監査の番号の前に置く。
   const origin = page.getByRole("link", {
     name: new RegExp(`^元の項目 AFK-\\d+ ${TITLE}$`),

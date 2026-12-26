@@ -430,7 +430,7 @@ function attributes(
   }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
-  // Issue か PR から足した項目は、入口の名前に、元の Issue か PR の表記と URL を添える。PR の行と同じ書き方にする。
+  // Issue か PR から足した項目と監査は、入口の名前に、元の Issue か、レビューか監査が見る PR の表記と URL を添える。PR の行と同じ書き方にする。
   const origin = sourceLabel(detail.source) ?? undefined;
   const from = detail.issue ?? detail.pullRequest;
   add(

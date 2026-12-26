@@ -324,13 +324,25 @@ export function createSqliteMergedAuditStore(
         : { kind: "candidate", candidate };
     },
 
-    findAuditedWorkItem(auditWorkItemId) {
-      return db
-        .select({ workItemId: runs.workItemId })
+    findAudited(auditWorkItemId) {
+      const row = db
+        .select({
+          workItemId: runs.workItemId,
+          repository: runs.repository,
+          number: runs.prNumber,
+          url: runs.prUrl,
+        })
         .from(audits)
         .innerJoin(runs, eq(runs.id, audits.runId))
         .where(eq(audits.workItemId, auditWorkItemId))
-        .get()?.workItemId;
+        .get();
+      if (row === undefined) return undefined;
+      const { workItemId, repository, number, url } = row;
+      return {
+        workItemId,
+        pullRequest:
+          number === null || url === null ? null : { repository, number, url },
+      };
     },
 
     findAuditedMergeCommit(auditWorkItemId) {

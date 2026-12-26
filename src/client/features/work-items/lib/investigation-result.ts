@@ -37,30 +37,34 @@ export function sameReport(
 export type DetailTab = "description" | "result" | "runs" | "log";
 
 /**
- * 項目の種別が持つ、詳細のタブ。並べる順。
+ * 項目が持つ、詳細のタブ。並べる順。
  *
  * 調査の項目は、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
- * レビューの項目は、説明の代わりに、結果を先頭に置く。説明を持たないため(`hasDescription`)。
+ * レビューと監査の項目は、説明の代わりに、結果を先頭に置く。説明を持たないため(`hasDescription`)。
  * 作業ログは、どの種別も、いちばん後ろに持つ。
  *
- * @param kind 作業項目の種別。
+ * @param item 項目の種別と追加元。
  */
-export function detailTabsOf(kind: WorkItemKind): readonly DetailTab[] {
-  if (!hasDescription(kind)) return ["result", "runs", "log"];
-  return leavesResult(kind)
+export function detailTabsOf(item: DescribedItem): readonly DetailTab[] {
+  if (!hasDescription(item)) return ["result", "runs", "log"];
+  return leavesResult(item.kind)
     ? ["description", "result", "runs", "log"]
     : ["description", "runs", "log"];
 }
 
+/** 説明を持つかを決める、項目の種別と追加元。 */
+type DescribedItem = Pick<WorkItemSummary, "kind" | "source">;
+
 /**
- * 説明を持つ種別か。レビューのほかのすべて。
+ * 人が読む説明を持つ項目か。レビューと監査のほかのすべて。
  *
- * レビューの項目は、ファクトリーがいつも空の説明で足し、後からも変えられない(サーバーの `locksQuestion`)。
+ * - レビューの項目は、ファクトリーがいつも空の説明で足し、後からも変えられない(サーバーの `locksQuestion`)
+ * - 監査の項目の説明は、ファクトリーが書いた、エージェントへの長い頼みである(サーバーの `mergedAuditText`)。人が要る PR は、属性の欄に出す
  *
- * @param kind 作業項目の種別。
+ * @param item 項目の種別と追加元。
  */
-export function hasDescription(kind: WorkItemKind): boolean {
-  return kind !== "review";
+export function hasDescription(item: DescribedItem): boolean {
+  return item.kind !== "review" && item.source !== "audit";
 }
 
 /**
@@ -140,9 +144,9 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
  * 元の Issue が変わった項目(`issueChanged`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
  * マージのコミットの CI が失敗したか終わらない項目(`postMergeProblem`)も、進まない理由を持つので、「状況」のタブを開く。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
- * まだ結果を読めないレビューは、「状況」のタブを開く。説明を持たないため(`hasDescription`)。
+ * まだ結果を読めないレビューと監査は、「状況」のタブを開く。説明を持たないため(`hasDescription`)。
  * ほかは、項目の中身がある「説明」のタブを開く。
- * 入口が決めるだけで、`/items/:id` を直接開いたときは、「説明」のタブである。レビューだけは、結果か状況へ移る(`reviewLinkTab`)。
+ * 入口が決めるだけで、`/items/:id` を直接開いたときは、「説明」のタブである。レビューと監査だけは、結果か状況へ移る(`resultOrRunsTab`)。
  *
  * @param item 行の項目。
  */
@@ -150,6 +154,7 @@ export function detailEntryOf(
   item: Pick<
     WorkItemSummary,
     | "kind"
+    | "source"
     | "status"
     | "run"
     | "startBlocker"
@@ -165,7 +170,7 @@ export function detailEntryOf(
     return "runs";
   }
   if (isReportEntry(item)) return "result";
-  return hasDescription(item.kind) ? "description" : "runs";
+  return hasDescription(item) ? "description" : "runs";
 }
 
 /**

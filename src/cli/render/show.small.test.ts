@@ -1855,6 +1855,27 @@ describe("renderDetail", () => {
     expect(lines).toContain("  追加元    MCP");
   });
 
+  test("names the pull request that an audit looks at, with its reference and URL", () => {
+    const lines = show(
+      detail({
+        kind: "investigation",
+        source: "audit",
+        pullRequest: {
+          repository: "acme/blog",
+          number: 12,
+          url: "https://github.com/acme/blog/pull/12",
+        },
+      }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines).toContain(
+      "  追加元    監査 acme/blog#12 https://github.com/acme/blog/pull/12",
+    );
+  });
+
   test("names the Issue that an item came from, with its reference and URL", () => {
     const lines = show(
       detail({

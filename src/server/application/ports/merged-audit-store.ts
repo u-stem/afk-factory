@@ -27,6 +27,19 @@ export type AuditLookup =
   | { readonly kind: "audited"; readonly workItemId: string }
   | { readonly kind: "not_merged" };
 
+/** 監査が見直した PR と、それを作った作業項目。 */
+export type Audited = {
+  /** PR を作った作業項目の ID。 */
+  readonly workItemId: string;
+  /** 見直した PR。URL を読めていなければ null。 */
+  readonly pullRequest: {
+    /** リポジトリの正式な表記(`owner/name`)。 */
+    readonly repository: string;
+    readonly number: number;
+    readonly url: string;
+  } | null;
+};
+
 /**
  * 監査(追加元が `audit` の作業項目)の、見直す PR の記録の保存先。
  *
@@ -62,15 +75,15 @@ export interface MergedAuditStore {
   findCandidate(runId: string): AuditLookup;
 
   /**
-   * 監査が見直した PR を作った作業項目を返す。監査の詳細の「元の項目」に使う。
+   * 監査が見直した PR と、それを作った作業項目を返す。監査の詳細の「PR」と「元の項目」に使う。
    *
-   * 監査の記録の、見直した実行の項目である。
+   * 監査の記録の、見直した実行の PR と項目である。
    * 作業項目の削除の印は見ない。呼ぶ側が決める。
    *
    * @param auditWorkItemId 監査の作業項目の ID。
-   * @returns PR を作った作業項目の ID。監査の記録がないか、その実行がもうなければ undefined。
+   * @returns PR と項目。監査の記録がないか、その実行がもうなければ undefined。
    */
-  findAuditedWorkItem(auditWorkItemId: string): string | undefined;
+  findAudited(auditWorkItemId: string): Audited | undefined;
 
   /**
    * 監査が見直すマージのコミットを返す。監査の頼みに足す材料を、差分から集めるのに使う。
