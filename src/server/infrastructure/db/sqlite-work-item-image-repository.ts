@@ -78,6 +78,7 @@ export function createSqliteWorkItemImageRepository(
       const row = db
         .select({
           mediaType: workItemImages.mediaType,
+          sourceUrl: workItemImages.sourceUrl,
           data: workItemImages.data,
         })
         .from(workItemImages)
@@ -85,7 +86,7 @@ export function createSqliteWorkItemImageRepository(
         .get();
       return row === undefined
         ? undefined
-        : { mediaType: mediaTypeOf(imageId, row.mediaType), data: row.data };
+        : { ...row, mediaType: mediaTypeOf(imageId, row.mediaType) };
     },
 
     remove(workItemId, imageId) {

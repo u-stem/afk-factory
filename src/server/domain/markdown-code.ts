@@ -1,3 +1,5 @@
+import { withoutImageReferences } from "@/server/domain/image-references";
+
 /**
  * 文を、Markdown の1つのコードの範囲にする。
  *
@@ -22,6 +24,27 @@ export function codeSpan(text: string): string {
 }
 
 /**
+ * 作業項目の画像への参照を除いてから、コードの範囲にする。PR の本文に、エージェントかリポジトリの文を載せるときに使う。
+ *
+ * 除くのは、囲む前である。後で除くと、囲みのバッククォートが中身とつながり、範囲が壊れて、中身が Markdown として読まれるため。
+ *
+ * @param text 包む文。空でないこと。
+ * @param hidden 除くと空になるときに、代わりに書く、決まった文。
+ * @param max 文字数の上限。超えた分は切って `…` を足す。省くと、切らない。
+ * @returns コードの範囲か、`hidden`。
+ */
+export function codeSpanWithoutImages(
+  text: string,
+  hidden: string,
+  max?: number,
+): string {
+  const shown = withoutImageReferences(text);
+  if (shown === text) return codeSpan(clip(text, max));
+  const rest = shown.trim();
+  return rest === "" ? hidden : codeSpan(clip(rest, max));
+}
+
+/**
  * 信頼しない文を、コードブロックに入れる。囲みの記号は3個に固定する。
  *
  * 中身の、バッククォートが3個以上続く所は、2個に畳む。中身が囲みを閉じて外へ出ることはなくなり、文は縮むだけで、伸びない。
@@ -35,8 +58,9 @@ export function foldedCodeBlock(text: string): string {
   return [mark, text.replace(/`{3,}/g, "``"), mark].join("\n");
 }
 
-// 文字数を上限に切る。サロゲートペアの途中では切らない。
-function clip(text: string, max: number): string {
+// 文字数を上限に切る。サロゲートペアの途中では切らない。上限がなければ、切らない。
+function clip(text: string, max: number | undefined): string {
+  if (max === undefined) return text;
   const chars = Array.from(text);
   return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
 }
@@ -47,6 +71,7 @@ function clip(text: string, max: number): string {
  * `<` と `>` を含む文は、書かず、`hidden` に置き換える。
  * 記録の終わりのタグ(`</details>`)や、折りたたみの始まりを、本文に残さないため。
  * コードの範囲にしても、文字は本文に残り、記録を書き換える処理が、それを記録の構造として読みうる。
+ * 作業項目の画像への参照は、囲む前に除く(`codeSpanWithoutImages`)。
  * 記録に書く、リポジトリ、エージェント、レジストリの文は、`codeSpan` ではなく、この関数で包む。
  *
  * @param text 包む文。空でないこと。
@@ -56,7 +81,7 @@ function clip(text: string, max: number): string {
  */
 export function safeSpan(text: string, hidden: string, max?: number): string {
   if (/[<>]/.test(text)) return hidden;
-  return codeSpan(max === undefined ? text : clip(text, max));
+  return codeSpanWithoutImages(text, hidden, max);
 }
 
 // フェンスの行。行頭の空白は3つまで。それ以上の字下げは、コードの塊の行で、フェンスではない。

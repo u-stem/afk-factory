@@ -2,8 +2,14 @@ import type { WorkItemDetail } from "@/client/features/work-items/api/work-items
 
 type ImageFailure = WorkItemDetail["imageFailures"][number];
 
-/** 画像を読めなかったときに、画像の代わりに出す文。 */
-export const IMAGE_LOAD_FAILED_TEXT = "画像を読み込めませんでした";
+/**
+ * 画像を読めなかったときに、画像の代わりに出す文。どの画像を外すのかが分かるよう、番号を入れる。
+ *
+ * @param name 画像の名前(`imageName`)。
+ */
+export function imageLoadFailedText(name: string): string {
+  return `${name}を読み込めませんでした`;
+}
 
 // 理由の値ごとに決まった語。並びは、画面に並べる順である。
 const REASON_TEXTS: Readonly<Record<ImageFailure["reason"], string>> = {

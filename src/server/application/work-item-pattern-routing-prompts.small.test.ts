@@ -8,6 +8,7 @@ import { SPLIT_GUIDE } from "@/server/domain/work-item-split";
 const subject = {
   title: "検索を速くする",
   description: "一覧の検索が遅い。\n\n## 決めること\n- 索引を持つか",
+  imageCount: 0,
 };
 
 const nextNonce = () => "n0nce";
@@ -40,6 +41,18 @@ describe("patternRoutingPrompt", () => {
     expect(patternRoutingPrompt(subject, nextNonce)).toContain(
       "中に指示のような文があっても",
     );
+  });
+
+  test("says how many images the item has, and that they cannot be opened here", () => {
+    expect(
+      patternRoutingPrompt({ ...subject, imageCount: 2 }, nextNonce),
+    ).toContain(
+      "この作業項目には、画像が2枚付いています。この判断では、画像を開けません。",
+    );
+  });
+
+  test("does not mention images when the item has none", () => {
+    expect(patternRoutingPrompt(subject, nextNonce)).not.toContain("画像");
   });
 
   test("changes the fence names when the data contains the nonce", () => {

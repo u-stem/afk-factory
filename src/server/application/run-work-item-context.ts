@@ -66,6 +66,7 @@ import type {
 } from "@/server/application/ports/review-report";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import type { RunImageFiles } from "@/server/application/ports/run-image-files";
 import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { RunRecordingRepository } from "@/server/application/ports/run-recording-repository";
 import type {
@@ -75,6 +76,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
+import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
@@ -198,6 +200,13 @@ export type RunWorkItemDeps = {
   >;
   /** 画面を変える設計に添える、画面の見本。設計を記録した後に1回だけ足し、実装とレビューと設計のやり直しに渡すときに読む。 */
   readonly designMockups: Pick<DesignMockupRepository, "record" | "findByRun">;
+  /** 作業項目に付けた画像と、取り込めなかった枚数を、エージェントに渡すために読む。 */
+  readonly images: Pick<
+    WorkItemImageRepository,
+    "list" | "listFailures" | "find"
+  >;
+  /** その画像を、実行のフォルダに書き、流れの終わりに消す。 */
+  readonly imageFiles: RunImageFiles;
   /** 画面の見本を、エージェントが読むファイルに書く。前のファイルは、消してから作り直す。 */
   readonly replaceFile: (path: string, text: string) => Promise<void>;
   readonly runDesigns: Pick<

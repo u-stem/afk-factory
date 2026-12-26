@@ -23,6 +23,34 @@ describe("codeSpan", () => {
 });
 
 describe("safeSpan", () => {
+  test("keeps the text in one span when an image address stands before a backtick", () => {
+    expect(
+      safeSpan(
+        "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd`x Fixes #12",
+        "hidden",
+      ),
+    ).toBe("`` `x Fixes #12 ``");
+  });
+
+  test("writes the fixed text when only an image address was there", () => {
+    expect(
+      safeSpan(
+        "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd",
+        "hidden",
+      ),
+    ).toBe("hidden");
+  });
+
+  test("removes an image address before it cuts the text", () => {
+    expect(
+      safeSpan(
+        "https://github.com/user-attachments/assets/01234567-89ab-4cde-8f01-23456789abcd text",
+        "hidden",
+        10,
+      ),
+    ).toBe("`text`");
+  });
+
   test("wraps a plain text in one code span", () => {
     expect(safeSpan("src/a.ts", "hidden")).toBe("`src/a.ts`");
   });

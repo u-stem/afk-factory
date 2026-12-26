@@ -53,10 +53,12 @@ import {
   createFakePrePrReviews,
   createFakeReviewReaders,
   createFakeRunDesigns,
+  createFakeRunImages,
   createFakeRunLaunches,
   createFakeRunRecordings,
   createFakeRunRequirements,
   createFakeRunSessions,
+  NO_IMAGES,
   NO_MOCKUP_FORMAT,
   NO_OBJECTIONS_FORMAT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -543,6 +545,12 @@ type Options = {
   descendant?: boolean;
   /** はじめから持つ、実行ごとの、本文の主張の確かめの結果。省くと、ない。 */
   claimRows?: Readonly<Record<string, ClaimCheck>>;
+  /** 作業項目の画像と、書き出し先。省くと、画像のない項目。 */
+  images?: Pick<RunWorkItemDeps, "images" | "imageFiles">;
+  /** 作業項目の題。省くと、`ITEM` の題。 */
+  itemTitle?: string;
+  /** エージェントが返した、PR の題と本文を読んだ結果。省くと、`PR_OUTPUT`。 */
+  prText?: Pick<ImplementationPrText, "title" | "body">;
   /** 項目が選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
   pattern?: FlowPattern;
   /** 実行が始めたときに決めたパターン。項目のパターンが選び直された後を表す。省くと、項目のパターンと同じ。null なら、記録がない。 */
@@ -812,6 +820,7 @@ function setUp(options: Options = {}) {
     designRefutationFormat: NO_OBJECTIONS_FORMAT,
     designMockups: createFakeDesignMockups(),
     replaceFile: async () => {},
+    ...(options.images ?? NO_IMAGES),
     designMockupFormat: NO_MOCKUP_FORMAT,
     designRedos,
     inputRequests: {
@@ -829,6 +838,7 @@ function setUp(options: Options = {}) {
         return id === ITEM.id && status !== null
           ? {
               ...ITEM,
+              title: options.itemTitle ?? ITEM.title,
               kind: options.kind ?? ITEM.kind,
               pattern: options.pattern ?? null,
               patternChosenBy: options.patternChosenBy ?? null,
@@ -1188,9 +1198,11 @@ function setUp(options: Options = {}) {
     prText: {
       jsonSchema: SCHEMA,
       parse: (value): ImplementationPrText | undefined =>
-        value === PR_OUTPUT ? PR_OUTPUT : undefined,
+        value === PR_OUTPUT ? { ...PR_OUTPUT, ...options.prText } : undefined,
       parseText: (text): ImplementationPrText | undefined =>
-        text === PR_OUTPUT_TEXT ? PR_OUTPUT : undefined,
+        text === PR_OUTPUT_TEXT
+          ? { ...PR_OUTPUT, ...options.prText }
+          : undefined,
     },
     // 実装の項目は、修正の実行ではないので、答えを書かせない。
     entryReplies: {
@@ -3304,6 +3316,110 @@ describe("createRunWorkItem", () => {
 
       expect(world.latest().result).toBeUndefined();
     });
+  });
+
+  describe("references to the images of the item", () => {
+    const ADDRESS =
+      "https://private-user-images.githubusercontent.com/1/2-01234567-89ab-4cde-8f01-23456789abcd.png?jwt=secret";
+    const FILE =
+      "/data/runs/01a2afe9-8f04-760a-bf67-019af4430f31/images/image-1.png";
+
+    test("are removed from the title and the body on GitHub", async () => {
+      const world = setUp({
+        prText: {
+          title: `feat: add search ${ADDRESS}`,
+          body: `Before\n\n![the bug](${ADDRESS})\n\nAfter ${FILE}`,
+        },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.title).toBe("feat: add search");
+      expect(world.created[0]?.body).toStartWith("Before\n\n");
+      expect(world.created[0]?.body).not.toMatch(
+        /private-user-images|the bug|image-1/,
+      );
+    });
+
+    test("are removed from the copy of the body and from the claims to check", async () => {
+      const world = setUp({
+        prText: { title: "feat: add search", body: `Text ${ADDRESS}` },
+      });
+
+      await world.start();
+
+      expect(world.latest().prBody).toBe(`Text\n\n${NO_OMISSIONS}`);
+      expect(world.claimRequests).toHaveLength(1);
+      expect(world.claimRequests[0]?.prompt).not.toContain(
+        "private-user-images",
+      );
+    });
+
+    test.each([
+      [
+        "a body that its removal joined together",
+        { prText: { title: "feat: a", body: `Token gh<${ADDRESS}>p_1` } },
+        /ghp_1/,
+      ],
+      [
+        "a title that took the place of a reference",
+        {
+          itemTitle: "Use ghp_1",
+          prText: { title: ADDRESS, body: "Text" },
+        },
+        /ghp_1/,
+      ],
+    ])("are not a way around the scan of %s", async (_case, options, leak) => {
+      const world = setUp({
+        ...options,
+        textScan: ({ title, body }) =>
+          leak.test(`${title}\n${body}`)
+            ? {
+                kind: "found",
+                findings: [
+                  { kind: "pr_text", rule: "x", field: "body", line: 1 },
+                ],
+              }
+            : { kind: "clean" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes, world.created]).toEqual(
+        ["leak_found", [], []],
+      );
+    });
+
+    test("do not join a closing word and a reference when they are removed", async () => {
+      const world = setUp({
+        prText: { title: "feat: a", body: `Fixes ${ADDRESS} #12` },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toStartWith("`Fixes`");
+    });
+
+    test.each([
+      ["the title of the item", "Add search", "Add search"],
+      [
+        "a fixed title when the title of the item is also only a reference",
+        ADDRESS,
+        "chore: update the repository",
+      ],
+    ])(
+      "leave %s when the title was only a reference",
+      async (_case, itemTitle, title) => {
+        const world = setUp({
+          itemTitle,
+          prText: { title: `![shot](${ADDRESS})`, body: "Text" },
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.title).toBe(title);
+      },
+    );
   });
 
   describe("pull request text scan", () => {
@@ -5528,6 +5644,97 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect([world.statuses, world.cleanups]).toEqual([[], []]);
+    });
+  });
+
+  describe("the images of the item", () => {
+    const IMAGE = {
+      id: "image-a",
+      mediaType: "image/png" as const,
+      data: new Uint8Array([1, 2, 3]),
+      sourceUrl: null,
+    };
+    const PATH = "/data/runs/run-1/images/image-1.png";
+
+    test.each<[string, Options]>([
+      ["a first run", { run: RUN }],
+      ["a resumed run", { run: RESUMED }],
+      [
+        "a run that continues the work of another run",
+        {
+          run: {
+            ...RUN,
+            attempt: 2,
+            startSha: SHA,
+            defaultBranch: "main",
+            continuesRunId: "run-0",
+          },
+          stop: {
+            id: "input-1",
+            workItemId: ITEM.id,
+            runId: "run-0",
+            failureKind: "checks_failed",
+            facts: null,
+            factsUnreadable: false,
+            agentMessage: null,
+            agentMessageTruncated: false,
+            askedAt: NOW,
+            note: "Use the second option.",
+            answeredAt: NOW,
+            continuationRunId: RUN.id,
+            closedAt: null,
+          },
+          stoppedRun: {
+            ...RUN,
+            id: "run-0",
+            result: "failed",
+            failureKind: "checks_failed",
+            failureDetail: "check test failed:\n1 fail",
+          },
+        },
+      ],
+      ["a run that starts over", { run: { ...RUN, attempt: 2 } }],
+    ])(
+      "are there, and told, when the agent of %s starts",
+      async (_case, options) => {
+        const fake = createFakeRunImages({ [ITEM.id]: [IMAGE] });
+        const seen: unknown[] = [];
+        const world = setUp({
+          ...options,
+          images: fake.deps,
+          beforeAgent: () => seen.push([...fake.files]),
+        });
+
+        await world.start();
+
+        expect(seen[0]).toEqual([[PATH, IMAGE.data]]);
+        expect(world.requests[0]?.prompt).toContain(`- 画像1: ${PATH}`);
+      },
+    );
+
+    test("are gone when the run ends", async () => {
+      const fake = createFakeRunImages({ [ITEM.id]: [IMAGE] });
+
+      await setUp({ images: fake.deps }).start();
+
+      expect([fake.written, [...fake.files]]).toEqual([[PATH], []]);
+    });
+
+    test("are gone when a person stops the run while the agent works", async () => {
+      const fake = createFakeRunImages({ [ITEM.id]: [IMAGE] });
+
+      await setUp({ images: fake.deps, stopDuring: "agent" }).start();
+
+      expect([fake.written, [...fake.files]]).toEqual([[PATH], []]);
+    });
+
+    test("are written outside the worktree, so that no commit holds them", async () => {
+      const fake = createFakeRunImages({ [ITEM.id]: [IMAGE] });
+      const world = setUp({ images: fake.deps });
+
+      await world.start();
+
+      expect(PATH).not.toStartWith(`${world.requests[0]?.cwd}/`);
     });
   });
 

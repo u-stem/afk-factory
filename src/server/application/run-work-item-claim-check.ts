@@ -22,6 +22,7 @@ import {
 import { verifiedCommands } from "@/server/domain/body-commands";
 import { unbackedParts } from "@/server/domain/command-backing";
 import { documentApproved } from "@/server/domain/gate-document";
+import { withoutImageReferences } from "@/server/domain/image-references";
 import {
   replaceLocalFolders,
   revealsLocalName,
@@ -264,7 +265,12 @@ async function reasonsAreClean(
   if (claims.length === 0) return true;
   const verdict = await scanPullRequestText(context.deps.leaks, context.stop, {
     title: "",
-    body: claims.map((claim) => claim.reason).join("\n"),
+    // 記録に書く時に画像への参照を除くので、除いた後の文も見る。前後がつながって、秘密の値になりうるため。
+    body: claims
+      .flatMap(({ reason }) => [
+        ...new Set([reason, withoutImageReferences(reason)]),
+      ])
+      .join("\n"),
   });
   return verdict.kind === "clean";
 }

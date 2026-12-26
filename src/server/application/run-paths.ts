@@ -91,3 +91,20 @@ export function mockupFilePath(
 ): string {
   return `${dirs.runs}/${runId}/mockup.html`;
 }
+
+/**
+ * 作業項目の画像を、エージェントに読ませるために書き出すフォルダの絶対パスを返す。
+ *
+ * 作業のフォルダの外なので、コミットにも、検証の「コミットしていない変更」にも入らない。
+ * 公開する文から除く関数(`withoutImageReferences`)が、このパスの形を読む。変えたら、そこも直す。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param runId 画像を読ませる実行の ID。続きの実行も、自分のフォルダに書き出す。
+ * @returns フォルダの絶対パス。流れが動いている間だけある。
+ */
+export function runImagesPath(
+  dirs: { readonly runs: string },
+  runId: string,
+): string {
+  return `${dirs.runs}/${runId}/images`;
+}

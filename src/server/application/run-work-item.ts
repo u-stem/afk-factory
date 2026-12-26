@@ -52,6 +52,10 @@ import {
 } from "@/server/application/run-work-item-gate-document";
 import type { PlannedDocument } from "@/server/application/run-work-item-gate-prompts";
 import {
+  clearRunImages,
+  writeRunImages,
+} from "@/server/application/run-work-item-images";
+import {
   investigate,
   readOptionalConfig,
 } from "@/server/application/run-work-item-investigation";
@@ -233,6 +237,8 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         error,
       );
     } finally {
+      // 流れの登録を消す前に消す。後にすると、次の流れが書いた画像を消しうるため。
+      await clearRunImages(deps, run.id);
       stop.end();
       // 起動の終わりに書けなかった集計を拾う。流れの起動は、すべて終わっている。
       fillCallTotalsOfRun(deps, run.id);
@@ -711,7 +717,7 @@ async function layerStages(
   return [factory, narrow(product.stage), narrow(repository)];
 }
 
-// 拡張を組み立てて書き、セッションを開く。再開のときも書き直す。
+// 拡張を組み立てて書き、作業項目の画像を書き出し、セッションを開く。再開のときも書き直す。
 // 止めている間に `ext/` が書き換えられていても、渡すものを `configSha` のコミットの時点に戻すため。
 async function openSession(
   flow: RunFlow,
@@ -739,6 +745,7 @@ async function openSession(
   deps.runs.update(run.id, {
     extensions: JSON.stringify(extensions.record),
   });
+  const images = await writeRunImages(flow);
   return {
     deps,
     run,
@@ -770,6 +777,7 @@ async function openSession(
       // 読むだけのレビューの主のセッションは、読む道具と GitHub だけを持つ。ほかの主のセッションは、作業の道具を持つ。
       audience: prepared.review?.mode === "read_only" ? "github" : "work",
       logFile: agentLogPath(deps.dirs, run.id),
+      images,
       phase: () => currentPhase({ deps, run }),
       stop,
       onWorkCompleted: (resultText) => {

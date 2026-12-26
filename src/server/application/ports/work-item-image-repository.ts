@@ -1,5 +1,5 @@
 import type {
-  WorkItemImageContent,
+  StoredWorkItemImage,
   WorkItemImageFailure,
   WorkItemImageSummary,
 } from "@/server/domain/work-item-image";
@@ -18,8 +18,8 @@ export interface WorkItemImageRepository {
   /** 項目が取り込めなかった画像の、理由ごとの枚数を返す。 */
   listFailures(workItemId: string): readonly WorkItemImageFailure[];
 
-  /** 項目の画像の中身を返す。その項目の画像でなければ undefined。 */
-  find(workItemId: string, imageId: string): WorkItemImageContent | undefined;
+  /** 項目の画像の中身と出どころを返す。その項目の画像でなければ undefined。 */
+  find(workItemId: string, imageId: string): StoredWorkItemImage | undefined;
 
   /** 項目の画像を1枚消す。消したら true。その項目の画像でなければ false。項目の更新日時は変えない。 */
   remove(workItemId: string, imageId: string): boolean;

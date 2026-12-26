@@ -2,7 +2,10 @@ import {
   type CiFinding,
   WORKFLOW_FILES_SOURCE,
 } from "@/server/domain/ci-exposure";
-import { codeSpan } from "@/server/domain/markdown-code";
+import { codeSpan, codeSpanWithoutImages } from "@/server/domain/markdown-code";
+
+// 画像への参照だけで、除くと空になるパスの代わりに書く、決まった文。
+const HIDDEN_PATH = "表示できないパス";
 
 // 読めなかった設定の、種類ごとの名前。Environment の名前は書かない。PR が公開でも、名前を漏らさないため。
 const UNREADABLE_LABELS = {
@@ -96,7 +99,7 @@ function baseContextLines(findings: readonly CiFinding[]): string[] {
   }
   return [...triggers].map(
     ([path, names]) =>
-      `既定のブランチの立場（secrets と権限を持つ）で動くワークフロー ${codeSpan(path)}: ${names.map(codeSpan).join(", ")}`,
+      `既定のブランチの立場（secrets と権限を持つ）で動くワークフロー ${codeSpanWithoutImages(path, HIDDEN_PATH)}: ${names.map(codeSpan).join(", ")}`,
   );
 }
 
@@ -105,7 +108,7 @@ function writePermissionLines(findings: readonly CiFinding[]): string[] {
   return findings.flatMap((finding) =>
     finding.kind === "workflow_write_permissions"
       ? [
-          `書き込みの権限で動くワークフロー ${codeSpan(finding.path)}: ${finding.permissions.map(codeSpan).join(", ")}`,
+          `書き込みの権限で動くワークフロー ${codeSpanWithoutImages(finding.path, HIDDEN_PATH)}: ${finding.permissions.map(codeSpan).join(", ")}`,
         ]
       : [],
   );
@@ -119,7 +122,7 @@ function unreadableLines(findings: readonly CiFinding[]): string[] {
     const label = UNREADABLE_LABELS[finding.source];
     lines.add(
       finding.source === WORKFLOW_FILES_SOURCE
-        ? `${label} ${codeSpan(finding.path)}`
+        ? `${label} ${codeSpanWithoutImages(finding.path, HIDDEN_PATH)}`
         : label,
     );
   }

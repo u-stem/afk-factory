@@ -89,6 +89,18 @@ describe("ciSection", () => {
     );
   });
 
+  test("keeps a path in its code span when an image address is taken out of it", () => {
+    const section = ciSection([
+      {
+        kind: "base_context_workflow",
+        path: ".github/workflows/github.com/user-attachments/assets/a`x.yml",
+        trigger: "status",
+      },
+    ]);
+
+    expect(section).toContain("``.github/workflows/`x.yml``: `status`");
+  });
+
   test("writes the path and the triggers of a base-context workflow in code spans", () => {
     const section = ciSection([
       {

@@ -22,7 +22,7 @@ export type RewrittenMarkdown = {
  */
 export type PostTextPreparer = {
   /**
-   * エージェントが書いた Markdown を、GitHub に書く文にする。
+   * エージェントが書いた Markdown を、GitHub に書く文にする。作業項目の画像への参照も取り除く。
    *
    * 長さは切らない。書き換えた後に、この Mac の名前が残っていないかは、呼ぶ側が確かめる。
    *

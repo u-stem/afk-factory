@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/pattern-routing-format";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
+import type { WorkItemImageRepository } from "@/server/application/ports/work-item-image-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { readRunSettings } from "@/server/application/run-settings";
 import {
@@ -49,6 +50,8 @@ type Deps = ToollessJudgementDeps & {
   readonly runs: Pick<RunRepository, "listPaused" | "listByWorkItem">;
   /** リポジトリが決まる項目だけを判断するためにリポジトリを、選ぶパターンを払えるかを見るために実行の上限の上書きを読む。 */
   readonly products: Pick<ProductRepository, "list" | "findRunLimits">;
+  /** 付いている画像の枚数を数える。 */
+  readonly images: Pick<WorkItemImageRepository, "list" | "listFailures">;
   readonly format: PatternRoutingFormat;
   /** 区切りの名前に付ける、推測できない値を作る。 */
   readonly ids: IdGenerator;
@@ -83,7 +86,7 @@ const LABEL = "pattern judgement";
  * 着手の前の、パターンの判断のユースケースを作る。
  *
  * ファクトリーがパターンを選ぶ項目(`routesPattern`)のうち、着手待ちで、パターンを誰も選んでいないものを、着手の前に1つずつ判断する。
- * 判断は、項目のタイトルと説明だけを読む、道具を渡さないエージェントが答える(`judgeWithoutTools`)。リポジトリは読ませない。
+ * 判断は、項目のタイトルと説明と、画像の枚数だけを読む、道具を渡さないエージェントが答える(`judgeWithoutTools`)。リポジトリは読ませない。
  * 起こす前の条件は、着手と同じ読み出しで、副作用なしに見る。自動進行が入っていて、ログインがあり、利用の上限と使用率の上限に当たっていないときだけ流す。
  * 新しい作業の開始を止めている間(`FactoryHold`)も、流さない。動いている判断は、止めない。
  * 1つでも外れていれば、何も書かずに戻る。着手の確かめも、同じ理由で何も始めない。
@@ -256,7 +259,7 @@ async function routeOne(
     // モデルと effort は、登録の前の確かめと同じ設定で選ぶ。判断を足したが、設定は足さない。
     purpose: "readiness",
     prompt: () =>
-      patternRoutingPrompt(subjectOf(item), () => deps.ids.generate()),
+      patternRoutingPrompt(subjectOf(deps, item), () => deps.ids.generate()),
     format: deps.format,
     limits: PATTERN_ROUTING_LIMITS,
     // 印は、起こすと決まった後に書く。使えない理由で断ると、印を書かずに戻る。
@@ -343,9 +346,18 @@ function judgedVersionOf(deps: Deps, item: WorkItem): WorkItem {
     : item;
 }
 
-// エージェントが読む文。タイトルと説明だけを渡す。
-function subjectOf(item: PatternRoutingSubject): PatternRoutingSubject {
-  return { title: item.title, description: item.description };
+// エージェントが読む文。タイトルと説明と、画像の枚数だけを渡す。
+function subjectOf(deps: Deps, item: WorkItem): PatternRoutingSubject {
+  return {
+    title: item.title,
+    description: item.description,
+    imageCount: deps.images
+      .listFailures(item.id)
+      .reduce(
+        (sum, { count }) => sum + count,
+        deps.images.list(item.id).length,
+      ),
+  };
 }
 
 // 実装から始めて、何もコミットせずに失敗した実行が、今の文のものかを答える。
