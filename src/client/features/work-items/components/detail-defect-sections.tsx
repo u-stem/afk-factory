@@ -18,20 +18,24 @@ export function DefectSections({
   return (
     <>
       {cause !== null && (
-        <ItemLinkSection label={ATTRIBUTE_LABELS.cause}>
-          <li>
-            <ItemLinkRow item={cause} />
-          </li>
-        </ItemLinkSection>
+        <div className="mt-9">
+          <ItemLinkSection label={ATTRIBUTE_LABELS.cause}>
+            <li>
+              <ItemLinkRow item={cause} />
+            </li>
+          </ItemLinkSection>
+        </div>
       )}
       {defects.length > 0 && (
-        <ItemLinkSection label={ATTRIBUTE_LABELS.defects}>
-          {defects.map((defect) => (
-            <li key={defect.id}>
-              <ItemLinkRow item={defect} />
-            </li>
-          ))}
-        </ItemLinkSection>
+        <div className="mt-9">
+          <ItemLinkSection label={ATTRIBUTE_LABELS.defects}>
+            {defects.map((defect) => (
+              <li key={defect.id}>
+                <ItemLinkRow item={defect} />
+              </li>
+            ))}
+          </ItemLinkSection>
+        </div>
       )}
     </>
   );
