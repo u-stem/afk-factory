@@ -386,15 +386,16 @@ export function useRequestRereviewAction(id: string): ActionControl {
 const requestAuditOnce = createKeyedSingleFlight<string>();
 
 // 完了した項目の、マージした PR の監査を頼む。失敗は、エラーのトーストで知らせる。
-// 頼んだ結果は、読み直した詳細の「監査」の行が出ることと、「監査する」が消えることで伝わるので、トーストは出さない。
+// 足したことは、トーストで知らせる。画面に出る変化が、閉じている「…」のメニューの中だけなため。
 function askAudit(router: Router, id: string): Promise<void> {
   return requestAuditOnce(id, async () => {
     const result = await requestMergedAudit(id);
     if (result.ok) {
       // 読み直しに失敗しても、操作はできている。
       await router.invalidate().catch(() => undefined);
-      // 選んだ「監査する」は、読み直すとなくなる。行き場を失ったフォーカスを、見出しへ移す。
+      // 行き場を失ったフォーカスを、見出しへ移す。
       focusMainHeadingIfLost();
+      notifyDone("監査を追加しました");
       return;
     }
     const failure = auditRequestFailureOf(result);
@@ -407,9 +408,9 @@ function askAudit(router: Router, id: string): Promise<void> {
 }
 
 /**
- * 完了した項目の、マージした PR の監査を頼む操作を返す。「…」のメニューと ⌘K が使う。
+ * 完了した項目の、マージした PR の監査を頼む操作を返す。`useAuditCommand` が使う。
  *
- * 成功したら、読み直しを待って終える。トーストは出さない。詳細の「監査」の行が出ることで伝わるため。
+ * 成功したら、読み直しを待ってから、足したことをトーストで知らせる。
  * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
  * 頼んでいる途中に呼ばれたら、新しくは頼まず、途中の Promise を返す。押し直しで、監査を2つ足さないため。
  *

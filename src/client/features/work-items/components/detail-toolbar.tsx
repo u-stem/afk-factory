@@ -9,6 +9,7 @@ import {
   ActionButtons,
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
+import type { AuditCommand } from "@/client/features/work-items/hooks/use-audit-command";
 import type { ActionControl } from "@/client/features/work-items/hooks/use-item-action";
 import {
   ITEM_ACTION_LABELS,
@@ -31,7 +32,7 @@ export function DetailToolbar({
   groupRef,
   editable,
   onEdit,
-  onAudit,
+  audit,
   onDelete,
 }: {
   /** 帯に置く状態の操作。 */
@@ -46,8 +47,8 @@ export function DetailToolbar({
   /** 「編集」を置くか。 */
   editable: boolean;
   onEdit: () => void;
-  /** 「監査する」を選んだときの操作。サーバーが頼めると決めたとき(`auditRequestable`)だけ渡す。渡さなければ、メニューに置かない。 */
-  onAudit: (() => void) | undefined;
+  /** 監査の操作。監査がなく、頼むこともできないときは undefined で、メニューに置かない。 */
+  audit: AuditCommand | undefined;
   onDelete: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
@@ -74,7 +75,8 @@ export function DetailToolbar({
       {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
       <ActionButtons actions={bar} controls={controls} groupRef={groupRef} />
       {/* 帯に収まらない状態の操作は、削除の前に並べる。確認のダイアログを開く操作なので、メニューが閉じ終えてから開く。 */}
-      {/* 「監査する」は、頼めないときは置かない(断られる操作を見せない)。確認は出さない。ファクトリーが足す監査と同じ調査の項目が、1件増えるだけである。 */}
+      {/* 監査があれば「監査を開く」、なければ同じ場所に「監査する」を置く。頼めないときは置かない(断られる操作を見せない)。 */}
+      {/* 頼む前の確認は出さない。ファクトリーが足す監査と同じ調査の項目が、1件増えるだけである。 */}
       {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
       <MoreActionsMenu
         label="その他の操作"
@@ -86,14 +88,14 @@ export function DetailToolbar({
             opensDialog: OPENS_DIALOG.has(action),
             onSelect: starts[action],
           })),
-          ...(onAudit === undefined
+          ...(audit === undefined
             ? []
             : [
                 {
                   id: "audit",
-                  label: "監査する",
+                  label: audit.menuLabel,
                   icon: SearchIcon,
-                  onSelect: onAudit,
+                  onSelect: audit.start,
                 },
               ]),
           {

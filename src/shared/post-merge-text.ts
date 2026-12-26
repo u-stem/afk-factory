@@ -38,7 +38,7 @@ const BAND_TEXTS = {
 const UNWATCHED_FAILURE_BAND_TEXT =
   "マージの後の CI が失敗しました。リポジトリをプロダクトから外したので、通っても自動では完了になりません。GitHub で確かめて完了にしてください。";
 
-// 詳細の「マージ後」の行と、`afkctl show` の行の値。主語を持たない短い文である。
+// `afkctl show` の「マージ後」の行の値。主語を持たない短い文である。
 const STATE_VALUES = {
   waiting: "CI を待っています",
   pending: "CI が終わっていません",
@@ -75,7 +75,7 @@ export function postMergeBandText(
 }
 
 /**
- * 詳細の「マージ後」の行の値と、`afkctl show` の行の値。主語を持たない短い文である。
+ * `afkctl show` の「マージ後」の行の値。主語を持たない短い文である。
  *
  * @param state マージのコミットの CI の様子。
  * @returns 値。例は、「CI が通りました」である。

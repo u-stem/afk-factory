@@ -392,7 +392,7 @@ export type WorkItemDetail = WorkItem & {
    * マージした PR の、マージのコミットの CI の様子(`PostMergeDetailState`)。
    * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)、失敗したが見張っていない(`failed_unwatched`)のどれか。
    * 結果が決まっていなくて、CI を待つ状態でもない項目(マージを取り込んでいないものと、結果を決めずに完了にしたもの)は null。
-   * 画面と `afkctl show` が、「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+   * 画面が知らせの帯と状態のラベルを決めるのと、`afkctl show` が「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
   readonly postMerge: PostMergeDetailState | null;
   /** 付けた画像。並び順で、中身は含まない。画面が、画像を読んで並べるのに使う。MCP の入口には出さない。 */

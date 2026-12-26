@@ -1,12 +1,13 @@
-// 一覧の行の危険度の段階(`listPullRequestRiskTiers`)が、詳細の「危険度」の行(`currentRiskOf`)と食い違わないことを確かめる。
+// 一覧の行の危険度の段階(`listPullRequestRiskTiers`)が、詳細の状況のタブの、回の「危険度」の行(`attemptRiskLine`)と食い違わないことを確かめる。
 // 一覧は SQL の1回の読みで、詳細は画面が実行の一覧から決めるので、ここで突き合わせる。
 import { describe, expect, test } from "bun:test";
 
-import { currentRiskOf } from "@/client/features/work-items/lib/run-summary";
+import { attemptRiskLine } from "@/client/features/work-items/lib/run-attempts";
 import { RISK_TIERS, type RiskTier } from "@/server/domain/risk-tier";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
+import { riskLine } from "@/shared/risk-tier-text";
 
 // すべての履歴(1,885通り)を DB に書いて読むので、CI では、ふだんでも3秒ほどかかる。混むと、既定の5秒を超えて落ちた。
 const TIMEOUT_MS = 30_000;
@@ -32,6 +33,18 @@ const HISTORIES: readonly (readonly Seed[])[] = [
     SEEDS.flatMap((second) => SEEDS.map((third) => [first, second, third])),
   ),
 ];
+
+// 詳細で、今の PR の危険度として読める行。今の PR の回のうち、行を持つ、いちばん新しい回のものである。
+function shownRiskLine(
+  runs: Parameters<typeof attemptRiskLine>[0],
+): string | undefined {
+  const prNumber = runs[0]?.prNumber ?? null;
+  if (prNumber === null) return undefined;
+  return runs
+    .filter((run) => run.prNumber === prNumber)
+    .map((run) => attemptRiskLine(runs, run.id))
+    .find((line) => line !== undefined);
+}
 
 // 並びごとに項目を1つ足し、一覧の読みと、詳細の決め方の答えを返す。
 function answers() {
@@ -78,9 +91,18 @@ function answers() {
     });
     const tiers = runs.listPullRequestRiskTiers(ids);
     return {
-      list: ids.map((id) => tiers.get(id)),
-      detail: ids.map(
-        (id) => currentRiskOf("in_review", runs.listByWorkItem(id))?.tier,
+      list: ids.map((id) => {
+        const tier = tiers.get(id);
+        return tier === undefined ? undefined : riskLine({ tier, reasons: [] });
+      }),
+      detail: ids.map((id) =>
+        shownRiskLine(
+          runs.listByWorkItem(id).map(({ id: runId, prNumber, risk }) => ({
+            id: runId,
+            prNumber,
+            risk: risk === null ? null : { tier: risk.tier, reasons: [] },
+          })),
+        ),
       ),
     };
   } finally {

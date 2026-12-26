@@ -48,7 +48,7 @@ export function canReplacePostMergeCi(
 }
 
 /**
- * マージの後の CI を待つ項目の、様子。画面と `afkctl show` の「マージ後」の行が使う。
+ * マージの後の CI を待つ項目の、様子。画面の知らせの帯と、`afkctl show` の「マージ後」の行が使う。
  *
  * - `waiting`: 結果が出ていない。知らせるまでの長さ(`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`)は、まだ過ぎていない
  * - `pending`: 結果が出ないまま、知らせるまでの長さが過ぎた

@@ -45,6 +45,7 @@ import {
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
+  attemptRiskLine,
   attemptThreadResolveLines,
   attemptVersionLine,
   continuationNoteOf,
@@ -162,9 +163,10 @@ export function Attempt({
   const factLines = [
     ...resolvesConflictLines(run),
     ...attemptThreadResolveLines(run),
-  ];
-  const versionLine = attemptVersionLine(runs, run.id);
-  const modelLine = modelAndEffortText(run);
+    attemptRiskLine(runs, run.id),
+    attemptVersionLine(runs, run.id),
+    modelAndEffortText(run),
+  ].filter((line) => line !== undefined);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
     originNumber === null
@@ -193,8 +195,6 @@ export function Attempt({
             {factLines.map((line) => (
               <AttemptNote key={line} text={line} />
             ))}
-            {versionLine !== undefined && <AttemptNote text={versionLine} />}
-            {modelLine !== undefined && <AttemptNote text={modelLine} />}
           </>
         }
         title={

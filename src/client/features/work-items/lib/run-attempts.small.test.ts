@@ -11,6 +11,7 @@ import {
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
+  attemptRiskLine,
   attemptThreadResolveLines,
   attemptVersionLine,
   continuationNoteOf,
@@ -1120,5 +1121,60 @@ describe("attemptVersionLine", () => {
 
   test("is nothing for an attempt that is not in the list", () => {
     expect(attemptVersionLine(runsOf(["2.1.348"]), "run-9")).toBeUndefined();
+  });
+});
+
+describe("attemptRiskLine", () => {
+  type RiskRun = Parameters<typeof attemptRiskLine>[0][number];
+
+  const HIGH = {
+    tier: "high",
+    reasons: [{ code: "migrations", reason: "マイグレーション" }],
+  } as const satisfies RiskRun["risk"];
+  const LOW = { tier: "low", reasons: [] } as const satisfies RiskRun["risk"];
+
+  // 新しい順。値は、その回が決めた危険度と、PR の番号。
+  function runsOf(
+    ...given: (readonly [RiskRun["risk"], number | null])[]
+  ): readonly RiskRun[] {
+    return given.map(([risk, prNumber], index) => ({
+      id: `run-${given.length - index}`,
+      prNumber,
+      risk,
+    }));
+  }
+
+  test("writes the risk of the attempt that made the pull request", () => {
+    expect(attemptRiskLine(runsOf([HIGH, 34]), "run-1")).toBe(
+      "危険度: 高（マイグレーション）",
+    );
+  });
+
+  test("is nothing when the attempt decided no risk", () => {
+    expect(attemptRiskLine(runsOf([null, 34]), "run-1")).toBeUndefined();
+  });
+
+  test("is nothing when a later attempt decided the same risk", () => {
+    expect(
+      attemptRiskLine(runsOf([HIGH, 34], [HIGH, 34]), "run-2"),
+    ).toBeUndefined();
+  });
+
+  test("writes the risk again when a later attempt changed it", () => {
+    expect(attemptRiskLine(runsOf([LOW, 34], [HIGH, 34]), "run-2")).toBe(
+      "危険度: 低",
+    );
+  });
+
+  test("compares over an attempt that decided no risk", () => {
+    expect(
+      attemptRiskLine(runsOf([HIGH, 34], [null, 34], [HIGH, 34]), "run-3"),
+    ).toBeUndefined();
+  });
+
+  test("does not compare with another pull request", () => {
+    expect(attemptRiskLine(runsOf([HIGH, 35], [HIGH, 34]), "run-2")).toBe(
+      "危険度: 高（マイグレーション）",
+    );
   });
 });

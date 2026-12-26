@@ -21,6 +21,7 @@ import {
   reviewPostFacts,
   threadResolveLines,
 } from "@/shared/review-post-text";
+import { riskLine } from "@/shared/risk-tier-text";
 import { failureTextWithPlace, isStopRun } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
@@ -225,6 +226,32 @@ export function attemptVersionLine(
   if (previous === undefined || others.length > 0) return text;
   if (previous !== first) return `${text}（${previous} から変更）`;
   return versions.length > 1 ? text : undefined;
+}
+
+/**
+ * 回の見出しの下に出す、変更の危険度の1行を作る。
+ *
+ * PR を作った回と、同じ PR で危険度が変わった回にだけ出す。同じ危険度を回ごとに繰り返すと、変わった回が埋もれるため(`attemptVersionLine` と同じ考え方)。
+ * 危険度を決めなかった回(差分を読めなかった修正など)は、飛ばして比べる。
+ *
+ * @param runs 作業項目の実行。新しい順。
+ * @param runId 1行を作る回の実行の ID。
+ * @returns 「危険度: 高（マイグレーション）」の形の文(`riskLine`)。この回が危険度を決めていないか、同じ PR の前の回と同じなら undefined。
+ */
+export function attemptRiskLine(
+  runs: readonly Pick<Run, "id" | "prNumber" | "risk">[],
+  runId: string,
+): string | undefined {
+  const index = runs.findIndex((run) => run.id === runId);
+  const run = runs[index];
+  if (run === undefined || run.risk === null) return undefined;
+  const line = riskLine(run.risk);
+  const earlier = runs
+    .slice(index + 1)
+    .find(({ prNumber, risk }) => prNumber === run.prNumber && risk !== null);
+  return earlier?.risk != null && riskLine(earlier.risk) === line
+    ? undefined
+    : line;
 }
 
 /**

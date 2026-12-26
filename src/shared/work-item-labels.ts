@@ -122,7 +122,7 @@ export const RECORDING_NOTE = "画面を変えたときだけ録ります";
 /** 「録画を残す」が入であることの言葉。切のときは、行を出さない。 */
 export const RECORDING_ON_TEXT = "入";
 
-/** 詳細の属性の見出し。画面の右の欄と、`afkctl show` が、同じ言葉を使う。 */
+/** 詳細の属性の見出し。画面の詳細と、`afkctl show` が、同じ言葉を使う。どちらか一方だけが出す行もある。 */
 export const ATTRIBUTE_LABELS = {
   kind: FIELD_LABELS.kind,
   pattern: FIELD_LABELS.pattern,
@@ -141,8 +141,11 @@ export const ATTRIBUTE_LABELS = {
   product: FIELD_LABELS.productId,
   repository: FIELD_LABELS.repository,
   source: "追加元",
+  issue: "Issue",
   createdAt: "登録日時",
   updatedAt: "更新日時",
+  doneAt: "完了日時",
+  canceledAt: "中止日時",
 } as const;
 
 /** プロダクトやリポジトリが決まっていないことの言葉。 */

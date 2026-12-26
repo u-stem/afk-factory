@@ -14,7 +14,7 @@ const LABELS: Record<WorkItemSource, string | null> = {
 };
 
 /**
- * 属性の「追加元」に出す文字を決める。
+ * `afkctl show` の「追加元」に出す文字を決める。画面の詳細は、元の Issue か PR へのリンクだけを出す。
  *
  * @param source 項目を作った入口。
  * @returns 画面以外から作った項目の入口の名前。画面から作った項目は、行を出さないので null。

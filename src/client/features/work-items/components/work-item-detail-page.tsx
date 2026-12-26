@@ -15,16 +15,19 @@ import {
   OPENS_DIALOG,
 } from "@/client/features/work-items/components/detail-actions";
 import { ChildrenSection } from "@/client/features/work-items/components/detail-children-section";
+import { DefectSections } from "@/client/features/work-items/components/detail-defect-sections";
 import { DetailDialogs } from "@/client/features/work-items/components/detail-dialogs";
 import { DetailProperties } from "@/client/features/work-items/components/detail-properties";
 import { DetailResult } from "@/client/features/work-items/components/detail-result";
 import { DetailRunsTab } from "@/client/features/work-items/components/detail-runs-tab";
 import { DetailTabs } from "@/client/features/work-items/components/detail-tabs";
+import { DetailTitleNote } from "@/client/features/work-items/components/detail-title-note";
 import { DetailToolbar } from "@/client/features/work-items/components/detail-toolbar";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { WorkItemImages } from "@/client/features/work-items/components/work-item-images";
 import { WorkLogView } from "@/client/features/work-items/components/work-log";
+import { useAuditCommand } from "@/client/features/work-items/hooks/use-audit-command";
 import { useDeleteWorkItem } from "@/client/features/work-items/hooks/use-delete-work-item";
 import {
   useDetailActions,
@@ -33,7 +36,6 @@ import {
 import { useDetailToggles } from "@/client/features/work-items/hooks/use-detail-toggles";
 import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hooks/use-drop-stale-change-request-draft";
 import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
-import { useRequestAuditAction } from "@/client/features/work-items/hooks/use-item-action";
 import { auditDefectSourceOf } from "@/client/features/work-items/lib/audit-finding-defect";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
@@ -54,11 +56,7 @@ import {
   outlineEntriesFor,
 } from "@/client/features/work-items/lib/report-outline";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
-import {
-  currentAutoReviewOf,
-  currentPullRequestOf,
-  currentRiskOf,
-} from "@/client/features/work-items/lib/run-summary";
+import { currentPullRequestOf } from "@/client/features/work-items/lib/run-summary";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
@@ -90,8 +88,8 @@ export type WorkLogData = {
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 今の実行に PR があれば、属性の欄の「PR」に出す。
- * 段階、時間、金額は、状況のタブの回に出す。
- * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
+ * 段階、時間、金額、危険度は、状況のタブの回に出す。
+ * 状態と番号は、見出しのすぐ上に出す(`DetailTitleNote`)。進行中は、一覧の行と同じ段階と経った時間を添える。
  * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
  * 見出しの下のタブで、説明(`/items/$id`)、状況(`/items/$id/runs`)、作業ログ(`/items/$id/log`)を切り替える。調査とレビューの項目は、説明と状況の間に結果(`/items/$id/result`)を持つ。
  * 作業ログのタブは、実行1つ分のエージェントの出力を、古い順に並べる(`WorkLogView`)。見せる実行は、URL の問い合わせ `run` で決まり、省くと、いちばん新しい実行である。
@@ -183,11 +181,9 @@ function WorkItemDetailView({
   const now = useMinuteClock(
     runs.some(hasClockText) || item.commentIntakeResumesAt !== null,
   );
-  // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。着手待ちは、今の実行を持たない(currentRunOf)。
+  // 知らせの帯の文と、見出しの上の進み具合は、一覧の行と同じ関数で決める。着手待ちは、今の実行を持たない(currentRunOf)。
   const facts = bandFactsOf(item, run, fixLimit);
   const pullRequest = currentPullRequestOf(run);
-  const risk = currentRiskOf(item.status, runs);
-  const autoReview = currentAutoReviewOf(item.status, runs);
   const progress = progressNoteOf(facts, fixLimit);
   const dialogs = useDetailDialogs();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
@@ -233,9 +229,8 @@ function WorkItemDetailView({
   });
   const { controls, starts, actions, bar, overflow, confirmWithdraw } =
     useDetailActions(item, run, dialogs);
-  // 「監査する」は、サーバーが頼めると決めたときだけ出す。「…」のメニューと ⌘K が、同じ操作を共有する。
-  const requestAudit = useRequestAuditAction(item.id);
-  const audit = item.auditRequestable ? requestAudit.start : undefined;
+  // 監査の操作。「…」のメニューと ⌘K が共有する。
+  const audit = useAuditCommand(item);
   const commands = useMemo<PageCommandGroup>(
     () => ({
       heading: "この項目",
@@ -256,10 +251,10 @@ function WorkItemDetailView({
           : [
               {
                 id: "audit",
-                label: "この項目を監査する",
+                label: audit.paletteLabel,
                 icon: SearchIcon,
                 keywords: ["監査", "audit"],
-                onSelect: audit,
+                onSelect: audit.start,
               },
             ]),
         {
@@ -282,6 +277,9 @@ function WorkItemDetailView({
         // 状態の操作(帯には最大2つ)、「編集」、「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
         compactBack
         title={item.title}
+        titleNote={
+          <DetailTitleNote item={item} progress={progress} now={now} />
+        }
         aside={
           // 広い幅では、右の欄は画面に貼り付く。属性の下に目次を置き、欄の高さが画面を超えたときは、目次だけを欄の中で流す。
           <div className="flex flex-col @3xl:max-h-[calc(100svh-3.25rem)]">
@@ -290,9 +288,6 @@ function WorkItemDetailView({
                 item={item}
                 products={products}
                 pullRequest={pullRequest}
-                risk={risk}
-                autoReview={autoReview}
-                progress={progress}
                 now={now}
               />
             </div>
@@ -317,7 +312,7 @@ function WorkItemDetailView({
             groupRef={actionsGroup}
             editable={!isReportEntry(item)}
             onEdit={() => dialogs.edit.setOpen(true)}
-            onAudit={audit}
+            audit={audit}
             onDelete={deleteItem}
           />
         }
@@ -336,6 +331,7 @@ function WorkItemDetailView({
                 items={item.children}
                 progress={item.childrenProgress}
               />
+              <DefectSections cause={item.cause} defects={item.defects} />
             </>
           ) : tab === "result" ? (
             <>

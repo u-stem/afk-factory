@@ -163,7 +163,7 @@ export async function seedImplementation(
         summary: LARGE_CHANGE,
         risk: HIGH_RISK,
       }),
-      // 危険度が高く、大きい変更なので、PR 後のレビューを自動で頼んだ実行にする。右の欄の「危険度」の下に写る。
+      // 危険度が高く、大きい変更なので、PR 後のレビューを自動で頼んだ実行にする。画面には写らず、`afkctl show` が出す。
       autoReviewReasons: ["high_risk", "many_lines"],
       // 右の欄の「PR」の下に、見てほしい点の数が写る。
       prBody: [

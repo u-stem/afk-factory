@@ -65,7 +65,7 @@ export type AutoReviewView = {
 };
 
 /**
- * PR 後のレビューを自動で頼んだことを、1行にする。画面の「危険度」の下と、`afkctl show` が使う。
+ * PR 後のレビューを自動で頼んだことを、1行にする。`afkctl show` が使う。
  *
  * @param autoReview API の実行の `autoReview`。
  * @returns 「PR 後のレビューを自動で依頼（危険度が高、200行以上）」の形の文。
