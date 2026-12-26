@@ -7,7 +7,7 @@ import type {
 /**
  * 作業項目の画像を、読むか1枚を消す保存先。
  *
- * 書くのは、項目を足す処理だけである(`WorkItemRepository.add` と `AuditProposalLinkStore.addLinkedWorkItem`)。
+ * 書くのは、項目を足す処理だけである(`WorkItemRepository.add`、`AuditProposalLinkStore.addLinkedWorkItem`、`IssueIntakeStore.addItem`)。
  * 項目を完全に消すときは、`WorkItemRepository.purgeDeletedBefore` が一緒に消す。
  * 項目が生きているかは見ない。呼ぶ側が確かめる。
  */

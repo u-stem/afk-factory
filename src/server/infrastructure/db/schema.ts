@@ -1255,7 +1255,7 @@ export const githubIssues = sqliteTable(
       .notNull()
       .default(false),
     // 本文の編集とコメントの追加を、確認済みにした起点。UTC のミリ秒。DB の既定値は付けない。
-    // この時刻より後の変化だけを、知らせる。NULL なら、作業項目にした時刻(`decided_at`)を起点にする。
+    // この時刻より後の変化だけを、知らせる。NULL なら、足す文を GitHub から読んだ時刻(`decided_at`)を起点にする。
     changesSeenAt: integer("changes_seen_at", { mode: "timestamp_ms" }),
     // 起点の後に見つけた、本文の最後の編集の時刻。UTC のミリ秒。DB の既定値は付けない。NULL なら、見つけていない。
     bodyEditedAt: integer("body_edited_at", { mode: "timestamp_ms" }),

@@ -445,19 +445,26 @@ function encodeAddress(address: string): string {
 // 期限のある鍵を持つ問い合わせの部分。GitHub が、非公開の画像の住所に付ける。
 const TOKEN_QUERY = /(?:^|&)(?:jwt|token|x-amz-[a-z-]+)=/i;
 
-// 画像の代わりの印。大きさが0の画像は、描いても見えないので、住所も出さない。
-function imageMarker(image: Element): string {
-  const unseen = ["width", "height"].some(
+function withoutToken(address: string): string {
+  const query = address.indexOf("?");
+  const secret = query !== -1 && TOKEN_QUERY.test(address.slice(query + 1));
+  return secret ? address.slice(0, query) : address;
+}
+
+// 大きさが0の画像は、描いても見えない。
+function isUnseenImage(image: Element): boolean {
+  return ["width", "height"].some(
     (name) => Number.parseFloat(image.attributes.get(name) ?? "") === 0,
   );
-  if (unseen) return "";
+}
+
+// 画像の代わりの印。見えない画像は、住所も出さない。
+function imageMarker(image: Element): string {
+  if (isUnseenImage(image)) return "";
   const address =
     image.attributes.get("data-canonical-src") ?? image.attributes.get("src");
   if (address === undefined || !/^https?:\/\//i.test(address)) return "(image)";
-  const query = address.indexOf("?");
-  const secret = query !== -1 && TOKEN_QUERY.test(address.slice(query + 1));
-  const shown = secret ? address.slice(0, query) : address;
-  return `(image: ${encodeAddress(shown).replace(/[*~]/g, (mark) => (mark === "*" ? "%2A" : "%7E"))})`;
+  return `(image: ${encodeAddress(withoutToken(address)).replace(/[*~]/g, (mark) => (mark === "*" ? "%2A" : "%7E"))})`;
 }
 
 function inlineCode(element: Element, place: Place): readonly Segment[] {
@@ -825,4 +832,34 @@ function blocksOf(nodes: readonly Node[], language: string): readonly Block[] {
  */
 export function markdownOfRenderedHtml(html: string): string {
   return stripInvisibleCharacters(joined(blocksOf(parse(html).children, "")));
+}
+
+/**
+ * GitHub が描いた本文の HTML から、見える画像の住所を、出る順に取り出す。
+ *
+ * 見えるかの決まりは、`markdownOfRenderedHtml` が画像の印を出す決まりと同じである。
+ * 鍵を除いて同じ住所は、1枚にまとめる。GitHub が描いた絵文字の画像は、添付でも、書き手が載せた画像でもないので、含めない。
+ *
+ * @param html GraphQL の `bodyHTML`。
+ * @returns 画像を描くときに読む住所(`src`)。期限のある鍵も付いたままなので、保存せず、ログにも書かない。
+ */
+export function imageAddressesOfRenderedHtml(html: string): readonly string[] {
+  const addresses = new Map<string, string>();
+  const collect = (nodes: readonly Node[]) => {
+    for (const node of nodes) {
+      if (typeof node === "string") continue;
+      const address = node.tag === "img" ? node.attributes.get("src") : "";
+      if (
+        address &&
+        !isUnseenImage(node) &&
+        !node.classes.includes("emoji") &&
+        !addresses.has(withoutToken(address))
+      ) {
+        addresses.set(withoutToken(address), address);
+      }
+      collect(node.children);
+    }
+  };
+  collect(parse(html).children);
+  return [...addresses.values()];
 }

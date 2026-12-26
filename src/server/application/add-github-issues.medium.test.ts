@@ -37,6 +37,9 @@ const NOW = new Date("2026-12-09T13:00:00.000Z");
 const ME = { kind: "user", id: "U_me" } as const;
 const OTHER = { kind: "user", id: "U_other" } as const;
 
+// 画像のない Issue。画像の取り込みは、add-github-issues-images.medium.test.ts が確かめる。
+const WITHOUT_IMAGES = () => async () => ({ images: [], failures: [] });
+
 let db: AppDatabase;
 let logs: string[];
 let errors: unknown[];
@@ -182,6 +185,7 @@ function round(github: ReadingGithub) {
     workItems: createSqliteWorkItemRepository(db),
     github,
     markdownOfRendered: markdownOfRenderedHtml,
+    startImageRound: WITHOUT_IMAGES,
     store: createSqliteIssueIntakeStore(db, () => {}),
     clock: { now: () => NOW },
     idGenerator: { generate: () => `item-${(ids += 1)}` },
@@ -973,6 +977,7 @@ describe("a log line that would repeat every round", () => {
       workItems: createSqliteWorkItemRepository(db),
       github,
       markdownOfRendered: markdownOfRenderedHtml,
+      startImageRound: WITHOUT_IMAGES,
       store: createSqliteIssueIntakeStore(db, () => {}),
       clock: { now: () => NOW },
       idGenerator: { generate: () => `item-${(ids += 1)}` },
@@ -1787,6 +1792,7 @@ describe("an Issue that was added while the round was running", () => {
       workItems: createSqliteWorkItemRepository(db),
       github,
       markdownOfRendered: markdownOfRenderedHtml,
+      startImageRound: WITHOUT_IMAGES,
       store: forgetful,
       clock: { now: () => NOW },
       idGenerator: { generate: () => `item-${(ids += 1)}` },

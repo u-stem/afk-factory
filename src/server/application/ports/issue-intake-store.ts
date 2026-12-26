@@ -4,6 +4,10 @@ import type {
   IssueDisposition,
 } from "@/server/domain/issue-intake";
 import type { NewWorkItem } from "@/server/domain/work-item";
+import type {
+  NewWorkItemImage,
+  WorkItemImageFailure,
+} from "@/server/domain/work-item-image";
 
 /** 扱いを決めた Issue の記録。 */
 export type IssueRecord = {
@@ -35,7 +39,7 @@ type NoticeTarget = {
   /** Issue のあるリポジトリと番号。ログに出す。 */
   readonly repository: string;
   readonly number: number;
-  /** 足すか断るかを決めた時刻。古くなった知らせを、書かずに書き終えるために使う(`isNoticeExpired`)。 */
+  /** 足す文を GitHub から読んだ時刻か、断ると決めた時刻。古くなった知らせを、書かずに書き終えるために使う(`isNoticeExpired`)。 */
   readonly decidedAt: Date;
 };
 
@@ -76,7 +80,7 @@ export type ChangeWatchItem = {
   readonly repository: string;
   readonly number: number;
   readonly workItemId: string;
-  /** 見張りの起点。確認済みにしたときに、利用者が見た変化のいちばん新しい時刻へ進める。確認していなければ、作業項目にした時刻。この時刻より後の変化だけを数える。 */
+  /** 見張りの起点。確認済みにしたときに、利用者が見た変化のいちばん新しい時刻へ進める。確認していなければ、作業項目にした文を GitHub から読んだ時刻。この時刻より後の変化だけを数える。 */
   readonly since: Date;
 };
 
@@ -134,19 +138,23 @@ export interface IssueIntakeStore {
   ): void;
 
   /**
-   * Issue を作業項目にする。作業項目と記録を、1つのトランザクションで書く。
+   * Issue を作業項目にする。作業項目と、付ける画像と、記録を、1つのトランザクションで書く。
    *
    * 途中で止まっても、作業項目だけが残ることはない。同じ Issue から、作業項目が2つできない。
    * 記録がすでに作業項目にしたことを表していれば、何も書かずに `already_added` を返す。
    * 断った記録があれば、作業項目にした記録に書き換える。
    *
-   * @param input 足す作業項目(状態と入口は決めてある)と、その元の Issue と、確かめたラベルの出来事の時刻と、決めた時刻。
+   * @param input 足す作業項目(状態と入口は決めてある)と、その元の Issue と、確かめたラベルの出来事の時刻。
+   *   `at` は、足す文を GitHub から読んだ時刻。変化の見張りの起点になる(`ChangeWatchItem` の `since`)。
+   *   `images` は付ける画像で、並びは付ける順。`imageFailures` は、取り込めなかった画像の、理由ごとの枚数。省くと、どちらもない。
    */
   addItem(input: {
     readonly item: NewWorkItem;
     readonly issue: IssueLocation;
     readonly labeledAt: Date;
     readonly at: Date;
+    readonly images?: readonly NewWorkItemImage[];
+    readonly imageFailures?: readonly WorkItemImageFailure[];
   }): AddIssueOutcome;
 
   /**
@@ -243,7 +251,7 @@ export interface IssueIntakeStore {
    * `findChanges` が返す変化のうち、終わっていない項目(完了でも中止でもない)で、削除の印がないものだけである。
    * 終わった項目は、詳細も知らせない(`pendingIssueChanges`)ので、読まない。
    * 並びは、作業項目の通し番号の順である。
-   * 変化に、見張りの起点(`since`)を添える。確認済みにした時刻(なければ作業項目にした時刻)で、時刻だけで文を持たない。
+   * 変化に、見張りの起点(`since`)を添える。確認済みにした時刻(なければ、足す文を GitHub から読んだ時刻)で、時刻だけで文を持たない。
    * 人の出番の `key` が使う。確認済みにするたびに進み、確認済みにするまでの間に変化が増えても動かない。
    *
    * @returns 作業項目の ID から、知らせている変化と起点への対応。なければ空。

@@ -44,6 +44,7 @@ import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
 import { IMPROVEMENT_OPEN_ITEM_LIMIT } from "@/server/domain/improvement-proposal";
 import { INTERNAL_ERROR_SURGE_LIMITS } from "@/server/domain/internal-error-surge";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
+import { ISSUE_IMAGE_TIME_LIMITS } from "@/server/domain/issue-image";
 import {
   ISSUE_OPEN_ITEM_LIMIT,
   ISSUE_SETTLE_WINDOW_MS,
@@ -344,6 +345,33 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/reference/data.md",
     `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までなので、1件で最大 ${WORK_ITEM_IMAGE_LIMITS.count * imageMib} MiB 増えます`,
+  ],
+
+  [
+    "docs/reference/issues.md",
+    `1つの項目に${WORK_ITEM_IMAGE_LIMITS.count}枚まで、1枚は ${imageMib} MiB までです`,
+  ],
+  [
+    "docs/reference/issues.md",
+    `${WORK_ITEM_IMAGE_LIMITS.count + 1}枚目からの添付された画像は、取り込みません`,
+  ],
+  [
+    "docs/guide/issues.md",
+    `本文に添付した画像も、${WORK_ITEM_IMAGE_LIMITS.count}枚まで、項目の画像として保存します`,
+  ],
+
+  // Issue の画像を取る時間の上限(`ISSUE_IMAGE_TIME_LIMITS`)
+  [
+    "docs/factory/limits.md",
+    `Issue の画像は、1枚を${ISSUE_IMAGE_TIME_LIMITS.imageMs / 1000}秒まで待つ`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `画像を待つ時間は、合わせて${ISSUE_IMAGE_TIME_LIMITS.roundMs / 1000}秒までである`,
+  ],
+  [
+    "docs/reference/issues.md",
+    `1枚を${ISSUE_IMAGE_TIME_LIMITS.imageMs / 1000}秒待っても取れない画像`,
   ],
 
   [
