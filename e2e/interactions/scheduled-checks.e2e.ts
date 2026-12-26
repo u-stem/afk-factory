@@ -5,6 +5,7 @@
  * 開いた行の最近の結果から、足した作業項目へ移れること、項目を削除すると結果だけが残ることも確かめる。
  * 保存を断られたとき、行が消えたとき、読み直しの途中でリポジトリが増えたときの動きも確かめる。
  * まとまりの最後の行が移ったとき、行の理由の文が消えたとき、結果の一覧が出入りしたときに、下の一覧が飛ばないことも確かめる。
+ * 「すぐに流す」のボタンと、コマンドが変わった帯の出入りでも、同じことを確かめる。
  * プロダクトの設定の画面を開くと、設定のファイルを読み直すことも確かめる。
  * トーストが、長い名前でも、起きたことを隠さずに伝えることも確かめる。
  * 設定のファイルの登録と、流し方の行は、見本が持つ(`tools/fakes/origins.ts`、`tools/showcase/products.ts`)。
@@ -129,11 +130,12 @@ function topOf(target: Locator): Promise<number> {
   return target.evaluate((element) => element.getBoundingClientRect().top);
 }
 
-// 位置が上へ、途中を通って移ったことを確かめる。
+// 位置が上へ、逆へ飛ばずに、途中を通って移ったことを確かめる。
 function expectGlide(tops: readonly number[]): void {
   const from = tops[0] ?? 0;
   const to = tops.at(-1) ?? 0;
   expect(to).toBeLessThan(from);
+  expect(Math.max(...tops)).toBeLessThanOrEqual(from + 1);
   expect(tops.some((top) => top < from - 1 && top > to + 1)).toBe(true);
 }
 
@@ -233,6 +235,8 @@ test("running a check at once from the closed row shows its result and adds no w
 
   await row.getByRole("button", { name: "すぐに流す" }).press("Enter");
 
+  // 流す間に消えるボタンのフォーカスを、行の名前が受ける。
+  await expect(toggleOf(row)).toBeFocused();
   await expect(last).toContainText("問題なし", { timeout: CONFIG_READ_MS });
   await expect(row.getByRole("button", { name: "すぐに流す" })).toBeVisible();
   expect(await listItems(factory.url)).toHaveLength(before.length);
@@ -725,6 +729,94 @@ test("the list below glides when the reason in a row goes away", async ({
     { timeout: 20_000 },
   );
   expectGlide(await stop());
+});
+
+test("the list below glides on a narrow screen when the run button goes and comes back", async ({
+  factory,
+  page,
+}) => {
+  // 狭い幅では、ボタンが文の下の1行を占める。
+  await page.setViewportSize({ width: 390, height: 1600 });
+  let running = false;
+  await rewriteList(page, (items) =>
+    items.flatMap((item) => {
+      if (item.name === null) return [item];
+      if (item.name !== "行末の空白" || item.progress === null) return [];
+      const activity = running ? "running" : null;
+      return [{ ...item, progress: { ...item.progress, activity } }];
+    }),
+  );
+  await openList(page, factory.url);
+  // 縮む間のボタンは、役割で探すと数えない(aria-hidden)。外れるまで待てるよう、文で探す。
+  const button = rowOf(page, "行末の空白").getByText("すぐに流す", {
+    exact: true,
+  });
+  await expect(button).toBeVisible();
+  const below = page.getByRole("heading", {
+    name: "登録を読めていないリポジトリ",
+  });
+
+  const stopLeaving = await recordTops(below);
+  const topBefore = await topOf(below);
+  running = true;
+  await expect(button).toHaveCount(0, { timeout: 20_000 });
+  expectGlide(await stopLeaving());
+
+  const stopReturning = await recordTops(below);
+  running = false;
+  await expect(button).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
+  expectGlide((await stopReturning()).toReversed());
+});
+
+test("the list below glides when the notice of a changed command goes away in place and comes back", async ({
+  factory,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  // 切の確認は、認めてもまとまりを移らず、帯だけが消える。
+  let changedAgain = false;
+  await rewriteList(page, (items) =>
+    items.flatMap((item) => {
+      if (item.name === null) return [item];
+      if (item.name !== "決済の API との契約" || item.setting === null) {
+        return [];
+      }
+      return [
+        {
+          ...item,
+          state: changedAgain ? "command_changed" : item.state,
+          setting: { ...item.setting, enabled: false },
+        },
+      ];
+    }),
+  );
+  const row = await openRow(page, factory.url, "決済の API との契約");
+  const notice = row.getByRole("group", { name: /コマンドが変わった/ });
+  await expect(notice).toBeVisible();
+
+  const below = page.getByRole("heading", {
+    name: "登録を読めていないリポジトリ",
+  });
+
+  const stopLeaving = await recordTops(below);
+  const topBefore = await topOf(below);
+  await row
+    .getByRole("button", { name: "新しいコマンドを認める" })
+    .press("Enter");
+  // 縮む間の帯は、役割で探すと数えない(aria-hidden)。外れるまで待てるよう、中の文で待つ。
+  await expect(row.getByText("前に認めたコマンド")).toHaveCount(0, {
+    timeout: 20_000,
+  });
+  expectGlide(await stopLeaving());
+  // 消えたボタンのフォーカスを、行の名前が受ける。
+  await expect(toggleOf(row)).toBeFocused();
+
+  const stopReturning = await recordTops(below);
+  changedAgain = true;
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => topOf(below)).toBeCloseTo(topBefore, 0);
+  expectGlide((await stopReturning()).toReversed());
 });
 
 test("opening the settings of a product reads its files again", async ({
