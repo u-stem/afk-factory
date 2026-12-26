@@ -33,6 +33,12 @@ describe("isAttachedImageUrl", () => {
     ["file in a repository", "https://github.com/acme/blog/raw/main/a.png"],
     ["raw host", "https://raw.githubusercontent.com/acme/blog/main/a.png"],
     ["path that leaves the assets", `${ASSET}/../../../logout`],
+    [
+      "written path on another site",
+      ASSET.replace("github.com", "example.com"),
+    ],
+    ["path before the assets", ASSET.replace(".com/", ".com/acme/")],
+    ["path after the UUID", `${ASSET}/a.png`],
     ["attached file", "https://github.com/user-attachments/files/1/a.png"],
     [
       "S3",

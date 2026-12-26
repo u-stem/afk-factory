@@ -13,7 +13,7 @@ function attached(name: string): string {
   return `https://private-user-images.githubusercontent.com/1/${name}.png`;
 }
 
-// 描いた本文の代わりに、住所を空白で区切って並べる。
+// 描いた本文の代わりに、住所を空白で区切って並べる。`~` で始まる住所は、別の画像に替わりうる。
 function issue(...addresses: string[]) {
   return { title: "T", body: "", bodyHtml: addresses.join(" ") };
 }
@@ -25,7 +25,14 @@ function setUp(
   const fetched: string[] = [];
   let now = 0;
   const start = createReadIssueImages({
-    addressesOfRendered: (html) => html.split(" ").filter(Boolean),
+    addressesOfRendered: (html) =>
+      html
+        .split(" ")
+        .filter(Boolean)
+        .map((text) => ({
+          address: text.replace("~", ""),
+          replaceable: text.startsWith("~"),
+        })),
     fetcher: {
       fetch: async (address) => {
         fetched.push(address);
@@ -81,6 +88,22 @@ describe("createReadIssueImages", () => {
     expect({ fetched, failures: result?.failures }).toEqual({
       fetched: names.slice(0, 5),
       failures: [{ reason: "too_many", count: 2 }],
+    });
+  });
+
+  test("does not fetch an image that another may replace", async () => {
+    const { fetched, start } = setUp();
+
+    const result = await start()(
+      issue(`~${attached("a")}`, "~https://example.com/b.png", attached("c")),
+    );
+
+    expect({ fetched, failures: result?.failures }).toEqual({
+      fetched: [attached("c")],
+      failures: [
+        { reason: "not_attachment", count: 1 },
+        { reason: "fetch_failed", count: 1 },
+      ],
     });
   });
 

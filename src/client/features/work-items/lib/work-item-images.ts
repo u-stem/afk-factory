@@ -11,7 +11,7 @@ const REASON_TEXTS: Readonly<Record<ImageFailure["reason"], string>> = {
   too_many: "枚数の上限を超えた",
   unsupported_type: "対応していない形式",
   not_attachment: "GitHub に添付された画像でない",
-  not_rendered: "GitHub が描いた本文を読めなかった",
+  not_rendered: "GitHub が画像として表示していない",
   fetch_failed: "取得できなかった",
 };
 

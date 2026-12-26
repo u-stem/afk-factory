@@ -1243,6 +1243,7 @@ export const githubIssues = sqliteTable(
     // 作業項目を完全に消した後と、断った行は NULL。
     workItemId: text("work_item_id").references(() => workItems.id),
     // 扱いを最後に決めた時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    // 作業項目にした行では、足す文を GitHub から読んだ時刻である。
     decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
     // 作業項目にしたことの知らせ(Issue へのコメント)を、終えた時刻。UTC のミリ秒。DB の既定値は付けない。
     // 書けたときと、書けたか分からないまま試し直さないと決めたときに書く。NULL の間は、回ごとに試す。

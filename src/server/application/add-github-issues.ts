@@ -74,7 +74,7 @@ type Candidate = {
  *
  * @param deps 設定、プロダクト、作業項目の保存先、GitHub の Issue を読む ports、GitHub が描いた本文の HTML を Markdown にする関数、画像を取る回を始める関数、Issue の扱いの保存先、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  *   `onError` は、1つのリポジトリを扱う途中の例外を渡す。そのリポジトリだけを飛ばし、残りを続ける。
- * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
+ * @returns 1回分を流す関数。GitHub に問い合わせ、画像も待つので、1分を超えることがある。
  *   読んだ結果(`IntakeReadOutcome`)を返す。設定が切れていれば、読む途中で切れたときも含めて `off` である。読めなかったリポジトリとプロダクトは、理由と一緒に `failures` に並べる。
  */
 export function createAddGithubIssues(deps: {

@@ -1,3 +1,4 @@
+import type { RenderedImage } from "@/server/application/read-issue-images";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
 // GitHub が描いた HTML(GraphQL の `bodyHTML`)を、見える文だけの、簡単な Markdown にする。
@@ -107,6 +108,7 @@ const BLOCK_TAGS: ReadonlySet<string> = new Set([
 const READ_ATTRIBUTES = [
   "href",
   "src",
+  "srcset",
   "data-canonical-src",
   "start",
   "checked",
@@ -841,25 +843,34 @@ export function markdownOfRenderedHtml(html: string): string {
  * 鍵を除いて同じ住所は、1枚にまとめる。GitHub が描いた絵文字の画像は、添付でも、書き手が載せた画像でもないので、含めない。
  *
  * @param html GraphQL の `bodyHTML`。
- * @returns 画像を描くときに読む住所(`src`)。期限のある鍵も付いたままなので、保存せず、ログにも書かない。
+ * @returns 画像を描くときに読む住所(`src`)と、別の画像に替わりうるか。住所は、期限のある鍵も付いたままなので、保存せず、ログにも書かない。
  */
-export function imageAddressesOfRenderedHtml(html: string): readonly string[] {
-  const addresses = new Map<string, string>();
-  const collect = (nodes: readonly Node[]) => {
-    for (const node of nodes) {
-      if (typeof node === "string") continue;
-      const address = node.tag === "img" ? node.attributes.get("src") : "";
-      if (
-        address &&
-        !isUnseenImage(node) &&
-        !node.classes.includes("emoji") &&
-        !addresses.has(withoutToken(address))
-      ) {
-        addresses.set(withoutToken(address), address);
-      }
-      collect(node.children);
+export function imageAddressesOfRenderedHtml(
+  html: string,
+): readonly RenderedImage[] {
+  const images = new Map<string, RenderedImage>();
+  const add = (image: Element, besideSource: boolean) => {
+    const address = image.attributes.get("src");
+    if (!address || isUnseenImage(image) || image.classes.includes("emoji")) {
+      return;
+    }
+    const key = withoutToken(address);
+    const replaceable = besideSource || image.attributes.has("srcset");
+    // 替わりうる画像でも、ほかの所でそのまま見えていれば、見えた画像とする。
+    if (images.get(key)?.replaceable ?? true) {
+      images.set(key, { address, replaceable });
     }
   };
-  collect(parse(html).children);
-  return [...addresses.values()];
+  // `picture` ではなく `source` の有無で見る。深さの上限を超えた `picture` は、木に残らないため。
+  const collect = (nodes: readonly Node[], besideSource: boolean) => {
+    const elements = nodes.filter((node) => typeof node !== "string");
+    const beside =
+      besideSource || elements.some((element) => element.tag === "source");
+    for (const element of elements) {
+      if (element.tag === "img") add(element, beside);
+      collect(element.children, beside);
+    }
+  };
+  collect(parse(html).children, false);
+  return [...images.values()];
 }

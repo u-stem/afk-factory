@@ -884,8 +884,8 @@ describe("imageAddressesOfRenderedHtml", () => {
     const html = `<p><a href="${PRIVATE}/a.png?jwt=x&amp;v=1"><img src="${PRIVATE}/a.png?jwt=x&amp;v=1"></a></p><details><summary>more</summary><ul><li><img src="https://example.com/b.png"></li></ul></details>`;
 
     expect(imageAddressesOfRenderedHtml(html)).toEqual([
-      `${PRIVATE}/a.png?jwt=x&v=1`,
-      "https://example.com/b.png",
+      { address: `${PRIVATE}/a.png?jwt=x&v=1`, replaceable: false },
+      { address: "https://example.com/b.png", replaceable: false },
     ]);
   });
 
@@ -893,14 +893,48 @@ describe("imageAddressesOfRenderedHtml", () => {
     const html = `<img src="${PRIVATE}/a.png?jwt=x"><img src="${PRIVATE}/a.png?jwt=y">`;
 
     expect(imageAddressesOfRenderedHtml(html)).toEqual([
-      `${PRIVATE}/a.png?jwt=x`,
+      { address: `${PRIVATE}/a.png?jwt=x`, replaceable: false },
+    ]);
+  });
+
+  test.each([
+    [
+      "source",
+      `<picture><source srcset="${PRIVATE}/b.png"><img src="${PRIVATE}/a.png"></picture>`,
+    ],
+    [
+      "source for a color scheme, in a link",
+      `<picture><source media="(prefers-color-scheme: dark)" srcset="${PRIVATE}/b.png"><a href="#"><img src="${PRIVATE}/a.png"></a></picture>`,
+    ],
+    [
+      "source nested too deep",
+      `${"<div>".repeat(40)}<picture><source srcset="${PRIVATE}/b.png"><img src="${PRIVATE}/a.png"></picture>${"</div>".repeat(40)}`,
+    ],
+    ["srcset", `<img srcset="${PRIVATE}/b.png" src="${PRIVATE}/a.png">`],
+  ])(
+    "does not vouch for an image that another may replace (%s)",
+    (_name, html) => {
+      expect(imageAddressesOfRenderedHtml(html)).toEqual([
+        { address: `${PRIVATE}/a.png`, replaceable: true },
+      ]);
+    },
+  );
+
+  test("vouches for a replaceable image that is also shown on its own", () => {
+    const image = `<img src="${PRIVATE}/a.png">`;
+    const html = `<p><picture><source srcset="${CAMO}">${image}</picture></p><p>${image}</p>`;
+
+    expect(imageAddressesOfRenderedHtml(html)).toEqual([
+      { address: `${PRIVATE}/a.png`, replaceable: false },
     ]);
   });
 
   test("gives the address that the browser reads, not the one that GitHub replaced", () => {
     const html = `<img src="${CAMO}" data-canonical-src="${PRIVATE}/a.png">`;
 
-    expect(imageAddressesOfRenderedHtml(html)).toEqual([CAMO]);
+    expect(imageAddressesOfRenderedHtml(html)).toEqual([
+      { address: CAMO, replaceable: false },
+    ]);
   });
 
   test.each([

@@ -15,6 +15,14 @@ import {
   type WorkItemImageFailure,
 } from "@/server/domain/work-item-image";
 
+/** 描いた本文にある、見える画像。 */
+export type RenderedImage = {
+  /** 画像の住所(`src`)。期限のある鍵が付いていることがある。 */
+  readonly address: string;
+  /** 見る環境によって、別の画像に替わりうるか(`source` か `srcset` がある)。 */
+  readonly replaceable: boolean;
+};
+
 /** Issue の本文から取り込む画像と、取り込めなかった画像の枚数。 */
 type IssueImages = {
   /** 取れた画像。並びは、本文に出る順。 */
@@ -42,13 +50,14 @@ export type StartIssueImageRound = () => ReadIssueImages;
  * 取るのは、GitHub が描いた本文の、GitHub に添付された画像だけである。ほかの画像は、取りに行かずに `not_attachment` と数える。
  * 添付された画像が枚数の上限を超えたら、先頭から上限までを同時に取り、残りは `too_many` と数える。
  * ほかのサイトの画像は、枚数の上限に数えない。バッジなどが先に並んでも、添付された画像を取れるようにするため。
+ * 別の画像に替わりうる添付は、取りに行かずに `fetch_failed` と数える。ラベルを付けた人が見た画像かが、分からないため。
  * 描いた本文を読めなかった Issue は、書かれた本文にある添付の数だけ、`not_rendered` と数える。
  *
- * @param deps `addressesOfRendered` は、描いた本文から、見える画像の住所を順に取り出す関数。
+ * @param deps `addressesOfRendered` は、描いた本文から、見える画像を順に取り出す関数。
  * @returns 見張りの1回を始める関数。
  */
 export function createReadIssueImages(deps: {
-  readonly addressesOfRendered: (html: string) => readonly string[];
+  readonly addressesOfRendered: (html: string) => readonly RenderedImage[];
   readonly fetcher: IssueImageFetcher;
   readonly clock: Clock;
 }): StartIssueImageRound {
@@ -63,14 +72,17 @@ export function createReadIssueImages(deps: {
           failures: count === 0 ? [] : [{ reason: "not_rendered", count }],
         };
       }
-      const addresses = deps.addressesOfRendered(issue.bodyHtml);
-      const attached = addresses.filter(isAttachedImageUrl);
-      const wanted = attached.slice(0, WORK_ITEM_IMAGE_LIMITS.count);
+      const rendered = deps.addressesOfRendered(issue.bodyHtml);
+      const attached = rendered.filter(({ address }) =>
+        isAttachedImageUrl(address),
+      );
+      const certain = attached.filter(({ replaceable }) => !replaceable);
+      const wanted = certain.slice(0, WORK_ITEM_IMAGE_LIMITS.count);
       if (wanted.length > 0 && spentMs + imageMs > roundMs) return undefined;
 
       const startedAt = deps.clock.now().getTime();
       const fetched = await Promise.all(
-        wanted.map(async (address) => ({
+        wanted.map(async ({ address }) => ({
           address,
           result: await deps.fetcher.fetch(address),
         })),
@@ -78,11 +90,14 @@ export function createReadIssueImages(deps: {
       spentMs += deps.clock.now().getTime() - startedAt;
 
       const reasons: ImageFailureReason[] = [
-        ...Array<ImageFailureReason>(addresses.length - attached.length).fill(
+        ...Array<ImageFailureReason>(rendered.length - attached.length).fill(
           "not_attachment",
         ),
-        ...Array<ImageFailureReason>(attached.length - wanted.length).fill(
+        ...Array<ImageFailureReason>(certain.length - wanted.length).fill(
           "too_many",
+        ),
+        ...Array<ImageFailureReason>(attached.length - certain.length).fill(
+          "fetch_failed",
         ),
         ...fetched.flatMap(({ result }) => (result.ok ? [] : [result.reason])),
       ];
