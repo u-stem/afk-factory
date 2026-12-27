@@ -224,14 +224,17 @@ test.describe("when no update explains the silence", () => {
     const server = await serverOf(page, { kind: "current" });
     const row = await openList(page);
     server.stop();
+    const clickedAt = await page.evaluate(() => Date.now());
 
     await row.click();
     await expectWaiting(page);
-    await page.clock.fastForward(GIVES_UP_MS - 5000);
-    // 次の確かめ(0.5秒ごと)が済むまで待っても、まだ待っている。
+    // やめる1秒前で、時計を止める。動かしたままだと、確かめる間に、遅い機械では残りの時間が過ぎてしまうため。
+    await page.clock.pauseAt(clickedAt + GIVES_UP_MS - 1000);
+    // 時計を進めたときに始まった確かめが、失敗し終わるまで待っても、まだ待っている。
     await page.waitForTimeout(700);
     await expectWaiting(page);
-    await page.clock.fastForward(5000);
+    await page.clock.resume();
+    await page.clock.fastForward(1000);
 
     await expect(heading(page)).toHaveText(ERROR);
   });
