@@ -44,7 +44,7 @@ export function pauseText(
 }
 
 /**
- * 一覧の行の下に添える1行を決める。画面の一覧の行の2行目と同じ内容である。
+ * 項目の状態に添える1行を決める。`afkctl show` と、終わった項目の一覧が使う。終わっていない項目の一覧は `listNote` を使う。
  *
  * 進行中は段階と経った時間(修正の実行は、先頭に「修正」)、確認待ちは PR の番号(修正依頼に関わる状態か PR の衝突があれば、後ろにその文)、ほかは進まない理由や、止まった段階である。
  * 開始日時を待つ項目には、その日時を出す。ほかに着手できない理由があるか、保留なら、その日時も並べる。
@@ -96,6 +96,50 @@ export function rowNote(
   return [noteText(note, now), note.trailing]
     .filter((part) => part !== undefined)
     .join(" · ");
+}
+
+/**
+ * 終わっていない項目の一覧の、行の下に添える1行を決める。
+ *
+ * 状態の列が言うこと(動いている段階、PR の衝突、CI の失敗など)は書かない。経った時間も書かない。一覧で次にすることを変えないためである。
+ * PR の危険度も書かない。多くの PR が「高」になり、行を見分ける役に立たないためである。どちらも `afkctl show` で読める。
+ *
+ * @param item 一覧の1件。
+ * @param env 今の時刻と時間帯。
+ * @returns 添える文。添えるものがなければ undefined。
+ */
+export function listNote(
+  item: Omit<Parameters<typeof rowNote>[0], "riskTier">,
+  env: Pick<RenderEnv, "now" | "timeZone">,
+): string | undefined {
+  const now = env.now.getTime();
+  const note = rowNoteOf(
+    { ...item, riskTier: null },
+    undefined,
+    now,
+    env.timeZone,
+  );
+  if (note === undefined) return undefined;
+  const parts = [listNoteText(note, item, now), note.trailing].filter(
+    (part) => part !== undefined,
+  );
+  return parts.length === 0 ? undefined : parts.join(" · ");
+}
+
+function listNoteText(
+  note: RowNote,
+  { status, run, kind, factoryWait }: Parameters<typeof listNote>[0],
+  now: number,
+): string | undefined {
+  if (note.kind === "progress") return undefined;
+  // PR の番号の後ろの文は、状態の列と同じことを言う。待っているレビューの番号だけは、状態の列にない。
+  if (status === "in_review" && factoryWait?.reviewNumber == null) {
+    return note.text;
+  }
+  // 人が止めた一時停止の文は、それまでに動いていた時間を含むので、段階だけを書き直す。
+  const stoppedByPerson =
+    status === "paused" && run?.pauseReason === "user" && !run.resumeRequested;
+  return stoppedByPerson ? phaseText(run, kind) : noteText(note, now);
 }
 
 // 付け足すものの文。ほかの文の後ろに続ける文(`trailing`)は含めない。

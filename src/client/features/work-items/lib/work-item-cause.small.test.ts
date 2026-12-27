@@ -46,6 +46,9 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     blockedBy: [],
     factoryWait: null,
     riskTier: null,
+    turn: undefined,
+    parent: undefined,
+    origin: undefined,
     ...overrides,
   };
 }

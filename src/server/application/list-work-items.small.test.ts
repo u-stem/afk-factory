@@ -12,6 +12,7 @@ import {
   createStartBlocks,
   type StartBlocks,
 } from "@/server/application/start-blocks";
+import type { WorkItemLineage } from "@/server/application/work-item-lineage";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
@@ -253,6 +254,10 @@ function setUp(
     readonly stopResumeStates?: ReadonlyMap<string, StopResumeState>;
     /** ファクトリー全体の理由。省くと、ない。 */
     readonly factoryStops?: readonly FactoryStop[];
+    /** 指摘がなく、GitHub への投稿が片づくのを待っているとする、レビューの項目の ID。 */
+    readonly awaitingPostIds?: readonly string[];
+    /** 項目が属する仕事。省くと、どの項目も、それだけで1つの仕事である。 */
+    readonly lineageOf?: WorkItemLineage;
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
@@ -360,6 +365,10 @@ function setUp(
       },
     },
     pullRequestWaits: waitsOf(options.reviewStatus),
+    cleanReviews: {
+      awaitsPost: (id) => options.awaitingPostIds?.includes(id) ?? false,
+    },
+    lineageOf: options.lineageOf ?? (() => ({ parent: null, origin: null })),
     postMerge: {
       listChecking: () =>
         Object.entries(options.mergeChecks ?? {}).map(
@@ -395,6 +404,72 @@ function setUp(
 }
 
 describe("createListWorkItems", () => {
+  test("tells whose turn an item is, with the stops that the factory resumes itself left out", () => {
+    const paused = (id: string): Run => ({
+      ...RUN,
+      id: `run-of-${id}`,
+      workItemId: id,
+      result: "paused",
+      pauseReason: "factory_stopped",
+    });
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, id: "failed", status: "failed" },
+        { ...SUMMARY, id: "queued", status: "todo" },
+        { ...SUMMARY, id: "resumes", status: "paused" },
+        { ...SUMMARY, id: "gave-up", status: "paused" },
+      ],
+      {
+        runs: new Map([
+          ["resumes", paused("resumes")],
+          ["gave-up", paused("gave-up")],
+        ]),
+        stopResumeStates: new Map([["run-of-resumes", "will_resume"]]),
+      },
+    );
+
+    expect(listWorkItems().items.map((item) => item.turn)).toEqual([
+      "failure",
+      null,
+      null,
+      "failure",
+    ]);
+  });
+
+  test("makes no turn of a clean review that only waits for its post", () => {
+    const review: WorkItemSummary = {
+      ...SUMMARY,
+      kind: "review",
+      status: "reported",
+    };
+    const listWorkItems = setUp(
+      [
+        { ...review, id: "clean" },
+        { ...review, id: "findings" },
+      ],
+      { awaitingPostIds: ["clean"] },
+    );
+
+    expect(listWorkItems().items.map((item) => item.turn)).toEqual([
+      null,
+      "report",
+    ]);
+  });
+
+  test("tells the work that an item belongs to", () => {
+    const parent = {
+      id: "parent",
+      number: 9,
+      title: "Rework the shop",
+      status: "awaiting_children",
+    } as const;
+    const listWorkItems = setUp([SUMMARY], {
+      lineageOf: () => ({ parent, origin: null }),
+    });
+
+    expect(listWorkItems().items[0]).toMatchObject({ parent, origin: null });
+  });
+
   test("counts the children of a parent that waits for them, with the ones in the trash", () => {
     const child = (
       childId: string,
@@ -521,6 +596,9 @@ describe("createListWorkItems", () => {
         factoryWait: null,
         riskTier: null,
         stopResume: "none",
+        turn: "failure",
+        parent: null,
+        origin: null,
       },
     ]);
   });
@@ -740,6 +818,8 @@ describe("createListWorkItems", () => {
       postMerge: { listChecking: () => [] },
       stopResumes: () => new Map(),
       factoryStops: () => [],
+      cleanReviews: { awaitsPost: () => false },
+      lineageOf: () => ({ parent: null, origin: null }),
       clock: { now: () => CLOCK_NOW },
     });
 

@@ -17,6 +17,10 @@ declare global {
 // 1回の読み直しで、描き直してよい部品の数。ルーターの内側と、読み直しの帯の分である。枠の全体を描き直すと、600を超える。
 const QUIET_MAX = 150;
 
+// 変わりのない読み直しを、1回つかまえるまで待つ時間。
+// サーバーは30秒ごとにログインを確かめ、その前後の読み直しでは、ファクトリーの状態が変わる。遅い CI では、続けて3回の読み直しに重なる。
+const QUIET_WAIT_MS = 40_000;
+
 for (const [name, template] of [
   ["the list", "/auto"],
   ["the description of an item", "/items/:awaiting-children"],
@@ -25,6 +29,7 @@ for (const [name, template] of [
   test(`a reload that brings nothing new draws almost nothing on ${name}`, async ({
     page,
   }) => {
+    test.setTimeout(QUIET_WAIT_MS + 30_000);
     // React が開発者ツールに知らせる仕組みを借りて、描き直した部品を数える。
     await page.addInitScript(() => {
       type Fiber = {
@@ -77,7 +82,7 @@ for (const [name, template] of [
       QUIET_MAX,
     );
 
-    // 分の変わり目には、時刻の文を描き直す。重なったときは、次の読み直しで数え直す。
+    // 分の変わり目には、時刻の文を描き直す。ファクトリーの状態が変わったときも描き直す。重なったときは、次の読み直しで数え直す。
     await expect(async () => {
       await page.evaluate(() => {
         window.drawnComponents = 0;
@@ -87,6 +92,6 @@ for (const [name, template] of [
       expect(await page.evaluate(() => window.drawnComponents)).toBeLessThan(
         QUIET_MAX,
       );
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: QUIET_WAIT_MS });
   });
 }

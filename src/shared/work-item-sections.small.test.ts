@@ -7,8 +7,8 @@ import {
   isFinished,
   SECTION_LABELS,
   sectionFactory,
-  sectionNote,
   sectionOf,
+  todoNoteOf,
   todoSectionOf,
 } from "@/shared/work-item-sections";
 
@@ -389,51 +389,30 @@ describe("isFinished", () => {
   });
 });
 
-describe("sectionNote", () => {
+describe("todoNoteOf", () => {
   const ON = { autoRun: true, updatePending: null } as const;
   const OFF = { autoRun: false, updatePending: null } as const;
 
   test("says the waiting items start from the top while auto-run is on", () => {
-    expect(sectionNote("todo", ON)).toBe("上から順に着手します");
+    expect(todoNoteOf(ON)).toBe("上から順に着手します");
   });
 
   test("says nothing will start while auto-run is off", () => {
-    expect(sectionNote("todo", OFF)).toBe(
-      "自動進行が切れているため着手されません",
-    );
+    expect(todoNoteOf(OFF)).toBe("自動進行が切れているため着手されません");
   });
 
   test("says the waiting items wait for an automatic update", () => {
-    expect(sectionNote("todo", { ...ON, updatePending: PENDING })).toBe(
-      PENDING,
-    );
+    expect(todoNoteOf({ ...ON, updatePending: PENDING })).toBe(PENDING);
   });
 
   test("prefers auto-run being off to the automatic update", () => {
-    expect(sectionNote("todo", { ...OFF, updatePending: PENDING })).toBe(
+    expect(todoNoteOf({ ...OFF, updatePending: PENDING })).toBe(
       "自動進行が切れているため着手されません",
-    );
-  });
-
-  test("keeps the note of the held items while waiting for an update", () => {
-    expect(sectionNote("on_hold", { ...ON, updatePending: PENDING })).toBe(
-      "着手されません",
     );
   });
 
   test("keeps the usual waiting note while the factory state is unknown", () => {
-    expect(sectionNote("todo", undefined)).toBe("上から順に着手します");
-  });
-
-  test.each([ON, OFF, undefined] as const)(
-    "says held items never start whatever the factory is doing (%j)",
-    (factory) => {
-      expect(sectionNote("on_hold", factory)).toBe("着手されません");
-    },
-  );
-
-  test("adds no note to a section without one", () => {
-    expect(sectionNote("failed", OFF)).toBeUndefined();
+    expect(todoNoteOf(undefined)).toBe("上から順に着手します");
   });
 });
 

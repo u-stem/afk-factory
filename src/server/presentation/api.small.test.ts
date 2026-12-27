@@ -1252,6 +1252,70 @@ describe("GET /api/work-items", () => {
     });
   });
 
+  test("tells which work each item of the list belongs to", async () => {
+    const parent = {
+      id: "parent",
+      number: 9,
+      title: "Split parent",
+      status: "awaiting_children",
+    } as const;
+    const listed = {
+      id: ID,
+      source: "ui",
+      number: 12,
+      title: "Add a work item",
+      kind: "feature",
+      status: "todo",
+      position: 0,
+      createdAt: CREATED_AT,
+      effectiveProductId: null,
+      finishedAt: null,
+      repository: null,
+      run: null,
+      startBlocker: null,
+      changeRequestQueued: false,
+      pullRequestConflicting: false,
+      pullRequestCiFailed: false,
+      issueChanged: false,
+      postMergeProblem: null,
+      childrenProgress: null,
+      splitParent: false,
+      inputState: null,
+      findingFixWait: null,
+      continuationWait: null,
+      findingFixOrigin: null,
+      blockedBy: [],
+      factoryWait: null,
+      riskTier: null,
+      stopResume: "none",
+      effectiveRepository: null,
+      turn: null,
+    } as const;
+    const origin = {
+      id: "origin",
+      number: 10,
+      title: "Reviewed item",
+      status: "in_review",
+      productId: "p-1",
+    } as const;
+    const places = [
+      { parent, origin: null },
+      { parent: null, origin: { ...origin, parent } },
+      { parent: null, origin: { ...origin, parent: null } },
+    ];
+    const useCases = fakeUseCases({
+      listWorkItems: () => ({
+        items: places.map((place) => ({ ...listed, ...place })),
+        doneCount: 0,
+        doneCountByProduct: new Map(),
+      }),
+    });
+
+    const result = await send(useCases, "/api/work-items");
+
+    expect(result).toMatchObject({ body: { items: places } });
+  });
+
   test("returns the start blocker of a waiting item", async () => {
     const useCases = fakeUseCases({
       listWorkItems: () => ({

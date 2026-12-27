@@ -1,3 +1,4 @@
+import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import {
   continuationBlocksOf,
   type ContinuationWait,
@@ -25,8 +26,17 @@ import type { PullRequestWaits } from "@/server/application/pull-request-waits";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import { readSiblingBlocks } from "@/server/application/sibling-blocks";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import type {
+  OriginLink,
+  WorkItemLineage,
+} from "@/server/application/work-item-lineage";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import {
+  type HumanTurnKind,
+  humanTurnOf,
+  type HumanTurnSource,
+} from "@/server/domain/human-turn";
 import {
   type PostMergeProblem,
   postMergeProblemOf,
@@ -35,7 +45,7 @@ import type { FactoryWait } from "@/server/domain/pull-request-wait";
 import type { RiskTier } from "@/server/domain/risk-tier";
 import { pullRequestRunId, type StopResumeState } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import type { WorkItemSummary } from "@/server/domain/work-item";
+import type { WorkItemLink, WorkItemSummary } from "@/server/domain/work-item";
 import {
   type ChildrenProgress,
   childrenProgressOf,
@@ -122,6 +132,16 @@ export type ListedWorkItem = WorkItemSummary & {
    * `will_resume` のとき、一覧の行と詳細は、利用者に再開を求めず、自動で再開すると伝える。`gave_up` のとき、自動では再開しなかったと伝える。
    */
   readonly stopResume: StopResumeState;
+  /**
+   * 項目が、今、人の番か。人の番なら、その種類(`humanTurnOf`)。人の番でなければ null。終わった項目は、決めないので、持たない。
+   * 指摘がなく、GitHub への投稿が片づくのを待つだけのレビューは、片づけばファクトリーが完了にするので、人の番にしない。「おかえり」の「あなたの番」と同じ決めである。
+   * 一覧が、項目を「要対応」に置くかを決めるのに使う。
+   */
+  readonly turn?: HumanTurnKind | null;
+  /** サブ項目の親。サブ項目でないか、親を削除していれば null。終わった項目は、引く読みをしないので、持たない(null と区別する)。一覧が、サブ項目を親の下に並べるのに使う。 */
+  readonly parent?: WorkItemLink | null;
+  /** レビューと監査の、元の項目(`createWorkItemLineage`)。ほかの項目と、結べないものは null。終わった項目は持たない。一覧が、レビューと監査を元の項目の行にまとめるのに使う。 */
+  readonly origin?: OriginLink | null;
 };
 
 // 入力待ちの項目の、開いた止まりの状態。答えた後の止まりを先に見る。
@@ -155,6 +175,15 @@ function mergeBlocksOf(
     pullRequestCiFailed:
       repair !== undefined && ciRepairActor(repair) === "person",
   };
+}
+
+// 項目が人の番か。投稿が片づくのを待つだけのレビューは、人の番から外す。
+function turnOf(
+  item: HumanTurnSource & Pick<WorkItemSummary, "id">,
+  cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">,
+): HumanTurnKind | null {
+  const turn = humanTurnOf(item);
+  return turn === "report" && cleanReviews.awaitsPost(item.id) ? null : turn;
 }
 
 /** 終わっていない項目の一覧と、終わった項目の数。 */
@@ -199,6 +228,7 @@ function blockedByOf(
  *   止まった後の再開は、ファクトリーが自分で再開する実行を、1回の読みで決めるのに使う。
  * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、CI が落ちていて人の番かと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  *   PR の確認待ちの項目には、ファクトリーが進めるのを待っているかと、今の PR の危険度の段階も足す。
+ *   どの項目にも、人の番かと、属する仕事(サブ項目の親と、レビューと監査の元の項目)を足す。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -240,6 +270,10 @@ export function createListWorkItems(deps: {
   readonly stopResumes: StopResumes;
   /** 新しい作業を始めない、ファクトリー全体の理由(`factoryStopsOf`)。引数は、人が頼んだ作業か。続きを待つ項目の行が、始まらない理由を言うのに使う。詳細と同じものを渡す。 */
   readonly factoryStops: (humanWork: boolean) => readonly FactoryStop[];
+  /** 指摘がなく、投稿が片づくのを待つだけのレビュー。人の番から外す。人の出番と「おかえり」と同じものを渡す。 */
+  readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
+  /** 項目が属する仕事(サブ項目の親と、レビューと監査の元の項目)を引く関数。 */
+  readonly lineageOf: WorkItemLineage;
   readonly clock: Clock;
 }): ListWorkItems {
   return () => {
@@ -324,7 +358,7 @@ export function createListWorkItems(deps: {
                 runId: run?.id ?? null,
               })
             : null;
-        return {
+        const listed = {
           ...item,
           run,
           effectiveRepository: start.effectiveRepository,
@@ -348,6 +382,11 @@ export function createListWorkItems(deps: {
           factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () =>
             deps.runs.listByWorkItem(item.id),
           ),
+        };
+        return {
+          ...listed,
+          turn: turnOf(listed, deps.cleanReviews),
+          ...deps.lineageOf(item),
         };
       }),
       doneCount: [...finishedCounts.values()].reduce(

@@ -36,13 +36,13 @@ function unfinished(
   env: RenderEnv,
   filter: {
     product?: Product;
-    status?: WorkItemStatus;
+    statuses?: readonly WorkItemStatus[];
     factory?: SectionFactory;
   } = {},
 ) {
   return renderUnfinished(toSafe(list), toSafe(products), env, {
     product: filter.product === undefined ? undefined : toSafe(filter.product),
-    status: filter.status,
+    statuses: filter.statuses,
     factory: filter.factory,
   });
 }
@@ -60,148 +60,436 @@ function finished(
 }
 
 describe("renderUnfinished", () => {
-  test("groups the items by status in the order of the screen", () => {
-    const list = {
-      items: [
-        summary({ number: 3, title: "待つ項目", status: "todo" }),
-        summary({
-          number: 1,
-          title: "壊れた項目",
-          status: "failed",
-          run: {
-            phase: "verifying",
-            fixCount: 0,
-            result: "failed",
-            failureKind: "checks_failed",
-            limitStop: null,
-            startedAt: "2026-12-04T00:10:00.000Z",
-            prNumber: null,
-            prUrl: null,
-            pauseReason: null,
-            resumeRequested: false,
-            activeMs: 0,
-            pausedMs: 0,
-            resumesAt: null,
-            stopResume: "none",
-            originRunId: null,
-          },
-        }),
-        summary({
-          number: 12,
-          title: "保留の項目",
-          status: "on_hold",
-          kind: "bug",
-        }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  // 出力のうち、見出しの行だけを選ぶ。
+  const headings = (lines: readonly string[]) =>
+    lines.filter((line) => line !== "" && !line.startsWith("  "));
+
+  const listed = (...items: WorkItemList["items"]): WorkItemList => ({
+    items,
+    doneCount: 0,
+    doneCountByProduct: {},
+  });
+
+  // 番号と題を持つ、親か元の項目へのリンク。
+  const linkTo = (
+    { id, number, title }: WorkItemList["items"][number],
+    status: WorkItemStatus,
+  ) => ({ id, number, title, status });
+
+  const run = (
+    overrides: Partial<NonNullable<WorkItemList["items"][number]["run"]>>,
+  ): NonNullable<WorkItemList["items"][number]["run"]> => ({
+    phase: "verifying",
+    fixCount: 0,
+    result: "running",
+    failureKind: null,
+    limitStop: null,
+    startedAt: "2026-12-04T00:10:00.000Z",
+    prNumber: null,
+    prUrl: null,
+    pauseReason: null,
+    resumeRequested: false,
+    activeMs: 0,
+    pausedMs: 0,
+    resumesAt: null,
+    stopResume: "none",
+    originRunId: null,
+    ...overrides,
+  });
+
+  test("groups the work by whose turn it is in the order of the screen", () => {
+    const list = listed(
+      summary({ number: 3, title: "待つ項目" }),
+      summary({
+        number: 1,
+        title: "壊れた項目",
+        status: "failed",
+        run: run({ result: "failed", failureKind: "checks_failed" }),
+      }),
+      summary({
+        number: 7,
+        title: "動く項目",
+        status: "running",
+        run: run({}),
+      }),
+      summary({ number: 12, title: "保留の項目", status: "on_hold" }),
+    );
 
     expect(unfinished(list, [], PLAIN)).toEqual([
-      "失敗 1",
-      "   AFK-1  機能    壊れた項目  12月4日",
-      "                  検証が通りませんでした",
+      "要対応 1",
+      "   AFK-1  壊れた項目  失敗",
+      "          検証が通りませんでした",
+      "",
+      "進行中 1",
+      "   AFK-7  動く項目    検証",
       "",
       "着手待ち 1  上から順に着手します",
-      "   AFK-3  機能    待つ項目    12月4日",
+      "   AFK-3  待つ項目",
       "",
-      "保留 1  着手されません",
-      "  AFK-12  不具合  保留の項目  12月4日",
+      "止めているもの 1",
+      "  AFK-12  保留の項目  保留",
     ]);
   });
 
-  test("puts the items that wait for their start time below the queued ones, the earliest first", () => {
-    const list = {
-      items: [
-        summary({
-          number: 4,
-          title: "後の項目",
-          startAfter: "2026-12-24T08:00:00.000Z",
-          startBlocker: "scheduled",
-        }),
-        summary({ number: 3, title: "待つ項目" }),
-        summary({
-          number: 5,
-          title: "先の項目",
-          startAfter: "2026-12-23T00:00:00.000Z",
-          startBlocker: "scheduled",
-        }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  test("puts the items that wait for their start time at the end of the queue, the earliest first", () => {
+    const list = listed(
+      summary({
+        number: 4,
+        title: "後の項目",
+        startAfter: "2026-12-24T08:00:00.000Z",
+        startBlocker: "scheduled",
+      }),
+      summary({ number: 3, title: "待つ項目" }),
+      summary({
+        number: 5,
+        title: "先の項目",
+        startAfter: "2026-12-23T00:00:00.000Z",
+        startBlocker: "scheduled",
+      }),
+    );
 
     expect(unfinished(list, [], PLAIN)).toEqual([
-      "着手待ち 1  上から順に着手します",
-      "  AFK-3  機能  待つ項目  12月4日",
-      "",
-      "予約 2",
-      "  AFK-5  機能  先の項目  12月4日",
-      "               12月23日 9:00 から",
-      "  AFK-4  機能  後の項目  12月4日",
-      "               12月24日 17:00 から",
+      "着手待ち 3  上から順に着手します",
+      "  AFK-3  待つ項目",
+      "  AFK-5  先の項目",
+      "         12月23日 9:00 から",
+      "  AFK-4  後の項目",
+      "         12月24日 17:00 から",
     ]);
   });
 
-  test("puts the items that wait for other work or the CI in one section below the running ones", () => {
-    const list = {
-      items: [
-        summary({ number: 4, title: "待つ項目" }),
-        summary({ number: 3, title: "マージした", status: "merge_checking" }),
-        summary({
-          number: 2,
-          title: "レビュー",
-          status: "reported",
-          kind: "review",
-          findingFixWait: "fix_running",
+  test("names the status of an item that waits for the person as usual", () => {
+    const list = listed(
+      summary({ number: 1, title: "調べた", status: "reported" }),
+    );
+
+    expect(unfinished(list, [], PLAIN)[1]).toBe("  AFK-1  調べた  確認待ち");
+  });
+
+  test("leaves out how high the risk of a pull request is", () => {
+    const list = listed(
+      summary({
+        number: 1,
+        title: "直した",
+        status: "in_review",
+        riskTier: "high",
+        run: run({
+          result: "succeeded",
+          prNumber: 34,
+          prUrl: "https://github.com/acme/store/pull/34",
         }),
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)[2]).toBe("         PR #34");
+  });
+
+  test.each([
+    ["a conflict", { pullRequestConflicting: true }, "PR #34"],
+    ["a failed CI", { pullRequestCiFailed: true }, "PR #34"],
+    [
+      "the repair of the CI",
+      { factoryWait: { reason: "ci_repairing", reviewNumber: null } },
+      "PR #34",
+    ],
+    [
+      "a review",
+      { factoryWait: { reason: "reviewing", reviewNumber: 125 } },
+      "PR #34 · AFK-125 でレビューしています",
+    ],
+  ] as const)(
+    "adds to the state only what it does not say (%s)",
+    (_case, overrides, note) => {
+      const list = listed(
         summary({
           number: 1,
-          title: "PR",
+          title: "直した",
           status: "in_review",
-          factoryWait: { reason: "reviewing", reviewNumber: 5 },
+          run: run({
+            result: "succeeded",
+            prNumber: 34,
+            prUrl: "https://github.com/acme/store/pull/34",
+          }),
+          ...overrides,
         }),
-        summary({ number: 6, title: "動く項目", status: "running" }),
-        summary({
-          number: 7,
-          title: "CI を待つレビュー",
-          kind: "review",
-          startBlocker: "ci_running",
-        }),
-        summary({
-          number: 8,
-          title: "CI が失敗した",
-          status: "merge_checking",
-          postMergeProblem: "ci_failed",
-        }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+      );
+
+      expect(unfinished(list, [], PLAIN)[2]).toBe(`         ${note}`);
+    },
+  );
+
+  test("tells the stage where the person stopped the work, without the time it took", () => {
+    const list = listed(
+      summary({
+        number: 1,
+        title: "止めた",
+        status: "paused",
+        run: run({ pauseReason: "user", activeMs: 480_000 }),
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "止めているもの 1",
+      "  AFK-1  止めた  一時停止",
+      "         検証",
+    ]);
+  });
+
+  test("keeps the change of the Issue under a running item", () => {
+    const list = listed(
+      summary({
+        number: 1,
+        title: "動く項目",
+        status: "running",
+        run: run({}),
+        issueChanged: true,
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)[2]).toBe(
+      "         元の Issue が変わりました",
+    );
+  });
+
+  test("puts the sub-items that move under their parent", () => {
+    const parent = summary({
+      number: 1,
+      title: "分けた親",
+      status: "awaiting_children",
+      childrenProgress: { done: 1, total: 3, stalled: false, trashed: false },
+    });
+    const link = linkTo(parent, "awaiting_children");
+    const list = listed(
+      parent,
+      summary({
+        number: 3,
+        title: "動く分",
+        status: "running",
+        run: run({}),
+        parent: link,
+      }),
+      summary({ number: 4, title: "次の分", parent: link }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "進行中 1",
+      "  AFK-1  分けた親  1 / 3 完了",
+      "  AFK-3  └ 動く分  検証",
+    ]);
+  });
+
+  test("names the parent of a sub-item that waits for the person", () => {
+    const parent = summary({
+      number: 1,
+      title: "分けた親",
+      status: "awaiting_children",
+      childrenProgress: { done: 1, total: 2, stalled: true, trashed: false },
+    });
+    const list = listed(
+      parent,
+      summary({
+        number: 3,
+        title: "壊れた分",
+        status: "failed",
+        run: run({ result: "failed", failureKind: "checks_failed" }),
+        parent: linkTo(parent, "awaiting_children"),
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "要対応 1",
+      "  AFK-3  壊れた分  失敗",
+      "         AFK-1 のサブ項目 · 検証が通りませんでした",
+      "",
+      "進行中 1",
+      "  AFK-1  分けた親  1 / 2 完了",
+    ]);
+  });
+
+  test("tells why a parent waits for the person", () => {
+    const list = listed(
+      summary({
+        number: 1,
+        title: "分けた親",
+        status: "awaiting_children",
+        childrenProgress: { done: 1, total: 2, stalled: true, trashed: false },
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "要対応 1",
+      "  AFK-1  分けた親  1 / 2 完了",
+      "         失敗か中止のサブ項目があるため、自動では完了にしません",
+    ]);
+  });
+
+  test("lets the item speak for the result of its review", () => {
+    const origin = summary({ number: 1, title: "直した", status: "in_review" });
+    const list = listed(
+      origin,
+      summary({
+        number: 2,
+        title: "PR のレビュー",
+        kind: "review",
+        status: "reported",
+        origin: {
+          ...linkTo(origin, "in_review"),
+          productId: null,
+          parent: null,
+        },
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "要対応 1",
+      "  AFK-1  直した  レビューの結果",
+      "         レビュー AFK-2",
+    ]);
+  });
+
+  test("tells why the audit that speaks for its item stopped", () => {
+    const origin = summary({ number: 1, title: "直した", status: "done" });
+    const list = listed(
+      summary({
+        number: 2,
+        title: "監査",
+        kind: "investigation",
+        source: "audit",
+        status: "failed",
+        run: run({ result: "failed", failureKind: "time_exceeded" }),
+        origin: { ...linkTo(origin, "done"), productId: null, parent: null },
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "要対応 1",
+      "  AFK-1  直した  監査の失敗",
+      "         監査 AFK-2 · 時間の上限に達しました",
+    ]);
+  });
+
+  test("lists the finished work whose audit runs at the end of the work in progress", () => {
+    const origin = summary({ number: 1, title: "直した", status: "done" });
+    const list = listed(
+      summary({
+        number: 2,
+        title: "監査",
+        kind: "investigation",
+        source: "audit",
+        status: "running",
+        run: run({}),
+        origin: { ...linkTo(origin, "done"), productId: null, parent: null },
+      }),
+      summary({
+        number: 3,
+        title: "動く項目",
+        status: "running",
+        run: run({}),
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN)).toEqual([
+      "進行中 2",
+      "  AFK-3  動く項目  検証",
+      "  AFK-1  直した    監査",
+      "         監査 AFK-2",
+    ]);
+  });
+
+  test("gives every item its own row when it is narrowed by the status", () => {
+    const origin = summary({ number: 1, title: "直した", status: "in_review" });
+    const list = listed(
+      origin,
+      summary({
+        number: 2,
+        title: "PR のレビュー",
+        kind: "review",
+        status: "reported",
+        origin: {
+          ...linkTo(origin, "in_review"),
+          productId: null,
+          parent: null,
+        },
+      }),
+    );
 
     expect(
-      unfinished(list, [], MARKED).filter((line) => /^[!✗›-] /.test(line)),
+      unfinished(list, [], PLAIN, { statuses: ["in_review", "reported"] }),
     ).toEqual([
-      "! マージ後の CI 待ち 1",
-      "› 進行中 1",
-      "› 結果待ち 4",
-      "- 着手待ち 1  上から順に着手します",
+      "要対応 2",
+      "  AFK-1  直した         確認待ち",
+      "  AFK-2  PR のレビュー  確認待ち",
+      "         AFK-1 のレビュー · レビューの結果が出ました",
     ]);
   });
 
-  test("keeps a queued item that waits for the CI in the queue while auto-run is off", () => {
-    const list = {
-      items: [
-        summary({
-          number: 7,
-          title: "CI を待つレビュー",
-          kind: "review",
-          startBlocker: "ci_running",
-        }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  test("finds the section of a parent from all its sub-items when it is narrowed by the status", () => {
+    const parent = summary({
+      number: 1,
+      title: "分けた親",
+      status: "awaiting_children",
+      childrenProgress: { done: 0, total: 1, stalled: true, trashed: false },
+    });
+    const list = listed(
+      parent,
+      summary({
+        number: 2,
+        title: "壊れた分",
+        status: "failed",
+        parent: linkTo(parent, "awaiting_children"),
+      }),
+    );
+
+    expect(
+      unfinished(list, [], PLAIN, { statuses: ["awaiting_children"] }),
+    ).toEqual(["進行中 1", "  AFK-1  分けた親  0 / 1 完了"]);
+  });
+
+  test("keeps only the work of the product", () => {
+    const list = listed(
+      summary({ number: 1, title: "a", productId: "p-store" }),
+      summary({ number: 2, title: "b" }),
+    );
+
+    expect(unfinished(list, [STORE], PLAIN, { product: STORE })).toEqual([
+      "着手待ち 1  上から順に着手します",
+      "  AFK-1  a  ストア",
+    ]);
+  });
+
+  test("marks the headings and the states on a terminal", () => {
+    const list = listed(
+      summary({ number: 4, title: "待つ項目" }),
+      summary({
+        number: 1,
+        title: "直した",
+        status: "in_review",
+        pullRequestConflicting: true,
+      }),
+      summary({ number: 6, title: "動く項目", status: "running" }),
+      summary({ number: 3, title: "マージした", status: "merge_checking" }),
+      summary({ number: 9, title: "保留", status: "on_hold" }),
+    );
+
+    expect(unfinished(list, [], MARKED)).toEqual([
+      "! 要対応 1",
+      "  AFK-1  直した      ! 衝突",
+      "",
+      "› 進行中 2",
+      "  AFK-6  動く項目    › 進行中",
+      "  AFK-3  マージした  - マージ後の CI",
+      "         マージの後の CI を待っています",
+      "",
+      "- 着手待ち 1  上から順に着手します",
+      "  AFK-4  待つ項目",
+      "",
+      "- 止めているもの 1",
+      "  AFK-9  保留        - 保留",
+    ]);
+  });
+
+  test("says nothing starts in the queue while auto-run is off", () => {
+    const list = listed(summary({ number: 1, title: "a" }));
 
     expect(
       unfinished(list, [], PLAIN, {
@@ -210,94 +498,31 @@ describe("renderUnfinished", () => {
     ).toBe("着手待ち 1  自動進行が切れているため着手されません");
   });
 
-  test("puts the section of the items that wait for input first, above the failed ones", () => {
-    const list = {
-      items: [
-        summary({ number: 1, title: "壊れた項目", status: "failed" }),
-        summary({ number: 2, title: "問う項目", status: "awaiting_input" }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
-
-    expect(
-      unfinished(list, [], PLAIN).filter((line) => line.endsWith(" 1")),
-    ).toEqual(["入力待ち 1", "失敗 1"]);
-  });
-
-  test("marks the heading of the items that wait for input as a thing to do, not as an error", () => {
-    const list = {
-      items: [
-        summary({ number: 2, title: "問う項目", status: "awaiting_input" }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
-    const colored = { ...PLAIN, style: createStyle(true) };
-
-    expect(unfinished(list, [], colored)[0]).toBe(
-      "\u001b[33m!\u001b[39m \u001b[1m入力待ち\u001b[22m \u001b[2m1\u001b[22m",
+  test("says nothing starts at the work in progress when only its next part waits", () => {
+    const parent = summary({
+      number: 1,
+      title: "分けた親",
+      status: "awaiting_children",
+      childrenProgress: { done: 1, total: 2, stalled: false, trashed: false },
+    });
+    const list = listed(
+      parent,
+      summary({
+        number: 2,
+        title: "次の分",
+        parent: linkTo(parent, "awaiting_children"),
+      }),
     );
-  });
-
-  test.each([
-    ["awaiting_input", "!"],
-    ["failed", "✗"],
-    ["in_review", "!"],
-    ["reported", "!"],
-    ["paused", "-"],
-    ["running", "›"],
-    ["merge_checking", "›"],
-    ["todo", "-"],
-    ["on_hold", "-"],
-  ] as const)("marks the heading of %s with %s", (status, mark) => {
-    const list = {
-      items: [summary({ number: 1, title: "a", status })],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
-
-    const [heading] = unfinished(list, [], MARKED);
-
-    expect(heading?.slice(0, 1)).toBe(mark);
-  });
-
-  test("puts the mark and the count in the heading on a terminal", () => {
-    const list = {
-      items: [
-        summary({ number: 1, title: "a", status: "in_review" }),
-        summary({ number: 2, title: "b", status: "in_review" }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
-
-    expect(unfinished(list, [], MARKED)[0]).toBe("! 確認待ち 2");
-  });
-
-  test("says nothing starts in the waiting section while auto-run is off", () => {
-    const list = {
-      items: [summary({ number: 1, title: "a" })],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
 
     expect(
       unfinished(list, [], PLAIN, {
         factory: { autoRun: false, updatePending: null },
-      }),
-    ).toEqual([
-      "着手待ち 1  自動進行が切れているため着手されません",
-      "  AFK-1  機能  a  12月4日",
-    ]);
+      })[0],
+    ).toBe("進行中 1  自動進行が切れているため着手されません");
   });
 
-  test("keeps the usual waiting note while auto-run is on", () => {
-    const list = {
-      items: [summary({ number: 1, title: "a" })],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  test("keeps the usual note of the queue while auto-run is on", () => {
+    const list = listed(summary({ number: 1, title: "a" }));
 
     expect(
       unfinished(list, [], PLAIN, {
@@ -306,51 +531,36 @@ describe("renderUnfinished", () => {
     ).toBe("着手待ち 1  上から順に着手します");
   });
 
-  test("says the waiting items wait for an automatic update", () => {
-    const list = {
-      items: [summary({ number: 1, title: "a" })],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  test("says the queue waits for an automatic update", () => {
+    const list = listed(summary({ number: 1, title: "a" }));
 
     expect(
-      unfinished(list, [], PLAIN, {
-        factory: { autoRun: true, updatePending: UPDATE_PENDING },
-      })[0],
-    ).toBe(`着手待ち 1  ${UPDATE_PENDING}`);
+      headings(
+        unfinished(list, [], PLAIN, {
+          factory: { autoRun: true, updatePending: UPDATE_PENDING },
+        }),
+      ),
+    ).toEqual([`着手待ち 1  ${UPDATE_PENDING}`]);
   });
 
-  test("adds the product column only when an item has a product", () => {
-    const list = {
-      items: [
-        summary({ number: 1, title: "a", productId: "p-store" }),
-        summary({ number: 2, title: "b" }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  test.each([
+    ["an item without a product", null],
+    ["a product that is not listed", "gone"],
+  ])("leaves the product column empty for %s", (_case, productId) => {
+    const list = listed(
+      summary({
+        number: 1,
+        title: "a",
+        productId: "p-store",
+        status: "failed",
+      }),
+      summary({ number: 2, title: "b", productId, status: "failed" }),
+    );
 
     expect(unfinished(list, [STORE], PLAIN)).toEqual([
-      "着手待ち 2  上から順に着手します",
-      "  AFK-1  機能  a  ストア  12月4日",
-      "  AFK-2  機能  b          12月4日",
-    ]);
-  });
-
-  test("leaves the product column empty for a product that is not listed", () => {
-    const list = {
-      items: [
-        summary({ number: 1, title: "a", productId: "p-store" }),
-        summary({ number: 2, title: "b", productId: "gone" }),
-      ],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
-
-    expect(unfinished(list, [STORE], PLAIN)).toEqual([
-      "着手待ち 2  上から順に着手します",
-      "  AFK-1  機能  a  ストア  12月4日",
-      "  AFK-2  機能  b          12月4日",
+      "要対応 2",
+      "  AFK-1  a  ストア  失敗",
+      "  AFK-2  b          失敗",
     ]);
   });
 
@@ -392,7 +602,7 @@ describe("renderUnfinished", () => {
       expect(
         unfinished(empty, [STORE], PLAIN, {
           ...(inProduct ? { product: STORE } : {}),
-          ...(status === undefined ? {} : { status }),
+          ...(status === undefined ? {} : { statuses: [status] }),
         }),
       ).toEqual([text]);
     },
@@ -430,7 +640,7 @@ describe("renderUnfinished", () => {
 
     const lines = unfinished(list, [], { ...PLAIN, width: 40 }, undefined);
 
-    expect(lines[1]).toBe("  AFK-1  機能  とても長いタイ…   12月4日");
+    expect(lines[1]).toBe("  AFK-1  とても長いタイトルをここに書…");
   });
 
   test("tells that there are no items", () => {
@@ -457,19 +667,14 @@ describe("renderUnfinished", () => {
     ]);
   });
 
-  test("colors the failed heading in red and dims the secondary text", () => {
-    const style = createStyle(true);
-    const list = {
-      items: [summary({ number: 1, title: "a", status: "failed" })],
-      doneCount: 0,
-      doneCountByProduct: {},
-    };
+  test("colors the heading of the work that waits for the person as a thing to do, not as an error", () => {
+    const list = listed(summary({ number: 1, title: "a", status: "failed" }));
 
-    const lines = unfinished(list, [], { ...PLAIN, style });
+    const lines = unfinished(list, [], { ...PLAIN, style: createStyle(true) });
 
     expect(lines.slice(0, 2)).toEqual([
-      "\u001b[31m✗\u001b[39m \u001b[1m失敗\u001b[22m \u001b[2m1\u001b[22m",
-      "  \u001b[2mAFK-1\u001b[22m  機能  a  \u001b[2m12月4日\u001b[22m",
+      "\u001b[33m!\u001b[39m \u001b[1m要対応\u001b[22m \u001b[2m1\u001b[22m",
+      "  \u001b[2mAFK-1\u001b[22m  a  \u001b[31m✗\u001b[39m 失敗",
     ]);
   });
 });

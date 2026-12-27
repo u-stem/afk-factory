@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { SECTION_MARKS, statusMarkOf } from "@/cli/render/status-mark";
+import { statusMarkOf } from "@/cli/render/status-mark";
 import type { WorkItemStatus } from "@/shared/api-types";
 
 describe("statusMarkOf", () => {
@@ -17,7 +17,7 @@ describe("statusMarkOf", () => {
     ["done", "done"],
     ["canceled", "idle"],
   ] as const satisfies readonly (readonly [WorkItemStatus, string])[])(
-    "gives the mark of the list to a status (%s)",
+    "tells by the mark who moves an item next (%s)",
     (status, kind) => {
       expect(statusMarkOf({ status })).toBe(kind);
     },
@@ -66,9 +66,9 @@ describe("statusMarkOf", () => {
       factoryWait: { reason: "reviewing", reviewNumber: 125 },
     },
   ] as const)(
-    "gives a waiting item the mark of the section that it is listed in (%j)",
+    "counts an item that waits for the factory as running (%j)",
     (item) => {
-      expect(statusMarkOf(item)).toBe(SECTION_MARKS.waiting);
+      expect(statusMarkOf(item)).toBe("running");
     },
   );
 });

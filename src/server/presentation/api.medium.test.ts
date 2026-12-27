@@ -501,6 +501,8 @@ beforeEach(() => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),
       factoryStops: () => [],
+      cleanReviews: { awaitsPost: () => false },
+      lineageOf: () => ({ parent: null, origin: null }),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -1271,6 +1273,9 @@ describe("assembled API", () => {
             blockedBy: [],
             factoryWait: null,
             riskTier: null,
+            turn: null,
+            parent: null,
+            origin: null,
           },
         ],
         doneCount: 0,

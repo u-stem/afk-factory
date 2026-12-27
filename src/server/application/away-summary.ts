@@ -1,4 +1,3 @@
-import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import type {
   ListedWorkItem,
   ListWorkItems,
@@ -32,7 +31,6 @@ import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   HUMAN_TURN_KINDS,
   type HumanTurnKind,
-  humanTurnOf,
 } from "@/server/domain/human-turn";
 import type { PostMergeProblem } from "@/server/domain/post-merge";
 import { hasContradiction } from "@/server/domain/pr-claim-check";
@@ -215,7 +213,6 @@ const NOT_MEASURED: {
  * 開き直した要約は、項目の今の状態と、今も残っている改善案の数で出し直す。番の並びと時刻、作業の時間、費用、定期の確認の件数は、終えたときに記録した値である。
  *
  * @param deps `listWorkItems` は、今の項目と、人の番の材料。
- *   `cleanReviews` は、指摘がなく、GitHub への投稿が片づくのを待つレビューの項目を、番から外すのに使う(人の出番と同じ決め)。
  *   `splits` は、サブ項目に分けた親を見分けるのに使う。
  *   `history` は、状態の履歴と項目と費用と設定の履歴と改善案と定期の確認の結果の読み出し。`version` は、動いているサーバーの版。
  *   `onError` は、読みの失敗の記録の出し先。
@@ -223,7 +220,6 @@ const NOT_MEASURED: {
  */
 export function createAwayReader(deps: {
   readonly listWorkItems: ListWorkItems;
-  readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   readonly products: Pick<ProductRepository, "list">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly claimChecks: Pick<PrClaimCheckRepository, "find">;
@@ -242,19 +238,20 @@ export function createAwayReader(deps: {
     }
   }
 
-  // 今の項目のうち、人の番のもの。
+  // 今の項目のうち、人の番のもの。番かは、一覧が決めている(`ListedWorkItem.turn`)。
   function currentTurns(items: readonly ListedWorkItem[]): TurnEntry[] {
-    return items.flatMap((item) => {
-      const kind = humanTurnOf(item);
-      // 指摘がなく、投稿が片づくのを待つレビューは、片づけばファクトリーが完了にするので、人の番ではない。
-      if (
-        kind === null ||
-        (kind === "report" && deps.cleanReviews.awaitsPost(item.id))
-      ) {
-        return [];
-      }
-      return [{ workItemId: item.id, status: item.status, item, kind }];
-    });
+    return items.flatMap((item) =>
+      item.turn == null
+        ? []
+        : [
+            {
+              workItemId: item.id,
+              status: item.status,
+              item,
+              kind: item.turn,
+            },
+          ],
+    );
   }
 
   // 離席の間の移り変わりと、その間に番になった項目。

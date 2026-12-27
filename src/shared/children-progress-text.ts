@@ -75,8 +75,16 @@ export function childrenStalled(
   );
 }
 
-// サブ項目の完了の数と、サブ項目の数の文(「2 / 4 完了」)。親の詳細の「サブ項目」の見出しの横と、一覧の行の補足が使う。
-function childrenCountText({ done, total }: ChildrenProgressText): string {
+/**
+ * サブ項目の完了の数と、サブ項目の数の文。
+ *
+ * @param progress サブ項目の進み具合。
+ * @returns 「2 / 4 完了」の形の文。
+ */
+export function childrenCountText({
+  done,
+  total,
+}: Pick<ChildrenProgressText, "done" | "total">): string {
   return `${done} / ${total} 完了`;
 }
 

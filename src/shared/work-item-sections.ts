@@ -53,7 +53,7 @@ export const SECTION_ORDER = [
   "on_hold",
 ] as const satisfies readonly SectionId[];
 
-/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「結果待ち」と「予約」だけは、ここで決める。画面と `afkctl list` が使う。 */
+/** 区切りの見出し。状態の表示名(`STATUS_LABELS`)と同じ言葉である。状態でない「結果待ち」と「予約」だけは、ここで決める。 */
 export const SECTION_LABELS = {
   awaiting_input: STATUS_LABELS.awaiting_input,
   failed: STATUS_LABELS.failed,
@@ -68,15 +68,10 @@ export const SECTION_LABELS = {
   on_hold: STATUS_LABELS.on_hold,
 } as const satisfies Record<SectionId, string>;
 
-// 区切りの見出しの横に添える、並びの意味。ない区切りは添えない。`afkctl list` は、`sectionNote` を通して出す。
-// 画面の一覧は、いつもの振る舞いを言い直すだけの文を出さないので、`abnormalSectionNote` だけを通して出す。
-const SECTION_NOTES: Partial<Record<SectionId, string>> = {
-  todo: "上から順に着手します",
-  on_hold: "着手されません",
-};
+// 着手待ちの見出しの横に添える、並びの意味。いつもの振る舞いを言い直すだけなので、`afkctl list` だけが出し、画面は出さない。
+const TODO_NOTE = "上から順に着手します";
 
 // 自動進行が切れているときの、着手待ちの見出しの横の文。切れていると、着手待ちの項目は始まらない。
-// 保留の文(「着手されません」)と言い回しをそろえる。
 const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため着手されません";
 
 // 自動進行が切れているときの、予約の見出しの横の文。日時が来れば始まると読めるので、始まらないことを言う。
@@ -140,22 +135,19 @@ export function abnormalSectionNote(
 }
 
 /**
- * 区切りの見出しの横に添える文を決める。
+ * `afkctl list` の、着手待ちの見出しの横に添える文を決める。
  *
- * 着手待ちの文は、自動進行が切れているときと、自動の更新のために着手を控えているときに替える。どちらも、上から順には着手されないため。
+ * 自動進行が切れているときと、自動の更新のために着手を控えているときは、いつもの文から替える。どちらも、上から順には着手されないため。
  * 2つが重なるときは、自動進行の文にする。更新が入った後も、着手されないため。
  * `afkctl list` にはファクトリーの知らせがないので、着手を控えていることも、ここで伝える。
  *
- * @param id 区切り。
  * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。
- * @returns 添える文。添えない区切りは undefined。
+ * @returns 添える文。
  */
-export function sectionNote(
-  id: SectionId,
-  factory: SectionFactory | undefined,
-): string | undefined {
-  const pending = id === "todo" ? factory?.updatePending : null;
-  return abnormalSectionNote(id, factory) ?? pending ?? SECTION_NOTES[id];
+export function todoNoteOf(factory: SectionFactory | undefined): string {
+  return (
+    abnormalSectionNote("todo", factory) ?? factory?.updatePending ?? TODO_NOTE
+  );
 }
 
 // 終わった項目(完了と中止)は、要対応、自動、保留のタブの区切りに入れない。終了のタブに並ぶため。
@@ -260,7 +252,7 @@ export function todoSectionOf(
 }
 
 /**
- * 終わっていない作業項目を、区切りに分ける。画面の一覧と `afkctl list` が、同じ分け方と並びを使う。
+ * 終わっていない作業項目を、区切りに分ける。画面の一覧が使う。`afkctl list` は、`workListOf` で分ける。
  *
  * 区切りは人の出番の順に並べる。項目がない区切りは返さない。
  * 終わった項目は、どの区切りにも入れない。

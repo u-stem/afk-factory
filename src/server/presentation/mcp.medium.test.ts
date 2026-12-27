@@ -238,6 +238,8 @@ beforeEach(async () => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
       stopResumes: () => new Map(),
       factoryStops: () => [],
+      cleanReviews: { awaitsPost: () => false },
+      lineageOf: () => ({ parent: null, origin: null }),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
