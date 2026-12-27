@@ -1420,6 +1420,7 @@ async function runWork(stateDir: string, call: PrintCall): Promise<void> {
     if (!isReviewPrompt(call.prompt)) {
       for (const line of workLines({
         title: session.title,
+        folder: process.cwd(),
         flavor: workFlavorOf(call),
         pending: sleeps,
         question: null,

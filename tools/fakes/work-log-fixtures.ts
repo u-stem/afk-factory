@@ -127,11 +127,12 @@ function reportText(subject: string): string {
  * 問いを書く題(`question`)の、終わる並びは、問いを最後の文に足す。
  * 本物の実行では、`result` の行の文が、最後の文と同じになるため。入力待ちのカードの文と、作業ログの最後の文が、同じ文として写る。
  *
- * @param input `title` は作業項目の題。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`question` は最後の文に書く問い(書かないなら null)。`now` は最初の行の時刻。
+ * @param input `title` は作業項目の題。`folder` は作業のフォルダの絶対パスで、ファイルの道具が、本物と同じく絶対パスで指すのに使う。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`question` は最後の文に書く問い(書かないなら null)。`now` は最初の行の時刻。
  * @returns 書く順の行。
  */
 export function workLines(input: {
   readonly title: string | null;
+  readonly folder: string;
   readonly flavor: WorkFlavor;
   readonly pending: boolean;
   readonly question: string | null;
@@ -149,6 +150,7 @@ export function workLines(input: {
 // 問いを足す前の、作業の呼び出しの行。
 function baseWorkLines(input: {
   readonly title: string | null;
+  readonly folder: string;
   readonly flavor: WorkFlavor;
   readonly pending: boolean;
   readonly now: Date;
@@ -157,7 +159,8 @@ function baseWorkLines(input: {
   // 行ごとに、少しずつ時刻を進める。
   const next = () => new Date(input.now.getTime() + 1000 * tick++);
   const subject = input.title ?? "偽の claude の変更";
-  if (input.flavor === "fix") return fixLines(input.pending, next);
+  const { folder } = input;
+  if (input.flavor === "fix") return fixLines(folder, input.pending, next);
   const bash = (
     id: string,
     command: string,
@@ -218,7 +221,7 @@ function baseWorkLines(input: {
         type: "tool_use",
         id: "toolu_fake_read_1",
         name: "Read",
-        input: { file_path: "src/components/product-row.tsx" },
+        input: { file_path: `${folder}/src/components/product-row.tsx` },
       },
       null,
     ),
@@ -270,7 +273,7 @@ function baseWorkLines(input: {
         type: "tool_use",
         id: "toolu_fake_read_2",
         name: "Read",
-        input: { file_path: "docs/stock-badge.png" },
+        input: { file_path: `${folder}/docs/stock-badge.png` },
       },
       null,
     ),
@@ -302,7 +305,7 @@ function baseWorkLines(input: {
         id: "toolu_fake_edit_1",
         name: "Edit",
         input: {
-          file_path: "src/components/product-row.tsx",
+          file_path: `${folder}/src/components/product-row.tsx`,
           old_string: "<span>{product.name}</span>",
           new_string:
             "<span>{product.name}</span>\n<span data-low={product.stock <= 5}>{product.stock}</span>",
@@ -312,7 +315,7 @@ function baseWorkLines(input: {
     ),
     resultLine(
       "toolu_fake_edit_1",
-      "The file src/components/product-row.tsx has been updated.",
+      `The file ${folder}/src/components/product-row.tsx has been updated.`,
       false,
     ),
     ...bash(
@@ -458,7 +461,11 @@ export function structuredOutputLines(input: {
 }
 
 // 検証が通らなかった後の、続きの呼び出し。
-function fixLines(pending: boolean, next: () => Date): readonly unknown[] {
+function fixLines(
+  folder: string,
+  pending: boolean,
+  next: () => Date,
+): readonly unknown[] {
   const lines: unknown[] = [
     assistantLine(
       next(),
@@ -475,7 +482,7 @@ function fixLines(pending: boolean, next: () => Date): readonly unknown[] {
         id: "toolu_fake_edit_fix",
         name: "Edit",
         input: {
-          file_path: "src/components/product-row.tsx",
+          file_path: `${folder}/src/components/product-row.tsx`,
           old_string: "product.stock <= 5",
           new_string: "product.stock <= LOW_STOCK",
         },
@@ -487,7 +494,7 @@ function fixLines(pending: boolean, next: () => Date): readonly unknown[] {
     lines.push(
       resultLine(
         "toolu_fake_edit_fix",
-        "The file src/components/product-row.tsx has been updated.",
+        `The file ${folder}/src/components/product-row.tsx has been updated.`,
         false,
       ),
     );

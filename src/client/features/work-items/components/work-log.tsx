@@ -32,6 +32,7 @@ import {
   CommandDescription,
   WrappedCommandDescription,
 } from "@/client/features/work-items/components/command-description";
+import { FileLocation } from "@/client/features/work-items/components/file-location";
 import { LaunchCost } from "@/client/features/work-items/components/launch-cost";
 import { LaunchModel } from "@/client/features/work-items/components/launch-model";
 import { LaunchNoteView } from "@/client/features/work-items/components/launch-note";
@@ -296,6 +297,7 @@ function ToolResult({ view }: { view: ToolResultView }) {
 
 // 道具の行の見出し。要約が主で、道具の名前は、先頭の印と要約で分からないときだけ見せる。
 // 名前を見せない行も、読み上げには名前を添える。要約がなければ、名前が主になる。
+// ファイルのパスは、長ければフォルダの側を省く。ほかの要約は、頭に大事なことが来るので、末尾を省く。
 // 読めない名前は、信頼しない文に混ぜず、ファクトリーの文で伝える。
 function ToolSummary({ entry, kind }: { entry: ToolEntry; kind: ToolKind }) {
   const { summary, name } = entry;
@@ -321,14 +323,20 @@ function ToolSummary({ entry, kind }: { entry: ToolEntry; kind: ToolKind }) {
       {kind !== "other" && name !== null && (
         <span className="sr-only">{name} </span>
       )}
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate",
-          summary.mono && "font-mono text-xs",
-        )}
-      >
-        {summary.text}
-      </span>
+      {summary.form === "path" ? (
+        <span className="flex min-w-0 flex-1 font-mono text-xs">
+          <FileLocation location={summary.text} />
+        </span>
+      ) : (
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            summary.form === "code" && "font-mono text-xs",
+          )}
+        >
+          {summary.text}
+        </span>
+      )}
       {kind === "other" && <span className="shrink-0">{nameNode}</span>}
     </>
   );

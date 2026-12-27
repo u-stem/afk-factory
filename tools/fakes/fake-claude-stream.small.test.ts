@@ -165,6 +165,7 @@ const OTHER_LINES: readonly (readonly [string, readonly unknown[]])[] = [
         `the work of a ${flavor} launch`,
         workLines({
           title: "題",
+          folder: "/work",
           flavor,
           pending: false,
           question: "どうしますか?",
@@ -176,6 +177,7 @@ const OTHER_LINES: readonly (readonly [string, readonly unknown[]])[] = [
     "the work of a launch that waits",
     workLines({
       title: "題",
+      folder: "/work",
       flavor: "implement",
       pending: true,
       question: null,

@@ -271,6 +271,22 @@ describe("buildWorkLog", () => {
   });
 
   describe("tools", () => {
+    test("shows a file of the work from the repository, and keeps the input as it was", () => {
+      const path = "/data/runs/run-1/worktree/src/a.ts";
+
+      expect(
+        buildWorkLog(
+          [use("t1", "Read", { file_path: path })],
+          "/data/runs/run-1/worktree",
+        ),
+      ).toMatchObject([
+        {
+          summary: { text: "src/a.ts", form: "path" },
+          input: `file_path: ${path}`,
+        },
+      ]);
+    });
+
     test("pairs a use with the result that names its id", () => {
       expect(
         buildWorkLog([
@@ -283,7 +299,7 @@ describe("buildWorkLog", () => {
           id: "e0",
           at: AT,
           name: "Bash",
-          summary: { text: "ls", mono: true },
+          summary: { text: "ls", form: "code" },
           description: null,
           input: "command: ls",
           inputCut: false,
@@ -305,7 +321,10 @@ describe("buildWorkLog", () => {
           use("t1", "Bash", { command: "ls", description: "List the files" }),
         ]),
       ).toMatchObject([
-        { summary: { text: "ls", mono: true }, description: "List the files" },
+        {
+          summary: { text: "ls", form: "code" },
+          description: "List the files",
+        },
       ]);
     });
 
@@ -327,7 +346,7 @@ describe("buildWorkLog", () => {
       expect(
         buildWorkLog([use("t1", "Bash tool", { command: "ls" })]),
       ).toMatchObject([
-        { name: null, summary: { text: "command: ls", mono: false } },
+        { name: null, summary: { text: "command: ls", form: "words" } },
       ]);
     });
 

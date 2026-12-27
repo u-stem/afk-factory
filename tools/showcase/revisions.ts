@@ -365,9 +365,9 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
   });
 
   // 作業ログのタブ。3回の修正の実行を、回を選ぶ欄で切り替える。
-  await context.writeRunLog(
-    "revised-1",
+  await context.writeRunLog("revised-1", (folder) =>
     runLogLines({
+      folder,
       title: STORE_WORK_ITEMS.revised.title,
       startedAt: ago(60 * 12 + 30),
       launches: [{ flavor: "implement", question: null }],
@@ -377,9 +377,9 @@ export async function seedRevisions(context: ShowcaseContext): Promise<void> {
     // 一番新しい回だけ、作業ごとに違うモデルで動いた起動を並べる。
     const perStage = runKey === logged.at(-1)?.runKey;
     if (perStage) addLaunches(context, runKey, REVISED_LAUNCHES);
-    await context.writeRunLog(
-      runKey,
+    await context.writeRunLog(runKey, (folder) =>
       runLogLines({
+        folder,
         title,
         startedAt: ago(agoMinutes),
         launches: perStage

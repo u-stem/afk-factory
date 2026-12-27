@@ -304,9 +304,9 @@ export async function seedStops(context: ShowcaseContext): Promise<void> {
       },
     });
     if (!parked) throw new Error(`Could not park ${stop.key}`);
-    await context.writeRunLog(
-      runKey,
+    await context.writeRunLog(runKey, (folder) =>
       runLogLines({
+        folder,
         title: stop.title,
         startedAt: ago(stop.agoMinutes),
         launches: stop.launches.map((flavor, index) => ({

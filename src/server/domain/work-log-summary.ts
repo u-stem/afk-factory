@@ -7,21 +7,28 @@ import {
 /**
  * 道具の行に出す、1行の要約。
  *
- * `mono` は、コマンド、パス、パターン、URL のように、コードの字体で出すべき文か。
- * 説明や問いのような言葉は、本文の字体で出す。
+ * `form` は、文の形で、画面が描き方を選ぶのに使う。
+ *
+ * - `path`: ファイルのパス。コードの字体で出し、長ければ、ファイルの名前を残してフォルダの側を省く
+ * - `code`: コマンド、パターン、URL。コードの字体で出す
+ * - `words`: 説明や問いのような言葉。本文の字体で出す
  */
 export type ToolSummary = {
   readonly text: string;
-  readonly mono: boolean;
+  readonly form: "path" | "code" | "words";
 };
 
 /** 要約の長さの上限(コードポイントの数)。超えた分は `…` にする。 */
 export const SUMMARY_MAX = 200;
 
-type SummaryField = { readonly key: string; readonly mono: boolean };
+type SummaryField = {
+  readonly key: string;
+  readonly form: ToolSummary["form"];
+};
 
-const word = (key: string): SummaryField => ({ key, mono: false });
-const code = (key: string): SummaryField => ({ key, mono: true });
+const word = (key: string): SummaryField => ({ key, form: "words" });
+const code = (key: string): SummaryField => ({ key, form: "code" });
+const path = (key: string): SummaryField => ({ key, form: "path" });
 
 // 道具ごとに、要約に使う入力の項目。前にある項目が空なら、次の項目を使う。
 // `Bash` は、いつもコマンドを出す。エージェントが付ける説明(`description`)は、コマンドの代わりに出さず、別の値で渡す(`commandDescriptionOf`)。
@@ -31,10 +38,10 @@ const code = (key: string): SummaryField => ({ key, mono: true });
 // 2つの表の名前が食い違わないことは、`src/work-log-tools.small.test.ts` が確かめる。
 const SUMMARY_FIELDS: ReadonlyMap<string, readonly SummaryField[]> = new Map([
   ["Bash", [code("command")]],
-  ["Read", [code("file_path")]],
-  ["Edit", [code("file_path")]],
-  ["Write", [code("file_path")]],
-  ["NotebookEdit", [code("notebook_path"), code("file_path")]],
+  ["Read", [path("file_path")]],
+  ["Edit", [path("file_path")]],
+  ["Write", [path("file_path")]],
+  ["NotebookEdit", [path("notebook_path"), path("file_path")]],
   ["Grep", [code("pattern")]],
   ["Glob", [code("pattern")]],
   ["Task", [word("description")]],
@@ -54,16 +61,31 @@ export const SUMMARIZED_TOOLS: readonly string[] = Array.from(
 /** 道具の名前と、入力の項目名が取れる形。 */
 export const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
 
+// フォルダの後ろの部分だけにすると、中のファイルのパスに読めないもの。空、`/` で始まるもの、親のフォルダへさかのぼる部分(`..`)を持つもの。
+const NOT_INSIDE = /^$|^\/|(?:^|\/)\.\.(?:\/|$)/;
+
+// 作業のフォルダの中のファイルのパスを、リポジトリからのパスにする。
+// エージェントは、ファイルを絶対パスで指す。頭の共通の部分だけで行が埋まり、どの行も同じに見えるため。
+// 外のファイルのパスは変えない。`..` でさかのぼるパスも、外を指しうるので変えない。リポジトリの外を触ったことが、見て分かるようにするため。
+function fromRepository(line: string, folder: string | undefined): string {
+  if (folder === undefined || !line.startsWith(`${folder}/`)) return line;
+  const inside = line.slice(folder.length + 1);
+  return NOT_INSIDE.test(inside) ? line : inside;
+}
+
 // 値が文字列なら、見えない文字を除いた、最初の空でない行にする。空なら null。
 // 後ろに空でない行が続くか、長くて切ったときは、末尾を `…` にする(二重にはしない)。
-function lineOf(value: unknown): string | null {
+// `folder` を渡すと、その中のファイルのパスを、切る前に短くする。
+function lineOf(value: unknown, folder?: string): string | null {
   if (typeof value !== "string") return null;
-  const [first, ...rest] = stripInvisibleCharacters(value)
+  const [whole, ...rest] = stripInvisibleCharacters(value)
     .replace(/\t/g, " ")
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  if (first === undefined) return null;
+  if (whole === undefined) return null;
+  // 整えて変わったパスは、短くしない。整える前は外を指していたパスが、中のファイルに見えるため。
+  const first = whole === value ? fromRepository(whole, folder) : whole;
   const line = toSingleLine(first, SUMMARY_MAX);
   const cutByLength = Array.from(first).length > SUMMARY_MAX;
   return rest.length > 0 && !cutByLength ? `${line}…` : line;
@@ -81,25 +103,30 @@ function lineOf(value: unknown): string | null {
  *
  * @param name 道具の名前(整える前の値)。
  * @param input 呼び出しの入力(整える前の値)。
+ * @param folder 作業のフォルダの絶対パス。渡すと、その中のファイルを、リポジトリからのパスで出す。
  * @returns 要約。要約にできる文がなければ null。
  */
 export function summarizeToolInput(
   name: string,
   input: unknown,
+  folder?: string,
 ): ToolSummary | null {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     return null;
   }
   const record = new Map(Object.entries(input));
   for (const field of SUMMARY_FIELDS.get(name) ?? []) {
-    const text = lineOf(record.get(field.key));
-    if (text !== null) return { text, mono: field.mono };
+    const text = lineOf(
+      record.get(field.key),
+      field.form === "path" ? folder : undefined,
+    );
+    if (text !== null) return { text, form: field.form };
   }
   for (const [key, value] of record) {
     const text = lineOf(value);
     if (text === null) continue;
     return TOOL_NAME.test(key)
-      ? { text: `${key}: ${text}`, mono: false }
+      ? { text: `${key}: ${text}`, form: "words" }
       : null;
   }
   return null;

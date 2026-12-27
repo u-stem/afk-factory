@@ -1,5 +1,5 @@
 /**
- * 状況のタブの、開いた回の中身の並びと、レビューの指摘の開閉と、作業ログの見出しに出るモデルを確かめる。
+ * 状況のタブの、開いた回の中身の並びと、レビューの指摘の開閉と、作業ログのファイルの行と、見出しに出るモデルを確かめる。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -65,6 +65,29 @@ test("a finding that a revision fixed opens its reply, and the thread left open 
 
   await row.press("Space");
   await expect(reply).toBeHidden();
+});
+
+test("a file row of the work log names the file from the repository, and opens to the path as the agent gave it", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:merged/log"),
+    "カートの合計が、送料を足す前の額になる",
+  );
+  const row = page.getByRole("button", {
+    name: "Read src/components/product-row.tsx",
+    exact: true,
+  });
+  // 名前だけの要素に分かれているので、幅が足りないときも、フォルダの側だけが縮む。
+  await expect(row.getByText("product-row.tsx", { exact: true })).toBeVisible();
+
+  await row.press("Enter");
+  await expect(
+    page.getByText(
+      /^file_path: \/.+\/worktree\/src\/components\/product-row\.tsx$/,
+    ),
+  ).toBeVisible();
 });
 
 test("each launch of the work log names the model that it used and its cost", async ({

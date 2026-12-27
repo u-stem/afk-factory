@@ -41,11 +41,12 @@ function textLine(at: Date, text: string) {
 /**
  * 実行の出力の行を作る。起動ごとに、起動の印、作業の行、終わりの印を並べる。
  *
- * @param input `title` は項目の題。`startedAt` は最初の起動の時刻。`launches` は起動の並び。
+ * @param input `title` は項目の題。`folder` は作業のフォルダの絶対パス。`startedAt` は最初の起動の時刻。`launches` は起動の並び。
  * @returns 書く順の行。
  */
 export function runLogLines(input: {
   readonly title: string;
+  readonly folder: string;
   readonly startedAt: Date;
   readonly launches: readonly LaunchSpec[];
 }): readonly unknown[] {
@@ -70,6 +71,7 @@ export function runLogLines(input: {
         ? [textLine(now, launch.question ?? "")]
         : workLines({
             title: input.title,
+            folder: input.folder,
             flavor: launch.flavor,
             pending: launch.pending ?? false,
             question: launch.question,

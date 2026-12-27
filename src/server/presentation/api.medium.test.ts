@@ -965,6 +965,7 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       logs: { read: async () => ({ lines: [], headCut: false }) },
+      dirs: { runs: "/data/runs" },
       calls: { listByRun: () => new Map() },
       logError: () => {},
     }),

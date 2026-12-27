@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { realpathSync } from "node:fs";
 import { constants, homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -2856,6 +2857,8 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     logs: workLogReader,
+    // エージェントの作業のフォルダは、リンクを解いたパスになる。
+    dirs: { runs: realpathSync(dirs.runs) },
     calls: agentApiCalls,
     logError: errorLogOf("work_log").logError,
   }),
