@@ -2,8 +2,12 @@ import type { FinishedList, Product, WorkItemList } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
 import { withMark } from "@/cli/lib/style";
-import { rowNote } from "@/cli/render/notes";
-import { SECTION_MARKS, statusMarkOf } from "@/cli/render/status-mark";
+import { listNote, rowNote } from "@/cli/render/notes";
+import {
+  statusMarkOf,
+  WORK_SECTION_MARKS,
+  WORK_STATE_MARKS,
+} from "@/cli/render/status-mark";
 import {
   type Cell,
   columnWidths,
@@ -12,16 +16,24 @@ import {
   type Row,
 } from "@/cli/table";
 import type { WorkItemStatus, WorkItemSummary } from "@/shared/api-types";
+import {
+  childrenCountText,
+  childrenHoldText,
+} from "@/shared/children-progress-text";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
+import { type SectionFactory, sectionNote } from "@/shared/work-item-sections";
 import {
-  groupWorkItems,
-  SECTION_LABELS,
-  type SectionFactory,
-  sectionNote,
-} from "@/shared/work-item-sections";
+  WORK_SECTION_LABELS,
+  WORK_SECTIONS,
+  workListOf,
+  type WorkRow,
+  type WorkSectionId,
+  workSectionNote,
+} from "@/shared/work-rows";
+import { workStateOf } from "@/shared/work-state";
 
 /**
  * 状態で絞った一覧が空のときの文を決める。
@@ -45,50 +57,29 @@ function emptyText(
 // 番号の列だけを右に寄せる。ほかの列は左に寄せる。
 const ALIGN = ["right"] as const;
 
-// 一覧の1行。プロダクトの列は、どれかの項目にプロダクト名が付くときだけ置く。
-function toRows(
-  items: readonly Safe<WorkItemSummary>[],
+// 生きているプロダクトの名前を引く表。
+function productNames(
   products: readonly Safe<Product>[],
+): ReadonlyMap<string, string> {
+  return new Map(products.map((product) => [product.id, product.name]));
+}
+
+// プロダクトの列。どれかの行にプロダクト名が付くときだけ置く。
+function productCells(
+  productId: string | null,
+  names: ReadonlyMap<string, string>,
+  shown: boolean,
   env: RenderEnv,
-  lead: (item: Safe<WorkItemSummary>) => Cell,
-  date: (item: Safe<WorkItemSummary>) => string | null,
-): Row[] {
-  const names = new Map(products.map((product) => [product.id, product.name]));
-  const withProduct = items.some(
-    (item) => item.productId !== null && names.has(item.productId),
-  );
-  return items.map((item) => {
-    const note = rowNote(item, env);
-    const iso = date(item);
-    return {
-      cells: [
-        { text: workItemRef(item.number), paint: env.style.dim },
-        lead(item),
-        { text: item.title },
-        ...(withProduct
-          ? [
-              {
-                text:
-                  item.productId === null
-                    ? ""
-                    : (names.get(item.productId) ?? ""),
-                paint: env.style.dim,
-              },
-            ]
-          : []),
-        {
-          text:
-            iso === null
-              ? ""
-              : formatDate(new Date(iso), env.now, env.timeZone),
-          paint: env.style.dim,
-        },
-      ],
-      ...(note === undefined
-        ? {}
-        : { note: { text: note, paint: env.style.dim } }),
-    };
-  });
+): Cell[] {
+  if (!shown) return [];
+  const text = productId === null ? "" : (names.get(productId) ?? "");
+  return [{ text, paint: env.style.dim }];
+}
+
+function noteOf(text: string | undefined, env: RenderEnv): Pick<Row, "note"> {
+  return text === undefined || text === ""
+    ? {}
+    : { note: { text, paint: env.style.dim } };
 }
 
 // 終わった項目の状態の列。端末では、完了に `✓`、中止に `-` を、ラベルの前に付ける。
@@ -106,16 +97,95 @@ function doneCountOf(
     : (list.doneCountByProduct[product.id] ?? 0);
 }
 
+type ListRow = WorkRow<Safe<WorkItemSummary>>;
+
+// レビューか監査が、元の項目の行を引き受けているか。
+function isAttached({ work, item }: ListRow): boolean {
+  return work.id !== item.id;
+}
+
+// 項目がレビューか監査のときの名前。元の項目を持つのは、この2つだけである。
+function checkName({ kind }: Pick<WorkItemSummary, "kind">): string {
+  return kind === "review" ? KIND_LABELS.review : "監査";
+}
+
+// 行の状態の列。要対応の行には、言うことがなくても状態の名前を出す。ほかの区切りでは、見出しが言うので空にする。
+function stateCell(row: ListRow, section: WorkSectionId, env: RenderEnv): Cell {
+  const { item } = row;
+  if (item.childrenProgress !== null) {
+    return { text: childrenCountText(item.childrenProgress) };
+  }
+  const state = workStateOf(item, { attached: isAttached(row) });
+  if (state !== undefined) {
+    return markedCell(env.style, WORK_STATE_MARKS[state.mark], state.label);
+  }
+  return { text: section === "turn" ? STATUS_LABELS[item.status] : "" };
+}
+
+// 行がどの項目につながるか。`afkctl show` に渡せるよう、番号で言う。
+function linkText(row: ListRow): string | undefined {
+  const { item, parent } = row;
+  if (isAttached(row)) return `${checkName(item)} ${workItemRef(item.number)}`;
+  if (item.origin != null) {
+    return `${workItemRef(item.origin.number)} の${checkName(item)}`;
+  }
+  return parent === null
+    ? undefined
+    : `${workItemRef(parent.number)} のサブ項目`;
+}
+
+// 行の下の文のうち、状態の列で足りるものを除いた残り。
+function reasonText(
+  row: ListRow,
+  section: WorkSectionId,
+  env: RenderEnv,
+): string | undefined {
+  const { item } = row;
+  if (item.childrenProgress !== null) {
+    return section === "turn"
+      ? childrenHoldText(item.childrenProgress)
+      : undefined;
+  }
+  // 結果が出たことは、状態の列が言う。
+  if (isAttached(row) && item.status === "reported") return undefined;
+  return listNote(item, env);
+}
+
+function toRow(
+  row: ListRow,
+  section: WorkSectionId,
+  nested: boolean,
+  names: ReadonlyMap<string, string>,
+  withProduct: boolean,
+  env: RenderEnv,
+): Row {
+  const { work } = row;
+  const note = [linkText(row), reasonText(row, section, env)]
+    .filter((part) => part !== undefined)
+    .join(" · ");
+  return {
+    cells: [
+      { text: workItemRef(work.number), paint: env.style.dim },
+      { text: nested ? `└ ${work.title}` : work.title },
+      // サブ項目のプロダクトは、親の行が言う。
+      ...productCells(nested ? null : work.productId, names, withProduct, env),
+      stateCell(row, section, env),
+    ],
+    ...noteOf(note, env),
+  };
+}
+
 /**
- * 終わっていない項目の一覧を、区切りに分けて、表にする。区切りの分け方と並びと見出しは、画面の要対応、自動、保留のタブを、この順に続けたものである。
+ * 終わっていない項目の一覧を、仕事ごとの行にして、区切りに分けた表にする。区切りと並びは、画面の一覧と同じ関数(`workListOf`)で決める。
  *
- * 絞り込みは、呼び出し側が済ませた一覧を受ける。ここでは、空のときの文を決めるために、絞った条件だけを受ける。
+ * 監査が動いている終わった仕事は、進行中の末尾に並べる。終わった仕事を並べる区切りを持たないためである。
  *
- * @param list 絞り込んだ後の、終わっていない項目の一覧。
+ * @param list 終わっていない項目の一覧。状態で絞っていなければ、プロダクトで絞る前のすべてを渡す。親と元の項目を引くためである。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
  * @param filter 絞った条件(プロダクトと状態。絞っていなければ undefined)と、自動進行の入切。
- *   入切は、着手待ちの見出しの横の文と、着手待ちの項目が並ぶ区切りを決める。ファクトリーの状態を読めていなければ undefined。
+ *   状態で絞っていれば、仕事にまとめず、どの項目も1行にする。
+ *   入切は、見出しの横の文を決める。ファクトリーの状態を読めていなければ undefined。
  * @returns 出力する行。
  */
 export function renderUnfinished(
@@ -129,53 +199,77 @@ export function renderUnfinished(
   },
 ): string[] {
   const { items } = list;
-  if (items.length === 0) {
-    const inProduct = filter.product !== undefined;
+  const { product, status, factory } = filter;
+  const sections = sectionsOf(items, env, status !== undefined, product?.id);
+  if (sections.length === 0) {
+    const inProduct = product !== undefined;
     return [
       emptyText(
-        filter.status,
+        status,
         inProduct,
-        unfinishedEmptyText(inProduct, doneCountOf(list, filter.product)),
+        unfinishedEmptyText(inProduct, doneCountOf(list, product)),
       ),
     ];
   }
+  const names = productNames(products);
+  const withProduct = sections.some(({ rows }) =>
+    rows.some(({ work }) => names.has(work.productId ?? "")),
+  );
+  const tables = sections.map(({ id, rows }) => ({
+    id,
+    count: rows.length,
+    table: rows.flatMap((row) => [
+      toRow(row, id, false, names, withProduct, env),
+      ...row.children.map((child) =>
+        toRow(child, id, true, names, withProduct, env),
+      ),
+    ]),
+  }));
   // 区切りごとに整えても、列がそろうよう、全体の幅を先に数える。
-  const sections = groupWorkItems(
-    items,
-    env.now.getTime(),
-    filter.factory?.autoRun,
-  );
-  const all = toRows(
-    sections.flatMap((section) => section.items),
-    products,
-    env,
-    (item) => ({ text: KIND_LABELS[item.kind] }),
-    (item) => item.createdAt,
-  );
-  const minWidths = columnWidths(all);
-  const lines: string[] = [];
-  // 行は区切りの順に並ぶので、前から、区切りの件数ずつ取る。
-  let taken = 0;
-  for (const { id, items: sectionItems } of sections) {
-    const inSection = all.slice(taken, taken + sectionItems.length);
-    taken += sectionItems.length;
-    if (lines.length > 0) lines.push("");
-    const { style } = env;
-    const text = sectionNote(id, filter.factory);
+  const minWidths = columnWidths(tables.flatMap(({ table }) => table));
+  const shown = sections.map(({ id }) => id);
+  const { style } = env;
+  return tables.flatMap(({ id, count, table }, index) => {
+    const text =
+      id === "todo"
+        ? sectionNote("todo", factory)
+        : workSectionNote(shown, id, items, factory);
     const note = text === undefined ? "" : `  ${style.dim(text)}`;
-    const heading = `${style.bold(SECTION_LABELS[id])} ${style.dim(String(inSection.length))}`;
-    lines.push(withMark(style, SECTION_MARKS[id], heading) + note);
-    lines.push(
-      ...formatTable(inSection, {
+    const heading = `${style.bold(WORK_SECTION_LABELS[id])} ${style.dim(String(count))}`;
+    return [
+      ...(index === 0 ? [] : [""]),
+      withMark(style, WORK_SECTION_MARKS[id], heading) + note,
+      ...formatTable(table, {
         align: ALIGN,
-        flex: 2,
+        flex: 1,
         indent: "  ",
         width: env.width,
         minWidths,
       }),
-    );
-  }
-  return lines;
+    ];
+  });
+}
+
+// 行のある区切り。プロダクトで絞るのは、行を組み立てた後である。
+function sectionsOf(
+  items: readonly Safe<WorkItemSummary>[],
+  env: RenderEnv,
+  flat: boolean,
+  productId: string | undefined,
+): readonly {
+  readonly id: WorkSectionId;
+  readonly rows: readonly ListRow[];
+}[] {
+  const { sections, auditing } = workListOf(items, env.now.getTime(), { flat });
+  return WORK_SECTIONS.map((id) => ({
+    id,
+    rows: [
+      ...(sections.find((section) => section.id === id)?.rows ?? []),
+      ...(id === "live" ? auditing : []),
+    ].filter(
+      ({ work }) => productId === undefined || work.productId === productId,
+    ),
+  })).filter(({ rows }) => rows.length > 0);
 }
 
 /**
@@ -225,13 +319,26 @@ export function renderFinished(
       ),
     ];
   }
-  const table = toRows(
-    page.items,
-    products,
-    env,
-    (item) => finishedCell(item.status, env),
-    (item) => item.finishedAt,
+  const names = productNames(products);
+  const withProduct = page.items.some(({ productId }) =>
+    names.has(productId ?? ""),
   );
+  const table = page.items.map((item) => ({
+    cells: [
+      { text: workItemRef(item.number), paint: env.style.dim },
+      finishedCell(item.status, env),
+      { text: item.title },
+      ...productCells(item.productId, names, withProduct, env),
+      {
+        text:
+          item.finishedAt === null
+            ? ""
+            : formatDate(new Date(item.finishedAt), env.now, env.timeZone),
+        paint: env.style.dim,
+      },
+    ],
+    ...noteOf(rowNote(item, env), env),
+  }));
   return formatTable(table, {
     align: ALIGN,
     flex: 2,

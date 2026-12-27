@@ -40,11 +40,11 @@ describe("afkctl list", () => {
     expect([result.code, result.stdout]).toEqual([
       0,
       [
-        "失敗 1",
-        "  AFK-1  機能  壊れた  ストア  12月4日",
+        "要対応 1",
+        "  AFK-1  壊れた  ストア  失敗",
         "",
         "着手待ち 1  上から順に着手します",
-        "  AFK-2  機能  待つ            12月4日",
+        "  AFK-2  待つ",
         "",
       ].join("\n"),
     ]);
@@ -58,7 +58,7 @@ describe("afkctl list", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      expect.stringContaining("AFK-2  機能  待つ"),
+      expect.stringContaining("AFK-2  待つ"),
     ]);
   });
 
@@ -70,7 +70,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stdout.split("\n").map((line) => line.slice(0, 1))).toEqual([
-      "✗",
+      "!",
       " ",
       "",
       "-",
@@ -93,10 +93,10 @@ describe("afkctl list", () => {
 
     expect(result.stdout).toBe(
       [
-        "確認待ち 2",
-        "  AFK-4  機能  調べた  12月4日",
-        "               調査の結果が出ました",
-        "  AFK-3  機能  直した  12月4日",
+        "要対応 2",
+        "  AFK-4  調べた  確認待ち",
+        "         調査の結果が出ました",
+        "  AFK-3  直した  確認待ち",
         "",
       ].join("\n"),
     );
@@ -115,7 +115,7 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toContain("確認待ち 2");
+    expect(result.stdout).toContain("要対応 2");
   });
 
   test.each([["awaiting_input"], ["入力待ち"]])(
@@ -132,7 +132,7 @@ describe("afkctl list", () => {
         }),
       });
 
-      expect(result.stdout).toContain("入力待ち 1");
+      expect(result.stdout).toContain("要対応 1");
     },
   );
 
@@ -148,7 +148,7 @@ describe("afkctl list", () => {
       }),
     });
 
-    expect(result.stdout).toContain("確認待ち 1");
+    expect(result.stdout).toContain("要対応 1");
   });
 
   test("says nothing starts when auto-run is off, as the screen does", async () => {
@@ -203,6 +203,40 @@ describe("afkctl list", () => {
     const result = await cli(["list", "--product", "ストア", "--json"], ROUTES);
 
     expect(JSON.parse(result.stdout).items).toEqual([UNFINISHED.items[0]]);
+  });
+
+  test("shows only the work of the product it was narrowed to", async () => {
+    const result = await cli(["list", "--product", "ストア"], ROUTES);
+
+    expect([result.stdout, result.stderr]).toEqual([
+      "要対応 1\n  AFK-1  壊れた  ストア  失敗\n",
+      "終わった項目1件（afkctl list --done）\n",
+    ]);
+  });
+
+  test("counts the sub-item that moved to another product for its parent when narrowed by the product", async () => {
+    const parent = summary({
+      number: 5,
+      title: "分けた親",
+      status: "awaiting_children",
+      productId: "p-store",
+      childrenProgress: { done: 0, total: 1, stalled: false, trashed: false },
+    });
+    const { id, number, title, status } = parent;
+    const moved = summary({
+      number: 6,
+      title: "移した分",
+      parent: { id, number, title, status },
+    });
+
+    const result = await cli(["list", "--product", "ストア"], {
+      ...ROUTES,
+      "GET /api/work-items": json({ ...UNFINISHED, items: [parent, moved] }),
+    });
+
+    expect(result.stdout).toBe(
+      "進行中 1\n  AFK-5  分けた親  ストア  0 / 1 完了\n",
+    );
   });
 
   test("counts the finished items of the product only when narrowed by the product", async () => {

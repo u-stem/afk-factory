@@ -1,3 +1,4 @@
+import type { Product, WorkItemList } from "@/cli/client";
 import {
   type CommandSpec,
   flagOption,
@@ -8,7 +9,7 @@ import type { Choice } from "@/cli/command";
 import { JSON_OPTION, readLimit } from "@/cli/commands/shared";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
-import { toSafe } from "@/cli/lib/safe";
+import { type Safe, toSafe } from "@/cli/lib/safe";
 import {
   finishedNotice,
   type MoreFinished,
@@ -83,7 +84,7 @@ export function parseStatuses(text: string): readonly WorkItemStatus[] {
   );
 }
 
-// 着手待ちの見出しの横の文を決めるために、自動進行の入切を読む。
+// 見出しの横の文を決めるために、自動進行の入切を読む。
 // 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
 async function readSectionFactory(
   context: Context,
@@ -93,6 +94,60 @@ async function readSectionFactory(
   } catch {
     return undefined;
   }
+}
+
+// 状態とプロダクトで絞った一覧。
+// 終わった項目の数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afkctl list --done`)と同じ数え方である。
+function narrowedList(
+  list: WorkItemList,
+  statuses: readonly WorkItemStatus[] | undefined,
+  productId: string | undefined,
+): WorkItemList {
+  const items = list.items.filter(
+    (item) =>
+      (statuses === undefined || statuses.includes(item.status)) &&
+      (productId === undefined || item.productId === productId),
+  );
+  if (productId === undefined) return { ...list, items };
+  return {
+    ...list,
+    items,
+    doneCount: list.doneCountByProduct[productId] ?? 0,
+    doneCountByProduct: Object.fromEntries(
+      Object.entries(list.doneCountByProduct).filter(
+        ([id]) => id === productId,
+      ),
+    ),
+  };
+}
+
+// 終わっていない項目の一覧を読んで、出す。
+async function printUnfinished(
+  context: Context,
+  products: Safe<readonly Product[]>,
+  statuses: readonly WorkItemStatus[] | undefined,
+  only: Safe<Product> | undefined,
+): Promise<void> {
+  const list = await context.api.listWorkItems();
+  const narrowed = narrowedList(list, statuses, only?.id);
+  if (context.json) return printJson(context, narrowed);
+  // 状態で絞っていなければ、プロダクトで絞る前の項目を渡す。行を組み立てるとき、親と元の項目を引くためである。
+  const safe = toSafe(
+    statuses === undefined ? { ...narrowed, items: list.items } : narrowed,
+  );
+  // 始まるのを待つ項目がなければ、見出しの横の文は変わらないので、読まない。
+  const factory = narrowed.items.some((item) => item.status === "todo")
+    ? await readSectionFactory(context)
+    : undefined;
+  for (const line of renderUnfinished(safe, products, context, {
+    product: only,
+    status: statuses?.[0],
+    factory,
+  })) {
+    println(context, line);
+  }
+  const notice = unfinishedNotice(toSafe(narrowed), only);
+  if (notice !== undefined) advise(context, notice);
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -154,43 +209,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     return;
   }
 
-  const list = await context.api.listWorkItems();
-  // 終わった項目の数は、プロダクトで絞ったときだけ、そのプロダクトの数にする。表の案内(`afkctl list --done`)と同じ数え方である。
-  const finishedCounts =
-    only === undefined
-      ? {}
-      : {
-          doneCount: list.doneCountByProduct[only.id] ?? 0,
-          doneCountByProduct: Object.fromEntries(
-            Object.entries(list.doneCountByProduct).filter(
-              ([id]) => id === only.id,
-            ),
-          ),
-        };
-  const narrowed = {
-    ...list,
-    ...finishedCounts,
-    items: list.items.filter(
-      (item) =>
-        (statuses === undefined || statuses.includes(item.status)) &&
-        (only === undefined || item.productId === only.id),
-    ),
-  };
-  if (context.json) return printJson(context, narrowed);
-  const safe = toSafe(narrowed);
-  // 着手待ちの項目がなければ、着手待ちの見出しは出ないので、読まない。
-  const factory = narrowed.items.some((item) => item.status === "todo")
-    ? await readSectionFactory(context)
-    : undefined;
-  for (const line of renderUnfinished(safe, products, context, {
-    product: only,
-    status,
-    factory,
-  })) {
-    println(context, line);
-  }
-  const notice = unfinishedNotice(safe, only);
-  if (notice !== undefined) advise(context, notice);
+  await printUnfinished(context, products, statuses, only);
 }
 
 export const listCommand: CommandSpec = {
@@ -227,7 +246,7 @@ export const listCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl list", "終わっていない項目を状態ごとに出す"],
+    ["afkctl list", "終わっていない項目を要対応から順に出す"],
     ["afkctl list --status 失敗", "失敗した項目だけを出す"],
     ["afkctl list --status 完了", "完了した項目を新しい順に出す"],
     ["afkctl list --done --limit 10", "最近終わった10件を出す"],

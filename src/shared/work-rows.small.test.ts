@@ -381,6 +381,16 @@ describe("workListOf", () => {
       ).toEqual({ turn: ["failed of parent"], live: ["parent"] });
     });
 
+    test("gives a sub-item that moved to another product its own row, and still counts it for the parent", () => {
+      expect(
+        read([
+          item("parent", split(0, 2)),
+          item("moved", { productId: "p-2", parent: link("parent") }),
+          item("held", { status: "on_hold", parent: link("parent") }),
+        ]),
+      ).toEqual({ live: ["parent[held]"], todo: ["moved of parent"] });
+    });
+
     test("shows the review that needs the person in the row of the sub-item", () => {
       expect(
         read([

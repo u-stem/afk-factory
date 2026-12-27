@@ -128,33 +128,40 @@ function attachedByOrigin<T extends WorkListItem>(
   return attached;
 }
 
+function sharesProduct(
+  a: Pick<WorkListItem, "productId">,
+  b: Pick<WorkListItem, "productId">,
+): boolean {
+  return a.productId === b.productId;
+}
+
 // サブ項目を持つ親の行。
 function placeParent<T extends WorkListItem>(
   parent: T,
   children: readonly PlacedRow<T>[],
 ): PlacedRow<T> {
-  const inSection = (id: WorkSectionId) =>
-    children.filter((child) => child.id === id).map((child) => child.row);
-  const [live, todo, held] = [
-    inSection("live"),
-    inSection("todo"),
-    inSection("held"),
-  ];
-  const asked = inSection("turn").length > 0;
-  const waiting = [...todo, ...held].slice(0, 1);
+  const has = (id: WorkSectionId) => children.some((child) => child.id === id);
+  // 別のプロダクトに移したサブ項目は、自分の行を持つ。親の区切りを決めるときだけ数える。
+  const nested = (id: WorkSectionId) =>
+    children
+      .filter(({ id: at, row }) => at === id && sharesProduct(parent, row.work))
+      .map(({ row }) => row);
+  const live = nested("live");
+  const waiting = [...nested("todo"), ...nested("held")].slice(0, 1);
   const row: WorkRow<T> = {
     work: headOf(parent),
     item: parent,
     parent: null,
-    children: live.length > 0 || asked ? live : waiting,
+    children: has("live") || has("turn") ? live : waiting,
   };
   const { childrenProgress: progress } = parent;
   // 終わっていないのに一覧にないサブ項目は、中止したか、ごみ箱にある。親がひとりでには完了にならないので、人が決める。
   const missing =
     progress != null && progress.total - progress.done > children.length;
   if (missing) return { id: "turn", row };
-  const moves = live.length > 0 || todo.length > 0 || asked;
-  return { id: moves || held.length === 0 ? "live" : "held", row };
+  const onlyHeld =
+    children.length > 0 && children.every((child) => child.id === "held");
+  return { id: onlyHeld ? "held" : "live", row };
 }
 
 function flatRows<T extends WorkListItem>(
@@ -191,7 +198,7 @@ function placeItem<T extends WorkListItem>(
   };
 }
 
-// 仕事ごとの行。レビューと監査は元の項目の行に入れ、サブ項目は、人の番のものだけを親の下から出す。
+// 仕事ごとの行。レビューと監査は元の項目の行に入れ、サブ項目は、ふだんは親の下に置く。
 function workRows<T extends WorkListItem>(
   items: readonly T[],
 ): Omit<WorkList<T>, "sections"> & {
@@ -203,19 +210,19 @@ function workRows<T extends WorkListItem>(
   // 自分の行を持つ項目。元の項目の行に入るレビューと監査を除く。
   const owners = items.filter((item) => !isAttached(item));
   const ownerIds = new Set(owners.map((item) => item.id));
-  const splitParents = new Set(
+  const splitParents = new Map(
     owners
       .filter((item) => item.status === "awaiting_children")
-      .map((item) => item.id),
+      .map((item) => [item.id, item]),
   );
   // サブ項目が並ぶ親の ID。親が終わったか、中止したか、消えていれば、サブ項目は自分の行を持つ。
-  const familyOf = ({ parent }: T): string | undefined =>
-    parent != null && splitParents.has(parent.id) ? parent.id : undefined;
+  const familyOf = ({ parent }: T): T | undefined =>
+    parent == null ? undefined : splitParents.get(parent.id);
   const own = owners.map((item) => ({
     item,
     entry: placeItem(item, attached.get(item.id)),
   }));
-  const childrenOf = Map.groupBy(own, ({ item }) => familyOf(item));
+  const childrenOf = Map.groupBy(own, ({ item }) => familyOf(item)?.id);
 
   const placed = own.flatMap(({ item, entry }) => {
     if (splitParents.has(item.id)) {
@@ -226,7 +233,12 @@ function workRows<T extends WorkListItem>(
       }));
       return [placeParent(item, children)];
     }
-    return familyOf(item) === undefined || entry.id === "turn" ? [entry] : [];
+    const family = familyOf(item);
+    const standsAlone =
+      family === undefined ||
+      entry.id === "turn" ||
+      !sharesProduct(family, item);
+    return standsAlone ? [entry] : [];
   });
 
   // 元の項目が終わったレビューと監査。元の項目は一覧にないので、リンクから行を作る。
@@ -257,7 +269,8 @@ function workRows<T extends WorkListItem>(
  * 終わっていない項目から、一覧の行を組み立てる。画面の一覧と `afkctl list` が、同じ組み立て方を使う。
  *
  * 1行は、1つの仕事である。レビューと監査は、元の項目の行に入れる。人の番なら、元の項目の行が引き受ける。
- * サブ項目は、親の下に置く。人の番のサブ項目だけは、親の題を添えて、要対応に1行で出す。親は、終わるまで進行中に留まる。
+ * サブ項目は、親の下に置く。人の番のサブ項目と、別のプロダクトに移したサブ項目は、親の題を添えて、自分の行を持つ。
+ * 親は、終わるまで進行中に留まる。
  *
  * @param items 終わっていない項目のすべて。一覧の並び順。絞った一覧を渡すと、親と元の項目を引けない。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。

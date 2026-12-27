@@ -74,7 +74,7 @@ describe("renderTopHelp", () => {
     const lines = renderTopHelp(createStyle(true), URL);
 
     expect(lines.at(lines.indexOf("\u001b[1m例\u001b[22m") + 1)).toBe(
-      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていない項目を状態ごとに出す\u001b[22m",
+      "  \u001b[36mafkctl list\u001b[39m                           \u001b[2m終わっていない項目を要対応から順に出す\u001b[22m",
     );
   });
 
