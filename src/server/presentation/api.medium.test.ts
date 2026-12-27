@@ -814,8 +814,13 @@ beforeEach(() => {
       exchange: () => ({ kind: "invalid" }),
     },
     phones: {
-      view: () => ({ phones: [], registration: null }),
-      start: () => undefined,
+      view: async () => ({
+        phones: [],
+        registration: null,
+        tunnel: { kind: "missing" },
+      }),
+      start: async () => false,
+      serveCommand: () => null,
       stop: () => undefined,
       allow: () => false,
       refuse: () => undefined,

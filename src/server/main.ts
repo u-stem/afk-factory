@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { constants, homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -122,7 +122,10 @@ import {
   createStopResumes,
   livePausedRuns,
 } from "@/server/application/paused-runs";
+import { createPhoneAccess } from "@/server/application/phone-access";
+import { createPhoneEntry } from "@/server/application/phone-entry";
 import { createPhoneRegistration } from "@/server/application/phone-registration";
+import type { PhoneTunnel } from "@/server/application/ports/phone-tunnel";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
@@ -324,6 +327,7 @@ import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
+import { createSqlitePhoneOwnerStore } from "@/server/infrastructure/db/sqlite-phone-owner-store";
 import { createSqlitePhoneStore } from "@/server/infrastructure/db/sqlite-phone-store";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
@@ -405,6 +409,11 @@ import {
 import { SEMVER_RANGES } from "@/server/infrastructure/npm/semver-range";
 import { resolveOpenAccess } from "@/server/infrastructure/open-access";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
+import {
+  phoneSocketPath,
+  preparePhoneSocket,
+  sealPhoneSocket,
+} from "@/server/infrastructure/phone-socket";
 import { createProcessLedger } from "@/server/infrastructure/process/process-ledger";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { createRecordingFiles } from "@/server/infrastructure/recording-files";
@@ -434,6 +443,11 @@ import {
 } from "@/server/infrastructure/system-browser-config";
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
+import {
+  phoneServeCommand,
+  resolveTailscaleCommand,
+} from "@/server/infrastructure/tailscale-command";
+import { createTailscaleTunnel } from "@/server/infrastructure/tailscale-tunnel";
 import {
   hashToken,
   randomDigits,
@@ -465,6 +479,7 @@ import { createDiagramRoutes } from "@/server/presentation/diagram-routes";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
+import { createPhoneApi } from "@/server/presentation/phone-api";
 import { createPhoneStreams } from "@/server/presentation/phone-streams";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
@@ -548,6 +563,9 @@ const SERVER_START_SLOT = Symbol.for("afk-factory.server-start");
 
 // 終わりの記録を書く関数を、ここに置く。合図を受ける関数は1回だけ置くので、評価し直した後も、新しい保存先に書くため。
 const SERVER_END_SLOT = Symbol.for("afk-factory.server-end");
+
+// スマホの待ち受けを止める関数の置き場。評価し直したサーバーが、前の待ち受けを止めてから、同じソケットを使うため。
+const PHONE_SERVER_SLOT = Symbol.for("afk-factory.phone-server");
 
 // 新しいリリースの見張りを呼ぶ間隔。起動のときにも、1回流す。
 // 確かめる間隔(5分)と、失敗の後に取り直す間隔は、ユースケースが決める(`nextUpdateCheckDelayMs`)。時刻が来るまで、呼んでも何もしない。
@@ -2429,6 +2447,20 @@ const answerQuestion = createAnswerQuestion({
   log: logLine,
   logError: errorLogOf("assistant").logError,
 });
+// スマホの入口。ソケットの名前はポートで分けるので、待ち受けを始めた後に決まる(`PORT=0`)。`server` は、呼ばれた時点で読む。
+const phoneSocket = () =>
+  phoneSocketPath(resolveDataHome(process.env, homedir()), server.port ?? port);
+const tailscaleCommand = resolveTailscaleCommand(process.env, existsSync);
+const phoneTunnel: PhoneTunnel = {
+  read: () => createTailscaleTunnel(tailscaleCommand, phoneSocket()).read(),
+};
+const phoneEntry = createPhoneEntry({
+  owners: createSqlitePhoneOwnerStore(db),
+  tunnel: phoneTunnel,
+  // 鍵を求めない見本の画面では、開かない。画面だけを見られるよう、開いたことにする。
+  listen: openAccess ? async () => undefined : () => listenForPhones(),
+  logError: errorLogOf("phone").logError,
+});
 // スマホの登録。受け付けの様子はメモリにだけ持つ。
 const phoneStore = createSqlitePhoneStore(db);
 const phoneStreams = createPhoneStreams();
@@ -2990,10 +3022,16 @@ const apiUseCases: ApiUseCases = {
     ...createManagePhones({
       phones: phoneStore,
       registration: phoneRegistration,
+      entry: phoneEntry,
+      tunnel: phoneTunnel,
       onRemoved: (id) => {
         phoneStreams.cut(id);
       },
     }),
+    serveCommand: () =>
+      tailscaleCommand === undefined
+        ? null
+        : phoneServeCommand(tailscaleCommand, phoneSocket()),
   },
 };
 // 鍵をまだ読めていなければ、どの値も断る。
@@ -3197,7 +3235,71 @@ function serveOrExit() {
   }
 }
 
+// スマホの画面が使う API。Mac の画面の API とは、鍵も、出す操作も違う(`phone-api.ts`)。
+const phoneApi = createPhoneApi(apiUseCases, {
+  entry: () => phoneEntry.owner(),
+  access: createPhoneAccess({
+    clock: systemClock,
+    hash: hashToken,
+    phones: phoneStore,
+  }),
+  registration: phoneRegistration,
+  remove: (id) => {
+    apiUseCases.phones.remove(id);
+  },
+  streams: phoneStreams,
+  liftIdleTimeout: (request) => {
+    if (phoneServer !== undefined)
+      bodyLimit.liftIdleTimeout(phoneServer, request);
+  },
+  inFlight: inFlightWork,
+  logError: errorLogOf("phone").logError,
+});
+
+let phoneServer: ReturnType<typeof servePhones> | undefined;
+
+// 載せるのは、画面のファイルと、スマホの API だけである。MCP と、実行の中のエージェントの入口は載せない。
+function servePhones(path: string) {
+  return serve({
+    unix: path,
+    maxRequestBodySize: MAX_IMAGE_REQUEST_BODY_BYTES,
+    routes: {
+      ...createPwaRoutes(new URL("../client/pwa/", import.meta.url)),
+      ...createDiagramRoutes(
+        Bun.fileURLToPath(
+          new URL("../client/diagram/worker.ts", import.meta.url),
+        ),
+        false,
+        errorLogOf("diagram").logError,
+      ),
+      "/api": bodyLimit.limit((request) => phoneApi.fetch(request)),
+      "/api/*": bodyLimit.limit((request) => phoneApi.fetch(request)),
+      "/*": index,
+    },
+    error: (error) => {
+      errorLogOf("phone").logError("Unexpected error in a route:", error);
+      return new Response("Something went wrong!", { status: 500 });
+    },
+    development: false,
+  });
+}
+
+async function listenForPhones(): Promise<void> {
+  const stopPrevious: unknown = Reflect.get(globalThis, PHONE_SERVER_SLOT);
+  if (typeof stopPrevious === "function") {
+    await Reflect.apply(stopPrevious, undefined, []);
+  }
+  const path = phoneSocket();
+  await preparePhoneSocket(path);
+  const opened = servePhones(path);
+  sealPhoneSocket(path);
+  phoneServer = opened;
+  Reflect.set(globalThis, PHONE_SERVER_SLOT, () => opened.stop(true));
+}
+
 const server = serveOrExit();
+// 前に登録を始めていれば、入口を開き直す。開けなくても、Mac の画面は使える。
+void phoneEntry.resume();
 // `PORT=0` のポートは、待ち受けて初めて分かる。ここまで同期で進むので、鍵の前に要求は処理されない。
 if (port === 0) prepareAccessKeyOrExit(server.port ?? port);
 // `PORT=0` のときは、OS が選んだポートに、持ち主の情報を直す。

@@ -682,8 +682,13 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       exchange: () => ({ kind: "ok", key: "key" }),
     },
     phones: {
-      view: () => ({ phones: [], registration: null }),
-      start: () => undefined,
+      view: async () => ({
+        phones: [],
+        registration: null,
+        tunnel: { kind: "missing" },
+      }),
+      start: async () => false,
+      serveCommand: () => null,
       stop: () => undefined,
       allow: () => true,
       refuse: () => undefined,

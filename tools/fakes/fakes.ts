@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 /** 書き出した偽物と、その置き場。どれも絶対パス。 */
 export type Fakes = {
-  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、`afkctl`、`open` を置く。 */
+  /** PATH の先頭に足すフォルダ。`claude`、`gh`、`git`、`caffeinate`、`afkctl`、`open`、`tailscale` を置く。 */
   readonly bin: string;
   /** origin の bare リポジトリを `<owner>/<name>.git` に置くフォルダ。 */
   readonly origins: string;
@@ -42,6 +42,15 @@ export type Fakes = {
    * - `lost`: 記録を書かずに、0 で終わる。記録が現れない失敗になる
    */
   readonly afkctlUpdate: string;
+  /**
+   * 偽の `tailscale` の置き場。
+   *
+   * - `status.json`: `tailscale status --json` の答え。見本は、ログインしていて、HTTPS も使える
+   * - `serve.json`: `tailscale serve status --json` の答え。見本は、まだ何もつないでいない
+   *
+   * 画面に出るコマンドから `sudo` を除いて流すと、`serve.json` が、入口につないだ答えに替わる。
+   */
+  readonly tailscaleState: string;
   /** 偽の `open` が、開くように頼まれた URL を、1行ずつ書き足すファイル。最初はない。 */
   readonly openedUrls: string;
 };
@@ -65,6 +74,19 @@ const AFKCTL_REPORT = JSON.stringify({
   latest: { tag: "v0.22.0", commit: "fedcba9876543210".repeat(2) + "fedcba98" },
   update: true,
   blocker: null,
+});
+
+/** 偽の Tailscale が、この Mac に付けた名前と、持ち主のログイン名。 */
+export const FAKE_TAILSCALE = {
+  host: "my-mac.example.ts.net",
+  login: "owner@example.com",
+} as const;
+
+const TAILSCALE_STATUS = JSON.stringify({
+  BackendState: "Running",
+  CertDomains: [FAKE_TAILSCALE.host],
+  Self: { DNSName: `${FAKE_TAILSCALE.host}.`, UserID: 42 },
+  User: { "42": { ID: 42, LoginName: FAKE_TAILSCALE.login } },
 });
 
 /**
@@ -220,6 +242,23 @@ function openScript(fakes: Fakes): string {
   ].join("\n");
 }
 
+// 偽の tailscale。本物の Tailscale には触れない。サーバーが読む2つの答えと、利用者が1回だけ流すコマンドだけを受ける。
+function tailscaleScript(stateDir: string): string {
+  const status = shellQuote(join(stateDir, "status.json"));
+  const serve = shellQuote(join(stateDir, "serve.json"));
+  const served = `{"Web":{"${FAKE_TAILSCALE.host}:443":{"Handlers":{"/":{"Proxy":"%s"}}}}}`;
+  return [
+    "#!/bin/sh",
+    'case "$*" in',
+    `  "status --json --peers=false") exec cat ${status} ;;`,
+    `  "serve status --json") exec cat ${serve} ;;`,
+    `  "serve --bg unix:"*) printf ${shellQuote(served)} "$3" > ${serve} ;;`,
+    '  *) echo "fake tailscale: unexpected arguments: $*" >&2; exit 2 ;;',
+    "esac",
+    "",
+  ].join("\n");
+}
+
 // macOS は、新しい実行ファイルの初回の起動だけを、数百ミリ秒かけて検査する。
 // 実行するファイルをこの1つに固定し、置き場ごとに変わる中身は、実行ファイルでない本文に書く。
 // テストの補助の `placeFakeCommand` と同じ形だが、`bun preview` と e2e も使うので、テストの補助には頼らない。
@@ -242,7 +281,7 @@ async function writeExecutable(path: string, text: string): Promise<void> {
 }
 
 /**
- * 偽の `claude`、`gh`、`caffeinate`、`afkctl`、`open` と、git の包みを書き出す。
+ * 偽の `claude`、`gh`、`caffeinate`、`afkctl`、`open`、`tailscale` と、git の包みを書き出す。
  *
  * @param folder 置き場を作るフォルダ。呼ぶ側が作って消す。
  * @param realGit 包みから動かす本物の git の絶対パス。
@@ -261,6 +300,7 @@ export async function writeFakes(
     gitConfig: join(folder, "gitconfig"),
     afkctlReport: join(folder, "afkctl-report.json"),
     afkctlUpdate: join(folder, "afkctl-update"),
+    tailscaleState: join(folder, "tailscale"),
     openedUrls: join(folder, "opened-urls"),
   };
   protectEntry();
@@ -269,6 +309,7 @@ export async function writeFakes(
     fakes.origins,
     fakes.ghState,
     fakes.caffeinateState,
+    fakes.tailscaleState,
   ]) {
     await mkdir(dir, { recursive: true });
   }
@@ -297,5 +338,11 @@ export async function writeFakes(
   );
   await writeExecutable(join(fakes.bin, "afkctl"), afkctlScript(fakes));
   await writeExecutable(join(fakes.bin, "open"), openScript(fakes));
+  await Bun.write(join(fakes.tailscaleState, "status.json"), TAILSCALE_STATUS);
+  await Bun.write(join(fakes.tailscaleState, "serve.json"), "{}");
+  await writeExecutable(
+    join(fakes.bin, "tailscale"),
+    tailscaleScript(fakes.tailscaleState),
+  );
   return fakes;
 }

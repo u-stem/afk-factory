@@ -2227,3 +2227,13 @@ export const phones = sqliteTable("phones", {
   // 最後に使った時刻。まだ使っていなければ NULL。
   lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
 });
+
+// スマホの入口の持ち主。1行だけ持つ。登録を始めたときに、Tailscale の答えから書く。
+export const phoneOwner = sqliteTable("phone_owner", {
+  // いつも 1 である。
+  id: integer("id").primaryKey(),
+  // Tailscale がこの Mac に付けた名前。ポートは含まない。
+  host: text("host").notNull(),
+  // 持ち主の、Tailscale のログイン名。
+  login: text("login").notNull(),
+});

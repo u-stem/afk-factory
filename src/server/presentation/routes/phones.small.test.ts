@@ -14,10 +14,16 @@ const JSON_BODY = {
 function setUp(overrides: Partial<PhoneUseCases> = {}) {
   const calls: string[] = [];
   const phones: PhoneUseCases = {
-    view: () => ({ phones: [], registration: null }),
-    start: () => {
+    view: async () => ({
+      phones: [],
+      registration: null,
+      tunnel: { kind: "missing" },
+    }),
+    start: async () => {
       calls.push("start");
+      return true;
     },
+    serveCommand: () => "sudo tailscale serve",
     stop: () => {
       calls.push("stop");
     },
@@ -47,7 +53,8 @@ function setUp(overrides: Partial<PhoneUseCases> = {}) {
 describe("GET /phones", () => {
   test("shows the phones and the requests that wait", async () => {
     const { send } = setUp({
-      view: () => ({
+      view: async () => ({
+        tunnel: { kind: "ready", host: "mac.ts.net", login: "o@example.com" },
         phones: [
           {
             id: "p1",
@@ -90,7 +97,43 @@ describe("GET /phones", () => {
           remainingMs: 1000,
           requests: [{ id: "r1", number: "4821", name: "iPhone" }],
         },
+        tunnel: { kind: "ready", host: "mac.ts.net", serveCommand: null },
       },
+    });
+  });
+
+  test("tells the command that is still to be run", async () => {
+    const { send } = setUp({
+      view: async () => ({
+        phones: [],
+        registration: null,
+        tunnel: { kind: "not_served", host: "mac.ts.net", login: "o" },
+      }),
+    });
+
+    expect((await send("/phones")).body).toMatchObject({
+      tunnel: {
+        kind: "not_served",
+        host: "mac.ts.net",
+        serveCommand: "sudo tailscale serve",
+      },
+    });
+  });
+
+  test("tells no name while there is none", async () => {
+    expect((await setUp().send("/phones")).body).toMatchObject({
+      tunnel: { kind: "missing", host: null, serveCommand: null },
+    });
+  });
+});
+
+describe("POST /phones/registration", () => {
+  test("is refused while the phone could not connect", async () => {
+    const { send } = setUp({ start: async () => false });
+
+    expect(await send("/phones/registration", JSON_BODY)).toEqual({
+      status: 409,
+      body: { error: "not_ready" },
     });
   });
 });
