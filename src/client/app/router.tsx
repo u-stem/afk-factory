@@ -94,6 +94,7 @@ import {
   leavesResult,
 } from "@/client/features/work-items/lib/investigation-result";
 import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftover";
+import { RECENT_COUNT } from "@/client/features/work-items/lib/list-sections";
 import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
 import {
   DEFAULT_DONE_VIEW,
@@ -223,12 +224,10 @@ const HISTORY_OPTIONS = {
 // 履歴の中で、読むものを変える移動(「さらに表示」と、並べる項目の選択)。履歴は足さず、スクロールの位置も保つ。
 const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
 
-// 一覧の「最近終了したもの」に並べる件数。
-const RECENT_COUNT = 5;
-
 function fetchRecentWorkItems(productId: string | undefined) {
   return fetchFinishedWorkItems({
-    limit: RECENT_COUNT,
+    // 要対応にも並ぶ仕事は除いて並べる(`listSectionsOf`)ので、多めに読む。
+    limit: RECENT_COUNT * 2,
     productId,
     group: "work",
   });
@@ -313,6 +312,8 @@ const loadHistoryItems = reloadSafe(
       ...(query.view === "all" ? {} : { group: query.view }),
     }),
   (query) => `${query.limit} ${query.view}`,
+  undefined,
+  workItemsStale("history"),
 );
 
 // 終わった項目の数は、一覧の応答だけが持つので、履歴も一覧を読む。空のときの文を決めるのに使う。
@@ -1148,6 +1149,8 @@ const loadProductHistoryItems = reloadSafe(
       ...(query.view === "all" ? {} : { group: query.view }),
     }),
   (query) => `${query.productId} ${query.limit} ${query.view}`,
+  undefined,
+  productStale("history"),
 );
 
 const productHistoryRoute = createRoute({

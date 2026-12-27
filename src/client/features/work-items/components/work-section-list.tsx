@@ -1,4 +1,4 @@
-import { Link, type LinkOptions } from "@tanstack/react-router";
+import { Link, type LinkOptions, useRouter } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useId, useRef } from "react";
@@ -42,6 +42,7 @@ export function WorkSectionList({
   animateFirstRows: boolean;
   reduceMotion: boolean;
 }) {
+  const router = useRouter();
   const hintId = useId();
   // 最初の描画を終えたか。終えた後に現れた区切りは、後から入った区切りとして動かす。
   const mounted = useRef(false);
@@ -74,6 +75,10 @@ export function WorkSectionList({
                   id === "recent" ? (
                     <Link
                       {...history}
+                      // 履歴から戻ったときは、このリンクがフォーカスを受ける(use-focus-on-navigation.ts)。
+                      data-arrival-focus={
+                        router.buildLocation(history).pathname
+                      }
                       className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-sm text-[12.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                       履歴を見る

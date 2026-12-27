@@ -54,12 +54,18 @@ function inGithub(label: string, item: NextActionItem): NextAction {
   return { label, target: url == null ? ITEM : { kind: "github", url } };
 }
 
+// 設定の画面で直すこと。着手待ちを始めるときと、一時停止を再開するときに要る。
+function settingsActionOf(item: NextActionItem): NextAction | undefined {
+  const settings = settingsTarget(item);
+  return settings === null
+    ? undefined
+    : { label: "設定を直す", target: { kind: "settings", settings } };
+}
+
 // 着手待ちの項目を、始められるようにするためにすること。
 function startActionOf(item: NextActionItem): NextAction | undefined {
-  const settings = settingsTarget(item);
-  if (settings !== null) {
-    return { label: "設定を直す", target: { kind: "settings", settings } };
-  }
+  const settings = settingsActionOf(item);
+  if (settings !== undefined) return settings;
   return item.startBlocker === "no_product" ||
     item.startBlocker === "repository_not_chosen"
     ? { label: "編集する", target: ITEM }
@@ -67,7 +73,11 @@ function startActionOf(item: NextActionItem): NextAction | undefined {
 }
 
 // 衝突と失敗は、詳細から直す。ほかの PR は、GitHub で確かめる。
+// 人の番なのに依頼が並んでいれば、ひとりでには始まらない。始めるためにすることは、詳細の知らせが言う。
 function pullRequestActionOf(item: NextActionItem): NextAction {
+  if (item.changeRequestQueued) {
+    return { label: "依頼を確かめる", target: ITEM };
+  }
   switch (pullRequestStateOf(item)?.mark) {
     case "conflict":
       return { label: "衝突を直す", target: ITEM };
@@ -102,10 +112,12 @@ export function nextActionOf(item: NextActionItem): NextAction | undefined {
         target: ITEM,
       };
     case "failure":
-      return {
-        label: item.status === "paused" ? "再開する" : "原因を見る",
-        target: ITEM,
-      };
+      return (
+        settingsActionOf(item) ?? {
+          label: item.status === "paused" ? "再開する" : "原因を見る",
+          target: ITEM,
+        }
+      );
     case null:
     case undefined:
       return undefined;

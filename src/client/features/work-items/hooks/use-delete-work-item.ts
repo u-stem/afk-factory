@@ -38,7 +38,7 @@ const restoreOnce = createKeyedSingleFlight<string>();
 // 行は、その表示が消える動き(約 150 ms)の後に描かれるので、現れるまで待つ(focusRestoredElement)。
 // 行の目印は、work-row-content.tsx の `data-work-item-link`。
 function focusRestoredRow(id: string) {
-  focusRestoredElement(`[data-work-item-link="${CSS.escape(id)}"]`);
+  focusRestoredElement(`[data-work-item-link~="${CSS.escape(id)}"]`);
 }
 
 // 戻し終えたときに開いている画面。

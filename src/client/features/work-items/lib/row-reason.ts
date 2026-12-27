@@ -1,6 +1,11 @@
 import { childrenHoldText } from "@/shared/children-progress-text";
 import type { FactoryWait, FindingFixWait } from "@/shared/finding-fix-text";
-import { phaseText, type RowNote, rowNoteOf } from "@/shared/run-labels";
+import {
+  phaseText,
+  type RowNote,
+  rowNoteOf,
+  stallReasonText,
+} from "@/shared/run-labels";
 import { startAfterText } from "@/shared/start-after-text";
 
 /** 理由を決める材料。一覧の1件の一部である。 */
@@ -8,7 +13,7 @@ export type RowReasonItem = Parameters<typeof rowNoteOf>[0];
 
 /** 一覧の行の、題の下に添えるもの。 */
 export type RowReason = {
-  /** 進まない理由と、元の Issue が変わったこと。なければ undefined。 */
+  /** 進まない理由。なければ undefined。元の Issue が変わったことは、行が別に足す(`openRowView`)。 */
   readonly text: string | undefined;
   /** これから来る開始日時の文。なければ undefined。 */
   readonly starts: string | undefined;
@@ -33,13 +38,31 @@ function continuesSoon(item: RowReasonItem): boolean {
   );
 }
 
+// 人が止めた一時停止の、止まった段階。付け足す行の文は、それまでに動いていた時間を含むので、段階だけを書き直す。
+// 続けられない理由があれば、そちらを言うので undefined。
+function stoppedStageOf(
+  item: RowReasonItem,
+  now: number,
+  timeZone: string | undefined,
+): string | undefined {
+  const { status, run, kind } = item;
+  return status === "paused" &&
+    run?.pauseReason === "user" &&
+    !run.resumeRequested &&
+    stallReasonText(item, now, timeZone) === undefined
+    ? phaseText(run.phase, run.fixCount, undefined, kind)
+    : undefined;
+}
+
 // 文のうち、状態の列と、次にすることと、開始日時が言わないもの。
 function textOf(
   item: RowReasonItem,
   note: RowNote,
   starts: string | undefined,
+  now: number,
+  timeZone: string | undefined,
 ): string | undefined {
-  const { status, run, kind } = item;
+  const { status } = item;
   if (note.kind === "progress" || continuesSoon(item)) return undefined;
   if (note.kind === "pull_request") {
     const told =
@@ -52,15 +75,10 @@ function textOf(
       ? note.text
       : undefined;
   }
-  // 人が止めた一時停止の文は、それまでに動いていた時間を含むので、段階だけを書き直す。
-  if (
-    status === "paused" &&
-    run?.pauseReason === "user" &&
-    !run.resumeRequested
-  ) {
-    return phaseText(run.phase, run.fixCount, undefined, kind);
-  }
-  return note.text === starts ? undefined : note.text;
+  return (
+    stoppedStageOf(item, now, timeZone) ??
+    (note.text === starts ? undefined : note.text)
+  );
 }
 
 /**
@@ -88,13 +106,17 @@ export function rowReasonOf(
       starts,
     };
   }
-  const note = rowNoteOf(item, undefined, now, timeZone);
-  if (note === undefined) return { text: undefined, starts };
-  const parts = [textOf(item, note, starts), note.trailing].filter(
-    (part) => part !== undefined,
+  const note = rowNoteOf(
+    { ...item, issueChanged: false },
+    undefined,
+    now,
+    timeZone,
   );
   return {
-    text: parts.length === 0 ? undefined : parts.join(" · "),
+    text:
+      note === undefined
+        ? undefined
+        : textOf(item, note, starts, now, timeZone),
     starts,
   };
 }

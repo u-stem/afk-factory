@@ -20,7 +20,13 @@ function view(
   items: readonly WorkItemSummary[] = [],
 ) {
   return openRowView(
-    { work: row.item, parent: null, children: [], ...row },
+    {
+      work: row.item,
+      parent: null,
+      children: [],
+      issueChanged: row.item.issueChanged,
+      ...row,
+    },
     section,
     {
       items: new Map(items.map((item) => [item.id, item])),
@@ -82,6 +88,44 @@ describe("openRowView", () => {
     });
   });
 
+  test("tells that the Issue of the work changed when its review needs the person", () => {
+    const item = summary("review", {
+      kind: "review",
+      status: "reported",
+      turn: "report",
+    });
+
+    expect(view({ item, issueChanged: true }, "turn").reason).toBe(
+      "元の Issue が変わりました",
+    );
+  });
+
+  test("puts the reason before the change of the Issue", () => {
+    const item = summary("work", {
+      startBlocker: "no_product",
+      issueChanged: true,
+    });
+
+    expect(view({ item }, "todo").reason).toBe(
+      "プロダクトを選んでください · 元の Issue が変わりました",
+    );
+  });
+
+  test("tells that the Issue of a waiting parent changed, and not why it cannot end", () => {
+    const item = { ...PARENT, issueChanged: true };
+
+    expect(view({ item }, "live").reason).toBe("元の Issue が変わりました");
+  });
+
+  test("names the item that the link opens, to find the row on the way back", () => {
+    const work = { id: "work", number: 9, title: "The work", productId: null };
+
+    expect(
+      view({ item: summary("review", { kind: "review" }), work }, "turn")
+        .itemIds,
+    ).toEqual(["work", "review"]);
+  });
+
   test("opens the finished work whose audit runs", () => {
     const item = summary("audit", {
       kind: "investigation",
@@ -122,7 +166,13 @@ describe("openRowView", () => {
       {
         item: PARENT,
         children: [
-          { work: running, item: running, parent: null, children: [] },
+          {
+            work: running,
+            item: running,
+            parent: null,
+            children: [],
+            issueChanged: false,
+          },
         ],
       },
       "live",
@@ -167,7 +217,15 @@ describe("openRowView", () => {
     const row = view(
       {
         item: PARENT,
-        children: [{ work: next, item: next, parent: null, children: [] }],
+        children: [
+          {
+            work: next,
+            item: next,
+            parent: null,
+            children: [],
+            issueChanged: false,
+          },
+        ],
       },
       "live",
     );

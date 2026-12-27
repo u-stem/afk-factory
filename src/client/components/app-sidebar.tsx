@@ -341,7 +341,7 @@ function SidebarNavLink({
 }
 
 function WorkItemsLink() {
-  // 一覧の4つのタブと、詳細のどちらのタブからも、一覧に属する画面として選ばれた状態にする。
+  // 一覧と、履歴と、詳細のどのタブからも、一覧に属する画面として選ばれた状態にする。
   // `matchRoute` と同じく、読み込みの間は解決済みの位置を読む。移る先の読み込みを待つ間は、前の画面が出ているため。
   const pathname = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,

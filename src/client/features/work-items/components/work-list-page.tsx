@@ -1,22 +1,22 @@
 import type { LinkOptions } from "@tanstack/react-router";
+import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { Page } from "@/client/components/page";
 import type { PageCommandGroup } from "@/client/components/page-commands";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
-import {
-  EmptyState,
-  ListOrEmpty,
-} from "@/client/features/work-items/components/work-item-list-empty";
+import { EmptyState } from "@/client/features/work-items/components/work-item-list-empty";
 import { WorkSectionList } from "@/client/features/work-items/components/work-section-list";
 import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
 import { useWorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
 import { listSectionsOf } from "@/client/features/work-items/lib/list-sections";
+import { HEIGHT_PRESENCE } from "@/client/features/work-items/lib/row-presence";
 import { hasClockRow } from "@/client/features/work-items/lib/run-labels";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { ROW_PRESENCE } from "@/client/lib/motion";
 import type { LeftoverIssue } from "@/shared/api-types";
 import { unfinishedEmptyText } from "@/shared/empty-text";
 import type { SectionFactory } from "@/shared/work-item-sections";
@@ -89,15 +89,21 @@ export function WorkListPage({
       commands={commands}
     >
       {/* 終わっていない仕事がなければ、そのことを言い、最近終了したものは、その下に残す。 */}
-      <ListOrEmpty
-        empty={!open}
-        emptyState={
-          <EmptyState
-            text={unfinishedEmptyText(productId !== undefined, finishedCount)}
-          />
-        }
-        list={null}
-      />
+      {/* 下の区切りが跳ばないよう、高さごと出入りさせる。 */}
+      <AnimatePresence initial={false}>
+        {!open && (
+          <m.div
+            key="empty"
+            {...HEIGHT_PRESENCE}
+            transition={ROW_PRESENCE}
+            className="overflow-clip"
+          >
+            <EmptyState
+              text={unfinishedEmptyText(productId !== undefined, finishedCount)}
+            />
+          </m.div>
+        )}
+      </AnimatePresence>
       <WorkSectionList
         sections={sections}
         order={order}

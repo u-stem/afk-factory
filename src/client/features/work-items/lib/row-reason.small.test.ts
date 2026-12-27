@@ -104,9 +104,13 @@ describe("rowReasonOf", () => {
       "実装",
     ],
     [
-      "the change of the Issue",
-      { issueChanged: true },
-      "元の Issue が変わりました",
+      "why the work that the person stopped cannot go on",
+      {
+        status: "paused",
+        run: { ...RUN, pauseReason: "user" },
+        startBlocker: "archived",
+      },
+      "リポジトリがアーカイブされています",
     ],
     [
       "why a parent waits for the person",
@@ -120,11 +124,8 @@ describe("rowReasonOf", () => {
     expect(reason(overrides).text).toEqual(text);
   });
 
-  test("puts the reason before the change of the Issue", () => {
-    expect(
-      reason({ status: "todo", startBlocker: "no_product", issueChanged: true })
-        .text,
-    ).toBe("プロダクトを選んでください · 元の Issue が変わりました");
+  test("leaves the change of the Issue to the row", () => {
+    expect(reason({ issueChanged: true }).text).toBeUndefined();
   });
 
   test("keeps the start time apart from the reason", () => {

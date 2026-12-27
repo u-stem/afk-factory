@@ -37,6 +37,7 @@ test("the list leads to the history, and going back returns to the link", async 
     .last()
     .press("Enter");
   await expect(page).toHaveURL(LIST_URL);
+  await expect(historyLink(page)).toBeFocused();
 });
 
 test("the select of the history lists only reviews without adding history", async ({

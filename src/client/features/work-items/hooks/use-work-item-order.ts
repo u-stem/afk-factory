@@ -64,10 +64,10 @@ export type WorkItemOrder = {
   };
 };
 
-// 行のリンクの目印(work-row-content.tsx の `data-work-item-link`)から、リンクを探す。
+// 行のリンクの目印(work-row-content.tsx の `data-work-item-link`)から、リンクを探す。目印は、項目の ID を空白で区切って並べたものである。
 function findLink(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(
-    `[data-work-item-link="${CSS.escape(id)}"]`,
+    `[data-work-item-link~="${CSS.escape(id)}"]`,
   );
 }
 

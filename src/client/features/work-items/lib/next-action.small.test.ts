@@ -4,6 +4,14 @@ import {
   type NextActionItem,
   nextActionOf,
 } from "@/client/features/work-items/lib/next-action";
+import { summary } from "@/client/features/work-items/lib/summary.test-support";
+import type { StartBlocker } from "@/shared/api-types";
+import { START_BLOCKER_LABELS } from "@/shared/run-labels";
+import { workListOf } from "@/shared/work-rows";
+
+const START_BLOCKERS = Object.keys(START_BLOCKER_LABELS).filter(
+  (key): key is StartBlocker => key in START_BLOCKER_LABELS,
+);
 
 const URL = "https://github.com/acme/store/pull/34";
 
@@ -57,6 +65,11 @@ describe("nextActionOf", () => {
       "a fix that failed",
       { ...REVIEWED, run: { ...RUN, result: "failed", originRunId: "run-1" } },
       "修正を頼む",
+    ],
+    [
+      "a request that does not start by itself",
+      { ...REVIEWED, changeRequestQueued: true },
+      "依頼を確かめる",
     ],
     ["a result", { status: "reported", turn: "report" }, "結果を読む"],
     ["a question", { status: "awaiting_input", turn: "question" }, "答える"],
@@ -115,17 +128,43 @@ describe("nextActionOf", () => {
     });
   });
 
-  test("sends the person to the settings that keep an item from starting", () => {
-    expect(
-      nextActionOf(item({ status: "todo", startBlocker: "missing_config" })),
-    ).toEqual({
-      label: "設定を直す",
-      target: {
-        kind: "settings",
-        settings: { productId: "p-1", repository: "acme/store" },
-      },
-    });
-  });
+  test.each([
+    ["starting", { status: "todo", startBlocker: "missing_config" }],
+    [
+      "going on",
+      { status: "paused", turn: "failure", startBlocker: "archived" },
+    ],
+  ] as const)(
+    "sends the person to the settings that keep an item from %s",
+    (_, overrides) => {
+      expect(nextActionOf(item(overrides))).toEqual({
+        label: "設定を直す",
+        target: {
+          kind: "settings",
+          settings: { productId: "p-1", repository: "acme/store" },
+        },
+      });
+    },
+  );
+
+  // 自分の行を持たせる理由(`workListOf`)と、次にすることが、食い違わないようにする。
+  test.each(START_BLOCKERS)(
+    "asks for a fix exactly when the review gets its own row (%s)",
+    (startBlocker) => {
+      const work = summary("work", { status: "in_review" });
+      const review = summary("review", {
+        kind: "review",
+        startBlocker,
+        origin: { ...work, status: "in_review", parent: null },
+      });
+      const { sections } = workListOf([work, review], 0);
+      const own = sections.some(({ rows }) =>
+        rows.some((row) => row.work.id === "review"),
+      );
+
+      expect(nextActionOf(review) !== undefined).toBe(own);
+    },
+  );
 
   test("opens a parent that waits for the person", () => {
     const parent = item({

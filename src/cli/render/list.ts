@@ -22,6 +22,7 @@ import {
 } from "@/shared/children-progress-text";
 import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
+import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 import { type SectionFactory, todoNoteOf } from "@/shared/work-item-sections";
@@ -160,7 +161,11 @@ function toRow(
   env: RenderEnv,
 ): Row {
   const { work } = row;
-  const note = [linkText(row), reasonText(row, section, env)]
+  const note = [
+    linkText(row),
+    reasonText(row, section, env),
+    row.issueChanged ? ISSUE_CHANGED_ROW_TEXT : undefined,
+  ]
     .filter((part) => part !== undefined)
     .join(" · ");
   return {

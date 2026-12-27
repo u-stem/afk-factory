@@ -70,8 +70,15 @@ export type RowShared = {
   readonly reordering: boolean;
 };
 
+/**
+ * 着手待ちの行。
+ *
+ * `movable` でない行(開始日時を待つもの)は、日時の順に並ぶので、つかませず、並べ替えのキーと説明も付けない。
+ * 日時が来て並べ替えられるようになっても、作り直さない。フォーカスを保つためである。
+ */
 export function TodoRow({
   view,
+  movable,
   shared,
   growIn,
   order,
@@ -80,6 +87,7 @@ export function TodoRow({
   listRef,
 }: {
   view: RowView;
+  movable: boolean;
   shared: RowShared;
   growIn: boolean;
   order: WorkItemOrder;
@@ -121,7 +129,7 @@ export function TodoRow({
       dragMomentum={false}
       dragTransition={reduceMotion ? REORDER_DROP_INSTANT : REORDER_DROP}
       onPointerDown={(event) => {
-        if (startsReorderDrag(event)) controls.start(event);
+        if (movable && startsReorderDrag(event)) controls.start(event);
       }}
       onDragStart={() => order.startDrag(view.id)}
       onDragEnd={() => order.endDrag(view.id)}
@@ -164,16 +172,20 @@ export function TodoRow({
         weight="plain"
         // つかんでいる間と、置いた行が収まるまでは、色を出さない。カーソルの下を行が通るたびに点くと、ちらつくため。
         quietPointer={shared.reordering}
-        link={{
-          describedBy: hintId,
-          onKeyDown(event) {
-            const step = reorderStep(event);
-            if (step === undefined) return;
-            // 端で押しても、ブラウザのスクロールに渡さない。
-            event.preventDefault();
-            order.moveByKey(view.id, step);
-          },
-        }}
+        link={
+          movable
+            ? {
+                describedBy: hintId,
+                onKeyDown(event) {
+                  const step = reorderStep(event);
+                  if (step === undefined) return;
+                  // 端で押しても、ブラウザのスクロールに渡さない。
+                  event.preventDefault();
+                  order.moveByKey(view.id, step);
+                },
+              }
+            : {}
+        }
       />
     </Reorder.Item>
   );

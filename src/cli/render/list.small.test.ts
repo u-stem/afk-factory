@@ -251,6 +251,57 @@ describe("renderUnfinished", () => {
     );
   });
 
+  test("keeps the change of the Issue under a parent and under an item whose review needs the person", () => {
+    const work = summary({
+      number: 1,
+      title: "見る PR",
+      status: "in_review",
+      turn: "pull_request",
+      issueChanged: true,
+    });
+    const list = listed(
+      work,
+      summary({
+        number: 2,
+        kind: "review",
+        status: "reported",
+        turn: "report",
+        origin: { ...linkTo(work, "in_review"), productId: null, parent: null },
+      }),
+      summary({
+        number: 3,
+        title: "分けた親",
+        status: "awaiting_children",
+        childrenProgress: { done: 0, total: 0, stalled: false, trashed: false },
+        issueChanged: true,
+      }),
+    );
+
+    const notes = unfinished(list, [], PLAIN).filter((line) =>
+      line.includes("元の Issue が変わりました"),
+    );
+
+    expect(notes.map((line) => line.trim())).toEqual([
+      "レビュー AFK-2 · 元の Issue が変わりました",
+      "元の Issue が変わりました",
+    ]);
+  });
+
+  test("tells why the work that the person stopped cannot go on", () => {
+    const list = listed(
+      summary({
+        number: 1,
+        status: "paused",
+        run: run({ pauseReason: "user" }),
+        startBlocker: "archived",
+      }),
+    );
+
+    expect(unfinished(list, [], PLAIN).at(-1)?.trim()).toBe(
+      "リポジトリがアーカイブされています",
+    );
+  });
+
   test("puts the sub-items that move under their parent", () => {
     const parent = summary({
       number: 1,

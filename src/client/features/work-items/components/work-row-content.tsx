@@ -93,13 +93,16 @@ type PartIds = Readonly<
 >;
 
 function partIdsOf(id: string, view: RowView): PartIds {
-  const { parentTitle, reason, state, starts, action } = view;
+  const { parentTitle, reason, state, progress, starts, action } = view;
   const shown = (part: string, on: boolean) =>
     on ? `${id}${part}` : undefined;
   return {
     parent: shown("parent", parentTitle !== undefined),
     reason: shown("reason", reason !== undefined),
-    state: shown("state", state !== undefined || starts !== undefined),
+    state: shown(
+      "state",
+      state !== undefined || progress !== null || starts !== undefined,
+    ),
     action: shown("action", action !== undefined),
   };
 }
@@ -142,8 +145,8 @@ function TitleCell({
       {/* リンクは行全体を覆うので、Chrome の URL のドラッグを止める(draggable={false})。 */}
       <Link
         {...view.link}
-        data-work-item-link={view.id}
-        data-arrival-focus={`/items/${view.id}`}
+        data-work-item-link={view.itemIds.join(" ")}
+        data-arrival-focus={view.itemIds.map((id) => `/items/${id}`).join(" ")}
         draggable={false}
         aria-describedby={describedBy === "" ? undefined : describedBy}
         onKeyDown={link.onKeyDown}
@@ -204,7 +207,8 @@ function StateCell({
   }
   return (
     <span
-      id={id}
+      // 進み具合は、開閉のボタンの名前が題を含むので、説明には、数だけの文(下)を結ぶ。
+      id={view.progress === null ? id : undefined}
       className={cn(
         "flex min-w-0 items-center gap-2 [grid-row:state]",
         // 開始日時は長いので、次にすることがなければ、その欄まで使う。
@@ -214,6 +218,11 @@ function StateCell({
       )}
     >
       {progress ?? (state !== undefined && <RowStateLabel state={state} />)}
+      {view.progress !== null && (
+        <span id={id} hidden>
+          サブ項目 {childrenCountText(view.progress)}
+        </span>
+      )}
       {starts !== undefined && (
         <span className="text-muted-foreground tabular-nums">{starts}</span>
       )}

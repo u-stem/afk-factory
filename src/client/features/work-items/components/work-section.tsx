@@ -137,6 +137,7 @@ export function WorkSection({
             <TodoRow
               key={view.id}
               view={view}
+              movable={order.reorderableIds.includes(view.id)}
               shared={shared}
               growIn={growRows}
               order={order}

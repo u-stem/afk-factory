@@ -34,7 +34,7 @@ export function useDoneShowMore(
     }
     document
       .querySelector<HTMLElement>(
-        `[data-work-item-link="${CSS.escape(item.id)}"]`,
+        `[data-work-item-link~="${CSS.escape(item.id)}"]`,
       )
       ?.focus();
   }, [items, limit]);

@@ -7,6 +7,7 @@ import {
 import { rowReasonOf } from "@/client/features/work-items/lib/row-reason";
 import { rowTarget } from "@/client/features/work-items/lib/row-target";
 import type { LeftoverIssue, WorkItemSummary } from "@/shared/api-types";
+import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import { LEFTOVER_STATE_TITLES } from "@/shared/issue-leftover-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { WorkRow, WorkSectionId } from "@/shared/work-rows";
@@ -30,6 +31,8 @@ export type RowView = {
   readonly title: string;
   readonly productId: string | null;
   readonly link: LinkOptions;
+  /** 行が指す項目の ID。行の項目と、リンクが別の項目を開くなら、その項目。詳細から戻ったときに、行を見つけるのに使う。 */
+  readonly itemIds: readonly string[];
   /** サブ項目だけの行に添える、親の題。 */
   readonly parentTitle: string | undefined;
   readonly state: RowState | undefined;
@@ -88,18 +91,31 @@ function childView(child: WorkItemSummary, context: RowContext): RowView {
     title: child.title,
     productId: child.productId,
     link: rowTarget(child),
+    itemIds: [child.id],
     state: state ?? (child.status === "todo" ? NEXT_CHILD : undefined),
-    ...reasonParts(child, context),
+    ...reasonParts(child, child.issueChanged, context),
     action: nextActionOf(child),
   };
 }
 
+// 進まない理由に、元の Issue が変わったことを続ける。状態とは別の事実なので、ほかの文があっても言う。
+function reasonText(
+  text: string | undefined,
+  issueChanged: boolean,
+): string | undefined {
+  if (!issueChanged) return text;
+  return text === undefined
+    ? ISSUE_CHANGED_ROW_TEXT
+    : `${text} · ${ISSUE_CHANGED_ROW_TEXT}`;
+}
+
 function reasonParts(
   item: WorkItemSummary,
+  issueChanged: boolean,
   { now }: RowContext,
 ): Pick<RowView, "reason" | "starts"> {
   const { text, starts } = rowReasonOf(item, now);
-  return { reason: text, starts };
+  return { reason: reasonText(text, issueChanged), starts };
 }
 
 // 親を開いたときの、サブ項目のすべて。終わったものは一覧にないので、親が持つリンクから作る。
@@ -117,6 +133,7 @@ function allChildrenOf(
           title: link.title,
           productId: parent.productId,
           link: runsLink(link.id),
+          itemIds: [link.id],
           state: FINISHED_STATES.get(link.status),
         }
       : childView(open, context);
@@ -133,7 +150,7 @@ function allChildrenOf(
  * @param context 一覧のほかの項目と時刻。
  */
 export function openRowView(
-  { work, item, parent, children }: WorkRow<WorkItemSummary>,
+  { work, item, parent, issueChanged, children }: WorkRow<WorkItemSummary>,
   section: WorkSectionId | "finished",
   context: RowContext,
 ): RowView {
@@ -145,13 +162,14 @@ export function openRowView(
     title: work.title,
     productId: work.productId,
     link: section === "finished" ? runsLink(work.id) : rowTarget(item),
+    itemIds: attached ? [work.id, item.id] : [work.id],
     parentTitle: parent?.title,
     state: workStateOf(item, { fixLimit: context.fixLimit, attached }),
     progress: progress === null ? null : pickProgress(progress),
     // 待つだけの親の、失敗したサブ項目は、要対応に並ぶ。親の行では、もう一度言わない。
     ...(progress !== null && section !== "turn"
-      ? { reason: undefined, starts: undefined }
-      : reasonParts(item, context)),
+      ? { reason: reasonText(undefined, issueChanged), starts: undefined }
+      : reasonParts(item, issueChanged, context)),
     action:
       section === "turn" || section === "todo" ? nextActionOf(item) : undefined,
     children: children.map((child) => childView(child.item, context)),
@@ -182,6 +200,7 @@ export function finishedRowView(item: WorkItemSummary): RowView {
     title: item.title,
     productId: item.productId,
     link: rowTarget(item),
+    itemIds: [item.id],
     parentTitle: item.parent?.title,
     state:
       item.status === "canceled" ? FINISHED_STATES.get("canceled") : undefined,
@@ -201,6 +220,7 @@ export function leftoverRowView(item: LeftoverIssue): RowView {
     title: item.title,
     productId: item.productId,
     link: runsLink(item.id),
+    itemIds: [item.id],
     reason: LEFTOVER_STATE_TITLES[item.issueLeftover.state],
     action: { label: "残すか選ぶ", target: { kind: "item" } },
   };

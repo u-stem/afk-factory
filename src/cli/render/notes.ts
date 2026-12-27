@@ -10,6 +10,7 @@ import {
   REVISION_MARK,
   type RowNote,
   rowNoteOf,
+  stallReasonText,
 } from "@/shared/run-labels";
 
 /**
@@ -103,42 +104,44 @@ export function rowNote(
  *
  * 状態の列が言うこと(動いている段階、PR の衝突、CI の失敗など)は書かない。経った時間も書かない。一覧で次にすることを変えないためである。
  * PR の危険度も書かない。多くの PR が「高」になり、行を見分ける役に立たないためである。どちらも `afkctl show` で読める。
+ * 元の Issue が変わったことは、行が別に足す(`WorkRow` の `issueChanged`)。
  *
  * @param item 一覧の1件。
  * @param env 今の時刻と時間帯。
  * @returns 添える文。添えるものがなければ undefined。
  */
 export function listNote(
-  item: Omit<Parameters<typeof rowNote>[0], "riskTier">,
+  item: Omit<Parameters<typeof rowNote>[0], "riskTier" | "issueChanged">,
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();
   const note = rowNoteOf(
-    { ...item, riskTier: null },
+    { ...item, riskTier: null, issueChanged: false },
     undefined,
     now,
     env.timeZone,
   );
-  if (note === undefined) return undefined;
-  const parts = [listNoteText(note, item, now), note.trailing].filter(
-    (part) => part !== undefined,
-  );
-  return parts.length === 0 ? undefined : parts.join(" · ");
+  return note === undefined ? undefined : listNoteText(note, item, env);
 }
 
 function listNoteText(
   note: RowNote,
-  { status, run, kind, factoryWait }: Parameters<typeof listNote>[0],
-  now: number,
+  item: Parameters<typeof listNote>[0],
+  env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
+  const { status, run, kind, factoryWait } = item;
+  const now = env.now.getTime();
   if (note.kind === "progress") return undefined;
   // PR の番号の後ろの文は、状態の列と同じことを言う。待っているレビューの番号だけは、状態の列にない。
   if (status === "in_review" && factoryWait?.reviewNumber == null) {
     return note.text;
   }
-  // 人が止めた一時停止の文は、それまでに動いていた時間を含むので、段階だけを書き直す。
+  // 人が止めた一時停止の文は、それまでに動いていた時間を含むので、段階だけを書き直す。続けられない理由があれば、そちらを言う。
   const stoppedByPerson =
-    status === "paused" && run?.pauseReason === "user" && !run.resumeRequested;
+    status === "paused" &&
+    run?.pauseReason === "user" &&
+    !run.resumeRequested &&
+    stallReasonText(item, now, env.timeZone) === undefined;
   return stoppedByPerson ? phaseText(run, kind) : noteText(note, now);
 }
 

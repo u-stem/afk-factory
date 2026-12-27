@@ -81,6 +81,49 @@ describe("listSectionsOf", () => {
     ).toEqual([["turn", ["failed", "left"]]]);
   });
 
+  test("does not hide the Issue that is left open behind the result of the audit", () => {
+    const audit = { ...AUDIT, status: "reported", turn: "report" } as const;
+
+    expect(ids({ items: [audit], leftovers: [leftover("work")] })).toEqual([
+      ["turn", ["audit", "work"]],
+    ]);
+  });
+
+  test("does not list the work that asks for something among the finished ones", () => {
+    expect(
+      ids({
+        recent: [
+          summary("left", { status: "done" }),
+          summary("other", { status: "done" }),
+        ],
+        leftovers: [leftover("left")],
+      }),
+    ).toEqual([
+      ["turn", ["left"]],
+      ["recent", ["other"]],
+    ]);
+  });
+
+  test("keeps the finished ones, and the way to the history, when all of them ask for something", () => {
+    expect(
+      ids({
+        recent: [summary("left", { status: "done" })],
+        leftovers: [leftover("left")],
+      }),
+    ).toEqual([
+      ["turn", ["left"]],
+      ["recent", ["left"]],
+    ]);
+  });
+
+  test("lists only the newest finished ones", () => {
+    const recent = ["1", "2", "3", "4", "5", "6"].map((id) =>
+      summary(id, { status: "done" }),
+    );
+
+    expect(ids({ recent })).toEqual([["recent", ["1", "2", "3", "4", "5"]]]);
+  });
+
   test("does not ask about an Issue that the factory is closing", () => {
     expect(ids({ leftovers: [leftover("left", "closing")] })).toEqual([]);
   });
@@ -110,6 +153,19 @@ describe("listSectionsOf", () => {
     expect(
       ids({ items: [AUDIT], recent: [summary("other", { status: "done" })] }),
     ).toEqual([["recent", ["other", "work"]]]);
+  });
+
+  test("does not speak of the queue of another product", () => {
+    const list = sections({
+      items: [
+        summary("running", { status: "running" }),
+        summary("queued", { productId: "p-2" }),
+      ],
+      productId: "p-1",
+      factory: { autoRun: false, updatePending: null },
+    });
+
+    expect(list.map(({ note }) => note)).toEqual([undefined]);
   });
 
   test("says beside the queue that nothing starts while auto-run is off", () => {
