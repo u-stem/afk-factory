@@ -1,0 +1,113 @@
+import {
+  type SettingsTarget,
+  settingsTarget,
+  type SettingsTargetItem,
+} from "@/client/features/work-items/lib/settings-link";
+import type { WorkItemSummary } from "@/shared/api-types";
+import {
+  type ChildrenProgressField,
+  childrenStalled,
+} from "@/shared/children-progress-text";
+import { pullRequestStateOf } from "@/shared/work-state";
+
+/** 一覧の行の、次にすること。 */
+export type NextAction = {
+  readonly label: string;
+  /**
+   * することをする場所。
+   *
+   * - `github`: GitHub の PR。行の行き先と違うので、ボタンにする
+   * - `settings`: プロダクトの設定の画面。これも行の行き先と違う
+   * - `item`: 項目の詳細。行の行き先と同じ
+   */
+  readonly target:
+    | { readonly kind: "github"; readonly url: string }
+    | { readonly kind: "settings"; readonly settings: SettingsTarget }
+    | { readonly kind: "item" };
+};
+
+/** 次にすることを決める材料。一覧の1件の一部である。 */
+export type NextActionItem = SettingsTargetItem &
+  Pick<
+    WorkItemSummary,
+    "changeRequestQueued" | "pullRequestConflicting" | "pullRequestCiFailed"
+  > &
+  ChildrenProgressField & {
+    readonly turn?: WorkItemSummary["turn"];
+    readonly run: Pick<
+      NonNullable<WorkItemSummary["run"]>,
+      "result" | "originRunId" | "prUrl" | "pauseReason"
+    > | null;
+  };
+
+const ITEM = { kind: "item" } as const;
+
+const APPROVAL_LABELS: ReadonlyMap<string | null | undefined, string> = new Map(
+  [
+    ["requirements_review", "要件を確かめる"],
+    ["design_review", "設計を確かめる"],
+  ],
+);
+
+function inGithub(label: string, item: NextActionItem): NextAction {
+  const url = item.run?.prUrl;
+  return { label, target: url == null ? ITEM : { kind: "github", url } };
+}
+
+// 着手待ちの項目を、始められるようにするためにすること。
+function startActionOf(item: NextActionItem): NextAction | undefined {
+  const settings = settingsTarget(item);
+  if (settings !== null) {
+    return { label: "設定を直す", target: { kind: "settings", settings } };
+  }
+  return item.startBlocker === "no_product" ||
+    item.startBlocker === "repository_not_chosen"
+    ? { label: "編集する", target: ITEM }
+    : undefined;
+}
+
+// 衝突と失敗は、詳細から直す。ほかの PR は、GitHub で確かめる。
+function pullRequestActionOf(item: NextActionItem): NextAction {
+  switch (pullRequestStateOf(item)?.mark) {
+    case "conflict":
+      return { label: "衝突を直す", target: ITEM };
+    case "failed":
+      return { label: "修正を頼む", target: ITEM };
+    default:
+      return inGithub("PR を確かめる", item);
+  }
+}
+
+/**
+ * 一覧の行の、次にすることを決める。
+ *
+ * @param item 行の状態を決める項目。レビューか監査が番を引き受けていれば、その項目である。
+ * @returns 次にすること。人がすることがなければ undefined。
+ */
+export function nextActionOf(item: NextActionItem): NextAction | undefined {
+  if (item.status === "todo") return startActionOf(item);
+  if (childrenStalled(item)) return { label: "中を確かめる", target: ITEM };
+  switch (item.turn) {
+    case "pull_request":
+      return pullRequestActionOf(item);
+    case "post_merge":
+      return inGithub("CI を確かめる", item);
+    case "report":
+      return { label: "結果を読む", target: ITEM };
+    case "question":
+      return { label: "答える", target: ITEM };
+    case "approval":
+      return {
+        label: APPROVAL_LABELS.get(item.run?.pauseReason) ?? "変更を確かめる",
+        target: ITEM,
+      };
+    case "failure":
+      return {
+        label: item.status === "paused" ? "再開する" : "原因を見る",
+        target: ITEM,
+      };
+    case null:
+    case undefined:
+      return undefined;
+  }
+}

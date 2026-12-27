@@ -22,10 +22,7 @@ export type ShowcasePath = {
 // 項目やプロダクトによらず開く画面。
 const FIXED_PATHS = [
   "/",
-  "/attention",
-  "/auto",
-  "/held",
-  "/done",
+  "/history",
   "/stats/pull-requests",
   "/stats/pull-requests?period=7d",
   "/stats/pull-requests?period=12w",
@@ -54,7 +51,7 @@ const DOC_PATHS = Array.from(new Bun.Glob("*.md").scanSync({ cwd: GUIDE }))
   .map((file) => `/docs/${basename(file, ".md")}`);
 
 // プロダクトごとに開く画面の、プロダクトの鍵より後ろの部分。
-const PRODUCT_SUFFIXES = ["", "/done", "/settings"] as const;
+const PRODUCT_SUFFIXES = ["", "/history", "/settings"] as const;
 
 /**
  * 見本で開ける画面のパスを、足したものから導く。

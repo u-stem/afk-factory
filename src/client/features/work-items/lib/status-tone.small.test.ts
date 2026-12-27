@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import type { SectionItem } from "@/client/features/work-items/lib/detail-section-item";
 import {
   type StatusTone,
   statusToneOf,
 } from "@/client/features/work-items/lib/status-tone";
-import type { TabItem } from "@/client/lib/list-tabs";
 
 function item(
-  status: TabItem["status"],
-  rest: Partial<Omit<TabItem, "status">> = {},
-): TabItem {
+  status: SectionItem["status"],
+  rest: Partial<Omit<SectionItem, "status">> = {},
+): SectionItem {
   return {
     status,
     postMergeProblem: null,
@@ -21,7 +21,7 @@ function item(
 }
 
 describe("statusToneOf", () => {
-  test.each<[string, TabItem, StatusTone]>([
+  test.each<[string, SectionItem, StatusTone]>([
     ["waiting for an answer", item("awaiting_input"), "call"],
     ["failed", item("failed"), "call"],
     ["waiting for a merge", item("in_review"), "call"],
@@ -37,7 +37,7 @@ describe("statusToneOf", () => {
     },
   );
 
-  test.each<[string, TabItem]>([
+  test.each<[string, SectionItem]>([
     ["running", item("running")],
     ["waiting to start", item("todo")],
     ["CI runs after the merge", item("merge_checking")],
@@ -49,7 +49,7 @@ describe("statusToneOf", () => {
     expect(statusToneOf(given)).toBe("live");
   });
 
-  test.each<[string, TabItem]>([
+  test.each<[string, SectionItem]>([
     ["done", item("done")],
     ["canceled", item("canceled")],
     ["on hold", item("on_hold")],

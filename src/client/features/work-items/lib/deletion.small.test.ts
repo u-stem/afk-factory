@@ -7,7 +7,7 @@ import {
   restoreFailureMessage,
   type RestoreScreen,
 } from "@/client/features/work-items/lib/deletion";
-import type { ListTab } from "@/client/lib/list-tabs";
+import type { ListView } from "@/client/lib/list-paths";
 
 describe("deletedMessage", () => {
   test("quotes the deleted item and keeps the verb apart", () => {
@@ -30,128 +30,89 @@ describe("restoreFailureMessage", () => {
 
 describe("restoredFocus", () => {
   test.each<
-    [string, RestoreScreen, string | null, ListTab, "row" | "heading" | "keep"]
+    [string, RestoreScreen, string | null, ListView, "row" | "heading" | "keep"]
   >([
     [
-      "the overall tab of the item",
-      { kind: "all", tab: "attention" },
+      "the overall list for an open item",
+      { kind: "all", view: "open" },
       "product-blog",
-      "attention",
+      "open",
       "row",
     ],
     [
-      "the overall done tab for a finished item",
-      { kind: "all", tab: "done" },
+      "the overall history for a finished item",
+      { kind: "all", view: "history" },
       "product-blog",
-      "done",
+      "history",
       "row",
     ],
     [
-      "the tab of the item in its product",
-      { kind: "product", productId: "product-blog", tab: "held" },
+      "the list of the item's product",
+      { kind: "product", productId: "product-blog", view: "open" },
       "product-blog",
-      "held",
+      "open",
       "row",
     ],
     [
       "the page of another product",
-      { kind: "product", productId: "product-notes", tab: "auto" },
+      { kind: "product", productId: "product-notes", view: "open" },
       "product-blog",
-      "auto",
+      "open",
       "heading",
     ],
     [
       "a product page for an undecided item",
-      { kind: "product", productId: "product-notes", tab: "auto" },
+      { kind: "product", productId: "product-notes", view: "open" },
       null,
-      "auto",
+      "open",
       "heading",
     ],
     [
-      "another tab for the item",
-      { kind: "all", tab: "done" },
+      "the history for an open item",
+      { kind: "all", view: "history" },
       "product-blog",
-      "auto",
-      "heading",
-    ],
-    [
-      "another tab of its product for the item",
-      { kind: "product", productId: "product-blog", tab: "attention" },
-      "product-blog",
-      "held",
+      "open",
       "heading",
     ],
     [
       "a screen without the list",
       { kind: "other" },
       "product-blog",
-      "auto",
+      "open",
       "keep",
     ],
   ])(
     "decides where focus goes on %s",
-    (_case, screen, productId, tab, expected) => {
-      expect(restoredFocus(screen, { productId, tab })).toBe(expected);
+    (_case, screen, productId, view, expected) => {
+      expect(restoredFocus(screen, { productId, view })).toBe(expected);
     },
   );
 });
 
 describe("deletionDestination", () => {
-  test.each<[string, string, ListTab, string]>([
-    ["the overall bare path", "/", "auto", "/"],
-    ["the overall attention tab", "/attention", "auto", "/attention"],
-    [
-      "the overall done tab with its count",
-      "/done?limit=100",
-      "done",
-      "/done?limit=100",
-    ],
-    ["a product's bare path", "/products/p-1", "auto", "/products/p-1"],
-    [
-      "a product's bare path with a slash",
-      "/products/p-1/",
-      "auto",
-      "/products/p-1/",
-    ],
-    [
-      "a product's held tab",
-      "/products/p-1/held",
-      "held",
-      "/products/p-1/held",
-    ],
-    [
-      "a product's done tab",
-      "/products/p-1/done",
-      "done",
-      "/products/p-1/done",
-    ],
-  ])(
-    "returns to the list it came from (%s)",
-    (_case, backHref, tab, expected) => {
-      expect(deletionDestination(backHref, tab)).toBe(expected);
-    },
-  );
+  test.each<[string, string, ListView]>([
+    ["the overall list", "/", "open"],
+    ["the overall history with its count", "/history?limit=100", "history"],
+    ["a product's list", "/products/p-1", "open"],
+    ["a product's list with a slash", "/products/p-1/", "open"],
+    ["a product's history", "/products/p-1/history", "history"],
+  ])("returns to the list it came from (%s)", (_case, backHref, view) => {
+    expect(deletionDestination(backHref, view)).toBe(backHref);
+  });
 
-  test.each<[string, string, ListTab, string]>([
-    ["settings, an item to attend to", "/settings", "attention", "/attention"],
-    ["settings, an automatic item", "/settings", "auto", "/auto"],
-    [
-      "product settings, a held item",
-      "/products/p-1/settings",
-      "held",
-      "/held",
-    ],
+  test.each<[string, string, ListView, string]>([
+    ["settings, an open item", "/settings", "open", "/"],
     [
       "product settings, a finished item",
       "/products/p-1/settings",
-      "done",
-      "/done",
+      "history",
+      "/history",
     ],
-    ["another item, a finished item", "/items/i-2", "done", "/done"],
+    ["another item, a finished item", "/items/i-2", "history", "/history"],
   ])(
-    "falls back to the tab that lists the item (%s)",
-    (_case, backHref, tab, expected) => {
-      expect(deletionDestination(backHref, tab)).toBe(expected);
+    "falls back to the screen that lists the item (%s)",
+    (_case, backHref, view, expected) => {
+      expect(deletionDestination(backHref, view)).toBe(expected);
     },
   );
 });

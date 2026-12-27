@@ -38,7 +38,6 @@ import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/u
 import { auditDefectSourceOf } from "@/client/features/work-items/lib/audit-finding-defect";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import { bandFactsOf } from "@/client/features/work-items/lib/detail-band";
-import { detailTabItemOf } from "@/client/features/work-items/lib/detail-tab-item";
 import { requirementsRedoTargetOf } from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
@@ -60,7 +59,7 @@ import type { ProductOption } from "@/client/features/work-items/lib/work-item-p
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import type { ScreenLink } from "@/client/lib/back-target";
-import { listPathOfItem, tabOfItem } from "@/client/lib/list-tabs";
+import { listPath, listViewOfStatus } from "@/client/lib/list-paths";
 import { currentRunOf } from "@/shared/current-run";
 import { gateOf, unapprovedRequirementsOf } from "@/shared/gate-review";
 import { progressNoteOf } from "@/shared/run-labels";
@@ -208,14 +207,14 @@ function WorkItemDetailView({
   const [failedRunId, setFailedRunId] = useState<string | null>(null);
   const outlineEntries =
     tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
-  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目が一覧で並ぶタブにする。
-  const tabItem = detailTabItemOf(item);
-  // 項目のほかの値が変わっても、材料は別のオブジェクトになるので、タブは先に決めて、値で比べる。
-  const listTab = tabOfItem(tabItem);
-  const parentHref = listPathOfItem(tabItem);
+  // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目が並ぶ画面にする。
+  const listView = listViewOfStatus(item.status);
   const parent = useMemo<ScreenLink>(
-    () => ({ title: "作業項目", href: parentHref }),
-    [parentHref],
+    () => ({
+      title: listView === "history" ? "履歴" : "作業項目",
+      href: listPath(listView),
+    }),
+    [listView],
   );
   // 消した後は、「戻る」と同じ一覧へ移る。
   const back = useBackTarget(parent);
@@ -223,7 +222,7 @@ function WorkItemDetailView({
     id: item.id,
     title: item.title,
     productId: item.productId,
-    tab: listTab,
+    view: listView,
     backHref: back.href,
   });
   const { controls, starts, actions, bar, overflow, compact, confirmWithdraw } =

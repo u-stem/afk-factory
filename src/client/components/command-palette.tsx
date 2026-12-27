@@ -60,7 +60,6 @@ import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen, isScreenOrTabOf } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
-import { isListViewPath } from "@/client/lib/list-tabs";
 import { paletteFilter } from "@/client/lib/palette-search";
 import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
@@ -190,19 +189,17 @@ export function CommandPalette({
       | "/stats",
   ) => {
     const here =
-      to === "/"
-        ? isListViewPath(pathname, "")
-        : to === "/stats"
-          ? isStatsPath(pathname)
-          : to === "/docs"
-            ? readingDocs
-            : isOnScreen(pathname, to);
+      to === "/stats"
+        ? isStatsPath(pathname)
+        : to === "/docs"
+          ? readingDocs
+          : isOnScreen(pathname, to);
     closeAndRun(() => (here ? undefined : navigate({ to })));
   };
 
   const goToProduct = (id: string) => {
     closeAndRun(() =>
-      isListViewPath(pathname, `/products/${id}`)
+      isOnScreen(pathname, `/products/${id}`)
         ? undefined
         : navigate({ to: "/products/$id", params: { id } }),
     );

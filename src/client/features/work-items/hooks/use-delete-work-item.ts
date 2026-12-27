@@ -17,7 +17,7 @@ import {
 import { itemDraftKeys } from "@/client/features/work-items/lib/item-drafts";
 import { isScreenOrTabOf } from "@/client/lib/arrival-focus";
 import { returnStoredDraft, takeStoredDraft } from "@/client/lib/draft-storage";
-import { type ListTab, parseListPath } from "@/client/lib/list-tabs";
+import { type ListView, parseListPath } from "@/client/lib/list-paths";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
   createKeyedSingleFlight,
@@ -36,7 +36,7 @@ const restoreOnce = createKeyedSingleFlight<string>();
 // 戻した行のリンクへ、フォーカスを移す。
 // 空の一覧へ戻すときは、一覧が「項目がない」の表示と入れ替わる(AnimatePresence の mode="wait")。
 // 行は、その表示が消える動き(約 150 ms)の後に描かれるので、現れるまで待つ(focusRestoredElement)。
-// 行の目印は、work-item-row-content.tsx の `data-work-item-link`。
+// 行の目印は、work-row-content.tsx の `data-work-item-link`。
 function focusRestoredRow(id: string) {
   focusRestoredElement(`[data-work-item-link="${CSS.escape(id)}"]`);
 }
@@ -48,8 +48,8 @@ function restoreScreen(router: Router): RestoreScreen {
   const list = parseListPath((resolvedLocation ?? location).pathname);
   if (list === undefined) return { kind: "other" };
   return list.productId === undefined
-    ? { kind: "all", tab: list.tab }
-    : { kind: "product", productId: list.productId, tab: list.tab };
+    ? { kind: "all", view: list.view }
+    : { kind: "product", productId: list.productId, view: list.view };
 }
 
 /** 消す項目と、消した後に移る先を決める値。 */
@@ -58,8 +58,8 @@ type DeletedItem = {
   readonly title: string;
   /** 効いているプロダクトの ID。null なら未定。 */
   readonly productId: string | null;
-  /** 項目が並ぶタブ。戻した後に、どのタブに並ぶかを決める。 */
-  readonly tab: ListTab;
+  /** 項目が並ぶ画面。戻した後に、どの画面に並ぶかを決める。 */
+  readonly view: ListView;
   /** 詳細の「戻る」の行き先。消した後に移る一覧を決める(`deletionDestination`)。 */
   readonly backHref: string;
 };
@@ -125,7 +125,7 @@ async function removeItem(router: Router, item: DeletedItem): Promise<void> {
   if (isScreenOrTabOf(router.state.location.pathname, `/items/${id}`)) {
     await router
       .navigate({
-        href: deletionDestination(item.backHref, item.tab),
+        href: deletionDestination(item.backHref, item.view),
         replace: true,
       })
       .catch(() => undefined);
@@ -143,7 +143,7 @@ async function removeItem(router: Router, item: DeletedItem): Promise<void> {
  * 確認は出さない。戻す機会は、トーストの「元に戻す」である。
  * 消すときに、編集と修正依頼の下書きを取り出し(`itemDraftKeys`)、戻したときに書き戻す。
  *
- * @param item 消す作業項目。トーストの文にタイトルを、戻した後のフォーカスにプロダクトと並ぶタブを、移る先に「戻る」の行き先を使う。
+ * @param item 消す作業項目。トーストの文にタイトルを、戻した後のフォーカスにプロダクトと並ぶ画面を、移る先に「戻る」の行き先を使う。
  * @returns 消す関数。項目が変わらなければ、同じ関数を返す。
  *   関数は、消し終えて一覧へ移るか、失敗を知らせたら解決する Promise を返す(コマンドパレットが待つため)。
  *   消している途中に呼ばれたら、新しくは消さず、消している途中の Promise を返す(パレットが、本当に消し終えるまで待つため)。
@@ -152,12 +152,12 @@ export function useDeleteWorkItem(item: DeletedItem): () => Promise<void> {
   const router = useRouter();
   // 消している途中なら、その処理の Promise を返す。部品ごとに1つ持ち、項目が変わっても持ち続ける。
   const [deleteOnce] = useState(() => createSingleFlight<void>());
-  const { id, title, productId, tab, backHref } = item;
+  const { id, title, productId, view, backHref } = item;
   return useCallback(
     () =>
       deleteOnce(() =>
-        removeItem(router, { id, title, productId, tab, backHref }),
+        removeItem(router, { id, title, productId, view, backHref }),
       ),
-    [deleteOnce, router, id, title, productId, tab, backHref],
+    [deleteOnce, router, id, title, productId, view, backHref],
   );
 }

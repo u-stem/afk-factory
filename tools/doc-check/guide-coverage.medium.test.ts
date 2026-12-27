@@ -7,7 +7,7 @@ import {
   findDocPage,
 } from "@/client/features/docs/lib/doc-pages";
 import { mcpClientEntries } from "@/client/features/settings/lib/mcp-clients";
-import { LIST_TAB_LABELS } from "@/client/lib/list-tabs";
+import { LIST_SECTION_LABELS } from "@/client/features/work-items/lib/list-sections";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import {
   ADDABLE_KINDS,
@@ -213,7 +213,7 @@ function firstColumn(slug: string, heading: string): string[] {
 }
 
 describe("the tables of the guide pages", () => {
-  // 終わった状態は、タブの表の「終了」が説明する。
+  // 終わった状態は、区切りの表の「最近終了したもの」が説明する。
   test("explain every state of a work item", () => {
     const { done: _done, canceled: _canceled, ...open } = STATUS_LABELS;
 
@@ -222,9 +222,9 @@ describe("the tables of the guide pages", () => {
     );
   });
 
-  test("explain every tab of the list, in the order of the screen", () => {
+  test("explain every section of the list, in the order of the screen", () => {
     expect(firstColumn("work-items", "どこから見ればよいか")).toEqual(
-      Object.values(LIST_TAB_LABELS),
+      Object.values(LIST_SECTION_LABELS),
     );
   });
 

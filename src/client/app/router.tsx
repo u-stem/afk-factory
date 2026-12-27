@@ -1,5 +1,4 @@
 import {
-  type AnyRoute,
   createRootRoute,
   createRoute,
   createRouter,
@@ -10,7 +9,6 @@ import {
   useMatch,
   useRouterState,
 } from "@tanstack/react-router";
-import type { ComponentProps } from "react";
 
 import { AppShell } from "@/client/app/app-shell";
 import { ScreenErrorPage, ShellErrorPage } from "@/client/app/error-page";
@@ -40,7 +38,6 @@ import {
   fetchProduct,
   fetchProducts,
   fetchScheduledChecks,
-  type ProductDetail,
 } from "@/client/features/products/api/products-api";
 import { ProductSettingsLink } from "@/client/features/products/components/product-settings-link";
 import { ProductSettingsPage } from "@/client/features/products/components/product-settings-page";
@@ -50,6 +47,7 @@ import {
   loadedItems,
   toProductList,
 } from "@/client/features/products/lib/product-list";
+import { productHistoryTitle } from "@/client/features/products/lib/product-settings-title";
 import { fetchProposals } from "@/client/features/proposals/api/proposals-api";
 import { ProposalsPage } from "@/client/features/proposals/components/proposals-page";
 import { GeneralSettings } from "@/client/features/settings/components/general-settings";
@@ -86,14 +84,10 @@ import {
   fetchRuns,
   fetchWorkItem,
   fetchWorkItems,
-  type WorkItemList,
 } from "@/client/features/work-items/api/work-items-api";
+import { HistoryPage } from "@/client/features/work-items/components/history-page";
 import { WorkItemDetailPage } from "@/client/features/work-items/components/work-item-detail-page";
-import {
-  DoneWorkItems,
-  OpenWorkItems,
-  WorkItemsPage,
-} from "@/client/features/work-items/components/work-items-page";
+import { WorkListPage } from "@/client/features/work-items/components/work-list-page";
 import { createCiFilesLoader } from "@/client/features/work-items/lib/ci-files-loader";
 import {
   hasDescription,
@@ -101,7 +95,6 @@ import {
 } from "@/client/features/work-items/lib/investigation-result";
 import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftover";
 import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
-import { isFirstRun } from "@/client/features/work-items/lib/tab-empty-text";
 import {
   DEFAULT_DONE_VIEW,
   DONE_PAGE_SIZE,
@@ -119,13 +112,6 @@ import {
   createLastGoodLoader,
   createReloadSafeLoader,
 } from "@/client/lib/last-good-loader";
-import {
-  bareRedirectTab,
-  LIST_TABS,
-  type ListTab,
-  type SectionTab,
-  tabCounts,
-} from "@/client/lib/list-tabs";
 import { parseSettingsRepository } from "@/client/lib/product-settings-path";
 import { createReachableRetry } from "@/client/lib/reachable-retry";
 import {
@@ -207,71 +193,11 @@ function useIsDrawn(routeId: string): boolean {
   });
 }
 
-// 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
-// 4つのタブのルートの ID を渡す。どれも描いていなければ、要対応にする(タブを決める前の根は、描かれずにタブへ置き換わる)。
-function useListTab(routeIds: Readonly<Record<ListTab, string>>): ListTab {
-  return (
-    useRouterState({
-      select: (state) =>
-        LIST_TABS.find((tab) =>
-          state.matches.some((match) => match.routeId === routeIds[tab]),
-        ),
-    }) ?? "attention"
-  );
-}
-
-/** 要対応、自動、保留のタブの本文(`OpenWorkItems`)に渡すもののうち、`tab` 以外。 */
-type OpenTabProps = Omit<ComponentProps<typeof OpenWorkItems>, "tab">;
-
-// 要対応、自動、保留のタブのルート。全体の一覧(`workItemsRoute`)と、プロダクトのページ(`productRoute`)で、同じ形のものを作る。
-// `parent` はタブの親のルート。`useOpenProps` は、枠が読んだ一覧から、タブの本文に渡すものを作るフック。
-// 親のルートの型を引数にしたまま、型を保って返す。終了のタブは、loader が親の `params` を読むので、ここでは作らない。
-// 汎用の親の下では、`params` の型が決まらず、読み違えを型が見つけられなくなるため。
-// 描画の中では呼ばず、モジュールの読み込み時に1回だけ呼ぶ。作る部品が呼ぶたびに別の部品になり、タブが作り直されるため。
-function createOpenTabRoutes<TParent extends AnyRoute>(
-  parent: TParent,
-  useOpenProps: () => OpenTabProps,
-) {
-  function OpenItemsRoute({ tab }: { tab: SectionTab }) {
-    return <OpenWorkItems tab={tab} {...useOpenProps()} />;
-  }
-
-  function AttentionItemsRoute() {
-    return <OpenItemsRoute tab="attention" />;
-  }
-
-  function AutoItemsRoute() {
-    return <OpenItemsRoute tab="auto" />;
-  }
-
-  function HeldItemsRoute() {
-    return <OpenItemsRoute tab="held" />;
-  }
-
-  return {
-    attention: createRoute({
-      getParentRoute: () => parent,
-      path: "attention",
-      component: AttentionItemsRoute,
-    }),
-    auto: createRoute({
-      getParentRoute: () => parent,
-      path: "auto",
-      component: AutoItemsRoute,
-    }),
-    held: createRoute({
-      getParentRoute: () => parent,
-      path: "held",
-      component: HeldItemsRoute,
-    }),
-  };
-}
-
-// 終了のタブの、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
+// 履歴の、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
 // `show` は並べるもので、省くと初めのもの(`DEFAULT_DONE_VIEW`)を並べる。
 // どちらも URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じものを読む。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
-function validateDoneSearch(search: Record<string, unknown>): {
+function validateHistorySearch(search: Record<string, unknown>): {
   limit?: number | undefined;
   show?: DoneView | undefined;
 } {
@@ -281,25 +207,32 @@ function validateDoneSearch(search: Record<string, unknown>): {
   };
 }
 
-// 終了のタブのルートの、2つの一覧(全体とプロダクト)で同じ設定。loader と部品は、読むものが違うので、それぞれが持つ。
-const DONE_TAB_OPTIONS = {
-  path: "done",
-  validateSearch: validateDoneSearch,
+// 履歴のルートの、全体とプロダクトで同じ設定。loader と部品は、読むものが違うので、それぞれが持つ。
+const HISTORY_OPTIONS = {
+  validateSearch: validateHistorySearch,
   loaderDeps: ({
     search,
   }: {
-    search: ReturnType<typeof validateDoneSearch>;
+    search: ReturnType<typeof validateHistorySearch>;
   }) => ({
     limit: search.limit ?? DONE_PAGE_SIZE,
     view: search.show ?? DEFAULT_DONE_VIEW,
   }),
-  // 例外は、タブの本文の中ではなく、一覧の画面全体(プロダクトのページでは、ページ全体)に出す(枠の境界まで投げる)。
-  // 本文の中に出すと、枠の見出しとタブの下に、エラーの画面の見出しが重なるため。
-  errorComponent: false,
 } as const;
 
-// 終了のタブの中で、読むものを変える移動(「さらに表示」と、並べる項目の選択)。履歴は足さず、スクロールの位置も保つ。
+// 履歴の中で、読むものを変える移動(「さらに表示」と、並べる項目の選択)。履歴は足さず、スクロールの位置も保つ。
 const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
+
+// 一覧の「最近終了したもの」に並べる件数。
+const RECENT_COUNT = 5;
+
+function fetchRecentWorkItems(productId: string | undefined) {
+  return fetchFinishedWorkItems({
+    limit: RECENT_COUNT,
+    productId,
+    group: "work",
+  });
+}
 
 // 元の Issue が残っている項目。補う知らせなので、読めなくても投げず、一覧はそのまま出す。
 // 読めなければ、最後に読めた値を出し、それを知らせる。一度も読めていなければ、残っている項目がないときと同じ見た目になる。
@@ -313,12 +246,8 @@ async function loadLeftoverIssues(
   return value ?? [];
 }
 
-// 作業項目の一覧の画面の枠。見出し、追加のボタン、要対応、自動、保留、終了のタブを持ち、タブの本文を `Outlet` に描く。
-// 4つのタブ(`/attention`、`/auto`、`/held`、`/done`)を子のルートにして、タブを移っても枠を作り直さない。
-// パスを持たない枠なので、「戻る」の画面の見分け(`screenKey`)では、4つのタブが同じ画面になる。
-// 終了のタブ以外の3つは、枠が読んだ一覧を共有する。タブの名前の数が、ほかのタブの数も要るため。
-// 終了のタブも、数のために枠の一覧を読む。終わった項目は数だけが載り、中身は終了のタブが別に読む。
-// 元の Issue が残っている項目も、枠が読む。終了のタブの名前の点が、ほかのタブを開いているときも要るため。
+// 作業項目の一覧。終わっていない項目と、最近終了した項目と、元の Issue が残っている項目を読む。
+// 履歴とは別の画面にし、ルートの直下に並べる。「戻る」が、2つの画面を見分けられるようにするため(`screenKey`)。
 const workItemsStale = createSourceStale(markStale);
 const loadWorkItems = reloadSafe(
   () => fetchWorkItems(),
@@ -326,92 +255,57 @@ const loadWorkItems = reloadSafe(
   undefined,
   workItemsStale("items"),
 );
+const loadRecentWorkItems = reloadSafe(
+  () => fetchRecentWorkItems(undefined),
+  undefined,
+  undefined,
+  workItemsStale("recent"),
+);
 
 const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  id: "work-items",
+  path: "/",
   loader: async (context) => {
-    const [list, leftovers] = await Promise.all([
+    const [list, recent, leftovers] = await Promise.all([
       loadWorkItems(undefined, context),
+      loadRecentWorkItems(undefined, context),
       loadLeftoverIssues(context.route.id, workItemsStale("leftovers")),
     ]);
-    return { ...list, leftovers };
+    return { ...list, recent: recent.items, leftovers };
   },
   component: WorkItemsRoute,
 });
 
 // 上の帯の右には、追加のボタンの左に、ラベルを付けた Issue と PR の「同期」を置く。
 // 読むのはファクトリー全体の Issue と PR なので、プロダクトのページには置かない。
-// 機能どうしは import しないので、枠が持つ同期を、ここで渡す。
+// 機能どうしは import しないので、枠が持つ同期と、ファクトリーの状態から取り出した値を、ここで渡す。
 function WorkItemsRoute() {
-  const { items, leftovers } = workItemsRoute.useLoaderData<typeof router>();
+  const { items, recent, leftovers, doneCount } =
+    workItemsRoute.useLoaderData<typeof router>();
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
   const { githubSync } = useShellSwitches();
-  const tab = useListTab({
-    attention: attentionItemsRoute.id,
-    auto: autoItemsRoute.id,
-    held: heldItemsRoute.id,
-    done: doneItemsRoute.id,
-  });
   return (
-    <WorkItemsPage
+    <WorkListPage
       title="作業項目"
       toolbar={
         githubSync.available ? (
           <GithubSyncButton sync={githubSync} />
         ) : undefined
       }
-      tab={tab}
-      counts={tabCounts(items, undefined)}
-      hasLeftoverIssues={leftovers.length > 0}
-      links={{
-        attention: linkOptions({ to: "/attention" }),
-        auto: linkOptions({ to: "/auto" }),
-        held: linkOptions({ to: "/held" }),
-        done: linkOptions({ to: "/done" }),
-      }}
-    >
-      <Outlet />
-    </WorkItemsPage>
+      history={linkOptions({ to: "/history" })}
+      items={items}
+      recent={recent}
+      leftovers={leftovers}
+      finishedCount={doneCount}
+      products={loadedItems(products)}
+      productId={undefined}
+      fixLimit={factory?.fixLimit}
+      factory={sectionFactory(factory)}
+    />
   );
 }
 
-// `/` は、タブを決める前の根で、開いたままにならない。人の出番があれば要対応へ、なければ自動へ、履歴を置き換えて移る。
-// 枠が読んだ一覧で決めるので、読み込みの間は前の画面を出したまま、タブの本文が描かれる前に移る。違うタブや空の枠が先に出ない。
-// 枠が読み込みに失敗したときは移らない(`bareRedirectTab`)。枠のエラーの表示を、移った先が隠さないため。
-const workItemsIndexRoute = createRoute({
-  getParentRoute: () => workItemsRoute,
-  path: "/",
-  loader: async ({ parentMatchPromise }) => {
-    const tab = bareRedirectTab(await parentMatchPromise, undefined);
-    if (tab === undefined) return;
-    throw redirect({
-      to: tab === "attention" ? "/attention" : "/auto",
-      replace: true,
-    });
-  },
-});
-
-// 要対応、自動、保留のタブ。枠が読んだ一覧から、そのタブの項目を並べる。
-function useAllOpenProps(): OpenTabProps {
-  const { products, factory } = rootRoute.useLoaderData<typeof router>();
-  const { items, doneCount } = workItemsRoute.useLoaderData<typeof router>();
-  return {
-    items,
-    firstRun: isFirstRun(tabCounts(items, undefined), doneCount),
-    products: loadedItems(products),
-    productId: undefined,
-    fixLimit: factory?.fixLimit,
-    factory: sectionFactory(factory),
-  };
-}
-
-const {
-  attention: attentionItemsRoute,
-  auto: autoItemsRoute,
-  held: heldItemsRoute,
-} = createOpenTabRoutes(workItemsRoute, useAllOpenProps);
-
-const loadDoneItems = reloadSafe(
+const loadHistoryItems = reloadSafe(
   (query: { limit: number; view: DoneView }) =>
     fetchFinishedWorkItems({
       limit: query.limit,
@@ -421,26 +315,34 @@ const loadDoneItems = reloadSafe(
   (query) => `${query.limit} ${query.view}`,
 );
 
-const doneItemsRoute = createRoute({
-  getParentRoute: () => workItemsRoute,
-  ...DONE_TAB_OPTIONS,
-  loader: (context) => loadDoneItems(context.deps, context),
-  component: DoneItemsRoute,
+// 終わった項目の数は、一覧の応答だけが持つので、履歴も一覧を読む。空のときの文を決めるのに使う。
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/history",
+  ...HISTORY_OPTIONS,
+  loader: async ({ deps, ...context }) => {
+    const [list, page] = await Promise.all([
+      loadWorkItems(undefined, context),
+      loadHistoryItems(deps, context),
+    ]);
+    return { ...page, finishedCount: list.doneCount };
+  },
+  component: HistoryRoute,
 });
 
-function DoneItemsRoute() {
-  const page = doneItemsRoute.useLoaderData<typeof router>();
-  const { items, doneCount, leftovers } =
-    workItemsRoute.useLoaderData<typeof router>();
-  const { limit, view } = doneItemsRoute.useLoaderDeps<typeof router>();
-  const navigate = doneItemsRoute.useNavigate();
+function HistoryRoute() {
+  const { items, hasMore, finishedCount } =
+    historyRoute.useLoaderData<typeof router>();
+  const { products } = rootRoute.useLoaderData<typeof router>();
+  const { limit, view } = historyRoute.useLoaderDeps<typeof router>();
+  const navigate = historyRoute.useNavigate();
   return (
-    <DoneWorkItems
-      items={page.items}
-      leftovers={leftovers}
-      firstRun={isFirstRun(tabCounts(items, undefined), doneCount)}
-      finishedCount={doneCount}
-      products={loadedItems(rootRoute.useLoaderData<typeof router>().products)}
+    <HistoryPage
+      title="履歴"
+      back={WORK_ITEMS_SCREEN}
+      items={items}
+      finishedCount={finishedCount}
+      products={loadedItems(products)}
       inProduct={false}
       view={view}
       onViewChange={(next) => {
@@ -451,7 +353,7 @@ function DoneItemsRoute() {
         });
       }}
       limit={limit}
-      hasMore={page.hasMore}
+      hasMore={hasMore}
       onShowMore={(next) => {
         void navigate({
           ...IN_PLACE_NAVIGATION,
@@ -461,6 +363,50 @@ function DoneItemsRoute() {
     />
   );
 }
+
+const WORK_ITEMS_SCREEN = { title: "作業項目", href: "/" } as const;
+
+// 前にタブだった4つのパス。しおりと、入れたままの通知が開くので、今の画面へ、履歴を置き換えて移す。
+const OLD_LIST_PATHS = ["attention", "auto", "held"] as const;
+const oldListRoutes = OLD_LIST_PATHS.map((path) =>
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: `/${path}`,
+    beforeLoad: () => {
+      throw redirect({ to: "/", replace: true });
+    },
+  }),
+);
+const oldHistoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/done",
+  validateSearch: validateHistorySearch,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/history", search, replace: true });
+  },
+});
+const oldProductListRoutes = OLD_LIST_PATHS.map((path) =>
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: `/products/$id/${path}`,
+    beforeLoad: ({ params }) => {
+      throw redirect({ to: "/products/$id", params, replace: true });
+    },
+  }),
+);
+const oldProductHistoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/$id/done",
+  validateSearch: validateHistorySearch,
+  beforeLoad: ({ params, search }) => {
+    throw redirect({
+      to: "/products/$id/history",
+      params,
+      search,
+      replace: true,
+    });
+  },
+});
 
 // 止めた実行の CI のファイルと、開いて出す差分の中身を読む。項目の詳細の loader が、項目と実行を読んだ後に使う。
 const ciFilesLoader = createCiFilesLoader({
@@ -1126,14 +1072,21 @@ const loadProductWorkItems = reloadSafe(
   undefined,
   productStale("items"),
 );
+const loadRecentProductItems = reloadSafe(
+  (productId: string) => fetchRecentWorkItems(productId),
+  (productId) => productId,
+  undefined,
+  productStale("recent"),
+);
 
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
   loader: async ({ params, ...context }) => {
-    const [product, list, leftovers] = await Promise.all([
+    const [product, list, recent, leftovers] = await Promise.all([
       loadProduct(params.id, context),
       loadProductWorkItems(undefined, context),
+      loadRecentProductItems(params.id, context),
       loadLeftoverIssues(context.route.id, productStale("leftovers")),
     ]);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
@@ -1141,8 +1094,9 @@ const productRoute = createRoute({
     return {
       product,
       items: list.items,
+      recent: recent.items,
       leftovers: leftoverIssuesOf(leftovers, product.id),
-      // 終わった項目の数。一覧が空のときの文を決めるのに使う。中身は、終了のタブが別に読む。
+      // 終わった項目の数。一覧が空のときの文を決めるのに使う。
       doneCount: list.doneCountByProduct[product.id] ?? 0,
     };
   },
@@ -1150,104 +1104,47 @@ const productRoute = createRoute({
 });
 
 function ProductRoute() {
-  const { product, items, leftovers } =
-    productRoute.useLoaderData<typeof router>();
+  const { product } = productRoute.useLoaderData<typeof router>();
   return (
     // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
     // 作り直して、ほかのプロダクトへ移ったときに、行が出入りする動きと、空だったかの判定と、ダイアログの状態を持ち越さないようにする。
-    <ProductPage
-      key={product.id}
-      product={product}
-      items={items}
-      hasLeftoverIssues={leftovers.length > 0}
-    />
+    <ProductPage key={product.id} />
   );
 }
 
 // 上の階層の画面がないので、「戻る」は置かない(スマホの幅では、帯の左に「サイドバーを開く」が出る)。
 // 上の帯の右には、追加のボタンの左に、設定の画面へ移る「プロダクトの設定」だけを足す。名前の変更と削除は、設定の画面と ⌘K に置く。
 // ⌘K の「このプロダクト」は、この画面にも置く。「名前を変更」は、設定の画面へ移って、名前の欄へフォーカスを移す。
-function ProductPage({
-  product,
-  items,
-  hasLeftoverIssues,
-}: {
-  product: ProductDetail;
-  items: WorkItemList["items"];
-  hasLeftoverIssues: boolean;
-}) {
+function ProductPage() {
+  const { product, items, recent, leftovers, doneCount } =
+    productRoute.useLoaderData<typeof router>();
+  const { factory } = rootRoute.useLoaderData<typeof router>();
   const actions = useProductActions(product);
-  // 描いているタブ。移る先の読み込みを待つ間は、前のタブの本文が出ているので、位置ではなく描いているマッチで決める。
-  const tab = useListTab({
-    attention: productAttentionItemsRoute.id,
-    auto: productAutoItemsRoute.id,
-    held: productHeldItemsRoute.id,
-    done: productDoneItemsRoute.id,
-  });
-  const params = { id: product.id };
   return (
     <>
-      <WorkItemsPage
+      <WorkListPage
         title={product.name}
         toolbar={<ProductSettingsLink productId={product.id} />}
         commands={actions.commands}
-        tab={tab}
-        counts={tabCounts(items, product.id)}
-        hasLeftoverIssues={hasLeftoverIssues}
-        links={{
-          attention: linkOptions({ to: "/products/$id/attention", params }),
-          auto: linkOptions({ to: "/products/$id/auto", params }),
-          held: linkOptions({ to: "/products/$id/held", params }),
-          done: linkOptions({ to: "/products/$id/done", params }),
-        }}
-      >
-        <Outlet />
-      </WorkItemsPage>
+        history={linkOptions({
+          to: "/products/$id/history",
+          params: { id: product.id },
+        })}
+        items={items}
+        recent={recent}
+        leftovers={leftovers}
+        finishedCount={doneCount}
+        products={[]}
+        productId={product.id}
+        fixLimit={factory?.fixLimit}
+        factory={sectionFactory(factory)}
+      />
       {actions.dialogs}
     </>
   );
 }
 
-// `/products/$id` は、タブを決める前の根で、開いたままにならない。全体の一覧の `/` と同じく、タブへ置き換わる。
-// そのプロダクトの項目の数で決める。枠が読み込みに失敗したときは移らない。
-const productIndexRoute = createRoute({
-  getParentRoute: () => productRoute,
-  path: "/",
-  loader: async ({ params, parentMatchPromise }) => {
-    const tab = bareRedirectTab(await parentMatchPromise, params.id);
-    if (tab === undefined) return;
-    throw redirect({
-      to:
-        tab === "attention" ? "/products/$id/attention" : "/products/$id/auto",
-      params,
-      replace: true,
-    });
-  },
-});
-
-// 要対応、自動、保留のタブ。枠が読んだ一覧から、そのプロダクトの、そのタブの項目を並べる。
-function useProductOpenProps(): OpenTabProps {
-  const { product, items, doneCount } =
-    productRoute.useLoaderData<typeof router>();
-  const { factory } = rootRoute.useLoaderData<typeof router>();
-  // 機能どうしは import しないので、ファクトリーの状態から直しの上限と自動進行の入切だけを取り出して渡す。
-  return {
-    items,
-    firstRun: isFirstRun(tabCounts(items, product.id), doneCount),
-    products: [],
-    productId: product.id,
-    fixLimit: factory?.fixLimit,
-    factory: sectionFactory(factory),
-  };
-}
-
-const {
-  attention: productAttentionItemsRoute,
-  auto: productAutoItemsRoute,
-  held: productHeldItemsRoute,
-} = createOpenTabRoutes(productRoute, useProductOpenProps);
-
-const loadProductDoneItems = reloadSafe(
+const loadProductHistoryItems = reloadSafe(
   (query: { limit: number; view: DoneView; productId: string }) =>
     fetchFinishedWorkItems({
       limit: query.limit,
@@ -1257,26 +1154,39 @@ const loadProductDoneItems = reloadSafe(
   (query) => `${query.productId} ${query.limit} ${query.view}`,
 );
 
-const productDoneItemsRoute = createRoute({
-  getParentRoute: () => productRoute,
-  ...DONE_TAB_OPTIONS,
-  loader: ({ params, deps, ...context }) =>
-    loadProductDoneItems({ ...deps, productId: params.id }, context),
-  component: ProductDoneItemsRoute,
+const productHistoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/$id/history",
+  ...HISTORY_OPTIONS,
+  loader: async ({ params, deps, ...context }) => {
+    const [product, list, page] = await Promise.all([
+      loadProduct(params.id, context),
+      loadProductWorkItems(undefined, context),
+      loadProductHistoryItems({ ...deps, productId: params.id }, context),
+    ]);
+    if (product === undefined) throw notFound();
+    return {
+      ...page,
+      product,
+      finishedCount: list.doneCountByProduct[product.id] ?? 0,
+    };
+  },
+  component: ProductHistoryRoute,
 });
 
-function ProductDoneItemsRoute() {
-  const page = productDoneItemsRoute.useLoaderData<typeof router>();
-  const { product, items, doneCount, leftovers } =
-    productRoute.useLoaderData<typeof router>();
-  const { limit, view } = productDoneItemsRoute.useLoaderDeps<typeof router>();
-  const navigate = productDoneItemsRoute.useNavigate();
+function ProductHistoryRoute() {
+  const { product, items, hasMore, finishedCount } =
+    productHistoryRoute.useLoaderData<typeof router>();
+  const { limit, view } = productHistoryRoute.useLoaderDeps<typeof router>();
+  const navigate = productHistoryRoute.useNavigate();
   return (
-    <DoneWorkItems
-      items={page.items}
-      leftovers={leftovers}
-      firstRun={isFirstRun(tabCounts(items, product.id), doneCount)}
-      finishedCount={doneCount}
+    <HistoryPage
+      // ほかのプロダクトの履歴へ移ったときに、行が出入りする動きと、空だったかの判定を持ち越さないよう、作り直す。
+      key={product.id}
+      title={productHistoryTitle(product.name)}
+      back={{ title: product.name, href: `/products/${product.id}` }}
+      items={items}
+      finishedCount={finishedCount}
       products={[]}
       inProduct
       view={view}
@@ -1287,7 +1197,7 @@ function ProductDoneItemsRoute() {
         });
       }}
       limit={limit}
-      hasMore={page.hasMore}
+      hasMore={hasMore}
       onShowMore={(next) => {
         void navigate({
           ...IN_PLACE_NAVIGATION,
@@ -1355,13 +1265,10 @@ function ProductSettingsRoute() {
 }
 
 const routeTree = rootRoute.addChildren([
-  workItemsRoute.addChildren([
-    workItemsIndexRoute,
-    attentionItemsRoute,
-    autoItemsRoute,
-    heldItemsRoute,
-    doneItemsRoute,
-  ]),
+  workItemsRoute,
+  historyRoute,
+  ...oldListRoutes,
+  oldHistoryRoute,
   workItemRoute.addChildren([
     workItemDescriptionRoute,
     workItemResultRoute,
@@ -1388,13 +1295,10 @@ const routeTree = rootRoute.addChildren([
     settingsNotificationsRoute,
     settingsMcpRoute,
   ]),
-  productRoute.addChildren([
-    productIndexRoute,
-    productAttentionItemsRoute,
-    productAutoItemsRoute,
-    productHeldItemsRoute,
-    productDoneItemsRoute,
-  ]),
+  productRoute,
+  productHistoryRoute,
+  ...oldProductListRoutes,
+  oldProductHistoryRoute,
   productSettingsRoute,
 ]);
 

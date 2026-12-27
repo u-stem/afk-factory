@@ -1,4 +1,5 @@
-import { type ListTab, type TabItem, tabOfItem } from "@/client/lib/list-tabs";
+import type { SectionItem } from "@/client/features/work-items/lib/detail-section-item";
+import { type SectionId, sectionOf } from "@/shared/work-item-sections";
 
 /**
  * 状態のラベルの強さ。色ではなく、塗りで分ける(docs/ui/principles.md の「色」)。
@@ -9,21 +10,29 @@ import { type ListTab, type TabItem, tabOfItem } from "@/client/lib/list-tabs";
  */
 export type StatusTone = "call" | "live" | "quiet";
 
-const TONE_OF_TAB = {
-  attention: "call",
-  auto: "live",
-  held: "quiet",
-  done: "quiet",
-} as const satisfies Record<ListTab, StatusTone>;
+const TONE_OF_SECTION = {
+  awaiting_input: "call",
+  failed: "call",
+  in_review: "call",
+  paused: "call",
+  // この2つの区切りには、人が決める項目だけが入る(`sectionOf`)。待つだけの項目は、結果待ちに入る。
+  merge_checking: "call",
+  awaiting_children: "call",
+  running: "live",
+  waiting: "live",
+  todo: "live",
+  scheduled: "live",
+  on_hold: "quiet",
+} as const satisfies Record<SectionId, StatusTone>;
 
 /**
  * 状態のラベルの強さを決める。
  *
  * 状態の名前だけでは決めない。同じ「確認待ち」でも、指摘の修正を待っている間は、人の出番ではないため。
- * 人の出番かは、一覧のタブと同じ決め方にする(`tabOfItem`)。一覧の「要対応」とラベルが、食い違わないようにするため。
  *
- * @param item 項目が並ぶタブを決める材料。
+ * @param item 次に動くのが誰かを決める材料。
  */
-export function statusToneOf(item: TabItem): StatusTone {
-  return TONE_OF_TAB[tabOfItem(item)];
+export function statusToneOf(item: SectionItem): StatusTone {
+  const section = sectionOf(item);
+  return section === undefined ? "quiet" : TONE_OF_SECTION[section];
 }

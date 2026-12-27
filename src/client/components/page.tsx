@@ -12,10 +12,19 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
 import type { ScreenLink } from "@/client/lib/back-target";
 import { cn } from "@/client/lib/utils";
 
+// `aside` か `wide` のある画面も、左端はほかの画面の枠(max-w-4xl、56rem)にそろえ、右へだけ広げる。画面を移っても、見出しの左端が動かないようにするため。
+// 66rem は、本文の列が 41.5rem(664px)になる幅である。決め方は docs/ui/detail.md の「本文の幅」にある。
+// 左の余白を持つので、幅は指定せず、残りに合わせる。`w-full` を付けると、余白の分だけ右へはみ出す。
+function frameClassName(extended: boolean): string {
+  return extended
+    ? "ml-[max(0px,calc((100%-56rem)/2))] max-w-[66rem]"
+    : "mx-auto w-full max-w-4xl";
+}
+
 /**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
  *
- * 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。`aside` のある画面だけは、左端をそのままに、右へ広げる。
+ * 読みやすい幅に収めた列を中央に置き、広い画面で片側だけが空かないようにする。`aside` か `wide` のある画面だけは、左端をそのままに、右へ広げる。
  * 見出しは、文節の切れ目でだけ改行する。
  * 中の行の組み方は、サイドバーの開閉で変わる本文の幅に合わせられるよう、コンテナクエリの基準にする。
  *
@@ -45,6 +54,7 @@ import { cn } from "@/client/lib/utils";
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
  * @param pinsHeader 上の帯を、画面の上に留めるか。`back` のある画面だけで使う。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
+ * @param wide `aside` のある画面と同じだけ、右へ広げるか。横に列の多い一覧で使う。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
  * @param children 見出しより下の本文。`aside` があるときは、上の余白を `Page` が付けるので、`children` の側では付けない。
@@ -56,6 +66,7 @@ export function Page({
   titleNote,
   pinsHeader = false,
   aside,
+  wide = false,
   toolbar,
   tabs,
   commands,
@@ -67,6 +78,7 @@ export function Page({
   titleNote?: ReactNode;
   pinsHeader?: boolean;
   aside?: ReactNode;
+  wide?: boolean;
   toolbar?: ReactNode;
   tabs?: ReactNode;
   commands?: PageCommandGroup | undefined;
@@ -78,15 +90,10 @@ export function Page({
   useProvidePageCommands(commands);
 
   return (
-    // `aside` のある画面も、左端はほかの画面の枠(max-w-4xl、56rem)にそろえ、右へだけ広げる。画面を移っても、見出しの左端が動かないようにするため。
-    // 66rem は、本文の列が 41.5rem(664px)になる幅である。決め方は docs/ui/detail.md の「本文の幅」にある。
-    // 左の余白を持つので、幅は指定せず、残りに合わせる。`w-full` を付けると、余白の分だけ右へはみ出す。
     <div
       className={cn(
         "@container px-5 pt-2 pb-12 md:px-12",
-        aside === undefined
-          ? "mx-auto w-full max-w-4xl"
-          : "ml-[max(0px,calc((100%-56rem)/2))] max-w-[66rem]",
+        frameClassName(wide || aside !== undefined),
       )}
     >
       {/* 置き場がまだ無い描画でも、「戻る」と操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}

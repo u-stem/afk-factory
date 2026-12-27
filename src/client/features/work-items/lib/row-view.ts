@@ -1,0 +1,207 @@
+import { type LinkOptions, linkOptions } from "@tanstack/react-router";
+
+import {
+  type NextAction,
+  nextActionOf,
+} from "@/client/features/work-items/lib/next-action";
+import { rowReasonOf } from "@/client/features/work-items/lib/row-reason";
+import { rowTarget } from "@/client/features/work-items/lib/row-target";
+import type { LeftoverIssue, WorkItemSummary } from "@/shared/api-types";
+import { LEFTOVER_STATE_TITLES } from "@/shared/issue-leftover-text";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
+import type { WorkRow, WorkSectionId } from "@/shared/work-rows";
+import {
+  type WorkState,
+  type WorkStateMark,
+  workStateOf,
+} from "@/shared/work-state";
+
+/** 行に出す状態。終わっていない項目の状態(`WorkState`)に、終わったサブ項目の「完了」と、中止を足したもの。 */
+export type RowState = {
+  readonly mark: WorkStateMark | "done" | "canceled";
+  readonly label: string;
+};
+
+/** 一覧と履歴の行に出すもの。部品は、これを描くだけである。 */
+export type RowView = {
+  /** 行を見分ける ID。項目の ID である。 */
+  readonly id: string;
+  readonly number: number;
+  readonly title: string;
+  readonly productId: string | null;
+  readonly link: LinkOptions;
+  /** サブ項目だけの行に添える、親の題。 */
+  readonly parentTitle: string | undefined;
+  readonly state: RowState | undefined;
+  /** 親の、サブ項目の進み具合。あれば、状態の代わりに出す。 */
+  readonly progress: { readonly done: number; readonly total: number } | null;
+  readonly reason: string | undefined;
+  /** これから来る開始日時の文。 */
+  readonly starts: string | undefined;
+  readonly action: NextAction | undefined;
+  /** 親の下に、初めから出すサブ項目。 */
+  readonly children: readonly RowView[];
+  /** 親を開いたときに出す、サブ項目のすべて。親でなければ空。 */
+  readonly allChildren: readonly RowView[];
+};
+
+const FINISHED_STATES: ReadonlyMap<string, RowState> = new Map([
+  ["done", { mark: "done", label: STATUS_LABELS.done }],
+  ["canceled", { mark: "canceled", label: STATUS_LABELS.canceled }],
+] as const);
+
+const NEXT_CHILD: RowState = { mark: "waiting", label: STATUS_LABELS.todo };
+
+function runsLink(id: string): LinkOptions {
+  return linkOptions({ to: "/items/$id/runs", params: { id } });
+}
+
+const EMPTY_PARTS = {
+  parentTitle: undefined,
+  state: undefined,
+  progress: null,
+  reason: undefined,
+  starts: undefined,
+  action: undefined,
+  children: [],
+  allChildren: [],
+} as const satisfies Partial<RowView>;
+
+/** 終わっていない項目の行を決めるのに使う、一覧のほかの項目と時刻。 */
+type RowContext = {
+  /** 終わっていない項目を、ID から引く表。親を開いたときの、サブ項目の状態に使う。 */
+  readonly items: ReadonlyMap<string, WorkItemSummary>;
+  readonly now: number;
+  /** 直しの上限(`直し 1/2` の分母)。分からなければ undefined。 */
+  readonly fixLimit: number | undefined;
+};
+
+// 親の下に並べるサブ項目の行。どの項目の一部かは、並びが言う。
+function childView(child: WorkItemSummary, context: RowContext): RowView {
+  const state: WorkState | undefined = workStateOf(child, {
+    fixLimit: context.fixLimit,
+  });
+  return {
+    ...EMPTY_PARTS,
+    id: child.id,
+    number: child.number,
+    title: child.title,
+    productId: child.productId,
+    link: rowTarget(child),
+    state: state ?? (child.status === "todo" ? NEXT_CHILD : undefined),
+    ...reasonParts(child, context),
+    action: nextActionOf(child),
+  };
+}
+
+function reasonParts(
+  item: WorkItemSummary,
+  { now }: RowContext,
+): Pick<RowView, "reason" | "starts"> {
+  const { text, starts } = rowReasonOf(item, now);
+  return { reason: text, starts };
+}
+
+// 親を開いたときの、サブ項目のすべて。終わったものは一覧にないので、親が持つリンクから作る。
+function allChildrenOf(
+  parent: WorkItemSummary,
+  context: RowContext,
+): readonly RowView[] {
+  return (parent.children ?? []).map((link) => {
+    const open = context.items.get(link.id);
+    return open === undefined
+      ? {
+          ...EMPTY_PARTS,
+          id: link.id,
+          number: link.number,
+          title: link.title,
+          productId: parent.productId,
+          link: runsLink(link.id),
+          state: FINISHED_STATES.get(link.status),
+        }
+      : childView(open, context);
+  });
+}
+
+/**
+ * 終わっていない仕事の行に出すものを決める。
+ *
+ * 要対応の行は、レビューか監査が番を引き受けていれば、その結果へ移る。次にすることが、そこにあるためである。
+ *
+ * @param row 仕事の行(`workListOf`)。
+ * @param section 行が並ぶ区切り。監査が動いている、終わった仕事なら `finished`。
+ * @param context 一覧のほかの項目と時刻。
+ */
+export function openRowView(
+  { work, item, parent, children }: WorkRow<WorkItemSummary>,
+  section: WorkSectionId | "finished",
+  context: RowContext,
+): RowView {
+  const attached = work.id !== item.id;
+  const { childrenProgress: progress } = item;
+  return {
+    id: work.id,
+    number: work.number,
+    title: work.title,
+    productId: work.productId,
+    link: section === "finished" ? runsLink(work.id) : rowTarget(item),
+    parentTitle: parent?.title,
+    state: workStateOf(item, { fixLimit: context.fixLimit, attached }),
+    progress: progress === null ? null : pickProgress(progress),
+    // 待つだけの親の、失敗したサブ項目は、要対応に並ぶ。親の行では、もう一度言わない。
+    ...(progress !== null && section !== "turn"
+      ? { reason: undefined, starts: undefined }
+      : reasonParts(item, context)),
+    action:
+      section === "turn" || section === "todo" ? nextActionOf(item) : undefined,
+    children: children.map((child) => childView(child.item, context)),
+    allChildren: allChildrenOf(item, context),
+  };
+}
+
+function pickProgress({
+  done,
+  total,
+}: {
+  readonly done: number;
+  readonly total: number;
+}): RowView["progress"] {
+  return { done, total };
+}
+
+/**
+ * 終わった項目の行に出すものを決める。
+ *
+ * @param item 終わった項目。中止だけを、状態として出す。完了は、いつもの終わり方なので言わない。
+ */
+export function finishedRowView(item: WorkItemSummary): RowView {
+  return {
+    ...EMPTY_PARTS,
+    id: item.id,
+    number: item.number,
+    title: item.title,
+    productId: item.productId,
+    link: rowTarget(item),
+    parentTitle: item.parent?.title,
+    state:
+      item.status === "canceled" ? FINISHED_STATES.get("canceled") : undefined,
+  };
+}
+
+/**
+ * 元の Issue が残っている、終わった項目の行に出すものを決める。要対応の末尾に並べる。
+ *
+ * @param item 元の Issue が残っている項目。
+ */
+export function leftoverRowView(item: LeftoverIssue): RowView {
+  return {
+    ...EMPTY_PARTS,
+    id: item.id,
+    number: item.number,
+    title: item.title,
+    productId: item.productId,
+    link: runsLink(item.id),
+    reason: LEFTOVER_STATE_TITLES[item.issueLeftover.state],
+    action: { label: "残すか選ぶ", target: { kind: "item" } },
+  };
+}

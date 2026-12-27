@@ -5,7 +5,7 @@ import { QuietTooltip } from "@/client/components/quiet-tooltip";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { StatusBadge } from "@/client/features/work-items/components/status-badge";
-import { detailTabItemOf } from "@/client/features/work-items/lib/detail-tab-item";
+import { detailSectionItemOf } from "@/client/features/work-items/lib/detail-section-item";
 import { statusToneOf } from "@/client/features/work-items/lib/status-tone";
 import type { RunProgressNote } from "@/shared/run-labels";
 import { ATTRIBUTE_LABELS } from "@/shared/work-item-labels";
@@ -98,7 +98,7 @@ export function DetailTitleNote({
       <ItemPath item={item} />
       <StatusBadge
         status={item.status}
-        tone={statusToneOf(detailTabItemOf(item))}
+        tone={statusToneOf(detailSectionItemOf(item))}
       />
       {progress !== undefined && (
         <span className="tabular-nums">

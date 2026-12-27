@@ -1,4 +1,4 @@
-import { tabPath } from "@/client/lib/list-tabs";
+import { listPath } from "@/client/lib/list-paths";
 import { scheduledCheckPath } from "@/client/lib/scheduled-checks-path";
 import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 import { type AttentionEntry, attentionText } from "@/shared/attention-text";
@@ -36,7 +36,7 @@ function itemResultPath(workItemId: string): string {
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
  * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題と元の Issue の変化とマージの後の問題なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
- * PR の確認待ちの上限なら一覧の要対応のタブ、止まった定期の確認なら定期の確認の画面のその行、内部エラーの急増なら統計の「失敗」のタブ、ほかはホーム。
+ * PR の確認待ちの上限なら作業項目の一覧、止まった定期の確認なら定期の確認の画面のその行、内部エラーの急増なら統計の「失敗」のタブ、ほかはホーム。
  *
  * @param entry 人の出番の1件。
  * @returns 通知の文、添える内容、`tag`、行き先。
@@ -54,7 +54,7 @@ function urlOf(entry: AttentionEntry): string {
       ? "/settings/agent"
       : "/";
   }
-  if (entry.kind === "review_backlog") return tabPath("attention");
+  if (entry.kind === "review_backlog") return listPath("open");
   if (entry.kind === "scheduled_check_stopped") {
     return scheduledCheckPath(entry);
   }

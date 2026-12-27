@@ -1,9 +1,9 @@
-// 「おかえり」の要約の「あなたの番」(`humanTurnOf`)が、画面の「要対応」のタブ(`tabOfItem`)と、
+// 「おかえり」の要約の「あなたの番」(`humanTurnOf`)が、詳細の状態のラベルの強さ(`statusToneOf`)と、
 // 通知の元の「人の出番」(`Attention`)から、食い違わないことを確かめる。
 // 画面の決め方と、サーバーの決め方を、別々に持つので、ここで突き合わせる。
 import { describe, expect, test } from "bun:test";
 
-import { tabOfItem } from "@/client/lib/list-tabs";
+import { statusToneOf } from "@/client/features/work-items/lib/status-tone";
 import type { Attention } from "@/server/application/attention";
 import { FINDING_FIX_WAITS } from "@/server/domain/finding-fix-status";
 import { humanTurnOf, type HumanTurnSource } from "@/server/domain/human-turn";
@@ -81,7 +81,7 @@ function allSources(): readonly HumanTurnSource[] {
   return sources;
 }
 
-describe("a human turn and the attention tab", () => {
+describe("a human turn and the label of the status", () => {
   const turns = allSources().filter((item) => humanTurnOf(item) !== null);
 
   test("covers every status that can be a turn", () => {
@@ -97,12 +97,12 @@ describe("a human turn and the attention tab", () => {
     );
   });
 
-  test("never makes a turn of an item outside the attention tab", () => {
-    const outside = turns.filter(
-      (item) => tabOfItem({ ...item, childrenProgress: null }) !== "attention",
+  test("never makes a turn of an item whose label does not call the person", () => {
+    const quiet = turns.filter(
+      (item) => statusToneOf({ ...item, childrenProgress: null }) !== "call",
     );
 
-    expect(outside).toEqual([]);
+    expect(quiet).toEqual([]);
   });
 
   test("never makes a turn of a pull request that the factory moves", () => {
@@ -114,12 +114,12 @@ describe("a human turn and the attention tab", () => {
   });
 
   // PR の確認待ちは、どちらの向きにも食い違わない。違ってよい場面は、今はない。
-  // ほかの状態は、「要対応」にあっても人の番でないものがある(答えた後の入力待ちなど)ので、上の片方の向きだけを確かめる。
-  test("makes a turn of a pull request exactly when it is in the attention tab", () => {
+  // ほかの状態は、ラベルが人を呼んでも、人の番でないものがある(答えた後の入力待ちなど)ので、上の片方の向きだけを確かめる。
+  test("makes a turn of a pull request exactly when its label calls the person", () => {
     const different = allSources().filter(
       (item) =>
         item.status === "in_review" &&
-        (tabOfItem({ ...item, childrenProgress: null }) === "attention") !==
+        (statusToneOf({ ...item, childrenProgress: null }) === "call") !==
           (humanTurnOf(item) !== null),
     );
 

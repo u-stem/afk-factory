@@ -1,13 +1,12 @@
-// 詳細の「戻る」の行き先のタブと、一覧で項目が並ぶタブが、同じになることを確かめる。
+// 詳細の材料と一覧の材料から、次に動くのが誰かが、同じに決まることを確かめる。
 // 一覧はマージの後の問題を、詳細は CI の様子を、サーバーから受け取るので、サーバーの決め方から両方を作って突き合わせる。
 import { describe, expect, test } from "bun:test";
 
-import { detailTabItemOf } from "@/client/features/work-items/lib/detail-tab-item";
 import {
-  listPathOfItem,
-  type TabItem,
-  tabOfItem,
-} from "@/client/lib/list-tabs";
+  detailSectionItemOf,
+  type SectionItem,
+} from "@/client/features/work-items/lib/detail-section-item";
+import { statusToneOf } from "@/client/features/work-items/lib/status-tone";
 import {
   POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
   postMergeDetailStateOf,
@@ -21,6 +20,7 @@ import {
   childrenProgressOf,
   type ChildState,
 } from "@/server/domain/work-item-split";
+import { sectionOf } from "@/shared/work-item-sections";
 
 const MERGED_AT = new Date("2026-12-20T00:00:00.000Z");
 const SOON = new Date(MERGED_AT.getTime() + 1);
@@ -28,7 +28,7 @@ const LATE = new Date(
   MERGED_AT.getTime() + POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
 );
 
-type DetailItem = Parameters<typeof detailTabItemOf>[0];
+type DetailItem = Parameters<typeof detailSectionItemOf>[0];
 
 const NO_WAIT = { findingFixWait: null, factoryWait: null } as const;
 
@@ -38,7 +38,7 @@ function mergedItem(
   ci: Parameters<typeof postMergeProblemOf>[0]["ci"],
   now: Date,
   watched: boolean,
-): { list: TabItem; detail: DetailItem } {
+): { list: SectionItem; detail: DetailItem } {
   const merge = { status, ci, mergedAt: MERGED_AT };
   const common = { ...NO_WAIT, status, childrenProgress: null };
   return {
@@ -54,7 +54,7 @@ function mergedItem(
 function parentItem(
   status: WorkItemStatus,
   children: readonly ChildState[],
-): { list: TabItem; detail: DetailItem } {
+): { list: SectionItem; detail: DetailItem } {
   const progress = childrenProgressOf(children);
   const common = { ...NO_WAIT, status };
   return {
@@ -67,18 +67,18 @@ function parentItem(
   };
 }
 
-describe("the tab that the detail goes back to", () => {
+describe("the one who moves next in the detail", () => {
   test.each([
     ["failed", SOON, true],
     ["failed", SOON, false],
     [null, LATE, true],
   ] as const)(
-    "is the attention tab of the list when the CI after the merge is %p at %p (watched: %p)",
+    "is the person, as in the list, when the CI after the merge is %p at %p (watched: %p)",
     (ci, now, watched) => {
       const { list, detail } = mergedItem("merge_checking", ci, now, watched);
 
-      expect(tabOfItem(list)).toBe("attention");
-      expect(listPathOfItem(detailTabItemOf(detail))).toBe("/attention");
+      expect(statusToneOf(list)).toBe("call");
+      expect(statusToneOf(detailSectionItemOf(detail))).toBe("call");
     },
   );
 
@@ -87,17 +87,17 @@ describe("the tab that the detail goes back to", () => {
     { status: "canceled", deleted: false },
     { status: "todo", deleted: true },
   ] as const)(
-    "is the attention tab of the list for a parent with the child %p",
+    "is the person, as in the list, for a parent with the child %p",
     (child) => {
       const { list, detail } = parentItem("awaiting_children", [child]);
 
-      expect(tabOfItem(list)).toBe("attention");
-      expect(listPathOfItem(detailTabItemOf(detail))).toBe("/attention");
+      expect(statusToneOf(list)).toBe("call");
+      expect(statusToneOf(detailSectionItemOf(detail))).toBe("call");
     },
   );
 
   test.each(WORK_ITEM_STATUSES)(
-    "is the tab of the list for every merge and every child of a %s item",
+    "is the same as in the list for every merge and every child of a %s item",
     (status) => {
       const items = [
         ...([null, "passed", "failed", "none"] as const).flatMap((ci) =>
@@ -115,29 +115,29 @@ describe("the tab that the detail goes back to", () => {
       ];
 
       expect(
-        items.map(({ detail }) => tabOfItem(detailTabItemOf(detail))),
-      ).toEqual(items.map(({ list }) => tabOfItem(list)));
+        items.map(({ detail }) => sectionOf(detailSectionItemOf(detail))),
+      ).toEqual(items.map(({ list }) => sectionOf(list)));
     },
   );
 
-  test("is the auto tab while the item waits for a fix or a review", () => {
+  test("is the factory while the item waits for a fix or a review", () => {
     const base = { postMerge: null, childrenProgress: null, ...NO_WAIT };
 
     expect([
-      tabOfItem(
-        detailTabItemOf({
+      statusToneOf(
+        detailSectionItemOf({
           ...base,
           status: "reported",
           findingFixWait: "fix_running",
         }),
       ),
-      tabOfItem(
-        detailTabItemOf({
+      statusToneOf(
+        detailSectionItemOf({
           ...base,
           status: "in_review",
           factoryWait: { reason: "reviewing", reviewNumber: 125 },
         }),
       ),
-    ]).toEqual(["auto", "auto"]);
+    ]).toEqual(["live", "live"]);
   });
 });

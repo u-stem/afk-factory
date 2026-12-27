@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import {
   afterIdOf,
   EMPTY_SAVE_QUEUE,
@@ -15,10 +14,11 @@ import {
   type SaveQueue,
   startsReorderDrag,
   stepSaveQueue,
-  todoRanks,
   weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
+import type { WorkListItem } from "@/shared/work-rows";
 
+const ANY = () => true;
 const NOW = Date.parse("2026-12-22T00:00:00.000Z");
 const LATER = "2026-12-24T08:00:00.000Z";
 
@@ -127,19 +127,33 @@ describe("weaveVisibleOrder", () => {
       ["a", "x", "y", "c", "b"],
     ],
   ])("places the moved item %s", (_case, visible, id, expected) => {
-    expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(expected);
+    expect(weaveVisibleOrder(ORDER, visible, id, ANY)).toEqual(expected);
   });
 
-  test("matches the visible order when every item is visible", () => {
-    expect(weaveVisibleOrder(["a", "b", "c"], ["b", "a", "c"], "b")).toEqual([
+  test("goes before the hidden parts of work in progress when moved to the top", () => {
+    expect(weaveVisibleOrder(["r", "a", "b"], ["b", "a"], "b", ANY)).toEqual([
       "b",
+      "r",
       "a",
-      "c",
     ]);
   });
 
+  test("goes before every item of the product, and keeps the other products in place, when moved to the top of a product", () => {
+    const inProduct = (id: string) => id !== "x";
+
+    expect(
+      weaveVisibleOrder(["x", "r", "a", "b"], ["b", "a"], "b", inProduct),
+    ).toEqual(["x", "b", "r", "a"]);
+  });
+
+  test("matches the visible order when every item is visible", () => {
+    expect(
+      weaveVisibleOrder(["a", "b", "c"], ["b", "a", "c"], "b", ANY),
+    ).toEqual(["b", "a", "c"]);
+  });
+
   test("skips a visible item above it that is missing from the order", () => {
-    expect(weaveVisibleOrder(ORDER, ["z", "c", "a", "b"], "c")).toEqual([
+    expect(weaveVisibleOrder(ORDER, ["z", "c", "a", "b"], "c", ANY)).toEqual([
       "c",
       "a",
       "x",
@@ -154,7 +168,7 @@ describe("weaveVisibleOrder", () => {
     ["no other item is visible", ["a"], "a"],
     ["the visible neighbors are missing from the order", ["z", "a", "w"], "a"],
   ])("keeps the order when %s", (_case, visible, id) => {
-    expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(ORDER);
+    expect(weaveVisibleOrder(ORDER, visible, id, ANY)).toEqual(ORDER);
   });
 });
 
@@ -175,146 +189,67 @@ describe("weaveVisibleOrder across rows that are not todo", () => {
   ])(
     "keeps the other rows in place when moving %s",
     (_case, visible, id, expected) => {
-      expect(weaveVisibleOrder(ORDER, visible, id)).toEqual(expected);
+      expect(weaveVisibleOrder(ORDER, visible, id, ANY)).toEqual(expected);
     },
   );
 });
 
 describe("reorderableIds", () => {
-  const ITEMS = new Map<
-    string,
-    { readonly status: WorkItemStatus; readonly productId: string | null }
-  >([
-    ["a", { status: "todo", productId: "p" }],
-    ["r", { status: "running", productId: "p" }],
-    ["b", { status: "todo", productId: "q" }],
-    ["f", { status: "failed", productId: "p" }],
-    ["c", { status: "todo", productId: null }],
-    ["d", { status: "done", productId: "p" }],
-  ]);
-  const ORDER = ["a", "r", "b", "f", "c", "d"];
-
-  test("keeps only todo items when not narrowed to a product", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined, NOW, true)).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
-  });
-
-  test("keeps only the todo items of the product", () => {
-    expect(reorderableIds(ORDER, ITEMS, "p", NOW, true)).toEqual(["a"]);
-  });
-
-  test("skips IDs that are not in the items", () => {
-    expect(reorderableIds(["z", "a"], ITEMS, undefined, NOW, true)).toEqual([
-      "a",
-    ]);
-  });
-});
-
-describe("an item that waits for its start time", () => {
+  const item = (
+    id: string,
+    overrides: Partial<WorkListItem> = {},
+  ): readonly [string, WorkListItem] => [
+    id,
+    {
+      id,
+      number: 1,
+      title: id,
+      productId: null,
+      kind: "feature",
+      status: "todo",
+      run: null,
+      turn: null,
+      parent: null,
+      origin: null,
+      ...overrides,
+    },
+  ];
+  const parent = {
+    id: "parent",
+    number: 1,
+    title: "parent",
+    status: "awaiting_children",
+  } as const;
   const ITEMS = new Map([
-    ["a", { status: "todo", productId: null, startAfter: null }],
-    ["s", { status: "todo", productId: null, startAfter: LATER }],
-    ["b", { status: "todo", productId: null, startAfter: null }],
-  ] as const);
-  const ORDER = ["a", "s", "b"];
-
-  test("is neither reordered nor ranked", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined, NOW, true)).toEqual([
-      "a",
-      "b",
-    ]);
-    expect([...todoRanks(ORDER, ITEMS, NOW, true)]).toEqual([
-      ["a", 1],
-      ["b", 2],
-    ]);
-  });
-
-  test("is reordered and ranked again from its start time", () => {
-    const at = Date.parse(LATER);
-
-    expect(reorderableIds(ORDER, ITEMS, undefined, at, true)).toEqual(ORDER);
-    expect(todoRanks(ORDER, ITEMS, at, true).get("s")).toBe(2);
-  });
-
-  test("keeps its place when the items around it are reordered", () => {
-    expect(weaveVisibleOrder(ORDER, ["b", "a"], "b")).toEqual(["b", "a", "s"]);
-  });
-});
-
-describe("an item that waits for other work or the CI", () => {
-  const itemsWith = (startBlocker: "ci_running" | null) =>
-    new Map([
-      ["a", { status: "todo", productId: null, startBlocker: null }],
-      ["w", { status: "todo", productId: null, startBlocker }],
-      ["b", { status: "todo", productId: null, startBlocker: null }],
-    ] as const);
-  const ORDER = ["a", "w", "b"];
-
-  test("is neither reordered nor ranked", () => {
-    const items = itemsWith("ci_running");
-
-    expect(reorderableIds(ORDER, items, undefined, NOW, true)).toEqual([
-      "a",
-      "b",
-    ]);
-    expect([...todoRanks(ORDER, items, NOW, true)]).toEqual([
-      ["a", 1],
-      ["b", 2],
-    ]);
-  });
-
-  test("is reordered and ranked while auto-run is off", () => {
-    const items = itemsWith("ci_running");
-
-    expect(reorderableIds(ORDER, items, undefined, NOW, false)).toEqual(ORDER);
-    expect(todoRanks(ORDER, items, NOW, false).get("w")).toBe(2);
-  });
-
-  test("returns to its place once the wait is over, after the items around it were reordered", () => {
-    const visible = reorderableIds(
-      ORDER,
-      itemsWith("ci_running"),
-      undefined,
-      NOW,
-      true,
-    );
-    const next = weaveVisibleOrder(ORDER, visible.toReversed(), "b");
-
-    expect(next).toEqual(["b", "a", "w"]);
-    expect(reorderableIds(next, itemsWith(null), undefined, NOW, true)).toEqual(
-      ["b", "a", "w"],
-    );
-  });
-});
-
-describe("todoRanks", () => {
-  const ITEMS = new Map<string, { readonly status: WorkItemStatus }>([
-    ["a", { status: "todo" }],
-    ["r", { status: "running" }],
-    ["b", { status: "todo" }],
-    ["d", { status: "done" }],
-    ["c", { status: "todo" }],
+    item("a", { productId: "p-1" }),
+    item("running", { status: "running" }),
+    item("parent", { status: "awaiting_children" }),
+    item("part", { parent }),
+    item("later", { startAfter: LATER }),
+    item("b"),
   ]);
+  const ORDER = [...ITEMS.keys()];
 
-  test("counts only todo items in the order", () => {
-    const ranks = todoRanks(["r", "a", "d", "b", "c"], ITEMS, NOW, true);
+  test("keeps only the work that has not begun and waits for its turn", () => {
+    expect(reorderableIds(ORDER, ITEMS, undefined, NOW)).toEqual(["a", "b"]);
+  });
 
-    expect([...ranks]).toEqual([
-      ["a", 1],
-      ["b", 2],
-      ["c", 3],
+  test("keeps only the work of the product", () => {
+    expect(reorderableIds(ORDER, ITEMS, "p-1", NOW)).toEqual(["a"]);
+  });
+
+  test("puts an item back in its place when its start time comes", () => {
+    expect(reorderableIds(ORDER, ITEMS, undefined, Date.parse(LATER))).toEqual([
+      "a",
+      "later",
+      "b",
     ]);
   });
 
-  test("skips IDs that are not in the items", () => {
-    const ranks = todoRanks(["z", "b", "a"], ITEMS, NOW, true);
-
-    expect([...ranks]).toEqual([
-      ["b", 1],
-      ["a", 2],
+  test("follows the order on the screen, and skips the items that are gone", () => {
+    expect(reorderableIds(["b", "gone", "a"], ITEMS, undefined, NOW)).toEqual([
+      "b",
+      "a",
     ]);
   });
 });
@@ -426,8 +361,8 @@ describe("reorderHint", () => {
 });
 
 describe("movedAnnouncement", () => {
-  test("tells the new rank", () => {
-    expect(movedAnnouncement(3)).toBe("3番目に動かしました。");
+  test("tells the new place in the queue", () => {
+    expect(movedAnnouncement(3)).toBe("着手待ちの3番目に動かしました。");
   });
 });
 
