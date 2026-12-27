@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -26,11 +27,16 @@ const DECLINED: FindingItem = {
   status: "declined",
 };
 
-function html(items: readonly FindingItem[], opened: readonly string[] = []) {
+function html(
+  items: readonly FindingItem[],
+  opened: readonly string[] = [],
+  summed = true,
+) {
   return renderToStaticMarkup(
     <FindingList
       items={items}
       whole="PR 全体"
+      summed={summed}
       opened={new Set(opened)}
       onToggle={() => {}}
     />,
@@ -39,6 +45,15 @@ function html(items: readonly FindingItem[], opened: readonly string[] = []) {
 
 function textOf(markup: string): string {
   return markup.replaceAll(/<[^>]*>/g, "");
+}
+
+// 一覧の要素の木から、行ごとの `onToggle` を集める。
+function rowsOf(node: unknown): (() => void)[] {
+  if (Array.isArray(node)) return node.flatMap(rowsOf);
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  const { onToggle, children } = node.props;
+  if (typeof onToggle === "function") return [() => void onToggle()];
+  return rowsOf(children);
 }
 
 // 読み上げにだけ残した文字を除いた、目に見える文字。
@@ -81,16 +96,54 @@ describe("FindingList", () => {
     ).toContain("返信を止めました");
   });
 
-  test("keeps the status in words for a screen reader when all rows have the same one", () => {
-    expect(html([FIXED])).toMatch(
-      /<span class="sr-only">(?:(?!<\/li>).)*修正済み/,
+  test("keeps the status in words for a screen reader when the heading says it for all rows", () => {
+    expect(textOf(html([DECLINED, { ...DECLINED, key: "c" }]))).toContain(
+      "見送り",
     );
+  });
+
+  test("does not repeat the status in every row when the heading says it", () => {
+    expect(
+      seenTextOf(html([DECLINED, { ...DECLINED, key: "c" }])),
+    ).not.toContain("見送り");
+  });
+
+  test("shows the status of every row that was not fixed when no heading says it", () => {
+    expect(seenTextOf(html([DECLINED], [], false))).toContain("見送り");
   });
 
   test("shows the status in words in the rows that were not fixed when the rows differ", () => {
     expect(seenTextOf(html([FIXED, DECLINED]))).toMatch(
       /^(?!.*修正済み).*見送り/,
     );
+  });
+
+  test("shows a place that has no folder", () => {
+    expect(seenTextOf(html([{ ...FIXED, location: "README.md:3" }]))).toMatch(
+      /README\.md:3$/,
+    );
+  });
+
+  test("reads the whole place as one text", () => {
+    expect(html([FIXED])).toContain(">src/server/cache.ts:12</span>");
+  });
+
+  test("does not cut the place of a row that cannot be opened", () => {
+    expect(html([{ ...FIXED, body: null }])).not.toContain("truncate");
+  });
+
+  test("tells the key of the row that was pressed", () => {
+    const pressed: string[] = [];
+    const list = FindingList({
+      items: [FIXED, DECLINED],
+      whole: "PR 全体",
+      summed: true,
+      opened: new Set(),
+      onToggle: (key) => pressed.push(key),
+    });
+    for (const row of rowsOf(list)) row();
+
+    expect(pressed).toEqual(["a", "b"]);
   });
 
   test("has no column of icons when no row has a status", () => {

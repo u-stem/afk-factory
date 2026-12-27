@@ -6,14 +6,10 @@ import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import {
-  type FindingItem,
-  FindingList,
-} from "@/client/features/work-items/components/finding-list";
-import {
-  findingStatusSummary,
-  replyPostParts,
-  toggled,
-} from "@/client/features/work-items/lib/finding-list";
+  type FindingEntry,
+  RequestFindingsView,
+} from "@/client/features/work-items/components/request-findings-view";
+import { toggled } from "@/client/features/work-items/lib/finding-list";
 import { REQUEST_CONTENT_LABEL } from "@/client/features/work-items/lib/revision";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
@@ -21,8 +17,6 @@ import { REPLY_POST_LINK_LABEL, replyPostLine } from "@/shared/reply-post-text";
 import {
   entrySourceWords,
   entryText,
-  FINDING_SOURCE_LABEL,
-  FINDING_WHOLE_PULL_REQUEST,
   hasGithubEntry,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
@@ -36,7 +30,7 @@ type RequestEntry = QueuedRequest["entries"][number];
 
 // GitHub への返信の投稿の状態を、小さく控えめな1行で出す。色は付けない。
 // 書いたコメントがあれば、その後ろに、新しいタブで開くリンクを添える。リンクは、GitHub が返した同じリポジトリの URL だけである。
-// 返信したスレッドを解決した結果は、レビューの指摘への答えだけが持つので、ここには出さない(`FindingReply`)。
+// 返信したスレッドを解決した結果は、レビューの指摘への答えだけが持つので、ここには出さない(`RequestFindingsView`)。
 function ReplyPostNote({
   post,
   kind,
@@ -109,97 +103,17 @@ function EntrySource({
   );
 }
 
-// 指摘への答えを、行を開いたときの中身にする。答えの全文と、GitHub への投稿の、済んだことの1行を出す。
-// 状態の名前(「修正」など)は付けない。行のアイコンと、一覧の見出しが言うため。
-function FindingReply({
-  reply,
-  done,
-  link,
-}: {
-  reply: NonNullable<RequestEntry["reply"]>;
-  done: readonly string[];
-  link: string | null;
-}) {
-  return (
-    <>
-      <RenderGuard
-        resetKey={reply.body}
-        fallback={
-          <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
-            {reply.body}
-          </p>
-        }
-      >
-        <AgentMarkdown source={reply.body} headingBase={4} size="card" />
-      </RenderGuard>
-      {done.length > 0 && (
-        <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
-          <span>
-            <Phrases text={done.join(" · ")} />
-          </span>
-          {link !== null && (
-            <span className="whitespace-nowrap">
-              <ExternalLink href={link}>{REPLY_POST_LINK_LABEL}</ExternalLink>
-            </span>
-          )}
-        </p>
-      )}
-    </>
-  );
-}
-
-type FindingEntry = RequestEntry & {
-  readonly finding: NonNullable<RequestEntry["finding"]>;
-};
-
-function toFindingItem({ id, finding, reply }: FindingEntry): FindingItem {
-  const { alerts, done, link } = replyPostParts(reply?.post ?? null);
-  return {
-    key: id,
-    title: finding.title,
-    label: finding.label,
-    depth: null,
-    location: finding.location,
-    status: finding.status,
-    alerts,
-    body:
-      reply === null ? null : (
-        <FindingReply reply={reply} done={done} link={link} />
-      ),
-  };
-}
-
-// 修正の実行に頼んだ、レビューの指摘。見出しが、件数と、直し方のまとめを1回だけ言い、下に、1件ずつの行を並べる(`FindingList`)。
-// 開閉の状態は、保存しない。回の中身を畳むと、忘れる(PR 前のレビューの指摘と同じ)。
+// 指摘の一覧の、開閉の状態を持つ。保存はしない。回の中身を畳むと、忘れる(PR 前のレビューの指摘と同じ)。
 function RequestFindings({ entries }: { entries: readonly FindingEntry[] }) {
   const labelId = useId();
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const summary = findingStatusSummary(
-    entries.map(({ finding }) => finding.status),
-  );
   return (
-    <div role="group" aria-labelledby={labelId}>
-      <p
-        id={labelId}
-        className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-[13px]/5"
-      >
-        <span className="font-medium">
-          {FINDING_SOURCE_LABEL}
-          {entries.length}件
-        </span>
-        {summary !== null && (
-          <span className="text-muted-foreground">
-            <Phrases text={summary} />
-          </span>
-        )}
-      </p>
-      <FindingList
-        items={entries.map(toFindingItem)}
-        whole={FINDING_WHOLE_PULL_REQUEST}
-        opened={opened}
-        onToggle={(key) => setOpened((current) => toggled(current, key))}
-      />
-    </div>
+    <RequestFindingsView
+      labelId={labelId}
+      entries={entries}
+      opened={opened}
+      onToggle={(key) => setOpened((current) => toggled(current, key))}
+    />
   );
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   findingStatusSummary,
+  replyCaption,
   replyPostParts,
   splitLocation,
   toggled,
@@ -20,6 +21,19 @@ describe("splitLocation", () => {
   ])("splits %s so that only the folder can be cut", (location, parts) => {
     expect(splitLocation(location)).toEqual(parts);
   });
+});
+
+describe("replyCaption", () => {
+  test("does not repeat the kind that the status says", () => {
+    expect(replyCaption("declined", "decline")).toBeNull();
+  });
+
+  test.each(["failed", "fixing", null] as const)(
+    "names the kind when the status is %s",
+    (status) => {
+      expect(replyCaption(status, "decline")).toBe("見送り");
+    },
+  );
 });
 
 describe("findingStatusSummary", () => {

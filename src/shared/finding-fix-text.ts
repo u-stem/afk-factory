@@ -11,7 +11,7 @@ import type { Metrics, Run, WorkItemSummary } from "@/shared/api-types";
  */
 export type FindingFixStatus = Run["findingFixes"][number]["status"];
 
-/** 指摘の直し方の状態の表示名。結果のタブと `afkctl show` が、指摘の題の横に出す。 */
+/** 指摘の直し方の状態の表示名。結果のタブと、状況のタブの修正の回と、`afkctl show` が、指摘に添える。 */
 export const FINDING_FIX_LABELS = {
   fixing: "修正中",
   fixed: "修正済み",

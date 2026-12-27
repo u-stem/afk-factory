@@ -1,4 +1,4 @@
-import type { ReplyPost } from "@/shared/api-types";
+import type { EntryReplyKind, ReplyPost } from "@/shared/api-types";
 import {
   FINDING_FIX_LABELS,
   type FindingFixStatus,
@@ -9,6 +9,7 @@ import {
   type PrePrFindingFix,
 } from "@/shared/pre-pr-review-text";
 import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
+import { REPLY_KIND_LABELS } from "@/shared/run-labels";
 
 /**
  * 指摘の直し方の状態。PR を出した後に、修正の実行が直した指摘の状態(`FindingFixStatus`)と、
@@ -86,6 +87,29 @@ export function findingStatusSummary(
     .join("、");
 }
 
+// 答えの種類と同じことを言う、直し方の状態。
+const STATUS_OF_REPLY = {
+  fix: "fixed",
+  decline: "declined",
+  answer: "answered",
+} as const satisfies Record<EntryReplyKind, FindingFixStatus>;
+
+/**
+ * 指摘への答えの上に添える、答えの種類の名前を決める。
+ *
+ * 状態が同じことを言うときは、繰り返さない。答えを書いた後に実行が失敗したときなどは、状態だけでは、直したのか見送ったのかが分からないので、名前を出す。
+ *
+ * @param status 指摘の直し方の状態。言えなければ null。
+ * @param kind 答えの種類。
+ * @returns 名前。添えないときは null。
+ */
+export function replyCaption(
+  status: FindingFixStatus | null,
+  kind: EntryReplyKind,
+): string | null {
+  return STATUS_OF_REPLY[kind] === status ? null : REPLY_KIND_LABELS[kind];
+}
+
 /** 指摘への答えの、GitHub への投稿の状態を、出す場所で分けたもの。 */
 type ReplyPostParts = {
   /** 閉じた行でも見せる知らせ。返信できなかったか、スレッドを解決できなかったとき。 */
@@ -102,6 +126,7 @@ type ReplyPostParts = {
  * 済んだことは、開いたときに分かればよい。返信を止めたことなどは、人が見落とさないよう、閉じた行に出す。
  *
  * @param post 投稿の記録。まだなければ null。
+ * @returns 閉じた行の知らせと、開いた中身の文とリンク。記録がなければ、どれも空である。
  */
 export function replyPostParts(post: ReplyPost | null): ReplyPostParts {
   if (post === null) return { alerts: [], done: [], link: null };

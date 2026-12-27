@@ -16,8 +16,10 @@ import {
   UnverifiedList,
 } from "@/client/features/work-items/components/review-result-view";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import type { ReviewFinding } from "@/shared/api-types";
 import {
   PRE_PR_REVIEW_WHOLE_TEXT,
+  type PrePrFindingFix,
   prePrFindingFixes,
   prePrReviewLimitPlaceText,
   prePrReviewLine,
@@ -32,9 +34,11 @@ function Caption({ children }: { children: ReactNode }) {
 }
 
 // 報告の指摘を、一覧の行にする。開くと、指摘の本文と、直した結果の文を読める。
-function findingItemsOf(review: PrePrReviewView): readonly FindingItem[] {
-  const fixes = prePrFindingFixes(review.fix);
-  return (review.report?.findings ?? []).map((finding, index) => {
+function findingItemsOf(
+  findings: readonly ReviewFinding[],
+  fixes: readonly PrePrFindingFix[],
+): readonly FindingItem[] {
+  return findings.map((finding, index) => {
     const fix = fixes[index];
     return {
       // 同じ報告からは、いつも同じ並びになるので、位置を鍵にしてよい。
@@ -171,7 +175,11 @@ export function PrePrReviewRow({
                     <Caption>指摘</Caption>
                     <div className="mt-1">
                       <FindingList
-                        items={findingItemsOf(review)}
+                        items={findingItemsOf(
+                          report.findings,
+                          prePrFindingFixes(review.fix),
+                        )}
+                        summed={false}
                         whole={PRE_PR_REVIEW_WHOLE_TEXT}
                         opened={openFindings}
                         onToggle={onToggleFinding}

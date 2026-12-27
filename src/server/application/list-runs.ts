@@ -299,7 +299,7 @@ function gateViewOf<D>(
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
 
 // 依頼が運んだ指摘の、この実行での直し方の状態。後の実行に持ち越した指摘も、ここでは、この実行がどうしたかを言う。
-// 成功した修正の実行は、コミットを push したか、コミットを足さない終わり方(`noCommitEndings`)を持つかの、どちらかである。
+// コミットを足さない終わり方(`noCommitEndings`)のない成功は、push したとみなす。`fixed` になるのは、直したという答えがあるときだけで、その実行は、push したか、この終わり方を持つ。
 function findingStatusesOf(
   request: ChangeRequest,
   run: Pick<Run, "result">,

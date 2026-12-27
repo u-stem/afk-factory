@@ -58,14 +58,19 @@ function StatusMark({ status }: { status: ShownFixStatus | null }) {
 function Place({ location, open }: { location: string; open: boolean }) {
   if (open) return <PathText text={location} />;
   const { folder, file, line } = splitLocation(location);
+  // 読み上げは、分けた3つではなく、場所の全体を1つの文字として読む。
   return (
     <>
+      <span className="sr-only">{location}</span>
       {folder !== "" && (
         // 2文字は、頭の1文字と「…」の幅。これより狭いと「…」が消えて、名前とつながって読める。
-        <span className="min-w-[2ch] truncate">{folder}</span>
+        <span aria-hidden="true" className="min-w-[2ch] truncate">
+          {folder}
+        </span>
       )}
       {/* 縮まない箱にして、フォルダだけを縮ませる。縮む割合の差で分けると、端数の分だけ名前も縮み、名前に「…」が付く。 */}
       <span
+        aria-hidden="true"
         className={cn(
           "flex shrink-0",
           folder === "" ? "max-w-full" : "max-w-[calc(100%-2ch)]",
@@ -104,21 +109,20 @@ const STRONG = "font-medium text-foreground";
 
 // 題の下の行。重さ、確かめた深さ、直し方の状態、場所を、点で区切って並べる。
 // 点は、どの項目の頭にも置き、行の頭の点は、枠の外へ出して隠す。折り返した行の頭や終わりに、点だけが残らないようにするため。
-// 状態の文字を見せるのは、行によって状態が違うときの、修正済みでない行だけである。すべて同じなら、一覧の見出しが1回だけ言う。
+// 状態の文字を見せるかは、`says` が決める(`FindingList`)。
 // 見せないときも、読み上げには残す。アイコンは、読み上げに出ないため。
 function FindingMeta({
   item,
   whole,
   open,
-  mixed,
+  says,
 }: {
   item: FindingItem;
   whole: string;
   open: boolean;
-  mixed: boolean;
+  says: boolean;
 }) {
   const { label, depth, status, location } = item;
-  const says = mixed && status !== "fixed";
   return (
     <span className="mt-0.5 block overflow-x-clip text-xs/[18px] text-muted-foreground">
       <span className="-ml-4 flex flex-wrap">
@@ -159,7 +163,7 @@ function FindingRow({
   item,
   whole,
   marked,
-  mixed,
+  says,
   open,
   onToggle,
 }: {
@@ -167,7 +171,8 @@ function FindingRow({
   whole: string;
   /** 状態のアイコンの列を置くか。 */
   marked: boolean;
-  mixed: boolean;
+  /** 状態を、文字でも見せるか。 */
+  says: boolean;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -184,7 +189,13 @@ function FindingRow({
         <span className="block text-sm/5 text-pretty wrap-anywhere">
           {item.title}
         </span>
-        <FindingMeta item={item} whole={whole} open={open} mixed={mixed} />
+        {/* 押せない行の場所は、開いて全体を読むことができないので、省かない。 */}
+        <FindingMeta
+          item={item}
+          whole={whole}
+          open={open || !expandable}
+          says={says}
+        />
         {item.alerts.map((alert) => (
           <span
             key={alert}
@@ -208,6 +219,9 @@ function FindingRow({
           onClick={onToggle}
           className={cn(
             layout,
+            // 一覧の角の丸みに、輪を切られないよう、端の行の角を、枠の内側に合わせて丸める。
+            "group-first/row:rounded-t-[calc(var(--radius-lg)-1px)]",
+            !open && "group-last/row:rounded-b-[calc(var(--radius-lg)-1px)]",
             "transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent",
           )}
         >
@@ -259,21 +273,25 @@ function FindingRow({
  * 修正の実行に頼んだ指摘(`RequestFindings`)と、PR 前のレビューの指摘(`PrePrReviewRow`)が使う。
  * 指摘を読むのが主役の「レビュー結果」のタブは、字の大きい別の行(`CompactFinding`)を使う。
  * 状態のアイコンの列は、どれか1つでも状態を言えるときだけ置く。
+ * 状態の文字は、修正済みでない行にだけ見せる。どの行も同じ状態で、見出しがそれを言うときは、見せない。
  * 開閉の状態は、呼ぶ側が持つ。
  *
  * @param items 指摘。1件以上。
  * @param whole ファイルに結ばない指摘の、場所の言葉(「PR 全体」か「変更全体」)。
+ * @param summed 一覧の見出しが、状態のまとめを言うか。
  * @param opened 開いている指摘の、`key`。
  * @param onToggle 指摘の行を押したときに、その `key` を渡して呼ぶ。
  */
 export function FindingList({
   items,
   whole,
+  summed,
   opened,
   onToggle,
 }: {
   items: readonly FindingItem[];
   whole: string;
+  summed: boolean;
   opened: ReadonlySet<string>;
   onToggle: (key: string) => void;
 }) {
@@ -281,12 +299,15 @@ export function FindingList({
   return (
     <ol className="overflow-clip rounded-lg border border-border">
       {items.map((item) => (
-        <li key={item.key} className="border-t border-border first:border-t-0">
+        <li
+          key={item.key}
+          className="group/row border-t border-border first:border-t-0"
+        >
           <FindingRow
             item={item}
             whole={whole}
             marked={!(statuses.size === 1 && statuses.has(null))}
-            mixed={statuses.size > 1}
+            says={item.status !== "fixed" && !(summed && statuses.size === 1)}
             open={opened.has(item.key)}
             onToggle={() => onToggle(item.key)}
           />

@@ -171,8 +171,11 @@ function FindingMeta({
   );
 }
 
-// 指摘の本文と、見送った指摘と答えた指摘の下の、修正の実行が書いた文。
-// `headingBase` は、本文の中の見出しの、いちばん上の段。指摘の見出しの、すぐ下の段から始める。
+/**
+ * 指摘の本文と、見送った指摘と答えた指摘の下の、修正の実行が書いた文。
+ *
+ * `headingBase` は、本文の中の見出しの、いちばん上の段。指摘の見出しの、すぐ下の段から始める。
+ */
 export function FindingBody({
   finding,
   fix,
@@ -213,7 +216,12 @@ export function FindingBody({
   );
 }
 
-// 縮めた一覧の行を、押して開けるか。本文か、確かめたことか、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
+/**
+ * 指摘の行を、押して開けるか。本文か、確かめたことか、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
+ *
+ * @param finding 指摘。
+ * @param fix 直し方の状態と文。記録がなければ undefined。
+ */
 export function opensFinding(
   finding: ReviewFinding,
   fix: FindingFix | undefined,
