@@ -10,6 +10,7 @@ import {
 import { Phrases } from "@/client/components/phrases";
 import { useDocumentTitle } from "@/client/hooks/use-document-title";
 import type { ScreenLink } from "@/client/lib/back-target";
+import { cn } from "@/client/lib/utils";
 
 /**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
@@ -20,7 +21,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  *
  * 見出しは、画面を移ったあとに、ほかに受ける要素がなければフォーカスを受け取る。そのため `tabIndex={-1}` を付けている。
  *
- * `aside` を渡すと、広い幅では見出しと本文の右に、幅の決まった欄として並べる。
+ * `aside` を渡すと、広い幅では見出しと本文の右に、幅の決まった欄として並べる。欄の分、枠を右へ広げる。
  * 狭い幅では見出しの下に置き、その下に本文を始める。区切り線は引かない(本文の先頭のタブの下線と2本並ぶため)。
  * 読み上げの順は、どちらの幅でも見出し、`aside`、タブ、本文になる。
  *
@@ -77,8 +78,17 @@ export function Page({
   useProvidePageCommands(commands);
 
   return (
-    // 列の幅は、ほかの画面と同じ枠の中で分ける。画面を移っても、見出しの左端が動かないようにするため。
-    <div className="@container mx-auto w-full max-w-4xl px-5 pt-2 pb-12 md:px-12">
+    // `aside` のある画面も、左端はほかの画面の枠(max-w-4xl、56rem)にそろえ、右へだけ広げる。画面を移っても、見出しの左端が動かないようにするため。
+    // 66rem は、本文の列が 41.5rem(664px)になる幅である。差分の1行に80桁が、横に流さずに入り、日本語の1行が長くなりすぎない所で止める。
+    // 左の余白を持つので、幅は指定せず、残りに合わせる。`w-full` を付けると、余白の分だけ右へはみ出す。
+    <div
+      className={cn(
+        "@container px-5 pt-2 pb-12 md:px-12",
+        aside === undefined
+          ? "mx-auto w-full max-w-4xl"
+          : "ml-[max(0px,calc((100%-56rem)/2))] max-w-[66rem]",
+      )}
+    >
       {/* 置き場がまだ無い描画でも、「戻る」と操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}
       {back !== undefined &&
         startSlot !== null &&
