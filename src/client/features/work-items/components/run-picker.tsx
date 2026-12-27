@@ -42,19 +42,17 @@ export function RunPicker({
 }) {
   const valueId = useId();
   return (
-    <div className="mb-4">
-      <Select value={value} onValueChange={onSelect}>
-        <SelectTrigger size="sm" aria-labelledby={valueId} className="min-w-40">
-          <SelectValue id={valueId} />
-        </SelectTrigger>
-        <SelectContent>
-          {logRunOptions(runs).map((option) => (
-            <SelectItem key={option.id} value={option.id}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <Select value={value} onValueChange={onSelect}>
+      <SelectTrigger size="sm" aria-labelledby={valueId} className="min-w-40">
+        <SelectValue id={valueId} />
+      </SelectTrigger>
+      <SelectContent>
+        {logRunOptions(runs).map((option) => (
+          <SelectItem key={option.id} value={option.id}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

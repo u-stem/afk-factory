@@ -29,7 +29,6 @@ function launch(
   at: string | null = AT,
   label: LaunchLabel | null = null,
   marked = false,
-  claudeCodeVersion: string | null = null,
   launchKey: string | null = null,
 ): WorkLogLine {
   return {
@@ -38,7 +37,6 @@ function launch(
     at,
     label,
     marked,
-    claudeCodeVersion,
     launchKey,
   };
 }
@@ -98,7 +96,6 @@ describe("buildWorkLog", () => {
         id: "e0",
         at: AT,
         label: null,
-        claudeCodeVersion: null,
         launchKey: null,
       },
       { kind: "text", id: "e1", at: AT, text: "a", cut: false, nested: false },
@@ -121,7 +118,6 @@ describe("buildWorkLog", () => {
         id: "e0",
         at: null,
         label: null,
-        claudeCodeVersion: null,
         launchKey: null,
       },
     ]);
@@ -163,81 +159,10 @@ describe("buildWorkLog", () => {
       ]);
     });
 
-    test("takes the version from the system/init that follows a marker", () => {
-      expect(
-        buildWorkLog([
-          launch(AT, "fixing", true),
-          launch("2027-01-01T00:00:00.000Z", null, false, "2.1.348"),
-          text("a"),
-        ]),
-      ).toEqual([
-        {
-          kind: "launch",
-          id: "e0",
-          at: AT,
-          label: "fixing",
-          claudeCodeVersion: "2.1.348",
-          launchKey: null,
-        },
-        expect.objectContaining({ kind: "text" }),
-      ]);
-    });
-
-    test("has no version when the agent never started after the marker", () => {
-      expect(
-        buildWorkLog([launch(AT, "fixing", true), text("a")]),
-      ).toMatchObject([{ kind: "launch", claudeCodeVersion: null }, {}]);
-    });
-
-    test("has no version when the system/init after the marker names none", () => {
-      expect(
-        buildWorkLog([launch(AT, "fixing", true), launch()]),
-      ).toMatchObject([{ kind: "launch", claudeCodeVersion: null }]);
-    });
-
-    test("keeps the version of the system/init that has no marker before it", () => {
-      expect(
-        buildWorkLog([launch(AT, null, false, "2.1.349"), text("a")]),
-      ).toMatchObject([{ kind: "launch", claudeCodeVersion: "2.1.349" }, {}]);
-    });
-
-    test("gives each launch its own version", () => {
-      expect(
-        buildWorkLog([
-          launch(AT, "implementing", true),
-          launch(AT, null, false, "2.1.348"),
-          text("a"),
-          launch(AT, "fixing", true),
-          launch(AT, null, false, "2.1.349"),
-        ]),
-      ).toMatchObject([
-        { kind: "launch", claudeCodeVersion: "2.1.348" },
-        {},
-        { kind: "launch", claudeCodeVersion: "2.1.349" },
-      ]);
-    });
-
-    test("does not give the version of a system/init to a marker that is not right before it", () => {
-      expect(
-        buildWorkLog([
-          launch(AT, "implementing", true),
-          text("a"),
-          launch(AT, null, false, "2.1.349"),
-        ]),
-      ).toMatchObject([
-        { kind: "launch", claudeCodeVersion: null },
-        {},
-        { kind: "launch", claudeCodeVersion: "2.1.349" },
-      ]);
-    });
-
     test("keeps the launch key of the marker through the system/init after it", () => {
       expect(
-        buildWorkLog([
-          launch(AT, "implementing", true, null, "key-1"),
-          launch(AT, null, false, "2.1.348"),
-        ]),
-      ).toMatchObject([{ launchKey: "key-1", claudeCodeVersion: "2.1.348" }]);
+        buildWorkLog([launch(AT, "implementing", true, "key-1"), launch()]),
+      ).toMatchObject([{ launchKey: "key-1" }]);
     });
 
     test("gives a system/init with no marker before it no launch key", () => {

@@ -38,7 +38,6 @@ describe("ranCommandDuring", () => {
     at: null,
     label,
     marked,
-    claudeCodeVersion: null,
     launchKey: null,
   });
   const command = toolUse("Bash", { command: "bun test" });

@@ -305,7 +305,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
  * 起動が使った claude の版(`claudeCodeVersions`)は、実行ごとに添える。画面と `afkctl` が、実行の回に出し、版が変わったことに気づけるようにするため。
  * 動いたモデル(`models`)と、頼んだモデルとの食い違い(`modelMismatch`)と、effort の組(`efforts`)も、同じ理由で、実行ごとに添える。
- * 費用の内訳(`costBreakdown`)も添える。画面と `afkctl` が、実行の回に、工程ごとの費用を出すため。
+ * 費用の内訳(`costBreakdown`)も添える。`afkctl` が、実行の行の下に、工程ごとの費用を出すため。
  * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
  * 設計の反証の記録(`designRefutation`)も添える。画面と `afkctl` が、設計の後に、反論と答えを出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。

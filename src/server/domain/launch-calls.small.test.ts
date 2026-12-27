@@ -51,6 +51,31 @@ describe("summarizeLaunchCalls", () => {
     ).toBe(2);
   });
 
+  describe("the models", () => {
+    test("puts the pair of a model and an effort that cost the most first", () => {
+      expect(
+        summarizeLaunchCalls([
+          request({ model: "claude-haiku-5-5", costUsdMicros: 20 }),
+          request({
+            model: "claude-opus-5-6",
+            effort: "high",
+            costUsdMicros: 500,
+          }),
+        ])?.models,
+      ).toEqual([
+        { model: "claude-opus-5-6", effort: "high" },
+        { model: "claude-haiku-5-5", effort: null },
+      ]);
+    });
+
+    test("leaves out the calls that did not name a model", () => {
+      expect(
+        summarizeLaunchCalls([request({ model: null, effort: "high" })])
+          ?.models,
+      ).toEqual([]);
+    });
+  });
+
   describe("the cost", () => {
     test("adds up the requests, the sub-agents included", () => {
       expect(

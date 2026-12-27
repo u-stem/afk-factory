@@ -11,6 +11,7 @@ type Calls = NonNullable<Extract<WorkLogEntry, { kind: "launch" }>["calls"]>;
 function calls(overrides: Partial<Calls> = {}): Calls {
   return {
     requests: 3,
+    models: [{ model: "claude-opus-5-6", effort: "medium" }],
     failures: [],
     costUsdMicros: 330_000,
     peakContextTokens: 50_000,
@@ -25,7 +26,50 @@ function notesOf(overrides: Partial<Calls>) {
 
 describe("launchCallsViewOf", () => {
   test("shows nothing for a launch without calls", () => {
-    expect(launchCallsViewOf(null)).toEqual({ costText: null, notes: [] });
+    expect(launchCallsViewOf(null)).toEqual({
+      model: null,
+      costText: null,
+      notes: [],
+    });
+  });
+
+  describe("the model", () => {
+    test("is the one that cost the most, with its effort", () => {
+      expect(launchCallsViewOf(calls()).model).toEqual({
+        name: "claude-opus-5-6",
+        effort: "medium",
+      });
+    });
+
+    test("tells that the launch called other models too", () => {
+      expect(
+        launchCallsViewOf(
+          calls({
+            models: [
+              { model: "claude-opus-5-6", effort: "medium" },
+              { model: "claude-haiku-5-5", effort: null },
+            ],
+          }),
+        ).model?.name,
+      ).toBe("claude-opus-5-6 ほか");
+    });
+
+    test("does not call another effort of the same model another model", () => {
+      expect(
+        launchCallsViewOf(
+          calls({
+            models: [
+              { model: "claude-opus-5-6", effort: "high" },
+              { model: "claude-opus-5-6", effort: "medium" },
+            ],
+          }),
+        ).model?.name,
+      ).toBe("claude-opus-5-6");
+    });
+
+    test("is null when no call named a model", () => {
+      expect(launchCallsViewOf(calls({ models: [] })).model).toBeNull();
+    });
   });
 
   describe("the cost", () => {

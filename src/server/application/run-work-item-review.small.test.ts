@@ -2672,7 +2672,6 @@ function commandLogOf(label: LaunchLabel): WorkLogSource {
         at: null,
         label,
         marked: true,
-        claudeCodeVersion: null,
         launchKey: null,
       },
       {

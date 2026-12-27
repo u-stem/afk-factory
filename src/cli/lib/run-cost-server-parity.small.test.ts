@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { costBreakdownRows } from "@/cli/lib/run-cost-text";
 import { type CallTotal, costBreakdownOf } from "@/server/domain/run-cost";
-import { costBreakdownRows } from "@/shared/run-cost-text";
 
-// 費用も effort もない組を落とす決まりは、サーバーと `shared` の2か所にある。
-// 同じ記録を、1つの名前の起動(サーバーが足す)と、表示名が同じ2つの名前の起動(`shared` が足す)に分けて渡し、行が同じになることを確かめる。
-// 行は、どちらも `shared` の決まりを通るので、サーバーだけのずれが隠れる。サーバーが返す組は、行にする前に、直に確かめる。
+// 費用も effort もない組を落とす決まりは、サーバーと `cli` の2か所にある。
+// 同じ記録を、1つの名前の起動(サーバーが足す)と、表示名が同じ2つの名前の起動(`cli` が足す)に分けて渡し、行が同じになることを確かめる。
+// 行は、どちらも `cli` の決まりを通るので、サーバーだけのずれが隠れる。サーバーが返す組は、行にする前に、直に確かめる。
 
 function total(
   model: string | null,

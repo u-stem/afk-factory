@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { costBreakdownRows } from "@/cli/lib/run-cost-text";
 import type { WorkItemKind } from "@/shared/api-types";
-import { costBreakdownRows } from "@/shared/run-cost-text";
 
 type Breakdown = Parameters<typeof costBreakdownRows>[0];
 type Step = Breakdown["steps"][number];

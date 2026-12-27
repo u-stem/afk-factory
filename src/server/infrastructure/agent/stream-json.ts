@@ -23,9 +23,8 @@ const named = z.object({ name: z.string() });
  *
  * 版の形の決まりは、`CLAUDE_CODE_VERSION_PATTERN`(`domain/run-launch.ts`)だけが持つ。
  * 欠けた行と、版の形でない値は、行ごと捨てず null にする。
- * 記録(`run_launches`)と、作業ログの起動の見出しが、同じ決まりで読む。画面の版と、記録の版が食い違わないため。
  */
-export const claudeCodeVersionSchema = z
+const claudeCodeVersionSchema = z
   .string()
   .regex(CLAUDE_CODE_VERSION_PATTERN)
   .nullable()

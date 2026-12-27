@@ -30,7 +30,6 @@ import {
 } from "@/client/features/work-items/components/attempt-request-content";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
-import { RunCostBreakdown } from "@/client/features/work-items/components/run-cost-breakdown";
 import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { RunRecording } from "@/client/features/work-items/components/run-recording";
@@ -42,6 +41,7 @@ import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-reques
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
   attemptFailureOf,
+  attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
@@ -58,7 +58,6 @@ import {
   runStagesOfRun,
   stageProgress,
 } from "@/client/features/work-items/lib/run-stages";
-import { modelAndEffortText } from "@/shared/effort-text";
 import {
   GATE_DOCUMENT_TEXTS,
   GATE_REDO_NOTE_LABEL,
@@ -108,6 +107,37 @@ function restartsFromBeginning(run: Run): boolean {
   );
 }
 
+// 人が、この回に渡したもの。修正の依頼の内容、入力を受けて続けた回の補足、要件か設計をやり直した回の注文。
+function AttemptInput({ run }: { run: Run }) {
+  const continuationNote = continuationNoteOf(run);
+  const redoNote = redoNoteOf(run);
+  return (
+    <>
+      {run.changeRequest !== null && (
+        <div className="pt-3">
+          <RequestContent
+            entries={run.changeRequest.entries}
+            notice={run.changeRequest.notice}
+          />
+        </div>
+      )}
+      {continuationNote !== undefined && (
+        <div className="pt-3">
+          <HumanNote
+            heading={INPUT_REQUEST_TEXTS.noteHeading}
+            note={continuationNote}
+          />
+        </div>
+      )}
+      {redoNote !== undefined && (
+        <div className="pt-3">
+          <HumanNote heading={GATE_REDO_NOTE_LABEL} note={redoNote} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Attempt({
   itemId,
   itemKind,
@@ -151,8 +181,6 @@ export function Attempt({
   const pullRequest = attemptPullRequestOf(run, currentPrUrl);
   const failure = attemptFailureOf(run, newest, itemStatus, stopReasonInBand);
   const expandable = isAttemptExpandable(run, itemKind);
-  const continuationNote = continuationNoteOf(run);
-  const redoNote = redoNoteOf(run);
   const reportNote = attemptReportNote(
     { kind: itemKind, status: itemStatus, rereviewPending },
     runs,
@@ -165,7 +193,7 @@ export function Attempt({
     ...attemptThreadResolveLines(run),
     attemptRiskLine(runs, run.id),
     attemptVersionLine(runs, run.id),
-    modelAndEffortText(run),
+    attemptModelLine(run),
   ].filter((line) => line !== undefined);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
@@ -218,30 +246,7 @@ export function Attempt({
       {/* 進行中の回が成功して開けなくなったときも、中身は高さごと畳む。消えた瞬間に、下の回が跳ばないため。 */}
       <div id={bodyId}>
         <AttemptBody show={expandable && open}>
-          {/* 修正の実行は、頼まれたことを段階の並びの上に出す。 */}
-          {run.changeRequest !== null && (
-            <div className="pb-3">
-              <RequestContent
-                entries={run.changeRequest.entries}
-                notice={run.changeRequest.notice}
-              />
-            </div>
-          )}
-          {/* 入力を受けて続けた回は、人が渡した補足を、段階の並びの上に出す。 */}
-          {continuationNote !== undefined && (
-            <div className="pb-3">
-              <HumanNote
-                heading={INPUT_REQUEST_TEXTS.noteHeading}
-                note={continuationNote}
-              />
-            </div>
-          )}
-          {/* 要件か設計をやり直した回は、人が添えた注文を、段階の並びの上に出す。 */}
-          {redoNote !== undefined && (
-            <div className="pb-3">
-              <HumanNote heading={GATE_REDO_NOTE_LABEL} note={redoNote} />
-            </div>
-          )}
+          {/* 段階の並びは、いつも先頭に置く。頼まれたことが長くても、どこまで進んだかを、見出しのすぐ下で読めるため。 */}
           <RunProgress
             progress={stageProgress(
               run,
@@ -250,37 +255,8 @@ export function Attempt({
             )}
           />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
+          {/* 失敗の理由と、一時停止と中止の文は、止まった段階のすぐ下に置く。ほかの中身を挟むと、どの段階で止まった訳かが、離れて読めなくなるため。 */}
           <AnimatePresence initial={false}>
-            {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
-            {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
-            {recordedDocumentsOf(run, shownDocuments).map((recorded) => (
-              <BodyPart key={recorded.document}>
-                <RunGateDocument
-                  {...recorded}
-                  itemId={itemId}
-                  runId={run.id}
-                  acceptanceCriteria={criteriaOfDesign(runs, run.id)}
-                  now={now}
-                />
-              </BodyPart>
-            ))}
-            {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
-            {run.prePrReviews.length > 0 && (
-              <BodyPart key="pre-pr-review">
-                <PrePrReviews reviews={run.prePrReviews} />
-              </BodyPart>
-            )}
-            {/* 録画は PR を作る直前に録るので、PR 前のレビューの下、後に起きる失敗や一時停止の文の上に置く。 */}
-            {run.recording !== null && (
-              <BodyPart key="recording">
-                <RunRecording
-                  itemId={itemId}
-                  runId={run.id}
-                  attempt={run.attempt}
-                  recording={run.recording}
-                />
-              </BodyPart>
-            )}
             {failure !== undefined && (
               <BodyPart key="failure">
                 <div className="flex flex-col gap-3">
@@ -315,12 +291,35 @@ export function Attempt({
                 </p>
               </BodyPart>
             )}
-            {/* 内訳は、工程が増えると長くなるので、いちばん下に置く。失敗や一時停止の文を、下へ押さないため。 */}
-            {run.costBreakdown !== null && (
-              <BodyPart key="cost">
-                <RunCostBreakdown
-                  breakdown={run.costBreakdown}
-                  itemKind={itemKind}
+          </AnimatePresence>
+          <AttemptInput run={run} />
+          <AnimatePresence initial={false}>
+            {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
+            {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
+            {recordedDocumentsOf(run, shownDocuments).map((recorded) => (
+              <BodyPart key={recorded.document}>
+                <RunGateDocument
+                  {...recorded}
+                  itemId={itemId}
+                  runId={run.id}
+                  acceptanceCriteria={criteriaOfDesign(runs, run.id)}
+                  now={now}
+                />
+              </BodyPart>
+            ))}
+            {run.prePrReviews.length > 0 && (
+              <BodyPart key="pre-pr-review">
+                <PrePrReviews reviews={run.prePrReviews} />
+              </BodyPart>
+            )}
+            {/* 録画は PR を作る直前に録るので、PR 前のレビューの下に置く。 */}
+            {run.recording !== null && (
+              <BodyPart key="recording">
+                <RunRecording
+                  itemId={itemId}
+                  runId={run.id}
+                  attempt={run.attempt}
+                  recording={run.recording}
                 />
               </BodyPart>
             )}
