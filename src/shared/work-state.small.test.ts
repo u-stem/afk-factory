@@ -210,6 +210,39 @@ describe("workStateOf", () => {
     },
   );
 
+  test.each([[true], [false]])(
+    "tells that a review without findings waits for its post (attached: %p)",
+    (attached) => {
+      const review = item({ kind: "review", status: "reported" });
+
+      expect(workStateOf(review, { attached })).toEqual({
+        mark: "waiting",
+        label: "レビューの投稿",
+      });
+    },
+  );
+
+  test.each([
+    [
+      "an answered question",
+      { status: "awaiting_input", inputState: "queued" },
+      "続き",
+    ],
+    [
+      "the limit of the usage",
+      { status: "paused", run: { ...RUN, pauseReason: "usage_limit" } },
+      "再開",
+    ],
+  ] as const)(
+    "tells %s from a server that does not tell the turn",
+    (_, overrides, label) => {
+      expect(workStateOf({ ...item(overrides), turn: undefined })).toEqual({
+        mark: "waiting",
+        label,
+      });
+    },
+  );
+
   test("names the review that failed in the row of another item", () => {
     const failed = item({ kind: "review", status: "failed", turn: "failure" });
 

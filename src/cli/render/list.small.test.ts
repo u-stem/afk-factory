@@ -36,13 +36,13 @@ function unfinished(
   env: RenderEnv,
   filter: {
     product?: Product;
-    status?: WorkItemStatus;
+    statuses?: readonly WorkItemStatus[];
     factory?: SectionFactory;
   } = {},
 ) {
   return renderUnfinished(toSafe(list), toSafe(products), env, {
     product: filter.product === undefined ? undefined : toSafe(filter.product),
-    status: filter.status,
+    statuses: filter.statuses,
     factory: filter.factory,
   });
 }
@@ -413,12 +413,36 @@ describe("renderUnfinished", () => {
       }),
     );
 
-    expect(unfinished(list, [], PLAIN, { status: "in_review" })).toEqual([
+    expect(
+      unfinished(list, [], PLAIN, { statuses: ["in_review", "reported"] }),
+    ).toEqual([
       "要対応 2",
       "  AFK-1  直した         確認待ち",
       "  AFK-2  PR のレビュー  確認待ち",
       "         AFK-1 のレビュー · レビューの結果が出ました",
     ]);
+  });
+
+  test("finds the section of a parent from all its sub-items when it is narrowed by the status", () => {
+    const parent = summary({
+      number: 1,
+      title: "分けた親",
+      status: "awaiting_children",
+      childrenProgress: { done: 0, total: 1, stalled: true, trashed: false },
+    });
+    const list = listed(
+      parent,
+      summary({
+        number: 2,
+        title: "壊れた分",
+        status: "failed",
+        parent: linkTo(parent, "awaiting_children"),
+      }),
+    );
+
+    expect(
+      unfinished(list, [], PLAIN, { statuses: ["awaiting_children"] }),
+    ).toEqual(["進行中 1", "  AFK-1  分けた親  0 / 1 完了"]);
   });
 
   test("keeps only the work of the product", () => {
@@ -578,7 +602,7 @@ describe("renderUnfinished", () => {
       expect(
         unfinished(empty, [STORE], PLAIN, {
           ...(inProduct ? { product: STORE } : {}),
-          ...(status === undefined ? {} : { status }),
+          ...(status === undefined ? {} : { statuses: [status] }),
         }),
       ).toEqual([text]);
     },

@@ -52,6 +52,8 @@ export function createWorkItemLineage(deps: {
   readonly pullRequests: Pick<PullRequestIntakeStore, "findByWorkItem">;
   readonly reviewLinks: Pick<ReviewOriginResolver, "originForHandoff">;
   readonly audits: Pick<MergedAuditStore, "findAudited">;
+  /** 記録を読めなかったときに呼ぶ。その項目は、どの仕事にも属さないとする。1件の記録で、一覧の全体を落とさないためである。 */
+  readonly onError: (error: unknown) => void;
 }): WorkItemLineage {
   // `findById` は、削除した項目を返さない。
   const parentOf = (id: string): WorkItemLink | null => {
@@ -78,7 +80,7 @@ export function createWorkItemLineage(deps: {
       : deps.repository.findById(audited.workItemId);
   };
 
-  return (item) => {
+  const placeOf: WorkItemLineage = (item) => {
     const origin = originOf(item);
     const elsewhere =
       item.effectiveProductId !== null &&
@@ -94,5 +96,14 @@ export function createWorkItemLineage(deps: {
               parent: parentOf(origin.id),
             },
     };
+  };
+
+  return (item) => {
+    try {
+      return placeOf(item);
+    } catch (error) {
+      deps.onError(error);
+      return { parent: null, origin: null };
+    }
   };
 }

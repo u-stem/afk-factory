@@ -131,17 +131,15 @@ async function printUnfinished(
   const list = await context.api.listWorkItems();
   const narrowed = narrowedList(list, statuses, only?.id);
   if (context.json) return printJson(context, narrowed);
-  // 状態で絞っていなければ、プロダクトで絞る前の項目を渡す。行を組み立てるとき、親と元の項目を引くためである。
-  const safe = toSafe(
-    statuses === undefined ? { ...narrowed, items: list.items } : narrowed,
-  );
+  // 絞る前の項目を渡す。行を組み立てるとき、親と元の項目を引くためである。
+  const safe = toSafe({ ...narrowed, items: list.items });
   // 始まるのを待つ項目がなければ、見出しの横の文は変わらないので、読まない。
   const factory = narrowed.items.some((item) => item.status === "todo")
     ? await readSectionFactory(context)
     : undefined;
   for (const line of renderUnfinished(safe, products, context, {
     product: only,
-    status: statuses?.[0],
+    statuses,
     factory,
   })) {
     println(context, line);

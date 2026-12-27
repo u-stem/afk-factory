@@ -1,8 +1,5 @@
 import type { WorkItemSummary } from "@/shared/api-types";
-import {
-  type ChildrenProgressField,
-  childrenStalled,
-} from "@/shared/children-progress-text";
+import { type ChildrenProgressField } from "@/shared/children-progress-text";
 import { waitsForStart } from "@/shared/start-after-text";
 import {
   abnormalSectionNote,
@@ -42,7 +39,7 @@ export type WorkListItem = Pick<
   WorkItemSummary,
   "id" | "number" | "title" | "productId" | "kind" | "status"
 > &
-  Partial<Pick<WorkItemSummary, "turn" | "parent" | "origin">> &
+  Partial<Pick<WorkItemSummary, "turn" | "parent" | "origin" | "inputState">> &
   ChildrenProgressField & {
     readonly startAfter?: string | null | undefined;
     readonly run: Pick<
@@ -77,7 +74,7 @@ export type WorkList<T> = {
 };
 
 // 人の番の状態。`turn` を持たない古いサーバーの応答だけに使う。
-const TURN_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>([
+const TURN_SECTIONS: ReadonlySet<SectionId | undefined> = new Set<SectionId>([
   "awaiting_input",
   "failed",
   "in_review",
@@ -85,19 +82,32 @@ const TURN_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>([
   "merge_checking",
 ]);
 
+// 人が何もしなくても続く一時停止の理由。`turn` を持たない古いサーバーの応答だけに使う。
+const PASSING_PAUSES: ReadonlySet<string | null> = new Set([
+  "usage_limit",
+  "requirements_redo",
+  "design_redo",
+]);
+
+// 人が動くと進む項目か。`turn` を持たない古いサーバーの応答では、状態から決める。
+function asksPerson(item: WorkListItem): boolean {
+  const { turn, run, inputState } = item;
+  if (turn !== undefined) return turn !== null;
+  const section = sectionOf(item);
+  if (!TURN_SECTIONS.has(section)) return false;
+  if (section === "awaiting_input") return inputState !== "queued";
+  if (section !== "paused" || run === null) return true;
+  return !run.resumeRequested && !PASSING_PAUSES.has(run.pauseReason);
+}
+
 // 項目を、それだけで置く区切り。親か元の項目の行に入るかは見ない。
 function sectionOfItem(item: WorkListItem): WorkSectionId {
-  const { status, run, turn } = item;
+  const { status, run } = item;
   const stoppedByPerson =
     status === "paused" && run?.pauseReason === "user" && !run.resumeRequested;
   if (stoppedByPerson || status === "on_hold") return "held";
   if (status === "todo") return "todo";
-  const section = sectionOf(item);
-  const asksPerson =
-    turn === undefined
-      ? section !== undefined && TURN_SECTIONS.has(section)
-      : turn !== null;
-  return asksPerson ? "turn" : "live";
+  return asksPerson(item) ? "turn" : "live";
 }
 
 // 要対応の並び。仕事を止めているものから順に並べる。順は、今までの区切りの順(`SECTION_ORDER`)である。
@@ -113,19 +123,31 @@ function headOf({ id, number, title, productId }: WorkHead): WorkHead {
 type PlacedRow<T> = { readonly id: WorkSectionId; readonly row: WorkRow<T> };
 
 // 元の項目の行に入れるレビューと監査を、元の項目の ID ごとに1件だけ選ぶ。選ばれなかったものは、自分の行を持つ。
+// 2件以上あれば、人の番のものを先に選ぶ。
 function attachedByOrigin<T extends WorkListItem>(
   items: readonly T[],
 ): ReadonlyMap<string, T> {
-  const ids = new Set(items.map((item) => item.id));
+  const byId = new Map(items.map((item) => [item.id, item]));
   const attached = new Map<string, T>();
-  for (const item of items) {
+  const asking = items.filter(asksPerson);
+  for (const item of [...asking, ...items]) {
     const { origin } = item;
     if (origin == null || attached.has(origin.id)) continue;
+    const owner = byId.get(origin.id);
     // 終わった元の項目は一覧にないので、レビューか監査が、元の項目の行を作る。
     const finished = origin.status === "done" || origin.status === "canceled";
-    if (finished || ids.has(origin.id)) attached.set(origin.id, item);
+    const joins = owner === undefined ? finished : !hidesOwnTurn(owner, item);
+    if (joins) attached.set(origin.id, item);
   }
   return attached;
+}
+
+// レビューか監査が番を引き受けると、元の項目の番が見えなくなるか。
+// PR の確認は、レビューの結果を読んでからすることなので、隠れてよい。マージ後の CI の失敗などは、別に知らせる。
+function hidesOwnTurn(owner: WorkListItem, attached: WorkListItem): boolean {
+  return (
+    asksPerson(attached) && asksPerson(owner) && owner.status !== "in_review"
+  );
 }
 
 function sharesProduct(
@@ -164,18 +186,21 @@ function placeParent<T extends WorkListItem>(
   return { id: onlyHeld ? "held" : "live", row };
 }
 
+// どの項目も1行にした並び。親の区切りだけは、サブ項目を見て決める。
 function flatRows<T extends WorkListItem>(
   items: readonly T[],
 ): readonly PlacedRow<T>[] {
-  return items.map((item) => ({
-    id: childrenStalled(item) ? "turn" : sectionOfItem(item),
-    row: {
-      work: headOf(item),
-      item,
-      parent: item.parent ?? null,
-      children: [],
-    },
-  }));
+  const placed = items.map((item) => placeItem(item, undefined));
+  const childrenOf = Map.groupBy(placed, ({ row }) => row.parent?.id);
+  return placed.map((entry) => {
+    const { item } = entry.row;
+    return item.status === "awaiting_children"
+      ? {
+          id: placeParent(item, childrenOf.get(item.id) ?? []).id,
+          row: entry.row,
+        }
+      : entry;
+  });
 }
 
 // サブ項目を持たない項目の行。レビューか監査が人の番なら、この行が引き受ける。レビューの結果は、PR を確かめる前に読むものだからである。
@@ -184,9 +209,7 @@ function placeItem<T extends WorkListItem>(
   attached: T | undefined,
 ): PlacedRow<T> {
   const acting =
-    attached !== undefined && sectionOfItem(attached) === "turn"
-      ? attached
-      : item;
+    attached !== undefined && asksPerson(attached) ? attached : item;
   return {
     id: sectionOfItem(acting),
     row: {

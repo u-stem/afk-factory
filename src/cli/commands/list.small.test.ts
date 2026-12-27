@@ -62,6 +62,25 @@ describe("afkctl list", () => {
     ]);
   });
 
+  test("lists the items of an old server that does not tell which work they belong to", async () => {
+    const unknown = ["turn", "parent", "origin", "childrenProgress"];
+    const old: unknown = JSON.parse(
+      JSON.stringify(UNFINISHED, (key, value: unknown) =>
+        unknown.includes(key) ? undefined : value,
+      ),
+    );
+
+    const result = await cli(["list"], {
+      ...ROUTES,
+      "GET /api/work-items": json(old),
+    });
+
+    expect([result.code, result.stdout.split("\n").slice(0, 2)]).toEqual([
+      0,
+      ["要対応 1", "  AFK-1  壊れた  ストア  失敗"],
+    ]);
+  });
+
   test("marks the headings on a terminal", async () => {
     const result = await cli(["list"], ROUTES, {
       outIsTty: true,

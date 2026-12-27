@@ -73,10 +73,13 @@ function setUp(
     /** レビューした PR を、ファクトリーが作っていないとする。 */
     readonly byHand?: boolean;
     readonly audited?: Audited | undefined;
+    /** 元の項目を引くときに起きる例外。 */
+    readonly broken?: Error;
   } = {},
 ) {
   const items = options.items ?? [PARENT, WORK, REVIEW, AUDIT];
   const asked: (readonly [PullRequestTarget | undefined, string])[] = [];
+  const errors: unknown[] = [];
   const lineageOf = createWorkItemLineage({
     repository: { findById: (id) => items.find((item) => item.id === id) },
     splits: { findParentOf: (id) => options.parents?.[id] },
@@ -86,6 +89,7 @@ function setUp(
     reviewLinks: {
       originForHandoff: (target, reviewItemId) => {
         asked.push([target, reviewItemId]);
+        if (options.broken !== undefined) throw options.broken;
         const item = items.find(({ id }) => id === WORK.id);
         if (options.byHand === true || item === undefined) return null;
         return {
@@ -102,8 +106,9 @@ function setUp(
           ? options.audited
           : { workItemId: WORK.id, pullRequest: null },
     },
+    onError: (error) => errors.push(error),
   });
-  return Object.assign(lineageOf, { asked });
+  return Object.assign(lineageOf, { asked, errors });
 }
 
 const WORK_LINK = {
@@ -143,6 +148,14 @@ describe("createWorkItemLineage", () => {
 
     expect(lineageOf(REVIEW)).toEqual({ parent: null, origin: WORK_LINK });
     expect(lineageOf.asked).toEqual([[TARGET, "review"]]);
+  });
+
+  test("links nothing for an item whose records cannot be read, and tells the error", () => {
+    const broken = new Error("invalid row");
+    const lineageOf = setUp({ broken });
+
+    expect(lineageOf(REVIEW)).toEqual({ parent: null, origin: null });
+    expect(lineageOf.errors).toEqual([broken]);
   });
 
   test("tells the parent of the item that a review belongs to", () => {

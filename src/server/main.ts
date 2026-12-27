@@ -2276,6 +2276,9 @@ const listWorkItems = createListWorkItems({
     pullRequests: pullRequestIntakeStore,
     reviewLinks,
     audits: mergedAuditStore,
+    onError: errorLogOf("pull_request_review").errorNameLogger(
+      "Error in finding the work that an item belongs to:",
+    ),
   }),
 });
 // 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。例外ではないので、内部エラーに数えない。

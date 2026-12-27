@@ -48,7 +48,11 @@ export type WorkStateItem = Pick<
   Partial<
     Pick<
       WorkItemSummary,
-      "turn" | "pullRequestCiFailed" | "factoryWait" | "findingFixWait"
+      | "turn"
+      | "inputState"
+      | "pullRequestCiFailed"
+      | "factoryWait"
+      | "findingFixWait"
     >
   > & {
     readonly run: Pick<
@@ -93,12 +97,18 @@ const WAIT_STATES = {
 } as const satisfies Record<FactoryWait["reason"] | FindingFixWait, WorkState>;
 
 // 待っているものがあれば、その状態。待つのは、PR の確認待ちの項目と、結果の出たレビューだけである。
+// 結果が出ていて、指摘の修正も人も待っていないレビューは、指摘がなく、投稿が片づくのを待っている。
 function waitState({
+  status,
+  turn,
   factoryWait,
   findingFixWait,
 }: WorkStateItem): WorkState | undefined {
   const reason = factoryWait?.reason ?? findingFixWait;
-  return reason == null ? undefined : WAIT_STATES[reason];
+  if (reason != null) return WAIT_STATES[reason];
+  return status === "reported" && turn === null
+    ? WAIT_STATES.review_post_pending
+    : undefined;
 }
 
 // 動いている実行の状態。修正の実行と監査は、段階より、何をしているかを言う。
@@ -130,10 +140,20 @@ function pullRequestState(item: WorkStateItem): WorkState | undefined {
     : undefined;
 }
 
+// 入力待ちの状態。答えた後は、続きが始まるのを待っている。
+function questionState({ turn, inputState }: WorkStateItem): WorkState {
+  return turn === null || inputState === "queued"
+    ? { mark: "waiting", label: "続き" }
+    : { mark: "question", label: STATUS_LABELS.awaiting_input };
+}
+
 // 一時停止の状態。承認を待つ止まりは、次にすることが言うので、何も出さない。
 function pausedState({ run, turn }: WorkStateItem): WorkState | undefined {
   if (turn === "approval") return undefined;
-  const resumesByItself = turn === null && run?.pauseReason !== "user";
+  const resumesByItself =
+    turn === null
+      ? run?.pauseReason !== "user"
+      : run?.pauseReason === "usage_limit";
   return resumesByItself || run?.resumeRequested === true
     ? { mark: "waiting", label: "再開" }
     : { mark: "paused", label: STATUS_LABELS.paused };
@@ -184,9 +204,7 @@ function ownState(
     case "in_review":
       return pullRequestState(item);
     case "awaiting_input":
-      return item.turn === null
-        ? { mark: "waiting", label: "続き" }
-        : { mark: "question", label: STATUS_LABELS.awaiting_input };
+      return questionState(item);
     case "failed":
       return { mark: "failed", label: STATUS_LABELS.failed };
     case "paused":

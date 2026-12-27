@@ -24,7 +24,7 @@ import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
-import { type SectionFactory, sectionNote } from "@/shared/work-item-sections";
+import { type SectionFactory, todoNoteOf } from "@/shared/work-item-sections";
 import {
   WORK_SECTION_LABELS,
   WORK_SECTIONS,
@@ -112,7 +112,7 @@ function checkName({ kind }: Pick<WorkItemSummary, "kind">): string {
 // 行の状態の列。要対応の行には、言うことがなくても状態の名前を出す。ほかの区切りでは、見出しが言うので空にする。
 function stateCell(row: ListRow, section: WorkSectionId, env: RenderEnv): Cell {
   const { item } = row;
-  if (item.childrenProgress !== null) {
+  if (item.childrenProgress != null) {
     return { text: childrenCountText(item.childrenProgress) };
   }
   const state = workStateOf(item, { attached: isAttached(row) });
@@ -141,7 +141,7 @@ function reasonText(
   env: RenderEnv,
 ): string | undefined {
   const { item } = row;
-  if (item.childrenProgress !== null) {
+  if (item.childrenProgress != null) {
     return section === "turn"
       ? childrenHoldText(item.childrenProgress)
       : undefined;
@@ -180,7 +180,7 @@ function toRow(
  *
  * 監査が動いている終わった仕事は、進行中の末尾に並べる。終わった仕事を並べる区切りを持たないためである。
  *
- * @param list 終わっていない項目の一覧。状態で絞っていなければ、プロダクトで絞る前のすべてを渡す。親と元の項目を引くためである。
+ * @param list 終わっていない項目の一覧。絞る前のすべてを渡す。親と元の項目を引くためである。
  * @param products 生きているプロダクト。プロダクトの列の名前を引く。
  * @param env 端末の状態と時刻。
  * @param filter 絞った条件(プロダクトと状態。絞っていなければ undefined)と、自動進行の入切。
@@ -194,18 +194,19 @@ export function renderUnfinished(
   env: RenderEnv,
   filter: {
     readonly product: Safe<Product> | undefined;
-    readonly status: WorkItemStatus | undefined;
+    readonly statuses: readonly WorkItemStatus[] | undefined;
     readonly factory: SectionFactory | undefined;
   },
 ): string[] {
   const { items } = list;
-  const { product, status, factory } = filter;
-  const sections = sectionsOf(items, env, status !== undefined, product?.id);
+  const { product, statuses, factory } = filter;
+  const sections = sectionsOf(items, env, statuses, product?.id);
   if (sections.length === 0) {
     const inProduct = product !== undefined;
     return [
       emptyText(
-        status,
+        // 当たる状態は、同じ名前を持つので、どれで引いても同じ文になる。
+        statuses?.[0],
         inProduct,
         unfinishedEmptyText(inProduct, doneCountOf(list, product)),
       ),
@@ -232,7 +233,7 @@ export function renderUnfinished(
   return tables.flatMap(({ id, count, table }, index) => {
     const text =
       id === "todo"
-        ? sectionNote("todo", factory)
+        ? todoNoteOf(factory)
         : workSectionNote(shown, id, items, factory);
     const note = text === undefined ? "" : `  ${style.dim(text)}`;
     const heading = `${style.bold(WORK_SECTION_LABELS[id])} ${style.dim(String(count))}`;
@@ -250,24 +251,28 @@ export function renderUnfinished(
   });
 }
 
-// 行のある区切り。プロダクトで絞るのは、行を組み立てた後である。
+// 行のある区切り。状態とプロダクトで絞るのは、行を組み立てた後である。
 function sectionsOf(
   items: readonly Safe<WorkItemSummary>[],
   env: RenderEnv,
-  flat: boolean,
+  statuses: readonly WorkItemStatus[] | undefined,
   productId: string | undefined,
 ): readonly {
   readonly id: WorkSectionId;
   readonly rows: readonly ListRow[];
 }[] {
-  const { sections, auditing } = workListOf(items, env.now.getTime(), { flat });
+  const { sections, auditing } = workListOf(items, env.now.getTime(), {
+    flat: statuses !== undefined,
+  });
   return WORK_SECTIONS.map((id) => ({
     id,
     rows: [
       ...(sections.find((section) => section.id === id)?.rows ?? []),
       ...(id === "live" ? auditing : []),
     ].filter(
-      ({ work }) => productId === undefined || work.productId === productId,
+      ({ work, item }) =>
+        (productId === undefined || work.productId === productId) &&
+        (statuses === undefined || statuses.includes(item.status)),
     ),
   })).filter(({ rows }) => rows.length > 0);
 }

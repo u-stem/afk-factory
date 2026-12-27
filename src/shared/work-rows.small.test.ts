@@ -178,6 +178,23 @@ describe("workListOf", () => {
     ).toEqual({ turn: ["failed"], live: ["running"], held: ["paused"] });
   });
 
+  test.each([
+    [
+      "an answered question",
+      { status: "awaiting_input", inputState: "queued" },
+    ],
+    ["a resume that was asked for", pausedRun("factory_stopped", true)],
+    ["the limit of the usage", pausedRun("usage_limit")],
+    ["a design that is made again", pausedRun("design_redo")],
+  ] as const)(
+    "asks nobody about %s for a server that does not tell the turn",
+    (_, overrides) => {
+      expect(
+        read([{ ...item("goes-on", overrides), turn: undefined }]),
+      ).toEqual({ live: ["goes-on"] });
+    },
+  );
+
   describe("reviews and audits", () => {
     test("shows a running review in the row of the item it belongs to", () => {
       expect(
@@ -239,6 +256,38 @@ describe("workListOf", () => {
           audit("second"),
         ]),
       ).toEqual({ turn: ["work<first>", "second"] });
+    });
+
+    test("lets the review or the audit that needs the person speak before the other one", () => {
+      expect(
+        read([
+          item("review", {
+            kind: "review",
+            status: "running",
+            origin: origin("work", "done"),
+          }),
+          item("audit", {
+            kind: "investigation",
+            status: "reported",
+            turn: "report",
+            origin: origin("work", "done"),
+          }),
+        ]),
+      ).toEqual({ turn: ["work<audit>"], live: ["review"] });
+    });
+
+    test("does not hide the CI that failed after the merge behind the result of a review", () => {
+      expect(
+        read([
+          item("work", { status: "merge_checking", turn: "post_merge" }),
+          item("review", {
+            kind: "review",
+            status: "reported",
+            turn: "report",
+            origin: origin("work", "merge_checking"),
+          }),
+        ]),
+      ).toEqual({ turn: ["review", "work"] });
     });
 
     test("brings back a finished item when its audit needs the person", () => {
@@ -447,23 +496,21 @@ describe("workListOf", () => {
     ).toEqual({ live: ["parent", "work of parent", "review"] });
   });
 
-  test("asks the person about a stalled parent when the list is flat", () => {
-    expect(
-      read(
-        [
-          item("parent", {
-            ...split(0, 1),
-            childrenProgress: {
-              done: 0,
-              total: 1,
-              stalled: true,
-              trashed: false,
-            },
-          }),
-        ],
-        { flat: true },
-      ),
-    ).toEqual({ turn: ["parent"] });
+  test("puts a parent in the same section when the list is flat", () => {
+    const missing = item("missing", split(0, 1));
+    const asked = [
+      item("parent", split(0, 1)),
+      item("failed", {
+        status: "failed",
+        turn: "failure",
+        parent: link("parent"),
+      }),
+    ];
+
+    expect(read([missing, ...asked], { flat: true })).toEqual({
+      turn: ["failed of parent", "missing"],
+      live: ["parent"],
+    });
   });
 });
 
