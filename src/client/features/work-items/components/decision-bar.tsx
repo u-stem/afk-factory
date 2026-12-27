@@ -8,7 +8,7 @@ const HEIGHT_VARIABLE = "--decision-bar-height";
  *
  * 長い文書でも、開いたときから、何を決めるのかと操作が見えるようにするため。
  * DOM では節の最後に置く。読み上げと Tab の順を、文書を読んでから押す順にするため。
- * 注意の文とボタンを、一緒に入れる。注意を読まずに押せる所へ、ボタンだけを留めないため。
+ * 決める前に知ってほしい文とボタンを、一緒に入れる。読まずに押せる所へ、ボタンだけを留めないため。
  * 留め方、留めない背の低い窓、文書が帯の下で切れている間だけ引く線は、`index.css` の `data-decision-bar` にある。
  *
  * 高さは、注意の文の長さと幅で変わるので、測って渡す。キーボードで選んだ要素を、帯の裏に隠さないために使う。
@@ -25,10 +25,8 @@ export function DecisionBar({ children }: { children: ReactNode }) {
       root.style.setProperty(HEIGHT_VARIABLE, `${bar.offsetHeight}px`),
     );
     observer.observe(bar);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty(HEIGHT_VARIABLE);
-    };
+    // 値は消さない。使うのは帯がある間だけで(index.css)、消すと、入れ替わりで先に入った帯の値まで失うため。
+    return () => observer.disconnect();
   }, []);
   return (
     <div

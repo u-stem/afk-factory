@@ -70,13 +70,14 @@ function LoadedBody({
             </li>
           ))}
         </ul>
+      </StateSwap>
+      <DecisionBar>
+        {/* 出していないファイルがあることは、ボタンと一緒に留める。知らずに承認させないため。 */}
         {list.omitted > 0 && (
-          <p className="mt-3 text-[13px] text-muted-foreground">
+          <p className="mb-3 text-[13px] text-muted-foreground">
             {omittedText(list.omitted)}
           </p>
         )}
-      </StateSwap>
-      <DecisionBar>
         <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
           <m.button
             type="button"

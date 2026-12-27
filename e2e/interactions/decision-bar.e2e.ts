@@ -14,6 +14,20 @@ import { openScreen } from "./screen";
 
 const DESIGN_GATE = "/items/:design-gate/runs";
 
+/**
+ * 節の画面を開き、位置を測れるようになるまで待つ。
+ *
+ * 設計の見本の図は、後から描かれて、下にあるものを動かすため。
+ */
+async function openSection(page: Page, template: string): Promise<void> {
+  await openScreen(page, showcasePath(template), /./);
+  if (template === DESIGN_GATE) {
+    await expect(
+      page.getByRole("img", { name: "図", exact: true }),
+    ).toBeVisible();
+  }
+}
+
 const bar = (page: Page) => page.locator("[data-decision-bar]");
 
 async function edgesOf(
@@ -41,7 +55,7 @@ for (const [template, approve] of [
   test(`"${approve}" is in sight as soon as ${template} opens, and ends with its section`, async ({
     page,
   }) => {
-    await openScreen(page, showcasePath(template), /./);
+    await openSection(page, template);
     const button = page.getByRole("button", { name: approve });
     await expect(button).toBeInViewport({ ratio: 1 });
     await expect.poll(() => lineOf(page)).toBe("1");
@@ -56,16 +70,37 @@ for (const [template, approve] of [
     );
 
     await expect.poll(() => lineOf(page)).toBe("0");
-    expect((await edgesOf(bar(page))).bottom).toBeLessThanOrEqual(
-      (await edgesOf(section)).bottom,
+    const { bottom } = await edgesOf(bar(page));
+    expect(bottom).toBeLessThanOrEqual((await edgesOf(section)).bottom);
+    expect(bottom).toBeLessThan(
+      await page.evaluate(() => window.innerHeight * 0.75),
     );
   });
 }
 
+test("the files that are left out are told beside the approval", async ({
+  page,
+}) => {
+  // 上限を超えるほどファイルを変えた見本はないので、応答の数だけを替える。
+  await page.route("**/api/work-items/*/runs/*/ci-files", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), omitted: 3 },
+    });
+  });
+
+  await openSection(page, "/items/:ci-files/runs");
+
+  await expect(bar(page).getByText("ほかに3ファイルあります")).toBeInViewport({
+    ratio: 1,
+  });
+});
+
 test("an element that takes focus under the bar comes out of it", async ({
   page,
 }) => {
-  await openScreen(page, showcasePath(DESIGN_GATE), /./);
+  await openSection(page, DESIGN_GATE);
   const toggle = page.getByRole("button", { name: /反論1件/ });
   const gap = async () =>
     (await edgesOf(bar(page))).top - (await edgesOf(toggle)).bottom;
@@ -86,7 +121,7 @@ test("an element that takes focus under the bar comes out of it", async ({
 test("focusing the actions of the bar leaves the reader where they are", async ({
   page,
 }) => {
-  await openScreen(page, showcasePath(DESIGN_GATE), /./);
+  await openSection(page, DESIGN_GATE);
   await page.evaluate(() => window.scrollTo({ top: 300, behavior: "instant" }));
 
   await bar(page).getByRole("button", { name: "この設計で進める" }).focus();
@@ -100,21 +135,22 @@ test("focusing the actions of the bar leaves the reader where they are", async (
 
 test("a short window keeps its height for the document", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 });
-  await openScreen(page, showcasePath(DESIGN_GATE), /./);
+  await openSection(page, DESIGN_GATE);
   const button = page.getByRole("button", { name: "この設計で進める" });
 
+  await expect(button).toBeAttached();
   await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
 
   await expect(button).not.toBeInViewport();
 });
 
-// 320px は、対応するいちばん狭い幅。800px は、3つのボタンが1行に並び、右端がアシスタントのボタンに届く幅である。
+// 320px は、対応するいちばん狭い幅。360px と 800px は、帯の右を空けなければ、1行に並んだボタンの端がアシスタントのボタンに届く幅である。
 for (const width of [320, 360, 390, 800]) {
   test(`no action of the bar runs under the assistant's button at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
-    await openScreen(page, showcasePath(DESIGN_GATE), /./);
+    await openSection(page, DESIGN_GATE);
     const assistant = await page
       .getByRole("button", { name: "アシスタントに聞く" })
       .boundingBox();
