@@ -5,50 +5,14 @@ import {
   leftoverRowView,
   openRowView,
 } from "@/client/features/work-items/lib/row-view";
-import type { LeftoverIssue, WorkItemSummary } from "@/shared/api-types";
+import {
+  leftover,
+  summary,
+} from "@/client/features/work-items/lib/summary.test-support";
+import type { WorkItemSummary } from "@/shared/api-types";
 import type { WorkRow, WorkSectionId } from "@/shared/work-rows";
 
 const NOW = Date.parse("2026-12-22T00:00:00.000Z");
-
-function summary(
-  id: string,
-  overrides: Partial<WorkItemSummary> = {},
-): WorkItemSummary {
-  return {
-    id,
-    number: 1,
-    kind: "feature",
-    title: `Title of ${id}`,
-    source: "ui",
-    status: "todo",
-    productId: "p-1",
-    createdAt: "2026-12-01T00:00:00.000Z",
-    finishedAt: null,
-    run: null,
-    repository: null,
-    startBlocker: null,
-    startAfter: null,
-    changeRequestQueued: false,
-    pullRequestConflicting: false,
-    pullRequestCiFailed: false,
-    issueChanged: false,
-    postMergeProblem: null,
-    childrenProgress: null,
-    children: null,
-    splitParent: false,
-    inputState: null,
-    findingFixWait: null,
-    continuationWait: null,
-    findingFixOrigin: null,
-    blockedBy: [],
-    factoryWait: null,
-    riskTier: null,
-    turn: null,
-    parent: null,
-    origin: null,
-    ...overrides,
-  };
-}
 
 function view(
   row: Partial<WorkRow<WorkItemSummary>> & { readonly item: WorkItemSummary },
@@ -239,26 +203,7 @@ describe("finishedRowView", () => {
 });
 
 test("asks what to do with the Issue that is left open", () => {
-  const item: LeftoverIssue = {
-    id: "work",
-    number: 7,
-    title: "Title of work",
-    productId: "p-1",
-    mergedAt: "2026-12-20T00:00:00.000Z",
-    issue: {
-      repository: "acme/store",
-      number: 3,
-      url: "https://github.com/acme/store/issues/3",
-    },
-    issueLeftover: {
-      state: "open",
-      closable: true,
-      omissions: { kind: "listed", parts: [] },
-      pullRequestUrl: "https://github.com/acme/store/pull/4",
-    },
-  };
-
-  expect(leftoverRowView(item)).toMatchObject({
+  expect(leftoverRowView(leftover("work"))).toMatchObject({
     id: "work",
     reason: expect.stringContaining("Issue"),
     action: { label: "残すか選ぶ" },

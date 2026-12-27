@@ -118,10 +118,10 @@ function runningState(
 ): WorkState {
   const { run, kind } = item;
   const label = () => {
+    if (item.source === "audit") return AUDIT;
     if (run === null) return STATUS_LABELS.running;
-    if (isRevisionRun(run)) return REVISION_MARK;
-    return item.source === "audit"
-      ? AUDIT
+    return isRevisionRun(run)
+      ? REVISION_MARK
       : phaseText(run.phase, run.fixCount, fixLimit, kind);
   };
   return { mark: "running", label: label() };

@@ -3,12 +3,6 @@ import { LEFTOVER_ISSUE_CONFLICT_TEXTS } from "@/shared/action-conflict-text";
 import type { IssueLeftover, LeftoverIssue } from "@/shared/api-types";
 import { LEFTOVER_STATE_TITLES } from "@/shared/issue-leftover-text";
 
-/** 終了のタブに置く、元の Issue が残っている項目の区切りの名前。 */
-export const LEFTOVER_SECTION_LABEL = "元の Issue の確認";
-
-/** 終了のタブの名前に付ける点の、読み上げの文。 */
-export const LEFTOVER_TAB_MARK_TEXT = "元の Issue の確認があります";
-
 /**
  * 元の Issue が残っている項目を、一覧の範囲に絞る。順は変えない。
  *

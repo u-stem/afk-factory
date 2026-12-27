@@ -50,40 +50,15 @@ const REORDER_DROP_INSTANT = {
 const REORDER_DRAG_ELASTIC = 0.1;
 
 // 行の枠。区切り線は疑似要素で引く。border だと、高さ 0 まで縮んでも線の分だけ残るため。
-// つかんでいる間と、置いた行が収まるまでは、ホバーと押したときの色を出さない。
-// カーソルの下を行が通るたびに色が点くとちらつくうえ、一覧が切らない間は、角の四角い色が丸みの外へはみ出るため。
-// 行が自分で色を持たない(`ownColor` が false)ときは、色を別の層(`RowColor`)に持たせる。
-function rowClassName(reordering: boolean, ownColor = true): string {
-  return cn(
-    "relative isolate select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border",
-    ownColor && "transition-colors",
-    ownColor && !reordering && "hover:bg-accent/60 active:bg-accent",
-  );
-}
+const ROW_CLASS_NAME =
+  "group/row relative isolate select-none not-first:before:pointer-events-none not-first:before:absolute not-first:before:inset-x-0 not-first:before:top-0 not-first:before:h-px not-first:before:bg-border";
 
-// 並べ替える箱は切らないので、行の地(`RowColor` と `RowHighlight`)が、箱の角の丸みからはみ出さないよう、
-// 先頭の行の上の角と、末尾の行の下の角を、箱の内側の丸みに合わせる。箱の枠(1px)の内側なので、角の丸みから 1px 引く。
-// つかんだ行の影を切らないよう、行ではなく、地の層を丸める。行は `group/row` を持つ。
+// 並べ替える箱は切らないので、入ったばかりの行の地(`RowHighlight`)が、箱の角の丸みからはみ出さないようにする。丸みの決め方は、行の中身(work-row-content.tsx)と同じである。
 const TODO_ROW_CORNERS =
   "group-first/row:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:rounded-b-[calc(var(--radius-xl)-1px)]";
 
 /** 行を入れる箱。 */
 export const LIST_BOX = "rounded-xl border border-border bg-card";
-
-// 並べ替える行の、ホバーと押したときの地。行の後ろに敷く。つかんでいる間は出さない(`rowClassName`)。
-function RowColor({ reordering }: { reordering: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute inset-0 -z-10 transition-colors",
-        TODO_ROW_CORNERS,
-        !reordering &&
-          "group-hover/row:bg-accent/60 group-active/row:bg-accent",
-      )}
-    />
-  );
-}
 
 /** 行の描き方のうち、区切りをまたいで同じもの。 */
 export type RowShared = {
@@ -161,15 +136,13 @@ export function TodoRow({
       }}
       data-lifted={lifted ? "" : undefined}
       className={cn(
-        "group/row",
-        rowClassName(shared.reordering, false),
+        ROW_CLASS_NAME,
         // つかんでいる間は、行の上と、すぐ下の行の区切り線を消す。
         "data-lifted:before:opacity-0 [[data-lifted]+&]:before:opacity-0",
         // 高さの出入りで縦だけを切る。影を切らないよう、つかんでから収まり、影が消えるまでは、行の外へ描けるようにする。
         order.raisedIds.has(view.id) ? "overflow-visible" : "overflow-y-clip",
       )}
     >
-      <RowColor reordering={shared.reordering} />
       <RowHighlight className={TODO_ROW_CORNERS} />
       {/* つかんだ行の地と影。行のホバーの色(CSS の transition)と重ならないよう、別の層に持たせる。 */}
       {/* 色はメニューと、影はダイアログとそろえる。大きさは変えない(文字をにじませないため)。 */}
@@ -189,6 +162,8 @@ export function TodoRow({
         products={shared.products}
         showMark={showMark}
         weight="plain"
+        // つかんでいる間と、置いた行が収まるまでは、色を出さない。カーソルの下を行が通るたびに点くと、ちらつくため。
+        quietPointer={shared.reordering}
         link={{
           describedBy: hintId,
           onKeyDown(event) {
@@ -222,11 +197,7 @@ function PlainRow({
       animate={HEIGHT_PRESENCE.animate}
       exit={HEIGHT_PRESENCE.exit}
       transition={ROW_PRESENCE}
-      className={cn(
-        "group/row",
-        rowClassName(shared.reordering),
-        "overflow-hidden",
-      )}
+      className={cn(ROW_CLASS_NAME, "overflow-hidden")}
     >
       <RowHighlight />
       <WorkRowContent
@@ -234,6 +205,7 @@ function PlainRow({
         products={shared.products}
         showMark={shared.showMark}
         weight={weight}
+        quietPointer={shared.reordering}
       />
     </m.li>
   );

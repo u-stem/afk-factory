@@ -82,7 +82,13 @@ export function listSectionsOf({
   );
   const listed = new Set(finished.map(({ id }) => id));
   const views = {
-    turn: [...(open.get("turn") ?? []), ...leftovers.map(leftoverRowView)],
+    turn: [
+      ...(open.get("turn") ?? []),
+      // ファクトリーが閉じている途中の Issue には、人が選ぶことがない。
+      ...leftovers
+        .filter(({ issueLeftover }) => issueLeftover.state !== "closing")
+        .map(leftoverRowView),
+    ],
     live: open.get("live") ?? [],
     todo: open.get("todo") ?? [],
     held: open.get("held") ?? [],

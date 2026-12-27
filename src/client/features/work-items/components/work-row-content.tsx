@@ -21,9 +21,12 @@ const GRID = cn(
   "@xl:grid-cols-[3.625rem_minmax(0,1fr)_auto_7rem_8rem] @xl:gap-y-0 @xl:[grid-template-areas:'number_title_mark_state_action']",
 );
 
-// 焦点の輪(題のリンクの ::after)の角を、箱の内側の丸みに合わせる。箱の枠(1px)の内側なので、角の丸みから 1px 引く。
-const LINK_RING_CORNERS =
-  "group-first/row:first:after:rounded-t-[calc(var(--radius-xl)-1px)] group-last/row:after:rounded-b-[calc(var(--radius-xl)-1px)]";
+// 行の地と焦点の輪の角を、箱の内側の丸みに合わせる。箱の枠(1px)の内側なので、角の丸みから 1px 引く。
+// 着手待ちの箱は、つかんだ行の影を描くために切らないので、行の側で丸める。行は `group/row` を持つ。
+const TOP_CORNERS =
+  "group-first/row:rounded-t-[calc(var(--radius-xl)-1px)] group-first/row:[&_a]:after:rounded-t-[calc(var(--radius-xl)-1px)]";
+const BOTTOM_CORNERS =
+  "group-last/row:rounded-b-[calc(var(--radius-xl)-1px)] group-last/row:[&_a]:after:rounded-b-[calc(var(--radius-xl)-1px)]";
 
 /** 題の強さ。要対応は太く、終わったものは細く控えめにする。 */
 export type RowWeight = "call" | "plain" | "quiet";
@@ -146,7 +149,6 @@ function TitleCell({
         onKeyDown={link.onKeyDown}
         className={cn(
           "line-clamp-2 text-sm text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
-          LINK_RING_CORNERS,
           TITLE_WEIGHTS[weight],
         )}
       >
@@ -204,11 +206,11 @@ function StateCell({
     <span
       id={id}
       className={cn(
-        "flex min-w-0 items-center gap-2 [grid-area:state]",
-        // 開始日時は長いので、次にすることの欄まで使う。
-        starts !== undefined &&
-          action === undefined &&
-          "[grid-column:state-start/action-end]",
+        "flex min-w-0 items-center gap-2 [grid-row:state]",
+        // 開始日時は長いので、次にすることがなければ、その欄まで使う。
+        starts !== undefined && action === undefined
+          ? "[grid-column:state-start/action-end]"
+          : "[grid-column:state]",
       )}
     >
       {progress ?? (state !== undefined && <RowStateLabel state={state} />)}
@@ -219,9 +221,9 @@ function StateCell({
   );
 }
 
-// 行の高さ。サブ項目の行は、上の行にくっつけて、同じ仕事だと分かるようにする。
+// 行の高さ。サブ項目の行は、上の行に寄せて、同じ仕事だと分かるようにする。
 function spacingOf(nested: boolean, weight: RowWeight): string {
-  if (nested) return "pb-2.5 @max-xl:pl-7";
+  if (nested) return "py-1.5 @max-xl:pl-7";
   return weight === "quiet" ? "min-h-10 py-2" : "min-h-12 py-2.5";
 }
 
@@ -233,6 +235,7 @@ function RowLine({
   showMark,
   weight,
   nested,
+  quietPointer,
   link,
   progress,
 }: {
@@ -241,6 +244,7 @@ function RowLine({
   showMark: boolean;
   weight: RowWeight;
   nested: boolean;
+  quietPointer: boolean;
   link: RowLinkProps;
   progress?: ReactNode;
 }) {
@@ -251,6 +255,11 @@ function RowLine({
         "relative px-3.5 text-[12.5px] @xl:pr-3 @xl:pl-5",
         GRID,
         spacingOf(nested, weight),
+        !nested && TOP_CORNERS,
+        !nested && progress === undefined && BOTTOM_CORNERS,
+        // 押す先が行ごとに違うので、ポインターを乗せた色も、親とサブ項目で分ける。
+        !quietPointer &&
+          "transition-colors hover:bg-accent/60 active:bg-accent",
       )}
     >
       <TitleCell
@@ -286,18 +295,21 @@ function RowLine({
  * 一覧と履歴の行の中身。親の行は、動いているサブ項目を下に並べ、進み具合を押すと、サブ項目のすべてに替える。
  *
  * 行の枠(`li`)と、出入りの動きと、並べ替えは、置く側が持つ。
+ * `quietPointer` なら、ポインターを乗せたときと押したときの色を出さない。
  */
 export function WorkRowContent({
   view,
   products,
   showMark,
   weight,
+  quietPointer,
   link = {},
 }: {
   view: RowView;
   products: readonly ProductOption[];
   showMark: boolean;
   weight: RowWeight;
+  quietPointer: boolean;
   link?: RowLinkProps;
 }) {
   const childrenId = useId();
@@ -315,6 +327,7 @@ export function WorkRowContent({
         showMark={showMark}
         weight={weight}
         nested={false}
+        quietPointer={quietPointer}
         link={link}
         {...(progress === null
           ? {}
@@ -331,7 +344,7 @@ export function WorkRowContent({
             })}
       />
       {progress !== null && (
-        <ul id={childrenId}>
+        <ul id={childrenId} className={cn(shown.length > 0 && "pb-2")}>
           {lines.map((child) => (
             <li key={child.id}>
               <BelowFieldReveal show={shownIds.has(child.id)}>
@@ -346,6 +359,7 @@ export function WorkRowContent({
                       : "plain"
                   }
                   nested
+                  quietPointer={quietPointer}
                   link={{}}
                 />
               </BelowFieldReveal>
