@@ -1,0 +1,326 @@
+import type { WorkItemSummary } from "@/shared/api-types";
+import {
+  type ChildrenProgressField,
+  childrenStalled,
+} from "@/shared/children-progress-text";
+import { waitsForStart } from "@/shared/start-after-text";
+import {
+  abnormalSectionNote,
+  SECTION_ORDER,
+  type SectionFactory,
+  type SectionId,
+  sectionOf,
+} from "@/shared/work-item-sections";
+
+/**
+ * 一覧の区切り。次に動くのが誰かで分け、上から並べる順に持つ。
+ *
+ * - `turn`(要対応): 人が動くと進むもの
+ * - `live`(進行中): 始まっていて、終わっていない仕事。ほかの作業か CI の終わりを待つものも入る
+ * - `todo`(着手待ち): まだ始まっていない仕事
+ * - `held`(止めているもの): 人が戻すまで進まないもの(保留と、人が止めた一時停止)
+ */
+export const WORK_SECTIONS = ["turn", "live", "todo", "held"] as const;
+
+/** 一覧の区切り。 */
+export type WorkSectionId = (typeof WORK_SECTIONS)[number];
+
+/** 区切りの見出し。 */
+export const WORK_SECTION_LABELS = {
+  turn: "要対応",
+  live: "進行中",
+  todo: "着手待ち",
+  held: "止めているもの",
+} as const satisfies Record<WorkSectionId, string>;
+
+/**
+ * 行を組み立てる材料。一覧の1件の一部である。
+ *
+ * `turn`、`parent`、`origin` を持たない古いサーバーの応答では、番かを状態から決め、どの項目も自分の行にする。
+ */
+export type WorkListItem = Pick<
+  WorkItemSummary,
+  "id" | "number" | "title" | "productId" | "kind" | "status"
+> &
+  Partial<Pick<WorkItemSummary, "turn" | "parent" | "origin">> &
+  ChildrenProgressField & {
+    readonly startAfter?: string | null | undefined;
+    readonly run: Pick<
+      NonNullable<WorkItemSummary["run"]>,
+      "pauseReason" | "resumeRequested"
+    > | null;
+  };
+
+/** 行が指す仕事。番号と題を出し、行を押したときの行き先を決める。終わった仕事は一覧にないので、監査が持つリンクから作る。 */
+type WorkHead = Pick<WorkListItem, "id" | "number" | "title" | "productId">;
+
+/** 一覧の1行。 */
+export type WorkRow<T> = {
+  readonly work: WorkHead;
+  /** 状態と、次にすることを決める項目。ふだんは `work` 自身で、レビューか監査が番を引き受けたときだけ、その項目である。 */
+  readonly item: T;
+  /** 親を離れて1行になったサブ項目の、親。題の下に添える。 */
+  readonly parent: Pick<WorkHead, "id" | "number" | "title"> | null;
+  /** 親の下に初めから出すサブ項目。動いているものか、なければ次に始まる1件である。 */
+  readonly children: readonly WorkRow<T>[];
+};
+
+/** 組み立てた一覧。 */
+export type WorkList<T> = {
+  /** 行のある区切り。上から並べる順。 */
+  readonly sections: readonly {
+    readonly id: WorkSectionId;
+    readonly rows: readonly WorkRow<T>[];
+  }[];
+  /** 監査が動いているか始まるのを待つ、終わった仕事。どの区切りにも入れず、終わった仕事の並びに添える。 */
+  readonly auditing: readonly WorkRow<T>[];
+};
+
+// 人の番の状態。`turn` を持たない古いサーバーの応答だけに使う。
+const TURN_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>([
+  "awaiting_input",
+  "failed",
+  "in_review",
+  "paused",
+  "merge_checking",
+]);
+
+// 項目を、それだけで置く区切り。親か元の項目の行に入るかは見ない。
+function sectionOfItem(item: WorkListItem): WorkSectionId {
+  const { status, run, turn } = item;
+  const stoppedByPerson =
+    status === "paused" && run?.pauseReason === "user" && !run.resumeRequested;
+  if (stoppedByPerson || status === "on_hold") return "held";
+  if (status === "todo") return "todo";
+  const section = sectionOf(item);
+  const asksPerson =
+    turn === undefined
+      ? section !== undefined && TURN_SECTIONS.has(section)
+      : turn !== null;
+  return asksPerson ? "turn" : "live";
+}
+
+// 要対応の並び。仕事を止めているものから順に並べる。順は、今までの区切りの順(`SECTION_ORDER`)である。
+function turnRank({ item }: WorkRow<WorkListItem>): number {
+  const section = sectionOf(item);
+  return SECTION_ORDER.findIndex((id) => id === section);
+}
+
+function headOf({ id, number, title, productId }: WorkHead): WorkHead {
+  return { id, number, title, productId };
+}
+
+type PlacedRow<T> = { readonly id: WorkSectionId; readonly row: WorkRow<T> };
+
+// 元の項目の行に入れるレビューと監査を、元の項目の ID ごとに1件だけ選ぶ。選ばれなかったものは、自分の行を持つ。
+function attachedByOrigin<T extends WorkListItem>(
+  items: readonly T[],
+): ReadonlyMap<string, T> {
+  const ids = new Set(items.map((item) => item.id));
+  const attached = new Map<string, T>();
+  for (const item of items) {
+    const { origin } = item;
+    if (origin == null || attached.has(origin.id)) continue;
+    // 終わった元の項目は一覧にないので、レビューか監査が、元の項目の行を作る。
+    const finished = origin.status === "done" || origin.status === "canceled";
+    if (finished || ids.has(origin.id)) attached.set(origin.id, item);
+  }
+  return attached;
+}
+
+// サブ項目を持つ親の行。
+function placeParent<T extends WorkListItem>(
+  parent: T,
+  children: readonly PlacedRow<T>[],
+): PlacedRow<T> {
+  const inSection = (id: WorkSectionId) =>
+    children.filter((child) => child.id === id).map((child) => child.row);
+  const [live, todo, held] = [
+    inSection("live"),
+    inSection("todo"),
+    inSection("held"),
+  ];
+  const asked = inSection("turn").length > 0;
+  const waiting = [...todo, ...held].slice(0, 1);
+  const row: WorkRow<T> = {
+    work: headOf(parent),
+    item: parent,
+    parent: null,
+    children: live.length > 0 || asked ? live : waiting,
+  };
+  const { childrenProgress: progress } = parent;
+  // 終わっていないのに一覧にないサブ項目は、中止したか、ごみ箱にある。親がひとりでには完了にならないので、人が決める。
+  const missing =
+    progress != null && progress.total - progress.done > children.length;
+  if (missing) return { id: "turn", row };
+  const moves = live.length > 0 || todo.length > 0 || asked;
+  return { id: moves || held.length === 0 ? "live" : "held", row };
+}
+
+function flatRows<T extends WorkListItem>(
+  items: readonly T[],
+): readonly PlacedRow<T>[] {
+  return items.map((item) => ({
+    id: childrenStalled(item) ? "turn" : sectionOfItem(item),
+    row: {
+      work: headOf(item),
+      item,
+      parent: item.parent ?? null,
+      children: [],
+    },
+  }));
+}
+
+// サブ項目を持たない項目の行。レビューか監査が人の番なら、この行が引き受ける。レビューの結果は、PR を確かめる前に読むものだからである。
+function placeItem<T extends WorkListItem>(
+  item: T,
+  attached: T | undefined,
+): PlacedRow<T> {
+  const acting =
+    attached !== undefined && sectionOfItem(attached) === "turn"
+      ? attached
+      : item;
+  return {
+    id: sectionOfItem(acting),
+    row: {
+      work: headOf(item),
+      item: acting,
+      parent: item.parent ?? null,
+      children: [],
+    },
+  };
+}
+
+// 仕事ごとの行。レビューと監査は元の項目の行に入れ、サブ項目は、人の番のものだけを親の下から出す。
+function workRows<T extends WorkListItem>(
+  items: readonly T[],
+): Omit<WorkList<T>, "sections"> & {
+  readonly placed: readonly PlacedRow<T>[];
+} {
+  const attached = attachedByOrigin(items);
+  const isAttached = (item: T) =>
+    item.origin != null && attached.get(item.origin.id) === item;
+  // 自分の行を持つ項目。元の項目の行に入るレビューと監査を除く。
+  const owners = items.filter((item) => !isAttached(item));
+  const ownerIds = new Set(owners.map((item) => item.id));
+  const splitParents = new Set(
+    owners
+      .filter((item) => item.status === "awaiting_children")
+      .map((item) => item.id),
+  );
+  // サブ項目が並ぶ親の ID。親が終わったか、中止したか、消えていれば、サブ項目は自分の行を持つ。
+  const familyOf = ({ parent }: T): string | undefined =>
+    parent != null && splitParents.has(parent.id) ? parent.id : undefined;
+  const own = owners.map((item) => ({
+    item,
+    entry: placeItem(item, attached.get(item.id)),
+  }));
+  const childrenOf = Map.groupBy(own, ({ item }) => familyOf(item));
+
+  const placed = own.flatMap(({ item, entry }) => {
+    if (splitParents.has(item.id)) {
+      // 親の下では、親の題を添えない。
+      const children = (childrenOf.get(item.id) ?? []).map((child) => ({
+        id: child.entry.id,
+        row: { ...child.entry.row, parent: null },
+      }));
+      return [placeParent(item, children)];
+    }
+    return familyOf(item) === undefined || entry.id === "turn" ? [entry] : [];
+  });
+
+  // 元の項目が終わったレビューと監査。元の項目は一覧にないので、リンクから行を作る。
+  const finished = items.flatMap((item) => {
+    const { origin } = item;
+    return origin != null && isAttached(item) && !ownerIds.has(origin.id)
+      ? [
+          {
+            id: sectionOfItem(item),
+            row: {
+              work: headOf(origin),
+              item,
+              parent: origin.parent,
+              children: [],
+            },
+          },
+        ]
+      : [];
+  });
+  const stands = ({ id }: PlacedRow<T>) => id === "turn" || id === "held";
+  return {
+    placed: [...placed, ...finished.filter(stands)],
+    auditing: finished.filter((entry) => !stands(entry)).map(({ row }) => row),
+  };
+}
+
+/**
+ * 終わっていない項目から、一覧の行を組み立てる。画面の一覧と `afkctl list` が、同じ組み立て方を使う。
+ *
+ * 1行は、1つの仕事である。レビューと監査は、元の項目の行に入れる。人の番なら、元の項目の行が引き受ける。
+ * サブ項目は、親の下に置く。人の番のサブ項目だけは、親の題を添えて、要対応に1行で出す。親は、終わるまで進行中に留まる。
+ *
+ * @param items 終わっていない項目のすべて。一覧の並び順。絞った一覧を渡すと、親と元の項目を引けない。
+ * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
+ * @param options `flat` は、仕事にまとめず、どの項目も1行にするか。状態で絞った一覧に使う。
+ * @returns 区切りごとの行と、監査が動いている終わった仕事。要対応は止めているものの順、着手待ちは開始日時を待つものを末尾にし、ほかは一覧の並び順のまま。
+ */
+export function workListOf<T extends WorkListItem>(
+  items: readonly T[],
+  now: number,
+  options?: { readonly flat: boolean },
+): WorkList<T> {
+  const { placed, auditing } =
+    options?.flat === true
+      ? { placed: flatRows(items), auditing: [] }
+      : workRows(items);
+  const order = {
+    turn: (rows) => rows.toSorted((a, b) => turnRank(a) - turnRank(b)),
+    live: (rows) => rows,
+    todo: (rows) =>
+      rows.toSorted((a, b) => startOf(a.item, now) - startOf(b.item, now)),
+    held: (rows) => rows,
+  } satisfies Record<
+    WorkSectionId,
+    (rows: readonly WorkRow<T>[]) => readonly WorkRow<T>[]
+  >;
+  return {
+    sections: WORK_SECTIONS.flatMap((id) => {
+      const rows = placed.filter((entry) => entry.id === id);
+      return rows.length === 0
+        ? []
+        : [{ id, rows: order[id](rows.map((entry) => entry.row)) }];
+    }),
+    auditing,
+  };
+}
+
+// 着手待ちの中の順。開始日時を待たない項目は、並び順のまま先頭に置く(並べ替えは安定である)。
+function startOf(item: WorkListItem, now: number): number {
+  return item.startAfter != null && waitsForStart(item, now)
+    ? Date.parse(item.startAfter)
+    : 0;
+}
+
+/**
+ * 区切りの見出しに添える、いつもと違うことの文を決める。
+ *
+ * 言うのは、自動進行が切れていて、始まるのを待つ項目が始まらないことだけである。
+ * 着手待ちの行がなくても、レビューか、サブ項目が始まるのを待っていれば、進行中の見出しに添える。
+ *
+ * @param shown 行のある区切り。
+ * @param id 文を添えるかを決める区切り。
+ * @param items 終わっていない項目のすべて。
+ * @param factory ファクトリーの状態(`sectionFactory`)。読めていなければ undefined。
+ * @returns 添える文。いつもどおりなら undefined。
+ */
+export function workSectionNote(
+  shown: readonly WorkSectionId[],
+  id: WorkSectionId,
+  items: readonly Pick<WorkListItem, "status">[],
+  factory: SectionFactory | undefined,
+): string | undefined {
+  const holder = shown.includes("todo") ? "todo" : "live";
+  return id === holder && items.some(({ status }) => status === "todo")
+    ? abnormalSectionNote("todo", factory)
+    : undefined;
+}
