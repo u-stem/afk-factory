@@ -105,7 +105,7 @@ export async function seedImplementation(
     });
   }
 
-  // 予約の項目。足した順と逆の日時にして、予約の区切りが、日時の早い順に並ぶことを見せる。
+  // 開始日時を待つ項目。足した順と逆の日時にして、着手待ちの末尾に、日時の早い順に並ぶことを見せる。
   addItem("scheduled-later", {
     title: "年明けのセールの案内を、トップページから外す",
     kind: "chore",
@@ -124,7 +124,7 @@ export async function seedImplementation(
     startsInMinutes: 60 * 24 * 2,
   });
 
-  // 保留の項目。人が戻すまで、着手の順に流れない。開始日時を付けても、保留の区切りに並ぶことを見せる。
+  // 保留の項目。人が戻すまで、着手の順に流れない。開始日時を付けても、止めているものに並ぶことを見せる。
   addItem("held", {
     title: "管理画面の表示を、英語にも切り替えられるようにする",
     kind: "feature",

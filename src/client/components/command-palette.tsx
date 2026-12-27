@@ -60,7 +60,6 @@ import { useTheme } from "@/client/hooks/use-theme";
 import { ACCENT_IDS, ACCENT_LABELS } from "@/client/lib/accent";
 import { isOnScreen, isScreenOrTabOf } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
-import { isListViewPath } from "@/client/lib/list-tabs";
 import { paletteFilter } from "@/client/lib/palette-search";
 import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
 import { isApplePlatform, matchesShortcut } from "@/client/lib/shortcut";
@@ -178,7 +177,7 @@ export function CommandPalette({
 
   // 選んだらすぐ閉じてから実行する(closeAndRun)。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
-  // 一覧は4つのタブ、統計は3つのタブが同じ画面なので、どのタブにいても、すでにその画面にいるものとして動かさない。
+  // 統計のように、タブを持つ画面は、どのタブにいても、すでにその画面にいるものとして動かさない。
   // 統計の根(`/stats`)へ移ると、PR のタブへ置き換わり、開いているタブと期間が失われるため。
   const go = (
     to:
@@ -190,19 +189,17 @@ export function CommandPalette({
       | "/stats",
   ) => {
     const here =
-      to === "/"
-        ? isListViewPath(pathname, "")
-        : to === "/stats"
-          ? isStatsPath(pathname)
-          : to === "/docs"
-            ? readingDocs
-            : isOnScreen(pathname, to);
+      to === "/stats"
+        ? isStatsPath(pathname)
+        : to === "/docs"
+          ? readingDocs
+          : isOnScreen(pathname, to);
     closeAndRun(() => (here ? undefined : navigate({ to })));
   };
 
   const goToProduct = (id: string) => {
     closeAndRun(() =>
-      isListViewPath(pathname, `/products/${id}`)
+      isOnScreen(pathname, `/products/${id}`)
         ? undefined
         : navigate({ to: "/products/$id", params: { id } }),
     );

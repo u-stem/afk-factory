@@ -1,6 +1,5 @@
 import {
   BugIcon,
-  CalendarClockIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -11,7 +10,6 @@ import {
   GitMergeIcon,
   GitPullRequestIcon,
   HandIcon,
-  HourglassIcon,
   ListTreeIcon,
   LoaderIcon,
   type LucideIcon,
@@ -27,7 +25,6 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { cn } from "@/client/lib/utils";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
-import { SECTION_LABELS, type SectionId } from "@/shared/work-item-sections";
 
 // 種別と状態のアイコンの対応は、ここだけに置く。一覧と詳細が同じアイコンを出すため。
 // 種別や状態が増えたら、型の検査がここの漏れを知らせる。
@@ -48,7 +45,7 @@ const STATUS_ICONS = {
   // 入力待ちは、人に問いかけている状態なので、問いのアイコンにする。色では分けない。
   awaiting_input: MessageCircleQuestionIcon,
   // 確認待ちは、PR の確認待ちも、調査の結果の確認待ちも、同じ名前で、同じアイコンにする。
-  // PR のアイコンにすると、調査の項目に PR の印が付くため。PR かどうかは、行の2行目(PR の番号)が言う。
+  // PR のアイコンにすると、調査の項目に PR の印が付くため。
   in_review: ClipboardCheckIcon,
   reported: ClipboardCheckIcon,
   // マージ後の CI 待ちは、マージしたことを言うアイコンにする。確認待ちと違い、人はまだ何もしない。
@@ -60,15 +57,6 @@ const STATUS_ICONS = {
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,
 } as const satisfies Record<WorkItemStatus, LucideIcon>;
-
-// 区切りの見出しのアイコン。状態と同じアイコンにする。次の2つだけは状態ではないので、ここで決める。
-// 予約は、日時を待つことを言うアイコンにする。
-// 結果待ちは、待つことを言う砂時計にする。進行中の回る印とも、レビューの種別の印(`GitPullRequestIcon`)とも、取り違えない形である。
-const SECTION_ICONS = {
-  ...STATUS_ICONS,
-  waiting: HourglassIcon,
-  scheduled: CalendarClockIcon,
-} as const satisfies Record<SectionId, LucideIcon>;
 
 // アイコンは飾りなので、読み上げから外す。読み上げは隣の文字が担う。
 // 色は付けない。アクセント色とぶつかるため。
@@ -93,13 +81,6 @@ export function KindLabel({ kind }: { kind: WorkItemKind }) {
 /** 状態を、アイコンと文字で出す。文字の大きさと色は、置く場所に従う。 */
 export function StatusLabel({ status }: { status: WorkItemStatus }) {
   return <IconLabel icon={STATUS_ICONS[status]} text={STATUS_LABELS[status]} />;
-}
-
-/** 要対応、自動、保留のタブの、区切りの見出しを、アイコンと区切りの名前で出す。 */
-export function SectionLabel({ section }: { section: SectionId }) {
-  return (
-    <IconLabel icon={SECTION_ICONS[section]} text={SECTION_LABELS[section]} />
-  );
 }
 
 /**

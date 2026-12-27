@@ -61,7 +61,7 @@ export function childrenProgressText(progress: ChildrenProgressText): string {
 /**
  * サブ項目の完了待ちの親が、人に知らせる問題(失敗か中止のサブ項目か、ごみ箱のサブ項目)を持つかを答える。
  *
- * 持つ親だけが、一覧の要対応のタブに並ぶ。
+ * 持つ親だけが、一覧の要対応に並ぶ。
  *
  * @param item 項目の状態と、サブ項目の進み具合。
  */

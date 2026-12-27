@@ -26,22 +26,13 @@ import {
   type SaveQueueEvent,
   startsReorderDrag,
   stepSaveQueue,
-  todoRanks,
   weaveVisibleOrder,
 } from "@/client/features/work-items/lib/reorder";
 
 /** 一覧の並べ替えの状態と操作。 */
 export type WorkItemOrder = {
-  /**
-   * 画面に並べる順の項目。どの状態の項目も含む。
-   * `productId` を渡したときは、そのプロダクトの項目だけになる。
-   */
+  /** 画面に並べる順の、終わっていない項目のすべて。絞らない。行を組み立てるとき、親と元の項目を引くため。 */
   readonly items: readonly WorkItemSummary[];
-  /**
-   * 着手待ちの項目の ID から、順位(1 から数える)への対応。
-   * 全体の順の中での、着手待ちの項目の順位で、絞る前のまま。
-   */
-  readonly ranks: ReadonlyMap<string, number>;
   /** 並べ替えられる項目(画面に並べる着手待ちの項目)の ID。画面に並べる順。 */
   readonly reorderableIds: readonly string[];
   /** つかんでいる行の ID。 */
@@ -73,15 +64,15 @@ export type WorkItemOrder = {
   };
 };
 
-// 行のリンクの目印(work-item-row-content.tsx の `data-work-item-link`)から、リンクを探す。
+// 行のリンクの目印(work-row-content.tsx の `data-work-item-link`)から、リンクを探す。目印は、項目の ID を空白で区切って並べたものである。
 function findLink(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(
-    `[data-work-item-link="${CSS.escape(id)}"]`,
+    `[data-work-item-link~="${CSS.escape(id)}"]`,
   );
 }
 
 /**
- * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りの項目だけである。予約と結果待ちの区切りに並ぶ項目は、着手待ちでも除く。
+ * 一覧の並べ替えを扱う。並べ替えられるのは、着手待ちの区切りに自分の行を持つ項目だけである(`reorderableIds`)。
  *
  * 置いたとき(⌥+↑↓ では押すたび)に画面の順を先に替え、動かした操作を1つずつ順に送る。
  * 全部送り終えたら、1回だけ読み直す。
@@ -89,19 +80,17 @@ function findLink(id: string): HTMLElement | null {
  * 2回目のドラッグの最中に、1回目の読み直しが返っても、行が跳ねて戻らないようにするため。
  * 保存に失敗したら、残りを捨て、エラーのトーストを出して読み直す。行は保存されている順へ滑って戻る。
  * 並べ替えの状態は、絞らずに、着手待ちでない項目も含めた全件で持ち、描くときに絞る。
- * 着手待ちの項目の中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。順位と読み上げは、全体の着手待ちの項目の中での順位で言う。
+ * 着手待ちの項目の中で動かした結果は、全体の順に織り込む(`weaveVisibleOrder`)。読み上げは、見えている着手待ちの中の位置で言う。
  *
  * @param items loader が読んだ、並び順の一覧。絞らずに全件を渡す。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
- * @param now 今の時刻(エポックからのミリ秒)。開始日時を待つ項目を、並べ替えと順位から除くのに使う。
- * @param autoRun 自動進行が入っているか。結果待ちの区切りに並ぶ項目を決めるのに使う。読めていなければ undefined。
+ * @param now 今の時刻(エポックからのミリ秒)。開始日時を待つ項目を、並べ替えから除くのに使う。
  * @returns 画面に並べる順の項目と、並べ替えの操作。
  */
 export function useWorkItemOrder(
   items: readonly WorkItemSummary[],
   productId: string | undefined,
   now: number,
-  autoRun: boolean | undefined,
 ): WorkItemOrder {
   const router = useRouter();
   // 画面だけで先に替えた順。undefined の間は、loader の順に従う。
@@ -143,12 +132,11 @@ export function useWorkItemOrder(
     return item === undefined ? [] : [item];
   });
   const orderIds = ordered.map((item) => item.id);
-  const shownItems = ordered.filter(
-    (item) => productId === undefined || item.productId === productId,
-  );
+  const inScope = (id: string) =>
+    productId === undefined || byId.get(id)?.productId === productId;
   // 全体の順から、並べ替えられる項目(着手待ちで、見えている項目)の ID を取り出す。
   const visibleOf = (order: readonly string[]) =>
-    reorderableIds(order, byId, productId, now, autoRun);
+    reorderableIds(order, byId, productId, now);
   const movableIds = visibleOf(orderIds);
   // 一覧から消えた行と、絞って描かない行と、着手待ちでなくなった行は、影も外へ描かない。
   const raisedIds = new Set(
@@ -261,17 +249,15 @@ export function useWorkItemOrder(
     setAnnouncement((previous) => (previous === text ? `${text} ` : text));
   }
 
-  // 全体の順から直前の項目と順位を決める。絞った一覧でも、全体の着手待ちの項目の中での順位で読み上げる。
+  // 全体の順から直前の項目を決める。
   // 直前の項目は、着手待ちでない項目のこともある。並び順は全体で1本のため。
   function save(id: string, order: readonly string[]): void {
     dispatch({ type: "add", move: { id, afterId: afterIdOf(order, id) } });
-    const rank = todoRanks(order, byId, now, autoRun).get(id);
-    if (rank !== undefined) announce(rank);
+    announce(visibleOf(order).indexOf(id) + 1);
   }
 
   return {
-    items: shownItems,
-    ranks: todoRanks(orderIds, byId, now, autoRun),
+    items: ordered,
     reorderableIds: movableIds,
     liftedId,
     raisedIds,
@@ -291,7 +277,7 @@ export function useWorkItemOrder(
     reorder(ids) {
       const id = draggingId.current;
       if (id === undefined) return;
-      const next = weaveVisibleOrder(latest.current, ids, id);
+      const next = weaveVisibleOrder(latest.current, ids, id, inScope);
       latest.current = next;
       setLocalOrder(next);
     },
@@ -328,7 +314,7 @@ export function useWorkItemOrder(
     moveByKey(id, step) {
       const moved = moveByStep(visibleOf(latest.current), id, step);
       if (moved === undefined) return;
-      const next = weaveVisibleOrder(latest.current, moved, id);
+      const next = weaveVisibleOrder(latest.current, moved, id, inScope);
       latest.current = next;
       keyMovedId.current = id;
       setLocalOrder(next);

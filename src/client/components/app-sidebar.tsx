@@ -50,7 +50,7 @@ import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { isPlainClick } from "@/client/lib/click";
 import { isReadingDocs } from "@/client/lib/docs-path";
-import { staysOnList } from "@/client/lib/list-tabs";
+import { staysOnList } from "@/client/lib/list-paths";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
@@ -120,7 +120,7 @@ function useStayOn(
 }
 
 /**
- * 一覧へ移るリンクの、押したときの扱い。すでにその一覧のどれかのタブにいるときは、動かさない(`staysOnList`)。
+ * 一覧へ移るリンクの、押したときの扱い。すでにその一覧にいるときは、動かさない(`staysOnList`)。
  *
  * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
  */
@@ -341,7 +341,7 @@ function SidebarNavLink({
 }
 
 function WorkItemsLink() {
-  // 一覧の4つのタブと、詳細のどちらのタブからも、一覧に属する画面として選ばれた状態にする。
+  // 一覧と、履歴と、詳細のどのタブからも、一覧に属する画面として選ばれた状態にする。
   // `matchRoute` と同じく、読み込みの間は解決済みの位置を読む。移る先の読み込みを待つ間は、前の画面が出ているため。
   const pathname = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,

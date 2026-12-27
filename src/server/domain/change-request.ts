@@ -251,7 +251,7 @@ export function findingPlacementOf(
  * | `isCarriedOver` 失敗か中止の実行の依頼から、次の依頼へ持ち越すか | `carried-entries.ts` の `carriedEntries`(`carriedEntriesOf`) | いいえ | はい | いいえ | いいえ | はい(出どころごと) |
  * | `isSkippedForCarryOver` 持ち越しの元を探すとき、この中身だけの依頼を飛ばすか | `carried-entries.ts`、`sqlite-change-request-repository.ts` の `skippedForCarryOver` | いいえ | いいえ | はい | はい | いいえ |
  * | `isHandedToReview` PR のレビューに、元の依頼の一部として渡すか | `origin-request.ts` の `humanRequestsOf` | `screen` ははい、`conflict` はいいえ(決まった文なので) | はい | いいえ | いいえ | いいえ |
- * | `isAskedByPerson` 衝突した PR でも、人はもう頼み終えているとして、始まるのを待つ間は人の出番から外すか | `pull-request-waits.ts` の `factoryWaitOf`(一覧のタブと「あなたの番」) | はい | はい | いいえ | いいえ | いいえ |
+ * | `isAskedByPerson` 衝突した PR でも、人はもう頼み終えているとして、始まるのを待つ間は人の出番から外すか | `pull-request-waits.ts` の `factoryWaitOf`(一覧の区切りと「あなたの番」) | はい | はい | いいえ | いいえ | いいえ |
  * | `yieldsToFindings` レビューの指摘の扱いが決まるまで始まらず、指摘に差し替えてよいか | `findingPlacementOf`、`review-resolution-hold.ts`、`conflict-review-wait.ts`(`yieldsToReview`) | いいえ | いいえ | はい | はい | いいえ |
  *
  * 混ざった依頼の扱い:

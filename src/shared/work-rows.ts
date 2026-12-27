@@ -1,9 +1,8 @@
-import type { WorkItemSummary } from "@/shared/api-types";
+import type { StartBlocker, WorkItemSummary } from "@/shared/api-types";
 import { type ChildrenProgressField } from "@/shared/children-progress-text";
 import { waitsForStart } from "@/shared/start-after-text";
 import {
-  abnormalSectionNote,
-  SECTION_ORDER,
+  autoRunOffNoteOf,
   type SectionFactory,
   type SectionId,
   sectionOf,
@@ -39,7 +38,17 @@ export type WorkListItem = Pick<
   WorkItemSummary,
   "id" | "number" | "title" | "productId" | "kind" | "status"
 > &
-  Partial<Pick<WorkItemSummary, "turn" | "parent" | "origin" | "inputState">> &
+  Partial<
+    Pick<
+      WorkItemSummary,
+      | "turn"
+      | "parent"
+      | "origin"
+      | "inputState"
+      | "startBlocker"
+      | "issueChanged"
+    >
+  > &
   ChildrenProgressField & {
     readonly startAfter?: string | null | undefined;
     readonly run: Pick<
@@ -58,6 +67,8 @@ export type WorkRow<T> = {
   readonly item: T;
   /** 親を離れて1行になったサブ項目の、親。題の下に添える。 */
   readonly parent: Pick<WorkHead, "id" | "number" | "title"> | null;
+  /** 仕事の元の Issue に、確認済みにしていない変化があるか。レビューか監査が番を引き受けていても、`work` のものを言う。 */
+  readonly issueChanged: boolean;
   /** 親の下に初めから出すサブ項目。動いているものか、なければ次に始まる1件である。 */
   readonly children: readonly WorkRow<T>[];
 };
@@ -110,10 +121,20 @@ function sectionOfItem(item: WorkListItem): WorkSectionId {
   return asksPerson(item) ? "turn" : "live";
 }
 
-// 要対応の並び。仕事を止めているものから順に並べる。順は、今までの区切りの順(`SECTION_ORDER`)である。
+// 要対応の並び。仕事を止めているものから順に並べる。入力待ちは、作業のフォルダを残して人の補足を待っているので、いちばん上に置く。
+const TURN_ORDER: readonly (SectionId | undefined)[] = [
+  "awaiting_input",
+  "failed",
+  "in_review",
+  "paused",
+  "merge_checking",
+  "awaiting_children",
+];
+
+// 表にないものは、末尾に置く。サブ項目を中止した親が、残りのサブ項目を待っているときである。
 function turnRank({ item }: WorkRow<WorkListItem>): number {
-  const section = sectionOf(item);
-  return SECTION_ORDER.findIndex((id) => id === section);
+  const rank = TURN_ORDER.indexOf(sectionOf(item));
+  return rank === -1 ? TURN_ORDER.length : rank;
 }
 
 function headOf({ id, number, title, productId }: WorkHead): WorkHead {
@@ -134,19 +155,49 @@ function attachedByOrigin<T extends WorkListItem>(
     const { origin } = item;
     if (origin == null || attached.has(origin.id)) continue;
     const owner = byId.get(origin.id);
+    if (needsFix(item)) continue;
     // 終わった元の項目は一覧にないので、レビューか監査が、元の項目の行を作る。
     const finished = origin.status === "done" || origin.status === "canceled";
-    const joins = owner === undefined ? finished : !hidesOwnTurn(owner, item);
+    const joins = owner === undefined ? finished : !hidesOther(owner, item);
     if (joins) attached.set(origin.id, item);
   }
   return attached;
 }
 
-// レビューか監査が番を引き受けると、元の項目の番が見えなくなるか。
-// PR の確認は、レビューの結果を読んでからすることなので、隠れてよい。マージ後の CI の失敗などは、別に知らせる。
-function hidesOwnTurn(owner: WorkListItem, attached: WorkListItem): boolean {
+// 人が設定か編集で直すまで、始まらない理由。画面の行が、次にすること(「設定を直す」「編集する」)を出すものである。
+const FIXED_BY_PERSON: ReadonlySet<StartBlocker> = new Set<StartBlocker>([
+  "no_product",
+  "no_repository",
+  "repository_not_chosen",
+  "missing_config",
+  "invalid_config",
+  "extension_denied",
+  "extension_unavailable",
+  "extension_invalid",
+  "not_found",
+  "owner_outside",
+  "no_push",
+  "archived",
+]);
+
+// 人が直すまで始まらない、着手待ちのレビューか監査か。元の項目の行に入れると、直すことが見えなくなる。
+function needsFix({ status, startBlocker }: WorkListItem): boolean {
   return (
-    asksPerson(attached) && asksPerson(owner) && owner.status !== "in_review"
+    status === "todo" &&
+    startBlocker != null &&
+    FIXED_BY_PERSON.has(startBlocker)
+  );
+}
+
+// 元の項目とレビューか監査を1行にすると、どちらかの、人に言うことが見えなくなるか。
+// 人が止めたものは、止めているものに並べる。元の項目の行に入れると、どれを戻すかが分からなくなる。
+// PR の確認は、レビューの結果を読んでからすることなので、隠れてよい。マージ後の CI の失敗などは、別に知らせる。
+function hidesOther(owner: WorkListItem, attached: WorkListItem): boolean {
+  if (sectionOfItem(attached) === "held") return true;
+  return (
+    asksPerson(attached) &&
+    owner.status !== "in_review" &&
+    (asksPerson(owner) || sectionOfItem(owner) === "held")
   );
 }
 
@@ -174,6 +225,7 @@ function placeParent<T extends WorkListItem>(
     work: headOf(parent),
     item: parent,
     parent: null,
+    issueChanged: parent.issueChanged === true,
     children: has("live") || has("turn") ? live : waiting,
   };
   const { childrenProgress: progress } = parent;
@@ -216,6 +268,7 @@ function placeItem<T extends WorkListItem>(
       work: headOf(item),
       item: acting,
       parent: item.parent ?? null,
+      issueChanged: item.issueChanged === true,
       children: [],
     },
   };
@@ -275,6 +328,8 @@ function workRows<T extends WorkListItem>(
               work: headOf(origin),
               item,
               parent: origin.parent,
+              // 終わった項目の Issue の変化は、知らせない。
+              issueChanged: false,
               children: [],
             },
           },
@@ -292,6 +347,7 @@ function workRows<T extends WorkListItem>(
  * 終わっていない項目から、一覧の行を組み立てる。画面の一覧と `afkctl list` が、同じ組み立て方を使う。
  *
  * 1行は、1つの仕事である。レビューと監査は、元の項目の行に入れる。人の番なら、元の項目の行が引き受ける。
+ * 1行にすると、人に言うことがどちらか見えなくなるときは、レビューと監査が自分の行を持つ。
  * サブ項目は、親の下に置く。人の番のサブ項目と、別のプロダクトに移したサブ項目は、親の題を添えて、自分の行を持つ。
  * 親は、終わるまで進行中に留まる。
  *
@@ -357,6 +413,6 @@ export function workSectionNote(
 ): string | undefined {
   const holder = shown.includes("todo") ? "todo" : "live";
   return id === holder && items.some(({ status }) => status === "todo")
-    ? abnormalSectionNote("todo", factory)
+    ? autoRunOffNoteOf(factory)
     : undefined;
 }

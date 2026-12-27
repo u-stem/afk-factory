@@ -7,7 +7,7 @@ import {
   returnOutcomeOf,
 } from "@/client/features/away/lib/away-return";
 
-const LIST = "/auto";
+const LIST = "/";
 const DETAIL = "/items/abc";
 
 function summaryOf(

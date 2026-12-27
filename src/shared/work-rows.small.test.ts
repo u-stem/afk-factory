@@ -290,6 +290,94 @@ describe("workListOf", () => {
       ).toEqual({ turn: ["review", "work"] });
     });
 
+    test.each([
+      ["held", { status: "on_hold" }],
+      ["paused by the person", pausedRun("user")],
+    ] as const)(
+      "does not hide a review that is %s behind its item",
+      (_, stopped) => {
+        expect(
+          read([
+            item("work", { status: "in_review", turn: "pull_request" }),
+            item("review", {
+              kind: "review",
+              origin: origin("work"),
+              ...stopped,
+            }),
+          ]),
+        ).toEqual({ turn: ["work"], held: ["review"] });
+      },
+    );
+
+    test("does not hide an item that the person stopped behind the result of its review", () => {
+      expect(
+        read([
+          item("work", pausedRun("user")),
+          item("review", {
+            kind: "review",
+            status: "reported",
+            turn: "report",
+            origin: origin("work", "paused"),
+          }),
+        ]),
+      ).toEqual({ turn: ["review"], held: ["work"] });
+    });
+
+    test.each(["in_review", "done"] as const)(
+      "gives a review that starts only after a fix its own row (its item is %s)",
+      (status) => {
+        const work = item("work", { status, turn: "pull_request" });
+        const { todo } = read([
+          ...(status === "done" ? [] : [work]),
+          item("review", {
+            kind: "review",
+            startBlocker: "no_repository",
+            origin: origin("work", status),
+          }),
+        ]);
+
+        expect(todo).toEqual(["review"]);
+      },
+    );
+
+    test("keeps a review that waits for the CI in the row of its item", () => {
+      expect(
+        read([
+          item("work", { status: "in_review" }),
+          item("review", {
+            kind: "review",
+            startBlocker: "ci_running",
+            origin: origin("work"),
+          }),
+        ]),
+      ).toEqual({ live: ["work"] });
+    });
+
+    test("tells that the Issue of the item changed when its review takes over the turn", () => {
+      const { sections } = workListOf(
+        [
+          item("work", {
+            status: "in_review",
+            turn: "pull_request",
+            issueChanged: true,
+          }),
+          item("review", {
+            kind: "review",
+            status: "reported",
+            turn: "report",
+            origin: origin("work"),
+          }),
+        ],
+        NOW,
+      );
+
+      expect(sections[0]?.rows[0]).toMatchObject({
+        work: { id: "work" },
+        item: { id: "review" },
+        issueChanged: true,
+      });
+    });
+
     test("brings back a finished item when its audit needs the person", () => {
       expect(
         read([

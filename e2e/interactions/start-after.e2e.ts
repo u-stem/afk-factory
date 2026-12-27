@@ -1,5 +1,5 @@
 /**
- * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来た項目が「予約」から「着手待ち」へ移ることを確かめる。
+ * 開始日時を、画面のキーボードだけで付けて、変えて、消せることと、時刻が来た項目が、着手待ちの末尾から元の位置へ移ることを確かめる。
  *
  * 項目をサーバーに書くので、共有のサーバーは使わず、このファイルだけ自分のサーバーを起こす(docs/development/e2e.md)。
  * 見本も着手も要らないので、空の DB で、着手しないまま起こす。
@@ -119,7 +119,7 @@ test("a start time is set, changed and removed with the keyboard", async ({
 }) => {
   const first = daysFromNow(2);
   const second = daysFromNow(3);
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
 
   await test.step("set it while adding an item", async () => {
     await page.getByRole("button", { name: "項目を追加" }).press("Enter");
@@ -146,7 +146,9 @@ test("a start time is set, changed and removed with the keyboard", async ({
     await expect(dialog).toBeHidden();
 
     await expect(
-      section(page, /^予約/).getByRole("listitem").filter({ hasText: TITLE }),
+      section(page, /^着手待ち/)
+        .getByRole("listitem")
+        .filter({ hasText: TITLE }),
     ).toContainText(`${written(first)} から`);
     expect((await onlyItem(factory.url)).startAfter).toBe(first.toISOString());
   });
@@ -279,7 +281,7 @@ test("two presses of Enter set tomorrow morning", async ({ factory, page }) => {
   const late = new Date();
   late.setHours(22, 0, 0, 0);
   await page.clock.setFixedTime(late);
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   await page.getByRole("button", { name: "項目を追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   await page.keyboard.type(TITLE);
@@ -311,7 +313,7 @@ test("saving right after picking a choice keeps its time", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   await page.getByRole("button", { name: "項目を追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   await page.keyboard.type(TITLE);
@@ -334,7 +336,7 @@ test("the save shortcut on a choice only picks it", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   await page.getByRole("button", { name: "項目を追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   await page.keyboard.type(TITLE);
@@ -356,7 +358,7 @@ test("a save refused while the picker closes keeps the focus on the field with t
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   // 断りの応答が、閉じる動きの間に必ず届くよう、動きを長くする。
   await page.addStyleTag({
     content:
@@ -386,7 +388,7 @@ test("the calendar and the time field keep to the days and times that can be pic
 }) => {
   // 月の終わりの午後にする。保存はしないので、サーバーの時計とずれてよい。
   await page.clock.setFixedTime(new Date(2026, 11, 30, 14, 30));
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   await page.getByRole("button", { name: "項目を追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   const trigger = dialog.getByLabel(FIELD, { exact: true });
@@ -479,7 +481,7 @@ test("the calendar and the time field keep to the days and times that can be pic
   }
 });
 
-test("an item moves from the scheduled section to the queue at its start time, without a reload", async ({
+test("an item moves from the end of the queue to its place at its start time, without a reload", async ({
   factory,
   page,
 }) => {
@@ -503,24 +505,22 @@ test("an item moves from the scheduled section to the queue at its start time, w
   await add("後の項目", null);
   // ページの時計だけを進める。サーバーの時計は進まないので、移すのは、読み直しではなく画面である。
   await page.clock.install();
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
-  const scheduled = section(page, /^予約/);
+  await openScreen(page, factory.url, "作業項目");
   const queued = section(page, /^着手待ち/).getByRole("listitem");
-  await expect(scheduled.getByRole("listitem")).toHaveCount(1);
-  await expect(queued).toHaveCount(2);
+  await expect(queued).toHaveCount(3);
+  await expect(queued.nth(2)).toContainText(TITLE);
 
   await page.clock.fastForward("01:01:00");
 
-  await expect(scheduled).toBeHidden();
-  await expect(queued).toHaveCount(3);
   await expect(queued.nth(1)).toContainText(TITLE);
+  await expect(queued).toHaveCount(3);
 });
 
 test("the field goes back to its button for the next item when adding continues", async ({
   factory,
   page,
 }) => {
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   await page.getByRole("button", { name: "項目を追加" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
   const title = dialog.getByRole("textbox", { name: "タイトル" });

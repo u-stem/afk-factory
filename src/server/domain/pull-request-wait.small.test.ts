@@ -451,7 +451,7 @@ describe("factoryWaitOf", () => {
     expect(placed(REVIEWING, { number: null })).toBeNull();
   });
 
-  // 動く側だけを見て決める。理由が増えても、人が動く待ちが「自動」に移らないことを確かめる。
+  // 動く側だけを見て決める。理由が増えても、人が動く待ちが「進行中」に移らないことを確かめる。
   test("places every combination by the side that moves it", () => {
     const wrong = allRecords().filter((records) => {
       const wait = judgePullRequestWait(everyFact(records));

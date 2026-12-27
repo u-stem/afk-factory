@@ -49,7 +49,7 @@ test("the URL of an audit opens the result, and the pull request it looks at is 
 test("a review opened from the list goes back to the list", async ({
   page,
 }) => {
-  await openScreen(page, "/auto", "作業項目");
+  await openScreen(page, "/", "作業項目");
   // 結果がまだないレビュー(見本の `:review-pending`)。
   const name = "acme/store-web#76 のレビュー";
   const row = page.getByRole("link", { name: new RegExp(name) });
@@ -58,18 +58,18 @@ test("a review opened from the list goes back to the list", async ({
   await expect(page).toHaveURL(/\/runs$/);
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/auto$/);
+  await expect(page).toHaveURL(/:\d+\/$/);
   await expect(row).toBeFocused();
 });
 
 test("the URL of a review does not stay in the history", async ({ page }) => {
-  await openScreen(page, "/auto", "作業項目");
+  await openScreen(page, "/", "作業項目");
   await openScreen(page, showcasePath("/items/:review-result"), /のレビュー$/);
   await expect(page).toHaveURL(/\/result$/);
 
   await page.goBack();
 
-  await expect(page).toHaveURL(/\/auto$/);
+  await expect(page).toHaveURL(/:\d+\/$/);
 });
 
 for (const [tab, template] of [

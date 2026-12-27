@@ -11,7 +11,7 @@ test("a page of another site cannot show the app in a frame", async ({
   page,
   baseURL,
 }) => {
-  const app = new URL("/attention", baseURL);
+  const app = new URL("/", baseURL);
   const html = `<!doctype html><iframe src="${app.href}" width="1200" height="700"></iframe>`;
   using attacker = Bun.serve({
     hostname: "127.0.0.1",

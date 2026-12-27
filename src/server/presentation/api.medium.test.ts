@@ -508,6 +508,7 @@ beforeEach(() => {
       repository,
       runs: runRepository,
       splits: createSqliteWorkItemSplitRepository(db),
+      parentOf: () => null,
     }),
     listLeftoverIssues: createListLeftoverIssues({
       leftovers: createSqliteIssueLeftoverStore(db),
@@ -1265,6 +1266,7 @@ describe("assembled API", () => {
             issueChanged: false,
             postMergeProblem: null,
             childrenProgress: null,
+            children: null,
             splitParent: false,
             inputState: null,
             findingFixWait: null,

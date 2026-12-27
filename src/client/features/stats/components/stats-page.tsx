@@ -46,7 +46,7 @@ export function StatsPage({
         />
       }
     >
-      {/* タブの下線から最初の節までを、一覧のタブと同じ広さにする。 */}
+      {/* タブの下線から最初の節までを、ほかのタブの画面と同じ広さにする。 */}
       <div className="pt-9">{children}</div>
     </Page>
   );

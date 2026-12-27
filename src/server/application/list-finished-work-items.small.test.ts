@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type { ParentOf } from "@/server/application/work-item-lineage";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
 const SUMMARY: WorkItemSummary = {
@@ -82,6 +83,7 @@ function setUp(
   stored: WorkItemSummary[],
   runs: readonly Run[] = [],
   splitParents: readonly string[] = [],
+  parentOf: ParentOf = () => null,
 ) {
   const queries: Parameters<WorkItemRepository["listFinished"]>[0][] = [];
   const runQueries: (readonly string[])[] = [];
@@ -106,6 +108,7 @@ function setUp(
       listParentsAmong: (ids) =>
         new Set(splitParents.filter((id) => ids.includes(id))),
     },
+    parentOf,
   });
   return { listFinishedWorkItems, queries, runQueries };
 }
@@ -117,6 +120,22 @@ describe("createListFinishedWorkItems", () => {
     listFinishedWorkItems({ limit: 50, productId: "p" });
 
     expect(queries).toEqual([{ limit: 51, productId: "p" }]);
+  });
+
+  test("links a sub-item to its parent", () => {
+    const parent = {
+      id: "parent",
+      number: 9,
+      title: "Split parent",
+      status: "awaiting_children",
+    } as const;
+    const { listFinishedWorkItems } = setUp(items(2), [], [], (id) =>
+      id === "id-2" ? parent : null,
+    );
+
+    const page = listFinishedWorkItems({ limit: 2, productId: undefined });
+
+    expect(page.items.map((item) => item.parent)).toEqual([null, parent]);
   });
 
   test("asks the repository for one group", () => {
@@ -197,6 +216,7 @@ describe("createListFinishedWorkItems", () => {
         postMergeProblem: null,
         childrenProgress: null,
         splitParent: false,
+        parent: null,
         inputState: null,
         findingFixWait: null,
         continuationWait: null,

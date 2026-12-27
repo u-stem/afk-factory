@@ -5,6 +5,7 @@ import type {
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
+import type { ParentOf } from "@/server/application/work-item-lineage";
 import type { FinishedGroup } from "@/server/domain/finished-group";
 
 /** 終わった項目の一覧の1回分。 */
@@ -36,14 +37,16 @@ export type ListFinishedWorkItems = (query: {
  * 実際に使うリポジトリは、決めるのにプロダクトのリポジトリを読むので、持たせない。null は「決まらない」と読めるため。
  *
  * サブ項目に分けた親かは、中止にした親をやり直しの候補から外すのに使うので、終わった項目にも持たせる。
+ * サブ項目の親も持たせる。一覧の行が、どの仕事の一部かを出すのに使う。
  *
- * @param deps 作業項目と実行と分割の保存先。
+ * @param deps 作業項目と実行と分割の保存先と、サブ項目の親を引く関数。
  * @returns 最後の実行を足した項目と、続きがあるかを返す関数。
  */
 export function createListFinishedWorkItems(deps: {
   readonly repository: Pick<WorkItemRepository, "listFinished">;
   readonly runs: Pick<RunRepository, "listLatest">;
   readonly splits: Pick<WorkItemSplitRepository, "listParentsAmong">;
+  readonly parentOf: ParentOf;
 }): ListFinishedWorkItems {
   return (query) => {
     const { limit } = query;
@@ -64,6 +67,7 @@ export function createListFinishedWorkItems(deps: {
         postMergeProblem: null,
         childrenProgress: null,
         splitParent: splitParents.has(item.id),
+        parent: deps.parentOf(item.id),
         inputState: null,
         continuationWait: null,
         findingFixWait: null,

@@ -975,7 +975,7 @@ describe("factoryWaitOf", () => {
     reviewNumber: null,
   } as const;
 
-  // 短い止めのたびに、一覧のタブが変わらないようにするため。
+  // 短い止めのたびに、一覧の区切りが変わらないようにするため。
   test.each<[string, Options]>([
     ["a queued request", { request: "screen" }],
     ["a queued resolution", { request: "auto_conflict", conflicting: true }],

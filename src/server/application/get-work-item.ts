@@ -1085,7 +1085,7 @@ export function createGetWorkItem(deps: Deps): GetWorkItem {
       ),
       ciRepairs: ciRepairsFor(item, latestRun, deps.ciRepairsOf),
       openPointCount: openPointCountOf(item, latestRun, deps.runs),
-      // 一覧と同じ読みで決め、詳細の「戻る」の行き先が、一覧のタブと食い違わないようにする。
+      // 一覧と同じ読みで決め、詳細の状態のラベルの強さが、一覧の区切りと食い違わないようにする。
       factoryWait: deps.pullRequestWaits.factoryWaitOf(item, () => runs),
       pullRequestWait: deps.pullRequestWaits.waitOf(item, runs),
       issue,

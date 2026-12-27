@@ -357,7 +357,7 @@ export type RevisionState =
   | "waiting_update"
   | "failed";
 
-// 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
+// 確認待ちの項目に付け足す行で、PR の番号の後ろへ添える文。
 const REVISION_ROW_TEXTS = {
   queued: REVISION_QUEUED_RESULT,
   waiting_auto_run: REVISION_QUEUED_RESULT,
@@ -724,7 +724,7 @@ export type RunProgressNote = {
 };
 
 /**
- * 進行中の項目の、段階と経った時間を決める。一覧の行の2行目と、詳細の見出しの上に出す(`実装 · 12分`)。
+ * 進行中の項目の、段階と経った時間を決める。詳細の見出しの上と、`afkctl` に出す(`実装 · 12分`)。
  * 修正の実行では、段階の前に「修正」を添える(`修正 · 実装 · 12分`)。
  *
  * @param item 作業項目の状態と、今の実行の要約。
@@ -996,7 +996,7 @@ export type RereviewPendingField = {
   readonly findingFixWait?: FindingFixWait | null | undefined;
 };
 
-// 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、一覧の行の2行目の文。人の出番でないことと、何を待っているかを、短く言う。
+// 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、項目に付け足す行の文。人の出番でないことと、何を待っているかを、短く言う。
 const FINDING_FIX_WAIT_ROW_TEXTS = {
   handoff_pending: "指摘を修正に渡すのを待っています",
   fix_queued: "指摘の修正を待っています",
@@ -1213,7 +1213,7 @@ export function inputQueuedText(
 }
 
 /**
- * 項目が進まない理由の文を決める。一覧の行の2行目と、詳細の知らせの帯に出す。
+ * 項目が進まない理由の文を決める。一覧の行の題の下と、詳細の知らせの帯に出す。
  *
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、着手待ちは着手できない理由、一時停止は一時停止の理由である。
  * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
@@ -1359,13 +1359,13 @@ export function hasStallReason(
 }
 
 /**
- * 調査の結果が出たことを伝える文。調査の確認待ちの行の2行目と、人の出番の通知の題が、同じ文を使う。
+ * 調査の結果が出たことを伝える文。`afkctl` の付け足す行と、人の出番の通知の題が、同じ文を使う。
  * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
  */
 export const INVESTIGATION_REPORTED_TEXT = "調査の結果が出ました";
 
 /**
- * レビューの結果が出たことを伝える文。レビューの確認待ちの行の2行目と、人の出番の通知の題が、同じ文を使う。
+ * レビューの結果が出たことを伝える文。`afkctl` の付け足す行と、人の出番の通知の題が、同じ文を使う。
  * 結果そのものは、エージェントが書いた文なので、一覧にも通知にも出さない。
  */
 export const REVIEW_REPORTED_TEXT = "レビューの結果が出ました";
@@ -1549,7 +1549,7 @@ function stateRowNoteOf(
   }
   const { run } = item;
   // 確認待ちの行にだけ、PR を付ける。戻ったときの出番が PR の確認なので、詳細を開かずに GitHub へ行ける近道にするため。
-  // 完了と中止の行には付けない。終了のタブの行は1行になる。
+  // 完了と中止の行には付けない。
   // 修正依頼に関わる状態と、PR の衝突と、CI の失敗は、PR の番号の後ろに添える(`rowAfterTextOf`)。PR の番号は、これまでどおりリンクのままにする。
   if (item.status === "in_review") {
     if (run === null || run.prNumber === null || run.prUrl === null) {
@@ -1594,7 +1594,7 @@ function stateRowNoteOf(
 
 // マージのコミットの CI を待つ行に付け足すもの。
 // PR も付ける。CI が失敗したか終わらないときに、GitHub へ行ける近道になる。待っている間も、同じ形にする。
-// 問題がない項目は「結果待ち」の区切りに並び、見出しは何を待つかを言わない。PR がなくても、待っているものを言う。
+// 問題がない項目でも、PR があるかによらず、待っているものを言う。
 function mergeCheckingNoteOf(
   run: WorkItemRunSummary | null,
   problem: PostMergeProblemText | null | undefined,

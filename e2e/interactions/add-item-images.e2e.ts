@@ -83,7 +83,7 @@ async function reopenWhileSaving(page: Page, url: string, image: TestFile) {
     await held;
     await route.continue();
   });
-  await openScreen(page, `${url}/auto`, "作業項目");
+  await openScreen(page, url, "作業項目");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [image]);
@@ -101,7 +101,7 @@ test("only the images left in the dialog are saved, and adding on starts without
   page,
 }) => {
   const [first, second, third] = [sizedPng(1), sizedPng(2), sizedPng(3)];
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [first, second, third]);
@@ -129,7 +129,7 @@ test("saving right after choosing an image waits until the image is read", async
   page,
 }) => {
   const image = sizedPng(1);
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   const release = await holdImageReads(page);
@@ -148,7 +148,7 @@ test("a failed save keeps the images, and trying again adds one item", async ({
 }) => {
   const image = sizedPng(1);
   await page.route(WITH_IMAGES, (route) => route.abort(), { times: 1 });
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [image]);
@@ -185,7 +185,7 @@ test("an image the server refuses is named in the dialog", async ({
       },
     }),
   );
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   const dialog = await openDialog(page);
   await page.keyboard.type(TITLE);
   await chooseFiles(page, [pngFile("a.png"), pngFile("b.png")]);

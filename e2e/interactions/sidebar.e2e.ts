@@ -12,7 +12,7 @@ import { openScreen } from "./screen";
 test("the toggle collapses the sidebar and Ctrl+B opens it, handing focus over each time", async ({
   page,
 }) => {
-  await openScreen(page, "/attention", "作業項目");
+  await openScreen(page, "/", "作業項目");
   const close = page.getByRole("button", { name: "サイドバーを閉じる" });
   const open = page.getByRole("button", { name: "サイドバーを開く" });
   await expect(close).toHaveAttribute("aria-expanded", "true");

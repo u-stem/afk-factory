@@ -212,7 +212,10 @@ import { createWatchMergedPullRequests } from "@/server/application/watch-merged
 import { createReleaseWatch } from "@/server/application/watch-release";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
-import { createWorkItemLineage } from "@/server/application/work-item-lineage";
+import {
+  createParentOf,
+  createWorkItemLineage,
+} from "@/server/application/work-item-lineage";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
@@ -2252,6 +2255,15 @@ const stopResumes = createStopResumes({
   blocks,
   clock: systemClock,
 });
+const onLineageError = errorLogOf("pull_request_review").errorNameLogger(
+  "Error in finding the work that an item belongs to:",
+);
+// サブ項目の親。終わっていない項目の一覧と、終わった項目の一覧が、同じ読みを使う。
+const parentOfWorkItem = createParentOf({
+  repository,
+  splits: workItemSplitRepository,
+  onError: onLineageError,
+});
 const listWorkItems = createListWorkItems({
   splits: workItemSplitRepository,
   postMerge: postMergeWatchStore,
@@ -2272,13 +2284,11 @@ const listWorkItems = createListWorkItems({
   cleanReviews,
   lineageOf: createWorkItemLineage({
     repository,
-    splits: workItemSplitRepository,
+    parentOf: parentOfWorkItem,
     pullRequests: pullRequestIntakeStore,
     reviewLinks,
     audits: mergedAuditStore,
-    onError: errorLogOf("pull_request_review").errorNameLogger(
-      "Error in finding the work that an item belongs to:",
-    ),
+    onError: onLineageError,
   }),
 });
 // 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。例外ではないので、内部エラーに数えない。
@@ -2418,6 +2428,7 @@ const apiUseCases: ApiUseCases = {
     repository,
     runs: runRepository,
     splits: workItemSplitRepository,
+    parentOf: parentOfWorkItem,
   }),
   // マージで完了した後に、元の Issue が残っている項目。MCP の入口には渡さない。
   listLeftoverIssues: createListLeftoverIssues({

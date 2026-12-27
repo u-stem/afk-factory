@@ -1,4 +1,4 @@
-import { isListPath, type ListTab, tabPath } from "@/client/lib/list-tabs";
+import { isListPath, listPath, type ListView } from "@/client/lib/list-paths";
 import type { QuotedMessage } from "@/client/lib/quoted-message";
 
 /**
@@ -34,15 +34,14 @@ export function restoreFailureMessage(
 /**
  * 「元に戻す」で戻し終えたときに開いている画面。
  *
- * 全体の一覧(`/attention` など4つのタブ)、プロダクトのページ(`/products/$id/attention` など4つのタブ)、それ以外。
- * `tab` は、開いているタブ。
+ * 全体の一覧か履歴、プロダクトの一覧か履歴、それ以外。`view` は、そのどちらか。
  */
 export type RestoreScreen =
-  | { readonly kind: "all"; readonly tab: ListTab }
+  | { readonly kind: "all"; readonly view: ListView }
   | {
       readonly kind: "product";
       readonly productId: string;
-      readonly tab: ListTab;
+      readonly view: ListView;
     }
   | { readonly kind: "other" };
 
@@ -50,17 +49,17 @@ export type RestoreScreen =
  * 「元に戻す」で項目を戻した後に、フォーカスを移す先を決める。
  *
  * @param screen 戻し終えたときに開いている画面。
- * @param item 戻した項目。`productId` は効いているプロダクトの ID で、null なら未定。`tab` は、項目が並ぶタブ。
+ * @param item 戻した項目。`productId` は効いているプロダクトの ID で、null なら未定。`view` は、項目が並ぶ画面。
  * @returns 戻した行が並ぶ一覧なら `row`。
- *   ほかのプロダクトのページと、項目が並ばないタブ(自動の項目に対する要対応のタブなど)では、戻した行が見えないので `heading`。
+ *   ほかのプロダクトのページと、項目が並ばない画面(終わっていない項目に対する履歴など)では、戻した行が見えないので `heading`。
  *   一覧のない画面では `keep`(動かさない)。
  */
 export function restoredFocus(
   screen: RestoreScreen,
-  item: { readonly productId: string | null; readonly tab: ListTab },
+  item: { readonly productId: string | null; readonly view: ListView },
 ): "row" | "heading" | "keep" {
   if (screen.kind === "other") return "keep";
-  if (screen.tab !== item.tab) return "heading";
+  if (screen.view !== item.view) return "heading";
   if (screen.kind === "all") return "row";
   return screen.productId === item.productId ? "row" : "heading";
 }
@@ -68,14 +67,14 @@ export function restoredFocus(
 /**
  * 詳細で項目を消した後に移る画面を決める。
  *
- * 「戻る」の行き先が作業項目の一覧なら、そこへ移る。詳細を開く前の一覧とタブ(`?limit=` も含む)へ戻すため。
- * それ以外(直接開いたときの上の階層ではない画面など)は、項目が並んでいたタブへ移る。
+ * 「戻る」の行き先が作業項目の一覧なら、そこへ移る。詳細を開く前の一覧か履歴(`?limit=` も含む)へ戻すため。
+ * それ以外(直接開いたときの上の階層ではない画面など)は、項目が並んでいた画面へ移る。
  *
  * @param backHref 詳細の「戻る」の行き先(パス、問い合わせ、ハッシュ)。
- * @param tab 消した項目が並んでいたタブ。
+ * @param view 消した項目が並んでいた画面。
  * @returns 移る先の href。
  */
-export function deletionDestination(backHref: string, tab: ListTab): string {
+export function deletionDestination(backHref: string, view: ListView): string {
   const pathname = backHref.replace(/[?#].*$/, "");
-  return isListPath(pathname) ? backHref : tabPath(tab);
+  return isListPath(pathname) ? backHref : listPath(view);
 }

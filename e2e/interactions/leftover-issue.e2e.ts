@@ -2,10 +2,10 @@
  * マージした後に残った元の Issue の知らせで、「閉じる」と「残す」を選べることを確かめる。
  *
  * - 閉じる: 閉じ終えるまで「閉じている途中」と出て、選ぶボタンが消える。閉じ終えると、操作しなくても、知らせが消える
- * - 残す: Issue には触れず、詳細の知らせと、「終了」のタブの印と行が消える
+ * - 残す: Issue には触れず、詳細の知らせと、一覧の要対応の行が消える
  *
  * 項目と Issue の状態を変えるので、共有のサーバーは使わず、テストごとに自分のサーバーを起こす(docs/development/e2e.md)。
- * 決まりの SSOT は docs/ui/detail.md の「マージの後に残った元の Issue の知らせ」と、docs/ui/list.md の「終了のタブ」にある。
+ * 決まりの SSOT は docs/ui/detail.md の「マージの後に残った元の Issue の知らせ」と、docs/ui/list.md の「区切り」にある。
  */
 
 import { join } from "node:path";
@@ -26,9 +26,7 @@ const test = pipelineTest({ showcase: true });
 
 const { issue: ISSUE, repository: REPOSITORY } = LEFTOVER_ISSUE_ITEMS.open;
 const NOTICE = "残った元の Issue";
-const SECTION = "元の Issue の確認";
-const TAB = /^終了/;
-const MARK = "元の Issue の確認があります";
+const SECTION = /^要対応/;
 
 function pathOf(factory: IsolatedServer, key: string): string {
   const template = `/items/:${key}/runs`;
@@ -113,14 +111,11 @@ test("closing the issue tells that it is on the way, and the notice leaves once 
   ).toBeVisible();
 });
 
-test("the finished tab leads to the issue, and keeping it takes it off the list", async ({
+test("the list leads to the issue, and keeping it takes it off the list", async ({
   factory,
   page,
 }) => {
   await page.goto(factory.url);
-  const tab = page.getByRole("link", { name: TAB });
-  await expect(tab).toHaveAccessibleName(new RegExp(MARK));
-  await tab.click();
   const section = page.getByRole("region", { name: SECTION });
   await section.getByRole("link", { name: ISSUE.title }).click();
 
@@ -131,7 +126,7 @@ test("the finished tab leads to the issue, and keeping it takes it off the list"
   await expect(
     page.getByRole("heading", { level: 1, name: ISSUE.title }),
   ).toBeFocused();
-  await page.goto(new URL("/done", factory.url).href);
+  await page.goto(factory.url);
   // ほかに残った Issue の行は、消えない。
   await expect(
     section.getByRole("link", {

@@ -5,7 +5,7 @@ import { nextDoneLimit } from "@/client/features/work-items/lib/work-item-views"
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 
 /**
- * 終了のタブの「さらに表示」を押したときの動き。読み終えた描画で、足した最初の行のリンクへフォーカスを移す。
+ * 履歴の「さらに表示」を押したときの動き。読み終えた描画で、足した最初の行のリンクへフォーカスを移す。
  *
  * @param items 今出している、終わった項目の一覧。
  * @param limit URL にある、読んだ件数。
@@ -34,7 +34,7 @@ export function useDoneShowMore(
     }
     document
       .querySelector<HTMLElement>(
-        `[data-work-item-link="${CSS.escape(item.id)}"]`,
+        `[data-work-item-link~="${CSS.escape(item.id)}"]`,
       )
       ?.focus();
   }, [items, limit]);

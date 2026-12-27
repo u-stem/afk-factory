@@ -1,4 +1,4 @@
-import { isListPath } from "@/client/lib/list-tabs";
+import { isListPath } from "@/client/lib/list-paths";
 
 /** 状態の移りが1つもなかったときの、トーストの文。 */
 export const NOTHING_CHANGED_TEXT = "離れている間に、変わったことはありません";

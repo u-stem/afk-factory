@@ -1,15 +1,5 @@
-import { type TodoItem, todoSectionOf } from "@/shared/work-item-sections";
-
-// 着手待ちの区切りに並ぶ項目か。予約と結果待ちの区切りに並ぶ項目は、枠が空いても順番では始まらないので、除く。
-function isQueued(
-  item: TodoItem | undefined,
-  now: number,
-  autoRun: boolean | undefined,
-): boolean {
-  return (
-    item?.status === "todo" && todoSectionOf(item, now, autoRun) === "todo"
-  );
-}
+import { waitsForStart } from "@/shared/start-after-text";
+import { type WorkListItem, workListOf } from "@/shared/work-rows";
 
 /** 保存を待つ並べ替え。`afterId` は直前に来る項目の ID で、先頭なら null。 */
 type PendingMove = {
@@ -93,54 +83,37 @@ export function stepSaveQueue(
 /**
  * 全体の順から、並べ替えられる項目の ID を取り出す。
  *
- * 並べ替えられるのは、着手待ちの項目だけである。ファクトリーが上から順に始めるのは、着手待ちの項目だけのため。
- * 開始日時を待つ項目(予約の区切りに並ぶもの)と、ほかの作業か CI の終わりを待つ項目(結果待ちの区切りに並ぶもの)も除く。上から順には始まらないため。
- * 絞った一覧では、そのプロダクトの項目だけにする。
+ * 並べ替えられるのは、着手待ちの区切りに自分の行を持つ項目だけである(`workListOf`)。
+ * 始まった仕事の続き(サブ項目、レビュー、監査)は、その仕事の行に出るので、つかむ行がない。
+ * 開始日時を待つ項目も除く。上から順には始まらないため。
  *
  * @param order 全体の順の ID。
- * @param items ID から引く項目。ないもの(ほかで消された項目)は除く。
+ * @param items ID から引く、終わっていない項目のすべて。ないもの(ほかで消された項目)は除く。
  * @param productId 絞るプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
  * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
- * @param autoRun 自動進行が入っているか。読めていなければ undefined。
  * @returns 並べ替えられる項目の ID。全体の順のまま。
  */
 export function reorderableIds(
   order: readonly string[],
-  items: ReadonlyMap<string, TodoItem & { readonly productId: string | null }>,
+  items: ReadonlyMap<string, WorkListItem>,
   productId: string | undefined,
   now: number,
-  autoRun: boolean | undefined,
 ): string[] {
-  return order.filter((id) => {
+  const ordered = order.flatMap((id) => {
     const item = items.get(id);
-    return (
-      item !== undefined &&
-      isQueued(item, now, autoRun) &&
-      (productId === undefined || item.productId === productId)
-    );
+    return item === undefined ? [] : [item];
   });
-}
-
-/**
- * 着手待ちの項目の、全体の順の中での順位を決める。
- *
- * 着手待ちの項目だけを 1 から数える。ほかの状態の項目と、予約と結果待ちの区切りに並ぶ項目は、ファクトリーが着手する順に関わらないため。
- * 絞った一覧でも、絞る前の着手待ちの項目の中での順位にする(1、4、7 のように飛ぶ)。
- *
- * @param order 全体の順の ID。
- * @param items ID から引く項目。ないもの(ほかで消された項目)は数えない。
- * @param now 今の時刻(エポックからのミリ秒)。開始日時が来たかを決めるのに使う。
- * @param autoRun 自動進行が入っているか。読めていなければ undefined。
- * @returns 着手待ちの項目の ID から、順位への対応。
- */
-export function todoRanks(
-  order: readonly string[],
-  items: ReadonlyMap<string, TodoItem>,
-  now: number,
-  autoRun: boolean | undefined,
-): ReadonlyMap<string, number> {
-  const todo = order.filter((id) => isQueued(items.get(id), now, autoRun));
-  return new Map(todo.map((id, index) => [id, index + 1]));
+  const { sections } = workListOf(ordered, now);
+  return sections.flatMap(({ id, rows }) =>
+    id === "todo"
+      ? rows.flatMap(({ work, item }) =>
+          !waitsForStart(item, now) &&
+          (productId === undefined || work.productId === productId)
+            ? [work.id]
+            : [],
+        )
+      : [],
+  );
 }
 
 /**
@@ -158,19 +131,22 @@ export function afterIdOf(order: readonly string[], id: string): string | null {
 /**
  * 並べ替えられる項目(`reorderableIds`)の中で動かした結果を、全体の順に織り込む。
  *
- * 並び順は全体で1本なので、見えていない項目(着手待ちでない項目と、予約と結果待ちの区切りに並ぶ項目と、絞った一覧のほかのプロダクトの項目)の位置は変えない。
- * 動かした項目は、見えている直前の項目の直後に置く。見えている先頭へ動かしたときは、見えている次の項目の直前に置く。
+ * 並び順は全体で1本なので、並べ替えられない項目(始まった仕事とその続き、開始日時を待つ項目、絞った一覧のほかのプロダクトの項目)の位置は変えない。
+ * 動かした項目は、見えている直前の項目の直後に置く。
+ * 見えている先頭へ動かしたときは、一覧の範囲の、いちばん前に置く。始まった仕事の続きが前に残っていると、先頭に置いたのに、次に始まらないためである。
  * 全体の順から `afterId` を決めるので、保存の API は絞らない一覧と同じものを使える。
  *
  * @param order 全体の今の順の ID。
  * @param visibleOrder 並べ替えられる項目の、動かした後の順の ID。
  * @param id 動かした項目の ID。
+ * @param inScope 項目が一覧の範囲に入るか。絞った一覧では、そのプロダクトの項目だけである。
  * @returns 全体の新しい順。動かした項目がどちらかの並びにないときと、置く目安になる項目が全体の順にないときは、`order` と同じ順。
  */
 export function weaveVisibleOrder(
   order: readonly string[],
   visibleOrder: readonly string[],
   id: string,
+  inScope: (id: string) => boolean,
 ): string[] {
   const at = visibleOrder.indexOf(id);
   if (at === -1 || !order.includes(id)) return [...order];
@@ -181,11 +157,13 @@ export function weaveVisibleOrder(
     return rest;
   }
   const below = visibleOrder[at + 1];
-  if (below !== undefined && rest.includes(below)) {
-    rest.splice(rest.indexOf(below), 0, id);
-    return rest;
-  }
-  return [...order];
+  if (below === undefined || !rest.includes(below)) return [...order];
+  rest.splice(
+    above === undefined ? rest.findIndex(inScope) : rest.indexOf(below),
+    0,
+    id,
+  );
+  return rest;
 }
 
 /**
@@ -310,11 +288,11 @@ export function reorderHint(apple: boolean): string {
 /**
  * 動かしたことを読み上げる文。
  *
- * @param rank 動かした後の順位。1 から数える。
+ * @param rank 動かした後の、見えている着手待ちの中の位置。1 から数える。
  * @returns 読み上げる文。
  */
 export function movedAnnouncement(rank: number): string {
-  return `${rank}番目に動かしました。`;
+  return `着手待ちの${rank}番目に動かしました。`;
 }
 
 /**

@@ -60,10 +60,11 @@ import {
 import { useScreenActivity } from "@/client/hooks/use-screen-activity";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { useStaleData } from "@/client/hooks/use-stale-data";
+import { isOnScreen } from "@/client/lib/arrival-focus";
 import { liveDestination } from "@/client/lib/audit-item-destination";
 import { awayPresence } from "@/client/lib/away-presence";
 import { isPlainClick } from "@/client/lib/click";
-import { isListViewPath } from "@/client/lib/list-tabs";
+import { listPath } from "@/client/lib/list-paths";
 import {
   focusMainHeadingIfLost,
   MAIN_CONTENT_ID,
@@ -212,22 +213,23 @@ export function AppShell() {
     issues: issueIntake.checked,
     pullRequests: pullRequestReview.checked,
   });
-  // 開いているプロダクトのページか、その設定の画面のプロダクト。
+  // 開いているプロダクトの一覧か、履歴か、設定の画面のプロダクト。
   // `useMatchRoute` は使わない(理由は `useIsOnRoute` にある)。描いているマッチから読み、ID が変わったときだけ描き直す。
   const openProductId = useRouterState({
     select: ({ matches }) =>
       matches.find(
         (match) =>
           match.routeId === "/products/$id" ||
+          match.routeId === "/products/$id/history" ||
           match.routeId === "/products/$id/settings",
       )?.params.id,
   });
   const pageProductId = productPageId(openProductId, loadedItems(products));
-  // プロダクトのページの、どれかのタブを開いているか。
+  // プロダクトのページの、一覧を開いているか。
   const onProductItems =
     pageProductId !== undefined &&
     pathname !== undefined &&
-    isListViewPath(pathname, `/products/${pageProductId}`);
+    isOnScreen(pathname, listPath("open", `/products/${pageProductId}`));
 
   // 画面の移動が始まったら、ダイアログを閉じる。戻るボタンやパレットの移動で、後ろの画面だけが変わらないようにするため。
   // `router.invalidate()` も同じ知らせを出すが、パスは変わらない。保存後の再読み込みで閉じないよう、パスが変わるときだけ閉じる。
@@ -244,10 +246,8 @@ export function AppShell() {
     [router, setAddDialogOpen, setSeededAddDialogOpen, setAddProductOpen],
   );
 
-  // 一覧のどのタブにいても、タブを替えずに、そのまま開く。操作でタブを替えない決まりに合わせるため。
-  // 追加した項目は着手待ちなので、自動のタブにいなければ、行は見えず、自動のタブの数が増えて伝わる。
-  // 一覧の外からは、追加した行が並ぶ自動のタブへ移ってから開く。閉じた後に、行が入ったことが後ろに見えるため。
-  // プロダクトのページと設定の画面では、そのプロダクトのページの自動のタブで開く。そのプロダクトの場所から離れないため。
+  // 一覧では、そのまま開く。ほかの画面と履歴からは、追加した行が並ぶ一覧へ移ってから開く。閉じた後に、行が入ったことが後ろに見えるため。
+  // プロダクトの履歴と設定の画面では、そのプロダクトの一覧で開く。そのプロダクトの場所から離れないため。
   // 開いているほかのダイアログは、開くときに場を譲る(use-shared-dialog.ts のダイアログの組)。
   const addWorkItem = () => {
     const open = () => setAddDialogOpen(true);
@@ -257,16 +257,16 @@ export function AppShell() {
         return;
       }
       void navigate({
-        to: "/products/$id/auto",
+        to: "/products/$id",
         params: { id: pageProductId },
       }).then(open);
       return;
     }
-    if (pathname !== undefined && isListViewPath(pathname, "")) {
+    if (pathname !== undefined && isOnScreen(pathname, listPath("open"))) {
       open();
       return;
     }
-    void navigate({ to: "/auto" }).then(open);
+    void navigate({ to: "/" }).then(open);
   };
 
   // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。

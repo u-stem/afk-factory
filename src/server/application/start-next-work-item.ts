@@ -719,7 +719,7 @@ async function startFromCandidates(
       continue;
     }
     // 前のサブ項目のマージか CI を待つ間は、重なりがあっても、そちらを理由にする。
-    // 重なりは、枠の空きと一緒に短い間隔で変わる。重なりを先に言うと、項目が一覧の「結果待ち」と「着手待ち」の間を行き来するため。
+    // 重なりは、枠の空きと一緒に短い間隔で変わる。重なりを先に言うと、一覧の行の理由が、短い間隔で出たり消えたりするため。
     const resultWait = await resultWaitOf(deps, candidate);
     if (resultWait !== undefined) {
       deps.blocks.setWait(candidate.id, resultWait);

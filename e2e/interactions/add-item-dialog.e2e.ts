@@ -13,7 +13,7 @@ import { chooseFiles, pngFile, sendFiles } from "./image-input";
 import { openScreen } from "./screen";
 
 test.beforeEach(async ({ page }) => {
-  await openScreen(page, "/attention", "作業項目");
+  await openScreen(page, "/", "作業項目");
 });
 
 test("Tab stays inside the dialog and Escape returns focus to the button", async ({

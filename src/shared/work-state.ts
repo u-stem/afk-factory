@@ -118,18 +118,38 @@ function runningState(
 ): WorkState {
   const { run, kind } = item;
   const label = () => {
+    if (item.source === "audit") return AUDIT;
     if (run === null) return STATUS_LABELS.running;
-    if (isRevisionRun(run)) return REVISION_MARK;
-    return item.source === "audit"
-      ? AUDIT
+    return isRevisionRun(run)
+      ? REVISION_MARK
       : phaseText(run.phase, run.fixCount, fixLimit, kind);
   };
   return { mark: "running", label: label() };
 }
 
-// PR の確認待ちの状態。優先の順は、並んでいる依頼、衝突、CI の失敗、修正の失敗である。
-// 並んでいる依頼は、これから PR の先頭を動かすので、衝突と CI は、その後に決まり直す。
-function pullRequestState(item: WorkStateItem): WorkState | undefined {
+/**
+ * 人が確かめる PR の、いつもと違う状態。一覧の行の状態と、次にすることが、同じ答えを使う。
+ *
+ * 優先の順は、並んでいる依頼、衝突、CI の失敗、修正の失敗である。
+ * 並んでいる依頼は、これから PR の先頭を動かすので、衝突と CI は、その後に決まり直す。
+ *
+ * @param item PR の確認待ちの項目。
+ * @returns 状態。ふつうに確かめられる PR なら undefined。
+ */
+export function pullRequestStateOf(
+  item: Pick<
+    WorkStateItem,
+    | "status"
+    | "changeRequestQueued"
+    | "pullRequestConflicting"
+    | "pullRequestCiFailed"
+  > & {
+    readonly run: Pick<
+      NonNullable<WorkStateItem["run"]>,
+      "originRunId" | "result"
+    > | null;
+  },
+): WorkState | undefined {
   if (item.changeRequestQueued) return FIX_WAITING;
   if (item.pullRequestConflicting) return { mark: "conflict", label: "衝突" };
   if (item.pullRequestCiFailed === true) {
@@ -202,7 +222,7 @@ function ownState(
     case "running":
       return runningState(item, fixLimit);
     case "in_review":
-      return pullRequestState(item);
+      return pullRequestStateOf(item);
     case "awaiting_input":
       return questionState(item);
     case "failed":

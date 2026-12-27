@@ -245,6 +245,7 @@ beforeEach(async () => {
       repository,
       runs: runRepository,
       splits: createSqliteWorkItemSplitRepository(db),
+      parentOf: () => null,
     }),
     getWorkItem: createGetWorkItem({
       images: createSqliteWorkItemImageRepository(db),

@@ -284,6 +284,7 @@ export function summary(
     issueChanged: false,
     postMergeProblem: null,
     childrenProgress: null,
+    children: null,
     splitParent: false,
     inputState: null,
     findingFixWait: null,

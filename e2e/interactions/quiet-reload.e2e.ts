@@ -22,7 +22,7 @@ const QUIET_MAX = 150;
 const QUIET_WAIT_MS = 40_000;
 
 for (const [name, template] of [
-  ["the list", "/auto"],
+  ["the list", "/"],
   ["the description of an item", "/items/:awaiting-children"],
   ["the runs of an item", "/items/:detail/runs"],
 ] as const) {

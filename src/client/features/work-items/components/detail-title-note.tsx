@@ -5,7 +5,7 @@ import { QuietTooltip } from "@/client/components/quiet-tooltip";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { StatusBadge } from "@/client/features/work-items/components/status-badge";
-import { detailTabItemOf } from "@/client/features/work-items/lib/detail-tab-item";
+import { detailSectionItemOf } from "@/client/features/work-items/lib/detail-section-item";
 import { statusToneOf } from "@/client/features/work-items/lib/status-tone";
 import type { RunProgressNote } from "@/shared/run-labels";
 import { ATTRIBUTE_LABELS } from "@/shared/work-item-labels";
@@ -81,7 +81,7 @@ function ItemPath({
  *
  * 状態を見出しのそばに置くのは、最初に目に入るようにするためである。右の欄に置くと、ほかの属性に埋もれる。
  * その中では、この項目の番号のすぐ右に置く。左端に置くと、隣が出てきた項目の番号になり、その項目の状態に読めるため。
- * 進行中は、一覧の行の2行目と同じ段階と時間を添える。詳細を開いたら、一覧より少ない情報しか見えない、ということがないようにするため。
+ * 進行中は、段階と時間を添える。詳細を開いたら、一覧より少ない情報しか見えない、ということがないようにするため。
  * 進まない理由は添えない。状況のタブの知らせの帯が、同じことを言うため。
  */
 export function DetailTitleNote({
@@ -98,7 +98,7 @@ export function DetailTitleNote({
       <ItemPath item={item} />
       <StatusBadge
         status={item.status}
-        tone={statusToneOf(detailTabItemOf(item))}
+        tone={statusToneOf(detailSectionItemOf(item))}
       />
       {progress !== undefined && (
         <span className="tabular-nums">

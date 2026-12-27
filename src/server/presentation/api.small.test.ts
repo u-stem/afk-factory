@@ -1299,9 +1299,13 @@ describe("GET /api/work-items", () => {
       productId: "p-1",
     } as const;
     const places = [
-      { parent, origin: null },
-      { parent: null, origin: { ...origin, parent } },
-      { parent: null, origin: { ...origin, parent: null } },
+      { parent, origin: null, children: null },
+      { parent: null, origin: { ...origin, parent }, children: null },
+      {
+        parent: null,
+        origin: { ...origin, parent: null },
+        children: [parent],
+      },
     ];
     const useCases = fakeUseCases({
       listWorkItems: () => ({

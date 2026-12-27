@@ -49,6 +49,7 @@ import type { WorkItemLink, WorkItemSummary } from "@/server/domain/work-item";
 import {
   type ChildrenProgress,
   childrenProgressOf,
+  type ChildState,
 } from "@/server/domain/work-item-split";
 
 /** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由を足したもの。 */
@@ -80,9 +81,14 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly postMergeProblem: PostMergeProblem | null;
   /**
    * サブ項目の完了待ちの親の、サブ項目の進み具合。ほかの項目は null。
-   * 一覧が、行の文と、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応のタブへ置くのに使う。
+   * 一覧が、進み具合を出すのと、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応へ置くのに使う。
    */
   readonly childrenProgress: ChildrenProgress | null;
+  /**
+   * サブ項目の完了待ちの親の、サブ項目へのリンク。順番(`order`)の順で、ごみ箱のサブ項目は入れない。ほかの項目は null。
+   * 一覧が、親の行の下に、終わったものも含めたサブ項目を並べるのに使う。終わった項目の一覧は、この欄を持たない。
+   */
+  readonly children?: readonly WorkItemLink[] | null;
   /**
    * 設計でサブ項目に分けた親(分割の行を持つ項目)か。中止にした親も含む。
    * 詳細の `splitParent` と同じ決めである。一覧の行が、行き先のタブを決めるのと、CLI の補完が、やり直せない親を候補から外すのに使う。
@@ -90,21 +96,21 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly splitParent: boolean;
   /**
    * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
-   * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
+   * 一覧の行の状態と、題の下の理由を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
    */
   readonly inputState: "unanswered" | "queued" | null;
   /**
    * 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由(`continuationWaitOf`)。
-   * 一覧の行の2行目が、文を決めるのに使う。枠を待つだけの項目と、続きを待っていない項目は null。
+   * 一覧の行の状態と、題の下の理由を決めるのに使う。枠を待つだけの項目と、続きを待っていない項目は null。
    */
   readonly continuationWait: ContinuationWait | null;
   /**
    * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。ほかの項目は null。
-   * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
+   * 待っている間は、人の出番ではない。一覧が、項目を置く区切りと、行の状態を決めるのに使う。
    */
   readonly findingFixWait: FindingFixWait | null;
   /**
-   * 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出すのに使う。
+   * 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。`afkctl` が、相手の番号を出すのに使う。
    * 使用率か利用の上限で修正が始まらない待ちでも、修正の依頼を持つ項目が入る。ただし、行の文は番号を出さない。
    * 待っていないとき、再レビューを待つとき、相手を決められないとき、相手が消えたときは null。
    */
@@ -114,12 +120,12 @@ export type ListedWorkItem = WorkItemSummary & {
   } | null;
   /**
    * 前のサブ項目の PR のマージを待つサブ項目(`predecessor_unmerged`)を、今止めている項目の番号。ほかの項目は空。
-   * もうマージされた前のサブ項目は入れない。一覧の行の2行目が、どの項目を待っているかを言うのに使う。
+   * もうマージされた前のサブ項目は入れない。一覧の行の理由が、どの項目を待っているかを言うのに使う。
    */
   readonly blockedBy: readonly number[];
   /**
    * PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号(`PullRequestWaits.factoryWaitOf`)。人の出番の項目と、ほかの状態の項目は null。
-   * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
+   * 待っている間は、人の出番ではない。一覧が、項目を置く区切りと、行の状態を決めるのに使う。
    */
   readonly factoryWait: FactoryWait | null;
   /**
@@ -197,6 +203,29 @@ type WorkItemList = {
 };
 
 export type ListWorkItems = () => WorkItemList;
+
+// サブ項目の完了待ちの親の、サブ項目の進み具合と、サブ項目へのリンク。ごみ箱のサブ項目は、進み具合には数えるが、開けないのでリンクにしない。
+function childrenOf(
+  splits: Pick<WorkItemSplitRepository, "listChildLinks">,
+  { id, status }: Pick<WorkItemSummary, "id" | "status">,
+  states: ReadonlyMap<string, readonly ChildState[]>,
+): Pick<ListedWorkItem, "childrenProgress" | "children"> {
+  if (status !== "awaiting_children") {
+    return { childrenProgress: null, children: null };
+  }
+  return {
+    childrenProgress: childrenProgressOf(states.get(id) ?? []),
+    children: splits
+      .listChildLinks(id)
+      .filter((child) => !child.deleted)
+      .map((child) => ({
+        id: child.id,
+        number: child.number,
+        title: child.title,
+        status: child.status,
+      })),
+  };
+}
 
 // 前のサブ項目を待つサブ項目を、今止めている項目の番号。もうマージされた前のサブ項目は、もう止めていないので入れない。
 function blockedByOf(
@@ -366,10 +395,7 @@ export function createListWorkItems(deps: {
           changeRequestQueued: queuedItemIds.has(item.id),
           issueChanged: changedItemIds.has(item.id),
           postMergeProblem: problems.get(item.id) ?? null,
-          childrenProgress:
-            item.status === "awaiting_children"
-              ? childrenProgressOf(childStates.get(item.id) ?? [])
-              : null,
+          ...childrenOf(deps.splits, item, childStates),
           splitParent: splitParents.has(item.id),
           inputState,
           continuationWait,
