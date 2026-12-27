@@ -17,6 +17,21 @@ const MULTIPART_CONTENT_TYPE = /^multipart\/form-data\s*;/i;
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
 /**
+ * 本文の型が、受けるものか。本文を持たないメソッドは、いつも true。
+ *
+ * CORS の事前確認を通らない `text/plain` などの送信を断るために使う。スマホの入口の検査(`phone-guard.ts`)も、同じものを使う。
+ *
+ * @param request 検査する要求。本文は読まない。
+ */
+export function hasAcceptedContentType(request: Request): boolean {
+  if (!BODY_METHODS.has(request.method)) return true;
+  const accepted = isImageUpload(request.method, request.url)
+    ? MULTIPART_CONTENT_TYPE
+    : JSON_CONTENT_TYPE;
+  return accepted.test(request.headers.get("Content-Type") ?? "");
+}
+
+/**
  * ブラウザを経由した攻撃から API を守る middleware。
  *
  * ループバックだけで待ち受けていても、DNS rebinding や、別のサイトのページからの
@@ -51,13 +66,7 @@ export const requestGuard = createMiddleware(async (c, next) => {
   if (site !== undefined && site !== "same-origin") {
     return forbidden();
   }
-  const accepted = isImageUpload(c.req.method, c.req.url)
-    ? MULTIPART_CONTENT_TYPE
-    : JSON_CONTENT_TYPE;
-  if (
-    BODY_METHODS.has(c.req.method) &&
-    !accepted.test(c.req.header("Content-Type") ?? "")
-  ) {
+  if (!hasAcceptedContentType(c.req.raw)) {
     return c.json({ error: "Unsupported Media Type" }, 415);
   }
   return next();
