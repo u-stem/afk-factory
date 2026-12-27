@@ -61,8 +61,8 @@ export const SUMMARIZED_TOOLS: readonly string[] = Array.from(
 /** 道具の名前と、入力の項目名が取れる形。 */
 export const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
 
-// 親のフォルダへさかのぼる部分(`..`)を持つパスか。
-const CLIMBS = /(?:^|\/)\.\.(?:\/|$)/;
+// フォルダの後ろの部分だけにすると、中のファイルのパスに読めないもの。空、`/` で始まるもの、親のフォルダへさかのぼる部分(`..`)を持つもの。
+const NOT_INSIDE = /^$|^\/|(?:^|\/)\.\.(?:\/|$)/;
 
 // 作業のフォルダの中のファイルのパスを、リポジトリからのパスにする。
 // エージェントは、ファイルを絶対パスで指す。頭の共通の部分だけで行が埋まり、どの行も同じに見えるため。
@@ -70,7 +70,7 @@ const CLIMBS = /(?:^|\/)\.\.(?:\/|$)/;
 function fromRepository(line: string, folder: string | undefined): string {
   if (folder === undefined || !line.startsWith(`${folder}/`)) return line;
   const inside = line.slice(folder.length + 1);
-  return inside === "" || CLIMBS.test(inside) ? line : inside;
+  return NOT_INSIDE.test(inside) ? line : inside;
 }
 
 // 値が文字列なら、見えない文字を除いた、最初の空でない行にする。空なら null。
@@ -84,7 +84,8 @@ function lineOf(value: unknown, folder?: string): string | null {
     .map((line) => line.trim())
     .filter((line) => line !== "");
   if (whole === undefined) return null;
-  const first = fromRepository(whole, folder);
+  // 整えて変わったパスは、短くしない。整える前は外を指していたパスが、中のファイルに見えるため。
+  const first = whole === value ? fromRepository(whole, folder) : whole;
   const line = toSingleLine(first, SUMMARY_MAX);
   const cutByLength = Array.from(first).length > SUMMARY_MAX;
   return rest.length > 0 && !cutByLength ? `${line}…` : line;

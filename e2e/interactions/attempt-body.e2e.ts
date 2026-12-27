@@ -79,7 +79,8 @@ test("a file row of the work log names the file from the repository, and opens t
     name: "Read src/components/product-row.tsx",
     exact: true,
   });
-  await expect(row).toBeVisible();
+  // 名前だけの要素に分かれているので、幅が足りないときも、フォルダの側だけが縮む。
+  await expect(row.getByText("product-row.tsx", { exact: true })).toBeVisible();
 
   await row.press("Enter");
   await expect(

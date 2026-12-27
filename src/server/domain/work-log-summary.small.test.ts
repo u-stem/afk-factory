@@ -246,8 +246,25 @@ describe("summarizeToolInput with the folder of the work", () => {
     ["a path that climbs out later", `${FOLDER}/src/../../agent.jsonl`],
     ["the folder itself", FOLDER],
     ["the folder itself, with a slash", `${FOLDER}/`],
+    ["a path that would look absolute without the folder", `${FOLDER}//etc/a`],
   ])("keeps the whole path of %s", (_case, path) => {
     expect(textOf("Read", { file_path: path })).toBe(path);
+  });
+
+  // 整えた後の文だけで決めると、整える前は外を指すパスが、中のファイルに見えるため。
+  test.each([
+    [
+      "holds an invisible character",
+      `${FOLDER.replace("tree", "\u200btree")}/src/a.ts`,
+      `${FOLDER}/src/a.ts`,
+    ],
+    [
+      "goes on to another line",
+      `${FOLDER}/src/a.ts\n/../../x`,
+      `${FOLDER}/src/a.ts…`,
+    ],
+  ])("keeps the whole path when it %s", (_case, path, shown) => {
+    expect(textOf("Read", { file_path: path })).toBe(shown);
   });
 
   test("does not take dots inside a name for a climb", () => {
@@ -257,17 +274,12 @@ describe("summarizeToolInput with the folder of the work", () => {
   });
 
   test("takes the folder off before it cuts a long path, so that the name stays", () => {
+    const folder = "/r".repeat(40);
     const path = `${"a/".repeat(70)}name.ts`;
 
-    expect(textOf("Read", { file_path: `${"/r".repeat(40)}/${path}` })).toMatch(
-      /…$/,
-    );
     expect(
-      summarizeToolInput(
-        "Read",
-        { file_path: `${"/r".repeat(40)}/${path}` },
-        "/r".repeat(40),
-      )?.text,
+      summarizeToolInput("Read", { file_path: `${folder}/${path}` }, folder)
+        ?.text,
     ).toBe(path);
   });
 
