@@ -61,7 +61,7 @@ test("a product, a work item and an edit are written from the screen", async ({
     );
   });
 
-  await test.step("add a work item from the dialog, and it is listed in its tab", async () => {
+  await test.step("add a work item from the dialog, and it is listed among the queued ones", async () => {
     await page.goto(factory.url);
     await page.getByRole("button", { name: "項目を追加" }).click();
     const dialog = page.getByRole("dialog", { name: "作業項目を追加" });
@@ -76,11 +76,11 @@ test("a product, a work item and an edit are written from the screen", async ({
     await expect(dialog).toBeHidden();
 
     // 着手していない項目は、一覧の着手待ちに並ぶ。
-    await page
-      .getByRole("navigation", { name: "表示" })
-      .getByRole("link", { name: /^自動/ })
-      .click();
-    await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: /^着手待ち/ })
+        .getByRole("link", { name: TITLE }),
+    ).toBeVisible();
 
     const [item] = await listItems(factory.url);
     expect(await readItem(factory.url, item?.id ?? "")).toMatchObject({
