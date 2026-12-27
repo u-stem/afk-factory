@@ -168,7 +168,7 @@ const WORK_LOG_TOOL: WorkLogEntry = {
   id: "310:0",
   at: "2026-12-05T08:25:27.422Z",
   name: "Bash",
-  summary: { text: "ls", mono: true },
+  summary: { text: "ls", form: "code" },
   description: null,
   input: "command: ls",
   inputCut: false,

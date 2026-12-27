@@ -121,6 +121,7 @@ function readWorkLog(
     logError: (_message, error) => {
       given.errors.push(error);
     },
+    dirs: { runs: "/data/runs" },
     workItems: { findById: () => given.item },
     runs: { findById: () => given.run },
     logs: {
@@ -158,6 +159,44 @@ describe("createReadWorkLog", () => {
       },
     });
   });
+
+  test.each([
+    ["its own folder", RUN, "run-1"],
+    [
+      "the folder of the run that it continues",
+      { ...RUN, continuesRunId: "run-0" },
+      "run-0",
+    ],
+    [
+      "the folder of the run that made the pull request",
+      { ...RUN, originRunId: "run-0" },
+      "run-0",
+    ],
+  ])(
+    "shows the files of a run that worked in %s from the repository",
+    async (_case, run, owner) => {
+      const source: WorkLogSource = {
+        lines: [
+          {
+            kind: "tool_use",
+            entryId: "0:0",
+            at: null,
+            id: "t1",
+            name: "Read",
+            input: { file_path: `/data/runs/${owner}/worktree/src/a.ts` },
+            parentId: null,
+          },
+        ],
+        headCut: false,
+      };
+
+      expect(
+        await readWorkLog({ run, source })("item-1", "run-1"),
+      ).toMatchObject({
+        value: { entries: [{ summary: { text: "src/a.ts", form: "path" } }] },
+      });
+    },
+  );
 
   test("returns an empty log for a run that wrote nothing", async () => {
     const source: WorkLogSource = { lines: [], headCut: false };

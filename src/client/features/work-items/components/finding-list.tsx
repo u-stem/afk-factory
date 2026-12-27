@@ -3,11 +3,11 @@ import { AnimatePresence, m } from "motion/react";
 import { type ReactNode, useId } from "react";
 
 import { PathText } from "@/client/components/path-text";
+import { FileLocation } from "@/client/features/work-items/components/file-location";
 import { FINDING_FIX_ICONS } from "@/client/features/work-items/components/finding-fix-icon";
 import {
   SHOWN_FIX_LABELS,
   type ShownFixStatus,
-  splitLocation,
 } from "@/client/features/work-items/lib/finding-list";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -52,34 +52,12 @@ function StatusMark({ status }: { status: ShownFixStatus | null }) {
   );
 }
 
-// 指摘の場所。閉じた行では、フォルダの側だけを省き、ファイルの名前と行を残す。
-// ファイルの名前だけでも入らないほど狭いときは、名前の終わりを省く。行は、いつも残す。
-// 開いた行では、省かずに折り返す。全体を読めるようにするため。
+// 指摘の場所。閉じた行では、1行に収める。開いた行では、省かずに折り返す。全体を読めるようにするため。
 function Place({ location, open }: { location: string; open: boolean }) {
-  if (open) return <PathText text={location} />;
-  const { folder, file, line } = splitLocation(location);
-  // 読み上げは、分けた3つではなく、場所の全体を1つの文字として読む。
-  return (
-    <>
-      <span className="sr-only">{location}</span>
-      {folder !== "" && (
-        // 2文字は、頭の1文字と「…」の幅。これより狭いと「…」が消えて、名前とつながって読める。
-        <span aria-hidden="true" className="min-w-[2ch] truncate">
-          {folder}
-        </span>
-      )}
-      {/* 縮まない箱にして、フォルダだけを縮ませる。縮む割合の差で分けると、端数の分だけ名前も縮み、名前に「…」が付く。 */}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex shrink-0",
-          folder === "" ? "max-w-full" : "max-w-[calc(100%-2ch)]",
-        )}
-      >
-        <span className="truncate">{file}</span>
-        <span className="shrink-0">{line}</span>
-      </span>
-    </>
+  return open ? (
+    <PathText text={location} />
+  ) : (
+    <FileLocation location={location} />
   );
 }
 

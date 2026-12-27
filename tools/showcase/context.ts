@@ -6,14 +6,20 @@
  * 状態の履歴は、サーバーが書くものと同じ形になる。
  */
 
+import { realpathSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
+import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import type { FlowPattern, PatternChooser } from "@/server/domain/flow-pattern";
 import type { PostMergeCi } from "@/server/domain/post-merge";
-import type { RunPhase, RunResult } from "@/server/domain/run";
+import {
+  type RunPhase,
+  type RunResult,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import {
   keepsRecording,
   type NewWorkItem,
@@ -152,10 +158,10 @@ export type ShowcaseContext = {
     result: PostMergeCi,
     agoMinutes: number,
   ) => void;
-  /** 実行の出力を書く。 */
+  /** 実行の出力を書く。`linesOf` は、実行の作業のフォルダの絶対パスを受け取り、書く順の行を返す。 */
   readonly writeRunLog: (
     runKey: string,
-    lines: readonly unknown[],
+    linesOf: (folder: string) => readonly unknown[],
   ) => Promise<void>;
 };
 
@@ -310,11 +316,17 @@ export function createContext(input: {
         throw new Error(`Could not move ${itemKey}: ${from} to ${to}`);
       }
     },
-    async writeRunLog(runKey, lines) {
-      const folder = join(runsDir, runId(runKey));
-      await mkdir(folder, { recursive: true });
+    async writeRunLog(runKey, linesOf) {
+      const id = runId(runKey);
+      const run = runs.findById(id);
+      if (run === undefined) throw new Error(`No run of ${runKey}`);
+      await mkdir(join(runsDir, id), { recursive: true });
+      // 本物のエージェントは、リンクを解いたパスを見る。一時フォルダは、macOS ではリンクの先にある。
+      const lines = linesOf(
+        workTreePath({ runs: realpathSync(runsDir) }, workTreeOwnerId(run)),
+      );
       await Bun.write(
-        join(folder, "agent.jsonl"),
+        agentLogPath({ runs: runsDir }, id),
         `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
       );
     },

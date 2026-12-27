@@ -475,9 +475,9 @@ export async function seedImplementation(
   context.ids.items["stopped"] = stoppedId;
 
   // 作業ログのタブ。確認待ちの項目は、実装と直しの2つの起動を持つ。
-  await context.writeRunLog(
-    "review-1",
+  await context.writeRunLog("review-1", (folder) =>
     runLogLines({
+      folder,
       title: RISK_TITLES.high,
       startedAt: context.ago(60 * 14),
       launches: [
@@ -486,9 +486,9 @@ export async function seedImplementation(
       ],
     }),
   );
-  await context.writeRunLog(
-    "failed-1",
+  await context.writeRunLog("failed-1", (folder) =>
     runLogLines({
+      folder,
       title: "注文の API で、配送の希望日を受け取れるようにする",
       startedAt: context.ago(60 * 12),
       launches: [
@@ -497,9 +497,9 @@ export async function seedImplementation(
       ],
     }),
   );
-  await context.writeRunLog(
-    "merged-1",
+  await context.writeRunLog("merged-1", (folder) =>
     runLogLines({
+      folder,
       title: RISK_TITLES.medium,
       startedAt: context.ago(60 * 39),
       launches: [{ flavor: "implement", question: null }],

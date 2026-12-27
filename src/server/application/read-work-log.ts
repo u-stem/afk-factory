@@ -2,10 +2,12 @@ import type { AgentApiCallRepository } from "@/server/application/ports/agent-ap
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { WorkLogReader } from "@/server/application/ports/work-log-reader";
+import { workTreePath } from "@/server/application/run-paths";
 import {
   type LaunchCallSummary,
   summarizeLaunchCalls,
 } from "@/server/domain/launch-calls";
+import { workTreeOwnerId } from "@/server/domain/run";
 import {
   buildWorkLog,
   type LaunchEntry,
@@ -45,6 +47,7 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
  * 実行の作業ログを返すユースケースを作る。
  *
  * エージェントが書いた出力を、見せてよい形に整えて返す。整え方は `buildWorkLog` が決める。
+ * 続きの実行と修正の実行は、前の実行の作業のフォルダで動くので、そのフォルダからのパスにする(`workTreeOwnerId`)。
  * 起動の件には、起動の印の鍵で、その起動のモデルの呼び出しの内訳を結ぶ(`calls`)。
  * 鍵は、実行の出力にあって、エージェントが書き換えられる。結ぶ記録は、この実行のものだけを読む(`listByRun`)。
  * 記録は読むための内訳なので、読めなくても作業ログは返す。そのときは、どの起動の内訳も null にし、ログに残す。
@@ -53,12 +56,14 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
  * 出力のファイルがなければ、空の作業ログを返す。起動する前に失敗した実行が、これに当たる。
  *
  * @param deps 作業項目と実行の保存先と、実行の出力を読む ports と、モデルの呼び出しの記録の保存先と、ログ。
+ *   `dirs.runs` は、実行の場所を置くフォルダの絶対パス。エージェントが知るパスに合わせるため、シンボリックリンクを解いたものを渡す。
  * @returns 作業項目と実行の ID を受け取り、作業ログか理由を返す関数。
  */
 export function createReadWorkLog(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly runs: Pick<RunRepository, "findById">;
   readonly logs: WorkLogReader;
+  readonly dirs: { readonly runs: string };
   readonly calls: Pick<AgentApiCallRepository, "listByRun">;
   readonly logError: (message: string, error: unknown) => void;
 }): ReadWorkLog {
@@ -67,7 +72,10 @@ export function createReadWorkLog(deps: {
     const run = deps.runs.findById(runId);
     if (run === undefined || run.workItemId !== workItemId) return NOT_FOUND;
     const source = await deps.logs.read(runId);
-    const built = buildWorkLog(source.lines);
+    const built = buildWorkLog(
+      source.lines,
+      workTreePath(deps.dirs, workTreeOwnerId(run)),
+    );
     // 鍵を持つ起動がなければ、記録を読まない。
     const calls = built.some(
       (entry) => entry.kind === "launch" && entry.launchKey !== null,

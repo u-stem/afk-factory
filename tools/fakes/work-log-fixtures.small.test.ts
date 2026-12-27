@@ -20,6 +20,7 @@ function entriesOf(
 ): readonly WorkLogEntry[] {
   const lines = workLines({
     title: "題",
+    folder: "/work",
     flavor,
     pending,
     question: null,
@@ -126,10 +127,10 @@ describe("workLines of an implementation", () => {
   });
 
   test("shows every command as the command, in the code font", () => {
-    const monos = tools(entriesOf("implement", false))
+    const forms = tools(entriesOf("implement", false))
       .filter((entry) => entry.name === "Bash")
-      .map((entry) => entry.summary?.mono);
-    expect(new Set(monos)).toEqual(new Set([true]));
+      .map((entry) => entry.summary?.form);
+    expect(new Set(forms)).toEqual(new Set(["code"]));
   });
 
   test("has exactly thirteen tool calls in a row", () => {
@@ -201,6 +202,7 @@ describe("workLines of a call that asks a question", () => {
       LAUNCH_LINE,
       ...workLines({
         title: "題",
+        folder: "/work",
         flavor: "implement",
         pending,
         question: QUESTION,

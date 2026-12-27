@@ -218,10 +218,12 @@ type OpenFailure = {
  * 読む範囲の先頭が、印と `system/init` の間にあるときは、印の行を読まないので、その `system/init` が起動の件になる。
  *
  * @param lines ファイルの順に並べた素材。
+ * @param folder 作業のフォルダの絶対パス。渡すと、道具の行の要約が、その中のファイルを、リポジトリからのパスで出す(`summarizeToolInput`)。
  * @returns ファイルの順に並べた件。
  */
 export function buildWorkLog(
   lines: readonly WorkLogLine[],
+  folder?: string,
 ): readonly WorkLogEntry[] {
   const entries: WorkLogEntry[] = [];
   // 結果を待つ呼び出し。起動が変わると、待っていた呼び出しは、結果を持たないまま終わる。
@@ -274,7 +276,7 @@ export function buildWorkLog(
           id: line.entryId,
           at: line.at,
           name: TOOL_NAME.test(line.name) ? line.name : null,
-          summary: summarizeToolInput(line.name, line.input),
+          summary: summarizeToolInput(line.name, line.input, folder),
           description: commandDescriptionOf(line.name, line.input),
           input: input.text,
           inputCut: input.truncated,
