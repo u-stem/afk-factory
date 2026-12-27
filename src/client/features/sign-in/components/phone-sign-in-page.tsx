@@ -96,6 +96,13 @@ export function PhoneSignInPage() {
       <StatusPage
         icon={<SmartphoneIcon />}
         title={title}
+        figure={
+          state.scene === "waiting" && (
+            <p className="mt-4 -mr-[0.14em] text-6xl leading-tight font-semibold tracking-[0.14em] tabular-nums">
+              {state.request.number}
+            </p>
+          )
+        }
         description={description}
         actions={
           state.scene === "waiting" ? undefined : (
@@ -108,13 +115,7 @@ export function PhoneSignInPage() {
             </Button>
           )
         }
-      >
-        {state.scene === "waiting" && (
-          <p className="-mr-[0.14em] text-6xl font-semibold tracking-[0.14em] tabular-nums">
-            {state.request.number}
-          </p>
-        )}
-      </StatusPage>
+      />
     </main>
   );
 }
