@@ -410,6 +410,7 @@ describe("openDatabase", () => {
       ["internal_error_counts"],
       ["internal_error_surges"],
       ["last_update_start"],
+      ["phones"],
       ["pr_claim_checks"],
       ["pre_pr_later_resolutions"],
       ["pre_pr_review_coordinations"],

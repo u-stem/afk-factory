@@ -813,6 +813,14 @@ beforeEach(() => {
       issueCode: () => "code",
       exchange: () => ({ kind: "invalid" }),
     },
+    phones: {
+      view: () => ({ phones: [], registration: null }),
+      start: () => undefined,
+      stop: () => undefined,
+      allow: () => false,
+      refuse: () => undefined,
+      remove: () => false,
+    },
     startAway: () => {
       throw new Error("The away is not under test here.");
     },

@@ -1,6 +1,6 @@
 import { STATUS_CODES } from "node:http";
 
-import { Hono } from "hono";
+import { type ErrorHandler, Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import type { InFlightWork } from "@/server/application/in-flight-work";
@@ -25,6 +25,7 @@ import { awayRoutes } from "@/server/presentation/routes/away";
 import { dataLocationRoutes } from "@/server/presentation/routes/data-location";
 import { factoryRoutes } from "@/server/presentation/routes/factory";
 import { metricsRoutes } from "@/server/presentation/routes/metrics";
+import { phoneRoutes } from "@/server/presentation/routes/phones";
 import { productRoutes } from "@/server/presentation/routes/products";
 import { recentEffortRoutes } from "@/server/presentation/routes/recent-efforts";
 import { runRoutes } from "@/server/presentation/routes/runs";
@@ -44,6 +45,8 @@ const FALLBACK_MESSAGE = "Request Failed";
 
 /** `createApi` に渡す選択。 */
 type ApiOptions = {
+  /** 要求の検査。省くと、この Mac の画面の検査(`requestGuard`)である。スマホの入口だけが、自分の検査を渡す。 */
+  readonly guard?: MiddlewareHandler;
   /**
    * アクセスキーを確かめる関数。渡すと、サインインの2つのルートを除くすべての要求に、鍵を求める。
    * 省くのは、鍵を求めない見本の画面(`AFK_FACTORY_OPEN_ACCESS`)とテストだけである。
@@ -71,6 +74,31 @@ type ApiOptions = {
 const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 
 /**
+ * ルートが投げた例外を、答えにする関数を作る。スマホの入口(`phone-api.ts`)も、同じものを使う。
+ *
+ * @param logError 想定外の例外を書く口。
+ * @returns Hono の `onError` に渡す関数。
+ */
+export function apiErrorHandler(logError: LogEntryError): ErrorHandler {
+  return (error, c) => {
+    // API で 400 の HTTPException を投げるのは、hono/validator だけである。
+    // 本文を JSON か multipart として読めなかったときと、`Content-Type` に複数の値があるときに投げる。
+    if (error instanceof HTTPException && error.status === 400) {
+      const errors: ApiFieldError[] = [{ field: "", code: "invalid_type" }];
+      return c.json({ errors }, 400);
+    }
+    // 他の HTTPException は、例外の状態をそのまま返す。
+    if (error instanceof HTTPException) {
+      // 例外のメッセージは使わず、状態ごとに決まった標準の文言を返す。
+      const message = STATUS_CODES[error.status] ?? FALLBACK_MESSAGE;
+      return c.json({ error: message }, error.status);
+    }
+    logError("Unexpected error in the API:", error);
+    return c.json(INTERNAL_SERVER_ERROR, 500);
+  };
+}
+
+/**
  * `/api` の下の Hono のアプリを作る。
  *
  * 先頭の middleware でリクエストを検査する。次に、サインインの2つのルート(`signInRoutes`)を除いて、アクセスキーを確かめる。
@@ -84,7 +112,7 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
   const logError = options.logError ?? writeEntryError;
   const base = new Hono().basePath("/api");
-  base.use(requestGuard);
+  base.use(options.guard ?? requestGuard);
   // サインインのルートは、鍵の確かめより前に足す。先に答えるルートには、後の middleware が掛からない。
   const app = base.route("/", signInRoutes(useCases));
   if (options.authorize !== undefined) {
@@ -114,22 +142,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     });
   }
   app.notFound((c) => c.json(NOT_FOUND, 404));
-  app.onError((error, c) => {
-    // このアプリで 400 の HTTPException を投げるのは、hono/validator だけである。
-    // 本文を JSON か multipart として読めなかったときと、`Content-Type` に複数の値があるときに投げる。
-    if (error instanceof HTTPException && error.status === 400) {
-      const errors: ApiFieldError[] = [{ field: "", code: "invalid_type" }];
-      return c.json({ errors }, 400);
-    }
-    // 他の HTTPException は、例外の状態をそのまま返す。
-    if (error instanceof HTTPException) {
-      // 例外のメッセージは使わず、状態ごとに決まった標準の文言を返す。
-      const message = STATUS_CODES[error.status] ?? FALLBACK_MESSAGE;
-      return c.json({ error: message }, error.status);
-    }
-    logError("Unexpected error in the API:", error);
-    return c.json(INTERNAL_SERVER_ERROR, 500);
-  });
+  app.onError(apiErrorHandler(logError));
 
   // ルートは、リソースごとの小さなアプリに分け、ここで1つの式でつなげる。RPC の型を後で取り出せるようにするため。
   // `use` を `route` より先に置くので、先頭の middleware は、どの小さなアプリのルートにも掛かる。
@@ -149,6 +162,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .route("/", workItemActionRoutes(useCases))
     .route("/", runRoutes(useCases))
     .route("/", signInCodeRoutes(useCases))
+    .route("/", phoneRoutes(useCases))
     .route("/", assistantRoutes(useCases, liftIdleTimeout));
 }
 

@@ -681,6 +681,14 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       issueCode: () => "code",
       exchange: () => ({ kind: "ok", key: "key" }),
     },
+    phones: {
+      view: () => ({ phones: [], registration: null }),
+      start: () => undefined,
+      stop: () => undefined,
+      allow: () => true,
+      refuse: () => undefined,
+      remove: () => true,
+    },
     readGithubNow: () => ({
       issues: {
         enabled: true,
