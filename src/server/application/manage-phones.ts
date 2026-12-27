@@ -30,7 +30,12 @@ type Dependencies = {
   readonly onRemoved: (id: string) => void;
 };
 
-/** 登録したスマホの一覧と取り外しを作る。 */
+/**
+ * 登録したスマホの一覧と取り外しを作る。
+ *
+ * @param deps 保存先、受け付けの様子、消した後に呼ぶ関数。
+ * @returns Mac の画面が使う口。
+ */
 export function createManagePhones({
   phones,
   registration,

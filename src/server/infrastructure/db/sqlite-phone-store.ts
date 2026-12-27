@@ -26,12 +26,12 @@ export function createSqlitePhoneStore(db: AppDatabase): PhoneStore {
         .from(phones)
         .orderBy(desc(phones.registeredAt), desc(phones.id))
         .all(),
-    findIdByKeyHash: (keyHash) =>
+    findByKeyHash: (keyHash) =>
       db
-        .select({ id: phones.id })
+        .select({ id: phones.id, lastUsedAt: phones.lastUsedAt })
         .from(phones)
         .where(eq(phones.keyHash, keyHash))
-        .get()?.id ?? null,
+        .get() ?? null,
     markUsed(id, at) {
       db.update(phones).set({ lastUsedAt: at }).where(eq(phones.id, id)).run();
     },

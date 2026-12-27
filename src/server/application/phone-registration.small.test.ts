@@ -107,6 +107,14 @@ describe("view", () => {
     });
   });
 
+  test("shows the name without what could disturb the screen", () => {
+    const { registration } = setup();
+    registration.start();
+    registration.ask("  iPhone\u202e\n ");
+
+    expect(registration.view()?.requests[0]?.name).toBe("iPhone");
+  });
+
   test("starting again drops the requests that waited", () => {
     const { registration } = asked();
     registration.start();
@@ -121,6 +129,14 @@ describe("collect", () => {
 
     expect(registration.collect(request.id, request.secret)).toEqual({
       kind: "waiting",
+    });
+  });
+
+  test("does not tell another that the request waits", () => {
+    const { registration, request } = asked();
+
+    expect(registration.collect(request.id, "guess")).toEqual({
+      kind: "invalid",
     });
   });
 
@@ -221,7 +237,38 @@ describe("allow", () => {
   });
 });
 
+describe("stop", () => {
+  test("takes back what was allowed and not collected yet", () => {
+    const { registration, request } = asked();
+    registration.allow(request.id);
+    registration.stop();
+
+    expect(registration.collect(request.id, request.secret)).toEqual({
+      kind: "invalid",
+    });
+  });
+});
+
+describe("start", () => {
+  test("takes back what was allowed and not collected yet", () => {
+    const { registration, request } = asked();
+    registration.allow(request.id);
+    registration.start();
+
+    expect(registration.collect(request.id, request.secret)).toEqual({
+      kind: "invalid",
+    });
+  });
+});
+
 describe("refuse", () => {
+  test("does nothing while the registration is closed", () => {
+    const { registration } = setup();
+    registration.refuse("id-1");
+
+    expect(registration.view()).toBeNull();
+  });
+
   test("drops the request and keeps the registration open", () => {
     const { registration, request } = asked();
     registration.refuse(request.id);

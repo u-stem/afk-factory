@@ -2,9 +2,9 @@ import type { Clock } from "@/server/application/ports/clock";
 import type { PhoneStore } from "@/server/application/ports/phone-store";
 import {
   PHONE_COLLECT_MS,
-  PHONE_NAME_LIMIT,
   PHONE_REGISTRATION_WINDOW_MS,
   PHONE_REQUEST_LIMIT,
+  phoneNameOf,
 } from "@/server/domain/phone";
 
 /**
@@ -51,7 +51,7 @@ export type PhoneRegistrationView = {
 export type PhoneRegistration = {
   /** 受け付けを始める。前の受け付けと、待っていた要求は捨てる。Mac の画面だけが呼ぶ。 */
   start(): void;
-  /** 受け付けをやめる。待っていた要求は捨てる。Mac の画面だけが呼ぶ。 */
+  /** 受け付けをやめる。待っていた要求と、許可したがまだ鍵を渡していない要求は捨てる。Mac の画面だけが呼ぶ。 */
   stop(): void;
   /**
    * 今の様子。
@@ -113,6 +113,9 @@ type Request = {
  *
  * 番号は、人が見比べるためだけに使う。鍵は、要求を作った相手だけが持つ秘密の値と引き換えに渡す。
  * 番号で渡すと、番号を当てた別の相手が、許可の直後に先に受け取れるためである。
+ *
+ * @param deps 時計、値の作り方、保存先。
+ * @returns 登録の口。サーバーに1つだけ作る。
  */
 export function createPhoneRegistration(deps: Dependencies): PhoneRegistration {
   // `endsAt` は、終わりの時刻(エポックからのミリ秒)。
@@ -145,6 +148,7 @@ export function createPhoneRegistration(deps: Dependencies): PhoneRegistration {
       open = { endsAt: nowMs() + PHONE_REGISTRATION_WINDOW_MS, requests: [] };
     },
     stop() {
+      allowed = null;
       open = null;
     },
     view() {
@@ -182,7 +186,7 @@ export function createPhoneRegistration(deps: Dependencies): PhoneRegistration {
         id: deps.nextId(),
         secret: deps.nextToken(),
         number: freeNumber(now.requests),
-        name: name.trim().slice(0, PHONE_NAME_LIMIT),
+        name: phoneNameOf(name),
       };
       now.requests.push(request);
       const { id, secret, number } = request;

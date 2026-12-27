@@ -77,6 +77,7 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * ルートが投げた例外を、答えにする関数を作る。スマホの入口(`phone-api.ts`)も、同じものを使う。
  *
  * @param logError 想定外の例外を書く口。
+ * @returns Hono の `onError` に渡す関数。
  */
 export function apiErrorHandler(logError: LogEntryError): ErrorHandler {
   return (error, c) => {

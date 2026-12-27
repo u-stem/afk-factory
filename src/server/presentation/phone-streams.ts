@@ -17,9 +17,11 @@ export type PhoneStreams = {
 };
 
 /**
- * スマホごとの答えの流れを数える口を作る。
+ * スマホごとの答えの流れを切る口を作る。
  *
- * 鍵の確かめは、要求の始まりの1回だけである。登録を外しても、アシスタントの答えのように長く続くものは流れ続けるため、これで切る。
+ * 流れ始めた答えには、鍵の確かめが掛からない。登録を外しても、アシスタントの答えのように長く続くものは流れ続けるため、これで切る。
+ *
+ * @returns 流れを結ぶ口と、切る口。サーバーに1つだけ作る。
  */
 export function createPhoneStreams(): PhoneStreams {
   const cuts = new Map<string, AbortController>();

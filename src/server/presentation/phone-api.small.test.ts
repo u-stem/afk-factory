@@ -7,6 +7,12 @@ const HOST = "mac.example.ts.net";
 const LOGIN = "owner@example.com";
 const KEY = "phone-key";
 const NO_ITEMS = { items: [], doneCount: 0, doneCountByProduct: new Map() };
+const QUESTION = {
+  conversation: "0192ce07-8c4f-4d66-afec-2482b5c9b03c",
+  question: "What now?",
+  view: { path: "/" },
+  turns: [],
+};
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 
 // 使われたユースケースの名前を記録する。答えは、テストごとに `answers` で渡す。
@@ -23,13 +29,17 @@ function recordingUseCases(
   }) as ApiUseCases;
 }
 
-function setUp(answers: Partial<ApiUseCases> = {}) {
+function setUp(
+  answers: Partial<ApiUseCases> = {},
+  routes?: ReadonlySet<string>,
+) {
+  let registered = true;
   const used: string[] = [];
   const removed: string[] = [];
   const followed: string[] = [];
   const api = createPhoneApi(recordingUseCases(used, answers), {
     entry: () => ({ host: HOST, login: LOGIN }),
-    access: (key) => (key === KEY ? "phone-1" : null),
+    access: (key) => (registered && key === KEY ? "phone-1" : null),
     registration: {
       ask: (name) =>
         name === "late"
@@ -40,6 +50,7 @@ function setUp(answers: Partial<ApiUseCases> = {}) {
         return id === "r1" ? { kind: "ok", key: KEY } : { kind: "waiting" };
       },
     },
+    ...(routes !== undefined && { routes }),
     remove: (id) => removed.push(id),
     streams: {
       follow: (id, response) => {
@@ -72,7 +83,10 @@ function setUp(answers: Partial<ApiUseCases> = {}) {
     const json: unknown = text === "" ? null : JSON.parse(text);
     return { status: response.status, body: json, headers: response.headers };
   };
-  return { send, used, removed, followed };
+  const unregister = () => {
+    registered = false;
+  };
+  return { send, used, removed, followed, unregister };
 }
 
 describe("a phone that is not registered", () => {
@@ -95,16 +109,28 @@ describe("a phone that is not registered", () => {
     expect(status).toBe(401);
   });
 
-  test("gets a number to show when it asks", async () => {
-    const { status, body } = await setUp().send("POST", "/phone/requests", {
-      key: null,
-      body: { name: "iPhone" },
-    });
+  test("gets a number to show when it asks, and no cache keeps the secret", async () => {
+    const { status, body, headers } = await setUp().send(
+      "POST",
+      "/phone/requests",
+      { key: null, body: { name: "iPhone" } },
+    );
 
-    expect([status, body]).toEqual([
+    expect([status, body, headers.get("Cache-Control")]).toEqual([
       201,
       { id: "r1", secret: "s1", number: "4821" },
+      "no-store",
     ]);
+  });
+
+  test.each([
+    ["/phone/requests", { name: "x".repeat(129) }],
+    ["/phone/key", { id: "x".repeat(129), secret: "s1" }],
+    ["/phone/key", { id: "r1", secret: "x".repeat(129) }],
+  ])("cannot send long values to %s", async (path, body) => {
+    const { status } = await setUp().send("POST", path, { key: null, body });
+
+    expect(status).toBe(400);
   });
 
   test("is told that the registration is closed", async () => {
@@ -188,11 +214,29 @@ describe("a registered phone", () => {
     ["POST", `/work-items/${ID}/runs/${ID}/push-approval`, {}],
     ["GET", "/phones", undefined],
     ["POST", "/phones/registration", {}],
+    ["POST", `/phones/registration/requests/${ID}/allow`, {}],
+    ["DELETE", `/phones/${ID}`, undefined],
+    ["PUT", `/products/${ID}/run-limits`, {}],
+    ["POST", `/products/${ID}/repositories`, {}],
   ])("cannot reach %s %s", async (method, path, body) => {
     const { send, used } = setUp();
     const answer = await send(method, path, { body });
 
     expect([answer.status, used]).toEqual([404, []]);
+  });
+
+  test("is told in JSON that an operation does not exist", async () => {
+    const { status, body } = await setUp().send("GET", "/nope");
+
+    expect([status, body]).toEqual([404, { error: "Not Found" }]);
+  });
+
+  // `/work-items/done` は、`/work-items/:id` の形にも合う。出すと決めたものの形に、ほかの操作が紛れて通らないこと。
+  test("cannot reach a kept operation through the shape of a given one", async () => {
+    const { send, used } = setUp({}, new Set(["GET /work-items/:id"]));
+    const { status } = await send("GET", "/work-items/done");
+
+    expect([status, used]).toEqual([404, []]);
   });
 
   test("turns the auto-run on", async () => {
@@ -224,6 +268,33 @@ describe("a registered phone", () => {
     const { status } = await send("DELETE", "/phone");
 
     expect([status, removed]).toEqual([204, ["phone-1"]]);
+  });
+
+  test("gets no answer when it was removed while the server worked on it", async () => {
+    let stopped: AbortSignal | undefined;
+    const { send, followed, unregister } = setUp({
+      answerQuestion: async (_question, emit, signal) => {
+        stopped = signal;
+        unregister();
+        emit({ type: "text", text: "secret" });
+        return {
+          ok: true,
+          done: new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve());
+          }),
+        };
+      },
+    });
+    const { status, body } = await send("POST", "/assistant/questions", {
+      body: QUESTION,
+    });
+
+    expect([status, body, followed, stopped?.aborted]).toEqual([
+      401,
+      { error: "Unauthorized" },
+      [],
+      true,
+    ]);
   });
 
   test("has its answers followed, so that a removal can cut them", async () => {

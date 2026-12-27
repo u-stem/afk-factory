@@ -3,14 +3,11 @@ import { Hono } from "hono";
 import type { InFlightWork } from "@/server/application/in-flight-work";
 import type { PhoneAccess } from "@/server/application/phone-access";
 import type { PhoneRegistration } from "@/server/application/phone-registration";
-import { accessKeyGuard } from "@/server/presentation/access-key-guard";
+import { unauthorized } from "@/server/presentation/access-key-guard";
 import { apiErrorHandler, createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { bearerToken } from "@/server/presentation/bearer-token";
-import {
-  type LogEntryError,
-  writeEntryError,
-} from "@/server/presentation/entry-error";
+import type { LogEntryError } from "@/server/presentation/entry-error";
 import { type PhoneEntry, phoneGuard } from "@/server/presentation/phone-guard";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 import type { PhoneStreams } from "@/server/presentation/phone-streams";
@@ -30,10 +27,16 @@ type PhoneApiOptions = {
   /** この端末の登録を消す。流れている答えも切る。 */
   readonly remove: (id: string) => void;
   readonly streams: Pick<PhoneStreams, "follow">;
+  /** 出す操作。省くと `PHONE_ROUTES` である。テストだけが渡す。 */
+  readonly routes?: ReadonlySet<string>;
   readonly liftIdleTimeout?: (request: Request) => void;
   readonly inFlight?: Pick<InFlightWork, "begin">;
-  readonly logError?: LogEntryError;
+  /** 想定外の例外を書く口。 */
+  readonly logError: LogEntryError;
 };
+
+// 鍵の確かめを通った要求が持つ、登録したスマホの ID。
+type PhoneEnv = { Variables: { phoneId: string } };
 
 // 鍵の入った答えを、ブラウザにも途中にも残さない。
 const NO_STORE = { "Cache-Control": "no-store" } as const;
@@ -49,25 +52,25 @@ const API_PREFIX = "/api";
  * 鍵の確かめの外にあるのは、登録を求める操作と、許可されたかを聞く操作の2つだけである。
  *
  * @param useCases 中の API の各ルートが呼ぶユースケース。
+ * @param options 相手の確かめ、登録、取り外し、流れの切り方。
  * @returns スマホの待ち受けの `/api` から `fetch` を呼ぶアプリ。
  */
 export function createPhoneApi(
   useCases: ApiUseCases,
   options: PhoneApiOptions,
 ) {
-  const { access, registration, streams } = options;
+  const { access, registration, streams, routes = PHONE_ROUTES } = options;
   const guard = phoneGuard(options.entry);
-  const authorize = (key: string) => access(key) !== null;
-  const phoneOf = (request: Request): string | null => {
-    const key = bearerToken(request.headers.get("Authorization") ?? undefined);
-    return key === null ? null : access(key);
-  };
-  const inner = createApi(useCases, { ...options, guard, authorize });
+  const inner = createApi(useCases, {
+    ...options,
+    guard,
+    authorize: (key) => access(key) !== null,
+  });
 
-  const app = new Hono().basePath(API_PREFIX);
+  const app = new Hono<PhoneEnv>().basePath(API_PREFIX);
   app.use(guard);
   app.notFound((c) => c.json(NOT_FOUND, 404));
-  app.onError(apiErrorHandler(options.logError ?? writeEntryError));
+  app.onError(apiErrorHandler(options.logError));
 
   app.post("/phone/requests", jsonBody(phoneAskBody), (c) => {
     const asked = registration.ask(c.req.valid("json").name);
@@ -90,17 +93,28 @@ export function createPhoneApi(
     }
   });
 
-  app.use(accessKeyGuard(authorize));
-
-  const forward = async (request: Request): Promise<Response> => {
-    const id = phoneOf(request);
-    const response = await inner.fetch(request);
-    return id === null ? response : streams.follow(id, response);
-  };
+  app.use(async (c, next) => {
+    const key = bearerToken(c.req.header("Authorization"));
+    const id = key === null ? null : access(key);
+    if (key === null || id === null) return unauthorized(c);
+    c.set("phoneId", id);
+    await next();
+    const answer = c.res;
+    if (answer.body !== null) {
+      c.res = undefined;
+      // 答えを作っている間に、登録が外れたかもしれない。外れた後は、切る口がないので、流し始める前に、もう一度確かめる。
+      if (access(key) === id) {
+        c.res = streams.follow(id, answer);
+      } else {
+        await answer.body.cancel();
+        c.res = unauthorized(c);
+      }
+    }
+    return undefined;
+  });
 
   app.delete("/phone", (c) => {
-    const id = phoneOf(c.req.raw);
-    if (id !== null) options.remove(id);
+    options.remove(c.get("phoneId"));
     return c.body(null, 204);
   });
   app.patch("/factory/settings", jsonBody(phoneSettingsBody), (c) => {
@@ -108,7 +122,7 @@ export function createPhoneApi(
     const headers = new Headers(c.req.raw.headers);
     headers.delete("Content-Length");
     const body = JSON.stringify(c.req.valid("json"));
-    return forward(
+    return inner.fetch(
       new Request(c.req.raw.url, { method: "PATCH", headers, body }),
     );
   });
@@ -117,9 +131,9 @@ export function createPhoneApi(
   for (const route of inner.routes) {
     if (route.method === "ALL") continue;
     const path = route.path.slice(API_PREFIX.length);
-    const shown = PHONE_ROUTES.has(`${route.method} ${path}`);
+    const shown = routes.has(`${route.method} ${path}`);
     app.on(route.method, [path], async (c) =>
-      shown ? forward(c.req.raw) : c.json(NOT_FOUND, 404),
+      shown ? inner.fetch(c.req.raw) : c.json(NOT_FOUND, 404),
     );
   }
   return app;

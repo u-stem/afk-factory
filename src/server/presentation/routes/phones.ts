@@ -11,7 +11,7 @@ import { emptyBody } from "@/server/presentation/schemas/common";
  * @param useCases 各ルートが呼ぶユースケース。
  * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
-export function phoneRoutes(useCases: ApiUseCases) {
+export function phoneRoutes(useCases: Pick<ApiUseCases, "phones">) {
   return new Hono()
     .get("/phones", (c) => {
       const { phones, registration } = useCases.phones.view();

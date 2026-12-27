@@ -22,11 +22,14 @@ describe("the phones", () => {
   });
 
   test("are found by the hash of the key", () => {
-    expect(setUp().findIdByKeyHash("hash-a")).toBe("a");
+    expect(setUp().findByKeyHash("hash-a")).toEqual({
+      id: "a",
+      lastUsedAt: null,
+    });
   });
 
   test("are not found by another hash", () => {
-    expect(setUp().findIdByKeyHash("hash-c")).toBeNull();
+    expect(setUp().findByKeyHash("hash-c")).toBeNull();
   });
 
   test("remember when they were last used, one by one", () => {
@@ -43,7 +46,7 @@ describe("the phones", () => {
     const store = setUp();
     store.remove("a");
 
-    expect(store.findIdByKeyHash("hash-a")).toBeNull();
+    expect(store.findByKeyHash("hash-a")).toBeNull();
   });
 
   test("the removal tells whether there was one", () => {

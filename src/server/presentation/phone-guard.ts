@@ -32,6 +32,7 @@ const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * 同じアカウントで動くプログラムは、ソケットを開いて、ヘッダーを自由に書けるためである。
  *
  * @param entry 今の入口の相手を返す関数。開いていなければ null。
+ * @returns スマホの入口のアプリの、先頭に置く middleware。
  */
 export function phoneGuard(entry: () => PhoneEntry | null) {
   return createMiddleware(async (c, next) => {

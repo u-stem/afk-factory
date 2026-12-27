@@ -23,11 +23,11 @@ export interface PhoneStore {
   /** 登録したスマホ。新しく登録した順。 */
   list(): readonly Phone[];
   /**
-   * 鍵のハッシュから、スマホの ID を引く。
+   * 鍵のハッシュから、スマホを引く。
    *
    * @returns 登録していなければ null。
    */
-  findIdByKeyHash(keyHash: string): string | null;
+  findByKeyHash(keyHash: string): Pick<Phone, "id" | "lastUsedAt"> | null;
   /** 最後に使った時刻を書く。 */
   markUsed(id: string, at: Date): void;
   /**

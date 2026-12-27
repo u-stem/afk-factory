@@ -16,8 +16,25 @@ export const PHONE_COLLECT_MS = 60 * 1000;
 /** 番号の桁数。見比べるための番号で、鍵の代わりにはしない。 */
 export const PHONE_NUMBER_DIGITS = 4;
 
-/** スマホの名前の長さの上限。スマホの側が書く文なので、短く切る。 */
+/** スマホの名前の長さの上限(文字)。スマホの側が書く文なので、短く切る。 */
 export const PHONE_NAME_LIMIT = 40;
+
+/** 名前を持たないスマホの名前。 */
+export const PHONE_NAME_FALLBACK = "名前のないスマホ";
+
+/**
+ * スマホの側が書いた名前を、Mac の画面に出せる形にする。
+ *
+ * 改行や、文字の向きを変える記号などの、見えない文字は落とす。画面の並びを崩して、番号を見間違えさせないためである。
+ *
+ * @param raw スマホが送った名前。
+ * @returns 上限までに切った名前。何も残らなければ `PHONE_NAME_FALLBACK`。
+ */
+export function phoneNameOf(raw: string): string {
+  const visible = raw.replaceAll(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").trim();
+  const name = Array.from(visible).slice(0, PHONE_NAME_LIMIT).join("");
+  return name === "" ? PHONE_NAME_FALLBACK : name;
+}
 
 /** 最後に使った時刻を書く間隔(ミリ秒)。画面は数秒ごとに読むので、要求のたびには書かない。 */
 export const PHONE_USED_INTERVAL_MS = 60 * 1000;

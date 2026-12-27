@@ -6,14 +6,17 @@ import { PHONE_USED_INTERVAL_MS } from "@/server/domain/phone";
 function setup() {
   let now = 1_000_000;
   const used: [string, number][] = [];
-  const registered = new Map([["hash(key-a)", "a"]]);
+  const registered = new Map<string, { id: string; lastUsedAt: Date | null }>([
+    ["hash(key-a)", { id: "a", lastUsedAt: null }],
+  ]);
   const access = createPhoneAccess({
     clock: { now: () => new Date(now) },
     hash: (token) => `hash(${token})`,
     phones: {
-      findIdByKeyHash: (keyHash) => registered.get(keyHash) ?? null,
+      findByKeyHash: (keyHash) => registered.get(keyHash) ?? null,
       markUsed: (id, at) => {
         used.push([id, at.getTime()]);
+        registered.set("hash(key-a)", { id, lastUsedAt: at });
       },
     },
   });
