@@ -503,6 +503,31 @@ describe("createListWorkItems", () => {
     ]);
   });
 
+  test("links the sub-items of a waiting parent, without the ones in the trash", () => {
+    const sibling = (number: number, deleted: boolean): SplitChildLink => ({
+      id: `id-${number}`,
+      number,
+      title: `Part ${number}`,
+      status: "done",
+      order: number,
+      dependsOn: [],
+      deleted,
+      costUsd: 1,
+    });
+    const listWorkItems = setUp(
+      [
+        { ...SUMMARY, status: "awaiting_children" },
+        { ...SUMMARY, id: "id-9", status: "failed" },
+      ],
+      { siblings: [sibling(2, false), sibling(3, true)] },
+    );
+
+    expect(listWorkItems().items.map((item) => item.children)).toEqual([
+      [{ id: "id-2", number: 2, title: "Part 2", status: "done" }],
+      null,
+    ]);
+  });
+
   test("reads the children of all the waiting parents at once", () => {
     const listWorkItems = setUp([
       { ...SUMMARY, status: "awaiting_children" },
@@ -587,6 +612,7 @@ describe("createListWorkItems", () => {
         issueChanged: false,
         postMergeProblem: null,
         childrenProgress: null,
+        children: null,
         splitParent: false,
         inputState: null,
         findingFixWait: null,

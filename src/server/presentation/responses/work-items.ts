@@ -68,6 +68,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     postMergeProblem: item.postMergeProblem,
     // サブ項目の完了待ちの親の、サブ項目の進み具合(完了の数、サブ項目の数、失敗か中止のサブ項目があるか、ごみ箱のサブ項目があるか)。一覧の行の2行目と、項目を置くタブを決める。MCP の入口には出さない(状態で見分けられる)。
     childrenProgress: item.childrenProgress,
+    // サブ項目の完了待ちの親の、サブ項目へのリンク。一覧が、親の行の下に並べる。終わった項目は待たないので、欄ごと返さない。MCP の入口には出さない(詳細で読める)。
+    children: item.children?.map(toLinkResponse) ?? item.children,
     // 設計でサブ項目に分けた親か。中止にした親も含む。一覧の行が、行き先のタブを決めるのと、CLI の補完が、やり直せない親を候補から外すのに使う。MCP の入口には出さない(やり直しが理由付きで断る)。
     splitParent: item.splitParent,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
@@ -86,7 +88,7 @@ export function toSummaryResponse(item: ListedWorkItem) {
     riskTier: item.riskTier,
     // 今、人の番か。人の番なら、その種類。一覧が、項目を「要対応」に置くかを決める。終わった項目は決めないので、欄ごと返さない。MCP の入口には出さない(人の出番の `attention` で知らせる)。
     turn: item.turn,
-    // サブ項目の親と、レビューと監査の元の項目。一覧が、サブ項目を親の下に並べ、レビューと監査を元の項目の行にまとめる。終わった項目は引かないので、欄ごと返さない。MCP の入口には出さない(詳細で読める)。
+    // サブ項目の親と、レビューと監査の元の項目。一覧が、サブ項目を親の下に並べ、レビューと監査を元の項目の行にまとめる。終わった項目は、元の項目を引かないので、`origin` を欄ごと返さない。MCP の入口には出さない(詳細で読める)。
     parent: item.parent == null ? item.parent : toLinkResponse(item.parent),
     origin: item.origin == null ? item.origin : toOriginResponse(item.origin),
   };

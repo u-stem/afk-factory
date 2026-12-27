@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { Audited } from "@/server/application/ports/merged-audit-store";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
-import { createWorkItemLineage } from "@/server/application/work-item-lineage";
+import {
+  createParentOf,
+  createWorkItemLineage,
+} from "@/server/application/work-item-lineage";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const AT = new Date("2026-12-01T09:00:00.000Z");
@@ -80,9 +83,19 @@ function setUp(
   const items = options.items ?? [PARENT, WORK, REVIEW, AUDIT];
   const asked: (readonly [PullRequestTarget | undefined, string])[] = [];
   const errors: unknown[] = [];
+  const repository = {
+    findById: (id: string) => items.find((item) => item.id === id),
+  };
+  const onError = (error: unknown) => {
+    errors.push(error);
+  };
   const lineageOf = createWorkItemLineage({
-    repository: { findById: (id) => items.find((item) => item.id === id) },
-    splits: { findParentOf: (id) => options.parents?.[id] },
+    repository,
+    parentOf: createParentOf({
+      repository,
+      splits: { findParentOf: (id) => options.parents?.[id] },
+      onError,
+    }),
     pullRequests: {
       findByWorkItem: (id) => (id === REVIEW.id ? TARGET : undefined),
     },
@@ -106,7 +119,7 @@ function setUp(
           ? options.audited
           : { workItemId: WORK.id, pullRequest: null },
     },
-    onError: (error) => errors.push(error),
+    onError,
   });
   return Object.assign(lineageOf, { asked, errors });
 }
@@ -201,5 +214,26 @@ describe("createWorkItemLineage", () => {
     expect(lineageOf({ ...REVIEW, effectiveProductId: null }).origin).toEqual(
       WORK_LINK,
     );
+  });
+});
+
+describe("createParentOf", () => {
+  test("links no parent when the record cannot be read, and tells the error", () => {
+    const broken = new Error("invalid row");
+    const errors: unknown[] = [];
+    const parentOf = createParentOf({
+      repository: {
+        findById: () => {
+          throw broken;
+        },
+      },
+      splits: { findParentOf: () => "parent" },
+      onError: (error) => {
+        errors.push(error);
+      },
+    });
+
+    expect(parentOf("work")).toBeNull();
+    expect(errors).toEqual([broken]);
   });
 });

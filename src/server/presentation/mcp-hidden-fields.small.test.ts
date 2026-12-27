@@ -144,6 +144,7 @@ const LISTED: ListedWorkItem = {
   factoryWait: null,
   riskTier: null,
   stopResume: "none",
+  children: null,
   turn: null,
   parent: null,
   origin: null,
@@ -367,6 +368,8 @@ const CASES: readonly Case[] = [
       riskTier:
         "The risk tier of the pull request, a hint for the row on the screen; the factory records it for the person who reviews the pull request.",
       turn: "Whether the item waits for the user, which decides where the row stands on the screen; the caller reads the attention of the factory instead.",
+      children:
+        "The links to the sub-items of a waiting parent, which the screen lists under the row of the parent; the caller reads the numbers of the sub-items with get_work_item.",
       parent:
         "The item that a sub-item was split from, which decides where the row stands on the screen; the caller reads parentNumber with get_work_item.",
       origin:

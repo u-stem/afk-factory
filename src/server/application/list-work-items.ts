@@ -49,6 +49,7 @@ import type { WorkItemLink, WorkItemSummary } from "@/server/domain/work-item";
 import {
   type ChildrenProgress,
   childrenProgressOf,
+  type ChildState,
 } from "@/server/domain/work-item-split";
 
 /** 一覧に並べる作業項目に、最後の実行と、実際に使うリポジトリと、着手できない理由を足したもの。 */
@@ -83,6 +84,11 @@ export type ListedWorkItem = WorkItemSummary & {
    * 一覧が、行の文と、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応のタブへ置くのに使う。
    */
   readonly childrenProgress: ChildrenProgress | null;
+  /**
+   * サブ項目の完了待ちの親の、サブ項目へのリンク。順番(`order`)の順で、ごみ箱のサブ項目は入れない。ほかの項目は null。
+   * 一覧が、親の行の下に、終わったものも含めたサブ項目を並べるのに使う。終わった項目の一覧は、この欄を持たない。
+   */
+  readonly children?: readonly WorkItemLink[] | null;
   /**
    * 設計でサブ項目に分けた親(分割の行を持つ項目)か。中止にした親も含む。
    * 詳細の `splitParent` と同じ決めである。一覧の行が、行き先のタブを決めるのと、CLI の補完が、やり直せない親を候補から外すのに使う。
@@ -197,6 +203,29 @@ type WorkItemList = {
 };
 
 export type ListWorkItems = () => WorkItemList;
+
+// サブ項目の完了待ちの親の、サブ項目の進み具合と、サブ項目へのリンク。ごみ箱のサブ項目は、進み具合には数えるが、開けないのでリンクにしない。
+function childrenOf(
+  splits: Pick<WorkItemSplitRepository, "listChildLinks">,
+  { id, status }: Pick<WorkItemSummary, "id" | "status">,
+  states: ReadonlyMap<string, readonly ChildState[]>,
+): Pick<ListedWorkItem, "childrenProgress" | "children"> {
+  if (status !== "awaiting_children") {
+    return { childrenProgress: null, children: null };
+  }
+  return {
+    childrenProgress: childrenProgressOf(states.get(id) ?? []),
+    children: splits
+      .listChildLinks(id)
+      .filter((child) => !child.deleted)
+      .map((child) => ({
+        id: child.id,
+        number: child.number,
+        title: child.title,
+        status: child.status,
+      })),
+  };
+}
 
 // 前のサブ項目を待つサブ項目を、今止めている項目の番号。もうマージされた前のサブ項目は、もう止めていないので入れない。
 function blockedByOf(
@@ -366,10 +395,7 @@ export function createListWorkItems(deps: {
           changeRequestQueued: queuedItemIds.has(item.id),
           issueChanged: changedItemIds.has(item.id),
           postMergeProblem: problems.get(item.id) ?? null,
-          childrenProgress:
-            item.status === "awaiting_children"
-              ? childrenProgressOf(childStates.get(item.id) ?? [])
-              : null,
+          ...childrenOf(deps.splits, item, childStates),
           splitParent: splitParents.has(item.id),
           inputState,
           continuationWait,
