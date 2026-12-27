@@ -7,13 +7,16 @@ import type {
 } from "@/server/domain/work-item-split";
 
 /**
- * 分けたサブ項目の1件の、項目へのリンクと、順番と、ブロック元の順番と、ごみ箱にあるか。
+ * 分けたサブ項目の1件の、項目へのリンクと、順番と、ブロック元の順番と、ごみ箱にあるかと、かかった費用。
  *
- * 親の詳細が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。
+ * 親の詳細が、サブ項目の状態と順番と費用の合計を出し、サブ項目へたどるのに使う。
  */
 export type SplitChildLink = WorkItemLink &
   Pick<SplitChild, "order" | "dependsOn"> &
-  Pick<ChildState, "deleted">;
+  Pick<ChildState, "deleted"> & {
+    /** サブ項目のすべての実行(失敗した回を含む)の費用の合計(米ドル)。実行がなければ 0。サブ項目の PR のレビューは、別の項目なので含まない。 */
+    readonly costUsd: number;
+  };
 
 /** 作業項目の分割。人が分ける案のある設計を承認して、項目をサブ項目に分けたことの記録。 */
 type WorkItemSplit = {

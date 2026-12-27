@@ -2331,6 +2331,7 @@ describe("an investigation", () => {
       order: 1,
       dependsOn: [],
       deleted: true,
+      costUsd: 1.5,
     };
     const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
       splitParent: true,
@@ -2360,6 +2361,7 @@ describe("an investigation", () => {
       order,
       dependsOn,
       deleted: false,
+      costUsd: 0,
     });
     const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
       splitParent: true,
@@ -2409,6 +2411,7 @@ describe("an investigation", () => {
       order,
       dependsOn,
       deleted: false,
+      costUsd: 0,
     });
     // 3つに分けたうちの、2つ目のサブ項目。前のサブ項目を待ち、後ろのサブ項目を待たせている。
     // 保存先の `findById` は、ごみ箱の項目も返さないので、親を渡さなければ、ごみ箱の親と同じに読む。

@@ -1,4 +1,5 @@
 import { BLOCKED_BY_LABEL } from "@/shared/blocked-by-label";
+import { totalCostText } from "@/shared/total-cost-text";
 import { workItemRef } from "@/shared/work-item-ref";
 
 /**
@@ -74,16 +75,27 @@ export function childrenStalled(
   );
 }
 
+// サブ項目の完了の数と、サブ項目の数の文(「2 / 4 完了」)。親の詳細の「サブ項目」の見出しの横と、一覧の行の補足が使う。
+function childrenCountText({ done, total }: ChildrenProgressText): string {
+  return `${done} / ${total} 完了`;
+}
+
 /**
- * サブ項目の完了の数と、サブ項目の数の文。親の詳細の「サブ項目」の見出しの横と、一覧の行の補足が使う。
+ * 親の詳細の「サブ項目」の見出しに添える文。サブ項目の進み具合に、サブ項目にかかった費用の合計を続ける。
+ *
+ * 費用を添えるのは、親の実行の金額が、分ける前の分だけだからである。ないと、サブ項目を1つずつ開いて足すことになる。
  *
  * @param progress サブ項目の進み具合。
- * @returns 「2 / 4 完了」の形の文。
+ * @param children サブ項目のすべて。ごみ箱のサブ項目も含む。
+ * @returns 「2 / 4 完了 · 合計 $56.43」の形の文。費用がまだなければ、進み具合だけの文。
  */
-export function childrenCountText(
-  progress: Pick<ChildrenProgressText, "done" | "total">,
+export function childrenHeadingText(
+  progress: ChildrenProgressText,
+  children: Parameters<typeof totalCostText>[0],
 ): string {
-  return `${progress.done} / ${progress.total} 完了`;
+  const counted = childrenCountText(progress);
+  const total = totalCostText(children);
+  return total === undefined ? counted : `${counted} · ${total}`;
 }
 
 /**

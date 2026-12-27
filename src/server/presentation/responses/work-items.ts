@@ -227,12 +227,13 @@ export function toDetailResponse(item: WorkItemDetail) {
           },
     // 設計で分けたサブ項目を、今止めている前のサブ項目と、このサブ項目が止めているサブ項目。画面と CLI が、何を待っているかを出し、その項目へたどるのに使う。分けたサブ項目でなければ null。MCP の入口には出さない。
     siblingBlocks: toSiblingBlocksResponse(item.siblingBlocks),
-    // 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。画面と CLI が、サブ項目の状態と順番を出し、サブ項目へたどるのに使う。分けていなければ空。
+    // 設計でサブ項目に分けた親のサブ項目。順番の順で、ごみ箱のサブ項目も含む(`deleted`)。画面と CLI が、サブ項目の状態と順番と費用の合計を出し、サブ項目へたどるのに使う。分けていなければ空。
     children: item.children.map((child) => ({
       ...toLinkResponse(child),
       order: child.order,
       blockedBy: child.blockedBy,
       deleted: child.deleted,
+      costUsd: child.costUsd,
     })),
     // 設計でサブ項目に分けた親の、サブ項目の進み具合。ごみ箱のサブ項目は、分母に入れ、分子に入れない。画面と CLI が、「2 / 4 完了」を出す。分けていなければ null。MCP の入口には出さない。
     childrenProgress: item.childrenProgress,

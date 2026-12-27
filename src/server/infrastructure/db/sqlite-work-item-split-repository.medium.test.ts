@@ -452,6 +452,7 @@ describe("the reads", () => {
         order: 1,
         dependsOn: [],
         deleted: true,
+        costUsd: 0,
       },
       {
         id: "child-2",
@@ -461,9 +462,47 @@ describe("the reads", () => {
         order: 2,
         dependsOn: [1],
         deleted: false,
+        costUsd: 0,
       },
     ]);
     expect(splits.listChildLinks("child-1")).toEqual([]);
+  });
+
+  test("add up what the runs of each child cost, with the failed ones and the ones in the trash", () => {
+    approve();
+    const runs = createSqliteRunRepository(db);
+    const spend = (
+      workItemId: string,
+      attempt: number,
+      result: string,
+      costUsd: number,
+    ) => {
+      const id = `${workItemId}-run-${attempt}`;
+      runs.add({
+        extensionRepository: null,
+        extensionSha: null,
+        id,
+        workItemId,
+        attempt,
+        repository: "acme/blog",
+        branch: `feature/${id}`,
+        startedAt: NOW,
+      });
+      db.run(
+        sql`UPDATE runs SET result = ${result}, finished_at = ${LATER.getTime()}, cost_usd = ${costUsd} WHERE id = ${id}`,
+      );
+    };
+    spend("child-1", 1, "failed", 1.5);
+    spend("child-1", 2, "succeeded", 2.25);
+    spend("child-2", 1, "succeeded", 4);
+    items.markDeleted("child-2", LATER);
+
+    expect(
+      splits.listChildLinks("parent").map(({ id, costUsd }) => [id, costUsd]),
+    ).toEqual([
+      ["child-1", 3.75],
+      ["child-2", 4],
+    ]);
   });
 
   test("read a child whose status is not known as one that waits, without throwing", () => {

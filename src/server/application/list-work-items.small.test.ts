@@ -538,6 +538,7 @@ describe("createListWorkItems", () => {
       order,
       dependsOn,
       deleted: false,
+      costUsd: 0,
     });
     // 着手できる項目に、前のサブ項目を待つ印を付ける。`waits` を偽にすると、付けない。
     const blockedByOf = (

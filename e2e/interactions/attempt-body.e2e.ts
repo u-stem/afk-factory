@@ -40,6 +40,10 @@ test("a finding that a revision fixed opens its reply, and the thread left open 
     showcasePath("/items/:nits-fixed/runs"),
     "注文の一覧を、新しい順に並べる",
   );
+  // 実行が2回あるので、並びの見出しに、費用の合計が出る。
+  await expect(
+    page.getByRole("heading", { name: "実行", exact: true }),
+  ).toBeVisible();
   const findings = page.getByRole("group", {
     name: "レビューの指摘2件 すべて修正済み",
   });

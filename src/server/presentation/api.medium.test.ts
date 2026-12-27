@@ -1498,6 +1498,18 @@ describe("assembled API", () => {
       },
     });
 
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-2",
+      workItemId: firstId,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-2",
+      startedAt: at,
+    });
+    db.run(sql`UPDATE runs SET cost_usd = 1.25 WHERE id = 'run-2'`);
+
     expect([
       await get(`/api/work-items/${parent}`),
       await get(`/api/work-items/${secondId}`),
@@ -1521,6 +1533,7 @@ describe("assembled API", () => {
             order: 1,
             blockedBy: [],
             deleted: false,
+            costUsd: 1.25,
           },
           {
             id: secondId,
@@ -1530,6 +1543,7 @@ describe("assembled API", () => {
             order: 2,
             blockedBy: [2],
             deleted: false,
+            costUsd: 0,
           },
         ],
         childrenProgress: { done: 0, total: 2, stalled: false, trashed: false },

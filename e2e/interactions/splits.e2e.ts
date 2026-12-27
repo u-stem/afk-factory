@@ -113,6 +113,13 @@ test("a parent that waits for its sub-items opens from the list at the runs, whe
   await expect(page).toHaveURL(/\/runs$/);
   const children = page.getByRole("region", { name: "サブ項目" });
   await expect(children.getByRole("link")).toHaveCount(4);
+  // 親の実行の金額は、分ける前の分だけなので、サブ項目にかかった費用は、見出しの横の合計で読む。
+  await expect(children).toContainText(/1 \/ 4 完了 · 合計 \$\d+\.\d{2}/);
+  // 親の実行は1回だけで、その回が同じ金額を出すので、回の並びには、合計を持つ見出しを置かない。
+  await expect(page.getByRole("list", { name: "実行の回" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "実行", exact: true }),
+  ).toHaveCount(0);
   // 1つ目は完了なので、それを待っていた2つ目と3つ目は、もう止まっていない。止まっている4つ目だけが、止めている項目を言う。
   await expect(children.getByText(/ブロック元/)).toHaveText([
     /^ブロック元: AFK-\d+、AFK-\d+$/,
