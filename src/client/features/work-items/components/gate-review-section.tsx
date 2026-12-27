@@ -3,6 +3,10 @@ import { useId } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
+import {
+  DecisionActions,
+  DecisionBar,
+} from "@/client/features/work-items/components/decision-bar";
 import { DesignMockup } from "@/client/features/work-items/components/design-mockup-view";
 import { GateDocumentContent } from "@/client/features/work-items/components/gate-document-view";
 import { useDesignDisclosure } from "@/client/features/work-items/hooks/use-design-disclosure";
@@ -24,7 +28,8 @@ import type { Gate, UnapprovedRequirements } from "@/shared/gate-review";
  * サブ項目に分ける案のある設計は、承認のボタンを「分けて進める」にする(`approveLabelOf`)。押すと、サブ項目を足して、項目はサブ項目の完了を待つ。
  *
  * 知らせの帯の下、回の並びの上に置く。知らせの帯には操作を置かない(docs/ui/detail.md の「知らせの帯」)。
- * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。送るのは、画面が見せている文書の指紋である。
+ * 承認のボタンは、文書を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
+ * 送るのは、画面が見せている文書の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「要件」「設計」の行に、承認した時刻が出る。
  * 決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。
@@ -116,11 +121,13 @@ export function GateReviewSection({
           disclosure={disclosure}
         />
       </div>
-      <div className="mt-4">
+      <DecisionBar>
         {effect === undefined ? null : (
-          <p className="mb-3 text-sm text-muted-foreground">{effect}</p>
+          <p className="mb-3 text-sm text-pretty text-muted-foreground">
+            {effect}
+          </p>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <DecisionActions>
           <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
             <m.button
               type="button"
@@ -173,8 +180,8 @@ export function GateReviewSection({
               </m.button>
             </Button>
           )}
-        </div>
-      </div>
+        </DecisionActions>
+      </DecisionBar>
     </section>
   );
 }
