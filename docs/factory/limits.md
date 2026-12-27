@@ -3584,15 +3584,17 @@ PR の変更が原因の失敗は、修正の依頼（`auto_ci`）を並べて�
 | `investigation_reported`   | 調査の項目が、確認待ちである                                                                         | `investigation_reported:<実行の ID>`                                 |
 | `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）       | `review_reported:<実行の ID>`                                        |
 | `scheduled_check_stopped`  | 入の定期の確認が、設定のファイルのために流れないか、動かせなかったか、確かめられない回が続いた       | `scheduled_check:<流し方の ID>:<理由>:<始まった時刻>`                |
+| `phone_registered`         | スマホを登録してから24時間以内で、まだ外していない                                                   | `phone_registered:<スマホの ID>`                                     |
 | `internal_error_surge`     | サーバーの中で起きたエラーが、ふだんより急に増えて、まだ収まっていない                               | `internal_error_surge:<始まった時刻>`                                |
 | `post_merge_problem`       | マージした PR の項目が、マージのコミットの CI の失敗か、終わらないことのために、人の判断を待っている | `post_merge:<実行の ID>:<問題>`                                      |
 | `issue_changed`            | マージ後の CI 待ちでない、終わっていない項目の、元の Issue の変化を、確認済みにしていない            | `issue_changed:<項目の ID>:<起点>`                                   |
 
 - 項目を指す人の出番は、項目の ID と名前のほかに、番号（`workItemNumber`）を持つ
-  - 項目を指さない次の4つは、持たない
+  - 項目を指さない次の5つは、持たない
     - `start_blocked`
     - `review_backlog`
     - `scheduled_check_stopped`
+    - `phone_registered`
     - `internal_error_surge`
   - 番号は、画面と `afkctl` が項目を指す番号である
   - `afkctl status` が、名前の前に出す
@@ -3881,6 +3883,12 @@ PR の変更が原因の失敗は、修正の依頼（`auto_ci`）を並べて�
   - プロダクトの ID
   - MCP の入口には、`key` と種類だけを出す
     - 登録の名前は、リポジトリが書いた文であるため
+- `phone_registered` は、スマホを登録してから24時間だけ現れる
+  - 外すと、すぐに消える
+  - 登録すると、この Mac の外から操作できる端末が増えるので、知らないうちに増えたことに気づけるようにする
+  - 着手も、動いている実行も止めない
+  - 添えるのは、スマホの名前だけである
+    - 名前は、スマホの側が書いた文なので、MCP の入口には出さない
 - `internal_error_surge` は、内部エラーの件数の急増が、続いている間だけ現れる
   - 数えるものは、[database.md](../development/database.md) の「内部エラーの記録」にある
   - 決める関数は、次にある

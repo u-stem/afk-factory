@@ -156,6 +156,7 @@ function attentionOf(
     mergeProblems: input.mergeProblems ?? [],
     scheduledChecks: input.scheduledChecks ?? [],
     surge: input.surge ?? null,
+    newPhones: input.newPhones ?? [],
     stops: {
       findByRunId: (runId) =>
         input.stoppedRunIds?.includes(runId) === true
@@ -1310,6 +1311,20 @@ describe("a surge of internal errors", () => {
       "investigation_reported",
       "internal_error_surge",
       "post_merge_problem",
+    ]);
+  });
+});
+
+describe("a phone that was registered", () => {
+  test("is told once for each phone, by its name", () => {
+    const newPhones = [
+      { id: "p1", name: "iPhone" },
+      { id: "p2", name: "iPad" },
+    ];
+
+    expect(attentionOf({ newPhones })).toEqual([
+      { key: "phone_registered:p1", kind: "phone_registered", name: "iPhone" },
+      { key: "phone_registered:p2", kind: "phone_registered", name: "iPad" },
     ]);
   });
 });

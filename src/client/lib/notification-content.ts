@@ -58,6 +58,7 @@ function urlOf(entry: AttentionEntry): string {
   if (entry.kind === "scheduled_check_stopped") {
     return scheduledCheckPath(entry);
   }
+  if (entry.kind === "phone_registered") return "/settings/phones";
   if (entry.kind === "internal_error_surge") return STATS_TAB_PATHS.failures;
   // 残りの種類は、どれも1つの項目を指す。結果が出た知らせだけは、結果のタブを開く。
   return entry.kind === "investigation_reported" ||

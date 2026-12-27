@@ -2371,6 +2371,8 @@ const getWorkItem = createGetWorkItem({
   fixRereviews: fixRereviewStore,
   clock: systemClock,
 });
+// 登録したスマホ。鍵の確かめと、設定の一覧と、人の出番が読む。
+const phoneStore = createSqlitePhoneStore(db);
 const getFactory = createGetFactory({
   ciRepair: currentCiRepair,
   version: serverVersion,
@@ -2399,6 +2401,7 @@ const getFactory = createGetFactory({
   postMerge: postMergeWatchStore,
   scheduledChecks: scheduledCheckRounds,
   surges: internalErrorSurgeStore,
+  phones: phoneStore,
   blocks,
   state: startState,
   hold: factoryHold,
@@ -2462,7 +2465,6 @@ const phoneEntry = createPhoneEntry({
   logError: errorLogOf("phone").logError,
 });
 // スマホの登録。受け付けの様子はメモリにだけ持つ。
-const phoneStore = createSqlitePhoneStore(db);
 const phoneStreams = createPhoneStreams();
 const phoneRegistration = createPhoneRegistration({
   clock: systemClock,

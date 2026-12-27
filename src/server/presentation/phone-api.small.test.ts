@@ -86,7 +86,7 @@ function setUp(
   const unregister = () => {
     registered = false;
   };
-  return { send, used, removed, followed, unregister };
+  return { api, send, used, removed, followed, unregister };
 }
 
 describe("a phone that is not registered", () => {
@@ -261,6 +261,46 @@ describe("a registered phone", () => {
     const { status } = await send("PATCH", "/factory/settings", { body });
 
     expect([status, used]).toEqual([400, []]);
+  });
+
+  test("marks what it adds, whatever the body says about itself", async () => {
+    const sources: unknown[] = [];
+    const { send } = setUp({
+      addWorkItem: (_input, { source }) => {
+        sources.push(source);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+    await send("POST", "/work-items", {
+      body: { title: "x", kind: "feature", source: "cli" },
+    });
+
+    expect(sources).toEqual(["phone"]);
+  });
+
+  test("marks what it adds with images", async () => {
+    const sources: unknown[] = [];
+    const { api } = setUp({
+      addWorkItemWithImages: (_input, _images, { source }) => {
+        sources.push(source);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+    const body = new FormData();
+    body.append("item", JSON.stringify({ title: "x", kind: "feature" }));
+    body.append("image", new File([new Uint8Array([1])], "a.png"));
+    await api.request("/api/work-items/with-images", {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Host": HOST,
+        "Tailscale-User-Login": LOGIN,
+        Origin: `https://${HOST}`,
+        Authorization: `Bearer ${KEY}`,
+      },
+      body,
+    });
+
+    expect(sources).toEqual(["phone"]);
   });
 
   test("removes itself", async () => {

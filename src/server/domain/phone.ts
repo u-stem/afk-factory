@@ -38,3 +38,22 @@ export function phoneNameOf(raw: string): string {
 
 /** 最後に使った時刻を書く間隔(ミリ秒)。画面は数秒ごとに読むので、要求のたびには書かない。 */
 export const PHONE_USED_INTERVAL_MS = 60 * 1000;
+
+/** 登録したことを、人の出番として知らせ続ける長さ(ミリ秒)。画面を1日1回開く人にも、届くようにする。 */
+export const PHONE_NOTICE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 少し前に登録したスマホだけを選ぶ。
+ *
+ * @param phones 登録したスマホ。
+ * @param now 今の時刻。
+ */
+export function recentPhones<T extends { readonly registeredAt: Date }>(
+  phones: readonly T[],
+  now: Date,
+): readonly T[] {
+  return phones.filter(
+    ({ registeredAt }) =>
+      now.getTime() - registeredAt.getTime() < PHONE_NOTICE_MS,
+  );
+}

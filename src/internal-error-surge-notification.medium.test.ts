@@ -64,6 +64,7 @@ function play(counts: readonly number[], recordedHours = 26) {
         scheduledChecks: [],
         mergeProblems: [],
         surge: surges.open(),
+        newPhones: [],
         stops: { findByRunId: () => undefined },
         workItems: {
           findById: () => undefined,

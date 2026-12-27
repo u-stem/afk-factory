@@ -37,6 +37,20 @@ type PhoneEnv = { Variables: { phoneId: string } };
 
 const API_PREFIX = "/api";
 
+// 作業項目の追加元を「スマホ」にする。本文の名乗り(`source`)は使わない。なくしたスマホから足されたものを、後から見分けるためである。
+function fromPhone(useCases: ApiUseCases): ApiUseCases {
+  return {
+    ...useCases,
+    addWorkItem: (input, options) =>
+      useCases.addWorkItem(input, { ...options, source: "phone" }),
+    addWorkItemWithImages: (input, images, options) =>
+      useCases.addWorkItemWithImages(input, images, {
+        ...options,
+        source: "phone",
+      }),
+  };
+}
+
 /**
  * スマホの入口の、`/api` の下のアプリを作る。
  *
@@ -55,7 +69,7 @@ export function createPhoneApi(
 ) {
   const { access, registration, streams, routes = PHONE_ROUTES } = options;
   const guard = phoneGuard(options.entry);
-  const inner = createApi(useCases, {
+  const inner = createApi(fromPhone(useCases), {
     ...options,
     guard,
     authorize: (key) => access(key) !== null,

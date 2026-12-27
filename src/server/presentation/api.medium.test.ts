@@ -690,6 +690,7 @@ beforeEach(() => {
       onFailure: () => {},
       scheduledChecks: { listActive: () => [], listAttempts: () => [] },
       surges: { open: () => null },
+      phones: { list: () => [] },
       ciRepair: () => undefined,
       findingHolds: { labelOf: () => undefined },
       version: { commit: null, tag: null },

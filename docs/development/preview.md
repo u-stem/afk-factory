@@ -247,7 +247,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - ブラウザを開くのは、偽の `open` である（環境変数 `AFK_FACTORY_OPENER_PATH`）
   - 利用者のブラウザは、開かない
 - サーバーに渡す環境変数は、許したものだけにする（`tools/fakes/server-env.ts`）
-- パスの先頭に、作業を始めない偽の `gh`、`claude`、`caffeinate`、`git`、`afkctl`、`open` の包みを置く
+- パスの先頭に、作業を始めない偽のコマンドの包みを置く
+  - `gh`、`claude`、`caffeinate`、`git`、`afkctl`、`open`、`tailscale` である
   - `git` の包みは、本物の GitHub に出る引数を見つけたら、git を動かさずに失敗する
   - 偽の `gh` と `claude` は、ログインしている答えを返す
   - そのため、画面の外枠は、ふだんの形で出る

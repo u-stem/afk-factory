@@ -36,6 +36,7 @@ import type {
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { InternalErrorSurgeStore } from "@/server/application/ports/internal-error-surge-store";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
+import type { PhoneStore } from "@/server/application/ports/phone-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
@@ -65,6 +66,7 @@ import {
 } from "@/server/domain/change-request";
 import { ciRepairActor } from "@/server/domain/ci-repair";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { recentPhones } from "@/server/domain/phone";
 import { postMergeProblemOf } from "@/server/domain/post-merge";
 import type { UpdateView } from "@/server/domain/update-run";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
@@ -305,6 +307,8 @@ export function createGetFactory(deps: {
   >;
   /** 続いている内部エラーの急増。人の出番にするために読む。 */
   readonly surges: Pick<InternalErrorSurgeStore, "open">;
+  /** 登録したスマホ。少し前に登録したものを、人の出番にするために読む。 */
+  readonly phones: Pick<PhoneStore, "list">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** 新しい作業の開始を止めている期限を読む。 */
@@ -638,6 +642,7 @@ export function createGetFactory(deps: {
         ),
         scheduledChecks,
         surge: deps.surges.open(),
+        newPhones: recentPhones(deps.phones.list(), deps.clock.now()),
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),

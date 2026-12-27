@@ -38,6 +38,7 @@ import {
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
+import { tailscaleState } from "@/server/infrastructure/tailscale-state";
 
 import { READINESS_MISSING_TEXTS } from "./fake-claude";
 import { callLogPath, issuesPath, repositoryOverridePath } from "./fake-gh";
@@ -95,7 +96,15 @@ afterEach(() => {
 describe("writeFakes", () => {
   // macOS が新しい実行ファイルの初回の起動を検査する時間を、置き場ごとに払わないため。
   test("places every command as a link to one shared entry", () => {
-    const commands = ["afkctl", "caffeinate", "claude", "gh", "git", "open"];
+    const commands = [
+      "afkctl",
+      "caffeinate",
+      "claude",
+      "gh",
+      "git",
+      "open",
+      "tailscale",
+    ];
     const targets = commands.map((name) => readlinkSync(join(fakes.bin, name)));
 
     expect(new Set(targets)).toEqual(
@@ -325,6 +334,31 @@ describe("open wrapper", () => {
 
   test("refuses anything but one URL", async () => {
     expect(await exitCode("open", ["-a", "Safari"])).toBe(2);
+  });
+});
+
+describe("fake tailscale", () => {
+  const SOCKET = "/data/phone/1.sock";
+  const stateNow = async () => {
+    const [status, serve] = await Promise.all([
+      run("tailscale", ["status", "--json", "--peers=false"]),
+      run("tailscale", ["serve", "status", "--json"]),
+    ]);
+    return tailscaleState(status, serve, SOCKET);
+  };
+
+  test("answers in the shape that the server reads, before and after the command", async () => {
+    const before = await stateNow();
+    await run("tailscale", ["serve", "--bg", `unix:${SOCKET}`]);
+
+    expect([before.kind, (await stateNow()).kind]).toEqual([
+      "not_served",
+      "ready",
+    ]);
+  });
+
+  test("refuses what the server and the user never ask", async () => {
+    expect(await exitCode("tailscale", ["funnel", "443"])).toBe(2);
   });
 });
 

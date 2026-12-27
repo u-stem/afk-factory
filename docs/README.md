@@ -35,6 +35,7 @@
     - 定期の確認の登録、失敗の見分け方、チームでの使い方: [docs/guide/scheduled-checks.md](./guide/scheduled-checks.md)
     - 通知の入れ方と、出るとき: [docs/guide/notifications.md](./guide/notifications.md)
     - 画面の右下のアシスタントへの聞き方: [docs/guide/assistant.md](./guide/assistant.md)
+    - スマホの登録の手順と、なくしたときにすること: [docs/guide/phone.md](./guide/phone.md)
     - CLI と補完を入れる手順と、よく使うコマンド: [docs/guide/cli.md](./guide/cli.md)
     - MCP の登録と消し方の手順と、つながったかの確かめ方: [docs/guide/mcp.md](./guide/mcp.md)
     - 1件の作業がたどる工程の全体: [docs/guide/stages.md](./guide/stages.md)
@@ -113,6 +114,7 @@
   - ドキュメントの画面と、その本文の書き方: [docs/ui/docs.md](./ui/docs.md)
   - 離席の幕と「おかえり」の画面: [docs/ui/away.md](./ui/away.md)
   - サインインの画面と、画面がサインインする流れ: [docs/ui/sign-in.md](./ui/sign-in.md)
+  - 設定の「スマホ」と、登録していないスマホの画面: [docs/ui/phones.md](./ui/phones.md)
   - 右下のアシスタントのボタンと枠: [docs/ui/assistant.md](./ui/assistant.md)
 - 見た目: `bun preview` で開いた画面
 - 層の規則でないコードの書き方（実装の方針、コメント）と、エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

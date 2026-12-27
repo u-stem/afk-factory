@@ -3819,6 +3819,23 @@ describe("tools/call: results", () => {
     ]);
   });
 
+  test("does not hand the name of a new phone to an agent", async () => {
+    const { useCases } = fakeUseCases({
+      getFactory: async () => ({
+        ...FACTORY,
+        attention: [
+          { key: "phone_registered:p1", kind: "phone_registered", name: "x" },
+        ],
+      }),
+    });
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent?.["attention"]).toEqual([
+      { key: "phone_registered:p1", kind: "phone_registered" },
+    ]);
+  });
+
   test("tells only the start of a surge of internal errors", async () => {
     const entry = {
       key: "internal_error_surge:1",
