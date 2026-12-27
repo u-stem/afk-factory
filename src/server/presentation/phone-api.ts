@@ -12,12 +12,9 @@ import { type PhoneEntry, phoneGuard } from "@/server/presentation/phone-guard";
 import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 import type { PhoneStreams } from "@/server/presentation/phone-streams";
 import { NOT_FOUND } from "@/server/presentation/responses/errors";
+import { phoneSignInRoutes } from "@/server/presentation/routes/phone-sign-in";
 import { jsonBody } from "@/server/presentation/routes/validators";
-import {
-  phoneAskBody,
-  phoneCollectBody,
-  phoneSettingsBody,
-} from "@/server/presentation/schemas/phones";
+import { phoneSettingsBody } from "@/server/presentation/schemas/phones";
 
 type PhoneApiOptions = {
   /** 今の入口の相手。開いていなければ null。 */
@@ -37,9 +34,6 @@ type PhoneApiOptions = {
 
 // 鍵の確かめを通った要求が持つ、登録したスマホの ID。
 type PhoneEnv = { Variables: { phoneId: string } };
-
-// 鍵の入った答えを、ブラウザにも途中にも残さない。
-const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 const API_PREFIX = "/api";
 
@@ -72,27 +66,8 @@ export function createPhoneApi(
   app.notFound((c) => c.json(NOT_FOUND, 404));
   app.onError(apiErrorHandler(options.logError));
 
-  app.post("/phone/requests", jsonBody(phoneAskBody), (c) => {
-    const asked = registration.ask(c.req.valid("json").name);
-    if (asked.kind === "waiting") {
-      const { id, secret, number } = asked;
-      return c.json({ id, secret, number }, 201, NO_STORE);
-    }
-    return c.json({ error: asked.kind }, 409);
-  });
-  app.post("/phone/key", jsonBody(phoneCollectBody), (c) => {
-    const { id, secret } = c.req.valid("json");
-    const collected = registration.collect(id, secret);
-    switch (collected.kind) {
-      case "ok":
-        return c.json({ key: collected.key }, 200, NO_STORE);
-      case "waiting":
-        return c.json({ key: null }, 200, NO_STORE);
-      case "invalid":
-        return c.json({ error: "Invalid Request" }, 400);
-    }
-  });
-
+  // 鍵の確かめより前に載せる。先に答えるルートには、後の middleware が掛からない。
+  app.route("/", phoneSignInRoutes(registration));
   app.use(async (c, next) => {
     const key = bearerToken(c.req.header("Authorization"));
     const id = key === null ? null : access(key);

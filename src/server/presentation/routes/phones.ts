@@ -15,24 +15,27 @@ export function phoneRoutes(useCases: Pick<ApiUseCases, "phones">) {
   return new Hono()
     .get("/phones", async (c) => {
       const { phones, registration, tunnel } = await useCases.phones.view();
-      return c.json({
-        phones: phones.map((phone) => ({
-          id: phone.id,
-          name: phone.name,
-          registeredAt: phone.registeredAt.toISOString(),
-          lastUsedAt: phone.lastUsedAt?.toISOString() ?? null,
-        })),
-        registration,
-        // ログイン名は、画面に要らないので返さない。
-        tunnel: {
-          kind: tunnel.kind,
-          host: "host" in tunnel ? tunnel.host : null,
-          serveCommand:
-            tunnel.kind === "not_served"
-              ? useCases.phones.serveCommand()
-              : null,
+      return c.json(
+        {
+          phones: phones.map((phone) => ({
+            id: phone.id,
+            name: phone.name,
+            registeredAt: phone.registeredAt.toISOString(),
+            lastUsedAt: phone.lastUsedAt?.toISOString() ?? null,
+          })),
+          registration,
+          // ログイン名は、画面に要らないので返さない。
+          tunnel: {
+            kind: tunnel.kind,
+            host: "host" in tunnel ? tunnel.host : null,
+            serveCommand:
+              tunnel.kind === "not_served"
+                ? useCases.phones.serveCommand()
+                : null,
+          },
         },
-      });
+        200,
+      );
     })
     .post("/phones/registration", jsonBody(emptyBody), async (c) =>
       (await useCases.phones.start())

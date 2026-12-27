@@ -40,6 +40,7 @@ const FIXED_PATHS = [
   "/settings/github",
   "/settings/notifications",
   "/settings/mcp",
+  "/settings/phones",
   "/nope",
 ] as const;
 
