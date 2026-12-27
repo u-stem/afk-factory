@@ -99,7 +99,7 @@ export function humanTurnOf(item: HumanTurnSource): HumanTurnKind | null {
     case "paused":
       return pausedTurn(item);
     // サブ項目の完了待ちの親は、人の出番に数えない。失敗のサブ項目は、サブ項目の側が出番になる。
-    // 中止のサブ項目と、ごみ箱のサブ項目は、サブ項目の側でも出番にならない。知らせるのは、一覧の要対応のタブだけである。
+    // 中止のサブ項目と、ごみ箱のサブ項目は、サブ項目の側でも出番にならない。知らせるのは、一覧の要対応だけである。
     case "awaiting_children":
     case "todo":
     case "running":

@@ -15,13 +15,12 @@ const TONE_OF_SECTION = {
   failed: "call",
   in_review: "call",
   paused: "call",
-  // この2つの区切りには、人が決める項目だけが入る(`sectionOf`)。待つだけの項目は、結果待ちに入る。
+  // この2つには、人が決める項目だけが入る(`sectionOf`)。待つだけの項目は、`waiting` に入る。
   merge_checking: "call",
   awaiting_children: "call",
   running: "live",
   waiting: "live",
   todo: "live",
-  scheduled: "live",
   on_hold: "quiet",
 } as const satisfies Record<SectionId, StatusTone>;
 

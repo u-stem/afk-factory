@@ -81,7 +81,7 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly postMergeProblem: PostMergeProblem | null;
   /**
    * サブ項目の完了待ちの親の、サブ項目の進み具合。ほかの項目は null。
-   * 一覧が、行の文と、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応のタブへ置くのに使う。
+   * 一覧が、進み具合を出すのと、失敗か中止のサブ項目か、ごみ箱のサブ項目があるときに要対応へ置くのに使う。
    */
   readonly childrenProgress: ChildrenProgress | null;
   /**
@@ -96,21 +96,21 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly splitParent: boolean;
   /**
    * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
-   * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
+   * 一覧の行の状態と、題の下の理由を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
    */
   readonly inputState: "unanswered" | "queued" | null;
   /**
    * 答えた後の入力待ちか、「再開」か承認の後の一時停止の、続きを止めているファクトリー全体の理由(`continuationWaitOf`)。
-   * 一覧の行の2行目が、文を決めるのに使う。枠を待つだけの項目と、続きを待っていない項目は null。
+   * 一覧の行の状態と、題の下の理由を決めるのに使う。枠を待つだけの項目と、続きを待っていない項目は null。
    */
   readonly continuationWait: ContinuationWait | null;
   /**
    * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。ほかの項目は null。
-   * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
+   * 待っている間は、人の出番ではない。一覧が、項目を置く区切りと、行の状態を決めるのに使う。
    */
   readonly findingFixWait: FindingFixWait | null;
   /**
-   * 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。一覧の行の2行目が、相手の番号を出すのに使う。
+   * 指摘を渡すのを待つか、修正を待っているときの、待っている相手の元の項目。`afkctl` が、相手の番号を出すのに使う。
    * 使用率か利用の上限で修正が始まらない待ちでも、修正の依頼を持つ項目が入る。ただし、行の文は番号を出さない。
    * 待っていないとき、再レビューを待つとき、相手を決められないとき、相手が消えたときは null。
    */
@@ -120,12 +120,12 @@ export type ListedWorkItem = WorkItemSummary & {
   } | null;
   /**
    * 前のサブ項目の PR のマージを待つサブ項目(`predecessor_unmerged`)を、今止めている項目の番号。ほかの項目は空。
-   * もうマージされた前のサブ項目は入れない。一覧の行の2行目が、どの項目を待っているかを言うのに使う。
+   * もうマージされた前のサブ項目は入れない。一覧の行の理由が、どの項目を待っているかを言うのに使う。
    */
   readonly blockedBy: readonly number[];
   /**
    * PR の確認待ちの項目が、ファクトリーが進めるのを待っているときの、待っているものと、レビューの項目の番号(`PullRequestWaits.factoryWaitOf`)。人の出番の項目と、ほかの状態の項目は null。
-   * 待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決めるのに使う。
+   * 待っている間は、人の出番ではない。一覧が、項目を置く区切りと、行の状態を決めるのに使う。
    */
   readonly factoryWait: FactoryWait | null;
   /**

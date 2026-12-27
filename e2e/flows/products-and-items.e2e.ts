@@ -75,7 +75,7 @@ test("a product, a work item and an edit are written from the screen", async ({
     await dialog.getByRole("button", { name: "追加", exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    // 着手していない項目は、自動のタブに並ぶ。
+    // 着手していない項目は、一覧の着手待ちに並ぶ。
     await page
       .getByRole("navigation", { name: "表示" })
       .getByRole("link", { name: /^自動/ })

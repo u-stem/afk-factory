@@ -10,10 +10,7 @@ import { HOLD_TEXT, idleStatus } from "@/shared/idle-status";
 import { loginSentence, loginState } from "@/shared/login";
 import { serverVersionText } from "@/shared/version-text";
 import { workItemRef } from "@/shared/work-item-ref";
-import {
-  abnormalSectionNote,
-  sectionFactory,
-} from "@/shared/work-item-sections";
+import { autoRunOffNoteOf, sectionFactory } from "@/shared/work-item-sections";
 
 // 状態の行の字下げ。印があるときは、印がこの桁に入る。
 const INDENT = "  ";
@@ -86,7 +83,7 @@ function reasonOf(factory: Safe<Factory>, env: RenderEnv): string | undefined {
   const idle = idleStatus(factory, env.now, env.timeZone)?.text;
   if (idle !== undefined || factory.running) return idle;
   if (!factory.settings.autoRun) {
-    return abnormalSectionNote("todo", sectionFactory(factory));
+    return autoRunOffNoteOf(sectionFactory(factory));
   }
   return factory.idleReason === "nothing_to_start"
     ? NOTHING_TO_START_TEXT

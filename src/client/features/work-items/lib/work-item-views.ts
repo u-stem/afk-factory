@@ -1,13 +1,13 @@
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "@/shared/server-limits";
 
-/** 終了のタブが、最初に読む件数と、「さらに表示」で足す件数。サーバーの既定の件数と同じにする。 */
+/** 履歴が、最初に読む件数と、「さらに表示」で足す件数。サーバーの既定の件数と同じにする。 */
 export const DONE_PAGE_SIZE = LIST_DEFAULT_LIMIT;
 
-// 終了のタブが一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)である。
+// 履歴が一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)である。
 const DONE_LIMIT_MAX = LIST_MAX_LIMIT;
 
 /**
- * URL の `limit` を、終了のタブが読む件数として読む。
+ * URL の `limit` を、履歴が読む件数として読む。
  *
  * @param value URL の問い合わせから読んだ値。ルーターが数に直したものか、直せなかった文字列など。
  * @returns 1 から上限までの整数なら、その数。ほかは undefined(最初の件数で読む)。
@@ -22,7 +22,7 @@ export function parseDoneLimit(value: unknown): number | undefined {
 }
 
 /**
- * 終了のタブに並べるもの。選択欄に、この順で並べる。
+ * 履歴に並べるもの。選択欄に、この順で並べる。
  *
  * `all` のほかは、サーバーの組(`src/server/domain/finished-group.ts` の `FINISHED_GROUPS`)である。
  */
@@ -30,7 +30,7 @@ export const DONE_VIEWS = ["work", "reviews", "audits", "all"] as const;
 
 export type DoneView = (typeof DONE_VIEWS)[number];
 
-/** 終了のタブに、初めに並べるもの。ファクトリーが足した項目で、頼んだ仕事の結果が埋もれないようにするため。 */
+/** 履歴に、初めに並べるもの。ファクトリーが足した項目で、頼んだ仕事の結果が埋もれないようにするため。 */
 export const DEFAULT_DONE_VIEW = "work" as const satisfies DoneView;
 
 /** 並べるものの、選択欄での名前。 */
@@ -42,7 +42,7 @@ export const DONE_VIEW_LABELS = {
 } as const satisfies Record<DoneView, string>;
 
 /**
- * 値を、終了のタブに並べるものとして読む。
+ * 値を、履歴に並べるものとして読む。
  *
  * @param value URL の `show` か、選択欄の値。
  * @returns 並べるもの。読めない値と、既定のものは undefined。既定の値を URL に残さないため。
@@ -63,7 +63,7 @@ export function nextDoneLimit(limit: number): number {
 }
 
 /**
- * 終了のタブの、一覧の下に置くもの。
+ * 履歴の、一覧の下に置くもの。
  *
  * - `more`: 「さらに表示」のボタン
  * - `capped`: 一度に読める上限まで読んだので、これ以上は出せないことを伝える文
@@ -72,7 +72,7 @@ export function nextDoneLimit(limit: number): number {
 export type DoneListEnd = "more" | "capped" | "none";
 
 /**
- * 終了のタブの、一覧の下に置くものを決める。
+ * 履歴の、一覧の下に置くものを決める。
  *
  * 上限まで読んだら、続きがあっても「さらに表示」を出さない。サーバーが、それより多くは一度に返さないため。
  * そのときは、続きがあることを隠さず、文で伝える。

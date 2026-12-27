@@ -778,7 +778,6 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
     "docs/factory/limits.md",
     `チェックは、${ciRecheckMinutes}分に1回だけ読み直す`,
   ],
-  ["docs/ui/list.md", `待つ上限（${ciWaitMinutes}分）`],
   [
     "docs/factory/limits.md",
     `チェックが付くまで待つのは、${ciGraceMinutes}分までである`,

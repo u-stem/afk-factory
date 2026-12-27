@@ -2,8 +2,7 @@ import type { WorkItemSummary } from "@/shared/api-types";
 import { type ChildrenProgressField } from "@/shared/children-progress-text";
 import { waitsForStart } from "@/shared/start-after-text";
 import {
-  abnormalSectionNote,
-  SECTION_ORDER,
+  autoRunOffNoteOf,
   type SectionFactory,
   type SectionId,
   sectionOf,
@@ -110,10 +109,20 @@ function sectionOfItem(item: WorkListItem): WorkSectionId {
   return asksPerson(item) ? "turn" : "live";
 }
 
-// 要対応の並び。仕事を止めているものから順に並べる。順は、今までの区切りの順(`SECTION_ORDER`)である。
+// 要対応の並び。仕事を止めているものから順に並べる。入力待ちは、作業のフォルダを残して人の補足を待っているので、いちばん上に置く。
+const TURN_ORDER: readonly (SectionId | undefined)[] = [
+  "awaiting_input",
+  "failed",
+  "in_review",
+  "paused",
+  "merge_checking",
+  "awaiting_children",
+];
+
+// 表にないものは、末尾に置く。サブ項目を中止した親が、残りのサブ項目を待っているときである。
 function turnRank({ item }: WorkRow<WorkListItem>): number {
-  const section = sectionOf(item);
-  return SECTION_ORDER.findIndex((id) => id === section);
+  const rank = TURN_ORDER.indexOf(sectionOf(item));
+  return rank === -1 ? TURN_ORDER.length : rank;
 }
 
 function headOf({ id, number, title, productId }: WorkHead): WorkHead {
@@ -357,6 +366,6 @@ export function workSectionNote(
 ): string | undefined {
   const holder = shown.includes("todo") ? "todo" : "live";
   return id === holder && items.some(({ status }) => status === "todo")
-    ? abnormalSectionNote("todo", factory)
+    ? autoRunOffNoteOf(factory)
     : undefined;
 }

@@ -156,7 +156,7 @@ pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
 台本は、次のように書く。
 
 ```ts
-export const path = "/auto";
+export const path = "/";
 
 const LOOK_MS = 1200;
 
@@ -323,7 +323,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
   - 着手待ち、保留、確認待ち、失敗、一時停止
   - 入力待ち、マージ後の CI 待ち、完了、中止
   - 調査の確認待ち（`reported`）
-  - 開始日時を待つ、予約の項目2つと、開始日時を付けた保留の項目
+  - 開始日時を待つ着手待ちの項目2つと、開始日時を付けた保留の項目
 - 実行と、その結果
   - PR、変更の大きさ、危険度、費用
   - 調査とレビューの報告
@@ -367,7 +367,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - マージした後に、元の Issue が残った項目を5つ（`tools/showcase/issues.ts`）
   - 開いたまま、閉じている途中、閉じられなかった
   - PR と違うリポジトリの Issue、入れなかった部分の一覧を読めなかったもの
-  - 一覧は `/done`、知らせは `/items/:leftover-open/runs` などで見る
+  - 一覧は `/` の要対応、知らせは `/items/:leftover-open/runs` などで見る
   - 元の Issue は、偽の gh の置き場にも書く（`tools/showcase/leftover-github.ts`）
     - サーバーが起動のときに、Issue の様子を読み直すためである
     - 閉じている途中の Issue だけは、書かない
@@ -382,7 +382,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
     - 偽の gh が、この PR を持たないためである
     - 始まる動きは、`e2e/interactions/rereview-request.e2e.ts` が確かめる
 - 指摘の修正を待つレビュー（`tools/showcase/finding-fix-wait.ts`）
-  - `/auto` の「結果待ち」の区切りに並ぶ
+  - `/` の進行中に並ぶ
   - 修正の実行は、利用者が一時停止した形である
     - 進行中の実行は、書けないためである
     - 一時停止でも、サーバーは、直していると見る
@@ -392,7 +392,7 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
 - 落ちた CI を2回直しても、まだ落ちている PR（`tools/showcase/failed-ci.ts`）
   - 見るのは、`/items/:ci-fix-limit/runs` の知らせと、回の並びである
 - 落ちた CI を流し直している PR（`tools/showcase/failed-ci.ts`）
-  - 見るのは、`/items/:ci-rerun/runs` の知らせと、`/auto` の行である
+  - 見るのは、`/items/:ci-rerun/runs` の知らせと、`/` の行である
 - 落ちた CI が、流し直して通った PR（`tools/showcase/failed-ci.ts`）
   - 見るのは、`/items/:ci-recovered/runs` の知らせである
 - 落ちた CI を、既定のブランチを取り込んで直した PR（`tools/showcase/failed-ci.ts`）

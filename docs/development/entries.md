@@ -61,7 +61,7 @@
     - 項目の詳細の `pullRequestWait` も、同じ理由で、MCP の入口に出さない
       - 確認待ちの PR が待つものと、止めているものと、次に動く側を持つ
     - 作業項目と一覧の行の `factoryWait` も、同じ理由で、出さない
-      - 一覧のタブを決める値で、画面と CLI だけが使う
+      - 一覧の行の状態を決める値で、画面と CLI だけが使う
     - 次の欄は、MCP の入口が修正依頼を扱わないので、出さない
       - 項目の詳細の `changeRequest`（`outlook` と `askedWait` を含む）
       - 項目の詳細の `runningFix`
@@ -210,7 +210,7 @@ MCP の入口の書き込むツールは、呼んだことで起きることを�
   - 履歴の残し方は、[database.md](./database.md) の「setting_changes」にある
 - マージの後に残った元の Issue の一覧は、画面と CLI に出す
   - 経路は `GET /api/work-items/leftover-issues` で、CLI は `afkctl leftover-issues` である
-  - 画面は、一覧の「終了」のタブの、点と区切りに使う（[list.md](../ui/list.md) の「元の Issue の確認」）
+  - 画面は、一覧の要対応の末尾に使う（[list.md](../ui/list.md) の「区切り」）
     - プロダクトのページで絞るために、応答は項目のプロダクト（`productId`）を持つ
   - 項目ごとの知らせは、詳細の `issueLeftover` で、詳細の「状況」のタブと `afkctl show` が出す
     - `afkctl show` は、閉じるか残すかを選ぶコマンドも添える
