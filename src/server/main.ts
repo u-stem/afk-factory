@@ -2285,6 +2285,7 @@ const awayReader = createAwayReader({
   products: productRepository,
   runs: runRepository,
   claimChecks: createSqlitePrClaimCheckRepository(db),
+  splits: workItemSplitRepository,
   history: createSqliteAwayHistory(db, { onUnreadable: unreadableAwayLogger }),
   version: serverVersion,
   onError: errorLogOf("away").errorNameLogger("Error in the away:"),

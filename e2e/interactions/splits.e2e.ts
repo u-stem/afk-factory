@@ -134,6 +134,20 @@ test("a parent that waits for its sub-items opens from the list at the runs, whe
   await expect(children).toHaveCount(0);
 });
 
+test("a parent that ended opens from the list at the runs too, where its sub-items are listed", async ({
+  page,
+}) => {
+  await openScreen(page, "/done", "作業項目");
+  await page
+    .getByRole("link", { name: /注文の履歴を、CSV で書き出せるようにする/ })
+    .press("Enter");
+
+  await expect(page).toHaveURL(/\/runs$/);
+  await expect(
+    page.getByRole("region", { name: "サブ項目" }).getByRole("link"),
+  ).toHaveCount(4);
+});
+
 test("a child names the items that block it, and each of them names the child it blocks", async ({
   page,
 }) => {

@@ -20,6 +20,7 @@ import {
   scheduledCheckResults,
   settingChanges,
   workItems,
+  workItemSplits,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteAwayHistory } from "@/server/infrastructure/db/sqlite-away-history";
@@ -29,6 +30,7 @@ import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/s
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createSqliteWorkItemSplitRepository } from "@/server/infrastructure/db/sqlite-work-item-split-repository";
 import { openTestDatabase } from "@/server/infrastructure/db/test-database.test-support";
 
 const T0 = new Date("2026-12-20T00:00:00.000Z");
@@ -145,6 +147,7 @@ function build(options: BuildOptions = {}) {
       options.runs?.(createSqliteRunRepository(db)) ??
       createSqliteRunRepository(db),
     claimChecks: createSqlitePrClaimCheckRepository(db),
+    splits: createSqliteWorkItemSplitRepository(db),
     history: options.history?.(realHistory) ?? realHistory,
     get version() {
       return onVersion();
@@ -452,6 +455,35 @@ describe("the summary", () => {
     expect(
       result.ok && result.summary.progress.map((row) => row.workItemId),
     ).toEqual(["item-b", "item-a"]);
+  });
+
+  test("tells which of the finished items was split into children", () => {
+    addItem("item-a", 1, "awaiting_children");
+    addItem("item-b", 2, "running");
+    addRun("run-a", "item-a", 1, 0, true);
+    db.insert(workItemSplits)
+      .values({
+        parentId: "item-a",
+        runId: "run-a",
+        approvedDigest: "digest-1",
+        createdAt: T0,
+      })
+      .run();
+    const away = build();
+    const view = away.start();
+    move("item-a", "awaiting_children", "done", 10, "children_done");
+    move("item-b", "running", "done", 20);
+    setMinutes(60);
+
+    const result = away.end(view.id);
+
+    expect(
+      result.ok &&
+        result.summary.progress.map((row) => [row.workItemId, row.splitParent]),
+    ).toEqual([
+      ["item-b", false],
+      ["item-a", true],
+    ]);
   });
 
   test("leaves out a canceled item from the progress", () => {

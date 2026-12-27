@@ -30,6 +30,7 @@ function rowOf(overrides: Partial<AwayItemRow> = {}): AwayItemRow {
     failureKind: null,
     pauseReason: null,
     postMergeProblem: null,
+    splitParent: false,
     at: "2026-12-20T10:00:00.000Z",
     ...overrides,
   };
@@ -49,7 +50,7 @@ describe("awayTabOf", () => {
     ["a merge check", { kind: "feature", status: "merge_checking" }, "runs"],
     [
       "a parent waiting for its children",
-      { kind: "feature", status: "awaiting_children" },
+      { kind: "feature", status: "awaiting_children", splitParent: true },
       "runs",
     ],
     [
@@ -67,6 +68,11 @@ describe("awayTabOf", () => {
     ["a failed review", { kind: "review", status: "failed" }, "runs"],
     ["a waiting review", { kind: "review", status: "todo" }, "runs"],
     ["a canceled review", { kind: "review", status: "canceled" }, "runs"],
+    [
+      "a finished parent, whose children are listed there",
+      { kind: "feature", status: "done", splitParent: true },
+      "runs",
+    ],
     ["a waiting item", { kind: "feature", status: "todo" }, "description"],
     ["a running item", { kind: "feature", status: "running" }, "description"],
     ["a held item", { kind: "feature", status: "on_hold" }, "description"],
@@ -77,7 +83,7 @@ describe("awayTabOf", () => {
       "description",
     ],
   ] as const)("opens the tab for %s", (_name, row, expected) => {
-    expect(awayTabOf(row)).toBe(expected);
+    expect(awayTabOf({ splitParent: false, ...row })).toBe(expected);
   });
 });
 

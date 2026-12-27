@@ -40,6 +40,7 @@ function toAwayItemRowResponse(row: AwayItemRow) {
     failureKind: row.failureKind,
     pauseReason: row.pauseReason,
     postMergeProblem: row.postMergeProblem,
+    splitParent: row.splitParent,
     at: toIsoOrNull(row.at),
   };
 }

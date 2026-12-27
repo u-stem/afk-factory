@@ -55,7 +55,6 @@ export type AwayNoticeData = {
 
 // 状態ごとの、結果を読めない項目が開くタブ。
 // 人の番になる状態と、マージの後の CI を待つ状態は、進まない理由や PR の操作がある「状況」のタブを開く。
-// サブ項目の完了を待つ親も、サブ項目が並ぶ「状況」のタブを開く。
 // ほかは、項目の中身がある「説明」のタブを開く。
 const STATUS_TABS = {
   in_review: "runs",
@@ -77,20 +76,24 @@ const STATUS_TABS = {
  *
  * 結果を読める調査とレビュー(確認待ちと完了)は、結果のタブを開く。戻ってきた人の番が、結果を読むことであるため。
  * ほかのレビューは、説明を持たないので、「状況」のタブを開く。
+ * サブ項目に分けた親は、終わった後も、サブ項目が並ぶ「状況」のタブを開く。
  * ほかは、状態で決める(`STATUS_TABS`)。監査も説明を持たないが、行は追加元を持たないので、説明のタブの URL を開き、そこから「状況」のタブへ移る。
- * 一覧の行(`detailEntryOf`)と同じ考え方だが、要約は、一覧の行の材料(失敗した実行、着手できない理由)を持たないので、状態から決める。
+ * 一覧の行(`detailEntryOf`)と同じ考え方だが、要約は、一覧の行の材料(失敗した実行、着手できない理由)を持たないので、状態と、分けた親かで決める。
  *
- * @param row 項目の種別と状態。
+ * @param row 項目の種別と状態と、サブ項目に分けた親か。
  */
 export function awayTabOf(row: {
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
+  readonly splitParent: boolean;
 }): AwayItemTab {
   const leavesResult = row.kind === "investigation" || row.kind === "review";
   if (leavesResult && (row.status === "reported" || row.status === "done")) {
     return "result";
   }
-  return row.kind === "review" ? "runs" : STATUS_TABS[row.status];
+  return row.kind === "review" || row.splitParent
+    ? "runs"
+    : STATUS_TABS[row.status];
 }
 
 // タイトルの下に添える、状態の文。一覧の行と通知が使う文と同じものを使い、同じ文を2か所に書かない。

@@ -75,7 +75,7 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly childrenProgress: ChildrenProgress | null;
   /**
    * 設計でサブ項目に分けた親(分割の行を持つ項目)か。中止にした親も含む。
-   * 詳細の `splitParent` と同じ決めである。CLI の補完が、やり直せない親を候補から外すのに使う。
+   * 詳細の `splitParent` と同じ決めである。一覧の行が、行き先のタブを決めるのと、CLI の補完が、やり直せない親を候補から外すのに使う。
    */
   readonly splitParent: boolean;
   /**
