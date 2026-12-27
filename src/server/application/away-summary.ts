@@ -19,6 +19,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { ServerVersion } from "@/server/application/ports/server-version";
+import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
 import {
   type AwayStatusChange,
   type AwayTurn,
@@ -69,6 +70,8 @@ export type AwayItemRow = {
   readonly pauseReason: PauseReason | null;
   /** マージの後の CI を待つ項目の、人に知らせる問題。問題がなければ null。 */
   readonly postMergeProblem: PostMergeProblem | null;
+  /** 設計でサブ項目に分けた親か。画面が、行の行き先を決めるのに使う。 */
+  readonly splitParent: boolean;
   /** 人の番になった時刻、または終わった時刻。記録から分からなければ null。 */
   readonly at: Date | null;
 };
@@ -213,6 +216,7 @@ const NOT_MEASURED: {
  *
  * @param deps `listWorkItems` は、今の項目と、人の番の材料。
  *   `cleanReviews` は、指摘がなく、GitHub への投稿が片づくのを待つレビューの項目を、番から外すのに使う(人の出番と同じ決め)。
+ *   `splits` は、サブ項目に分けた親を見分けるのに使う。
  *   `history` は、状態の履歴と項目と費用と設定の履歴と改善案と定期の確認の結果の読み出し。`version` は、動いているサーバーの版。
  *   `onError` は、読みの失敗の記録の出し先。
  * @returns 人の番の項目の ID、幕の様子、終わりの記録、要約を返す操作。
@@ -223,6 +227,7 @@ export function createAwayReader(deps: {
   readonly products: Pick<ProductRepository, "list">;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
   readonly claimChecks: Pick<PrClaimCheckRepository, "find">;
+  readonly splits: Pick<WorkItemSplitRepository, "findByParent">;
   readonly history: AwayHistory;
   readonly version: ServerVersion;
   readonly onError: (error: unknown) => void;
@@ -307,6 +312,7 @@ export function createAwayReader(deps: {
       pauseReason:
         item.status === "paused" ? (latest?.pauseReason ?? null) : null,
       postMergeProblem: problems.get(item.id) ?? null,
+      splitParent: deps.splits.findByParent(item.id) !== undefined,
       at,
     };
   }

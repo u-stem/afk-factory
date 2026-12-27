@@ -58,6 +58,7 @@ const ENTRY_BASE = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   inputState: null,
+  splitParent: false,
 } as const;
 
 describe("detailTabsOf", () => {
@@ -141,15 +142,19 @@ describe("detailEntryOf", () => {
     },
   );
 
-  test("opens the runs of a parent that waits for its sub-items, which are listed there", () => {
-    expect(
-      detailEntryOf({
-        ...ENTRY_BASE,
-        kind: "feature",
-        status: "awaiting_children",
-      }),
-    ).toBe("runs");
-  });
+  test.each(["awaiting_children", "done", "canceled"] as const)(
+    "opens the runs of a parent that is %s, where its sub-items are listed",
+    (status) => {
+      expect(
+        detailEntryOf({
+          ...ENTRY_BASE,
+          kind: "feature",
+          status,
+          splitParent: true,
+        }),
+      ).toBe("runs");
+    },
+  );
 
   test("opens the result of a reported audit", () => {
     expect(detailEntryOf({ ...ENTRY_BASE, source: "audit" })).toBe("result");
@@ -228,7 +233,7 @@ describe("detailEntryOf", () => {
     },
   );
 
-  test("opens the description of a done feature", () => {
+  test("opens the description of a done feature that was not split", () => {
     expect(
       detailEntryOf({ ...ENTRY_BASE, kind: "feature", status: "done" }),
     ).toBe("description");

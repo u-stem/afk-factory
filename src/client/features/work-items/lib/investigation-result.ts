@@ -143,7 +143,7 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
  * 進まない理由を持つ項目は、その理由と直し方がある「状況」のタブを開く。
  * 元の Issue が変わった項目(`issueChanged`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
  * マージのコミットの CI が失敗したか終わらない項目(`postMergeProblem`)も、進まない理由を持つので、「状況」のタブを開く。
- * サブ項目の完了を待つ親も、「状況」のタブを開く。サブ項目が、そこに並ぶため。
+ * サブ項目に分けた親は、終わった後も、「状況」のタブを開く。サブ項目が、そこに並ぶため。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
  * まだ結果を読めないレビューと監査は、「状況」のタブを開く。説明を持たないため(`hasDescription`)。
  * ほかは、項目の中身がある「説明」のタブを開く。
@@ -162,16 +162,13 @@ export function detailEntryOf(
     | "changeRequestQueued"
     | "pullRequestConflicting"
     | "inputState"
+    | "splitParent"
   > &
     PostMergeProblemField & {
       readonly issueChanged?: boolean | undefined;
     },
 ): Exclude<DetailTab, "log"> {
-  if (
-    hasStallReason(item) ||
-    item.issueChanged === true ||
-    item.status === "awaiting_children"
-  ) {
+  if (hasStallReason(item) || item.issueChanged === true || item.splitParent) {
     return "runs";
   }
   if (isReportEntry(item)) return "result";
