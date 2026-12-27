@@ -16,7 +16,7 @@ describe("totalCostText", () => {
   test.each([
     ["nothing is listed", costs()],
     ["nothing has cost anything yet", costs(0, 0)],
-    ["the total is less than a cent", costs(0.001, 0.002)],
+    ["the total rounds to zero", costs(0.001, 0.002)],
   ])("is left out when %s", (_, items) => {
     expect(totalCostText(items)).toBeUndefined();
   });
@@ -37,7 +37,7 @@ describe("runsTotalCostText", () => {
     ["there is no run", costs()],
     ["there is one run", costs(7.9)],
     ["only one of the runs has cost anything", costs(0, 7.9)],
-    ["the other run has cost less than a cent", costs(0.001, 7.9)],
+    ["the cost of the other run rounds to zero", costs(0.001, 7.9)],
     ["no run has cost anything", costs(0, 0)],
   ])("is left out when %s, as a run already shows the amount", (_, runs) => {
     expect(runsTotalCostText(runs)).toBeUndefined();
