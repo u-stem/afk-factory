@@ -173,3 +173,30 @@ html[data-reordering] * {
     opacity: 1;
   }
 }
+
+/* 人が決める節の操作の帯(`DecisionBar`)。節を読んでいる間、窓の下端に留める。 */
+/* 背の低い窓(横向きのスマホなど)では留めない。上の帯と合わせて、文書を読む高さがなくなるため。40rem は、幅 390px のスマホで、一番長い注意の文が出ても、窓の半分を文書に残せる高さである。 */
+@media (height >= 40rem) {
+  [data-decision-bar] {
+    position: sticky;
+    bottom: 0;
+    container-type: scroll-state;
+  }
+
+  /* キーボードで選んだ要素を、帯の裏に隠さない。上の帯の `scroll-padding-top` と同じ考え方で、高さは部品が測る。 */
+  :root:has([data-decision-bar]) {
+    scroll-padding-bottom: calc(var(--decision-bar-height, 0px) + 0.5rem);
+  }
+
+  /* 帯の中では、その余白を打ち消す。打ち消さないと、帯のボタンにフォーカスが入るたびに、読んでいた場所が動く。 */
+  [data-decision-bar] * {
+    scroll-margin-bottom: calc(-1 * (var(--decision-bar-height, 0px) + 0.5rem));
+  }
+
+  /* 文書が帯の下で切れている間だけ、境の線を引く。節の終わりに収まったら消し、文書とひと続きに見せる。 */
+  @container scroll-state(stuck: bottom) {
+    [data-decision-bar]::before {
+      opacity: 1;
+    }
+  }
+}

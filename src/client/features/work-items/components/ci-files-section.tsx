@@ -8,6 +8,7 @@ import { Button } from "@/client/components/ui/button";
 import type { CiFileList } from "@/client/features/work-items/api/work-items-api";
 import { CiFileCard } from "@/client/features/work-items/components/ci-file-card";
 import { CiFileDiff } from "@/client/features/work-items/components/ci-file-diff";
+import { DecisionBar } from "@/client/features/work-items/components/decision-bar";
 import { useCiFilesReload } from "@/client/features/work-items/hooks/use-ci-files-reload";
 import { usePushApproval } from "@/client/features/work-items/hooks/use-push-approval";
 import { showsDiff } from "@/client/features/work-items/lib/ci-file-diff";
@@ -75,7 +76,7 @@ function LoadedBody({
           </p>
         )}
       </StateSwap>
-      <div className="mt-4">
+      <DecisionBar>
         <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
           <m.button
             type="button"
@@ -89,7 +90,7 @@ function LoadedBody({
             </PendingLabel>
           </m.button>
         </Button>
-      </div>
+      </DecisionBar>
     </>
   );
 }
@@ -130,7 +131,7 @@ function FailedBody() {
  * 状況のタブの「ワークフローの変更」の節。CI のファイルの変更で止めた実行の、触れたファイルを並べ、最後に「承認して進める」を置く。
  *
  * 知らせの帯の下、回の並びの上に置く。知らせの帯には操作を置かない(docs/ui/detail.md の「知らせの帯」)。
- * 「承認して進める」は、差分を読んでから押す順にするため、節の最後に置く。
+ * 「承認して進める」は、差分を読んでから押す順にするため、節の最後に置く。節を読んでいる間は、窓の下端に留める(`DecisionBar`)。
  * 一覧を読めなかったときは、一覧の代わりに、読めなかったことと「再読み込み」を出す。「承認して進める」は、その先頭の一覧を読めたときだけ出す。
  * 読めなかった表示と一覧の間、止めたコミットが替わったときの一覧は、節を残したまま、その場で置き換える(`StateSwap`)。高さは外の `HeightReveal` が動かす。
  * 置き換えたときに、フォーカスが節の中にあったか行き場を失っていれば、節の見出しへ移す。新しい一覧を、最初から読めるようにするため。
