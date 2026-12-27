@@ -217,11 +217,12 @@ export function attemptVersionLine(
       .slice(index + 1)
       .map((run) => run.claudeCodeVersions)
       .find((used) => used.length > 0) ?? [];
-  const changed = earlier.length > 0 && !earlier.includes(first);
+  const [previous, ...others] = earlier;
+  const changed = previous !== undefined && !earlier.includes(first);
   if (!changed && versions.length === 1) return undefined;
   const text = claudeCodeVersionsText(versions);
-  return changed && earlier.length === 1
-    ? `${text}（${earlier.join()} から変更）`
+  return changed && others.length === 0
+    ? `${text}（${previous} から変更）`
     : text;
 }
 

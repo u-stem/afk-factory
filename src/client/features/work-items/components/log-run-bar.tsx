@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import { RunPicker } from "@/client/features/work-items/components/run-picker";
 import { showsRunPicker } from "@/client/features/work-items/lib/work-log";
@@ -20,7 +22,7 @@ export function LogRunBar({
   hasEntries,
   onSelectRun,
 }: {
-  runs: readonly Run[];
+  runs: ComponentProps<typeof RunPicker>["runs"];
   run: Pick<Run, "id" | "claudeCodeVersions">;
   hasEntries: boolean;
   onSelectRun: (runId: string) => void;

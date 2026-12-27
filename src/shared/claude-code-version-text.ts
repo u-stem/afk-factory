@@ -1,5 +1,5 @@
-/** 版の前に書く、製品名。 */
-export const CLAUDE_CODE_NAME = "Claude Code";
+// 版の前に書く、製品名。
+const CLAUDE_CODE_NAME = "Claude Code";
 
 /**
  * 起動に使った claude の版を、画面と `afkctl show` が同じ書き方で出す(`Claude Code 2.1.348、2.1.349`)。
