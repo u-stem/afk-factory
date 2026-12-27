@@ -3,6 +3,7 @@ import {
   entryLocation,
   findingLocation,
 } from "@/server/domain/change-request";
+import type { FindingFixStatus } from "@/server/domain/finding-fix-status";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { MAX_POST_ATTEMPTS } from "@/server/domain/post-attempt";
 
@@ -47,12 +48,14 @@ export function toPostResponse(
  * @param entry 修正依頼の中身。
  * @param post 答えの GitHub への投稿の記録。依頼を始めていなければ undefined。
  * @param resolve 答えたスレッドを解決した結果。解決を試していなければ undefined。
+ * @param findingStatus 指摘の、依頼を始めた実行での直し方の状態。依頼を始めていないか、状態を言えなければ undefined。
  * @returns 応答の形。
  */
 export function toEntryResponse(
   entry: ChangeRequestEntry,
   post: ReplyPost | undefined,
   resolve: ThreadResolve | undefined,
+  findingStatus: FindingFixStatus | undefined,
 ) {
   return {
     id: entry.id,
@@ -66,7 +69,7 @@ export function toEntryResponse(
             location: entryLocation(entry.github) ?? null,
             outdated: entry.github.outdated,
           },
-    // レビューの指摘の出どころ。画面と CLI が、出どころの印と、場所と、印と題に使う。`location` は `ファイル:行` で、PR 全体への指摘は null になる。指摘でない種別は null。
+    // レビューの指摘の出どころ。画面と CLI が、出どころの印と、場所と、印と題に使う。`location` は `ファイル:行` で、PR 全体への指摘は null になる。`status` は、依頼を始めた実行が、その指摘をどうしたかで、画面が使う。指摘でない種別は null。
     finding:
       entry.finding == null
         ? null
@@ -74,6 +77,7 @@ export function toEntryResponse(
             location: findingLocation(entry.finding) ?? null,
             label: entry.finding.label,
             title: entry.finding.title,
+            status: findingStatus ?? null,
           },
     reply:
       entry.reply === null

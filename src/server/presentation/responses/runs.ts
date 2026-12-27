@@ -354,6 +354,7 @@ export function toRunResponse(run: ListedRun) {
                 entry,
                 run.changeRequest?.posts.get(entry.id),
                 run.changeRequest?.resolves.get(entry.id),
+                run.changeRequest?.findingStatuses.get(entry.id),
               ),
             ),
             requestedAt: run.changeRequest.requestedAt.toISOString(),

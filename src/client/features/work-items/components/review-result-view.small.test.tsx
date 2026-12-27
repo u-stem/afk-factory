@@ -879,6 +879,19 @@ describe("the layout that the caller chose", () => {
       REPORT.summary,
     );
   });
+
+  test("says how far a must was checked", () => {
+    const guessed: ReviewReport = {
+      ...REPORT,
+      findings: REPORT.findings.map((finding) => ({
+        ...finding,
+        label: "must",
+        depth: "guessed",
+      })),
+    };
+
+    expect(textOf(render(guessed, null))).toMatch(/MUST[^]*推測/);
+  });
 });
 
 describe("the arrow of a row", () => {

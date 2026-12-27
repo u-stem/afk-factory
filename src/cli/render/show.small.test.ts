@@ -3473,7 +3473,10 @@ describe("renderDetail", () => {
             id: `e-${index + 1}`,
             kind: entry.kind ?? "review_comment",
             github: entry.github === undefined ? ORIGIN : entry.github,
-            finding: entry.finding === undefined ? null : entry.finding,
+            finding:
+              entry.finding === undefined
+                ? null
+                : { ...entry.finding, status: null },
             body: entry.body,
             reply: null,
           })),

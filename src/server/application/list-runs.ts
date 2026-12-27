@@ -36,9 +36,11 @@ import type {
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { requestStandingOf } from "@/server/application/review-post-request-standing";
-import type {
-  ChangeRequestEntry,
-  NoCommitEnding,
+import {
+  type ChangeRequest,
+  type ChangeRequestEntry,
+  isFindingEntryKind,
+  type NoCommitEnding,
 } from "@/server/domain/change-request";
 import type { RunDesign } from "@/server/domain/design";
 import type { FinishedDesignRefutation } from "@/server/domain/design-refutation";
@@ -46,6 +48,10 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
+import {
+  type FindingFixStatus,
+  judgeFindingFix,
+} from "@/server/domain/finding-fix-status";
 import { combinesGates, patternOfRun } from "@/server/domain/flow-pattern";
 import { GATE_DOCUMENTS, type GateRedo } from "@/server/domain/gate-document";
 import {
@@ -144,6 +150,8 @@ export type ListedRun = Run & {
   readonly changeRequest: {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
+    /** 中身の ID ごとの、レビューの指摘の、この実行での直し方の状態(`judgeFindingFix`)。指摘でない中身と、状態を言えない指摘は持たない。 */
+    readonly findingStatuses: ReadonlyMap<string, FindingFixStatus>;
     readonly posts: ReadonlyMap<string, ReplyPost>;
     /** 中身の ID ごとの、返信したスレッドを解決した結果の記録。解決を試していない中身は持たない。 */
     readonly resolves: ReadonlyMap<string, ThreadResolve>;
@@ -289,6 +297,30 @@ function gateViewOf<D>(
 }
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
+
+// 依頼が運んだ指摘の、この実行での直し方の状態。後の実行に持ち越した指摘も、ここでは、この実行がどうしたかを言う。
+// コミットを足さない終わり方(`noCommitEndings`)のない成功は、push したとみなす。`fixed` になるのは、直したという答えがあるときだけで、その実行は、push したか、この終わり方を持つ。
+function findingStatusesOf(
+  request: ChangeRequest,
+  run: Pick<Run, "result">,
+  endedWithoutCommit: boolean,
+): ReadonlyMap<string, FindingFixStatus> {
+  return new Map(
+    request.entries.flatMap((entry) => {
+      if (!isFindingEntryKind(entry.kind)) return [];
+      const judgement = judgeFindingFix([
+        {
+          requestId: request.id,
+          requestedAt: request.requestedAt,
+          request: "started",
+          fixRun: { result: run.result, pushed: !endedWithoutCommit },
+          reply: entry.reply,
+        },
+      ]);
+      return judgement === null ? [] : [[entry.id, judgement.status] as const];
+    }),
+  );
+}
 
 /**
  * 作業項目の実行を返すユースケースを作る。
@@ -528,6 +560,11 @@ export function createListRuns(deps: {
             : {
                 entries: request.entries,
                 requestedAt: request.requestedAt,
+                findingStatuses: findingStatusesOf(
+                  request,
+                  run,
+                  endings.has(run.id),
+                ),
                 posts: new Map(
                   recorded.flatMap((row) =>
                     row.requestId === request.id && row.entryId !== null

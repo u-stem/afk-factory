@@ -374,6 +374,8 @@ AFK_RECORDING_SCRIPT=<台本> AFK_RECORDING_OUTPUT=$OUT bun --no-install tools/r
       - 書くと、サーバーがすぐに閉じ終えるためである
 - 直しが軽かったので、再レビューを省いて完了にしたレビュー（`tools/showcase/skipped-rereview.ts`）
   - 見るのは、`/items/:review-nits-fixed/runs` である
+  - 直した側の、レビューの指摘の一覧は、`/items/:nits-fixed/runs` で見られる
+    - 2件目は、返信したスレッドを解決していない形にしてある
   - 帯の「もう一度レビューする」は、設定の「PR のレビュー」を入れると出る
     - 見本の設定は切である
   - 押すと、断られる

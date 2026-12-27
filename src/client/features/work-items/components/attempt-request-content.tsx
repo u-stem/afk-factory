@@ -1,18 +1,19 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
+import {
+  type FindingEntry,
+  RequestFindingsView,
+} from "@/client/features/work-items/components/request-findings-view";
+import { toggled } from "@/client/features/work-items/lib/finding-list";
 import { REQUEST_CONTENT_LABEL } from "@/client/features/work-items/lib/revision";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
-import {
-  REPLY_POST_LINK_LABEL,
-  replyPostLine,
-  threadResolveLine,
-} from "@/shared/reply-post-text";
+import { REPLY_POST_LINK_LABEL, replyPostLine } from "@/shared/reply-post-text";
 import {
   entrySourceWords,
   entryText,
@@ -29,7 +30,7 @@ type RequestEntry = QueuedRequest["entries"][number];
 
 // GitHub への返信の投稿の状態を、小さく控えめな1行で出す。色は付けない。
 // 書いたコメントがあれば、その後ろに、新しいタブで開くリンクを添える。リンクは、GitHub が返した同じリポジトリの URL だけである。
-// 返信したスレッドを解決した結果があれば、その次の行に出す。
+// 返信したスレッドを解決した結果は、レビューの指摘への答えだけが持つので、ここには出さない(`RequestFindingsView`)。
 function ReplyPostNote({
   post,
   kind,
@@ -38,25 +39,17 @@ function ReplyPostNote({
   kind: "reply" | "notice";
 }) {
   const { text, link } = replyPostLine(post, kind);
-  const thread = threadResolveLine(post);
   return (
-    <>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
-        <span>
-          <Phrases text={text} />
+    <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
+      <span>
+        <Phrases text={text} />
+      </span>
+      {link !== null && (
+        <span className="whitespace-nowrap">
+          <ExternalLink href={link}>{REPLY_POST_LINK_LABEL}</ExternalLink>
         </span>
-        {link !== null && (
-          <span className="whitespace-nowrap">
-            <ExternalLink href={link}>{REPLY_POST_LINK_LABEL}</ExternalLink>
-          </span>
-        )}
-      </p>
-      {thread !== null && (
-        <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
-          <Phrases text={thread} />
-        </p>
       )}
-    </>
+    </p>
   );
 }
 
@@ -110,11 +103,31 @@ function EntrySource({
   );
 }
 
-// 修正の実行に頼んだことを、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
-// 中身は、並び順に、1件ずつの段落にする。GitHub のコメントには、出どころを文の上に出す。答えがあれば、その中身の下に出す。
-// 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
-// `withdrawNote` が真なら、並んでいる依頼の取り消しで、GitHub のコメントを受け取り直さないことを、箱の下に添える。
-// `notice` があれば、失敗か中止で終わった依頼への、PR への知らせの投稿の状態を、中身の後に1行で出す。
+// 指摘の一覧の、開閉の状態を持つ。保存はしない。回の中身を畳むと、忘れる(PR 前のレビューの指摘と同じ)。
+function RequestFindings({ entries }: { entries: readonly FindingEntry[] }) {
+  const labelId = useId();
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  return (
+    <RequestFindingsView
+      labelId={labelId}
+      entries={entries}
+      opened={opened}
+      onToggle={(key) => setOpened((current) => toggled(current, key))}
+    />
+  );
+}
+
+/**
+ * 修正の実行に頼んだこと。人と CI と GitHub のコメントの依頼は、箱の中に、そのままの文字で出す。レビューの指摘は、その下に、開閉できる行の一覧で出す。
+ *
+ * 箱の中の文は、行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
+ * 中身は、並び順に、1件ずつの段落にする。GitHub のコメントには、出どころを文の上に出す。答えがあれば、その中身の下に出す。
+ * 見た目は、失敗の出力の箱と同じ控えめなトークンにする。
+ *
+ * @param entries 依頼の中身。
+ * @param notice 失敗か中止で終わった依頼への、PR への知らせの投稿の状態。あれば、終わりに1行で出す。
+ * @param withdrawNote 真なら、並んでいる依頼の取り消しで、GitHub のコメントを受け取り直さないことを、箱の下に添える。
+ */
 export function RequestContent({
   entries,
   notice = null,
@@ -125,37 +138,43 @@ export function RequestContent({
   withdrawNote?: boolean;
 }) {
   const labelId = useId();
+  const findings = entries.flatMap((entry) => {
+    const { finding } = entry;
+    return finding === null ? [] : [{ ...entry, finding }];
+  });
+  const others = entries.filter(({ finding }) => finding === null);
   return (
-    <div
-      role="group"
-      aria-labelledby={labelId}
-      className="rounded-lg border border-border bg-muted/40 px-3 py-2.5"
-    >
-      <p id={labelId} className="text-xs text-muted-foreground">
-        {REQUEST_CONTENT_LABEL}
-      </p>
-      {entries.map((entry, index) => {
-        const words = entrySourceWords(entry);
-        return (
-          <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
-            {words !== null && <EntrySource words={words} />}
-            <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-              <Phrases text={entryText(entry)} />
+    <div className="space-y-3">
+      {others.length > 0 && (
+        <div
+          role="group"
+          aria-labelledby={labelId}
+          className="rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+        >
+          <p id={labelId} className="text-xs text-muted-foreground">
+            {REQUEST_CONTENT_LABEL}
+          </p>
+          {others.map((entry, index) => {
+            const words = entrySourceWords(entry);
+            return (
+              <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
+                {words !== null && <EntrySource words={words} />}
+                <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+                  <Phrases text={entryText(entry)} />
+                </p>
+                {entry.reply !== null && <EntryReply reply={entry.reply} />}
+              </div>
+            );
+          })}
+          {withdrawNote && hasGithubEntry(entries) && (
+            <p className="mt-3 text-xs text-muted-foreground text-pretty">
+              <Phrases text={WITHDRAW_GITHUB_NOTE} />
             </p>
-            {entry.reply !== null && <EntryReply reply={entry.reply} />}
-          </div>
-        );
-      })}
-      {notice !== null && (
-        <div className="mt-3">
-          <ReplyPostNote post={notice} kind="notice" />
+          )}
         </div>
       )}
-      {withdrawNote && hasGithubEntry(entries) && (
-        <p className="mt-3 text-xs text-muted-foreground text-pretty">
-          <Phrases text={WITHDRAW_GITHUB_NOTE} />
-        </p>
-      )}
+      {findings.length > 0 && <RequestFindings entries={findings} />}
+      {notice !== null && <ReplyPostNote post={notice} kind="notice" />}
     </div>
   );
 }

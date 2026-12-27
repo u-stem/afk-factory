@@ -72,9 +72,9 @@ const SKIPPED: PrePrReviewView = {
 type Options = {
   readonly showHead?: boolean;
   readonly open?: boolean;
-  readonly openFindings?: ReadonlySet<number>;
+  readonly openFindings?: ReadonlySet<string>;
   readonly onToggle?: () => void;
-  readonly onToggleFinding?: (index: number) => void;
+  readonly onToggleFinding?: (key: string) => void;
 };
 
 function view(review: PrePrReviewView, options: Options = {}) {
@@ -261,7 +261,7 @@ describe("PrePrReviewRow", () => {
 
   test("shows the body of an open finding", () => {
     expect(
-      textOf(html(REVIEWED, { open: true, openFindings: new Set([0]) })),
+      textOf(html(REVIEWED, { open: true, openFindings: new Set(["0"]) })),
     ).toContain("The second read can see a stale value.");
   });
 
@@ -292,19 +292,18 @@ describe("PrePrReviewRow", () => {
   });
 
   test("tells which finding was pressed", () => {
-    const pressed: number[] = [];
-    const rows = collect(
+    const pressed: string[] = [];
+    const [list] = collect(
       view(REVIEWED, {
         open: true,
-        onToggleFinding: (index) => pressed.push(index),
+        onToggleFinding: (key) => pressed.push(key),
       }),
-      (props) => "onToggle" in props && "finding" in props,
+      (props) => "onToggle" in props && "items" in props,
     );
-    const onToggle =
-      rows[1] === undefined ? undefined : propsOf(rows[1]).onToggle;
-    if (typeof onToggle === "function") onToggle();
+    const onToggle = list === undefined ? undefined : propsOf(list).onToggle;
+    if (typeof onToggle === "function") onToggle("1");
 
-    expect(pressed).toEqual([1]);
+    expect(pressed).toEqual(["1"]);
   });
 });
 
@@ -352,31 +351,31 @@ describe("PrePrReviewRow of a review that was fixed", () => {
 
   test("shows what was fixed when the finding is open", () => {
     expect(
-      textOf(html(FIXED, { open: true, openFindings: new Set([0]) })),
+      textOf(html(FIXED, { open: true, openFindings: new Set(["0"]) })),
     ).toContain("直した内容");
   });
 
   test("shows the reply that the agent wrote for a fixed finding when it is open", () => {
     expect(
-      textOf(html(FIXED, { open: true, openFindings: new Set([0]) })),
+      textOf(html(FIXED, { open: true, openFindings: new Set(["0"]) })),
     ).toContain("Read the cache once");
   });
 
   test("shows the reason to decline when the finding is open", () => {
     expect(
-      textOf(html(FIXED, { open: true, openFindings: new Set([1]) })),
+      textOf(html(FIXED, { open: true, openFindings: new Set(["1"]) })),
     ).toContain("A matter of taste");
   });
 
   test("names the reason to decline", () => {
     expect(
-      textOf(html(FIXED, { open: true, openFindings: new Set([1]) })),
+      textOf(html(FIXED, { open: true, openFindings: new Set(["1"]) })),
     ).toContain("見送りの理由");
   });
 
   test("says that a finding was not fixed, with the reason of the whole fix", () => {
     expect(
-      textOf(html(NOT_FIXED, { open: true, openFindings: new Set([0]) })),
+      textOf(html(NOT_FIXED, { open: true, openFindings: new Set(["0"]) })),
     ).toContain("直そうとしたが、検証が通らなかったため");
   });
 
@@ -386,13 +385,13 @@ describe("PrePrReviewRow of a review that was fixed", () => {
 
   test("names the reason that a finding could not be fixed", () => {
     expect(
-      textOf(html(NOT_FIXED, { open: true, openFindings: new Set([0]) })),
+      textOf(html(NOT_FIXED, { open: true, openFindings: new Set(["0"]) })),
     ).toContain("直せなかった理由");
   });
 
   test("shows the answer to a question when the finding is open", () => {
     expect(
-      textOf(html(NOT_FIXED, { open: true, openFindings: new Set([1]) })),
+      textOf(html(NOT_FIXED, { open: true, openFindings: new Set(["1"]) })),
     ).toContain("It is on purpose");
   });
 
@@ -415,7 +414,7 @@ describe("PrePrReviewRow of a review that was fixed", () => {
     };
 
     expect(
-      textOf(html(guessed, { open: true, openFindings: new Set([0]) })),
+      textOf(html(guessed, { open: true, openFindings: new Set(["0"]) })),
     ).toMatch(
       /MUST[^]*推測[^]*未確認の懸念[^]*確かめられなかった理由[^]*Could not start it/,
     );

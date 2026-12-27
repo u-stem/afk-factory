@@ -1,13 +1,4 @@
-import {
-  ChevronRightIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  CircleQuestionMarkIcon,
-  CircleSlashIcon,
-  type LucideIcon,
-  MessageSquareReplyIcon,
-  WrenchIcon,
-} from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { memo, type ReactNode, useId } from "react";
 
@@ -16,23 +7,23 @@ import {
   type HeadingBase,
 } from "@/client/components/agent-markdown";
 import { ExternalLink } from "@/client/components/external-link";
+import type { ProseSize } from "@/client/components/markdown-prose";
 import { proseHeadingClassName } from "@/client/components/markdown-prose";
 import { PathText } from "@/client/components/path-text";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import { FINDING_FIX_ICONS } from "@/client/features/work-items/components/finding-fix-icon";
+import {
+  SHOWN_FIX_LABELS,
+  type ShownFixStatus,
+} from "@/client/features/work-items/lib/finding-list";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport, Run } from "@/shared/api-types";
-import {
-  FINDING_FIX_LABELS,
-  FINDING_REPLY_LABELS,
-  type FindingFixStatus,
-} from "@/shared/finding-fix-text";
+import { FINDING_REPLY_LABELS } from "@/shared/finding-fix-text";
 import {
   PRE_PR_FINDING_REPLY_LABELS,
-  PRE_PR_UNCONFIRMED_LABEL,
-  PRE_PR_UNFIXED_LABEL,
   type PrePrFindingFix,
 } from "@/shared/pre-pr-review-text";
 import {
@@ -49,28 +40,6 @@ import {
   REVIEW_REPORT_HEADINGS,
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
-
-// 指摘の直し方の状態。PR を出した後に、修正の実行が直した指摘の状態(`FindingFixStatus`)と、
-// PR を出す前に、実装のセッションが直した指摘の状態(`PrePrFindingFix`)を、同じ行に出す。後者だけが、直せなかった(`unfixed`)を持つ。
-type ShownFixStatus = FindingFixStatus | PrePrFindingFix["status"];
-
-// 指摘の直し方の状態のアイコン。色では分けないので、アイコンと文字で示す。飾りなので、読み上げは隣の文字が担う。
-const FINDING_FIX_ICONS = {
-  fixing: WrenchIcon,
-  fixed: CircleCheckIcon,
-  declined: CircleSlashIcon,
-  answered: MessageSquareReplyIcon,
-  failed: CircleAlertIcon,
-  unfixed: CircleAlertIcon,
-  unconfirmed: CircleQuestionMarkIcon,
-} as const satisfies Record<ShownFixStatus, LucideIcon>;
-
-// 指摘の直し方の状態の表示名。
-const SHOWN_FIX_LABELS = {
-  ...FINDING_FIX_LABELS,
-  unfixed: PRE_PR_UNFIXED_LABEL,
-  unconfirmed: PRE_PR_UNCONFIRMED_LABEL,
-} as const satisfies Record<ShownFixStatus, string>;
 
 // 指摘の下に出す、修正の実行か実装のセッションが書いた文の見出し。文を持つ状態の見出しを、すべて持つ。
 const SHOWN_REPLY_LABELS = {
@@ -170,18 +139,16 @@ type FindingFix = Run["findingFixes"][number] | PrePrFindingFix;
 function FindingMeta({
   finding,
   fix,
-  whole,
 }: {
   finding: ReviewFinding;
   fix: FindingFix | undefined;
-  whole: string | undefined;
 }) {
   return (
     <>
       {finding.path === null ? (
-        <span className="font-sans">{findingLocationText(finding, whole)}</span>
+        <span className="font-sans">{findingLocationText(finding)}</span>
       ) : (
-        <PathText text={findingLocationText(finding, whole)} />
+        <PathText text={findingLocationText(finding)} />
       )}
       <MetaItem>
         <span className="font-sans font-medium text-foreground">
@@ -204,22 +171,32 @@ function FindingMeta({
   );
 }
 
-// 指摘の本文と、見送った指摘と答えた指摘の下の、修正の実行が書いた文。
-// `headingBase` は、本文の中の見出しの、いちばん上の段。指摘の見出しの、すぐ下の段から始める。
-function FindingBody({
+/**
+ * 指摘の本文と、見送った指摘と答えた指摘の下の、修正の実行が書いた文。
+ *
+ * `headingBase` は、本文の中の見出しの、いちばん上の段。指摘の見出しの、すぐ下の段から始める。
+ */
+export function FindingBody({
   finding,
   fix,
   headingBase,
+  size,
 }: {
   finding: ReviewFinding;
   fix: FindingFix | undefined;
   headingBase: HeadingBase;
+  /** 本文の字の大きさ。実行の回の中の一覧では、`card` にする。 */
+  size?: ProseSize;
 }) {
   return (
     <>
       {finding.body !== "" && (
         <div className="mt-2">
-          <AgentMarkdown source={finding.body} headingBase={headingBase} />
+          <AgentMarkdown
+            source={finding.body}
+            headingBase={headingBase}
+            {...(size === undefined ? {} : { size })}
+          />
         </div>
       )}
       {finding.checked.length > 0 && (
@@ -239,8 +216,16 @@ function FindingBody({
   );
 }
 
-// 縮めた一覧の行を、押して開けるか。本文か、確かめたことか、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
-function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
+/**
+ * 指摘の行を、押して開けるか。本文か、確かめたことか、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
+ *
+ * @param finding 指摘。
+ * @param fix 直し方の状態と文。記録がなければ undefined。
+ */
+export function opensFinding(
+  finding: ReviewFinding,
+  fix: FindingFix | undefined,
+) {
   return (
     finding.body !== "" ||
     finding.checked.length > 0 ||
@@ -255,17 +240,14 @@ function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
 // 開く矢印は右端に置き、いつも見せる(状況のタブの回と同じ)。行の字の位置を動かさない。開く先のない行には、矢印を出さない。
 // フォーカスの輪は、行の内側に描く(`ring-inset`)。外の箱に切られないため。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
-export function CompactFinding({
+function CompactFinding({
   finding,
   fix,
-  whole,
   open,
   onToggle,
 }: {
   finding: ReviewFinding;
   fix: FindingFix | undefined;
-  /** パスのない指摘の場所の言葉。省くと「PR 全体」(`findingLocationText`)。 */
-  whole?: string | undefined;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -273,7 +255,7 @@ export function CompactFinding({
   const heading = (
     <>
       <span className="block font-mono text-xs/5 text-muted-foreground">
-        <FindingMeta finding={finding} fix={fix} whole={whole} />
+        <FindingMeta finding={finding} fix={fix} />
       </span>
       {finding.title !== "" && (
         <span className="mt-0.5 block text-[15px]/6 font-medium text-pretty wrap-anywhere text-foreground">
@@ -495,11 +477,7 @@ export const ReviewResultView = memo(
                       ) : (
                         <>
                           <p className="font-mono text-xs/5 text-muted-foreground">
-                            <FindingMeta
-                              finding={finding}
-                              fix={fix}
-                              whole={undefined}
-                            />
+                            <FindingMeta finding={finding} fix={fix} />
                           </p>
                           {finding.title !== "" && (
                             <h3

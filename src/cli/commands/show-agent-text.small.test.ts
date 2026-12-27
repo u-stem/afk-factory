@@ -78,7 +78,12 @@ const ENTRIES = [
     kind: "review_finding",
     body: "MARK-entry-body",
     github: null,
-    finding: { location: "src/a.ts:1", label: "imo", title: "MARK-heading" },
+    finding: {
+      location: "src/a.ts:1",
+      label: "imo",
+      title: "MARK-heading",
+      status: null,
+    },
     reply: {
       kind: "decline",
       body: "MARK-entry-reply",

@@ -5,20 +5,27 @@ import type { ReactNode } from "react";
 import { AgentMarkdown } from "@/client/components/agent-markdown";
 import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
+import {
+  type FindingItem,
+  FindingList,
+} from "@/client/features/work-items/components/finding-list";
 import { LimitPlaceNote } from "@/client/features/work-items/components/limit-place-note";
 import {
-  CompactFinding,
+  FindingBody,
+  opensFinding,
   UnverifiedList,
 } from "@/client/features/work-items/components/review-result-view";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import type { ReviewFinding } from "@/shared/api-types";
 import {
   PRE_PR_REVIEW_WHOLE_TEXT,
+  type PrePrFindingFix,
   prePrFindingFixes,
   prePrReviewLimitPlaceText,
   prePrReviewLine,
   type PrePrReviewView,
 } from "@/shared/pre-pr-review-text";
-import { shortSha } from "@/shared/review-report-text";
+import { findingLocationText, shortSha } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 
 // 開いた中身の節の名前。文字を小さく、薄くして、本文と見分ける(修正の実行の文の名前と同じ字組み)。
@@ -26,13 +33,36 @@ function Caption({ children }: { children: ReactNode }) {
   return <p className="text-xs text-muted-foreground">{children}</p>;
 }
 
+// 報告の指摘を、一覧の行にする。開くと、指摘の本文と、直した結果の文を読める。
+function findingItemsOf(
+  findings: readonly ReviewFinding[],
+  fixes: readonly PrePrFindingFix[],
+): readonly FindingItem[] {
+  return findings.map((finding, index) => {
+    const fix = fixes[index];
+    return {
+      // 同じ報告からは、いつも同じ並びになるので、位置を鍵にしてよい。
+      key: `${index}`,
+      title: finding.title,
+      label: finding.label,
+      depth: finding.depth,
+      location: finding.path === null ? null : findingLocationText(finding),
+      status: fix?.status ?? null,
+      alerts: [],
+      body: opensFinding(finding, fix) ? (
+        <FindingBody finding={finding} fix={fix} headingBase={4} size="card" />
+      ) : null,
+    };
+  });
+}
+
 /**
  * 実行の回に出す、PR 前のレビュー1件。結果を1行で出し、報告があれば、行を押して読める。
  *
  * 結果の文は、ファクトリーが決めた数と理由だけである(`prePrReviewLine`)。概要と指摘の題と本文は、エージェントが書いた文である。
- * 開くと、概要、指摘の一覧、確かめていないこと、確かめたことの順に出す。指摘は、レビューの結果と同じ縮めた一覧(`CompactFinding`)で出す。場所、印、題を1行に出し、本文は、行を押すと開く。
+ * 開くと、概要、指摘の一覧、確かめていないこと、確かめたことの順に出す。指摘は、修正の実行に頼んだ指摘と同じ一覧(`FindingList`)で出す。題と、重さと場所を出し、本文は、行を押すと開く。
  * 文は、レビューの結果と同じ安全な Markdown の経路で出す。リンクは押せる形にしない。
- * 指摘は、直した結果(`fix`)があれば、場所の行に、1件ずつの扱い(修正済み、見送り、回答済み、未修正)を添える。開くと、直した内容、見送りの理由、回答、直せなかった理由を読める。
+ * 指摘は、直した結果(`fix`)があれば、行の左端のアイコンで、1件ずつの扱い(修正済み、見送り、回答済み、未修正)を示す。開くと、直した内容、見送りの理由、回答、直せなかった理由を読める。
  * 結果の1行は、直した件数と、直していない件数を言う(`prePrReviewLine`)。
  * 指摘がない報告でも、概要と確かめていないことがあるので、開ける。
  * 見送りと失敗は、報告がないので、文だけを出し、押せない。開く先がないため。
@@ -57,13 +87,12 @@ export function PrePrReviewRow({
   /** 中身が開いているか。 */
   open: boolean;
   onToggle: () => void;
-  /** 開いている指摘の、報告の中での位置。 */
-  openFindings: ReadonlySet<number>;
-  /** 指摘の行を押したときに、その位置を渡して呼ぶ。 */
-  onToggleFinding: (index: number) => void;
+  /** 開いている指摘の鍵(`FindingItem` の `key`)。 */
+  openFindings: ReadonlySet<string>;
+  /** 指摘の行を押したときに、その鍵を渡して呼ぶ。 */
+  onToggleFinding: (key: string) => void;
 }) {
   const { report } = review;
-  const fixes = prePrFindingFixes(review.fix);
   const line = (
     <span className="min-w-0 flex-1 text-sm/5 text-pretty">
       <Phrases text={prePrReviewLine(review)} />
@@ -144,20 +173,18 @@ export function PrePrReviewRow({
                 {report.findings.length > 0 && (
                   <div>
                     <Caption>指摘</Caption>
-                    <ol className="mt-0.5 space-y-1">
-                      {report.findings.map((finding, index) => (
-                        // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
-                        <li key={`${index}-${finding.path}-${finding.title}`}>
-                          <CompactFinding
-                            finding={finding}
-                            fix={fixes[index]}
-                            whole={PRE_PR_REVIEW_WHOLE_TEXT}
-                            open={openFindings.has(index)}
-                            onToggle={() => onToggleFinding(index)}
-                          />
-                        </li>
-                      ))}
-                    </ol>
+                    <div className="mt-1">
+                      <FindingList
+                        items={findingItemsOf(
+                          report.findings,
+                          prePrFindingFixes(review.fix),
+                        )}
+                        summed={false}
+                        whole={PRE_PR_REVIEW_WHOLE_TEXT}
+                        opened={openFindings}
+                        onToggle={onToggleFinding}
+                      />
+                    </div>
                   </div>
                 )}
                 {report.unverified.length > 0 && (

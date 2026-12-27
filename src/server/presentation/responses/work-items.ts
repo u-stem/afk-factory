@@ -355,7 +355,7 @@ export function toDetailResponse(item: WorkItemDetail) {
         ? null
         : {
             entries: item.changeRequest.entries.map((entry) =>
-              toEntryResponse(entry, undefined, undefined),
+              toEntryResponse(entry, undefined, undefined, undefined),
             ),
             requestedAt: item.changeRequest.requestedAt.toISOString(),
             // 今の状態で始まるか。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決める。MCP の入口には出さない。

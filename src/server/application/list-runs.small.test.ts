@@ -708,11 +708,79 @@ describe("createListRuns", () => {
       {
         entries: REQUEST.entries,
         requestedAt: NOW,
+        findingStatuses: new Map(),
         posts: new Map(),
         resolves: new Map(),
         notice: null,
       },
     ]);
+  });
+
+  describe("the outcome of a finding that the request carried", () => {
+    const CARRIED: ChangeRequest = {
+      ...REQUEST,
+      entries: [
+        {
+          id: "entry-1",
+          kind: "review_finding",
+          github: null,
+          finding: {
+            reviewRunId: "run-review",
+            index: 0,
+            reviewedHeadSha: "a".repeat(40),
+            label: "nits",
+            depth: null,
+            path: "src/a.ts",
+            line: 12,
+            title: "Reads twice",
+          },
+          body: "",
+          reply: { kind: "fix", body: "Read once.", repliedAt: NOW },
+        },
+      ],
+    };
+
+    function statusOf(
+      run: Partial<Run>,
+      endings: ReadonlyMap<string, NoCommitEnding> = new Map(),
+    ) {
+      return listRuns(
+        [],
+        [CARRIED],
+        endings,
+        [],
+        [],
+        new Map(),
+        {},
+        new Map(),
+        new Map(),
+        ITEM,
+        [{ ...RUN, ...run }],
+      )("item-1")?.map((listed) =>
+        listed.changeRequest?.findingStatuses.get("entry-1"),
+      );
+    }
+
+    test("is fixed when the run answered so and added a commit", () => {
+      expect(statusOf({ result: "succeeded" })).toEqual(["fixed"]);
+    });
+
+    test("is not told when the run said fixed but added no commit", () => {
+      expect(
+        statusOf(
+          { result: "succeeded" },
+          new Map([["run-1", "request_answered"]]),
+        ),
+      ).toEqual([undefined]);
+    });
+
+    test("is being fixed while the run goes on", () => {
+      expect(statusOf({ result: "running" })).toEqual(["fixing"]);
+    });
+
+    test("is failed when the run failed", () => {
+      expect(statusOf({ result: "failed" })).toEqual(["failed"]);
+    });
   });
 
   test("adds the post record of each entry of the request", () => {

@@ -247,7 +247,7 @@ export function seedReviews(context: ShowcaseContext): void {
         result: "succeeded",
         phase: "reporting",
         costUsd: 0.7,
-        changes: { reviewReport: report, prNumber: fixture.number, prUrl: url },
+        changes: { reviewReport: report },
       });
       move(key, "todo", "running", {
         reason: "start",
