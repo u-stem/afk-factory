@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { WorkItemSplitRepository } from "@/server/application/ports/work-item-split-repository";
@@ -9,6 +9,7 @@ import {
 import type { ChildState, SplitChild } from "@/server/domain/work-item-split";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  runs,
   workItems,
   workItemSplitChildren,
   workItemSplits,
@@ -147,6 +148,7 @@ export function createSqliteWorkItemSplitRepository(
 
     listChildLinks(parentId) {
       // ごみ箱のサブ項目も読むので、削除の印で絞らない。
+      // 費用は、サブ項目の実行の分を足す。実行のないサブ項目も残すよう、外部結合にする。
       return db
         .select({
           child: workItemSplitChildren,
@@ -154,13 +156,16 @@ export function createSqliteWorkItemSplitRepository(
           title: workItems.title,
           status: workItems.status,
           deletedAt: workItems.deletedAt,
+          costUsd: sql<number>`coalesce(sum(${runs.costUsd}), 0)`,
         })
         .from(workItemSplitChildren)
         .innerJoin(workItems, eq(workItems.id, workItemSplitChildren.childId))
+        .leftJoin(runs, eq(runs.workItemId, workItemSplitChildren.childId))
         .where(eq(workItemSplitChildren.parentId, parentId))
+        .groupBy(workItemSplitChildren.childId)
         .orderBy(asc(workItemSplitChildren.order))
         .all()
-        .map(({ child, number, title, status, deletedAt }) => {
+        .map(({ child, number, title, status, deletedAt, costUsd }) => {
           const { childId, order, dependsOn } = toSplitChild(child);
           return {
             id: childId,
@@ -170,6 +175,7 @@ export function createSqliteWorkItemSplitRepository(
             order,
             dependsOn,
             deleted: deletedAt !== null,
+            costUsd,
           };
         });
     },

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   childBlockedByText,
-  childrenCountText,
+  childrenHeadingText,
   childrenHoldText,
   childrenProgressText,
   childrenStalled,
@@ -62,9 +62,15 @@ describe("childrenStalled", () => {
   });
 });
 
-describe("childrenCountText", () => {
-  test("counts the children that are done against all of them", () => {
-    expect(childrenCountText(PROGRESS)).toBe("1 / 4 完了");
+describe("childrenHeadingText", () => {
+  test("counts the children that are done and adds up what they cost", () => {
+    expect(
+      childrenHeadingText(PROGRESS, [{ costUsd: 11.87 }, { costUsd: 0.5 }]),
+    ).toBe("1 / 4 完了 · 合計 $12.37");
+  });
+
+  test("leaves out the total while no child has cost anything", () => {
+    expect(childrenHeadingText(PROGRESS, [{ costUsd: 0 }])).toBe("1 / 4 完了");
   });
 });
 

@@ -4,6 +4,7 @@ import { type ReactNode, useId } from "react";
 import { Phrases } from "@/client/components/phrases";
 import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 import { StatusIcon } from "@/client/features/work-items/components/kind-status-label";
+import { SectionHeading } from "@/client/features/work-items/components/section-heading";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
@@ -101,16 +102,7 @@ export function ItemLinkSection({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <div className="flex items-baseline gap-2">
-        <h2 id={headingId} className="text-sm font-medium">
-          {label}
-        </h2>
-        {aside !== undefined && (
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {aside}
-          </span>
-        )}
-      </div>
+      <SectionHeading id={headingId} label={label} aside={aside} />
       <ol className="-mx-2 mt-2 flex flex-col">{children}</ol>
     </section>
   );

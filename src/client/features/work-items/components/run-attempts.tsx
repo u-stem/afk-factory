@@ -11,6 +11,7 @@ import {
 } from "@/client/features/work-items/components/attempt";
 import type { QueuedRequest } from "@/client/features/work-items/components/attempt-request-content";
 import { QueuedAttempt } from "@/client/features/work-items/components/queued-attempt";
+import { RunsHeading } from "@/client/features/work-items/components/runs-heading";
 import { queuedAttemptNumber } from "@/client/features/work-items/lib/revision";
 import {
   isAttemptOpen,
@@ -23,6 +24,7 @@ import type { ContinuationHold } from "@/shared/run-labels";
 /**
  * 状況のタブの、回の並び。新しい順に、回ごとの結果、時間、金額、PR と、開くと中身を出す。
  *
+ * 並びの上に、すべての回の費用の合計を持つ見出しを置く。合計が、どれかの回の金額と同じなら置かない(`RunsHeading`)。
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
  * 止まりの回には、エージェントの最後の文を作業ログで読むリンクを、1行置く(`stopMessageLinkOf`)。
@@ -98,6 +100,7 @@ export function RunAttempts({
           実行はまだありません。
         </p>
       )}
+      <RunsHeading runs={runs} />
       {/* 空の間は、読み上げから外す。空の並びを読み上げないため。最初の回が伸びて入れるよう、枠は残す。 */}
       <ol
         aria-label="実行の回"

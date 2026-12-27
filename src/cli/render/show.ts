@@ -20,7 +20,7 @@ import {
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import {
   childBlockedByText,
-  childrenCountText,
+  childrenHeadingText,
   unmergedBlockerNumbers,
 } from "@/shared/children-progress-text";
 import { ciRepairNotice } from "@/shared/ci-repair-text";
@@ -151,6 +151,7 @@ import {
   runResultLabelOf,
 } from "@/shared/run-labels";
 import { issueReference, sourceLabel } from "@/shared/source-label";
+import { runsTotalCostText } from "@/shared/total-cost-text";
 import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
@@ -460,7 +461,7 @@ function attributes(
     const progress =
       detail.childrenProgress === null
         ? []
-        : [childrenCountText(detail.childrenProgress)];
+        : [childrenHeadingText(detail.childrenProgress, detail.children)];
     add(
       LABELS.children,
       [
@@ -2055,8 +2056,10 @@ export function renderDetail(
   }
   const gate = detail.status === "paused" ? gateOf(runs) : undefined;
   if (gate !== undefined) waiting.add(gate.run);
+  // すべての実行の費用の合計。画面の回の並びの見出しと、同じ文と出し方である。
+  const total = runsTotalCostText(runs);
   lines.push(
-    `${style.bold("実行")} ${style.dim(String(runs.length))}`,
+    `${style.bold("実行")} ${style.dim([String(runs.length), ...(total === undefined ? [] : [total])].join(" · "))}`,
     ...formatTable(
       runs.map((run) =>
         runRow(run, detail, env, runMarkOf(run, waiting.has(run))),

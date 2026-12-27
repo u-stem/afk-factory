@@ -2293,6 +2293,7 @@ describe("tools/call: results", () => {
       dependsOn: [],
       blockedBy: [],
       deleted,
+      costUsd: 0,
     });
     const { useCases } = fakeUseCases({
       getWorkItem: () => ({

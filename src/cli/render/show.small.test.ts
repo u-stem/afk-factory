@@ -125,7 +125,7 @@ describe("renderDetail", () => {
       "  │",
       "  │ 文言が分かりにくい。",
       "",
-      "実行 2",
+      "実行 2 · 合計 $1.73",
       "  2回目  成功  PR · 12月4日 9:10 · 30分 · $1.23 · PR #12",
       "  1回目  失敗  検証 · 12月3日 9:10 · 5分 · $0.50",
       "               検証が通りませんでした",
@@ -1680,6 +1680,7 @@ describe("renderDetail", () => {
         order,
         blockedBy,
         deleted: false,
+        costUsd: order,
       });
       const lines = show(
         detail({
@@ -1708,7 +1709,9 @@ describe("renderDetail", () => {
       const start = lines.findIndex((line) => /^ {2}サブ項目 /.test(line));
 
       expect(lines.slice(start, start + 4).map((line) => line.trim())).toEqual([
-        expect.stringMatching(/^サブ項目 +1 \/ 3 完了 · .+ に承認$/),
+        expect.stringMatching(
+          /^サブ項目 +1 \/ 3 完了 · 合計 \$6\.00 · .+ に承認$/,
+        ),
         "1. AFK-21 「サブ項目 1」 完了",
         "2. AFK-22 「サブ項目 2」 着手待ち · ごみ箱",
         "3. AFK-23 「サブ項目 3」 着手待ち · ブロック元: AFK-22",
