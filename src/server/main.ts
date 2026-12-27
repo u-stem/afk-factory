@@ -212,6 +212,7 @@ import { createWatchMergedPullRequests } from "@/server/application/watch-merged
 import { createReleaseWatch } from "@/server/application/watch-release";
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
+import { createWorkItemLineage } from "@/server/application/work-item-lineage";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { ASSISTANT_LIMITS } from "@/server/domain/assistant";
@@ -2268,6 +2269,14 @@ const listWorkItems = createListWorkItems({
   issues: issueIntakeStore,
   stopResumes,
   factoryStops,
+  cleanReviews,
+  lineageOf: createWorkItemLineage({
+    repository,
+    splits: workItemSplitRepository,
+    pullRequests: pullRequestIntakeStore,
+    reviewLinks,
+    audits: mergedAuditStore,
+  }),
 });
 // 読めない離席の行を飛ばしたときの記録。文は、行の ID と列の名前だけで、行の値を含まない。例外ではないので、内部エラーに数えない。
 function unreadableAwayLogger(message: string): void {
@@ -2281,7 +2290,6 @@ const awayPeriods = createSqliteAwayPeriodRepository(db, {
 });
 const awayReader = createAwayReader({
   listWorkItems,
-  cleanReviews,
   products: productRepository,
   runs: runRepository,
   claimChecks: createSqlitePrClaimCheckRepository(db),

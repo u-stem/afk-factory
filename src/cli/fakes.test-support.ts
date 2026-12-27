@@ -26,6 +26,7 @@ import type {
   MetricsSeries,
   RepeatedFailures,
   SettingChanges,
+  WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
 import { COUNT_LIMIT_DEFAULTS } from "@/shared/count-limits.test-support";
@@ -241,7 +242,24 @@ afterEach(() => {
   sequence = 0;
 });
 
-/** 作業項目の一覧の1件の見本。 */
+// 状態だけで決まる、人の番の種類。
+const TURN_OF_STATUS: Partial<
+  Record<WorkItemStatus, NonNullable<WorkItemSummary["turn"]>>
+> = {
+  failed: "failure",
+  awaiting_input: "question",
+  in_review: "pull_request",
+  reported: "report",
+};
+
+// 見本の項目が人の番か。サーバーの決め(`humanTurnOf`)のうち、見本が使う分だけである。一時停止は、番でないとする。
+function turnOf(item: Partial<WorkItemSummary>): WorkItemSummary["turn"] {
+  if (item.postMergeProblem != null) return "post_merge";
+  if (item.factoryWait != null || item.findingFixWait != null) return null;
+  return TURN_OF_STATUS[item.status ?? "todo"] ?? null;
+}
+
+/** 作業項目の一覧の1件の見本。人の番かは、渡した値から決める。 */
 export function summary(
   overrides: Partial<WorkItemSummary> = {},
 ): WorkItemSummary {
@@ -274,6 +292,9 @@ export function summary(
     blockedBy: [],
     factoryWait: null,
     riskTier: null,
+    turn: turnOf(overrides),
+    parent: null,
+    origin: null,
     ...overrides,
   };
 }

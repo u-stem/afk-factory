@@ -144,6 +144,9 @@ const LISTED: ListedWorkItem = {
   factoryWait: null,
   riskTier: null,
   stopResume: "none",
+  turn: null,
+  parent: null,
+  origin: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -363,6 +366,11 @@ const CASES: readonly Case[] = [
         "Whether a pull request in review waits for the factory to move its review or its change request, which decides where the row stands on the screen; the caller reads the status of the item.",
       riskTier:
         "The risk tier of the pull request, a hint for the row on the screen; the factory records it for the person who reviews the pull request.",
+      turn: "Whether the item waits for the user, which decides where the row stands on the screen; the caller reads the attention of the factory instead.",
+      parent:
+        "The item that a sub-item was split from, which decides where the row stands on the screen; the caller reads parentNumber with get_work_item.",
+      origin:
+        "The item that made the pull request of a review or an audit, which decides where the row stands on the screen and in afkctl; the MCP entry does not return review results (docs/reference/mcp.md).",
     },
   },
   {

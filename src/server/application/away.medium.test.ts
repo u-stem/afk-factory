@@ -9,6 +9,7 @@ import type { AwayHistory } from "@/server/application/ports/away-history";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { createReturnFromAway } from "@/server/application/return-from-away";
 import { createStartAway } from "@/server/application/start-away";
+import { humanTurnOf } from "@/server/domain/human-turn";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -81,28 +82,35 @@ function listed(): ListedWorkItem[] {
   );
   return items()
     .listUnfinished()
-    .map((item) => ({
-      ...item,
-      run: latest.get(item.id) ?? null,
-      effectiveRepository: null,
-      startBlocker: null,
-      changeRequestQueued: false,
-      pullRequestConflicting: false,
-      pullRequestCiFailed: false,
-      issueChanged: false,
-      postMergeProblem: null,
-      childrenProgress: null,
-      splitParent: false,
-      inputState: null,
-      findingFixWait: null,
-      continuationWait: null,
-      findingFixOrigin: null,
-      blockedBy: [],
-      factoryWait: null,
-      riskTier: null,
-      stopResume: "none",
-      ...overrides.get(item.id),
-    }));
+    .map((item) => {
+      const listedItem = {
+        ...item,
+        run: latest.get(item.id) ?? null,
+        effectiveRepository: null,
+        startBlocker: null,
+        changeRequestQueued: false,
+        pullRequestConflicting: false,
+        pullRequestCiFailed: false,
+        issueChanged: false,
+        postMergeProblem: null,
+        childrenProgress: null,
+        splitParent: false,
+        inputState: null,
+        findingFixWait: null,
+        continuationWait: null,
+        findingFixOrigin: null,
+        blockedBy: [],
+        factoryWait: null,
+        riskTier: null,
+        stopResume: "none" as const,
+        ...overrides.get(item.id),
+      };
+      // 投稿が片づくのを待つレビューは、一覧が人の番から外す(`createListWorkItems`)。
+      return {
+        ...listedItem,
+        turn: awaitingPost.has(item.id) ? null : humanTurnOf(listedItem),
+      };
+    });
 }
 
 // 読みの失敗と、読めない行の記録。
@@ -141,7 +149,6 @@ function build(options: BuildOptions = {}) {
   });
   const reader = createAwayReader({
     listWorkItems: options.listWorkItems ?? listedAll,
-    cleanReviews: { awaitsPost: (id) => awaitingPost.has(id) },
     products: { list: productList },
     runs:
       options.runs?.(createSqliteRunRepository(db)) ??

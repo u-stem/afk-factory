@@ -2,6 +2,7 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { LeftoverIssueItem } from "@/server/application/list-leftover-issues";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import type { IssueLeftover } from "@/server/application/read-issue-leftover";
+import type { OriginLink } from "@/server/application/work-item-lineage";
 import { keepsRecording, type WorkItemLink } from "@/server/domain/work-item";
 import {
   isReady,
@@ -83,6 +84,20 @@ export function toSummaryResponse(item: ListedWorkItem) {
     factoryWait: item.factoryWait,
     // PR の確認待ちの項目の、今の PR の危険度の段階。記録がない項目と、ほかの状態の項目は null。一覧の行が、高いことを出す。理由は詳細が出すので、段階だけを返す。MCP の入口には出さない。
     riskTier: item.riskTier,
+    // 今、人の番か。人の番なら、その種類。一覧が、項目を「要対応」に置くかを決める。終わった項目は決めないので、欄ごと返さない。MCP の入口には出さない(人の出番の `attention` で知らせる)。
+    turn: item.turn,
+    // サブ項目の親と、レビューと監査の元の項目。一覧が、サブ項目を親の下に並べ、レビューと監査を元の項目の行にまとめる。終わった項目は引かないので、欄ごと返さない。MCP の入口には出さない(詳細で読める)。
+    parent: item.parent == null ? item.parent : toLinkResponse(item.parent),
+    origin: item.origin == null ? item.origin : toOriginResponse(item.origin),
+  };
+}
+
+// レビューと監査の元の項目へのリンク。元の項目がサブ項目なら、その親へのリンクも持つ。
+function toOriginResponse(origin: OriginLink) {
+  return {
+    ...toLinkResponse(origin),
+    productId: origin.productId,
+    parent: origin.parent === null ? null : toLinkResponse(origin.parent),
   };
 }
 
