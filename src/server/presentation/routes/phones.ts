@@ -1,0 +1,53 @@
+import { Hono } from "hono";
+
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import { NOT_FOUND } from "@/server/presentation/responses/errors";
+import { jsonBody } from "@/server/presentation/routes/validators";
+import { emptyBody } from "@/server/presentation/schemas/common";
+
+/**
+ * スマホの登録と取り外しのルート。Mac の画面だけが使い、スマホの入口には出さない。
+ *
+ * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
+ */
+export function phoneRoutes(useCases: ApiUseCases) {
+  return new Hono()
+    .get("/phones", (c) => {
+      const { phones, registration } = useCases.phones.view();
+      return c.json({
+        phones: phones.map((phone) => ({
+          id: phone.id,
+          name: phone.name,
+          registeredAt: phone.registeredAt.toISOString(),
+          lastUsedAt: phone.lastUsedAt?.toISOString() ?? null,
+        })),
+        registration,
+      });
+    })
+    .post("/phones/registration", jsonBody(emptyBody), (c) => {
+      useCases.phones.start();
+      return c.body(null, 204);
+    })
+    .delete("/phones/registration", (c) => {
+      useCases.phones.stop();
+      return c.body(null, 204);
+    })
+    .post(
+      "/phones/registration/requests/:id/allow",
+      jsonBody(emptyBody),
+      (c) =>
+        useCases.phones.allow(c.req.param("id"))
+          ? c.body(null, 204)
+          : c.json(NOT_FOUND, 404),
+    )
+    .delete("/phones/registration/requests/:id", (c) => {
+      useCases.phones.refuse(c.req.param("id"));
+      return c.body(null, 204);
+    })
+    .delete("/phones/:id", (c) =>
+      useCases.phones.remove(c.req.param("id"))
+        ? c.body(null, 204)
+        : c.json(NOT_FOUND, 404),
+    );
+}

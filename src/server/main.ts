@@ -112,6 +112,7 @@ import { createListRuns } from "@/server/application/list-runs";
 import { createListScheduledChecks } from "@/server/application/list-scheduled-checks";
 import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
+import { createManagePhones } from "@/server/application/manage-phones";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { occupancyWaitOfFix } from "@/server/application/occupied-runs";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
@@ -121,6 +122,7 @@ import {
   createStopResumes,
   livePausedRuns,
 } from "@/server/application/paused-runs";
+import { createPhoneRegistration } from "@/server/application/phone-registration";
 import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import { createPostIssueNotices } from "@/server/application/post-issue-notices";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
@@ -223,6 +225,7 @@ import { ASSISTANT_MCP_PATH } from "@/server/domain/assistant-tools";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { ISSUE_IMAGE_TIME_LIMITS } from "@/server/domain/issue-image";
 import { localNamesOf } from "@/server/domain/local-names";
+import { PHONE_NUMBER_DIGITS } from "@/server/domain/phone";
 import { releaseVersionOf } from "@/server/domain/release-tag";
 import { failurePurgeThreshold } from "@/server/domain/retention";
 import {
@@ -321,6 +324,7 @@ import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqliteModelReviewStore } from "@/server/infrastructure/db/sqlite-model-review-store";
 import { createSqliteMutationTestRepository } from "@/server/infrastructure/db/sqlite-mutation-test-repository";
+import { createSqlitePhoneStore } from "@/server/infrastructure/db/sqlite-phone-store";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrClaimCheckRepository } from "@/server/infrastructure/db/sqlite-pr-claim-check-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -430,7 +434,12 @@ import {
 } from "@/server/infrastructure/system-browser-config";
 import { systemCalendar } from "@/server/infrastructure/system-calendar";
 import { systemClock } from "@/server/infrastructure/system-clock";
-import { randomToken, sameToken } from "@/server/infrastructure/tokens";
+import {
+  hashToken,
+  randomDigits,
+  randomToken,
+  sameToken,
+} from "@/server/infrastructure/tokens";
 import {
   countUncaughtErrorsWith,
   reportUncaughtErrors,
@@ -456,6 +465,7 @@ import { createDiagramRoutes } from "@/server/presentation/diagram-routes";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { OAUTH_REFUSAL_ROUTES } from "@/server/presentation/oauth-refusal";
+import { createPhoneStreams } from "@/server/presentation/phone-streams";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 import { MAX_IMAGE_REQUEST_BODY_BYTES } from "@/server/presentation/request-limits";
 
@@ -2419,6 +2429,18 @@ const answerQuestion = createAnswerQuestion({
   log: logLine,
   logError: errorLogOf("assistant").logError,
 });
+// スマホの登録。受け付けの様子はメモリにだけ持つ。
+const phoneStore = createSqlitePhoneStore(db);
+const phoneStreams = createPhoneStreams();
+const phoneRegistration = createPhoneRegistration({
+  clock: systemClock,
+  nextId: () => uuidV7IdGenerator.generate(),
+  nextToken: randomToken,
+  nextNumber: () => randomDigits(PHONE_NUMBER_DIGITS),
+  hash: hashToken,
+  matches: sameToken,
+  phones: phoneStore,
+});
 const apiUseCases: ApiUseCases = {
   answerQuestion,
   addWorkItem,
@@ -2963,6 +2985,16 @@ const apiUseCases: ApiUseCases = {
     opener: createSystemBrowser(openerCommand),
     clock: systemClock,
   }),
+  phones: {
+    ...phoneRegistration,
+    ...createManagePhones({
+      phones: phoneStore,
+      registration: phoneRegistration,
+      onRemoved: (id) => {
+        phoneStreams.cut(id);
+      },
+    }),
+  },
 };
 // 鍵をまだ読めていなければ、どの値も断る。
 const authorize = openAccess

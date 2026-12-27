@@ -37,7 +37,7 @@ type PhoneCollect =
   | { readonly kind: "invalid" };
 
 /** Mac の画面に出す、登録の様子。秘密の値は含めない。 */
-type PhoneRegistrationView = {
+export type PhoneRegistrationView = {
   /** 受け付けを閉じるまでの残り(ミリ秒)。 */
   readonly remainingMs: number;
   readonly requests: readonly {

@@ -18,3 +18,6 @@ export const PHONE_NUMBER_DIGITS = 4;
 
 /** スマホの名前の長さの上限。スマホの側が書く文なので、短く切る。 */
 export const PHONE_NAME_LIMIT = 40;
+
+/** 最後に使った時刻を書く間隔(ミリ秒)。画面は数秒ごとに読むので、要求のたびには書かない。 */
+export const PHONE_USED_INTERVAL_MS = 60 * 1000;

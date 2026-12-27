@@ -13,6 +13,8 @@ import { COMMANDS } from "@/cli/commands";
 import { createApi } from "@/server/presentation/api";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
+import { createPhoneApi } from "@/server/presentation/phone-api";
+import { PHONE_ROUTES } from "@/server/presentation/phone-routes";
 
 // 画面、CLI(`afkctl`)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
 // CLI と MCP に出すかを決め忘れないよう、API のすべての操作を、ここで分類する。
@@ -98,6 +100,8 @@ const REASONS = {
     "Signing the screen in with the access key. A screen that has no key yet calls these two without it, so they sit outside the key check. afkctl and MCP clients already hold the key and have no use for them.",
   sign_in_code:
     "It mints a one-time code that becomes the access key. afkctl open uses it to open a signed-in screen. No MCP entry hands an agent a way to open a signed-in screen on the Mac of the user.",
+  phones:
+    "Allowing a phone gives a device outside this Mac the power to add and approve work. The user compares the number on the phone with the number on the screen, so only the screen has it. An agent that could allow a phone would open a way in from outside.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -305,6 +309,65 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /sign-in/open": screenOnly("sign_in"),
   "POST /sign-in/key": screenOnly("sign_in"),
   "POST /sign-in/codes": { cli: true, mcp: "sign_in_code" },
+
+  // 登録したスマホ。許可すると、この Mac の外から操作できる端末が増えるので、画面だけに出す。
+  "GET /phones": screenOnly("phones"),
+  "POST /phones/registration": screenOnly("phones"),
+  "DELETE /phones/registration": screenOnly("phones"),
+  "POST /phones/registration/requests/:id/allow": screenOnly("phones"),
+  "DELETE /phones/registration/requests/:id": screenOnly("phones"),
+  "DELETE /phones/:id": screenOnly("phones"),
+};
+
+// スマホの入口に出さない訳。
+const PHONE_REASONS = {
+  safeguard:
+    "It changes how much a run may spend, what a run may do, or what it may push. A phone is easier to lose than the Mac, so loosening a safeguard stays on the Mac.",
+  catalog:
+    "It decides which repositories and commands the factory uses on the Mac.",
+  this_mac: "It shows or changes the Mac itself.",
+  key: "It hands out the key of the Mac, or lets another phone in. A phone that could call it would get out of its own limits.",
+} as const;
+
+// スマホの入口に出さない操作と、その訳。出す操作は `PHONE_ROUTES`(`src/server/presentation/phone-routes.ts`)にある。
+const KEPT_FROM_PHONES: Readonly<Record<string, keyof typeof PHONE_REASONS>> = {
+  "POST /work-items/:id/runs/:runId/push-approval": "safeguard",
+  // 自動進行の入切だけは、スマホの入口が本文を狭めて出す(`phone-api.ts`)。
+  "PATCH /factory/settings": "safeguard",
+  "PUT /products/:id/run-limits": "safeguard",
+  "PUT /products/:id/scheduled-checks": "safeguard",
+  "DELETE /products/:id/scheduled-checks/:checkId": "safeguard",
+  "POST /products/:id/scheduled-checks/:checkId/run": "safeguard",
+  "POST /products/:id/scheduled-checks/refresh": "catalog",
+  "POST /products": "catalog",
+  "PATCH /products/:id": "catalog",
+  "DELETE /products/:id": "catalog",
+  "POST /products/:id/restore": "catalog",
+  "PUT /products/:id/issue-label": "catalog",
+  "POST /products/:id/repositories": "catalog",
+  "DELETE /products/:id/repositories/:repositoryId": "catalog",
+  "POST /products/:id/repositories/restore": "catalog",
+  "POST /products/:id/repositories/:repositoryId/repository-check": "catalog",
+  "PUT /products/:id/extension": "catalog",
+  "POST /products/:id/extension/repository": "catalog",
+  "DELETE /products/:id/extension": "catalog",
+  "POST /products/:id/extension/check": "catalog",
+  "GET /github/repositories": "catalog",
+  "PUT /factory/hold": "this_mac",
+  "DELETE /factory/hold": "this_mac",
+  "POST /factory/update": "this_mac",
+  "DELETE /factory/update": "this_mac",
+  "GET /data-location": "this_mac",
+  "GET /data-location/usage": "this_mac",
+  "POST /sign-in/open": "key",
+  "POST /sign-in/key": "key",
+  "POST /sign-in/codes": "key",
+  "GET /phones": "key",
+  "POST /phones/registration": "key",
+  "DELETE /phones/registration": "key",
+  "POST /phones/registration/requests/:id/allow": "key",
+  "DELETE /phones/registration/requests/:id": "key",
+  "DELETE /phones/:id": "key",
 };
 
 // 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。
@@ -368,6 +431,14 @@ const API_USE_CASES: ApiUseCases = {
     openScreen: unused,
     issueCode: unused,
     exchange: unused,
+  },
+  phones: {
+    view: unused,
+    start: unused,
+    stop: unused,
+    allow: unused,
+    refuse: unused,
+    remove: unused,
   },
   readGithubNow: unused,
   startAway: unused,
@@ -845,5 +916,73 @@ describe("the guides list what the entries have", () => {
     );
 
     expect(problems).toEqual([]);
+  });
+});
+
+describe("the entry for phones", () => {
+  const FILE = "src/server/presentation/phone-routes.ts";
+
+  test("every route of the API is either given to phones or kept from them", () => {
+    const decided = new Set([
+      ...PHONE_ROUTES,
+      ...Object.keys(KEPT_FROM_PHONES),
+    ]);
+    const problems = absent(apiRoutes(), decided).map(
+      (route) =>
+        `The API has the route "${route}", and phones do not reach it yet. Add it to PHONE_ROUTES in ${FILE}, or to KEPT_FROM_PHONES in ${ROW_FILE} with a reason. ${SEE}`,
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("no route is both given and kept, and none is left over", () => {
+    const both = Object.keys(KEPT_FROM_PHONES).filter((route) =>
+      PHONE_ROUTES.has(route),
+    );
+    const gone = absent(
+      [...PHONE_ROUTES, ...Object.keys(KEPT_FROM_PHONES)],
+      apiRoutes(),
+    );
+
+    expect({ both, gone }).toEqual({ both: [], gone: [] });
+  });
+
+  // 表だけでなく、組み上がった入口に、鍵を持つスマホとして実際に要求を送る。
+  test("a registered phone reaches exactly the given routes", async () => {
+    const id = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
+    const phoneApi = createPhoneApi(API_USE_CASES, {
+      entry: () => ({ host: "mac.example.ts.net", login: "owner" }),
+      access: () => "phone",
+      registration: { ask: unused, collect: unused },
+      remove: unused,
+      streams: { follow: (_id, response) => response },
+      // 届いた操作は、`unused` が投げて 500 になる。
+      logError: () => undefined,
+    });
+    const reached: string[] = [];
+    for (const route of apiRoutes()) {
+      const [method = "", path = ""] = route.split(" ");
+      const response = await phoneApi.request(
+        `/api${path.replace(":number", "1").replaceAll(/:[A-Za-z]+/g, id)}`,
+        {
+          method,
+          headers: {
+            "X-Forwarded-Host": "mac.example.ts.net",
+            "Tailscale-User-Login": "owner",
+            Origin: "https://mac.example.ts.net",
+            Authorization: "Bearer key",
+            "Content-Type": path.endsWith("/with-images")
+              ? "multipart/form-data; boundary=x"
+              : "application/json",
+          },
+          ...(method !== "GET" && { body: "{}" }),
+        },
+      );
+      if (response.status !== 404) reached.push(route);
+    }
+
+    // 自動進行の入切だけは、本文を狭めて届く。空の本文は、400 で断る。
+    const given = [...PHONE_ROUTES, "PATCH /factory/settings"];
+    expect(reached.toSorted()).toEqual(given.toSorted());
   });
 });
