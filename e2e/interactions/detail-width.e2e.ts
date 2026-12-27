@@ -1,6 +1,7 @@
 /**
  * 詳細の本文の列が、左端を一覧とそろえたまま、右へ広がることを確かめる。
  *
+ * 右の欄が窓の右端に寄っても、目次が右下のアシスタントのボタンに重ならないことも確かめる。
  * 決まりの SSOT は docs/ui/detail.md の「本文の幅」にある。
  */
 
@@ -53,6 +54,7 @@ for (const width of [1280, 1440, 1920]) {
   });
 }
 
+// 行番号の欄は、桁が増えると広がる。見本の差分は、行番号が2桁である。
 test("a line of 80 characters fits in a diff on a wide screen", async ({
   page,
 }) => {
@@ -62,23 +64,41 @@ test("a line of 80 characters fits in a diff on a wide screen", async ({
   const code = page.locator(".diff-line-syntax-raw").first();
   await expect(code).toBeVisible();
 
-  const { needed, scrolls } = await code.evaluate((element) => {
-    element.textContent = "0".repeat(80);
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const scroller = [...document.querySelectorAll("main *")].find(
-      (candidate) =>
-        candidate.contains(element) &&
-        /auto|scroll/.test(getComputedStyle(candidate).overflowX),
-    );
-    return {
-      needed: range.getBoundingClientRect().width,
-      scrolls:
-        scroller === undefined || scroller.scrollWidth > scroller.clientWidth,
-    };
-  });
-  expect(needed).toBeGreaterThan(500);
-  expect(scrolls).toBe(false);
+  // 1行の桁数を替えて、差分の箱が横に流れるかを見る。
+  const scrollsWith = (columns: number) =>
+    code.evaluate((element, count) => {
+      element.textContent = "0".repeat(count);
+      const box = element.closest(".diff-table-scroll-container");
+      return box === null ? null : box.scrollWidth > box.clientWidth;
+    }, columns);
+  expect(await scrollsWith(80)).toBe(false);
+  // 測り方が効いていること。長い行なら、流れる。
+  expect(await scrollsWith(120)).toBe(true);
+});
+
+test("a long outline ends above the assistant's button", async ({ page }) => {
+  // 目次が欄の中で流れる、背の低い窓。
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await openScreen(
+    page,
+    showcasePath("/items/:investigation-long/result"),
+    /./,
+  );
+  // 欄の中で流れるのは、名前と並びを囲む箱である。
+  const outline = page
+    .getByRole("navigation", { name: "目次" })
+    .locator("xpath=..");
+  const assistant = page.getByRole("button", { name: "アシスタントに聞く" });
+  await expect(outline).toBeVisible();
+
+  // 見出しが流れて、右の欄が帯の下に留まった姿で比べる。
+  await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
+
+  const outlineBox = await outline.boundingBox();
+  const assistantBox = await assistant.boundingBox();
+  expect((outlineBox?.y ?? 0) + (outlineBox?.height ?? 0)).toBeLessThan(
+    assistantBox?.y ?? 0,
+  );
 });
 
 test("a narrow screen keeps the whole width for the text", async ({ page }) => {
