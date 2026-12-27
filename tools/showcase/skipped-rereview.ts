@@ -19,6 +19,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 
 import { type ShowcaseContext, stableId } from "./context";
@@ -70,6 +71,12 @@ const FINDINGS = [
     checked: [],
   },
 ] as const satisfies ReviewReport["findings"];
+
+// 修正の実行が、指摘ごとに返した答え。並びは、`FINDINGS` と同じ。
+const REPLIES = [
+  "`docs/orders.md` に書いてあった「古い順に並ぶ」を、「新しい順に並ぶ」に直しました。\n\n同じ文書の、前後の行も読みました。ほかに、前の順を言う行はありません。",
+  "同じ時刻の注文が2件あるときの順を確かめるテストを、`src/orders/order-list.test.tsx` に足しました。\n\n- 時刻が同じなら、注文の番号の大きい順に並ぶ\n- 並べ替えを外すと、このテストは落ちる",
+] as const;
 
 /** ファクトリーが作った PR と、そのレビューの見本の値。 */
 type ReviewedPullRequestSpec = {
@@ -200,11 +207,7 @@ export function seedFindingFixStart(
     result: "succeeded",
     phase: "reporting",
     costUsd: 0.6,
-    changes: {
-      reviewReport: report,
-      prNumber: pullRequest.number,
-      prUrl: url,
-    },
+    changes: { reviewReport: report },
   });
   move(reviewKey, "todo", "running", {
     reason: "start",
@@ -298,6 +301,52 @@ export function seedFindingFixStart(
   return { reviewRunId, fixRunId, fixRunKey };
 }
 
+// 指摘ごとの答えと、GitHub への返信の記録を書く。
+// 2件目のスレッドは、ほかの人の返信があるので、解決していない。詳細の「状況」のタブで、行を閉じていても見える知らせの見本にする。
+function answerFindings(
+  { db, runId }: ShowcaseContext,
+  fixRunId: string,
+  at: Date,
+): void {
+  const requests = createSqliteChangeRequestRepository(db);
+  const request = requests.findByRunId(fixRunId);
+  if (request === undefined) throw new Error(`No request of run ${fixRunId}`);
+  requests.recordReplies(
+    request.entries.map((entry, index) => ({
+      entryId: entry.id,
+      kind: "fix",
+      body: REPLIES[index] ?? "指摘のとおりに直しました。",
+    })),
+    at,
+  );
+  const posts = createSqliteReplyPostStore(db);
+  const targets = request.entries.map((entry) => ({
+    requestId: request.id,
+    entryId: entry.id,
+  }));
+  posts.beginAll(
+    targets.map((target) => ({
+      target,
+      id: stableId("reply-post", target.entryId),
+    })),
+    at,
+  );
+  for (const [index, target] of targets.entries()) {
+    posts.complete(
+      target,
+      {
+        nodeId: `PRRC_store_web_78_${index}`,
+        url: `https://github.com/${SKIPPED_REREVIEW_PULL_REQUEST.repository}/pull/${SKIPPED_REREVIEW_PULL_REQUEST.number}#discussion_r${7800 + index}`,
+        kind: "review_comment",
+        originRunId: runId(`${ORIGIN_KEY}-1`),
+      },
+      at,
+    );
+    if (index === 0) posts.completeResolve(target.entryId, null, at);
+    else posts.skipResolve(target.entryId, "thread_has_replies", at);
+  }
+}
+
 /**
  * 元の項目と、再レビューを省いて完了にしたレビューの項目を足す。
  *
@@ -331,15 +380,7 @@ export function seedSkippedRereview(context: ShowcaseContext): void {
     finishedAt: fixedAt,
     pushedSha: SKIPPED_REREVIEW_PULL_REQUEST.headSha,
   });
-  const requests = createSqliteChangeRequestRepository(db);
-  requests.recordReplies(
-    (requests.findByRunId(fixRunId)?.entries ?? []).map((entry) => ({
-      entryId: entry.id,
-      kind: "fix",
-      body: "指摘のとおりに直しました。",
-    })),
-    fixedAt,
-  );
+  answerFindings(context, fixRunId, fixedAt);
   move(ORIGIN_KEY, "running", "in_review", {
     reason: "pr_updated",
     agoMinutes: 349,

@@ -7908,6 +7908,7 @@ describe("GET /api/work-items/:id/runs", () => {
               },
             ],
             requestedAt: STARTED_AT,
+            findingStatuses: new Map(),
             posts: new Map(),
             resolves: new Map(),
             notice: null,
@@ -7982,6 +7983,7 @@ describe("GET /api/work-items/:id/runs", () => {
               },
             ],
             requestedAt: STARTED_AT,
+            findingStatuses: new Map(),
             posts: new Map(),
             resolves: new Map(),
             notice: null,
@@ -8011,6 +8013,51 @@ describe("GET /api/work-items/:id/runs", () => {
     });
   });
 
+  test("returns how the run ended a finding that it was asked to fix", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          originRunId: "run-0",
+          changeRequest: {
+            entries: [
+              {
+                id: "entry-1",
+                kind: "review_finding",
+                github: null,
+                finding: {
+                  reviewRunId: "run-review",
+                  index: 0,
+                  reviewedHeadSha: SHA,
+                  label: "nits",
+                  depth: null,
+                  path: "src/a.ts",
+                  line: 12,
+                  title: "Reads twice",
+                },
+                body: "",
+                reply: null,
+              },
+            ],
+            requestedAt: STARTED_AT,
+            findingStatuses: new Map([["entry-1", "failed"]]),
+            posts: new Map(),
+            resolves: new Map(),
+            notice: null,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        { changeRequest: { entries: [{ finding: { status: "failed" } }] } },
+      ],
+    });
+  });
+
   test("returns the state of the post of a reply, and whether it will be tried again", async () => {
     const useCases = fakeUseCases({
       listRuns: () => [
@@ -8032,6 +8079,7 @@ describe("GET /api/work-items/:id/runs", () => {
               },
             ],
             requestedAt: STARTED_AT,
+            findingStatuses: new Map(),
             posts: new Map([
               [
                 "entry-1",
@@ -8099,6 +8147,7 @@ describe("GET /api/work-items/:id/runs", () => {
           changeRequest: {
             entries: [],
             requestedAt: STARTED_AT,
+            findingStatuses: new Map(),
             posts: new Map(),
             resolves: new Map(),
             notice: {
@@ -10809,6 +10858,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
                 location: "src/a.ts:12",
                 label: "imo",
                 title: "Reads twice",
+                status: null,
               },
             },
           ],

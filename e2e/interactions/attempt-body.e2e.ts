@@ -1,5 +1,5 @@
 /**
- * 状況のタブの、開いた回の中身の並びと、作業ログの見出しに出るモデルを確かめる。
+ * 状況のタブの、開いた回の中身の並びと、レビューの指摘の開閉と、作業ログの見出しに出るモデルを確かめる。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -30,6 +30,37 @@ test("a revision that failed opens with its stages, then the reason, then what w
   await expect(attempt).toContainText(
     /準備.*検証.*PR のブランチが作業を始めたコミットを含まなくなった.*依頼の内容/s,
   );
+});
+
+test("a finding that a revision fixed opens its reply, and the thread left open is told while it is closed", async ({
+  page,
+}) => {
+  await openScreen(
+    page,
+    showcasePath("/items/:nits-fixed/runs"),
+    "注文の一覧を、新しい順に並べる",
+  );
+  const findings = page.getByRole("group", {
+    name: "レビューの指摘2件 すべて修正済み",
+  });
+  const row = findings.getByRole("button", {
+    name: /^同じ時刻の注文の順を、確かめるテストがない.*NITS.*修正済み/s,
+  });
+  const reply = findings.getByText("並べ替えを外すと、このテストは落ちる");
+  await expect(row).toContainText(
+    "スレッドを解決していません（ほかの人の返信があるため）",
+  );
+  await expect(reply).toBeHidden();
+
+  await row.press("Enter");
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(reply).toBeVisible();
+  await expect(
+    findings.getByRole("link", { name: "コメントを開く" }),
+  ).toBeVisible();
+
+  await row.press("Space");
+  await expect(reply).toBeHidden();
 });
 
 test("each launch of the work log names the model that it used and its cost", async ({

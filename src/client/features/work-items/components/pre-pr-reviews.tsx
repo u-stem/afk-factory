@@ -1,6 +1,7 @@
-import { useCallback, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { PrePrReviewRow } from "@/client/features/work-items/components/pre-pr-review-view";
+import { toggled } from "@/client/features/work-items/lib/finding-list";
 import {
   PRE_PR_REVIEW_LABEL,
   type PrePrReviewView,
@@ -17,16 +18,9 @@ function PrePrReviewItem({
 }) {
   const bodyId = useId();
   const [open, setOpen] = useState(false);
-  const [openFindings, setOpenFindings] = useState<ReadonlySet<number>>(
+  const [openFindings, setOpenFindings] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const toggleFinding = useCallback((index: number) => {
-    setOpenFindings((current) => {
-      const next = new Set(current);
-      if (!next.delete(index)) next.add(index);
-      return next;
-    });
-  }, []);
   return (
     <PrePrReviewRow
       review={review}
@@ -35,7 +29,9 @@ function PrePrReviewItem({
       open={open}
       onToggle={() => setOpen((current) => !current)}
       openFindings={openFindings}
-      onToggleFinding={toggleFinding}
+      onToggleFinding={(key) =>
+        setOpenFindings((current) => toggled(current, key))
+      }
     />
   );
 }
