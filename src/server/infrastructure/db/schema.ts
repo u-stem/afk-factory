@@ -2215,3 +2215,15 @@ export const internalErrorSurges = sqliteTable(
       .where(isNull(table.endedAt)),
   ],
 );
+
+// 登録したスマホ。1台につき1行である。外したら、行を消す。
+// 鍵そのものは持たず、ハッシュだけを持つ。DB の退避にも、鍵を残さないためである。
+export const phones = sqliteTable("phones", {
+  id: text("id").primaryKey(),
+  // スマホの側が書いた名前。信頼しない文として扱う。
+  name: text("name").notNull(),
+  keyHash: text("key_hash").notNull().unique("phones_key_hash_unique"),
+  registeredAt: integer("registered_at", { mode: "timestamp_ms" }).notNull(),
+  // 最後に使った時刻。まだ使っていなければ NULL。
+  lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+});

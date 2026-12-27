@@ -1,0 +1,45 @@
+import { desc, eq } from "drizzle-orm";
+
+import type { PhoneStore } from "@/server/application/ports/phone-store";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { phones } from "@/server/infrastructure/db/schema";
+
+/**
+ * SQLite に保存する `PhoneStore` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns 登録したスマホの保存先。
+ */
+export function createSqlitePhoneStore(db: AppDatabase): PhoneStore {
+  return {
+    add(phone) {
+      db.insert(phones).values(phone).run();
+    },
+    list: () =>
+      db
+        .select({
+          id: phones.id,
+          name: phones.name,
+          registeredAt: phones.registeredAt,
+          lastUsedAt: phones.lastUsedAt,
+        })
+        .from(phones)
+        .orderBy(desc(phones.registeredAt), desc(phones.id))
+        .all(),
+    findIdByKeyHash: (keyHash) =>
+      db
+        .select({ id: phones.id })
+        .from(phones)
+        .where(eq(phones.keyHash, keyHash))
+        .get()?.id ?? null,
+    markUsed(id, at) {
+      db.update(phones).set({ lastUsedAt: at }).where(eq(phones.id, id)).run();
+    },
+    remove: (id) =>
+      db
+        .delete(phones)
+        .where(eq(phones.id, id))
+        .returning({ id: phones.id })
+        .all().length > 0,
+  };
+}
