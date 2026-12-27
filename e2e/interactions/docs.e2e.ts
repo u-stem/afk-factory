@@ -11,7 +11,7 @@ import { openScreen } from "./screen";
 test("the sidebar opens the first page and the list of pages moves to another", async ({
   page,
 }) => {
-  await openScreen(page, "/attention", "作業項目");
+  await openScreen(page, "/", "作業項目");
   await page
     .getByRole("navigation", { name: "メイン" })
     .getByRole("link", { name: "ドキュメント" })
@@ -46,7 +46,7 @@ test("a link with a heading opens the page at the heading", async ({
 });
 
 test("the palette opens the docs", async ({ page }) => {
-  await openScreen(page, "/attention", "作業項目");
+  await openScreen(page, "/", "作業項目");
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "検索と操作" });
   await palette.getByRole("combobox").fill("ドキュメント");

@@ -10,7 +10,7 @@ import { expect, test } from "@e2e/fixtures";
 import { openScreen } from "./screen";
 
 test.beforeEach(async ({ page }) => {
-  await openScreen(page, "/attention", "作業項目");
+  await openScreen(page, "/", "作業項目");
 });
 
 test("typing filters the palette and Enter moves to the screen", async ({

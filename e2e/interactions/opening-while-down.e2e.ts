@@ -90,7 +90,7 @@ async function expectWaiting(page: Page) {
 async function openList(page: Page) {
   // 長い待ちを、時計を進めて確かめるため。進めない間は、ふつうに進む。
   await page.clock.install();
-  await page.goto("/auto");
+  await page.goto("/");
   await expect(heading(page)).toHaveText("作業項目");
   const row = page.getByRole("main").locator('a[href^="/items/"]').first();
   await expect(row).toBeVisible();

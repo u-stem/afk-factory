@@ -62,7 +62,7 @@ test("an item added with the recording turned on keeps it, also while the field 
         { repository: DOES_NOT_RECORD, config: "present", recording: false },
       ]),
     );
-  await openScreen(page, `${factory.url}/auto`, "作業項目");
+  await openScreen(page, factory.url, "作業項目");
   const add = page.getByRole("dialog", { name: "作業項目を追加" });
   const edit = page.getByRole("dialog", { name: "作業項目を編集" });
   const fieldOf = (dialog: Locator) =>
@@ -129,7 +129,7 @@ test("an item added with the recording turned on keeps it, also while the field 
   });
 
   await test.step("adding while the field is hidden keeps the value that was turned on", async () => {
-    await openScreen(page, `${factory.url}/auto`, "作業項目");
+    await openScreen(page, factory.url, "作業項目");
     await page.getByRole("button", { name: "項目を追加" }).press("Enter");
     await add.getByRole("textbox", { name: "タイトル" }).fill(HIDDEN);
     await chooseRepository(page, add, RECORDS);

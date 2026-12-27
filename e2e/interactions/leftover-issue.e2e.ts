@@ -26,9 +26,7 @@ const test = pipelineTest({ showcase: true });
 
 const { issue: ISSUE, repository: REPOSITORY } = LEFTOVER_ISSUE_ITEMS.open;
 const NOTICE = "残った元の Issue";
-const SECTION = "元の Issue の確認";
-const TAB = /^終了/;
-const MARK = "元の Issue の確認があります";
+const SECTION = /^要対応/;
 
 function pathOf(factory: IsolatedServer, key: string): string {
   const template = `/items/:${key}/runs`;
@@ -113,14 +111,11 @@ test("closing the issue tells that it is on the way, and the notice leaves once 
   ).toBeVisible();
 });
 
-test("the finished tab leads to the issue, and keeping it takes it off the list", async ({
+test("the list leads to the issue, and keeping it takes it off the list", async ({
   factory,
   page,
 }) => {
   await page.goto(factory.url);
-  const tab = page.getByRole("link", { name: TAB });
-  await expect(tab).toHaveAccessibleName(new RegExp(MARK));
-  await tab.click();
   const section = page.getByRole("region", { name: SECTION });
   await section.getByRole("link", { name: ISSUE.title }).click();
 
@@ -131,7 +126,7 @@ test("the finished tab leads to the issue, and keeping it takes it off the list"
   await expect(
     page.getByRole("heading", { level: 1, name: ISSUE.title }),
   ).toBeFocused();
-  await page.goto(new URL("/done", factory.url).href);
+  await page.goto(factory.url);
   // ほかに残った Issue の行は、消えない。
   await expect(
     section.getByRole("link", {

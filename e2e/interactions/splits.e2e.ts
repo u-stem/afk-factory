@@ -105,7 +105,7 @@ test("a child names its parent by the number, tells its title on focus, and open
 test("a parent that waits for its sub-items opens from the list at the runs, where they are listed", async ({
   page,
 }) => {
-  await openScreen(page, "/auto", "作業項目");
+  await openScreen(page, "/", "作業項目");
   await page
     .getByRole("link", { name: /商品のページに、お客さんのレビューを出す/ })
     .press("Enter");
@@ -137,7 +137,7 @@ test("a parent that waits for its sub-items opens from the list at the runs, whe
 test("a parent that ended opens from the list at the runs too, where its sub-items are listed", async ({
   page,
 }) => {
-  await openScreen(page, "/done", "作業項目");
+  await openScreen(page, "/history", "履歴");
   await page
     .getByRole("link", { name: /注文の履歴を、CSV で書き出せるようにする/ })
     .press("Enter");

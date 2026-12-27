@@ -114,7 +114,7 @@ test("the last sync is the one the server tells when a reload overtakes the answ
       pressed = route;
     },
   );
-  await page.goto("/auto");
+  await page.goto("/");
   const sync = page.getByRole("button", { name: "同期", exact: true });
   await sync.click();
   await expect.poll(() => pressed).toBeDefined();
@@ -169,7 +169,7 @@ test("a notification that could not be shown is tried again on the next reload",
     page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/factory",
     );
-  await page.goto("/auto");
+  await page.goto("/");
   await expect
     .poll(() => page.evaluate(() => window.notifications.refused.length))
     .toBeGreaterThan(0);
