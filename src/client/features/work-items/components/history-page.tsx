@@ -32,6 +32,7 @@ import {
   doneListEnd,
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
+import { usePhoneWidth } from "@/client/hooks/use-phone-width";
 import type { ScreenLink } from "@/client/lib/back-target";
 
 /**
@@ -91,6 +92,8 @@ export function HistoryPage({
     <Page
       back={back}
       title={title}
+      // スマホの幅では、一覧と同じく、上の帯を留める。
+      pinsHeader={usePhoneWidth()}
       // 終わったタスクが1件もなければ、絞っても何も出ない。
       titleEnd={finishedCount > 0 && <WorkFilterButton control={filter} />}
       underTitle={finishedCount > 0 && <WorkFilterChips control={filter} />}

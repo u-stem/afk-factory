@@ -372,7 +372,6 @@ export function AppShell() {
               menuButton={drawerTrigger}
               askButton={askButton}
               asking={assistant.open}
-              onAdd={addWorkItem}
               onAsk={assistant.show}
             />
             <CommandPalette
