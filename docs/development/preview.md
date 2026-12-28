@@ -168,7 +168,9 @@ export default async ({ page }) => {
     .getByRole("textbox", { name: "タイトル" })
     .pressSequentially("カートの合計を直す", { delay: 120 });
   await page.waitForTimeout(LOOK_MS);
-  await page.getByRole("radio", { name: "不具合" }).click();
+  await page.getByRole("button", { name: /^種別/ }).click();
+  await page.waitForTimeout(LOOK_MS);
+  await page.getByRole("menuitemradio", { name: "不具合" }).click();
   await page.waitForTimeout(LOOK_MS);
 };
 ```

@@ -3,35 +3,30 @@ import { useId, useRef } from "react";
 
 import { DiscardButton } from "@/client/components/discard-button";
 import { SaveButton } from "@/client/components/form-feedback";
-import { QuietTooltip } from "@/client/components/quiet-tooltip";
 import { Button } from "@/client/components/ui/button";
 import { Label } from "@/client/components/ui/label";
 import { Switch } from "@/client/components/ui/switch";
 import { ImageFileInput } from "@/client/features/work-items/components/attached-images";
 import { WorkItemDialogMessages } from "@/client/features/work-items/components/work-item-dialog-messages";
 import type { AttachedImages } from "@/client/features/work-items/hooks/use-attached-images";
-import { IMAGE_FIELD_NOTE } from "@/client/features/work-items/lib/image-file";
 import type { WorkItemDialogControls } from "@/client/features/work-items/lib/work-item-dialog-controls";
 
 function AttachButton({ attached }: { attached: AttachedImages }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      {/* 貼り付けか、落とすことでも付けられることと、形式と大きさの上限は、見ただけでは分からないので、ここで伝える。 */}
-      <QuietTooltip content={IMAGE_FIELD_NOTE} enabled side="bottom">
-        <Button
-          ref={attached.buttonRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label="画像を付ける"
-          className="text-muted-foreground"
-          onClick={() => input.current?.click()}
-        >
-          <ImageIcon />
-          画像
-        </Button>
-      </QuietTooltip>
+      <Button
+        ref={attached.buttonRef}
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-label="画像を付ける"
+        className="text-muted-foreground"
+        onClick={() => input.current?.click()}
+      >
+        <ImageIcon />
+        画像
+      </Button>
       <ImageFileInput inputRef={input} attached={attached} />
     </>
   );
