@@ -109,7 +109,7 @@ export function RowStatusLine({
   return (
     // 下の余白は、行の下の余白(8px)と揃える。後に帯が続いても、帯の区切り線に接しないため。
     // 行の高さは、帯と揃える。中の文は `Phrases` を通すので、包む側で `text-pretty` を付ける。
-    <div className="pr-4 pb-2 pl-11 text-[13px] leading-5 text-pretty text-muted-foreground">
+    <div className="pr-4 pb-2 pl-11 text-note leading-5 text-pretty text-muted-foreground">
       {details !== undefined && actions === undefined ? (
         head
       ) : (

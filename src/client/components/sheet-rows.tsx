@@ -20,7 +20,7 @@ export function SheetRows({
       {label !== undefined && (
         <p
           aria-hidden="true"
-          className="px-3 pb-1 text-[13px] text-muted-foreground"
+          className="px-3 pb-1 text-note text-muted-foreground"
         >
           {label}
         </p>

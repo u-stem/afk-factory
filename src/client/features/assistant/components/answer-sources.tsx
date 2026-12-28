@@ -62,7 +62,7 @@ export function AnswerSources({
   );
   if (shown.length === 0) return null;
   return (
-    <div className="mt-3 text-[13px]">
+    <div className="mt-3 text-note">
       <p id={labelId} className="text-xs font-medium text-muted-foreground">
         根拠
       </p>

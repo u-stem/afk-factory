@@ -459,7 +459,7 @@ export function WorkItemImages({
         </ul>
       )}
       {failuresText !== undefined && (
-        <p className="mt-3 text-[13px] text-pretty text-muted-foreground">
+        <p className="mt-3 text-note text-pretty text-muted-foreground">
           <Phrases text={failuresText} />
         </p>
       )}

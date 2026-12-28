@@ -42,7 +42,7 @@ const NONE_VALUE = "なし";
 const LIST_MAX_HEIGHT = "max-h-[17.25rem]";
 
 // 候補の行。スマホの面では、指で押せる高さ(44px)にする。
-const ROW = "gap-2 max-md:min-h-11 max-md:px-3 max-md:text-[15px]";
+const ROW = "gap-2 max-md:min-h-11 max-md:px-3 max-md:text-read";
 
 function LoadingRows() {
   return (

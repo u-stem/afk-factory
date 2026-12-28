@@ -355,7 +355,7 @@ export function RunProgress({ progress }: { progress: StageProgress }) {
         </div>
         <StageRow stages={progress.stages} compact={!fits} />
       </div>
-      <div className="text-[13px]">
+      <div className="text-note">
         <StageSummary progress={progress} showName={!fits} />
       </div>
     </div>

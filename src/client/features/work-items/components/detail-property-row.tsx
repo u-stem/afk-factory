@@ -17,7 +17,7 @@ const PROPERTY_ROW =
  */
 export function PropertyList({ children }: { children: ReactNode }) {
   return (
-    <dl className="-mt-1 grid grid-cols-[5em_minmax(0,1fr)] gap-x-6 text-[13px] in-data-sheet:mt-0 in-data-sheet:text-base">
+    <dl className="-mt-1 grid grid-cols-[5em_minmax(0,1fr)] gap-x-6 text-note in-data-sheet:mt-0 in-data-sheet:text-base">
       {children}
     </dl>
   );

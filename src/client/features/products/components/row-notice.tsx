@@ -40,7 +40,7 @@ export function RowNotice({
       role="group"
       aria-labelledby={`${subjectId} ${titleId}`}
       className={cn(
-        "flex gap-3 border-t border-border px-4 py-3 text-[13px] leading-5 text-pretty",
+        "flex gap-3 border-t border-border px-4 py-3 text-note leading-5 text-pretty",
         NOTICE_SURFACE,
       )}
     >
@@ -86,7 +86,7 @@ export function RowAlert({
     <p
       role="alert"
       className={cn(
-        "pr-4 pl-11 text-[13px] leading-5 text-pretty text-destructive",
+        "pr-4 pl-11 text-note leading-5 text-pretty text-destructive",
         // 帯の下の余白(12px)と、1行の小さな文の下の余白(8px)が、文の上の隙間になる。
         message !== undefined &&
           (afterNotice ? [NOTICE_SURFACE, "pb-3"] : "pb-2"),

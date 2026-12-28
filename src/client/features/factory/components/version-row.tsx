@@ -41,7 +41,7 @@ export function VersionRow({
         <p className="text-sm tabular-nums">{text ?? "不明"}</p>
         <p
           role="status"
-          className="mt-1 text-[13px] text-pretty text-muted-foreground"
+          className="mt-1 text-note text-pretty text-muted-foreground"
         >
           <TextParts parts={display.parts} />
           {display.reason !== null && (

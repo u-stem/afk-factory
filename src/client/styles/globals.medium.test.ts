@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { ACCENT_IDS } from "@/client/lib/accent";
+import { cn } from "@/client/lib/utils";
 
 type Oklch = readonly [lightness: number, chroma: number, hue: number];
 type Rgb = readonly [red: number, green: number, blue: number];
@@ -356,4 +357,26 @@ test("uses the default accent when no attribute is set", () => {
     rule.selectors.includes('[data-accent="blue"]'),
   );
   expect(blue.selectors).toContain(":root");
+});
+
+// 名前を付けた文字の大きさ。@theme で足したものだけで、Tailwind の名前は含まない。
+const TEXT_SIZES = Array.from(
+  css
+    .match(/@theme \{(?<sizes>[^}]*)\}/)
+    ?.groups?.["sizes"]?.matchAll(/--(text-[\w-]+):/g) ?? [],
+  ([, name]) => name ?? "",
+);
+
+describe("text sizes", () => {
+  test("have names of their own", () => {
+    expect(TEXT_SIZES).toContain("text-note");
+  });
+
+  test.each(TEXT_SIZES)("%s stays beside a color", (size) => {
+    expect(cn(size, "text-foreground")).toBe(`${size} text-foreground`);
+  });
+
+  test.each(TEXT_SIZES)("%s takes the place of another size", (size) => {
+    expect(cn("text-sm", size)).toBe(size);
+  });
 });

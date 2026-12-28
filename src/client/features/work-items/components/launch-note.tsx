@@ -18,8 +18,8 @@ export function LaunchNoteView({ note }: { note: LaunchNote }) {
     <p
       className={
         failed
-          ? "flex items-center gap-1.5 text-[13px] text-destructive"
-          : "flex items-center gap-1.5 text-[13px] text-muted-foreground"
+          ? "flex items-center gap-1.5 text-note text-destructive"
+          : "flex items-center gap-1.5 text-note text-muted-foreground"
       }
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />

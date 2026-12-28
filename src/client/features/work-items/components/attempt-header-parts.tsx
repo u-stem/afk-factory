@@ -19,7 +19,7 @@ import { attemptText } from "@/shared/run-labels";
 export function AttemptMeta({ run, now }: { run: Run; now: number }) {
   const [time, cost] = attemptFigures(run, now);
   return (
-    <span className="text-[13px] text-muted-foreground tabular-nums">
+    <span className="text-note text-muted-foreground tabular-nums">
       <time dateTime={run.startedAt} className="whitespace-nowrap">
         {formatDateTime(new Date(run.startedAt), new Date(now))}
       </time>
@@ -40,7 +40,7 @@ export function AttemptPullRequest({
   pullRequest: CurrentPullRequest;
 }) {
   return (
-    <p className="pt-0.5 text-[13px] text-muted-foreground tabular-nums">
+    <p className="pt-0.5 text-note text-muted-foreground tabular-nums">
       <span className="relative z-10">
         <ExternalLink href={pullRequest.url}>
           <Phrases text={`PR #${pullRequest.number}`} />
@@ -63,7 +63,7 @@ export function AttemptReportNote({
   note: Exclude<ReturnType<typeof attemptReportNote>, "continued" | undefined>;
 }) {
   return (
-    <p className="pt-0.5 text-[13px] text-muted-foreground">
+    <p className="pt-0.5 text-note text-muted-foreground">
       {note === "open" ? (
         <Link
           to="/items/$id/result"
@@ -91,7 +91,7 @@ export function AttemptReportNote({
 // - 指定と違うモデルか effort で動いたこと(`attemptModelLine`)。置き場は版の行と同じ
 export function AttemptNote({ text }: { text: string }) {
   return (
-    <p className="pt-0.5 text-[13px] text-muted-foreground">
+    <p className="pt-0.5 text-note text-muted-foreground">
       <Phrases text={text} />
     </p>
   );

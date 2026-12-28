@@ -82,7 +82,7 @@ export function PageTabs({
                   aria-current={selected ? "page" : undefined}
                   data-arrival-focus={arrivalFrom}
                   className={cn(
-                    "group relative inline-flex h-10 items-center text-sm font-medium whitespace-nowrap outline-none transition-colors",
+                    "group relative inline-flex h-10 items-center text-label font-medium whitespace-nowrap outline-none transition-colors",
                     selected
                       ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",

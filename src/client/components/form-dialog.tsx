@@ -127,7 +127,7 @@ function ComposerBar({
       <DialogDescription
         className={
           composer.showsDescription
-            ? "px-5 pt-1 text-[13px] text-pretty"
+            ? "px-5 pt-1 text-note text-pretty"
             : "sr-only"
         }
       >

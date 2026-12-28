@@ -67,7 +67,7 @@ function PageRow({
   return (
     <button type="button" onClick={onPress} className={SHEET_ROW}>
       <span className="shrink-0">{children}</span>
-      <span className="ml-auto min-w-0 truncate text-[15px] text-muted-foreground">
+      <span className="ml-auto min-w-0 truncate text-read text-muted-foreground">
         {text}
       </span>
       <ChevronRightIcon

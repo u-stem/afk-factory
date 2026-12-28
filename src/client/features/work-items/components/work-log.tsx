@@ -115,7 +115,7 @@ type TextEntry = Extract<WorkLogEntry, { kind: "text" | "thinking" }>;
 // エラーで終わった起動の知らせ。色だけで伝えず、アイコンと文字を添える。正常な終わりは何も描かない。
 function ErrorEnd({ at, now }: { at: string | null; now: number }) {
   return (
-    <p className="flex items-center gap-1.5 text-[13px] text-destructive">
+    <p className="flex items-center gap-1.5 text-note text-destructive">
       <CircleXIcon aria-hidden="true" className="size-3.5 shrink-0" />
       <span>{WORK_LOG_TEXTS.endError}</span>
       {at !== null && (
@@ -193,7 +193,7 @@ function Disclosure({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => onToggle(!open)}
-          className="group/row block min-h-[26px] w-full rounded-md px-2 py-[3px] text-left text-[13px] leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent aria-expanded:text-foreground"
+          className="group/row block min-h-[26px] w-full rounded-md px-2 py-[3px] text-left text-note leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent aria-expanded:text-foreground"
         >
           <span className="flex items-center gap-2">
             <Icon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -406,7 +406,7 @@ function Statement({ entry }: { entry: TextEntry }) {
       <RenderGuard
         resetKey={entry.id}
         fallback={
-          <p className={cn("text-[15px] leading-relaxed", PLAIN_TEXT)}>
+          <p className={cn("text-read leading-relaxed", PLAIN_TEXT)}>
             {entry.text}
           </p>
         }
@@ -423,7 +423,7 @@ function Statement({ entry }: { entry: TextEntry }) {
 // 左の縁は、文と同じ。行の高さは、道具の行(`Disclosure` の 26px)にそろえる。
 function LastMessageLink({ itemId }: { itemId: string }) {
   return (
-    <p className="min-h-[26px] py-[3px] text-[13px] leading-5 text-muted-foreground">
+    <p className="min-h-[26px] py-[3px] text-note leading-5 text-muted-foreground">
       <Link
         to="/items/$id/runs"
         params={{ id: itemId }}
@@ -479,7 +479,7 @@ function EntryBody({
         >
           <p
             className={cn(
-              "text-[13px] leading-relaxed text-muted-foreground",
+              "text-note leading-relaxed text-muted-foreground",
               PLAIN_TEXT,
             )}
           >
@@ -648,7 +648,7 @@ function SectionHeader({
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={onToggle}
-        className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
+        className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-note leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
         {/* 名前と時刻は、縮めず、切らない。モデルと effort は、残った幅の箱に入れる。箱に入らないものは、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
         {/* 名前と時刻と印が、見出しの幅に入らないほど狭いときだけ、時刻が次の行へ回る。 */}
@@ -921,14 +921,14 @@ export function WorkLogView({
         />
       )}
       {emptyNotice !== null && (
-        <p className="text-[15px] text-muted-foreground">
+        <p className="text-read text-muted-foreground">
           {emptyNotice === "too_long"
             ? WORK_LOG_TEXTS.tooLong
             : WORK_LOG_TEXTS.empty}
         </p>
       )}
       {showsHeadCutNote({ entryCount: entries.length, headCut }) && (
-        <p className="mb-2 text-[13px] text-muted-foreground">
+        <p className="mb-2 text-note text-muted-foreground">
           {WORK_LOG_TEXTS.headCut}
         </p>
       )}

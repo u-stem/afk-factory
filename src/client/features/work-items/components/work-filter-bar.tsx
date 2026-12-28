@@ -52,7 +52,7 @@ export function WorkFilterButton({ control }: { control: WorkFilterControl }) {
             variant="ghost"
             size="sm"
             className={cn(
-              "-mr-2 shrink-0 px-2 text-[13px] font-normal has-[>svg]:px-2 max-md:h-11 max-md:text-[15px] md:mt-0.5",
+              "-mr-2 shrink-0 px-2 text-note font-normal has-[>svg]:px-2 max-md:h-11 max-md:text-read md:mt-0.5",
               narrowed
                 ? "text-primary-text hover:text-primary-text"
                 : "text-muted-foreground hover:text-foreground",
@@ -81,7 +81,7 @@ export function WorkFilterButton({ control }: { control: WorkFilterControl }) {
 }
 
 const CHIP =
-  "inline-flex h-7 max-w-full min-w-0 items-center rounded-md border text-[13px] max-md:h-9 max-md:rounded-lg max-md:text-[15px]";
+  "inline-flex h-7 max-w-full min-w-0 items-center rounded-md border text-note max-md:h-9 max-md:rounded-lg max-md:text-read";
 
 // 条件の札の、押すと値を変える所。
 function ChipButton({
@@ -167,7 +167,7 @@ function TextAction({
       size="sm"
       {...props}
       className={cn(
-        "h-7 px-2 text-[13px] font-normal max-md:h-9 max-md:text-[15px]",
+        "h-7 px-2 text-note font-normal max-md:h-9 max-md:text-read",
         main
           ? "text-primary-text hover:text-primary-text"
           : "text-muted-foreground",
@@ -237,7 +237,7 @@ export function WorkFilterChips({ control }: { control: WorkFilterControl }) {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 gap-1 px-2 text-[13px] font-normal text-muted-foreground has-[>svg]:px-2 max-md:h-9 max-md:text-[15px]"
+                  className="h-7 gap-1 px-2 text-note font-normal text-muted-foreground has-[>svg]:px-2 max-md:h-9 max-md:text-read"
                 >
                   <PlusIcon aria-hidden="true" className="size-3.5" />
                   条件

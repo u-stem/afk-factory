@@ -31,11 +31,11 @@ function Invitation({
         <p>
           <Phrases text="スマホのカメラで読んでください。" />
         </p>
-        <p className="pt-1 text-[13px] text-pretty text-muted-foreground">
+        <p className="pt-1 text-note text-pretty text-muted-foreground">
           <Phrases text="先に、スマホにも Tailscale のアプリを入れて、同じアカウントでログインしておきます。" />
         </p>
         {/* 残りは分ごとに替わるので、読み上げない。 */}
-        <p aria-live="off" className="pt-1 text-[13px] text-muted-foreground">
+        <p aria-live="off" className="pt-1 text-note text-muted-foreground">
           {closesInText(remainingMs)}
         </p>
       </div>
@@ -55,7 +55,7 @@ function Requests({
     <ul className="space-y-6">
       {requests.map(({ id, name, number }) => (
         <li key={id}>
-          <p className="text-[13px] break-words text-muted-foreground">
+          <p className="text-note break-words text-muted-foreground">
             「{name}」が登録を求めています
           </p>
           <p className="text-4xl leading-snug font-semibold tracking-[0.14em] tabular-nums">

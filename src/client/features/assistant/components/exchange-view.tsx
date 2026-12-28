@@ -34,7 +34,7 @@ function OutcomeLine({
   const note = outcomeNote(outcome, new Date());
   if (note === null) return null;
   return (
-    <div className="mt-2 flex flex-col items-start gap-2 text-[13px] text-muted-foreground">
+    <div className="mt-2 flex flex-col items-start gap-2 text-note text-muted-foreground">
       <p className="text-pretty">
         <Phrases text={note.text} />
       </p>

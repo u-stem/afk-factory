@@ -66,7 +66,7 @@ export function AuditTreatmentSelect({
         size="sm"
         aria-label={`案 #${number} の扱い`}
         data-audit-treatment={number}
-        className={cn("w-[8.5rem] text-[13px]", bold && "font-medium")}
+        className={cn("w-[8.5rem] text-note", bold && "font-medium")}
       >
         <SelectValue>
           <TreatmentOption treatment={value} />
@@ -74,7 +74,7 @@ export function AuditTreatmentSelect({
       </SelectTrigger>
       <SelectContent align="end">
         {AUDIT_TREATMENTS.map((treatment) => (
-          <SelectItem key={treatment} value={treatment} className="text-[13px]">
+          <SelectItem key={treatment} value={treatment} className="text-note">
             <TreatmentOption treatment={treatment} />
           </SelectItem>
         ))}

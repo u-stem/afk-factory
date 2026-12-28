@@ -78,7 +78,7 @@ function RecordedVideo({
   const { video, reload, reloaded } = useRecordingVideo(itemId, runId, headSha);
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-note text-muted-foreground">
         {RECORDING_LABEL} ·{" "}
         <code className="font-mono">{shortSha(headSha)}</code>
       </p>
@@ -124,7 +124,7 @@ export function RunRecording({
 }) {
   if (recording.outcome === "not_recorded") {
     return (
-      <p className="text-[13px] text-pretty text-muted-foreground">
+      <p className="text-note text-pretty text-muted-foreground">
         <Phrases text={recordingReasonText(recording.reason)} />
       </p>
     );

@@ -32,7 +32,7 @@ function AddButton({ number }: { number: number }) {
       variant="ghost"
       size="xs"
       className={cn(
-        "relative w-[8.5rem] justify-start px-3 text-[13px] font-normal text-muted-foreground hover:text-foreground",
+        "relative w-[8.5rem] justify-start px-3 text-note font-normal text-muted-foreground hover:text-foreground",
         // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
         "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground",
         MOTION_BUTTON_TRANSITION,
@@ -82,7 +82,7 @@ export function AuditProposalWorkItem({
         <p
           className={cn(
             COLUMN_CLASS_NAME,
-            "flex h-6 items-baseline gap-x-2 text-[13px]",
+            "flex h-6 items-baseline gap-x-2 text-note",
           )}
         >
           <Link

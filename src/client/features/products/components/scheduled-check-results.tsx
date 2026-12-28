@@ -25,7 +25,7 @@ export function ScheduledCheckResults({
     <AnimatePresence initial={false}>
       {setting !== null && (
         <m.div
-          className="-mt-2 min-w-0 overflow-clip text-[13px] [overflow-clip-margin:4px]"
+          className="-mt-2 min-w-0 overflow-clip text-note [overflow-clip-margin:4px]"
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}

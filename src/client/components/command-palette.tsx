@@ -275,7 +275,11 @@ export function CommandPalette({
           filter={paletteFilter}
           className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
         >
-          <CommandInput placeholder="操作や画面、ドキュメント、タスクを検索…" />
+          <CommandInput
+            placeholder="操作や画面、ドキュメント、タスクを検索…"
+            // 狭い幅で収まらない案内の文を、途中で切れたままにしない。
+            className="text-ellipsis"
+          />
           <PaletteWorkItemList search={searchWorkItems} onSelect={goToWorkItem}>
             {/* 開いてすぐ Enter で追加できるよう、操作を先頭に置く。 */}
             <CommandGroup heading="操作">

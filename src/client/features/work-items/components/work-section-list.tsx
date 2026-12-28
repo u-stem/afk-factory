@@ -76,7 +76,7 @@ export function WorkSectionList({
                       data-arrival-focus={
                         router.buildLocation(history).pathname
                       }
-                      className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-sm text-[12.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-sm text-row-note text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                       履歴を見る
                       <ChevronRightIcon

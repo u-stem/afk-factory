@@ -202,7 +202,7 @@ function FieldRow({
     <>
       {FILTER_FIELD_LABELS[field]}
       {condition !== undefined && (
-        <span className="ml-auto max-w-32 truncate pl-3 text-[13px] text-muted-foreground">
+        <span className="ml-auto max-w-32 truncate pl-3 text-note text-muted-foreground">
           {conditionText(condition, control.products, new Date()).value}
         </span>
       )}

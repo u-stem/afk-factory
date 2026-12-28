@@ -233,7 +233,7 @@ function AwayPanel({
           <m.p
             variants={PART}
             className={cn(
-              "mt-4 max-w-md text-[13px] text-pretty",
+              "mt-4 max-w-md text-note text-pretty",
               note.tone === "action"
                 ? "text-foreground"
                 : "text-muted-foreground",

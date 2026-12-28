@@ -172,7 +172,7 @@ export function FactoryNotice({ factory }: { factory: Factory | null }) {
                 as="p"
                 swapKey={line.text}
                 className={cn(
-                  "min-h-9 px-3 py-2 text-center text-[13px] leading-5 text-balance",
+                  "min-h-9 px-3 py-2 text-center text-note leading-5 text-balance",
                   TONE_TEXT_CLASS[line.tone],
                 )}
               >

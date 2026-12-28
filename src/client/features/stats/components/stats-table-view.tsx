@@ -41,7 +41,7 @@ export function StatsTableView({ table }: { table: StatsTable }) {
       {/* 見出しの行は、上の余白を、下の余白より広く取る。最後の行の下の余白だけを詰める(`tbody` の中に限る)。見出しの字が、最初の行の線に付かないようにするため。 */}
       {/* 行の間の線は、セルに引く。`border-collapse` では、横にスクロールしたとき、名前の列の線が置いていかれる。 */}
       {/* 列の幅は、列ごとに決める(`table-fixed`)。同じ種類の表が、列の位置をそろえる。幅の合計より狭い所では、箱の中で横にスクロールする。 */}
-      <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums [&_tbody_tr:last-child>*]:pb-0">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-label tabular-nums [&_tbody_tr:last-child>*]:pb-0">
         <colgroup>
           <col className={LABEL_WIDTH[table.labelWidth]} />
           {table.columns.map((column) => (

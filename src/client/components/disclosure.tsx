@@ -42,7 +42,7 @@ export function DisclosureButton({
       onClick={onToggle}
       {...rest}
       className={cn(
-        "-ml-2 flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "-ml-2 flex h-8 items-center gap-1 rounded-md px-2 text-note font-medium text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
         className,
       )}
     >

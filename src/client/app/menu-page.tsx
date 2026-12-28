@@ -210,7 +210,7 @@ export function MenuPage({
           <ScreenRow screen="docs" />
         </MenuGroup>
         {serverVersion !== null && (
-          <p className="text-center text-[13px] text-muted-foreground tabular-nums">
+          <p className="text-center text-note text-muted-foreground tabular-nums">
             AFK Factory {serverVersion}
           </p>
         )}

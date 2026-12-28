@@ -47,11 +47,11 @@ function NoticeBody({
             <Phrases text={notice.title} />
           </span>
         </p>
-        <p className="mt-1 ml-6.5 text-[13px] text-muted-foreground text-pretty">
+        <p className="mt-1 ml-6.5 text-note text-muted-foreground text-pretty">
           <Phrases text={notice.detail} />
         </p>
         {notice.body !== undefined && (
-          <div className="mt-3 ml-6.5 text-[13px] leading-5">{notice.body}</div>
+          <div className="mt-3 ml-6.5 text-note leading-5">{notice.body}</div>
         )}
         {notice.action !== undefined && (
           <div className="mt-3 ml-6.5">{notice.action(present)}</div>

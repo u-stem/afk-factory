@@ -70,7 +70,7 @@ export function DetailToolbar({
           asChild
           variant="ghost"
           size="sm"
-          className={cn("text-[13px]", MOTION_BUTTON_TRANSITION)}
+          className={cn("text-note", MOTION_BUTTON_TRANSITION)}
         >
           <m.button type="button" onClick={onEdit} {...tapMotion(reduceMotion)}>
             <PencilIcon className="size-3.5 text-muted-foreground" />

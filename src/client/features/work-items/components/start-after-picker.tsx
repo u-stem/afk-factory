@@ -76,7 +76,7 @@ function TimeInput({
         }}
       />
       {locked && (
-        <p id={noteId} className="text-[13px] text-muted-foreground">
+        <p id={noteId} className="text-note text-muted-foreground">
           先に日を選択
         </p>
       )}

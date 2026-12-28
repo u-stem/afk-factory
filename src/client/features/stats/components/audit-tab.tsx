@@ -30,7 +30,7 @@ export function AuditTab({
     >
       <DetailRows rows={model.counts.rows} />
       {model.emptyText !== undefined && (
-        <p className="pt-3 text-[13px] text-pretty text-muted-foreground">
+        <p className="pt-3 text-note text-pretty text-muted-foreground">
           <Phrases text={model.emptyText} />
         </p>
       )}

@@ -72,7 +72,7 @@ import { progressNoteOf } from "@/shared/run-labels";
 // 説明のタブの本文。タブの名前が「説明」なので、見出しは付けない。
 function Description({ source }: { source: string }) {
   return source === "" ? (
-    <p className="text-[15px] text-muted-foreground">説明はありません。</p>
+    <p className="text-read text-muted-foreground">説明はありません。</p>
   ) : (
     <MarkdownBody source={source} />
   );

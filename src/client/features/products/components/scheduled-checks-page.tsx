@@ -52,7 +52,7 @@ function RowGroup({
       <BelowFieldReveal show={!empty}>
         <h2
           id={headingId}
-          className="pt-9 text-[13px] font-semibold text-muted-foreground"
+          className="pt-9 text-note font-semibold text-muted-foreground"
         >
           {heading}
         </h2>
@@ -72,10 +72,10 @@ function RegistrationGuide({ none }: { none: boolean }) {
       </p>
       <p>
         リポジトリの{" "}
-        <code className="font-mono text-[13px] wrap-anywhere">
+        <code className="font-mono text-note wrap-anywhere">
           .afk-factory/config.json
         </code>{" "}
-        の <code className="font-mono text-[13px]">scheduledChecks</code>{" "}
+        の <code className="font-mono text-note">scheduledChecks</code>{" "}
         に書くと、ここに出ます。
       </p>
       <p>

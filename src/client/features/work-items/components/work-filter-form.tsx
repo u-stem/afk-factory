@@ -276,7 +276,7 @@ function NameForm({
           />
         </div>
         <FieldError id={errorId} message={messages.field} />
-        <div className="text-[13px]">
+        <div className="text-note">
           <FormAlert message={messages.form} failures={state.failures} />
         </div>
       </div>

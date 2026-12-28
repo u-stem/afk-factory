@@ -20,7 +20,7 @@ import { ATTRIBUTE_LABELS, KIND_LABELS } from "@/shared/work-item-labels";
 import { workItemRef } from "@/shared/work-item-ref";
 
 const CHIP =
-  "inline-flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-sm font-medium whitespace-nowrap tabular-nums";
+  "inline-flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-label font-medium whitespace-nowrap tabular-nums";
 
 // 押せる札は、見た目の上下へ 6px ずつ、指で押せる範囲を広げる(44px)。
 const PRESSABLE =

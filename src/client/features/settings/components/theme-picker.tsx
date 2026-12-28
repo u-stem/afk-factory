@@ -62,7 +62,7 @@ export function ThemePicker({ labelledBy }: { labelledBy: string }) {
               <CheckIcon className="size-3" strokeWidth={3} />
             </m.span>
           </span>
-          <span className="mt-2.5 block text-center text-[13px] text-muted-foreground group-data-[state=checked]:font-semibold group-data-[state=checked]:text-foreground">
+          <span className="mt-2.5 block text-center text-note text-muted-foreground group-data-[state=checked]:font-semibold group-data-[state=checked]:text-foreground">
             {label}
           </span>
         </RadioGroupItem>

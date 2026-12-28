@@ -21,7 +21,7 @@ export function FailureBody({ failure }: { failure: AttemptFailure }) {
         </p>
       )}
       {check !== null && (
-        <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-note">
           <dt className="text-muted-foreground">通らなかった検証</dt>
           <dd className="min-w-0">
             <code className="rounded-sm bg-muted px-1.5 py-0.5 font-mono break-all">
@@ -31,7 +31,7 @@ export function FailureBody({ failure }: { failure: AttemptFailure }) {
         </dl>
       )}
       {output === "no_output" && (
-        <p className="text-[13px] text-pretty text-muted-foreground">
+        <p className="text-note text-pretty text-muted-foreground">
           <Phrases text="検証は何も出力しませんでした。" />
         </p>
       )}
@@ -56,7 +56,7 @@ export function StopMessageLink({
   runId: string;
 }) {
   return (
-    <p className="text-[13px] text-muted-foreground">
+    <p className="text-note text-muted-foreground">
       <Link
         to="/items/$id/log"
         params={{ id: itemId }}

@@ -82,7 +82,7 @@ export function StageLimitsRow({
           ))}
         </ul>
         {total !== undefined && (
-          <p className="mt-5 text-[13px] text-pretty text-muted-foreground tabular-nums">
+          <p className="mt-5 text-note text-pretty text-muted-foreground tabular-nums">
             <Phrases text={total} />
           </p>
         )}
@@ -113,7 +113,7 @@ function StageLimitForm({
   );
   return (
     <>
-      <h4 id={titleId} className="mb-2 text-[13px] font-medium">
+      <h4 id={titleId} className="mb-2 text-note font-medium">
         {LIMITED_STAGE_LABELS[stage]}
       </h4>
       <NumberSettingForm<StageLimitKey>
@@ -134,7 +134,7 @@ function StageLimitForm({
         onTexts={onTexts}
       >
         {/* 欄の説明(aria-describedby)には入れない。欄に移るたびに、数字を長く読み上げないため。 */}
-        <p className="pt-2 text-[13px] text-pretty text-muted-foreground tabular-nums">
+        <p className="pt-2 text-note text-pretty text-muted-foreground tabular-nums">
           <Phrases text={usage} />
         </p>
       </NumberSettingForm>

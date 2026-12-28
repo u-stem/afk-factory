@@ -51,7 +51,7 @@ export function OutlineList({
               aria-current={isCurrent ? "location" : undefined}
               onClick={() => onSelect(item.id)}
               className={cn(
-                "relative flex w-full min-w-0 rounded-sm py-1 pr-1 text-left text-[13px]/5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                "relative flex w-full min-w-0 rounded-sm py-1 pr-1 text-left text-note/5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 "before:absolute before:inset-y-1 before:-left-3 before:w-0.5 before:rounded-full",
                 item.level === 2 && "pl-3",
                 item.level === 1 && !nested && "font-medium",
@@ -92,7 +92,7 @@ export function Outline({
   const labelId = useId();
   return (
     <div className={className}>
-      <p id={labelId} className="text-[13px] text-muted-foreground">
+      <p id={labelId} className="text-note text-muted-foreground">
         目次
       </p>
       <nav aria-labelledby={labelId} className="mt-1 pl-3">

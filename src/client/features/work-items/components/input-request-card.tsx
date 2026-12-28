@@ -42,7 +42,7 @@ type InputRequest = NonNullable<WorkItemDetail["inputRequest"]>;
 // パスは `/` の後でだけ折り、枠より長い1つの塊だけを途中で折る(`PathText`)。
 function Code({ children }: { children: string }) {
   return (
-    <code className="font-mono text-[13px] wrap-anywhere">
+    <code className="font-mono text-note wrap-anywhere">
       <PathText text={children} />
     </code>
   );
@@ -168,10 +168,10 @@ function Facts({
       aria-labelledby={headingId}
       className="mt-5 border-t border-border pt-4"
     >
-      <h3 id={headingId} className="text-[13px] font-medium">
+      <h3 id={headingId} className="text-note font-medium">
         {INPUT_REQUEST_TEXTS.factsHeading}
       </h3>
-      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] max-sm:grid-cols-1 max-sm:gap-y-0">
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-note max-sm:grid-cols-1 max-sm:gap-y-0">
         {rows.map((row, index) => (
           <div key={row.label} className="contents">
             <dt
@@ -198,14 +198,14 @@ function LastMessage({ stop }: { stop: InputRequest }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h3 id={headingId} className="text-[13px] font-medium">
+      <h3 id={headingId} className="text-note font-medium">
         {INPUT_REQUEST_TEXTS.messageHeading}
       </h3>
       <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
         <Phrases text={INPUT_REQUEST_TEXTS.messageNote} />
       </p>
       {stop.agentMessage === null ? (
-        <p className="mt-2 text-[13px] text-muted-foreground text-pretty">
+        <p className="mt-2 text-note text-muted-foreground text-pretty">
           <Phrases text={INPUT_REQUEST_TEXTS.messageGone} />
         </p>
       ) : (
@@ -377,7 +377,7 @@ function Answered({ stop }: { stop: InputRequest }) {
   const hasNote = stop.note !== null && stop.note.trim() !== "";
   return (
     <div className="mt-6">
-      <p className="text-[13px] text-pretty">
+      <p className="text-note text-pretty">
         <Phrases text={answeredText(stop.note)} />
       </p>
       {hasNote && (
@@ -385,7 +385,7 @@ function Answered({ stop }: { stop: InputRequest }) {
           <p className="text-xs text-muted-foreground">
             {INPUT_REQUEST_TEXTS.noteHeading}
           </p>
-          <p className="mt-0.5 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+          <p className="mt-0.5 text-note leading-relaxed text-pretty whitespace-pre-wrap">
             <Phrases text={stop.note ?? ""} />
           </p>
         </div>

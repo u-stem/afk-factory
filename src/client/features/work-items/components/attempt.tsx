@@ -278,7 +278,7 @@ export function Attempt({
                 <StateSwap
                   as="p"
                   swapKey={pausedRunHint(run, continuationHold)}
-                  className="text-[13px] text-pretty text-muted-foreground"
+                  className="text-note text-pretty text-muted-foreground"
                 >
                   <Phrases text={pausedRunHint(run, continuationHold)} />
                 </StateSwap>
@@ -286,7 +286,7 @@ export function Attempt({
             )}
             {restartsFromBeginning(run) && (
               <BodyPart key="canceled">
-                <p className="text-[13px] text-pretty text-muted-foreground">
+                <p className="text-note text-pretty text-muted-foreground">
                   <Phrases text="やり直すと新しい回として最初から進めます。" />
                 </p>
               </BodyPart>

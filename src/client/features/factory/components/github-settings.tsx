@@ -121,7 +121,7 @@ function ReviewPostingRows({ factory }: { factory: Factory }) {
               ))}
             </SelectContent>
           </Select>
-          <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
+          <p className="mt-2 text-note text-pretty text-muted-foreground">
             <Phrases text={draftDescription ?? ""} />
           </p>
         </div>

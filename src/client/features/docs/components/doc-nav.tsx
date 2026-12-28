@@ -78,7 +78,7 @@ export function DocNav({
           {/* 見出しの要素にはしない。ページの題(h1)より前に、段の低い見出しが並ぶのを避けるため。 */}
           <p
             id={`${id}-${index}`}
-            className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground"
+            className="px-2.5 pb-1.5 text-note font-medium text-muted-foreground"
           >
             {chapter.title}
           </p>

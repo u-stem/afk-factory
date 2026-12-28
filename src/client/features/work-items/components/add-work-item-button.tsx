@@ -21,7 +21,7 @@ export function AddWorkItemButton() {
     <Button
       asChild
       size="sm"
-      className={cn("text-[13px]", ROUND_ON_PHONE, MOTION_BUTTON_TRANSITION)}
+      className={cn("text-note", ROUND_ON_PHONE, MOTION_BUTTON_TRANSITION)}
     >
       <m.button
         type="button"

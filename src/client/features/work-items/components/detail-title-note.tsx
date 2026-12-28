@@ -94,7 +94,7 @@ export function DetailTitleNote({
   now: number;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-note text-muted-foreground">
       <ItemPath item={item} />
       <StatusBadge
         status={item.status}

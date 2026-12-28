@@ -130,7 +130,7 @@ export function RequestChangesDialog({
         // 上限ではなく、静かな添え書き。知らせの帯と同じ控えめなトークンにする。
         <div
           role="note"
-          className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-[13px]"
+          className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-note"
         >
           <InfoIcon
             aria-hidden="true"

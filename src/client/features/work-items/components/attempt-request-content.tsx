@@ -159,7 +159,7 @@ export function RequestContent({
             return (
               <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
                 {words !== null && <EntrySource words={words} />}
-                <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+                <p className="text-note leading-relaxed text-pretty whitespace-pre-wrap">
                   <Phrases text={entryText(entry)} />
                 </p>
                 {entry.reply !== null && <EntryReply reply={entry.reply} />}
@@ -199,7 +199,7 @@ export function HumanNote({
       <p id={labelId} className="text-xs text-muted-foreground">
         {heading}
       </p>
-      <p className="mt-1 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+      <p className="mt-1 text-note leading-relaxed text-pretty whitespace-pre-wrap">
         <Phrases text={note} />
       </p>
     </div>

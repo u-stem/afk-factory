@@ -80,7 +80,7 @@ export function DataLocationRow({
           amount={text.workspace.amount}
           path={text.workspace.path}
         />
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-note text-muted-foreground">
           ディスクの空き <span className="tabular-nums">{text.free}</span>
         </p>
       </div>

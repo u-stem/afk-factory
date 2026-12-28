@@ -25,7 +25,7 @@ export function ProductSettingsLink({ productId }: { productId: string }) {
       asChild
       variant="ghost"
       size="sm"
-      className={cn("text-[13px]", ROUND_ON_PHONE, MOTION_BUTTON_TRANSITION)}
+      className={cn("text-note", ROUND_ON_PHONE, MOTION_BUTTON_TRANSITION)}
     >
       <MotionLink
         to="/products/$id/settings"

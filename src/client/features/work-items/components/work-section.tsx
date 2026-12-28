@@ -163,7 +163,7 @@ export function WorkSection({
       className={cn(!shared.reordering && "overflow-clip")}
     >
       <div className="pt-7">
-        <div className="flex items-center gap-2.5 pb-2 text-[13px]">
+        <div className="flex items-center gap-2.5 pb-2 text-note">
           <h2 id={headingId} className="flex shrink-0 font-semibold">
             {folds ? (
               <button
@@ -190,7 +190,7 @@ export function WorkSection({
           </h2>
           {/* 見出しの名前に混ざらないよう、h2 の外に置く。 */}
           {note !== undefined && (
-            <p className="min-w-0 text-[12.5px] text-muted-foreground">
+            <p className="min-w-0 text-row-note text-muted-foreground">
               <Phrases text={note} />
             </p>
           )}

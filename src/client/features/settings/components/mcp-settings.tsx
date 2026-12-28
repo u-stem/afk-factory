@@ -67,7 +67,7 @@ export function McpSettings() {
             ))}
           </SelectContent>
         </Select>
-        <p className="pt-2 text-[13px] text-pretty text-muted-foreground">
+        <p className="pt-2 text-note text-pretty text-muted-foreground">
           <TextParts parts={entry.where} />
         </p>
         {/* エージェントを替えたら、箱ごと作り直す。「コピーしました」の読み上げを、前のエージェントのまま残さないため。 */}
@@ -77,7 +77,7 @@ export function McpSettings() {
           copyText={copyable.code}
           className="pt-2"
         />
-        <p className="pt-2 text-[13px] text-pretty text-muted-foreground">
+        <p className="pt-2 text-note text-pretty text-muted-foreground">
           <TextParts parts={[MASKED_NOTE, ...entry.replace]} />
         </p>
       </div>
