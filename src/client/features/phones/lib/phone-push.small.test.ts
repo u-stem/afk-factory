@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { SaveTargetResult } from "@/client/features/phones/api/phone-notifications-api";
 import {
   createPhonePushSwitch,
+  PUSH_CHECK_INTERVAL_MS,
   type PushEntry,
   pushUnavailableReason,
 } from "@/client/features/phones/lib/phone-push";
@@ -19,11 +20,20 @@ function setUp(
     saved?: SaveTargetResult;
     /** 今ある受け取りを作った鍵。null は、ブラウザが鍵を教えないこと。省くと、受け取りがない。 */
     current?: readonly number[] | null;
+    wanted?: boolean;
     noEntry?: boolean;
     refuses?: boolean;
     malformed?: boolean;
   } = {},
 ) {
+  const state = {
+    now: 1_000_000,
+    wanted: options.wanted ?? false,
+    saved: options.saved ?? "ok",
+    key: options.key === undefined ? KEY : options.key,
+    whileSaving: async () => {},
+    whileClearing: async () => {},
+  };
   const log: string[] = [];
   const subscriptionOf = (
     name: string,
@@ -57,46 +67,78 @@ function setUp(
   };
   const toggle = createPhonePushSwitch({
     entry: async () => (options.noEntry === true ? null : entry),
-    fetchKey: async () => (options.key === undefined ? KEY : options.key),
+    fetchKey: async () => state.key,
     save: async ({ endpoint, p256dh, auth }, trial) => {
-      log.push(
-        `save ${endpoint.split("/").at(-1)} ${p256dh} ${auth} trial:${trial}`,
-      );
-      return options.saved ?? "ok";
+      const name = endpoint.split("/").at(-1);
+      log.push(`save ${name} ${p256dh} ${auth} trial:${trial}`);
+      await state.whileSaving();
+      return state.saved;
     },
     clear: async () => {
       log.push("clear");
+      await state.whileClearing();
     },
+    wanted: {
+      getSnapshot: () => state.wanted,
+      set: (next) => {
+        state.wanted = next;
+      },
+    },
+    now: () => state.now,
   });
-  return { toggle, log };
+  return { toggle, log, state };
 }
+
+const granted = async () => "granted" as const;
 
 describe("turning the notifications on", () => {
   test("makes an address with the key of the Mac and asks for a trial", async () => {
-    const { toggle, log } = setUp();
-    const failure = await toggle.turnOn();
+    const { toggle, log, state } = setUp();
+    const failure = await toggle.turnOn(granted);
 
-    expect([failure, log]).toEqual([
+    expect([failure, state.wanted, log]).toEqual([
       null,
+      true,
       [`subscribe ${KEY_BYTES.join(",")}`, "save new public auth trial:true"],
     ]);
+  });
+
+  // 待ってから求めると、iPhone が確認を出さない。
+  test("asks the phone at once, within the press", () => {
+    let asked = false;
+    void setUp().toggle.turnOn(async () => {
+      asked = true;
+      return "blocked";
+    });
+
+    expect(asked).toBe(true);
+  });
+
+  test("does nothing more when the phone does not allow it", async () => {
+    const { toggle, log, state } = setUp();
+    const failure = await toggle.turnOn(async () => "blocked");
+
+    expect([failure, state.wanted, log]).toEqual(["blocked", false, []]);
   });
 
   test.each(["undelivered", "refused", "unreachable"] as const)(
     "takes everything back when the Mac answers %s",
     async (saved) => {
-      const { toggle, log } = setUp({ saved });
-      const failure = await toggle.turnOn();
+      const { toggle, log, state } = setUp({ saved });
+      const failure = await toggle.turnOn(granted);
 
-      expect([failure, log.slice(-2)]).toEqual([
+      expect([failure, state.wanted, log.slice(-2)]).toEqual([
         saved,
+        false,
         ["clear", "unsubscribe new"],
       ]);
     },
   );
 
   test("tells when the Mac does not give its key", async () => {
-    expect(await setUp({ key: null }).toggle.turnOn()).toBe("unreachable");
+    expect(await setUp({ key: null }).toggle.turnOn(granted)).toBe(
+      "unreachable",
+    );
   });
 
   test.each([
@@ -104,67 +146,30 @@ describe("turning the notifications on", () => {
     ["refuses to receive them", { refuses: true }],
     ["gives an address without keys", { malformed: true }],
   ])("tells when the browser %s", async (_case, options) => {
-    expect(await setUp(options).toggle.turnOn()).toBe("unsupported");
-  });
-});
-
-describe("opening the app again", () => {
-  test("sends the same address without a trial", async () => {
-    const { toggle, log } = setUp({ current: KEY_BYTES });
-    await toggle.renew();
-
-    expect(log).toEqual(["save old public auth trial:false"]);
-  });
-
-  test("makes a new address when the old one vanished", async () => {
-    const { toggle, log } = setUp();
-    await toggle.renew();
-
-    expect(log).toEqual([
-      `subscribe ${KEY_BYTES.join(",")}`,
-      "save new public auth trial:false",
-    ]);
-  });
-
-  test("makes a new address when the key of the Mac changed", async () => {
-    const { toggle, log } = setUp({ current: KEY_BYTES, key: OTHER_KEY });
-    await toggle.renew();
-
-    expect(log).toEqual([
-      "unsubscribe old",
-      "subscribe 0,0,0",
-      "save new public auth trial:false",
-    ]);
-  });
-
-  test("keeps the address when the browser does not tell its key", async () => {
-    const { toggle, log } = setUp({ current: null });
-    await toggle.renew();
-
-    expect(log).toEqual(["save old public auth trial:false"]);
-  });
-
-  test("keeps the address when the Mac cannot be reached", async () => {
-    const { toggle, log } = setUp({
-      current: KEY_BYTES,
-      saved: "unreachable",
-    });
-    await toggle.renew();
-
-    expect(log).toEqual(["save old public auth trial:false"]);
+    expect(await setUp(options).toggle.turnOn(granted)).toBe("failed");
   });
 });
 
 describe("turning the notifications off", () => {
-  test("tells the Mac first, then drops the address", async () => {
-    const { toggle, log } = setUp({ current: KEY_BYTES });
+  test("tells the Mac and drops the address", async () => {
+    const { toggle, log, state } = setUp({ current: KEY_BYTES, wanted: true });
     await toggle.turnOff();
 
-    expect(log).toEqual(["clear", "unsubscribe old"]);
+    expect([state.wanted, log]).toEqual([false, ["clear", "unsubscribe old"]]);
+  });
+
+  test("drops the address without waiting for a Mac that sleeps", () => {
+    const { toggle, log, state } = setUp({ current: KEY_BYTES, wanted: true });
+    state.whileClearing = () => new Promise(() => undefined);
+    void toggle.turnOff();
+
+    return expect(
+      Bun.sleep(1).then(() => log.includes("unsubscribe old")),
+    ).resolves.toBe(true);
   });
 
   test("tells the Mac even when the browser has no address", async () => {
-    const { toggle, log } = setUp({ noEntry: true });
+    const { toggle, log } = setUp({ noEntry: true, wanted: true });
     await toggle.turnOff();
 
     expect(log).toEqual(["clear"]);
@@ -178,9 +183,142 @@ describe("turning the notifications off", () => {
       fetchKey: async () => KEY,
       save: async () => "ok",
       clear: async () => undefined,
+      wanted: { getSnapshot: () => true, set: () => undefined },
+      now: () => 0,
     });
 
     expect(await toggle.turnOff()).toBeUndefined();
+  });
+});
+
+describe("while the switch is changing", () => {
+  test("shows the wished value, and tells when it starts and ends", async () => {
+    const { toggle } = setUp();
+    const seen: (boolean | null)[] = [];
+    const stop = toggle.subscribe(() => seen.push(toggle.changing()));
+    await toggle.turnOn(granted);
+    stop();
+    await toggle.turnOff();
+
+    expect(seen).toEqual([true, null]);
+  });
+
+  test("takes no other press", async () => {
+    const { toggle, log, state } = setUp();
+    const second: unknown[] = [];
+    state.whileSaving = async () => {
+      second.push(await toggle.turnOn(granted));
+      await toggle.turnOff();
+    };
+    await toggle.turnOn(granted);
+
+    expect([second, state.wanted, log.length]).toEqual([[null], true, 2]);
+  });
+
+  // 許可の確認を出すと、画面が一度隠れて、前に出たことになる。
+  test("the address that is being made is not taken for a leftover", async () => {
+    const { toggle, log } = setUp({ current: KEY_BYTES });
+    await toggle.turnOn(async () => {
+      await toggle.check(true);
+      return "granted";
+    });
+
+    expect(log).toEqual(["save old public auth trial:true"]);
+  });
+});
+
+describe("opening the app again with the notifications on", () => {
+  test("sends the same address without a trial", async () => {
+    const { toggle, log } = setUp({ current: KEY_BYTES, wanted: true });
+    const lost = await toggle.check(true);
+
+    expect([lost, log]).toEqual([false, ["save old public auth trial:false"]]);
+  });
+
+  test("makes a new address when the old one vanished", async () => {
+    const { toggle, log } = setUp({ wanted: true });
+    await toggle.check(true);
+
+    expect(log).toEqual([
+      `subscribe ${KEY_BYTES.join(",")}`,
+      "save new public auth trial:false",
+    ]);
+  });
+
+  test("makes a new address when the key of the Mac changed", async () => {
+    const { toggle, log } = setUp({
+      current: KEY_BYTES,
+      key: OTHER_KEY,
+      wanted: true,
+    });
+    await toggle.check(true);
+
+    expect(log).toEqual([
+      "unsubscribe old",
+      "subscribe 0,0,0",
+      "save new public auth trial:false",
+    ]);
+  });
+
+  test("keeps the address when the browser does not tell its key", async () => {
+    const { toggle, log } = setUp({ current: null, wanted: true });
+    await toggle.check(true);
+
+    expect(log).toEqual(["save old public auth trial:false"]);
+  });
+
+  test("does not check again within the hour", async () => {
+    const { toggle, log, state } = setUp({ current: KEY_BYTES, wanted: true });
+    await toggle.check(true);
+    state.now += PUSH_CHECK_INTERVAL_MS - 1;
+    await toggle.check(true);
+    const early = log.length;
+    state.now += 1;
+    await toggle.check(true);
+
+    expect([early, log.length]).toEqual([1, 2]);
+  });
+
+  test("tries again at the next opening when the Mac could not be reached", async () => {
+    const { toggle, log, state } = setUp({
+      current: KEY_BYTES,
+      saved: "unreachable",
+      wanted: true,
+    });
+    const lost = await toggle.check(true);
+    await toggle.check(true);
+
+    expect([lost, state.wanted, log.length]).toEqual([false, true, 2]);
+  });
+
+  test("does not touch anything while the phone does not allow them", async () => {
+    const { toggle, log, state } = setUp({ wanted: true });
+    await toggle.check(false);
+
+    expect([state.wanted, log]).toEqual([true, []]);
+  });
+
+  test("turns them off and says so when no address can be made", async () => {
+    const { toggle, log, state } = setUp({ refuses: true, wanted: true });
+    const lost = await toggle.check(true);
+
+    expect([lost, state.wanted, log]).toEqual([true, false, ["clear"]]);
+  });
+});
+
+describe("opening the app again with the notifications off", () => {
+  test("drops an address that was left behind", async () => {
+    const { toggle, log } = setUp({ current: KEY_BYTES });
+    const lost = await toggle.check(true);
+
+    expect([lost, log]).toEqual([false, ["unsubscribe old", "clear"]]);
+  });
+
+  test("does not ask the Mac when nothing was left behind", async () => {
+    const { toggle, log } = setUp();
+    await toggle.check(true);
+
+    expect(log).toEqual([]);
   });
 });
 
@@ -199,7 +337,7 @@ describe("pushUnavailableReason", () => {
     [
       "a tab of an iPhone",
       { supported: false, apple: true, permission: "denied" },
-      "ホーム画面に足したアプリから開くと、入れられます。",
+      "iOS 16.4 以降で、ホーム画面に足したアプリから開くと、入れられます。",
     ],
     [
       "another browser without notifications",

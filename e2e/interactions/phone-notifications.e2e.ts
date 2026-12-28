@@ -22,15 +22,31 @@ const LABEL = "このスマホで通知を受け取る";
 
 type Saved = { readonly endpoint: string; readonly trial: boolean };
 
-// 端末の許可と、受け取りを作る口を、偽物に替える。受け取りは、読み込み直しても残る。
+// 端末の許可、通知の出し入れ、受け取りを作る口を、偽物に替える。偽物の様子は、読み込み直しても残る。
 async function fakePushManager(phone: Page): Promise<void> {
   const receiver = createECDH("prime256v1");
   receiver.generateKeys();
   await phone.addInitScript((p256dh) => {
     // 画面のないブラウザでは、許可を与えても、いつも拒否と答えるため。
     Object.defineProperty(Notification, "permission", {
-      get: () => "granted",
+      get: () => localStorage.getItem("fake-permission") ?? "default",
     });
+    Notification.requestPermission = async () => {
+      // 押した操作の中でなければ、iPhone は確認を出さない。
+      const { isActive } = navigator.userActivation;
+      localStorage.setItem("fake-permission", isActive ? "granted" : "denied");
+      return isActive ? "granted" : "denied";
+    };
+    // Mac の画面なら、見ていないとみなして、通知を出す。スマホでは、画面から出してはいけない。
+    document.hasFocus = () => false;
+    ServiceWorkerRegistration.prototype.showNotification = async (title) => {
+      localStorage.setItem("fake-shown", title);
+    };
+    ServiceWorkerRegistration.prototype.getNotifications = async () => {
+      const settled = new Notification("解けた通知", { tag: "settled" });
+      settled.close = () => localStorage.setItem("fake-closed", "yes");
+      return [settled];
+    };
     const stored = () => {
       const [name, key] = (localStorage.getItem("fake-push") ?? "").split(" ");
       if (name === undefined || key === undefined) return null;
@@ -132,6 +148,14 @@ test("a phone turns its notifications on, keeps them after a reload and turns th
         .toEqual([{ endpoint: "device-2", trial: false }]);
     });
 
+    await test.step("the open screen shows nothing itself, and closes what is settled", async () => {
+      const stored = (name: string) =>
+        phone.evaluate((key) => localStorage.getItem(key), name);
+      await expect.poll(() => stored("notifications-handled")).not.toBeNull();
+      await expect.poll(() => stored("fake-closed")).toBe("yes");
+      expect(await stored("fake-shown")).toBeNull();
+    });
+
     await test.step("an address that vanished is made again", async () => {
       await phone.evaluate(() => localStorage.removeItem("fake-push"));
       await open();
@@ -149,9 +173,9 @@ test("a phone turns its notifications on, keeps them after a reload and turns th
       await toggle.click();
       expect((await cleared).status()).toBe(204);
       await expect(toggle).not.toBeChecked();
-      await open();
-      await expect(toggle).not.toBeChecked();
-      expect(saves).toHaveLength(4);
+      expect(
+        await phone.evaluate(() => localStorage.getItem("fake-push")),
+      ).toBeNull();
     });
   } finally {
     await close();

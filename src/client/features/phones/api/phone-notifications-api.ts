@@ -6,6 +6,11 @@ import { noBody } from "@/shared/response-reading";
 const notifications =
   createApiClient<PhoneNotificationsAppType>().api.phone.notifications;
 
+// Mac がスリープしていると、答えが来ないまま待ち続ける。待っている間は入切を受けないので、短く区切る。
+const TIMEOUT_MS = 10 * 1000;
+
+const limited = () => ({ init: { signal: AbortSignal.timeout(TIMEOUT_MS) } });
+
 /** このスマホの、通知の送り先。ブラウザが作る。 */
 export type PushTarget = {
   readonly endpoint: string;
@@ -26,7 +31,7 @@ export type SaveTargetResult = "ok" | "undelivered" | "refused" | "unreachable";
  * @returns 公開鍵(base64url)。読めなければ null。
  */
 export async function fetchPushKey(): Promise<string | null> {
-  const result = await settle(notifications.$get(), {
+  const result = await settle(notifications.$get({}, limited()), {
     200: ({ publicKey }) => ({ ok: true, publicKey }) as const,
   });
   return result.ok ? result.publicKey : null;
@@ -37,13 +42,14 @@ export async function fetchPushKey(): Promise<string | null> {
  *
  * @param target 送り先。
  * @param trial 届くかを見てもらう通知を、すぐに1つ送ってもらうか。
+ * @returns 届けた結果。試しの通知を頼まなければ、`undelivered` にはならない。
  */
 export async function savePushTarget(
   target: PushTarget,
   trial: boolean,
 ): Promise<SaveTargetResult> {
   const result = await settle(
-    notifications.$put({ json: { ...target, trial } }),
+    notifications.$put({ json: { ...target, trial } }, limited()),
     {
       200: ({ delivered }) => ({ ok: true, delivered }) as const,
       400: noBody({ ok: false, reason: "refused" } as const),
@@ -55,5 +61,5 @@ export async function savePushTarget(
 
 /** このスマホの送り先を、Mac から消す。失敗しても例外は投げない。消せなくても、送り先が使えなくなれば、Mac が消す。 */
 export async function clearPushTarget(): Promise<void> {
-  await notifications.$delete().catch(() => undefined);
+  await notifications.$delete({}, limited()).catch(() => undefined);
 }

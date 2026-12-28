@@ -148,7 +148,11 @@ function looking(away: boolean): boolean {
   });
 }
 
-/** このブラウザでの、通知の入切。ほかのタブが変えたときも、描き直す。 */
+/**
+ * このブラウザでの、通知の入切。ほかのタブが変えたときも、描き直す。
+ *
+ * @returns 利用者が選んだ入切。許可が外れているかは、含まない。
+ */
 export function useNotificationsPreference(): boolean {
   return useSyncExternalStore(
     subscribePreference,
@@ -156,7 +160,11 @@ export function useNotificationsPreference(): boolean {
   );
 }
 
-/** ブラウザの許可。ブラウザの設定で変えたときも、描き直す。通知の API がなければ `denied`。 */
+/**
+ * 通知の、ブラウザの許可。ブラウザの設定で変えたときも、描き直す。
+ *
+ * @returns 今の許可。通知の API がなければ `denied`。
+ */
 export function useNotificationPermission(): NotificationPermission {
   return useSyncExternalStore(subscribePermission, readPermission);
 }

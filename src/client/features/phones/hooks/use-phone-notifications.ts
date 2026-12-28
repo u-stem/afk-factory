@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@/client/features/phones/api/phone-notifications-api";
 import {
   createPhonePushSwitch,
+  PUSH_LOST_TEXT,
   type PushEntry,
   pushUnavailableReason,
   TURN_ON_FAILURE_TEXTS,
@@ -33,9 +34,6 @@ declare global {
   }
 }
 
-// 開いたままのアプリが前に出たときに、受け取りを確かめ直すまでの間隔(ミリ秒)。
-const RENEW_INTERVAL_MS = 60 * 60 * 1000;
-
 async function pushEntry(): Promise<PushEntry | null> {
   if (window.pushManager !== undefined) return window.pushManager;
   const registration = await notificationWorker.get();
@@ -47,36 +45,29 @@ const phonePush = createPhonePushSwitch({
   fetchKey: fetchPushKey,
   save: savePushTarget,
   clear: clearPushTarget,
+  wanted: notificationsPreference,
+  now: Date.now,
 });
 
-function isOn(): boolean {
-  return notificationsEffective({
-    preference: notificationsPreference.getSnapshot(),
-    supported: notificationsSupported(),
-    permission: notificationsSupported() ? Notification.permission : "denied",
-  });
-}
-
 /**
- * スマホの画面を開くたびに、通知の受け取りが残っているかを確かめ、なくなっていれば作り直す。アプリの枠で1回だけ呼ぶ。
+ * スマホの画面を開くたびに、通知の入切と、受け取りの実態を合わせる。アプリの枠で1回だけ呼ぶ。
  *
- * iPhone は、受け取りを知らせずに消すことがある。消えたことは、開いたときにしか分からない。
+ * 決め方は `createPhonePushSwitch` の `check` にある。
  *
  * @param onPhone スマホの画面か。Mac の画面では、何もしない。
  */
-export function useRenewPhoneNotifications(onPhone: boolean): void {
+export function useCheckPhoneNotifications(onPhone: boolean): void {
   useEffect(() => {
-    if (!onPhone) return undefined;
-    let last = Number.NEGATIVE_INFINITY;
-    const renew = () => {
-      if (document.visibilityState !== "visible" || !isOn()) return;
-      if (Date.now() - last < RENEW_INTERVAL_MS) return;
-      last = Date.now();
-      void phonePush.renew();
+    if (!onPhone || !notificationsSupported()) return undefined;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      const lost = await phonePush.check(Notification.permission === "granted");
+      if (lost) notifyError(PUSH_LOST_TEXT);
     };
-    renew();
-    document.addEventListener("visibilitychange", renew);
-    return () => document.removeEventListener("visibilitychange", renew);
+    void check();
+    const onVisible = () => void check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [onPhone]);
 }
 
@@ -90,26 +81,18 @@ type PhoneNotificationsSwitch = SwitchState & {
  * このスマホの通知の入切を扱う。設定の画面の行が使う。
  *
  * 入れるときは、端末の許可を求め、Mac に送り先を届けて、試しの通知を1つ送ってもらう。
- * 許可の確認は、押した操作の中で、待たずに呼ぶ。待つと、iPhone が確認を出さない。
  * どこかで失敗したら、切に戻して、理由をトーストで伝える。
  *
- * @returns 入切。終わるまでは、押した値を見せ、次の押下を受けない。
+ * @returns 入切。終わるまでは、押した値を見せ、次の押下を受けない。画面を離れて戻っても同じである。
  */
 export function usePhoneNotifications(): PhoneNotificationsSwitch {
   const wanted = useNotificationsPreference();
   const permission = useNotificationPermission();
-  const [changing, setChanging] = useState<boolean | null>(null);
+  const changing = useSyncExternalStore(
+    phonePush.subscribe,
+    phonePush.changing,
+  );
   const supported = notificationsSupported();
-
-  async function turnOn(): Promise<void> {
-    const allowed = await requestNotifications({
-      permission: () => Notification.permission,
-      request: () => Notification.requestPermission(),
-    });
-    const failure = allowed === "granted" ? await phonePush.turnOn() : allowed;
-    if (failure === null) notificationsPreference.set(true);
-    else notifyError(TURN_ON_FAILURE_TEXTS[failure]);
-  }
 
   return {
     checked:
@@ -121,15 +104,15 @@ export function usePhoneNotifications(): PhoneNotificationsSwitch {
       permission,
     }),
     setChecked: async (next) => {
-      if (changing !== null) return;
-      setChanging(next);
-      if (next) {
-        await turnOn();
-      } else {
-        notificationsPreference.set(false);
-        await phonePush.turnOff();
-      }
-      setChanging(null);
+      if (!next) return phonePush.turnOff();
+      const failure = await phonePush.turnOn(() =>
+        requestNotifications({
+          permission: () => Notification.permission,
+          request: () => Notification.requestPermission(),
+        }),
+      );
+      if (failure !== null) notifyError(TURN_ON_FAILURE_TEXTS[failure]);
+      return undefined;
     },
   };
 }
