@@ -1,13 +1,14 @@
 // 右下のアシスタントのボタンと枠を避けて、トーストを置く場所を決める。
 //
 // 大きさは、ボタンと枠の Tailwind のクラス(`features/assistant/components/`)と揃える。
-// ボタンは 48px の丸で、右下から 24px(狭い幅は 16px)に置く。枠は 400px の幅で、ボタンと同じ右端に置く。
+// ボタンは 48px の丸で、右下から 24px に置く。枠は 400px の幅で、ボタンと同じ右端に置く。
+// スマホの幅では、ボタンの代わりに、下の帯(`components/bottom-bar.tsx`)を避ける。
 
 /**
  * トーストの置き場所。
  *
  * - `default`: ボタンを出さない画面。sonner の既定のまま
- * - `above-button`: ボタンのすぐ上
+ * - `above-button`: ボタンか、スマホの下の帯の、すぐ上
  * - `beside-panel`: 枠を開いている間。枠の左
  * - `top`: 枠を開いていて、左に並べる幅がないとき。画面の上
  */
@@ -36,10 +37,10 @@ export function toastPlaceOf(state: {
   return state.roomBeside ? "beside-panel" : "top";
 }
 
-// ボタンの上端(端から 24px か 16px の余白に、ボタンの 48px)との間に、12px を空ける。
+// ボタンの上端(端から 24px の余白に、ボタンの 48px)との間に、12px を空ける。
 const ABOVE_BUTTON = { bottom: 84, right: 24, top: 24, left: 24 } as const;
 const ABOVE_BUTTON_NARROW = {
-  bottom: 76,
+  bottom: "calc(var(--bottom-bar-space) + 0.75rem)",
   right: 16,
   top: 16,
   left: 16,

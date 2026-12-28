@@ -23,6 +23,7 @@ import { isDismissKey } from "@/client/features/assistant/lib/keys";
  * 画面の決まりの SSOT は docs/ui/assistant.md にある。
  *
  * @param panel 枠の開閉(`useAssistantPanel`)。
+ * @param narrowButton 狭い幅で、右下のボタンの代わりに枠を開くボタン。アプリの下の帯が持つ。
  * @param hidden ボタンも枠も出さないか(離席の幕の間)。会話は残る。
  * @param path 見ている画面のパス。まだ解決していなければ undefined。
  * @param isOverUsage 利用の枠が、新しく着手しない使用率に達しているかを答える関数。
@@ -31,6 +32,7 @@ import { isDismissKey } from "@/client/features/assistant/lib/keys";
  */
 export function Assistant({
   panel,
+  narrowButton,
   hidden,
   path,
   isOverUsage,
@@ -38,6 +40,7 @@ export function Assistant({
   busy,
 }: {
   panel: AssistantPanelControl;
+  narrowButton: RefObject<HTMLButtonElement | null>;
   hidden: boolean;
   path: string | undefined;
   isOverUsage: (now: Date) => boolean;
@@ -52,12 +55,13 @@ export function Assistant({
   const focusedRequest = useRef(0);
   const { open, show, hide, focusRequest } = panel;
 
-  // 枠の中の操作で閉じたら、ボタンへフォーカスを戻す。狭い幅のボタンは、閉じた描画の後に見えるので、ここで移す。
+  // 枠の中の操作で閉じたら、出ているほうのボタンへフォーカスを戻す。狭い幅のボタンは、閉じた描画の後に見えるので、ここで移す。
   useEffect(() => {
     if (open || !returnsFocus.current) return;
     returnsFocus.current = false;
-    button.current?.focus();
-  }, [open]);
+    const wide = button.current;
+    (wide?.checkVisibility() ? wide : narrowButton.current)?.focus();
+  }, [open, narrowButton]);
 
   const { conversation } = chat;
   const working = losesOnReload({ open, draft, conversation });

@@ -126,6 +126,7 @@ src/client/hooks/use-seeded-add-dialog.ts
 src/client/hooks/use-shared-dialog.ts
 src/client/hooks/use-spoken-result.ts
 src/client/hooks/use-stale-data.ts
+src/client/hooks/use-stay-on.ts
 src/client/hooks/use-theme.ts
 src/client/hooks/use-visual-viewport.ts
 src/client/lib/draft-storage.ts

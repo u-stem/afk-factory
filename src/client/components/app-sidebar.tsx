@@ -48,10 +48,10 @@ import {
 import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { isPlainClick } from "@/client/lib/click";
+import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
+import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
-import { staysOnList } from "@/client/lib/list-paths";
-import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
+import { isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
@@ -61,10 +61,7 @@ import {
 } from "@/client/lib/motion";
 import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { SCHEDULED_CHECKS_PATH } from "@/client/lib/scheduled-checks-path";
-import {
-  decideBrandFocus,
-  decideDrawerCloseFocus,
-} from "@/client/lib/sidebar-focus";
+import { decideBrandFocus } from "@/client/lib/sidebar-focus";
 import { staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
@@ -89,44 +86,6 @@ const item: Variants = {
 
 // 押下の反応を付けるため、TanStack の Link を motion の要素で作る。
 const MotionLink = createLink(m.a);
-
-/**
- * タブを持つ画面へ移るリンクの、押したときの扱い。すでにその画面のどれかのタブにいるときは、動かさない。
- *
- * その画面への行き先は、タブを決める前の根である。
- * 押して根へ移ると、開くタブが替わるか、同じタブへ置き換わって、履歴に同じ画面が重なるため。
- * 統計では、開いているタブと期間も失われる。
- * 別の画面へ移るのを待っている間に押したときは、動かして、その移動を取り消す。
- * 新しいタブで開くクリックなど、修飾キーつきは、ブラウザに任せる。
- *
- * @param stays 開いている画面(解決済み。読み込みが済んでいなければ undefined)と、移る先として待っている画面のパスから、動かさないかを決める関数。
- */
-function useStayOn(
-  stays: (resolved: string | undefined, target: string) => boolean,
-) {
-  // 読み込みの間は、開いている画面は解決済みの位置、移る先は今の位置になる。
-  const { resolved, target } = useRouterState({
-    select: (state) => ({
-      resolved: state.resolvedLocation?.pathname,
-      target: state.location.pathname,
-    }),
-    structuralSharing: true,
-  });
-  return (event: MouseEvent<HTMLAnchorElement>) => {
-    if (isPlainClick(event) && stays(resolved, target)) {
-      event.preventDefault();
-    }
-  };
-}
-
-/**
- * 一覧へ移るリンクの、押したときの扱い。すでにその一覧にいるときは、動かさない(`staysOnList`)。
- *
- * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
- */
-function useStayOnList(base: string) {
-  return useStayOn((resolved, target) => staysOnList(resolved, target, base));
-}
 
 function Reveal({
   className,
@@ -260,9 +219,10 @@ function CommandPaletteButton() {
             >
               <SearchIcon />
               <SidebarLabel>検索と操作</SidebarLabel>
+              {/* スマホの幅では、キーボードがないので出さない。 */}
               <Shortcut
                 letter="k"
-                className="ml-auto group-data-[collapsible=icon]:hidden"
+                className="ml-auto group-data-[collapsible=icon]:hidden max-md:hidden"
               />
             </m.button>
           </SidebarMenuButton>
@@ -689,11 +649,13 @@ function ProductsSection({
 }
 
 /**
- * アプリのサイドバー。スマホの幅では、引き出しになる。
+ * アプリのサイドバー。スマホの幅では、下の帯の「メニュー」が開く、下からの引き出しになる。
+ *
+ * 引き出しには、下の帯にある「作業項目」と「改善案」を並べない。同じ行き先を2か所に置かないためである。
  *
  * プロダクトの一覧と、追加と読み直しの関数は、app が渡す。サイドバーは機能を import できないため。
  *
- * @param drawerTrigger 引き出しを開くボタン(本文の上端の帯の「サイドバーを開く」)。
+ * @param drawerTrigger 引き出しを開くボタン(下の帯の「メニュー」)。
  *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
  * @param awayRow フッターの先頭に置く、「離席する」の行。
@@ -719,7 +681,7 @@ export function AppSidebar({
   onAddProduct: () => void;
   onRetryProducts: () => void;
 }) {
-  const { openMobile, setOpenMobile } = useSidebar();
+  const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const router = useRouter();
   // 引き出しを開いたときのパス。閉じ終えたときのパスと比べ、画面を移ったせいで閉じたかを見分ける。
   const openedPath = useRef("");
@@ -740,14 +702,11 @@ export function AppSidebar({
   // 動きの途中で移すと、まだ aria-hidden の帯にあるボタンは読み上げられないため、ここで移す。
   const returnFocusAfterDrawer = (event: Event) => {
     event.preventDefault();
-    const trigger = drawerTrigger.current;
-    const focus = decideDrawerCloseFocus({
-      openedPath: openedPath.current,
-      closedPath: window.location.pathname,
-      openButtonShown: trigger?.checkVisibility() ?? false,
-    });
-    if (focus === "open-button") trigger?.focus();
-    if (focus === "heading") focusMainHeading();
+    // 画面を移ったせいで閉じたら、移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
+    if (movedToAnotherScreen(openedPath.current, window.location.pathname)) {
+      return;
+    }
+    drawerTrigger.current?.focus();
   };
 
   return (
@@ -755,12 +714,16 @@ export function AppSidebar({
       variant="inset"
       collapsible="icon"
       onCloseAutoFocus={returnFocusAfterDrawer}
+      mobileTitle="メニュー"
+      // ノッチのあるスマホを横にしたとき、ノッチの裏に入らないようにする。
+      className="left-[env(safe-area-inset-left)]"
     >
       <m.nav
         aria-label="メイン"
-        className="flex h-full flex-col"
+        className="flex flex-col md:h-full"
         variants={container}
-        initial="hidden"
+        // 引き出しは、全体がせり上がって現れるので、中身を順に出さない。
+        initial={isMobile ? false : "hidden"}
         animate="visible"
       >
         <SidebarHeader>
@@ -774,15 +737,19 @@ export function AppSidebar({
         <SidebarContent>
           {/* 「作業項目」「統計」「改善案」「定期の確認」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
-            <Reveal>
-              <WorkItemsLink />
-            </Reveal>
+            {!isMobile && (
+              <Reveal>
+                <WorkItemsLink />
+              </Reveal>
+            )}
             <Reveal>
               <StatsLink />
             </Reveal>
-            <Reveal>
-              <ProposalsLink />
-            </Reveal>
+            {!isMobile && (
+              <Reveal>
+                <ProposalsLink />
+              </Reveal>
+            )}
             <Reveal>
               <ScheduledChecksLink />
             </Reveal>

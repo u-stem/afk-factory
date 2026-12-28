@@ -24,10 +24,10 @@ describe("toasterPlacement", () => {
     expect(toasterPlacement("default")).toEqual({});
   });
 
-  test("lifts the toasts above the button", () => {
+  test("lifts the toasts above the button and the bar of the phone", () => {
     expect(toasterPlacement("above-button")).toMatchObject({
       offset: { bottom: 84 },
-      mobileOffset: { bottom: 76 },
+      mobileOffset: { bottom: "calc(var(--bottom-bar-space) + 0.75rem)" },
     });
   });
 

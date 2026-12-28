@@ -14,13 +14,26 @@
     overscroll-behavior: none;
     /* 留まる上の帯の、画面の上端からの位置。開いたときの位置と同じにし、流し始めても帯が動かないようにする。 */
     /* スマホの幅では、本文の領域が画面の端まで広がるので 0。 */
-    --header-top: 0px;
+    --header-top: env(safe-area-inset-top);
+    /* スマホの下の帯(`bottom-bar.tsx`)の高さと、画面の下端からの余白。ホームの線のある iPhone では、線に重ならない高さまで上げる。 */
+    --bottom-bar-height: 3.625rem;
+    --bottom-bar-inset: max(
+      0.875rem,
+      calc(env(safe-area-inset-bottom) - 0.5rem)
+    );
+    /* 下の帯が、画面の下端からふさぐ高さ。本文の下の余白、トースト、決める操作の帯、キーボードで選んだ要素が、これを避ける。 */
+    --bottom-bar-space: calc(
+      var(--bottom-bar-height) + var(--bottom-bar-inset)
+    );
+    scroll-padding-bottom: calc(var(--bottom-bar-space) + 0.5rem);
   }
 
-  /* 広い幅では、本文の領域の上の余白(`SidebarInset` の `m-2`)と枠線(1px)の下。 */
+  /* 広い幅では、本文の領域の上の余白(`SidebarInset` の `m-2`)と枠線(1px)の下。下の帯は出ない。 */
   @media (width >= 48rem) {
     :root {
       --header-top: calc(0.5rem + 1px);
+      --bottom-bar-space: 0px;
+      scroll-padding-bottom: auto;
     }
   }
 
@@ -179,18 +192,28 @@ html[data-reordering] * {
 @media (height >= 40rem) {
   [data-decision-bar] {
     position: sticky;
-    bottom: 0;
+    bottom: var(--bottom-bar-space);
     container-type: scroll-state;
   }
 
   /* キーボードで選んだ要素を、帯の裏に隠さない。上の帯の `scroll-padding-top` と同じ考え方で、高さは部品が測る。 */
   :root:has([data-decision-bar]) {
-    scroll-padding-bottom: calc(var(--decision-bar-height, 0px) + 0.5rem);
+    scroll-padding-bottom: calc(
+      var(--decision-bar-height, 0px) + var(--bottom-bar-space) + 0.5rem
+    );
   }
 
   /* 帯の中では、その余白を打ち消す。打ち消さないと、帯のボタンにフォーカスが入るたびに、読んでいた場所が動く。 */
   [data-decision-bar] * {
-    scroll-margin-bottom: calc(-1 * (var(--decision-bar-height, 0px) + 0.5rem));
+    scroll-margin-bottom: calc(
+      -1 * (var(--decision-bar-height, 0px) + var(--bottom-bar-space) + 0.5rem)
+    );
+  }
+
+  /* スマホでは、帯の下に、下の帯との隙間ができる。文書の切れ端が見えないよう、隙間を地の色で埋める。 */
+  :root:has([data-decision-bar]) [data-bottom-bar]::before {
+    top: 0;
+    background: var(--background);
   }
 
   /* 文書が帯の下で切れている間だけ、境の線を引く。節の終わりに収まったら消し、文書とひと続きに見せる。 */

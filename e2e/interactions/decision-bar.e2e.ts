@@ -1,7 +1,7 @@
 /**
  * 人が決める節(要件と設計の確認、ワークフローの変更)のボタンが、節を読んでいる間、窓の下端に留まることを確かめる。
  *
- * 留まる帯に隠れて困るもの(キーボードで選んだ要素)と、帯に重なって困るもの(右下のアシスタントのボタン)も確かめる。
+ * 留まる帯に隠れて困るもの(キーボードで選んだ要素)と、帯に重なって困るもの(右下のアシスタントのボタン、スマホの下の帯)も確かめる。
  * サーバーの状態は変えないので、承認のボタンは押さない。
  * 決まりの SSOT は docs/ui/detail.md の「決める操作の帯」にある。
  */
@@ -144,23 +144,46 @@ test("a short window keeps its height for the document", async ({ page }) => {
   await expect(button).not.toBeInViewport();
 });
 
-// 320px は、対応するいちばん狭い幅。360px と 800px は、帯の右を空けなければ、1行に並んだボタンの端がアシスタントのボタンに届く幅である。
-for (const width of [320, 360, 390, 800]) {
-  test(`no action of the bar runs under the assistant's button at ${width}px`, async ({
+// 800px は、帯の右を空けなければ、1行に並んだボタンの端がアシスタントのボタンに届く幅である。
+test("no action of the bar runs under the assistant's button", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 844 });
+  await openSection(page, DESIGN_GATE);
+  const assistant = await page
+    .getByRole("button", { name: "アシスタントに聞く" })
+    .boundingBox();
+  const actions = bar(page).getByRole("button");
+  await expect(actions).toHaveCount(3);
+  await expect(actions.first()).toBeInViewport({ ratio: 1 });
+
+  const rights = await actions.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().right),
+  );
+  expect(Math.max(...rights)).toBeLessThanOrEqual(assistant?.x ?? 0);
+});
+
+// 320px は、対応するいちばん狭い幅。
+for (const width of [320, 390]) {
+  test(`the bar stays above the bar of the phone at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await openSection(page, DESIGN_GATE);
-    const assistant = await page
-      .getByRole("button", { name: "アシスタントに聞く" })
-      .boundingBox();
     const actions = bar(page).getByRole("button");
     await expect(actions).toHaveCount(3);
-    await expect(actions.first()).toBeInViewport({ ratio: 1 });
+    await expect(actions.last()).toBeInViewport({ ratio: 1 });
 
-    const rights = await actions.evaluateAll((elements) =>
-      elements.map((element) => element.getBoundingClientRect().right),
+    const phoneBar = page
+      .getByRole("navigation", { name: "メイン" })
+      .getByRole("list");
+    // 狭いと題が何行にもなり、開いたときは節の始まりが低い。節を読んでいる所まで流す。
+    await page.evaluate(() =>
+      window.scrollTo({ top: 300, behavior: "instant" }),
     );
-    expect(Math.max(...rights)).toBeLessThanOrEqual(assistant?.x ?? 0);
+    // 画面は、下から滑って現れる。止まるまで待つ。
+    const gap = async () =>
+      (await edgesOf(phoneBar)).top - (await edgesOf(bar(page))).bottom;
+    await expect.poll(gap).toBeCloseTo(0, 0);
   });
 }

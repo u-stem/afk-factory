@@ -42,12 +42,13 @@ export function DecisionBar({ children }: { children: ReactNode }) {
 /**
  * `DecisionBar` のボタンの並び。幅が足りなければ折り返す。
  *
- * 狭い幅では、右を空ける。窓の下端に留まっている間、右下のアシスタントのボタンの裏に、操作が入らないようにするため。
+ * サイドバーで本文が狭くなる幅では、右を空ける。窓の下端に留まっている間、右下のアシスタントのボタンの裏に、操作が入らないようにするため。
+ * スマホの幅では空けない。右下のボタンがなく、帯ごと、下の帯の上に留まるためである。
  * 空ける幅は、アシスタントのボタンの大きさと位置(`assistant-button.tsx`)に合わせる。
  */
 export function DecisionActions({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 max-lg:pr-12">
+    <div className="flex flex-wrap items-center gap-2 md:max-lg:pr-12">
       {children}
     </div>
   );

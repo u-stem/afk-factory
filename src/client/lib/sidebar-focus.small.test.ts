@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  decideBrandFocus,
-  decideDrawerCloseFocus,
-} from "@/client/lib/sidebar-focus";
+import { decideBrandFocus } from "@/client/lib/sidebar-focus";
 
 describe("decideBrandFocus", () => {
   test.each<[string, boolean, boolean]>([
@@ -33,37 +30,5 @@ describe("decideBrandFocus", () => {
         focusLost: true,
       }),
     ).toBe("close");
-  });
-});
-
-describe("decideDrawerCloseFocus", () => {
-  test("leaves focus to the arrival rule when the drawer closed on another screen", () => {
-    expect(
-      decideDrawerCloseFocus({
-        openedPath: "/",
-        closedPath: "/settings",
-        openButtonShown: true,
-      }),
-    ).toBe("keep");
-  });
-
-  test("focuses the open button when the drawer closed on the same screen", () => {
-    expect(
-      decideDrawerCloseFocus({
-        openedPath: "/",
-        closedPath: "/",
-        openButtonShown: true,
-      }),
-    ).toBe("open-button");
-  });
-
-  test("focuses the heading when the screen has no open button", () => {
-    expect(
-      decideDrawerCloseFocus({
-        openedPath: "/items/a",
-        closedPath: "/items/a",
-        openButtonShown: false,
-      }),
-    ).toBe("heading");
   });
 });
