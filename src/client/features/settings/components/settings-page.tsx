@@ -50,7 +50,7 @@ export function SettingsPage({
     <Page
       title="設定"
       tabs={
-        !onPhone && (
+        onPhone ? undefined : (
           <PageTabs
             label="設定のページ"
             tabs={SETTINGS_VIEWS.map((each) => ({

@@ -116,7 +116,7 @@ test("a phone is not offered what only the Mac may change", async ({
         phone.getByRole("navigation", { name: "設定のページ" }),
       ).toHaveCount(0);
       await expect(main.getByText(/ほかの設定を変えられるのは/)).toBeVisible();
-      await expect(main.getByText("データの場所")).toHaveCount(0);
+      await expect(main.getByText(/更新/)).toHaveCount(0);
       for (const name of ["agent", "github", "notifications", "mcp", "phones"])
         await open(`/settings/${name}`, MAC_ONLY);
     });
@@ -129,6 +129,14 @@ test("a phone is not offered what only the Mac may change", async ({
       await open(product, /.+/);
       await expect(
         phone.getByRole("link", { name: "プロダクトの設定" }),
+      ).toHaveCount(0);
+      await phone.keyboard.press("Control+k");
+      const palette = phone.getByRole("dialog");
+      await expect(
+        palette.getByRole("option", { name: "項目を追加" }),
+      ).toBeVisible();
+      await expect(
+        palette.getByRole("option", { name: /名前を変更|プロダクトを削除/ }),
       ).toHaveCount(0);
       await open(`${product}/settings`, MAC_ONLY);
     });
@@ -182,6 +190,60 @@ test("a phone is not offered what only the Mac may change", async ({
         main.getByRole("button", { name: "承認して進める" }),
       ).toHaveCount(0);
     });
+  } finally {
+    await close();
+  }
+});
+
+// 起こしにくい状態は、サーバーの答えを差し替えて作る。
+test("what a phone is told has no link to the settings", async ({
+  factory,
+  page,
+  browser,
+}) => {
+  const api = apiOf(factory.url);
+  const state = await (
+    await expectStatus(api.factory.$get(), 200, "GET factory")
+  ).json();
+  const away = await (
+    await expectStatus(api.away.last.$get(), 200, "GET away/last")
+  ).json();
+  if (away === null) throw new Error("The sample has no last away");
+  const { phone, url, close } = await openRegisteredPhone(
+    factory,
+    page,
+    browser,
+  );
+  try {
+    await phone.route("**/api/factory", (route) =>
+      route.fulfill({
+        json: { ...state, login: { loggedIn: false, expiresAt: null } },
+      }),
+    );
+    await phone.route("**/api/away/last", (route) =>
+      route.fulfill({
+        json: {
+          ...away,
+          notices: [{ kind: "update", from: "v0.1.0", to: "v0.2.0" }],
+        },
+      }),
+    );
+    await phone.route("**/api/assistant/questions", (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: "Conflict", reason: "not_logged_in" },
+      }),
+    );
+    await phone.goto(new URL("/welcome-back", url).href);
+    await expect(phone.getByText("ファクトリーを更新しました")).toBeVisible();
+    await expect(phone.getByRole("status").first()).toContainText("ログイン");
+    await phone.getByRole("button", { name: "聞く" }).click();
+    await phone.getByRole("textbox", { name: "質問" }).fill("動いている?");
+    await phone.keyboard.press("Enter");
+    await expect(phone.getByRole("log", { name: "会話" })).toContainText(
+      "ログインしていないので、答えられません",
+    );
+    await expect(phone.locator('a[href^="/settings"]')).toHaveCount(0);
   } finally {
     await close();
   }

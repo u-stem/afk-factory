@@ -150,7 +150,8 @@ function RunButton({
   const requesting = actions.saving === "run";
   return (
     // 狭い幅での上の文との隙間は、出し入れする中身に持たせる。外に持たせると、消えた後に隙間が残るため。
-    <div className="shrink-0 pt-2 pl-7 @lg:pt-0 @lg:pl-0">
+    // スマホではボタンが出ないので、`empty:hidden` で隙間ごと消す。
+    <div className="shrink-0 pt-2 pl-7 empty:hidden @lg:pt-0 @lg:pl-0">
       <RowActionButton
         size="xs"
         icon={PlayIcon}
@@ -211,7 +212,7 @@ function RowActions({
   const subject = scheduledCheckSubject(row);
   const editText = row.setting === null ? "設定" : "変更";
   return (
-    <div className="flex flex-wrap gap-2 pr-4 pb-3 pl-11">
+    <div className="flex flex-wrap gap-2 pr-4 pb-3 pl-11 empty:hidden">
       {canEdit && (
         <RowActionButton
           key="edit"

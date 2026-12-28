@@ -38,6 +38,7 @@ type PhoneScreen = {
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
  * @param browser スマホの画面を開くブラウザ。Mac とは別の保管場所で開く。
+ * @returns 番号を出しているスマホの画面。使い終えたら `close` を呼ぶ。
  */
 export async function startOnBoth(
   factory: IsolatedServer,
@@ -70,6 +71,7 @@ export async function startOnBoth(
  * @param factory テストが起こしたサーバー。
  * @param mac Mac の画面。
  * @param browser スマホの画面を開くブラウザ。
+ * @returns 一覧を出しているスマホの画面。使い終えたら `close` を呼ぶ。
  */
 export async function openRegisteredPhone(
   factory: IsolatedServer,

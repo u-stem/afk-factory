@@ -167,9 +167,13 @@ export function AppShell() {
   }, [awayOpen]);
   // 離席中かは、サーバーの状態で決める。戻る操作の間(幕は出たまま)は、戻ると決めたので、離席中に数えない。
   const awayNow = factory !== null && factory.away !== null;
+  // スマホの入口が断る操作は、スマホに出さない。
+  const onPhone = useOnPhone();
+  const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
+  // 通知は、開いている画面が出すので、閉じたスマホには届かない。届くように見えないよう、スマホでは入切も通知も出さない。
   const attention = factory?.attention;
-  const notifications = useNotifications(attention, awayNow);
+  const notifications = macOnly(useNotifications(macOnly(attention), awayNow));
   useNewPhoneToast(attention);
   const issueClosing = useIssueClosing();
   const stale = useStaleData();
@@ -277,9 +281,6 @@ export function AppShell() {
 
   // プロダクトは、どの画面でもその場で開く。作ったら、そのプロダクトの画面へ移るので、先に移る必要がない。
   const addProduct = () => setAddProductOpen(true);
-  // スマホの入口が断る操作は、スマホに出さない。
-  const onPhone = useOnPhone();
-  const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
 
   // 一度も読めなかった一覧を、読み直す。押したボタンは一覧に替わって消えるので、行き場を失ったフォーカスを見出しへ移す。
   const retryProducts = () => {
@@ -380,7 +381,7 @@ export function AppShell() {
                 factory === null ? undefined : macOnly(pullRequestReview)
               }
               keepAwake={factory === null ? undefined : macOnly(keepAwake)}
-              notifications={macOnly(notifications)}
+              notifications={notifications}
               searchDocs={searchPaletteDocs}
               searchWorkItems={searchPaletteWorkItems}
             />

@@ -590,7 +590,7 @@ function ProductsSection({
                 <h2>プロダクト</h2>
               </SidebarGroupLabel>
               {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
-              {/* 畳んだときは、部品の既定で隠れる。⌘K の「プロダクトを追加」は、いつでも使える。 */}
+              {/* 畳んだときは、部品の既定で隠れる。その間も、⌘K の「プロダクトを追加」を使える。スマホでは、どちらも出さない。 */}
               {onAddProduct !== undefined && (
                 <SidebarGroupAction
                   asChild

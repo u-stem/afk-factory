@@ -35,7 +35,7 @@ export function useOnPhone(): boolean {
 export function MacOnlyNote({ text }: { text: string }) {
   if (!useOnPhone()) return null;
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="pt-4 text-sm text-muted-foreground">
       <Phrases text={text} />
     </p>
   );

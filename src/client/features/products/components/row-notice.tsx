@@ -57,7 +57,10 @@ export function RowNotice({
           <Phrases text={title} />
         </p>
         <div className="mt-2">{children}</div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>
+        {/* スマホでは、操作のボタンが出ない(`RowActionButton`)。空なら、間も取らない。 */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
+          {actions}
+        </div>
       </div>
     </div>
   );
