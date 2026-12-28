@@ -184,6 +184,36 @@ test("a sub-item on a row of its own has a mark that names its parent", async ({
   ).toBeVisible();
 });
 
+test("a title with the mark of a sub-item keeps its lines in one column", async ({
+  page,
+}) => {
+  // 見本の題が、2行に折り返す幅。
+  await page.setViewportSize({ width: 280, height: 800 });
+  await openScreen(page, "/", "タスク");
+
+  const title = page
+    .getByRole("main")
+    .getByRole("link", { description: /のサブタスク/ })
+    .first();
+  // 印は文字ではないので、文字だけの左端を、行ごとに読む。
+  const lefts = await title.evaluate((link) => {
+    const lines = new Map<number, number>();
+    const texts = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      for (const { top, left, width } of range.getClientRects()) {
+        if (width === 0) continue;
+        const line = Math.round(top);
+        lines.set(line, Math.min(lines.get(line) ?? left, left));
+      }
+    }
+    return [...lines.values()].map(Math.round);
+  });
+
+  expect(lefts).toEqual([lefts[0], lefts[0]]);
+});
+
 test("the held work shows only its heading until it is opened", async ({
   page,
 }) => {
