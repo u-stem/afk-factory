@@ -13,6 +13,8 @@ import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 import { LEFTOVER_ISSUE_ITEMS } from "@tools/showcase/seed";
 
+import type { WorkItemList } from "@/shared/api-types";
+
 import { openScreen } from "./screen";
 
 const LIST_URL = /:\d+\/$/;
@@ -246,4 +248,59 @@ test.describe("when the issues left open cannot be read", () => {
     await expect(historyLink(page)).toBeVisible();
     await expect(leftoverRow(page)).toHaveCount(0);
   });
+});
+
+// 空の文の余白が、縮んだ後まで残ると、消えたときに下の行が一度に動く。押そうとした行が逃げる。
+test("the rows below the empty text come up without a jump at the end", async ({
+  page,
+}) => {
+  let unfinished = 0;
+  let readAgain = false;
+  await page.route(
+    ({ pathname }) => pathname === "/api/work-items",
+    async (route) => {
+      readAgain = unfinished > 0;
+      const response = await route.fetch();
+      const body: WorkItemList = await response.json();
+      const items = body.items.slice(0, unfinished);
+      await route.fulfill({ response, json: { ...body, items } });
+    },
+  );
+  await page.route(/\/api\/work-items\/leftover-issues$/, (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
+  await page.clock.install();
+  await openScreen(page, "/", "タスク");
+  const empty = page.getByText("タスクはすべて終了しています。");
+  await expect(empty).toBeVisible();
+  const below = page.getByRole("heading", { name: /^最近終了したもの/ });
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+
+  unfinished = 1;
+  // 読み直しが始まったら、時計を進めない。進めると、行が描かれた後の動きを、見る前に終わらせてしまう。
+  await expect
+    .poll(async () => {
+      if (!readAgain) await page.clock.runFor(1000);
+      return readAgain;
+    })
+    .toBe(true);
+  await expect(page.getByRole("main").getByRole("region")).toHaveCount(2);
+  const topOf = async () => (await below.boundingBox())?.y ?? Number.NaN;
+  const tops: number[] = [];
+  // 1コマずつ進め、動き(0.3秒)が終わった後まで見る。
+  for (let frame = 0; frame < 40; frame += 1) {
+    tops.push(await topOf());
+    await page.clock.runFor(16);
+  }
+  // 跳ぶのは、縮み終えた文が、画面から外れるときである。
+  await expect(empty).toHaveCount(0);
+  tops.push(await topOf());
+
+  const steps = tops
+    .slice(1)
+    .map((top, index) => Math.abs(top - (tops[index] ?? top)))
+    .filter((step) => step > 0);
+  // 動きは、だんだん遅くなって終わる。
+  expect(steps.length).toBeGreaterThan(5);
+  expect(steps.at(-1)).toBeLessThan(5);
 });
