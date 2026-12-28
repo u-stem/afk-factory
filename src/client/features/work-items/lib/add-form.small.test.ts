@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   addedMessage,
-  addedToastMessage,
   type AddFormValues,
   changeKind,
   createDefectForm,
@@ -527,19 +526,11 @@ describe("settleProductOnOpen", () => {
   });
 });
 
-describe("addedToastMessage", () => {
+describe("addedMessage", () => {
   test("quotes the title and keeps the verb apart", () => {
-    expect(addedToastMessage("Reset password")).toEqual({
+    expect(addedMessage("Reset password")).toEqual({
       quoted: "Reset password",
       after: "を追加しました",
     });
-  });
-});
-
-describe("addedMessage", () => {
-  test("quotes the title in the added message", () => {
-    expect(addedMessage("Reset password")).toBe(
-      "「Reset password」を追加しました",
-    );
   });
 });

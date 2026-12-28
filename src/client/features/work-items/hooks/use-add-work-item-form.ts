@@ -11,7 +11,7 @@ import {
 import { useAttachedImages } from "@/client/features/work-items/hooks/use-attached-images";
 import { useFormElements } from "@/client/features/work-items/hooks/use-form-elements";
 import {
-  addedToastMessage,
+  addedMessage,
   type AddFormValues,
   changeKind,
   createDefectForm,
@@ -354,7 +354,7 @@ export function useAddWorkItemForm(
 
   // 閉じる動きが終わった後に、一覧を読み直し、追加したことをトーストで知らせる処理を作る。
   const afterAdded = (title: string, id: string) => {
-    const message = addedToastMessage(title);
+    const message = addedMessage(title);
     return () => {
       // 読み直しに失敗しても、追加はできている。知らせる。
       void router

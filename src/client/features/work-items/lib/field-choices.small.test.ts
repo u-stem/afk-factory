@@ -196,6 +196,18 @@ describe("fieldChoicesOf", () => {
     ).toEqual(["要件を決める", "設計を書く"]);
   });
 
+  test("tells no flow when the kind has none for the document", () => {
+    const { inputs, calls } = setup();
+    const { choices } = fieldChoicesOf("pattern", {
+      ...inputs,
+      values: { ...inputs.values, kind: "setup" },
+    });
+
+    choices.find(({ key }) => key === "design")?.choose();
+
+    expect(calls).toEqual([]);
+  });
+
   test("marks products with their name and kinds with their icon", () => {
     const { inputs } = setup();
 

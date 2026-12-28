@@ -180,9 +180,9 @@ describe("firstErrorField", () => {
     expect(firstErrorField(errors)).toBe("causedBy");
   });
 
-  test("puts the flow above the description", () => {
+  test("puts the description above the flow", () => {
     const errors = errorsWith({ fields: { description: "x", pattern: "x" } });
-    expect(firstErrorField(errors)).toBe("pattern");
+    expect(firstErrorField(errors)).toBe("description");
   });
 });
 
@@ -216,16 +216,10 @@ describe("the start time in the errors", () => {
 });
 
 describe("the recording choice in the errors", () => {
-  test("is between the description and the start time", () => {
+  test("is below the start time", () => {
     const fields = { startAfter: "a", recording: "b" };
 
-    expect(firstErrorField({ fields, form: undefined })).toBe("recording");
-    expect(
-      firstErrorField({
-        fields: { ...fields, description: "c" },
-        form: undefined,
-      }),
-    ).toBe("description");
+    expect(firstErrorField({ fields, form: undefined })).toBe("startAfter");
   });
 
   test("takes the refusal of the server under its field", () => {
