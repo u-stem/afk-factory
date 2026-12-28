@@ -95,7 +95,7 @@ jobs:
   e2e-shard:
     runs-on: ubuntu-latest
     # 最後の組は、変えたテストの繰り返しも流す。重いファイルが重なると、20分を超えるため、その組だけ長くする。
-    timeout-minutes: ${{ matrix.shard == strategy.job-total && 30 || 12 }}
+    timeout-minutes: 30
     strategy:
       # 片方が落ちても、もう片方の落ちたテストも1回で見えるようにする。
       fail-fast: false
@@ -107,6 +107,22 @@ jobs:
           # pull request では、main と合わせたコミットを取る。その1つ目の親(main)と比べて、変えたテストを選ぶため。
           fetch-depth: 2
           persist-credentials: false
+
+      # 試し: 過去に落ちた時点のコードに戻す。
+      - run: |
+          case "$SHARD" in
+            1) sha=212cf5b7f54247bb07ef048402fcb9bda4a945c1; file=e2e/interactions/scheduled-checks.e2e.ts ;;
+            2) sha=bc5e3a59b1ff8ae82eeb6a53ec4f9bc13593433e; file=e2e/interactions/work-item-images.e2e.ts ;;
+            3) sha=6e502d0b5e3a534bab9265a127f3aae3a124714b; file=e2e/interactions/scheduled-checks.e2e.ts ;;
+            4) sha=3b9ba5bd159c6b4f348e34a8c62b6c2100f925ba; file=e2e/interactions/detail-top-bar.e2e.ts ;;
+            5) sha=e23bac5daf8e1482969fce93add410bd78e7652a; file=e2e/interactions/splits.e2e.ts ;;
+            6) sha=bce0f79ae1f9fa924e5d7caa639009fa313aeae1; file=e2e/interactions/row-highlight.e2e.ts ;;
+          esac
+          git fetch -q --depth 1 origin "$sha"
+          git checkout -q "$sha"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+        env:
+          SHARD: ${{ matrix.shard }}
 
       # mise.toml で固定したバージョンの Bun を使うために入れる。gh も入るが、このジョブでは使わない(偽の gh を使う)。
       # betterleaks は使う。パイプラインのテスト(e2e/pipeline/)は着手するので、サーバーが探す(src/server/main.ts)。
@@ -146,7 +162,12 @@ jobs:
       - run: sudo dpkg -i ~/.cache/cjk-font-debs/*.deb || (sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk)
 
       # CI では、重い実行の順番待ちを飛ばす(docs/development/testing.md の「重い実行の順番待ち」)。
-      - run: bun run e2e --shard="$SHARD/$SHARDS"
+      - run: |
+          for round in 1 2 3 4; do
+            echo "Round $round"
+            bun run e2e --repeat-each=5 "$FILE"
+            if ((SECONDS >= 300)); then break; fi
+          done
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
@@ -155,7 +176,7 @@ jobs:
       # 最後の組で流すのは、いちばん早く終わるためである。
       # 差分は、先にファイルへ書く。git が失敗したときに、変えたものがないと読まず、ここで落とすため。
       - name: Repeat the changed screen tests
-        if: github.event_name == 'pull_request' && matrix.shard == strategy.job-total
+        if: github.event_name == 'pull_request' && false
         run: |
           git diff -z --name-only --diff-filter=AMR HEAD^1 HEAD -- 'e2e/*.e2e.ts' ':!e2e/routes.e2e.ts' > "$RUNNER_TEMP/changed-tests"
           mapfile -d '' -t files < "$RUNNER_TEMP/changed-tests"
