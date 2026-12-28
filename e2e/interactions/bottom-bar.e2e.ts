@@ -1,13 +1,15 @@
 /**
- * スマホの幅の、下の帯で、画面を移り、メニューを開けることと、帯の隣から聞けることを確かめる。
+ * スマホの幅の、下の帯で、画面を移れることと、「メニュー」の先の画面から戻れることと、帯の隣から聞けることを確かめる。
  *
  * タスクの追加が、一覧の上の帯から、流した後でも開けることも確かめる。
  *
  * サーバーの状態は変えないので、追加のダイアログは送らずに閉じ、アシスタントには何も聞かない。
+ * 自動進行の入切は、サーバーへ届けずに、送ったことだけを見る。
  * 決まりの SSOT は docs/ui/sidebar.md の「スマホの下の帯」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
+import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 
 import { openScreen } from "./screen";
@@ -98,43 +100,107 @@ test("adding stays in reach at the top while the list scrolls", async ({
   ).toBeVisible();
 });
 
-test("the menu holds what the bar does not, and gives the focus back", async ({
+test("the menu is a screen that leads to what the bar does not hold", async ({
   page,
 }) => {
   await openScreen(page, "/", "タスク");
-  const open = bar(page).getByRole("button", { name: "メニュー" });
-  await open.click();
-  const menu = page.getByRole("dialog", { name: "メニュー" });
-  await expect(menu.getByRole("link", { name: "統計" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "設定" })).toBeInViewport({
-    ratio: 1,
-  });
-  await expect(menu.getByRole("link", { name: "タスク" })).toHaveCount(0);
+  const menu = bar(page).getByRole("link", { name: "メニュー" });
+  const main = page.getByRole("main");
 
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await expect(open).toBeFocused();
+  await menu.click();
 
-  await open.click();
-  await menu.getByRole("link", { name: "設定" }).click();
-  await expect(menu).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "メニュー" }),
+  ).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-current", "page");
+  for (const name of ["統計", "定期の確認", "ストア", "設定", "ドキュメント"]) {
+    await expect(main.getByRole("link", { name })).toBeVisible();
+  }
+  await expect(main.getByRole("link", { name: "タスク" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "離席する" })).toBeVisible();
+});
+
+test("a screen behind the menu keeps the menu marked and leads back to it", async ({
+  page,
+}) => {
+  await openScreen(page, "/menu", "メニュー");
+  const menu = bar(page).getByRole("link", { name: "メニュー" });
+  const settings = page.getByRole("main").getByRole("link", { name: "設定" });
+  await settings.click();
   await expect(
     page.getByRole("heading", { level: 1, name: "設定" }),
   ).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("link", { name: "メニューに戻る" }).click();
+
+  await expect(page).toHaveURL(/\/menu$/);
+  await expect(settings).toBeFocused();
 });
 
-test("widening the window under the open menu leaves the focus on the heading", async ({
+test("pressing the menu on a screen behind it climbs to the menu", async ({
   page,
 }) => {
-  await openScreen(page, "/", "タスク");
-  await bar(page).getByRole("button", { name: "メニュー" }).click();
-  await expect(page.getByRole("dialog", { name: "メニュー" })).toBeVisible();
+  await openScreen(page, "/stats/pull-requests", "統計");
 
-  await page.setViewportSize({ width: 1024, height: 768 });
+  await bar(page).getByRole("link", { name: "メニュー" }).click();
 
-  await expect(
-    page.getByRole("heading", { level: 1, name: "タスク" }),
-  ).toBeFocused();
+  await expect(page).toHaveURL(/\/menu$/);
+});
+
+for (const [path, title, row] of [
+  ["/stats/pull-requests", "統計", "統計"],
+  ["/scheduled-checks", "定期の確認", "定期の確認"],
+  ["/settings", "設定", "設定"],
+  ["/docs", "概要", "ドキュメント"],
+  ["/products/:store", "ストア", "ストア"],
+] as const) {
+  test(`${title} opened directly climbs to its row of the menu`, async ({
+    page,
+  }) => {
+    await openScreen(
+      page,
+      path.includes(":") ? showcasePath(path) : path,
+      title,
+    );
+    // 流しても、指の届く所に残る。
+    await page.evaluate(() =>
+      window.scrollTo({ top: 600, behavior: "instant" }),
+    );
+    const back = page.getByRole("link", { name: "メニューに戻る" });
+    await expect(back).toBeInViewport({ ratio: 1 });
+
+    await back.click();
+
+    await expect(page).toHaveURL(/\/menu$/);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: row, exact: true }),
+    ).toBeFocused();
+  });
+}
+
+test("the menu switches the automatic run", async ({ page }) => {
+  await openScreen(page, "/menu", "メニュー");
+  const autoRun = page.getByRole("switch", { name: "自動進行" });
+  const before = (await autoRun.getAttribute("aria-checked")) === "true";
+  // 共有のサーバーの設定を変えないよう、要求は届けずに答える。
+  const sent = Promise.withResolvers<unknown>();
+  await page.route("**/api/factory/settings", async (route) => {
+    sent.resolve(route.request().postDataJSON());
+    await route.fulfill({ status: 204 });
+  });
+
+  await autoRun.click();
+
+  expect(await sent.promise).toEqual({ autoRun: !before });
+});
+
+test("the menu opens the search", async ({ page }) => {
+  await openScreen(page, "/menu", "メニュー");
+
+  await page.getByRole("button", { name: "検索と操作" }).click();
+
+  await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
 });
 
 test("asking covers the bar, and closing gives the focus back", async ({
@@ -176,7 +242,14 @@ test("a wide screen keeps the sidebar instead", async ({ page }) => {
   await openScreen(page, "/", "タスク");
 
   await expect(bar(page)).toHaveCount(1);
-  await expect(bar(page).getByRole("button", { name: "メニュー" })).toHaveCount(
+  await expect(bar(page).getByRole("link", { name: "メニュー" })).toHaveCount(
+    0,
+  );
+  await bar(page).getByRole("link", { name: "設定" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "設定" }),
+  ).toBeFocused();
+  await expect(page.getByRole("link", { name: "メニューに戻る" })).toHaveCount(
     0,
   );
 });

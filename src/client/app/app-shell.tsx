@@ -145,8 +145,7 @@ export function AppShell() {
   const { setOpen: setSeededAddDialogOpen } = useSeededAddDialog();
   const { setOpen: setAddProductOpen } = useAddProductDialog();
   const router = useRouter();
-  // スマホの幅で、下の帯が持つボタン。閉じたときに、フォーカスを戻す。
-  const drawerTrigger = useRef<HTMLButtonElement>(null);
+  // スマホの幅で、下の帯の隣にあるボタン。アシスタントを閉じたときに、フォーカスを戻す。
   const askButton = useRef<HTMLButtonElement>(null);
   // 型の引数を省くと any に崩れる(理由は router.tsx の冒頭)。
   const { products, factory, setups } =
@@ -176,6 +175,9 @@ export function AppShell() {
   // スマホの入口が断る操作は、スマホに出さない。
   const onPhone = useOnPhone();
   const macOnly = <Value,>(value: Value) => (onPhone ? undefined : value);
+  // ファクトリーの状態を読めるまでは、入切の今の値が分からない。分からないものを、切とは見せない。
+  const onceRead = <Value,>(value: Value) =>
+    factory === null ? undefined : value;
   // 通知の入切。設定の画面のスイッチと ⌘K で共有する。通知の API がないブラウザでは undefined。
   // スマホの通知は、Mac のサーバーが送る。入切は、スマホの設定の画面だけに置く(`usePhoneNotifications`)。
   const attention = factory?.attention;
@@ -320,7 +322,7 @@ export function AppShell() {
       </a>
       {/* 画面(`Page` の `commands`)とコマンドパレットの両方を包む。 */}
       <PageCommandsProvider>
-        {/* 設定の入切を、設定の画面のページへ渡す。 */}
+        {/* 入切と操作を、設定と「メニュー」の画面へ渡す。 */}
         <ShellSwitchesProvider
           value={{
             keepAwake,
@@ -328,6 +330,10 @@ export function AppShell() {
             pullRequestReview,
             notifications,
             githubSync,
+            autoRun: onceRead(autoRun),
+            startAway: away.start,
+            addProduct: macOnly(addProduct),
+            retryProducts,
           }}
         >
           <SidebarProvider
@@ -336,7 +342,6 @@ export function AppShell() {
             className="pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
           >
             <AppSidebar
-              drawerTrigger={drawerTrigger}
               products={products}
               awayRow={<AwayRow onStart={away.start} />}
               autoRunSwitch={
@@ -369,7 +374,6 @@ export function AppShell() {
               </HeaderSlotProvider>
             </SidebarInset>
             <BottomBar
-              menuButton={drawerTrigger}
               askButton={askButton}
               asking={assistant.open}
               onAsk={assistant.show}
@@ -386,12 +390,10 @@ export function AppShell() {
                   ? () => navigate({ to: "/welcome-back" })
                   : undefined
               }
-              autoRun={factory === null ? undefined : autoRun}
-              issueIntake={factory === null ? undefined : macOnly(issueIntake)}
-              pullRequestReview={
-                factory === null ? undefined : macOnly(pullRequestReview)
-              }
-              keepAwake={factory === null ? undefined : macOnly(keepAwake)}
+              autoRun={onceRead(autoRun)}
+              issueIntake={onceRead(macOnly(issueIntake))}
+              pullRequestReview={onceRead(macOnly(pullRequestReview))}
+              keepAwake={onceRead(macOnly(keepAwake))}
               notifications={notifications}
               searchDocs={searchPaletteDocs}
               searchWorkItems={searchPaletteWorkItems}

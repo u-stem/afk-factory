@@ -1,4 +1,4 @@
-import { PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
+import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { m, type Variants } from "motion/react";
 import type { ReactNode, Ref } from "react";
 
@@ -26,7 +26,7 @@ function ToggleHint({ label }: { label: string }) {
 }
 
 /**
- * サイドバーの上端の行の右端に置く、サイドバーを閉じるボタン。スマホの幅では、引き出しを閉じる。
+ * サイドバーの上端の行の右端に置く、サイドバーを閉じるボタン。
  *
  * 縁と一緒には動かさず、開いたときの位置に留める。縁と一緒に動くと、閉じる途中でロゴに重なるため。
  * 畳むと、縮む縁に隠れていく。隠れる間、項目の文字と同じ値で薄くなる。隠れ始めから押せず、フォーカスも受けない(`inert`)。
@@ -34,9 +34,9 @@ function ToggleHint({ label }: { label: string }) {
  * 行に重ねた層で、行からはみ出した部分を切り抜く。行そのものは切り抜かない(ロゴのフォーカスの輪が切れるため)。
  */
 export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
-  const { state, isMobile, open, openMobile, toggleSidebar } = useSidebar();
+  const { state, open, toggleSidebar } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
-  const hidden = state === "collapsed" && !isMobile;
+  const hidden = state === "collapsed";
 
   return (
     // 右端を行より 4px 外にして、止まっているときのフォーカスの輪(外側へ 3px)を切らない。
@@ -50,19 +50,17 @@ export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
           variant="ghost"
           size="icon-sm"
           className={cn(
-            "pointer-events-auto absolute top-2 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-            // 開いたときの行の右端(行の幅は --sidebar-width から、枠と SidebarHeader の左右の余白 2rem を引いた幅)。
+            // 左の位置は、開いたときの行の右端(行の幅は --sidebar-width から、枠と SidebarHeader の左右の余白 2rem を引いた幅)。
             // --sidebar-width は開閉で変わらないので、幅が動く間も位置は変わらない。
-            // 引き出しは幅が動かないので、行の右端に置く。
-            isMobile ? "right-1" : "left-[calc(var(--sidebar-width)-4rem)]",
+            "pointer-events-auto absolute top-2 left-[calc(var(--sidebar-width)-4rem)] text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
             MOTION_BUTTON_TRANSITION,
           )}
         >
           <m.button
             ref={ref}
             type="button"
-            aria-label={isMobile ? "メニューを閉じる" : "サイドバーを閉じる"}
-            aria-expanded={isMobile ? openMobile : open}
+            aria-label="サイドバーを閉じる"
+            aria-expanded={open}
             inert={hidden}
             initial={false}
             animate={{ opacity: hidden ? 0 : 1 }}
@@ -70,7 +68,7 @@ export function SidebarCloseButton({ ref }: { ref: Ref<HTMLButtonElement> }) {
             onClick={toggleSidebar}
             {...tapMotion(reduceMotion)}
           >
-            {isMobile ? <XIcon /> : <PanelLeftCloseIcon />}
+            <PanelLeftCloseIcon />
           </m.button>
         </Button>
       </SidebarTooltip>
@@ -86,7 +84,7 @@ const OPEN_ICON: Variants = { rest: { opacity: 0 }, reveal: { opacity: 1 } };
  * 畳んだときに、ロゴの上に重ねて置く、サイドバーを開くボタン。`children` にロゴを渡す。
  *
  * 重なったときと、キーボードでフォーカスしたときだけ、ロゴを「開く」のアイコンに入れ替える。
- * 開いている間とスマホの幅でも外さず、見えなくして、押せず、フォーカスも受けないようにする(`inert`)。閉じるボタンと同じ。
+ * 開いている間も外さず、見えなくして、押せず、フォーカスも受けないようにする(`inert`)。閉じるボタンと同じ。
  * 外すと、ツールチップが開いたまま外れることがあるため(sidebar-tooltip.tsx)。
  */
 export function SidebarLogoButton({
@@ -96,9 +94,9 @@ export function SidebarLogoButton({
   ref: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
-  const { state, isMobile, setOpen } = useSidebar();
+  const { state, setOpen } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
-  const hidden = state !== "collapsed" || isMobile;
+  const hidden = state !== "collapsed";
 
   return (
     <SidebarTooltip content={<ToggleHint label="サイドバーを開く" />}>

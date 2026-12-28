@@ -1,27 +1,16 @@
-import { createLink, useRouter, useRouterState } from "@tanstack/react-router";
+import { createLink, useRouterState } from "@tanstack/react-router";
 import {
-  BookOpenIcon,
-  CalendarClockIcon,
-  ChartColumnIcon,
-  LightbulbIcon,
-  ListTodoIcon,
   type LucideIcon,
   PlusIcon,
   RotateCwIcon,
   SearchIcon,
-  SlidersHorizontalIcon,
 } from "lucide-react";
 import { AnimatePresence, m, useIsPresent, type Variants } from "motion/react";
-import {
-  type MouseEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-} from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 
 import { BrandLabel } from "@/client/components/brand-label";
 import { LogoMark } from "@/client/components/logo-mark";
+import { NAV_SCREENS, type NavScreen } from "@/client/components/nav-screens";
 import { ProductMark } from "@/client/components/product-mark";
 import { Shortcut } from "@/client/components/shortcut";
 import {
@@ -49,9 +38,8 @@ import { useCommandPalette } from "@/client/hooks/use-command-palette";
 import { useIsOnRoute } from "@/client/hooks/use-is-on-route";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { useStayOn, useStayOnList } from "@/client/hooks/use-stay-on";
-import { movedToAnotherScreen } from "@/client/lib/arrival-focus";
 import { isReadingDocs } from "@/client/lib/docs-path";
-import { focusOrMainHeading, isFocusLost } from "@/client/lib/main-content";
+import { isFocusLost } from "@/client/lib/main-content";
 import {
   EASE_OUT,
   MOTION_BUTTON_TRANSITION,
@@ -59,7 +47,6 @@ import {
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
-import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import { decideBrandFocus } from "@/client/lib/sidebar-focus";
 import { staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
@@ -131,9 +118,9 @@ function LogoTile({ invisible = false }: { invisible?: boolean }) {
  */
 function Brand({ serverVersion }: { serverVersion: string | null }) {
   const stayOnList = useStayOnList("");
-  const { state, isMobile } = useSidebar();
+  const { state } = useSidebar();
   const reduceMotion = usePrefersReducedMotion();
-  const collapsed = state === "collapsed" && !isMobile;
+  const collapsed = state === "collapsed";
   const row = useRef<HTMLLIElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const logoButton = useRef<HTMLButtonElement>(null);
@@ -220,10 +207,9 @@ function CommandPaletteButton() {
             >
               <SearchIcon />
               <SidebarLabel>検索と操作</SidebarLabel>
-              {/* スマホの幅では、キーボードがないので出さない。 */}
               <Shortcut
                 letter="k"
-                className="ml-auto group-data-[collapsible=icon]:hidden max-md:hidden"
+                className="ml-auto group-data-[collapsible=icon]:hidden"
               />
             </m.button>
           </SidebarMenuButton>
@@ -266,8 +252,7 @@ function SidebarNavLink({
   isActive,
   onClick,
 }: {
-  to:
-    "/" | "/docs" | "/proposals" | "/scheduled-checks" | "/settings" | "/stats";
+  to: NavScreen["to"];
   icon: LucideIcon;
   label: string;
   isActive: boolean;
@@ -312,9 +297,7 @@ function WorkItemsLink() {
 
   return (
     <SidebarNavLink
-      to="/"
-      icon={ListTodoIcon}
-      label="タスク"
+      {...NAV_SCREENS.workItems}
       isActive={isActive}
       onClick={stayOnList}
     />
@@ -331,9 +314,7 @@ function StatsLink() {
 
   return (
     <SidebarNavLink
-      to="/stats"
-      icon={ChartColumnIcon}
-      label="統計"
+      {...NAV_SCREENS.stats}
       isActive={isActive}
       onClick={stayOnStats}
     />
@@ -345,14 +326,7 @@ function ProposalsLink() {
     (matchRoute) => matchRoute({ to: "/proposals" }) !== false,
   );
 
-  return (
-    <SidebarNavLink
-      to="/proposals"
-      icon={LightbulbIcon}
-      label="改善案"
-      isActive={isActive}
-    />
-  );
+  return <SidebarNavLink {...NAV_SCREENS.proposals} isActive={isActive} />;
 }
 
 function ScheduledChecksLink() {
@@ -361,12 +335,7 @@ function ScheduledChecksLink() {
   );
 
   return (
-    <SidebarNavLink
-      to={SCHEDULED_CHECKS_PATH}
-      icon={CalendarClockIcon}
-      label="定期の確認"
-      isActive={isActive}
-    />
+    <SidebarNavLink {...NAV_SCREENS.scheduledChecks} isActive={isActive} />
   );
 }
 
@@ -382,9 +351,7 @@ function DocsLink() {
 
   return (
     <SidebarNavLink
-      to="/docs"
-      icon={BookOpenIcon}
-      label="ドキュメント"
+      {...NAV_SCREENS.docs}
       isActive={reading}
       onClick={stayOnDocs}
     />
@@ -397,14 +364,7 @@ function SettingsLink() {
     (matchRoute) => matchRoute({ to: "/settings" }, { fuzzy: true }) !== false,
   );
 
-  return (
-    <SidebarNavLink
-      to="/settings"
-      icon={SlidersHorizontalIcon}
-      label="設定"
-      isActive={isActive}
-    />
-  );
+  return <SidebarNavLink {...NAV_SCREENS.settings} isActive={isActive} />;
 }
 
 /** プロダクトの項目の中身。頭文字の印と名前で並べ、押すとそのプロダクトのページへ移る。<li> は、呼ぶ側の一覧が持つ。 */
@@ -549,14 +509,14 @@ function ProductsSection({
   onRetry: () => void;
 }) {
   const reduceMotion = usePrefersReducedMotion();
-  const { state, isMobile } = useSidebar();
+  const { state } = useSidebar();
   const items = products.status === "loaded" ? products.items : [];
   const empty = products.status === "loaded" && items.length === 0;
   // 見出しの行の2つの状態は、広げたサイドバーでは同じ高さ(h-8)なので、重ねて入れ替えれば下の項目は動かない。
   // アイコンだけに畳んだサイドバーでは、見出しは高さを持たない(SidebarGroupLabel の -mt-8)。
   // 高さを持つ「プロダクトを追加」の項目だけを伸び縮みさせ、入れ替わり終えたときに、下の項目が一度に動かないようにする。
   // 開閉しても、出入りの最中でなければ高さは動かない。
-  const railCollapsed = state === "collapsed" && !isMobile;
+  const railCollapsed = state === "collapsed";
 
   return (
     <SidebarGroup>
@@ -590,7 +550,7 @@ function ProductsSection({
                 <h2>プロダクト</h2>
               </SidebarGroupLabel>
               {/* 見出しの横の＋で意味が分かるので、ツールチップは付けない。 */}
-              {/* 畳んだときは、部品の既定で隠れる。その間も、⌘K の「プロダクトを追加」を使える。スマホでは、どちらも出さない。 */}
+              {/* 畳んだときは、部品の既定で隠れる。その間も、⌘K の「プロダクトを追加」を使える。 */}
               {onAddProduct !== undefined && (
                 <SidebarGroupAction
                   asChild
@@ -655,14 +615,10 @@ function ProductsSection({
 }
 
 /**
- * アプリのサイドバー。スマホの幅では、下の帯の「メニュー」が開く、下からの引き出しになる。
- *
- * 引き出しには、下の帯にある「タスク」と「改善案」を並べない。同じ行き先を2か所に置かないためである。
+ * アプリのサイドバー。スマホの幅では出さず、下の帯(`BottomBar`)と「メニュー」の画面(`MenuPage`)が、代わりに行き先を持つ。
  *
  * プロダクトの一覧と、追加と読み直しの関数は、app が渡す。サイドバーは機能を import できないため。
  *
- * @param drawerTrigger 引き出しを開くボタン(下の帯の「メニュー」)。
- *   同じ画面のまま引き出しを閉じ終えたら、ここへフォーカスを戻す。
  * @param products ルートの loader が読んだ、生きているプロダクトの一覧。
  * @param awayRow フッターの先頭に置く、「離席する」の行。
  * @param autoRunSwitch フッターに置く、「自動進行」の入切の行。
@@ -671,7 +627,6 @@ function ProductsSection({
  * @param onRetryProducts 一覧を一度も読めなかったときに、読み直す関数。
  */
 export function AppSidebar({
-  drawerTrigger,
   products,
   awayRow,
   autoRunSwitch,
@@ -679,7 +634,6 @@ export function AppSidebar({
   onAddProduct,
   onRetryProducts,
 }: {
-  drawerTrigger: RefObject<HTMLButtonElement | null>;
   products: SidebarProducts;
   awayRow: ReactNode;
   autoRunSwitch: ReactNode;
@@ -687,50 +641,18 @@ export function AppSidebar({
   onAddProduct: (() => void) | undefined;
   onRetryProducts: () => void;
 }) {
-  const { isMobile, openMobile, setOpenMobile } = useSidebar();
-  const router = useRouter();
-  // 引き出しを開いたときのパス。閉じ終えたときのパスと比べ、画面を移ったせいで閉じたかを見分ける。
-  const openedPath = useRef("");
-
-  // スマホの幅で、引き出しを開いたまま別の画面へ移ったら、引き出しを閉じる(引き出しの項目、パレット、ブラウザの「戻る」)。
-  // 開いたままだと、移った先の画面を覆うため。
-  // パスが変わらない移動(保存の後の読み直しなど)では閉じない。
-  useEffect(() => {
-    if (!openMobile) return;
-    openedPath.current = window.location.pathname;
-    return subscribeNavigationStart(router, (event) => {
-      if (event.pathChanged) setOpenMobile(false);
-    });
-  }, [openMobile, router, setOpenMobile]);
-
-  // 引き出しは DialogTrigger から開かないので、Radix は閉じた後のフォーカスを戻さない。代わりに移す。
-  // Radix がこれを呼ぶのは、閉じる動きが終わり、引き出しの外の aria-hidden を外した後である。
-  // 動きの途中で移すと、まだ aria-hidden の帯にあるボタンは読み上げられないため、ここで移す。
-  const returnFocusAfterDrawer = (event: Event) => {
-    event.preventDefault();
-    // 画面を移ったせいで閉じたら、移った先の画面へは、アプリの枠(`useFocusOnNavigation`)が移す。
-    if (movedToAnotherScreen(openedPath.current, window.location.pathname)) {
-      return;
-    }
-    // 開いたまま窓を広げて閉じたときは、「メニュー」がもうないので、見出しへ移す。
-    focusOrMainHeading(drawerTrigger.current);
-  };
-
   return (
     <Sidebar
       variant="inset"
       collapsible="icon"
-      onCloseAutoFocus={returnFocusAfterDrawer}
-      mobileTitle="メニュー"
       // スマホを横にしたとき、ノッチの裏と、ホームの線の上に、項目が入らないようにする。
       className="left-[env(safe-area-inset-left)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <m.nav
         aria-label="メイン"
-        className="flex flex-col md:h-full"
+        className="flex h-full flex-col"
         variants={container}
-        // 引き出しは、全体がせり上がって現れるので、中身を順に出さない。
-        initial={isMobile ? false : "hidden"}
+        initial="hidden"
         animate="visible"
       >
         <SidebarHeader>
@@ -744,19 +666,15 @@ export function AppSidebar({
         <SidebarContent>
           {/* 「タスク」「統計」「改善案」「定期の確認」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
-            {!isMobile && (
-              <Reveal>
-                <WorkItemsLink />
-              </Reveal>
-            )}
+            <Reveal>
+              <WorkItemsLink />
+            </Reveal>
             <Reveal>
               <StatsLink />
             </Reveal>
-            {!isMobile && (
-              <Reveal>
-                <ProposalsLink />
-              </Reveal>
-            )}
+            <Reveal>
+              <ProposalsLink />
+            </Reveal>
             <Reveal>
               <ScheduledChecksLink />
             </Reveal>

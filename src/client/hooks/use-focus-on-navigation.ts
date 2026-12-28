@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
 import {
@@ -10,6 +11,7 @@ import {
   focusMainHeading,
   MAIN_CONTENT_ID,
 } from "@/client/lib/main-content";
+import { openedIfLeft } from "@/client/lib/navigation-start";
 import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
 
 /**
@@ -24,12 +26,13 @@ import { whenShownToScreenReaders } from "@/client/lib/screen-reader-wait";
  * 画面が自分でフォーカスを移しても上書きしてしまうため。画面は印を付けるだけにする。
  * 例外は、パスが変わらない移動と、直接開いたとき。ここは動かないので、指す行のある画面が自分で移す(use-scheduled-check-arrival.ts)。
  *
- * 移す先が読み上げから外れている間(閉じる動きの途中のダイアログや引き出しが、外側に `aria-hidden` を付けている間)は、
+ * 移す先が読み上げから外れている間(閉じる動きの途中のダイアログが、外側に `aria-hidden` を付けている間)は、
  * 外れ終わるまで待ってから移す。外れている要素へ移しても、読み上げられないため。
  * 待つ間にフォーカスが動いたときと、待ちすぎたときは移さない。
  *
  * 最初の描画と、直接開いたときの最初の読み込みでは動かさない。404 の画面は子のマッチを持たず `onRendered` が起きないので、
  * 解決済みのパスを見ている。
+ * 直接開いた画面を、解決済みになる前に離れたときは、開いた画面から移ったとみなす(`openedIfLeft`)。
  *
  * @param pathname 解決済みのパス。まだ解決していなければ undefined。
  * @param historyIndex 解決済みの画面の、履歴の中の位置。まだ解決していなければ undefined。
@@ -38,13 +41,24 @@ export function useFocusOnNavigation(
   pathname: string | undefined,
   historyIndex: number | undefined,
 ) {
-  const previous = useRef({ pathname, historyIndex });
+  const router = useRouter();
+  const opened = useRef(router.latestLocation);
+  const previous = useRef<{ pathname: string; historyIndex: number }>(
+    undefined,
+  );
 
   useEffect(() => {
-    const before = previous.current;
+    if (pathname === undefined || historyIndex === undefined) return;
+    const left = openedIfLeft(opened.current, historyIndex);
+    const before =
+      previous.current ??
+      (left && {
+        pathname: left.pathname,
+        historyIndex: left.state.__TSR_index,
+      });
     // パスが変わらない移動(問い合わせだけの変化)でも、位置は覚え直す。次に移るときに、戻ったかを見分けるため。
     previous.current = { pathname, historyIndex };
-    const marks = wentBack(before.historyIndex, historyIndex)
+    const marks = wentBack(before?.historyIndex, historyIndex)
       ? "[data-arrival-focus], [data-return-focus]"
       : "[data-arrival-focus]";
     const marked = Array.from(
@@ -53,7 +67,7 @@ export function useFocusOnNavigation(
       ),
     );
     const focus = decideArrivalFocus(
-      before.pathname,
+      before?.pathname,
       pathname,
       // セレクターで印のある要素だけを選ぶので、値は必ずある(値なしの印は空の文字列として読まれる)。
       marked.map(

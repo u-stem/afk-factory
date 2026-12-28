@@ -23,6 +23,7 @@ import {
   groupScheduledChecks,
   hasNoScheduledChecks,
 } from "@/client/features/products/lib/scheduled-check-list";
+import { useMenuFrame } from "@/client/hooks/use-menu-frame";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import type { ScheduledCheckTarget } from "@/shared/scheduled-check-path";
@@ -137,6 +138,7 @@ export function ScheduledChecksPage({
     busy: busy.has(product.id),
     refresh: () => refresh(product.id),
   });
+  const frame = useMenuFrame();
   const checkRow = (row: ProductScheduledCheckRow) => {
     const key = scheduledCheckKey(row);
     return (
@@ -156,7 +158,7 @@ export function ScheduledChecksPage({
     );
   };
   return (
-    <Page title="定期の確認">
+    <Page {...frame} title="定期の確認">
       <MacOnlyNote text="流し方を変えられるのは、Mac の画面だけです。" />
       <BelowFieldReveal show={attention.length + others.length === 0}>
         <RegistrationGuide none={hasNoScheduledChecks(rows, failed)} />

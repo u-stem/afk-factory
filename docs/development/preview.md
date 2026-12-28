@@ -108,9 +108,9 @@ trap 'pw close; stop' EXIT
 pw open --browser=chromium "$URL/settings" || exit 1
 pw resize 390 844 || exit 1
 pw set-color-scheme dark || exit 1
-pw click "getByRole('button', { name: 'メニュー' })" || exit 1
+pw click "getByRole('button', { name: 'アシスタントに聞く' })" || exit 1
 sleep 1
-pw screenshot --filename="$SHOTS/sidebar.png" || exit 1
+pw screenshot --filename="$SHOTS/assistant.png" || exit 1
 ```
 
 - 押した後の `sleep 1` を省かない

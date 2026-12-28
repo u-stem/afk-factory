@@ -12,6 +12,30 @@ import { useDocumentTitle } from "@/client/hooks/use-document-title";
 import type { ScreenLink } from "@/client/lib/back-target";
 
 /**
+ * 上の帯の左端に、「戻る」をポータルで描く。`Page` を使わない画面(ドキュメント)が、直に置く。
+ *
+ * @param back 直前の画面がわからないときに移る、上の階層の行き先と名前。
+ * @param pinsHeader 上の帯を、画面の上に留めるか。
+ */
+export function HeaderBack({
+  back,
+  pinsHeader = false,
+}: {
+  back: ScreenLink;
+  pinsHeader?: boolean;
+}) {
+  const startSlot = useHeaderSlot("start");
+  if (startSlot === null) return null;
+  return createPortal(
+    // 印があると、上の帯が画面の上に留まる(`HeaderBar`)。
+    <div data-pins-header={pinsHeader ? "" : undefined}>
+      <BackLink parent={back} />
+    </div>,
+    startSlot,
+  );
+}
+
+/**
  * 画面の本文の枠と見出し。どの画面も同じ配置にするために使う。
  *
  * どの画面も、同じ幅の枠を中央に置く。
@@ -75,7 +99,6 @@ export function Page({
   children?: ReactNode;
 }) {
   useDocumentTitle(title);
-  const startSlot = useHeaderSlot("start");
   const endSlot = useHeaderSlot("end");
   useProvidePageCommands(commands);
 
@@ -84,15 +107,7 @@ export function Page({
     // 66rem は、`aside` のある画面で、本文の列が 41.5rem(664px)になる幅である。決め方は docs/ui/detail.md の「本文の幅」にある。
     <div className="@container mx-auto w-full max-w-[66rem] px-5 pt-2 pb-12 md:px-12">
       {/* 置き場がまだ無い描画でも、「戻る」と操作が遅れて現れない理由は `HeaderSlotProvider` にある。 */}
-      {back !== undefined &&
-        startSlot !== null &&
-        createPortal(
-          // 印があると、上の帯が画面の上に留まる(`HeaderBar`)。
-          <div data-pins-header={pinsHeader ? "" : undefined}>
-            <BackLink parent={back} />
-          </div>,
-          startSlot,
-        )}
+      {back !== undefined && <HeaderBack back={back} pinsHeader={pinsHeader} />}
       {toolbar !== undefined &&
         endSlot !== null &&
         createPortal(
