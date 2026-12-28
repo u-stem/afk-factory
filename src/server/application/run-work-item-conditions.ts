@@ -90,8 +90,12 @@ export function createConditionsReminder(
 export function taskConditionsOf({
   deps,
   run,
+  runKind,
   item,
-}: Pick<RunContext, "deps" | "run" | "item">): TaskConditions | null {
+}: Pick<
+  RunContext,
+  "deps" | "run" | "runKind" | "item"
+>): TaskConditions | null {
   switch (patternOfRun(run, item.kind)) {
     case "investigation":
     case "review":
@@ -105,8 +109,11 @@ export function taskConditionsOf({
         countSummaries: (sessionId) =>
           deps.workLog.countSummaries(run.id, sessionId),
         text: () =>
-          conditionsPrompt(item, findApprovedMeasure(deps, run, item.id), () =>
-            deps.ids.generate(),
+          conditionsPrompt(
+            item,
+            findApprovedMeasure(deps, run, item.id),
+            () => deps.ids.generate(),
+            runKind.kind === "revision",
           ),
       };
   }

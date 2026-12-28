@@ -7,13 +7,14 @@ import {
   FLOW_PATTERN_NAMES,
   type FlowPattern,
 } from "@/server/domain/flow-pattern";
+import type { RunKind } from "@/server/domain/run-kind";
 
 const NOW = new Date("2026-12-28T09:00:00.000Z");
 
-const { run, item, deps } = fakeContext(NOW);
+const { run, runKind, item, deps } = fakeContext(NOW);
 
 function conditionsFor(pattern: FlowPattern) {
-  return taskConditionsOf({ deps, run: { ...run, pattern }, item });
+  return taskConditionsOf({ deps, run: { ...run, pattern }, runKind, item });
 }
 
 describe("taskConditionsOf", () => {
@@ -37,6 +38,7 @@ describe("taskConditionsOf", () => {
         },
       },
       run: { ...run, pattern: "implementation" },
+      runKind,
       item,
     });
 
@@ -45,17 +47,26 @@ describe("taskConditionsOf", () => {
     expect(counted).toEqual([[run.id, "main-session"]]);
   });
 
-  test("gives a child what its parent does not do this time", () => {
+  // 設計で分けたサブタスクの条件の文。
+  function textOfChild(kind: RunKind): string | undefined {
     const child = createFakeSplitChild({ run });
-
-    const conditions = taskConditionsOf({
+    return taskConditionsOf({
       deps: { ...deps, ...child.deps, ids: { generate: () => "n1" } },
       run: { ...run, pattern: "implementation" },
+      runKind: kind,
       item,
-    });
+    })?.text();
+  }
 
-    expect(conditions?.text()).toContain(
+  test("gives a child what its parent does not do this time", () => {
+    expect(textOfChild(runKind)).toContain(
       "<requirements-out-of-scope-n1>\nSearching the body of the parent\n",
     );
+  });
+
+  test("leaves that out for a revision, whose first prompt did not have it", () => {
+    expect(
+      textOfChild({ kind: "revision", originRunId: "run-0" }),
+    ).not.toContain("requirements-out-of-scope");
   });
 });

@@ -1449,20 +1449,25 @@ export const PROMPT_TARGETS = {
       sampleNonce,
     ),
   ],
-  // 要件のないタスクと、親の要件を引き継いだサブタスク。
+  // 要件のないタスクと、自分か親の要件を持つタスクの、実装と修正。
   conditionsPrompt: (sample) => [
     conditionsPrompt(itemOf(sample), NO_MEASURE, sampleNonce),
-    conditionsPrompt(
-      itemOf(sample),
-      {
-        summary: sample.word,
-        acceptanceCriteria: [sample.word],
-        constraints: [sample.word],
-        outOfScope: [sample.word],
-        openQuestions: [sample.word],
-        inherited: true,
-      },
-      sampleNonce,
+    ...[true, false].flatMap((inherited) =>
+      [true, false].map((revision) =>
+        conditionsPrompt(
+          itemOf(sample),
+          {
+            summary: sample.word,
+            acceptanceCriteria: [sample.word],
+            constraints: [sample.word],
+            outOfScope: [sample.word],
+            openQuestions: [sample.word],
+            inherited,
+          },
+          sampleNonce,
+          revision,
+        ),
+      ),
     ),
   ],
   // 親のタスクの、Issue から取り込んだ画像1枚と、渡せなかった画像。

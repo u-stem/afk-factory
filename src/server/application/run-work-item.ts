@@ -780,7 +780,7 @@ async function openSession(
       audience: prepared.review?.mode === "read_only" ? "github" : "work",
       logFile: agentLogPath(deps.dirs, run.id),
       images,
-      conditions: taskConditionsOf({ deps, run, item }),
+      conditions: taskConditionsOf({ deps, run, runKind, item }),
       phase: () => currentPhase({ deps, run }),
       stop,
       onWorkCompleted: (resultText) => {

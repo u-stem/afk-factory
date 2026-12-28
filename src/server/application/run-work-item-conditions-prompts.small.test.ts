@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { conditionsPrompt } from "@/server/application/run-work-item-conditions-prompts";
+import { KEEP_EARLIER_FIXES } from "@/server/application/run-work-item-prompts";
 import { NO_MEASURE } from "@/server/application/split-parent-records";
 
 const ITEM = {
@@ -15,6 +16,8 @@ const MEASURE = {
   openQuestions: ["Fuzzy search? Recommended: no"],
 };
 const nonce = () => "n1";
+const REQUIREMENTS_WIN =
+  "説明と要件が違うところは、人が承認した要件に従ってください";
 
 // 区切りの中の文。区切りがなければ undefined。
 function fencedText(prompt: string, label: string): string | undefined {
@@ -89,6 +92,46 @@ describe("conditionsPrompt", () => {
     expect(
       conditionsPrompt(ITEM, { ...MEASURE, inherited: true }, nonce),
     ).toContain("親の要件から引き継いだものです");
+  });
+
+  test("puts the approved requirements before the description", () => {
+    expect(conditionsPrompt(ITEM, MEASURE, nonce)).toContain(REQUIREMENTS_WIN);
+  });
+
+  // 引き継いだ条件は、逆に、サブタスクの説明を優先する(`inheritedMeasureLines`)。
+  test("does not put the requirements of the parent before the description", () => {
+    expect(
+      conditionsPrompt(ITEM, { ...MEASURE, inherited: true }, nonce),
+    ).not.toContain(REQUIREMENTS_WIN);
+  });
+
+  test("gives a revision only the constraints, as its first prompt does", () => {
+    const prompt = conditionsPrompt(ITEM, MEASURE, nonce, true);
+
+    const labels = [...prompt.matchAll(/^<\/([a-z-]+)-n1>$/gm)].map(
+      ([, label]) => label,
+    );
+
+    expect(labels).toEqual([
+      "work-item-title",
+      "work-item-description",
+      "requirements-constraints",
+    ]);
+  });
+
+  test.each([
+    ["an item that has no requirements", NO_MEASURE],
+    ["an item that has requirements", MEASURE],
+  ])("tells a revision to keep the earlier fixes of %s", (_name, measure) => {
+    expect(conditionsPrompt(ITEM, measure, nonce, true)).toContain(
+      KEEP_EARLIER_FIXES,
+    );
+  });
+
+  test("does not tell of earlier fixes outside a revision", () => {
+    expect(conditionsPrompt(ITEM, MEASURE, nonce)).not.toContain(
+      KEEP_EARLIER_FIXES,
+    );
   });
 
   test("does not tell of a parent for an item that is no child", () => {
