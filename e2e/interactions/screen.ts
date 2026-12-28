@@ -5,6 +5,9 @@
 import { expect } from "@e2e/fixtures";
 import type { Page } from "@playwright/test";
 
+// 最初の画面は、画面のコードを初めて動かすので、混んだ CI では、既定の5秒を超えることがある。
+const FIRST_SCREEN_MS = 15_000;
+
 /**
  * 画面を開き、見出し(h1)が出るまで待つ。
  *
@@ -22,5 +25,5 @@ export async function openScreen(
   await page.goto(path);
   await expect(
     page.getByRole("heading", { level: 1, name: title }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: FIRST_SCREEN_MS });
 }
