@@ -9,6 +9,7 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page } from "@playwright/test";
 
+import { pullSheet } from "./bottom-sheet";
 import { openScreen } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
@@ -83,13 +84,8 @@ for (const [name, leave] of [
   ["a press outside", (page: Page) => page.mouse.click(195, 200)],
   [
     "a pull down",
-    async (page: Page, sheet: Locator) => {
-      const { x, y, width } = await boxOf(sheet);
-      await page.mouse.move(x + width / 2, y + 12);
-      await page.mouse.down();
-      await page.mouse.move(x + width / 2, y + 220, { steps: 8 });
-      await page.mouse.up();
-    },
+    (page: Page, sheet: Locator) =>
+      pullSheet(page, sheet, "「ブログ」を削除しますか？", 200),
   ],
 ] as const) {
   test(`${name} leaves a confirmation without doing it`, async ({ page }) => {
