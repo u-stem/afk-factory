@@ -139,18 +139,26 @@ export type ServerAnswer =
  */
 export type HoldResult = "held" | "unsupported" | "failed";
 
-/** サーバーが答える、この Mac とスマホをつなぐ Tailscale の様子。意味は、サーバーの `PhoneTunnelState` と画面の文にある。 */
-export type TunnelKind =
-  | "missing"
-  | "not_running"
-  | "signed_out"
-  | "no_owner"
-  | "no_https"
-  | "not_served"
-  | "public"
-  | "shared"
-  | "moved"
-  | "ready";
+/**
+ * サーバーが答える、この Mac とスマホをつなぐ Tailscale の様子。意味は、サーバーの `PhoneTunnelState` と画面の文にある。
+ *
+ * サーバーが増やしたことは、`phones-probe.small.test.ts` の型が見つける。
+ */
+export const TUNNEL_KINDS = [
+  "missing",
+  "not_running",
+  "signed_out",
+  "no_owner",
+  "no_https",
+  "not_served",
+  "public",
+  "shared",
+  "moved",
+  "ready",
+] as const;
+
+/** `TUNNEL_KINDS` のどれか。 */
+export type TunnelKind = (typeof TUNNEL_KINDS)[number];
 
 /** スマホをつなぐ様子の答え。 */
 export type PhonesAnswer = {

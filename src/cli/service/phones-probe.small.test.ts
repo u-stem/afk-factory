@@ -1,7 +1,29 @@
 import { describe, expect, test } from "bun:test";
 
+import type { hc, InferResponseType } from "hono/client";
+
 import type { Transport } from "@/cli/client";
+import { TUNNEL_KINDS } from "@/cli/service/host";
 import { readPhones } from "@/cli/service/phones-probe";
+import type { AppType } from "@/server/presentation/api";
+
+type PhonesRoute = ReturnType<typeof hc<AppType>>["api"]["phones"]["$get"];
+
+// サーバーの答えの型から作る。サーバーが様子を増やすか減らすと、型が合わなくなる。
+const SERVER_KINDS: Readonly<
+  Record<InferResponseType<PhonesRoute, 200>["tunnel"]["kind"], true>
+> = {
+  missing: true,
+  not_running: true,
+  signed_out: true,
+  no_owner: true,
+  no_https: true,
+  not_served: true,
+  public: true,
+  shared: true,
+  moved: true,
+  ready: true,
+};
 
 const PHONE = {
   id: "one",
@@ -22,6 +44,12 @@ const view = (tunnel: unknown, phones: readonly unknown[] = []) => ({
 });
 
 describe("readPhones", () => {
+  test("knows every state that the server answers", () => {
+    expect(TUNNEL_KINDS.toSorted()).toEqual(
+      expect.arrayContaining(Object.keys(SERVER_KINDS)),
+    );
+  });
+
   test("asks the server on the port of this Mac", async () => {
     const asked: unknown[] = [];
 

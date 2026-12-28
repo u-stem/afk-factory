@@ -112,13 +112,17 @@ const leftToUser = (port: number) =>
     screenOf(port),
   ]);
 
+// スマホで開く場所。サーバーは、つながっていれば、いつも名前を答える。
+const addressOf = ({ host }: PhonesAnswer) =>
+  host === null ? {} : { sub: `https://${host}` };
+
 const REGISTER = "スマホは、次の画面の「登録を始める」で登録します。";
 
 function readyOutcome(answer: PhonesAnswer, port: number): Outcome {
   const base = {
     state: "ok",
     label: LABEL,
-    sub: `https://${answer.host ?? ""}`,
+    ...addressOf(answer),
   } as const;
   return answer.registered > 0
     ? { ...base, text: `${answer.registered}台を登録しています` }
@@ -247,7 +251,7 @@ async function finish(guide: Guide, answer: PhonesAnswer): Promise<Outcome> {
   const base = {
     state: "done",
     label: LABEL,
-    sub: `https://${answer.host ?? ""}`,
+    ...addressOf(answer),
   } as const;
   if (answer.registered > 0) {
     return { ...base, text: "登録したスマホとつながりました" };

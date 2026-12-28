@@ -275,4 +275,21 @@ describe("createServiceHost", () => {
 
     expect(await Bun.file(notified).exists()).toBe(false);
   });
+
+  test("asks the server on the port about the phones", async () => {
+    const { host } = await setup();
+
+    // 偽のサーバーは、どこへの要求にも、ファクトリーの状態を答える。スマホの様子ではないので、読まない。
+    expect(await host.readPhones(23500)).toBeUndefined();
+  });
+
+  test("runs a command on the terminal with the environment of the shell", async () => {
+    const { host } = await setup();
+
+    // このシェルの PATH は、何もないフォルダだけである。名前だけでは見つからない。
+    expect([
+      await host.runAttached(["/bin/sh", "-c", "exit 4"]),
+      await host.runAttached(["sh", "-c", "exit 4"]),
+    ]).toEqual([4, undefined]);
+  });
 });

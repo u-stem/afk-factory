@@ -107,6 +107,14 @@ describe("without a question", () => {
     });
   });
 
+  test("leaves the address out when the server does not name the Mac", async () => {
+    const { outcome } = await run({
+      host: { phones: () => ({ ...state("ready", 1), host: null }) },
+    });
+
+    expect(outcome.sub).toBeUndefined();
+  });
+
   test("leads to the registration when only the Mac is prepared", async () => {
     const { outcome } = await run({ host: { phones: () => state("ready") } });
 
@@ -435,11 +443,11 @@ describe("the steps", () => {
     );
   });
 
-  test("ask for Homebrew when it is not there", async () => {
-    const { outcome, fake } = await run({
-      host: { extraExecutables: [] },
-      answers: ["y"],
-    });
+  test.each([
+    ["it is not there", { extraExecutables: [] }],
+    ["the shell has no PATH", { env: { HOME } }],
+  ])("ask for Homebrew when %s", async (_name, host) => {
+    const { outcome, fake } = await run({ host, answers: ["y"] });
 
     expect([outcome, fake.attached]).toEqual([
       {
