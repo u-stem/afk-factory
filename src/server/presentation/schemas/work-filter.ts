@@ -80,7 +80,7 @@ const condition = z.discriminatedUnion("field", [
 ]);
 
 /** タスクを絞る条件の並び。同じ名前の条件は、1つだけ受ける。中身の意味は `src/server/domain/work-filter.ts` にある。 */
-const workFilter = z
+export const workFilter = z
   .array(condition)
   .refine(
     (filter) =>
@@ -101,3 +101,14 @@ export const workFilterText = z
     }
   })
   .pipe(workFilter);
+
+// 保存するフィルターの本文。名前の決まりは domain が見る。
+export const saveFilterBody = z.strictObject({
+  name: z.string(),
+  filter: workFilter,
+});
+
+// 保存したフィルターを変える本文。省いたものは変えない。両方を省いた本文は断る。
+export const changeSavedFilterBody = saveFilterBody
+  .partial()
+  .refine(({ name, filter }) => name !== undefined || filter !== undefined);

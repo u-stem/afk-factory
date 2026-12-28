@@ -686,7 +686,7 @@ export const FAKE_DESIGN = {
     "migration",
     "operation",
   ],
-  files: ["src/search/filter-products.ts"],
+  files: ["src/search/filter-products-by-category-and-stock.ts"],
   openQuestions: ["在庫が0のときは、行を隠すか(隠さないことを勧める)。"],
   split: { children: [], noSplitReason: "1つの PR に収まる変更です。" },
 } as const;
