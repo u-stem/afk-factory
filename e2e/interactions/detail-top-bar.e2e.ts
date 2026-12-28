@@ -1,5 +1,5 @@
 /**
- * 詳細の上の帯が、スクロールしても、同じ中身のまま同じ場所に残ることと、狭い幅で操作を「…」に移すことを確かめる。
+ * 詳細の上の帯が、スクロールしても、同じ中身のまま同じ場所に残ることを確かめる。
  *
  * 帯の上に、流れる本文が透けないことも確かめる。
  * 帯に隠れて困るもの(目次から移った見出し、キーボードで選んだ要素)が、帯の下に入らないことも確かめる。
@@ -251,51 +251,14 @@ test("focusing an action of the bar leaves the reader where they are", async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
 
-// 320px は、対応するいちばん狭い幅。名前の長い操作でも、「戻る」と重ならず、1行に収まる。
-for (const [template, title, action] of [
-  ["/items/:review", IN_REVIEW, "修正依頼・質問"],
-  ["/items/:post-merge-failed", /./, "完了にする"],
-] as const) {
-  test(`the narrowest bar keeps the way back beside "${action}"`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 320, height: 420 });
-    await openScreen(page, showcasePath(template), title);
-
-    const boxes = await Promise.all(
-      [
-        bar(page).getByRole("link"),
-        bar(page).getByRole("button", { name: action }),
-        bar(page).getByRole("button", { name: "その他の操作" }),
-      ].map((target) => target.boundingBox()),
-    );
-    const edges = boxes.flatMap((box) =>
-      box === null ? [Number.NaN] : [box.x, box.x + box.width],
-    );
-    expect(edges).toEqual(edges.toSorted((a, b) => a - b));
-    expect(edges.at(-1)).toBeLessThanOrEqual(320);
-  });
-}
-
-test("a narrow bar keeps the main action and moves the rest into the menu", async ({
+test("a dialog opened from the menu of a narrow bar gives the focus back to it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openScreen(page, showcasePath("/items/:review"), IN_REVIEW);
-  await expect(bar(page).getByRole("button")).toHaveText([
-    "修正依頼・質問",
-    "",
-  ]);
   const menu = page.getByRole("button", { name: "その他の操作" });
 
   await menu.press("Enter");
-  await expect(page.getByRole("menuitem")).toHaveText([
-    "編集",
-    "中止",
-    "やり直す",
-    "削除",
-  ]);
-
   await page.getByRole("menuitem", { name: "編集" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "タスクを編集" });
   await expect(dialog).toBeVisible();

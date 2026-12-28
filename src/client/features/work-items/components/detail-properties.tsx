@@ -117,7 +117,7 @@ function SiblingsProperty({
       {items.map(({ id, number, title, status, deleted }) => (
         <span
           key={id}
-          className="flex min-h-7 items-center gap-1.5 tabular-nums"
+          className="flex min-h-7 items-center gap-1.5 tabular-nums in-data-sheet:min-h-11"
         >
           <StatusIcon
             status={status}
@@ -202,11 +202,11 @@ function PullRequestProperty({
   return (
     <RevealedProperty label={ATTRIBUTE_LABELS.pullRequest} stacked>
       {/* 数が下に入っても、PR の番号がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
-      <span className="flex min-h-7 items-center">
+      <span className="flex min-h-7 items-center in-data-sheet:min-h-12">
         <PullRequestLink {...pullRequest} />
       </span>
       <BelowFieldReveal show={openPoints !== undefined}>
-        <p className="pb-1 text-pretty">
+        <p className="pb-1 text-pretty in-data-sheet:-mt-1.5 in-data-sheet:pb-3 in-data-sheet:text-sm in-data-sheet:text-muted-foreground">
           {openPoints !== undefined && <Phrases text={openPoints} />}
         </p>
       </BelowFieldReveal>

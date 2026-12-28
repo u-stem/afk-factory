@@ -18,6 +18,7 @@ import {
   type RequestAvailability,
   requestAvailabilityOf,
   splitActionsForBar,
+  splitActionsForPhone,
   uncancelFailureOf,
   withoutSplitRetry,
 } from "@/client/features/work-items/lib/item-actions";
@@ -98,31 +99,52 @@ describe("splitActionsForBar", () => {
   ] satisfies [ItemAction[], ItemAction[], ItemAction[]][])(
     "keeps at most two in the bar and moves the rest to the menu (%p)",
     (actions, bar, overflow) => {
-      expect(splitActionsForBar(actions, false)).toEqual({ bar, overflow });
+      expect(splitActionsForBar(actions)).toEqual({ bar, overflow });
+    },
+  );
+});
+
+describe("splitActionsForPhone", () => {
+  test.each([
+    [
+      "in_review",
+      ["requestChanges", "closeAndCancel", "closeAndRetry"],
+      "requestChanges",
+    ],
+    ["in_review", ["requestChanges", "withdraw"], "requestChanges"],
+    ["reported", ["confirm", "retry"], "confirm"],
+    ["reported", ["retry"], "retry"],
+    ["merge_checking", ["confirm"], "confirm"],
+    ["paused", ["resume", "cancel"], "resume"],
+    ["on_hold", ["release"], "release"],
+    ["failed", ["retry", "cancel"], "retry"],
+  ] satisfies [WorkItemStatus, ItemAction[], ItemAction][])(
+    "floats the action that moves the task on (%s %p)",
+    (status, actions, main) => {
+      expect(splitActionsForPhone(status, actions)).toEqual({
+        bar: [main],
+        overflow: actions.filter((action) => action !== main),
+      });
     },
   );
 
   test.each([
-    [
-      ["requestChanges", "closeAndCancel", "closeAndRetry"],
-      ["requestChanges"],
-      ["closeAndCancel", "closeAndRetry"],
-    ],
-    [
-      ["closeAndRetry", "closeAndCancel"],
-      ["closeAndRetry"],
-      ["closeAndCancel"],
-    ],
-    [["requestChanges", "withdraw"], ["requestChanges"], ["withdraw"]],
-    [["confirm", "retry"], ["confirm"], ["retry"]],
-    [["pause", "cancel"], ["pause"], ["cancel"]],
-    [["cancel"], [], ["cancel"]],
-    [["hold"], ["hold"], []],
-    [[], [], []],
-  ] satisfies [ItemAction[], ItemAction[], ItemAction[]][])(
-    "keeps only the main action in a compact bar (%p)",
-    (actions, bar, overflow) => {
-      expect(splitActionsForBar(actions, true)).toEqual({ bar, overflow });
+    // 答えるのは、「状況」のタブのカードである。
+    ["awaiting_input", ["retry", "cancel"]],
+    ["canceled", ["retry"]],
+    // PR を閉じるので、目立たせない。
+    ["in_review", ["closeAndRetry", "closeAndCancel"]],
+    ["running", ["pause", "cancel"]],
+    ["paused", ["cancel"]],
+    ["todo", ["hold"]],
+    ["done", []],
+  ] satisfies [WorkItemStatus, ItemAction[]][])(
+    "leaves the others to the menu (%s %p)",
+    (status, actions) => {
+      expect(splitActionsForPhone(status, actions)).toEqual({
+        bar: [],
+        overflow: actions,
+      });
     },
   );
 });
