@@ -16,6 +16,7 @@ const MEASURE = {
   openQuestions: ["Fuzzy search? Recommended: no"],
 };
 const nonce = () => "n1";
+const ONLY_ITS_PART = "このサブタスクが受け持つのは、説明にある分だけです";
 const REQUIREMENTS_WIN =
   "説明と要件が違うところは、人が承認した要件に従ってください";
 
@@ -131,6 +132,25 @@ describe("conditionsPrompt", () => {
   test("does not tell of earlier fixes outside a revision", () => {
     expect(conditionsPrompt(ITEM, MEASURE, nonce)).not.toContain(
       KEEP_EARLIER_FIXES,
+    );
+  });
+
+  test("tells a child that it takes only the part in its description", () => {
+    expect(
+      conditionsPrompt(ITEM, { ...MEASURE, inherited: true }, nonce),
+    ).toContain(ONLY_ITS_PART);
+  });
+
+  test.each([
+    ["an item that is no child", MEASURE, false],
+    [
+      "a revision, which gets only the constraints",
+      { ...MEASURE, inherited: true },
+      true,
+    ],
+  ])("does not tell that to %s", (_name, measure, revision) => {
+    expect(conditionsPrompt(ITEM, measure, nonce, revision)).not.toContain(
+      ONLY_ITS_PART,
     );
   });
 
