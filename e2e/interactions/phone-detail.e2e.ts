@@ -9,6 +9,7 @@ import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Page } from "@playwright/test";
 
+import { pullSheet } from "./bottom-sheet";
 import { openScreen } from "./screen";
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -20,33 +21,6 @@ const actions = (page: Page) =>
   page.getByRole("region", { name: "このタスクの操作" });
 const more = (page: Page) => page.getByRole("button", { name: "その他の操作" });
 const sheet = (page: Page) => page.getByRole("dialog", { name: "項目" });
-
-// 面の見出しをつかんで、下へ引く。せり上がる動きの間は位置が変わるので、収まるのを待ってからつかむ。
-async function pullSheet(page: Page, distance: number): Promise<void> {
-  const top = async () => (await sheet(page).boundingBox())?.y ?? Number.NaN;
-  let last = Number.NaN;
-  await expect
-    .poll(async () => {
-      const before = last;
-      last = await top();
-      return last - before;
-    })
-    .toBe(0);
-  const title = await sheet(page)
-    .getByText("項目", { exact: true })
-    .boundingBox();
-  if (title === null) throw new Error("The title of the sheet has no box");
-  const x = title.x + title.width / 2;
-  const y = title.y + title.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x, y + distance, { steps: 8 });
-  // 面は、指に付いて動く。
-  await expect.poll(top).toBeGreaterThan(last + distance / 2);
-  // 払った速さで閉じないよう、止めてから離す。
-  await page.waitForTimeout(200);
-  await page.mouse.up();
-}
 
 test("the main action floats above the bar, and the others are in the menu", async ({
   page,
@@ -92,7 +66,7 @@ test("the facts open in a sheet that a pull down closes", async ({ page }) => {
   await expect(sheet(page)).toBeFocused();
   await expect(sheet(page).getByText("登録日時")).toBeVisible();
 
-  await pullSheet(page, 200);
+  await pullSheet(page, sheet(page), "項目", 200);
   await expect(sheet(page)).toHaveCount(0);
   await expect(open).toBeFocused();
 });
@@ -103,7 +77,7 @@ test("a short pull leaves the sheet open, and Escape closes it", async ({
   await openScreen(page, showcasePath("/items/:review"), IN_REVIEW);
   await actions(page).getByRole("button", { name: "項目を見る" }).click();
 
-  await pullSheet(page, 40);
+  await pullSheet(page, sheet(page), "項目", 40);
   await expect(sheet(page)).toBeVisible();
 
   await page.keyboard.press("Escape");
