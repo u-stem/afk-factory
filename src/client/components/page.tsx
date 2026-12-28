@@ -41,6 +41,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * @param back 「戻る」が、直前の画面がわからないとき(直接開いたときなど)に移る、上の階層の行き先と名前。省くと「戻る」を置かない。
  * @param title 画面の見出し(h1)。タブのタイトルにも使う。長いときは折り返す。
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
+ * @param titleEnd 見出しと同じ行の右端に置くもの。画面に並ぶものの見せ方(一覧のフィルター)だけを置く。
  * @param underTitle 見出しのすぐ下に添える行。スマホの幅で、属性の欄(`aside`)の代わりに置く、短い事実の並びなど。
  * @param pinsHeader 上の帯を、画面の上に留めるか。`back` のある画面だけで使う。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
@@ -52,6 +53,7 @@ export function Page({
   back,
   title,
   titleNote,
+  titleEnd,
   underTitle,
   pinsHeader = false,
   aside,
@@ -63,6 +65,7 @@ export function Page({
   back?: ScreenLink;
   title: string;
   titleNote?: ReactNode;
+  titleEnd?: ReactNode;
   underTitle?: ReactNode;
   pinsHeader?: boolean;
   aside?: ReactNode;
@@ -103,16 +106,19 @@ export function Page({
             : "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-10"
         }
       >
-        {/* 見出しの行には、見出しだけを置く。画面の操作は、上の帯の右(`toolbar`)に置く。 */}
+        {/* 画面の操作は、見出しの行ではなく、上の帯の右(`toolbar`)に置く。 */}
         <div data-page-heading>
-          <div className="flex flex-col-reverse gap-2.5">
-            <h1
-              tabIndex={-1}
-              className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
-            >
-              <Phrases text={title} />
-            </h1>
-            {titleNote}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col-reverse gap-2.5">
+              <h1
+                tabIndex={-1}
+                className="text-[28px] leading-tight font-bold tracking-tight text-pretty focus:outline-none"
+              >
+                <Phrases text={title} />
+              </h1>
+              {titleNote}
+            </div>
+            {titleEnd}
           </div>
           {underTitle}
         </div>

@@ -58,25 +58,25 @@ test("going back from an item opened directly climbs to the list and never turns
   await expect(page).toHaveURL(LIST_URL);
 });
 
-test("the select of the history adds the reviews without adding history", async ({
+test("the filter of the history adds the reviews without adding history", async ({
   page,
 }) => {
   await openScreen(page, "/", "タスク");
   await historyLink(page).press("Enter");
-  const select = page.getByRole("combobox", { name: "並べるタスク" });
+  const filter = page.getByRole("button", { name: /^フィルター/ });
   const review = page.getByRole("link", { name: /store-web#77 のレビュー/ });
-  await expect(select).toHaveText("作業");
+  await expect(filter).toHaveText("フィルター: 作業");
   await expect(review).toBeHidden();
 
-  await select.press("Enter");
-  await page.getByRole("option", { name: "すべて" }).press("Enter");
-  await expect(page).toHaveURL(/\/history\?show=all$/);
+  await filter.press("Enter");
+  await page.getByRole("menuitemradio", { name: "すべて" }).press("Enter");
+  await expect(page).toHaveURL(/\/history\?filter=/);
   await expect(review).toBeVisible();
-  await expect(select).toHaveText("すべて");
-  await expect(select).toBeFocused();
+  await expect(filter).toHaveText("フィルター: すべて");
+  await expect(filter).toBeFocused();
 
-  await select.press("Enter");
-  await page.getByRole("option", { name: "作業" }).press("Enter");
+  await filter.press("Enter");
+  await page.getByRole("menuitemradio", { name: "作業" }).press("Enter");
   await expect(page).toHaveURL(/\/history$/);
   await expect(review).toBeHidden();
 
@@ -120,7 +120,7 @@ for (const [old, now, title] of [
   ["/attention", LIST_URL, "タスク"],
   ["/auto", LIST_URL, "タスク"],
   ["/held", LIST_URL, "タスク"],
-  ["/done?show=all", /\/history\?show=all$/, "履歴"],
+  ["/done", /\/history$/, "履歴"],
   ["/products/:store/auto", /\/products\/[^/]+$/, "ストア"],
   ["/products/:store/done", /\/products\/[^/]+\/history$/, "ストアの履歴"],
 ] as const) {

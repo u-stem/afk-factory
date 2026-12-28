@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { ListView } from "@/client/lib/list-paths";
 import type {
   WorkItemKind,
   WorkItemSource,
@@ -85,7 +86,7 @@ function choice<Field extends string, Value extends z.ZodType>(
 ) {
   return z.object({
     field: z.literal(field),
-    values: z.array(value).min(1),
+    values: z.array(value).min(1).readonly(),
     not: z.literal(true).optional(),
   });
 }
@@ -147,6 +148,15 @@ export type FilterChoiceField = Extract<
   { values: unknown }
 >["field"];
 
+/** 日で絞る条件の名前。 */
+export type FilterDayField = (typeof FILTER_DAYS)[number];
+
+/** 値を打つか、カレンダーから選んで決める条件。メニューの中では選べないので、欄を出す。 */
+export type FilterFormField = "title" | "cost" | FilterDayField;
+
+/** はいかいいえの条件の名前。 */
+export type FilterFlagField = (typeof FILTER_FLAGS)[number];
+
 /** 「作業」。レビューと監査を除く。ファクトリーが足したタスクで、頼んだ仕事の結果が埋もれないようにするため。 */
 export const WORK_ONLY: WorkFilter = [{ field: "routine", is: false }];
 
@@ -158,6 +168,30 @@ export const WORK_ONLY: WorkFilter = [{ field: "routine", is: false }];
  */
 export function readCondition(value: unknown): FilterCondition | undefined {
   return conditionSchema.safeParse(value).data;
+}
+
+/**
+ * 画面の、初めの絞り方。一覧は絞らず、履歴は「作業」にする。
+ *
+ * @param view 画面。
+ */
+export function defaultFilterOf(view: ListView): WorkFilter {
+  return view === "history" ? WORK_ONLY : [];
+}
+
+/**
+ * URL の `filter` に置く条件を決める。初めの絞り方は、URL に残さない。
+ *
+ * @param filter 条件。読めなければ undefined。
+ * @param view 画面。
+ */
+export function filterInUrl(
+  filter: WorkFilter | undefined,
+  view: ListView,
+): WorkFilter | undefined {
+  return filter === undefined || isSameFilter(filter, defaultFilterOf(view))
+    ? undefined
+    : filter;
 }
 
 /**
@@ -279,12 +313,24 @@ export function toggleChoice(
 ): WorkFilter {
   const { values, not } = choiceIn(filter, field);
   const rest = values.filter((value) => !option.includes(value));
-  return withChoice(
-    filter,
-    field,
-    rest.length === values.length ? [...values, ...option] : rest,
-    not,
-  );
+  // 一部だけが選ばれていれば、残りも選ぶ。
+  const chosen = values.length - rest.length === option.length;
+  return withChoice(filter, field, chosen ? rest : [...rest, ...option], not);
+}
+
+/**
+ * はいかいいえの条件の、今の値を答える。
+ *
+ * @param filter 今の条件。
+ * @param field 条件の名前。
+ * @returns この条件で絞っていなければ undefined。
+ */
+export function flagIn(
+  filter: WorkFilter,
+  field: FilterFlagField,
+): boolean | undefined {
+  const found = filter.find((one) => one.field === field);
+  return found !== undefined && "is" in found ? found.is : undefined;
 }
 
 // 並べ方の違いを消した形。条件も値も、順に意味はない。

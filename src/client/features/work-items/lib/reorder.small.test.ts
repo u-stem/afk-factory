@@ -229,25 +229,37 @@ describe("reorderableIds", () => {
     item("b"),
   ]);
   const ORDER = [...ITEMS.keys()];
+  const EVERYTHING = { productId: undefined, matches: undefined };
 
   test("keeps only the work that has not begun and waits for its turn", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined, NOW)).toEqual(["a", "b"]);
+    expect(reorderableIds(ORDER, ITEMS, EVERYTHING, NOW)).toEqual(["a", "b"]);
   });
 
   test("keeps only the work of the product", () => {
-    expect(reorderableIds(ORDER, ITEMS, "p-1", NOW)).toEqual(["a"]);
+    expect(
+      reorderableIds(ORDER, ITEMS, { ...EVERYTHING, productId: "p-1" }, NOW),
+    ).toEqual(["a"]);
+  });
+
+  test("keeps only the work that the filter matches", () => {
+    expect(
+      reorderableIds(
+        ORDER,
+        ITEMS,
+        { ...EVERYTHING, matches: new Set(["b"]) },
+        NOW,
+      ),
+    ).toEqual(["b"]);
   });
 
   test("puts an item back in its place when its start time comes", () => {
-    expect(reorderableIds(ORDER, ITEMS, undefined, Date.parse(LATER))).toEqual([
-      "a",
-      "later",
-      "b",
-    ]);
+    expect(reorderableIds(ORDER, ITEMS, EVERYTHING, Date.parse(LATER))).toEqual(
+      ["a", "later", "b"],
+    );
   });
 
   test("follows the order on the screen, and skips the items that are gone", () => {
-    expect(reorderableIds(["b", "gone", "a"], ITEMS, undefined, NOW)).toEqual([
+    expect(reorderableIds(["b", "gone", "a"], ITEMS, EVERYTHING, NOW)).toEqual([
       "b",
       "a",
     ]);

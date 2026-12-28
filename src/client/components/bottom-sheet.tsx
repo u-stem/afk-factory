@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { ChevronLeftIcon, XIcon } from "lucide-react";
 import { AnimatePresence, m, useDragControls } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { type ReactNode, useRef } from "react";
@@ -10,12 +10,26 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
+import { useVisualViewport } from "@/client/hooks/use-visual-viewport";
 import { focusOrMainHeading } from "@/client/lib/main-content";
-import { EASE_OUT, SHEET_SPRING } from "@/client/lib/motion";
+import { EASE_OUT, SHEET_EXIT, SHEET_SPRING } from "@/client/lib/motion";
 
 // 指を離したときに閉じる、引いた長さ(px)と、払った速さ(px/秒)。
 const CLOSE_DISTANCE = 96;
 const CLOSE_VELOCITY = 500;
+
+type KeyboardStyle = Record<`--${string}`, string>;
+
+// 見えている範囲の下で、キーボードが占める高さ。CSS が、面の位置と高さを決めるのに使う。
+function keyboardStyle(
+  viewport: ReturnType<typeof useVisualViewport>,
+): KeyboardStyle {
+  const covered =
+    viewport === undefined
+      ? 0
+      : window.innerHeight - viewport.height - viewport.top;
+  return { "--keyboard": `${Math.max(0, covered)}px` };
+}
 
 /**
  * スマホの幅で、画面の下からせり上がる面。画面を離れずに、短い中身を見せる。
@@ -25,19 +39,25 @@ const CLOSE_VELOCITY = 500;
  * 画面の端から少し離して浮かせる(iOS の、高さの足りる面と同じ)。中身が高ければ、面の中で流す。
  * 開いたときのフォーカスは、面そのものが受け取る。最初のリンクが、選ばれたように見えないようにするため。
  *
+ * 中身に入力欄があるときも使えるよう、スマホのキーボードが開いたら、その上へ上げる。
+ *
  * @param title 面の見出し。読み上げの名前になる。
+ * @param onBack 面の中で、前の段へ戻る関数。渡すと、見出しの左に「戻る」を置く。
  */
 export function BottomSheet({
   open,
   onOpenChange,
   title,
+  onBack,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  onBack?: (() => void) | undefined;
   children: ReactNode;
 }) {
+  const viewport = useVisualViewport(open);
   const content = useRef<HTMLDivElement>(null);
   // 開く前にフォーカスを持っていた要素。Radix は、`DialogTrigger` から開かない面のフォーカスを戻さないので、代わりに戻す。
   const opener = useRef<Element>(null);
@@ -82,10 +102,11 @@ export function BottomSheet({
               <m.div
                 ref={content}
                 data-sheet
-                className="fixed inset-x-2 bottom-[max(0.5rem,calc(env(safe-area-inset-bottom)-0.5rem))] z-50 mx-auto flex max-h-[85svh] max-w-lg flex-col rounded-[28px] border bg-popover text-popover-foreground shadow-2xl outline-none"
+                style={keyboardStyle(viewport)}
+                className="fixed inset-x-2 bottom-[max(0.5rem,calc(env(safe-area-inset-bottom)-0.5rem),calc(var(--keyboard)+0.5rem))] z-50 mx-auto flex max-h-[min(85svh,calc(100dvh-var(--keyboard)-1rem))] max-w-lg flex-col rounded-[28px] border bg-popover text-popover-foreground shadow-2xl outline-none"
                 initial={away}
                 animate={{ y: 0, opacity: 1 }}
-                exit={away}
+                exit={{ ...away, transition: SHEET_EXIT }}
                 transition={SHEET_SPRING}
                 drag="y"
                 dragControls={dragControls}
@@ -110,6 +131,18 @@ export function BottomSheet({
                   </DialogTitle>
                 </div>
                 {/* 引く所の外に置く。中に置くと、押した指が、引き始めと取り合う。 */}
+                {onBack !== undefined && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="戻る"
+                    onClick={onBack}
+                    className="absolute top-3.5 left-3 size-11 rounded-full text-muted-foreground"
+                  >
+                    <ChevronLeftIcon className="size-5" />
+                  </Button>
+                )}
                 <DialogClose asChild>
                   <Button
                     type="button"

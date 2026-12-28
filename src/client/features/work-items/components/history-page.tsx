@@ -4,7 +4,10 @@ import { Page } from "@/client/components/page";
 import { Phrases } from "@/client/components/phrases";
 import { Button } from "@/client/components/ui/button";
 import type { WorkItemSummary } from "@/client/features/work-items/api/work-items-api";
-import { DoneFilterSelect } from "@/client/features/work-items/components/done-filter-select";
+import {
+  WorkFilterButton,
+  WorkFilterChips,
+} from "@/client/features/work-items/components/work-filter-bar";
 import {
   EmptyState,
   ListOrEmpty,
@@ -12,6 +15,10 @@ import {
 import { PlainList } from "@/client/features/work-items/components/work-row";
 import { useDoneShowMore } from "@/client/features/work-items/hooks/use-done-show-more";
 import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
+import {
+  useWorkFilter,
+  type WorkFilterInput,
+} from "@/client/features/work-items/hooks/use-work-filter";
 import { historyEmptyText } from "@/client/features/work-items/lib/history-empty-text";
 import {
   finishedRowView,
@@ -23,7 +30,6 @@ import {
   DONE_CAPPED_TEXT,
   type DoneListEnd,
   doneListEnd,
-  type DoneView,
 } from "@/client/features/work-items/lib/work-item-views";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import type { ScreenLink } from "@/client/lib/back-target";
@@ -34,8 +40,8 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * `back` は、直前の画面がわからないときに「戻る」で移る、一覧の行き先と名前である。
  * `works` は、サーバーが新しい順に返したまま渡す。`openItems` は、終わっていないタスクで、まだ終わっていない親を開いたときの、サブタスクの状態に使う。
  * `products` は生きているプロダクトの一覧で、行の印に使う。プロダクトのページでは空にする。
- * `inProduct` は、プロダクトのページか。`finishedCount` は、同じ範囲の終わったタスクの数(レビューと監査も数える)。どちらも、空の表示の文を決めるのに使う。
- * `view` は、`works` に並べたもの(`DONE_VIEWS`)。`onViewChange` は、選び直したものを受け取って読み直す関数。
+ * `productId` は、プロダクトのページなら、そのプロダクトの ID。`finishedCount` は、同じ範囲の終わったタスクの数(レビューと監査も数える)。どちらも、空の表示の文を決めるのに使う。
+ * `filtering` は、`works` を絞った条件と、選び直したものを受け取って読み直す関数。
  * `limit` は読んだ件数で、`hasMore` は、その後に続きがあるか。続きがあれば、一覧の下に「さらに表示」を置く。
  * `onShowMore` は、読む件数を受け取って読み直す関数。件数は URL に置き(読み直しと「戻る」で同じ件数を読むため)、読み終えると `limit` に届く。
  */
@@ -45,11 +51,10 @@ export function HistoryPage({
   works,
   openItems,
   products,
-  inProduct,
+  productId,
   finishedCount,
   fixLimit,
-  view,
-  onViewChange,
+  filtering,
   limit,
   hasMore,
   onShowMore,
@@ -59,16 +64,23 @@ export function HistoryPage({
   works: readonly WorkItemSummary[];
   openItems: readonly WorkItemSummary[];
   products: readonly ProductOption[];
-  inProduct: boolean;
+  productId: string | undefined;
   finishedCount: number;
   fixLimit: number | undefined;
-  view: DoneView;
-  onViewChange: (next: DoneView) => void;
+  filtering: WorkFilterInput;
   limit: number;
   hasMore: boolean;
   onShowMore: (limit: number) => void;
 }) {
   const { showMore, forget } = useDoneShowMore(works, limit, onShowMore);
+  const { shown, onChange } = filtering;
+  const filter = useWorkFilter("history", productId, {
+    ...filtering,
+    onChange: (next) => {
+      forget();
+      onChange(next);
+    },
+  });
   const context = {
     items: new Map(openItems.map((item) => [item.id, item])),
     now: useMinuteClock(openItems.some(hasClockRow)),
@@ -76,24 +88,23 @@ export function HistoryPage({
   };
   const end = doneListEnd(hasMore, limit);
   return (
-    <Page back={back} title={title}>
-      <div className="flex h-9 items-end justify-end">
-        {finishedCount > 0 && (
-          <DoneFilterSelect
-            shown={view}
-            onChange={(next) => {
-              forget();
-              onViewChange(next);
-            }}
-          />
-        )}
-      </div>
+    <Page
+      back={back}
+      title={title}
+      // 終わったタスクが1件もなければ、絞っても何も出ない。
+      titleEnd={finishedCount > 0 && <WorkFilterButton control={filter} />}
+      underTitle={finishedCount > 0 && <WorkFilterChips control={filter} />}
+    >
       {/* 選び直したら、並びを作り直して一度に替える。替わっただけの行を、終わったばかりの行と見分けるためである。 */}
       <HistoryList
-        key={view}
+        key={JSON.stringify(shown)}
         views={works.map((work) => finishedRowView(work, context))}
         products={products}
-        emptyText={historyEmptyText({ inProduct, finishedCount, view })}
+        emptyText={historyEmptyText({
+          inProduct: productId !== undefined,
+          finishedCount,
+          filter: shown,
+        })}
         limit={limit}
         end={end}
         onShowMore={showMore}
@@ -129,7 +140,7 @@ function HistoryList({
       empty={views.length === 0}
       emptyState={<EmptyState text={emptyText} />}
       list={
-        <div className="pt-1.5">
+        <div className="pt-6">
           {/* 最初からある行は動かさず、読み直しと「さらに表示」で後から入った行だけを伸ばす。 */}
           {/* 地を光らせるのは、読み直しで入った行だけにする。押して足した行は、どれが増えたかを、人が知っているため。 */}
           <PlainList

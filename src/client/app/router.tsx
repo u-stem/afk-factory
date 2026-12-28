@@ -87,6 +87,7 @@ import {
   fetchCiFiles,
   fetchFinishedWorks,
   fetchLeftoverIssues,
+  fetchOpenMatches,
   fetchRepositorySetups,
   fetchRunLog,
   fetchRuns,
@@ -105,11 +106,16 @@ import { leftoverIssuesOf } from "@/client/features/work-items/lib/issue-leftove
 import { RECENT_COUNT } from "@/client/features/work-items/lib/list-sections";
 import { resultOrRunsTab } from "@/client/features/work-items/lib/result-or-runs-tab";
 import {
-  DEFAULT_DONE_VIEW,
+  defaultFilterOf,
+  filterInUrl,
+  finishedFilterOf,
+  readFilter,
+  type WorkFilter,
+} from "@/client/features/work-items/lib/work-filter";
+import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import {
   DONE_PAGE_SIZE,
-  type DoneView,
   parseDoneLimit,
-  parseDoneView,
 } from "@/client/features/work-items/lib/work-item-views";
 import {
   parseLogAt,
@@ -203,17 +209,34 @@ function useIsDrawn(routeId: string): boolean {
   });
 }
 
+// タスクの一覧の、URL の問い合わせ。`filter` はフィルターの条件で、省くと絞らない。
+function validateListSearch(search: Record<string, unknown>): {
+  filter?: WorkFilter | undefined;
+} {
+  return { filter: filterInUrl(readFilter(search["filter"]), "open") };
+}
+
+// タスクの一覧のルートの、全体とプロダクトで同じ設定。
+const LIST_OPTIONS = {
+  validateSearch: validateListSearch,
+  loaderDeps: ({
+    search,
+  }: {
+    search: ReturnType<typeof validateListSearch>;
+  }) => ({ filter: search.filter ?? defaultFilterOf("open") }),
+} as const;
+
 // 履歴の、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
-// `show` は並べるもので、省くと初めのもの(`DEFAULT_DONE_VIEW`)を並べる。
+// `filter` はフィルターの条件で、省くと「作業」を並べる。
 // どちらも URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じものを読む。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
 function validateHistorySearch(search: Record<string, unknown>): {
   limit?: number | undefined;
-  show?: DoneView | undefined;
+  filter?: WorkFilter | undefined;
 } {
   return {
     limit: parseDoneLimit(search["limit"]),
-    show: parseDoneView(search["show"]),
+    filter: filterInUrl(readFilter(search["filter"]), "history"),
   };
 }
 
@@ -226,20 +249,34 @@ const HISTORY_OPTIONS = {
     search: ReturnType<typeof validateHistorySearch>;
   }) => ({
     limit: search.limit ?? DONE_PAGE_SIZE,
-    view: search.show ?? DEFAULT_DONE_VIEW,
+    filter: search.filter ?? defaultFilterOf("history"),
   }),
 } as const;
 
-// 履歴の中で、読むものを変える移動(「さらに表示」と、並べるタスクの選択)。履歴は足さず、スクロールの位置も保つ。
+// 一覧と履歴の中で、読むものを変える移動(「さらに表示」と、フィルター)。履歴は足さず、スクロールの位置も保つ。
 const IN_PLACE_NAVIGATION = { replace: true, resetScroll: false } as const;
 
-function fetchRecentWorks(productId: string | undefined) {
+function fetchRecentWorks({ productId, filter }: ListQuery) {
   return fetchFinishedWorks({
     // 上の区切りにも並ぶ仕事は除いて並べる(`listSectionsOf`)ので、多めに読む。
     limit: RECENT_COUNT * 2,
     productId,
-    scope: "work",
+    filter: finishedFilterOf(filter),
   });
+}
+
+// 一覧で読むものを決める値。
+type ListQuery = {
+  readonly productId: string | undefined;
+  readonly filter: WorkFilter;
+};
+
+const listQueryKey = ({ productId, filter }: ListQuery) =>
+  `${productId ?? ""} ${JSON.stringify(filter)}`;
+
+// フィルターに当たる、終わっていないタスク。絞っていなければ、尋ねない。
+async function fetchMatches(filter: WorkFilter) {
+  return filter.length === 0 ? undefined : fetchOpenMatches(filter);
 }
 
 // 元の Issue が残っているタスク。補う知らせなので、読めなくても投げず、一覧はそのまま出す。
@@ -264,22 +301,30 @@ const loadWorkItems = reloadSafe(
   workItemsStale("items"),
 );
 const loadRecentWorks = reloadSafe(
-  () => fetchRecentWorks(undefined),
-  undefined,
+  fetchRecentWorks,
+  listQueryKey,
   undefined,
   workItemsStale("recent"),
+);
+const loadMatches = reloadSafe(
+  fetchMatches,
+  JSON.stringify,
+  undefined,
+  workItemsStale("matches"),
 );
 
 const workItemsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  loader: async (context) => {
-    const [list, recent, leftovers] = await Promise.all([
+  ...LIST_OPTIONS,
+  loader: async ({ deps: { filter }, ...context }) => {
+    const [list, recent, leftovers, matches] = await Promise.all([
       loadWorkItems(undefined, context),
-      loadRecentWorks(undefined, context),
+      loadRecentWorks({ productId: undefined, filter }, context),
       loadLeftoverIssues(context.route.id, workItemsStale("leftovers")),
+      loadMatches(filter, context),
     ]);
-    return { ...list, recent: recent.works, leftovers };
+    return { ...list, recent: recent.works, leftovers, matches };
   },
   component: WorkItemsRoute,
 });
@@ -288,9 +333,11 @@ const workItemsRoute = createRoute({
 // 読むのはファクトリー全体の Issue と PR なので、プロダクトのページには置かない。
 // 機能どうしは import しないので、枠が持つ同期と、ファクトリーの状態から取り出した値を、ここで渡す。
 function WorkItemsRoute() {
-  const { items, recent, leftovers, doneCount } =
+  const { items, recent, leftovers, matches, doneCount } =
     workItemsRoute.useLoaderData<typeof router>();
   const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { filter } = workItemsRoute.useLoaderDeps<typeof router>();
+  const navigate = workItemsRoute.useNavigate();
   const { githubSync } = useShellSwitches();
   return (
     <WorkListPage
@@ -300,27 +347,42 @@ function WorkItemsRoute() {
           <GithubSyncButton sync={githubSync} />
         ) : undefined
       }
-      history={linkOptions({ to: "/history" })}
+      history={linkOptions({
+        to: "/history",
+        search: historySearchOf(filter),
+      })}
       items={items}
       recent={recent}
       leftovers={leftovers}
       finishedCount={doneCount}
       products={loadedItems(products)}
       productId={undefined}
+      matches={matches}
+      filtering={{
+        shown: filter,
+        products: loadedItems(products),
+        onChange: (next) => {
+          void navigate({
+            ...IN_PLACE_NAVIGATION,
+            search: { filter: filterInUrl(next, "open") },
+          });
+        },
+      }}
       fixLimit={factory?.fixLimit}
       factory={sectionFactory(factory)}
     />
   );
 }
 
+// 一覧の絞り方を引き継いで、履歴を開く問い合わせ。「最近終了したもの」の続きが並ぶようにする。
+function historySearchOf(filter: WorkFilter) {
+  return { filter: filterInUrl(finishedFilterOf(filter), "history") };
+}
+
 const loadHistoryWorks = reloadSafe(
-  (query: { limit: number; view: DoneView }) =>
-    fetchFinishedWorks({
-      limit: query.limit,
-      productId: undefined,
-      scope: query.view,
-    }),
-  (query) => `${query.limit} ${query.view}`,
+  (query: { limit: number; filter: WorkFilter }) =>
+    fetchFinishedWorks({ ...query, productId: undefined }),
+  (query) => `${query.limit} ${JSON.stringify(query.filter)}`,
   undefined,
   workItemsStale("history"),
 );
@@ -344,7 +406,7 @@ function HistoryRoute() {
   const { works, openItems, hasMore, finishedCount } =
     historyRoute.useLoaderData<typeof router>();
   const { products, factory } = rootRoute.useLoaderData<typeof router>();
-  const { limit, view } = historyRoute.useLoaderDeps<typeof router>();
+  const { limit, filter } = historyRoute.useLoaderDeps<typeof router>();
   const navigate = historyRoute.useNavigate();
   return (
     <HistoryPage
@@ -355,14 +417,17 @@ function HistoryRoute() {
       finishedCount={finishedCount}
       fixLimit={factory?.fixLimit}
       products={loadedItems(products)}
-      inProduct={false}
-      view={view}
-      onViewChange={(next) => {
-        // 件数は、最初の件数に戻す。
-        void navigate({
-          ...IN_PLACE_NAVIGATION,
-          search: { show: parseDoneView(next) },
-        });
+      productId={undefined}
+      filtering={{
+        shown: filter,
+        products: loadedItems(products),
+        onChange: (next) => {
+          // 件数は、最初の件数に戻す。
+          void navigate({
+            ...IN_PLACE_NAVIGATION,
+            search: { filter: filterInUrl(next, "history") },
+          });
+        },
       }}
       limit={limit}
       hasMore={hasMore}
@@ -1102,21 +1167,29 @@ const loadProductWorkItems = reloadSafe(
   productStale("items"),
 );
 const loadRecentProductItems = reloadSafe(
-  (productId: string) => fetchRecentWorks(productId),
-  (productId) => productId,
+  fetchRecentWorks,
+  listQueryKey,
   undefined,
   productStale("recent"),
+);
+const loadProductMatches = reloadSafe(
+  fetchMatches,
+  JSON.stringify,
+  undefined,
+  productStale("matches"),
 );
 
 const productRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$id",
-  loader: async ({ params, ...context }) => {
-    const [product, list, recent, leftovers] = await Promise.all([
+  ...LIST_OPTIONS,
+  loader: async ({ params, deps: { filter }, ...context }) => {
+    const [product, list, recent, leftovers, matches] = await Promise.all([
       loadProduct(params.id, context),
       loadProductWorkItems(undefined, context),
-      loadRecentProductItems(params.id, context),
+      loadRecentProductItems({ productId: params.id, filter }, context),
       loadLeftoverIssues(context.route.id, productStale("leftovers")),
+      loadProductMatches(filter, context),
     ]);
     // ない ID と、消したプロダクトは、存在しないパスと同じ 404 の画面にする。
     if (product === undefined) throw notFound();
@@ -1125,6 +1198,7 @@ const productRoute = createRoute({
       items: list.items,
       recent: recent.works,
       leftovers: leftoverIssuesOf(leftovers, product.id),
+      matches,
       // 終わったタスクの数。一覧が空のときの文を決めるのに使う。
       doneCount: list.doneCountByProduct[product.id] ?? 0,
     };
@@ -1145,9 +1219,11 @@ function ProductRoute() {
 // 上の帯の右には、追加のボタンの左に、設定の画面へ移る「プロダクトの設定」だけを足す。名前の変更と削除は、設定の画面と ⌘K に置く。
 // ⌘K の「このプロダクト」は、この画面にも置く。「名前を変更」は、設定の画面へ移って、名前の欄へフォーカスを移す。
 function ProductPage() {
-  const { product, items, recent, leftovers, doneCount } =
+  const { product, items, recent, leftovers, matches, doneCount } =
     productRoute.useLoaderData<typeof router>();
-  const { factory } = rootRoute.useLoaderData<typeof router>();
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { filter } = productRoute.useLoaderDeps<typeof router>();
+  const navigate = productRoute.useNavigate();
   const actions = useProductActions(product);
   const onPhone = useOnPhone();
   return (
@@ -1159,6 +1235,7 @@ function ProductPage() {
         history={linkOptions({
           to: "/products/$id/history",
           params: { id: product.id },
+          search: historySearchOf(filter),
         })}
         items={items}
         recent={recent}
@@ -1166,6 +1243,17 @@ function ProductPage() {
         finishedCount={doneCount}
         products={[]}
         productId={product.id}
+        matches={matches}
+        filtering={{
+          shown: filter,
+          products: onlyProduct(loadedItems(products), product.id),
+          onChange: (next) => {
+            void navigate({
+              ...IN_PLACE_NAVIGATION,
+              search: { filter: filterInUrl(next, "open") },
+            });
+          },
+        }}
         fixLimit={factory?.fixLimit}
         factory={sectionFactory(factory)}
       />
@@ -1174,14 +1262,16 @@ function ProductPage() {
   );
 }
 
+// プロダクトのページのフィルターで、リポジトリを選べるプロダクト。
+function onlyProduct(products: readonly ProductOption[], id: string) {
+  return products.filter((product) => product.id === id);
+}
+
 const loadProductHistoryWorks = reloadSafe(
-  (query: { limit: number; view: DoneView; productId: string }) =>
-    fetchFinishedWorks({
-      limit: query.limit,
-      productId: query.productId,
-      scope: query.view,
-    }),
-  (query) => `${query.productId} ${query.limit} ${query.view}`,
+  (query: { limit: number; filter: WorkFilter; productId: string }) =>
+    fetchFinishedWorks(query),
+  (query) =>
+    `${query.productId} ${query.limit} ${JSON.stringify(query.filter)}`,
   undefined,
   productStale("history"),
 );
@@ -1210,8 +1300,8 @@ const productHistoryRoute = createRoute({
 function ProductHistoryRoute() {
   const { product, works, openItems, hasMore, finishedCount } =
     productHistoryRoute.useLoaderData<typeof router>();
-  const { factory } = rootRoute.useLoaderData<typeof router>();
-  const { limit, view } = productHistoryRoute.useLoaderDeps<typeof router>();
+  const { products, factory } = rootRoute.useLoaderData<typeof router>();
+  const { limit, filter } = productHistoryRoute.useLoaderDeps<typeof router>();
   const navigate = productHistoryRoute.useNavigate();
   return (
     <HistoryPage
@@ -1224,13 +1314,16 @@ function ProductHistoryRoute() {
       finishedCount={finishedCount}
       fixLimit={factory?.fixLimit}
       products={[]}
-      inProduct
-      view={view}
-      onViewChange={(next) => {
-        void navigate({
-          ...IN_PLACE_NAVIGATION,
-          search: { show: parseDoneView(next) },
-        });
+      productId={product.id}
+      filtering={{
+        shown: filter,
+        products: onlyProduct(loadedItems(products), product.id),
+        onChange: (next) => {
+          void navigate({
+            ...IN_PLACE_NAVIGATION,
+            search: { filter: filterInUrl(next, "history") },
+          });
+        },
       }}
       limit={limit}
       hasMore={hasMore}

@@ -5,26 +5,7 @@ import {
   doneListEnd,
   nextDoneLimit,
   parseDoneLimit,
-  parseDoneView,
 } from "@/client/features/work-items/lib/work-item-views";
-
-describe("parseDoneView", () => {
-  test("reads the view of everything", () => {
-    expect(parseDoneView("all")).toBe("all");
-  });
-
-  test("leaves the default view out of the URL", () => {
-    expect(parseDoneView("work")).toBeUndefined();
-  });
-
-  // `reviews` は、前にあった選び。しおりから開いても、初めの選びで出す。
-  test.each(["other", "reviews", true, 1, undefined])(
-    "ignores a view it does not know (%j)",
-    (value) => {
-      expect(parseDoneView(value)).toBeUndefined();
-    },
-  );
-});
 
 describe("parseDoneLimit", () => {
   test.each([1, 100, 1000])("reads a count within the bounds (%p)", (value) => {

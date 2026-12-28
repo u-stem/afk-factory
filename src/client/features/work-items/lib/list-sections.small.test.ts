@@ -16,7 +16,7 @@ function sections(input: Partial<Input>) {
     items: [],
     recent: [],
     leftovers: [],
-    productId: undefined,
+    scope: { productId: undefined, matches: undefined },
     now: Date.parse("2026-12-22T00:00:00.000Z"),
     fixLimit: 2,
     factory: undefined,
@@ -132,9 +132,100 @@ describe("listSectionsOf", () => {
     expect(
       ids({
         items: [summary("here"), summary("there", { productId: "p-2" }), AUDIT],
-        productId: "p-2",
+        scope: { productId: "p-2", matches: undefined },
       }),
     ).toEqual([["todo", ["there"]]]);
+  });
+
+  describe("with a filter", () => {
+    const matching = (...matches: string[]) => ({
+      scope: { productId: undefined, matches: new Set(matches) },
+    });
+
+    test("keeps only the work that matches", () => {
+      expect(
+        ids({
+          items: [summary("one"), summary("two")],
+          leftovers: [leftover("left"), leftover("other")],
+          ...matching("two", "left"),
+        }),
+      ).toEqual([
+        ["turn", ["left"]],
+        ["todo", ["two"]],
+      ]);
+    });
+
+    test("keeps the parent of a sub-item that matches", () => {
+      const children = [
+        { id: "child", number: 2, title: "Child", status: "todo" as const },
+      ];
+      expect(
+        ids({
+          items: [
+            summary("parent", {
+              status: "awaiting_children",
+              children,
+              childrenProgress: {
+                done: 0,
+                total: 1,
+                stalled: false,
+                trashed: false,
+              },
+            }),
+            summary("child", {
+              parent: {
+                id: "parent",
+                number: 1,
+                title: "Parent",
+                status: "awaiting_children",
+              },
+            }),
+          ],
+          ...matching("child"),
+        }),
+      ).toEqual([["live", ["parent"]]]);
+    });
+
+    test("keeps the work whose review matches", () => {
+      expect(
+        ids({
+          items: [
+            summary("work", { status: "in_review", turn: "pull_request" }),
+            summary("review", {
+              kind: "review",
+              status: "running",
+              origin: {
+                id: "work",
+                number: 1,
+                title: "Work",
+                status: "in_review",
+                productId: "p-1",
+                parent: null,
+              },
+            }),
+          ],
+          ...matching("review"),
+        }),
+      ).toEqual([["turn", ["work"]]]);
+    });
+
+    test("adds only the running audit that matches to the finished work", () => {
+      const input = { items: [AUDIT], recent: [summary("other")] };
+      expect([
+        ids({ ...input, ...matching("audit") }),
+        ids({ ...input, ...matching() }),
+      ]).toEqual([[["recent", ["other", "work"]]], [["recent", ["other"]]]]);
+    });
+
+    test("shows the audit of a finished work that matches by itself", () => {
+      const [recent] = sections({
+        items: [AUDIT],
+        recent: [summary("work", { status: "done" })],
+        ...matching(),
+      });
+
+      expect(recent?.views.map(({ state }) => state?.label)).toEqual(["監査"]);
+    });
   });
 
   test("shows the audit in the row of the finished work", () => {
@@ -161,7 +252,7 @@ describe("listSectionsOf", () => {
         summary("running", { status: "running" }),
         summary("queued", { productId: "p-2" }),
       ],
-      productId: "p-1",
+      scope: { productId: "p-1", matches: undefined },
       factory: { autoRun: false, updatePending: null },
     });
 

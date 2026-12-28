@@ -3,6 +3,7 @@ import assistant from "@guide/assistant.md" with { type: "text" };
 import autoRun from "@guide/auto-run.md" with { type: "text" };
 import cli from "@guide/cli.md" with { type: "text" };
 import data from "@guide/data.md" with { type: "text" };
+import filter from "@guide/filter.md" with { type: "text" };
 import firstWorkItem from "@guide/first-work-item.md" with { type: "text" };
 import issues from "@guide/issues.md" with { type: "text" };
 import mcp from "@guide/mcp.md" with { type: "text" };
@@ -61,6 +62,7 @@ const SOURCES: readonly {
     title: "使い方",
     pages: [
       ["work-items", workItems],
+      ["filter", filter],
       ["auto-run", autoRun],
       ["pull-requests", pullRequests],
       ["issues", issues],

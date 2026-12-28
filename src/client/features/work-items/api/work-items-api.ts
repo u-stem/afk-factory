@@ -1,5 +1,6 @@
 import type { InferRequestType, InferResponseType } from "hono/client";
 
+import type { WorkFilter } from "@/client/features/work-items/lib/work-filter";
 import { createApiClient } from "@/client/lib/api-client";
 import { settle, toFieldErrors } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
@@ -1623,31 +1624,25 @@ export async function fetchFinishedWorkItems(
   return response.json();
 }
 
-// 並べる範囲ごとの、絞る条件。
-const SCOPE_FILTERS = {
-  work: [{ field: "routine", is: false }],
-  all: [],
-} as const;
-
 /**
  * 終わったタスクを持つ仕事を、最後に終わった新しい順に読む。サブタスクは、親の1件にまとまっている。
  *
  * @param query.limit 読む仕事の件数の上限。
  * @param query.productId 絞るプロダクトの ID。undefined なら絞らない。
- * @param query.scope 並べる範囲。`work` は、レビューと監査を除く。
+ * @param query.filter 絞る条件。空なら絞らない。
  * @returns 仕事と、続きがあるか。
  * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
  */
 export async function fetchFinishedWorks(query: {
   readonly limit: number;
   readonly productId: string | undefined;
-  readonly scope: "work" | "all";
+  readonly filter: WorkFilter;
 }): Promise<FinishedWorkPage> {
   const response = await sendRequest(() =>
     workItems["finished-works"].$get({
       query: {
         limit: String(query.limit),
-        filter: JSON.stringify(SCOPE_FILTERS[query.scope]),
+        filter: JSON.stringify(query.filter),
         ...(query.productId === undefined
           ? {}
           : { productId: query.productId }),
@@ -1660,4 +1655,28 @@ export async function fetchFinishedWorks(query: {
     throw new RequestFailure(`Failed to load finished works: ${status}`);
   }
   return response.json();
+}
+
+/**
+ * 終わっていないタスクのうち、条件に当たるものを探す。元の Issue が残っているタスクも含む。
+ *
+ * @param filter 絞る条件。
+ * @returns 当たったタスクの ID。サブタスクと親は、それぞれ自分の条件で当たる。
+ * @throws 通信に失敗したときと、200 以外の応答のとき。ルーターのエラー画面が受け取る。
+ */
+export async function fetchOpenMatches(
+  filter: WorkFilter,
+): Promise<ReadonlySet<string>> {
+  const response = await sendRequest(() =>
+    workItems["open-matches"].$get({
+      query: { filter: JSON.stringify(filter) },
+    }),
+  );
+  // RPC の型には 200 と 400 しかないが、500 も届きうる。`fetchFinishedWorkItems` と同じく、数値として取っておく。
+  const status: number = response.status;
+  if (response.status !== 200) {
+    throw new RequestFailure(`Failed to load matching work items: ${status}`);
+  }
+  const { ids } = await response.json();
+  return new Set(ids);
 }
