@@ -8,7 +8,6 @@ import type { WorkItemSummary } from "@/client/features/work-items/api/work-item
 import { AddWorkItemButton } from "@/client/features/work-items/components/add-work-item-button";
 import { EmptyState } from "@/client/features/work-items/components/work-item-list-empty";
 import { WorkSectionList } from "@/client/features/work-items/components/work-section-list";
-import { useHasBeenEmpty } from "@/client/features/work-items/hooks/use-has-been-empty";
 import { useWorkItemOrder } from "@/client/features/work-items/hooks/use-work-item-order";
 import { listSectionsOf } from "@/client/features/work-items/lib/list-sections";
 import { HEIGHT_PRESENCE } from "@/client/features/work-items/lib/row-presence";
@@ -74,7 +73,6 @@ export function WorkListPage({
     factory,
   });
   const open = sections.some(({ id }) => id !== "recent");
-  const hasBeenEmpty = useHasBeenEmpty(open ? 1 : 0);
   return (
     <Page
       title={title}
@@ -114,7 +112,6 @@ export function WorkListPage({
           reordering: order.raisedIds.size > 0,
         }}
         history={history}
-        animateFirstRows={hasBeenEmpty}
         reduceMotion={reduceMotion}
       />
     </Page>

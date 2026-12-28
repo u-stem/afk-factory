@@ -5,7 +5,7 @@ import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 describe("unfinishedEmptyText", () => {
   test.each([
     ["all, nothing finished", false, 0, "タスクはまだありません。"],
-    ["all, some finished", false, 2, "終わっていないタスクはありません。"],
+    ["all, some finished", false, 2, "タスクはすべて終了しています。"],
     [
       "product, nothing finished",
       true,
@@ -16,7 +16,7 @@ describe("unfinishedEmptyText", () => {
       "product, some finished",
       true,
       2,
-      "このプロダクトの終わっていないタスクはありません。",
+      "このプロダクトのタスクはすべて終了しています。",
     ],
   ])("tells what is missing (%s)", (_case, inProduct, doneCount, expected) => {
     expect(unfinishedEmptyText(inProduct, doneCount)).toBe(expected);

@@ -197,11 +197,13 @@ function PlainRow({
   shared,
   weight,
   growIn,
+  lit,
 }: {
   view: RowView;
   shared: RowShared;
   weight: RowWeight;
   growIn: boolean;
+  lit: boolean;
 }) {
   return (
     <m.li
@@ -211,7 +213,7 @@ function PlainRow({
       transition={ROW_PRESENCE}
       className={cn(ROW_CLASS_NAME, "overflow-hidden")}
     >
-      <RowHighlight />
+      <RowHighlight lit={lit} />
       <WorkRowContent
         view={view}
         products={shared.products}
@@ -223,19 +225,25 @@ function PlainRow({
   );
 }
 
-/** 並べ替えない行の並び。着手待ちのほかの区切りと、履歴で使う。 */
+/**
+ * 並べ替えない行の並び。着手待ちのほかの区切りと、履歴で使う。
+ *
+ * `litRows` が偽の間に入った行は、地を光らせない。人が押して足した行に使う。
+ */
 export function PlainList({
   views,
   shared,
   weight,
   animateFirstRows,
   growIn,
+  litRows = true,
 }: {
   views: readonly RowView[];
   shared: RowShared;
   weight: RowWeight;
   animateFirstRows: boolean;
   growIn: boolean;
+  litRows?: boolean;
 }) {
   return (
     <ol className={cn(LIST_BOX, "overflow-hidden")}>
@@ -247,6 +255,7 @@ export function PlainList({
             shared={shared}
             weight={weight}
             growIn={growIn}
+            lit={litRows}
           />
         ))}
       </AnimatePresence>
