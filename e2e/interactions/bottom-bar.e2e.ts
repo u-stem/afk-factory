@@ -1,5 +1,7 @@
 /**
- * スマホの幅の、下の帯で、画面を移り、足し、聞き、メニューを開けることを確かめる。
+ * スマホの幅の、下の帯で、画面を移り、メニューを開けることと、帯の隣から聞けることを確かめる。
+ *
+ * タスクの追加が、一覧の上の帯から、流した後でも開けることも確かめる。
  *
  * サーバーの状態は変えないので、追加のダイアログは送らずに閉じ、アシスタントには何も聞かない。
  * 決まりの SSOT は docs/ui/sidebar.md の「スマホの下の帯」にある。
@@ -70,17 +72,30 @@ test("pressing the shown screen goes back to its top", async ({ page }) => {
   await expect.poll(() => scrollTop(page)).toBe(0);
 });
 
-test("adding from another screen opens the dialog over the list", async ({
+test("the bar holds only the ways to other screens", async ({ page }) => {
+  await openScreen(page, "/", "タスク");
+
+  await expect(bar(page).getByRole("listitem")).toHaveText([
+    "タスク",
+    "改善案",
+    "メニュー",
+  ]);
+});
+
+test("adding stays in reach at the top while the list scrolls", async ({
   page,
 }) => {
-  await openScreen(page, "/stats", "統計");
+  await openScreen(page, "/", "タスク");
+  await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(500);
 
-  await page.getByRole("button", { name: "タスクを追加" }).click();
+  const add = page.getByRole("button", { name: "タスクを追加" });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.click();
 
   await expect(
     page.getByRole("dialog", { name: "タスクを追加" }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
 });
 
 test("the menu holds what the bar does not, and gives the focus back", async ({

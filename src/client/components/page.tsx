@@ -43,7 +43,7 @@ import type { ScreenLink } from "@/client/lib/back-target";
  * @param titleNote 見出しのすぐ上に添える1行。対象の状態など、最初に目に入れたいものに使う。
  * @param titleEnd 見出しと同じ行の右端に置くもの。画面に並ぶものの見せ方(一覧のフィルター)だけを置く。
  * @param underTitle 見出しのすぐ下に添える行。スマホの幅で、属性の欄(`aside`)の代わりに置く、短い事実の並びなど。
- * @param pinsHeader 上の帯を、画面の上に留めるか。`back` のある画面だけで使う。
+ * @param pinsHeader 上の帯を、画面の上に留めるか。`back` か `toolbar` のある画面だけで使う。
  * @param aside 画面の対象の属性など、本文の横に添える欄。
  * @param toolbar 上の帯の右端に置く、その画面の操作。広い幅でも狭い幅でも、同じ場所に出す。
  * @param commands コマンドパレットに足す、この画面のコマンド。`useMemo` で保ったものを渡す。
@@ -95,7 +95,14 @@ export function Page({
         )}
       {toolbar !== undefined &&
         endSlot !== null &&
-        createPortal(toolbar, endSlot)}
+        createPortal(
+          back === undefined && pinsHeader ? (
+            <div data-pins-header="">{toolbar}</div>
+          ) : (
+            toolbar
+          ),
+          endSlot,
+        )}
       {/* 欄が見出しより高くなっても、見出しと本文の間を空けないよう、余りの高さは本文の行に回す。 */}
       {/* 欄の幅は、全角5文字のラベル(「プロダクト」)の列と、2桁の日の登録日時の値が、1行に収まる幅にする。 */}
       {/* 5文字より長いラベルは、列を広げず、文節の切れ目で折り返す。 */}
