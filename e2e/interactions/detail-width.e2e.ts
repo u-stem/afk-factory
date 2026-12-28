@@ -1,8 +1,8 @@
 /**
- * 詳細の本文の列が、左端を一覧とそろえたまま、右へ広がることを確かめる。
+ * どの画面も、本文が真ん中にあり、見出しの左端がそろうことと、詳細の本文の列が広がることを確かめる。
  *
  * 右の欄が窓の右端に寄っても、目次が右下のアシスタントのボタンに重ならないことも確かめる。
- * 決まりの SSOT は docs/ui/detail.md の「本文の幅」にある。
+ * 決まりの SSOT は docs/ui/principles.md の「画面の枠」と、docs/ui/detail.md の「本文の幅」にある。
  */
 
 import { expect, test } from "@e2e/fixtures";
@@ -23,6 +23,36 @@ async function headingLeft(page: Page): Promise<number> {
 // 本文の列の幅。見出しは、列の幅いっぱいに置かれる。
 async function columnWidth(page: Page): Promise<number> {
   return (await heading(page).boundingBox())?.width ?? Number.NaN;
+}
+
+const SCREENS = [
+  ["/", "作業項目"],
+  ["/history", "履歴"],
+  ["/stats", "統計"],
+  ["/proposals", "改善案"],
+  ["/scheduled-checks", "定期の確認"],
+  ["/settings", "設定"],
+] as const;
+
+for (const width of [1280, 1920]) {
+  test(`every screen sits in the middle and starts at the same place at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const lefts: number[] = [];
+    for (const [path, title] of SCREENS) {
+      await openScreen(page, path, title);
+      const main = await page.getByRole("main").boundingBox();
+      const box = await heading(page).boundingBox();
+      const left = (box?.x ?? 0) - (main?.x ?? 0);
+      const right = (main?.width ?? 0) - left - (box?.width ?? 0);
+      // 見出しは、枠の幅いっぱいに置かれる。スクロールバーの分だけ、差が出ることがある。
+      expect(Math.abs(left - right), path).toBeLessThanOrEqual(2);
+      lefts.push(Math.round(box?.x ?? 0));
+    }
+
+    expect(new Set(lefts).size).toBe(1);
+  });
 }
 
 for (const width of [1280, 1440, 1920]) {

@@ -18,8 +18,17 @@ import { workItemRef } from "@/shared/work-item-ref";
 const GRID = cn(
   "grid items-center gap-x-3.5",
   "grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-y-1.5 [grid-template-areas:'title_title_title_title'_'number_mark_state_action']",
-  "@xl:grid-cols-[3.625rem_minmax(0,1fr)_auto_7rem_8rem] @xl:gap-y-0 @xl:[grid-template-areas:'number_title_mark_state_action']",
+  "@xl:gap-y-0",
 );
+// 広い幅の列。左に、どの項目かを、右に、今どうで次に何をするかをまとめる。
+// 印は番号の隣に置く。右に置くと、状態のない行で、印だけが浮く。
+// 印を出さないときは、列ごと除く。空の列を残すと、番号と題の間が、間隔の分だけ広がるため。
+const WIDE_COLUMNS = {
+  marked:
+    "@xl:grid-cols-[3.625rem_auto_minmax(0,1fr)_7rem_8rem] @xl:[grid-template-areas:'number_mark_title_state_action']",
+  plain:
+    "@xl:grid-cols-[3.625rem_minmax(0,1fr)_7rem_8rem] @xl:[grid-template-areas:'number_title_state_action']",
+} as const;
 
 // 行の地と焦点の輪の角を、箱の内側の丸みに合わせる。箱の枠(1px)の内側なので、角の丸みから 1px 引く。
 // 着手待ちの箱は、つかんだ行の影を描くために切らないので、行の側で丸める。行は `group/row` を持つ。
@@ -263,6 +272,7 @@ function RowLine({
       className={cn(
         "relative px-3.5 text-[12.5px] @xl:pr-3 @xl:pl-5",
         GRID,
+        showMark ? WIDE_COLUMNS.marked : WIDE_COLUMNS.plain,
         spacingOf(nested, weight),
         !nested && TOP_CORNERS,
         !nested && progress === undefined && BOTTOM_CORNERS,
