@@ -24,12 +24,14 @@ export function useAccentIcons() {
   useEffect(() => {
     const apply = () => {
       // 色の値は globals.css だけが持つので、当たっている値を読む。favicon の中では CSS の変数を使えない。
-      const color = getComputedStyle(document.documentElement)
-        .getPropertyValue("--primary-dark")
-        .trim();
+      const style = getComputedStyle(document.documentElement);
+      const moon = {
+        onBlack: style.getPropertyValue("--primary-dark").trim(),
+        onWhite: style.getPropertyValue("--primary-light").trim(),
+      };
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-      if (color === "" || link === null) return;
-      link.href = `data:image/svg+xml,${encodeURIComponent(faviconSvg(color))}`;
+      if (moon.onBlack === "" || link === null) return;
+      link.href = `data:image/svg+xml,${encodeURIComponent(faviconSvg(moon))}`;
     };
 
     apply();
