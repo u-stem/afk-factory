@@ -25,6 +25,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const lease = await enterHeavyRun({ label: "e2e", cwd: REPO_ROOT });
   try {
     const server = await startIsolatedServer();
+    // 画面を、テストの前に作らせておく。テストが起こすサーバーは、これを受け取る(`shared-client.ts`)。
+    await fetch(server.url);
     publishServer(server);
     return async () => {
       try {
