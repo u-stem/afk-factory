@@ -36,7 +36,7 @@ export function BackLink({ parent }: { parent: ScreenLink }) {
       variant="ghost"
       size="sm"
       className={cn(
-        "max-w-[min(20rem,50vw)] text-[13px]",
+        "max-w-[min(20rem,50vw)] text-note",
         ROUND_ON_PHONE,
         MOTION_BUTTON_TRANSITION,
       )}

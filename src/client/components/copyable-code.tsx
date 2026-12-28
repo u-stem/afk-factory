@@ -126,7 +126,7 @@ export function CopyableCode({
           <code
             ref={codeRef}
             className={cn(
-              "font-mono text-[13px]",
+              "font-mono text-note",
               multiline
                 ? "whitespace-pre"
                 : "whitespace-pre-wrap [overflow-wrap:anywhere]",

@@ -105,9 +105,9 @@ function ActionButton({
       variant={floating ? "default" : ACTION_VARIANTS[action]}
       size="sm"
       className={cn(
-        "relative text-[13px]",
+        "relative text-note",
         floating &&
-          "h-[2.875rem] gap-2 rounded-full px-[1.125rem] text-[15px] font-semibold shadow-lg has-[>svg]:px-[1.125rem]",
+          "h-[2.875rem] gap-2 rounded-full px-[1.125rem] text-read font-semibold shadow-lg has-[>svg]:px-[1.125rem]",
         MOTION_BUTTON_TRANSITION,
         !isPresent && "pointer-events-none",
       )}

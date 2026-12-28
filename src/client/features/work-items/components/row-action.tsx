@@ -7,7 +7,7 @@ import { cn } from "@/client/lib/utils";
 
 // どの形も同じ大きさにし、区切りの中で文字の左端と矢印の位置をそろえる。
 const SHAPE =
-  "flex w-full items-center justify-between gap-2 rounded-lg py-1 pr-2 pl-2.5 text-[12.5px] font-medium whitespace-nowrap text-primary-text";
+  "flex w-full items-center justify-between gap-2 rounded-lg py-1 pr-2 pl-2.5 text-row-note font-medium whitespace-nowrap text-primary-text";
 
 // 行全体を覆う題のリンクより上に重ねる、別の行き先のリンク。
 const ABOVE_ROW =

@@ -34,7 +34,7 @@ export function SharedLabelNotice({
     <BelowFieldReveal show={parts !== undefined}>
       <div
         id={id}
-        className="flex items-start gap-2 pt-2 text-[13px] leading-5 text-pretty text-muted-foreground"
+        className="flex items-start gap-2 pt-2 text-note leading-5 text-pretty text-muted-foreground"
       >
         <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <p className="min-w-0">

@@ -154,7 +154,7 @@ export function AttachedImagesList({ attached }: { attached: AttachedImages }) {
         {images.length > 0 && `画像を${images.length}枚付けています`}
       </p>
       <BelowFieldReveal show={lostCount > 0}>
-        <p className="pt-3 text-[13px] text-pretty text-destructive">
+        <p className="pt-3 text-note text-pretty text-destructive">
           <Phrases text={lostImagesText(lostCount)} />
         </p>
       </BelowFieldReveal>
@@ -163,7 +163,7 @@ export function AttachedImagesList({ attached }: { attached: AttachedImages }) {
         <BelowFieldReveal show={refused}>
           <ul
             key={refusalRound}
-            className="grid gap-1 pt-3 text-[13px] text-pretty wrap-anywhere text-destructive"
+            className="grid gap-1 pt-3 text-note text-pretty wrap-anywhere text-destructive"
           >
             {refusals.map((refusal, index) => (
               // 同じ名前のファイルが並ぶことがある。並びは、断るたびに作り直す。
@@ -218,7 +218,7 @@ export function AttachedImagesField({
           </Button>
           <p
             id={noteId}
-            className="min-w-60 flex-1 text-[13px] text-pretty text-muted-foreground"
+            className="min-w-60 flex-1 text-note text-pretty text-muted-foreground"
           >
             <Phrases text={IMAGE_FIELD_NOTE} />
           </p>

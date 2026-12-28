@@ -83,7 +83,7 @@ function Summary({
     case "missing":
       return (
         <>
-          <h3 className="text-[13px] font-medium">
+          <h3 className="text-note font-medium">
             {READINESS_TEXTS.missingHeading}
           </h3>
           <div className="mt-2">
@@ -98,7 +98,7 @@ function Summary({
         <>
           {summary.factory.length > 0 && (
             <>
-              <h3 className="text-[13px] font-medium">
+              <h3 className="text-note font-medium">
                 {READINESS_TEXTS.missingHeading}
               </h3>
               <div className="mt-2">
@@ -107,7 +107,7 @@ function Summary({
             </>
           )}
           <p
-            className={`text-[13px] text-muted-foreground text-pretty ${summary.factory.length > 0 ? "mt-3" : ""}`}
+            className={`text-note text-muted-foreground text-pretty ${summary.factory.length > 0 ? "mt-3" : ""}`}
           >
             <Phrases text={summary.note} />
           </p>
@@ -135,13 +135,13 @@ export function ReadinessBody({
   switch (view.phase) {
     case "checking":
       return (
-        <p className="text-[13px] text-muted-foreground text-pretty">
+        <p className="text-note text-muted-foreground text-pretty">
           <Phrases text={READINESS_TEXTS.checking} />
         </p>
       );
     case "busy":
       return (
-        <p className="text-[13px] text-muted-foreground text-pretty">
+        <p className="text-note text-muted-foreground text-pretty">
           <Phrases text={READINESS_TEXTS.busy} />
         </p>
       );

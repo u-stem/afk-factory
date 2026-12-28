@@ -48,7 +48,7 @@ export function DocPageView({ page }: { page: DocPage }) {
   return (
     <div className="@5xl:grid @5xl:grid-cols-[minmax(0,1fr)_13rem] @5xl:gap-x-12">
       <article className="max-w-[44rem] min-w-0">
-        <p className="text-[13px] font-medium text-primary-text">
+        <p className="text-note font-medium text-primary-text">
           {page.chapter}
         </p>
         <h1

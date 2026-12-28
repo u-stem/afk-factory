@@ -327,7 +327,7 @@ describe("TrendChartView of a line", () => {
 
   test("makes the legend invisible but keeps its height", () => {
     expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
-      'class="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground invisible"',
+      'class="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-note text-muted-foreground invisible"',
     );
   });
 

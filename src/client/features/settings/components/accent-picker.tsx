@@ -68,7 +68,7 @@ export function AccentPicker({ labelledBy }: { labelledBy: string }) {
         </RadioGroup>
       </LayoutGroup>
       {/* 読み上げは丸の aria-label が担うので、ここは隠す。高さを固定し、名前が変わってもずれないようにする。 */}
-      <p aria-hidden="true" className="mt-2.5 h-5 text-[13px] font-semibold">
+      <p aria-hidden="true" className="mt-2.5 h-5 text-note font-semibold">
         {ACCENT_LABELS[pointed ?? accent]}
       </p>
     </div>

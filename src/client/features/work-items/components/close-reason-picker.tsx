@@ -51,7 +51,7 @@ export function CloseReasonOptions({
           <RadioGroupItem
             key={reason}
             value={reason}
-            className="relative isolate h-7 flex-auto rounded-md px-0 text-[11px] font-medium whitespace-nowrap text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:text-foreground min-[375px]:px-1 min-[375px]:text-xs sm:flex-none sm:px-3 sm:text-[13px]"
+            className="relative isolate h-7 flex-auto rounded-md px-0 text-[11px] font-medium whitespace-nowrap text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:text-foreground min-[375px]:px-1 min-[375px]:text-xs sm:flex-none sm:px-3 sm:text-note"
           >
             {value === reason && (
               <SelectionPill layoutId="close-reason-selection" />
@@ -82,7 +82,7 @@ export function CloseReasonPicker({
   const { shown, choose } = useCloseReason(itemId, runId, recorded);
   return (
     <div className="flex flex-col gap-1.5 pt-1 pb-2.5">
-      <p id={labelId} className="text-[13px] text-muted-foreground">
+      <p id={labelId} className="text-note text-muted-foreground">
         PR を閉じた理由
       </p>
       <CloseReasonOptions

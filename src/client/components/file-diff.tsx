@@ -21,7 +21,7 @@ import {
 } from "@/client/lib/diff-file";
 import { isFocusLost } from "@/client/lib/main-content";
 
-// 字の大きさ(px)。状況のタブの、失敗の出力の箱(text-xs)と同じにする。
+// 字の大きさ(px)。広い幅の、状況のタブの、失敗の出力の箱(text-xs)と同じにする。スマホの幅でも上げない。1行に入る文字が減り、コードが読みにくくなるため。
 const FONT_SIZE = 12;
 
 // ライブラリが描く、広げる操作のボタン。

@@ -159,7 +159,7 @@ export function RunLimitsSection({
       {/* 節の見出しは、控えめな名前と区切り線にする。 */}
       <h2
         id={headingId}
-        className="mb-1 text-[13px] font-semibold text-muted-foreground"
+        className="mb-1 text-note font-semibold text-muted-foreground"
       >
         実行の上限
       </h2>
@@ -260,7 +260,7 @@ export function RunLimitsSection({
           <BelowFieldReveal show={startNotes.length > 0}>
             <div
               id={notesId}
-              className="space-y-1 pt-3 text-[13px] text-pretty text-muted-foreground tabular-nums"
+              className="space-y-1 pt-3 text-note text-pretty text-muted-foreground tabular-nums"
             >
               {startNotes.map((note) => (
                 <p key={note}>

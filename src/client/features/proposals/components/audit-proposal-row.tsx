@@ -43,7 +43,7 @@ function PullRequest({ view }: { view: PullRequestView }) {
 // 根拠の1行。案を挙げた監査へのリンク、見直した PR、重さ、直す所、日時を、折り返せる1行に並べる。
 function EvidenceItem({ line }: { line: EvidenceLine }) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1 text-[13px]">
+    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1 text-note">
       <Link
         to="/items/$id"
         params={{ id: line.audit.id }}
@@ -117,11 +117,8 @@ export function AuditProposalRow({
           >
             <Phrases text={proposal.title} />
           </p>
-          <p className="text-[13px] text-muted-foreground">
-            {facts.number}
-            {facts.details.map((detail) => (
-              <span key={detail}> · {detail}</span>
-            ))}
+          <p className="text-note text-muted-foreground">
+            <Phrases text={[facts.number, ...facts.details].join(" · ")} />
           </p>
         </div>
       </div>

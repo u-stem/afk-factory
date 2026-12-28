@@ -15,14 +15,14 @@ export function ScheduledCheckText({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dt className="text-note text-muted-foreground">{label}</dt>
       <dd
         // 箱の中を流せるよう、キーボードでも移れるようにする。
         tabIndex={0}
         className={
           mono
-            ? "mt-1 max-h-40 overflow-y-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            : "mt-1 max-h-40 overflow-y-auto rounded-sm text-[13px] leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            ? "mt-1 max-h-40 overflow-y-auto rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-note leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            : "mt-1 max-h-40 overflow-y-auto rounded-sm text-note leading-5 wrap-anywhere whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         }
       >
         {text}

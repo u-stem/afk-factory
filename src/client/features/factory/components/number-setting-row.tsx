@@ -226,7 +226,7 @@ export function NumberSettingForm<Field extends NumberSettingField>({
       <FieldError id={`${baseId}-form-error`} message={form.errors.form} />
       {/* 保存した値が既定と違う行だけが、印と「既定に戻す」を持つ。押しても、欄に既定の値を入れるだけで、「保存」を押すまで保存しない。 */}
       <BelowFieldReveal show={changed !== undefined}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-note">
           <p id={changedId} className="text-pretty tabular-nums">
             {changed !== undefined && <Phrases text={changed} />}
           </p>
@@ -249,7 +249,7 @@ export function NumberSettingForm<Field extends NumberSettingField>({
       <BelowFieldReveal show={notes.length > 0}>
         <div
           id={notesId}
-          className="space-y-1 pt-2 text-[13px] text-pretty text-muted-foreground tabular-nums"
+          className="space-y-1 pt-2 text-note text-pretty text-muted-foreground tabular-nums"
         >
           {notes.map((note) => (
             <p key={note}>

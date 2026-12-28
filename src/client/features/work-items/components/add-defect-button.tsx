@@ -31,7 +31,7 @@ export function AddDefectButton({
       size="xs"
       className={cn(
         // 左の余白(px-1.5)の分だけ外へ出し、アイコンを本文の左端にそろえる。
-        "relative mt-2 -ml-1.5 text-[13px] font-normal text-muted-foreground hover:text-foreground",
+        "relative mt-2 -ml-1.5 text-note font-normal text-muted-foreground hover:text-foreground",
         // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
         "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground",
         MOTION_BUTTON_TRANSITION,

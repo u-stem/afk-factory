@@ -23,7 +23,7 @@ export function StatsSection({
     <section aria-labelledby={headingId} className={cn("mt-9", className)}>
       <h2
         id={headingId}
-        className="mb-1 text-[13px] font-semibold text-muted-foreground"
+        className="mb-1 text-note font-semibold text-muted-foreground"
       >
         {title}
       </h2>

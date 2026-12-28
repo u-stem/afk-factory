@@ -191,7 +191,7 @@ function AgentSettingRows({
         initial={settings}
         showLabels
       >
-        <div className="pt-2 text-[13px] text-pretty text-muted-foreground tabular-nums">
+        <div className="pt-2 text-note text-pretty text-muted-foreground tabular-nums">
           {usageLines(factory.usage, now).map((line) => (
             <p key={line}>
               <Phrases text={line} />

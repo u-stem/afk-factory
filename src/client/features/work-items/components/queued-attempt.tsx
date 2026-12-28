@@ -46,7 +46,7 @@ export function QueuedAttempt({
           />
         }
         meta={
-          <span className="text-[13px] text-muted-foreground tabular-nums">
+          <span className="text-note text-muted-foreground tabular-nums">
             <time dateTime={request.requestedAt} className="whitespace-nowrap">
               {formatDateTime(new Date(request.requestedAt), new Date(now))}
             </time>

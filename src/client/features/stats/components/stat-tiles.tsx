@@ -27,7 +27,7 @@ function ValueText({ value }: { value: StatValue }) {
         return (
           <span
             key={index}
-            className="mr-1.5 ml-0.5 text-[15px] leading-none font-medium text-muted-foreground last:mr-0"
+            className="mr-1.5 ml-0.5 text-read leading-none font-medium text-muted-foreground last:mr-0"
           >
             {part.text}
           </span>
@@ -102,15 +102,15 @@ export function StatTiles({
                 className="pointer-events-none absolute inset-0 -z-10 bg-muted-foreground/10"
               />
             )}
-            <span className="block text-[13px] leading-snug text-muted-foreground">
+            <span className="block text-note leading-snug text-muted-foreground">
               <Phrases text={tile.label} />
             </span>
             <span className="mt-2 block text-2xl leading-8 font-semibold tracking-tight tabular-nums">
               <ValueText value={tile.value} />
             </span>
             {/* 小さな行がなくても、行の高さは残す。中身がないので、読み上げからは外す(名前は、枠が持つ)。 */}
-            <span className="mt-0.5 block min-h-5 text-[13px] leading-5 text-muted-foreground tabular-nums">
-              {tile.detail}
+            <span className="mt-0.5 block min-h-5 text-note leading-5 text-muted-foreground tabular-nums">
+              {tile.detail !== undefined && <Phrases text={tile.detail} />}
             </span>
             <TileSparkline
               sparkline={tile.sparkline}

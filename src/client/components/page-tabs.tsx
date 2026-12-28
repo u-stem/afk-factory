@@ -48,8 +48,10 @@ export function PageTabs({
     if (row === null || tab === undefined) return;
     const shown = row.getBoundingClientRect();
     const { left, right } = tab.getBoundingClientRect();
+    // 流す位置の端数は切り捨てられるので、切り上げておく。切り捨てると、選ばれているタブの端が欠ける。
     row.scrollLeft +=
-      Math.max(0, right - shown.right) - Math.max(0, shown.left - left);
+      Math.ceil(Math.max(0, right - shown.right)) -
+      Math.ceil(Math.max(0, shown.left - left));
   }, [current]);
 
   return (
@@ -82,7 +84,7 @@ export function PageTabs({
                   aria-current={selected ? "page" : undefined}
                   data-arrival-focus={arrivalFrom}
                   className={cn(
-                    "group relative inline-flex h-10 items-center text-sm font-medium whitespace-nowrap outline-none transition-colors",
+                    "group relative inline-flex h-10 items-center text-label font-medium whitespace-nowrap outline-none transition-colors",
                     selected
                       ? "text-foreground"
                       : "text-muted-foreground hover:text-foreground",

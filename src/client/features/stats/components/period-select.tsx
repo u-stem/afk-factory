@@ -26,12 +26,12 @@ export function PeriodSelect({
 }) {
   return (
     <Select value={period} onValueChange={periodChangeHandler(onChange)}>
-      <SelectTrigger size="sm" aria-label="期間" className="text-[13px]">
+      <SelectTrigger size="sm" aria-label="期間" className="text-note">
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">
         {STATS_PERIODS.map((option) => (
-          <SelectItem key={option} value={option} className="text-[13px]">
+          <SelectItem key={option} value={option} className="text-note">
             {STATS_PERIOD_LABELS[option]}
           </SelectItem>
         ))}

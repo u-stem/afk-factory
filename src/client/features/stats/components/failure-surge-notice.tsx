@@ -22,7 +22,7 @@ export function FailureSurgeNotice({
   now: Date;
 }) {
   return (
-    <div className="mb-6 flex gap-2 rounded-lg border border-border bg-muted/50 px-4 py-3 text-[13px] leading-5">
+    <div className="mb-6 flex gap-2 rounded-lg border border-border bg-muted/50 px-4 py-3 text-note leading-5">
       <InfoIcon
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"

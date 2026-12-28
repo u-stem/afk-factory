@@ -83,7 +83,7 @@ export function StatusPage({
           <Phrases text={title} />
         </h1>
         {figure}
-        <EmptyDescription className="mt-3 text-[15px]/relaxed text-pretty">
+        <EmptyDescription className="mt-3 text-read/relaxed text-pretty">
           <Phrases text={description} />
         </EmptyDescription>
       </EmptyHeader>

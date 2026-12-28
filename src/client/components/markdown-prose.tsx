@@ -83,10 +83,10 @@ const SPACING = [
 // 確認方法: `item` に `text-pretty` を足し、`bun preview` を Chrome で開いて、`/items/:id/result` の「確かめていないこと」の項目を見る
 // クラスは、Tailwind が文字列として拾うので、組み立てずに全部を書く。
 const SIZES = {
-  body: "text-pretty text-[15px]/relaxed",
-  item: "text-[15px]/relaxed",
+  body: "text-pretty text-read/relaxed",
+  item: "text-read/relaxed",
   // 入力待ちのカードの本文(13px)と同じ大きさ。カードの中の、小さな字の文(依頼の答え、レビューの指摘)に使う。
-  card: "text-pretty text-[13px]/relaxed",
+  card: "text-pretty text-note/relaxed",
   // アシスタントの答え。幅 400px の枠に合わせて、本文より小さくする。
   chat: "text-pretty text-sm/relaxed",
 } as const;
@@ -116,7 +116,7 @@ const COMMON = [
 // 説明の `##` と `###` の見出し(`SPACING`)と同じ、大きさ、太さ、前後の余白。
 // 報告の章と節の見出しは、Markdown の外に置くので、同じ値をここから渡す。
 // 値は、`SPACING` の見出しの行と同じにする。片方を変えたら、もう片方も変える(`markdown-prose.small.test.ts` が確かめる)。
-// 大きさの em は、見出しを置く箱の本文の大きさ(15px)に対する比である。置く箱に `text-[15px]` を付ける。
+// 大きさの em は、見出しを置く箱の本文の大きさ(15px)に対する比である。置く箱に `text-read` を付ける。
 const HEADING_CLASSES = {
   2: "text-[1.25em] font-semibold tracking-tight leading-snug mt-[1.5em] mb-[.5em]",
   3: "text-[1.125em] font-semibold tracking-tight leading-snug mt-[1.5em] mb-[.5em]",
@@ -125,7 +125,7 @@ const HEADING_CLASSES = {
 /**
  * Markdown の外に置く見出しに付ける class。説明の `##`(2)と `###`(3)と同じ字組みになる。
  *
- * 大きさは em なので、見出しを置く箱に、本文の大きさ(`text-[15px]`)を付ける。
+ * 大きさは em なので、見出しを置く箱に、本文の大きさ(`text-read`)を付ける。
  *
  * @param level 見出しの段。
  */

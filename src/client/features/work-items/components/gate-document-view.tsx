@@ -300,7 +300,7 @@ function SplitChildRow({
                 {criteria.length > 0 && (
                   <div>
                     <Caption>{DESIGN_SPLIT_TEXTS.criteria}</Caption>
-                    <ol className="mt-1 list-decimal space-y-1 pl-6 text-[13px]/relaxed text-pretty marker:text-muted-foreground marker:tabular-nums">
+                    <ol className="mt-1 list-decimal space-y-1 pl-6 text-note/relaxed text-pretty marker:text-muted-foreground marker:tabular-nums">
                       {criteria.map(({ number, text }) => (
                         <li
                           key={number}

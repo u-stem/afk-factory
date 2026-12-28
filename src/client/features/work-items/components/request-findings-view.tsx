@@ -121,7 +121,7 @@ export function RequestFindingsView({
     <div role="group" aria-labelledby={labelId}>
       <p
         id={labelId}
-        className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-[13px]/5"
+        className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-note/5"
       >
         <span className="font-medium">
           {FINDING_SOURCE_LABEL}

@@ -137,7 +137,7 @@ export function CreateExtensionDialog({
         {/* 組織に作れることは、打つまで分からない。決まりではなく、使い方の案内として、欄の下に置く。 */}
         <p
           id={hintId}
-          className="pt-2 text-[13px] text-pretty text-muted-foreground"
+          className="pt-2 text-note text-pretty text-muted-foreground"
         >
           <Phrases text="組織に作るときは「組織の名前/リポジトリの名前」の形で入力します。" />
         </p>
@@ -147,7 +147,7 @@ export function CreateExtensionDialog({
       <div
         role="note"
         aria-labelledby={planId}
-        className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-[13px]"
+        className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-note"
       >
         <p id={planId} className="font-medium">
           <Phrases text="「GitHub に作成」を押すと次のことをします。" />

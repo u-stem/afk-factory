@@ -48,7 +48,7 @@ export function SettingRow({
         {description !== undefined && (
           <p
             id={descriptionId}
-            className="mt-1 text-[13px] text-pretty text-muted-foreground"
+            className="mt-1 text-note text-pretty text-muted-foreground"
           >
             <Phrases text={description} />
           </p>

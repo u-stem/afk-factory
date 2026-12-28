@@ -153,7 +153,7 @@ export function DescriptionField({
                 value={tabValue}
                 ref={tabValue === "preview" ? tabs.previewTabRef : undefined}
                 // 選ばれた地は SelectionPill が持つ。ui の既定の地と影は消す。
-                className="isolate px-3 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent"
+                className="isolate px-3 text-note group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent"
               >
                 {tab === tabValue && (
                   <SelectionPill

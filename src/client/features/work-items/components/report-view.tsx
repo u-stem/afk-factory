@@ -226,7 +226,7 @@ export const ReportView = memo(
     const layout = reportLayoutOf(report);
     return (
       // 見出しの大きさ(em)は、この箱の本文の大きさに対する比である。
-      <div className="text-[15px]/relaxed">
+      <div className="text-read/relaxed">
         {layout.kind === "unstructured" ? (
           <AgentMarkdown source={layout.text} headingBase={2} />
         ) : (

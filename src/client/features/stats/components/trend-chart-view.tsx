@@ -161,7 +161,7 @@ export function TrendChartView({
       <ul
         aria-hidden="true"
         className={cn(
-          "mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground",
+          "mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-note text-muted-foreground",
           (model.empty || model.form === "line" || !model.legend) &&
             "invisible",
         )}

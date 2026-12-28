@@ -72,7 +72,7 @@ const ROW_GROW = {
 } as const;
 
 const NOTE_CLASS_NAME =
-  "pt-0.5 text-[13px] text-pretty text-muted-foreground tabular-nums";
+  "pt-0.5 text-note text-pretty text-muted-foreground tabular-nums";
 
 // 行の枠。区切り線は疑似要素で引く。行を押せるときだけ、乗せた色と押した色を出す(タスクの一覧の行と同じ)。
 const ROW_CLASS_NAME =
@@ -131,7 +131,7 @@ function SectionHeading({
     <div className="flex items-center gap-3 pb-2.5">
       <h2
         id={id}
-        className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground"
+        className="flex items-center gap-2 text-note font-semibold text-muted-foreground"
       >
         {children}
         {count !== undefined && <CountBadge count={count} />}
@@ -224,7 +224,7 @@ function Row({
       )}
     >
       <div className="flex items-center gap-3 px-4 py-3 text-sm">
-        <span className="hidden w-40 shrink-0 text-[13px] text-muted-foreground @md:block">
+        <span className="hidden w-40 shrink-0 text-note text-muted-foreground @md:block">
           {lead}
         </span>
         <div className="min-w-0 flex-1">
@@ -248,7 +248,7 @@ function Row({
           )}
           {notes !== undefined && <div id={noteId}>{notes}</div>}
           {/* 狭い幅では、状態と番号とプロダクトを、タイトルの下の1行に並べる。 */}
-          <p className="mt-0.5 flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground @md:hidden">
+          <p className="mt-0.5 flex min-w-0 items-center gap-3 text-note text-muted-foreground @md:hidden">
             {columns !== undefined && (
               <span className="shrink-0 tabular-nums">
                 {workItemRef(columns.number)}
@@ -262,17 +262,17 @@ function Row({
         </div>
         {columns !== undefined && (
           <>
-            <span className="hidden w-17 shrink-0 text-[13px] text-muted-foreground tabular-nums @md:block">
+            <span className="hidden w-17 shrink-0 text-note text-muted-foreground tabular-nums @md:block">
               {workItemRef(columns.number)}
             </span>
-            <span className="hidden w-24 shrink-0 text-[13px] text-muted-foreground @md:flex">
+            <span className="hidden w-24 shrink-0 text-note text-muted-foreground @md:flex">
               {columns.product !== null && (
                 <span className="min-w-0 truncate">{columns.product}</span>
               )}
             </span>
             <span
               className={cn(
-                "hidden shrink-0 text-right text-[13px] whitespace-nowrap text-muted-foreground tabular-nums @md:block",
+                "hidden shrink-0 text-right text-note whitespace-nowrap text-muted-foreground tabular-nums @md:block",
                 TIME_COLUMN_WIDTHS[columns.timeColumn],
               )}
             >

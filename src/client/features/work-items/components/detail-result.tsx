@@ -21,7 +21,7 @@ import { REPORT_UNREADABLE_TEXT } from "@/shared/run-labels";
 // 文字の組み立ては、代わりを出すときだけ行う(要素を作るだけでは、組み立てない)。
 function PlainReport({ report }: { report: ReportData }) {
   return (
-    <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
+    <p className="text-read/relaxed wrap-anywhere whitespace-pre-wrap">
       {reportPlainText(report)}
     </p>
   );
@@ -30,7 +30,7 @@ function PlainReport({ report }: { report: ReportData }) {
 // レビュー報告を描けなかったときの、代わりの文。Markdown として読まない、そのままの文字で出す。
 function PlainReview({ report }: { report: ReviewReport }) {
   return (
-    <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
+    <p className="text-read/relaxed wrap-anywhere whitespace-pre-wrap">
       {reviewPlainText(report)}
     </p>
   );
@@ -109,7 +109,7 @@ export function DetailResult({
     );
   }
   return (
-    <p className="text-[15px] text-muted-foreground">
+    <p className="text-read text-muted-foreground">
       {emptyResultText(view.kind, kind)}
     </p>
   );

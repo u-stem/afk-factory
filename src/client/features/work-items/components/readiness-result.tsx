@@ -73,7 +73,7 @@ export function ReadinessResult({
         {view.phase !== "idle" && (
           <HeightReveal key="readiness">
             <div className="pt-6">
-              <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-[13px]">
+              <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-note">
                 <StateSwap swapKey={swapKeyOf(view)}>
                   <ReadinessBody
                     view={view}

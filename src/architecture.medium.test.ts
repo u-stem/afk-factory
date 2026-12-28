@@ -250,6 +250,28 @@ function callsApiDirectly(source: string): boolean {
   );
 }
 
+// 読む文の大きさ(13px から 16px)を直に書いたクラス。名前のある大きさを使わないと、スマホの幅で大きくならない。
+// 印の中の文字(12px 以下)と、スマホだけの部品の 17px は、幅で変わらないので、直に書いてよい。
+const FIXED_READING_SIZE = /\btext-\[(?:12\.5|13|14|15|16)px\]/g;
+
+function findFixedReadingSizes(source: string): string[] {
+  return Array.from(source.matchAll(FIXED_READING_SIZE), ([name]) => name);
+}
+
+describe("findFixedReadingSizes", () => {
+  test("finds a reading size written by hand", () => {
+    expect(
+      findFixedReadingSizes('"md:text-[13px] text-[15px]/relaxed"'),
+    ).toEqual(["text-[13px]", "text-[15px]"]);
+  });
+
+  test("ignores the sizes with a name, and the sizes that no width changes", () => {
+    expect(
+      findFixedReadingSizes('"text-note text-sm text-[11px] text-[17px]"'),
+    ).toEqual([]);
+  });
+});
+
 describe("callsApiDirectly", () => {
   test.each([
     ["the RPC client", 'import { hc } from "hono/client";'],
@@ -524,6 +546,20 @@ describe("repository", () => {
       if (usesNavigationEvent(source)) {
         offenders.push(
           `${path}: use subscribeNavigationStart (src/client/lib/navigation-start.ts) instead of onBeforeNavigate; the router stops emitting onBeforeNavigate for good after the first redirect`,
+        );
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("the client writes no reading size by hand", async () => {
+    const offenders: string[] = [];
+    for (const path of listSourceFiles()) {
+      if (!CLIENT_SOURCE_FILE.test(path)) continue;
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      for (const size of findFixedReadingSizes(source)) {
+        offenders.push(
+          `${path}: use a size with a name instead of ${size}, such as text-note or text-read (src/client/styles/globals.css); a size written by hand stays small on a phone`,
         );
       }
     }

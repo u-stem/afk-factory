@@ -80,7 +80,7 @@ function RowSummary({
   const note = scheduledCheckNoteText(row);
   const needsAttention = scheduledCheckAttentionText(row) !== null;
   return (
-    <div className="pl-7 text-[13px] leading-5 text-muted-foreground">
+    <div className="pl-7 text-note leading-5 text-muted-foreground">
       <p className="flex flex-wrap gap-x-3">
         {/* 流す確認は、文字の色でも見分けやすくする。語があるので、色だけには頼らない。 */}
         <span
@@ -127,7 +127,7 @@ function RowTexts({ row }: { row: ProductScheduledCheckRow }) {
           text={row.registration.prompt}
         />
       )}
-      <div className="text-[13px]">
+      <div className="text-note">
         <dt className="text-muted-foreground">流し方</dt>
         <dd className="mt-1 leading-5">
           {row.setting === null
@@ -415,7 +415,7 @@ export function ScheduledCheckRow({
               }
               className="h-auto min-h-7 min-w-0 gap-3 text-left text-sm wrap-anywhere text-foreground"
             />
-            <span className="w-full min-w-0 pl-7 text-[13px] wrap-anywhere text-muted-foreground @lg:w-auto @lg:pl-0">
+            <span className="w-full min-w-0 pl-7 text-note wrap-anywhere text-muted-foreground @lg:w-auto @lg:pl-0">
               {row.product.name} · {row.repository.fullName}
             </span>
           </div>
@@ -449,7 +449,7 @@ export function UnreadRepositoryRow({
     >
       <div
         ref={rowRef}
-        className="flex min-w-0 flex-1 items-center gap-3 text-[13px]"
+        className="flex min-w-0 flex-1 items-center gap-3 text-note"
       >
         <div className="flex min-w-0 flex-1 flex-col gap-x-3 @lg:flex-row @lg:items-center">
           {/* 「再確認」が消えたときに、フォーカスを受ける目印。出ていく行は、受けない。 */}

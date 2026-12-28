@@ -22,7 +22,7 @@ export function DeleteProductSection({ onDelete }: { onDelete: () => void }) {
       {/* 節の見出しは、控えめな名前と区切り線にする。 */}
       <h2
         id={headingId}
-        className="mb-1 text-[13px] font-semibold text-muted-foreground"
+        className="mb-1 text-note font-semibold text-muted-foreground"
       >
         プロダクトの削除
       </h2>

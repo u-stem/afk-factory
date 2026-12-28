@@ -253,7 +253,7 @@ function CompactFinding({
         <FindingMeta finding={finding} fix={fix} />
       </span>
       {finding.title !== "" && (
-        <span className="mt-0.5 block text-[15px]/6 font-medium text-pretty wrap-anywhere text-foreground">
+        <span className="mt-0.5 block text-read/6 font-medium text-pretty wrap-anywhere text-foreground">
           {finding.title}
         </span>
       )}
@@ -398,36 +398,36 @@ export const ReviewResultView = memo(
       readsNote !== null ||
       unread !== null;
     return (
-      <div className="text-[15px]/relaxed">
+      <div className="text-read/relaxed">
         {hasHead && (
           // 先頭に出すのは、ふつうでないことだけである。ふつうの場合(読んだ場所は中だけ、GitHub に送った)は、何も出さない。
           // 方式とレビューした版は、GitHub に書いたレビューの本文にある。
           <div className="mb-12 space-y-3">
             {post !== null &&
               post.lines.map((line) => (
-                <p key={line} className="text-[15px]/relaxed">
+                <p key={line} className="text-read/relaxed">
                   <Phrases text={line} />
                 </p>
               ))}
             {post !== null && post.url !== null && (
-              <p className="text-[13px]/6">
+              <p className="text-note/6">
                 <ExternalLink href={post.url}>GitHub で開く</ExternalLink>
               </p>
             )}
             {postAction !== null && <div>{postAction}</div>}
             {readsNote !== null && (
-              <p className="text-[13px]/6 text-muted-foreground">
+              <p className="text-note/6 text-muted-foreground">
                 <Phrases text={readsNote} />
               </p>
             )}
             {unread !== null && (
               <div className="space-y-1">
-                <p className="text-[15px]/relaxed">
+                <p className="text-read/relaxed">
                   <Phrases text={unread.sentence} />
                 </p>
                 <ul
                   aria-label="差分を読まなかったファイル"
-                  className="space-y-0.5 text-[13px]/6"
+                  className="space-y-0.5 text-note/6"
                 >
                   {unread.files.map((file) => (
                     <li key={file} className="font-mono">

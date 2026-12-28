@@ -45,7 +45,7 @@ export function GithubSyncButton({ sync }: { sync: GithubSync }) {
         variant="ghost"
         size="sm"
         className={cn(
-          "px-2.5 text-[13px]",
+          "px-2.5 text-note",
           ROUND_ON_PHONE,
           // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
           "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent",

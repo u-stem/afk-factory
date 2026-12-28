@@ -47,11 +47,11 @@ function Callout({
     <div
       role="note"
       aria-label={label}
-      className="my-[1.25em] rounded-lg border border-border bg-muted/50 px-4 py-3 text-[14px]/relaxed [&_p]:my-0"
+      className="my-[1.25em] rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm/relaxed [&_p]:my-0"
     >
       <p
         aria-hidden="true"
-        className="mb-1! flex items-center gap-2 text-[13px] font-semibold"
+        className="mb-1! flex items-center gap-2 text-note font-semibold"
       >
         <Icon className="size-4 shrink-0" />
         {label}
@@ -175,7 +175,7 @@ const DOC_PROSE = cn(
   "[&>ol>li]:before:absolute [&>ol>li]:before:top-0 [&>ol>li]:before:left-0 [&>ol>li]:before:grid [&>ol>li]:before:size-6 [&>ol>li]:before:place-items-center [&>ol>li]:before:rounded-full [&>ol>li]:before:border [&>ol>li]:before:border-border [&>ol>li]:before:bg-muted [&>ol>li]:before:text-xs [&>ol>li]:before:font-medium [&>ol>li]:before:tabular-nums [&>ol>li]:before:content-[counter(step)]",
   "[&>ol>li:not(:last-child)]:after:absolute [&>ol>li:not(:last-child)]:after:top-7 [&>ol>li:not(:last-child)]:after:bottom-1 [&>ol>li:not(:last-child)]:after:left-3 [&>ol>li:not(:last-child)]:after:w-px [&>ol>li:not(:last-child)]:after:bg-border",
   "[&>ol>li]:font-medium [&>ol>li>ul]:mt-1 [&>ol>li>ul]:list-none [&>ol>li>ul]:ps-0 [&>ol>li>ul]:font-normal [&>ol>li>ul]:text-muted-foreground [&>ol>li>ul>li]:ps-0",
-  "prose-table:w-full [&_:is(th,td):first-child]:whitespace-nowrap @4xl:[&_td:first-child_wbr]:hidden [&_td:first-child]:font-medium [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground",
+  "prose-table:w-full [&_:is(th,td):first-child]:whitespace-nowrap @4xl:[&_td:first-child_wbr]:hidden [&_td:first-child]:font-medium [&_th]:text-note [&_th]:font-medium [&_th]:text-muted-foreground",
 );
 
 /**

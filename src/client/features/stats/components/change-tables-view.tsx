@@ -40,7 +40,7 @@ export function ChangeTables({ metrics }: { metrics: Metrics }) {
         <Fragment key={table.id}>
           <ChangeTableView table={table} />
           {table === noted && (
-            <p className="mt-4 text-[13px] text-muted-foreground">
+            <p className="mt-4 text-note text-muted-foreground">
               {UNRECORDED_NOTE}
             </p>
           )}

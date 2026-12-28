@@ -148,7 +148,7 @@ function DrawnMockup({ itemId, runId }: { itemId: string; runId: string }) {
           <EnlargeDialog srcDoc={mockup.document} takesFocus={reloaded} />
         )}
       </div>
-      <p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">
+      <p className="mt-0.5 text-note text-pretty text-muted-foreground">
         <Phrases text={MOCKUP_NOTE} />
       </p>
       {mockup.kind === "failed" ? (
@@ -202,7 +202,7 @@ export function DesignMockup({
   return (
     <div>
       <p className="text-xs text-muted-foreground">{MOCKUP_LABEL}</p>
-      <p className="mt-0.5 text-[13px]/relaxed wrap-anywhere">
+      <p className="mt-0.5 text-note/relaxed wrap-anywhere">
         {mockup.outcome === "not_needed" ? (
           mockup.reason
         ) : (

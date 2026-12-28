@@ -61,7 +61,7 @@ function SwitchField({
         <Label htmlFor={id}>{title}</Label>
         <p
           id={`${id}-description`}
-          className="mt-1.5 text-[13px] text-pretty text-muted-foreground"
+          className="mt-1.5 text-note text-pretty text-muted-foreground"
         >
           <Phrases text={description} />
         </p>
@@ -258,7 +258,7 @@ export function ScheduledCheckDialog({
         </div>
         <FieldError key={form.session} id={timeErrorId} message={timeError} />
         {draft.cadence === "monthly" && draft.monthDay > 28 && (
-          <p className="pt-2 text-[13px] text-pretty text-muted-foreground">
+          <p className="pt-2 text-note text-pretty text-muted-foreground">
             <Phrases text="その日がない月は、月末に流します。" />
           </p>
         )}

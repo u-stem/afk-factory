@@ -202,7 +202,7 @@ function TitleCell({
         aria-describedby={describedBy === "" ? undefined : describedBy}
         onKeyDown={link.onKeyDown}
         className={cn(
-          "line-clamp-2 text-sm text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
+          "line-clamp-2 text-row text-pretty outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
           TITLE_WEIGHTS[weight],
           marked && BESIDE_MARK,
         )}
@@ -319,7 +319,7 @@ function RowLine({
   return (
     <div
       className={cn(
-        "relative px-3.5 text-[12.5px] @xl:pr-3 @xl:pl-5",
+        "relative px-3.5 text-row-note @xl:pr-3 @xl:pl-5",
         GRID,
         showMark ? WIDE_COLUMNS.marked : WIDE_COLUMNS.plain,
         spacingOf(nested, weight),

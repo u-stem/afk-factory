@@ -6,6 +6,20 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* 文字の大きさ。Tailwind の名前(text-xs、text-sm、text-base)に、この画面だけの名前を足す。 */
+/* スマホの幅では、下の @media が値を上げる。値を変えられるよう、inline にしない。決まりは docs/ui/principles.md の「文字の大きさ」にある。 */
+@theme {
+  /* 補足。説明、日時、属性など。 */
+  --text-note: 13px;
+  /* 詰めて並べるもの。タブ、表、札。スマホで大きくしすぎると、横に収まらなくなる。 */
+  --text-label: 14px;
+  /* 読む文。Markdown の本文、質問、答えなど。 */
+  --text-read: 15px;
+  /* 一覧と履歴の行の、題と、そのほか。流し見するので、スマホでもほかの画面ほどは大きくしない。 */
+  --text-row: 14px;
+  --text-row-note: 12.5px;
+}
+
 @theme inline {
   /* OS のフォントを使う。Web フォントは読み込み中に別のフォントで描かれ、ちらつきになるため使わない。 */
   /* 英字のフォントには日本語が無いので、日本語のフォントを後ろに明示する。 */
@@ -105,6 +119,20 @@
   --syntax-string: oklch(0.46 0.16 305);
   --syntax-literal: oklch(0.48 0.13 55);
   --syntax-comment: oklch(0.48 0.01 260);
+}
+
+/* スマホの幅では、iPhone の標準の大きさ(本文 17、補足 15、注 13)に近づける。 */
+@media (width < 48rem) {
+  :root {
+    --text-xs: 13px;
+    --text-sm: 17px;
+    --text-base: 17px;
+    --text-note: 15px;
+    --text-label: 15px;
+    --text-read: 17px;
+    --text-row: 16px;
+    --text-row-note: 14px;
+  }
 }
 
 .dark {

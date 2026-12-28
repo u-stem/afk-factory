@@ -41,7 +41,7 @@ export function DiagramView({
     <div ref={boxRef} className="not-prose my-[1em]">
       {drawing === undefined ? (
         // 図の高さは、描くまで分からない。よくある図の高さに近い空きを取り、描けたときの動きを小さくする。
-        <div className="grid h-48 place-items-center text-[13px] text-muted-foreground">
+        <div className="grid h-48 place-items-center text-note text-muted-foreground">
           {waiting && "図を描いています"}
         </div>
       ) : (

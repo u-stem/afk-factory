@@ -31,9 +31,7 @@ export function ModelCalls({ calls }: { calls: Metrics["modelCalls"] }) {
         )}
       </StatsSection>
       {view.kind === "table" && (
-        <p className="mt-4 text-[13px] text-muted-foreground">
-          {view.coverage}
-        </p>
+        <p className="mt-4 text-note text-muted-foreground">{view.coverage}</p>
       )}
     </div>
   );

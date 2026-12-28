@@ -50,7 +50,7 @@ function LineList({
 }: Props & { lines: readonly Line[] }) {
   const idBase = useId();
   return (
-    <dl className="grid grid-cols-[8.5em_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-[13px]">
+    <dl className="grid grid-cols-[8.5em_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-note">
       {lines.map((line) => {
         const id = `${idBase}-${line.key}`;
         return (
@@ -123,7 +123,7 @@ function ModelSettingRow({ choices, onChoose }: Props) {
                   choices={choices}
                   onChoose={onChoose}
                 />
-                <p className="mt-3 text-[13px] text-pretty text-muted-foreground">
+                <p className="mt-3 text-note text-pretty text-muted-foreground">
                   <Phrases text={BASE_NOTE} />
                 </p>
               </div>
@@ -161,7 +161,7 @@ function EffortSettingRow({
           onChoose={onChoose}
         />
         <BelowFieldReveal show={note !== undefined}>
-          <p className="pt-3 text-[13px] text-pretty text-muted-foreground">
+          <p className="pt-3 text-note text-pretty text-muted-foreground">
             {note !== undefined && <Phrases text={note} />}
           </p>
         </BelowFieldReveal>

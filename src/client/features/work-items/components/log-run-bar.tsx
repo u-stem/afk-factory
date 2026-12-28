@@ -36,7 +36,7 @@ export function LogRunBar({
         <RunPicker runs={runs} value={run.id} onSelect={onSelectRun} />
       )}
       {showsVersions && (
-        <p className="text-[13px] text-muted-foreground tabular-nums">
+        <p className="text-note text-muted-foreground tabular-nums">
           {claudeCodeVersionsText(run.claudeCodeVersions)}
         </p>
       )}

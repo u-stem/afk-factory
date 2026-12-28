@@ -40,7 +40,7 @@ function Note({ text, ref }: { text: string; ref: Ref<HTMLParagraphElement> }) {
     <p
       ref={ref}
       tabIndex={-1}
-      className="border-t border-border px-3 py-2 text-[13px] text-pretty text-muted-foreground outline-none"
+      className="border-t border-border px-3 py-2 text-note text-pretty text-muted-foreground outline-none"
     >
       {text}
     </p>
@@ -63,7 +63,7 @@ function ExpandAllButton({
       variant="ghost"
       size="sm"
       className={cn(
-        "relative -my-1 ml-auto h-7 gap-1 self-center px-2 text-[13px] font-normal text-muted-foreground",
+        "relative -my-1 ml-auto h-7 gap-1 self-center px-2 text-note font-normal text-muted-foreground",
         MOTION_BUTTON_TRANSITION,
       )}
     >

@@ -28,7 +28,7 @@ import { cn } from "@/client/lib/utils";
 
 // 見た目の高さは 38px で、押せる範囲は、上下へ 3px ずつ広げる(44px)。
 const CHIP =
-  "relative inline-flex h-9.5 max-w-60 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-[15px] whitespace-nowrap tabular-nums outline-none before:absolute before:-inset-y-1 before:inset-x-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
+  "relative inline-flex h-9.5 max-w-60 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-label whitespace-nowrap tabular-nums outline-none before:absolute before:-inset-y-1 before:inset-x-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 const ICONS = {
   productId: BoxIcon,

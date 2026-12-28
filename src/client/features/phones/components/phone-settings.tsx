@@ -38,7 +38,7 @@ function PhoneList({
         >
           <div className="min-w-0 flex-1">
             <p className="break-words">{phone.name}</p>
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-note text-muted-foreground">
               最後に使った日時:{" "}
               {formatDateTime(
                 new Date(phone.lastUsedAt ?? phone.registeredAt),
@@ -76,7 +76,7 @@ function TunnelRow({ tunnel }: { tunnel: PhonesView["tunnel"] }) {
         <p>
           <Phrases text={state} />
         </p>
-        <p className="pt-1 text-[13px] break-words text-pretty text-muted-foreground">
+        <p className="pt-1 text-note break-words text-pretty text-muted-foreground">
           <Phrases text={next} />
         </p>
         {code !== null && (

@@ -65,7 +65,7 @@ function BelowFieldText({
 }) {
   return (
     <BelowFieldReveal show={message !== undefined}>
-      <p id={id} className={`pt-2 text-[13px] text-pretty ${className}`}>
+      <p id={id} className={`pt-2 text-note text-pretty ${className}`}>
         {message !== undefined && <Phrases text={message} />}
       </p>
     </BelowFieldReveal>
@@ -116,7 +116,7 @@ export function FieldNote({
 }) {
   return (
     <BelowFieldReveal show={parts !== undefined}>
-      <p id={id} className="pt-2 text-[13px] text-pretty text-muted-foreground">
+      <p id={id} className="pt-2 text-note text-pretty text-muted-foreground">
         {parts !== undefined && <TextParts parts={parts} />}
       </p>
     </BelowFieldReveal>
