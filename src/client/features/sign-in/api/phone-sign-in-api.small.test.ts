@@ -3,6 +3,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
   askForRegistration,
   collectKey,
+  takeOverKey,
 } from "@/client/features/sign-in/api/phone-sign-in-api";
 
 afterEach(() => {
@@ -28,6 +29,25 @@ function stubFetch(answer: Response | "network") {
   spyOn(globalThis, "fetch").mockImplementation(stub);
   return bodies;
 }
+
+describe("takeOverKey", () => {
+  test("takes the key that Safari left", async () => {
+    stubFetch(Response.json({ key: "k" }));
+
+    expect(await takeOverKey()).toBe("k");
+  });
+
+  test.each<[string, Response | "network"]>([
+    ["Safari left nothing", Response.json({ key: null })],
+    ["the Mac refuses", Response.json({}, { status: 403 })],
+    ["the Mac does not answer", "network"],
+    ["the answer is broken", new Response("not json")],
+  ])("gives nothing when %s", async (_case, answer) => {
+    stubFetch(answer);
+
+    expect(await takeOverKey()).toBeNull();
+  });
+});
 
 describe("askForRegistration", () => {
   test("tells the name of the device and gets a number", async () => {

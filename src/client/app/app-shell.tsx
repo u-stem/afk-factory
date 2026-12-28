@@ -43,6 +43,7 @@ import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-sw
 import { useGithubSync } from "@/client/features/factory/hooks/use-github-sync";
 import { livePollingInterval } from "@/client/features/factory/lib/live-polling";
 import { isOverUsageThreshold } from "@/client/features/factory/lib/usage";
+import { useOfferHandover } from "@/client/features/phones/hooks/use-offer-handover";
 import { useCheckPhoneNotifications } from "@/client/features/phones/hooks/use-phone-notifications";
 import { AddProductDialog } from "@/client/features/products/components/add-product-dialog";
 import { useAddProductDialog } from "@/client/features/products/hooks/use-add-product-dialog";
@@ -182,6 +183,7 @@ export function AppShell() {
     useNotifications(attention, { away: awayNow, onPhone }),
   );
   useCheckPhoneNotifications(onPhone);
+  useOfferHandover(onPhone);
   useNewPhoneToast(attention);
   const issueClosing = useIssueClosing();
   const stale = useStaleData();

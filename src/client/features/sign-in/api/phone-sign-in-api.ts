@@ -3,9 +3,11 @@ import {
   collectOutcome,
 } from "@/client/features/sign-in/lib/phone-sign-in";
 import { createApiClient } from "@/client/lib/api-client";
+import type { PhoneHandoverAppType } from "@/server/presentation/routes/phone-handover";
 import type { PhoneSignInAppType } from "@/server/presentation/routes/phone-sign-in";
 
 const phone = createApiClient<PhoneSignInAppType>().api.phone;
+const handover = createApiClient<PhoneHandoverAppType>().api.phone.handover;
 
 /** Mac の許可を待っている要求。`secret` は、この画面の中だけで持つ。 */
 export type PhoneRequest = {
@@ -13,6 +15,20 @@ export type PhoneRequest = {
   readonly secret: string;
   readonly number: string;
 };
+
+/**
+ * ホーム画面に足す前に Safari で済ませた登録を、引き継ぐ。失敗しても例外は投げない。
+ *
+ * @returns 引き継いだ鍵。引き継ぐものがなければ null。
+ */
+export async function takeOverKey(): Promise<string | null> {
+  const response = await handover.$post({ json: {} }).catch(() => undefined);
+  if (response?.status !== 200) return null;
+  return response.json().then(
+    (body) => body.key,
+    () => null,
+  );
+}
 
 /**
  * 登録を求める。失敗しても例外は投げない。

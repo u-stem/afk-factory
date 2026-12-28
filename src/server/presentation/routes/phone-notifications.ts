@@ -5,8 +5,8 @@ import type { PhonePush } from "@/server/application/phone-push";
 import { jsonBody } from "@/server/presentation/routes/validators";
 import { phoneNotificationsBody } from "@/server/presentation/schemas/phones";
 
-/** 鍵の確かめを通った要求が持つ、登録したスマホの ID。 */
-export type PhoneEnv = { Variables: { phoneId: string } };
+/** 鍵の確かめを通った要求が持つ、登録したスマホの ID と、その鍵。 */
+export type PhoneEnv = { Variables: { phoneId: string; phoneKey: string } };
 
 /**
  * 登録したスマホが、自分の通知を入れ、切るルート。スマホの入口だけが、鍵の確かめより後に載せる。
