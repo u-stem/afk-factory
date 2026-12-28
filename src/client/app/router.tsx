@@ -35,6 +35,7 @@ import { McpOpenItemLimitRow } from "@/client/features/factory/components/mcp-op
 import { UpdateVersionRow } from "@/client/features/factory/components/update-version-row";
 import { showsStaleEfforts } from "@/client/features/factory/lib/launch-choice";
 import { fetchPhones } from "@/client/features/phones/api/phones-api";
+import { PhoneNotificationsRow } from "@/client/features/phones/components/phone-notifications-row";
 import { PhoneSettings } from "@/client/features/phones/components/phone-settings";
 import {
   fetchAllScheduledChecks,
@@ -950,6 +951,7 @@ function SettingsGeneralRoute() {
           autoUpdateIntervalHours={factory.settings.autoUpdateIntervalHours}
         />
       )}
+      {onPhone && <PhoneNotificationsRow />}
     </GeneralSettings>
   );
 }

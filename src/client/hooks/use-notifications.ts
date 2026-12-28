@@ -48,8 +48,8 @@ const ICON_PATH = "/icon-192.png";
 const BLOCKED_MESSAGE =
   "Chrome のサイトの設定でこのサイトの通知を許可してから、もう一度お試しください。";
 
-// 入切は、設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。
-const preference = createNotificationsStore();
+/** 通知の入切。設定の画面のスイッチとコマンドパレットと、通知を出す側が同じ値を見るよう、モジュールで1つだけ持つ。スマホの入切も、同じものを使う。 */
+export const notificationsPreference = createNotificationsStore();
 
 // 入れた時点の人の出番を、知らせ済みにする。ファクトリーの状態を読めていないうちに入れたときは、最初に読めた一覧を知らせ済みにする。
 const baseline = createBaseline();
@@ -75,8 +75,8 @@ function timeoutAfter(ms: number) {
   return { promise, cancel: () => clearTimeout(timer) };
 }
 
-// 登録は、失敗しても覚えない。次の読み直しで、もう一度用意する。失敗は、コンソールにも未処理の拒否にもしない。通知が出ないだけで、画面は使えるため。
-const worker = createWorkerRegistry({
+/** サービスワーカーの登録。失敗しても覚えない。次の読み直しで、もう一度用意する。失敗は、コンソールにも未処理の拒否にもしない。通知が出ないだけで、画面は使えるため。 */
+export const notificationWorker = createWorkerRegistry({
   start: startWorker,
   timeout: timeoutAfter,
   timeoutMs: WORKER_READY_TIMEOUT_MS,
@@ -127,9 +127,10 @@ function subscribePermission(listener: () => void): () => void {
 // 入切の変化を知らせる。ほかのタブが変えたときも、保存した値を読み直して合わせる。
 // `useSyncExternalStore` が、描画のたびに購読し直さないよう、関数は1つだけ作る。
 function subscribePreference(listener: () => void): () => void {
-  const stop = preference.subscribe(listener);
+  const stop = notificationsPreference.subscribe(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === NOTIFICATIONS_STORAGE_KEY) preference.reload();
+    if (event.key === NOTIFICATIONS_STORAGE_KEY)
+      notificationsPreference.reload();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -145,6 +146,27 @@ function looking(away: boolean): boolean {
     active: activity.isActive(),
     away,
   });
+}
+
+/**
+ * このブラウザでの、通知の入切。ほかのタブが変えたときも、描き直す。
+ *
+ * @returns 利用者が選んだ入切。許可が外れているかは、含まない。
+ */
+export function useNotificationsPreference(): boolean {
+  return useSyncExternalStore(
+    subscribePreference,
+    notificationsPreference.getSnapshot,
+  );
+}
+
+/**
+ * 通知の、ブラウザの許可。ブラウザの設定で変えたときも、描き直す。
+ *
+ * @returns 今の許可。通知の API がなければ `denied`。
+ */
+export function useNotificationPermission(): NotificationPermission {
+  return useSyncExternalStore(subscribePermission, readPermission);
 }
 
 /**
@@ -165,21 +187,19 @@ function looking(away: boolean): boolean {
  * 許可の確認は、押した操作の中で、同期で呼ぶ。設定の画面のスイッチも、⌘K の選択も、確認を出す前に待たない(ユーザー操作として数えられるため)。
  *
  * @param attention ルートの loader が読んだ、人の出番。ファクトリーを読めていなければ undefined で、通知は出し入れしない。
- * @param away 離席中か。ファクトリーの状態の `away` が持つかで決める。
+ * @param state `away` は離席中か。ファクトリーの状態の `away` が持つかで決める。
+ *   `onPhone` はスマホの画面か。スマホには、Mac のサーバーが送るので、画面からは出さず、解けたものを閉じるだけにする。
  * @returns 入切。通知の API がないブラウザでは undefined(コマンドは出さず、設定の画面のスイッチは、使えないことを伝える)。
  */
 export function useNotifications(
   attention: readonly AttentionEntry[] | undefined,
-  away: boolean,
+  { away, onPhone }: { readonly away: boolean; readonly onPhone: boolean },
 ): NotificationsSwitch | undefined {
   const { accent } = useAccent();
   const router = useRouter();
   const supported = notificationsSupported();
-  const wanted = useSyncExternalStore(
-    subscribePreference,
-    preference.getSnapshot,
-  );
-  const permission = useSyncExternalStore(subscribePermission, readPermission);
+  const wanted = useNotificationsPreference();
+  const permission = useNotificationPermission();
   const effective = notificationsEffective({
     preference: wanted,
     supported,
@@ -188,7 +208,7 @@ export function useNotifications(
 
   useEffect(() => {
     if (!supported) return;
-    void worker.get();
+    void notificationWorker.get();
     const onMessage = (event: MessageEvent) => {
       const path = parseNavigateMessage(event.data, location.origin);
       if (path !== null) router.history.push(path);
@@ -215,7 +235,7 @@ export function useNotifications(
   const sync = () => {
     if (!supported) return;
     if (!effective) {
-      void runSerially(() => closeAllNotifications(worker.get));
+      void runSerially(() => closeAllNotifications(notificationWorker.get));
       return;
     }
     if (attention === undefined) return;
@@ -225,11 +245,11 @@ export function useNotifications(
     void runSerially(() =>
       syncNotifications(
         {
-          worker: worker.get,
+          worker: notificationWorker.get,
           lock: withLock,
           readHandled: readHandledKeys,
           saveHandled: saveHandledKeys,
-          looking: () => looking(away),
+          looking: () => onPhone || looking(away),
           iconUrl: inAccent(ICON_PATH, accent),
         },
         attention,
@@ -246,7 +266,7 @@ export function useNotifications(
   const setChecked = async (next: boolean) => {
     if (!next) {
       baseline.cancel();
-      preference.set(false);
+      notificationsPreference.set(false);
       return;
     }
     const result = await requestNotifications({
@@ -260,12 +280,12 @@ export function useNotifications(
     // 今ある人の出番は、入にした時点で知らせ済みにする。読めていなければ、最初に読めた一覧を、知らせ済みにする。
     const handled = baseline.arm(attention);
     if (handled !== undefined) saveHandledKeys(handled);
-    preference.set(true);
+    notificationsPreference.set(true);
     // 入れた直後に、試しの通知を1つ出す。macOS 側で止められていると、ページからは分からないため。
     // 出し入れの仕事(`runSerially`)には載せない。仕事は、動いている間に来た分を最新の1つに置き換えるので、試しの通知が落ちるため。
     // 試しの通知は、人の出番の出し入れが閉じる相手に入らない(`ENABLED_TAG`)。
     void notifyEnabled({
-      worker: worker.get,
+      worker: notificationWorker.get,
       iconUrl: inAccent(ICON_PATH, accent),
       path: `${location.pathname}${location.search}${location.hash}`,
     });

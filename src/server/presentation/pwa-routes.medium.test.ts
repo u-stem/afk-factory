@@ -210,6 +210,7 @@ describe("index.html", () => {
 // 配るサービスワーカーを、偽の global で動かす。
 type FakeEvent = {
   notification: { data: unknown; close: () => void };
+  data?: { json: () => unknown };
   waitUntil: (promise: Promise<unknown>) => void;
 };
 
@@ -223,6 +224,11 @@ async function runServiceWorker(options: {
   const listeners = new Map<string, (event: FakeEvent) => void>();
   const self = {
     location: { origin: ORIGIN },
+    registration: {
+      showNotification: async (title: string, shown: unknown) => {
+        calls.push(`show ${title} ${JSON.stringify(shown)}`);
+      },
+    },
     skipWaiting: async () => {
       calls.push("skipWaiting");
     },
@@ -254,6 +260,9 @@ async function runServiceWorker(options: {
       waitUntil: (promise) => {
         waits.push(promise);
       },
+      data: {
+        json: () => (typeof data === "string" ? JSON.parse(data) : data),
+      },
     };
     listeners.get(type)?.(event);
     await Promise.all(waits);
@@ -268,13 +277,14 @@ describe("the service worker", () => {
     expect(source).not.toContain("declare");
   });
 
-  test("listens to the install, activate and notificationclick events", async () => {
+  test("listens to the install, activate, push and notificationclick events", async () => {
     const { listeners } = await runServiceWorker({});
 
     expect([...listeners.keys()].sort()).toEqual([
       "activate",
       "install",
       "notificationclick",
+      "push",
     ]);
   });
 
@@ -292,6 +302,48 @@ describe("the service worker", () => {
     await dispatch("activate");
 
     expect(calls).toEqual(["claim"]);
+  });
+
+  // 送る形は、`apple-push-sender.medium.test.ts` が確かめるものと同じである。
+  test("shows what the Mac sent through Apple", async () => {
+    const { calls, dispatch } = await runServiceWorker({});
+
+    await dispatch("push", {
+      web_push: 8030,
+      notification: {
+        title: "作業が止まりました",
+        body: "ログイン画面を直す",
+        navigate: `${ORIGIN}/items/1/runs`,
+        tag: "input:1",
+        lang: "ja",
+      },
+    });
+
+    expect(calls).toEqual([
+      `show 作業が止まりました ${JSON.stringify({
+        body: "ログイン画面を直す",
+        tag: "input:1",
+        icon: "/icon-192.png",
+        lang: "ja",
+        data: { url: `${ORIGIN}/items/1/runs` },
+      })}`,
+    ]);
+  });
+
+  // 何も出さないと、ブラウザが、通知の受け取りを取り消す。
+  test.each([
+    ["no message", undefined],
+    ["a message that is not JSON", "{"],
+    ["a message without a notification", {}],
+    ["a notification without a title", { notification: {} }],
+  ])("shows something even for %s", async (_case, data) => {
+    const { calls, dispatch } = await runServiceWorker({});
+
+    await dispatch("push", data);
+
+    expect(calls).toEqual([
+      expect.stringMatching(/^show 新しい知らせがあります /),
+    ]);
   });
 
   test("closes the notification that was pressed", async () => {
