@@ -344,6 +344,8 @@ const PHONE_REASONS = {
     "It decides which repositories and commands the factory uses on the Mac.",
   this_mac: "It shows or changes the Mac itself.",
   key: "It hands out the key of the Mac, or lets another phone in. A phone that could call it would get out of its own limits.",
+  no_screen:
+    "No screen calls it, only afkctl and MCP do. Each call starts an agent, so it stays out of reach of a phone.",
 } as const;
 
 // スマホの入口に出さない操作と、その訳。出す操作は `PHONE_ROUTES`(`src/server/presentation/phone-routes.ts`)にある。
@@ -386,6 +388,7 @@ const KEPT_FROM_PHONES: Readonly<Record<string, keyof typeof PHONE_REASONS>> = {
   "DELETE /phones/registration/requests/:id": "key",
   "DELETE /phones/:id": "key",
   "POST /presence": "this_mac",
+  "POST /work-items/readiness": "no_screen",
 };
 
 // 本番のコードは動かさない。ルートの一覧を読むためだけに、アプリを作る。

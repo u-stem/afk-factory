@@ -6,7 +6,6 @@ import {
   dropStartAfterError,
   firstErrorField,
   type FormErrors,
-  keepUncheckedErrors,
   saveFailureErrors,
   saveFailureMessage,
   splitImageErrors,
@@ -242,32 +241,6 @@ describe("the recording choice in the errors", () => {
     expect(
       dropRecordingError({ fields: { title: "a", recording: "b" }, form: "c" }),
     ).toEqual({ fields: { title: "a" }, form: "c" });
-  });
-});
-
-describe("keepUncheckedErrors", () => {
-  test("keeps the error of the recording choice, which the check does not see", () => {
-    expect(
-      keepUncheckedErrors({
-        fields: { title: "a", recording: "b" },
-        form: "c",
-      }),
-    ).toEqual({ fields: { recording: "b" }, form: undefined });
-  });
-
-  test("keeps only the error of the start time, which the check does not see", () => {
-    expect(
-      keepUncheckedErrors({
-        fields: { title: "a", startAfter: "b" },
-        form: "c",
-      }),
-    ).toEqual({ fields: { startAfter: "b" }, form: undefined });
-  });
-
-  test("has no error when the start time has none", () => {
-    expect(keepUncheckedErrors({ fields: { title: "a" }, form: "c" })).toEqual(
-      NO_ERRORS,
-    );
   });
 });
 

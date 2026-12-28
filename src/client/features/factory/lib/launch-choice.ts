@@ -108,8 +108,8 @@ export const MODEL_ROWS = [
     key: "textModel",
   },
   {
-    label: "不足を確かめる",
-    nameSuffix: "起動のモデル",
+    label: "進め方の判断",
+    nameSuffix: "のモデル",
     override: true,
     key: "readinessModel",
   },

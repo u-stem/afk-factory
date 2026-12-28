@@ -8,7 +8,6 @@
 import { expect, test } from "@e2e/fixtures";
 import { showcasePath } from "@e2e/server-handoff";
 import type { Locator, Page } from "@playwright/test";
-import { READINESS_MISSING_TEXTS } from "@tools/fakes/fake-claude";
 
 import { chooseFiles, pngFile } from "./image-input";
 import {
@@ -191,17 +190,6 @@ test("the preview opens over the composer with the description that would be sav
   const preview = page.getByRole("dialog", { name: "プレビュー" });
   await expect(preview.getByRole("heading", { name: "背景" })).toBeVisible();
   await expect(preview.getByText("経理が使います。")).toBeVisible();
-});
-
-test("the readiness check starts from the menu and shows what is missing", async ({
-  page,
-}) => {
-  const composer = await openComposer(page);
-  await page.keyboard.type("検索を速くする");
-
-  await chooseFromMenu(page, "不足を確かめる");
-
-  await expect(composer.getByText(READINESS_MISSING_TEXTS[0])).toBeVisible();
 });
 
 test("discarding from the menu closes the composer and empties it", async ({

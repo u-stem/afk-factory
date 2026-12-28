@@ -1125,7 +1125,6 @@ function readinessPromptOf(description: string): string {
       description,
       kind: "feature",
       product: null,
-      imageCount: 0,
     },
     () => "n1",
   );

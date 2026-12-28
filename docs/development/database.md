@@ -2915,7 +2915,7 @@
 | `plan_model`                     | text    | 要件と設計の起動のモデル。NULL なら `agent_model` と同じ                                   |
 | `review_model`                   | text    | レビューの起動のモデル。NULL なら `agent_model` と同じ                                     |
 | `text_model`                     | text    | PR の本文と回答の起動のモデル。NULL なら `agent_model` と同じ                              |
-| `readiness_model`                | text    | 不足を確かめる起動のモデル。NULL なら `agent_model` と同じ                                 |
+| `readiness_model`                | text    | 進め方の判断の起動のモデル。NULL なら `agent_model` と同じ                                 |
 | `limit_overrides`                | text    | 工程ごとと、回数と件数の上限のうち、既定と違う値の JSON。NULL なら、すべて既定             |
 | `commit_signature`               | text    | コミットの署名。複数行になりうる。NOT NULL。既定値は下にある                               |
 

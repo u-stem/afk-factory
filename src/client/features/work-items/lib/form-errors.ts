@@ -53,7 +53,7 @@ export type FormErrors = SharedFormErrors<ErrorField>;
 /**
  * 開始日時を変えたか消した後に、残すエラーを選ぶ。
  *
- * 足す前の確かめは、開始日時のエラーを消さない(`keepUncheckedErrors`)。直した後も古いエラーが残らないよう、変えた時に消す。
+ * 直した後も、過ぎた日時のエラーが残らないよう、変えた時に消す。
  *
  * @param errors 今出しているエラー。
  * @returns 開始日時のエラーを除いたエラー。
@@ -72,25 +72,6 @@ export function dropStartAfterError(errors: FormErrors): FormErrors {
 export function dropRecordingError(errors: FormErrors): FormErrors {
   const { recording: _dropped, ...fields } = errors.fields;
   return { ...errors, fields };
-}
-
-/**
- * 足す前の確かめが通った後に、残すエラーを選ぶ。
- *
- * 確かめに送る本文には、開始日時と「録画を残す」が入らない。確かめが通っても、2つが正しいとは言えないので、そのエラーだけを残す。
- *
- * @param errors 今出しているエラー。
- * @returns 開始日時と「録画を残す」のエラーだけを持つエラー。なければ、エラーのない状態。
- */
-export function keepUncheckedErrors(errors: FormErrors): FormErrors {
-  const { startAfter, recording } = errors.fields;
-  return {
-    ...NO_ERRORS,
-    fields: {
-      ...(startAfter === undefined ? {} : { startAfter }),
-      ...(recording === undefined ? {} : { recording }),
-    },
-  };
 }
 
 /**

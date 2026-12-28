@@ -16,8 +16,6 @@ export type ReadinessSubject = Pick<WorkItem, "title" | "description"> & {
     readonly name: string;
     readonly repositories: readonly string[];
   } | null;
-  /** 付いている画像の枚数。 */
-  readonly imageCount: number;
 };
 
 /**
@@ -71,9 +69,8 @@ const FLOW_TEXTS: Readonly<
  * 判断するエージェントは、道具を渡されず、リポジトリも読まない。タスクの文だけを読む。
  * タスクのタイトルと説明、プロダクトの名前、リポジトリの名前は、人や外の入口が決めた信頼しないデータなので、閉じられない区切りに入れて渡す(`fenceUntrusted`)。
  * タスクの番号は渡さない(`implementPrompt` と同じ理由)。
- * 画像があれば、枚数と、開けないことを伝える。書かないと、文が画像を指しているだけで、文にないものとして挙げるため。
  *
- * @param subject タスクのタイトル、説明、種別と、属するプロダクトと、画像の枚数。
+ * @param subject タスクのタイトル、説明、種別と、属するプロダクト。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -116,11 +113,6 @@ export function readinessPrompt(
     product === null
       ? "- プロダクトは、まだ決まっていません。"
       : "- プロダクトは決まっています。",
-    ...(subject.imageCount === 0
-      ? []
-      : [
-          `- タスクには、画像が${subject.imageCount}枚付いています。この判断では、画像を開けません。文が付いた画像を指していることと、画像の中身が分からないことは、足りないものに数えないでください。`,
-        ]),
     "- リポジトリを読めば分かることは、足りないものに数えないでください。ファイルの場所、今ある決まり、テストの流し方などです。",
     "- 足りないものに数えるのは、次のどれかのときだけです。",
     "  - 目的が分からない。",

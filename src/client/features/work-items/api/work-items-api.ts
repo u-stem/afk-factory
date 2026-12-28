@@ -48,7 +48,6 @@ import type {
   WorkItemDetail,
   WorkItemKind,
   WorkItemList,
-  WorkItemReadiness,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -71,7 +70,6 @@ export type {
   WorkItemDetail,
   WorkItemKind,
   WorkItemList,
-  WorkItemReadiness,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
@@ -120,11 +118,6 @@ function tolerantConflictBy<Conflict>(read: (payload: unknown) => Conflict) {
 
 /** 追加の API に送る本文。 */
 export type AddWorkItemBody = InferRequestType<typeof workItems.$post>["json"];
-
-/** 足す前の確かめの API に送る本文。`imageCount` は、付けている画像の枚数で、省くと0枚。 */
-export type ReadinessBody = InferRequestType<
-  typeof workItems.readiness.$post
->["json"];
 
 /** 画像つきの追加の API が 400 で返す、画像ごとの誤り。`index` は、送った順の 0 からの番号。 */
 type ImageError = Extract<
@@ -583,47 +576,6 @@ export async function addWorkItemWithImages(
     {
       201: (payload) => ({ ok: true, id: payload.id }) as const,
       400: toFieldErrors<ApiFieldError | ImageError>,
-    },
-  );
-}
-
-/**
- * 足す前の確かめの結果。
- *
- * `invalid` は入力が追加と同じ決まりに合わないこと(400)、`busy` はほかの確かめが動いていること(409)。
- * `network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
- */
-export type ReadinessCheckResult =
-  | { readonly ok: true; readonly readiness: WorkItemReadiness }
-  | {
-      readonly ok: false;
-      readonly reason: "invalid";
-      readonly errors: readonly ApiFieldError[];
-    }
-  | { readonly ok: false; readonly reason: "busy" | "network" | "server" };
-
-/**
- * タスクを足す前に、エージェントが人に質問せずに最後まで進められるかを確かめる。何も足さない。
- *
- * エージェントを1回起こすので、答えまで時間がかかる(サーバーは `READINESS_LIMITS.timeoutMs` で止める)。
- * 失敗しても例外は投げず、理由を返す。ダイアログが、入力を残したまま理由を出すため。
- * `signal` が出たら、通信を切る。サーバーは、切れたことを知って、エージェントを止める。切れた結果は、呼んだ側が捨てる。
- *
- * @param body 追加と同じ本文に、画像の枚数を足したもの。
- * @param signal 確かめをやめる合図。
- * @returns 足りないものの一覧か、失敗の理由。
- */
-export async function checkWorkItemReadiness(
-  body: ReadinessBody,
-  signal: AbortSignal,
-): Promise<ReadinessCheckResult> {
-  // 本文が JSON として読めないときも、`server` にする。
-  return settle(
-    workItems.readiness.$post({ json: body }, { init: { signal } }),
-    {
-      200: (payload) => ({ ok: true, readiness: payload }) as const,
-      400: invalidOf,
-      409: noBody({ ok: false, reason: "busy" } as const),
     },
   );
 }

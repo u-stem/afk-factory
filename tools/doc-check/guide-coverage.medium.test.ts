@@ -88,7 +88,7 @@ const SETTING_PLACES: Record<keyof FactorySettings, Place> = {
   planModel: written("auto-run", "| 要件と設計 "),
   reviewModel: written("auto-run", "| レビュー "),
   textModel: written("auto-run", "| PR の本文と回答 "),
-  readinessModel: written("auto-run", "| 不足を確かめる "),
+  readinessModel: written("auto-run", "| 進め方の判断 "),
   agentEffort: written("auto-run", "「effort」は"),
   issueIntake: written("issues", "「Issue からの追加」"),
   issueLabelPrefix: written("issues", "「Issue と PR のラベル」"),
